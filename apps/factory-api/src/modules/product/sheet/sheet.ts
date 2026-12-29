@@ -102,7 +102,7 @@ async function sheetRead(db: Reader, styleId: string, revisionId: string | null,
     where: { id: styleId },
     select: { id: true, name: true, code: true, productType: true, productTypeProfileId: true, brandPartyId: true, sizes: true, mtmAllowed: true, ppeCategory: true, protectionSaid: true, ppeStandard: true, ppeClass: true, companyId: true },
   })
-  if (!style) throw new NotFoundError('Style not found.')
+  if (!style) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   const type = style.productTypeProfileId ? await db.productTypeProfile.findUnique({ where: { id: style.productTypeProfileId }, select: { name: true } }) : null
   // The office names the customer; the portal only says whether it is the customer's own design.
   const brand = style.brandPartyId === null ? null : door === 'portal' ? (style.brandPartyId === partyId ? 'yours' : null) : nameOf(await db.party.findUnique({ where: { id: style.brandPartyId }, select: { tradeName: true, legalName: true } }))
@@ -150,7 +150,7 @@ export async function officeSheet(caller: CommandCaller, styleId: string, query:
         ? await db.styleRevision.findFirst({ where: { id: query.revisionId, styleId }, select: { id: true } })
         : ((await db.styleRevision.findFirst({ where: { styleId, status: 'RELEASED' }, select: { id: true }, orderBy: { revision: 'desc' } })) ??
           (await db.styleRevision.findFirst({ where: { styleId }, select: { id: true }, orderBy: { revision: 'desc' } })))
-    if (query.revisionId !== undefined && !revision) throw new NotFoundError('Version not found.')
+    if (query.revisionId !== undefined && !revision) throw new NotFoundError('Version not found.', 'La versione non si trova.')
     return sheetRead(db, styleId, revision?.id ?? null, 'office', workCompany, null)
   })
   const bytes = await pictureBytes(caller, [read.front, read.back].filter((fileId): fileId is string => fileId !== null))
@@ -194,11 +194,11 @@ export async function portalSheetFor(db: FactoryClient, input: { readonly compan
 /** GET /portal/catalogue/:styleId/sheet.pdf */
 export async function portalSheet(app: FastifyInstance, request: FastifyRequest, styleId: string): Promise<SheetFile> {
   const reader = portalReader(app, request)
-  if (!isUuid(styleId)) throw new NotFoundError('Style not found.')
+  if (!isUuid(styleId)) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   const day = businessDate(appClock(app).now())
   const read = await reader.inTenant((db) => portalSheetFor(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, day, styleId, locale: reader.session.person.locale }))
   // Not in the customer's catalogue: the same answer as a style that does not exist.
-  if (!read) throw new NotFoundError('Style not found.')
+  if (!read) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   // The store is read after the reach check, as the tenant's system (the partner role holds no store account).
   const bytes = await pictureBytes(systemCallerOf(request)(reader.session.tenantId), [read.front, read.back].filter((fileId): fileId is string => fileId !== null))
   return paint(read, 'portal', bytes)

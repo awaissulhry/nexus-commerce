@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { CellValue } from '@nexus/factory-domain/imports/cells'
 import type { RowIssue, RowValues } from '@nexus/factory-domain/imports/importer'
@@ -108,7 +108,7 @@ export function baseAreaOf(values: RowValues, line: OrderLineRow, item: ItemRow)
   if (!isAreaUnit(uom)) return { problem: { column: 'unit', ...inWords('Give the unit the hide is measured in: m², dm² or ft².', 'Scrivi l’unità di misura della pelle: m², dm² o ft².') } }
   const units = { baseUom: item.baseUom, purchaseUom: item.purchaseUom, purchaseFactor: item.purchaseFactor.toString(), consumptionUom: item.consumptionUom, consumptionFactor: item.consumptionFactor.toString() }
   const result = baseQuantityOf({ quantity: String(values.area), uom }, units)
-  if (result.problem) return { problem: { column: 'unit', message: result.problem.message } }
+  if (result.problem) return { problem: { column: 'unit', ...saidOf(result.problem) } }
   return { base: new Dec(result.baseQuantity) }
 }
 

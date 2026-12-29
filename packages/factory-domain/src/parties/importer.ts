@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../core/errors'
+import { saidOf, inWords, type Issue } from '../core/errors'
 import { fromMinorUnits, isCurrencyCode, minorPlaces, toMinorUnits } from '../core/money'
 import { cell, foldWord, type CellValue } from '../imports/cells'
 import { defineImporter, type ExistingRecord, type RecordValues, type RowIssue, type RowPlan, type RowValues } from '../imports/importer'
@@ -323,7 +323,7 @@ export function termsOfRow(values: RowValues, party: Pick<PartyFields, 'roles' |
     }
   }
   const at: Readonly<Record<string, TermsColumn>> = { defaultDepositPct: 'defaultDepositPct', incoterm: 'incoterm', preferredCarrierCode: 'preferredCarrier', minimumOrderAmount: 'minimumOrder' }
-  for (const issue of commercialTermsProblems(patch as TermsPatch)) issues.push({ column: at[issue.path] ?? given[0], message: issue.message })
+  for (const issue of commercialTermsProblems(patch as TermsPatch)) issues.push({ column: at[issue.path] ?? given[0], ...saidOf(issue) })
   return issues.length > 0 ? { ok: false, issues } : { ok: true, patch: patch as TermsPatch }
 }
 
@@ -354,7 +354,7 @@ const rowIssues = (issues: readonly Issue[], columns: Readonly<Record<string, st
   issues.map((issue) => {
     const field = issue.path.split('/')[0] ?? ''
     const column = Object.entries(columns).find(([, name]) => name === field)?.[0] ?? field
-    return isColumn(column) ? { column, message: issue.message } : { message: `${issue.path}: ${issue.message}` }
+    return isColumn(column) ? { column, ...saidOf(issue) } : { message: `${issue.path}: ${issue.message}` }
   })
 const refused = (errors: readonly RowIssue[]): RowPlan => ({ action: 'ERROR', errors })
 

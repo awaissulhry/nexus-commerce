@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { workCentreCheck, type ReleaseCheck } from '../../production/work-orders/release'
 import type { MissingWorkCentre } from '../../production/work-orders/spec'
@@ -85,17 +85,17 @@ const said = (value: string | null | undefined): string | null => (value === und
  */
 export function planSettings(inputs: readonly SettingInput[], classes: ReadonlyMap<string, MachineClassFacts>, kept: ReadonlySet<string> = new Set()): SettingsPlan {
   const issues: Issue[] = []
-  if (inputs.length > SETTING_LIMITS.perList) issues.push({ path: 'settings', message: `At most ${SETTING_LIMITS.perList} settings per operation (${inputs.length} sent).` })
+  if (inputs.length > SETTING_LIMITS.perList) issues.push({ path: 'settings', ...inWords(`At most ${SETTING_LIMITS.perList} settings per operation (${inputs.length} sent).`, `Al massimo ${SETTING_LIMITS.perList} impostazioni per operazione (ne hai ${inputs.length}).`) })
   const settings = inputs.map((input, index): SettingData => {
     const at = `settings/${index}`
     const machineClassId = input.machineClassId ?? null
     if (machineClassId !== null) {
       const found = classes.get(machineClassId)
-      if (!found) issues.push({ path: `${at}/machineClassId`, message: 'No such machine class.' })
-      else if (!found.active && !kept.has(machineClassId)) issues.push({ path: `${at}/machineClassId`, message: `Machine class ${found.code} is switched off: choose another.` })
+      if (!found) issues.push({ path: `${at}/machineClassId`, ...inWords('No such machine class.', 'Questo tipo di macchina non c’è.') })
+      else if (!found.active && !kept.has(machineClassId)) issues.push({ path: `${at}/machineClassId`, ...inWords(`Machine class ${found.code} is switched off: choose another.`, `Il tipo di macchina ${found.code} è spento: scegline un altro.`) })
     }
     const stitches = said(input.stitchesPerCm)
-    if (stitches !== null && (!STITCHES.test(stitches) || new Dec(stitches).lte(0))) issues.push({ path: `${at}/stitchesPerCm`, message: `Stitches per cm: ${STITCHES_RULE}.` })
+    if (stitches !== null && (!STITCHES.test(stitches) || new Dec(stitches).lte(0))) issues.push({ path: `${at}/stitchesPerCm`, ...inWords(`Stitches per cm: ${STITCHES_RULE}.`, `Punti per cm: ${STITCHES_RULE}.`) })
     const setting: SettingData = {
       seq: index + 1,
       machineClassId,
@@ -108,7 +108,7 @@ export function planSettings(inputs: readonly SettingInput[], classes: ReadonlyM
       notes: said(input.notes),
     }
     if (setting.machineClassId === null && setting.stitchesPerCm === null && [setting.stitchType, setting.needle, setting.thread, setting.tension, setting.foot, setting.notes].every((value) => value === null)) {
-      issues.push({ path: at, message: 'A setting says something: a machine class, a stitch type, a needle, a thread, stitches per cm, a tension, a foot or a note.' })
+      issues.push({ path: at, ...inWords('A setting says something: a machine class, a stitch type, a needle, a thread, stitches per cm, a tension, a foot or a note.', 'Un’impostazione dice qualcosa: un tipo di macchina, un punto, un ago, un filo, i punti per cm, una tensione, un piedino o una nota.') })
     }
     return setting
   })
@@ -161,24 +161,24 @@ export function planVariants(input: StepVariants, style: { readonly sizes: reado
   const once = (values: readonly string[], path: string, what: string) => {
     const seen = new Set<string>()
     values.forEach((value, index) => {
-      if (seen.has(value)) issues.push({ path: `${path}/${index}`, message: `${what} ${value} is named twice.` })
+      if (seen.has(value)) issues.push({ path: `${path}/${index}`, ...inWords(`${what} ${value} is named twice.`, `${value} c’è due volte.`) })
       seen.add(value)
     })
   }
   once(input.sizes, 'sizes', 'Size')
   once(input.colourwayIds, 'colourwayIds', 'Colourway')
   input.sizes.forEach((size, index) => {
-    if (!style.sizes.includes(size)) issues.push({ path: `sizes/${index}`, message: `Size ${sizeShown(size)} is not in the style's range (${sizeShown(style.sizes.join(', '))}).` })
+    if (!style.sizes.includes(size)) issues.push({ path: `sizes/${index}`, ...inWords(`Size ${sizeShown(size)} is not in the style's range (${sizeShown(style.sizes.join(', '))}).`, `La taglia ${sizeShown(size)} non è tra quelle del modello (${sizeShown(style.sizes.join(', '))}).`) })
   })
   input.colourwayIds.forEach((colourwayId, index) => {
-    if (!style.colourwayIds.includes(colourwayId)) issues.push({ path: `colourwayIds/${index}`, message: 'Not a colourway of this style.' })
+    if (!style.colourwayIds.includes(colourwayId)) issues.push({ path: `colourwayIds/${index}`, ...inWords('Not a colourway of this style.', 'Questo modello non ha questo colore.') })
   })
   const offered = style.optionValueIds ?? []
   if (input.optionValueIds.length > 0 && offered.length === 0) issues.push({ path: 'optionValueIds', message: NO_OPTIONS_YET.en })
   else {
     once(input.optionValueIds, 'optionValueIds', 'Option')
     input.optionValueIds.forEach((valueId, index) => {
-      if (!offered.includes(valueId)) issues.push({ path: `optionValueIds/${index}`, message: 'Not an option the style offers (an active option of a group offered on the style).' })
+      if (!offered.includes(valueId)) issues.push({ path: `optionValueIds/${index}`, ...inWords('Not an option the style offers (an active option of a group offered on the style).', 'Il modello non offre questa opzione (serve un’opzione attiva di un gruppo offerto).') })
     })
   }
   if (issues.length > 0) return { ok: false, issues }
@@ -252,7 +252,7 @@ export function workCentresForCells(
       code: 'WORK_CENTRES',
       state: 'BLOCKED',
       message,
-      problems: leftOut.map((entry) => ({ path: `checks/WORK_CENTRES/steps/${entry.step.seq}`, message: `Step ${entry.step.seq} ${entry.step.code} (${entry.step.name}) is for other cells.` })),
+      problems: leftOut.map((entry) => ({ path: `checks/WORK_CENTRES/steps/${entry.step.seq}`, ...inWords(`Step ${entry.step.seq} ${entry.step.code} (${entry.step.name}) is for other cells.`, `La fase ${entry.step.seq} ${entry.step.code} (${entry.step.name}) è per altre celle.`) })),
     }
   }
   return workCentreCheck(siteCode, routingSteps, missing)

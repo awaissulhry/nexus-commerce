@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { CellValue } from '@nexus/factory-domain/imports/cells'
 import { markValues, type ExistingRecord, type RowIssue, type RowValues } from '@nexus/factory-domain/imports/importer'
@@ -87,7 +87,7 @@ function rowIssue(issue: Issue): RowIssue {
   const head = issue.path.split('/')[0] ?? ''
   const named: Readonly<Record<string, string>> = { itemId: 'material', itemColourId: 'colour', colourwayId: 'colourway', supplierId: 'supplier' }
   const column = named[head] ?? (Object.hasOwn(bomImporter.columns, head) ? head : undefined)
-  return column ? { column, message: issue.message } : { message: issue.message }
+  return column ? { column, ...saidOf(issue) } : saidOf(issue)
 }
 
 /** What one call reads once: the styles, their drafts' lines and rule facts, the materials by code. */
@@ -213,7 +213,7 @@ async function resolve(client: CommandTx, key: Readonly<Record<string, CellValue
     if (!party) issues.push({ column: 'supplier', ...inWords(`No supplier ${values.supplier}.`, `Il fornitore ${values.supplier} non c’è.`) })
     else {
       const problems = await supplierProblems(client, party.id, style.companyId)
-      if (problems.length > 0) issues.push(...problems.map((problem) => ({ column: 'supplier', message: problem.message })))
+      if (problems.length > 0) issues.push(...problems.map((problem) => ({ column: 'supplier', ...saidOf(problem) })))
       else change.supplierId = party.id
     }
   }

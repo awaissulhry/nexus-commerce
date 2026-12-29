@@ -1,5 +1,5 @@
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
-import { ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -67,15 +67,15 @@ function pointProblems(points: readonly TemplatePointBody[]): Issue[] {
   const seen = new Set<string>()
   points.forEach((point, index) => {
     const at = `body/points/${index}`
-    if (seen.has(point.code)) out.push({ path: `${at}/code`, message: `${point.code} is named twice: each point once.` })
+    if (seen.has(point.code)) out.push({ path: `${at}/code`, ...inWords(`${point.code} is named twice: each point once.`, `${point.code} c’è due volte: ogni punto una volta sola.`) })
     seen.add(point.code)
     for (const field of ['minValue', 'maxValue'] as const) {
       const value = blank(point[field])
-      if (value !== null && !DECIMAL.test(value)) out.push({ path: `${at}/${field}`, message: 'A number of 0 or more with at most 6 digits and 2 decimals.' })
+      if (value !== null && !DECIMAL.test(value)) out.push({ path: `${at}/${field}`, ...inWords('A number of 0 or more with at most 6 digits and 2 decimals.', 'Un numero da 0 in su, con al massimo 6 cifre e 2 decimali.') })
     }
     const min = blank(point.minValue)
     const max = blank(point.maxValue)
-    if (min !== null && max !== null && DECIMAL.test(min) && DECIMAL.test(max) && Number(min) > Number(max)) out.push({ path: `${at}/maxValue`, message: 'The plausible range: its lowest value is not above its highest.' })
+    if (min !== null && max !== null && DECIMAL.test(min) && DECIMAL.test(max) && Number(min) > Number(max)) out.push({ path: `${at}/maxValue`, ...inWords('The plausible range: its lowest value is not above its highest.', 'I valori possibili: il più basso non è sopra il più alto.') })
   })
   return out
 }
@@ -88,8 +88,8 @@ async function libraryProblems(db: Reader, points: readonly TemplatePointBody[])
   return points.flatMap((point, index) => {
     if (!point.pointOfMeasureId) return []
     const row = rows.get(point.pointOfMeasureId)
-    if (!row) return [{ path: `body/points/${index}/pointOfMeasureId`, message: 'Not a point of measure of the library.' }]
-    if (row.kind !== 'BODY' || row.uom !== point.uom) return [{ path: `body/points/${index}/pointOfMeasureId`, message: `A BODY point of measure in ${point.uom.toLowerCase()} (the point's own unit).` }]
+    if (!row) return [{ path: `body/points/${index}/pointOfMeasureId`, ...inWords('Not a point of measure of the library.', 'Questo punto di misura non è nella libreria.') }]
+    if (row.kind !== 'BODY' || row.uom !== point.uom) return [{ path: `body/points/${index}/pointOfMeasureId`, ...inWords(`A BODY point of measure in ${point.uom.toLowerCase()} (the point's own unit).`, `Un punto di misura del CORPO in ${point.uom.toLowerCase()} (l’unità del punto).`) }]
     return []
   })
 }
@@ -161,13 +161,13 @@ const pointData = (point: TemplatePointBody, seq: number) => ({
 /** POST /product/measurement-templates */
 export async function createTemplate(caller: CommandCaller, body: NewTemplateBody, idempotencyKey?: string) {
   const context = contextOf(caller)
-  if (body.companyId !== null && !can(actorOf(context), PRODUCT_STYLES_VIEW, { companyId: body.companyId })) throw new NotFoundError('Company not found.')
+  if (body.companyId !== null && !can(actorOf(context), PRODUCT_STYLES_VIEW, { companyId: body.companyId })) throw new NotFoundError('Company not found.', 'Questa società non si trova.')
   assertMayWrite(context, PRODUCT_STYLES_MANAGE, body.companyId, NOUN)
   const problems = [...pointProblems(body.points), ...(await caller.withClient((db) => libraryProblems(db, body.points)))]
   if (problems.length > 0) throw invalid(problems, NOUN)
   const { result } = await command(caller, { name: 'product.templates.create', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
-    if (await tx.measurementTemplate.findFirst({ where: { code: body.code }, select: { id: true } })) throw new ConflictError(`Measurement template ${body.code} exists already: a garment type has one template.`)
+    if (await tx.measurementTemplate.findFirst({ where: { code: body.code }, select: { id: true } })) throw new ConflictError(`Measurement template ${body.code} exists already: a garment type has one template.`, `Il modello di misure ${body.code} c’è già: un tipo di capo ne ha uno.`)
     const id = newId()
     const createdById = context.audience === 'office' ? context.actorId : null
     await tx.measurementTemplate.create({
@@ -181,7 +181,7 @@ export async function createTemplate(caller: CommandCaller, body: NewTemplateBod
     changed(tools, { id, code: body.code, companyId: body.companyId }, 'CREATED')
     return { id }
   }).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError(`Measurement template ${body.code} exists already: a garment type has one template.`)
+    if (isUniqueViolation(error)) throw new ConflictError(`Measurement template ${body.code} exists already: a garment type has one template.`, `Il modello di misure ${body.code} c’è già: un tipo di capo ne ha uno.`)
     throw error
   })
   const record = await readTemplateFor(caller, result.id)
@@ -201,11 +201,11 @@ export async function editTemplate(caller: CommandCaller, templateId: string, bo
   const { result } = await command(caller, { name: 'product.templates.edit', idempotencyKey, input: { templateId, ...body }, record: { type: 'MeasurementTemplate', id: templateId, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
     const row = await tx.measurementTemplate.findUnique({ where: { id: templateId }, select: { id: true, code: true, companyId: true, name: true, nameI18n: true, productType: true, instructions: true, status: true } })
-    if (!row) throw new NotFoundError('Measurement template not found.')
-    if (row.status !== 'ACTIVE') throw new InvalidStateError(`Measurement template ${row.code} is archived: restore it to change it.`)
+    if (!row) throw new NotFoundError('Measurement template not found.', 'Il modello di misure non si trova.')
+    if (row.status !== 'ACTIVE') throw new InvalidStateError(`Measurement template ${row.code} is archived: restore it to change it.`, `Il modello di misure ${row.code} è archiviato: ripristinalo per cambiarlo.`)
     if (body.productType !== undefined && body.productType !== row.productType) {
       const styles = await tx.style.count({ where: { measurementTemplateId: templateId } })
-      if (styles > 0) throw new ConflictError(`${styles} style(s) of ${row.productType} are measured with ${row.code}: it keeps its product type (a new type is a new template).`)
+      if (styles > 0) throw new ConflictError(`${styles} style(s) of ${row.productType} are measured with ${row.code}: it keeps its product type (a new type is a new template).`, `${styles} modelli di ${row.productType} si misurano con ${row.code}: tiene il suo tipo di prodotto (per un tipo nuovo fai un modello di misure nuovo).`)
     }
     const data = {
       ...(body.name !== undefined ? { name: body.name } : {}),
@@ -242,9 +242,9 @@ export async function replacePoints(caller: CommandCaller, templateId: string, b
   const { result } = await command(caller, { name: 'product.templates.points', idempotencyKey, input: { templateId, ...body }, record: { type: 'MeasurementTemplate', id: templateId, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
     const record = await readTemplate(tx, { id: templateId })
-    if (!record) throw new NotFoundError('Measurement template not found.')
+    if (!record) throw new NotFoundError('Measurement template not found.', 'Il modello di misure non si trova.')
     const { template } = record
-    if (template.status !== 'ACTIVE') throw new InvalidStateError(`Measurement template ${template.code} is archived: restore it to change its points.`)
+    if (template.status !== 'ACTIVE') throw new InvalidStateError(`Measurement template ${template.code} is archived: restore it to change its points.`, `Il modello di misure ${template.code} è archiviato: ripristinalo per cambiare i suoi punti.`)
     // B-W2b-248's check: the template's rules and base size rule still hold on the points as they will be.
     const points = nextPoints(record.points, body.points)
     const rules = ruleFieldsOf(record.rules, record.points.map((row) => ({ ...row, uom: points.find((point) => point.id === row.id)!.uom as PointRow['uom'] })))
@@ -252,7 +252,7 @@ export async function replacePoints(caller: CommandCaller, templateId: string, b
     if (ruleIssues.length > 0) {
       throw new ValidationError(
         `The made-to-measure rules of ${template.code} still need these points as they are: change the rules first (${ruleIssues[0]!.message})`,
-        ruleIssues.map((issue) => ({ path: `template/${issue.path}`, message: issue.message })),
+        ruleIssues.map((issue) => ({ path: `template/${issue.path}`, ...saidOf(issue) })), `Le regole su misura di ${template.code} hanno ancora bisogno di questi punti così come sono: prima cambia le regole (${ruleIssues[0]!.words?.it ?? ruleIssues[0]!.message})`,
       )
     }
     const createdById = context.audience === 'office' ? context.actorId : null
@@ -297,7 +297,7 @@ export async function replacePoints(caller: CommandCaller, templateId: string, b
     if (anything) changed(tools, template, 'POINTS')
     return { id: templateId }
   }).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError('Another change added a point with the same code at the same time: load the template again.')
+    if (isUniqueViolation(error)) throw new ConflictError('Another change added a point with the same code at the same time: load the template again.', 'Un’altra modifica ha aggiunto un punto con lo stesso codice nello stesso momento: rileggi il modello di misure.')
     throw error
   })
   const record = await readTemplateFor(caller, result.id)
@@ -310,12 +310,12 @@ export async function moveTemplate(caller: CommandCaller, templateId: string, to
   const { result } = await command(caller, { name: to === 'ARCHIVED' ? 'product.templates.archive' : 'product.templates.restore', idempotencyKey, input: { templateId, ...body }, record: { type: 'MeasurementTemplate', id: templateId, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
     const row = await tx.measurementTemplate.findUnique({ where: { id: templateId }, select: { id: true, code: true, companyId: true, status: true, rulesOn: true } })
-    if (!row) throw new NotFoundError('Measurement template not found.')
-    if (row.status === to) throw new InvalidStateError(`Measurement template ${row.code} is ${to === 'ARCHIVED' ? 'archived' : 'active'} already.`)
+    if (!row) throw new NotFoundError('Measurement template not found.', 'Il modello di misure non si trova.')
+    if (row.status === to) throw new InvalidStateError(`Measurement template ${row.code} is ${to === 'ARCHIVED' ? 'archived' : 'active'} already.`, `Il modello di misure ${row.code} è già ${to === 'ARCHIVED' ? 'archiviato' : 'attivo'}.`)
     if (to === 'ARCHIVED') {
-      if (row.rulesOn) throw new ConflictError(`The made-to-measure rules of ${row.code} are on: they are turned off first (by someone who may turn them on or off).`)
+      if (row.rulesOn) throw new ConflictError(`The made-to-measure rules of ${row.code} are on: they are turned off first (by someone who may turn them on or off).`, `Le regole su misura di ${row.code} sono accese: prima le spegne chi ne ha il diritto.`)
       const styles = await tx.style.count({ where: { measurementTemplateId: templateId, status: { not: 'ARCHIVED' } } })
-      if (styles > 0) throw new ConflictError(`${styles} style(s) are measured with ${row.code}: give them another template first.`)
+      if (styles > 0) throw new ConflictError(`${styles} style(s) are measured with ${row.code}: give them another template first.`, `${styles} modelli si misurano con ${row.code}: prima dai loro un altro modello di misure.`)
     }
     await tx.measurementTemplate.update({ where: { id: templateId }, data: { status: to, updatedAt: now }, select: { id: true } })
     tools.audit({ recordType: 'MeasurementTemplate', recordId: templateId, companyId: row.companyId, before: { status: row.status }, after: { status: to } })

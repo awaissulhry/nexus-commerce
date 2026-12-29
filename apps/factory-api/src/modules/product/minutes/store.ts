@@ -113,9 +113,9 @@ export function versionOf(row: VersionRow): VersionRecord {
 /** The operation as the caller may see its minutes; another company's (outside the caller's grants) or another tenant's is not found. */
 export async function readOperationFor(caller: CommandCaller, operationId: string): Promise<MinutesOperationRow> {
   const context = contextOf(caller)
-  if (!isUuid(operationId)) throw new NotFoundError('Operation not found.')
+  if (!isUuid(operationId)) throw new NotFoundError('Operation not found.', 'L’operazione non si trova.')
   const row = await caller.withClient((client) => client.operation.findUnique({ where: { id: operationId }, select: MINUTES_OPERATION_COLUMNS }))
-  if (!row || !can(actorOf(context), PRODUCT_ROUTING_VIEW, { companyId: row.companyId })) throw new NotFoundError('Operation not found.')
+  if (!row || !can(actorOf(context), PRODUCT_ROUTING_VIEW, { companyId: row.companyId })) throw new NotFoundError('Operation not found.', 'L’operazione non si trova.')
   return row
 }
 
@@ -288,7 +288,7 @@ export async function operationMinutesInTx(tx: CommandTx, context: RequestContex
 export async function lockOperation(tx: CommandTx, operationId: string): Promise<MinutesOperationRow> {
   await tx.$queryRaw`SELECT "id" FROM "Operation" WHERE "id" = ${operationId}::uuid FOR UPDATE`
   const row = await tx.operation.findUnique({ where: { id: operationId }, select: MINUTES_OPERATION_COLUMNS })
-  if (!row) throw new NotFoundError('Operation not found.')
+  if (!row) throw new NotFoundError('Operation not found.', 'L’operazione non si trova.')
   return row
 }
 

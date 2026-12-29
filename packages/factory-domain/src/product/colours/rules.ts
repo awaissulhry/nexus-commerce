@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { MATERIAL_CODE, MATERIAL_CODE_RULE, normaliseCode } from '../materials/rules'
 
 /**
@@ -109,19 +109,19 @@ const textOk = (value: string, max: number): boolean => value.trim() !== '' && v
  */
 export function colourProblems(colour: ColourFields, at = 'body/'): Issue[] {
   const issues: Issue[] = []
-  if (!COLOUR_CODE.test(colour.code)) issues.push({ path: `${at}code`, message: `Expected ${COLOUR_CODE_RULE}.` })
-  if (!textOk(colour.name, COLOUR_LIMITS.name)) issues.push({ path: `${at}name`, message: `Name the colour (1 to ${COLOUR_LIMITS.name} characters on one line).` })
+  if (!COLOUR_CODE.test(colour.code)) issues.push({ path: `${at}code`, ...inWords(`Expected ${COLOUR_CODE_RULE}.`, `Il codice del colore: ${COLOUR_CODE_RULE}.`) })
+  if (!textOk(colour.name, COLOUR_LIMITS.name)) issues.push({ path: `${at}name`, ...inWords(`Name the colour (1 to ${COLOUR_LIMITS.name} characters on one line).`, `Dai un nome al colore (da 1 a ${COLOUR_LIMITS.name} caratteri in una riga).`) })
   for (const locale of COLOUR_LOCALES) {
     const name = colour.names[locale]
-    if (name !== undefined && !textOk(name, COLOUR_LIMITS.name)) issues.push({ path: `${at}names/${locale}`, message: `A name is 1 to ${COLOUR_LIMITS.name} characters on one line.` })
+    if (name !== undefined && !textOk(name, COLOUR_LIMITS.name)) issues.push({ path: `${at}names/${locale}`, ...inWords(`A name is 1 to ${COLOUR_LIMITS.name} characters on one line.`, `Un nome ha da 1 a ${COLOUR_LIMITS.name} caratteri in una riga.`) })
   }
-  if (colour.hex === undefined) issues.push({ path: `${at}hex`, message: 'Expected a hex colour such as #1A1A1A.' })
-  if (colour.reference !== null && colour.system === null) issues.push({ path: `${at}reference`, message: 'Say which colour system the reference is in.' })
+  if (colour.hex === undefined) issues.push({ path: `${at}hex`, ...inWords('Expected a hex colour such as #1A1A1A.', 'Qui va un colore come #1A1A1A.') })
+  if (colour.reference !== null && colour.system === null) issues.push({ path: `${at}reference`, ...inWords('Say which colour system the reference is in.', 'Scrivi di quale sistema di colori è il riferimento.') })
   if (colour.system !== null && REFERENCE_REQUIRED.includes(colour.system) && colour.reference === null) {
-    issues.push({ path: `${at}reference`, message: `A ${colour.system} colour needs its ${colour.system} reference (for example ${REFERENCE_EXAMPLES[colour.system]}).` })
+    issues.push({ path: `${at}reference`, ...inWords(`A ${colour.system} colour needs its ${colour.system} reference (for example ${REFERENCE_EXAMPLES[colour.system]}).`, `Un colore ${colour.system} ha bisogno del suo riferimento ${colour.system} (per esempio ${REFERENCE_EXAMPLES[colour.system]}).`) })
   }
-  if (colour.reference !== null && !textOk(colour.reference, COLOUR_LIMITS.reference)) issues.push({ path: `${at}reference`, message: `A reference is 1 to ${COLOUR_LIMITS.reference} characters on one line.` })
-  if (colour.family !== null && !textOk(colour.family, COLOUR_LIMITS.family)) issues.push({ path: `${at}family`, message: `A family is 1 to ${COLOUR_LIMITS.family} characters on one line.` })
+  if (colour.reference !== null && !textOk(colour.reference, COLOUR_LIMITS.reference)) issues.push({ path: `${at}reference`, ...inWords(`A reference is 1 to ${COLOUR_LIMITS.reference} characters on one line.`, `Un riferimento ha da 1 a ${COLOUR_LIMITS.reference} caratteri in una riga.`) })
+  if (colour.family !== null && !textOk(colour.family, COLOUR_LIMITS.family)) issues.push({ path: `${at}family`, ...inWords(`A family is 1 to ${COLOUR_LIMITS.family} characters on one line.`, `Una famiglia ha da 1 a ${COLOUR_LIMITS.family} caratteri in una riga.`) })
   return issues
 }
 

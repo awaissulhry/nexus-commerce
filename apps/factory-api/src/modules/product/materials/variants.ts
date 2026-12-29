@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { FactoryClient } from '@nexus/factory-db'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
-import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -162,7 +162,7 @@ export async function addVariants(caller: CommandCaller, materialId: string, bod
   const context = contextOf(caller)
   const material = await readMaterial(caller, materialId)
   assertMayWrite(context, PRODUCT_MATERIALS_MANAGE, material.companyId)
-  if (material.status !== 'ACTIVE') throw new InvalidStateError('This material is archived: reactivate it before adding variants.')
+  if (material.status !== 'ACTIVE') throw new InvalidStateError('This material is archived: reactivate it before adding variants.', 'Questo materiale è archiviato: prima riattivalo, poi aggiungi varianti.')
   const { result } = await command(caller, { name: 'product.materials.addVariants', idempotencyKey, input: { materialId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const colourIds = [...new Set(body.variants.flatMap((entry) => (entry.itemColourId ? [entry.itemColourId] : [])))]
@@ -175,11 +175,11 @@ export async function addVariants(caller: CommandCaller, materialId: string, bod
       const at = `body/variants/${index}/`
       const colour = entry.itemColourId ? colours.get(entry.itemColourId) : undefined
       if (entry.itemColourId && !colour) {
-        problems.push({ path: `${at}itemColourId`, message: 'Not a colour of this material.' })
+        problems.push({ path: `${at}itemColourId`, ...inWords('Not a colour of this material.', 'Questo colore non è di questo materiale.') })
         return
       }
       if (colour && colour.status !== 'ACTIVE') {
-        problems.push({ path: `${at}itemColourId`, message: `Colour ${colour.code} is archived.` })
+        problems.push({ path: `${at}itemColourId`, ...inWords(`Colour ${colour.code} is archived.`, `Il colore ${colour.code} è archiviato.`) })
         return
       }
       const variant = normalVariant(entry, material, colour?.code ?? null)
@@ -188,8 +188,8 @@ export async function addVariants(caller: CommandCaller, materialId: string, bod
         problems.push(...shape)
         return
       }
-      if ([...existing, ...planned].some((other) => other.code === variant.code)) problems.push({ path: `${at}code`, message: `${material.code} has variant ${variant.code} already${existing.some((other) => other.code === variant.code && other.status === 'ARCHIVED') ? ' (archived: restore it instead)' : ''}.` })
-      else if ([...existing.filter((other) => other.status === 'ACTIVE'), ...planned].some((other) => pairKey(other) === pairKey(variant))) problems.push({ path: `${at}size`, message: `${material.code} has an active variant of this colour and size already.` })
+      if ([...existing, ...planned].some((other) => other.code === variant.code)) problems.push({ path: `${at}code`, ...inWords(`${material.code} has variant ${variant.code} already${existing.some((other) => other.code === variant.code && other.status === 'ARCHIVED') ? ' (archived: restore it instead)' : ''}.`, `${material.code} ha già la variante ${variant.code}${existing.some((other) => other.code === variant.code && other.status === 'ARCHIVED') ? ' (archiviata: ripristina quella)' : ''}.`) })
+      else if ([...existing.filter((other) => other.status === 'ACTIVE'), ...planned].some((other) => pairKey(other) === pairKey(variant))) problems.push({ path: `${at}size`, ...inWords(`${material.code} has an active variant of this colour and size already.`, `${material.code} ha già una variante attiva con questo colore e questa taglia.`) })
       else planned.push(variant)
     })
     if (problems.length > 0) {
@@ -205,7 +205,7 @@ export async function addVariants(caller: CommandCaller, materialId: string, bod
     changed(tools, material)
     return variantsOf(tx, material)
   }).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError(`${material.code} has one of these variant codes already.`)
+    if (isUniqueViolation(error)) throw new ConflictError(`${material.code} has one of these variant codes already.`, `${material.code} ha già uno di questi codici di variante.`)
     throw error
   })
   return result
@@ -216,15 +216,15 @@ export async function updateVariant(caller: CommandCaller, materialId: string, v
   const context = contextOf(caller)
   const material = await readMaterial(caller, materialId)
   assertMayWrite(context, PRODUCT_MATERIALS_MANAGE, material.companyId)
-  if (!isUuid(variantId)) throw new NotFoundError('Variant not found.')
+  if (!isUuid(variantId)) throw new NotFoundError('Variant not found.', 'La variante non si trova.')
   const before = await caller.withClient((client) => client.itemVariant.findUnique({ where: { id: variantId }, select: COLUMNS }))
-  if (!before || before.itemId !== material.id) throw new NotFoundError('Variant not found.')
-  if (body.supplierCode === undefined && body.status === undefined) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Send the supplier code or the status.' }])
+  if (!before || before.itemId !== material.id) throw new NotFoundError('Variant not found.', 'La variante non si trova.')
+  if (body.supplierCode === undefined && body.status === undefined) throw new ValidationError('Nothing to change.', [{ path: 'body', ...inWords('Send the supplier code or the status.', 'Scrivi il codice del fornitore o lo stato.') }], 'Non c’è niente da cambiare.')
   const supplierCode = body.supplierCode === undefined ? before.supplierCode : body.supplierCode === null || body.supplierCode.trim() === '' ? null : body.supplierCode.trim()
   const shape = variantProblems({ itemColourId: before.itemColourId, size: before.size, code: before.code, supplierCode })
   if (shape.length > 0) throw new ValidationError(shape[0]!.message, shape)
   const move = body.status !== undefined && body.status !== before.status ? body.status : undefined
-  if (move === 'ACTIVE' && material.status !== 'ACTIVE') throw new InvalidStateError('This material is archived: reactivate it before restoring its variants.')
+  if (move === 'ACTIVE' && material.status !== 'ACTIVE') throw new InvalidStateError('This material is archived: reactivate it before restoring its variants.', 'Questo materiale è archiviato: prima riattivalo, poi ripristina le sue varianti.')
   const { result } = await command(
     caller,
     {
@@ -238,7 +238,7 @@ export async function updateVariant(caller: CommandCaller, materialId: string, v
       if (move === 'ARCHIVED') {
         // Its lots must carry an active variant: an open order line that buys it keeps it active.
         const open = await tx.purchaseOrderLine.findMany({ where: { itemId: material.id, variantCode: before.code, cancelledAt: null, closedShortAt: null, purchaseOrder: { status: { in: [...OPEN_ORDER_STATUSES] } } }, select: { seq: true, purchaseOrder: { select: { number: true } } }, orderBy: [{ purchaseOrderId: 'asc' }, { seq: 'asc' }], take: 5 })
-        if (open.length > 0) throw new ConflictError(`Variant ${before.code} is bought on open purchase orders (${open.map((line) => `${line.purchaseOrder.number} line ${line.seq}`).join(', ')}): receive, close or change them before archiving it.`)
+        if (open.length > 0) throw new ConflictError(`Variant ${before.code} is bought on open purchase orders (${open.map((line) => `${line.purchaseOrder.number} line ${line.seq}`).join(', ')}): receive, close or change them before archiving it.`, `La variante ${before.code} è in ordini d’acquisto aperti (${open.map((line) => `${line.purchaseOrder.number} riga ${line.seq}`).join(', ')}): prima ricevili, chiudili o cambiali, poi archiviala.`)
       }
       if (supplierCode !== before.supplierCode) await tx.itemVariant.update({ where: { id: variantId }, data: { supplierCode }, select: { id: true } })
       const after = { ...before, supplierCode, status: move ?? before.status }
@@ -258,7 +258,7 @@ export async function updateVariant(caller: CommandCaller, materialId: string, v
 export async function bomSizes(caller: CommandCaller, materialId: string) {
   const material = await readMaterial(caller, materialId)
   const actor = actorOf(contextOf(caller))
-  if (!can(actor, PRODUCT_STYLES_VIEW, {})) throw new ForbiddenError('The BOM lines of a material are read with the right to see styles.')
+  if (!can(actor, PRODUCT_STYLES_VIEW, {})) throw new ForbiddenError('The BOM lines of a material are read with the right to see styles.', 'Per leggere le righe di distinta di un materiale ti serve il diritto di vedere i modelli.')
   return caller.withClient(async (db) => {
     const variants = await db.itemVariant.findMany({ where: { itemId: material.id }, select: COLUMNS, orderBy: [{ code: 'asc' }] })
     const lines = await db.bomLine.findMany({

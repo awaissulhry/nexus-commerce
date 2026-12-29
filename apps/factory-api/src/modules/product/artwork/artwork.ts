@@ -103,7 +103,7 @@ async function guarded<T>(work: () => Promise<T>): Promise<T> {
     return await work()
   } catch (error) {
     const words = guardWords(error)
-    if (words) throw new ConflictError(`${words} Read the logos again.`)
+    if (words) throw new ConflictError(`${words} Read the logos again.`, 'Nel frattempo i loghi sono cambiati: rileggili.')
     throw error
   }
 }
@@ -150,7 +150,7 @@ const emitOf = (tools: Pick<CommandTools, 'emit'>, styleId: string, artworkId: s
 /** The row of this style (else not found), read before the command (its record guard locks it). */
 async function rowOfStyle(caller: CommandCaller, styleId: string, artworkId: string): Promise<void> {
   const row = isUuid(artworkId) ? await caller.withClient((db) => db.styleArtwork.findUnique({ where: { id: artworkId }, select: { styleId: true } })) : null
-  if (!row || row.styleId !== styleId) throw new NotFoundError('Logo not found.')
+  if (!row || row.styleId !== styleId) throw new NotFoundError('Logo not found.', 'Il logo non si trova.')
 }
 
 /** PATCH /product/styles/:styleId/artwork/:artworkId */
@@ -166,7 +166,7 @@ export async function patchArtwork(caller: CommandCaller, styleId: string, artwo
       if (row.takenOutAt !== null) throw refused('OUT', ARTWORK_WORDS.OUT)
       const letter = artworkRowsOf(rows, style.productType).find((entry) => entry.row.id === artworkId)?.letter ?? '?'
       const problems = artworkChangeProblems(letter, change, style.productType)
-      if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : `Logo ${letter} is not valid. The old values stay.`, problems)
+      if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : `Logo ${letter} is not valid. The old values stay.`, problems, problems.length === 1 ? undefined : `Il logo ${letter} non va bene. Restano i valori di prima.`)
       const next = {
         name: change.name === undefined ? row.name : keptText(change.name),
         place: change.place === undefined ? row.place : change.place,

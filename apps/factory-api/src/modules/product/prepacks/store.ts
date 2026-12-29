@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, ConflictError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { editRefusal as ruleRefusal } from '@nexus/factory-domain/product/lifecycle/rules'
 import type { PrepackView, StylePrepacksView } from '@nexus/factory-domain/product/prepacks/contracts'
@@ -130,8 +130,8 @@ export async function stylePrepacksView(client: Client, style: StyleRow): Promis
   }
 }
 
-export const prefixed = (issues: readonly Issue[], at = 'body'): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, message: issue.message }))
-export const invalid = (issues: readonly Issue[]): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The prepack is not valid.', issues)
+export const prefixed = (issues: readonly Issue[], at = 'body'): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, ...saidOf(issue) }))
+export const invalid = (issues: readonly Issue[]): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The prepack is not valid.', issues, issues.length === 1 ? undefined : 'L’assortimento così non va bene.')
 
 /**
  * The last net (the lead: "a database refusal never reaches a person as a 500"): a refusal of the …_sizes_measures_w2b_guards
@@ -146,7 +146,7 @@ export async function prepacksGuarded<T>(work: () => Promise<T>, taken = 'Someon
     const cause = known?.meta?.driverAdapterError?.cause
     if ((cause?.originalCode === '23514' || cause?.originalCode === 'P0001') && typeof cause.originalMessage === 'string' && cause.originalMessage.startsWith('product: ')) {
       const words = cause.originalMessage.slice('product: '.length)
-      throw new ConflictError(`${words.charAt(0).toUpperCase()}${words.slice(1)}. Load the prepacks again.`)
+      throw new ConflictError(`${words.charAt(0).toUpperCase()}${words.slice(1)}. Load the prepacks again.`, 'Nel frattempo gli assortimenti sono cambiati: rileggili.')
     }
     if (known?.code === 'P2002' || cause?.originalCode === '23505') throw new ConflictError(taken)
     throw error

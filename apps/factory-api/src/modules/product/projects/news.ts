@@ -130,7 +130,7 @@ export async function partnerProjectNews(request: FastifyRequest, projectId: str
     const kinds = await kindsOfSession(client, caller)
     const projectView = partnerViewOf('Project')
     const [project] = projectView && viewFits(projectView, kinds) ? await projectView.read(client, [projectId], reader) : []
-    if (!project || !can(caller.actor, THREADS_READ, { companyId: project.companyId, partyId: caller.context.partyId })) throw new NotFoundError('Project not found.')
+    if (!project || !can(caller.actor, THREADS_READ, { companyId: project.companyId, partyId: caller.context.partyId })) throw new NotFoundError('Project not found.', 'Il progetto non si trova.')
     // The partner role reads the links of its own projects (by party); each record only through its own partner view.
     const links = await client.projectLink.findMany({ where: { projectId }, take: PROJECT_LIMITS.links, select: { recordType: true, recordId: true } })
     const records = new Map<string, { type: string; id: string; theirRef: string | null; ourRef: string | null }>()

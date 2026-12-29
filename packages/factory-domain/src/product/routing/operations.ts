@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { type BothWords, inWords, type Issue } from '../../core/errors'
 import { fitsDecimal } from '../../core/money'
 import { LOCALES } from '../../email/rules'
 import { defineMachine } from '../../state/machine'
@@ -41,7 +41,7 @@ export const MINUTES_INPUT_SCALE = 6
 
 const PLAIN = /^\d+(?:\.\d+)?$/
 
-export type MinutesOutcome = { readonly ok: true; readonly minutes: string } | { readonly ok: false; readonly message: string }
+export type MinutesOutcome = { readonly ok: true; readonly minutes: string } | { readonly ok: false; readonly message: string; readonly words?: BothWords | undefined }
 
 /**
  * Typed standard minutes as stored: rounded to 3 decimals (half up unless the caller says otherwise), above 0, at most
@@ -100,7 +100,7 @@ function textProblem(value: string | null, max: number): string | null {
 export function namesProblems(names: LocalisedNames | null, at = 'nameI18n'): Issue[] {
   const issues: Issue[] = []
   for (const [locale, name] of Object.entries(names ?? {})) {
-    if (!(LOCALES as readonly string[]).includes(locale)) issues.push({ path: `${at}/${locale}`, message: `Names are kept in ${LOCALES.join(' and ')}.` })
+    if (!(LOCALES as readonly string[]).includes(locale)) issues.push({ path: `${at}/${locale}`, ...inWords(`Names are kept in ${LOCALES.join(' and ')}.`, 'I nomi si scrivono in italiano e in inglese.') })
     else if (name !== undefined) {
       const problem = textProblem(name, 200)
       if (problem) issues.push({ path: `${at}/${locale}`, message: problem })
@@ -181,7 +181,7 @@ export function changeOperation(current: OperationFields, patch: OperationPatch,
   if (!outcome.ok) return outcome
   const changed = OPERATION_FIELDS.filter((field) => !same(field, current, outcome.operation))
   if (changed.includes('code') && usedInRoutings) {
-    return { ok: false, issues: [{ path: 'code', message: `Routings copied the code ${current.code}: it no longer changes. Make a new operation instead.` }] }
+    return { ok: false, issues: [{ path: 'code', ...inWords(`Routings copied the code ${current.code}: it no longer changes. Make a new operation instead.`, `Alcuni cicli usano già il codice ${current.code}: non cambia più. Fai invece un’operazione nuova.`) }] }
   }
   return { ok: true, operation: outcome.operation, changed }
 }

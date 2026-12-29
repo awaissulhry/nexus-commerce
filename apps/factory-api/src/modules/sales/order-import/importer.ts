@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { inWords, DomainError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, DomainError, type Issue } from '@nexus/factory-domain/core/errors'
 import { anyOf, can, type Actor, type WhereClause } from '@nexus/factory-domain/core/permissions'
 import { isRowWarning, type RowIssue, type RowValues } from '@nexus/factory-domain/imports/importer'
 import { groupOrders, orderImporter, type ImportOrder } from '@nexus/factory-domain/sales/order-import/importer'
@@ -147,12 +147,12 @@ async function checkOrders(client: CommandTx, rows: readonly CheckRow[], company
       if (Array.isArray(plan)) {
         for (const issue of plan as Issue[]) {
           if (CUSTOMER_STOPS.has(kitCheckOf(issue)?.code ?? '')) {
-            all({ column: 'customer', message: issue.message })
+            all({ column: 'customer', ...saidOf(issue) })
             continue
           }
           const lineAt = /^body\/lines\/(\d+)/.exec(issue.path)
           const targets = lineAt ? order.lines[Number(lineAt[1])]!.sizes.map((size) => indexOf.get(size.rowNumber)!) : at
-          targets.forEach((index) => answers[index]!.push({ message: issue.message }))
+          targets.forEach((index) => answers[index]!.push(saidOf(issue)))
         }
         continue
       }

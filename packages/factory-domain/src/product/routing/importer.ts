@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../../core/errors'
+import { saidOf, inWords, type Issue } from '../../core/errors'
 import { cell, type CellValue } from '../../imports/cells'
 import { defineImporter, type ExistingRecord, type RecordValues, type RowIssue, type RowPlan, type RowValues } from '../../imports/importer'
 import type { LocalisedNames } from '../materials/rules'
@@ -109,7 +109,7 @@ const rowIssues = (issues: readonly Issue[]): RowIssue[] =>
   issues.map((issue) => {
     const head = issue.path.split('/')[0] ?? ''
     const column = head === 'nameI18n' ? (issue.path.endsWith('/it') ? 'nameIt' : 'nameEn') : head
-    return isColumn(column) ? { column, message: issue.message } : { message: `${issue.path}: ${issue.message}` }
+    return isColumn(column) ? { column, ...saidOf(issue) } : { message: `${issue.path}: ${issue.message}` }
   })
 const refused = (errors: readonly RowIssue[]): RowPlan => ({ action: 'ERROR', errors })
 

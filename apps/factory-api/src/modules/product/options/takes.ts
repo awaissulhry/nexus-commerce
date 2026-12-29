@@ -58,7 +58,7 @@ export async function takesGuarded<T>(work: () => Promise<T>): Promise<T> {
     const cause = (error as { meta?: { driverAdapterError?: { cause?: { originalCode?: unknown; originalMessage?: unknown } } } } | null)?.meta?.driverAdapterError?.cause
     if (cause?.originalCode === '23514' && typeof cause.originalMessage === 'string' && cause.originalMessage.startsWith('options: ')) {
       const words = cause.originalMessage.slice('options: '.length)
-      throw new ConflictError(`${words.charAt(0).toUpperCase()}${words.slice(1)}. Load the options again.`)
+      throw new ConflictError(`${words.charAt(0).toUpperCase()}${words.slice(1)}. Load the options again.`, 'Nel frattempo le opzioni sono cambiate: rileggile.')
     }
     throw error
   }
@@ -72,7 +72,7 @@ export async function setTakes(caller: CommandCaller, groupId: string, body: Tak
     command(caller, { name: 'product.options.setTakes', idempotencyKey, input: { groupId, ...body }, record: { type: 'OptionGroup', id: groupId, expectedVersion: body.version } }, async (tools) => {
       const { tx } = tools
       const row = await tx.optionGroup.findUniqueOrThrow({ where: { id: groupId }, select: GROUP_COLUMNS })
-      if (row.status === 'ARCHIVED') throw new InvalidStateError(`Option group ${row.code} is archived: restore it before changing it.`)
+      if (row.status === 'ARCHIVED') throw new InvalidStateError(`Option group ${row.code} is archived: restore it before changing it.`, `Il gruppo di opzioni ${row.code} è archiviato: prima ripristinalo, poi cambialo.`)
       if (row.takes === body.takes) {
         tools.audit({ recordType: 'OptionGroup', recordId: groupId, companyId: row.companyId, before: {}, after: {} })
         return viewOf(row, await pickingOf(tx, groupId), true)

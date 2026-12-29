@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { inWords, type saidOf } from '../core/errors'
+import { inWords, saidOf } from '../core/errors'
 import { INT_MAX, INT_MIN } from '../core/money'
 import { isBusinessDate } from '../core/time'
 import { Dec, type Decimal } from '../tax/decimal'
@@ -40,7 +40,7 @@ export type CellValue = string | number | boolean
 export function cellWords(issue: { readonly message: string; readonly params?: unknown } | undefined): ReturnType<typeof saidOf> {
   if (!issue) return inWords('Not a valid value.', 'Questo valore non va bene.')
   const { it } = (issue.params ?? {}) as { readonly it?: unknown }
-  return typeof it === 'string' ? inWords(issue.message, it) : { message: issue.message }
+  return typeof it === 'string' ? inWords(issue.message, it) : saidOf(issue)
 }
 
 export const NUMBER_FORMATS = ['it', 'en'] as const

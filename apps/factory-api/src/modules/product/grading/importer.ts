@@ -1,4 +1,4 @@
-import { inWords } from '@nexus/factory-domain/core/errors'
+import { type BothWords, saidOf, inWords } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { gradeRulesImporter, importRecordValues, parseStep } from '@nexus/factory-domain/product/grading/importer'
 import { normaliseRule, normaliseStep, ruleProblems, stepProblems, type GradeFormat } from '@nexus/factory-domain/product/grading/rules'
@@ -42,7 +42,7 @@ interface RuleFacts {
 }
 
 /** The rule a row names: the library's (by code), or the one the row would make (its scale by code); with what is wrong. */
-async function ruleOfRow(client: CommandTx, values: Readonly<Record<string, unknown>>, scope: ImportScope): Promise<{ rule: RuleFacts | null; issues: { column?: string; message: string }[] }> {
+async function ruleOfRow(client: CommandTx, values: Readonly<Record<string, unknown>>, scope: ImportScope): Promise<{ rule: RuleFacts | null; issues: { column?: string; message: string; words?: BothWords | undefined }[] }> {
   const code = String(values.rule)
   const found = await client.gradeRule.findFirst({ where: { code }, select: RULE_COLUMNS })
   if (found) {
@@ -58,7 +58,7 @@ async function ruleOfRow(client: CommandTx, values: Readonly<Record<string, unkn
   const fields = normaliseRule({ code, name: typeof values.ruleName === 'string' ? values.ruleName : code, baseSize: String(values.baseSize), format: (values.format as GradeFormat | undefined) ?? 'RELATIVE' })
   const sizes = (await readScaleSizes(client, scale.id)).filter((size) => size.status === 'ACTIVE').map((size) => size.code)
   const problems = ruleProblems(fields, sizes)
-  if (problems.length > 0) return { rule: null, issues: problems.map((issue) => ({ column: issue.path === 'baseSize' ? 'baseSize' : issue.path === 'name' ? 'ruleName' : 'rule', message: issue.message })) }
+  if (problems.length > 0) return { rule: null, issues: problems.map((issue) => ({ column: issue.path === 'baseSize' ? 'baseSize' : issue.path === 'name' ? 'ruleName' : 'rule', ...saidOf(issue) })) }
   return { rule: { id: null, code, companyId: scope.companyId, sizeScaleId: scale.id, baseSize: fields.baseSize, format: fields.format, status: 'ACTIVE', name: fields.name }, issues: [] }
 }
 
@@ -67,7 +67,7 @@ async function pointByCode(client: CommandTx, code: string) {
 }
 
 /** What a row's step breaks against its rule (the rule's other steps, as they are now, beside it). */
-async function stepIssues(client: CommandTx, rule: RuleFacts, values: Readonly<Record<string, unknown>>): Promise<{ column?: string; message: string }[]> {
+async function stepIssues(client: CommandTx, rule: RuleFacts, values: Readonly<Record<string, unknown>>): Promise<{ column?: string; message: string; words?: BothWords | undefined }[]> {
   const point = await pointByCode(client, String(values.point))
   if (!point) return [{ column: 'point', ...inWords(`No point of measure ${String(values.point)}.`, `Il punto di misura ${String(values.point)} non c’è.`) }]
   const parsed = parseStep(String(values.step))
@@ -80,7 +80,7 @@ async function stepIssues(client: CommandTx, rule: RuleFacts, values: Readonly<R
   const own = `steps/${others.length}/`
   return problems
     .filter((issue) => issue.path.startsWith(own) || issue.path === 'steps')
-    .map((issue) => ({ column: issue.path.endsWith('increment') ? 'increment' : issue.path.endsWith('pointOfMeasureId') ? 'point' : 'step', message: issue.message }))
+    .map((issue) => ({ column: issue.path.endsWith('increment') ? 'increment' : issue.path.endsWith('pointOfMeasureId') ? 'point' : 'step', ...saidOf(issue) }))
 }
 
 export const gradeRulesImportAdapter = Object.freeze({
@@ -97,7 +97,7 @@ export const gradeRulesImportAdapter = Object.freeze({
   },
 
   async check(client, rows: readonly CheckRow[], scope) {
-    const out: { column?: string; message: string }[][] = []
+    const out: { column?: string; message: string; words?: BothWords | undefined }[][] = []
     for (const row of rows) {
       const values = { ...row.key, ...row.values }
       const { rule, issues } = await ruleOfRow(client, values, scope)

@@ -44,7 +44,7 @@ export function assertMayEditDraft(context: RequestContext, companyId: string | 
     if (designerMayWrite(revisionStatus)) return
     throw draftRefusal('DRAFT_ONLY')
   }
-  throw new ForbiddenError(companyId === null ? 'A style for every company is changed only by a role over every company.' : undefined)
+  throw new ForbiddenError(companyId === null ? 'A style for every company is changed only by a role over every company.' : undefined, companyId === null ? 'Un modello di tutte le società lo cambia solo chi lavora per tutte.' : undefined)
 }
 
 /** The style's newest revision's status (a style-level write follows it), or null: none yet. */

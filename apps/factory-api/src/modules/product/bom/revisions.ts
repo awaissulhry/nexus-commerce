@@ -87,7 +87,7 @@ export async function copyRevision(caller: CommandCaller, styleId: string, sourc
     const id = await copyRevisionInCommand(tools, styleId, sourceId, body, changeOrder)
     return bomViewInTx(tools.tx, styleId, id)
   }).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError('Another version was started at the same time: load the style again.')
+    if (isUniqueViolation(error)) throw new ConflictError('Another version was started at the same time: load the style again.', 'Un’altra versione è cominciata nello stesso momento: rileggi il modello.')
     throw error
   })
   return result
@@ -99,7 +99,7 @@ export async function copyRevisionInCommand(tools: CommandTools, styleId: string
     const { tx, now } = tools
     const locked = await lockStyleRow(tx, styleId)
     const source = await findRevision(tx, styleId, sourceId)
-    if (source.status === 'DRAFT') throw new InvalidStateError(`Version ${source.revision} is a draft: change it in place; only a frozen version is copied.`)
+    if (source.status === 'DRAFT') throw new InvalidStateError(`Version ${source.revision} is a draft: change it in place; only a frozen version is copied.`, `La versione ${source.revision} è una bozza: cambiala lì. Si copia solo una versione congelata.`)
     const revisions = await tx.styleRevision.findMany({ where: { styleId }, select: { revision: true, status: true } })
     const refusal = newRevisionRefusal(locked.status, revisions)
     if (refusal) throw new ConflictError(refusal)
@@ -303,7 +303,7 @@ async function insertDefaultMakeStep(tools: CommandTools, target: { readonly sty
     tools.audit({ recordType: 'StyleRevision', recordId: target.revisionId, companyId: target.companyId, after: { defaultStep: { seq: SEQ_STEP, code: operation.code, name: 'Make', departmentId: department.id } } })
     return
   }
-  throw new InvalidStateError('There is no open department with its own operation for the "Make" step: add a department first.')
+  throw new InvalidStateError('There is no open department with its own operation for the "Make" step: add a department first.', 'Non c’è un reparto aperto con una sua operazione per il passo «Make»: prima aggiungi un reparto.')
 }
 
 /**

@@ -69,11 +69,11 @@ function customerAdminOf(request: FastifyRequest): PortalSession {
 /** The project of the portal's company the admin is a MEMBER of (partner scope: its party's rows), or 404 as for anyone not added. */
 async function memberProject(request: FastifyRequest, projectId: string) {
   const caller = partnerCallerOf(request)
-  if (!isUuid(projectId)) throw new NotFoundError('Project not found.')
+  if (!isUuid(projectId)) throw new NotFoundError('Project not found.', 'Il progetto non si trova.')
   return request.withClient(async (client) => {
     const mine = await client.recordFollower.findFirst({ where: { recordType: 'Project', recordId: projectId, userId: caller.context.actorId }, select: { id: true } })
     const row = mine ? await client.project.findFirst({ where: { id: projectId, companyId: caller.session.company.id }, select: { id: true, companyId: true, partyId: true, status: true } }) : null
-    if (!row || row.partyId === null || !can(caller.actor, PORTAL_PROJECTS_VIEW, { companyId: row.companyId, partyId: row.partyId })) throw new NotFoundError('Project not found.')
+    if (!row || row.partyId === null || !can(caller.actor, PORTAL_PROJECTS_VIEW, { companyId: row.companyId, partyId: row.partyId })) throw new NotFoundError('Project not found.', 'Il progetto non si trova.')
     return row
   })
 }
@@ -105,8 +105,8 @@ export async function portalProjectPeople(app: FastifyInstance, request: Fastify
 /** The colleague of the admin's own company (any other: not found, as a wrong id) at the version the admin read (else 409). */
 async function ownColleague(app: FastifyInstance, session: PortalSession, userId: string, version: number) {
   const person = isUuid(userId) ? await portalOf(app).auth.inTenant(session.tenantId, session.userId, (client) => client.user.findUnique({ where: { id: userId }, select: { id: true, audience: true, partyId: true, status: true, version: true } })) : null
-  if (!person || person.audience !== 'PARTNER' || person.partyId !== session.partyId) throw new NotFoundError('Colleague not found.')
-  if (person.version !== version) throw new ConflictError(`This colleague changed since you read it (now version ${person.version}). Read it again.`)
+  if (!person || person.audience !== 'PARTNER' || person.partyId !== session.partyId) throw new NotFoundError('Colleague not found.', 'Questo collega non si trova.')
+  if (person.version !== version) throw new ConflictError(`This colleague changed since you read it (now version ${person.version}). Read it again.`, 'Questo collega è cambiato nel frattempo: rileggetelo.')
   return person
 }
 
@@ -116,14 +116,14 @@ export async function addPortalProjectPerson(app: FastifyInstance, request: Fast
   requirePortalStepUp(app, request)
   const project = await memberProject(request, projectId)
   const person = await ownColleague(app, session, body.userId, body.version)
-  if (person.status !== 'ACTIVE') throw new InvalidStateError('Only an active colleague is added to a project: invite them first, or give their access back.')
+  if (person.status !== 'ACTIVE') throw new InvalidStateError('Only an active colleague is added to a project: invite them first, or give their access back.', 'In un progetto si aggiunge solo un collega attivo: prima invitatelo, o ridategli l’accesso.')
   const p = portalOf(app)
   await p.auth
     .command(p.auth.contextFor(request, session.tenantId, session.userId), { name: 'portal.addProjectPerson', idempotencyKey, input: { projectId, ...body, sessionId: session.id } }, async (tools) => {
       const row = await projectOr404(tools.tx, project.id)
       assertOpen(row.status)
       const current = await tools.tx.user.findUnique({ where: { id: body.userId }, select: { version: true } })
-      if (current?.version !== body.version) throw new ConflictError('This colleague changed since you read it. Read it again.')
+      if (current?.version !== body.version) throw new ConflictError('This colleague changed since you read it. Read it again.', 'Questo collega è cambiato nel frattempo: rileggetelo.')
       const added = await addOutsideInCommand(tools, row, body.userId, session.userId)
       if (!added) tools.audit({ action: 'threads.followUnchanged', recordType: 'RecordFollower', recordId: row.id, companyId: row.companyId, after: { userId: body.userId, following: true, byPartner: true } })
       return { added }
@@ -143,7 +143,7 @@ export async function removePortalProjectPerson(app: FastifyInstance, request: F
     .command(p.auth.contextFor(request, session.tenantId, session.userId), { name: 'portal.removeProjectPerson', idempotencyKey, input: { projectId, userId, version, sessionId: session.id } }, async (tools) => {
       const row = await projectOr404(tools.tx, project.id)
       // Only a member of the admin's own company (the lead and our colleagues are not its people: not found).
-      if (!(await removeOutsideInCommand(tools, row, userId, session.partyId, session.userId))) throw new NotFoundError('Colleague not found.')
+      if (!(await removeOutsideInCommand(tools, row, userId, session.partyId, session.userId))) throw new NotFoundError('Colleague not found.', 'Questo collega non si trova.')
       return { removed: true }
     })
     .catch(databaseRefusal)

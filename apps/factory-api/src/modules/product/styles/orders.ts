@@ -65,7 +65,7 @@ export async function styleOrders(caller: CommandCaller, styleId: string): Promi
   const style = await readStyle(caller, styleId)
   return caller.withClient(async (client) => {
     const reach = await usedReach(client, context)
-    if (!reach) throw new ForbiddenError('Seeing where a product is used needs the right to see the orders (all of them, or the ones you are on).')
+    if (!reach) throw new ForbiddenError('Seeing where a product is used needs the right to see the orders (all of them, or the ones you are on).', 'Per vedere dove si usa un prodotto ti serve il diritto di vedere gli ordini (tutti, o quelli che segui).')
     const where: Prisma.SalesOrderLineWhereInput = { styleId, kind: { not: 'FEE' }, takenOut: false, order: { is: { AND: [reach.orders, OPEN_ORDER] } } }
     // owr-s5-f5a (PRODUCTS row 7; prod.js:34, :80): Where it is used — every order but a cancelled or withdrawn one (./used).
     const used = await usedOrdersOf(client, actorOf(context), reach, styleId)

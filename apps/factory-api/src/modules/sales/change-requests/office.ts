@@ -1,6 +1,6 @@
 import { countedPrices, linesAsCounted } from '../order-price/counted'
 import type { Prisma } from '@nexus/factory-db'
-import { inWords, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { reachesEveryParty, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions' // B-SA-042
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -512,7 +512,7 @@ export async function acceptPreviewOf(db: Reader, tenantId: string, row: OfficeR
   } else if (row.kind === 'CANCEL' && cells.length === 0) {
     const impact = cancelImpact(await readCancelFacts(db, order, await readOrderFacts(db, order)))
     cancel = impactView(impact)
-    problems.push(...impact.blocks.map((item) => ({ path: `cancel/${item.code}`, message: item.message })))
+    problems.push(...impact.blocks.map((item) => ({ path: `cancel/${item.code}`, ...saidOf(item) })))
   } else if (row.kind === 'CANCEL') {
     const plan = closeShortPlan(order.status, shortLinesOf(await readOrderFacts(db, order)), cells.map((cell) => cell.orderLineId))
     if (Array.isArray(plan)) problems.push(...plan)

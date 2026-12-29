@@ -1,3 +1,4 @@
+import type { BothWords } from '../../core/errors'
 import type { CheckResult } from '../../core/overrides'
 import { withSaid } from './said'
 import { ROUTING_ISSUE_CODES } from '../routing/rules'
@@ -113,6 +114,7 @@ export interface GateFinding {
   readonly code: GateFindingCode
   readonly severity: BomCheckSeverity
   readonly message: string
+  readonly words?: BothWords | undefined
   readonly cell: GateCell
 }
 
@@ -124,6 +126,7 @@ export interface GateItem {
   readonly fix: GateFix
   /** One sentence for the person: what holds, or what is in place. */
   readonly message: string
+  readonly words?: BothWords | undefined
   readonly findings: readonly GateFinding[]
 }
 
@@ -165,6 +168,7 @@ export interface GateCertificateCell {
   readonly label: string
   readonly status: CellStatus
   readonly message: string
+  readonly words?: BothWords | undefined
 }
 
 export interface GateCertificate {
@@ -207,7 +211,7 @@ export interface GateFacts {
   readonly attributes: { readonly typeCode: string | null; readonly required: number; readonly missing: readonly string[] }
   readonly changeOrders: {
     /** The live change order that proposes this revision, and why it refuses the release now (null: it allows it). */
-    readonly proposing: (GateOrder & { readonly refusal: { readonly code: 'NOT_APPROVED' | 'NOT_YET_EFFECTIVE'; readonly message: string } | null }) | null
+    readonly proposing: (GateOrder & { readonly refusal: { readonly code: 'NOT_APPROVED' | 'NOT_YET_EFFECTIVE'; readonly message: string; readonly words?: BothWords | undefined } | null }) | null
     readonly others: readonly GateOrder[]
   }
   readonly scope: {
@@ -447,7 +451,7 @@ export const RELEASE_OVERRIDABLE: ReadonlySet<string> = new Set([
 /** owr-s4-eb (BLOCKS.md E10): the release's stops whose override is product.changes.override's (the others: product.release.override). */
 export const CHANGE_ORDER_RELEASE_CODES: ReadonlySet<string> = new Set(['CHANGE_ORDER_NOT_APPROVED', 'CHANGE_ORDER_NOT_EFFECTIVE'])
 /** The release's stops as the kit's checks (the first finding of each code; its words as today). */
-export function releaseChecksOf(stops: readonly { readonly code: string; readonly message: string }[]): CheckResult[] {
+export function releaseChecksOf(stops: readonly { readonly code: string; readonly message: string; readonly words?: BothWords | undefined }[]): CheckResult[] {
   const seen = new Map<string, CheckResult>()
   for (const stop of stops) if (!seen.has(stop.code)) seen.set(stop.code, withSaid({ code: stop.code, words: stop.message, overridable: RELEASE_OVERRIDABLE.has(stop.code) }))
   return [...seen.values()]

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Issue } from '../../core/errors'
+import { saidOf, type Issue } from '../../core/errors'
 import { QUANTITY } from '../../core/money'
 import { CELL_META, cell, foldWord, type CellInput, type CellValue } from '../../imports/cells'
 import { defineImporter, type ExistingRecord, type RecordValues, type RowIssue, type RowPlan, type RowValues } from '../../imports/importer'
@@ -240,7 +240,7 @@ const rowIssues = (issues: readonly Issue[]): RowIssue[] =>
   issues.map((issue) => {
     const field = issue.path.split('/').at(-1) ?? ''
     const column = Object.hasOwn(COLUMN_OF, field) ? COLUMN_OF[field as keyof typeof COLUMN_OF] : undefined
-    return column ? { column, message: issue.message } : { message: issue.message }
+    return column ? { column, ...saidOf(issue) } : saidOf(issue)
   })
 
 const QUANTITY_COLUMNS = new Set<string>([...QUANTITY_FIELDS, 'fixedLotQty', 'scrapPct', 'yieldPct']) // B-W2b-GB29 (G220): + the rules' decimals

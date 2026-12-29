@@ -42,7 +42,7 @@ function contextOf(caller: CommandCaller): RequestContext {
 }
 
 function assertMayKeep(context: RequestContext, companyId: string | null): void {
-  if (!mayWrite(actorOf(context), PRODUCT_ROUTING_MANAGE, companyId)) throw new ForbiddenError(companyId === null ? 'A ready-made route of the whole factory is kept only by a role over every company.' : undefined)
+  if (!mayWrite(actorOf(context), PRODUCT_ROUTING_MANAGE, companyId)) throw new ForbiddenError(companyId === null ? 'A ready-made route of the whole factory is kept only by a role over every company.' : undefined, companyId === null ? 'Un percorso già pronto di tutta la fabbrica lo tiene solo chi lavora per tutte le società.' : undefined)
 }
 
 const nameTaken = (): DomainError => new DomainError('conflict', TEMPLATE_WORDS.NAME_TAKEN.en, [{ path: 'refusal/NAME_TAKEN', message: TEMPLATE_WORDS.NAME_TAKEN.en }])
@@ -113,7 +113,7 @@ export async function createTemplate(caller: CommandCaller, body: RouteTemplateB
 /** The ready-made route as the person may keep it, inside the command, at the version read (409 otherwise). */
 async function templateAt(caller: CommandCaller, tx: CommandTx, templateId: string, version: number): Promise<TemplateRow> {
   const row = isUuid(templateId) ? await tx.routeTemplate.findUnique({ where: { id: templateId }, select: TEMPLATE_COLUMNS }) : null
-  if (!row || !can(actorOf(contextOf(caller)), PRODUCT_ROUTING_VIEW, { companyId: row.companyId })) throw new NotFoundError('Ready-made route not found.')
+  if (!row || !can(actorOf(contextOf(caller)), PRODUCT_ROUTING_VIEW, { companyId: row.companyId })) throw new NotFoundError('Ready-made route not found.', 'Il percorso già pronto non si trova.')
   assertMayKeep(contextOf(caller), row.companyId)
   const { count } = await tx.routeTemplate.updateMany({ where: { id: templateId, version }, data: { version: version + 1 } })
   if (count !== 1) throw new StaleVersionError('RouteTemplate', templateId, row.version, version)
@@ -151,7 +151,7 @@ export async function updateTemplate(caller: CommandCaller, templateId: string, 
 export async function moveTemplate(caller: CommandCaller, templateId: string, to: 'OPEN' | 'CLOSED', version: number, idempotencyKey?: string): Promise<RouteTemplateView> {
   // Already so: nothing changes (no command, no version bump).
   const seen = isUuid(templateId) ? await caller.withClient((client) => client.routeTemplate.findUnique({ where: { id: templateId }, select: TEMPLATE_COLUMNS })) : null
-  if (!seen || !can(actorOf(contextOf(caller)), PRODUCT_ROUTING_VIEW, { companyId: seen.companyId })) throw new NotFoundError('Ready-made route not found.')
+  if (!seen || !can(actorOf(contextOf(caller)), PRODUCT_ROUTING_VIEW, { companyId: seen.companyId })) throw new NotFoundError('Ready-made route not found.', 'Il percorso già pronto non si trova.')
   assertMayKeep(contextOf(caller), seen.companyId)
   if (seen.status === to) return caller.withClient(async (client) => (await viewsOf(client, [seen], await readDepartments(client)))[0]!)
   const { result } = await command(caller, { name: to === 'CLOSED' ? 'product.routing.closeTemplate' : 'product.routing.openTemplate', idempotencyKey, input: { templateId, version } }, async (tools) => {

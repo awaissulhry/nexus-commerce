@@ -1,3 +1,4 @@
+import { inWords } from '@nexus/factory-domain/core/errors'
 import type { FactoryClient } from '@nexus/factory-db'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { LifecycleView, MoveLifecycleBody, ReplacementBody } from '@nexus/factory-domain/product/lifecycle/contracts'
@@ -105,7 +106,7 @@ export async function readLifecycle(caller: CommandCaller, styleId: string): Pro
 async function checkedReplacement(tx: CommandTx, style: { id: string; code: string; companyId: string | null }, state: StyleLifecycle, replacedById: string | null): Promise<void> {
   if (replacedById === null) return
   const row = await tx.style.findUnique({ where: { id: replacedById }, select: { id: true, code: true, status: true, lifecycle: true, companyId: true } })
-  if (!row) refuse({ code: 'REPLACEMENT_UNUSABLE', message: 'No such style to replace it.' })
+  if (!row) refuse({ code: 'REPLACEMENT_UNUSABLE', ...inWords('No such style to replace it.', 'Il modello che lo sostituisce non c’è.') })
   const replacement = row!
   const refusal = replacementRefusal({
     code: style.code,
@@ -138,7 +139,7 @@ export async function moveLifecycle(caller: CommandCaller, styleId: string, body
       const refusal = moveRefusal({ code: style.code, status: style.status, from: style.lifecycle, releasedRevision: released, reason: body.reason }, body.to)
       if (refusal) refuse(refusal)
       if (body.replacedById && !mayNameReplacement(body.to)) {
-        refuse({ code: 'REPLACEMENT_NOT_HERE', message: `Style ${style.code} is moved to ${LIFECYCLE_WORDS[body.to]}: a replacing style is named only when it is being phased out or discontinued.` })
+        refuse({ code: 'REPLACEMENT_NOT_HERE', ...inWords(`Style ${style.code} is moved to ${LIFECYCLE_WORDS[body.to]}: a replacing style is named only when it is being phased out or discontinued.`, `Il modello che sostituisce ${style.code} si sceglie solo quando ${style.code} va in esaurimento o fuori produzione.`) })
       }
       // Into PHASE_OUT / DISCONTINUED: the one named (null clears it), else the one it had; out of them: none.
       const replacedById = mayNameReplacement(body.to) ? (body.replacedById === undefined ? style.replacedById : body.replacedById) : null
@@ -172,9 +173,9 @@ export async function setReplacement(caller: CommandCaller, styleId: string, bod
     async (tools) => {
       const { tx } = tools
       const style = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: { id: true, code: true, companyId: true, status: true, lifecycle: true, replacedById: true } })
-      if (style.status === 'ARCHIVED') refuse({ code: 'STYLE_ARCHIVED', message: `Style ${style.code} is archived: reactivate it before naming the style that replaces it.` })
+      if (style.status === 'ARCHIVED') refuse({ code: 'STYLE_ARCHIVED', ...inWords(`Style ${style.code} is archived: reactivate it before naming the style that replaces it.`, `Il modello ${style.code} è archiviato: prima riattivalo, poi scegli il modello che lo sostituisce.`) })
       if (body.replacedById !== null && !mayNameReplacement(style.lifecycle)) {
-        refuse({ code: 'REPLACEMENT_NOT_HERE', message: `Style ${style.code} is not being phased out or discontinued: a replacing style is named only then.` })
+        refuse({ code: 'REPLACEMENT_NOT_HERE', ...inWords(`Style ${style.code} is not being phased out or discontinued: a replacing style is named only then.`, `Il modello ${style.code} non è in esaurimento né fuori produzione: solo allora si sceglie il modello che lo sostituisce.`) })
       }
       if (body.replacedById !== style.replacedById) {
         await checkedReplacement(tx, style, style.lifecycle, body.replacedById)

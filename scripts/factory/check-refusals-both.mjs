@@ -10,6 +10,7 @@
  * An error class of a module takes `it?: string` and gives it to `super` and to its issue.
  *
  *   { path, ...saidOf(refusal) }                              hands on what another refusal says, in both languages; `message: refusal.message` loses one
+ *   new ConflictError(refusal.message, saidOf(refusal).words?.it)      the same for an error
  *
  * Asked, in the folders of DONE below (a ratchet: a folder is added when its last sentence has its Italian, and never leaves): every `new …Error('…')`,
  * every `refuse(…, '…')` and every `{ path | code | fix | column, message: '…' }` that is written out in the file. Not seen: a sentence that comes out of a
@@ -22,6 +23,7 @@
  *       node scripts/factory/check-refusals-both.mjs --list <regexp> <file.tsv>    each sentence of these paths once: number, kind, place, English
  *       node scripts/factory/check-refusals-both.mjs --put <regexp> <file.tsv>     puts in the Italian of <file.tsv>.it: lines "number<TAB>Italian"; `${…}` as
  *                                                                                  in the English; a line that begins with "=" is code (a ? 'x' : 'y')
+ *       node scripts/factory/check-refusals-both.mjs --carry <regexp>              writes `saidOf` wherever these paths hand a sentence on in one language
  */
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
@@ -109,6 +111,8 @@ const HELPER = /^(refuse|refused|refusal|fail|deny|reject|conflict|invalid|stop|
 const literal = (node) => ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)
 /** Words a person reads: two of them at least, with a beginning (`'option effect'` is a piece that a helper puts into its own sentence). */
 const sentence = (node) => node !== undefined && literal(node) && / /.test(node.getText()) && /[A-Za-z]{2,}[ '’]/.test(node.getText()) && !/^[`'"][a-z]/.test(node.getText())
+/** The sentence of another refusal (`refusal.message`), not of an error that a library threw. */
+const handedOn = (node) => ts.isPropertyAccessExpression(node) && node.name.text === 'message' && !node.questionDotToken && !/^(error|err|cause|caught|e|reason)$/.test(node.expression.getText())
 const both = (text) => /\bwords\b|\binWords\(|\binBoth\(|\bit:|\? undefined :/.test(text)
 
 /** The refusals of a file that have no Italian: `kind` says how the Italian goes in; `en` is the English as it is written. */
@@ -121,6 +125,7 @@ export function englishOnly(file, text) {
   const error = (node) => {
     const name = node.expression.text
     const args = [...(node.arguments ?? [])]
+    if (PLAIN.has(name) && args.length === 1 && handedOn(args[0])) return add('handed on', args[0], { from: args[0].getEnd(), to: args[0].getEnd(), carry: `, saidOf(${args[0].expression.getText()}).words?.it` })
     const place = args.findIndex((arg) => sentence(arg) || (ts.isConditionalExpression(arg) && (sentence(arg.whenTrue) || sentence(arg.whenFalse))))
     if (place < 0) return
     const said = args[place]
@@ -147,11 +152,16 @@ export function englishOnly(file, text) {
   const issue = (node) => {
     const names = new Map(node.properties.map((property) => [property.name?.getText(), property]))
     const message = names.get('message')
+    // What a form's own check says (its path is a list) has one language.
+    if (message && ts.isPropertyAssignment(message) && handedOn(message.initializer) && !/\.path\.join\(/.test(node.getText()) && (names.has('path') || names.has('column') || node.properties.length === 1)) {
+      const said = message.initializer
+      const alone = node.properties.length === 1
+      if (!both(node.getText()) && !/saidOf\(/.test(node.getText())) add('handed on', said, { from: (alone ? node : message).getStart(), to: (alone ? node : message).getEnd(), carry: `${alone ? '' : '...'}saidOf(${said.expression.getText()})` })
+      return
+    }
     if (!message || !ts.isPropertyAssignment(message) || !['path', 'code', 'fix', 'column'].some((name) => names.has(name)) || ['words', 'it', 'messageIt', 'said'].some((name) => names.has(name))) return
     const said = message.initializer
     if (node.properties.some((property) => ts.isSpreadAssignment(property) && /\bwords\b|saidOf\(/.test(property.getText()))) return
-    // The sentence of another refusal, handed on without its second language: `...saidOf(refusal)` hands on both.
-    if (names.has('path') && ts.isPropertyAccessExpression(said) && said.name.text === 'message' && /refusal|problem|refused|stop/i.test(said.expression.getText())) return add('handed on', said)
     if (sentence(said) || (ts.isConditionalExpression(said) && sentence(said.whenTrue) && sentence(said.whenFalse))) add('issue', said, { from: message.getStart(), to: message.getEnd() })
   }
   const visit = (node) => {
@@ -188,27 +198,41 @@ export function withItalian(file, text, italian) {
     else if (one.name === 'DomainError') edits.push([one.end, one.end, `${one.args === 2 ? ', undefined' : ''}, ${one.unless ? `${one.unless} ? undefined : ` : ''}{ en: ${one.en}, it: ${code} }`])
     else edits.push([one.end, one.end, `, ${last}`])
   }
+  const done = written(text, edits)
+  return { text: words ? asksFor('inWords', file, done) : done, put: edits.length, look }
+}
+
+/** The file with both languages handed on wherever it hands on another refusal's sentence. */
+export function carried(file, text) {
+  const edits = englishOnly(file, text).flatMap((one) => (one.kind === 'handed on' ? [[one.from, one.to, one.carry]] : []))
+  return { text: edits.length > 0 ? asksFor('saidOf', file, written(text, edits)) : text, put: edits.length }
+}
+
+const written = (text, edits) => edits.sort((a, b) => b[0] - a[0]).reduce((done, [from, to, code]) => done.slice(0, from) + code + done.slice(to), text)
+
+/** The file with the import of a name of the domain's core/errors. */
+function asksFor(name, file, text) {
   let done = text
-  for (const [from, to, code] of edits.sort((a, b) => b[0] - a[0])) done = done.slice(0, from) + code + done.slice(to)
-  if (words && !/import [^\n]*\binWords\b[^\n]*core\/errors'/.test(done)) {
-    // The server has a core/errors of its own: inWords comes from the domain's.
+  if (!new RegExp(`import [^\\n]*\\b${name}\\b[^\\n]*core/errors'`).test(done)) {
+    // The server has a core/errors of its own: the name comes from the domain's.
     const line = (file.startsWith('packages/factory-domain/') ? /import (type )?\{([^}]*)\} from '([^']*core\/errors)'/ : /import (type )?\{([^}]*)\} from '(@nexus\/factory-domain\/core\/errors)'/).exec(done)
-    if (line) done = done.replace(line[0], `import { inWords, ${line[1] ? line[2].split(',').filter((name) => name.trim()).map((name) => `type ${name.trim()}`).join(', ') : line[2].trim().replace(/,$/, '')} } from '${line[3]}'`)
+    if (line) done = done.replace(line[0], `import { ${name}, ${line[1] ? line[2].split(',').filter((other) => other.trim()).map((other) => `type ${other.trim()}`).join(', ') : line[2].trim().replace(/,$/, '')} } from '${line[3]}'`)
     else {
       const near = relative(dirname(file), 'packages/factory-domain/src/core/errors')
       const from = file.startsWith('packages/factory-domain/') ? (near.startsWith('.') ? near : `./${near}`) : '@nexus/factory-domain/core/errors'
       const first = done.search(/^import /m)
-      done = `${done.slice(0, Math.max(first, 0))}import { inWords } from '${from}'\n${done.slice(Math.max(first, 0))}`
+      done = `${done.slice(0, Math.max(first, 0))}import { ${name} } from '${from}'\n${done.slice(Math.max(first, 0))}`
     }
   }
-  return { text: done, put: edits.length, look }
+  return done
 }
 
 const filesOf = (folder) =>
   readdirSync(join(ROOT, folder), { withFileTypes: true }).flatMap((entry) => {
     const path = `${folder}/${entry.name}`
     if (entry.isDirectory()) return /^(generated|golden-flow|testing)$/.test(entry.name) ? [] : filesOf(path)
-    return /\.ts$/.test(entry.name) && !/\.test\.ts$/.test(entry.name) ? [path] : []
+    // A contract speaks about the shape of a request, to a programmer; in-italian.ts is the second language itself.
+    return /\.ts$/.test(entry.name) && !/\.test\.ts$/.test(entry.name) && !/^(contracts?|in-italian)\.ts$/.test(entry.name) ? [path] : []
   })
 const read = (file) => readFileSync(join(ROOT, file), 'utf8')
 
@@ -246,6 +270,16 @@ function run([mode, pattern, sheet]) {
       if (after.text !== before) writeFileSync(join(ROOT, file), after.text)
     }
     console.log(`${put} place(s) have their Italian now`)
+    return 0
+  }
+  if (mode === '--carry') {
+    let put = 0
+    for (const file of files.filter((one) => new RegExp(pattern).test(one))) {
+      const after = carried(file, read(file))
+      put += after.put
+      if (after.put > 0) writeFileSync(join(ROOT, file), after.text)
+    }
+    console.log(`${put} place(s) hand on both languages now`)
     return 0
   }
   const faults = files.filter((file) => DONE.some((folder) => file.startsWith(folder))).flatMap((file) => englishOnly(file, read(file)))

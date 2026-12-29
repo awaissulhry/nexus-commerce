@@ -1,3 +1,4 @@
+import type { BothWords } from '../../core/errors'
 /**
  * SKUs and barcodes of the colour x size matrix (features PRD-005, PRD-047), pure.
  *
@@ -59,7 +60,7 @@ export function gtinCheckDigit(body: string): number {
   return (10 - (sum % 10)) % 10
 }
 
-export type GtinOutcome = { readonly ok: true; readonly gtin: string } | { readonly ok: false; readonly message: string }
+export type GtinOutcome = { readonly ok: true; readonly gtin: string } | { readonly ok: false; readonly message: string; readonly words?: BothWords | undefined }
 
 /**
  * A GTIN as typed (spaces allowed between digit groups): checked and put in its canonical form. Messages never repeat

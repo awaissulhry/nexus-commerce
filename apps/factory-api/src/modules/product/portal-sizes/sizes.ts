@@ -190,12 +190,12 @@ export async function portalSizesFor(db: FactoryClient, input: PortalSizesInput)
 /** GET /portal/catalogue/:styleId/sizes (the customer's portal session; read as the person). */
 export async function catalogueSizes(app: FastifyInstance, request: FastifyRequest, styleId: string): Promise<CatalogueSizesView> {
   const reader = portalReader(app, request)
-  if (!isUuid(styleId)) throw new NotFoundError('Style not found.')
+  if (!isUuid(styleId)) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   const day = businessDate(appClock(app).now())
   const readsOrders = can(reader.actor, PORTAL_SALES_ORDERS_VIEW, { companyId: reader.session.company.id, partyId: reader.session.partyId }) // owr-s4-f4
   const read = await reader.inTenant((db) => portalSizesFor(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, day, styleId, locale: reader.session.person.locale, readsOrders }))
   // Not in the customer's catalogue: the same answer as a style that does not exist.
-  if (!read) throw new NotFoundError('Style not found.')
+  if (!read) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   // The store is called after the read, as the tenant's system (the partner role holds no store account).
   const file = read.pictureFile
   const address = file ? (await smallAddresses(systemCallerOf(request)(reader.session.tenantId), [file])).get(file.id) : undefined

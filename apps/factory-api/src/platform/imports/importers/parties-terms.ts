@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { can, grantsFor, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import type { CellValue } from '@nexus/factory-domain/imports/cells'
@@ -169,7 +169,7 @@ export async function checkTerms(client: CommandTx, rows: readonly CheckRow[], s
         else if (party && list.id !== party.priceListId) {
           const rowsOfParty = history.filter((entry) => entry.partyId === party.id).map((entry) => ({ id: entry.id, priceListId: entry.priceListId, validFrom: dayText(entry.validFrom)!, validTo: dayText(entry.validTo) }))
           const plan = assignmentPlan(rowsOfParty, list.id, today, today, { party: party.code, listCode: (id) => historyCodes.get(id) ?? listById.get(id)?.code ?? id })
-          if (plan.kind === 'REFUSED') issues.push({ column: 'list', message: plan.message })
+          if (plan.kind === 'REFUSED') issues.push({ column: 'list', ...saidOf(plan) })
         }
       }
     } else if (row.values.currency !== undefined && party?.priceListId) {

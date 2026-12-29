@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { type BothWords, inWords, type Issue } from '../../core/errors'
 import type { MaterialApproval } from '../bom-structure/rules'
 import { sizeShown } from '../sizes/shown'
 
@@ -99,16 +99,16 @@ const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/
 export function fieldProblems(fields: PlacementFields, range: readonly string[]): Issue[] {
   const problems: Issue[] = []
   if (fields.standard.trim().length === 0 || fields.standard.length > PLACEMENT_LIMITS.standard || CONTROL.test(fields.standard)) {
-    problems.push({ path: 'standard', message: `The standard is written with its edition ("EN 1621-1:2012"), in at most ${PLACEMENT_LIMITS.standard} characters.` })
+    problems.push({ path: 'standard', ...inWords(`The standard is written with its edition ("EN 1621-1:2012"), in at most ${PLACEMENT_LIMITS.standard} characters.`, `La norma si scrive con il suo anno («EN 1621-1:2012»), in al massimo ${PLACEMENT_LIMITS.standard} caratteri.`) })
   }
-  if (!isLevel(fields.level)) problems.push({ path: 'level', message: 'The level is 1 or 2.' })
+  if (!isLevel(fields.level)) problems.push({ path: 'level', ...inWords('The level is 1 or 2.', 'Il livello è 1 o 2.') })
   if (fields.positionNote !== null && (fields.positionNote.trim().length === 0 || fields.positionNote.length > PLACEMENT_LIMITS.positionNote || CONTROL.test(fields.positionNote))) {
-    problems.push({ path: 'positionNote', message: `Where the pocket sits is said in at most ${PLACEMENT_LIMITS.positionNote} characters (or left empty).` })
+    problems.push({ path: 'positionNote', ...inWords(`Where the pocket sits is said in at most ${PLACEMENT_LIMITS.positionNote} characters (or left empty).`, `Dove sta la tasca si scrive in al massimo ${PLACEMENT_LIMITS.positionNote} caratteri (oppure vuoto).`) })
   }
   const seen = new Set<string>()
   fields.sizes.forEach((size, index) => {
-    if (seen.has(size)) problems.push({ path: `sizes/${index}`, message: `Size ${sizeShown(size)} is named twice.` })
-    else if (!range.includes(size)) problems.push({ path: `sizes/${index}`, message: `Size ${sizeShown(size)} is not one of the style's sizes (${sizeShown(range.join(', '))}).` })
+    if (seen.has(size)) problems.push({ path: `sizes/${index}`, ...inWords(`Size ${sizeShown(size)} is named twice.`, `La taglia ${sizeShown(size)} c’è due volte.`) })
+    else if (!range.includes(size)) problems.push({ path: `sizes/${index}`, ...inWords(`Size ${sizeShown(size)} is not one of the style's sizes (${sizeShown(range.join(', '))}).`, `La taglia ${sizeShown(size)} non è tra quelle del modello (${sizeShown(range.join(', '))}).`) })
     seen.add(size)
   })
   return problems
@@ -128,9 +128,9 @@ export interface ProtectorFacts {
 
 /** Why a material cannot go in a pocket (path `protectorItemId`): not a protector, or blocked for use. */
 export function protectorProblems(item: ProtectorFacts | null): Issue[] {
-  if (!item) return [{ path: 'protectorItemId', message: 'No such material.' }]
-  if (item.kind !== 'PROTECTOR') return [{ path: 'protectorItemId', message: `${item.code} is not a protector: a pocket takes a PROTECTOR material.` }]
-  if (item.approval === 'BLOCKED') return [{ path: 'protectorItemId', message: `${item.code} is blocked for use: pick another protector, or ask for the material to be approved.` }]
+  if (!item) return [{ path: 'protectorItemId', ...inWords('No such material.', 'Questo materiale non c’è.') }]
+  if (item.kind !== 'PROTECTOR') return [{ path: 'protectorItemId', ...inWords(`${item.code} is not a protector: a pocket takes a PROTECTOR material.`, `${item.code} non è una protezione: una tasca prende solo una protezione.`) }]
+  if (item.approval === 'BLOCKED') return [{ path: 'protectorItemId', ...inWords(`${item.code} is blocked for use: pick another protector, or ask for the material to be approved.`, `${item.code} è bloccata: scegli un’altra protezione, o chiedi di approvare il materiale.`) }]
   return []
 }
 
@@ -165,7 +165,7 @@ export function overlapProblems(placements: readonly PlacementShape[], written: 
   const clash = overlaps(placements, range).find((pair) => pair.a.id === written || pair.b.id === written)
   if (!clash) return []
   const other = clash.a.id === written ? clash.b : clash.a
-  return [{ path: 'sizes', message: `The ${pocketWord(other.pocket)} pocket already takes placement ${other.seq} for ${sizesWords(clash.sizes)}: one protector per pocket and size. Give the sizes to one placement or the other.` }]
+  return [{ path: 'sizes', ...inWords(`The ${pocketWord(other.pocket)} pocket already takes placement ${other.seq} for ${sizesWords(clash.sizes)}: one protector per pocket and size. Give the sizes to one placement or the other.`, `Questa tasca prende già la protezione del posto ${other.seq} per le stesse taglie: una protezione per tasca e taglia. Da’ le taglie all’uno o all’altro.`) }]
 }
 
 // ---- things to look at ----------------------------------------------------------------------------------------------------
@@ -233,6 +233,7 @@ export interface PlacementFinding {
   readonly params: Readonly<Record<string, string>>
   /** The finding in English (the API's words; a screen says it in its own from the code and the params). */
   readonly message: string
+  readonly words?: BothWords | undefined
 }
 
 const positive = (qty: string): boolean => /^\d+(\.\d+)?$/.test(qty.trim()) && /[1-9]/.test(qty)

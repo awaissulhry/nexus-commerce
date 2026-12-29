@@ -169,9 +169,9 @@ export async function viewsOf(db: Reader, actor: Actor, rows: readonly ColourRow
 
 /** A colour the caller may see (product.styles.view over its company); else not found. */
 export async function readColour(caller: CommandCaller, colourId: string): Promise<ColourRowData> {
-  if (!isUuid(colourId)) throw new NotFoundError('Colour not found.')
+  if (!isUuid(colourId)) throw new NotFoundError('Colour not found.', 'Il colore non si trova.')
   const row = await caller.withClient((client) => client.colour.findUnique({ where: { id: colourId }, select: COLOUR_COLUMNS }))
-  if (!row || !can(actorOf(contextOf(caller)), PRODUCT_STYLES_VIEW, { companyId: row.companyId })) throw new NotFoundError('Colour not found.')
+  if (!row || !can(actorOf(contextOf(caller)), PRODUCT_STYLES_VIEW, { companyId: row.companyId })) throw new NotFoundError('Colour not found.', 'Il colore non si trova.')
   return row
 }
 
@@ -195,7 +195,7 @@ export async function libraryGuarded<T>(work: () => Promise<T>, taken?: () => st
       throw new ConflictError(`${words.charAt(0).toUpperCase()}${words.slice(1)}.`)
     }
     if (cause?.originalCode === '23505' && typeof cause.originalMessage === 'string' && cause.originalMessage.includes('BrandingSet_one_active_per_brand')) {
-      throw new ConflictError('The brand has a branding set in use in this company already: archive it first, or start the new set with "replace".')
+      throw new ConflictError('The brand has a branding set in use in this company already: archive it first, or start the new set with "replace".', 'Il marchio ha già un kit in uso in questa società: prima archivialo, oppure fa’ che il kit nuovo lo sostituisca.')
     }
     throw error
   }

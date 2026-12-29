@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { type BothWords, inWords, type Issue } from '../../core/errors'
 import { LOCALES } from '../../email/rules'
 import { defineMachine } from '../../state/machine'
 import type { LocalisedNames } from '../materials/rules'
@@ -153,29 +153,29 @@ export function ppeProblems(style: PpeFields): Issue[] {
   const { productType, ppeCategory, ppeStandard, ppeClass } = style
   if (ppeCategory === 'NOT_PPE') {
     const issues: Issue[] = []
-    if (ppeStandard !== null) issues.push({ path: 'ppeStandard', message: 'A garment that is not PPE is made to no PPE standard.' })
-    if (ppeClass !== null) issues.push({ path: 'ppeClass', message: 'A garment that is not PPE has no protection class.' })
+    if (ppeStandard !== null) issues.push({ path: 'ppeStandard', ...inWords('A garment that is not PPE is made to no PPE standard.', 'Un capo che non è un DPI non segue una norma per DPI.') })
+    if (ppeClass !== null) issues.push({ path: 'ppeClass', ...inWords('A garment that is not PPE has no protection class.', 'Un capo che non è un DPI non ha una classe di protezione.') })
     return issues
   }
-  if (ppeStandard === null) return ppeClass === null ? [] : [{ path: 'ppeClass', message: 'Name the standard the class is of.' }]
-  if (!STANDARD.test(ppeStandard)) return [{ path: 'ppeStandard', message: 'Write the standard with its edition, as "EN 17092-4:2020" (at most 40 characters).' }]
+  if (ppeStandard === null) return ppeClass === null ? [] : [{ path: 'ppeClass', ...inWords('Name the standard the class is of.', 'Scrivi la norma a cui appartiene la classe.') }]
+  if (!STANDARD.test(ppeStandard)) return [{ path: 'ppeStandard', ...inWords('Write the standard with its edition, as "EN 17092-4:2020" (at most 40 characters).', 'Scrivi la norma con il suo anno, come «EN 17092-4:2020» (al massimo 40 caratteri).') }]
   const garment = EN_17092.exec(ppeStandard)
   if (garment) {
-    if (garment[1] === '1') return [{ path: 'ppeStandard', message: 'EN 17092-1 holds the test methods: name the part of the class (EN 17092-2 to -6).' }]
-    if (productType === 'GLOVES') return [{ path: 'ppeStandard', message: 'Rider gloves are made to EN 13594, not EN 17092.' }]
-    if (ppeCategory === 'CATEGORY_I') return [{ path: 'ppeCategory', message: 'A garment made to EN 17092 is Category II PPE (PPE Guidelines, items 14.2-14.4).' }]
-    if (ppeClass !== null && !(EN_17092_CLASSES as readonly string[]).includes(ppeClass)) return [{ path: 'ppeClass', message: `EN 17092 classes are ${EN_17092_CLASSES.join(', ')}.` }]
+    if (garment[1] === '1') return [{ path: 'ppeStandard', ...inWords('EN 17092-1 holds the test methods: name the part of the class (EN 17092-2 to -6).', 'La EN 17092-1 contiene i metodi di prova: scrivi la parte della classe (da EN 17092-2 a -6).') }]
+    if (productType === 'GLOVES') return [{ path: 'ppeStandard', ...inWords('Rider gloves are made to EN 13594, not EN 17092.', 'I guanti da moto seguono la EN 13594, non la EN 17092.') }]
+    if (ppeCategory === 'CATEGORY_I') return [{ path: 'ppeCategory', ...inWords('A garment made to EN 17092 is Category II PPE (PPE Guidelines, items 14.2-14.4).', 'Un capo secondo la EN 17092 è un DPI di categoria II.') }]
+    if (ppeClass !== null && !(EN_17092_CLASSES as readonly string[]).includes(ppeClass)) return [{ path: 'ppeClass', ...inWords(`EN 17092 classes are ${EN_17092_CLASSES.join(', ')}.`, `Le classi della EN 17092 sono ${EN_17092_CLASSES.join(', ')}.`) }]
     const partClass = classOfStandard(ppeStandard)
-    if (partClass !== null && ppeClass !== null && ppeClass !== partClass) return [{ path: 'ppeClass', message: `${ppeStandard} is class ${partClass}.` }]
+    if (partClass !== null && ppeClass !== null && ppeClass !== partClass) return [{ path: 'ppeClass', ...inWords(`${ppeStandard} is class ${partClass}.`, `${ppeStandard} è la classe ${partClass}.`) }]
     return []
   }
   if (EN_13594.test(ppeStandard)) {
-    if (productType !== 'GLOVES') return [{ path: 'ppeStandard', message: 'EN 13594 is the standard of rider gloves.' }]
-    if (ppeCategory === 'CATEGORY_I') return [{ path: 'ppeCategory', message: 'Rider gloves made to EN 13594 are Category II PPE (PPE Guidelines, item 14.4).' }]
-    if (ppeClass !== null && !(EN_13594_CLASSES as readonly string[]).includes(ppeClass)) return [{ path: 'ppeClass', message: `EN 13594 levels are ${EN_13594_CLASSES.join(', ')}.` }]
+    if (productType !== 'GLOVES') return [{ path: 'ppeStandard', ...inWords('EN 13594 is the standard of rider gloves.', 'La EN 13594 è la norma dei guanti da moto.') }]
+    if (ppeCategory === 'CATEGORY_I') return [{ path: 'ppeCategory', ...inWords('Rider gloves made to EN 13594 are Category II PPE (PPE Guidelines, item 14.4).', 'I guanti da moto secondo la EN 13594 sono un DPI di categoria II.') }]
+    if (ppeClass !== null && !(EN_13594_CLASSES as readonly string[]).includes(ppeClass)) return [{ path: 'ppeClass', ...inWords(`EN 13594 levels are ${EN_13594_CLASSES.join(', ')}.`, `I livelli della EN 13594 sono ${EN_13594_CLASSES.join(', ')}.`) }]
     return []
   }
-  if (ppeClass !== null && (ppeClass.length > 20 || !/^[A-Z0-9][A-Z0-9 .+/-]*$/.test(ppeClass))) return [{ path: 'ppeClass', message: 'A class is at most 20 capital letters, digits, spaces or . + / -.' }]
+  if (ppeClass !== null && (ppeClass.length > 20 || !/^[A-Z0-9][A-Z0-9 .+/-]*$/.test(ppeClass))) return [{ path: 'ppeClass', ...inWords('A class is at most 20 capital letters, digits, spaces or . + / -.', 'Una classe ha al massimo 20 lettere maiuscole, cifre, spazi o . + / -.') }]
   return []
 }
 
@@ -219,18 +219,18 @@ export function garmentTrackingRefusal(style: { readonly code: string; readonly 
  * one; at most 60. Paths are `sizes/<index>`.
  */
 export function rangeProblems(sizes: readonly string[], scale: ScaleSizes, kept: readonly string[] = []): Issue[] {
-  if (sizes.length > MAX_RANGE_SIZES) return [{ path: 'sizes', message: `A range has at most ${MAX_RANGE_SIZES} sizes.` }]
+  if (sizes.length > MAX_RANGE_SIZES) return [{ path: 'sizes', ...inWords(`A range has at most ${MAX_RANGE_SIZES} sizes.`, `Un modello ha al massimo ${MAX_RANGE_SIZES} taglie.`) }]
   const byCode = new Map(scale.map((size) => [size.code, size]))
   const seen = new Set<string>()
   const issues: Issue[] = []
   sizes.forEach((code, index) => {
     const path = `sizes/${index}`
     const size = byCode.get(code)
-    if (!SIZE_CODE.test(code)) issues.push({ path, message: `Expected ${SIZE_CODE_RULE}.` })
+    if (!SIZE_CODE.test(code)) issues.push({ path, ...inWords(`Expected ${SIZE_CODE_RULE}.`, `Il codice della taglia: ${SIZE_CODE_RULE}.`) })
     else if (code === TO_MEASURE_SIZE && !kept.includes(code)) issues.push({ path, message: NOT_A_SIZE_WORDS })
-    else if (seen.has(code)) issues.push({ path, message: `Size ${code} is listed twice.` })
-    else if (!size) issues.push({ path, message: `The style's size scale has no size ${code}.` })
-    else if (size.status !== 'ACTIVE' && !kept.includes(code)) issues.push({ path, message: `Size ${code} is archived in the scale: it is no longer added to a range.` })
+    else if (seen.has(code)) issues.push({ path, ...inWords(`Size ${code} is listed twice.`, `La taglia ${code} c’è due volte.`) })
+    else if (!size) issues.push({ path, ...inWords(`The style's size scale has no size ${code}.`, `La scala taglie del modello non ha la taglia ${code}.`) })
+    else if (size.status !== 'ACTIVE' && !kept.includes(code)) issues.push({ path, ...inWords(`Size ${code} is archived in the scale: it is no longer added to a range.`, `La taglia ${code} è archiviata nella scala: non si aggiunge più.`) })
     seen.add(code)
   })
   return issues
@@ -390,6 +390,7 @@ export type StyleWarningCode = (typeof STYLE_WARNINGS)[number]
 export interface StyleWarning {
   readonly code: StyleWarningCode
   readonly message: string
+  readonly words?: BothWords | undefined
 }
 
 /** What the style page points out without refusing it (A2 SCR-041). */

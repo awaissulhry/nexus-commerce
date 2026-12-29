@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { type BothWords, inWords, ConflictError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { ColourLibraryRow, ColourStatusBody, CreateColourBody, UpdateColourBody } from '@nexus/factory-domain/product/colours/contracts'
 import { PRODUCT_COLOURS_MANAGE } from '@nexus/factory-domain/product/colours/permissions'
@@ -21,7 +21,7 @@ import { COLOUR_COLUMNS, libraryGuarded, namesOf, readColour, viewsOf, type Colo
  *   POST  /product/colours/:colourId/archive | restore   {version, reason?}
  */
 
-const invalid = (issues: { path: string; message: string }[]) => new ValidationError('The colour is not valid.', issues)
+const invalid = (issues: { path: string; message: string; words?: BothWords | undefined }[]) => new ValidationError('The colour is not valid.', issues, 'Il colore così non va bene.')
 
 /** What a change keeps of the fields; the names (Json) apart: set, or cleared in SQL (factory-db exports no runtime DbNull). */
 const dataOf = (fields: ColourFields): Prisma.ColourUncheckedUpdateInput => ({
@@ -60,7 +60,7 @@ export async function createColour(caller: CommandCaller, body: CreateColourBody
       command(caller, { name: 'product.colours.create', idempotencyKey, input: body }, async (tools) => {
         const { tx, now, context: actor } = tools
         if (body.companyId !== null && !(await tx.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))) {
-          throw invalid([{ path: 'body/companyId', message: 'No such company.' }])
+          throw invalid([{ path: 'body/companyId', ...inWords('No such company.', 'Questa società non c’è.') }])
         }
         // Codes are unique in the tenant, archived colours included (restore one instead).
         const holder = await tx.colour.findFirst({ where: { code: fields.code }, select: { status: true } })

@@ -5,7 +5,7 @@ import { speechLang } from '@nexus/factory-domain/auth/floor/literacy'
 import { signInRefusal } from '@nexus/factory-domain/auth/floor/modes'
 import { hashPin, isPinLocked, pinLockUntil, pinProblems, verifyPin } from '@nexus/factory-domain/auth/floor/pin'
 import { idleEndAt, sessionEndsAt, sessionState } from '@nexus/factory-domain/auth/floor/session'
-import { inWords, ConflictError, ForbiddenError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, ConflictError, ForbiddenError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { tenantTag } from '@nexus/factory-domain/numbering/scan-id'
@@ -292,7 +292,7 @@ export async function answerStarted(auth: OfficeAuth, reply: FastifyReply, place
 /** B-W2b-52: nobody signs in on a line board (before any PIN work); only its person on a phone (after the proof). */
 export function refuseByMode(place: DeviceRequest, workerId: string | null): void {
   const refusal = signInRefusal(place.device, workerId)
-  if (refusal) throw new ForbiddenError(refusal.message)
+  if (refusal) throw new ForbiddenError(refusal.message, saidOf(refusal).words?.it)
 }
 
 export async function floorSignIn(auth: OfficeAuth, request: FastifyRequest, reply: FastifyReply, body: FloorCredentials) {

@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { type BothWords, inWords, ConflictError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { AssignBody, AssignView } from '@nexus/factory-domain/product/gtin/contracts'
 import { PRODUCT_GTINS_MANAGE } from '@nexus/factory-domain/product/gtin/permissions'
 import { candidates, planAllocation, type AllocationPlan, type RangeState, type SkuToNumber } from '@nexus/factory-domain/product/gtin/rules'
@@ -29,7 +29,7 @@ type Reader = FactoryClient | CommandTx
 
 interface Selection {
   readonly skus: SkuToNumber[]
-  readonly notNumbered: { skuId: string; sku: string; message: string }[]
+  readonly notNumbered: { skuId: string; sku: string; message: string; words?: BothWords | undefined }[]
 }
 
 /** The SKUs to number, in matrix order, and the ones asked for that are not numbered (with why). */
@@ -72,9 +72,9 @@ async function planFor(db: Reader, range: RangeState, skus: readonly SkuToNumber
 }
 
 function checkRangeFits(range: RangeRow, style: { code: string; companyId: string | null }): void {
-  if (range.status !== 'ACTIVE') throw new InvalidStateError(`GTIN range ${range.name} is archived: restore it, or pick another.`)
+  if (range.status !== 'ACTIVE') throw new InvalidStateError(`GTIN range ${range.name} is archived: restore it, or pick another.`, `L’intervallo GTIN ${range.name} è archiviato: ripristinalo, o scegline un altro.`)
   if (style.companyId !== null && range.companyId !== style.companyId) {
-    throw new ValidationError('The GTIN range does not fit.', [{ path: 'body/rangeId', message: `Style ${style.code} takes GTINs of its own company's ranges.` }])
+    throw new ValidationError('The GTIN range does not fit.', [{ path: 'body/rangeId', ...inWords(`Style ${style.code} takes GTINs of its own company's ranges.`, `Il modello ${style.code} prende i GTIN dagli intervalli della sua società.`) }], 'Questo intervallo GTIN non va bene qui.')
   }
 }
 
@@ -98,7 +98,7 @@ export async function assignGtins(caller: CommandCaller, styleId: string, body: 
   assertMayWrite(context, PRODUCT_GTINS_MANAGE, range.companyId)
   if (seen.companyId !== null) assertMayWrite(context, PRODUCT_GTINS_MANAGE, seen.companyId)
   checkRangeFits(range, seen)
-  if (seen.status === 'ARCHIVED') throw new InvalidStateError(`Style ${seen.code} is archived: reactivate it before giving its SKUs GTINs.`)
+  if (seen.status === 'ARCHIVED') throw new InvalidStateError(`Style ${seen.code} is archived: reactivate it before giving its SKUs GTINs.`, `Il modello ${seen.code} è archiviato: prima riattivalo, poi dai i GTIN ai suoi SKU.`)
 
   if (body.dryRun) {
     return caller.withClient(async (client) => {
@@ -110,7 +110,7 @@ export async function assignGtins(caller: CommandCaller, styleId: string, body: 
   const gate = allocationGate()
   if (!gate.open) throw new ConflictError(gate.message ?? 'Assigning GTINs from a range is not open here.')
   if (body.rangeVersion === undefined || body.count === undefined) {
-    throw new ValidationError('Preview first.', [{ path: 'body/rangeVersion', message: 'Send the preview\'s rangeVersion and count with the confirm.' }])
+    throw new ValidationError('Preview first.', [{ path: 'body/rangeVersion', ...inWords('Send the preview\'s rangeVersion and count with the confirm.', 'L’anteprima è cambiata: guardala di nuovo, poi conferma.') }], 'Prima guarda l’anteprima.')
   }
   const { result } = await gtinGuarded(() =>
     command(
@@ -120,18 +120,18 @@ export async function assignGtins(caller: CommandCaller, styleId: string, body: 
         const { tx } = tools
         const current = await tx.gtinRange.findUniqueOrThrow({ where: { id: body.rangeId }, select: RANGE_COLUMNS })
         const locked = await lockStyle(tx, styleId)
-        if (locked.status === 'ARCHIVED') throw new InvalidStateError(`Style ${locked.code} is archived: reactivate it before giving its SKUs GTINs.`)
+        if (locked.status === 'ARCHIVED') throw new InvalidStateError(`Style ${locked.code} is archived: reactivate it before giving its SKUs GTINs.`, `Il modello ${locked.code} è archiviato: prima riattivalo, poi dai i GTIN ai suoi SKU.`)
         checkRangeFits(current, locked)
         await requireEditRule(tx, styleId, 'DETAILS')
         const selection = await selectSkus(tx, styleId, body.skuIds)
         const plan = await planFor(tx, current, selection.skus)
         if (plan.assignments.length !== body.count) {
-          throw new ConflictError(`The preview gave ${body.count} GTIN(s); now it would give ${plan.assignments.length} (SKUs changed meanwhile): preview again.`)
+          throw new ConflictError(`The preview gave ${body.count} GTIN(s); now it would give ${plan.assignments.length} (SKUs changed meanwhile): preview again.`, `L’anteprima dava ${body.count} GTIN, ora ne darebbe ${plan.assignments.length} (nel frattempo gli SKU sono cambiati): guardala di nuovo.`)
         }
-        if (plan.assignments.length === 0) throw new InvalidStateError(selection.skus.length === 0 ? 'No SKU of this style waits for a GTIN.' : `GTIN range ${current.name} has no number left.`)
+        if (plan.assignments.length === 0) throw new InvalidStateError(selection.skus.length === 0 ? 'No SKU of this style waits for a GTIN.' : `GTIN range ${current.name} has no number left.`, selection.skus.length === 0 ? 'Nessuno SKU di questo modello aspetta un GTIN.' : `L’intervallo GTIN ${current.name} non ha più numeri liberi.`)
         for (const entry of plan.assignments) {
           const { count } = await tx.variant.updateMany({ where: { id: entry.skuId, styleId, gtin: null }, data: { gtin: entry.gtin, version: { increment: 1 } } })
-          if (count !== 1) throw new ConflictError(`SKU ${entry.sku} was given a GTIN meanwhile: preview again.`)
+          if (count !== 1) throw new ConflictError(`SKU ${entry.sku} was given a GTIN meanwhile: preview again.`, `Lo SKU ${entry.sku} nel frattempo ha ricevuto un GTIN: guarda di nuovo l’anteprima.`)
           tools.audit({ recordType: 'Variant', recordId: entry.skuId, companyId: locked.companyId, before: { sku: entry.sku, gtin: null }, after: { sku: entry.sku, gtin: entry.gtin, gtinRangeId: current.id, reference: entry.reference } })
         }
         await tx.gtinRange.update({ where: { id: current.id }, data: { nextReference: plan.nextReference }, select: { id: true } })
@@ -149,7 +149,7 @@ export async function assignGtins(caller: CommandCaller, styleId: string, body: 
         return viewOf(false, after, plan, selection)
       },
     ).catch((error: unknown) => {
-      if (isUniqueViolation(error)) throw new ConflictError('A GTIN of this preview was given to another SKU at the same time: preview again.')
+      if (isUniqueViolation(error)) throw new ConflictError('A GTIN of this preview was given to another SKU at the same time: preview again.', 'Un GTIN di questa anteprima è andato a un altro SKU nello stesso momento: guarda di nuovo l’anteprima.')
       throw error
     }),
   )

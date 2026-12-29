@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidOf, ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { holds } from '@nexus/factory-domain/core/permissions'
@@ -103,7 +103,7 @@ async function ownAddress(tools: CommandTools, session: PortalSession, addressId
 export async function addAddress(app: FastifyInstance, request: FastifyRequest, body: PortalAddressBody, idempotencyKey?: string) {
   const session = portalSessionOf(request)
   const outcome = checkAddress({ ...body, kinds: ['SHIP_TO'] })
-  if (!outcome.ok) throw new ValidationError('The address is not valid.', outcome.issues.map((issue) => ({ path: `body/${issue.path}`, message: issue.message })), 'L’indirizzo non è completo o non è giusto: controllatelo.')
+  if (!outcome.ok) throw new ValidationError('The address is not valid.', outcome.issues.map((issue) => ({ path: `body/${issue.path}`, ...saidOf(issue) })), 'L’indirizzo non è completo o non è giusto: controllatelo.')
   // A new address waits for our check: never the default until approved (the database refuses a waiting default too).
   if (body.isDefault === true) throw new ValidationError(defaultProblem('WAITING')!, [{ path: 'body/isDefault', message: defaultProblem('WAITING')! }])
   const p = portalOf(app)

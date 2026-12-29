@@ -1,3 +1,4 @@
+import type { BothWords } from '../../core/errors'
 import type { Decimal } from 'decimal.js'
 import type { BomLineFields } from '../bom/rules'
 import { colourIn, lineNeed } from '../bom/requirements'
@@ -85,6 +86,7 @@ export interface ExplodeProblem {
   readonly revisionId: string
   readonly lineId: string
   readonly message: string
+  readonly words?: BothWords | undefined
 }
 
 export interface Explosion<Quantity> {

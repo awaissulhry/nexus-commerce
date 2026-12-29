@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import { ValidationError, type Issue } from '../../core/errors'
+import { inWords, ValidationError, type Issue } from '../../core/errors'
 import { unitList, unitShort, withUnit } from './words'
 
 /**
@@ -84,7 +84,7 @@ export function decimalOf(value: DecimalInput, path = 'quantity'): Decimal {
   } else if (typeof value === 'string' && PLAIN.test(value)) {
     return new U(value)
   }
-  throw new ValidationError('The number is not valid.', [{ path, message: 'Expected a plain decimal such as 12.5.' }])
+  throw new ValidationError('The number is not valid.', [{ path, ...inWords('Expected a plain decimal such as 12.5.', 'Qui va un numero con i decimali, come 12.5.') }], 'Questo numero non va bene.')
 }
 
 /**
@@ -173,8 +173,8 @@ function factorOrThrow(unit: Uom, item: ItemUnits, path: string): Decimal {
   const factor = baseFactor(unit, item)
   if (factor === null) {
     throw new ValidationError(`This material does not convert ${unitShort(unit, 'en')} to its base unit ${unitShort(item.baseUom, 'en')}.`, [
-      { path, message: `Use ${unitList(convertibleUnits(item), 'en')}.` },
-    ])
+      { path, ...inWords(`Use ${unitList(convertibleUnits(item), 'en')}.`, `Usa ${unitList(convertibleUnits(item), 'it')}.`) },
+    ], `Questo materiale non si converte da ${unitShort(unit, 'it')} a ${unitShort(item.baseUom, 'it')}, la sua unità di base.`)
   }
   return factor
 }
@@ -239,7 +239,7 @@ function resolveFactor(unit: Uom, base: Uom, given: string | null | undefined, p
   const name = (uom: Uom) => unitShort(uom, 'en', '1')
   if (unit === base) {
     if (given !== null && given !== undefined && !(factorProblem(given) === null && new U(given).eq(1))) {
-      issues.push({ path, message: `One ${name(unit)} is one ${name(base)}: the factor is 1.` })
+      issues.push({ path, ...inWords(`One ${name(unit)} is one ${name(base)}: the factor is 1.`, 'Le due unità sono uguali: il fattore è 1.') })
     }
     return '1'
   }
@@ -247,15 +247,15 @@ function resolveFactor(unit: Uom, base: Uom, given: string | null | undefined, p
   if (fixed) {
     const derived = decimalText(roundTo(fixed, { scale: FACTOR_SCALE, rounding: 'HALF_UP' }))
     if (new U(derived).lte(0)) {
-      issues.push({ path, message: `One ${name(unit)} is too small a part of one ${name(base)}; choose a smaller base unit.` })
+      issues.push({ path, ...inWords(`One ${name(unit)} is too small a part of one ${name(base)}; choose a smaller base unit.`, `1 ${unitShort(unit, 'it', '1')} è una parte troppo piccola di 1 ${unitShort(base, 'it', '1')}: scegli un’unità di base più piccola.`) })
     } else if (given !== null && given !== undefined && (factorProblem(given) !== null || !new U(given).eq(derived))) {
-      issues.push({ path, message: `One ${name(unit)} is ${withUnit(derived, base, 'en')}: the factor is fixed; leave it out.` })
+      issues.push({ path, ...inWords(`One ${name(unit)} is ${withUnit(derived, base, 'en')}: the factor is fixed; leave it out.`, `1 ${unitShort(unit, 'it', '1')} è ${withUnit(derived, base, 'it')}: il fattore è fisso, lascialo vuoto.`) })
     }
     return derived
   }
   if (given === null || given === undefined) {
     const hint = unit === 'HIDE' || unit === 'SIDE' ? ' (its average area)' : ''
-    issues.push({ path, message: `Say how many ${unitShort(base, 'en')} one ${name(unit)} holds${hint}.` })
+    issues.push({ path, ...inWords(`Say how many ${unitShort(base, 'en')} one ${name(unit)} holds${hint}.`, `Scrivi quanti ${unitShort(base, 'it')} ci sono in 1 ${unitShort(unit, 'it', '1')}.`) })
     return ''
   }
   const problem = factorProblem(given)
@@ -281,7 +281,7 @@ export function resolveItemUnits(input: ItemUnitsInput): UnitsResolution {
     fixedRatio(purchaseUom, baseUom) === null &&
     !new U(purchaseFactor).eq(consumptionFactor)
   ) {
-    issues.push({ path: 'consumptionFactor', message: `The purchase and consumption units are both ${unitShort(purchaseUom, 'en')}: they hold the same number of ${unitShort(baseUom, 'en')}.` })
+    issues.push({ path: 'consumptionFactor', ...inWords(`The purchase and consumption units are both ${unitShort(purchaseUom, 'en')}: they hold the same number of ${unitShort(baseUom, 'en')}.`, `Le unità di acquisto e di consumo sono tutte e due ${unitShort(purchaseUom, 'it')}: contengono lo stesso numero di ${unitShort(baseUom, 'it')}.`) })
   }
   if (issues.length > 0) return { ok: false, issues }
   return { ok: true, units: { baseUom, purchaseUom, purchaseFactor, consumptionUom, consumptionFactor } }

@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { type BothWords, inWords, type Issue } from '../../core/errors'
 import { gtinCheckDigit, parseGtin } from '../styles/sku'
 
 /**
@@ -70,18 +70,18 @@ export interface RangeInput extends RangeLimits {
 export function rangeProblems(input: RangeInput): Issue[] {
   const issues: Issue[] = []
   const name = input.name.trim()
-  if (name.length === 0 || name.length > 100 || /[\u0000-\u001F\u007F]/.test(input.name)) issues.push({ path: 'name', message: 'A name of 1 to 100 characters on one line ("GS1 Italy 2027").' })
+  if (name.length === 0 || name.length > 100 || /[\u0000-\u001F\u007F]/.test(input.name)) issues.push({ path: 'name', ...inWords('A name of 1 to 100 characters on one line ("GS1 Italy 2027").', 'Un nome da 1 a 100 caratteri in una riga («GS1 Italia 2027»).') })
   if (!/^[0-9]{4,12}$/.test(input.gs1Prefix)) {
-    issues.push({ path: 'gs1Prefix', message: 'A GS1 company prefix is 4 to 12 digits, as GS1 gave it.' })
+    issues.push({ path: 'gs1Prefix', ...inWords('A GS1 company prefix is 4 to 12 digits, as GS1 gave it.', 'Il prefisso GS1 di un’azienda ha da 4 a 12 cifre, come lo ha dato GS1.') })
     return issues
   }
   if (input.gs1Prefix.startsWith('00000')) {
-    issues.push({ path: 'gs1Prefix', message: 'A prefix starting 00000 gives GTIN-8 numbers, which GS1 hands out one by one: type them on the SKUs instead.' })
+    issues.push({ path: 'gs1Prefix', ...inWords('A prefix starting 00000 gives GTIN-8 numbers, which GS1 hands out one by one: type them on the SKUs instead.', 'Un prefisso che comincia con 00000 dà numeri GTIN-8, che GS1 assegna uno per uno: scrivili direttamente negli SKU.') })
   }
   const room = referencesOf(input.gs1Prefix)
-  if (!Number.isSafeInteger(input.firstReference) || input.firstReference < 0) issues.push({ path: 'firstReference', message: 'The first item reference is a whole number from 0.' })
-  if (!Number.isSafeInteger(input.lastReference) || input.lastReference >= room) issues.push({ path: 'lastReference', message: `This prefix leaves item references 0 to ${room - 1}.` })
-  else if (input.lastReference < input.firstReference) issues.push({ path: 'lastReference', message: 'The last item reference is not before the first.' })
+  if (!Number.isSafeInteger(input.firstReference) || input.firstReference < 0) issues.push({ path: 'firstReference', ...inWords('The first item reference is a whole number from 0.', 'Il primo numero dell’articolo è un numero intero da 0.') })
+  if (!Number.isSafeInteger(input.lastReference) || input.lastReference >= room) issues.push({ path: 'lastReference', ...inWords(`This prefix leaves item references 0 to ${room - 1}.`, `Con questo prefisso i numeri degli articoli vanno da 0 a ${room - 1}.`) })
+  else if (input.lastReference < input.firstReference) issues.push({ path: 'lastReference', ...inWords('The last item reference is not before the first.', 'L’ultimo numero dell’articolo non è prima del primo.') })
   return issues
 }
 
@@ -176,6 +176,7 @@ export interface RowVerdict {
   readonly before: string | null
   readonly outcome: RowOutcome
   readonly message: string | null
+  readonly words?: BothWords | undefined
 }
 
 /**
@@ -203,17 +204,17 @@ export function importVerdicts(rows: readonly GtinRow[], facts: ReadonlyMap<stri
       outcome: 'REFUSED',
       message,
     })
-    if (!fact) return refused(`No SKU ${code.slice(0, 64)} among your styles.`)
-    if ((skuCount.get(code) ?? 0) > 1) return refused(`SKU ${code} is in the list more than once: keep one row.`)
+    if (!fact) return refused(`No SKU ${code.slice(0, 64)} among your styles.`, `Tra i tuoi modelli non c’è lo SKU ${code.slice(0, 64)}.`)
+    if ((skuCount.get(code) ?? 0) > 1) return refused(`SKU ${code} is in the list more than once: keep one row.`, `Lo SKU ${code} è nella lista più di una volta: lascia una riga sola.`)
     if (!outcome.ok) return refused(outcome.message, null)
     const gtin = outcome.gtin
     if (gtin === fact.gtin) return { line: row.line, sku: code, skuId: fact.skuId, styleId: fact.styleId, gtin, before: fact.gtin, outcome: 'UNCHANGED', message: null }
     if (fact.refusal) return refused(fact.refusal)
-    if (fact.shipped && fact.gtin !== null) return refused(`SKU ${code} keeps its GTIN ${fact.gtin}: garments with it have shipped, and a GTIN is never given to anything else.`)
+    if (fact.shipped && fact.gtin !== null) return refused(`SKU ${code} keeps its GTIN ${fact.gtin}: garments with it have shipped, and a GTIN is never given to anything else.`, `Lo SKU ${code} tiene il suo GTIN ${fact.gtin}: dei capi con questo numero sono già partiti, e un GTIN non si dà mai a un’altra cosa.`)
     if (gtin !== null) {
-      if ((gtinCount.get(gtin) ?? 0) > 1) return refused(`GTIN ${gtin} is in the list more than once: one GTIN is one SKU.`)
+      if ((gtinCount.get(gtin) ?? 0) > 1) return refused(`GTIN ${gtin} is in the list more than once: one GTIN is one SKU.`, `Il GTIN ${gtin} è nella lista più di una volta: un GTIN è di un solo SKU.`)
       const holder = holders.get(gtin)
-      if (holder !== undefined && holder !== code) return refused(`GTIN ${gtin} is on SKU ${holder} already: one GTIN is one SKU (clear it there first).`)
+      if (holder !== undefined && holder !== code) return refused(`GTIN ${gtin} is on SKU ${holder} already: one GTIN is one SKU (clear it there first).`, `Il GTIN ${gtin} è già dello SKU ${holder}: un GTIN è di un solo SKU (prima toglilo lì).`)
     }
     return { line: row.line, sku: code, skuId: fact.skuId, styleId: fact.styleId, gtin, before: fact.gtin, outcome: gtin === null ? 'CLEARED' : 'SET', message: null }
   })

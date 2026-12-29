@@ -57,7 +57,7 @@ export async function readScaleSizes(client: Client, scaleId: string): Promise<(
 export async function readRuleFor(caller: CommandCaller, ruleId: string): Promise<RuleRowData> {
   const context = contextOf(caller)
   const row = isUuid(ruleId) ? await caller.withClient((client) => client.gradeRule.findUnique({ where: { id: ruleId }, select: RULE_COLUMNS })) : null
-  if (!row || !can(actorOf(context), PRODUCT_STYLES_VIEW, { companyId: row.companyId })) throw new NotFoundError('Grade rule not found.')
+  if (!row || !can(actorOf(context), PRODUCT_STYLES_VIEW, { companyId: row.companyId })) throw new NotFoundError('Grade rule not found.', 'La regola di sviluppo non si trova.')
   return row
 }
 

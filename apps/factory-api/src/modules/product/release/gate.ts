@@ -1,4 +1,4 @@
-import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidOf, DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PRODUCT_BOM_RELEASE } from '@nexus/factory-domain/product/bom/permissions'
 import type { GateQuery, GateView } from '@nexus/factory-domain/product/release/contracts'
@@ -96,7 +96,7 @@ export async function gateFor(caller: CommandCaller, styleId: string, revisionId
 /** The gate view as a command left the revision (the scope route's answer), read with its transaction. */
 export async function gateInTx(tools: CommandTools, styleId: string, revisionId: string): Promise<GateView> {
   const style = await tools.tx.style.findUnique({ where: { id: styleId }, select: STYLE_COLUMNS })
-  if (!style) throw new NotFoundError('Style not found.')
+  if (!style) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   const revision = await findRevision(tools.tx, styleId, revisionId)
   const today = businessDate(tools.now)
   const loaded = await loadGate(tools.tx, style, revision, { today, actor: actorOf(tools.context) })
@@ -118,7 +118,7 @@ export function gateRefusal(revision: number, blockers: readonly GateFinding[]):
   return new DomainError(
     'invalid_state',
     `Version ${revision} is not ready to release: ${blockers.length} problem(s) to fix first.`,
-    blockers.map((finding) => ({ path: pathOf(finding), message: finding.message })),
+    blockers.map((finding) => ({ path: pathOf(finding), ...saidOf(finding) })), { en: `Version ${revision} is not ready to release: ${blockers.length} problem(s) to fix first.`, it: `La versione ${revision} non è ancora pronta per il rilascio: prima ci sono ${blockers.length} cose da sistemare.` },
   )
 }
 

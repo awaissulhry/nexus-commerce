@@ -1,4 +1,4 @@
-import { inWords } from '../../core/errors'
+import { type BothWords, saidOf, inWords } from '../../core/errors'
 import { cell, type CellValue } from '../../imports/cells'
 import { defineImporter, type ExistingRecord, type RecordValues, type RowIssue, type RowPlan, type RowValues } from '../../imports/importer'
 import { kindChangeRefusal, normalisePom, patchedPom, pomChanges, pomProblems, POM_KINDS, POM_LIMITS, POM_UOMS, POM_ZONES, type PomFields, type PomStatus, type PomUse } from './rules'
@@ -127,11 +127,11 @@ export function fieldsFromRow(values: RowValues, current: PomFields | null): Pom
   })
 }
 
-const rowIssues = (issues: readonly { path: string; message: string }[]): RowIssue[] =>
+const rowIssues = (issues: readonly { path: string; message: string; words?: BothWords | undefined }[]): RowIssue[] =>
   issues.map((issue) => {
     const head = issue.path.split('/')[0] ?? ''
     const column = head === 'nameI18n' ? (issue.path.endsWith('/it') ? 'nameIt' : 'nameEn') : head === 'howToI18n' ? (issue.path.endsWith('/it') ? 'howToIt' : 'howToEn') : head === 'bodyPointId' ? 'bodyPoint' : head
-    return isColumn(column) ? { column, message: issue.message } : { message: `${issue.path}: ${issue.message}` }
+    return isColumn(column) ? { column, ...saidOf(issue) } : { message: `${issue.path}: ${issue.message}` }
   })
 
 /** What one row does (the importer's `plan`): see the module comment. */

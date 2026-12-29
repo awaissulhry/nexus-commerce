@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { CUSTOMER_ROLES } from '@nexus/factory-domain/parties/rules'
 import { can, reachesEveryParty, scopeWhere, type Actor, type Permission, type ScopeColumns, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
@@ -492,25 +492,25 @@ export async function typeNameOf(client: FactoryClient | CommandTx, styleId: str
 /** The style as the caller may see it; another company's (outside the caller's grants) or another tenant's is not found. */
 export async function readStyle(caller: CommandCaller, styleId: string): Promise<StyleRowData> {
   const context = contextOf(caller)
-  if (!isUuid(styleId)) throw new NotFoundError('Style not found.')
+  if (!isUuid(styleId)) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   const row = await caller.withClient((client) => findStyleRow(client, styleId))
-  if (!row || !can(actorOf(context), PRODUCT_STYLES_VIEW, styleScope(row))) throw new NotFoundError('Style not found.') // B-PR-10
+  if (!row || !can(actorOf(context), PRODUCT_STYLES_VIEW, styleScope(row))) throw new NotFoundError('Style not found.', 'Il modello non si trova.') // B-PR-10
   return seenBy(actorOf(context), row)
 }
 
 /** The style and its parts as the command left them (its answer), as the person who sent it reads it. */
 export async function styleViewInTx({ tx, context }: Pick<CommandTools, 'tx' | 'context'>, styleId: string): Promise<StyleView> {
   const row = await findStyleRow(tx, styleId)
-  if (!row) throw new NotFoundError('Style not found.')
+  if (!row) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   return styleViewOf(seenBy(actorOf(context), row), await readParts(tx, row))
 }
 
 /** The scale as the caller may see it. */
 export async function readScale(caller: CommandCaller, scaleId: string): Promise<ScaleRowData> {
   const context = contextOf(caller)
-  if (!isUuid(scaleId)) throw new NotFoundError('Size scale not found.')
+  if (!isUuid(scaleId)) throw new NotFoundError('Size scale not found.', 'La scala taglie non si trova.')
   const row = await caller.withClient((client) => client.sizeScale.findUnique({ where: { id: scaleId }, select: SCALE_COLUMNS }))
-  if (!row || !can(actorOf(context), PRODUCT_STYLES_VIEW, { companyId: row.companyId })) throw new NotFoundError('Size scale not found.')
+  if (!row || !can(actorOf(context), PRODUCT_STYLES_VIEW, { companyId: row.companyId })) throw new NotFoundError('Size scale not found.', 'La scala taglie non si trova.')
   return row
 }
 
@@ -518,7 +518,7 @@ export async function readScale(caller: CommandCaller, scaleId: string): Promise
 
 export function assertMayWrite(context: RequestContext, permission: Permission, companyId: string | null, what: 'style' | 'size scale' = 'style'): void {
   if (!mayWrite(actorOf(context), permission, companyId)) {
-    throw new ForbiddenError(companyId === null ? `A ${what} for every company is changed only by a role over every company.` : undefined)
+    throw new ForbiddenError(companyId === null ? `A ${what} for every company is changed only by a role over every company.` : undefined, companyId === null ? 'Ciò che vale per tutte le società lo cambia solo chi lavora per tutte.' : undefined)
   }
 }
 
@@ -529,7 +529,7 @@ export async function lockStyle(tx: CommandTx, styleId: string): Promise<{ statu
   const rows = await tx.$queryRaw<{ status: StyleRowData['status']; code: string; companyId: string | null }[]>`
     SELECT "status"::text AS "status", "code", "companyId"::text AS "companyId" FROM "Style" WHERE "id" = ${styleId}::uuid FOR UPDATE`
   const row = rows[0]
-  if (!row) throw new NotFoundError('Style not found.')
+  if (!row) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   return row
 }
 
@@ -560,7 +560,7 @@ export async function bumpVersion(tx: CommandTx, model: Versioned, id: string, e
       : model === 'variant'
         ? await tx.variant.findUnique({ where: { id }, select: { version: true } })
         : await tx.size.findUnique({ where: { id }, select: { version: true } })
-  if (!current) throw new NotFoundError(`${TYPE_NAME[model]} not found.`)
+  if (!current) throw new NotFoundError(`${TYPE_NAME[model]} not found.`, 'Non si trova: rileggi la pagina.')
   throw new StaleVersionError(TYPE_NAME[model], id, current.version, expected)
 }
 
@@ -572,9 +572,9 @@ const fits = (rowCompany: string | null, companyId: string | null): boolean => r
 export async function scaleProblems(tx: CommandTx, scaleId: string, companyId: string | null, newlyChosen: boolean): Promise<Issue[]> {
   const scale = await lockScale(tx, scaleId, 'share')
   const at = 'body/sizeScaleId'
-  if (!scale) return [{ path: at, message: 'No such size scale.' }]
-  if (newlyChosen && scale.status !== 'ACTIVE') return [{ path: at, message: 'This size scale is archived.' }]
-  if (!fits(scale.companyId, companyId)) return [{ path: at, message: "This size scale belongs to another company than the style's." }]
+  if (!scale) return [{ path: at, ...inWords('No such size scale.', 'Questa scala taglie non c’è.') }]
+  if (newlyChosen && scale.status !== 'ACTIVE') return [{ path: at, ...inWords('This size scale is archived.', 'Questa scala taglie è archiviata.') }]
+  if (!fits(scale.companyId, companyId)) return [{ path: at, ...inWords("This size scale belongs to another company than the style's.", 'Questa scala taglie è di un’altra società rispetto al modello.') }]
   return []
 }
 
@@ -587,12 +587,12 @@ export async function brandProblems(client: FactoryClient | CommandTx, brandPart
   if (brandPartyId === null) return []
   const party = await client.party.findUnique({ where: { id: brandPartyId }, select: { roles: true, status: true, companyId: true } })
   const at = 'body/brandPartyId'
-  if (!party) return [{ path: at, message: 'No such brand.' }]
+  if (!party) return [{ path: at, ...inWords('No such brand.', 'Questo marchio non c’è.') }]
   if (options.ownCustomer === true) {
-    if (!party.roles.some((role) => (CUSTOMER_ROLES as readonly string[]).includes(role))) return [{ path: at, message: 'This party is not a customer.' }]
-  } else if (!party.roles.includes('BRAND')) return [{ path: at, message: 'This party is not a brand (give it the BRAND role first).' }]
-  if (party.status === 'BLOCKED' || party.status === 'ARCHIVED') return [{ path: at, message: `This brand is ${party.status.toLowerCase()}.` }]
-  if (!fits(party.companyId, companyId)) return [{ path: at, message: "This brand belongs to another company than the style's." }]
+    if (!party.roles.some((role) => (CUSTOMER_ROLES as readonly string[]).includes(role))) return [{ path: at, ...inWords('This party is not a customer.', 'Questo non è un cliente.') }]
+  } else if (!party.roles.includes('BRAND')) return [{ path: at, ...inWords('This party is not a brand (give it the BRAND role first).', 'Questo non è un marchio: prima dagli il ruolo di marchio.') }]
+  if (party.status === 'BLOCKED' || party.status === 'ARCHIVED') return [{ path: at, ...inWords(`This brand is ${party.status.toLowerCase()}.`, `Questo marchio è ${party.status === 'BLOCKED' ? 'bloccato' : party.status === 'ARCHIVED' ? 'archiviato' : 'non attivo'}.`) }]
+  if (!fits(party.companyId, companyId)) return [{ path: at, ...inWords("This brand belongs to another company than the style's.", 'Questo marchio è di un’altra società rispetto al modello.') }]
   return []
 }
 
@@ -606,8 +606,8 @@ export async function brandProblems(client: FactoryClient | CommandTx, brandPart
 export function brandReachProblems(context: RequestContext, companyId: string | null, brandPartyId: string | null, fromBrand: boolean): Issue[] {
   const actor = actorOf(context)
   const at = 'body/brandPartyId'
-  if (brandPartyId !== null) return can(actor, PRODUCT_STYLES_VIEW, { companyId, partyId: brandPartyId }) ? [] : [{ path: at, message: 'No such brand.' }]
-  if (fromBrand && !reachesEveryParty(actor, PRODUCT_STYLES_VIEW, { companyId })) return [{ path: at, message: "A product without a brand is seen by every customer's people: only a role over every customer takes a product out of its brand." }]
+  if (brandPartyId !== null) return can(actor, PRODUCT_STYLES_VIEW, { companyId, partyId: brandPartyId }) ? [] : [{ path: at, ...inWords('No such brand.', 'Questo marchio non c’è.') }]
+  if (fromBrand && !reachesEveryParty(actor, PRODUCT_STYLES_VIEW, { companyId })) return [{ path: at, ...inWords("A product without a brand is seen by every customer's people: only a role over every customer takes a product out of its brand.", 'Un prodotto senza marchio lo vedono le persone di ogni cliente: a un prodotto toglie il marchio solo chi segue tutti i clienti.') }]
   return []
 }
 
@@ -616,10 +616,10 @@ export async function templateProblems(client: FactoryClient | CommandTx, templa
   if (templateId === null) return []
   const template = await client.measurementTemplate.findUnique({ where: { id: templateId }, select: { status: true, productType: true, companyId: true } })
   const at = 'body/measurementTemplateId'
-  if (!template) return [{ path: at, message: 'No such measurement template.' }]
-  if (template.status !== 'ACTIVE') return [{ path: at, message: 'This measurement template is archived.' }]
-  if (template.productType !== style.productType) return [{ path: at, message: `This measurement template is for ${template.productType.toLowerCase()}, not ${style.productType.toLowerCase()}.` }]
-  if (!fits(template.companyId, companyId)) return [{ path: at, message: "This measurement template belongs to another company than the style's." }]
+  if (!template) return [{ path: at, ...inWords('No such measurement template.', 'Questo modello di misure non c’è.') }]
+  if (template.status !== 'ACTIVE') return [{ path: at, ...inWords('This measurement template is archived.', 'Questo modello di misure è archiviato.') }]
+  if (template.productType !== style.productType) return [{ path: at, ...inWords(`This measurement template is for ${template.productType.toLowerCase()}, not ${style.productType.toLowerCase()}.`, 'Questo modello di misure è per un altro tipo di prodotto.') }]
+  if (!fits(template.companyId, companyId)) return [{ path: at, ...inWords("This measurement template belongs to another company than the style's.", 'Questo modello di misure è di un’altra società rispetto al modello.') }]
   return []
 }
 
@@ -627,13 +627,13 @@ export async function templateProblems(client: FactoryClient | CommandTx, templa
 export async function colourProblems(client: FactoryClient | CommandTx, colourId: string | null | undefined, companyId: string | null, at: string): Promise<Issue[]> {
   if (colourId === null || colourId === undefined) return []
   const colour = await client.colour.findUnique({ where: { id: colourId }, select: { status: true, companyId: true } })
-  if (!colour) return [{ path: at, message: 'No such library colour.' }]
-  if (colour.status !== 'ACTIVE') return [{ path: at, message: 'This library colour is archived.' }]
-  if (!fits(colour.companyId, companyId)) return [{ path: at, message: "This library colour belongs to another company than the style's." }]
+  if (!colour) return [{ path: at, ...inWords('No such library colour.', 'Questo colore non è nella libreria.') }]
+  if (colour.status !== 'ACTIVE') return [{ path: at, ...inWords('This library colour is archived.', 'Questo colore della libreria è archiviato.') }]
+  if (!fits(colour.companyId, companyId)) return [{ path: at, ...inWords("This library colour belongs to another company than the style's.", 'Questo colore della libreria è di un’altra società rispetto al modello.') }]
   return []
 }
 
 export const isUniqueViolation = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'P2002'
 
-export const prefixed = (issues: readonly Issue[], at = 'body'): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, message: issue.message }))
-export const invalid = (issues: readonly Issue[], what = 'style'): ValidationError => new ValidationError(`The ${what} is not valid.`, issues)
+export const prefixed = (issues: readonly Issue[], at = 'body'): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, ...saidOf(issue) }))
+export const invalid = (issues: readonly Issue[], what = 'style'): ValidationError => new ValidationError(`The ${what} is not valid.`, issues, 'Così non si può salvare: controlla ciò che hai scritto.')

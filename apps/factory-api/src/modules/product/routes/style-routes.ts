@@ -75,7 +75,7 @@ const nameTaken = (error: unknown): never => {
 
 async function routeAnswer(tx: CommandTx, routeId: string): Promise<StyleRouteView> {
   const [route] = await readRoutes(tx, { id: routeId })
-  if (!route) throw new NotFoundError('Route not found.')
+  if (!route) throw new NotFoundError('Route not found.', 'Il percorso non si trova.')
   return routeViewOf(route, await readDepartments(tx), await partiesOf(tx, [route]))
 }
 
@@ -115,7 +115,7 @@ export async function createStyleRoute(caller: CommandCaller, styleId: string, r
 /** The route of this revision, inside the command, at the version the person read (409 otherwise). */
 async function routeAt(tx: CommandTx, revisionId: string, routeId: string, version: number) {
   const route = isUuid(routeId) ? await tx.styleRoute.findUnique({ where: { id: routeId }, select: ROUTE_COLUMNS }) : null
-  if (!route || route.revisionId !== revisionId) throw new NotFoundError('Route not found.')
+  if (!route || route.revisionId !== revisionId) throw new NotFoundError('Route not found.', 'Il percorso non si trova.')
   const { count } = await tx.styleRoute.updateMany({ where: { id: routeId, version }, data: { version: version + 1 } })
   if (count !== 1) throw new StaleVersionError('StyleRoute', routeId, route.version, version)
   return route
@@ -166,7 +166,7 @@ export async function deleteStyleRoute(caller: CommandCaller, styleId: string, r
     if (picked > 0) throw new DomainError('conflict', ROUTE_IN_USE.en, [{ path: 'refusal/ROUTE_IN_USE', message: ROUTE_IN_USE.en }])
     const steps = await tx.styleRouteStep.deleteMany({ where: { routeId } })
     const removed = await tx.styleRoute.deleteMany({ where: { id: routeId } })
-    if (removed.count !== 1) throw new ConflictError('The route could not be taken out: load the routes again.')
+    if (removed.count !== 1) throw new ConflictError('The route could not be taken out: load the routes again.', 'Il percorso non si è potuto togliere: rileggi i percorsi.')
     tools.audit({ recordType: 'StyleRoute', recordId: routeId, companyId: style.companyId, before: { name: route.name, kind: route.kind, partyId: route.partyId, steps: steps.count }, after: { removed: true } })
     record(tools, draft.style, revisionId, draft.revision, [], { removed: routeId, name: route.name })
     return routeViewsOf(tx, revisionId, await readDepartments(tx), actorOf(context))

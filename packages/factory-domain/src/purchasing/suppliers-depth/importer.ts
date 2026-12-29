@@ -1,4 +1,4 @@
-import { inWords } from '../../core/errors'
+import { saidOf, inWords } from '../../core/errors'
 import { QUANTITY, UNIT_PRICE } from '../../core/money'
 import { cell, foldWord, type CellValue } from '../../imports/cells'
 import { defineImporter, type RecordValues, type RowIssue, type RowValues } from '../../imports/importer'
@@ -175,7 +175,7 @@ export function supplierOfRow(values: RowValues, roles: readonly string[], curre
   const before = current ?? { ...EMPTY_PROFILE, supplierStatus: null, supplierStatusReason: null }
   const change = changeProfile(before, patch as ProfilePatch, roles)
   if (!change.ok) {
-    return { ok: false, issues: change.issues.map((issue) => ({ column: PROFILE_COLUMN[issue.path as keyof SupplierProfile] ?? given[0], message: issue.message })) }
+    return { ok: false, issues: change.issues.map((issue) => ({ column: PROFILE_COLUMN[issue.path as keyof SupplierProfile] ?? given[0], ...saidOf(issue) })) }
   }
 
   let status: SupplierRowPlan['status'] = null
@@ -186,7 +186,7 @@ export function supplierOfRow(values: RowValues, roles: readonly string[], curre
     if (to === null) return { ok: false, issues: [{ column: 'supplierStatusReason', ...inWords('A status reason needs a supplier status: give the Supplier status column too.', 'Il motivo dello stato vuole lo stato del fornitore: scrivi anche la colonna dello stato.') }] }
     if (!(to === from && reason === before.supplierStatusReason)) {
       const problems = statusChangeProblems(from, to, reason)
-      if (problems.length > 0) return { ok: false, issues: problems.map((issue) => ({ column: issue.path === 'reason' ? 'supplierStatusReason' : 'supplierStatus', message: issue.message })) }
+      if (problems.length > 0) return { ok: false, issues: problems.map((issue) => ({ column: issue.path === 'reason' ? 'supplierStatusReason' : 'supplierStatus', ...saidOf(issue) })) }
       status = { from, to, reason }
     }
   }

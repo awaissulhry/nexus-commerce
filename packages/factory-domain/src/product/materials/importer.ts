@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import { inWords, type Issue } from '../../core/errors'
+import { saidOf, inWords, type Issue } from '../../core/errors'
 import { cell, type CellValue } from '../../imports/cells'
 import { defineImporter, type ExistingRecord, type RecordValues, type RowIssue, type RowPlan, type RowValues } from '../../imports/importer'
 import { UOMS, type Uom } from '../units/units'
@@ -104,7 +104,7 @@ export const materialImporter = defineImporter({
   validateRow(values) {
     if (typeof values.colours !== 'string') return []
     const colours = parseColourList(values.colours)
-    return colours.ok ? [] : [{ column: 'colours', message: colours.message }]
+    return colours.ok ? [] : [{ column: 'colours', ...saidOf(colours) }]
   },
   plan: (values, existing) => planMaterialRow(values, existing),
 })
@@ -151,7 +151,7 @@ function recordOf(existing: ExistingRecord): ImportedMaterial {
 const rowIssues = (issues: readonly Issue[]): RowIssue[] =>
   issues.map((issue) => {
     const field = issue.path.split('/')[0] ?? ''
-    return isColumn(field) ? { column: field, message: issue.message } : { message: `${issue.path}: ${issue.message}` }
+    return isColumn(field) ? { column: field, ...saidOf(issue) } : { message: `${issue.path}: ${issue.message}` }
   })
 const refused = (errors: readonly RowIssue[]): RowPlan => ({ action: 'ERROR', errors })
 

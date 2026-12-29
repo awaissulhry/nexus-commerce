@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { id, input, instant, output } from '../../core/contracts'
+import { bothWords, id, input, instant, output } from '../../core/contracts'
 import { ITEM_KINDS, MATERIAL_STATUSES } from '../materials/rules'
 import { APPROVAL_NOTE_MAX, FIBRE_FINDINGS, MATERIAL_APPROVALS, PROPERTY_SHAPES, WHERE_USED_ROLES } from './rules'
 
@@ -50,6 +50,7 @@ export const fibreReadingView = output({
   official: output({ it: z.string().nullable(), en: z.string().nullable() }).nullable(),
   finding: z.enum(FIBRE_FINDINGS).nullable(),
   message: z.string().nullable(),
+  words: bothWords().optional(),
 })
 
 /** Where a decision reaches: the revisions naming it and the open work orders of the released ones. */

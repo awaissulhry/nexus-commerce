@@ -1,4 +1,4 @@
-import { inWords } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import type { CellValue } from '@nexus/factory-domain/imports/cells'
@@ -164,7 +164,7 @@ function rowIssues(resolved: PriceResolution, values: CheckRow['values']): RowIs
   if (price === null) issues.push({ column: 'unitPrice', ...inWords('A new price needs its unit price.', 'Per un prezzo nuovo serve il prezzo unitario.') })
   if (typeof values.breaks === 'string' && price !== null) {
     const rows = breaksOfCell(values.breaks).map((row) => ({ ...row, entryId: 'row' }))
-    if (rows.length > 0) for (const issue of breakProblems(rows, new Map([['row', price]]))) issues.push({ column: 'breaks', message: issue.message })
+    if (rows.length > 0) for (const issue of breakProblems(rows, new Map([['row', price]]))) issues.push({ column: 'breaks', ...saidOf(issue) })
   }
   return issues
 }

@@ -1,3 +1,4 @@
+import type { BothWords } from '../../core/errors'
 import { mayStayEmpty, type MayStayEmpty } from './rules'
 
 /**
@@ -58,7 +59,7 @@ export interface OpenFacts {
   /** It is in use: a revision of it is released. */
   readonly released: boolean
   /** What holds the release of its draft (the release gate's blockers), each with its own words. */
-  readonly blockers: readonly { readonly code: string; readonly message: string }[]
+  readonly blockers: readonly { readonly code: string; readonly message: string; readonly words?: BothWords | undefined }[]
   /** What the version in use (or the draft) has empty (emptyParts). Left out: not read. */
   readonly empty?: readonly OpenCode[] | undefined
   /** False: nobody said yet if it protects its rider (left out: said). */

@@ -327,7 +327,7 @@ export async function workOrderSpec(caller: CommandCaller, workOrderId: string):
   const withCost = heldGrains(actorOf(context)).has('cost')
   return caller.withClient(async (client) => {
     const style = await client.style.findUnique({ where: { id: workOrder.styleId }, select: { id: true, code: true, sizes: true } })
-    if (!style) throw new NotFoundError('Style not found.')
+    if (!style) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
     const pinned = workOrder.styleRevisionId ? await client.styleRevision.findUnique({ where: { id: workOrder.styleRevisionId }, select: REVISION_COLUMNS }) : null
     const released = await releasedOf(client, style.id)
     const differ = new Differ(client, style.sizes)

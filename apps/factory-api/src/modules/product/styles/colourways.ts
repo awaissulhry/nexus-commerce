@@ -41,7 +41,7 @@ export interface LockedStyle {
 
 async function lockOpenStyle(tools: CommandTools, styleId: string): Promise<LockedStyle> {
   const locked = await lockStyle(tools.tx, styleId)
-  if (locked.status === 'ARCHIVED') throw new InvalidStateError('This style is archived: reactivate it before changing its colourways.')
+  if (locked.status === 'ARCHIVED') throw new InvalidStateError('This style is archived: reactivate it before changing its colourways.', 'Questo modello è archiviato: prima riattivalo, poi cambia i suoi colori.')
   // B-W2b-221: its colourways are its spec (the edit rule of its lifecycle state).
   await requireEditRule(tools.tx, styleId, 'SPEC')
   return { id: styleId, code: locked.code, companyId: locked.companyId }
@@ -71,7 +71,7 @@ export async function writeColourwayInCommand(tools: CommandTools, style: Locked
   const { tx, now } = tools
   const before = await tx.colourway.findMany({ where: { styleId: style.id }, select: { id: true, code: true, status: true } })
   const taken = before.find((entry) => entry.code === colourway.code)
-  if (taken) throw new ConflictError(taken.status === 'ARCHIVED' ? `The style had colourway ${colourway.code}; restore it instead.` : `The style has colourway ${colourway.code} already.`)
+  if (taken) throw new ConflictError(taken.status === 'ARCHIVED' ? `The style had colourway ${colourway.code}; restore it instead.` : `The style has colourway ${colourway.code} already.`, taken.status === 'ARCHIVED' ? `Il modello aveva già il colore ${colourway.code}: ripristina quello.` : `Il modello ha già il colore ${colourway.code}.`)
   const count = colourwayListProblems([colourway], before.map((entry) => entry.code))
   if (count.length > 0) throw invalid(prefixed(count), 'colourway')
   const id = newId()
@@ -91,7 +91,7 @@ export async function addColourway(caller: CommandCaller, styleId: string, body:
   const context = contextOf(caller)
   const seen = await readStyle(caller, styleId)
   assertMayWrite(context, PRODUCT_STYLES_MANAGE, seen.companyId)
-  if (seen.status === 'ARCHIVED') throw new InvalidStateError('This style is archived: reactivate it before changing its colourways.')
+  if (seen.status === 'ARCHIVED') throw new InvalidStateError('This style is archived: reactivate it before changing its colourways.', 'Questo modello è archiviato: prima riattivalo, poi cambia i suoi colori.')
   const colourway = normaliseColourway(body)
   const problems = prefixed(colourwayProblems(colourway))
   if (problems.length > 0) throw invalid(problems, 'colourway')
@@ -104,7 +104,7 @@ export async function addColourway(caller: CommandCaller, styleId: string, body:
     await writeColourwayInCommand(tools, style, colourway)
     return styleViewInTx(tools, styleId)
   }).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError(`The style has colourway ${colourway.code} already.`)
+    if (isUniqueViolation(error)) throw new ConflictError(`The style has colourway ${colourway.code} already.`, `Il modello ha già il colore ${colourway.code}.`)
     throw error
   })
   return result
@@ -118,10 +118,10 @@ export async function updateColourway(caller: CommandCaller, styleId: string, co
   const context = contextOf(caller)
   const seen = await readStyle(caller, styleId)
   assertMayWrite(context, PRODUCT_STYLES_MANAGE, seen.companyId)
-  if (seen.status === 'ARCHIVED') throw new InvalidStateError('This style is archived: reactivate it before changing its colourways.')
-  if (!isUuid(colourwayId)) throw new NotFoundError('Colourway not found.')
+  if (seen.status === 'ARCHIVED') throw new InvalidStateError('This style is archived: reactivate it before changing its colourways.', 'Questo modello è archiviato: prima riattivalo, poi cambia i suoi colori.')
+  if (!isUuid(colourwayId)) throw new NotFoundError('Colourway not found.', 'Il colore del modello non si trova.')
   const found = await caller.withClient((client) => client.colourway.findUnique({ where: { id: colourwayId }, select: { styleId: true } }))
-  if (!found || found.styleId !== styleId) throw new NotFoundError('Colourway not found.')
+  if (!found || found.styleId !== styleId) throw new NotFoundError('Colourway not found.', 'Il colore del modello non si trova.')
 
   const { result } = await command(caller, { name: 'product.styles.updateColourway', idempotencyKey, input: { styleId, colourwayId, ...body } }, async (tools) => {
     const { tx } = tools
@@ -141,7 +141,7 @@ export async function updateColourway(caller: CommandCaller, styleId: string, co
     if (next.code !== current.code) {
       const refusal = colourwayCodeChangeRefusal(current.code, (await colourwaysInUse(tx, styleId)).has(colourwayId) ? 1 : 0)
       if (refusal) throw new ConflictError(refusal)
-      if (before.some((entry) => entry.code === next.code)) throw new ConflictError(`The style has colourway ${next.code} already.`)
+      if (before.some((entry) => entry.code === next.code)) throw new ConflictError(`The style has colourway ${next.code} already.`, `Il modello ha già il colore ${next.code}.`)
     }
     const move = body.status !== undefined && body.status !== current.status ? body.status : undefined
     if (move) assertTransition(colourwayMachine, current.status, move)
@@ -160,7 +160,7 @@ export async function updateColourway(caller: CommandCaller, styleId: string, co
     if (move === 'ACTIVE') await namesAgain(tools, styleId)
     return styleViewInTx(tools, styleId)
   }).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError('The style has a colourway with this code already.')
+    if (isUniqueViolation(error)) throw new ConflictError('The style has a colourway with this code already.', 'Il modello ha già un colore con questo codice.')
     throw error
   })
   return result

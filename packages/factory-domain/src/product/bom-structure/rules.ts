@@ -1,5 +1,5 @@
 import type { Decimal } from 'decimal.js'
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { ItemKind, ItemSourcing } from '../materials/rules'
 import type { MasterStatus } from '../sizes/rules'
 import type { RevisionStatus } from '../styles/revisions'
@@ -214,13 +214,13 @@ export function subAssemblyMaterialProblem(line: SubAssemblyLine): string | null
 export function subAssemblyProblems(line: SubAssemblyLine, target: SubAssemblyTarget): Issue[] {
   const issues: Issue[] = []
   if (target.styleId === line.styleId) {
-    issues.push({ path: 'styleId', message: `A style is never its own sub-assembly: choose another style's version for line ${line.seq}.` })
+    issues.push({ path: 'styleId', ...inWords(`A style is never its own sub-assembly: choose another style's version for line ${line.seq}.`, `Un modello non è mai un sottoassieme di se stesso: per la riga ${line.seq} scegli la versione di un altro modello.`) })
     return issues
   }
   const material = subAssemblyMaterialProblem(line)
   if (material) issues.push({ path: 'styleId', message: material })
   if (target.status === 'OBSOLETE') {
-    issues.push({ path: 'revisionId', message: `Version ${target.revision} of ${target.code} is obsolete: take its released version (or its draft).` })
+    issues.push({ path: 'revisionId', ...inWords(`Version ${target.revision} of ${target.code} is obsolete: take its released version (or its draft).`, `La versione ${target.revision} di ${target.code} è superata: prendi quella rilasciata (o la sua bozza).`) })
   }
   return issues
 }

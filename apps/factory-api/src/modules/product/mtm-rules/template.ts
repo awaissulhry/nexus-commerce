@@ -138,7 +138,7 @@ export async function putRules(caller: CommandCaller, templateId: string, body: 
     async (tools) => {
       const { tx, now } = tools
       const record = await readTemplate(tx, { id: templateId })
-      if (!record) throw new NotFoundError('Measurement template not found.')
+      if (!record) throw new NotFoundError('Measurement template not found.', 'Il modello di misure non si trova.')
       const { template } = record
       if (template.status !== 'ACTIVE') throw new InvalidStateError(archivedRefusal(template.code))
       const points = templatePointsOf(record.points)
@@ -175,7 +175,7 @@ export async function putRules(caller: CommandCaller, templateId: string, body: 
       const gone = record.rules.filter((row) => !rules.some((rule) => rule.code === row.code))
       if (gone.length > 0) {
         const { count } = await tx.measurementRule.deleteMany({ where: { id: { in: gone.map((row) => row.id) } } })
-        if (count !== gone.length) throw new ConflictError('The rules changed while they were saved: load them again.')
+        if (count !== gone.length) throw new ConflictError('The rules changed while they were saved: load them again.', 'Le regole sono cambiate mentre si salvavano: rileggile.')
       }
       const added: string[] = []
       const updated: string[] = []
@@ -217,7 +217,7 @@ export async function putRules(caller: CommandCaller, templateId: string, body: 
       return rulesViewOf(tx, fresh!, context)
     },
   ).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError('Another change saved a rule with the same code at the same time: load the rules again.')
+    if (isUniqueViolation(error)) throw new ConflictError('Another change saved a rule with the same code at the same time: load the rules again.', 'Un’altra modifica ha salvato una regola con lo stesso codice nello stesso momento: rileggi le regole.')
     throw error
   })
   return result
@@ -240,9 +240,9 @@ export async function switchRules(caller: CommandCaller, templateId: string, bod
     async (tools) => {
       const { tx, now } = tools
       const record = await readTemplate(tx, { id: templateId })
-      if (!record) throw new NotFoundError('Measurement template not found.')
+      if (!record) throw new NotFoundError('Measurement template not found.', 'Il modello di misure non si trova.')
       const { template } = record
-      if (body.on && template.status !== 'ACTIVE') throw new InvalidStateError(`Measurement template ${template.code} is archived: its made-to-measure rules are not turned on.`)
+      if (body.on && template.status !== 'ACTIVE') throw new InvalidStateError(`Measurement template ${template.code} is archived: its made-to-measure rules are not turned on.`, `Il modello di misure ${template.code} è archiviato: le sue regole su misura non si accendono.`)
       if (template.rulesOn !== body.on) {
         await tx.measurementTemplate.update({ where: { id: templateId }, data: { rulesOn: body.on, updatedAt: now }, select: { id: true } })
         changed(tools, template, body.on ? 'ON' : 'OFF')

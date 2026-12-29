@@ -98,22 +98,22 @@ export function contextOf(caller: CommandCaller): RequestContext {
 /** The style as the caller may see it with `permission` (its company); another company's or tenant's is not found. */
 export async function readStyleFor(caller: CommandCaller, styleId: string, permission: Permission): Promise<StyleRow> {
   const context = contextOf(caller)
-  if (!isUuid(styleId)) throw new NotFoundError('Style not found.')
+  if (!isUuid(styleId)) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   const row = await caller.withClient((client) => client.style.findUnique({ where: { id: styleId }, select: STYLE_COLUMNS }))
-  if (!row || !can(actorOf(context), permission, styleScope(row))) throw new NotFoundError('Style not found.') // B-PR-10: its brand too
+  if (!row || !can(actorOf(context), permission, styleScope(row))) throw new NotFoundError('Style not found.', 'Il modello non si trova.') // B-PR-10: its brand too
   return row
 }
 
 export function assertMayWrite(caller: CommandCaller, permission: Permission, companyId: string | null): void {
   if (!mayWrite(actorOf(contextOf(caller)), permission, companyId)) {
-    throw new ForbiddenError(companyId === null ? "The pictures and pattern files of a style for every company are changed only by a role over every company." : undefined)
+    throw new ForbiddenError(companyId === null ? "The pictures and pattern files of a style for every company are changed only by a role over every company." : undefined, companyId === null ? 'Le immagini e i cartamodelli di un modello di tutte le società li cambia solo chi lavora per tutte.' : undefined)
   }
 }
 
 /** A revision of this style (another style's is not found). */
 export async function findRevision(client: Client, styleId: string, revisionId: string): Promise<RevisionRow> {
   const row = isUuid(revisionId) ? await client.styleRevision.findUnique({ where: { id: revisionId }, select: REVISION_COLUMNS }) : null
-  if (!row || row.styleId !== styleId) throw new NotFoundError('Version not found.')
+  if (!row || row.styleId !== styleId) throw new NotFoundError('Version not found.', 'La versione non si trova.')
   return row
 }
 

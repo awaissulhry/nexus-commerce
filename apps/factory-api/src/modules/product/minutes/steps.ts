@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { RoutingTimesQuery, RoutingTimesView, StepMinutesBody } from '@nexus/factory-domain/product/minutes/contracts'
@@ -87,7 +87,7 @@ async function sizeTimesOf(client: FactoryClient | CommandTx, where: Prisma.Rout
 
 async function routingTimesOf(client: FactoryClient | CommandTx, style: BomStyleRow, revision: RevisionRow, query: RoutingTimesQuery, today: BusinessDate): Promise<RoutingTimesView> {
   if (query.size !== undefined && !style.sizes.includes(query.size)) {
-    throw new ValidationError('No such size.', [{ path: 'querystring/size', message: `Size ${sizeShown(query.size)} is not in the style's range (${sizeShown(style.sizes.join(', '))}).` }])
+    throw new ValidationError('No such size.', [{ path: 'querystring/size', ...inWords(`Size ${sizeShown(query.size)} is not in the style's range (${sizeShown(style.sizes.join(', '))}).`, `La taglia ${sizeShown(query.size)} non è tra le taglie del modello (${sizeShown(style.sizes.join(', '))}).`) }], 'Questa taglia non c’è.')
   }
   const steps = await client.routingOperation.findMany({ where: { revisionId: revision.id }, select: STEP_TIME_COLUMNS, orderBy: { seq: 'asc' } })
   const sizeTimes = await sizeTimesOf(client, { revisionId: revision.id })
@@ -166,13 +166,13 @@ export async function getRoutingTimes(caller: CommandCaller, styleId: string, re
 
 async function routingTimesInTx(tx: CommandTx, styleId: string, revisionId: string, today: BusinessDate): Promise<RoutingTimesView> {
   const style = await tx.style.findUnique({ where: { id: styleId }, select: STYLE_COLUMNS })
-  if (!style) throw new NotFoundError('Style not found.')
+  if (!style) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   return routingTimesOf(tx, style, await findRevision(tx, styleId, revisionId), {}, today)
 }
 
 // ---- the write ----------------------------------------------------------------------------------------------------------
 
-const prefixed = (issues: readonly Issue[], at: string): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, message: issue.message }))
+const prefixed = (issues: readonly Issue[], at: string): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, ...saidOf(issue) }))
 
 /** The run the body asks for (VERSION, ALLOWANCES or TYPED), checked; the step's own when the body sends none. */
 function plannedRun(body: StepMinutesBody, current: StepRun, operationCode: string, versions: readonly VersionRecord[], today: BusinessDate): { run: StepRun; issues: Issue[] } {
@@ -180,7 +180,7 @@ function plannedRun(body: StepMinutesBody, current: StepRun, operationCode: stri
   if (!run) return { run: current, issues: [] }
   if (run.from === 'TYPED') {
     const typed = minutesOf(run.standardMinutes)
-    if (!typed.ok) return { run: current, issues: [{ path: 'body/run/standardMinutes', message: typed.message }] }
+    if (!typed.ok) return { run: current, issues: [{ path: 'body/run/standardMinutes', ...saidOf(typed) }] }
     return { run: { standardMinutes: typed.minutes, basicMinutes: null, personalPct: null, fatiguePct: null, delayPct: null, timeVersionId: null }, issues: [] }
   }
   if (run.from === 'ALLOWANCES') {
@@ -189,16 +189,16 @@ function plannedRun(body: StepMinutesBody, current: StepRun, operationCode: stri
     return { run: { ...built.minutes, timeVersionId: null }, issues: [] }
   }
   const chosen = run.timeVersionId === undefined ? inForceOn(versions, today) : (versions.find((version) => version.id === run.timeVersionId) ?? null)
-  if (run.timeVersionId !== undefined && chosen === null) return { run: current, issues: [{ path: 'body/run/timeVersionId', message: `No such SMV version of operation ${operationCode}.` }] }
+  if (run.timeVersionId !== undefined && chosen === null) return { run: current, issues: [{ path: 'body/run/timeVersionId', ...inWords(`No such SMV version of operation ${operationCode}.`, `L’operazione ${operationCode} non ha questa versione dei minuti standard.`) }] }
   if (chosen === null) {
     const waiting = versions.filter((version) => version.status === 'APPROVED').map((version) => `version ${version.number} from ${version.effectiveFrom}`)
     throw new InvalidStateError(
       waiting.length > 0
         ? `Operation ${operationCode} has no approved SMV in force today (${waiting.join(', ')}): name the version to copy.`
-        : `Operation ${operationCode} has no approved SMV: propose one (Products › Operations › Minutes), or give the step its own minutes.`,
+        : `Operation ${operationCode} has no approved SMV: propose one (Products › Operations › Minutes), or give the step its own minutes.`, waiting.length > 0 ? `L’operazione ${operationCode} oggi non ha minuti standard approvati (${waiting.join(', ')}): scegli la versione da copiare.` : `L’operazione ${operationCode} non ha minuti standard approvati: proponili (Prodotti › Operazioni › Minuti), oppure scrivi i minuti di questa fase.`,
     )
   }
-  if (chosen.status !== 'APPROVED') throw new InvalidStateError(`SMV version ${chosen.number} of operation ${operationCode} is ${chosen.status.toLowerCase()}: a step copies an APPROVED version.`)
+  if (chosen.status !== 'APPROVED') throw new InvalidStateError(`SMV version ${chosen.number} of operation ${operationCode} is ${chosen.status.toLowerCase()}: a step copies an APPROVED version.`, `La versione ${chosen.number} dei minuti dell’operazione ${operationCode} non è approvata: una fase copia solo una versione approvata.`)
   return {
     run: { standardMinutes: chosen.standardMinutes, basicMinutes: chosen.basicMinutes, personalPct: chosen.personalPct, fatiguePct: chosen.fatiguePct, delayPct: chosen.delayPct, timeVersionId: chosen.id },
     issues: [],
@@ -214,7 +214,7 @@ function plannedSide(body: StepMinutesBody, field: Side, current: string | null,
   if (value === null) return null
   const outcome = sideMinutesOf(value)
   if (!outcome.ok) {
-    issues.push({ path: `body/${field}`, message: outcome.message })
+    issues.push({ path: `body/${field}`, ...saidOf(outcome) })
     return current
   }
   return outcome.minutes
@@ -236,7 +236,7 @@ export async function setStepMinutes(caller: CommandCaller, styleId: string, rev
     const today = todayOf(now)
     const draft = await lockDraft(tools, styleId, revisionId, body.version)
     const step = isUuid(stepId) ? await tx.routingOperation.findUnique({ where: { id: stepId }, select: STEP_TIME_COLUMNS }) : null
-    if (!step || step.revisionId !== revisionId) throw new NotFoundError('Routing step not found.')
+    if (!step || step.revisionId !== revisionId) throw new NotFoundError('Routing step not found.', 'La fase del ciclo non si trova.')
     const fullStyle = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: STYLE_COLUMNS })
     const versions = (await readVersionsOf(tx, [step.operationId])).get(step.operationId) ?? []
 
@@ -251,9 +251,9 @@ export async function setStepMinutes(caller: CommandCaller, styleId: string, rev
       else issues.push(...planned.issues)
     } else {
       const below = sizesBelowZero(keptTimes, run.standardMinutes)
-      if (below.length > 0) issues.push({ path: 'body/run', message: `With ${run.standardMinutes} minutes, size ${sizeShown(below.join(', '))} would take 0 or less: change its extra minutes in the same request (sizeTimes).` })
+      if (below.length > 0) issues.push({ path: 'body/run', ...inWords(`With ${run.standardMinutes} minutes, size ${sizeShown(below.join(', '))} would take 0 or less: change its extra minutes in the same request (sizeTimes).`, `Con ${run.standardMinutes} minuti, la taglia ${sizeShown(below.join(', '))} ne prenderebbe 0 o meno: cambia anche i suoi minuti in più.`) })
     }
-    if (issues.length > 0) throw new ValidationError('The step\'s minutes are not valid.', issues)
+    if (issues.length > 0) throw new ValidationError('The step\'s minutes are not valid.', issues, 'I minuti della fase così non vanno bene.')
 
     const runChanged = !sameRun(current, run)
     const sidesChanged = SIDES.filter((field) => !sameText(textOrNull(step[field]), sides[field]))

@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { inBoth } from '@nexus/factory-domain/core/overrides'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -114,7 +114,7 @@ const LIST_LIMIT = 100
 const OPEN_WORK = ['DRAFT', 'RELEASED', 'IN_PROGRESS', 'ON_HOLD'] as const
 
 const actorIdOf = (tools: CommandTools): string => {
-  if (tools.context.audience !== 'office') throw new ValidationError('A change order is written by a person.')
+  if (tools.context.audience !== 'office') throw new ValidationError('A change order is written by a person.', [], 'Un ordine di modifica lo scrive una persona.')
   return tools.context.actorId
 }
 
@@ -128,7 +128,7 @@ function badBody(path: string, message: string): never {
 /** A database unique key broken by a race: the proposed revision is another live order's. */
 function takenRevision(error: unknown): never {
   if (typeof error === 'object' && error !== null && (error as { code?: string }).code === 'P2002') {
-    throw new ChangeRefusedError({ code: 'DRAFT_EXISTS', message: 'This draft version is already proposed by another change order still going: one change order per draft.' })
+    throw new ChangeRefusedError({ code: 'DRAFT_EXISTS', ...inWords('This draft version is already proposed by another change order still going: one change order per draft.', 'Questa bozza è già proposta da un altro ordine di modifica ancora aperto: uno solo per bozza.') })
   }
   throw error
 }
@@ -159,7 +159,7 @@ export async function createOrder(caller: CommandCaller, body: CreateOrderBody, 
   const context = officeOf(caller)
   const style = await caller.withClient((db) => db.style.findUnique({ where: { id: body.styleId }, select: { id: true, code: true, companyId: true, brandPartyId: true } }))
   // B-PR-10: another customer's private-label style is not found (as an unknown id).
-  if (!style || (style.companyId !== null && !may(context, PRODUCT_CHANGES_VIEW, style.companyId)) || !can(actorOf(context), PRODUCT_CHANGES_VIEW, { partyId: style.brandPartyId })) throw new NotFoundError('Style not found.')
+  if (!style || (style.companyId !== null && !may(context, PRODUCT_CHANGES_VIEW, style.companyId)) || !can(actorOf(context), PRODUCT_CHANGES_VIEW, { partyId: style.brandPartyId })) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   const companyId = style.companyId ?? body.companyId ?? context.companyId ?? null
   if (companyId === null) badBody('companyId', `Style ${style.code} is every company's: say which company the change order is for.`)
   if (style.companyId !== null && body.companyId !== undefined && body.companyId !== style.companyId) badBody('companyId', 'The change order is for the style’s company.')
@@ -170,7 +170,7 @@ export async function createOrder(caller: CommandCaller, body: CreateOrderBody, 
     const { tx, now } = tools
     const authorId = actorIdOf(tools)
     const released = await tx.styleRevision.findFirst({ where: { styleId: style.id, status: 'RELEASED' }, select: { id: true, revision: true } })
-    if (!released) refuse({ code: 'NO_RELEASED_REVISION', message: `Style ${style.code} has no released version: a change order changes a released one. Release the first version directly.` })
+    if (!released) refuse({ code: 'NO_RELEASED_REVISION', ...inWords(`Style ${style.code} has no released version: a change order changes a released one. Release the first version directly.`, `Il modello ${style.code} non ha una versione rilasciata: un ordine di modifica cambia una versione rilasciata. Rilascia direttamente la prima.`) })
     const { formatted: number } = await allocateNumber(tools, { companyId: companyId!, kind: 'CHANGE_ORDER' }, { type: 'ChangeOrder', id })
     const data = {
       id,
@@ -220,7 +220,7 @@ export async function updateOrder(caller: CommandCaller, changeOrderId: string, 
       const revision = await tx.styleRevision.findUnique({ where: { id: changes.toRevisionId }, select: { styleId: true, revision: true, status: true } })
       const from = await tx.styleRevision.findUniqueOrThrow({ where: { id: order.fromRevisionId }, select: { revision: true } })
       if (!revision || revision.styleId !== order.styleId) badBody('toRevisionId', 'No such version of this style.')
-      if (revision!.status !== 'DRAFT' || revision!.revision <= from.revision) refuse({ code: 'REVISION_NOT_DRAFT', message: `Version ${revision!.revision} is not a draft after version ${from.revision}: ${order.number} proposes the style's next draft version.` })
+      if (revision!.status !== 'DRAFT' || revision!.revision <= from.revision) refuse({ code: 'REVISION_NOT_DRAFT', ...inWords(`Version ${revision!.revision} is not a draft after version ${from.revision}: ${order.number} proposes the style's next draft version.`, `La versione ${revision!.revision} non è una bozza dopo la ${from.revision}: ${order.number} propone la prossima bozza del modello.`) })
     }
     const data = {
       ...(changes.title !== undefined ? { title: changes.title } : {}),
@@ -304,7 +304,7 @@ export function updateLine(caller: CommandCaller, changeOrderId: string, lineId:
   return onDraft(caller, changeOrderId, body.version, 'product.changes.updateLine', { changeOrderId, lineId, ...body }, idempotencyKey, async (tools, order) => {
     const { tx } = tools
     const line = isUuid(lineId) ? await tx.changeOrderItem.findFirst({ where: { id: lineId, changeOrderId, kind: 'CHANGE' }, select: { id: true, recordType: true, field: true, before: true, after: true, note: true } }) : null
-    if (!line) throw new NotFoundError('Line not found.')
+    if (!line) throw new NotFoundError('Line not found.', 'La riga non si trova.')
     const next = {
       field: body.field === undefined ? line.field : body.field,
       before: body.before === undefined ? line.before : body.before,
@@ -326,7 +326,7 @@ export function updateLine(caller: CommandCaller, changeOrderId: string, lineId:
 export function removeLine(caller: CommandCaller, changeOrderId: string, lineId: string, version: number, idempotencyKey?: string): Promise<OrderView> {
   return onDraft(caller, changeOrderId, version, 'product.changes.removeLine', { changeOrderId, lineId, version }, idempotencyKey, async (tools, order) => {
     const line = isUuid(lineId) ? await tools.tx.changeOrderItem.findFirst({ where: { id: lineId, changeOrderId, kind: 'CHANGE' }, select: { id: true, seq: true, recordType: true, recordId: true, field: true } }) : null
-    if (!line) throw new NotFoundError('Line not found.')
+    if (!line) throw new NotFoundError('Line not found.', 'La riga non si trova.')
     await tools.tx.changeOrderItem.delete({ where: { id: line.id }, select: { id: true } })
     tools.audit({ action: 'product.changes.removeLine', recordType: 'ChangeOrderItem', recordId: line.id, companyId: order.companyId, before: line })
   })
@@ -417,7 +417,7 @@ export async function setApprovers(caller: CommandCaller, changeOrderId: string,
       refuse(selfNamedRefusal(order, actorIdOf(tools), userId))
       const user = await tx.user.findFirst({ where: { id: userId, status: 'ACTIVE' }, select: { id: true, displayName: true } })
       if (!user || !(await personMay(tx, context.tenantId, userId, PRODUCT_CHANGES_APPROVE, order.companyId, now))) {
-        refuse({ code: 'APPROVER_CANNOT', message: `${user?.displayName ?? 'This person'} cannot approve change orders of this company: name someone who holds the approval of changes.` })
+        refuse({ code: 'APPROVER_CANNOT', ...inWords(`${user?.displayName ?? 'This person'} cannot approve change orders of this company: name someone who holds the approval of changes.`, `${user?.displayName ?? 'Questa persona'} non può approvare gli ordini di modifica di questa società: scegli chi ha il diritto di approvarli.`) })
       }
     }
     const removed = current.filter((approval) => approval.decision === null && !wanted.has(approval.approverId))
@@ -432,7 +432,7 @@ export async function setApprovers(caller: CommandCaller, changeOrderId: string,
     }
     const after = await tx.changeApproval.findMany({ where: { changeOrderId }, select: { approverId: true, required: true, decision: true } })
     if (order.status === 'SUBMITTED' && !after.some((approval) => approval.required)) {
-      refuse({ code: 'NO_APPROVER', message: `Change order ${order.number} waits for approval: keep at least one required approver.` })
+      refuse({ code: 'NO_APPROVER', ...inWords(`Change order ${order.number} waits for approval: keep at least one required approver.`, `L’ordine di modifica ${order.number} aspetta l’approvazione: lascia almeno una persona che lo approva.`) })
     }
     tools.audit({ action: 'product.changes.setApprovers', recordType: 'ChangeOrder', recordId: changeOrderId, companyId: order.companyId, before: { approvers: current.map(({ approverId, required, decision }) => ({ approverId, required, decision })) }, after: { approvers: after } })
     orderEvent(tools, order, order.status, 'APPROVERS_CHANGED', order.status === 'SUBMITTED' ? added.map(([userId]) => userId) : [])
@@ -459,8 +459,8 @@ export async function startDraftRevision(caller: CommandCaller, changeOrderId: s
 function startDraftRefusal(order: OrderData, draft: { revision: number } | null): ChangeRefusal | null {
   const notDraft = orderEditRefusal(order)
   if (notDraft) return notDraft
-  if (order.toRevisionId !== null) return { code: 'DRAFT_EXISTS', message: `Change order ${order.number} already proposes its draft version: make the change there.` }
-  if (draft) return { code: 'DRAFT_EXISTS', message: `Version ${draft.revision} is already a draft of this style: name it as the proposed version of ${order.number}, or abandon it first.` }
+  if (order.toRevisionId !== null) return { code: 'DRAFT_EXISTS', ...inWords(`Change order ${order.number} already proposes its draft version: make the change there.`, `L’ordine di modifica ${order.number} propone già la sua bozza: fai la modifica lì.`) }
+  if (draft) return { code: 'DRAFT_EXISTS', ...inWords(`Version ${draft.revision} is already a draft of this style: name it as the proposed version of ${order.number}, or abandon it first.`, `La versione ${draft.revision} è già una bozza di questo modello: indicala come versione proposta di ${order.number}, oppure prima abbandonala.`) }
   return null
 }
 
@@ -617,7 +617,7 @@ export async function listOrders(caller: CommandCaller, query: OrderListQuery) {
 }
 
 const allowed = (refusal: ChangeRefusal | null) => ({ allowed: refusal === null, refusal })
-const notYours = (what: string): ChangeRefusal => ({ code: 'ORDER_MOVE', message: `Your role does not ${what}.` })
+const notYours = (what: string): ChangeRefusal => ({ code: 'ORDER_MOVE', ...inWords(`Your role does not ${what}.`, 'Il tuo ruolo non lo permette: chiedi a chi segue gli ordini di modifica.') })
 
 /** GET /product/change-orders/:id */
 export async function readOrder(caller: CommandCaller, changeOrderId: string): Promise<OrderView> {

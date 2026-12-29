@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { fitsDecimal } from '../../core/money'
 import { defineMachine } from '../../state/machine'
 import { decimalText } from '../units/units'
@@ -77,28 +77,28 @@ const measureValueOk = (value: string): boolean => PLAIN.test(value) && fitsDeci
 export function bodyMeasuresProblems(measures: BodyMeasures | null, at = 'bodyMeasures'): Issue[] {
   if (measures === null) return []
   const entries = Object.entries(measures)
-  if (entries.length > MAX_MEASURE_POINTS) return [{ path: at, message: `At most ${MAX_MEASURE_POINTS} body measures.` }]
+  if (entries.length > MAX_MEASURE_POINTS) return [{ path: at, ...inWords(`At most ${MAX_MEASURE_POINTS} body measures.`, `Al massimo ${MAX_MEASURE_POINTS} misure del corpo.`) }]
   const issues: Issue[] = []
   for (const [point, measure] of entries) {
     const path = `${at}/${point}`
     if (!MEASURE_POINT.test(point)) {
-      issues.push({ path, message: 'A measurement point is named in lower case: letters, digits and _, at most 40 ("chest", "inside_leg").' })
+      issues.push({ path, ...inWords('A measurement point is named in lower case: letters, digits and _, at most 40 ("chest", "inside_leg").', 'Questa misura del corpo non si può usare: scegline una dell’elenco.') })
       continue
     }
-    if (!(BODY_MEASURE_UNITS as readonly string[]).includes(measure.unit)) issues.push({ path: `${path}/unit`, message: `Expected one of ${BODY_MEASURE_UNITS.join(', ')}.` })
+    if (!(BODY_MEASURE_UNITS as readonly string[]).includes(measure.unit)) issues.push({ path: `${path}/unit`, ...inWords(`Expected one of ${BODY_MEASURE_UNITS.join(', ')}.`, `Scegli una di queste unità: ${BODY_MEASURE_UNITS.join(', ')}.`) })
     if (measure.min === null && measure.max === null) {
-      issues.push({ path, message: 'Give the smallest and the largest value.' })
+      issues.push({ path, ...inWords('Give the smallest and the largest value.', 'Scrivi il valore più piccolo e quello più grande.') })
       continue
     }
     for (const end of ['min', 'max'] as const) {
-      if (measure[end] === null) issues.push({ path: `${path}/${end}`, message: `Give the ${end === 'min' ? 'smallest' : 'largest'} value too: the label of the garment prints from which measure to which.` })
+      if (measure[end] === null) issues.push({ path: `${path}/${end}`, ...inWords(`Give the ${end === 'min' ? 'smallest' : 'largest'} value too: the label of the garment prints from which measure to which.`, `Scrivi anche il valore ${end === 'min' ? 'più piccolo' : 'più grande'}: l’etichetta del capo stampa da quale misura a quale.`) })
     }
     for (const end of ['min', 'max'] as const) {
       const value = measure[end]
-      if (value !== null && !measureValueOk(value)) issues.push({ path: `${path}/${end}`, message: 'Expected a number above 0 with at most 6 digits and 2 decimals.' })
+      if (value !== null && !measureValueOk(value)) issues.push({ path: `${path}/${end}`, ...inWords('Expected a number above 0 with at most 6 digits and 2 decimals.', 'Qui va un numero sopra 0, con al massimo 6 cifre e 2 decimali.') })
     }
     if (measure.min !== null && measure.max !== null && measureValueOk(measure.min) && measureValueOk(measure.max) && new D(measure.min).gt(measure.max)) {
-      issues.push({ path: `${path}/max`, message: 'The largest value is at least the smallest.' })
+      issues.push({ path: `${path}/max`, ...inWords('The largest value is at least the smallest.', 'Il valore più grande non è sotto quello più piccolo.') })
     }
   }
   return issues
@@ -141,10 +141,10 @@ export function normaliseSize(size: { readonly code: string; readonly label?: st
 
 export function sizeProblems(size: SizeFields, at = ''): Issue[] {
   const issues: Issue[] = []
-  if (!SIZE_CODE.test(size.code)) issues.push({ path: `${at}code`, message: `Expected ${SIZE_CODE_RULE}.` })
+  if (!SIZE_CODE.test(size.code)) issues.push({ path: `${at}code`, ...inWords(`Expected ${SIZE_CODE_RULE}.`, `Il codice della taglia: ${SIZE_CODE_RULE}.`) })
   else if (size.code === TO_MEASURE_SIZE) issues.push({ path: `${at}code`, message: NOT_A_SIZE_WORDS })
   if (size.label !== null && (size.label.trim() !== size.label || size.label === '' || size.label.length > 40)) {
-    issues.push({ path: `${at}label`, message: 'A label is at most 40 characters.' })
+    issues.push({ path: `${at}label`, ...inWords('A label is at most 40 characters.', 'Un nome ha al massimo 40 caratteri.') })
   }
   issues.push(...bodyMeasuresProblems(size.bodyMeasures, `${at}bodyMeasures`))
   return issues
@@ -161,7 +161,7 @@ export function measureUnitProblems(sizes: readonly SizeFields[], known: Readonl
     for (const [point, measure] of Object.entries(size.bodyMeasures ?? {})) {
       const unit = units.get(point)
       if (unit === undefined) units.set(point, measure.unit)
-      else if (unit !== measure.unit) issues.push({ path: `${at}${index}/bodyMeasures/${point}/unit`, message: `The scale measures ${point} in ${unit}: use ${unit} in every size.` })
+      else if (unit !== measure.unit) issues.push({ path: `${at}${index}/bodyMeasures/${point}/unit`, ...inWords(`The scale measures ${point} in ${unit}: use ${unit} in every size.`, `La scala misura questo punto in ${unit}: usa ${unit} in ogni taglia.`) })
     }
   })
   return issues
@@ -178,12 +178,12 @@ export function measureUnitsOf(sizes: readonly Pick<SizeFields, 'bodyMeasures'>[
 export function sizeListProblems(sizes: readonly SizeFields[], options: { readonly taken?: readonly string[]; readonly units?: Readonly<Record<string, BodyMeasureUnit>>; readonly at?: string; readonly max?: number } = {}): Issue[] {
   const at = options.at ?? 'sizes/'
   const max = options.max ?? MAX_SCALE_SIZES
-  if (sizes.length === 0) return [{ path: at.replace(/\/$/, ''), message: 'Give at least one size.' }]
-  if (sizes.length + (options.taken?.length ?? 0) > max) return [{ path: at.replace(/\/$/, ''), message: `A scale has at most ${max} sizes.` }]
+  if (sizes.length === 0) return [{ path: at.replace(/\/$/, ''), ...inWords('Give at least one size.', 'Scrivi almeno una taglia.') }]
+  if (sizes.length + (options.taken?.length ?? 0) > max) return [{ path: at.replace(/\/$/, ''), ...inWords(`A scale has at most ${max} sizes.`, `Una scala ha al massimo ${max} taglie.`) }]
   const seen = new Set<string>(options.taken ?? [])
   const issues = sizes.flatMap((size, index) => {
     const found = sizeProblems(size, `${at}${index}/`)
-    if (seen.has(size.code)) found.push({ path: `${at}${index}/code`, message: `The scale has size ${sizeShown(size.code)} already.` })
+    if (seen.has(size.code)) found.push({ path: `${at}${index}/code`, ...inWords(`The scale has size ${sizeShown(size.code)} already.`, `La scala ha già la taglia ${sizeShown(size.code)}.`) })
     seen.add(size.code)
     return found
   })
@@ -203,8 +203,8 @@ export function normaliseScale(scale: ScaleFields): ScaleFields {
 
 export function scaleProblems(scale: ScaleFields): Issue[] {
   const issues: Issue[] = []
-  if (!SCALE_CODE.test(scale.code)) issues.push({ path: 'code', message: `Expected ${SCALE_CODE_RULE}.` })
-  if (scale.name === '' || scale.name.length > 120) issues.push({ path: 'name', message: 'Name the scale (at most 120 characters).' })
+  if (!SCALE_CODE.test(scale.code)) issues.push({ path: 'code', ...inWords(`Expected ${SCALE_CODE_RULE}.`, `Il codice della scala: ${SCALE_CODE_RULE}.`) })
+  if (scale.name === '' || scale.name.length > 120) issues.push({ path: 'name', ...inWords('Name the scale (at most 120 characters).', 'Dai un nome alla scala (al massimo 120 caratteri).') })
   return issues
 }
 
@@ -232,7 +232,7 @@ export function insertSizes(current: readonly Pick<PlacedSize, 'code' | 'seq'>[]
   const order = scaleOrder(current)
   if (before === undefined || before === null) return { ok: true, order: [...order, ...added] }
   const at = order.indexOf(before)
-  if (at < 0) return { ok: false, issues: [{ path: 'before', message: `The scale has no size ${before}.` }] }
+  if (at < 0) return { ok: false, issues: [{ path: 'before', ...inWords(`The scale has no size ${before}.`, `La scala non ha la taglia ${before}.`) }] }
   return { ok: true, order: [...order.slice(0, at), ...added, ...order.slice(at)] }
 }
 
@@ -242,12 +242,12 @@ export function reorderProblems(current: readonly string[], order: readonly stri
   const seen = new Set<string>()
   const issues: Issue[] = []
   order.forEach((code, index) => {
-    if (!known.has(code)) issues.push({ path: `codes/${index}`, message: `The scale has no size ${code}.` })
-    else if (seen.has(code)) issues.push({ path: `codes/${index}`, message: `Size ${code} is listed twice.` })
+    if (!known.has(code)) issues.push({ path: `codes/${index}`, ...inWords(`The scale has no size ${code}.`, `La scala non ha la taglia ${code}.`) })
+    else if (seen.has(code)) issues.push({ path: `codes/${index}`, ...inWords(`Size ${code} is listed twice.`, `La taglia ${code} c’è due volte.`) })
     seen.add(code)
   })
   const missing = current.filter((code) => !seen.has(code))
-  if (missing.length > 0) issues.push({ path: 'codes', message: `List every size of the scale once; missing: ${missing.join(', ')}.` })
+  if (missing.length > 0) issues.push({ path: 'codes', ...inWords(`List every size of the scale once; missing: ${missing.join(', ')}.`, `Metti ogni taglia della scala una volta; mancano: ${missing.join(', ')}.`) })
   return issues
 }
 

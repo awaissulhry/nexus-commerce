@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -59,9 +59,9 @@ export async function createRequest(caller: CommandCaller, body: CreateRequestBo
   const checked = await caller.withClient(async (db) => {
     const style = await db.style.findUnique({ where: { id: body.styleId }, select: { id: true, code: true, companyId: true, brandPartyId: true } })
     // B-PR-10: another customer's private-label style, or another customer's work order, is not found (as an unknown id).
-    if (!style || (style.companyId !== null && !may(context, PRODUCT_CHANGES_VIEW, style.companyId)) || !can(actorOf(context), PRODUCT_CHANGES_VIEW, { partyId: style.brandPartyId })) throw new NotFoundError('Style not found.')
+    if (!style || (style.companyId !== null && !may(context, PRODUCT_CHANGES_VIEW, style.companyId)) || !can(actorOf(context), PRODUCT_CHANGES_VIEW, { partyId: style.brandPartyId })) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
     const workOrder = body.workOrderId ? await db.workOrder.findUnique({ where: { id: body.workOrderId }, select: { id: true, number: true, companyId: true, siteId: true, partyId: true, styleId: true } }) : null
-    if (body.workOrderId && (!workOrder || !may(context, PRODUCT_CHANGES_VIEW, workOrder.companyId) || !reachesWorkOrder(actorOf(context), PRODUCT_CHANGES_VIEW, workOrder))) throw new NotFoundError('Work order not found.')
+    if (body.workOrderId && (!workOrder || !may(context, PRODUCT_CHANGES_VIEW, workOrder.companyId) || !reachesWorkOrder(actorOf(context), PRODUCT_CHANGES_VIEW, workOrder))) throw new NotFoundError('Work order not found.', 'L’ordine di lavoro non si trova.')
     if (workOrder && workOrder.styleId !== style.id) badBody('workOrderId', `Work order ${workOrder.number} makes another style.`)
     // The company it is numbered in: the style's; a tenant-wide style's: its work order's, else the one named.
     const companyId = style.companyId ?? workOrder?.companyId ?? body.companyId ?? context.companyId ?? null
@@ -178,7 +178,7 @@ export async function raiseCustomerRequestInCommand(tools: CommandTools, input: 
 // ── end B-SA-047 ──
 
 function refuseForbidden(): never {
-  throw new ForbiddenError('Your role does not raise change requests for this company.')
+  throw new ForbiddenError('Your role does not raise change requests for this company.', 'Il tuo ruolo non fa richieste di modifica per questa società.')
 }
 
 /** PATCH /product/change-requests/:id */
@@ -285,7 +285,7 @@ export async function readRequest(caller: CommandCaller, changeRequestId: string
     const manage = may(context, PRODUCT_CHANGES_MANAGE, row.companyId)
     const moves = TRIAGE.map((to) => {
       // B-W2b-GF5 (G282): the move held for the raiser with the same words the move answers.
-      const refusal = manage ? requestMoveRefusal(row, to, 'given', { raisedById: row.createdById, personId: context.actorId }) : { code: 'REQUEST_MOVE' as const, message: 'Your role does not triage change requests.' }
+      const refusal = manage ? requestMoveRefusal(row, to, 'given', { raisedById: row.createdById, personId: context.actorId }) : { code: 'REQUEST_MOVE' as const, ...inWords('Your role does not triage change requests.', 'Il tuo ruolo non smista le richieste di modifica.') }
       return { to, allowed: refusal === null, refusal }
     })
     const workOrderSite = row.workOrderId ? await db.workOrder.findUnique({ where: { id: row.workOrderId }, select: { companyId: true, siteId: true, partyId: true } }) : null
@@ -307,7 +307,7 @@ export async function workOrderChanges(caller: CommandCaller, workOrderId: strin
     ? await caller.withClient((db) => db.workOrder.findUnique({ where: { id: workOrderId }, select: { id: true, number: true, status: true, companyId: true, siteId: true, partyId: true, styleId: true, styleRevisionId: true } }))
     : null
   // B-PR-10: another customer's work order is not found (its company, site AND customer).
-  if (!workOrder || !reachesWorkOrder(actorOf(context), WORKORDERS_VIEW, workOrder) || !may(context, PRODUCT_CHANGES_VIEW, workOrder.companyId)) throw new NotFoundError('Work order not found.')
+  if (!workOrder || !reachesWorkOrder(actorOf(context), WORKORDERS_VIEW, workOrder) || !may(context, PRODUCT_CHANGES_VIEW, workOrder.companyId)) throw new NotFoundError('Work order not found.', 'L’ordine di lavoro non si trova.')
   return caller.withClient(async (db) => {
     const style = await db.style.findUniqueOrThrow({ where: { id: workOrder.styleId }, select: { id: true, code: true, name: true } })
     const revision = workOrder.styleRevisionId ? await db.styleRevision.findUnique({ where: { id: workOrder.styleRevisionId }, select: { id: true, revision: true, status: true } }) : null

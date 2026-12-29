@@ -1,3 +1,4 @@
+import { inWords, type BothWords } from '../../core/errors'
 import { DISPOSITIONS, type Disposition } from '../versions/drift'
 
 /**
@@ -149,9 +150,10 @@ export type ChangeRefusalCode = (typeof CHANGE_REFUSALS)[number]
 export interface ChangeRefusal {
   readonly code: ChangeRefusalCode
   readonly message: string
+  readonly words?: BothWords | undefined
 }
 
-const refusal = (code: ChangeRefusalCode, message: string): ChangeRefusal => ({ code, message })
+const refusal = (code: ChangeRefusalCode, message: string, it: string): ChangeRefusal => ({ code, ...inWords(message, it) })
 
 /** "change request CR-2026-0001" (a floor request not taken up yet has no number). */
 export const requestName = (number: string | null): string => (number ? `Change request ${number}` : 'This change request from the floor')
@@ -176,11 +178,11 @@ export interface RequestFacts {
 /** What, why, the revision and the priority change only until the request is decided. */
 export function requestEditRefusal(request: RequestFacts, fields: readonly string[]): ChangeRefusal | null {
   if (request.status === 'REJECTED' || request.status === 'DONE') {
-    return refusal('REQUEST_DECIDED', `${requestName(request.number)} is ${REQUEST_STATUS_WORDS[request.status]}: it no longer changes.`)
+    return refusal('REQUEST_DECIDED', `${requestName(request.number)} is ${REQUEST_STATUS_WORDS[request.status]}: it no longer changes.`, 'Questa richiesta di modifica è già decisa: non cambia più.')
   }
   const locked = fields.filter((field) => field !== 'priority')
   if (request.status === 'ACCEPTED' && locked.length > 0) {
-    return refusal('REQUEST_DECIDED', `${requestName(request.number)} is accepted: what, why and the version stay as they were accepted (only its priority changes).`)
+    return refusal('REQUEST_DECIDED', `${requestName(request.number)} is accepted: what, why and the version stay as they were accepted (only its priority changes).`, 'Questa richiesta di modifica è accettata: che cosa, perché e la versione restano così (cambia solo la priorità).')
   }
   return null
 }
@@ -207,10 +209,10 @@ export function requestMoveRefusal(request: RequestFacts, to: ChangeRequestStatu
   }
   // B-W2b-GF5 (G282): never self-approve.
   if (to === 'ACCEPTED' && who.raisedById !== null && who.raisedById === who.personId) {
-    return refusal('ACCEPT_OWN_REQUEST', `You raised ${request.number ? `change request ${request.number}` : 'this change request'}: a person who did not ask for the change accepts it (four eyes).`)
+    return refusal('ACCEPT_OWN_REQUEST', `You raised ${request.number ? `change request ${request.number}` : 'this change request'}: a person who did not ask for the change accepts it (four eyes).`, `${request.number ? `La richiesta di modifica ${request.number}` : 'Questa richiesta di modifica'} l’hai fatta tu: la accetta una persona che non l’ha chiesta.`)
   }
   if (to === 'REJECTED' && (note === null || note.trim() === '')) {
-    return refusal('REASON_NEEDED', `Say why ${request.number ?? 'this request'} is rejected: whoever raised it reads the reason.`)
+    return refusal('REASON_NEEDED', `Say why ${request.number ?? 'this request'} is rejected: whoever raised it reads the reason.`, `Scrivi perché ${request.number ?? 'questa richiesta'} è rifiutata: chi l’ha fatta lo legge.`)
   }
   return null
 }
@@ -225,12 +227,12 @@ export interface LinkFacts {
 
 /** A request carried by a change order: of its style, not rejected or done, not in another live order. */
 export function linkRefusal(request: LinkFacts, orderNumber: string): ChangeRefusal | null {
-  if (!request.sameStyle) return refusal('REQUEST_NOT_LINKABLE', `${requestName(request.number)} is about another style: ${orderNumber} changes one style only.`)
+  if (!request.sameStyle) return refusal('REQUEST_NOT_LINKABLE', `${requestName(request.number)} is about another style: ${orderNumber} changes one style only.`, `Questa richiesta è di un altro modello: ${orderNumber} ne cambia uno solo.`)
   if (request.status === 'REJECTED' || request.status === 'DONE') {
-    return refusal('REQUEST_NOT_LINKABLE', `${requestName(request.number)} is ${REQUEST_STATUS_WORDS[request.status]}: no change order carries it.`)
+    return refusal('REQUEST_NOT_LINKABLE', `${requestName(request.number)} is ${REQUEST_STATUS_WORDS[request.status]}: no change order carries it.`, 'Questa richiesta non è aperta per un ordine di modifica: solo una richiesta accettata ci entra.')
   }
   if (request.carriedBy !== null && request.carriedBy !== orderNumber) {
-    return refusal('REQUEST_NOT_LINKABLE', `${requestName(request.number)} is carried by change order ${request.carriedBy}: take it out there first.`)
+    return refusal('REQUEST_NOT_LINKABLE', `${requestName(request.number)} is carried by change order ${request.carriedBy}: take it out there first.`, `Questa richiesta è già nell’ordine di modifica ${request.carriedBy}: prima toglila da lì.`)
   }
   return null
 }
@@ -300,7 +302,7 @@ export function approverRefusal(order: OrderFacts & { readonly authorId: string 
  */
 export function selfNamedRefusal(order: OrderFacts, namedById: string | null, approverId: string): ChangeRefusal | null {
   if (namedById === null || namedById !== approverId) return null
-  return refusal('SELF_NAMED', `Nobody names themselves an approver of change order ${order.number}: someone else names who decides it (four eyes).`)
+  return refusal('SELF_NAMED', `Nobody names themselves an approver of change order ${order.number}: someone else names who decides it (four eyes).`, `Nessuno sceglie se stesso per approvare l’ordine di modifica ${order.number}: lo sceglie un’altra persona.`)
 }
 
 /** What makes a decision on a change order the decider's own work besides being its author. */
@@ -317,7 +319,7 @@ export function ownWorkRefusal(order: OrderFacts, personId: string, facts: OwnWo
   if (named) return named
   const raised = facts.carried.find((request) => request.raisedById !== null && request.raisedById === personId)
   if (raised) {
-    return refusal('OWN_REQUEST', `You raised ${raised.number ? `change request ${raised.number}` : 'a change request'}, which change order ${order.number} carries: a person who did not ask for the change decides it (four eyes).`)
+    return refusal('OWN_REQUEST', `You raised ${raised.number ? `change request ${raised.number}` : 'a change request'}, which change order ${order.number} carries: a person who did not ask for the change decides it (four eyes).`, `${raised.number ? `La richiesta ${raised.number}` : 'Una richiesta'} dentro l’ordine di modifica ${order.number} l’hai fatta tu: decide una persona che non l’ha chiesta.`)
   }
   return null
 }
@@ -325,7 +327,7 @@ export function ownWorkRefusal(order: OrderFacts, personId: string, facts: OwnWo
 /** Approvers are named while DRAFT, or SUBMITTED before they decide. */
 export function approversRefusal(order: OrderFacts): ChangeRefusal | null {
   if (order.status === 'DRAFT' || order.status === 'SUBMITTED') return null
-  return refusal('ORDER_NOT_DRAFT', `Change order ${order.number} is ${ORDER_STATUS_WORDS[order.status]}: its approvers no longer change.`)
+  return refusal('ORDER_NOT_DRAFT', `Change order ${order.number} is ${ORDER_STATUS_WORDS[order.status]}: its approvers no longer change.`, `L’ordine di modifica ${order.number} è già deciso o chiuso: chi lo approva non cambia più.`)
 }
 
 /** Ready to submit: its DRAFT revision, a required approver who is not the author. */
@@ -334,15 +336,15 @@ export function submitRefusal(
   toRevision: { readonly revision: number; readonly status: string } | null,
   approvals: readonly ApprovalFacts[],
 ): ChangeRefusal | null {
-  if (order.status !== 'DRAFT') return refusal('ORDER_MOVE', `Change order ${order.number} is ${ORDER_STATUS_WORDS[order.status]}: only a draft is submitted.`)
+  if (order.status !== 'DRAFT') return refusal('ORDER_MOVE', `Change order ${order.number} is ${ORDER_STATUS_WORDS[order.status]}: only a draft is submitted.`, `L’ordine di modifica ${order.number} non è una bozza: si manda solo una bozza.`)
   if (toRevision === null) {
-    return refusal('NO_DRAFT_REVISION', `Change order ${order.number} has no proposed version yet: start its draft version (a copy of the released one), make the change there, then submit.`)
+    return refusal('NO_DRAFT_REVISION', `Change order ${order.number} has no proposed version yet: start its draft version (a copy of the released one), make the change there, then submit.`, `L’ordine di modifica ${order.number} non ha ancora una versione proposta: inizia la bozza (una copia di quella rilasciata), fai lì la modifica, poi mandalo.`)
   }
   if (toRevision.status !== 'DRAFT') {
-    return refusal('REVISION_NOT_DRAFT', `Version ${toRevision.revision} is no longer a draft: ${order.number} proposes a draft version.`)
+    return refusal('REVISION_NOT_DRAFT', `Version ${toRevision.revision} is no longer a draft: ${order.number} proposes a draft version.`, `La versione ${toRevision.revision} non è più una bozza: ${order.number} propone una bozza.`)
   }
   if (!approvals.some((approval) => approval.required)) {
-    return refusal('NO_APPROVER', `Name at least one required approver for change order ${order.number}: someone other than its author decides it.`)
+    return refusal('NO_APPROVER', `Name at least one required approver for change order ${order.number}: someone other than its author decides it.`, `Scegli almeno una persona che approva l’ordine di modifica ${order.number}: qualcuno che non l’ha scritto.`)
   }
   const own = approvals.find((approval) => approval.approverId === order.authorId)
   if (own) return approverRefusal(order, own.approverId)
@@ -374,14 +376,14 @@ export function decideRefusal(
 ): ChangeRefusal | null {
   if (personId === order.authorId) return approverRefusal(order, personId)
   if (order.status !== 'SUBMITTED') {
-    return refusal('ORDER_MOVE', `Change order ${order.number} is ${ORDER_STATUS_WORDS[order.status]}: it is decided only while it waits for approval.`)
+    return refusal('ORDER_MOVE', `Change order ${order.number} is ${ORDER_STATUS_WORDS[order.status]}: it is decided only while it waits for approval.`, `L’ordine di modifica ${order.number} non aspetta l’approvazione: si decide solo mentre aspetta.`)
   }
-  if (approval === null) return refusal('NOT_APPROVER', `You are not an approver of change order ${order.number}: its author names who decides it.`)
-  if (approval.decision !== null) return refusal('ALREADY_DECIDED', `You already ${approval.decision === 'APPROVED' ? 'approved' : 'rejected'} change order ${order.number}: a decision is given once.`)
+  if (approval === null) return refusal('NOT_APPROVER', `You are not an approver of change order ${order.number}: its author names who decides it.`, `Non sei tra chi approva l’ordine di modifica ${order.number}: chi decide lo sceglie chi l’ha scritto.`)
+  if (approval.decision !== null) return refusal('ALREADY_DECIDED', `You already ${approval.decision === 'APPROVED' ? 'approved' : 'rejected'} change order ${order.number}: a decision is given once.`, `Hai già ${approval.decision === 'APPROVED' ? 'approvato' : 'rifiutato'} l’ordine di modifica ${order.number}: si decide una volta sola.`)
   const ownWork = ownWorkRefusal(order, personId, own)
   if (ownWork) return ownWork
   if (decision === 'REJECTED' && (reason === null || reason.trim() === '')) {
-    return refusal('REASON_NEEDED', `Say why you reject change order ${order.number}: its author reads the reason.`)
+    return refusal('REASON_NEEDED', `Say why you reject change order ${order.number}: its author reads the reason.`, `Scrivi perché rifiuti l’ordine di modifica ${order.number}: chi l’ha scritto lo legge.`)
   }
   return null
 }
@@ -397,7 +399,7 @@ export function releaseRefusal(order: OrderFacts & { readonly effect: ChangeEffe
     )
   }
   if (order.effect === 'DATE' && order.effectiveDate !== null && order.effectiveDate > today) {
-    return refusal('NOT_YET_EFFECTIVE', `Change order ${order.number} takes effect on ${order.effectiveDate}: release it on that day, not before.`)
+    return refusal('NOT_YET_EFFECTIVE', `Change order ${order.number} takes effect on ${order.effectiveDate}: release it on that day, not before.`, `L’ordine di modifica ${order.number} vale dal ${String(order.effectiveDate).slice(0, 10).split('-').reverse().join('/')}: rilascialo quel giorno, non prima.`)
   }
   return null
 }
@@ -409,7 +411,7 @@ export function releaseRefusal(order: OrderFacts & { readonly effect: ChangeEffe
  */
 export function sendBackRefusal(order: OrderFacts): ChangeRefusal | null {
   if (order.status === 'SUBMITTED' || order.status === 'APPROVED') return null
-  return refusal('ORDER_MOVE', `Change order ${order.number} is ${ORDER_STATUS_WORDS[order.status]}: only one waiting for approval, or approved, is sent back to draft.`)
+  return refusal('ORDER_MOVE', `Change order ${order.number} is ${ORDER_STATUS_WORDS[order.status]}: only one waiting for approval, or approved, is sent back to draft.`, `L’ordine di modifica ${order.number} non può tornare in bozza: ci torna solo mentre aspetta l’approvazione, o quando è approvato.`)
 }
 
 /** The stop "Send back to draft" passes, in words (the kit's warning). */
@@ -423,8 +425,8 @@ export const sendBackWordsIt = (order: OrderFacts & { readonly revision: number 
 
 /** A cancellation says why, and is not for an order already decided for good. */
 export function cancelRefusal(order: OrderFacts, reason: string | null): ChangeRefusal | null {
-  if (!isLiveOrder(order.status)) return refusal('ORDER_MOVE', `Change order ${order.number} is ${ORDER_STATUS_WORDS[order.status]}: it is not cancelled.`)
-  if (reason === null || reason.trim() === '') return refusal('CANCEL_REASON', `Say why change order ${order.number} is cancelled.`)
+  if (!isLiveOrder(order.status)) return refusal('ORDER_MOVE', `Change order ${order.number} is ${ORDER_STATUS_WORDS[order.status]}: it is not cancelled.`, `L’ordine di modifica ${order.number} è già chiuso: non si annulla.`)
+  if (reason === null || reason.trim() === '') return refusal('CANCEL_REASON', `Say why change order ${order.number} is cancelled.`, `Scrivi perché l’ordine di modifica ${order.number} è annullato.`)
   return null
 }
 
@@ -437,19 +439,19 @@ export interface ChangeLineInput {
 
 /** A CHANGE line names a record by model name and id, a field (or none) and what it is before and/or after. */
 export function changeLineRefusal(line: ChangeLineInput): ChangeRefusal | null {
-  if (!RECORD_TYPE_PATTERN.test(line.recordType)) return refusal('LINE_INVALID', `"${line.recordType}" is not a record type: name the model (BomLine, RoutingOperation, MeasurementSpecValue …).`)
-  if (line.field !== null && !FIELD_PATTERN.test(line.field)) return refusal('LINE_INVALID', `"${line.field}" is not a field name: letters, digits, dots and underscores, starting with a letter.`)
+  if (!RECORD_TYPE_PATTERN.test(line.recordType)) return refusal('LINE_INVALID', `"${line.recordType}" is not a record type: name the model (BomLine, RoutingOperation, MeasurementSpecValue …).`, `«${line.recordType}» non è un tipo di scheda che si può cambiare qui.`)
+  if (line.field !== null && !FIELD_PATTERN.test(line.field)) return refusal('LINE_INVALID', `"${line.field}" is not a field name: letters, digits, dots and underscores, starting with a letter.`, `«${line.field}» non è il nome di un campo.`)
   if ((line.before === null || line.before === undefined) && (line.after === null || line.after === undefined)) {
-    return refusal('LINE_INVALID', 'Say what the record is before, after, or both (only before: it is removed; only after: it is new).')
+    return refusal('LINE_INVALID', 'Say what the record is before, after, or both (only before: it is removed; only after: it is new).', 'Scrivi com’è prima, com’è dopo, o tutti e due (solo prima: si toglie; solo dopo: è nuovo).')
   }
   return null
 }
 
 /** A work-in-progress line is for an open work order of the change order's style. */
 export function workInProgressRefusal(workOrder: { readonly number: string; readonly status: string; readonly sameStyle: boolean }): ChangeRefusal | null {
-  if (!workOrder.sameStyle) return refusal('WORK_ORDER_NOT_OPEN', `Work order ${workOrder.number} makes another style.`)
+  if (!workOrder.sameStyle) return refusal('WORK_ORDER_NOT_OPEN', `Work order ${workOrder.number} makes another style.`, `L’ordine di lavoro ${workOrder.number} fa un altro modello.`)
   if (workOrder.status === 'CLOSED' || workOrder.status === 'CANCELLED' || workOrder.status === 'COMPLETED') {
-    return refusal('WORK_ORDER_NOT_OPEN', `Work order ${workOrder.number} is ${workOrder.status.toLowerCase()}: nothing of it is in progress.`)
+    return refusal('WORK_ORDER_NOT_OPEN', `Work order ${workOrder.number} is ${workOrder.status.toLowerCase()}: nothing of it is in progress.`, `L’ordine di lavoro ${workOrder.number} non ha niente in lavorazione.`)
   }
   return null
 }
@@ -490,7 +492,7 @@ export const CHANGE_ORDER_HOLD_WORDS = Object.freeze({ it: 'In aggiornamento al 
 /** "Releasing holds WO-0042: you need the right to hold work orders." */
 export function releaseHoldsRefusal(numbers: readonly string[]): ChangeRefusal {
   const list = numbers.join(', ')
-  return refusal('RELEASE_HOLDS', `Releasing holds ${list}: you need the right to hold work orders (workorders.hold) over ${numbers.length === 1 ? 'it' : 'them'}.`)
+  return refusal('RELEASE_HOLDS', `Releasing holds ${list}: you need the right to hold work orders (workorders.hold) over ${numbers.length === 1 ? 'it' : 'them'}.`, `Il rilascio mette in sospeso ${list}: ti serve il diritto di mettere in sospeso ${numbers.length === 1 ? 'quell’ordine' : 'quegli ordini'} di lavoro.`)
 }
 
 /** The task a REWORK or SCRAP line leaves on its work order (the words of its title, in the office's English). */

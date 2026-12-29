@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { grantsFor } from '@nexus/factory-domain/core/permissions'
 import type { CellValue } from '@nexus/factory-domain/imports/cells'
 import type { ExistingRecord, RowIssue } from '@nexus/factory-domain/imports/importer'
@@ -136,7 +136,7 @@ export const supplierPricesImportAdapter = Object.freeze({
         description: input.description ?? current?.description ?? null,
         note: input.note ?? current?.note ?? null,
       }
-      return sourceProblems(fields, { units: unitsOf(item) }).map((issue) => ({ column: COLUMN_OF[issue.path.split('/')[0] ?? ''] ?? 'purchaseUom', message: issue.message }))
+      return sourceProblems(fields, { units: unitsOf(item) }).map((issue) => ({ column: COLUMN_OF[issue.path.split('/')[0] ?? ''] ?? 'purchaseUom', ...saidOf(issue) }))
     })
   },
 

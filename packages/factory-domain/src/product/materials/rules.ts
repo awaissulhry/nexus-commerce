@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import type { Issue } from '../../core/errors'
+import { type BothWords, inWords, type Issue } from '../../core/errors'
 import { fitsDecimal, isCurrencyCode, UNIT_PRICE } from '../../core/money'
 import { LOCALES, type Locale } from '../../email/rules'
 import { defineMachine } from '../../state/machine'
@@ -138,14 +138,14 @@ function positiveProblem(value: string, precision: number, scale: number): strin
 /** The Cr VI fields (REACH Annex XVII entry 47): a limit exactly when a test is required, 0 < limit ≤ 3 mg/kg. */
 export function crViProblems(requiresCrViTest: boolean, crViLimitMgKg: string | null): Issue[] {
   if (requiresCrViTest && crViLimitMgKg === null) {
-    return [{ path: 'crViLimitMgKg', message: 'A material whose lots need a Cr VI test has its limit: at most 3 mg/kg (REACH Annex XVII entry 47), or a brand\'s lower one.' }]
+    return [{ path: 'crViLimitMgKg', ...inWords('A material whose lots need a Cr VI test has its limit: at most 3 mg/kg (REACH Annex XVII entry 47), or a brand\'s lower one.', 'Un materiale con la prova del cromo VI ha il suo limite: al massimo 3 mg/kg (REACH, allegato XVII, voce 47), o quello più basso di un marchio.') }]
   }
   if (!requiresCrViTest && crViLimitMgKg !== null) {
-    return [{ path: 'crViLimitMgKg', message: 'A Cr VI limit is set only when the lots need a Cr VI test.' }]
+    return [{ path: 'crViLimitMgKg', ...inWords('A Cr VI limit is set only when the lots need a Cr VI test.', 'Il limite del cromo VI si scrive solo se i lotti hanno bisogno della prova.') }]
   }
   if (crViLimitMgKg !== null) {
     if (!PLAIN.test(crViLimitMgKg) || !fitsDecimal(crViLimitMgKg, 8, 3) || new D(crViLimitMgKg).lte(0) || new D(crViLimitMgKg).gt(CR6_LEGAL_LIMIT_MG_KG)) {
-      return [{ path: 'crViLimitMgKg', message: 'The Cr VI limit is above 0 and at most 3 mg/kg (REACH Annex XVII entry 47), with at most 3 decimals.' }]
+      return [{ path: 'crViLimitMgKg', ...inWords('The Cr VI limit is above 0 and at most 3 mg/kg (REACH Annex XVII entry 47), with at most 3 decimals.', 'Il limite del cromo VI è sopra 0 e al massimo 3 mg/kg (REACH, allegato XVII, voce 47), con al massimo 3 decimali.') }]
     }
   }
   return []
@@ -160,21 +160,21 @@ function textProblem(value: string | null, max: number): string | null {
 /** A fibre composition: fibres named once, each above 0 %, adding up to exactly 100 %. */
 export function compositionProblems(composition: readonly FibreShare[] | null): Issue[] {
   if (composition === null) return []
-  if (composition.length === 0) return [{ path: 'composition', message: 'Leave the composition out, or name at least one fibre.' }]
-  if (composition.length > 10) return [{ path: 'composition', message: 'At most 10 fibres.' }]
+  if (composition.length === 0) return [{ path: 'composition', ...inWords('Leave the composition out, or name at least one fibre.', 'Lascia vuota la composizione, oppure scrivi almeno una fibra.') }]
+  if (composition.length > 10) return [{ path: 'composition', ...inWords('At most 10 fibres.', 'Al massimo 10 fibre.') }]
   const issues: Issue[] = []
   const seen = new Set<string>()
   let sum = new D(0)
   composition.forEach((share, index) => {
     const fibre = share.fibre.trim().toLowerCase()
-    if (fibre === '' || share.fibre.length > 60) issues.push({ path: `composition/${index}/fibre`, message: 'Name the fibre (at most 60 characters).' })
-    else if (seen.has(fibre)) issues.push({ path: `composition/${index}/fibre`, message: 'Each fibre is listed once.' })
+    if (fibre === '' || share.fibre.length > 60) issues.push({ path: `composition/${index}/fibre`, ...inWords('Name the fibre (at most 60 characters).', 'Scrivi il nome della fibra (al massimo 60 caratteri).') })
+    else if (seen.has(fibre)) issues.push({ path: `composition/${index}/fibre`, ...inWords('Each fibre is listed once.', 'Ogni fibra una volta sola.') })
     seen.add(fibre)
     const problem = positiveProblem(share.percent, 5, 2)
     if (problem) issues.push({ path: `composition/${index}/percent`, message: problem })
     else sum = sum.plus(share.percent)
   })
-  if (issues.length === 0 && !sum.eq(100)) issues.push({ path: 'composition', message: `The fibres add up to ${decimalText(sum)} %, not 100 %.` })
+  if (issues.length === 0 && !sum.eq(100)) issues.push({ path: 'composition', ...inWords(`The fibres add up to ${decimalText(sum)} %, not 100 %.`, `Le fibre insieme fanno ${decimalText(sum)} %, non 100 %.`) })
   return issues
 }
 
@@ -183,10 +183,10 @@ const ATTRIBUTE_KEY = /^[A-Za-z][A-Za-z0-9 _-]{0,59}$/
 function attributeProblems(attributes: Readonly<Record<string, string>> | null): Issue[] {
   if (attributes === null) return []
   const entries = Object.entries(attributes)
-  if (entries.length > 50) return [{ path: 'attributes', message: 'At most 50 attributes.' }]
+  if (entries.length > 50) return [{ path: 'attributes', ...inWords('At most 50 attributes.', 'Al massimo 50 caratteristiche.') }]
   return entries.flatMap(([key, value]) => {
-    if (!ATTRIBUTE_KEY.test(key)) return [{ path: `attributes/${key}`, message: 'An attribute name starts with a letter: letters, digits, spaces, _ or -, at most 60.' }]
-    if (typeof value !== 'string' || value.length > 500) return [{ path: `attributes/${key}`, message: 'An attribute value is text of at most 500 characters.' }]
+    if (!ATTRIBUTE_KEY.test(key)) return [{ path: `attributes/${key}`, ...inWords('An attribute name starts with a letter: letters, digits, spaces, _ or -, at most 60.', 'Il nome di una caratteristica comincia con una lettera: lettere, cifre, spazi, _ o -, al massimo 60.') }]
+    if (typeof value !== 'string' || value.length > 500) return [{ path: `attributes/${key}`, ...inWords('An attribute value is text of at most 500 characters.', 'Il valore di una caratteristica è un testo di al massimo 500 caratteri.') }]
     return []
   })
 }
@@ -391,9 +391,9 @@ export function changeMaterial(current: MaterialFields, patch: MaterialPatch): M
 export function standardCostProblems(standardCost: string | null, currency: string): Issue[] {
   const issues: Issue[] = []
   if (standardCost !== null && (!/^\d+(?:\.\d+)?$/.test(standardCost) || !fitsDecimal(standardCost, UNIT_PRICE.precision, UNIT_PRICE.scale))) {
-    issues.push({ path: 'standardCost', message: 'Expected a price of 0 or more, with at most 12 digits and 6 decimals.' })
+    issues.push({ path: 'standardCost', ...inWords('Expected a price of 0 or more, with at most 12 digits and 6 decimals.', 'Qui va un prezzo da 0 in su, con al massimo 12 cifre e 6 decimali.') })
   }
-  if (!isCurrencyCode(currency)) issues.push({ path: 'currency', message: 'Expected an ISO 4217 currency code such as EUR.' })
+  if (!isCurrencyCode(currency)) issues.push({ path: 'currency', ...inWords('Expected an ISO 4217 currency code such as EUR.', 'Qui va il codice di una valuta, come EUR.') })
   return issues
 }
 
@@ -405,16 +405,17 @@ export type MaterialWarningCode = (typeof MATERIAL_WARNINGS)[number]
 export interface MaterialWarning {
   readonly code: MaterialWarningCode
   readonly message: string
+  readonly words?: BothWords | undefined
 }
 
 /** What the material page points out without refusing it (A2 SCR-048). */
 export function materialWarnings(material: Pick<MaterialFields, 'kind' | 'sourcing' | 'defaultSupplierId' | 'requiresCrViTest'>): MaterialWarning[] {
   const warnings: MaterialWarning[] = []
   if (material.sourcing === 'BUY' && material.defaultSupplierId === null) {
-    warnings.push({ code: 'NO_DEFAULT_SUPPLIER', message: 'It is bought but has no default supplier yet: each purchase order will ask for one.' })
+    warnings.push({ code: 'NO_DEFAULT_SUPPLIER', ...inWords('It is bought but has no default supplier yet: each purchase order will ask for one.', 'Si compra, ma non ha ancora un fornitore predefinito: ogni ordine d’acquisto lo chiederà.') })
   }
   if (material.kind === 'LEATHER' && !material.requiresCrViTest) {
-    warnings.push({ code: 'LEATHER_WITHOUT_CR6_TEST', message: 'Leather in contact with the skin needs Cr VI evidence for each lot (REACH Annex XVII entry 47): require a Cr VI test.' })
+    warnings.push({ code: 'LEATHER_WITHOUT_CR6_TEST', ...inWords('Leather in contact with the skin needs Cr VI evidence for each lot (REACH Annex XVII entry 47): require a Cr VI test.', 'La pelle che tocca il corpo ha bisogno della prova del cromo VI per ogni lotto (REACH, allegato XVII, voce 47): segna che la prova serve.') })
   }
   return warnings
 }

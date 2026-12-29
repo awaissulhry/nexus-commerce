@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { sizeShown } from '../sizes/shown'
 
 /**
@@ -88,20 +88,20 @@ export function shareOf(value: number | string): string | null {
 /** Why the callouts cannot be kept, at `body/callouts/<i>/<field>`, or nothing (the database's factory_style_callouts_problem). */
 export function calloutProblems(callouts: readonly Callout[], path = 'body/callouts'): Issue[] {
   const problems: Issue[] = []
-  if (callouts.length > CALLOUTS_MAX) problems.push({ path, message: `A picture has at most ${CALLOUTS_MAX} callouts.` })
+  if (callouts.length > CALLOUTS_MAX) problems.push({ path, ...inWords(`A picture has at most ${CALLOUTS_MAX} callouts.`, `Un’immagine ha al massimo ${CALLOUTS_MAX} richiami.`) })
   const seen = new Set<number>()
   callouts.forEach((callout, index) => {
     const at = `${path}/${index}`
-    if (!Number.isInteger(callout.n) || callout.n < 1 || callout.n > CALLOUT_NUMBER_MAX) problems.push({ path: `${at}/n`, message: `A callout is numbered with a whole number from 1 to ${CALLOUT_NUMBER_MAX}.` })
-    else if (seen.has(callout.n)) problems.push({ path: `${at}/n`, message: `Callout ${callout.n} is there twice: number each callout once.` })
+    if (!Number.isInteger(callout.n) || callout.n < 1 || callout.n > CALLOUT_NUMBER_MAX) problems.push({ path: `${at}/n`, ...inWords(`A callout is numbered with a whole number from 1 to ${CALLOUT_NUMBER_MAX}.`, `Un richiamo ha un numero intero da 1 a ${CALLOUT_NUMBER_MAX}.`) })
+    else if (seen.has(callout.n)) problems.push({ path: `${at}/n`, ...inWords(`Callout ${callout.n} is there twice: number each callout once.`, `Il richiamo ${callout.n} c’è due volte: ogni numero una volta sola.`) })
     seen.add(callout.n)
-    if (!SHARE.test(callout.x)) problems.push({ path: `${at}/x`, message: 'Place the callout with x from "0" to "1" (at most 4 decimals).' })
-    if (!SHARE.test(callout.y)) problems.push({ path: `${at}/y`, message: 'Place the callout with y from "0" to "1" (at most 4 decimals).' })
-    if (!textOk(callout.text, CALLOUT_TEXT_MAX)) problems.push({ path: `${at}/text`, message: `Give callout ${callout.n} a text of 1 to ${CALLOUT_TEXT_MAX} characters on one line.` })
+    if (!SHARE.test(callout.x)) problems.push({ path: `${at}/x`, ...inWords('Place the callout with x from "0" to "1" (at most 4 decimals).', 'Metti il richiamo dentro l’immagine.') })
+    if (!SHARE.test(callout.y)) problems.push({ path: `${at}/y`, ...inWords('Place the callout with y from "0" to "1" (at most 4 decimals).', 'Metti il richiamo dentro l’immagine.') })
+    if (!textOk(callout.text, CALLOUT_TEXT_MAX)) problems.push({ path: `${at}/text`, ...inWords(`Give callout ${callout.n} a text of 1 to ${CALLOUT_TEXT_MAX} characters on one line.`, `Scrivi il testo del richiamo ${callout.n} in una riga, da 1 a ${CALLOUT_TEXT_MAX} caratteri.`) })
     // owr-s4-7s: a taken-out pin says out: true with its time; a pin in place has neither.
-    if (callout.out !== undefined && callout.out !== true) problems.push({ path: `${at}/out`, message: `Pin ${callout.n}: a pin taken out says out: true (a pin in place has no out).` })
-    if ((callout.out === true) !== (callout.outAt !== undefined)) problems.push({ path: `${at}/outAt`, message: `Pin ${callout.n}: a pin taken out has the time it was taken out, and only then.` })
-    else if (callout.outAt !== undefined && !CALLOUT_OUT_AT.test(callout.outAt)) problems.push({ path: `${at}/outAt`, message: `Pin ${callout.n}: the time it was taken out, as an ISO time with its zone (2026-11-30T09:15:00.000Z).` })
+    if (callout.out !== undefined && callout.out !== true) problems.push({ path: `${at}/out`, ...inWords(`Pin ${callout.n}: a pin taken out says out: true (a pin in place has no out).`, `Il segno ${callout.n} non è salvato bene: rileggi l’immagine.`) })
+    if ((callout.out === true) !== (callout.outAt !== undefined)) problems.push({ path: `${at}/outAt`, ...inWords(`Pin ${callout.n}: a pin taken out has the time it was taken out, and only then.`, `Il segno ${callout.n} non è salvato bene: rileggi l’immagine.`) })
+    else if (callout.outAt !== undefined && !CALLOUT_OUT_AT.test(callout.outAt)) problems.push({ path: `${at}/outAt`, ...inWords(`Pin ${callout.n}: the time it was taken out, as an ISO time with its zone (2026-11-30T09:15:00.000Z).`, `Il segno ${callout.n} non è salvato bene: rileggi l’immagine.`) })
   })
   return problems
 }
@@ -206,12 +206,12 @@ export const sideProblem = (view: PictureSide | null | undefined, file: { readon
 
 /** Why a new order cannot be kept (it must name every picture of the style once), or nothing. */
 export function orderProblems(current: readonly string[], asked: readonly string[]): Issue[] {
-  if (new Set(asked).size !== asked.length) return [{ path: 'body/ids', message: 'Name each picture once.' }]
+  if (new Set(asked).size !== asked.length) return [{ path: 'body/ids', ...inWords('Name each picture once.', 'Ogni immagine una volta sola.') }]
   const have = new Set(current)
   const missing = current.filter((id) => !asked.includes(id))
   const unknown = asked.filter((id) => !have.has(id))
-  if (unknown.length > 0) return [{ path: 'body/ids', message: `${unknown.length} picture(s) are not this style's: read the gallery again.` }]
-  if (missing.length > 0) return [{ path: 'body/ids', message: `${missing.length} picture(s) of the style are missing from the order: read the gallery again.` }]
+  if (unknown.length > 0) return [{ path: 'body/ids', ...inWords(`${unknown.length} picture(s) are not this style's: read the gallery again.`, `${unknown.length} immagini non sono di questo modello: rileggi le immagini.`) }]
+  if (missing.length > 0) return [{ path: 'body/ids', ...inWords(`${missing.length} picture(s) of the style are missing from the order: read the gallery again.`, `Nel nuovo ordine mancano ${missing.length} immagini del modello: rileggi le immagini.`) }]
   return []
 }
 
@@ -245,9 +245,9 @@ export function patternRefusal(kind: PatternFileKind, revision: RevisionFacts): 
 
 /** Why the sizes cannot be kept (codes of the style's range, each once; none: every size), or nothing. */
 export function patternSizeProblems(sizes: readonly string[], range: readonly string[], path = 'body/sizes'): Issue[] {
-  if (new Set(sizes).size !== sizes.length) return [{ path, message: 'Name each size once.' }]
+  if (new Set(sizes).size !== sizes.length) return [{ path, ...inWords('Name each size once.', 'Ogni taglia una volta sola.') }]
   const outside = sizes.filter((size) => !range.includes(size))
-  return outside.length > 0 ? [{ path, message: `Size(s) ${sizeShown(outside.join(', '))} are not in the style's range (${sizeShown(range.join(', ')) || 'none'}).` }] : []
+  return outside.length > 0 ? [{ path, ...inWords(`Size(s) ${sizeShown(outside.join(', '))} are not in the style's range (${sizeShown(range.join(', ')) || 'none'}).`, `Le taglie ${sizeShown(outside.join(', '))} non sono tra quelle del modello (${sizeShown(range.join(', ')) || 'nessuna'}).`) }] : []
 }
 
 /** The sizes in the range's order. */

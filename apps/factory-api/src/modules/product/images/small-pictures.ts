@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { SALES_INQUIRIES_VIEW } from '@nexus/factory-domain/sales/inquiries/permissions'
@@ -172,7 +172,7 @@ function officeContextOfCaller(caller: CommandCaller): OfficeContext {
 export async function recordPictures(caller: CommandCaller, source: PictureSource, ids: readonly string[]): Promise<{ pictures: SmallPicture[]; asOf: string }> {
   const context = officeContextOfCaller(caller)
   const actor = actorOf(context)
-  if (new Set(ids).size !== ids.length) throw new ValidationError('Each id once: the same record was asked twice.', [{ path: 'body', message: 'Each id once.' }])
+  if (new Set(ids).size !== ids.length) throw new ValidationError('Each id once: the same record was asked twice.', [{ path: 'body', ...inWords('Each id once.', 'Ogni voce una volta sola.') }], 'La stessa scheda è stata chiesta due volte.')
   type StoreFile = { readonly id: string; readonly contentType: string; readonly originalName: string; readonly storeAccountId: string; readonly thumbnailKey: string | null }
   const found = await caller.withClient(async (client) => {
     const records = (await READS[source](client, actor, ids, context)).filter((record) => record.styleIds.length > 0)

@@ -87,7 +87,7 @@ const countsOf = (verdicts: readonly RowVerdict[]) => ({
 const refusedError = (verdicts: readonly RowVerdict[]) =>
   new ValidationError(
     `${verdicts.filter((row) => row.outcome === 'REFUSED').length} row(s) cannot be written: correct them and check the list again.`,
-    verdicts.filter((row) => row.outcome === 'REFUSED').slice(0, 50).map((row) => ({ path: `body/rows/${row.line - 1}`, message: row.message ?? 'Refused.' })),
+    verdicts.filter((row) => row.outcome === 'REFUSED').slice(0, 50).map((row) => ({ path: `body/rows/${row.line - 1}`, message: row.message ?? 'Refused.' })), `${verdicts.filter((row) => row.outcome === 'REFUSED').length} righe non si possono scrivere: correggile e controlla di nuovo la lista.`,
   )
 
 /** POST /product/gtins/import */
@@ -117,7 +117,7 @@ export async function importGtins(caller: CommandCaller, body: ImportBody, idemp
       // A GTIN on another SKU is refused even when its row frees it, so no order of the writes trips the unique key.
       for (const row of changed) {
         const { count } = await tx.variant.updateMany({ where: { id: row.skuId!, gtin: row.before }, data: { gtin: row.gtin, version: { increment: 1 } } })
-        if (count !== 1) throw new ConflictError(`SKU ${row.sku} changed meanwhile: check the list again.`)
+        if (count !== 1) throw new ConflictError(`SKU ${row.sku} changed meanwhile: check the list again.`, `Lo SKU ${row.sku} nel frattempo è cambiato: controlla di nuovo la lista.`)
         const style = locked.get(row.styleId!)
         tools.audit({ recordType: 'Variant', recordId: row.skuId!, companyId: style?.companyId ?? null, before: { sku: row.sku, gtin: row.before }, after: { sku: row.sku, gtin: row.gtin }, ...(body.reason ? { reason: body.reason } : {}) })
       }
@@ -130,7 +130,7 @@ export async function importGtins(caller: CommandCaller, body: ImportBody, idemp
       if (changed.length === 0) tools.audit({ recordType: 'Variant', recordId: verdicts[0]!.skuId!, after: { gtins: 'unchanged' } })
       return { dryRun: false, rows: verdicts, counts: countsOf(verdicts), applied: true }
     }).catch((error: unknown) => {
-      if (isUniqueViolation(error)) throw new ConflictError('A GTIN of the list was given to another SKU at the same time: check the list again.')
+      if (isUniqueViolation(error)) throw new ConflictError('A GTIN of the list was given to another SKU at the same time: check the list again.', 'Un GTIN della lista è andato a un altro SKU nello stesso momento: controlla di nuovo la lista.')
       throw error
     }),
   )

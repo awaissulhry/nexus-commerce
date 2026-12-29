@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { MARKET_CODE, MARKET_CODE_MAX } from '../../compliance/markets/rules'
 
 /**
@@ -81,21 +81,21 @@ export function marketCodesProblems(input: {
   readonly styleCompanyId: string | null
 }): Issue[] {
   const issues: Issue[] = []
-  if (input.codes.length > STYLE_MARKETS_MAX) issues.push({ path: 'marketCodes', message: `A style names at most ${STYLE_MARKETS_MAX} markets (none: every market).` })
+  if (input.codes.length > STYLE_MARKETS_MAX) issues.push({ path: 'marketCodes', ...inWords(`A style names at most ${STYLE_MARKETS_MAX} markets (none: every market).`, `Un modello ha al massimo ${STYLE_MARKETS_MAX} mercati (nessuno vuol dire tutti).`) })
   const seen = new Set<string>()
   input.codes.forEach((code, index) => {
     const at = `marketCodes/${index}`
     if (code.length > MARKET_CODE_MAX || !MARKET_CODE.test(code)) {
-      issues.push({ path: at, message: `"${code}" is not a market code ("DE", "UK", "US-CA").` })
+      issues.push({ path: at, ...inWords(`"${code}" is not a market code ("DE", "UK", "US-CA").`, `«${code}» non è il codice di un mercato («DE», «UK», «US-CA»).`) })
       return
     }
-    if (seen.has(code)) issues.push({ path: at, message: `Market ${code} is named twice: name each market once.` })
+    if (seen.has(code)) issues.push({ path: at, ...inWords(`Market ${code} is named twice: name each market once.`, `Il mercato ${code} c’è due volte: ogni mercato una volta sola.`) })
     seen.add(code)
     if (input.before.includes(code)) return
     const market = input.markets.get(code)
-    if (!market) issues.push({ path: at, message: `There is no market ${code} in Compliance › Rules & markets: add it there first.` })
-    else if (!fitsStyle(market, input.styleCompanyId)) issues.push({ path: at, message: `Market ${code} is another company's market: this style's company does not sell there.` })
-    else if (market.status !== 'ACTIVE') issues.push({ path: at, message: `Market ${code} is archived: restore it in Compliance › Rules & markets to add it.` })
+    if (!market) issues.push({ path: at, ...inWords(`There is no market ${code} in Compliance › Rules & markets: add it there first.`, `Il mercato ${code} non c’è in Conformità › Regole e mercati: prima aggiungilo lì.`) })
+    else if (!fitsStyle(market, input.styleCompanyId)) issues.push({ path: at, ...inWords(`Market ${code} is another company's market: this style's company does not sell there.`, `Il mercato ${code} è di un’altra società: quella di questo modello non vende lì.`) })
+    else if (market.status !== 'ACTIVE') issues.push({ path: at, ...inWords(`Market ${code} is archived: restore it in Compliance › Rules & markets to add it.`, `Il mercato ${code} è archiviato: per aggiungerlo ripristinalo in Conformità › Regole e mercati.`) })
   })
   return issues
 }

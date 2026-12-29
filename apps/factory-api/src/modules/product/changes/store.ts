@@ -48,7 +48,7 @@ export function databaseRefusal(error: unknown): never {
     const words = original.originalMessage.slice('changes: '.length)
     throw new ConflictError(`${words.charAt(0).toUpperCase()}${words.slice(1)}.`)
   }
-  if (cause?.code === 'P2002' || original?.originalCode === '23505') throw new ConflictError('Someone changed this change order at the same time: load it again.')
+  if (cause?.code === 'P2002' || original?.originalCode === '23505') throw new ConflictError('Someone changed this change order at the same time: load it again.', 'Qualcuno ha cambiato questo ordine di modifica nello stesso momento: rileggilo.')
   throw error
 }
 
@@ -159,7 +159,7 @@ export async function requestRowsOf(db: Reader, rows: readonly RequestData[]): P
 export async function readRequestFor(caller: CommandCaller, changeRequestId: string, permission: Permission = PRODUCT_CHANGES_VIEW): Promise<{ context: OfficeContext; row: RequestData }> {
   const context = officeOf(caller)
   const row = isUuid(changeRequestId) ? await caller.withClient((client) => client.changeRequest.findUnique({ where: { id: changeRequestId, AND: [requestWall(actorOf(context), PRODUCT_CHANGES_VIEW)] }, select: REQUEST_COLUMNS })) : null
-  if (!row || !may(context, PRODUCT_CHANGES_VIEW, row.companyId)) throw new NotFoundError('Change request not found.') // B-PR-10: and the wall
+  if (!row || !may(context, PRODUCT_CHANGES_VIEW, row.companyId)) throw new NotFoundError('Change request not found.', 'La richiesta di modifica non si trova.') // B-PR-10: and the wall
   assertMay(context, permission, row.companyId)
   return { context, row }
 }
@@ -239,7 +239,7 @@ export async function orderRowsOf(db: Reader, rows: readonly OrderData[]): Promi
 export async function readOrderFor(caller: CommandCaller, changeOrderId: string, permission: Permission = PRODUCT_CHANGES_VIEW): Promise<{ context: OfficeContext; row: OrderData }> {
   const context = officeOf(caller)
   const row = isUuid(changeOrderId) ? await caller.withClient((client) => client.changeOrder.findUnique({ where: { id: changeOrderId, AND: [orderWall(actorOf(context), PRODUCT_CHANGES_VIEW)] }, select: ORDER_COLUMNS })) : null
-  if (!row || !may(context, PRODUCT_CHANGES_VIEW, row.companyId)) throw new NotFoundError('Change order not found.') // B-PR-10: and the wall
+  if (!row || !may(context, PRODUCT_CHANGES_VIEW, row.companyId)) throw new NotFoundError('Change order not found.', 'L’ordine di modifica non si trova.') // B-PR-10: and the wall
   assertMay(context, permission, row.companyId)
   return { context, row }
 }
@@ -248,7 +248,7 @@ export async function readOrderFor(caller: CommandCaller, changeOrderId: string,
 export async function lockOrder(tx: CommandTx, changeOrderId: string): Promise<OrderData> {
   await tx.$queryRaw`SELECT 1 FROM "ChangeOrder" WHERE "id" = ${changeOrderId}::uuid FOR UPDATE`
   const row = await tx.changeOrder.findUnique({ where: { id: changeOrderId }, select: ORDER_COLUMNS })
-  if (!row) throw new NotFoundError('Change order not found.')
+  if (!row) throw new NotFoundError('Change order not found.', 'L’ordine di modifica non si trova.')
   return row
 }
 

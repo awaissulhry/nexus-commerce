@@ -1,4 +1,4 @@
-import { inWords } from '@nexus/factory-domain/core/errors'
+import { type BothWords, inWords } from '@nexus/factory-domain/core/errors'
 import type { Prisma } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { fieldsFromRow, importRecordValues, pointsOfMeasureImporter } from '@nexus/factory-domain/product/measures/importer'
@@ -47,9 +47,9 @@ export const pointsOfMeasureImportAdapter = Object.freeze({
   },
 
   async check(client, rows) {
-    const out: { column?: string; message: string }[][] = []
+    const out: { column?: string; message: string; words?: BothWords | undefined }[][] = []
     for (const row of rows) {
-      const issues: { column?: string; message: string }[] = []
+      const issues: { column?: string; message: string; words?: BothWords | undefined }[] = []
       const named = row.values.bodyPoint
       if (typeof named === 'string') {
         const body = await bodyPointByCode(client, named)

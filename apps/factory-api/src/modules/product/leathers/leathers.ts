@@ -126,12 +126,12 @@ export interface LeatherState {
 /** Everything the read and the command decide on, with one client (one query after another). */
 export async function leatherStateOf(db: Db, styleId: string, revisionId?: string): Promise<LeatherState> {
   const style = await db.style.findUnique({ where: { id: styleId }, select: STYLE_HEAD })
-  if (!style) throw new NotFoundError('Style not found.')
+  if (!style) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   const revision =
     revisionId === undefined
       ? await db.styleRevision.findFirst({ where: { styleId }, select: { id: true, revision: true, status: true }, orderBy: { revision: 'desc' } })
       : await db.styleRevision.findFirst({ where: { id: revisionId, styleId }, select: { id: true, revision: true, status: true } })
-  if (revisionId !== undefined && !revision) throw new NotFoundError('Version not found.')
+  if (revisionId !== undefined && !revision) throw new NotFoundError('Version not found.', 'La versione non si trova.')
   const main = revision ? await db.bomLine.findFirst({ where: { revisionId: revision.id, isMain: true }, select: { itemId: true } }) : null
   const groupOf = await leatherGroupOf(db, styleId)
   const rows: ValueHead[] = groupOf ? await db.optionValue.findMany({ where: { groupId: groupOf.group.id }, select: VALUE_HEAD, orderBy: [{ seq: 'asc' }, { code: 'asc' }, { id: 'asc' }] }) : []
@@ -307,7 +307,7 @@ export async function setLeathers(caller: CommandCaller, styleId: string, body: 
       const refusal = leathersRefusal({ itemIds: body.itemIds, revisionStatus: state.revision?.status ?? null, mainItemId: state.mainItemId, items, companyId: state.style.companyId, shared })
       if (refusal) throw leatherRefused(refusal, body.itemIds)
       const mainItemId = state.mainItemId!
-      if (state.groupOf && state.groupOf.group.status === 'ARCHIVED') throw new InvalidStateError(`Option group ${state.groupOf.group.code} is archived: restore it in the option library before changing the leathers.`)
+      if (state.groupOf && state.groupOf.group.status === 'ARCHIVED') throw new InvalidStateError(`Option group ${state.groupOf.group.code} is archived: restore it in the option library before changing the leathers.`, `Il gruppo di opzioni ${state.groupOf.group.code} è archiviato: prima ripristinalo nella libreria delle opzioni, poi cambia le pelli.`)
       // B-W2b-221: the edit rule of the style's lifecycle state (the options are a part of its spec), after the leathers' own words.
       await requireEditRule(tx, styleId, 'SPEC')
 
@@ -423,7 +423,7 @@ async function writeLeathers(tools: CommandTools, state: LeatherState, wanted: r
     const changed = (Object.keys(next) as (keyof typeof next)[]).filter((field) => next[field] !== before[field])
     if (changed.length > 0) {
       const { count } = await tx.styleOptionGroup.updateMany({ where: { id: offer.id, version: offer.version }, data: { ...next, version: offer.version + 1, updatedAt: now } })
-      if (count !== 1) throw new InvalidStateError("The product's offer of its leathers changed meanwhile: load the leathers again.")
+      if (count !== 1) throw new InvalidStateError("The product's offer of its leathers changed meanwhile: load the leathers again.", 'Nel frattempo le pelli offerte per questo prodotto sono cambiate: rileggile.')
       tools.audit({
         recordType: 'StyleOptionGroup',
         recordId: offer.id,

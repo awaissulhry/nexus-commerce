@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, id, input, instant, output } from '../../core/contracts'
+import { bothWords, businessDate, id, input, instant, output } from '../../core/contracts'
 import { ALTERATION_OUTCOMES, FINDING_KINDS, MTM_LIMITS, RULE_KINDS, RULE_OUTCOMES, RULE_SEVERITIES, RULE_STATUSES, TIES } from './rules'
 
 /**
@@ -219,7 +219,8 @@ export const mtmCheckView = output({
     outcome: z.string(),
     certificateNumber: z.string().nullable(),
     message: z.string().nullable(),
-    reasons: z.array(output({ code: z.string(), message: z.string(), point: z.string().optional() })),
+    words: bothWords().optional(),
+    reasons: z.array(output({ code: z.string(), message: z.string(), words: bothWords().optional(), point: z.string().optional() })),
   }).nullable(),
   insideCertifiedRange: z.boolean().nullable(),
   blocks: z.array(finding),

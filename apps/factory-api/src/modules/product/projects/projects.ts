@@ -113,7 +113,7 @@ export async function createProject(caller: CommandCaller, body: CreateProjectBo
   if (!can(actor, PROJECTS_MANAGE, scope)) {
     // A person limited to other customers learns nothing of this one: the same words as a company that is not there.
     if (partyId && can(actor, PROJECTS_MANAGE, { companyId: body.companyId })) badBody('partyId', 'No such customer or supplier for this company.')
-    throw new ForbiddenError('Your role does not keep projects for this company.')
+    throw new ForbiddenError('Your role does not keep projects for this company.', 'Il tuo ruolo non segue i progetti di questa società.')
   }
   const issues = projectProblems({ name: body.name, goal: body.goal ?? null })
   if (issues.length > 0) badBody(issues[0]!.path.slice('body/'.length), issues[0]!.message)
@@ -124,7 +124,7 @@ export async function createProject(caller: CommandCaller, body: CreateProjectBo
   const id = newId()
   await command(caller, { name: 'projects.create', idempotencyKey, input: { ...body, ...(extras.from ? { from: extras.from } : {}) } }, async (tools) => {
     const { tx, now } = tools
-    if (!(await tx.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
+    if (!(await tx.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.', 'Questa società non si trova.')
     if (partyId) await checkedParty(tx, partyId, body.companyId)
     const seasonCode = await checkedSeason(tx, body.companyId, body.seasonCode)
     await checkedLead(tools, leadId, scope)

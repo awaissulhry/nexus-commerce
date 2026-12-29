@@ -1,4 +1,4 @@
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError } from '@nexus/factory-domain/core/errors'
 import type { CommandTx } from '../../../core/command'
 
 /**
@@ -18,7 +18,7 @@ export async function assertNoPiecesUse(tx: CommandTx, line: { readonly id: stri
   throw new DomainError(
     'conflict',
     `${pieces.length} pattern piece(s) are cut from line ${line.seq} (${named(pieces)}): tie them to another line or to none in Files & patterns first.`,
-    pieces.map((piece) => ({ path: `pieces/${piece.id}/bomLineId`, message: `Pattern piece "${piece.name}" is cut from line ${line.seq}.` })),
+    pieces.map((piece) => ({ path: `pieces/${piece.id}/bomLineId`, ...inWords(`Pattern piece "${piece.name}" is cut from line ${line.seq}.`, `Il pezzo «${piece.name}» si taglia dalla riga ${line.seq}.`) })), { en: `${pieces.length} pattern piece(s) are cut from line ${line.seq} (${named(pieces)}): tie them to another line or to none in Files & patterns first.`, it: `${pieces.length} pezzi del cartamodello si tagliano dalla riga ${line.seq} (${named(pieces)}): prima legali a un’altra riga, o a nessuna, in File e cartamodelli.` },
   )
 }
 
@@ -31,6 +31,6 @@ export async function assertPiecesFollowMaterial(tx: CommandTx, line: { readonly
   throw new DomainError(
     'conflict',
     `${graded.length} pattern piece(s) of line ${line.seq} have a minimum leather grade (${named(graded)}) and ${item.code} is not leather: clear their grades in Files & patterns first.`,
-    graded.map((piece) => ({ path: `pieces/${piece.id}/minGradeId`, message: `Pattern piece "${piece.name}" has a minimum grade.` })),
+    graded.map((piece) => ({ path: `pieces/${piece.id}/minGradeId`, ...inWords(`Pattern piece "${piece.name}" has a minimum grade.`, `Il pezzo «${piece.name}» chiede una scelta minima.`) })), { en: `${graded.length} pattern piece(s) of line ${line.seq} have a minimum leather grade (${named(graded)}) and ${item.code} is not leather: clear their grades in Files & patterns first.`, it: `${graded.length} pezzi della riga ${line.seq} chiedono una scelta minima di pelle (${named(graded)}) e ${item.code} non è pelle: prima togli la loro scelta in File e cartamodelli.` },
   )
 }

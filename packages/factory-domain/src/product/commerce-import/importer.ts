@@ -1,4 +1,4 @@
-import { inWords } from '../../core/errors'
+import { saidOf, inWords } from '../../core/errors'
 import { cell, foldWord, type CellValue } from '../../imports/cells'
 import { namesOf } from '../../imports/headers'
 import { defineImporter, type ExistingRecord, type RecordValues, type RowIssue, type RowPlan, type RowValues } from '../../imports/importer'
@@ -272,7 +272,7 @@ export function commerceRowProblems(values: RowValues): RowIssue[] {
   const gtin = textOf(values.gtin)
   if (gtin !== null) {
     const parsed = parseGtin(gtin)
-    if (!parsed.ok) issues.push({ column: 'gtin', message: parsed.message })
+    if (!parsed.ok) issues.push({ column: 'gtin', ...saidOf(parsed) })
   }
   const type = textOf(values.productType)
   if (type !== null && productTypeOf(type) === null) issues.push({ column: 'productType', ...inWords(`Expected a jacket, trousers, a suit, gloves, a vest or other (${PRODUCT_TYPES.join(', ')}).`, `Qui va una giacca, dei pantaloni, una tuta, dei guanti, un gilet o altro (${PRODUCT_TYPES.join(', ')}).`) })

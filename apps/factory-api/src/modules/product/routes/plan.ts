@@ -1,4 +1,4 @@
-import { ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import type { RouteRulesView, RouteStepView } from '@nexus/factory-domain/product/routing/contracts'
 import { minutesOf } from '@nexus/factory-domain/product/routing/operations'
 import { routeProblems, ROUTE_RULE_WORDS, SEQ_STEP, type RouteRules } from '@nexus/factory-domain/product/routing/rules'
@@ -51,14 +51,14 @@ export async function planRouteSteps(
   const issues: Issue[] = []
   input.steps.forEach((step, index) => {
     const department = byId.get(step.departmentId)
-    if (!department) issues.push({ path: `${at}/${index}/departmentId`, message: 'No such department.' })
-    else if (department.companyId !== null && department.companyId !== input.companyId) issues.push({ path: `${at}/${index}/departmentId`, message: `Department ${department.number} belongs to another company.` })
+    if (!department) issues.push({ path: `${at}/${index}/departmentId`, ...inWords('No such department.', 'Questo reparto non c’è.') })
+    else if (department.companyId !== null && department.companyId !== input.companyId) issues.push({ path: `${at}/${index}/departmentId`, ...inWords(`Department ${department.number} belongs to another company.`, `Il reparto ${department.number} è di un’altra società.`) })
     if (step.minutes !== undefined) {
       const minutes = minutesOf(step.minutes)
-      if (!minutes.ok) issues.push({ path: `${at}/${index}/minutes`, message: minutes.message })
+      if (!minutes.ok) issues.push({ path: `${at}/${index}/minutes`, ...saidOf(minutes) })
     }
   })
-  if (issues.length > 0) throw new ValidationError('The route is not valid.', issues)
+  if (issues.length > 0) throw new ValidationError('The route is not valid.', issues, 'Il percorso così non va bene.')
   const before = new Set(input.before ?? [])
   const rules = routeProblems(input.steps.map((step) => ({ departmentId: step.departmentId, isNew: !before.has(step.departmentId) })), departments)
   if (rules.errors.length > 0) throw ruleRefusal(rules.errors)
@@ -68,9 +68,9 @@ export async function planRouteSteps(
     const rows = await tx.operation.findMany({ where: { departmentId: { in: [...new Set(input.steps.map((step) => step.departmentId))] }, departmentDefault: true }, select: { id: true, departmentId: true } })
     defaults = new Map(rows.flatMap((row) => (row.departmentId ? [[row.departmentId, row.id] as const] : [])))
     input.steps.forEach((step, index) => {
-      if (!defaults.has(step.departmentId)) issues.push({ path: `${at}/${index}/departmentId`, message: `Department ${byId.get(step.departmentId)!.number} has no default operation in the library: add the department again in the route builder.` })
+      if (!defaults.has(step.departmentId)) issues.push({ path: `${at}/${index}/departmentId`, ...inWords(`Department ${byId.get(step.departmentId)!.number} has no default operation in the library: add the department again in the route builder.`, `Il reparto ${byId.get(step.departmentId)!.number} non ha la sua operazione nella libreria: aggiungi di nuovo il reparto nel percorso.`) })
     })
-    if (issues.length > 0) throw new ValidationError('The route is not valid.', issues)
+    if (issues.length > 0) throw new ValidationError('The route is not valid.', issues, 'Il percorso così non va bene.')
   }
   const steps = input.steps.map((step, index): PlannedRouteStep => {
     const minutes = step.minutes === undefined ? null : minutesOf(step.minutes)

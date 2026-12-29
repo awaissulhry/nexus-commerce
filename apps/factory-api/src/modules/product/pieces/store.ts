@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { PiecesView } from '@nexus/factory-domain/product/pieces/contracts'
 import { pieceIssues, piecesEditRefusal, type PieceData, type PieceFields, type PieceGrade, type PieceLine, type PieceWorld } from '@nexus/factory-domain/product/pieces/rules'
@@ -150,7 +150,7 @@ export function piecesViewOf(loaded: LoadedPieces): PiecesView {
 /** The pieces as the command left them (its answer). */
 export async function piecesViewInTx(tx: CommandTx, styleId: string, revisionId: string): Promise<PiecesView> {
   const style = await tx.style.findUnique({ where: { id: styleId }, select: STYLE_COLUMNS })
-  if (!style) throw new NotFoundError('Style not found.')
+  if (!style) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   return piecesViewOf(await loadPieces(tx, style, await findRevision(tx, styleId, revisionId)))
 }
 
@@ -173,8 +173,8 @@ export async function lockDraft(tools: CommandTools, styleId: string, revisionId
   return { style, revisionId, revision: row.revision, version }
 }
 
-export const prefixed = (issues: readonly Issue[], at = 'body'): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, message: issue.message }))
-export const invalid = (issues: readonly Issue[], what = 'pattern piece'): ValidationError => new ValidationError(`The ${what} is not valid.`, issues)
+export const prefixed = (issues: readonly Issue[], at = 'body'): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, ...saidOf(issue) }))
+export const invalid = (issues: readonly Issue[], what = 'pattern piece'): ValidationError => new ValidationError(`The ${what} is not valid.`, issues, 'Così non si può salvare: controlla ciò che hai scritto.')
 export const isUniqueViolation = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'P2002'
 
 // ---- writes -------------------------------------------------------------------------------------------------------------

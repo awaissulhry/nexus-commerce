@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { type BothWords, ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -57,9 +57,9 @@ export function rangeViewOf(row: RangeRow): RangeView {
 /** A range the caller may see (product.styles.view over its company); else not found. */
 export async function readRange(caller: CommandCaller, rangeId: string): Promise<RangeRow> {
   const context = contextOf(caller)
-  if (!isUuid(rangeId)) throw new NotFoundError('GTIN range not found.')
+  if (!isUuid(rangeId)) throw new NotFoundError('GTIN range not found.', 'L’intervallo GTIN non si trova.')
   const row = await caller.withClient((client) => client.gtinRange.findUnique({ where: { id: rangeId }, select: RANGE_COLUMNS }))
-  if (!row || !can(actorOf(context), PRODUCT_STYLES_VIEW, { companyId: row.companyId })) throw new NotFoundError('GTIN range not found.')
+  if (!row || !can(actorOf(context), PRODUCT_STYLES_VIEW, { companyId: row.companyId })) throw new NotFoundError('GTIN range not found.', 'L’intervallo GTIN non si trova.')
   return row
 }
 
@@ -89,7 +89,7 @@ function environmentNow(): string {
 }
 
 /** Whether GTINs may be given from a range here now (GATE-SPEND: the Owner's word; local and test runs: made-up ranges). */
-export function allocationGate(): { open: boolean; refusal: 'GATE_SPEND' | null; message: string | null } {
+export function allocationGate(): { open: boolean; refusal: 'GATE_SPEND' | null; message: string | null; words?: BothWords | undefined } {
   const refusal = allocationRefusal(environmentNow())
   return { open: refusal === null, refusal, message: refusal === null ? null : ALLOCATION_REFUSAL_WORDS[refusal] }
 }

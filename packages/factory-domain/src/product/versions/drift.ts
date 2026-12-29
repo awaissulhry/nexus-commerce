@@ -1,3 +1,4 @@
+import type { BothWords } from '../../core/errors'
 /**
  * Which spec a quote, an order or a work order is on, against the one in force (B-W2b-220), pure:
  *
@@ -50,6 +51,7 @@ export interface NewerSpec {
   /** The new pages may be shown: the office decided to rework to the new spec. */
   readonly newPages: boolean
   readonly message: string
+  readonly words?: BothWords | undefined
 }
 
 const DECIDED: Readonly<Record<Disposition, (decision: Decision, pinned: number, newer: number) => string>> = {

@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import type { Issue } from '../../core/errors'
+import { type BothWords, inWords, type Issue } from '../../core/errors'
 import { normalisedWords, officialName, readFibre } from '../../compliance/textile-rules/fibres'
 import { MATERIAL_APPROVALS, type MaterialApproval } from '../bom-structure/rules'
 import type { ItemKind } from '../materials/rules'
@@ -108,28 +108,28 @@ export function propertyDecimalProblem(value: unknown): string | null {
 /** Every rule a material's typed properties break, each at `properties/<key>` (null: no properties, always fine). */
 export function propertiesProblems(kind: string, properties: unknown): Issue[] {
   if (properties === null || properties === undefined) return []
-  if (typeof properties !== 'object' || Array.isArray(properties)) return [{ path: 'properties', message: 'The properties are an object of its kind’s fields.' }]
+  if (typeof properties !== 'object' || Array.isArray(properties)) return [{ path: 'properties', ...inWords('The properties are an object of its kind’s fields.', 'Queste proprietà così non vanno bene: rileggi la pagina.') }]
   const shape = shapeOf(kind)
   const issues: Issue[] = []
   for (const [key, value] of Object.entries(properties as Record<string, unknown>)) {
     const at = `properties/${key}`
     if (!shape) {
-      issues.push({ path: at, message: `A ${kind.toLowerCase()} material has no typed properties: write it under Other attributes.` })
+      issues.push({ path: at, ...inWords(`A ${kind.toLowerCase()} material has no typed properties: write it under Other attributes.`, 'Questo tipo di materiale non ha proprietà sue: scrivilo in Altre caratteristiche.') })
       continue
     }
     if (!(PROPERTY_KEYS[shape] as readonly string[]).includes(key)) {
-      issues.push({ path: at, message: `${capital(KIND_WORDS[shape])} material has no "${key}": it takes ${PROPERTY_KEYS[shape].map((name) => KEY_WORDS[name]).join(', ')}.` })
+      issues.push({ path: at, ...inWords(`${capital(KIND_WORDS[shape])} material has no "${key}": it takes ${PROPERTY_KEYS[shape].map((name) => KEY_WORDS[name]).join(', ')}.`, `Questo tipo di materiale non ha la proprietà «${key}»: scegli una di quelle offerte.`) })
       continue
     }
     if ((DECIMAL_PROPERTIES as readonly string[]).includes(key)) {
       const problem = propertyDecimalProblem(value)
       if (problem) issues.push({ path: at, message: problem })
     } else if (key === 'level') {
-      if (typeof value !== 'string' || !(PROTECTOR_LEVELS as readonly string[]).includes(value)) issues.push({ path: at, message: 'The EN 1621 level is 1 or 2.' })
+      if (typeof value !== 'string' || !(PROTECTOR_LEVELS as readonly string[]).includes(value)) issues.push({ path: at, ...inWords('The EN 1621 level is 1 or 2.', 'Il livello EN 1621 è 1 o 2.') })
     } else if (key === 'nickelFree') {
-      if (typeof value !== 'boolean') issues.push({ path: at, message: 'Nickel free is yes or no.' })
+      if (typeof value !== 'boolean') issues.push({ path: at, ...inWords('Nickel free is yes or no.', 'Senza nichel: sì o no.') })
     } else if (typeof value !== 'string' || value.trim() === '' || value !== value.trim() || value.length > PROPERTY_TEXT_MAX || CONTROL.test(value)) {
-      issues.push({ path: at, message: `Expected one line of 1 to ${PROPERTY_TEXT_MAX} characters, without leading or trailing spaces.` })
+      issues.push({ path: at, ...inWords(`Expected one line of 1 to ${PROPERTY_TEXT_MAX} characters, without leading or trailing spaces.`, `Una riga da 1 a ${PROPERTY_TEXT_MAX} caratteri, senza spazi all’inizio e alla fine.`) })
     }
   }
   return issues
@@ -193,10 +193,10 @@ export const noteOf = (note: string | null | undefined): string | null => (note 
 /** Every rule a decision breaks, at `body/<field>`. */
 export function approvalProblems(approval: MaterialApproval, note: string | null): Issue[] {
   if (note !== null && (note.length > APPROVAL_NOTE_MAX || CONTROL.test(note))) {
-    return [{ path: 'body/note', message: `Why is one line of at most ${APPROVAL_NOTE_MAX} characters.` }]
+    return [{ path: 'body/note', ...inWords(`Why is one line of at most ${APPROVAL_NOTE_MAX} characters.`, `Il perché è una riga di al massimo ${APPROVAL_NOTE_MAX} caratteri.`) }]
   }
   if (APPROVALS_WITH_NOTE.includes(approval) && note === null) {
-    return [{ path: 'body/note', message: approval === 'BLOCKED' ? 'Say why the material is blocked (the people who use it read it).' : 'Say the condition it is approved on (the people who use it read it).' }]
+    return [{ path: 'body/note', ...inWords(approval === 'BLOCKED' ? 'Say why the material is blocked (the people who use it read it).' : 'Say the condition it is approved on (the people who use it read it).', approval === 'BLOCKED' ? 'Scrivi perché il materiale è bloccato (chi lo usa lo legge).' : 'Scrivi a quale condizione è approvato (chi lo usa lo legge).') }]
   }
   return []
 }
@@ -244,6 +244,7 @@ export interface FibreReadingView {
   /** What the label must change (null: the typed name is an official one). */
   readonly finding: FibreFinding | null
   readonly message: string | null
+  readonly words?: BothWords | undefined
 }
 
 /** Each fibre read against Reg. (EU) 1007/2011 Annex I: an official name, another word for one, a trade mark, leather, unknown. */

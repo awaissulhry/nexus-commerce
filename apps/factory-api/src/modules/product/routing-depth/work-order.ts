@@ -178,7 +178,7 @@ export async function getFloorSettings(caller: CommandCaller, workOrderId: strin
     const op = isUuid(operationId)
       ? await db.workOrderOperation.findFirst({ where: { id: operationId, workOrderId }, select: { id: true, seq: true, code: true, name: true, styleRevisionId: true, routingSeq: true, operationId: true } })
       : null
-    if (!op) throw new NotFoundError('Operation not found.')
+    if (!op) throw new NotFoundError('Operation not found.', 'L’operazione non si trova.')
     const step = op.routingSeq === null ? null : await db.routingOperation.findFirst({ where: { revisionId: op.styleRevisionId, seq: op.routingSeq }, select: { id: true, styleId: true, instructions: true, inspectionPlanId: true, appliesToSizes: true, appliesToColourwayIds: true, appliesToOptionValueIds: true } })
     const settings = step ? ((await readSettings(db, 'step', [step.id])).get(step.id) ?? []) : []
     const classes = await readMachineClasses(db, settings.map((row) => row.machineClassId))

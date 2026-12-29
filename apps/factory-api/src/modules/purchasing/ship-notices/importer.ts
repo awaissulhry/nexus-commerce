@@ -1,4 +1,4 @@
-import { inWords } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords } from '@nexus/factory-domain/core/errors'
 import type { Uom } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -95,7 +95,7 @@ export const packingListImportAdapter: ImportAdapter = Object.freeze({
       if (!can(actor, INVENTORY_RECEIVE, { companyId: notice.companyId, siteId: notice.siteId })) return [{ column: 'notice', ...inWords(`Receiving goods at the notice's site needs the right to receive goods there.`, 'Per ricevere la merce nella sede dell’avviso ti serve il diritto di ricevere merce lì.') }]
       const leather = notice.lines.filter((line) => line.leather).map((line) => ({ id: line.id, orderSeq: line.orderSeq, uom: line.uom }))
       const placed = placeHides([{ line: typeof row.values.line === 'number' ? row.values.line : null, hideNumber: String(row.key.hideNumber), area: String(row.values.area ?? '1'), unit: (row.values.unit as Uom | undefined) ?? null }], leather, 'row')
-      return placed.issues.map((issue) => ({ column: issue.path.split('/').at(-1), message: issue.message }))
+      return placed.issues.map((issue) => ({ column: issue.path.split('/').at(-1), ...saidOf(issue) }))
     })
   },
   async write(tools, row, scope) {

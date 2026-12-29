@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -119,14 +119,14 @@ export function pomFieldsOf(row: PomRowData): PomFields {
 export const POM_SCOPE = { company: { field: 'companyId', nullable: true } } as const
 
 export function assertMayWrite(context: RequestContext, permission: Permission, companyId: string | null, what: string): void {
-  if (!mayWrite(actorOf(context), permission, companyId)) throw new ForbiddenError(companyId === null ? `A ${what} for every company is changed only by a role over every company.` : undefined)
+  if (!mayWrite(actorOf(context), permission, companyId)) throw new ForbiddenError(companyId === null ? `A ${what} for every company is changed only by a role over every company.` : undefined, companyId === null ? 'Ciò che vale per tutte le società lo cambia solo chi lavora per tutte.' : undefined)
 }
 
 /** The point as the caller may see it; another company's (outside the caller's grants) or another tenant's is not found. */
 export async function readPomFor(caller: CommandCaller, pomId: string): Promise<PomRowData> {
   const context = contextOf(caller)
   const row = isUuid(pomId) ? await caller.withClient((client) => client.pointOfMeasure.findUnique({ where: { id: pomId }, select: POM_COLUMNS })) : null
-  if (!row || !can(actorOf(context), PRODUCT_STYLES_VIEW, { companyId: row.companyId })) throw new NotFoundError('Point of measure not found.')
+  if (!row || !can(actorOf(context), PRODUCT_STYLES_VIEW, { companyId: row.companyId })) throw new NotFoundError('Point of measure not found.', 'Il punto di misura non si trova.')
   return row
 }
 
@@ -321,7 +321,7 @@ export function specViewOf(loaded: LoadedSpec): MeasurementSpecView {
 /** The spec as the command left it (its answer). */
 export async function specViewInTx(tx: CommandTx, styleId: string, revisionId: string): Promise<MeasurementSpecView> {
   const style = await tx.style.findUnique({ where: { id: styleId }, select: STYLE_COLUMNS })
-  if (!style) throw new NotFoundError('Style not found.')
+  if (!style) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   return specViewOf(await loadSpec(tx, style, await findRevision(tx, styleId, revisionId)))
 }
 
@@ -346,9 +346,9 @@ export async function lockSpec(tools: CommandTools, styleId: string, revisionId:
   if (revisionRefusal) throw new InvalidStateError(revisionRefusal)
   await requireEditRule(tx, styleId, 'DRAFT')
   const live = await readLiveSpec(tx, revisionId)
-  if (!live) throw new NotFoundError(`Version ${revision.revision} has no measurement spec: start one first.`)
+  if (!live) throw new NotFoundError(`Version ${revision.revision} has no measurement spec: start one first.`, `La versione ${revision.revision} non ha una scheda misure: prima iniziane una.`)
   const [locked] = await tx.$queryRaw<{ version: number; status: string }[]>`SELECT "version", "status"::text AS "status" FROM "MeasurementSpec" WHERE "id" = ${live.id}::uuid FOR UPDATE`
-  if (!locked) throw new NotFoundError('Measurement spec not found.')
+  if (!locked) throw new NotFoundError('Measurement spec not found.', 'La scheda misure non si trova.')
   if (locked.version !== expectedVersion) throw new StaleVersionError('MeasurementSpec', live.id, locked.version, expectedVersion)
   if (!allow.includes(locked.status as SpecStatus)) {
     const refusal = specEditRefusal(revision, { status: locked.status as SpecStatus }, style.status)
@@ -364,6 +364,6 @@ export async function bumpSpec(tools: CommandTools, locked: LockedSpec, data: Pr
   return locked.spec.version + 1
 }
 
-export const prefixed = (issues: readonly Issue[], at = 'body'): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, message: issue.message }))
-export const invalid = (issues: readonly Issue[], what = 'measurement spec'): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : `The ${what} is not valid.`, issues)
+export const prefixed = (issues: readonly Issue[], at = 'body'): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, ...saidOf(issue) }))
+export const invalid = (issues: readonly Issue[], what = 'measurement spec'): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : `The ${what} is not valid.`, issues, issues.length === 1 ? undefined : 'Così non si può salvare: controlla ciò che hai scritto.')
 export const isUniqueViolation = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'P2002'

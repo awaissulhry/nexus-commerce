@@ -161,7 +161,7 @@ async function anyBlocked(tx: CommandTx, records: readonly StructureRecord[]): P
 export function assertStructureReleasable(release: readonly ReleaseIssue[], structure: readonly BomCheckItem[]): void {
   if (structure.length === 0) return
   const issues = [...(release.length > 0 ? (releaseBlocked(release).issues ?? []) : []), ...structureRefusalIssues(structure)]
-  throw new DomainError('invalid_state', `The BOM is not ready to release: ${issues.length} problem(s) to fix first.`, issues)
+  throw new DomainError('invalid_state', `The BOM is not ready to release: ${issues.length} problem(s) to fix first.`, issues, { en: `The BOM is not ready to release: ${issues.length} problem(s) to fix first.`, it: `La distinta non è ancora pronta per il rilascio: prima ci sono ${issues.length} cose da sistemare.` })
 }
 
 /** The revision as the check reads it (a read with the caller's client). */

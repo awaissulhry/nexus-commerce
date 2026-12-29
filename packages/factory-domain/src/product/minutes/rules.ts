@@ -1,5 +1,5 @@
 import type { Decimal } from 'decimal.js'
-import type { Issue } from '../../core/errors'
+import { type BothWords, saidOf, inWords, type Issue } from '../../core/errors'
 import { fitsDecimal } from '../../core/money'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { MINUTES_INPUT_SCALE, MINUTES_PRECISION, MINUTES_SCALE, minutesOf } from '../routing/operations'
@@ -101,7 +101,7 @@ export function minutesFromAllowances(input: Allowances, at = ''): MinutesOutcom
   const path = (field: string) => (at === '' ? field : `${at}/${field}`)
   const issues: Issue[] = []
   const basic = minutesOf(input.basicMinutes)
-  if (!basic.ok) issues.push({ path: path('basicMinutes'), message: basic.message })
+  if (!basic.ok) issues.push({ path: path('basicMinutes'), ...saidOf(basic) })
   for (const field of ALLOWANCES) {
     const problem = allowanceProblem(input[field])
     if (problem) issues.push({ path: path(field), message: problem })
@@ -110,7 +110,7 @@ export function minutesFromAllowances(input: Allowances, at = ''): MinutesOutcom
   const normalised = { basicMinutes: basic.minutes, personalPct: decimalText(input.personalPct), fatiguePct: decimalText(input.fatiguePct), delayPct: decimalText(input.delayPct) }
   const standardMinutes = smvOf(normalised)
   if (!fitsDecimal(standardMinutes, MINUTES_PRECISION, MINUTES_SCALE)) {
-    return { ok: false, issues: [{ path: path('basicMinutes'), message: `The SMV would be ${standardMinutes}: at most ${MINUTES_PRECISION - MINUTES_SCALE} digits before the point.` }] }
+    return { ok: false, issues: [{ path: path('basicMinutes'), ...inWords(`The SMV would be ${standardMinutes}: at most ${MINUTES_PRECISION - MINUTES_SCALE} digits before the point.`, `I minuti standard sarebbero ${standardMinutes}: al massimo ${MINUTES_PRECISION - MINUTES_SCALE} cifre prima della virgola.`) }] }
   }
   return { ok: true, minutes: { ...normalised, standardMinutes } }
 }
@@ -214,16 +214,16 @@ export function planProposal(input: ProposalInput, today: BusinessDate, versions
   const issues: Issue[] = []
   const minutes = minutesFromAllowances(input)
   if (!minutes.ok) issues.push(...minutes.issues)
-  if (!(TIME_SOURCES as readonly string[]).includes(input.source)) issues.push({ path: 'source', message: `Expected one of ${TIME_SOURCES.join(', ')}.` })
+  if (!(TIME_SOURCES as readonly string[]).includes(input.source)) issues.push({ path: 'source', ...inWords(`Expected one of ${TIME_SOURCES.join(', ')}.`, `Scegli uno di questi: ${TIME_SOURCES.join(', ')}.`) })
   const reason = input.reason.trim()
-  if (reason === '') issues.push({ path: 'reason', message: 'Say why the SMV changes.' })
-  else if (reason.length > MAX_REASON) issues.push({ path: 'reason', message: `At most ${MAX_REASON} characters.` })
-  if (!isBusinessDate(input.effectiveFrom)) issues.push({ path: 'effectiveFrom', message: 'Expected a day as YYYY-MM-DD.' })
-  else if (input.effectiveFrom < today) issues.push({ path: 'effectiveFrom', message: `A new SMV applies from today (${today}) or a later day.` })
+  if (reason === '') issues.push({ path: 'reason', ...inWords('Say why the SMV changes.', 'Scrivi perché i minuti standard cambiano.') })
+  else if (reason.length > MAX_REASON) issues.push({ path: 'reason', ...inWords(`At most ${MAX_REASON} characters.`, `Al massimo ${MAX_REASON} caratteri.`) })
+  if (!isBusinessDate(input.effectiveFrom)) issues.push({ path: 'effectiveFrom', ...inWords('Expected a day as YYYY-MM-DD.', 'Qui va un giorno.') })
+  else if (input.effectiveFrom < today) issues.push({ path: 'effectiveFrom', ...inWords(`A new SMV applies from today (${today}) or a later day.`, 'I minuti nuovi valgono da oggi o da un giorno dopo.') })
   else {
     const last = latest(versions.filter((version) => version.status === 'APPROVED'))
     if (last && input.effectiveFrom < last.effectiveFrom) {
-      issues.push({ path: 'effectiveFrom', message: `Version ${last.number} is approved from ${last.effectiveFrom}: a new version applies from that day or later.` })
+      issues.push({ path: 'effectiveFrom', ...inWords(`Version ${last.number} is approved from ${last.effectiveFrom}: a new version applies from that day or later.`, `La versione ${last.number} vale dal ${last.effectiveFrom.split('-').reverse().join('/')}: una versione nuova vale da quel giorno o dopo.`) })
     }
   }
   if (issues.length > 0 || !minutes.ok) return { ok: false, issues }
@@ -235,6 +235,7 @@ export type DecisionRefusalCode = (typeof DECISION_REFUSALS)[number]
 export interface DecisionRefusal {
   readonly code: DecisionRefusalCode
   readonly message: string
+  readonly words?: BothWords | undefined
 }
 
 const STATUS_WORDS: Readonly<Record<TimeVersionStatus, string>> = { PROPOSED: 'waiting for approval', APPROVED: 'approved', REJECTED: 'rejected', SUPERSEDED: 'superseded' }
@@ -244,12 +245,12 @@ const STATUS_WORDS: Readonly<Record<TimeVersionStatus, string>> = { PROPOSED: 'w
  * eyes), and an approval keeps the order of first days (another version approved since from a later day: propose again).
  */
 export function decisionRefusal(version: VersionFacts, deciderId: string, decision: 'APPROVE' | 'REJECT', versions: readonly VersionFacts[]): DecisionRefusal | null {
-  if (version.status !== 'PROPOSED') return { code: 'NOT_WAITING', message: `SMV version ${version.number} is ${STATUS_WORDS[version.status]}: it waits for no decision.` }
-  if (version.proposedById === deciderId) return { code: 'OWN_PROPOSAL', message: `You proposed SMV version ${version.number}: another person ${decision === 'APPROVE' ? 'approves' : 'rejects'} it (four eyes).` }
+  if (version.status !== 'PROPOSED') return { code: 'NOT_WAITING', ...inWords(`SMV version ${version.number} is ${STATUS_WORDS[version.status]}: it waits for no decision.`, `La versione ${version.number} dei minuti non aspetta una decisione.`) }
+  if (version.proposedById === deciderId) return { code: 'OWN_PROPOSAL', ...inWords(`You proposed SMV version ${version.number}: another person ${decision === 'APPROVE' ? 'approves' : 'rejects'} it (four eyes).`, `La versione ${version.number} dei minuti l’hai proposta tu: la ${decision === 'APPROVE' ? 'approva' : 'rifiuta'} un’altra persona.`) }
   if (decision === 'APPROVE') {
     const last = latest(versions.filter((other) => other.id !== version.id && other.status === 'APPROVED'))
     if (last && version.effectiveFrom < last.effectiveFrom) {
-      return { code: 'OUT_OF_ORDER', message: `Version ${last.number} is approved from ${last.effectiveFrom}, after this one's ${version.effectiveFrom}: reject it and propose it again from that day or later.` }
+      return { code: 'OUT_OF_ORDER', ...inWords(`Version ${last.number} is approved from ${last.effectiveFrom}, after this one's ${version.effectiveFrom}: reject it and propose it again from that day or later.`, `La versione ${last.number} vale dal ${last.effectiveFrom.split('-').reverse().join('/')}, dopo questa: rifiutala e proponila di nuovo da quel giorno o dopo.`) }
     }
   }
   return null
@@ -258,8 +259,8 @@ export function decisionRefusal(version: VersionFacts, deciderId: string, decisi
 /** A rejection says why. */
 export function rejectionProblems(note: string | null | undefined): Issue[] {
   const text = note?.trim() ?? ''
-  if (text === '') return [{ path: 'note', message: 'Say why the proposal is rejected.' }]
-  return text.length > MAX_REASON ? [{ path: 'note', message: `At most ${MAX_REASON} characters.` }] : []
+  if (text === '') return [{ path: 'note', ...inWords('Say why the proposal is rejected.', 'Scrivi perché la proposta è rifiutata.') }]
+  return text.length > MAX_REASON ? [{ path: 'note', ...inWords(`At most ${MAX_REASON} characters.`, `Al massimo ${MAX_REASON} caratteri.`) }] : []
 }
 
 /**
@@ -299,7 +300,7 @@ export function typedStepRefusal(seq: number, step: { readonly basicMinutes: str
 }
 
 /** Set-up, wait and move minutes per work order (PRD-126): empty, or from 0, rounded half up to 3 decimals once. */
-export function sideMinutesOf(value: string): { readonly ok: true; readonly minutes: string } | { readonly ok: false; readonly message: string } {
+export function sideMinutesOf(value: string): { readonly ok: true; readonly minutes: string } | { readonly ok: false; readonly message: string; readonly words?: BothWords | undefined } {
   if (!PLAIN.test(value) || !fitsDecimal(value, MINUTES_PRECISION - MINUTES_SCALE + MINUTES_INPUT_SCALE, MINUTES_INPUT_SCALE)) {
     return { ok: false, message: `Expected minutes from 0 with at most ${MINUTES_PRECISION - MINUTES_SCALE} digits and ${MINUTES_INPUT_SCALE} decimals.` }
   }
@@ -320,25 +321,25 @@ export const MAX_SIZE_TIMES = 60
  * not 0 (rounded half up to 3 decimals); the step in that size stays above 0. Answers them normalised, in range order.
  */
 export function planSizeTimes(entries: readonly SizeTime[], styleSizes: readonly string[], stepMinutes: string, at = 'sizeTimes'): { readonly ok: true; readonly sizeTimes: SizeTime[] } | { readonly ok: false; readonly issues: Issue[] } {
-  if (entries.length > MAX_SIZE_TIMES) return { ok: false, issues: [{ path: at, message: `At most ${MAX_SIZE_TIMES} sizes.` }] }
+  if (entries.length > MAX_SIZE_TIMES) return { ok: false, issues: [{ path: at, ...inWords(`At most ${MAX_SIZE_TIMES} sizes.`, `Al massimo ${MAX_SIZE_TIMES} taglie.`) }] }
   const issues: Issue[] = []
   const seen = new Set<string>()
   const planned: SizeTime[] = []
   entries.forEach((entry, index) => {
     const path = `${at}/${index}`
     const size = entry.size.trim()
-    if (!styleSizes.includes(size)) issues.push({ path: `${path}/size`, message: `Size ${sizeShown(size)} is not in the style's range (${sizeShown(styleSizes.join(', '))}).` })
-    else if (seen.has(size)) issues.push({ path: `${path}/size`, message: `Size ${sizeShown(size)} is named twice.` })
+    if (!styleSizes.includes(size)) issues.push({ path: `${path}/size`, ...inWords(`Size ${sizeShown(size)} is not in the style's range (${sizeShown(styleSizes.join(', '))}).`, `La taglia ${sizeShown(size)} non è tra quelle del modello (${sizeShown(styleSizes.join(', '))}).`) })
+    else if (seen.has(size)) issues.push({ path: `${path}/size`, ...inWords(`Size ${sizeShown(size)} is named twice.`, `La taglia ${sizeShown(size)} c’è due volte.`) })
     seen.add(size)
     if (!SIGNED.test(entry.extraMinutes) || !fitsDecimal(entry.extraMinutes.replace(/^-/, ''), MINUTES_PRECISION - MINUTES_SCALE + MINUTES_INPUT_SCALE, MINUTES_INPUT_SCALE)) {
-      issues.push({ path: `${path}/extraMinutes`, message: `Expected minutes (a minus for less) with at most ${MINUTES_PRECISION - MINUTES_SCALE} digits and ${MINUTES_INPUT_SCALE} decimals.` })
+      issues.push({ path: `${path}/extraMinutes`, ...inWords(`Expected minutes (a minus for less) with at most ${MINUTES_PRECISION - MINUTES_SCALE} digits and ${MINUTES_INPUT_SCALE} decimals.`, `Qui vanno dei minuti (con il meno se sono di meno), con al massimo ${MINUTES_PRECISION - MINUTES_SCALE} cifre e ${MINUTES_INPUT_SCALE} decimali.`) })
       return
     }
     const extra = roundTo(entry.extraMinutes, minutesRound)
-    if (extra.isZero()) issues.push({ path: `${path}/extraMinutes`, message: 'Extra minutes are not 0 (leave the size out: it takes the step\'s minutes).' })
-    else if (!fitsDecimal(decimalText(extra.abs()), MINUTES_PRECISION, MINUTES_SCALE)) issues.push({ path: `${path}/extraMinutes`, message: `At most ${MINUTES_PRECISION - MINUTES_SCALE} digits before the point.` })
+    if (extra.isZero()) issues.push({ path: `${path}/extraMinutes`, ...inWords('Extra minutes are not 0 (leave the size out: it takes the step\'s minutes).', 'I minuti in più non sono 0: togli la taglia, e prende i minuti della fase.') })
+    else if (!fitsDecimal(decimalText(extra.abs()), MINUTES_PRECISION, MINUTES_SCALE)) issues.push({ path: `${path}/extraMinutes`, ...inWords(`At most ${MINUTES_PRECISION - MINUTES_SCALE} digits before the point.`, `Al massimo ${MINUTES_PRECISION - MINUTES_SCALE} cifre prima della virgola.`) })
     else if (decimalOf(stepMinutes).plus(extra).lte(0)) {
-      issues.push({ path: `${path}/extraMinutes`, message: `Size ${sizeShown(size)} would take ${decimalText(decimalOf(stepMinutes).plus(extra))} minutes: a size takes more than 0 (the step takes ${decimalText(stepMinutes)}).` })
+      issues.push({ path: `${path}/extraMinutes`, ...inWords(`Size ${sizeShown(size)} would take ${decimalText(decimalOf(stepMinutes).plus(extra))} minutes: a size takes more than 0 (the step takes ${decimalText(stepMinutes)}).`, `La taglia ${sizeShown(size)} prenderebbe ${decimalText(decimalOf(stepMinutes).plus(extra))} minuti: una taglia ne prende più di 0 (la fase ne prende ${decimalText(stepMinutes)}).`) })
     } else planned.push({ size, extraMinutes: decimalText(extra) })
   })
   if (issues.length > 0) return { ok: false, issues }

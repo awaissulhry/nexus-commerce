@@ -77,7 +77,7 @@ const barWhere = (actor: Actor, term: string | undefined): Prisma.MeasurementTem
 export async function listTemplates(caller: CommandCaller, query: TemplatesQuery): Promise<{ templates: TemplateListView[]; more: boolean }> {
   const context = contextOf(caller)
   const actor = actorOf(context)
-  if (query.companyId !== undefined && !can(actor, PRODUCT_STYLES_VIEW, { companyId: query.companyId })) throw new NotFoundError('Company not found.')
+  if (query.companyId !== undefined && !can(actor, PRODUCT_STYLES_VIEW, { companyId: query.companyId })) throw new NotFoundError('Company not found.', 'Questa società non si trova.')
   const where: Prisma.MeasurementTemplateWhereInput = {
     AND: [
       scopeWhere(actor, PRODUCT_STYLES_VIEW, { company: { field: 'companyId', nullable: true } }) as Prisma.MeasurementTemplateWhereInput,

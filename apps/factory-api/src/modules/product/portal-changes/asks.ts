@@ -48,13 +48,13 @@ interface Reach {
 
 /** The product as this customer's catalogue offers it today (else 404), whose company numbers the ask, and whether it is their own design. */
 async function reachOf(app: FastifyInstance, reader: PortalReader, styleId: string): Promise<Reach> {
-  if (!isUuid(styleId)) throw new NotFoundError('Style not found.')
+  if (!isUuid(styleId)) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   const day = businessDate(appClock(app).now())
   return reader.inTenant(async (db) => {
     const catalogue = await readCatalogue(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, day, styleIds: [styleId] })
-    if (!catalogue.styles.has(styleId)) throw new NotFoundError('Style not found.')
+    if (!catalogue.styles.has(styleId)) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
     const style = await db.style.findUnique({ where: { id: styleId }, select: { companyId: true, brandPartyId: true } })
-    if (!style) throw new NotFoundError('Style not found.')
+    if (!style) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
     return { companyId: style.companyId ?? reader.session.company.id, ownDesign: style.brandPartyId === reader.session.partyId }
   })
 }

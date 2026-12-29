@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { CellValue } from '@nexus/factory-domain/imports/cells'
 import type { ExistingRecord, RowIssue, RowValues } from '@nexus/factory-domain/imports/importer'
@@ -96,7 +96,7 @@ const COLUMN_OF: Readonly<Record<string, string>> = { agencyPartyId: 'agency', h
 const issueOf = (issue: Issue): RowIssue => {
   const field = issue.path.split('/').at(-1) ?? ''
   const column = COLUMN_OF[field] ?? (Object.hasOwn(employeesImporter.columns, field) ? field : undefined)
-  return column ? { column, message: issue.message } : { message: issue.message }
+  return column ? { column, ...saidOf(issue) } : saidOf(issue)
 }
 
 async function resolve(client: CommandTx, key: Readonly<Record<string, CellValue>>, values: RowValues, scope: ImportScope, facts: Facts, actor: Actor | null): Promise<Resolution> {

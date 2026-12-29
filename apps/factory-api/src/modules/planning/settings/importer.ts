@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { CellValue } from '@nexus/factory-domain/imports/cells'
@@ -83,7 +83,7 @@ function importedOf(row: ItemPlanningRow): ImportedItemParameters {
 function rowIssue(issue: Issue): RowIssue {
   const field = issue.path.split('/').at(-1) ?? ''
   const column = field === 'supplierId' ? 'supplier' : field === 'makeSiteId' ? 'makeSite' : Object.hasOwn(itemParametersImporter.columns, field) ? field : undefined
-  return column ? { column, message: issue.message } : { message: issue.message }
+  return column ? { column, ...saidOf(issue) } : saidOf(issue)
 }
 
 /** A row resolved against the database: its site, item and colour, the stored row (or null) and the values it stores. */

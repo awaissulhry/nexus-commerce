@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { englishOnly, withItalian } from './check-refusals-both.mjs'
+import { carried, englishOnly, withItalian } from './check-refusals-both.mjs'
 
 const FILE = 'apps/factory-api/src/modules/made-up/act.ts'
 const kinds = (text) => englishOnly(FILE, text).map((one) => one.kind)
@@ -12,6 +12,7 @@ test('finds a refusal with one language, in each of its forms', () => {
   assert.deepEqual(kinds("throw new MadeUpRefusedError('CLOSED', 'It is closed.')"), ['own'])
   assert.deepEqual(kinds("refuse('It is closed.')"), ['helper'])
   assert.deepEqual(kinds("const issue = { path: 'x', message: refusal.message }"), ['handed on'])
+  assert.deepEqual(kinds("throw new ConflictError(refusal.message)"), ['handed on'])
   assert.deepEqual(kinds("throw new ForbiddenError(all ? 'Only for all.' : undefined)"), ['error'])
   assert.deepEqual(kinds("const row = { column: 'size', message: 'No such size.' }"), ['issue'])
   assert.deepEqual(kinds("const stop = { code: 'CLOSED', message: open ? 'It is open.' : 'It is closed.' }"), ['issue'])
@@ -23,6 +24,15 @@ test('leaves alone what has both, a word for a programmer, and an issue without 
   assert.deepEqual(kinds("throw new Error('Never happens here.')"), [])
   assert.deepEqual(kinds("const issue = { path: 'x', message: 'Required.' }"), [])
   assert.deepEqual(kinds("throw invalid('option effect', problems)"), [])
+  assert.deepEqual(kinds("const issue = { path: issue.path.join('/'), message: issue.message }"), [])
+  assert.deepEqual(kinds("throw new ConflictError(error.message)"), [])
+})
+
+test('hands both languages on', () => {
+  const carry = (text) => carried(FILE, `import { ConflictError } from '@nexus/factory-domain/core/errors'\n${text}`).text.split('\n')
+  assert.deepEqual(carry('const list = issues.map((issue) => ({ path: `body/${issue.path}`, message: issue.message }))'), ["import { saidOf, ConflictError } from '@nexus/factory-domain/core/errors'", 'const list = issues.map((issue) => ({ path: `body/${issue.path}`, ...saidOf(issue) }))'])
+  assert.equal(carry('const row = column ? { column, message: issue.message } : { message: issue.message }')[1], 'const row = column ? { column, ...saidOf(issue) } : saidOf(issue)')
+  assert.equal(carry('throw new ConflictError(refusal.message)')[1], 'throw new ConflictError(refusal.message, saidOf(refusal).words?.it)')
 })
 
 test('puts the Italian in where it belongs, and asks for inWords once', () => {

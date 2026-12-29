@@ -84,7 +84,7 @@ export interface StyleEditRule {
 /** The style's state, its open draft and the rule in force (a read, or inside a command after the style's lock). */
 export async function editRuleOf(db: Reader, styleId: string): Promise<StyleEditRule> {
   const style = await db.style.findUnique({ where: { id: styleId }, select: { id: true, tenantId: true, companyId: true, code: true, lifecycle: true } })
-  if (!style) throw new NotFoundError('Style not found.')
+  if (!style) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   const draft = await db.styleRevision.findFirst({ where: { styleId, status: 'DRAFT' }, select: { id: true, revision: true }, orderBy: { revision: 'desc' } })
   const rows = await ruleRows(db, style.tenantId, style.companyId)
   const { rule, source } = editRuleFor(style.lifecycle, rows.company, rows.tenant)

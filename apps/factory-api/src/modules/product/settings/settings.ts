@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCT_SETTINGS_MANAGE } from '@nexus/factory-domain/product/lifecycle/permissions'
 import { EDIT_RULE_COLUMNS, editRuleFor, STYLE_LIFECYCLES, type EditRuleRow } from '@nexus/factory-domain/product/lifecycle/rules'
@@ -100,7 +100,7 @@ function settingsViewOf(companyId: string | null, own: SettingsRow | null, tenan
 
 function tenantOf(caller: CommandCaller): string {
   const context = contextOf(caller)
-  if (context.audience === 'platform') throw new NotFoundError('No settings here.')
+  if (context.audience === 'platform') throw new NotFoundError('No settings here.', 'Qui non ci sono impostazioni.')
   return context.tenantId
 }
 
@@ -109,7 +109,7 @@ async function companyFor(caller: CommandCaller, companyId: string | null): Prom
   if (companyId === null) return
   const context = contextOf(caller)
   const company = await caller.withClient((client) => client.company.findUnique({ where: { id: companyId }, select: { id: true } }))
-  if (!company || !can(actorOf(context), PRODUCT_STYLES_VIEW, { companyId })) throw new NotFoundError('Company not found.')
+  if (!company || !can(actorOf(context), PRODUCT_STYLES_VIEW, { companyId })) throw new NotFoundError('Company not found.', 'Questa società non si trova.')
 }
 
 /** GET /product/settings[?companyId] */
@@ -146,10 +146,10 @@ export async function updateSettings(caller: CommandCaller, body: UpdateSettings
   const rowId = companyId ?? tenantId
   const data = columnsOf(body)
   const fields = Object.keys(data)
-  if (fields.length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Send an edit rule or a tolerance to change.' }])
+  if (fields.length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', ...inWords('Send an edit rule or a tolerance to change.', 'Scrivi una regola di modifica o una tolleranza da cambiare.') }], 'Non c’è niente da cambiare.')
   const existing = await caller.withClient((client) => client.productSettings.findUnique({ where: { id: rowId }, select: { version: true } }))
-  if (existing && body.version === undefined) throw new ValidationError('The settings exist: send the version you read.', [{ path: 'body/version', message: 'Send the version you read.' }])
-  if (!existing && body.version !== undefined) throw new ConflictError('These settings were removed or never made: load them again.')
+  if (existing && body.version === undefined) throw new ValidationError('The settings exist: send the version you read.', [{ path: 'body/version', ...inWords('Send the version you read.', 'Rileggi la pagina, poi salva di nuovo.') }], 'Queste impostazioni ci sono già: rileggile, poi cambiale.')
+  if (!existing && body.version !== undefined) throw new ConflictError('These settings were removed or never made: load them again.', 'Queste impostazioni non ci sono, o sono state tolte: rileggile.')
 
   const { result } = await command(
     caller,
@@ -157,12 +157,12 @@ export async function updateSettings(caller: CommandCaller, body: UpdateSettings
     async (tools) => {
       const { tx, now } = tools
       const before = await tx.productSettings.findUnique({ where: { id: rowId }, select: SETTINGS_SELECT })
-      if (!before && existing) throw new ConflictError('These settings were removed: load them again.')
+      if (!before && existing) throw new ConflictError('These settings were removed: load them again.', 'Queste impostazioni sono state tolte: rileggile.')
       // The tolerance as it will be (what the change leaves out stays), checked as the database will.
       const rule = (data.consumptionTolerance !== undefined ? data.consumptionTolerance : (before?.consumptionTolerance ?? null)) as ToleranceRow['consumptionTolerance']
       const percent = data.consumptionTolerancePct !== undefined ? (data.consumptionTolerancePct as string | null) : (before?.consumptionTolerancePct?.toString() ?? null)
       const problems = toleranceProblems({ rule, percent, byKind: body.consumptionToleranceByKind === undefined ? null : (body.consumptionToleranceByKind ?? null) })
-      if (problems.length > 0) throw new ValidationError('The tolerance is not valid.', problems)
+      if (problems.length > 0) throw new ValidationError('The tolerance is not valid.', problems, 'La tolleranza così non va bene.')
       // A JSON column is cleared in SQL (Prisma takes no plain null for it), as W1 clears a style's names.
       const { consumptionToleranceByKind: byKind, ...columns } = data
       const written = { ...columns, ...(byKind === null || byKind === undefined ? {} : { consumptionToleranceByKind: byKind }) }
@@ -187,7 +187,7 @@ export async function updateSettings(caller: CommandCaller, body: UpdateSettings
       return settingsViewOf(companyId, rows.own, rows.tenant, true, await changedByOf(tx, rows.own?.updatedById ?? null) /* B-W2b-283 */)
     },
   ).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError('These settings were made at the same time by someone else: load them again.')
+    if (isUniqueViolation(error)) throw new ConflictError('These settings were made at the same time by someone else: load them again.', 'Qualcun altro ha fatto queste impostazioni nello stesso momento: rileggile.')
     throw error
   })
   return result

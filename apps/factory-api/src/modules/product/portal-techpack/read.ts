@@ -30,7 +30,7 @@ export async function catalogueTechPacks(app: FastifyInstance, request: FastifyR
   const reader = portalReader(app, request)
   const companyId = reader.session.company.id
   const partyId = reader.session.partyId
-  const notFound = () => new NotFoundError('Product not found.')
+  const notFound = () => new NotFoundError('Product not found.', 'Il prodotto non si trova.')
   if (!isUuid(styleId)) throw notFound()
   return reader.inTenant(async (client) => {
     const style = await client.style.findUnique({ where: { id: styleId }, select: { id: true, brandPartyId: true, companyId: true } })
@@ -69,7 +69,7 @@ export async function catalogueTechPacks(app: FastifyInstance, request: FastifyR
 
 export async function downloadCatalogueTechPack(app: FastifyInstance, request: FastifyRequest, styleId: string, documentId: string, body: { readonly mode: 'download' | 'preview' }, idempotencyKey: string | undefined) {
   const reader = portalReader(app, request)
-  const notFound = () => new NotFoundError('Tech pack not found.')
+  const notFound = () => new NotFoundError('Tech pack not found.', 'La scheda tecnica non si trova.')
   if (!isUuid(styleId) || !isUuid(documentId)) throw notFound()
   // A PDF of THIS style only; openTechPack then checks the rest (the BRAND layout, the company, the party's own style).
   const ofStyle = await reader.inTenant(async (client) => {

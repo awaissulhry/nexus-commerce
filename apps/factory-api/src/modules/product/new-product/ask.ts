@@ -47,6 +47,6 @@ export async function askInTheSamePress(caller: CommandCaller, styleId: string, 
 export async function askAboutProduct(caller: CommandCaller, styleId: string, body: ProductAsk, idempotencyKey?: string) {
   const style = await readStyle(caller, styleId)
   const companyId = style.companyId ?? (await caller.withClient((db) => db.company.findFirst({ orderBy: { code: 'asc' }, select: { id: true } })))?.id ?? null
-  if (companyId === null) throw new NotFoundError('Company not found.')
+  if (companyId === null) throw new NotFoundError('Company not found.', 'Questa società non si trova.')
   return askHolder(caller, { ...ASK[body.what], first: [], scope: { companyId, siteId: null, partyId: style.brandPartyId }, record: { type: 'Style', id: style.id }, title: body.title }, idempotencyKey)
 }

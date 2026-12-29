@@ -1,4 +1,4 @@
-import { inWords } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { RowIssue } from '@nexus/factory-domain/imports/importer'
 import { breaksOf as breaksOfCell, surchargesOf, surchargesRecordValues, versionRecordValues, type PriceRecordValues, type SurchargeText } from '@nexus/factory-domain/sales/pricing-depth/importer'
@@ -64,7 +64,7 @@ export function versionRowIssues(values: Readonly<Record<string, unknown>>): Row
   const issues: RowIssue[] = []
   if (typeof values.breaks === 'string') {
     const rows = breaksOfCell(values.breaks).map((row) => ({ ...row, entryId: null }))
-    if (rows.length > 0) for (const issue of breakProblems(rows, new Map())) issues.push({ column: 'breaks', message: issue.message })
+    if (rows.length > 0) for (const issue of breakProblems(rows, new Map())) issues.push({ column: 'breaks', ...saidOf(issue) })
   }
   if (typeof values.sizeSurcharges === 'string') issues.push(...surchargeIssues(values.sizeSurcharges, null))
   return issues
@@ -74,7 +74,7 @@ export function versionRowIssues(values: Readonly<Record<string, unknown>>): Row
 export function surchargeIssues(text: string, style: { readonly code: string; readonly sizes: readonly string[] } | null): RowIssue[] {
   const rows = surchargesOf(text).map((row) => ({ styleId: style ? 'style' : null, size: row.size, amount: row.amount, pct: row.pct }))
   if (rows.length === 0) return []
-  const issues: RowIssue[] = surchargeProblems(rows, false).map((issue) => ({ column: 'sizeSurcharges', message: issue.message }))
+  const issues: RowIssue[] = surchargeProblems(rows, false).map((issue) => ({ column: 'sizeSurcharges', ...saidOf(issue) }))
   if (style && style.sizes.length > 0) {
     const other = rows.map((row) => sizeCodeOf(row.size)).filter((size) => !style.sizes.includes(size))
     if (other.length > 0) issues.push({ column: 'sizeSurcharges', ...inWords(`${other.join(', ')} ${other.length === 1 ? 'is not a size' : 'are not sizes'} of ${style.code} (${sizeShown(style.sizes.join(', '))}).`, `${other.join(', ')}: ${other.length === 1 ? 'non è una taglia' : 'non sono taglie'} di ${style.code} (${sizeShown(style.sizes.join(', '))}).`) })
