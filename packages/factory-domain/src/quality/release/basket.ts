@@ -25,6 +25,13 @@ export interface ReleaseWait {
   readonly fix: string
 }
 
+/** What a wait says and what to do about it, in Italian, where it is known. */
+export function waitInItalian(wait: Pick<ReleaseWait, 'message' | 'fix'>): { readonly messageIt?: string; readonly fixIt?: string } {
+  const messageIt = bothOf(wait.message)?.it
+  const fixIt = bothOf(wait.fix)?.it
+  return { ...(messageIt ? { messageIt } : {}), ...(fixIt ? { fixIt } : {}) }
+}
+
 /** The right of the person who can clear it: the paper's keeper, or whoever may release. */
 const CLEARED_BY: Readonly<Partial<Record<ReleaseWait['code'], Permission>>> = Object.freeze({
   DOCUMENTS: 'compliance.declarations.manage' satisfies Permission,

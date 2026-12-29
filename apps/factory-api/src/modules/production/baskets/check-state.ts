@@ -1,12 +1,12 @@
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
-import { isDomainError } from '@nexus/factory-domain/core/errors'
+import { isDomainError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import { standingScans } from '@nexus/factory-domain/production/scans/rules'
 import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
 import { passStepOf } from '@nexus/factory-domain/quality/final/tiles'
 import type { LabelRefusal } from '@nexus/factory-domain/production/serials/rules'
-import { clearedBy, garmentsAtCheck, isPaperWait, labelsMissing, labelStillToPrint, releaseWaits, releaseWaitsAhead, waitPassedBy, type LabelWait, type ReleaseWait } from '@nexus/factory-domain/quality/release/basket'
+import { clearedBy, garmentsAtCheck, isPaperWait, labelsMissing, labelStillToPrint, releaseWaits, releaseWaitsAhead, waitPassedBy, type LabelWait, type ReleaseWait, waitInItalian } from '@nexus/factory-domain/quality/release/basket'
 import { QUALITY_INSPECTIONS_OVERRIDE } from '@nexus/factory-domain/shipping/overrides/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
@@ -52,7 +52,7 @@ export async function garmentsNow(db: Reader, bundleId: string): Promise<number>
 /** What stops the release beside the final check itself: the open checks' waits, and the compliance gate's own refusal. */
 async function withCompliance(caller: CommandCaller, header: FinalHeader, cellId: string, gate: CellGate, open: readonly ReleaseWait[]): Promise<ReleaseWait[]> {
   const compliance = await finalReleaseGate(caller, gatedLabel(header), cellId, { certificateRefusal: gate.certificate.allowed ? null : gate.facts.certificate.words })
-  return [...open, ...(compliance.refusal ? [{ code: 'COMPLIANCE' as const, message: compliance.refusal.message, fix: 'Add what is missing (Rules and papers), then release the basket.' }] : [])]
+  return [...open, ...(compliance.refusal ? [{ code: 'COMPLIANCE' as const, message: compliance.refusal.message, fix: said('Add what is missing (Rules and papers), then release the basket.', 'Aggiungi quello che manca (Regole e documenti), poi rilascia il cesto.') }] : [])]
 }
 
 /** The people who can clear each of these, and whether this reader is one of them. */
@@ -89,6 +89,7 @@ type Wait = ReleaseWait & { readonly label?: LabelWait; readonly labelWhy?: Labe
 
 const waitViewOf = (context: Inspector, header: FinalHeader, gate: CellGate, wait: Wait, peopleOf: Awaited<ReturnType<typeof peopleFor>>) => ({
   ...wait,
+  ...waitInItalian(wait),
   paper: isPaperWait(wait.code),
   // Who may release says why it goes without a label; who makes a label is another question, and not theirs.
   ...(wait.code === 'LABELS' ? { people: [], toldAt: null } : peopleOf(wait.code)),

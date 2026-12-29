@@ -74,6 +74,9 @@ export const waitOut = output({
   code: z.enum([...RELEASE_CHECKS, 'COMPLIANCE']),
   message: z.string(),
   fix: z.string(),
+  /** Both in Italian, where they are known. */
+  messageIt: z.string().optional(),
+  fixIt: z.string().optional(),
   /** A paper is missing; else a second person, a label or a lot. */
   paper: z.boolean(),
   people: z.array(clearerOut),
