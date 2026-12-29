@@ -52,6 +52,8 @@ describe('"Customers and suppliers may send files", under the logins', () => {
   it('without a virus scanner that works there is nothing to allow, and a yes from before waits', () => {
     expect(said({ scanner: false })).toEqual(['plain', 'files.noScanner', null, null])
     expect(said({ scanner: false, allowed: true, since: NOW })).toEqual(['warn', 'files.waits', 'stop', { kind: 'outsideFiles', allowed: false }])
+    // The same when the disk of the server is nearly full.
+    expect(said({ room: false, allowed: true, since: NOW })).toEqual(['warn', 'files.noRoom', 'stop', { kind: 'outsideFiles', allowed: false }])
   })
 
   it('who is not the Owner reads it and has no button; who may not read it, and a practice machine, have no row', () => {

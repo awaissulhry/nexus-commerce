@@ -9,6 +9,7 @@ import { actorOf, requireContext, type OfficeContext } from '../../../core/conte
 import { readFactoryVariables } from '../../../env'
 import { holdsOwnerRole } from '../../auth/roles/assignments'
 import { outsideDoorsGuarded, outsideScannerWorks } from '../../files/multipart/outside'
+import { storeSpace } from '../../files/space'
 import type { SettingsFacts } from './contract'
 
 /**
@@ -26,6 +27,7 @@ export async function outsideFilesFacts(client: FactoryClient, context: OfficeCo
     allowed: row?.outsideFiles ?? false,
     since: row?.outsideFilesAt ? toUtcIso(row.outsideFilesAt) : null,
     scanner: outsideScannerWorks(),
+    room: (await storeSpace())?.state !== 'full',
     may: holds(actorOf(context), SECURITY_SETTINGS_MANAGE) && (await holdsOwnerRole(client, context.actorId, now)),
     record: context.tenantId,
   }

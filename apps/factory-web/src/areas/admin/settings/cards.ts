@@ -252,6 +252,7 @@ export function outsideFilesRow(more: CardFacts['more'], context: CardContext): 
   const { admin, at } = linksOf(context)
   const base = { id: 'outsideFiles', title: { key: 'files.title' }, ...at(outside.since ? admin(`/audit?${new URLSearchParams({ type: 'SecuritySettings', record: outside.record }).toString()}`) : undefined) }
   const press = (allowed: boolean): Pick<CardRow, 'action'> => (outside.may ? { action: { label: allowed ? 'allow' : 'stop', act: { kind: 'outsideFiles', allowed } } } : {})
+  if (outside.allowed && outside.scanner && !outside.room) return [{ ...base, state: 'warn', detail: said('files.noRoom'), ...press(false) }]
   if (outside.allowed) return [outside.scanner ? { ...base, state: 'ok', detail: outside.since ? said('files.yes', undefined, { since: outside.since }) : said('files.yesNow'), ...press(false) } : { ...base, state: 'warn', detail: said('files.waits'), ...press(false) }]
   if (!outside.scanner) return [{ ...base, state: 'plain', detail: said('files.noScanner') }]
   return [{ ...base, state: 'plain', detail: said(outside.may ? 'files.no' : 'files.noNotMine'), ...press(true) }]

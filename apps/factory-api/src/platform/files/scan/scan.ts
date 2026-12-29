@@ -9,7 +9,7 @@ import { tenantOf, viewOf } from '../files' // B-SA-002: tenantOf
 import type { FilesRuntime } from '../service'
 import { ScanNotFinishedError, ScannerUnavailableError, type ScanVerdict, type VirusScanner } from './port'
 import { turns } from '../opens'
-import { retryChange, verdictChange, waitsForScan, type ScanStatus } from './rules'
+import { retryChange, scansLater, verdictChange, waitsForScan, type ScanStatus } from './rules'
 import { supersedeEarlierVersions } from '../versions/supersede'
 import { fileLivePartyId } from '../record-scope' // B-SA-002
 
@@ -191,7 +191,7 @@ export async function scanFile(files: FilesRuntime, scanner: VirusScanner, calle
 
 async function scanRow(files: FilesRuntime, scanner: VirusScanner, caller: CommandCaller, asked: ScanRow, patience: ScanPatience): Promise<{ file: FileView; outcome: ScanOutcome }> {
   let row = asked
-  if (!waitsForScan(scanned(row))) return { file: viewOf(row), outcome: 'not_waiting' }
+  if (!waitsForScan(scanned(row)) && !scansLater(scanned(row))) return { file: viewOf(row), outcome: 'not_waiting' }
   if (row.scanStatus === 'FAILED') row = await retry(caller, row)
   if (row.scanStatus !== 'PENDING') return { file: viewOf(row), outcome: 'not_waiting' }
   let bytes: Buffer | null

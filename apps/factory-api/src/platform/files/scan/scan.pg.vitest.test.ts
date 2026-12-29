@@ -241,7 +241,11 @@ describe('with a scanner, an upload waits until the scan says clean', () => {
       expect((await upload(pdf('while it works'))).file).toMatchObject({ status: 'AVAILABLE', scanStatus: 'CLEAN' })
       scanner.down()
       await watch.look()
-      expect((await upload(pdf('ours'))).file).toMatchObject({ status: 'AVAILABLE', scanStatus: 'NOT_SCANNED' })
+      const ours = (await upload(pdf('ours'))).file
+      expect(ours).toMatchObject({ status: 'AVAILABLE', scanStatus: 'PENDING', quarantineReason: null })
+      expect([await downloadStatus('admin', ours.id), await events(ours.id)]).toEqual([200, ['file.available']])
+      const oursBad = (await upload(Buffer.from(`%PDF-1.7 ours ${EICAR}`))).file
+      expect(oursBad).toMatchObject({ status: 'AVAILABLE', scanStatus: 'PENDING' })
       const file = await fromOutside(pdf('theirs'))
       expect(file).toMatchObject({ status: 'QUARANTINED', scanStatus: 'PENDING', quarantineReason: 'scan_pending' })
       expect(await downloadStatus('admin', file.id)).toBe(409)
@@ -250,6 +254,11 @@ describe('with a scanner, an upload waits until the scan says clean', () => {
       scanner.up()
       const later = { now: () => new Date(Date.now() + 5 * 60_000) }
       await sweepPendingScans({ database, log: { info() {}, warn() {}, error() {} }, clock: later, scanner })
+      // What went in unscanned is scanned now: a good one stays as it is and nobody hears of it twice, a bad one is taken out of use.
+      expect((await call('admin', 'GET', `/files/${ours.id}`)).json().file).toMatchObject({ status: 'AVAILABLE', scanStatus: 'CLEAN' })
+      expect(await events(ours.id)).toEqual(['file.available'])
+      expect((await call('admin', 'GET', `/files/${oursBad.id}`)).json().file).toMatchObject({ status: 'QUARANTINED', scanStatus: 'INFECTED', quarantineReason: 'virus_found' })
+      expect(await downloadStatus('admin', oursBad.id)).toBe(409)
       expect((await call('admin', 'GET', `/files/${file.id}`)).json().file).toMatchObject({ status: 'AVAILABLE', scanStatus: 'CLEAN' })
       expect((await call('admin', 'GET', `/files/${virus.id}`)).json().file).toMatchObject({ status: 'QUARANTINED', scanStatus: 'INFECTED' })
     } finally {

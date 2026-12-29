@@ -32,9 +32,9 @@ export const settingsFacts = output({
   prints: output({ lastAt: instant().nullable(), failed: count() }).nullable(),
   /**
    * "Customers and suppliers may send files": the Owner's yes and since when, whether the virus scanner works now (without it these doors are shut, whatever
-   * the Owner said), `may`: this person is the Owner. `record`: the settings whose history it stands in. Null also where no door is guarded (a practice machine).
+   * the Owner said), `room`: the disk is not nearly full (the same), `may`: this person is the Owner. `record`: the settings whose history it stands in. Null also where no door is guarded (a practice machine).
    */
-  outsideFiles: output({ allowed: z.boolean(), since: instant().nullable(), scanner: z.boolean(), may: z.boolean(), record: id() }).nullable(),
+  outsideFiles: output({ allowed: z.boolean(), since: instant().nullable(), scanner: z.boolean(), room: z.boolean(), may: z.boolean(), record: id() }).nullable(),
 })
 export type SettingsFacts = z.infer<typeof settingsFacts>
 

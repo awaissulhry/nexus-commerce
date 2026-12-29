@@ -96,6 +96,7 @@
     "yes": "Sì, da {since}. Ogni file viene prima controllato. Un file pericoloso non vi arriva mai.",
     "yesNow": "Sì. Ogni file viene prima controllato. Un file pericoloso non vi arriva mai.",
     "waits": "Avete detto di sì, ma ora il controllo antivirus non funziona. Potranno mandare file di nuovo quando funziona.",
+    "noRoom": "Avete detto di sì, ma il disco del server è quasi pieno. Potranno mandare file di nuovo quando c’è più spazio.",
     "saidYes": "Ora clienti e fornitori possono mandare file.",
     "saidNo": "Clienti e fornitori non possono più mandare file."
   },

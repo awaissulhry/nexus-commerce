@@ -4,6 +4,7 @@ import { DomainError } from '@nexus/factory-domain/core/errors'
 import { requireContext } from '../../../core/context'
 import { readFactoryVariables } from '../../../env'
 import { systemCallerOf, tenantOf } from '../files'
+import { storeSpace } from '../space'
 import { processScanner } from '../scan/service'
 import { scannerTrusted } from '../scan/watch'
 
@@ -17,7 +18,7 @@ import { scannerTrusted } from '../scan/watch'
  * (B-W2b-171, -172, -182, -189, -192) call it too, for a single PUT or an upload in parts alike.
  *
  * And the Owner's own yes: SecuritySettings.outsideFiles, one press on the page Settings (platform/admin/settings/outside-files.ts), false until then.
- * Both must hold; the scanner shuts the doors by itself, only the Owner opens them.
+ * Both must hold; the scanner shuts the doors by itself, only the Owner opens them. A disk that is nearly full shuts them too (../space.ts).
  *
  * "Unshared until CLEAN" is held by the status: a portal or a link sees a file only once it is AVAILABLE
  * (files.ts readVisible and listFiles), and with a scanner a file becomes AVAILABLE only when its scan says CLEAN.
@@ -38,17 +39,18 @@ const CLOSED_WORDS = {
 const CLOSED_FOR_THE_OFFICE = {
   SCANNER: 'Uploads from outside are closed for now: the virus scanner is not running here yet. The customer sends the file to their contact.',
   OWNER: 'Uploads from outside are closed: the Owner allows them on the page Settings. The customer sends the file to their contact.',
+  SPACE: 'Uploads from outside are closed for now: the disk of the server is nearly full. The customer sends the file to their contact.',
 } as const
 
 /** Glitch hunt C5–C8: the issue a refused upload carries, so a screen says the gate in its own words (not "no connection"). */
 export const UPLOADS_CLOSED_ISSUE = 'refusal/UPLOADS_CLOSED'
 
-export type DoorShut = 'SCANNER' | 'OWNER'
+export type DoorShut = 'SCANNER' | 'OWNER' | 'SPACE'
 
 /** GOLIVE: every known environment but local and test is live (own-server too), so a new one starts closed. */
 export const outsideDoorsGuarded = (environment: string | undefined): boolean => environment !== undefined && environment !== 'local' && environment !== 'test'
 
-/** Why uploads from outside are closed: no scanner that works, or no yes of the Owner; null when they are open. */
+/** Why uploads from outside are closed: no scanner that works, or no yes of the Owner; null when they are open (the room on the disk is asked after it). */
 export function outsideDoorShut(environment: string | undefined, scanner: ScannerKind, allowed: boolean): DoorShut | null {
   if (!outsideDoorsGuarded(environment)) return null
   return scanner !== 'clamav' ? 'SCANNER' : allowed ? null : 'OWNER'
@@ -72,7 +74,9 @@ export type SettingsReader = { readonly securitySettings: Pick<FactoryClient['se
 async function shutNow(db: () => Promise<{ readonly outsideFiles: boolean } | null>, environment: string | undefined): Promise<DoorShut | null> {
   const scanner = scannerKind()
   // The Owner's yes is read only where it decides: on a guarded machine whose scanner works.
-  return outsideDoorShut(environment, scanner, true) ?? (outsideDoorShut(environment, scanner, false) && outsideDoorShut(environment, scanner, (await db())?.outsideFiles ?? false))
+  if (outsideDoorShut(environment, scanner, true)) return outsideDoorShut(environment, scanner, true)
+  if (!outsideDoorsGuarded(environment)) return null
+  return outsideDoorShut(environment, scanner, (await db())?.outsideFiles ?? false) ?? ((await storeSpace())?.state === 'full' ? 'SPACE' : null)
 }
 const yesOf = (db: SettingsReader) => db.securitySettings.findFirst({ select: { outsideFiles: true } })
 const wordsFor = (locale: string): string => (locale === 'it' ? CLOSED_WORDS.it : CLOSED_WORDS.en)

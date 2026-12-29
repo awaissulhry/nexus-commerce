@@ -150,7 +150,7 @@ export const BARE: SettingsFacts = {
   papers: [{ ...both[0]!, logo: false, look: false, may: true }],
   floorLanguages: ['it'],
   prints: { lastAt: null, failed: 0 },
-  outsideFiles: { allowed: false, since: null, scanner: false, may: true, record: 'seed-factory' },
+  outsideFiles: { allowed: false, since: null, scanner: false, room: true, may: true, record: 'seed-factory' },
 }
 /** A factory that works: two companies, the second one half set up. */
 export const RUNNING: SettingsFacts = {
@@ -161,7 +161,7 @@ export const RUNNING: SettingsFacts = {
   papers: both.map((company) => ({ ...company, logo: true, look: true, may: true })),
   floorLanguages: ['en', 'it', 'ur'],
   prints: { lastAt: NOW, failed: 0 },
-  outsideFiles: { allowed: false, since: null, scanner: true, may: true, record: 'seed-factory' },
+  outsideFiles: { allowed: false, since: null, scanner: true, room: true, may: true, record: 'seed-factory' },
 }
 const APEX = brand('p7', 'Seed Apex', [], { contact: { name: 'Lars Apex', email: 'lars@people.example.com', phone: null, language: 'en' } })
 const RACING = brand('p8', 'Seed Racing', [login({ id: 'u8', displayName: 'Bianca Buyer' }), login({ id: 'u9', displayName: 'Fred Finance', roleKey: 'customer-finance' })])

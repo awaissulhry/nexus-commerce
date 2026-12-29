@@ -7,7 +7,8 @@ import { LIVE_FILE_STATUS } from './live'
  * meanwhile, so many at once are counted one after the other:
  *
  *   a new one    those that stand there, and those announced a moment ago. One that was announced and never came gives its place back, or bad Wi-Fi would
- *                fill all places with nothing. The same announcement again (its Idempotency-Key) makes no new file and is not asked
+ *                fill all places with nothing. The same announcement again (its Idempotency-Key) makes no new file and is not asked. Behind a link without
+ *                a login it keeps its place until the nightly sweep has cleared it (./gone.ts): its bytes may have come, and nobody knows who sent them
  *   it arrives   those that stand there. Who announced more than there is room for, bit by bit, brings no more than fits
  */
 export interface Room {
@@ -19,6 +20,8 @@ export interface Room {
   readonly full: () => Error
   /** What was taken out or refused keeps its place: the limit is what somebody may send at all (a link), not what may stand there. */
   readonly forGood?: boolean
+  /** Whoever has the link may send: no login. Also true of a room `forGood`. */
+  readonly byLink?: boolean
 }
 
 /** An upload that was announced and has not come after this time will not come any more: its address lives for five minutes. */
@@ -30,7 +33,13 @@ const hold = (tx: CommandTx, room: Room) =>
 export async function askRoomForNew(tx: CommandTx, room: Room, now: Date): Promise<void> {
   await hold(tx, room)
   const there = await tx.storedFile.count({
-    where: { AND: [room.where, room.forGood ? {} : { status: LIVE_FILE_STATUS }, { OR: [{ status: { not: 'PENDING_UPLOAD' } }, { createdAt: { gte: new Date(now.getTime() - COMES_WITHIN_MS) } }] }] },
+    where: {
+      AND: [
+        room.where,
+        room.forGood ? {} : { status: LIVE_FILE_STATUS },
+        room.forGood || room.byLink ? {} : { OR: [{ status: { not: 'PENDING_UPLOAD' } }, { createdAt: { gte: new Date(now.getTime() - COMES_WITHIN_MS) } }] },
+      ],
+    },
   })
   if (there >= room.most) throw room.full()
 }

@@ -96,6 +96,7 @@
     "yes": "Yes, since {since}. Every file is looked at first. A bad file never reaches you.",
     "yesNow": "Yes. Every file is looked at first. A bad file never reaches you.",
     "waits": "You said yes, but the virus scanner does not work now. They can send files again when it works.",
+    "noRoom": "You said yes, but the disk of the server is nearly full. They can send files again when there is more room.",
     "saidYes": "Customers and suppliers may send files now.",
     "saidNo": "Customers and suppliers can send no more files."
   },

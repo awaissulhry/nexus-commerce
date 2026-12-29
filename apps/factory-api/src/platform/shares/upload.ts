@@ -1,11 +1,12 @@
 import type { FastifyRequest } from 'fastify'
 import { FILES_MANAGE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
 import type { CommandCaller } from '../../core/command'
 import { SYSTEM_ACTOR_ID, type SystemContext } from '../../core/context'
 import { completeUpload, requestUpload } from '../files/files'
+import type { Room } from '../files/room'
 import { assertOutsideUploadsOpen } from '../files/multipart/outside'
 import { isPageType, normaliseContentType, PAGE_TYPE_WORDS, type FileStatus } from '../files/rules' // B-TH-084: isPageType, PAGE_TYPE_WORDS
 import { processFiles } from '../files/service'
@@ -58,6 +59,16 @@ async function uploadingShare(request: FastifyRequest) {
 
 const fileOf = (file: { id: string; originalName: string; contentType: string; sizeBytes: number; status: FileStatus }) => ({ id: file.id, originalName: file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes, status: file.status })
 
+/** Files that were announced through links to this record and never came: their bytes may lie in the store until the nightly sweep. */
+const MAX_ON_THE_WAY = 20
+const onTheWay = (share: { readonly id: string; readonly recordType: string; readonly recordId: string; readonly partyId: string }): Room => ({
+  at: share.id,
+  where: { recordType: share.recordType, recordId: share.recordId, partyId: share.partyId, kind: 'ATTACHMENT', createdById: null, status: 'PENDING_UPLOAD' },
+  most: MAX_ON_THE_WAY,
+  byLink: true,
+  full: () => new InvalidStateError(`${MAX_ON_THE_WAY} files of this link never arrived here: try again tomorrow, or send yours to your contact.`),
+})
+
 /** POST /link/share/files. */
 export async function announceShareUpload(request: FastifyRequest, body: ShareUpload, idempotencyKey?: string) {
   // B-W2b-160 (FV1:02): an upload from outside waits for the virus scanner in a live environment (GATE-SPEND).
@@ -80,6 +91,7 @@ export async function announceShareUpload(request: FastifyRequest, body: ShareUp
     // B-TH-083: the tick files it as a measurement sheet.
     { companyId: share.companyId, recordType: share.recordType, recordId: share.recordId, kind: 'ATTACHMENT', originalName: body.originalName, contentType, sizeBytes: body.sizeBytes, sha256: body.sha256, visibility: ['OFFICE', 'LINK'], partyId: share.partyId, ...(body.measurementSheet ? { measurementSheet: true } : {}) },
     idempotencyKey,
+    { room: onTheWay(share) },
   )
   return { file: fileOf(answer.file), upload: answer.upload }
 }

@@ -71,7 +71,8 @@ export function processScanner(): VirusScanner | null {
 
 /**
  * The scanner this new upload waits for, or null: it goes in unscanned. Everything is scanned while the scanner works. While it does not, only what our own
- * people send goes in, as on a machine without one: a scanner that died must not stop the tablets and the office. Whatever is not surely theirs waits.
+ * people send goes in, as on a machine without one: a scanner that died must not stop the tablets and the office; it is scanned when the scanner is back
+ * (rules.ts SCANNED_LATER). Whatever is not surely theirs waits.
  */
 export function scannerForUpload(file: { readonly createdById?: string | null; readonly floorSiteId?: string | null }): VirusScanner | null {
   const ours = Boolean(file.createdById) || Boolean(file.floorSiteId)

@@ -71,6 +71,7 @@ const roomOf = (order: { readonly id: string; readonly partyId: string }): Room 
   at: order.id,
   where: { recordType: 'PurchaseOrder', recordId: order.id, kind: 'DOCUMENT', partyId: order.partyId, createdById: null },
   most: MAX_SUPPLIER_FILES,
+  byLink: true,
   full: () => new InvalidStateError(`This order holds ${MAX_SUPPLIER_FILES} of your documents already: send your answer, or reply to our e-mail.`),
 })
 

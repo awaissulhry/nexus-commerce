@@ -2,6 +2,7 @@ import type { FastifyRequest } from 'fastify'
 import { afterEach, describe, expect, it } from 'vitest'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { useScanner } from '../scan/service'
+import { spaceOf, useSpace } from '../space'
 import { assertOutsideUploadsOpen, outsideDoorShut, outsideUploadsWords, outsideUploadsWordsIn, UPLOADS_CLOSED_ISSUE, type SettingsReader } from './outside'
 import { largeMaxOf, largeUploadProblems, missingParts, partCountOf, partSizeOf, partsDoneOf, PART_SIZE_DEFAULT } from './rules'
 
@@ -41,7 +42,10 @@ describe('uploads from outside need a scanner that works, and the yes of the Own
     return { seen, db: { securitySettings: { findFirst: async () => (seen.asked++, { outsideFiles: allowed }) } } as unknown as SettingsReader }
   }
   const clamav = { kind: 'clamav' as const, scan: async () => ({ verdict: 'CLEAN' as const, engine: 'ClamAV made-up' }) }
-  afterEach(() => useScanner(undefined))
+  afterEach(() => {
+    useScanner(undefined)
+    useSpace(undefined)
+  })
 
   it('closes portal and link uploads in every environment but local and test, a new name too', () => {
     for (const environment of ['production', 'staging', 'own-server', 'some-new-environment']) {
@@ -66,6 +70,24 @@ describe('uploads from outside need a scanner that works, and the yes of the Own
     expect(await said(false)).toEqual([it, en, expect.stringContaining('the Owner allows them on the page Settings'), 3])
     expect(await said(true)).toEqual([null, null, null, 3])
     expect(await outsideUploadsWordsIn(settings(false).db, 'it', 'local')).toBeNull()
+  })
+
+  it('a disk that is nearly full shuts them too, and the office reads why; what is left is said in whole GB', async () => {
+    const GB = 1024 ** 3
+    expect([spaceOf(30 * GB, 100 * GB), spaceOf(19.9 * GB, 100 * GB), spaceOf(9 * GB, 100 * GB), spaceOf(4 * GB, 10 * GB), spaceOf(0, 0)]).toEqual([
+      { freeGb: 30, totalGb: 100, state: 'ok' },
+      { freeGb: 19, totalGb: 100, state: 'filling' },
+      { freeGb: 9, totalGb: 100, state: 'full' },
+      { freeGb: 4, totalGb: 10, state: 'full' },
+      { freeGb: 0, totalGb: 0, state: 'full' },
+    ])
+    useScanner(clamav)
+    useSpace(spaceOf(19 * GB, 100 * GB))
+    expect(await outsideUploadsWords(settings(true).db, 'own-server')).toBeNull()
+    useSpace(spaceOf(9 * GB, 100 * GB))
+    expect(await outsideUploadsWords(settings(true).db, 'own-server')).toContain('the disk of the server is nearly full')
+    expect(await outsideUploadsWordsIn(settings(true).db, 'en', 'own-server')).toContain('cannot be added here yet')
+    expect(await outsideUploadsWords(settings(true).db, 'local')).toBeNull()
   })
 
   it('a refused upload carries the issue refusal/UPLOADS_CLOSED (503 not_ready)', async () => {
