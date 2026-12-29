@@ -79,6 +79,8 @@ describe('what stands beside the hold', () => {
     expect(textOf(draw(CREDIT_YES.own)).replaceAll('\u00a0', ' ')).toContain('the limit is € 30,000.00.')
     for (const yes of [CREDIT_YES.toAsk, CREDIT_YES.asked, CREDIT_YES.no]) expect(textOf(draw(yes))).not.toMatch(/€|EUR|limit of/)
     expect([CREDIT_YES.may, CREDIT_YES.own].map(leadOf)).toEqual(['lead.OVER_LIMIT', 'lead.OVERDUE'])
+    // How a customer pays is not for everybody who sees a shipment: they read that Finance holds it.
+    expect([CREDIT_YES.toAsk, CREDIT_YES.asked, CREDIT_YES.no].map(leadOf)).toEqual(Array(3).fill('lead.held'))
   })
 
   it('pieces that were added after the yes are counted before the next one; goods nobody known planned are asked for first', () => {

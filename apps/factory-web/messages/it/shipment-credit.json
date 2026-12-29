@@ -2,7 +2,8 @@
   "lead": {
     "OVER_LIMIT": "Bloccata: il cliente è oltre il fido.",
     "OVERDUE": "Bloccata: il cliente ha fatture in ritardo.",
-    "ON_HOLD": "Bloccata: il conto del cliente è fermo per il fido."
+    "ON_HOLD": "Bloccata: il conto del cliente è fermo per il fido.",
+    "held": "Bloccata: la trattiene l’amministrazione."
   },
   "money": {
     "over": "Aperti {open} tra ordini e fatture: {over} oltre il fido di {limit}.",

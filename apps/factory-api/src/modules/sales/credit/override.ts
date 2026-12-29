@@ -9,7 +9,7 @@ import { withdrawPending } from '../../../platform/approvals/engine'
 import type { TaskRef } from '../../../platform/approvals/kinds/kind'
 import { holdRefusalPath } from '@nexus/factory-domain/shipping/holds/holds'
 import { askOverride, newestCheck, planCredit, writeCheck, type CreditPlan } from './check'
-import { readCovers, yesCoversInCommand } from './covers'
+import { coversWithAskers, yesCoversInCommand } from './covers'
 import { readAmounts, type Reader } from './reading'
 import { officeOf } from './access'
 // B-W2b-358 (SAL-292): a made-to-measure unit's measures are confirmed before the order goes on.
@@ -96,7 +96,7 @@ export async function overrideInCommand(tools: CommandTools, task: TaskRef): Pro
   const result = overrideResult(plan.reading)
   if (hold.recordType === 'Shipment' && task.decidedById) {
     // Asked by a colleague, but about goods they put there themself: somebody else says it, here as where the goods stand.
-    const { since } = await readCovers(tools.tx, hold.recordId)
+    const { since } = await coversWithAskers(tools.tx, hold.recordId)
     const message = 'You put goods on this shipment or asked for them: somebody else says yes to it.'
     if (since.includes(task.decidedById)) throw new DomainError('forbidden', message, [{ path: holdRefusalPath('NOT_YOUR_YES'), message }])
   }

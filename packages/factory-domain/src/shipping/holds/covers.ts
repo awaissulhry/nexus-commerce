@@ -18,9 +18,11 @@ export interface Covers {
   readonly before: readonly string[]
   /** When pieces were last put there that no yes covers (ISO); null: not known, or none. */
   readonly putAt: string | null
+  /** The question that somebody answered with no before these pieces came here from another shipment: the no comes along. */
+  readonly no: string | null
 }
 
-export const NOTHING_COVERED: Covers = Object.freeze({ yes: null, pieces: {}, since: [], before: [], putAt: null })
+export const NOTHING_COVERED: Covers = Object.freeze({ yes: null, pieces: {}, since: [], before: [], putAt: null, no: null })
 
 export const pieceKeyOf = (line: { readonly salesOrderLineId: string; readonly size: string }): string => `${line.salesOrderLineId}|${line.size}`
 
@@ -63,10 +65,10 @@ export function takenOff(covers: Covers, now: Pieces, removed: Pieces, forget = 
   return countOf(newPieces(now, next)) === 0 && next.since.length > 0 ? { ...next, since: [], putAt: null } : next
 }
 
-export const saidYes = (covers: Covers, now: Pieces, yes: NonNullable<Covers['yes']>): Covers => ({ yes, pieces: now, since: [], before: people(covers.before, covers.since), putAt: null })
+export const saidYes = (covers: Covers, now: Pieces, yes: NonNullable<Covers['yes']>): Covers => ({ yes, pieces: now, since: [], before: people(covers.before, covers.since), putAt: null, no: null })
 
 /** The yes is past (taken back, or the credit let the goods go by itself): everybody who put something there asks again. */
-export const yesEnds = (covers: Covers, at: string): Covers => ({ yes: null, pieces: {}, since: people(covers.before, covers.since), before: [], putAt: covers.putAt ?? at })
+export const yesEnds = (covers: Covers, at: string): Covers => ({ yes: null, pieces: {}, since: people(covers.before, covers.since), before: [], putAt: covers.putAt ?? at, no: null })
 
 /**
  * Pieces leave for another shipment, `stays` what is left here: the yes stays with the pieces that stay as far as it reaches, and the rest of it goes
@@ -84,7 +86,7 @@ export function goesAlong(from: Covers, stays: Pieces, goes: Pieces): { readonly
 export function splitOff(from: Covers, goes: Pieces, covered: Pieces): Covers {
   if (!from.yes) return from
   const waits = countOf(minus(goes, covered)) > 0
-  return { yes: from.yes, pieces: covered, since: waits ? from.since : [], before: from.before, putAt: waits ? from.putAt : null }
+  return { yes: from.yes, pieces: covered, since: waits ? from.since : [], before: from.before, putAt: waits ? from.putAt : null, no: waits ? from.no : null }
 }
 
 /** Pieces of `from` (as it stood before they left) put onto a shipment by `by`, `covered` of them under a yes of their own. */
@@ -92,13 +94,13 @@ export function joined(onto: Covers, from: Covers, goes: Pieces, covered: Pieces
   if (onto.yes && countOf(minus(goes, covered)) === 0) return { ...onto, pieces: plus(onto.pieces, covered), before: people(from.before, onto.before) }
   // A yes of their own counts only beside another one: what waits, waits as a whole.
   const pieces = onto.yes ? plus(onto.pieces, covered) : onto.pieces
-  return { ...onto, pieces, since: people(from.before, from.since, onto.since, [by]), putAt: at }
+  return { ...onto, pieces, since: people(from.before, from.since, onto.since, [by]), putAt: at, no: from.no ?? onto.no }
 }
 
 /** The state as it is written down, and read back; anything else is nothing. */
 export function coversFrom(value: unknown): Covers | null {
   if (!value || typeof value !== 'object') return null
-  const row = value as { yes?: unknown; pieces?: unknown; since?: unknown; before?: unknown; putAt?: unknown }
+  const row = value as { yes?: unknown; pieces?: unknown; since?: unknown; before?: unknown; putAt?: unknown; no?: unknown }
   const list = (entry: unknown): string[] => (Array.isArray(entry) ? entry.filter((id): id is string => typeof id === 'string') : [])
   const yes = row.yes && typeof row.yes === 'object' ? (row.yes as { by?: unknown; checkId?: unknown }) : null
   const pieces = row.pieces && typeof row.pieces === 'object' ? Object.fromEntries(Object.entries(row.pieces).filter((entry): entry is [string, number] => typeof entry[1] === 'number' && entry[1] > 0)) : {}
@@ -108,6 +110,7 @@ export function coversFrom(value: unknown): Covers | null {
     since: list(row.since),
     before: list(row.before),
     putAt: typeof row.putAt === 'string' ? row.putAt : null,
+    no: typeof row.no === 'string' ? row.no : null,
   }
 }
 

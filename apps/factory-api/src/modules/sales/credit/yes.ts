@@ -10,7 +10,7 @@ import { openInvoices } from '../../receivables/store'
 import { countOf, newPieces, people, seenOf, type Covers } from '@nexus/factory-domain/shipping/holds/covers'
 import { SALES_CREDIT_LIMITS } from '@nexus/factory-domain/sales/credit/permissions'
 import { seesPrices } from './access'
-import { piecesOn, readCovers } from './covers'
+import { askedAbout, outsideOffice, piecesOn, readCovers } from './covers'
 import { newestCheck, noOn, planCredit, type CreditNo, type GateInput } from './check'
 import { readCredit, type Reader } from './reading'
 
@@ -23,7 +23,10 @@ import { readCredit, type Reader } from './reading'
  * reader put there or asked for wait for somebody else (`own`); when there is nobody else, the page says so and what is open then (`alone`).
  */
 export interface CreditYes {
-  /** Why they are held, the first thing the check found; null: nothing any more. */
+  /**
+   * Why they are held, the first thing the check found; null: nothing any more, or a reader who neither sees prices nor could say the yes: how a
+   * customer pays is not for everybody who sees a shipment.
+   */
   readonly why: CreditFinding | null
   /** The yes is asked and waits: by whom (null: nobody we can name), since when, and their word to who decides (only for who may say it). */
   readonly asked: { readonly by: string | null; readonly at: string; readonly note: string | null } | null
@@ -78,6 +81,12 @@ const NAMES_MAX = 3
 
 /** `siteId`: where the goods are. */
 export async function standingYesOf(db: Reader, context: OfficeContext, input: GateInput & { readonly siteId: string }, now: Date): Promise<StandingYes> {
+  const standing = await wholeYesOf(db, context, input, now)
+  const { view } = standing
+  return seesPrices(context) || view.may || view.own || view.askFirst ? standing : { ...standing, view: { ...view, why: null } }
+}
+
+async function wholeYesOf(db: Reader, context: OfficeContext, input: GateInput & { readonly siteId: string }, now: Date): Promise<StandingYes> {
   const partyId = input.partyIds[0]!
   const place = { companyId: input.companyId, siteId: input.siteId }
   const reading = await readCredit(db, { partyId, companyId: input.companyId, now })
@@ -100,7 +109,7 @@ export async function standingYesOf(db: Reader, context: OfficeContext, input: G
   const last = await newestCheck(db, { step: input.step, recordType: input.recordType, recordId: input.recordId, partyId })
   const found = last?.pendingTaskId ? await db.approvalTask.findUnique({ where: { id: last.pendingTaskId }, select: TASK_COLUMNS }) : null
   const roles = await approverRolesOf(db, context.actorId, now)
-  const side = await askingSide(db, input, covers, context.actorId)
+  const side = await askingSide(db, input.recordId, covers, context.actorId)
   // What was asked about goods that changed since is asked anew.
   if (found && (await recheck(db, found)).state === 'CURRENT') {
     const askers = [...(await askersOfTask(db, found)), ...side.people]
@@ -127,7 +136,7 @@ export async function standingYesOf(db: Reader, context: OfficeContext, input: G
   const asks = side.own ? null : side.asker
   const plan = await planCredit(db, { step: input.step, partyId, companyId: input.companyId, now, askers: asks ? [asks] : [] })
   if (!plan || plan.result !== 'HOLD') return { view: { ...nothing, may: can(actorOf(context), APPROVALS_DECIDE, place) }, task: null, askerId: null, signed: false, free: true }
-  const no = last?.held ? await noOn(db, context, input, partyId) : null
+  const no = last === null || last.held ? await noOn(db, context, input, partyId) : null
   const approver = { approverRoleId: plan.approver?.roleId ?? null, approverUserId: plan.approver?.userId ?? null }
   const theirs = decideCheck(context, { status: 'PENDING', ...approver, ...place }, [], roles).allowed
   const others = await decidersOf(db, context.tenantId, approver, place, side.people, now, { partyId })
@@ -162,16 +171,13 @@ async function moneyOf(db: Reader, reading: CreditReading, companyId: string, pa
  * took their question back again counts as never asked.
  * `asker`: in whose name the app asks when nobody pressed "Ask": who put the newest pieces there, or who asked after that.
  */
-async function askingSide(db: Reader, input: Pick<GateInput, 'step' | 'recordType' | 'recordId'>, covers: Covers, readerId: string): Promise<{ readonly people: readonly string[]; readonly asker: string | null; readonly own: boolean }> {
-  const yes = covers.yes?.checkId ? await db.creditCheck.findUnique({ where: { id: covers.yes.checkId }, select: { checkedAt: true } }) : null
-  const checks = await db.creditCheck.findMany({ where: { step: input.step, recordType: input.recordType, recordId: input.recordId, result: 'HOLD', ...(yes ? { checkedAt: { gt: yes.checkedAt } } : {}) }, select: { id: true } })
-  const tasks = checks.length === 0 ? [] : await db.approvalTask.findMany({ where: { kind: 'CREDIT_OVERRIDE', recordType: 'CreditCheck', recordId: { in: checks.map((check) => check.id) }, status: { not: 'WITHDRAWN' } }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], take: 50, select: { requestedById: true, createdById: true, requestedAt: true } })
-  // The app's own question in somebody's name (written by nobody) makes nobody an asker who was none.
-  const asked = tasks.filter((task) => task.createdById !== null)
-  const ids = people([...covers.since], asked.flatMap((task) => [task.createdById, task.requestedById]))
+async function askingSide(db: Reader, shipmentId: string, covers: Covers, readerId: string): Promise<{ readonly people: readonly string[]; readonly asker: string | null; readonly own: boolean }> {
+  const asked = await askedAbout(db, shipmentId, covers)
+  const ids = people(covers.since, asked.people)
   // A floor worker, or a person of the customer, asks nobody in the office.
-  const outside = new Set([...(await db.user.findMany({ where: { id: { in: ids }, audience: { not: 'OFFICE' } }, select: { id: true } })), ...(await db.worker.findMany({ where: { id: { in: ids } }, select: { id: true } }))].map((row) => row.id))
+  const outside = await outsideOffice(db, [...ids, asked.newest?.requestedById ?? null])
   const put = covers.since.filter((id) => !outside.has(id))
-  const newest = tasks.find((task) => task.requestedById !== null && !outside.has(task.requestedById) && (covers.putAt === null || toUtcIso(task.requestedAt) >= covers.putAt))
-  return { people: ids, asker: newest?.requestedById ?? put.at(-1) ?? null, own: ids.includes(readerId) }
+  const last = asked.newest
+  const newest = last && last.requestedById !== null && !outside.has(last.requestedById) && (covers.putAt === null || toUtcIso(last.requestedAt) >= covers.putAt) ? last.requestedById : null
+  return { people: ids, asker: newest ?? put.at(-1) ?? null, own: ids.includes(readerId) }
 }

@@ -275,7 +275,9 @@ export type CreditNo = { readonly en: string; readonly it: string }
  */
 export async function noOn(db: Reader, reader: RequestContext, input: Pick<GateInput, 'step' | 'recordType' | 'recordId'>, partyId: string): Promise<CreditNo | null> {
   const checks = await db.creditCheck.findMany({ where: { step: input.step, recordType: input.recordType, recordId: input.recordId, partyId, result: 'HOLD' }, select: { id: true } })
-  const last = await db.approvalTask.findFirst({ where: { kind: 'CREDIT_OVERRIDE', recordType: 'CreditCheck', recordId: { in: checks.map((check) => check.id) } }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { status: true, decidedById: true, rejectReason: true } })
+  // Pieces that came from another shipment bring the no along that was said there.
+  const along = checks.length === 0 && input.recordType === 'Shipment' ? (await readCovers(db, input.recordId)).no : null
+  const last = await db.approvalTask.findFirst({ where: along ? { id: along } : { kind: 'CREDIT_OVERRIDE', recordType: 'CreditCheck', recordId: { in: checks.map((check) => check.id) } }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { status: true, decidedById: true, rejectReason: true } })
   if (last?.status !== 'REJECTED') return null
   const by = last.decidedById ? ((await db.user.findUnique({ where: { id: last.decidedById }, select: { displayName: true } }))?.displayName ?? null) : null
   const mayReadWhy = reader.audience === 'office' && seesPrices(reader)
@@ -369,7 +371,7 @@ export async function creditGateInCommand(tools: CommandTools, input: GateInput)
       continue
     }
     // Goods somebody said no to: said again with who and why, and asked again only by a press of its own (askCreditAgainInCommand).
-    const refused = input.step === 'SHIPMENT' && last?.held ? await noOn(tools.tx, tools.context, input, partyId) : null
+    const refused = input.step === 'SHIPMENT' && (last === null || last.held) ? await noOn(tools.tx, tools.context, input, partyId) : null
     if (refused) {
       no = refused
       continue
@@ -397,7 +399,7 @@ export async function creditWaitInCommand(tools: CommandTools, input: GateInput)
     const last = await newestCheck(tools.tx, { step: input.step, recordType: input.recordType, recordId: input.recordId, partyId })
     if (await standingYes(tools.tx, { step: input.step, recordType: input.recordType, recordId: input.recordId, partyId })) continue
     let asked = last?.held === true && last.pendingTaskId !== null
-    const no = !asked && last?.held ? await noOn(tools.tx, tools.context, input, partyId) : null
+    const no = !asked && (last === null || last.held) ? await noOn(tools.tx, tools.context, input, partyId) : null
     if (!asked && !no) {
       const checkId = await writeCheck(tools, plan, { recordType: input.recordType, recordId: input.recordId })
       asked = (await askOverride(tools, checkId, actor, plan)).asked
@@ -426,7 +428,7 @@ export async function askCreditAgainInCommand(tools: CommandTools, input: GateIn
       if (answer === 'FREE') answer = 'WAITS'
       continue
     }
-    if (note === null && last?.held && (await noOn(tools.tx, tools.context, input, partyId))) throw new ValidationError('Say in a word why it is asked again.', [{ path: 'body/note', message: 'Say in a word why it is asked again.' }])
+    if (note === null && (last === null || last.held) && (await noOn(tools.tx, tools.context, input, partyId))) throw new ValidationError('Say in a word why it is asked again.', [{ path: 'body/note', message: 'Say in a word why it is asked again.' }])
     const checkId = await writeCheck(tools, plan, { recordType: input.recordType, recordId: input.recordId })
     const { asked } = await askOverride(tools, checkId, actor, plan, note)
     if (!asked) {
@@ -457,16 +459,15 @@ export async function askCreditForInCommand(tools: CommandTools, input: GateInpu
   return outcome.asked ? outcome.taskId : null
 }
 
-/** More goods were put to a question that waits: the same question about all of them, by who put them there. Nobody else to answer it: none waits. */
+/** More goods were put to a question that waits: it is asked anew about all of them (the word of who asked before was theirs, about fewer). Nobody else to answer it: none waits. */
 export async function askAnewInCommand(tools: CommandTools, input: GateInput, requesterId: string): Promise<void> {
   const partyId = input.partyIds[0]!
   const last = await newestCheck(tools.tx, { step: input.step, recordType: input.recordType, recordId: input.recordId, partyId })
   if (!last?.pendingTaskId) return
-  const word = await tools.tx.approvalEvent.findFirst({ where: { taskId: last.pendingTaskId, action: 'REQUESTED' }, select: { words: true } })
   await withdrawPending(tools, { kind: 'CREDIT_OVERRIDE', recordId: last.id, byId: null, words: 'More goods were put on it since: asked anew.' })
   const plan = await planGate(tools, input, partyId, [requesterId])
   if (plan?.result !== 'HOLD') return
-  await askOverride(tools, await writeCheck(tools, plan, { recordType: input.recordType, recordId: input.recordId }), requesterId, plan, word?.words ?? null)
+  await askOverride(tools, await writeCheck(tools, plan, { recordType: input.recordType, recordId: input.recordId }), requesterId, plan)
 }
 
 /** A yes is taken back: the credit is checked anew, so that the yes is not the last word any more. false: it lets the goods go by itself now. */

@@ -114,13 +114,19 @@ export async function settleShipments(tools: CommandTools, packageId: string, op
     budget.set(key, (budget.get(key) ?? 0) - taken)
     return taken
   }
-  let off = Math.max(0, lying(boxes) - lying(now))
-  const needs: { piece: PieceRef; quantity: number; waitsLineId: string | null; /** Nothing new to a yes: it was waited for, or it is the same piece of another order. */ along: boolean }[] = []
+  // What just came off, by goods: the same product, colour and size of another order in its place (a swap at the bench, and its Undo) is nothing new.
+  const goodsOf = (piece: PieceRef): string => {
+    const row = pieces.byKey.get(pieceKey(piece))
+    return row && !row.madeToMeasure ? `${row.styleId}|${row.colourwayId}|${row.size}` : pieceKey(piece)
+  }
+  const off = new Map<string, number>()
+  for (const [list, sign] of [[boxes, 1], [now, -1]] as const) for (const box of list) for (const line of box.lines) off.set(goodsOf(line), (off.get(goodsOf(line)) ?? 0) + sign * line.quantity)
+  const needs: { piece: PieceRef; quantity: number; waitsLineId: string | null; /** Nothing new to a yes: it was waited for, or the same goods just came off. */ along: boolean }[] = []
   for (const line of lines) for (const piece of sendsNow(line)) {
     const lacking = piece.quantity - take(pieceKey(piece), piece.quantity)
-    // The same piece of another order in the place of one that just came off is the same goods.
-    const same = options.goesAlong ? lacking : line.answer === 'SAME_PIECE' ? Math.min(lacking, off) : 0
-    off -= same
+    const gone = Math.max(0, off.get(goodsOf(piece)) ?? 0)
+    const same = options.goesAlong ? lacking : Math.min(lacking, gone)
+    if (gone > 0) off.set(goodsOf(piece), gone - Math.min(same, gone))
     if (same > 0) needs.push({ piece, quantity: same, waitsLineId: null, along: true })
     if (lacking > same) needs.push({ piece, quantity: lacking - same, waitsLineId: null, along: false })
   }
@@ -258,8 +264,6 @@ async function takeOff(tools: CommandTools, pack: PackageRow, open: readonly Box
   }
   if ([...surplus.values()].some((quantity) => quantity > 0)) refused('BEING_PACKED', locale)
 }
-
-const lying = (boxes: readonly BoxRow[]): number => boxes.reduce((sum, box) => sum + (box.place === 'FACTORY' ? box.lines.reduce((inner, line) => inner + line.quantity, 0) : 0), 0)
 
 interface Group {
   readonly siteId: string

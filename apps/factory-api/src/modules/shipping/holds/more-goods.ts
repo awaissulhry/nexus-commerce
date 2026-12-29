@@ -5,7 +5,7 @@ import { inForce } from '@nexus/factory-domain/shipping/holds/holds'
 import type { CommandTools } from '../../../core/command'
 import { withdrawPending } from '../../../platform/approvals/engine'
 import { askAnewInCommand, creditAllowsInCommand, newestCheck, planCredit, standingYes } from '../../sales/credit/check'
-import { piecesOn, readCovers, writeCovers } from '../../sales/credit/covers'
+import { coversWithAskers, outsideOffice, piecesOn, readCovers, writeCovers } from '../../sales/credit/covers'
 import { creditOf } from '../shipments/credit-of'
 import { lockShipmentRow, placeHoldInCommand, readHolds, releaseHoldInCommand, type HoldRow, type LockedShipment } from './store'
 
@@ -34,7 +34,7 @@ export async function putOnInCommand(tools: CommandTools, shipmentId: string, ad
   const next = putOn(covers, added, [...(waiting ?? []), by], toUtcIso(tools.now), along)
   if (next !== covers) writeCovers(tools, shipment, next)
   await settleYesInCommand(tools, shipment.id)
-  if (waiting && by) await askAnewInCommand(tools, creditOf(shipment), by)
+  if (waiting) await askedAnew(tools, shipment, waiting, by)
 }
 
 export async function takenOffInCommand(tools: CommandTools, shipmentId: string, removed: Pieces, forget = false): Promise<void> {
@@ -49,7 +49,7 @@ export async function takenOffInCommand(tools: CommandTools, shipmentId: string,
 /** Pieces of `parentId` went to new shipments of their own. */
 export async function splitCoversInCommand(tools: CommandTools, parentId: string, parts: readonly { readonly id: string; readonly goes: Pieces }[]): Promise<void> {
   const parent = await lockShipmentRow(tools.tx, parentId)
-  const before = await readCovers(tools.tx, parent.id, { off: parts.reduce<Pieces>((sum, part) => plusOf(sum, part.goes), {}) })
+  const before = await coversWithAskers(tools.tx, parent.id, { off: parts.reduce<Pieces>((sum, part) => plusOf(sum, part.goes), {}) })
   const stays = await piecesOn(tools.tx, parent.id)
   let from: Covers = before
   for (const part of parts) {
@@ -71,7 +71,7 @@ export async function moveCoversInCommand(tools: CommandTools, sourceId: string,
   const target = await lockShipmentRow(tools.tx, targetId)
   const at = toUtcIso(tools.now)
   const by = actorIdOf(tools)
-  const before = await readCovers(tools.tx, source.id, { off: goes })
+  const before = await coversWithAskers(tools.tx, source.id, { off: goes })
   const onto = await readCovers(tools.tx, target.id, { on: goes })
   const { from, covered } = goesAlong(before, await piecesOn(tools.tx, source.id), goes)
   const next = joined(onto, before, goes, covered, by, at)
@@ -81,10 +81,16 @@ export async function moveCoversInCommand(tools: CommandTools, sourceId: string,
   writeCovers(tools, target, waiting ? { ...next, since: people(waiting, next.since) } : next)
   if (!merged) await settleYesInCommand(tools, source.id)
   await settleYesInCommand(tools, target.id)
-  if (waiting && by) await askAnewInCommand(tools, creditOf(target), by)
+  if (waiting) await askedAnew(tools, target, waiting, by)
 }
 
-/** Who stands behind the question that waits about it (null: none waits). */
+/** In the name of who put the pieces there; of who asked before, when that was a customer (their pick of another piece), or the app itself. */
+async function askedAnew(tools: CommandTools, shipment: LockedShipment, waiting: readonly (string | null)[], by: string | null): Promise<void> {
+  const requester = by !== null && !(await outsideOffice(tools.tx, [by])).has(by) ? by : (waiting.at(-1) ?? null)
+  if (requester) await askAnewInCommand(tools, creditOf(shipment), requester)
+}
+
+/** Who stands behind the question that waits about it, who it is asked by last (null: none waits). */
 async function askersOf(tools: CommandTools, shipment: LockedShipment): Promise<(string | null)[] | null> {
   const last = await newestCheck(tools.tx, aboutOf(shipment))
   if (!last?.pendingTaskId) return null

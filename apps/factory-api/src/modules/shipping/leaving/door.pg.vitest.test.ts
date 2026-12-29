@@ -932,9 +932,9 @@ describe('goods that the app holds for the customer’s credit', () => {
     const at = await plan()
     const [{ planner }] = (await w.admin<Json>(`SELECT "createdById"::text AS planner FROM "Shipment" WHERE id = $1`, [at.id])) as [Json]
     // Nobody asked: the page names who may, and only they have the press.
-    expect((await holdsFor(warehouse, at.id)).holds[0]).toMatchObject({ inForce: true, bySystem: true, mayRelease: false, yes: { why: 'OVER_LIMIT', asked: null, no: null, may: false, own: false, people: [expect.any(String)], money: null } })
+    expect((await holdsFor(warehouse, at.id)).holds[0]).toMatchObject({ inForce: true, bySystem: true, mayRelease: false, yes: { why: null, asked: null, no: null, may: false, own: false, people: [expect.any(String)], money: null } })
     const seen = (await holdsFor(finance, at.id)).holds[0]
-    expect(seen).toMatchObject({ mayRelease: false, yes: { asked: null, no: null, may: true, own: false } })
+    expect(seen).toMatchObject({ mayRelease: false, yes: { why: 'OVER_LIMIT', asked: null, no: null, may: true, own: false } })
     expect(seen.yes.people).toContain('Seed Fiona')
     // How much is open, and since when, stands before the yes: for who may see prices, and for nobody else.
     expect(seen.yes.money).toMatchObject({ currency: 'EUR', limit: 1, open: expect.any(Number), overBy: seen.yes.money.open - 1 })
@@ -1253,6 +1253,64 @@ describe('goods that the app holds for the customer’s credit', () => {
       expect((await letGo(finance, at)).body).toMatchObject({ holds: { held: false }, said: { mine: true } })
     })
 
+    it('who asked, and the no, go along with the pieces: split off or moved, they are no way around it; nor is Approvals, for who asked or added', async () => {
+      const roleId = (await w.admin<Json>(`SELECT "approverRoleId"::text AS id FROM "ApprovalRule" WHERE active AND kind = 'CREDIT_OVERRIDE' LIMIT 1`))[0]!.id as string
+      const rosaId = newId()
+      await person(rosaId, 'Seed Rosetta', roleId)
+      const rosa = w.sit(rosaId, [...FINANCE, 'shipping.plan'])
+      const saidNo = (id: string) => w.force(`UPDATE "ApprovalTask" SET status = 'REJECTED', "decidedAt" = now(), "decidedById" = $2, "rejectReasonCode" = 'OVER_BUDGET', "rejectReason" = 'Made-up.' WHERE status = 'PENDING' AND "recordId" IN (SELECT id FROM "CreditCheck" WHERE "recordId" = $1)`, [id, financeId])
+      const taskOf = async (id: string) => (await w.admin<Json>(`SELECT t.id::text AS id, t.version FROM "ApprovalTask" t JOIN "CreditCheck" c ON c.id = t."recordId" WHERE c."recordId" = $1 AND t.status = 'PENDING'`, [id]))[0]!
+      const approve = async (as: ReturnType<World['sit']>, id: string) => {
+        const task = await taskOf(id)
+        return as('POST', `/approvals/tasks/${task.id}/approve`, { version: task.version, comment: null })
+      }
+      const notHers = async (id: string) => {
+        const hold = (await holdsFor(rosa, id)).holds.find((entry: Json) => entry.inForce)
+        expect(hold.yes).toMatchObject({ may: false, own: true, no: { en: expect.stringContaining('Seed Fiona said no') } })
+        const press = await letGo(rosa, { id, hold: hold.id })
+        expect([press.status, press.body.error?.issues[0].path], press.text).toEqual([403, 'refusal/NOT_YOUR_YES'])
+      }
+      // Rosetta asks, and gets a no; she splits one off.
+      const at = await plan()
+      expect((await rosa('POST', `/shipping/shipments/${at.id}/ask-credit`, {})).body).toEqual({ answer: 'ASKED' })
+      await saidNo(at.id)
+      const [line] = await pieces(at.id)
+      expect([200, 201]).toContain((await post(`/shipping/shipments/${at.id}/split`, { version: await version(at.id), reason: 'OTHER', lines: [{ lineId: line!.id, quantity: 1 }] })).status)
+      const [part] = await w.admin<Json>(`SELECT id::text AS id FROM "Shipment" WHERE "splitFromId" = $1`, [at.id])
+      await syncSystemHolds(system(), [part!.id])
+      await notHers(part!.id)
+      // "It left" says who said no, and asks nobody by itself; asked again it needs a word.
+      expect((await post(`/shipping/shipments/${part!.id}/ask-credit`)).status).toBe(400)
+      expect(await requests(part!.id)).toEqual([])
+      // Moved onto goods that nobody was asked about.
+      const onto = await plan()
+      expect((await post(`/shipping/shipments/${part!.id}/merge`, { version: await version(part!.id), intoShipmentId: onto.id, intoVersion: await version(onto.id), words: null })).status).toBe(200)
+      await notHers(onto.id)
+      // A colleague asks again: in Approvals it is not hers either, and Fiona's yes counts.
+      expect((await post(`/shipping/shipments/${at.id}/ask-credit`, { note: 'They pay on Friday.' })).body).toEqual({ answer: 'ASKED' })
+      const hers = await approve(rosa, at.id)
+      expect([hers.status, hers.body.error?.issues[0].path], hers.text).toEqual([403, 'refusal/NOT_YOUR_YES'])
+      expect((await approve(finance, at.id)).status).toBe(200)
+      // Nor is it for who added pieces before a colleague asked.
+      const more = await plan()
+      const cellId = await w.release(w.lines.alpha2.BLK, '50', 2)
+      expect((await rosa('POST', `/shipping/shipments/${more.id}/lines`, { version: await version(more.id), lines: [{ workOrderSizeId: cellId, quantity: 2 }] })).status).toBe(200)
+      await post(`/shipping/shipments/${more.id}/ask-credit`)
+      const added = await approve(rosa, more.id)
+      expect([added.status, added.body.error?.issues[0].path], added.text).toEqual([403, 'refusal/NOT_YOUR_YES'])
+      await w.force(`UPDATE "User" SET status = 'DEACTIVATED' WHERE id = $1`, [rosaId])
+    })
+
+    it('what was written last counts, also when its command had begun before the other one', async () => {
+      const at = await said()
+      await add(at.id, 2)
+      await w.force(`UPDATE "AuditLog" SET at = at - interval '1 hour' WHERE id = (SELECT id FROM "AuditLog" WHERE "recordId" = $1 AND action = 'shipping.creditCovers' ORDER BY id DESC LIMIT 1)`, [at.id])
+      expect((await live(at.id))?.yes).toMatchObject({ added: 2, own: false })
+      const [by] = await w.admin<Json>(`SELECT after->'since' AS since FROM "AuditLog" WHERE "recordId" = $1 AND action = 'shipping.creditCovers' ORDER BY id DESC LIMIT 1`, [at.id])
+      expect((await letGo(finance, { id: at.id, hold: (await live(at.id))!.id })).body.holds.held).toBe(false)
+      expect((await requests(at.id)).at(-1)!.asked).toBe(by!.since.at(-1))
+    })
+
     it('a yes never covers what nobody saw: pieces that came after the page was read are shown first', async () => {
       const at = await plan()
       const seen = await seenBy(finance, at.id)
@@ -1367,6 +1425,65 @@ describe('goods that the app holds for the customer’s credit', () => {
       expect((await pieces(at.id)).reduce((sum, line) => sum + line.quantity, 0)).toBe(5)
       expect(await live(at.id)).toBeUndefined()
       expect(await syncSystemHolds(system(), [at.id])).toEqual({ placed: 0, lifted: 0 })
+    })
+
+    it('a customer’s package: other goods in the place of some need a new yes, the same goods do not; a customer’s pick never asks in the customer’s name', async () => {
+      const office = async (method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown, status = 200): Promise<Json> => {
+        const answer = await w.office('answerer', method, url, body)
+        expect(answer.status, answer.text).toBe(status)
+        return answer.body
+      }
+      const [shirt, coat, sameCoat, sameShirt] = [w.lines.alpha2.BLK, w.lines.alpha2.RED, w.lines.so2.RED, w.lines.so2.BLK]
+      await w.force(`UPDATE "SalesOrderLineSize" SET quantity = 900 WHERE "lineId" = ANY ($1::uuid[])`, [[shirt, coat, sameCoat, sameShirt]])
+      await w.force(`UPDATE "WorkOrderSize" SET quantity = 900 WHERE "salesOrderLineId" = ANY ($1::uuid[])`, [[shirt, coat, sameCoat, sameShirt]])
+      await office('PUT', '/shipping/package-rules', { companyId: w.companyId, portalOn: true, payer: 'FACTORY', transportPrice: null, justTell: true })
+      for (const line of [shirt, coat, sameCoat, sameShirt]) await w.release(line, '50', 12)
+      const make = async (lines: readonly { salesOrderLineId: string; quantity: number }[]) => {
+        const { package: pack } = await office('POST', '/shipping/packages', { companyId: w.companyId, partyId: w.alpha, ...askOf(lines.map((line) => ({ ...line, size: '50' })), { courier: { kind: 'COURIER', name: 'Seed Express' } }) }, 201)
+        const rows = (await office('GET', `/shipping/packages/${pack.id}`)).package.lines as Json[]
+        return { id: pack.id as string, lineOf: (order: string) => rows.find((row) => (row.piece?.salesOrderLineId ?? row.salesOrderLineId) === order)!.id as string }
+      }
+      const boxOf = async (packageId: string) => {
+        const [box] = await w.admin<Json>(`SELECT id::text AS id FROM "Shipment" WHERE "packageId" = $1 AND status = 'DRAFT'`, [packageId])
+        await syncSystemHolds(system(), [box!.id])
+        return { id: box!.id as string, hold: (await live(box!.id))!.id as string }
+      }
+      const line = (lineId: string, answer: string, keeps: number, instead: Json | null = null) => ({ lineId, answer, keeps, instead, waitUntil: null })
+
+      // Three shirts have the yes. Two of them stay here after all, and two coats go that were left out before: as many, and other goods.
+      const pack = await make([{ salesOrderLineId: shirt, quantity: 3 }, { salesOrderLineId: coat, quantity: 2 }])
+      await office('POST', `/shipping/packages/${pack.id}/change`, { lines: [line(pack.lineOf(coat), 'LEFT_OUT', 0)] })
+      const at = await boxOf(pack.id)
+      expect((await letGo(finance, at)).body.holds.held).toBe(false)
+      await office('POST', `/shipping/packages/${pack.id}/change`, { lines: [line(pack.lineOf(shirt), 'LEFT_OUT', 1), line(pack.lineOf(coat), 'SAME_PIECE', 0, { salesOrderLineId: sameCoat, size: '50', quantity: 2 })] })
+      expect((await live(at.id))?.yes).toMatchObject({ added: 2 })
+
+      // The same shirt of another order in the place of one is the same goods, and so is the first one when it comes back.
+      const swap = await make([{ salesOrderLineId: shirt, quantity: 3 }])
+      const two = await boxOf(swap.id)
+      expect((await letGo(finance, two)).body.holds.held).toBe(false)
+      const { package: swapped } = await office('POST', `/shipping/packages/${swap.id}/change`, { lines: [line(swap.lineOf(shirt), 'SAME_PIECE', 2, { salesOrderLineId: sameShirt, size: '50', quantity: 1 })] })
+      expect(await w.admin(`SELECT "salesOrderLineId"::text AS line, sum(quantity)::int AS many FROM "ShipmentLine" WHERE "shipmentId" = $1 GROUP BY 1 ORDER BY 2`, [two.id])).toEqual([{ line: sameShirt, many: 1 }, { line: shirt, many: 2 }])
+      expect(await live(two.id)).toBeUndefined()
+      await office('POST', `/shipping/packages/${swap.id}/undo`, { stepId: swapped.steps.at(-1).id })
+      expect(await live(two.id)).toBeUndefined()
+      expect(await syncSystemHolds(system(), [two.id])).toEqual({ placed: 0, lifted: 0 })
+
+      // A question waits; the customer takes a coat for one of the shirts: asked anew, in the name of who had asked.
+      const third = await make([{ salesOrderLineId: shirt, quantity: 3 }])
+      const three = await boxOf(third.id)
+      await post(`/shipping/shipments/${three.id}/ask-credit`)
+      const { package: offered } = await office('POST', `/shipping/packages/${third.id}/change`, { lines: [line(third.lineOf(shirt), 'REPLACED', 2, { salesOrderLineId: coat, size: '50', quantity: 1 })] })
+      expect(offered.state).toBe('CHANGED')
+      const picked = await w.people.buyer.post(`/portal/packages/${third.id}/answer`, { picks: [] })
+      expect(picked.status, JSON.stringify(picked.body)).toBe(200)
+      const asked = await requests(three.id)
+      expect(asked.map((row) => row.status)).toEqual(['WITHDRAWN', 'PENDING'])
+      expect(asked[1]!.asked).toBe(asked[0]!.asked)
+      // The customer's side of this made-up world runs on a clock ahead of the database's.
+      await w.force(`UPDATE "ApprovalTask" SET "requestedAt" = now() - interval '1 second' WHERE status = 'PENDING' AND "recordId" IN (SELECT id FROM "CreditCheck" WHERE "recordId" = $1)`, [three.id])
+      await w.force(`UPDATE "CreditCheck" SET "checkedAt" = now() - interval '1 second' WHERE "recordId" = $1 AND "checkedAt" > now()`, [three.id])
+      expect((await letGo(finance, three)).body).toMatchObject({ holds: { held: false }, said: { mine: true } })
     })
 
     it('another order that was put on it and taken off again leaves the yes as it was', async () => {

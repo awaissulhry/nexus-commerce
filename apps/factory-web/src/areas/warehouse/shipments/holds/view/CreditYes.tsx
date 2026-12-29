@@ -86,8 +86,8 @@ export function CreditYesPress({ yes, state, actions }: { readonly yes: CreditYe
   )
 }
 
-/** Why the goods are held, as the first words of the note. */
-export const leadOf = (yes: CreditYes): string => `lead.${yes.why ?? 'OVER_LIMIT'}`
+/** Why the goods are held, as the first words of the note; who may not know how the customer pays reads that Finance holds them. */
+export const leadOf = (yes: CreditYes): string => `lead.${yes.why ?? 'held'}`
 
 /** The lines and the press, one below the other. */
 export function CreditYesPart({ yes, state, actions }: { readonly yes: CreditYes; readonly state: CreditYesState; readonly actions?: CreditYesActions | undefined }): ReactElement {

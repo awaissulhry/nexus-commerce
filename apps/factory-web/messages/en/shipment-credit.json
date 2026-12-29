@@ -2,7 +2,8 @@
   "lead": {
     "OVER_LIMIT": "On hold: the customer is over the credit limit.",
     "OVERDUE": "On hold: the customer has invoices that are late.",
-    "ON_HOLD": "On hold: the customer’s account is on hold for credit."
+    "ON_HOLD": "On hold: the customer’s account is on hold for credit.",
+    "held": "On hold: Finance holds it."
   },
   "money": {
     "over": "{open} is open in orders and invoices: {over} over the limit of {limit}.",

@@ -95,6 +95,8 @@ export async function letGo(request: FastifyRequest, shipmentId: string, holdId:
   }
   await syncSystemHolds(system, [shipment.id])
   const said = await saidYes(request, context, shipment)
+  // More came on it in this moment: the yes does not cover that.
+  if (!said && seenOf(await request.withClient((db) => piecesOn(db, shipment.id))) !== body.seen) throw changed(shipment)
   // Nothing was asked and nothing lets them go: the approval rules changed in this moment.
   if (!said && (await request.withClient((db) => readHolds(db, [shipment.id]))).some((row) => row.id === hold.id && inForce(row))) {
     const message = `Nobody else may say yes to shipment ${shipment.number}: an administrator names somebody in the approval rules.`

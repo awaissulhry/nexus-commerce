@@ -48,10 +48,10 @@ export const CREDIT_YES = {
   /** Who may say yes, before anybody asked. */
   may: { ...OVER, money: { ...MONEY, late: false, since: '2026-11-03' }, asked: null, no: null, may: true, own: false, people: ['Fiona Finanza', 'Otto Demo'] },
   /** Who planned the goods, before they asked. */
-  toAsk: { ...OVER, asked: null, no: null, may: false, own: false, people: ['Fiona Finanza', 'Otto Demo'] },
-  asked: { ...OVER, asked: { by: 'Marta Demo', at: '2026-11-14T10:42:00.000Z', note: null }, no: null, may: false, own: false, people: ['Fiona Finanza', 'Otto Demo'] },
+  toAsk: { ...OVER, why: null, asked: null, no: null, may: false, own: false, people: ['Fiona Finanza', 'Otto Demo'] },
+  asked: { ...OVER, why: null, asked: { by: 'Marta Demo', at: '2026-11-14T10:42:00.000Z', note: null }, no: null, may: false, own: false, people: ['Fiona Finanza', 'Otto Demo'] },
   mayAsked: { ...OVER, money: MONEY, asked: { by: 'Marta Demo', at: '2026-11-14T10:42:00.000Z', note: 'They pay on Friday.' }, no: null, may: true, own: false, people: ['Fiona Finanza'] },
-  no: { ...OVER, asked: null, no: NO, may: false, own: false, people: ['Fiona Finanza'] },
+  no: { ...OVER, why: null, asked: null, no: NO, may: false, own: false, people: ['Fiona Finanza'] },
   /** Three pieces were added after a yes. */
   added: { ...OVER, money: MONEY, added: 3, asked: null, no: null, may: true, own: false, people: ['Fiona Finanza'] },
   /** The only one who may say it put the goods there. */

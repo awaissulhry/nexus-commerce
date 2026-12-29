@@ -45,7 +45,7 @@ describe('what a yes to held goods covers', () => {
     expect([yes.since, yes.before]).toEqual([[], ['anna', 'rosa']])
     const more = putOn(yes, { coat: 1 }, ['otto'], LATER)
     expect(more.since).toEqual(['otto'])
-    expect(yesEnds(more, LATER)).toEqual({ yes: null, pieces: {}, since: ['anna', 'rosa', 'otto'], before: [], putAt: LATER })
+    expect(yesEnds(more, LATER)).toEqual({ yes: null, pieces: {}, since: ['anna', 'rosa', 'otto'], before: [], putAt: LATER, no: null })
   })
 
   it('a split shares the yes: it covers no piece twice, and the ones it does not cover wait where they are', () => {
@@ -69,6 +69,13 @@ describe('what a yes to held goods covers', () => {
     // Onto goods without a yes: they wait with them, whatever was said about them before.
     const waits = joined({ ...NOTHING_COVERED, since: ['anna'], putAt: AT }, said({ boots: 3 }), { boots: 3 }, { boots: 3 }, 'mover', LATER)
     expect([waits.yes, waits.since]).toEqual([null, ['anna', 'mover']])
+  })
+
+  it('a no that stands on pieces goes along with them until somebody says yes', () => {
+    const no: Covers = { ...NOTHING_COVERED, since: ['anna', 'rosa'], putAt: AT, no: 'task-1' }
+    expect(splitOff(no, { shirt: 9 }, {})).toEqual(no)
+    expect(joined({ ...NOTHING_COVERED, since: ['paul'], putAt: AT }, no, { shirt: 9 }, {}, 'mover', LATER)).toMatchObject({ no: 'task-1', since: ['anna', 'rosa', 'paul', 'mover'] })
+    expect(saidYes(no, { shirt: 9 }, YES).no).toBeNull()
   })
 
   it('is read back as it was written, and anything else is nothing', () => {
