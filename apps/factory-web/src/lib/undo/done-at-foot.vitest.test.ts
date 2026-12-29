@@ -55,7 +55,7 @@ describe('what an act did, said by a page’s own bar, stands at the foot', () =
     expect(read('../../../../../packages/ui/src/styles/components.css')).toMatch(/@media \(max-width: 559px\) \{ \.nds-banner-action \{[^}]*flex-basis: 100%/)
     const css = read('./undo.css')
     expect(css).toMatch(/\.nds-banner\.success\.success\[data-done\] \{[^}]*flex-wrap: nowrap;/)
-    expect(css).toMatch(/\.nds-banner\.success\.success\[data-done\] > \.nds-banner-action \{[^}]*flex: 0 0 auto;[^}]*max-width: 50%;/)
+    expect(css).toMatch(/\.nds-banner\.success\.success\[data-done\] > \.nds-banner-action \{[^}]*flex: 0 0 auto;[^}]*max-width: none;/)
   })
   it('is in every shell that has a place for messages, and is no bar of the page itself', () => {
     expect(read('./place.tsx')).toContain('useEffect(() => doneAtFoot(), [])')

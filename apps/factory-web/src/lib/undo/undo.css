@@ -80,7 +80,7 @@
 .nds-banner.success.success[data-done] > .nds-banner-action {
   order: 0;
   flex: 0 0 auto;
-  max-width: 50%;
+  max-width: none;
 }
 .nds-banner.success.success[data-done][data-stands='foot'] {
   bottom: max(var(--fw-done-off, calc(var(--fw-foot-bar, 0px) + var(--nds-space-12))), env(safe-area-inset-bottom));
