@@ -17,7 +17,7 @@ export interface Measured {
 const LEAST = { words: 96, first: 150 }
 /** A chip stands whole. Only one that is longer than this, and ends in dots by itself, gives down to it. */
 const CHIP_MAX = 260
-const CHIP = '.nds-pill, .nds-tag, .nds-btn'
+const CHIP = '.nds-pill, .nds-tag, .nds-btn, .nds-listbox-btn'
 /** Enough rows to know what a column holds. */
 const LOOKED_AT = 16
 const COPIED = 40
@@ -73,12 +73,23 @@ function chipBox(chip: Element, twin: Element): Element {
   return box
 }
 
-/** The edges between words and the end of their cell: the boxes around them keep their own room (a load bar's link has 3 px). */
+/**
+ * What stands between words and the end of their cell: the room that the boxes around them keep for themselves (the link of a load bar has 3 px), and what
+ * comes after them in their row and has no words of its own (the "i" that says how it is counted).
+ */
 function edges(from: Element, twin: Element): number {
   let room = 0
   for (let box: Element | null = from; box && box !== twin; box = box.parentElement) {
     const { paddingRight, borderRightWidth, display } = getComputedStyle(box)
-    if (display !== 'contents') room += (Number.parseFloat(paddingRight) || 0) + (Number.parseFloat(borderRightWidth) || 0)
+    if (display === 'contents') continue
+    room += (Number.parseFloat(paddingRight) || 0) + (Number.parseFloat(borderRightWidth) || 0)
+    const { right } = box.getBoundingClientRect()
+    let end = right
+    for (let next = box.nextElementSibling; next; next = next.nextElementSibling) {
+      const after = next.getBoundingClientRect()
+      if (next.textContent?.trim() === '' && after.left >= right - 1) end = Math.max(end, after.right)
+    }
+    room += end - right
   }
   return room
 }
