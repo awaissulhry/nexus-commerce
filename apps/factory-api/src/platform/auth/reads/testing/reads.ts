@@ -57,7 +57,8 @@ const TABLES: Readonly<Record<string, string>> = {
 }
 /** The records a route that takes any record is asked for. */
 const RECORDS = ['SalesOrder', 'Invoice', 'Payment', 'WorkOrder', 'Shipment', 'Quote', 'Style', 'RibaBatch', 'BankLine', 'BankStatement', 'PaymentProposal', 'AccountingExport', 'TransferOrder', 'DispatchManifest', 'StoredFile', 'Lot', 'SupplierInvoice', 'InboundEmail', 'Party', 'Inquiry', 'Project', 'ReturnAuthorisation']
-const ANOTHER_ROUTE = /^\/(auth|admin\/security)\b/ // the sign-in's own, with its own session
+/** The sign-in's own, with its own session; and the live stream, which has no end (what it may carry has its own tests). */
+const ANOTHER_ROUTE = /^\/(auth|admin\/security|live)\b/
 
 type Json = Record<string, any>
 type Answer = { readonly status: number; readonly text: string; readonly body: Json }
