@@ -39,7 +39,8 @@
   },
   "search": {
     "label": "Cerca ordini, documenti e altro",
-    "placeholder": "Cercate i vostri ordini… (va bene il vostro numero d'ordine)",
+    "placeholder": "Vostro numero d'ordine…",
+    "all": "Cercate i vostri ordini: va bene il vostro numero d'ordine",
     "title": "Cerca",
     "tooShort": "Scrivete ancora qualche carattere per cercare.",
     "searching": "Ricerca in corso…",

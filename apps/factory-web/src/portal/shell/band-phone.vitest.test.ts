@@ -109,7 +109,7 @@ describe('L1 row 3 — the portal band from 720 to 1279 px: the title never shri
   })
 
   it('720–1279 px, every band but an order’s: the title keeps 10 em and its "…", the identity wraps to its own full line, the buttons stay on the first', () => {
-    const at = css.indexOf('@media (min-width: 720px) and (max-width: 1279px) {')
+    const at = css.indexOf('@media (min-width: 720px) and (max-width: 1279px) {', css.indexOf('.fw-pband {'))
     expect(at).toBeGreaterThan(-1)
     const block = css.slice(at, css.indexOf('\n}\n', at))
     const rule = (selector: string) => {

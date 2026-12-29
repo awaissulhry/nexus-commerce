@@ -414,7 +414,7 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
       size="sm"
       type="search"
       leadingIcon={<Search size={13} aria-hidden />}
-      aria-label={t('st.search')}
+      aria-label={t('st.searchAll')} title={t('st.searchAll')}
       placeholder={t('st.search')}
       value={query}
       onChange={(event) => {

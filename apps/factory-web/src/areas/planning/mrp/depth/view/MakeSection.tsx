@@ -304,7 +304,7 @@ function PlannedList({ model, actions, prefix, timeZone, tools }: { model: Depth
           columns={columns}
           rowKind="two-line"
           count={rows ? t('make.count', { count: rows.length }) : '—'}
-          search={<Input size="sm" type="search" leadingIcon={<Search size={13} aria-hidden />} aria-label={t('make.search')} placeholder={t('make.search')} maxLength={100} value={query} onChange={(event) => setQuery(event.target.value)} />}
+          search={<Input size="sm" type="search" leadingIcon={<Search size={13} aria-hidden />} aria-label={t('make.searchAll')} title={t('make.searchAll')} placeholder={t('make.search')} maxLength={100} value={query} onChange={(event) => setQuery(event.target.value)} />}
           filter={bar}
           tools={tools}
           selection={{

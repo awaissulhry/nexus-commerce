@@ -107,7 +107,8 @@
   },
   "list": {
     "tableLabel": "Sales orders",
-    "search": "Search number, PO, customer, style or brand",
+    "search": "Find number, customer…",
+    "searchAll": "Search number, PO, customer, style or brand",
     "rowsLabel": "Rows",
     "layoutLabel": "Show orders as",
     "keyView": "List or board",
