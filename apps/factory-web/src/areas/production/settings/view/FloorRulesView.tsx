@@ -16,6 +16,7 @@ import { ITALIAN_BASES, letterDayOf } from '@nexus/factory-domain/production/set
 import { formatDate, formatDateTime, formatTime } from '../../../../lib/i18n/format'
 import { INTL_LOCALE, type Locale } from '../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { useTypedForm } from '../../../../lib/typed-cell/use-typed-form'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { BasisKind, NoticeAcks, RulesDetail, ScanSubject, SiteRules } from '../api'
 import { bundleHeld, draftOf, fittingBasis, FLOOR_RULES_NAMESPACES, heldFor, impactOf, letterBasis, letterDayIn, MAX_BUNDLE, planOf, readinessOf, TABS, type FloorRulesCan, type Line, type SwitchDraft, type SwitchPlan, type Tab } from '../model'
@@ -63,11 +64,11 @@ export interface FloorRulesModel {
 
 export interface FloorRulesActions {
   onSite?: (siteId: string) => void
-  onApplySwitch?: (draft: SwitchDraft, plan: SwitchPlan) => void
+  onApplySwitch?: (draft: SwitchDraft, plan: SwitchPlan) => Promise<boolean>
   onBundle?: (size: number) => void
   /** B-W2b-58: Apply the floor checks, the bundle codes; add the full reason lists. */
-  onChecks?: (draft: ChecksDraft) => void
-  onCoupons?: (draft: CouponsDraft) => void
+  onChecks?: (draft: ChecksDraft) => Promise<boolean>
+  onCoupons?: (draft: CouponsDraft) => Promise<boolean>
   onFullLists?: () => void
   onStepUp?: (code: string) => void
   onStepUpCancel?: () => void
@@ -196,7 +197,7 @@ function FloorRules({ model, actions, codes, offstd, routing, cutting }: { model
         </Slot>
       ) : detail ? (
         <>
-          <Rules key={`${detail.site.id}-${detail.rules.version ?? 0}`} model={model} actions={actions} detail={detail} />
+          <Rules key={detail.site.id} model={model} actions={actions} detail={detail} />
           {/* B-W2b-219: the Cutting card (shade rule, photo before cutting, smallest remnant) and the leather area tolerance. */}
           <RuleCard id="cutting">{cutting ?? null}</RuleCard>
         </>
@@ -256,7 +257,23 @@ function Rules({ model, actions, detail }: { model: FloorRulesModel; actions?: F
   const place = { locale, timeZone: model.timeZone }
   const rules = detail.rules
   const saved = useMemo(() => draftOf(rules, detail.inItaly), [rules, detail.inItaly])
-  const [draft, setDraft] = useState<SwitchDraft>(model.draft ?? saved)
+  const form = useTypedForm<SwitchDraft>({
+    read: saved,
+    seed: model.draft,
+    of: detail.site.id,
+    named: (field, says) => {
+      if (field === 'subject') return [t('fr.monitor.title'), subjectWords(says.subject).title]
+      if (field === 'basisKind') return [t('fr.basis.kind'), says.basisKind && t(`fr.basis.${says.basisKind}`)]
+      return field === 'reference' ? [t('fr.basis.reference'), says.reference] : [t('fr.reason.label'), says.reason]
+    },
+    onSave: async (typed) => {
+      const done = (await actions?.onApplySwitch?.(typed, planOf(rules, typed, detail.inItaly))) ?? false
+      if (done) setNames(false)
+      return done
+    },
+  })
+  const { setDraft } = form
+  const draft = form.draft ?? saved
   const alone = useOneCard() === NAMES_CARD
   /** Somebody wants names: the card with what they need. */
   const [names, setNames] = useState(model.draft !== undefined)
@@ -272,7 +289,7 @@ function Rules({ model, actions, detail }: { model: FloorRulesModel; actions?: F
   const apply = () => {
     if (!plan.action || plan.held || busy) return
     if (plan.confirm) setConfirm(true)
-    else actions?.onApplySwitch?.(draft, plan)
+    else form.save()
   }
   // ⌘S / Ctrl+S applies the switch (not while it is held or busy, when the key does nothing).
   const latest = useRef(apply)
@@ -297,7 +314,7 @@ function Rules({ model, actions, detail }: { model: FloorRulesModel; actions?: F
   // The question alone ("Get the factory ready"): the simple answer first; the card with the law's papers once somebody wants names.
   if (alone && !names) {
     const toStation = { ...saved, subject: 'STATION' as const }
-    return <NamesQuestion prefix={model.prefix} detail={detail} may={editable} busy={busy} onStation={() => actions?.onApplySwitch?.(toStation, planOf(rules, toStation, detail.inItaly))} onNames={() => (setNames(true), set({ subject: 'WORKER' }))} />
+    return <NamesQuestion prefix={model.prefix} detail={detail} may={editable} busy={busy} onStation={() => void actions?.onApplySwitch?.(toStation, planOf(rules, toStation, detail.inItaly))} onNames={() => (setNames(true), set({ subject: 'WORKER' }))} />
   }
 
   return (
@@ -386,7 +403,7 @@ function Rules({ model, actions, detail }: { model: FloorRulesModel; actions?: F
               <div className="fw-fr-savebar" role="region" aria-label={t('fr.save.region')}>
                 <span className="fw-fr-text">{t('fr.save.unsaved', { count: plan.changes })}</span>
                 <span className="fw-fr-actions">
-                  <Button size="sm" disabled={busy} onClick={() => setDraft(saved)}>
+                  <Button size="sm" disabled={busy} onClick={form.discard}>
                     {t('fr.save.discard')}
                   </Button>
                   <Button size="sm" variant="primary" heldReason={busy ? t('fr.busy') : held ? t(held) : null} onClick={apply} aria-keyshortcuts="Meta+S Control+S">
@@ -402,7 +419,7 @@ function Rules({ model, actions, detail }: { model: FloorRulesModel; actions?: F
           )}
           {alone ? (
             <span className="fw-fr-actions">
-              <Button size="sm" variant="quiet" onClick={() => (setNames(false), setDraft(saved))}>
+              <Button size="sm" variant="quiet" onClick={() => (setNames(false), form.discard())}>
                 {t('fr.names.other')}
               </Button>
               <Button size="sm" variant="quiet" asChild>
@@ -493,7 +510,7 @@ function Rules({ model, actions, detail }: { model: FloorRulesModel; actions?: F
                 heldReason={busy ? t('fr.busy') : null}
                 onClick={() => {
                   setConfirm(false)
-                  actions?.onApplySwitch?.(draft, plan)
+                  form.save()
                 }}
               >
                 {t('fr.confirm.do')}

@@ -21,16 +21,7 @@ const BY_VERSION: readonly string[] = [
   'areas/admin/automation/approval-rules/view/ApprovalRules.tsx',
   'areas/admin/automation/view/AutomationView.tsx',
   'areas/home/alerts/view/AlertsView.tsx',
-  'areas/production/settings/cutting/CuttingRulesView.tsx',
-  'areas/production/settings/view/FloorRulesView.tsx',
-  'areas/production/settings/view/W2bCards.tsx',
-  'areas/products/materials/properties/view/KindPropertiesCard.tsx',
-  'areas/products/materials/record/view/MaterialRecordView.tsx',
-  'areas/products/operations/depth/view/MachineSettingsTab.tsx',
-  'areas/products/operations/record/view/OperationRecordView.tsx',
   'areas/products/sizes/depth/view/GradeRuleDialog.tsx',
-  'areas/products/sizes/record/view/ScaleRecordView.tsx',
-  'areas/warehouse/locations/record/view/LocationRecordView.tsx',
 ]
 
 describe('a field that saves itself when it is left', () => {

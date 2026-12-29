@@ -2,12 +2,19 @@
 
 import { useCallback, useEffect, useReducer, useRef } from 'react'
 import { useToast } from '@nexus/ui/components'
+import type { Translate } from '../i18n/messages'
 import { formHand, type FormHand, type SameField } from './form'
 import { STANDS_MS } from './use-typed-field'
 import { TheirsBar } from './view/TheirsBar'
 import { useTypedWords } from './words'
 
 const HELD_MS = 500
+
+function said(value: unknown, t: Translate): string {
+  if (typeof value === 'boolean') return t(value ? 'yes' : 'no')
+  const words = Array.isArray(value) ? value.join(', ') : String(value ?? '').trim()
+  return words || t('empty')
+}
 
 export interface TypedFormAsk<T extends object> {
   /** What the server says now; null: not read yet. */
@@ -17,8 +24,8 @@ export interface TypedFormAsk<T extends object> {
   /** Another record: the form starts again. */
   readonly of?: string
   readonly same?: SameField<T>
-  /** A field and what stands there, in words ("City", "Prato"), for the message. */
-  readonly named: (field: keyof T & string, says: T) => readonly [label: string, value: string]
+  /** A field and what stands there ("City", "Prato"), for the message; a switch is said yes or no, a list one after the other. */
+  readonly named: (field: keyof T & string, says: T) => readonly [label: string, value: unknown]
   /** Sends it; false: not taken. */
   readonly onSave: (draft: T) => Promise<boolean> | void | undefined
 }
@@ -87,7 +94,7 @@ export function useTypedForm<T extends object>({ read, seed, of = '', same, name
         <TheirsBar
           said={t('form', { list: both
             .map((field) => now.current.named(field, says))
-            .map(([label, value]) => `${label}: ${value.trim() || t('empty')}`)
+            .map(([label, value]) => `${label}: ${said(value, t)}`)
             .join(' · ') })}
           mine={t('mine')}
           theirs={t('theirs')}

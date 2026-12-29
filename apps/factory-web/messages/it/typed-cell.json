@@ -4,5 +4,7 @@
   "mine": "Scrivi il mio",
   "theirs": "Lascia il suo",
   "form": "Non ancora salvato. Qualcun altro l'ha appena cambiato. Ora è: {list}.",
-  "empty": "vuoto"
+  "empty": "vuoto",
+  "yes": "sì",
+  "no": "no"
 }

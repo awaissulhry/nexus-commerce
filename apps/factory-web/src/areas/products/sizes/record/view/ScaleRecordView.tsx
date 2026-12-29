@@ -8,6 +8,7 @@ import { Button, Input, Pill, Select, Spinner, Tag, Toggle } from '@nexus/ui/pri
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { useTypedForm } from '../../../../../lib/typed-cell/use-typed-form'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5c: every band chip is the design's flag in its tone
 import { RecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame'
 import { isPageKey, type LibraryCan, type Notice, type Read, type WriteProblem } from '../../../library/model'
@@ -215,7 +216,7 @@ function Ready({ scale, model, actions }: { scale: ScaleView; model: ScaleRecord
       ) : model.tab === 'points' ? <PointsTab scale={scale} /> : model.tab === 'whereused' ? <WhereUsedTab scale={scale} model={model} /> : <SizesTab scale={scale} model={model} actions={actions} />}
       {dialog?.kind === 'rename' && <RenameDialog scale={scale} model={model} actions={actions} />}
       {dialog?.kind === 'add' && <AddSizesDialog scale={scale} model={model} actions={actions} />}
-      {sizeOpen && <SizeDialog key={`${sizeOpen.id}-${sizeOpen.version}`} scale={scale} size={sizeOpen} model={model} actions={actions} />}
+      {sizeOpen && <SizeDialog key={sizeOpen.id} scale={scale} size={sizeOpen} model={model} actions={actions} />}
       {dialog?.kind === 'archive' && <ArchiveDialog scale={scale} busy={model.busy} actions={actions} />}
     </RecordFrame>
   )
@@ -478,14 +479,36 @@ function AddSizesDialog({ scale, model, actions }: { scale: ScaleView; model: Sc
 }
 
 /** One size: its label, code (while no record names it), body measures per point and whether it is offered. */
+interface SizeForm {
+  readonly code: string
+  readonly label: string
+  readonly rows: MeasureRow[]
+  readonly archived: boolean
+}
+
 function SizeDialog({ scale, size, model, actions }: { scale: ScaleView; size: SizeView; model: ScaleRecordViewModel; actions?: ScaleRecordActions }) {
   const t = useT('library')
   const locale = useLocale()
   const units = scale.measureUnits as Record<string, MeasureUnit>
-  const [code, setCode] = useState(size.code)
-  const [label, setLabel] = useState(size.label ?? '')
-  const [rows, setRows] = useState<MeasureRow[]>(rowsOf(size, pointsOf(scale), units, locale))
-  const [archived, setArchived] = useState(size.status === 'ARCHIVED')
+  const read: SizeForm = { code: size.code, label: size.label ?? '', rows: rowsOf(size, pointsOf(scale), units, locale), archived: size.status === 'ARCHIVED' }
+  const form = useTypedForm<SizeForm>({
+    read,
+    of: size.id,
+    named: (field, says) => {
+      if (field === 'rows') return [t('scale.size.measures'), says.rows.map((row) => `${pointName(row.point, locale)} ${row.min}–${row.max} ${row.unit}`)]
+      return field === 'archived' ? [t('scale.size.offered'), !says.archived] : [t(`scale.size.${field}`), says[field]]
+    },
+    onSave: async () => {
+      const done = (await actions?.onSize?.(size, patch)) ?? false
+      if (done) close()
+      return done
+    },
+  })
+  const { code, label, rows, archived } = form.draft ?? read
+  const setCode = (next: string) => form.setDraft((now) => ({ ...now, code: next }))
+  const setLabel = (next: string) => form.setDraft((now) => ({ ...now, label: next }))
+  const setRows = (next: (rows: readonly MeasureRow[]) => MeasureRow[]) => form.setDraft((now) => ({ ...now, rows: next(now.rows) }))
+  const setArchived = (next: boolean) => form.setDraft((now) => ({ ...now, archived: next }))
   const [point, setPoint] = useState('')
   const [unit, setUnit] = useState<MeasureUnit>('cm')
   const close = () => actions?.onDialog?.(null)
@@ -509,7 +532,7 @@ function SizeDialog({ scale, size, model, actions }: { scale: ScaleView; size: S
       footer={
         <>
           <Button onClick={close}>{t('common.back')}</Button>
-          <Button variant="primary" heldReason={held} onClick={() => void actions?.onSize?.(size, patch).then((done) => done && close())}>
+          <Button variant="primary" heldReason={held} onClick={form.save}>
             {t('material.save')}
           </Button>
         </>

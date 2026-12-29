@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Sparkles } from 'lucide-react'
 import { Banner, Card, Field } from '@nexus/ui/components'
 import { Button, Input, RadioCard, SegmentedControl, Skeleton, Spinner, Toggle } from '@nexus/ui/primitives'
@@ -8,6 +8,7 @@ import { EditModeBar } from '../../../../lib/i18n/ds-parts'
 import { BUNDLE_CODE_MODES, FLOOR_RULE_MODES, type FloorRuleMode } from '@nexus/factory-domain/production/settings/floor-rules'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { useTypedForm } from '../../../../lib/typed-cell/use-typed-form'
 import { NumberStepper } from '../../../../lib/number-field/NumberField'
 import type { BundleRules, FloorRules } from '../w2b-api'
 import { checksChange, checksDraftOf, checksHeld, couponsChange, couponsDraftOf, couponsHeld, fullMissing, LIMITS, type ChecksDraft, type CouponsDraft } from '../w2b-model'
@@ -52,15 +53,32 @@ export function FloorChecksCard({ model, actions }: { model: FloorRulesModel; ac
   const part = model.floor
   if (!part || (!part.value && !part.problem)) return <Loading title={t('fr.checks.title')} />
   if (!part.value) return <Failed title={t('fr.checks.title')} problem={part.problem ?? 'fr.problem.read'} onRetry={actions?.onRetry} />
-  return <ChecksForm key={`${part.value.site.id}:${part.value.version ?? 0}`} model={model} actions={actions} rules={part.value} />
+  return <ChecksForm key={part.value.site.id} model={model} actions={actions} rules={part.value} />
+}
+
+/** A floor check and how it stands, for the message that somebody else changed it. */
+function checkWords(t: ReturnType<typeof useT>, field: keyof ChecksDraft, says: ChecksDraft): readonly [string, unknown] {
+  if (field === 'skippedOperationRule') return [t('fr.checks.sequence.title'), t(`fr.checks.sequence.${says.skippedOperationRule}.label`)]
+  if (field === 'quantityGuard') return [t('fr.checks.quantity.title'), t(`fr.checks.quantity.${says.quantityGuard}.label`)]
+  if (field === 'qualificationRule') return [t('fr.checks.qualification.title'), t(`fr.checks.qualification.${says.qualificationRule}.label`)]
+  if (field === 'basketsAtPrint') return [t('fr.checks.baskets.title'), says.basketsAtPrint]
+  if (field === 'limitOn') return [t('fr.checks.scrap.toggle'), says.limitOn]
+  return field === 'limit' ? [t('fr.checks.scrap.title'), says.limit] : [t('fr.checks.reason'), says.reason]
 }
 
 function ChecksForm({ model, actions, rules }: { model: FloorRulesModel; actions?: FloorRulesActions; rules: FloorRules }) {
   const t = useT('floor-rules')
   const locale = useLocale()
   const saved = useMemo(() => checksDraftOf(rules), [rules])
-  const [draft, setDraft] = useState<ChecksDraft>(model.checksDraft ?? saved)
-  useEffect(() => setDraft(model.checksDraft ?? saved), [model.checksDraft, saved])
+  const form = useTypedForm<ChecksDraft>({
+    read: saved,
+    seed: model.checksDraft,
+    of: rules.site.id,
+    named: (field, says) => checkWords(t, field, says),
+    onSave: (typed) => actions?.onChecks?.(typed),
+  })
+  const { setDraft } = form
+  const draft = form.draft ?? saved
   const change = checksChange(rules, draft)
   const busy = model.busy === 'checks'
   const held = checksHeld(draft, busy)
@@ -134,8 +152,8 @@ function ChecksForm({ model, actions, rules }: { model: FloorRulesModel; actions
           change.count > 0 || (draft.limitOn && draft.limit === '') ? (
             <EditModeBar
               count={Math.max(1, change.count)}
-              onDiscard={() => setDraft(saved)}
-              onApply={() => actions?.onChecks?.(draft)}
+              onDiscard={form.discard}
+              onApply={form.save}
               applyLabel={t('fr.save.apply')}
               applyHeldReason={held ? t(held) : null}
               busy={busy}
@@ -159,14 +177,21 @@ export function CouponsCard({ model, actions }: { model: FloorRulesModel; action
   const part = model.coupons
   if (!part || (!part.value && !part.problem)) return <Loading title={t('fr.coupons.title')} />
   if (!part.value) return <Failed title={t('fr.coupons.title')} problem={part.problem ?? 'fr.problem.read'} onRetry={actions?.onRetry} />
-  return <CouponsForm key={`${part.value.site.id}:${part.value.version ?? 0}`} model={model} actions={actions} rules={part.value} />
+  return <CouponsForm key={part.value.site.id} model={model} actions={actions} rules={part.value} />
 }
 
 function CouponsForm({ model, actions, rules }: { model: FloorRulesModel; actions?: FloorRulesActions; rules: BundleRules }) {
   const t = useT('floor-rules')
   const saved = useMemo(() => couponsDraftOf(rules), [rules])
-  const [draft, setDraft] = useState<CouponsDraft>(model.couponsDraft ?? saved)
-  useEffect(() => setDraft(model.couponsDraft ?? saved), [model.couponsDraft, saved])
+  const form = useTypedForm<CouponsDraft>({
+    read: saved,
+    seed: model.couponsDraft,
+    of: rules.site.id,
+    named: (field, says) => (field === 'mode' ? [t('fr.coupons.title'), t(`fr.coupons.${says.mode}.title`)] : [t('fr.coupons.stuck'), says.stuckHours]),
+    onSave: (typed) => actions?.onCoupons?.(typed),
+  })
+  const { setDraft } = form
+  const draft = form.draft ?? saved
   const change = couponsChange(rules, draft)
   const busy = model.busy === 'coupons'
   const held = couponsHeld(draft, busy)
@@ -210,7 +235,7 @@ function CouponsForm({ model, actions, rules }: { model: FloorRulesModel; action
         )}
         {editable ? (
           change.count > 0 ? (
-            <EditModeBar count={change.count} onDiscard={() => setDraft(saved)} onApply={() => actions?.onCoupons?.(draft)} applyLabel={t('fr.save.apply')} applyHeldReason={held ? t(held) : null} busy={busy} saveShortcut />
+            <EditModeBar count={change.count} onDiscard={form.discard} onApply={form.save} applyLabel={t('fr.save.apply')} applyHeldReason={held ? t(held) : null} busy={busy} saveShortcut />
           ) : null
         ) : (
           <p className="fw-fr-sub">{t('fr.viewOnly')}</p>
