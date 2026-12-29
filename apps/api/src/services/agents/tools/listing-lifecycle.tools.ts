@@ -171,6 +171,8 @@ const endListing: AgentTool = {
   category: 'listings',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): an article leaves the market.
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
   // C1 — partly: relist-listing sells it again, but on eBay under a NEW item number, and buyers could not buy meanwhile.
@@ -195,6 +197,8 @@ const relistListing: AgentTool = {
   category: 'listings',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): an article is sold again, under a new number.
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
   // C1 — partly: end-listing ends it again, but buyers could buy meanwhile and an eBay relist's new item number stays.
@@ -220,6 +224,8 @@ const deleteListing: AgentTool = {
   category: 'listings',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): an article leaves the market for good.
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
   reversibility: 'none',

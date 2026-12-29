@@ -1,11 +1,11 @@
 /** The one list of the actions a person always decides (person-locks.ts): strict when it cannot judge a call. */
 import { describe, expect, it } from 'vitest'
-import { PERSON_LOCKS, personLocked, type PersonLockedTool } from './person-locks.js'
+import { OWNER_LOCKS, ownerOnly, PERSON_LOCKS, personLocked, type PersonLockedTool, writesToManyBuyers, writesToOneBuyer } from './person-locks.js'
 
 /** A call with this action, as the tool takes it: at the top, or in one entry of its list. */
 const callOf = (tool: string, ...actions: unknown[]) => {
-  const each = (PERSON_LOCKS as Record<string, { each?: string }>)[tool]?.each
-  return each ? { [each]: actions.map((action) => ({ action })) } : { action: actions[0] }
+  const { each, key = 'action' } = (PERSON_LOCKS as Record<string, { each?: string; key?: string }>)[tool] ?? {}
+  return each ? { [each]: actions.map((action) => ({ [key]: action })) } : { [key]: actions[0] }
 }
 
 describe('person-locks — what a person always decides', () => {
@@ -48,6 +48,37 @@ describe('person-locks — what a person always decides', () => {
       'update-pick-batch': ['create', 'change', 'start', 'picked', 'remove', 'cancel'], 'hold-orders': ['hold-started'], 'update-shipment': ['packed', 'cancel'], 'create-shipments': ['part'],
       'update-transfer-order': ['send', 'receive', 'close', 'cancel'], 'update-recall': ['close'], 'reserve-stock': ['release', 'write-off'], 'set-stock-location': ['restore'],
       'set-reorder-settings': ['reorder'], 'set-retail-event': ['create', 'change', 'delete'],
+      'set-message-settings': ['channel-on'],
+      // What was stopped writes to buyers again.
+      'resume-automation': ['review-mailer', 'buyer-messages'],
+      'set-review-requests': ['go-on', 'make-rule', 'change-rule', 'delete-rule', 'set-days', 'set-hours', 'put-back'],
+      'set-automatic-message': ['delete'], 'run-automatic-messages': ['by-itself'], 'decide-automatic-drafts': ['send-several'],
     })
+  })
+})
+
+describe('Round 36 — many buyers, and an owner', () => {
+  it('a plan that writes to buyers twice is locked; one such step, and any number of other steps, is not', () => {
+    const step = (toolName: string) => ({ toolName })
+    expect(writesToManyBuyers([step('answer-buyer'), step('set-price')])).toBe(false)
+    expect(writesToManyBuyers([step('answer-buyer'), step('send-customer-message')])).toBe(true)
+    expect(writesToManyBuyers([step('request-review'), step('request-review')])).toBe(true)
+    // A public answer to a review stands for ever: it counts like a message to a buyer.
+    expect(writesToManyBuyers([step('reply-to-review'), step('reply-to-review')])).toBe(true)
+    expect(writesToOneBuyer('reply-to-review', {})).toBe(true)
+    // Stopping drafts writes to nobody.
+    const drafts = (action: string) => ({ toolName: 'decide-automatic-drafts', args: { action } })
+    expect(writesToManyBuyers([drafts('stop'), drafts('stop'), step('answer-buyer')])).toBe(false)
+    expect(writesToManyBuyers([drafts('send'), step('answer-buyer')])).toBe(true)
+  })
+  it('who may approve: starting by itself and a channel on need an owner, also when the action cannot be read; a brake and the rest do not', () => {
+    expect([{ action: 'by-itself' }, {}, null, { action: 7 }].map((args) => ownerOnly('run-automatic-messages', args))).toEqual([true, true, true, true])
+    expect(ownerOnly('run-automatic-messages', { action: 'drafts' })).toBe(false)
+    expect(ownerOnly('set-message-settings', { action: 'channel-on' })).toBe(true)
+    expect(ownerOnly('set-message-settings', { action: 'channel-off' })).toBe(false)
+    expect(ownerOnly('set-price', {})).toBe(false)
+    expect(ownerOnly('toString', {})).toBe(false)
+    // Every such action is one a person always decides.
+    for (const [tool, actions] of Object.entries(OWNER_LOCKS)) expect((PERSON_LOCKS as Record<string, { locked: readonly string[] }>)[tool].locked, tool).toEqual(expect.arrayContaining([...actions]))
   })
 })

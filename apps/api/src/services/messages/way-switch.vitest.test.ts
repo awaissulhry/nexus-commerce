@@ -51,7 +51,7 @@ import { readRouteState } from './message-ways.js'
 import { deliver, messagesTick, queueSend, sendAgain } from './send.service.js'
 import { threadKeys } from './thread-rules.js'
 import { ensureThreadForOrder, upsertIncoming } from './thread-store.js'
-import { readWayAsk, readWays, switchWay } from './way-switch.js'
+import { aloneStamp, readWayAsk, readWays, switchWay } from './way-switch.js'
 
 const OTHER = 'test_business_two'
 const flagBefore = process.env.NEXUS_WORKSPACES_ENABLED
@@ -229,8 +229,12 @@ describe('what else starts with it', () => {
     expect(calls()).toBe(0)
     if (after.ok) await inside(() => sendBuyerMessage(after.plan, { sentByUserId: USER, via: 'claude' }))
     expect(wire.old).toHaveLength(1)
+    // The same words a second time are not sent again (comms/buyer-message.service.ts); other words, ready while it was on, stop at the switch.
+    if (after.ok) expect(await inside(() => sendBuyerMessage(after.plan, { sentByUserId: USER, via: 'claude' }))).toMatchObject({ outcome: 'NOT_AGAIN' })
+    const other = await inside(() => prepareBuyerMessage({ orderId, message: 'Hallo, passt es so für Sie?', language: 'de' }))
+    expect(other).toMatchObject({ ok: true, plan: { mode: expect.stringMatching(/^live/) } })
     await off()
-    if (after.ok) expect(await inside(() => sendBuyerMessage(after.plan, { sentByUserId: USER, via: 'claude' }))).toMatchObject({ outcome: 'DRY_RUN' })
+    if (other.ok) expect(await inside(() => sendBuyerMessage(other.plan, { sentByUserId: USER, via: 'claude' }))).toMatchObject({ outcome: 'DRY_RUN' })
     expect(wire.old).toHaveLength(1)
   })
 
@@ -366,11 +370,31 @@ describe('🔴 where Claude’s changes need no approval', () => {
     await inside(() => pauseAutoRuns(actor(), 'test'))
     expect(await claudeLine()).toEqual({ id: 'claude', tone: 'warning', words: `${alone} Claude is paused now: until somebody lets it go on, each message waits for a yes.` })
     await inside(() => resumeAutoRuns(actor()))
-    // Writing to buyers is off for Claude: what was asked for before it needs a person.
+    // The same on Instagram: Claude answers in a chat of every channel (answer-buyer).
+    expect((await inside(() => readWayAsk('INSTAGRAM'))).starts.find((l) => l.id === 'claude')).toMatchObject({ tone: 'warning', words: alone })
+    // Writing to buyers is off for Claude, on both ways: what was asked for before it needs a person.
+    const stamp = () => inside(() => aloneStamp('EBAY'))
+    const before = await stamp()
     await inside(() => setClaudeRule(actor(), 'send-customer-message', { level: 'off' }))
+    expect(await claudeLine()).toMatchObject({ tone: 'warning', words: alone })
+    expect(await stamp()).toBe(before)
+    await inside(() => setClaudeRule(actor(), 'answer-buyer', { level: 'off' }))
+    expect(await stamp()).not.toBe(before)
     expect(await claudeLine()).toMatchObject({ tone: 'plain', words: expect.stringContaining('after a person says yes to it, never before') })
     // The other business never pressed it.
     expect((await as(OTHER, () => readWayAsk('EBAY'))).starts.find((l) => l.id === 'claude')).toMatchObject({ tone: 'plain' })
+  })
+
+  it('an answer in a chat, and a text to many, that wait for a yes are counted at their channel', async () => {
+    await inside(async () => {
+      const run = await db().agentRun.create({ data: { agentKey: 'claude', trigger: 'manual', status: 'done' } as never })
+      const waits = (toolName: string, preview: object) => db().agentApproval.create({ data: { agentRunId: run.id, toolName, riskTier: 'high', args: { chatId: 'c' }, preview, status: 'pending', expiresAt: new Date(Date.now() + 60_000) } as never })
+      await waits('answer-buyer', { channel: 'EBAY', mode: 'live: it goes to the buyer' })
+      await waits('answer-buyer', { channel: 'INSTAGRAM', mode: 'live: it goes to the buyer' })
+      await waits('message-buyers', { mode: 'live', lines: [{ channel: 'EBAY', goes: true }, { channel: 'EBAY', goes: false }, { channel: 'AMAZON', goes: true }] })
+    })
+    expect((await claudeLine())?.words).toContain('2 messages wait for a yes now.')
+    expect((await inside(() => readWayAsk('INSTAGRAM'))).starts.find((l) => l.id === 'claude')?.words).toContain('1 message waits for a yes now.')
   })
 
   it('the line of a channel that only Claude may use, on the server’s old line, says it too', async () => {

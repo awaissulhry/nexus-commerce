@@ -103,6 +103,9 @@ export interface ComplaintSpikeNoticeInput extends SpikeStats {
   phrases: readonly string[]
 }
 
+/** From these words on, the notice quotes the reviews (agents/tools/platform-activity.tools.ts tells Claude so). */
+export const BUYERS_WROTE = 'Buyers wrote: '
+
 /** The bell notice and e-mail of a new complaint spike. */
 export function complaintSpikeNoticeWords(input: ComplaintSpikeNoticeInput, rule: ComplaintSpikeRule = COMPLAINT_SPIKE_RULE): { title: string; body: string } {
   const where = ratingDropWhere(input.market, input.channels)
@@ -114,7 +117,7 @@ export function complaintSpikeNoticeWords(input: ComplaintSpikeNoticeInput, rule
     title: `Complaint spike: ${theme} on ${where}${about}`,
     body: [
       `${input.rate7dNumerator} of ${n} ${n === 1 ? 'review' : 'reviews'} about ${theme} in the last ${rule.recentDays} days are negative (${share(input.rate7dNumerator, n)}), against ${share(input.rate28dNumerator, input.rate28dDenominator)} over the last ${rule.baselineDays} days.`,
-      quotes.length ? `Buyers wrote: ${quotes.map((q) => `“${q.length > 80 ? `${q.slice(0, 79)}…` : q}”`).join(', ')}.` : null,
+      quotes.length ? `${BUYERS_WROTE}${quotes.map((q) => `“${q.length > 80 ? `${q.slice(0, 79)}…` : q}”`).join(', ')}.` : null,
     ].filter(Boolean).join(' '),
   }
 }

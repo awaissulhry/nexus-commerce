@@ -85,6 +85,9 @@ export interface StopPlan {
   ruleIds: string[] | null
   basis: string | null
   effect: string
+  /** buyer-messages: the messages that go away for good and the parcels that ship as ordered because of the stop. */
+  totals?: Record<string, number>
+  warnings?: string[]
 }
 
 /** Rule ids, when given, must be rules of this business (of the domain, for area rules): never another business's. */
@@ -117,19 +120,28 @@ export async function planStop(direction: 'stop' | 'resume', area: StopArea, dom
   const s = await stateOf(area, domain)
   if (direction === 'stop' && s.stopped) return { ok: false, error: `${name} is already stopped${s.reason ? ` (${s.reason})` : ''}.` }
   if (direction === 'resume' && !s.stopped) return { ok: false, error: `${name} is not stopped: nothing to resume.` }
+  // A pause of the messages is more than a pause: drafts are deleted, and parcels that waited for an answer leave.
+  const lost = area === 'buyer-messages' && direction === 'stop' ? await messagesLost() : null
   return {
     ok: true,
     plan: {
       action: direction === 'stop' ? 'stop-automation' : 'resume-automation', area, domain: null, ruleIds: null, basis: s.basis,
       changes: { [area === 'review-mailer' || area === 'buyer-messages' ? 'paused' : 'halted']: { from: s.stopped, to: direction === 'stop' } },
       effect: direction === 'stop'
-        ? `Stops ${name}${reason ? `: ${reason}` : ''}. Nothing it governs writes until a person resumes it.`
+        ? `Stops ${name}${reason ? `: ${reason}` : ''}. Nothing it governs writes until a person resumes it.${lost ? ` ${lost.words}.` : ''}`
         : `Resumes ${name}${s.reason ? ` (stopped: ${s.reason})` : ''}. Its automations act again at their own levels.`,
+      ...(lost ? { totals: lost.totals, ...(lost.warnings.length ? { warnings: lost.warnings } : {}) } : {}),
     },
   }
 }
+async function messagesLost() {
+  const [{ whatWaits }, { addressWarning, awayWords, freedTotals }] = await Promise.all([import('../messages/automation/read.js'), import('../messages/automation/goes-away.js')])
+  const waits = await whatWaits()
+  return { words: awayWords(waits), totals: freedTotals(waits), warnings: addressWarning(waits.noAddress) }
+}
 
-export async function applyStop(direction: 'stop' | 'resume', area: StopArea, domain: RuleDomain = 'replenishment', ruleIds: string[] | undefined, reason: string | undefined, actorUserId: string | null): Promise<{ ok: true; plan: StopPlan; change: { before: StopChange; after: StopChange } } | { ok: false; error: string }> {
+/** `parcels` (buyer-messages): so many may ship because of it, as the person who approved read; more refuses the stop (messages/refusal.ts). */
+export async function applyStop(direction: 'stop' | 'resume', area: StopArea, domain: RuleDomain = 'replenishment', ruleIds: string[] | undefined, reason: string | undefined, actorUserId: string | null, parcels?: number): Promise<{ ok: true; plan: StopPlan; change: { before: StopChange; after: StopChange } } | { ok: false; error: string }> {
   const planned = await planStop(direction, area, domain, ruleIds, reason)
   if ('error' in planned) return planned
   const plan = planned.plan
@@ -155,7 +167,7 @@ export async function applyStop(direction: 'stop' | 'resume', area: StopArea, do
     else await mailer.resumeReviewMailer()
   } else if (area === 'buyer-messages') {
     const messages = await import('../messages/automation/rule-store.js')
-    if (direction === 'stop') await messages.pauseAll(actorUserId ?? by)
+    if (direction === 'stop') await messages.pauseAll(actorUserId ?? by, parcels)
     else await messages.resumeAll(actorUserId ?? by)
   } else if (direction === 'stop' && domain === 'replenishment') {
     // As the page's emergency stop: it keeps which rules it switched off, so Rules › "Start again…" lists them.

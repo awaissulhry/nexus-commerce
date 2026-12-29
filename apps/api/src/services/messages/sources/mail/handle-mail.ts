@@ -11,6 +11,7 @@
  */
 import { Prisma } from '@prisma/client'
 import prisma from '../../../../db.js'
+import { likeEscaped } from '../../../../lib/like-pattern.js'
 import { logger } from '../../../../utils/logger.js'
 import { InboundDeferred } from '../../../cx/ingress/ledger.js'
 import { threadChanged } from '../../../message-events.service.js'
@@ -77,7 +78,8 @@ async function chatKey(source: Source, mail: ParsedMail): Promise<string> {
 async function shopOrder(mail: ParsedMail, subject: string): Promise<{ number: string | null; note: string | null }> {
   if (mail.channel !== 'SHOPIFY' || mail.kind !== 'BUYER' || !mail.replyTo) return { number: mail.orderNumber, note: null }
   const names = mail.namedOrders ?? []
-  const theirs = await prisma.order.findMany({ where: { channel: 'SHOPIFY', deletedAt: null, customerEmail: { equals: mail.replyTo, mode: 'insensitive' } }, orderBy: { purchaseDate: 'desc' }, take: 50, select: { channelOrderId: true, shopifyMetadata: true } })
+  // An `equals` without case is an ILIKE: "_" and "%" of an address must stand for themselves.
+  const theirs = await prisma.order.findMany({ where: { channel: 'SHOPIFY', deletedAt: null, customerEmail: { equals: likeEscaped(mail.replyTo), mode: 'insensitive' } }, orderBy: { purchaseDate: 'desc' }, take: 50, select: { channelOrderId: true, shopifyMetadata: true } })
   const nameOf = (order: { channelOrderId: string; shopifyMetadata: unknown }) => numberForBuyer({ channel: 'SHOPIFY', ...order }).replace(/^#/, '')
   // The subject first: an answer to a mail of ours carries the number WE wrote there ("Re: Our shop: #1499"), whatever it looks like.
   const inSubject = (number: string) => number.length > 2 && new RegExp(`(?<![\\p{L}\\d])${number.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(?![\\p{L}\\d])`, 'iu').test(subject)

@@ -26,16 +26,38 @@ function readInput(input: Record<string, unknown>, before: SavedTexts, now: Date
   }
   return out
 }
-/** Name and short word are single. A deleted answer gives both free again; its row stays, because sent messages name it. */
-async function mustBeFree(tx: Tx, fields: Fields, id: string | null): Promise<void> {
+/** Name and short word are single: refuses one that another answer has. The deleted answers that still hold one are given back. READ ONLY. */
+async function heldByDeleted(db: Tx | typeof prisma, fields: Fields, id: string | null): Promise<{ id: string; name: string }[]> {
+  const held: { id: string; name: string }[] = []
   for (const key of ['name', 'shortcut'] as const) {
     const value = fields[key]
     if (!value) continue
-    const other = await tx.messageTemplate.findFirst({ where: { [key]: value, ...(id ? { id: { not: id } } : {}) }, select: { id: true, name: true, deletedAt: true } })
+    const other = await db.messageTemplate.findFirst({ where: { [key]: value, ...(id ? { id: { not: id } } : {}) }, select: { id: true, name: true, deletedAt: true } })
     if (!other) continue
     if (!other.deletedAt) refuse(key === 'name' ? 'NAME' : 'SHORTCUT')
-    await tx.messageTemplate.update({ where: { id: other.id }, data: { shortcut: null, name: `${other.name} (deleted ${other.id.slice(-6)})` } })
+    if (!held.some((one) => one.id === other.id)) held.push(other)
   }
+  return held
+}
+/** A deleted answer gives both free again; its row stays, because sent messages name it. */
+async function mustBeFree(tx: Tx, fields: Fields, id: string | null): Promise<void> {
+  for (const other of await heldByDeleted(tx, fields, id)) await tx.messageTemplate.update({ where: { id: other.id }, data: { shortcut: null, name: `${other.name} (deleted ${other.id.slice(-6)})` } })
+}
+
+export interface TemplateNow { id: string; name: string; topic: string | null; shortcut: string | null; channels: string[]; texts: SavedTexts; version: number; deleted: boolean }
+/** One saved answer as it stands, also a deleted one; null = it is not in this business. */
+export async function templateNow(id: string): Promise<TemplateNow | null> {
+  const row = await prisma.messageTemplate.findFirst({ where: { id }, select: { id: true, name: true, topic: true, shortcut: true, channels: true, texts: true, version: true, deletedAt: true } })
+  return row && { id: row.id, name: row.name, topic: row.topic, shortcut: row.shortcut, channels: row.channels, texts: (row.texts ?? {}) as SavedTexts, version: row.version, deleted: !!row.deletedAt }
+}
+/** What a save would store, by the same rules as the save itself; `before` null = a new answer. Refuses in words. READ ONLY. */
+export async function checkTemplate(input: Record<string, unknown>, before: TemplateNow | null, now = new Date()): Promise<Omit<TemplateNow, 'id' | 'version' | 'deleted'>> {
+  const fields = readInput(input, before?.texts ?? {}, now)
+  if (!before && !fields.name) refuse('BAD_INPUT', 'Give the answer a name first.')
+  if (!before && !fields.texts) refuse('CHECK', 'Write the answer in at least one language.')
+  await heldByDeleted(prisma, fields, before?.id ?? null)
+  const after = { name: before?.name ?? '', topic: before?.topic ?? null, shortcut: before?.shortcut ?? null, channels: before?.channels ?? [], texts: before?.texts ?? {}, ...fields }
+  return after
 }
 const history = (tx: Tx, actor: string, entityId: string, action: string, before: unknown, after: unknown) => tx.auditLog.create({ data: { userId: actor, entityType: 'MessageTemplate', entityId, action, before: before as never, after: after as never } })
 
