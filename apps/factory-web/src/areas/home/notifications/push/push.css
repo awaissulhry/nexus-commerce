@@ -73,3 +73,10 @@
     width: 100%;
   }
 }
+
+/* Four steps with whole names: in two lines, never cut. */
+.fw-push .nds-step-label {
+  white-space: normal;
+  text-overflow: clip;
+  text-wrap: balance;
+}
