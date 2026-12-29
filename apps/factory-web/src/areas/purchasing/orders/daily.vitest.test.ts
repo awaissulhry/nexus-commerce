@@ -18,6 +18,7 @@ import { reachOf, revisionsDraftTwo, SEND_CARDS, SEND_OUTCOMES } from './demo/da
 import { designScreen as listScreen } from './list/fixtures'
 import { cancelHeld, ORDER_TILES, ORDER_VIEWS, orderQuery, ORDERS_BAR, ordersAddressOf, ordersAddressText, orderViewOf, ROW_VIEWS } from './model'
 import { designScreen as recordScreen } from './record/fixtures'
+import { sums } from '../../../lib/testing/sums'
 
 /**
  * Purchasing every day (B-W2a-69) on the PO list (SCR-058) and the PO studio (SCR-059): the rules of the changes after the
@@ -209,7 +210,7 @@ describe('every design case of the PO list and studio draws in both languages wi
     expect(html(record, 'w2a-revision-draft', 'en')).toContain('Version 2 draft — the supplier sees it after you send it')
     expect(html(record, 'w2a-revision-draft', 'it')).toContain('Bozza della versione 2')
     expect(html(record, 'w2a-revisions', 'en')).toContain('Quantity: 420 ft² → 560 ft²')
-    expect(html(record, 'w2a-revisions', 'en')).toContain('Net: € 1,920 → € 2,352')
+    expect(html(record, 'w2a-revisions', 'en')).toContain(sums('Net: € 1,920 → € 2,352'))
     expect(html(record, 'w2a-revisions-no-cost', 'en')).not.toContain('€')
     expect(html(record, 'w2a-reminders', 'en')).toContain('Off for this company')
     expect(html(record, 'w2a-cancel-confirmed', 'en')).toContain('cancelling ends a contract')

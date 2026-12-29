@@ -888,3 +888,11 @@ button.nds-listbox-btn > span {
     width: 100%;
   }
 }
+
+/* A small press in a column of a page ("Add an attribute", "Show the mail as it came") is as wide as its words. A column stretches what stands in it, and such a
+   press was a bar from one side of the page to the other. The box of its reason, while it waits, is no wider either (lib/held-width). */
+.nds-tooltip:has(> .fw-own-width),
+.fw-own-width {
+  align-self: flex-start;
+  justify-self: start;
+}

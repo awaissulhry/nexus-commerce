@@ -83,7 +83,7 @@ export const elsewherePreviewContract = defineContract({
       /** The paper DDT number fits the e-invoice's DDT reference (FatturaPA: 20 characters) — else the invoice cannot cite it. */
       ddtCitable: z.boolean(),
       /** owr-ov-d (BLOCKS D45): what the recording passes only with a reason ("Do it anyway…"); `overridable` false: this person may not. */
-      warnings: z.array(output({ code: z.string(), words: z.string(), overridable: z.boolean() })),
+      warnings: z.array(output({ code: z.string(), words: z.string(), said: output({ en: z.string(), it: z.string() }).optional(), overridable: z.boolean() })),
     }),
   },
 })

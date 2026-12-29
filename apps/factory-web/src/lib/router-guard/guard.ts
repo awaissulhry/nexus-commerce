@@ -20,12 +20,15 @@
  * An abort is the one failure Next never takes as "offline" (offline.ts checkOfflineError): the floor's real offline (a failed
  * connection) is left to Next as before.
  *
+ * And a look ahead (a prefetch) waits until the page has what it asked for itself (turn.ts).
+ *
  * A full page load needs a server that answers. A refused navigation asks for that first: no answer, and it fails as a lost connection does, so Next
  * waits and the person stays in the app. Else a weak network (many failed prefetches of one page, then none at all) ended on the browser's error page:
  * no app, no number and no red button for a person hurt.
  */
 
 import { sayNavigation } from './navigation'
+import { isOwnQuestion, pageTurns, waitsForItsTurn, wholeOf, type Turn } from './turn'
 
 /** The header the server names its build with (next.config.ts). */
 export const WEB_BUILD_HEADER = 'x-factory-web-build'
@@ -60,12 +63,18 @@ export function routerTarget(input: FetchInput, origin: string): string {
   return `${url.pathname}${url.search}`
 }
 
+const headersOf = (input: FetchInput, init?: FetchInit): readonly Headers[] => [
+  ...(init?.headers ? [new Headers(init.headers)] : []),
+  ...(typeof Request !== 'undefined' && input instanceof Request ? [input.headers] : []),
+]
+/** The router asks for a page nobody pressed yet. */
+export const isLookAhead = (input: FetchInput, init?: FetchInit): boolean => headersOf(input, init).some((headers) => headers.has('next-router-prefetch') || headers.has('next-router-segment-prefetch'))
+
 /** Is it a navigation (no prefetch, and not the HEAD that asks whether the server answers)? Only a navigation that is refused becomes a full page load. */
 export function isNavigation(input: FetchInput, init?: FetchInit): boolean {
   const request = typeof Request !== 'undefined' && input instanceof Request ? input : null
   if ((init?.method ?? request?.method ?? 'GET').toUpperCase() !== 'GET') return false
-  const all = [init?.headers ? new Headers(init.headers) : null, request?.headers ?? null]
-  return !all.some((headers) => headers !== null && (headers.has('next-router-prefetch') || headers.has('next-router-segment-prefetch')))
+  return !isLookAhead(input, init)
 }
 
 /** Small, public and never kept: whether this web answers at all (floor/moves.ts asks the same). */
@@ -116,7 +125,12 @@ const refusal = () => new DOMException('fx-12: the router guard refused this req
 /**
  * Wraps the window's fetch with the guard (once; a second install keeps the first). Returns the undo (tests, a remount).
  */
-export function installRouterGuard(win: Pick<Window, 'fetch' | 'location'>, own: WebBuild, now: () => number = Date.now): () => void {
+export function installRouterGuard(
+  win: Pick<Window, 'fetch' | 'location'>,
+  own: WebBuild,
+  now: () => number = Date.now,
+  turns: Turn = pageTurns(),
+): () => void {
   const raw = win.fetch as typeof fetch & { __fx12Guard?: true }
   if (raw.__fx12Guard) return () => {}
   const original = (input: FetchInput, init?: FetchInit) => raw.call(win, input, init)
@@ -129,7 +143,9 @@ export function installRouterGuard(win: Pick<Window, 'fetch' | 'location'>, own:
     throw refusal()
   }
   const ask = async (input: FetchInput, init?: FetchInit) => {
-    if (state.before(routerTarget(input, win.location.origin), now()).kind === 'refuse') return refuse(input, init)
+    const target = routerTarget(input, win.location.origin)
+    if (isLookAhead(input, init) && waitsForItsTurn(target)) await turns.comes()
+    if (state.before(target, now()).kind === 'refuse') return refuse(input, init)
     const answer = await original(input, init)
     if (state.after(answer.headers.get(WEB_BUILD_HEADER))) {
       void answer.body?.cancel().catch(() => {})
@@ -138,7 +154,11 @@ export function installRouterGuard(win: Pick<Window, 'fetch' | 'location'>, own:
     return answer
   }
   const guarded = ((input: FetchInput, init?: FetchInit) => {
-    if (!isRouterRequest(input, init)) return original(input, init)
+    if (!isRouterRequest(input, init)) {
+      const answer = original(input, init)
+      if (isOwnQuestion(routerTarget(input, win.location.origin))) turns.asked(answer.then(wholeOf))
+      return answer
+    }
     const answer = ask(input, init)
     if (isNavigation(input, init)) sayNavigation(routerTarget(input, win.location.origin), answer)
     return answer

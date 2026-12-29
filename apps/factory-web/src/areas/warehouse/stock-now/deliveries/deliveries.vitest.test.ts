@@ -62,7 +62,7 @@ describe('the list', () => {
     expect(groupsOf(list, 'customers').customers).toHaveLength(1)
   })
 
-  const model = (permissions: readonly string[], over: Partial<DeliveriesModel> = {}): DeliveriesModel => ({ prefix: '/w/SCA', permissions, rights: stockRights(permissions), counts: { deliveries: 2, counts: 0 }, list, failed: false, q: '', show: 'all', notice: null, ...over })
+  const model = (permissions: readonly string[], over: Partial<DeliveriesModel> = {}): DeliveriesModel => ({ prefix: '/w/SCA', permissions, rights: stockRights(permissions), counts: { deliveries: 2, counts: 0 }, list, failed: false, q: '', show: 'all', notice: null, notes: [], ...over })
   it('gives each person the button they may press', () => {
     const html = render(createElement(DeliveriesView, { model: model(WAREHOUSE), onAction: nothing }))
     for (const text of ['Seed Zips', '2 days late', 'comes today', 'order SEED-SO-0112 waits for it', 'they wrote: 2 boxes on the way', 'It came…', 'Tell the buyer…', 'Seed Racing, a customer', '1 thing not good', 'Bad delivery', 'Take back…', 'Goods without an order…', 'place A4-1']) expect(html).toContain(text)

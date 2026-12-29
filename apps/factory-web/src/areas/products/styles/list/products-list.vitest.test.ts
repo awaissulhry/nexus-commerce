@@ -14,6 +14,7 @@ import { mayBringShop } from '../import/use-shop-products'
 import { agreedText, askedFirst, askedOf, CHIP_VIEWS, isTypeId, CODE_TRIES, codeFromName, codeTry, familyWords, isStyleCode, isOwnKind, kindsOffered, marginHintKey, productCardOf, productColumns, protectionWords, READY_LOOK, revisionWords, sizesWords, STATUS_LOOK, thingsBefore, thingsBeforeRelease, filtersOf, rowsQuery, searchOf, STYLE_BAR, typeChoiceOf, typeWords, withTypeChoice, waitsForAnswer, waitsForWord } from './list-model'
 import { PHONE_LIST_QUERY } from './use-phone'
 import { viewQuery } from '../model'
+import { sums } from '../../../../lib/testing/sums'
 
 /**
  * owb-pd4 step 4.1 (design § 5q "Office › Products", prototype prod.js prodList) — the Products list's pure rules: the columns per
@@ -71,8 +72,8 @@ describe('the family and the type in words', () => {
     expect(askedOf(no)).toMatchObject({ began: false, saidNo: true })
     expect(askedOf(row({ ppeCategory: 'NOT_PPE', protectionSaid: false }))).toMatchObject({ began: true })
     expect([no, { ...no, status: 'ARCHIVED' as const }, row({ ppeCategory: 'NOT_PPE' }), row({ protectionSaid: false })].map(waitsForAnswer)).toEqual([true, false, false, true])
-    expect(agreedText({ low: '120', high: '120', currency: 'EUR' }, 'en')).toBe('€ 120')
-    expect(agreedText({ low: '120', high: '180', currency: 'EUR' }, 'en')).toBe('€ 120 – € 180')
+    expect(agreedText({ low: '120', high: '120', currency: 'EUR' }, 'en')).toBe(sums('€ 120'))
+    expect(agreedText({ low: '120', high: '180', currency: 'EUR' }, 'en')).toBe(sums('€ 120 – € 180'))
     expect(agreedText(null, 'en')).toBeNull()
     expect(marginHintKey(row({ marginPct: asMoney('margin', '35'), marginFrom: asMoney('margin', 'KEPT' as const) }))).toBe('list.margin.fromKept')
     expect(marginHintKey(row({ marginPct: asMoney('margin', '35'), marginFrom: asMoney('margin', 'KIND' as const) }))).toBe('list.margin.fromKind')
@@ -121,7 +122,7 @@ describe('the phone cards at 375 px', () => {
   })
   it('a card shows the agreed price with the price grain and the margin with the margin grain', () => {
     const card = productCardOf(row({ agreedRange: asMoney('price', { low: '250', high: '315', count: 2, currency: 'EUR' as const }), marginPct: asMoney('margin', '31'), marginFrom: asMoney('margin', 'KEPT' as const) }), { grains: GRAINS.owner, looks, locale: 'en' })
-    expect(card.price).toBe('€ 250 – € 315')
+    expect(card.price).toBe(sums('€ 250 – € 315'))
     expect(card.margin).toEqual({ pct: '31', hint: 'list.margin.fromKept' })
     expect(card.picture).toBeNull()
     expect(card.family).toEqual({ key: 'family.ourRange' })

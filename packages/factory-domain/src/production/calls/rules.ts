@@ -1,5 +1,5 @@
 import type { Issue } from '../../core/errors'
-import type { CheckResult } from '../../core/overrides'
+import { inBoth, type CheckResult } from '../../core/overrides'
 import { decimalOf } from '../../product/units/units'
 import { REASON_CODE } from '../scans/reasons'
 
@@ -185,7 +185,7 @@ const refusal = (code: string, message: string, fix: string): CallRefusal => Obj
  * The call's audit row says where it was sent from (apps/factory-api calls/station.ts `sentFromStationId`). Before: a refusal,
  * "Only a team leader calls for another station."
  */
-export const otherStationCheck = (): CheckResult => ({ code: 'OTHER_STATION', words: 'This call goes to another station than yours. Say why.', overridable: true })
+export const otherStationCheck = (): CheckResult => ({ code: 'OTHER_STATION', ...inBoth('This call goes to another station than yours. Say why.', 'Questa chiamata va a un’altra postazione, non alla tua. Di’ perché.'), overridable: true })
 
 /** The call that says a garment of a basket is bad, the first the site has: its own kinds, else the one for the team leader. */
 export const PIECE_CALLS: readonly string[] = ['DAMAGED', 'QUALITY']

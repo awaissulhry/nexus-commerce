@@ -178,6 +178,12 @@ export function RosterSheet({ model, actions, days, onHelp, onCells }: { model: 
       return true
     }
     if (event.altKey) return false
+    // A name is no shift to pick: Enter opens the person, as a press on the name does. On the link itself the browser does it.
+    if (event.key === 'Enter' && params.column.getColId() === NAME_COLUMN) {
+      const on = event.target as HTMLElement
+      if (down && !on.closest('a')) on.closest('.ag-cell')?.querySelector('a')?.click()
+      return true
+    }
     if (event.key === 'Delete' || event.key === 'Backspace') {
       if (down) actionsRef.current?.onKey('Delete', targetsRef.current())
       return true

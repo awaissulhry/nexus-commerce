@@ -28,7 +28,8 @@ export const changesBar = (page: Page, count: number, kind: 'notSaved' | 'notAsk
 /** Types into a cell as a person does: a double click opens its editor, the value, Enter keeps it. */
 export async function typeInCell(grid: Locator, rowId: string, colId: string, value: string): Promise<void> {
   const cell = gridCell(grid, rowId, colId)
-  await cell.scrollIntoViewIfNeeded()
+  // As a click without the click: it scrolls, and asks for the cell anew when the rows are drawn again under it.
+  await cell.click({ trial: true })
   const editor = grid.locator('.ag-cell-inline-editing input').first()
   await typeIntoCell(cell, editor, value)
   await editor.press('Enter')

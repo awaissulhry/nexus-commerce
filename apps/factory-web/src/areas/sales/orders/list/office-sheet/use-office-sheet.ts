@@ -12,8 +12,8 @@ import { kindWordsFor } from '../../../../../lib/order-lines/line-label' // owr-
 import { isApiError } from '../../../../../lib/api/errors'
 import { newIdempotencyKey } from '../../../../../lib/api/client'
 import type { Translate } from '../../../../../lib/i18n/messages'
-import type { OrdersSheetLine, OrdersSheetOrder, SheetColumnId, SheetCommit, SheetCommitAnswer, SheetProductPick } from '../../../../../lib/orders-sheet/model'
-import { lastChangeOf, lineFileOf, markPlanOf, parseTarget } from '../../../../../lib/orders-sheet/rows'
+import type { OrdersSheetLine, OrdersSheetOrder, SeenCommit, SheetColumnId, SheetCommitAnswer, SheetProductPick } from '../../../../../lib/orders-sheet/model'
+import { lastChangeOf, lineFileOf, markPlanOf, parseTarget, saysOf } from '../../../../../lib/orders-sheet/rows'
 import { pictureReader } from '../../../../../lib/record-picture/api'
 import type { SheetPictures } from '../../../../../lib/orders-sheet/pictures'
 import { useCoalesced, useLive, downloadText, type LiveState } from '../../hooks'
@@ -33,7 +33,8 @@ import { NS, addLinePageOf, commitRouteOf, confirmPlanOf, csvOf, designerPlanOf,
 import { findEveryStyle, type StyleOption } from '../../../inquiries/api' // owr-s1-f4a: the products a text line may take (the draft page's list)
 import { mapStylesOf } from '../../../inquiries/catalogue-model'
 import { useUndo } from '../../../../../lib/undo/use-undo'
-import { notRead, openAgain, ownWrites, restrictAll, withRowsOf } from './after-press'
+import { notRead, openAgain, ownRows, ownWrites, restrictAll, withRowsOf } from './after-press'
+import { inTurns } from '../../../../../lib/typed-cell/model'
 import { runGiveDesigner } from './give-designer' // owr-s2-38 step 2 (W-14c): ONE designer → given at once, no window
 // owr-s5-f1011 (plan-S2 F10 rows 38, 39, 41): the leather write, the size file (attach, open, take out), the line's mockup.
 import { leatherChoicesOf, lineKeyParts, patchLeather } from './map'
@@ -118,7 +119,7 @@ export interface OfficeSheetActions {
   onBar(term: string): void
   onMore(): void
   onShowUpdates(): void
-  onCommit(commit: SheetCommit): Promise<SheetCommitAnswer>
+  onCommit(commit: SeenCommit): Promise<SheetCommitAnswer>
   onOpen(target: string): void
   onNewOrder(seed: { column: SheetColumnId; value: string }): Promise<void>
   /** owb-of-wf2 (W3): Sheet | List. */
@@ -341,11 +342,22 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
 
   // ---- typing (L2) -------------------------------------------------------------------------------------------------------------
   const port = useMemo(() => officeDraftPort(api), [api])
-  const onCommit = useCallback(
-    async (commit: SheetCommit): Promise<SheetCommitAnswer> => {
-      const found = rowOfKey(rowsRef.current ?? [], commit.orderKey, commit.lineKey)
+  const turns = useRef(inTurns()).current
+  const own = useRef(ownRows()).current
+  const saveCell = useCallback(
+    async (commit: SeenCommit, waited: boolean): Promise<SheetCommitAnswer> => {
+      const found = rowOfKey(own.over(rowsRef.current ?? []), commit.orderKey, commit.lineKey)
       if (!found) return { kind: 'REFUSED', words: t('office.refused.gone') }
       const { row, line } = found
+      const says = (from: SheetRowRead): string | null => saysOf([sheetOrderOf(from, prefix, t)], commit)
+      // It stood in line behind this person's save before: the cell is asked once more, since the row may have been read again meanwhile.
+      const now = waited ? says(row) : null
+      if (now !== null && !commit.seen.includes(now) && !own.wrote(commit, now)) return { kind: 'CHANGED', says: now }
+      const put = (saved: SheetRowRead): SheetCommitAnswer => {
+        own.put(saved, commit, says(saved))
+        setRows((current) => current?.map((entry) => (orderKeyOf(entry) === commit.orderKey && entry.version <= saved.version ? saved : entry)) ?? current)
+        return { kind: 'SAVED' }
+      }
       const route = commitRouteOf(row, line, commit.column, commit.value)
       if (route.kind !== 'refused' && route.kind !== 'review') mine.current.add(row.id)
       if (route.kind === 'refused') return { kind: 'REFUSED', words: t(`office.refused.${route.why}`) }
@@ -372,8 +384,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
             : custom
               ? sheetMaterialWords(custom.colourway?.name ?? custom.colourText, custom.choices ?? null)
               : null
-          setRows((current) => current?.map((entry) => (orderKeyOf(entry) === commit.orderKey ? patchLeather(row, route.lineId, route.picked, material, record.request.version) : entry)) ?? current)
-          return { kind: 'SAVED' }
+          return put(patchLeather(row, route.lineId, route.picked, material, record.request.version))
         }
         if (route.kind === 'header') record = await port.header(route.requestId, { version: row.version, ...route.body }, newIdempotencyKey())
         else if (route.kind === 'line') record = await port.changeLine(route.requestId, route.lineId, { version: row.version, sizes: route.body.sizes }, newIdempotencyKey())
@@ -381,14 +392,15 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
         // owr-s1-f4a: a product picked — the line names the product the saved request names; else the typed value as before.
         const product = line && commit.column === 'what' && pickedStyleOf(commit.value) !== null ? pickedProductOf(record, line.id) : undefined
         const saved = line && product !== undefined ? { ...row, version: record.request.version, lines: row.lines.map((entry) => (entry.id === line.id ? { ...entry, product } : entry)) } : patchRow(row, line?.id ?? null, commit.column, commit.value, record.request.version)
-        setRows((current) => current?.map((entry) => (orderKeyOf(entry) === commit.orderKey ? saved : entry)) ?? current)
-        return { kind: 'SAVED' }
+        return put(saved)
       } catch (error) {
         return { kind: 'REFUSED', words: refusalWordsOf(error, t), ...(isApiError(error) && error.kind === 'conflict' ? { stale: true } : {}) }
       }
     },
-    [port, t],
+    [port, prefix, t, own],
   )
+  /** The saves of one order go one after the other: a quick hand is never refused by its own save before. */
+  const onCommit = useCallback((commit: SeenCommit) => turns(commit.orderKey, (waited) => saveCell(commit, waited)), [turns, saveCell])
 
   // ---- owr-s1-f4a (F4 row 10; prototype sheet.js:118): the product cell of a text order's line ----------------------------------------
   // The styles are read once, when a line that may take one is shown (findEveryStyle); each customer's are its own and

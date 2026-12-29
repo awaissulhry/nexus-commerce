@@ -12,6 +12,7 @@ import { LOCALES } from '../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { PageOnly, RuleCard, ShowOneCard } from '../../../lib/one-card/OneCard'
+import { ruleHref } from '../../../lib/rule-address/rule-address'
 import { navPages, officeNavFor } from '../../../shell/nav/office-nav'
 import { findAmong, SETTINGS, settingsFor } from '../../../shell/palette/find-list'
 import { findTexts } from '../../../shell/palette/find-words'
@@ -19,6 +20,7 @@ import { RULES_OPENED_BY } from '../nav'
 import { cardOf, changedBySetting, RULE_PAGES } from './cards'
 import { demoFacts, designScreen } from './fixtures'
 import { ALWAYS, answersOf, answerWords, asksWords, changedRows, historyOf, NOTHING, rowsOf, shownOf, tabsOf, ZERO } from './model'
+import { sums } from '../../../lib/testing/sums'
 
 const words = (locale: 'en' | 'it') => ({ t: createTranslator(locale, CATALOGUE[locale]['rules-list']!), f: createTranslator(locale, CATALOGUE[locale]['find']!) })
 /** Every answer a rule with words of its own can have, from the code that keeps it. */
@@ -53,7 +55,7 @@ describe('each rule', () => {
   it('says figures with their unit, an amount as money, nothing set in words', () => {
     const { t } = words('en')
     expect([answerWords('scrapLimit', 3, t, 'en'), answerWords('scrapLimit', null, t, 'en'), answerWords('quoteDiscount', '15.0000', t, 'en'), answerWords('backDays', 0, t, 'en'), answerWords('basketsAtPrint', false, t, 'en'), answerWords('smallestRest', '10 DM2', t, 'en')]).toEqual(['3 pieces', 'No limit', '15 %', 'None', 'No', '10 dm²'])
-    expect(answersOf(demoFacts().find((fact) => fact.id === 'adjustYes')!, t, 'en')).toEqual({ now: 'Above € 500', usual: 'None' })
+    expect(answersOf(demoFacts().find((fact) => fact.id === 'adjustYes')!, t, 'en')).toEqual({ now: sums('Above € 500'), usual: 'None' })
   })
 
   it('is changed on a card its settings page really marks, with a right that exists', () => {
@@ -191,5 +193,19 @@ describe('a rule that gets softer', () => {
     expect(draw(null)).not.toContain('This makes the rule softer. Why?')
     expect(asksWords(new ApiError('invalid', 400, 'validation', 'A looser rule needs the reason.', 'r', [{ path: 'body/reason', message: 'Say why.' }]))).toBe(true)
     expect(asksWords(new ApiError('conflict', 409, 'conflict', 'Changed meanwhile.', 'r', []))).toBe(false)
+  })
+})
+
+describe('the address of a question', () => {
+  it('has a word of its own: the pages in its window read `?rule=` as a rule of theirs, and warned that it is gone', () => {
+    expect(ruleHref('machineHazard')).toBe('/admin/rules?question=machineHazard')
+    const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+    const page = read('./RulesListPage.tsx')
+    expect(page).toContain('terms.set(RULE_TERM, next.rule)')
+    // A link of before still opens the window; the page inside waits until the old word is gone from the address.
+    expect(page).toContain("params?.get(RULE_TERM) ?? params?.get('rule')")
+    expect(read('./RuleWindow.tsx')).toContain("&& !params?.get('rule')")
+    // The two pages that read it: should one stop, this word is free again.
+    expect(read('../../plant/settings/use-depth.ts')).toContain("params.get('rule')")
   })
 })

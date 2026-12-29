@@ -13,6 +13,7 @@ import {
   cellsCheck,
   RELEASE_CHECKS,
   certificateCheck,
+  draftVersionIt,
   labelCheck,
   materialCheck,
   materialLines,
@@ -196,7 +197,7 @@ describe('one customer per work order', () => {
     // A cell of another customer on it (the database refuses one) is never carried into the new work order.
     expect(splitParty({ partyId: P1 }, [...cells, { id: id(53), partyId: P2 }], [{ cellId: id(53), quantity: 1 }])).toEqual({
       partyId: null,
-      problems: [{ path: 'body/cells', message: ONE_CUSTOMER_SPLIT_WORDS.en }],
+      problems: [{ path: 'body/cells', message: ONE_CUSTOMER_SPLIT_WORDS.en, words: { en: "These sizes are of more than one customer: move one customer's sizes at a time (one customer per work order).", it: 'Queste taglie sono di più clienti: sposta le taglie di un cliente alla volta (un solo cliente per ordine di lavoro).' } }],
     })
   })
 
@@ -208,7 +209,7 @@ describe('one customer per work order', () => {
     ]
     expect(splitParty({ partyId: null }, mixed, [{ cellId: id(62), quantity: 2 }, { cellId: id(63), quantity: 1 }])).toEqual({ partyId: P2, problems: [] })
     const both = splitParty({ partyId: null }, mixed, [{ cellId: id(61), quantity: 1 }, { cellId: id(62), quantity: 1 }], 'body/cells')
-    expect(both).toEqual({ partyId: null, problems: [{ path: 'body/cells', message: "These sizes are of more than one customer: move one customer's sizes at a time (one customer per work order)." }] })
+    expect(both).toEqual({ partyId: null, problems: [{ path: 'body/cells', message: "These sizes are of more than one customer: move one customer's sizes at a time (one customer per work order).", words: { en: "These sizes are of more than one customer: move one customer's sizes at a time (one customer per work order).", it: 'Queste taglie sono di più clienti: sposta le taglie di un cliente alla volta (un solo cliente per ordine di lavoro).' } }] })
     expect(ONE_CUSTOMER_SPLIT_WORDS.it).toBe('Queste taglie sono di più clienti: sposta le taglie di un cliente alla volta (un solo cliente per ordine di lavoro).')
     for (const text of [ONE_CUSTOMER_SPLIT_WORDS.en, ONE_CUSTOMER_SPLIT_WORDS.it]) namesNoCustomer(text)
     // An unknown cell is splitProblems' to name; it decides no customer here.
@@ -375,6 +376,8 @@ describe('the release checklist (A1 §2.5, design 02 "Release check")', () => {
     expect(revisionCheck(style, { ...released, status: 'OBSOLETE' }, { id: id(9), revision: 3 }).message).toBe(
       "Version 2 is OBSOLETE; a work order is released only with a RELEASED version. The style's released version now is 3: choose it on the work order.",
     )
+    expect(draftVersionIt(4, 3)).toBe('La versione 4 è ancora una bozza: un ordine di lavoro parte solo con una versione rilasciata. La versione rilasciata del prodotto ora è la 3: sceglila nell’ordine di lavoro.')
+    expect(draftVersionIt(1, null)).toMatch(/non ha una versione rilasciata: prima rilasciane una\.$/)
     expect(revisionCheck(style, null, null).message).toMatch(/No released version of the style is chosen. The style has no released version/)
     expect(labelCheck(released, null).message).toMatch(/names no garment label template/)
     expect(labelCheck(released, null).problems[0]!.path).toBe('checks/LABEL_TEMPLATE/none')

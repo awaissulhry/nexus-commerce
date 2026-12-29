@@ -1,6 +1,6 @@
 import type { Prisma, Uom } from '@nexus/factory-db'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
-import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { type CheckResult, type OverrideInput, inBoth } from '@nexus/factory-domain/core/overrides'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { lawWords, lotLawOf, NOT_ON_THE_LINE, OTHER_COLOUR } from '@nexus/factory-domain/inventory/issue/overrides'
 import { INVENTORY_SUBSTITUTION_OVERRIDE } from '@nexus/factory-domain/inventory/overrides/permissions'
@@ -90,7 +90,8 @@ async function askInCommand(tools: CommandTools, context: StockContext, body: As
     const named = loaded.alternates.map((row) => `${row.priority}. ${loaded.items.get(row.itemId)?.code ?? '?'}`)
     const refusal = { code: 'NOT_ON_THE_LINE', message: `That material is not an alternate of line ${line.seq} (${own.code})${named.length > 0 ? `: its alternates are ${named.join(', ')}` : ': the line has no alternates'}. Another lot of ${own.code} needs its lot named.` } as const
     if (!mayOverride) refuse(refusal)
-    checks.push({ code: NOT_ON_THE_LINE, words: refusal.message, overridable: true })
+    const it = `Quel materiale non è un’alternativa della riga ${line.seq} (${own.code})${named.length > 0 ? `: le sue alternative sono ${named.join(', ')}` : ': la riga non ha alternative'}. Per un altro lotto di ${own.code} indica il lotto.`
+    checks.push({ code: NOT_ON_THE_LINE, ...inBoth(refusal.message, it), overridable: true })
   }
   // owr-ov-f (F27): another material than the line's and its alternates' is read here.
   const item = kind === 'OWN_MATERIAL' ? own : (loaded.items.get(body.toItemId) ?? (await readItemsOf(tx, [body.toItemId])).get(body.toItemId))
@@ -100,7 +101,7 @@ async function askInCommand(tools: CommandTools, context: StockContext, body: As
     // owr-ov-f (F27): the line's untracked material in another colour than the work order plans, with a reason.
     const otherColour = own.tracking === 'NONE' && typeof body.toItemColourId === 'string' && !line.colourIds.includes(body.toItemColourId)
     if (!(otherColour && mayOverride)) throw new ValidationError(`Another lot of ${own.code}: name the lot.`, [{ path: 'body/toLotId', message: 'Name the lot of the line’s own material that stands in.' }])
-    checks.push({ code: OTHER_COLOUR, words: `${own.code} in another colour than work order ${header.number} plans for line ${line.seq}: it stands in only with a reason.`, overridable: true })
+    checks.push({ code: OTHER_COLOUR, ...inBoth(`${own.code} in another colour than work order ${header.number} plans for line ${line.seq}: it stands in only with a reason.`, `${own.code} in un colore diverso da quello che l’ordine di lavoro ${header.number} prevede per la riga ${line.seq}: lo sostituisce solo con un motivo.`), overridable: true })
   }
   const lot = body.toLotId ? await tx.lot.findUnique({ where: { id: body.toLotId }, select: { id: true, code: true, siteId: true, itemId: true, itemColourId: true, qualityStatus: true, requiresCrViTest: true, crViStatus: true, ownerPartyId: true } }) : null
   // FR-1g (the brand wall): another customer's own lot answers as a lot not of this site (the work order's own rule, as its pick list).

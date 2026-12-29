@@ -4,6 +4,7 @@ import { cookies } from 'next/headers'
 import { color } from '@nexus/ui/tokens/colors'
 import { FloorApp } from '../../floor/FloorApp'
 import { PressLook } from '../../floor/frame/PressLook'
+import { earlyLine } from '../../lib/api/early'
 import { isFloorLocale, LOCALE_COOKIE } from '../../lib/i18n/locales'
 import { floorAppVersion } from '../../floor/install'
 import '../fonts/urdu.css'
@@ -37,12 +38,17 @@ export const viewport: Viewport = {
  */
 const URDU_FONT = "'Noto Naskh Arabic', serif"
 
+/** As fetchFloorState asks (floor/api.ts): the person only when somebody is signed in. */
+const FIRST_QUESTIONS = earlyLine('/api/floor/device', { when: 'operatorSignedIn', url: '/api/floor/me' })
+
 export default async function FloorLayout({ children }: { children: ReactNode }) {
   // The version this page is served with (B-W2a-42 safe app updates): the tablet runs it until it may take a newer one.
   // Its words: the language this device speaks, brought by FloorApp (lib/i18n/lists.tsx); the one it was used in last comes with the first page.
   const used = (await cookies()).get(LOCALE_COOKIE)?.value
   return (
     <>
+      {/* Which device this is, and who is signed in on it: asked while the programs are on their way. */}
+      <script dangerouslySetInnerHTML={{ __html: FIRST_QUESTIONS }} />
       <PressLook />
       <FloorApp appVersion={floorAppVersion()} usedIn={isFloorLocale(used) ? used : null} urduFont={URDU_FONT}>
         {children}

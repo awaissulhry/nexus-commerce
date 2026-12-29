@@ -13,10 +13,10 @@
  *                piece can stand under several countries
  *
  * One statement reads the products: every number is of the same moment. It only reads: it waits for nobody and nobody for it.
+ * They are kept together with the sum and the files of the year (year-end/year-end-moment.ts), out of one view of the database.
  * The euro of a difference is in the same measure as the sum. What came on top of the price (transport, duty) stands apart.
  */
 import { Prisma } from '@prisma/client'
-import { logger } from '../utils/logger.js'
 import prisma from '../db.js'
 
 /** Does the year-end sum count what came on top of the price (transport, duty, insurance, broker)? */
@@ -106,10 +106,12 @@ export interface YearEndSummary {
   layerCheck: Omit<LayerCheck, 'products'> | null
   amazonFba: (Omit<AmazonGoods, 'products' | 'amazonSays'> & { otherConditions: Array<{ condition: string; units: number }> }) | null
 }
-export function yearEndSummary(notes: { layerCheck: LayerCheck | null; amazonFba: AmazonGoods | null }): YearEndSummary {
+/** `own`: Amazon's own numbers of that night, when it was asked (year-end/amazon-own.ts); they say more than what Nexus holds of them. */
+export function yearEndSummary(notes: { layerCheck: LayerCheck | null; amazonFba: AmazonGoods | null }, own: Array<{ condition: string; units: number }> | null = null): YearEndSummary {
   const { layerCheck, amazonFba } = notes
   const others = new Map<string, number>()
-  for (const r of amazonFba?.amazonSays ?? []) if (r.condition !== 'SELLABLE') others.set(r.condition, (others.get(r.condition) ?? 0) + r.units)
+  if (own) for (const o of own) others.set(o.condition, o.units)
+  else for (const r of amazonFba?.amazonSays ?? []) if (r.condition !== 'SELLABLE') others.set(r.condition, (others.get(r.condition) ?? 0) + r.units)
   return {
     layerCheck: layerCheck && { savedAt: layerCheck.savedAt, layers: layerCheck.layers, onTopEurCents: layerCheck.onTopEurCents, tooMany: layerCheck.tooMany, missing: layerCheck.missing },
     amazonFba: amazonFba && {
@@ -124,8 +126,8 @@ export async function yearEndSummaryNow(): Promise<YearEndSummary> {
   return yearEndSummary(yearEndNotes(await readYearEndCheck(), await readAmazonRows(), new Date().toISOString()))
 }
 
-export async function readAmazonRows(): Promise<AmazonRow[]> {
-  const rows = await prisma.fbaInventoryDetail.findMany({
+export async function readAmazonRows(db: Prisma.TransactionClient | typeof prisma = prisma): Promise<AmazonRow[]> {
+  const rows = await db.fbaInventoryDetail.findMany({
     where: { quantity: { not: 0 } }, orderBy: [{ sku: 'asc' }, { marketplaceId: 'asc' }, { fulfillmentCenterId: 'asc' }, { condition: 'asc' }],
     select: { sku: true, marketplaceId: true, fulfillmentCenterId: true, condition: true, quantity: true, lastSyncedAt: true },
   })
@@ -134,7 +136,7 @@ export async function readAmazonRows(): Promise<AmazonRow[]> {
 
 const sumCents = (r: CheckRow) => r.priceCents + (SUM_HAS_ON_TOP ? r.onTopCents : 0)
 /** What one piece costs: the average of its open layers, else the typed cost, else what the newest one cost; null = nobody knows. */
-const pieceCents = (r: CheckRow): number | null => (r.layers > 0 ? sumCents(r) / r.layers : r.typedCents ?? r.newestCents)
+export const pieceCents = (r: CheckRow): number | null => (r.layers > 0 ? sumCents(r) / r.layers : r.typedCents ?? r.newestCents)
 
 /** Pure. The two notes beside the sum, from the rows of one moment. */
 export function yearEndNotes(rows: readonly CheckRow[], amazonSays: AmazonRow[], savedAt: string): { layerCheck: LayerCheck; amazonFba: AmazonGoods } {
@@ -171,25 +173,4 @@ export function yearEndNotes(rows: readonly CheckRow[], amazonSays: AmazonRow[],
     }
   }
   return { layerCheck, amazonFba }
-}
-
-/**
- * Writes both notes beside the sum of `year` that was just saved. Never throws: the sum stands without them. When it fails, the
- * notes of an earlier save are taken away, because they would belong to another sum.
- */
-export async function saveYearEndNotes(year: number): Promise<boolean> {
-  try {
-    const { layerCheck, amazonFba } = yearEndNotes(await readYearEndCheck(), await readAmazonRows(), new Date().toISOString())
-    await prisma.$executeRaw`UPDATE "YearEndSnapshot" SET "layerCheck" = ${JSON.stringify(layerCheck)}::jsonb, "amazonFba" = ${JSON.stringify(amazonFba)}::jsonb WHERE "year" = ${year}`
-    logger.info('year-end: the check beside the sum is saved', {
-      year, tooMany: layerCheck.tooMany.units, missing: layerCheck.missing.units, amazon: amazonFba.units, products: layerCheck.products.length,
-    })
-    return true
-  } catch (err) {
-    logger.error('year-end: the sum is saved, but not the check beside it (layers against shelves, goods at Amazon)', { year, error: err instanceof Error ? err.message : String(err) })
-    try {
-      await prisma.$executeRaw`UPDATE "YearEndSnapshot" SET "layerCheck" = NULL, "amazonFba" = NULL WHERE "year" = ${year}`
-    } catch { /* the columns are not there, or the database is away: the line above says it */ }
-    return false
-  }
 }

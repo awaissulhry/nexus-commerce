@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react'
 import { Flag, Plus } from 'lucide-react'
-import { type MenuItemDef } from '@nexus/ui/components'
+import type { MenuItemDef } from '@nexus/ui/components'
 import { MilestoneTracker } from '@nexus/ui/components/MilestoneTracker/index'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { useSearchParams } from 'next/navigation'

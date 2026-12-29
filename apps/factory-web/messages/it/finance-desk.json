@@ -177,7 +177,8 @@
     "said": "Dicono: ho pagato · {count}",
     "unsent": "Ha il numero, l’e-mail non è partita · {count}",
     "notSent": "Non ancora all’Agenzia · {count}",
-    "vat": "L’IVA di un acconto non è chiara · {count}"
+    "vat": "L’IVA di un acconto non è chiara · {count}",
+    "deposit": "Acconto pagato, la fattura aspetta · {count}"
   },
   "held": {
     "answer": "Il tuo ruolo non registra pagamenti. Chiedi ad Amministrazione.",
@@ -452,5 +453,10 @@
     "AGREES": "l’IVA è giusta",
     "waits": "aspetta te",
     "order": "Apri l’ordine"
+  },
+  "deposit": {
+    "notMade": "nessuno ha ancora fatto la fattura",
+    "closed": "il mese è chiuso",
+    "order": "Apri i soldi dell’ordine"
   }
 }

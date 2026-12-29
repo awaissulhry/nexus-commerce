@@ -51,6 +51,7 @@ import { designScreen as recordScreen } from './record/fixtures'
 import { billsFor, mayName } from './record/record-model'
 import { maskIban } from './record/view/RecordTabs'
 import { designScreen as xmlScreen } from './xml/fixtures'
+import { sums } from '../../../lib/testing/sums'
 
 /**
  * Finance › Supplier invoices (SCR-153 list, record and XML tab) and the PO studio's Invoices tab (B-W2a-81 on B-W2a-62's
@@ -277,7 +278,7 @@ describe('every design case draws in both languages with no key, placeholder or 
     expect(blind).not.toContain('€')
     expect(blind).toContain('your role does not see purchase costs')
     const finance = render(record, recordScreen.cases.find((entry) => entry.id === 'lines')!.model, 'en')
-    expect(finance).toContain('€ 569.13')
+    expect(finance).toContain(sums('€ 569.13'))
     const xml = render(xmlScreen as unknown as DesignScreen<unknown>, xmlScreen.cases.find((entry) => entry.id === 'no-cost')!.model, 'en')
     expect(xml).not.toContain('PrezzoUnitario')
     expect(xml).toContain('holds the prices')

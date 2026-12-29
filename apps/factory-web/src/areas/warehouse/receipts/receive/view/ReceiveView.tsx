@@ -39,6 +39,7 @@ import '../../../../_shared/buying/buying.css'
 import { HeldResult } from '../../held/view/HeldResult'
 import { Kbd } from '../../../../../lib/keys/keys'
 import { useDoubt } from '../../../../../lib/use-doubt'
+import { IntoView } from '../../../../../lib/less-motion/IntoView'
 import { counted } from '@nexus/factory-domain/product/units/words'
 
 export type { ReceiveActions, ReceiveModel } from '../../model'
@@ -125,7 +126,17 @@ function Receive({ model, actions }: { model: ReceiveModel; actions?: ReceiveAct
         ) : (
           <Result model={model} actions={actions} />
         )
-      ) : draft ? <Form draft={draft} model={model} actions={actions} /> : <PickOrder model={model} actions={actions} />}
+      ) : (
+        <>
+          {/* Under the button that was pressed, and in sight also after Ctrl+Enter from the last line: beside the form it stood below the edge. */}
+          {model.problem && (
+            <IntoView>
+              <Banner tone="danger" title={t(model.problem.key, model.problem.params)} />
+            </IntoView>
+          )}
+          {draft ? <Form draft={draft} model={model} actions={actions} /> : <PickOrder model={model} actions={actions} />}
+        </>
+      )}
     </div>
   )
 }
@@ -266,7 +277,6 @@ function Form({ draft, model, actions }: { draft: ReceiveDraft; model: ReceiveMo
             </ul>
           </div>
         </Card>
-        {model.problem && <Banner tone="danger" title={t(model.problem.key, model.problem.params)} />}
       </div>
     </div>
   )

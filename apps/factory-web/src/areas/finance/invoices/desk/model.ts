@@ -2,9 +2,11 @@ import { ISSUE_WARNING_CODES } from '@nexus/factory-domain/invoicing/checks'
 import { onePerCustomer } from '@nexus/factory-domain/invoicing/presses/rules'
 import { HOLDS_WITH_REASON } from '@nexus/factory-domain/receivables/reminders'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
+import type { OverrideWarning } from '../../../../lib/window-shell/override'
 import { checkOf, DEPOSIT_FIRST, type FinanceAbilities, type Phrase } from '../../_shared/model'
 import type { Reminder } from '../../receivables/api'
 import type { Asked, DraftRow, Found, Goods, GoodsRow, LateRow, Look, MailState, NotSentRow, PaperFrame, Press, PressProblem, RefusedRow, SaidRow, Work } from './api'
+import type { DepositWait } from '../../../_shared/invoice-waits/api'
 import type { OrderVat } from '../../../_shared/vat-check/api'
 
 /**
@@ -47,6 +49,7 @@ export type Row =
   | { readonly kind: 'press'; readonly key: string; readonly row: Press }
   | { readonly kind: 'unsent'; readonly key: string; readonly row: Press }
   | { readonly kind: 'goods'; readonly key: string; readonly row: GoodsRow }
+  | { readonly kind: 'deposit'; readonly key: string; readonly row: DepositWait }
   | { readonly kind: 'vat'; readonly key: string; readonly row: OrderVat }
   | { readonly kind: 'refused'; readonly key: string; readonly row: RefusedRow }
   | { readonly kind: 'notSent'; readonly key: string; readonly row: NotSentRow }
@@ -67,6 +70,8 @@ export function groupsOf(work: Work | null, presses: readonly Press[]): Group[] 
   const groups: Group[] = [
     { kind: 'press', count: away.length, rows: away.map((row) => ({ kind: 'press', key: `press|${row.id}`, row })) },
     { kind: 'unsent', count: notSent.length, rows: notSent.map((row) => ({ kind: 'unsent', key: `unsent|${row.id}`, row })) },
+    // Money that came and whose invoice nobody sees coming: before what a press can do.
+    ...(work?.deposits ? [{ kind: 'deposit' as const, count: work.deposits.count, rows: work.deposits.rows.map((row) => ({ kind: 'deposit' as const, key: `deposit|${row.depositRequestId}`, row })) }] : []),
     ...(work?.goods ? [{ kind: 'goods' as const, count: work.goods.count, rows: work.goods.rows.map((row) => ({ kind: 'goods' as const, key: row.key, row })) }] : []),
     ...(work?.vat ? [{ kind: 'vat' as const, count: work.vat.count, rows: work.vat.rows.map((row) => ({ kind: 'vat' as const, key: `vat|${row.order.id}`, row })) }] : []),
     ...(work?.refused ? [{ kind: 'refused' as const, count: work.refused.count, rows: work.refused.rows.map((row) => ({ kind: 'refused' as const, key: `refused|${row.id}`, row })) }] : []),
@@ -142,18 +147,7 @@ export const termsMissing = (look: Pick<Look, 'taxOffice' | 'dueDate' | 'docType
 /** An invoice that does not say where to pay: said before the press, it stops nobody (a company outside Italy is asked for a reason instead). */
 export const accountMissing = (look: Pick<Look, 'noAccount' | 'problems'>): boolean => look.noAccount === true && !look.problems.some((problem) => problem.code === 'BANK_MISSING')
 
-/** The place that repairs a problem, and the word of its link; null: not this person's to open. */
-export function fixLink(fix: ReturnType<typeof checkOf>['fix'], to: { readonly prefix: string; readonly partyId: string; readonly companyId: string; readonly draft: string | null; readonly can: Pick<FinanceAbilities, 'viewParties' | 'manageCompanies'> }): { readonly href: string; readonly key: string } | null {
-  if (fix === 'party') return to.can.viewParties ? { href: `${to.prefix}/sales/customers/${to.partyId}?tab=terms`, key: 'fix.party' } : null
-  if (fix === 'partyTax') return to.can.viewParties ? { href: `${to.prefix}/sales/customers/${to.partyId}?tab=terms&new=identity`, key: 'fix.partyTax' } : null
-  // The card of the paper stands on the invoice's own page.
-  if (fix === 'paper') return { href: `${to.draft ?? ''}#paper`, key: 'fix.paper' }
-  if (fix === 'terms') return { href: `${to.prefix}/finance/settings?topic=terms`, key: 'fix.terms' }
-  if (fix === 'bank') return { href: `${to.prefix}/finance/settings?topic=bank`, key: 'fix.bank' }
-  if (fix === 'companyPage' && to.can.manageCompanies) return { href: `${to.prefix}/admin/companies/${to.companyId}`, key: 'fix.companyPage' }
-  if (fix === 'company' || fix === 'companyPage' || fix === 'series') return { href: `${to.prefix}/finance/settings`, key: 'fix.company' }
-  return to.draft ? { href: to.draft, key: 'fix.draft' } : null
-}
+export { fixLink } from '../../_shared/model'
 
 /** A stop said at once, with the place that repairs it. */
 export const stopWords = (problem: PressProblem): ReturnType<typeof checkOf> => checkOf(problem)
@@ -176,9 +170,9 @@ export function pressProblemOf(problem: PressProblem): { readonly from: 'finance
 export const UNDO_REFUSALS = ['ACTED', 'TAKEN_BACK', 'REFUSED'] as const
 
 /** The warnings a person may pass with a reason ("Do it anyway"); null: one of them is a stop. */
-export function warningsOf(problems: readonly PressProblem[]): { code: string; words: string }[] | null {
+export function warningsOf(problems: readonly PressProblem[]): OverrideWarning[] | null {
   if (problems.length === 0 || problems.some((problem) => !problem.path.startsWith('override/'))) return null
-  return problems.map((problem) => ({ code: problem.path.slice('override/'.length), words: problem.message }))
+  return problems.map((problem) => ({ code: problem.path.slice('override/'.length), words: problem.message, ...(problem.said ? { said: problem.said } : {}) }))
 }
 
 /** What a press answered: what is on its way (its presses are taken back together), and the rows that could not go. */

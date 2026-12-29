@@ -39,7 +39,8 @@ import { LINES_GRID_NS } from '../../lines-grid/model'
 import { unclearIn } from '../../lines-grid/numbers'
 import { euroWords, plainAmount, sameAmount } from '../decimal-sum'
 import { flashRows } from '../../typed-cell/flash-rows'
-import { begunCells } from '../../typed-cell/model'
+import { begunCells, inTurns } from '../../typed-cell/model'
+import { useRowLeaves } from '../../typed-cell/use-row-leaves'
 import { useHand } from '../../typed-cell/use-hand'
 import {
   COLUMN_GROUP,
@@ -156,6 +157,8 @@ export function PricesSheet(props: PricesSheetProps) {
 
 const TOTALS_ROW: GridRow = { key: TOTALS_KEY, kind: 'T', order: null, line: null }
 const PINNED_BOTTOM: GridRow[] = [TOTALS_ROW]
+/** How long the next price of a draft waits for the rows after the one before it. */
+const READ_WAIT_MS = 5_000
 
 /** What a typed price cell says, read from its row ('' = no price). */
 const saysOf = (row: GridRow, column: PriceColumn): string => {
@@ -226,9 +229,41 @@ function Sheet(props: PricesSheetProps) {
   useOneStop(ref, () => !!apiRef.current && !apiRef.current.isDestroyed() && apiRef.current.getEditingCells().length > 0)
   /** What a person typed and the sheet refused, by cell: the editor opens on it again (the typed value stays). */
   const typedRef = useRef(new Map<string, string>())
+  /** The price that waited in the cell when its editor opened: Enter without a change sends that one, never one that this very Enter just put there. */
+  const waitedRef = useRef<string | undefined>(undefined)
   /** What a price said when its typing began (lib/typed-cell). */
   const begun = useRef(begunCells()).current
   const hand = useHand()
+  const turns = useRef(inTurns()).current
+  const onTheWay = useRef(new Map<string, { readonly price: string | null }>())
+  /** The prices that have no answer yet. */
+  const flying = useRef(0)
+  // Who closes the page while a price is on its way is asked first: what still stands in line would be lost.
+  useEffect(() => {
+    const ask = (event: BeforeUnloadEvent) => {
+      if (flying.current > 0) event.preventDefault()
+    }
+    window.addEventListener('beforeunload', ask)
+    return () => window.removeEventListener('beforeunload', ask)
+  }, [])
+  /** The rows that the next read brings (at most READ_WAIT_MS: a price that waits for them goes then with what is here). */
+  const readers = useRef(new Set<() => void>()).current
+  useEffect(() => {
+    for (const tell of [...readers]) tell()
+  }, [read, readers])
+  const nextRead = useCallback(
+    () =>
+      new Promise<void>((done) => {
+        const tell = () => {
+          clearTimeout(timer)
+          readers.delete(tell)
+          done()
+        }
+        const timer = setTimeout(tell, READ_WAIT_MS)
+        readers.add(tell)
+      }),
+    [readers],
+  )
 
   const [shut, setShut] = useState<ReadonlySet<string>>(() => new Set())
   const [selected, setSelected] = useState<readonly string[]>([])
@@ -245,6 +280,8 @@ function Sheet(props: PricesSheetProps) {
   const orders = useMemo(() => read?.orders ?? [], [read])
   const selectedSet = useMemo(() => new Set(selected), [selected])
   const rows = useMemo<GridRow[]>(() => sheetRowsOf(orders, shut), [orders, shut])
+  const ordersRef = useRef(orders)
+  ordersRef.current = orders
   const totals = useMemo(() => totalsOf(orders, selectedSet), [orders, selectedSet])
   const pickedOrders = useMemo(() => orders.filter((order) => selectedSet.has(orderKey(order))), [orders, selectedSet])
 
@@ -274,7 +311,7 @@ function Sheet(props: PricesSheetProps) {
       } finally {
         setBusy(false)
       }
-      if (typing) setSave(answer.ok ? 'saved' : 'idle')
+      if (typing) setSave(flying.current > 1 ? 'saving' : answer.ok ? 'saved' : 'idle')
       if (!(answer.ok && answer.said)) say(toastOf(act, answer, propsRef.current.door))
       return answer
     },
@@ -331,7 +368,7 @@ function Sheet(props: PricesSheetProps) {
       if (!line) return
       const cell = `${row.key}|${column}`
       const says = saysOf(row, column)
-      const { changed } = begun.ended(cell, says)
+      const { changed, seen } = begun.ended(cell, says)
       const still = hand()
       typedRef.current.delete(cell) // on its way: Enter on it again sends nothing twice
       const typed = priceTyped(raw)
@@ -345,24 +382,37 @@ function Sheet(props: PricesSheetProps) {
       }
       const price = typed.kind === 'value' ? typed.value : null
       let act: PricesAct
-      // Somebody else changed this very price while it was typed in: theirs is never written over unseen. What was typed stays in the cell.
-      if (changed && !sameAmount(price, column === 'ownPrice' ? line.own.price : line.factory.price)) {
-        say({ key: says === '' ? 'refused.emptied' : 'refused.changed', params: { now: euroWords(column === 'ownPrice' ? line.own.price : line.factory.price, locale) }, tone: 'danger' })
+      // The price that is on its way in this cell: the one that stood there first, typed back at that moment, is a change too.
+      const way = onTheWay.current.get(cell)
+      let mine: { readonly price: string | null } | null = null
+      // Refused for any reason: what was typed stays in the cell (Esc lets it go), it never falls back to the old price by itself. It opens again, unless the
+      // person already does something else: a cell that opens under their hand ends that typing and sends half of it.
+      const keep = () => {
+        // Something newer was typed in this cell meanwhile, and goes after it or waits there itself: nothing of this one stays.
+        if (mine && (onTheWay.current.get(cell) !== mine || typedRef.current.has(cell))) return
         typedRef.current.set(cell, raw)
-        reopen(row.key, column)
-        return
+        if (still()) return reopen(row.key, column)
+        redraw(row.key, column)
+        toast(t('refused.waits', { place: `${orderNameOf(order, propsRef.current.door, t, locale)}, ${t(`col.${column}.${propsRef.current.door}`)}` }), 'warning')
       }
+      const theirs = (now: string) => {
+        begun.knows(cell, now)
+        say({ key: now === '' ? 'refused.emptied' : 'refused.changed', params: { now: euroWords(now, locale) }, tone: 'danger' })
+        keep()
+      }
+      // Somebody else changed this very price while it was typed in: theirs is never written over unseen. What was typed stays in the cell.
+      if (changed && !sameAmount(price, says)) return theirs(says)
       begun.knows(cell, plainAmount(price ?? (column === 'factoryPrice' ? line.factory.agreed : null)))
       if (column === 'ownPrice') {
-        if (sameAmount(price, line.own.price)) return void typedRef.current.delete(cell)
+        if (sameAmount(price, way ? way.price : line.own.price)) return
         act = { kind: 'own', order, line, price }
       } else {
         if (price === null) {
           // An empty price of ours = back to the agreed price (prototype `sheetSetLine` fprice: empty → the agreed price).
-          if (line.factory.agreed === null || line.factory.source !== 'HAND') return void typedRef.current.delete(cell)
+          if (line.factory.agreed === null || (!way && line.factory.source !== 'HAND')) return
           act = { kind: 'back', order, line }
         } else {
-          if (sameAmount(price, line.factory.price)) return void typedRef.current.delete(cell)
+          if (sameAmount(price, way ? (way.price ?? line.factory.agreed) : line.factory.price)) return
           act = { kind: 'ours', order, line, price }
           // Free of charge: its words first, then the price.
           if (sameAmount(price, '0')) {
@@ -372,39 +422,72 @@ function Sheet(props: PricesSheetProps) {
           }
         }
       }
-      const answer = await run(act)
-      if (answer.ok) typedRef.current.delete(cell)
-      else {
-        // Refused for any reason: what was typed stays in the cell (Esc lets it go), it never falls back to the old price by itself.
-        // … opened again, unless the person already does something else: a cell that opens under their hand ends that typing and sends half of it.
-        typedRef.current.set(cell, raw)
-        if (still()) reopen(row.key, column)
-        else {
-          redraw(row.key, column)
-          toast(t('refused.waits', { place: `${orderNameOf(order, propsRef.current.door, t, locale)}, ${t(`col.${column}.${propsRef.current.door}`)}` }), 'warning')
-        }
+      // One price after the other where the next needs what the one before made: the same price again, and the customer's own prices of one draft (they go
+      // with the draft's version, which comes with the next read). So a quick hand is never refused by its own save before.
+      const draft = column === 'ownPrice' && order.kind === 'DRAFT'
+      const own = { price }
+      mine = own
+      onTheWay.current.set(cell, own)
+      flying.current += 1
+      let answered = false
+      const done = () => {
+        if (answered) return
+        answered = true
+        flying.current -= 1
+        // Nothing is on its way any more: the bar does not go on saying "Saving…".
+        if (flying.current === 0) setSave((now) => (now === 'saving' ? 'idle' : now))
       }
+      await turns(draft ? orderKey(order) : row.key, async (waited) => {
+        let go = act
+        if (waited) {
+          const now = sheetRowsOf(ordersRef.current, NONE_SHUT).find((entry) => entry.key === row.key)
+          if (!now || now.kind !== 'C' || !now.line) {
+            say(refusalToastOf('gone', propsRef.current.door))
+            return keep()
+          }
+          const nowSays = saysOf(now, column)
+          if (!seen.includes(nowSays) && !sameAmount(price, nowSays)) return theirs(nowSays)
+          if (act.kind === 'back' && now.line.factory.source !== 'HAND') return // the agreed price stands there already
+          go = { ...act, order: now.order, line: now.line }
+        }
+        const answer = await run(go)
+        done()
+        if (!answer.ok) return keep()
+        await nextRead()
+      }).finally(() => {
+        done()
+        if (onTheWay.current.get(cell) === own) onTheWay.current.delete(cell)
+      })
     },
-    [begun, hand, redraw, t, locale, numberWords, reopen, run, say, toast],
+    [begun, hand, turns, nextRead, redraw, t, locale, numberWords, reopen, run, say, toast],
+  )
+  const leaves = useRowLeaves(
+    useCallback((key: string) => rows.some((row) => row.key === key), [rows]),
+    useCallback((words: string) => void toast(words, 'warning'), [toast]),
   )
   const onCellEditingStarted = useCallback(
-    (event: { data?: GridRow; column?: { getColId(): string } }) => {
+    (event: { data?: GridRow; column?: { getColId(): string }; event?: Event | null }) => {
       const id = event.column?.getColId()
-      if (event.data && (id === 'ownPrice' || id === 'factoryPrice')) begun.began(`${event.data.key}|${id}`, saysOf(event.data, id))
+      if (event.data) leaves.began(event.data.key, event.event)
+      if (!event.data || (id !== 'ownPrice' && id !== 'factoryPrice')) return
+      const cell = `${event.data.key}|${id}`
+      begun.began(cell, saysOf(event.data, id))
+      waitedRef.current = typedRef.current.get(cell)
     },
-    [begun],
+    [begun, leaves],
   )
   // Enter on a price that stayed in the cell: the grid sees no change in it and asks nothing, so it is sent from here.
   const onCellEditingStopped = useCallback(
     (event: { data?: GridRow; column?: { getColId(): string }; event?: Event | null; valueChanged?: boolean }) => {
+      leaves.closed()
       const id = event.column?.getColId()
       if (!event.data || (id !== 'ownPrice' && id !== 'factoryPrice') || event.valueChanged) return
       const cell = `${event.data.key}|${id}`
-      const text = (event.event as KeyboardEvent | null | undefined)?.key === 'Enter' ? typedRef.current.get(cell) : undefined
+      const text = (event.event as KeyboardEvent | null | undefined)?.key === 'Enter' ? waitedRef.current : undefined
       if (text !== undefined) void commit(event.data, id, text)
       else begun.closed(cell)
     },
-    [begun, commit],
+    [begun, commit, leaves],
   )
   const onCellEditRequest = useCallback(
     (event: { data?: GridRow; column?: { getColId(): string }; newValue?: unknown }) => {
@@ -742,7 +825,7 @@ function Sheet(props: PricesSheetProps) {
   )
 
   return (
-    <div className="fw-prs" ref={ref}>
+    <div className="fw-prs" ref={ref} onInput={leaves.typing}>
       {/* owr-s4-13 (look S4 K3): the design's KPI tiles (lib/kpi-tile; prototype js/sheet.js:233-234) — owr-s4-15a: only from a read */}
       {read && <PriceKpis kpis={read.kpis} door={door} tab={tab} onTab={onKpiTab} t={t} locale={locale} />}
       {props.note}

@@ -7,6 +7,8 @@ import type { MenuItemDef } from '@nexus/ui/components'
 import { PageRefused } from '../../../../list-frame/ListRefused'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { StepUpModal } from '../../../../lib/i18n/ds-parts'
+import { PanelFrame } from './view/PanelFrame'
+import { InvoiceWaits } from '../../../_shared/invoice-waits/InvoiceWaits'
 import { VatCheck } from '../../../_shared/vat-check/VatCheck'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { saveBytes } from '../../../../lib/order-lines/save-bytes'
@@ -526,6 +528,17 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
           />
         )
       }
+      case 'deposit':
+        return (
+          <PanelFrame title={[picked.row.order?.number, picked.row.party.name].filter(Boolean).join(' · ')} line={null} onClose={close}>
+            <InvoiceWaits key={picked.row.depositRequestId} wait={picked.row} onDone={() => void read()} />
+            {picked.row.order && can.viewOrders && (
+              <a className="fw-fin-link" href={`${prefix}/sales/orders/${picked.row.order.id}?tab=money`}>
+                {t('deposit.order')}
+              </a>
+            )}
+          </PanelFrame>
+        )
       case 'vat':
         return (
           <VatPanel row={picked.row} href={`${prefix}/sales/orders/${picked.row.order.id}?tab=money`} onClose={close}>

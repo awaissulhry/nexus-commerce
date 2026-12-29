@@ -1,7 +1,7 @@
 import type { HideState } from '../../inventory/issue/rules'
 import { quantityText } from '../../inventory/ledger/moves'
-import { NOT_COUNTED_WORDS, usabilityOf, type LotQuality, type UnusableReason } from '../../planning/usable'
-import type { CheckResult } from '../../core/overrides'
+import { NOT_COUNTED_WORDS, NOT_COUNTED_WORDS_IT, usabilityOf, type LotQuality, type UnusableReason } from '../../planning/usable'
+import { inBoth, type CheckResult } from '../../core/overrides'
 import { lawWords, lotConcessionCode, type LotLaw } from '../../inventory/issue/overrides'
 import { NO_DPIA_NOTE, NO_WORKER_NOTICE_NOTE, type FloorReadiness } from '../../privacy/readiness'
 import { Dec, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
@@ -87,9 +87,11 @@ export type CutRefusalCode = (typeof CUT_REFUSALS)[number]
 export interface CutRefusal {
   readonly code: CutRefusalCode
   readonly message: string
+  /** The same in Italian, of a refusal somebody may pass. */
+  readonly it?: string
 }
 
-const refuse = (code: CutRefusalCode, message: string): { readonly ok: false; readonly refusal: CutRefusal } => ({ ok: false, refusal: { code, message } })
+const refuse = (code: CutRefusalCode, message: string, it?: string): { readonly ok: false; readonly refusal: CutRefusal } => ({ ok: false, refusal: { code, message, ...(it ? { it } : {}) } })
 const dec = (value: DecimalInput): Decimal => new Dec(value)
 const text = quantityText
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
@@ -283,7 +285,7 @@ export function cutConcessionCheck(lot: LotQuality & { readonly code: string }, 
   const code = lotConcessionCode(lot, ppe)
   const usability = usabilityOf(lot)
   if (code === null || usability.usable) return null
-  return { code, words: `Lot ${lot.code} is not released (${NOT_COUNTED_WORDS[usability.reason]}): its hide is cut under concession, with a reason.`, overridable: true }
+  return { code, ...inBoth(`Lot ${lot.code} is not released (${NOT_COUNTED_WORDS[usability.reason]}): its hide is cut under concession, with a reason.`, `Il lotto ${lot.code} non è rilasciato (${NOT_COUNTED_WORDS_IT[usability.reason]}): la sua pelle si taglia in concessione, con un motivo.`), overridable: true }
 }
 
 /** The lot as the cut reads it once its concession is passed (only for a lot cutConcessionCheck lets through): usable. */
@@ -349,7 +351,8 @@ export function cutDecision(facts: CutFacts): CutDecision {
       const asked = (setsOf.get(cell.id) ?? 0) + sets
       setsOf.set(cell.id, asked)
       if (asked > toCut && facts.cutExtra !== true) {
-        return refuse('CELL_ALL_CUT', toCut === 0 ? `${cell.label} is all cut (${plural(cell.quantity, 'garment')}).` : `${cell.label} has ${plural(toCut, 'garment')} to cut; this logs ${plural(asked, 'set')}.`)
+        const it = toCut === 0 ? `${cell.label} è già tagliata tutta (${cell.quantity === 1 ? '1 capo' : `${cell.quantity} capi`}).` : `${cell.label} ha ancora ${toCut === 1 ? '1 capo' : `${toCut} capi`} da tagliare; qui ne segni ${asked}.`
+        return refuse('CELL_ALL_CUT', toCut === 0 ? `${cell.label} is all cut (${plural(cell.quantity, 'garment')}).` : `${cell.label} has ${plural(toCut, 'garment')} to cut; this logs ${plural(asked, 'set')}.`, it)
       }
       for (const part of cell.parts) add(cell.id, part, sets)
       pattern = pattern.plus(dec(cell.need).times(sets).div(cell.quantity))

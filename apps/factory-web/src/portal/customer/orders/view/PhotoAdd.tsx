@@ -17,17 +17,23 @@ import './photo-add.css'
 export interface PhotoAddModel {
   readonly held: readonly HeldFile[]
   readonly leftOut: number
-  /** Uploads from outside are closed: the server's own words. */
-  readonly closed: string | null
+  /** Uploads from outside are closed: the server's own words, or `true` for the same sentence from our own list. */
+  readonly closed: string | true | null
   /** Why none can be added now (a preview, no connection, sending), in words; null: they can. */
   readonly heldReason: string | null
+}
+
+/** The one sentence where a photo or a file could be added, while none can come from outside. */
+export function FilesClosed() {
+  const tc = useT(COMPOSE_NS)
+  return <p className="fw-pphotos-closed">{tc('files.closed')}</p>
 }
 
 export function PhotoAdd({ model, onAdd, onRemove, onRetry }: { readonly model: PhotoAddModel; readonly onAdd?: (files: File[]) => void; readonly onRemove?: (key: string) => void; readonly onRetry?: () => void }) {
   const t = usePageWords()
   const tc = useT(COMPOSE_NS)
   const input = useRef<HTMLInputElement>(null)
-  if (model.closed !== null) return <p className="fw-pphotos-closed">{model.closed}</p>
+  if (model.closed !== null) return model.closed === true ? <FilesClosed /> : <p className="fw-pphotos-closed">{model.closed}</p>
   const failed = model.held.some((file) => file.state === 'failed')
   return (
     <div className="fw-pphotos">

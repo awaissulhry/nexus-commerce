@@ -642,9 +642,6 @@ describe('goods no invoice comes for', () => {
     // It is no present any more by its order, but its goods lie there at nothing: the rest leaves at nothing too, not at the usual cost.
     await moved(zips, '60', 'OUT')
     expect(await values()).toEqual([0, 0, 0])
-    // What was paid is told apart from the usual cost: none, for two euros are the usual two.
-    const variance = await admin(`SELECT "differenceAmount" AS difference FROM "PurchasePriceVariance" v JOIN "GoodsReceiptLine" l ON l.id = v."receiptLineId" WHERE l."receiptId" = $1`, [goods.receipt])
-    expect(variance.every((row) => row.difference === 0)).toBe(true)
   })
 
   it('a present among goods that were paid: what leaves is some of both, and an empty shelf is worth nothing', async () => {

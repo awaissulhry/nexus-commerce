@@ -172,6 +172,8 @@ export interface QualificationFinding {
   /** The requirement's code (operation or class), null for the person. */
   readonly requirement: string | null
   readonly message: string
+  /** The same in Italian, of a skill that is missing: a window that asks "go on anyway?" says the reader's own. */
+  readonly it?: string
   readonly fix: string
 }
 
@@ -249,12 +251,13 @@ export function qualificationOf(facts: QualificationFacts): QualificationResult 
   const skillMode: 'WARN' | 'STRICT' | null = mode === 'FREE' ? null : mode
   const noRecord = person.hasRecord ? '' : ' (no employee record: no skill is on record)'
 
+  const whatIt = (what: string): string => what.replace(/^the operation /, 'l’operazione ').replace(/^(.*) machines$/, 'le macchine $1')
   const skillFinding = (requirement: SkillRequirement, what: string) => {
     if (skillMode === null) return
     if (requirement.state === 'NONE') {
-      findings.push({ code: 'NO_SKILL', kind: 'SKILL', mode: skillMode, overridable: true, requirement: requirement.code, message: `${person.name} has no level in ${what}${noRecord}.`, fix: 'A lead records the level in People › Skills, or another person takes the work.' })
+      findings.push({ code: 'NO_SKILL', kind: 'SKILL', mode: skillMode, overridable: true, requirement: requirement.code, message: `${person.name} has no level in ${what}${noRecord}.`, it: `${person.name} non ha un livello per ${whatIt(what)}${person.hasRecord ? '' : ' (non ha una scheda del personale: nessuna capacità registrata)'}.`, fix: 'A lead records the level in People › Skills, or another person takes the work.' })
     } else if (requirement.state === 'LEARNING') {
-      findings.push({ code: 'LEARNING_ONLY', kind: 'SKILL', mode: skillMode, overridable: true, requirement: requirement.code, message: `${person.name} is learning ${what} and is not a trainee on it.`, fix: 'A lead gives a trainee period or sets the level in People › Skills.' })
+      findings.push({ code: 'LEARNING_ONLY', kind: 'SKILL', mode: skillMode, overridable: true, requirement: requirement.code, message: `${person.name} is learning ${what} and is not a trainee on it.`, it: `${person.name} sta imparando ${whatIt(what)} e non è ancora in prova.`, fix: 'A lead gives a trainee period or sets the level in People › Skills.' })
     }
   }
 
@@ -322,7 +325,7 @@ function messageOf(facts: QualificationFacts, outcome: QualificationOutcome, dec
 
 export type AssignmentOutcome =
   | { readonly assignable: true; readonly override: { readonly reason: string; readonly codes: readonly QualificationFindingCode[] } | null }
-  | { readonly assignable: false; readonly refusal: 'NOT_QUALIFIED' | 'NOT_AUTHORISED' | 'OVERRIDE_REASON_NEEDED'; readonly message: string }
+  | { readonly assignable: false; readonly refusal: 'NOT_QUALIFIED' | 'NOT_AUTHORISED' | 'OVERRIDE_REASON_NEEDED'; readonly message: string; readonly it?: string }
 
 /**
  * An assignment in dispatch (B-W2b-49; design production.dispatch): ALLOW assigns; WARN assigns only with an override
@@ -335,7 +338,7 @@ export function assignmentOutcome(result: QualificationResult, overrideReason: s
     return { assignable: false, refusal: authorisation ? 'NOT_AUTHORISED' : 'NOT_QUALIFIED', message: result.findings.filter((finding) => finding.mode === 'STRICT').map((finding) => finding.message).join(' ') }
   }
   const reason = overrideReason?.trim() ?? ''
-  if (reason === '') return { assignable: false, refusal: 'OVERRIDE_REASON_NEEDED', message: `${result.findings.map((finding) => finding.message).join(' ')} Give the reason to assign anyway.` }
+  if (reason === '') return { assignable: false, refusal: 'OVERRIDE_REASON_NEEDED', message: `${result.findings.map((finding) => finding.message).join(' ')} Give the reason to assign anyway.`, it: `${result.findings.map((finding) => finding.it ?? finding.message).join(' ')} Di’ perché lo dai lo stesso.` }
   return { assignable: true, override: { reason, codes: result.findings.map((finding) => finding.code) } }
 }
 
@@ -348,9 +351,10 @@ export function assignmentOutcome(result: QualificationResult, overrideReason: s
  */
 export const SKILL_HOLD_CODE = 'NOT_QUALIFIED'
 
-export function skillHoldOf(result: QualificationResult): { readonly words: string; readonly codes: readonly QualificationFindingCode[] } | null {
+export function skillHoldOf(result: QualificationResult): { readonly words: string; readonly it: string; readonly codes: readonly QualificationFindingCode[] } | null {
   if (result.decision !== 'HOLD' || !result.overridable) return null
-  return { words: result.findings.filter((finding) => finding.mode === 'STRICT').map((finding) => finding.message).join(' '), codes: result.findings.map((finding) => finding.code) }
+  const strict = result.findings.filter((finding) => finding.mode === 'STRICT')
+  return { words: strict.map((finding) => finding.message).join(' '), it: strict.map((finding) => finding.it ?? finding.message).join(' '), codes: result.findings.map((finding) => finding.code) }
 }
 
 // ---- the loan dialog's skill check --------------------------------------------------------------------------------------

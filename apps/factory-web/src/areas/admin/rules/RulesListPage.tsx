@@ -18,12 +18,13 @@ import { cardOf, isRuleId, windowOpens } from './cards'
 import { asksWords, NS, rowsOf, tabOfRule, type RuleRow, type Show } from './model'
 import { RuleWindow } from './RuleWindow'
 import { RulesListView, type RuleBack } from './view/RulesListView'
+import { RULE_TERM } from '../../../lib/rule-address/rule-address'
 
 const isTab = (value: string | null | undefined): value is RuleTab => (RULE_TABS as readonly string[]).includes(value ?? '')
 
 /**
  * `/w/<company>/admin/rules` — Settings › Rules: every rule this person may read, in one read. `?in=<tab>`, `?show=changed` and
- * `?rule=<id>` (its window) open it there. The site is the one of the top bar, else `?site=`, else the first. The list is read again when
+ * `?question=<id>` (its window; lib/rule-address) open it there. The site is the one of the top bar, else `?site=`, else the first. The list is read again when
  * a window closes and when the person comes back to the tab.
  */
 export function RulesListPage() {
@@ -34,7 +35,8 @@ export function RulesListPage() {
   const pathname = usePathname()
   const params = useSearchParams()
   const companyId = session.company?.id ?? null
-  const wanted = params?.get('rule')
+  // A link of before said `?rule=`: it is said anew with this list's own word before the window reads the address.
+  const wanted = params?.get(RULE_TERM) ?? params?.get('rule')
   const [open, setOpen] = useState<RuleId | null>(isRuleId(wanted) ? wanted : null)
   const [tab, setTab] = useState<RuleTab>(() => (isRuleId(wanted) ? tabOfRule(wanted) : isTab(params?.get('in')) ? (params!.get('in') as RuleTab) : 'selling'))
   const [show, setShow] = useState<Show>(params?.get('show') === 'changed' ? 'changed' : 'all')
@@ -97,7 +99,7 @@ export function RulesListPage() {
       }
       else terms.set('in', next.tab)
       if (next.rule) {
-        terms.set('rule', next.rule)
+        terms.set(RULE_TERM, next.rule)
         const card = cardOf(next.rule)
         if (card.tab) terms.set('tab', card.tab)
         if (siteId) terms.set('site', siteId)

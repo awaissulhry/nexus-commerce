@@ -50,7 +50,7 @@ const windowSchema = z.object({
   currency: z.string(),
   cameOn: z.string().nullable(),
   standing: z.string().nullable(),
-  lines: z.array(z.object({ id: z.string(), item: z.object({ id: z.string(), code: z.string(), name: z.string(), kind: z.string() }), colour: named.nullable(), quantity: z.string(), uom: z.enum(UOMS), unitPrice: z.string().nullable().default(null), priceFrom: z.enum(['INVOICE', 'AGREED', 'LAST', 'USUAL']).nullable(), replaces: z.object({ claim: z.object({ id: z.string(), number: z.string() }), owed: z.string(), owedUom: z.enum(UOMS), not: z.enum(['MORE', 'NO_WORTH']).nullable(), worth: z.string().nullable() }).nullable(), stands: z.enum(NO_INVOICE).nullable() })),
+  lines: z.array(z.object({ id: z.string(), item: z.object({ id: z.string(), code: z.string(), name: z.string(), kind: z.string() }), colour: named.nullable(), quantity: z.string(), uom: z.enum(UOMS), unitPrice: z.string().nullable().default(null), priceFrom: z.enum(['INVOICE', 'AGREED', 'LAST', 'USUAL']).nullable(), replaces: z.object({ claim: z.object({ id: z.string(), number: z.string() }), owed: z.string(), owedUom: z.enum(UOMS), not: z.enum(['MORE', 'NO_WORTH']).nullable(), worth: z.string().nullable().default(null) }).nullable(), stands: z.enum(NO_INVOICE).nullable() })),
 })
 export type PriceFacts = z.infer<typeof windowSchema>
 export const readPriceFacts = (api: ApiClient, of: PriceOf, signal?: AbortSignal): Promise<PriceFacts> => api.get('/purchasing/price-after/window', { query: { ...of }, schema: windowSchema, signal })

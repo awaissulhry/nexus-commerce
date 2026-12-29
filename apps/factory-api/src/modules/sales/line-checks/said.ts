@@ -3,8 +3,7 @@ import type { LineFinding } from './index'
 
 /**
  * A line rule's stop in both languages, for the window that asks "go on anyway?". The rule's own sentence is the English one; the Italian one is
- * made here from the same facts, and says no less. Null: a rule that has no Italian sentence yet, as the measures outside a certificate (which one,
- * and by how much, stands only in the rule's own words): the page then says those.
+ * made here from the same facts, and says no less. Null: a rule that has no Italian sentence yet: the page then says the rule's own.
  */
 export type SaidFinding = Pick<LineFinding, 'code' | 'message' | 'details' | 'seqs'>
 
@@ -32,6 +31,8 @@ function italian({ code, details, seqs }: SaidFinding): string | null {
     case 'MTM_NOT_STARTED':
       if (!NOT_STARTED_PASSABLE.has(details.notStarted as NotStartedCode)) return null
       return details.notStarted === 'STYLE_NOT_MTM' ? `${where}il prodotto non è ancora su misura.` : `${where}le regole del su misura sono ancora spente per queste misure: nessuno controlla i valori.`
+    case 'MTM_OUTSIDE_RANGE':
+      return words(details.it) ? `${where}fuori dalle misure certificate del modello base; prima lo guarda un modellista (${words(details.it)})` : null
     default:
       return null
   }

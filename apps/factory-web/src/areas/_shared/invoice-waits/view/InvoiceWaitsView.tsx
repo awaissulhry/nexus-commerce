@@ -1,0 +1,54 @@
+'use client'
+
+import type { ReactNode } from 'react'
+import { Banner } from '@nexus/ui/components'
+import { Button } from '@nexus/ui/primitives'
+import { formatDate } from '../../../../lib/i18n/format'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { dayInstant, money, type FinanceAbilities } from '../../../finance/_shared/model'
+import type { VatSaid } from '../../vat-check/model'
+import type { DepositWait } from '../api'
+import { monthClosed, untilWords, waitSaid } from '../model'
+
+export interface InvoiceWaitsModel {
+  readonly wait: DepositWait
+  readonly prefix: string
+  readonly can: Pick<FinanceAbilities, 'viewParties' | 'manageCompanies'>
+  readonly busy: boolean
+  /** What the last press brought, or why it did not go. */
+  readonly said: VatSaid | null
+}
+
+/** A paid deposit whose invoice is not made: why, by which day it must go, and the one place that cures it. Fetches nothing. */
+export function InvoiceWaitsView({ model, onMake, children }: { readonly model: InvoiceWaitsModel; readonly onMake?: () => void; readonly children?: ReactNode }) {
+  const t = useT('invoice-waits')
+  const f = useT('finance')
+  const d = useT('finance-desk')
+  const v = useT('vat-check')
+  const locale = useLocale()
+  const { wait, said } = model
+  const words = waitSaid(wait, model)
+  const until = untilWords(wait, formatDate(dayInstant(wait.until), { locale }))
+  return (
+    <Banner tone={said?.tone ?? (words.late ? 'danger' : 'warning')} title={wait.amount === undefined ? t('titlePlain') : t('title', { amount: money(wait.amount, wait.currency, locale) })}>
+      {said && <p role="status">{v(said.key, said.params)}</p>}
+      <p>{words.why ? f(words.why.key, words.why.params) : t(monthClosed(wait) ? 'closed' : 'notMade')}</p>
+      {words.more > 0 && <p>{t('more', { count: words.more })}</p>}
+      <p>{t(until.key, until.params)}</p>
+      <div className="fw-fin-inline">
+        {words.cure && (
+          <Button size="sm" variant="primary" asChild>
+            <a href={words.cure.href}>{d(words.cure.key)}</a>
+          </Button>
+        )}
+        {words.next === 'press' && (
+          <Button size="sm" variant={words.cure ? undefined : 'primary'} disabled={model.busy} aria-busy={model.busy || undefined} onClick={onMake}>
+            {t('make')}
+          </Button>
+        )}
+      </div>
+      <p>{t(`next.${words.next}`)}</p>
+      {children}
+    </Banner>
+  )
+}

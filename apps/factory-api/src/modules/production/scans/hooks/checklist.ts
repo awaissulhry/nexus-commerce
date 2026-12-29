@@ -54,7 +54,7 @@ export async function checklistHoldInCommand(
     // Somebody looked at the garment, and their ticks say so. A check signed in the same press has its own answers.
     const open = report.inspected || report.good === 0 ? null : firstLookAt(at, ticks)?.open
     if (!open) return
-    if (report.hand) await passChecks(tools, [firstLookCheck(open.message)], report.hand.override)
+    if (report.hand) await passChecks(tools, [firstLookCheck(open)], report.hand.override)
     else refuse(lookFirstRefusal(report.bundleCode, open.message))
     return
   }
@@ -71,7 +71,7 @@ export async function lookBeforeMore(db: Reader, at: Parameters<typeof basketSte
   if (good.now <= good.was || passStepOf(at.route)?.id !== at.operationId) return []
   const here = await basketStepsAt(db, at)
   const open = firstLookAt(here, ticksThatCount(here, await readTicks(db, at.bundleId, at.operationId)))?.open
-  return open ? [firstLookCheck(open.message)] : []
+  return open ? [firstLookCheck(open)] : []
 }
 
 /** A product with a final inspection of its own page: see quality/final/waits-inspection.ts. */

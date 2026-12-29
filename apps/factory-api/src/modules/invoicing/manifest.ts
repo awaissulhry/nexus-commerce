@@ -33,6 +33,7 @@ export const manifest = defineManifest({
   'POST /invoicing/invoices/from-shipment': { audiences: ['office'], permission: 'invoices.manage', scope: 'record' },
   'DELETE /invoicing/invoices/:invoiceId/deductions/:lineId': { audiences: ['office'], permission: 'invoices.manage', scope: 'record' },
   'POST /invoicing/invoices/:invoiceId/credit-note': { audiences: ['office'], permission: 'invoices.manage', scope: 'record' },
+  'GET /invoicing/orders/:orderId/waits': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },
   'GET /invoicing/orders/:orderId/vat': { audiences: ['office'], permission: 'orders.view', scope: 'record' },
   'GET /invoicing/orders/:orderId/settlement': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },
   // Invoicing every day (B-W2a-54; handlers in ./from-shipment/deferred.ts, ./milestones.ts): the deferred invoices due,

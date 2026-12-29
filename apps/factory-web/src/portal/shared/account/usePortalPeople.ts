@@ -396,7 +396,7 @@ export function usePortalPeople({ onReceipt, sees, unsavedId, parts = 'all' }: P
     inviteKey.current = newIdempotencyKey()
     const first = roles.find((role) => !role.admin)?.key ?? roles[0]?.key ?? ''
     const draft: InviteDraft = { displayName: '', email: '', locale, roleKey: first }
-    setDialog({ kind: 'invite', draft, roles, problems: inviteProblems(draft), showProblems: false, busy: false, failed: null })
+    setDialog({ kind: 'invite', mailGoes: me.mailGoes !== false, draft, roles, problems: inviteProblems(draft), showProblems: false, busy: false, failed: null })
   }
 
   const sendInvite = async () => {

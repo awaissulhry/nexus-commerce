@@ -1,5 +1,5 @@
 import type { Issue } from '../../core/errors'
-import type { CheckResult } from '../../core/overrides'
+import { inBoth, type CheckResult } from '../../core/overrides'
 import { Dec } from '../../tax/decimal'
 import { GARMENT_ZONES } from '../defects/rules'
 
@@ -64,6 +64,21 @@ export const CHECKLIST_ITEMS = Object.freeze([
   { code: 'PACKAGING', group: 'PACKAGING', words: 'Packaging' },
 ] as const satisfies readonly { readonly code: string; readonly group: ChecklistGroup; readonly words: string }[])
 export const CHECKLIST_CODES = CHECKLIST_ITEMS.map((item) => item.code)
+/** The same points in Italian, for a window's sentence. */
+export const CHECKLIST_WORDS_IT: Readonly<Record<(typeof CHECKLIST_ITEMS)[number]['code'], string>> = Object.freeze({
+  EN17092_CLASS_LABEL: 'etichetta di classe EN 17092 uguale al certificato',
+  SIZE_LABEL: 'etichetta della taglia',
+  CE_MARK: 'marcatura CE',
+  CARE_LABEL: 'etichetta di lavaggio',
+  FIBRE_COMPOSITION: 'composizione delle fibre (Reg. 1007/2011 art. 12)',
+  ANIMAL_ORIGIN_PHRASE: '«Contiene parti non tessili di origine animale»',
+  ZIPS: 'cerniere',
+  REFLECTIVES: 'catarifrangenti',
+  ARMOUR_FITTED: 'protezioni montate, della taglia giusta, marcate EN 1621',
+  HANGTAGS: 'cartellini',
+  USER_INFORMATION: 'istruzioni nelle lingue del mercato',
+  PACKAGING: 'imballo',
+})
 /** The points a garment shows before it is packed: a signed check answers each of them. */
 export const CHECK_ITEMS = Object.freeze(CHECKLIST_ITEMS.filter((item) => item.group !== 'PACKAGING'))
 /** The points that exist only once a garment is packed (hang tag, user information, bag): ticked at packing. */
@@ -182,7 +197,10 @@ export function lotFinishedCheck(lotSize: number, finished: number | null): Chec
   if (finished === null || !isWhole(lotSize, 1) || lotSize <= finished) return null
   return {
     code: LOT_OVER_FINISHED,
-    words: `The lot of ${lotSize} is more than the ${finished} garment(s) scanned as finished: ${lotSize - finished} made but not scanned as finished.`,
+    ...inBoth(
+      `The lot of ${lotSize} is more than the ${finished} garment(s) scanned as finished: ${lotSize - finished} made but not scanned as finished.`,
+      `Il lotto di ${lotSize} è più dei ${finished} capi letti come finiti: ${lotSize - finished} sono fatti ma non letti come finiti.`,
+    ),
     overridable: true,
   }
 }
@@ -323,7 +341,8 @@ export function decisionProblems(decision: InspectionResult, computed: ComputedR
 export function checklistOverride(decision: InspectionResult, computed: ComputedResult): CheckResult | null {
   if (decision !== 'PASS' || computed.result !== 'FAIL' || !computed.passable || computed.softChecks.length === 0) return null
   const words = computed.softChecks.map((code) => CHECKLIST_ITEMS.find((item) => item.code === code)?.words ?? code).join(', ')
-  return { code: CHECKLIST_NOT_OK, words: `Checks not ok: ${words}. A PASS over them is signed with your written reason.`, overridable: true }
+  const it = computed.softChecks.map((code) => CHECKLIST_WORDS_IT[code as ChecklistCode] ?? code).join(', ')
+  return { code: CHECKLIST_NOT_OK, ...inBoth(`Checks not ok: ${words}. A PASS over them is signed with your written reason.`, `Controlli non a posto: ${it}. Per dare «buono» lo stesso firmi con il tuo motivo scritto.`), overridable: true }
 }
 
 /** A decision is an override when it differs from the computed result. */

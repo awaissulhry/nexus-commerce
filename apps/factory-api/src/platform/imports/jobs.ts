@@ -447,8 +447,8 @@ async function warningChecks(tx: CommandTx, jobId: string): Promise<CheckResult[
   })
   const byCode = new Map<string, CheckResult>()
   for (const row of rows) {
-    for (const warning of (row.warnings ?? []) as { code?: string; message: string }[]) {
-      if (warning.code && !byCode.has(warning.code)) byCode.set(warning.code, { code: warning.code, words: warning.message, overridable: true })
+    for (const warning of (row.warnings ?? []) as { code?: string; message: string; words?: { en: string; it: string } }[]) {
+      if (warning.code && !byCode.has(warning.code)) byCode.set(warning.code, { code: warning.code, words: warning.message, ...(warning.words ? { said: warning.words } : {}), overridable: true })
     }
   }
   return [...byCode.values()]

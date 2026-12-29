@@ -15,6 +15,7 @@ import { officeContextOf } from '../ledger/access'
 import { receivingOrderWhere } from '../../purchasing/receiving'
 import { isUniqueViolation } from '../../parties/store'
 import type { Reader } from '../receipts/store'
+import { useNoteInCommand } from '../door-notes/notes'
 import { askBuyerInCommand } from '../unplanned/buyer'
 import { receiveUnplannedInCommand, type UnplannedLineBody } from '../unplanned/floor'
 import { lastHoldingPlace, UNPLANNED_ITEM_COLUMNS } from '../unplanned/store'
@@ -39,11 +40,12 @@ export async function withoutOrderWindow(caller: CommandCaller, query: { readonl
   return caller.withClient(async (client) => {
     const site = isUuid(query.siteId) ? await client.site.findUnique({ where: { id: query.siteId }, select: { id: true, code: true, name: true, companyId: true } }) : null
     if (!site || !can(actor, INVENTORY_RECEIVE, { companyId: site.companyId, siteId: site.id })) throw new NotFoundError('Site not found.')
+    // With each, their orders that are still open here: these goods may be the ones of such an order.
     const suppliers = await client.party.findMany({
       where: { AND: [scopeWhere(actor, INVENTORY_RECEIVE, { party: 'id' }) as Prisma.PartyWhereInput, { roles: { has: 'SUPPLIER' }, status: { in: ['ACTIVE', 'PROSPECT'] }, OR: [{ companyId: null }, { companyId: site.companyId }] }, has ? { OR: [{ code: has }, { legalName: has }, { tradeName: has }] } : {}] },
       orderBy: [{ legalName: 'asc' }, { id: 'asc' }],
       take: UNPLANNED_LIMITS.suppliers,
-      select: { id: true, code: true, legalName: true, tradeName: true },
+      select: { id: true, code: true, legalName: true, tradeName: true, purchaseOrders: { where: { AND: [{ siteId: site.id }, receivingOrderWhere()] }, orderBy: [{ orderDate: 'desc' }, { id: 'desc' }], take: 3, select: { id: true, number: true } } },
     })
     const items = await client.item.findMany({
       where: { status: 'ACTIVE', tracking: { not: 'SERIAL' }, kind: { not: 'FINISHED' }, AND: [{ OR: [{ companyId: null }, { companyId: site.companyId }] }, has ? { OR: [{ code: has }, { name: has }] } : {}] },
@@ -52,8 +54,6 @@ export async function withoutOrderWindow(caller: CommandCaller, query: { readonl
       select: UNPLANNED_ITEM_COLUMNS,
     })
     const colours = await client.itemColour.findMany({ where: { itemId: { in: items.map((item) => item.id) }, status: 'ACTIVE' }, orderBy: [{ code: 'asc' }, { id: 'asc' }], select: { id: true, itemId: true, code: true, name: true } })
-    // An order of theirs that is still open here: then these goods may be the ones of that order.
-    const orders = await client.purchaseOrder.findMany({ where: { AND: [{ siteId: site.id, partyId: { in: suppliers.map((row) => row.id) } }, receivingOrderWhere()] }, orderBy: [{ orderDate: 'desc' }, { id: 'desc' }], take: 200, select: { id: true, number: true, partyId: true } })
     const own = await materialPlaces(client, site.id, items.map((item) => ({ itemId: item.id, itemColourId: null, itemKind: item.kind })))
     const usual = await placesOfKinds(client, site.id, DOOR_KINDS)
     const at = { companyId: site.companyId, siteId: site.id }
@@ -69,7 +69,7 @@ export async function withoutOrderWindow(caller: CommandCaller, query: { readonl
       usual: DOOR_KINDS.flatMap((kind) => (usual.has(kind) ? [{ kind, placeId: usual.get(kind)!.id }] : [])),
       site: { id: site.id, code: site.code, name: site.name },
       waitsAt: await waitsAt(client, site.id),
-      suppliers: suppliers.map((row) => ({ id: row.id, code: row.code, name: row.tradeName ?? row.legalName, openOrders: orders.filter((order) => order.partyId === row.id).slice(0, 3).map((order) => ({ id: order.id, number: order.number })) })),
+      suppliers: suppliers.map((row) => ({ id: row.id, code: row.code, name: row.tradeName ?? row.legalName, openOrders: row.purchaseOrders })),
       items: items.map((item) => ({
         id: item.id,
         code: item.code,
@@ -108,6 +108,8 @@ export interface WithoutOrderBody {
   readonly newSupplier?: { readonly name: string } | undefined
   /** "It is ours": straight into stock. Left out: it waits aside for the buyer. */
   readonly keep?: boolean | undefined
+  /** What was written at the door about these goods (../door-notes): used up by this press. */
+  readonly doorNoteId?: string | undefined
   readonly supplierDdtNumber?: string | null | undefined
   readonly note?: string | null | undefined
   readonly lines: readonly WithoutOrderLine[]
@@ -154,12 +156,14 @@ export async function takeInWithoutOrder(caller: CommandCaller, body: WithoutOrd
         receipt.lines.map((line, index) => ({ ...line, hideAreas: body.lines[index]!.hideAreas, theirLot: body.lines[index]!.theirLot, locationId: body.lines[index]!.locationId, path: `body/lines/${index}` })),
         `inventory.receiveWithoutOrder:${idempotencyKey ?? `g-${newId()}`}`,
       )
+      if (body.doorNoteId) await useNoteInCommand(tools, body.doorNoteId, { id: receipt.receiptId, siteId: site.id }, context)
       return { receipt: { id: receipt.receiptId, number: receipt.number }, inStock: true, waitsAt: null, buyer: null, made, ...done }
     }
 
     // 3. Or aside, until somebody decides.
     const place = (await waitsAt(tools.tx, site.id)) ?? (await holdPlaceInCommand(tools, site))
     const { receiptId, number } = await receiveUnplannedInCommand(tools, { site, supplierId: supplier.id, placeId: place.id, body: { ...body, lines } })
+    if (body.doorNoteId) await useNoteInCommand(tools, body.doorNoteId, { id: receiptId, siteId: site.id }, context)
     const taskId = await askBuyerInCommand(tools, receiptId, context.actorId)
     const task = taskId ? await tools.tx.task.findUnique({ where: { id: taskId }, select: { assigneeId: true } }) : null
     const buyer = task?.assigneeId ? ((await tools.tx.user.findUnique({ where: { id: task.assigneeId }, select: { displayName: true } }))?.displayName ?? null) : null

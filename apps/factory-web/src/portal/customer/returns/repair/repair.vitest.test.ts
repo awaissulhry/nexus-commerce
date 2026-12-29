@@ -6,6 +6,7 @@ import { repairSchema, repairsSchema } from './api'
 import { repairsRead } from './cases'
 import { designScreen } from './fixtures'
 import { answerHeldKey, askHeld, declineProblem, EMPTY_REPAIR_DRAFT, moneyText, OTHER_GARMENT, photosHeldKey, repairBodyOf, repairDirty, repairHref, repairItems, repairRefusalKey, repairStartProblems, repairTabOf } from './model'
+import { sums } from '../../../../lib/testing/sums'
 
 /**
  * The customer's repairs in the portal (B-W2b-342; SCR-358 and SCR-187's repair cases): what "Ask for a repair" asks, the record's
@@ -53,7 +54,7 @@ describe('the repair’s page (SCR-358)', () => {
     expect(answerHeldKey('NO_PRICES', false, false)).toBe('portal.held.answer.NO_PRICES')
     expect(answerHeldKey(null, false, false)).toBeNull()
     expect(moneyText(undefined, 'EUR', 'it')).toBeNull()
-    expect(moneyText(5350, 'EUR', 'en')).toBe('€ 53.50')
+    expect(moneyText(5350, 'EUR', 'en')).toBe(sums('€ 53.50'))
     expect(declineProblem('  ')).toBe('portal.decline.needed')
     expect(declineProblem('Too expensive')).toBeNull()
   })

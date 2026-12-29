@@ -27,7 +27,7 @@ import { StateChip } from '../../../../lib/order-cells/view/StateChip'
 import { useRoomWidth } from '../../../../lib/order-cells/use-room-width'
 import { ListKeysInfo } from '../../../../list-frame/ListKeysInfo'
 import type { BookCustomer, CustomerOrder, OrderRef } from '../api'
-import { PAY_STATES, customerHref, isPhoneRoom, lastPayment, minorToTyped, orderHref, type PayFilter, type PayTotals } from '../model'
+import { PAY_STATES, customerHref, isPhoneRoom, lastPayment, minorToTyped, salePlain, orderHref, type PayFilter, type PayTotals } from '../model'
 import type { TalkKind } from '../words'
 import { BookInput } from './BookInput'
 import { BulkBand, ownKeys } from './CustomersGrid'
@@ -329,7 +329,7 @@ const SoldCell = memo(function SoldCell(params: Params) {
   if (!ctx.mayManage) return link.saleAmount == null ? <Dash /> : <span>{ctx.money(link.saleAmount)}</span>
   return (
     <span className="fw-book-pin2">
-      <BookInput value={minorToTyped(link.saleAmount)} label={label} placeholder={t('pay.sellForPh')} prefix="€" inputMode="decimal" maxLength={24} className="fw-book-num fw-money-input" cellKey={`${link.id}|sale`} onCommit={(typed) => ctx.onSale(row.customer, link, typed)} />
+      <BookInput value={minorToTyped(link.saleAmount)} plain={salePlain} label={label} placeholder={t('pay.sellForPh')} prefix="€" inputMode="decimal" maxLength={24} className="fw-book-num fw-money-input" cellKey={`${link.id}|sale`} onCommit={(typed) => ctx.onSale(row.customer, link, typed)} />
     </span>
   )
 })

@@ -37,6 +37,8 @@ export interface FieldHand {
   types(says: string): void
   /** Enter, or the cursor left. `words`: what is typed, as the server would say it. */
   ends(how: 'enter' | 'leave', words: string, says: string): FieldEnd
+  /** It has the cursor no more, and nobody ended it: its row was scrolled away while the person went elsewhere. */
+  leaves(): void
   /** The server (or the page) did not take it: it stays typed. What the server says by now the person was not told: the press began it from what it said then. */
   refused(): void
   /** Esc: what the server says stands. */
@@ -98,6 +100,9 @@ export function fieldHand(says: string, half?: HalfTyped, now?: () => number): F
     },
     refused: () => {
       typed = true
+    },
+    leaves: () => {
+      inside = false
     },
     letsGo: (from) => {
       typed = waits = false

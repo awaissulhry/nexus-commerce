@@ -1,4 +1,4 @@
-import type { CheckResult } from '../../core/overrides'
+import { joinedCheck, type CheckResult } from '../../core/overrides'
 import type { CrViStatus } from '../../planning/usable'
 import type { LotQualityStatus } from '../stock/overview'
 
@@ -47,9 +47,11 @@ export const holdPlaceAloneWords = (code: string): string => `What lies at ${cod
  * for everyone else.
  */
 export const GOOD_GARMENTS = 'GOOD_GARMENTS'
+export const goodGarmentsWordsIt = (code: string): string => `${code} tiene i capi buoni, e questo è un capo di protezione che viene da un altro posto: solo la Qualità dice che è come nuovo. Fino ad allora va in un altro posto.`
 export const goodGarmentsWords = (code: string): string => `${code} holds the good garments, and this is a protective garment from another place: only Quality says that it is as good as new. Until then it goes to another place.`
 /** The same by a correction, a count or a way back. */
 export const goodGarmentsAloneWords = (code: string): string => `${code} holds the good garments: one person alone does not add a protective garment there. Quality may; or count the place, and a second person says yes.`
+export const holdPlaceWordsIt = (code: string): string => `Ciò che sta in ${code} è fermo: non si consegna, e solo la Qualità dice che è buono.`
 export const holdPlaceWords = (code: string): string => `What lies at ${code} is on hold: it is not given out, and only Quality says it is good after all.`
 /**
  * owr-ov-ffloor (BLOCKS F28): an over-issue — more than the work order still needs — on the floor, inventory.issue.over (the
@@ -87,6 +89,8 @@ export function lotLawOf(lot: LotLawFacts, ppe: boolean): LotLaw {
 export const lawWords = (law: LotLaw): string =>
   law === 'CR_VI' ? ' (REACH Annex XVII entry 47: chromium VI)' : law === 'PPE' ? ' (a PPE part: Reg. (EU) 2016/425)' : ''
 
+export const lawWordsIt = (law: LotLaw): string => (law === 'CR_VI' ? ' (REACH, allegato XVII, voce 47: cromo VI)' : law === 'PPE' ? ' (componente di un DPI: Reg. (UE) 2016/425)' : '')
+
 /** The code a lot that is not released may be used under with a reason, or null when it never may (or is released). */
 export function lotConcessionCode(lot: LotLawFacts, ppe: boolean): typeof LOT_QUARANTINE | typeof LOT_BLOCKED | null {
   if (lot.qualityStatus !== 'QUARANTINE' && lot.qualityStatus !== 'BLOCKED') return null
@@ -103,12 +107,14 @@ export const heldByQuality = (workOrder: { readonly holdRecordType: string | nul
 
 /** One warning per code, the words of each once (the "Do it anyway…" window lists each code once). */
 export function oneCheckPerCode(checks: readonly CheckResult[]): CheckResult[] {
-  const byCode = new Map<string, { words: string[]; overridable: boolean }>()
+  const byCode = new Map<string, { check: CheckResult; seen: Set<string> }>()
   for (const check of checks) {
-    const entry = byCode.get(check.code) ?? { words: [], overridable: true }
-    if (!entry.words.includes(check.words)) entry.words.push(check.words)
-    entry.overridable = entry.overridable && check.overridable
-    byCode.set(check.code, entry)
+    const entry = byCode.get(check.code)
+    if (!entry) byCode.set(check.code, { check, seen: new Set([check.words]) })
+    else {
+      entry.check = entry.seen.has(check.words) ? { ...entry.check, overridable: entry.check.overridable && check.overridable } : joinedCheck(entry.check, check)
+      entry.seen.add(check.words)
+    }
   }
-  return [...byCode].map(([code, entry]) => ({ code, words: entry.words.join(' '), overridable: entry.overridable }))
+  return [...byCode.values()].map((entry) => entry.check)
 }

@@ -135,6 +135,7 @@
 .nds-btn.fw-handw-back {
   color: var(--nds-danger-text);
 }
+.nds-tooltip:has(> .fw-handw-all),
 .nds-btn.fw-handw-all {
   align-self: flex-start;
 }

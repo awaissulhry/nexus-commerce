@@ -100,6 +100,8 @@ export function backorderWords(totals: { readonly backorder: number; readonly re
 export interface OrderCapFacts {
   /** "Order line 10 SEED-JKT-02 BLK, size 52". */
   readonly label: string
+  /** The same in Italian, for the window of a reader who reads it. */
+  readonly labelIt?: string | undefined
   readonly ordered: number
   readonly closedShort: boolean
   /** The line's short-close reason (when closed). */
@@ -122,11 +124,11 @@ export function orderCapChecks(facts: OrderCapFacts, more: number): CheckResult[
   if (more <= 0) return []
   if (facts.closedShort) {
     const why = facts.closeShortReason?.trim() ? ` (${facts.closeShortReason.trim()})` : ''
-    return [{ code: CLOSED_SHORT, words: `${facts.label} was closed short${why}: what is left of it will not ship. Reopen the line on the order first.`, overridable: false }]
+    return [{ code: CLOSED_SHORT, words: `${facts.label} was closed short${why}: what is left of it will not ship. Reopen the line on the order first.`, said: { en: `${facts.label} was closed short${why}: what is left of it will not ship. Reopen the line on the order first.`, it: `${facts.labelIt ?? facts.label} è chiusa prima della fine${why}: il resto non parte. Prima riapri la riga nell’ordine.` }, overridable: false }]
   }
   const left = max0(facts.ordered - facts.onShipments)
   if (more <= left) return []
-  return [{ code: OVER_ORDERED, words: `${facts.label}: ${facts.ordered} ordered and ${facts.onShipments} on shipments already, so ${left} more can ship; ${more} asked.`, overridable: true }]
+  return [{ code: OVER_ORDERED, words: `${facts.label}: ${facts.ordered} ordered and ${facts.onShipments} on shipments already, so ${left} more can ship; ${more} asked.`, said: { en: `${facts.label}: ${facts.ordered} ordered and ${facts.onShipments} on shipments already, so ${left} more can ship; ${more} asked.`, it: `${facts.labelIt ?? facts.label}: ordinati ${facts.ordered}, già in spedizione ${facts.onShipments}. Possono ancora partire: ${left}; ne chiedi ${more}.` }, overridable: true }]
 }
 
 /** The same in words (empty: they can). */

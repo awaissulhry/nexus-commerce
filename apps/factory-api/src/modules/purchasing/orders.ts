@@ -48,8 +48,8 @@ import { closeConfirmTasks } from './portal-orders/tasks'
 import { refreshCompanyValue } from './po-depth/value'
 import { assertNoNewOrder, standingOf } from './suppliers-depth/store'
 // owr-ov-f2 (BLOCKS F9, the draft side; the override kit): a supplier's standing passed with a reason.
-import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { newOrderProblem } from '@nexus/factory-domain/purchasing/suppliers-depth/rules'
+import { inBoth, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { newOrderProblem, newOrderProblemIt } from '@nexus/factory-domain/purchasing/suppliers-depth/rules'
 import { PURCHASING_SUPPLIER_OVERRIDE } from '@nexus/factory-domain/purchasing/suppliers-depth/permissions'
 import { SUPPLIER_NOT_ACTIVE } from '@nexus/factory-domain/purchasing/requests/draft-overrides'
 import { passChecks } from '../../platform/overrides/overrides'
@@ -129,7 +129,8 @@ export function standingCheckOf(context: OfficeContext, scope: { readonly compan
   if (!isPurchaseParty(party.roles) || party.status === 'ARCHIVED') return null
   const words = party.status === 'BLOCKED' ? `${party.legalName} is blocked: no purchase order goes to it; pick another approved source.` : newOrderProblem(standingOf(party, zone))
   if (!words || !mayOn(context, PURCHASING_SUPPLIER_OVERRIDE, scope)) return null
-  return { code: SUPPLIER_NOT_ACTIVE, words, overridable: true }
+  const it = party.status === 'BLOCKED' ? `${party.legalName} è bloccato: nessun ordine d’acquisto va da lui; scegli un’altra fonte approvata.` : newOrderProblemIt(standingOf(party, zone))
+  return { code: SUPPLIER_NOT_ACTIVE, ...inBoth(words, it ?? words), overridable: true }
 }
 
 /**

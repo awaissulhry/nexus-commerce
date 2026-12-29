@@ -38,6 +38,7 @@ import {
 import { ActLine } from '../../../../../lib/undo/ActLine'
 import { KeyText } from '../../../../../lib/keys/keys'
 import { useDoubt } from '../../../../../lib/use-doubt'
+import { notTaken } from '../../../../../lib/typed-cell/not-taken'
 import '../sources.css'
 
 export type { ApprovedSourcesActions, ApprovedSourcesModel } from '../model'
@@ -438,7 +439,7 @@ function CellEditor({
   return (
     <span className={`fw-sources-edit${align === 'right' ? ' right' : ''}`}>
       <Input
-        key={`${row.id}-${field}-${row.version}-${value}`}
+        key={`${row.id}-${field}-${row.version}-${value}${notTaken(mark)}`}
         size="sm"
         fieldClassName="fw-sources-edit-field"
         inputMode={align === 'right' ? 'decimal' : undefined}

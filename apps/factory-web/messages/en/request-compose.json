@@ -33,7 +33,7 @@
   },
   "files": {
     "title": "Files",
-    "closed": "Uploads from outside are closed for now: the virus scanner is not running here yet. Please send the file to your contact by e-mail.",
+    "closed": "Photos and files cannot be added here yet. Please send them to your contact at the factory.",
     "titleCount_one": "Files · {count}",
     "titleCount_other": "Files · {count}",
     "hintHold": "Photos, PDFs (tick a measurement sheet), designs and logos. They go right after Send, through the virus scan.",
@@ -83,7 +83,7 @@
       "network": "the connection dropped",
       "store": "the file store did not take it",
       "refused": "it was refused as it is",
-      "closed": "files cannot come in from outside yet (no virus check here): send it to your contact by e-mail"
+      "closed": "photos and files cannot be added here yet: send it to your contact at the factory"
     }
   },
   "details": {

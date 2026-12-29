@@ -67,7 +67,7 @@ export const NO_CUSTOMER_RECORDS: ReadonlySet<string> = new Set([
 /** Record types whose history is written over several customers' goods: read whole only by a person who reaches every customer. */
 export const EVERY_CUSTOMER_RECORDS: ReadonlySet<string> = new Set([
   'AccountingExport', 'BankAccount', 'BankLine', 'BankStatement', 'CertificateCoverage', /* what every customer's orders use or are mailed from */ 'CompanyPart', 'CutIssue', 'CutOrder',
-  'DataRequest', 'DispatchManifest', 'ExportJob',
+  'DataRequest', 'DispatchManifest', /* a note at the door says itself who brought the goods; a name only typed may be anybody's */ 'DoorNote', 'ExportJob',
   'FloorRefusedAction', 'FloorRoom', 'FloorSuggestion', 'FloorSyncEvent', 'HandoverNote', 'ImportJob', 'InboundEmail', 'InboundWebhook',
   'IntegrationErrorItem', 'InvoiceRun', 'LabourDispute', 'Mailbox', 'MaterialComplianceProfile', 'OrderStructure', 'PaymentProposal', 'PickupRequest',
   'PlanVersion', 'PlanningRun', /* PR-1c */ 'PpeRegisterEntry', 'PriceList', 'QualityHoldGroup', 'ReplyBatch', 'ReportRun', 'ReportSubscription', 'RibaBatch', 'RoleAssignment',

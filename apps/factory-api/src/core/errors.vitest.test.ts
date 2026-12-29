@@ -1,7 +1,7 @@
 import Fastify from 'fastify'
 import { describe, expect, it } from 'vitest'
 import { TenantScopeError } from '@nexus/db-kit'
-import { ERROR_CODES, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { BUSY_WORDS, ConflictError, DomainError, ERROR_CODES, ForbiddenError, InvalidStateError, NotFoundError, SAID_BY_CODE, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { ApiError, BUSY_MESSAGE, BUSY_RETRY_AFTER_SECONDS, DATABASE_RULE_ISSUE, DATABASE_RULE_NEUTRAL, databaseRuleWords, errorBodyFor, installErrorHandling, mapError, STATUS_OF } from './errors'
 
 const fastifyError = (code: string, statusCode: number, message = 'fastify said something') =>
@@ -336,5 +336,35 @@ describe('installErrorHandling() and a busy database (B-W2b-F2)', () => {
     expect(response.headers['retry-after']).toBeUndefined()
     expect(response.json().error.code).toBe('internal_error')
     await app.close()
+  })
+})
+
+describe('a refusal in both languages', () => {
+  const EN = 'The order is with the factory already.'
+  const IT = 'L’ordine è già in fabbrica.'
+  const answer = async (error: Error) => {
+    const app = Fastify({ logger: false })
+    installErrorHandling(app)
+    app.get('/no', async () => {
+      throw error
+    })
+    const body = (await app.inject({ url: '/no' })).json() as { error: Record<string, unknown> }
+    await app.close()
+    return body.error
+  }
+
+  it('carries the Italian sentence beside the English one, whatever kind it is', async () => {
+    for (const error of [new ConflictError(EN, IT), new ForbiddenError(EN, IT), new NotFoundError(EN, IT), new InvalidStateError(EN, IT), new UnauthenticatedError(EN, IT), new ValidationError(EN, [], IT), new DomainError('conflict', EN, undefined, { en: EN, it: IT })])
+      expect(await answer(error)).toMatchObject({ message: EN, words: { en: EN, it: IT } })
+  })
+  it('takes it from the issue that says the same; without one it stays as it was', async () => {
+    const words = { en: EN, it: IT }
+    expect(await answer(new DomainError('conflict', EN, [{ path: 'refusal/OTHER', message: 'Other.' }, { path: 'refusal/WITH_US', message: EN, words }]))).toMatchObject({ message: EN, words })
+    expect(await answer(new ConflictError(EN))).not.toHaveProperty('words')
+    expect(await answer(new DomainError('conflict', EN, [{ path: 'refusal/OTHER', message: 'Other.', words: { en: 'Other.', it: 'Altro.' } }]))).not.toHaveProperty('words')
+  })
+  it('every code has its own sentence in both', () => {
+    expect(Object.keys(SAID_BY_CODE).sort()).toEqual([...ERROR_CODES].sort())
+    for (const words of [...Object.values(SAID_BY_CODE), BUSY_WORDS]) expect(words.it).not.toBe(words.en)
   })
 })

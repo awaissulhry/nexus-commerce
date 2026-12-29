@@ -582,7 +582,7 @@ describe('owr-s5-ov-c3 (BLOCKS.md C22): "B-1 runs: pause it and start this?" —
 
   it('START of Y while X runs: the warning (nothing written); with a reason: X paused (their own PAUSE) and Y started, both audited with the override', async () => {
     const warned = await no('leadCut', 'POST', '/production/terminal/start', { clientScanId: cid('c22-y-no'), bundleId: y }, 409)
-    expect(warned.issues).toEqual([{ path: 'override/OTHER_RUNNING', message: expect.stringMatching(/^You run bundle W2B40-BN-C22X-.* at Op 10 .*: pause it and start this\?$/) }])
+    expect(warned.issues).toEqual([{ path: 'override/OTHER_RUNNING', message: expect.stringMatching(/^You run bundle W2B40-BN-C22X-.* at Op 10 .*: pause it and start this\?$/), words: { en: expect.any(String), it: expect.stringContaining('Cut leather panels: lo metti in pausa e inizi questo?') } }])
     expect(await rowsOf(y)).toEqual([])
     const short = await call('leadCut', 'POST', '/production/terminal/start', { clientScanId: cid('c22-y-short'), bundleId: y, override: { reason: 'no', codes: ['OTHER_RUNNING'] } })
     expect(short.statusCode, short.body).toBe(400)

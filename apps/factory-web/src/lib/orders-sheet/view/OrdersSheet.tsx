@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Hourglass, Lock, TriangleAlert } from 'lucide-react'
-import { Banner, EmptyState, MetricStrip, Tabs } from '@nexus/ui/components'
+import { Banner, EmptyState, MetricStrip, Tabs, useToast } from '@nexus/ui/components'
 import {
   GridFooterSpacer,
   GridFooterStrip,
@@ -30,13 +30,14 @@ import { onOwnControl, type ListKey } from '../../../list-frame/model'
 import { letRowsStand } from '../../grid-fit/rows-stand'
 import { useOneStop } from '../../one-stop/one-stop'
 import { flashRows } from '../../typed-cell/flash-rows'
+import { useRowLeaves } from '../../typed-cell/use-row-leaves'
 import { begunCells } from '../../typed-cell/model'
 import { useHand } from '../../typed-cell/use-hand'
 import { useRoomWidth } from '../../order-cells/use-room-width'
 import { ORDER_LIFE_NS } from '../../order-cells/words'
 import { departmentToneClass, fixedDepartments, type Department } from '../../department/model'
 import '../../department/department.css'
-import type { GridTone, OrdersSheetProps, SheetColumnId } from '../model'
+import type { GridTone, OrdersSheetProps, SheetColumnId, SheetCommit } from '../model'
 import {
   COLUMN_GROUP,
   COLUMN_WIDTH,
@@ -51,6 +52,9 @@ import {
   askOf,
   cellValueOf,
   commitOf,
+  placeWords,
+  saysOf,
+  withOnTheWay,
   groupsOf,
   hasTwoButtons,
   heldWhyOf,
@@ -97,6 +101,17 @@ const ACCENT: Readonly<Record<GridTone, string>> = Object.freeze({ neutral: 'var
 
 /** The totals row, pinned under the rows (one array, so the grid never draws it again for nothing). */
 const PINNED_BOTTOM: SheetRow[] = [TOTALS_ROW]
+/** Why something was not taken stands long enough to be read and done. */
+const SAID_LONG_MS = 12_000
+/** A saved value stands in its cell so long while the list is read again. */
+const LANDED_MS = 10_000
+interface OnTheWay {
+  readonly commit: SheetCommit
+  readonly was: string
+  readonly landed: boolean
+}
+const NOTHING_ON_THE_WAY: ReadonlyMap<string, OnTheWay> = new Map()
+const NONE_SHUT: ReadonlySet<string> = new Set()
 
 const DEFAULT_COLUMN: ColDef<SheetRow> = { sortable: false, resizable: true, suppressMovable: true, filter: false, suppressHeaderMenuButton: true, suppressHeaderContextMenu: true }
 
@@ -160,7 +175,18 @@ function Sheet(props: OrdersSheetProps) {
   const [save, setSave] = useState<SaveState>({ kind: 'idle' })
   const selectedSet = useMemo(() => new Set(selected), [selected])
 
-  const rows = useMemo(() => sheetRowsOf(orders, shut, withNew), [orders, shut, withNew])
+  /** What is on its way, by its cell: it stands there until the row says it by itself. `was`: what the row said when it went. */
+  const [way, setWay] = useState<ReadonlyMap<string, OnTheWay>>(NOTHING_ON_THE_WAY)
+  const rows = useMemo(() => sheetRowsOf(withOnTheWay(orders, [...way.values()].map((one) => one.commit)), shut, withNew), [orders, way, shut, withNew])
+  /** What the row itself says in this cell, as the door gave it: never what is only on its way. */
+  const rowSays = useCallback((row: SheetRow, column: SheetColumnId): string => {
+    const given = row.order && saysOf(propsRef.current.orders, { orderKey: row.order.key, lineKey: row.kind === 'C' ? row.key : null, column })
+    return given ?? cellValueOf(row, column)
+  }, [])
+  const offTheWay = useCallback((cell: string, commit: SheetCommit) => setWay((now) => (now.get(cell)?.commit === commit ? new Map([...now].filter(([key]) => key !== cell)) : now)), [])
+  useEffect(() => {
+    for (const [cell, one] of way) if (one.landed && saysOf(orders, one.commit) !== one.was) offTheWay(cell, one.commit)
+  }, [orders, way, offTheWay])
   const totals = useMemo(() => totalsOf(orders, selectedSet), [orders, selectedSet])
   const departments = useMemo(() => new Map(fixedDepartments(say).map((dept) => [dept.no, dept])), [say])
   const department = useCallback((no: number): Department | null => departments.get(no) ?? null, [departments])
@@ -201,7 +227,10 @@ function Sheet(props: OrdersSheetProps) {
   // cell's editor until it is saved or Esc lets it go.
   const begun = useRef(begunCells()).current
   const hand = useHand()
+  const { toast } = useToast()
   const typedRef = useRef(new Map<string, string>())
+  /** The text that waited in the cell when its editor opened: Enter without a change sends that one, never one that this very Enter just put there. */
+  const waitedRef = useRef<string | undefined>(undefined)
   /** The value comes from a list (a product, a leather), not from the keys: it is picked again, no text waits in the cell. */
   const isPicked = useCallback((row: SheetRow, column: SheetColumnId, raw: string) => {
     if (row.kind !== 'C' || !row.line || !row.order) return false
@@ -228,11 +257,46 @@ function Sheet(props: OrdersSheetProps) {
     },
     [redraw],
   )
+  // Why something was not taken is said at the foot of the page, where every message stands: a sentence in the bar broke it into two lines, and the rows
+  // slipped down under the hand. The bar says "Not saved" as long as a text waits in a cell.
+  const refused = useRef('')
+  const refuse = useCallback(
+    (words: string) => {
+      refused.current = words
+      setSave({ kind: 'refused', words })
+      toast(words, 'warning', { duration: SAID_LONG_MS })
+    },
+    [toast],
+  )
+  /** The saves that are on their way: "Saved" is said when the last one is. */
+  const flying = useRef(0)
+  /** What was typed last in each cell (null: nothing that goes to the door). */
+  const newest = useRef(new Map<string, SheetCommit | null>())
+  const settle = useCallback((state: SaveState) => {
+    setSave(typedRef.current.size > 0 ? { kind: 'refused', words: refused.current } : flying.current > 1 ? { kind: 'saving' } : state)
+  }, [])
+  /** Nothing waits any more (Esc, the row's own value typed there, the order left the page): the bar no longer says "Not saved". */
+  const calm = useCallback(() => {
+    if (typedRef.current.size === 0) setSave((now) => (now.kind !== 'refused' ? now : flying.current > 0 ? { kind: 'saving' } : { kind: 'idle' }))
+  }, [])
+  useEffect(() => {
+    const here = new Set(sheetRowsOf(orders, NONE_SHUT, false).map((row) => row.key))
+    for (const cell of [...typedRef.current.keys()]) if (!here.has(cell.slice(0, cell.lastIndexOf('|')))) typedRef.current.delete(cell)
+    calm()
+  }, [orders, calm])
+  // Who closes the page while something is on its way is asked first: what still stands in line would be lost.
+  useEffect(() => {
+    const ask = (event: BeforeUnloadEvent) => {
+      if (flying.current > 0) event.preventDefault()
+    }
+    window.addEventListener('beforeunload', ask)
+    return () => window.removeEventListener('beforeunload', ask)
+  }, [])
   const commit = useCallback(
     async (row: SheetRow, column: SheetColumnId, raw: string) => {
       const current = propsRef.current
       const cell = `${row.key}|${column}`
-      const says = cellValueOf(row, column)
+      const says = rowSays(row, column)
       const { changed, seen } = begun.ended(cell, says)
       const still = hand()
       if (typedRef.current.delete(cell)) redraw(row.key, column)
@@ -242,68 +306,95 @@ function Sheet(props: OrdersSheetProps) {
         return
       }
       const plan = commitOf(row, column, raw, current.kind, !!current.onNewOrder)
-      if (plan.kind === 'none') return
-      if (plan.kind === 'refused') {
-        setSave({ kind: 'refused', words: t(`part.refused.${plan.why}`) })
-        return
-      }
-      // Somebody else changed this very cell while it was typed in: their words are never written over unseen.
+      if (plan.kind === 'none') return calm()
+      let sent: SheetCommit | null = null
+      newest.current.set(cell, sent)
+      // What was typed and not taken stays: the cell opens on it again, or it waits there, marked, when the person does something else already.
       const keep = (words: string, more: boolean) => {
+        // Something newer was typed in this cell meanwhile, and goes after it: that is what the person wants, nothing of this one stays.
+        if (newest.current.get(cell) !== sent) return settle({ kind: 'saved' })
         const picked = isPicked(row, column, raw)
         const open = !picked && still()
         const next = picked ? 'pick' : open ? 'enter' : 'waits'
-        const place = `${t(`part.col.${column}`)}${row.kind === 'C' ? `, ${t('part.refused.line', { n: row.index + 1 })}` : ''}`
-        setSave({ kind: 'refused', words: more || next === 'waits' ? `${words} ${t(`part.refused.${next}`, { place })}` : words })
         if (!picked) keepTyped(row, column, raw, still)
+        refuse(more || next === 'waits' ? `${words} ${t(`part.refused.${next}`, { place: placeWords(row, t(`part.col.${column}`), (n) => t('part.refused.line', { n })) })}` : words)
       }
+      if (plan.kind === 'refused') return keep(t(`part.refused.${plan.why}`), false)
+      // Somebody else changed this very cell while it was typed in: their words are never written over unseen.
       const theirs = (now: string) => {
         begun.knows(cell, now)
         keep(now.trim() === '' ? t('part.refused.emptied') : t('part.refused.changed', { now: column === 'wanted' ? dayWords(now, locale) : now }), true)
       }
       if (plan.kind === 'commit' && changed) return theirs(says)
+      flying.current += 1
       setSave({ kind: 'saving' })
+      if (plan.kind === 'commit') sent = plan.commit
+      newest.current.set(cell, sent)
+      // Only what is saved in place: an ask changes nothing before the factory's yes, and a picked product says its name when it is saved.
+      if (sent && row.order?.may.editLines === 'DRAFT' && !(column === 'what' && isPicked(row, column, raw))) {
+        setWay((now) => new Map(now).set(cell, { commit: sent, was: says, landed: false }))
+      }
+      let landed = false
       try {
         if (plan.kind === 'new') {
           await current.onNewOrder?.(plan.seed)
-          setSave({ kind: 'saved' })
-          return
+          return settle({ kind: 'saved' })
         }
         begun.knows(cell, plan.commit.value)
         const answer = await current.onCommit({ ...plan.commit, seen })
         if (answer.kind === 'CHANGED') return theirs(answer.says)
-        if (answer.kind === 'REFUSED' && answer.stale) return keep(answer.words, false)
-        setSave(saveStateOf(answer))
+        if (answer.kind === 'REFUSED') return keep(answer.words, false)
+        landed = answer.kind === 'SAVED'
+        settle(saveStateOf(answer))
         // The save is in the row at the next drawing: the cell says it in the row's own words (a picked product, sizes put in order). A row that is read
         // again later still says the old words: then what was typed stays known.
         if (answer.kind === 'SAVED')
           setTimeout(() => {
-            const now = apiRef.current?.isDestroyed() ? undefined : apiRef.current?.getRowNode(row.key)?.data
-            if (now && cellValueOf(now, column) !== says) begun.knows(cell, cellValueOf(now, column))
+            const now = rowSays(row, column)
+            if (now !== says) begun.knows(cell, now)
           }, 0)
       } catch {
-        setSave({ kind: 'refused', words: t('part.refused.failed') })
+        if (plan.kind === 'new') refuse(t('part.refused.failed'))
+        else keep(t('part.refused.failed'), false)
+      } finally {
+        flying.current -= 1
+        // Saved: it stands until the row says so by itself (a list that is read again later), at most LANDED_MS. Not saved: the row's own words are back.
+        if (sent && landed) {
+          const was = rowSays(row, column)
+          setWay((now) => (now.get(cell)?.commit === sent ? new Map(now).set(cell, { ...now.get(cell)!, was, landed: true }) : now))
+          setTimeout(() => offTheWay(cell, sent), LANDED_MS)
+        } else if (sent) offTheWay(cell, sent)
       }
     },
-    [t, locale, typeWords, begun, hand, isPicked, keepTyped, redraw],
+    [t, locale, typeWords, begun, hand, isPicked, keepTyped, redraw, refuse, settle, calm, offTheWay, rowSays],
+  )
+  const leaves = useRowLeaves(
+    useCallback((key: string) => rows.some((row) => row.key === key), [rows]),
+    refuse,
   )
   const onCellEditingStarted = useCallback(
-    (event: { data?: SheetRow; column?: { getColId(): string } }) => {
+    (event: { data?: SheetRow; column?: { getColId(): string }; event?: Event | null }) => {
       const id = event.column?.getColId() as SheetColumnId | undefined
-      if (event.data && id && id in COLUMN_GROUP) begun.began(`${event.data.key}|${id}`, cellValueOf(event.data, id))
+      if (event.data) leaves.began(event.data.key, event.event)
+      if (!event.data || !id || !(id in COLUMN_GROUP)) return
+      const cell = `${event.data.key}|${id}`
+      begun.began(cell, rowSays(event.data, id))
+      waitedRef.current = typedRef.current.get(cell)
     },
-    [begun],
+    [begun, leaves, rowSays],
   )
   // Enter on a text that stayed in the cell: the grid sees no change in it and asks nothing, so it is sent from here.
   const onCellEditingStopped = useCallback(
     (event: { data?: SheetRow; column?: { getColId(): string }; event?: Event | null; valueChanged?: boolean }) => {
+      leaves.closed()
       const id = event.column?.getColId() as SheetColumnId | undefined
       if (!event.data || !id || event.valueChanged) return
       const cell = `${event.data.key}|${id}`
-      const text = (event.event as KeyboardEvent | null | undefined)?.key === 'Enter' ? typedRef.current.get(cell) : undefined
+      const text = (event.event as KeyboardEvent | null | undefined)?.key === 'Enter' ? waitedRef.current : undefined
       if (text !== undefined) void commit(event.data, id, text)
       else begun.closed(cell)
     },
-    [begun, commit],
+    [begun, commit, leaves],
   )
   const onCellEditRequest = useCallback(
     (event: { data?: SheetRow; column?: { getColId(): string }; newValue?: unknown }) => {
@@ -313,16 +404,25 @@ function Sheet(props: OrdersSheetProps) {
     },
     [commit],
   )
+  /** Esc: the text that waited in the cell is let go. */
+  const letGo = useCallback(
+    (rowKey: string, column: string) => {
+      if (!typedRef.current.delete(`${rowKey}|${column}`)) return
+      redraw(rowKey, column)
+      calm()
+    },
+    [redraw, calm],
+  )
   // Enter on a cell that is a door (not one to type in): the door opens.
   const onCellKeyDown = useCallback((event: { data?: SheetRow; column?: { getColId(): string }; event?: Event | null }) => {
     const key = (event.event as KeyboardEvent | undefined)?.key
     const row = event.data
     const id = event.column?.getColId()
-    if (key === 'Escape' && row && id && typedRef.current.delete(`${row.key}|${id}`)) redraw(row.key, id)
+    if (key === 'Escape' && row && id) return letGo(row.key, id)
     if (key !== 'Enter' || !row || onOwnControl(event.event?.target as Element | null | undefined)) return
     if (row.kind === 'N' && (id === 'identity' || id === 'customer') && propsRef.current.kind === 'office') onNewOrderAt('customer')
     else if (row.kind === 'P' && row.order && (id === 'identity' || id === 'where')) propsRef.current.onOpen(`open:${row.order.key}`)
-  }, [onNewOrderAt, redraw])
+  }, [onNewOrderAt, letGo])
 
   // ---- the columns: the strip's bands, the pinned first column, one renderer per data column ---------------------------------------
   const columnDefs = useMemo(() => {
@@ -549,7 +649,7 @@ function Sheet(props: OrdersSheetProps) {
   const tabRow = <SheetFilterTabs filters={props.filters} filtersEnd={props.filtersEnd} />
 
   return (
-    <div className="fw-osh" ref={ref}>
+    <div className="fw-osh" ref={ref} onInput={leaves.typing}>
       {props.tiles && props.tiles.length > 0 && (
         <MetricStrip
           size="sm"
@@ -690,14 +790,13 @@ function ExtraCell(params: ICellRendererParams<SheetRow, unknown, SheetContext>)
   )
 }
 
-/** The autosave's words: "Autosave on" · "Saving…" · "Saved" · "Asked" · a refusal in words (said to a screen reader too). */
+/** The autosave's words: "Autosave on" · "Saving…" · "Saved" · "Asked" · "Not saved" (why: at the foot of the page, and in its tip). */
 function SaveWords({ save, t }: { save: SaveState; t: (key: string) => string }) {
   const icon = save.kind === 'saving' ? <Hourglass size={12} aria-hidden /> : save.kind === 'refused' ? <TriangleAlert size={12} aria-hidden /> : <Check size={12} aria-hidden />
-  const words = save.kind === 'refused' ? save.words : t(`part.save.${save.kind}`)
   return (
-    <span className={`fw-osh-save is-${save.kind}`} role="status" aria-live="polite">
+    <span className={`fw-osh-save is-${save.kind}`} role="status" aria-live="polite" title={save.kind === 'refused' ? save.words : undefined}>
       {icon}
-      {words}
+      {t(`part.save.${save.kind}`)}
     </span>
   )
 }

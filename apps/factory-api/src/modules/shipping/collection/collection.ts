@@ -8,6 +8,7 @@ import {
   collectorOf,
   incotermFit,
   leaveRefusal,
+  leaveSaidIt,
   missingParts,
   plateOf,
   recordRefusal,
@@ -177,8 +178,9 @@ export const COLLECTION_INCOMPLETE = 'COLLECTION_INCOMPLETE'
 export async function collectionChecksOf(tools: Pick<CommandTools, 'tx'>, shipment: Pick<ShipmentHeader, 'id' | 'siteId' | 'transportBy'>): Promise<CheckResult[]> {
   if (shipment.transportBy !== 'RECIPIENT') return []
   const row = await tools.tx.shipment.findUniqueOrThrow({ where: { id: shipment.id }, select: { status: true, ...COLLECTION_SELECT } })
-  const refusal = leaveRefusal({ status: row.status as ShipmentStatus, transportBy: 'RECIPIENT', collectedByName: row.collectedByName, vehiclePlate: row.vehiclePlate, signatureFileId: row.collectionSignatureFileId, leavesFrom: (await leavingFrom(tools.tx, shipment.siteId)).from })
-  return refusal ? [{ code: COLLECTION_INCOMPLETE, words: refusal.message, overridable: true }] : []
+  const facts = { status: row.status as ShipmentStatus, transportBy: 'RECIPIENT' as const, collectedByName: row.collectedByName, vehiclePlate: row.vehiclePlate, signatureFileId: row.collectionSignatureFileId, leavesFrom: (await leavingFrom(tools.tx, shipment.siteId)).from }
+  const refusal = leaveRefusal(facts)
+  return refusal ? [{ code: COLLECTION_INCOMPLETE, words: refusal.message, said: { en: refusal.message, it: leaveSaidIt(facts) }, overridable: true }] : []
 }
 
 export async function assertCollectedInCommand(tools: Pick<CommandTools, 'tx'>, shipment: Pick<ShipmentHeader, 'id' | 'siteId' | 'transportBy'>): Promise<void> {

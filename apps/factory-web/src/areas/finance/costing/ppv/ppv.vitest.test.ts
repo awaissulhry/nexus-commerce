@@ -17,6 +17,7 @@ import { ROWS } from '../demo/fixtures'
 import { findDocuments, getPpv, postPpv, PPV_AT, PPV_REFUSALS, PPV_SKIPS, reversePpv } from './api'
 import { designScreen as ppvScreen, PPV_ROWS } from './fixtures'
 import { differenceTone, documentByNumber, documentRef, postResultOf, ppvCsv, ppvFindProblem, ppvPostHeld, ppvReasonHeld, ppvReverseHeld, ppvStateOf, ppvTouches, ppvWriteProblem, type PpvCsvWords } from './model'
+import { sums } from '../../../../lib/testing/sums'
 
 /**
  * B-W2b-424 — Finance › Costing › Purchase price variance (SCR-462) and the Status with the close (SCR-463) on B-W2b-407's
@@ -189,7 +190,7 @@ describe('every design case draws in both languages with no key or placeholder l
     }
     const full = render(ppvScreen as unknown as DesignScreen<unknown>, ppvScreen.cases.find((entry) => entry.id === 'finance')!.model, 'en')
     // The grid's cells draw in the browser; the section's total draws on the server.
-    expect(full).toContain('Total +€ 44 (5 lines)')
+    expect(full).toContain(sums('Total +€ 44 (5 lines)'))
   })
 
   it('the closed Status reads Closed; the waits banner says so', () => {

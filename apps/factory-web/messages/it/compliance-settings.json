@@ -152,7 +152,7 @@
     "passes": "Non blocca",
     "locked": "Bloccato per legge",
     "lockedWhy": "La legge lo blocca qui: {law}",
-    "toggle": "{gate} bloccata da {code}",
+    "toggle": "{gate}: blocco di {code}",
     "changed": "modificato",
     "nobody": "Nessuno",
     "upTo_one": "per al massimo {count} giorno",

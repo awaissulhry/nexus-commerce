@@ -34,8 +34,8 @@ describe('uploads in parts (COL-052)', () => {
 
 describe('uploads from outside need the scanner (FV1:02)', () => {
   it('closes portal and link uploads in a live environment unless the scanner is ClamAV; local and test runs are open', () => {
-    expect(outsideUploadsRefusal('production', null)).toContain('virus scanner is not running')
-    expect(outsideUploadsRefusal('staging', null)).toContain('virus scanner is not running')
+    expect(outsideUploadsRefusal('production', null)).toContain('cannot be added here yet')
+    expect(outsideUploadsRefusal('staging', null)).toContain('cannot be added here yet')
     expect(outsideUploadsRefusal('production', 'clamav')).toBeNull()
     expect(outsideUploadsRefusal('staging', 'clamav')).toBeNull()
     expect(outsideUploadsRefusal('local', null)).toBeNull()
@@ -44,16 +44,16 @@ describe('uploads from outside need the scanner (FV1:02)', () => {
   })
 
   it('counts every environment but local and test as live: own-server is closed without ClamAV (GOLIVE), a new name too', () => {
-    expect(outsideUploadsRefusal('own-server', null)).toContain('virus scanner is not running')
-    expect(outsideUploadsRefusal('own-server', 'fake')).toContain('virus scanner is not running')
+    expect(outsideUploadsRefusal('own-server', null)).toContain('cannot be added here yet')
+    expect(outsideUploadsRefusal('own-server', 'fake')).toContain('cannot be added here yet')
     expect(outsideUploadsRefusal('own-server', 'clamav')).toBeNull()
-    expect(outsideUploadsRefusal('some-new-environment', null)).toContain('virus scanner is not running')
+    expect(outsideUploadsRefusal('some-new-environment', null)).toContain('cannot be added here yet')
   })
 
   // Glitch hunt C5–C8 (2026-12-07): a portal screen says the gate in the person's language, and knows a refused upload by its issue.
   it('says it in Italian for an Italian reader, and a refused upload carries the issue refusal/UPLOADS_CLOSED (503 not_ready)', () => {
-    expect(outsideUploadsRefusal('own-server', null, 'it')).toBe('Per ora non si possono caricare file da fuori: qui il controllo antivirus non è ancora attivo. Inviate il file al vostro contatto per e-mail.')
-    expect(outsideUploadsRefusal('own-server', null, 'en')).toContain('Please send the file to your contact by e-mail.')
+    expect(outsideUploadsRefusal('own-server', null, 'it')).toBe('Per ora qui non si possono aggiungere foto o file. Mandateli al vostro contatto in fabbrica.')
+    expect(outsideUploadsRefusal('own-server', null, 'en')).toContain('Please send them to your contact at the factory.')
     expect(outsideUploadsRefusal('own-server', 'clamav', 'it')).toBeNull()
     let thrown: unknown = null
     try {
@@ -63,6 +63,6 @@ describe('uploads from outside need the scanner (FV1:02)', () => {
     }
     expect(thrown).toBeInstanceOf(DomainError)
     expect((thrown as DomainError).code).toBe('not_ready')
-    expect((thrown as DomainError).issues).toEqual([{ path: UPLOADS_CLOSED_ISSUE, message: expect.stringContaining('virus scanner is not running') }])
+    expect((thrown as DomainError).issues).toEqual([{ path: UPLOADS_CLOSED_ISSUE, message: expect.stringContaining('cannot be added here yet') }])
   })
 })

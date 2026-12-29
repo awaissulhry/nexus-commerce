@@ -1,7 +1,7 @@
 import type { CheckResult } from '@nexus/factory-domain/core/overrides'
 import { isLabelled, parcelsToLabel, type LabelFacts, type LabelParcel } from '@nexus/factory-domain/shipping/labels/labels'
 import { SHIPPING_PACK } from '@nexus/factory-domain/shipping/permissions'
-import { carrierRuleProblems, checkShipment, type CheckFacts, type CheckProblem } from '@nexus/factory-domain/shipping/validate/rules'
+import { carrierRuleProblems, checkShipment, checkWordsIt, type CheckFacts, type CheckProblem } from '@nexus/factory-domain/shipping/validate/rules'
 import type { CommandCaller } from '../../../core/command'
 import { assertMay, shippingContextOf } from '../access'
 import { labelParcelOf, readLabelParcels } from '../labels/store'
@@ -36,7 +36,7 @@ const checkFactsOf = (facts: LabelFacts, parcels: readonly LabelParcel[]): Check
 export function carrierRuleChecks(facts: LabelFacts, parcels: readonly LabelParcel[]): CheckResult[] {
   const byCode = new Map<string, CheckProblem[]>()
   for (const problem of carrierRuleProblems(checkShipment(checkFactsOf(facts, parcels)))) byCode.set(problem.code, [...(byCode.get(problem.code) ?? []), problem])
-  return [...byCode].map(([code, problems]) => ({ code: `CARRIER_${code}`, words: problems.map((problem) => problem.words).join(' '), overridable: true }))
+  return [...byCode].map(([code, problems]) => ({ code: `CARRIER_${code}`, words: problems.map((problem) => problem.words).join(' '), said: { en: problems.map((problem) => problem.words).join(' '), it: problems.map((problem) => checkWordsIt(problem.code, problem.params)).join(' ') }, overridable: true }))
 }
 
 /** Why no carrier label applies to the shipment (null: one does). */

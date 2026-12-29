@@ -308,9 +308,9 @@ describe('B-TH-236: Correct, “In reply to”, “Corrected below”, the amoun
   })
 
   it('an office note’s amount in the reader’s numbers, on its own line with the lock (the API sends it to price readers only)', () => {
-    expect(amountWords({ value: 1_845_000, currency: 'EUR' }, 'en-GB')).toBe('€ 18,450')
+    expect(amountWords({ value: 1_845_000, currency: 'EUR' }, 'en-GB')).toBe(sums('€ 18,450'))
     expect(amountWords({ value: 1_845_000, currency: 'EUR' }, 'it-IT')).toMatch(/^18\.450\s€$/)
-    expect(amountWords({ value: 1_845_050, currency: 'EUR' }, 'en-GB')).toBe('€ 18,450.50')
+    expect(amountWords({ value: 1_845_050, currency: 'EUR' }, 'en-GB')).toBe(sums('€ 18,450.50'))
     const html = card({ ...NOTE, amount: { value: 125_000, currency: 'EUR' } })
     expect(textOf(html)).toContain('Amount € 1,250')
     expect(html).toContain('class="fw-rt-bline fw-rt-amount"')
@@ -1128,6 +1128,7 @@ describe('owr-s1-5: deleted messages, the bin, photos, file tags, the floor tag,
 // bubble's 3 px warning start bar; from the office's messageView.mentions (ids → names) and the portal's partnerMessageView.mentions (faces).
 import { cardOf } from '../model'
 import { partnerFeedOf, partnerMentionsOf, partnerRowOf, type PortalThreadMessage } from '../partner/model'
+import { sums } from '../../testing/sums'
 
 describe('owr-s1-7b — the @ marks in the bubbles (a note, and a message the customer reads)', () => {
   const base: RowModel = {

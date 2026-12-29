@@ -43,7 +43,7 @@ import { inWords } from '../settings/cutting-rules'
 // owr-ov-c6 (BLOCKS C56; the override kit): a recut from another shade lot, passed with a reason (a lead's PIN on the floor).
 import type { FastifyRequest } from 'fastify'
 import { can } from '@nexus/factory-domain/core/permissions'
-import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { inBoth, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { leadPinWrong } from '@nexus/factory-domain/production/cutting/checks'
 import { INVENTORY_SHADE_OVERRIDE } from '@nexus/factory-domain/inventory/reservations/permissions'
 import { passChecks } from '../../../platform/overrides/overrides'
@@ -367,7 +367,7 @@ async function makeInCommand(tools: CommandTools, body: MakeBody, asker: { reado
   // (the office person's own, or the floor lead proved by their PIN); anyone else meets it as `check/LOT_NOT_SAME_SHADE`.
   if (refusal?.code === 'LOT_NOT_SAME_SHADE') {
     const mayShade = asker.floor ? asker.leadMay === true : can(actorOf(tools.context as OfficeContext), INVENTORY_SHADE_OVERRIDE, { companyId: order.companyId, siteId: order.siteId, ...(order.partyId ? { partyId: order.partyId } : {}) })
-    await passChecks(tools, [{ code: refusal.code, words: refusal.message, overridable: mayShade }], body.override)
+    await passChecks(tools, [{ code: refusal.code, ...inBoth(refusal.message, refusal.it ?? refusal.message), overridable: mayShade }], body.override)
   } else if (refusal) refuse(refusal)
   const id = newId()
   const issued = await allocateNumber(tools, { companyId: order.companyId, kind: 'CUT_TICKET' }, { type: 'CutTicket', id })

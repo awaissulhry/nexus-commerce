@@ -25,7 +25,7 @@
   "receipt": {
     "hide": "Hide",
     "invited": "We have your request for {name} ({email}). The person gets an e-mail if this address can be used. The invitation is open until {date}.",
-    "invitedNotSent": "We have your request for {name} ({email}), but no e-mail can go now. Send the invitation again later.",
+    "invitedNotSent": "The invitation for {name} ({email}) is made, but no e-mail can go from here. Ask the factory for this person's link: it stands in their logins.",
     "roleChanged": "{name} is now {role}.",
     "deactivated_one": "{names} can no longer sign in.",
     "deactivated_other": "{names} can no longer sign in.",
@@ -170,9 +170,10 @@
   "invite": {
     "title": "Invite a colleague",
     "subtitle": "We e-mail them a link to sign in. It works for 7 days.",
+    "subtitleNoMail": "The factory sends no e-mail from here yet. After the invitation, ask the factory for the person's link.",
     "name": "Name",
     "email": "Work e-mail",
-    "emailHint": "They sign in with this address: a code arrives there each time.",
+    "emailHint": "They sign in with this address.",
     "role": "Role",
     "language": "Language of the invitation",
     "languageHint": "They can change it after signing in.",

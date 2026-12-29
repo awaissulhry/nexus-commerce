@@ -6,19 +6,19 @@ import { parseInstant } from '@nexus/factory-domain/core/time'
 import { QUANTITY_SCALE, quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { baseQuantityOf } from '@nexus/factory-domain/inventory/ledger/units'
 import { INVENTORY_RECEIVE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
-import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { type CheckResult, type OverrideInput, inBoth } from '@nexus/factory-domain/core/overrides'
 import { INVENTORY_RECEIVE_OVERRIDE } from '@nexus/factory-domain/inventory/overrides/permissions'
 // owr-ov-fmig (BLOCKS F14, F16, F20, F39): the receipt's stops a person passes with a reason (the override kit).
 import {
-  endedLineWords,
+  endedLineWords, endedLineWordsIt,
   mayReceiveEndedLine,
-  notByLotWords,
+  notByLotWords, notByLotWordsIt,
   PPE_CERTIFICATE_NOT_BY_LOT,
   RECEIVE_LINE_ENDED,
   RECEIVE_OTHER_ARTICLE,
   RECEIVE_OTHER_COLOUR,
   receiveOrderCheck,
-  substituteWords,
+  substituteWords, substituteWordsIt,
   type ReceiveMay,
 } from '@nexus/factory-domain/inventory/receipts/receive-overrides'
 import {
@@ -329,10 +329,10 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
   const notByLot = new Map(held.notByLot.map((line) => [line.purchaseOrderLineId, line.hold]))
   if (notByLot.size > 0 && !may.office) throw new ConflictError(held.notByLot[0]!.words)
   const quarantine = notByLot.size > 0 ? await quarantineToBlock(tools, order.siteId) : null
-  for (const [, hold] of notByLot) warnings.push({ code: PPE_CERTIFICATE_NOT_BY_LOT, words: notByLotWords(hold), overridable: true })
+  for (const line of held.notByLot) warnings.push({ code: PPE_CERTIFICATE_NOT_BY_LOT, ...inBoth(notByLotWords(line.hold), notByLotWordsIt(line.holdIt)), overridable: true })
   // owr-ov-fweb (BLOCKS F39, the lead): the place still blocked from an earlier such receipt takes these goods too, passed with
   // the same reason (LOCATION_BLOCKED); it stays blocked as it is and the lot stays unreleased. A count's block never.
-  if (quarantine?.blocked) warnings.push({ code: LOCATION_BLOCKED, words: quarantine.blocked, overridable: true })
+  if (quarantine?.blocked) warnings.push({ code: LOCATION_BLOCKED, ...inBoth(quarantine.blocked, quarantine.blockedIt ?? quarantine.blocked), overridable: true })
   const planned = planLines(held.body, orderLines, items, colours, sourceUnits, floor, { may, warnings, activeItems })
   const moveCount = planned.reduce((sum, line) => sum + (line.lots.length === 0 ? 1 : line.lots.reduce((count, lot) => count + Math.max(1, lot.hides.length), 0)), 0)
   if (moveCount > RECEIPT_LIMITS.moves) {
@@ -703,7 +703,7 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
  * by lot; refused in words when the site has none or several, or when a count blocks it. owr-ov-fweb (the lead): blocked for
  * another reason (an earlier such receipt) it is answered with `blocked`, the words of the LOCATION_BLOCKED warning.
  */
-async function quarantineToBlock(tools: CommandTools, siteId: string): Promise<{ id: string; code: string; companyId: string; siteId: string; blocked: string | null }> {
+async function quarantineToBlock(tools: CommandTools, siteId: string): Promise<{ id: string; code: string; companyId: string; siteId: string; blocked: string | null; blockedIt: string | null }> {
   const rows = await tools.tx.location.findMany({
     where: { siteId, kind: 'QUARANTINE', status: 'ACTIVE' },
     select: { id: true, code: true, companyId: true, siteId: true, blockedAt: true, blockReason: true, blockNote: true, blockedUntil: true, site: { select: { timezone: true } } },
@@ -715,7 +715,8 @@ async function quarantineToBlock(tools: CommandTools, siteId: string): Promise<{
   const blockedNow = blockHolds(storedBlock(place), blockToday(place))
   if (blockedNow && place.blockReason === 'COUNT') throw new ConflictError(`Quarantine place ${place.code} is blocked by a count: it takes no goods until the count is done. Ask quality before receiving these.`)
   const blocked = blockedNow ? `Quarantine place ${place.code} is blocked already${place.blockNote ? ` (${place.blockNote})` : ''}: these goods go into it too, and it stays blocked until quality has checked them.` : null
-  return { id: place.id, code: place.code, companyId: place.companyId, siteId: place.siteId, blocked }
+  const blockedIt = blockedNow ? `Il posto di quarantena ${place.code} è già bloccato${place.blockNote ? ` (${place.blockNote})` : ''}: anche questa merce va lì, e il posto resta bloccato finché la Qualità non l’ha controllata.` : null
+  return { id: place.id, code: place.code, companyId: place.companyId, siteId: place.siteId, blocked, blockedIt }
 }
 
 /** owr-ov-fmig (BLOCKS F39): the quarantine place blocked (reason OTHER, the certificate's words) in the receipt's command. */
@@ -790,7 +791,7 @@ function planLines(
         problems.push({ path: `${at}/purchaseOrderLineId`, message: words })
         return
       }
-      extra.warnings.push({ code: RECEIVE_LINE_ENDED, words, overridable: true })
+      extra.warnings.push({ code: RECEIVE_LINE_ENDED, ...inBoth(words, endedLineWordsIt(orderLine.seq, orderLine.cancelledAt !== null)), overridable: true })
     }
     if (seen.has(orderLine.id)) {
       problems.push({ path: `${at}/purchaseOrderLineId`, message: `Order line ${orderLine.seq} is on the receipt already: put all its lots on one line.` })
@@ -821,7 +822,7 @@ function planLines(
         problems.push({ path: `${at}/itemId`, message: words })
         return
       }
-      extra.warnings.push({ code: wantedItem !== orderLine.itemId ? RECEIVE_OTHER_ARTICLE : RECEIVE_OTHER_COLOUR, words, overridable: true })
+      extra.warnings.push({ code: wantedItem !== orderLine.itemId ? RECEIVE_OTHER_ARTICLE : RECEIVE_OTHER_COLOUR, ...inBoth(words, substituteWordsIt(label.replace(/^Line /, 'Riga '), { item: other!.code, colour: otherColour?.code ?? null }, { item: lineItem.code, colour: colour?.code ?? null })), overridable: true })
       item = other!
     }
     const came = { colourId: wantedColour, substitute }

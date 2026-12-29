@@ -304,10 +304,10 @@
     "who": "Who brought it?",
     "whoType": "type the supplier",
     "another": "Somebody else",
-    "nobody": "No supplier has this name. Who keeps the suppliers adds a new one.",
+    "nobody": "No supplier has this name.",
     "what": "What is it?",
     "whatType": "type a material, then the next one",
-    "nothing": "No material has this name. Who keeps the materials adds a new one.",
+    "nothing": "No material has this name.",
     "colour": "Colour",
     "unitOf": "Unit of {thing}",
     "remove": "Take {thing} off",
@@ -327,8 +327,8 @@
     "whatMore": "What else came?",
     "makeNew": "New: {name}",
     "isNew": "new",
-    "newSupplierDesc": "nobody wrote this supplier down yet",
-    "newItemDesc": "nobody wrote this material down yet",
+    "newSupplierDesc": "nobody has this name yet",
+    "newItemDesc": "nobody has this name yet",
     "newSupplierHint": "It is written down with this name. The rest is asked later.",
     "kind": "What is it?",
     "choose": "choose…",
@@ -361,7 +361,8 @@
       "hides": "Say how many hides came, at most 500 in one line.",
       "thingOTHER": "One of the new materials has the name of one you have already, but as something else or in another unit. Take it off and pick yours from the list, or give it another name.",
       "thingARCHIVED": "One of the new materials has the name of one in the archive. Bring that one back on its page, or give the new one another name.",
-      "tooMany": "This is too much for one delivery: at most 500 hides and things together. Take it in as two."
+      "tooMany": "This is too much for one delivery: at most 500 hides and things together. Take it in as two.",
+      "thingPRODUCT": "One of the new materials has the name of a finished product of yours. Give it another name."
     },
     "kinds": {
       "LEATHER": "Leather, hides",
@@ -379,7 +380,22 @@
     "onPaper": "Print them on paper",
     "theirOrders_one": "An order of {name} still waits here. Did these goods come for it?",
     "theirOrders_other": "{count} orders of {name} still wait here. Did these goods come for one of them?",
-    "ofOrder": "Yes, for order {number}"
+    "ofOrder": "Yes, for order {number}",
+    "leave": "What you typed here is not kept when you open order {number}.",
+    "leaveYes": "Open order {number}",
+    "leaveNo": "Stay here",
+    "hintWords": "Write it as it is. Who may add it is asked, and takes it in.",
+    "write": "Write it down",
+    "wordsBack": "You can take your note back while nobody used it.",
+    "asItIs": "It is written as it is. Who may add it does the rest.",
+    "written": "Written down. {name} is asked.",
+    "writtenNobody": "Written down. It stands under Deliveries until somebody takes it in.",
+    "fromNote": "The warehouse wrote this at the door. Look at it, change what is wrong.",
+    "fromNoteBy": "{name} wrote this at the door. Look at it, change what is wrong.",
+    "paperPhoto": "Their paper, photo {number}",
+    "noteGone": "{name} was faster: this note is taken in or closed already. Close this window and look at the list.",
+    "paperUndrawn": "This photo cannot be shown here.",
+    "paperFile": "Save it as a file"
   },
   "customer": {
     "hint": "It belongs to {customer} and is kept for this order. Change only what is different.",
@@ -813,5 +829,31 @@
     "tooLong": "Too long"
   },
   "twoWays": "This could be two numbers. Write {small} or {large}.",
-  "twoWaysOf": "{thing}: this could be two numbers. Write {small} or {large}."
+  "twoWaysOf": "{thing}: this could be two numbers. Write {small} or {large}.",
+  "notes": {
+    "group": "Written at the door · {count}",
+    "state": "stands at the door",
+    "byWarehouse": "the warehouse",
+    "open": "Look and take in…",
+    "notOurs": "Not ours…",
+    "takeBack": "Take my note back",
+    "waitsHere": "What came from {supplier} waits here for somebody who may add it.",
+    "failed": "It could not be done. Somebody may have used or closed this note in the meantime: look at the list.",
+    "notOursTitle": "Not ours: {supplier}",
+    "notOursHint": "The note stays, with your word and your name.",
+    "notOursPress": "It is not ours",
+    "notOursHeld": "Write a word: where do the goods go?",
+    "notOursWord": "Where do they go?",
+    "ended": {
+      "USED": "What came from {supplier} is taken in already.",
+      "SENT_BACK": "Noted: what came from {supplier} is not ours.",
+      "TAKEN_BACK": "The note about {supplier} is taken back."
+    },
+    "was": {
+      "USED": "What came from {supplier} was taken in. {name}, {when}.",
+      "SENT_BACK": "What came from {supplier} was not ours. {name}, {when}: “{word}”",
+      "TAKEN_BACK": "The note about {supplier} was taken back. {name}, {when}."
+    },
+    "somebody": "Somebody"
+  }
 }

@@ -1,8 +1,6 @@
 import { z } from 'zod'
 import type { ApiClient } from '../../../lib/api/client'
-import { presignedSchema } from '../../../record-panels/api'
-import { sha256Hex } from '../../../record-panels/store'
-import { ANSWER_MS, putPhoto, whileHere } from '../shared/goes-later'
+import { bringPhoto, type PhotoWay } from '../shared/goes-later'
 import { floorRead, floorWrite, seg, type TaskOutcome } from '../shared/task-api'
 
 /**
@@ -100,25 +98,9 @@ export function postGrades(api: ApiClient, returnId: string, body: { version: nu
   return floorWrite(api, 'POST', `/sales/returns/${seg(returnId)}/grades`, { body, schema: dockAnswer, idempotencyKey }).then((answer) => (answer.ok ? { ok: true, value: answer.value.return } : answer))
 }
 
-const announced = z.object({ file: z.object({ id: z.string() }), upload: presignedSchema })
-
 /**
- * A photo onto the receipt (`receipts/:receiptId`) or onto a garment's line (`lines/:lineId`): announced (its size and
- * SHA-256), its bytes PUT straight to the store, then confirmed. Each step's failure stops it; the receipt or the grade
- * it belongs to stands, and so does the end of its person's session (`still`). Sent again with its `key` it is the same file with a fresh address: nothing stands there twice.
+ * A photo onto the receipt (`receipts/:receiptId`) or onto a garment's line (`lines/:lineId`): its three steps are in ../shared/goes-later.ts. The receipt or
+ * the grade it belongs to stands, whatever becomes of it. Sent again it is the same file: nothing stands there twice.
  */
-export async function uploadPhoto(client: ApiClient, returnId: string, target: { kind: 'receipt' | 'line'; id: string }, photo: Blob, name: string, key: string, still: () => boolean): Promise<TaskOutcome<{ fileId: string }>> {
-  const base = `/sales/returns/${seg(returnId)}/${target.kind === 'receipt' ? 'receipts' : 'lines'}/${seg(target.id)}/photos`
-  const api = whileHere(client, still)
-  const bytes = await photo.arrayBuffer()
-  const sha256 = await sha256Hex(bytes)
-  const first = await floorWrite(api, 'POST', base, { body: { originalName: name, contentType: photo.type || 'image/jpeg', sizeBytes: bytes.byteLength, sha256 }, schema: announced, idempotencyKey: key, limitMs: ANSWER_MS })
-  if (!first.ok) return first
-  try {
-    await putPhoto(first.value.upload, bytes)
-  } catch {
-    return { ok: false, problem: { kind: 'unavailable' } }
-  }
-  const done = await floorWrite(api, 'POST', `${base}/${seg(first.value.file.id)}/complete`, { schema: z.object({ file: z.object({ id: z.string() }) }), limitMs: ANSWER_MS })
-  return done.ok ? { ok: true, value: { fileId: done.value.file.id } } : done
-}
+export const uploadPhoto = (api: ApiClient, returnId: string, target: { kind: 'receipt' | 'line'; id: string }, photo: Blob, name: string, way: PhotoWay, still: () => boolean): Promise<TaskOutcome<{ readonly fileId: string }>> =>
+  bringPhoto(api, `/sales/returns/${seg(returnId)}/${target.kind === 'receipt' ? 'receipts' : 'lines'}/${seg(target.id)}/photos`, { file: photo, name, contentType: photo.type || 'image/jpeg' }, way, still)

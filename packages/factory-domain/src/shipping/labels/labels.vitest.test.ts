@@ -58,7 +58,7 @@ describe('buying labels (LOG-025, LOG-032; Owner Q20)', () => {
     expect(messages(facts({}, { transportBy: 'SENDER' }))).toEqual([expect.stringContaining('no carrier label is needed')])
     // owr-ov-d2 (BLOCKS D39, its second half): no live DDT yet is no stop here — a warning passed with a reason.
     expect(messages(facts({ liveDdtNumber: null }))).toEqual([])
-    expect(labelBeforeDdtCheck(facts({ liveDdtNumber: null }))).toEqual({ code: 'LABEL_BEFORE_DDT', words: expect.stringContaining('before the DDT'), overridable: true })
+    expect(labelBeforeDdtCheck(facts({ liveDdtNumber: null }))).toEqual({ code: 'LABEL_BEFORE_DDT', words: expect.stringContaining('before the DDT'), said: { en: expect.stringContaining('before the DDT'), it: 'La spedizione non ha ancora un DDT valido: l’etichetta si compra prima del DDT che dichiara la merce (che parte comunque solo con il DDT).' }, overridable: true })
     expect(labelBeforeDdtCheck(facts())).toBeNull()
     // owr-ov-d1 (BLOCKS D39): goods that travel without a DDT (an immediate invoice) need none at all.
     expect(labelBeforeDdtCheck(facts({ liveDdtNumber: null }, { ddtRequired: false }))).toBeNull()
@@ -134,7 +134,7 @@ describe('buying labels (LOG-025, LOG-032; Owner Q20)', () => {
     expect(voidableAfterLeaving('DELIVERED', null)).toBe(false)
     expect(voidProblems('SHIPPED', labelled, { afterLeaving: true })).toEqual([])
     expect(voidProblems('DELIVERED', labelled, { afterLeaving: true })).toEqual(['The shipment is DELIVERED; a label is voided only before the goods leave.'])
-    expect(voidAfterLeavingCheck(1)).toEqual({ code: 'LABEL_VOID_AFTER_LEAVING', words: 'The goods left without the carrier: the label of parcel 1 was never scanned, so it is voided after leaving; whether the carrier refunds the unused label is up to the carrier.', overridable: true })
+    expect(voidAfterLeavingCheck(1)).toEqual({ code: 'LABEL_VOID_AFTER_LEAVING', words: 'The goods left without the carrier: the label of parcel 1 was never scanned, so it is voided after leaving; whether the carrier refunds the unused label is up to the carrier.', said: { en: 'The goods left without the carrier: the label of parcel 1 was never scanned, so it is voided after leaving; whether the carrier refunds the unused label is up to the carrier.', it: 'La merce è partita senza il corriere: l’etichetta del collo 1 non è mai stata letta, quindi si annulla dopo la partenza. Se rimborsare l’etichetta non usata lo decide il corriere.' }, overridable: true })
   })
 
   it('a labelled parcel keeps its weight, sizes and contents until its label is voided', () => {

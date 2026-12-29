@@ -137,7 +137,7 @@ export async function takeReplacement(tools: CommandTools, scope: { readonly com
 }
 
 /** The deliveries whose goods answer these claims, and whether all of it is here. */
-export async function newGoodsOf(db: Reader, claimIds: readonly string[]): Promise<ReadonlyMap<string, { readonly deliveries: readonly { readonly id: string; readonly number: string }[]; readonly complete: boolean }>> {
+export async function newGoodsOf(db: Reader, claimIds: readonly string[]): Promise<ReadonlyMap<string, { deliveries: { id: string; number: string }[]; complete: boolean }>> {
   const goods = await claimedGoods(db, claimIds)
   const lines = await db.goodsReceiptLine.findMany({
     where: { purchaseOrderLine: { is: { replacesClaimId: { in: [...claimIds] }, cancelledAt: null, purchaseOrder: { is: { status: { notIn: ['DRAFT', 'PENDING_APPROVAL', 'CANCELLED'] } } } } }, receipt: { is: { status: 'POSTED' } } },
