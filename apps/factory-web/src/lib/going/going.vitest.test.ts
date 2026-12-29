@@ -42,7 +42,10 @@ describe('another page is on its way', () => {
   })
   it('without a network it stays until Next asks again and the page comes', () => {
     // Next asks again by itself, long after the press.
-    expect(arrived(pressed, { at: 1_000 + 2 * GIVE_UP_MS, address: LIST, stands: true, online: false })).toBe(pressed)
+    const waited = arrived(pressed, { at: 1_000 + 2 * GIVE_UP_MS, address: LIST, stands: true, online: false })
+    expect(waited).toEqual({ ...pressed, since: 1_000 + 2 * GIVE_UP_MS })
+    // The first look when it is back: the page is not here yet, and the line goes on.
+    expect(arrived(waited, { at: 1_060 + 2 * GIVE_UP_MS, address: LIST, stands: true, online: true })).toBe(waited)
     const again = goes(pressed, { at: 20_000, address: LIST, to: TODAY, pressedAt: 990 })
     expect(again).toBe(pressed)
     expect(arrived(answered(again, TODAY, 20_400), { at: 20_450, address: TODAY, stands: true, online: true })).toBe(HERE)
