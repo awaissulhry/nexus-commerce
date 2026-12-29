@@ -117,7 +117,7 @@ export async function incomingFactsOf(client: Reader, lot: Pick<LotRow, 'id' | '
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   })
   const open = rows.find((row) => row.status === 'OPEN')
-  if (open) return { number: open.number, status: 'OPEN', step: null, accepted: null, rejected: null, toSort: null, uom: open.uom, overrideReason: null, unheldHides: [], notAcceptedLeft: null }
+  if (open) return { id: open.id, number: open.number, status: 'OPEN', step: null, accepted: null, rejected: null, toSort: null, uom: open.uom, overrideReason: null, unheldHides: [], notAcceptedLeft: null }
   const decided = rows.filter((row) => row.status === 'DECIDED').sort((a, b) => (b.decidedAt?.getTime() ?? 0) - (a.decidedAt?.getTime() ?? 0))[0]
   if (!decided) return null
   const quantities = { accepted: decided.acceptedQuantity?.toString() ?? '0', rejected: decided.rejectedQuantity?.toString() ?? '0', toSort: decided.toSortQuantity?.toString() ?? '0' }
