@@ -56,11 +56,11 @@
 /* On a low phone's page too, who, what and where stand over the buttons; under the cards a strip of the page is always seen (its head, its foot and
    "Make it small" take 15rem). */
 .fw-calls-page[data-waits='true'] .fw-calls-whole {
-  max-block-size: max(45dvh, min(20rem, 100dvh - 15rem));
+  max-block-size: calc(max(45dvh, min(20rem * var(--fw-page-zoom, 1), 100dvh - 15rem)) / var(--fw-page-zoom, 1));
 }
 /* More than one call: the box is higher, so that "1 more call", or the edge of the next card, is seen as well. */
 .fw-calls-page[data-waits='true'] .fw-calls-whole:has(.fw-call ~ :is(.fw-call, [aria-expanded])) {
-  max-block-size: max(45dvh, min(70dvh, 100dvh - 13.5rem));
+  max-block-size: calc(max(45dvh, min(70dvh, 100dvh - 13.5rem)) / var(--fw-page-zoom, 1));
 }
 .fw-calls-whole:empty {
   display: none;

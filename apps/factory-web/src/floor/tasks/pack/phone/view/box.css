@@ -514,6 +514,20 @@ button.fw-px-line {
   }
 }
 
+/* A page with little room (a small phone, or "Large words"): the size stands under the words, so no word of them is broken. */
+@container nds-floor-frame (max-width: 339.98px) {
+  .fw-bkc.fw-px-boxline:has(> .fw-ck-size) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .fw-bkc.fw-px-boxline > .fw-ck-size {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .fw-bkc.fw-px-boxline .fw-rpic {
+    --fw-rpic-size: 56px;
+  }
+}
+
 /* The boxes that wait, on the first page of a device that stands nowhere. */
 .fw-px-wait {
   display: grid;

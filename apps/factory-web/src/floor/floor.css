@@ -687,7 +687,9 @@
 
 /* ── owb-fl8: Large words (a setting of this phone only, Floor › Me): every screen's body a size larger, still no sideways scroll ── */
 .fw-floor-large .nds-floor-frame-main {
-  zoom: 1.2;
+  container: nds-floor-frame / inline-size; /* its rules for a small phone ask how much room the larger page has, not how wide the phone is */
+  --fw-page-zoom: 1.2; /* what is measured by the screen's height is divided by it */
+  zoom: var(--fw-page-zoom);
 }
 
 /* ── owb-fl7 (pick J): Urdu, right to left — the floor only ──────────────────────────────────────────────────────────────

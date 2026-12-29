@@ -34,7 +34,7 @@
   white-space: nowrap;
 }
 /* 320 px: half a phone is narrower than "Tutto il reparto": its words take two lines */
-@media (max-width: 339.98px) {
+@container nds-floor-frame (max-width: 339.98px) {
   .nds-floor-btn.fw-fb-scope-btn {
     padding-inline: var(--nds-space-8);
   }

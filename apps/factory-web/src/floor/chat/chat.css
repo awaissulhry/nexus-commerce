@@ -802,7 +802,7 @@
   white-space: normal;
 }
 /* a small phone: the head's picture gives its room to the names, and no name is cut */
-@media (max-width: 379.98px) {
+@container nds-floor-frame (max-width: 379.98px) {
   .fw-fchat .fw-cp-head.is-chat .fw-cp-pic {
     display: none;
   }
@@ -810,7 +810,7 @@
     display: none;
   }
 }
-@media (max-width: 339.98px) {
+@container nds-floor-frame (max-width: 339.98px) {
   .fw-fchat .fw-rt-composer .fw-rt-cx-row,
   .fw-fchat .fw-rt-voicebar {
     gap: var(--nds-space-4);

@@ -133,6 +133,14 @@
     white-space: normal;
   }
 }
+/* The same on a page that is drawn larger ("Large words"): it has less room than the phone is wide. */
+@container nds-floor-frame (max-width: 339.98px) {
+  .fw-ld-chip {
+    gap: var(--nds-space-4);
+    padding-inline: var(--nds-space-8);
+    white-space: normal;
+  }
+}
 .fw-ld-chip > span[aria-hidden='true'] {
   display: inline-flex;
 }

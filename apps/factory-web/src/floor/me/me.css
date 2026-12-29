@@ -68,7 +68,6 @@
   color: var(--nds-text-2);
   font-size: 15px;
   font-weight: var(--nds-font-weight-semibold);
-  white-space: nowrap;
 }
 /* owr-s5-16 (look W-91; P css v2 `.fl .tchip{font-size:14px}`, `.tchip` weight 600): the team chip's words at the chips' size — they
    grow with Large words as every word of the page does */
