@@ -375,6 +375,22 @@
       "changed": "Il magazzino è cambiato. Guarda di nuovo e rispondi."
     }
   },
+  "cutFrom": {
+    "title": "Da che cosa si taglia",
+    "lot": "Lotto {code}",
+    "hide_one": "Pelle {code}",
+    "hide_other": "Pelli {code}",
+    "given": "Già data a questo lavoro",
+    "why": {
+      "NONE_HERE": "Qui non ce n’è. Dillo al magazzino.",
+      "SHORT": "Qui non basta. Dillo al magazzino.",
+      "ON_HOLD": "È bloccata: non tagliarla. Chiedi al magazzino.",
+      "SEVERAL_LOTS": "Ce ne sono più lotti. Chiedi al magazzino quale.",
+      "SHADES": "Le tonalità sono diverse. Chiedi al magazzino quale.",
+      "IN_ROLLS": "È in rotoli. Il magazzino dice quale.",
+      "FOR_OTHERS": "Quella che c’è è per altri ordini. Chiedi al magazzino."
+    }
+  },
   "give": {
     "whom": "A chi lo dai?",
     "free": "Libero",

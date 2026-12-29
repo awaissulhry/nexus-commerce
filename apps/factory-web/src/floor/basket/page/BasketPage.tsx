@@ -10,11 +10,16 @@ import type { Department } from '../../../lib/department/model'
 import { useDepartments } from '../../../lib/department/use-departments'
 import { useT } from '../../../lib/i18n/provider'
 import { useFloor, useFloorRouter } from '../../FloorApp'
+import { modeOf } from '../../model'
+import { basketOpenFor } from '../../scan/basket-open'
+import { readScan } from '../../scan/scan-model'
+import { CutFromHere } from '../cut-from/CutFrom'
 import { recordDeptOf } from '../../me/record'
 import { gateOf, gotItHere, markGotIt } from '../../tasks/mywork/order-change-seen'
 import { useOrderChangeGate } from '../../tasks/mywork/use-order-change-gate'
 import { TASK_ROUTES } from '../../tasks/routes'
 import { timingOrKeep } from '../../tasks/scans/api'
+import { useWedgeScans } from '../../tasks/scans/wedge'
 import { queuedView } from '../../tasks/shared/queued'
 import type { TaskProblem } from '../../tasks/shared/task-api'
 import { fetchBasket, moveBaskets, passAndRelease, pickDepartment, reportDone, tickNoPhoto, tickQuality, ticksOf, uploadQualityPhoto, type BasketRead, type QualityStep } from '../api'
@@ -53,7 +58,8 @@ import { doneEntryOf } from '../undo/done'
 import { helpTakeBasket, helpTeamToday, stopHelpingTeam, takeNeedsReason } from '../help-take'
 import { useUndoChanges } from '../undo/use-undo'
 // owr-s5-15: the locked basket's ONE-tap "Ask the team leader" (today's raise), and the read again when the team leader answers.
-import { callIsOpen, useRenew } from './renew'
+import { callIsOpen, releaseWaits, useRenew } from './renew'
+import { scanHere } from './scan-here'
 import { waitsToGo } from './sent-on'
 import { accessOutcomeOf, lockFootOf } from '../access'
 import { raiseCall, raisePayload } from '../help/api'
@@ -301,13 +307,28 @@ export function BasketPage({ code }: { readonly code: string }) {
     if (!navigator.onLine || !(await followed(queue, ticksOf(code)).catch(() => false))) return
     await read(scanned, true)
   }
+  const handsFull = busy || anywayBusy || labelOpen || countsOpen || [sign, override, anyway, noPhoto, takeAnyway || null, photo, notGood, pointsCode].some((open) => open !== null)
   useRenew({
     enabled: Boolean(me) && online && load.state !== 'loading',
     basket: view ? { id: view.basket.id, workOrderId: view.basket.workOrderId } : null,
-    callOpen: load.state === 'ready' && (callIsOpen(load.read.flags) || lockFootOf(load.read, accessAsked) === 'asked'),
-    held: busy || anywayBusy || labelOpen || countsOpen || [sign, override, anyway, noPhoto, takeAnyway || null, photo, notGood, pointsCode].some((open) => open !== null),
+    waits: load.state === 'ready' && (callIsOpen(load.read.flags) || lockFootOf(load.read, accessAsked) === 'asked' || releaseWaits(load.read.check)),
+    held: handsFull,
     read: () => void renew(),
   })
+  // A scanner at the station: this basket again reads it again, another one opens its page, and what is no basket is looked up as on Home.
+  useWedgeScans(
+    (raw) => {
+      if (!me) return
+      void basketOpenFor(api, me.device.mode, readScan(raw, me.scanTag), modeOf(me.device.station, me.device.mode)).then((found) => {
+        const next = scanHere(found, code)
+        if (next.kind === 'lookUp') return store.openScan(raw)
+        if (next.kind === 'open') return store.openWith(next.page, next.code)
+        setScanned(true)
+        return void read(true)
+      })
+    },
+    Boolean(me) && me?.notice.blocksScans === false && load.state !== 'loading' && !handsFull && !stepsOpen && !askOpen && !designOpen,
+  )
   // The network is back: what waited on the phone goes first, then the start page that the same press asked for. An open window (the red Help, a call, a
   // question) is never taken away from under a hand: the page waits until none is open.
   const goHomeNow = useRef<() => void>(() => undefined)
@@ -1110,6 +1131,8 @@ export function BasketPage({ code }: { readonly code: string }) {
         qc: view && quality && (dock.kind === 'working' || (dock.kind === 'start' && view.quality?.atQuality === true && passesHere(view.check))) && view.quality ? { steps: tiles, progress: quality, tiles: steps.some((step) => step.ticked !== undefined), packing: view.quality.atQuality === false && steps.some((step) => (step.points ?? []).length > 0), onItsPage: checkedOnItsPage(view.check) ? { opens: me.permissions.includes('quality.inspections.view') } : null, back: back && dock.kind === 'working' && dock.notGood !== true ? { dept: deptOf(back.department, locale), name: back.name } : null, busy, noPhoto: noPhotoStepsOf(steps, view.can, online) } : null,
         // Released: its labels were printed with that press, and somebody looks at them once they are sewn in.
         labels: view && ready && load.read.check?.standing?.release ? <LabelsOwedFloor api={api} on={{ bundleId: view.basket.id }} language={locale} version={load.at} /> : null,
+        // Before the first cut: what it is cut from, and where that lies.
+        cutFrom: view && ready && !elsewhereOf(view) && stepBarOf(view, locale).now?.dept?.no === 2 ? <CutFromHere api={api} bundleId={view.basket.id} locale={locale} version={load.at} /> : null,
         fibresAct: view && me.permissions.includes('print.labels') ? <WithoutFibresFloor api={api} workOrderId={view.basket.workOrderId} language={locale} onSaid={() => (setFibresSaid(view.basket.id), void read(false, true))} /> : null,
         fibresSaid: view !== null && fibresSaid === view.basket.id && !view.check?.standing?.release,
         stepsOpen,

@@ -3,7 +3,7 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { ISSUABLE_STATUSES } from '@nexus/factory-domain/inventory/issue/rules'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { USED_COMMAND } from '@nexus/factory-domain/inventory/stock-now/acts'
-import { basketShare, muchMore } from '@nexus/factory-domain/inventory/stock-now/for-work'
+import { basketShare, muchMore, type LeftOutWhy } from '@nexus/factory-domain/inventory/stock-now/for-work'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { standingKey, standingScans } from '@nexus/factory-domain/production/scans/rules'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
@@ -45,22 +45,25 @@ type Reads = Pick<CommandTools, 'tx' | 'context'>
 
 const sum = (values: readonly { toString(): string }[]) => values.reduce<InstanceType<typeof Dec>>((all, value) => all.plus(value.toString()), ZERO)
 
-interface UsedFacts {
+interface CutFacts {
   readonly work: PickHeader
+  /** Its cutting step is reported. */
+  readonly isCut: boolean
   readonly answered: boolean
-  readonly materials: readonly (WorkMaterial & { /** This basket's share of the plan. */ readonly planned: string })[]
+  readonly materials: readonly (WorkMaterial & { /** This basket's share of the plan, less what the work was given before. */ readonly planned: string; /** The whole share. */ readonly share: string })[]
+  /** What the work holds now, per lot and hide. */
+  readonly at: Awaited<ReturnType<typeof readAtWorkOrder>>
 }
 
-/** What this basket would be asked now. Read again inside the command, under the work's issue lock. */
-async function usedFacts({ tx }: Reads, bundleId: string, workOrderId: string): Promise<UsedFacts | null> {
+/** What is cut for this basket, by the plan. Read again inside the command, under the work's issue lock. */
+async function cutFacts({ tx }: Reads, bundleId: string, workOrderId: string): Promise<CutFacts | null> {
   const bundle = await readBundle(tx, bundleId)
   const work = await readPickHeader(tx, workOrderId)
   if (!bundle || !work || bundle.workOrderId !== work.id || !ISSUABLE_STATUSES.includes(work.status)) return null
   const operations = await readOperations(tx, work.id)
   const departments = await stepDepartments(tx, work.id, operations, await departmentLooks(tx))
   const standing = standingScans(await readBundleScans(tx, bundle.id))
-  // Asked once it is cut: its cutting step is reported.
-  if (!operations.some((operation) => departments.get(operation.id)?.number === CUTTING_NUMBER && standing.has(standingKey(bundle.id, operation.id)))) return null
+  const isCut = operations.some((operation) => departments.get(operation.id)?.number === CUTTING_NUMBER && standing.has(standingKey(bundle.id, operation.id)))
   const answered = (await tx.stockMove.count({ where: { siteId: work.siteId, workOrderId: work.id, idempotencyKey: { startsWith: prefixOf(bundle.id) }, reversalOfId: null, reversals: { none: {} } } })) > 0
   const cell = await tx.workOrderSize.findUnique({ where: { id: bundle.workOrderSizeId }, select: { quantity: true } })
   const parted = await tx.bundle.aggregate({ where: { parentBundleId: bundle.id, status: { not: 'VOID' } }, _sum: { quantity: true } })
@@ -75,11 +78,18 @@ async function usedFacts({ tx }: Reads, bundleId: string, workOrderId: string): 
     .map((row) => {
       const same = (other: { readonly itemId: string; readonly itemColourId: string | null }) => other.itemId === row.itemId && other.itemColourId === row.itemColourId
       const still = sum(whole.filter(same).map((other) => other._sum.baseQuantity ?? 0)).minus(sum(at.filter(same).map((held) => held.quantity))).minus(instead(row))
-      const planned = basketShare((row._sum.baseQuantity ?? 0).toString(), cell?.quantity ?? 0, pieces, quantityText(still))
-      return { itemId: row.itemId, itemColourId: row.itemColourId, needs: planned, planned }
+      const shareOf = (most: string) => basketShare((row._sum.baseQuantity ?? 0).toString(), cell?.quantity ?? 0, pieces, most)
+      const planned = shareOf(quantityText(still))
+      return { itemId: row.itemId, itemColourId: row.itemColourId, needs: planned, planned, share: shareOf((row._sum.baseQuantity ?? 0).toString()) }
     })
     .sort((a, b) => `${a.itemId}|${a.itemColourId ?? ''}`.localeCompare(`${b.itemId}|${b.itemColourId ?? ''}`))
-  return { work, answered, materials }
+  return { work, isCut, answered, materials, at }
+}
+
+/** What this basket would be asked now: once it is cut. */
+async function usedFacts(reads: Reads, bundleId: string, workOrderId: string): Promise<CutFacts | null> {
+  const facts = await cutFacts(reads, bundleId, workOrderId)
+  return facts?.isCut ? facts : null
 }
 
 /** The basket at the device's own site, its work one this floor may report for (else not a basket of this site). */
@@ -134,6 +144,65 @@ export async function askUsed(caller: CommandCaller, bundleId: string) {
     }
     return { bundleId: bundle.id, code: bundle.code, asks, answered: facts?.answered ?? false }
   })
+}
+
+/**
+ * GET /production/baskets/:bundleId/cut-from — before the first cut: which material, how much for this basket, from which lot, and where it
+ * lies. What the work was given already names its own lots; else what would go to it now. With several lots of a protective part, or none
+ * here, it says so: who cuts asks the warehouse, and never guesses. No price, nobody's name.
+ */
+export async function askCutFrom(caller: CommandCaller, bundleId: string) {
+  const bundle = await basketHere(caller, bundleId)
+  return caller.withClient(async (db) => {
+    const reads = { tx: db as CommandTools['tx'], context: caller.factoryContext! } as Reads
+    const facts = await cutFacts(reads, bundle.id, bundle.workOrderId)
+    const materials: CutFromLine[] = []
+    if (facts && !facts.isCut) {
+      const known = await namesOf(reads.tx, facts.materials)
+      for (const material of facts.materials) {
+        const item = known.items.get(material.itemId)
+        if (!item || !new Dec(material.share).gt(0)) continue
+        const line = { itemId: item.id, itemColourId: material.itemColourId, name: item.name, colour: material.itemColourId ? (known.colours.get(material.itemColourId) ?? null) : null, uom: item.baseUom as Uom, quantity: material.share }
+        // Given already: it is with this work, cut from its own lots. (Needed no more and nothing of it here: another material stands for it.)
+        if (!new Dec(material.needs).gt(0)) {
+          const held = facts.at.filter((row) => row.itemId === item.id && row.itemColourId === material.itemColourId && new Dec(row.quantity).gt(0))
+          if (held.length === 0) continue
+          const codes = await codesOf(reads.tx, { lotIds: held.map((row) => row.lotId), hideIds: held.map((row) => row.hideId), placeIds: [] })
+          materials.push({ ...line, given: true, hides: 0, why: null, lots: codes.lots(held.map((row) => row.lotId)), hideCodes: codes.hides(held.map((row) => row.hideId)), places: [] })
+          continue
+        }
+        const { choice, lying } = await choiceFor(reads, facts.work, material, item, rulesOf(item))
+        const take = 'leftOut' in choice ? [] : choice.take
+        const placeIds = take.flatMap((part) => placesOf(part, lying))
+        const codes = await codesOf(reads.tx, { lotIds: take.map((part) => part.lotId), hideIds: take.map((part) => part.hideId), placeIds })
+        materials.push({
+          ...line,
+          given: false,
+          hides: take.filter((part) => part.hideId !== null).length,
+          why: 'leftOut' in choice ? choice.leftOut : new Dec(choice.short).gt(0) ? 'SHORT' : null,
+          lots: codes.lots(take.map((part) => part.lotId)),
+          hideCodes: codes.hides(take.map((part) => part.hideId)),
+          places: codes.places(placeIds),
+        })
+      }
+    }
+    return { bundleId: bundle.id, code: bundle.code, materials }
+  })
+}
+
+interface CutFromLine {
+  readonly itemId: string
+  readonly itemColourId: string | null
+  readonly name: string
+  readonly colour: string | null
+  readonly uom: Uom
+  readonly quantity: string
+  readonly given: boolean
+  readonly hides: number
+  readonly lots: string[]
+  readonly hideCodes: string[]
+  readonly places: string[]
+  readonly why: LeftOutWhy | null
 }
 
 interface UsedAsk {

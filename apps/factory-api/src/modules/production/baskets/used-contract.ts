@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { defineContract, id, input, output, quantity } from '@nexus/factory-domain/core/contracts'
+import { LEFT_OUT } from '@nexus/factory-domain/inventory/stock-now/for-work'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { givenLine, leftOutLine } from '../../inventory/stock-now/contract'
 
@@ -20,6 +21,32 @@ export const usedAskContract = defineContract({
       asks: z.array(output({ itemId: id(), itemColourId: id().nullable(), name: z.string(), colour: z.string().nullable(), uom: z.enum(UOMS), /** By the plan of the work, for this basket. */ planned: decimal, /** What leaves the stock with a yes: a hide goes whole. */ quantity: decimal,
         /** Kept hide by hide. The hides a yes takes (none: the person says which), and what one may choose from. */
         byHide: z.boolean(), hideIds: z.array(id()), hides: z.array(output({ hideId: id(), code: z.string(), quantity: decimal, lot: z.string().nullable(), place: z.string().nullable() })) })),
+    }),
+  },
+})
+
+/** Before the first cut: which material, how much, from which lot, and where it lies. */
+export const cutFromContract = defineContract({
+  params,
+  response: {
+    200: output({
+      bundleId: id(),
+      code: z.string(),
+      /** Empty: nothing of it is cut, or it is cut already. */
+      materials: z.array(
+        output({
+          itemId: id(), itemColourId: id().nullable(), name: z.string(), colour: z.string().nullable(), uom: z.enum(UOMS),
+          /** By the plan of the work, for this basket. */
+          quantity: decimal,
+          /** The work was given it already. */
+          given: z.boolean(),
+          /** Leather kept hide by hide: how many would go. */
+          hides: z.number().int(),
+          lots: z.array(z.string()), hideCodes: z.array(z.string()), places: z.array(z.string()),
+          /** Why the app names no lot: a person of the warehouse says it. */
+          why: z.enum(LEFT_OUT).nullable(),
+        }),
+      ),
     }),
   },
 })

@@ -218,11 +218,36 @@ describe('give all to this work', { timeout: 120_000 }, () => {
   })
 })
 
+describe('what is cut, before the first cut', { timeout: 120_000 }, () => {
+  const cutFrom = async (session = 'cutter') => (await ok(session, 'GET', `/production/baskets/${A.bundle1}/cut-from`)).materials as Json[]
+
+  it('names the material, this basket\'s share, its lot, its hide and the shelf; no price and no protector', async () => {
+    const rows = await cutFrom()
+    expect(rows).toHaveLength(2)
+    expect(rows.find((row) => row.itemId === A.leather)).toMatchObject({ quantity: '48.1600', given: false, hides: 1, lots: ['SEED-LOT-LEA-01'], places: ['A1-STORE-01'], why: null })
+    expect(rows.find((row) => row.itemId === A.leather)!.hideCodes).toHaveLength(1)
+    expect(rows.find((row) => row.itemId === A.lining)).toMatchObject({ quantity: '1.8900', given: false, hides: 0, lots: ['SEED-LOT-LIN-01'], hideCodes: [], why: null })
+    expect(JSON.stringify(rows)).not.toMatch(/price|cost|value/i)
+  })
+
+  it('what the work was given already says so, with its own lots', async () => {
+    const all = await giveAll()
+    expect((await cutFrom()).find((row) => row.itemId === A.lining)).toMatchObject({ quantity: '1.8900', given: true, lots: ['SEED-LOT-LIN-01'], places: [] })
+    expect((await back('warehouse', all.actId)).statusCode).toBe(200)
+  })
+
+  it('needs who reports baskets, at the basket\'s own site', async () => {
+    expect((await call('guest', 'GET', `/production/baskets/${A.bundle1}/cut-from`)).statusCode).toBe(403)
+    expect((await call('elsewhere', 'GET', `/production/baskets/${A.bundle1}/cut-from`)).statusCode).toBe(404)
+  })
+})
+
 describe('all used? asked where the basket was cut', { timeout: 120_000 }, () => {
   it('asks nothing before the basket is cut; then its own share of the plan, what is cut and nothing else', async () => {
     expect(await asks()).toEqual([])
     expect((await call('cutter', 'POST', `/production/baskets/${A.bundle1}/used`, {})).statusCode).toBe(409)
     await done(A.bundle1, 1)
+    expect((await ok('cutter', 'GET', `/production/baskets/${A.bundle1}/cut-from`)).materials).toEqual([])
     // One jacket of size 50: no protectors, no red leather.
     const rows = await asks()
     expect(rows).toHaveLength(2)
