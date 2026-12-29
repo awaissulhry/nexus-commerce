@@ -5,9 +5,11 @@ import { ArrowDown, ArrowUp, BellRing, CheckCheck, Paperclip, Upload, X } from '
 import { Drawer, Field, KeyValue } from '@nexus/ui/components'
 import { Button, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { ACTION_KINDS, CAPA_LIMITS, REMINDER_DAYS_BEFORE, REMINDER_HOUR } from '@nexus/factory-domain/quality/capa/rules'
-import { DateField, Textarea } from '../../../../../lib/i18n/ds-parts'
+import { DateField } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
+import { notTaken } from '../../../../../lib/typed-cell/field'
+import { TypedTextarea } from '../../../../../lib/typed-cell/TypedInput'
 import type { CapaRecord } from '../../api'
 import { actionEditHeld, doneHeld, dueSay, remindHeld, uploadHeld } from '../../model'
 import { CellMark, personWords, useCapaWords } from '../../parts'
@@ -98,7 +100,15 @@ export function ActionDrawer({ model, record, actions }: { model: CapaRecordMode
               <span>{action.description}</span>
             ) : (
               <span className="fw-capa-cell">
-                <Textarea key={`${action.id}:${action.version}`} defaultValue={action.description} rows={3} maxLength={CAPA_LIMITS.description} onBlur={(event) => actions?.onActionCell?.(action.id, 'description', event.target.value)} />
+                <TypedTextarea
+                  of={`${action.id}:description`}
+                  what={t('drawer.description')}
+                  says={action.description}
+                  rows={3}
+                  maxLength={CAPA_LIMITS.description}
+                  failed={notTaken(model.cells[`${action.id}:description`])}
+                  onWrite={(text) => actions?.onActionCell?.(action.id, 'description', text)}
+                />
                 <CellMark cell={model.cells[`${action.id}:description`]} />
               </span>
             )}
@@ -141,7 +151,7 @@ export function ActionDrawer({ model, record, actions }: { model: CapaRecordMode
                 <span>{formatDate(action.dueOn, { locale })}</span>
               ) : (
                 <span className="fw-capa-row">
-                  <DateField key={`${action.id}:${action.version}`} value={action.dueOn} min={model.today} onChange={(value) => actions?.onActionCell?.(action.id, 'dueOn', value)} />
+                  <DateField key={action.id} value={action.dueOn} min={model.today} onChange={(value) => actions?.onActionCell?.(action.id, 'dueOn', value)} />
                   <CellMark cell={model.cells[`${action.id}:dueOn`]} />
                 </span>
               )}

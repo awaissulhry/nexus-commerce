@@ -132,6 +132,8 @@ export const RECORD_PAGES: Readonly<Record<string, string>> = Object.freeze({
   Worker: '/admin/users/floor/[id]',
   Role: '/admin/roles/[id]',
   IntegrationAccount: '/admin/connections/[id]',
+  // The business as a whole: what runs by itself for it (the alert JOB_FAILING).
+  Tenant: '/admin/security#jobs',
   // The factory's own mailbox (Today's row and the bell when it stops): Connections, with the window that repairs it.
   Mailbox: '/admin/connections?connect=1',
   // B-W2b-431: a picklist opens on Admin › Fields & lists › Picklists (SCR-164); a custom field has no page of its own (its
@@ -306,6 +308,8 @@ export const ATTENTION_PAGES: Readonly<Record<string, string>> = Object.freeze({
   // The next act on a return or a repair: decided line by line where the pieces stand; a repair's big button is that act.
   RETURN_TURN: '/sales/returns/[id]?tab=inspection',
   REPAIR_TURN: '/sales/returns/repairs/[id]',
+  // Goods with their yes that could not be posted: the receipt, whose first line says why and holds the press.
+  RECEIPT_STOPPED: '/warehouse/receipts/[id]',
   // A supplier's invoice that waits for a yes: beside its order, where the yes and the no are.
   SUPPLIER_INVOICE_YES: '/finance/payables?pick=[id]',
   // A customer late with their money: their oldest invoice in the list of late ones, where the reminder is written, read and sent.
@@ -491,7 +495,7 @@ export interface RecordRef {
   readonly siteId?: string | null
 }
 
-const pathOf = (address: string): string => address.split('?')[0]!
+const pathOf = (address: string): string => address.split(/[?#]/)[0]!
 
 /** An address with every dynamic segment written `[id]`: `/sales/customers/[partyId]` (a page folder) = `/sales/customers/[id]`. */
 const shapeOf = (address: string): string => pathOf(address).replace(/\[[^\]/]+\]/g, '[id]')

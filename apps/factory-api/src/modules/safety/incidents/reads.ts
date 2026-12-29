@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
 import { DEFAULT_SCAN_SUBJECT } from '@nexus/factory-domain/production/settings/monitoring'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDayRange } from '@nexus/factory-domain/core/time'
 import { holds, scopeWhere } from '@nexus/factory-domain/core/permissions'
@@ -72,7 +72,7 @@ function cursorWhere(cursor: string | undefined): Prisma.IncidentWhereInput {
   if (!cursor) return {}
   const [at, id] = cursor.split('|')
   const date = at ? new Date(at) : null
-  if (!date || !Number.isFinite(date.getTime()) || !id || !isUuid(id)) throw new ValidationError('The cursor is not valid.', [{ path: 'query/cursor', message: 'Expected the cursor a page gave.' }])
+  if (!date || !Number.isFinite(date.getTime()) || !id || !isUuid(id)) throw new ValidationError('The cursor is not valid.', [{ path: 'query/cursor', ...inWords('Expected the cursor a page gave.', 'Serve il cursore dato da una pagina.') }], 'Il cursore non è valido.')
   return { OR: [{ occurredAt: { lt: date } }, { occurredAt: date, id: { lt: id } }] }
 }
 
@@ -176,11 +176,11 @@ export async function incidentCounts(caller: CommandCaller, query: Pick<ListQuer
 /** The record (office). */
 async function recordOf(caller: CommandCaller, incidentId: string) {
   const context = officeOf(caller)
-  if (!isUuid(incidentId)) throw new NotFoundError('Incident not found.')
+  if (!isUuid(incidentId)) throw new NotFoundError('Incident not found.', 'Segnalazione non trovata.')
   const now = new Date()
   return caller.withClient(async (db) => {
     const row = await db.incident.findUnique({ where: { id: incidentId }, select: INCIDENT_SELECT })
-    if (!row) throw new NotFoundError('Incident not found.')
+    if (!row) throw new NotFoundError('Incident not found.', 'Segnalazione non trovata.')
     assertMay(context, SAFETY_INCIDENTS_VIEW, row)
     const [people, deadlines, actions, photos, gate] = await Promise.all([peopleCounts(db, [row.id]), deadlinesOf(db, [row.id], now), actionsOf(db, row.id, await placeDay(db, row, now)), photosOf(db, row.id), workerGateFor(db, row.siteId)])
     const users = await userNames(db, [row.reportedById, row.seenById, row.closedById, row.cancelledById, ...actions.map((action) => action.ownerId), ...actions.map((action) => action.doneById)])
@@ -302,7 +302,7 @@ export async function floorStart(request: FastifyRequest) {
 /** GET /safety/floor/incidents/:id: "Seen by safety at …" for a report this tablet sent in the last days (or one without a name, by its id). */
 export async function floorIncident(request: FastifyRequest, incidentId: string) {
   const context = floorOf(request)
-  if (!isUuid(incidentId)) throw new NotFoundError('Report not found.')
+  if (!isUuid(incidentId)) throw new NotFoundError('Report not found.', 'Segnalazione non trovata.')
   const since = new Date(Date.now() - INCIDENT_LIMITS.floorReadDays * 86_400_000)
   const row = await asTenantSystem(request).withClient((db) =>
     db.incident.findFirst({
@@ -310,6 +310,6 @@ export async function floorIncident(request: FastifyRequest, incidentId: string)
       select: { id: true, number: true, kind: true, seenAt: true, status: true },
     }),
   )
-  if (!row) throw new NotFoundError('Report not found.')
+  if (!row) throw new NotFoundError('Report not found.', 'Segnalazione non trovata.')
   return { incident: { id: row.id, number: row.number, kind: row.kind as IncidentKind, seenAt: isoOrNull(row.seenAt), closed: row.status === 'CLOSED' } }
 }

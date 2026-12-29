@@ -16,9 +16,9 @@ import { doesNotOpenWords } from '@nexus/factory-domain/files/opens'
 import { fileLivePartyId } from '../record-scope' // B-SA-002
 import { assertGenericPath, type UploadPath } from '../owned'
 import { cleanFileName, fileMachine, normaliseContentType, normaliseVisibility, sharingProblems, storageKeyFor, type FileAudience, type FileKind, type QuarantineReason, type Sharing } from '../rules'
-import { heldForScan } from '../scan/rules'
+import { heldForScan, SCANNED_LATER } from '../scan/rules'
 import { scanFile } from '../scan/scan'
-import { processScanner } from '../scan/service'
+import { processScanner, scannerForUpload } from '../scan/service'
 import type { FilesRuntime } from '../service'
 import { insertNewVersion, planNewVersion, type NewVersionInput, type VersionPlan } from '../versions/versions'
 import { supersedeEarlierVersions } from '../versions/supersede'
@@ -361,7 +361,7 @@ export async function completeLargeUpload(runtime: FilesRuntime, caller: Command
   // It came whole and cannot be opened: put aside, and said in words below.
   const opens = differs !== null || (await arrivedOpens(runtime, caller, file))
   const reason = opens ? differs : UNREADABLE
-  const scanner = processScanner()
+  const scanner = scannerForUpload(file)
   const { result } = await command(
     caller,
     { name: 'files.completeLargeUpload', idempotencyKey, input: { sessionId }, record: { type: 'StoredFile', id: file.id, expectedVersion: file.version } },
@@ -370,11 +370,12 @@ export async function completeLargeUpload(runtime: FilesRuntime, caller: Command
       const current = await tx.storedFile.findUniqueOrThrow({ where: { id: file.id }, select: SELECT_FOR.office })
       const to = reason === null && !scanner ? 'AVAILABLE' : 'QUARANTINED'
       assertTransition(fileMachine, current.status, to, { legalHold: current.legalHold, retainUntil: current.retainUntil, now })
-      const row = await tx.storedFile.update({
+      const change = await tx.storedFile.update({
         where: { id: file.id },
         data: reason !== null ? { status: to, quarantineReason: reason } : scanner ? heldForScan() : { status: to, availableAt: now },
         select: SELECT_FOR.office,
       })
+      const row = processScanner() && !scanner && reason === null ? await tx.storedFile.update({ where: { id: file.id }, data: SCANNED_LATER, select: SELECT_FOR.office }) : change
       audit({ recordType: 'StoredFile', recordId: file.id, companyId: row.companyId, before: { status: current.status }, after: { status: row.status, quarantineReason: row.quarantineReason, inParts: count, ...(scanner ? { scanStatus: row.scanStatus } : {}) } })
       audit({ recordType: 'FileUploadSession', recordId: session.id, companyId: row.companyId, before: { status: 'OPEN' }, after: { status: 'COMPLETED' } })
       if (row.status === 'AVAILABLE') {

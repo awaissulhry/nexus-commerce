@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
-import { isApiError } from '../../../../lib/api/errors'
+import { isApiError, issueSaid } from '../../../../lib/api/errors'
 import { isStepUpCancelled, liveMatches, useLive, useStepUp } from '../../../quality/_shared/hooks'
 import { failedAgain, failedRead, problemKey, ready, reading, type Notice, type Read } from '../../../quality/_shared/model'
 import {
@@ -66,7 +66,7 @@ const LIVE = ['authority_notice.changed', 'recall.changed', 'recall.progress_cha
 /** The API's sentences of a refusal (data, under our title). */
 export function issueLines(error: unknown): string[] {
   if (!isApiError(error)) return []
-  return [...new Set(error.issues.map((issue) => issue.message ?? '').filter((line) => line.trim() !== ''))]
+  return [...new Set(error.issues.map(issueSaid).filter((line) => line.trim() !== ''))]
 }
 
 export function refusal(error: unknown, key: string): DialogProblem {

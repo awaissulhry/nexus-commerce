@@ -20,6 +20,8 @@ export const tabOf = (value: string | null | undefined): Tab => (TABS.includes(v
 export interface FloorRulesCan {
   view: boolean
   manage: boolean
+  /** sites.manage: while there is no site, the page leads to "New site". */
+  addSite?: boolean
   /** B-W2a-46 (SCR-088): the reason lists (reasons.view reads them; reasons.manage keeps them, the editor says which). */
   reasons: boolean
   /** Admin › Privacy & notices (the notice's text and versions). */
@@ -41,6 +43,7 @@ export function floorRulesCan(permissions: readonly string[]): FloorRulesCan {
   return {
     view: held.has('production.settings.view'),
     manage: held.has('production.settings.manage'),
+    addSite: held.has('sites.manage'),
     reasons: held.has('reasons.view'),
     privacy: held.has('privacy.view'),
     offstd: held.has('production.offstandard.view'),

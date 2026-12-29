@@ -1,3 +1,4 @@
+import { SECURITY_SETTINGS_MANAGE } from '@nexus/factory-domain/auth/sessions/permissions'
 import { defineManifest, SIGNED_IN } from '../../../core/manifest'
 
 /**
@@ -6,4 +7,6 @@ import { defineManifest, SIGNED_IN } from '../../../core/manifest'
  */
 export const manifest = defineManifest({
   'GET /admin/settings': { audiences: ['office'], permission: SIGNED_IN, scope: 'record' },
+  // Of those who hold it only the Owner: the handler asks (./outside-files).
+  'PUT /admin/settings/outside-files': { audiences: ['office'], permission: SECURITY_SETTINGS_MANAGE, scope: 'record' },
 })

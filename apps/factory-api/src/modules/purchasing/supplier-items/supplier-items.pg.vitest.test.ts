@@ -42,6 +42,7 @@ const A = {
   lining: idOf('product:item:lining'),
   protector: idOf('product:item:protector'),
   leatherBLK: idOf('product:item-colour:leather:BLK'),
+  leatherRED: idOf('product:item-colour:leather:RED'),
   liningGRY: idOf('product:item-colour:lining:GRY'),
 }
 /** Two more suppliers, made up here: one of company A, one of every company. */
@@ -290,5 +291,19 @@ describe("the plan's Draft PO with an approved source", () => {
     const drafted = await ok('buyer', 'POST', '/purchasing/from-plan', { lines: [{ id: again.id, version: again.version, supplierId: S3 }] })
     const order = (await ok('buyer', 'GET', `/purchasing/orders/${drafted.orders[0].id}`)).order
     expect(order).toMatchObject({ partyId: S3, lines: [expect.objectContaining({ quantity: '24.0000', uom: 'PCS', unitPrice: '6.200000' })] })
+  })
+
+  it('another unit counts the price, the minimum and the steps over; what is sent with it stays as sent; the old figures bring it back', async () => {
+    const start = (await ok('buyer', 'POST', '/purchasing/supplier-items', { companyId: A.companyA, partyId: S2, itemId: A.leather, purchaseUom: 'HIDE', unitPrice: '210', minOrderQty: '2', orderMultiple: '1' }, 201)).item
+    const feet = (await ok('buyer', 'PATCH', url(start.id), { version: start.version, purchaseUom: 'FT2' })).item
+    expect(feet).toMatchObject({ purchaseUom: 'FT2', purchaseFactor: '1', unitPrice: '4', minOrderQty: '105', orderMultiple: '52.5' })
+    const [audit] = await admin(`SELECT before, after FROM "AuditLog" WHERE "recordId" = $1 ORDER BY at DESC, id DESC LIMIT 1`, [start.id])
+    expect(audit!.after.fields).toEqual(expect.arrayContaining(['purchaseUom', 'unitPrice', 'minOrderQty', 'orderMultiple']))
+    const typed = (await ok('buyer', 'PATCH', url(start.id), { version: feet.version, purchaseUom: 'M2', unitPrice: '45' })).item
+    expect(typed).toMatchObject({ purchaseUom: 'M2', unitPrice: '45', minOrderQty: '9.7549' })
+    // The way back sends the old figures themselves.
+    const back = (await ok('buyer', 'PATCH', url(start.id), { version: typed.version, purchaseUom: 'HIDE', unitPrice: '210', minOrderQty: '2', orderMultiple: null })).item
+    expect(back).toMatchObject({ purchaseUom: 'HIDE', purchaseFactor: '52.5', unitPrice: '210', minOrderQty: '2', orderMultiple: null })
+    await ok('buyer', 'POST', url(start.id, '/archive'), { version: back.version })
   })
 })

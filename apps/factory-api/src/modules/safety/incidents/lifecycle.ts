@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
 import { cancelRefusal, closeRefusal, hasWhere, INCIDENT_LIMITS, refusalOf, severityOfKind, type IncidentKind, type IncidentSeverity, type IncidentStatus } from '@nexus/factory-domain/safety/incidents/rules'
@@ -32,16 +32,16 @@ const MANAGE_WORDS = 'Incidents are kept by the safety roles.'
 const LOCK_SELECT = { id: true, number: true, companyId: true, siteId: true, kind: true, status: true, version: true, seenAt: true, seenById: true, occurredAt: true, reportedAt: true, areaId: true, stationId: true, machineId: true, place: true, severity: true, what: true, immediateAction: true, maintenanceRequestId: true } as const
 
 async function placeOf(caller: CommandCaller, incidentId: string) {
-  if (!isUuid(incidentId)) throw new NotFoundError('Incident not found.')
+  if (!isUuid(incidentId)) throw new NotFoundError('Incident not found.', 'Segnalazione non trovata.')
   const row = await caller.withClient((db) => db.incident.findUnique({ where: { id: incidentId }, select: { companyId: true, siteId: true, seenAt: true, seenById: true, number: true, version: true } }))
-  if (!row) throw new NotFoundError('Incident not found.')
+  if (!row) throw new NotFoundError('Incident not found.', 'Segnalazione non trovata.')
   return row
 }
 
 async function locked(tx: CommandTx, incidentId: string, version: number | null) {
   await tx.$queryRaw`SELECT id FROM "Incident" WHERE id = ${incidentId}::uuid FOR UPDATE`
   const row = await tx.incident.findUnique({ where: { id: incidentId }, select: LOCK_SELECT })
-  if (!row) throw new NotFoundError('Incident not found.')
+  if (!row) throw new NotFoundError('Incident not found.', 'Segnalazione non trovata.')
   if (version !== null) assertVersion('incident', row.version, version)
   return row
 }
@@ -114,7 +114,7 @@ export function editIncident(caller: CommandCaller, incidentId: string, body: Ed
     let occurredAt: Date | undefined
     if (body.occurredAt !== undefined) {
       occurredAt = new Date(body.occurredAt)
-      if (!Number.isFinite(occurredAt.getTime())) throw new ValidationError('The time is not valid.', [{ path: 'body/occurredAt', message: 'Expected a time.' }])
+      if (!Number.isFinite(occurredAt.getTime())) throw new ValidationError('The time is not valid.', [{ path: 'body/occurredAt', ...inWords('Expected a time.', 'Serve un’ora.') }], 'L’ora non è valida.')
       if (occurredAt.getTime() > row.reportedAt.getTime()) refuse(refusalOf('OCCURRED_IN_FUTURE', 'occurredAt'))
     }
     if (body.kind !== undefined && body.kind !== 'INJURY' && row.kind === 'INJURY') {
@@ -137,7 +137,7 @@ export function editIncident(caller: CommandCaller, incidentId: string, body: Ed
       ...(body.maintenanceRequestId !== undefined ? { maintenanceRequestId: body.maintenanceRequestId } : {}),
       ...(body.severity !== undefined ? { severity: body.severity } : {}),
     }
-    if (Object.keys(data).length === 0) throw new ValidationError('Change at least one thing.', [{ path: 'body', message: 'Nothing to change.' }])
+    if (Object.keys(data).length === 0) throw new ValidationError('Change at least one thing.', [{ path: 'body', ...inWords('Nothing to change.', 'Niente da cambiare.') }], 'Cambia almeno una cosa.')
     await tx.incident.update({ where: { id: row.id }, data: { ...data, version: row.version + 1, updatedAt: now }, select: { id: true } })
     // B-W2b-GF2: a fatal accident's report is due 24 hours after the corrected time.
     if (occurredAt && occurredAt.getTime() !== row.occurredAt.getTime()) await moveFatalDeadlines(tools, row, occurredAt)

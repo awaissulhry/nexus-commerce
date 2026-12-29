@@ -95,22 +95,22 @@ export async function listAddresses(app: FastifyInstance, request: FastifyReques
 
 async function ownAddress(tools: CommandTools, session: PortalSession, addressId: string, version: number) {
   const row = isUuid(addressId) ? await tools.tx.partyAddress.findUnique({ where: { id: addressId }, select: ADDRESS_COLUMNS }) : null
-  if (!row || row.partyId !== session.partyId || !row.kinds.includes('SHIP_TO')) throw new NotFoundError('Address not found.')
-  if (row.version !== version) throw new ConflictError(`This address changed since you read it (now version ${row.version}). Read it again.`)
+  if (!row || row.partyId !== session.partyId || !row.kinds.includes('SHIP_TO')) throw new NotFoundError('Address not found.', 'L’indirizzo non si trova.')
+  if (row.version !== version) throw new ConflictError(`This address changed since you read it (now version ${row.version}). Read it again.`, 'Questo indirizzo è cambiato nel frattempo: va riletto.')
   return row
 }
 
 export async function addAddress(app: FastifyInstance, request: FastifyRequest, body: PortalAddressBody, idempotencyKey?: string) {
   const session = portalSessionOf(request)
   const outcome = checkAddress({ ...body, kinds: ['SHIP_TO'] })
-  if (!outcome.ok) throw new ValidationError('The address is not valid.', outcome.issues.map((issue) => ({ path: `body/${issue.path}`, message: issue.message })))
+  if (!outcome.ok) throw new ValidationError('The address is not valid.', outcome.issues.map((issue) => ({ path: `body/${issue.path}`, message: issue.message })), 'L’indirizzo non è completo o non è giusto: controllatelo.')
   // A new address waits for our check: never the default until approved (the database refuses a waiting default too).
   if (body.isDefault === true) throw new ValidationError(defaultProblem('WAITING')!, [{ path: 'body/isDefault', message: defaultProblem('WAITING')! }])
   const p = portalOf(app)
   const { result } = await p.auth.command(contextOf(app, request, session), { name: 'portalOrdering.addAddress', idempotencyKey, input: { ...body, sessionId: session.id } }, async (tools) => {
     const { tx, now } = tools
     const party = await lockParty(tx, session.partyId)
-    if (party.status === 'ARCHIVED' || party.status === 'BLOCKED') throw new InvalidStateError('Your organisation cannot change its addresses now: ask the factory.')
+    if (party.status === 'ARCHIVED' || party.status === 'BLOCKED') throw new InvalidStateError('Your organisation cannot change its addresses now: ask the factory.', 'Ora la vostra azienda non può cambiare i suoi indirizzi: chiedete alla fabbrica.')
     const id = newId()
     const address = { ...outcome.address, kinds: ['SHIP_TO' as const] }
     // WAITING with who asked and when (an active person of the party: the database checks it); written in the office scope
@@ -133,7 +133,7 @@ export async function archiveAddress(app: FastifyInstance, request: FastifyReque
   await p.auth.command(contextOf(app, request, session), { name: 'portalOrdering.archiveAddress', idempotencyKey, input: { addressId, version, sessionId: session.id } }, async (tools) => {
     const party = await lockParty(tools.tx, session.partyId)
     const row = await ownAddress(tools, session, addressId, version)
-    if (row.status === 'ARCHIVED') throw new InvalidStateError('This address is archived already.')
+    if (row.status === 'ARCHIVED') throw new InvalidStateError('This address is archived already.', 'Questo indirizzo è già archiviato.')
     const kinds = row.kinds.filter((kind) => kind !== 'SHIP_TO')
     // An address the factory also uses for invoices or as the registered office keeps those uses: only its delivery use ends.
     const archive = kinds.length === 0
@@ -155,7 +155,7 @@ export async function defaultAddress(app: FastifyInstance, request: FastifyReque
   await p.auth.command(contextOf(app, request, session), { name: 'portalOrdering.defaultAddress', idempotencyKey, input: { addressId, version, sessionId: session.id } }, async (tools) => {
     const party = await lockParty(tools.tx, session.partyId)
     const row = await ownAddress(tools, session, addressId, version)
-    if (row.status !== 'ACTIVE') throw new InvalidStateError('An archived address cannot be the default.')
+    if (row.status !== 'ACTIVE') throw new InvalidStateError('An archived address cannot be the default.', 'Un indirizzo archiviato non può essere quello predefinito.')
     const waiting = defaultProblem(row.approvalStatus)
     if (waiting) throw new InvalidStateError(waiting)
     if (row.isDefaultShipTo) return null

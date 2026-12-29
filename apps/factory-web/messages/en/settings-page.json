@@ -30,6 +30,8 @@
     "invite": "Invite…",
     "read": "Read…",
     "connect": "Connect…",
+    "allow": "Allow",
+    "stop": "Stop",
     "of": "{act} {name}"
   },
   "companies": {
@@ -44,6 +46,17 @@
     "set_other": "{country} · {count} sites",
     "noAddress_one": "{country} · {count} site · the address is missing",
     "noAddress_other": "{country} · {count} sites · the address is missing",
+    "lacks": {
+      "legalName": "{country} · its papers need the legal name",
+      "address": "{country} · its papers need the whole address",
+      "vatNumber": "{country} · its papers need the VAT number",
+      "taxNumber": "{country} · its papers need the tax number",
+      "fiscalCode": "{country} · its papers need the codice fiscale",
+      "register": "{country} · its papers need the REA number",
+      "shareCapital": "{country} · the share capital is not an amount",
+      "currency": "{country} · its papers need the currency"
+    },
+    "lacksMany": "{country} · its papers need {missing} more things",
     "noSite_one": "{country} · it has no site yet",
     "noSite_other": "{country} · it has no site yet",
     "noNumbers_one": "{country} · {count} site · {missing} papers have no numbers yet",
@@ -85,6 +98,20 @@
     "rulesBody": "Nobody can sign in before they are there",
     "empty": "No brand yet",
     "emptyBody": "Make the first one with “New brand…”: name, person and login in one window"
+  },
+  "files": {
+    "title": "Customers and suppliers may send files",
+    "no": "Not yet. Every file is looked at first. A bad file never reaches you.",
+    "noNotMine": "Not yet. Only the Owner can allow it.",
+    "noScanner": "Not possible now: the virus scanner does not work.",
+    "oldList": "Not yet: the list of viruses of the scanner is old. It fetches a new one by itself, often within ten minutes.",
+    "yes": "Yes, since {since}. Every file is looked at first. A bad file never reaches you.",
+    "yesNow": "Yes. Every file is looked at first. A bad file never reaches you.",
+    "waits": "It is allowed, but the virus scanner does not work now. They can send files again when it works.",
+    "waitsList": "It is allowed, but the list of viruses of the scanner is old. They can send files again when it has a new one.",
+    "noRoom": "It is allowed, but the disk of the server is nearly full. They can send files again when there is more room.",
+    "saidYes": "Customers and suppliers may send files now.",
+    "saidNo": "Customers and suppliers can send no more files."
   },
   "people": {
     "title": "My people",

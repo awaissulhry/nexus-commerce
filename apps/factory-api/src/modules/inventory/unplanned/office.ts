@@ -5,7 +5,7 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
-import { expectedBaseOf, receivesGoods } from '@nexus/factory-domain/inventory/receipts/rules'
+import { receivesGoods } from '@nexus/factory-domain/inventory/receipts/rules'
 import { INVENTORY_UNPLANNED_DECIDE } from '@nexus/factory-domain/inventory/unplanned/permissions'
 import { candidateLines, hideAreasOf, namingProblems, sendBackProblem, sentBackNote, unplannedStateOf } from '@nexus/factory-domain/inventory/unplanned/rules'
 import { Dec, ZERO } from '@nexus/factory-domain/tax/decimal'
@@ -14,7 +14,7 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 import { receivingOrderWhere, type OrderForReceipt } from '../../purchasing/receiving'
 import { officeContextOf } from '../ledger/access'
 import { recordReceiptInCommand, type LineBody, type LotBody } from '../receipts/record'
-import { byId, DDT_PHOTO_WHERE, ids, readColours, readOrderLines, type Reader } from '../receipts/store'
+import { byId, DDT_PHOTO_WHERE, ids, readColours, readOrderLines, type Reader, expectedOf } from '../receipts/store'
 import { putOwnInStock } from '../deliveries/own'
 import { askBuyerInCommand, closeBuyerTaskInCommand } from './buyer'
 import { lineLabel, lockUnplanned, readUnplanned, readUnplannedLines, UNPLANNED_ITEM_COLUMNS, type UnplannedLineRow, type UnplannedRow } from './store'
@@ -127,7 +127,7 @@ export async function unplannedDetail(caller: CommandCaller, receiptId: string) 
         lines: lines
           .filter((line) => line.cancelledAt === null && line.closedShortAt === null)
           .map((line) => {
-            const expected = expectedBaseOf({ quantity: line.quantity.toString(), baseQuantity: line.baseQuantity.toString(), confirmedQuantity: line.confirmedQuantity?.toString() ?? null })
+            const expected = expectedOf(line, received.get(line.id) ?? ZERO)
             const came = received.get(line.id) ?? ZERO
             return { id: line.id, seq: line.seq, item: itemView(line.itemId), colour: colourView(line.itemColourId), quantity: quantityText(line.quantity.toString()), uom: line.uom, openBase: quantityText(Dec.max(ZERO, expected.minus(came)).toString()), tolerancePct: line.areaTolerancePct === null ? null : line.areaTolerancePct.toString() }
           }),

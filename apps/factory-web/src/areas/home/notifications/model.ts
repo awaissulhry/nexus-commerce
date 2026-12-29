@@ -7,6 +7,7 @@ import { addressBar, valuesIn, withoutField } from '../../../list-frame/filters/
 import { recordAddress } from '../../../lib/records/record-links'
 import { approvalNoticeHref } from '../../../lib/approvals/open-kind' // FR-6 (R2 #11): the bell's approval says what it opens
 import { plusDays, wallClock } from '../today/snooze'
+import { ruleHref } from '../../../lib/rule-address/rule-address'
 
 /**
  * Home › Notifications (SCR-005; design home.notifications, W2a; PLT-138 in-app centre, PLT-142 quiet defaults, PLT-152
@@ -232,7 +233,7 @@ export function openAddress(notification: Pick<Notification, 'anchor' | 'record'
   // What the customer says to the piece that was made first: Production › Now at the order, where the rest is one press.
   if (kind === 'first' && record.type === 'SalesOrder' && built.has('/production/now')) return `/production/now?open=${encodeURIComponent(record.id)}`
   // A rule that got softer: its window in Settings › Rules, or the list of what was changed.
-  if (kind === 'rule' && id && built.has('/admin/rules')) return id === 'changed' ? '/admin/rules?show=changed&when=month' : `/admin/rules?rule=${encodeURIComponent(id)}`
+  if (kind === 'rule' && id && built.has('/admin/rules')) return id === 'changed' ? '/admin/rules?show=changed&when=month' : ruleHref(id)
   // ── B-TH-224 (threads plan TH-1b; thread-G03, O-HOME-NOTIF.list-F01): a request opens in Incoming beside its list, and a
   //    notice about a message opens that exact message (`?message=<id>`; the record's thread scrolls to it and opens it). ──
   const place = record.type === 'Inquiry' && built.has('/sales/incoming') ? `/sales/incoming?open=${encodeURIComponent(record.id)}` : recordAddress(record, built)

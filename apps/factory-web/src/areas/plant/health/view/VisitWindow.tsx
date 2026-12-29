@@ -11,6 +11,7 @@ import { DateField, Modal, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { addressTerms, dueDayOf, EMPTY_ADDRESS, HEALTH_PATH, moveHeld, newMoveDraft, type VisitMoveKind } from '../model'
 import type { HealthPageActions, HealthPageModel, VisitWindowState } from '../view-model'
 import { personText, ProtectedLaw, say, SectionFailed, SectionLoading, useWhen, useWords, VisitStateTag, WhoLooked } from './parts'
+import { dayAtPlant } from '../../../../lib/i18n/clock'
 
 /**
  * A visit of the due list (Enter on a row, `?visit=<id>`): its own RECORDED read (one OPEN view: said in the window) — the person,
@@ -130,6 +131,7 @@ export function VisitWindow({ model, state, actions }: { model: HealthPageModel;
 function MoveForm({ model, state, actions }: { model: HealthPageModel; state: VisitWindowState; actions?: HealthPageActions | undefined }) {
   const t = useWords()
   const move = state.move!
+  const today = dayAtPlant(state.read.status === 'ready' ? state.read.value.visit.employee.siteId : null, model.today)
   const set = (change: Partial<typeof move>) => actions?.onVisitMove?.({ ...move, ...change })
   const at = (field: string) => (state.problem?.field === field ? t(state.problem.key) : undefined)
   return (
@@ -138,7 +140,7 @@ function MoveForm({ model, state, actions }: { model: HealthPageModel; state: Vi
       {(move.kind === 'move' || move.kind === 'done' || move.kind === 'book') && (
         <div className="fw-hv-form-row">
           <Field label={t(`move.${move.kind}.day`)} required error={at(move.kind === 'move' ? 'dueOn' : move.kind === 'done' ? 'doneOn' : 'bookedOn')}>
-            <DateField value={move.day} {...(move.kind === 'done' ? { max: model.today } : move.kind === 'book' ? { min: model.today } : {})} onChange={(value) => set({ day: value })} ariaLabel={t(`move.${move.kind}.day`)} />
+            <DateField value={move.day} {...(move.kind === 'done' ? { max: today } : move.kind === 'book' ? { min: today } : {})} onChange={(value) => set({ day: value })} ariaLabel={t(`move.${move.kind}.day`)} />
           </Field>
           {move.kind === 'book' && (
             <Field label={t('book.place')} hint={t('book.placeHint', { most: HEALTH_LIMITS.bookedPlace })} error={at('bookedPlace')}>

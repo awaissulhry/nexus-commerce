@@ -140,6 +140,7 @@
       "RETURN_TURN": "Resi che aspettano te",
       "NOTE_MISSING": "Merce imballata senza il suo DDT",
       "REPAIR_TURN": "Riparazioni che aspettano te",
+      "RECEIPT_STOPPED": "Merce non caricata",
       "YES_AGAIN": "Tue richieste da rifare"
     },
     "severity": {
@@ -897,6 +898,15 @@
       "REPAIR_TURN.FAILED": "{number} non ha passato il controllo di sicurezza: rimettilo in riparazione o rottamalo ({garment}, {customer}).",
       "REPAIR_TURN.SEND": "{number} è pronto: rispedisci il capo ({garment}, {customer}).",
       "REPAIR_TURN.blocks": "Il cliente aspetta questo capo.",
+      "RECEIPT_STOPPED.MONTH": "{supplier}: la merce del ricevimento {number} è qui e non è a magazzino: il mese è chiuso.",
+      "RECEIPT_STOPPED.RIGHT": "{supplier}: la merce del ricevimento {number} è qui e non è a magazzino: chi l’ha registrata non può più ricevere merce.",
+      "RECEIPT_STOPPED.PLACE": "{supplier}: la merce del ricevimento {number} è qui e non è a magazzino: il suo posto non prende merce.",
+      "RECEIPT_STOPPED.COUNT": "{supplier}: la merce del ricevimento {number} è qui e non è a magazzino: il suo posto è in conta.",
+      "RECEIPT_STOPPED.MORE_CAME": "{supplier}: la merce del ricevimento {number} è qui e non è a magazzino: ne è arrivata altra uguale nel frattempo. Guarda se è la stessa consegna.",
+      "RECEIPT_STOPPED.LATE": "{supplier}: la merce del ricevimento {number} è qui e non è ancora a magazzino.",
+      "RECEIPT_STOPPED.ORDER": "{supplier}: la merce del ricevimento {number} è qui e non è a magazzino: il suo ordine non prende più merce.",
+      "RECEIPT_STOPPED.OTHER": "{supplier}: la merce del ricevimento {number} è qui e non è a magazzino.",
+      "RECEIPT_STOPPED.blocks": "Finché non è caricata, nessuno può usare questa merce.",
       "why.RETURN_TO_INSPECT.sales_returns_inspect": "Guardi tu la merce resa di questo stabilimento, per questo cliente.",
       "why.RETURN_TURN.sales_returns_decide": "Decidi tu che cosa si fa con la merce resa.",
       "why.RETURN_TURN.shipping_ddt_issue": "Scrivi tu i DDT di questo stabilimento.",
@@ -906,6 +916,7 @@
       "why.REPAIR_TURN.workorders_manage": "Fai tu gli ordini di lavoro di questo stabilimento.",
       "why.REPAIR_TURN.workorders_release": "Rilasci tu gli ordini di lavoro di questo stabilimento.",
       "why.REPAIR_TURN.sales_repairs_ship": "Rispedisci tu i capi riparati.",
+      "why.RECEIPT_STOPPED.inventory_receive": "Ricevi tu la merce in questo stabilimento.",
       "FINAL_INSPECTION.NOT_STARTED_one": "{number}: {count} capo aspetta il controllo finale ({style}).",
       "FINAL_INSPECTION.NOT_STARTED_other": "{number}: {count} capi aspettano il controllo finale ({style}).",
       "FINAL_INSPECTION.OPEN_one": "{number}: il controllo finale è aperto per {count} capo ({style}).",
@@ -915,7 +926,13 @@
       "REPAIR_TO_CHECK.AGAIN": "{number} è stato riparato di nuovo dopo il controllo di sicurezza: controllalo ancora ({garment}, {customer}).",
       "REPAIR_TO_CHECK.blocks": "Il capo non torna al cliente prima che questo controllo sia firmato.",
       "why.FINAL_INSPECTION.quality_inspections_record": "Controlli i capi di questo stabilimento, per questo cliente.",
-      "why.REPAIR_TO_CHECK.sales_repairs_check": "Firmi tu il controllo di sicurezza dei capi riparati."
+      "why.REPAIR_TO_CHECK.sales_repairs_check": "Firmi tu il controllo di sicurezza dei capi riparati.",
+      "alerts.JOB_FAILING.MAIL": "E-mail e promemoria automatici: qualcosa non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando.",
+      "alerts.JOB_FAILING.MONEY": "Fatture, pagamenti e costi: qualcosa di automatico non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando.",
+      "alerts.JOB_FAILING.GOODS": "Acquisti, magazzino e spedizioni: qualcosa di automatico non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando.",
+      "alerts.JOB_FAILING.WORK": "Produzione, persone e controlli: qualcosa di automatico non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando.",
+      "alerts.JOB_FAILING.CUSTOMERS": "Clienti e loro ordini: qualcosa di automatico non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando.",
+      "alerts.JOB_FAILING.UPKEEP": "La manutenzione notturna di Nexus: qualcosa non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando."
     },
     "actions": {
       "menu": "Azioni su {record}",
@@ -1239,7 +1256,9 @@
       "too_large": "Non conservato: troppo grande",
       "empty": "Non conservato: vuoto",
       "inline": "Immagine nel testo",
-      "too_many": "Non conservato: troppi file"
+      "too_many": "Non conservato: troppi file",
+      "virus": "Non conservato: conteneva un virus",
+      "not_checked": "Non conservato: non si è potuto controllare contro i virus. Chiedilo al mittente in un’altra forma, senza password"
     },
     "cancel": "Annulla",
     "recordKind": {

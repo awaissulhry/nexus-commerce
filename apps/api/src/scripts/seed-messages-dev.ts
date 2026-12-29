@@ -145,9 +145,9 @@ async function seed() {
   for (const [i, a] of accounts.filter((x) => x.channelType === 'EBAY').entries()) await source(i === 0 ? 'ebay' : `ebay-${i}`, { kind: 'EBAY_API', connectionId: a.id, label: `eBay · ${a.accountLabel ?? a.displayName ?? 'account'}`, lastInAt: ago(2), lastReadAt: ago(i === 0 ? 0.05 : 70) })
   await source('shop', { kind: 'SHOP_MAIL', connectionId: account('SHOPIFY')?.id ?? null, label: 'Shop mailbox', address: 'shop@in.example.test', lastInAt: ago(4), lastReadAt: ago(4), ...setUp })
   await source('etsy', { kind: 'ETSY_MAIL', connectionId: account('ETSY')?.id ?? null, label: 'Etsy', address: 'etsy@in.example.test', lastInAt: ago(3), lastReadAt: ago(3) })
-  await source('instagram', { kind: 'META_API', label: 'Instagram', lastInAt: ago(22), lastReadAt: ago(0.1) })
+  await source('instagram', { kind: 'INSTAGRAM_API', label: 'Instagram', lastInAt: ago(22), lastReadAt: ago(0.1) })
 
-  await prisma.messageSettings.create({ data: { automation: 'DRAFT', goals: { EBAY: 24, SHOPIFY: 24 }, owners: person ? [{ topic: 'PROBLEM', userId: person }, { topic: 'RETURN', userId: person }] : [], signatureOn: true, signature: 'Your shop team' } as never })
+  await prisma.messageSettings.create({ data: { automation: 'DRAFT', automationSetAt: new Date(), goals: { EBAY: 24, SHOPIFY: 24 }, owners: person ? [{ topic: 'PROBLEM', userId: person }, { topic: 'RETURN', userId: person }] : [], signatureOn: true, signature: 'Your shop team' } as never })
   const rules: Record<string, string> = {}
   for (const [kind, name, isOn, channels, waitHours] of [['SIZE_CHECK', 'Size check', true, ['AMAZON', 'EBAY', 'SHOPIFY'], 2], ['ADDRESS_CHECK', 'Address check', true, ['EBAY', 'SHOPIFY'], 6], ['ORDER_RECEIVED', 'Order received', false, ['EBAY', 'SHOPIFY'], null], ['AFTER_DELIVERY', 'After delivery: is all well?', false, ['EBAY', 'SHOPIFY'], null]] as const) {
     rules[kind] = (await prisma.messageRule.create({ data: { kind, name, isOn, channels: [...channels], waitHours, markets: [], startsAt: kind === 'AFTER_DELIVERY' ? 'DELIVERED' : kind === 'ADDRESS_CHECK' ? 'ADDRESS_GAP' : 'PAID', scope: { all: kind !== 'SIZE_CHECK', types: kind === 'SIZE_CHECK' ? ['OUTERWEAR', 'PANTS', 'BOOT'] : [], familyIds: [], lineIds: [], productIds: [], never: [] } }, select: { id: true } })).id

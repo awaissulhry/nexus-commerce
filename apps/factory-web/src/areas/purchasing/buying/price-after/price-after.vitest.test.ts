@@ -7,7 +7,7 @@ import { I18nProvider } from '../../../../lib/i18n/provider'
 import { orderedRow, priceFacts, priceWaits } from '../fixtures'
 import { buyingRights } from '../model'
 import { OrderedView, type OrderedModel } from '../view/OrderedView'
-import { missing, priceRefusal, priceTyped, saidOf, sumOf, total, typedFrom, unpaidFrom } from './model'
+import { missing, priceRefusal, priceTyped, saidOf, sumOf, total, typedFrom, type Typed, unpaidFrom } from './model'
 import { PriceAfterWindow } from './PriceAfterWindow'
 
 // A window draws itself over the page only in a browser: here its name, its body and its button stand in the page, so their words are read.
@@ -117,12 +117,23 @@ describe('the window', () => {
   })
 
   it('goods that stand as new ones get a price only when somebody types it: nothing is guessed, and nothing sent without it', () => {
-    const facts = lineOf({ stands: true, unitPrice: '2.500000', priceFrom: 'LAST' })
+    const facts = lineOf({ stands: 'REPLACEMENT', unitPrice: '2.500000', priceFrom: 'LAST' })
     expect(typedFrom(facts, false)).toEqual({ 'grl-2': '' })
     expect([missing(facts, { 'grl-2': '' }, {}), missing(facts, { 'grl-2': '3.10' }, {})]).toEqual([1, 0])
     expect(draw(facts)).toContain('Write a price only if you pay for them after all.')
     expect(draw(facts)).not.toContain('It cost nothing')
-    expect(typedFrom(lineOf({ stands: true, unitPrice: '3.100000', priceFrom: 'INVOICE' }), false)).toEqual({ 'grl-2': '3.10' })
+    expect(typedFrom(lineOf({ stands: 'REPLACEMENT', unitPrice: '3.100000', priceFrom: 'INVOICE' }), false)).toEqual({ 'grl-2': '3.10' })
+  })
+
+  it('said to be a present by mistake: the invoice asks a price, and the window says that the stock keeps its nothing, and what else one can do', () => {
+    const facts = lineOf({ stands: 'GIFT', unitPrice: '2.000000', priceFrom: 'INVOICE' })
+    expect(typedFrom(facts, false)).toEqual({ 'grl-2': '2' + '.00' })
+    const plain = (html: string) => html.replace(/\u00a0/g, ' ')
+    const typedIn = (typed: Typed, locale: 'en' | 'it' = 'en') => plain(render(createElement(PriceAfterWindow, { model: model({ facts, typed }), ...actions }), locale))
+    expect(typedIn({ 'grl-2': '' })).toContain('They were said to be a present, and stand at 0 in the stock. Write a price only if you pay for them after all.')
+    expect(typedIn({ 'grl-2': '2' })).toMatch(/They stand at 0 in the stock and stay so: € [\d.,]+ will not be in its value\. Nothing used yet\? Take the delivery back and take it in again: then they get the price\./)
+    expect(typedIn({ 'grl-2': '2' }, 'it')).toMatch(/In magazzino vale 0 e resta così: [\d.,]+ € non entreranno nel suo valore\./)
+    expect(typedIn({ 'grl-2': '2' })).not.toContain('It cost nothing')
   })
 
   it('says what is missing, then the sum on the button; that nobody is told; and where the prices come from', () => {

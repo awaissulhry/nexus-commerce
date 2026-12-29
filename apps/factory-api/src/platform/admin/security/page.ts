@@ -13,6 +13,7 @@ import type { OfficeAuth } from '../../auth/sessions/office-auth'
 import type { StatusLine } from './contract'
 import { drillsOf } from './drills'
 import { scanningOn } from '../../files/scan/service'
+import { storeSpace, type StoreSpace } from '../../files/space'
 import { isOwnServer } from '../../local/own-server'
 import { scheduledStatus } from '../jobs/jobs'
 
@@ -22,15 +23,14 @@ import { scheduledStatus } from '../jobs/jobs'
  *
  *   status      api and database (this answer reached both), background jobs (the tenant's outbox: waiting, the oldest
  *               one's age, failed for good), scheduled jobs and backups (not watched by Nexus yet: said so, never "ok"),
- *               files (the tenant's file store and its mode; quarantined files of the last 30 days), the restore drill
+ *               files (the tenant's file store and its mode; quarantined files of the last 30 days), the room on the server's own disk, the restore drill
  *   signIn      the fixed rules (passwords, lockout, sessions, the step-up's life) and, for a reader with roles.view, how
  *               many office roles ask for two-factor and how many of their holders have none yet
  *   backups     the drill's state and the last drills (the page's "Record a restore drill" with security.drills.record)
  *   server      gh-b-6 (B15): `own` on an own server — no providers there: the web says where backups and files are instead
  *   protection  facts of the code and the providers: in transit (HSTS on every answer), at rest (the providers'),
  *               secrets sealed per field (how many), bank details (step-up and walls, not sealed per field), web
- *               security headers, virus scan on uploads (on when a scanner is configured: B-W2a-42; live ClamAV
- *               needs the Owner's spend yes)
+ *               security headers, virus scan on uploads (on while a scanner works: B-W2a-42, files/scan/watch.ts)
  */
 
 const JOBS_LATE_MS = 5 * 60_000
@@ -43,6 +43,7 @@ const line = (part: StatusLine['part'], state: StatusLine['state'], facts: Parti
   minutes: facts.minutes ?? null,
   at: facts.at ?? null,
   days: facts.days ?? null,
+  of: facts.of ?? null,
   mode: facts.mode ?? null,
 })
 
@@ -69,6 +70,11 @@ function filesLine(stores: readonly { mode: string; status: string }[], quaranti
   const paused = stores.every((store) => store.status === 'PAUSED')
   const mode = stores.some((store) => store.mode === 'LIVE') ? 'LIVE' : stores[0]!.mode
   return line('files', paused ? 'failing' : quarantined > 0 ? 'warning' : 'ok', { mode, count: quarantined })
+}
+
+/** The room on the server's own disk (files/space.ts); no line where another provider keeps the files. */
+export function spaceLine(space: StoreSpace | null): StatusLine[] {
+  return space ? [line('space', space.state === 'ok' ? 'ok' : space.state === 'filling' ? 'warning' : 'failing', { count: space.freeGb, of: space.totalGb })] : []
 }
 
 export async function securityPage(auth: OfficeAuth, request: FastifyRequest) {
@@ -107,6 +113,7 @@ export async function securityPage(auth: OfficeAuth, request: FastifyRequest) {
         // B-W2b-415: every cron writes its run (core/cron-runs.ts); failing, missed or stuck jobs (Jobs and integrations).
         line('scheduled', scheduled.state, { count: scheduled.count }),
         files,
+        ...spaceLine(await storeSpace()),
         // The database provider's point-in-time recovery and the second EU copy (B-W0-32, GATE-SPEND) are not readable here.
         line('backups', 'unknown'),
         drillLine(drill),

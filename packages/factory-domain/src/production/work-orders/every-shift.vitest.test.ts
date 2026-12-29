@@ -96,22 +96,22 @@ describe('split a work order (MES-010)', () => {
   })
 
   it('refuses an unknown or repeated cell, more pieces than the cell has, nothing asked and moving everything', () => {
-    expect(splitProblems(cells, [])).toEqual([{ path: 'body/cells', message: 'Choose at least one size to move.' }])
-    expect(splitProblems(cells, [{ cellId: id(99), quantity: 1 }])).toEqual([{ path: 'body/cells/0/cellId', message: 'Not a cell of this work order.' }])
+    expect(splitProblems(cells, [])).toEqual([{ path: 'body/cells', message: 'Choose at least one size to move.', words: { en: 'Choose at least one size to move.', it: 'Scegli almeno una taglia da spostare.' } }])
+    expect(splitProblems(cells, [{ cellId: id(99), quantity: 1 }])).toEqual([{ path: 'body/cells/0/cellId', message: 'Not a cell of this work order.', words: { en: 'Not a cell of this work order.', it: 'Questa taglia non è di questo ordine di lavoro: rileggi la pagina.' } }])
     expect(
       splitProblems(cells, [
         { cellId: id(12), quantity: 1 },
         { cellId: id(12), quantity: 1 },
       ]),
-    ).toEqual([{ path: 'body/cells/1/cellId', message: 'BLK 52 is named twice.' }])
-    expect(splitProblems(cells, [{ cellId: id(11), quantity: 5 }])).toEqual([{ path: 'body/cells/0/quantity', message: 'BLK 50 has 4 piece(s): move at most 4.' }])
-    expect(splitProblems(cells, [{ cellId: id(11), quantity: 0 }])).toEqual([{ path: 'body/cells/0/quantity', message: 'Move at least one piece.' }])
+    ).toEqual([{ path: 'body/cells/1/cellId', message: 'BLK 52 is named twice.', words: { en: 'BLK 52 is named twice.', it: 'BLK 52 c’è due volte: lasciala una volta sola.' } }])
+    expect(splitProblems(cells, [{ cellId: id(11), quantity: 5 }])).toEqual([{ path: 'body/cells/0/quantity', message: 'BLK 50 has 4 piece(s): move at most 4.', words: { en: 'BLK 50 has 4 piece(s): move at most 4.', it: 'BLK 50 ha 4 pezzi: spostane al massimo 4.' } }])
+    expect(splitProblems(cells, [{ cellId: id(11), quantity: 0 }])).toEqual([{ path: 'body/cells/0/quantity', message: 'Move at least one piece.', words: { en: 'Move at least one piece.', it: 'Sposta almeno un pezzo.' } }])
     expect(
       splitProblems(cells, [
         { cellId: id(11), quantity: 4 },
         { cellId: id(12), quantity: 6 },
       ]),
-    ).toEqual([{ path: 'body/cells', message: 'Keep at least one piece on this work order: moving everything is not a split (change the due date, priority or rush flag instead).' }])
+    ).toEqual([{ path: 'body/cells', message: 'Keep at least one piece on this work order: moving everything is not a split (change the due date, priority or rush flag instead).', words: { en: 'Keep at least one piece on this work order: moving everything is not a split (change the due date, priority or rush flag instead).', it: 'Lascia almeno un pezzo in questo ordine di lavoro. Per spostare tutto cambia la data, la priorità o l’urgenza.' } }])
   })
 })
 
@@ -177,7 +177,7 @@ describe('the traveller (MES-014)', () => {
     // Written by hand per operation and station: never a person's column.
     expect(operations!.columns.map((column) => column.label)).toEqual(['Fase', 'Codice', 'Lavorazione', 'Centro', 'Min. std', 'Scans.', 'Capi fatti', 'Scarti', 'Data', 'Postazione'])
     expect(operations!.rows[1]).toEqual(['20', 'SEW', 'Sew', 'SEW', '96,5', 'sì', '', '', '', ''])
-    expect(materials!.rows).toEqual([['LEA', 'Leather', 'BLK', '247,52', 'FT2']])
+    expect(materials!.rows).toEqual([['LEA', 'Leather', 'BLK', '247,52', 'ft²']])
     expect(paper.notes[0]).toBe('Nota: Pack in pairs')
     expect(paper.footer.printed).toBe('Stampato il 03/11/2026 09:15')
     for (const table of paper.tables) for (const column of table.columns) expect(column.label.toLowerCase()).not.toMatch(/operat(or|ore)|worker|addett/)

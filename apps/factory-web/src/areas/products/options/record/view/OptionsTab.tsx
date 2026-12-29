@@ -5,6 +5,7 @@ import { Plus } from 'lucide-react'
 import { Banner, Card, EmptyState } from '@nexus/ui/components'
 import { actionsColumn, SHEET_GRID_OPTIONS, switchColumn, type ColDef, type ICellRendererParams, type SwitchHandlers, type ValueSetterParams } from '@nexus/ui/grid'
 import { FitGrid } from '../../../../../lib/grid-fit/FitGrid'
+import { useTheirsInGrid } from '../../../../../list-frame/theirs'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
 import { movedSeq, OPTION_LIMITS, STATUS_TONE, surchargeEditText, surchargeOf, surchargeText, valuesInOrder, type GroupRecord, type OptionValue } from '../../model'
@@ -186,6 +187,7 @@ export function OptionsTab({ group, model, actions }: { group: GroupRecord; mode
       }),
     ]
   }, [group, model.cells, model.can.seesPrice, model.locale, held, priceHeld, actions, t, tl])
+  const { columns: guarded } = useTheirsInGrid<OptionValue>(columns)
 
   const addHeld = held ?? (model.busy ? tl('held.busy') : null)
   return (
@@ -210,7 +212,7 @@ export function OptionsTab({ group, model, actions }: { group: GroupRecord; mode
         />
       ) : (
         <div className="fw-opt-grid" role="region" aria-label={t('options.title')}>
-          <FitGrid<OptionValue> cellsPress {...SHEET_GRID_OPTIONS} rowData={values} columnDefs={columns} getRowId={(params) => params.data.id} context={handlers} domLayout="autoHeight" />
+          <FitGrid<OptionValue> cellsPress {...SHEET_GRID_OPTIONS} rowData={values} columnDefs={guarded} getRowId={(params) => params.data.id} context={handlers} domLayout="autoHeight" />
         </div>
       )}
       <p className="fw-lib-hint">{t('options.hint')}</p>

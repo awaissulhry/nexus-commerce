@@ -14,6 +14,7 @@ import { Banner, Card, EmptyState, FileDropzone, Menu, Modal, useToast } from '@
 import { Button } from '@/design-system/primitives'
 import { Lightbox } from '@/design-system/patterns'
 import { commandKeyFor } from '@/lib/command-key'
+import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { fileUrl, moreWords, paths, send } from '../_lib/api'
 import { calledAs, calledFirst, chatNotice, leaving } from '../_lib/chatModel'
@@ -479,6 +480,7 @@ export function Conversation(props: ConversationProps) {
           reason={button.reason}
           reasonActions={narrow && !words.text.trim() ? undefined : (
             <>
+              {composer.heldCode === 'SENDING_OFF' && <Button size="sm" variant="quiet" asChild><Link href={messagesHref('settings')}>Open Settings</Link></Button>}
               <Button size="sm" heldReason={words.text.trim() ? null : 'There is no text to copy yet.'} onClick={() => void copyWords(words.text).then((copied) => toast(copied ? 'Copied.' : 'Your browser did not let Nexus copy. Pick the text and press Ctrl C.', copied ? 'success' : 'warning'))}>Copy</Button>
               {composer.open && (words.text.trim() && canSend
                 ? <Button size="sm" variant="tonal" heldReason={line.block ?? (box.busy ? 'One moment…' : null)} onClick={() => void copyAndOpen(words)}>{answerThere(detail.thread.channel)}<ExternalLink size={13} aria-hidden /></Button>

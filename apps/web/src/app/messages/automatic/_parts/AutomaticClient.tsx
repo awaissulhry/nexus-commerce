@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Bot, FileText, Languages, PauseCircle, PlayCircle, Plus, Search } from 'lucide-react'
 import { languageName } from '@nexus/shared/message-language'
 import { RULE_KIND_WORDS, type RuleView, type TextsRow, type TextsView } from '@nexus/shared/messages'
-import { Banner, Listbox, Modal, Thumbnail, useNarrow, useToast } from '@/design-system/components'
+import { Banner, Listbox, Thumbnail, useNarrow, useToast } from '@/design-system/components'
 import { GridCard, GridDensityProvider, GridSheetFooter, NexusGrid, actionsColumn, integerColumn, switchColumn, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, FilterChip, Input, SegmentedControl, Skeleton, Tag, Toggle } from '@/design-system/primitives'
@@ -20,9 +20,10 @@ import { useNow } from '../../_lib/useNow'
 import { useRoom } from '../../_lib/useRoom'
 import { MessagesPage } from '../../_shell/MessagesShell'
 import { ChannelMarks, ChannelsCell, ResultCell, SourceMark, TwoLines } from './autoCells'
-import { channelsOf, isTodo, LANGUAGES, missingWords, MODE_WORDS, pageNumbers, plural, ruleCells, ruleProblem, stateWords } from './automaticModel'
+import { channelsOf, holdWords, isTodo, LANGUAGES, missingWords, MODE_WORDS, ownerHeld, pageNumbers, plural, ruleCells, ruleProblem, stateWords } from './automaticModel'
 import { RuleWindow } from './RuleWindow'
 import { RunsPanel } from './RunsPanel'
+import { SendYesWindow } from './SendYesWindow'
 import { TextWindow } from './TextWindow'
 import { auto, useAutomatic, type Automatic } from './useAutomatic'
 import s from './auto.module.css'
@@ -86,13 +87,14 @@ function Body({ page, open, setOpen }: { page: Automatic; open: { ruleId: string
   if (!view) return <div className={s.page} data-messages-area="">{error ? <Banner tone="danger" title="The automatic messages could not be read." action={<Button size="sm" onClick={() => void refresh()}>Try again</Button>}>{error}</Banner> : <div className={s.cards} aria-busy="true" aria-label="The page is being read"><Skeleton height={68} radius={14} /><Skeleton height={236} radius={12} /><Skeleton height={320} radius={12} /></div>}</div>
   const saved = async (id?: string) => { await refresh(); if (id) setRuleId(id); await texts.refresh() }
   const rule = open?.ruleId ? view.rules.find((r) => r.id === open.ruleId) ?? null : null
+  const hold = holdWords(view.state)
   const shownRule = view.rules.find((r) => r.id === (ruleId ?? view.rules[0].id)) ?? view.rules[0]
 
   return (
     <div className={s.page} data-messages-area="" ref={room}>
       {error && <Banner tone="danger" title="The page could not be read again." action={<Button size="sm" onClick={() => void refresh()}>Try again</Button>}>{error}</Banner>}
       <StateBar page={page} narrow={narrow} />
-      {view.state.engineHeld && view.state.mode !== 'OFF' && !view.state.pausedAt && <Banner tone="info" title="Nothing is planned yet.">{view.state.engineHeld}</Banner>}
+      {hold && <Banner tone={hold.settings ? 'warning' : 'info'} title={hold.title} action={hold.settings ? <Button size="sm" asChild><Link href={`${MESSAGES_ROOT}/settings`}>Open Settings</Link></Button> : undefined}>{hold.words}</Banner>}
       {narrow ? <RuleCards rows={rows} held={held} busy={busy} onFlip={flip} onEdit={(id) => setOpen({ ruleId: id })} onNew={() => setOpen({ ruleId: null })} /> : (
         <GridCard key={roomy ? 'roomy' : 'tight'}><NexusGrid<Row> domLayout="autoHeight" rows="two-line" rowData={rows} getRowId={rowId} columnDefs={columns} suppressCellFocus={false} context={latest} /></GridCard>
       )}
@@ -101,39 +103,35 @@ function Body({ page, open, setOpen }: { page: Automatic; open: { ruleId: string
         <RunsPanel view={view} now={now} narrow={narrow} busy={busy} heldSend={page.heldSend} press={page.press} />
       </div>
       {open && (open.ruleId === null || rule) && <RuleWindow key={open.ruleId ?? 'new'} rule={rule} view={view} lines={texts.view?.rows ?? []} now={now} held={held} narrow={narrow} draft={open.draft} onClose={() => setOpen(null)} onSaved={() => saved()} onAgain={(draft) => setOpen({ ruleId: open.ruleId, draft })} />}
-      {textOpen !== null && texts.view && <TextWindow ruleId={texts.view.ruleId} kind={texts.view.kind} rows={texts.view.rows} current={textOpen} now={now} held={held} aiHeld={view.state.aiHeld ?? null} narrow={narrow} onGo={setTextOpen} onClose={() => setTextOpen(null)} onSaved={saved} />}
+      {textOpen !== null && texts.view && <TextWindow alone={!!shownRule.alone?.yes} ruleId={texts.view.ruleId} kind={texts.view.kind} rows={texts.view.rows} current={textOpen} now={now} held={held} aiHeld={view.state.aiHeld ?? null} narrow={narrow} onGo={setTextOpen} onClose={() => setTextOpen(null)} onSaved={saved} />}
     </div>
   )
 }
 
 function StateBar({ page, narrow }: { page: Automatic; narrow: boolean }) {
   const { view, held, heldSend, busy, setMode, pause, resume } = page
-  const [ask, setAsk] = useState<string[] | null>(null)
+  const [asking, setAsking] = useState(false)
   const { state, rules, counts } = view!
   const words = stateWords(state)
   const drafts = counts?.drafts ?? 0
-  const go = async (mode: string, yes?: boolean) => { if (mode !== state.mode || yes) { const lines = await setMode(mode as typeof state.mode, yes); setAsk(lines) } }
+  const go = async (mode: string) => { if (mode === 'SEND') setAsking(true); else if (mode !== state.mode || state.pausedAt) await setMode(mode as 'OFF' | 'DRAFT') }
+  const notOwner = ownerHeld(state)
   const wait = busy === 'mode' || busy === 'pause' ? 'One moment…' : null
   return (
     <section className={s.state} data-look={words.look} aria-label="State of the automatic messages">
       <span className={s.bot}><Bot size={22} aria-hidden /></span>
       <div className={s.stateWords}><h2>{words.title}</h2><p>{words.words}</p></div>
-      <SegmentedControl ariaLabel="How automatic" touch={narrow} value={state.mode} onChange={(v) => void go(v)} overflow="scroll" disabled={!!held || !!wait} options={(['OFF', 'DRAFT', 'SEND'] as const).map((mode) => ({ value: mode, label: MODE_WORDS[mode], title: held ?? undefined }))} />
+      <SegmentedControl ariaLabel="How automatic" touch={narrow} value={state.mode} onChange={(v) => void go(v)} overflow="scroll" disabled={!!held || !!wait} options={(['OFF', 'DRAFT', 'SEND'] as const).map((mode) => ({ value: mode, label: MODE_WORDS[mode], title: held ?? (mode === 'SEND' ? notOwner ?? undefined : undefined), disabled: mode === 'SEND' && !!notOwner && state.mode !== 'SEND' }))} />
       {drafts > 0 && <Button touch={narrow} variant="primary" asChild><Link href={`${MESSAGES_ROOT}?view=drafts`}>See {plural(drafts, 'draft')}</Link></Button>}
       {state.mode !== 'OFF' && (state.pausedAt
-        ? <Button touch={narrow} variant="success" heldReason={held ?? wait} onClick={() => void resume()}><PlayCircle size={15} aria-hidden />Go on</Button>
+        ? <Button touch={narrow} variant="success" heldReason={held ?? wait} onClick={() => void resume()}><PlayCircle size={15} aria-hidden />{state.mode === 'SEND' ? 'Go on with drafts' : 'Go on'}</Button>
         : <Button touch={narrow} variant="danger-outline" heldReason={heldSend ?? wait} onClick={() => void pause()}><PauseCircle size={15} aria-hidden />Pause all</Button>)}
+      {state.mode === 'SEND' && <Button touch={narrow} heldReason={held ?? notOwner ?? wait} onClick={() => setAsking(true)}>{state.pausedAt ? 'Let them go again' : 'What goes by itself'}</Button>}
       <span className={s.grow} />
       <dl className={s.numbers}>
         {pageNumbers(rules).map((n) => <div key={n.label}><dt>{n.label}</dt><dd data-unknown={n.value === 'Not known yet' ? '' : undefined}>{n.before && <span>{n.before} →</span>}{n.value}{n.more && <span>{n.more}</span>}</dd></div>)}
       </dl>
-      {ask && (
-        <Modal open onClose={() => setAsk(null)} size="sm" initialFocus="dialog" title="Send without your yes?"
-          footer={<><Button touch={narrow} onClick={() => setAsk(null)}>No, drafts first</Button><Button touch={narrow} variant="primary" heldReason={state.sendHeld ?? wait} onClick={() => void go('SEND', true)}>Yes, send by itself</Button></>}>
-          <ul className={s.ask}>{ask.map((line) => <li key={line}>{line}</li>)}</ul>
-          {state.sendHeld && <p className={s.quiet}>{state.sendHeld}</p>}
-        </Modal>
-      )}
+      {asking && <SendYesWindow page={page} narrow={narrow} onClose={() => setAsking(false)} />}
     </section>
   )
 }

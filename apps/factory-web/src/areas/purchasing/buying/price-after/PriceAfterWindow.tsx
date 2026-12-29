@@ -105,7 +105,7 @@ export function PriceAfterWindow({ model, onType, onUnpaid, onPress, onRetry, on
                               {doubt ? <span className="fw-bn-warn" role="status">{t('price.twoWays', doubt)}</span> : null}
                             </>
                           )}
-                          <Free line={line} why={why} busy={model.busy} currency={facts.currency} onUnpaid={(next) => onUnpaid(line.id, next)} />
+                          <Free line={line} why={why} own={own} busy={model.busy} currency={facts.currency} onUnpaid={(next) => onUnpaid(line.id, next)} />
                         </span>
                       </td>
                       <td className="fw-bn-num" data-label={t('col.sum')}>
@@ -133,7 +133,7 @@ export function PriceAfterWindow({ model, onType, onUnpaid, onPress, onRetry, on
 }
 
 /** Under the price: that nothing is paid for it, and the way back; and what a claim says of these goods. */
-function Free({ line, why, busy, currency, onUnpaid }: { readonly line: PriceFacts['lines'][number]; readonly why: NoInvoice | undefined; readonly busy: boolean; readonly currency: string; readonly onUnpaid: (why: NoInvoice | undefined) => void }) {
+function Free({ line, why, own, busy, currency, onUnpaid }: { readonly line: PriceFacts['lines'][number]; readonly why: NoInvoice | undefined; readonly own: number | null; readonly busy: boolean; readonly currency: string; readonly onUnpaid: (why: NoInvoice | undefined) => void }) {
   const t = useBuyingWords()
   const locale = useLocale()
   const answers = line.replaces !== null && line.replaces.not === null
@@ -146,7 +146,7 @@ function Free({ line, why, busy, currency, onUnpaid }: { readonly line: PriceFac
   return (
     <>
       {worth === null ? null : <span className="fw-bn-hint">{t('price.free.worth', { sum: money(worth, currency, locale) })}</span>}
-      {line.stands && !why ? <span className="fw-bn-hint">{t('price.free.stands')}</span> : null}
+      {line.stands && !why ? <span className="fw-bn-hint">{line.stands === 'GIFT' ? t(own === null || own === 0 ? 'price.free.wasPresent' : 'price.free.staysAtNothing', { sum: money(own ?? 0, currency, locale) }) : t('price.free.stands')}</span> : null}
       {line.replaces?.not && !why ? <span className="fw-bn-hint">{t(`price.free.not.${line.replaces.not}`, { claim: line.replaces.claim.number, owed: counted(quantity(line.replaces.owed, locale), t(`uom.${line.replaces.owedUom}`)) })}</span> : null}
       <span className="fw-bn-free">
         {why ? press('priced', undefined) : line.stands ? null : press('itIsFree', 'GIFT')}

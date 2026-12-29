@@ -6,7 +6,7 @@ import { opensStockList, stockRights, stockTabsFor } from '../model'
 import { cameRow, comingRow, customerRow, deliveries, deliveryFacts, dueLine, leatherLine } from './fixtures'
 import { cannotGo, asJpegs } from './photos'
 import { CustomerWindow, type CustomerState } from './view/CustomerWindow'
-import { bodyOf, cameHeld, comesOver, comesShort, draftOf, groupsOf, hidesFromList, leatherOpen, newHide, numberOf, stateOf, staysAsked, supplierReads, troubleOf, type CameDraft } from './model'
+import { bodyOf, cameHeld, comesOver, comesShort, draftOf, groupsOf, hidesFromList, leatherOpen, newHide, oddHideOf, numberOf, stateOf, staysAsked, supplierReads, troubleOf, type CameDraft, typed, unread } from './model'
 import { compareDecimals, multiplyDecimals, subtractDecimals, sumDecimals } from './numbers'
 import { CameWindow } from './view/CameWindow'
 import { DeliveriesView, type DeliveriesModel } from './view/DeliveriesView'
@@ -41,6 +41,9 @@ describe('exact numbers', () => {
     expect(compareDecimals('9.9999', '10')).toBe(-1)
     expect(multiplyDecimals('12', '5', 100)).toBe('0.6')
     expect([numberOf('4,12'), numberOf(' 60 '), numberOf('0'), numberOf(''), numberOf('-1'), numberOf('1.23456')]).toEqual(['4.12', '60', '0', null, null, null])
+    // A thousand and more, or one and a bit: asked, and the field shows a number so that it comes back.
+    expect([numberOf('1,250'), numberOf('1.250'), numberOf('1.250,5'), numberOf(typed('12.1250', true)), numberOf(typed('1250.0000', false))]).toEqual([null, null, '1250.5', '12.125', '1250'])
+    expect([unread('1,250', { key: 'x' }), unread('1,250', { key: 'x' }, 'Lining'), unread('y', { key: 'x' })]).toEqual([{ key: 'twoWays', params: { small: '1,2500', large: '1250' } }, { key: 'twoWaysOf', params: { thing: 'Lining', small: '1,2500', large: '1250' } }, { key: 'x' }])
   })
 })
 
@@ -121,6 +124,35 @@ describe('"It came…"', () => {
   it('a person who may not write to the supplier tells nobody; without an address the way is "I told them"', () => {
     expect(draftOf(deliveryFacts({ may: { tell: false, takeBack: false, photos: false, letter: false } }), false).tell).toBe('LATER')
     expect(draftOf(deliveryFacts({ mail: { ready: false, why: 'NO_CONTACT' }, contact: null }), false).tell).toBe('OUTSIDE')
+  })
+})
+
+describe('leather an order counts by the hide', () => {
+  // Twenty hides, thought to be 50 ft² each.
+  const line = leatherLine({ uom: 'FT2', ordered: '1000.0000', open: '1000.0000', hides: 20, countsHides: true })
+  const facts = deliveryFacts({ lines: [line] })
+  const summed = (area: string, hides: string, extra = {}) => ({ ...draftOf(facts, false), lines: [{ ...draftOf(facts, false).lines[0]!, way: 'SUM' as const, sum: { area, hides }, ...extra }] })
+  const state = (area: string, hides: string) => stateOf(line, summed(area, hides).lines[0]!)
+
+  it('the window proposes the area and the number; complete with the last hide, whatever they measure', () => {
+    expect(draftOf(facts, false).lines[0]!.sum).toEqual({ area: '1000', hides: '20' })
+    for (const area of ['1000', '930', '1180']) expect(state(area, '20')).toMatchObject({ missing: null, more: null })
+    expect(state('931', '19')).toMatchObject({ missing: '1', missingUom: 'HIDE', more: null })
+    expect(state('1100', '22')).toMatchObject({ missing: null, more: '2' })
+    expect(supplierReads(facts, summed('931', '19'))).toContain('1')
+    expect(cameHeld(facts, summed('930', '20'))).toBeNull()
+  })
+
+  it('asks once about a size no hide has: the number of hides typed as their area', () => {
+    expect(cameHeld(facts, summed('20', '20'))).toEqual({ key: 'came.held.odd', params: { thing: expect.any(String) } })
+    expect(oddHideOf(line, summed('20', '20').lines[0]!)).toMatchObject({ each: '1' })
+    const sure = oddHideOf(line, summed('20', '20').lines[0]!)!.of
+    expect(cameHeld(facts, summed('20', '20', { sure }))).toBeNull()
+    // The yes was for those numbers; other odd ones are asked again.
+    expect(cameHeld(facts, summed('21', '20', { sure }))).toMatchObject({ key: 'came.held.odd' })
+    expect(oddHideOf(leatherLine({ uom: 'M2' }), summed('5', '1').lines[0]!)).toBeNull()
+    const each = { ...summed('', ''), lines: [{ ...summed('', '').lines[0]!, way: 'EACH' as const, hides: [newHide({ area: '48' }), newHide({ area: '480' })] }] }
+    expect(cameHeld(facts, each)).toMatchObject({ key: 'came.held.odd' })
   })
 })
 

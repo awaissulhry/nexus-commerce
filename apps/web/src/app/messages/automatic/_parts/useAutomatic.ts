@@ -5,7 +5,7 @@
  * it is now; the log reads itself again every 30 seconds and when a chat changes.
  */
 import { createElement, useCallback, useEffect, useRef, useState } from 'react'
-import type { AutomationMode, AutomationView, RuleInput, RuleView, RunView } from '@nexus/shared/messages'
+import type { AutomationMode, AutomationView, RuleInput, RuleView, RunView, SendAsk } from '@nexus/shared/messages'
 import { useToast } from '@/design-system/components'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { commandKeyFor } from '@/lib/command-key'
@@ -15,7 +15,7 @@ import { useMessagesArea } from '../../_shell/MessagesShell'
 
 const id = encodeURIComponent
 export const auto = {
-  page: messagesPath('/automation'), all: messagesPath('/automation', { all: '1' }), mode: messagesPath('/automation/mode'), pause: messagesPath('/automation/pause'), resume: messagesPath('/automation/resume'), rules: messagesPath('/automation/rules'),
+  page: messagesPath('/automation'), all: messagesPath('/automation', { all: '1' }), mode: messagesPath('/automation/mode'), sendAsk: messagesPath('/automation/send-ask'), pause: messagesPath('/automation/pause'), resume: messagesPath('/automation/resume'), rules: messagesPath('/automation/rules'),
   translate: messagesPath('/automation/translate'), preview: messagesPath('/automation/preview'), testMail: messagesPath('/automation/test-mail'),
   rule: (ruleId: string) => messagesPath(`/automation/rules/${id(ruleId)}`), test: (ruleId: string) => messagesPath(`/automation/rules/${id(ruleId)}/test`), back: (ruleId: string) => messagesPath(`/automation/rules/${id(ruleId)}/back`), write: (ruleId: string) => messagesPath(`/automation/rules/${id(ruleId)}/write`),
   texts: (ruleId: string, at?: { level: string; targetId: string }) => messagesPath(`/automation/rules/${id(ruleId)}/texts`, at ?? {}),
@@ -52,7 +52,11 @@ export interface Automatic {
   /** What is being changed now: "mode", "pause" or the id of a rule or a line. */
   busy: string | null
   refresh: () => Promise<void>
-  setMode: (mode: AutomationMode, yes?: boolean) => Promise<string[] | null>
+  setMode: (mode: Exclude<AutomationMode, 'SEND'>) => Promise<void>
+  /** What an owner reads before "Sends by itself". */
+  readAsk: () => Promise<Answer<SendAsk>>
+  /** The owner's yes for the messages that are ticked, as they were read. Answers why it did not work; null = it did. */
+  letGo: (yes: { kinds: { id: string; stamp: string }[]; most: number; readAt: string }) => Promise<{ error: string; old: boolean } | null>
   pause: () => Promise<void>
   resume: () => Promise<void>
   switchRule: (rule: RuleView, on: boolean) => Promise<void>
@@ -89,14 +93,20 @@ export function useAutomatic(): Automatic {
     return () => { window.clearInterval(timer); if (soon !== null) window.clearTimeout(soon); off() }
   }, [authed, refresh, onLive])
 
-  const setMode = useCallback<Automatic['setMode']>(async (mode, yes) => {
+  const setMode = useCallback<Automatic['setMode']>(async (mode) => {
     setBusy('mode')
-    const answer = await send<AutomationView>('POST', auto.mode, { mode, ...(yes ? { yes: true } : {}) })
+    const answer = await send<AutomationView>('POST', auto.mode, { mode })
     setBusy(null)
-    if (answer.data) { take(answer.data); toast(mode === 'OFF' ? 'Off. Nothing goes to buyers, and no parcel waits.' : mode === 'DRAFT' ? 'On. Nexus writes drafts, you send them.' : 'On. Nexus sends by itself.', 'success'); return null }
-    const ask = answer.body?.ask
-    if (Array.isArray(ask)) return ask as string[]
-    toast(answer.error, 'danger', LONG)
+    if (answer.data) { take(answer.data); toast(mode === 'OFF' ? 'Off. Nothing goes to buyers, and no parcel waits.' : 'On. Nexus writes drafts, you send them.', 'success') } else toast(answer.error, 'danger', LONG)
+  }, [take, toast])
+  const readAsk = useCallback<Automatic['readAsk']>(() => get<SendAsk>(auto.sendAsk), [])
+  const letGo = useCallback<Automatic['letGo']>(async (yes) => {
+    setBusy('mode')
+    const answer = await send<AutomationView>('POST', auto.mode, { mode: 'SEND', yes: true, ...yes })
+    setBusy(null)
+    if (!answer.data) return { error: answer.error, old: answer.code === 'VERSION' }
+    take(answer.data)
+    toast(`On. ${yes.kinds.length === 1 ? '1 message goes' : `${yes.kinds.length} messages go`} to buyers by ${yes.kinds.length === 1 ? 'itself' : 'themselves'}, for orders that come in from now on.`, 'success', LONG)
     return null
   }, [take, toast])
 
@@ -112,7 +122,7 @@ export function useAutomatic(): Automatic {
     setBusy('pause')
     const answer = await send<AutomationView>('POST', auto.resume)
     setBusy(null)
-    if (answer.data) { take(answer.data); toast('On again. It works from the next order on.', 'success') } else toast(answer.error, 'danger', LONG)
+    if (answer.data) { take(answer.data); toast('On again, with drafts first. It works from the next order on.', 'success') } else toast(answer.error, 'danger', LONG)
   }, [take, toast])
 
   const saveRule = useCallback<Automatic['saveRule']>((rule, change) => send<{ id: string }>('PATCH', auto.rule(rule.id), { version: rule.version, ...change }), [])
@@ -139,13 +149,13 @@ export function useAutomatic(): Automatic {
     else {
       const { status: state, messageId } = answer.data as { status: string; messageId: string }
       if (state === 'QUEUED') offer(`Goes to ${run.buyer} in 10 seconds.`, async () => { const back = await send('POST', messagesPath(`/messages/${id(messageId)}/undo`)); void refresh(); return back.error })
-      else toast(`Not sent to ${run.buyer}: sending is off on this server. The words stay in the chat.`, 'warning', LONG)
+      else toast(`Not sent to ${run.buyer}: answers from Nexus are off for this channel (Messages › Settings). The words stay in the chat.`, 'warning', LONG)
     }
     await refresh()
   }, [offer, refresh, toast])
 
   return {
-    view, error, busy, refresh, setMode, pause, resume, switchRule, saveRule, press,
+    view, error, busy, refresh, setMode, readAsk, letGo, pause, resume, switchRule, saveRule, press,
     held: has('messages.manage') ? null : 'You can look. Ask an owner for the right to manage messages.', heldSend: has('messages.send') ? null : 'You can look. Ask an owner for the right to send.',
   }
 }

@@ -46,6 +46,9 @@ export interface TermsSectionActions {
 
 const methodName = (code: string, locale: 'it' | 'en') => (Object.hasOwn(PAYMENT_METHODS, code) ? PAYMENT_METHODS[code as keyof typeof PAYMENT_METHODS][locale] : code)
 
+/** What terms ask is read whole, beside the list of the settings too: the row takes the lines it needs. */
+const WHOLE = { wrapText: true, autoHeight: true } as const
+
 /**
  * Finance settings › Payment terms (design finance.settings sec:terms "Terms library": "30% deposit + balance before
  * shipping", "30/60 days end of month", "Ri.Ba. 60 days", instalments, early-payment discount; skip August W2b), on the
@@ -70,7 +73,7 @@ export function TermsSection({ model, actions }: { model: TermsSectionModel; act
   const columns = useMemo<ColDef<PaymentTerms>[]>(() => {
     const NameCell = ({ data }: ICellRendererParams<PaymentTerms>) =>
       data ? (
-        <span className="fw-fin-cell">
+        <span className="fw-fin-cell fw-fin-whole">
           <Button size="sm" variant="link" onClick={() => latest.current.actions?.onDialog?.({ mode: 'edit', terms: data })}>
             {data.code}
           </Button>
@@ -79,14 +82,14 @@ export function TermsSection({ model, actions }: { model: TermsSectionModel; act
       ) : null
     const MethodCell = ({ data }: ICellRendererParams<PaymentTerms>) =>
       data ? (
-        <span className="fw-fin-cell">
+        <span className="fw-fin-cell fw-fin-whole">
           <span>{methodName(data.method, locale)}</span>
           <span className="fw-fin-cell-sub fw-fin-code">{data.method}</span>
         </span>
       ) : null
-    const WordsCell = ({ data }: ICellRendererParams<PaymentTerms>) => (data ? <span className="fw-fin-ellipsis" title={termsWords(data, locale)}>{termsWords(data, locale)}</span> : null)
-    const DepositCell = ({ data }: ICellRendererParams<PaymentTerms>) => (data ? <span>{data.deposit ? d('terms.depositValue', { share: decimal(data.deposit.sharePct, locale), count: data.deposit.days }) : d('terms.noDeposit')}</span> : null)
-    const DiscountCell = ({ data }: ICellRendererParams<PaymentTerms>) => (data ? <span>{data.earlyPaymentDiscountPct ? d('terms.discountValue', { share: decimal(data.earlyPaymentDiscountPct, locale), count: data.earlyPaymentDays ?? 0 }) : '—'}</span> : null)
+    const WordsCell = ({ data }: ICellRendererParams<PaymentTerms>) => (data ? <span className="fw-fin-whole">{termsWords(data, locale)}</span> : null)
+    const DepositCell = ({ data }: ICellRendererParams<PaymentTerms>) => (data ? <span className="fw-fin-whole">{data.deposit ? d(data.deposit.days === 0 ? 'terms.depositNow' : 'terms.depositValue', { share: decimal(data.deposit.sharePct, locale), count: data.deposit.days }) : d('terms.noDeposit')}</span> : null)
+    const DiscountCell = ({ data }: ICellRendererParams<PaymentTerms>) => (data ? <span className="fw-fin-whole">{data.earlyPaymentDiscountPct ? d('terms.discountValue', { share: decimal(data.earlyPaymentDiscountPct, locale), count: data.earlyPaymentDays ?? 0 }) : '—'}</span> : null)
     const CustomersCell = ({ data }: ICellRendererParams<PaymentTerms>) => (data ? <span className="fw-fin-num">{data.customers}</span> : null)
     const StateCell = ({ data }: ICellRendererParams<PaymentTerms>) => (data ? <Pill tone={data.status === 'ACTIVE' ? 'success' : 'neutral'}>{d(`terms.status.${data.status}`)}</Pill> : null)
     const rowMenu = (data: PaymentTerms): MenuItemDef[] => {
@@ -101,13 +104,14 @@ export function TermsSection({ model, actions }: { model: TermsSectionModel; act
       ]
     }
     return [
-      { colId: 'code', headerName: d('terms.col.code'), minWidth: 170, flex: 1.1, cellRenderer: NameCell },
-      { colId: 'method', headerName: d('terms.col.method'), minWidth: 150, flex: 0.9, cellRenderer: MethodCell },
-      { colId: 'words', headerName: d('terms.col.words'), minWidth: 260, flex: 2, cellRenderer: WordsCell },
-      { colId: 'deposit', headerName: d('terms.col.deposit'), minWidth: 150, flex: 0.9, cellRenderer: DepositCell },
-      { colId: 'discount', headerName: d('terms.col.discount'), minWidth: 140, flex: 0.8, cellRenderer: DiscountCell },
-      { colId: 'customers', headerName: d('terms.col.customers'), minWidth: 100, flex: 0.5, type: 'rightAligned', cellRenderer: CustomersCell },
-      { colId: 'state', headerName: d('terms.col.state'), minWidth: 110, flex: 0.6, cellRenderer: StateCell },
+      { colId: 'code', headerName: d('terms.col.code'), minWidth: 150, flex: 1.1, ...WHOLE, cellRenderer: NameCell },
+      // The instalments begin with the method; the column with its code (MP05) waits in "Columns".
+      { colId: 'method', headerName: d('terms.col.method'), minWidth: 104, flex: 0.7, ...WHOLE, hide: true, context: { optIn: true }, cellRenderer: MethodCell },
+      { colId: 'words', headerName: d('terms.col.words'), minWidth: 180, flex: 2, ...WHOLE, cellRenderer: WordsCell },
+      { colId: 'deposit', headerName: d('terms.col.deposit'), minWidth: 100, flex: 0.8, ...WHOLE, cellRenderer: DepositCell },
+      { colId: 'discount', headerName: d('terms.col.discount'), minWidth: 100, flex: 0.7, ...WHOLE, cellRenderer: DiscountCell },
+      { colId: 'customers', headerName: d('terms.col.customers'), minWidth: 84, flex: 0.5, type: 'rightAligned', cellRenderer: CustomersCell },
+      { colId: 'state', headerName: d('terms.col.state'), minWidth: 90, flex: 0.5, cellRenderer: StateCell },
       actionsColumn<PaymentTerms>({ items: rowMenu, menuLabel: (data) => d('terms.rowMenu', { code: data.code }) }),
     ]
   }, [d, locale])

@@ -373,8 +373,9 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
 
   /** One write; the work order it answers (when it answers one) replaces the page's, then the parts are read again. */
   const write = useCallback(
-    async (run: () => Promise<WorkOrder | null>, area: 'workOrder' | 'cut' | 'bundle', success: string | null) => {
-      if (busy) return
+    /** True: done. */
+    async (run: () => Promise<WorkOrder | null>, area: 'workOrder' | 'cut' | 'bundle', success: string | null): Promise<boolean> => {
+      if (busy) return false
       setBusy(true)
       setNotice(null)
       setDialogProblem(null)
@@ -384,11 +385,13 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
         setDialog(null)
         if (success) setNotice({ tone: 'success', words: { key: success } })
         await load()
+        return true
       } catch (error) {
         const words = writeProblem(error, area)
         if (dialogRef.current) setDialogProblem(words)
         else setNotice({ tone: 'danger', words })
         if (isApiError(error) && error.kind === 'conflict' && area === 'workOrder') void load()
+        return false
       } finally {
         setBusy(false)
       }
@@ -675,13 +678,13 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
         onCancel: (reason) => cancelNow(reason, null), // owr-ov-b4 (B33)
         onSaveDetails: (details) => {
           dirty.current.delete('details')
-          void write(() => updateWorkOrder(api, workOrderId, { version: version(), dueDate: details.dueDate, priority: details.priority, rush: details.rush }), 'workOrder', 'notice.saved')
+          return write(() => updateWorkOrder(api, workOrderId, { version: version(), dueDate: details.dueDate, priority: details.priority, rush: details.rush }), 'workOrder', 'notice.saved')
         },
         onSaveSizes: (grid) => {
           dirty.current.delete('sizes')
           const wo = current.current
-          if (!wo) return
-          void write(() => setCells(api, workOrderId, { version: version(), cells: cellsBody(wo, grid) }), 'workOrder', 'notice.sizesSaved')
+          if (!wo) return Promise.resolve(false)
+          return write(() => setCells(api, workOrderId, { version: version(), cells: cellsBody(wo, grid) }), 'workOrder', 'notice.sizesSaved')
         },
         onDirty: (which, on) => {
           if (on) dirty.current.add(which)

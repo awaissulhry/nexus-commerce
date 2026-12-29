@@ -142,6 +142,8 @@
     "code": "Usa da 1 a 20 lettere maiuscole, cifre o trattini.",
     "codeTaken": "Questo codice è già usato. Scegline un altro.",
     "vat": "Serve una partita IVA con il paese, per esempio IT12345678901.",
+    "vatDigit": "L’ultima cifra non torna con le altre. Confronta il numero con la visura.",
+    "fiscalCode": "Una società ha 11 cifre, e l’ultima torna con le altre. Confrontalo con la visura.",
     "country": "Serve un codice paese di 2 lettere, per esempio IT.",
     "email": "Serve un indirizzo e-mail.",
     "amount": "Serve un importo come 10000.00.",
@@ -310,6 +312,8 @@
       "OFFICE": "Ufficio"
     },
     "issue": {
+      "vatNumberWrong": "Partita IVA: una cifra è sbagliata",
+      "fiscalCodeWrong": "Codice fiscale: un carattere è sbagliato",
       "rea": "Iscrizione REA (ufficio e numero)",
       "fiscalCode": "Codice fiscale",
       "legalName": "Ragione sociale",
@@ -330,7 +334,7 @@
       "country": "Paese",
       "company": "Società",
       "line1Why": "L’azienda non ha ancora un indirizzo. Lo chiedono l’etichetta del capo, il documento di trasporto e la fattura.",
-      "line1Filled": "È quello della società. Cambialo se lo stabilimento è altrove.",
+      "line1Same": "L’indirizzo della società. Se lo stabilimento sta altrove, scrivi il suo.",
       "line1For": "Sta sugli ordini ai fornitori: lì arriva la merce.",
       "siteName": "Nome",
       "kind": "Tipo",
@@ -434,8 +438,14 @@
     },
     "country": {
       "ask": {
-        "OUT": { "title": "{name} non è un’azienda italiana?", "body": "Da ora: niente IVA italiana e niente fattura elettronica. Le sue fatture seguono le regole delle aziende fuori dall’Italia." },
-        "IN": { "title": "{name} è un’azienda italiana?", "body": "Da ora: IVA italiana, regime fiscale e fattura elettronica. Le sue fatture seguono le regole italiane." },
+        "OUT": {
+          "title": "{name} non è un’azienda italiana?",
+          "body": "Da ora: niente IVA italiana e niente fattura elettronica. Le sue fatture seguono le regole delle aziende fuori dall’Italia."
+        },
+        "IN": {
+          "title": "{name} è un’azienda italiana?",
+          "body": "Da ora: IVA italiana, regime fiscale e fattura elettronica. Le sue fatture seguono le regole italiane."
+        },
         "yes": "Sì, cambia il paese"
       },
       "stop": {
@@ -489,6 +499,12 @@
     },
     "structure": {
       "empty": "Questa sede non ha ancora linee né postazioni",
+      "none": {
+        "WAREHOUSE": "Un magazzino è fatto di posti, non di linee",
+        "OFFICE": "Un ufficio non ha bisogno di linee"
+      },
+      "places": "Scaffali, zone e ripiani: lì l’app dice dove sta la merce.",
+      "toPlaces": "Fai i posti…",
       "emptyCentres": "L’app può creare per te i centri di lavoro abituali, oppure li aggiungi a mano.",
       "fill": "Inserisci le cose abituali…",
       "hint": "Tablet, persone e avvisi sono legati a queste postazioni.",

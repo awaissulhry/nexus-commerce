@@ -11,7 +11,8 @@ import type { Viewer } from '../../../lib/auth/viewer.js'
 import { logger } from '../../../utils/logger.js'
 import { receiveReturn, type ReturnWho } from '../return-actions.service.js'
 import { canTell, returnActionsOn, RETURN_SWITCH } from './channel-steps.js'
-import { approve, approveHeld, decline, declineHeld, labelHeld, labelPrices, labelsAreReal, no, NOT_HERE, type Answer } from './decide.js'
+import { approve, approveHeld, askLabels, decline, declineHeld, labelHeld, labelPrices, labelsAreReal, no, NOT_HERE, type Answer } from './decide.js'
+import { centsOf, priceFirst } from '../label-lock.js'
 import { deskContext, readDesk, type Desk } from './facts.js'
 import { namelessWords, NO_REFUND_RIGHT, payHeld, payReturn } from './pay.js'
 import { whyNotByItself } from './rules.js'
@@ -42,14 +43,16 @@ export async function bulkQuestion(act: BulkAct, ids: readonly string[], viewer:
   const { desks } = await readDesk({ id: { in: ids.slice(0, 200) } })
   const right = viewer.can(act === 'pay' ? 'orders.refund' : 'returns.process') ? null : act === 'pay' ? NO_REFUND_RIGHT : 'You need the right: work on returns.'
   const byId = new Map(desks.map((d) => [d.row.id, d]))
-  const priceOf = act === 'approve' && desks.some((d) => labelHeld(d) === null) ? await labelPrices() : null
+  const can = act === 'approve' && !right ? desks.filter((d) => labelHeld(d) === null && !sayLine('approve', d).held).slice(0, BULK_MAX) : []
+  const [priceOf, quotes] = can.length ? await Promise.all([labelPrices(), askLabels(can)]) : [null, null]
   const lines = ids.flatMap((id): BulkLine[] => {
     const d = byId.get(id)
     if (!d) return []
     const pay = act === 'pay' ? payLine(d) : null
     const say = act === 'approve' || act === 'decline' ? sayLine(act, d) : null
     const p = d.row.pieces[0]
-    const label = priceOf && !right && !say?.held && labelHeld(d) === null ? { cents: priceOf(d), test: !labelsAreReal(), by: d.start.wayBack } : null
+    const quote = quotes?.get(id)
+    const label = priceOf && quote && !quote.no ? { cents: quote.cents ?? priceOf(d), test: !labelsAreReal(), by: d.start.wayBack } : null
     return [{ id, number: d.row.number, buyer: d.row.buyer, channelName: d.row.channelName, image: p?.image ?? null, name: p?.name ?? '', size: p?.size ?? null, held: right ?? (pay ? pay.held : say ? say.held : hereHeld(d)), says: say?.says ?? pay?.says ?? null, ask: say?.ask ?? false, amount: pay ? pay.amount : d.row.paid, label }]
   })
   const totals = new Map<string, number>()
@@ -71,8 +74,8 @@ export async function markHere(id: string, who: ReturnWho, log: RouteLog): Promi
 }
 
 export interface BulkResult { id: string; ok: boolean; words: string; undoUntil?: string | null; stepId?: string | null; code?: string }
-/** POST /api/returns/desk/bulk. `pay` needs `expect` for each return: the amount of its own line in the question. A label costs money: it goes with a yes only when the person said so (`label: true`). */
-export async function runBulk(act: BulkAct, items: ReadonlyArray<{ id: string; expect?: number }>, body: { reason?: string; label?: unknown }, who: ReturnWho, log: RouteLog): Promise<{ results: BulkResult[]; ok: number }> {
+/** POST /api/returns/desk/bulk. `pay` needs `expect` for each return: the amount of its own line in the question. A label costs money: it goes with a yes only when the person said so (`label: true`), at the price of its own line. */
+export async function runBulk(act: BulkAct, items: ReadonlyArray<{ id: string; expect?: number; labelCents?: number | null }>, body: { reason?: string; label?: unknown }, who: ReturnWho, log: RouteLog): Promise<{ results: BulkResult[]; ok: number }> {
   const results: BulkResult[] = []
   for (const item of items) {
     try {
@@ -88,13 +91,13 @@ export async function runBulk(act: BulkAct, items: ReadonlyArray<{ id: string; e
         const held = desks[0] ? sayLine(act, desks[0]).held : null
         if (held) { results.push({ id: item.id, ok: false, words: held, code: 'HELD' }); continue }
       }
-      const answer = act === 'approve' ? await approve(item.id, { label: body.label === true }, who) : act === 'decline' ? await decline(item.id, { reason: body.reason }, who) : await markHere(item.id, who, log)
+      const answer = act === 'approve' ? await approve(item.id, { label: body.label === true && (!priceFirst() || !!item.labelCents), ...(item.labelCents ? { labelCents: item.labelCents } : {}) }, who) : act === 'decline' ? await decline(item.id, { reason: body.reason }, who) : await markHere(item.id, who, log)
       results.push(answer.ok === false ? { id: item.id, ok: false, words: answer.error, code: answer.code } : { id: item.id, ok: true, words: act === 'approve' ? 'Agreed.' : act === 'decline' ? 'Not taken back.' : 'It is here.', undoUntil: (answer.body.undoUntil as string | undefined) ?? null, stepId: (answer.body.stepId as string | undefined) ?? null })
     } catch (error) { log.error({ err: error, returnId: item.id }, '[returns bulk] one return failed'); results.push({ id: item.id, ok: false, words: 'It did not work. Look at this return alone.', code: 'FAILED' }) }
   }
   return { results, ok: results.filter((r) => r.ok).length }
 }
-export const linesOf = (value: unknown): Array<{ id: string; expect?: number }> => (Array.isArray(value) ? value : []).flatMap((v) => (typeof v === 'string' ? [{ id: v }] : v && typeof (v as { id?: unknown }).id === 'string' ? [{ id: (v as { id: string }).id, expect: (v as { expect?: number }).expect }] : []))
+export const linesOf = (value: unknown): Array<{ id: string; expect?: number; labelCents?: number | null }> => (Array.isArray(value) ? value : []).flatMap((v) => (typeof v === 'string' ? [{ id: v }] : v && typeof (v as { id?: unknown }).id === 'string' ? [{ id: (v as { id: string }).id, expect: (v as { expect?: number }).expect, labelCents: centsOf((v as { labelCents?: unknown }).labelCents) }] : []))
 
 /** "Say yes by itself": new requests that fit the rule. Nothing happens while the switch of the channel, or the rule, is off. */
 export async function autoAnswers(now = new Date()): Promise<{ yes: number }> {

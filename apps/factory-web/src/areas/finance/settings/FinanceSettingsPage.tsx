@@ -146,13 +146,14 @@ function SettingsContainer() {
     }
   }, [api, reads])
 
-  const readBank = useCallback(async () => {
+  const readBank = useCallback(async (again = false) => {
     if (!can.viewBank || !companyId) return
-    setBank({ value: null, problem: null })
+    // Read again after a refusal: the form stays, with what is typed in it.
+    if (!again) setBank({ value: null, problem: null })
     try {
       setBank({ value: await getBankDetails(api, companyId), problem: null })
     } catch (error) {
-      setBank({ value: null, problem: readProblem(error) })
+      if (!again) setBank({ value: null, problem: readProblem(error) })
     }
   }, [api, can.viewBank, companyId])
 
@@ -164,16 +165,17 @@ function SettingsContainer() {
   }, [readBank])
 
   const saveBank = useCallback(
-    async (input: BankInput) => {
+    async (input: BankInput): Promise<boolean> => {
       const current = bank?.value
-      if (busy || !current || !companyId) return
+      if (busy || !current || !companyId) return false
       const blank = (value: string) => (value.trim() === '' ? null : value.trim())
       const typed = { accountHolder: blank(input.accountHolder), iban: blank(input.iban.replace(/\s+/g, '').toUpperCase()), accountNumber: blank(input.accountNumber), bic: blank(input.bic.toUpperCase()), bankName: blank(input.bankName) }
       // Nothing was changed: the form just closes.
       if ((Object.keys(typed) as (keyof typeof typed)[]).every((field) => typed[field] === (current.bank?.[field] ?? null))) {
         setEditingBank(false)
         setBankClosed(true)
-        return setBankProblem(null)
+        setBankProblem(null)
+        return true
       }
       setBusy(true)
       setBankProblem(null)
@@ -188,11 +190,13 @@ function SettingsContainer() {
         setEditingBank(false)
         setBankClosed(true)
         setNotice({ tone: 'success', words: { key: 'notice.bankSaved' } })
+        return true
       } catch (error) {
-        if (isStepUpCancelled(error)) return
+        if (isStepUpCancelled(error)) return false
         const words = writeProblem(error)
         setBankProblem(words)
-        if (words.reload) void readBank()
+        if (words.reload) void readBank(true)
+        return false
       } finally {
         setBusy(false)
       }
@@ -280,7 +284,7 @@ function SettingsContainer() {
   }
   return (
     <FinanceSettingsView
-      key={`${companyId ?? ''}-${bank?.value?.version ?? 0}-${editingBank ? 'edit' : 'read'}`}
+      key={companyId ?? ''}
       model={model}
       // B-W2b-389: Currencies & rates of the company shown.
       currencies={companyId ? <CurrenciesContainer companyId={companyId} /> : null}
@@ -303,7 +307,7 @@ function SettingsContainer() {
           setBankClosed(!editing)
           setBankProblem(null)
         },
-        onSaveBank: (input) => void saveBank(input),
+        onSaveBank: saveBank,
         onDismissNotice: () => setNotice(null),
         onStepUpSubmit: (code) => void submitStepUp(code),
         onStepUpCancel: cancelStepUp,

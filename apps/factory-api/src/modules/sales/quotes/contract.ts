@@ -102,6 +102,8 @@ const lineView = output({
   /** Every input of the line's cost is known (else costMissing says what is missing, in words). */
   costComplete: notMoney(z.boolean()),
   costMissing: notMoney(z.array(output({ code: z.string(), message: z.string() }))),
+  /** Its cost was written by hand for this offer: an estimate until its own is known. */
+  costByHand: notMoney(z.boolean()),
   /** The cost sheet as priced: the cells of the line's sizes (B-W1-16 cellView, with each size's pieces). */
   costSnapshot: money.cost(json.nullable()),
   marginAmount: money.margin(z.number().int().nullable()),
@@ -413,6 +415,9 @@ export const editLineContract = defineContract({
 export const removeLineContract = defineContract({ params: lineParams, querystring: input({ version: z.coerce.number().int().min(1) }), response: { 200: one } })
 
 export const recomputeContract = defineContract({ params: quoteParams, body: input({ version }), response: { 200: one } })
+
+/** What one piece of a product costs, written by hand for this offer (the cost grain and costing.rates.manage besides quotes.manage); null takes it away. */
+export const setCostContract = defineContract({ params: input({ quoteId: id(), styleId: id() }), body: input({ version, unitCost: money.cost(unitPrice().nullable()) }), response: { 200: one } })
 
 export const askApprovalContract = defineContract({ params: quoteParams, body: input({ version, note: text(MAX_TEXT.reason).nullish() }), response: { 200: one } })
 

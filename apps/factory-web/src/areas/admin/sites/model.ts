@@ -41,6 +41,8 @@ export interface SiteAbilities {
   manageDevices: boolean
   /** print.view: the site's printers. */
   viewPrinters: boolean
+  /** inventory.locations.manage: the places of a warehouse. */
+  places?: boolean
 }
 
 export interface SiteRecordModel {

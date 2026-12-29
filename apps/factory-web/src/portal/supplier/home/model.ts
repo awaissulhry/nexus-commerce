@@ -120,6 +120,15 @@ export function replyHref(prefix: string, conversation: Pick<Conversation, 'reco
   return `${prefix}/open/${encodeURIComponent(type)}/${encodeURIComponent(id)}#messages`
 }
 
+/** The orders that wait for an answer beyond those the task list asks for; null: the list says them all, or it is not read. */
+export function waitingOrdersOf(toConfirm: number, tasks: { readonly state: string; readonly groups: readonly { readonly rows: readonly { readonly kind: string; readonly href: string; readonly done?: unknown }[] }[] }): { count: number; alone: boolean } | null {
+  if (tasks.state !== 'ready') return null
+  const rows = tasks.groups.flatMap((group) => group.rows)
+  const count = toConfirm - rows.filter((row) => !row.done && orderOfTask(row) !== null).length
+  // A request marked done a moment ago still stands in the list with its Undo: then the list stays too.
+  return count > 0 ? { count, alone: rows.length === 0 } : null
+}
+
 /** The PO a task row asks to confirm (its link names it), or null. */
 export function orderOfTask(row: { kind: string; href: string }): string | null {
   if (row.kind !== 'CONFIRM_PO') return null

@@ -237,7 +237,7 @@ const openSince = (now: Date) => ({ healthErasedAt: null, status: { in: [...OPEN
 
 /** The call of a hurt person at this place, its row locked so that two people never make two reports of it. */
 export async function lockHurtCall(tx: CommandTx, callId: string, siteId?: string) {
-  const none = new NotFoundError('Call not found.')
+  const none = new NotFoundError('Call not found.', 'Chiamata non trovata.')
   if (!isUuid(callId)) throw none
   await tx.$queryRaw`SELECT id FROM "HelpCall" WHERE id = ${callId}::uuid FOR UPDATE`
   const row = await tx.helpCall.findUnique({ where: { id: callId }, select: CALL_SELECT })
@@ -265,7 +265,7 @@ export async function callWaitsAgainInCommand(tools: CommandTools, callId: strin
 
 async function placeOfCall(caller: CommandCaller, callId: string): Promise<Placed> {
   const row = isUuid(callId) ? await caller.withClient((db) => db.helpCall.findUnique({ where: { id: callId }, select: { siteId: true, type: { select: { code: true } }, station: { select: { companyId: true } } } })) : null
-  if (!row || row.type.code !== SAFETY_CODE) throw new NotFoundError('Call not found.')
+  if (!row || row.type.code !== SAFETY_CODE) throw new NotFoundError('Call not found.', 'Chiamata non trovata.')
   const place = { companyId: row.station.companyId, siteId: row.siteId }
   assertMay(officeOf(caller), SAFETY_INCIDENTS_VIEW, place, 'Call')
   assertMayWrite(officeOf(caller), SAFETY_INCIDENTS_MANAGE, place, 'The safety people say why there is no report.')

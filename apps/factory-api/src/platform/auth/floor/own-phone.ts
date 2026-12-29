@@ -21,7 +21,7 @@ const STAY_WORDS = 'Enter your PIN first: the phone then stays open until the sh
 export async function setStaySignedIn(auth: OfficeAuth, request: FastifyRequest, on: boolean): Promise<{ readonly staySignedIn: boolean }> {
   const session = floorSessionOf(request)
   const { device } = session
-  if (device.mode !== 'PHONE') throw new ConflictError('Only on your own phone. A tablet is shared: it signs out by itself.')
+  if (device.mode !== 'PHONE') throw new ConflictError('Only on your own phone. A tablet is shared: it signs out by itself.', 'Solo sul tuo telefono. Un tablet è di tutti: esce da solo.')
   if (device.staySignedIn === on) return { staySignedIn: on }
   // Whoever holds the phone may make it stricter; to keep it open for a whole shift says its person, by their PIN.
   if (on && !floorSteppedUp(session.pinVerifiedAt, auth.clock.now())) throw new OwnPhonePinError(STAY_WORDS)

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { ApiClient } from '../../../../lib/api/client'
-import { isApiError } from '../../../../lib/api/errors'
+import { isApiError, issueSaid } from '../../../../lib/api/errors'
 
 /**
  * B-TH-232 (threads plan TH-2, the office side of the wall in words; B-TH-032, WALL-G07, W16): a work order that also makes another
@@ -28,7 +28,7 @@ export function certificateRefusal(error: unknown): { key: string; lines: string
   if (!isApiError(error)) return { key: 'certificate.refused', lines: [] }
   const path = String(error.issues[0]?.path ?? '')
   const code = path.startsWith('held/') ? path.slice('held/'.length) : null
-  const lines = error.issues.map((issue) => issue.message ?? '').filter(Boolean)
+  const lines = error.issues.map(issueSaid).filter(Boolean)
   if (code && (CERTIFICATE_REFUSALS as readonly string[]).includes(code)) return { key: `certificate.held.${code}`, lines }
   if (error.kind === 'forbidden') return { key: 'certificate.held.noRight', lines: [] }
   return { key: 'certificate.refused', lines }

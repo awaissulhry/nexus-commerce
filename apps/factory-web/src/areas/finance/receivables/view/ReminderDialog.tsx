@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useMemo, useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Banner, Card, Field, KeyValue, SummaryTable } from '@nexus/ui/components'
 import { Button, Input, Pill, SegmentedControl, Tag } from '@nexus/ui/primitives'
 import { DetailModal, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
+import { useTypedForm } from '../../../../lib/typed-cell/use-typed-form'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { MAX_REMINDER_TEXT, type Reminder } from '../api'
@@ -90,19 +91,26 @@ export function ReminderDialog({
   const locale = useLocale()
   const reminder = state.value
   const [step, setStep] = useState<ReminderStep | null>(state.step ?? null)
-  const [subject, setSubject] = useState('')
-  const [body, setBody] = useState('')
-  const [language, setLanguage] = useState<'it' | 'en'>('it')
   const [reason, setReason] = useState('')
   const [callNote, setCallNote] = useState('')
   const [callFor, setCallFor] = useState<'approve' | 'send'>('approve')
 
-  useEffect(() => {
-    if (!reminder) return
-    setSubject(reminder.text?.subject ?? '')
-    setBody(reminder.text?.body ?? '')
-    setLanguage(reminder.language.startsWith('it') ? 'it' : 'en')
-  }, [reminder?.id, reminder?.version])
+  const read = useMemo(() => (reminder ? { subject: reminder.text?.subject ?? '', body: reminder.text?.body ?? '', language: reminder.language.startsWith('it') ? ('it' as const) : ('en' as const) } : null), [reminder])
+  // The letter half written stays when the reminder is read again (its day passed, somebody else touched it).
+  const form = useTypedForm<NonNullable<typeof read>>({
+    read,
+    of: `${reminder?.id ?? ''}:${step === 'edit'}`,
+    named: (field, says) => (field === 'language' ? [t('edit.language'), t(`language.${says.language}`)] : [t(`edit.${field}`), says[field]]),
+    onSave: async (typed) => {
+      if (!reminder || !read) return false
+      const languageChanged = typed.language !== read.language
+      const textChanged = typed.subject !== read.subject || typed.body !== read.body
+      const done = (await onEdit?.(reminder, languageChanged && !textChanged ? { language: typed.language } : { subject: typed.subject.trim(), body: typed.body.trim(), ...(languageChanged ? { language: typed.language } : {}) })) ?? false
+      if (done) setStep(null)
+      return done
+    },
+  })
+  const { subject, body, language } = form.draft ?? { subject: '', body: '', language: 'it' as const }
 
   const busyHeld = busy ? t('held.busy') : null
   const approveHeld = busyHeld ?? (!can.approve ? t('held.approve', { right: rightRef('receivables.reminders.approve') }) : reminder && !reminder.actions.approve ? t('held.notPrepared') : null)
@@ -410,23 +418,7 @@ export function ReminderDialog({
                 size="sm"
                 variant="primary"
                 heldReason={editHeld ?? (!subject.trim() || !body.trim() ? t('held.text') : null)}
-                onClick={async () => {
-                  const languageChanged = language !== (reminder.language.startsWith('it') ? 'it' : 'en')
-                  const textChanged = subject !== (reminder.text?.subject ?? '') || body !== (reminder.text?.body ?? '')
-                  if (
-                    await onEdit?.(
-                      reminder,
-                      languageChanged && !textChanged
-                        ? { language }
-                        : {
-                            subject: subject.trim(),
-                            body: body.trim(),
-                            ...(languageChanged ? { language } : {}),
-                          },
-                    )
-                  )
-                    setStep(null)
-                }}
+                onClick={form.save}
               >
                 {t('common.save')}
               </Button>
@@ -439,7 +431,7 @@ export function ReminderDialog({
                 size="sm"
                 ariaLabel={t('edit.language')}
                 value={language}
-                onChange={(value) => setLanguage(value as 'it' | 'en')}
+                onChange={(value) => form.setDraft((now) => ({ ...now, language: value as 'it' | 'en' }))}
                 options={[
                   { value: 'it', label: t('language.it') },
                   { value: 'en', label: t('language.en') },
@@ -447,10 +439,10 @@ export function ReminderDialog({
               />
             </Field>
             <Field label={t('edit.subject')} required>
-              <Input value={subject} maxLength={MAX_REMINDER_TEXT.subject} onChange={(event) => setSubject(event.target.value)} />
+              <Input value={subject} maxLength={MAX_REMINDER_TEXT.subject} onChange={(event) => form.setDraft((now) => ({ ...now, subject: event.target.value }))} />
             </Field>
             <Field label={t('edit.body')} required>
-              <Textarea value={body} rows={12} maxLength={MAX_REMINDER_TEXT.body} onChange={(event) => setBody(event.target.value)} />
+              <Textarea value={body} rows={12} maxLength={MAX_REMINDER_TEXT.body} onChange={(event) => form.setDraft((now) => ({ ...now, body: event.target.value }))} />
             </Field>
             {state.actionProblem && <Banner tone="danger" title={t(state.actionProblem)} />}
           </div>

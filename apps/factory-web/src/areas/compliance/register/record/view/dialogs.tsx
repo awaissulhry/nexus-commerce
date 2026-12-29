@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input, RadioCard, Select, Spinner } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
+import { useTypedForm } from '../../../../../lib/typed-cell/use-typed-form'
 import { useLocale, useScopedT, useT } from '../../../../../lib/i18n/provider'
 import { useStateOf } from '../../../../../lib/use-state-of'
 import { REGISTER_RISKS, type EntryDetail, type PartyOption, type RegisterRisk } from '../../api'
@@ -137,14 +138,11 @@ interface DialogProps<T> {
 
 function EditEventDialog({ open, model, onClose, onSave }: DialogProps<{ description: string; partyId: string | null }>) {
   const t = useT('register')
-  const [description, setDescription] = useState(model.entry.description)
-  const [partyId, setPartyId] = useState(model.entry.partyId ?? '')
-  useEffect(() => {
-    if (open) {
-      setDescription(model.entry.description)
-      setPartyId(model.entry.partyId ?? '')
-    }
-  }, [open, model.entry.description, model.entry.partyId])
+  const read = { description: model.entry.description, partyId: model.entry.partyId ?? '' }
+  const form = useTypedForm<typeof read>({ read, of: String(open), named: (field, says) => (field === 'description' ? [t('new.description'), says.description] : [t('new.reporter'), model.parties?.filter((party) => party.id === says.partyId).map((party) => party.tradeName ?? party.legalName)]), onSave: (typed) => onSave({ description: typed.description.trim(), partyId: typed.partyId || null }) })
+  const { description, partyId } = form.draft ?? read
+  const setDescription = (next: string) => form.setDraft((now) => ({ ...now, description: next }))
+  const setPartyId = (next: string) => form.setDraft((now) => ({ ...now, partyId: next }))
   const held = !description.trim() ? t('new.problem.description') : null
   return (
     <Frame
@@ -155,7 +153,7 @@ function EditEventDialog({ open, model, onClose, onSave }: DialogProps<{ descrip
       held={held}
       busy={model.busy}
       problem={model.problem}
-      onConfirm={() => onSave({ description: description.trim(), partyId: partyId || null })}
+      onConfirm={form.save}
       onClose={onClose}
     >
       <Field label={t('new.description')} required>
@@ -182,14 +180,11 @@ function EditEventDialog({ open, model, onClose, onSave }: DialogProps<{ descrip
 
 function AssessDialog({ open, model, onClose, onSave }: DialogProps<{ risk: RegisterRisk; investigation: string | null }>) {
   const t = useT('register')
-  const [risk, setRisk] = useState<RegisterRisk>(model.entry.risk)
-  const [investigation, setInvestigation] = useState(model.entry.investigation ?? '')
-  useEffect(() => {
-    if (open) {
-      setRisk(model.entry.risk)
-      setInvestigation(model.entry.investigation ?? '')
-    }
-  }, [open, model.entry.risk, model.entry.investigation])
+  const read = { risk: model.entry.risk as RegisterRisk, investigation: model.entry.investigation ?? '' }
+  const form = useTypedForm<typeof read>({ read, of: String(open), named: (field, says) => (field === 'risk' ? [t('new.risk'), t(`risk.${says.risk}`)] : [t('dialog.risk.investigation'), says.investigation]), onSave: (typed) => onSave({ risk: typed.risk, investigation: typed.investigation.trim() || null }) })
+  const { risk, investigation } = form.draft ?? read
+  const setRisk = (next: RegisterRisk) => form.setDraft((now) => ({ ...now, risk: next }))
+  const setInvestigation = (next: string) => form.setDraft((now) => ({ ...now, investigation: next }))
   return (
     <Frame
       open={open}
@@ -199,7 +194,7 @@ function AssessDialog({ open, model, onClose, onSave }: DialogProps<{ risk: Regi
       held={null}
       busy={model.busy}
       problem={model.problem}
-      onConfirm={() => onSave({ risk, investigation: investigation.trim() || null })}
+      onConfirm={form.save}
       onClose={onClose}
     >
       <fieldset className="fw-q-choices">
@@ -221,16 +216,12 @@ function AssessDialog({ open, model, onClose, onSave }: DialogProps<{ risk: Regi
 function ActionDialog({ open, model, onClose, onSave }: DialogProps<{ actionTaken: string; done: boolean; doneOn: string }>) {
   const t = useT('register')
   const locale = useLocale()
-  const [actionTaken, setActionTaken] = useState(model.entry.actionTaken ?? '')
-  const [done, setDone] = useState(false)
-  const [doneOn, setDoneOn] = useState(model.today)
-  useEffect(() => {
-    if (open) {
-      setActionTaken(model.entry.actionTaken ?? '')
-      setDone(false)
-      setDoneOn(model.today)
-    }
-  }, [open, model.entry.actionTaken, model.today])
+  const read = { actionTaken: model.entry.actionTaken ?? '', done: false, doneOn: model.today }
+  const form = useTypedForm<typeof read>({ read, of: String(open), named: (field, says) => (field === 'actionTaken' ? [t('dialog.action.text'), says.actionTaken] : [t(`dialog.action.${field}`), says[field]]), onSave: (typed) => onSave({ ...typed, actionTaken: typed.actionTaken.trim() }) })
+  const { actionTaken, done, doneOn } = form.draft ?? read
+  const setActionTaken = (next: string) => form.setDraft((now) => ({ ...now, actionTaken: next }))
+  const setDone = (next: boolean) => form.setDraft((now) => ({ ...now, done: next }))
+  const setDoneOn = (next: string) => form.setDraft((now) => ({ ...now, doneOn: next }))
   const held = !actionTaken.trim() ? t('dialog.action.needsText') : done && !doneOn ? t('dialog.action.needsDay') : null
   return (
     <Frame
@@ -241,7 +232,7 @@ function ActionDialog({ open, model, onClose, onSave }: DialogProps<{ actionTake
       held={held}
       busy={model.busy}
       problem={model.problem}
-      onConfirm={() => onSave({ actionTaken: actionTaken.trim(), done, doneOn })}
+      onConfirm={form.save}
       onClose={onClose}
     >
       <Field label={t('dialog.action.text')} required hint={t('dialog.action.textHint')}>

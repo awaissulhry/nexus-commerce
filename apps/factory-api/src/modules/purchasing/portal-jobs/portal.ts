@@ -170,7 +170,7 @@ const kitRoom = (line: { readonly id: string; readonly seq: number }, partyId: s
 /** POST /portal/jobs/:id/kit/photos: announce a photo of a kit line (PHOTO, the job's company, shared with the party). */
 export async function announcePhoto(request: FastifyRequest, orderId: string, body: PhotoUpload) {
   // B-W2b-160 (FV1:02): an upload from outside waits for the virus scanner in a live environment (GATE-SPEND).
-  assertOutsideUploadsOpen()
+  await assertOutsideUploadsOpen(request)
   const { session, order, line } = await photoLine(request, orderId, body.kitLineId)
   const problems = [
     ...(PHOTO_TYPES.includes(normaliseContentType(body.contentType)) ? [] : [{ path: 'body/contentType', message: 'A photo: JPEG, PNG, WebP or HEIC.' }]),

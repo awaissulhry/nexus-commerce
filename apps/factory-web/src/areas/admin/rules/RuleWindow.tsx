@@ -37,13 +37,13 @@ const PAGES: Readonly<Record<RulePage, LazyExoticComponent<Shown>>> = {
 /**
  * "Change…" of a rule: the card it is changed on today, alone, in a window (lib/one-card). The page's own container runs in it, so it saves,
  * asks for the code, warns and refuses as on its page. It waits until the address names the tab and the site the card needs (the pages
- * read them there). Something typed and not saved is said once before the window closes.
+ * read them there), and no `rule`: that word is the pages' own. Something typed and not saved is said once before the window closes.
  */
 export function RuleWindow({ row, siteId, currency, onClose }: { row: RuleRow; siteId: string | null; currency: string | null; onClose: () => void }) {
   const session = useOfficeSession()
   const params = useSearchParams()
   const { page: name, card, tab } = cardOf(row.id)
-  const here = (tab === undefined || params?.get('tab') === tab) && (siteId === null || params?.get('site') === siteId)
+  const here = (tab === undefined || params?.get('tab') === tab) && (siteId === null || params?.get('site') === siteId) && !params?.get('rule')
   // Once there, it stays: a page may write its own terms into the address while it is open.
   const [ready, setReady] = useState(here)
   useEffect(() => {

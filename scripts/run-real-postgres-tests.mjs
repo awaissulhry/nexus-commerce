@@ -46,6 +46,8 @@
  *   · `fba-automation/send-demand-postgres.vitest.test.ts` (FBA v3 FB-8) — the facts behind "how many pieces to send to Amazon".
  *   · `fulfillment/order-wait-race-postgres.vitest.test.ts` (Messages, 2026-12-24) — a wait that begins at the moment a label
  *     is bought: either the label is claimed or the parcel waits, never both.
+ *   · `messages/automation/send-alone-postgres.vitest.test.ts` (Messages, 2026-12-29) — an automatic message that goes by itself: two runners, many
+ *     workers, a sender that dies in the middle and a person who presses "Pause all": one order, one message, one call.
  *   · `messages/automation/messages-once-postgres.vitest.test.ts` (Messages, 2026-12-24) — two planners and two runners at
  *     once: one question per order, one draft, the daily limit; "Pause all" in the middle leaves nothing behind.
  *   · `pricing/sales/sale-race-postgres.vitest.test.ts` (Prices, 2026-12-25) — the clock and an Undo pressed by several at once: a
@@ -55,14 +57,18 @@
  *   · `supply/partner-mail-once-postgres.vitest.test.ts` (Buying, 2026-12-27) — one mail to a supplier: six presses, or a second one after
  *     no answer; "Approve and send" of an old window never sends numbers nobody saw.
  *   · `change-history/undo-once-postgres.vitest.test.ts` (Settings, 2026-12-25) — eight Undos of one stock step take it back once.
+ *   · `amazon-money-again-postgres.vitest.test.ts` (Insights, 2026-12-29) — old Amazon days read again by two at once: never two rows for one event.
  *   · `year-end/year-end-postgres.vitest.test.ts` (Stock › Valuation, 2026-12-29) — what is kept of a year is of one moment, and it is kept once.
  *   · `settings/company-postgres.vitest.test.ts` (Settings, 2026-12-25) — eight saves of one opened company form: one is saved.
+ *   · `settings/mail/mail-setup-postgres.vitest.test.ts` (Settings › Mail, 2026-12-29) — the mail service of a business, set up by several at
+ *     once: one row, one domain, one webhook, one yes; a new key never takes the yes of the old one.
  *   · `pim/family-moves-race-postgres.vitest.test.ts` (Products › Families, 2026-12-25) — five persons put sizes into five families at
  *     once and all are done; two who want the same size: one gets it, the other one reads why not.
  *   · `publish-plan/planned-publish-postgres.vitest.test.ts` (Publish on a day, 2026-12-28) — three servers that look at once, a server
  *     whose lease ended, a take-back or a move at the moment of the hand-over: one batch or none, never two.
  *   · `products-tabs/read-live-race-postgres.vitest.test.ts` (Products, 2026-12-28) — "Read from the shop" pressed by six at once is
  *     one change; what somebody types at that moment is never lost.
+ *   · `products-tabs/ai-facts-postgres.vitest.test.ts` (Products, 2026-12-29) — what the AI proposed and a person ticked, once, with its Undo
  *   · `products-tabs/copy-many-postgres.vitest.test.ts` and `copy-preset-postgres.vitest.test.ts` (Products, 2026-12-28) — a copy to
  *     another market, and a preset in a draft listing: two presses at once are one change, an Undo gives back only its own.
  *   · `products-tabs/save-preset-postgres.vitest.test.ts` (Products, 2026-12-28) — a listing saved as a preset: what is saved is what
@@ -334,7 +340,7 @@ const SUITES = flag('--suites') ? JSON.parse(flag('--suites')) : [
   { name: 'eBay seller grant fence (cross-record reconnects and fresh committed reads)', file: 'src/services/cx/ebay-identity-postgres.vitest.test.ts', expect: 10 },
   { name: 'credential maintenance races (rotation, backfill, rollback and shared-account isolation)', file: 'src/services/cx/credential-writers-postgres.vitest.test.ts', expect: 12 },
   { name: 'transactional eBay revocation and unresolved owner warnings', file: 'src/services/cx/revocation-postgres.vitest.test.ts', expect: 25 },
-  { name: 'durable webhook claims and retention', file: 'src/services/cx/ingress/claims.vitest.test.ts', expect: 24 },
+  { name: 'durable webhook claims and retention', file: 'src/services/cx/ingress/claims.vitest.test.ts', expect: 25 },
   { name: 'one owner per inbound row type (eBay leases × processing claims, retention archive)', file: 'src/services/cx/ingress/inbound-ownership-postgres.vitest.test.ts', expect: 13 },
   { name: 'redelivery identity and bounded inbound retention (binding, reconnects, payload expiry by UPDATE)', file: 'src/services/cx/ingress/inbound-redelivery-retention-postgres.vitest.test.ts', expect: 7 },
   { name: 'transactional event producers and duplicate consumers', file: 'src/services/event-durability.vitest.test.ts', expect: 5 },
@@ -354,8 +360,10 @@ const SUITES = flag('--suites') ? JSON.parse(flag('--suites')) : [
   { name: 'one mail to a supplier (six presses at once, a press after no answer; an old window never approves numbers nobody saw)', file: 'src/services/supply/partner-mail-once-postgres.vitest.test.ts', expect: 7 },
   { name: 'a stock step taken back once (eight Undos of one step at once, two steps of one product at once, pieces that are sold)', file: 'src/services/change-history/undo-once-postgres.vitest.test.ts', expect: 3 },
   { name: 'the company form saved once (eight saves of one opened form at once: one is saved, seven hear it)', file: 'src/services/settings/company-postgres.vitest.test.ts', expect: 1 },
+  { name: 'the mail service of a business, pressed by several at once (one row, one domain, one webhook whose secret is the kept one, one yes; a new key does not take the yes of the old one)', file: 'src/services/settings/mail/mail-setup-postgres.vitest.test.ts', expect: 4 },
   { name: 'read from the shop, several at once (six press the same ticks: one change, one Undo; four Undos: once; a value typed at the same moment is never lost; another business sees nothing of it)', file: 'src/services/products-tabs/read-live-race-postgres.vitest.test.ts', expect: 3 },
   { name: 'copy to other markets, one product and many (two people copy into one field: one is saved; an Undo runs once, gives back only its own and never empties a list somebody typed in; a size left out is not brought back; another business sees nothing of it)', file: 'src/services/products-tabs/copy-many-postgres.vitest.test.ts', expect: 14 },
+  { name: 'AI fills the facts (nothing is saved by asking; two people who choose a category or save one fact at once: one is saved; a kind goes only where none stands; Undo leaves what somebody chose since; no legal word, price or size; another business sees nothing of it)', file: 'src/services/products-tabs/ai-facts-postgres.vitest.test.ts', expect: 10 },
   { name: 'a listing preset fills the draft listing (two presses at once fill it once; what a person chose stays, before and after; a listing at the shop is never touched; Undo; another business sees nothing of it)', file: 'src/services/products-tabs/copy-preset-postgres.vitest.test.ts', expect: 8 },
   { name: 'a listing saved as a preset (the round trip: another product is filled with exactly what was saved, at Amazon and eBay; six saves of one name at once are one preset, six Undos take it back once; a preset somebody changed since stays; another business sees nothing of it)', file: 'src/services/products-tabs/save-preset-postgres.vitest.test.ts', expect: 7 },
   { name: 'family moves at the same moment (five moves into five families all go; one size wanted by two goes once)', file: 'src/services/pim/family-moves-race-postgres.vitest.test.ts', expect: 2 },
@@ -367,6 +375,7 @@ const SUITES = flag('--suites') ? JSON.parse(flag('--suites')) : [
   { name: 'another size, two at once (the last piece, one line changed by two people, a label or a parcel at the same moment, a channel read from before)', file: 'src/services/orders/change-size/change-size-race-postgres.vitest.test.ts', expect: 6 },
   { name: 'a parcel that waits against its label (the wait and the label claim lock the order: forty rounds at once, always exactly one of the two)', file: 'src/services/fulfillment/order-wait-race-postgres.vitest.test.ts', expect: 4 },
   { name: 'one automatic question per order (four planners and runners at once: one run, one wait, one draft; address or size, never both; the daily limit; Pause all in the middle)', file: 'src/services/messages/automation/messages-once-postgres.vitest.test.ts', expect: 4 },
+  { name: 'automatic messages that go by themselves (four runners and a crowd of workers: one order, one message, one call; a sender that dies in the middle is never followed by a second call; the limit of the day; "Pause all", Off, "Drafts first" and the switch of the channel in the middle; too many refusals pause once)', file: 'src/services/messages/automation/send-alone-postgres.vitest.test.ts', expect: 9 },
   { name: 'two Claude tools racing the page (update-shipment: a carrier change, a cancel and the undo refused while a label is bought, the page\'s rule the same; transfer-stock: units an order reserves before or under the write never move, the undo too; the page\'s POST /api/stock/transfer the same)', file: 'src/services/agents/tools/tool-races-postgres.vitest.test.ts', expect: 23 },
   { name: 'one PO line count per receipt (inbound A1: five shipments of one PO line received at once add up; a correction racing a receive ends at the sum)', file: 'src/services/supply/po-received-counter-concurrency.vitest.test.ts', expect: 2 },
   { name: 'held units released once (inbound A2: four releases racing over 5 held units book 3; a double click moves once; a receive racing a release adds up)', file: 'src/services/supply/qc-release-concurrency.vitest.test.ts', expect: 3 },
@@ -379,6 +388,7 @@ const SUITES = flag('--suites') ? JSON.parse(flag('--suites')) : [
   { name: 'the small reads of Replenishment (new SKUs, sales jumps, old reorder points, one rule tested on one SKU, a rule that is not saved tested on all of them: neither writes anything; another business never read)', file: 'src/services/replenishment/small-reads-postgres.vitest.test.ts', expect: 5 },
   { name: 'Replenishment › Plan (the weeks of a what-if add up to its totals, "If …" beside Cash flow writes nothing, the 12-month plan, one budget for each month saved once and never over a newer one, "Ask an admin" pressed by four at once is one notice, a what-if for a brand; two businesses)', file: 'src/services/replenishment/plan/plan-postgres.vitest.test.ts', expect: 9 },
   { name: 'FBA SKUs on the Amazon lane (ISR v2: a SKU sold out at Amazon with no Offer keeps its Amazon lane, a SKU never sold on FBA gets none, the send quantity sees the same SKUs, the first sweep after go-live sends nothing)', file: 'src/services/replenishment/fba-sku-postgres.vitest.test.ts', expect: 5 },
+  { name: 'the older days of Amazon\'s money, read again by two servers at once (one mark, each record once, a stored refund gets its fees once; beside the daily read; two businesses)', file: 'src/services/amazon-money-again-postgres.vitest.test.ts', expect: 2 },
   { name: 'the end of a year (everything that is kept is of one view of the database: a sale booked while Nexus reads is in none of it; two schedulers and a person at once keep the year once and write nothing over; two businesses)', file: 'src/services/year-end/year-end-postgres.vitest.test.ts', expect: 3 },
   { name: 'Slow movers (ISR v2: the cost is the product\'s cost price as on Overview, then its average cost, then the suggestion\'s; not known is never 0; the bucket and the days are applied before the limit)', file: 'src/services/replenishment/slow-movers-postgres.vitest.test.ts', expect: 5 },
   { name: 'supply.status_changed through the outbox (FBA v3 FB-4 + FB-4b: published once per level or next-page change, the last level read from SupplyStatusLast or the outbox, a silent first seed, this business only)', file: 'src/services/supply/supply-status-event-postgres.vitest.test.ts', expect: 7 },
@@ -394,6 +404,7 @@ const SUITES = flag('--suites') ? JSON.parse(flag('--suites')) : [
   { name: 'one active tracking upload per shipment and channel (Outbound T10b: the migration retires older active duplicates and keeps history; five uploads queued at once leave one active row; a dead row with an active sibling is refused ALREADY_QUEUED, two dead rows retried at once wake one)', file: 'src/services/fulfillment/tracking-one-active-postgres.vitest.test.ts', expect: 3 },
   { name: 'a cancel on eBay is asked once (six presses at the same moment make one call; no clear answer is never asked again; a clear no frees the order)', file: 'src/services/order-cancellation/ebay-cancel-race-postgres.vitest.test.ts', expect: 3 },
   { name: 'messages to buyers (one press or five leave one row; workers, ticks and Undo at once make one call to the channel or none; a crash is never sent again; one incoming message read by five readers is one; one chat per order)', file: 'src/services/messages/messages-send-race-postgres.vitest.test.ts', expect: 7 },
+  { name: 'chats of Instagram, Messenger and WhatsApp (three readers of one Page at once leave every message once; an answer that comes back while it leaves is one; the same WhatsApp delivery five times is one)', file: 'src/services/messages/messages-meta-race-postgres.vitest.test.ts', expect: 3 },
   { name: 'pick batch create race (Outbound B1: five creates of the same shipments leave one batch; overlapping creates give a shipment to one batch and the loser takes nothing; creates of different shipments get distinct codes)', file: 'src/services/fulfillment/pick-batch-race-postgres.vitest.test.ts', expect: 3 },
   { name: 'an order line is taken once (re-reads, oversold lines, surplus holds and splits, reconcile, races; Amazon FBM, Shopify, MCF; an owed FBM order taken by the reconcile alone, and its one shortfall alert; K1: holds know their side, MCF touches only its own holds, an import take counts in the cap; K2: every Amazon FBM shipped read takes open warehouse holds, once)', file: 'src/services/order-stock-once-postgres.vitest.test.ts', expect: 33 },
   { name: 'one stock model across channels (crash heal, multi-line totals, cancellation after shipment, races)', file: 'src/services/stock-model-postgres.vitest.test.ts', expect: 51 },

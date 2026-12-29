@@ -3,6 +3,7 @@ import { words, type Words } from '../../model'
 import type { Loaded, ReceiveDraft } from '../record-model'
 import type { AcceptBody, DeclineBody, DeclineReason, ForWorkshop, JobLinkBody, KitBody, ProgressBody, ReceivePrefill, ReturnBody, WorkshopAnswer, WorkshopJob } from './api'
 import { sized } from '../../../../../lib/size'
+import { quantityInField, readQuantity, twoWaysPhrase } from '../../../../../lib/typed-quantity'
 
 /**
  * What the workshop said, on the subcontract order's Kit tab (B-W2b-176; design purchasing.subcontracting › Kit "received by
@@ -68,8 +69,9 @@ export interface WorkshopActions {
 
 const ENDED = new Set(['BACK', 'CLOSED', 'CANCELLED'])
 const isWhole = (text: string): boolean => /^\d{1,6}$/.test(text.trim())
-const isQuantity = (text: string): boolean => /^\d{1,14}([.,]\d{1,4})?$/.test(text.trim())
-const decimal = (text: string): string => text.trim().replace(',', '.')
+/** A typed quantity as the API reads it; '': none, or one that could be two. */
+const decimal = (text: string): string => readQuantity(text) ?? ''
+const isQuantity = (text: string): boolean => decimal(text) !== ''
 const blank = (text: string): boolean => text.trim() === ''
 const trimmedOrNot = <K extends string>(key: K, text: string): Partial<Record<K, string>> => (blank(text) ? {} : ({ [key]: text.trim() } as Record<K, string>))
 
@@ -203,7 +205,7 @@ export function dialogHeld(dialog: WorkshopDialog, answer: WorkshopAnswer, today
       if (dialog.all) return Object.keys(dialog.lines).length === 0 ? words('held.kitNone') : null
       for (const line of sentLines(job).filter((entry) => entry.check === null)) {
         const draft = dialog.lines[line.id]
-        if (!draft || !isQuantity(draft.quantity)) return words('kit.held.count', { line: line.seq })
+        if (!draft || !isQuantity(draft.quantity)) return twoWaysPhrase(draft?.quantity ?? '') ?? words('kit.held.count', { line: line.seq })
         const counted = Number(decimal(draft.quantity))
         if (counted > Number(line.quantity)) return words('kit.held.more', { line: line.seq, sent: plain(line.quantity) })
         if (counted < Number(line.quantity) && blank(draft.note)) return words('kit.held.note', { line: line.seq })
@@ -247,7 +249,7 @@ export function dialogHeld(dialog: WorkshopDialog, answer: WorkshopAnswer, today
       for (const [kitLineId, text] of Object.entries(dialog.material)) {
         if (blank(text)) continue
         const line = job.kit.lines.find((entry) => entry.id === kitLineId)
-        if (!isQuantity(text) || Number(decimal(text)) <= 0) return words('returns.held.material', { line: line?.seq ?? 0 })
+        if (!isQuantity(text) || Number(decimal(text)) <= 0) return twoWaysPhrase(text) ?? words('returns.held.material', { line: line?.seq ?? 0 })
         if (line && Number(decimal(text)) > Number(line.quantity)) return words('returns.held.materialMore', { line: line.seq, sent: plain(line.quantity) })
       }
       if (!isWhole(dialog.parcels) || Number(dialog.parcels) < 1 || Number(dialog.parcels) > 9999) return words('returns.held.parcels')
@@ -337,7 +339,7 @@ export function writeProblem(error: unknown): Words {
     if (has('ddt')) return words('refused.ddt')
     return words('problem.invalid')
   }
-  if (error.kind === 'conflict') return error.code === 'stale_version' || /version|changed/i.test(error.message) ? words('problem.changed') : words('problem.state')
+  if (error.kind === 'conflict') return error.code === 'stale_version' || /version|changed/i.test(error.english) ? words('problem.changed') : words('problem.state')
   if (error.kind === 'forbidden' || error.kind === 'step_up') return words('problem.forbidden')
   if (error.kind === 'unavailable') return words('problem.offline')
   if (error.kind === 'rate_limited') return words('problem.slowDown')
@@ -377,7 +379,7 @@ export function receiveDraftFrom(base: ReceiveDraft, prefill: ReceivePrefill): R
       scrapped: String(line.scrapped),
       reason: line.reason ?? '',
     })),
-    returns: Object.fromEntries(prefill.returns.map((row) => [returnKey(row), { quantity: plain(row.quantity), toLocationId: '' }])),
+    returns: Object.fromEntries(prefill.returns.map((row) => [returnKey(row), { quantity: quantityInField(row.quantity, 'en'), toLocationId: '' }])),
     note: prefill.note ?? base.note,
     returnNoticeId: prefill.returnNoticeId,
   }

@@ -91,7 +91,7 @@ export function SiteAddressWindow({
           draft={draft}
           second
           focus
-          hint={filled ? t('org.field.line1Filled') : undefined}
+          hint={filled ? t('org.field.line1Same') : undefined}
           problem={(field) => (tried && problems[field] ? t(problems[field]!) : undefined)}
           onChange={(change) => {
             setDraft({ ...draft, ...change })

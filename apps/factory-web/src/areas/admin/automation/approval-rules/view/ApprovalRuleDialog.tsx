@@ -1,11 +1,12 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { FlaskConical } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Select, Skeleton } from '@nexus/ui/primitives'
 import { RuleBuilder, ruleHeldReason } from '@nexus/ui/patterns/RuleBuilder/index'
 import { Modal, useDsWords } from '../../../../../lib/i18n/ds-parts'
+import { useTypedForm } from '../../../../../lib/typed-cell/use-typed-form'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { recordAddress } from '../../../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../../../shell/nav/office-nav'
@@ -20,6 +21,12 @@ export interface ApprovalRuleDialogActions {
   /** Test the draft against the kind's latest records. */
   onTestRule?: (draft: { kind: string; companyId: string | null; condition: ConditionBody; approver?: { roleId: string } | { userId: string } }) => void
   onRetryKinds?: () => void
+}
+
+/** The rows of a condition by what they ask, never by the ids the builder gives them. */
+const sameCondition = (one: RuleDraft['condition'], other: RuleDraft['condition']): boolean => {
+  const words = (condition: RuleDraft['condition']) => JSON.stringify([condition.combinator, condition.rows.map((row) => [row.field, row.operator, row.value])])
+  return words(one) === words(other)
 }
 
 /**
@@ -37,11 +44,35 @@ export function ApprovalRuleDialog({ model, actions, onClose }: { model: Approva
   const dialog = model.dialog!
   const rule = dialog.rule
   // B-W2b-382 (XF7:06): a new rule starts with the kind its page opened it for.
-  const [draft, setDraft] = useState<RuleDraft>(() => startDraft(dialog, model.companies))
-  useEffect(() => {
-    if (dialog.draft) setDraft(dialog.draft)
-  }, [dialog.draft])
   const kinds = model.kinds.status === 'ready' ? model.kinds.data.kinds : []
+  const wordOf = (kind: string): string => {
+    const known = kinds.find((entry) => entry.kind === kind)
+    return known ? said(known.label, locale) : t('rules.aRequest')
+  }
+  /** A new rule starts from this, once. */
+  const [fresh] = useState<RuleDraft>(() => startDraft(dialog, model.companies))
+  const read = useMemo(() => (rule ? startDraft({ ...dialog, draft: undefined }, model.companies) : fresh), [rule, fresh])
+  // An amount from which somebody is asked is money: another person's change of the rule is said before it is written over, and nothing typed is lost.
+  const form = useTypedForm<RuleDraft>({
+    read,
+    seed: dialog.draft,
+    of: rule?.id ?? 'new',
+    same: (field, one, other) => (field === 'condition' ? sameCondition(one.condition, other.condition) : JSON.stringify(one[field]) === JSON.stringify(other[field])),
+    named: (field, says): readonly [string, unknown] => {
+      if (field === 'condition') return [t('rules.dialog.when', { kind: rule ? wordOf(rule.kind).toLocaleLowerCase(locale) : '' }), says.condition.rows.map((row) => String(row.value ?? ''))]
+      if (field === 'approver') return [t('rules.dialog.approver'), rule ? approverName(rule.approver, locale) : says.approver?.name]
+      if (field === 'meaning') return [t('rules.dialog.meaning'), says.meaning && t(`meaning.${says.meaning}`)]
+      if (field === 'companyId') return [t('rules.dialog.company'), model.companies.find((entry) => entry.id === says.companyId)?.name]
+      return [t(`rules.dialog.${field}`), says[field]]
+    },
+    onSave: async (typed) => {
+      const done = (await actions?.onSaveRule?.(typed)) ?? false
+      if (done) onClose()
+      return done
+    },
+  })
+  const { setDraft } = form
+  const draft = form.draft ?? read
   const kind = kinds.find((entry) => entry.kind === draft.kind) ?? null
   // B-OP-010: a new rule picks only a kind that still takes rules; a rule kept of a retired kind reads, never edits.
   const choices = rule ? kinds : offeredKinds(kinds)
@@ -57,7 +88,7 @@ export function ApprovalRuleDialog({ model, actions, onClose }: { model: Approva
 
   const save = () => {
     if (held) return
-    void actions?.onSaveRule?.(draft).then((done) => done && onClose())
+    form.save()
   }
   const runTest = () => {
     if (!draft.kind || builderHeld || model.offline) return

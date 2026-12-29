@@ -142,6 +142,8 @@
     "code": "Use 1 to 20 capital letters, digits or hyphens.",
     "codeTaken": "This code is already used. Pick another.",
     "vat": "Expected a VAT number with its country, such as IT12345678901.",
+    "vatDigit": "The last digit does not fit the others. Compare the number with your visura.",
+    "fiscalCode": "A company has 11 digits, and the last one fits the others. Compare it with your visura.",
     "country": "Expected a 2-letter country code, such as IT.",
     "email": "Expected an e-mail address.",
     "amount": "Expected an amount such as 10000.00.",
@@ -310,6 +312,8 @@
       "OFFICE": "Office"
     },
     "issue": {
+      "vatNumberWrong": "VAT number: a digit is wrong",
+      "fiscalCodeWrong": "Codice fiscale: a character is wrong",
       "rea": "Register entry (REA: office and number)",
       "fiscalCode": "Codice fiscale",
       "legalName": "Legal name",
@@ -330,7 +334,7 @@
       "country": "Country",
       "company": "Company",
       "line1Why": "The company has no address yet. The garment label, the transport paper and the invoice ask for it.",
-      "line1Filled": "Filled in from the company. Change it if the plant is somewhere else.",
+      "line1Same": "The company’s address. If the site stands somewhere else, type its own.",
       "line1For": "Orders to suppliers print it: that is where the goods arrive.",
       "siteName": "Name",
       "kind": "Kind",
@@ -434,8 +438,14 @@
     },
     "country": {
       "ask": {
-        "OUT": { "title": "{name} is no Italian company?", "body": "From now on: no Italian VAT and no e-invoice. Its invoices are made by the rules for companies outside Italy." },
-        "IN": { "title": "{name} is an Italian company?", "body": "From now on: Italian VAT, a tax regime and the e-invoice. Its invoices are made by the Italian rules." },
+        "OUT": {
+          "title": "{name} is no Italian company?",
+          "body": "From now on: no Italian VAT and no e-invoice. Its invoices are made by the rules for companies outside Italy."
+        },
+        "IN": {
+          "title": "{name} is an Italian company?",
+          "body": "From now on: Italian VAT, a tax regime and the e-invoice. Its invoices are made by the Italian rules."
+        },
         "yes": "Yes, change the country"
       },
       "stop": {
@@ -489,6 +499,12 @@
     },
     "structure": {
       "empty": "This site has no line and no station yet",
+      "none": {
+        "WAREHOUSE": "A warehouse is made of places, not of lines",
+        "OFFICE": "An office needs no lines"
+      },
+      "places": "Racks, zones and shelves: there the app says where the goods are.",
+      "toPlaces": "Make the places…",
       "emptyCentres": "The app can make the usual work centres for you, or you add them by hand.",
       "fill": "Fill in the usual things…",
       "hint": "Tablets, people and alerts are bound to these stations.",

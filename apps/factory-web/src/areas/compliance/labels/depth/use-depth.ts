@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { isApiError } from '../../../../lib/api/errors'
+import { isApiError, issueSaid } from '../../../../lib/api/errors'
 import type { ApiClient } from '../../../../lib/api/client'
 import { pictureAddress } from '../../../../lib/proofs/address'
 import { failedRead, problemKey, reading, ready, type Notice, type Read } from '../../../quality/_shared/model'
@@ -44,7 +44,7 @@ function openLater(): { go: (url: string) => void; fail: () => void } {
 /** A refusal in our words (a key of compliance-labels-depth) with the API's sentences kept as data. */
 function refusal(error: unknown, fallback: string): { key: string; lines?: readonly string[] } {
   if (!isApiError(error)) return { key: fallback }
-  const lines = error.issues.map((issue) => issue.message ?? '').filter(Boolean)
+  const lines = error.issues.map(issueSaid).filter(Boolean)
   if (error.kind === 'conflict') return { key: 'problem.conflict', lines }
   if (error.kind === 'invalid') return { key: 'problem.invalid', lines }
   if (error.kind === 'forbidden') return { key: 'problem.forbidden' }

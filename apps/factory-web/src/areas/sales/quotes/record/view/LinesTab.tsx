@@ -7,16 +7,17 @@ import { Banner, Card, EmptyState, Field, KeyValue, Menu, RecordLayout, SummaryT
 import { SizeGridEditor, SizeGridView, type SizeGridIssue } from '@nexus/ui/grid/size-grid/index'
 import { Button, Checkbox, InfoTip, Input, Pill, RadioCard, Spinner, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
+import { TypedInput } from '../../../../../lib/typed-cell/TypedInput'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { QuoteDetail, QuoteLine, StyleDetail } from '../../api'
-import { certificateIssues, customerSeesOf, customerSeesWords, gridShapeOf, gridValueOf, isEditable, listPriceState, marginTone, money, offListPct, percent, styleBlocks, styleTags, unitPrice, unitsOf, type NextStepView, type StyleBlock } from '../../model'
+import { certificateIssues, customerSeesOf, customerSeesWords, gridShapeOf, gridValueOf, isEditable, listPriceState, marginTone, mayWriteCost, money, offListPct, onlyCostAsks, percent, ruleWord, styleBlocks, styleTags, unitPrice, unitsOf, type NextStepView, type StyleBlock } from '../../model'
 import type { QuoteRecordActions, QuoteRecordViewModel } from '../record-model'
 import { sizeGridWords } from './grid-copy'
 import { lineOfColour } from '../lines/key'
 import type { QuoteDepthSlots } from '../lines-depth/slots'
-import { needsApprovalKey } from '../../model' // B-CP-012
+import { needsApprovalKey, parsePrice } from '../../model' // B-CP-012
 import { requestWithdrawnOf } from '../../model' // owr-b-22a (22a.5)
 import { sized } from '../../../../../lib/size'
 
@@ -226,21 +227,16 @@ function StyleBlockCard({ block, quote, model, actions, editable, depthItems = [
         line ? String(line.quantity) : '0',
         model.grains.price ? (
           editable ? (
-            <Input
-              key={`p-${line?.unitPrice ?? typedPrice ?? ''}`}
+            <TypedInput
+              of={`${key}:price`}
               size="sm"
               fieldClassName="fw-quo-price"
               inputMode="decimal"
-              aria-label={t('lines.priceOf', { colour: colour.label })}
-              defaultValue={typedPrice ?? line?.unitPrice ?? ''}
+              what={t('lines.priceOf', { colour: colour.label })}
+              says={typedPrice ?? line?.unitPrice ?? ''}
               placeholder={t('lines.pricePlaceholder')}
-              onBlur={(event) => {
-                const next = event.target.value
-                if (next !== (typedPrice ?? line?.unitPrice ?? '')) actions?.onPrice?.(block.styleId, colour.key, next)
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') (event.target as HTMLInputElement).blur()
-              }}
+              plain={(text) => parsePrice(text) ?? text.trim()}
+              onWrite={async (text) => (await actions?.onPrice?.(block.styleId, colour.key, text)) ?? true}
             />
           ) : (
             unitPrice(line?.unitPrice, currency, locale)
@@ -251,7 +247,7 @@ function StyleBlockCard({ block, quote, model, actions, editable, depthItems = [
         // B-W2a-49: the customer's list price for this colour line, and how far the offered price is from it.
         model.grains.price ? <ListPriceCell key="l" line={line} currency={currency} editable={editable} onUseList={(lineId) => actions?.onUseListPrice?.(lineId)} /> : '—',
         model.grains.price ? money(line?.netAmount, currency, locale) : '—',
-        ...(model.grains.cost ? [line ? (line.costComplete ? unitPrice(line.unitCost, currency, locale) : t('lines.costMissing')) : '—'] : []),
+        ...(model.grains.cost ? [line ? <CostCell key="cost" line={line} currency={currency} may={mayWriteCost(quote, model.can, model.grains)} onOpen={() => actions?.onCostWindow?.(true)} /> : '—'] : []),
         ...(model.grains.margin
           ? [
               line && line.marginPct !== undefined ? (
@@ -350,7 +346,9 @@ export function SummaryRail({ quote, model, actions, step }: { quote: QuoteDetai
   const currency = current.currency
   const tone = marginTone(current.marginPct, current.marginFloorPct)
   const broken = quote.approval.rules.filter((rule) => rule.broken)
-  const reasons = broken.map((rule) => t(`reason.${rule.reason}`)).join(' · ') // B-CP-012
+  const reasons = broken.map((rule) => t(ruleWord(rule))).join(' · ') // B-CP-012
+  // Only the cost is missing, and this person may write it: that is the next step, not a question to somebody else.
+  const costFirst = step.step === 'askApproval' && onlyCostAsks(quote) && mayWriteCost(quote, model.can, model.grains)
   const items = [
     { label: t('summary.lines'), value: t('summary.linesValue', { lines: quote.lines.length, units: unitsOf(quote.lines) }) },
     ...(model.grains.price
@@ -394,7 +392,12 @@ export function SummaryRail({ quote, model, actions, step }: { quote: QuoteDetai
         </p>
         {current.validUntil && <p className="fw-quo-hint">{t('summary.validUntil', { date: new Intl.DateTimeFormat(INTL_LOCALE[locale], { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${current.validUntil}T00:00:00Z`)) })}</p>}
         <QuoteTrail quote={quote} model={model} />
-        {shortcut && (
+        {costFirst && (
+          <Button size="sm" variant="primary" onClick={() => actions?.onCostWindow?.(true)}>
+            {t('lines.costWrite')}
+          </Button>
+        )}
+        {shortcut && !costFirst && (
           <Button
             size="sm"
             variant="primary"
@@ -460,6 +463,25 @@ function QuoteTrail({ quote, model }: { quote: QuoteDetail; model: QuoteRecordVi
   )
 }
 // ---- end owr-b-22a
+
+/** What a piece costs: known, written by hand, or not yet — then who sets the costs writes it from here. */
+function CostCell({ line, currency, may, onOpen }: { line: QuoteLine; currency: string; may: boolean; onOpen: () => void }) {
+  const t = useT('sales')
+  const locale = useLocale()
+  if (line.costComplete && !line.costByHand) return <>{unitPrice(line.unitCost, currency, locale)}</>
+  return (
+    <span className="fw-quo-cell">
+      {line.costComplete ? unitPrice(line.unitCost, currency, locale) : may ? null : t('lines.costMissing')}
+      {may ? (
+        <Button size="sm" variant={line.costComplete ? 'quiet' : 'secondary'} onClick={onOpen}>
+          {t(line.costComplete ? 'lines.costByHandChange' : 'lines.costWrite')}
+        </Button>
+      ) : line.costComplete ? (
+        <span className="fw-quo-hint">{t('lines.costByHand')}</span>
+      ) : null}
+    </span>
+  )
+}
 
 /** A colour line's list price (B-W2a-49, from the customer's price list) and its distance from the offered price. */
 function ListPriceCell({ line, currency, editable, onUseList }: { line: QuoteLine | undefined; currency: string; editable: boolean; onUseList: (lineId: string) => void }) {

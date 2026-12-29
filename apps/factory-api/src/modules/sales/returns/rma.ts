@@ -20,6 +20,7 @@ import {
   type ReturnStatus,
 } from '@nexus/factory-domain/sales/returns/rules'
 import type { RowWish } from '@nexus/factory-domain/sales/portal-returns/rules'
+import { canNumber } from '../../../platform/numbering/first-use'
 import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -416,10 +417,10 @@ export async function previewReturn(caller: CommandCaller, body: CreateBody) {
   return caller.withClient(async (client) => {
     const now = serverClock.now()
     const { plan, problems, aboveSold } = await planReturn(client, context, body, now)
-    const number = await client.numberSeries.findFirst({ where: { companyId: body.companyId, kind: 'RETURN', status: 'ACTIVE' }, select: { id: true } })
+    const numbered = await canNumber(client, body.companyId, 'RETURN')
     return {
-      ok: plan !== null && aboveSold.length === 0 && number !== null,
-      problems: [...problems, ...aboveSold, ...(number ? [] : [{ path: 'company/numbering', message: 'The company has no active RETURN number series: an administrator adds one under Numbering.' }])],
+      ok: plan !== null && aboveSold.length === 0 && numbered,
+      problems: [...problems, ...aboveSold, ...(numbered ? [] : [{ path: 'company/numbering', message: 'The company has no active RETURN number series: an administrator adds one under Numbering.' }])],
       warnings: plan?.warnings ?? [],
       goodsDueBy: plan?.goodsDueBy ?? null,
       siteId: plan?.siteId ?? null,

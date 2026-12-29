@@ -8,7 +8,7 @@ import { GRAINS } from '@nexus/factory-domain/auth/grains/grains'
  * in words. Never a secret, a token, a money figure or a worker's name.
  */
 
-export const STATUS_PARTS = ['api', 'database', 'jobs', 'scheduled', 'files', 'backups', 'drill'] as const
+export const STATUS_PARTS = ['api', 'database', 'jobs', 'scheduled', 'files', 'space', 'backups', 'drill'] as const
 export const STATUS_STATES = ['ok', 'warning', 'failing', 'needs', 'unknown'] as const
 export const PROTECTION_FACTS = ['inTransit', 'atRest', 'secrets', 'bank', 'headers', 'virusScan'] as const
 export const PROTECTION_STATES = ['on', 'off', 'provider', 'partly'] as const
@@ -26,6 +26,8 @@ export const statusLine = output({
   at: z.string().nullable(),
   /** Days (since the last drill; left until the next, negative when overdue). */
   days: z.number().int().nullable(),
+  /** The whole of which `count` is a part (the disk's GB). */
+  of: z.number().int().nullable(),
   /** A mode the line names (the file store's: FAKE, SANDBOX, LIVE). */
   mode: z.string().nullable(),
 })
@@ -182,7 +184,7 @@ export const recordDrillContract = defineContract({
 
 // ---- All settings › Needs attention --------------------------------------------------------------------------------
 
-export const ATTENTION_KINDS = ['integrationFailing', 'mailDomain', 'tabletUnseen', 'drill', 'jobsFailed', 'twoFactorMissing', 'moneyFurther'] as const
+export const ATTENTION_KINDS = ['integrationFailing', 'mailDomain', 'tabletUnseen', 'drill', 'jobsFailed', 'diskFull', 'twoFactorMissing', 'moneyFurther'] as const
 
 export const attentionContract = defineContract({
   response: {

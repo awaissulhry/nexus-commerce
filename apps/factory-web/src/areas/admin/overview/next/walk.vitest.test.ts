@@ -53,6 +53,21 @@ describe('the next point', () => {
     expect(nextAfter(lists(others, [], road(point('product', 'done')).map((each) => ({ ...each, state: 'done' as const }))), at('print'))).toEqual({ kind: 'point', id: 'company', href: '/c' })
   })
 
+  it('after the first print the basket waits for hands: the person, then the tablet, then the team, before the papers of the company', () => {
+    const road = ['site', 'fill', 'product', 'firstOrder', 'print'].map((id) => point(id as PointId, 'done'))
+    const order = [point('company', 'open', '/c')]
+    const floor = (people: PointState, device: PointState, team: PointState) => [point('places', 'open', '/pl'), point('device', device, '/d'), point('people', people, '/w'), point('team', team, '/t')]
+    const after = (id: PointId, ...states: [PointState, PointState, PointState]) => nextAfter(lists(order, floor(...states), road), at(id))
+    expect(after('print', 'open', 'open', 'open')).toMatchObject({ id: 'people', href: '/w' })
+    expect(after('people', 'done', 'open', 'open')).toMatchObject({ id: 'device' })
+    expect(after('device', 'done', 'done', 'open')).toMatchObject({ id: 'team' })
+    // Somebody can work now: the rest in its order.
+    expect(after('team', 'done', 'done', 'done')).toMatchObject({ id: 'company' })
+    // Who may not give a badge is led to what they can do; before the print the road goes first.
+    expect(nextAfter(lists(order, [point('people', 'open')], road), at('print'))).toMatchObject({ id: 'company' })
+    expect(nextAfter(lists([point('price', 'done'), ...order], floor('open', 'open', 'open'), [point('site', 'done'), point('print', 'open', '/pr')]), at('price'))).toMatchObject({ id: 'print' })
+  })
+
   it('on the page of the new order itself no line leads to it; another part of the same page is another place', () => {
     const order = { id: 'firstOrder' as const, href: '/w/A/sales/orders/new?draft=o1&tab=lines' }
     expect(isHere(order, { pathname: '/w/A/sales/orders/new', search: '' })).toBe(true)

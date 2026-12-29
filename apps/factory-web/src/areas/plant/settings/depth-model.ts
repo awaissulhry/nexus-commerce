@@ -452,7 +452,7 @@ export function depthProblemOf(error: unknown): DepthProblem {
   }
   switch (error.kind) {
     case 'conflict': {
-      const said = `${error.message ?? ''} ${error.issues.map((issue) => issue.message ?? '').join(' ')}`
+      const said = `${error.english} ${error.issues.map((issue) => issue.message ?? '').join(' ')}`
       return { key: /at most/i.test(said) ? 'problem.tooManyRules' : 'problem.staleSettings', unknown: false }
     }
     case 'invalid': {

@@ -647,6 +647,63 @@ describe('a person hurt is never answered by an old call, and never silent while
     expect((await openNotices()).map((row) => row.recordId)).toEqual([today.id])
   })
 
+  it('each person of the office reads what the call is about in their own language; solved, it leaves the bell; the notice of a person hurt stays until it is read', async () => {
+    const [words] = await admin<{ it: string; en: string }>(`SELECT "labelIt" AS it, "labelEn" AS en FROM "ReasonCode" WHERE list = 'HELP_CALL' AND code = 'MACHINE'`)
+    const was = await admin<{ id: string; locale: string }>('SELECT id, locale FROM "User" WHERE id = ANY($1::uuid[])', [[A.actor, A.member]])
+    const speaks = (id: string, locale: string) => replica('UPDATE "User" SET locale = $2 WHERE id = $1', [id, locale])
+    await speaks(A.actor, 'it')
+    await speaks(A.member, 'en')
+    const notices = (callId: string) => admin<{ userId: string; title: string; done: boolean; read: boolean }>(`SELECT "userId", params->>'title' AS title, "doneAt" IS NOT NULL AS done, "readAt" IS NOT NULL AS read FROM "Notification" WHERE "recordType" = 'HelpCall' AND "recordId" = $1`, [callId])
+    try {
+      expect(words!.it).not.toBe(words!.en)
+      const machine = await send('tablet', 'MACHINE')
+      await bellsOf(machine.id)
+      const titles = Object.fromEntries((await notices(machine.id)).map((row) => [row.userId, row.title]))
+      expect(titles[A.actor]!.startsWith(words!.it)).toBe(true)
+      expect(titles[A.member]!.startsWith(words!.en)).toBe(true)
+      // Somebody comes: the call still waits in the bell. Solved: for nobody any more.
+      await ok('manager', 'POST', `/production/calls/${machine.id}/on-the-way`, {})
+      await officeReads(machine.id, ['help_call.answered'])
+      expect((await notices(machine.id)).every((row) => !row.done)).toBe(true)
+      await ok('manager', 'POST', `/production/calls/${machine.id}/solve`, { resolutionCode: 'FIXED' })
+      await officeReads(machine.id, ['help_call.answered'])
+      expect((await notices(machine.id)).every((row) => row.done && row.read)).toBe(true)
+      // The press that ends the alarm of a person hurt is no end of the matter: who was away reads it.
+      const hurt = await send('caller', SAFETY_CODE)
+      await bellsOf(hurt.id)
+      await ok('manager', 'POST', `/production/calls/${hurt.id}/solve`, { resolutionCode: 'FIXED' })
+      await officeReads(hurt.id, ['help_call.answered'])
+      const left = await notices(hurt.id)
+      expect(left.length).toBeGreaterThan(0)
+      expect(left.every((row) => !row.done && !row.read)).toBe(true)
+    } finally {
+      for (const row of was) await speaks(row.id, row.locale)
+    }
+  })
+
+  it('"Solved" pressed by mistake and taken back: the call waits again, and stands in the bell of everybody who had it, once, whenever the office\'s worker runs', async () => {
+    const notices = (callId: string) => admin<{ userId: string; done: boolean; read: boolean; title: string }>(`SELECT "userId", "doneAt" IS NOT NULL AS done, "readAt" IS NOT NULL AS read, params->>'title' AS title FROM "Notification" WHERE "recordType" = 'HelpCall' AND "recordId" = $1`, [callId])
+    const waiting = async (callId: string) => (await notices(callId)).filter((row) => !row.done && !row.read).map((row) => row.userId).sort()
+    for (const quick of [false, true]) {
+      const sent = await send('tablet', 'MACHINE')
+      const had = (await bellsOf(sent.id)).sort()
+      expect(had).toContain(A.actor)
+      await ok('manager', 'POST', `/production/calls/${sent.id}/solve`, { resolutionCode: 'FIXED' })
+      if (!quick) {
+        await officeReads(sent.id, ['help_call.answered'])
+        expect(await waiting(sent.id)).toEqual([])
+      }
+      await ok('manager', 'POST', `/production/now/calls/${sent.id}/reopen`, {})
+      // Taken back before the worker ran: it reads both, in one order or the other.
+      for (const types of quick ? [['help_call.changed'], ['help_call.answered']] : [['help_call.changed']]) await officeReads(sent.id, types)
+      expect(await waiting(sent.id), quick ? 'quick' : 'later').toEqual(had)
+      // And solved for good.
+      await ok('manager', 'POST', `/production/calls/${sent.id}/solve`, { resolutionCode: 'FIXED' })
+      await officeReads(sent.id, ['help_call.answered'])
+      expect(await waiting(sent.id)).toEqual([])
+    }
+  })
+
   it('somebody waits with them for the ambulance: the call is not old after half an hour, and a press rings it, never "not closed by anybody"', async () => {
     const sent = await send('caller', SAFETY_CODE)
     await ok('line', 'POST', `/production/calls/${sent.id}/here`, {})

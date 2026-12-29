@@ -1,5 +1,5 @@
 import { PRINT_LABELS } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { OverrideNeededError, overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -33,7 +33,7 @@ import { assertMay, shippingContextOf } from '../access'
 import { tenantOf } from '../cells'
 import { officeShipment } from '../shipments/shipments'
 import { lockedStatus, readShipment, type ShipmentHeader } from '../store'
-import { carrierProblem, isCarrierRefusal, type CarrierRuntime } from './carrier'
+import { carrierProblem, carrierProblemWords, isCarrierRefusal, type CarrierRuntime } from './carrier'
 import { labelFilesOf, labelsView, latestStatuses, readLabelFacts, readLabelParcels, readTracking, shipmentAccountId, statusMap, type LabelsView } from './store'
 import { collectedProblems, voidAllPlan, voidAllProblems, voidOutcomeWords } from '@nexus/factory-domain/shipping/shipments/void'
 import { expectedDeliveryOf, shipmentEtaOf, trackingPageOf } from '@nexus/factory-domain/shipping/labels/tracking'
@@ -113,10 +113,10 @@ export async function buyLabels(runtime: { carrier: CarrierRuntime; files: Files
   const state = buyStateProblems(read.facts)
   if (state.length > 0) throw new InvalidStateError(issuesOf(state))
   const unknown = (body.parcelIds ?? []).filter((id) => !read.parcels.some((parcel) => parcel.id === id))
-  if (unknown.length > 0) throw new NotFoundError('Parcel not found in this shipment.')
+  if (unknown.length > 0) throw new NotFoundError('Parcel not found in this shipment.', 'Collo non trovato in questa spedizione.')
   const todo = parcelsToLabel(read.parcels).filter((parcel) => body.parcelIds === undefined || body.parcelIds.includes(parcel.id))
   const fields = buyFieldProblems(read.facts, todo)
-  if (fields.length > 0) throw new ValidationError(fields.length === 1 ? fields[0]!.message : 'The labels cannot be bought as the shipment stands.', fields)
+  if (fields.length > 0) throw new ValidationError(fields.length === 1 ? fields[0]!.message : 'The labels cannot be bought as the shipment stands.', fields, fields.length === 1 ? undefined : 'Con la spedizione così com’è non si possono comprare le etichette.')
   // B-W2b-390 (LOG-045): every parcel checked against its carrier's rules before anything is bought (409 in words) —
   // owr-ov-d1 (BLOCKS D41): warnings (`override/CARRIER_<CODE>`) until the office says why; the command below records them.
   // owr-ov-d2 (BLOCKS D39, its second half): a label before the DDT the goods need is a warning too (`LABEL_BEFORE_DDT`).
@@ -206,7 +206,10 @@ export async function buyLabels(runtime: { carrier: CarrierRuntime; files: Files
     // B-W2b-390: a TEST label was never sent anywhere: nothing to void.
     if (accountId !== null) await voidQuietly(carrier, caller, accountId, bought.map((entry) => entry.label), onError)
     await retireReferences(caller, shipment.id, bought.map((entry) => entry.parcel.id)).catch((retire) => onError?.(retire))
-    throw new InvalidStateError(accountId === null ? `${error.message} The TEST labels just made were dropped.` : `${error.message} The labels just bought were voided at Sendcloud.`)
+    const why = error.words ?? { en: error.message, it: error.message }
+    throw accountId === null
+      ? new InvalidStateError(`${why.en} The TEST labels just made were dropped.`, `${why.it} Le etichette di prova appena fatte non ci sono più.`)
+      : new InvalidStateError(`${why.en} The labels just bought were voided at Sendcloud.`, `${why.it} Le etichette appena comprate sono annullate da Sendcloud.`)
   }
   if (surplus.length > 0 && accountId !== null) await voidQuietly(carrier, caller, accountId, surplus, onError)
   const after = await caller.withClient(async (client) => labelsView(client, (await readShipment(client, shipment.id))!, serverClock.now()))
@@ -219,7 +222,7 @@ export async function buyLabels(runtime: { carrier: CarrierRuntime; files: Files
  */
 async function assertStillInTestMode(tools: CommandTools, siteId: string): Promise<void> {
   const rows = await tools.tx.$queryRaw<{ testMode: boolean }[]>`SELECT "testMode" FROM "ShippingSettings" WHERE "id" = ${siteId}::uuid FOR SHARE`
-  if (rows[0]?.testMode === false) throw new InvalidStateError('The site switched to live labels while the TEST labels were made: buy the labels again (live now).')
+  if (rows[0]?.testMode === false) throw new InvalidStateError('The site switched to live labels while the TEST labels were made: buy the labels again (live now).', 'Lo stabilimento è passato alle etichette vere mentre si facevano quelle di PROVA: compra di nuovo le etichette (ora vere).')
 }
 
 /** Inside the buy's command: each bought label on its parcel, with its files; the shipment's carrier and account (none for TEST labels). */
@@ -310,7 +313,7 @@ export async function voidLabel(carrier: CarrierRuntime, caller: CommandCaller, 
   const parcel = isUuid(parcelId)
     ? await caller.withClient((client) => client.parcel.findFirst({ where: { id: parcelId, shipmentId: shipment.id }, select: { id: true, seq: true, trackingNumber: true, carrierParcelId: true, labelledAt: true } }))
     : null
-  if (!parcel) throw new NotFoundError('Parcel not found.')
+  if (!parcel) throw new NotFoundError('Parcel not found.', 'Collo non trovato.')
   // B-W2a-48 (LOG-028): the carrier has the parcel already: said before the carrier is called.
   const latest = await caller.withClient(async (client) => statusMap(latestStatuses(withoutUndoneReceipts(await readTracking(client, shipment.id)))))
   // owr-ov-d (BLOCKS D42): after the goods left, a label the carrier never scanned is voided as a warning with a reason.
@@ -327,12 +330,14 @@ export async function voidLabel(carrier: CarrierRuntime, caller: CommandCaller, 
   let outcome: 'CANCELLED' | 'QUEUED' | 'NOT_SENT' = 'NOT_SENT'
   // B-W2b-390 (LOG-035): a TEST label was never sent to a carrier: cleared here (NOT_SENT).
   if (parcel.carrierParcelId !== null && !isTestLabel(parcel.carrierParcelId)) {
-    if (!shipment.integrationAccountId) throw new InvalidStateError('The shipment names no Sendcloud connection: its label cannot be voided from here.')
+    if (!shipment.integrationAccountId) throw new InvalidStateError('The shipment names no Sendcloud connection: its label cannot be voided from here.', 'La spedizione non ha un collegamento Sendcloud: da qui la sua etichetta non si può annullare.')
     try {
       outcome = await carrier.voidLabel(caller, shipment.integrationAccountId, parcel.carrierParcelId)
     } catch (error) {
-      const why = carrierProblem(error)
-      throw new ConflictError(isCarrierRefusal(error) ? `The label of parcel ${parcel.seq} stays: ${why}` : `The label of parcel ${parcel.seq} was not voided: ${why} Try again.`)
+      const why = carrierProblemWords(error)
+      throw isCarrierRefusal(error)
+        ? new ConflictError(`The label of parcel ${parcel.seq} stays: ${why.en}`, `L’etichetta del collo ${parcel.seq} resta: ${why.it}`)
+        : new ConflictError(`The label of parcel ${parcel.seq} was not voided: ${why.en} Try again.`, `L’etichetta del collo ${parcel.seq} non è annullata: ${why.it} Riprova.`)
     }
   }
 
@@ -344,7 +349,7 @@ export async function voidLabel(carrier: CarrierRuntime, caller: CommandCaller, 
       // owr-ov-d (BLOCKS D42): every audit row of the void carries the warning passed and the reason (the parcel guard reads it).
       await passChecks(tools, current.status === 'SHIPPED' ? warnings : [], body.override)
       const row = await tools.tx.parcel.findFirst({ where: { id: parcel.id, shipmentId: shipment.id }, select: { trackingNumber: true, carrierParcelId: true } })
-      if (!row || row.carrierParcelId !== parcel.carrierParcelId || row.trackingNumber !== parcel.trackingNumber) throw new ConflictError(`The label of parcel ${parcel.seq} changed meanwhile: read the shipment again.`)
+      if (!row || row.carrierParcelId !== parcel.carrierParcelId || row.trackingNumber !== parcel.trackingNumber) throw new ConflictError(`The label of parcel ${parcel.seq} changed meanwhile: read the shipment again.`, `L’etichetta del collo ${parcel.seq} nel frattempo è cambiata: ricarica la spedizione.`)
       await tools.tx.parcel.update({ where: { id: parcel.id }, data: { trackingNumber: null, carrierParcelId: null, labelledAt: null, trackingUrl: null, version: { increment: 1 } }, select: { id: true } })
       await forgetEtaWithoutLabels(tools, current.id)
       tools.audit({
@@ -484,34 +489,34 @@ export async function printLabels(files: FilesRuntime, callers: Callers, shipmen
   const { context, shipment } = await packerShipment(caller, shipmentId)
   const settings = await caller.withClient((client) => client.shippingSettings.findUnique({ where: { id: shipment.siteId }, select: { labelPrinterId: true } }))
   const printerId = body.printerId ?? settings?.labelPrinterId ?? null
-  if (!printerId) throw new ValidationError('No label printer.', [{ path: 'body/printerId', message: "Choose a label printer, or set the site's (shipping settings); a PDF label prints from the browser." }])
+  if (!printerId) throw new ValidationError('No label printer.', [{ path: 'body/printerId', ...inWords("Choose a label printer, or set the site's (shipping settings); a PDF label prints from the browser.", 'Scegli una stampante per etichette, o imposta quella dello stabilimento (impostazioni di spedizione); un’etichetta PDF si stampa dal browser.') }], 'Nessuna stampante per etichette.')
   const printer = await readPrinter(caller, printerId)
   if (!can(actorOf(context), PRINT_LABELS, { companyId: printer.companyId, siteId: printer.siteId })) throw new ForbiddenError()
-  if (printer.siteId !== shipment.siteId) throw new ValidationError('Not a printer of this site.', [{ path: 'body/printerId', message: "Choose a label printer of the shipment's site." }])
-  if (printer.kind !== 'LABEL_ZPL') throw new ValidationError('This printer prints PDFs.', [{ path: 'body/printerId', message: 'Choose a label printer (ZPL); a PDF label prints from the browser.' }])
-  if (printer.status !== 'ACTIVE') throw new InvalidStateError(`This printer is ${printer.status.toLowerCase()}; it takes no jobs now.`)
+  if (printer.siteId !== shipment.siteId) throw new ValidationError('Not a printer of this site.', [{ path: 'body/printerId', ...inWords("Choose a label printer of the shipment's site.", 'Scegli una stampante per etichette dello stabilimento della spedizione.') }], 'Non è una stampante di questo stabilimento.')
+  if (printer.kind !== 'LABEL_ZPL') throw new ValidationError('This printer prints PDFs.', [{ path: 'body/printerId', ...inWords('Choose a label printer (ZPL); a PDF label prints from the browser.', 'Scegli una stampante per etichette (ZPL); un’etichetta PDF si stampa dal browser.') }], 'Questa stampante stampa PDF.')
+  if (printer.status !== 'ACTIVE') throw new InvalidStateError(`This printer is ${printer.status.toLowerCase()}; it takes no jobs now.`, 'Questa stampante adesso non prende lavori: guarda in Sistema › Dispositivi e stampanti.')
   const copies = body.copies ?? 1
 
   const rows = await caller.withClient((client) => readLabelParcels(client, shipment.id))
   const unknown = (body.parcelIds ?? []).filter((id) => !rows.some((row) => row.id === id))
-  if (unknown.length > 0) throw new NotFoundError('Parcel not found in this shipment.')
+  if (unknown.length > 0) throw new NotFoundError('Parcel not found in this shipment.', 'Collo non trovato in questa spedizione.')
   const chosen = rows.filter((row) => (body.parcelIds === undefined || body.parcelIds.includes(row.id)) && row.trackingNumber !== null && row.labelledAt !== null)
-  if (chosen.length === 0) throw new InvalidStateError('No parcel of this shipment has a carrier label to print: buy the labels first.')
+  if (chosen.length === 0) throw new InvalidStateError('No parcel of this shipment has a carrier label to print: buy the labels first.', 'Nessun collo di questa spedizione ha un’etichetta del corriere da stampare: prima compra le etichette.')
   const labelFiles = await caller.withClient((client) => labelFilesOf(client, chosen))
   const store = context.audience === 'office' ? caller : callers.system(tenantOf(context))
   const zpl: { parcelId: string; seq: number; trackingNumber: string; text: string }[] = []
   for (const row of chosen) {
     const fileId = labelFiles.get(row.id)?.find((file) => file.format === 'ZPL')?.fileId
-    if (!fileId) throw new InvalidStateError(`The label of parcel ${row.seq} was kept as a PDF only (the site had no label printer when it was bought): print its PDF from the browser.`)
+    if (!fileId) throw new InvalidStateError(`The label of parcel ${row.seq} was kept as a PDF only (the site had no label printer when it was bought): print its PDF from the browser.`, `L’etichetta del collo ${row.seq} è salvata solo come PDF (quando è stata comprata mancava una stampante per etichette): stampa il PDF dal browser.`)
     const object = await store.withClient((client) => client.storedFile.findUnique({ where: { id: fileId }, select: { storeAccountId: true, storageKey: true } }))
     const bytes = object ? await files.storage.read(store, object.storeAccountId, object.storageKey, MAX_ZPL_BYTES) : null
-    if (!bytes) throw new InvalidStateError(`The label file of parcel ${row.seq} is missing from the file store: void the label and buy it again.`)
+    if (!bytes) throw new InvalidStateError(`The label file of parcel ${row.seq} is missing from the file store: void the label and buy it again.`, `Il file dell’etichetta del collo ${row.seq} non si trova più: annulla l’etichetta e comprala di nuovo.`)
     zpl.push({ parcelId: row.id, seq: row.seq, trackingNumber: row.trackingNumber!, text: bytes.toString('utf8') })
   }
 
   const { result } = await command(caller, { name: 'shipping.printLabels', idempotencyKey, input: { shipmentId, ...body } }, async ({ tx, audit, emit, now, context: inside }) => {
     const current = await tx.printer.findUnique({ where: { id: printer.id }, select: { status: true } })
-    if (current?.status !== 'ACTIVE') throw new InvalidStateError('This printer takes no jobs now.')
+    if (current?.status !== 'ACTIVE') throw new InvalidStateError('This printer takes no jobs now.', 'Questa stampante adesso non accetta lavori.')
     const requester =
       inside.audience === 'floor'
         ? { requestedById: inside.actorId, deviceId: inside.deviceId, createdById: inside.actorId }

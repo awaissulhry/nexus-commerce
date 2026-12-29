@@ -1,7 +1,7 @@
 import { OFFERED_REQUEST } from './listed'
 import { namedFor } from '../../../platform/portal/product-name'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { systemCallerOf } from '../../../platform/files/files'
 import { linePictureKey, PICTURES_MAX, portalLinePictureFiles, smallAddresses, type LinePictureFile, type PresignFile } from '../../product/images/small-pictures'
@@ -51,10 +51,10 @@ type GoodsLine = { readonly orderId: string; readonly styleId: string; readonly 
 /** POST /portal/sales-orders/pictures (see the module's head). */
 export async function orderPictures(app: FastifyInstance, request: FastifyRequest, body: { readonly orderIds: readonly string[]; readonly requestIds: readonly string[] }, now: Date): Promise<{ pictures: PortalOrderPicture[]; asOf: string }> {
   const { orderIds, requestIds } = body
-  if (new Set(orderIds).size !== orderIds.length) throw new ValidationError('Each id once: the same order was asked twice.', [{ path: 'body/orderIds', message: 'Each id once.' }])
+  if (new Set(orderIds).size !== orderIds.length) throw new ValidationError('Each id once: the same order was asked twice.', [{ path: 'body/orderIds', ...inWords('Each id once.', 'Ogni voce una volta sola.') }], 'Lo stesso ordine è stato chiesto due volte.')
   // owb- po1.1: the Draft and Sent orders too — at least one id in all, at most PICTURES_MAX.
-  if (new Set(requestIds).size !== requestIds.length) throw new ValidationError('Each id once: the same order was asked twice.', [{ path: 'body/requestIds', message: 'Each id once.' }])
-  if (orderIds.length + requestIds.length === 0 || orderIds.length + requestIds.length > PICTURES_MAX) throw new ValidationError(`Ask for 1 to ${PICTURES_MAX} orders at once.`, [{ path: 'body', message: `1 to ${PICTURES_MAX} ids in all.` }])
+  if (new Set(requestIds).size !== requestIds.length) throw new ValidationError('Each id once: the same order was asked twice.', [{ path: 'body/requestIds', ...inWords('Each id once.', 'Ogni voce una volta sola.') }], 'Lo stesso ordine è stato chiesto due volte.')
+  if (orderIds.length + requestIds.length === 0 || orderIds.length + requestIds.length > PICTURES_MAX) throw new ValidationError(`Ask for 1 to ${PICTURES_MAX} orders at once.`, [{ path: 'body', ...inWords(`1 to ${PICTURES_MAX} ids in all.`, `In tutto da 1 a ${PICTURES_MAX}.`) }], `Si chiedono da 1 a ${PICTURES_MAX} ordini alla volta.`)
   const reader = portalReader(app, request)
   // The partner's own read: the party's orders among the ids, and their lines in order (row-level security walls both).
   // owb- (b3.2): and each order's chosen picture (pictureFileId: the partner reads it; who set it stays hidden).

@@ -1,13 +1,14 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Input, Select, Skeleton } from '@nexus/ui/primitives'
 import { useT } from '../../../../../../lib/i18n/provider'
+import { TypedInput } from '../../../../../../lib/typed-cell/TypedInput'
 import { OTHER_COST_KINDS, type OtherCostRow } from '../api'
 import type { Words } from '../model'
-import { amountShown, kindOf, OTHER_NAME_MAX, type OtherDraft } from '../other'
+import { amountOf, amountShown, kindOf, OTHER_NAME_MAX, type OtherDraft } from '../other'
 import '../cost.css'
 
 /**
@@ -33,8 +34,8 @@ export interface OtherCostsModel {
 export interface OtherCostsActions {
   readonly onDraft: (patch: Partial<OtherDraft>) => void
   readonly onAdd: () => void
-  /** 'refused': the old value stays (the field shows it again); 'sent' / 'same': nothing to undo. */
-  readonly onChange: (row: OtherCostRow, field: 'name' | 'category' | 'amount', typed: string) => 'refused' | 'sent' | 'same'
+  /** 'refused': the old value stays (the field shows it again), also when the server did not take it; 'sent' / 'same': nothing to undo. */
+  readonly onChange: (row: OtherCostRow, field: 'name' | 'category' | 'amount', typed: string) => 'refused' | 'sent' | 'same' | Promise<'refused' | 'sent' | 'same'>
   readonly onRemove: (row: OtherCostRow) => void
   readonly onRetry: () => void
 }
@@ -67,7 +68,7 @@ export function OtherCostRows({ model, actions }: { model: OtherCostsModel; acti
     <>
       {model.rows.map((row) =>
         model.change ? (
-          <EditRow key={`${row.id}:${row.version}`} row={row} busy={model.busy} actions={actions} />
+          <EditRow key={row.id} row={row} busy={model.busy} actions={actions} />
         ) : (
           <tr key={row.id} className="fw-ct-sub">
             <td>{row.name}</td>
@@ -83,21 +84,19 @@ export function OtherCostRows({ model, actions }: { model: OtherCostsModel; acti
 
 function EditRow({ row, busy, actions }: { row: OtherCostRow; busy: boolean; actions: OtherCostsActions }) {
   const t = useT('products-cost')
-  const [name, setName] = useState(row.name)
-  const [amount, setAmount] = useState(amountShown(row.amount))
   const [kind, setKind] = useState(kindOf(row.category))
+  useEffect(() => setKind(kindOf(row.category)), [row.category, row.version])
   return (
     <tr className="fw-ct-sub fw-ct-cx">
       <td className="fw-ct-cx-name">
-        <Input
+        <TypedInput
+          of={`${row.id}:name`}
           size="sm"
-          value={name}
           maxLength={OTHER_NAME_MAX}
-          aria-label={t('other.nameOf')}
-          onChange={(event) => setName(event.target.value)}
-          onBlur={() => {
-            if (actions.onChange(row, 'name', name) === 'refused') setName(row.name)
-          }}
+          what={t('other.nameOf')}
+          says={row.name}
+          back
+          onWrite={async (text) => (await actions.onChange(row, 'name', text)) !== 'refused'}
         />
       </td>
       <td className="fw-ct-cx-kind">
@@ -108,7 +107,7 @@ function EditRow({ row, busy, actions }: { row: OtherCostRow; busy: boolean; act
           aria-label={t('other.kindOf', { name: row.name })}
           onChange={(event) => {
             setKind(kindOf(event.target.value))
-            if (actions.onChange(row, 'category', event.target.value) === 'refused') setKind(kindOf(row.category))
+            void Promise.resolve(actions.onChange(row, 'category', event.target.value)).then((answer) => answer === 'refused' && setKind(kindOf(row.category)))
           }}
         >
           {OTHER_COST_KINDS.map((kind) => (
@@ -119,18 +118,21 @@ function EditRow({ row, busy, actions }: { row: OtherCostRow; busy: boolean; act
         </Select>
       </td>
       <td className="fw-ct-num fw-ct-cx-amount">
-        <Input
+        <TypedInput
+          of={`${row.id}:amount`}
           size="sm"
           prefix="€"
           className="fw-money-input"
           inputMode="decimal"
           maxLength={12}
-          value={amount}
-          aria-label={t('other.amountOf', { name: row.name })}
-          onChange={(event) => setAmount(event.target.value)}
-          onBlur={() => {
-            if (actions.onChange(row, 'amount', amount) === 'refused') setAmount(amountShown(row.amount))
+          what={t('other.amountOf', { name: row.name })}
+          says={amountShown(row.amount)}
+          plain={(text) => {
+            const typed = amountOf(text)
+            return typed === null ? text.trim() : amountShown(typed)
           }}
+          back
+          onWrite={async (text) => (await actions.onChange(row, 'amount', text)) !== 'refused'}
         />
       </td>
       <td className="fw-ct-cx-out">

@@ -35,18 +35,17 @@ export function InvoiceWaitsView({ model, onMake, onReason, children }: { readon
   return (
     <Banner tone={said?.tone ?? (words.late ? 'danger' : 'warning')} title={wait.amount === undefined ? t('titlePlain') : t('title', { amount: money(wait.amount, wait.currency, locale) })}>
       {said && <p role="status">{v(said.key, said.params)}</p>}
-      <p>{words.why ? f(words.why.key, words.why.params) : t(monthClosed(wait) ? 'closed' : 'notMade')}</p>
-      {words.more > 0 && <p>{t('more', { count: words.more })}</p>}
+      {words.whys.length === 0 ? <p>{t(monthClosed(wait) ? 'closed' : 'notMade')}</p> : words.whys.map((why) => <p key={why.key}>{f(why.key, why.params)}</p>)}
       <p>{t(until.key, until.params)}</p>
       {words.next === 'press' && typeof model.reason === 'string' && <MonthReason value={model.reason} busy={model.busy} onChange={onReason} onEnter={onMake} />}
       <div className="fw-fin-inline">
-        {words.cure && (
-          <Button size="sm" variant="primary" asChild>
-            <a href={words.cure.href}>{d(words.cure.key)}</a>
+        {words.cures.map((cure, index) => (
+          <Button key={cure.href} size="sm" variant={index === 0 ? 'primary' : undefined} asChild>
+            <a href={cure.href}>{d(cure.key)}</a>
           </Button>
-        )}
+        ))}
         {words.next === 'press' && (
-          <Button size="sm" variant={words.cure ? undefined : 'primary'} disabled={model.busy} heldReason={reasonHeld(model.reason ?? null) ? v('reason.need') : null} aria-busy={model.busy || undefined} onClick={onMake}>
+          <Button size="sm" variant={words.cures.length > 0 ? undefined : 'primary'} disabled={model.busy} heldReason={reasonHeld(model.reason ?? null) ? v('reason.need') : null} aria-busy={model.busy || undefined} onClick={onMake}>
             {t('make')}
           </Button>
         )}

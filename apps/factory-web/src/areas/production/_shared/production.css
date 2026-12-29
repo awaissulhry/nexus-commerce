@@ -551,6 +551,10 @@ fieldset.fw-pr-list > legend {
   .fw-pr:has(> .fw-list) > .fw-pr-head > .fw-pr-head-text {
     order: 1;
   }
+  /* A press that stays in the head (Bundles) is as wide as its words, not as the page. */
+  .fw-pr:has(> .fw-list) > .fw-pr-head > :not(.fw-pr-head-text) {
+    align-self: flex-start;
+  }
   .fw-pr:has(> .fw-list) > .nds-metrics {
     display: flex;
     gap: var(--nds-space-8);

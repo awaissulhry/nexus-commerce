@@ -1,6 +1,6 @@
 import { countedPrices, linesAsCounted } from '../order-price/counted'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import {
@@ -397,7 +397,7 @@ const VERDICT_PATH = new RegExp(`/(${[...new Set([...VERDICT_CODES, ...ASK_VERDI
 function refused(issues: Issue[]): DomainError {
   const rule = issues.find((issue) => VERDICT_PATH.test(issue.path))
   if (rule) return new DomainError('invalid_state', rule.message, issues)
-  return new ValidationError(issues.length === 1 ? issues[0]!.message : 'This request cannot be sent like this.', issues)
+  return new ValidationError(issues.length === 1 ? issues[0]!.message : 'This request cannot be sent like this.', issues, issues.length === 1 ? undefined : 'Questa richiesta così non si può mandare.')
 }
 
 const blankToNull = (value: string | null | undefined): string | null => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null)
@@ -407,35 +407,35 @@ function shapeProblems(body: AskBody): Issue[] {
   const issues: Issue[] = []
   // B-PR-25: a production ask names no lines to cancel and no address (its own fields are its rules': productionAskProblems).
   // B-PR-27a: another colourway only on a change.
-  if (body.kind !== 'CHANGE' && (body.colourways ?? []).length > 0) issues.push({ path: 'body/colourways', message: 'Only a change asks another colourway.' })
+  if (body.kind !== 'CHANGE' && (body.colourways ?? []).length > 0) issues.push({ path: 'body/colourways', ...inWords('Only a change asks another colourway.', 'Un altro colore si chiede solo con una modifica.') })
   // s2-lines-tabs
-  if (body.kind !== 'CHANGE' && (body.lineFields ?? []).length > 0) issues.push({ path: 'body/lineFields', message: "Only a change asks a line's note, material or address." })
+  if (body.kind !== 'CHANGE' && (body.lineFields ?? []).length > 0) issues.push({ path: 'body/lineFields', ...inWords("Only a change asks a line's note, material or address.", 'La nota, il materiale o l’indirizzo di una riga si chiedono solo con una modifica.') })
   // B-SA-046: files only on a design change; a design change names lines and its words, nothing else.
-  if (body.kind !== DESIGN_KIND && (body.fileIds ?? []).length > 0) issues.push({ path: 'body/fileIds', message: 'Only a design change sends files.' })
+  if (body.kind !== DESIGN_KIND && (body.fileIds ?? []).length > 0) issues.push({ path: 'body/fileIds', ...inWords('Only a design change sends files.', 'I file si mandano solo con una modifica del disegno.') })
   // B-SA-046b: which pieces it is for: only a design change says it.
-  if (body.kind !== DESIGN_KIND && body.appliesTo !== undefined) issues.push({ path: 'body/appliesTo', message: 'Only a design change says which pieces it is for.' })
+  if (body.kind !== DESIGN_KIND && body.appliesTo !== undefined) issues.push({ path: 'body/appliesTo', ...inWords('Only a design change says which pieces it is for.', 'Per quali capi vale si dice solo in una modifica del disegno.') })
   if (body.kind === DESIGN_KIND) {
-    if ((body.cells ?? []).length > 0) issues.push({ path: 'body/cells', message: 'A design change names lines, not sizes.' })
-    if ((body.requestedDate ?? null) !== null || (body.shipToAddressId ?? null) !== null || body.shipTo) issues.push({ path: 'body', message: 'A design change asks no date and no address.' })
-    if (body.reasonCode !== undefined) issues.push({ path: 'body/reasonCode', message: 'A design change has no reason code: say it in your words.' })
-    if ((body.lineId ?? null) !== null) issues.push({ path: 'body/lineId', message: 'Only a sample round names one line.' })
-    if ((body.sampleKind ?? null) !== null) issues.push({ path: 'body/sampleKind', message: 'Only a sample round names the kind of sample.' })
+    if ((body.cells ?? []).length > 0) issues.push({ path: 'body/cells', ...inWords('A design change names lines, not sizes.', 'Una modifica del disegno vale per le righe, non per le taglie.') })
+    if ((body.requestedDate ?? null) !== null || (body.shipToAddressId ?? null) !== null || body.shipTo) issues.push({ path: 'body', ...inWords('A design change asks no date and no address.', 'Con una modifica del disegno non si chiede una data o un indirizzo.') })
+    if (body.reasonCode !== undefined) issues.push({ path: 'body/reasonCode', ...inWords('A design change has no reason code: say it in your words.', 'Per una modifica del disegno scrivete il motivo con parole vostre.') })
+    if ((body.lineId ?? null) !== null) issues.push({ path: 'body/lineId', ...inWords('Only a sample round names one line.', 'Una sola riga si sceglie solo per un campione.') })
+    if ((body.sampleKind ?? null) !== null) issues.push({ path: 'body/sampleKind', ...inWords('Only a sample round names the kind of sample.', 'Il tipo di campione si sceglie solo quando chiedete un campione.') })
     return issues
   }
   if (isProductionKind(body.kind)) {
-    if (body.lineIds !== undefined) issues.push({ path: 'body/lineIds', message: 'Only a cancel names lines to cancel.' })
-    if ((body.shipToAddressId ?? null) !== null || body.shipTo) issues.push({ path: 'body/shipToAddressId', message: 'Only a change asks another delivery address.' })
+    if (body.lineIds !== undefined) issues.push({ path: 'body/lineIds', ...inWords('Only a cancel names lines to cancel.', 'Le righe da annullare si scelgono solo quando annullate.') })
+    if ((body.shipToAddressId ?? null) !== null || body.shipTo) issues.push({ path: 'body/shipToAddressId', ...inWords('Only a change asks another delivery address.', 'Un altro indirizzo di consegna si chiede solo con una modifica.') })
     return issues
   }
-  if ((body.lineId ?? null) !== null) issues.push({ path: 'body/lineId', message: 'Only a sample round names one line.' })
-  if ((body.sampleKind ?? null) !== null) issues.push({ path: 'body/sampleKind', message: 'Only a sample round names the kind of sample.' })
+  if ((body.lineId ?? null) !== null) issues.push({ path: 'body/lineId', ...inWords('Only a sample round names one line.', 'Una sola riga si sceglie solo per un campione.') })
+  if ((body.sampleKind ?? null) !== null) issues.push({ path: 'body/sampleKind', ...inWords('Only a sample round names the kind of sample.', 'Il tipo di campione si sceglie solo quando chiedete un campione.') })
   if (body.kind === 'CHANGE') {
-    if (body.lineIds !== undefined) issues.push({ path: 'body/lineIds', message: 'A change names sizes (cells), not lines.' })
-    if (body.reasonCode !== undefined) issues.push({ path: 'body/reasonCode', message: 'A change has no cancel reason.' })
+    if (body.lineIds !== undefined) issues.push({ path: 'body/lineIds', ...inWords('A change names sizes (cells), not lines.', 'Per una modifica scegliete le taglie, non le righe intere.') })
+    if (body.reasonCode !== undefined) issues.push({ path: 'body/reasonCode', ...inWords('A change has no cancel reason.', 'Il motivo dell’annullamento serve solo quando annullate.') })
   } else {
-    if ((body.cells ?? []).length > 0) issues.push({ path: 'body/cells', message: 'A cancel names lines, not sizes.' })
-    if ((body.requestedDate ?? null) !== null || (body.shipToAddressId ?? null) !== null || body.shipTo) issues.push({ path: 'body', message: 'A cancel asks no date and no address.' })
-    if (body.reasonCode === undefined) issues.push({ path: 'body/reasonCode', message: 'Pick a reason.' })
+    if ((body.cells ?? []).length > 0) issues.push({ path: 'body/cells', ...inWords('A cancel names lines, not sizes.', 'Per annullare scegliete le righe, non le taglie.') })
+    if ((body.requestedDate ?? null) !== null || (body.shipToAddressId ?? null) !== null || body.shipTo) issues.push({ path: 'body', ...inWords('A cancel asks no date and no address.', 'Quando annullate non serve una data né un indirizzo.') })
+    if (body.reasonCode === undefined) issues.push({ path: 'body/reasonCode', ...inWords('Pick a reason.', 'Scegliete un motivo.') })
   }
   return issues
 }
@@ -504,10 +504,10 @@ function lineFieldAsksIn(body: AskBody, facts: AskFacts): { readonly asks: LineF
   const issues: Issue[] = []
   const asks = (body.lineFields ?? []).map((field, index): LineFieldAsk => {
     const base = { lineId: field.lineId, ...(field.note !== undefined ? { note: field.note } : {}), ...(field.materialText !== undefined ? { materialText: field.materialText } : {}) }
-    if ((field.shipTo ?? null) !== null && (field.shipToAddressId ?? null) !== null) issues.push({ path: `body/lineFields/${index}/shipTo`, message: 'Pick an address or type one, not both.' })
+    if ((field.shipTo ?? null) !== null && (field.shipToAddressId ?? null) !== null) issues.push({ path: `body/lineFields/${index}/shipTo`, ...inWords('Pick an address or type one, not both.', 'Scegliete un indirizzo oppure scrivetene uno: non tutti e due.') })
     if (field.shipToAddressId) {
       const address = facts.addresses.find((row) => row.id === field.shipToAddressId)
-      if (!address) issues.push({ path: `body/lineFields/${index}/shipToAddressId`, message: 'Choose one of your active delivery addresses.' })
+      if (!address) issues.push({ path: `body/lineFields/${index}/shipToAddressId`, ...inWords('Choose one of your active delivery addresses.', 'Scegliete uno dei vostri indirizzi di consegna in uso.') })
       return { ...base, ...(address ? { shipTo: { copy: lineShipToOf(address), addressId: address.id } } : {}) }
     }
     if (field.shipTo) return { ...base, shipTo: { copy: lineShipToOf(field.shipTo), addressId: null } }
@@ -553,7 +553,7 @@ function cancelledCells(body: AskBody, facts: AskFacts): AskedCell[] {
 
 export async function askRequest(app: FastifyInstance, request: FastifyRequest, orderId: string, body: AskBody, idempotencyKey: string | undefined) {
   const reader = portalReader(app, request)
-  if (reader.session.preview) throw new ForbiddenError('A preview reads only.')
+  if (reader.session.preview) throw new ForbiddenError('A preview reads only.', 'Questa è solo un’anteprima: qui non si cambia niente.')
   const shape = shapeProblems(body)
   if (shape.length > 0) throw refused(shape)
   // B-PR-46a: the one ask's command is shared with a batch's (askInBatch).
@@ -590,7 +590,7 @@ async function askOne(app: FastifyInstance, request: FastifyRequest, reader: Por
     if (blocked.length > 0) throw new DomainError('invalid_state', blocked[0]!.message, blocked)
     // B-SA-046: a design change's files are its order's own, AVAILABLE, shared with the customer and not behind the content wall.
     const files = await besideTransaction(() => designFileProblems(tools.tx, reader, facts.order, prepared.fileIds))
-    if (files.length > 0) throw new DomainError('not_found', 'File not found.', files)
+    if (files.length > 0) throw new DomainError('not_found', 'File not found.', files, { en: 'File not found.', it: 'Il file non si trova.' })
     // B-SA-048: their ask as their own message, written first so the request names it (askMessageId, set with the ask).
     const message = await askMessageInCommand(tools, { threadId, order: facts.order, body, prepared, lines: facts.lines, person: session.person, /* pg-s1 S1.4 */ writer: { userId: session.userId, preview: session.preview } })
     await askInCommand(tools, { requestId, order: facts.order, body, prepared, impact, partnerUserId: session.userId, batchId, askMessageId: message?.id ?? null })
@@ -618,7 +618,7 @@ async function orderThreadOf(request: FastifyRequest, reader: PortalReader, orde
     { name: 'portal.openThread', input: { recordType: 'SalesOrder', recordId: order.id, partyId: order.partyId, personId: reader.session.userId } },
     async (tools) => {
       const { thread } = await ensureThread(tools, { type: 'SalesOrder', id: order.id }, reader.session.userId)
-      if (thread.partyId !== order.partyId) throw new NotFoundError('Order not found.')
+      if (thread.partyId !== order.partyId) throw new NotFoundError('Order not found.', 'L’ordine non si trova.')
       return { id: thread.id }
     },
   )
@@ -726,9 +726,9 @@ export class BatchAskRefused extends DomainError {
   override name = 'BatchAskRefused'
   constructor(
     readonly refusal: string,
-    readonly words: Words,
+    override readonly words: Words,
   ) {
-    super('invalid_state', words.en, [{ path: `body/${refusal}`, message: words.en }])
+    super('invalid_state', words.en, [{ path: `body/${refusal}`, message: words.en, words }], words)
   }
 }
 
@@ -745,7 +745,7 @@ function batchVerdictOf(facts: AskFacts, kind: OrderRequestKind): { readonly pos
  * of the order throws (BatchAskRefused with words; another rule's DomainError with its message); nothing is written for it.
  */
 export async function askInBatch(app: FastifyInstance, request: FastifyRequest, reader: PortalReader, input: { readonly orderId: string; readonly batchId: string; readonly body: AskBody }, idempotencyKey: string | undefined): Promise<{ readonly requestId: string; readonly replayed: boolean }> {
-  if (reader.session.preview) throw new ForbiddenError('A preview reads only.')
+  if (reader.session.preview) throw new ForbiddenError('A preview reads only.', 'Questa è solo un’anteprima: qui non si cambia niente.')
   const shape = shapeProblems(input.body)
   if (shape.length > 0) throw refused(shape)
   return askOne(app, request, reader, input.orderId, input.body, idempotencyKey, input.batchId)
@@ -773,7 +773,7 @@ async function designFileProblems(tx: Reader, reader: PortalReader, order: Porta
       row.partyId === order.partyId &&
       row.visibility.includes('PARTNER') &&
       ((row.recordType === 'SalesOrder' && row.recordId === order.id) || (row.recordType === 'SalesOrderLine' && lineIds.has(row.recordId)))
-    return own && !walled.has(fileId) ? [] : [{ path: `body/fileIds/${index}`, message: 'File not found.' }]
+    return own && !walled.has(fileId) ? [] : [{ path: `body/fileIds/${index}`, ...inWords('File not found.', 'Il file non si trova.') }]
   })
 }
 
@@ -799,13 +799,13 @@ async function askInCommand(tools: CommandTools, input: { readonly requestId: st
   if (addsTo) {
     if (open?.id === addsTo.requestId) await lockRequest(tx, addsTo.requestId)
     const still = await tx.orderChangeRequest.findUnique({ where: { id: addsTo.requestId }, select: { status: true } })
-    if (open?.id !== addsTo.requestId || still?.status !== 'OPEN') throw new ConflictError('Your request that waited was answered or withdrawn meanwhile. Read the order again.')
+    if (open?.id !== addsTo.requestId || still?.status !== 'OPEN') throw new ConflictError('Your request that waited was answered or withdrawn meanwhile. Read the order again.', 'Nel frattempo la vostra richiesta ha avuto una risposta o è stata ritirata. Rileggete l’ordine.')
     await withdrawOpenInCommand(tools, { id: addsTo.requestId, orderId: order.id, companyId: order.companyId, partyId: order.partyId, kind: 'CHANGE', addedToId: input.requestId })
-  } else if (open) throw new DomainError('invalid_state', ownLane ? 'This ask waits for our answer already: withdraw it first, or wait for the answer.' : 'A request on this order waits for our answer: withdraw it first, or wait for the answer.', [{ path: ownLane ? 'body/WAITING' : 'body/OPEN_REQUEST', message: 'A request waits.' }])
+  } else if (open) throw new DomainError('invalid_state', ownLane ? 'This ask waits for our answer already: withdraw it first, or wait for the answer.' : 'A request on this order waits for our answer: withdraw it first, or wait for the answer.', [{ path: ownLane ? 'body/WAITING' : 'body/OPEN_REQUEST', ...inWords('A request waits.', 'Una richiesta aspetta già una risposta.') }], { en: ownLane ? 'This ask waits for our answer already: withdraw it first, or wait for the answer.' : 'A request on this order waits for our answer: withdraw it first, or wait for the answer.', it: ownLane ? 'Questa richiesta aspetta già la nostra risposta: prima ritiratela, oppure aspettate.' : 'Una richiesta su questo ordine aspetta già la nostra risposta: prima ritiratela, oppure aspettate.' })
   const current = await tx.salesOrder.findUnique({ where: { id: order.id }, select: { status: true } })
   // B-PR-26: each kind's own statuses (a cancel of what is still to ship is asked of a PARTLY_SHIPPED order too).
   const statuses: readonly string[] = ASK_RULES[body.kind].statuses
-  if (!current || !statuses.includes(current.status)) throw new DomainError('invalid_state', production ? 'The order can no longer take this ask from the portal.' : 'The order can no longer be changed or cancelled from the portal.', [{ path: 'body/NOT_ASKABLE', message: 'The order moved on.' }])
+  if (!current || !statuses.includes(current.status)) throw new DomainError('invalid_state', production ? 'The order can no longer take this ask from the portal.' : 'The order can no longer be changed or cancelled from the portal.', [{ path: 'body/NOT_ASKABLE', ...inWords('The order moved on.', 'L’ordine è andato avanti: rileggetelo.') }], { en: production ? 'The order can no longer take this ask from the portal.' : 'The order can no longer be changed or cancelled from the portal.', it: production ? 'Per questo ordine non si può più chiederlo dal portale: scriveteci nella chat.' : 'Questo ordine non si può più cambiare o annullare dal portale: scriveteci nella chat.' })
   // B-PR-25: the impact kept as shown (the database checks it holds no number: never an amount).
   const kept = impactKeepable(input.impact) ? (input.impact as unknown as Prisma.InputJsonObject) : undefined
   await tx.orderChangeRequest.create({
@@ -901,7 +901,7 @@ export async function askImpact(app: FastifyInstance, request: FastifyRequest, o
   const prepared = preparedAsk(body, facts)
   // B-SA-046: the same file check as Send.
   const files = await request.withClient((client) => designFileProblems(client, reader, facts.order, prepared.fileIds))
-  if (files.length > 0) throw new DomainError('not_found', 'File not found.', files)
+  if (files.length > 0) throw new DomainError('not_found', 'File not found.', files, { en: 'File not found.', it: 'Il file non si trova.' })
   const impact = await impactOfAsk(reader, facts, body.kind, prepared, now, newId())
   const fee = body.kind === 'CANCEL' && reader.seesPrices ? feeView(cancelFeeFor(feeLinesOf(facts.lines), prepared.cells.map((cell) => cell.orderLineId), facts.cancelFeePct, facts.order.currency)) : null
   return {
@@ -978,7 +978,7 @@ async function followUpsOf(reader: PortalReader, order: PortalOrderRow, rows: re
 
 async function partnerRequestView(request: FastifyRequest, reader: PortalReader, order: PortalOrderRow, requestId: string) {
   const row = await request.withClient((client) => client.orderChangeRequest.findUnique({ where: { id: requestId }, select: REQUEST_COLUMNS }))
-  if (!row || row.orderId !== order.id) throw new NotFoundError('Request not found.')
+  if (!row || row.orderId !== order.id) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
   const { cells, facts } = await viewFacts(request, reader, order, [row])
   const followUps = await followUpsOf(reader, order, [row]) // B-SA-046c
   const { sees } = await orderPrivacy(request, reader, { salesOrderId: order.id }) // N22 (session 6)
@@ -1001,18 +1001,18 @@ export async function partnerList(app: FastifyInstance, request: FastifyRequest,
 
 export async function withdrawRequest(app: FastifyInstance, request: FastifyRequest, orderId: string, requestId: string, version: number, idempotencyKey: string | undefined) {
   const reader = portalReader(app, request)
-  if (reader.session.preview) throw new ForbiddenError('A preview reads only.')
+  if (reader.session.preview) throw new ForbiddenError('A preview reads only.', 'Questa è solo un’anteprima: qui non si cambia niente.')
   const order = await partnerOrder(request, reader, orderId)
   await commandOn(app, request, { name: 'portal.withdrawOrderChange', idempotencyKey, input: { orderId, requestId, version } }, async (tools) => {
     const { tx } = tools
     await lockRequest(tx, requestId)
     const row = await tx.orderChangeRequest.findUnique({ where: { id: requestId }, select: REQUEST_COLUMNS })
-    if (!row || row.orderId !== order.id) throw new NotFoundError('Request not found.')
+    if (!row || row.orderId !== order.id) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
     // B-PR-25: a production ask is withdrawn here too while it waits (B-PR-23 sent it to the order's thread until then).
     // B-PR-26: a countered request is answered through our counter-offer (Waiting for you): yes carries it out, no withdraws it.
-    if (row.status === 'COUNTERED') throw new InvalidStateError('We sent you a counter-offer on this request: answer it in Waiting for you (no withdraws the request).')
-    if (row.status !== 'OPEN') throw new InvalidStateError(row.status === 'WITHDRAWN' ? 'This request was already withdrawn.' : 'We already answered this request: it can no longer be withdrawn.')
-    if (row.version !== version) throw new ConflictError(`This request changed since you read it (now version ${row.version}). Read it again.`)
+    if (row.status === 'COUNTERED') throw new InvalidStateError('We sent you a counter-offer on this request: answer it in Waiting for you (no withdraws the request).', 'Vi abbiamo mandato la nostra proposta: rispondete in «Cosa vi aspetta». Se dite no, la richiesta è ritirata.')
+    if (row.status !== 'OPEN') throw new InvalidStateError(row.status === 'WITHDRAWN' ? 'This request was already withdrawn.' : 'We already answered this request: it can no longer be withdrawn.', row.status === 'WITHDRAWN' ? 'Questa richiesta è già ritirata.' : 'Abbiamo già risposto a questa richiesta: non si può più ritirare.')
+    if (row.version !== version) throw new ConflictError(`This request changed since you read it (now version ${row.version}). Read it again.`, 'Questa richiesta è cambiata nel frattempo: rileggetela.')
     await withdrawOpenInCommand(tools, { id: requestId, orderId: order.id, companyId: order.companyId, partyId: order.partyId, kind: row.kind as OrderRequestKind })
     return null
   })

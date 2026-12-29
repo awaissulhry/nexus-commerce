@@ -349,7 +349,7 @@ async function takesLabel(open: Door, packageId: string): Promise<PackageRow> {
 export async function portalLabel(files: FilesRuntime, app: FastifyInstance, request: FastifyRequest, packageId: string, body: { readonly originalName: string; readonly contentType: string; readonly sizeBytes: number; readonly sha256: string }, idempotencyKey?: string) {
   const open = await door(app, request, true)
   const pack = await takesLabel(open, await ownPackage(request, open, packageId))
-  assertOutsideUploadsOpen()
+  await assertOutsideUploadsOpen(request)
   const contentType = normaliseContentType(body.contentType)
   if (!LABEL_TYPES.includes(contentType) || body.sizeBytes > LABEL_MAX_BYTES) throw new ValidationError(PACKAGE_REFUSALS.LABEL_FILE[open.locale], [{ path: 'body/contentType', message: PACKAGE_REFUSALS.LABEL_FILE[open.locale] }])
   const answer = await requestUpload(

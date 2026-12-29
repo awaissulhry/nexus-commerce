@@ -482,7 +482,8 @@ const returnsRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/fulfillment/returns/:id/generate-label', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
-      const answer = await generateReturnLabel(id, fastify.log, auditCtx(request))
+      // The price the person saw. Without it no real label is bought (services/returns/label-lock.ts).
+      const answer = await generateReturnLabel(id, fastify.log, auditCtx(request), { cents: (request.body as { cents?: number } | null)?.cents })
       return reply.code(answer.status).send(answer.body)
     } catch (err: any) {
       fastify.log.error({ err }, '[returns/:id/generate-label] failed')

@@ -8,7 +8,7 @@ import { nearestSize, SIZE_ON_LINE_ONLY, sizeOnLineOnlyWords, withCustomSizes, t
 import type { CommandTools } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { passChecks } from '../../../platform/overrides/overrides'
-import { applyMatrixPlan, emitSkus, skusAtFirstOrder } from '../../product/styles/skus'
+import { applyMatrixPlan, emitSkus, hasNoSku, skusAtFirstOrder } from '../../product/styles/skus'
 import type { Reader } from '../quotes/store'
 import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
@@ -120,11 +120,12 @@ function stopsOf(facts: TargetFacts): CheckResult[] {
 
 /**
  * Inside a command, before a line is planned: a product that nobody ordered yet and nobody made a SKU of gets those of its own sizes and colours, so
- * "this colour does not have this size yet" is never said of a size it was made with. Only for who manages the styles, and only for what the
- * product says itself: a size outside its range, a colour that is off, a SKU that somebody switched off, is asked as before.
+ * "this colour does not have this size yet" is never said of a size it was made with. Only for who manages the styles (and for the system, which
+ * makes the order of an offer the customer said yes to), and only for what the product says itself: a size outside its range, a colour that is off,
+ * a SKU that somebody switched off, is asked as before.
  */
 export async function readyForFirstOrder(tools: CommandTools, companyId: string, lines: readonly TargetWanted[]): Promise<void> {
-  if (!mayManageStyles(tools.context, companyId)) return
+  if (tools.context.audience !== 'system' && !mayManageStyles(tools.context, companyId)) return
   // In one order for everybody: two orders with the same two products never wait for each other.
   for (const wanted of [...lines].sort((a, b) => a.styleId.localeCompare(b.styleId))) {
     if (wanted.sizes.length === 0) continue
@@ -145,6 +146,22 @@ export async function targetStopIssues(db: Reader, companyId: string, wanted: Ta
   return overrideIssues(overrideOutcome(managesStyles ? stopsOf(facts) : orderStopsOf(facts), override).refused)
 }
 
+/** A new product: nobody made a SKU of it yet, in no colour. */
+const isNew = async (db: Reader, facts: TargetFacts): Promise<boolean> => facts.withoutSku.length > 0 && facts.variants.size === 0 && (await hasNoSku(db, facts.style.id))
+/** Its own sizes are no question: what is left is a size it was not made with. */
+const ownSizesOpen = (facts: TargetFacts): TargetFacts => ({ ...facts, withoutSku: facts.withoutSku.filter((size) => !facts.style.sizes.includes(size)) })
+
+/**
+ * The same for a line of an offer, which writes nothing on the product: a new product that nobody made a SKU of is offered in every size it was
+ * made with, by whoever writes offers. Its first order, or its first version in use, makes the SKUs. A size outside its range is asked as before.
+ */
+export async function offerStopIssues(db: Reader, companyId: string, wanted: TargetWanted): Promise<Issue[]> {
+  const facts = await factsOf(db, companyId, wanted)
+  if (!facts) return []
+  const stops = stopsOf((await isNew(db, facts)) ? ownSizesOpen(facts) : facts)
+  return overrideIssues(overrideOutcome(stops, null).refused)
+}
+
 /**
  * Inside a command, BEFORE the line is read against its product (quotes/lines.ts; S2's manual.ts and amend.ts before their plan):
  * with an override naming these codes, each line's product is fixed as the module's comment says. Without one (or none of these
@@ -155,9 +172,10 @@ export async function addToStyleAnyway(tools: CommandTools, companyId: string, l
   const { tx, now, context } = tools
   if (context.audience !== 'office' || !can(actorOf(context), PRODUCT_STYLES_MANAGE, { companyId })) throw new ForbiddenError('Adding a size or colour to a style, or restoring it, needs the right to manage the styles.')
   for (const wanted of lines) {
-    const facts = await factsOf(tx, companyId, wanted)
+    let facts = await factsOf(tx, companyId, wanted)
     if (!facts) continue
-    const stops = stopsOf(facts)
+    const first = await isNew(tx, facts)
+    const stops = stopsOf(first ? ownSizesOpen(facts) : facts)
     if (stops.length === 0) continue
     // Each stop of the line named with a reason, else the kit's 409 for what is left (the window asks for every code at once).
     await passChecks(tools, stops, override)
@@ -170,6 +188,11 @@ export async function addToStyleAnyway(tools: CommandTools, companyId: string, l
     if (colourway.status !== 'ACTIVE') {
       await tx.colourway.update({ where: { id: colourway.id }, data: { status: 'ACTIVE', version: { increment: 1 }, updatedAt: now }, select: { id: true } })
       tools.audit({ action: 'product.styles.activateColourway', recordType: 'Colourway', recordId: colourway.id, companyId: style.companyId, before: { status: colourway.status }, after: { status: 'ACTIVE' } })
+    }
+    if (first) {
+      // Its own sizes get their SKUs with the added one: with that one alone they would count as switched off from then on.
+      await skusAtFirstOrder(tools, { id: style.id, code: style.code, companyId: style.companyId })
+      facts = (await factsOf(tx, companyId, wanted)) ?? facts
     }
     if (facts.outsideRange.length > 0) {
       const range = facts.scale.filter((size) => style.sizes.includes(size) || facts.outsideRange.includes(size))

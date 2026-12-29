@@ -88,20 +88,20 @@ export const openArtworkContract = defineContract({
 /** PUT /sales/orders/:orderId/lines/:lineId/artwork/:fileId/portal (orders.manage): see the file's head. */
 export async function shareOrderArtwork(caller: CommandCaller, orderId: string, lineId: string, fileId: string, body: { readonly shown: boolean }, idempotencyKey?: string) {
   const order = await officeOrder(caller, orderId, ORDERS_MANAGE)
-  if (order.status === 'CANCELLED') throw new InvalidStateError('The order is cancelled: its artwork is not shown in the portal.')
+  if (order.status === 'CANCELLED') throw new InvalidStateError('The order is cancelled: its artwork is not shown in the portal.', 'L’ordine è annullato: la sua grafica non si mostra nel portale.')
   const { result } = await command(caller, { name: 'orders.shareArtwork', idempotencyKey, input: { orderId, lineId, fileId, ...body } }, async (tools) => {
     const { tx } = tools
     const line = isUuid(lineId) ? await tx.salesOrderLine.findFirst({ where: { id: lineId, orderId: order.id }, select: { id: true, quoteLineId: true } }) : null
-    if (!line) throw new NotFoundError('Order line not found.')
+    if (!line) throw new NotFoundError('Order line not found.', 'La riga dell’ordine non si trova.')
     const listed = await artworkOf(tx, { kind: 'ORDER', line: { id: line.id, quoteLineId: line.quoteLineId } })
-    if (!listed.some((file) => file.fileId === fileId)) throw new NotFoundError('Artwork not found on this line.')
+    if (!listed.some((file) => file.fileId === fileId)) throw new NotFoundError('Artwork not found on this line.', 'Questa grafica non si trova su questa riga.')
     await tx.$queryRaw`SELECT id FROM "StoredFile" WHERE id = ${fileId}::uuid FOR UPDATE`
     const file = await tx.storedFile.findUniqueOrThrow({ where: { id: fileId }, select: { id: true, companyId: true, status: true, visibility: true, partyId: true, supersededAt: true } })
-    if (file.status !== 'AVAILABLE') throw new ConflictError('This file is not ready yet (still being uploaded or checked): show it in the portal once it is.')
-    if (file.partyId !== null && file.partyId !== order.partyId) throw new ConflictError('This file is shared with another party: it is not shown in this customer\'s portal.')
+    if (file.status !== 'AVAILABLE') throw new ConflictError('This file is not ready yet (still being uploaded or checked): show it in the portal once it is.', 'Questo file non è ancora pronto: si sta caricando o controllando. Mostralo nel portale quando è pronto.')
+    if (file.partyId !== null && file.partyId !== order.partyId) throw new ConflictError('This file is shared with another party: it is not shown in this customer\'s portal.', 'Questo file è condiviso con qualcun altro: nel portale di questo cliente non si mostra.')
     const shown = file.visibility.includes('PARTNER')
     if (shown !== body.shown) {
-      if (body.shown && file.supersededAt !== null) throw new ConflictError('This is an earlier version of the file: it is never shared more widely.')
+      if (body.shown && file.supersededAt !== null) throw new ConflictError('This is an earlier version of the file: it is never shared more widely.', 'Questa è una versione vecchia del file: non si condivide con altri.')
       const visibility = body.shown ? [...file.visibility, 'PARTNER' as const] : file.visibility.filter((audience) => audience !== 'PARTNER')
       const keepsParty = visibility.includes('PARTNER') || visibility.includes('LINK')
       await tx.storedFile.update({ where: { id: fileId }, data: { visibility, partyId: keepsParty ? order.partyId : null }, select: { id: true } })
@@ -166,7 +166,7 @@ export async function portalOrderOptions(app: FastifyInstance, request: FastifyR
 export async function openPortalArtwork(app: FastifyInstance, files: FilesRuntime, request: FastifyRequest, orderId: string, fileId: string, body: { readonly mode: 'download' | 'preview' }, idempotencyKey: string | undefined) {
   const found = await sharedArtwork(app, request, orderId)
   const row = found.files.find((file) => file.id === fileId)
-  if (!row) throw new NotFoundError('Artwork not found.')
+  if (!row) throw new NotFoundError('Artwork not found.', 'La grafica non si trova.')
   await commandOn(app, request, { name: 'portal.artwork.open', idempotencyKey, input: { orderId, fileId, mode: body.mode } }, async (tools) => {
     tools.audit({ recordType: 'StoredFile', recordId: fileId, companyId: found.reader.session.company.id, after: { mode: body.mode, orderId: found.order.id, lineId: found.lineOfFile(row), sha256: row.sha256 } })
     return { fileId }

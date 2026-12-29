@@ -12,7 +12,7 @@ import type { Log } from '../../../core/queue'
 import { serverClock, type Clock } from '../../../core/time'
 import { groupToday } from '../../../core/today'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
-import { activeTenants, systemContext } from '../../../platform/outbox/system'
+import { activeTenants, systemContext, tenantOf } from '../../../platform/outbox/system'
 import { FIRED_ACTION, RULE_COLUMNS, type Db, type RuleRow } from './store'
 
 /**
@@ -195,7 +195,7 @@ export async function evaluateTenant(caller: CommandCaller, now: Date, settings:
           }
         } catch (error) {
           failed++
-          log?.error({ err: error, ruleId: rule.id, recordId: candidate.recordId }, 'a quality alert rule could not fire')
+          log?.error({ err: error, tenantId: tenantOf(caller), ruleId: rule.id, recordId: candidate.recordId }, 'a quality alert rule could not fire')
         }
       }
     }

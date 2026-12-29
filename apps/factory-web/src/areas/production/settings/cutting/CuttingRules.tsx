@@ -59,39 +59,45 @@ export function CuttingRules({ siteId, companyId, version, onVersion, onConflict
         onDismiss: () => setNotice(null),
         onApply: (draft: CuttingDraft) => {
           const current = rules.value
-          if (!current || busy) return
+          if (!current || busy) return Promise.resolve(false)
           const { body, count } = cuttingChange(current, draft, Math.max(version ?? 0, current.version ?? 0) || null)
-          if (count === 0) return
+          if (count === 0) return Promise.resolve(false)
           setBusy('rules')
           setNotice(null)
-          changeCuttingRules(api, siteId, body, keyFor(body))
+          return changeCuttingRules(api, siteId, body, keyFor(body))
             .then((answer) => {
               attempt.current = null
               setRules({ value: answer, problem: null })
               onVersion(answer.version)
               setNotice({ tone: 'success', key: answer.changed ? 'cr.done' : 'cr.unchanged' })
+              return true
             })
             .catch((error: unknown) => {
               const problem = cuttingProblem(error)
               if (problem.conflict) onConflict()
               setNotice({ tone: 'danger', key: problem.key })
+              return false
             })
             .finally(() => setBusy(null))
         },
         onTolerance: (draft: ToleranceDraft) => {
           const current = tolerance.value
-          if (!current || busy) return
+          if (!current || busy) return Promise.resolve(false)
           const body = toleranceChange(current, draft)
-          if (!body) return
+          if (!body) return Promise.resolve(false)
           setBusy('tolerance')
           setNotice(null)
-          putLeatherTolerance(api, body, keyFor(body))
+          return putLeatherTolerance(api, body, keyFor(body))
             .then((answer) => {
               attempt.current = null
               setTolerance({ value: answer, problem: null })
               setNotice({ tone: 'success', key: answer.changed ? 'cr.tolerance.done' : 'cr.unchanged' })
+              return true
             })
-            .catch((error: unknown) => setNotice({ tone: 'danger', key: cuttingProblem(error).key }))
+            .catch((error: unknown) => {
+              setNotice({ tone: 'danger', key: cuttingProblem(error).key })
+              return false
+            })
             .finally(() => setBusy(null))
         },
       }}

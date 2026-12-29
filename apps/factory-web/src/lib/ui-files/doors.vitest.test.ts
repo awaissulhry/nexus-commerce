@@ -17,6 +17,8 @@ const DOORS = {
   'the floor': ['floor/FloorApp.tsx', 'floor/basket/home/FloorStart.tsx', 'floor/sign-in/SignIn.tsx'],
   'the portal’s sign-in': ['portal/signin/PortalSignIn.tsx'],
   'the portal’s Home': ['portal/shell/PortalShell.tsx', 'app/(portal)/p/[party]/page.tsx'],
+  'a customer’s order, from a mail': ['portal/shell/PortalShell.tsx', 'portal/customer/orders/OrderPage.tsx'],
+  'a worker’s basket, from a scan': ['floor/FloorApp.tsx', 'floor/basket/page/BasketPage.tsx'],
 }
 /** Large programs that a door never needs at once: a page with a table or a chart brings them. */
 const NOT_AT_ONCE = ['ag-grid-community', 'ag-grid-enterprise', 'ag-grid-react', 'recharts', 'pdfjs-dist']

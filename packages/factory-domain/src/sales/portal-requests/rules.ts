@@ -1,5 +1,5 @@
 import type { BusinessDate } from '../../core/time'
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 
 /**
  * The customer's request from the portal (B-TH-010; threads plan G1, design P-CUS-NEW "Order like an e-mail"), pure. A
@@ -47,9 +47,9 @@ export function requestTextOf(subject: string | null | undefined, message: strin
 /** What holds a request in words (each with the field's path), before anything is written. */
 export function requestProblems(input: { readonly subject?: string | null; readonly message: string; readonly wantedDate?: string | null }, today: BusinessDate): Issue[] {
   const problems: Issue[] = []
-  if (input.message.trim() === '') problems.push({ path: 'body/message', message: 'Write what you need.' })
-  else if (requestTextOf(input.subject, input.message).length > PORTAL_REQUEST_LIMITS.request) problems.push({ path: 'body/message', message: 'The subject and the message are 20 000 characters at most together.' })
-  if (input.wantedDate && input.wantedDate < today) problems.push({ path: 'body/wantedDate', message: 'The day you want the goods is today or later.' })
+  if (input.message.trim() === '') problems.push({ path: 'body/message', ...inWords('Write what you need.', 'Scrivete che cosa vi serve.') })
+  else if (requestTextOf(input.subject, input.message).length > PORTAL_REQUEST_LIMITS.request) problems.push({ path: 'body/message', ...inWords('The subject and the message are 20 000 characters at most together.', 'Titolo e messaggio insieme hanno al massimo 20 000 caratteri.') })
+  if (input.wantedDate && input.wantedDate < today) problems.push({ path: 'body/wantedDate', ...inWords('The day you want the goods is today or later.', 'Scegliete un giorno da oggi in poi.') })
   return problems
 }
 

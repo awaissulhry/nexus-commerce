@@ -1,7 +1,7 @@
 import { Decimal } from 'decimal.js'
 import type { Issue } from '../../core/errors'
 import { fitsDecimal, isCurrencyCode, QUANTITY, UNIT_PRICE, type CurrencyCode } from '../../core/money'
-import { suggestionFor, type SupplyRules, type Suggestion } from '../../planning/buy'
+import { comesWhole, suggestionFor, type SupplyRules, type Suggestion } from '../../planning/buy'
 import { baseFactor, convertibleUnits, COST_SCALE, decimalOf, roundTo, type DecimalInput, type ItemUnits, type Uom } from '../../product/units/units'
 import { unitList } from '../../product/units/words'
 
@@ -211,4 +211,28 @@ export function priceIn(source: Pick<SourceFacts, 'unitPrice' | 'currency' | 'pu
   const to = baseFactor(uom, units)
   if (from === null || to === null || from.lte(0)) return null
   return roundTo(decimalOf(source.unitPrice, 'unitPrice').div(from).times(to), { scale: COST_SCALE, rounding: 'HALF_UP' }).toFixed(COST_SCALE)
+}
+
+/**
+ * A source's figures when its unit changes: the same goods for the same money, counted in the new unit. 210.00 for a hide of 52.5 ft² is 4.00 for
+ * one ft²; a minimum of 2 hides is 105 ft², and a unit that comes whole takes the next whole one. `purchaseFactor`: what the row keeps of its old
+ * unit, for a material that does not convert it any more. Null: nobody can say how big one of the units is (`sourceProblems` refuses the new one).
+ */
+export function countedOver(
+  source: Pick<SourceFacts, 'purchaseUom' | 'unitPrice' | 'minOrderQty' | 'orderMultiple'> & { readonly purchaseFactor?: string | null | undefined },
+  uom: Uom,
+  units: ItemUnits,
+): Pick<SourceFacts, 'unitPrice' | 'minOrderQty' | 'orderMultiple'> | null {
+  const from = baseFactor(source.purchaseUom, units) ?? (source.purchaseFactor ? decimalOf(source.purchaseFactor) : null)
+  const to = baseFactor(uom, units)
+  if (from === null || to === null || from.lte(0) || to.lte(0)) return null
+  const quantity = (value: string | null): string | null => {
+    if (value === null) return null
+    const counted = decimalOf(value).times(from).div(to)
+    // What a rounded figure adds behind the point is no further hide: 2 hides kept as 9.7549 m² are 2 hides again.
+    const whole = counted.toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toDecimalPlaces(0, Decimal.ROUND_UP)
+    return comesWhole(uom) ? Decimal.max(whole, 1).toFixed(QUANTITY.scale) : counted.toDecimalPlaces(QUANTITY.scale, Decimal.ROUND_UP).toFixed(QUANTITY.scale)
+  }
+  const unitPrice = source.unitPrice === null ? null : roundTo(decimalOf(source.unitPrice, 'unitPrice').div(from).times(to), { scale: COST_SCALE, rounding: 'HALF_UP' }).toFixed(COST_SCALE)
+  return { unitPrice, minOrderQty: quantity(source.minOrderQty), orderMultiple: quantity(source.orderMultiple) }
 }

@@ -25,7 +25,7 @@ export async function samePerson(caller: CommandCaller, callId: string, body: { 
   const context = floorOf(caller)
   const newer = await ownHurtCall(caller, context, callId)
   const earlier = await ownHurtCall(caller, context, body.earlierId)
-  if (newer.id === earlier.id || newer.workerId !== earlier.workerId) throw new NotFoundError('Call not found.')
+  if (newer.id === earlier.id || newer.workerId !== earlier.workerId) throw new NotFoundError('Call not found.', 'Chiamata non trovata.')
   const [goesId, staysId] = body.answer === 'HERE_NOW' ? [earlier.id, newer.id] : [newer.id, earlier.id]
   const { result, replayed } = await command(caller, { name: 'production.samePersonHurt', idempotencyKey: key, input: { callId, ...body } }, async (tools) => {
     const { tx, now } = tools
@@ -34,7 +34,7 @@ export async function samePerson(caller: CommandCaller, callId: string, body: { 
     for (const id of [goesId, staysId].sort()) locked.set(id, await lockCall(tx, id))
     const goes = locked.get(goesId)
     const stays = locked.get(staysId)
-    if (!goes || !stays) throw new NotFoundError('Call not found.')
+    if (!goes || !stays) throw new NotFoundError('Call not found.', 'Chiamata non trovata.')
     for (const call of [goes, stays]) if (!isOpenCall(call.status)) refuse(call.status === 'SOLVED' ? CALL_REFUSALS.SOLVED : CALL_REFUSALS.CANCELLED)
     if (hurtNow(goes, goes.comers).here.length > 0) refuse(CALL_REFUSALS.SOMEBODY_THERE)
     await giveWayInCommand(tools, goes, body.answer === 'HERE_NOW' ? 'Who called said: the same person, who is at the place of the newer call now.' : 'Who called said: the same person, who is still at the place of the earlier call.')
@@ -52,11 +52,11 @@ export async function callAgainFor(caller: CommandCaller, callId: string, body: 
   const context = floorOf(caller)
   const old = await ownHurtCall(caller, context, callId)
   const ended = old.lapsedAt
-  if (isOpenCall(old.status) || ended === null || Date.now() - ended.getTime() > SHIFT_MS) throw new NotFoundError('Call not found.')
+  if (isOpenCall(old.status) || ended === null || Date.now() - ended.getTime() > SHIFT_MS) throw new NotFoundError('Call not found.', 'Chiamata non trovata.')
   const site = (await caller.withClient((db) => siteOf(db, context.siteId)))!
   const station = await caller.withClient((db) => stationOf(db, old.stationId))
   const type = await caller.withClient((db) => readType(db, old.typeId))
-  if (!type || !station || station.status !== 'ACTIVE') throw new NotFoundError('Station not found at this site.')
+  if (!type || !station || station.status !== 'ACTIVE') throw new NotFoundError('Station not found at this site.', 'Postazione non trovata in questo stabilimento.')
   const { deviceStationId } = await whereaboutsOf(caller, context)
   const { result, replayed } = await command(caller, { name: 'production.sendCall', idempotencyKey: key ?? `${context.deviceId}.${body.clientEventId}`, input: { callId, ...body } }, async (tools) => {
     const id = await raiseCallInCommand(tools, {
@@ -78,6 +78,6 @@ export async function callAgainFor(caller: CommandCaller, callId: string, body: 
 /** A call for a person hurt that who is signed in here sent (it names nobody: this device). */
 async function ownHurtCall(caller: CommandCaller, context: FloorContext, callId: string): Promise<CallRow> {
   const call = await caller.withClient((db) => readCall(db, callId))
-  if (!call || call.siteId !== context.siteId || !call.perPerson || !(await isSendersCall(caller, context, call))) throw new NotFoundError('Call not found.')
+  if (!call || call.siteId !== context.siteId || !call.perPerson || !(await isSendersCall(caller, context, call))) throw new NotFoundError('Call not found.', 'Chiamata non trovata.')
   return call
 }

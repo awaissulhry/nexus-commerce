@@ -12,7 +12,7 @@ import { useKeysHelp } from '../../../kit/list'
 import { adminHref } from '../../../shared/model'
 import { FrameState, RecordProblem } from '../../../shared/view/parts'
 import { INBOUND_STATUSES, type InboundDelivery, type IntegrationAccount, type IntegrationCall } from '../../api'
-import { CALL_TONE, CONNECTION_TABS, FAILED_CALL, INBOUND_TONE, KNOWN_REASONS, KNOWN_SETTINGS, MODE_TONE, isTestMode, modeShown, neverPaused, nextSwitch, providerNameParts, serviceNameKey, type ConnectionRecordModel, type PauseConfirm } from '../../model'
+import { CALL_TONE, CONNECTION_TABS, FAILED_CALL, INBOUND_TONE, KNOWN_REASONS, KNOWN_SETTINGS, MODE_TONE, isTestMode, labelShown, modeShown, neverPaused, nextSwitch, providerNameParts, serviceNameKey, type ConnectionRecordModel, type PauseConfirm } from '../../model'
 // ---- B-TH-269: the connection on RecordFrame (the band in the shell's row, the docked thread — notes only —, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
@@ -130,7 +130,7 @@ function ConnectionRecord({ model, actions, thread, tester, testCard }: { model:
           // owr-b-22b (B4; brief owr-b-22): the long service name gives its provider (the part in brackets) to the plain words: the
           // title "File storage", the ref "Cloudflare R2 · <label> · <company>". The mode stays the ONE flag (a fake │ test mode is a state).
           title: named.title,
-          ref: [named.sub, account.label, model.companyName ?? t('conn.everyCompany')].filter(Boolean).join(' · '),
+          ref: [named.sub, labelShown(account, t), model.companyName ?? t('conn.everyCompany')].filter(Boolean).join(' · '),
           status: <Pill tone={state.tone} className={chipClassOf(state.tone)}>{state.words}</Pill>,
           meta: <Tag tone={MODE_TONE[mode]} className={chipClassOf(MODE_TONE[mode])}>{t(`conn.mode.${mode}`)}</Tag>,
           primary:
@@ -142,7 +142,7 @@ function ConnectionRecord({ model, actions, thread, tester, testCard }: { model:
               testMain
             ),
           more,
-          moreLabel: tAdmin('common.moreFor', { name: account.label }),
+          moreLabel: tAdmin('common.moreFor', { name: labelShown(account, t) }),
           design: true,
         }}
       >
@@ -239,7 +239,7 @@ function SettingsTab({ model, account }: { model: ConnectionRecordModel; account
           columns={2}
           labelCase="sentence"
           items={[
-            { label: t('conn.settings.label'), value: account.label },
+            { label: t('conn.settings.label'), value: labelShown(account, t) },
             { label: t('conn.settings.code'), value: <span className="fw-adm-code">{account.code}</span> },
             { label: t('conn.col.company'), value: model.companyName ?? t('conn.everyCompany') },
             { label: t('conn.col.mode'), value: t(`conn.mode.${modeShown(account)}`) },

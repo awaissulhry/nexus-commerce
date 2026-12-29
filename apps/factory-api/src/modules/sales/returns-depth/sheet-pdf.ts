@@ -22,6 +22,8 @@ const RULE = '#9a9a9a'
 const SHADE = '#ececec'
 const MARGIN = { top: 40, bottom: 60, left: 42, right: 42 } as const
 const FOOTER_TOP = 50
+/** The end of the paper no printer reaches (4,2 mm). */
+const FOOT_END = 12
 /** The box label's height (points) at the least, at the foot of the last page: taller when its lines need it. */
 const LABEL_HEIGHT = 190
 
@@ -52,7 +54,9 @@ function paint(pdf: PDFKit.PDFDocument, papers: RmaPapers): void {
   const left = MARGIN.left
   const right = pdf.page.width - MARGIN.right
   const width = right - left
-  const bottom = (): number => pdf.page.height - MARGIN.bottom
+  // The legal line stands whole at the foot of every page: a long one begins higher up, and the page ends above it.
+  const footTop = (): number => Math.max(FOOTER_TOP, 5 + pdf.font(REGULAR).fontSize(7).heightOfString(printableText(papers.company.legal), { width: width * 0.75, lineGap: 1 }) + FOOT_END)
+  const bottom = (): number => pdf.page.height - footTop() - (MARGIN.bottom - FOOTER_TOP)
   const text = (value: string, x: number, y: number, options: PDFKit.Mixins.TextOptions & { font?: string; size?: number; color?: string } = {}): number => {
     const { font = REGULAR, size = 9, color = TEXT, ...rest } = options
     pdf.font(font).fontSize(size).fillColor(color).text(printableText(value), x, y, { lineGap: 1, ...rest })
@@ -163,7 +167,7 @@ function paint(pdf: PDFKit.PDFDocument, papers: RmaPapers): void {
     pdf.switchToPage(index)
     const savedBottom = pdf.page.margins.bottom
     pdf.page.margins.bottom = 0
-    const footer = pdf.page.height - FOOTER_TOP
+    const footer = pdf.page.height - footTop()
     pdf.save().moveTo(left, footer).lineTo(right, footer).lineWidth(0.4).strokeColor(RULE).stroke().restore()
     text(papers.company.legal, left, footer + 5, { size: 7, color: MUTED, width: width * 0.75 })
     text(papers.page(index - range.start + 1, range.count), left + width * 0.75, footer + 5, { size: 7, color: MUTED, width: width * 0.25, align: 'right' })

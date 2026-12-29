@@ -9,6 +9,7 @@ import type { ICellRendererParams } from '@nexus/ui/grid'
 import type { Translate } from '../../i18n/messages'
 import type { Locale } from '../../i18n/locales'
 import { useLocale } from '../../i18n/provider'
+import { typedPlain, typedShown } from '../../i18n/typed-decimal'
 import { euroWords, plainAmount } from '../../prices-sheet/decimal-sum'
 import type { HalfTyped } from '../../typed-cell/field'
 import { useTypedField } from '../../typed-cell/use-typed-field'
@@ -339,12 +340,12 @@ export interface MoneyFieldProps {
 }
 
 /**
- * A money field that saves itself: Tab or leaving the field saves, Enter leaves it (so it saves), Esc puts the price back. A refused value stays
+ * A money field that saves itself, its cents after the reader's own mark ("540,5" in Italian, as the page writes it beside it): Tab or leaving the field saves, Enter leaves it (so it saves), Esc puts the price back. A refused value stays
  * typed and the field says so (aria-invalid). A price that comes from the server meanwhile never replaces what is typed (lib/typed-cell).
  */
 export function MoneyField({ typed, id = '', value, placeholder, label, busy, onCommit, onHeld }: MoneyFieldProps) {
   const locale = useLocale()
-  const field = useTypedField({ what: label, says: plainAmount(value), onWrite: onCommit, plain: pricePlain, named: (says) => euroWords(says, locale), kept: typed, id, onHeld })
+  const field = useTypedField({ what: label, says: typedShown(plainAmount(value), locale), onWrite: onCommit, plain: (text) => typedShown(pricePlain(text), locale), named: (says) => euroWords(typedPlain(says), locale), kept: typed, id, onHeld })
   return (
     <Input
       size="xs"

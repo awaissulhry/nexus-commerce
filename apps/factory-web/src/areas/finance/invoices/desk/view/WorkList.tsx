@@ -138,8 +138,8 @@ function lineOf(row: Row, { t, f, day, today, pieces }: { t: Say; f: Say; day: (
     case 'goods':
       return { title: row.row.party.name, line: join(orders(row.row.orders), t('pieces', { count: Number(row.row.pieces), shown: pieces(row.row.pieces) }), t('goods.left', { day: ago(row.row.leftOn) })), amount: row.row.amount, currency: row.row.currency, until: row.row.until === null ? '' : (row.row.daysLeft ?? 0) < 0 ? t('until.over', { day: day(row.row.until) }) : t(row.row.monthly ? 'until.month' : 'until.day', { day: day(row.row.until) }), late: (row.row.daysLeft ?? 0) < 0 }
     case 'deposit': {
-      const why = waitSaid(row.row, { prefix: '', can: { viewParties: false, manageCompanies: false } }).why
-      return { title: join(row.row.order?.number ?? null, row.row.party.name), line: why ? f(why.key, why.params) : t(monthClosed(row.row) ? 'deposit.closed' : 'deposit.notMade'), amount: row.row.amount, currency: row.row.currency, until: t(row.row.daysLeft < 0 ? 'until.over' : 'until.day', { day: day(row.row.until) }), late: row.row.daysLeft < 0 }
+      const { whys } = waitSaid(row.row, { prefix: '', can: { viewParties: false, manageCompanies: false } })
+      return { title: join(row.row.order?.number ?? null, row.row.party.name), line: whys.length > 0 ? whys.map((why) => f(why.key, why.params)).join(' ') : t(monthClosed(row.row) ? 'deposit.closed' : 'deposit.notMade'), amount: row.row.amount, currency: row.row.currency, until: t(row.row.daysLeft < 0 ? 'until.over' : 'until.day', { day: day(row.row.until) }), late: row.row.daysLeft < 0 }
     }
     case 'vat':
       return { title: join(row.row.order.number, row.row.party.name), line: t(`vat.${row.row.stand}`), amount: row.row.waiting.every((money) => money.amount !== undefined) ? row.row.waiting.reduce((sum, money) => sum + money.amount!, 0) : undefined, currency: row.row.waiting[0]?.currency ?? 'EUR', until: t('vat.waits'), late: true }

@@ -2,7 +2,7 @@ import { untieInCommand } from './to-pay/claim-tie'
 import { heldByKept } from './to-pay/claims'
 import type { Prisma } from '@nexus/factory-db'
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue, saidOf, saidTogether } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -53,8 +53,9 @@ export class RefusedError extends ConflictError {
   override name = 'RefusedError'
   override readonly issues: readonly Issue[]
   constructor(refusals: readonly { readonly code: string; readonly message: string }[]) {
-    super(refusals.map((refusal) => refusal.message).join(' '))
-    this.issues = refusals.map((refusal) => ({ path: `refusal/${refusal.code}`, message: refusal.message }))
+    const said = saidTogether(refusals)
+    super(said.message, said.words?.it)
+    this.issues = refusals.map((refusal) => ({ path: `refusal/${refusal.code}`, ...saidOf(refusal) }))
   }
 }
 

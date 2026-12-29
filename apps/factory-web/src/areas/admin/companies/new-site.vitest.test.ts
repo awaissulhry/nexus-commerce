@@ -21,7 +21,7 @@ vi.stubGlobal('document', { body: null, activeElement: null })
 const demo = COMPANIES[0]!
 /** A company of Pakistan that was made with the clock of Rome, as they were before a company took the clock of its country. */
 const FAR: CompanyWithSites = { ...demo, id: '0190f0e2-7777-7000-8000-000000000001', code: 'FAR', legalName: 'Seed Leather Works (Pvt) Ltd', country: 'PK', address: { line1: '1 Seed Road', postalCode: '51310', city: 'Seedpur', country: 'PK' }, timezone: 'Europe/Rome', sites: [] }
-const typed = { name: 'Plant', code: 'P1', line1: '2 Seed Road', postalCode: '51310', city: 'Seedpur', filled: false }
+const typed = { name: 'Plant', code: 'P1', line1: '2 Seed Road', postalCode: '51310', city: 'Seedpur' }
 
 describe('a new site stands where its company does', () => {
   it('starts with the country of the company and the clock of that country, and is stored there', () => {
@@ -31,6 +31,25 @@ describe('a new site stands where its company does', () => {
     expect(model.blankSite(demo)).toMatchObject({ country: 'IT', timezone: 'Europe/Rome' })
     // The country of the registered office counts before the one the company was made with.
     expect(model.blankSite({ ...FAR, address: { ...FAR.address!, country: 'AE' } })).toMatchObject({ country: 'AE', timezone: 'Asia/Dubai' })
+  })
+
+  it('starts at the address of the company, says so, and follows another company; what somebody typed stays', () => {
+    const draft = model.blankSite(FAR)
+    expect(model.siteAddress(draft)).toEqual({ line1: '1 Seed Road', postalCode: '51310', city: FAR.address!.city, province: null, country: 'PK' })
+    expect(model.standsAtCompany(draft, FAR)).toBe(true)
+    // Another company: its address, not the one of the company before.
+    const moved = model.siteAtCompany(draft, demo, FAR)
+    expect([moved.companyId, moved.line1, model.standsAtCompany(moved, demo)]).toEqual([demo.id, demo.address!.line1, true])
+    const own = { ...draft, line1: '2 Seed Road' }
+    expect([model.standsAtCompany(own, FAR), model.siteAtCompany(own, demo, FAR).line1]).toEqual([false, '2 Seed Road'])
+    // In another country it cannot stand there; a company without an address gives none.
+    const abroad = model.siteInCountry(draft, 'DE', FAR)
+    expect(model.siteAddress(abroad)).toBeNull()
+    // One slip in the list of countries costs nothing.
+    expect(model.standsAtCompany(model.siteInCountry(abroad, 'PK', FAR), FAR)).toBe(true)
+    expect(model.siteInCountry({ ...abroad, line1: 'Seedweg 2' }, 'PK', FAR).line1).toBe('Seedweg 2')
+    expect(model.siteAddress(model.siteAtCompany(draft, { ...demo, address: null }, FAR))).toBeNull()
+    expect(model.siteAddress(model.blankSite({ ...FAR, address: null }))).toBeNull()
   })
 
   it('a link that names the address leads to the first part of it that is empty', () => {
@@ -74,22 +93,15 @@ describe('a new site stands where its company does', () => {
     expect(model.siteAtCompany({ ...model.blankSite(demo), ...typed }, FAR)).toMatchObject({ ...typed, companyId: FAR.id, country: 'PK', timezone: 'Asia/Karachi' })
   })
 
-  it('the first place of a company stands where the company does: its address is in the window; a second place asks', () => {
+  it('the second line of the company’s address comes with it, and goes with it', () => {
     const office = { line1: 'Via Seed 7', line2: 'Scala B', postalCode: '40100', city: 'Seedpur', province: 'BO', country: 'IT' }
-    const alone: CompanyWithSites = { ...demo, address: office, sites: [{ ...SITES[0]!, status: 'ARCHIVED' }] }
+    const alone: CompanyWithSites = { ...demo, address: office }
     const first = model.blankSite(alone)
-    expect(first).toMatchObject({ line1: 'Via Seed 7', line2: 'Scala B', postalCode: '40100', city: 'Seedpur', province: 'BO', filled: true })
-    // What is written is the company's whole address, the second line too.
     expect(model.siteAddress(first)).toEqual(office)
-    expect(model.blankSite({ ...alone, sites: [{ ...SITES[0]!, status: 'ACTIVE' }] })).toMatchObject({ line1: '', city: '', filled: false })
-    expect(model.blankSite({ ...alone, address: null })).toMatchObject({ line1: '', filled: false })
-
-    // Nobody typed it: with another company or another country it goes, and what somebody typed stays.
-    expect(model.siteAtCompany(first, FAR)).toMatchObject({ line1: '1 Seed Road', line2: '', city: 'Seedpur', country: 'PK', filled: true })
-    expect(model.siteAtCompany(first, { ...FAR, address: null })).toMatchObject({ line1: '', line2: '', city: '', country: 'PK', filled: false })
-    expect(model.siteAtCompany({ ...first, line1: '9 Seed Road', filled: false }, FAR)).toMatchObject({ line1: '9 Seed Road', city: 'Seedpur', country: 'PK' })
-    expect(model.siteInCountry(first, 'PK', alone)).toMatchObject({ line1: '', city: '', country: 'PK', filled: false })
-    expect(model.siteInCountry(first, 'IT', alone)).toMatchObject({ line1: 'Via Seed 7', filled: true })
+    expect(model.siteAtCompany(first, FAR, alone)).toMatchObject({ line1: '1 Seed Road', line2: '', country: 'PK' })
+    expect(model.siteInCountry(first, 'PK', alone)).toMatchObject({ line1: '', line2: '', city: '', country: 'PK' })
+    // Another stair is another place: somebody typed it.
+    expect(model.standsAtCompany({ ...first, line2: 'Scala C' }, alone)).toBe(false)
   })
 
   it('a postal code is asked in Italy only: some countries have none', () => {
@@ -146,7 +158,7 @@ describe('the address of a site on its page', () => {
   it('its window has the address in it, or the company’s own for its only place', () => {
     expect(sitePage('address')).toMatch(/Address of Stabilimento Demo Nord.*value="Via Esempio 11"/)
     const start = sitePage('address-start')
-    expect(start).toContain('Filled in from the company.')
+    expect(start).toContain('The company’s address.')
     expect(start).toContain('value="Via Esempio 1"')
   })
 

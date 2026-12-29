@@ -92,7 +92,7 @@ export async function papersPage(id: string): Promise<PapersPage> {
   return {
     id: unit.id, name: unit.name.trim(), rows, open: openRows(rows), papers: need.certificates.map((c) => view(c, sameKey(c))), colours: need.colours, sizes: [...new Set(unit.sizes.map((s) => sizeWord(s.size)))], hsCode: need.product.hsCode,
     others: units.filter((u) => u.id !== unit.id && u.name.trim()).map((u) => ({ id: u.id, name: u.name.trim(), sku: u.sku, same: !!unit.type && u.type === unit.type && firstWord(u.name) === firstWord(unit.name), hasPaper: (byUnit.get(u.id) ?? []).some(isTestPaper) })).sort((a, b) => Number(b.same) - Number(a.same) || Number(a.hasPaper) - Number(b.hasPaper) || a.name.localeCompare(b.name)),
-    all: { ending, endingBefore: fullDay(before), without }, warn: { days: need.input.warnDays, mail: need.brand?.paperWarnMail ?? true, mailsOn: mailsLeave(), people: people.map((p) => ({ id: p.id, name: p.name, on: chosen.size ? chosen.has(p.id) : p.owner })) }, noFiles: fileStoreProblem(), buyer: { papers: buyerPapers(need.brand?.userManualUrls, need.input.buyerLanguages), noFiles: buyerFileProblem() },
+    all: { ending, endingBefore: fullDay(before), without }, warn: { days: need.input.warnDays, mail: need.brand?.paperWarnMail ?? true, mailsOn: await mailsLeave(), people: people.map((p) => ({ id: p.id, name: p.name, on: chosen.size ? chosen.has(p.id) : p.owner })) }, noFiles: fileStoreProblem(), buyer: { papers: buyerPapers(need.brand?.userManualUrls, need.input.buyerLanguages), noFiles: buyerFileProblem() },
   }
 }
 async function team(): Promise<Array<{ id: string; name: string; email: string; owner: boolean }>> {

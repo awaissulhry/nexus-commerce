@@ -96,10 +96,10 @@ export async function callAlone(auth: OfficeAuth, request: FastifyRequest, callI
 export async function comeAlone(auth: OfficeAuth, request: FastifyRequest, callId: string, move: AloneMove, key?: string) {
   assertCsrf(request)
   const here = await rangHere(auth, request, callId)
-  if (!here || !here.call.perPerson) throw new ConflictError('Sign in to answer this call.')
+  if (!here || !here.call.perPerson) throw new ConflictError('Sign in to answer this call.', 'Accedi per rispondere a questa chiamata.')
   if (move === 'AWAY') {
     // Who comes says first that they cannot; who is at work is in the factory.
-    if (!here.past || here.call.comers.some((comer) => comer.personId === here.workerId)) throw new ConflictError('Say "I cannot come" instead.')
+    if (!here.past || here.call.comers.some((comer) => comer.personId === here.workerId)) throw new ConflictError('Say "I cannot come" instead.', 'Di’ invece «Non posso venire».')
     // Said twice it is said once.
     if (!here.away) await silenceHere(here)
     return callAlone(auth, request, callId)

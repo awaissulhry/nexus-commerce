@@ -544,6 +544,7 @@
     "found": "The found stock is a line of the count.",
     "removed": "Line {seq} removed.",
     "back": "Count {number} is taken back: the stock is as it was before it.",
+    "goneOn": "The answer was lost on the way, but the count has gone on: its state is at the top.",
     "backAsked": "To take it back a second person says yes: count {number} asks them."
   },
   "problem": {

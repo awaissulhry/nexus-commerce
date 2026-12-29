@@ -263,7 +263,7 @@ describe('allocateNumber', () => {
 
     await admin(`UPDATE "NumberSeries" SET status = 'CLOSED' WHERE id = $1`, [series.id])
     await expect(issue(series.ref)).rejects.toThrow(InvalidStateError)
-    await expect(issue({ companyId: companyA, kind: 'RETURN' })).rejects.toThrow(NotFoundError)
+    await expect(issue({ companyId: companyA, kind: 'SELF_INVOICE' })).rejects.toThrow(NotFoundError) // (a paper of the law; another kind's first use makes its series: first-use)
     await expect(issue({ companyId: companyA, kind: 'INVOICE', code: 'NOPE' })).rejects.toThrow(NotFoundError)
     // Without a code: the company's only active series of the kind, or a request to name one.
     const lots = await newSeries('LOT', { reset: 'NEVER', pattern: 'LOT-{N:6}' })

@@ -48,7 +48,7 @@ function ApproveHere({ row, onClose, data }: AskProps & { data: ApproveQuestion 
   const currency = row.paid?.currency ?? 'EUR'
   const yes = () => run(async () => {
     setProblem(null)
-    const answer = await press<Said>(deskOf(row.id, '/approve'), way === 'keep' ? { keep: { cents } } : { label, wayBack: pays }, key)
+    const answer = await press<Said>(deskOf(row.id, '/approve'), way === 'keep' ? { keep: { cents } } : { label, ...(label && data.label.cents !== null ? { labelCents: data.label.cents } : {}), wayBack: pays }, key)
     if (!answer.data) { setProblem(answer.error); return }
     changedReturn(row.id, row.order?.id)
     told.done(way === 'keep' ? `${buyerOf(row)} keeps it for ${centsWords(cents, currency)}. Now pay it back.` : `${buyerOf(row)}: approved${label ? ', the label goes out' : ''}.`, undoSaid(row.id, answer.data.stepId))
@@ -57,12 +57,13 @@ function ApproveHere({ row, onClose, data }: AskProps & { data: ApproveQuestion 
     else onClose()
   })
   if (said) return <SayIt row={row} said={said} what="yes" onClose={onClose} />
+  const labelYes = data.label.cents === null ? 'Approve and send the label' : `Approve and buy the label, ${centsWords(data.label.cents, 'EUR')}`
   const held = busy ? WAIT : data.held ?? (way === 'keep' ? data.keep.held ?? amountError(sum) ?? (cents ? null : 'Type the sum') : null)
   const cost = data.wayBack.cents === null ? '' : `, ${centsWords(data.wayBack.cents, 'EUR')}`
   return (
     <AskWindow
       title={`Say yes to ${buyerOf(row)}?`} about={about(row)} size="xl" busy={busy} onClose={onClose} foot={<FootWords>Goes out after 10 seconds, with Undo</FootWords>}
-      main={<Button variant="primary" heldReason={held} onClick={() => void yes()}><Send size={14} aria-hidden /> <SteadyWords now={busy ? 'Saying it…' : way === 'keep' ? 'Let them keep it' : label ? 'Approve and send the label' : 'Approve'} all={['Approve', 'Let them keep it', 'Saying it…', ...(data.label.held ? [] : ['Approve and send the label'])]} /></Button>}
+      main={<Button variant="primary" heldReason={held} onClick={() => void yes()}><Send size={14} aria-hidden /> <SteadyWords now={busy ? 'Saying it…' : way === 'keep' ? 'Let them keep it' : label ? labelYes : 'Approve'} all={['Approve', 'Let them keep it', 'Saying it…', ...(data.label.held ? [] : [labelYes])]} /></Button>}
     >
       <div className={s.askTwo}>
         <div className={s.ask}>
@@ -73,7 +74,7 @@ function ApproveHere({ row, onClose, data }: AskProps & { data: ApproveQuestion 
           {way === 'back' && (
             <div className={s.btns}>
               <SegmentedControl size="sm" touch={narrow} ariaLabel="Who pays the way back" value={pays} onChange={(v) => setPays(v as 'US' | 'BUYER')} options={[{ value: 'US', label: 'We pay the way back' }, { value: 'BUYER', label: 'The buyer pays it' }]} />
-              {data.label.held ? <span className={s.note}>No label from here: {data.label.held}</span> : <Checkbox checked={label} onChange={() => setLabel(!label)} label={data.label.test ? 'Make a test label' : 'Send a label with it'} />}
+              {data.label.held ? <span className={s.note}>No label from here: {data.label.held}</span> : <Checkbox checked={label} onChange={() => setLabel(!label)} label={data.label.test ? 'Make a test label' : `Send a label with it${data.label.cents === null ? '' : `: ${centsWords(data.label.cents, 'EUR')}`}`} />}
             </div>
           )}
           <RadioCard name="yes-way" checked={way === 'keep'} selected={way === 'keep'} disabled={!!data.keep.held} onChange={() => setWay('keep')} title={data.keep.suggestCents ? `Let the buyer keep it for ${centsWords(data.keep.suggestCents, currency)}` : 'Let the buyer keep it for a part of the money'} description={data.keep.held ?? 'No parcel, no check. The buyer can still say no.'} />

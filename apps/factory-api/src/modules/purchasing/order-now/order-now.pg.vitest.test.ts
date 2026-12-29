@@ -236,6 +236,16 @@ describe('one press', () => {
     ])
   })
 
+  it('our own company has no numbers for the paper: each one it lacks is named at its field, also for an order by phone', async () => {
+    await admin(`UPDATE "Company" SET "vatNumber" = NULL, "fiscalCode" = NULL, "reaNumber" = NULL WHERE id = $1`, [companyA])
+    try {
+      const { error } = await as('POST', '/purchasing/order-now', press(await ask(), 'PHONE'), 409)
+      expect((error.issues as Json[]).map((issue) => issue.path)).toEqual(['companyId', 'company/vatNumber', 'company/fiscalCode', 'company/rea'])
+    } finally {
+      await admin(`UPDATE "Company" SET "vatNumber" = $2, "fiscalCode" = $3, "reaNumber" = '0000001' WHERE id = $1`, [companyA, `IT${FAKE_VAT}`, FAKE_VAT])
+    }
+  })
+
   it('a thing without a price asks for a yes first, then goes "as agreed"', async () => {
     const asked = await ask()
     const body = press(asked, 'PHONE')

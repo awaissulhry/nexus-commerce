@@ -121,7 +121,8 @@
     "nobody": "Nessuno di {brand} può ancora entrare",
     "nobodyHint": "Con un accesso mandano ordini e vedono i loro modelli. Il link va con WhatsApp o si copia.",
     "shut": "{brand} non può accedere.",
-    "blocked": "{brand} è bloccato o archiviato: nessuno può entrare."
+    "blocked": "{brand} è bloccato o archiviato: nessuno può entrare.",
+    "nobodyHintSupplier": "Con un accesso vedono i nostri ordini, li confermano e ci dicono quando parte la merce. Il link va per e-mail, con WhatsApp o si copia."
   },
   "field": {
     "name": "Nome",
@@ -161,6 +162,13 @@
     "sees": "Vede solo {brand}.",
     "mail": "Riceve subito il link per e-mail. Lo ricevi anche tu.",
     "byHand": "Non riceve nulla prima che tu mandi il link."
+  },
+  "already": {
+    "title": "C’è già un invito per {name}",
+    "body": "Il suo link funziona ancora. Uno nuovo lo ferma.",
+    "bodyRole": "Il suo link funziona ancora, come {role}. Uno nuovo lo ferma.",
+    "again": "Nuovo link, stessi permessi",
+    "go": "Invita da capo"
   },
   "newLink": {
     "title": "Nuovo link per {name}",

@@ -65,7 +65,7 @@ export function SiteRecord({ siteId }: { siteId: string }) {
   const [addressStart, setAddressStart] = useState<Address | null>(null)
   const t = useT('admin')
   const { doneWithUndo } = useUndo()
-  const can = { manage: held.has('sites.manage'), viewDevices: held.has('devices.view'), manageDevices: held.has('devices.manage'), viewPrinters: held.has('print.view') }
+  const can = { manage: held.has('sites.manage'), viewDevices: held.has('devices.view'), manageDevices: held.has('devices.manage'), viewPrinters: held.has('print.view'), places: held.has('inventory.locations.manage') }
 
   const load = useCallback(async () => {
     try {

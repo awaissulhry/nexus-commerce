@@ -14,6 +14,7 @@ import type { Prisma } from '@prisma/client'
 import { canOf } from '@nexus/shared/returns'
 import { captureWorkspace, workspaceContext } from '@nexus/database/workspace-context'
 import prisma from '../../../db.js'
+import type { LabelYes } from '../label-lock.js'
 import { logger } from '../../../utils/logger.js'
 import { tryResolveConnection } from '../../connection-resolver.service.js'
 import { ebayApprove, ebayDecline, ebayReceived, type ChannelAnswer } from '../../ebay-returns/actions.js'
@@ -35,7 +36,7 @@ export function canTell(ret: { channel: string; channelReturnId: string | null; 
   return returnActionsOn(ret.channel) ? true : `Nexus may not talk to ${can.page} about returns yet. Do it there.`
 }
 
-export interface StepPayload { reason?: string | null; late?: boolean; label?: boolean; labelPaidBy?: 'US' | 'BUYER'; /** `withLabel` holds {label} where the address of the label goes; `text` is sent when no label was made. */
+export interface StepPayload { reason?: string | null; late?: boolean; label?: boolean; labelPaidBy?: 'US' | 'BUYER'; /** What allows the label: the price a person saw, or the rule (label-lock.ts). A step from before has none, and buys none. */ labelYes?: LabelYes; /** `withLabel` holds {label} where the address of the label goes; `text` is sent when no label was made. */
   note?: { text: string; withLabel?: string; language: string } | null }
 export interface StepRow { id: string; kind: string; state: string; undoUntil: string | null }
 
@@ -87,7 +88,7 @@ export async function deliverStep(stepId: string, now = new Date()): Promise<'do
   const words: string[] = []
   let labelUrl: string | null = null
   if (payload.label) {
-    const made = await makeLabel(step.returnId, step.askedBy, payload.labelPaidBy ?? null)
+    const made = await makeLabel(step.returnId, step.askedBy, payload.labelPaidBy ?? null, payload.labelYes)
     if (made.url) labelUrl = made.url; else words.push(made.words)
   }
   let answer: ChannelAnswer = { state: 'DONE', words: null }
@@ -103,7 +104,7 @@ export async function deliverStep(stepId: string, now = new Date()): Promise<'do
     const { sendNote } = await import('./note.js')
     const read = await deskById(step.returnId)
     const text = labelUrl && payload.note.withLabel ? payload.note.withLabel.replace('{label}', labelUrl) : payload.note.text
-    if (read) { const sent = await sendNote(read.desk, text, payload.note.language as never, `return-step:${stepId}`, step.askedBy); words.push(sent.words) }
+    if (read) { const sent = await sendNote(read.desk, text, payload.note.language as never, `return-step:${stepId}`, step.askedBy, step.createdAt); words.push(sent.words) }
   }
   if (answer.words) words.unshift(answer.words)
   await prisma.returnChannelStep.update({ where: { id: stepId }, data: { state: !payload.tell ? (step.channelWords && !(await saidDone(stepId)) ? 'BY_HAND' : 'DONE') : answer.state, channelWords: [step.channelWords, ...words].filter(Boolean).join(' ').slice(0, 500) || null, ...(answer.state === 'DONE' ? { doneAt: new Date() } : {}) } })
@@ -114,11 +115,11 @@ export async function deliverStep(stepId: string, now = new Date()): Promise<'do
 const saidDone = async (stepId: string) => !!(await prisma.returnChannelStep.findUnique({ where: { id: stepId }, select: { doneBy: true } }))?.doneBy
 
 /** Our label for the way back. A label of the carrier's test client is stored as a test, and nobody gets it. */
-export async function makeLabel(returnId: string, actor: string | null, paidBy: 'US' | 'BUYER' | null): Promise<{ url: string | null; test: boolean; words: string }> {
+export async function makeLabel(returnId: string, actor: string | null, paidBy: 'US' | 'BUYER' | null, yes?: LabelYes): Promise<{ url: string | null; test: boolean; words: string }> {
   const { generateReturnLabel } = await import('../return-label.service.js')
   const quiet = { warn: () => undefined, error: () => undefined }
   try {
-    const answer = await generateReturnLabel(returnId, quiet, { userId: actor, ip: null })
+    const answer = await generateReturnLabel(returnId, quiet, { userId: actor, ip: null }, yes)
     if (!answer.ok) return { url: null, test: false, words: `No label: ${(answer.body as { error?: string }).error ?? 'the carrier gave no reason'}` }
     if (paidBy) await prisma.return.update({ where: { id: returnId }, data: { labelPaidBy: paidBy } })
     const body = answer.body as { dryRun?: boolean; return?: { returnLabelUrl?: string | null } }

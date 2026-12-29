@@ -7,12 +7,13 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { useCoalesced, useLive } from '../_shared/hooks'
 import { listAssessments, listMeasures, listSheets, readCounts, readMeasure, type AssessmentsAnswer, type CountsAnswer, type Measure, type MeasuresAnswer, type SheetsAnswer } from './api'
-import { addressOf, addressText, isRiskChange, MEASURES_BAR, readProblemOf, recordHref, riskCan, todayInRome, withAddress, type RiskAddress } from './model'
+import { addressOf, addressText, isRiskChange, MEASURES_BAR, readProblemOf, recordHref, riskCan, withAddress, type RiskAddress } from './model'
 import { useMeasureDesk } from './use-measures'
 import { useSheetDesk } from './use-sheet'
 import { useVersionDesk } from './use-version'
 import type { ListSelection, PageNotice, Read } from './view-model'
 import { RiskPageView } from './view/RiskPageView'
+import { plantDayOf } from '../../../lib/i18n/clock'
 
 type Section = 'counts' | 'assessments' | 'measures' | 'sheets'
 
@@ -37,7 +38,7 @@ export function RiskPage() {
   const address = useMemo(() => addressOf(params), [params])
   const siteId = scope.siteId
   const companyId = session.company?.id ?? null
-  const [today] = useState(todayInRome)
+  const today = plantDayOf()
 
   const [counts, setCounts] = useState<Read<CountsAnswer>>({ status: 'loading' })
   const [assessments, setAssessments] = useState<Read<AssessmentsAnswer>>({ status: 'loading' })

@@ -21,6 +21,8 @@ export const LOCATIONS_NAMESPACES = ['warehouse-locations'] as const
 export interface LocationsCan {
   view: boolean
   manage: boolean
+  /** sites.manage: while there is no site, the page leads to "New site". */
+  addSite?: boolean
   /** The stock each place holds (inventory.stock.view): without it the column is absent and Archive is checked by the API. */
   stock: boolean
   /** Import locations (imports.view: the Admin › Import & export wizard). */
@@ -32,7 +34,7 @@ export interface LocationsCan {
 export function locationsCan(permissions: readonly string[]): LocationsCan {
   const base = stockCan(permissions)
   const held = new Set(permissions)
-  return { view: base.locationsView, manage: base.locationsManage, stock: base.stockView, importer: base.locationsManage && held.has('imports.view'), cost: base.cost, base }
+  return { view: base.locationsView, manage: base.locationsManage, addSite: held.has('sites.manage'), stock: base.stockView, importer: base.locationsManage && held.has('imports.view'), cost: base.cost, base }
 }
 
 // ---- the tree as rows ---------------------------------------------------------------------------------------------------------
@@ -185,7 +187,7 @@ export function newPlaceProblems(form: NewPlaceForm, locations: readonly Pick<Lo
 export function locationWriteProblem(error: unknown): { key: string; field?: 'code' | 'name' | 'parent' } {
   if (!isApiError(error)) return { key: 'lc.problem.write' }
   const paths = error.issues.map(issuePath)
-  if (error.kind === 'conflict' && error.code === 'conflict' && paths.length === 0 && /already has a location/i.test(error.message)) return { key: 'lc.new.codeTaken', field: 'code' }
+  if (error.kind === 'conflict' && error.code === 'conflict' && paths.length === 0 && /already has a location/i.test(error.english)) return { key: 'lc.new.codeTaken', field: 'code' }
   if (error.kind === 'conflict' && error.code === 'invalid_state') return { key: 'lc.problem.notNow' }
   if (error.kind === 'conflict') return { key: 'lc.problem.changed' }
   if (error.kind === 'invalid' && paths.some((path) => path.includes('parentId'))) return { key: 'lc.problem.parent', field: 'parent' }

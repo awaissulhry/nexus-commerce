@@ -34,12 +34,40 @@ export interface Issue {
   readonly words?: { readonly en: string; readonly it: string }
 }
 
+/** A sentence in both languages. */
+export interface BothWords {
+  readonly en: string
+  readonly it: string
+}
+/** The words of an issue in both languages: `{ path, ...inWords(en, it) }`. */
+export const inWords = (en: string, it: string): { readonly message: string; readonly words: BothWords } => ({ message: en, words: { en, it } })
+/** What a refusal of a module says (`{ code, message, … }`), with its second language if it was written with `inWords`. */
+export const saidOf = (refusal: { readonly message: string; readonly words?: BothWords | undefined }): { readonly message: string; readonly words?: BothWords } =>
+  refusal.words ? { message: refusal.message, words: refusal.words } : { message: refusal.message }
+/** The same with what it is about in brackets ("… (A1)"). */
+export const saidWith = (refusal: Parameters<typeof saidOf>[0], detail: string | undefined): ReturnType<typeof saidOf> => {
+  const { message, words } = saidOf(refusal)
+  const about = detail ? ` (${detail})` : ''
+  return words ? inWords(`${message}${about}`, `${words.it}${about}`) : { message: `${message}${about}` }
+}
+/** Several refusals as one, a sentence after the other; Italian when one of them has it. */
+export const saidTogether = (refusals: readonly Parameters<typeof saidOf>[0][]): ReturnType<typeof saidOf> => {
+  const message = refusals.map((refusal) => refusal.message).join(' ')
+  return refusals.some((refusal) => refusal.words) ? inWords(message, refusals.map((refusal) => refusal.words?.it ?? refusal.message).join(' ')) : { message }
+}
+const both = (en: string, it: string | undefined): BothWords | undefined => (it === undefined ? undefined : { en, it })
+
+/**
+ * A refusal's `message` is the English sentence: the log and the record keep it. Give the Italian one beside it (`it`, or `words`) wherever a
+ * person may read the server's own sentence: the answer carries both, and the web shows the reader's own (factory-web lib/api/errors.ts).
+ */
 export class DomainError extends Error {
   override name = 'DomainError'
   constructor(
     readonly code: ErrorCode,
     message: string,
     readonly issues?: readonly Issue[],
+    readonly words?: BothWords,
   ) {
     super(message)
   }
@@ -48,51 +76,74 @@ export class DomainError extends Error {
 /** The record does not exist, or the caller may not know that it exists. */
 export class NotFoundError extends DomainError {
   override name = 'NotFoundError'
-  constructor(message = 'Not found.') {
-    super('not_found', message)
+  constructor(message = 'Not found.', it?: string) {
+    super('not_found', message, undefined, both(message, it))
   }
 }
 
 /** The caller is signed in but may not do this (missing permission, out of scope). */
 export class ForbiddenError extends DomainError {
   override name = 'ForbiddenError'
-  constructor(message = 'You may not do this.') {
-    super('forbidden', message)
+  constructor(message = 'You may not do this.', it?: string) {
+    super('forbidden', message, undefined, both(message, it))
   }
 }
 
 /** No session, or one that ended. */
 export class UnauthenticatedError extends DomainError {
   override name = 'UnauthenticatedError'
-  constructor(message = 'Sign in first.') {
-    super('unauthenticated', message)
+  constructor(message = 'Sign in first.', it?: string) {
+    super('unauthenticated', message, undefined, both(message, it))
   }
 }
 
 /** The request clashes with what is stored (a duplicate code, a newer version). */
 export class ConflictError extends DomainError {
   override name = 'ConflictError'
-  constructor(message = 'This clashes with what is stored.') {
-    super('conflict', message)
+  constructor(message = 'This clashes with what is stored.', it?: string) {
+    super('conflict', message, undefined, both(message, it))
   }
 }
 
 /** The record's state machine does not allow this action now (A1 §2.5). */
 export class InvalidStateError extends DomainError {
   override name = 'InvalidStateError'
-  constructor(message: string) {
-    super('invalid_state', message)
+  constructor(message: string, it?: string) {
+    super('invalid_state', message, undefined, both(message, it))
   }
 }
 
 /** The input is well formed but breaks a rule. */
 export class ValidationError extends DomainError {
   override name = 'ValidationError'
-  constructor(message: string, issues: readonly Issue[] = []) {
-    super('validation_failed', message, issues)
+  constructor(message: string, issues: readonly Issue[] = [], it?: string) {
+    super('validation_failed', message, issues, both(message, it))
   }
 }
 
 export function isDomainError(value: unknown): value is DomainError {
   return value instanceof DomainError
 }
+
+/** What an answer says that has no sentence of its own, by its code. */
+export const SAID_BY_CODE: Readonly<Record<ErrorCode, BothWords>> = Object.freeze({
+  bad_request: { en: 'The request could not be read.', it: 'Qualcosa non è arrivato bene: riprova.' },
+  validation_failed: { en: 'The request is not valid.', it: 'Così non si può: controlla ciò che hai scritto.' },
+  unauthenticated: { en: 'Sign in first.', it: 'Prima accedi.' },
+  forbidden: { en: 'You may not do this.', it: 'Non puoi farlo.' },
+  origin_not_allowed: { en: 'Requests from this origin are not allowed.', it: 'Da questo indirizzo non si può entrare.' },
+  not_found: { en: 'Not found.', it: 'Non c’è.' },
+  route_not_found: { en: 'There is no such route.', it: 'Questa pagina non esiste.' },
+  conflict: { en: 'This clashes with what is stored.', it: 'Nel frattempo qualcosa è cambiato: ricarica la pagina.' },
+  invalid_state: { en: 'This is not possible in the current state.', it: 'Ora non si può: ricarica la pagina e guarda a che punto è.' },
+  payload_too_large: { en: 'The request body is too large.', it: 'Ciò che hai mandato è troppo grande.' },
+  unsupported_media_type: { en: 'This content type is not accepted.', it: 'Questo tipo di file non si può usare.' },
+  rate_limited: { en: 'Too many requests. Try again shortly.', it: 'Troppe richieste. Riprova tra poco.' },
+  not_ready: { en: 'The service is not ready.', it: 'Il server non è ancora pronto: riprova tra poco.' },
+  internal_error: { en: 'Something went wrong. The error was logged.', it: 'Qualcosa è andato storto da parte nostra. L’abbiamo registrato: riprova.' },
+})
+/** The answer of a busy database. */
+export const BUSY_WORDS: BothWords = Object.freeze({ en: 'The factory is busy. Try again in a moment.', it: 'La fabbrica è occupata. Riprova tra un momento.' })
+
+/** The sentence of an answer in both languages: its own, else that of the issue which says the same; undefined: English only. */
+export const wordsOfRefusal = (message: string, words: BothWords | undefined, issues: readonly Issue[] | undefined): BothWords | undefined => words ?? issues?.find((issue) => issue.words?.en === message)?.words

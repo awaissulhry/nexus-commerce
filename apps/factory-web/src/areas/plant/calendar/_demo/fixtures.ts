@@ -212,6 +212,7 @@ export const PENDING: RlsNotice = {
   appointmentId: APPOINTMENT_IDS.rls,
   role: 'RLS',
   appointee: SARA.name,
+  siteId: null,
   site: null,
   appointedFrom: TODAY,
   dueOn: TODAY,

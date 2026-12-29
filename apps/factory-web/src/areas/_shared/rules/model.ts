@@ -22,7 +22,7 @@ export interface NumberField {
   readonly key: string
   readonly min: number
   readonly max: number
-  readonly unit: 'hours' | 'days'
+  readonly unit: 'hours' | 'days' | 'times'
 }
 
 /** The numbers of each kind (bounds as factory-domain alerts/kinds checks them); `workingDays`: the days may be working days. */
@@ -36,6 +36,8 @@ export const THRESHOLD_FIELDS: Readonly<Record<RuleKind, { readonly numbers: rea
   INVOICE_DEADLINE: { numbers: [{ key: 'daysBefore', min: 0, max: 15, unit: 'days' }], workingDays: true },
   // B-W2b-24: no call of a connection worked for this many hours.
   INTEGRATION_FAILING: { numbers: [{ key: 'hours', min: 1, max: 168, unit: 'hours' }], workingDays: false },
+  // This many failures of a job one after the other (late or hanging needs no number).
+  JOB_FAILING: { numbers: [{ key: 'fails', min: 2, max: 20, unit: 'times' }], workingDays: false },
   // B-W2b-42: no number here (the limits themselves are People settings').
   WORKING_TIME_LIMIT: { numbers: [], workingDays: false },
   // B-W2b-314: no number here (the minimum is the material's planning parameters').
@@ -252,6 +254,7 @@ export function numbersWords(kind: RuleKind, threshold: Threshold, t: Translate)
     .map((field) => {
       const count = Number(threshold[field.key] ?? 0)
       if (field.unit === 'hours') return t('unit.hoursShort', { count })
+      if (field.unit === 'times') return t('unit.times', { count })
       return t(fields.workingDays && threshold.workingDays === true ? 'unit.workingDays' : 'unit.days', { count })
     })
     .join(' · ')

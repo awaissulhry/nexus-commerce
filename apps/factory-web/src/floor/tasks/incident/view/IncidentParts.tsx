@@ -24,9 +24,9 @@ import { HeardLine } from '../../../calls/view/HeardLine'
 import { NotSentYet } from '../../../calls/view/NotSentYet'
 import { useWhatNow, WhatNowLine } from '../../../calls/view/WhatNowLine'
 import { WhereAreYou } from '../../../calls/view/WhereAreYou'
+import { RingLine } from '../../../frame/view/RingLine'
 import { TaskLine, Ticks, type TickState } from '../../shared/view/TaskParts'
 import type { PersonDraft } from '../model'
-import '../../../frame/view/emergency-line.css'
 
 /**
  * The parts of SCR-230 (B-W2b-137): the emergency first (design floor.incident sec:emergency "Banner (floor size)": the DS
@@ -247,13 +247,12 @@ export function EmergencyLine({ model, t, injury }: { model: EmergencyModel; t: 
       </TaskLine>
     )
   return (
-    <a className="fw-emergency-line" href={emergencyLink(model.number)}>
-      <PhoneCall aria-hidden />
+    <RingLine number={model.number}>
       <span className="fw-emergency-words">
         {t(injury ? 'emergency.lineInjury' : 'emergency.line', { number: model.number })}
         {aiders}
       </span>
-    </a>
+    </RingLine>
   )
 }
 

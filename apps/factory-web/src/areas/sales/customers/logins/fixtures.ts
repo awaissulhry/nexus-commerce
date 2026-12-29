@@ -121,5 +121,6 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'take-away', label: 'Window: take away the login', model: { act: act({ kind: 'takeAway', brand: MOTO, person: ANNA }) } },
     { id: 'close-door', label: 'Window: close the door for all', model: { act: act({ kind: 'closeDoor', brand: MOTO, person: null }) } },
     { id: 'refused', label: 'Window: the server said no', model: { act: act(invite, { refused: 'This address belongs to a person of the office. A portal account needs another address.' }) } },
+    { id: 'already', label: 'Window: this address was invited already', model: { act: act(invite, { already: { name: 'Lars Apex', role: 'customer-buyer', again: true } }) }, note: 'Their link still works: a new link with the same rights, or invite anew; both stop the old one.' },
   ],
 })

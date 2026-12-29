@@ -10,7 +10,7 @@ import Link from '@/lib/workspaces/Link'
 import type { TaxAnswer, TaxFix, TaxRow } from '../_lib/answers'
 import { saveFile, tabPath } from '../_lib/api'
 import { askedFor } from '../_lib/choice'
-import { invoiceBuyerWords } from '../_lib/model'
+import { amazonAgainWords, invoiceBuyerWords } from '../_lib/model'
 import { useAnswer } from '../_lib/useAnswer'
 import { count, dayWords, euros, monthWords, ownMoney, plural, px, rangeWords, ratePct, roomFor } from '../_lib/words'
 import { About } from '../_parts/About'
@@ -200,6 +200,7 @@ export function TaxClient() {
         )
         return (
           <>
+            {a.amazonAgain && <Banner tone="warning" title="Nexus reads older days of Amazon again">{amazonAgainWords(a.amazonAgain, 'tax')}</Banner>}
             {a.part && <Banner tone="warning" title={`Only ${a.part}: not the whole business`} action={<Button size="sm" touch={narrow} onClick={() => set({ channel: '', market: '' })}>Show everything</Button>}>The tax office and your accountant need everything. Each file and the ZIP have this choice in their name.</Banner>}
             {!over && (
               <div className={s.gridOne}>

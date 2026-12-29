@@ -17,6 +17,7 @@ vi.mock('../connection-resolver.service.js', async (importOriginal) => ({ ...(aw
 vi.mock('../credit-note.service.js', () => ({ assignCreditNoteNumber: vi.fn(async () => null) }))
 const carrier = vi.hoisted(() => ({ parcels: [] as any[], voided: [] as number[], methods: [{ id: 7, name: 'Way back', carrier: 'brt', price: 6.9, minWeightKg: 0, maxWeightKg: 30 }, { id: 9, name: 'Way back fast', carrier: 'dhl', price: 9.4, minWeightKg: 0, maxWeightKg: 30 }], asked: [] as any[], voidAnswer: { ok: true, status: 'Cancelled' } as any }))
 vi.mock('../sendcloud/index.js', () => ({
+  findParcelsByReference: async () => [],
   SendcloudError: class extends Error {}, resolveCredentials: async () => ({ publicKey: 'a', privateKey: 'b' }), listShippingMethods: async (_c: unknown, f: unknown) => { carrier.asked.push(f); return carrier.methods },
   createParcel: async (_c: unknown, input: unknown) => { carrier.parcels.push(input); return { id: 4711, tracking_number: 'WAYBACK4711', label: { normal_printer: ['https://label.example.test/4711.pdf'] }, carrier: { code: 'brt' } } }, voidParcel: async (_c: unknown, id: number) => { carrier.voided.push(id); return carrier.voidAnswer },
 }))
@@ -78,10 +79,10 @@ describe('the label for the way back', () => {
   const openLabels = () => { process.env.NEXUS_ENABLE_SENDCLOUD_REAL = 'true' }
   afterAll(() => { delete process.env.NEXUS_ENABLE_SENDCLOUD_REAL; delete process.env.NEXUS_ENABLE_RETURN_LABELS })
   const asked = async () => shop.ret(await shop.order({ channel: 'SHOPIFY', shippingAddress: { name: 'Test Buyer', address1: 'Via Prova 12', city: 'Testville', zip: '00100', countryCode: 'DE' } }), { status: 'AUTHORIZED', receivedAt: null })
-  it('🔴 real labels have a switch of their own, and without our address none is made', async () => {
+  it('🔴 a real label needs a yes that names its price (or the old line of the server), and without our address none is made', async () => {
     openLabels()
     const id = await asked()
-    expect(await inside(() => generateReturnLabel(id, quiet))).toMatchObject({ status: 409, body: { code: 'RETURN_LABELS_OFF' } })
+    expect(await inside(() => generateReturnLabel(id, quiet))).toMatchObject({ status: 409, body: { code: 'PRICE_FIRST' } })
     process.env.NEXUS_ENABLE_RETURN_LABELS = 'true'
     expect(await inside(() => generateReturnLabel(id, quiet))).toMatchObject({ status: 409, body: { code: 'NO_RETURN_ADDRESS' } })
     expect(carrier.parcels).toEqual([])

@@ -32,7 +32,7 @@ const rowView = (row: CutoffRow | null) => (row ? { id: row.id, version: row.ver
 async function assertCompany(caller: CommandCaller, companyId: string): Promise<void> {
   const context = officeContextOf(caller)
   const row = await caller.withClient((client) => client.company.findUnique({ where: { id: companyId }, select: { id: true } }))
-  if (!row || !can(actorOf(context), ORDERS_VIEW, { companyId })) throw new NotFoundError('Company not found.')
+  if (!row || !can(actorOf(context), ORDERS_VIEW, { companyId })) throw new NotFoundError('Company not found.', 'Questa società non si trova.')
 }
 
 export async function getCutoffs(caller: CommandCaller, query: { readonly companyId?: string | undefined }) {
@@ -59,15 +59,15 @@ const FIELDS = ['cancelCutoffStatus', 'cancelCutoffDays', 'changeCutoffStatus'] 
 export async function saveCutoffs(caller: CommandCaller, body: SaveCutoffsBody, idempotencyKey: string | undefined, clock: Clock) {
   const context = officeContextOf(caller)
   const companyId = body.companyId ?? null
-  if (!mayWrite(actorOf(context), SALES_SETTINGS_MANAGE, companyId)) throw new ForbiddenError(companyId === null ? 'The tenant-wide sales settings are changed only by a role over every company.' : undefined)
+  if (!mayWrite(actorOf(context), SALES_SETTINGS_MANAGE, companyId)) throw new ForbiddenError(companyId === null ? 'The tenant-wide sales settings are changed only by a role over every company.' : undefined, companyId === null ? 'Queste impostazioni valgono per tutte le società: le cambia solo chi lavora per tutte.' : undefined)
   if (companyId !== null) await assertCompany(caller, companyId)
   const problems = [...cutoffProblems({ cancelStatus: body.cancelCutoffStatus, cancelDays: body.cancelCutoffDays, changeStatus: body.changeCutoffStatus }), ...(body.cancelFeePct === undefined ? [] : cancelFeeProblems(body.cancelFeePct))]
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
   const id = companyId ?? context.tenantId
   const existing = await caller.withClient((client) => client.salesSettings.findUnique({ where: { id }, select: CUTOFF_COLUMNS }))
   // A company without sales settings of its own gets them here (version 0): the quote rules and the reminders it followed, as they are.
-  if (!existing && (companyId === null || body.version !== 0)) throw new ConflictError('Save the sales settings of this company first (Sales › Settings): the cut-off rules are kept with them.')
-  if (existing && body.version === 0) throw new ConflictError('These sales settings exist: read them again, then change them.')
+  if (!existing && (companyId === null || body.version !== 0)) throw new ConflictError('Save the sales settings of this company first (Sales › Settings): the cut-off rules are kept with them.', 'Prima salva le impostazioni di vendita di questa società (Vendite › Impostazioni): le regole sui termini stanno lì.')
+  if (existing && body.version === 0) throw new ConflictError('These sales settings exist: read them again, then change them.', 'Queste impostazioni di vendita ci sono già: rileggile, poi cambiale.')
   const wanted = { cancelCutoffStatus: body.cancelCutoffStatus, cancelCutoffDays: body.cancelCutoffDays, changeCutoffStatus: body.changeCutoffStatus }
   await runCommand(
     caller,

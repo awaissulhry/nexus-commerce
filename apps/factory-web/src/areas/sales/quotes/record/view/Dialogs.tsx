@@ -7,7 +7,7 @@ import { useStateOf } from '../../../../../lib/use-state-of'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
 import type { QuoteDetail } from '../../api'
-import { decideHeld, linesWithoutPrice, pendingRequest } from '../../model'
+import { decideHeld, linesWithoutPrice, mayWriteCost, onlyCostAsks, pendingRequest, productsWithoutCost, requestWords, ruleWord } from '../../model'
 import type { QuoteDialog, QuoteRecordActions, QuoteRecordViewModel } from '../record-model'
 
 const MAX = 500
@@ -29,7 +29,7 @@ interface DialogSpec {
   run: (text: string) => Promise<boolean> | undefined
   held?: string | null
   /** What a person has to know before the press, with the way to put it right. */
-  first?: { title: string; body: string; door?: boolean } | null
+  first?: { title: string; body: string; door?: boolean; /** the way is this press */ press?: { label: string; onPress: () => void } } | null
 }
 
 /**
@@ -39,7 +39,7 @@ interface DialogSpec {
  */
 /** F-CQ-204: what the windows read of their host — the quote page's model, or a list's that opens them on a row (use-quote-dialog.ts). */
 export type QuoteDialogsModel = Pick<QuoteRecordViewModel, 'dialog' | 'me' | 'can' | 'grains' | 'busy' | 'notice'>
-export type QuoteDialogsActions = Pick<QuoteRecordActions, 'onDialog' | 'onAsk' | 'onWithdraw' | 'onApprove' | 'onReject' | 'onCancelQuote' | 'onRevise' | 'onNewLink'>
+export type QuoteDialogsActions = Pick<QuoteRecordActions, 'onDialog' | 'onAsk' | 'onWithdraw' | 'onApprove' | 'onReject' | 'onCancelQuote' | 'onRevise' | 'onNewLink' | 'onCostWindow'>
 
 export function QuoteDialogs({ quote, model, actions, linesHref }: { quote: QuoteDetail; model: QuoteDialogsModel; actions?: QuoteDialogsActions; /** Where the lines and their prices are typed. */ linesHref: string }) {
   const t = useT('sales')
@@ -51,28 +51,37 @@ export function QuoteDialogs({ quote, model, actions, linesHref }: { quote: Quot
   const [opened] = useStateOf([model.dialog], request?.id ?? null)
   if (!model.dialog) return null
   const close = () => actions?.onDialog?.(null)
-  const broken = quote.approval.rules.filter((rule) => rule.broken).map((rule) => t(`reason.${rule.reason}`)).join(' · ')
+  const broken = quote.approval.rules.filter((rule) => rule.broken).map((rule) => t(ruleWord(rule))).join(' · ')
   // owr-s4-ec (BLOCKS E28): a line priced 0 (a free piece or a replacement) goes for approval WITH a reason: the note is asked. Of everybody: which
   // lines have no price stands on the page for who reads no prices too (the rule about it does not).
   const zero = linesWithoutPrice(quote)
   const zeroTitle = t('dialog.zero.title', { count: zero.length, lines: zero.join(', ') })
+  // What it costs is not written: the way that needs nobody's yes is said first (where the page has that window; a list's window says it alone).
+  const costUnknown = quote.approval.rules.some((rule) => rule.broken && ruleWord(rule) === 'reason.COST_UNKNOWN')
+  const costly = costUnknown ? productsWithoutCost(quote) : []
+  const mayCost = mayWriteCost(quote, model.can, model.grains) && !!actions?.onCostWindow
+  const costFirst = costly.length === 0 ? null : {
+    title: t('dialog.cost.title', { count: costly.length, products: costly.map((product) => product.name).join(', ') }),
+    body: t(mayCost ? 'dialog.cost.write' : 'dialog.cost.other'),
+    ...(mayCost ? { press: { label: t('lines.costWrite'), onPress: () => actions?.onCostWindow?.(true) } } : {}),
+  }
   const decide = decideHeld(quote, model.me, model.can, model.grains) ?? (request && opened !== request.id ? 'dialog.askedAnew' : null)
   const next = quote.currentRevision + 1
   const specs: Record<QuoteDialog, DialogSpec> = {
     ask: {
       title: t('dialog.ask.title'),
-      body: broken ? t('dialog.ask.body', { reasons: broken }) : t('dialog.ask.bodyPlain'),
+      body: broken && !onlyCostAsks(quote) ? t('dialog.ask.body', { reasons: broken }) : t('dialog.ask.bodyPlain'),
       field: zero.length > 0 ? { label: t('dialog.zero.why'), hint: t('dialog.zero.whyHint'), required: true } : { label: t('dialog.ask.note'), hint: t('dialog.ask.noteHint'), required: false },
       go: t('dialog.ask.go'),
       tone: 'primary',
       run: (value) => actions?.onAsk?.(value),
-      first: zero.length > 0 ? { title: zeroTitle, body: t(model.grains.price ? 'dialog.zero.type' : 'dialog.zero.other'), door: model.grains.price } : null,
+      first: zero.length > 0 ? { title: zeroTitle, body: t(model.grains.price ? 'dialog.zero.type' : 'dialog.zero.other'), door: model.grains.price } : costFirst,
       held: zero.length > 0 && text.trim().length < 3 ? t(model.grains.price ? 'dialog.zero.held' : 'dialog.zero.heldOther') : null,
     },
     withdraw: { title: t('dialog.withdraw.title'), body: t('dialog.withdraw.body'), field: { label: t('dialog.reason'), required: false }, go: t('dialog.withdraw.go'), tone: 'primary', run: (value) => actions?.onWithdraw?.(value) },
     approve: {
       title: t('dialog.approve.title', { number: quote.number }),
-      body: t('dialog.approve.body', { reasons: request ? request.reasons.map((reason) => t(`reason.${reason}`)).join(' · ') : broken }),
+      body: t('dialog.approve.body', { reasons: request ? requestWords(request.reasons, quote.approval.rules).map((key) => t(key)).join(' · ') : broken }),
       field: { label: t('dialog.approve.note'), required: false },
       go: t('action.approve'),
       tone: 'primary',
@@ -136,6 +145,10 @@ export function QuoteDialogs({ quote, model, actions, linesHref }: { quote: Quot
                   <Link href={linesHref} onClick={close}>
                     {t('dialog.zero.press')}
                   </Link>
+                </Button>
+              ) : spec.first.press ? (
+                <Button size="sm" onClick={spec.first.press.onPress}>
+                  {spec.first.press.label}
                 </Button>
               ) : undefined
             }

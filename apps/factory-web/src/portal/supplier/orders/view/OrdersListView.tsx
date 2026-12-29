@@ -53,6 +53,8 @@ export interface OrdersListActions {
   onConfirm?: (ids: readonly string[]) => void
   onConfirmGo?: () => void
   onCloseDialog?: () => void
+  /** Their own number, typed in the window of one order. */
+  onDialogRef?: (value: string) => void
   onExport?: (ids: readonly string[] | null) => void
   onHelp?: () => void
 }
@@ -204,7 +206,7 @@ export function OrdersListView({ model, actions }: { model: OrdersListViewModel;
         keysOpen={model.keysOpen}
         filter={model.filter ?? null}
       />
-      {model.dialog ? <ConfirmAllDialog model={model.dialog} actions={{ onConfirm: () => actions?.onConfirmGo?.(), onClose: () => actions?.onCloseDialog?.() }} /> : null}
+      {model.dialog ? <ConfirmAllDialog model={model.dialog} actions={{ onRef: (value) => actions?.onDialogRef?.(value), onConfirm: () => actions?.onConfirmGo?.(), onClose: () => actions?.onCloseDialog?.() }} /> : null}
     </div>
   )
 }

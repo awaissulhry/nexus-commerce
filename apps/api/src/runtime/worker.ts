@@ -54,9 +54,9 @@ export async function startWorker(): Promise<() => Promise<void>> {
     if (envEnabled('NEXUS_ENABLE_AMAZON_ADS_CRON')) workers.push(initializeAdsSyncWorker())
     // FBA v3 FB-5: the on-low-stock FBA proposal (services/supply/supply-listener.service.ts); default OFF.
     if (envEnabled('NEXUS_ENABLE_FBA_LOW_STOCK_RUN')) workers.push(initializeFbaLowStockWorker())
-    // Messages: carries queued messages to buyers out (services/messages/send.service.ts); default OFF, and with it on a
-    // message still reaches nobody until its route is named in NEXUS_MESSAGES_LIVE_ROUTES.
-    if (envEnabled('NEXUS_ENABLE_MESSAGES')) workers.push(initializeBuyerMessageSendWorker())
+    // Messages: carries queued messages to buyers out (services/messages/send.service.ts). It reaches nobody until a person switches
+    // "Answers from Nexus go out" on for the channel (Messages › Settings, born Off: message-ways.ts); =0 stops it.
+    if (envEnabled('NEXUS_ENABLE_MESSAGES', true)) workers.push(initializeBuyerMessageSendWorker())
     await startEventInfrastructure({ relay: true, intake: false, watchdog: true })
     initializeSyncWorker()
     startAmazonSqsPollCron()

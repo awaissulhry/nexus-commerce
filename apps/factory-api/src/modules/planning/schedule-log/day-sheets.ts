@@ -207,7 +207,8 @@ export async function render(paper: DaySheetPaper): Promise<Buffer> {
       const height = heightOf(row.cells)
       if (y + height > bottom) {
         pdf.addPage()
-        y = tableHead(MARGIN.top)
+        // Whose sheet it is, on every page: loose sheets are carried about.
+        y = tableHead(text([paper.title, sheet.heading, ...sheet.facts.slice(0, 2).map((fact) => `${fact.label}: ${fact.value}`)].join(' · '), left, MARGIN.top, { size: 8, color: MUTED, width }) + 5)
       }
       let x = left
       row.cells.forEach((cell, index) => {

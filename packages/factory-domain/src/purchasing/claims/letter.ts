@@ -143,7 +143,7 @@ export function claimLetter(input: ClaimLetterInput): DiscrepancyReport {
       note: join([line.note, line.discrepancySeq !== null ? w.discrepancy(line.discrepancySeq) : null]),
     }))
   const supplierLines = [input.supplier.name, input.supplier.address, input.supplier.vatNumber ? `${w.vat} ${input.supplier.vatNumber}` : null].filter((part): part is string => part !== null && part !== '')
-  const intro = join([w.intro[input.kind], reason ? `${w.reason}: ${reason}.` : null], ' ')
+  const intro = join([w.intro[input.kind], reason ? `${w.reason}: ${reason}${/[.!?…]$/.test(reason) ? '' : '.'}` : null], ' ')
   const closing = join([input.remedy ? w.ask[input.remedy] : null, input.photos > 0 ? w.photos(input.photos) : null, w.reply(input.number)], ' ')
   const safe = input.number.replace(/[^A-Za-z0-9-]/g, '-')
   return {

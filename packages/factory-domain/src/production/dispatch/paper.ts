@@ -1,5 +1,5 @@
-import { businessDate, type BusinessDate } from '../../core/time'
-import { clockText } from '../scans/rules'
+import type { BusinessDate } from '../../core/time'
+import { formatDate, formatDateTime, formatDecimal } from '../../documents/format'
 import { sumMinutes } from './load'
 import { MATERIAL_STATES, type MaterialState } from './material'
 
@@ -114,10 +114,9 @@ export interface DispatchPaper {
   readonly fileName: string
 }
 
-const pieces = (value: number): string => value.toLocaleString('en-GB')
-
 export function dispatchPaper(facts: PaperFacts, language: PaperLanguage = 'it'): DispatchPaper {
   const words = WORDS[language]
+  const pieces = (value: number): string => formatDecimal(String(value), language)
   const heading = `${facts.target.kind === 'LINE' ? words.line : words.station} ${facts.target.code} · ${facts.target.name}`
   const sections = facts.sections
     .filter((section) => section.cards.length > 0)
@@ -137,25 +136,24 @@ export function dispatchPaper(facts: PaperFacts, language: PaperLanguage = 'it')
             `Op ${card.operation.seq} ${card.operation.name}`,
             card.bundles.length > 0 ? card.bundles.join(', ') : '—',
             pieces(card.pieces),
-            card.minutes,
-            card.dueDate ?? '—',
+            formatDecimal(card.minutes, language),
+            card.dueDate ? formatDate(card.dueDate, language) : '—',
             card.held ? words.held : card.material && (MATERIAL_STATES as readonly string[]).includes(card.material) ? words.material[card.material] : '—',
             '',
           ],
         })),
-        footer: `${words.total}: ${pieces(count)} · ${minutes} min`,
+        footer: `${words.total}: ${pieces(count)} · ${formatDecimal(minutes, language)} min`,
       }
     })
-  const printed = `${businessDate(facts.printedAt, facts.timeZone)} ${clockText(facts.printedAt, facts.timeZone)}`
   return {
     language,
     title: words.title,
     heading,
     facts: [
-      { label: words.day, value: facts.day },
+      { label: words.day, value: formatDate(facts.day, language) },
       { label: words.shift, value: facts.shift ?? '—' },
       { label: words.plan, value: facts.version === null ? '—' : `v${facts.version}` },
-      { label: words.printed, value: printed },
+      { label: words.printed, value: formatDateTime(facts.printedAt, facts.timeZone, language) },
     ],
     columns: words.columns,
     sections,

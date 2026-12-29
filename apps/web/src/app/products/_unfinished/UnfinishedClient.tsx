@@ -123,7 +123,7 @@ export function UnfinishedClient() {
   const Fact = useCallback(({ row, fact, touch }: { row: UnfinishedRow; fact: (typeof FACTS)[number]['id']; touch?: boolean }) => (page ? <FactButton row={row} fact={fact} page={page} touch={touch} held={held} priceHeld={priceHeld} onSave={saveFact} onAmazon={setAmazon} /> : null), [page, held, priceHeld, saveFact])
   const Where = useCallback(({ row }: { row: UnfinishedRow }) => (row.live.length
     ? <IdentityCell noImage title={<span className={s.line} title={row.live.map((l) => placeWord(l.channel, l.market)).join(', ')}><ChannelMark channel={row.live[0].channel} market={row.live[0].market} />{row.live.length > 1 && <span className={s.quiet}>+{row.live.length - 1}</span>}</span>} sub={<span className={`${s.line} ${s.warn}`} title="The word “Draft” is only in Nexus. Buyers can buy it on the channel now."><TriangleAlert size={11} aria-hidden /> on sale already</span>} />
-    : row.wizard ? <IdentityCell noImage title={<span className={s.quiet}>Not listed</span>} sub={<span>listing started, step {row.wizard.step}</span>} /> : <span className={s.quiet}>Not listed</span>), [])
+    : row.wizard ? <IdentityCell noImage title={<span className={s.quiet}>Not listed</span>} sub={<span>started in the old list wizard</span>} /> : <span className={s.quiet}>Not listed</span>), [])
 
   const onReady = useCallback((e: GridReadyEvent<UnfinishedRow>) => { grid.current = e.api }, []), onSelect = useCallback((e: { api: GridReadyEvent<UnfinishedRow>['api'] }) => setPicked(e.api.getSelectedRows().map((r) => r.id)), [])
   const columns = useMemo<ColDef<UnfinishedRow>[]>(() => [

@@ -201,7 +201,7 @@ export async function browseCatalogue(app: FastifyInstance, request: FastifyRequ
 
 export async function catalogueStyle(app: FastifyInstance, request: FastifyRequest, styleId: string) {
   const reader = portalReader(app, request)
-  if (!isUuid(styleId)) throw new NotFoundError('Style not found.')
+  if (!isUuid(styleId)) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   const now = appClock(app).now()
   const catalogue = await reader.inTenant(async (db) => readCatalogue(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, day: await companyDay(db, reader.session.company.id, now), styleIds: [styleId] }))
   const style = catalogue.styles.get(styleId)
@@ -209,7 +209,7 @@ export async function catalogueStyle(app: FastifyInstance, request: FastifyReque
     // owr-s4-f8: the customer's OWN design not offered yet opens ("The factory works on it"); any other style that is not in the
     // customer's catalogue: the same answer as a style that does not exist.
     const [own] = await reader.inTenant((db) => ownDesignsOf(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, offered: [], styleId }))
-    if (!own) throw new NotFoundError('Style not found.')
+    if (!own) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
     return {
       style: { ...ownDesignCardOf(own, await ownFactsOf(reader, [styleId], await portalDay(request, now))), description: own.description, baseSize: own.baseSize, revision: null, colourways: [], pictures: [] },
       currency: catalogue.currency,

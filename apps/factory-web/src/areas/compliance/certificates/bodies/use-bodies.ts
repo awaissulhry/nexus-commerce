@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ApiClient } from '../../../../lib/api/client'
-import { isApiError } from '../../../../lib/api/errors'
+import { isApiError, issueSaid } from '../../../../lib/api/errors'
 import { failedRead, problemKey, reading, ready } from '../../../quality/_shared/model'
 import { createBody, editBody, listBodies, type NotifiedBody } from '../depth/api'
 import { blankBodyDraft, bodyDraftOf, bodyInputOf, closedBodies, type BodiesFilter, type BodiesModel, type BodyDraft, type BodyField } from '../depth/model'
 
-const issueLines = (error: unknown): string[] => (isApiError(error) ? [...error.issues.map((issue) => issue.message ?? '').filter(Boolean), ...(error.issues.length === 0 && error.kind === 'conflict' ? [error.message] : [])] : [])
+const issueLines = (error: unknown): string[] => (isApiError(error) ? [...error.issues.map(issueSaid).filter(Boolean), ...(error.issues.length === 0 && error.kind === 'conflict' ? [error.message] : [])] : [])
 
 function writeProblem(error: unknown): string {
   if (!isApiError(error)) return 'write.failed'

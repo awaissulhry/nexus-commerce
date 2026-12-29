@@ -191,6 +191,7 @@ export function createLiveBus(options: LiveBusOptions): LiveBus {
         checking = false
         if (current === 'live' || listeners.size === 0) return
         setState(answers ? 'connecting' : 'offline')
+        if (answers && readsWhenItAnswers) readAgain()
       })
   }
   /** gh-b-2: the stream is not live: the poll keeps the screens fresh, and the API is asked whether it answers. */
@@ -209,6 +210,8 @@ export function createLiveBus(options: LiveBusOptions): LiveBus {
   let poll: unknown = null
   let opened = 0
   let staleNow = false
+  /** The poll's turn came: the pages read again as soon as the API answers. */
+  let readsWhenItAnswers = false
   let staleClear: ReturnType<typeof setTimeout> | null = null
   const marked = new WeakSet<object>()
 
@@ -243,6 +246,7 @@ export function createLiveBus(options: LiveBusOptions): LiveBus {
   }
   // owr-b-40: an automatic read-again (the fallback poll, a reconnect) lets the mark go after STALE_GRACE_MS, unless a read fails again.
   const readAgain = () => {
+    readsWhenItAnswers = false
     if (staleNow && staleClear === null) {
       staleClear = setTimeout(() => {
         staleClear = null
@@ -251,9 +255,12 @@ export function createLiveBus(options: LiveBusOptions): LiveBus {
     }
     resyncAll()
   }
-  // gh-b-2: the poll reads every page again and asks the API whether it answers.
+  // gh-b-2: the poll asks the API whether it answers, and then every page reads again. While it does not answer nobody is told to read: a page would only
+  // lose what stands there, with what somebody types in it. (On a way so weak that this small question gets no answer in ten seconds, "updates paused"
+  // stands there, and that is true.)
   const pollTick = () => {
-    readAgain()
+    if (!options.probe) return readAgain()
+    readsWhenItAnswers = true
     check()
   }
   const onReady = () => {
@@ -342,7 +349,7 @@ export function createLiveBus(options: LiveBusOptions): LiveBus {
     if (reopenTimer !== null) clearTimeout(reopenTimer)
     reopenTimer = null
     reopenTries = 0
-    checking = false
+    checking = readsWhenItAnswers = false
     session += 1
     // gh-b-2: also when the stream was already let go (a new try was waiting): the tab starts afresh next time.
     if (!source && current === (options.open ? 'connecting' : 'offline') && !staleNow) return

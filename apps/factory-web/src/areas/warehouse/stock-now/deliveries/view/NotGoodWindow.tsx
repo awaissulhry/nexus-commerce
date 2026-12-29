@@ -9,6 +9,7 @@ import { NOT_GOOD_FAULTS, type NotGoodFault } from '@nexus/factory-domain/invent
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import { useStockWords } from '../../words'
+import { useDoubt } from '../../../../../lib/use-doubt'
 
 export interface NotGoodAsk {
   readonly thing: string
@@ -25,6 +26,7 @@ export interface NotGoodAsk {
 export function NotGoodWindow({ ask, onDone, onGood, onClose }: { readonly ask: NotGoodAsk; readonly onDone: (fault: NotGoodFault, quantity: string, word: string) => void; readonly onGood: (() => void) | null; readonly onClose: () => void }) {
   const { selectableCard } = useDsWords()
   const t = useStockWords()
+  const doubt = useDoubt()
   const [fault, setFault] = useState<NotGoodFault | null>(ask.fault)
   const [quantity, setQuantity] = useState(ask.quantity ?? '')
   const [word, setWord] = useState(ask.word)
@@ -54,7 +56,7 @@ export function NotGoodWindow({ ask, onDone, onGood, onClose }: { readonly ask: 
           ))}
         </div>
         {ask.quantity !== null ? (
-          <Field label={t('bad.howMany')}>
+          <Field label={t('bad.howMany')} error={doubt(quantity)}>
             <Input inputMode="decimal" suffix={ask.uom} value={quantity} onChange={(event) => setQuantity(event.target.value)} />
           </Field>
         ) : null}

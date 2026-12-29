@@ -35,7 +35,7 @@ export function NotHere() {
   return <Inside lang={lang} tone="plain" icon={<MapPinOff size={24} />} title={w.title} sub={w.sub}><Button asChild variant="primary" size="lg" touch className={s.big}><Link href="/"><ArrowRight size={16} aria-hidden /> {w.home}</Link></Button></Inside>
 }
 
-export function Stopped({ message, digest, again }: { message?: string; digest?: string; again: () => void }) {
+export function Stopped({ message, digest, renewed = false, again }: { message?: string; digest?: string; /** A release took a part of this open page away (newVersion.ts). */ renewed?: boolean; again: () => void }) {
   const pathname = usePathname() ?? '/'
   const lang = useKeptLang()
   const w = TEAM[lang]
@@ -43,10 +43,10 @@ export function Stopped({ message, digest, again }: { message?: string; digest?:
   // The error's own words are for us, never for a buyer.
   if (isOutsidePage(pathname)) return <Outside hero={(l) => ({ tone: 'amber', icon: <TriangleAlert size={24} />, title: BUYER[l].down, sub: BUYER[l].downS })}>{(l) => retry(BUYER[l].again)}</Outside>
   return (
-    <Inside lang={lang} tone="amber" icon={<TriangleAlert size={24} />} title={w.missing.broken} sub={w.missing.brokenS}>
-      {message && <p className={s.quiet} lang="en">{message}</p>}
+    <Inside lang={lang} tone="amber" icon={<TriangleAlert size={24} />} title={renewed ? w.missing.renewed : w.missing.broken} sub={renewed ? w.missing.renewedS : w.missing.brokenS}>
+      {message && !renewed && <p className={s.quiet} lang="en">{message}</p>}
       {digest && <p className={`${s.quiet} ${s.mono}`}>{fill(w.missing.number, { n: digest })}</p>}
-      {retry(w.again)}
+      {retry(renewed ? w.missing.reload : w.again)}
     </Inside>
   )
 }

@@ -11,6 +11,9 @@ describe('a typed quantity', () => {
     expect(readTwoWays('1,250')).toEqual({ small: '1,2500', large: '1250' })
     expect([readTwoWays('0,125'), readTwoWays('12,5'), readTwoWays('1250')]).toEqual([null, null, null])
   })
+  it('has as many decimals as its field takes: four, or six for a cost', () => {
+    expect([readQuantity('0,123456'), readQuantity('0,123456', 6), readQuantity('1.250,123456', 6), readQuantity('0,1234567', 6), readQuantity('1.250', 6)]).toEqual([null, '0.123456', '1250.123456', null, null])
+  })
   it('is no number at all', () => {
     for (const typed of ['', 'x', '-1', '1,2,3', '1.25,5.1', '1,250,5', '1.23456']) expect(readQuantity(typed), typed).toBeNull()
   })

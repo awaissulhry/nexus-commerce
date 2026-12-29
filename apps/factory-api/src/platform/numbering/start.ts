@@ -3,7 +3,7 @@ import { DEFAULT_SERIES_CODE, isFiscalKind, NO_RESET_SCOPE } from '@nexus/factor
 import { missingStartKinds, usualPattern, usualReset } from '@nexus/factory-domain/numbering/start'
 import { command, type CommandCaller, type CommandTools } from '../../core/command'
 import type { SeriesView } from './contract'
-import { insertSeries, mayManage } from './series'
+import { insertSeries, mayManage, waitForTheOther } from './series'
 import { companyDay } from '../../core/zones'
 
 /**
@@ -23,7 +23,7 @@ export interface StartNumber {
 export async function missingSeriesInCommand(tools: CommandTools, companyId: string, starts: readonly StartNumber[] = []): Promise<SeriesView[]> {
   const { tx, now } = tools
   // One press at a time for a company: two at once would both see the same kinds missing.
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.number-start', ${companyId}::text), 0))`
+  await waitForTheOther(tx, companyId)
   const missing = missingStartKinds(await tx.numberSeries.findMany({ where: { companyId }, select: { kind: true } }))
   const year = (await companyDay(tx, companyId, now)).slice(0, 4)
   const made: SeriesView[] = []

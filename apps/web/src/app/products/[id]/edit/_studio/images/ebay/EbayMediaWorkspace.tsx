@@ -9,7 +9,7 @@ import { Button, Input, Select, Tag, ToolbarButton } from '@/design-system/primi
 import { PageHeader } from '@/design-system/patterns'
 import { GridDensityProvider } from '@/design-system/lib/density'
 import { usePermission } from '@/lib/auth/AuthProvider'
-import { usePresentationNavigationGuard } from '@/app/products/ebay-flat-file/Presentation/usePresentationNavigationGuard'
+import { usePresentationNavigationGuard } from '@/app/products/[id]/edit/_studio/ebay-look/Presentation/usePresentationNavigationGuard'
 import { useSaveReporter } from '../../contracts'
 import { useListingParamForRecord } from '../../useListingChoices'
 import { listingDisplayLabel } from '@/app/products/_publication/dialog/model'

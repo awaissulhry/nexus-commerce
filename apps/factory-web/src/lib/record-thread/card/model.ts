@@ -177,7 +177,7 @@ export interface SkippedFile {
   name: string
   contentType: string
   sizeBytes: number
-  /** factory-domain email-in/rules SKIP_REASONS (without `inline`): type_not_allowed · too_large · empty · too_many. */
+  /** factory-domain email-in/rules SKIP_REASONS (without `inline`): type_not_allowed · too_large · empty · too_many · virus · not_checked. */
   reason: string
 }
 // ---- end B-TH-255
@@ -636,7 +636,7 @@ export function amountWords(amount: { readonly value: number; readonly currency:
  * Why a file of an inbound mail was not kept (factory-domain email-in/rules SKIP_REASONS; the test holds them together — the domain's
  * rules reach node:crypto, so a browser module never imports them). `inline` (a signature logo) is never listed: skipped silently.
  */
-export const SKIP_REASON_CODES = ['type_not_allowed', 'too_large', 'empty', 'too_many'] as const
+export const SKIP_REASON_CODES = ['type_not_allowed', 'too_large', 'empty', 'too_many', 'virus', 'not_checked'] as const
 
 /** The reason's words: a key of record-thread-card (`skipped.reason.too_large`); an unknown code says "not kept" plainly. */
 export const skipReasonKey = (reason: string): string => ((SKIP_REASON_CODES as readonly string[]).includes(reason) ? `skipped.reason.${reason}` : 'skipped.reason.other')

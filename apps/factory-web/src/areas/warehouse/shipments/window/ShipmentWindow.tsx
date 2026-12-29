@@ -270,12 +270,14 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
    * owr-gh-s2-press-after-typing (F7): a typed field's save (on blur), one after another — each at the version the one before it left.
    * The acts stay pressable meanwhile; one pressed waits for the saves (`run`).
    */
-  const save = (work: (shipment: Shipment) => Promise<unknown>, done?: string): void => {
+  /** True: saved. */
+  const save = (work: (shipment: Shipment) => Promise<unknown>, done?: string): Promise<boolean> => {
     const mine = (saving.current ?? Promise.resolve(true)).then(() => runNow(work, done, undefined, true))
     saving.current = mine
     void mine.finally(() => {
       if (saving.current === mine) saving.current = null
     })
+    return mine
   }
 
   /** owr-b-68 (BLOCKS D26, D27): Pack; parcels not weighed or carton marks not current ask why, then Pack again with the reason. */

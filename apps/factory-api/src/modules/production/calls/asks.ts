@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { askTo, SIGNAL_REFUSALS, type AskTo, type FloorAskCode } from '@nexus/factory-domain/production/baskets/signals'
@@ -176,7 +176,7 @@ export async function openDesignerProblems(db: Reader, input: DesignerCallsInput
 }
 
 /** The refusal of "It is clear now" on any other call (the floor's call refusal shape: 409 refusal/<CODE> + fix). */
-export const NOT_UNCLEAR: CallRefusal = Object.freeze({ code: 'NOT_UNCLEAR', message: 'This call is not a "Design not clear" problem.', fix: 'Answer it from Help calls.' })
+export const NOT_UNCLEAR: CallRefusal = Object.freeze({ code: 'NOT_UNCLEAR', ...inWords('This call is not a "Design not clear" problem.', 'Questa chiamata non è un problema di «Disegno non chiaro».'), fix: 'Answer it from Help calls.' })
 
 /** The resolution code "It is clear now" solves with. */
 export const CLEAR_NOW = 'CLEAR_NOW'
@@ -188,7 +188,7 @@ export const CLEAR_NOW = 'CLEAR_NOW'
  */
 export async function clearDesignProblem(caller: CommandCaller, callId: string, body: { readonly version?: number | undefined } = {}, idempotencyKey?: string) {
   const call = isUuid(callId) ? await caller.withClient((db) => readCall(db, callId)) : null
-  if (!call) throw new NotFoundError('Call not found.')
+  if (!call) throw new NotFoundError('Call not found.', 'Chiamata non trovata.')
   // The brand wall before any word about the call (another customer's call is not found, whatever its code).
   assertMayCall(contextOf(caller), PRODUCTION_CALLS_ANSWER, call)
   if (call.type.code !== DESIGN_PROBLEM_CODE) refuse(NOT_UNCLEAR)
@@ -198,7 +198,7 @@ export async function clearDesignProblem(caller: CommandCaller, callId: string, 
 /** The call must be an ask for the designer (else a refusal in words; an unknown call is not found). */
 async function designerAsk(caller: CommandCaller, callId: string): Promise<void> {
   const call = isUuid(callId) ? await caller.withClient((db) => readCall(db, callId)) : null
-  if (!call) throw new NotFoundError('Call not found.')
+  if (!call) throw new NotFoundError('Call not found.', 'Chiamata non trovata.')
   // owr-s5-15: an ask the worker sent to the Designer, or one that names nobody and goes to the designer by its code.
   if (askTo(call.type.code, call.askTo) !== 'DESIGNER') refuse(SIGNAL_REFUSALS.NOT_AN_ASK)
 }

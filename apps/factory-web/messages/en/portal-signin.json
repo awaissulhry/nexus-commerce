@@ -119,7 +119,9 @@
   "unknown": {
     "title": "Which portal?",
     "none": "This page does not know whose portal to open. Open the address in your invitation e-mail, or the link in your sign-in e-mail.",
-    "notFound": "We do not know this portal address. Check the address in your invitation e-mail, or ask the company that invited you."
+    "notFound": "We do not know this portal address. Check the address in your invitation e-mail, or ask the company that invited you.",
+    "unreadTitle": "The portal does not answer now",
+    "unread": "We could not open the sign-in. Try again in a moment."
   },
   "foot": {
     "invite": "The portal is by invitation. Ask {company}:",

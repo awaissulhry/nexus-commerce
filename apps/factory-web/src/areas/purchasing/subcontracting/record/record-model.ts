@@ -5,6 +5,7 @@ import type { MaterialDetail, MaterialOption } from '../../../_shared/buying/api
 import type { BundleOption, KitDdtReason, OrderAction, OutsideOperations, ReceiveAnswer, ReceiveBody, SendKitAnswer, SendKitBody, SubcontractOrder, TransportBy, WorkshopStockRow } from '../api'
 import { plannedLines, words, type SubcontractCan, type Words } from '../model'
 import { sized } from '../../../../lib/size'
+import { quantityInField, readQuantity, twoWaysPhrase } from '../../../../lib/typed-quantity'
 
 /**
  * The subcontract order's record (SCR-128 "Record: Subcontract order"; design purchasing.subcontracting rec), pure: its
@@ -80,24 +81,24 @@ export const cellKey = (operationId: string, field: CellField | 'sizes') => `${o
 /** A cell's save as it stands: in flight, saved, or not saved with why. */
 export type SaveMark = { state: 'saving' } | { state: 'saved' } | { state: 'failed'; words: Words }
 
-/** A typed cell → the operation's change, or why it is not sent (null value: nothing changed). */
-export function cellPatch(field: CellField, typed: string, before: SubcontractOrder['operations'][number]): { patch: Record<string, unknown> | null; problem: Words | null } {
+/** A typed cell → the operation's change, or why it is not sent (null value: nothing changed). `meant`: another save went before it, or may have arrived without its answer: then what the order still says is a change too. */
+export function cellPatch(field: CellField, typed: string, before: SubcontractOrder['operations'][number], meant = false): { patch: Record<string, unknown> | null; problem: Words | null } {
   const text = typed.trim()
   switch (field) {
     case 'pieces': {
       if (!/^\d+$/.test(text) || Number(text) < 1) return { patch: null, problem: words('ops.cell.piecesWhole') }
-      return Number(text) === before.pieces ? { patch: null, problem: null } : { patch: { pieces: Number(text) }, problem: null }
+      return !meant && Number(text) === before.pieces ? { patch: null, problem: null } : { patch: { pieces: Number(text) }, problem: null }
     }
     case 'pricePerPiece': {
-      const value = text.replace(',', '.')
-      if (!/^\d+(\.\d{1,6})?$/.test(value)) return { patch: null, problem: words('ops.cell.feeNumber') }
-      return before.pricePerPiece !== undefined && Number(value) === Number(before.pricePerPiece) ? { patch: null, problem: null } : { patch: { pricePerPiece: value }, problem: null }
+      const value = readQuantity(text, 6)
+      if (value === null) return { patch: null, problem: twoWaysPhrase(text) ?? words('ops.cell.feeNumber') }
+      return !meant && before.pricePerPiece !== undefined && Number(value) === Number(before.pricePerPiece) ? { patch: null, problem: null } : { patch: { pricePerPiece: value }, problem: null }
     }
     case 'expectedBackDate':
       if (text !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(text)) return { patch: null, problem: words('ops.cell.date') }
-      return (before.expectedBackDate ?? '') === text ? { patch: null, problem: null } : { patch: { expectedBackDate: text === '' ? null : text }, problem: null }
+      return !meant && (before.expectedBackDate ?? '') === text ? { patch: null, problem: null } : { patch: { expectedBackDate: text === '' ? null : text }, problem: null }
     case 'note':
-      return (before.note ?? '') === text ? { patch: null, problem: null } : { patch: { note: text === '' ? null : text }, problem: null }
+      return !meant && (before.note ?? '') === text ? { patch: null, problem: null } : { patch: { note: text === '' ? null : text }, problem: null }
   }
 }
 
@@ -138,7 +139,7 @@ export function readWords(error: unknown): string {
 
 const has = (paths: readonly string[], part: string) => paths.some((path) => path.includes(part))
 /** A 409 whose sentence says the state moved (never drawn: classified). */
-const sentence = (error: unknown): string => (isApiError(error) ? error.message.toLowerCase() : '')
+const sentence = (error: unknown): string => (isApiError(error) ? error.english.toLowerCase() : '')
 
 /** A cell's refusal: the path it names, else by kind. */
 export function cellProblem(error: unknown, field: CellField | 'sizes'): Words {
@@ -269,7 +270,7 @@ export interface SendDraft {
 /** A fresh Send kit: every planned line in, the pieces still to send per operation, the DDT on when the role may issue it. */
 export function sendDraftOf(order: SubcontractOrder, can: Pick<SubcontractCan, 'ddtIssue' | 'workOrders'>): SendDraft {
   return {
-    lines: plannedLines(order).map((line) => ({ lineId: line.id, include: true, source: '', quantity: plainQuantity(line.quantity) })),
+    lines: plannedLines(order).map((line) => ({ lineId: line.id, include: true, source: '', quantity: quantityInField(line.quantity, 'en') })),
     sources: LOADING,
     pieces: Object.fromEntries(order.operations.map((operation) => [operation.id, String(Math.max(0, operation.pieces - operation.piecesSent))])),
     bundles: can.workOrders ? LOADING : null,
@@ -290,8 +291,9 @@ export function sourcesFor(rows: readonly { location: { id: string; code: string
     .map((row) => ({ key: [row.location.id, row.lot?.id ?? '', row.hide?.id ?? ''].join('|'), locationId: row.location.id, locationCode: row.location.code, lotId: row.lot?.id ?? null, lotCode: row.lot?.code ?? null, hideId: row.hide?.id ?? null, hideCode: row.hide?.code ?? null, available: plainQuantity(row.available) }))
 }
 
-const decimal = (text: string) => text.trim().replace(',', '.')
-const isPositive = (text: string) => /^\d+(\.\d{1,4})?$/.test(decimal(text)) && Number(decimal(text)) > 0
+/** A typed quantity as the API reads it; '': none, or one that could be two. */
+const decimal = (text: string) => readQuantity(text) ?? ''
+const isPositive = (text: string) => Number(decimal(text)) > 0
 const isWhole = (text: string) => /^\d+$/.test(text.trim())
 
 /** Why Send is held, in words, or null when it may go. */
@@ -302,7 +304,7 @@ export function sendHeld(draft: SendDraft, order: SubcontractOrder): Words | nul
     const kit = order.kitLines.find((entry) => entry.id === line.lineId)
     if (!kit) continue
     if (!line.source) return words('send.held.from', { line: kit.seq })
-    if (!isPositive(line.quantity)) return words('send.held.quantity', { line: kit.seq })
+    if (!isPositive(line.quantity)) return twoWaysPhrase(line.quantity) ?? words('send.held.quantity', { line: kit.seq })
   }
   for (const operation of order.operations) {
     const typed = (draft.pieces[operation.id] ?? '').trim()
@@ -316,7 +318,7 @@ export function sendHeld(draft: SendDraft, order: SubcontractOrder): Words | nul
     if (draft.ddt.reason === 'OTHER' && draft.ddt.reasonText.trim() === '') return words('send.held.reasonText')
     if (draft.ddt.transportBy === 'CARRIER' && draft.ddt.carrier.trim() === '') return words('send.held.carrier')
     if (!isWhole(draft.ddt.packages) || Number(draft.ddt.packages) < 1) return words('send.held.packages')
-    if (!isPositive(draft.ddt.grossWeightKg)) return words('send.held.weight')
+    if (!isPositive(draft.ddt.grossWeightKg)) return twoWaysPhrase(draft.ddt.grossWeightKg) ?? words('send.held.weight')
   }
   return null
 }
@@ -421,7 +423,7 @@ export function receiveHeld(draft: ReceiveDraft, order: SubcontractOrder, today:
   for (const [key, entry] of returns) {
     const row = draft.stock.value?.find((candidate) => stockKey(candidate) === key)
     if (!row) continue
-    if (!isPositive(entry.quantity)) return words('receive.held.returnQuantity', { item: row.item.code })
+    if (!isPositive(entry.quantity)) return twoWaysPhrase(entry.quantity) ?? words('receive.held.returnQuantity', { item: row.item.code })
     if (Number(decimal(entry.quantity)) > Number(row.onHand)) return words('receive.held.returnMore', { item: row.item.code, max: plainQuantity(row.onHand) })
     if (!entry.toLocationId) return words('receive.held.returnTo', { item: row.item.code })
   }
@@ -471,7 +473,7 @@ export const NO_KIT_LINE: KitLineDraft = Object.freeze({ query: '', materials: n
 export function kitLineHeld(draft: KitLineDraft): Words | null {
   if (!draft.material) return words('kitLine.held.material')
   if (draft.material.colours.some((colour) => colour.status === 'ACTIVE') && !draft.itemColourId) return words('kitLine.held.colour')
-  if (!isPositive(draft.quantity)) return words('kitLine.held.quantity')
+  if (!isPositive(draft.quantity)) return twoWaysPhrase(draft.quantity) ?? words('kitLine.held.quantity')
   return null
 }
 

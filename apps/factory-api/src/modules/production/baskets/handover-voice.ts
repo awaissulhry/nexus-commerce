@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import { FILES_MANAGE, FILES_READ, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { callFileKindOf } from '@nexus/factory-domain/production/baskets/signals'
@@ -40,8 +40,8 @@ const FLOOR_LEAD = 'floor.lead'
 async function leaderNote(request: FastifyRequest, noteId: string, writes: boolean): Promise<{ readonly context: FloorContext; readonly scope: { readonly companyId: string; readonly siteId: string } }> {
   const context = floorOf(request)
   const actor = actorOf(context)
-  if (!holds(actor, FLOOR_LEAD)) throw new ForbiddenError("The handover note is the team leader's.")
-  if (writes && !holds(actor, PRODUCTION_DISPATCH_HANDOVER)) throw new ForbiddenError('Writing a handover note needs the right to write handover notes.')
+  if (!holds(actor, FLOOR_LEAD)) throw new ForbiddenError("The handover note is the team leader's.", 'La nota di passaggio turno è del capo squadra.')
+  if (writes && !holds(actor, PRODUCTION_DISPATCH_HANDOVER)) throw new ForbiddenError('Writing a handover note needs the right to write handover notes.', 'Per scrivere una nota di passaggio turno serve il permesso.')
   const now = serverClock.now()
   // Read in the tenant's system view after the floor's checks (the floor role reads no People row), as the team read does.
   const companyId = await systemView(request).withClient(async (db: Reader) => {
@@ -51,14 +51,14 @@ async function leaderNote(request: FastifyRequest, noteId: string, writes: boole
     const note = await db.handoverNote.findFirst({ where: { id: noteId, siteId: context.siteId, takenBackAt: null, ...(team.lineId ? { lineId: team.lineId } : { teamId: writes ? team.id : { not: null } }) }, select: { id: true } })
     return note ? team.companyId : null
   })
-  if (!companyId) throw new NotFoundError('Handover note not found.')
+  if (!companyId) throw new NotFoundError('Handover note not found.', 'Nota di passaggio turno non trovata.')
   return { context, scope: { companyId, siteId: context.siteId } }
 }
 
 /** POST /production/baskets/team/handover/:noteId/voice: the voice announced, then the presigned PUT. */
 export async function announceHandoverVoice(request: FastifyRequest, noteId: string, body: HandoverVoiceBody, idempotencyKey?: string) {
   const { context, scope } = await leaderNote(request, noteId, true)
-  if (callFileKindOf(body.contentType) !== 'AUDIO') throw new ValidationError('A handover note takes a voice note.', [{ path: 'body/contentType', message: 'Send a sound (audio/…).' }])
+  if (callFileKindOf(body.contentType) !== 'AUDIO') throw new ValidationError('A handover note takes a voice note.', [{ path: 'body/contentType', ...inWords('Send a sound (audio/…).', 'Manda un audio (audio/…).') }], 'La nota di passaggio turno accetta solo un messaggio vocale.')
   const { durationSeconds, ...file } = body
   const uploader = siteUploader(request, context.tenantId, scope, [FILES_UPLOAD, FILES_MANAGE])
   const answer = await requestUpload(
@@ -79,7 +79,7 @@ export async function completeHandoverVoice(request: FastifyRequest, noteId: str
   // owr-f1-wall3: only a voice shared with this site's floor (the mark announceHandoverVoice gives it; the download below asks the same
   // site): an office-only file of the note — available or pending — is "File not found." as an unknown id, never confirmed.
   const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: HANDOVER_VOICE_RECORD, recordId: noteId, kind: 'AUDIO', ...sharedWithFloorAt(scope.siteId) }, select: { id: true } })) : null
-  if (!file) throw new NotFoundError('File not found.')
+  if (!file) throw new NotFoundError('File not found.', 'File non trovato.')
   // owr-f1-wall3: the floor's view (the system uploader answers with the office's columns).
   return { file: asFloorFile(await completeUpload(processFiles(), uploader, fileId, idempotencyKey)) }
 }
@@ -91,6 +91,6 @@ export async function handoverVoiceDownload(request: FastifyRequest, noteId: str
   const file = isUuid(fileId)
     ? await reader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: HANDOVER_VOICE_RECORD, recordId: noteId, kind: 'AUDIO', status: 'AVAILABLE', floorSiteId: scope.siteId }, select: { id: true } }))
     : null
-  if (!file) throw new NotFoundError('File not found.')
+  if (!file) throw new NotFoundError('File not found.', 'File non trovato.')
   return { download: await downloadFile(processFiles(), { caller: reader, system: systemCallerOf(request) }, file.id) }
 }

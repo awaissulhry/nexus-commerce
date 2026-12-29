@@ -108,7 +108,8 @@
     "done": {
       "created": "Ubicazione {code} creata.",
       "moved": "{code} ora è dentro {place}.",
-      "archived": "{code} archiviata: non riceve più giacenza."
+      "archived": "{code} archiviata: non riceve più giacenza.",
+      "started": "Creati: {places}."
     },
     "problem": {
       "write": "Non è stato salvato. Riprova.",
@@ -121,12 +122,17 @@
     },
     "empty": {
       "title": "Ancora nessuna ubicazione",
-      "body": "Aggiungi magazzini, zone e ripiani di questa sede, o importali da un foglio.",
-      "bodyView": "Nessuno ha ancora aggiunto le ubicazioni di questa sede."
+      "body": "Comincia con i posti di sempre: {places}. Puoi rinominarli, aggiungere zone e ripiani, o importare un foglio.",
+      "bodyView": "Nessuno ha ancora aggiunto le ubicazioni di questa sede.",
+      "start": "Crea i posti di sempre",
+      "starting": "I posti si stanno creando."
     },
     "noSites": {
-      "title": "Nessuna sede da mostrare",
-      "body": "Il tuo ruolo non raggiunge nessuna sede di questa azienda."
+      "title": "Nessuno stabilimento o magazzino da mostrare",
+      "body": "In questa società non ce n’è nessuno che puoi vedere. Uno stabilimento si aggiunge in Sistema › Società e stabilimenti.",
+      "yet": "Ancora nessuno stabilimento o magazzino",
+      "yetBody": "I posti stanno in uno stabilimento o in un magazzino. Prima si crea quello, poi i suoi posti.",
+      "add": "Nuovo stabilimento…"
     },
     "keys": {
       "title": "Scorciatoie da tastiera",

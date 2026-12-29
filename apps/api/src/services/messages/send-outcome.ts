@@ -46,8 +46,15 @@ async function freeOf(tx: Tx, messageId: string, externalMessageId: string | nul
   return externalMessageId
 }
 
+/** The chat of a message, locked. Everybody takes the chat first and the message second: two that meet stand in line, they never block each other. */
+export async function lockChatOf(tx: Tx, messageId: string): Promise<void> {
+  const row = await tx.buyerMessage.findUnique({ where: { id: messageId }, select: { threadId: true } })
+  if (row?.threadId) await tx.$queryRaw`SELECT id FROM "BuyerThread" WHERE id = ${row.threadId} FOR UPDATE`
+}
+
 export async function finishSend(messageId: string, result: SendResult): Promise<boolean> {
   const threadId = await prisma.$transaction(async (tx) => {
+    await lockChatOf(tx, messageId)
     const now = new Date()
     const externalMessageId = await freeOf(tx, messageId, result.externalMessageId ?? null)
     const { count } = await tx.buyerMessage.updateMany({

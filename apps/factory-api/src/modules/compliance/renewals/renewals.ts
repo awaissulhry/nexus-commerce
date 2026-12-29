@@ -20,7 +20,7 @@ import {
   type RenewalCertificate,
   type RenewalRefusal,
 } from '@nexus/factory-domain/compliance/renewals/rules'
-import { ConflictError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -70,8 +70,8 @@ export class RenewalRefusedError extends ConflictError {
   override name = 'RenewalRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: RenewalRefusal) {
-    super(refusal.message)
-    this.issues = [{ path: `refusal/${refusal.code}`, message: refusal.message }]
+    super(refusal.message, saidOf(refusal).words?.it)
+    this.issues = [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }]
   }
 }
 

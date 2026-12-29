@@ -12,6 +12,7 @@ import { LOCALES } from '../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { PageOnly, RuleCard, ShowOneCard } from '../../../lib/one-card/OneCard'
+import { addressAsks, ruleHref } from '../../../lib/rule-address/rule-address'
 import { navPages, officeNavFor } from '../../../shell/nav/office-nav'
 import { findAmong, SETTINGS, settingsFor } from '../../../shell/palette/find-list'
 import { findTexts } from '../../../shell/palette/find-words'
@@ -192,5 +193,35 @@ describe('a rule that gets softer', () => {
     expect(draw(null)).not.toContain('This makes the rule softer. Why?')
     expect(asksWords(new ApiError('invalid', 400, 'validation', 'A looser rule needs the reason.', 'r', [{ path: 'body/reason', message: 'Say why.' }]))).toBe(true)
     expect(asksWords(new ApiError('conflict', 409, 'conflict', 'Changed meanwhile.', 'r', []))).toBe(false)
+  })
+})
+
+describe('the address of a question', () => {
+  it('has a word of its own: the pages in its window read `?rule=` as a rule of theirs, and warned that it is gone', () => {
+    expect(ruleHref('machineHazard')).toBe('/admin/rules?question=machineHazard')
+    const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+    const page = read('./RulesListPage.tsx')
+    expect(page).toContain('terms.set(RULE_TERM, next.rule)')
+    // A link of before still opens the window; the page inside waits until the old word is gone from the address.
+    expect(page).toContain("params?.get(RULE_TERM) ?? params?.get('rule')")
+    expect(read('./RuleWindow.tsx')).toContain("&& !params?.get('rule')")
+    // The two pages that read it: should one stop, this word is free again.
+    expect(read('../../plant/settings/use-depth.ts')).toContain("params.get('rule')")
+  })
+
+  it('a question that comes while the list stands open opens its window; what the page wrote itself does not', () => {
+    const address = addressAsks(null)
+    expect(address.asks('holiday')).toBe(true) // the search
+    address.wrote('holiday')
+    address.wrote(null) // closed
+    expect(address.asks(null)).toBe(false)
+    expect(address.asks('holiday')).toBe(true) // and searched once more
+    address.wrote('holiday')
+    // Opened by a press and closed before the address had followed: the old word comes back to the page once, and is no question.
+    address.wrote('countYes')
+    address.wrote(null)
+    expect(address.asks('countYes')).toBe(false)
+    expect(address.asks(null)).toBe(false)
+    expect(address.asks('countYes')).toBe(true)
   })
 })

@@ -9,9 +9,10 @@ import { Button, Checkbox, Input, Spinner, Tag } from '@nexus/ui/primitives'
 import { DateField } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { useTypedForm } from '../../../../../lib/typed-cell/use-typed-form'
 import type { WorkOrder } from '../../../_shared/api'
 import { sizeGridCopy } from '../../../_shared/grid-copy'
-import { checkItems, draftGrid, gridChanged, mayEditDetails, onlyMaterialShort, percentOf, releasePassable, sizeRunOf, sizesFromRound, stepTotals } from '../../../_shared/model'
+import { cellOf, checkItems, draftGrid, flatGrid, gridChanged, gridOf, mayEditDetails, onlyMaterialShort, percentOf, releasePassable, sizeRunOf, sizesFromRound, stepTotals } from '../../../_shared/model'
 import type { WorkOrderRecordActions, WorkOrderRecordModel } from '../record-model'
 import { PartState } from './WorkOrderRecordView'
 import { beforeRelease, readinessView } from '../../daily/model'
@@ -119,26 +120,30 @@ function FactsCard({ workOrder, model, actions }: { workOrder: WorkOrder; model:
   const locale = useLocale()
   const editable = mayEditDetails(workOrder, model.can)
   const [editing, setEditing] = useState(!!model.draft?.editing)
-  const [dueDate, setDueDate] = useState(model.draft?.dueDate ?? workOrder.dueDate ?? '')
-  const [priority, setPriority] = useState(model.draft?.priority ?? String(workOrder.priority))
   // B-W2b-59 (MES-009): the rush flag beside the priority.
   const ts = useT(SHIFT_NAMESPACE)
-  const [rush, setRush] = useState(workOrder.rush ?? false)
-  useEffect(() => {
-    if (!editing) {
-      setDueDate(workOrder.dueDate ?? '')
-      setPriority(String(workOrder.priority))
-      setRush(workOrder.rush ?? false)
-    }
-  }, [editing, workOrder.dueDate, workOrder.priority, workOrder.rush])
+  const read = { dueDate: workOrder.dueDate ?? '', priority: String(workOrder.priority), rush: workOrder.rush ?? false }
+  const [seed] = useState(() => (model.draft?.dueDate !== undefined || model.draft?.priority !== undefined ? { ...read, dueDate: model.draft.dueDate ?? read.dueDate, priority: model.draft.priority ?? read.priority } : undefined))
+  // Only what is typed is this person's: a priority somebody else gives meanwhile is never sent back as it was.
+  const form = useTypedForm<typeof read>({
+    read,
+    seed,
+    of: workOrder.id,
+    named: (field, says) => (field === 'dueDate' ? [t('overview.due'), says.dueDate && formatDate(says.dueDate, { locale })] : field === 'priority' ? [t('overview.priority'), says.priority] : [ts('rush.label'), says.rush]),
+    onSave: async (typed) => {
+      const done = (await actions?.onSaveDetails?.({ dueDate: typed.dueDate || null, priority: Number(typed.priority), rush: typed.rush })) ?? true
+      if (done) setEditing(false)
+      return done
+    },
+  })
+  const { dueDate, priority, rush } = form.draft ?? read
   const priorityValue = Number(priority)
   const priorityBad = priority.trim() === '' || !Number.isInteger(priorityValue) || priorityValue < -1000 || priorityValue > 1000
   const dirty = editing && (dueDate !== (workOrder.dueDate ?? '') || priority !== String(workOrder.priority) || rush !== (workOrder.rush ?? false))
   useEffect(() => actions?.onDirty?.('details', dirty), [dirty])
   const save = () => {
     if (priorityBad || !dirty || model.busy) return
-    actions?.onSaveDetails?.({ dueDate: dueDate || null, priority: priorityValue, rush })
-    setEditing(false)
+    form.save()
   }
   // ⌘S saves while editing.
   useEffect(() => {
@@ -166,17 +171,17 @@ function FactsCard({ workOrder, model, actions }: { workOrder: WorkOrder; model:
       {editing ? (
         <div className="fw-pr-dialog">
           <Field label={t('overview.due')} hint={t('overview.dueHint')}>
-            <DateField value={dueDate} onChange={setDueDate} clearable clearLabel={t('new.dueClear')} ariaLabel={t('overview.due')} />
+            <DateField value={dueDate} onChange={(next) => form.setDraft((now) => ({ ...now, dueDate: next }))} clearable clearLabel={t('new.dueClear')} ariaLabel={t('overview.due')} />
           </Field>
           <Field label={t('overview.priority')} hint={t('overview.priorityHint')} error={priorityBad ? t('overview.priorityBad') : undefined}>
-            <Input type="number" inputMode="numeric" value={priority} onChange={(event) => setPriority(event.target.value)} />
+            <Input type="number" inputMode="numeric" value={priority} onChange={(event) => form.setDraft((now) => ({ ...now, priority: event.target.value }))} />
           </Field>
-          <Checkbox checked={rush} onChange={(event) => setRush(event.target.checked)} label={ts('rush.label')} />
+          <Checkbox checked={rush} onChange={(event) => form.setDraft((now) => ({ ...now, rush: event.target.checked }))} label={ts('rush.label')} />
           <div className="fw-pr-actions">
             <Button size="sm" variant="primary" heldReason={priorityBad ? t('overview.priorityBad') : !dirty ? t('held.nothingChanged') : model.busy ? t('held.busy') : null} onClick={save} aria-keyshortcuts="Meta+S Control+S">
               {model.busy ? <Spinner size={12} /> : null} {t('common.save')}
             </Button>
-            <Button size="sm" variant="quiet" onClick={() => setEditing(false)}>
+            <Button size="sm" variant="quiet" onClick={() => (form.discard(), setEditing(false))}>
               {t('common.discard')}
             </Button>
           </div>
@@ -216,10 +221,24 @@ function SizeRunCard({ workOrder, model, actions }: { workOrder: WorkOrder; mode
   const run = sizeRunOf(workOrder, 'quantity')
   const totals = stepTotals(workOrder)
   const [editing, setEditing] = useState(!!model.draft?.grid)
-  const [grid, setGrid] = useState<Record<string, Record<string, number>>>(model.draft?.grid ?? draftGrid(workOrder))
-  useEffect(() => {
-    if (!editing) setGrid(draftGrid(workOrder))
-  }, [editing, workOrder])
+  const read = useMemo(() => flatGrid(draftGrid(workOrder)), [workOrder])
+  const seed = useMemo(() => (model.draft?.grid ? flatGrid(model.draft.grid) : undefined), [model.draft?.grid])
+  // Count by count: a size somebody else changes meanwhile follows, the counts typed here stay, and the same one is said before it is written over.
+  const form = useTypedForm<Record<string, number>>({
+    read,
+    seed,
+    of: workOrder.id,
+    named: (key, says) => {
+      const { colour, size } = cellOf(key)
+      return [`${run.colours.find((entry) => entry.key === colour)?.label ?? colour} · ${run.sizes.find((entry) => entry.key === size)?.label ?? size}`, says[key] ?? 0]
+    },
+    onSave: async (typed) => {
+      const done = (await actions?.onSaveSizes?.(gridOf(typed))) ?? true
+      if (done) setEditing(false)
+      return done
+    },
+  })
+  const grid = useMemo(() => gridOf(form.draft ?? read), [form.draft, read])
   const changed = editing && gridChanged(workOrder, grid)
   useEffect(() => actions?.onDirty?.('sizes', changed), [changed])
   const numberLocale = locale === 'it' ? 'it-IT' : 'en-GB'
@@ -254,7 +273,7 @@ function SizeRunCard({ workOrder, model, actions }: { workOrder: WorkOrder; mode
             colours={run.colours}
             sizes={run.sizes}
             value={grid}
-            onChange={setGrid}
+            onChange={(next) => form.setDraft(flatGrid(next))}
             locale={numberLocale}
             copy={copy}
             caption={t('size.title')}
@@ -271,14 +290,11 @@ function SizeRunCard({ workOrder, model, actions }: { workOrder: WorkOrder; mode
             size="sm"
             variant="primary"
             heldReason={!changed ? t('held.nothingChanged') : model.busy ? t('held.busy') : null}
-            onClick={() => {
-              actions?.onSaveSizes?.(grid)
-              setEditing(false)
-            }}
+            onClick={form.save}
           >
             {model.busy ? <Spinner size={12} /> : null} {t('size.save')}
           </Button>
-          <Button size="sm" variant="quiet" onClick={() => setEditing(false)}>
+          <Button size="sm" variant="quiet" onClick={() => (form.discard(), setEditing(false))}>
             {t('common.discard')}
           </Button>
           <span className="fw-pr-hint">{t('size.editHint')}</span>

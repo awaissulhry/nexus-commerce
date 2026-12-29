@@ -57,7 +57,7 @@ export async function badgeCheck(auth: OfficeAuth, request: FastifyRequest, body
   return { choosesPin, name: choosesPin ? badge.worker.displayName : null }
 }
 
-const notNow = () => new UnauthenticatedError('This badge does not choose a PIN: sign in with your PIN, or ask the office for a new badge.')
+const notNow = () => new UnauthenticatedError('This badge does not choose a PIN: sign in with your PIN, or ask the office for a new badge.', 'Con questo badge non si sceglie un PIN: accedi con il tuo PIN, o chiedi un nuovo badge all’ufficio.')
 
 export async function chooseFirstPin(auth: OfficeAuth, request: FastifyRequest, body: { badgeCode: string; newPin: string }) {
   assertCsrf(request)
@@ -67,7 +67,7 @@ export async function chooseFirstPin(auth: OfficeAuth, request: FastifyRequest, 
   if (!badge || !chooses(badge, auth.clock.now())) throw notNow()
   refuseByMode(place, badge.worker.id)
   const problems = pinProblems(body.newPin, { employeeCode: badge.worker.employeeCode })
-  if (problems.length > 0) throw new ValidationError('Choose another PIN.', problems.map((issue) => ({ ...issue, path: 'newPin' })))
+  if (problems.length > 0) throw new ValidationError('Choose another PIN.', problems.map((issue) => ({ ...issue, path: 'newPin' })), 'Scegli un altro PIN.')
   const pinHash = await hashPin(body.newPin, auth.pins)
   // The tablet is the actor: nobody is proved yet, the badge only opens this one choice.
   await floorCommand(auth, floorContext(request, place.device, place.device.id), { name: 'floor.firstPin', input: { workerId: badge.worker.id, badgeId: badge.id } }, async ({ tx, now, audit }) => {
@@ -93,12 +93,12 @@ export async function letChoosePin(auth: OfficeAuth, request: FastifyRequest, wo
   const before = await request.withClient((client) =>
     client.worker.findUnique({ where: { id: workerId }, select: { companyId: true, siteId: true, userId: true, status: true, pinHash: true, badges: { where: { status: 'ACTIVE' }, take: 1, select: { id: true, issuedAt: true } } } }),
   )
-  if (!before) throw new NotFoundError('Worker not found.')
+  if (!before) throw new NotFoundError('Worker not found.', 'Persona non trovata.')
   assertReaches(context, 'workers.credentials', before)
-  if (before.userId !== null && before.userId === context.actorId) throw new ForbiddenError('This worker is you: ask another administrator to manage your badge or PIN.')
-  if (before.status !== 'ACTIVE') throw new InvalidStateError('This sign-in is switched off: open it again first.')
+  if (before.userId !== null && before.userId === context.actorId) throw new ForbiddenError('This worker is you: ask another administrator to manage your badge or PIN.', 'Questa persona sei tu: chiedi a un altro amministratore di gestire il tuo badge o PIN.')
+  if (before.status !== 'ACTIVE') throw new InvalidStateError('This sign-in is switched off: open it again first.', 'Questo accesso è spento: prima riaprilo.')
   const badge = before.badges[0]
-  if (!badge) throw new InvalidStateError('No badge: print one first. The badge chooses the PIN.')
+  if (!badge) throw new InvalidStateError('No badge: print one first. The badge chooses the PIN.', 'Nessun badge: prima stampane uno. Con il badge si sceglie il PIN.')
   const { signs, used } = await request.withClient(async (client) => ({ signs: signsOnFloor(await floorRolesOf(client, workerId)), used: (await client.floorSession.count({ where: { badgeId: badge.id }, take: 1 })) > 0 }))
   if (signs) throw refusedPin('SIGNS', 'This person signs with the PIN: tell them one, they change it at once.')
   if (!badgeOpensAgain({ issuedAt: badge.issuedAt, used }, auth.clock.now())) throw refusedPin('BADGE_UNUSED', 'Nobody used this badge in its first 14 days: print a new one. It chooses a new PIN.')

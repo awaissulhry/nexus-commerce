@@ -357,7 +357,7 @@ export function LoginsCardView({ model, actions }: { readonly model: LoginsCardM
             <EmptyState
               icon={<KeyRound size={22} aria-hidden />}
               title={t('card.nobody', { brand: brand.party.name })}
-              description={t('card.nobodyHint')}
+              description={t(brand.customer ? 'card.nobodyHint' : 'card.nobodyHintSupplier')}
               action={
                 brand.may.invite && !brand.closed ? (
                   <Button variant="primary" onClick={() => actions?.onOpen?.({ kind: 'invite', brand, person: null })}>

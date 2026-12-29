@@ -17,6 +17,8 @@ const db = vi.hoisted(() => ({
   // The shop's own review page (review-links.service.ts): no store, no website.
   channelConnection: { findMany: vi.fn(async () => [] as unknown[]) },
   brandSettings: { findFirst: vi.fn(async () => null) },
+  // No mail service of its own (Settings › Mail): the lines of the server count.
+  businessMail: { findFirst: vi.fn(async () => null) },
 }))
 const spies = vi.hoisted(() => ({
   schedulePendingOrders: vi.fn(async () => ({ examined: 0, scheduled: 0, skipped: 0, errors: 0 })),

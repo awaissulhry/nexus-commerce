@@ -1,0 +1,103 @@
+import { act, createElement, Fragment, useEffect, type ComponentType } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+/** A part whose program comes later, over a bad line: the page around it stays, and it comes in the end. */
+const h = vi.hoisted(() => {
+  const heard = new Map<string, Set<() => void>>()
+  const doc = { nodeType: 9, nodeName: '#document', activeElement: null, defaultView: null as unknown, addEventListener() {}, removeEventListener() {} }
+  const win = {
+    document: doc,
+    HTMLIFrameElement: class {},
+    addEventListener: (type: string, listener: () => void) => void heard.set(type, (heard.get(type) ?? new Set()).add(listener)),
+    removeEventListener: (type: string, listener: () => void) => void heard.get(type)?.delete(listener),
+  }
+  doc.defaultView = win
+  Object.assign(globalThis, { window: win, document: doc, IS_REACT_ACT_ENVIRONMENT: true })
+  return { heard, again: null as null | (() => void), container: () => ({ nodeType: 1, nodeName: 'DIV', tagName: 'DIV', namespaceURI: 'http://www.w3.org/1999/xhtml', ownerDocument: doc, childNodes: [], textContent: '', addEventListener() {}, removeEventListener() {}, appendChild() {}, removeChild() {}, insertBefore() {} }) }
+})
+vi.mock('../i18n/provider', () => ({ useT: () => (key: string) => key }))
+vi.mock('@nexus/ui/primitives', () => ({ Button: () => null }))
+vi.mock('@nexus/ui/components', () => ({
+  Banner: ({ action }: { action: { props: { onClick: () => void } } }) => {
+    h.again = action.props.onClick
+    return null
+  },
+}))
+const { laterPart } = await import('./later-part')
+const { twice } = await import('./twice')
+
+let network = false
+let asked = 0
+const shown: string[] = []
+const Table: ComponentType<{ name: string }> = ({ name }) => (useEffect(() => void shown.push(`table ${name}`), [name]), null)
+const load = async () => {
+  asked++
+  if (!network) throw new TypeError('Failed to fetch dynamically imported module')
+  return Table
+}
+const Grey = () => (useEffect(() => void shown.push('grey'), []), null)
+let pages = 0
+let root: Root | null = null
+/** The page around the part: drawn once, whatever happens to the part. */
+function Page({ part, name }: { readonly part: ComponentType<{ name: string }>; readonly name: string }) {
+  useEffect(() => void pages++, [])
+  return createElement(Fragment, null, createElement(part, { name }))
+}
+const show = (part: ComponentType<{ name: string }>, name = 'one') => act(async () => root!.render(createElement(Page, { part, name })))
+
+describe('a part whose program comes later', () => {
+  beforeEach(() => {
+    network = true
+    asked = pages = 0
+    shown.length = 0
+    h.again = null
+    root = createRoot(h.container() as unknown as Element)
+  })
+  afterEach(async () => {
+    await act(async () => root?.unmount())
+    h.heard.clear()
+  })
+
+  it('shows what waits, then itself; one that was brought ahead stands at once', async () => {
+    const first = laterPart(load, () => createElement(Grey))
+    await show(first.Part)
+    expect(shown).toEqual(['grey', 'table one'])
+    shown.length = 0
+    const ahead = laterPart(load, () => createElement(Grey))
+    await ahead.bring()
+    await show(ahead.Part, 'two')
+    expect(shown).toEqual(['table two'])
+  })
+  it('one that did not come says so and comes at a press; the page around it never goes away', async () => {
+    network = false
+    const { Part } = laterPart(load, () => createElement(Grey))
+    await show(Part)
+    expect(shown).toEqual(['grey'])
+    await act(async () => h.again!())
+    expect(asked).toBe(2)
+    network = true
+    await act(async () => h.again!())
+    expect(shown.at(-1)).toBe('table one')
+    expect(pages).toBe(1)
+  })
+  it('… and by itself when the network is back', async () => {
+    network = false
+    await show(laterPart(load, () => createElement(Grey)).Part)
+    network = true
+    await act(async () => h.heard.get('online')?.forEach((listener) => listener()))
+    expect(shown.at(-1)).toBe('table one')
+    expect(h.heard.get('online')?.size ?? 0).toBe(0)
+  })
+  it('twice: a program that comes at the second question is not missing', async () => {
+    vi.useFakeTimers()
+    network = false
+    const page = twice(load)()
+    await vi.advanceTimersByTimeAsync(500)
+    network = true
+    await vi.advanceTimersByTimeAsync(600)
+    expect(await page).toBe(Table)
+    expect(asked).toBe(2)
+    vi.useRealTimers()
+  })
+})

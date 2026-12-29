@@ -1,3 +1,4 @@
+import { ownNumberProblems } from '@nexus/factory-domain/org/own-numbers'
 import { companyCountry } from '@nexus/factory-domain/documents/legal'
 import { allZones, zoneOfCountry, zonesOfCountry } from '@nexus/factory-domain/parties/zones'
 import { isApiError, issuePath } from '../../../lib/api/errors'
@@ -78,6 +79,7 @@ export const italianCompany = (company: Pick<Company, 'address' | 'country'>, ty
 /** The message key of a readiness issue path (`company/vatNumber` → `org.issue.vatNumber`). */
 export const issueKey = (path: string, italian = true): string => {
   const field = path.replace(/^company\//, '')
+  if (field.endsWith('/WRONG')) return `org.issue.${field.slice(0, -6)}Wrong`
   // Only the tax number and the address have a name of their own outside Italy.
   const own = field === 'vatNumber' || field === 'address'
   return field.startsWith('country/') ? `company.country.stop.${field.slice(8)}` : field === 'taxNumber' ? 'company.abroad.numberMissing' : `org.issue.${field}${italian || !own ? '' : 'Abroad'}`
@@ -114,8 +116,6 @@ export interface NewSiteDraft {
   province: string
   /** Where the site stands: its company's country until another one is chosen. */
   country: string
-  /** The address is the company's own, filled in by the window: nobody has typed in it yet. */
-  filled: boolean
   /** The company has no address yet, and it is this one (its papers ask for it: the garment label, the transport paper, the invoice). */
   companyToo: boolean
 }
@@ -193,7 +193,7 @@ function clockIn(country: string, now: string, company: SiteCompany | undefined)
 
 /** A blank site of this company: in its country, with the clock of that country. */
 export const blankSite = (company: SiteCompany | undefined): NewSiteDraft =>
-  siteAtCompany({ companyId: '', name: '', kind: 'PLANT', code: '', timezone: '', ...NO_ADDRESS, country: '', companyToo: true, filled: false }, company)
+  siteAtCompany({ companyId: '', name: '', kind: 'PLANT', code: '', timezone: '', ...NO_ADDRESS, country: '', companyToo: true }, company)
 
 /** A short code no site has yet (S1, S2, …): it stands in the window, so that nobody has to think of one; it may be typed over. */
 export function readySiteCode(taken: readonly string[]): string {
@@ -203,20 +203,32 @@ export function readySiteCode(taken: readonly string[]): string {
   return `S${next}`
 }
 
-/** The same site at another company: it stands where that company does, until somebody says another country. An address somebody typed stays. */
-export function siteAtCompany(draft: NewSiteDraft, company: SiteCompany | undefined): NewSiteDraft {
+type SitePlace = Pick<NewSiteDraft, 'line1' | 'line2' | 'postalCode' | 'city' | 'province'>
+const NO_PLACE: SitePlace = NO_ADDRESS
+const placeOf = (company: SiteCompany | undefined): SitePlace =>
+  company?.address ? { line1: company.address.line1, line2: company.address.line2 ?? '', postalCode: company.address.postalCode, city: company.address.city, province: company.address.province ?? '' } : NO_PLACE
+const samePlace = (one: SitePlace, other: SitePlace): boolean => (Object.keys(NO_PLACE) as (keyof SitePlace)[]).every((part) => one[part].trim() === other[part].trim())
+
+/** The window says the company's own address: nobody typed another one. */
+export const standsAtCompany = (draft: NewSiteDraft, company: SiteCompany | undefined): boolean => company?.address != null && samePlace(draft, placeOf(company))
+
+/**
+ * The same site at another company: it stands where that company does, at its address and in its country, until somebody says another. `before`: the company
+ * the window stood at; an address somebody typed themselves stays.
+ */
+export const siteAtCompany = (draft: NewSiteDraft, company: SiteCompany | undefined, before?: SiteCompany): NewSiteDraft => {
   if (!company) return draft
-  const there = { ...draft, companyId: company.id, country: companyCountry(company), timezone: clockIn(companyCountry(company), '', company) }
-  if (!draft.filled && !noAddress(draft)) return there
-  const start = addressToStart(company)
-  return { ...there, ...NO_ADDRESS, ...start, filled: start !== null }
+  const place = samePlace(draft, NO_PLACE) || standsAtCompany(draft, before) ? placeOf(company) : {}
+  return { ...siteInCountry({ ...draft, ...place, timezone: '' }, companyCountry(company), company), companyId: company.id }
 }
 
-/** The same site in this country; its clock follows. The company's address is not in another country: one nobody typed goes. */
+/** The same site in this country; its clock follows. */
 export const siteInCountry = (draft: NewSiteDraft, country: string, company: SiteCompany | undefined): NewSiteDraft => ({
   ...draft,
-  ...siteAtCountry(draft, country, draft.filled),
-  filled: draft.filled && country === draft.country,
+  // In another country it is not at the company's address; back in its own it is again, while nobody typed one.
+  ...(company && country !== companyCountry(company) && standsAtCompany(draft, company) ? NO_PLACE : {}),
+  ...(company && country === companyCountry(company) && samePlace(draft, NO_PLACE) ? placeOf(company) : {}),
+  country,
   timezone: clockIn(country, draft.timezone, company),
 })
 
@@ -362,12 +374,17 @@ export const sameCompanyField = (field: keyof CompanyDraft, one: CompanyDraft, o
   field === 'vatNumber' ? vatOf(one) === vatOf(other) : String(one[field]).trim() === String(other[field]).trim()
 
 /** What is wrong with the draft, per field (a message key); the API checks again. */
-export function companyProblems(draft: CompanyDraft): Partial<Record<keyof CompanyDraft, string>> {
+/** `before`: what was read: a number that stood wrong before does not hold back another change. */
+export function companyProblems(draft: CompanyDraft, before?: CompanyDraft): Partial<Record<keyof CompanyDraft, string>> {
   const out: Partial<Record<keyof CompanyDraft, string>> = {}
   if (draft.legalName.trim() === '') out.legalName = 'form.required'
   const abroad = draftAbroad(draft)
   if (abroad && draft.homeTaxRatePct.trim() !== '' && !/^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/.test(draft.homeTaxRatePct.trim())) out.homeTaxRatePct = 'form.percent'
   if (!abroad && draft.vatNumber.trim() !== '' && !/^[A-Z]{2}[0-9A-Z]{2,13}$/i.test(vatOf(draft))) out.vatNumber = 'form.vat'
+  for (const { path } of abroad ? [] : ownNumberProblems({ country: 'IT', vatNumber: draft.vatNumber, fiscalCode: draft.fiscalCode })) {
+    const field = path as 'vatNumber' | 'fiscalCode'
+    if (!out[field] && (!before || !sameCompanyField(field, before, draft))) out[field] = field === 'vatNumber' ? 'form.vatDigit' : 'form.fiscalCode'
+  }
   if (draft.shareCapital.trim() !== '' && !/^\d{1,16}(\.\d{1,2})?$/.test(draft.shareCapital.trim())) out.shareCapital = 'form.amount'
   if (draft.sdiReceiverCode.trim() !== '' && !/^[A-Z0-9]{7}$/i.test(draft.sdiReceiverCode.trim())) out.sdiReceiverCode = 'form.sdi'
   if (draft.pec.trim() !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.pec.trim())) out.pec = 'form.email'

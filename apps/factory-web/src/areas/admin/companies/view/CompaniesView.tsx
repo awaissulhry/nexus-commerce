@@ -21,6 +21,7 @@ import {
   italianCompany,
   readiness,
   siteAtCompany,
+  standsAtCompany,
   siteInCountry,
   treeRows,
   type CompaniesViewModel,
@@ -286,7 +287,7 @@ export function NewSiteModal({
       >
         {problem && <Banner tone="danger" title={t(problem)} />}
         <Field label={t('org.field.company')} required error={shown('companyId')}>
-          <Select value={draft.companyId} onChange={(event) => setDraft(siteAtCompany(draft, companyOf(event.target.value)))}>
+          <Select value={draft.companyId} onChange={(event) => setDraft(siteAtCompany(draft, companyOf(event.target.value), companyOf(draft.companyId)))}>
             {companies.map((company) => (
               <option key={company.id} value={company.id}>
                 {company.legalName}
@@ -317,9 +318,9 @@ export function NewSiteModal({
         <AddressFields
           draft={draft}
           second={!!companyOf(draft.companyId)?.address?.line2}
-          hint={draft.filled ? t('org.field.line1Filled') : companyOf(draft.companyId)?.address === null ? t('org.field.line1Why') : t('org.field.line1For')}
+          hint={companyOf(draft.companyId)?.address === null ? t('org.field.line1Why') : standsAtCompany(draft, companyOf(draft.companyId)) ? t('org.field.line1Same') : t('org.field.line1For')}
           problem={shown}
-          onChange={(change) => setDraft({ ...draft, ...change, filled: false })}
+          onChange={(change) => setDraft({ ...draft, ...change })}
           onCountry={(country) => setDraft(siteInCountry(draft, country, companyOf(draft.companyId)))}
         />
         {mayCompany && asksCompanyToo(draft, companyOf(draft.companyId)) && (

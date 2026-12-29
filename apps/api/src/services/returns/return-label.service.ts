@@ -9,11 +9,18 @@
  *
  * The same day: the label was asked for with the BUYER as recipient, no sender and no method for returns. Sendcloud's guide wants
  * the buyer as `from_…`, our address as recipient and a method for returns; so a real one was refused, or led to the buyer. Now:
- * our return address from Rules (its country first), else the default warehouse. A real return label has a switch of its own,
- * NEXUS_ENABLE_RETURN_LABELS (off): one label must be tried with the carrier before buyers get them. NOT confirmed: the split of
+ * our return address from Rules (its country first), else the default warehouse. NOT confirmed: the split of
  * street and house number in `from_…` (the field names stand in Sendcloud's examples of its return portal).
+ *
+ * 29 December 2026: a label needs no line on the server any more, but a yes that names its price (label-lock.ts). `quoteReturnLabels` asks
+ * the carrier for that price and buys nothing; the purchase asks again, and buys nothing when it became dearer.
+ *
+ * A PAID LABEL IS NEVER LOST AND NEVER BOUGHT TWICE. Before each purchase the carrier is asked whether a label with our name for this return
+ * stands there already (`referenceOf`); that one is taken over. No answer to a purchase = nobody knows: the mark stays, the page says it, and
+ * the next press looks first.
  */
 
+import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { AnswerReply, answered, type RouteAnswer, type RouteLog } from '../../lib/route-answer.js'
 import { returnAddressFor } from './desk/address.js'
@@ -21,9 +28,10 @@ import { shipToOf } from '../orders/ship-to.js'
 import type { ReturnWho } from './return-actions.service.js'
 import { worthOfPieces } from '../orders/line-money.js'
 import { labelIsTest } from './return-facts.js'
+import { isDefiniteSendcloudRefusal, SENDCLOUD_NO_LABEL_STATUSES } from '../fulfillment/label-attempt.js'
+import { centsOf, euros, labelsAreReal, priceFirst, returnLabelsHeld, SELF_LABEL_MAX_CENTS, type LabelYes } from './label-lock.js'
 
-/** Why no real return label can be made here; null = it can (or it is a test label, which says so itself). */
-export const returnLabelsHeld = (): string | null => (process.env.NEXUS_ENABLE_SENDCLOUD_REAL === 'true' && process.env.NEXUS_ENABLE_RETURN_LABELS !== 'true' ? 'Return labels from Nexus are switched off until one was tried with the carrier. Attach a label of the carrier.' : null)
+export { returnLabelsHeld } from './label-lock.js'
 
 /** "Via Roma 12/B" → "Via Roma", "12/B". A house number in front (France, UK) stays with the street: "12 Rue …" → "Rue …", "12". */
 export function splitStreet(line: string): [street: string, houseNumber: string] {
@@ -54,34 +62,86 @@ export async function removeReturnLabel(id: string, options: { onlyHere?: boolea
   return reply.send({ success: true, return: updated, cancelled })
 }
 
+/** So long a mark holds others off. A call of the carrier ends before (sendcloud/client.ts). */
 const ASKING_MS = 3 * 60_000
-/** POST /fulfillment/returns/:id/generate-label — a prepaid Sendcloud label for the buyer to send the return back. */
-export async function generateReturnLabel(id: string, log: RouteLog, who: ReturnWho = { userId: null, ip: null }): Promise<RouteAnswer> {
+const NOT_SURE = 'The carrier did not answer, so the label may be bought. Press again in 3 minutes: Nexus looks at the carrier first and never buys a second one.'
+const NOT_READY = 'The label is bought, but the carrier is still making it. Press again in a minute: Nexus takes this one and buys no other.'
+
+/** The name of this return's label at the carrier, which takes one label for a name. After a label was taken away the next one has a new name. */
+async function referenceOf(id: string): Promise<string> {
+  const before = await prisma.auditLog.count({ where: { entityType: 'Return', entityId: id, action: 'remove-label' } })
+  return before ? `return-${id}-${before + 1}` : `return-${id}`
+}
+
+const FOR_LABEL = {
+  items: { select: { sku: true, quantity: true, orderItemId: true } },
+  order: { include: { items: { include: { product: { select: { sku: true, hsCode: true, countryOfOrigin: true, weightValue: true, weightUnit: true } } } } } },
+} satisfies Prisma.ReturnInclude
+type ReturnForLabel = Prisma.ReturnGetPayload<{ include: typeof FOR_LABEL }>
+
+/** What the parcel holds and weighs. The pieces that come back: the return's own items on their order lines. A return without items, or
+ *  with one no line holds, falls back to the whole order. */
+function parcelOf(ret: ReturnForLabel) {
+  const order = ret.order!
+  const back = ret.items.map((item) => {
+    const line = order.items.find((l) => l.id === item.orderItemId) ?? order.items.find((l) => l.sku === item.sku)
+    return line ? { ...line, quantity: item.quantity } : null
+  })
+  const pieces = back.length && back.every((line) => line !== null) ? back.filter((line) => line !== null) : order.items
+  // Weight: aggregate from product master if available, else 1.5kg
+  // baseline (same fallback as outbound print-label).
+  const summedKg = pieces.reduce((acc, it) => {
+    const w = it.product?.weightValue ? Number(it.product.weightValue) : 0
+    const factor = it.product?.weightUnit === 'g' ? 0.001 : 1
+    return acc + w * factor * it.quantity
+  }, 0)
+  return { pieces, weightKg: summedKg > 0 ? summedKg : 1.5 }
+}
+const noWay = (from: string, weightKg: number) => `Sendcloud has no way back from ${from} for ${weightKg.toFixed(1)} kg. Attach a label of the carrier. No label was made.`
+const NO_ADDRESS = 'Nexus does not know where a return goes to. Write your return address in Returns › Rules. No label was made.'
+const NO_PRICE = 'Sendcloud gives no price for this way back. Buy the label there, then attach it here. No label was made.'
+const centsFor = (price: number) => Math.round(price * 100)
+type Way = Awaited<ReturnType<typeof import('../sendcloud/index.js')['listShippingMethods']>>[number]
+/** The cheapest first. Without a line on the server a way without a price is none: nobody could say yes to it. */
+const cheapest = (ways: Way[]): Way[] => ways.filter((way) => !priceFirst() || way.price > 0).sort((a, b) => a.price - b.price)
+
+export interface LabelQuote { cents: number | null; carrier: string | null; /** Why none can be bought now; null = it can. */ no: string | null }
+const QUOTES_AT_ONCE = 5
+/** What the label of each return costs now, asked at the carrier. Reads only: nothing is bought, nothing is marked. A test label costs nothing. */
+export async function quoteReturnLabels(ids: readonly string[]): Promise<Map<string, LabelQuote>> {
+  const out = new Map<string, LabelQuote>(), no = (words: string): LabelQuote => ({ cents: null, carrier: null, no: words })
+  const held = returnLabelsHeld()
+  if (held || !labelsAreReal()) { for (const id of ids) out.set(id, { cents: null, carrier: null, no: held }); return out }
+  const rows = await prisma.return.findMany({ where: { id: { in: [...ids] } }, include: FOR_LABEL })
+  const sendcloud = await import('../sendcloud/index.js')
+  let creds: Awaited<ReturnType<typeof sendcloud.resolveCredentials>>
+  try { creds = await sendcloud.resolveCredentials() } catch (error) {
+    if (!(error instanceof sendcloud.SendcloudError)) throw error
+    for (const id of ids) out.set(id, no(error.message)); return out
+  }
+  // Many returns weigh the same and come from the same country: the carrier is asked once for them.
+  const asked = new Map<string, Promise<Way[]>>()
+  const one = async (ret: ReturnForLabel): Promise<LabelQuote> => {
+    if (!ret.order) return no('This return has no order.')
+    const from = shipToOf(ret.order).countryCode ?? 'IT', { weightKg } = parcelOf(ret), ours = await returnAddressFor(from)
+    if (!ours) return no(NO_ADDRESS)
+    const key = `${from}>${ours.country}:${weightKg}`
+    if (!asked.has(key)) asked.set(key, sendcloud.listShippingMethods(creds, { weightKg, toCountry: ours.country, fromCountry: from, isReturn: true }))
+    try {
+      const all = await asked.get(key)!, [best] = cheapest([...all])
+      return best ? { cents: best.price > 0 ? centsFor(best.price) : null, carrier: best.carrier ?? null, no: null } : no(all.length ? NO_PRICE : noWay(from, weightKg))
+    } catch (error) { return no(error instanceof sendcloud.SendcloudError ? `The carrier gave no price: ${error.message}` : 'The carrier gave no price now. Try again in a minute.') }
+  }
+  for (let i = 0; i < rows.length; i += QUOTES_AT_ONCE) await Promise.all(rows.slice(i, i + QUOTES_AT_ONCE).map(async (ret) => { out.set(ret.id, await one(ret)) }))
+  for (const id of ids) if (!out.has(id)) out.set(id, no('This return is not here.'))
+  return out
+}
+
+/** POST /fulfillment/returns/:id/generate-label — a prepaid Sendcloud label for the buyer to send the return back. `yes`: what allows it. */
+export async function generateReturnLabel(id: string, log: RouteLog, who: ReturnWho = { userId: null, ip: null }, yes: LabelYes = {}): Promise<RouteAnswer> {
   const reply = new AnswerReply()
   return answered(await (async () => {
-    const ret = await prisma.return.findUnique({
-      where: { id },
-      include: {
-        items: { select: { sku: true, quantity: true, orderItemId: true } },
-        order: {
-          include: {
-            items: {
-              include: {
-                product: {
-                  select: {
-                    sku: true,
-                    hsCode: true,
-                    countryOfOrigin: true,
-                    weightValue: true,
-                    weightUnit: true,
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
-    })
+    const ret = await prisma.return.findUnique({ where: { id }, include: FOR_LABEL })
     if (!ret) return reply.code(404).send({ error: 'Return not found' })
     if (!ret.order) {
       return reply.code(400).send({ error: 'Return has no order — cannot generate label' })
@@ -95,6 +155,8 @@ export async function generateReturnLabel(id: string, log: RouteLog, who: Return
 
     const off = returnLabelsHeld()
     if (off) return reply.code(409).send({ error: off, code: 'RETURN_LABELS_OFF' })
+    const most = yes.byRule ? (priceFirst() ? SELF_LABEL_MAX_CENTS : null) : centsOf(yes.cents)
+    if (priceFirst() && most === null) return reply.code(409).send({ error: 'Look at the price of the label first, then say yes to it. No label was made.', code: 'PRICE_FIRST' })
     const sendcloud = await import('../sendcloud/index.js')
     let creds
     try {
@@ -124,24 +186,9 @@ export async function generateReturnLabel(id: string, log: RouteLog, who: Return
       from_email: order.customerEmail || undefined,
     }
     const ours = await returnAddressFor(buyerCountry)
-    if (!ours) return reply.code(409).send({ error: 'Nexus does not know where a return goes to. Write your return address in Returns › Rules. No label was made.', code: 'NO_RETURN_ADDRESS' })
+    if (!ours) return reply.code(409).send({ error: NO_ADDRESS, code: 'NO_RETURN_ADDRESS' })
 
-    // The pieces that come back: the return's own items on their order lines. A return without items, or with one no
-    // line holds, falls back to the whole order.
-    const back = ret.items.map((item) => {
-      const line = order.items.find((l) => l.id === item.orderItemId) ?? order.items.find((l) => l.sku === item.sku)
-      return line ? { ...line, quantity: item.quantity } : null
-    })
-    const pieces = back.length && back.every((line) => line !== null) ? back.filter((line) => line !== null) : order.items
-
-    // Weight: aggregate from product master if available, else 1.5kg
-    // baseline (same fallback as outbound print-label).
-    const summedKg = pieces.reduce((acc, it) => {
-      const w = it.product?.weightValue ? Number(it.product.weightValue) : 0
-      const factor = it.product?.weightUnit === 'g' ? 0.001 : 1
-      return acc + w * factor * it.quantity
-    }, 0)
-    const weightKg = summedKg > 0 ? summedKg : 1.5
+    const { pieces, weightKg } = parcelOf(ret)
 
     // What the buyer paid for the pieces that come back.
     const worth = worthOfPieces(order, pieces)
@@ -155,19 +202,27 @@ export async function generateReturnLabel(id: string, log: RouteLog, who: Return
       where: { id, returnLabelUrl: null, OR: [{ returnLabelGeneratedAt: null }, { returnLabelGeneratedAt: { lt: new Date(asked.getTime() - ASKING_MS) } }] }, data: { returnLabelGeneratedAt: asked },
     })
     if (!mine) return reply.code(409).send({ error: 'Somebody asked for this label a moment ago. Look at the return again.', code: 'LABEL_IN_PROGRESS' })
-    let made = false
+    let made = false, called = false, unsure = false
     try {
+      const reference = await referenceOf(id)
+      // Somebody pressed before and no answer came: the label that was paid then is the one.
+      const standing = isTest ? undefined : (await sendcloud.findParcelsByReference(creds, reference)).find((one) => !SENDCLOUD_NO_LABEL_STATUSES.has(Number(one.status?.id)))
       // The cheapest way back that carries this weight. Without one Sendcloud would take a method for the way there.
-      const ways = isTest ? [] : (await sendcloud.listShippingMethods(creds, { weightKg, toCountry: ours.country, fromCountry: buyerCountry, isReturn: true })).sort((a, b) => a.price - b.price)
-      if (!isTest && !ways.length) return reply.code(409).send({ error: `Sendcloud has no way back from ${buyerCountry} for ${weightKg.toFixed(1)} kg. Attach a label of the carrier. No label was made.`, code: 'NO_RETURN_METHOD' })
-      const parcel = await sendcloud.createParcel(creds, {
+      const all = isTest || standing ? [] : await sendcloud.listShippingMethods(creds, { weightKg, toCountry: ours.country, fromCountry: buyerCountry, isReturn: true }), ways = cheapest(all)
+      if (!isTest && !standing && !ways.length) return reply.code(409).send({ error: all.length ? NO_PRICE : noWay(buyerCountry, weightKg), code: 'NO_RETURN_METHOD' })
+      const price = ways[0] ? centsFor(ways[0].price) : 0
+      if (!isTest && !standing && most !== null && price > most) {
+        return reply.code(409).send(yes.byRule ? { error: `This label costs ${euros(price)}, and Nexus buys none over ${euros(most)} by itself. No label was made.`, code: 'TOO_DEAR' } : { error: `The label costs ${euros(price)} now, not ${euros(most)}. Look again. No label was made.`, code: 'PRICE_CHANGED' })
+      }
+      called = !standing && !isTest
+      const parcel = standing ?? await sendcloud.createParcel(creds, {
         name: ours.name, address: ours.address, ...(ours.address2 ? { address_2: ours.address2 } : {}), city: ours.city, postal_code: ours.postalCode, country: ours.country,
         ...from, ...(ways.length ? { shipment: { id: ways[0].id } } : {}),
         weight: weightKg.toFixed(3),
         order_number: ret.rmaNumber ?? ret.id,
         total_order_value: totalValue.toFixed(2),
         total_order_value_currency: ret.currencyCode ?? 'EUR',
-        external_reference: `return-${ret.id}`,
+        external_reference: reference,
         is_return: true,
         // Customs items only matter for international returns;
         // Sendcloud silently ignores them domestically.
@@ -184,18 +239,18 @@ export async function generateReturnLabel(id: string, log: RouteLog, who: Return
 
       const labelUrl = parcel.label?.normal_printer?.[0] ?? null
       if (!labelUrl) {
-        return reply.code(502).send({
-          error: 'Sendcloud accepted parcel but returned no label URL',
-          parcelId: parcel.id,
-        })
+        // Paid all the same: its number is kept, and the next press finds it by its name.
+        if (!isTest && parcel.id != null) await prisma.return.updateMany({ where: { id, returnLabelUrl: null }, data: { sendcloudParcelId: String(parcel.id) } })
+        return reply.code(502).send({ error: NOT_READY, code: 'LABEL_NOT_READY', parcelId: parcel.id })
       }
 
       const updated = await prisma.return.update({
         where: { id },
         data: {
           returnLabelUrl: labelUrl,
-          returnLabelCarrier: ways[0]?.carrier ? ways[0].carrier.toUpperCase() : 'SENDCLOUD',
-          labelCostCents: ways[0] && ways[0].price > 0 ? Math.round(ways[0].price * 100) : null,
+          returnLabelCarrier: (standing?.carrier?.code ?? ways[0]?.carrier)?.toUpperCase() ?? 'SENDCLOUD',
+          // One that is taken over: the price that was said yes to is the nearest that is known.
+          labelCostCents: standing ? centsOf(yes.cents) : ways[0] && ways[0].price > 0 ? Math.round(ways[0].price * 100) : null,
           returnTrackingNumber: parcel.tracking_number ?? null,
           returnLabelGeneratedAt: new Date(),
           returnLabelIsTest: isTest,
@@ -221,6 +276,7 @@ export async function generateReturnLabel(id: string, log: RouteLog, who: Return
               tracking: parcel.tracking_number,
               parcelId: parcel.id,
               dryRun: isTest,
+              ...(standing ? { takenOver: true } : {}),
             } as any,
           },
         })
@@ -233,12 +289,19 @@ export async function generateReturnLabel(id: string, log: RouteLog, who: Return
         dryRun: isTest,
       })
     } catch (e: any) {
+      // The purchase was called and no clear no came back (no answer, a fault of the carrier): the mark stays, so nobody presses at once.
+      if (called && !made && !isDefiniteSendcloudRefusal(e)) {
+        unsure = true
+        log.error({ err: e, returnId: id }, '[returns/generate-label] Sendcloud outcome unknown; mark kept')
+        return reply.code(502).send({ error: NOT_SURE, code: 'LABEL_NOT_SURE' })
+      }
       if (e instanceof sendcloud.SendcloudError) {
         return reply.code(e.status).send({ error: e.message, code: e.code })
       }
+      if (e?.name === 'TimeoutError' || /fetch failed/.test(e?.message ?? '')) return reply.code(502).send({ error: 'The carrier did not answer. No label was made. Try again in a minute.', code: 'CARRIER_AWAY' })
       throw e
     } finally {
-      if (!made) await prisma.return.updateMany({ where: { id, returnLabelUrl: null, returnLabelGeneratedAt: asked }, data: { returnLabelGeneratedAt: null } }).catch(() => undefined)
+      if (!made && !unsure) await prisma.return.updateMany({ where: { id, returnLabelUrl: null, returnLabelGeneratedAt: asked }, data: { returnLabelGeneratedAt: null } }).catch(() => undefined)
     }
   })())
 }

@@ -274,7 +274,7 @@ describe('day sheets per line, the board as a sheet, a published version to read
     expect(paper.sheets).toHaveLength(1)
     const [sheet] = paper.sheets
     expect(sheet).toMatchObject({ heading: expect.stringMatching(/^Line L1 · /), banner: null, empty: null })
-    expect(sheet.facts.find((fact: Json) => fact.label === 'Plan').value).toMatch(/^v2, published 2026-11-10 10:00$/)
+    expect(sheet.facts.find((fact: Json) => fact.label === 'Plan').value).toMatch(/^v2, published 10 Nov 2026, 10:00$/)
     expect(sheet.rows.map((row: Json) => [row.cells[0], row.cells[2]])).toEqual([['10:00', 'SEED-WO-0001']])
     // The bar's note rides with its operation.
     expect(sheet.rows[0].cells[4]).toBe('Op 20 Sew and assemble the body Note: Use the black thread (made up).')

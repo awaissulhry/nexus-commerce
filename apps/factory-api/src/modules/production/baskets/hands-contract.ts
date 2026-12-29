@@ -1,3 +1,4 @@
+import { inWords } from '@nexus/factory-domain/core/errors'
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { teamBasketRow } from './board-contract'
@@ -11,7 +12,7 @@ import { basketPictureView } from './pictures-contract'
  * gate lets the office see them (`named` false: no people at all).
  */
 export const handsContract = defineContract({
-  querystring: input({ teamId: id().optional(), bundleId: id().optional() }).refine((query) => (query.teamId === undefined) !== (query.bundleId === undefined), { message: 'Name a team or a basket, one of the two.', path: ['teamId'] }),
+  querystring: input({ teamId: id().optional(), bundleId: id().optional() }).refine((query) => (query.teamId === undefined) !== (query.bundleId === undefined), { ...inWords('Name a team or a basket, one of the two.', 'Indica una squadra o un cesto, uno dei due.'), path: ['teamId'] }),
   response: {
     200: output({
       team: output({ id: id(), name: z.string() }).nullable(),

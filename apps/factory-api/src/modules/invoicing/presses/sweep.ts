@@ -1,4 +1,4 @@
-import type { FactoryDatabase } from '@nexus/factory-db'
+import type { FactoryDatabase, Prisma } from '@nexus/factory-db'
 import { legalProblems } from '@nexus/factory-domain/documents/legal'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { DEPOSIT_INVOICE_WAIT_MINUTES, ownInvoicesDue } from '@nexus/factory-domain/invoicing/deposit'
@@ -9,7 +9,7 @@ import { serverClock } from '../../../core/time'
 import { groupToday } from '../../../core/today'
 import { companyLegalIn } from '../../../platform/documents/documents'
 import { processFiles } from '../../../platform/files/service'
-import { activeTenants, systemContext } from '../../../platform/outbox/system'
+import { activeTenants, systemContext, tenantOf } from '../../../platform/outbox/system'
 import { depositInvoiceAfterPayment } from '../../payments/deposit-invoice'
 import { depositPlacesOf } from '../../payments/deposit-waiting'
 import { depositsThatWait } from '../../payments/deposit-waits'
@@ -56,7 +56,7 @@ async function sweepPresses(runtime: PressRuntime, caller: CommandCaller, option
       const late = now - row.goesAt.getTime()
       if (row.status === 'WAITING' && late > HOPELESS_MS) await giveUp(runtime, caller, row.id, cause)
       else if (row.status === 'ACTED' && late > PAPERLESS_MS) await letGo(runtime, caller, row.id, cause)
-      else options.log.error({ err: error, pressId: row.id }, 'a money press that was late could not go')
+      else options.log.error({ err: error, tenantId: tenantOf(caller), pressId: row.id }, 'a money press that was late could not go')
     }
   }
   return { gone, failed }
@@ -88,7 +88,7 @@ async function sweepDeposits(runtime: PressRuntime, caller: CommandCaller, optio
         const outcome = await depositInvoiceAfterPayment(caller, { paymentId: money.paymentId, depositRequestId, paidOn: money.paidOn, through: { kind: 'ALLOCATION', allocationId: allocation.id, placedBy: 'invoicing.moneySweep' } }, newId())
         if (outcome === 'issued' || outcome === 'moved') made++
       } catch (error) {
-        options.log.error({ err: error, depositRequestId }, 'the invoice of a paid deposit that was late could not be made')
+        options.log.error({ err: error, tenantId: tenantOf(caller), depositRequestId }, 'the invoice of a paid deposit that was late could not be made')
       }
     }
   }
@@ -109,7 +109,7 @@ async function askAgain(runtime: PressRuntime, caller: CommandCaller, options: S
       try {
         if ((await depositInvoiceAfterPayment(caller, { paymentId: money.paymentId, depositRequestId, paidOn: money.paidOn, through: { kind: 'ALLOCATION', allocationId: allocation.id, placedBy: 'invoicing.moneySweep' } }, newId())) === 'issued') made++
       } catch (error) {
-        options.log.error({ err: error, depositRequestId }, 'the invoice of a paid deposit that was refused could not be asked again')
+        options.log.error({ err: error, tenantId: tenantOf(caller), depositRequestId }, 'the invoice of a paid deposit that was refused could not be asked again')
       }
     }
   }
@@ -124,10 +124,13 @@ async function sweepPapers(runtime: PressRuntime, caller: CommandCaller, options
   const now = runtime.clock.now()
   if (Math.floor(now.getTime() / 60_000) % 5 !== 0) return 0
   const rows = await caller.withClient(async (db) => {
-    const pending = await db.invoice.findMany({ where: { status: { not: 'DRAFT' }, issuedAt: { lt: new Date(now.getTime() - DEPOSIT_LATE_MS) }, OR: [{ pdfFileId: null }, { xmlFileId: null, seller: { path: ['taxRegime'], string_starts_with: 'RF' } }] }, select: { id: true, companyId: true }, orderBy: [{ issuedAt: 'asc' }, { id: 'asc' }], take: MOST })
-    const whole = new Map<string, boolean>()
-    for (const { companyId } of pending) if (!whole.has(companyId)) whole.set(companyId, legalProblems((await companyLegalIn(db as never, companyId))!).length === 0)
-    return pending.filter((row) => whole.get(row.companyId))
+    const missing = { status: { not: 'DRAFT' }, issuedAt: { lt: new Date(now.getTime() - DEPOSIT_LATE_MS) }, OR: [{ pdfFileId: null }, { xmlFileId: null, seller: { path: ['taxRegime'], string_starts_with: 'RF' } }] } satisfies Prisma.InvoiceWhereInput
+    // The companies first: the invoices of one that lacks something never stand before those of a whole one.
+    const whole: string[] = []
+    for (const { companyId } of await db.invoice.groupBy({ by: ['companyId'], where: missing })) if (legalProblems((await companyLegalIn(db as never, companyId))!).length === 0) whole.push(companyId)
+    const pending = whole.length === 0 ? [] : await db.invoice.findMany({ where: { AND: [missing, { companyId: { in: whole } }] }, select: { id: true }, orderBy: [{ issuedAt: 'asc' }, { id: 'asc' }] })
+    // In turns: fifty that cannot be made keep nobody else waiting.
+    return turnOf(pending, Math.floor(now.getTime() / 300_000), MOST)
   })
   let made = 0
   for (const { id } of rows) {
@@ -135,7 +138,7 @@ async function sweepPapers(runtime: PressRuntime, caller: CommandCaller, options
       await makeInvoiceFiles(runtime.files, caller, id, newId())
       made++
     } catch (error) {
-      options.log.error({ err: error, invoiceId: id }, 'the paper of an issued invoice could not be made')
+      options.log.error({ err: error, tenantId: tenantOf(caller), invoiceId: id }, 'the paper of an issued invoice could not be made')
     }
   }
   return made

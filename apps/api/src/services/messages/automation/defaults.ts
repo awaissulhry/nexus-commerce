@@ -39,7 +39,7 @@ export const DEFAULT_TEXTS: Record<RuleKind, SavedTexts> = {
   }),
 }
 
-export type RuleSettings = Omit<RuleView, 'id' | 'version' | 'numbers' | 'returns' | 'products' | 'covers' | 'missing'>
+export type RuleSettings = Omit<RuleView, 'id' | 'version' | 'numbers' | 'returns' | 'products' | 'covers' | 'missing' | 'alone'>
 const NOWHERE = { all: false, types: [], familyIds: [], lineIds: [], productIds: [], never: [] }
 const base = { isOn: false, mode: 'INHERIT' as const, markets: [], delayMinutes: 15, twoSizes: false, onSilence: 'SHIP' as const, skipWhen: [], sendFrom: 8, sendTo: 21, dailyCap: 20 }
 export const DEFAULT_RULES: Record<RuleKind, RuleSettings> = {

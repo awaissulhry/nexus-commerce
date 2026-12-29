@@ -79,6 +79,8 @@ export interface ProfitAnswer extends Tab {
   channels: { channel: string | null; name: string; sales: number; profit: number | null; margin: number | null }[]
   counts: { all: number; loss: number; noCost: number; under30: number }
   products: ProfitProduct[]; adsWithoutProduct: number
+  /** Nexus reads the older days of Amazon's money again, by itself at night, and these days hold some it did not reach yet. `doneFrom`: from this day on it is done. */
+  amazonAgain?: { doneFrom: string; goal: string; nightsLeft: number; lastStop: 'TOO_OFTEN' | 'NO_ANSWER' | null } | null
 }
 
 // Tax
@@ -133,6 +135,8 @@ export interface TaxAnswer extends Tab {
   /** Paid back before Nexus could prove it, without a credit note number. `amazonCents` can be without the VAT: never subtract the two. */
   paidBefore: { refundId: string; rmaNumber: string | null; orderId: string | null; orderNumber: string | null; channel: string; day: string; amountCents: number; currencyCode: string; amazonCents: number | null }[]
   newPapers: { on: boolean; takingsFrom: string | null; goodsOnly: number }
+  /** Amazon's older days are read again now, and some of these days are not done yet; null = nothing to say. */
+  amazonAgain?: ProfitAnswer['amazonAgain']
   mail: { on: boolean; why: string | null }
 }
 

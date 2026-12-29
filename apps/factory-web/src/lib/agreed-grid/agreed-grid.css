@@ -267,6 +267,10 @@
 .fw-agr-counts .nds-btn {
   padding-inline: 0;
 }
+/* on a phone the sentence that says which price counts takes a second line: a cell of the grid holds its words in one, and a long sum lay over the next step */
+.fw-agr.is-phone .fw-agr-counts .fw-agr-small {
+  white-space: normal;
+}
 .fw-agr-cell-asked {
   background: var(--nds-warning-soft);
 }

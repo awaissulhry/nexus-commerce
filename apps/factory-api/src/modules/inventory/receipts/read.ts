@@ -1,4 +1,6 @@
 import type { Prisma, Uom } from '@nexus/factory-db'
+import { receiptAskedAgain } from '@nexus/factory-domain/inventory/receipts/released'
+import { stoppedBy } from './refusals'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
@@ -6,7 +8,6 @@ import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import {
-  expectedBaseOf,
   lineDifference,
   lotStateWords,
   reversalBlockers,
@@ -50,6 +51,7 @@ import {
 } from './store'
 import { groupToday, type GroupToday } from '../../../core/today'
 import { serverClock } from '../../../core/time'
+import { expectedOf } from './store'
 
 /**
  * The goods receipts' reads (B-W1-32; A2 SCR-063 Receipts, SCR-061 Lots, SCR-062 Hides): the list, the record (its lines
@@ -243,8 +245,9 @@ export async function receiptDetail(db: Reader, context: RequestContext, receipt
     const colour = line.itemColourId ? colours.get(line.itemColourId) : undefined
     const orderLine = line.purchaseOrderLineId ? orderLines?.lines.find((entry) => entry.id === line.purchaseOrderLineId) : undefined
     const received = orderLine ? (orderLines!.received.get(orderLine.id) ?? ZERO) : ZERO
-    const expected = orderLine ? expectedBaseOf({ quantity: orderLine.quantity.toString(), baseQuantity: orderLine.baseQuantity.toString(), confirmedQuantity: orderLine.confirmedQuantity?.toString() ?? null }) : ZERO
     const others = receipt.status === 'POSTED' ? received.minus(dec(line.baseQuantity)) : received
+    // A receipt that is not posted counts as if it were: what it brings is what the line shows.
+    const expected = orderLine ? expectedOf(orderLine, received, receipt.status === 'POSTED' ? undefined : { area: line.baseQuantity, hides: line.hideCount ?? 0 }) : ZERO
     const lineLots = lots.filter((lot) => lot.receiptLineId === line.id)
     const lineMoves = moves.filter((move) => move.receiptLineId === line.id)
     return {
@@ -287,6 +290,9 @@ export async function receiptDetail(db: Reader, context: RequestContext, receipt
       ...(withCost ? { value: asMoney('cost', total(lineMoves.map((move) => values.get(move.id)))) } : {}),
     }
   })
+  // Open with every yes: why the worker could not post it. (An office page: the floor reads no history.)
+  const refusal = context.audience === 'office' && receipt.status === 'OPEN' && lines.every((line) => line.heldForApprovalAt === null) ? (await stoppedBy(db, receipt.id, serverClock.now())) : null
+  const stopped = refusal ? { ...refusal, byItself: receiptAskedAgain(refusal.stop) } : null
   // A receipt has no device beside its author: a worker made it on a tablet (behind the site's PERFORMANCE gate, B-W2b-F4), or an office user.
   const who = await workerGateFor(db, receipt.siteId)
   const workers = await workersAmong(db, [receipt.postedById, receipt.createdById])
@@ -298,6 +304,7 @@ export async function receiptDetail(db: Reader, context: RequestContext, receipt
     status: receipt.status,
     // owr-s5-gh-unplanned-read: STANDARD, UNPLANNED (goods without a PO) or CUSTOMER_SUPPLIED (a customer's own goods).
     kind: receipt.kind,
+    stopped,
     companyId: receipt.companyId,
     siteId: receipt.siteId,
     site,
@@ -592,8 +599,8 @@ async function expectedOfOrders(caller: CommandCaller, query: ExpectedQuery) {
       for (const line of lines) {
         // B-W2a-31: a cancelled or closed-short line is no longer expected; N33: nor one the search and the bar leave out.
         if (!wanted.has(line.id)) continue
-        const expected = expectedBaseOf({ quantity: line.quantity.toString(), baseQuantity: line.baseQuantity.toString(), confirmedQuantity: line.confirmedQuantity?.toString() ?? null })
         const got = received.get(line.id) ?? ZERO
+        const expected = expectedOf(line, got)
         if (lineDifference({ expected, receivedBefore: got, receiving: '0', ...differenceTolerance(tolerances.get(line.id), line.areaTolerancePct) }).complete && got.greaterThan(0)) continue
         if (expected.isZero()) continue
         const item = items.get(line.itemId)!

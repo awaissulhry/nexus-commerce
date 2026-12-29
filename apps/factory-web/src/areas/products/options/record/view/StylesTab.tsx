@@ -6,6 +6,7 @@ import { Plus } from 'lucide-react'
 import { Banner, Card, EmptyState } from '@nexus/ui/components'
 import { actionsColumn, SHEET_GRID_OPTIONS, type ColDef, type ICellRendererParams, type ValueSetterParams } from '@nexus/ui/grid'
 import { FitGrid } from '../../../../../lib/grid-fit/FitGrid'
+import { useTheirsInGrid } from '../../../../../list-frame/theirs'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
 import { offerPicksOf, offerPicksProblemKey, type GroupOffer, type GroupRecord } from '../../model'
@@ -94,6 +95,7 @@ export function StylesTab({ group, model, actions }: { group: GroupRecord; model
       }),
     ]
   }, [group, model.cells, model.prefix, offerHeld, actions, t, tl, say])
+  const { columns: guarded } = useTheirsInGrid<GroupOffer>(columns)
 
   return (
     <Card padded>
@@ -116,7 +118,7 @@ export function StylesTab({ group, model, actions }: { group: GroupRecord; model
         />
       ) : (
         <div className="fw-opt-grid" role="region" aria-label={t('styles.title')}>
-          <FitGrid<GroupOffer> cellsPress {...SHEET_GRID_OPTIONS} rowData={offers} columnDefs={columns} getRowId={(params) => params.data.id} domLayout="autoHeight" />
+          <FitGrid<GroupOffer> cellsPress {...SHEET_GRID_OPTIONS} rowData={offers} columnDefs={guarded} getRowId={(params) => params.data.id} domLayout="autoHeight" />
         </div>
       )}
       <p className="fw-lib-hint">{t('styles.hint')}</p>
