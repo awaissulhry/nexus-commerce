@@ -98,7 +98,7 @@
   max-inline-size: 100%;
   max-block-size: 60vh;
   object-fit: contain;
-  border-radius: var(--nds-radius-8);
+  border-radius: var(--nds-radius-lg);
 }
 
 /* ── a card on the basket: the red card of a problem, the ask, the answer ───────────────────────────────────────────── */
