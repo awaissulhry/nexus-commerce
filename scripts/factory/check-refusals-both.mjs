@@ -199,7 +199,7 @@ export function listOf(text) {
 }
 const LIST = listOf(readFileSync(join(ROOT, 'packages/factory-domain/src/core/not-found.ts'), 'utf8'))
 /** The sentence stands in the list ("Not found." alone is said by the code of the answer), or is the one of every `what` (`${what} not found.`: each name is looked up when it is said). */
-const inList = (node) => (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) ? LIST.has(node.text) || node.text === 'Not found.' : /^`\$\{\w+\} not found\.`$/.test(node.getText()))
+const inList = (node) => (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) ? LIST.has(node.text) || node.text === 'Not found.' : /^`\$\{\w+(\[\w+\])?\} not found\.`$/.test(node.getText()))
 
 const HIDES = /\bnot found\b|\bno such\b|\bis gone\b|\b(cannot|do not|you can) see\b|\bunknown\b|\bdoes not exist\b|\bis not (here|there|known)\b|\bnot open\b|^.Not (an?|one|the) /i
 /** Every sentence of a file that says that a thing is not there: the English one, and its Italian beside it (null: none). */
