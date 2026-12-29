@@ -40,6 +40,7 @@ import { HintFollows } from '../lib/hint-follows/HintFollows'
 import { WholeText } from '../lib/whole-text/WholeText'
 import { GoingLine } from '../lib/i18n/GoingLine'
 import { SecondTap } from '../lib/second-tap/SecondTap'
+import { CallFirst } from '../lib/call-first/CallFirst'
 import { THEME_COOKIE, THEME_SCRIPT, themeModeOf } from '../lib/theme/theme'
 
 export const metadata: Metadata = {
@@ -91,6 +92,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <SmallTables />
         {/* A second tap is no press on what came under the finger, on every page. */}
         <SecondTap />
+        {/* A number to call asks nothing, whatever is not saved on the page. */}
+        <CallFirst />
         {/* Another page was asked for and is on its way: it moves at once. */}
         <GoingLine />
         <WordsLine />
