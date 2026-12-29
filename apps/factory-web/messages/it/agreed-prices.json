@@ -28,7 +28,8 @@
     "title": "Un prezzo per un prodotto in un materiale, per ogni scaglione di quantità.",
     "body": {
       "office": "Una riga d'ordine prende da sola il prezzo della sua quantità. Puoi comunque scrivere un altro prezzo su una riga.",
-      "portal": "Il vostro ordine prende da solo il prezzo della sua quantità. Chiedete un prezzo qui: per un nuovo prodotto, per una quantità più grande o per un prezzo migliore."
+      "portal": "Il vostro ordine prende da solo il prezzo della sua quantità. Chiedete un prezzo qui: per un nuovo prodotto, per una quantità più grande o per un prezzo migliore.",
+      "reads": "Il vostro ordine prende da solo il prezzo della sua quantità."
     },
     "prices": {
       "office": "Prezzi per cliente",
@@ -61,7 +62,9 @@
       "office_one": "{count} attende il sì del cliente",
       "office_other": "{count} attendono il sì del cliente",
       "portal_one": "{count} nuovo — il vostro sì?",
-      "portal_other": "{count} nuovi — il vostro sì?"
+      "portal_other": "{count} nuovi — il vostro sì?",
+      "reads_one": "{count} nuovo — aspetta il sì di un collega",
+      "reads_other": "{count} nuovi — aspettano il sì di un collega"
     },
     "asks": {
       "office_one": "{count} chiesto — la tua risposta?",
@@ -140,7 +143,8 @@
     "steps_other": "{count} scaglioni di quantità",
     "lock": {
       "office": "Scrivi tu i prezzi e gli scaglioni. Un nuovo prezzo attende il sì del cliente. Gli ordini confermati tengono il loro prezzo.",
-      "portal": "Voi chiedete; la fabbrica risponde. Dite sì a un nuovo prezzo. Non potete cambiare un prezzo della fabbrica."
+      "portal": "Voi chiedete; la fabbrica risponde. Dite sì a un nuovo prezzo. Non potete cambiare un prezzo della fabbrica.",
+      "reads": "Qui leggete i prezzi. Un collega che può ordinare chiede un prezzo e dice sì a uno nuovo."
     }
   },
   "keys": {

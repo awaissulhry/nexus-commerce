@@ -13,11 +13,11 @@ import { NS, type AgreedDoor } from '../model'
  * inline after the words; never the DS notice bar. owr-s4-15a (look S4 K1, A1 / A8 / A14): the door's icon is the design's `bank` — a banknote
  * (prototype index.html:65 `i-bank`: a rect 20 × 12 and a circle = lucide Banknote), never a bank building.
  */
-export function AgreedNote({ door, pricesHref }: { door: AgreedDoor; /** The door's other price page; none: the tabs above lead there. */ pricesHref?: string }) {
+export function AgreedNote({ door, pricesHref, readOnly = false }: { door: AgreedDoor; /** The reader neither asks nor says yes. */ readOnly?: boolean; /** The door's other price page; none: the tabs above lead there. */ pricesHref?: string }) {
   const t = useT(NS)
   return (
     <Note tone="info" icon={<Tag />} lead={t('note.title')} {...(pricesHref ? { door: { label: t(`note.prices.${door}`), icon: <Banknote />, href: pricesHref } } : {})}>
-      {t(`note.body.${door}`)}
+      {t(readOnly ? 'note.body.reads' : `note.body.${door}`)}
     </Note>
   )
 }
