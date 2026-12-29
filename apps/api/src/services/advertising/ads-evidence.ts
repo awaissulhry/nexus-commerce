@@ -106,6 +106,8 @@ export interface AdWriteEvidence {
    * too); a person's own edit never carries it.
    */
   handBack?: 'auto-bid'
+  /** The press of a person this was saved in, for what stays in Nexus: its "Stop" finds it by this (stop-writes.ts), as it finds the lines of the queue. */
+  press?: string
   /**
    * Bid optimiser review 2026-10-08 (B) — the settled data day ('YYYY-MM-DD', the newest day of the window) the bid
    * optimiser decided this bid on. Its next run does not reverse this move until REVERSAL_WAIT_DATA_DAYS newer data days

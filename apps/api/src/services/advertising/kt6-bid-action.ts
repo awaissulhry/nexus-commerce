@@ -52,6 +52,8 @@ export interface Kt6Target {
   bidCents: number | null
   /** non-null ⇒ recorded suppression, holding the bid it was suppressed FROM */
   suppressedFromBidCents: number | null
+  /** An hour with bids of its own is on: the normal bid behind it. */
+  baseBidFromCents?: number | null
   campaignId: string
   campaignName: string
   /** Campaign.liveBidWritesEnabled */
@@ -150,7 +152,8 @@ export function computeBlastRadius(
       drop('over_campaign_ceiling', `${t.campaignName} caps bids at ${fmt(t.maxBidCents)}; the write gate would refuse ${fmt(requestedBidCents)}`)
       continue
     }
-    if (!opts.includeNoChange && t.bidCents === requestedBidCents) {
+    // In an hour that made this very number the normal bid is still another one: that is a change.
+    if (!opts.includeNoChange && t.bidCents === requestedBidCents && (t.baseBidFromCents ?? requestedBidCents) === requestedBidCents) {
       drop('no_change', `already bids ${fmt(requestedBidCents)}`)
       continue
     }

@@ -19,7 +19,7 @@ export const hasAds = (r: ProductRow): boolean => Object.values(r.line.campaigns
 /** The stage in words: one, "2 stages" when its markets differ, none. */
 export function stageOf(r: ProductRow): { stage: AdsStage | null; words: string; more: string | null } {
   const own = (r.facts?.stages ?? []).filter((s) => s.stage), set = [...new Set(own.map((s) => s.stage!))], targets = [...new Set((r.facts?.stages ?? []).flatMap((s) => (s.targetAcosPct === null ? [] : [s.targetAcosPct])))]
-  const leaves = limitsOf(r.facts?.piece, 'AMAZON', r.facts?.piece.inForce), may = targets.length === 1 ? `Ads: ${percent(targets[0]!, 0)}${leaves ? ` of ${percent(leaves.first, 0)}` : ''}` : targets.length ? `Ads: ${percent(Math.min(...targets), 0)} to ${percent(Math.max(...targets), 0)}` : leaves ? `It leaves ${percent(leaves.first, 0)}` : null
+  const leaves = limitsOf(r.facts?.piece), may = targets.length === 1 ? `Ads: ${percent(targets[0]!, 0)}${leaves ? ` of ${percent(leaves.first, 0)}` : ''}` : targets.length ? `Ads: ${percent(Math.min(...targets), 0)} to ${percent(Math.max(...targets), 0)}` : leaves ? `It leaves ${percent(leaves.first, 0)}` : null
   return set.length === 1 ? { stage: set[0]!, words: STAGE[set[0]!].name, more: own.length < (r.facts?.stages.length ?? 0) ? `Only in ${own.map((s) => s.market).join(', ')}` : may } : set.length ? { stage: null, words: `${set.length} stages`, more: own.map((s) => `${s.market} ${STAGE[s.stage!].name}`).join(', ') } : { stage: null, words: hasAds(r) ? 'No stage yet' : 'No ads yet', more: hasAds(r) ? may : 'Sells alone' }
 }
 

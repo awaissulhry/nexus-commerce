@@ -51,6 +51,12 @@ describe('Change bid — a bid held low for now (the night floor, a stop)', () =
     expect(one(low, draft('set', '0.35')).skip).toBe('Already at that bid')
     expect(adjustForm([low], draft('set', ''), currencySymbol).amount).toMatchObject({ placeholder: '0.35' })
   })
+  it('🔴 one that did not come back: the very same number goes, and at once', () => {
+    const left = row({ bidNow: 2, bidNormal: 35, heldLow: true, goingBack: false, bidWaits: false, lowWhy: 'left' })
+    expect(one(left, draft('set', '0.35'))).toMatchObject({ now: 35, next: 35, skip: null }); expect(one(left, draft('set', '0.35')).note ?? '').not.toContain(LOW_NOW)
+    // What the Brain or a stop still gives back is there already.
+    for (const lowWhy of ['brain', 'brain_stopped', null] as const) expect(one({ ...left, lowWhy }, draft('set', '0.35')).skip).toBe('Already at that bid')
+  })
   it('the review says what goes now and what waits', () => {
     const other = row({ targetId: 't2' })
     expect(adjustSummary(adjustPlan([low], draft('raisePct', '20')))).toBe('Kept now, sent to Amazon when the low bid comes back.')

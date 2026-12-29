@@ -21,6 +21,7 @@ import { WorkspaceWorker as Worker } from '../lib/workspace-jobs.js'
 import prisma from '../db.js'
 import { WAITING_ACTS, claimEntityWrite, dispatchPayloadFromMutations, isLetGoWrite, isPersonEdit, isSuppressionWrite, putBackRefusedWrite, settleAdMutations, supersedeOlderWrites } from '../services/advertising/ads-mutation.service.js'
 import { finalNo, hasBidMemory, isLoneGiveBack, keepLostGiveBack, lowBidWriteOf, settleLowBidWrite } from '../services/advertising/low-bid-memory.js'
+import { endsBrainFloor } from '../services/advertising/normal-bid.js'
 import { gateRefuses, wishRefusedAtDispatch } from '../services/advertising/refused-wish.js'
 import { pressNeverClosed, stopLeftPresses } from '../services/advertising/left-presses.js'
 import { settleLeftCards } from '../services/advertising/yes-taken.js'
@@ -832,6 +833,7 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
     actor: payload.actor ?? null,
     previousValueCents: previousBudgetCents,
     queueId,
+    ...(endsBrainFloor(row.payload, intendedBidCents) ? { endsFloor: true } : {}),
     ...(sbSdRoute ? { write: sbSdWriteOf(payload, sbSdRoute) } : {}),
   })
   if (gate.allowed === false) {

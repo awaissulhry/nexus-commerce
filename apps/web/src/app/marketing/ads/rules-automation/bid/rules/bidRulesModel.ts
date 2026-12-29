@@ -76,6 +76,8 @@ export interface BidRuleRow {
    * Absent on an answer that does not say (an older server, or the stops not read): the page then cannot tell.
    */
   stop?: BrainStop | null
+  /** The Brain's row only: how many of its bids are low now. Older answers do not say it. */
+  low?: number
 }
 
 /** The Owner's stop of the brain's bids for every product (the kill switch on its bids), as the Brain row names it. */

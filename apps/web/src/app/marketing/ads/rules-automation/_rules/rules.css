@@ -12,6 +12,7 @@
 .ads-b-num { display: inline-flex; flex-direction: column; align-items: flex-end; line-height: 1.35; font-variant-numeric: tabular-nums; }
 .ads-b-num em { display: inline-flex; align-items: center; gap: 3px; font-style: normal; font-weight: var(--nds-font-weight-normal); font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); white-space: nowrap; }
 .ads-b-num em[data-bad], .ads-b-num[data-state='refused'] em { color: var(--nds-danger-text, var(--nds-danger)); }
+.ads-b-num[data-state='left'] em { color: var(--nds-warning-text); }
 .ads-b-num[data-state='way'] em { color: var(--nds-text-link); }
 .ads-b-num[data-state='arrived'] em { color: var(--nds-success-strong, var(--nds-success)); }
 .ads-b-ba { display: inline-flex; align-items: center; gap: var(--nds-space-5); white-space: nowrap; font-variant-numeric: tabular-nums; }

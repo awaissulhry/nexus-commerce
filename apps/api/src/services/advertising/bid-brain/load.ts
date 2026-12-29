@@ -36,9 +36,11 @@ import { strategyMarket } from '../ads-strategy/bids.js'
 import { openStrategy } from '../ads-strategy/effective.js'
 import { MAX_WINDOW_DAYS, type Evidence } from './estimator.js'
 import { stockFactOf, type DirectiveRow, type AdGroupRow, type CampaignRow, type MarketRows, type PlaybookFact, type RunRows, type StockFact, type StrategyRead, type TargetRow } from './facts.js'
-import { giveBackKey, LOWERING_LAYERS, UNLOWERED_LAYERS, type DecisionLayer, type GiveBack } from './decide.js'
+import { giveBackKey, LOWERING_LAYERS, ownOfStep, UNLOWERED_LAYERS, type DecisionLayer, type GiveBack } from './decide.js'
+import { BRAIN_ACTOR } from './live.js'
+import { ENGINE_FLOOR_CENTS } from './recipe.js'
 import { readStockAdGroups } from '../ads-stock-risk.service.js'
-import { breakevenByProduct } from '../ads-target-acos.service.js'
+import { breakevenByProduct, togetherOf } from '../ads-target-acos.service.js'
 import { DEFAULT_STOP_BID_CENTS } from '../ads-strategy/fields.js'
 import { PHASE_FLOOR_KIND } from '../ads-playbook/phase.js'
 import { STOP_FLOOR_KIND } from '../ads-playbook/held.js'
@@ -313,6 +315,7 @@ export async function loadStrategy(market: string, adGroupIds: readonly string[]
       // BB-8 — the stop bid (a stock or playbook floor lands there); a LAUNCH row's day is set below.
       stopBidCents: e.values.stop?.bidCents ?? null,
       ...(goal === 'LAUNCH' ? { launchDay: null } : {}),
+      ...(target && e.resolved.fields.get('target')?.source?.level === 'product' ? { ownTarget: true as const } : {}),
     })
     const row = goal === 'LAUNCH' ? e.resolved.fields.get('goal')?.source?.strategyId : null
     if (row) launchRows.set(id, row)
@@ -350,7 +353,7 @@ export async function launchSince(strategyIds: readonly string[]): Promise<Map<s
 export async function loadOverrideSources(
   m: MarketRows,
   q: { campaignIds: readonly string[]; groupIds: readonly string[]; strategy: ReadonlyMap<string, StrategyRead>; previous: ReadonlyMap<string, PreviousDecision>; marketplaces: readonly string[] },
-): Promise<Pick<RunRows, 'stock' | 'playbook' | 'lowered' | 'breakEven'>> {
+): Promise<Pick<RunRows, 'stock' | 'playbook' | 'lowered' | 'breakEven' | 'breakEvenToday'>> {
   const stopOf = (adGroupId: string) => q.strategy.get(adGroupId)?.stopBidCents ?? DEFAULT_STOP_BID_CENTS
   const [stock, playbook, lowered, breakEven] = await Promise.all([
     loadStockFacts(q.campaignIds, stopOf),
@@ -358,7 +361,7 @@ export async function loadOverrideSources(
     loadLowered(q.previous),
     loadBreakEven(m, q.groupIds, q.marketplaces),
   ])
-  return { stock, playbook, lowered, breakEven }
+  return { stock, playbook, lowered, ...breakEven }
 }
 
 async function loadStockFacts(campaignIds: readonly string[], stopOf: (adGroupId: string) => number): Promise<Map<string, StockFact>> {
@@ -430,13 +433,16 @@ export async function loadLowered(previous: ReadonlyMap<string, PreviousDecision
   // Lane 5 review fix — and a share move; bid-page fix 10-10 — the money brake's step down and the plan's hour move too
   // (decide.ts UNLOWERED_LAYERS, the one list).
   const kept = [...UNLOWERED_LAYERS] as string[]
+  // A bid that stands at an older decision (standsAt): what came after that one did not arrive, so it is no bid from before.
+  const older = ids.flatMap((id) => { const p = previous.get(id)!; return p.stands ? [{ id, at: p.createdAt.toISOString() }] : [] })
+  const upTo = (a: 'd' | 'k') => (older.length ? Prisma.sql`AND NOT EXISTS (SELECT 1 FROM unnest(${older.map((o) => o.id)}::text[], ${older.map((o) => o.at)}::text[]::timestamp[]) AS p(id, at) WHERE p.id = ${Prisma.raw(a)}."targetId" AND ${Prisma.raw(a)}."createdAt" > p.at)` : Prisma.empty)
   // Review fix 10-10 (3) — a LIVE write that did not land (refused, deferred, would-apply) set no bid: it is skipped, and the
   // newest decision whose bid landed is the bid before (its `currentCents` may be a floor: never the bid before).
-  const rows = await prisma.$queryRaw<Array<{ targetId: string; decidedCents: number; currentCents: number; layer: string; action: string; mode: string; sent: string | null; beforeHour: unknown; restoreBefore: unknown; failedLater: boolean }>>(Prisma.sql`
+  const rows = await prisma.$queryRaw<Array<{ targetId: string; decidedCents: number; currentCents: number; layer: string; action: string; mode: string; sent: string | null; beforeHour: unknown; ownBefore: unknown; restoreBefore: unknown; went: number | null; failedLater: boolean }>>(Prisma.sql`
     SELECT DISTINCT ON (d."targetId") d."targetId", d."decidedCents", d."currentCents", d.layer, d.action, d.mode, d.evidence -> 'sent' ->> 'sent' AS sent,
-           d.evidence -> 'beforeHour' AS "beforeHour", d.evidence -> 'restoreBefore' AS "restoreBefore", ${Prisma.raw(failedLaterSql('d'))} AS "failedLater"
+           d.evidence -> 'beforeHour' AS "beforeHour", d.evidence -> 'ownBefore' AS "ownBefore", d.evidence -> 'restoreBefore' AS "restoreBefore", ${WENT} AS went, ${Prisma.raw(failedLaterSql('d'))} AS "failedLater"
       FROM "BidBrainDecision" d
-     WHERE d."targetId" = ANY(${ids}::text[]) AND (d.layer = ANY(${kept}::text[]) OR (d.layer = 'restore' AND d.action = 'write')) AND ${landed('d')}
+     WHERE d."targetId" = ANY(${ids}::text[]) AND (d.layer = ANY(${kept}::text[]) OR (d.layer = 'restore' AND d.action = 'write')) AND ${landed('d')} ${upTo('d')}
      ORDER BY d."targetId", d."createdAt" DESC`)
   const before = new Map(rows.flatMap((r) => { const b = bidSetBy(r); return b != null ? [[r.targetId, b] as const] : [] }))
   // Bid-page fix 10-10 — the newest give-back a run with evidence decided since that decision (the floor's own runs).
@@ -444,9 +450,9 @@ export async function loadLowered(previous: ReadonlyMap<string, PreviousDecision
     SELECT DISTINCT ON (d."targetId") d."targetId", d.evidence -> 'giveBack' AS "giveBack"
       FROM "BidBrainDecision" d
       LEFT JOIN (SELECT k."targetId", max(k."createdAt") AS at FROM "BidBrainDecision" k
-                  WHERE k."targetId" = ANY(${ids}::text[]) AND (k.layer = ANY(${kept}::text[]) OR (k.layer = 'restore' AND k.action = 'write')) AND ${landed('k')}
+                  WHERE k."targetId" = ANY(${ids}::text[]) AND (k.layer = ANY(${kept}::text[]) OR (k.layer = 'restore' AND k.action = 'write')) AND ${landed('k')} ${upTo('k')}
                   GROUP BY k."targetId") last ON last."targetId" = d."targetId"
-     WHERE d."targetId" = ANY(${ids}::text[]) AND jsonb_typeof(d.evidence -> 'giveBack') = 'object' AND (last.at IS NULL OR d."createdAt" > last.at)
+     WHERE d."targetId" = ANY(${ids}::text[]) AND jsonb_typeof(d.evidence -> 'giveBack') = 'object' AND (last.at IS NULL OR d."createdAt" > last.at) ${upTo('d')}
      ORDER BY d."targetId", d."createdAt" DESC`)
   const memo = new Map(memoRows.flatMap((r) => { const g = readGiveBack(r.giveBack); return g ? [[r.targetId, g] as const] : [] }))
   // Did the brain write a floor since the last decision no override lowered (a give-back that wrote counts as one)?
@@ -457,17 +463,19 @@ export async function loadLowered(previous: ReadonlyMap<string, PreviousDecision
     SELECT d."targetId", (array_agg(d."currentCents" ORDER BY d."createdAt") FILTER (WHERE d.layer = ANY(${lowering}::text[])))[1] AS found
       FROM "BidBrainDecision" d
       LEFT JOIN (SELECT k."targetId", max(k."createdAt") AS at FROM "BidBrainDecision" k
-                  WHERE k."targetId" = ANY(${ids}::text[]) AND k.layer = ANY(${kept}::text[]) AND ${landed('k')}
+                  WHERE k."targetId" = ANY(${ids}::text[]) AND k.layer = ANY(${kept}::text[]) AND ${landed('k')} ${upTo('k')}
                   GROUP BY k."targetId") last ON last."targetId" = d."targetId"
      WHERE d."targetId" = ANY(${ids}::text[]) AND d.action = 'write' AND (d.layer = ANY(${lowering}::text[]) OR d.layer = 'restore')
-       AND (last.at IS NULL OR d."createdAt" > last.at)
+       AND (last.at IS NULL OR d."createdAt" > last.at) ${upTo('d')}
      GROUP BY d."targetId"`)
   const wrote = new Set(wroteRows.map((r) => r.targetId))
   const found = new Map(wroteRows.filter((r) => r.found != null).map((r) => [r.targetId, Number(r.found)]))
   for (const id of ids) {
     const p = previous.get(id)!
     // A give-back that wrote left the keyword at `currentCents` (its floor) if the gate refused it.
-    const held = p.layer === 'restore' && p.action === 'write' ? p.currentCents : p.decidedCents
+    const held = p.layer === 'restore' && p.action === 'write' ? p.currentCents
+      // From a floor to a higher one: until now the write was lifted to the engines' own lowest bid (live-writer.ts isExactWrite).
+      : p.action === 'write' && p.decidedCents > p.currentCents ? Math.max(p.decidedCents, ENGINE_FLOOR_CENTS) : p.decidedCents
     // Pre-go-live — a give-back the gate refused: the data day it was refused on (its retry that day is not logged again).
     const retryDataDay = p.layer === 'restore' && p.action === 'write' && p.sent === 'refused' ? p.dataDay ?? null : null
     out.set(id, { layer: p.layer as DecisionLayer, heldCents: held, beforeCents: before.get(id) ?? null, wrote: wrote.has(id), retryDataDay, foundCents: found.get(id) ?? null, giveBack: memo.get(id) ?? null })
@@ -477,10 +485,10 @@ export async function loadLowered(previous: ReadonlyMap<string, PreviousDecision
 
 /**
  * Review fix 10-10 (3) — a decision whose bid landed (or set none): not a LIVE write that was refused, deferred by the caps
- * or would-apply under SUGGEST. A give-back always counts (refused, it is the bid to give back again: bidSetBy). SQL, `a`
- * the table's alias.
+ * or would-apply under SUGGEST. A give-back always counts (refused, it is the bid to give back again: bidSetBy). So does a move of the plan's hour that
+ * names the brain's own bid: that is what comes back, whatever became of the hour's lower one. SQL, `a` the table's alias.
  */
-const landed = (a: 'd' | 'k') => Prisma.raw(`NOT (${a}.action = 'write' AND ${a}.layer <> 'restore' AND ${a}.mode = 'LIVE' AND (COALESCE(${a}.evidence -> 'sent' ->> 'sent', 'queued') NOT IN ('queued', 'unchanged') OR ${failedLaterSql(a)}))`)
+const landed = (a: 'd' | 'k') => Prisma.raw(`NOT (${a}.action = 'write' AND ${a}.layer <> 'restore' AND NOT (${a}.layer = 'plan_hour' AND COALESCE(jsonb_typeof(${a}.evidence -> 'beforeHour'), '') = 'number') AND ${a}.mode = 'LIVE' AND (COALESCE(${a}.evidence -> 'sent' ->> 'sent', 'queued') NOT IN ('queued', 'unchanged') OR ${failedLaterSql(a)}))`)
 
 /**
  * Re-review minor — a queued write that failed later in the queue (FAILED, CANCELLED, replaced before it was sent): its
@@ -491,24 +499,27 @@ const failedLaterSql = (a: 'd' | 'k') => `EXISTS (SELECT 1 FROM "AdMutation" m W
 /**
  * The bid a kept decision left (loadLowered reads only those whose bid landed): its decided bid; Owner decision A — the
  * brain's own bid when the plan's hour held it below; review fix 10-10 (3) — a give-back that did not land: the bid before
- * it (its goal raise never landed; without one recorded, the bid it asked for, given back again). Pure.
+ * it (its goal raise never landed; without one recorded, the bid it asked for, given back again). The brain's own one (`ownBefore`): `restoreBefore` is the
+ * bid that stood when the floor came, and in an hour that held the bid lower that is the hour's. Pure.
  */
-export function bidSetBy(d: { decidedCents: number; currentCents: number; layer: string; action: string; mode: string; sent: string | null; beforeHour?: unknown; restoreBefore?: unknown; failedLater?: boolean }): number | null {
+export function bidSetBy(d: { decidedCents: number; currentCents: number; layer: string; action: string; mode: string; sent: string | null; beforeHour?: unknown; ownBefore?: unknown; restoreBefore?: unknown; went?: number | null; failedLater?: boolean }): number | null {
   const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : null)
   const unlanded = d.action === 'write' && d.mode === 'LIVE' && ((d.sent != null && d.sent !== 'queued' && d.sent !== 'unchanged') || d.failedLater === true)
-  // Any other write that did not land set no bid (the query leaves it out; null here too).
-  if (unlanded && d.layer !== 'restore') return null
   // Owner decision A (10-10) — held below the brain's own bid by the plan's hour: the brain's own bid is the bid before.
   const own = num(d.beforeHour)
+  // Any other write that did not land set no bid (the query leaves it out; null here too).
+  if (unlanded && d.layer !== 'restore' && !(d.layer === 'plan_hour' && own != null)) return null
+  if (unlanded && num(d.ownBefore) != null) return num(d.ownBefore)
   if (own != null) return own
   if (unlanded) return num(d.restoreBefore) ?? d.decidedCents
-  return d.decidedCents
+  // A step of a climb (`went`) is not the own bid; one that climbs from nowhere low is the bid that really went.
+  return d.went == null || d.layer === 'restore' ? d.decidedCents : ownOfStep({ layer: d.layer, wish: d.decidedCents, went: d.went, before: num(d.ownBefore) }) ?? d.went
 }
 
 /** Owner decision A (10-10) — each keyword whose newest decision the plan's hour held below the brain's own bid. Pure. */
 export function planHeldOf(previous: ReadonlyMap<string, PreviousDecision>): Map<string, { cents: number; fromCents: number; beforeCents: number }> {
   const out = new Map<string, { cents: number; fromCents: number; beforeCents: number }>()
-  for (const [id, p] of previous) if (p.beforeHour != null) out.set(id, { cents: p.decidedCents, fromCents: p.currentCents, beforeCents: p.beforeHour })
+  for (const [id, p] of previous) if (p.beforeHour != null) out.set(id, { cents: p.went ?? p.decidedCents, fromCents: p.currentCents, beforeCents: p.beforeHour })
   return out
 }
 
@@ -523,26 +534,24 @@ export function readGiveBack(v: unknown): GiveBack | null {
   return { dataDay: g.dataDay, fromCents: g.fromCents as number, cents: g.cents as number, goalBidCents: num(g.goalBidCents) ? (g.goalBidCents as number) : null, step, why: g.why }
 }
 
-/** Each ad group's break-even ACoS: its products' (with usable profit data), weighted by their revenue. */
-async function loadBreakEven(m: MarketRows, groupIds: readonly string[], marketplaces: readonly string[]): Promise<Map<string, number>> {
-  const out = new Map<string, number>()
+/**
+ * Each ad group's break-even ACoS: its products' (with usable profit data) together, `togetherOf`. `breakEvenToday`: the
+ * number of today, only for the ad groups where the one in force is another number.
+ */
+async function loadBreakEven(m: MarketRows, groupIds: readonly string[], marketplaces: readonly string[]): Promise<{ breakEven: Map<string, number>; breakEvenToday?: Map<string, number> }> {
+  const breakEven = new Map<string, number>(), breakEvenToday = new Map<string, number>()
   const products = [...new Set(groupIds.flatMap((id) => m.adGroups.get(id)?.productIds ?? []))]
-  if (!products.length) return out
+  if (!products.length) return { breakEven }
   const be = await breakevenByProduct(products, marketplaces)
-  if (!be.size) return out
+  if (!be.size) return { breakEven }
+  const round = (x: number) => Math.round(x * 10_000) / 10_000
   for (const id of groupIds) {
-    let w = 0
-    let sum = 0
-    for (const p of m.adGroups.get(id)?.productIds ?? []) {
-      const r = be.get(p)
-      if (!r) continue
-      const weight = Math.max(1, r.grossRevenueCents)
-      sum += r.breakevenAcos * weight
-      w += weight
-    }
-    if (w > 0) out.set(id, Math.round((sum / w) * 10_000) / 10_000)
+    const limit = togetherOf((m.adGroups.get(id)?.productIds ?? []).flatMap((p) => be.get(p) ?? []))
+    if (!limit) continue
+    breakEven.set(id, round(limit.inForce))
+    if (round(limit.today) !== round(limit.inForce)) breakEvenToday.set(id, round(limit.today))
   }
-  return out
+  return { breakEven, ...(breakEvenToday.size ? { breakEvenToday } : {}) }
 }
 
 export interface LastWrite { actor: string | null; at: Date }
@@ -560,6 +569,10 @@ export interface PreviousDecision {
   giveBackKey?: string | null
   /** Owner decision A (10-10) — the brain's own bid this hour's plan ceiling held it below (`evidence.beforeHour`); null: none. */
   beforeHour?: number | null
+  /** What really went, where it is not `decidedCents` (that is the brain's wish then): one step of a climb (live-writer.ts WriteOutcome `cents`). */
+  went?: number
+  /** Not the newest one: the bid stands here, because what came after it did not arrive (standsAt). */
+  stands?: true
 }
 
 /** Each keyword's newest bid write in the last 30 days (who and when). */
@@ -573,24 +586,54 @@ export async function lastBidWrites(targetIds: readonly string[], now: Date): Pr
   return new Map(rows.map((r) => [r.entityId, { actor: r.userId, at: r.createdAt }]))
 }
 
+interface PreviousRow { targetId: string; action: string; layer: string; currentCents: number; decidedCents: number; createdAt: Date; lastStep: unknown; dataDay: string; sent: string | null; giveBack: unknown; beforeHour: unknown; ownBefore: unknown; went: number | null }
+/** The cents that a decision's write really sent, where the largest change of one step held them; null: the bid decided. */
+const WENT = Prisma.raw(`CASE WHEN jsonb_typeof(d.evidence -> 'sent' -> 'cents') = 'number' THEN (d.evidence -> 'sent' ->> 'cents')::int END`)
+/** The same from the write itself, for a row of the release before, which had only the wish: the bid `b.cents` is the one that this decision's write asked for. */
+const SENT_AS = Prisma.raw(`(d.action = 'write' AND EXISTS (SELECT 1 FROM "AdMutation" m WHERE m."entityType" = 'AD_TARGET' AND m."entityId" = d."targetId" AND m.field = 'bid' AND m."outboundQueueId" = d.evidence -> 'sent' ->> 'outboundQueueId' AND m."intendedValue" = b.cents::text))`)
+const PREVIOUS = Prisma.sql`d.action, d.layer, d."currentCents", d."decidedCents", d."createdAt", d.evidence -> 'lastStep' AS "lastStep",
+           to_char(d."dataDay", 'YYYY-MM-DD') AS "dataDay", d.evidence -> 'sent' ->> 'sent' AS sent, d.evidence -> 'giveBack' AS "giveBack",
+           d.evidence -> 'beforeHour' AS "beforeHour", d.evidence -> 'ownBefore' AS "ownBefore"`
+function previousOf(r: PreviousRow): PreviousDecision {
+  const num = (x: unknown) => (typeof x === 'number' && x > 0 ? x : null), went = num(r.went)
+  const s = r.lastStep as { dataDay?: unknown; fromCents?: unknown; toCents?: unknown; nowcast?: unknown } | null
+  // Batch 2 review fix — a step taken with the nowcast on keeps its mark (nowcast.ts nowcastLastSteps never re-keys it).
+  const lastStep = s && typeof s.dataDay === 'string' && typeof s.fromCents === 'number' && typeof s.toCents === 'number'
+    ? { dataDay: s.dataDay, fromCents: s.fromCents, toCents: s.toCents, ...(s.nowcast === true ? { nowcast: true } : {}) }
+    : null
+  return { action: r.action, layer: r.layer, currentCents: r.currentCents, decidedCents: r.decidedCents, createdAt: r.createdAt, lastStep, dataDay: r.dataDay, sent: r.sent, giveBackKey: giveBackKey(readGiveBack(r.giveBack)), beforeHour: num(r.beforeHour) ?? ownOfStep({ layer: r.layer, wish: r.decidedCents, went, before: num(r.ownBefore) }), ...(went != null ? { went } : {}) }
+}
 /** Each keyword's newest decision of the brain in the last 30 days. */
 export async function previousDecisions(targetIds: readonly string[], now: Date): Promise<Map<string, PreviousDecision>> {
   if (!targetIds.length) return new Map()
-  const rows = await prisma.$queryRaw<Array<{ targetId: string; action: string; layer: string; currentCents: number; decidedCents: number; createdAt: Date; lastStep: unknown; dataDay: string; sent: string | null; giveBack: unknown; beforeHour: unknown }>>(Prisma.sql`
-    SELECT DISTINCT ON (d."targetId") d."targetId", d.action, d.layer, d."currentCents", d."decidedCents", d."createdAt", d.evidence -> 'lastStep' AS "lastStep",
-           to_char(d."dataDay", 'YYYY-MM-DD') AS "dataDay", d.evidence -> 'sent' ->> 'sent' AS sent, d.evidence -> 'giveBack' AS "giveBack",
-           d.evidence -> 'beforeHour' AS "beforeHour"
+  const rows = await prisma.$queryRaw<PreviousRow[]>(Prisma.sql`
+    SELECT DISTINCT ON (d."targetId") d."targetId", ${PREVIOUS}, ${WENT} AS went
       FROM "BidBrainDecision" d
      WHERE d."targetId" = ANY(${[...targetIds]}::text[]) AND d."createdAt" >= ${new Date(now.getTime() - 30 * 86_400_000)}
      ORDER BY d."targetId", d."createdAt" DESC`)
-  return new Map(rows.map((r) => {
-    const s = r.lastStep as { dataDay?: unknown; fromCents?: unknown; toCents?: unknown; nowcast?: unknown } | null
-    // Batch 2 review fix — a step taken with the nowcast on keeps its mark (nowcast.ts nowcastLastSteps never re-keys it).
-    const lastStep = s && typeof s.dataDay === 'string' && typeof s.fromCents === 'number' && typeof s.toCents === 'number'
-      ? { dataDay: s.dataDay, fromCents: s.fromCents, toCents: s.toCents, ...(s.nowcast === true ? { nowcast: true } : {}) }
-      : null
-    return [r.targetId, { action: r.action, layer: r.layer, currentCents: r.currentCents, decidedCents: r.decidedCents, createdAt: r.createdAt, lastStep, dataDay: r.dataDay, sent: r.sent, giveBackKey: giveBackKey(readGiveBack(r.giveBack)), beforeHour: typeof r.beforeHour === 'number' && r.beforeHour > 0 ? r.beforeHour : null }]
-  }))
+  return new Map(rows.map((r) => [r.targetId, previousOf(r)]))
+}
+
+/**
+ * The decision that each bid of an owned campaign stands at. Mostly the newest. But where the bid is another one by now, that one did not arrive, or a later
+ * look had counted on one that then did not (the way back waits in the queue, the next look reads the bid as up, and Amazon refuses it): the bid sits at the
+ * floor or at the hour's bid from before it, and nothing would ever bring it back. Then it is the newest one that left this very bid (also when Amazon never
+ * took that one: what counts is where Nexus has the bid). Only where the brain was the last who wrote it, and has run the campaign since.
+ */
+export async function standsAt(previous: ReadonlyMap<string, PreviousDecision>, bids: ReadonlyMap<string, number>, lastWrites: ReadonlyMap<string, LastWrite>, now: Date): Promise<ReadonlyMap<string, PreviousDecision>> {
+  // Left at the bid that the newest one found: a way back, and one that says the brain's own bid, tell it themselves.
+  const says = (p: PreviousDecision, cents: number) => (p.went ?? p.decidedCents) === cents || (p.currentCents === cents && (p.beforeHour != null || (p.layer === 'restore' && p.action === 'write')))
+  const other = [...previous].flatMap(([id, p]) => { const cents = bids.get(id); return cents == null || says(p, cents) || !lastWrites.get(id)?.actor?.startsWith(BRAIN_ACTOR) ? [] : [{ id, cents }] })
+  if (!other.length) return previous
+  const rows = await prisma.$queryRaw<PreviousRow[]>(Prisma.sql`
+    SELECT DISTINCT ON (d."targetId") d."targetId", ${PREVIOUS}, NULLIF(b.cents, d."decidedCents") AS went
+      FROM "BidBrainDecision" d
+      JOIN unnest(${other.map((o) => o.id)}::text[], ${other.map((o) => o.cents)}::int[]) AS b(id, cents) ON b.id = d."targetId" AND (b.cents = COALESCE(${WENT}, d."decidedCents") OR ${SENT_AS})
+     WHERE d.mode = 'LIVE' AND d."createdAt" >= ${new Date(now.getTime() - 30 * 86_400_000)}
+       AND NOT (d.action = 'write' AND COALESCE(d.evidence -> 'sent' ->> 'sent', 'queued') NOT IN ('queued', 'unchanged'))
+       AND NOT EXISTS (SELECT 1 FROM "BidBrainDecision" s WHERE s."targetId" = d."targetId" AND s."createdAt" > d."createdAt" AND s.mode <> 'LIVE')
+     ORDER BY d."targetId", d."createdAt" DESC`)
+  return rows.length ? new Map([...previous, ...rows.map((r) => [r.targetId, { ...previousOf(r), stands: true as const }] as const)]) : previous
 }
 
 /** The run's other facts for the allowlisted campaigns of one market. */
@@ -631,7 +674,9 @@ export async function loadRun(m: LoadedMarket, now: Date, opts: { owned?: Readon
   const familySales = tacosFamilies.length ? await loadFamilySales(m.market, tacosFamilies, new Date(`${m.dataDay}T00:00:00Z`)) : new Map<string, number>()
   const lastSteps = new Map([...previous].flatMap(([id, p]) => (p.lastStep ? [[id, p.lastStep] as const] : [])))
   // Profit rows carry the market's code ('IT'), as the roll-up writes them.
-  const sources = await loadOverrideSources(m, { campaignIds, groupIds, strategy, previous, marketplaces: [m.market] })
+  const mine = new Map(!opts.owned?.size ? [] : m.targets.flatMap((t) => (groupSet.has(t.adGroupId) && opts.owned!.has(m.adGroups.get(t.adGroupId)!.campaignId) ? [[t.id, t.bidCents] as const] : [])))
+  const stood = mine.size ? await standsAt(previous, mine, lastWrites, now) : previous
+  const sources = await loadOverrideSources(m, { campaignIds, groupIds, strategy, previous: stood, marketplaces: [m.market] })
   const directives = await loadDirectives(campaignIds, now)
   // BB-18 — the bid that served each keyword's window clicks; BB-7 — the hourly plan's hour of each owned campaign.
   const ownedHere = campaignIds.filter((id) => opts.owned?.has(id))
@@ -668,7 +713,8 @@ export async function loadRun(m: LoadedMarket, now: Date, opts: { owned?: Readon
       ...(moneyBrakes.size ? { moneyBrakes } : {}),
       owned: new Set(ownedHere),
       ...(intraday ? { intraday } : {}),
-      planHeld: planHeldOf(previous),
+      brainWroteLast: new Set([...mine.keys()].filter((id) => lastWrites.get(id)?.actor?.startsWith(BRAIN_ACTOR))),
+      planHeld: planHeldOf(stood),
       ...(keywordOwn.size ? { keywordOwn } : {}),
     },
     lastWrites,

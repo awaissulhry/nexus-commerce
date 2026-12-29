@@ -199,3 +199,12 @@ export function stateForQueueStatus(syncStatus: string, isDead = false): AdMutat
  * never made. The log keeps it only to say that it was stopped. NULL-safe: an older row has no status.
  */
 export const NOT_STOPPED = { OR: [{ amazonResponseStatus: null }, { amazonResponseStatus: { not: 'CANCELLED' } }] }
+/** Why a bid that Nexus had only saved is marked as taken back when its press was stopped: it is read as "stopped", and a file sends it again (stop-writes.ts). */
+export const SAVED_STOPPED = 'stopped with its press, before anything of it was sent'
+/** Leaves out such a line, and nothing else. NULL-safe. */
+export const NOT_SAVED_STOPPED = { OR: [{ rollbackReason: null }, { rollbackReason: { not: SAVED_STOPPED } }] }
+/**
+ * NOT_STOPPED for a reader that asks about bids. One that was never queued (it was in force already, or a stop keeps it for its end) cannot be CANCELLED: its line
+ * says by the reason that it went back with the stop. Read as made, it kept auto-bid and the Brain away from a keyword that nobody had set.
+ */
+export const BID_NOT_STOPPED = { AND: [NOT_STOPPED, NOT_SAVED_STOPPED] }
