@@ -241,14 +241,14 @@ export async function makePack(caller: CommandCaller, shipmentId: string, body: 
   const fingerprintIn = (layout: PackLayout) => sha(`${packFingerprintText(facts, locale, layout)}|shared:${share}`)
   const fingerprint = fingerprintIn(LAYOUT)
   // Each version is compared as it was made.
-  const says = (row: VersionRow | undefined): row is VersionRow => row !== undefined && row.fingerprint === fingerprintIn(row.layout === 'compliance-pack.1' ? row.layout : LAYOUT)
+  const saysTheSame = (row: VersionRow): boolean => row.fingerprint === fingerprintIn(row.layout === 'compliance-pack.1' ? row.layout : LAYOUT)
   const before = await caller.withClient((db) => readVersions(db, shipment.id))
   const answer = async (id: string, made: boolean) => {
     const rows = await caller.withClient((db) => readVersions(db, shipment.id))
     const [view] = await caller.withClient((db) => versionViews(db, shipment.id, rows.filter((row) => row.id === id)))
     return { status: made ? (201 as const) : (200 as const), pack: { version: view!, made } }
   }
-  if (says(before[0])) return answer(before[0].id, false)
+  if (before[0] && saysTheSame(before[0])) return answer(before[0].id, false)
 
   // Every document readable and unchanged: a pack never lists a file it could not verify.
   let total = 0
@@ -280,7 +280,7 @@ export async function makePack(caller: CommandCaller, shipmentId: string, body: 
     const { tx, now } = tools
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.compliance-pack', ${tenantOf(context)}::uuid, ${shipment.id}::uuid), 0))`
     const versions = await readVersions(tx, shipment.id)
-    if (says(versions[0])) return { id: versions[0].id, made: false }
+    if (versions[0] && saysTheSame(versions[0])) return { id: versions[0].id, made: false }
     if ((versions[0]?.version ?? 0) + 1 !== version) throw new ConflictError(`Another compliance pack of shipment ${shipment.number} was made meanwhile: build it again.`)
     const stored = await recordGeneratedFile(tools, file, { details: { documentType: KIND, number, language: locale, layout: LAYOUT } })
     const id = newId()
