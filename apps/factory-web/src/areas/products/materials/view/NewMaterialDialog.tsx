@@ -6,7 +6,6 @@ import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, RadioCard, Select, Toggle } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { ITEM_SOURCINGS, ITEM_TRACKINGS, TANNAGES } from '@nexus/factory-domain/product/materials/rules'
-import { issueSaid } from '../../../../lib/api/errors'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { LibraryCan } from '../../library/model'
 import { refusedField } from '../../library/model'
@@ -303,7 +302,7 @@ export function NewMaterialDialog({ model, can, actions }: { model: NewMaterialM
           <Banner tone="warning" title={t('newMaterial.otherProblems', { count: others.length })}>
             <ul className="fw-lib-list">
               {others.map((issue) => (
-                <li key={issue.path}>{issueSaid(issue)}</li>
+                <li key={issue.path}>{issue.words?.[locale === 'it' ? 'it' : 'en'] ?? issue.message}</li>
               ))}
             </ul>
           </Banner>
