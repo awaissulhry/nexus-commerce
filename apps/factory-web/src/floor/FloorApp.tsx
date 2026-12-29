@@ -671,6 +671,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
       if (pathname !== SIGN_IN && pathname !== ENROL && pathname !== CLOCK) router.replace(SIGN_IN)
       return
     }
+    setAfterTouch(false)
     if (me.pinMustChange) {
       if (pathname !== SIGN_IN) router.replace(SIGN_IN)
       return

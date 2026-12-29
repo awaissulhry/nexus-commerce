@@ -12,7 +12,7 @@ import { isOpenCall } from './rules'
  *
  *   once          each time the page turns red anew, one ring; while it stays red none. Another try only while no push service took it: after 5, 10, then
  *                 every 20 seconds
- *   who left      somebody was there, or was still awaited, and takes it back: from that moment the page is red anew
+ *   who left      somebody was there, or was still awaited, and takes it back: from that moment the page is red anew. Their going is a sign of life too
  *   a new press   they hold the phone in their hand: both begin anew with it, however long somebody was awaited before
  *   never         when somebody is there, when it is closed, or for a call that nobody gave a sign of life for (./ring isOldCall): the alarm is of this moment
  *   after it      somebody else comes, somebody is there, or it is over: the same line says so without a sound, or it would go on telling them to shout
@@ -35,42 +35,51 @@ export interface Left extends Comer {
 /** From when on these are awaited in vain; null: nobody comes, or somebody is there. */
 const inVainFrom = (call: HurtCall, comers: readonly Comer[]): number | null => nobodyCameFrom(comers.map((comer) => ({ at: comingSince(call, comer).getTime(), here: hereSince(call, comer) !== null })))
 
-/** The last time somebody took it back while the page was not red: it turns red from then on, if it is. 0: never. */
-function leftAt(call: HurtCall, comers: readonly Comer[], left: readonly Left[]): number {
-  const turned = left.filter(({ endedAt }) => {
-    const then = [...comers, ...left.filter((other) => other.endedAt >= endedAt)].filter((comer) => comer.comingAt <= endedAt).map((comer) => (comer.hereAt !== null && comer.hereAt > endedAt ? { ...comer, hereAt: null } : comer))
-    const red = inVainFrom(call, then)
-    return red === null || red > endedAt.getTime()
-  })
-  return Math.max(0, ...turned.map(({ endedAt }) => endedAt.getTime()))
-}
-
-/** What the page of who called says of this call, and since when (it may still be to come); null: nothing but wait, somebody is there, or it is over. */
+/**
+ * What the page of who called says of this call, and since when it is red without a break (it may still be to come); null: nothing but wait, somebody is
+ * there, or it is over.
+ *
+ * Its colour is looked at from the last press on, at every moment it can change: somebody says that they come, is there, or takes it back, and the end of
+ * the half minute and of the two minutes. Somebody who takes it back a second after it turned red, before any clock looked, changes nothing of when that was.
+ */
 export function callerMomentOf(call: HurtCall, comers: readonly Comer[], left: readonly Left[] = []): CallerMoment | null {
   if (!isOpenCall(call.status)) return null
   const called = hurtNow(call, comers).calledAt.getTime()
-  const from = (moment: number) => new Date(Math.max(moment, leftAt(call, comers, left)))
-  if (comers.length === 0) return { says: 'UNANSWERED', at: from(called + RING.unansweredMs) }
-  const came = inVainFrom(call, comers)
-  return came === null ? null : { says: 'NOBODY_CAME', at: from(Math.max(came, called + RING_EVERY_MS)) }
+  const people = [...comers.map((comer) => ({ ...comer, endedAt: null })), ...left]
+  const redAt = (at: number): boolean => {
+    const then = people
+      .filter((one) => one.comingAt.getTime() <= at && (one.endedAt === null || one.endedAt.getTime() > at))
+      .map((one) => ({ ...one, hereAt: one.hereAt !== null && one.hereAt.getTime() <= at ? one.hereAt : null }))
+    if (then.length === 0) return at >= called + RING.unansweredMs
+    const from = inVainFrom(call, then)
+    return from !== null && at >= Math.max(from, called + RING_EVERY_MS)
+  }
+  const changes = people.flatMap((one) => [one.comingAt, one.hereAt, one.endedAt, new Date(comingSince(call, one).getTime() + RING_EVERY_MS)].flatMap((at) => at?.getTime() ?? []))
+  let since: number | null = null
+  for (const at of [called, called + RING.unansweredMs, called + RING_EVERY_MS, ...changes].filter((at) => at >= called).sort((a, b) => a - b)) since = redAt(at) ? (since ?? at) : null
+  return since === null ? null : { says: comers.length === 0 ? 'UNANSWERED' : 'NOBODY_CAME', at: new Date(since) }
 }
 
 /** What is written down of this phone for this call. */
 export interface CallerLine {
   /** The last ring that its push service took; null: none. */
   readonly lastSentAt: Date | null
-  /** The last try, whatever became of it. */
+  /** The last try, whatever became of it; while its push service has not answered yet: until when that is waited for (CALLER_ANSWER_MS). */
   readonly triedAt: Date
 }
 
 const SECOND = 1_000
+/** A push service may take its time, and is asked twice: a try is not repeated while the one before may still arrive. */
+export const CALLER_ANSWER_MS = 10 * SECOND
 /** The clock looks every few seconds, and a try takes a moment: half a beat early, or each one would come a beat late (./phone-ring nextRingAt). */
 const HALF_A_BEAT_MS = (RING.tickSeconds * SECOND) / 2
 
 /** Must this phone ring now, and what does it say? `line`: null when it was never tried. */
 export function callerRings(call: HurtCall, comers: readonly Comer[], left: readonly Left[], line: CallerLine | null, now: Date): CallerSays | null {
   const moment = callerMomentOf(call, comers, left)
-  if (moment === null || now.getTime() < moment.at.getTime() || isOldCall(call, comers, now)) return null
+  if (moment === null || now.getTime() < moment.at.getTime()) return null
+  // Who was there for an hour and went a moment ago: the call is not old, though their word went with them.
+  if (isOldCall(call, [...comers, ...left.map((one) => ({ ...one, comingAt: one.endedAt, hereAt: null }))], now)) return null
   if (line === null || line.triedAt.getTime() < moment.at.getTime()) return moment.says
   // It was told since. (Taken for the moment before this one it says nothing of now.)
   if (line.lastSentAt !== null && line.lastSentAt.getTime() >= moment.at.getTime()) return null

@@ -1,5 +1,5 @@
 import { newId } from '@nexus/factory-domain/core/ids'
-import { callerCalm, callerMomentOf, callerRings, callerWordsOf, type CallerSays, type Left } from '@nexus/factory-domain/production/calls/caller-ring'
+import { CALLER_ANSWER_MS, callerCalm, callerMomentOf, callerRings, callerWordsOf, type CallerSays, type Left } from '@nexus/factory-domain/production/calls/caller-ring'
 import { readerLocaleOf } from '@nexus/factory-domain/production/calls/place'
 import { ttlOf, type Quiet } from '@nexus/factory-domain/production/calls/phone-ring'
 import { command, type CommandCaller } from '../../../../core/command'
@@ -77,14 +77,15 @@ export async function tendCaller(caller: CommandCaller, callId: string, settings
   return done.includes('rang') ? 'rang' : done.includes('calmed') ? 'calmed' : 'nothing'
 }
 
-/** This try is ours: written down before it goes out, as "not taken". Null: another one was faster. */
+/** This try is ours: written down before it goes out, as "not taken", and with the time its answer may take. Null: another one was faster. */
 async function claim(caller: CommandCaller, call: RingCall, target: RingTarget, line: Line | null, now: Date): Promise<string | null> {
+  const until = new Date(now.getTime() + CALLER_ANSWER_MS)
   return caller.withClient(async (db: Reader) => {
-    if (line !== null) return (await db.callRing.updateMany({ where: { id: line.id, updatedAt: line.updatedAt, lastSentAt: line.lastSentAt }, data: { outcome: 'FAILED', updatedAt: now } })).count === 1 ? line.id : null
+    if (line !== null) return (await db.callRing.updateMany({ where: { id: line.id, updatedAt: line.updatedAt, lastSentAt: line.lastSentAt }, data: { outcome: 'FAILED', updatedAt: until } })).count === 1 ? line.id : null
     const id = newId()
     const alarm = await alarmRow(db, call, now)
     const { count } = await db.callRing.createMany({
-      data: [{ id, siteId: call.siteId, alarmId: alarm.id, phoneAlarmId: target.phoneAlarmId, pushSubscriptionId: null, rounds: 1, outcome: 'FAILED' as const, createdAt: now, updatedAt: now }],
+      data: [{ id, siteId: call.siteId, alarmId: alarm.id, phoneAlarmId: target.phoneAlarmId, pushSubscriptionId: null, rounds: 1, outcome: 'FAILED' as const, createdAt: now, updatedAt: until }],
       skipDuplicates: true,
     })
     return count === 1 ? id : null
@@ -112,9 +113,10 @@ async function ring(caller: CommandCaller, call: RingCall, target: RingTarget, l
     })
     const at = clock.now()
     const taken = outcome === 'SENT'
-    const rounds = line === null ? 1 : line.rounds + (taken && line.lastSentAt !== null ? 1 : 0)
     // On its own and first: whatever else cannot be written, it never rings twice for one moment.
-    await caller.withClient((db) => db.callRing.updateMany({ where: { id }, data: { outcome, rounds, ...(taken ? { lastSentAt: at } : {}), updatedAt: at } }))
+    const { rounds } = await caller.withClient((db) =>
+      db.callRing.update({ where: { id }, data: { outcome, ...(taken ? { lastSentAt: at } : {}), ...(taken && line !== null && line.lastSentAt !== null ? { rounds: { increment: 1 } } : {}), updatedAt: at }, select: { rounds: true } }),
+    )
     await caller.withClient((db) =>
       db.phoneAlarm.updateMany({ where: { id: target.phoneAlarmId!, state: 'ON', endpoint: target.endpoint }, data: { ...(taken ? { lastSentAt: at } : { lastFailedAt: at }), updatedAt: at } }),
     )

@@ -911,6 +911,42 @@ describe('the own phone of who called: nobody comes, and it lies there with a da
     expect(titles()).toEqual([])
   })
 
+  it('the only one who comes takes it back before the clock looked: it rings all the same', async () => {
+    const id = await called()
+    await later(id, 121)
+    await ok('red', 'POST', `/production/calls/${id}/not-coming`, {})
+    await work()
+    await tick(5)
+    expect(titles()).toEqual([NOBODY])
+  })
+
+  it('its push service takes eight seconds to answer: the next look waits for it, and it rings once; a server that died in the middle: again within half a minute', async () => {
+    const id = await called()
+    await later(id, 125)
+    const caller = callerFor(h.database, systemContext(A.tenant, `slow-${run}`))
+    let answer: (() => void) | null = null
+    const slow = createPushRuntime({ vapid: push.vapid, transport: { send: (...input: Parameters<NonNullable<PushRuntime['transport']>['send']>) => new Promise((done) => (answer = () => void push.transport!.send(...input).then(done))) } })
+    const out = tendCaller(caller, id, { runtime: slow })
+    await expect.poll(() => answer !== null).toBe(true)
+    await tick(5)
+    await tick(8)
+    expect(titles()).toEqual([])
+    answer!()
+    expect(await out).toBe('rang')
+    await tick(10)
+    expect(titles()).toEqual([TITLE])
+
+    await send('caller', SAFETY_CODE)
+    await work()
+    await later(id, 125)
+    void tendCaller(caller, id, { runtime: createPushRuntime({ vapid: push.vapid, transport: { send: () => new Promise(() => undefined) } }) })
+    await expect.poll(async () => (await linesOf(id))[0]!.outcome).toBe('FAILED')
+    await tick(10)
+    expect(titles()).toEqual([])
+    await tick(30)
+    expect(titles()).toEqual([TITLE])
+  })
+
   it('somebody arrives while it is on its way to the phone: the word that they are there goes right after it', async () => {
     const id = await called()
     await later(id, 125)

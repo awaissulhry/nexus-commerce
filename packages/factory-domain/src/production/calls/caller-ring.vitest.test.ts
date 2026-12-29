@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { callerCalm, callerMomentOf, callerRings as rings, callerTestWordsOf, callerWordsOf, type CallerLine, type Left } from './caller-ring'
-import { nobodyCameFrom, type Comer, type HurtCall } from './ring'
+import { comingSince, hereSince, nobodyCameFrom, type Comer, type HurtCall } from './ring'
 
 /** The own phone of who called for a person hurt, when nobody comes. Every name is made up. */
 
@@ -61,6 +61,55 @@ describe('when their page turns red, their phone rings', () => {
     // "I am here" from before the last press is no being there: the page was red when they left.
     expect(callerMomentOf(call({ pressedAgainAt: at(6) }), [comes(1)], [left(1, 4, 9)])).toEqual({ says: 'NOBODY_CAME', at: at(8) })
     expect(callerMomentOf(call(), [comes(5)], [left(1, null, 5)])!.at).toEqual(at(7))
+  })
+
+  it('A-1: the only one takes it back when their two minutes are just over and no clock has looked yet: it rings', () => {
+    const rang = told(at(0, 30))
+    for (const seconds of [0.5, 2, 3.5]) {
+      const gone = { ...left(1, null, 0), endedAt: at(3, seconds) }
+      expect(callerMomentOf(call(), [], [gone])).toEqual({ says: 'UNANSWERED', at: at(3) })
+      expect(rings(call(), [], [gone], rang, at(3, seconds)), String(seconds)).toBe('UNANSWERED')
+      expect(rings(call(), [], [gone], told(at(3)), at(3, seconds)), String(seconds)).toBeNull()
+    }
+  })
+
+  it('two were awaited in vain and the first one takes it back: the page stays red, so nothing rings', () => {
+    expect(callerMomentOf(call(), [comes(1.5, null, 'p2')], [left(1, null, 4)])!.at).toEqual(at(3))
+    expect(rings(call(), [comes(1.5, null, 'p2')], [left(1, null, 4)], told(at(3)), at(5))).toBeNull()
+  })
+
+  it('B-1: somebody was there for longer than a call lives, and goes: it rings at once, and not half an hour later', () => {
+    expect(rings(call(), [], [left(1, 2, 40)], told(at(0, 30)), at(40))).toBe('UNANSWERED')
+    expect(rings(call(), [], [left(1, 2, 40)], told(at(0, 30)), at(71))).toBeNull()
+  })
+
+  it('the moment is where the page turns red, whatever happened: a thousand made-up stories, looked at second by second', () => {
+    let seed = 11
+    const dice = (n: number) => (seed = (seed * 48_271) % 2_147_483_647) % n
+    for (let story = 0; story < 1_000; story++) {
+      const pressedAgainAt = dice(3) === 0 ? at(0, dice(400)) : null
+      const all = Array.from({ length: dice(4) }, (_, index) => {
+        const coming = dice(500)
+        const here = dice(2) ? coming + dice(200) : null
+        const ends = dice(2) ? (here ?? coming) + 1 + dice(200) : null
+        return { personId: `p${index}`, comingAt: at(0, coming), hereAt: here === null ? null : at(0, here), endedAt: ends === null ? null : at(0, ends) }
+      })
+      const comers = all.filter((one) => one.endedAt === null)
+      const gone = all.flatMap((one) => (one.endedAt === null ? [] : [{ ...one, endedAt: one.endedAt }]))
+      const it = call({ pressedAgainAt })
+      const called = pressedAgainAt ?? at(0)
+      // The page, second by second: what use-unanswered.ts and nobodyCameFrom say of who is known then.
+      const red = (second: number) => {
+        const now = at(0, second)
+        const then = all.filter((one) => one.comingAt <= now && (one.endedAt === null || one.endedAt > now)).map((one) => ({ ...one, hereAt: one.hereAt && one.hereAt <= now ? one.hereAt : null }))
+        if (then.length === 0) return now.getTime() - called.getTime() >= 30_000
+        const came = nobodyCameFrom(then.map((one) => ({ at: comingSince(it, one).getTime(), here: hereSince(it, one) !== null })))
+        return came !== null && now.getTime() >= came && now.getTime() - called.getTime() >= 120_000
+      }
+      let since: number | null = null
+      for (let second = (called.getTime() - T) / 1000; second <= 1_200; second++) since = red(second) ? (since ?? second) : null
+      expect(callerMomentOf(it, comers, gone)?.at ?? null, JSON.stringify({ pressedAgainAt, all })).toEqual(since === null ? null : at(0, since))
+    }
   })
 
   it('the only one who comes takes it back: at once when they were still awaited; not when their two minutes were over, for it rang then', () => {
