@@ -20,7 +20,7 @@ import { newIdempotencyKey } from '../../../lib/api/client'
 import { LinkOnce } from '../../../lib/link-once/LinkOnce'
 import { useUndo } from '../../../lib/undo/use-undo'
 import { useLiveChanges } from '../../../record-panels/live'
-import { romeToday } from '../../sales/orders/model'
+import { companyToday } from '../../sales/orders/model'
 import { maySendDesign } from '../../sales/orders/record/band/model'
 import { withdrawApproval } from '../../../record-panels/approvals/api'
 import { useDesignSend } from '../design-look/use-design-send'
@@ -139,7 +139,7 @@ export function useDesignerWall(host: WallHost): DesignerWall {
 
   const design = useDesignSend({
     api,
-    today: romeToday,
+    today: companyToday,
     onSent: ({ url }) => {
       toast(t('said.design', { customer }), 'success')
       if (url) setLink(url)
@@ -197,7 +197,7 @@ export function useDesignerWall(host: WallHost): DesignerWall {
           onAllow: (pass, step) =>
             run(pass, async () => {
               if (!read?.party) return
-              const end = usualEnd({ approved: people?.designApproved === true, today: romeToday() })
+              const end = usualEnd({ approved: people?.designApproved === true, today: companyToday() })
               const answer = await wall.set({ userId: pass.designer.id, partyId: read.party.id, order, step, until: end.until, untilDay: end.day || null })
               const { actId } = answer
               if (actId) doneWithUndo({ message: t(saidKey({ step, scope: 'order', until: end.until }), { name: firstNameOf(pass.designer.name), customer, day: end.day ? formatDate(`${end.day}T12:00:00Z`, { locale }) : '' }), undo: async (key) => void (await wall.undo(actId, key)), onAnswer: all })

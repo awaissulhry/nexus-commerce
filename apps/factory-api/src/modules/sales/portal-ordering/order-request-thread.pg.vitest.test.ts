@@ -1,3 +1,4 @@
+import { oneDay } from '../../../core/today'
 import { createHash } from 'node:crypto' // B-CP-023
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -370,7 +371,7 @@ describe('B-CP-071: a draft has its thread from its first save — its party’s
     const incoming = await listIncoming(persona('sales'), { tile: 'ALL', partyId: world.p1 } as never)
     expect(incoming.rows.map((entry) => entry.id)).not.toContain(draft)
     const caller = persona('sales')
-    const approvals = await SOURCES.PORTAL_ORDER_REQUEST({ caller, viewer: { actor: actorOf(caller.factoryContext!), personId: world.officeId, today: businessDate(new Date()), now: h.clock.now() } })
+    const approvals = await SOURCES.PORTAL_ORDER_REQUEST({ caller, viewer: { actor: actorOf(caller.factoryContext!), personId: world.officeId, today: businessDate(new Date()), zone: 'Europe/Rome', days: oneDay(businessDate(new Date())), sites: oneDay(businessDate(new Date())), now: h.clock.now() } })
     expect(approvals.candidates.map((candidate) => candidate.record.id)).not.toContain(draft)
     const replies = await listWaiting(persona('sales'), { side: 'CUSTOMER', partyId: world.p1 })
     expect(replies.rows.map((entry) => entry.recordId)).not.toContain(draft)

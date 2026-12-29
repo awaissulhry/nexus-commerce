@@ -267,8 +267,10 @@ describe('N33: the movements file reads the bar and every older term of its scre
   it('the period by posting day and the moves dated apart reach the file', () => {
     const books = query('by=posting&period=7d&dated=back&reasons=SCRAP,NOPE')
     expect(books.ledger).toMatchObject({ f: 'dated:back', reasons: ['SCRAP'] })
-    expect(books.ledger.postedFrom).toMatch(/^\d{4}-\d{2}-\d{2}$/)
-    expect(books.ledger.from).toBeUndefined()
+    // The first day of the books is the company's day of this moment, worked out when the file is written.
+    expect(books.postedSince).toBeInstanceOf(Date)
+    expect([books.ledger.from, books.ledger.postedFrom]).toEqual([undefined, undefined])
+    expect(query('period=7d').postedSince).toBeNull()
     expect(() => query('item=not-an-id')).toThrow()
   })
 })

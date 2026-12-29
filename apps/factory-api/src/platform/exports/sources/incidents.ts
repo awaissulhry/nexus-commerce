@@ -1,10 +1,10 @@
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate, isBusinessDate } from '@nexus/factory-domain/core/time'
+import { isBusinessDate } from '@nexus/factory-domain/core/time'
 import { INCIDENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
 import { INCIDENT_KINDS, INCIDENT_STATUSES, type IncidentStatus } from '@nexus/factory-domain/safety/incidents/rules'
 import { listIncidents, type ListQuery } from '../../../modules/safety/incidents/reads'
-import { barTermWith, defineExportSource } from '../source'
+import { barTermWith, defineExportSource, dayOfRow } from '../source'
 
 /**
  * Plant › Health & safety › Incidents (`/plant/incidents`, SCR-210; B-W2b-149 on B-W2b-125's API; design plant.incidents
@@ -56,7 +56,7 @@ export const incidents = defineExportSource<Query, Row>({
   columns: {
     number: { value: (row) => row.number },
     kind: { value: (row, words) => words(`kind.${row.kind}`) },
-    occurredAt: { value: (row) => ({ day: businessDate(new Date(row.occurredAt)) }) },
+    occurredAt: { value: (row, _words, clock) => ({ day: dayOfRow(clock, row.occurredAt, row) }) },
     site: { value: (row) => `${row.site.code} · ${row.site.name}` },
     where: { value: (row) => whereText(row) },
     machine: { value: (row) => row.machine?.assetNumber ?? null },

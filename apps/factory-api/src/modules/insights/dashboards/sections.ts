@@ -1,4 +1,4 @@
-import { toUtcIso, businessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { KIND_RULES, SEVERITIES, type AttentionKind, type Severity } from '@nexus/factory-domain/insights/attention'
 import { NEEDS_ACTION_ROWS, ON_TIME_KPI, ON_TIME_TARGET, ON_TIME_WEEKS, WIP_KPI } from '@nexus/factory-domain/insights/dashboards/boards'
 import { WIP_AGE_BUCKETS, type WipAgeBucket } from '@nexus/factory-domain/insights/kpis/wip'
@@ -10,6 +10,7 @@ import { wipDrill } from '../kpis/drills/wip'
 import { kpiReading, markedValue, type KpiReading } from '../kpis/value'
 import { today } from '../today'
 import { checkScope, dashboardActor, type Scope } from './picker'
+import { placeToday } from '../viewer'
 
 /**
  * A dashboard's other panels (B-W2b-434; design home.dashboards `needs-action` and `trends`), each read and failing on its own:
@@ -66,7 +67,7 @@ export async function trendsAnswer(caller: CommandCaller, query: Scope) {
   const actor = dashboardActor(caller)
   const scope = await checkScope(caller, actor, query)
   const file = kpiFileOf(ON_TIME_KPI)!
-  const weeks = periodsBack('WEEK', businessDate(serverClock.now()), ON_TIME_WEEKS)
+  const weeks = periodsBack('WEEK', await placeToday(caller, scope), ON_TIME_WEEKS)
   // The scope's own line (every company I reach, or the one chosen), then one per company when several are read.
   const overall = await kpiReading(caller, actor, file, weeks, { companyId: scope.companyId })
   const series = []

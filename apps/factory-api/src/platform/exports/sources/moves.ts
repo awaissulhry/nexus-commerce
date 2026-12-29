@@ -3,12 +3,14 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { STOCK_MOVE_REASONS } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
+import type { CommandCaller } from '../../../core/command'
 import { readLedger, type LedgerQuery } from '../../../modules/inventory/stock/ledger-read'
-import { barTermWith, defineExportSource, /* B-PR-10 */ everyCustomerRefusal } from '../source'
+import { barTermWith, defineExportSource, /* B-PR-10 */ everyCustomerRefusal, screenCompany } from '../source'
 // N33: the filter bar; the period by posting day.
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { MOVE_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
 import { readTerm, type ChoiceAsk } from '@nexus/factory-domain/views/filters/spec'
+import { groupToday, zoneToSay } from '../../../core/today'
 
 /**
  * Warehouse › Movements (SCR-064, `/warehouse/moves`): the export of the ledger as the screen shows it. The address is
@@ -27,7 +29,10 @@ import { readTerm, type ChoiceAsk } from '@nexus/factory-domain/views/filters/sp
 
 type Row = Awaited<ReturnType<typeof readLedger>>['moves'][number] & { readonly keyed: boolean; readonly balance: string | null }
 /** The ledger's query, and whether the address names a stock key (the quantity is then the signed change). */
-type Query = { readonly ledger: Omit<LedgerQuery, 'cursor' | 'limit'>; readonly keyed: boolean }
+type Query = { readonly ledger: Omit<LedgerQuery, 'cursor' | 'limit'>; readonly keyed: boolean; /** The first day of the books asked for: the company's day of this moment. */ readonly postedSince: Date | null }
+
+const askedOf = async (caller: CommandCaller, { ledger, postedSince }: Query): Promise<Query['ledger']> =>
+  postedSince === null ? ledger : { ...ledger, postedFrom: await caller.withClient(async (db) => businessDate(postedSince, zoneToSay(await groupToday(db, postedSince), screenCompany(caller)))) }
 
 const PERIOD_DAYS: Readonly<Record<string, number>> = { '7d': 7, '30d': 30, '90d': 90, '365d': 365 }
 
@@ -64,24 +69,25 @@ export const moves = defineExportSource<Query, Row>({
     const period = asked === 'all' || Object.hasOwn(PERIOD_DAYS, asked) ? asked : keyed || asks.has('date') ? 'all' : '30d'
     const start = period === 'all' ? null : new Date(Date.now() - PERIOD_DAYS[period]! * 86_400_000)
     const reasons = asks.has('reason') ? [] : (address.get('reasons') ?? '').split(',').filter((reason) => (STOCK_MOVE_REASONS as readonly string[]).includes(reason))
+    const byPosting = address.get('by') === 'posting'
     const ledger: Omit<LedgerQuery, 'cursor' | 'limit'> = {
       f,
       hideId,
       itemColourId: idTerm(address, 'colour'),
       ...(reasons.length > 0 ? { reasons: reasons as unknown as NonNullable<LedgerQuery['reasons']> } : {}),
-      ...(start === null ? {} : address.get('by') === 'posting' ? { postedFrom: businessDate(start) } : { from: start.toISOString() }),
+      ...(start === null || byPosting ? {} : { from: start.toISOString() }),
       ...(address.get('writeOffs') === 'yes' ? { writeOffs: true } : {}),
       q: (address.get('q') ?? '').trim().slice(0, 80) || undefined,
     }
-    return { ledger, keyed }
+    return { ledger, keyed, postedSince: byPosting ? start : null }
   },
   async count(caller, query) {
-    const page = await readLedger(caller, { ...query.ledger, limit: 1 })
+    const page = await readLedger(caller, { ...(await askedOf(caller, query)), limit: 1 })
     return page.rowCount ?? page.moves.length
   },
   async read(caller, query, cursor, limit) {
     const [moveCursor, carried] = cursor ? (cursor.split(SEPARATOR) as [string, string | undefined]) : [undefined, undefined]
-    const page = await readLedger(caller, { ...query.ledger, cursor: moveCursor, limit })
+    const page = await readLedger(caller, { ...(await askedOf(caller, query)), cursor: moveCursor, limit })
     let balance: Decimal | null = page.closing === null ? null : new Dec(carried ?? page.closing)
     const rows: Row[] = page.moves.map((move) => {
       const row: Row = { ...move, keyed: query.keyed, balance: balance ? balance.toFixed(4) : null }
