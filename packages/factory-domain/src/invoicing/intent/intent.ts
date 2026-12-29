@@ -134,7 +134,7 @@ export function intentIssueProblems(facts: IntentIssueFacts): { code: string; pa
   if (declaration.revokedAt !== null) add('INTENT_REVOKED', 'declarationOfIntent', `${words} was revoked: no invoice rests on it. Let it go and charge VAT, or name the customer's new declaration.`)
   else {
     if (declaration.checkedAt === null) add('INTENT_UNCHECKED', 'declarationOfIntent', `${words} is not checked on the tax agency's site yet: check it and keep the receipt first.`)
-    if (declaration.year !== yearOf(facts.issueDate)) add('INTENT_YEAR', 'declarationOfIntent', `${words} covers ${declaration.year}; an invoice issued on ${facts.issueDate} rests on a declaration of ${yearOf(facts.issueDate)}.`)
+    if (declaration.year !== yearOf(facts.issueDate)) add('INTENT_YEAR', 'declarationOfIntent', `${words} covers ${declaration.year}; an invoice issued on ${facts.issueDate} rests on a declaration of ${yearOf(facts.issueDate)}.${declaration.year < yearOf(facts.issueDate) ? ` Goods that left in ${declaration.year}: ask the accountant before you invoice them; next time invoice them before the year ends.` : ''}`)
     if (declaration.protocolDate > facts.issueDate) add('INTENT_DATE', 'declarationOfIntent', `${words} is dated ${declaration.protocolDate}, after the invoice.`)
     const needed = intentAmountOf(facts.lines)
     const left = remainingOf(declaration)

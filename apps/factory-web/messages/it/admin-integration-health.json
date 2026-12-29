@@ -546,6 +546,12 @@
           "name": "Messaggi della chat non ancora partiti",
           "what": "Ogni minuto: un messaggio della chat i cui dieci secondi sono passati e che nulla ha inviato parte ora."
         }
+      },
+      "calendars": {
+        "keepHolidays": {
+          "name": "I giorni festivi dell’anno nei calendari",
+          "what": "Ogni azienda italiana ha i giorni festivi nazionali di quest’anno e, da ottobre, quelli del prossimo. Un giorno tolto da qualcuno resta tolto."
+        }
       }
     },
     "jobState": {

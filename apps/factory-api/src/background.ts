@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { openFactoryDatabase, type FactoryDatabase } from '@nexus/factory-db'
 import { setTokenProofKey } from '@nexus/factory-domain/auth/token-proof'
 import { checkTestDatabaseUrl, readWorktree, worktreeDatabaseNames } from '@nexus/factory-db/test-database'
+import { keepHolidaysCron } from './platform/calendars/keep-holidays'
 import { startCrons, type CronJob } from './core/cron'
 import { redact } from './core/logger'
 import { openQueues, queueConnection, type Log } from './core/queue'
@@ -497,6 +498,8 @@ if (mode === 'worker') {
 } else {
   const crons: CronJob[] = [outboxLagCron({ database, kit, log }), rolesSyncCron({ database, log }), certificateExpiryCron({ database, log }), sdiPollCron({ database, log }), trackingPollCron({ database, log }), nightlyPlanCron({ database, log }), exportExpiryCron({ database, log })]
   crons.push(standardReasonsCron({ database, log }))
+  // The holidays of the year, before the year begins.
+  crons.push(keepHolidaysCron({ database, log }))
   // What commands answered goes after its thirty days.
   crons.push(keptAnswersCron({ database, log }))
   // B-W2a-20: the daily digests people turned on.

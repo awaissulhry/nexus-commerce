@@ -116,6 +116,22 @@
       "loaded_other": "Italian holidays {year}: {count} added.",
       "loadedSkipped_one": "Italian holidays {year}: {count} added · {skipped} already set, kept.",
       "loadedSkipped_other": "Italian holidays {year}: {count} added · {skipped} already set, kept."
-    }
+    },
+    "loadedByItself_one": "National holidays of {year}: {count} day, loaded by itself. Take out what does not apply to you.",
+    "loadedByItself_other": "National holidays of {year}: {count} days, loaded by itself. Take out what does not apply to you.",
+    "loadedBy_one": "National holidays of {year}: {count} day, loaded by {name}.",
+    "loadedBy_other": "National holidays of {year}: {count} days, loaded by {name}.",
+    "town": {
+      "ask": "Your town's own holiday is on no list.",
+      "add": "Add your town's day",
+      "name": "Our town's day"
+    },
+    "promises": {
+      "title_one": "{count} order is promised for a day you are closed.",
+      "title_other": "{count} orders are promised for a day you are closed.",
+      "all": "{orders}. Nothing was moved: look at them, or open the day.",
+      "some": "{orders} and more. Nothing was moved: look at them, or open the day."
+    },
+    "siteAbroad": "in another country: the national days loaded by itself do not close it; add its own"
   }
 }

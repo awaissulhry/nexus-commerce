@@ -61,6 +61,8 @@ export interface OwnerFacts {
   readonly lineId: string | null
   readonly workCentreId: string | null
   readonly timeZone: string
+  /** A plant outside the company's country (its address; without one, its clock): the national days the app loads by itself are not its own. */
+  readonly abroad?: boolean
 }
 
 export interface LoadedCalendar {
@@ -75,6 +77,12 @@ const dayText = (value: Date): BusinessDate => value.toISOString().slice(0, 10)
 
 const SEGMENT = { weekday: true, kind: true, label: true, startMinute: true, endMinute: true } as const satisfies Prisma.ShiftSegmentSelect
 
+/** Only Italian companies get days by themselves (./keep-holidays.ts), so abroad is outside Italy. */
+export function isAbroad(site: { readonly timezone: string | null; readonly address: unknown }): boolean {
+  const country = (site.address as { country?: unknown } | null)?.country
+  return typeof country === 'string' && country !== '' ? country !== 'IT' : (site.timezone || BUSINESS_TIME_ZONE) !== BUSINESS_TIME_ZONE
+}
+
 /** The owners' companies, sites, lines and work centres, with their time zones. Unknown ids are left out. */
 async function ownerFactsOf(client: Client, owners: readonly CalendarOwner[]): Promise<Map<string, OwnerFacts>> {
   const ids = (scope: OwnerScope) => [...new Set(owners.filter((owner) => owner.scope === scope && isUuid(owner.id)).map((owner) => owner.id))]
@@ -82,22 +90,22 @@ async function ownerFactsOf(client: Client, owners: readonly CalendarOwner[]): P
   const lines = ids('LINE').length ? await client.line.findMany({ where: { id: { in: ids('LINE') } }, select: { id: true, companyId: true, siteId: true, code: true, name: true } }) : []
   const centres = ids('WORK_CENTRE').length ? await client.workCentre.findMany({ where: { id: { in: ids('WORK_CENTRE') } }, select: { id: true, companyId: true, siteId: true, code: true, name: true } }) : []
   const siteIds = [...new Set([...ids('SITE'), ...lines.map((row) => row.siteId), ...centres.map((row) => row.siteId)])]
-  const sites = siteIds.length ? await client.site.findMany({ where: { id: { in: siteIds } }, select: { id: true, companyId: true, code: true, name: true, timezone: true } }) : []
+  const sites = siteIds.length ? await client.site.findMany({ where: { id: { in: siteIds } }, select: { id: true, companyId: true, code: true, name: true, timezone: true, address: true } }) : []
   const companyIds = ids('COMPANY')
   const companies = companyIds.length ? await client.company.findMany({ where: { id: { in: companyIds } }, select: { id: true, code: true, legalName: true, tradeName: true, timezone: true } }) : []
   const siteById = new Map(sites.map((row) => [row.id, row]))
   const out = new Map<string, OwnerFacts>()
   for (const row of companies) out.set(`COMPANY:${row.id}`, { scope: 'COMPANY', id: row.id, code: row.code, name: row.tradeName ?? row.legalName, companyId: row.id, siteId: null, lineId: null, workCentreId: null, timeZone: row.timezone || BUSINESS_TIME_ZONE })
   for (const row of sites) {
-    if (ids('SITE').includes(row.id)) out.set(`SITE:${row.id}`, { scope: 'SITE', id: row.id, code: row.code, name: row.name, companyId: row.companyId, siteId: row.id, lineId: null, workCentreId: null, timeZone: row.timezone || BUSINESS_TIME_ZONE })
+    if (ids('SITE').includes(row.id)) out.set(`SITE:${row.id}`, { scope: 'SITE', id: row.id, code: row.code, name: row.name, companyId: row.companyId, siteId: row.id, lineId: null, workCentreId: null, timeZone: row.timezone || BUSINESS_TIME_ZONE, abroad: isAbroad(row) })
   }
   for (const row of lines) {
     const site = siteById.get(row.siteId)
-    out.set(`LINE:${row.id}`, { scope: 'LINE', id: row.id, code: row.code, name: row.name, companyId: row.companyId, siteId: row.siteId, lineId: row.id, workCentreId: null, timeZone: site?.timezone || BUSINESS_TIME_ZONE })
+    out.set(`LINE:${row.id}`, { scope: 'LINE', id: row.id, code: row.code, name: row.name, companyId: row.companyId, siteId: row.siteId, lineId: row.id, workCentreId: null, timeZone: site?.timezone || BUSINESS_TIME_ZONE, abroad: site ? isAbroad(site) : false })
   }
   for (const row of centres) {
     const site = siteById.get(row.siteId)
-    out.set(`WORK_CENTRE:${row.id}`, { scope: 'WORK_CENTRE', id: row.id, code: row.code, name: row.name, companyId: row.companyId, siteId: row.siteId, lineId: null, workCentreId: row.id, timeZone: site?.timezone || BUSINESS_TIME_ZONE })
+    out.set(`WORK_CENTRE:${row.id}`, { scope: 'WORK_CENTRE', id: row.id, code: row.code, name: row.name, companyId: row.companyId, siteId: row.siteId, lineId: null, workCentreId: row.id, timeZone: site?.timezone || BUSINESS_TIME_ZONE, abroad: site ? isAbroad(site) : false })
   }
   return out
 }
@@ -119,12 +127,12 @@ interface CalendarRow {
 const CALENDAR = { id: true, scope: true, companyId: true, siteId: true, lineId: true, workCentreId: true, partyId: true, name: true, workingWeekdays: true, shiftPatternId: true, timeZone: true } as const satisfies Prisma.WorkCalendarSelect
 
 /** The calendars' days in the window and every pattern the calendars and days name, as layers. */
-async function layersOf(client: Client, calendars: readonly CalendarRow[], window: DateWindow): Promise<{ layers: Map<string, CalendarLayer>; patterns: Map<string, Pattern> }> {
+async function layersOf(client: Client, calendars: readonly CalendarRow[], window: DateWindow): Promise<{ layers: Map<string, CalendarLayer>; byItself: Set<string>; patterns: Map<string, Pattern> }> {
   const ids = calendars.map((row) => row.id)
   const days = ids.length
     ? await client.calendarDay.findMany({
         where: { calendarId: { in: ids }, date: { gte: asDate(window.from), lte: asDate(window.to) } },
-        select: { calendarId: true, date: true, kind: true, name: true, shiftPatternId: true },
+        select: { calendarId: true, date: true, kind: true, name: true, shiftPatternId: true, holidaySet: true, createdById: true },
       })
     : []
   const patternIds = [...new Set([...calendars.map((row) => row.shiftPatternId), ...days.map((row) => row.shiftPatternId)].filter((value): value is string => value !== null))]
@@ -140,7 +148,8 @@ async function layersOf(client: Client, calendars: readonly CalendarRow[], windo
   const layers = new Map<string, CalendarLayer>(
     calendars.map((row) => [row.id, { id: row.id, scope: row.scope, name: row.name, workingWeekdays: row.workingWeekdays, shiftPatternId: row.shiftPatternId, days: byCalendar.get(row.id) ?? new Map() }]),
   )
-  return { layers, patterns }
+  const byItself = new Set(days.filter((row) => row.holidaySet !== null && row.createdById === null).map((row) => `${row.calendarId}|${dayText(row.date)}`))
+  return { layers, byItself, patterns }
 }
 
 /** The working calendars of many owners over one window (one read per table). Unknown owners are left out. */
@@ -162,7 +171,8 @@ export async function workingCalendarsFor(client: Client, owners: readonly Calen
         select: CALENDAR,
       })) as CalendarRow[])
     : []
-  const { layers, patterns } = await layersOf(client, calendars, window)
+  const { layers, byItself, patterns } = await layersOf(client, calendars, window)
+  const forAbroad = (layer: CalendarLayer): CalendarLayer => (layer.scope === 'COMPANY' ? { ...layer, days: new Map([...layer.days].filter(([date]) => !byItself.has(`${layer.id}|${date}`))) } : layer)
   const find = (scope: CalendarScope, owner: OwnerFacts): CalendarRow | undefined =>
     calendars.find((row) => {
       if (row.scope !== scope) return false
@@ -176,7 +186,7 @@ export async function workingCalendarsFor(client: Client, owners: readonly Calen
     const chain = CHAIN[owner.scope]
       .map((scope) => find(scope, owner))
       .filter((row): row is CalendarRow => row !== undefined)
-      .map((row) => layers.get(row.id)!)
+      .map((row) => (owner.abroad ? forAbroad(layers.get(row.id)!) : layers.get(row.id)!))
     out.set(ownerKey(owner), { owner, calendar: workingCalendar({ layers: chain, patterns, timeZone: owner.timeZone, window }) })
   }
   return out
