@@ -51,5 +51,6 @@ export const designScreen = defineDesignScreen<NoticeViewModel>({
     { id: 'none', label: 'No notice in force', model: notice({ kind: 'none' }, false) },
     { id: 'loading', label: 'Opening', model: notice({ kind: 'loading' }) },
     { id: 'unavailable', label: 'Server not answering', model: notice({ kind: 'unavailable' }) },
+    { id: 'no-job', label: 'The office has not chosen the person\'s job', model: notice({ kind: 'noJob' }, false) },
   ],
 })

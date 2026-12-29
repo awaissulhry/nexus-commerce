@@ -5,7 +5,7 @@ import { askAgainWhileBusy } from '../../../lib/api/ask-again'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { presignedSchema } from '../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
-import type { HeardWords } from '../../calls/heard'
+import { heardSchema, type HeardWords } from '../../calls/heard'
 import type { SentNote } from '../../me/sent-log'
 import { onlineFirst, type KeepsActions, type OnlineFirst } from '../../queue/online-first'
 import { floorRead, floorWrite, seg, taskProblemOf, type TaskOutcome } from '../../tasks/shared/task-api'
@@ -91,7 +91,7 @@ export const readCallTypes = (api: ApiClient, group: CallGroup): Promise<TaskOut
 // ---- raise --------------------------------------------------------------------------------------------------------------------
 
 const raisedSchema = z.object({
-  call: z.object({ id: z.string(), status: z.string(), note: z.string().nullable().optional(), bundle: z.object({ id: z.string(), code: z.string() }).nullable().optional() }),
+  call: z.object({ id: z.string(), status: z.string(), note: z.string().nullable().optional(), bundle: z.object({ id: z.string(), code: z.string() }).nullable().optional(), /** Who has it on a screen now; absent: an older server. */ heard: heardSchema.nullable().optional() }),
   existing: z.boolean(),
 })
 export type Raised = z.infer<typeof raisedSchema>

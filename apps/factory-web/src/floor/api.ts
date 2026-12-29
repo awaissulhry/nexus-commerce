@@ -83,6 +83,8 @@ export const floorMeSchema = z.object({
   phone: z.object({ staySignedIn: z.boolean() }).nullable().optional(),
   notice: noticeGate,
   permissions: z.array(z.string()),
+  /** What a record of work names at this site: the signed-in person, or only the station. Optional: an older API's answer parses. */
+  workNames: z.enum(['WORKER', 'STATION']).optional(),
 })
 export type FloorMe = z.infer<typeof floorMeSchema>
 export type NoticeGate = z.infer<typeof noticeGate>
@@ -234,11 +236,13 @@ export async function fetchMe(api: ApiClient): Promise<Outcome<FloorMe | null>> 
  * Fix round 21 Dec (FR-8, R3 #10): the idle heartbeat's ask (floor/session-heartbeat.ts) — GET /floor/me, which moves the server's
  * idle end. `live`: the session goes on, with the site's idle minutes now (the office may have changed them); `ended`: a 401
  * (the session ended: the app says why, FloorApp `sessionEnded`); `unreachable`: anything else (no network, an outage, no answer
- * within `timeoutMs`): nothing happens — no offline line, nothing queued, the screen's own timer goes on. Never throws.
+ * within `timeoutMs`): nothing happens — no offline line, nothing queued, the screen's own timer goes on. Never throws. `heard`: the whole
+ * answer, for who watches the person's job (floor/rights-now.ts).
  */
-export async function pingSession(api: ApiClient, timeoutMs: number): Promise<SessionPing> {
+export async function pingSession(api: ApiClient, timeoutMs: number, heard?: (answer: unknown) => void): Promise<SessionPing> {
   try {
     const answer = await api.get<unknown>('/floor/me', { signal: AbortSignal.timeout(timeoutMs) })
+    heard?.(answer)
     const minutes = (answer as { session?: { idleMinutes?: unknown } } | null)?.session?.idleMinutes
     return { status: 'live', idleMinutes: typeof minutes === 'number' && Number.isFinite(minutes) && minutes > 0 ? minutes : null }
   } catch (error) {

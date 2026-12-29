@@ -84,6 +84,8 @@ export const forYouCallView = output({
   state: z.enum(['SENT', 'SEEN', 'ON_THE_WAY', 'SOLVED', 'CANCELLED']),
   minutes: z.number().int(),
   escalated: z.boolean(),
+  /** The call names who called. False: nobody is named, so its news are of the place, for whoever stands there now. */
+  named: z.boolean(),
   by: z.string().nullable(),
 })
 export type ForYouCallView = z.infer<typeof forYouCallView>

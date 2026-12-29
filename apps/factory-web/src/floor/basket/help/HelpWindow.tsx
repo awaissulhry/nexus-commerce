@@ -20,6 +20,7 @@ import { isAskCode, isProblemCode, mediaName, pickOutcome, PROBLEM_CODES, raiseO
 import { HelpWindowView, type WindowAction, type WindowStep } from './view/HelpWindowView'
 import { AskedLine } from './view/AskedLine'
 import { ToldCard } from './view/ToldCard'
+import type { HeardWords } from '../../calls/heard'
 import { ToldLine } from './view/ToldLine'
 
 /**
@@ -182,7 +183,7 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
         }
         feedback('success')
         // An ask and a problem have their card on the basket; every other call says here that it is out, with the way back.
-        if (group === 'ALL' && !isProblemCode(code) && !isAskCode(code)) setTold({ callId: outcome.callId, name: nameOf(code) })
+        if (group === 'ALL' && !isProblemCode(code) && !isAskCode(code)) setTold({ callId: outcome.callId, name: nameOf(code), heard: outcome.heard ?? null })
         if (group === 'ASK' || (group === 'ALL' && isAskCode(code))) setAskedAt(Date.now())
         if (group === 'PROBLEM' || (group === 'ALL' && isProblemCode(code))) setToldAt(Date.now())
         onChanged?.()
@@ -208,7 +209,7 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
   }
 
   /** A call that has no card on the basket went out: its words, and "By mistake" (null: none, or taken back). */
-  const [told, setTold] = useState<{ readonly callId: string; readonly name: string } | null>(null)
+  const [told, setTold] = useState<{ readonly callId: string; readonly name: string; readonly heard: HeardWords | null } | null>(null)
   /** The words of a call that is out already. */
   const say = async (callId: string, blob: Blob) => {
     const seconds = await measureVoice(blob, voiceOpenedAt.current)
@@ -330,7 +331,7 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
         <>
           <AskedLine at={askedAt} />
           <ToldLine at={toldAt} leader={leader} />
-          {told ? <ToldCard name={told.name} onMistake={() => void takeBack()} onClose={() => setTold(null)} /> : null}
+          {told ? <ToldCard name={told.name} heard={told.heard} onMistake={() => void takeBack()} onClose={() => setTold(null)} /> : null}
         </>
       ) : null}
     </>

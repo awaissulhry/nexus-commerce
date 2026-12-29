@@ -107,7 +107,7 @@ describe('owb-fl-lm1 — the Me page as the prototype draws it', () => {
 
   it('in order: the card, My day (three tiles, only you), Settings (Language, Large words, Sound), Tell · Change person, the jobs, My record; no test switch', () => {
     const html = draw(createElement(MeView, { model, onAction: () => undefined }))
-    const order = ['Omar Operator', 'Team Tilde', 'My day', 'Started', 'Problems', 'Only you see this.', 'Settings', 'English', 'Large words', 'Sound and vibration', 'Tell the office', 'Change person', 'Call for help', 'My record', 'Nothing yet. Your scans show here.'].map((word) => html.indexOf(word))
+    const order = ['Omar Operator', 'Team Tilde', 'My day', 'Started', 'Problems', 'Only you see this.', 'Settings', 'English', 'Large words', 'Sound and vibration', 'Tell the office', 'Sign out or change person', 'Call for help', 'My record', 'Nothing yet. Your scans show here.'].map((word) => html.indexOf(word))
     expect(order.every((at) => at > 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     expect(html).not.toContain('network')

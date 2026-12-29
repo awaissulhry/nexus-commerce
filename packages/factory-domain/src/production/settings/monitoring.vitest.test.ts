@@ -102,13 +102,13 @@ describe('what a change reaches', () => {
 describe('the subject of a floor record', () => {
   it('a STATION site names the device station and no worker; a device without a station records nothing', () => {
     expect(floorRecordSubject({ scanSubject: 'STATION', workerId: 'w', workerAcknowledged: true, stationId: 's' })).toEqual({ ok: true, workerId: null, stationId: 's' })
-    expect(floorRecordSubject({ scanSubject: 'STATION', workerId: 'w', workerAcknowledged: true, stationId: null })).toMatchObject({ ok: false, message: expect.stringMatching(/no station/) })
+    expect(floorRecordSubject({ scanSubject: 'STATION', workerId: 'w', workerAcknowledged: true, stationId: null })).toMatchObject({ ok: false, code: 'DEVICE_NO_STATION', message: expect.stringMatching(/no station/), words: { it: expect.stringMatching(/postazione/) } })
   })
 
   it('a WORKER site names the signed-in worker, only after the notice', () => {
     expect(floorRecordSubject({ scanSubject: 'WORKER', workerId: 'w', workerAcknowledged: true, stationId: undefined })).toEqual({ ok: true, workerId: 'w', stationId: null })
-    expect(floorRecordSubject({ scanSubject: 'WORKER', workerId: 'w', workerAcknowledged: false, stationId: 's' })).toMatchObject({ ok: false, message: expect.stringMatching(/acknowledge the information notice/) })
-    expect(floorRecordSubject({ scanSubject: 'WORKER', workerId: null, workerAcknowledged: false, stationId: 's' })).toMatchObject({ ok: false, message: expect.stringMatching(/^Sign in first/) })
+    expect(floorRecordSubject({ scanSubject: 'WORKER', workerId: 'w', workerAcknowledged: false, stationId: 's' })).toMatchObject({ ok: false, code: 'NOTICE_NOT_ACKNOWLEDGED', message: expect.stringMatching(/acknowledge the information notice/) })
+    expect(floorRecordSubject({ scanSubject: 'WORKER', workerId: null, workerAcknowledged: false, stationId: 's' })).toMatchObject({ ok: false, code: 'NOT_SIGNED_IN', message: expect.stringMatching(/^Sign in first/) })
   })
 })
 

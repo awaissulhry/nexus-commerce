@@ -139,7 +139,8 @@ export function ForYouList({
               )}
               <span className="fw-fy-text">
                 <span className="fw-fy-title">
-                  {fw(`item.${item.kind}`)}
+                  {/* A call that names nobody: whoever stands here now may not have called, so its news are not "yours". */}
+                  {fw(item.call?.named === false && (item.kind === 'SOLVED' || item.kind === 'ANSWER') ? `itemHere.${item.kind}` : `item.${item.kind}`)}
                   {when ? (
                     <>
                       {' · '}
