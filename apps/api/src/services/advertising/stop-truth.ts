@@ -33,23 +33,25 @@ export function noLowBidsWhy(campaign: StopSource | null | undefined, allowSbSd 
 }
 
 /**
- * What would stop this campaign now and leaves no mark on it, because very low bids do not stop it: the limit of its month, products that cannot be sold, the
- * closed window of its schedule, the low hours of a rule. null: nothing, or a stop can hold it, and its mark says so. For whoever is about to add something
+ * What would stop this campaign now and leaves no mark on it, because very low bids do not stop it: the limit of its month, the closed window of its schedule,
+ * the low hours of a rule, a rule that stops products that cannot be sold. null: nothing, or a stop can hold it, and its mark says so. For whoever is about to add something
  * that costs money there. No read for Sponsored Products.
  */
 export async function stopWantedWhy(c: StopSource & { id: string; marketplace?: string | null }, now = new Date()): Promise<string | null> {
   if (!noLowBidsWhy(c)) return null
   const { atMonthLimit } = await import('./money-pages/month.js')
   if (await atMonthLimit(c.marketplace ?? null, now)) return 'its market is at its month limit'
-  const { analyzeRetailReadiness } = await import('./ads-retail-readiness.service.js')
-  if ((await analyzeRetailReadiness({ campaignId: c.id })).campaigns.some((x) => x.verdict === 'pause')) return 'its products cannot be sold now'
   const [{ shouldDeliver }, { isGoalMode }, { ruleLetGo, windowsOf }, { levelActs, resolveAutonomy }] = await Promise.all([import('../../jobs/ad-dayparting.job.js'), import('../../jobs/ad-rank-defend.job.js'), import('./rule-low-hours.js'), import('./ads-autonomy.js')])
   const schedules = await prisma.adSchedule.findMany({ where: { campaignId: c.id, enabled: true }, select: { windows: true, timezone: true, defaultTargetKey: true } })
   if (schedules.some((s) => !isGoalMode(s.windows, s.defaultTargetKey) && !shouldDeliver((s.windows as Parameters<typeof shouldDeliver>[0]) ?? [], s.timezone, now))) return 'the window of its schedule is closed'
   const rules = await prisma.automationRule.findMany({ where: { domain: 'advertising', enabled: true }, select: { enabled: true, dryRun: true, autonomyLevel: true, actions: true } })
-  // Only the hours of the rule: what else it does is no stop with an hour.
-  const hours = rules.filter((r) => levelActs(resolveAutonomy(r))).map((r) => ({ enabled: true, actions: ((Array.isArray(r.actions) ? r.actions : []) as Array<Record<string, unknown>>).filter((a) => a?.type === 'dayparting_apply' && windowsOf(a).length) }))
-  return hours.some((r) => r.actions.length && ruleLetGo(r, c.id, now) == null) ? 'a rule has its low hours now' : null
+  const acting = rules.filter((r) => levelActs(resolveAutonomy(r))).map((r) => (Array.isArray(r.actions) ? r.actions : []) as Array<Record<string, unknown>>)
+  // Only the hours of a rule: what else it does is no stop with an hour.
+  if (acting.some((all) => { const actions = all.filter((a) => a?.type === 'dayparting_apply' && windowsOf(a).length); return actions.length && ruleLetGo({ enabled: true, actions }, c.id, now) == null })) return 'a rule has its low hours now'
+  // Only a rule stops for the stock. Without one there is no stop to wait for: an old look at the buy box would hold it for good.
+  if (!acting.flat().some((a) => a?.type === 'retail_guard' && (typeof a.marketplace !== 'string' || a.marketplace === c.marketplace))) return null
+  const { analyzeRetailReadiness } = await import('./ads-retail-readiness.service.js')
+  return (await analyzeRetailReadiness({ campaignId: c.id })).campaigns.some((x) => x.verdict === 'pause') ? 'its products cannot be sold now' : null
 }
 
 const ENGINE = 'automation:'

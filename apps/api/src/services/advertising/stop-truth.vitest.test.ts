@@ -161,10 +161,12 @@ describe('a mark that is gone wakes nothing up', () => {
   const harvest = () => inside(() => writeHarvest({ term: 'new one', isAsin: false, match: 'EXACT', destAdGroupId: 'bg', bidCents: 45, keywordTargetId: null, sources: [] } as never, { actor: 'automation:harvest', manual: false, reason: 'test' } as never))
   const lowNow = (more: object) => ({ type: 'dayparting_apply', timezone: 'UTC', campaignIds: ['b'], windows: [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, start: '00:00', end: '24:00', adj: 'pause' })), ...more })
   const weekRule = (more: object, action: object = {}) => inside(() => db().automationRule.create({ data: { name: 'r', domain: 'advertising', trigger: 'SCHEDULE', enabled: true, dryRun: false, autonomyLevel: 'AUTO', actions: [lowNow(action)], ...more } as never }))
+  /** Every product is sold out, and a rule may stop for it. */
+  const soldOut = (rule: object | null, action: object = {}) => { shop.soldOut = true; return rule ? weekRule(rule, { type: 'retail_guard', campaignIds: undefined, windows: undefined, ...action }) : Promise.resolve() }
   const CLOSED = { windows: [{ startHour: (HOUR + 3) % 24, endHour: (HOUR + 3) % 24 + 1 }] }
   /** What would have stopped the campaign now, and left its mark. */
   const WANTED: Record<string, [() => Promise<unknown>, RegExp]> = {
-    'its products are sold out': [async () => { shop.soldOut = true }, /cannot be sold now/], 'the window of its schedule is closed': [() => schedule(CLOSED), /window .* is closed/], 'a rule has its low hours now': [() => weekRule({}), /rule .* low hours/],
+    'its products are sold out and a rule stops for it': [() => soldOut({}), /cannot be sold now/], 'the window of its schedule is closed': [() => schedule(CLOSED), /window .* is closed/], 'a rule has its low hours now': [() => weekRule({}), /rule .* low hours/],
   }
   it.each((Object.keys(KINDS) as Kind[]).flatMap((k) => Object.keys(WANTED).map((w) => [k, w] as const)))('🔴 %s: a harvest adds nothing while %s; without that it adds its keyword, as always', async (kind, wanted) => {
     await brand(kind); const [begin, why] = WANTED[wanted]!; await begin(); expect(await harvest()).toMatchObject({ status: 'HELD', why: expect.stringMatching(why) }); expect(shop.asked).toEqual([])
@@ -173,6 +175,8 @@ describe('a mark that is gone wakes nothing up', () => {
   it.each([
     ['a schedule that is off', () => schedule({ ...CLOSED, enabled: false })], ['a schedule in its open window', () => schedule({ windows: [{ startHour: 0, endHour: 24 }] })], ['an hourly plan, which leaves these campaigns alone', () => schedule({ defaultTargetKey: 'hold' })],
     ['a rule that only asks', () => weekRule({ autonomyLevel: 'PROPOSE', dryRun: true })], ['a rule that is off', () => weekRule({ enabled: false })], ['a rule of another campaign', () => weekRule({}, { campaignIds: ['c'] })],
+    // The sign came from a rule with the stock guard: without one nothing ever stopped for the stock.
+    ['a product that cannot be sold, and nothing that stops for it,', () => soldOut(null)], ['a rule for the stock that only asks', () => soldOut({ autonomyLevel: 'PROPOSE', dryRun: true })], ['a rule for the stock of another market', () => soldOut({}, { marketplace: 'FR' })],
   ] as const)('%s holds no harvest back', async (_what, begin) => { await brand('Sponsored Brands'); await begin(); expect(await harvest()).toMatchObject({ status: 'DONE' }) })
   it('🔴 a harvest into a Brands campaign: the mark held it back at the month limit, and it still waits there; under the limit it adds its keyword, as always', async () => {
     vi.stubEnv('NEXUS_ENABLE_AMAZON_ADS_CRON', '1'); vi.stubEnv('NEXUS_BUDGET_ENFORCE_APPLY', '1'); await brand('Sponsored Brands'); const month = new Date().toISOString().slice(0, 7)
