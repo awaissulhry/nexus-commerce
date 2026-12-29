@@ -5,6 +5,7 @@ import { Input, Select } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { cooldownOptions, draftProblems, howOften, THRESHOLD_FIELDS, wholeOf, type PlaceOption, type RuleDraft } from '../model'
 import '../rules.css'
+import { roleName } from '../../../../lib/role-name/role-name'
 
 export interface RuleSentenceProps {
   readonly draft: RuleDraft
@@ -115,16 +116,16 @@ export function RuleSentence({ draft, mode, names, places = [], roles = [], held
       aria-label={t('field.recipient')}
       onChange={(event) => set({ recipientRoleId: event.target.value === '' ? null : event.target.value })}
     >
-      {draft.recipientRoleId !== null && !roles.some((role) => role.id === draft.recipientRoleId) && <option value={draft.recipientRoleId}>{names.recipient ?? '…'}</option>}
+      {draft.recipientRoleId !== null && !roles.some((role) => role.id === draft.recipientRoleId) && <option value={draft.recipientRoleId}>{names.recipient ? roleName({ name: names.recipient }, locale) : '…'}</option>}
       {roles.map((role) => (
         <option key={role.id} value={role.id}>
-          {role.name}
+          {roleName(role, locale)}
         </option>
       ))}
       <option value="">{t('recipient.none')}</option>
     </Select>
   ) : (
-    <b className="fw-rule-value">{names.recipient ?? t('recipient.none')}</b>
+    <b className="fw-rule-value">{names.recipient ? roleName({ name: names.recipient }, locale) : t('recipient.none')}</b>
   )
 
   const channelsSlot: ReactNode = editing ? (

@@ -161,6 +161,18 @@ describe('the price list PDF kept for mail (XF6:01)', () => {
     const copy = await one<Json>(`SELECT c."recordType", c."recordId", c."partyId", c."sourceFileId", c.sha256 = s.sha256 AS same FROM "StoredFile" c JOIN "StoredFile" s ON s.id = c."sourceFileId" WHERE c.id = $1`, [sent.copyId])
     expect(copy).toEqual({ recordType: 'Party', recordId: p1, partyId: p1, sourceFileId: kept.fileId, same: true })
     expect(await outbox('price_list.pdf_sent')).toEqual([expect.objectContaining({ listId, versionId: draftId, pdfVersion: 3, partyId: p1, outboundId: sent.outboundId })])
+    // They open it in their portal, and nobody else does; the kept one itself is carried to no other record.
+    const partner = (partyId: string): SessionContext => ({ audience: 'partner', tenantId: T, actorId: newId(), partyId, grants: [{ permissions: ['files.read', 'money.price'], companies: 'all', sites: 'all', parties: 'all' }] })
+    Object.assign(SESSIONS, { theirPortal: partner(p1), anotherPortal: partner(seedUuid(NS, 'party:P4')) })
+    // (Its ten seconds are over: the mail went.)
+    await admin('BEGIN')
+    await admin(`SET LOCAL session_replication_role = 'replica'`)
+    await admin(`UPDATE "Message" SET held = false WHERE $1 = ANY("attachmentFileIds")`, [sent.copyId])
+    await admin('COMMIT')
+    expect((await ok('theirPortal', 'GET', `/files/${sent.copyId}`)).file.id).toBe(sent.copyId)
+    expect((await ok('theirPortal', 'GET', `/files?recordType=Party&recordId=${p1}`)).files.map((file: Json) => file.id)).toContain(sent.copyId)
+    await no('anotherPortal', 'GET', `/files/${sent.copyId}`, undefined, 404)
+    expect((await no('owner', 'POST', `/files/${kept.fileId}/use-on`, { recordType: 'Party', recordId: seedUuid(NS, 'party:P4') }, 409)).issues[0].path).toBe('refusal/MONEY_PAPER')
   })
 
   it('a kept PDF opens to who sees its list on the page; its conversation and its history only to who has every customer', async () => {

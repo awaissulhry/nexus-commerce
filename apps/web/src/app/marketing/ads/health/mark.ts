@@ -13,6 +13,6 @@ export function markOf(o: readonly Outcome[]): 'fixed' | 'open' | null {
 }
 
 export const ALERT_ICON: Readonly<Record<AdsTodayTrouble, LucideIcon>> = {
-  no_sale: MousePointerClick, too_expensive: CircleAlert, spend_jump: TrendingUp, sales_drop: TrendingDown, month_budget: HandCoins, out_of_budget: CalendarClock, sold_out: PackageX, buy_box: Store, old_stock: PackageX, still_low: TrendingDown,
+  no_sale: MousePointerClick, too_expensive: CircleAlert, spend_jump: TrendingUp, sales_drop: TrendingDown, month_budget: HandCoins, month_goes_on: HandCoins, out_of_budget: CalendarClock, sold_out: PackageX, buy_box: Store, old_stock: PackageX, still_low: TrendingDown,
   ebay_over_limit: TrendingUp, ebay_over_earn: CircleAlert, ebay_fees_jump: TrendingUp, ebay_clicks_fell: MousePointerClick, ebay_ended: CircleOff, changed_there: Store, not_compared: CircleAlert,
 }

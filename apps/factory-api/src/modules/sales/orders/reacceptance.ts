@@ -18,6 +18,7 @@ import { pricesIn } from '../order-price/shown'
 import { diffView } from './amend'
 import { priceYesOpen } from '../orders-depth/approval'
 import { withdrawPriceQuestions } from './ask-revised'
+import { reasonFor } from '../../../platform/audit/money-changes'
 import { askedForWords, reasonForCustomer } from '@nexus/factory-domain/sales/amendments/reasons' // B-OL-004
 import { acceptedAndNow, asksItself } from '@nexus/factory-domain/sales/amendments/waiting' // s2-lines-tabs
 import { ASKED_FOR_ACTION, namedByAsk, openRevisedAsks, waitingChangesOf, type ChangeRow } from './waiting-changes'
@@ -156,11 +157,12 @@ export const REACCEPTANCE_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>(
     // Nor is the reason typed on a change that asked it for nothing (a split, fewer pieces): an office remark, shown only because an older
     // change still waits.
     const typed = [...new Set(standing.filter((change) => asksItself(change, waiting)).map((change) => reasonForCustomer(change.reason)).filter((reason) => reason !== ''))].join(' · ')
+    const ofMoney = standing.some((change) => reasonFor(change, false).reasonHeld)
     return {
       facts: [
         { label: words(locale, 'Ordine', 'Order'), value: row.order.number, ownOrder: true }, // owr-s3-asks: "Your order 12"
         { label: words(locale, 'Versione', 'Version'), value: String(row.revision) },
-        ...(typed === '' ? [] : [{ label: words(locale, 'Perché è cambiato', 'Why it changed'), value: typed }]),
+        ...(typed === '' ? [] : [{ label: words(locale, 'Perché è cambiato', 'Why it changed'), value: typed, ...(ofMoney ? { typed: true } : {}) }]),
         { label: words(locale, 'Attenzione', 'Please note'), value: words(locale, "La vostra accettazione precedente decade se cambia il valore netto dell'ordine.", 'Your earlier acceptance ends if the net value changes.') },
       ],
       // B-W2b-309 (SAL-219, SAL-221): the price of a change after production started, and the extra deposit it asks (owr-s3-asks: apart).
@@ -169,6 +171,7 @@ export const REACCEPTANCE_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>(
         orderNumber: row.order.number,
         revision: row.revision,
         reason: typed, // B-OL-004: '' — no reason given
+        reasonOfMoney: ofMoney,
         currency: row.order.currency,
         vatLater: ends.now.header.taxMode === null,
         diff: diffView(diff),

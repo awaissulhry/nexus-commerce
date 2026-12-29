@@ -5,12 +5,13 @@ import Link from 'next/link'
 import { ArrowLeft, Bell, Eye, EyeOff, Home, Languages, LogOut, Mail, Monitor, Moon, Search, Sun, UserRound, X } from 'lucide-react'
 import { Banner, DetailPopover, Menu, SearchTrigger, Tabs, type MenuItemDef, type TabLinkComponent } from '@nexus/ui/components'
 import { BottomBar } from '@nexus/ui/components/BottomBar/index'
-import { DetailHeader, WorkspaceSubheader, type WorkspaceSubheaderProps } from '@nexus/ui/patterns'
+import { DetailHeader, PHONE_TOUCH_CLASS, PhoneTouchProvider, WorkspaceSubheader, type WorkspaceSubheaderProps } from '@nexus/ui/patterns'
 import { AppRail, areaSubNavGroups, findAreaNavPlace, type AreaNav, type AreaNavArea, type AreaNavItem, type RailLinkProps } from '@nexus/ui/patterns/shell/index'
 import '@nexus/ui/patterns/shell/app-rail.css'
 import { Button, ToolbarButton, TooltipPortalProvider } from '@nexus/ui/primitives'
 import { useScopedT, useT } from '../../../lib/i18n/provider'
 import { companyPrefix } from '../../../lib/session/session'
+import { useHeadLine } from '../../../lib/head-line/head-line'
 import { useHeadRoom } from '../../../lib/head-room/head-room'
 import { useTheme } from '../../../lib/theme/use-theme'
 import { useMoneyHidden } from '../../../lib/money-privacy/use-money-hidden' // N18: the eye
@@ -33,6 +34,7 @@ import { areaDoorOf, placeTabs, shortHeadOf, shortMenuOf, shortSubKey } from '..
 import { navRowDoorOf } from '../use-nav-counts' // FR-12 (R2 #20): the Incoming row opens its "to answer" rows
 import '../office-shell.css'
 import '../../../lib/band/band-row.css' // N17: the header row of both doors
+import '../../../lib/head-line/head-line.css'
 import '../../../lib/people-picture/person-tone.css' // owr-b-62: the person's own colour
 import { useDoorMark } from '../../../lib/door-mark/DoorMark'
 import { personToneClass, personToneOf } from '../../../lib/people-picture/model'
@@ -254,6 +256,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   const topBar = useRef<HTMLElement>(null)
   const body = useRef<HTMLDivElement>(null)
   useHeadRoom(body, '.fw-office-page', '.fw-office-subheader', model.path)
+  useHeadLine(body, '.fw-office-page', '.fw-office-subheader', '.fw-rcf-dband, .back', model.path)
   const [chrome, setChrome] = useState<WorkspaceSubheaderProps['chrome']>()
 
   const prefix = companyPrefix(model.switcher.company)
@@ -403,7 +406,8 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
 
   if (frame === 'window') {
     return (
-      <div className={`fw-office fw-window ${personToneClass(model.user.displayName)}`}>
+      <PhoneTouchProvider value>
+      <div className={`fw-office fw-window ${PHONE_TOUCH_CLASS} ${personToneClass(model.user.displayName)}`}>
         {/* owr-b-12 (12.5 B-1): the skip link in the reader's language (the root layout's, in the request's, is hidden while the office shows). */}
         <a href="#main-content" className="fw-skip">
           {t('a11y.skipToContent')}
@@ -434,6 +438,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
           </TooltipPortalProvider>
         </main>
       </div>
+      </PhoneTouchProvider>
     )
   }
 
@@ -482,8 +487,10 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   // ---- end owr-b-3
 
   return (
+    // A finger needs 44 px: on a phone every control of the office has them, also in the windows, menus and sheets over it (they read the provider).
+    <PhoneTouchProvider value>
     <OfficeChatPanelHost prefix={prefix}>
-    <div className={`fw-office ${personToneClass(model.user.displayName)}`}>
+    <div className={`fw-office ${PHONE_TOUCH_CLASS} ${personToneClass(model.user.displayName)}`}>
       {/* owr-b-12 (12.5 B-1; as the portal's owb-po-lm6): the skip link in the READER's language — the root layout's is drawn by the server in
           the request's language ("Vai al contenuto" on an English page); it is hidden while the office is shown (office-shell.css). */}
       <a href="#main-content" className="fw-skip">
@@ -693,5 +700,6 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
       )}
     </div>
     </OfficeChatPanelHost>
+    </PhoneTouchProvider>
   )
 }

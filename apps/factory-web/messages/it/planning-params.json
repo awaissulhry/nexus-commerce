@@ -354,7 +354,7 @@
       "label": "Efficienza effettiva di {lane}, ultime 4 settimane",
       "empty": "Niente dichiarato",
       "none": "Non calcolata per un centro di lavoro",
-      "last": "Ultima settimana {pct} %",
+      "last": "Ultima settimana {pct} %",
       "lastNone": "Ultima settimana: niente disponibile"
     },
     "efficiency": {

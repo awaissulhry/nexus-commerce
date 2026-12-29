@@ -4,6 +4,7 @@ import { PROMISE_REASON_CODES as CUSTOMER_REASON_CODES, PROMISE_REASON_WORDS as 
 import { Dec, type Decimal } from '../../tax/decimal'
 import type { Bridge, PromiseProblem } from './ctp'
 import { sizeShown } from '../../product/sizes/shown'
+import { dayWords as dayIn } from '../../sales/change-requests/rules'
 
 /**
  * Promise dates (B-W2b-301; PLN-168, PLN-169, PLN-171, PLN-179), pure: where a size's material comes from and when, the
@@ -214,6 +215,12 @@ export function sizeGroupsOf(sizes: readonly SizeDate[], sizeOrder: readonly str
 export const groupsWords = (groups: readonly SizeGroup[]): string => groups.map((group) => group.words).join(', ')
 
 // ---- one size's answer -------------------------------------------------------------------------------------------------
+
+/** Why a size gets no promise for a day, where no valid certificate covers it then: in both languages, for the page (the gate's own words name the certificate, in English). */
+export const notCertifiedWords = (size: string, day: BusinessDate): { readonly en: string; readonly it: string } => ({
+  en: `Size ${sizeShown(size)} can not be promised for ${dayIn(day, 'en')}: no valid certificate covers it on that day.`,
+  it: `La taglia ${sizeShown(size)} non si può promettere per il ${dayIn(day, 'it')}: quel giorno nessun certificato valido la copre.`,
+})
 
 /** SHIPPED: an order line's size with nothing left to ship (only an order line's view says it). */
 export const SIZE_STATES = ['FROM_STOCK', 'MAKE', 'STOCK_AND_MAKE', 'NOT_CERTIFIED', 'NO_DATE', 'SHIPPED'] as const

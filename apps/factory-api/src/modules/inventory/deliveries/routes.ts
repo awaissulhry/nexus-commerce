@@ -22,5 +22,8 @@ export default defineRoutes('inventory.deliveries', manifest, async (app) => {
   app.post('/inventory/deliveries/:receiptId/back', { schema: backContract }, async (request) => takeBackDelivery(request, request.params.receiptId, request.body, idempotencyKeyFrom(request)))
   app.get('/inventory/deliveries/from-customer', { schema: customerWindowContract }, async (request) => customerWindow(request, request.query))
   app.get('/inventory/deliveries/without-order', { schema: withoutOrderWindowContract }, async (request) => withoutOrderWindow(request, request.query))
-  app.post('/inventory/deliveries/without-order', { schema: withoutOrderContract }, async (request, reply) => reply.code(201).send(await takeInWithoutOrder(request, request.body, idempotencyKeyFrom(request))))
+  app.post('/inventory/deliveries/without-order', { schema: withoutOrderContract }, async (request, reply) => {
+    const done = await takeInWithoutOrder(request, request.body, idempotencyKeyFrom(request))
+    return reply.code(201).send({ ...done, tags: await printTagsOf(request, { id: done.receipt.id, hides: done.hides }) })
+  })
 })

@@ -454,6 +454,7 @@
     "someone": "il sistema",
     "notFound": "Questa modifica dell'ordine di lavoro non c'è più.",
     "why": "Perché: {reason}",
+    "whyHeld": "Perché: questa modifica riguarda i soldi. Lo legge chi vede i prezzi.",
     "readAgain": "Rileggi",
     "lastError": "L'ultimo tentativo è stato rifiutato: {words}",
     "decided": "Decisa: {status} da {who}, {at}",

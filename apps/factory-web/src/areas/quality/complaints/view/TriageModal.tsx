@@ -13,6 +13,7 @@ import { useLocale } from '../../../../lib/i18n/provider'
 import { COMPLAINT_CATEGORIES, COMPLAINT_SEVERITIES, type Complaint, type ComplaintCategory, type ComplaintSeverity } from '../api'
 import { dayAt, evidenceHref, garmentWords, recordHref, triageProblems, type TriageField } from '../model'
 import type { TriageActions, TriageModel } from '../view-model'
+import { Unread } from '../../../_shared/Unread'
 import { CategoryTag, InstantText, say, StatusPill, useWords } from './parts'
 import { Kbd } from '../../../../lib/keys/keys'
 
@@ -122,7 +123,7 @@ export function TriageModal({ model, prefix, actions }: { model: TriageModel; pr
                 {t('triage.words')}
               </h3>
               <p className="fw-cmp-words">{complaint.description}</p>
-              <TriagePhotos model={model} />
+              <TriagePhotos model={model} onRetry={actions?.onPhotosRetry} />
               <h3 className="fw-cmp-h3">{t('triage.facts')}</h3>
               <KeyValue
                 dense
@@ -158,8 +159,9 @@ function garmentHint(complaint: Complaint, t: ReturnType<typeof useWords>, local
   return t('garment.found', { day: formatDate(dayAt(garment.madeOn), { locale }), workOrder: garment.workOrderNumber ?? '—', batch: garment.batchNumber ?? '—' })
 }
 
-function TriagePhotos({ model }: { model: TriageModel }) {
+function TriagePhotos({ model, onRetry }: { model: TriageModel; onRetry?: (() => void) | undefined }) {
   const t = useWords()
+  if (model.photosUnread) return <Unread title={t('photos.listUnread')} onRetry={onRetry} />
   if (model.photos.length === 0) return <p className="fw-q-hint">{t('photos.none')}</p>
   return (
     <div className="fw-cmp-photos" role="list" aria-label={t('photos.label', { count: model.photos.length })}>

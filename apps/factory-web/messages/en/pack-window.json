@@ -154,6 +154,7 @@
     "packed": "{number} is packed. The warehouse makes the delivery note.",
     "left": "{number} left. The customer hears it in 10 seconds.",
     "labelFile": "The courier's label did not come: add it again.",
+    "labelUnreadable": "The courier's label cannot be read: ask for a new one, or save it again as a PDF, and add it.",
     "some": "Only {done} of {all} are made.",
     "undone": "{number} is open again. Its number stays as “annulled”.",
     "draft": "Saved. It waits under To send.",

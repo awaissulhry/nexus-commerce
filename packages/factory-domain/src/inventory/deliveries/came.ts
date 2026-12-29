@@ -53,9 +53,9 @@ export function goodAndBad(came: string, bad: string | null): { readonly good: s
  * "Only the sum": so many hides of so much together, nobody measured each. Every hide gets the same share, the last one the rest, so the
  * sum is right to the last figure; each hide is measured when it is used. Null: not a sum of at least that many smallest parts.
  */
-export function sharesOf(sum: string, hides: number): string[] | null {
+export function sharesOf(sum: string, hides: number, most: number = DELIVERY_LIMITS.hides): string[] | null {
   const all = parseDecimal(sum)
-  if (all === null || !Number.isInteger(hides) || hides < 1 || hides > DELIVERY_LIMITS.hides) return null
+  if (all === null || !Number.isInteger(hides) || hides < 1 || hides > most) return null
   const share = all.dividedBy(hides).toDecimalPlaces(2, Dec.ROUND_DOWN)
   if (!share.gt(0)) return null
   return Array.from({ length: hides }, (_, index) => (index < hides - 1 ? share : all.minus(share.times(hides - 1))).toFixed(QUANTITY_SCALE))

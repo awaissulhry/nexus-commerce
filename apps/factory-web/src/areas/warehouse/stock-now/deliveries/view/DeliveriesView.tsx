@@ -310,6 +310,7 @@ function CameRows({ title, rows, model, onAction }: { readonly title: string; re
   const t = useStockWords()
   const locale = useLocale()
   const things = useThings()
+  const mayPrice = ['purchasing.manage', 'purchasing.send'].every((right) => model.permissions.includes(right))
   if (rows.length === 0) return null
   return (
     <tbody>
@@ -320,6 +321,7 @@ function CameRows({ title, rows, model, onAction }: { readonly title: string; re
         const waits = row.state === 'NO_ORDER' || row.state === 'WAITS_YES'
         const acts: MenuItemDef[] = [
           { id: 'open', label: t('deliveries.openPaper'), href: record },
+          ...(!waits && row.first.some((thing) => thing.hides) ? [{ id: 'tags', label: t('deliveries.tags'), href: `${record}/tags` }] : []),
           ...(row.state === 'IN_STOCK' || row.state === 'WAITS_CHECK' ? [{ id: 'bad', label: t('deliveries.somethingBad'), href: `${record}?tab=discrepancies` }] : []),
           ...(row.mayTakeBack && row.state !== 'IN_STOCK' && !waits ? [{ id: 'back', label: t('deliveries.takeBack'), onSelect: () => onAction({ type: 'takeBack', row }) }] : []),
         ]
@@ -342,6 +344,7 @@ function CameRows({ title, rows, model, onAction }: { readonly title: string; re
             </td>
             <td data-label={t('deliveries.col.state')}>
               <Tag tone={STATE_TONE[row.state]}>{row.state === 'NOT_GOOD' ? t('deliveries.notGood', { count: row.notGood }) : t(`deliveries.state.${row.state}`)}</Tag>
+              {row.asksWorth ? <span className="fw-bn-hint">{mayPrice ? <Link href={`${model.prefix}/purchasing/orders?came=${row.receiptId}`}>{t('deliveries.noWorth')}</Link> : t('deliveries.noWorth')}</span> : null}
             </td>
             <td className="fw-bn-end">
               {row.state === 'NOT_GOOD' && bad ? (

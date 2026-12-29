@@ -43,6 +43,9 @@ describe('SplitPane', () => {
     const part = readFileSync(new URL('./SplitPane.tsx', import.meta.url), 'utf8')
     expect(part).toContain("pane.scrollIntoView({ block: 'start' })")
     expect(part).toContain('was.roller.scrollTop = was.top')
+    // The keyboard goes with the eye, and back.
+    expect(part).toContain('pane.focus({ preventScroll: true })')
+    expect(part).toContain('was.from.focus({ preventScroll: true })')
     // Beside each other nothing moves, nor for a record that opened by itself.
     expect(part).toMatch(/performance\.now\(\) - was\.at > PRESS_MS \|\| getComputedStyle\(list\)\.display !== 'none'/)
   })

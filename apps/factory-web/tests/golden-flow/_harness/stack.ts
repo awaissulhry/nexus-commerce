@@ -201,7 +201,12 @@ const WAITED_ANSWER_HANDLERS = [heldAnswerHandler(), tellReversalHandler()]
 // `sales.orderChangeNotes` (W2B_SA52_HANDLERS). line-design walks it: a new design after the print reaches the floor.
 const { orderChangeNotesHandler } = await imp<typeof import('../../../../factory-api/src/modules/sales/orders/change-notes')>('modules/sales/orders/change-notes.ts')
 const CHANGE_NOTE_HANDLERS = [orderChangeNotesHandler()]
-const workers = startEventWorkers({ kit, handlers: [...handlers(), ...THREADS_HANDLERS, /* PT fx3 */ ...PRODUCTION_TAB_HANDLERS, /* F-OC T.2 */ ...CHANGES_TAB_HANDLERS, ...WAITED_ANSWER_HANDLERS, ...CHANGE_NOTE_HANDLERS], database, live: queueRedis, log: workerLog, handlerBackoffMs: 300 })
+// A price that is written after the goods: when its Undo is over its order goes, as received, and what waited is valued (W2B_305_HANDLERS there).
+const { orderGoesHandler } = await imp<typeof import('../../../../factory-api/src/modules/purchasing/order-now/going')>('modules/purchasing/order-now/going.ts')
+const { pricesGoHandler } = await imp<typeof import('../../../../factory-api/src/modules/purchasing/price-after/write')>('modules/purchasing/price-after/write.ts')
+const { goodsValueHandler } = await imp<typeof import('../../../../factory-api/src/modules/purchasing/price-after/value')>('modules/purchasing/price-after/value.ts')
+const PRICE_AFTER_HANDLERS = [orderGoesHandler(), pricesGoHandler(), goodsValueHandler()]
+const workers = startEventWorkers({ kit, handlers: [...handlers(), ...THREADS_HANDLERS, /* PT fx3 */ ...PRODUCTION_TAB_HANDLERS, /* F-OC T.2 */ ...CHANGES_TAB_HANDLERS, ...WAITED_ANSWER_HANDLERS, ...CHANGE_NOTE_HANDLERS, ...PRICE_AFTER_HANDLERS], database, live: queueRedis, log: workerLog, handlerBackoffMs: 300 })
 
 // ---- control ---------------------------------------------------------------------------------------------------------------
 interface Person {

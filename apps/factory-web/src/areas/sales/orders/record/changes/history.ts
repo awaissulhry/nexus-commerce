@@ -33,7 +33,8 @@ export interface RevisionFacts {
   readonly revision: number
   readonly at: string
   readonly by: string | null
-  readonly reason: string
+  /** Null: typed about money, and not for this person. */
+  readonly reason: string | null
   readonly reasonCode: 'AUTOMATIC' | 'REQUEST' | 'PUT_BACK' | null
   /** fx6 (walk 6): what changed, line by line (the diff's own lines) and the order's own fields (the amendments read's; none from
    * the changes read, which names lines only). */

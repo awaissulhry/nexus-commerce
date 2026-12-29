@@ -40,7 +40,7 @@ import { WhatsAppMark } from './WhatsAppMark'
  * height: the page scrolls), a box on each row, the strip Customer · Contact · Address · Orders, the pinned first column "Name · kind ·
  * talk" (the letters picture as the door to the customer, the name typed, the kind, the three talk links — or "Bring back" in the
  * archive), typed cells that save themselves, the first row "Type a name to add a customer", the delivery address (or "+ Address": the
- * customer's People & addresses), its first order (picture + #n) and "+n". Widths 43 + 366 / 115 / 149 / 160 / 147 / 106 = 1086 px:
+ * customer's People & addresses), its first order (picture + #n) and "+n". Widths 43 + 412 / 130 / 149 / 172 / 147 / 106 = 1159 px:
  * no sideways scroll at 1440 with the menu open. No fetch: the page answers every typed cell.
  *
  * owr-s3-8 (look C-1, C-3, C-19, the design's words "A wider window gives each column more room"): the columns after the pinned first
@@ -67,7 +67,7 @@ export interface CustomersContext {
 type Row = { readonly key: string; readonly kind: 'N' } | { readonly key: string; readonly kind: 'E' } | { readonly key: string; readonly kind: 'P'; readonly customer: BookCustomer }
 type Params = ICellRendererParams<Row, unknown, CustomersContext>
 
-/** The design's widths (round 37): 366 · 115 · 149 · 160 · 147 · 106, after the box (43). */
+/** The widths after the box (43): the design's, with more for the name, the contact and the mail, so that Italian words and long names stand whole. */
 export const CUSTOMER_WIDTHS = Object.freeze({ identity: 412, contact: 130, phone: 149, email: 172, address: 147, orders: 106 })
 
 export interface CustomersGridProps {

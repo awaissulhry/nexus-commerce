@@ -11,7 +11,7 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
 import { useValidityWords } from '../../../_shared/validity/ValidityBar'
 import type { Actions, Board, Expiries, Feed } from '../../api'
-import { boardAsked, marketName, TILE_KEYS, tileNumber, type StatusAddress } from '../../model'
+import { boardAsked, inOwn, marketName, reasonOf, TILE_KEYS, tileNumber, type StatusAddress } from '../../model'
 import { cellOfLine, cellWord, lineHead, monthLabel } from '../../view/Panels'
 import { usePrintedWhen } from '../../../../../lib/session/printed-when'
 import { sized } from '../../../../../lib/size'
@@ -120,7 +120,7 @@ function Print({ model }: { model: StatusPrintModel }) {
                 widths={['16%', undefined, '20%']}
                 rows={actions!.lines.map((line) => {
                   const cell = cellOfLine(board, line)
-                  const sentence = cell?.first?.code === line.requirementCode ? `${line.requirementCode} · ${cell.first.message}` : line.requirementCode
+                  const sentence = cell?.first?.code === line.requirementCode ? `${line.requirementCode} · ${inOwn(cell.first.said.message, locale)}` : line.requirementCode
                   return { id: `${line.styleId}|${line.marketCode}`, cells: [t(`severity.${line.severity}`), `${lineHead(t, line, cell, marketName(line.marketCode, markets, locale))}: ${sentence}`, t(`who.${line.who}`)] }
                 })}
               />
@@ -162,7 +162,7 @@ function Print({ model }: { model: StatusPrintModel }) {
                     formatDateTime(event.at, { locale }),
                     `${t(`gate.${event.gate}`)} · ${event.subject.number ?? '—'}${event.site?.code ? ` · ${event.site.code}` : ''}`,
                     [event.style?.code, event.colourway, sized(event.size), event.marketCode].filter(Boolean).join(' · ') || '—',
-                    `${event.requirement.code} · ${event.reason}`,
+                    `${event.requirement.code} · ${event.outcome === 'OVERRIDDEN' ? event.reason : reasonOf(event, locale)}`,
                     t(`feed.state.${event.state}`),
                   ],
                 }))}

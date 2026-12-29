@@ -1,4 +1,5 @@
 {
+  "repairUnread": "Non è stato possibile leggere se qui si può chiedere una riparazione. Il resto funziona. Riprovate.",
   "title": "Segnala un problema — {record}",
   "record": {
     "Shipment": "spedizione {label}",

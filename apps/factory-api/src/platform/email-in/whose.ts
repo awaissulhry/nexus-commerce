@@ -1,7 +1,9 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { EMAIL_TRIAGE } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { DomainError } from '@nexus/factory-domain/core/errors'
-import { can } from '@nexus/factory-domain/core/permissions'
+import { isUuid } from '@nexus/factory-domain/core/ids'
+import { can, type Actor } from '@nexus/factory-domain/core/permissions'
+import { SALES_INQUIRIES_VIEW } from '@nexus/factory-domain/sales/inquiries/permissions'
 import type { CommandTx } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
 
@@ -32,6 +34,18 @@ export const readsMailOf = (context: OfficeContext, companyId: string | null, pa
 export async function closedMails(client: Reader, context: OfficeContext, mails: readonly { readonly id: string; readonly companyId: string | null }[]): Promise<Set<string>> {
   const parties = await partiesOfMails(client, mails.map((mail) => mail.id))
   return new Set(mails.filter((mail) => !readsMailOf(context, mail.companyId, parties.get(mail.id) ?? null)).map((mail) => mail.id))
+}
+
+/**
+ * Whether this person opens the files of a mail: who reads its text (they sort mail and look after its customer), or who reads the request that was made
+ * from it, for a request shows its mail's files and keeps none of its own. A mail nobody finds any more: who sorts the company's mail.
+ */
+export async function opensMailFiles(client: Reader, actor: Actor, mail: { readonly recordId: string; readonly companyId?: string | null }): Promise<boolean> {
+  const row = isUuid(mail.recordId) ? await client.inboundEmail.findUnique({ where: { id: mail.recordId }, select: { companyId: true } }) : null
+  const partyId = row ? ((await partiesOfMails(client, [mail.recordId])).get(mail.recordId) ?? null) : null
+  if (can(actor, EMAIL_TRIAGE, { companyId: row ? row.companyId : (mail.companyId ?? null), partyId })) return true
+  const made = row ? await client.inquiry.findMany({ where: { sourceEmailId: mail.recordId }, select: { companyId: true, partyId: true } }) : []
+  return made.some((request) => can(actor, SALES_INQUIRIES_VIEW, { companyId: request.companyId, partyId: request.partyId }))
 }
 
 export const CLOSED_MAIL_WORDS = Object.freeze({

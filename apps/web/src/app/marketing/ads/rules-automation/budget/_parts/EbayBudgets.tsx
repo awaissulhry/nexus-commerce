@@ -8,6 +8,7 @@ import { Button } from '@/design-system/primitives'
 import { AdsLink, ChannelMark, marketName, type Where } from '../../../_frame'
 import { Card } from '../../../_parts/Card'
 import { ebayMarket } from '../../../_shared/ebayMarket'
+import { newInMonth } from '../../../_shared/ebayMonth'
 import { budgetFault, euro, euro0, many, oneCurrency, pct } from '../../../_parts/money/format'
 import { EditNum, useLeave } from '../../../_parts/money/parts'
 import { Review, type Results } from '../../../_parts/money/Review'
@@ -28,7 +29,7 @@ export function EbayBudgets({ where, held }: { where: Where; held: string | null
   const today = new Date(), month = `${iso(today).slice(0, 8)}01`, yesterday = iso(new Date(today.getTime() - 86_400_000))
   // The curve of the month is asked for the chosen markets only, as eBay names them; every market needs no list.
   const some = where.choice.markets !== null || where.choice.places !== null, marketplaces = some ? where.places.filter((p) => p.channel.toUpperCase() === 'EBAY' && p.market).map((p) => `EBAY_${p.market === 'UK' ? 'GB' : p.market}`) : []
-  const read = useRead<Rows>(`${EBAY}campaigns?preset=last30`, { every: 300_000 }), day = useRead<Rows>(`${EBAY}campaigns?startDate=${yesterday}&endDate=${yesterday}`), trend = useRead<{ currency: string | null; points: Array<{ date: string; adFeesCents: number | null }> }>(`${EBAY}trend?startDate=${month}&endDate=${iso(today)}${marketplaces.length ? `&marketplace=${marketplaces.join(',')}` : ''}`), state = useRead<{ ceilings: Array<{ marketplace: string; currency: string; mtdCents: number; capCents: number }> }>(`${EBAY}automation/state`)
+  const read = useRead<Rows>(`${EBAY}campaigns?preset=last30`, { every: 300_000 }), day = useRead<Rows>(`${EBAY}campaigns?startDate=${yesterday}&endDate=${yesterday}`), trend = useRead<{ currency: string | null; points: Array<{ date: string; adFeesCents: number | null }> }>(`${EBAY}trend?startDate=${month}&endDate=${iso(today)}${marketplaces.length ? `&marketplace=${marketplaces.join(',')}` : ''}`), state = useRead<{ ceilings: Array<{ marketplace: string; currency: string; mtdCents: number; newCents?: number; capCents: number }> }>(`${EBAY}automation/state`)
   const [v, setV] = useState<Record<string, number | null>>({}), [look, setLook] = useState(false)
   const has = (m: string) => where.has('ebay', ebayMarket(m)), rows = (read.data?.campaigns ?? []).filter((r) => isPool(r) && !isOver(r) && has(r.marketplace)), sent = (day.data?.campaigns ?? []).some((r) => r.metrics.adFeesCents), used = new Map((day.data?.campaigns ?? []).map((r) => [r.id, sent ? r.metrics.adFeesCents ?? null : null]))
   const changes = rows.filter((r) => r.id in v && v[r.id] !== r.dailyBudgetCents), wrong = changes.map((r) => fault(v[r.id])).find(Boolean) ?? null, left = (r: Row) => Math.max(0, A_DAY - r.budgetUpdatesToday), leave = useLeave(changes.length), limits = (state.data?.ceilings ?? []).filter((c) => has(c.marketplace))
@@ -58,7 +59,7 @@ function EbayReview({ rows, onSent, onClose }: { rows: ReadonlyArray<{ r: Row; n
 }
 
 /** `open`: chosen markets without a limit. Then no limit holds for the sum, and none is drawn. */
-function Month({ trend, error, again, limits, open }: { trend: { currency: string | null; points: Array<{ date: string; adFeesCents?: number | null }> } | null; error: string | null; again: () => void; limits: ReadonlyArray<{ marketplace: string; currency: string; mtdCents?: number; capCents?: number }>; open: number }) {
+function Month({ trend, error, again, limits, open }: { trend: { currency: string | null; points: Array<{ date: string; adFeesCents?: number | null }> } | null; error: string | null; again: () => void; limits: ReadonlyArray<{ marketplace: string; currency: string; mtdCents?: number; newCents?: number; capCents?: number }>; open: number }) {
   const now = new Date(), days = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate(), today = now.getUTCDate(), done = Math.min(today, Math.max(0, ...(trend?.points ?? []).filter((p) => p.adFeesCents).map((p) => Number(p.date.slice(8)))) || today), money = trend ? trend.currency : null, cap = limits.length && !open && money && oneCurrency(limits) === money ? whole(limits, (l) => l.capCents) : null
   // The server leaves the amounts out for a person who may not see money: no curve of zeros then.
   const hidden = [...(trend?.points ?? []).map((p) => p.adFeesCents), ...limits.map((l) => l.capCents)].some((v) => v === undefined)
@@ -67,7 +68,7 @@ function Month({ trend, error, again, limits, open }: { trend: { currency: strin
     const real = Array.from({ length: done }, (_, i) => (sum += by.get(i + 1) ?? 0)), pace = done === today && done > 1 ? real[done - 2]! / (done - 1) : (real[done - 1] ?? 0) / Math.max(1, done)
     return Array.from({ length: days }, (_, i) => ({ day: i + 1, actual: i < done ? real[i]! : null, expected: cap ? (cap / days) * (i + 1) : pace * (i + 1), forecast: i + 1 >= done ? Math.round(sum + pace * (i + 1 - done)) : null }))
   }, [trend, cap, days, done, today])
-  const spent = cap ? whole(limits, (l) => l.mtdCents) : data[done - 1]?.actual ?? 0
+  const spent = cap ? whole(limits, (l) => l.mtdCents) : data[done - 1]?.actual ?? 0, rose = newInMonth(limits, (m) => limits.find((l) => l.marketplace === m)!.currency)
   return (
     <Card title="All eBay ads this month" sub={!trend ? 'Reading' : hidden ? `${NEEDS_MONEY}.` : !money ? 'Two kinds of money: pick one market to see the sum.' : cap ? `${euro0(spent, money)} of ${euro0(cap, money)} spent. At the limit only Nexus stops, the ads go on.` : `${euro0(spent, money)} spent. ${limits.length ? `${many(open, 'market has', 'markets have')} no limit, so there is none for the sum.` : 'There is no limit for this month.'}`} right={<Button size="sm" asChild><AdsLink href="/marketing/ads/budget-manager">{limits.length ? 'Change the limits' : 'Set a limit'}</AdsLink></Button>}>
       {error && !trend ? <NotRead what="The spend of this month" onRetry={again} /> : trend && money && !hidden ? <BurnDownChart data={data} capValue={cap} capLabel={cap ? `Limit ${euro0(cap, money)}` : undefined} format={(x) => euro0(x, money)} height={230} todayDay={today} />
@@ -75,6 +76,7 @@ function Month({ trend, error, again, limits, open }: { trend: { currency: strin
           <Table label="This month, each market" density="roomy" columns={['Market', 'Spent', 'Limit']} align={[undefined, 'right', 'right']} rows={limits.map((l) => ({ id: l.marketplace, cells: [marketName(ebayMarket(l.marketplace)), euro0(l.mtdCents!, l.currency), euro0(l.capCents!, l.currency)] }))} />
           <p className="ads-sub">At the limit only Nexus stops, the ads go on.{open > 0 && ` ${many(open, 'market has', 'markets have')} no limit: what it spends is in the list of campaigns of the Ad Manager.`}</p>
         </> : null}
+      {rose && <p className="ads-sub">{rose}</p>}
     </Card>
   )
 }

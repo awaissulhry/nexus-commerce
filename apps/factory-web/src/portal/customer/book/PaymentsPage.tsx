@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Banknote, Check, Download, Hourglass, Mail, Users } from 'lucide-react'
 import { PORTAL_PAYMENTS_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
@@ -233,7 +233,9 @@ export function PaymentsPage() {
                   <Icon size={18} />
                 </span>
                 <span className="fw-book-kbody">
-                  <span className="fw-book-kn">{value}</span>
+                  <span className="fw-book-kn" style={{ '--fw-bk-chars': value.length } as CSSProperties}>
+                    {value}
+                  </span>
                   <span className="fw-book-kl">{label}</span>
                 </span>
               </div>

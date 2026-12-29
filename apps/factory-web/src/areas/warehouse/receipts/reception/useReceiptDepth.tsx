@@ -1,14 +1,17 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import type { MenuItemDef } from '@nexus/ui/components'
+import { useToast, type MenuItemDef } from '@nexus/ui/components'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
+import { useT } from '../../../../lib/i18n/provider'
+import { useUndo } from '../../../../lib/undo/use-undo'
+import { takeBack } from '../../stock-now/deliveries/api'
 import { readProblem, writeProblem, type Phrase } from '../../../_shared/buying/model'
 import type { Receipt } from '../api'
-import { askBuyer, getReport, getUnplanned, nameOrder, reserveFromReport, sendBack, sendReport, type Unplanned } from './api'
-import { mayBeUnplanned } from './model'
-import { defaultChoice, namingBody, namingFor, reportProblem, reserveBody, serveRows, suggestedOrder, waitingProblem } from './model'
+import { askBuyer, getReport, getUnplanned, keepIt, nameOrder, reserveFromReport, sendBack, sendReport, type Unplanned } from './api'
+import { keepBody, mayBeUnplanned } from './model'
+import { defaultChoice, NAMESPACE, namingBody, namingFor, reportProblem, reserveBody, serveRows, suggestedOrder, waitingProblem } from './model'
 import { ReceptionDialog, type ReceptionDialogModel } from './view/ReceptionDialog'
 import { WaitingBanner, WaitingDialogs, type WaitingDialog } from './view/WaitingPanel'
 
@@ -39,6 +42,9 @@ export interface ReceiptDepthInput {
 const EMPTY_REPORT: Omit<ReceptionDialogModel, 'timeZone'> = { report: { status: 'loading' }, chosen: [], tellBuyer: true, note: '', busy: false, problem: null, done: null }
 
 export function useReceiptDepth({ api, receipt, prefix, timeZone, label, onChanged }: ReceiptDepthInput): ReceiptDepthSlot {
+  const tr = useT(NAMESPACE)
+  const { toast } = useToast()
+  const { doneWithUndo } = useUndo()
   // ---- the reception report ----
   const [open, setOpen] = useState(false)
   const [report, setReport] = useState(EMPTY_REPORT)
@@ -143,6 +149,23 @@ export function useReceiptDepth({ api, receipt, prefix, timeZone, label, onChang
     onName: () => {
       if (!unplanned || dialog?.kind !== 'name') return
       void write(() => nameOrder(api, unplanned.receipt.id, namingBody(unplanned, dialog.draft), waitingKey.current))
+    },
+    onKeep: () => {
+      const body = unplanned && dialog?.kind === 'keep' ? keepBody(unplanned, dialog.counts) : null
+      if (!unplanned || !body) return
+      const id = unplanned.receipt.id
+      void write(async () => {
+        await keepIt(api, id, body, waitingKey.current)
+        doneWithUndo({
+          message: tr('waiting.keepDone'),
+          undo: async (key) => {
+            const back = await takeBack(api, id, null, key)
+            if (back.waitsAgain) toast(tr('waiting.keepUndone', { number: back.waitsAgain }), 'success')
+            return 'said'
+          },
+          onAnswer: onChanged,
+        })
+      })
     },
     onSendBack: () => {
       if (!unplanned || dialog?.kind !== 'back') return

@@ -466,6 +466,7 @@
     "safetyOut": "Nothing wrong with it? Change its grade: cause “No fault found”."
   },
   "intake": {
+    "photosUnread": "The photos could not be read. There may be some. Try again.",
     "addPhotos": "Add photos",
     "dateHint": "Not after today",
     "ddt": "Customer’s DDT",
@@ -578,6 +579,7 @@
     }
   },
   "newRepair": {
+    "previewUnread": "This garment could not be looked up. It may have an open repair. Try again.",
     "customer": "Customer",
     "ddt": "Customer’s DDT number",
     "ddtDate": "DDT date",

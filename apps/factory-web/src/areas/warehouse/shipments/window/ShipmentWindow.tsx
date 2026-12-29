@@ -256,7 +256,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
       if (atDoor) return false
       if (passable && again) setLeaving({ warnings: passable, ...again })
       else {
-        const said = writeProblem(error)
+        const said = writeProblem(error, locale)
         setProblem({ key: said.key, detail: said.detail ?? null })
         if (said.reload) void load()
       }
@@ -360,7 +360,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
         setLeaving({ warnings: passable, words: t('foot.delivered'), run: (next) => void deliver(next).then(delivered) })
         return 'asked'
       }
-      const said = writeProblem(error)
+      const said = writeProblem(error, locale)
       setProblem({ key: said.key, detail: said.detail ?? null })
       void load()
       return 'refused'
@@ -483,7 +483,8 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     // owr-s2-collect: shipping.manage records it; the signed DDT is a file of the shipment (files.upload)
     collection: collectionOf(reads?.collection ?? null, { manage: rights.send, upload: session.permissions.includes('files.upload') }),
     collectionFailed: reads?.collectionFailed ?? null,
-    may,
+    // Held for a yes to the credit it changes as a draft does, but nothing goes into a parcel until the hold is gone: no button that is always refused.
+    may: { ...may, boxes: may.edit && !held },
     // Held for the credit limit alone, packed goods with their paper answer the press: the yes is asked, or somebody said no.
     foot: footOf(phase, { held: held && !(phase === 'packed' && !noPaperOf(reads) && forYes), rights, toOurWarehouse, arrivedMay: toOurWarehouse && leg?.may.arrived === true, deliveredMay: onMarkDelivered !== undefined, warnings: null, undo: shipment ? undoMayOf(shipment.status, session.permissions) : null /* owr-b-69 */, legUnknown: Boolean(reads?.legFailed), packs, noPaper: noPaperOf(reads) }),
     href: ref && session.company ? shipmentHref(prefix, session.company.id, ref) : null,
@@ -576,7 +577,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
           onOpenDdt: () => {
             if (!shipment) return
             void signedDdtLink(api, shipment.id).then(openPresigned, (error: unknown) => {
-              const said = writeProblem(error)
+              const said = writeProblem(error, locale)
               setProblem({ key: said.key, detail: said.detail ?? null })
             })
           },

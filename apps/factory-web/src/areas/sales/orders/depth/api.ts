@@ -227,7 +227,9 @@ const partSchema = z.object({ label: z.string(), orderLineId: z.string().nullabl
 export const changeSchema = z.object({
   id: z.string(),
   revision: z.number(),
-  reason: z.string(),
+  /** Null: a person typed it, the change is about money, and this person reads no such words. */
+  reason: z.string().nullable(),
+  reasonHeld: z.boolean().optional(),
   createdAt: instant,
   createdBy: z.string().nullable(),
   priced: z.boolean(),

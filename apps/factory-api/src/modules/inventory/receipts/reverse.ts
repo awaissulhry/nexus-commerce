@@ -21,6 +21,7 @@ import { readOrderLines, readReceiptMoves, RECEIPT_COLUMNS, type ReceiptRow } fr
 import { lockOrder, sayAllInCommand } from './customer'
 import { lockGoodsOf, recountInCommand } from '../../sales/customer-materials/store' // owr-s5-gh-server-p2 (S5-21)
 import { untoldGoesToo } from './untold'
+import { waitAgain } from '../unplanned/again'
 
 /**
  * Reverse a posted goods receipt (B-W1-32; SCM-121; design rc-reverse): the office, with inventory.reverse and the
@@ -57,6 +58,8 @@ export async function reverseReceipt(caller: CommandCaller, receiptId: string, b
     async (tools) => {
       const { moves, receipt } = await reverseReceiptInCommand(tools, found.id, { reason, key, periodLockOverride: body.periodLockOverride })
       await untoldGoesToo(tools, receipt)
+      // Kept without an order and taken out of stock again: the goods still lie here (as "Take back" does, deliveries/back.ts).
+      await waitAgain(tools, receipt, context.actorId)
       return { receipt: await receiptDetail(tools.tx, tools.context, receipt), moves }
     },
   )

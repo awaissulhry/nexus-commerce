@@ -30,6 +30,7 @@ import { serverClock } from '../../../core/time'
 import { caparraPenitenzialeOn, ORDER_DEPOSIT_ONLY } from '../deposits/deposits'
 import { officeContextOf } from '../orders/access'
 import { hearsWaitsOf, readsPriceWords } from '../orders/money-waits'
+import { reasonFor } from '../../../platform/audit/money-changes'
 import { askAgainStep } from '../orders/ask-again' // s2-lines-tabs
 import { planLineDetails } from '../orders/line-details' // s2-lines-tabs
 import { amendInCommand, diffView, planAmendment, plannedGap, type AmendBody } from '../orders/amend'
@@ -262,7 +263,7 @@ async function changesOf(db: Reader, order: OrderRow, context: ReturnType<typeof
     return {
       id: row.id,
       revision: row.revision,
-      reason: row.reason,
+      ...reasonFor(row, priceWords || row.createdById === context.actorId), // who typed it reads it back
       /** B-OC-012: which server words the reason is (AUTOMATIC · REQUEST · PUT_BACK); null: typed by a person. */
       reasonCode: serverReasonOf(row.reason),
       // ── B-OC-010: the customer's request it carried out; the revision it restored, and the one that restored it ──

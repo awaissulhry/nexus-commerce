@@ -165,6 +165,12 @@ export const nameOrderContract = defineContract({
   },
 })
 
+export const keepContract = defineContract({
+  params,
+  body: input({ version: z.number().int().min(1), hides: z.array(input({ receiptLineId: id(), count: z.number().int().min(1).max(UNPLANNED_LIMITS.hides) })).max(UNPLANNED_LIMITS.lines).optional() }),
+  response: { 200: output({ receiptId: id(), number: z.string(), places: z.array(z.string()), hides: z.number().int(), waitsCheck: z.array(z.string()), tags: output({ printing: z.number().int(), printer: z.string().nullable() }) }) },
+})
+
 export const sendBackContract = defineContract({
   params,
   body: input({ version: z.number().int().min(1), reason: z.string().trim().min(1).max(UNPLANNED_LIMITS.text) }),

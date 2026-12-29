@@ -595,6 +595,8 @@ const checklistView = z.object({
 export const repairSchema = z.object({
   id: z.string(),
   number: z.string(),
+  /** The customer's own number of it ("#3"): it stands on the paper their garment comes with. */
+  customerNumber: z.string(),
   companyId: z.string(),
   site: ref,
   party,

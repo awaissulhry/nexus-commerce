@@ -29,7 +29,9 @@ export const FEED_STATES = ['BLOCKED', 'CLEARED', 'OVERRIDDEN', 'OVERRIDE'] as c
 export type FeedState = (typeof FEED_STATES)[number]
 
 const gate = z.enum(GATES)
-const first = z.object({ code: z.string(), message: z.string(), fix: z.string().nullable(), who: z.enum(WHO), fixPlace: z.enum(FIX_PLACES), legalReference: z.string() }).nullable()
+const inBoth = z.object({ en: z.string(), it: z.string() })
+const said = z.object({ message: inBoth, fix: inBoth.nullable() })
+const first = z.object({ code: z.string(), message: z.string(), fix: z.string().nullable(), said, who: z.enum(WHO), fixPlace: z.enum(FIX_PLACES), legalReference: z.string() }).nullable()
 const cell = z.object({
   marketCode: z.string(),
   state: z.enum(CELL_STATES),
@@ -44,7 +46,7 @@ const cell = z.object({
 export type Cell = z.infer<typeof cell>
 const market = z.object({ code: z.string(), name: z.string(), switchedOn: z.boolean() })
 export type Market = z.infer<typeof market>
-const action = z.object({ styleId: z.string(), styleCode: z.string(), marketCode: z.string(), requirementCode: z.string(), words: z.string(), who: z.enum(WHO), fixPlace: z.enum(FIX_PLACES), severity: z.enum(SEVERITIES) })
+const action = z.object({ styleId: z.string(), styleCode: z.string(), marketCode: z.string(), requirementCode: z.string(), words: z.string(), said, who: z.enum(WHO), fixPlace: z.enum(FIX_PLACES), severity: z.enum(SEVERITIES) })
 export type ActionLine = z.infer<typeof action>
 const ref = z.object({ id: z.string(), code: z.string(), name: z.string() })
 export type Ref = z.infer<typeof ref>
@@ -95,6 +97,7 @@ const item = z.object({
   state: z.enum(LINE_STATES),
   message: z.string(),
   fix: z.string().nullable(),
+  said,
   evidence: z.object({ recordType: z.string(), recordId: z.string(), label: z.string() }).nullable(),
   who: z.enum(WHO),
   fixPlace: z.enum(FIX_PLACES),
@@ -141,6 +144,8 @@ const event = z.object({
   marketCode: z.string().nullable(),
   requirement: z.object({ id: z.string(), code: z.string(), name: z.string(), legalReference: z.string(), locked: z.boolean(), overrideRoleKeys: z.array(z.string()), overrideMaxDays: z.number() }),
   reason: z.string(),
+  /** A refusal's sentence for both readers; null: a person wrote it (an override). */
+  said: inBoth.nullable(),
   state: z.enum(FEED_STATES),
   refusedEventId: z.string().nullable(),
   overrideUntil: z.string().nullable(),

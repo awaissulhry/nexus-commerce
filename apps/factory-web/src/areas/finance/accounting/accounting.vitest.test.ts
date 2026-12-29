@@ -61,6 +61,7 @@ import {
   nextMonth,
   lockMonthsOf,
   recentMonths,
+  pricedAfterLock,
   waitingRows,
   reExportHeld,
   REFUSAL_CODES,
@@ -176,9 +177,33 @@ describe('the lock window reads the real locks, and says what still waits', () =
     expect(rows.map((row) => row.key)).toEqual(['waiting.openBefore.jumped', 'waiting.notHandedOver', 'waiting.supplierInvoices', 'waiting.creditNotes', 'waiting.taxOfficePapers', 'waiting.bankLines'])
     expect(rows[0]!.params).toEqual({ month: 'November 2026' })
     expect(rows[2]).toMatchObject({ params: { count: 83 }, href: '/finance/payables' })
+    // Goods without a price: with the page that lists them.
+    expect(waitingRows({ ...nothing, goodsWithoutPrice: { count: 4, href: '/purchasing/orders?until=2026-12-31' } }, 'en')).toEqual([{ key: 'waiting.goodsWithoutPrice', params: { count: 4 }, href: '/purchasing/orders?until=2026-12-31' }])
+    // Who writes no prices reads how many, without the page.
+    expect(waitingRows({ ...nothing, goodsWithoutPrice: { count: 1, href: null } }, 'en')).toEqual([{ key: 'waiting.goodsWithoutPrice', params: { count: 1 }, href: null }])
+    for (const goodsWithoutPrice of [null, { count: 0, href: null }]) expect(waitingRows({ ...nothing, goodsWithoutPrice }, 'en')).toEqual([])
     // The accountant has November's files: it is only not locked yet.
     expect(waitingRows({ ...nothing, openBefore: [{ month: '2026-11', handedOver: true }] }, 'en').map((row) => row.key)).toEqual(['waiting.openBefore.one'])
     expect(waitingRows({ ...nothing, openBefore: [{ month: '2026-10', handedOver: true }, { month: '2026-11', handedOver: false }] }, 'it')[0]).toMatchObject({ key: 'waiting.openBefore.more', params: { count: 2 } })
+  })
+})
+
+describe('a locked month whose goods got their price later', () => {
+  const month = { month: '2026-09', openBefore: [], handedOver: true, supplierInvoices: 0, creditNotes: 0, taxOfficePapers: 0, bankLines: 0 }
+  const said = (rows: readonly (readonly [deliveries: number, amount: number | undefined, currency?: string])[] | null, locale: 'it' | 'en') =>
+    pricedAfterLock({ ...month, pricedAfter: rows?.map(([deliveries, amount, currency = 'EUR']) => ({ deliveries, amount, currency })) ?? null }, locale).map((line) => [line.key, line.params?.count, String(line.params?.amount).replace(/\s/g, ' ')])
+
+  it('says how many and how much, up or down, in the person’s own way of writing money; each currency for itself', () => {
+    expect(said([[3, 124_000]], 'it')).toEqual([['lock.pricedAfter.more', 3, '1240,00 €']])
+    expect(said([[1, -550]], 'en')).toEqual([['lock.pricedAfter.less', 1, '€ 5.50']])
+    expect(said([[2, 100], [1, 200, 'USD']], 'en').map((line) => line[0])).toEqual(['lock.pricedAfter.more', 'lock.pricedAfter.more'])
+  })
+  it('stock written in by hand that got its first value is no delivery', () => {
+    expect(said([[0, 124_000]], 'en')).toEqual([['lock.pricedAfter.other.more', undefined, '€ 1,240.00']])
+    expect(said([[0, -100]], 'en')[0]![0]).toBe('lock.pricedAfter.other.less')
+  })
+  it('says nothing when nothing did, or to who sees no costs', () => {
+    for (const rows of [null, [], [[2, 0]], [[2, undefined]]] as const) expect(said(rows, 'it')).toEqual([])
   })
 })
 

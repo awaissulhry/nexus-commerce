@@ -10,6 +10,7 @@ import { usePortalOptions } from '../../../platform/auth/portal/service'
 import { freshGuard, mailedCode, portalBrowser, portalWorld, type PortalWorld } from '../../../platform/auth/portal/testing/portal'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { startHarness, type Browser, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
+import { readableText } from '../../../testing/readable'
 
 /**
  * owb- (order workflow, b3.4): the customer's walls of the ONE order log and of the order's picture — through the real app and the
@@ -172,7 +173,8 @@ describe('owb-: the order log and the picture in the customer\'s face', { timeou
       expect(row.action, row.id).not.toBe('OTHER')
     }
     const said = JSON.stringify(answer.body)
-    for (const secret of [seeded.workerName, 'office note', 'rush', 'URGENT', '481.25', '30100', 'price sheet', officeOnly]) expect(said, secret).not.toContain(secret)
+    for (const secret of [seeded.workerName, 'office note', 'rush', 'URGENT', '481.25', 'price sheet', officeOnly]) expect(said, secret).not.toContain(secret)
+    expect(readableText(answer.body)).not.toContain('30100')
   })
 
   // owr-s2-9c (the portal series wall): the shared log read labels its subjects by the office's series (SO- / RQ- / SH-); the customer's

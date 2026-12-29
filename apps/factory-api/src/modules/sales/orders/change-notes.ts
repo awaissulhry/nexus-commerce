@@ -20,10 +20,9 @@ import { CUSTOMER_FILE_ACTS, type CustomerFileAct } from '@nexus/factory-domain/
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { ruleContext } from '../../../platform/notifications/fan-out'
-import { toldInstead } from '../../../platform/notifications/never-nobody'
+import { toldInstead, toldPeople } from '../../../platform/notifications/never-nobody'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { partyReaders } from '../../../platform/portal/tasks/people'
-import { followersOf } from '../../../platform/threads/followers'
 import { mayOnThread, wallScopeOf } from '../../../platform/threads/records'
 import { ensureThread, writeMessage } from '../../../platform/threads/threads'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -599,21 +598,6 @@ function askWhatOf(kind: string, request: { readonly requestedDate: Date | null;
 
 // ---- who is told (the bell's own rule, read at the write: B-SA-051's followers) ---------------------------------------------------
 
-/** The office people the bell will tell of this change: the followers of the order and of each noted work order (muted ones are not followers), never the person who acted, only while they read the record by their live roles. */
-async function toldPeople(tools: CommandTools, tenantId: string, records: readonly { readonly type: string; readonly id: string; readonly thread: { readonly recordType: string; readonly recordId: string; readonly companyId: string | null; readonly siteId: string | null; readonly partyId: string | null } }[], causedById: string | null, skip: ReadonlySet<string>): Promise<string[]> {
-  const context = ruleContext(tools.tx, tenantId, tools.now)
-  const told = new Set<string>()
-  for (const record of records) {
-    const scope = await wallScopeOf(tools.tx, record.thread)
-    for (const userId of await followersOf(tools.tx, { type: record.type, id: record.id })) {
-      if (userId === causedById || skip.has(userId) || told.has(userId)) continue
-      const reader = await context.reader(userId)
-      if (reader && mayOnThread(reader.actor, THREADS_READ, record.type, scope)) told.add(userId)
-    }
-  }
-  return [...told].sort()
-}
-
 /**
  * Who B-PR-32 (platform/notifications/rules/brand-production.ts audienceOf) tells of the customer's withdrawal on this order: its
  * supervisor (its own, else the customer's default) and the customer's backup who read the order; when neither may be told, the
@@ -703,8 +687,7 @@ async function writeNotes(tools: CommandTools, tenantId: string, spoken: Spoken,
   const alreadyTold = composed.head.kind === 'WITHDRAWN' ? await withdrawalToldOf(tools, tenantId, order) : []
   const skip = new Set(alreadyTold)
   const people = await toldPeople(
-    tools,
-    tenantId,
+    ruleContext(tx, tenantId, tools.now),
     [{ type: 'SalesOrder', id: order.id, thread }, ...notes.map((note) => ({ type: 'WorkOrder', id: note.workOrder.id, thread: woThreads.get(note.workOrder.id)! }))],
     composed.causedById,
     skip,

@@ -49,6 +49,7 @@ import {
   cellValueOf,
   commitOf,
   groupsOf,
+  hasTwoButtons,
   heldWhyOf,
   isPhoneRoom,
   isUnreadRow,
@@ -364,6 +365,7 @@ function Sheet(props: OrdersSheetProps) {
   // (its middle and the pinned Order), so the ticks, the buttons and a scroll bar are never counted in. A width that a person pulled stays theirs.
   const pulled = useRef<Partial<Record<RoomColumnId, number>>>({})
   const resizing = useRef(false)
+  const two = useMemo(() => orders.some((order) => hasTwoButtons(order, kind)), [orders, kind])
   const fit = useCallback(() => {
     const api = apiRef.current
     // Never under a hand that still holds a column's edge.
@@ -375,10 +377,10 @@ function Sheet(props: OrdersSheetProps) {
     pulled.current = Object.fromEntries(shown.filter((column) => column.getColId() in pulled.current).map((column) => [column.getColId(), column.getActualWidth()]))
     const news = shown.findIndex((column) => column.getColId() === 'news')
     const others = shown.slice(0, Math.max(0, news)).filter((column) => column.getColId().startsWith('extra:')).reduce((sum, column) => sum + column.getActualWidth(), 0)
-    const widths = widthsForRoom(middle.right - middle.left + (identity?.getActualWidth() ?? 0), columns, kind, pulled.current, others)
+    const widths = widthsForRoom(middle.right - middle.left + (identity?.getActualWidth() ?? 0), columns, kind, pulled.current, others, two)
     const state = Object.entries(widths).flatMap(([colId, width]) => (api.getColumn(colId) && api.getColumn(colId)!.getActualWidth() !== width ? [{ colId, width }] : []))
     if (state.length > 0) api.applyColumnState({ state })
-  }, [columns, kind])
+  }, [columns, kind, two])
   // More rows can bring a scroll bar, and the middle is then narrower by it: one look more, once it is drawn.
   const soon = useRef(0)
   const onColumns = useCallback(
@@ -392,6 +394,8 @@ function Sheet(props: OrdersSheetProps) {
     cancelAnimationFrame(soon.current)
     soon.current = requestAnimationFrame(fit)
   }, [fit])
+  // The first order with both buttons came, or the last one went: the order's column has another least width.
+  useEffect(fitSoon, [fitSoon])
   useEffect(() => () => cancelAnimationFrame(soon.current), [])
   const onColumnResized = useCallback(
     (event: { readonly finished?: boolean; readonly source?: string; readonly columns?: readonly { getColId(): string; getActualWidth(): number }[] | null }) => {

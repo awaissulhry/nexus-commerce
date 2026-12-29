@@ -18,7 +18,7 @@ import {
   type ProposalSize,
 } from '@nexus/factory-domain/planning/promise-keep/repromise'
 import { PLANNING_PROMISE_MANAGE, PLANNING_PROMISE_VIEW } from '@nexus/factory-domain/planning/promise/permissions'
-import { currentPromiseOf, dayWords, promiseAskProblems, promisePlanOf, promiseRowWords, type PromiseAsk } from '@nexus/factory-domain/planning/promise/rules'
+import { notCertifiedWords, currentPromiseOf, dayWords, promiseAskProblems, promisePlanOf, promiseRowWords, type PromiseAsk } from '@nexus/factory-domain/planning/promise/rules'
 import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { events as taskEvents } from '@nexus/factory-domain/tasks/events'
@@ -105,12 +105,12 @@ function proposalSizesOf(line: KeepLine, rows: Parameters<typeof currentPromiseO
 }
 
 /** PLN-179: only sizes a valid certificate covers through their date (the refusals as 409 issues in the gate's words). */
-async function certificateRefusals(db: Reader, line: KeepLine, site: SiteRow, asks: readonly PromiseAsk[], now: Date, path: (index: number) => string): Promise<{ path: string; message: string }[]> {
+async function certificateRefusals(db: Reader, line: KeepLine, site: SiteRow, asks: readonly PromiseAsk[], now: Date, path: (index: number) => string): Promise<{ path: string; message: string; words: { readonly en: string; readonly it: string } }[]> {
   const { where } = await whereOf(db, site, now, countryOf(line.order.shipTo))
   const shipped = await shippedOfLines(db, [line.id])
   const sizes = sizesOfLine(line)
   const sizeOf = (size: string | null) => size ?? line.baseSize ?? line.style.baseSize ?? line.style.sizes[0] ?? TO_MEASURE_SIZE
-  const refused: { path: string; message: string }[] = []
+  const refused: { path: string; message: string; words: { readonly en: string; readonly it: string } }[] = []
   for (const day of [...new Set(asks.map((ask) => ask.date))].sort()) {
     const onDay = asks.flatMap((ask, index) =>
       ask.date !== day
@@ -122,7 +122,7 @@ async function certificateRefusals(db: Reader, line: KeepLine, site: SiteRow, as
     const answers = await certificatesOn(db, { styleId: line.styleId, styleCode: line.style.code, asks: onDay.map((entry) => ({ key: entry.size, colourwayId: line.colourwayId, colourwayCode: line.colourway.code, size: entry.size, ...unitOfLine(line) })), market: where.market, destination: where.destination, day, now })
     for (const entry of onDay) {
       const answer = answers.get(entry.size)
-      if (answer?.state === 'MISSING') refused.push({ path: path(entry.index), message: answer.words })
+      if (answer?.state === 'MISSING') refused.push({ path: path(entry.index), message: answer.words, words: notCertifiedWords(entry.size, day) })
     }
   }
   return refused

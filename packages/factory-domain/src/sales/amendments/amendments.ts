@@ -2,7 +2,7 @@ import type { Issue } from '../../core/errors'
 import type { MinorUnits } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import { LINE_CHANGE_STATUSES, MAX_REASON, type SalesOrderStatus } from '../orders/orders'
-import { MAX_QUOTE_LINES, MAX_SIZE_QUANTITY, type SalesLineKind } from '../quotes/quotes'
+import { isGoodsLine, MAX_QUOTE_LINES, MAX_SIZE_QUANTITY, type SalesLineKind } from '../quotes/quotes'
 import type { LinePick } from '../configurator/rules'
 import { ONE_PERSON_WORDS, TO_MEASURE_SIZE } from '../../product/styles/to-measure'
 
@@ -413,3 +413,13 @@ export const stillToAccept = (asked: boolean, customerSaidYes: boolean, feeAmoun
 
 /** The next amendment's number on an order: one more than the highest so far (1 for the first). */
 export const nextRevision = (revisions: readonly number[]): number => Math.max(0, ...revisions) + 1
+
+/**
+ * A change of an order is about money when it moves the price of a line, adds or takes off a charge, or has a price of its own (parts, a fee): why it was
+ * made can then name an amount. More pieces, another colour or another day are not, though the total moves with them.
+ */
+export function changeOfMoney(change: { readonly before: OrderSnapshot; readonly after: OrderSnapshot; readonly priceDeltaLines: unknown; readonly feeAmount: number | null }): boolean {
+  if (change.feeAmount !== null || (change.priceDeltaLines !== null && change.priceDeltaLines !== undefined)) return true
+  const goods = new Map([...change.before.lines, ...change.after.lines].map((line) => [line.id, isGoodsLine(line)]))
+  return amendmentDiff(change.before, change.after).lines.some((line) => line.unitPrice !== null || goods.get(line.lineId) === false)
+}

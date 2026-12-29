@@ -787,6 +787,7 @@
     "right": "Needs the right {right}."
   },
   "new": {
+    "conflictUnread": "The code or the tax number is already used. We could not read which of the two. Nothing was saved. Try again.",
     "who": "Who they are",
     "tax": "Tax details (optional)",
     "noTax": "No tax details yet",

@@ -560,3 +560,61 @@
 .fw-agr-pcardadd .nds-btn {
   min-height: 44px;
 }
+
+/* The office on a phone: the product keeps its place beside the step that is seen, so nobody types a price without seeing for which product (the design system lets
+   every pinned column go there, for a wide one would cover the list; this one is narrow: model.ts `productPhone`). Its name on two lines, the material under it. */
+@media (max-width: 760px) {
+  .fw-agr .nds-ag-nexus .ag-grid-pinned-left-cells {
+    position: sticky;
+    left: 0;
+  }
+}
+.fw-agr.is-phone .fw-agr-id:not(.fw-agr-add) {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: var(--nds-space-2);
+}
+.fw-agr.is-phone .fw-agr-id:not(.fw-agr-add) > :first-child {
+  display: none;
+}
+.fw-agr.is-phone .fw-agr-id > .fw-agr-ell {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.2;
+  white-space: normal;
+}
+.fw-agr.is-phone .fw-agr-head-id .ag-header-cell-text {
+  line-height: 1.2;
+  white-space: normal;
+}
+.fw-agr.is-phone .fw-agr-mat {
+  height: 18px;
+}
+.fw-agr.is-phone .fw-agr-add {
+  flex-wrap: wrap;
+  align-content: center;
+}
+.fw-agr.is-phone .fw-agr-add > .fw-agr-plus {
+  display: none;
+}
+.fw-agr.is-phone .fw-agr-add .nds-select {
+  flex: 1 1 100%;
+  max-width: none;
+}
+/* The arrow that says "there is more" stands on the strip, not on a price. */
+.fw-agr.is-phone .fw-shint-more {
+  top: 0 !important;
+}
+/* What is agreed stands over its price. */
+.fw-agr.is-phone .fw-agr-pcell {
+  flex-wrap: wrap;
+  align-content: center;
+}
+.fw-agr.is-phone .fw-agr-pin {
+  margin-inline-start: auto;
+}
+.fw-agr.is-phone .fw-agr-counts {
+  flex-wrap: wrap;
+}

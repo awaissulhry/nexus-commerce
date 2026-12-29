@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { orWithout } from '../../../lib/api/unread'
 import type { ApiClient } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
 import { acceptAnomaly, approveDay, correctDay, fixDay, readCorrections, readDay, reopenDay, type AbsenceCode, type DayCorrections, type DayRecord } from './api'
@@ -24,6 +25,8 @@ export interface DayState {
   loaded: Loaded<DayRecord>
   /** Its month is closed: what the sealed calendar says and what was corrected. */
   corrections: DayCorrections | null
+  /** They could not be read: a corrected day must not look as if it never was. */
+  correctionsUnread?: boolean
   busy: boolean
   problem: Words | null
   dialog: DayDialog | null
@@ -53,6 +56,7 @@ export function useDayRecord(input: { api: ApiClient; dayId: string | null; reas
   changed.current = input.onChanged
   const [loaded, setLoaded] = useState<Loaded<DayRecord>>({ status: 'loading' })
   const [corrections, setCorrections] = useState<DayCorrections | null>(null)
+  const [correctionsUnread, setCorrectionsUnread] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<Words | null>(null)
   const [dialog, setDialog] = useState<DayDialog | null>(null)
@@ -65,7 +69,10 @@ export function useDayRecord(input: { api: ApiClient; dayId: string | null; reas
       const value = await readDay(api, dayId)
       if (current.current !== dayId) return
       setLoaded({ status: 'ready', value })
-      setCorrections(value.status === 'CLOSED' ? await readCorrections(api, dayId).catch(() => null) : null)
+      const made = value.status === 'CLOSED' ? await orWithout(readCorrections(api, dayId), null).catch(() => 'UNREAD' as const) : null
+      if (current.current !== dayId) return
+      setCorrections(made === 'UNREAD' ? null : made)
+      setCorrectionsUnread(made === 'UNREAD')
     } catch (error) {
       if (current.current !== dayId) return
       if (isGateClosed(error)) onGateClosed?.()
@@ -76,6 +83,7 @@ export function useDayRecord(input: { api: ApiClient; dayId: string | null; reas
   useEffect(() => {
     setLoaded({ status: 'loading' })
     setCorrections(null)
+    setCorrectionsUnread(false)
     setProblem(null)
     setDialog(null)
     void read()
@@ -179,5 +187,5 @@ export function useDayRecord(input: { api: ApiClient; dayId: string | null; reas
     onCloseDialog: () => setDialog(null),
   }
 
-  return { state: dayId ? { id: dayId, loaded, corrections, busy, problem, dialog } : null, actions }
+  return { state: dayId ? { id: dayId, loaded, corrections, correctionsUnread, busy, problem, dialog } : null, actions }
 }

@@ -198,7 +198,10 @@
     "failed": "Il lotto non si è potuto leggere",
     "dockLabel": "La conversazione del lotto",
     "tabsLabel": "Parti del lotto",
-    "sameThread": "Stessa conversazione di Magazzino › Lotti e tracciabilità"
+    "sameThread": "Stessa conversazione di Magazzino › Lotti e tracciabilità",
+    "onlyYou": "Un’altra persona deve rilasciare questo lotto. Qui solo tu puoi farlo.",
+    "onlyYouBody": "L’hai preso in consegna tu, e chi lo prende in consegna non lo rilascia mai. Aggiungi una seconda persona che possa rilasciare i lotti.",
+    "addSecond": "Aggiungi una seconda persona…"
   },
   "results": {
     "title": "Risultati del cromo VI",
@@ -371,6 +374,7 @@
   "check": {
     "STATE": "Stato del lotto",
     "RECEIPT": "Ricevimento",
+    "MATERIAL": "Che pelle è",
     "CR_VI": "Cromo VI",
     "PPE_CERTIFICATE": "Certificato DPI",
     "SUPPLIER_DOCUMENTS": "Documenti del fornitore",

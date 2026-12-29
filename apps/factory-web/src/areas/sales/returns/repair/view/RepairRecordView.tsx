@@ -10,6 +10,7 @@ import { FileDropzone, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { newestOf } from '@nexus/factory-domain/sales/repairs-depth/rules'
 import { Section, StepUpDialog } from '../../../../quality/_shared/parts'
 // ---- B-TH-259: the repair on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
+import { Unread } from '../../../../_shared/Unread'
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { POINT_RESULTS, REPAIR_KINDS, type PointResult, type RepairAction, type RepairKind } from '../../api'
@@ -109,7 +110,8 @@ function RepairRecord({ model, actions, thread }: { model: RepairModel; actions?
           // number · its customer in plain words · ONE pill (the stage) · its flag (owr-b-22a, below) · the next step by stage · ⋯. The
           // freshness word left the band (W12).
           title: <span className="fw-q-code">{repair.number}</span>,
-          ref: repair.party.legalName,
+          // As the paper of the garment says it: "Seed Customer · #3".
+          ref: `${repair.party.legalName} · ${repair.customerNumber}`,
           status: <RepairStagePill stage={repair.stage} flag />,
           // owr-b-22a (brief owr-b-22 B2, B3): ONE pill + the safety check while one is required (a state: it waits / it failed); the kind
           // and the garment are no state — they are the Intake tab's facts (Kind added there; Garment was there).
@@ -302,7 +304,9 @@ function IntakeTab({ model, actions, held, run }: { model: RepairModel; actions?
       <div className="fw-q-stack">
         <Section title={t('intake.photos')} sub={t('intake.photosSub')}>
           <div className="fw-q-stack">
-            {model.photos.length === 0 ? (
+            {model.photosUnread ? (
+              <Unread title={t('intake.photosUnread')} onRetry={actions?.onPhotosRetry} />
+            ) : model.photos.length === 0 ? (
               <p className="fw-q-hint">{can.filesRead ? t('intake.noPhotos') : t('held.right.filesRead')}</p>
             ) : (
               <div className="fw-rr-photos">

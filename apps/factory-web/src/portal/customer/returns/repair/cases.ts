@@ -17,7 +17,7 @@ const AT = '2026-11-10T09:30:00.000Z'
 
 const row = (n: number, over: Partial<RepairItem>): RepairItem => ({
   id: id(3400 + n),
-  number: `REP-2026-00${40 + n}`,
+  number: `#${n}`,
   kind: 'REPAIR',
   stage: 'AWAITING_GOODS',
   channel: 'PORTAL',
@@ -73,6 +73,6 @@ export function repairListCases(list: ListCases): DesignCase<ReturnsCaseBuilder>
     { id: 'repair-ask-sending', label: 'Ask for a repair › sending', model: askCase(REPAIR, { busy: true, held: 'held.busy' }) },
     { id: 'repair-ask-refused', label: 'Ask for a repair › refused (the garment is with us already)', model: askCase(REPAIR, { problem: 'refusal.open' }) },
     { id: 'repair-ask-discard', label: 'Ask for a repair › close with typed work', model: askCase(REPAIR, { discard: true }), note: '“Discard what you typed?” — Stay / Discard.' },
-    { id: 'repair-ask-sent', label: 'Ask for a repair › sent', model: askCase(REPAIR, { sent: { number: 'REP-2026-0045', answerBy: '2026-11-14', href: `${PREFIX}/returns/repairs/x?tab=request` } }), note: 'The number (copy), when we answer, add photos of the damage, send the garment with a DDT, Open the repair.' },
+    { id: 'repair-ask-sent', label: 'Ask for a repair › sent', model: askCase(REPAIR, { sent: { number: '#5', answerBy: '2026-11-14', href: `${PREFIX}/returns/repairs/x?tab=request` } }), note: 'The number (copy), when we answer, add photos of the damage, send the garment with a DDT, Open the repair.' },
   ]
 }
