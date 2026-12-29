@@ -51,22 +51,21 @@ export interface BrainWrite {
   campaignId: string
   market: string
   decision: Decision
+  /** The brain's own bid from before what it holds low here (decide.ts ownBefore); null: it holds nothing low. */
+  before?: number | null
   /** The brain's stop switch holds its bids here, in words: it may only end a floor of its own (endOfFloor). */
   stopped?: string
 }
 
 /**
- * What a stopped brain may still write of a decision: a bid that it had lowered itself goes back to the bid from before, when the reason for the low bid is
- * over (decide.ts says so with `restore`, and with `plan_hour` for a bid that an hour's ceiling held). No more than that bid, no lowering, and nothing where
- * the bid from before is not known. Pure.
+ * What a stopped brain may still write of a decision: a bid that it had lowered itself goes back towards the bid from `before` (decide.ts ownBefore), when the
+ * reason for the low bid is over. Whatever layer says so: sold out is over but the stock is still small, or a low hour begins, and the bid goes up as far as
+ * that one allows. No more than that bid, no lowering, and nothing where the bid from before is not known. Pure.
  */
-export function endOfFloor(d: Decision): Decision | null {
-  const before = beforeFloor(d)
+export function endOfFloor(d: Decision, before: number | null | undefined): Decision | null {
   if (before == null || before <= d.currentCents || d.bidCents <= d.currentCents) return null
   return d.bidCents <= before ? d : { ...d, bidCents: before }
 }
-/** The bid from before what the brain itself had lowered, when this decision gives it back; an hour never gives back more than the brain's own bid. */
-const beforeFloor = (d: Decision): number | null => (d.layer === 'restore' ? d.restoreBeforeCents ?? null : d.layer === 'plan_hour' ? d.bidCents : null)
 
 /** What became of one decision the brain owns. */
 export type WriteOutcome =
@@ -154,8 +153,8 @@ export async function writeOwnedDecisions(writes: readonly BrainWrite[], ctx: { 
     const permit = ctx.guard.permit({ market: list[0].market })
     const held = nothingHeld()
     let changes = 0
-    for (const { decision: asked, stopped } of list) {
-      const end = stopped == null ? asked : endOfFloor(asked)
+    for (const { decision: asked, before: own, stopped } of list) {
+      const end = stopped == null ? asked : endOfFloor(asked, own)
       if (!end) { out.deferred++; out.byTarget.set(asked.targetId, { sent: 'deferred', why: stopped! }); continue }
       let d = end
       let heldAt: { cents: number; why: string } | null = end.bidCents === asked.bidCents ? null : { cents: end.bidCents, why: stopped! }
@@ -187,11 +186,11 @@ export async function writeOwnedDecisions(writes: readonly BrainWrite[], ctx: { 
           ...(d.quietRefusal ? { quietRefusal: true } : {}),
           // A floor lands exactly (below the 5¢ engine floor, past the step clamp); the gate sees a forced lowering. A
           // give-back lands exactly too; the gate judges it as a raise (isSuppressionWrite: not every value goes down).
-          ...(isExactWrite(d) ? { force: true } : {}),
+          ...(isExactWrite(d) || stopped != null ? { force: true } : {}),
           // The bid before is forgotten as this is sent (shadow.ts rememberFloors): the queue row says so, for a write that is lost.
           ...(d.layer === 'restore' && d.bidCents > d.currentCents ? { lowBid: 'brain-back' as const } : {}),
           // Its stop switch lets this one pass, up to the bid from before (normal-bid.ts endsBrainFloor).
-          ...(d.bidCents > d.currentCents && beforeFloor(d) != null ? { backTo: beforeFloor(d) } : {}),
+          ...(d.bidCents > d.currentCents && own != null ? { backTo: own } : {}),
         })
         if (r.ok && r.outboundQueueId) { out.queued++; changes++; out.byTarget.set(d.targetId, { sent: 'queued', outboundQueueId: r.outboundQueueId, actionLogId: r.actionLogId, ...(heldAt ? { heldAt } : {}) }) }
         else if (r.ok) { out.unchanged++; out.byTarget.set(d.targetId, { sent: 'unchanged' }) }
