@@ -74,3 +74,40 @@ describe('a button that came at the place of the press before', () => {
     })
   }
 })
+
+describe('the place of a press', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.stubGlobal('Element', Part)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  for (const kind of ['pointercancel', 'wheel', 'keydown'] as const)
+    it(`is not looked at any more after ${kind}: the next press counts whatever lies there`, () => {
+      const heard = new Map<string, (event: unknown) => void>()
+      let looks = 0
+      const page = {
+        document: { elementFromPoint: () => (looks++, null) },
+        performance: { now: () => Date.now() },
+        setInterval: (work: () => void, every: number) => setInterval(work, every),
+        clearInterval: (id: ReturnType<typeof setInterval>) => clearInterval(id),
+        setTimeout: (work: () => void, wait: number) => setTimeout(work, wait),
+        clearTimeout: (id: ReturnType<typeof setTimeout>) => clearTimeout(id),
+        addEventListener: (name: string, hear: (event: unknown) => void) => void heard.set(name, hear),
+        removeEventListener: () => undefined,
+      }
+      const stop = watchSecondTaps(page as unknown as Window)
+      heard.get('pointerdown')!({ isPrimary: true, button: 0, clientX: FIRST.x, clientY: FIRST.y, target: new Part('Open', 200, 577, 200, 20) })
+      const atPress = looks
+      vi.advanceTimersByTime(110)
+      expect(looks).toBeGreaterThan(atPress)
+      heard.get(kind)!({})
+      const then = looks
+      vi.advanceTimersByTime(LOOK_MS)
+      expect(looks).toBe(then)
+      stop()
+    })
+})

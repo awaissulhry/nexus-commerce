@@ -102,6 +102,8 @@ export function watchSecondTaps(page: Window): () => void {
     if (event.type === 'pointerup') release = page.setTimeout(() => (eaten = false), CLICK_AFTER_MS)
   }
   const another = (): void => {
+    // The next press counts whatever lies there: nothing is looked at for it.
+    page.clearInterval(looking)
     tapping = null
     eaten = false
   }
