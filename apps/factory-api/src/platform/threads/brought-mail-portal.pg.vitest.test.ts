@@ -101,7 +101,11 @@ describe('a mail put in by hand, on the customer’s side', { timeout: SLOW_TEST
   })
 
   it('taken out again it is gone from the customer’s page and list, for they deleted nothing; the office keeps the line', async () => {
+    const counted = async () => (await buyer.get(`/portal/chat/threads/SalesOrder/${seeded.so1}/info`)).body.messageCount as number
+    const before = await counted()
+    expect(before).toBeGreaterThan(0)
     await deleteOfficeMessage(asSales(), seeded.message, 'EVERYONE')
+    expect(await counted()).toBe(before - 1)
     expect(((await portalPage(buyer)).body.messages as Json[]).map((one) => one.id)).not.toContain(seeded.message)
     expect(await lastLine(buyer)).not.toContain('fifteen jackets')
     expect(await lastLine(buyer)).not.toContain(seeded.message)

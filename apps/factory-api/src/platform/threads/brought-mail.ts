@@ -45,6 +45,8 @@ import { contextOf, ensureThread, officeRecord, writeMessage, type RecordRef } f
  *              follow-ups) and is never a yes: no approval, price or confirmation reads a mail. Undo: deleted for everyone by whoever put it in (chat/deletions)
  */
 
+const sha256 = (of: string | Buffer): string => createHash('sha256').update(of).digest('hex')
+
 const issueOf = (code: BroughtMailRefusal) => ({ path: `refusal/${code}`, message: BROUGHT_MAIL_WORDS[code].en, words: BROUGHT_MAIL_WORDS[code] })
 /** Said in both languages; more than one only for what asks a person. */
 const refusal = (code: BroughtMailRefusal, ...more: BroughtMailRefusal[]): DomainError => new DomainError('conflict', BROUGHT_MAIL_WORDS[code].en, [code, ...more].map(issueOf), BROUGHT_MAIL_WORDS[code])
@@ -291,14 +293,15 @@ async function putIn(caller: CommandCaller, place: Place, input: PutIn, mailPart
         alreadyTold: [context.actorId],
       })
       // Where it came from stands with the contact it was put down to: an address nobody knew, or pasted words, can be looked at later (and go with the contact
-      // when they ask to be forgotten: `email` is a personal column of a contact).
-      tools.audit({ action: 'threads.mailPutIn', recordType: 'PartyContact', recordId: input.contactId, companyId: thread.companyId, after: { messageId: message.id, email: input.from, pasted: input.from === null, mailId: input.mailId, content: input.hash } })
+      // when they ask to be forgotten: `email` is a personal column of a contact; the mail's own number can hold a part of an address, so only its sum stands here).
+      tools.audit({ action: 'threads.mailPutIn', recordType: 'PartyContact', recordId: input.contactId, companyId: thread.companyId, after: { messageId: message.id, email: input.from, pasted: input.from === null, mailId: input.mailId === null ? null : sha256(input.mailId), content: input.hash } })
       // "It is the right mail": the history keeps who said it, and about what.
       if (asks.length > 0) tools.audit({ action: 'threads.rightMail', recordType: 'Message', recordId: message.id, companyId: thread.companyId, siteId: thread.siteId, after: { asks: [...asks] } })
-      return { threadId: thread.id, messageId: message.id, leftOut: leftOutOf(parts), ...input.said }
+      return { threadId: thread.id, messageId: message.id, leftOut: leftOutOf(parts) }
     },
   )
-  return result
+  // The words are read anew with every press and never lie in the receipt: taken out again, they are nowhere for a month.
+  return { ...result, ...input.said }
 }
 
 /** POST …/mails: pasted words. */
@@ -306,7 +309,7 @@ export async function putWordsIn(caller: CommandCaller, asked: RecordRef, input:
   const place = await openPlace(caller, asked)
   const text = cleanBody(await caller.withClient((client) => withoutOurSums(client, place, input.text, { inReplyTo: null, referenceIds: [] })))
   const body = broughtBodyOf({ text })
-  return putIn(caller, place, { contactId: input.contactId, at: new Date(input.at), body, sure: input.sure === true, mailId: null, from: null, said: { subject: null, text }, hash: createHash('sha256').update(body).digest('hex') }, [], processFiles(), idempotencyKey)
+  return putIn(caller, place, { contactId: input.contactId, at: new Date(input.at), body, sure: input.sure === true, mailId: null, from: null, said: { subject: null, text }, hash: sha256(body) }, [], processFiles(), idempotencyKey)
 }
 
 /** POST …/mails/file: the dropped file. `contactId` only where nobody knows the address; `at` only where the mail does not say its time. */
@@ -316,5 +319,5 @@ export async function putMailIn(caller: CommandCaller, asked: RecordRef, raw: Bu
   const contactId = mail.contactId ?? input.contactId
   if (!contactId) throw refusal('NO_CONTACT')
   const at = mail.at ?? (input.at ? new Date(input.at) : serverClock.now())
-  return putIn(caller, place, { contactId, at, body: broughtBodyOf(mail), sure: input.sure === true, mailId: mail.mailId, from: mail.from.address, said: saidOf(mail), hash: createHash('sha256').update(raw).digest('hex') }, mail.parts, files, idempotencyKey)
+  return putIn(caller, place, { contactId, at, body: broughtBodyOf(mail), sure: input.sure === true, mailId: mail.mailId, from: mail.from.address, said: saidOf(mail), hash: sha256(raw) }, mail.parts, files, idempotencyKey)
 }
