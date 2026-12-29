@@ -132,7 +132,7 @@ async function whereOf(caller: CommandCaller, context: Checker, body: OpenBody):
     let lineId = body.lineId ?? null
     if (!lineId && (body.kind === 'ROVING' || body.kind === 'END_OF_LINE')) lineId = (context.audience === 'floor' ? (await devicePlaceOf(db, context.deviceId)).lineId : null) ?? workOrder?.lineId ?? null
     const line = lineId ? await readLine(db, lineId) : null
-    if (lineId && !line) throw invalid('Line not found.', 'Linea non trovata.', [{ path: 'lineId', ...inWords('Line not found.', 'Linea non trovata.') }])
+    if (lineId && !line) throw invalid('Line not found.', 'Riga o linea non trovata.', [{ path: 'lineId', ...inWords('Line not found.', 'Riga o linea non trovata.') }])
     const place = { lineId: line?.id ?? null, workOrderId: workOrder?.id ?? null, bundleId: bundle?.id ?? null, workOrderOperationId: body.workOrderOperationId ?? null }
     const problems = placeProblems(body.kind, place)
     if (problems.length > 0) throw invalid('Say what the check is about.', 'Indica che cosa controlli.', problems)

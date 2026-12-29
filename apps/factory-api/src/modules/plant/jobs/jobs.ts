@@ -328,7 +328,7 @@ export async function assignJobs(caller: CommandCaller, body: { readonly jobs: r
   const known = await caller.withClient((client) => client.maintenanceJob.findMany({ where: { id: { in: ids } }, select: { id: true, companyId: true, siteId: true, machineId: true } }))
   body.jobs.forEach((entry, index) => {
     const job = known.find((row) => row.id === entry.id)
-    if (!job || !may(context, PLANT_VIEW, job)) throw new ValidationError('A job named is not there.', [{ path: `body/jobs/${index}`, ...inWords('Job not found.', 'Lavoro non trovato.') }], 'Uno dei lavori indicati non c’è.')
+    if (!job || !may(context, PLANT_VIEW, job)) throw new ValidationError('A job named is not there.', [{ path: `body/jobs/${index}`, ...inWords('Job not found.', 'Lavoro o lavorazione non trovata.') }], 'Uno dei lavori indicati non c’è.')
     if (!may(context, PLANT_JOBS_MANAGE, job)) throw new ValidationError('A job named is of a site you do not plan.', [{ path: `body/jobs/${index}`, ...inWords('Assigned only by a role that plans its jobs.', 'Lo assegna solo chi pianifica i suoi lavori.') }], 'Uno dei lavori indicati è di uno stabilimento che non pianifichi tu.')
   })
   const { result, replayed } = await command(caller, { name: 'plant.assignJobs', idempotencyKey, input: body }, async (tools) => {
