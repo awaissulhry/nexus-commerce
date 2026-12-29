@@ -314,38 +314,19 @@ button.fw-rt-corrected:hover {
   cursor: pointer;
 }
 
-/* ── a message's own buttons (Reply, the bin, the arrow of its menu), on hover AND on keyboard focus: BESIDE the bubble, in the middle of its height; after
-   somebody else's, before mine. So they never lie on its words, its time or "Undo". With a mouse the bubble leaves them that room in the row (86 px: 24 + 24
-   + 26 and the gaps), and nothing is cut at the edge; from 446 px of room on it is as wide as without them. ── */
-@media (hover: hover) {
-  .fw-rt-msg.is-others .fw-rt-bub {
-    max-width: min(var(--L, 100%) - 106px, max(var(--L, 100%) * 0.65, 340px));
-  }
-
-  .fw-rt-msg.is-mine .fw-rt-bub {
-    max-width: min(var(--L, 100%) - 70px, max(var(--L, 100%) * 0.65, 340px));
-  }
-}
-
+/* ── the arrow (with Reply and the bin) inside the top-right corner, on hover AND on keyboard focus (W-060) ── */
 .fw-rt-tools {
   position: absolute;
-  top: 50%;
-  inset-inline-start: 100%;
+  top: 2px;
+  inset-inline-end: 2px;
   z-index: 1;
   display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  margin-block-start: -12px;
-  padding-inline-start: 6px;
+  align-items: flex-start;
+  padding-inline-start: 12px;
+  border-radius: var(--nds-radius-md);
+  background: linear-gradient(to right, transparent, var(--fw-rt-bub-bg) 45%);
   opacity: 0;
   transition: opacity var(--nds-duration-panel) var(--nds-easing-standard);
-}
-
-.fw-rt-bub.is-mine .fw-rt-tools {
-  inset-inline-start: auto;
-  inset-inline-end: 100%;
-  padding-inline-start: 0;
-  padding-inline-end: 6px;
 }
 
 .fw-rt-bub:hover .fw-rt-tools,
@@ -353,6 +334,51 @@ button.fw-rt-corrected:hover {
 .fw-rt-msg:focus-visible .fw-rt-tools,
 .fw-rt-tools:has([aria-expanded='true']) {
   opacity: 1;
+}
+
+/*
+ * No word lies under them: with a mouse the bubble's first line leaves the corner free, always, so nothing moves when the mouse comes. The room is what
+ * stands there: the arrow (28 px), and 24 more for each round button beside it (never more than two).
+ */
+@media (hover: hover) {
+  .fw-rt-bub {
+    --fw-rt-corner: 28px;
+  }
+
+  .fw-rt-bub:where(:has(> .fw-rt-tools > .fw-rt-quick)) {
+    --fw-rt-corner: 52px;
+  }
+
+  .fw-rt-bub:where(:has(> .fw-rt-tools > .fw-rt-quick ~ .fw-rt-quick)) {
+    --fw-rt-corner: 76px;
+  }
+
+  .fw-rt-bub:where(:has(> .fw-rt-tools)) > .fw-rt-name {
+    padding-inline-end: var(--fw-rt-corner);
+  }
+
+  .fw-rt-bub:where(:has(> .fw-rt-tools):not(:has(> .fw-rt-name))) > .fw-rt-body:first-child::before {
+    content: '';
+    float: inline-end;
+    inline-size: calc(var(--fw-rt-corner) - 7px);
+    block-size: 18px;
+  }
+
+  /* Beside a bubble that can still be undone they stand outside, so "Undo" is never covered. The room stays, so nothing moves when its time is over. */
+  .fw-rt-bub:has(.fw-rt-undo) .fw-rt-tools {
+    inset-inline-end: 100%;
+    padding-inline: 0 6px;
+    background: none;
+  }
+}
+
+/* In the panel they stand beside the bubble (below): no room is kept inside it. */
+.fw-cp .fw-rt-bub > .fw-rt-name {
+  padding-inline-end: 0;
+}
+
+.fw-cp .fw-rt-bub > .fw-rt-body:first-child::before {
+  content: none;
 }
 
 /*
@@ -375,6 +401,39 @@ button.fw-rt-corrected:hover {
     user-select: none;
     -webkit-user-select: none;
   }
+}
+
+/*
+ * owr-s1-11 (look r6 r7; prototype v2.css:1391-1392) — in the chat panel a message's tools (Reply · the bin · the arrow menu) sit BESIDE the bubble,
+ * centred on its height: after someone else's bubble, before mine — never over its words. The bubble leaves them that room in the row (86 px: 24 + 24 + 26
+ * and the gaps), so nothing is cut at the edge.
+ */
+.fw-cp .fw-rt-msg.is-others .fw-rt-bub {
+  max-width: min(var(--L, 100%) - 106px, max(var(--L, 100%) * 0.65, 340px));
+}
+
+.fw-cp .fw-rt-msg.is-mine .fw-rt-bub {
+  max-width: min(var(--L, 100%) - 70px, max(var(--L, 100%) * 0.65, 340px));
+}
+
+.fw-cp .fw-rt-tools {
+  top: 50%;
+  bottom: auto;
+  inset-inline-start: 100%;
+  inset-inline-end: auto;
+  align-items: center;
+  gap: 3px;
+  margin-block-start: -12px;
+  padding: 0;
+  padding-inline-start: 6px;
+  background: none;
+}
+
+.fw-cp .fw-rt-bub.is-mine .fw-rt-tools {
+  inset-inline-start: auto;
+  inset-inline-end: 100%;
+  padding-inline-start: 0;
+  padding-inline-end: 6px;
 }
 
 /* No tools beside it on a touch screen: in the panel the bubble takes their room, and still ends before the edge. */
