@@ -123,6 +123,8 @@ export interface HideListOrderLine {
   readonly received: string
   readonly tolerancePct: string | null
   readonly baseUom: Uom
+  /** A line that counts hides: how many are still to come, and what one usually measures in the base unit. */
+  readonly counts?: { readonly toCome: string; readonly each: string } | null
 }
 
 /** A row of the list as the check reads it (its number in the sheet and its values). */
@@ -204,7 +206,10 @@ export function hideListTotals(rows: readonly { readonly line: HideListOrderLine
   return [...byLine.values()]
     .sort((a, b) => a.line.seq - b.line.seq)
     .map((entry) => {
-      const difference = lineDifference({ expected: entry.line.expected, receivedBefore: entry.line.received, receiving: entry.base, tolerancePct: entry.line.tolerancePct })
+      // Counted hides are what was asked, whatever they measure (rules.ts expectedBaseOf).
+      const counts = entry.line.counts ?? null
+      const expected = counts === null ? entry.line.expected : Dec.max(ZERO, new Dec(entry.line.received).plus(entry.base).plus(new Dec(counts.toCome).minus(entry.hides).times(counts.each))).toFixed(QUANTITY_SCALE)
+      const difference = lineDifference({ expected, receivedBefore: entry.line.received, receiving: entry.base, tolerancePct: entry.line.tolerancePct })
       return { line: entry.line, hides: entry.hides, baseArea: entry.base.toFixed(QUANTITY_SCALE), lots: entry.lots.size, difference, needsReason: difference.kind === 'OVER' && !entry.reason }
     })
 }
