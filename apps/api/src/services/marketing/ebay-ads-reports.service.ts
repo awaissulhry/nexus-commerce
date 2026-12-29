@@ -592,7 +592,7 @@ export async function pollAndIngestEbayReports(limit = 10): Promise<PollReport> 
         const marketplace = marketOf(cid)
         const currency = currencyOf(marketplace)
         const cKey = { marketplace, fundingModel: task.fundingModel, entityType: 'CAMPAIGN', entityId: cid, date: cDate }
-        const may = await mayWriteDay(cKey, task.reportType, agg.adFeesCents, now)
+        const may = await mayWriteDay(cKey, task.reportType, agg.adFeesCents)
         if (!may) continue
         const cData = {
           impressions: agg.impressions, clicks: agg.clicks,
