@@ -77,7 +77,7 @@ export function PostureBand({ state, busy, act, raise }: {
         <div className="eb-posture-ceil">
           {state?.ceilings.map((cl) => { const m = ebayMarket(cl.marketplace), cur = ruleCurrency(cl.marketplace); return (
             <Pill key={cl.marketplace} tone={pillTone(cl.pct >= 80 || cl.halted ? 'warn' : 'arch')} title="Ad fees of this month, and your limit">
-              {adsMarketName(m)}: {money(cl.mtdCents, cur)} of {money(cl.capCents, cur)}, {cl.pct}%{cl.halted ? ', stopped' : ''}
+              {adsMarketName(m)}{cl.halted ? ' stopped' : ''}: {money(cl.mtdCents, cur)} of {money(cl.capCents, cur)}{cl.halted ? '' : `, ${cl.pct}%`}
             </Pill>
           ) })}
           {state && !state.ceilings.length && <span className="eb-posture-hint">No market has a limit.</span>}

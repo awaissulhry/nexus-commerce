@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { monthSpent } from '@nexus/shared/ads-ebay-stop'
-import { heldMarkets, heldOf, heldSays, heldTitle, heldToo, newInMonth, stillStopped } from './ebayMonth'
+import { heldMarkets, heldOf, heldSays, heldShort, heldTitle, heldToo, newInMonth, stillStopped } from './ebayMonth'
 
 const of = (marketplace: string, mtdCents: number, capCents: number) => ({ marketplace, mtdCents, capCents })
 it('names the markets that their limit holds now, as the server says it, and only those', () => {
@@ -15,6 +15,7 @@ it('the words of a page: what stands still, what goes on, and when it starts aga
   const at = new Date('2031-12-28T10:00:00Z')
   expect([heldTitle('Italy', 1), heldSays(1, at)]).toEqual(['eBay Italy is stopped by its month limit', 'Nexus changes nothing there, and you cannot either. The ads go on, and so do the other markets. It starts again by itself on 1 January, or when you raise the limit.'])
   expect([heldTitle('Italy and Germany', 2), heldSays(2, at)]).toEqual(['eBay Italy and Germany are stopped by their month limits', 'Nexus changes nothing there, and you cannot either. The ads go on, and so do the other markets. They start again by themselves on 1 January, or when you raise the limit.'])
+  expect([[], ['Italy'], ['Italy', 'Germany', 'United Kingdom']].map(heldShort)).toEqual([null, 'Italy stopped', '3 markets stopped'])
   expect([heldToo('Italy', 1), heldToo('Italy and Germany', 2)]).toEqual(['Italy waits: its month limit is used up', 'Italy and Germany wait: their month limits are used up'])
 })
 it('the reason of the server in words, and only that reason', () => {

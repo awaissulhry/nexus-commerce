@@ -14,11 +14,13 @@ import { useFrameFacts } from '../_frame/FrameFacts'
 import { stateWords } from '../_frame/frameFacts'
 import { GOES_ON, STOPS_NOW } from '../_frame/stopAll'
 import { IconTile, SetRow } from '../_insight/parts'
+import { adsMarketName } from '@nexus/shared/ads-places'
 import { Card } from '../_parts/Card'
 import { NotRead } from '../_parts/states'
 import { waitWords } from '../_parts/stopTime'
 import { Table } from '../_parts/Table'
-import { heldMarkets, type MonthOf } from '../_shared/ebayMonth'
+import { ebayMarket } from '../_shared/ebayMarket'
+import { heldOf, heldShort, type MonthOf } from '../_shared/ebayMonth'
 import { serverWords } from '../_shared/serverWords'
 import { changeWords, helpWords, titleOf, underOf } from '../_today/change'
 import { ChangeWindow } from '../_today/ChangeWindow'
@@ -42,11 +44,11 @@ const PUT_BACK: Readonly<Record<AdsTodayStep, string>> = {
 }
 
 export function Automation() {
-  const facts = useFrameFacts(), kinds = useRead<AdsTodayKinds>('/advertising/today/kinds'), may = usePermission(FEATURES.adsAutomationManage), held = may ? null : 'Needs the permission to change the automation', ebay = useRead<{ state: { globalMode: string; halted: boolean }; ceilings?: MonthOf[] }>('/ebay-ads/automation/state'), shop = ebay.data?.state, waits = heldMarkets(ebay.data?.ceilings), amazon = stateWords(facts.state), mode: Readonly<Record<string, string>> = { OFF: 'Off', SUGGEST: 'Ask me', PROPOSE: 'Ask me', AUTO: 'Auto' }
+  const facts = useFrameFacts(), kinds = useRead<AdsTodayKinds>('/advertising/today/kinds'), may = usePermission(FEATURES.adsAutomationManage), held = may ? null : 'Needs the permission to change the automation', ebay = useRead<{ state: { globalMode: string; halted: boolean }; ceilings?: MonthOf[] }>('/ebay-ads/automation/state'), shop = ebay.data?.state, waits = heldShort(heldOf(ebay.data?.ceilings).map((c) => adsMarketName(ebayMarket(c.marketplace)))), amazon = stateWords(facts.state), mode: Readonly<Record<string, string>> = { OFF: 'Off', SUGGEST: 'Ask me', PROPOSE: 'Ask me', AUTO: 'Auto' }
   return (
     <>
       <Card title="Today" sub="The switches of every day, and “Stop everything”, are in the Control room." right={<Button asChild><AdsLink href="/marketing/ads/rules-automation/control-room">Open the control room <ArrowRight size={13} aria-hidden /></AdsLink></Button>}>
-        <div className="ads-row"><IconTile tone={facts.state?.halted ? 'danger' : 'success'}><WandSparkles size={16} /></IconTile><span className="ads-row tight">Amazon <Tag tone={!amazon ? 'neutral' : amazon.tone === 'bad' ? 'danger' : amazon.tone === 'good' ? 'positive' : 'neutral'}>{!amazon ? 'Not read' : amazon.stopped ? 'Stopped' : mode[facts.state!.autonomy] ?? amazon.head}</Tag></span><span className="ads-row tight">eBay <Tag tone={!shop ? 'neutral' : shop.halted ? 'danger' : shop.globalMode === 'OFF' ? 'neutral' : 'positive'}>{!shop ? (ebay.error ? (may ? 'Not read' : 'Hidden from you') : 'Reading…') : shop.halted ? 'Stopped' : mode[shop.globalMode] ?? shop.globalMode}</Tag>{shop && !shop.halted && waits && <Tag tone="warning">{waits} stopped by the month limit</Tag>}</span><Button size="sm" variant="link" asChild><AdsLink href="/marketing/ads/rules-automation/control-room?open=claude"><MessageSquareText size={14} aria-hidden /> What Claude may do</AdsLink></Button></div>
+        <div className="ads-row"><IconTile tone={facts.state?.halted ? 'danger' : 'success'}><WandSparkles size={16} /></IconTile><span className="ads-row tight">Amazon <Tag tone={!amazon ? 'neutral' : amazon.tone === 'bad' ? 'danger' : amazon.tone === 'good' ? 'positive' : 'neutral'}>{!amazon ? 'Not read' : amazon.stopped ? 'Stopped' : mode[facts.state!.autonomy] ?? amazon.head}</Tag></span><span className="ads-row tight">eBay <Tag tone={!shop ? 'neutral' : shop.halted ? 'danger' : shop.globalMode === 'OFF' ? 'neutral' : 'positive'}>{!shop ? (ebay.error ? (may ? 'Not read' : 'Hidden from you') : 'Reading…') : shop.halted ? 'Stopped' : mode[shop.globalMode] ?? shop.globalMode}</Tag>{shop && !shop.halted && waits && <Tag tone="warning" title="By the month limit. The other markets go on">{waits}</Tag>}</span><Button size="sm" variant="link" asChild><AdsLink href="/marketing/ads/rules-automation/control-room?open=claude"><MessageSquareText size={14} aria-hidden /> What Claude may do</AdsLink></Button></div>
       </Card>
       <Card title="How far each kind goes alone" sub={<>The strongest step of its rules, as it is now. Each rule has its own step and its own limits. <Planned>One highest step for a whole kind: </Planned></>} right={<Button size="sm" asChild><AdsLink href="/marketing/ads/suggestions">Change it in Suggestions</AdsLink></Button>}>
         {kinds.error && !kinds.data ? <NotRead what="The steps of your rules" onRetry={() => kinds.again()}>This does not mean that nothing runs. {kinds.error}</NotRead> : !kinds.data ? <Skeleton height={300} />

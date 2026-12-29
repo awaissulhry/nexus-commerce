@@ -11,7 +11,7 @@ import type { Autonomy } from '@/app/settings/ai/claude/claudeWords'
 import { Banner, Modal, SummaryTable } from '@/design-system/components'
 import { Button, Checkbox, SegmentedControl, Skeleton, Tooltip } from '@/design-system/primitives'
 import { AdsLink, ChannelMark } from '../../../_frame'
-import { listWords } from '../../../_where/whereModel'
+import { heldShort } from '../../../_shared/ebayMonth'
 import { whenWords } from '../../../campaigns/_manager/format'
 import { AI_HIDDEN, DIAL_MEANS, SHOP, stopWords, WORD, type Head, type Shop, startSays } from './model'
 import { haltShop, putDial } from './saves'
@@ -28,7 +28,7 @@ export function Dials({ head, room, claude, claudeUnread, claudeHidden, held, he
   const dial = (shop: Shop) => {
     const d = room?.[shop] ?? null, why = held ?? (room?.amazon?.serverStop && shop === 'amazon' ? 'The server stops all of Nexus. Nobody can move it here' : null)
     const seg = d ? <SegmentedControl size="sm" ariaLabel={`${SHOP[shop]}, at most`} value={d.step} disabled={!!why} onChange={(v) => onDial(shop, v as AdsRoomStep)} options={[...STEPS]} /> : room ? <span className="ads-muted">Not read</span> : <Skeleton width={190} height={30} />
-    return <div key={shop}><span className="who"><ChannelMark channel={shop === 'amazon' ? 'AMAZON' : 'EBAY'} /><b>{SHOP[shop]}</b>{d?.stopped ? <em>stopped</em> : d?.markets?.length ? <em>{listWords(d.markets.map((m) => adsMarketName(m.market)))} stopped</em> : null}</span>{why && d ? <Tooltip label={why} portal><span tabIndex={0}>{seg}</span></Tooltip> : seg}</div>
+    return <div key={shop}><span className="who"><ChannelMark channel={shop === 'amazon' ? 'AMAZON' : 'EBAY'} /><b>{SHOP[shop]}</b>{d?.stopped ? <em>stopped</em> : d?.markets?.length ? <em>{heldShort(d.markets.map((m) => adsMarketName(m.market)))}</em> : null}</span>{why && d ? <Tooltip label={why} portal><span tabIndex={0}>{seg}</span></Tooltip> : seg}</div>
   }
   const cl = claude ? <SegmentedControl size="sm" ariaLabel="Claude, at most" value={claude.paused ? 'ASK' : 'AUTO'} disabled={!!heldClaude} onChange={(v) => onClaude(v === 'ASK')} options={PLACES} /> : claudeHidden ? <span className="ads-muted" title={AI_HIDDEN}>Hidden from you</span> : claudeUnread ? <span className="ads-muted">Not read</span> : <Skeleton width={190} height={30} />
   return (

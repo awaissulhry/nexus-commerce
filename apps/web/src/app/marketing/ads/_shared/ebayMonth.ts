@@ -21,6 +21,8 @@ export function heldMarkets(ceilings: readonly MonthOf[] | null | undefined): st
 /** The words of a page about them: `n` markets, called `names`. */
 export const heldTitle = (names: string, n: number): string => `eBay ${names} ${n === 1 ? 'is stopped by its month limit' : 'are stopped by their month limits'}`
 export const heldSays = (n: number, now: Date = new Date()): string => `Nexus changes nothing there, and you cannot either. The ads go on, and so do the other markets. ${n === 1 ? 'It starts' : 'They start'} again by ${n === 1 ? 'itself' : 'themselves'} on ${nextFirst(now)}, or when you raise the limit.`
+/** In a small place, where three names would push the line out of a phone: "Italy stopped", "3 markets stopped". Null: none. */
+export const heldShort = (names: readonly string[]): string | null => (names.length === 0 ? null : names.length === 1 ? `${names[0]} stopped` : `${names.length} markets stopped`)
 /** Behind the words of another switch: "Italy waits: its month limit is used up". */
 export const heldToo = (names: string, n: number): string => `${names} ${n === 1 ? 'waits: its month limit is' : 'wait: their month limits are'} used up`
 /** Why the sum of this month is higher than it was: one sentence with the markets it is about, or null. `currencyOf`: the money of a market. */
