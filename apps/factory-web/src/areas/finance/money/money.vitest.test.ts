@@ -260,5 +260,9 @@ describe('credit notes of what we must pay: asked before the bank’s data is co
     expect(it).toContain('Vale quella dell’Agenzia')
     expect(drawn(payScreen, 'tax-office')).toContain('The one of the tax office counts')
     expect(drawn(payScreen, 'list', 'it')).not.toContain('Non pagarla')
+    // It is not ticked for a payment, whatever yes it has.
+    const right = ROWS.find((row) => row.state === 'RIGHT')!
+    expect([payable(right), payable({ ...right, taxOffice: { why: 'OTHER_SUM', currency: 'EUR' } })]).toEqual([true, false])
+    expect(refusedKey('TAX_OFFICE_OTHER')).toBe('pay.no.TAX_OFFICE_OTHER')
   })
 })

@@ -6,6 +6,7 @@ import { firstYesOf } from '../approve'
 import { receiverRefusals } from '../matching'
 import { sdiRuleRefusals } from '../settings'
 import { preparationOf, readLines, readMatches, type InvoiceRow, type Reader } from '../store'
+import { isContradicted } from '../from-file/beside'
 
 /**
  * Whose yes a supplier's invoice waits for. Everything is right with it, and one more person says so: never who typed it in, said which order
@@ -32,6 +33,7 @@ export async function approvalFactsOf(db: Reader, invoice: InvoiceRow) {
     linesNet: !saysItself(invoice) ? lines.reduce((total, line) => total + line.netAmount, 0) : null,
     netTotal: invoice.netTotal,
     lines: lines.length,
+    taxOfficeOther: await isContradicted(db, invoice),
   }
 }
 

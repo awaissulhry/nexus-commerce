@@ -39,6 +39,8 @@ describe('the weekly payment proposal', () => {
     const proposal = { companyId: 'c1', currency: 'EUR' }
     expect(lineProblems({ companyId: 'c1', kind: 'INVOICE', status: 'RECEIVED', currency: 'EUR', inOtherProposal: false }, proposal, { forApproval: false })).toEqual([])
     expect(lineProblems({ companyId: 'c1', kind: 'INVOICE', status: 'RECEIVED', currency: 'EUR', inOtherProposal: false }, proposal, { forApproval: true })).toEqual(['INVOICE_NOT_APPROVED'])
+    // The tax office contradicts the file it came from: no list takes it, whatever yes it has.
+    for (const forApproval of [false, true]) expect(lineProblems({ companyId: 'c1', kind: 'INVOICE', status: 'APPROVED', currency: 'EUR', inOtherProposal: false, taxOfficeOther: true }, proposal, { forApproval })).toEqual(['TAX_OFFICE_OTHER'])
     expect(lineProblems({ companyId: 'c2', kind: 'CREDIT_NOTE', status: 'PAID', currency: 'USD', inOtherProposal: true }, proposal, { forApproval: true })).toEqual(['OTHER_COMPANY', 'NOT_A_SUPPLIER_INVOICE', 'INVOICE_PAID', 'CURRENCY', 'IN_ANOTHER_PROPOSAL'])
     expect(approvalProblems({ status: 'DRAFT', createdById: 'maker', lines: [{ held: false, problems: [] }] }, 'other')).toEqual([])
     expect(approvalProblems({ status: 'DRAFT', createdById: 'maker', lines: [{ held: true, problems: [] }] }, 'maker')).toEqual(['OWN_PROPOSAL', 'HELD'])
