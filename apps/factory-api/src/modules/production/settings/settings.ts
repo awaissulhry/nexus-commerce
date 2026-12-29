@@ -117,7 +117,8 @@ async function affectedAt(db: Pick<CommandTx, 'workOrder' | 'worker' | 'device' 
   const workersActive = await db.worker.count({ where: { siteId, status: 'ACTIVE' } })
   const counting = countingAcks(await workerNoticeRule(db, siteId))
   const workersAcknowledged = counting === null ? 0 : await db.worker.count({ where: { siteId, status: 'ACTIVE', noticeAcks: { some: counting } } })
-  const devicesWithoutStation = await db.device.count({ where: { siteId, status: 'ACTIVE', stationId: null } })
+  // Tablets that nobody gave a place yet. A phone, a line's tablet and a line board have none by what they are; a tablet of the warehouse needs none.
+  const devicesWithoutStation = await db.device.count({ where: { siteId, status: 'ACTIVE', mode: 'STATION', stationId: null, atWarehouse: false } })
   return { openWorkOrders, workersActive, workersNotAcknowledged: workersActive - workersAcknowledged, devicesWithoutStation }
 }
 

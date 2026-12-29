@@ -1384,7 +1384,9 @@
       "PHONE": "The floor of this site writes the station only, no names: from a person’s own phone nobody can report work.",
       "LINE": "The floor of this site writes the station only, no names: this tablet reports no work until it has a station. Give it one on its page, once it is connected."
     },
-    "atWarehouse": "None: it stands at the warehouse and reports no work",
+    "atWarehouse": "None: it stands at the warehouse. It receives and moves goods, it reports no work",
+    "atWarehouseAny": "None: it stands at the warehouse",
+    "standsAtWarehouse": "At the warehouse",
     "pickStation": "Pick its station…",
     "scanBody": "On {name}, open the camera or the Nexus Factory start page and scan this code. It works once, for 15 minutes.",
     "qrLabel": "Enrolment code for {name}",
