@@ -139,6 +139,7 @@ export function OrderedPage() {
   const priceAgain = async (row: OrderedRow): Promise<void> => {
     try {
       await goNow(api, row, GOODS_ARE_HERE, undefined, newIdempotencyKey())
+      price.goes(row.id)
       setNotice({ tone: 'success', key: 'price.done.NO_ORDER', params: { number: row.number } })
     } catch (error) {
       setNotice({ tone: 'danger', key: `price.problem.${priceRefusal(error)}` })
@@ -148,6 +149,7 @@ export function OrderedPage() {
   const priceBack = async (row: OrderedRow): Promise<void> => {
     try {
       await orderBack(api, row.id, 'LIST', newIdempotencyKey())
+      price.free(row.id)
       setNotice({ tone: 'success', key: 'price.done.back' })
     } catch (error) {
       setNotice({ tone: 'danger', key: `price.problem.${priceRefusal(error)}` })
@@ -224,7 +226,7 @@ export function OrderedPage() {
 
   return (
     <>
-      <OrderedView model={{ prefix, permissions: session.permissions, rights, counts, list, failed, q, show, showCame, going: order.going, notice, price: { until, waiting: price.waiting, more: price.more } }} onAction={onAction} />
+      <OrderedView model={{ prefix, permissions: session.permissions, rights, counts, list, failed, q, show, showCame, going: [...order.going, ...price.going], notice, price: { until, waiting: price.waiting, more: price.more } }} onAction={onAction} />
       {order.element}
       {price.element}
       {person.element}

@@ -40,11 +40,11 @@ test('the five lines, and the server reads them as a build', async () => {
   const made = await makeLive(world().fetch, PROJECT, [COMMIT, 'quiet'])
   assert.equal(made.text, `commit ${COMMIT}\nwhen quiet\nfactory-api ${print('a')}\nfactory-migrate ${print('b')}\nfactory-web ${print('c')}\n`)
   assert.deepEqual(made.notCompared, [])
-  // auto.sh's own reader, cut out of the script, on this very text.
+  // auto.sh's own reader, cut out of the script, on this very text; it asks first which commit main is at.
   const auto = readFileSync(root('infra/factory/server/auto.sh'), 'utf8')
   const reader = /^read_live\(\) \{[\s\S]*?^\}/m.exec(auto)
   assert.ok(reader, 'auto.sh has no read_live any more')
-  const read = (text) => execFileSync('bash', ['-c', `get() { cat; }; files=x; ${reader[0]}\nread_live; echo "$? $commit $when$images"`], { input: text, encoding: 'utf8' }).trim()
+  const read = (text) => execFileSync('bash', ['-c', `main_now() { echo ${COMMIT}; }; get() { cat; }; files=x; ${reader[0]}\nread_live; echo "$? $commit $when$images"`], { input: text, encoding: 'utf8' }).trim()
   assert.equal(read(made.text), `0 ${COMMIT} quiet factory-api@${print('a')} factory-migrate@${print('b')} factory-web@${print('c')}`)
   assert.match(read(made.text.replace('when quiet', 'when quiet # tonight')), /^1 /)
 })

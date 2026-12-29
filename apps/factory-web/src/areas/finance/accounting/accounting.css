@@ -171,7 +171,7 @@ span.fw-fac-muted[role='status'] {
 
   .fw-fac-aside {
     position: sticky;
-    top: var(--nds-space-14);
+    top: calc(var(--fw-head-room, 0px) + var(--nds-space-6));
   }
 }
 

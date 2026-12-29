@@ -26,8 +26,8 @@
 .fw-lkd-left,
 .fw-lkd-right {
   position: sticky;
-  top: 0;
-  max-height: 100vh;
+  top: var(--fw-head-room, 0px);
+  max-height: var(--fw-page-room, 100vh);
   overflow-y: auto;
   padding: var(--nds-space-16);
 }
