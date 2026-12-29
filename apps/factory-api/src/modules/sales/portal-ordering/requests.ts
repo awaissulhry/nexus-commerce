@@ -90,6 +90,7 @@ import { StaleVersionError } from '../../../core/command'
 import { isBlankPerson, PEOPLE_LIMITS, PEOPLE_WORDS, personRow, personShapeProblems, type PersonInput } from '@nexus/factory-domain/sales/portal-ordering/people'
 import { customLineProblems, draftStaleWords, MTM_CLOSED_WORDS, type CustomLineInput, type CustomLineKind } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { markEdited, PERSON_COLUMNS, readPeople, type PersonRow } from './store'
+import { missingOf } from './missing'
 import { checkCustomLine, colleagueNameOf, customLineData, customLineFactsOf, customLineView, insertCustomLine, isCustomLine, isDraftSheet, madeToMeasureOf, piecesOfLine, problemView, readsPeople, sheetLinesOf, sheetNamesOf, sheetsOnTheOrder, type MadeToMeasure } from './people'
 // B-CP-076 (customer page plan 11 §1.3 D3): "Your price" — the customer's own net unit price per line, the price grain.
 import { ownPriceView, type OwnPriced } from './people'
@@ -525,6 +526,8 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       ]
     : []
   const totals = draftTotals(lines.map((line) => ({ sizes: sizesOf(line), unitPriceShown: priceOrNull(line.unitPriceShown), pieces: piecesOfLine(line, people) /* B-CP-075 */ })), seesPrices)
+  // What a product of our range lacks before this customer finds it: the office alone reads it, with the row's own warning.
+  const missing = draft && writer.door === 'office' ? await missingOf(writer.request, writer.actor, row, lines, catalogue) : []
   const outcome = await outcomeOf(writer, row)
   const may = await mayOn(writer, row) // B-CP-070; od-s s.2: the office's own rule
   // owb- po1.2: the portal reads whether the factory works on the design once (a yes/no); a SENT request is taken back only before.
@@ -600,7 +603,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       // od-s s.4: what is not decided yet (information only; `confirmHeld`: the office's Confirm window will ask what the order needs).
       stillOpen: draftStillOpen(lines, people, row, shipToInUseOf(row, addresses), day, undefined, sheetLines),
       // od-s s.3 (L5): the portal reads only whether the factory works on the design, never a style id (the office reads its own styles).
-      ...(writer.door === 'portal' ? { designStarted } : {}),
+      ...(writer.door === 'portal' ? { designStarted } : { missing }),
     }),
     addresses: (sees.address ? (sees.people === false ? addresses.map(withoutPerson) : addresses) : []).map(({ approvalStatus, refuseReason, ...address }) => ({ ...address, isDefault: address.isDefaultShipTo, approval: approvalView({ approvalStatus, refuseReason }) })),
     ...(sees.address ? {} : { addressesHidden: true }), // N22: the page says "Hidden by …", never "no address yet"

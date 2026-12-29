@@ -51,6 +51,24 @@ function recordOf(over: { seesPrices?: boolean; custom?: boolean } = {}): DraftR
   })
 }
 
+/** The same draft with two products of our range that this customer does not find yet. */
+const missingOf = (may: boolean): DraftRecord => {
+  const record = recordOf()
+  const [suitOf, glovesOf] = [{ id: '0194f0e2-1940-7000-8000-00000000c601', code: 'DEMO-SUIT', name: 'Demo race suit' }, { id: '0194f0e2-1940-7000-8000-00000000c602', code: 'DEMO-GLOVE', name: 'Demo team gloves with a long name of its own' }]
+  const who = may ? null : 'Alex Demo'
+  return {
+    ...record,
+    request: {
+      ...record.request,
+      missing: [
+        { style: suitOf, lineIds: [suit.id], what: 'NOT_IN_USE', may, who },
+        { style: suitOf, lineIds: [suit.id], what: 'NO_PRICE', may, who },
+        { style: glovesOf, lineIds: [gloves.id], what: 'NO_SIZES', may, who: null },
+      ],
+    },
+  }
+}
+
 /** owr-s2-27b: the same order, SENT (its number given), with the customer's message. */
 const sentOf = (): DraftRecord => {
   const record = recordOf()
@@ -122,6 +140,8 @@ export const designScreen = defineDesignScreen<Builder>({
     { id: 'start', label: 'The start: the customer first; every field waits for it', model: () => model({ record: null, start: { customers: { state: 'ready', rows: [{ id: CUSTOMER.id, label: `${CUSTOMER.code} · ${CUSTOMER.name}` }] }, partyId: null, drafts: { state: 'off', rows: [] } } }) },
     { id: 'start-customer', label: 'The start with the customer picked: its drafts to continue, the typed order link', model: () => model({ record: null, start: { customers: { state: 'ready', rows: [{ id: CUSTOMER.id, label: `${CUSTOMER.code} · ${CUSTOMER.name}` }] }, partyId: CUSTOMER.id, drafts: { state: 'ready', rows: DRAFTS } } }) },
     { id: 'draft-owner', label: 'The draft as the Owner: the price columns in the grid, Confirm (a quote: a custom size)', model: () => model() },
+    { id: 'draft-missing', label: 'Two products the customer does not find yet: what is missing, each with its press', model: () => model({ record: missingOf(true) }) },
+    { id: 'draft-missing-reader', label: 'The same for who may not: who can, by name', model: () => model({ record: missingOf(false) }) },
     { id: 'draft-sales', label: 'The draft as Sales: no price column, no styles right', model: () => model({ record: recordOf({ seesPrices: false }), mayStyles: false }) },
     { id: 'draft-order', label: 'A draft with no custom size: Confirm makes an order', model: () => model({ record: recordOf({ custom: false }) }) },
     {

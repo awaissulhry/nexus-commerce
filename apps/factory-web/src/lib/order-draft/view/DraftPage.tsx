@@ -82,6 +82,8 @@ export interface DraftPageSlots {
   customer?: ReactNode
   /** The order's picture (the office's own tile). */
   picture?: ReactNode
+  /** Right above the lines (what a product of them lacks). */
+  aboveLines?: ReactNode
   /** The start: "Continue a draft" under the lines. */
   continueSlot?: ReactNode
   dialogs?: ReactNode
@@ -203,6 +205,7 @@ function DraftBody({ model, grid, actions, slots, onSendKey }: { model: DraftPag
           ))}
         </ul>
       ) : null}
+      {slots?.aboveLines}
       <Lines model={model} grid={grid} request={request} actions={actions?.lines} />
       {request ? null : slots?.continueSlot}
     </div>

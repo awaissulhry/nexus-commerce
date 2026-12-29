@@ -100,6 +100,8 @@ export interface CustomerCatalogue {
    * go on anyway (factory-domain office confirmSendChecks). Never another customer's own design (the brand wall). Absent: none read.
    */
   readonly factoryRange?: ReadonlyMap<string, OwnStyle>
+  /** Of the styles asked for: those with a price for this customer today, or offered with the price to follow. In use or not. */
+  readonly priced: ReadonlySet<string>
   /** Colourways of every style asked for: id → its style, code, name. */
   readonly colourways: ReadonlyMap<string, { readonly styleId: string; readonly code: string; readonly name: string }>
 }
@@ -185,6 +187,7 @@ export async function readCatalogue(db: FactoryClient | CommandTx, input: { read
     styles,
     own: new Map(own.map((row) => [row.id, { id: row.id, code: row.code, range: row.sizes, colourways: row.colourways.map((colourway) => ({ id: colourway.id, code: colourway.code, name: colourway.name, available: colourway.status === 'ACTIVE' })) }])),
     factoryRange: new Map(range.map((row) => [row.id, { id: row.id, code: row.code, range: row.sizes, colourways: row.colourways.map((colourway) => ({ id: colourway.id, code: colourway.code, name: colourway.name, available: colourway.status === 'ACTIVE' })) }])), // PR-25
+    priced: new Set(wanted.filter(sold)),
     codes: new Map(named.map((row) => [row.id, { code: row.code, name: row.name }])),
     colourways: new Map(rows.flatMap((row) => row.colourways.map((colourway) => [colourway.id, { styleId: row.id, code: colourway.code, name: colourway.name }] as const))),
   }

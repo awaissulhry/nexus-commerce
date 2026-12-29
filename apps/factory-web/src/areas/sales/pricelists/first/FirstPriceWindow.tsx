@@ -21,6 +21,8 @@ export interface FirstPriceWindowProps {
   readonly companyId: string
   /** The product it is about; null: it is picked in the window, among the ones that have no price. */
   readonly styleId: string | null
+  /** The customer whose order asks for it: chosen already for "one customer". */
+  readonly customer?: FirstPriceModel['customer']
   readonly onClose: () => void
   /** A price was written, or taken back: the page reads again. */
   readonly onDone: () => void
@@ -28,7 +30,7 @@ export interface FirstPriceWindowProps {
 }
 
 /** "What does it cost?" of one product, opened from "Get the factory ready" and from the product: one press writes the price, with its Undo. */
-export function FirstPriceWindow({ companyId, styleId, onClose, onDone, onWhole }: FirstPriceWindowProps) {
+export function FirstPriceWindow({ companyId, styleId, customer: asks = null, onClose, onDone, onWhole }: FirstPriceWindowProps) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const p = useFirstPriceWords()
@@ -44,7 +46,7 @@ export function FirstPriceWindow({ companyId, styleId, onClose, onDone, onWhole 
   const [typed, setTyped] = useState('')
   const [chosen, setChosen] = useState<Whose | null>(null)
   const [customers, setCustomers] = useState<FirstPriceModel['customers']>([])
-  const [customer, setCustomer] = useState<FirstPriceModel['customer']>(null)
+  const [customer, setCustomer] = useState<FirstPriceModel['customer']>(asks)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [round, setRound] = useState(0)
@@ -83,7 +85,8 @@ export function FirstPriceWindow({ companyId, styleId, onClose, onDone, onWhole 
         setReading((now) => ({ ...now, about: 'ready' }))
         if (read.product) setPicked(read.product)
         // Decided once, as the window opens: a choice never moves by itself under a price that is typed.
-        if (!opened.current && styleId !== null && read.everyone?.no === 'PRICED' && read.may.customer) setChosen('one')
+        // A customer with a list of their own does not get the price for every customer: theirs is the one that helps.
+        if (!opened.current && styleId !== null && (read.everyone?.no === 'PRICED' || (asks !== null && read.customer?.list != null)) && read.may.customer) setChosen('one')
         opened.current = true
       },
       () => (abort.signal.aborted ? undefined : setReading((now) => ({ ...now, about: 'failed' }))),
