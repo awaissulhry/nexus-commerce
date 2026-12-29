@@ -133,12 +133,12 @@ async function addHides(count: number) {
   }
 }
 
-async function salesOrder(pieces: number): Promise<string> {
+async function salesOrder(pieces: number, number = 'SO'): Promise<string> {
   const orderId = newId()
   const lineId = newId()
   await asOffice(async (tx) => {
     await tx.salesOrder.create({
-      data: { id: orderId, companyId: A.companyA, partyId: A.brand, number: `T-${run}-SO`, status: 'CONFIRMED', orderDate: new Date('2026-10-20T00:00:00.000Z'), taxMode: 'IT_B2B', billTo: { legalName: 'Made-up customer' }, shipTo: { name: 'Made-up workshop' }, promiseDate: new Date('2026-12-10T00:00:00.000Z'), depositRequired: false },
+      data: { id: orderId, companyId: A.companyA, partyId: A.brand, number: `T-${run}-${number}`, status: 'CONFIRMED', orderDate: new Date('2026-10-20T00:00:00.000Z'), taxMode: 'IT_B2B', billTo: { legalName: 'Made-up customer' }, shipTo: { name: 'Made-up workshop' }, promiseDate: new Date('2026-12-10T00:00:00.000Z'), depositRequired: false },
       select: { id: true },
     })
     await tx.salesOrderLine.create({
@@ -451,5 +451,99 @@ describe("the tablet's number blocks are topped up with its sync", () => {
     // Without counts: only the open blocks, nothing reserved.
     expect((await sync('sew1', { events: [], blocks: [] })).blocks.blocks.length).toBeGreaterThan(0)
     expect(await blocksOf()).toBe(before + 1)
+  })
+})
+
+// ---- work done before a first piece was asked ---------------------------------------------------------------------------------------
+
+describe('a first piece asked while the tablet had no network holds what is done after it, never what was done before', () => {
+  let work: Json
+  let mine: Json[] = []
+  let checkId = ''
+  const MIN = 60_000
+  const past = async (sql: string, values: unknown[]) => {
+    await db.admin.query('BEGIN')
+    await db.admin.query("SET LOCAL session_replication_role = 'replica'")
+    await db.admin.query(sql, values)
+    await db.admin.query('COMMIT')
+  }
+  /** A send of the tablet now, its clock `behind` the server's; each event so many minutes before the send. */
+  const away = async (list: readonly { readonly kind?: string; readonly bundle: Json; readonly ago: number; readonly payload?: Json }[], behind = 0) => {
+    const sent = Date.now() - behind * MIN
+    return (await sync('cut2', {
+      sentAt: new Date(sent).toISOString(),
+      events: list.map(({ kind = 'production.scan.report', bundle, ago, payload }) => ev(kind, payload ?? { code: bundle.code, good: 2, workOrderOperationId: opOf(work, 10) }, { occurredAt: new Date(sent - ago * MIN).toISOString() })),
+    })).events as Json[]
+  }
+  const scanOf = async (bundle: Json, kind = 'REPORT') => (await admin(`SELECT "workedAt", "serverTime" FROM "OperationScan" WHERE "bundleId" = $1 AND kind::text = $2`, [bundle.id, kind]))[0]
+  /** What the office heard of the tablet's clock an hour ago. */
+  const heard = (skewSeconds: number) =>
+    past(
+      `INSERT INTO "FloorSyncEvent" (id, "tenantId", "siteId", "deviceId", "clientEventId", kind, "deviceSeq", "serverTime", "clockSkewSeconds", outcome, "resultType", "resultId", "requestId")
+       VALUES ($1, $2, $3, $4, $5, 'production.scan.report', 1, now() - interval '1 hour', $6, 'ACCEPTED', 'OperationScan', $1, 'made-up')`,
+      [newId(), A.tenant, A.siteA1, A.cut2, eventId(), skewSeconds],
+    )
+
+  beforeAll(async () => {
+    work = await releasedWorkOrder(await salesOrder(10, 'AWAY'), 10)
+    await cut(work, 'H3')
+    mine = (await ok('cutter', 'POST', `/production/bundles/work-orders/${work.id}/bundles`, { bundleSize: 2, printerId: null }, 201, freshKey())).bundles
+    checkId = newId()
+    // Asked ten minutes ago, of the first basket.
+    await past(
+      `INSERT INTO "InProcessCheck" (id, "tenantId", "companyId", "siteId", kind, status, "workOrderId", "bundleId", "workOrderOperationId", "inspectorUserId", "createdAt") VALUES ($1, $2, $3, $4, 'FIRST_PIECE', 'OPEN', $5, $6, $7, $8, now() - interval '10 minutes')`,
+      [checkId, A.tenant, A.companyA, A.siteA1, work.id, mine[0]!.id, opOf(work, 10), A.actor],
+    )
+  }, 120_000)
+
+  it('done before: taken, with the time it was done; done after: it waits; the check stays', async () => {
+    const [before, after] = await away([{ bundle: mine[1]!, ago: 20 }, { bundle: mine[2]!, ago: 5 }])
+    expect(before).toMatchObject({ status: 'accepted', result: { type: 'OperationScan' } })
+    expect(after).toMatchObject({ status: 'refused', refusal: { code: 'FIRST_PIECE', final: false } })
+    const scan = await scanOf(mine[1]!)
+    expect(Math.abs(new Date(scan!.serverTime).getTime() - new Date(scan!.workedAt).getTime() - 20 * MIN)).toBeLessThan(30_000)
+    expect(await scanOf(mine[2]!)).toBeUndefined()
+    expect(await admin(`SELECT status::text FROM "InProcessCheck" WHERE id = $1`, [checkId])).toEqual([{ status: 'OPEN' }])
+  })
+
+  it('a clock that is wrong opens nothing: far off at the send, or set since the office last heard of it', async () => {
+    expect((await away([{ bundle: mine[2]!, ago: 20 }], 30))[0]).toMatchObject({ status: 'refused', refusal: { code: 'FIRST_PIECE' } })
+    await heard(3600)
+    expect((await away([{ bundle: mine[2]!, ago: 20 }]))[0]).toMatchObject({ status: 'refused', refusal: { code: 'FIRST_PIECE' } })
+    await past(`DELETE FROM "FloorSyncEvent" WHERE "deviceId" = $1 AND "clockSkewSeconds" = 3600`, [A.cut2])
+    await heard(1)
+    // Two minutes behind, now as an hour ago or not: put right, for so little says nothing of the garments' order.
+    expect((await away([{ bundle: mine[2]!, ago: 20 }], 2))[0]).toMatchObject({ status: 'accepted' })
+  })
+
+  it('a start of before is taken too, and without the time of the send nobody can say when it was', async () => {
+    const start = { kind: 'production.scan.start', bundle: mine[3]!, payload: { code: mine[3]!.code, workOrderOperationId: opOf(work, 10) } }
+    expect((await away([{ ...start, ago: 5 }]))[0]).toMatchObject({ status: 'refused' })
+    expect((await away([{ ...start, ago: 18 }, { bundle: mine[3]!, ago: 12 }])).map((answer) => answer.status)).toEqual(['accepted', 'accepted'])
+    expect((await scanOf(mine[3]!, 'START'))!.workedAt).not.toBeNull()
+    const [unsaid] = await send('cut2', [ev('production.scan.report', { code: mine[4]!.code, good: 2, workOrderOperationId: opOf(work, 10) }, { occurredAt: new Date(Date.now() - 20 * MIN).toISOString() })])
+    expect(unsaid).toMatchObject({ status: 'refused', refusal: { code: 'FIRST_PIECE' } })
+  })
+
+  it('the database says the same to every login, and never takes work of the future', async () => {
+    const insert = async (workedAt: string | null) => {
+      await db.admin.query('BEGIN')
+      try {
+        await db.admin.query(
+          `INSERT INTO "OperationScan" (id, "tenantId", "siteId", "workOrderId", "workOrderOperationId", "bundleId", kind, "goodQuantity", "workerId", "deviceId", "clientScanId", "workedAt")
+           VALUES ($1, $2, $3, $4, $5, $6, 'REPORT', 2, $7, $8, $9, now() + $10::interval)`,
+          [newId(), A.tenant, A.siteA1, work.id, opOf(work, 10), mine[4]!.id, A.operatorA1, A.cut2, eventId(), workedAt],
+        )
+        return 'taken'
+      } catch (error) {
+        return (error as Error).message
+      } finally {
+        await db.admin.query('ROLLBACK')
+      }
+    }
+    expect(await insert('-20 minutes')).toBe('taken')
+    expect(await insert('-5 minutes')).toMatch(/waits for its first piece/)
+    expect(await insert(null)).toMatch(/waits for its first piece/)
+    expect(await insert('1 minute')).toMatch(/before it is recorded/)
   })
 })

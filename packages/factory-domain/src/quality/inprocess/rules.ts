@@ -291,16 +291,18 @@ export interface FirstPieceHold {
  * Does a run wait for its first piece at this operation? EXACTLY the database's OperationScan_awaits_first_piece: the work
  * order's FIRST_PIECE checks not CANCELLED, at this operation or naming none; held when there is one, none is APPROVED and
  * the bundle is none of theirs. owr-s5-c15-fold (C19): and not every one of them has a pass (`passedIds`: the FIRST_PIECE
- * HoldPass rows' records of the work order) — a first piece asked after the pass holds the run again.
+ * HoldPass rows' records of the work order) — a first piece asked after the pass holds the run again. `workedAt`: a report that came later
+ * than it was made (production/scans/worked-at): a first piece asked after that work was done does not hold it.
  */
-export function firstPieceHold(rows: readonly FirstPieceRow[], scan: { readonly bundleId: string; readonly workOrderOperationId: string | null }, passedIds: ReadonlySet<string> = new Set()): FirstPieceHold {
+export function firstPieceHold(rows: readonly FirstPieceRow[], scan: { readonly bundleId: string; readonly workOrderOperationId: string | null; readonly workedAt?: Date | null | undefined }, passedIds: ReadonlySet<string> = new Set()): FirstPieceHold {
   const run = rows.filter((row) => row.status !== 'CANCELLED' && (row.workOrderOperationId === null || row.workOrderOperationId === scan.workOrderOperationId))
   const approved = run.some((row) => row.outcome === 'APPROVED')
   const firstBundle = run.some((row) => row.bundleId === scan.bundleId)
   const check = [...run].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0] ?? null
-  const waits = run.length > 0 && !approved && !firstBundle
-  const passed = waits && run.every((row) => passedIds.has(row.id))
-  return { held: waits && !passed, passed, holdingIds: waits ? run.map((row) => row.id) : [], approved, firstBundle, check }
+  const holding = scan.workedAt ? run.filter((row) => row.createdAt.getTime() <= scan.workedAt!.getTime()) : run
+  const waits = holding.length > 0 && !approved && !firstBundle
+  const passed = waits && holding.every((row) => passedIds.has(row.id))
+  return { held: waits && !passed, passed, holdingIds: waits ? holding.map((row) => row.id) : [], approved, firstBundle, check }
 }
 
 /** Of a work order's operations, those its first pieces hold now for any bundle but a first piece's own (a passed run does not). */

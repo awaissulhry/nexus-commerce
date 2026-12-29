@@ -26,6 +26,7 @@ import { anonymousCaller } from '../../modules/safety/incidents/access'
 import { sentWithoutName } from './hurt'
 import { floorOf } from '../../modules/production/scans/access'
 import { atPlaceThen, placeThenOf } from '../../modules/production/scans/place-then'
+import { workedAtOfSend } from '../../modules/production/scans/worked-at'
 import { discardRefusal as discardScanRefusal, readRefusal as readScanRefusal } from '../../modules/production/scans/refusals-store'
 import { hasAcknowledgedNotice, scanSubjectFor } from '../../modules/production/settings/subject'
 import { myBlocks, topUpBlocks } from '../numbering/scan-ids'
@@ -117,9 +118,11 @@ export async function syncQueue(callers: SyncCallers, body: SyncBody, idempotenc
   const clock = sentAt ? { deviceSentAt: toUtcIso(sentAt), ...clockCheck(sentAt, now) } : null
   const facts = ordered.events.length > 0 ? await factsOf(caller, context) : null
   const known = await caller.withClient((db) => readLedger(db, context.deviceId, ordered.events.map((event) => event.clientEventId)))
+  // Read before anything of this send is written: what the office knew of the tablet's clock until now.
+  const doneAt = await caller.withClient((db) => workedAtOfSend(db, { deviceId: context.deviceId, sentAt: body.sentAt, occurredAt: ordered.events.map((event) => event.occurredAt), receivedAt: now }))
 
   const answers: Answer[] = []
-  const apply = async (event: SentEvent) => void answers.push(await one(callers, context, facts!, known, event, clock?.skewSeconds ?? null, body.sentAt))
+  const apply = async (event: SentEvent) => void answers.push(await one(callers, context, facts!, known, event, clock?.skewSeconds ?? null, body.sentAt, doneAt(event.occurredAt)))
   const { calls, rest } = callsFirst(ordered.events)
   const failures: unknown[] = []
   for (const event of calls) await apply(event).catch((error: unknown) => failures.push(error))
@@ -138,7 +141,7 @@ export async function syncQueue(callers: SyncCallers, body: SyncBody, idempotenc
   return { serverTime: toUtcIso(serverClock.now()), clock, events: answers, blocks }
 }
 
-async function one({ caller, system }: SyncCallers, context: FloorContext, facts: Facts, known: ReadonlyMap<string, LedgerRow>, event: SentEvent, skew: number | null, sentAt: string | undefined): Promise<Answer> {
+async function one({ caller, system }: SyncCallers, context: FloorContext, facts: Facts, known: ReadonlyMap<string, LedgerRow>, event: SentEvent, skew: number | null, sentAt: string | undefined, workedAt: Date | null): Promise<Answer> {
   const before = known.get(event.clientEventId)
   if (before && before.kind === event.kind) return recorded(event, before, 'duplicate')
   // Who pressed a report, before anything can refuse it: what is kept of a refused one says it too, to the safety people only.
@@ -160,7 +163,7 @@ async function one({ caller, system }: SyncCallers, context: FloorContext, facts
   const queued: QueuedEvent = { clientEventId: event.clientEventId, kind: event.kind, occurredAt: event.occurredAt, workerId: event.workerId, payload: event.payload }
   // Done before this sign-in (a tablet signed out while the network was away): written where the person stood then.
   const place = await placeThenOf(caller, context, { workerId: event.workerId, at: pressedAt(event.occurredAt, sentAt) })
-  const applied: Applied = await atPlaceThen(place, () => applyQueued(caller, queued, { key: `${context.deviceId}.${event.clientEventId}`, sentAt, system, ...(report ? { pressedBy: report.pressedBy } : {}) }))
+  const applied: Applied = await atPlaceThen(place, () => applyQueued(caller, queued, { key: `${context.deviceId}.${event.clientEventId}`, sentAt, workedAt, system, ...(report ? { pressedBy: report.pressedBy } : {}) }))
   if (applied.status === 'refused') {
     if (report) return refusedAnswer(event, await kept(applied.refusal, applied.moduleRefusal))
     // Another person's call that did not go out is theirs to know, not of who is signed in now.
