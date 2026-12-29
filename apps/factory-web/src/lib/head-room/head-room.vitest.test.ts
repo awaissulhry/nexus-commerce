@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, posix } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { headRoom } from './head-room'
 
@@ -16,5 +18,24 @@ describe('what has the focus stands below the head that stays at the top', () =>
     expect(read('../../portal/shell/view/PortalShellView.tsx')).toMatch(/useHeadRoom\(body, '\.fw-ppage', '\.fw-pband', model\.path\)/)
     expect(read('../../shell/office/office-shell.css')).toMatch(/\.fw-office-page \{[^}]*overflow: auto;/)
     expect(read('../../portal/shell/portal-shell.css')).toMatch(/\.fw-ppage \{[^}]*overflow: auto;/)
+  })
+
+  it('the page keeps the room, so no part keeps it a second time: a jump would stop a whole head too low', () => {
+    const src = fileURLToPath(new URL('../..', import.meta.url))
+    const wrong: string[] = []
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(join(src, dir), { withFileTypes: true })) {
+        const path = posix.join(dir, entry.name)
+        // The tablets and phones of the floor have a head of their own.
+        if (entry.isDirectory()) {
+          if (path !== 'floor') walk(path)
+        } else if (path.endsWith('.css')) {
+          const css = readFileSync(join(src, path), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+          for (const [, value] of css.matchAll(/scroll-margin(?:-top|-block-start|-block)?:\s*([^;}]+)/g)) if (!/^var\(--(?:nds-space-(?:\d|1\d|2[0-4])|fw-c(?:a|tr)-land)\)$/.test(value!.trim())) wrong.push(`${path}: ${value}`)
+        }
+      }
+    }
+    walk('')
+    expect(wrong).toEqual([])
   })
 })

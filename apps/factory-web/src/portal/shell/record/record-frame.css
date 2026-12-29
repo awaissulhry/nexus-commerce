@@ -26,7 +26,7 @@
   flex-direction: column;
   gap: var(--nds-space-8);
   min-width: 0;
-  scroll-margin-top: var(--fw-prf-top, var(--nds-space-24));
+  scroll-margin-top: var(--nds-space-8);
 }
 
 .fw-prf-thread {
