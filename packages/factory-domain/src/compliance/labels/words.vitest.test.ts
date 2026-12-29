@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { readFibre } from '../textile-rules/fibres'
 import type { CompositionPart } from './rules'
 import { STANDARD_LABEL_HEIGHTS, standardSize } from './standard'
 import { eachOnce, fibresOnLabel, pointOnLabel } from './words'
@@ -10,6 +11,12 @@ describe('the fibres of a garment label, in the languages of the label', () => {
   it('one language: the label says them in it, whatever language they were typed in', () => {
     expect(said([part('outer fabric', ['88', 'polyamide'], ['12', 'elastane'])], ['it'])).toEqual({ lines: ['tessuto esterno: 88% poliammide, 12% elastan'], unnamed: [] })
     expect(said([part('fodera', ['100', 'poliestere'])], ['en'])).toEqual({ lines: ['lining: 100% polyester'], unnamed: [] })
+  })
+
+  it('a first suit of a maker who sells in Italy: the material was typed in Italian, is on file by its English name, and is Italian again on the label', () => {
+    expect(readFibre('poliestere')).toMatchObject({ kind: 'ANNEX', fibre: { key: 'polyester' } })
+    expect(said([part('lining', ['100', 'polyester'])], ['it'])).toEqual({ lines: ['fodera: 100% poliestere'], unnamed: [] })
+    expect(['chest', 'waist', 'height'].map((point) => pointOnLabel(point, ['it']))).toEqual(['petto', 'vita', 'altezza'])
   })
 
   it('two languages: both, in the order of the label, and a word that is the same in both once', () => {

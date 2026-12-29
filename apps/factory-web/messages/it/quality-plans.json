@@ -552,7 +552,7 @@
   },
   "spec": {
     "sizeChart": "la tabella taglie del modello",
-    "value": "{nominal} ± {tolerance} {unit}"
+    "value": "{nominal} ± {tolerance} {unit}"
   },
   "sampling": {
     "howMuch": "Quanto controllare",
