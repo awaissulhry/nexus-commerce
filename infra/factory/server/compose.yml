@@ -257,6 +257,7 @@ services:
     entrypoint: ['/bin/sh', '-c']
     # New signatures take the place of the old ones in memory (both at once would need twice the memory), so for some seconds a
     # question waits. The largest file that the programs take is 200 MB. One that goes over a limit is never called clean.
+    # MaxFileSize stands above MaxScanSize, so that one that goes over a limit is always said.
     # When it ended in the middle (no memory), it waits five minutes: else it would fill the memory again and again.
     command:
       - |
@@ -265,7 +266,7 @@ services:
         echo running >/tmp/state
         printf '%s\n' 'Foreground yes' 'LogTime yes' 'TCPSocket 3310' 'TCPAddr 0.0.0.0' 'DatabaseDirectory /var/lib/clamav' \
           'TemporaryDirectory /tmp' 'ConcurrentDatabaseReload no' 'SelfCheck 300' 'MaxThreads 4' 'StreamMaxLength 210M' \
-          'MaxFileSize 210M' 'MaxScanSize 420M' 'AlertExceedsMax yes' >/tmp/clamd.conf
+          'MaxFileSize 430M' 'MaxScanSize 420M' 'AlertExceedsMax yes' 'AlertEncryptedArchive yes' >/tmp/clamd.conf
         clamd --config-file=/tmp/clamd.conf &
         scanner=$$!
         trap 'echo stopped >/tmp/state; kill "$$scanner"; wait "$$scanner"; exit 0' TERM INT

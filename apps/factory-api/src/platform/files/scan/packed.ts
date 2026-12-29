@@ -1,31 +1,32 @@
 /**
- * A packed file (a zip; every Word and Excel document is one) can hold a part that is far larger than itself. The scanner reads the beginning of such a
- * part, up to its own limit, and calls the file clean without a word about the rest. So a file whose own list names a larger part is not clean: it was not
- * read to its end (adapters/clamav/clamd.ts).
+ * A packed file (a zip; every Word and Excel document is one) in a form that the scanner does not read is never called clean (adapters/clamav/clamd.ts):
+ *
+ *   the long form    sizes and places of 64 bits, made for parts of 4 GB and more
+ *   another packer   a part that was packed in a way the scanner does not know
+ *
+ * Looked for in the whole file, not by its list.
  */
 
-/** Less than the scanner's MaxFileSize (infra/factory/server/compose.yml: 210 MB). */
-export const MOST_INSIDE = 200 * 1_048_576
+const PART = Buffer.from('PK\u0003\u0004', 'latin1')
+const ENTRY = Buffer.from('PK\u0001\u0002', 'latin1')
+const LONG_END = Buffer.from('PK\u0006\u0006', 'latin1')
+const LONG = 0xffffffff
+/** Stored, deflate and bzip2 (tried with ClamAV 1.4), and deflate64 (its own list says so). */
+const READS = new Set([0, 8, 9, 12])
+/** The other ways that have a number (PKWARE's list), so that chance bytes in a photo are not taken for one. */
+const OTHERS = new Set([1, 2, 3, 4, 5, 6, 10, 14, 16, 18, 19, 20, 93, 94, 95, 96, 97, 98])
 
-const END = 0x06054b50
-const ENTRY = 0x02014b50
-const END_BYTES = 22
-const LONGEST_COMMENT = 0xffff
-
-/** The size of the largest part, by the list at the file's end; null for a file that is not packed, or whose list cannot be read. */
-export function largestInside(bytes: Uint8Array): number | null {
+export function unreadForm(bytes: Uint8Array): boolean {
   const view = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  let end = view.length - END_BYTES
-  for (const last = Math.max(0, end - LONGEST_COMMENT); end >= last && view.readUInt32LE(end) !== END; end--);
-  if (end < 0 || view.length < END_BYTES || view.readUInt32LE(end) !== END) return null
-  const count = view.readUInt16LE(end + 10)
-  let at = view.readUInt32LE(end + 16)
-  let largest = 0
-  for (let n = 0; n < count; n++) {
-    if (at + 46 > end || view.readUInt32LE(at) !== ENTRY) return null
-    // A size of the long form (4 GB and more) stands here as 0xffffffff: too large in any case.
-    largest = Math.max(largest, view.readUInt32LE(at + 24))
-    at += 46 + view.readUInt16LE(at + 28) + view.readUInt16LE(at + 30) + view.readUInt16LE(at + 32)
+  const some = (mark: Buffer, length: number, says: (at: number) => boolean): boolean => {
+    for (let at = view.indexOf(mark); at >= 0 && at + length <= view.length; at = view.indexOf(mark, at + 1)) if (says(at)) return true
+    return false
   }
-  return largest
+  // The version a reader needs is at most 6.3: with the packer's number it tells a part from chance bytes.
+  const packedOtherwise = (version: number, method: number) => version <= 63 && !READS.has(method) && OTHERS.has(method)
+  return (
+    some(PART, 30, (at) => view.readUInt32LE(at + 18) === LONG || view.readUInt32LE(at + 22) === LONG || packedOtherwise(view.readUInt16LE(at + 4), view.readUInt16LE(at + 8))) ||
+    some(ENTRY, 46, (at) => [20, 24, 42].some((field) => view.readUInt32LE(at + field) === LONG) || packedOtherwise(view.readUInt16LE(at + 6), view.readUInt16LE(at + 10))) ||
+    some(LONG_END, 56, (at) => view.readUInt32LE(at + 8) === 0 && view.readUInt32LE(at + 4) >= 44)
+  )
 }

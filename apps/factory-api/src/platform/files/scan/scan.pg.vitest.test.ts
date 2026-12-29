@@ -12,7 +12,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
 import { localFileStore } from '../../../adapters/local-files/local'
 import { buildApp } from '../../../core/app'
-import { callerFor } from '../../../core/command'
+import { callerFor, command } from '../../../core/command'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { createGateway } from '../../gateway/gateway'
@@ -21,10 +21,11 @@ import { systemContext } from '../../outbox/system'
 import { testRedis, type TestRedis } from '../../outbox/testing'
 import { createSecretsService } from '../../secrets/envelope'
 import { localKeyProvider } from '../../secrets/local'
-import { completeUpload, requestUpload } from '../files'
+import { completeUpload, prepareFileCopy, recordGeneratedFile, requestUpload } from '../files'
 import { createFilesRuntime, processFiles, useFiles } from '../service'
 import { EICAR, FAKE_SCAN_FAIL, fakeScanner, type FakeScanner } from './fake'
 import { ScannerBrokeError, ScanNotFinishedError, type ScanVerdict, type VirusScanner } from './port'
+import { scanFile } from './scan'
 import { scanningOn, useScanner } from './service'
 import { scanSweepCron, sweepPendingScans } from './sweep'
 import { watchScanner } from './watch'
@@ -266,6 +267,55 @@ describe('with a scanner, an upload waits until the scan says clean', () => {
     }
   })
 
+  it('a virus found later takes the same bytes out of use everywhere: a copy, and the file sent twice', async () => {
+    const watch = watchScanner({ scanner, log: { info() {}, warn() {} }, everyMs: 3_600_000 })
+    try {
+      scanner.down()
+      await watch.look()
+      const bytes = Buffer.from(`%PDF-1.7 went out ${EICAR}`)
+      const { file } = await upload(bytes)
+      const twice = (await upload(bytes)).file
+      const other = (await upload(pdf('another one'))).file
+      const caller = callerFor(database, systemContext(tenant, `copy-${newId()}`))
+      const prepared = await prepareFileCopy(processFiles(), caller, file.id, { companyId: company, recordType: 'Quote', recordId: quote, visibility: ['OFFICE'] })
+      const copy = await command(caller, { name: 'test.copy', input: {} }, async (tools) => ({ id: (await recordGeneratedFile(tools, prepared)).id })).then(({ result }) => result)
+      scanner.up()
+      await scanFile(processFiles(), scanner, caller, file.id)
+      for (const { id } of [file, twice, copy]) {
+        expect((await call('admin', 'GET', `/files/${id}`)).json().file).toMatchObject({ status: 'QUARANTINED', scanStatus: 'INFECTED', quarantineReason: 'virus_found' })
+        expect(await downloadStatus('admin', id)).toBe(409)
+      }
+      expect((await call('admin', 'GET', `/files/${other.id}`)).json().file).toMatchObject({ status: 'AVAILABLE', scanStatus: 'PENDING' })
+      expect(await audits(copy.id)).toContain('files.recordScan')
+    } finally {
+      watch.stop()
+      await sweepPendingScans({ database, log: { info() {}, warn() {}, error() {} }, scanner: fakeScanner(), clock: { now: () => new Date(Date.now() + 5 * 60_000) } })
+    }
+  })
+
+  it('a file that ended the scanner is not given to it again at the door: only the sweep still tries', async () => {
+    let asked = 0
+    const fragile: VirusScanner = {
+      kind: 'fake',
+      async scan() {
+        asked++
+        throw new ScannerBrokeError('closed')
+      },
+    }
+    useScanner(fragile)
+    try {
+      const { file } = await upload(pdf('ends it'))
+      expect(file).toMatchObject({ status: 'QUARANTINED', scanStatus: 'PENDING' })
+      expect(await confirm(file.id)).toMatchObject({ status: 'QUARANTINED', scanStatus: 'PENDING' })
+      expect(asked).toBe(1)
+      expect(await sweepPendingScans({ database, log: { info() {}, warn() {}, error() {} }, scanner: fragile, clock: { now: () => new Date(Date.now() + 5 * 60_000) } })).toMatchObject({ scanner_broke: 1 })
+      expect(asked).toBe(2)
+    } finally {
+      useScanner(scanner)
+      await sweepPendingScans({ database, log: { info() {}, warn() {}, error() {} }, scanner: fakeScanner(), clock: { now: () => new Date(Date.now() + 5 * 60_000) } })
+    }
+  })
+
   it('a scan that failed stays held with why; Try again moves FAILED → PENDING → CLEAN, audited', async () => {
     const once = scripted('FAILED')
     useScanner(once)
@@ -331,11 +381,11 @@ describe('the sweep (files.scanPending)', () => {
     expect((await call('admin', 'GET', `/files/${bad.id}`)).json().file).toMatchObject({ status: 'QUARANTINED', scanStatus: 'FAILED', scanFinding: 'The virus scanner ended each time it read this file.' })
   })
 
-  it('while a file from outside waits and nobody answers, the run is no good run; for our own, which are in use, it stays silent', async () => {
+  it('files from outside that wait for more than an hour make the run no good run; our own, which are in use, never do', async () => {
     const watch = watchScanner({ scanner, log: { info() {}, warn() {} }, everyMs: 3_600_000 })
     const said: unknown[] = []
     const log = { info() {}, warn() {}, error: (fields: object, message: string) => void said.push([fields, message]) }
-    const run = () => scanSweepCron({ database, log, scanner, clock: { now: () => new Date(Date.now() + 5 * 60_000) } }).run({ name: 'files.scanPending', scheduledAt: new Date() })
+    const run = (minutes = 61) => scanSweepCron({ database, log, scanner, clock: { now: () => new Date(Date.now() + minutes * 60_000) } }).run({ name: 'files.scanPending', scheduledAt: new Date() })
     try {
       await watch.look()
       scanner.down()
@@ -345,8 +395,10 @@ describe('the sweep (files.scanPending)', () => {
       await run()
       expect(said).toEqual([])
       const theirs = await fromOutside(pdf('theirs, waits'))
+      await run(30)
+      expect(said).toEqual([])
       await run()
-      expect(said).toEqual([[{ tenantId: tenant, problem: 'SCANNER_UNAVAILABLE' }, 'the virus scanner is not answering: uploads stay held']])
+      expect(said).toEqual([[{ tenantId: tenant, problem: 'SCANNER_UNAVAILABLE', files: 1 }, 'files have waited for the virus scan for more than an hour']])
       scanner.up()
       await run()
       expect(said).toHaveLength(1)
