@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { inSight } from './use-said-in-sight'
 
 const SRC = fileURLToPath(new URL('../..', import.meta.url))
 function* files(dir = ''): Generator<{ readonly path: string; readonly text: string }> {
@@ -42,5 +43,12 @@ describe('what a press opens in another part of the page', () => {
         .map(({ path }) => `${path} ${list.source}`),
     )
     expect(wrong).toEqual([])
+  })
+
+  it('what a page says in a line at its top is also said at the foot, when that line is out of sight', () => {
+    expect(inSight({ top: 60, bottom: 80 }, 900)).toBe(true)
+    expect(inSight({ top: -1844, bottom: -1824 }, 900)).toBe(false)
+    expect(inSight({ top: 901, bottom: 930 }, 900)).toBe(false)
+    expect(readFileSync(join(SRC, 'areas/planning/board/view/BoardView.tsx'), 'utf8')).toContain('useSaidInSight<HTMLSpanElement>(model.notice)')
   })
 })

@@ -43,6 +43,7 @@ import { DepthDialogs } from '../depth/view/DepthDialogs'
 import { pageTimeZone } from '../../../../lib/i18n/clock'
 import '../depth/depth.css'
 import { scrollWay } from '../../../../lib/less-motion/scroll-way'
+import { useSaidInSight } from '../../../../lib/into-sight/use-said-in-sight'
 
 /**
  * SCR-122 — the planning board (design planning.board: Board controls, Load per lane, Schedule, Not on the board,
@@ -83,6 +84,8 @@ function BoardBody({ model, actions }: { model: BoardViewModel; actions?: BoardA
   const depth = model.depth ?? null
   const whatIfOn = Boolean(depth?.whatIf)
   const rootRef = useRef<HTMLDivElement>(null)
+  // The board is long: a press far down is answered where the person looks.
+  const status = useSaidInSight<HTMLSpanElement>(model.notice)
   const searchRef = useRef<HTMLInputElement>(null)
 
   // The design index has no container: the controls and the moves stay in this view.
@@ -219,7 +222,7 @@ function BoardBody({ model, actions }: { model: BoardViewModel; actions?: BoardA
           ) : board ? (
             <span className="fw-pb-site">{`${board.site.code} · ${board.site.name}`}</span>
           ) : null}
-          <span className="fw-pb-status" role="status">
+          <span ref={status} className="fw-pb-status" role="status">
             {board ? t('band.asOf', { time: timeWords(board.asOf, words) }) : model.read.status === 'loading' ? t('band.reading') : t('band.notRead')}
             {' · '}
             {saveWords(model, words)}
