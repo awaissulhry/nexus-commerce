@@ -247,7 +247,8 @@
   },
   "notice": {
     "some_one": "1 non è potuta partire",
-    "some_other": "{count} non sono potute partire"
+    "some_other": "{count} non sono potute partire",
+    "unasked": "Non è stato possibile chiedere se questa azienda è collegata al fisco. Non è stato inviato niente. Riprova."
   },
   "numbers": {
     "cameIn": "entrati questo mese",

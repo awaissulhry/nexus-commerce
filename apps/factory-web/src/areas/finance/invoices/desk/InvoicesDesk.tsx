@@ -32,6 +32,7 @@ import { StatementDialog, type StatementState } from '../../receivables/view/Sta
 import type { InvoicesPageParts } from '../list/InvoicesPage'
 import { answerNotice, type Asked, askInvoices, askReminders, findPapers, getMailState, getPaperFrame, getWork, type Goods, listPresses, lookBefore, mailInvoice, type MailState, paperLink, type Press, saySentElsewhere, sendNow, undoPresses, type Work } from './api'
 import { answerOf, beforeOf, deskAddressOf, failedAt, fixLink, goodsOf, groupsOf, holdKey, mayTick, picksOf, pressProblemOf, rowOf, saidOf, tabShown, waitingCount, warningsOf, type Before, type DeskTab, type PanelModel, type Row, type RowKind } from './model'
+import { sendInvoices } from './send'
 import { DeskView } from './view/DeskView'
 import { InvoicePanel } from './view/InvoicePanel'
 import { VatPanel, LatePanel, NoPricePanel, NotSentPanel, RefusedPanel, SaidPanel, UnsentPanel, WaitsForFinance } from './view/OtherPanels'
@@ -321,8 +322,9 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
       const [forInvoices, forReminders] = [newIdempotencyKey(), newIdempotencyKey()]
       if (invoices.length > 0) {
         await ensureFresh('stepUp.sentence.issue')
-        const linked = work ? await lookBefore(api, invoices[0]!).then((seen) => seen.taxOffice === 'linked' || seen.taxOffice === 'practice').catch(() => false) : false
-        settled(await guard('stepUp.sentence.issue', () => askInvoices(api, { items: invoices, mail: true, taxOffice: linked }, forInvoices)), names)
+        const asked = await sendInvoices(api, invoices, (body) => guard('stepUp.sentence.issue', () => askInvoices(api, body, forInvoices)))
+        if (asked === 'UNASKED') return setNotice({ tone: 'danger', words: { key: 'notice.unasked' } })
+        settled(asked, names)
       }
       if (reminders.length > 0) settled(await askReminders(api, reminders, forReminders), reminders.map((reminder) => rows.find((row) => row.kind === 'late' && row.row.reminder?.id === reminder.id)).map((row) => (row?.kind === 'late' ? row.row.party.name : '')))
       setTicked(NO_TICKS)

@@ -247,7 +247,8 @@
   },
   "notice": {
     "some_one": "1 could not go",
-    "some_other": "{count} could not go"
+    "some_other": "{count} could not go",
+    "unasked": "We could not ask if this company is linked to the tax office. Nothing was sent. Try again."
   },
   "numbers": {
     "cameIn": "came in this month",
