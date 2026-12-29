@@ -126,6 +126,8 @@ export function MonthTab({ answer: m, read, q, put, held, onDirty, say }: TabPro
     { label: 'Ads cost of all shop sales', value: tacos?.length ? (tacos.every((t) => t.tacos === undefined) ? '–' : tacos.map((t) => pct(t.tacos, 1)).join(' · ')) : money.error ? '–' : tacos ? '–' : '…', accent: 'var(--nds-viz-cat-6)', hint: money.error ? 'Not read' : tacos?.length === 0 ? 'The shop sales are not known here' : tacos?.every((t) => t.tacos === undefined) ? 'You need the permission to see the sales of the shop' : 'Here, 30 days (TACoS)', href: '/marketing/ads' },
   ]
   const looks = where.places.filter((p) => !['AMAZON', 'EBAY'].includes(p.channel.toUpperCase()) && p.numbers.cost?.length)
+  /** eBay at its month limit: Nexus stands still there, the ads go on. */
+  const waits = whole.filter((l) => l.row.heldSince)
 
   // ── the cards under the list ──
   const kinds = [...new Set(whole.map((l) => l.row.currency).filter((c): c is string => !!c))], choice = who.startsWith('all:') || whole.some((l) => l.id === who) ? who : kinds.length > 1 ? `all:${sums(whole, (l) => l.cap ?? l.row.spendCents)[0]?.currency ?? kinds[0]}` : 'all'
@@ -133,8 +135,6 @@ export function MonthTab({ answer: m, read, q, put, held, onDirty, say }: TabPro
   const [three, seven] = [endAt(picked, m.days, m.done, 3), endAt(picked, m.days, m.done, 7)], lasts = pickedOne && !pickedOne.fits ? `${pickedOne.look.emptyDay ? `The limit comes about ${dayWords(m.month, pickedOne.look.emptyDay)}` : 'It goes over'}${pickedOne.stops ? `. Then very low bids until ${first}.` : ', and nothing stops it.'}` : !cap ? 'There is no limit here.' : seven != null && seven > cap ? 'Only just: with the speed of the whole month yes, with the speed of the last days no.' : 'Yes, also with the speed of the last days.'
   const top = (users.data?.lines ?? []).filter((l) => l.currency === (currency ?? l.currency) && (!pickedOne || l.place === pickedOne.row.place) && l.numbers.spendCents).slice(0, 6), totals = (users.data?.totals ?? []).filter((t) => t.currency === (currency ?? t.currency)), all = totals.reduce((a, t) => a + (t.numbers.spendCents ?? 0), 0), used = pickedOne ? pickedOne.row.spendCents ?? 0 : all, part = used ? (top.reduce((a, l) => a + (l.numbers.spendCents ?? 0), 0) / used) * 100 : null
 
-  /** eBay at its month limit: Nexus stands still there, the ads go on. */
-  const waits = whole.filter((l) => l.row.heldSince)
   const banner = stopped.length ? <Banner tone="warning" icon={<Moon size={18} aria-hidden />} title={`Nexus stopped ${names(stopped)}${stopped.length === 1 ? ` on ${dayLong(stopped[0]!.row.stopped!.since)}` : ''}`} action={<span className="ads-row tight"><Button size="sm" onClick={() => openRow(stopped[0]!.id)}>Raise the budget…</Button><Button size="sm" heldReason={held} onClick={() => put({ win: 'give', market: stopped.map((l) => l.id).join(',') })}><Undo2 size={13} aria-hidden /> Give all bids back…</Button></span>}>
       {stopped.length === 1 ? `Its ${euro0(stopped[0]!.cap, stopped[0]!.row.currency)} are spent. ` : 'Their money is spent. '}{many(stopped.reduce((a, l) => a + l.row.stopped!.campaigns, 0), 'campaign')} are on very low bids, nothing is paused. All bids come back on {first}, or when you raise the budget. <b>{goesOnWords(stopped.map((l) => l.row), true)}</b>{stopped.some((l) => l.row.closed) && ` ${many(stopped.reduce((a, l) => a + l.row.closed, 0), 'campaign')} are closed for Nexus: they go on.`}
     </Banner>

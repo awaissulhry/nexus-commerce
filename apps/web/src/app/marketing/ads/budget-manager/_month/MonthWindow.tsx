@@ -92,8 +92,8 @@ export function MonthWindow({ m, row: r, ids, tab: t0, held, onGo, onClose, onSa
       <div className="ads-col ads-gap">
         {bad && <Banner tone="danger" title="Not everything is saved">{bad}</Banner>}
         {now && r.stopped && <Banner tone="warning" icon={<Moon size={18} aria-hidden />} title={`At its limit since ${dayLong(r.stopped.since)}: Nexus stopped it`} action={more && !shut ? <Button size="sm" onClick={() => { setBudget(text(more)); onTab(null) }}>Raise to {euro0(more, r.currency)}</Button> : undefined}>{many(r.stopped.campaigns, 'campaign')} are on very low bids. They come back on {first}, or in at most 30 minutes after you raise the budget. <b>{goesOnWords([r], true)}</b></Banner>}
-        {now && r.heldSince && <Banner tone="warning" title={`${heldTitle(r.name, 1)} since ${dayLong(r.heldSince)}`} action={more && !shut ? <Button size="sm" onClick={() => { setBudget(text(more)); onTab(null) }}>Raise to {euro0(more, r.currency)}</Button> : undefined}>{heldSays(1)}</Banner>}
         {!past && shut && <Banner tone="info" title="Only read" action={r.noWrite ? <Button size="sm" asChild><AdsLink href="/settings/advertising">Let Nexus write…</AdsLink></Button> : undefined}>{r.noWrite ? `You see the plan and the spend. Nexus cannot slow it down or stop it. ${r.noWrite}` : shut}</Banner>}
+        {now && r.heldSince && <Banner tone="warning" title={`${heldTitle(r.name, 1)} since ${dayLong(r.heldSince)}`} action={more && !shut ? <Button size="sm" onClick={() => { setBudget(text(more)); onTab(null) }}>Raise to {euro0(more, r.currency)}</Button> : undefined}>{heldSays(1)}</Banner>}
         {tab === 'month' && <Held on={!past && !!shut}><div className="ads-m-win2">
           <div className="ads-col ads-gap">
             {now ? <>
