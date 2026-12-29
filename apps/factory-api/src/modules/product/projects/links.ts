@@ -108,7 +108,7 @@ export async function linkInCommand(tools: CommandTools, actor: Actor, project: 
   }
   const type = ask.recordType as ProjectLinkType
   const facts = await factsOf(tools.tx, type, ask.recordId)
-  if (!facts || !mayOpenRecord(actor, type, facts)) throw new NotFoundError('Record not found.')
+  if (!facts || !mayOpenRecord(actor, type, facts)) throw new NotFoundError('Record not found.', 'Non si trova.')
   const refusal = linkRefusal(project, facts)
   if (refusal) {
     if (options.soft) return { linked: false, code: refusal }
@@ -198,7 +198,7 @@ export async function unlinkRecord(caller: CommandCaller, projectId: string, lin
     const row = await projectOr404(tools.tx, projectId)
     assertOpen(row.status)
     const link = isUuid(linkId) ? await tools.tx.projectLink.findFirst({ where: { id: linkId, projectId }, select: { id: true, recordType: true, recordId: true } }) : null
-    if (!link) throw new NotFoundError('Link not found.')
+    if (!link) throw new NotFoundError('Link not found.', 'Il collegamento non si trova.')
     await tools.tx.projectLink.delete({ where: { id: link.id } })
     const label = (await recordLabelOf(tools.tx, link.recordType, link.recordId)) ?? link.recordType
     tools.audit({ action: 'projects.unlink', recordType: 'Project', recordId: row.id, companyId: row.companyId, before: { linkId: link.id, recordType: link.recordType, recordId: link.recordId, label } })
@@ -294,7 +294,7 @@ export async function projectsOfRecord(caller: CommandCaller, recordType: string
   if (!isProjectLinkType(recordType)) return { projects: [], count: 0 }
   return caller.withClient(async (db) => {
     const facts = await factsOf(db, recordType, recordId)
-    if (!facts || !mayOpenRecord(actor, recordType, facts)) throw new NotFoundError('Record not found.')
+    if (!facts || !mayOpenRecord(actor, recordType, facts)) throw new NotFoundError('Record not found.', 'Non si trova.')
     const links = await db.projectLink.findMany({ where: { recordType, recordId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: PROJECT_LIMITS.links, select: { projectId: true } })
     const rows = links.length === 0 ? [] : await db.project.findMany({ where: { AND: [readableWhere(actor), { id: { in: links.map((link) => link.projectId) } }] }, select: PROJECT_COLUMNS })
     const order = links.map((link) => link.projectId)

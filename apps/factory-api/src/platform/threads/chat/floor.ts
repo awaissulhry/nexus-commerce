@@ -1,6 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { CHAT_WORDS, chatDoorWords } from '@nexus/factory-domain/threads/chat/words'
 import type { CommandCaller, CommandTx } from '../../../core/command'
@@ -175,7 +175,7 @@ async function answeredFloorMessage(client: FactoryClient, messageId: string, wo
     where: { id: messageId, audience: 'OFFICE', forFloor: true, thread: { recordType: 'WorkOrder', recordId: { in: [...workOrderIds] } } },
     select: { aboutKind: true, aboutId: true, thread: { select: { recordId: true } } },
   })
-  if (!found) throw new ValidationError('The note is not valid.', [{ path: 'body/replyToMessageId', message: 'Not a message of the floor about this order.' }])
+  if (!found) throw new ValidationError('The note is not valid.', [{ path: 'body/replyToMessageId', ...inWords('Not a message of the floor about this order.', 'Non è un messaggio del reparto su questo ordine.') }], 'La nota così non si può mandare.')
   return { workOrderId: found.thread.recordId, basketId: found.aboutKind === BASKET_ABOUT_KIND ? found.aboutId : null }
 }
 
@@ -225,10 +225,10 @@ export async function postFloorNote(caller: CommandCaller, orderId: string, inpu
   let workOrderId: string
   if (answered) {
     // The answer goes where the message stands: a work order named beside it must be that one.
-    if (input.workOrderId !== undefined && input.workOrderId !== answered.workOrderId) throw new ValidationError('The note is not valid.', [{ path: 'body/workOrderId', message: 'The message you answer is of another work order.' }])
+    if (input.workOrderId !== undefined && input.workOrderId !== answered.workOrderId) throw new ValidationError('The note is not valid.', [{ path: 'body/workOrderId', ...inWords('The message you answer is of another work order.', 'Il messaggio a cui rispondi è di un altro ordine di lavoro.') }], 'La nota così non si può mandare.')
     workOrderId = answered.workOrderId
   } else if (input.workOrderId !== undefined) {
-    if (!workOrders.some((row) => row.id === input.workOrderId)) throw new ValidationError('Not an open work order of this order.', [{ path: 'body/workOrderId', message: 'Pick one of the order’s open work orders.' }])
+    if (!workOrders.some((row) => row.id === input.workOrderId)) throw new ValidationError('Not an open work order of this order.', [{ path: 'body/workOrderId', ...inWords('Pick one of the order’s open work orders.', 'Scegli uno degli ordini di lavoro aperti dell’ordine.') }], 'Non è un ordine di lavoro aperto di questo ordine.')
     workOrderId = input.workOrderId
   } else if (workOrders.length === 1) {
     workOrderId = workOrders[0]!.id

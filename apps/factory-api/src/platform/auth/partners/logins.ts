@@ -77,7 +77,7 @@ export async function logins(auth: OfficeAuth, request: FastifyRequest, query: {
       select: PARTY_SELECT,
     })
     const parties = rows.map(partyView).filter((party) => can(actor, PARTNERS_VIEW, { companyId: party.companyId, partyId: party.id }))
-    if (query.partyId && parties.length === 0) throw new NotFoundError('Organisation not found.')
+    if (query.partyId && parties.length === 0) throw new NotFoundError('Organisation not found.', 'L’azienda non si trova.')
     const reach = new Set(parties.map((party) => party.id))
     const persons = await withAccess(client, people.filter((row) => row.partyId !== null && reach.has(row.partyId)) as Parameters<typeof withAccess>[1], now)
     const facts = await factsOf(client, persons, now)

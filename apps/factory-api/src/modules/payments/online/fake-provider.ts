@@ -33,8 +33,8 @@ export async function fakeConfirm(request: FastifyRequest, body: { readonly clie
     return { account, intent, secret }
   })
   if (!facts.account || !facts.intent) throw new NotFoundError()
-  if (isFinalIntent(facts.intent.status as IntentStatus)) throw new ConflictError('This payment has ended already (fake provider).')
-  if (!facts.secret) throw new ConflictError('The FAKE payment account has no webhook secret: set one on the connection (Admin › Connections), or the provider cannot tell us how the payment ended.')
+  if (isFinalIntent(facts.intent.status as IntentStatus)) throw new ConflictError('This payment has ended already (fake provider).', 'Questo pagamento è già finito (pagamento di prova).')
+  if (!facts.secret) throw new ConflictError('The FAKE payment account has no webhook secret: set one on the connection (Admin › Connections), or the provider cannot tell us how the payment ended.', 'Al conto di prova per i pagamenti manca la chiave per gli avvisi: mettila in Sistema › Connessioni.')
   let confirmation
   try {
     confirmation = fake.confirm({ intentId: facts.intent.id, tenantId: named.tenantId, providerRef: named.providerRef, method: facts.intent.method, amount: facts.intent.amount, currency: facts.intent.currency }, body.scenario, facts.secret)

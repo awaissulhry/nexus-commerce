@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { ADDRESS_FIELDS, changeAddress, checkAddress, type AddressField, type AddressFields, type AddressInput, type AddressKind } from '../../parties/addresses'
 import { changeContact, checkContact, CONTACT_FIELDS, duplicateEmails, type ContactField, type ContactFields, type ContactInput, type ContactRole } from '../../parties/contacts'
 import { websiteProblem } from '../../parties/rules'
@@ -125,14 +125,14 @@ export function planProfileChange(input: ProfileChangeInput, current: CurrentPro
   const addresses = input.addresses ?? []
   const contacts = input.contacts ?? []
   const company = input.company === undefined || input.company === null ? 0 : 1
-  if (addresses.length + contacts.length + company === 0) issues.push({ path: 'body', message: 'Change, add or remove at least one address or contact, or change your website.' })
-  if (addresses.length + contacts.length + company > MAX_PROFILE_CHANGES) issues.push({ path: 'body', message: `At most ${MAX_PROFILE_CHANGES} changes at once.` })
+  if (addresses.length + contacts.length + company === 0) issues.push({ path: 'body', ...inWords('Change, add or remove at least one address or contact, or change your website.', 'Cambiate, aggiungete o togliete almeno un indirizzo o un contatto, oppure cambiate il vostro sito.') })
+  if (addresses.length + contacts.length + company > MAX_PROFILE_CHANGES) issues.push({ path: 'body', ...inWords(`At most ${MAX_PROFILE_CHANGES} changes at once.`, `Al massimo ${MAX_PROFILE_CHANGES} modifiche alla volta.`) })
   const note = cleanLine(input.note)
-  if (note !== null && note.length > PROFILE_NOTE_MAX) issues.push({ path: 'body/note', message: `At most ${PROFILE_NOTE_MAX} characters.` })
+  if (note !== null && note.length > PROFILE_NOTE_MAX) issues.push({ path: 'body/note', ...inWords(`At most ${PROFILE_NOTE_MAX} characters.`, `Al massimo ${PROFILE_NOTE_MAX} caratteri.`) })
   const seen = new Set<string>()
   const once = (key: string, at: string): boolean => {
     if (seen.has(key)) {
-      issues.push({ path: at, message: 'One change per address or contact.' })
+      issues.push({ path: at, ...inWords('One change per address or contact.', 'Una sola modifica per ogni indirizzo o contatto.') })
       return false
     }
     seen.add(key)
@@ -144,7 +144,7 @@ export function planProfileChange(input: ProfileChangeInput, current: CurrentPro
     if (change.op === 'ADD') {
       const outcome = checkAddress(change.address)
       if (!outcome.ok) issues.push(...prefixed(outcome.issues, `${at}/address`))
-      else if (!supplierKinds(outcome.address.kinds)) issues.push({ path: `${at}/address/kinds`, message: 'Your registered office or a pickup address; invoice and delivery addresses are ours to set.' })
+      else if (!supplierKinds(outcome.address.kinds)) issues.push({ path: `${at}/address/kinds`, ...inWords('Your registered office or a pickup address; invoice and delivery addresses are ours to set.', 'La vostra sede legale o un indirizzo di ritiro: gli indirizzi per fatture e consegne li mettiamo noi.') })
       else changes.push({ target: 'ADDRESS', op: 'ADD', id: null, version: null, before: null, after: outcome.address, changed: [...ADDRESS_FIELDS] })
       continue
     }
@@ -156,18 +156,18 @@ export function planProfileChange(input: ProfileChangeInput, current: CurrentPro
     }
     const { row } = found
     if (change.op === 'REMOVE') {
-      if (!supplierKinds(row.fields.kinds) || row.isDefaultBillTo || row.isDefaultShipTo) issues.push({ path: at, message: 'We use this address for our invoices or deliveries: write to us to change it.' })
+      if (!supplierKinds(row.fields.kinds) || row.isDefaultBillTo || row.isDefaultShipTo) issues.push({ path: at, ...inWords('We use this address for our invoices or deliveries: write to us to change it.', 'Usiamo questo indirizzo per le nostre fatture o consegne: per cambiarlo scriveteci.') })
       else changes.push({ target: 'ADDRESS', op: 'REMOVE', id: row.id, version: row.version, before: row.fields, after: null, changed: [] })
       continue
     }
     const patch = { ...(change.address ?? {}) } as Record<string, unknown>
     if ('kinds' in patch) {
-      issues.push({ path: `${at}/address/kinds`, message: 'What an address is used for stays as it is: add a new address instead.' })
+      issues.push({ path: `${at}/address/kinds`, ...inWords('What an address is used for stays as it is: add a new address instead.', 'L’uso di un indirizzo resta com’è: aggiungete un nuovo indirizzo.') })
       continue
     }
     const outcome = changeAddress(row.fields, patch as AddressPatch)
     if (!outcome.ok) issues.push(...prefixed(outcome.issues, `${at}/address`))
-    else if (outcome.changed.length === 0) issues.push({ path: `${at}/address`, message: 'Nothing changes in this address.' })
+    else if (outcome.changed.length === 0) issues.push({ path: `${at}/address`, ...inWords('Nothing changes in this address.', 'In questo indirizzo non cambia niente.') })
     else changes.push({ target: 'ADDRESS', op: 'CHANGE', id: row.id, version: row.version, before: row.fields, after: outcome.address, changed: outcome.changed })
   }
 
@@ -176,7 +176,7 @@ export function planProfileChange(input: ProfileChangeInput, current: CurrentPro
     if (change.op === 'ADD') {
       const outcome = checkContact(change.contact)
       if (!outcome.ok) issues.push(...prefixed(outcome.issues, `${at}/contact`))
-      else if (!supplierRoles(outcome.contact.roles)) issues.push({ path: `${at}/contact/roles`, message: 'Orders, invoices, quality, design or owner.' })
+      else if (!supplierRoles(outcome.contact.roles)) issues.push({ path: `${at}/contact/roles`, ...inWords('Orders, invoices, quality, design or owner.', 'Ordini, fatture, qualità, design o titolare.') })
       else changes.push({ target: 'CONTACT', op: 'ADD', id: null, version: null, before: null, after: outcome.contact, changed: [...CONTACT_FIELDS] })
       continue
     }
@@ -193,23 +193,23 @@ export function planProfileChange(input: ProfileChangeInput, current: CurrentPro
     }
     const outcome = changeContact(row.fields, change.contact ?? {})
     if (!outcome.ok) issues.push(...prefixed(outcome.issues, `${at}/contact`))
-    else if (!supplierRoles(outcome.contact.roles)) issues.push({ path: `${at}/contact/roles`, message: 'Orders, invoices, quality, design or owner.' })
-    else if (outcome.changed.length === 0) issues.push({ path: `${at}/contact`, message: 'Nothing changes for this contact.' })
+    else if (!supplierRoles(outcome.contact.roles)) issues.push({ path: `${at}/contact/roles`, ...inWords('Orders, invoices, quality, design or owner.', 'Ordini, fatture, qualità, design o titolare.') })
+    else if (outcome.changed.length === 0) issues.push({ path: `${at}/contact`, ...inWords('Nothing changes for this contact.', 'Per questo contatto non cambia niente.') })
     else changes.push({ target: 'CONTACT', op: 'CHANGE', id: row.id, version: row.version, before: row.fields, after: outcome.contact, changed: outcome.changed })
   }
 
   if (input.company !== undefined && input.company !== null) {
     const website = cleanLine(input.company.website)
     const problem = websiteProblem(website)
-    if (!current.company) issues.push({ path: 'body/company', message: 'Your company is not there any more: read your profile again.' })
+    if (!current.company) issues.push({ path: 'body/company', ...inWords('Your company is not there any more: read your profile again.', 'La vostra azienda non c’è più: rileggete il vostro profilo.') })
     else if (problem !== null) issues.push({ path: 'body/company/website', message: problem })
-    else if (website === current.company.website) issues.push({ path: 'body/company/website', message: 'Your website stays as it is.' })
+    else if (website === current.company.website) issues.push({ path: 'body/company/website', ...inWords('Your website stays as it is.', 'Il vostro sito resta com’è.') })
     else changes.push({ target: 'COMPANY', op: 'CHANGE', id: current.company.id, version: null, before: { website: current.company.website }, after: { website }, changed: ['website'] })
   }
 
   if (issues.length === 0) {
     const twice = duplicateEmails(contactsAfter(current, changes))
-    if (twice.length > 0) issues.push({ path: 'body/contacts', message: `Two of your contacts would have ${twice.join(', ')}: one address per contact.` })
+    if (twice.length > 0) issues.push({ path: 'body/contacts', ...inWords(`Two of your contacts would have ${twice.join(', ')}: one address per contact.`, `Due dei vostri contatti avrebbero ${twice.join(', ')}: un indirizzo per ogni contatto.`) })
   }
   return issues.length > 0 ? { ok: false, issues } : { ok: true, changes, note }
 }
@@ -303,7 +303,7 @@ export function changeSummary(changes: readonly PlannedChange[]): string {
 /** The buyer's refusal: the reason the supplier reads. */
 export function profileRefuseProblems(reason: string | null | undefined): Issue[] {
   const text = cleanLine(reason)
-  if (text === null || text.length < 3) return [{ path: 'body/reason', message: 'Say why, in words the supplier understands.' }]
-  if (text.length > 500) return [{ path: 'body/reason', message: 'At most 500 characters.' }]
+  if (text === null || text.length < 3) return [{ path: 'body/reason', ...inWords('Say why, in words the supplier understands.', 'Scrivi perché, con parole che il fornitore capisce.') }]
+  if (text.length > 500) return [{ path: 'body/reason', ...inWords('At most 500 characters.', 'Al massimo 500 caratteri.') }]
   return []
 }

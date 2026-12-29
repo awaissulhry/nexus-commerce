@@ -209,11 +209,11 @@ export async function stepUpByPassword(app: FastifyInstance, request: FastifyReq
   const p = portalOf(app)
   const session = portalSessionOf(request)
   await p.guard.check(request, reply, 'portal.stepup.password', { subject: session.userId })
-  if (session.preview) throw new ForbiddenError('This is a preview of the portal: it is read-only.')
+  if (session.preview) throw new ForbiddenError('This is a preview of the portal: it is read-only.', 'Questa è solo un’anteprima del portale: qui non si cambia niente.')
   await proveOwnPassword(p, request, body.password)
   const { result } = await p.auth.command(p.auth.contextFor(request, session.tenantId, session.userId), { name: 'portal.stepUp', input: { sessionId: session.id } }, async ({ tx, now, audit }) => {
     const { count } = await tx.session.updateMany({ where: { id: session.id, revokedAt: null }, data: { stepUpAt: now } })
-    if (count !== 1) throw new ForbiddenError('This session has ended: sign in again.')
+    if (count !== 1) throw new ForbiddenError('This session has ended: sign in again.', 'Questo accesso è finito: accedete di nuovo.')
     audit({ recordType: 'Session', recordId: session.id, companyId: session.company.id, after: { stepUpAt: toUtcIso(now), method: 'PASSWORD' } })
     return { at: toUtcIso(now) }
   })

@@ -1,6 +1,6 @@
 import { localInstant } from '../calendars/dates'
 import { addWorkingDays, type WorkingCalendar } from '../calendars/working-time'
-import type { Issue } from '../core/errors'
+import { inWords, type Issue } from '../core/errors'
 import { can, type Actor } from '../core/permissions'
 import { businessDate, type BusinessDate } from '../core/time'
 import { WORKORDERS_VIEW } from '../production/work-orders/permissions'
@@ -102,8 +102,8 @@ export function supervisorProblems(candidate: SupervisorCandidate, scope: { read
 /** The backup beside a supervisor: only with one, never the same person (the database's rule too, B-PR-12). */
 export function backupProblems(input: { readonly supervisorId: string | null; readonly backupId: string | null }, at = 'body/backupId'): Issue[] {
   if (input.backupId === null) return []
-  if (input.supervisorId === null) return [{ path: at, message: 'A backup is named only beside a supervisor.' }]
-  if (input.backupId === input.supervisorId) return [{ path: at, message: 'The backup is another person than the supervisor.' }]
+  if (input.supervisorId === null) return [{ path: at, ...inWords('A backup is named only beside a supervisor.', 'Un sostituto si sceglie solo insieme a un responsabile.') }]
+  if (input.backupId === input.supervisorId) return [{ path: at, ...inWords('The backup is another person than the supervisor.', 'Il sostituto è un’altra persona, non il responsabile.') }]
   return []
 }
 

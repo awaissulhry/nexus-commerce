@@ -118,7 +118,7 @@ describe('a set of files (COL-051)', () => {
     expect(problems[0]!.message).toBe('"b.pdf" is quarantined: only an available file can be shared.')
     expect(problems[2]!.message).toContain('pay figures never go by link')
     expect(fileSetProblems(['a', 'f'], found, COMPANY)).toEqual([])
-    expect(fileSetProblems([], found, COMPANY)).toEqual([{ path: 'fileIds', message: 'Choose at least one file.' }])
+    expect(fileSetProblems([], found, COMPANY)).toMatchObject([{ path: 'fileIds', message: 'Choose at least one file.' }])
     expect(fileSetProblems(Array.from({ length: LINK_FILES_MAX + 1 }, () => 'a'), found, COMPANY)[0]!.message).toBe(`A link shares at most ${LINK_FILES_MAX} files.`)
   })
 

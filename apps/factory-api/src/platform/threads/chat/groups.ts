@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
@@ -279,7 +279,7 @@ export async function createPortalGroup(request: FastifyRequest, body: GroupInpu
 async function changeGroup(caller: CommandCaller, group: OpenedGroup, actor: Actor, you: string, body: GroupChange, door: RefusedDoor, idempotencyKey?: string): Promise<number> {
   if (!mayRenameGroup(actor, group.scope, { createdById: group.createdById, deleted: group.deleted }, you)) throw chatRefusal('NOT_YOUR_GROUP', door)
   if (body.name === undefined && body.tone === undefined && body.icon === undefined && body.photoFileId === undefined) {
-    throw new ValidationError('Change at least one thing of the group.', [{ path: 'body', message: 'Send a name, a tone, an icon or a picture.' }])
+    throw new ValidationError('Change at least one thing of the group.', [{ path: 'body', ...inWords('Send a name, a tone, an icon or a picture.', 'Serve un nome, un colore, un’icona o un’immagine.') }], 'Cambia almeno una cosa del gruppo.')
   }
   const name = body.name === undefined ? undefined : cleanGroupName(body.name)
   if (name === null) throw chatRefusal('GROUP_NAME', door)

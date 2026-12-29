@@ -41,7 +41,7 @@ const WORDS = {
 /** POST /portal/approvals/:requestId/ask-colleague */
 export async function askColleague(app: FastifyInstance, request: FastifyRequest, requestId: string): Promise<{ readonly names: string[]; readonly again: boolean }> {
   const who = portalWho(request)
-  if (who.preview || !who.userId) throw new ForbiddenError('A preview reads the portal; it asks nobody.')
+  if (who.preview || !who.userId) throw new ForbiddenError('A preview reads the portal; it asks nobody.', 'Questa è solo un’anteprima del portale: non chiede niente a nessuno.')
   const row = isUuid(requestId) ? await request.withClient((client) => readPartner(client, requestId)) : null
   if (!row || row.partyId !== who.partyId || row.companyId !== who.companyId || !sees(request, row)) throw new NotFoundError(REQUEST_GONE)
   if (row.status !== 'OPEN') throw new InvalidStateError(WORDS.GONE[who.locale])

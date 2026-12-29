@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { DomainError, ForbiddenError, isDomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, isDomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import {
@@ -77,7 +77,7 @@ const rowKeyOf = (key: string | undefined, what: string, orderId: string): strin
 /** The writer: a portal person of the customer (an office preview reads only). */
 function writer(app: FastifyInstance, request: FastifyRequest): PortalReader {
   const reader = portalReader(app, request)
-  if (reader.session.preview) throw new ForbiddenError('A preview reads only.')
+  if (reader.session.preview) throw new ForbiddenError('A preview reads only.', 'Questa è solo un’anteprima: qui non si cambia niente.')
   return reader
 }
 
@@ -86,7 +86,7 @@ function twiceProblems(orderIds: readonly string[]): Issue[] {
   const seen = new Set<string>()
   const issues: Issue[] = []
   orderIds.forEach((orderId, index) => {
-    if (seen.has(orderId)) issues.push({ path: `body/orderIds/${index}`, message: 'This order is named twice.' })
+    if (seen.has(orderId)) issues.push({ path: `body/orderIds/${index}`, ...inWords('This order is named twice.', 'Questo ordine c’è due volte.') })
     seen.add(orderId)
   })
   return issues
@@ -200,12 +200,12 @@ export interface AskManyBody {
 /** POST /portal/production/asks */
 export async function askMany(app: FastifyInstance, request: FastifyRequest, body: AskManyBody, idempotencyKey: string | undefined) {
   const twice = twiceProblems(body.orderIds)
-  if (twice.length > 0) throw new ValidationError('Name each order once.', twice)
+  if (twice.length > 0) throw new ValidationError('Name each order once.', twice, 'Ogni ordine una volta sola.')
   const reader = writer(app, request)
   // The fields, once for every order (a cancel's reason against the tenant's list, read as the person).
   const reasons = body.kind === 'CANCEL' ? new Map((await reader.inTenant((client) => readCancelReasons(client))).map((reason) => [reason.code, { needsNote: reason.needsNote }])) : new Map<string, { needsNote: boolean }>()
   const problems = bulkAskProblems(body, reasons)
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'This ask cannot be sent like this.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'This ask cannot be sent like this.', problems, problems.length === 1 ? undefined : 'Questa richiesta così non si può mandare.')
   const { orders, notFound } = await partnerOrders(request, reader, body.orderIds)
   // A foreign id is neither acted on nor named: only counted; none of its own → the words of an unknown order.
   if (orders.length === 0) throw new NotFoundError(ORDER_NOT_FOUND_WORDS.en)

@@ -71,8 +71,8 @@ export async function saveLinkDraft(request: FastifyRequest, body: { readonly da
     const [locked] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "OneOffLink" WHERE id = ${link.id}::uuid FOR UPDATE`
     if (!locked) throw linkUnavailable()
     const current = await tx.linkDraft.findFirst({ where: { linkId: link.id }, orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }], select: { id: true, version: true } })
-    if (current && body.version !== undefined && body.version !== current.version) throw new ConflictError('This draft was saved meanwhile (another tab or device). Reload it first.')
-    if (!current && body.version !== undefined) throw new ConflictError('This draft is no longer kept. Reload the form.')
+    if (current && body.version !== undefined && body.version !== current.version) throw new ConflictError('This draft was saved meanwhile (another tab or device). Reload it first.', 'Questa bozza è stata salvata nel frattempo da un’altra scheda o un altro dispositivo: ricaricate la pagina.')
+    if (!current && body.version !== undefined) throw new ConflictError('This draft is no longer kept. Reload the form.', 'Questa bozza non c’è più: ricaricate la pagina.')
     let saved: { id: string; version: number; updatedAt: Date; purgeAfter: Date }
     if (current) {
       saved = await tx.linkDraft.update({ where: { id: current.id }, data: { dataEnc: sealed, version: current.version + 1, updatedAt: now }, select: { id: true, version: true, updatedAt: true, purgeAfter: true } })

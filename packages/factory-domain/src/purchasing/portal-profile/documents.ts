@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { addDays, daysUntil, expiryDateProblem, EXPIRY_FIRST_DAY } from '../../files/expiry/rules'
 import { CATEGORY_WORDS } from '../../files/required/rules'
@@ -78,8 +78,8 @@ export const cleanLine = (value: string | null | undefined): string | null => {
 
 function textProblem(value: string | null, path: string, max: number, issues: Issue[]): void {
   if (value === null) return
-  if (value.length > max) issues.push({ path, message: `At most ${max} characters.` })
-  else if (CONTROL.test(value)) issues.push({ path, message: 'Plain text only.' })
+  if (value.length > max) issues.push({ path, ...inWords(`At most ${max} characters.`, `Al massimo ${max} caratteri.`) })
+  else if (CONTROL.test(value)) issues.push({ path, ...inWords('Plain text only.', 'Solo testo semplice.') })
 }
 
 function listOf(values: readonly string[] | undefined, path: string, issues: Issue[]): string[] {
@@ -88,12 +88,12 @@ function listOf(values: readonly string[] | undefined, path: string, issues: Iss
     const text = cleanLine(raw)
     if (text === null) continue
     if (text.length > DOCUMENT_LIMITS.scopeItem || /[\n\r]/.test(text) || CONTROL.test(text)) {
-      issues.push({ path: `${path}/${index}`, message: `One code of at most ${DOCUMENT_LIMITS.scopeItem} characters.` })
+      issues.push({ path: `${path}/${index}`, ...inWords(`One code of at most ${DOCUMENT_LIMITS.scopeItem} characters.`, `Un codice con al massimo ${DOCUMENT_LIMITS.scopeItem} caratteri.`) })
       continue
     }
     if (!cleaned.includes(text)) cleaned.push(text)
   }
-  if (cleaned.length > DOCUMENT_LIMITS.scopeItems) issues.push({ path, message: `At most ${DOCUMENT_LIMITS.scopeItems}.` })
+  if (cleaned.length > DOCUMENT_LIMITS.scopeItems) issues.push({ path, ...inWords(`At most ${DOCUMENT_LIMITS.scopeItems}.`, `Al massimo ${DOCUMENT_LIMITS.scopeItems}.`) })
   return cleaned
 }
 
@@ -105,25 +105,25 @@ const isDay = (value: string): boolean => DATE.test(value) && !Number.isNaN(Date
  */
 export function checkUploadDetails(input: UploadDetailsInput, today: BusinessDate): { readonly ok: true; readonly details: UploadDetails } | { readonly ok: false; readonly issues: readonly Issue[] } {
   const issues: Issue[] = []
-  if (!isSupplierDocumentCategory(input.category)) issues.push({ path: 'body/category', message: 'A certificate, a test report or a declaration.' })
+  if (!isSupplierDocumentCategory(input.category)) issues.push({ path: 'body/category', ...inWords('A certificate, a test report or a declaration.', 'Un certificato, un rapporto di prova o una dichiarazione.') })
   const issuer = cleanLine(input.issuer)
   textProblem(issuer, 'body/issuer', DOCUMENT_LIMITS.issuer, issues)
   const number = cleanLine(input.number)
   textProblem(number, 'body/number', DOCUMENT_LIMITS.number, issues)
   const note = cleanLine(input.note)
-  if (note !== null && note.length > DOCUMENT_LIMITS.note) issues.push({ path: 'body/note', message: `At most ${DOCUMENT_LIMITS.note} characters.` })
+  if (note !== null && note.length > DOCUMENT_LIMITS.note) issues.push({ path: 'body/note', ...inWords(`At most ${DOCUMENT_LIMITS.note} characters.`, `Al massimo ${DOCUMENT_LIMITS.note} caratteri.`) })
   const issuedOn = cleanLine(input.issuedOn)
   if (issuedOn !== null) {
-    if (!isDay(issuedOn)) issues.push({ path: 'body/issuedOn', message: 'The issue date is not a date (YYYY-MM-DD).' })
-    else if (issuedOn > today) issues.push({ path: 'body/issuedOn', message: 'A document is issued on a day not after today.' })
-    else if (issuedOn < EXPIRY_FIRST_DAY) issues.push({ path: 'body/issuedOn', message: 'The issue date is too far in the past.' })
+    if (!isDay(issuedOn)) issues.push({ path: 'body/issuedOn', ...inWords('The issue date is not a date (YYYY-MM-DD).', 'La data di emissione non è un giorno del calendario.') })
+    else if (issuedOn > today) issues.push({ path: 'body/issuedOn', ...inWords('A document is issued on a day not after today.', 'La data di emissione non può essere dopo oggi.') })
+    else if (issuedOn < EXPIRY_FIRST_DAY) issues.push({ path: 'body/issuedOn', ...inWords('The issue date is too far in the past.', 'La data di emissione è troppo indietro nel tempo.') })
   }
   const expiresOn = cleanLine(input.expiresOn)
   if (expiresOn !== null) {
     const problem = expiryDateProblem(expiresOn, today)
     if (problem) issues.push({ path: 'body/expiresOn', message: problem })
-    else if (expiresOn < today) issues.push({ path: 'body/expiresOn', message: `This document expired on ${expiresOn}: send the one valid now.` })
-    else if (issuedOn !== null && isDay(issuedOn) && expiresOn < issuedOn) issues.push({ path: 'body/expiresOn', message: 'It expires after the day it was issued.' })
+    else if (expiresOn < today) issues.push({ path: 'body/expiresOn', ...inWords(`This document expired on ${expiresOn}: send the one valid now.`, `Questo documento è scaduto il ${expiresOn}: mandate quello valido adesso.`) })
+    else if (issuedOn !== null && isDay(issuedOn) && expiresOn < issuedOn) issues.push({ path: 'body/expiresOn', ...inWords('It expires after the day it was issued.', 'La scadenza viene dopo il giorno di emissione.') })
   }
   const articles = listOf(input.articles, 'body/articles', issues)
   const lots = listOf(input.lots, 'body/lots', issues)
@@ -158,11 +158,11 @@ export interface AcceptInput {
 /** The reviewer's acceptance, checked: the kind, and a date not passed (an expired document is refused, not accepted). */
 export function acceptProblems(input: AcceptInput, today: BusinessDate): Issue[] {
   const issues: Issue[] = []
-  if (!isSupplierDocumentCategory(input.category)) issues.push({ path: 'body/category', message: 'A certificate, a test report or a declaration.' })
+  if (!isSupplierDocumentCategory(input.category)) issues.push({ path: 'body/category', ...inWords('A certificate, a test report or a declaration.', 'Un certificato, un rapporto di prova o una dichiarazione.') })
   if (input.expiresOn !== null) {
     const problem = expiryDateProblem(input.expiresOn, today)
     if (problem) issues.push({ path: 'body/expiresOn', message: problem })
-    else if (input.expiresOn < today) issues.push({ path: 'body/expiresOn', message: 'This date has passed: refuse the document, saying it has expired.' })
+    else if (input.expiresOn < today) issues.push({ path: 'body/expiresOn', ...inWords('This date has passed: refuse the document, saying it has expired.', 'Questa data è passata: rifiuta il documento e scrivi che è scaduto.') })
   }
   return issues
 }
@@ -170,8 +170,8 @@ export function acceptProblems(input: AcceptInput, today: BusinessDate): Issue[]
 /** The reviewer's refusal: the reason the supplier reads. */
 export function refuseProblems(reason: string | null | undefined): Issue[] {
   const text = cleanLine(reason)
-  if (text === null || text.length < DOCUMENT_LIMITS.reasonMin) return [{ path: 'body/reason', message: 'Say why, in words the supplier understands.' }]
-  if (text.length > DOCUMENT_LIMITS.reason) return [{ path: 'body/reason', message: `At most ${DOCUMENT_LIMITS.reason} characters.` }]
+  if (text === null || text.length < DOCUMENT_LIMITS.reasonMin) return [{ path: 'body/reason', ...inWords('Say why, in words the supplier understands.', 'Scrivi perché, con parole che il fornitore capisce.') }]
+  if (text.length > DOCUMENT_LIMITS.reason) return [{ path: 'body/reason', ...inWords(`At most ${DOCUMENT_LIMITS.reason} characters.`, `Al massimo ${DOCUMENT_LIMITS.reason} caratteri.`) }]
   return []
 }
 

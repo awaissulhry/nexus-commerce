@@ -74,7 +74,7 @@ describe('the partner role templates (SAL-060, SCM-092, PLT-021)', () => {
     for (const key of ['admin', 'sales', 'buyer', 'owner']) expect(templateOf(key)?.permissions).toEqual(expect.arrayContaining(['partners.view', 'partners.invite', 'partners.manage', 'partners.preview']))
     expect(templateOf('read_only')?.permissions).toContain('partners.view')
     expect(templateOf('read_only')?.permissions).not.toContain('partners.preview')
-    expect(roleProblems({ name: 'Copy', requireMfa: false, permissions: ['portal.comment'], grains: [] })).toEqual([{ path: 'permissions/0', message: 'Held only by partner roles (a portal\'s people).' }])
+    expect(roleProblems({ name: 'Copy', requireMfa: false, permissions: ['portal.comment'], grains: [] })).toMatchObject([{ path: 'permissions/0', message: 'Held only by partner roles (a portal\'s people).' }])
   })
 })
 
@@ -90,10 +90,10 @@ describe('kinds, choices and limits (PLT-006, PLT-021, PLT-022)', () => {
     const limits = { maxUsers: null, allowedRoleKeys: [] }
     expect(choiceProblems({ kind: 'CUSTOMER', roleKey: 'customer-buyer', capabilities: ['comment', 'approve'], accessUntil: null }, limits, NOW)).toEqual([])
     expect(choiceProblems({ kind: 'CUSTOMER', roleKey: 'supplier-orders', capabilities: [], accessUntil: null }, limits, NOW)[0]).toMatchObject({ path: 'roleKey' })
-    expect(choiceProblems({ kind: 'CUSTOMER', roleKey: 'customer-buyer', capabilities: [], accessUntil: null }, { maxUsers: null, allowedRoleKeys: ['customer-viewer'] }, NOW)).toEqual([{ path: 'roleKey', message: "This organisation's portal offers only: Viewer." }])
-    expect(choiceProblems({ kind: 'CUSTOMER', roleKey: 'customer-viewer', capabilities: ['approve'], accessUntil: null }, limits, NOW)).toEqual([{ path: 'capabilities/0', message: 'A Viewer cannot approve or sign.' }])
-    expect(choiceProblems({ kind: 'GUEST', roleKey: 'guest-accountant', capabilities: [], accessUntil: null }, limits, NOW)).toEqual([{ path: 'accessUntil', message: "An adviser's access always ends: give the date." }])
-    expect(choiceProblems({ kind: 'GUEST', roleKey: 'guest-accountant', capabilities: [], accessUntil: new Date(NOW.getTime() - 1) }, limits, NOW)).toEqual([{ path: 'accessUntil', message: 'The end of access must be in the future.' }])
+    expect(choiceProblems({ kind: 'CUSTOMER', roleKey: 'customer-buyer', capabilities: [], accessUntil: null }, { maxUsers: null, allowedRoleKeys: ['customer-viewer'] }, NOW)).toMatchObject([{ path: 'roleKey', message: "This organisation's portal offers only: Viewer." }])
+    expect(choiceProblems({ kind: 'CUSTOMER', roleKey: 'customer-viewer', capabilities: ['approve'], accessUntil: null }, limits, NOW)).toMatchObject([{ path: 'capabilities/0', message: 'A Viewer cannot approve or sign.' }])
+    expect(choiceProblems({ kind: 'GUEST', roleKey: 'guest-accountant', capabilities: [], accessUntil: null }, limits, NOW)).toMatchObject([{ path: 'accessUntil', message: "An adviser's access always ends: give the date." }])
+    expect(choiceProblems({ kind: 'GUEST', roleKey: 'guest-accountant', capabilities: [], accessUntil: new Date(NOW.getTime() - 1) }, limits, NOW)).toMatchObject([{ path: 'accessUntil', message: 'The end of access must be in the future.' }])
     expect(allowedRoleKeysProblems(['customer-buyer', 'partner-comment', 'customer-buyer']).map((issue) => issue.path)).toEqual(['allowedRoleKeys', 'allowedRoleKeys/1'])
     expect(offeredTemplates('SUPPLIER', ['supplier-orders', 'customer-buyer']).map((template) => template.key)).toEqual(['supplier-orders'])
   })

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
-import { DomainError, ForbiddenError, isDomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, isDomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_ZIP, PRODUCTION_ZIP_WORDS, productionZipFolders, productionZipName, productionZipPaths, productionZipProblem, type ProductionZipRefusal } from '@nexus/factory-domain/production-brand/approve-zip'
 import { ORDER_NOT_FOUND_WORDS } from '@nexus/factory-domain/production-brand/words'
@@ -57,7 +57,7 @@ function twiceProblems(orderIds: readonly string[]): Issue[] {
   const seen = new Set<string>()
   const issues: Issue[] = []
   orderIds.forEach((orderId, index) => {
-    if (seen.has(orderId)) issues.push({ path: `body/orderIds/${index}`, message: 'This order is named twice.' })
+    if (seen.has(orderId)) issues.push({ path: `body/orderIds/${index}`, ...inWords('This order is named twice.', 'Questo ordine c’è due volte.') })
     seen.add(orderId)
   })
   return issues
@@ -98,9 +98,9 @@ async function readBytes(files: FilesRuntime, request: FastifyRequest, tenantId:
 /** POST /portal/production/files/zip: the zip's bytes (an attachment). */
 export async function productionZip(app: FastifyInstance, files: FilesRuntime, request: FastifyRequest, reply: FastifyReply, body: ProductionZipBody) {
   const twice = twiceProblems(body.orderIds)
-  if (twice.length > 0) throw new ValidationError('Name each order once.', twice)
+  if (twice.length > 0) throw new ValidationError('Name each order once.', twice, 'Ogni ordine una volta sola.')
   const reader = portalReader(app, request)
-  if (reader.session.preview) throw new ForbiddenError('A preview reads only.')
+  if (reader.session.preview) throw new ForbiddenError('A preview reads only.', 'Questa è solo un’anteprima: qui non si cambia niente.')
   const { orders, notFound } = await partnerOrders(request, reader, body.orderIds)
   if (orders.length === 0) throw new NotFoundError(ORDER_NOT_FOUND_WORDS.en)
   const now = appClock(app).now()

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { PORTAL_COMMENT } from '@nexus/factory-domain/auth/partners/permissions'
-import { DomainError, ForbiddenError, isDomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, isDomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -74,7 +74,7 @@ function twiceProblems(orderIds: readonly string[]): Issue[] {
   const seen = new Set<string>()
   const issues: Issue[] = []
   orderIds.forEach((orderId, index) => {
-    if (seen.has(orderId)) issues.push({ path: `body/orderIds/${index}`, message: 'This order is named twice.' })
+    if (seen.has(orderId)) issues.push({ path: `body/orderIds/${index}`, ...inWords('This order is named twice.', 'Questo ordine c’è due volte.') })
     seen.add(orderId)
   })
   return issues
@@ -124,7 +124,7 @@ function refusalWords(error: DomainError): Words {
 /** POST /portal/production/problems */
 export async function reportProblem(app: FastifyInstance, request: FastifyRequest, body: ProblemBody, idempotencyKey: string | undefined) {
   const twice = twiceProblems(body.orderIds)
-  if (twice.length > 0) throw new ValidationError('Name each order once.', twice)
+  if (twice.length > 0) throw new ValidationError('Name each order once.', twice, 'Ogni ordine una volta sola.')
   // A picture belongs to its order: it goes with a problem of one order only (the thread checks that the files are that order's).
   if ((body.fileIds?.length ?? 0) > 0 && body.orderIds.length !== 1) throw new ValidationError(PROBLEM_WORDS.PICTURES_ONE.en, [{ path: 'body/fileIds', message: PROBLEM_WORDS.PICTURES_ONE.en }])
   const reader = portalReader(app, request)

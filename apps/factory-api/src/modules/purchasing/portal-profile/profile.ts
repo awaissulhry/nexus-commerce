@@ -98,7 +98,7 @@ export async function supplierProfile(request: FastifyRequest, now: Date) {
   // The party's own rows in its scope (row-level security: its own); its change requests in the system scope, filtered to it.
   const own = await request.withClient(async (client) => {
     const party = await client.party.findUnique({ where: { id: session.partyId }, select: { id: true, code: true, kind: true, legalName: true, tradeName: true, country: true, language: true, status: true } })
-    if (!party) throw new NotFoundError('Party not found.')
+    if (!party) throw new NotFoundError('Party not found.', 'L’azienda non si trova.')
     const identity = await client.partyTaxIdentity.findFirst({ where: { partyId: session.partyId, validFrom: { lte: new Date(`${today}T00:00:00.000Z`) } }, orderBy: { validFrom: 'desc' }, select: { country: true, vatNumber: true, fiscalCode: true } })
     return { party, identity, profile: await currentProfileOf(client, session.partyId) }
   })
@@ -133,8 +133,8 @@ export async function supplierProfile(request: FastifyRequest, now: Date) {
 }
 
 function assertMayChange(request: FastifyRequest, session: PortalSession): void {
-  if (session.preview) throw new ForbiddenError('A preview reads the portal; it never sends changes for the supplier.')
-  if (!mayChange(request, session)) throw new ForbiddenError('Your access lets you read your profile, not change it: ask your admin.')
+  if (session.preview) throw new ForbiddenError('A preview reads the portal; it never sends changes for the supplier.', 'Questa è solo un’anteprima del portale: non manda modifiche per il fornitore.')
+  if (!mayChange(request, session)) throw new ForbiddenError('Your access lets you read your profile, not change it: ask your admin.', 'Il vostro accesso vi permette di leggere il vostro profilo, non di cambiarlo: chiedete al vostro amministratore.')
 }
 
 const asPerson = (app: FastifyInstance, request: FastifyRequest, session: PortalSession) => {
@@ -149,14 +149,14 @@ export async function requestProfileChange(app: FastifyInstance, request: Fastif
   const { p, context } = asPerson(app, request, session)
   const { result } = await p.auth.command(context, { name: 'supplierProfile.requestChange', idempotencyKey, input: { partyId: session.partyId, ...body } }, async (tools) => {
     const party = await lockSupplier(tools.tx, session.partyId)
-    if (party.status === 'ARCHIVED') throw new InvalidStateError('We no longer work with your company: write to us.')
+    if (party.status === 'ARCHIVED') throw new InvalidStateError('We no longer work with your company: write to us.', 'Non lavoriamo più con la vostra azienda: scriveteci.')
     const plan = planProfileChange(body, await currentProfileOf(tools.tx, session.partyId))
-    if (!plan.ok) throw new ValidationError('The changes are not valid.', [...plan.issues])
+    if (!plan.ok) throw new ValidationError('The changes are not valid.', [...plan.issues], 'Le modifiche così non si possono mandare.')
     // Two open requests never touch the same address, contact or website (the party's row is locked above).
     const open = (await partyRequests(tools.tx, session.partyId)).filter((entry) => entry.state === 'OPEN')
     const busy = new Set(open.flatMap((entry) => touchedKeysOf(entry.changes)))
     const clash = touchedKeysOf(plan.changes).find((key) => busy.has(key))
-    if (clash) throw new ConflictError(`You already sent a change of ${clash.startsWith('address') ? 'this address' : clash.startsWith('contact') ? 'this contact' : 'your website'}: it waits for our check. Withdraw that request first, or wait for our answer.`)
+    if (clash) throw new ConflictError(`You already sent a change of ${clash.startsWith('address') ? 'this address' : clash.startsWith('contact') ? 'this contact' : 'your website'}: it waits for our check. Withdraw that request first, or wait for our answer.`, `Avete già mandato una modifica di ${clash.startsWith('address') ? 'questo indirizzo' : clash.startsWith('contact') ? 'questo contatto' : 'il vostro sito'}: aspetta la nostra verifica. Prima ritirate quella richiesta, oppure aspettate la nostra risposta.`)
     const requestId = newId()
     const summary = changeSummary(plan.changes)
     await tools.tx.partyChangeRequest.create({
@@ -188,7 +188,7 @@ export async function requestProfileChange(app: FastifyInstance, request: Fastif
     return { requestId }
   })
   const made = await systemCallerOf(request)(session.tenantId).withClient((client) => requestById(client, result.requestId))
-  if (!made || made.partyId !== session.partyId) throw new NotFoundError('Request not found.')
+  if (!made || made.partyId !== session.partyId) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
   return { request: requestView(made) }
 }
 
@@ -196,18 +196,18 @@ export async function requestProfileChange(app: FastifyInstance, request: Fastif
 export async function withdrawProfileChange(app: FastifyInstance, request: FastifyRequest, requestId: string, idempotencyKey: string | undefined) {
   const session = portalSessionOf(request)
   assertMayChange(request, session)
-  if (!isUuid(requestId)) throw new NotFoundError('Request not found.')
+  if (!isUuid(requestId)) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
   const { p, context } = asPerson(app, request, session)
   const stateWords = (state: string): string => (state === 'WITHDRAWN' ? 'You withdrew this request already.' : 'We answered this request already.')
   await p.auth.command(context, { name: 'supplierProfile.withdrawChange', idempotencyKey: keyFor(idempotencyKey, 'withdraw'), input: { requestId } }, async (tools) => {
     const found = await requestById(tools.tx, requestId)
-    if (!found || found.partyId !== session.partyId || found.companyId !== session.company.id) throw new NotFoundError('Request not found.')
+    if (!found || found.partyId !== session.partyId || found.companyId !== session.company.id) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
     if (found.state !== 'OPEN') throw new InvalidStateError(stateWords(found.state))
     // OPEN → WITHDRAWN once: the row's compare-and-set (the version read here, + 1); no decider (the audit row names the person).
     const moved = await tools.tx.partyChangeRequest.updateMany({ where: { id: requestId, partyId: session.partyId, status: 'OPEN', version: found.version }, data: { status: 'WITHDRAWN', decidedAt: tools.now, version: found.version + 1 } })
     if (moved.count !== 1) {
       const now = await requestById(tools.tx, requestId)
-      throw now && now.state !== 'OPEN' ? new InvalidStateError(stateWords(now.state)) : new ConflictError('This request changed since you read it: read your profile again.')
+      throw now && now.state !== 'OPEN' ? new InvalidStateError(stateWords(now.state)) : new ConflictError('This request changed since you read it: read your profile again.', 'Questa richiesta è cambiata nel frattempo: rileggete il vostro profilo.')
     }
     tools.audit({ action: ACTIONS.withdraw, recordType: 'Party', recordId: session.partyId, companyId: session.company.id, after: { requestId, byPartner: true, personId: session.userId } })
     tools.emit({ type: 'supplier_profile.change_withdrawn', subject: requestId, companyId: session.company.id, payload: { requestId, partyId: session.partyId } })

@@ -1,6 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -52,7 +52,7 @@ const dateValue = (day: BusinessDate): Date => new Date(`${day}T00:00:00.000Z`)
 
 function viewer(caller: CommandCaller) {
   const context = contextOf(caller)
-  if (context.audience !== 'office') throw new NotFoundError('File not found.')
+  if (context.audience !== 'office') throw new NotFoundError('File not found.', 'Il file non si trova.')
   return { context, actor: actorOf(context) }
 }
 
@@ -72,7 +72,7 @@ const stateOf = (upload: UploadRecord, file: { status: string; quarantineReason:
 /** GET /purchasing/supplier-documents. */
 export async function listSupplierDocuments(caller: CommandCaller, query: { readonly partyId?: string | undefined; readonly state?: 'WAITING' | 'ALL' | undefined }, now: Date) {
   const { actor } = viewer(caller)
-  if (query.partyId !== undefined && !isUuid(query.partyId)) throw new ValidationError('The supplier is not valid.', [{ path: 'querystring/partyId', message: 'A party id.' }])
+  if (query.partyId !== undefined && !isUuid(query.partyId)) throw new ValidationError('The supplier is not valid.', [{ path: 'querystring/partyId', ...inWords('A party id.', 'Serve il codice interno del fornitore.') }], 'Il fornitore non è giusto.')
   return caller.withClient(async (client) => {
     const days = await groupToday(client, now)
     const uploads = (await recentUploads(client, new Date(now.getTime() - LOOK_BACK_DAYS * DAY_MS), query.partyId)).filter((upload) => can(actor, SUPPLIER_DOCUMENTS_REVIEW, { companyId: upload.companyId, partyId: upload.partyId }))
@@ -128,12 +128,12 @@ export async function listSupplierDocuments(caller: CommandCaller, query: { read
 /** The upload and its file as the reviewer may decide them, or why not. */
 async function decidable(caller: CommandCaller, fileId: string) {
   const { context, actor } = viewer(caller)
-  if (!isUuid(fileId)) throw new NotFoundError('File not found.')
+  if (!isUuid(fileId)) throw new NotFoundError('File not found.', 'Il file non si trova.')
   const upload = await caller.withClient((client) => uploadOfFile(client, fileId))
-  if (!upload || !can(actor, SUPPLIER_DOCUMENTS_REVIEW, { companyId: upload.companyId, partyId: upload.partyId })) throw new NotFoundError('File not found.')
-  if (upload.decision) throw new InvalidStateError(upload.decision.kind === 'ACCEPTED' ? 'This document was accepted already.' : 'This document was refused already.')
+  if (!upload || !can(actor, SUPPLIER_DOCUMENTS_REVIEW, { companyId: upload.companyId, partyId: upload.partyId })) throw new NotFoundError('File not found.', 'Il file non si trova.')
+  if (upload.decision) throw new InvalidStateError(upload.decision.kind === 'ACCEPTED' ? 'This document was accepted already.' : 'This document was refused already.', upload.decision.kind === 'ACCEPTED' ? 'Questo documento è già stato accettato.' : 'Questo documento è già stato rifiutato.')
   const file = await readOffice(caller, fileId)
-  if (file.status === 'PENDING_UPLOAD' || file.status === 'DELETED') throw new InvalidStateError('This document has not arrived: nothing to check yet.')
+  if (file.status === 'PENDING_UPLOAD' || file.status === 'DELETED') throw new InvalidStateError('This document has not arrived: nothing to check yet.', 'Questo documento non è ancora arrivato: non c’è niente da verificare.')
   return { context, upload, file }
 }
 
@@ -145,12 +145,12 @@ const decidedWords = (status: string): string => (status === 'ACCEPTED' ? 'This 
  */
 async function decide(tools: CommandTools, upload: UploadRecord, data: Prisma.SupplierDocumentUploadUncheckedUpdateManyInput): Promise<void> {
   const now = await tools.tx.supplierDocumentUpload.findUnique({ where: { id: upload.id }, select: { status: true, version: true, receivedAt: true } })
-  if (!now) throw new NotFoundError('File not found.')
+  if (!now) throw new NotFoundError('File not found.', 'Il file non si trova.')
   if (now.status !== 'WAITING') throw new InvalidStateError(decidedWords(now.status))
   // An accepted file arrived (it is AVAILABLE): a confirm the supplier's page never sent counts as arrived now.
   const arrived = data.status === 'ACCEPTED' && now.receivedAt === null ? { receivedAt: tools.now } : {}
   const moved = await tools.tx.supplierDocumentUpload.updateMany({ where: { id: upload.id, status: 'WAITING', version: now.version }, data: { ...data, ...arrived, decidedAt: tools.now, version: now.version + 1 } })
-  if (moved.count !== 1) throw new ConflictError('This document changed since it was read: read it again.')
+  if (moved.count !== 1) throw new ConflictError('This document changed since it was read: read it again.', 'Questo documento è cambiato nel frattempo: rileggilo.')
 }
 
 export interface AcceptBody {
@@ -165,9 +165,9 @@ export interface AcceptBody {
 async function replacedOf(caller: CommandCaller, upload: UploadRecord, id: string): Promise<OfficeRow> {
   const old = isUuid(id) ? await readOffice(caller, id).catch(() => null) : null
   if (!old || old.partyId !== upload.partyId || !old.visibility.includes('PARTNER') || !isCurrentVersion({ status: old.status, supersededAt: old.supersededAt ?? null })) {
-    throw new ValidationError('The document it replaces is not a current document of this supplier.', [{ path: 'body/replacesFileId', message: 'A current document shared with this supplier.' }])
+    throw new ValidationError('The document it replaces is not a current document of this supplier.', [{ path: 'body/replacesFileId', ...inWords('A current document shared with this supplier.', 'Scegli un documento attuale condiviso con questo fornitore.') }], 'Il documento da sostituire non è un documento attuale di questo fornitore.')
   }
-  if (old.companyId !== null && old.companyId !== upload.companyId) throw new ValidationError('The document it replaces is of another company.', [{ path: 'body/replacesFileId', message: 'A document of the same company.' }])
+  if (old.companyId !== null && old.companyId !== upload.companyId) throw new ValidationError('The document it replaces is of another company.', [{ path: 'body/replacesFileId', ...inWords('A document of the same company.', 'Scegli un documento della stessa società.') }], 'Il documento da sostituire è di un’altra società.')
   return old
 }
 
@@ -189,10 +189,10 @@ async function closeRefusedRequests(tools: CommandTools, upload: UploadRecord, c
 /** POST /purchasing/supplier-documents/:fileId/accept. */
 export async function acceptDocument(app: FastifyInstance, caller: CommandCaller, fileId: string, body: AcceptBody, now: Date, idempotencyKey?: string) {
   const { context, upload, file } = await decidable(caller, fileId)
-  if (file.status !== 'AVAILABLE') throw new InvalidStateError(file.quarantineReason === 'scan_pending' ? 'The virus scan of this document has not finished: accept it once it has.' : 'This file could not be taken (it did not match what was sent, or the scan refused it): refuse it, saying why.')
+  if (file.status !== 'AVAILABLE') throw new InvalidStateError(file.quarantineReason === 'scan_pending' ? 'The virus scan of this document has not finished: accept it once it has.' : 'This file could not be taken (it did not match what was sent, or the scan refused it): refuse it, saying why.', file.quarantineReason === 'scan_pending' ? 'Il controllo antivirus di questo documento non è finito: accettalo quando è finito.' : 'Questo file non si può prendere (non è quello mandato, o il controllo antivirus lo ha fermato): rifiutalo e scrivi perché.')
   const today = await caller.withClient((client) => companyDay(client, upload.companyId, now))
   const problems = acceptProblems({ category: body.category, expiresOn: body.expiresOn }, today)
-  if (problems.length > 0) throw new ValidationError('The acceptance is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The acceptance is not valid.', problems, 'L’accettazione così non si può salvare.')
   const replacesId = body.replacesFileId === undefined ? upload.replacesFileId : body.replacesFileId
   const old = replacesId ? await replacedOf(caller, upload, replacesId) : null
   // A replacement becomes the replaced document's next version: a copy of the upload, put in the store before the command.
@@ -225,7 +225,7 @@ export async function acceptDocument(app: FastifyInstance, caller: CommandCaller
         root = seriesRootOf({ id: old.id, seriesId: old.seriesId ?? null })
         await lockSeries(tx, root)
         const series = await seriesOf(tx, root)
-        if (!series.some((entry) => entry.id === old.id && isCurrentVersion(entry))) throw new InvalidStateError('The document it replaces changed meanwhile: read it again.')
+        if (!series.some((entry) => entry.id === old.id && isCurrentVersion(entry))) throw new InvalidStateError('The document it replaces changed meanwhile: read it again.', 'Il documento da sostituire è cambiato nel frattempo: rileggilo.')
         documentFileId = newId()
         const row = await tx.storedFile.create({
           data: {
@@ -298,8 +298,8 @@ export async function acceptDocument(app: FastifyInstance, caller: CommandCaller
 export async function refuseDocument(app: FastifyInstance, caller: CommandCaller, fileId: string, body: { readonly reason: string; readonly version: number }, now: Date, idempotencyKey?: string) {
   const { context, upload } = await decidable(caller, fileId)
   const problems = refuseProblems(body.reason)
-  if (problems.length > 0) throw new ValidationError('The refusal is not valid.', problems)
-  if (!isSupplierDocumentCategory(upload.category) || upload.companyId === null) throw new InvalidStateError('This upload is not a supplier document.')
+  if (problems.length > 0) throw new ValidationError('The refusal is not valid.', problems, 'Il rifiuto così non si può salvare.')
+  if (!isSupplierDocumentCategory(upload.category) || upload.companyId === null) throw new InvalidStateError('This upload is not a supplier document.', 'Questo file non è un documento di un fornitore.')
   const reason = body.reason.trim()
   const companyId = upload.companyId
   const today = await caller.withClient((client) => companyDay(client, companyId, now))

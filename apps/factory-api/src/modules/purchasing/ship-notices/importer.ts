@@ -1,3 +1,4 @@
+import { inWords } from '@nexus/factory-domain/core/errors'
 import type { Uom } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -71,7 +72,7 @@ export const packingListImportAdapter: ImportAdapter = Object.freeze({
   importer: packingListImporter,
   permission: INVENTORY_RECEIVE,
   viewPermission: INVENTORY_STOCK_VIEW,
-  authorize: (_actor, job) => (job.companyId === null ? [{ path: 'companyId', message: "A packing list goes on a ship notice of one company: import it as the notice's company." }] : []),
+  authorize: (_actor, job) => (job.companyId === null ? [{ path: 'companyId', ...inWords("A packing list goes on a ship notice of one company: import it as the notice's company.", 'Una distinta va su un avviso di una sola società: importala come la società dell’avviso.') }] : []),
   async load(client, keys, scope) {
     const notices = await noticesByNumber(client, keys.map((key) => String(key.notice)), scope)
     if (notices.size === 0) return []

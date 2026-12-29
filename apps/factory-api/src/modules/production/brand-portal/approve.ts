@@ -200,7 +200,7 @@ interface ApproveResult {
 /** POST /portal/production/approvals/answer */
 export async function approveMany(app: FastifyInstance, request: FastifyRequest, body: ApproveManyBody, idempotencyKey: string | undefined) {
   const problems = approveManyProblems(body)
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'These approvals cannot be sent like this.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'These approvals cannot be sent like this.', problems, problems.length === 1 ? undefined : 'Queste approvazioni così non si possono mandare.')
   const answered = await answerManyInPortal(app, request, { items: body.items, typedName: body.typedName, kinds: BULK_APPROVE_KINDS }, idempotencyKey)
   const results: ApproveResult[] = answered.rows.map((row) => {
     const own = row.refusal?.code === 'OWN_ANSWER'
@@ -209,7 +209,7 @@ export async function approveMany(app: FastifyInstance, request: FastifyRequest,
     return { requestId: row.requestId, kind: row.kind, done: row.done, status: row.status, code, words, replayed: row.replayed }
   })
   // None of its own: the words of an unknown request (another customer's is as unknown as a wrong id).
-  if (results.length === 0) throw new NotFoundError('Approval request not found.')
+  if (results.length === 0) throw new NotFoundError('Approval request not found.', 'La richiesta non si trova.')
   if (!results.some((row) => row.done)) {
     const indexOf = new Map(body.items.map((item, index) => [item.requestId, index]))
     const issues: Issue[] = results.map((row) => ({ path: `body/items/${indexOf.get(row.requestId) ?? 0}/${row.code ?? 'NOT_DONE'}`, message: row.words.en }))

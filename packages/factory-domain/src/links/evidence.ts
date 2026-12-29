@@ -1,4 +1,4 @@
-import { ForbiddenError, ValidationError, type Issue } from '../core/errors'
+import { inWords, ForbiddenError, ValidationError, type Issue } from '../core/errors'
 import { actionRule, EVIDENCE_ACTIONS, type EvidenceAction, type LinkAction, type LinkPurpose } from './purposes'
 
 /**
@@ -72,7 +72,7 @@ export interface EvidenceDraft {
  */
 export function evidenceFor(purpose: LinkPurpose, action: LinkAction, link: { readonly email: string | null }, input: EvidenceInput = {}): EvidenceDraft {
   const rule = actionRule(purpose, action)
-  if (!rule) throw new ForbiddenError('This link cannot do that.')
+  if (!rule) throw new ForbiddenError('This link cannot do that.', 'Con questo link non si può fare.')
   const issues: Issue[] = []
 
   let typedName: string | null = null
@@ -80,7 +80,7 @@ export function evidenceFor(purpose: LinkPurpose, action: LinkAction, link: { re
   if (rule.typedName === 'none') {
     typedName = null
   } else if (typed === '') {
-    if (rule.typedName === 'required') issues.push({ path: 'typedName', message: 'Type your full name to confirm.' })
+    if (rule.typedName === 'required') issues.push({ path: 'typedName', ...inWords('Type your full name to confirm.', 'Per confermare scrivete il vostro nome e cognome.') })
   } else {
     const problem = typedNameProblem(typed)
     if (problem) issues.push({ path: 'typedName', message: problem })
@@ -93,13 +93,13 @@ export function evidenceFor(purpose: LinkPurpose, action: LinkAction, link: { re
       emailCheck = 'NOT_KNOWN'
     } else {
       const given = typeof input.email === 'string' ? normalizeLinkEmail(input.email) : ''
-      if (given === '') issues.push({ path: 'email', message: 'Type the email address this link was sent to.' })
-      else if (given !== normalizeLinkEmail(link.email)) issues.push({ path: 'email', message: 'This is not the address this link was sent to.' })
+      if (given === '') issues.push({ path: 'email', ...inWords('Type the email address this link was sent to.', 'Scrivete l’indirizzo e-mail a cui è arrivato questo link.') })
+      else if (given !== normalizeLinkEmail(link.email)) issues.push({ path: 'email', ...inWords('This is not the address this link was sent to.', 'Questo non è l’indirizzo a cui è arrivato il link.') })
       else emailCheck = 'MATCHED'
     }
   }
 
-  if (issues.length > 0) throw new ValidationError('The answer is not complete.', issues)
+  if (issues.length > 0) throw new ValidationError('The answer is not complete.', issues, 'La risposta non è completa.')
   return { action: EVIDENCE_ACTIONS[action], counts: rule.counts, typedName, emailCheck }
 }
 

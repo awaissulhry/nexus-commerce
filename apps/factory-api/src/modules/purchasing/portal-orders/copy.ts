@@ -70,7 +70,7 @@ export async function portalOrderCopy(request: FastifyRequest, orderId: string, 
   const sent = await tenantCaller.withClient(async (tenant) => (held ? await tenant.purchaseOrderRevision.findFirst({ where: { purchaseOrderId: order.id, revision: order.revision - 1 }, select: { sentAt: true } }) : await tenant.purchaseOrder.findUnique({ where: { id: order.id }, select: { sentAt: true } })))
   const company = await companyLegalOf(tenantCaller, order.companyId, { partyId: null, ...(sent?.sentAt ? { at: sent.sentAt } : {}) })
   const problems = legalProblems(company)
-  if (problems.length > 0) throw new DomainError('conflict', 'The copy of this order cannot be made right now: ask the buyer.', [...problems])
+  if (problems.length > 0) throw new DomainError('conflict', 'The copy of this order cannot be made right now: ask the buyer.', [...problems], { en: 'The copy of this order cannot be made right now: ask the buyer.', it: 'Ora la copia di questo ordine non si può fare: chiedete a chi vi compra.' })
   const today = dayOf(order.orderDate)!
   const facts = await tenantCaller.withClient(async (tenant) => {
     const itemIds = [...lines.map((line) => line.itemId), ...(held?.lines ?? []).map((line) => line.itemId)]

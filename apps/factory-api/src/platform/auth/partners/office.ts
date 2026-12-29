@@ -6,7 +6,7 @@ import { accessEndsSoon, allowedRoleKeysProblems, offeredTemplates, PARTNER_PEOP
 import { portalIdleExpiryAt } from '@nexus/factory-domain/auth/portal/session'
 import { mintPortalToken, portalTokenHash } from '@nexus/factory-domain/auth/portal/token'
 import { partnerTemplateOf, PARTNER_ROLE_TEMPLATES } from '@nexus/factory-domain/auth/roles/templates'
-import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -66,9 +66,9 @@ export function mayChange(actor: Actor, party: PartnerParty, permission: Permiss
 export async function reachParty(request: FastifyRequest, partyId: string, permission: Permission = PARTNERS_VIEW): Promise<PartnerParty> {
   const actor = actorOf(officeContextOf(request))
   const party = await request.withClient((client) => partyById(client, partyId))
-  if (!party || !can(actor, PARTNERS_VIEW, { companyId: party.companyId, partyId: party.id })) throw new NotFoundError('Organisation not found.')
+  if (!party || !can(actor, PARTNERS_VIEW, { companyId: party.companyId, partyId: party.id })) throw new NotFoundError('Organisation not found.', 'L’azienda non si trova.')
   if (permission !== PARTNERS_VIEW && !mayChange(actor, party, permission)) {
-    throw new ForbiddenError(party.companyId === null ? 'An organisation of every company is changed only by a role over every company.' : undefined)
+    throw party.companyId === null ? new ForbiddenError('An organisation of every company is changed only by a role over every company.', 'Un’azienda di tutte le società la cambia solo chi lavora per tutte.') : new ForbiddenError()
   }
   return party
 }
@@ -80,13 +80,13 @@ export async function portalCompanyOf(client: FactoryClient, context: OfficeCont
   if (party.companyId !== null) {
     if (named !== undefined && named !== party.companyId) throw new ValidationError(PARTNER_WORDS.wrongCompany, [{ path: 'companyId', message: PARTNER_WORDS.wrongCompany }])
     const row = await client.company.findUnique({ where: { id: party.companyId }, select })
-    if (!row) throw new NotFoundError('Company not found.')
+    if (!row) throw new NotFoundError('Company not found.', 'La società non si trova.')
     return view(row)
   }
   const wanted = named ?? context.companyId
   if (wanted !== undefined) {
     const row = await client.company.findUnique({ where: { id: wanted }, select })
-    if (!row || row.status !== 'ACTIVE') throw new ValidationError('Choose an active company.', [{ path: 'companyId', message: 'Choose an active company.' }])
+    if (!row || row.status !== 'ACTIVE') throw new ValidationError('Choose an active company.', [{ path: 'companyId', ...inWords('Choose an active company.', 'Scegli una società attiva.') }])
     return view(row)
   }
   const rows = await client.company.findMany({ where: { status: 'ACTIVE' }, select, take: 2 })
@@ -215,9 +215,9 @@ export async function changeSettings(auth: OfficeAuth, request: FastifyRequest, 
     const issues = allowedRoleKeysProblems(body.allowedRoleKeys)
     body.allowedRoleKeys.forEach((key, index) => {
       const kind = partnerTemplateOf(key)?.kind
-      if (kind && !party.kinds.includes(kind)) issues.push({ path: `allowedRoleKeys/${index}`, message: `${key} is a role of a portal this organisation does not have.` })
+      if (kind && !party.kinds.includes(kind)) issues.push({ path: `allowedRoleKeys/${index}`, ...inWords(`${key} is a role of a portal this organisation does not have.`, `${key} è un ruolo di un portale che questa azienda non ha.`) })
     })
-    if (issues.length > 0) throw new ValidationError('The roles are not valid.', issues)
+    if (issues.length > 0) throw new ValidationError('The roles are not valid.', issues, 'I ruoli non sono giusti.')
   }
   const now = auth.clock.now()
   const { result } = await auth.command(context, { name: 'partners.changeSettings', idempotencyKey, input: { partyId, ...body } }, async ({ tx, audit, emit }) => {
@@ -233,7 +233,7 @@ export async function changeSettings(auth: OfficeAuth, request: FastifyRequest, 
       mtmDraftsOn: body.mtmDraftsOn ?? before.mtmDraftsOn,
     }
     const fields = (Object.keys(next) as (keyof typeof next)[]).filter((field) => JSON.stringify(next[field]) !== JSON.stringify(before[field]))
-    if (fields.length === 0) throw new InvalidStateError('Nothing changes: these are the settings already.')
+    if (fields.length === 0) throw new InvalidStateError('Nothing changes: these are the settings already.', 'Non cambia niente: le impostazioni sono già così.')
     if (before.exists) {
       await tx.portalSettings.update({ where: { id: party.id }, data: { ...next, version: { increment: 1 } }, select: { id: true } })
     } else {
@@ -341,7 +341,7 @@ export async function changeProduction(auth: OfficeAuth, request: FastifyRequest
     productionApproverId: body.productionApproverId,
     overrideFourEyes: body.overrideFourEyes,
   }
-  if (Object.values(asked).every((value) => value === undefined)) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Send at least one limit, or the preset.' }])
+  if (Object.values(asked).every((value) => value === undefined)) throw new ValidationError('Nothing to change.', [{ path: 'body', ...inWords('Send at least one limit, or the preset.', 'Manda almeno un limite, oppure il modello pronto.') }], 'Non c’è niente da cambiare.')
   const now = auth.clock.now()
   if (asked.productionApproverId) {
     const approverId = asked.productionApproverId
@@ -367,7 +367,7 @@ export async function changeProduction(auth: OfficeAuth, request: FastifyRequest
     }
     const was = { ...next, productionLevel: before.productionLevel, productionUrgencyOn: before.productionUrgencyOn, productionUrgentMax: before.productionUrgentMax, productionAskKinds: inCardOrder(before.productionAskKinds), productionApproverId: before.productionApproverId, overrideFourEyes: before.overrideFourEyes }
     const fields = (Object.keys(next) as (keyof typeof next)[]).filter((field) => JSON.stringify(next[field]) !== JSON.stringify(was[field]))
-    if (fields.length === 0) throw new InvalidStateError('Nothing changes: these are the limits already.')
+    if (fields.length === 0) throw new InvalidStateError('Nothing changes: these are the limits already.', 'Non cambia niente: i limiti sono già così.')
     if (before.exists) {
       await tx.portalSettings.update({ where: { id: party.id }, data: { ...next, version: { increment: 1 } }, select: { id: true } })
     } else {
@@ -507,7 +507,7 @@ export async function invitePerson(auth: OfficeAuth, request: FastifyRequest, pa
 /** The party's person, or a 404. */
 export async function reachPerson(auth: OfficeAuth, request: FastifyRequest, party: PartnerParty, userId: string): Promise<PartnerPerson> {
   const person = await request.withClient((client) => personOf(client, party.id, userId, auth.clock.now()))
-  if (!person) throw new NotFoundError('Person not found.')
+  if (!person) throw new NotFoundError('Person not found.', 'La persona non si trova.')
   return person
 }
 
@@ -522,7 +522,7 @@ export async function resendInvitation(auth: OfficeAuth, request: FastifyRequest
   requireFreshStepUp(auth, request)
   const person = await reachPerson(auth, request, party, userId)
   const stopped = person.status === 'DEACTIVATED' && person.lastSignInAt === null
-  if ((person.status !== 'INVITED' && !stopped) || person.kind === null) throw new InvalidStateError('Only a person who never came in is sent the invitation again.')
+  if ((person.status !== 'INVITED' && !stopped) || person.kind === null) throw new InvalidStateError('Only a person who never came in is sent the invitation again.', 'L’invito si manda di nuovo solo a una persona che non è mai entrata.')
   const latest = await request.withClient((client) =>
     client.invitation.findFirst({ where: { userId, audience: 'PARTNER' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { partnerRoleKeys: true, accessUntil: true } }),
   )

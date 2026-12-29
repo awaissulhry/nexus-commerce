@@ -67,8 +67,8 @@ export interface PortalDeclineBody {
 
 /** The person may answer: the capability, never an office preview (403 in words). */
 function assertMayAnswer(request: FastifyRequest, session: PortalSession, order: { readonly companyId: string; readonly partyId: string }): void {
-  if (session.preview) throw new ForbiddenError('A preview reads the portal; it never answers for the supplier.')
-  if (!mayAnswer(request, session, order)) throw new ForbiddenError('Your access lets you read our orders, not answer them: ask your admin for the right to approve.')
+  if (session.preview) throw new ForbiddenError('A preview reads the portal; it never answers for the supplier.', 'Questa è solo un’anteprima del portale: non risponde per il fornitore.')
+  if (!mayAnswer(request, session, order)) throw new ForbiddenError('Your access lets you read our orders, not answer them: ask your admin for the right to approve.', 'Il vostro accesso vi permette di leggere i nostri ordini, non di rispondere: chiedete al vostro amministratore il permesso di approvare.')
 }
 
 function assertAnswerable(status: string): void {

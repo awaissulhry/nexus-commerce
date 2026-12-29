@@ -19,7 +19,7 @@ export async function getsOrdersInCommand(tools: CommandTools, party: { readonly
   if (theirs?.roles.includes('ORDERS')) return
   if (!theirs) {
     const made = checkContact({ name: person.name, email: person.email, roles: ['ORDERS'], language: person.language })
-    if (!made.ok) throw new ValidationError('The contact is not valid.', [...made.issues])
+    if (!made.ok) throw new ValidationError('The contact is not valid.', [...made.issues], 'Il contatto non è giusto.')
     await insertContact(tools, party, made.contact, PARTIES_MANAGE)
     return
   }
