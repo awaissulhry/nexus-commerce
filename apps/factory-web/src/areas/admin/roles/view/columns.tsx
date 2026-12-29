@@ -67,6 +67,7 @@ export function roleColumns(ctx: RolesColumnsContext): ColDef<Role>[] {
       valueGetter: ({ data }) => (data ? (words.description(data) ?? t('roles.noDescription')) : ''),
       flex: 2.6,
       minWidth: 280,
+      autoHeight: true,
       cellRenderer: cell<Role>((role) => {
         const gap = templateGap(role)
         return (
@@ -74,7 +75,11 @@ export function roleColumns(ctx: RolesColumnsContext): ColDef<Role>[] {
             <span className="fw-adm-ellipsis" title={words.description(role) ?? undefined}>
               {words.description(role) ?? t('roles.noDescription')}
             </span>
-            {gap && <span className="nds-cell-sub">{gap.kind === 'adds' ? <Tag tone="warning">{t('roles.gap.adds', { count: gap.count })}</Tag> : <Tag tone="warning">{t('roles.gap.outdated')}</Tag>}</span>}
+            {gap && (
+              <span className="fw-adm-marks">
+                <Tag tone="warning">{gap.kind === 'adds' ? t('roles.gap.adds', { count: gap.count }) : t('roles.gap.outdated')}</Tag>
+              </span>
+            )}
           </div>
         )
       }),

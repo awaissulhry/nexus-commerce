@@ -325,3 +325,9 @@
     white-space: normal;
   }
 }
+
+/* A state with a day and a number takes the lines it needs; the row grows. */
+.nds-pill.fw-rm-wraps {
+  border-radius: var(--nds-radius-lg);
+  white-space: normal;
+}
