@@ -186,7 +186,7 @@ export async function mergeMany(caller: CommandCaller, body: MergeBody, idempote
   const known: RequestRow[] = []
   for (const [index, entry] of body.requests.entries()) {
     const row = isUuid(entry.id) ? await caller.withClient((client) => readRequest(client, entry.id)) : null
-    if (!row || !may(context, PLANT_VIEW, row)) throw new ValidationError('A request named is not there.', [{ path: `body/requests/${index}`, ...inWords('Request not found.', 'Richiesta non trovata.') }], 'Una delle richieste indicate non c’è.')
+    if (!row || !may(context, PLANT_VIEW, row)) throw new ValidationError('A request named is not there.', [{ path: `body/requests/${index}`, ...inWords('Request not found.', 'La richiesta non si trova.') }], 'Una delle richieste indicate non c’è.')
     if (!may(context, PLANT_REQUESTS_TRIAGE, row)) throw new ValidationError('A request named is of a site you do not triage.', [{ path: `body/requests/${index}`, ...inWords('Merged only by a role that triages its requests.', 'Le unisce solo chi smista le sue richieste.') }], 'Una delle richieste indicate è di uno stabilimento che non smisti tu.')
     known.push(row)
   }

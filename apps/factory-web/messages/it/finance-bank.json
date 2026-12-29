@@ -262,6 +262,7 @@
     "writeOff": "Abbuona invece quanto resta (entro la tolleranza)",
     "writeOffHint": "Si abbuona solo quando l'intera differenza è entro la tolleranza dell'azienda.",
     "go": "Accetta e registra l'incasso",
+    "goCredit": "Prendilo come loro credito",
     "goSplit_one": "Dividi su {count} voce e registra l'incasso",
     "goSplit_other": "Dividi su {count} voci e registra l'incasso",
     "held": {
@@ -275,6 +276,7 @@
     "payment": "Incasso",
     "body": "Il movimento torna da abbinare, con i suoi suggerimenti. La fattura del fornitore che ha pagato è di nuovo da pagare.",
     "bodyRecorded": "Le collocazioni e l'eventuale abbuono vengono ripresi, l'incasso registrato viene annullato e il movimento torna da abbinare.",
+    "bodyPayment": "Il movimento torna da abbinare. Se il pagamento l’ha scritto questo movimento, si annulla anche il pagamento; uno scritto prima a mano resta.",
     "reason": "Perché si riprende",
     "held": "Indica perché si riprende.",
     "go": "Riprendi",

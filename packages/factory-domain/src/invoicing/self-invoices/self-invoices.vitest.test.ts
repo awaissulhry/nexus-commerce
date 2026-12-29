@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { debitNoteCausale, debitProblem, vatDecreaseVerdict } from '../debit-notes/debit-notes'
-import { deadlineStateOf, depthRuleWords, integrationLines, isReverseChargeNature, isSelfInvoiceDocType, refusalWords, selfInvoiceCausale, selfInvoiceDeadline, selfInvoiceProblems, suggestedKind, waitsWords } from './self-invoices'
+import { deadlineStateOf, depthRuleWords, integrationLines, isReverseChargeNature, isSelfInvoiceDocType, refusalWords, selfInvoiceCausale, selfInvoiceDeadline, selfInvoiceProblems, selfInvoiceNeed, suggestedKind, waitsWords } from './self-invoices'
 
 // B-W2b-401 (FIN-095, FIN-071, FIN-073): self-invoices, the debit note and the VAT time limit. Every rule here is UNVERIFIED.
 
@@ -89,5 +89,15 @@ describe('the debit note (FIN-071) and the time limit on VAT decreases (FIN-073)
     expect(vatDecreaseVerdict({ ...base, reason: 'OTHER', creditDate: '2026-01-01' }).state).toBe('ASK')
     expect(vatDecreaseVerdict({ ...base, operationDate: '2024-02-29', reason: 'PRICE_REDUCTION', creditDate: '2025-02-28' })).toMatchObject({ state: 'WITHIN', limitDate: '2025-02-28' })
     expect(vatDecreaseVerdict({ ...base, switchOn: false, reason: 'PRICE_REDUCTION', creditDate: '2030-01-01' })).toEqual({ state: 'WAITS', limitDate: null, words: 'Waits for the accountant.' })
+  })
+
+  it('which bills ask for one: not where the supplier wrote VAT, nor goods that come through customs', () => {
+    const need = (country: string, lineKinds: string[], vatTotal = 0) => selfInvoiceNeed({ country, lineKinds, vatTotal })
+    expect(need('ES', ['GOODS'])).toEqual({ kind: 'TD18' })
+    expect(need('US', ['SERVICE'])).toEqual({ kind: 'TD17' })
+    expect(need('ES', ['GOODS', 'SERVICE'])).toEqual({ kind: null })
+    expect(need('PK', ['GOODS', 'SERVICE'])).toEqual({ kind: null })
+    for (const none of [need('PK', ['GOODS']), need('ES', ['GOODS'], 100), need('IT', ['GOODS'])]) expect(none).toBeNull()
+    expect(selfInvoiceNeed({ country: 'IT', lineKinds: ['SERVICE'], lineNatures: ['N6.3'], vatTotal: 0 })).toEqual({ kind: 'TD16' })
   })
 })

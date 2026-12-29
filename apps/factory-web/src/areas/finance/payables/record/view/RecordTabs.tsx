@@ -27,6 +27,8 @@ export interface SupplierInvoiceDepth {
   /** Broken goods: the open claims of its order, or the claim a credit note is for. Above every tab: read before a yes. */
   readonly claims?: ReactNode
   /** Goods of this supplier that wait for their price: said above every tab, with the window that writes it. */
+  /** A bill from abroad: our own Italian document (../../self-invoices/BillNeed). */
+  readonly need?: ReactNode
   readonly goods?: ReactNode
 }
 

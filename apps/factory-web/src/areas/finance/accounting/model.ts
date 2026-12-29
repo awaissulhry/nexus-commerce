@@ -179,6 +179,7 @@ export function checksFor(packages: readonly AccountingPackage[], journalsOn = f
   const wanted = new Set(packages)
   return CHECK_CODES.filter((code) => {
     if (code === 'SUPPLIER_INVOICES_LOOKED_AT') return wanted.has('PURCHASES_JOURNAL')
+    if (code === 'SELF_INVOICES_MADE') return wanted.has('PURCHASES_JOURNAL') || wanted.has('VAT_REGISTERS')
     if (code === 'INTRASTAT_COMPLETE') return wanted.has('INTRASTAT')
     if (code === 'YEAR_END_SIGNED_OFF' || code === 'STOCK_VALUED') return wanted.has('YEAR_END_STOCK')
     // B-W2b-408

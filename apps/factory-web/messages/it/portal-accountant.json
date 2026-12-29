@@ -203,7 +203,6 @@
     "bulkEnd_other": "Termina l'accesso ({count})",
     "empty": "Nessuno ha l'accesso del commercialista",
     "emptyBody": "Dai al tuo studio contabile l'accesso in sola lettura a esportazioni, fatture elettroniche e registri.",
-    "noFirm": "Prima aggiungi lo studio contabile come organizzazione e dagli il ruolo Consulente nella sua scheda.",
     "failed": "Non siamo riusciti a leggere chi ha accesso",
     "failedBody": "Non è cambiato nulla. Riprova.",
     "stepUp": "Dare, cambiare o terminare l'accesso del commercialista apre o chiude la contabilità dell'azienda a uno studio esterno: inserisci il codice dell'app di autenticazione.",
@@ -236,7 +235,6 @@
     "held": {
       "reading": "Gli accessi sono ancora in lettura.",
       "noManage": "Solo l'amministrazione cambia o termina l'accesso del commercialista.",
-      "noFirm": "Prima aggiungi lo studio contabile con il ruolo Consulente.",
       "left": "Questo accesso è già terminato.",
       "expired": "L'invito è scaduto: dai di nuovo l'accesso.",
       "choose": "Scegli prima le persone.",
@@ -248,6 +246,9 @@
       "body": "La persona riceve un'e-mail con la pagina di accesso al portale. Entra con un codice che le inviamo per e-mail; nessuna password.",
       "firm": "Studio contabile",
       "chooseFirm": "Scegli lo studio",
+      "otherFirm": "Un altro studio…",
+      "firmName": "Nome dello studio",
+      "firmHint": "Il nome dello studio. Se c’è già, per esempio come fornitore, si usa quello.",
       "everyCompany": "{firm} lavora per tutte le aziende del gruppo: la persona può aprire i file di ogni azienda nel cui portale entra.",
       "name": "Nome",
       "email": "E-mail",
@@ -264,7 +265,8 @@
         "name": "Scrivi il nome della persona.",
         "email": "Scrivi un indirizzo e-mail valido.",
         "until": "Scegli l'ultimo giorno di accesso.",
-        "past": "L'ultimo giorno di accesso non può essere nel passato."
+        "past": "L'ultimo giorno di accesso non può essere nel passato.",
+        "firmName": "Scrivi il nome dello studio."
       }
     },
     "change": {
@@ -299,7 +301,8 @@
       "forbidden": "Il tuo ruolo non ti permette di cambiare questo accesso.",
       "invalid": "Qualcosa nel modulo non è valido: controlla i campi.",
       "unavailable": "La fabbrica non risponde. Riprova tra poco.",
-      "generic": "La modifica non è andata a buon fine. Riprova."
+      "generic": "La modifica non è andata a buon fine. Riprova.",
+      "customerToo": "Questo nome c’è già, come cliente. Premi di nuovo e diventa anche il vostro studio; resta un cliente."
     },
     "downloads": {
       "title": "Download",

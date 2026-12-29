@@ -14,6 +14,9 @@ import { isSupplierCreditNote } from '../journals/entries'
  *                       Natura; a supplier's credit note below 0
  *   totals              per currency: the taxable and the VAT of each rate or Natura, sales and purchases, and the month's
  *                       VAT (sales VAT less purchase VAT; below 0 a credit)
+ *   our own documents     (TD16 to TD19, a bill from abroad or under the reverse charge) in BOTH registers, in the month the bill was received
+ *                       (DPR 633/1972 art. 17; DL 331/1993 art. 47): the VAT due with the sales, and the bill's own row of the purchases with the
+ *                       VAT we wrote, so that nothing is counted twice and the month's VAT is the same
  * GATE-ACCOUNTANT: what is deductible, the pro-rata, reverse charge (the self-invoices TD16–TD19), split payment and the
  * quarterly or monthly settlement are the accountant's: the totals are the registers' sums, UNVERIFIED as a return. The
  * package is WHOLE: a re-export carries the month's registers whole again when anything behind them changed.
@@ -40,6 +43,30 @@ export const VAT_TOTALS_HEADINGS = {
   en: ['Register', 'VAT %', 'VAT nature', 'Currency', 'Taxable', 'VAT'],
   it: ['Registro', 'Aliquota IVA', 'Natura IVA', 'Valuta', 'Imponibile', 'Imposta'],
 } as const
+
+/** Our own document of a bill (TD16 to TD19), issued: as it stands in the sales register, and the bill it writes the VAT of. */
+export interface OwnDocument {
+  readonly supplierInvoiceId: string
+  readonly document: SalesInvoiceFacts
+}
+
+const isReverseCharge = (entry: VatEntry): boolean => typeof entry.nature === 'string' && entry.nature.startsWith('N6')
+
+/** What both registers hold: our own documents beside the sales, and each bill they are about with the VAT they wrote. */
+export function registersOf(sales: readonly SalesInvoiceFacts[], purchases: readonly SupplierInvoiceFacts[], own: readonly OwnDocument[]): { readonly sales: readonly SalesInvoiceFacts[]; readonly purchases: readonly SupplierInvoiceFacts[] } {
+  if (own.length === 0) return { sales, purchases }
+  const of = new Map(own.map((row) => [row.supplierInvoiceId, row.document]))
+  return {
+    sales: [...sales, ...own.map((row) => row.document)],
+    purchases: purchases.map((bill) => {
+      const document = of.get(bill.id)
+      if (!document) return bill
+      // An Italian bill under the reverse charge: only those lines get our VAT, the others keep the supplier's.
+      const kept = document.docType === 'TD16' ? bill.summary.filter((entry) => !isReverseCharge(entry)) : []
+      return { ...bill, docType: document.docType, currency: document.currency, summary: [...kept, ...document.summary], grossTotal: document.docType === 'TD16' ? bill.grossTotal + document.vatTotal : document.grossTotal }
+    }),
+  }
+}
 
 /** A sales invoice's sign in the register (a credit note reduces). */
 const salesSign = (docType: string): number => (docType === 'TD04' ? -1 : 1)

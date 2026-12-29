@@ -1,0 +1,24 @@
+{
+  "title": "Questa fattura ha bisogno di una nostra integrazione all’Agenzia delle Entrate entro il {day}",
+  "late": "L’integrazione di questa fattura doveva essere all’Agenzia delle Entrate entro il {day}",
+  "stands": {
+    "NONE": "Il fornitore è all’estero e non ha scritto l’IVA italiana: la scriviamo noi, in un nostro documento. L’app non fa niente da sola.",
+    "DRAFT": "Il documento è scritto e aspetta. Guardalo, poi emettilo.",
+    "NOT_SENT": "Il documento ha il suo numero, ma non è ancora all’Agenzia delle Entrate."
+  },
+  "make": "Fai il documento ({kind})…",
+  "pick": {
+    "TD18": "È per merce (TD18)…",
+    "TD17": "È per un servizio (TD17)…"
+  },
+  "open": "Apri il documento",
+  "accountant": "Le fa il commercialista",
+  "ask": "Lo può fare chi fa le fatture.",
+  "theirs": "L’integrazione di questa fattura la fa il commercialista, entro il {day}.",
+  "ours": "La facciamo noi",
+  "said": {
+    "accountant": "Segnato per tutte le fatture dall’estero: l’integrazione la fa il commercialista.",
+    "us": "Segnato: questi documenti li fate voi.",
+    "undone": "È come prima."
+  }
+}

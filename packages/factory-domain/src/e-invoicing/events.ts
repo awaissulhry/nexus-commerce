@@ -13,12 +13,12 @@ import { SIMULATED_OUTCOMES } from '../invoicing/test-mode/test-mode'
  *
  *   e_invoicing.settings_changed  a company left test mode (went live), went back to it, changed the answer test mode
  *                                 simulates, or switched its self-invoice rules (self-invoices, debit notes, the VAT time
- *                                 limit) on or off
+ *                                 limit) on or off, or said who makes its self-invoices (we, or its accountant)
  *   self_invoice.changed          a foreign supplier's invoice got its self-invoice (with its draft; or a pending one its draft),
  *                                 which was issued or cancelled
  *   sdi_archive_copy.changed      our own copy of a send to SDI was made, or took more of SDI's notifications
  */
-export const SETTINGS_ACTIONS = ['WENT_LIVE', 'BACK_TO_TEST', 'SIMULATE', 'SWITCH', 'DAYS', 'WHO_SENDS'] as const
+export const SETTINGS_ACTIONS = ['WENT_LIVE', 'BACK_TO_TEST', 'SIMULATE', 'SWITCH', 'DAYS', 'WHO_SENDS', 'WHO_MAKES'] as const
 export const SELF_INVOICE_ACTIONS = ['CREATED', 'DRAFTED', 'ISSUED', 'CANCELLED'] as const
 export const COPY_ACTIONS = ['MADE', 'RECEIPTS_ADDED'] as const
 

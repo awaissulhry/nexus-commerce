@@ -177,6 +177,8 @@
     "net": "Imponibile",
     "margin": "Margine %",
     "marginHint": "Come stimato ora",
+    "marginToday": "oggi",
+    "marginTodayWhy": "L’ordine non ha un costo suo: conta al costo di oggi dei suoi prodotti.",
     "quote": "Dall'offerta",
     "more": "Altro"
   },

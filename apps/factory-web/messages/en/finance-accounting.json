@@ -278,6 +278,12 @@
       "fail_one": "{count} supplier invoice of {month} still waits for a yes or a no.",
       "fail_other": "{count} supplier invoices of {month} still wait for a yes or a no."
     },
+    "SELF_INVOICES_MADE": {
+      "title": "Every bill from abroad has its Italian document",
+      "pass": "Every bill of {month} from abroad has its Italian document (TD16 to TD19), or your accountant makes them.",
+      "fail_one": "{count} bill of {month} from abroad has no Italian document at the tax office yet. Open it: you make the document, or say that your accountant does.",
+      "fail_other": "{count} bills of {month} from abroad have no Italian document at the tax office yet. Open them: you make the documents, or say that your accountant does."
+    },
     "PAYMENTS_PLACED": {
       "title": "Payments placed",
       "pass": "Every payment received in {month} is placed on what it pays.",
