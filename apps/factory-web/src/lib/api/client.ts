@@ -1,6 +1,7 @@
 import type { ZodType } from 'zod'
 import { ApiError, apiErrorFrom, networkError } from './errors'
 import { rememberAct } from './recent-acts'
+import { tellFileRefused } from '../file-refused/refused'
 import { rememberRead } from '../store-address/fresh' // PR-14 (OFF-08 fix 1): a picture's expired address is asked again
 
 /**
@@ -161,7 +162,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         if (response.ok) throw new ApiError('contract', response.status, 'contract', 'The factory API answered something that is not JSON.')
       }
     }
-    if (!response.ok) throw apiErrorFrom(response.status, body, response.headers)
+    if (!response.ok) throw tellFileRefused(apiErrorFrom(response.status, body, response.headers))
     // The page's own acts of the last minute, by the number of their request: the message with "Undo" takes them.
     if (options.rememberAddresses && UNSAFE.has(method) && !request.reread && path !== '/shell/undo-keep') rememberAct(response.headers.get('x-request-id'))
     if (options.rememberAddresses && (method === 'GET' || (method === 'POST' && request.reread))) {

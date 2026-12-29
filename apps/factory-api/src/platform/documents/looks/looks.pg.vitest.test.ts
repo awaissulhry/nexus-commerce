@@ -361,7 +361,7 @@ describe('the walls', () => {
     const draft = (await ok('POST', '/documents/looks', { companyId: companyA })).look
     const whole = await sharp(Buffer.from(Array.from({ length: 100 * 100 * 4 }, (_, index) => (index * 7919) % 251)), { raw: { width: 100, height: 100, channels: 4 } }).png().toBuffer()
     const { sent, answer } = await addPicture(draft.id, Buffer.from(whole.subarray(0, whole.length / 2)))
-    expect([answer.status, answer.body.error.issues[0].path]).toEqual([400, 'params/fileId'])
+    expect([answer.status, answer.body.error.issues[0].path]).toEqual([400, 'refusal/FILE_DOES_NOT_OPEN'])
     expect(await admin(`SELECT status FROM "StoredFile" WHERE id = $1`, [sent])).toEqual([{ status: 'DELETED' }])
     expect(await admin(`SELECT id FROM "StoredFile" WHERE "recordType" = 'DocumentLook' AND "recordId" = $1 AND status = 'AVAILABLE'`, [draft.id])).toEqual([])
   })

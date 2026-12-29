@@ -1,3 +1,4 @@
+import sharp from 'sharp'
 import { createHash, randomBytes } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -194,9 +195,8 @@ describe('the job that makes the stripped copy makes the small preview (B-TH-063
     expect((await stored(smallKeyOf(iconKey)))!.equals((await stored(iconKey))!)).toBe(true)
     expect(await smallFacts(icon.id)).toMatchObject({ made: 'COPIED', width: 200, height: 120 })
 
-    // A WebP (its chunks made up): stripped as WebP, kept as its stripped copy, with the reason.
-    const chunk = [...ascii('VP8L'), 8, 0, 0, 0, 0x2f, 1, 2, 3, 4, 5, 6, 7]
-    const webp = Uint8Array.from([...ascii('RIFF'), (chunk.length + 4) & 0xff, 0, 0, 0, ...ascii('WEBP'), ...chunk])
+    // A WebP: stripped as WebP, kept as its stripped copy, with the reason.
+    const webp = await sharp({ create: { width: 8, height: 6, channels: 3, background: '#a83' } }).webp().toBuffer()
     const sticker = await uploaded(webp, { originalName: 'sticker.webp', contentType: 'image/webp' })
     await runJob(sticker.id)
     const stickerKey = (await rowOf(sticker.id)).thumbnailKey!

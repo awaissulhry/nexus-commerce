@@ -11,6 +11,7 @@ import { usePortalOptions } from '../../../platform/auth/portal/service'
 import { freshGuard } from '../../../platform/auth/portal/testing/portal'
 import { addUser, Browser, enrolTotp, START, startHarness, type Answer, type Harness } from '../../../platform/auth/sessions/testing/harness'
 import { inTenant, partnerWorld, signIn, type PartnerWorld, type Person } from '../../../platform/search/partner/testing/world'
+import { madeUpPng } from '../../../testing/pictures'
 
 /**
  * owr-s1-r5-6 (no-stops wave 3, S1 row 5; the Owner 12-05 "the workflow must not stop at all": the smallest door) — the office files the
@@ -37,7 +38,7 @@ let salesB: Desk
 const NS = 'r56pic'
 const P3 = seedUuid(NS, 'party:P3')
 const betaBuyer: Person = { id: newId(), email: `berta.buyer.${NS}@brand-beta.example`, name: 'Berta Buyer' }
-const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from('made-up mockup of the race suits')])
+const PNG = madeUpPng('made-up mockup of the race suits')
 const PDF = Buffer.from('%PDF-1.4\n% made-up file of the r5-6 test\n%%EOF\n')
 const TEXT = Buffer.from('made-up notes, no picture')
 

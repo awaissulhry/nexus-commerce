@@ -15,6 +15,7 @@ import { createAbuseGuard, useAbuseGuard } from '../../../platform/abuse/guard'
 import { memoryAbuseStore } from '../../../platform/abuse/store'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
 import { forgetPictureBytes } from '../images/bytes'
+import { madeUpPng } from '../../../testing/pictures'
 
 /**
  * Colours & artwork (B-W2b-247; PRD-041, PRD-045) on the local stack, through the app's real routes: a throwaway PostgreSQL
@@ -71,7 +72,7 @@ async function refused(session: string, method: Method, url: string, payload: un
   return response.json().error
 }
 const eventsOf = async (type: string) => (await admin<{ payload: Json }>(`SELECT payload FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = $2 ORDER BY "occurredAt", id`, [tenant, type])).map((row) => row.payload)
-const png = (text: string): Buffer => Buffer.from(`\x89PNG\r\n\x1a\n made-up ${text}`, 'latin1')
+const png = (text: string): Buffer => madeUpPng(`made-up ${text}`)
 
 /** A file announced, sent and confirmed through the files platform (one PUT). */
 async function upload(session: string, recordType: string, recordId: string, name: string, contentType: string, body: Buffer, kind = 'PHOTO', companyId: string | null = companyA): Promise<string> {

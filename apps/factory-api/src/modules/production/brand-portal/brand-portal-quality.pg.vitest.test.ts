@@ -26,6 +26,7 @@ import { startHarness, type Browser, type Harness, type TestTenant } from '../..
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { forgetProgress } from '../../sales/portal-orders/progress'
 import { findMarkers, markersOf, productionTwoBrands, twoBrandIds, twoBrandSessions, type Marker, type ProductionTwoBrands } from '../testing/two-brands'
+import { madeUpJpeg } from '../../../testing/pictures'
 
 /**
  * B-PR-19 — the quality of the customer's own goods (level QUALITY) and the inspection report PDF of a single-customer work order
@@ -123,7 +124,7 @@ async function uploaded(name: string, record: { recordType: string; recordId: st
   expect(done.status, JSON.stringify(done.body)).toBe(200)
   return done.body.file
 }
-const jpeg = (text: string) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from(`made-up photo of the pr19 test: ${text}`)])
+const jpeg = (text: string) => madeUpJpeg(`made-up photo of the pr19 test: ${text}`)
 
 async function partnerPerson(email: string, partyId: string, roleKeys: string[]): Promise<void> {
   await h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, async (client) => {

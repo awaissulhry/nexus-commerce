@@ -6,7 +6,8 @@
  *   asks      the person's own taps that take the page away (moves.ts `push`, signing out, "report another"). Not Help: the way to it is never held
  *   went      it reached the office while the question stood there: nothing is lost any more, and the person goes where they wanted to
  */
-export type LostByLeaving = 'report' | 'photo'
+/** `returnPhoto`: a photo of a return that is recorded already (tasks/returns-in). */
+export type LostByLeaving = 'report' | 'photo' | 'returnPhoto'
 
 export interface LeaveSnapshot {
   readonly lost: LostByLeaving

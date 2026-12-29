@@ -27,6 +27,7 @@ import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
 import { switchOnPerformance } from '../../people/privacy/testing/performance-gate'
+import { madeUpJpeg } from '../../../testing/pictures'
 
 /**
  * Work instructions (B-W2b-214; PRD-117 per operation with versions approved by a second person, PRD-258 the frozen spec on
@@ -122,7 +123,7 @@ async function typedLinesAt(workOrderOperationId: string, instructions: string |
   await admin(`ALTER TABLE "RoutingOperation" ENABLE TRIGGER "RoutingOperation_revision_guard"`)
 }
 
-const photoBytes = Buffer.from(`made-up seam photo ${run}`)
+const photoBytes = madeUpJpeg(`made-up seam photo ${run}`)
 async function upload(instructionId: string, kind: 'PHOTO' | 'VIDEO' = 'PHOTO'): Promise<string> {
   const bytes = kind === 'PHOTO' ? photoBytes : Buffer.from(`made-up clip ${run}`)
   const answer = await ok('writer', 'POST', `/production/instructions/${instructionId}/files`, { kind, originalName: kind === 'PHOTO' ? 'seam.jpg' : 'seam.mp4', contentType: kind === 'PHOTO' ? 'image/jpeg' : 'video/mp4', sizeBytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }, 201)

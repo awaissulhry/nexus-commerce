@@ -39,6 +39,7 @@ import type { EventEnvelope } from '@nexus/factory-domain/events/envelope'
 import { PARTNER_FAN_OUT_HANDLER } from '../../platform/portal/notifications/fan-out'
 import { HAND_CLEARED } from '../../modules/production/brand/keeper'
 import { drain, type World } from '../testing/world'
+import { madeUpPng } from '../../testing/pictures'
 
 /**
  * B-PR-36 — GOLDEN FLOW PRODUCTION: TWO CUSTOMERS IN PRODUCTION (production plan §2 "Proof: … a golden flow with 2 brands", §3, §4,
@@ -305,7 +306,7 @@ async function zipOf(person: Portal, orderIds: readonly string[]): Promise<strin
 }
 
 /** A made-up picture: the PNG signature, then words (the office's photo with its question). */
-const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('made-up picture of the production golden flow')])
+const PNG = madeUpPng('made-up picture of the production golden flow')
 /** A photo the office sends with its question: the platform's own store (an upload's end). */
 async function photoOf(recordType: string, recordId: string): Promise<string> {
   return (await storeGeneratedFile(world.h.files, system(), { companyId: world.w.companyId, recordType, recordId, kind: 'PHOTO', originalName: `Made-up ${recordType} photo.png`, contentType: 'image/png', body: PNG })).id

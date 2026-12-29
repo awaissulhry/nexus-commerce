@@ -139,6 +139,16 @@ describe('the R2 file store', () => {
     ])
   })
 
+  it('reads only the first bytes of an object, however large it is', async () => {
+    const r2 = new FakeR2()
+    const store = r2FileStore({ clientFor: r2.clientFor })
+    const body = Buffer.from('codice;nome\nA-1;Bolt\n')
+    r2.put('factory-test', KEY, { sizeBytes: body.length, contentType: 'text/csv', sha256: SHA, body })
+    expect(await store.read(call(), KEY, 6, 6)).toEqual(Buffer.from('codice'))
+    expect(await store.read(call(), KEY, 1_000, 1_000)).toEqual(body)
+    expect(r2.requests.map((request) => Object.entries(request.headers).find(([name]) => name.toLowerCase() === 'range')?.[1])).toEqual(['bytes=0-5', 'bytes=0-999'])
+  })
+
   it('turns an R2 error answer into the gateway\'s ProviderError (5xx retryable, 4xx final)', async () => {
     const r2 = new FakeR2()
     const store = r2FileStore({ clientFor: r2.clientFor })

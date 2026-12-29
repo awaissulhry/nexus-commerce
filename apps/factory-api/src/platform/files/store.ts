@@ -51,7 +51,12 @@ export interface FileStorage {
  */
 export interface StoreReadOptions {
   readonly maxRateWaitMs?: number
+  /** Only so many bytes from the beginning. */
+  readonly first?: number
+  /** A look that nothing depends on, while a person waits: asked once, and not for long. */
+  readonly glance?: boolean
 }
+const GLANCE = Object.freeze({ maxAttempts: 1, timeoutMs: 8_000, maxRateWaitMs: 2_000 })
 
 /**
  * How many calls the store's account takes: three people with twenty photos each are some three hundred calls in one moment (a photo is looked at, read,
@@ -109,7 +114,7 @@ export function fileStorage(gateway: Gateway, adapters: FileStoreAdapters): File
     read: async (caller, accountId, key, maxBytes, options = {}) => {
       if (!isStorageKey(key)) return null
       await wideStore(caller, accountId)
-      return gateway.call(gatewayAccount(caller, accountId), { name: 'files.read', idempotent: true, maxRateWaitMs: options.maxRateWaitMs, request: { key, maxBytes } }, (call) => adapterFor(call.account).read(call, key, maxBytes))
+      return gateway.call(gatewayAccount(caller, accountId), { name: 'files.read', idempotent: true, maxRateWaitMs: options.maxRateWaitMs, ...(options.glance ? GLANCE : {}), request: { key, maxBytes } }, (call) => adapterFor(call.account).read(call, key, maxBytes, options.first))
     },
   } satisfies FileStorage)
 }

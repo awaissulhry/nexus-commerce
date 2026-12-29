@@ -79,8 +79,11 @@ export interface ReturnsInViewModel {
   /** route: the place label was scanned. */
   placeOk?: boolean
   busy?: 'read' | 'receive' | 'grade' | null
-  /** Photos that could not be sent with the last receipt or grade. */
+  /** Photos that could not go to the office yet: they wait on this tablet, also while the next return is open. */
   photosFailed?: number
+  photosBusy?: boolean
+  /** Photos that the office will not take: they cannot be opened, or there is no place for them any more. */
+  photosRefused?: { readonly open: number; readonly other: number }
   /** done: what this visit recorded. */
   done?: { readonly pieces: number; readonly graded: number } | null
   problem?: { readonly problem: TaskProblem; readonly code: string | null } | null
@@ -107,6 +110,8 @@ export type ReturnsInAction =
   | { type: 'toRoute' }
   | { type: 'finish' }
   | { type: 'next' }
+  | { type: 'sendPhotosAgain' }
+  | { type: 'dropPhotos'; why: 'open' | 'other' }
   | { type: 'dismiss' }
   | { type: 'retry' }
 
@@ -173,6 +178,34 @@ function ReturnsIn({ model, onAction, onFrame, camera }: ReturnsInViewProps) {
   const saidOf = (line: DockLine) => [reasonOf(line), line.reasonNote ? `“${line.reasonNote}”` : null].filter(Boolean).join(' · ')
 
   let actions: FloorActions | null = null
+  const keptPhotos = (
+    <>
+      {model.photosFailed ? (
+        <div className="fw-returns-row-inline">
+          <TaskLine tone="warning" icon={<Camera />}>
+            {t('photo.failed', { count: model.photosFailed })}
+          </TaskLine>
+          <FloorButton size="md" variant="secondary" icon={<RotateCcw />} heldReason={!model.online ? t('offline.short') : model.photosBusy ? t('photo.sending') : null} onClick={() => send({ type: 'sendPhotosAgain' })}>
+            {t('photo.again', { count: model.photosFailed })}
+          </FloorButton>
+        </div>
+      ) : null}
+      {(['open', 'other'] as const).map((why) => {
+        const count = model.photosRefused?.[why] ?? 0
+        return count > 0 ? (
+          <div key={why} className="fw-returns-row-inline">
+            <TaskLine tone="danger" icon={<Camera />}>
+              {t(`photo.no.${why}`, { count })}
+            </TaskLine>
+            <FloorButton size="md" variant="secondary" icon={<Trash2 />} onClick={() => send({ type: 'dropPhotos', why })}>
+              {t('photo.remove', { count })}
+            </FloorButton>
+          </div>
+        ) : null
+      })}
+    </>
+  )
+
   let body: ReactNode
   const dock = model.dock ?? null
   const arrival = model.arrival ?? null
@@ -230,6 +263,7 @@ function ReturnsIn({ model, onAction, onFrame, camera }: ReturnsInViewProps) {
         <TaskLine tone="info" icon={<Package />}>
           {t('scan.where')}
         </TaskLine>
+        {keptPhotos}
       </div>
     )
   } else if (model.stage === 'parcel') {
@@ -408,6 +442,7 @@ function ReturnsIn({ model, onAction, onFrame, camera }: ReturnsInViewProps) {
             </FloorButton>
             <span className="fw-floor-muted">{(model.linePhotos ?? 0) > 0 ? t('grade.photos', { count: model.linePhotos ?? 0 }) : t('grade.noPhotos')}</span>
           </div>
+          {keptPhotos}
           {waiting.length > 1 ? (
             <section className="fw-floor-stack" aria-labelledby="fw-returns-waiting">
               <h2 id="fw-returns-waiting" className="fw-floor-subtitle">
@@ -448,11 +483,7 @@ function ReturnsIn({ model, onAction, onFrame, camera }: ReturnsInViewProps) {
         <TaskLine tone="info" icon={<Ban />}>
           {t('route.noLabel')}
         </TaskLine>
-        {model.photosFailed ? (
-          <TaskLine tone="warning" icon={<Camera />}>
-            {t('photo.failed', { count: model.photosFailed })}
-          </TaskLine>
-        ) : null}
+        {keptPhotos}
       </div>
     )
     actions = [
@@ -464,11 +495,7 @@ function ReturnsIn({ model, onAction, onFrame, camera }: ReturnsInViewProps) {
     body = (
       <div className="fw-floor-stack">
         <FloorState tone="success" icon={<CheckCheck />} title={t('done.title', { number: dock.number })} text={t('done.body', { pieces: done.pieces, graded: done.graded })} />
-        {model.photosFailed ? (
-          <TaskLine tone="warning" icon={<Camera />}>
-            {t('photo.failed', { count: model.photosFailed })}
-          </TaskLine>
-        ) : null}
+        {keptPhotos}
         <TaskLine tone="info" icon={<ClipboardList />}>
           {t('done.office')}
         </TaskLine>

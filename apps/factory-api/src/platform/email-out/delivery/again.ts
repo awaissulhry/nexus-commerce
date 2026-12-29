@@ -202,7 +202,7 @@ async function toTheNewAddress(tools: CommandTools, kept: Prisma.EmailOutboundGe
   const sender = await tx.user.findUniqueOrThrow({ where: { id: context.actorId }, select: { displayName: true, email: true } })
   // From the company the first one left from (a customer's conversation may belong to no single company).
   const identity = await sendingIdentity(tx, kept.companyId, null, 'CONVERSATION')
-  const { outbound } = await sendEmail(tools, { record: { type: kept.recordType!, id: kept.recordId! }, identityId: identity.id, sender: { userId: context.actorId, name: sender.displayName, email: sender.email }, to, subject: mail.subject, body: message.bodyText!, ...(own === null ? {} : { textWithSums: own }), attachments: message.attachmentFileIds, locale: mail.locale })
+  const { outbound } = await sendEmail(tools, { asBefore: true, record: { type: kept.recordType!, id: kept.recordId! }, identityId: identity.id, sender: { userId: context.actorId, name: sender.displayName, email: sender.email }, to, subject: mail.subject, body: message.bodyText!, ...(own === null ? {} : { textWithSums: own }), attachments: message.attachmentFileIds, locale: mail.locale })
   await bounceTaskDone(tools, kept.id)
   tools.audit({ action: 'email.sentToTheNewAddress', recordType: 'EmailOutbound', recordId: kept.id, companyId: kept.companyId, before: { status: 'BOUNCED' }, after: { newMail: outbound.id, toTheNewAddressOf: moved.map((entry) => entry.at) } })
   const from = await tx.emailOutbound.findUniqueOrThrow({ where: { id: outbound.id }, select: { fromAddress: true } })

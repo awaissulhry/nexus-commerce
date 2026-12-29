@@ -12,7 +12,7 @@ import { completeUpload, requestUpload } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
 import { DISCREPANCY_RECORD } from './discrepancies'
 import { visibleReceipt } from './read'
-import { DDT_PHOTO_WHERE, RECEIPT_COLUMNS, type Reader, type ReceiptRow } from './store'
+import { DDT_PHOTO_WHERE, RECEIPT_COLUMNS, type ReceiptRow } from './store'
 import { asFloorFile, sharedWithFloorAt } from '../../../platform/files/floor-view' // owr-f1-wall3
 
 /**
@@ -66,16 +66,10 @@ async function ddtReceipt(request: FastifyRequest, receiptId: string): Promise<{
   return { receipt, uploader: request, floor: null }
 }
 
-async function photoCount(db: Reader, recordType: string, recordId: string): Promise<number> {
-  return db.storedFile.count({ where: { recordType, recordId, kind: 'PHOTO', status: { not: 'DELETED' } } })
-}
-
 /** POST /inventory/receipts/:receiptId/ddt-photos: a photo of the supplier's delivery note, then the presigned PUT. */
 export async function announceDdtPhoto(request: FastifyRequest, receiptId: string, body: PhotoUpload, idempotencyKey?: string) {
   const { receipt, uploader, floor } = await ddtReceipt(request, receiptId)
   if (receipt.status === 'CANCELLED') throw new InvalidStateError(`Receipt ${receipt.number} was cancelled: it takes no photo.`)
-  const held = await uploader.withClient((client) => client.storedFile.count({ where: DDT_PHOTO_WHERE(receipt.id) }))
-  if (held >= DISCREPANCY_LIMITS.photos) throw new InvalidStateError(`Receipt ${receipt.number} holds ${DISCREPANCY_LIMITS.photos} photos already.`)
   return requestUpload(
     processFiles(),
     uploader,
@@ -92,7 +86,7 @@ export async function announceDdtPhoto(request: FastifyRequest, receiptId: strin
       ...(floor ? { visibility: ['OFFICE', 'FLOOR'] as const, floorSiteId: receipt.siteId } : {}),
     },
     idempotencyKey,
-    { viaModule: true },
+    { viaModule: true, room: { at: receipt.id, where: DDT_PHOTO_WHERE(receipt.id), most: DISCREPANCY_LIMITS.photos, full: () => new InvalidStateError(`Receipt ${receipt.number} holds ${DISCREPANCY_LIMITS.photos} photos already.`) } },
   )
 }
 
@@ -121,14 +115,12 @@ async function discrepancyFor(caller: CommandCaller, receiptId: string, discrepa
 export async function announceDiscrepancyPhoto(caller: CommandCaller, receiptId: string, discrepancyId: string, body: PhotoUpload, idempotencyKey?: string) {
   const { receipt, row } = await discrepancyFor(caller, receiptId, discrepancyId)
   if (row.status === 'CLOSED') throw new InvalidStateError(`Discrepancy ${row.seq} is closed: it takes no photo.`)
-  const held = await caller.withClient((client) => photoCount(client, DISCREPANCY_RECORD, row.id))
-  if (held >= DISCREPANCY_LIMITS.photos) throw new InvalidStateError(`Discrepancy ${row.seq} holds ${DISCREPANCY_LIMITS.photos} photos already.`)
   return requestUpload(
     processFiles(),
     caller,
     { companyId: receipt.companyId, recordType: DISCREPANCY_RECORD, recordId: row.id, kind: 'PHOTO', originalName: body.originalName, contentType: body.contentType, sizeBytes: body.sizeBytes, sha256: body.sha256 },
     idempotencyKey,
-    { viaModule: true },
+    { viaModule: true, room: { at: row.id, where: { recordType: DISCREPANCY_RECORD, recordId: row.id, kind: 'PHOTO' }, most: DISCREPANCY_LIMITS.photos, full: () => new InvalidStateError(`Discrepancy ${row.seq} holds ${DISCREPANCY_LIMITS.photos} photos already.`) } },
   )
 }
 

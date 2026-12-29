@@ -159,6 +159,20 @@ describe('merging PDFs page by page (one PDF per shipment, LOG-031)', () => {
       refused(byObjects(['<< /Type /Catalog /Pages 2 0 R >>', `<< /Type /Pages /Resources << /Note (${'x'.repeat(100_000)}) >> /Kids [${Array.from({ length: pages }, (_, index) => `${index + 3} 0 R`).join(' ')}] >>`, ...Array.from({ length: pages }, () => PAGE)]))
     })
 
+    it('whoever waits says how many steps they wait for: one long list or name is not read to its end', () => {
+      const took = (run: () => unknown): number => {
+        const from = performance.now()
+        expect(run).toThrow(PdfMergeError)
+        return performance.now() - from
+      }
+      for (const long of [`[${'1 '.repeat(4_000_000)}]`, `/${'#41'.repeat(2_500_000)}`]) {
+        // The file says that its list of objects stands there, so this is the first thing that is read.
+        const file = Buffer.from(`%PDF-1.4\n1 0 obj ${long}\nendobj\nstartxref\n9\n%%EOF`, 'latin1')
+        expect(took(() => pdfPages(file, 500_000))).toBeLessThan(took(() => pdfPages(file)) / 2)
+      }
+      expect(pdfPages(byObjects(['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', PAGE]), 500_000)).toBe(1)
+    })
+
     it('page trees one inside the other, deeper than can be followed', () => {
       const deep = 60_000
       refused(byObjects(['<< /Type /Catalog /Pages 2 0 R >>', ...Array.from({ length: deep }, (_, index) => `<< /Type /Pages /Kids [${index + 3} 0 R] >>`), PAGE]))

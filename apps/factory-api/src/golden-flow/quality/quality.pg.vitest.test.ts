@@ -15,6 +15,7 @@ import { indexNewTenants } from '../../platform/search/indexing'
 import { fireTimer } from '../../platform/timers/fire'
 import { admin, announce, call, floorWorker, ok, pdf, person, putBytes, QUIET, sha256, signOn, startWorld, stepped, tablet, type FloorWorker, type Person, type World } from '../testing/world'
 import { assertEveryHandler, everyHandler, searchIndexers, settler } from '../daily/testing/day'
+import { madeUpJpeg } from '../../testing/pictures'
 
 /**
  * The W2b-2 golden flow (B-W2b-150; design check I5): records that cross quality, stock, production, plant and safety THROUGH THE
@@ -587,7 +588,7 @@ describe('the W2b-2 golden flow: a lot from the dock to a cut piece, a shipment 
     // The labels print after the inspection: there is no number to read yet, and none is taken.
     expect(sheet.identity).toMatchObject({ mode: 'BATCH', later: true, done: true, ok: null })
     expect(pathsOf((await ok(P.inspector, 'POST', `${base}/identity`, { version: sheet.inspection.version, add: ['SEED-BT-0001'] }, 400)).error)).toEqual(['body/add'])
-    const image = Buffer.from('made-up front photo of the golden flow')
+    const image = madeUpJpeg('made-up front photo of the golden flow')
     const announced = await ok(P.inspector, 'POST', `${base}/results/${id('inspection-plans:result:final:CE_MARK')}/photos`, { originalName: 'front.jpg', contentType: 'image/jpeg', sizeBytes: image.length, sha256: sha256(image) }, 201)
     expect(announced.file).toMatchObject({ kind: 'PHOTO', status: 'PENDING_UPLOAD' })
     await putBytes(w, announced, image)
@@ -690,7 +691,7 @@ describe('the W2b-2 golden flow: a lot from the dock to a cut piece, a shipment 
     expect(pathsOf(early.body.error)).toEqual(['body/photos'])
     for (const code of ['FRONT', 'BACK', 'LABEL']) {
       const resultId = (sheet.checks as Json[]).find((check) => check.code === code)!.results[0].id
-      const image = Buffer.from(`made-up ${code} photo of the golden flow`)
+      const image = madeUpJpeg(`made-up ${code} photo of the golden flow`)
       const url = `${base}/results/${resultId}/photos`
       const announced = await ok(P.inspector2, 'POST', url, { originalName: `${code.toLowerCase()}.jpg`, contentType: 'image/jpeg', sizeBytes: image.length, sha256: sha256(image) }, 201)
       await putBytes(w, announced, image)

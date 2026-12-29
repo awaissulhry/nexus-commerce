@@ -3,7 +3,7 @@ import { ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PURCHASING_CLAIMS_MANAGE } from '@nexus/factory-domain/purchasing/claims/permissions'
-import { photoProblems, type ClaimStatus } from '@nexus/factory-domain/purchasing/claims/rules'
+import { CLAIM_LIMITS, photoProblems, type ClaimStatus } from '@nexus/factory-domain/purchasing/claims/rules'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { completeUpload, deleteFile, requestUpload } from '../../../platform/files/files'
@@ -38,19 +38,17 @@ async function writableClaim(caller: CommandCaller, claimId: string, permission:
   return claim
 }
 
-const heldPhotos = (caller: CommandCaller, claimId: string) => caller.withClient((client) => client.storedFile.count({ where: { recordType: CLAIM_RECORD, recordId: claimId, kind: 'PHOTO', status: { not: 'DELETED' } } }))
-
 /** POST /purchasing/claims/:claimId/photos: a photo of what is wrong, then the presigned PUT. */
 export async function announceClaimPhoto(files: FilesRuntime, caller: CommandCaller, claimId: string, body: PhotoUpload, idempotencyKey?: string) {
   const claim = await writableClaim(caller, claimId, FILES_UPLOAD)
-  const problems = photoProblems(facts(claim), 'add', await heldPhotos(caller, claim.id))
+  const problems = photoProblems(facts(claim), 'add', 0)
   if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
   return requestUpload(
     files,
     caller,
     { companyId: claim.companyId, recordType: CLAIM_RECORD, recordId: claim.id, kind: 'PHOTO', category: 'CLAIM_PHOTO', originalName: body.originalName, contentType: body.contentType, sizeBytes: body.sizeBytes, sha256: body.sha256 },
     idempotencyKey,
-    { viaModule: true },
+    { viaModule: true, room: { at: claim.id, where: { recordType: CLAIM_RECORD, recordId: claim.id, kind: 'PHOTO' }, most: CLAIM_LIMITS.photos, full: () => new InvalidStateError(photoProblems(facts(claim), 'add', CLAIM_LIMITS.photos).join(' ')) } },
   )
 }
 

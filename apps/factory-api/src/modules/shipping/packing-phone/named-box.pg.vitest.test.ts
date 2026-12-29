@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { packingWorld, sha256, type Json, type Method, type Order, type Session, type World } from './testing/world'
+import { madeUpJpeg } from '../../../testing/pictures'
 
 /**
  * The box of an order that is only for named people, asked at EVERY door of the bench that a floor device may use (quality/final/named-answer.ts). The doors are read
@@ -208,7 +209,7 @@ describe('every door of the bench, for who is not named', () => {
     await at('POST /shipping/shipments/:shipmentId/label-jobs/reprint', { url: () => `/shipping/shipments/${id}/label-jobs/reprint`, body: () => ({ jobIds: [job], reason: 'The first one came out torn' }), status: [201, ...REFUSED] })
     await at('POST /shipping/packing/:shipmentId/documents/print', { url: () => `${packing}/documents/print`, status: [201, 400, ...REFUSED] })
     await at('PUT /floor/packing/:shipmentId/courier-number', { url: () => `/floor/packing/${id}/courier-number`, body: () => ({ code: 'SEED123456789' }), status: [200, ...REFUSED] })
-    const photo = Buffer.from('made-up picture')
+    const photo = madeUpJpeg('made-up picture')
     const announced = await at('POST /floor/packing/:shipmentId/photos', { url: () => `/floor/packing/${id}/photos`, body: () => ({ originalName: 'box.jpg', contentType: 'image/jpeg', sizeBytes: photo.length, sha256: sha256(photo) }), status: [201, ...REFUSED] })
     const fileId = announced.body.file?.id ?? newId()
     await at('POST /floor/packing/:shipmentId/photos/:fileId/complete', { url: () => `/floor/packing/${id}/photos/${fileId}/complete`, status: [200, ...REFUSED] })

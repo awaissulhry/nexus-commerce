@@ -121,6 +121,8 @@ export const listEmailsContract = defineContract({
     200: output({
       emails: z.array(emailView),
       nextCursor: z.string().nullable(),
+      /** What a first mail is about, as the customer calls the record; '': it has no words for it yet; null: the page's own title may stand (about.ts). */
+      about: z.string().nullable(),
       /** A customer that all companies share (else empty; in-whose-name.ts): in whose name an answer to each message goes on… */
       goesOn: z.array(output({ messageId: id(), companyId: id() })),
       /** …and the companies a mail can go from, this page's first; may the reader write for it, and if not, up to three people who may. */

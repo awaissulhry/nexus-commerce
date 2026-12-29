@@ -156,8 +156,11 @@ export type ApiEmail = z.infer<typeof emailSchema>
 /** A customer all companies share: a company a mail of this conversation can go from; `who`: people who may, when the reader may not. */
 const mailCompanySchema = z.object({ id: z.string(), name: z.string(), from: z.string().nullable(), mayWrite: z.boolean(), who: z.array(z.string()) })
 export type MailCompany = z.infer<typeof mailCompanySchema>
-/** Empty for a record that has its own company. `goesOn`: in whose name an answer to each message goes on. */
-const mailNamesSchema = z.object({ goesOn: z.array(z.object({ messageId: z.string(), companyId: z.string() })).default([]), companies: z.array(mailCompanySchema).default([]) })
+/**
+ * Empty for a record that has its own company. `goesOn`: in whose name an answer to each message goes on. `about`: the record as its customer calls
+ * it, for the subject of a first mail ('': no words for it yet; null: the page's own title may stand).
+ */
+const mailNamesSchema = z.object({ goesOn: z.array(z.object({ messageId: z.string(), companyId: z.string() })).default([]), companies: z.array(mailCompanySchema).default([]), about: z.string().nullable().optional() })
 export type MailNames = z.infer<typeof mailNamesSchema>
 
 const actorAudience = z.enum(['OFFICE', 'FLOOR', 'PARTNER', 'LINK', 'SYSTEM'])

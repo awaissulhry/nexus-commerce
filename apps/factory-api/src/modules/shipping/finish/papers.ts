@@ -3,6 +3,7 @@ import { ApiError } from '../../../core/errors'
 import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { SHIPPING_PACK } from '@nexus/factory-domain/shipping/permissions'
+import { DOES_NOT_OPEN_PATH } from '@nexus/factory-domain/files/opens'
 import { PACKAGE_REFUSALS } from '@nexus/factory-domain/shipping-packages/words'
 import { PACK_MAX_BYTES, PACK_MAX_PAGES } from '@nexus/factory-domain/shipping/shipment-pack/rules'
 import type { CommandCaller } from '../../../core/command'
@@ -80,8 +81,8 @@ export async function fileAsPdf(files: FilesRuntime, caller: CommandCaller, file
   return bytes ? asPages(file.contentType, bytes) : []
 }
 
-/** The steps that reading a label may take: a paper of a hundred pages needs a quarter of it, and whoever sent it waits. */
-const LABEL_STEPS = 4_000_000
+/** The steps that reading a label may take: a paper of a hundred pages needs half of it at most, and whoever sent it waits. */
+const LABEL_STEPS = 2_000_000
 
 const opens = (pdf: Uint8Array): boolean => {
   try {
@@ -92,9 +93,10 @@ const opens = (pdf: Uint8Array): boolean => {
   }
 }
 
-/** Whether a label that came just now can be printed; one that did not come yet, or is confirmed already, is not asked. */
+/** Whether a label that came just now can be printed; one that did not come yet, or is confirmed already, is not asked. One that went away was refused here: asked again, after an answer that never arrived, it says the same. */
 export async function labelOpens(files: FilesRuntime, caller: CommandCaller, fileId: string): Promise<boolean> {
-  const file = await caller.withClient((client) => client.storedFile.findUnique({ where: { id: fileId }, select: { ...FILE, status: true } }))
+  const file = await caller.withClient((client) => client.storedFile.findUnique({ where: { id: fileId }, select: { ...FILE, status: true, quarantineReason: true } }))
+  if (file?.status === 'DELETED') return file.quarantineReason !== 'type_mismatch'
   if (!file || file.status !== 'PENDING_UPLOAD') return true
   const bytes = await files.storage.read(caller, file.storeAccountId, file.storageKey, PACK_MAX_BYTES)
   return !bytes || (await asPages(file.contentType, bytes)).some(opens)
@@ -107,6 +109,18 @@ export async function takeLabelFile(files: FilesRuntime, caller: CommandCaller, 
     say()
   }
   await completeUpload(files, caller, fileId, idempotencyKey)
+}
+
+/**
+ * A file that stands at the shipment already becomes its label (../warehouse-leg): refused in words when it cannot be read. Whether it may be the label is
+ * asked there; `theirs`: only an upload of this customer is looked at, so nothing is said of a file of the office.
+ */
+export async function askLabelReads(files: FilesRuntime, caller: CommandCaller, shipmentId: string, fileId: string, theirs?: { readonly partyId: string }): Promise<void> {
+  const file = isUuid(fileId) ? await caller.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: 'Shipment', recordId: shipmentId, status: 'AVAILABLE', ...(theirs ? { partyId: theirs.partyId, createdById: null } : {}) }, select: FILE })) : null
+  const bytes = file && (await files.storage.read(caller, file.storeAccountId, file.storageKey, PACK_MAX_BYTES).catch(() => null))
+  if (!file || !bytes || (await asPages(file.contentType, bytes)).some(opens)) return
+  const words = PACKAGE_REFUSALS.LABEL_UNREADABLE
+  throw new ValidationError(words.en, [{ path: DOES_NOT_OPEN_PATH, message: words.en, words }])
 }
 
 /** On the paper in both languages: whoever stands at the printer reads it. */

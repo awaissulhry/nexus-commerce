@@ -31,6 +31,7 @@ import { localKeyProvider } from '../../secrets/local'
 import { SITE_TODAY } from '../../../testing/site-day'
 // owr-s5-8: the page size the older page walks by.
 import { FLOOR_CHAT_LIMITS } from './rules'
+import { madeUpJpeg } from '../../../testing/pictures'
 
 /**
  * owr-s5-1 — the floor chat SERVER, on the local stack with the app's real routes: a throwaway PostgreSQL 17 database from the
@@ -1014,7 +1015,7 @@ describe('owr-f1-wall — the floor completes only a file shared with the floor'
   const rowOf = async (fileId: string) => (await admin<{ status: string; version: number; visibility: string[] }>('SELECT status::text AS status, version, visibility::text[] AS visibility FROM "StoredFile" WHERE id = $1', [fileId]))[0]!
 
   it('the allowed side: the floor\'s own photo, announced, sent and completed (200), shared OFFICE + FLOOR; no `priced` key in either answer', async () => {
-    const body = Buffer.from(`made-up floor photo ${run} ${newId()}`)
+    const body = madeUpJpeg(`made-up floor photo ${run} ${newId()}`)
     const announced = await ok('worker', 'POST', `/floor/chat/${A.bundle1}/files`, { originalName: 'patch.jpg', contentType: 'image/jpeg', sizeBytes: body.length, sha256: createHash('sha256').update(body).digest('hex') }, 201)
     expect(announced.file).toMatchObject({ status: 'PENDING_UPLOAD', visibility: ['OFFICE', 'FLOOR'] })
     const sent = await app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: body })

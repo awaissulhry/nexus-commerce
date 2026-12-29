@@ -133,7 +133,7 @@ function phonePhoto(): Buffer {
     ...segment(0xe1, [...ascii('Exif\0\0'), ...tiff]),
     ...segment(0xe1, [...ascii('http://ns.adobe.com/xap/1.0/\0'), ...ascii('<exif:GPSLatitude>45,27.85N</exif:GPSLatitude>')]),
     ...segment(0xfe, ascii('made-up phone 12')),
-    ...segment(0xda, [1, 1, 0, 0, 63, 0]),
+    ...segment(0xc0, [8, 0, 2, 0, 2, 1, 1, 0x11, 0]), ...segment(0xda, [1, 1, 0, 0, 63, 0]),
     0x11, 0x22, 0xff, 0x00, 0x33,
     0xff, 0xd9,
   ])
@@ -335,7 +335,7 @@ describe('preview (COL-047) and the stripped copy outside the office (COL-058)',
     const preview = await call('partner', 'GET', `/files/${file.id}/preview`)
     expect(preview.statusCode, preview.body).toBe(200)
     expect((await rowOf(file.id)).thumbnailKey).not.toBeNull()
-    const heic = Buffer.from('made-up heic bytes')
+    const heic = Buffer.from('\0\0\0\x18ftypheic made-up', 'latin1')
     const other = await uploaded(heic, { kind: 'PHOTO', originalName: 'iphone.heic', contentType: 'image/heic', visibility: ['OFFICE', 'PARTNER'], partyId: party })
     const refused = await call('partner', 'GET', `/files/${other.id}/download`)
     expect(refused.statusCode).toBe(409)
@@ -345,7 +345,7 @@ describe('preview (COL-047) and the stripped copy outside the office (COL-058)',
 })
 
 describe('uploads in parts (COL-052)', () => {
-  const big = Buffer.concat([Buffer.alloc(5 * MIB, 7), Buffer.alloc(5 * MIB, 8), pdf('the end of a large tech pack')])
+  const big = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(5 * MIB - 9, 7), Buffer.alloc(5 * MIB, 8), pdf('the end of a large tech pack')])
   const partOf = (n: number) => big.subarray((n - 1) * 5 * MIB, Math.min(big.length, n * 5 * MIB))
 
   async function start(body: Buffer, fields: Record<string, unknown> = {}) {
@@ -385,6 +385,18 @@ describe('uploads in parts (COL-052)', () => {
     expect(sha256(Buffer.from(bytes))).toBe(sha256(big))
     expect((await call('admin', 'POST', `/files/uploads/${session.id}/complete`)).json().session.status).toBe('COMPLETED')
     expect(await audits(session.id)).toEqual(['files.startLargeUpload', 'files.recordUploadParts', 'files.recordUploadParts', 'files.completeLargeUpload'])
+  })
+
+  it('one that came whole and cannot be opened is put aside and said in words, also when it is asked again', async () => {
+    const page = Buffer.concat([Buffer.from('<html>made-up'), Buffer.alloc(10 * MIB, 0x20)])
+    const { file, session } = await start(page)
+    await sendParts(session.id, [1, 2, 3], page)
+    for (const ask of ['first', 'again']) {
+      const answer = await call('admin', 'POST', `/files/uploads/${session.id}/complete`)
+      expect([answer.statusCode, answer.json().error.issues[0].path], ask).toEqual([400, 'refusal/FILE_DOES_NOT_OPEN'])
+      expect(answer.json().error.issues[0].words.it, ask).toContain('Questo PDF non si può aprire')
+    }
+    expect((await call('admin', 'GET', `/files/uploads/${session.id}`)).json()).toMatchObject({ file: { id: file.id, status: 'QUARANTINED', quarantineReason: 'type_mismatch' }, session: { status: 'COMPLETED' } })
   })
 
   it('holds a file that is not the one announced, gives an upload up, and expires one after seven days', async () => {
