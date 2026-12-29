@@ -81,6 +81,22 @@ By hand, without the rehearsal: put the tag in `FACTORY_IMAGE_TAG` of the settin
 `migrate` runs the new migrations first, then the programs start again on the new images. The old tag alone brings you
 back only when the new build added no migration: a migration does not undo itself.
 
+## Finished builds by themselves
+
+    bash auto.sh on        # once, in a terminal: it asks you to type YES
+
+From then on the machine looks every ten minutes (a systemd timer, `factory-auto.timer`) at one line on GitHub that names
+the finished build, and puts it in with `update.sh`: the copy, the rehearsal, then the live factory. Only a build goes in that
+is on the main branch, newer than the one that runs, and whose files passed the whole test on GitHub. When its pages do not
+open, the old build comes back by itself, with its data, and that build is not tried again. Once they are open nothing goes
+back without a person. Everything it says stands in `auto/auto.log` beside the settings file.
+
+    bash /opt/factory-server/auto/auto.sh status     # what runs, what waits, the last words
+    bash /opt/factory-server/auto/auto.sh off        # no more; the factory runs on
+
+It deletes no file: the folders `update-…` with the copies of the data stay until a person deletes them. Of the images it
+keeps the build that runs and the one before it. `update.sh` by hand works as before.
+
 ## Is all well?
     bash check.sh
 

@@ -23,7 +23,7 @@
 # It prints counts, names and times: never a row, never a secret. It works with the bash of a Mac and of Linux.
 # Settings from the environment, all optional: FACTORY_SETTINGS (the settings file, when Docker does not know it),
 # FACTORY_UPDATE_SOURCE (where compose.yml comes from, when the images are not on ghcr.io), FACTORY_UPDATE_WAIT (seconds to
-# wait for "healthy", 900).
+# wait for "healthy", 900), FACTORY_UPDATE_YES (only auto.sh sets it: the answer that was given before).
 set -euo pipefail
 umask 077
 # A value left in this shell would win over the settings file: another build, or a second, empty factory.
@@ -114,8 +114,14 @@ state() {
   local id; id=$(service "$1"); [ -n "$id" ] || { echo missing; return; }
   docker inspect -f '{{ if .State.Health }}{{ .State.Health.Status }}{{ else }}{{ .State.Status }}{{ end }}' "$id"
 }
-answer() { # answer WORD: true when the person at the keyboard types exactly this word
+answer() { # answer WORD THING: true when the person at the keyboard types exactly this word
   local typed=''
+  # auto.sh: the person said yes once, for every finished build. It names the word and the one thing it is for.
+  if [ -n "${FACTORY_UPDATE_YES:-}" ]; then
+    [ "$FACTORY_UPDATE_YES" = "$1 $2" ] || return 1
+    say "nobody is asked: the yes was given once for every finished build (auto.sh)"
+    return 0
+  fi
   (: >/dev/tty) 2>/dev/null || die "nobody can answer here: run it in a terminal"
   printf '%s' "       Type $1 and press Enter (anything else stops): " >/dev/tty
   read -r typed </dev/tty || true
@@ -211,7 +217,7 @@ if [ "${1:-}" = back ]; then
   say "What the factory sent after that moment, it does not remember: mails, invoices to the tax office."
   say "It can send some of it AGAIN. Look at these lists first when it runs."
   tell "       If the connection is cut after this, it goes on alone. Then look here: cat $(printf '%q' "$from/back.log")"
-  answer BACK || die "nothing was changed"
+  answer BACK "$from" || die "nothing was changed"
   go_on_alone "$from/back.log"
 
   say "stopping the programs (the worker may take two minutes to finish what it does)"
@@ -358,7 +364,7 @@ echo "       Now the live factory: from the build $old to $tag."
 echo "       It stands still for about $(( took / 60 + 3 )) minutes. Nobody should be working in it now."
 [ "$phone_keys" = no ] || echo "       It also adds three lines to the programs' secrets file: the keys for alarms on phones."
 tell "       If the connection is cut after this, it goes on alone. Then look here: cat $(printf '%q' "$folder/update.log")"
-answer YES || die "nothing live was changed"
+answer YES "$tag" || die "nothing live was changed"
 go_on_alone "$folder/update.log"
 
 # --- 6. the update ------------------------------------------------------------------------------------------------------
