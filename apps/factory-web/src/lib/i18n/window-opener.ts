@@ -37,6 +37,16 @@ export const WINDOW_DOOR = { 'data-window-door': '' } as const
 export const doorHere = (page: Pick<ParentNode, 'querySelector'> = document): HTMLElement | null =>
   page.querySelector<HTMLElement>('[data-window-door]:not(:disabled)') ?? page.querySelector<HTMLElement>('#main-content[tabindex]')
 
+/**
+ * The page itself takes the focus where it stands: nothing moves. On a phone the head of the portal moves along with the page, and the browser
+ * brought the page's own top to the edge: the head was gone. Null: it is done, the window has nothing more to do.
+ */
+export function onThePage(here: HTMLElement | null): HTMLElement | null {
+  if (here?.id !== 'main-content') return here
+  here.focus({ preventScroll: true })
+  return null
+}
+
 /** For a window: where its focus goes as it closes, unless its page says so itself. Read as it opens, before the window takes the focus. */
 export function useWayBack(open: boolean | undefined): () => HTMLElement | null {
   const was = useRef(false)
@@ -48,5 +58,5 @@ export function useWayBack(open: boolean | undefined): () => HTMLElement | null 
     alone.current = !document.activeElement || document.activeElement === document.body
   }
   was.current = !!open
-  return useCallback(() => (alone.current ? doorHere() : openerAgain(opener.current)), [])
+  return useCallback(() => (alone.current ? onThePage(doorHere()) : openerAgain(opener.current)), [])
 }
