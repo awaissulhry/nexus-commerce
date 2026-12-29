@@ -79,7 +79,7 @@ export async function reverseRelease(caller: CommandCaller, releaseId: string, b
   if (!release || !(mayOn(context, QUALITY_INSPECTIONS_VIEW, release) || mayOn(context, QUALITY_GARMENTS_REVERSE, release))) throw new NotFoundError('Release not found.')
   const header = await finalWorkOrder(caller, release.workOrderId, QUALITY_GARMENTS_REVERSE, 'Release not found.') // B-PR-06
   const problem = reasonProblem(body.reason)
-  if (problem) throw new ValidationError('Say why the garments are taken back.', [{ ...problem, path: 'body/reason' }])
+  if (problem) throw new ValidationError('Say why the garments are taken back.', [{ ...problem, path: 'body/reason' }], 'Scrivi perché riprendi i capi.')
   const serialIds = [...(body.serialIds ?? [])]
 
   const { result } = await command(caller, { name: 'quality.garments.reverse', idempotencyKey, input: body }, async (tools) => {
@@ -98,12 +98,12 @@ export async function reverseRelease(caller: CommandCaller, releaseId: string, b
     const tracking = (await readStyle(tx, header.styleId))?.tracking ?? 'BATCH'
     const problems = reversalProblems({ basket: release.bundleId !== null, quantity: body.quantity, impact, tracking, serialIds, serialsTo: body.serialsTo ?? null })
     const quantityProblem = problems.find((entry) => entry.path === 'quantity' && Number.isInteger(body.quantity) && body.quantity >= 1)
-    if (quantityProblem) throw new ConflictError(quantityProblem.message)
-    if (problems.length > 0) throw new ValidationError('The reversal is not valid.', problems.map((entry) => ({ ...entry, path: `body/${entry.path}` })))
+    if (quantityProblem) throw new ConflictError(quantityProblem.message, quantityProblem.words?.it)
+    if (problems.length > 0) throw new ValidationError('The reversal is not valid.', problems.map((entry) => ({ ...entry, path: `body/${entry.path}` })), 'Il ritiro del rilascio non è valido.')
     for (const id of serialIds) {
       const serial = serials.find((entry) => entry.id === id)
-      if (!serial || serial.releaseId !== release.id || serial.status !== 'RELEASED') throw new ConflictError(`${serial ? `Serial ${serial.serial}` : 'A serial named'} is not a released garment of this release.`)
-      if (serial.shipmentLineId) throw new ConflictError(`Serial ${serial.serial} is packed on a shipment: remove it from the shipment first.`)
+      if (!serial || serial.releaseId !== release.id || serial.status !== 'RELEASED') throw new ConflictError(`${serial ? `Serial ${serial.serial}` : 'A serial named'} is not a released garment of this release.`, `${serial ? `La matricola ${serial.serial}` : 'Una matricola indicata'} non è un capo di questo rilascio.`)
+      if (serial.shipmentLineId) throw new ConflictError(`Serial ${serial.serial} is packed on a shipment: remove it from the shipment first.`, `La matricola ${serial.serial} è già in una spedizione: prima toglila da lì.`)
     }
     const id = newId()
     await tx.qualityReleaseReversal.create({

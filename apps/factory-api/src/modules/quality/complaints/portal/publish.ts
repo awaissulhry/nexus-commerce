@@ -1,5 +1,5 @@
 import { FILES_MANAGE } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { DomainError, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -51,9 +51,9 @@ export async function publishAnswer(files: FilesRuntime, caller: CommandCaller, 
   const problems: Issue[] = legalProblems(await companyLegalOf(caller, seen.companyId)).map((issue) => ({ ...issue, path: `letter/${issue.path}` }))
   if (seen.answerFileIds.length > 0) {
     const attached = await caller.withClient((db) => db.storedFile.findMany({ where: { id: { in: seen.answerFileIds } }, select: { originalName: true, visibility: true, partyId: true, status: true } }))
-    for (const file of attached) if (file.status !== 'AVAILABLE' || !file.visibility.includes('PARTNER') || file.partyId !== seen.partyId) problems.push({ path: 'fileIds', message: `${file.originalName} is not shared with the customer: share it first.` })
+    for (const file of attached) if (file.status !== 'AVAILABLE' || !file.visibility.includes('PARTNER') || file.partyId !== seen.partyId) problems.push({ path: 'fileIds', ...inWords(`${file.originalName} is not shared with the customer: share it first.`, `${file.originalName} non è condiviso con il cliente: prima condividilo.`) })
   }
-  if (problems.length > 0) throw new DomainError('conflict', problems.length === 1 ? problems[0]!.message : 'The answer letter cannot be published as it stands.', problems)
+  if (problems.length > 0) throw new DomainError('conflict', problems.length === 1 ? problems[0]!.message : 'The answer letter cannot be published as it stands.', problems, problems.length === 1 ? undefined : { en: 'The answer letter cannot be published as it stands.', it: 'La lettera di risposta così non si può pubblicare.' })
   const prepared = await prepareLetter(files, caller, context, seen)
   const { result } = await command(caller, { name: 'complaints.publishAnswer', idempotencyKey, input: { complaintId, ...body } }, async (tools) => {
     const row = await lockComplaint(tools, seen.id, body.version)
@@ -128,7 +128,7 @@ async function sharedEditionOf(db: Reader | CommandTools['tx'], complaintId: str
 
 export async function shareEightD(files: FilesRuntime, caller: CommandCaller, complaintId: string, body: { readonly capaId?: string | undefined }, idempotencyKey?: string) {
   const { context, complaint } = await officeComplaint(caller, complaintId, QUALITY_COMPLAINTS_MANAGE)
-  if (!can(actorOf(context), FILES_MANAGE, { companyId: complaint.companyId })) throw new ForbiddenError('Sharing a file with the customer needs the right to share files over the company.')
+  if (!can(actorOf(context), FILES_MANAGE, { companyId: complaint.companyId })) throw new ForbiddenError('Sharing a file with the customer needs the right to share files over the company.', 'Per condividere un file con il cliente serve il permesso di condividere i file della società.')
   const facts = await caller.withClient(async (db) => {
     const capas = await db.capaSource.findMany({ where: { recordType: COMPLAINT_RECORD, recordId: complaint.id }, select: { capaId: true } })
     const wanted = body.capaId ? capas.find((source) => source.capaId === body.capaId) : null

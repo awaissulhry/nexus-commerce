@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { canonicalJson } from '@nexus/factory-domain/accounting/manifest'
@@ -77,8 +77,8 @@ const asDb = (tx: Tools['tx']): Db => tx
 /** The office person the command runs for (every write here is the office's). */
 const actorIdOf = (tools: Pick<Tools, 'context'>): string => officeOf({ factoryContext: tools.context }).actorId
 
-const refuse = (problems: readonly Issue[], words: string, prefix = 'body'): never => {
-  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: `${prefix}/${problem.path}` })))
+const refuse = (problems: readonly Issue[], words: string, it?: string, prefix = 'body'): never => {
+  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: `${prefix}/${problem.path}` })), problems.length === 1 ? undefined : it)
 }
 
 const lockCompanyPlans = (tx: Tools['tx'], companyId: string) =>
@@ -108,8 +108,8 @@ const lockPlanRow = (tx: Tools['tx'], planId: string) => tx.$queryRaw`SELECT 1 F
 
 function notDraft(row: VersionDbRow): PlanRefusedError {
   return row.status === 'APPROVED'
-    ? new PlanRefusedError('NOT_DRAFT', `Version ${row.number} is approved: it is frozen with its checks. Draft a new version to change it.`)
-    : new PlanRefusedError('NOT_DRAFT', `Version ${row.number} is retired: a retired version never changes.`)
+    ? new PlanRefusedError('NOT_DRAFT', `Version ${row.number} is approved: it is frozen with its checks. Draft a new version to change it.`, [], `La versione ${row.number} è approvata: è fissa con i suoi controlli. Per cambiarla fai una versione nuova.`)
+    : new PlanRefusedError('NOT_DRAFT', `Version ${row.number} is retired: a retired version never changes.`, [], `La versione ${row.number} è ritirata e non cambia più.`)
 }
 
 // ---- references --------------------------------------------------------------------------------------------------------
@@ -121,14 +121,14 @@ async function chipRefsProblems(db: Pick<Db, 'style' | 'item' | 'party' | 'opera
   for (const [index, chip] of chips.entries()) {
     const at = `appliesTo/${index}/value`
     if (chip.kind === 'CATEGORY' || !isUuid(chip.value)) continue
-    if (chip.kind === 'STYLE' && !ours(await db.style.findUnique({ where: { id: chip.value }, select: { companyId: true } }))) problems.push({ path: at, message: 'Not a style of this company.' })
-    if (chip.kind === 'MATERIAL' && !ours(await db.item.findUnique({ where: { id: chip.value }, select: { companyId: true } }))) problems.push({ path: at, message: 'Not a material of this company.' })
-    if (chip.kind === 'OPERATION' && !ours(await db.operation.findUnique({ where: { id: chip.value }, select: { companyId: true } }))) problems.push({ path: at, message: 'Not an operation of this company.' })
+    if (chip.kind === 'STYLE' && !ours(await db.style.findUnique({ where: { id: chip.value }, select: { companyId: true } }))) problems.push({ path: at, ...inWords('Not a style of this company.', 'Non è un modello di questa società.') })
+    if (chip.kind === 'MATERIAL' && !ours(await db.item.findUnique({ where: { id: chip.value }, select: { companyId: true } }))) problems.push({ path: at, ...inWords('Not a material of this company.', 'Non è un materiale di questa società.') })
+    if (chip.kind === 'OPERATION' && !ours(await db.operation.findUnique({ where: { id: chip.value }, select: { companyId: true } }))) problems.push({ path: at, ...inWords('Not an operation of this company.', 'Non è una lavorazione di questa società.') })
     if (chip.kind === 'SUPPLIER' || chip.kind === 'CUSTOMER') {
       const party = await db.party.findUnique({ where: { id: chip.value }, select: { roles: true } })
       const roles: readonly string[] = party?.roles ?? []
-      if (chip.kind === 'SUPPLIER' && !roles.includes('SUPPLIER') && !roles.includes('SUBCONTRACTOR')) problems.push({ path: at, message: 'Not a supplier.' })
-      if (chip.kind === 'CUSTOMER' && !roles.includes('CUSTOMER') && !roles.includes('BRAND')) problems.push({ path: at, message: 'Not a customer or a brand.' })
+      if (chip.kind === 'SUPPLIER' && !roles.includes('SUPPLIER') && !roles.includes('SUBCONTRACTOR')) problems.push({ path: at, ...inWords('Not a supplier.', 'Non è un fornitore.') })
+      if (chip.kind === 'CUSTOMER' && !roles.includes('CUSTOMER') && !roles.includes('BRAND')) problems.push({ path: at, ...inWords('Not a customer or a brand.', 'Non è un cliente o un marchio.') })
     }
   }
   return problems
@@ -137,15 +137,15 @@ async function chipRefsProblems(db: Pick<Db, 'style' | 'item' | 'party' | 'opera
 async function ownerProblems(db: Pick<Db, 'user'>, ownerId: string | null | undefined): Promise<Issue[]> {
   if (!ownerId) return []
   const user = await db.user.findUnique({ where: { id: ownerId }, select: { status: true } })
-  return user?.status === 'ACTIVE' ? [] : [{ path: 'ownerId', message: 'Pick an active person of the office.' }]
+  return user?.status === 'ACTIVE' ? [] : [{ path: 'ownerId', ...inWords('Pick an active person of the office.', 'Scegli una persona attiva dell’ufficio.') }]
 }
 
 /** A profile the version names: the plan's company's and in use (B-W2b-93 keeps them). */
 async function profileProblems(db: Pick<Db, 'aqlProfile'>, companyId: string, profileId: string | null | undefined): Promise<Issue[]> {
   if (!profileId) return []
   const profile = await db.aqlProfile.findUnique({ where: { id: profileId }, select: { companyId: true, active: true, code: true } })
-  if (!profile || profile.companyId !== companyId) return [{ path: 'sampling/aqlProfileId', message: 'Not an AQL profile of this company.' }]
-  if (!profile.active) return [{ path: 'sampling/aqlProfileId', message: `AQL profile ${profile.code} is retired: pick one in use.` }]
+  if (!profile || profile.companyId !== companyId) return [{ path: 'sampling/aqlProfileId', ...inWords('Not an AQL profile of this company.', 'Non è un profilo AQL di questa società.') }]
+  if (!profile.active) return [{ path: 'sampling/aqlProfileId', ...inWords(`AQL profile ${profile.code} is retired: pick one in use.`, `Il profilo AQL ${profile.code} è ritirato: scegline uno in uso.`) }]
   return []
 }
 
@@ -227,16 +227,16 @@ export async function createPlan(caller: CommandCaller, body: CreatePlanBody, id
   const code = body.code.trim().toUpperCase()
   const appliesTo = body.appliesTo ?? []
   const problems = planDraftProblems({ code, name: body.name, appliesTo }, true)
-  if (problems.length > 0) refuse(problems, 'The plan is not valid.')
+  if (problems.length > 0) refuse(problems, 'The plan is not valid.', 'Il piano non è valido.')
   const start = body.startFrom ?? { kind: 'BLANK' as const }
   const content = await caller.withClient(async (client) => {
     const db = client as unknown as Db
     const found = [...(await chipRefsProblems(db, body.companyId, appliesTo)), ...(await ownerProblems(db, body.ownerId))]
-    if (found.length > 0) refuse(found, 'The plan is not valid.')
+    if (found.length > 0) refuse(found, 'The plan is not valid.', 'Il piano non è valido.')
     if (start.kind === 'STARTER') {
       const starter = starterPlan(start.code)
-      if (!starter) refuse([{ path: 'startFrom/code', message: `Not a plan of the starter set: ${STARTER_CODES.join(', ')}.` }], 'Not a starter plan.')
-      if (starter!.stage !== body.stage) refuse([{ path: 'startFrom/code', message: `${starter!.code} is a plan of another stage.` }], 'Not a starter plan of this stage.')
+      if (!starter) refuse([{ path: 'startFrom/code', ...inWords(`Not a plan of the starter set: ${STARTER_CODES.join(', ')}.`, `Non è uno dei piani di partenza: ${STARTER_CODES.join(', ')}.`) }], 'Not a starter plan.', 'Non è un piano di partenza.')
+      if (starter!.stage !== body.stage) refuse([{ path: 'startFrom/code', ...inWords(`${starter!.code} is a plan of another stage.`, `${starter!.code} è un piano di un’altra fase.`) }], 'Not a starter plan of this stage.', 'Non è un piano di partenza di questa fase.')
       return starterContent(starter!)
     }
     if (start.kind === 'COPY') {
@@ -253,8 +253,8 @@ export async function createPlan(caller: CommandCaller, body: CreatePlanBody, id
   const { result } = await command(caller, { name: 'quality.createPlan', idempotencyKey, input: { ...body, code } }, async (tools) => {
     const { tx, now } = tools
     await lockCompanyPlans(tx, body.companyId)
-    if ((await tx.inspectionPlan.count({ where: { companyId: body.companyId } })) >= PLAN_LIMITS.plansPerCompany) throw new PlanRefusedError('TOO_MANY', `A company keeps at most ${PLAN_LIMITS.plansPerCompany} plans: retire the old ones' versions and reuse their codes.`)
-    if (await tx.inspectionPlan.findFirst({ where: { companyId: body.companyId, code }, select: { id: true } })) throw new PlanRefusedError('CODE_TAKEN', `Plan code ${code} is taken in this company.`, [{ path: 'body/code', message: 'Taken.' }])
+    if ((await tx.inspectionPlan.count({ where: { companyId: body.companyId } })) >= PLAN_LIMITS.plansPerCompany) throw new PlanRefusedError('TOO_MANY', `A company keeps at most ${PLAN_LIMITS.plansPerCompany} plans: retire the old ones' versions and reuse their codes.`, [], `Una società tiene al massimo ${PLAN_LIMITS.plansPerCompany} piani: ritira le versioni di quelli vecchi e riusa i loro codici.`)
+    if (await tx.inspectionPlan.findFirst({ where: { companyId: body.companyId, code }, select: { id: true } })) throw new PlanRefusedError('CODE_TAKEN', `Plan code ${code} is taken in this company.`, [{ path: 'body/code', message: 'Taken.' }], `Il codice ${code} è già usato in questa società.`)
     const plan = await tx.inspectionPlan.create({
       data: { id: planId, companyId: body.companyId, code, stage: body.stage, name: body.name.trim(), ownerId: body.ownerId ?? null, appliesTo: appliesTo.map((chip) => ({ kind: chip.kind, value: chip.value })), createdAt: now, updatedAt: now, createdById: context.actorId },
       select: PLAN_COLUMNS,
@@ -284,11 +284,11 @@ export async function editPlan(caller: CommandCaller, planId: string, body: Edit
   const before = await caller.withClient((client) => readPlan(client as unknown as Db, context, planId))
   assertManage(context, before.companyId)
   const problems = planDraftProblems({ name: body.name, appliesTo: body.appliesTo }, false)
-  if (problems.length > 0) refuse(problems, 'The change is not valid.')
+  if (problems.length > 0) refuse(problems, 'The change is not valid.', 'La modifica non è valida.')
   await caller.withClient(async (client) => {
     const db = client as unknown as Db
     const found = [...(body.appliesTo ? await chipRefsProblems(db, before.companyId, body.appliesTo) : []), ...(body.ownerId !== undefined ? await ownerProblems(db, body.ownerId) : [])]
-    if (found.length > 0) refuse(found, 'The change is not valid.')
+    if (found.length > 0) refuse(found, 'The change is not valid.', 'La modifica non è valida.')
   })
   await command(caller, { name: 'quality.editPlan', idempotencyKey, input: { planId, ...body }, record: { type: 'InspectionPlan', id: before.id, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
@@ -319,14 +319,14 @@ export async function draftVersion(caller: CommandCaller, planId: string, body: 
   const plan = await caller.withClient((client) => readPlan(client as unknown as Db, context, planId))
   assertManage(context, plan.companyId)
   const note = body.changeNote?.trim() || null
-  if (note && note.length > PLAN_LIMITS.changeNote) refuse([{ path: 'changeNote', message: `At most ${PLAN_LIMITS.changeNote} characters.` }], 'The change note is too long.')
+  if (note && note.length > PLAN_LIMITS.changeNote) refuse([{ path: 'changeNote', ...inWords(`At most ${PLAN_LIMITS.changeNote} characters.`, `Al massimo ${PLAN_LIMITS.changeNote} caratteri.`) }], 'The change note is too long.', 'La nota della modifica è troppo lunga.')
   const { result } = await command(caller, { name: 'quality.draftPlanVersion', idempotencyKey, input: { planId, ...body }, record: { type: 'InspectionPlan', id: plan.id, expectedVersion: body.version } }, async (tools) => {
     const { tx } = tools
     const versions = await tx.inspectionPlanVersion.findMany({ where: { planId: plan.id }, select: VERSION_COLUMNS, orderBy: { number: 'desc' } })
     const open = versions.find((row) => row.status === 'DRAFT')
-    if (open) throw new PlanRefusedError('DRAFT_EXISTS', `Version ${open.number} is being written already: change it, or retire it first.`)
+    if (open) throw new PlanRefusedError('DRAFT_EXISTS', `Version ${open.number} is being written already: change it, or retire it first.`, [], `La versione ${open.number} è già in preparazione: cambiala, o prima ritirala.`)
     const source = body.fromVersionId ? versions.find((row) => row.id === body.fromVersionId) : (versions.find((row) => row.status === 'APPROVED') ?? versions[0])
-    if (body.fromVersionId && !source) refuse([{ path: 'fromVersionId', message: 'Not a version of this plan.' }], 'Not a version of this plan.')
+    if (body.fromVersionId && !source) refuse([{ path: 'fromVersionId', ...inWords('Not a version of this plan.', 'Non è una versione di questo piano.') }], 'Not a version of this plan.', 'Non è una versione di questo piano.')
     const checks = source ? (await readChecks(asDb(tx), [source.id])).map(contentOfCheck) : []
     const sampling: SamplingDraft = source ? samplingOf(source) : { samplingMethod: 'AQL_PROFILE' }
     // A retired profile is not carried into a new draft: the one that applies until another is named.
@@ -362,11 +362,11 @@ export async function saveVersion(caller: CommandCaller, planId: string, version
   if (before.status !== 'DRAFT') throw notDraft(before)
   const problems: Issue[] = []
   const note = body.changeNote === undefined ? undefined : body.changeNote?.trim() || null
-  if (note && note.length > PLAN_LIMITS.changeNote) problems.push({ path: 'changeNote', message: `At most ${PLAN_LIMITS.changeNote} characters.` })
+  if (note && note.length > PLAN_LIMITS.changeNote) problems.push({ path: 'changeNote', ...inWords(`At most ${PLAN_LIMITS.changeNote} characters.`, `Al massimo ${PLAN_LIMITS.changeNote} caratteri.`) })
   if (body.checks) problems.push(...checksProblems(body.checks))
   if (body.sampling) problems.push(...samplingProblems(body.sampling))
   if (body.sampling) problems.push(...(await caller.withClient((client) => profileProblems(client as unknown as Db, plan.companyId, body.sampling!.samplingMethod === 'AQL_PROFILE' ? body.sampling!.aqlProfileId : null))))
-  if (problems.length > 0) refuse(problems, 'The version is not valid.')
+  if (problems.length > 0) refuse(problems, 'The version is not valid.', 'La versione non è valida.')
   const list = body.checks?.map(checkContentOf)
   const { result } = await command(caller, { name: 'quality.savePlanVersion', idempotencyKey, input: { planId, versionId, ...body } }, async (tools) => {
     const { tx, now } = tools
@@ -394,14 +394,14 @@ export async function submitVersion(caller: CommandCaller, planId: string, versi
   const plan = await caller.withClient((client) => readPlan(client as unknown as Db, context, planId))
   assertManage(context, plan.companyId)
   const note = body.note?.trim() || null
-  if (note && note.length > PLAN_LIMITS.reason) refuse([{ path: 'note', message: `At most ${PLAN_LIMITS.reason} characters.` }], 'The note is too long.')
+  if (note && note.length > PLAN_LIMITS.reason) refuse([{ path: 'note', ...inWords(`At most ${PLAN_LIMITS.reason} characters.`, `Al massimo ${PLAN_LIMITS.reason} caratteri.`) }], 'The note is too long.', 'La nota è troppo lunga.')
   const { result } = await command(caller, { name: 'quality.submitPlanVersion', idempotencyKey, input: { planId, versionId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const current = await lockVersion(tx, plan, versionId, body.version)
     if (current.status !== 'DRAFT') throw notDraft(current)
     const checks = await readChecks(asDb(tx), [current.id])
     const problems = contentProblems({ number: current.number, checks: checks.map(contentOfCheck), sampling: samplingOf(current) })
-    if (problems.length > 0) throw new PlanRefusedError('NOT_READY', `Version ${current.number} is not ready for approval: ${problems[0]!.message}`, problems.map((problem) => ({ path: `version/${problem.path}`, message: problem.message })))
+    if (problems.length > 0) throw new PlanRefusedError('NOT_READY', `Version ${current.number} is not ready for approval: ${problems[0]!.message}`, problems.map((problem) => ({ ...problem, path: `version/${problem.path}` })), `La versione ${current.number} non è pronta per l’approvazione: ${problems[0]!.words?.it ?? problems[0]!.message}`)
     const after = await tx.inspectionPlanVersion.update({ where: { id: current.id }, data: { version: { increment: 1 }, updatedAt: now }, select: VERSION_COLUMNS })
     // atVersion: the row version the ask leaves; a later save bumps it, and the ask no longer stands (store.ts submittedOf).
     tools.audit({ recordType: VERSION_RECORD, recordId: after.id, companyId: plan.companyId, after: { number: after.number, submitted: true, atVersion: after.version }, ...(note ? { reason: note } : {}) })
@@ -420,7 +420,7 @@ const namesOf = async (tx: Tools['tx'], ids: readonly string[]) => (await tx.use
 export async function approveVersion(caller: CommandCaller, planId: string, versionId: string, body: { readonly version: number }, idempotencyKey?: string) {
   const context = officeOf(caller)
   const plan = await caller.withClient((client) => readPlan(client as unknown as Db, context, planId))
-  if (!mayApprove(context, plan.companyId)) throw new ForbiddenError('You approve plan versions only for the companies your role reaches.')
+  if (!mayApprove(context, plan.companyId)) throw new ForbiddenError('You approve plan versions only for the companies your role reaches.', 'Puoi approvare versioni solo per le società del tuo ruolo.')
   const { result } = await command(caller, { name: 'quality.approvePlanVersion', idempotencyKey, input: { planId, versionId, ...body } }, async (tools) => {
     const { tx, now } = tools
     // One approval of a plan at a time: the one-APPROVED index is never met by two at once.
@@ -428,14 +428,14 @@ export async function approveVersion(caller: CommandCaller, planId: string, vers
     const current = await lockVersion(tx, plan, versionId, body.version)
     const editors = (await editorsOf(asDb(tx), [current.id])).get(current.id) ?? []
     const refusal = approverRefusal({ number: current.number, status: current.status as VersionStatus, authorId: current.authorId, editorIds: editors, approverId: context.actorId })
-    if (refusal) throw new PlanRefusedError(refusal.code, refusal.message)
+    if (refusal) throw new PlanRefusedError(refusal.code, refusal.message, [], refusal.words?.it)
     const checks = (await readChecks(asDb(tx), [current.id])).map(contentOfCheck)
     const sampling = samplingOf(current)
     const problems = contentProblems({ number: current.number, checks, sampling })
-    if (problems.length > 0) throw new PlanRefusedError('NOT_READY', `Version ${current.number} is not ready for approval: ${problems[0]!.message}`, problems.map((problem) => ({ path: `version/${problem.path}`, message: problem.message })))
+    if (problems.length > 0) throw new PlanRefusedError('NOT_READY', `Version ${current.number} is not ready for approval: ${problems[0]!.message}`, problems.map((problem) => ({ ...problem, path: `version/${problem.path}` })), `La versione ${current.number} non è pronta per l’approvazione: ${problems[0]!.words?.it ?? problems[0]!.message}`)
     if (sampling.aqlProfileId) {
       const profile = await tx.aqlProfile.findUnique({ where: { id: sampling.aqlProfileId }, select: { active: true, code: true } })
-      if (profile && !profile.active) throw new PlanRefusedError('PROFILE_RETIRED', `AQL profile ${profile.code} is retired: name a profile in use (or the one that applies) before approving.`)
+      if (profile && !profile.active) throw new PlanRefusedError('PROFILE_RETIRED', `AQL profile ${profile.code} is retired: name a profile in use (or the one that applies) before approving.`, [], `Il profilo AQL ${profile.code} è ritirato: prima di approvare indica un profilo in uso (o quello previsto).`)
     }
     const old = await tx.inspectionPlanVersion.findFirst({ where: { planId: plan.id, status: 'APPROVED' }, select: VERSION_COLUMNS })
     if (old) {
@@ -464,16 +464,16 @@ export async function retireVersion(caller: CommandCaller, planId: string, versi
   const plan = await caller.withClient((client) => readPlan(client as unknown as Db, context, planId))
   assertManage(context, plan.companyId)
   const reason = body.reason.trim()
-  if (reason === '') refuse([{ path: 'reason', message: 'Say why the version is retired.' }], 'Say why the version is retired.')
-  if (reason.length > PLAN_LIMITS.reason) refuse([{ path: 'reason', message: `At most ${PLAN_LIMITS.reason} characters.` }], 'The reason is too long.')
+  if (reason === '') refuse([{ path: 'reason', ...inWords('Say why the version is retired.', 'Scrivi perché ritiri la versione.') }], 'Say why the version is retired.', 'Scrivi perché ritiri la versione.')
+  if (reason.length > PLAN_LIMITS.reason) refuse([{ path: 'reason', ...inWords(`At most ${PLAN_LIMITS.reason} characters.`, `Al massimo ${PLAN_LIMITS.reason} caratteri.`) }], 'The reason is too long.', 'Il motivo è troppo lungo.')
   const { result } = await command(caller, { name: 'quality.retirePlanVersion', idempotencyKey, input: { planId, versionId, ...body } }, async (tools) => {
     const { tx, now } = tools
     await lockPlanRow(tx, plan.id)
     const current = await lockVersion(tx, plan, versionId, body.version)
-    if (current.status === 'RETIRED') throw new PlanRefusedError('ALREADY_RETIRED', `Version ${current.number} is retired already.`)
+    if (current.status === 'RETIRED') throw new PlanRefusedError('ALREADY_RETIRED', `Version ${current.number} is retired already.`, [], `La versione ${current.number} è già ritirata.`)
     if (current.status === 'APPROVED') {
       const rules = await tx.inspectionTrigger.count({ where: { planId: plan.id, active: true } })
-      if (rules > 0) throw new PlanRefusedError('RULES_USE_PLAN', `${rules} ${rules === 1 ? 'rule' : 'rules'} of "When inspections are created" ${rules === 1 ? 'uses' : 'use'} ${plan.code}: switch ${rules === 1 ? 'it' : 'them'} off or point ${rules === 1 ? 'it' : 'them'} to another plan first, or approve a new version instead.`)
+      if (rules > 0) throw new PlanRefusedError('RULES_USE_PLAN', `${rules} ${rules === 1 ? 'rule' : 'rules'} of "When inspections are created" ${rules === 1 ? 'uses' : 'use'} ${plan.code}: switch ${rules === 1 ? 'it' : 'them'} off or point ${rules === 1 ? 'it' : 'them'} to another plan first, or approve a new version instead.`, [], `${rules} ${rules === 1 ? 'regola' : 'regole'} di "Quando si creano le ispezioni" ${rules === 1 ? 'usa' : 'usano'} ${plan.code}: prima ${rules === 1 ? 'spegnila o dalle' : 'spegnile o da’ loro'} un altro piano, oppure approva una versione nuova.`)
     }
     const after = await tx.inspectionPlanVersion.update({ where: { id: current.id }, data: { status: 'RETIRED', retiredById: context.actorId, retiredAt: now, version: { increment: 1 }, updatedAt: now }, select: VERSION_COLUMNS })
     tools.audit({ recordType: VERSION_RECORD, recordId: after.id, companyId: plan.companyId, before: { number: current.number, status: current.status }, after: { number: after.number, status: 'RETIRED' }, reason })
@@ -490,8 +490,8 @@ export async function retireVersion(caller: CommandCaller, planId: string, versi
 export async function addStarterPlans(caller: CommandCaller, body: { readonly companyId: string; readonly language?: 'it' | 'en' | undefined; readonly codes?: readonly string[] | undefined }, idempotencyKey?: string) {
   const context = officeOf(caller)
   assertManage(context, body.companyId)
-  const unknown = (body.codes ?? []).flatMap((code, index) => (STARTER_CODES.includes(code) ? [] : [{ path: `codes/${index}`, message: `Not a plan of the starter set: ${STARTER_CODES.join(', ')}.` }]))
-  if (unknown.length > 0) refuse(unknown, 'Not a plan of the starter set.')
+  const unknown = (body.codes ?? []).flatMap((code, index) => (STARTER_CODES.includes(code) ? [] : [{ path: `codes/${index}`, ...inWords(`Not a plan of the starter set: ${STARTER_CODES.join(', ')}.`, `Non è uno dei piani di partenza: ${STARTER_CODES.join(', ')}.`) }]))
+  if (unknown.length > 0) refuse(unknown, 'Not a plan of the starter set.', 'Non è uno dei piani di partenza.')
   const language = body.language ?? 'it'
   const { result } = await command(caller, { name: 'quality.addStarterPlans', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools

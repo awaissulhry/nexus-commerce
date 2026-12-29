@@ -194,7 +194,7 @@
       "internal": "Not saved: something went wrong on the server.",
       "moved": "Someone changed this quote meanwhile: it was read again. Check and repeat your change.",
       "state": "The quote is in a state that does not allow this now: it was read again.",
-      "noSeries": "No order can be made yet: this company has no number series for orders. An administrator adds one under Numbering; then press Make the order now again.",
+      "noSeries": "No order can be made: the numbers for orders are closed at this company. An administrator adds a new series under Numbering; then press Make the order now again.",
       "stepUp": "This needs a fresh authenticator code."
     }
   },
@@ -287,7 +287,7 @@
     "orderCancelled": "Order {number} cancelled — Open",
     "orderCancelledPlain": "Order {number} cancelled",
     "orderWaits": {
-      "NO_SALES_ORDER_SERIES": "Order waits: the company has no order numbering yet. An administrator sets up the series, then the order is made.",
+      "NO_SALES_ORDER_SERIES": "Order waits: the numbers for orders are closed at the company. An administrator adds a new series, then the order is made.",
       "ACCOUNT_ON_HOLD": "Order waits: the customer is on hold for this company. Look at the hold before you make it: Make the order now asks your reason, and the hold stays.",
       "PO_NUMBER_REQUIRED": "Order waits: this customer wants their own order number on every order, and the quote has none. Press “Make the order now”: type their number, or go on without it.",
       "NOT_MADE": "Order waits: the customer accepted the quote and its order is not made yet."
@@ -874,7 +874,7 @@
       "remindedOn": "Reminded on {date}",
       "orderCancelled": "Its order was cancelled",
       "orderWaits": {
-        "NO_SALES_ORDER_SERIES": "No order numbering yet",
+        "NO_SALES_ORDER_SERIES": "The numbers for orders are closed",
         "ACCOUNT_ON_HOLD": "Customer on hold",
         "PO_NUMBER_REQUIRED": "Needs the customer's order number",
         "NOT_MADE": "Not made yet"

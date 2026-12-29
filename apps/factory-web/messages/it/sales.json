@@ -194,7 +194,7 @@
       "internal": "Non salvato: qualcosa non ha funzionato sul server.",
       "moved": "Qualcuno ha modificato l'offerta nel frattempo: è stata riletta. Controlla e ripeti la modifica.",
       "state": "L'offerta è in uno stato che ora non lo permette: è stata riletta.",
-      "noSeries": "Non si può ancora creare un ordine: questa azienda non ha una serie di numeri per gli ordini. Un amministratore la aggiunge in Numerazione; poi premi di nuovo Crea l'ordine ora.",
+      "noSeries": "Non si può creare un ordine: in questa azienda i numeri per gli ordini sono chiusi. Un amministratore aggiunge una nuova serie in Numerazione; poi premi di nuovo Crea l'ordine ora.",
       "stepUp": "Serve un nuovo codice dell'autenticatore."
     }
   },
@@ -287,7 +287,7 @@
     "orderCancelled": "Ordine {number} annullato — Apri",
     "orderCancelledPlain": "Ordine {number} annullato",
     "orderWaits": {
-      "NO_SALES_ORDER_SERIES": "L'ordine aspetta: l'azienda non ha ancora una numerazione degli ordini. Un amministratore imposta la serie, poi l'ordine viene creato.",
+      "NO_SALES_ORDER_SERIES": "L'ordine aspetta: i numeri per gli ordini dell'azienda sono chiusi. Un amministratore aggiunge una nuova serie, poi l'ordine viene creato.",
       "ACCOUNT_ON_HOLD": "L'ordine aspetta: il cliente è bloccato per questa azienda. Guarda il blocco prima di crearlo: Crea l'ordine ora chiede il tuo motivo, e il blocco resta.",
       "PO_NUMBER_REQUIRED": "L’ordine aspetta: questo cliente vuole il proprio numero su ogni ordine e l’offerta non ne ha. Premi «Crea l'ordine ora»: scrivi il loro numero, o vai avanti senza.",
       "NOT_MADE": "L'ordine aspetta: il cliente ha accettato l'offerta e il suo ordine non è ancora stato creato."
@@ -874,7 +874,7 @@
       "remindedOn": "Promemoria il {date}",
       "orderCancelled": "Il suo ordine è stato annullato",
       "orderWaits": {
-        "NO_SALES_ORDER_SERIES": "Manca la numerazione degli ordini",
+        "NO_SALES_ORDER_SERIES": "I numeri per gli ordini sono chiusi",
         "ACCOUNT_ON_HOLD": "Cliente bloccato",
         "PO_NUMBER_REQUIRED": "Serve il numero d’ordine del cliente",
         "NOT_MADE": "Non ancora creato"

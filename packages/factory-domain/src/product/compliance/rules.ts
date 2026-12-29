@@ -1,6 +1,6 @@
 import { certificateGate, CERTIFIED_CATEGORIES, type GateReason, type SizeGateRequest } from '../../compliance/cert-gate/gate'
 import { daysToExpiry, type CertificateStatus } from '../../compliance/certificates/rules'
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { isLanguageCode } from '../../parties/geo'
 import { certificateCheck, labelCheck, revisionCheck, type CellGate, type LabelFacts, type ReleaseCheck, type RevisionFacts } from '../../production/work-orders/release'
@@ -62,9 +62,9 @@ export const EXPIRING_SOON_DAYS = 60
 /** The problems of a DoC or leaflet upload as announced (empty when it may be uploaded). Paths are body fields. */
 export function documentUploadProblems(input: { readonly language: string; readonly contentType: string }): Issue[] {
   const problems: Issue[] = []
-  if (!isLanguageCode(input.language)) problems.push({ path: 'language', message: 'Expected an ISO 639-1 language code (it, en, de…).' })
+  if (!isLanguageCode(input.language)) problems.push({ path: 'language', ...inWords('Expected an ISO 639-1 language code (it, en, de…).', 'Serve un codice di lingua ISO 639-1 (it, en, de …).') })
   if (input.contentType.split(';')[0]!.trim().toLowerCase() !== DOCUMENT_CONTENT_TYPE) {
-    problems.push({ path: 'contentType', message: 'A signed Declaration of Conformity or a user information leaflet is a PDF (application/pdf).' })
+    problems.push({ path: 'contentType', ...inWords('A signed Declaration of Conformity or a user information leaflet is a PDF (application/pdf).', 'Una dichiarazione di conformità o una nota informativa firmata è un PDF.') })
   }
   return problems
 }
@@ -566,7 +566,7 @@ export function complianceChecks(input: ChecksInput): ComplianceCheck[] {
         code: 'CERTIFICATE',
         state: 'NOT_REQUIRED',
         blocks: BLOCKS.CERTIFICATE,
-        message: classification.isPpe ? 'Category I PPE is self-certified: no notified body certificate is needed.' : 'Not PPE: no certificate is needed.',
+        ...inWords(classification.isPpe ? 'Category I PPE is self-certified: no notified body certificate is needed.' : 'Not PPE: no certificate is needed.', classification.isPpe ? 'Un DPI di categoria I si autocertifica: non serve il certificato di un organismo notificato.' : 'Non è un DPI: non serve un certificato.'),
         problems: [],
       }
   const revision = input.revision?.revision ?? null

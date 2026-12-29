@@ -1,5 +1,5 @@
 import type { Uom } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type BothWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { PRODUCTION_REWORK } from '@nexus/factory-domain/production/rework/permissions'
 import { PURCHASING_CLAIMS_MANAGE } from '@nexus/factory-domain/purchasing/claims/permissions'
@@ -45,12 +45,12 @@ const scopeOf = (row: Pick<NcrRow, 'companyId' | 'siteId'>) => ({ companyId: row
 
 function assertDeciding(row: Pick<NcrRow, 'stage'>): void {
   assertOpen(row)
-  if (!problemEditable(row.stage as NcrStage)) throw new InvalidStateError(`The NCR is ${stageWords(row.stage as NcrStage)}: decisions are added and changed while it is open or contained.`)
+  if (!problemEditable(row.stage as NcrStage)) throw new InvalidStateError(`The NCR is ${stageWords(row.stage as NcrStage)}: decisions are added and changed while it is open or contained.`, 'Le decisioni si aggiungono e si cambiano finché la NC è aperta o contenuta.')
 }
 
 async function codeOf(tools: Pick<CommandTools, 'tx'>, id: string, path = 'dispositionCodeId'): Promise<CodeRow> {
   const code = isUuid(id) ? await tools.tx.dispositionCode.findUnique({ where: { id }, select: CODE_COLUMNS }) : null
-  if (!code) refuse([{ path, message: 'Not a disposition code.' }], 'The disposition code is not found.')
+  if (!code) refuse([{ path, ...inWords('Not a disposition code.', 'Non è una destinazione.') }], 'The disposition code is not found.', 'La destinazione non si trova.')
   return code!
 }
 
@@ -92,12 +92,16 @@ async function decisionAt(tools: CommandTools, ncrId: string, decisionId: string
 }
 
 /** A refusal in words with its code (`refusal/<CODE>`), answered 409. */
+/** `carryOutProblem` in Italian. */
+const carryOutIt = (decision: { readonly doneAt: Date | null; readonly approvalRequired: boolean; readonly approvedAt: Date | null }): string =>
+  decision.doneAt !== null ? 'Questa decisione è già eseguita.' : decision.approvalRequired && decision.approvedAt === null ? 'Questa decisione aspetta ancora l’approvazione di un’altra persona.' : 'Questa NC è chiusa o annullata: le sue decisioni non cambiano più.'
+
 class DecisionRefusedError extends ConflictError {
   override name = 'DecisionRefusedError'
   override readonly issues: readonly Issue[]
-  constructor(refusal: { readonly code: string; readonly message: string }) {
+  constructor(refusal: { readonly code: string; readonly message: string; readonly words?: BothWords }) {
     super(refusal.message)
-    this.issues = [{ path: `refusal/${refusal.code}`, message: refusal.message }]
+    this.issues = [{ path: `refusal/${refusal.code}`, message: refusal.message, ...(refusal.words && { words: refusal.words }) }]
   }
 }
 
@@ -118,11 +122,11 @@ export async function addDecision(caller: CommandCaller, ncrId: string, body: { 
     const ncr = await lockNcrRow(tools, ncrId, body.version)
     assertDeciding(ncr)
     const code = await codeOf(tools, body.dispositionCodeId)
-    if (!code.active) refuse([{ path: 'dispositionCodeId', message: `${code.code} is inactive: pick an active disposition.` }], 'The disposition is inactive.')
+    if (!code.active) refuse([{ path: 'dispositionCodeId', ...inWords(`${code.code} is inactive: pick an active disposition.`, `${code.code} non è attiva: scegli una destinazione attiva.`) }], 'The disposition is inactive.', 'La destinazione non è attiva.')
     const decisions = await readDecisions(tx, [ncrId])
-    if (decisions.length >= NCR_LIMITS.decisions) throw new ConflictError(`An NCR has at most ${NCR_LIMITS.decisions} decisions.`)
+    if (decisions.length >= NCR_LIMITS.decisions) throw new ConflictError(`An NCR has at most ${NCR_LIMITS.decisions} decisions.`, `Una NC ha al massimo ${NCR_LIMITS.decisions} decisioni.`)
     const problems = decisionProblems({ quantity: body.quantity, left: leftOf(ncr, decisions), uom: ncr.uom, outcome: code.outcome as DispositionOutcome, severity: ncr.severity as DefectClass, note: body.note })
-    if (problems.length > 0) refuse(problems, 'The decision is not valid.')
+    if (problems.length > 0) refuse(problems, 'The decision is not valid.', 'La decisione non è valida.')
     const approvalRequired = options.secondPerson === true || (await approvalFor(tools, ncr, code.id, body.quantity))
     const id = newId()
     const created = await tx.ncrDispositionLine.create({
@@ -145,12 +149,12 @@ export async function editDecision(caller: CommandCaller, ncrId: string, decisio
     const ncr = await lockNcrRow(tools, ncrId)
     assertDeciding(ncr)
     const decision = await decisionAt(tools, ncrId, decisionId, body.version)
-    if (decision.approvedAt || decision.doneAt) throw new InvalidStateError(`This decision is ${decision.doneAt ? 'carried out' : 'approved'}: what it decides no longer changes (remove it while it is neither, or decide the rest).`)
+    if (decision.approvedAt || decision.doneAt) throw new InvalidStateError(`This decision is ${decision.doneAt ? 'carried out' : 'approved'}: what it decides no longer changes (remove it while it is neither, or decide the rest).`, `Questa decisione è ${decision.doneAt ? 'eseguita' : 'approvata'}: quello che decide non cambia più (decidi il resto con un’altra).`)
     const code = await codeOf(tools, body.dispositionCodeId ?? decision.dispositionCodeId)
-    if (body.dispositionCodeId && body.dispositionCodeId !== decision.dispositionCodeId && !code.active) refuse([{ path: 'dispositionCodeId', message: `${code.code} is inactive: pick an active disposition.` }], 'The disposition is inactive.')
+    if (body.dispositionCodeId && body.dispositionCodeId !== decision.dispositionCodeId && !code.active) refuse([{ path: 'dispositionCodeId', ...inWords(`${code.code} is inactive: pick an active disposition.`, `${code.code} non è attiva: scegli una destinazione attiva.`) }], 'The disposition is inactive.', 'La destinazione non è attiva.')
     const quantity = body.quantity ?? decision.quantity.toString()
     const problems = decisionProblems({ quantity, left: leftOf(ncr, await readDecisions(tx, [ncrId]), decisionId), uom: ncr.uom, outcome: code.outcome as DispositionOutcome, severity: ncr.severity as DefectClass, note: body.note })
-    if (problems.length > 0) refuse(problems, 'The decision is not valid.')
+    if (problems.length > 0) refuse(problems, 'The decision is not valid.', 'La decisione non è valida.')
     // An answer that asked a second person keeps asking one, also where the code's own rule asks none (../problems).
     const asked = decision.approvalRequired && !(await approvalFor(tools, ncr, decision.dispositionCodeId, decision.quantity.toString()))
     const approvalRequired = asked || (await approvalFor(tools, ncr, code.id, quantity))
@@ -175,7 +179,7 @@ export async function removeDecision(caller: CommandCaller, ncrId: string, decis
     const ncr = await lockNcrRow(tools, ncrId)
     assertDeciding(ncr)
     const decision = await decisionAt(tools, ncrId, decisionId, query.version)
-    if (decision.doneAt) throw new InvalidStateError('This decision is carried out: it is kept.')
+    if (decision.doneAt) throw new InvalidStateError('This decision is carried out: it is kept.', 'Questa decisione è eseguita: resta.')
     const code = await codeOf(tools, decision.dispositionCodeId)
     await tx.ncrDispositionLine.delete({ where: { id: decisionId }, select: { id: true } })
     tools.audit({ action: 'quality.removeNcrDecision', recordType: 'NcrDispositionLine', recordId: decisionId, ...scopeOf(ncr), before: { seq: decision.seq, code: code.code, quantity: decision.quantity.toString(), approvedAt: decision.approvedAt } })
@@ -196,7 +200,7 @@ export async function approveDecision(caller: CommandCaller, ncrId: string, deci
     const ncr = await lockNcrRow(tools, ncrId)
     const decision = await decisionAt(tools, ncrId, decisionId, body.version)
     const problem = approveProblem({ stage: ncr.stage as NcrStage, approvalRequired: decision.approvalRequired, approved: decision.approvedAt !== null, done: decision.doneAt !== null, decidedById: decision.decidedById, approverId: context.actorId })
-    if (problem) throw new ConflictError(problem)
+    if (problem) throw new ConflictError(problem, !decision.approvalRequired ? 'Questa decisione non ha bisogno di un’approvazione.' : decision.approvedAt !== null ? 'Questa decisione è già approvata.' : decision.decidedById === context.actorId ? 'Hai deciso tu: la approva un’altra persona.' : 'Le decisioni si approvano finché la NC è aperta o contenuta.')
     const edited = decisionEditorRefusal({ seq: decision.seq, editorIds: await editorsOf(tools, decisionId), approverId: context.actorId })
     if (edited) throw new DecisionRefusedError(edited)
     const code = await codeOf(tools, decision.dispositionCodeId)
@@ -224,25 +228,25 @@ async function namedFollowUp(tools: CommandTools, ncr: NcrRow, decision: Decisio
   const at = 'followUp/id'
   if (followUp.type === 'ReworkOrder') {
     const rework = isUuid(followUp.id) ? await tx.reworkOrder.findUnique({ where: { id: followUp.id }, select: { id: true, siteId: true, status: true, quantity: true, recordType: true, recordId: true } }) : null
-    if (!rework || rework.siteId !== ncr.siteId) refuse([{ path: at, message: "Not a rework order of the NCR's site." }], 'The rework order is not found.')
-    if (rework!.status === 'CANCELLED') refuse([{ path: at, message: 'This rework order is cancelled.' }], 'The rework order is cancelled.')
-    if (rework!.recordType !== 'Nonconformance' || rework!.recordId !== ncr.id) refuse([{ path: at, message: `This rework order was not opened for ${ncr.number}: open it from the NCR (Create rework order).` }], 'Another rework order.')
-    if (new Dec(rework!.quantity).gt(decision.quantity.toString())) refuse([{ path: at, message: `The rework sends back ${rework!.quantity}; the decision is ${withUnit(decision.quantity.toString(), ncr.uom, 'en')}.` }], 'The rework is larger than the decision.')
+    if (!rework || rework.siteId !== ncr.siteId) refuse([{ path: at, ...inWords("Not a rework order of the NCR's site.", 'Non è un ordine di rilavorazione dello stabilimento della NC.') }], 'The rework order is not found.', 'L’ordine di rilavorazione non si trova.')
+    if (rework!.status === 'CANCELLED') refuse([{ path: at, ...inWords('This rework order is cancelled.', 'Questo ordine di rilavorazione è annullato.') }], 'The rework order is cancelled.', 'L’ordine di rilavorazione è annullato.')
+    if (rework!.recordType !== 'Nonconformance' || rework!.recordId !== ncr.id) refuse([{ path: at, ...inWords(`This rework order was not opened for ${ncr.number}: open it from the NCR (Create rework order).`, `Questo ordine di rilavorazione non è nato da ${ncr.number}: aprilo dalla NC (Crea ordine di rilavorazione).`) }], 'Another rework order.', 'Un altro ordine di rilavorazione.')
+    if (new Dec(rework!.quantity).gt(decision.quantity.toString())) refuse([{ path: at, ...inWords(`The rework sends back ${rework!.quantity}; the decision is ${withUnit(decision.quantity.toString(), ncr.uom, 'en')}.`, `La rilavorazione rimanda ${rework!.quantity}; la decisione è di ${withUnit(decision.quantity.toString(), ncr.uom, 'it')}.`) }], 'The rework is larger than the decision.', 'La rilavorazione è più grande della decisione.')
   } else if (followUp.type === 'RepairOrder') {
     const repair = isUuid(followUp.id) ? await tx.repairOrder.findUnique({ where: { id: followUp.id }, select: { companyId: true, stage: true } }) : null
-    if (!repair || repair.companyId !== ncr.companyId) refuse([{ path: at, message: "Not a repair of the NCR's company." }], 'The repair is not found.')
-    if (repair!.stage === 'CANCELLED') refuse([{ path: at, message: 'This repair is cancelled.' }], 'The repair is cancelled.')
+    if (!repair || repair.companyId !== ncr.companyId) refuse([{ path: at, ...inWords("Not a repair of the NCR's company.", 'Non è una riparazione della società della NC.') }], 'The repair is not found.', 'La riparazione non si trova.')
+    if (repair!.stage === 'CANCELLED') refuse([{ path: at, ...inWords('This repair is cancelled.', 'Questa riparazione è annullata.') }], 'The repair is cancelled.', 'La riparazione è annullata.')
   }
   let moveIds: string[] = []
   if (followUp.type === 'SupplierClaim') {
     const claim = isUuid(followUp.id) ? await tx.supplierClaim.findUnique({ where: { id: followUp.id }, select: { companyId: true, siteId: true, partyId: true, status: true, lines: { select: { moveId: true }, orderBy: { seq: 'asc' } } } }) : null
-    if (!claim || claim.siteId !== ncr.siteId) refuse([{ path: at, message: "Not a supplier claim of the NCR's site." }], 'The claim is not found.')
-    if (ncr.supplierId && claim!.partyId !== ncr.supplierId) refuse([{ path: at, message: "The claim is to another supplier than the NCR's." }], 'Another supplier.')
-    if (claim!.status === 'CANCELLED') refuse([{ path: at, message: 'This claim is cancelled.' }], 'The claim is cancelled.')
+    if (!claim || claim.siteId !== ncr.siteId) refuse([{ path: at, ...inWords("Not a supplier claim of the NCR's site.", 'Non è una contestazione a un fornitore dello stabilimento della NC.') }], 'The claim is not found.', 'La contestazione non si trova.')
+    if (ncr.supplierId && claim!.partyId !== ncr.supplierId) refuse([{ path: at, ...inWords("The claim is to another supplier than the NCR's.", 'La contestazione è a un fornitore diverso da quello della NC.') }], 'Another supplier.', 'Un altro fornitore.')
+    if (claim!.status === 'CANCELLED') refuse([{ path: at, ...inWords('This claim is cancelled.', 'Questa contestazione è annullata.') }], 'The claim is cancelled.', 'La contestazione è annullata.')
     moveIds = claim!.lines.flatMap((line) => (line.moveId ? [line.moveId] : []))
   }
   const used = await tx.ncrDispositionLine.findFirst({ where: { followUpType: followUp.type, followUpId: followUp.id, id: { not: decision.id } }, select: { ncrId: true, seq: true } })
-  if (used) refuse([{ path: at, message: used.ncrId === ncr.id ? `Decision ${used.seq} of this NCR is carried out with it already.` : 'Another NCR is carried out with it already.' }], 'The record is used already.')
+  if (used) refuse([{ path: at, ...inWords(used.ncrId === ncr.id ? `Decision ${used.seq} of this NCR is carried out with it already.` : 'Another NCR is carried out with it already.', used.ncrId === ncr.id ? `Con questo documento è già eseguita la decisione ${used.seq} di questa NC.` : 'Con questo documento è già eseguita un’altra NC.') }], 'The record is used already.', 'Il documento è già usato.')
   return { type: followUp.type, id: followUp.id, moveIds }
 }
 
@@ -255,7 +259,7 @@ export async function carryOut(caller: CommandCaller, ncrId: string, decisionId:
     const ncr = await lockNcrRow(tools, ncrId)
     const decision = await decisionAt(tools, ncrId, decisionId, body.version)
     const problem = carryOutProblem({ stage: ncr.stage as NcrStage, approvalRequired: decision.approvalRequired, approved: decision.approvedAt !== null, done: decision.doneAt !== null })
-    if (problem) throw new ConflictError(problem)
+    if (problem) throw new ConflictError(problem, carryOutIt(decision))
     const code = await codeOf(tools, decision.dispositionCodeId)
     const move = code.stockMoveReason as DispositionMove | null
     const followUpKind = code.followUp as DispositionFollowUp | null
@@ -263,34 +267,34 @@ export async function carryOut(caller: CommandCaller, ncrId: string, decisionId:
 
     // The follow-up first (a claim's goods that went back give an ADJUSTMENT move).
     let followUp: { type: string; id: string; moveIds: string[] } | null = null
-    if (followUpKind === null && (body.followUp || body.claim)) refuse([{ path: 'followUp', message: `${code.code} opens no other record.` }], `${words} opens no other record.`)
+    if (followUpKind === null && (body.followUp || body.claim)) refuse([{ path: 'followUp', ...inWords(`${code.code} opens no other record.`, `${code.code} non apre altri documenti.`) }], `${words} opens no other record.`)
     if (followUpKind !== null) {
       const type = FOLLOW_UP_TYPES[followUpKind]
-      if (body.followUp && body.claim) refuse([{ path: 'claim', message: 'Name the claim or open one, not both.' }], 'Name the claim or open one.')
+      if (body.followUp && body.claim) refuse([{ path: 'claim', ...inWords('Name the claim or open one, not both.', 'Indica la contestazione o aprine una, non tutte e due.') }], 'Name the claim or open one.', 'Indica la contestazione o aprine una.')
       if (body.followUp) {
-        if (body.followUp.type !== type) refuse([{ path: 'followUp/type', message: `${code.code} is carried out with a ${type.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()}.` }], 'Another kind of record.')
+        if (body.followUp.type !== type) refuse([{ path: 'followUp/type', ...inWords(`${code.code} is carried out with a ${type.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()}.`, `${code.code} si esegue con un altro tipo di documento.`) }], 'Another kind of record.', 'Un altro tipo di documento.')
         followUp = await namedFollowUp(tools, ncr, decision, body.followUp)
       } else if (body.claim && followUpKind === 'SUPPLIER_CLAIM') {
-        if (!may(contextOf(tools), PURCHASING_CLAIMS_MANAGE, ncr)) throw new ForbiddenError("Opening the supplier claim needs the right to keep supplier claims at the NCR's site.")
-        if (!ncr.supplierId) refuse([{ path: 'claim', message: 'The NCR names no supplier: name it first.' }], 'No supplier.')
-        if (!ncr.lotId) refuse([{ path: 'claim', message: 'The NCR names no lot: name the lot whose goods go back first.' }], 'No lot.')
+        if (!may(contextOf(tools), PURCHASING_CLAIMS_MANAGE, ncr)) throw new ForbiddenError("Opening the supplier claim needs the right to keep supplier claims at the NCR's site.", 'Per aprire la contestazione al fornitore serve il permesso di tenere le contestazioni nello stabilimento della NC.')
+        if (!ncr.supplierId) refuse([{ path: 'claim', ...inWords('The NCR names no supplier: name it first.', 'La NC non indica un fornitore: prima indicalo.') }], 'No supplier.', 'Nessun fornitore.')
+        if (!ncr.lotId) refuse([{ path: 'claim', ...inWords('The NCR names no lot: name the lot whose goods go back first.', 'La NC non indica un lotto: prima indica il lotto della merce che torna indietro.') }], 'No lot.', 'Nessun lotto.')
         const internalNote = `NCR ${ncr.number}: ${ncr.title}`.slice(0, 1000)
         const resolved = await resolveClaim(tools, { kind: body.claim.kind, partyId: ncr.supplierId!, siteId: ncr.siteId, reasonCode: body.claim.reasonCode, reasonNote: body.claim.reasonNote ?? null, remedy: body.claim.remedy, internalNote, from: { lotId: ncr.lotId!, ...(body.claim.hideIds ? { hideIds: body.claim.hideIds } : {}) } }, 'LOT')
         const created = await createClaimInCommand(tools, resolved, { internalNote })
         followUp = { type: 'SupplierClaim', id: created.id, moveIds: [] }
       } else {
         const how = followUpKind === 'REWORK_ORDER' ? 'create the rework order (Create rework order) or name the one opened for this NCR' : followUpKind === 'REPAIR_ORDER' ? 'name its repair' : 'name the supplier claim, or open one now'
-        refuse([{ path: 'followUp', message: `${code.code} is carried out with its follow-up record: ${how}.` }], 'The follow-up record is missing.')
+        refuse([{ path: 'followUp', ...inWords(`${code.code} is carried out with its follow-up record: ${how}.`, `${code.code} si esegue con il suo documento: indicalo o crealo da qui.`) }], 'The follow-up record is missing.', 'Manca il documento che segue.')
       }
     }
 
     // The stock move: the code's, posted now; or (ADJUSTMENT with a supplier claim) the claim's goods that went back.
     let stockMoveIds: string[] = []
-    if (move === null && body.stock) refuse([{ path: 'stock', message: `${code.code} moves no stock.` }], `${words} moves no stock.`)
+    if (move === null && body.stock) refuse([{ path: 'stock', ...inWords(`${code.code} moves no stock.`, `${code.code} non sposta merce.`) }], `${words} moves no stock.`)
     if (move !== null) {
       const permission = MOVE_PERMISSIONS[move]
       if (body.stock) {
-        if (!may(contextOf(tools), permission, ncr)) throw new ForbiddenError("This stock move needs a right your role does not hold at the NCR's site.")
+        if (!may(contextOf(tools), permission, ncr)) throw new ForbiddenError("This stock move needs a right your role does not hold at the NCR's site.", 'Per questo movimento di magazzino serve un permesso che il tuo ruolo non ha nello stabilimento della NC.')
         const posted = await postDispositionInCommand(tools, {
           dispositionCodeId: code.id,
           siteId: ncr.siteId,
@@ -309,14 +313,14 @@ export async function carryOut(caller: CommandCaller, ncrId: string, decisionId:
         if (posted.moves.every((entry) => units.get(entry.itemId) === ncr.uom)) {
           const total = posted.moves.reduce((sum, entry) => sum.plus(entry.baseQuantity), ZERO)
           if (!total.eq(decision.quantity.toString())) {
-            throw new ValidationError(`The moves take ${withUnit(total.toFixed(4), ncr.uom, 'en')}; the decision is ${withUnit(decision.quantity.toFixed(4), ncr.uom, 'en')}: move exactly that, or change the decision first.`, [{ path: 'body/stock/lines', message: `${total.toFixed(4)} of ${withUnit(decision.quantity.toFixed(4), ncr.uom, 'en')}.` }])
+            throw new ValidationError(`The moves take ${withUnit(total.toFixed(4), ncr.uom, 'en')}; the decision is ${withUnit(decision.quantity.toFixed(4), ncr.uom, 'en')}: move exactly that, or change the decision first.`, [{ path: 'body/stock/lines', ...inWords(`${total.toFixed(4)} of ${withUnit(decision.quantity.toFixed(4), ncr.uom, 'en')}.`, `${total.toFixed(4)} di ${withUnit(decision.quantity.toFixed(4), ncr.uom, 'it')}.`) }], `I movimenti prendono ${withUnit(total.toFixed(4), ncr.uom, 'it')}; la decisione è di ${withUnit(decision.quantity.toFixed(4), ncr.uom, 'it')}: sposta esattamente quella quantità, o prima cambia la decisione.`)
           }
         }
       } else if (followUp && followUp.moveIds.length > 0 && move === 'ADJUSTMENT') {
         const moves = await tx.stockMove.findMany({ where: { id: { in: followUp.moveIds } }, select: { id: true, reason: true }, orderBy: { id: 'asc' } })
         stockMoveIds = moves.filter((entry) => entry.reason === 'ADJUSTMENT').map((entry) => entry.id)
       }
-      if (stockMoveIds.length === 0) refuse([{ path: 'stock', message: `${code.code} posts a ${move} move: name what moves${move === 'ADJUSTMENT' && followUpKind === 'SUPPLIER_CLAIM' ? ', or name the claim whose goods went back' : ''}.` }], 'The stock move is missing.')
+      if (stockMoveIds.length === 0) refuse([{ path: 'stock', ...inWords(`${code.code} posts a ${move} move: name what moves${move === 'ADJUSTMENT' && followUpKind === 'SUPPLIER_CLAIM' ? ', or name the claim whose goods went back' : ''}.`, `${code.code} muove il magazzino: indica che cosa si sposta${move === 'ADJUSTMENT' && followUpKind === 'SUPPLIER_CLAIM' ? ', oppure la contestazione con cui la merce è tornata indietro' : ''}.`) }], 'The stock move is missing.', 'Manca il movimento di magazzino.')
     }
 
     const after = await tx.ncrDispositionLine.update({
@@ -363,16 +367,16 @@ export interface ReworkBody {
 export async function reworkFromDecision(caller: CommandCaller, ncrId: string, decisionId: string, body: ReworkBody, idempotencyKey?: string) {
   const { context, row } = await visibleNcr(caller, ncrId, QUALITY_NCR_MANAGE)
   assertOpen(row)
-  if (!may(context, PRODUCTION_REWORK, row)) throw new ForbiddenError("A rework order needs the right to send garments to rework at the NCR's site.")
+  if (!may(context, PRODUCTION_REWORK, row)) throw new ForbiddenError("A rework order needs the right to send garments to rework at the NCR's site.", 'Per un ordine di rilavorazione serve il permesso di mandare capi in rilavorazione nello stabilimento della NC.')
   const decision = await caller.withClient((client) => client.ncrDispositionLine.findUnique({ where: { id: decisionId }, select: DECISION_COLUMNS }))
   if (!decision || decision.ncrId !== ncrId) throw new NotFoundError('Decision not found.')
   if (decision.version !== body.version) throw new StaleVersionError('NcrDispositionLine', decisionId, decision.version, body.version)
   const code = await caller.withClient((client) => client.dispositionCode.findUnique({ where: { id: decision.dispositionCodeId }, select: CODE_COLUMNS }))
-  if (!code || code.followUp !== 'REWORK_ORDER') throw new ConflictError(`${code?.code ?? 'This disposition'} opens no rework order.`)
+  if (!code || code.followUp !== 'REWORK_ORDER') throw new ConflictError(`${code?.code ?? 'This disposition'} opens no rework order.`, `${code?.code ?? 'Questa destinazione'} non apre un ordine di rilavorazione.`)
   const problem = carryOutProblem({ stage: row.stage as NcrStage, approvalRequired: decision.approvalRequired, approved: decision.approvedAt !== null, done: decision.doneAt !== null })
-  if (problem) throw new ConflictError(problem)
-  if (!row.workOrderId) refuse([{ path: 'workOrderId', message: 'The NCR names no work order: name it on the NCR first.' }], 'No work order.')
-  if (row.uom !== 'PCS' || !decision.quantity.isInteger()) refuse([{ path: 'quantity', message: 'A rework order sends back whole garments: the decision is in pieces.' }], 'Not whole garments.')
+  if (problem) throw new ConflictError(problem, carryOutIt(decision))
+  if (!row.workOrderId) refuse([{ path: 'workOrderId', ...inWords('The NCR names no work order: name it on the NCR first.', 'La NC non indica un ordine di lavoro: prima indicalo sulla NC.') }], 'No work order.', 'Nessun ordine di lavoro.')
+  if (row.uom !== 'PCS' || !decision.quantity.isInteger()) refuse([{ path: 'quantity', ...inWords('A rework order sends back whole garments: the decision is in pieces.', 'Un ordine di rilavorazione rimanda capi interi: la decisione deve essere in pezzi.') }], 'Not whole garments.', 'Non sono capi interi.')
   // The cell: named, else the NCR's colourway and size on the work order, else its only cell.
   let workOrderSizeId = body.workOrderSizeId
   if (!workOrderSizeId) {
@@ -380,9 +384,9 @@ export async function reworkFromDecision(caller: CommandCaller, ncrId: string, d
     const matching = cells.filter((cell) => (!row.colourwayId || cell.colourwayId === row.colourwayId) && (!row.size || cell.size === row.size))
     workOrderSizeId = matching.length === 1 ? matching[0]!.id : cells.length === 1 ? cells[0]!.id : undefined
   }
-  if (!workOrderSizeId && !body.bundleId) refuse([{ path: 'workOrderSizeId', message: 'Name the cell (colourway and size) of the garments, or their bundle.' }], 'Name the cell.')
+  if (!workOrderSizeId && !body.bundleId) refuse([{ path: 'workOrderSizeId', ...inWords('Name the cell (colourway and size) of the garments, or their bundle.', 'Indica il colore e la taglia dei capi, oppure il loro cesto.') }], 'Name the cell.', 'Indica colore e taglia.')
   const reasonCode = body.reasonCode ?? (await caller.withClient((client) => readReworkReasons(client)))[0]?.code
-  if (!reasonCode) refuse([{ path: 'reasonCode', message: 'No active rework reason: add one in Floor rules & codes.' }], 'No rework reason.')
+  if (!reasonCode) refuse([{ path: 'reasonCode', ...inWords('No active rework reason: add one in Floor rules & codes.', 'Nessun motivo di rilavorazione attivo: aggiungine uno in Regole e codici di reparto.') }], 'No rework reason.', 'Nessun motivo di rilavorazione.')
   const opened = await openRework(
     caller,
     {

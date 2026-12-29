@@ -88,7 +88,7 @@ export const CONCESSION_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>({
       where: { id: request.recordId, status: 'ASKED', approvalRequestId: null },
       data: { approvalRequestId: request.id, version: { increment: 1 }, updatedAt: tools.now },
     })
-    if (count !== 1) throw new InvalidStateError('This concession is answered or asked already.')
+    if (count !== 1) throw new InvalidStateError('This concession is answered or asked already.', 'Questa deroga è già chiesta o ha già una risposta.')
   },
   // The customer's own session: the concession answered as the request was (the request is written first).
   async onAnswered(tools: CommandTools, request) {
@@ -96,7 +96,7 @@ export const CONCESSION_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>({
       where: { id: request.recordId, status: 'ASKED', approvalRequestId: request.id },
       data: { status: request.status === 'REFUSED' ? 'REFUSED' : 'ACCEPTED', answer: request.answer, answeredAt: request.answeredAt, answeredBy: request.typedName, version: { increment: 1 }, updatedAt: tools.now },
     })
-    if (count !== 1) throw new InvalidStateError('This concession was answered already.')
+    if (count !== 1) throw new InvalidStateError('This concession was answered already.', 'Questa deroga ha già una risposta.')
   },
   // The office's screens (the system): the NCR changed (its concessions), with its audit row.
   async settle(tools, request) {

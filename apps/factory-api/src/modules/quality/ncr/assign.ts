@@ -1,4 +1,4 @@
-import { ConflictError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { QUALITY_NCR_MANAGE, QUALITY_NCR_VIEW } from '@nexus/factory-domain/quality/ncr/permissions'
 import { NCR_BULK_LIMIT, type NcrStage } from '@nexus/factory-domain/quality/ncr/rules'
@@ -33,8 +33,8 @@ export interface AssignBody {
 export async function assignNcrs(caller: CommandCaller, body: AssignBody, idempotencyKey?: string) {
   const context = officeOf(caller)
   const ids = body.ncrs.map((entry) => entry.id)
-  if (body.ncrs.length === 0 || body.ncrs.length > NCR_BULK_LIMIT) throw new ValidationError(`Pick 1 to ${NCR_BULK_LIMIT} NCRs.`, [{ path: 'body/ncrs', message: `1 to ${NCR_BULK_LIMIT} NCRs.` }])
-  if (new Set(ids).size !== ids.length) throw new ValidationError('Each NCR once.', [{ path: 'body/ncrs', message: 'Each NCR once.' }])
+  if (body.ncrs.length === 0 || body.ncrs.length > NCR_BULK_LIMIT) throw new ValidationError(`Pick 1 to ${NCR_BULK_LIMIT} NCRs.`, [{ path: 'body/ncrs', ...inWords(`1 to ${NCR_BULK_LIMIT} NCRs.`, `Da 1 a ${NCR_BULK_LIMIT} NC.`) }], `Scegli da 1 a ${NCR_BULK_LIMIT} NC.`)
+  if (new Set(ids).size !== ids.length) throw new ValidationError('Each NCR once.', [{ path: 'body/ncrs', ...inWords('Each NCR once.', 'Ogni NC una volta sola.') }])
   const answer = async (db: Reader, changed: string[]) => {
     const rows = await db.nonconformance.findMany({ where: { id: { in: ids } }, select: NCR_COLUMNS })
     const facts = await summaryFactsOf(db, rows, context)
@@ -56,7 +56,7 @@ export async function assignNcrs(caller: CommandCaller, body: AssignBody, idempo
     const { tx, now } = tools
     if (body.ownerId !== null && body.ownerId !== context.actorId) {
       const owner = isUuid(body.ownerId) ? await tx.user.findUnique({ where: { id: body.ownerId }, select: { status: true } }) : null
-      if (!owner || owner.status !== 'ACTIVE') throw new ValidationError('The owner is an active person of the office.', [{ path: 'body/ownerId', message: 'An active person of the office.' }])
+      if (!owner || owner.status !== 'ACTIVE') throw new ValidationError('The owner is an active person of the office.', [{ path: 'body/ownerId', ...inWords('An active person of the office.', 'Una persona attiva dell’ufficio.') }], 'Il responsabile è una persona attiva dell’ufficio.')
     }
     // Locks in id order (two bulk assigns of overlapping NCRs take turns, never deadlock).
     const order = [...ids].sort()
@@ -70,12 +70,12 @@ export async function assignNcrs(caller: CommandCaller, body: AssignBody, idempo
     body.ncrs.forEach((entry, index) => {
       const row = rows.get(entry.id)
       const lock = locked.get(entry.id)
-      if (!row || !lock || !may(context, QUALITY_NCR_VIEW, row)) return void problems.push({ path: `ncrs/${index}/NOT_FOUND`, message: 'NCR not found.' })
+      if (!row || !lock || !may(context, QUALITY_NCR_VIEW, row)) return void problems.push({ path: `ncrs/${index}/NOT_FOUND`, ...inWords('NCR not found.', 'Non conformità non trovata.') })
       const label = row.number
-      if (!may(context, QUALITY_NCR_MANAGE, row)) return void problems.push({ path: `ncrs/${index}/NO_RIGHT`, message: `${label}: assigning an owner needs the right to follow up NCRs at its site.` })
+      if (!may(context, QUALITY_NCR_MANAGE, row)) return void problems.push({ path: `ncrs/${index}/NO_RIGHT`, ...inWords(`${label}: assigning an owner needs the right to follow up NCRs at its site.`, `${label}: per assegnare un responsabile serve il permesso di seguire le NC del suo stabilimento.`) })
       const frozen = frozenWords(lock.stage)
       if (frozen) return void problems.push({ path: `ncrs/${index}/CLOSED`, message: `${label}: ${frozen}` })
-      if (lock.version !== entry.version) problems.push({ path: `ncrs/${index}/STALE`, message: `${label} changed since it was read: read the list again.` })
+      if (lock.version !== entry.version) problems.push({ path: `ncrs/${index}/STALE`, ...inWords(`${label} changed since it was read: read the list again.`, `${label} è cambiata da quando l’hai letta: ricarica l’elenco.`) })
     })
     if (problems.length > 0) throw new AssignRefusedError(problems, body.ncrs.length)
     const changed: string[] = []
@@ -88,7 +88,7 @@ export async function assignNcrs(caller: CommandCaller, body: AssignBody, idempo
       changed.push(id)
     }
     // Read as changed before the command, unchanged now: another person gave them this owner meanwhile.
-    if (changed.length === 0) throw new ConflictError('These NCRs changed while you assigned them: read them again.')
+    if (changed.length === 0) throw new ConflictError('These NCRs changed while you assigned them: read them again.', 'Queste NC sono cambiate mentre le assegnavi: ricaricale.')
     return answer(tx, changed)
   })
   return result

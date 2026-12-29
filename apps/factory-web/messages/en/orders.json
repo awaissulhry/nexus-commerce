@@ -1153,7 +1153,7 @@
     "requestedDate": "The requested date is today or later.",
     "customerRef": "The customer's order number is too long.",
     "deposit": "The deposit is above 0 and at most 100 percent, or none.",
-    "number": "The company has no number series for orders: an administrator adds one under Numbering.",
+    "number": "The numbers for orders are closed at the company: an administrator adds a new series under Numbering.",
     "terms": "The payment terms are not in force.",
     "text": "A text is too long.",
     "other": "Something is not accepted: check the order.",

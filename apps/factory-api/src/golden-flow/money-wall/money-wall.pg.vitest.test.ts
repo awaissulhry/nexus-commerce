@@ -536,7 +536,7 @@ describe('B-CP-022 the money wall: every persona, every surface, as Sales worker
   })
 
   it('M06 attach to a mail, an office note or a portal reply: "File not found." for a person without prices (nothing queued); a link of it is refused in words; the Owner’s go', async () => {
-    const NOT_FOUND = { path: 'body/attachments/0', message: WORDS.fileNotFound }
+    const NOT_FOUND = expect.objectContaining({ path: 'body/attachments/0', message: WORDS.fileNotFound })
     const outbound = async () => (await admin<{ n: number }>(w, 'SELECT count(*)::int AS n FROM "EmailOutbound" WHERE "tenantId" = $1', [w.tenant.id]))[0]!.n
     for (const who of salesAndManager()) {
       const before = await outbound()

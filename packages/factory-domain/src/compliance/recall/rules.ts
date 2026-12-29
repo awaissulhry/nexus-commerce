@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { businessDate, type BusinessDate } from '../../core/time'
 
 /**
@@ -128,12 +128,12 @@ export function cleanCodes(values: readonly string[] | null | undefined): string
 /** Text per language (`{ "it": "…", "en": "…" }`): each key a language tag, each text 1 to `longest` characters. */
 export function wordsProblems(words: Readonly<Record<string, string>> | null | undefined, longest: number, path: string, lines = true): Issue[] {
   const entries = Object.entries(words ?? {})
-  if (entries.length === 0) return [{ path, message: 'Write the words in at least one language.' }]
-  if (entries.length > RECALL_LIMITS.languages) return [{ path, message: `At most ${RECALL_LIMITS.languages} languages.` }]
+  if (entries.length === 0) return [{ path, ...inWords('Write the words in at least one language.', 'Scrivi le parole in almeno una lingua.') }]
+  if (entries.length > RECALL_LIMITS.languages) return [{ path, ...inWords(`At most ${RECALL_LIMITS.languages} languages.`, `Al massimo ${RECALL_LIMITS.languages} lingue.`) }]
   const problems: Issue[] = []
   for (const [language, text] of entries) {
-    if (!LANGUAGE_TAG.test(language)) problems.push({ path: `${path}/${language}`, message: 'Name the language by its code ("it", "en").' })
-    else if (blank(text) || text.length > longest || hasControl(text, lines)) problems.push({ path: `${path}/${language}`, message: `1 to ${longest} characters.` })
+    if (!LANGUAGE_TAG.test(language)) problems.push({ path: `${path}/${language}`, ...inWords('Name the language by its code ("it", "en").', 'Indica la lingua con il suo codice ("it", "en").') })
+    else if (blank(text) || text.length > longest || hasControl(text, lines)) problems.push({ path: `${path}/${language}`, ...inWords(`1 to ${longest} characters.`, `Da 1 a ${longest} caratteri.`) })
   }
   return problems
 }
@@ -149,12 +149,12 @@ export type PublicNotice = Readonly<Record<string, PublicNoticeWords>>
 
 export function publicNoticeProblems(notice: PublicNotice | null | undefined, path: string): Issue[] {
   const entries = Object.entries(notice ?? {})
-  if (entries.length === 0) return [{ path, message: 'Write the notice in at least one language.' }]
-  if (entries.length > RECALL_LIMITS.languages) return [{ path, message: `At most ${RECALL_LIMITS.languages} languages.` }]
+  if (entries.length === 0) return [{ path, ...inWords('Write the notice in at least one language.', 'Scrivi l’avviso in almeno una lingua.') }]
+  if (entries.length > RECALL_LIMITS.languages) return [{ path, ...inWords(`At most ${RECALL_LIMITS.languages} languages.`, `Al massimo ${RECALL_LIMITS.languages} lingue.`) }]
   const problems: Issue[] = []
   for (const [language, words] of entries) {
     if (!LANGUAGE_TAG.test(language)) {
-      problems.push({ path: `${path}/${language}`, message: 'Name the language by its code ("it", "en").' })
+      problems.push({ path: `${path}/${language}`, ...inWords('Name the language by its code ("it", "en").', 'Indica la lingua con il suo codice ("it", "en").') })
       continue
     }
     const fields: readonly (readonly [keyof PublicNoticeWords, number, boolean])[] = [
@@ -166,7 +166,7 @@ export function publicNoticeProblems(notice: PublicNotice | null | undefined, pa
     for (const [field, longest, lines] of fields) {
       const text = words[field]
       if (typeof text !== 'string' || blank(text) || text.length > longest || hasControl(text, lines)) {
-        problems.push({ path: `${path}/${language}/${field}`, message: field === 'title' ? `One line of 1 to ${longest} characters.` : `1 to ${longest} characters.` })
+        problems.push({ path: `${path}/${language}/${field}`, ...inWords(field === 'title' ? `One line of 1 to ${longest} characters.` : `1 to ${longest} characters.`, field === 'title' ? `Una riga da 1 a ${longest} caratteri.` : `Da 1 a ${longest} caratteri.`) })
       }
     }
   }
@@ -199,18 +199,18 @@ export const scopeNamesSomething = (scope: RecallScope): boolean =>
 /** The scope as written: something named, each list within its limit, each code one line of 1 to 100 characters. */
 export function scopeProblems(scope: RecallScope, path = 'body'): Issue[] {
   const problems: Issue[] = []
-  if (!scopeNamesSomething(scope)) problems.push({ path: `${path}/batchNumbers`, message: 'Call back the whole style, or name what is called back: batches, serials, work orders or shipments.' })
+  if (!scopeNamesSomething(scope)) problems.push({ path: `${path}/batchNumbers`, ...inWords('Call back the whole style, or name what is called back: batches, serials, work orders or shipments.', 'Richiama tutto il modello, o indica che cosa: lotti, matricole, ordini di lavoro o spedizioni.') })
   for (const [field, limit] of [
     ['batchNumbers', RECALL_LIMITS.batchNumbers],
     ['serials', RECALL_LIMITS.serials],
     ['workOrderIds', RECALL_LIMITS.workOrderIds],
     ['shipmentIds', RECALL_LIMITS.shipmentIds],
   ] as const) {
-    if (scope[field].length > limit) problems.push({ path: `${path}/${field}`, message: `At most ${limit}.` })
+    if (scope[field].length > limit) problems.push({ path: `${path}/${field}`, ...inWords(`At most ${limit}.`, `Al massimo ${limit}.`) })
   }
   for (const field of ['batchNumbers', 'serials'] as const) {
     scope[field].forEach((code, index) => {
-      if (code.length > RECALL_LIMITS.code || hasControl(code, false)) problems.push({ path: `${path}/${field}/${index}`, message: `One line of 1 to ${RECALL_LIMITS.code} characters.` })
+      if (code.length > RECALL_LIMITS.code || hasControl(code, false)) problems.push({ path: `${path}/${field}/${index}`, ...inWords(`One line of 1 to ${RECALL_LIMITS.code} characters.`, `Una riga da 1 a ${RECALL_LIMITS.code} caratteri.`) })
     })
   }
   return problems
@@ -252,10 +252,10 @@ export function stillOutOf(counts: ProgressCounts): number | null {
 export function progressProblems(counts: ProgressCounts, path = 'body'): Issue[] {
   const problems: Issue[] = []
   for (const field of ['unitsSent', 'unitsReturned', 'unitsRepaired', 'unitsDestroyed'] as const) {
-    if (!Number.isSafeInteger(counts[field]) || counts[field] < 0) problems.push({ path: `${path}/${field}`, message: 'A whole number, 0 or more.' })
+    if (!Number.isSafeInteger(counts[field]) || counts[field] < 0) problems.push({ path: `${path}/${field}`, ...inWords('A whole number, 0 or more.', 'Un numero intero, da 0 in su.') })
   }
   if (problems.length === 0 && stillOutOf(counts) === null) {
-    problems.push({ path: `${path}/unitsReturned`, message: `Returned, repaired and destroyed are more than the ${counts.unitsSent} sent.` })
+    problems.push({ path: `${path}/unitsReturned`, ...inWords(`Returned, repaired and destroyed are more than the ${counts.unitsSent} sent.`, `Resi, riparati e distrutti insieme sono più dei ${counts.unitsSent} mandati.`) })
   }
   return problems
 }
@@ -331,21 +331,21 @@ export interface DistributorDraft {
 export function distributorDraftProblems(draft: DistributorDraft, path = 'body'): Issue[] {
   const problems: Issue[] = []
   if (draft.channel === 'EMAIL' && (draft.contact === null || draft.contact.length > 320 || !EMAIL_SHAPE.test(draft.contact))) {
-    problems.push({ path: `${path}/contact`, message: 'An e-mail notice goes to an e-mail address.' })
+    problems.push({ path: `${path}/contact`, ...inWords('An e-mail notice goes to an e-mail address.', 'Un avviso per e-mail va a un indirizzo e-mail.') })
   }
-  if (draft.channel === 'PHONE' && (draft.contact === null || !PHONE_SHAPE.test(draft.contact))) problems.push({ path: `${path}/contact`, message: 'A call goes to a phone number.' })
+  if (draft.channel === 'PHONE' && (draft.contact === null || !PHONE_SHAPE.test(draft.contact))) problems.push({ path: `${path}/contact`, ...inWords('A call goes to a phone number.', 'Una telefonata va a un numero di telefono.') })
   if (draft.channel === 'PORTAL' && draft.contact !== null && (draft.contact.length > RECALL_LIMITS.contactLine || hasControl(draft.contact, false))) {
-    problems.push({ path: `${path}/contact`, message: `One line of up to ${RECALL_LIMITS.contactLine} characters.` })
+    problems.push({ path: `${path}/contact`, ...inWords(`One line of up to ${RECALL_LIMITS.contactLine} characters.`, `Una riga di al massimo ${RECALL_LIMITS.contactLine} caratteri.`) })
   }
   if (draft.contactName !== null && (blank(draft.contactName) || draft.contactName.length > RECALL_LIMITS.contactName || hasControl(draft.contactName, false))) {
-    problems.push({ path: `${path}/contactName`, message: `One line of up to ${RECALL_LIMITS.contactName} characters.` })
+    problems.push({ path: `${path}/contactName`, ...inWords(`One line of up to ${RECALL_LIMITS.contactName} characters.`, `Una riga di al massimo ${RECALL_LIMITS.contactName} caratteri.`) })
   }
-  if (!LANGUAGE_CODE.test(draft.language)) problems.push({ path: `${path}/language`, message: 'Name the language by its code ("it", "en").' })
-  if (draft.channel === 'EMAIL' && blank(draft.subject)) problems.push({ path: `${path}/subject`, message: 'An e-mail has a subject.' })
+  if (!LANGUAGE_CODE.test(draft.language)) problems.push({ path: `${path}/language`, ...inWords('Name the language by its code ("it", "en").', 'Indica la lingua con il suo codice ("it", "en").') })
+  if (draft.channel === 'EMAIL' && blank(draft.subject)) problems.push({ path: `${path}/subject`, ...inWords('An e-mail has a subject.', 'Un’e-mail ha un oggetto.') })
   if (draft.subject !== null && (blank(draft.subject) || draft.subject.length > RECALL_LIMITS.subject || hasControl(draft.subject, false))) {
-    problems.push({ path: `${path}/subject`, message: `One line of 1 to ${RECALL_LIMITS.subject} characters.` })
+    problems.push({ path: `${path}/subject`, ...inWords(`One line of 1 to ${RECALL_LIMITS.subject} characters.`, `Una riga da 1 a ${RECALL_LIMITS.subject} caratteri.`) })
   }
-  if (blank(draft.message) || draft.message.length > RECALL_LIMITS.message) problems.push({ path: `${path}/message`, message: `1 to ${RECALL_LIMITS.message} characters.` })
+  if (blank(draft.message) || draft.message.length > RECALL_LIMITS.message) problems.push({ path: `${path}/message`, ...inWords(`1 to ${RECALL_LIMITS.message} characters.`, `Da 1 a ${RECALL_LIMITS.message} caratteri.`) })
   return problems
 }
 
@@ -367,19 +367,19 @@ export function requestDue(request: { readonly status: RequestStatus; readonly d
 /** The facts of a request as logged or corrected: the due day on or after the day it came, the time it came not in the future. */
 export function requestProblems(request: { readonly receivedAt: Date; readonly dueOn: BusinessDate; readonly batchNumbers: readonly string[]; readonly styleId: string | null }, now: Date, /** The clock of its company. */ zone?: string): Issue[] {
   const problems: Issue[] = []
-  if (request.receivedAt.getTime() > now.getTime() + 5 * 60_000) problems.push({ path: 'body/receivedAt', message: 'The request came at a time in the future.' })
-  if (request.dueOn < businessDate(request.receivedAt, zone)) problems.push({ path: 'body/dueOn', message: `The due day is on or after the day the request came (${businessDate(request.receivedAt, zone)}).` })
-  if (request.batchNumbers.length > 0 && request.styleId === null) problems.push({ path: 'body/batchNumbers', message: 'Name the style the batches are of.' })
+  if (request.receivedAt.getTime() > now.getTime() + 5 * 60_000) problems.push({ path: 'body/receivedAt', ...inWords('The request came at a time in the future.', 'La richiesta è arrivata in un momento che deve ancora venire.') })
+  if (request.dueOn < businessDate(request.receivedAt, zone)) problems.push({ path: 'body/dueOn', ...inWords(`The due day is on or after the day the request came (${businessDate(request.receivedAt, zone)}).`, `La scadenza è il giorno della richiesta o dopo (${businessDate(request.receivedAt, zone)}).`) })
+  if (request.batchNumbers.length > 0 && request.styleId === null) problems.push({ path: 'body/batchNumbers', ...inWords('Name the style the batches are of.', 'Indica di quale modello sono i lotti.') })
   request.batchNumbers.forEach((code, index) => {
-    if (code.length > RECALL_LIMITS.code) problems.push({ path: `body/batchNumbers/${index}`, message: `One line of 1 to ${RECALL_LIMITS.code} characters.` })
+    if (code.length > RECALL_LIMITS.code) problems.push({ path: `body/batchNumbers/${index}`, ...inWords(`One line of 1 to ${RECALL_LIMITS.code} characters.`, `Una riga da 1 a ${RECALL_LIMITS.code} caratteri.`) })
   })
   return problems
 }
 
 /** A date a duty was met on (sent, answered, told): not in the future (five minutes of clock allowed), not before a day. */
 export function metOnProblems(at: Date, notBefore: Date, now: Date, path: string, /** The clock of its company. */ zone?: string): Issue[] {
-  if (at.getTime() > now.getTime() + 5 * 60_000) return [{ path, message: 'This time is in the future.' }]
-  if (businessDate(at, zone) < businessDate(notBefore, zone)) return [{ path, message: `This is before ${businessDate(notBefore, zone)}.` }]
+  if (at.getTime() > now.getTime() + 5 * 60_000) return [{ path, ...inWords('This time is in the future.', 'Questo momento è nel futuro.') }]
+  if (businessDate(at, zone) < businessDate(notBefore, zone)) return [{ path, ...inWords(`This is before ${businessDate(notBefore, zone)}.`, `È prima del ${businessDate(notBefore, zone)}.`) }]
   return []
 }
 
@@ -387,9 +387,9 @@ export function metOnProblems(at: Date, notBefore: Date, now: Date, path: string
 
 /** What closing the step of an authority notice asks: RISK only when the entry's risk is decided YES. */
 export function noticeSendProblems(notice: { readonly status: NoticeStatus; readonly decision: NoticeDecision }, entry: { readonly status: string; readonly risk: string }): Issue[] {
-  if (notice.status !== 'DRAFT') return [{ path: 'problem/NOT_DRAFT', message: notice.status === 'SENT' ? 'This notice was sent already.' : 'This notice was cancelled; draft a new one.' }]
-  if (entry.status !== 'OPEN') return [{ path: 'problem/ENTRY_CLOSED', message: 'The register entry is closed: a notice is sent while it is open.' }]
-  if (notice.decision === 'RISK' && entry.risk !== 'YES') return [{ path: 'problem/RISK_NOT_DECIDED', message: 'A notice of a risk is sent once the register entry says the PPE may present a risk (risk YES).' }]
+  if (notice.status !== 'DRAFT') return [{ path: 'problem/NOT_DRAFT', ...inWords(notice.status === 'SENT' ? 'This notice was sent already.' : 'This notice was cancelled; draft a new one.', notice.status === 'SENT' ? 'Questo avviso è già stato mandato.' : 'Questo avviso è annullato: preparane uno nuovo.') }]
+  if (entry.status !== 'OPEN') return [{ path: 'problem/ENTRY_CLOSED', ...inWords('The register entry is closed: a notice is sent while it is open.', 'La voce del registro è chiusa: un avviso si manda finché è aperta.') }]
+  if (notice.decision === 'RISK' && entry.risk !== 'YES') return [{ path: 'problem/RISK_NOT_DECIDED', ...inWords('A notice of a risk is sent once the register entry says the PPE may present a risk (risk YES).', 'L’avviso di un rischio si manda dopo che la voce dice che il DPI può presentare un rischio.') }]
   return []
 }
 

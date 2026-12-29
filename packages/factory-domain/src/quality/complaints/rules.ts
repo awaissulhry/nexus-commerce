@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 
 /**
@@ -245,15 +245,15 @@ export interface ComplaintFacts {
 export function factProblems(facts: ComplaintFacts, now: Date, full: boolean): Issue[] {
   const problems: Issue[] = []
   const words = (facts.description ?? '').trim()
-  if (full && words === '') problems.push({ path: 'body/description', message: "What happened, in the customer's words." })
-  if (facts.description !== undefined && !full && facts.description !== null && words === '') problems.push({ path: 'body/description', message: "The customer's words stay on the complaint: change them, do not empty them." })
-  if (tooLong(facts.description, COMPLAINT_LIMITS.description)) problems.push({ path: 'body/description', message: `At most ${COMPLAINT_LIMITS.description} characters.` })
-  if (tooLong(facts.customerRef, COMPLAINT_LIMITS.customerRef)) problems.push({ path: 'body/customerRef', message: `At most ${COMPLAINT_LIMITS.customerRef} characters.` })
-  if (tooLong(facts.size, COMPLAINT_LIMITS.size)) problems.push({ path: 'body/size', message: `At most ${COMPLAINT_LIMITS.size} characters.` })
-  if (tooLong(facts.serial, COMPLAINT_LIMITS.serial)) problems.push({ path: 'body/serial', message: `At most ${COMPLAINT_LIMITS.serial} characters.` })
-  if (tooLong(facts.batchNumber, COMPLAINT_LIMITS.batchNumber)) problems.push({ path: 'body/batchNumber', message: `At most ${COMPLAINT_LIMITS.batchNumber} characters.` })
-  if (tooLong(facts.internalNote, COMPLAINT_LIMITS.internalNote)) problems.push({ path: 'body/internalNote', message: `At most ${COMPLAINT_LIMITS.internalNote} characters.` })
-  if (facts.receivedAt && facts.receivedAt.getTime() > now.getTime() + GRACE_MS) problems.push({ path: 'body/receivedAt', message: 'The complaint came in now or earlier.' })
+  if (full && words === '') problems.push({ path: 'body/description', ...inWords("What happened, in the customer's words.", 'Che cosa è successo, con le parole del cliente.') })
+  if (facts.description !== undefined && !full && facts.description !== null && words === '') problems.push({ path: 'body/description', ...inWords("The customer's words stay on the complaint: change them, do not empty them.", 'Le parole del cliente restano sul reclamo: cambiale, ma non svuotarle.') })
+  if (tooLong(facts.description, COMPLAINT_LIMITS.description)) problems.push({ path: 'body/description', ...inWords(`At most ${COMPLAINT_LIMITS.description} characters.`, `Al massimo ${COMPLAINT_LIMITS.description} caratteri.`) })
+  if (tooLong(facts.customerRef, COMPLAINT_LIMITS.customerRef)) problems.push({ path: 'body/customerRef', ...inWords(`At most ${COMPLAINT_LIMITS.customerRef} characters.`, `Al massimo ${COMPLAINT_LIMITS.customerRef} caratteri.`) })
+  if (tooLong(facts.size, COMPLAINT_LIMITS.size)) problems.push({ path: 'body/size', ...inWords(`At most ${COMPLAINT_LIMITS.size} characters.`, `Al massimo ${COMPLAINT_LIMITS.size} caratteri.`) })
+  if (tooLong(facts.serial, COMPLAINT_LIMITS.serial)) problems.push({ path: 'body/serial', ...inWords(`At most ${COMPLAINT_LIMITS.serial} characters.`, `Al massimo ${COMPLAINT_LIMITS.serial} caratteri.`) })
+  if (tooLong(facts.batchNumber, COMPLAINT_LIMITS.batchNumber)) problems.push({ path: 'body/batchNumber', ...inWords(`At most ${COMPLAINT_LIMITS.batchNumber} characters.`, `Al massimo ${COMPLAINT_LIMITS.batchNumber} caratteri.`) })
+  if (tooLong(facts.internalNote, COMPLAINT_LIMITS.internalNote)) problems.push({ path: 'body/internalNote', ...inWords(`At most ${COMPLAINT_LIMITS.internalNote} characters.`, `Al massimo ${COMPLAINT_LIMITS.internalNote} caratteri.`) })
+  if (facts.receivedAt && facts.receivedAt.getTime() > now.getTime() + GRACE_MS) problems.push({ path: 'body/receivedAt', ...inWords('The complaint came in now or earlier.', 'Il reclamo è arrivato adesso o prima.') })
   return problems
 }
 
@@ -267,15 +267,15 @@ export interface TriageInput {
 /** The triage as typed against the complaint: problems at body/<field>. `receivedOn` is the day it came in (Rome). */
 export function triageProblems(input: TriageInput, receivedOn: BusinessDate): Issue[] {
   const problems: Issue[] = []
-  if (input.answerDueOn < receivedOn) problems.push({ path: 'body/answerDueOn', message: `The answer is due on or after the day the complaint came in (${receivedOn}).` })
-  if (input.category === 'SAFETY' && !input.styleId) problems.push({ path: 'body/styleId', message: "A safety complaint goes to the PPE register, which keeps an entry per style: name the garment's style." })
+  if (input.answerDueOn < receivedOn) problems.push({ path: 'body/answerDueOn', ...inWords(`The answer is due on or after the day the complaint came in (${receivedOn}).`, `La risposta scade il giorno in cui è arrivato il reclamo o dopo (${receivedOn}).`) })
+  if (input.category === 'SAFETY' && !input.styleId) problems.push({ path: 'body/styleId', ...inWords("A safety complaint goes to the PPE register, which keeps an entry per style: name the garment's style.", 'Un reclamo di sicurezza va nel registro DPI, che ha una voce per modello: indica il modello del capo.') })
   return problems
 }
 
 export function closeReasonProblems(reason: string | null | undefined): Issue[] {
   const words = (reason ?? '').trim()
-  if (words === '') return [{ path: 'body/reason', message: 'Say why it closes (answered and accepted, a duplicate of another complaint, logged by mistake…).' }]
-  return words.length > COMPLAINT_LIMITS.closeReason ? [{ path: 'body/reason', message: `At most ${COMPLAINT_LIMITS.closeReason} characters.` }] : []
+  if (words === '') return [{ path: 'body/reason', ...inWords('Say why it closes (answered and accepted, a duplicate of another complaint, logged by mistake…).', 'Scrivi perché si chiude (risposto e accettato, doppione di un altro, registrato per sbaglio …).') }]
+  return words.length > COMPLAINT_LIMITS.closeReason ? [{ path: 'body/reason', ...inWords(`At most ${COMPLAINT_LIMITS.closeReason} characters.`, `Al massimo ${COMPLAINT_LIMITS.closeReason} caratteri.`) }] : []
 }
 
 // ---- the list ---------------------------------------------------------------------------------------------------------

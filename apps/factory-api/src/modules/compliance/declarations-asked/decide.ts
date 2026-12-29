@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { lineAnswer, OPEN, refuseProblem, WAITING, type DeclarationStatus, type LineAnswer } from '@nexus/factory-domain/compliance/declarations-asked/rules'
 import type { DeclarationKind } from '@nexus/factory-domain/compliance/substances/rules'
-import { ConflictError, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { SUPPLIER_DOCUMENTS_REVIEW } from '@nexus/factory-domain/purchasing/portal-profile/permissions'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
@@ -69,11 +69,11 @@ export async function remindRequest(caller: Caller, requestId: string, body: { r
 /** Inside a command: one reminder of a waiting request (the person's verb, or the request's own cadence). */
 export async function remindInCommand(tools: CommandTools, row: RequestRow, by: 'PERSON' | 'SCHEDULE'): Promise<void> {
   const status = row.status as DeclarationStatus
-  if (!WAITING.has(status)) throw new InvalidStateError(status === 'ANSWERED' ? `${row.number} is answered: decide it instead.` : `${row.number} is ${status.toLowerCase()}: nothing to remind.`)
+  if (!WAITING.has(status)) throw new InvalidStateError(status === 'ANSWERED' ? `${row.number} is answered: decide it instead.` : `${row.number} is ${status.toLowerCase()}: nothing to remind.`, status === 'ANSWERED' ? `${row.number} ha una risposta: decidi su quella.` : `${row.number} è finita: non c’è niente da ricordare.`)
   if (row.channel === 'PORTAL') {
     const task = row.partnerTaskId ? await taskById(tools.tx, row.partnerTaskId) : null
-    if (!task) throw new InvalidStateError(`${row.number} has no portal task to remind.`)
-    if (task.status !== 'OPEN') throw new InvalidStateError(task.status === 'DONE' ? `The supplier uploaded an answer to ${row.number}: record it (Answer) instead of reminding.` : `The portal task of ${row.number} was withdrawn.`)
+    if (!task) throw new InvalidStateError(`${row.number} has no portal task to remind.`, `${row.number} non ha un compito sul portale da ricordare.`)
+    if (task.status !== 'OPEN') throw new InvalidStateError(task.status === 'DONE' ? `The supplier uploaded an answer to ${row.number}: record it (Answer) instead of reminding.` : `The portal task of ${row.number} was withdrawn.`, task.status === 'DONE' ? `Il fornitore ha già mandato la risposta a ${row.number}: registrala.` : `Il compito sul portale di ${row.number} è stato ritirato.`)
     await markRemindedInCommand(tools, task)
   }
   // Each reminder later than the last (the database counts them one at a time).
@@ -112,10 +112,10 @@ export interface LineBody extends LineAnswer {
 /** The validity and the list version an answer states, checked (every problem at once). */
 async function answerFacts(tools: CommandTools, row: RequestRow, body: { readonly validTo?: string | null | undefined; readonly answeredListVersionId?: string | null | undefined }, answeredDay: BusinessDate, issues: Issue[]) {
   const validTo = body.validTo === undefined ? (row.validTo ? dayOf(row.validTo) : null) : body.validTo
-  if (validTo !== null && (!isBusinessDate(validTo) || validTo < answeredDay)) issues.push({ path: 'body/validTo', message: `A day (YYYY-MM-DD) not before the answer came (${answeredDay}), or none for no end.` })
+  if (validTo !== null && (!isBusinessDate(validTo) || validTo < answeredDay)) issues.push({ path: 'body/validTo', ...inWords(`A day (YYYY-MM-DD) not before the answer came (${answeredDay}), or none for no end.`, `Un giorno non prima della risposta (${answeredDay}), o niente se non ha fine.`) })
   let listVersionId = body.answeredListVersionId === undefined ? row.answeredListVersionId : body.answeredListVersionId
-  if (row.kind !== 'REACH_SVHC' && listVersionId) issues.push({ path: 'body/answeredListVersionId', message: 'Only an SVHC declaration states a Candidate List version.' })
-  if (row.kind === 'REACH_SVHC' && listVersionId && !(await tools.tx.svhcListVersion.findUnique({ where: { id: listVersionId }, select: { id: true } }))) issues.push({ path: 'body/answeredListVersionId', message: 'Not a Candidate List version.' })
+  if (row.kind !== 'REACH_SVHC' && listVersionId) issues.push({ path: 'body/answeredListVersionId', ...inWords('Only an SVHC declaration states a Candidate List version.', 'Solo una dichiarazione SVHC indica una versione dell’elenco.') })
+  if (row.kind === 'REACH_SVHC' && listVersionId && !(await tools.tx.svhcListVersion.findUnique({ where: { id: listVersionId }, select: { id: true } }))) issues.push({ path: 'body/answeredListVersionId', ...inWords('Not a Candidate List version.', 'Non è una versione dell’elenco SVHC.') })
   if (row.kind !== 'REACH_SVHC') listVersionId = null
   return { validTo, listVersionId }
 }
@@ -131,22 +131,22 @@ async function writeLines(tools: CommandTools, row: RequestRow, lines: readonly 
   lines.forEach((line, index) => {
     const at = `body/lines/${index}`
     const existing = line.lineId ? byId.get(line.lineId) : undefined
-    if (line.lineId && !existing) issues.push({ path: `${at}/lineId`, message: 'Not a line of this request.' })
+    if (line.lineId && !existing) issues.push({ path: `${at}/lineId`, ...inWords('Not a line of this request.', 'Non è una riga di questa richiesta.') })
     const material = existing ?? (line.itemId ? current.find((entry) => entry.itemId === line.itemId) : undefined)
-    if (!line.lineId && !material) issues.push({ path: `${at}/itemId`, message: 'A line of the request, or a material already on it (a second substance).' })
-    if (line.substanceId && !substances.has(line.substanceId)) issues.push({ path: `${at}/substanceId`, message: 'Not a substance of the list.' })
+    if (!line.lineId && !material) issues.push({ path: `${at}/itemId`, ...inWords('A line of the request, or a material already on it (a second substance).', 'Una riga della richiesta, o un materiale che c’è già (per una seconda sostanza).') })
+    if (line.substanceId && !substances.has(line.substanceId)) issues.push({ path: `${at}/substanceId`, ...inWords('Not a substance of the list.', 'Non è una sostanza dell’elenco.') })
     const checked = lineAnswer(line, row.kind as DeclarationKind, at)
     issues.push(...checked.problems)
     if (material) writes.push({ lineId: existing?.id ?? null, itemId: material.itemId, articleLabel: material.articleLabel, answer: checked.answer })
   })
   removeLineIds.forEach((id, index) => {
-    if (!byId.has(id)) issues.push({ path: `body/removeLineIds/${index}`, message: 'Not a line of this request.' })
+    if (!byId.has(id)) issues.push({ path: `body/removeLineIds/${index}`, ...inWords('Not a line of this request.', 'Non è una riga di questa richiesta.') })
   })
   const kept = current.filter((line) => !removeLineIds.includes(line.id))
   for (const itemId of new Set(current.map((line) => line.itemId))) {
-    if (!kept.some((line) => line.itemId === itemId) && !writes.some((write) => write.itemId === itemId && write.lineId === null)) issues.push({ path: 'body/removeLineIds', message: 'Every material asked about keeps a line.' })
+    if (!kept.some((line) => line.itemId === itemId) && !writes.some((write) => write.itemId === itemId && write.lineId === null)) issues.push({ path: 'body/removeLineIds', ...inWords('Every material asked about keeps a line.', 'Ogni materiale chiesto tiene la sua riga.') })
   }
-  if (issues.length > 0) throw new ValidationError('The answer per material is not valid.', issues)
+  if (issues.length > 0) throw new ValidationError('The answer per material is not valid.', issues, 'La risposta per materiale non è valida.')
   for (const id of removeLineIds) await tools.tx.supplierDeclarationLine.delete({ where: { id } })
   let seq = current.reduce((max, line) => Math.max(max, line.seq), 0)
   for (const write of writes) {
@@ -190,13 +190,13 @@ export async function answerRequest(caller: Caller, requestId: string, body: Ans
       async (tools) => {
         const row = await readRequest(tools.tx, actor, requestId)
         const status = row.status as DeclarationStatus
-        if (!WAITING.has(status)) throw new InvalidStateError(status === 'ANSWERED' ? `${row.number} is answered already: its answer never changes; refuse it and ask again.` : `${row.number} is ${status.toLowerCase()}: it takes no answer.`)
+        if (!WAITING.has(status)) throw new InvalidStateError(status === 'ANSWERED' ? `${row.number} is answered already: its answer never changes; refuse it and ask again.` : `${row.number} is ${status.toLowerCase()}: it takes no answer.`, status === 'ANSWERED' ? `${row.number} ha già una risposta, che non cambia: rifiutala e chiedi di nuovo.` : `${row.number} è finita: non prende risposte.`)
         const issues: Issue[] = []
         let uploadId: string | null = null
         let fileId: string | null = null
         let answeredAt = tools.now
         if (row.channel === 'PORTAL') {
-          if (body.fileId) issues.push({ path: 'body/fileId', message: "A request asked in the portal is answered by the supplier's upload (uploadId)." })
+          if (body.fileId) issues.push({ path: 'body/fileId', ...inWords("A request asked in the portal is answered by the supplier's upload (uploadId).", 'A una richiesta sul portale risponde il fornitore, caricando il documento.') })
           const upload = body.uploadId
             ? isUuid(body.uploadId)
               ? await tools.tx.supplierDocumentUpload.findUnique({ where: { id: body.uploadId }, select: { id: true, partyId: true, companyId: true, category: true, status: true, receivedAt: true } })
@@ -204,24 +204,24 @@ export async function answerRequest(caller: Caller, requestId: string, body: Ans
             : row.partnerTaskId
               ? await tools.tx.supplierDocumentUpload.findFirst({ where: { taskId: row.partnerTaskId, category: 'DECLARATION', status: { not: 'REFUSED' } }, orderBy: { createdAt: 'desc' }, select: { id: true, partyId: true, companyId: true, category: true, status: true, receivedAt: true } })
               : null
-          if (!upload) issues.push({ path: 'body/uploadId', message: body.uploadId ? 'Not an upload of this supplier.' : 'The supplier has not uploaded a declaration for this request yet: name its upload.' })
-          else if (upload.partyId !== row.partyId || upload.companyId !== row.companyId) issues.push({ path: 'body/uploadId', message: 'An upload of this supplier in the portal of the company that asks.' })
-          else if (upload.category !== 'DECLARATION') issues.push({ path: 'body/uploadId', message: `The supplier sent it as a ${upload.category.toLowerCase().replace('_', ' ')}: only a declaration answers.` })
-          else if (upload.status === 'REFUSED') issues.push({ path: 'body/uploadId', message: 'That upload was refused.' })
+          if (!upload) issues.push({ path: 'body/uploadId', ...inWords(body.uploadId ? 'Not an upload of this supplier.' : 'The supplier has not uploaded a declaration for this request yet: name its upload.', body.uploadId ? 'Non è un documento di questo fornitore.' : 'Il fornitore non ha ancora caricato una dichiarazione per questa richiesta.') })
+          else if (upload.partyId !== row.partyId || upload.companyId !== row.companyId) issues.push({ path: 'body/uploadId', ...inWords('An upload of this supplier in the portal of the company that asks.', 'Un documento caricato da questo fornitore sul portale della società che chiede.') })
+          else if (upload.category !== 'DECLARATION') issues.push({ path: 'body/uploadId', ...inWords(`The supplier sent it as a ${upload.category.toLowerCase().replace('_', ' ')}: only a declaration answers.`, 'Il fornitore l’ha mandato come un altro tipo di documento: qui vale solo una dichiarazione.') })
+          else if (upload.status === 'REFUSED') issues.push({ path: 'body/uploadId', ...inWords('That upload was refused.', 'Quel documento è stato rifiutato.') })
           else {
             uploadId = upload.id
             if (upload.receivedAt && upload.receivedAt.getTime() >= row.sentAt.getTime()) answeredAt = upload.receivedAt
           }
         } else {
-          if (body.uploadId) issues.push({ path: 'body/uploadId', message: 'A request asked by the office is answered by a file of the request (fileId).' })
+          if (body.uploadId) issues.push({ path: 'body/uploadId', ...inWords('A request asked by the office is answered by a file of the request (fileId).', 'A una richiesta fatta dall’ufficio si risponde con un file della richiesta.') })
           const file = body.fileId && isUuid(body.fileId) ? await tools.tx.storedFile.findUnique({ where: { id: body.fileId }, select: { id: true, recordType: true, recordId: true, status: true } }) : null
-          if (!file || file.recordType !== 'SupplierDeclarationRequest' || file.recordId !== row.id) issues.push({ path: 'body/fileId', message: 'Upload the answer as a file of this request first (POST /files with recordType SupplierDeclarationRequest and its id).' })
-          else if (file.status !== 'AVAILABLE') issues.push({ path: 'body/fileId', message: 'The file has not arrived (confirm its upload first).' })
+          if (!file || file.recordType !== 'SupplierDeclarationRequest' || file.recordId !== row.id) issues.push({ path: 'body/fileId', ...inWords('Upload the answer as a file of this request first (POST /files with recordType SupplierDeclarationRequest and its id).', 'Prima carica la risposta come file di questa richiesta.') })
+          else if (file.status !== 'AVAILABLE') issues.push({ path: 'body/fileId', ...inWords('The file has not arrived (confirm its upload first).', 'Il file non è ancora arrivato: finisci il caricamento.') })
           else fileId = file.id
         }
         const answeredDay = await companyDay(tools.tx, row.companyId, answeredAt)
         const facts = await answerFacts(tools, row, body, answeredDay, issues)
-        if (issues.length > 0) throw new ValidationError('The answer is not valid.', issues)
+        if (issues.length > 0) throw new ValidationError('The answer is not valid.', issues, 'La risposta non è valida.')
         await answerInCommand(tools, row, { uploadId, fileId, answeredAt, validTo: facts.validTo, listVersionId: facts.listVersionId }, 'OFFICE')
         if (body.lines && body.lines.length > 0) await writeLines(tools, { ...row, status: 'ANSWERED' }, body.lines, [], context.actorId)
         const { request, at } = await answerAfter(tools, requestId)
@@ -245,7 +245,7 @@ export async function recordLines(caller: Caller, requestId: string, body: { rea
       { name: 'compliance.supplierDeclarations.lines', idempotencyKey: key, input: { requestId, ...body }, record: { type: 'SupplierDeclarationRequest', id: requestId, expectedVersion: body.version } },
       async (tools) => {
         const row = await readRequest(tools.tx, actor, requestId)
-        if (!OPEN.has(row.status as DeclarationStatus)) throw new InvalidStateError(`${row.number} is ${row.status.toLowerCase()}: its lines no longer change.`)
+        if (!OPEN.has(row.status as DeclarationStatus)) throw new InvalidStateError(`${row.number} is ${row.status.toLowerCase()}: its lines no longer change.`, `${row.number} è finita: le sue righe non cambiano più.`)
         await writeLines(tools, row, body.lines, body.removeLineIds ?? [], context.actorId)
         const { request, at } = await answerAfter(tools, requestId)
         return { request, at }
@@ -265,16 +265,16 @@ export async function acceptRequest(app: FastifyInstance, caller: Caller, reques
   const actor = actorOf(context)
   const first = await caller.withClient((db) => readRequest(db, actor, requestId))
   assertMayManage(actor, first.companyId)
-  if (first.status !== 'ANSWERED') throw new InvalidStateError(`${first.number} is ${first.status.toLowerCase()}: only an answered request is accepted.`)
+  if (first.status !== 'ANSWERED') throw new InvalidStateError(`${first.number} is ${first.status.toLowerCase()}: only an answered request is accepted.`, `${first.number} non ha una risposta da accettare.`)
   const open = ((await caller.withClient((db) => linesOf(db, [first.id]))).get(first.id) ?? []).filter((line) => line.contains === null)
-  if (open.length > 0) throw new ConflictError(`Record what the answer says for every material first: ${open.map((line) => line.articleLabel).join('; ')}.`)
+  if (open.length > 0) throw new ConflictError(`Record what the answer says for every material first: ${open.map((line) => line.articleLabel).join('; ')}.`, `Prima registra che cosa dice la risposta per ogni materiale: ${open.map((line) => line.articleLabel).join('; ')}.`)
   // A portal answer rests on the supplier's document: accepted first when it still waits (B-W2b-189), tagged a declaration.
   if (first.uploadId) {
     const upload = await caller.withClient((db) => db.supplierDocumentUpload.findUnique({ where: { id: first.uploadId! }, select: { fileId: true, status: true, expiresOn: true } }))
-    if (upload?.status === 'REFUSED') throw new InvalidStateError("The supplier's upload was refused: refuse this declaration and ask again.")
+    if (upload?.status === 'REFUSED') throw new InvalidStateError("The supplier's upload was refused: refuse this declaration and ask again.", 'Il documento del fornitore è stato rifiutato: rifiuta la dichiarazione e chiedi di nuovo.')
     if (upload?.status === 'WAITING') {
       if (!can(actor, SUPPLIER_DOCUMENTS_REVIEW, { companyId: first.companyId, partyId: first.partyId })) {
-        throw new ForbiddenError("The supplier's document still waits for its check: accepting it needs the right to review supplier documents (ask a buyer to accept it in Supplier documents first).")
+        throw new ForbiddenError("The supplier's document still waits for its check: accepting it needs the right to review supplier documents (ask a buyer to accept it in Supplier documents first).", 'Il documento del fornitore aspetta ancora il suo controllo: per accettarlo serve il permesso di controllare i documenti dei fornitori (chiedi agli acquisti).')
       }
       const file = await caller.withClient((db) => db.storedFile.findUnique({ where: { id: upload.fileId }, select: { version: true } }))
       const validTo = body.validTo === undefined ? (first.validTo ? dayOf(first.validTo) : upload.expiresOn ? dayOf(upload.expiresOn) : null) : body.validTo
@@ -287,10 +287,10 @@ export async function acceptRequest(app: FastifyInstance, caller: Caller, reques
       { name: 'compliance.supplierDeclarations.accept', idempotencyKey: key, input: { requestId, ...body }, record: { type: 'SupplierDeclarationRequest', id: requestId, expectedVersion: body.version } },
       async (tools) => {
         const row = await readRequest(tools.tx, actor, requestId)
-        if (row.status !== 'ANSWERED') throw new InvalidStateError(`${row.number} is ${row.status.toLowerCase()}: only an answered request is accepted.`)
+        if (row.status !== 'ANSWERED') throw new InvalidStateError(`${row.number} is ${row.status.toLowerCase()}: only an answered request is accepted.`, `${row.number} non ha una risposta da accettare.`)
         const issues: Issue[] = []
         const facts = await answerFacts(tools, row, { validTo: body.validTo, answeredListVersionId: body.answeredListVersionId === undefined ? (row.answeredListVersionId ?? row.svhcListVersionId) : body.answeredListVersionId }, await companyDay(tools.tx, row.companyId, row.answeredAt!), issues)
-        if (issues.length > 0) throw new ValidationError('The acceptance is not valid.', issues)
+        if (issues.length > 0) throw new ValidationError('The acceptance is not valid.', issues, 'L’accettazione non è valida.')
         const name = await personName(tools.tx, context.actorId)
         await tools.tx.supplierDeclarationRequest.update({
           where: { id: row.id },
@@ -318,14 +318,14 @@ export async function refuseRequest(caller: Caller, requestId: string, body: { r
   const first = await caller.withClient((db) => readRequest(db, actor, requestId))
   assertMayManage(actor, first.companyId)
   const problem = refuseProblem(body.reason)
-  if (problem) throw new ValidationError('The refusal is not valid.', [{ path: 'body/reason', message: problem }])
+  if (problem) throw new ValidationError('The refusal is not valid.', [{ path: 'body/reason', message: problem }], 'Il rifiuto non è valido.')
   const { result } = await substancesGuarded(() =>
     runCommand(
       caller,
       { name: 'compliance.supplierDeclarations.refuse', idempotencyKey: key, input: { requestId, ...body }, record: { type: 'SupplierDeclarationRequest', id: requestId, expectedVersion: body.version } },
       async (tools) => {
         const row = await readRequest(tools.tx, actor, requestId)
-        if (row.status !== 'ANSWERED') throw new InvalidStateError(WAITING.has(row.status as DeclarationStatus) ? `${row.number} has no answer yet: cancel it instead.` : `${row.number} is ${row.status.toLowerCase()} already.`)
+        if (row.status !== 'ANSWERED') throw new InvalidStateError(WAITING.has(row.status as DeclarationStatus) ? `${row.number} has no answer yet: cancel it instead.` : `${row.number} is ${row.status.toLowerCase()} already.`, WAITING.has(row.status as DeclarationStatus) ? `${row.number} non ha ancora una risposta: annullala invece.` : `${row.number} è già finita.`)
         const name = await personName(tools.tx, context.actorId)
         const reason = body.reason.trim()
         await tools.tx.supplierDeclarationRequest.update({ where: { id: row.id }, data: { status: 'REFUSED', decidedAt: tools.now, decidedById: context.actorId, decidedByName: name, refuseReason: reason, updatedAt: tools.now }, select: { id: true } })

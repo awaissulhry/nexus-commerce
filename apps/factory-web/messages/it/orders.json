@@ -1153,7 +1153,7 @@
     "requestedDate": "La data richiesta è oggi o dopo.",
     "customerRef": "Il numero d'ordine del cliente è troppo lungo.",
     "deposit": "L'acconto è sopra 0 e al massimo 100 per cento, oppure nessuno.",
-    "number": "L'azienda non ha una numerazione per gli ordini: un amministratore la aggiunge in Numerazione.",
+    "number": "I numeri per gli ordini dell'azienda sono chiusi: un amministratore aggiunge una nuova serie in Numerazione.",
     "terms": "I termini di pagamento non sono validi.",
     "text": "Un testo è troppo lungo.",
     "other": "Qualcosa non è accettato: controlla l'ordine.",

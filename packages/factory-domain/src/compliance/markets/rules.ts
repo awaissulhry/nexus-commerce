@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 
 /**
  * Market profiles (B-W2b-249; PRD-275; design compliance.settings › rm-markets), pure. The table is B-W2b-216's
@@ -55,50 +55,50 @@ const once = (list: readonly string[]): boolean => new Set(list).size === list.l
 export function marketProblems(draft: MarketDraft): Issue[] {
   const problems: Issue[] = []
   if (draft.code !== undefined && (draft.code.length > MARKET_CODE_MAX || !MARKET_CODE.test(draft.code))) {
-    problems.push({ path: 'body/code', message: 'Two capitals for the country ("DE", "UK"), optionally parts of it ("US-CA").' })
+    problems.push({ path: 'body/code', ...inWords('Two capitals for the country ("DE", "UK"), optionally parts of it ("US-CA").', 'Due maiuscole per il Paese ("DE", "UK"), e se serve una sua parte ("US-CA").') })
   }
-  if (draft.name !== undefined && (draft.name.trim() === '' || draft.name.length > NAME_MAX)) problems.push({ path: 'body/name', message: `A name of 1 to ${NAME_MAX} characters.` })
+  if (draft.name !== undefined && (draft.name.trim() === '' || draft.name.length > NAME_MAX)) problems.push({ path: 'body/name', ...inWords(`A name of 1 to ${NAME_MAX} characters.`, `Un nome da 1 a ${NAME_MAX} caratteri.`) })
   if (draft.nameI18n) {
     for (const [language, words] of Object.entries(draft.nameI18n)) {
-      if (!WORDS_LANGUAGE.test(language) || words.trim() === '' || words.length > NAME_MAX) problems.push({ path: `body/nameI18n/${language}`, message: `A name per language ("it", "en"): 1 to ${NAME_MAX} characters.` })
+      if (!WORDS_LANGUAGE.test(language) || words.trim() === '' || words.length > NAME_MAX) problems.push({ path: `body/nameI18n/${language}`, ...inWords(`A name per language ("it", "en"): 1 to ${NAME_MAX} characters.`, `Un nome per lingua ("it", "en"): da 1 a ${NAME_MAX} caratteri.`) })
     }
   }
   for (const field of ['labelLanguages', 'docLanguages', 'userInfoLanguages'] as const) {
     const list = draft[field]
     if (list === undefined) continue
     if (list.length > LIST_MAX || !once(list) || list.some((code) => !LANGUAGE_CODE.test(code))) {
-      problems.push({ path: `body/${field}`, message: `ISO 639 language codes ("de", "fr"), each once, at most ${LIST_MAX}.` })
+      problems.push({ path: `body/${field}`, ...inWords(`ISO 639 language codes ("de", "fr"), each once, at most ${LIST_MAX}.`, `Codici di lingua ISO 639 ("de", "fr"), ognuno una volta, al massimo ${LIST_MAX}.`) })
     }
   }
   if (draft.markings !== undefined && (draft.markings.length > LIST_MAX || !once(draft.markings) || draft.markings.some((code) => !MARK_CODE.test(code)))) {
-    problems.push({ path: 'body/markings', message: `Marks as codes of 2 to 20 capitals ("CE", "UKCA"), each once, at most ${LIST_MAX}.` })
+    problems.push({ path: 'body/markings', ...inWords(`Marks as codes of 2 to 20 capitals ("CE", "UKCA"), each once, at most ${LIST_MAX}.`, `Marcature come codici di 2-20 maiuscole ("CE", "UKCA"), ognuna una volta, al massimo ${LIST_MAX}.`) })
   }
   if (draft.nationalRules !== undefined) {
-    if (draft.nationalRules.length > RULES_MAX) problems.push({ path: 'body/nationalRules', message: `At most ${RULES_MAX} national rules.` })
+    if (draft.nationalRules.length > RULES_MAX) problems.push({ path: 'body/nationalRules', ...inWords(`At most ${RULES_MAX} national rules.`, `Al massimo ${RULES_MAX} regole nazionali.`) })
     const keys = new Set<string>()
     draft.nationalRules.forEach((rule, index) => {
       const at = `body/nationalRules/${index}`
-      if (!RULE_KEY.test(rule.key) || keys.has(rule.key)) problems.push({ path: `${at}/key`, message: 'Each rule its own key of 1 to 60 characters without spaces ("fr-pfas").' })
+      if (!RULE_KEY.test(rule.key) || keys.has(rule.key)) problems.push({ path: `${at}/key`, ...inWords('Each rule its own key of 1 to 60 characters without spaces ("fr-pfas").', 'Ogni regola ha un suo codice da 1 a 60 caratteri, senza spazi ("fr-pfas").') })
       keys.add(rule.key)
       const words = Object.entries(rule.words)
       if (words.length === 0 || words.some(([language, text]) => !WORDS_LANGUAGE.test(language) || text.trim() === '' || text.length > 2000)) {
-        problems.push({ path: `${at}/words`, message: 'The rule in words per language ({ "it": "…", "en": "…" }).' })
+        problems.push({ path: `${at}/words`, ...inWords('The rule in words per language ({ "it": "…", "en": "…" }).', 'La regola a parole, per ogni lingua.') })
       }
-      if (rule.law !== undefined && (rule.law.trim() === '' || rule.law.length > 300)) problems.push({ path: `${at}/law`, message: 'The law it rests on in 1 to 300 characters, or none.' })
-      if (rule.href !== undefined && (rule.href.length > 2000 || !HTTPS.test(rule.href))) problems.push({ path: `${at}/href`, message: 'An https address, or none.' })
+      if (rule.law !== undefined && (rule.law.trim() === '' || rule.law.length > 300)) problems.push({ path: `${at}/law`, ...inWords('The law it rests on in 1 to 300 characters, or none.', 'La legge su cui si basa, da 1 a 300 caratteri, o niente.') })
+      if (rule.href !== undefined && (rule.href.length > 2000 || !HTTPS.test(rule.href))) problems.push({ path: `${at}/href`, ...inWords('An https address, or none.', 'Un indirizzo https, o niente.') })
     })
   }
-  if (draft.seq !== undefined && (!Number.isInteger(draft.seq) || draft.seq < 0)) problems.push({ path: 'body/seq', message: 'A place of 0 or more.' })
-  if (draft.note !== undefined && draft.note !== null && (draft.note.trim() === '' || draft.note.length > NOTE_MAX)) problems.push({ path: 'body/note', message: `A note of 1 to ${NOTE_MAX} characters, or none.` })
+  if (draft.seq !== undefined && (!Number.isInteger(draft.seq) || draft.seq < 0)) problems.push({ path: 'body/seq', ...inWords('A place of 0 or more.', 'Un posto da 0 in su.') })
+  if (draft.note !== undefined && draft.note !== null && (draft.note.trim() === '' || draft.note.length > NOTE_MAX)) problems.push({ path: 'body/note', ...inWords(`A note of 1 to ${NOTE_MAX} characters, or none.`, `Una nota da 1 a ${NOTE_MAX} caratteri, o niente.`) })
   return problems
 }
 
 /** Why a switch is refused, in words (null: fine). OFF names its reason; a switch to the state it is in is refused. */
 export function switchRefusal(input: { readonly code: string; readonly on: boolean; readonly switchedOn: boolean; readonly reason: string | null | undefined }): { code: string; message: string } | null {
-  if (input.on === input.switchedOn) return { code: input.on ? 'ALREADY_ON' : 'ALREADY_OFF', message: `Market ${input.code} is already ${input.on ? 'on' : 'off'}.` }
+  if (input.on === input.switchedOn) return { code: input.on ? 'ALREADY_ON' : 'ALREADY_OFF', ...inWords(`Market ${input.code} is already ${input.on ? 'on' : 'off'}.`, `Il mercato ${input.code} è già ${input.on ? 'acceso' : 'spento'}.`) }
   if (!input.on) {
     const reason = input.reason?.trim() ?? ''
-    if (reason.length < REASON_MIN || reason.length > REASON_MAX) return { code: 'REASON_NEEDED', message: `Say why market ${input.code} is off in ${REASON_MIN} to ${REASON_MAX} characters (the Owner question it waits for).` }
+    if (reason.length < REASON_MIN || reason.length > REASON_MAX) return { code: 'REASON_NEEDED', ...inWords(`Say why market ${input.code} is off in ${REASON_MIN} to ${REASON_MAX} characters (the Owner question it waits for).`, `Scrivi perché il mercato ${input.code} è spento, da ${REASON_MIN} a ${REASON_MAX} caratteri.`) }
   }
   return null
 }

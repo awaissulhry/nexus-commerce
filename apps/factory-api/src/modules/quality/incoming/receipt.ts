@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { reasonProblem } from '@nexus/factory-domain/quality/aql/profiles'
@@ -54,7 +54,7 @@ async function receiptFor(caller: CommandCaller, receiptId: string, permission: 
   const work = receipt ? await receiptWorkOrderAs(caller, context, receipt.workOrderId) : null
   const reaches = (right: Permission): boolean => scope !== null && work !== null && mayOn(context, right, scope) && mayOnWorkOrder(context, right, work)
   if (!receipt || !(reaches(QUALITY_INCOMING_VIEW) || reaches(permission))) throw new NotFoundError("Workshop's receipt not found.")
-  if (!reaches(permission)) throw new ForbiddenError("This needs a right your role does not hold over the receipt's company and site.")
+  if (!reaches(permission)) throw new ForbiddenError("This needs a right your role does not hold over the receipt's company and site.", 'Per questo serve un permesso che il tuo ruolo non ha per la società e lo stabilimento di questo arrivo.')
   return { receipt, context }
 }
 
@@ -63,16 +63,16 @@ const actingAs = (caller: CommandCaller, context: Inspector): CommandCaller => (
 
 const sampledOf = (subject: WorkshopSubject): SampledOf => ({ label: subject.label, companyId: subject.companyId, styleId: subject.styleId, customerIds: subject.customerIds })
 
-async function chosenFor(db: Reader, subject: WorkshopSubject, planId: string | null | undefined): Promise<Chosen | { readonly refusal: string; readonly path: string | null }> {
+async function chosenFor(db: Reader, subject: WorkshopSubject, planId: string | null | undefined): Promise<Chosen | { readonly refusal: string; readonly it: string; readonly path: string | null }> {
   if (planId) {
     const plan = isUuid(planId) ? await db.inspectionPlan.findFirst({ where: { id: planId, companyId: subject.companyId, stage: 'INCOMING' }, select: { id: true, code: true, name: true } }) : null
-    if (!plan) return { refusal: "Not an incoming inspection plan of the receipt's company.", path: 'body/planId' }
+    if (!plan) return { refusal: "Not an incoming inspection plan of the receipt's company.", it: 'Non è un piano di controllo in entrata della società di questo arrivo.', path: 'body/planId' }
     const version = await db.inspectionPlanVersion.findFirst({ where: { planId: plan.id, status: 'APPROVED' }, select: { id: true, number: true, samplingMethod: true, fixedSampleSize: true } })
-    if (!version) return { refusal: `Plan ${plan.code} has no approved version: a second person approves a version before an inspection runs on it.`, path: 'body/planId' }
+    if (!version) return { refusal: `Plan ${plan.code} has no approved version: a second person approves a version before an inspection runs on it.`, it: `Il piano ${plan.code} non ha una versione approvata: prima una seconda persona ne approva una.`, path: 'body/planId' }
     return { plan, version, because: [] }
   }
   const pick = await pickFor(db as Parameters<typeof pickFor>[0], subject.companyId, 'INCOMING', subject.facts)
-  if (!pick || !pick.plan.approved) return { refusal: `No approved incoming plan applies to ${subject.label}: name the plan to inspect it on.`, path: null }
+  if (!pick || !pick.plan.approved) return { refusal: `No approved incoming plan applies to ${subject.label}: name the plan to inspect it on.`, it: `Nessun piano in entrata approvato vale per ${subject.label}: indica tu il piano.`, path: null }
   const version = (await db.inspectionPlanVersion.findUnique({ where: { id: pick.plan.approved.id }, select: { id: true, number: true, samplingMethod: true, fixedSampleSize: true } }))!
   return { plan: { id: pick.plan.id, code: pick.plan.code, name: pick.plan.name }, version, because: pick.because }
 }
@@ -115,30 +115,30 @@ export async function openReceipt(caller: CommandCaller, body: { readonly subcon
   const { receipt, context } = await receiptFor(caller, body.subcontractReceiptId, QUALITY_INCOMING_RECORD)
   if (context.audience === 'floor') await assertFloorReady(caller, receipt.siteId)
   const note = body.note?.trim() || null
-  if (note && note.length > INCOMING_LIMITS.note) throw invalid([{ path: 'note', message: `At most ${INCOMING_LIMITS.note} characters.` }], 'The inspection is not valid.')
-  if (body.planId && !isUuid(body.planId)) throw invalid([{ path: 'planId', message: "Not an incoming inspection plan of the receipt's company." }], 'The plan is not found.')
+  if (note && note.length > INCOMING_LIMITS.note) throw invalid([{ path: 'note', ...inWords(`At most ${INCOMING_LIMITS.note} characters.`, `Al massimo ${INCOMING_LIMITS.note} caratteri.`) }], 'The inspection is not valid.', 'L’ispezione non è valida.')
+  if (body.planId && !isUuid(body.planId)) throw invalid([{ path: 'planId', ...inWords("Not an incoming inspection plan of the receipt's company.", 'Non è un piano di controllo in entrata della società di questo arrivo.') }], 'The plan is not found.', 'Il piano non si trova.')
   const signer = signerOf(context)
   const { result } = await command(actingAs(caller, context), { name: 'quality.incoming.open', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     // One opener of a receipt at a time (a person or a rule): the OPEN count read under the lock is the truth.
     await lockIncomingSubject(tx, receipt.id)
     const open = await tx.incomingInspection.findFirst({ where: { subcontractReceiptId: receipt.id, status: 'OPEN' }, select: { number: true }, orderBy: { id: 'asc' } })
-    if (open) throw new ConflictError(`The goods of this receipt have an open incoming inspection already, ${open.number}: finish or cancel it first.`)
+    if (open) throw new ConflictError(`The goods of this receipt have an open incoming inspection already, ${open.number}: finish or cancel it first.`, `La merce di questo arrivo ha già un controllo aperto, ${open.number}: prima finiscilo o annullalo.`)
     const subject = await workshopSubject(tx, receipt.id)
-    if (!subject) throw new InvalidStateError('Only material came back on this receipt: there are no pieces to inspect.')
+    if (!subject) throw new InvalidStateError('Only material came back on this receipt: there are no pieces to inspect.', 'In questo arrivo è tornato solo materiale: non ci sono pezzi da controllare.')
     const chosen = await chosenFor(tx, subject, body.planId)
     if ('refusal' in chosen) {
       if (chosen.path) throw invalid([{ path: chosen.path, message: chosen.refusal }], chosen.refusal)
-      throw new InvalidStateError(chosen.refusal)
+      throw new InvalidStateError(chosen.refusal, chosen.it)
     }
     const sampling = await samplingOf(tx, sampledOf(subject), chosen, { lotSize: new Dec(subject.lotSize), uom: 'PCS', countable: true }, body.profileId)
-    if ('refusal' in sampling) throw new InvalidStateError(sampling.refusal)
+    if ('refusal' in sampling) throw new InvalidStateError(sampling.refusal, sampling.it)
     const problems: Issue[] = []
     if (sampling.named) {
       const issue = reasonProblem(body.reason)
       if (issue) problems.push({ ...issue, message: `${sampling.profileCode} is not the profile that applies: say why. ${issue.message}` })
-    } else if (body.reason?.trim()) problems.push({ path: 'reason', message: 'This is the sample the plan gives: no reason is needed.' })
-    if (problems.length > 0) throw invalid(problems, 'The inspection cannot open.')
+    } else if (body.reason?.trim()) problems.push({ path: 'reason', ...inWords('This is the sample the plan gives: no reason is needed.', 'È già il campione del piano: non serve un motivo.') })
+    if (problems.length > 0) throw invalid(problems, 'The inspection cannot open.', 'Il controllo non si può aprire.')
     const id = newId()
     const number = await numberOf(tools, subject.companyId, id)
     const reported = receipt.lines.some((line) => line.scanId !== null)

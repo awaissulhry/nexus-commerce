@@ -41,7 +41,7 @@ import { dayOf, lockCapa, namesOf, readActions, readCapa, readSources, teamOf, t
 
 export const REPORT_KIND = 'EIGHT_D' as const
 
-const refusal = (issues: readonly Issue[]) => new DomainError('conflict', issues.length === 1 ? issues[0]!.message : 'The 8D report cannot be made as the company stands.', [...issues])
+const refusal = (issues: readonly Issue[]) => new DomainError('conflict', issues.length === 1 ? issues[0]!.message : 'The 8D report cannot be made as the company stands.', [...issues], issues.length === 1 ? undefined : { en: 'The 8D report cannot be made as the company stands.', it: 'Il rapporto 8D non si può fare: mancano dati della società.' })
 
 /** The language of the report: asked, else the customer's (Italian or English), else Italian. */
 async function languageOf(db: Reader, capa: CapaRow, asked: DocumentLanguage | undefined): Promise<DocumentLanguage> {

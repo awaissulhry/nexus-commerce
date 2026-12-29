@@ -1,5 +1,5 @@
 import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -39,7 +39,7 @@ async function writable(caller: CommandCaller, certificateId: string) {
   const row = await readCertificate(caller, certificateId)
   mayManage(caller, row)
   if (!can(actorOf(officeOf(caller)), FILES_UPLOAD, { companyId: row.companyId })) throw new ForbiddenError()
-  if (row.status === 'WITHDRAWN' || row.status === 'EXPIRED') throw new InvalidStateError(`Certificate ${row.number} is ${row.status}: it takes no new PDF.`)
+  if (row.status === 'WITHDRAWN' || row.status === 'EXPIRED') throw new InvalidStateError(`Certificate ${row.number} is ${row.status}: it takes no new PDF.`, `Il certificato ${row.number} non prende più un PDF nuovo.`)
   return row
 }
 
@@ -47,7 +47,7 @@ async function writable(caller: CommandCaller, certificateId: string) {
 export async function announcePdf(caller: CommandCaller, certificateId: string, body: PdfUpload, idempotencyKey?: string) {
   const row = await writable(caller, certificateId)
   if (normaliseContentType(body.contentType) !== PDF) {
-    throw new ValidationError('The upload is not valid.', [{ path: 'body/contentType', message: "The certificate's file from the notified body is a PDF (application/pdf)." }])
+    throw new ValidationError('The upload is not valid.', [{ path: 'body/contentType', ...inWords("The certificate's file from the notified body is a PDF (application/pdf).", 'Il file dell’organismo notificato è un PDF.') }], 'Il caricamento non è valido.')
   }
   return requestUpload(
     processFiles(),

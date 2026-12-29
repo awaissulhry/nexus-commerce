@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { filesOfList, INSIDE, LISTS, UI_FILE, uiFiles } from './ui-files-build'
+import { filesOfList, INSIDE, LISTS, OWN_FILE, UI_FILE, uiFiles } from './ui-files-build'
 
 const SRC = join(__dirname, '../..')
 const UI = join(SRC, '../../../packages/ui/src')
@@ -12,7 +12,7 @@ describe('a page carries the parts of the design system that it names', () => {
   it('every name of a list has its file, and the build finds it', () => {
     for (const { transform } of Object.values(uiFiles(UI)))
       for (const path of Object.values(transform)) {
-        const at = join(UI, path.slice(UI_FILE.length + 1))
+        const at = path.startsWith(OWN_FILE) ? join(SRC, 'lib/table', path.slice(OWN_FILE.length + 1)) : join(UI, path.slice(UI_FILE.length + 1))
         expect(['.ts', '.tsx'].some((end) => existsSync(`${at}${end}`)), path).toBe(true)
       }
     expect(NAMES.get('@nexus/ui/primitives')!.get('Button')).toBe(join(UI, 'primitives/Button.tsx'))
@@ -20,7 +20,7 @@ describe('a page carries the parts of the design system that it names', () => {
     expect(relative(UI, NAMES.get('@nexus/ui/grid')!.get('ChangeValue')!)).toMatch(/^grid\/renderers\/\w+\.tsx$/)
   })
   it('the short names of the lists are used inside the design system alone, and so that the build can follow them', () => {
-    const short = Object.values(INSIDE).flat().map((name) => `'${name}'`)
+    const short = [...Object.values(INSIDE).flat(), '../NexusGrid', '../editors/SelectPanelEditor', './SelectPanelEditor'].map((name) => `'${name}'`)
     expect(sources.filter((file) => short.some((name) => readFileSync(file, 'utf8').includes(`from ${name}`))).map((file) => relative(SRC, file))).toEqual([])
     const inside = readdirSync(UI, { recursive: true, encoding: 'utf8' }).filter((path) => /\.tsx?$/.test(path) && !/\.test\.tsx?$/.test(path))
     const wrong = inside.flatMap((path) =>

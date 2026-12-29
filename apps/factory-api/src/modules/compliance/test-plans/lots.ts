@@ -3,7 +3,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { QUALITY_LOTS_TEST, QUALITY_LOTS_VIEW } from '@nexus/factory-domain/quality/lab/permissions'
 import { limitFits, resultProblems, RULE_CODE_OF_TEST, unitOfRule, type RecordedTest, type ResultDraft } from '@nexus/factory-domain/compliance/test-plans/rules'
 import { limitWords, type LimitBound, type SubstanceTest, type SubstanceUnit } from '@nexus/factory-domain/compliance/substances/rules'
-import { ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -136,7 +136,7 @@ export async function dueLots(request: FastifyRequest, query: { readonly test?: 
 /** POST /compliance/test-plans/lots/:lotId/report — the lab's report of a substance test, announced on the lot. */
 export async function announceReport(caller: Caller, lotId: string, body: { readonly originalName: string; readonly contentType: string; readonly sizeBytes: number; readonly sha256: string }, key: string | null | undefined) {
   const lot = await lotFor(caller, lotId, QUALITY_LOTS_TEST)
-  if (lot.qualityStatus === 'REJECTED') throw new InvalidStateError(`Lot ${lot.code} is rejected: it takes no result.`)
+  if (lot.qualityStatus === 'REJECTED') throw new InvalidStateError(`Lot ${lot.code} is rejected: it takes no result.`, `Il lotto ${lot.code} è rifiutato: non prende risultati.`)
   return requestUpload(processFiles(), caller, { companyId: lot.companyId, recordType: 'Lot', recordId: lot.id, kind: 'CERTIFICATE', originalName: body.originalName, contentType: body.contentType, sizeBytes: body.sizeBytes, sha256: body.sha256 }, key ?? undefined, { viaModule: true })
 }
 
@@ -153,8 +153,8 @@ async function ruleFor(db: Reader, lot: { readonly id: string; readonly companyI
   let candidates
   if (ruleId) {
     const rule = isUuid(ruleId) ? await db.substanceRule.findUnique({ where: { id: ruleId }, select }) : null
-    if (!rule || (rule.companyId !== null && rule.companyId !== lot.companyId)) throw new ValidationError('The rule is not valid.', [{ path: 'body/ruleId', message: 'A substance rule of the lot\'s company or a tenant-wide one.' }])
-    if (rule.code !== code && rule.code !== 'CMR' && rule.code !== 'OTHER') throw new ValidationError('The rule is not valid.', [{ path: 'body/ruleId', message: `Rule ${rule.key} is a ${rule.code} rule: a ${test} result is judged against a ${code} rule.` }])
+    if (!rule || (rule.companyId !== null && rule.companyId !== lot.companyId)) throw new ValidationError('The rule is not valid.', [{ path: 'body/ruleId', ...inWords('A substance rule of the lot\'s company or a tenant-wide one.', 'Una regola sulle sostanze della società del lotto o di tutto il gruppo.') }], 'La regola non è valida.')
+    if (rule.code !== code && rule.code !== 'CMR' && rule.code !== 'OTHER') throw new ValidationError('The rule is not valid.', [{ path: 'body/ruleId', ...inWords(`Rule ${rule.key} is a ${rule.code} rule: a ${test} result is judged against a ${code} rule.`, `La regola ${rule.key} è di un altro tipo: questo risultato si giudica con una regola ${code}.`) }], 'La regola non è valida.')
     candidates = [rule]
   } else {
     const row = await db.lot.findUniqueOrThrow({ where: { id: lot.id }, select: LOT_FACTS_SELECT })
@@ -164,14 +164,14 @@ async function ruleFor(db: Reader, lot: { readonly id: string; readonly companyI
       named.length > 0
         ? await db.substanceRule.findMany({ where: { id: { in: named } }, select })
         : await db.substanceRule.findMany({ where: { code, status: 'ACTIVE', switchedOn: true, limitValue: { not: null }, OR: [{ companyId: null }, { companyId: lot.companyId }] }, select })
-    if (candidates.length === 0) throw new ValidationError('No rule to judge the result against.', [{ path: 'body/ruleId', message: `No switched-on ${code} rule with a limit: name the rule (ruleId), or add its limit in the substance list.` }])
-    if (candidates.length > 1) throw new ValidationError('Name the rule the result is judged against.', [{ path: 'body/ruleId', message: `Several ${code} rules apply: ${candidates.map((rule) => rule.key).join(', ')}.` }])
+    if (candidates.length === 0) throw new ValidationError('No rule to judge the result against.', [{ path: 'body/ruleId', ...inWords(`No switched-on ${code} rule with a limit: name the rule (ruleId), or add its limit in the substance list.`, `Nessuna regola ${code} accesa con un limite: indicane una, o aggiungi il limite nell’elenco delle sostanze.`) }], 'Nessuna regola per giudicare il risultato.')
+    if (candidates.length > 1) throw new ValidationError('Name the rule the result is judged against.', [{ path: 'body/ruleId', ...inWords(`Several ${code} rules apply: ${candidates.map((rule) => rule.key).join(', ')}.`, `Valgono più regole ${code}: ${candidates.map((rule) => rule.key).join(', ')}.`) }], 'Indica la regola con cui si giudica il risultato.')
   }
   const rule = candidates[0]!
   const limit = rule.limitValue?.toFixed() ?? null
-  if (limit === null || rule.limitUnit === null || rule.limitBound === null) throw new ValidationError('The rule has no limit.', [{ path: 'body/ruleId', message: `Rule ${rule.key} is a ban with no limit value: a lab value cannot be judged against it (record the supplier's declaration instead).` }])
-  if (!limitFits(limit)) throw new ValidationError('The rule\'s limit cannot be recorded.', [{ path: 'body/ruleId', message: `Rule ${rule.key}'s limit ${limit} has more than 3 decimals or 5 digits: a lab result holds 8 digits with 3 decimals.` }])
-  if ((test === 'NICKEL') !== (rule.limitUnit === 'UG_CM2_WEEK')) throw new ValidationError('The rule is not valid.', [{ path: 'body/ruleId', message: `A nickel release result is in µg/cm²/week (EN 1811), and only nickel's: rule ${rule.key} is in ${rule.limitUnit}.` }])
+  if (limit === null || rule.limitUnit === null || rule.limitBound === null) throw new ValidationError('The rule has no limit.', [{ path: 'body/ruleId', ...inWords(`Rule ${rule.key} is a ban with no limit value: a lab value cannot be judged against it (record the supplier's declaration instead).`, `La regola ${rule.key} è un divieto senza limite: un valore di laboratorio non si può giudicare (registra la dichiarazione del fornitore).`) }], 'La regola non ha un limite.')
+  if (!limitFits(limit)) throw new ValidationError('The rule\'s limit cannot be recorded.', [{ path: 'body/ruleId', ...inWords(`Rule ${rule.key}'s limit ${limit} has more than 3 decimals or 5 digits: a lab result holds 8 digits with 3 decimals.`, `Il limite ${limit} della regola ${rule.key} ha troppe cifre: al massimo 5 intere e 3 decimali.`) }], 'Il limite della regola non si può registrare.')
+  if ((test === 'NICKEL') !== (rule.limitUnit === 'UG_CM2_WEEK')) throw new ValidationError('The rule is not valid.', [{ path: 'body/ruleId', ...inWords(`A nickel release result is in µg/cm²/week (EN 1811), and only nickel's: rule ${rule.key} is in ${rule.limitUnit}.`, `Il rilascio di nichel si misura in µg/cm²/settimana (EN 1811): la regola ${rule.key} usa un’altra unità.`) }], 'La regola non è valida.')
   return { id: rule.id, key: rule.key, limit, unit: rule.limitUnit as SubstanceUnit, bound: rule.limitBound as LimitBound }
 }
 
@@ -181,18 +181,18 @@ export async function recordSubstanceResult(caller: Caller, lotId: string, body:
   const context = request(caller)
   const now = substancesClock().now()
   const test = body.test as SubstanceTest
-  if (lot.qualityStatus === 'REJECTED') throw new InvalidStateError(`Lot ${lot.code} is rejected: it takes no result.`)
-  if (test === 'CR_VI') throw new ValidationError('The result is not valid.', [{ path: 'body/test', message: 'A chromium VI result is recorded on the lot: POST /quality/lots/:lotId/results.' }])
+  if (lot.qualityStatus === 'REJECTED') throw new InvalidStateError(`Lot ${lot.code} is rejected: it takes no result.`, `Il lotto ${lot.code} è rifiutato: non prende risultati.`)
+  if (test === 'CR_VI') throw new ValidationError('The result is not valid.', [{ path: 'body/test', ...inWords('A chromium VI result is recorded on the lot: POST /quality/lots/:lotId/results.', 'Il risultato del cromo VI si registra sul lotto.') }], 'Il risultato non è valido.')
   const rule = await caller.withClient((db) => ruleFor(db, lot, test, body.ruleId))
   const checked = resultProblems(body, { limitValue: rule.limit, limitBound: rule.bound }, await caller.withClient((db) => siteDay(db, lot.siteId, now)))
-  if (checked.problems.length > 0) throw new ValidationError('The result is not valid.', checked.problems)
+  if (checked.problems.length > 0) throw new ValidationError('The result is not valid.', checked.problems, 'Il risultato non è valido.')
   const file = isUuid(body.fileId) ? await caller.withClient((db) => db.storedFile.findUnique({ where: { id: body.fileId }, select: { id: true, recordType: true, recordId: true, kind: true, status: true } })) : null
   if (!file || file.recordType !== 'Lot' || file.recordId !== lot.id || file.kind !== 'CERTIFICATE' || file.status === 'DELETED') {
-    throw new ValidationError('The result is not valid.', [{ path: 'body/fileId', message: "Not a report of this lot: announce the lab's report here first (POST …/report), send it, then record the result." }])
+    throw new ValidationError('The result is not valid.', [{ path: 'body/fileId', ...inWords("Not a report of this lot: announce the lab's report here first (POST …/report), send it, then record the result.", 'Non è un rapporto di questo lotto: prima carica qui quello del laboratorio, poi registra il risultato.') }], 'Il risultato non è valido.')
   }
   if (file.status !== 'AVAILABLE') {
     const confirmed = await completeUpload(processFiles(), caller, file.id, key ? `${key.slice(0, 120)}:report` : undefined, { viaModule: true })
-    if (confirmed.status !== 'AVAILABLE') throw new ConflictError(`The report did not arrive as announced (${confirmed.quarantineReason ?? confirmed.status}): announce it again and send the file.`)
+    if (confirmed.status !== 'AVAILABLE') throw new ConflictError(`The report did not arrive as announced (${confirmed.quarantineReason ?? confirmed.status}): announce it again and send the file.`, 'Il rapporto non è arrivato intero o è stato trattenuto: mandalo di nuovo.')
   }
   const verdict = checked.verdict!
   const { result } = await substancesGuarded(() =>

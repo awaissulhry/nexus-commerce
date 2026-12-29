@@ -499,7 +499,7 @@
       "PORTAL_ORDER_REQUEST.blocks": "It is not an order until you make the order or a quote from it; the customer waits for the answer.",
       "QUOTE_ORDER_WAITS.PO_NUMBER_REQUIRED": "{customer} said yes to {number}: the order waits for their number.",
       "QUOTE_ORDER_WAITS.ACCOUNT_ON_HOLD": "{customer} said yes to {number}: the order waits, because they are on hold.",
-      "QUOTE_ORDER_WAITS.NO_SALES_ORDER_SERIES": "{customer} said yes to {number}: the order waits, because our company has no numbers for orders yet.",
+      "QUOTE_ORDER_WAITS.NO_SALES_ORDER_SERIES": "{customer} said yes to {number}: the order waits, because the numbers for orders are closed at our company.",
       "QUOTE_ORDER_WAITS.NOT_MADE": "{customer} said yes to {number}: the order is not made yet.",
       "QUOTE_ORDER_WAITS.SEVERAL_one": "{customer} said yes to {count} quote: the order waits.",
       "QUOTE_ORDER_WAITS.SEVERAL_other": "{customer} said yes to {count} quotes: their orders wait.",

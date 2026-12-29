@@ -41,7 +41,7 @@ import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 export const CERTIFICATE_KIND = 'CERTIFICATE_OF_CONFORMITY' as const
 
-const refused = (issues: readonly Issue[], message: string) => new DomainError('conflict', issues.length === 1 ? issues[0]!.message : message, [...issues])
+const refused = (issues: readonly Issue[], message: string, it: string) => new DomainError('conflict', issues.length === 1 ? issues[0]!.message : message, [...issues], issues.length === 1 ? undefined : { en: message, it })
 
 /** A line as the office's page shows it: with the numbers of the work order and the releases, which the customer's paper does not say. */
 interface OfficeLine extends CertificateLine {
@@ -108,10 +108,10 @@ async function composeCertificate(caller: CommandCaller, shipmentId: string, opt
   const shipment = await officeShipment(caller, shipmentId, SHIPPING_VIEW)
   const legal = await companyLegalOf(caller, shipment.companyId)
   const problems = legalProblems(legal)
-  if (problems.length > 0) throw refused(problems, 'The certificate of conformity cannot be made as the company stands.')
+  if (problems.length > 0) throw refused(problems, 'The certificate of conformity cannot be made as the company stands.', 'Il certificato di conformità non si può fare: mancano dati della società.')
   const { language, input } = await caller.withClient(async (db) => {
     const facts = await certificateFacts(db, shipment)
-    if (facts.problems.length > 0) throw refused(facts.problems.map((message) => ({ path: 'held/NOT_CERTIFIABLE', message })), 'This shipment cannot have a certificate of conformity now.')
+    if (facts.problems.length > 0) throw refused(facts.problems.map((message) => ({ path: 'held/NOT_CERTIFIABLE', message })), 'This shipment cannot have a certificate of conformity now.', 'Questa spedizione ora non può avere un certificato di conformità.')
     const language = await languageOf(db, shipment, options.language)
     const party = await db.party.findUnique({ where: { id: shipment.partyId }, select: { legalName: true } })
     // B-OP-042 (order page N6, lines-derived): the certificate names every order the shipment carries, as the customer does.

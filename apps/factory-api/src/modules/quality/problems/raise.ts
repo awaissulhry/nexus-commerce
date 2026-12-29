@@ -1,4 +1,4 @@
-import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { QUALITY_NCR_RAISE } from '@nexus/factory-domain/quality/ncr/permissions'
 import type { NcrFromType } from '@nexus/factory-domain/quality/ncr/rules'
 import type { HoldSubjectType } from '@nexus/factory-domain/quality/holds/rules'
@@ -7,7 +7,7 @@ import { actorOf } from '../../../core/context'
 import { reasonWords } from '../../../platform/reasons/service'
 import { workOrderWhere } from '../../production/work-orders/scope'
 import { placeHoldInCommand } from '../holds/holds'
-import { cancelNcr, closeNcrHold, officeOf, raiseNcrInCommand } from '../ncr/ncr'
+import { cancelNcr, closeNcrHold, officeOf, raiseNcrInCommand, reachesFor } from '../ncr/ncr'
 import { NCR_RECORD } from '../ncr/store'
 import { customersOf, NO_CUSTOMER, reachesCustomers } from '../wall'
 import { mayAt } from './access'
@@ -65,8 +65,8 @@ export interface RaiseProblemBody {
 export async function raiseProblem(caller: CommandCaller, body: RaiseProblemBody, key?: string) {
   const context = officeOf(caller)
   const thing = body.code ? await thingOf(caller, body.code) : null
-  if (body.code && !thing) throw new ValidationError('Nothing with this code.', [{ path: 'body/code', message: 'Nothing with this code: check it, or leave it empty.' }])
-  if (body.stop && !thing) throw new ValidationError('Name what to stop.', [{ path: 'body/code', message: 'Give the code of what to stop.' }])
+  if (body.code && !thing) throw new ValidationError('Nothing with this code.', [{ path: 'body/code', ...inWords('Nothing with this code: check it, or leave it empty.', 'Niente con questo codice: controllalo, o lascialo vuoto.') }], 'Niente con questo codice.')
+  if (body.stop && !thing) throw new ValidationError('Name what to stop.', [{ path: 'body/code', ...inWords('Give the code of what to stop.', 'Scrivi il codice di quello che vuoi fermare.') }], 'Indica che cosa fermare.')
   const { result } = await command(caller, { name: RAISED, idempotencyKey: key, input: body }, async (tools) => {
     const id = await raiseNcrInCommand(
       tools,
@@ -77,7 +77,7 @@ export async function raiseProblem(caller: CommandCaller, body: RaiseProblemBody
         ...(body.quantity ? { quantityAffected: String(body.quantity) } : thing ? {} : { quantityAffected: '1' }),
         severity: body.critical ? 'CRITICAL' : 'MAJOR',
       },
-      { actorId: context.actorId, may: (permission, row) => mayAt(context, row)(permission) },
+      { actorId: context.actorId, may: (permission, row) => mayAt(context, row)(permission), reaches: reachesFor(context) },
     )
     if (body.stop && thing) await stopFor(tools, id, thing, body.title)
     return { problemId: id }
@@ -88,7 +88,7 @@ export async function raiseProblem(caller: CommandCaller, body: RaiseProblemBody
 async function stopFor(tools: Parameters<typeof placeHoldInCommand>[0], ncrId: string, thing: Thing, words: string): Promise<void> {
   const reasons = await reasonWords(tools.tx, 'HOLD')
   const reasonCode = reasons.has(STOP_REASON) ? STOP_REASON : [...reasons.keys()][0]
-  if (!reasonCode) throw new ConflictError('The list of reasons for a hold is empty: fill it first.')
+  if (!reasonCode) throw new ConflictError('The list of reasons for a hold is empty: fill it first.', 'L’elenco dei motivi di blocco è vuoto: prima riempilo.')
   const placed = await placeHoldInCommand(tools, { subjectType: thing.type, subjectIds: [thing.id], reasonCode, reasonNote: words.slice(0, 200), sourceType: 'Nonconformance', sourceId: ncrId })
   await tools.tx.qualityHold.update({ where: { id: placed.hold.id }, data: { ncrId, version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })
   tools.audit({ action: 'quality.decideHoldInNcr', recordType: 'QualityHold', recordId: placed.hold.id, companyId: placed.hold.companyId, siteId: placed.hold.siteId, before: { ncrId: null }, after: { ncrId } })
@@ -106,8 +106,8 @@ export async function letGoItsStops(caller: CommandCaller, problemId: string, no
 /** POST /quality/problems/:problemId/mistake: it was no problem; its stop is let go and it is cancelled (kept on the record). */
 export async function notAProblem(caller: CommandCaller, problemId: string, key?: string) {
   const { problem, standing } = await problemFacts(caller, problemId)
-  if (problem.stage !== 'OPEN' && problem.stage !== 'CONTAINED') throw new ConflictError('This problem is decided already.')
-  if (standing) throw new ConflictError('This problem has an answer: take it back first.')
+  if (problem.stage !== 'OPEN' && problem.stage !== 'CONTAINED') throw new ConflictError('This problem is decided already.', 'Questo problema è già deciso.')
+  if (standing) throw new ConflictError('This problem has an answer: take it back first.', 'Questo problema ha una risposta: prima ritirala.')
   await letGoItsStops(caller, problemId, 'It was no problem.', key)
   const now = await caller.withClient((client) => client.nonconformance.findUnique({ where: { id: problemId }, select: { version: true } }))
   await cancelNcr(caller, problemId, { version: now!.version, reason: 'It was no problem.' }, key ? `${key}:cancel` : undefined)
@@ -118,7 +118,7 @@ export async function notAProblem(caller: CommandCaller, problemId: string, key?
 export async function openAgain(caller: CommandCaller, problemId: string, key?: string) {
   const context = officeOf(caller)
   const { problem } = await problemFacts(caller, problemId)
-  if (problem.stage !== 'CLOSED' && problem.stage !== 'CANCELLED') throw new ConflictError('This problem is still open.')
+  if (problem.stage !== 'CLOSED' && problem.stage !== 'CANCELLED') throw new ConflictError('This problem is still open.', 'Questo problema è ancora aperto.')
   const old = await caller.withClient((client) => client.nonconformance.findUnique({ where: { id: problemId }, select: { sourceType: true, sourceId: true, styleId: true, colourwayId: true, size: true, serial: true, workOrderId: true, itemId: true, lotId: true, supplierId: true, defectCodeId: true, foundAt: true, source: true } }))
   if (!old) throw new NotFoundError('Problem not found.')
   const { result } = await command(caller, { name: 'quality.problemOpenedAgain', idempotencyKey: key, input: { problemId } }, async (tools) => {
@@ -144,7 +144,7 @@ export async function openAgain(caller: CommandCaller, problemId: string, key?: 
         defectCodeId: old.defectCodeId,
         ...(old.sourceType === 'Bundle' && old.sourceId ? { links: [{ recordType: 'Bundle', recordId: old.sourceId }] } : {}),
       },
-      { actorId: context.actorId, may: (permission, row) => mayAt(context, row)(permission) },
+      { actorId: context.actorId, may: (permission, row) => mayAt(context, row)(permission), reaches: reachesFor(context) },
     )
     tools.audit({ action: 'quality.problemOpenedAgain', recordType: NCR_RECORD, recordId: problemId, companyId: problem.companyId, siteId: problem.siteId, after: { again: id } })
     return { problemId: id }

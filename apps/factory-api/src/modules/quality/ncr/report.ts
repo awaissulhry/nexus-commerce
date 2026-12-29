@@ -41,7 +41,7 @@ import { lockNcr, NCR_RECORD, readActions, readDecisions, readNcr, type NcrRow, 
 
 export const NCR_REPORT_KIND = 'NCR_REPORT' as const
 
-const refusal = (issues: readonly Issue[]) => new DomainError('conflict', issues.length === 1 ? issues[0]!.message : 'The NCR report cannot be made as the company stands.', [...issues])
+const refusal = (issues: readonly Issue[]) => new DomainError('conflict', issues.length === 1 ? issues[0]!.message : 'The NCR report cannot be made as the company stands.', [...issues], issues.length === 1 ? undefined : { en: 'The NCR report cannot be made as the company stands.', it: 'Il rapporto della NC non si può fare: mancano dati della società.' })
 
 /** The report's language: asked, else the NCR's supplier's (Italian or English), else Italian. */
 async function languageOf(db: Reader, row: NcrRow, asked: DocumentLanguage | undefined): Promise<DocumentLanguage> {

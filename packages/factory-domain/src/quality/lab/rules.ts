@@ -1,5 +1,5 @@
 import type { LeatherFact } from '../../product/materials/rules'
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { inBoth, type CheckResult } from '../../core/overrides'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { LEGAL_CR_VI_LIMIT } from '../../inventory/receipts/rules'
@@ -140,7 +140,7 @@ const shown = (value: DecimalInput): string => new Dec(value).toString()
 function mgKgProblem(value: unknown, path: string, positive: boolean): { value: Decimal | null; problem: Issue | null } {
   const parsed = typeof value === 'string' ? parseDecimal(value.trim()) : null
   if (parsed === null || parsed.isNegative() || (positive && parsed.isZero()) || parsed.greaterThan(CR_VI_MAX) || parsed.decimalPlaces() > CR_VI_SCALE) {
-    return { value: null, problem: { path, message: `Expected mg/kg ${positive ? 'above' : 'from'} 0, with at most ${CR_VI_SCALE} decimals.` } }
+    return { value: null, problem: { path, ...inWords(`Expected mg/kg ${positive ? 'above' : 'from'} 0, with at most ${CR_VI_SCALE} decimals.`, `Scrivi i mg/kg: ${positive ? 'più di' : 'da'} 0, con al massimo ${CR_VI_SCALE} decimali.`) } }
   }
   return { value: parsed, problem: null }
 }
@@ -157,7 +157,7 @@ export function crViVerdict(
   const limit = new Dec(limitMgKg)
   const measured = input.valueMgKg !== undefined && input.valueMgKg !== null && input.valueMgKg !== ''
   if (input.belowDetectionLimit === true) {
-    if (measured) return { verdict: null, problems: [{ path: 'valueMgKg', message: 'Give the measured value or "below the detection limit", not both.' }] }
+    if (measured) return { verdict: null, problems: [{ path: 'valueMgKg', ...inWords('Give the measured value or "below the detection limit", not both.', 'Scrivi il valore misurato oppure "sotto il limite di rilevazione", non tutti e due.') }] }
     const lod = mgKgProblem(input.detectionLimitMgKg, 'detectionLimitMgKg', true)
     if (lod.problem) return { verdict: null, problems: [lod.problem] }
     if (lod.value!.greaterThan(limit)) {
@@ -166,7 +166,7 @@ export function crViVerdict(
         problems: [
           {
             path: 'detectionLimitMgKg',
-            message: `Below a detection limit of ${shown(lod.value!)} mg/kg does not show the lot is below its limit of ${shown(limit)} mg/kg: the lab needs a method whose detection limit is at most the limit (EN ISO 17075-2).`,
+            ...inWords(`Below a detection limit of ${shown(lod.value!)} mg/kg does not show the lot is below its limit of ${shown(limit)} mg/kg: the lab needs a method whose detection limit is at most the limit (EN ISO 17075-2).`, `Un limite di rilevazione di ${shown(lod.value!)} mg/kg non dimostra che il lotto è sotto il suo limite di ${shown(limit)} mg/kg: al laboratorio serve un metodo più fine (EN ISO 17075-2).`),
           },
         ],
       }
@@ -184,9 +184,9 @@ export function crViVerdict(
     }
   }
   if (input.detectionLimitMgKg !== undefined && input.detectionLimitMgKg !== null && input.detectionLimitMgKg !== '') {
-    return { verdict: null, problems: [{ path: 'detectionLimitMgKg', message: 'A detection limit goes with "below the detection limit" only.' }] }
+    return { verdict: null, problems: [{ path: 'detectionLimitMgKg', ...inWords('A detection limit goes with "below the detection limit" only.', 'Il limite di rilevazione va solo con "sotto il limite di rilevazione".') }] }
   }
-  if (!measured) return { verdict: null, problems: [{ path: 'valueMgKg', message: 'Give the measured value in mg/kg, or "below the detection limit" with that limit.' }] }
+  if (!measured) return { verdict: null, problems: [{ path: 'valueMgKg', ...inWords('Give the measured value in mg/kg, or "below the detection limit" with that limit.', 'Scrivi il valore misurato in mg/kg, oppure "sotto il limite di rilevazione" con quel limite.') }] }
   const value = mgKgProblem(input.valueMgKg, 'valueMgKg', false)
   if (value.problem) return { verdict: null, problems: [value.problem] }
   const pass = value.value!.lessThan(limit)
@@ -217,35 +217,35 @@ export function resultProblems(
   facts: { readonly limitMgKg: DecimalInput; readonly rule: EvidenceRule; readonly lotCode: string; readonly receivedDay: BusinessDate | null; readonly today: BusinessDate },
 ): { readonly verdict: CrViVerdict | null; readonly problems: readonly Issue[] } {
   const problems: Issue[] = []
-  if (!(CR_VI_METHODS as readonly string[]).includes(input.method)) problems.push({ path: 'method', message: `A chromium VI result is tested by ${CR_VI_METHODS.join(' or ')}.` })
+  if (!(CR_VI_METHODS as readonly string[]).includes(input.method)) problems.push({ path: 'method', ...inWords(`A chromium VI result is tested by ${CR_VI_METHODS.join(' or ')}.`, `Il cromo VI si prova con ${CR_VI_METHODS.join(' o ')}.`) })
   const verdict = crViVerdict(input, facts.limitMgKg)
   problems.push(...verdict.problems)
-  if (text(input.lab) === '' || text(input.lab).length > LAB_LIMITS.text) problems.push({ path: 'lab', message: `Name the laboratory, as on its report (at most ${LAB_LIMITS.text} characters).` })
-  if (text(input.reportNumber).length > LAB_LIMITS.text) problems.push({ path: 'reportNumber', message: `At most ${LAB_LIMITS.text} characters.` })
-  if (text(input.note).length > LAB_LIMITS.note) problems.push({ path: 'note', message: `At most ${LAB_LIMITS.note} characters.` })
-  if (!isBusinessDate(input.testedOn)) problems.push({ path: 'testedOn', message: 'Expected the day of the test, YYYY-MM-DD.' })
-  else if (input.testedOn > facts.today) problems.push({ path: 'testedOn', message: `The test day ${input.testedOn} is after today (${facts.today}).` })
+  if (text(input.lab) === '' || text(input.lab).length > LAB_LIMITS.text) problems.push({ path: 'lab', ...inWords(`Name the laboratory, as on its report (at most ${LAB_LIMITS.text} characters).`, `Scrivi il laboratorio come sul suo rapporto (al massimo ${LAB_LIMITS.text} caratteri).`) })
+  if (text(input.reportNumber).length > LAB_LIMITS.text) problems.push({ path: 'reportNumber', ...inWords(`At most ${LAB_LIMITS.text} characters.`, `Al massimo ${LAB_LIMITS.text} caratteri.`) })
+  if (text(input.note).length > LAB_LIMITS.note) problems.push({ path: 'note', ...inWords(`At most ${LAB_LIMITS.note} characters.`, `Al massimo ${LAB_LIMITS.note} caratteri.`) })
+  if (!isBusinessDate(input.testedOn)) problems.push({ path: 'testedOn', ...inWords('Expected the day of the test, YYYY-MM-DD.', 'Scrivi il giorno della prova.') })
+  else if (input.testedOn > facts.today) problems.push({ path: 'testedOn', ...inWords(`The test day ${input.testedOn} is after today (${facts.today}).`, `Il giorno della prova, ${input.testedOn}, è dopo oggi (${facts.today}).`) })
 
   if (!(CR_VI_EVIDENCE as readonly string[]).includes(input.evidence)) {
-    problems.push({ path: 'evidence', message: `Expected ${CR_VI_EVIDENCE.join(' or ')}.` })
+    problems.push({ path: 'evidence', ...inWords(`Expected ${CR_VI_EVIDENCE.join(' or ')}.`, 'Scegli il tipo di prova tra quelli proposti.') })
   } else if (!evidenceAccepted(facts.rule, input.evidence)) {
-    problems.push({ path: 'evidence', message: `The evidence rule in force asks for a lab report on every lot (Q14): ${EVIDENCE_WORDS.SUPPLIER_REPORT} does not count for lot ${facts.lotCode}.` })
+    problems.push({ path: 'evidence', ...inWords(`The evidence rule in force asks for a lab report on every lot (Q14): ${EVIDENCE_WORDS.SUPPLIER_REPORT} does not count for lot ${facts.lotCode}.`, `La regola in vigore chiede un rapporto di laboratorio per ogni lotto: un rapporto del fornitore non vale per il lotto ${facts.lotCode}.`) })
   }
   const covers = [input.article, input.periodFrom, input.periodTo].some((value) => text(value) !== '')
   if (input.evidence === 'SUPPLIER_REPORT') {
-    if (text(input.article) === '' || text(input.article).length > LAB_LIMITS.text) problems.push({ path: 'article', message: "Name the article the supplier's report covers, as on the report." })
+    if (text(input.article) === '' || text(input.article).length > LAB_LIMITS.text) problems.push({ path: 'article', ...inWords("Name the article the supplier's report covers, as on the report.", 'Scrivi l’articolo che il rapporto del fornitore copre, come sul rapporto.') })
     const from = input.periodFrom ?? ''
     const to = input.periodTo ?? ''
-    if (!isBusinessDate(from)) problems.push({ path: 'periodFrom', message: "Expected the first day the supplier's report covers, YYYY-MM-DD." })
-    if (!isBusinessDate(to)) problems.push({ path: 'periodTo', message: "Expected the last day the supplier's report covers, YYYY-MM-DD." })
+    if (!isBusinessDate(from)) problems.push({ path: 'periodFrom', ...inWords("Expected the first day the supplier's report covers, YYYY-MM-DD.", 'Scrivi il primo giorno coperto dal rapporto del fornitore.') })
+    if (!isBusinessDate(to)) problems.push({ path: 'periodTo', ...inWords("Expected the last day the supplier's report covers, YYYY-MM-DD.", 'Scrivi l’ultimo giorno coperto dal rapporto del fornitore.') })
     if (isBusinessDate(from) && isBusinessDate(to)) {
-      if (from > to) problems.push({ path: 'periodTo', message: 'The period ends before it starts.' })
+      if (from > to) problems.push({ path: 'periodTo', ...inWords('The period ends before it starts.', 'Il periodo finisce prima di iniziare.') })
       else if (facts.receivedDay !== null && (facts.receivedDay < from || facts.receivedDay > to)) {
-        problems.push({ path: 'periodTo', message: `The supplier's report covers ${from} to ${to}; lot ${facts.lotCode} was received on ${facts.receivedDay}, outside that period.` })
+        problems.push({ path: 'periodTo', ...inWords(`The supplier's report covers ${from} to ${to}; lot ${facts.lotCode} was received on ${facts.receivedDay}, outside that period.`, `Il rapporto del fornitore copre dal ${from} al ${to}; il lotto ${facts.lotCode} è arrivato il ${facts.receivedDay}, fuori da quel periodo.`) })
       }
     }
   } else if (covers) {
-    problems.push({ path: 'article', message: 'Only a supplier report names the article and the period it covers.' })
+    problems.push({ path: 'article', ...inWords('Only a supplier report names the article and the period it covers.', 'Solo un rapporto del fornitore indica l’articolo e il periodo che copre.') })
   }
   return { verdict: problems.length === 0 ? verdict.verdict : null, problems }
 }
@@ -335,13 +335,13 @@ export interface DocumentInput {
 
 export function documentProblems(input: DocumentInput, today: BusinessDate): Issue[] {
   const problems: Issue[] = []
-  if (!(LOT_DOCUMENT_KINDS as readonly string[]).includes(input.kind)) problems.push({ path: 'kind', message: `Expected ${LOT_DOCUMENT_KINDS.join(', ')}.` })
+  if (!(LOT_DOCUMENT_KINDS as readonly string[]).includes(input.kind)) problems.push({ path: 'kind', ...inWords(`Expected ${LOT_DOCUMENT_KINDS.join(', ')}.`, 'Scegli il tipo di documento tra quelli proposti.') })
   if (input.validTo !== undefined && input.validTo !== null) {
-    if (!isBusinessDate(input.validTo)) problems.push({ path: 'validTo', message: 'Expected the last day it is valid, YYYY-MM-DD.' })
-    else if (input.validTo < today) problems.push({ path: 'validTo', message: `It expired on ${input.validTo}: attach a valid one.` })
+    if (!isBusinessDate(input.validTo)) problems.push({ path: 'validTo', ...inWords('Expected the last day it is valid, YYYY-MM-DD.', 'Scrivi l’ultimo giorno in cui è valido.') })
+    else if (input.validTo < today) problems.push({ path: 'validTo', ...inWords(`It expired on ${input.validTo}: attach a valid one.`, `È scaduto il ${input.validTo}: allega uno valido.`) })
   }
-  if (text(input.note).length > LAB_LIMITS.note) problems.push({ path: 'note', message: `At most ${LAB_LIMITS.note} characters.` })
-  if (input.kind === 'OTHER' && text(input.note) === '') problems.push({ path: 'note', message: 'Say what the document is.' })
+  if (text(input.note).length > LAB_LIMITS.note) problems.push({ path: 'note', ...inWords(`At most ${LAB_LIMITS.note} characters.`, `Al massimo ${LAB_LIMITS.note} caratteri.`) })
+  if (input.kind === 'OTHER' && text(input.note) === '') problems.push({ path: 'note', ...inWords('Say what the document is.', 'Scrivi che documento è.') })
   return problems
 }
 
@@ -663,7 +663,7 @@ export function clearHoldProblem(lot: Pick<LotFacts, 'code' | 'qualityStatus' | 
 /** A decision's reason: required, at most 500 characters. */
 export function reasonProblem(reason: string | null | undefined, path = 'reason'): Issue | null {
   const value = text(reason)
-  if (value === '') return { path, message: 'Give the reason.' }
-  if (value.length > LAB_LIMITS.note) return { path, message: `At most ${LAB_LIMITS.note} characters.` }
+  if (value === '') return { path, ...inWords('Give the reason.', 'Scrivi il motivo.') }
+  if (value.length > LAB_LIMITS.note) return { path, ...inWords(`At most ${LAB_LIMITS.note} characters.`, `Al massimo ${LAB_LIMITS.note} caratteri.`) }
   return null
 }

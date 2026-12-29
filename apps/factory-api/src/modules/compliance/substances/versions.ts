@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import { SUBSTANCES_MANAGE } from '@nexus/factory-domain/compliance/substances/permissions'
 import { httpsOk, SUBSTANCE_LIMITS } from '@nexus/factory-domain/compliance/substances/rules'
-import { ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { runCommand, type CommandCaller } from '../../../core/command'
@@ -67,8 +67,8 @@ export interface CreateBody {
 
 function problemsOf(body: CreateBody, today: BusinessDate): Issue[] {
   const issues: Issue[] = []
-  if (body.publishedOn > today) issues.push({ path: 'body/publishedOn', message: 'A Candidate List version is recorded once ECHA has published it: not a day in the future.' })
-  if (!httpsOk(body.sourceUrl)) issues.push({ path: 'body/sourceUrl', message: "ECHA's page is an https address (up to 2000 characters)." })
+  if (body.publishedOn > today) issues.push({ path: 'body/publishedOn', ...inWords('A Candidate List version is recorded once ECHA has published it: not a day in the future.', 'Una versione dell’elenco SVHC si registra dopo che ECHA l’ha pubblicata: non un giorno futuro.') })
+  if (!httpsOk(body.sourceUrl)) issues.push({ path: 'body/sourceUrl', ...inWords("ECHA's page is an https address (up to 2000 characters).", 'La pagina di ECHA è un indirizzo https (fino a 2000 caratteri).') })
   return issues
 }
 
@@ -84,7 +84,7 @@ export async function createVersion(caller: CommandCaller, body: CreateBody, key
         { name: 'compliance.substances.addSvhcVersion', idempotencyKey: key, input: body },
         async ({ tx, now, audit, emit }) => {
           const issues = problemsOf(body, await substanceDay(tx, now))
-          if (issues.length > 0) throw new ValidationError('The Candidate List version is not valid.', issues)
+          if (issues.length > 0) throw new ValidationError('The Candidate List version is not valid.', issues, 'La versione dell’elenco SVHC non è valida.')
           const publishedOn = new Date(`${body.publishedOn}T00:00:00.000Z`)
           if (await tx.svhcListVersion.findFirst({ where: { publishedOn }, select: { id: true } })) throw new ConflictError(taken)
           const previous = await tx.svhcListVersion.findFirst({ where: { publishedOn: { lt: publishedOn } }, select: { entryCount: true }, orderBy: { publishedOn: 'desc' } })
@@ -110,7 +110,7 @@ export async function editVersion(caller: CommandCaller, versionId: string, body
   const context = officeOf(caller)
   assertMayKeep(context, SUBSTANCES_MANAGE, null, 'The Candidate List')
   if (!isUuid(versionId)) throw new NotFoundError('There is no such Candidate List version.')
-  if (body.note !== null && body.note.length > SUBSTANCE_LIMITS.note) throw new ValidationError('The note is too long.', [{ path: 'body/note', message: `A note takes up to ${SUBSTANCE_LIMITS.note} characters.` }])
+  if (body.note !== null && body.note.length > SUBSTANCE_LIMITS.note) throw new ValidationError('The note is too long.', [{ path: 'body/note', ...inWords(`A note takes up to ${SUBSTANCE_LIMITS.note} characters.`, `Una nota ha al massimo ${SUBSTANCE_LIMITS.note} caratteri.`) }], 'La nota è troppo lunga.')
   const { result } = await substancesGuarded(() =>
     runCommand(
       caller,

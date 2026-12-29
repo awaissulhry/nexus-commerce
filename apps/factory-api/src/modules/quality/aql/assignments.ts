@@ -1,4 +1,4 @@
-import { ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { QUALITY_AQL_MANAGE, QUALITY_AQL_VIEW } from '@nexus/factory-domain/quality/aql/permissions'
 import type { AssignmentChange } from '@nexus/factory-domain/quality/aql/profiles'
@@ -23,8 +23,8 @@ import { ASSIGNMENT_COLUMNS, assertManage, assignmentViews, assignmentWall, bran
  *   POST /quality/aql/assignments/:assignmentId/end      { version }
  */
 
-const refuse = (problems: readonly Issue[], words: string): never => {
-  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })))
+const refuse = (problems: readonly Issue[], words: string, it?: string): never => {
+  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })), problems.length === 1 ? undefined : it)
 }
 
 const emitChange = (tools: CommandTools, row: AssignmentRow, change: AssignmentChange, replacedId: string | null) =>
@@ -76,23 +76,23 @@ export async function assignProfile(caller: CommandCaller, body: AssignBody, ide
   const customerId = body.customerId ?? null
   const styleId = body.styleId ?? null
   const problems: Issue[] = []
-  if (customerId === null && styleId === null) problems.push({ path: 'customerId', message: 'Assign the profile to a customer, a style, or a style of one customer.' })
-  if (!profile.active) problems.push({ path: 'profileId', message: `${profile.code} is retired: make it active again before assigning it.` })
+  if (customerId === null && styleId === null) problems.push({ path: 'customerId', ...inWords('Assign the profile to a customer, a style, or a style of one customer.', 'Assegna il profilo a un cliente, a un modello o a un modello di un solo cliente.') })
+  if (!profile.active) problems.push({ path: 'profileId', ...inWords(`${profile.code} is retired: make it active again before assigning it.`, `${profile.code} è ritirato: riattivalo prima di assegnarlo.`) })
   const facts = await caller.withClient(async (client) => ({
     customer: customerId && isUuid(customerId) ? await client.party.findUnique({ where: { id: customerId }, select: { id: true, roles: true } }) : null,
     style: styleId && isUuid(styleId) ? await client.style.findUnique({ where: { id: styleId }, select: { id: true, companyId: true, code: true, brandPartyId: true } }) : null,
   }))
   // op-fx9: a customer, or a private-label style of a customer, the person does not reach is refused as an unknown one.
   const reached = (named: { customerId: string | null; brandPartyId: string | null }) => reachesNamed(context, [QUALITY_AQL_MANAGE], profile.companyId, named)
-  if (customerId !== null && (!facts.customer?.roles.some((role) => role === 'CUSTOMER' || role === 'BRAND') || !reached({ customerId, brandPartyId: null }))) problems.push({ path: 'customerId', message: 'Not a customer (a party with the customer or brand role).' })
-  if (styleId !== null && (!facts.style || (facts.style.companyId !== null && facts.style.companyId !== profile.companyId) || !reached({ customerId: null, brandPartyId: facts.style.brandPartyId }))) problems.push({ path: 'styleId', message: "Not a style of the profile's company (or of the whole group)." })
-  if (problems.length > 0) refuse(problems, 'The assignment is not valid.')
+  if (customerId !== null && (!facts.customer?.roles.some((role) => role === 'CUSTOMER' || role === 'BRAND') || !reached({ customerId, brandPartyId: null }))) problems.push({ path: 'customerId', ...inWords('Not a customer (a party with the customer or brand role).', 'Non è un cliente (serve il ruolo di cliente o di marchio).') })
+  if (styleId !== null && (!facts.style || (facts.style.companyId !== null && facts.style.companyId !== profile.companyId) || !reached({ customerId: null, brandPartyId: facts.style.brandPartyId }))) problems.push({ path: 'styleId', ...inWords("Not a style of the profile's company (or of the whole group).", 'Non è un modello della società del profilo (né di tutto il gruppo).') })
+  if (problems.length > 0) refuse(problems, 'The assignment is not valid.', 'L’assegnazione non è valida.')
   const id = newId()
   const { result } = await command(caller, { name: 'quality.aql.assignProfile', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     await lockPair(tx, profile.companyId, customerId, styleId)
     const old = await tx.aqlProfileAssignment.findFirst({ where: { companyId: profile.companyId, customerId, styleId, active: true }, select: ASSIGNMENT_COLUMNS })
-    if (old?.profileId === profile.id) throw new ConflictError(`${profile.code} is already assigned here: nothing to change.`)
+    if (old?.profileId === profile.id) throw new ConflictError(`${profile.code} is already assigned here: nothing to change.`, `${profile.code} è già assegnato qui: non c’è niente da cambiare.`)
     if (old) {
       const ended = await tx.aqlProfileAssignment.update({ where: { id: old.id }, data: { active: false, version: { increment: 1 }, updatedAt: now }, select: ASSIGNMENT_COLUMNS })
       tools.audit({ recordType: 'AqlProfileAssignment', recordId: old.id, companyId: old.companyId, before: audited(old), after: { ...audited(ended), replacedBy: id } })
@@ -124,7 +124,7 @@ export async function endAssignment(caller: CommandCaller, assignmentId: string,
     const [locked] = await tx.$queryRaw<{ version: number; active: boolean }[]>`SELECT "version", "active" FROM "AqlProfileAssignment" WHERE "id" = ${before.id}::uuid FOR UPDATE`
     if (!locked) throw new NotFoundError('AQL profile assignment not found.')
     if (locked.version !== body.version) throw new StaleVersionError('AqlProfileAssignment', before.id, locked.version, body.version)
-    if (!locked.active) throw new InvalidStateError('This assignment has already ended.')
+    if (!locked.active) throw new InvalidStateError('This assignment has already ended.', 'Questa assegnazione è già finita.')
     const row = await tx.aqlProfileAssignment.update({ where: { id: before.id }, data: { active: false, version: { increment: 1 }, updatedAt: now }, select: ASSIGNMENT_COLUMNS })
     tools.audit({ recordType: 'AqlProfileAssignment', recordId: row.id, companyId: row.companyId, before: audited(before), after: audited(row) })
     emitChange(tools, row, 'ENDED', null)

@@ -90,7 +90,7 @@ async function newerTwinOf(tx: CommandTx, call: CallRow): Promise<boolean> {
 export async function reopenCall(caller: CommandCaller, callId: string, body: { readonly version?: number | undefined }, idempotencyKey?: string) {
   const context = officeOf(caller)
   const known = isUuid(callId) ? await caller.withClient((db: Reader) => readCall(db, callId)) : null
-  if (!known) throw new NotFoundError('Call not found.')
+  if (!known) throw new NotFoundError('Call not found.', 'Chiamata non trovata.')
   assertMayCall(context, PRODUCTION_CALLS_ANSWER, known)
   const { result } = await command(caller, { name: 'production.reopenCall', idempotencyKey, input: { callId, ...body } }, async (tools) => {
     const { tx, now } = tools

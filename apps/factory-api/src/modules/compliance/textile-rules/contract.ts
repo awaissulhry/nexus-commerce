@@ -2,14 +2,14 @@ import { z } from 'zod'
 import { CARE_GROUPS } from '@nexus/factory-domain/compliance/textile-rules/care'
 import { COMPONENTS } from '@nexus/factory-domain/compliance/textile-rules/composition'
 import { CHECK_KEYS, SWITCH_REASON_MAX, SWITCH_REASON_MIN, SWITCHABLE_RULES } from '@nexus/factory-domain/compliance/textile-rules/rules'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { bothWords, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 
 /**
  * The textile, leather and origin checks' contracts (B-W2b-208; PRD-338 … PRD-345). Codes, names, percents, grams and
  * countries; no price, no cost, no person. Every check carries its legal reference (LawRef: law, plain words, link).
  */
 
-const finding = output({ path: z.string(), message: z.string(), severity: z.enum(['FAIL', 'WARN']) })
+const finding = output({ path: z.string(), message: z.string(), words: bothWords().optional(), severity: z.enum(['FAIL', 'WARN']) })
 const lawRef = output({ law: z.string(), plain: z.string(), href: z.string().nullable() })
 const words = output({ en: z.string(), it: z.string() })
 const verdict = z.enum(['ALLOWED', 'NOT_ALLOWED', 'UNKNOWN'])

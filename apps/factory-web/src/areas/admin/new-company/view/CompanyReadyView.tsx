@@ -55,7 +55,7 @@ export function CompanyReadyView({ model, actions }: { readonly model: CompanyRe
   ]
   const unseen = start?.unseen ?? []
   const listOf = (names: readonly string[]) => new Intl.ListFormat(locale, { type: 'conjunction' }).format(names)
-  const takes = start?.takesOrders ?? !made.left.includes('numbers')
+  const takes = start?.takesOrders ?? true
   return (
     <WindowShell
       open={model.open}

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { otherFloorLanguages } from '@nexus/factory-domain/quality/defects/vocabulary'
@@ -210,7 +210,7 @@ export async function readVersionRecord(caller: CommandCaller, planId: string, v
     let against: VersionDbRow | null
     if (query.compare) {
       against = versions.find((row) => row.id === query.compare) ?? null
-      if (!against) throw new ValidationError('Compare with a version of the same plan.', [{ path: 'querystring/compare', message: 'Not a version of this plan.' }])
+      if (!against) throw new ValidationError('Compare with a version of the same plan.', [{ path: 'querystring/compare', ...inWords('Not a version of this plan.', 'Non è una versione di questo piano.') }], 'Confronta con una versione dello stesso piano.')
     } else {
       against = versions.find((row) => row.status === 'APPROVED' && row.id !== version.id) ?? null
     }
@@ -239,7 +239,7 @@ export async function readChecklist(caller: CommandCaller, planId: string, versi
     const sites = await db.site.findMany({ where: { companyId: plan.companyId }, select: { floorLocales: true } })
     const languages = ['it', 'en', ...otherFloorLanguages(sites)]
     const language = query.language ?? 'it'
-    if (!languages.includes(language)) throw new ValidationError(`Print in ${languages.join(', ')}.`, [{ path: 'querystring/language', message: `Not a language of this company's benches: ${languages.join(', ')}.` }])
+    if (!languages.includes(language)) throw new ValidationError(`Print in ${languages.join(', ')}.`, [{ path: 'querystring/language', ...inWords(`Not a language of this company's benches: ${languages.join(', ')}.`, `Non è una lingua dei banchi di questa società: ${languages.join(', ')}.`) }], `Stampa in: ${languages.join(', ')}.`)
     const profile = version.aqlProfileId ? (facts.profiles.get(version.aqlProfileId) ?? null) : null
     const printable = printableChecklist(
       {

@@ -77,7 +77,7 @@ describe('the label template (PRD-331)', () => {
     expect(contentProblems(TEMPLATE)).toEqual([])
     expect(styleProblems(TEMPLATE, STYLE)).toEqual([])
     expect(activationProblems(TEMPLATE, STYLE, '2026-10-29')).toEqual([])
-    expect(layoutOf({ fields: ['ceMark'], colour: 'red' }).problems).toEqual([{ path: 'layout', message: expect.stringContaining('colour') }])
+    expect(layoutOf({ fields: ['ceMark'], colour: 'red' }).problems).toMatchObject([{ path: 'layout', message: expect.stringContaining('colour') }])
   })
 
   it('codes: the default is LBL-<style>, capitals, at most 32 characters', () => {
@@ -141,10 +141,10 @@ describe('the label template (PRD-331)', () => {
 
   it('category III needs the notified body after CE; category II and not-PPE never carry one', () => {
     const catIII: LabelStyle = { ...STYLE, ppeCategory: 'CATEGORY_III', ppeStandard: 'EN 1621-4:2013', ppeClass: null }
-    expect(styleProblems(TEMPLATE, catIII)).toEqual([{ path: 'layout/notifiedBodyNumber', message: expect.stringContaining('category III PPE: the CE marking is followed by the identification number') }])
+    expect(styleProblems(TEMPLATE, catIII)).toMatchObject([{ path: 'layout/notifiedBodyNumber', message: expect.stringContaining('category III PPE: the CE marking is followed by the identification number') }])
     const withNb = { ...TEMPLATE, layout: { ...TEMPLATE.layout, notifiedBodyNumber: '9999' } }
     expect(styleProblems(withNb, catIII)).toEqual([])
-    expect(styleProblems(withNb, STYLE)).toEqual([{ path: 'layout/notifiedBodyNumber', message: expect.stringContaining('No notified-body number after the CE mark') }])
+    expect(styleProblems(withNb, STYLE)).toMatchObject([{ path: 'layout/notifiedBodyNumber', message: expect.stringContaining('No notified-body number after the CE mark') }])
     expect(styleProblems(withNb, { ...STYLE, ppeCategory: 'NOT_PPE', ppeStandard: null, ppeClass: null })[0]!.message).toContain('is not PPE')
     expect(block(renderLabel(withNb, { ...VALUES, style: catIII, certificate: null }), 'ceMark')).toMatchObject({ value: 'CE 9999', graphic: { kind: 'CE', notifiedBodyNumber: '9999' } })
   })
@@ -160,7 +160,7 @@ describe('the label template (PRD-331)', () => {
   it('a PPE style must name its standard, and EN 17092 / EN 13594 their class', () => {
     expect(paths(styleProblems(TEMPLATE, { ...STYLE, ppeStandard: null, ppeClass: null }))).toEqual(['style/ppeStandard'])
     const gloves: LabelStyle = { ...STYLE, productType: 'GLOVES', ppeStandard: 'EN 13594:2015', ppeClass: null }
-    expect(styleProblems(TEMPLATE, gloves)).toEqual([{ path: 'style/ppeClass', message: 'Style TEST-JKT-01 is made to EN 13594:2015 but names no class: the pictogram prints the class (1, 2, 1KP, 2KP).' }])
+    expect(styleProblems(TEMPLATE, gloves)).toMatchObject([{ path: 'style/ppeClass', message: 'Style TEST-JKT-01 is made to EN 13594:2015 but names no class: the pictogram prints the class (1, 2, 1KP, 2KP).' }])
     expect(styleProblems(TEMPLATE, { ...gloves, ppeClass: '1KP' })).toEqual([])
     // EN 17092 parts set their class.
     expect(styleProblems(TEMPLATE, { ...STYLE, ppeClass: null })).toEqual([])
@@ -176,7 +176,7 @@ describe('the label template (PRD-331)', () => {
   it('refuses text too long for the layout, and a label too narrow', () => {
     const small = { ...TEMPLATE, widthMm: '30', heightMm: '30' }
     const problems = activationProblems(small, STYLE, '2026-10-29')
-    expect(problems).toEqual([{ path: 'heightMm', message: expect.stringMatching(/^The text is too long for the layout: the label needs \d+\.\d{2} mm of height and has 25\.00 mm inside its margins/) }])
+    expect(problems).toMatchObject([{ path: 'heightMm', message: expect.stringMatching(/^The text is too long for the layout: the label needs \d+\.\d{2} mm of height and has 25\.00 mm inside its margins/) }])
     const compact = { ...TEMPLATE, heightMm: '62', layout: { ...TEMPLATE.layout, preset: 'COMPACT' as const } }
     expect(activationProblems(compact, STYLE, '2026-10-29')).toEqual([])
     expect(activationProblems({ ...compact, layout: { ...compact.layout, preset: 'STANDARD' } }, STYLE, '2026-10-29').map((problem) => problem.path)).toEqual(['heightMm'])
@@ -232,7 +232,7 @@ describe('the rendered label of a cell, with the source of each value', () => {
     expect(paths(renderLabel(TEMPLATE, real).problems)).toEqual(['status'])
     expect(paths(renderLabel(active, { ...real, identification: { ...real.identification, value: null } }).problems)).toEqual(['batchOrSerial'])
     const refused = renderLabel(active, { ...real, certificate: { outcome: 'refused', certificate: null, reasons: ['Certificate TEST-CERT-0001 expired on 2026-10-28.'], date: '2026-10-29' } })
-    expect(refused.problems).toEqual([
+    expect(refused.problems).toMatchObject([
       { path: 'certificate', message: 'No valid certificate covers BLK 52 of style TEST-JKT-01 on 2026-10-29: its garment label is not printed (Reg. (EU) 2016/425 art. 17). Certificate TEST-CERT-0001 expired on 2026-10-28.' },
     ])
     expect(block(refused, 'pictogram')!.source).toMatchObject({ kind: 'STYLE', words: 'From style TEST-JKT-01: class AA; no valid certificate covers BLK 52 on 2026-10-29.' })
@@ -302,7 +302,7 @@ describe('the rendered label of a cell, with the source of each value', () => {
     const changed = renderLabel(active, made([{ profileId: 'p1', takenOn: '2026-10-20', checked: true, measures: { chest: whole.chest } }, { profileId: 'p2', takenOn: '2027-01-12', checked: true, measures: { ...whole, chest: { value: '110', unit: 'cm' } } }]))
     expect([paths(changed.problems), changed.measuredAgain]).toEqual([['personMeasuresChanged'], { takenOn: '2027-01-12', points: ['chest'] }])
     expect(JSON.stringify(changed)).not.toMatch(/102\.5|110|179/)
-    expect(renderLabel(active, made([])).problems).toEqual([{ path: 'personMeasures', message: expect.stringContaining('names no record of measures') }])
+    expect(renderLabel(active, made([])).problems).toMatchObject([{ path: 'personMeasures', message: expect.stringContaining('names no record of measures') }])
 
     // A preview has nobody yet; a garment that protects nobody says no body at all.
     const sample = renderLabel(TEMPLATE, made([], { sample: true }))

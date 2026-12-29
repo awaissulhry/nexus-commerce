@@ -157,7 +157,7 @@ async function heldOf(caller: CommandCaller, context: OfficeContext, recordType:
     return last ? ((await db.creditCheck.findUnique({ where: { id: last.id }, select: HOLD_COLUMNS })) as HoldRow) : null
   })
   if (!hold) throw new NotFoundError('This record has no credit check.')
-  if (!can(grantsOf(context), SALES_CREDIT_CHECKS, { companyId: hold.companyId, partyId: hold.partyId })) throw new NotFoundError('This record has no credit check you may see.')
+  if (!can(grantsOf(context), SALES_CREDIT_CHECKS, { companyId: hold.companyId, partyId: hold.partyId })) throw new NotFoundError('This record has no credit check.')
   if (hold.result !== 'HOLD' || hold.overridesCheckId !== null) throw new InvalidStateError('This record is not held for credit: nothing to check again.')
   return hold
 }

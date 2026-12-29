@@ -1,7 +1,7 @@
 {
   "title": "New company",
   "sub": "It can take orders as soon as you press.",
-  "subNoNumbers": "The Owner makes its numbers. Then it can take orders.",
+  "subNoNumbers": "It can take orders at once. The Owner or finance makes the numbers of its invoices and delivery notes.",
   "field": {
     "name": "Name of the company",
     "country": "Country",
@@ -41,7 +41,7 @@
     "places": "{count} usual places",
     "looks": "the looks of {name}",
     "change": "Change…",
-    "numbersNotYours": "The Owner or finance makes the numbers. Until then the company takes no order.",
+    "numbersNotYours": "The Owner or finance makes the numbers of its invoices and delivery notes. Orders can start before that.",
     "done": "Done"
   },
   "own": {
@@ -101,8 +101,9 @@
   "row": {
     "numbers": {
       "title": "Numbers of its papers",
-      "missing": "Some papers have no number yet",
-      "notYours": "The Owner or finance makes them. Until then it takes no order"
+      "missing": "Its invoices and delivery notes have no number yet",
+      "closed": "The numbers of its invoices or delivery notes are closed",
+      "notYours": "The Owner or finance makes those of its invoices and delivery notes"
     },
     "places": {
       "title": "Usual places",

@@ -67,7 +67,7 @@ export function officeOf(caller: CommandCaller): OfficeContext {
 /** LABELS_MANAGE over the company (a tenant-wide template: a grant over every company). */
 export function assertMayManage(context: RequestContext, companyId: string | null): void {
   if (!mayWrite(actorOf(context), LABELS_MANAGE, companyId)) {
-    throw new ForbiddenError(companyId === null ? 'A label for every company is changed only by a role over every company.' : undefined)
+    throw new ForbiddenError(companyId === null ? 'A label for every company is changed only by a role over every company.' : undefined, companyId === null ? 'Un’etichetta per tutte le società la cambia solo chi ha un ruolo su tutte.' : undefined)
   }
 }
 
