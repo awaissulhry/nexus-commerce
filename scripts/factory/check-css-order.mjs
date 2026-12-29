@@ -15,7 +15,7 @@
  *     class, and a class that is handed down (`<Card className="fw-x">` stands with what Card itself puts there);
  *   - which classes stand AROUND it, as far as they are written in the same part.
  * It says only what is certain. What it does not see: surroundings in another part (`.fw-page .nds-btn` and `.fw-card .nds-btn`), an element with no
- * class of its own or that a library draws, `:has(.x)`, and which look of a part goes with a class that is handed to it (`block && 'block'`). For
+ * class of its own or that a library draws, `:has(.x)`, and a look that a part chooses by itself under a class that is handed to it. For
  * those the built page has to be looked at with the stylesheets in another order.
  *
  * Free: the office, the floor and the portal among each other (three doors: no page of one loads a stylesheet of another), and two rules that a
@@ -182,7 +182,10 @@ for (const file of files.filter((one) => one.endsWith('.css') && !first.has(one)
 
 const names = [...new Set(rules.flatMap((rule) => [...rule.last.classes, ...rule.around]))].sort()
 const number = new Map(names.map((name, at) => [name, at]))
-/** What may stand on an element: all of it, and which two at one time. `@part#prop` is a class that is handed in, `~name` one that is only sometimes there. */
+/**
+ * What may stand on an element: all of it, and which two at one time. `~name` is only sometimes there. A name that begins with @ is handed in, and
+ * each use of the part says what it is: `className`, a word that makes a class (`size-${size}`), a mark (`block && 'block'`).
+ */
 const NOTHING = { all: new Set(), pairs: new Set() }
 const pairOf = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`)
 const either = (...some) => {
@@ -193,7 +196,7 @@ const both = (a, b) => {
   if (a.all.size === 0) return b
   if (b.all.size === 0) return a
   const out = { all: new Set([...a.all, ...b.all]), pairs: new Set([...a.pairs, ...b.pairs]) }
-  // What a part wears only sometimes (`block && 'block'`, `size-${size}`) says nothing about a class that is handed in: which goes with which is not known.
+  // What a part wears only sometimes, for a reason of its own, says nothing about a class that is handed in: which goes with which is not known.
   for (const one of a.all) for (const other of b.all) if (one !== other && !(one[0] === '~' && other[0] === '@') && !(one[0] === '@' && other[0] === '~')) out.pairs.add(pairOf(one, other))
   return out
 }
@@ -204,10 +207,11 @@ const maybe = (some) => {
   return { all: new Set([...some.all].map(mark)), pairs: new Set([...some.pairs].map((pair) => pairOf(...pair.split('|').map(mark)))) }
 }
 /** `fw-due-${tone}`: one of the names that begin so. A beginning that fits more than a dozen (`fw-plate-${door}`) says nothing. */
-const like = (begin, end) => {
+const beginning = (begin, end) => {
   const some = names.filter((name) => name.length > begin.length + end.length && name.startsWith(begin) && name.endsWith(end))
-  return either(...(some.length > 12 ? [] : some).map((name) => ({ all: new Set([`~${name}`]), pairs: new Set() })))
+  return some.length > 12 ? [] : some
 }
+const like = (begin, end) => either(...beginning(begin, end).map((name) => ({ all: new Set([`~${name}`]), pairs: new Set() })))
 
 const parsed = new Map()
 for (const file of files.filter((one) => !one.endsWith('.css'))) {
@@ -251,11 +255,22 @@ function origin(file, name, depth = 0) {
 }
 
 const elements = [] // [what it wears, what the elements around it wear, its tag; '?' when it is not known]
-const handed = new Map() // `@file#part#prop` → what is handed in there
+const usesOf = new Map() // `file#part` → what each use hands in: prop → { names } for a class, { words } for a text, {} for the rest
+const otherwise = new Map() // `file#part#prop` → the words that stand there when nothing is handed in
+const handedIn = (part, prop, how = '', begin = '', end = '') => ({ all: new Set([`@${[part, prop, how, begin, end].join('\u0001')}`]), pairs: new Set() })
 const elsewhere = new Map() // what a node of another part says, kept: it is asked for often
 const strip = (node) => {
   while (node && (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isNonNullExpression(node) || ts.isSatisfiesExpression(node))) node = node.expression
   return node
+}
+/** The texts that an expression can be: `'lg'`, `wide ? 'lg' : 'md'`. */
+const wordsOf = (node) => {
+  node = strip(node)
+  if (!node) return []
+  if (ts.isJsxExpression(node)) return wordsOf(node.expression)
+  if (ts.isStringLiteralLike(node)) return [node.text]
+  if (ts.isConditionalExpression(node)) return [...wordsOf(node.whenTrue), ...wordsOf(node.whenFalse)]
+  return []
 }
 for (const [file, from] of parsed)
   for (const [name, start] of from.parts) {
@@ -265,7 +280,11 @@ for (const [file, from] of parsed)
     const note = (called, what) => inside.set(called, [...(inside.get(called) ?? []), what])
     const given = (pattern) => {
       if (ts.isIdentifier(pattern)) note(pattern.text, { props: true })
-      else if (ts.isObjectBindingPattern(pattern)) for (const one of pattern.elements) if (ts.isIdentifier(one.name)) note(one.name.text, { prop: (one.propertyName ?? one.name).getText(), otherwise: one.initializer })
+      else if (ts.isObjectBindingPattern(pattern)) for (const one of pattern.elements) if (ts.isIdentifier(one.name)) {
+        const prop = (one.propertyName ?? one.name).getText()
+        note(one.name.text, { prop, otherwise: one.initializer })
+        if (one.initializer) otherwise.set(`${key}#${prop}`, wordsOf(one.initializer))
+      }
     }
     const scan = (node) => {
       if (ts.isParameter(node)) given(node.name)
@@ -277,6 +296,13 @@ for (const [file, from] of parsed)
     }
     scan(start)
 
+    /** The prop that an expression is, if it is one: `size`, `props.size`. */
+    const propOf = (node) => {
+      node = strip(node)
+      if (node && ts.isIdentifier(node)) return inside.get(node.text)?.length === 1 ? inside.get(node.text)[0].prop : undefined
+      if (node && ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression) && inside.get(node.expression.text)?.some((one) => one.props)) return node.name.text
+      return undefined
+    }
     const here = new Map()
     const evaluate = (node, depth = 0, at = { inside, file }) => {
       node = strip(node)
@@ -287,6 +313,12 @@ for (const [file, from] of parsed)
         kept.set(node, valueOf(node, depth, at))
       }
       return kept.get(node)
+    }
+    /** `block && 'block'`: there when the use of the part has the mark. */
+    const when = (mark, what, at, go) => {
+      const prop = at.inside === inside ? propOf(mark) : undefined
+      const text = strip(what)
+      return prop && ts.isStringLiteralLike(text) && number.has(text.text.trim()) ? handedIn(key, prop, 'mark', text.text.trim()) : maybe(go(what))
     }
     const valueOf = (node, depth, at) => {
       const go = (one) => evaluate(one, depth + 1, at)
@@ -299,16 +331,20 @@ for (const [file, from] of parsed)
           const end = /^\S*/.exec(span.literal.text)[0]
           const rest = span.literal.text.slice(end.length)
           const inner = go(span.expression)
-          all = both(all, begin || end ? like(begin, end) : inner)
+          const prop = at.inside === inside ? propOf(span.expression) : undefined
+          all = both(all, begin || end ? (prop ? handedIn(key, prop, '', begin, end) : like(begin, end)) : inner)
           begin = /\S*$/.exec(rest)[0]
           all = both(all, worn(rest.replace(/\S+$/, '')))
         }
         return all
       }
-      if (ts.isConditionalExpression(node)) return either(maybe(go(node.whenTrue)), maybe(go(node.whenFalse)))
+      if (ts.isConditionalExpression(node)) {
+        const rest = strip(node.whenFalse)
+        return ts.isStringLiteralLike(rest) && rest.text === '' ? when(node.condition, node.whenTrue, at, go) : either(maybe(go(node.whenTrue)), maybe(go(rest)))
+      }
       if (ts.isBinaryExpression(node)) {
         const how = node.operatorToken.kind
-        if (how === ts.SyntaxKind.AmpersandAmpersandToken) return maybe(go(node.right))
+        if (how === ts.SyntaxKind.AmpersandAmpersandToken) return when(node.left, node.right, at, go)
         if (how === ts.SyntaxKind.BarBarToken || how === ts.SyntaxKind.QuestionQuestionToken) return either(go(node.left), go(node.right))
         return how === ts.SyntaxKind.PlusToken ? both(go(node.left), go(node.right)) : NOTHING
       }
@@ -316,7 +352,7 @@ for (const [file, from] of parsed)
       if (ts.isObjectLiteralExpression(node)) return node.properties.map((one) => (ts.isPropertyAssignment(one) ? either(go(one.initializer), ts.isStringLiteralLike(one.name) ? worn(one.name.text) : NOTHING) : NOTHING)).reduce((all, one) => either(all, one), NOTHING)
       if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
         const base = strip(node.expression)
-        if (ts.isIdentifier(base) && at.inside === inside && inside.get(base.text)?.some((one) => one.props) && ts.isPropertyAccessExpression(node)) return { all: new Set([`@${key}#${node.name.text}`]), pairs: new Set() }
+        if (ts.isIdentifier(base) && at.inside === inside && inside.get(base.text)?.some((one) => one.props) && ts.isPropertyAccessExpression(node)) return handedIn(key, node.name.text)
         return go(base)
       }
       if (ts.isCallExpression(node)) {
@@ -328,7 +364,7 @@ for (const [file, from] of parsed)
       }
       if (ts.isIdentifier(node)) {
         const own = at.inside.get(node.text)
-        if (own) return either(...own.map((one) => (one.value ? go(one.value) : one.prop && at.inside === inside ? either({ all: new Set([`@${key}#${one.prop}`]), pairs: new Set() }, one.otherwise ? go(one.otherwise) : NOTHING) : NOTHING)))
+        if (own) return either(...own.map((one) => (one.value ? go(one.value) : one.prop && at.inside === inside ? handedIn(key, one.prop) : NOTHING)))
         const to = origin(at.file, node.text)
         const made = to && parsed.get(to[0]).parts.get(to[1])
         return made && !ts.isFunctionLike(made) && !ts.isClassDeclaration(made) ? evaluate(made, depth + 1, { inside: new Map(), file: to[0] }) : NOTHING
@@ -359,14 +395,14 @@ for (const [file, from] of parsed)
         const to = /^[A-Z]/.test(tag) ? origin(file, tag) : null
         let wears = NOTHING
         const others = []
+        const use = new Map()
+        if (to) usesOf.set(to.join('#'), [...(usesOf.get(to.join('#')) ?? []), use])
         for (const attribute of opening.attributes.properties) {
+          if (ts.isJsxAttribute(attribute)) use.set(attribute.name.getText(), attribute.initializer ? { words: wordsOf(attribute.initializer) } : {})
           if (!ts.isJsxAttribute(attribute) || !attribute.initializer) others.push(attribute)
           else if (CLASS.test(attribute.name.getText())) {
             const what = evaluate(attribute.initializer)
-            if (to) {
-              const slot = `@${to.join('#')}#${attribute.name.getText()}`
-              handed.set(slot, new Set([...(handed.get(slot) ?? []), ...what.all]))
-            }
+            use.set(attribute.name.getText(), { names: what.all })
             if (!to) elements.push([what, frames, /^[a-z]/.test(tag) ? tag : '?'])
             else elements.push([what, frames])
             wears = both(wears, what)
@@ -388,14 +424,28 @@ for (const [file, from] of parsed)
 
 // What is handed in, followed to the end.
 const meant = new Map()
-const plain = (name) => {
+/** The classes that a handed-in name is in one use of its part; undefined when the use does not tell. */
+function inUse(name, use) {
+  const [part, prop, how, begin, end] = name.slice(1).split('\u0001')
+  const given = use?.get(prop)
+  if (how === 'mark') return use ? (given ? [begin] : []) : undefined
+  if (given?.names) return [...given.names].flatMap(plain)
+  const words = given ? given.words : (otherwise.get(`${part}#${prop}`) ?? (use ? [''] : undefined))
+  return words?.length ? words.flatMap((word) => `${begin}${word}${end}`.split(/\s+/)).filter((one) => number.has(one)) : undefined
+}
+/** The classes that a name stands for, in all uses together. What no use tells is every name that it can be. */
+function plain(name) {
+  if (name[0] === '~') return [name.slice(1)]
+  if (name[0] !== '@') return [name]
   if (!meant.has(name)) {
-    const seen = new Set([name])
-    for (const one of seen) if (one.startsWith('@')) for (const next of handed.get(one) ?? []) seen.add(next)
-    meant.set(name, [...new Set([...seen].filter((one) => !one.startsWith('@')).map((one) => one.replace('~', '')))])
+    meant.set(name, []) // a part that uses itself says nothing new
+    const [part, , how, begin, end] = name.slice(1).split('\u0001')
+    const all = (usesOf.get(part) ?? [undefined]).flatMap((use) => inUse(name, use) ?? (how === 'mark' ? [begin] : begin || end ? beginning(begin, end) : []))
+    meant.set(name, [...new Set(all)])
   }
   return meant.get(name)
 }
+const partOf = (name) => (name[0] === '@' ? name.slice(1).split('\u0001')[0] : undefined)
 const together = names.map(() => new Set())
 const around = names.map(() => new Set())
 const tags = names.map(() => new Set())
@@ -405,7 +455,12 @@ for (const [what, frames, tag] of elements) {
   for (const name of what.all) if (!name.startsWith('@')) for (const one of outer) around[number.get(name.replace('~', ''))].add(one)
   for (const pair of what.pairs) {
     const [a, b] = pair.split('|')
-    for (const one of plain(a)) for (const other of plain(b)) if (one !== other) together[number.get(one)].add(number.get(other)) && together[number.get(other)].add(number.get(one))
+    const join = (some, others) => {
+      for (const one of some) for (const other of others) if (one !== other) together[number.get(one)].add(number.get(other)) && together[number.get(other)].add(number.get(one))
+    }
+    // Two that are handed in stand together only when one and the same use hands them in.
+    if (partOf(a) && partOf(a) === partOf(b)) for (const use of usesOf.get(partOf(a)) ?? []) join(inUse(a, use) ?? [], inUse(b, use) ?? [])
+    else join(plain(a), plain(b))
   }
 }
 
