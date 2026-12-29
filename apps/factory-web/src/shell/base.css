@@ -168,6 +168,14 @@ html[data-words='new'][data-later] .fw-words-line {
   html[data-words] .fw-words-line {
     display: none;
   }
+  /* The ground of the screen is not of the paper: who prints with backgrounds (a calendar's marked days) would get every sheet grey. */
+  body {
+    background: none;
+  }
+  /* A code on paper is scanned or read: its Copy button is for the screen. */
+  .nds-qr button {
+    display: none;
+  }
 }
 
 /* A whole-page message (the office cannot open). */

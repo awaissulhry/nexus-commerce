@@ -5,8 +5,8 @@ import { openPdf, PdfOpenCancelled } from '@nexus/ui/components/PdfViewer/index'
 import { Spinner } from '@nexus/ui/primitives'
 import { loadPdfJs } from '../../../../../lib/pdf/load-pdfjs'
 
-/** The print scale: crisp on A4 paper (pdf.js draws a page at its own size × this). */
-const PRINT_SCALE = 2
+/** Dots of a drawn page for each point of its paper: 216 to the inch, as every other print of a PDF (lib/print-pdf.ts); small letters stay sharp. */
+const PRINT_SCALE = 3
 
 /**
  * Every page of one PDF drawn one under the other, for paper (the stand-in of a DS part: the DS PdfViewer shows ONE page

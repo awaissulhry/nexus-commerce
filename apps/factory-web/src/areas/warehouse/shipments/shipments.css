@@ -649,19 +649,52 @@ p.fw-sh-hint[role='status'] {
     display: inline;
   }
 
-  /* A new sheet only before something: after the last page nothing follows, so no empty sheet does. */
+  /* A new sheet only before something: after the last page nothing follows, so no empty sheet does. The gaps of the screen are gone here too:
+     with one above it a page of a document was a little higher than the sheet, and an empty sheet followed each. */
+  .fw-sh-pack,
+  .fw-sh-pack-document,
+  .fw-sh-pack-pdf,
+  .fw-sh-pack-pages {
+    display: block;
+  }
+
   .fw-sh-pack-sheet:not(:last-child) {
     break-after: page;
   }
 
   .fw-sh-pack-page {
     max-width: 100%;
+    max-height: 260mm;
+    object-fit: contain;
+    object-position: top;
     border: 0;
   }
 
   .fw-sh-pack-page:not(:last-child),
   .fw-sh-pack-document:not(:last-child) {
     break-after: page;
+  }
+}
+
+/* A document of the pack is a whole page with edges of its own: it prints on the whole sheet, at its real size (a named page, as the order's
+   sheet has one; a browser without them prints it a little smaller, inside the sheet's edges). */
+@supports (page: auto) {
+  @page fw-pack-paper {
+    size: A4 portrait;
+    margin: 0;
+    @bottom-right {
+      content: none;
+    }
+  }
+  @media print {
+    .fw-sh-pack-document {
+      page: fw-pack-paper;
+    }
+    .fw-sh-pack-page {
+      width: 210mm;
+      max-width: none;
+      max-height: 296.5mm;
+    }
   }
 }
 

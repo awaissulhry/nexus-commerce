@@ -110,7 +110,9 @@ function CostingPrint({ model }: { model: CostingPrintModel }) {
               ...rows.map((row) => ({
                 id: row.workOrder.id,
                 cells: [
-                  `${row.workOrder.number} · ${row.workOrder.style.code}`,
+                  <>
+                    <span className="fw-fco-print-whole">{row.workOrder.number}</span> · <span className="fw-fco-print-whole">{row.workOrder.style.code}</span>
+                  </>,
                   String(row.workOrder.pieces),
                   t(basisPhrase(row).key),
                   ...(cost

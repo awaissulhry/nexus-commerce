@@ -100,11 +100,11 @@ export const sectionSpecs = (label: (id: string) => string): SectionSpec[] => RE
 
 const numberFormat = (locale: Locale, digits: number) => new Intl.NumberFormat(locale === 'it' ? 'it-IT' : 'en-GB', { minimumFractionDigits: digits, maximumFractionDigits: digits })
 
-/** A percent as "87,5 %"; unknown "—". */
+/** A percent as "87,5 %", the number and its sign never on two lines; unknown "—". */
 export function pctText(value: string | null | undefined, locale: Locale): string {
   if (value === null || value === undefined) return '—'
   const number = Number(value)
-  return Number.isFinite(number) ? `${numberFormat(locale, 1).format(number)} %` : '—'
+  return Number.isFinite(number) ? `${numberFormat(locale, 1).format(number)}\u00a0%` : '—'
 }
 
 /** Minutes as "1.234,5 min"; unknown "—". */
