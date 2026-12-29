@@ -43,6 +43,7 @@ export const designScreen = defineDesignScreen<Partial<AgreeModel>>({
   cases: [
     { id: 'lines', label: 'Lines in their groups', note: 'What is not equal stands on top; an order past ready keeps its price.', model: {} },
     { id: 'picked', label: 'Two lines picked', note: 'The foot takes their price on both.', model: { picked: new Set([rowKey(ORDERS[0]!, ORDERS[0]!.lines[0]!), rowKey(ORDERS[1]!, ORDERS[1]!.lines[0]!)]) } },
+    { id: 'going', label: 'Their price on its way, line after line', note: 'The foot says how far it is.', model: { far: { at: 2, all: 3 }, picked: new Set([rowKey(ORDERS[0]!, ORDERS[0]!.lines[0]!), rowKey(ORDERS[1]!, ORDERS[1]!.lines[0]!)]) } },
     { id: 'equal', label: 'All prices are equal', note: 'The sentence, and the equal lines.', model: { rows: rowsOf({ orders: EQUAL }) } },
     { id: 'reader', label: 'Reads only', note: 'No field, no button; one sentence says who changes it.', model: { mayChange: false } },
     { id: 'reading', label: 'Reading', note: 'No number before there is one.', model: { rows: null } },

@@ -1,5 +1,6 @@
 import { AGREED_WORDS } from '@nexus/factory-domain/pricing/agreed'
 import { PRICES_WRITE_WORDS } from '@nexus/factory-domain/pricing/write-words'
+import { readFileSync } from 'node:fs'
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -81,6 +82,8 @@ describe('"Do we agree?"', () => {
     expect(page).not.toContain('Take € 27')
     expect(page).toContain('agreed price: € 520')
     expect(drawn('picked')).toContain('Take their price on 2 lines')
+    expect(drawn('going')).toContain('Line 2 of 3 …')
+    expect(drawn('going')).not.toContain('Take their price on')
     expect(drawn('equal')).toContain('All prices are equal.')
     const reader = drawn('reader')
     expect(reader).not.toContain('Take € ')
@@ -127,5 +130,19 @@ describe('a price that does not go says why; "try again" only where another try 
     expect(noOf(new ApiError('unavailable', 0, 'network', 'gone'), 'en')).toEqual({ sheet: 'refused.offline' })
     expect(noOf(new ApiError('internal', 500, 'internal', 'boom'), 'en')).toEqual({ key: 'no.failed' })
     for (const locale of LOCALES) for (const key of ['no.moved', 'no.failed', 'no.order']) expect((messagesFor(locale, ['finance-prices'])['finance-prices'] as Record<string, string>)[key], `${locale} ${key}`).toBeTruthy()
+  })
+
+  it('many lines say how far they are, the change and its Undo, and the browser asks before the page is closed in the middle', async () => {
+    const seen: string[] = []
+    const set = (lineId: string) => ({ was: { orderId: 'o', lineId, back: { kind: 'agreed' as const } }, version: 1 })
+    const calls: string[] = []
+    const api = { request: async (_: string, path: string) => void calls.push(path), post: async (path: string) => void calls.push(path), put: async (path: string) => void calls.push(path), delete: async (path: string) => void calls.push(path) } as never
+    await putAllBack(api, [set('l1'), set('l2')], 'free', (at, all) => seen.push(`${at}/${all}`)).catch(() => undefined)
+    await putAllBack(api, [set('l3')], 'free', (at, all) => seen.push(`${at}/${all}`)).catch(() => undefined)
+    expect(seen).toEqual(['1/2', '2/2'])
+    const page = readFileSync(new URL('./agree/AgreePage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain('keepsPage(() => changeAll(list, priceOf))')
+    expect(page).toContain("keepsPage(() => putAllBack(api, left, t('done.wasFree'), (at, all) => say(t('take.back', { at, all }))))")
+    expect(page).toContain('if (list.length > 1) setFar({ at: index + 1, all: list.length })')
   })
 })
