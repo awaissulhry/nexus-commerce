@@ -1,5 +1,5 @@
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { countOf, goesAlong, joined, newPieces, people, putOn, splitOff, takenOff, yesEnds, type Covers, type Pieces } from '@nexus/factory-domain/shipping/holds/covers'
+import { countOf, goesAlong, joined, minus, newPieces, people, putOn, splitOff, takenOff, waitedElsewhere, yesEnds, type Comes, type Covers, type Pieces } from '@nexus/factory-domain/shipping/holds/covers'
 import { addedAfterYes, addedWords, COUNTED_AGAIN_WORDS, LIFT_WORDS, OFF_AGAIN_WORDS, whoSaidYes, yesWords } from '@nexus/factory-domain/shipping/holds/system'
 import { inForce } from '@nexus/factory-domain/shipping/holds/holds'
 import type { CommandTools } from '../../../core/command'
@@ -14,8 +14,8 @@ import { lockShipmentRow, placeHoldInCommand, readHolds, releaseHoldInCommand, t
  * for credit covers the pieces it was said to (../../sales/credit/covers.ts): others that a person puts there need a new one, so the app holds the
  * shipment again and says how many; off again, the yes stands as before. What a customer's package was waiting for goes along (../packages/settle.ts).
  *
- *   putOnInCommand      a person puts pieces on it, or raises a number (`along`: a package was waiting for them)
- *   takenOffInCommand   pieces come off it (`forget`: other pieces go in their place)
+ *   putOnInCommand      a person puts pieces on it, or raises a number; or the app does, for a package that waits for them
+ *   takenOffInCommand   pieces come off it (`forget`: its package does not send them any more)
  *   splitCoversInCommand, moveCoversInCommand
  *                       pieces go to a new shipment, or onto another one
  *   settleYesInCommand  the app's hold as the yes stands now; also when a person's own hold for credit is released: what was put there meanwhile waits
@@ -24,26 +24,37 @@ import { lockShipmentRow, placeHoldInCommand, readHolds, releaseHoldInCommand, t
 const actorIdOf = (tools: CommandTools): string | null => (tools.context.audience === 'office' ? tools.context.actorId : null)
 const aboutOf = (shipment: LockedShipment) => ({ step: 'SHIPMENT', recordType: 'Shipment', recordId: shipment.id, partyId: shipment.partyId }) as const
 
-export async function putOnInCommand(tools: CommandTools, shipmentId: string, added: Pieces, along = false): Promise<void> {
-  if (countOf(added) === 0) return
+/** `by`: who sends them, when it is not who acts. Answers what of the package's waiting went along. */
+export async function putOnInCommand(tools: CommandTools, shipmentId: string, added: Pieces, comes: Comes = 'HAND', by: string | null = actorIdOf(tools)): Promise<Pieces> {
+  if (countOf(added) === 0) return {}
   const shipment = await lockShipmentRow(tools.tx, shipmentId)
   const covers = await readCovers(tools.tx, shipment.id, { on: added })
-  const by = actorIdOf(tools)
   // A question that waits was asked about fewer pieces: it is asked anew about all of them, by who put these there; and who asked before still asks.
-  const waiting = along ? null : await askersOf(tools, shipment)
-  const next = putOn(covers, added, [...(waiting ?? []), by], toUtcIso(tools.now), along)
-  if (next !== covers) writeCovers(tools, shipment, next)
+  const waiting = comes === 'HAND' || covers.yes ? await askersOf(tools, shipment) : null
+  const next = putOn(covers, added, [...(waiting ?? []), by], toUtcIso(tools.now), comes)
+  if (next !== covers) await writeCovers(tools, shipment, next)
   await settleYesInCommand(tools, shipment.id)
-  if (waiting) await askedAnew(tools, shipment, waiting, by)
+  if (waiting && next.putAt !== covers.putAt) await askedAnew(tools, shipment, waiting, by)
+  return minus(covers.waits, next.waits)
 }
 
-export async function takenOffInCommand(tools: CommandTools, shipmentId: string, removed: Pieces, forget = false): Promise<void> {
-  if (countOf(removed) === 0) return
+/** Answers what of them a yes covered (all of them without a yes): the same goods in their place are nothing new. */
+export async function takenOffInCommand(tools: CommandTools, shipmentId: string, removed: Pieces, forget = false): Promise<Pieces> {
+  if (countOf(removed) === 0) return {}
   const shipment = await lockShipmentRow(tools.tx, shipmentId)
   const covers = await readCovers(tools.tx, shipment.id, { off: removed })
   const next = takenOff(covers, await piecesOn(tools.tx, shipment.id), removed, forget)
-  if (next !== covers) writeCovers(tools, shipment, next)
+  if (next !== covers) await writeCovers(tools, shipment, next)
   await settleYesInCommand(tools, shipment.id)
+  return covers.yes ? minus(covers.pieces, next.pieces) : removed
+}
+
+/** What its package waited for came on another of its shipments. */
+export async function waitedElsewhereInCommand(tools: CommandTools, shipmentId: string, came: Pieces): Promise<void> {
+  const shipment = await lockShipmentRow(tools.tx, shipmentId)
+  const covers = await readCovers(tools.tx, shipment.id)
+  const next = waitedElsewhere(covers, came)
+  if (next !== covers) await writeCovers(tools, shipment, next)
 }
 
 /** Pieces of `parentId` went to new shipments of their own. */
@@ -56,11 +67,11 @@ export async function splitCoversInCommand(tools: CommandTools, parentId: string
     const child = await lockShipmentRow(tools.tx, part.id)
     const shared = goesAlong(from, stays, part.goes)
     // Its people come along: whoever split it off put nothing there.
-    writeCovers(tools, child, splitOff(before, part.goes, shared.covered))
+    await writeCovers(tools, child, splitOff(before, part.goes, shared.covered))
     from = shared.from
     await settleYesInCommand(tools, child.id)
   }
-  if (before.yes) writeCovers(tools, parent, from)
+  if (before.yes) await writeCovers(tools, parent, from)
   await settleYesInCommand(tools, parent.id)
 }
 const plusOf = (a: Pieces, b: Pieces): Pieces => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((key) => [key, (a[key] ?? 0) + (b[key] ?? 0)]))
@@ -77,8 +88,8 @@ export async function moveCoversInCommand(tools: CommandTools, sourceId: string,
   const next = joined(onto, before, goes, covered, by, at)
   // Nothing new to its yes: a question that waits there stays as it is.
   const waiting = next.putAt === onto.putAt ? null : await askersOf(tools, target)
-  writeCovers(tools, source, merged && from.yes ? yesEnds(from, at) : from)
-  writeCovers(tools, target, waiting ? { ...next, since: people(waiting, next.since) } : next)
+  await writeCovers(tools, source, merged && from.yes ? yesEnds(from, at) : from)
+  await writeCovers(tools, target, waiting ? { ...next, since: people(waiting, next.since) } : next)
   if (!merged) await settleYesInCommand(tools, source.id)
   await settleYesInCommand(tools, target.id)
   if (waiting) await askedAnew(tools, target, waiting, by)

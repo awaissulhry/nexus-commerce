@@ -1,6 +1,7 @@
 import { APPROVALS_DECIDE } from '@nexus/factory-domain/approvals/permissions'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { asMoney } from '@nexus/factory-domain/money/marked'
 import { findingsOf, overLimitBy, usedOf, type CreditFinding, type CreditReading } from '@nexus/factory-domain/sales/credit/credit'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { recheck } from '../../../platform/approvals/engine'
@@ -39,7 +40,7 @@ export interface CreditYes {
   /** The reader could say it, but nobody asked and nobody is known who planned the goods: somebody asks first. */
   readonly askFirst: boolean
   /** Who may say it, by name, at most three. */
-  readonly people: readonly string[]
+  readonly people: string[]
   /** The reader is the only one who may say it, and nobody says yes to their own ask. */
   readonly alone: boolean
   /** The customer, when the reader may change what they may owe: a higher limit lets the goods go by itself. */
@@ -52,18 +53,11 @@ export interface CreditYes {
   readonly money: CreditMoney | null
 }
 
-/** Minor units of `currency`. */
-export interface CreditMoney {
-  readonly currency: string
-  /** Open orders and invoices together, and the limit they are over. */
-  readonly open: number
-  readonly limit: number | null
-  readonly overBy: number
-  /** The invoices not paid yet. `since`: since when the oldest one is late, else the day it was written; `late`: which of the two. */
-  readonly notPaid: number
-  readonly since: string | null
-  readonly late: boolean
-}
+/**
+ * Minor units of `currency`: open orders and invoices together, the limit they are over and by how much, and the invoices not paid yet. `since`:
+ * since when the oldest one is late, else the day it was written; `late`: which of the two.
+ */
+export type CreditMoney = Awaited<ReturnType<typeof moneyOf>>
 
 export interface StandingYes {
   readonly view: CreditYes
@@ -136,7 +130,7 @@ async function wholeYesOf(db: Reader, context: OfficeContext, input: GateInput &
   const asks = side.own ? null : side.asker
   const plan = await planCredit(db, { step: input.step, partyId, companyId: input.companyId, now, askers: asks ? [asks] : [] })
   if (!plan || plan.result !== 'HOLD') return { view: { ...nothing, may: can(actorOf(context), APPROVALS_DECIDE, place) }, task: null, askerId: null, signed: false, free: true }
-  const no = last === null || last.held ? await noOn(db, context, input, partyId) : null
+  const no = await noOn(db, context, input, partyId)
   const approver = { approverRoleId: plan.approver?.roleId ?? null, approverUserId: plan.approver?.userId ?? null }
   const theirs = decideCheck(context, { status: 'PENDING', ...approver, ...place }, [], roles).allowed
   const others = await decidersOf(db, context.tenantId, approver, place, side.people, now, { partyId })
@@ -158,11 +152,12 @@ async function wholeYesOf(db: Reader, context: OfficeContext, input: GateInput &
 }
 
 /** How much is open and since when: before the yes, for who may see prices. */
-async function moneyOf(db: Reader, reading: CreditReading, companyId: string, partyId: string, now: Date): Promise<CreditMoney> {
+async function moneyOf(db: Reader, reading: CreditReading, companyId: string, partyId: string, now: Date) {
   const asOf = await companyDay(db, companyId, now)
   const invoices = await openInvoices(db, { companyId, partyId, asOf })
   const late = invoices.flatMap((invoice) => invoice.instalments.filter((instalment) => instalment.open > 0).map((instalment) => instalment.dueDate)).filter((day) => day < asOf).sort()[0] ?? null
-  return { currency: reading.currency, open: usedOf(reading), limit: reading.limit, overBy: overLimitBy(reading), notPaid: reading.openInvoices, since: late ?? invoices[0]?.issueDate ?? null, late: late !== null }
+  const [open, limit, overBy, notPaid] = [asMoney('price', usedOf(reading)), asMoney('price', reading.limit), asMoney('price', overLimitBy(reading)), asMoney('price', reading.openInvoices)]
+  return { currency: reading.currency, open, limit, overBy, notPaid, since: late ?? invoices[0]?.issueDate ?? null, late: late !== null }
 }
 
 /**

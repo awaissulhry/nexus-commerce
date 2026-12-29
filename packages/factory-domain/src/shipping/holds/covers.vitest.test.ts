@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countOf, coversFrom, goesAlong, joined, minus, newPieces, NOTHING_COVERED, people, piecesOf, plus, putOn, saidYes, splitOff, takenOff, yesEnds, type Covers } from './covers'
+import { countOf, coversFrom, goesAlong, joined, minus, newPieces, NOTHING_COVERED, people, piecesOf, plus, putOn, saidYes, splitOff, takenOff, waitedElsewhere, yesEnds, type Covers } from './covers'
 
 const AT = '2026-12-01T10:00:00.000Z'
 const LATER = '2026-12-01T11:00:00.000Z'
@@ -30,11 +30,24 @@ describe('what a yes to held goods covers', () => {
   })
 
   it('what a package was waiting for goes along; a piece that goes in the place of another is not the old one', () => {
-    const yes = said()
-    expect(newPieces({ shirt: 10, coat: 3 }, putOn(yes, { coat: 1 }, [null], LATER, true))).toEqual({})
+    // The package was waiting for one coat when Fiona said yes: that one goes along, once; a second one is new.
+    const yes = saidYes({ ...NOTHING_COVERED, since: ['anna'], putAt: AT }, { shirt: 10, coat: 2 }, YES, { coat: 1 })
+    const one = putOn(yes, { coat: 1 }, ['anna'], LATER, 'WAITED')
+    expect([newPieces({ shirt: 10, coat: 3 }, one), one.waits, one.since]).toEqual([{}, {}, []])
+    const two = putOn(one, { coat: 1 }, ['anna'], LATER, 'WAITED')
+    expect([newPieces({ shirt: 10, coat: 4 }, two), two.since]).toEqual([{ coat: 1 }, ['anna']])
+    // Nobody waited for boots when it was said, whatever the package says now.
+    expect(newPieces({ shirt: 10, coat: 2, boots: 1 }, putOn(yes, { boots: 1 }, ['anna'], LATER, 'WAITED'))).toEqual({ boots: 1 })
+    expect(waitedElsewhere(yes, { coat: 1 }).waits).toEqual({})
+    expect(waitedElsewhere(yes, { boots: 1 })).toBe(yes)
     const out = takenOff(yes, { shirt: 10, coat: 1 }, { coat: 1 }, true)
     expect(newPieces({ shirt: 10, coat: 2 }, out)).toEqual({ coat: 1 })
-    expect(putOn(NOTHING_COVERED, { coat: 1 }, ['anna'], AT, true)).toEqual(NOTHING_COVERED)
+    expect(putOn(NOTHING_COVERED, { coat: 1 }, ['anna'], AT, 'WAITED')).toEqual(NOTHING_COVERED)
+    // New ones that go off again were never on the list: the same goods in their place are new too.
+    const added = putOn(yes, { boots: 2 }, ['rosa'], LATER)
+    expect(takenOff(added, { shirt: 10, coat: 2 }, { boots: 2 }, true).pieces).toEqual(added.pieces)
+    // Of eleven shirts one was new: that one goes first.
+    expect(takenOff(putOn(yes, { shirt: 1 }, ['rosa'], LATER), { shirt: 10, coat: 2 }, { shirt: 1 }, true)).toMatchObject({ pieces: { shirt: 10, coat: 2 }, since: [] })
   })
 
   it('whoever put pieces there stands on the asking side until a yes covers them, and again when that yes ends', () => {
@@ -45,7 +58,7 @@ describe('what a yes to held goods covers', () => {
     expect([yes.since, yes.before]).toEqual([[], ['anna', 'rosa']])
     const more = putOn(yes, { coat: 1 }, ['otto'], LATER)
     expect(more.since).toEqual(['otto'])
-    expect(yesEnds(more, LATER)).toEqual({ yes: null, pieces: {}, since: ['anna', 'rosa', 'otto'], before: [], putAt: LATER, no: null })
+    expect(yesEnds(more, LATER)).toEqual({ yes: null, pieces: {}, since: ['anna', 'rosa', 'otto'], before: [], putAt: LATER, waits: {}, no: null })
   })
 
   it('a split shares the yes: it covers no piece twice, and the ones it does not cover wait where they are', () => {

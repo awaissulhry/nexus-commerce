@@ -275,9 +275,14 @@ export type CreditNo = { readonly en: string; readonly it: string }
  */
 export async function noOn(db: Reader, reader: RequestContext, input: Pick<GateInput, 'step' | 'recordType' | 'recordId'>, partyId: string): Promise<CreditNo | null> {
   const checks = await db.creditCheck.findMany({ where: { step: input.step, recordType: input.recordType, recordId: input.recordId, partyId, result: 'HOLD' }, select: { id: true } })
-  // Pieces that came from another shipment bring the no along that was said there.
-  const along = checks.length === 0 && input.recordType === 'Shipment' ? (await readCovers(db, input.recordId)).no : null
-  const last = await db.approvalTask.findFirst({ where: along ? { id: along } : { kind: 'CREDIT_OVERRIDE', recordType: 'CreditCheck', recordId: { in: checks.map((check) => check.id) } }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { status: true, decidedById: true, rejectReason: true } })
+  const COLUMNS = { status: true, decidedById: true, rejectReason: true, requestedAt: true, decidedAt: true } as const
+  // After a yes, or a check that let it through, an old no is past.
+  const newest = await newestCheck(db, { ...input, partyId })
+  const own = newest && !newest.held ? null : await db.approvalTask.findFirst({ where: { kind: 'CREDIT_OVERRIDE', recordType: 'CreditCheck', recordId: { in: checks.map((check) => check.id) } }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: COLUMNS })
+  // Pieces that came from another shipment bring the no along that was said there, until somebody asks here.
+  const cameWith = input.recordType === 'Shipment' ? (await readCovers(db, input.recordId)).no : null
+  const along = cameWith ? await db.approvalTask.findUnique({ where: { id: cameWith }, select: COLUMNS }) : null
+  const last = along?.decidedAt && (!own || along.decidedAt > own.requestedAt) ? along : own
   if (last?.status !== 'REJECTED') return null
   const by = last.decidedById ? ((await db.user.findUnique({ where: { id: last.decidedById }, select: { displayName: true } }))?.displayName ?? null) : null
   const mayReadWhy = reader.audience === 'office' && seesPrices(reader)
@@ -346,6 +351,10 @@ async function planGate(tools: CommandTools, input: GateInput, partyId: string, 
   return others.length > 0 ? plan : { ...plan, approver: null }
 }
 
+/** What a refusal names. How a customer pays is not for everybody who packs or sends: they read the credit alone, as on the hold itself. */
+const toldOf = (tools: CommandTools, input: GateInput, plan: CreditPlan): readonly CreditFinding[] =>
+  input.recordType !== 'Shipment' || (tools.context.audience === 'office' && seesPrices(tools.context)) ? plan.findings : []
+
 /** The gate of a release or a shipment, inside its command (see the file's head). */
 export async function creditGateInCommand(tools: CommandTools, input: GateInput): Promise<void> {
   const actor = actorOf(tools)
@@ -367,11 +376,11 @@ export async function creditGateInCommand(tools: CommandTools, input: GateInput)
     }
     // A HOLD already waiting for a yes stops it again, without a new row.
     if (last?.held && last.pendingTaskId) {
-      waiting.push(heldWords(input.label, plan.findings, 'ASKED'))
+      waiting.push(heldWords(input.label, toldOf(tools, input, plan), 'ASKED'))
       continue
     }
     // Goods somebody said no to: said again with who and why, and asked again only by a press of its own (askCreditAgainInCommand).
-    const refused = input.step === 'SHIPMENT' && (last === null || last.held) ? await noOn(tools.tx, tools.context, input, partyId) : null
+    const refused = input.step === 'SHIPMENT' ? await noOn(tools.tx, tools.context, input, partyId) : null
     if (refused) {
       no = refused
       continue
@@ -381,7 +390,7 @@ export async function creditGateInCommand(tools: CommandTools, input: GateInput)
   if (no) throw new CreditHeldError(`${input.label}: ${no.en}`, pending, false, no)
   if (pending.length === 0 && waiting.length === 0) return
   const asks = (hold: PendingHold) => hold.plan.approver !== null && actor !== null
-  const words = [...pending.map((hold) => heldWords(input.label, hold.plan.findings, asks(hold) ? 'ASKED' : 'TO_ASK')), ...waiting]
+  const words = [...pending.map((hold) => heldWords(input.label, toldOf(tools, input, hold.plan), asks(hold) ? 'ASKED' : 'TO_ASK')), ...waiting]
   throw new CreditHeldError([...new Set(words)].join(' '), pending, pending.every(asks))
 }
 
@@ -399,12 +408,12 @@ export async function creditWaitInCommand(tools: CommandTools, input: GateInput)
     const last = await newestCheck(tools.tx, { step: input.step, recordType: input.recordType, recordId: input.recordId, partyId })
     if (await standingYes(tools.tx, { step: input.step, recordType: input.recordType, recordId: input.recordId, partyId })) continue
     let asked = last?.held === true && last.pendingTaskId !== null
-    const no = !asked && (last === null || last.held) ? await noOn(tools.tx, tools.context, input, partyId) : null
+    const no = !asked ? await noOn(tools.tx, tools.context, input, partyId) : null
     if (!asked && !no) {
       const checkId = await writeCheck(tools, plan, { recordType: input.recordType, recordId: input.recordId })
       asked = (await askOverride(tools, checkId, actor, plan)).asked
     }
-    held.push({ asked, words: no ? `${input.label}: ${no.en}` : heldWords(input.label, plan.findings, asked ? 'ASKED' : 'TO_ASK'), no })
+    held.push({ asked, words: no ? `${input.label}: ${no.en}` : heldWords(input.label, toldOf(tools, input, plan), asked ? 'ASKED' : 'TO_ASK'), no })
   }
   return held.length === 0 ? null : { asked: held.every((entry) => entry.asked), words: held.map((entry) => entry.words).join(' '), no: held.find((entry) => entry.no)?.no ?? null }
 }
@@ -428,11 +437,11 @@ export async function askCreditAgainInCommand(tools: CommandTools, input: GateIn
       if (answer === 'FREE') answer = 'WAITS'
       continue
     }
-    if (note === null && (last === null || last.held) && (await noOn(tools.tx, tools.context, input, partyId))) throw new ValidationError('Say in a word why it is asked again.', [{ path: 'body/note', message: 'Say in a word why it is asked again.' }])
+    if (note === null && (await noOn(tools.tx, tools.context, input, partyId))) throw new ValidationError('Say in a word why it is asked again.', [{ path: 'body/note', message: 'Say in a word why it is asked again.' }])
     const checkId = await writeCheck(tools, plan, { recordType: input.recordType, recordId: input.recordId })
     const { asked } = await askOverride(tools, checkId, actor, plan, note)
     if (!asked) {
-      const message = `${heldWords(input.label, plan.findings, 'TO_ASK')} Nobody else may say yes: an administrator names somebody in the approval rules.`
+      const message = `${heldWords(input.label, toldOf(tools, input, plan), 'TO_ASK')} Nobody else may say yes: an administrator names somebody in the approval rules.`
       throw new DomainError('conflict', message, [{ path: 'credit/NOBODY', message }])
     }
     answer = 'ASKED'

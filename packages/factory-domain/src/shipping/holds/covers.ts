@@ -18,11 +18,13 @@ export interface Covers {
   readonly before: readonly string[]
   /** When pieces were last put there that no yes covers (ISO); null: not known, or none. */
   readonly putAt: string | null
+  /** What its package was waiting for when the yes was said, and did not come yet: these go along, each once. */
+  readonly waits: Pieces
   /** The question that somebody answered with no before these pieces came here from another shipment: the no comes along. */
   readonly no: string | null
 }
 
-export const NOTHING_COVERED: Covers = Object.freeze({ yes: null, pieces: {}, since: [], before: [], putAt: null, no: null })
+export const NOTHING_COVERED: Covers = Object.freeze({ yes: null, pieces: {}, since: [], before: [], putAt: null, waits: {}, no: null })
 
 export const pieceKeyOf = (line: { readonly salesOrderLineId: string; readonly size: string }): string => `${line.salesOrderLineId}|${line.size}`
 
@@ -50,25 +52,40 @@ export const people = (...lists: readonly (readonly (string | null)[])[]): strin
 /** The pieces that stand there now and that the yes does not cover; without a yes there is nothing to count. */
 export const newPieces = (now: Pieces, covers: Covers): Pieces => (covers.yes ? minus(now, covers.pieces) : {})
 
-/** Pieces put on it. `along`: a customer's package was waiting for them already, so the yes covers them too. */
-export function putOn(covers: Covers, added: Pieces, by: readonly (string | null)[], at: string, along = false): Covers {
-  if (countOf(added) === 0) return covers
-  if (along) return covers.yes ? { ...covers, pieces: plus(covers.pieces, added) } : covers
-  return { ...covers, since: people(covers.since, by), putAt: at }
+/**
+ * How pieces come onto it. HAND: a person puts them there. WAITED: the app does, for a package that waits for them. SAME: the same goods in the place of
+ * covered ones that just came off (`takenOff` says how many).
+ */
+export type Comes = 'HAND' | 'WAITED' | 'SAME'
+
+/** Pieces put on it, by `by`. What the package was waiting for when the yes was said goes along, each once; the rest is new to the yes. */
+export function putOn(covers: Covers, added: Pieces, by: readonly (string | null)[], at: string, comes: Comes = 'HAND'): Covers {
+  if (countOf(added) === 0 || (!covers.yes && comes !== 'HAND')) return covers
+  if (comes === 'SAME') return { ...covers, pieces: plus(covers.pieces, added) }
+  const along = covers.yes ? each(added, (quantity, key) => Math.min(quantity, covers.waits[key] ?? 0)) : {}
+  const next = countOf(along) === 0 ? covers : { ...covers, pieces: plus(covers.pieces, along), waits: minus(covers.waits, along) }
+  return countOf(minus(added, along)) === 0 ? next : { ...next, since: people(next.since, by), putAt: at }
 }
 
-/** Pieces taken off it, `now` what is left. `forget`: they left the list too (another piece goes in their place). */
+/** What went along on another shipment of the package is waited for no more. */
+export const waitedElsewhere = (covers: Covers, came: Pieces): Covers => (countOf(covers.waits) === countOf(minus(covers.waits, came)) ? covers : { ...covers, waits: minus(covers.waits, came) })
+
+/**
+ * Pieces taken off it, `now` what is left. `forget`: they left the list too (the package does not send them any more), the ones no yes covered first:
+ * what of the list is left behind is `covers.pieces` less the answer's.
+ */
 export function takenOff(covers: Covers, now: Pieces, removed: Pieces, forget = false): Covers {
   if (!covers.yes) return covers
-  const next = forget ? { ...covers, pieces: minus(covers.pieces, removed) } : covers
+  const next = forget ? { ...covers, pieces: each(covers.pieces, (quantity, key) => (removed[key] ? Math.min(quantity, now[key] ?? 0) : quantity)) } : covers
   // Nothing is left that the yes does not cover: whoever had put it there asks for nothing any more.
   return countOf(newPieces(now, next)) === 0 && next.since.length > 0 ? { ...next, since: [], putAt: null } : next
 }
 
-export const saidYes = (covers: Covers, now: Pieces, yes: NonNullable<Covers['yes']>): Covers => ({ yes, pieces: now, since: [], before: people(covers.before, covers.since), putAt: null, no: null })
+/** `waits`: what its package was waiting for then. */
+export const saidYes = (covers: Covers, now: Pieces, yes: NonNullable<Covers['yes']>, waits: Pieces = {}): Covers => ({ yes, pieces: now, since: [], before: people(covers.before, covers.since), putAt: null, waits, no: null })
 
 /** The yes is past (taken back, or the credit let the goods go by itself): everybody who put something there asks again. */
-export const yesEnds = (covers: Covers, at: string): Covers => ({ yes: null, pieces: {}, since: people(covers.before, covers.since), before: [], putAt: covers.putAt ?? at, no: null })
+export const yesEnds = (covers: Covers, at: string): Covers => ({ yes: null, pieces: {}, since: people(covers.before, covers.since), before: [], putAt: covers.putAt ?? at, waits: {}, no: null })
 
 /**
  * Pieces leave for another shipment, `stays` what is left here: the yes stays with the pieces that stay as far as it reaches, and the rest of it goes
@@ -86,7 +103,7 @@ export function goesAlong(from: Covers, stays: Pieces, goes: Pieces): { readonly
 export function splitOff(from: Covers, goes: Pieces, covered: Pieces): Covers {
   if (!from.yes) return from
   const waits = countOf(minus(goes, covered)) > 0
-  return { yes: from.yes, pieces: covered, since: waits ? from.since : [], before: from.before, putAt: waits ? from.putAt : null, no: waits ? from.no : null }
+  return { yes: from.yes, pieces: covered, since: waits ? from.since : [], before: from.before, putAt: waits ? from.putAt : null, waits: from.waits, no: waits ? from.no : null }
 }
 
 /** Pieces of `from` (as it stood before they left) put onto a shipment by `by`, `covered` of them under a yes of their own. */
@@ -100,16 +117,17 @@ export function joined(onto: Covers, from: Covers, goes: Pieces, covered: Pieces
 /** The state as it is written down, and read back; anything else is nothing. */
 export function coversFrom(value: unknown): Covers | null {
   if (!value || typeof value !== 'object') return null
-  const row = value as { yes?: unknown; pieces?: unknown; since?: unknown; before?: unknown; putAt?: unknown; no?: unknown }
+  const row = value as { yes?: unknown; pieces?: unknown; since?: unknown; before?: unknown; putAt?: unknown; waits?: unknown; no?: unknown }
   const list = (entry: unknown): string[] => (Array.isArray(entry) ? entry.filter((id): id is string => typeof id === 'string') : [])
   const yes = row.yes && typeof row.yes === 'object' ? (row.yes as { by?: unknown; checkId?: unknown }) : null
-  const pieces = row.pieces && typeof row.pieces === 'object' ? Object.fromEntries(Object.entries(row.pieces).filter((entry): entry is [string, number] => typeof entry[1] === 'number' && entry[1] > 0)) : {}
+  const counts = (entry: unknown): Pieces => (entry && typeof entry === 'object' ? Object.fromEntries(Object.entries(entry).filter((pair): pair is [string, number] => typeof pair[1] === 'number' && pair[1] > 0)) : {})
   return {
     yes: yes ? { by: typeof yes.by === 'string' ? yes.by : null, checkId: typeof yes.checkId === 'string' ? yes.checkId : null } : null,
-    pieces,
+    pieces: counts(row.pieces),
     since: list(row.since),
     before: list(row.before),
     putAt: typeof row.putAt === 'string' ? row.putAt : null,
+    waits: counts(row.waits),
     no: typeof row.no === 'string' ? row.no : null,
   }
 }

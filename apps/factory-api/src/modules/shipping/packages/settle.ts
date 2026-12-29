@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
-import { minus, piecesOf } from '@nexus/factory-domain/shipping/holds/covers'
+import { countOf, pieceKeyOf, piecesOf, type Comes } from '@nexus/factory-domain/shipping/holds/covers'
 import { joinProblems, joinShipmentOf, shippable, type CellCount } from '@nexus/factory-domain/shipping/shipments'
-import { pieceKey, sendsNow, waitsFor, type PackageLineFacts, type PieceRef } from '@nexus/factory-domain/shipping-packages/rules'
+import { pieceKey, sendsNow, waitsFor, type PackageLineFacts, type PieceRef, type PieceShare } from '@nexus/factory-domain/shipping-packages/rules'
 import { carrierNameFor } from '@nexus/factory-domain/shipping/labels/labels'
 import { courierCodeOf, transportByOf } from '@nexus/factory-domain/shipping-packages/transport'
 import { markMoney } from '@nexus/factory-domain/money/marked'
@@ -10,7 +10,7 @@ import { movedLabelsDue } from '../mark-values/store'
 import { cellCounts, lockCells, tenantOf } from '../cells'
 import { joinOrderOf, joinOrdersOf, ordersChanged, ordersOfShipment, type JoinOrderRow } from '../shipments/orders-of'
 import { addGarments, cancelInCommand, cellsFor, draftInCommand, packingChanged } from '../shipments/shipments'
-import { putOnInCommand, takenOffInCommand } from '../holds/more-goods'
+import { putOnInCommand, takenOffInCommand, waitedElsewhereInCommand } from '../holds/more-goods'
 import { readShipment, shipmentFacts } from '../store'
 import { customerPieces, heldByQuality } from './pieces'
 import { agreedOf, asIn, boxesOfPackages, lineFacts, readPackage, refused, shipToOfPackage, stepsOf, type BoxRow, type Locale, type PackageRow, type StepRow } from './store'
@@ -40,11 +40,8 @@ export interface SettleOptions {
    * left alone.
    */
   readonly agreed?: StepRow | null
-  /**
-   * Nobody sends anything new: pieces it waited for came. A yes to its credit covers these too (../holds/more-goods.ts); a piece that a person
-   * sends after all, or another one in the place of one, needs a new one.
-   */
-  readonly goesAlong?: boolean
+  /** Nobody sends anything: pieces it waited for came. A yes to its credit covers the ones it was waiting for then (../holds/more-goods.ts). */
+  readonly joins?: boolean
 }
 
 export interface Settled {
@@ -100,7 +97,7 @@ export async function settleShipments(tools: CommandTools, packageId: string, op
   const open = boxes.filter((box) => box.status === 'DRAFT' || box.status === 'PACKED')
   for (const box of open) await lockRow(tx, box.shipmentId)
   if (options.align) await alignHeaders(tools, pack, open, locale)
-  await takeOff(tools, pack, open, boxes, target, locale)
+  const gone = await takeOff(tools, pack, open, boxes, target, locale)
 
   // Read again after the take-off: what lies on the shipments now, and what of the customer's pieces is ready for this package.
   const now = ((await boxesOfPackages(tx, [pack])).get(pack.id) ?? []).filter((box) => box.place === 'FACTORY')
@@ -114,26 +111,27 @@ export async function settleShipments(tools: CommandTools, packageId: string, op
     budget.set(key, (budget.get(key) ?? 0) - taken)
     return taken
   }
-  // What just came off, by goods: the same product, colour and size of another order in its place (a swap at the bench, and its Undo) is nothing new.
+  // The same product, colour and size of another order in the place of a piece that just came off (a swap at the bench, and its Undo) is nothing new.
   const goodsOf = (piece: PieceRef): string => {
     const row = pieces.byKey.get(pieceKey(piece))
     return row && !row.madeToMeasure ? `${row.styleId}|${row.colourwayId}|${row.size}` : pieceKey(piece)
   }
   const off = new Map<string, number>()
-  for (const [list, sign] of [[boxes, 1], [now, -1]] as const) for (const box of list) for (const line of box.lines) off.set(goodsOf(line), (off.get(goodsOf(line)) ?? 0) + sign * line.quantity)
-  const needs: { piece: PieceRef; quantity: number; waitsLineId: string | null; /** Nothing new to a yes: it was waited for, or the same goods just came off. */ along: boolean }[] = []
+  for (const piece of gone) off.set(goodsOf(piece), (off.get(goodsOf(piece)) ?? 0) + piece.quantity)
+  const needs: { piece: PieceRef; quantity: number; waitsLineId: string | null; comes: Comes }[] = []
   for (const line of lines) for (const piece of sendsNow(line)) {
     const lacking = piece.quantity - take(pieceKey(piece), piece.quantity)
-    const gone = Math.max(0, off.get(goodsOf(piece)) ?? 0)
-    const same = options.goesAlong ? lacking : Math.min(lacking, gone)
-    if (gone > 0) off.set(goodsOf(piece), gone - Math.min(same, gone))
-    if (same > 0) needs.push({ piece, quantity: same, waitsLineId: null, along: true })
-    if (lacking > same) needs.push({ piece, quantity: lacking - same, waitsLineId: null, along: false })
+    const same = Math.min(lacking, off.get(goodsOf(piece)) ?? 0)
+    if (same > 0) {
+      off.set(goodsOf(piece), off.get(goodsOf(piece))! - same)
+      needs.push({ piece, quantity: same, waitsLineId: null, comes: 'SAME' })
+    }
+    if (lacking > same) needs.push({ piece, quantity: lacking - same, waitsLineId: null, comes: options.joins ? 'WAITED' : 'HAND' })
   }
   for (const line of lines) {
     const waiting = waitsFor(line)
     const lacking = waiting - take(pieceKey(line), waiting)
-    if (lacking > 0) needs.push({ piece: line, quantity: lacking, waitsLineId: line.id, along: true })
+    if (lacking > 0) needs.push({ piece: line, quantity: lacking, waitsLineId: line.id, comes: 'WAITED' })
   }
 
   const placed = await place(tools, pack, needs, now, pieces.readyFor, on)
@@ -225,13 +223,14 @@ async function alignHeaders(tools: CommandTools, pack: PackageRow, open: readonl
 
 const sorted = (value: unknown): unknown => (value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : 1))) : value)
 
-/** Pieces that no longer go come off its DRAFT shipments; a shipment with nothing left is cancelled. A piece in a box is taken out first. */
-async function takeOff(tools: CommandTools, pack: PackageRow, open: readonly BoxRow[], all: readonly BoxRow[], target: ReadonlyMap<string, number>, locale: Locale): Promise<void> {
+/** Pieces that no longer go come off its DRAFT shipments; a shipment with nothing left is cancelled. A piece in a box is taken out first. Answers the ones a yes covered. */
+async function takeOff(tools: CommandTools, pack: PackageRow, open: readonly BoxRow[], all: readonly BoxRow[], target: ReadonlyMap<string, number>, locale: Locale): Promise<PieceShare[]> {
   const { tx } = tools
+  const covered: PieceShare[] = []
   const on = new Map<string, number>()
   for (const box of all) for (const line of box.lines) on.set(pieceKey(line), (on.get(pieceKey(line)) ?? 0) + line.quantity)
   const surplus = new Map([...on].flatMap(([key, quantity]) => (quantity > (target.get(key) ?? 0) ? [[key, quantity - (target.get(key) ?? 0)] as const] : [])))
-  if (surplus.size === 0) return
+  if (surplus.size === 0) return covered
   const drafts = open.filter((box) => box.status === 'DRAFT')
   await lockCells(tx, tenantOf(tools.context), drafts.flatMap((box) => box.lines.flatMap((line) => (surplus.has(pieceKey(line)) ? [line.workOrderSizeId] : []))))
   for (const box of drafts) {
@@ -253,16 +252,21 @@ async function takeOff(tools: CommandTools, pack: PackageRow, open: readonly Box
       touched = true
     }
     if (!touched) continue
+    // They left the package: sent again later, they are new to a yes to its credit. The ones it covered may be replaced by the same goods.
+    const kept = await takenOffInCommand(tools, box.shipmentId, piecesOf(gone), true)
+    for (const piece of gone) {
+      const quantity = Math.min(piece.quantity, kept[pieceKeyOf(piece)] ?? 0)
+      if (quantity > 0) covered.push({ salesOrderLineId: piece.salesOrderLineId, size: piece.size, quantity })
+    }
     if (left === 0) {
       await cancelInCommand(tools, box.shipmentId, 'Nothing of the package goes in it any more.')
       continue
     }
-    // They left the package: sent again later, they are new to a yes to its credit.
-    await takenOffInCommand(tools, box.shipmentId, piecesOf(gone), true)
     packingChanged(tools, scope, 'DRAFT', 'lines')
     ordersChanged(tools, scope, before, await ordersOfShipment(tx, { id: box.shipmentId, salesOrderId: box.salesOrderId }))
   }
   if ([...surplus.values()].some((quantity) => quantity > 0)) refused('BEING_PACKED', locale)
+  return covered
 }
 
 interface Group {
@@ -271,12 +275,12 @@ interface Group {
   readonly box: BoxRow | null
   readonly orders: Set<string>
   readonly byCell: Map<string, { quantity: number; index: number }>
-  /** Of these pieces the ones nobody had waited for: a person sends them after all, or in the place of others. */
-  readonly byHand: { readonly salesOrderLineId: string; readonly size: string; readonly quantity: number }[]
+  /** The same pieces, and how each comes: what a yes to its credit covers hangs on it (../holds/more-goods.ts). */
+  readonly comes: (PieceShare & { readonly comes: Comes })[]
 }
 
 /** Puts the needed pieces on shipments: the package's own DRAFTs first, then new ones. Answers how many of each need were placed. */
-async function place(tools: CommandTools, pack: PackageRow, needs: readonly { readonly piece: PieceRef; readonly quantity: number; readonly along: boolean }[], boxes: readonly BoxRow[], readyFor: (packageId: string, piece: PieceRef) => number, on: ReadonlyMap<string, number>): Promise<number[]> {
+async function place(tools: CommandTools, pack: PackageRow, needs: readonly { readonly piece: PieceRef; readonly quantity: number; readonly comes: Comes }[], boxes: readonly BoxRow[], readyFor: (packageId: string, piece: PieceRef) => number, on: ReadonlyMap<string, number>): Promise<number[]> {
   const { tx } = tools
   if (needs.length === 0) return []
   const lineIds = [...new Set(needs.map((need) => need.piece.salesOrderLineId))]
@@ -297,7 +301,7 @@ async function place(tools: CommandTools, pack: PackageRow, needs: readonly { re
     joinProblems({ ...joinShipmentOf(joinOrderOf(group.first), { number: null, status: 'DRAFT', siteId: group.siteId, siteCompanyId: siteCompanies.get(group.siteId) ?? '' }), oneAddressGiven: true }, joinOrderOf(order)).length === 0
   const groups: Group[] = boxes.flatMap((box) => {
     const first = orders.get(box.salesOrderId)
-    return box.status === 'DRAFT' && first ? [{ siteId: box.siteId, first, box, orders: new Set<string>([first.id]), byCell: new Map(), byHand: [] }] : []
+    return box.status === 'DRAFT' && first ? [{ siteId: box.siteId, first, box, orders: new Set<string>([first.id]), byCell: new Map(), comes: [] }] : []
   })
   const used = new Map<string, number>()
   const placed = needs.map((need) => {
@@ -315,12 +319,12 @@ async function place(tools: CommandTools, pack: PackageRow, needs: readonly { re
       if (!order || take <= 0) continue
       let group = groups.find((entry) => entry.siteId === cell.siteId && joins(entry, order))
       if (!group) {
-        group = { siteId: cell.siteId, first: order, box: null, orders: new Set<string>(), byCell: new Map(), byHand: [] }
+        group = { siteId: cell.siteId, first: order, box: null, orders: new Set<string>(), byCell: new Map(), comes: [] }
         groups.push(group)
       }
       group.orders.add(order.id)
       group.byCell.set(cell.id, { quantity: (group.byCell.get(cell.id)?.quantity ?? 0) + take, index: group.byCell.get(cell.id)?.index ?? group.byCell.size })
-      if (!need.along) group.byHand.push({ ...need.piece, quantity: take })
+      group.comes.push({ ...need.piece, quantity: take, comes: need.comes })
       free.set(cell.id, (free.get(cell.id) ?? 0) - take)
       left -= take
     }
@@ -336,11 +340,13 @@ async function place(tools: CommandTools, pack: PackageRow, needs: readonly { re
       const current = (await readShipment(tx, group.box.shipmentId))!
       const before = await ordersOfShipment(tx, current)
       const found = await cellsFor(tx, { siteId: current.siteId, partyId: current.partyId, salesOrderId: current.salesOrderId, status: 'DRAFT', salesOrderIds: before, join }, group.byCell, 'body/lines')
-      const added = await addGarments(tools, current, group.byCell, found)
-      const all = piecesOf(added.map((line) => ({ ...found.get(line.workOrderSizeId)!, quantity: line.quantity })))
-      // A yes to its credit covers what the package was waiting for; what a person sends now needs a new one.
-      await putOnInCommand(tools, current.id, minus(all, piecesOf(group.byHand)), true)
-      await putOnInCommand(tools, current.id, piecesOf(group.byHand))
+      await addGarments(tools, current, group.byCell, found)
+      for (const comes of ['SAME', 'WAITED', 'HAND'] as const) {
+        const some = piecesOf(group.comes.filter((piece) => piece.comes === comes))
+        // Who said to wait for them sends them, when they come by themselves.
+        const came = await (comes === 'WAITED' ? putOnInCommand(tools, current.id, some, comes, pack.answeredById) : putOnInCommand(tools, current.id, some, comes))
+        if (countOf(came) > 0) for (const other of groups) if (other.box && other.box.shipmentId !== current.id) await waitedElsewhereInCommand(tools, other.box.shipmentId, came)
+      }
       packingChanged(tools, current, 'DRAFT', 'lines')
       ordersChanged(tools, current, before, await ordersOfShipment(tx, current))
       continue

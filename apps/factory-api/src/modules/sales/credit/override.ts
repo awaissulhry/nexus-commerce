@@ -9,7 +9,7 @@ import { withdrawPending } from '../../../platform/approvals/engine'
 import type { TaskRef } from '../../../platform/approvals/kinds/kind'
 import { holdRefusalPath } from '@nexus/factory-domain/shipping/holds/holds'
 import { askOverride, newestCheck, planCredit, writeCheck, type CreditPlan } from './check'
-import { coversWithAskers, yesCoversInCommand } from './covers'
+import { coversWithAskers, lockedPlaceOf, yesCoversInCommand } from './covers'
 import { readAmounts, type Reader } from './reading'
 import { officeOf } from './access'
 // B-W2b-358 (SAL-292): a made-to-measure unit's measures are confirmed before the order goes on.
@@ -94,6 +94,8 @@ export async function overrideInCommand(tools: CommandTools, task: TaskRef): Pro
   if (!hold || hold.result !== 'HOLD' || hold.overridesCheckId !== null) throw new InvalidStateError('The credit hold this yes is about is gone: nothing to let through.')
   const plan = await planNow(tools.tx, hold, tools.now, [])
   const result = overrideResult(plan.reading)
+  // Nobody puts anything on it between this look and the yes.
+  if (hold.recordType === 'Shipment') await lockedPlaceOf(tools, hold.recordId)
   if (hold.recordType === 'Shipment' && task.decidedById) {
     // Asked by a colleague, but about goods they put there themself: somebody else says it, here as where the goods stand.
     const { since } = await coversWithAskers(tools.tx, hold.recordId)
