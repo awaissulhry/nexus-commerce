@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { ourSeriesIn } from '@nexus/factory-domain/shipping/delivery-name'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { TRACKING_NOTES } from '@nexus/factory-domain/shipping/tracking-link/rules'
 // The factory-db seeds are no package export: a test reads them where they live.
@@ -184,7 +185,9 @@ describe('the tracking page by link (links.tracking)', { timeout: SLOW_TEST_TIME
     const read = await linkCall(mailedToken, 'GET', '/link/tracking')
     expect(read.statusCode, read.body).toBe(200)
     const page = read.json()
-    expect(page.shipment).toMatchObject({ number: 'SEED-SH-0001', status: 'SHIPPED', transportBy: 'CARRIER', carrierName: 'Seed Express' })
+    expect(page.shipment).toMatchObject({ noteNumber: expect.stringMatching(/^\d+\/\d{4}$/), status: 'SHIPPED', transportBy: 'CARRIER', carrierName: 'Seed Express' })
+    // Nothing on the page is a number of our own series (a paper's own number stands on the paper).
+    expect(ourSeriesIn(JSON.stringify({ ...page, papers: null }))).toBeNull()
     // fix-portal-numbers-1 (B-TH-303): the customer's own order number ("#N"), never the office's SEED-SO-0002.
     expect(page.order).toEqual({ customerRef: 'SEED-PO-78', number: expect.stringMatching(/^#\d+$/), /* B-OP-042, R-18 */ otherPieces: 0 })
     expect(page.pill).toBe('IN_TRANSIT')
@@ -281,7 +284,7 @@ describe('Find your order: the public search by order reference and postcode (se
     const found = await search({ tenant: NS, company: 'SCA', reference: ' seed-po-78 ', postcode: '000 00' })
     expect(found.statusCode, found.body).toBe(200)
     const [hit] = found.json().shipments
-    expect(hit).toMatchObject({ number: 'SEED-SH-0001', status: 'SHIPPED' })
+    expect(hit).toMatchObject({ name: expect.stringMatching(/^\d+\/\d{4}$/), status: 'SHIPPED' })
     const page = (await linkCall(hit.token, 'GET', '/link/tracking')).json()
     expect(page).toMatchObject({ link: { via: 'SEARCH' }, papers: { shown: false, files: [] }, claim: { held: 'SEARCH' } })
     const row = await one(`SELECT "expiresAt", "createdAt", email FROM "OneOffLink" WHERE note = $1 ORDER BY "createdAt" DESC LIMIT 1`, [TRACKING_NOTES.SEARCH])
@@ -363,7 +366,8 @@ describe('B-OP-042: a shared shipment\'s tracking link names one order and count
     const ask = async () => (await search({ tenant: NS, company: 'SCA', reference: 'SEED-PO-78', postcode: '00000' }, '203.0.113.77')).json().shipments as Json[]
     await forced(`UPDATE "SalesOrder" SET "customerRef" = 'SEED-PO-78' WHERE "tenantId" = $1 AND number = 'SEED-SO-0003'`, [T])
     await forced(`UPDATE "Shipment" s SET status = 'SHIPPED', "shippedAt" = now(), "packedAt" = now(), "shipTo" = f."shipTo" FROM "Shipment" f WHERE f.id = $1 AND s.id = $2`, [SH1, before.id])
-    expect((await ask()).map((row) => row.number).sort()).toEqual(['SEED-SH-0001', 'SEED-SH-0002'])
+    // One has its note; the other has none, and stands there by the customer's own order.
+    expect((await ask()).map((row) => row.name).sort()).toEqual([expect.stringMatching(/^\d+\/\d{4}$/), 'SEED-PO-78'])
     await forced(`UPDATE "Shipment" SET "partyId" = (SELECT id FROM "Party" WHERE "tenantId" = $2 AND id <> $3 LIMIT 1) WHERE id = $1`, [before.id, T, before.partyId])
     expect(await ask()).toEqual([])
     await forced(`UPDATE "Shipment" SET "partyId" = $2, status = $3::"ShipmentStatus", "shipTo" = $4::jsonb, "shippedAt" = $5, "packedAt" = $6 WHERE id = $1`, [before.id, before.partyId, before.status, before.shipTo === null ? null : JSON.stringify(before.shipTo), before.shippedAt, before.packedAt])
@@ -373,7 +377,7 @@ describe('B-OP-042: a shared shipment\'s tracking link names one order and count
     await forced(`UPDATE "SalesOrder" SET "customerRef" = 'SEED-PO-OTHER' WHERE number = 'SEED-SO-0003'`)
     const found = await search({ tenant: NS, company: 'SCA', reference: 'SEED-PO-OTHER', postcode: '00000' }, '203.0.113.42')
     expect(found.statusCode, found.body).toBe(200)
-    const hit = (found.json().shipments as Json[]).find((row) => row.number === 'SEED-SH-0001')
+    const hit = (found.json().shipments as Json[]).find((row) => /^\d+\/\d{4}$/.test(row.name))
     expect(hit).toBeDefined()
     const page = (await linkCall(hit!.token, 'GET', '/link/tracking')).json()
     expect(page.order).toMatchObject({ customerRef: 'SEED-PO-78', otherPieces: 1 })
@@ -422,7 +426,7 @@ describe('B-OP-031: the tracking page shows the typed number; a TEST label’s s
     const made = await office.post(`/shipping/shipments/${SH2}/tracking-links`, { send: false }, { headers: { 'idempotency-key': key() } })
     expect(made.status, JSON.stringify(made.body)).toBe(201)
     const page = (await linkCall(tokenOf(made.body.url), 'GET', '/link/tracking')).json()
-    expect(page.shipment).toMatchObject({ number: 'SEED-SH-0002', transportBy: 'CARRIER', typedTrackingNumber: 'T-OP031-GLS-0001' })
+    expect(page.shipment).toMatchObject({ noteNumber: null, transportBy: 'CARRIER', typedTrackingNumber: 'T-OP031-GLS-0001' })
     const labelled = (await linkCall(mailedToken, 'GET', '/link/tracking')).json()
     expect(labelled.shipment.typedTrackingNumber).toBeNull()
   })
