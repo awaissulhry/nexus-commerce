@@ -18,6 +18,7 @@ import { Split } from '../../../warehouse/shipments/queue/split/Split'
 import { Move } from '../../../warehouse/shipments/queue/move/Move'
 import { ShipmentDoor, type ShipmentDoorDone, type ShipmentDoorKind } from '../../../warehouse/shipments/record/ShipmentDoor'
 import { HoldsDoor } from '../../../warehouse/shipments/holds/HoldsDoor'
+import { CreditYesDoor } from '../../../warehouse/shipments/holds/CreditYesDoor'
 import { DeliveryDoor } from '../../../warehouse/shipments/pod/DeliveryDoor'
 import { DOOR_NAMESPACES } from '../../../warehouse/shipments/queue/shared/door-words'
 import type { RowActId } from './shipments/doors'
@@ -133,7 +134,7 @@ export function useShipmentsActs(input: {
     // (setDeliveriesAttempt is a state setter, stable: declared below with the deliveries read.)
     [prefix, reload, setNotice],
   )
-  const shipmentDoor = row && open && order ? doorOf({ row: { id: row.id, number: row.number, version: row.version ?? 1, shipToAddressId: row.shipToAddressId ?? null /* F-OS-305 */ }, order: { id: order.id, companyId: order.companyId, partyId: order.partyId /* F-OS-302 */, shipComplete: order.shipComplete === true }, open, can, prefix, close, said, parcelWords: parcelWordsOf(row, order.lines) /* F-OS-301 */, orderStays: open.act === 'delivered' ? orderStaysOf(order, row.id) : null /* os-fx7 (W-05) */ }) : null
+  const shipmentDoor = row && open && order ? doorOf({ row: { id: row.id, number: row.number, version: row.version ?? 1, shipToAddressId: row.shipToAddressId ?? null /* F-OS-305 */ }, order: { id: order.id, companyId: order.companyId, partyId: order.partyId /* F-OS-302 */, shipComplete: order.shipComplete === true }, open, can, prefix, close, said, refresh: reload, parcelWords: parcelWordsOf(row, order.lines) /* F-OS-301 */, orderStays: open.act === 'delivered' ? orderStaysOf(order, row.id) : null /* os-fx7 (W-05) */ }) : null
   // ---- end F-OP-119 → F-OS-201
 
   const closeAfter = useCallback(() => setAfter(null), [])
@@ -340,6 +341,8 @@ function doorOf(input: {
   readonly prefix: string
   readonly close: () => void
   readonly said: (shipment: { readonly id: string; readonly number: string }, words: NoticeWords, told: NoticeWords | null) => void
+  /** The page reads itself again while the window stays (a press in it was refused, or only asked for something). */
+  readonly refresh: () => void
   /** F-OS-301: each parcel's contents of this order, by parcel id (the Tracking numbers window's rows). */
   readonly parcelWords: Readonly<Record<string, string>>
   /** os-fx7 (W-05): "The order stays Partly shipped: …" for Mark delivered (null: nothing to say). */
@@ -366,6 +369,8 @@ function doorOf(input: {
     case 'move':
     case 'merge':
       return createElement(Move, { key, shipmentId: row.id, number: row.number, mode: act, onClose: close, onDone: (result) => said(result.target, os(result.words.key, result.words.params), toldOf(act)) })
+    case 'creditYes':
+      return createElement(CreditYesDoor, { key, shipmentId: row.id, number: row.number, version: row.version, can, onChanged: input.refresh, onClose: close })
     case 'placeHold':
     case 'releaseHold':
       return createElement(WithMessages, { key, namespaces: DOOR_NAMESPACES }, createElement(HoldsDoor, { shipmentId: row.id, version: row.version, can, open: act === 'placeHold' || !open.holdId ? { kind: 'place' } : { kind: 'release', holdId: open.holdId }, onChanged: () => said(row, os(act === 'placeHold' ? 'ships.done.placeHold' : 'ships.done.releaseHold', { number: row.number }), null), onClose: close }))

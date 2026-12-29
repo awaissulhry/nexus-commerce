@@ -1,5 +1,6 @@
 import type { Issue } from '../../core/errors'
 import type { MaterialApproval } from '../bom-structure/rules'
+import { sizeShown } from '../sizes/shown'
 
 /**
  * Protector placement (B-W2b-233; PRD-074; design products.styles › Sizes & measurements › Protector placement: "which
@@ -73,7 +74,7 @@ export const levelServes = (have: string | null | undefined, asked: string): boo
 export const coveredSizes = (sizes: readonly string[], range: readonly string[]): string[] => (sizes.length === 0 ? [...range] : range.filter((size) => sizes.includes(size)))
 
 /** The sizes as people read them ("every size", "50, 52"). */
-export const sizesWords = (sizes: readonly string[]): string => (sizes.length === 0 ? 'every size' : `size${sizes.length === 1 ? '' : 's'} ${sizes.join(', ')}`)
+export const sizesWords = (sizes: readonly string[]): string => (sizes.length === 0 ? 'every size' : `size${sizes.length === 1 ? '' : 's'} ${sizeShown(sizes.join(', '))}`)
 
 // ---- refusals -------------------------------------------------------------------------------------------------------------
 
@@ -106,8 +107,8 @@ export function fieldProblems(fields: PlacementFields, range: readonly string[])
   }
   const seen = new Set<string>()
   fields.sizes.forEach((size, index) => {
-    if (seen.has(size)) problems.push({ path: `sizes/${index}`, message: `Size ${size} is named twice.` })
-    else if (!range.includes(size)) problems.push({ path: `sizes/${index}`, message: `Size ${size} is not one of the style's sizes (${range.join(', ')}).` })
+    if (seen.has(size)) problems.push({ path: `sizes/${index}`, message: `Size ${sizeShown(size)} is named twice.` })
+    else if (!range.includes(size)) problems.push({ path: `sizes/${index}`, message: `Size ${sizeShown(size)} is not one of the style's sizes (${sizeShown(range.join(', '))}).` })
     seen.add(size)
   })
   return problems

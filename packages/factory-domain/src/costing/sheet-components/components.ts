@@ -33,6 +33,7 @@ import {
   type UpliftFacts,
 } from './rules'
 import { unitShort } from '../../product/units/words'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * A cost sheet's lines from its components (B-W2b-418), pure: what one garment of each size of a style revision costs in one
@@ -364,12 +365,12 @@ export function componentsOf(facts: ComponentFacts): Components {
       if (net !== null && net.isZero()) continue
       const need = net === null ? null : lineNeed(line, size, material.units)
       if (need === null) {
-        miss({ key: `${net === null ? 'BOM_QUANTITY' : 'MATERIAL_UNIT'}:${line.id}${net === null ? `:${size}` : ''}`, code: net === null ? 'BOM_QUANTITY' : 'MATERIAL_UNIT', itemId: material.id, recordType: 'BomLine', recordId: line.id, size: net === null ? size : null, message: net === null ? `BOM line ${line.seq} (${material.code}) has no quantity for size ${size}.` : `BOM line ${line.seq} is in ${unitShort(line.uom, 'en')}, which ${material.code} does not convert to its base unit ${unitShort(material.units.baseUom, 'en')}.` })
+        miss({ key: `${net === null ? 'BOM_QUANTITY' : 'MATERIAL_UNIT'}:${line.id}${net === null ? `:${size}` : ''}`, code: net === null ? 'BOM_QUANTITY' : 'MATERIAL_UNIT', itemId: material.id, recordType: 'BomLine', recordId: line.id, size: net === null ? size : null, message: net === null ? `BOM line ${line.seq} (${material.code}) has no quantity for size ${sizeShown(size)}.` : `BOM line ${line.seq} is in ${unitShort(line.uom, 'en')}, which ${material.code} does not convert to its base unit ${unitShort(material.units.baseUom, 'en')}.` })
         continue
       }
       const at = rolled.bySize.get(size)
       if (!at || !at.ok) {
-        miss({ key: `SUB_ASSEMBLY_COST:${line.id}:${size}`, code: 'SUB_ASSEMBLY_COST', itemId: material.id, recordType: 'BomLine', recordId: line.id, size, message: at && !at.ok ? at.message : `BOM line ${line.seq} (${material.code}): its sub-assembly is not costed for size ${size}.` })
+        miss({ key: `SUB_ASSEMBLY_COST:${line.id}:${size}`, code: 'SUB_ASSEMBLY_COST', itemId: material.id, recordType: 'BomLine', recordId: line.id, size, message: at && !at.ok ? at.message : `BOM line ${line.seq} (${material.code}): its sub-assembly is not costed for size ${sizeShown(size)}.` })
         continue
       }
       drafts.push({

@@ -293,6 +293,7 @@
       "part": "credit and terms",
       "more": "More for Credit & terms",
       "reading": "Reading the credit and the terms…",
+      "limitUnread": "The limit could not be read. Press Try again first.",
       "info": "Credit & terms: may it order on credit, and how it pays. Used = open invoices + orders not invoiced yet. Over the limit, a new order waits for a yes and a shipment is held. On hold, new orders wait; running orders ship. The terms are changed on Terms & requirements.",
       "waitOrders_one": "{count} order waits for a yes",
       "waitOrders_other": "{count} orders wait for a yes",

@@ -112,6 +112,7 @@
     "forbidden": "Your role does not do this. Ask the warehouse.",
     "TAKEN": "These pieces are not free any more.",
     "takenHow": "Somebody else put them on a shipment, or Quality took them back. Close this window: the list is new.",
+    "takenOne": "{number}: somebody else put its pieces on a shipment, or Quality took them back. Close this window. You can try the other orders again.",
     "said": "It is not packed yet.",
     "PACKED_BY_OTHER": "Somebody else packs it now.",
     "WEIGHT_NEEDED": "Type the weight of every box.",

@@ -1,5 +1,5 @@
-import { saidPromise } from '../../modules/sales/portal-orders/store'
-import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers' // the brand wall: returns and complaints by the customer's own number
+import { liveDdts, saidPromise } from '../../modules/sales/portal-orders/store'
+import { customerRefOf, customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers' // the brand wall: a customer reads its own numbers, never our series
 import type { FactoryClient } from '@nexus/factory-db'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -41,7 +41,10 @@ export interface ShareField {
 }
 
 export interface ShareRecord {
-  /** The record's number or code as the invited side reads it: a customer's own ("#12"), a supplier's order number, a style's code, a project's name. */
+  /**
+   * The record's number or code as the PARTNER reads it, in its mail and on its page: a customer's own count ("#12"), a supplier's order (PO-…), a
+   * style's code, a project's name. Never the office's series of a quote, an order or a shipment: it would say how many we have.
+   */
   readonly reference: string
   /** The partner's own reference for it (their PO, their claim), when the record keeps one. */
   readonly theirRef: string | null
@@ -103,10 +106,10 @@ export const SHARE_RECORDS: Readonly<Record<string, ShareRecordAdapter>> = Objec
   }),
   Shipment: adapter('Shipment', SHIPPING_VIEW, SHIPPING_MANAGE, async (client, id) => {
     const row = await client.shipment.findUnique({ where: { id }, select: { status: true, carrierName: true, shippedAt: true, expectedDeliveryAt: true, deliveredAt: true, salesOrder: { select: { customerSeq: true, customerRef: true } } } })
-    // By the order it is of: our shipment number is no name for them.
-    const order = customerRefOrDash('ORDER', row?.salesOrder.customerSeq)
+    // A shipment has no number of the customer's: its delivery note's (the legal one on the paper), else its order's.
+    const number = row ? ((await liveDdts(client, [id])).get(id)?.number ?? customerRefOf('ORDER', row.salesOrder?.customerSeq) ?? '—') : '—'
     return row
-      ? { reference: order, theirRef: row.salesOrder.customerRef, values: { number: order, status: row.status, carrier: row.carrierName, shippedAt: instant(row.shippedAt), expectedDeliveryAt: instant(row.expectedDeliveryAt), deliveredAt: instant(row.deliveredAt) } }
+      ? { reference: number, theirRef: row.salesOrder?.customerRef ?? null, values: { number, status: row.status, carrier: row.carrierName, shippedAt: instant(row.shippedAt), expectedDeliveryAt: instant(row.expectedDeliveryAt), deliveredAt: instant(row.deliveredAt) } }
       : null
   }),
   Complaint: adapter('Complaint', QUALITY_COMPLAINTS_VIEW, QUALITY_COMPLAINTS_MANAGE, async (client, id) => {

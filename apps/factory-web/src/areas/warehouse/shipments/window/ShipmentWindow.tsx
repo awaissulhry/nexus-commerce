@@ -26,6 +26,11 @@ import { undoDelivered } from '../api'
 import { undoGoKey } from '../record/doors'
 import { arrangeTransport, readTransport, setExpectedArrival, typeStatus, typeTrackingNumber, type Transport } from '../booking/api'
 import { placeHold, readHolds, releaseHold, type Holds } from '../holds/api'
+import { useLive } from '../hooks'
+import { touchesShipment } from '../queue/shared/depth'
+import { useCreditYes } from '../holds/use-credit-yes'
+import { useAddedWord } from '../holds/use-added-word'
+import { CREDIT_NS } from '../holds/view/CreditYes'
 import { readProblem, writeProblem } from '../model'
 import { mergeShipment, readMoveTargets, type MoveTargets } from '../queue/move/api'
 import { splitByHand } from '../queue/split/api'
@@ -42,7 +47,7 @@ import { PackWindow } from '../../pack-window/PackWindow'
 import { ShipmentWindowView, type ShipmentWindowModel } from './view/ShipmentWindowView'
 
 /** The catalogues the window speaks: its own, and the Warehouse's (states, refusal words). */
-export const SHIPMENT_WINDOW_NS = ['shipment-window', 'shipments', LEAVING_NS] as const
+export const SHIPMENT_WINDOW_NS = ['shipment-window', 'shipments', LEAVING_NS, CREDIT_NS] as const
 
 export interface ShipmentWindowProps {
   readonly open: boolean
@@ -186,7 +191,26 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     void load()
   }, [load])
 
+  // Held, or let go, by somebody else (or by a payment) while the window is open: it says so by itself.
+  useLive(
+    (change) => {
+      if ((change.type === 'shipment.hold_placed' || change.type === 'shipment.hold_released') && touchesShipment(change, shipmentId)) void load()
+    },
+    () => void load(),
+  )
+
+  const addedWord = useAddedWord(reads, holdOf(reads?.holds ?? null)?.yes?.added ?? null)
   const door = useDoor({ busy, reload: () => load() })
+  // "Yes, let it go" / "Ask for a yes" on the app's own hold for credit.
+  const credit = useCreditYes(
+    reads ? { id: reads.shipment.id, number: reads.shipment.number, customer: reads.shipment.party.legalName } : null,
+    holdOf(reads?.holds ?? null),
+    rights.send,
+    () => {
+      onChanged?.()
+      void load()
+    },
+  )
 
   /**
    * One act: busy, then everything is read again and the host is told; a refusal stays in the window in the Warehouse's words. A
@@ -208,6 +232,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
       await work(now.shipment)
       if (done) toast(done, 'success')
       onChanged?.()
+      addedWord(holdOf(now.holds)?.yes?.added ?? 0)
       await load()
       return true
     } catch (error) {
@@ -362,7 +387,9 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
   // owr-s3-15 (D1; ship.js:29 shChip): a shipment that left wears the order's life chip; any other state its own words on a line chip.
   const life = shipment ? chipLifeOf(shipment.status, atOurWarehouse) : null
   const toOurWarehouse = leg !== null && leg.state === 'ON_THE_WAY'
-  const may = mayOf(phase, held, rights)
+  // Goods that wait for a yes to the credit alone change as a draft does: a piece added by mistake comes off again, and fewer pieces need no yes.
+  const forYes = waitsForCreditOnly((reads?.holds?.holds ?? []).filter((entry) => entry.inForce))
+  const may = mayOf(phase, held && !forYes, rights)
   const parcels = shipment ? parcelsOf(shipment, reads?.transport ?? null) : []
   const day = (at: string) => formatDate(at, { locale })
   const orders = shipment ? Math.max(1, shipment.salesOrders?.length ?? 1) : 0
@@ -393,12 +420,12 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     subtitle,
     head: shipment ? headOf(shipment.status, atOurWarehouse) : { tone: 'slate', icon: 'draft' },
     chip: life ? { life } : { words: shipment ? s(`status.${shipment.status}`) : '' },
-    hold: hold ? { by: hold.by, why: hold.why, mayLift: hold.mayLift } : null,
+    hold: hold ? { by: hold.by, why: hold.why, mayLift: hold.mayLift, yes: hold.yes ? { of: hold.yes, state: credit.state } : null } : null,
     owing,
     asked,
     shipmentId,
-    // owr-s3-17: "No carrier yet" is said only when how it travels was READ
-    noCarrier: reads?.travelFailed ? null : noCarrierOf(phase, carrier, rights),
+    // owr-s3-17: "No carrier yet" is said only when how it travels was READ; its "You can ship" never beside a hold
+    noCarrier: reads?.travelFailed || held ? null : noCarrierOf(phase, carrier, rights),
     problem,
     place,
     carrier,
@@ -416,7 +443,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     collectionFailed: reads?.collectionFailed ?? null,
     may,
     // Held for the credit limit alone, packed goods with their paper answer the press: the yes is asked, or somebody said no.
-    foot: footOf(phase, { held: held && !(phase === 'packed' && !noPaperOf(reads) && waitsForCreditOnly((reads?.holds?.holds ?? []).filter((entry) => entry.inForce))), rights, toOurWarehouse, arrivedMay: toOurWarehouse && leg?.may.arrived === true, deliveredMay: onMarkDelivered !== undefined, warnings: null, undo: shipment ? undoMayOf(shipment.status, session.permissions) : null /* owr-b-69 */, legUnknown: Boolean(reads?.legFailed), packs, noPaper: noPaperOf(reads) }),
+    foot: footOf(phase, { held: held && !(phase === 'packed' && !noPaperOf(reads) && forYes), rights, toOurWarehouse, arrivedMay: toOurWarehouse && leg?.may.arrived === true, deliveredMay: onMarkDelivered !== undefined, warnings: null, undo: shipment ? undoMayOf(shipment.status, session.permissions) : null /* owr-b-69 */, legUnknown: Boolean(reads?.legFailed), packs, noPaper: noPaperOf(reads) }),
     href: ref && session.company ? shipmentHref(prefix, session.company.id, ref) : null,
     docsHref: ref && session.company ? shipmentTabHref(prefix, session.company.id, ref, 'documents') : null,
     busy,
@@ -463,6 +490,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
             const other = await getShipment(api, draftId)
             await mergeShipment(api, draftId, { version: other.version, intoShipmentId: row.id, intoVersion: row.version, words: null }, key())
           }, t('done.merged')),
+        credit: credit.actions,
         onHold: (why) => void run((row) => placeHold(api, row.id, { reason: 'OTHER', words: why }, key()), t('done.held')),
         onLift: (why) => void run((row) => (hold ? releaseHold(api, row.id, hold.id, why, key()) : Promise.resolve(null)), t('done.lifted')),
         onCancel: (why) =>
@@ -502,6 +530,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
       }}
     />
     {door.window}
+    {credit.windows}
     <DoItAnywayWindow
       open={leaving !== null}
       onClose={() => setLeaving(null)}

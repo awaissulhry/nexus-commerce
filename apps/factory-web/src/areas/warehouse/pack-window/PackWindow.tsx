@@ -239,7 +239,9 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     if (finished.current.size === 0) {
       door.close()
       const said = packProblem(failed, locale)
-      setProblem(said)
+      // One by one: only the pieces of the order that stopped the press are gone, so it is named.
+      const gone = said.key === 'problem.TAKEN' && draft.way === 'EACH' ? ([...stays.current].find(([, error]) => error === failed)?.[0] ?? null) : null
+      setProblem(gone === null ? said : { ...said, detail: gone })
       if (said.reload) void read(draft.way, draft.warehouseId, null)
       return
     }

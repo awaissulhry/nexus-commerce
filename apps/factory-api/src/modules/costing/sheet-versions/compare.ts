@@ -16,6 +16,7 @@ import { contextOf } from '../../product/bom/store'
 import { refused, versionRefusalOf } from './refusals'
 import { costsOf, linesOf, readSheetFor, SHEET_COLUMNS, textOrNull, versionRowsOf, type Reader, type SheetRow, type StoredLine } from './store'
 import { insertVersion, versionRowOf } from './versions'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Two versions compared and what-if (B-W2b-420; FIN-014; design style.cost.versions "Compare two versions", "What-if"):
@@ -164,7 +165,7 @@ export async function whatIfPreview(caller: CommandCaller, sheetId: string, body
       changed: result.changed,
       kept: [...result.kept],
       unmatched: [...result.unmatched],
-      words: `${result.changed === 1 ? '1 line moves' : `${result.changed} lines move`}${base?.total.difference ? `; the base size ${sheet.baseSize} by ${base.total.difference}` : ''}. Nothing is saved: save it as a new draft version to keep it.`,
+      words: `${result.changed === 1 ? '1 line moves' : `${result.changed} lines move`}${base?.total.difference ? `; the base size ${sizeShown(sheet.baseSize)} by ${base.total.difference}` : ''}. Nothing is saved: save it as a new draft version to keep it.`,
     }
   })
 }

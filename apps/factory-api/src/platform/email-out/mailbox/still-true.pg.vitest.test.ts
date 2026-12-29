@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { withLoginWithoutPrices } from '../../../testing/login-without-prices'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
@@ -135,6 +136,21 @@ describe('a mail that waited', () => {
     expect(await shown(id)).toMatchObject({ code: 'NOT_DUE', again: null, mayStop: false })
     expect(await again(id)).toEqual([409, 'refusal/NOT_DUE'])
     expect(server.taken).toEqual([])
+  })
+
+  it('is not sent again to a person whose login shows no prices by now, when it names sums', async () => {
+    const [invoice] = await rows(`SELECT id FROM "Invoice" WHERE "tenantId" = $1 AND "buyerPartyId" = $2 AND "issuedAt" IS NOT NULL ORDER BY id LIMIT 1`, [key('tenant'), key('party:P1')])
+    server.reset({ refuse: { [CONTACT]: '550 5.1.1 The account does not exist.' } })
+    const answer = await owner.post(`/threads/Invoice/${invoice!.id}/emails`, { to: [CONTACT], subject: 'What is due', body: '410,00 EUR are due.' })
+    expect(answer.status, JSON.stringify(answer.body)).toBe(201)
+    await work(answer.body.email.id, TOMORROW)
+    expect(await mailOf(answer.body.email.id)).toMatchObject({ status: 'FAILED' })
+    server.reset()
+    await withLoginWithoutPrices(h.database, { tenantId: key('tenant'), partyId: key('party:P1'), email: CONTACT }, async () => {
+      expect(await again(answer.body.email.id)).toEqual([409, 'refusal/SEES_NO_PRICES'])
+    })
+    expect(server.taken).toEqual([])
+    expect((await again(answer.body.email.id))[0]).toBe(200)
   })
 
   it('does not reach a person who is no contact of the customer any more', async () => {

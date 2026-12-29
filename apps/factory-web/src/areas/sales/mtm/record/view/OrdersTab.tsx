@@ -9,6 +9,7 @@ import type { ProfileRecord } from '../../api'
 import { latestRevisionOf, orderHref, quoteHref, rightHeld, type Phrase } from '../../model'
 import { useWords } from '../../parts'
 import type { ProfileRecordActions, ProfileRecordModel } from '../view-model'
+import { sized } from '../../../../../lib/size'
 
 /**
  * The rider profile's Orders tab (design rider.orders): every made-to-measure quote and order line made to the rider's garment
@@ -58,7 +59,7 @@ export function OrdersTab({ model, record, actions }: { model: ProfileRecordMode
                 <span className="fw-mtm-hint">{t(unit.kind === 'QUOTE' ? 'orders.quote' : 'orders.order')}</span>
               </span>,
               `${unit.style.code} · ${unit.colourway.code}`,
-              unit.baseSize ?? '—',
+              sized(unit.baseSize) ?? '—',
               <span key="r" className="fw-mtm-row">
                 <span>{t('row.revisionValue', { revision: unit.revision })}</span>
                 {unit.revision < latest && <Tag tone="warning">{t('orders.newer', { revision: latest })}</Tag>}

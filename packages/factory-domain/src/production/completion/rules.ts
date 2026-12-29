@@ -1,6 +1,7 @@
 import type { Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import type { WorkOrderKind, WorkOrderStatus } from '../work-orders/machine'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * Report finished to stock (B-W2a-12; GAP-003, MES-011; design production.workorders pop-up "Report finished to stock":
@@ -174,7 +175,7 @@ export interface SkuFacts {
 export function finishedItemDraft(sku: SkuFacts) {
   return {
     code: sku.sku,
-    name: `${sku.styleName}, ${sku.colourwayName}, size ${sku.size}`,
+    name: `${sku.styleName}, ${sku.colourwayName}, size ${sizeShown(sku.size)}`,
     kind: 'FINISHED' as const,
     sourcing: 'MAKE' as const,
     tracking: sku.garmentTracking === 'SERIAL' ? ('SERIAL' as const) : ('NONE' as const),

@@ -172,7 +172,7 @@ const MAIL = {
     again: (number: string) => `vi inviamo un nuovo link per confermare il nostro ordine di acquisto ${number}, di nuovo in allegato. I link inviati prima non sono più validi.`,
     linkStored: (until: string) => `Per confermare l'ordine (quantità e date) o per rifiutarlo usate il link personale contenuto nell'e-mail inviata, valido fino al ${until}.`,
     link: (until: string) => `Per confermare l'ordine (quantità e date) o per rifiutarlo usate questo link personale, valido fino al ${until}:`,
-    cancelSubject: (number: string) => `Annullamento ordine di acquisto ${number}`,
+    cancelSubject: (number: string) => `Annullato: ordine ${number}`,
     cancelled: (number: string) => `il nostro ordine di acquisto ${number} è annullato: vi preghiamo di non evaderlo. Il link di conferma non è più valido.`,
   },
   en: {
@@ -182,7 +182,7 @@ const MAIL = {
     again: (number: string) => `here is a new link to confirm our purchase order ${number}, attached again. The links sent before no longer work.`,
     linkStored: (until: string) => `To confirm the order (quantities and dates) or decline it, use the personal link in the e-mail as sent, valid until ${until}.`,
     link: (until: string) => `To confirm the order (quantities and dates) or decline it, use this personal link, valid until ${until}:`,
-    cancelSubject: (number: string) => `Purchase order ${number} cancelled`,
+    cancelSubject: (number: string) => `Cancelled: order ${number}`,
     cancelled: (number: string) => `our purchase order ${number} is cancelled: please do not deliver it. Its confirm link no longer works.`,
   },
 } as const

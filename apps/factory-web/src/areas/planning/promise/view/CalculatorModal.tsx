@@ -11,6 +11,7 @@ import type { AskAnswer } from '../api'
 import { bridgeSetter, bridgeWords, calcHeld, dayWords, groupsWords, sizeCertificateWords, sizeStateKey, warningKey, type Words } from '../model'
 import type { CalculatorDialog, PromiseActions, PromiseModel } from '../view-model'
 import { sizeGridCopy } from './grid-copy'
+import { sized } from '../../../../lib/size'
 
 const stateTone = (state: AskAnswer['sizes'][number]['state']): 'success' | 'info' | 'danger' | 'warning' | 'neutral' =>
   state === 'FROM_STOCK' ? 'success' : state === 'MAKE' || state === 'STOCK_AND_MAKE' ? 'info' : state === 'NOT_CERTIFIED' ? 'danger' : state === 'NO_DATE' ? 'warning' : 'neutral'
@@ -146,7 +147,7 @@ function CalcForm({ model, calc, actions, words }: { model: PromiseModel; calc: 
         <SizeGridEditor
           layout="auto"
           colours={[{ key: colourway.id, label: colourway.name, offered: colourway.offeredSizes.length > 0 ? colourway.offeredSizes : style.sizes }]}
-          sizes={style.sizes.map((size) => ({ key: size, label: size }))}
+          sizes={style.sizes.map((size) => ({ key: size, label: sized(size) }))}
           value={{ [colourway.id]: calc.form.quantities }}
           max={100_000}
           onChange={(next) => actions?.onCalcForm?.({ quantities: next[colourway.id] ?? {} })}
@@ -196,7 +197,7 @@ function AnswerPart({ calc, words }: { calc: CalculatorDialog; words: Words }) {
         stackOnPhone
         rows={answer.sizes.map((size) => ({
           id: size.size,
-          cells: [size.size, String(size.quantity), String(size.fromStock), String(size.toMake), <Pill key="state" tone={stateTone(size.state)}>{t(sizeStateKey(size.state))}</Pill>, day(size.date), sizeCertificateWords(size, words)],
+          cells: [sized(size.size), String(size.quantity), String(size.fromStock), String(size.toMake), <Pill key="state" tone={stateTone(size.state)}>{t(sizeStateKey(size.state))}</Pill>, day(size.date), sizeCertificateWords(size, words)],
         }))}
       />
       {answer.steps.length > 0 && (

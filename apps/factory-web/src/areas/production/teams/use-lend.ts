@@ -48,11 +48,15 @@ interface LendState {
   readonly held: Words | null
   readonly board: TeamsBoard | null
   readonly teams: readonly Team[] | null
+  /** The site the board and the teams were read for. */
+  readonly siteId: string | null
+  /** The teams or the running loan could not be read: that is not "there is no other team". */
+  readonly unread: boolean
 }
 
-const CLOSED: LendState = { draft: null, running: null, busy: false, problem: null, held: null, board: null, teams: null }
+const CLOSED: LendState = { draft: null, running: null, busy: false, problem: null, held: null, board: null, teams: null, siteId: null, unread: false }
 
-export function useLendWindow(api: ApiClient | null, options: LendOptions): { readonly open: (person: { employeeId: string; name: string }, homeTeamId: string | null) => void; readonly model: LendWindowModel; readonly actions: LendWindowActions } {
+export function useLendWindow(api: ApiClient | null, options: LendOptions): { readonly open: (person: { employeeId: string; name: string }, homeTeamId: string | null, /** The person's own site, where the page's is "All sites". */ ownSiteId?: string | null) => void; readonly model: LendWindowModel; readonly actions: LendWindowActions } {
   const [state, setState] = useState<LendState>(CLOSED)
   const latest = useRef(options)
   latest.current = options
@@ -62,26 +66,35 @@ export function useLendWindow(api: ApiClient | null, options: LendOptions): { re
   const people = useMemo(() => peopleByTeamOf(teams ? [...teams] : null), [teams])
   const lineOf = (teamId: string | null) => (teamId ? (people?.get(teamId)?.lineId ?? null) : null)
 
-  const open = useCallback(
-    (person: { employeeId: string; name: string }, homeTeamId: string | null) => {
-      setState((current) => ({ ...CLOSED, board: current.board, teams: current.teams, draft: lendDraftOf(person, homeTeamId) }))
+  /** What the window is made of, for the person who is open: said as unread when one of them gives no answer. */
+  const read = useCallback(
+    (employeeId: string, siteId: string | null) => {
       if (!api) return
-      const siteId = latest.current.siteId ?? null
-      if (!latest.current.board) getTeamsBoard(api, siteId).then((read) => setState((current) => ({ ...current, board: read }))).catch(() => undefined)
-      // owr-s3-fin2 (row 18; teams.js:35 loanOf): the loan that runs now, else the next one planned
-      listLoans(api, { employeeId: person.employeeId })
-        .then((answer) => {
-          const loan = answer.loans.find((row) => row.state === 'RUNNING') ?? [...answer.loans].filter((row) => row.state === 'PLANNED').sort((a, b) => a.startsAt.localeCompare(b.startsAt))[0]
-          const running: Running | null = loan ? { id: loan.id, version: loan.version, state: loan.state === 'RUNNING' ? 'RUNNING' : 'PLANNED', to: loan.toTeam?.name ?? loan.toLine.name, endsAt: loan.endsAt } : null
-          setState((current) => (current.draft?.employeeId === person.employeeId ? { ...current, running } : current))
-        })
-        .catch(() => undefined)
-      if (!latest.current.teams)
-        listTeams(api, siteId)
-          .then((answer) => setState((current) => ({ ...current, teams: answer.teams.filter((team) => team.status === 'ACTIVE') })))
-          .catch(() => undefined)
+      const mine = (next: Partial<LendState>) => setState((current) => (current.draft?.employeeId === employeeId && current.siteId === siteId ? { ...current, ...next } : current))
+      const unread = () => mine({ unread: true })
+      mine({ unread: false })
+      // owr-s3-fin2 (row 18; teams.js:35 loanOf): the loan that runs now, else the next one planned. It needs the person, not a site: asked always.
+      listLoans(api, { employeeId }).then((answer) => {
+        const loan = answer.loans.find((row) => row.state === 'RUNNING') ?? [...answer.loans].filter((row) => row.state === 'PLANNED').sort((a, b) => a.startsAt.localeCompare(b.startsAt))[0]
+        mine({ running: loan ? { id: loan.id, version: loan.version, state: loan.state === 'RUNNING' ? 'RUNNING' : 'PLANNED', to: loan.toTeam?.name ?? loan.toLine.name, endsAt: loan.endsAt } : null })
+      }, unread)
+      // One site's board and teams, when the page holds none: never asked without a site (the API refuses it, and an empty window would say that
+      // there is no other team).
+      if (latest.current.board && latest.current.teams) return
+      if (siteId === null) return unread()
+      if (!latest.current.board) getTeamsBoard(api, siteId).then((board) => mine({ board }), unread)
+      if (!latest.current.teams) listTeams(api, siteId).then((answer) => mine({ teams: answer.teams.filter((team) => team.status === 'ACTIVE') }), unread)
     },
     [api],
+  )
+  const open = useCallback(
+    (person: { employeeId: string; name: string }, homeTeamId: string | null, ownSiteId?: string | null) => {
+      const siteId = ownSiteId ?? latest.current.siteId ?? null
+      // The board of another site is not this person's.
+      setState((current) => ({ ...CLOSED, ...(current.siteId === siteId ? { board: current.board, teams: current.teams } : {}), siteId, draft: lendDraftOf(person, homeTeamId) }))
+      read(person.employeeId, siteId)
+    },
+    [read],
   )
 
   const setDraft = (patch: Partial<LendDraft>) => setState((current) => (current.draft && !current.busy ? { ...current, draft: { ...current.draft, ...patch }, problem: null, held: null } : current))
@@ -104,7 +117,7 @@ export function useLendWindow(api: ApiClient | null, options: LendOptions): { re
     createLoan(api, running ? { ...body, replaces: { loanId: running.id, version: running.version } } : body)
       .then((loan) => {
         const team = board?.teams.find((each) => each.id === draft.toTeamId)
-        setState((current) => ({ ...CLOSED, board: current.board, teams: current.teams }))
+        setState((current) => ({ ...CLOSED, board: current.board, teams: current.teams, siteId: current.siteId }))
         latest.current.onDone({ key: 'lend.done', params: { name: draft.name, team: team?.name ?? '', date: formatDate(loan.endsAt, { locale: latest.current.locale, timeZone: pageTimeZone() }) } })
       })
       .catch((error: unknown) => setState((current) => ({ ...current, busy: false, problem: lendProblemOf(error) })))
@@ -118,7 +131,7 @@ export function useLendWindow(api: ApiClient | null, options: LendOptions): { re
     setState((current) => ({ ...current, busy: true, problem: null, held: null }))
     ;(running.state === 'RUNNING' ? endLoan(api, running.id, { version: running.version }) : removeLoan(api, running.id, { version: running.version }))
       .then(() => {
-        setState((current) => ({ ...CLOSED, board: current.board, teams: current.teams }))
+        setState((current) => ({ ...CLOSED, board: current.board, teams: current.teams, siteId: current.siteId }))
         latest.current.onDone({ key: 'lend.backDone', params: { name } })
       })
       .catch((error: unknown) => setState((current) => ({ ...current, busy: false, problem: lendProblemOf(error) })))
@@ -133,6 +146,8 @@ export function useLendWindow(api: ApiClient | null, options: LendOptions): { re
       open: draft !== null,
       draft,
       homeName,
+      unread: state.unread,
+      reading: draft !== null && !state.unread && (board === null || teams === null),
       running: state.running ? { to: state.running.to, until: formatDate(state.running.endsAt, { locale: options.locale, timeZone: pageTimeZone() }) } : null,
       teams: draft ? lendTeamsOf(draft, board).map((team) => ({ ...team, inWork: inWorkOf.get(team.id) ?? null })) : [],
       today,
@@ -142,11 +157,12 @@ export function useLendWindow(api: ApiClient | null, options: LendOptions): { re
       problem: state.problem,
     },
     actions: {
-      onClose: () => setState((current) => (current.busy ? current : { ...CLOSED, board: current.board, teams: current.teams })),
+      onClose: () => setState((current) => (current.busy ? current : { ...CLOSED, board: current.board, teams: current.teams, siteId: current.siteId })),
       onPick: (day) => setDraft({ picked: day }),
       onReason: (reason) => setDraft({ reason }),
       onPress: press,
       onBack: back,
+      onRetry: () => draft && read(draft.employeeId, state.siteId),
     },
   }
 }

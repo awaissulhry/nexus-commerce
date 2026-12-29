@@ -269,7 +269,8 @@ export function LibrarySection({ model, actions }: { model: LibraryModel; action
           <Input
             type="search"
             aria-label={t('library.search')}
-            placeholder={t('library.searchHint')}
+            placeholder={t('library.searchShort')}
+            title={t('library.searchHint')}
             defaultValue={model.q}
             maxLength={80}
             onKeyDown={(event) => {

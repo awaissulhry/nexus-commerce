@@ -13,6 +13,9 @@ import { creditHeld, dayInstant, dueDateOf, money, PAYABLE, type FinanceAbilitie
 import type { Look, MailState, PaperFrame, Press } from '../../../desk/api'
 import { fixLink, mailProblemKey, pressProblemOf, type Before } from '../../../desk/model'
 import { GoesTo } from '../../../desk/view/GoesTo'
+import { WhoSelect } from '../../../desk/view/WhoSelect'
+import { noPricesFor, offered, type NoPrices } from '../../../../../../lib/no-prices/model'
+import { NoPricesStop } from '../../../../../../lib/no-prices/NoPrices'
 import { PaperBeside } from '../../../desk/view/InvoicePanel'
 import { PaperWays } from '../../../desk/view/OtherPanels'
 import type { InvoiceLanguage } from '../api'
@@ -30,6 +33,8 @@ export interface FrontModel {
   readonly checks: readonly CheckRow[]
   readonly checksRead: boolean
   readonly theirPrices: readonly TheirPrice[]
+  /** What the customer says it costs could not be asked. */
+  readonly pricesUnread?: boolean
   readonly look: Look | null
   readonly before: Before | null
   /** Undefined: not read yet. */
@@ -41,6 +46,8 @@ export interface FrontModel {
   readonly cameIn: readonly CameIn[]
   readonly related: Related | null
   readonly mail: MailState | null
+  /** Who of the customer sees no prices. */
+  readonly noPrices?: NoPrices | null
   readonly link: string | null
   readonly busy: string | null
   readonly problem: Phrase | null
@@ -106,7 +113,7 @@ export function FrontView({ model, actions, slots, said }: { readonly model: Fro
               <BeforeCard model={model} actions={actions} precheck={slots?.precheck} />
               {model.look && model.before && model.can.issueInvoices && (
                 <Card header={t('front.goesTo')} headingLevel={2} className="fw-ivf-card">
-                  <GoesTo look={model.look} before={model.before} onBefore={actions?.onBefore} />
+                  <GoesTo look={model.look} before={model.before} noPrices={model.noPrices} onBefore={actions?.onBefore} />
                   <p className="fw-fin-hint">{t(model.invoice.docType === 'TD04' ? 'go.finalCredit' : 'go.final')}</p>
                 </Card>
               )}
@@ -186,6 +193,12 @@ function BeforeCard({ model, actions, precheck }: { readonly model: FrontModel; 
               </li>
             )
           })}
+          {model.pricesUnread && (
+            <li className="is-warning">
+              <AlertTriangle size={16} aria-hidden />
+              <span>{t('front.theirPriceUnread')}</span>
+            </li>
+          )}
           {model.theirPrices.map((row) => (
             <li key={row.lineId} className="is-warning">
               <AlertTriangle size={16} aria-hidden />
@@ -378,7 +391,10 @@ function MailWindow({ model, actions, words }: { readonly model: FrontModel; rea
   const [to, setTo] = useState('')
   const [message, setMessage] = useState('')
   const { mail } = model
-  const contact = mail?.contacts.find((entry) => entry.id === to) ?? mail?.contacts[0] ?? null
+  const noPrices = model.noPrices ?? null
+  const people = offered(mail?.contacts ?? [], noPrices)
+  const contact = people.find((entry) => entry.reader.id === to)?.reader ?? mail?.contacts[0] ?? null
+  const held = noPricesFor(noPrices, { contactId: contact?.id }) ?? (mail && mail.contacts.length === 0 ? (noPrices?.people[0] ?? null) : null)
   const close = () => actions?.onOpen?.(null)
   return (
     <Modal
@@ -390,7 +406,7 @@ function MailWindow({ model, actions, words }: { readonly model: FrontModel; rea
         <>
           <Button onClick={close}>{t('front.close')}</Button>
           {mail?.maySend && contact ? (
-            <Button variant="primary" disabled={model.busy !== null} aria-busy={model.busy === 'mail' || undefined} onClick={() => actions?.onMail?.(contact.id, message)}>
+            <Button variant="primary" heldReason={held ? t('held.noPrices') : null} disabled={model.busy !== null} aria-busy={model.busy === 'mail' || undefined} onClick={() => actions?.onMail?.(contact.id, message)}>
               <Send size={14} aria-hidden /> {t('unsent.send', { name: contact.name })}
             </Button>
           ) : (
@@ -410,20 +426,18 @@ function MailWindow({ model, actions, words }: { readonly model: FrontModel; rea
         ) : mail.maySend ? (
           <>
             <Field label={t('mail.who')}>
-              <Select value={contact?.id ?? ''} onChange={(event) => setTo(event.target.value)}>
-                {mail.contacts.map((entry) => (
-                  <option key={entry.id} value={entry.id}>
-                    {entry.name} · {entry.email}
-                  </option>
-                ))}
-              </Select>
+              <WhoSelect people={people} value={contact?.id ?? ''} size={undefined} onPick={setTo} />
             </Field>
+            {held && noPrices && <NoPricesStop person={held} noPrices={noPrices} others={mail.contacts} onPick={setTo} />}
             <Field label={t('front.message')}>
               <Textarea rows={3} maxLength={1000} value={message} onChange={(event) => setMessage(event.target.value)} />
             </Field>
           </>
         ) : (
-          <Banner tone="warning" title={t(mailProblemKey(mail.problem))} />
+          <>
+            {/* Why, once: the line about the person says it better than the state of the mail. */}
+            {held && noPrices ? <NoPricesStop person={held} noPrices={noPrices} others={[]} /> : <Banner tone="warning" title={t(mailProblemKey(mail.problem))} />}
+          </>
         )}
         <PaperWays link={model.link} busy={model.busy} onCopy={mail?.maySend ? actions?.onCopy : undefined} onDownload={actions?.onDownload} onWhatsApp={actions?.onWhatsApp} />
       </div>

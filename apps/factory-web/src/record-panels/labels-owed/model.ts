@@ -1,6 +1,7 @@
 import { REASON_MAX, REASON_MIN } from '@nexus/factory-domain/production/serials/rules'
 import { isApiError, issuePath } from '../../lib/api/errors'
 import type { OwedLine, OwedWait } from './api'
+import { sized } from '../../lib/size'
 
 /**
  * "2 garments have no label yet": print them now, or say that they have one from elsewhere, with a reason. The same lines on Quality check, on
@@ -8,7 +9,7 @@ import type { OwedLine, OwedWait } from './api'
  */
 export const LABELS_OWED_NS = 'labels-owed'
 
-export const lineName = (line: Pick<OwedLine, 'workOrder' | 'style' | 'colourway' | 'size'>): string => [line.workOrder.number, line.style.name || line.style.code, `${line.colourway.name || line.colourway.code} ${line.size}`].join(' · ')
+export const lineName = (line: Pick<OwedLine, 'workOrder' | 'style' | 'colourway' | 'size'>): string => [line.workOrder.number, line.style.name || line.style.code, `${line.colourway.name || line.colourway.code} ${sized(line.size)}`].join(' · ')
 
 /** The labels that this reader can print in one press: the work orders, each once. */
 export const printable = (lines: readonly OwedLine[]): { readonly count: number; readonly workOrders: readonly string[] } => {

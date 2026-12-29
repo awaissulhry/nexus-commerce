@@ -3,6 +3,7 @@ import { fitsDecimal, minorPlaces, UNIT_PRICE, type CurrencyCode } from '../../c
 import { decimalText } from '../../product/units/units'
 import { Dec, HUNDRED, ZERO, parseDecimal, type Decimal } from '../../tax/decimal'
 import { SALES_FEE_KINDS, type OrderFeeKind, type SalesFeeKind } from '../quotes/quotes' // owr-s2-9b: + OrderFeeKind
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * The price of a line (B-W2b-330; SAL-173, SAL-174, SAL-175, SAL-181, SAL-189), pure.
@@ -281,7 +282,7 @@ export function buildWaterfall(input: WaterfallInput): BuiltWaterfall | Issue[] 
     bySource.set(charge.surchargeId, { ...(bySource.get(charge.surchargeId) ?? {}), [charge.size]: stepPrice(exact) })
     sizePrices[charge.size] = stepPrice(running.plus(exact))
   }
-  for (const [id, sizes] of bySource) steps.push({ kind: 'SIZE_SURCHARGE', sizes, source: { type: 'SizeSurcharge', id }, label: `Size ${Object.keys(sizes).join(', ')}`.slice(0, WATERFALL_LIMITS.label) })
+  for (const [id, sizes] of bySource) steps.push({ kind: 'SIZE_SURCHARGE', sizes, source: { type: 'SizeSurcharge', id }, label: `Size ${sizeShown(Object.keys(sizes).join(', '))}`.slice(0, WATERFALL_LIMITS.label) })
   steps.push({ kind: 'NET', unitPrice: stepPrice(running) })
   const problem = stepsProblem(steps, stepPrice(running), input.start.kind === 'LIST' ? stepPrice(start) : null)
   if (problem) return [{ path: 'body', message: `The price steps do not add up: ${problem}.` }]
@@ -364,7 +365,7 @@ export function explainWaterfall(steps: readonly WaterfallStep[], currency: Curr
     const extras = [label, step.pct && step.kind !== 'SIZE_SURCHARGE' ? `${step.pct} %` : null, reason].filter((part): part is string => part !== null && part !== '')
     const tail = extras.length > 0 ? ` (${extras.join(', ')})` : ''
     let text: string
-    if (step.kind === 'SIZE_SURCHARGE') text = `${KIND_WORDS[step.kind]}${tail}: ${Object.entries(step.sizes ?? {}).map(([size, add]) => `size ${size} ${signed(fixed(add, currency))}`).join(', ')}`
+    if (step.kind === 'SIZE_SURCHARGE') text = `${KIND_WORDS[step.kind]}${tail}: ${Object.entries(step.sizes ?? {}).map(([size, add]) => `size ${sizeShown(size)} ${signed(fixed(add, currency))}`).join(', ')}`
     else if (step.delta !== undefined) text = `${KIND_WORDS[step.kind]}${tail} ${signed(fixed(step.delta, currency))} = ${fixed(step.unitPrice ?? '0', currency)}`
     else text = `${KIND_WORDS[step.kind]}${tail} ${fixed(step.unitPrice ?? '0', currency)}`
     return {

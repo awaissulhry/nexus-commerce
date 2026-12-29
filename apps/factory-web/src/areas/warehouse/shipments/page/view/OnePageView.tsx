@@ -13,6 +13,7 @@ import { PartReading } from '../../../../../lib/record-sections/Kit'
 import type { Shipment } from '../../api'
 import { boxesOf, eventsOf, PAGE_NS, stepsOf, type PageNote } from '../model'
 import { ClockNote } from '../../../../../lib/clock-note/ClockNote'
+import { sized } from '../../../../../lib/size'
 import '../shipment-page.css'
 
 /**
@@ -91,7 +92,7 @@ export function OnePageView({ model, actions = {} }: { readonly model: OnePageMo
                       {piece.orderId ? <RecordPicture source="order" recordId={piece.orderId} number={piece.order ?? ''} size="log" read={model.pictures ?? null} /> : <Shirt size={16} aria-hidden />}
                       <span className="fw-spg-words">
                         <Link href={`${prefix}/products/styles/${encodeURIComponent(piece.styleId)}`}>{[piece.name, piece.colour].filter(Boolean).join(' ')}</Link>
-                        <small>{[piece.size, t('boxes.pieces', { count: piece.quantity })].filter(Boolean).join(' · ')}</small>
+                        <small>{[sized(piece.size), t('boxes.pieces', { count: piece.quantity })].filter(Boolean).join(' · ')}</small>
                       </span>
                       {piece.orderId && piece.order ? <Link href={`${prefix}/sales/orders/${encodeURIComponent(piece.orderId)}?tab=shipments`}>{piece.order}</Link> : null}
                     </li>

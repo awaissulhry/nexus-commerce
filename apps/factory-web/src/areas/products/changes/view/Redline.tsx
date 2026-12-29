@@ -9,6 +9,7 @@ import { INTL_LOCALE, type Locale } from '../../../../lib/i18n/locales'
 import type { VersionsCompareView } from '../api'
 import { sectionKey } from '../model'
 import { useWords } from '../parts'
+import { sizedLines, sizedList } from '../../../../lib/size-columns'
 
 /** Field and total ids of B-W2b-220's compare that have words here (another id keeps the API's English label). */
 const FIELD_IDS: Readonly<Record<string, readonly string[]>> = {
@@ -80,9 +81,9 @@ export function Redline({ model, onUseAsNote, noteHeld, onRetry }: { model: Redl
             <VersionCompare
               before={head(compare.before)}
               after={head(compare.after)}
-              lines={section.lines.map((line) => (section.id === 'revision' ? { ...line, label: t(sectionKey('revision')) } : line))}
+              lines={sizedLines(section.lines.map((line) => (section.id === 'revision' ? { ...line, label: t(sectionKey('revision')) } : line)))}
               fields={section.fields.map((field) => ({ id: field.id, label: label(section.id, field.id, field.label) }))}
-              sizes={section.sizes}
+              sizes={sizedList(section.sizes)}
               totals={section.totals.map((total) => ({ ...total, label: TOTAL_IDS.includes(total.id) ? t(`cmp.total.${total.id}`) : total.label }))}
               locale={INTL_LOCALE[locale as Locale]}
               onUseAsNote={onUseAsNote}

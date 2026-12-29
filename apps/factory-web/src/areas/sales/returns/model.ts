@@ -35,6 +35,7 @@ import type {
   Rma,
 } from './api'
 import { pageDayOf } from '../../../lib/i18n/clock'
+import { sized } from '../../../lib/size'
 
 /**
  * The rules of Sales › Returns & repairs without a screen (SCR-111, SCR-112): what a person may do, each step held with its
@@ -883,7 +884,7 @@ export function rmaCounts(rma: Rma): { lines: number; toDecide: number; shipment
 }
 
 /** A line's garment in a few words: style · colour · size. */
-export const garmentOf = (line: Pick<ReturnLine, 'style' | 'colourway' | 'size'>): string => [line.style?.code, line.colourway?.name, line.size].filter(Boolean).join(' · ')
+export const garmentOf = (line: Pick<ReturnLine, 'style' | 'colourway' | 'size'>): string => [line.style?.code, line.colourway?.name, sized(line.size)].filter(Boolean).join(' · ')
 
 /** Live events that concern the list (any return or repair). */
 export const LIVE_TYPES = ['return.', 'repair.'] as const

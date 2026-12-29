@@ -1,0 +1,71 @@
+{
+  "lead": {
+    "OVER_LIMIT": "On hold: the customer is over the credit limit.",
+    "OVERDUE": "On hold: the customer has invoices that are late.",
+    "ON_HOLD": "On hold: the customer’s account is on hold for credit.",
+    "held": "On hold: Finance holds it."
+  },
+  "money": {
+    "over": "{open} is open in orders and invoices: {over} over the limit of {limit}.",
+    "open": "{open} is open in orders and invoices, the limit is {limit}.",
+    "late": "Not paid: {amount}, the oldest invoice is late since {day}.",
+    "notPaid": "Not paid yet: {amount}, the oldest invoice is of {day}."
+  },
+  "added_one": "{count} piece was added after the yes: it needs a new one.",
+  "added_other": "{count} pieces were added after the yes: they need a new one.",
+  "nobody": "Nobody was asked yet.",
+  "asked": "{name} asked for a yes, {when}.",
+  "askedSome": "A yes was asked, {when}.",
+  "who": "{people} can say yes.",
+  "own": "You put goods on it or asked for them, so somebody else says yes: {people}.",
+  "askFirst": "Somebody who sends the goods asks first; then you can say yes.",
+  "noOther": "Nobody else can say yes to them. They go when the customer pays, when the limit is raised, or when an administrator names somebody for it.",
+  "alone": "You are the only one who may say yes, and nobody says yes to their own ask. The goods go by themselves when the customer pays, or when the limit is raised.",
+  "raise": "Change the limit…",
+  "second": "Add a second person…",
+  "yes": "Yes, let it go",
+  "ask": "Ask for a yes",
+  "again": "Ask again…",
+  "reading": "Reading who can say yes…",
+  "title": "Goods held for credit",
+  "bySystem": "Over the credit limit",
+  "words": "The customer’s credit does not allow it now. The goods go with a yes, with a payment or with a higher limit.",
+  "goesWith": "It goes with a yes to the credit",
+  "ended": {
+    "credit": "The credit lets them go",
+    "yes": "{name} said yes"
+  },
+  "done": {
+    "yes": "{number} may go.",
+    "already": "{name} said yes already: {number} may go.",
+    "alreadyStill": "{name} said yes already, but {number} is on hold for another reason too.",
+    "yesStill": "Your yes is in, but {number} is on hold for another reason too.",
+    "undone": "Taken back: {number} is on hold again.",
+    "left_one": "{count} part of it had left already: it does not come back.",
+    "left_other": "{count} parts of it had left already: they do not come back.",
+    "ASKED": "The yes for {number} is asked.",
+    "WAITS": "The yes for {number} was asked already.",
+    "FREE": "{number} may go: the credit is fine again.",
+    "freeStill": "The credit is fine again, but {number} is on hold for another reason too."
+  },
+  "refusal": {
+    "NOT_OPEN": "The goods have left already.",
+    "NOT_IN_FORCE": "This hold is gone already.",
+    "NOT_FOR_A_YES": "A person put these goods on hold: release that hold.",
+    "NOT_YOUR_YES": "You cannot say yes to these goods. Here is who can.",
+    "NO_YES_TO_TAKE_BACK": "Your yes is not what lets these goods go any more. Put them on hold to keep them here.",
+    "CHANGED": "Pieces came or went since you read this. Here is how it stands now.",
+    "NOBODY": "Nobody else may say yes yet: an administrator names somebody in the approval rules.",
+    "failed": "That did not work. Nothing was changed. Try again."
+  },
+  "code": {
+    "title": "One more code",
+    "sentence": "This yes needs a fresh code from your authenticator app.",
+    "confirm": "Say yes",
+    "problem": {
+      "wrong": "That code is not right, or it was used already.",
+      "locked": "Too many tries. Wait a few minutes.",
+      "unavailable": "The code could not be checked. Try again."
+    }
+  }
+}

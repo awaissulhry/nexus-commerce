@@ -8,6 +8,7 @@ import { recordAddress } from '../../../lib/records/record-links'
 import { termOfAddress } from '../../../list-frame/filters/model'
 import { csvOf } from '../../_shared/buying/model'
 import type { Demand, DemandCell, DemandHorizon, DemandRow, DemandTile, DemandTotals, KindCount, RowsFilter, SourceRow } from './api'
+import { sized } from '../../../lib/size'
 
 /**
  * Planning › Demand & forecast (SCR-374; design planning.demand, a workspace list), pure: the address (site, Week / Month, the
@@ -318,7 +319,7 @@ export function whenWords(row: Pick<SourceRow, 'date' | 'daysLate'>, words: Word
   return { day: dayWords(row.date, locale, true), late: row.daysLate && row.daysLate > 0 ? t('rows.late', { count: row.daysLate }) : null }
 }
 
-export const sizeWords = (row: Pick<SourceRow, 'size'>, t: Translate): string => (row.size === null ? t('grid.mtm') : row.size)
+export const sizeWords = (row: Pick<SourceRow, 'size'>, t: Translate): string => (row.size === null ? t('grid.mtm') : sized(row.size))
 
 // ---- what the page may do, and its problems --------------------------------------------------------------------------------
 

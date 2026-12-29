@@ -1,6 +1,7 @@
 import type { Issue } from '../../core/errors'
 import { decimalOf, decimalText, type Uom } from '../../product/units/units'
 import { unitShort } from '../../product/units/words'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * Label artwork, label lines in the BOM and the label reconciliation (B-W2b-259), pure. The tables are B-W2b-218's
@@ -352,7 +353,7 @@ export function reconcile(cells: readonly ReconcileCell[], prints: readonly Reco
 /** The reconciliation of one size in words (API sentences are English; screens say their own from the figures). */
 export function reconciliationWords(row: Pick<CellReconciliation, 'colourwayCode' | 'size' | 'printed' | 'used' | 'spoiled' | 'returned' | 'difference'>): string {
   const figures = `printed ${row.printed} = used ${row.used} + spoiled ${row.spoiled} + returned ${row.returned}`
-  const what = `${row.colourwayCode} ${row.size}`
+  const what = `${row.colourwayCode} ${sizeShown(row.size)}`
   if (row.difference === 0) return `${what}: the labels balance (${figures}).`
   if (row.difference > 0) return `${what}: ${row.difference} label${row.difference === 1 ? ' is' : 's are'} not accounted for (${figures.replace(' = ', ' ≠ ')}). Log them as spoiled or returned on the floor's Garment labels.`
   const over = -row.difference

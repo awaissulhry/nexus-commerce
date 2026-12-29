@@ -357,6 +357,27 @@ describe('a colour added at Confirm (D7)', { timeout: SLOW_TEST_TIMEOUT_MS }, ()
     expect(made.map((row) => row.size).sort()).toEqual([...range.sizes].sort())
   })
 
+  it('a product with a version in force: its first order makes the SKUs of that version, never of a size or a colour that the version leaves out', async () => {
+    const like = await one<{ id: string; sizes: string[]; colourwayId: string; revisionId: string }>(
+      `SELECT s.id, s.sizes, c.id AS "colourwayId", (SELECT r.id FROM "StyleRevision" r WHERE r."tenantId" = $1 AND r.status = 'RELEASED' LIMIT 1) AS "revisionId" FROM "Style" s JOIN "Colourway" c ON c."styleId" = s.id
+        WHERE s."tenantId" = $1 AND s."brandPartyId" IS NULL AND s.status = 'ACTIVE' AND c."brandPartyId" IS NULL AND c.status = 'ACTIVE' AND cardinality(s.sizes) > 2 ORDER BY s.code, c.code LIMIT 1`,
+      [T],
+    )
+    const range = { id: newId(), colourwayId: newId(), otherColour: newId(), sizes: like.sizes, released: like.sizes.slice(0, 2) }
+    await h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica;
+      INSERT INTO "Style" SELECT (jsonb_populate_record(s, jsonb_build_object('id', '${range.id}', 'code', 'SEED-FIRST-2', 'baseSize', NULL))).* FROM "Style" s WHERE s.id = '${like.id}';
+      INSERT INTO "Colourway" SELECT (jsonb_populate_record(c, jsonb_build_object('id', '${range.colourwayId}', 'styleId', '${range.id}'))).* FROM "Colourway" c WHERE c.id = '${like.colourwayId}';
+      INSERT INTO "Colourway" SELECT (jsonb_populate_record(c, jsonb_build_object('id', '${range.otherColour}', 'styleId', '${range.id}', 'code', 'SEEDX', 'name', 'Seed other'))).* FROM "Colourway" c WHERE c.id = '${like.colourwayId}';
+      INSERT INTO "StyleRevision" SELECT (jsonb_populate_record(r, jsonb_build_object('id', '${newId()}', 'styleId', '${range.id}', 'revision', 1, 'releasedColourwayIds', jsonb_build_array('${range.colourwayId}'), 'releasedSizes', '${JSON.stringify(range.released)}'::jsonb))).* FROM "StyleRevision" r WHERE r.id = '${like.revisionId}'; COMMIT;`)
+    const rows = await draft('bBuyer', [{ description: 'Made-up: the first of a version', sizes: [{ size: range.released[0]!, quantity: 1 }] }])
+    const body: SentAcceptBody = { version: await versionOf(rows.id), as: 'ORDER', map: [{ lineId: rows.lines[0]!, into: [{ styleId: range.id, colourwayId: range.colourwayId, unitPrice: '10' }] }] }
+    const done = await confirmRequest(office(), rows.id, body)
+    expect(done.made.salesOrderId).toEqual(expect.any(String))
+    const made = await admin<{ size: string; colourwayId: string }>('SELECT size, "colourwayId" FROM "Variant" WHERE "styleId" = $1', [range.id])
+    expect(made.map((row) => row.size).sort()).toEqual([...range.released].sort())
+    expect(new Set(made.map((row) => row.colourwayId))).toEqual(new Set([range.colourwayId]))
+  })
+
   it('a range colour with no price and a size without its SKU: ONE 409 names SIZE_NOT_OFFERED and PRICE_TO_FOLLOW; both passed, the order is made', async () => {
     // A colour of our range (no brand) and a size of the range with no active SKU in it; customer B has no price for the range product.
     const target = await one<{ styleId: string; colourwayId: string; size: string }>(

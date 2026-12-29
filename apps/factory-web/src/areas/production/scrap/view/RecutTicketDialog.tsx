@@ -9,6 +9,7 @@ import { useT } from '../../../../lib/i18n/provider'
 import { recutChoices, recutHeld, recutRequestOf, SCRAP_NAMESPACE, type RecutChoice } from '../model'
 import { say } from './ScrapDialogs'
 import type { ScrapActions, ScrapModel } from './ScrapView'
+import { sized } from '../../../../lib/size'
 
 /**
  * owr-s5-ns-recut-w (no-stops S1b; C56) — Make the recut ticket (from an OPEN recut request of a scrap row with a bundle; no P design:
@@ -66,7 +67,7 @@ export function RecutTicketDialog({ model, actions }: { model: ScrapModel; actio
                 columns={2}
                 items={[
                   { label: t('item.bundle'), value: options.bundle.code },
-                  { label: t('recut.cell'), value: `${options.cell.colourwayCode} ${options.cell.size}` },
+                  { label: t('recut.cell'), value: `${options.cell.colourwayCode} ${sized(options.cell.size)}` },
                   { label: t('recut.part'), value: request ? (request.part ?? t('recut.whole')) : '—' },
                   { label: t('recut.sets'), value: request ? String(request.quantity) : '—' },
                 ]}

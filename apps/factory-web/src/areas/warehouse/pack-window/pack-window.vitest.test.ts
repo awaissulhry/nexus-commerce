@@ -150,7 +150,7 @@ describe('what the server says no to', () => {
     // Any other refusal: the server's sentence, in the reader's language where it has one.
     const noNote = new ApiError('conflict', 409, 'conflict', 'This shipment has no delivery note.', null, [{ path: 'papers', message: 'x', words: { en: 'This shipment has no delivery note.', it: 'Questa spedizione non ha un DDT.' } }])
     expect([packProblem(noNote).detail, packProblem(noNote, 'it').detail]).toEqual(['This shipment has no delivery note.', 'Questa spedizione non ha un DDT.'])
-    expect(packProblem(refusal('override/SHIP_UNRELEASED', 'Only released garments ship: …'))).toEqual({ key: 'problem.TAKEN', detail: null, reload: false })
+    for (const path of ['override/SHIP_UNRELEASED', 'check/SHIP_UNRELEASED']) expect(packProblem(refusal(path, 'Only released garments ship: …')), path).toEqual({ key: 'problem.TAKEN', detail: null, reload: false })
     expect(packProblem(new Error('offline')).key).toBe('problem.lost')
   })
 })
@@ -184,6 +184,11 @@ describe('the window, drawn', () => {
       // What was read before the press is gone, too: nothing of it can be sent.
       expect(draw({ ...taken, facts: FACTS, draft: weighed(), readFailed: false }, locale)).not.toContain('fw-pww-in')
     }
+  })
+  it('one by one it names the order whose pieces are gone, and says that the others can be tried again', () => {
+    const html = draw({ target: ORDERS, facts: NEW_FACTS, draft: draft({ way: 'EACH' }, NEW_FACTS), problem: { key: 'problem.TAKEN', detail: 'SEED-SO-0109', reload: false } })
+    expect(html).toContain('SEED-SO-0109: somebody else put its pieces on a shipment')
+    expect(html).toContain('You can try the other orders again')
   })
   it('says who packs it now, with the way to take it over', () => {
     expect(draw({ other: { name: 'Pia Packer' } })).toContain('Pia Packer packs it now')

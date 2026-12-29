@@ -50,6 +50,7 @@ export function topicRows(answer: MoneyTopics, can: { readonly costing: boolean 
   else add('tax', 'ready', 'ready', 'tax.usual')
   if (topics.taxOffice) {
     if (topics.taxOffice.accountant) add('taxOffice', 'ready', 'ready', 'taxOffice.accountant')
+    else if (topics.taxOffice.stopped) add('taxOffice', 'open', 'off', `taxOffice.${topics.taxOffice.stopped}`)
     else if (topics.taxOffice.linked && !topics.taxOffice.practice) add('taxOffice', 'ready', 'ready', 'taxOffice.linked')
     else if (topics.taxOffice.linked) add('taxOffice', 'open', 'practice', 'taxOffice.practice')
     else add('taxOffice', 'open', 'notLinked', 'taxOffice.none')

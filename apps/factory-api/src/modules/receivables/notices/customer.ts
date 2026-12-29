@@ -12,7 +12,7 @@ import { collectionsOf } from './settings'
 /**
  * The payment received notice to the customer (B-W2b-402; FIN-128: "and to the customer behind its own switch (OFF)"; the
  * Owner's rule of 11-13). After a bank transfer is recorded (typed, matched from a bank line, or a Ri.Ba. instalment paid),
- * the worker's handler `receivables.paymentNotice` e-mails the customer's invoice contacts what arrived and what it paid, in
+ * the worker's handler `receivables.paymentNotice` e-mails the customer's invoice contacts that it arrived and what it paid (no sum: the words stand in the customer's own chat too), in
  * the customer's language, from the company's mail account (FAKE locally and in tests), on the customer's thread — ONLY
  * while the company's switch ReceivablesSettings.paymentNoticeToCustomerOn is on (its row, else the tenant's; OFF by
  * default). ONE command per payment (key payment-notice:<payment id>: a repeat sends nothing twice); the outbound row, its
@@ -28,7 +28,7 @@ export async function noticeHeldFor(db: Reader, paymentId: string): Promise<{ he
   if (payment.status !== 'RECEIVED') return { held: 'VOIDED', payment }
   if (payment.method !== 'BANK_TRANSFER') return { held: 'NOT_A_TRANSFER', payment }
   if (!(await collectionsOf(db, payment.companyId)).paymentNoticeToCustomerOn) return { held: 'SWITCHED_OFF', payment }
-  if ((await invoiceContactsOf(db, payment.partyId)).length === 0) return { held: 'NO_CONTACT', payment }
+  if ((await invoiceContactsOf(db, payment)).length === 0) return { held: 'NO_CONTACT', payment }
   return { held: null, payment }
 }
 
@@ -44,12 +44,12 @@ export async function sendPaymentNotice(caller: CommandCaller, paymentId: string
     const party = await tx.party.findUniqueOrThrow({ where: { id: payment.partyId }, select: { legalName: true, language: true } })
     const company = await tx.company.findUniqueOrThrow({ where: { id: payment.companyId }, select: { legalName: true, tradeName: true } })
     const allocations = await tx.paymentAllocation.findMany({ where: { paymentId: payment.id }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { amount: true, invoice: { select: { number: true } }, depositRequest: { select: { order: { select: { customerRef: true, customerSeq: true } } } } } })
-    const placed = allocations.map((row) => ({ number: row.invoice?.number ?? (row.depositRequest?.order ? customerOrderRefOf(row.depositRequest.order) : null) ?? '', amount: row.amount })).filter((row) => row.number !== '')
+    const placed = allocations.flatMap((row) => row.invoice?.number ?? (row.depositRequest?.order ? customerOrderRefOf(row.depositRequest.order) : null) ?? [])
     const placedTotal = allocations.reduce((sum, row) => sum + row.amount, 0)
     const language = party.language === 'it' ? 'it' : 'en'
     const companyName = company.tradeName ?? company.legalName
-    const mail = paymentNoticeMail({ language, companyName, customerName: party.legalName, currency: payment.currency, amount: payment.amount, receivedOn: businessDate(payment.receivedOn, 'UTC'), placed, unplaced: Math.max(0, payment.amount - placedTotal) })
-    const contacts = await invoiceContactsOf(tx, payment.partyId)
+    const mail = paymentNoticeMail({ language, companyName, customerName: party.legalName, receivedOn: businessDate(payment.receivedOn, 'UTC'), placed, rest: payment.amount > placedTotal })
+    const contacts = await invoiceContactsOf(tx, payment)
     // The company's default identity (a tenant-wide customer's thread names no company), as the statement's mail.
     const identity = await tx.emailIdentity.findFirst({ where: { companyId: payment.companyId, kind: 'CONVERSATION', isDefault: true, status: 'ACTIVE' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true } })
     const sent = await sendEmail(tools, { record: { type: 'Party', id: payment.partyId }, sender: { userId: SYSTEM_ACTOR_ID, name: companyName, email: null }, to: contacts.map((contact) => contact.email), subject: mail.subject, body: mail.body, identityId: identity?.id ?? null, locale: language })

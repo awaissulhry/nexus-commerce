@@ -6,6 +6,7 @@ import type { Uom } from '../../product/units/units'
 import { componentsOf, type ComponentFacts, type Components, type ComponentStep } from '../sheet-components/components'
 import { six } from '../sheet-components/rules'
 import { splitBySize } from '../sheet-components/split'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * An option's own cost (B-W2b-423; FIN-018, follow-up KS4:01; design products.options › Price & BOM effects "Cost delta
@@ -211,7 +212,7 @@ export interface OptionCosts {
 }
 
 const CURRENCY_WORDS = (code: string, currency: string, sheet: string): string => `Option ${code}'s material delta is in ${currency}; this cost is in ${sheet} and has no exchange rate.`
-const RATE_WORDS = (code: string, size: string): string => `Option ${code} adds minutes to the garment, but the garment has no labour costed by time in size ${size} to price them.`
+const RATE_WORDS = (code: string, size: string): string => `Option ${code} adds minutes to the garment, but the garment has no labour costed by time in size ${sizeShown(size)} to price them.`
 
 /** What each value adds to one garment of each size of the range, against the garment without options. */
 export function optionCosts(garment: GarmentWithOptions, values: readonly OptionValueCostFacts[]): OptionCosts {

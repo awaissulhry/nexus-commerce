@@ -4,7 +4,6 @@ import { useMemo, useRef, type ReactNode } from 'react'
 import { Archive, ArchiveRestore, Plus, Trash2 } from 'lucide-react'
 import { Banner, Card, EmptyState } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { sizeColumns } from '@nexus/ui/grid/size-columns/index'
 import { Button, Input, SegmentedControl } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
@@ -20,6 +19,7 @@ import type { BreaksDepthActions, BreaksDepthModel } from '../record-model'
 import '../../depth/depth.css'
 // B-W2b-380 (XF6:03): the minimums edited in place.
 import { MinimumsNotice, useMinimumColumns } from '../../minimums/view/MinimumColumns'
+import { sizeColumns } from '../../../../../lib/size-columns'
 
 /**
  * Breaks & surcharges (design sales.pricelists record tab pricelist.breaks, W2b; SAL-166, SAL-170, SAL-178, SAL-180): the

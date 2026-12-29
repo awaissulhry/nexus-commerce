@@ -3,6 +3,7 @@ import { recordAddress } from '../../../../lib/records/record-links'
 import type { Loaded, Phrase } from '../../../_shared/buying/model'
 import { decimalValue, phrase } from '../../../_shared/buying/model'
 import type { ActionMessage, ActionMessages, BulkAnswer, ConvertAnswer, Delays, DelayDemand, ItemProfile, PlannedList, PlannedOrder, ProfileRow, ProtectableField, RunLog } from './api'
+import { sized } from '../../../../lib/size'
 
 /**
  * B-W2b-335 — the W2b parts of What to buy & make (SCR-055; design planning.mrp sec:make, sec:tiles#1, sec:requirements#1,
@@ -99,7 +100,7 @@ export function firmHeld(row: PlannedOrder, can: DepthCan): string | null {
 }
 
 /** The size run in a few characters: "48 ×2 · 50 ×4". */
-export const sizesText = (row: Pick<PlannedOrder, 'sizes'>): string => row.sizes.map((entry) => `${entry.size} ×${entry.quantity}`).join(' · ')
+export const sizesText = (row: Pick<PlannedOrder, 'sizes'>): string => row.sizes.map((entry) => `${sized(entry.size)} ×${entry.quantity}`).join(' · ')
 
 /** The order numbers it makes, each once, in their order. */
 export const ordersOf = (row: Pick<PlannedOrder, 'demand'>): { id: string; number: string }[] =>

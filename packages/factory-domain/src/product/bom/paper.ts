@@ -4,6 +4,7 @@ import type { DocumentLanguage } from '../../documents/model'
 import type { RevisionStatus } from '../styles/revisions'
 import { numberText, type ExportedLine } from './importer'
 import { unitShort } from '../units/words'
+import { sizeShown } from '../sizes/shown'
 
 /**
  * The BOM sheet as a PDF (feature PRD-090; design style.bom.lines "Export XLSX / PDF"), composed here in words and
@@ -95,7 +96,7 @@ export function bomPaper(input: BomPaperInput): BomPaper {
       String(line.seq),
       `${line.material} · ${line.materialName}`,
       line.placement ?? '',
-      line.sizeDependent ? `${words.bySize}: ${line.sizes.map((row) => `${row.size} ${number(row.qty)}`).join(' · ')}` : number(line.qty),
+      line.sizeDependent ? `${words.bySize}: ${line.sizes.map((row) => `${sizeShown(row.size)} ${number(row.qty)}`).join(' · ')}` : number(line.qty),
       unitShort(line.uom, language),
       number(line.wastagePct),
       line.colourDependent ? `${words.byColourway}: ${line.colours.map((cell) => `${cell.colourway} ${cell.colour}`).join(' · ')}` : (line.colour ?? ''),
@@ -112,7 +113,7 @@ export function bomPaper(input: BomPaperInput): BomPaper {
       { label: words.facts.style, value: `${style.code} · ${style.name}` },
       { label: words.facts.revision, value: String(revision.revision) },
       { label: words.facts.status, value: words.status[revision.status] },
-      { label: words.facts.sizes, value: input.sizes.join(' · ') || '—' },
+      { label: words.facts.sizes, value: sizeShown(input.sizes.join(' · ')) || '—' },
       { label: words.facts.lines, value: String(rows.length) },
       { label: words.facts.printed, value: formatDateTime(input.printedAt, input.timeZone ?? BUSINESS_TIME_ZONE, language) },
     ],

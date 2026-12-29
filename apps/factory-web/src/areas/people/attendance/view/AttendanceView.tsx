@@ -21,6 +21,7 @@ import { PageDialogs } from './PageDialogs'
 import { AttendanceMessages, AttendanceNotice, AttendancePrivacyNote, GateHeld, useAttendanceWords } from './parts'
 import { TimesheetsPanel } from './TimesheetsPanel'
 import { WhoPanel } from './WhoPanel'
+import { scrollWay } from '../../../../lib/less-motion/scroll-way'
 
 /**
  * SCR-157 — People › Attendance (design people.attendance): the legal text first, then the band (the month and its state, Who
@@ -36,7 +37,7 @@ export function AttendanceView({ model, actions }: { model: AttendanceModel; act
   )
 }
 
-const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: scrollWay(), block: 'start' })
 
 function Attendance({ model, actions }: { model: AttendanceModel; actions?: AttendanceActions | undefined }) {
   const t = useAttendanceWords()

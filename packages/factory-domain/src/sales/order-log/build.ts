@@ -7,8 +7,10 @@ import type { RequestStatus } from '../portal-ordering/rules'
 import { ACTION_ICONS, actionFaceOf, customerMayRead, PICTURE_SET_ACTION, STEP_ACTIONS, whoFaceOf, type FaceGate, type LogAudience, type LogDoor, type OrderLogAction, type WhoOfRow } from './faces'
 import { DESIGNERS_SHARE_ACTION, DESIGNERS_STOP_ACTION } from './faces' // N22
 import { QUESTION_RECORD, questionActOf, questionIdOf, type LogQuestion } from './questions'
+import type { FloorReaders } from './faces'
 import { AMEND_ACTION, CHARGE_ADDED_ACTION, LINES_CLOSED_ACTION, LINES_REOPENED_ACTION } from './faces'
 import { FILE_ASK_ACCEPT_ACTION, FILE_ASK_ACTION, FILE_ASK_AGAIN_ACTION, FILE_ASK_ANSWER_ACTION, FILE_ASK_WITHDRAW_ACTION, LINE_ASK_CHANGED_ACTION, LINE_ASK_CONFIRMED_ACTION, LINE_ASK_REFUSED_ACTION, LINE_ASK_WITHDRAWN_ACTION, LINE_ASKED_ACTION, LINE_DETAILS_CHANGED_ACTION, LINE_SHIP_TO_CHANGED_ACTION, SENT_LINE_PUT_BACK_ACTION, SENT_PEOPLE_CHANGED_ACTION } from './faces' // owr-s2-2 P10; owr-s2-9b: + accept, again
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * The ONE order log's builder (owb- order workflow, b3.1; research R-base D): the AuditLog rows of ONE order's records (the
@@ -52,6 +54,7 @@ export type LogValue =
   | { readonly kind: 'PICTURE'; readonly fileId: string | null }
   /** N22: which of the three private things the designers see (the web says it in words). */
   | { readonly kind: 'PRIVATE'; readonly what: DesignerShareWhat }
+  | { readonly kind: 'FLOOR'; readonly who: FloorReaders }
 
 export interface SaidInBoth {
   readonly en: string
@@ -138,6 +141,11 @@ export interface LogContext {
 export const BASKET_MOVE_ACTION = 'production.baskets.move'
 
 /** A basket moved back to be worked again: "Sent back", with the reason beside it, not one more move. */
+/** A to-do made on the order. One press may give the same to-do to several people (whoever comes first does it): one row says it. */
+const TASK_ACTION = 'tasks.create'
+const sameTask = (before: LogAuditRow | undefined, row: LogAuditRow): boolean =>
+  row.action === TASK_ACTION && before?.action === TASK_ACTION && before.actorId === row.actorId && before.at.slice(0, 19) === row.at.slice(0, 19)
+
 /** A sent order answered with a quote (the accept's `as`): an offer was made; the order is confirmed by the customer's yes, a row of its own. */
 const isOfferRow = (row: { readonly action: string; readonly after: unknown }): boolean =>
   (row.action === 'portalOrdering.accept' || row.action === 'portalOrdering.confirm') && record(row.after).as === 'QUOTE'
@@ -172,13 +180,14 @@ const dateValue = (value: unknown): LogValue | null => (typeof value === 'string
 const textValue = (value: unknown): LogValue | null => (typeof value === 'string' && value.trim() !== '' ? { kind: 'TEXT', text: value.trim().slice(0, 200) } : null)
 
 /** N22: one of the three private things, by its name only. */
+const floorValue = (value: Record<string, unknown>): LogValue | null => (typeof value.floorRestricted === 'boolean' ? { kind: 'FLOOR', who: value.floorRestricted ? 'NAMED' : 'DEPARTMENT' } : null)
 const privateValue = (value: Record<string, unknown>): LogValue | null => (isDesignerShareWhat(value.what) ? { kind: 'PRIVATE', what: value.what } : null)
 
 /** s2-lines-tabs: a new line the customer asks for, short: its own words, its size and pieces ("Race suit · 52 × 3"; never a price). */
 function askedLineValue(value: Record<string, unknown>): LogValue | null {
   const size = text(value.size)
   const pieces = typeof value.quantity === 'number' ? String(value.quantity) : null
-  return textValue([text(value.description)?.trim().slice(0, 120) ?? null, size !== null && pieces !== null ? `${size} × ${pieces}` : (size ?? (pieces === null ? null : `× ${pieces}`))].filter((part) => part !== null).join(' · '))
+  return textValue([text(value.description)?.trim().slice(0, 120) ?? null, size !== null && pieces !== null ? `${sizeShown(size)} × ${pieces}` : (sizeShown(size) ?? (pieces === null ? null : `× ${pieces}`))].filter((part) => part !== null).join(' · '))
 }
 
 /** s2-lines-tabs: a line's note and material as they read, the line's number first ("2 · Name on the back"). */
@@ -262,6 +271,7 @@ export function valuesOf(row: Pick<LogAuditRow, 'action' | 'recordType' | 'befor
   if (row.action === FILE_ASK_AGAIN_ACTION) return { from: textValue(after.what), to: textValue(after.why) }
   // N22: what the customer's Admin shared with the designers on this order, or stopped sharing.
   if (row.action === DESIGNERS_SHARE_ACTION) return { from: null, to: privateValue(after) }
+  if (row.action === 'orders.restrict') return { from: floorValue(before), to: floorValue(after) }
   if (row.action === DESIGNERS_STOP_ACTION) return { from: privateValue(before), to: null }
   // s2-lines-tabs: a new line asked after Confirm, what it said before and after; a refusal says the factory's words.
   if (row.action === LINE_DETAILS_CHANGED_ACTION) return { from: lineDetailsValue(before), to: lineDetailsValue(after) }
@@ -344,10 +354,11 @@ function withoutStepsBack(rows: readonly LogAuditRow[]): LogAuditRow[] {
 /** The rows a reader of `context.door` sees, newest first. */
 export function buildOrderLog(rows: readonly LogAuditRow[], context: LogContext): OrderLogRow[] {
   // What we ask the customer, and who took an answer back, is the office's: no other door reads a row of a question, and none that says nothing.
-  const told = rows.filter((row) => row.recordType !== QUESTION_RECORD || (context.door === 'office' && questionActOf(row) !== null))
+  const told = rows.filter((row) => (row.recordType !== QUESTION_RECORD || (context.door === 'office' && questionActOf(row) !== null)) && (row.action !== TASK_ACTION || context.door === 'office'))
   const kept = context.door === 'portal' ? withoutStepsBack(told.filter((row) => portalKeeps(row, context))) : told
   return [...kept]
     .sort((a, b) => (a.at === b.at ? (a.id < b.id ? 1 : -1) : a.at < b.at ? 1 : -1))
+    .filter((row, at, all) => !sameTask(all[at - 1], row))
     .map((row) => {
       // A change of a confirmed order says its own word and names its line (amendedRow).
       const amended = row.action === AMEND_ACTION ? amendedRow(row) : null

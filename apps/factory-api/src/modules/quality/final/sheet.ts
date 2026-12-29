@@ -28,6 +28,7 @@ import { readCells } from '../../production/serials/store'
 import { gradedPointOf } from '@nexus/factory-domain/quality/final/plan'
 // B-W2b-283 (FU1:05): a value's band.
 import { bandOfRow } from '@nexus/factory-domain/quality/final/plan'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The bench sheet of a final inspection on its plan (B-W2b-97; design floor.final "serial", "aql", "measure", "photos" and
@@ -151,7 +152,7 @@ export async function sheetOf(caller: CommandCaller, inspectionId: string, query
       const bySize = point.source === 'SPEC' ? specOf(point.pointCode).map((cell) => ({ size: cell.size, nominal: cell.nominal, tolerance: cell.tolerance, toleranceMinus: cell.band?.minus ?? null, tolerancePlus: cell.band?.plus ?? null /* B-W2b-283 */, words: cell.words })) : []
       if (point.source === 'SPEC') {
         const head = lang(language) === 'it' ? `Dalla specifica di misura approvata, versione ${graded!.spec!.revision}` : `From the approved measurement spec, version ${graded!.spec!.revision}`
-        return { pointCode: point.pointCode, checkCode: point.checkCode, label: point.label, size: point.size, source: point.source, nominal, tolerance, uom, bySize, spec: `${head}: ${bySize.map((cell) => `${cell.size} ${cell.words}`).join(' · ')}`, values: values.map(valueView) }
+        return { pointCode: point.pointCode, checkCode: point.checkCode, label: point.label, size: point.size, source: point.source, nominal, tolerance, uom, bySize, spec: `${head}: ${bySize.map((cell) => `${sizeShown(cell.size)} ${cell.words}`).join(' · ')}`, values: values.map(valueView) }
       }
       return {
         bySize,

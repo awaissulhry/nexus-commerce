@@ -244,6 +244,7 @@
         "LATER": "They send the measures later."
       },
       "roster": {
+        "attachClosed": "Measurement sheets: no file can be added here yet. Ask the customer to send them by e-mail, with “{draft}” and line {seq}.",
         "privacy": "The names and measures of the customer’s riders and team are personal data: they serve only this order, and only the people who handle measurements open the measurement sheets."
       }
     },

@@ -70,3 +70,6 @@ export async function readChosenCustomer(api: ApiClient, partyId: string, signal
     return signal?.aborted ? null : { state: 'unread' }
   }
 }
+
+/** The one customer the typed words name: the answer is of these words, and holds one. Nothing typed, or several: nobody is guessed. */
+export const onlyOf = <Row>(found: readonly Row[] | null, foundFor: string, typed: string): Row | null => (typed.trim() !== '' && foundFor === typed && found?.length === 1 ? found[0]! : null)

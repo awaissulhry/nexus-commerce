@@ -10,6 +10,7 @@ import { useNamedShort } from '../../shared/view/OnlyNamed'
 import { isOverridable } from '../checks'
 import { goodOf } from '../model'
 import { ALL_SIZES, expectedOf, MAX_STACK, rowsOfSize, sizesOf, stackTotals, type StackRow } from '../stack'
+import { sized } from '../../../../lib/size'
 
 /**
  * SCR-090 "Several bundles at once" (MES-100, MES-107): scan several, finish once. A stack of the bundles scanned, each with its
@@ -40,7 +41,7 @@ export function StackBody({ rows, size, line, online, refusalText, t, camera, se
   const totals = stackTotals(rows)
   const sizes = sizesOf(rows)
   const shown = rowsOfSize(rows, size)
-  const buttons = sizes.map((entry) => ({ id: entry.id, label: entry.label, remaining: entry.pieces, hint: t('stack.bundles', { count: entry.bundles }) }))
+  const buttons = sizes.map((entry) => ({ id: entry.id, label: sized(entry.label), remaining: entry.pieces, hint: t('stack.bundles', { count: entry.bundles }) }))
   const picked = size !== null && size !== ALL_SIZES
   return (
     <div className="fw-floor-stack">

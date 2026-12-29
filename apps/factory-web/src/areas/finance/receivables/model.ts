@@ -343,6 +343,7 @@ export function readProblem(error: unknown): string {
   if (error.issues.some((issue) => issuePath(issue).startsWith('company/'))) return 'problem.companyLegal'
   // Glitch hunt C11: no mail can go from here yet (no ready sending address) — never "someone changed this" or "check what you entered".
   if (error.issues.some((issue) => issuePath(issue) === 'refusal/NO_SENDER')) return 'problem.noSender'
+  if (error.issues.some((issue) => issuePath(issue) === 'refusal/NO_PRICES')) return 'held.noRecipients'
   if (error.kind === 'conflict') return 'problem.conflict'
   if (['signed_out', 'forbidden', 'not_found', 'unavailable', 'rate_limited', 'invalid'].includes(error.kind)) return `problem.${error.kind}`
   return 'problem.internal'

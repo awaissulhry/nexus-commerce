@@ -1,3 +1,5 @@
+import { sizeShown } from '../sizes/shown'
+
 /**
  * A product that is only made to measure has no size range: each piece is cut to one person's measurements. Nothing asks it for sizes: not
  * its release, not the print, not the work order. Pure.
@@ -11,13 +13,13 @@ export const TO_MEASURE_SIZE = 'MTM'
 const TO_MEASURE_ON_PAPER = Object.freeze({ en: 'made to measure', it: 'su misura' })
 export type SizeLanguage = keyof typeof TO_MEASURE_ON_PAPER
 
-/** A SIZE ON PAPER: as the product has it, or "made to measure" in the language of the paper. Every paper and every mail asks this one function. */
-export const sizeOnPaper = (size: string, language: SizeLanguage): string => (size === TO_MEASURE_SIZE ? TO_MEASURE_ON_PAPER[language] : size)
+/** A SIZE ON PAPER: as the shop writes it ("39-42", never the code 39_42), or "made to measure" in the language of the paper. Every paper and every mail asks this one function. */
+export const sizeOnPaper = (size: string, language: SizeLanguage): string => (size === TO_MEASURE_SIZE ? TO_MEASURE_ON_PAPER[language] : sizeShown(size, language))
 /** The same in a sentence, with the paper's own word for size before it ("taglia 52", "size 52"; "made to measure" needs none). */
-export const sizeSaid = (word: string, size: string, language: SizeLanguage): string => (size === TO_MEASURE_SIZE ? TO_MEASURE_ON_PAPER[language] : `${word} ${size}`)
+export const sizeSaid = (word: string, size: string, language: SizeLanguage): string => (size === TO_MEASURE_SIZE ? TO_MEASURE_ON_PAPER[language] : `${word} ${sizeShown(size, language)}`)
 
 /** With its pieces, in a row of sizes: "52×3", "made to measure × 2". */
-export const sizeTimes = (size: string, pieces: number, language: SizeLanguage): string => (size === TO_MEASURE_SIZE ? `${TO_MEASURE_ON_PAPER[language]} × ${pieces}` : `${size}×${pieces}`)
+export const sizeTimes = (size: string, pieces: number, language: SizeLanguage): string => (size === TO_MEASURE_SIZE ? `${TO_MEASURE_ON_PAPER[language]} × ${pieces}` : `${sizeShown(size, language)}×${pieces}`)
 
 /** One line made to measure is one garment for one person, with one sheet of measures. Said to whoever types more pieces on it. */
 export const ONE_PERSON_WORDS = Object.freeze({ it: 'Su misura, una riga per ogni persona: scrivete 1 e aggiungete una riga per ciascuna delle altre.', en: 'Made to measure, one row for each person: type 1 and add a row for each of the others.' })

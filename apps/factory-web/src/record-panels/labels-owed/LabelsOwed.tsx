@@ -14,6 +14,7 @@ import { labelsCame, labelsOfList, useLastLabels } from '../../lib/garment-label
 import { printLabelsOwed, printNotGood, readLabelsOwed, sayFromElsewhere, sayLookedAt, takeBackElsewhere, takeBackLookedAt, type LabelsOwedRead, type OwedLine, type OwedSubject, type OwedWait } from './api'
 import { LABELS_OWED_NS, owedRightsOf, printable, problemOf, saidOf } from './model'
 import { LabelsOwedView, type ElsewhereDraft, type LabelsOwedAction } from './view/LabelsOwedView'
+import { sized } from '../../lib/size'
 
 /**
  * The labels still to print of one order, work order, shipment or basket, or of the whole company: a card on any page of the office, one line of
@@ -107,7 +108,7 @@ function Owed({ on, guard, version, onChanged }: LabelsOwedProps) {
         open.push(...answer.waits)
         pdf.push(...(answer.pdf ?? []))
       }
-      const came = await labelsCame(api, pdf, { of: listed, name: line ? `${line.workOrder.number} ${line.size}` : [...new Set((read?.lines ?? []).filter((one) => workOrders.includes(one.workOrder.id) && !open.some((wait) => wait.workOrderSizeId === one.workOrderSizeId)).map((one) => one.workOrder.number))].join(', '), count: printed })
+      const came = await labelsCame(api, pdf, { of: listed, name: line ? `${line.workOrder.number} ${sized(line.size)}` : [...new Set((read?.lines ?? []).filter((one) => workOrders.includes(one.workOrder.id) && !open.some((wait) => wait.workOrderSizeId === one.workOrderSizeId)).map((one) => one.workOrder.number))].join(', '), count: printed })
       setWaits(open)
       if (printed > 0 && came) toast(t(pdf.length > 0 ? 'said.pdf' : 'said.printed', { count: printed }), 'success')
       if (lost) setProblem('printer')
@@ -133,7 +134,7 @@ function Owed({ on, guard, version, onChanged }: LabelsOwedProps) {
   const again = (line: OwedLine, body: { readonly quantity: number; readonly reason: string; readonly serialIds?: readonly string[] }) =>
     act(`${line.workOrderSizeId}.again`, async (key) => {
       const answer = await printNotGood(api, { workOrderSizeId: line.workOrderSizeId, ...(bundleId ? { bundleId } : {}), ...(shipmentId ? { shipmentId } : {}), ...body }, key)
-      const came = await labelsCame(api, answer.pdf, { of: listed, name: `${line.workOrder.number} ${line.size}`, count: answer.printed })
+      const came = await labelsCame(api, answer.pdf, { of: listed, name: `${line.workOrder.number} ${sized(line.size)}`, count: answer.printed })
       setDraft(null)
       setWaits(answer.waits)
       if (answer.printed > 0 && came) toast(t('said.again', { count: answer.printed }), 'success')

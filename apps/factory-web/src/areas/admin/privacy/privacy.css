@@ -372,7 +372,7 @@
 
 /* Where a press on a duty lands: above the lists, clear of the page's own head. */
 .fw-priv-lists {
-  scroll-margin-block-start: 88px;
+  scroll-margin-block-start: var(--nds-space-8);
   outline: none;
 }
 .fw-priv-print {

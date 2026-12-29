@@ -14,6 +14,7 @@ import { newProductsOf, priceOf, targetOf, typedOver, wholeOf, type LineAsk, typ
 import type { NewLine, NewLineBody, NewLinesBody } from './new-lines-api'
 import type { ConfirmLineView } from './view/ConfirmLines'
 import { confirmWhyOf, type LineNow, type LineWhy, type SentLines } from './why'
+import { sized } from '../../../../lib/size'
 
 /**
  * Session 2 PR 4 (O1, D3, D6, D7; design 4w) — new lines a customer asked for after Confirm, as their window asks them, pure. One line shows
@@ -53,7 +54,7 @@ export function newLinesSaid(asks: readonly NewLine[], lines: readonly LineAsk[]
   return asks.map((ask, index) => {
     const name = nameOfNewLine(ask, f)
     const line = lines[index]!
-    const whole = [name, ask.colourway?.name, ask.size, ask.pieces === null ? null : f('cn.pieces', { count: ask.pieces })].filter(Boolean).join(' · ')
+    const whole = [name, ask.colourway?.name, sized(ask.size), ask.pieces === null ? null : f('cn.pieces', { count: ask.pieces })].filter(Boolean).join(' · ')
     const words = [ask.style ? null : ask.description?.trim(), ask.colourway ? null : ask.colourText?.trim()].filter(Boolean).join(', ')
     const who = f(ask.askedBy ? 'cn.askedBy' : 'cn.asked', { who: ask.askedBy ?? '', customer, when: formatDayTime(ask.createdAt, { locale }) })
     return {

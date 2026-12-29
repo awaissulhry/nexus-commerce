@@ -1,4 +1,5 @@
 import type { Issue } from '../../core/errors'
+import { sizeShown } from '../sizes/shown'
 
 /**
  * A style's pictures and pattern files (B-W2b-236; PRD-016, PRD-218; design products.styles sec:styles.gallery,
@@ -246,7 +247,7 @@ export function patternRefusal(kind: PatternFileKind, revision: RevisionFacts): 
 export function patternSizeProblems(sizes: readonly string[], range: readonly string[], path = 'body/sizes'): Issue[] {
   if (new Set(sizes).size !== sizes.length) return [{ path, message: 'Name each size once.' }]
   const outside = sizes.filter((size) => !range.includes(size))
-  return outside.length > 0 ? [{ path, message: `Size(s) ${outside.join(', ')} are not in the style's range (${range.join(', ') || 'none'}).` }] : []
+  return outside.length > 0 ? [{ path, message: `Size(s) ${sizeShown(outside.join(', '))} are not in the style's range (${sizeShown(range.join(', ')) || 'none'}).` }] : []
 }
 
 /** The sizes in the range's order. */

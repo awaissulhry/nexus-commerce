@@ -11,6 +11,7 @@ import { pegMaterial, type DemandPart, type FirmSupply, type MaterialPegging, ty
 import { nextLotOf, type LotRule } from './lot-sizing/lots'
 import { withScrapYield, type ScrapYield } from './lot-sizing/scrap'
 import type { PlanLevel } from './lot-sizing/parameters'
+import { sizeShown } from '../product/sizes/shown'
 
 /**
  * One planning run of a site, pure (PLN-062, PLN-063, PLN-064, PLN-065, PLN-066; design 02 "What to buy & make"):
@@ -466,7 +467,7 @@ export function planRequirements(input: PlanInput): PlanResult {
         } else if (input.uncounted?.has(bomLine.itemId)) {
           continue // no order is short of it; only a colour nobody chose is still said
         } else if (netQuantity(bomLine, row.size) === null) {
-          warn({ code: 'SIZE_NOT_IN_BOM', message: `${label}: size ${row.size} has no quantity on BOM line ${bomLine.seq} (${code}); it is not planned.`, orderLineId: line.orderLineId, itemId: bomLine.itemId, size: row.size })
+          warn({ code: 'SIZE_NOT_IN_BOM', message: `${label}: size ${sizeShown(row.size)} has no quantity on BOM line ${bomLine.seq} (${code}); it is not planned.`, orderLineId: line.orderLineId, itemId: bomLine.itemId, size: row.size })
         } else if (!units || baseFactor(bomLine.uom, units) === null) {
           warn({ code: 'UNCONVERTIBLE_UNIT', message: `${label}: BOM line ${bomLine.seq} (${code}) is in a unit its material does not convert; it is not planned.`, orderLineId: line.orderLineId, itemId: bomLine.itemId })
         }

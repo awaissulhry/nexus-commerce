@@ -14,6 +14,7 @@ import { PartState } from './ShipmentRecordView'
 // F-OP-130 (order page N6, R-5): a card per order the shipment carries.
 import { orderWords } from '../../model'
 import { DEPTH_NS } from '../../queue/shared/depth'
+import { sized } from '../../../../../lib/size'
 
 /**
  * The order on this shipment (design sh-lines "SizeGridProgress with ordered / released / shipped before / this
@@ -67,7 +68,7 @@ function OrderProgress({ shipment, model, backorder, several }: { shipment: Ship
             </h3>
             <SummaryTable
               label={t('backorder.lineLabel', { seq: line.seq, style: line.styleCode })}
-              columns={[t('backorder.col.garments'), ...line.sizes.map((size) => size.size), t('backorder.col.total')]}
+              columns={[t('backorder.col.garments'), ...line.sizes.map((size) => sized(size.size)), t('backorder.col.total')]}
               align={['left', ...line.sizes.map(() => 'right' as const), 'right']}
               rows={rows.map((row) => ({
                 id: row.measure,

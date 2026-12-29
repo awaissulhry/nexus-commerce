@@ -10,6 +10,7 @@ import { lineWords } from '../../components/model'
 import type { GoalSeekView, VersionRow } from '../../versions/api'
 import { CS_NS, keepTargetHeld, type CostSheetAbilities, type Phrase, type Read } from '../../versions/model'
 import { GOAL_BASES, goalHeldWords, goalProblems, goalStateOf, keepChangesNothing, type GoalAsk } from '../model'
+import { sized } from '../../../../../../lib/size'
 
 export interface TargetPriceModel {
   /** The version in view (null: no version yet). */
@@ -92,7 +93,7 @@ export function TargetPriceCard({ model, actions }: { model: TargetPriceModel; a
               <Select value={ask.size} onChange={(event) => set('size', event.target.value)}>
                 {model.sizes.map((size) => (
                   <option key={size} value={size}>
-                    {size === sheet.baseSize ? t('steps.baseSizeOption', { size }) : size}
+                    {size === sheet.baseSize ? t('steps.baseSizeOption', { size }) : sized(size)}
                   </option>
                 ))}
               </Select>

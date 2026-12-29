@@ -1,3 +1,4 @@
+import { formatDate } from '@nexus/factory-domain/documents/format'
 import type { FastifyRequest } from 'fastify'
 import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers' // follow-up (th9-web-b)
 import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
@@ -130,20 +131,20 @@ export function claimMail(locale: Locale, input: { readonly companyName: string;
   const until = toUtcIso(input.expiresAt).slice(0, 10)
   if (locale === 'it') {
     return {
-      subject: `Segnala un problema — ${input.label} — ${input.companyName}`,
+      subject: `Qualcosa non va? ${input.label}`,
       body: [
         'Buongiorno,',
         '',
         `se qualcosa di ${input.label} non va, da questo link può chiedere un reso o segnalarci un problema di qualità, con le foto:`,
         url,
         '',
-        `Il link vale fino al ${until.split('-').reverse().join('/')} ed è solo per voi: non inoltratelo.`,
+        `Il link vale fino al ${formatDate(until, 'it')} ed è solo per voi: non inoltratelo.`,
       ].join('\n'),
     }
   }
   return {
-    subject: `Report a problem — ${input.label} — ${input.companyName}`,
-    body: ['Hello,', '', `If something about ${input.label} is not right, ask for a return or report a quality problem, with photos, from this link:`, url, '', `The link works until ${until} and is for you only: please do not forward it.`].join('\n'),
+    subject: `Something wrong? ${input.label}`,
+    body: ['Hello,', '', `If something about ${input.label} is not right, ask for a return or report a quality problem, with photos, from this link:`, url, '', `The link works until ${formatDate(until, 'en')} and is for you only: please do not forward it.`].join('\n'),
   }
 }
 

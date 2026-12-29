@@ -1,3 +1,4 @@
+import { deflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { isStorageKey } from '@nexus/factory-domain/files/keys'
 import { decodeJpeg, jpegScaleFor, ZIGZAG } from './codec/jpeg-decode'
@@ -218,6 +219,36 @@ describe('PNG', () => {
     expect(pixel(picture, 2, 1)[3]).toBe(0)
     near(pixel(picture, 12, 1), [20, 180, 30, 255], 0)
     near(pixel(picture, 2, 6), [200, 40, 220, 255], 0)
+  })
+
+  it('unpacks a picture to the size its head says and no further', () => {
+    const honest = Buffer.from(encodePng({ width: 4, height: 4, channels: 4, data: new Uint8ClampedArray(64).fill(200) }))
+    const at = honest.indexOf('IDAT') - 4
+    const packed = deflateSync(Buffer.alloc(32 * 1024 * 1024))
+    const head = Buffer.alloc(8)
+    head.writeUInt32BE(packed.length)
+    head.write('IDAT', 4)
+    // The same head (4 x 4), and picture data that would fill 32 MB. (The reader does not look at a chunk's checksum.)
+    const longer = Buffer.concat([honest.subarray(0, at), head, packed, Buffer.alloc(4), honest.subarray(at + 12 + honest.readUInt32BE(at))])
+    expect(decodePng(honest).width).toBe(4)
+    expect(longer.length).toBeLessThan(64 * 1024)
+    expect(() => decodePng(longer)).toThrow(CodecError)
+  })
+
+  it('a picture whose head says too much, or that comes in too many passes, is kept as it is', () => {
+    // 7,740 points on a side, sixteen bits for each of four colours: the head alone says it.
+    const head = Buffer.from(encodePng({ width: 4, height: 4, channels: 4, data: new Uint8ClampedArray(64).fill(200) }))
+    head.writeUInt32BE(7_740, 16)
+    head.writeUInt32BE(7_740, 20)
+    head[24] = 16
+    head[25] = 6
+    expect(makeSmallPreview(head, 'image/png')).toMatchObject({ made: 'COPIED', reason: 'The picture is too large to read here.' })
+    const sharp = Buffer.from(b64(JPEG.prog420r))
+    const last = sharp.lastIndexOf(Buffer.from([0xff, 0xda]))
+    const pass = sharp.subarray(last, sharp.length - 2)
+    const many = Buffer.concat([sharp.subarray(0, last), ...Array.from({ length: 300 }, () => pass), sharp.subarray(sharp.length - 2)])
+    expect(() => decodeJpeg(many)).toThrow('The picture is written in too many passes to read here.')
+    expect(decodeJpeg(sharp).width).toBe(48)
   })
 
   it('reads an interlaced RGBA picture and a 16-bit grey one with alpha', () => {

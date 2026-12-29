@@ -13,6 +13,7 @@ import { actorOf } from '../../../core/context'
 import { todayOf } from '../../compliance/certificates/certificates'
 import { bodyMeasuresOf, gateRequestFor, measurementsOf, sizeMeasuresFor } from '../../compliance/certificates/gate'
 import { checkTemplateOf, contextOf, readTemplate, type Reader } from './store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * POST /product/made-to-measure/check (B-W2b-248; PRD-017, PRD-201 … PRD-204): the one check of a measurement set, read
@@ -136,7 +137,7 @@ export async function checkMeasures(caller: CommandCaller, body: MtmCheckBody): 
     if (!can(actor, PRODUCT_STYLES_VIEW, { companyId: record.template.companyId })) throw new NotFoundError('Measurement template not found.')
 
     if (style && body.baseSize !== undefined && !style.sizes.includes(body.baseSize)) {
-      throw invalid([{ path: 'body/baseSize', message: `${body.baseSize} is not a size of ${style.code}'s range (${style.sizes.join(', ') || 'none'}).` }])
+      throw invalid([{ path: 'body/baseSize', message: `${sizeShown(body.baseSize)} is not a size of ${style.code}'s range (${sizeShown(style.sizes.join(', ')) || 'none'}).` }])
     }
     const sizeRows = style ? await db.size.findMany({ where: { scaleId: style.sizeScaleId, code: { in: style.sizes } }, select: { code: true, seq: true, bodyMeasures: true } }) : []
     const sizes: SizeFacts[] = sizeRows.map((row) => ({ code: row.code, seq: row.seq, bodyMeasures: bodyMeasuresOf(row.bodyMeasures) }))

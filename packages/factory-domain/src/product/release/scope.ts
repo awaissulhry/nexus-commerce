@@ -1,4 +1,5 @@
 import type { Issue } from '../../core/errors'
+import { sizeShown } from '../sizes/shown'
 
 /**
  * What a revision is released for (B-W2b-231; PRD-191 "Release by colourway and size"): some of the style's colourways and
@@ -84,7 +85,7 @@ export function sizeWords(sizes: readonly string[], range: readonly string[]): s
     else runs.push([entry.size])
   }
   const parts = runs.flatMap((run) => (run.length >= 3 ? [`${run[0]}–${run.at(-1)}`] : run))
-  return [...parts, ...ranked.filter((entry) => entry.at < 0).map((entry) => entry.size)].join(', ')
+  return sizeShown([...parts, ...ranked.filter((entry) => entry.at < 0).map((entry) => entry.size)].join(', '))
 }
 
 const codeOf = (style: ScopeStyle, id: string): string => style.colourways.find((colourway) => colourway.id === id)?.code ?? id
@@ -133,8 +134,8 @@ export function scopeProblems(scope: ReleaseScope, style: ScopeStyle): ScopeProb
   })
   const seenSizes = new Set<string>()
   scope.sizes.forEach((size, index) => {
-    if (seenSizes.has(size)) problems.push(problem('SCOPE_REPEATED', `sizes/${index}`, `Size ${size} is named twice: name each size once.`, { size }))
-    else if (!style.sizes.includes(size)) problems.push(problem('SCOPE_SIZE_OUTSIDE', `sizes/${index}`, `Size ${size} is not in the style's range (${sizeWords(style.sizes, style.sizes) || 'none'}).`, { size }))
+    if (seenSizes.has(size)) problems.push(problem('SCOPE_REPEATED', `sizes/${index}`, `Size ${sizeShown(size)} is named twice: name each size once.`, { size }))
+    else if (!style.sizes.includes(size)) problems.push(problem('SCOPE_SIZE_OUTSIDE', `sizes/${index}`, `Size ${sizeShown(size)} is not in the style's range (${sizeWords(style.sizes, style.sizes) || 'none'}).`, { size }))
     seenSizes.add(size)
   })
   const cells = scopeCells(scope, style)

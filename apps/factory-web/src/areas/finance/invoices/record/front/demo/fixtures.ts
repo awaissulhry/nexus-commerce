@@ -3,7 +3,7 @@ import { defineDesignScreen } from '../../../../../../lib/design/design-screen'
 import { designDockedThread } from '../../../../../_shared/record-frame/fixtures'
 import { basics, DOCUMENT } from '../../../../../admin/documents/looks/fixtures'
 import { inShell, PREFIX, type Role } from '../../../../_demo/fixtures'
-import { LOOK, PRESS } from '../../../desk/demo/fixtures'
+import { LOOK, NO_PRICES, PRESS } from '../../../desk/demo/fixtures'
 import type { MailState } from '../../../desk/api'
 import { beforeOf } from '../../../desk/model'
 import { designScreen as recordScreen } from '../../fixtures'
@@ -23,6 +23,7 @@ interface FrontCase {
   readonly taxOffice: TaxOffice
   readonly front?: Partial<FrontModel>
   readonly mail?: MailState
+  readonly noPrices?: boolean
 }
 const SENT: MailState = { contacts: LOOK.mail.contacts, problem: null, phone: '+39 000 0000000', maySend: true, sent: [{ id: 'm1', at: '2026-10-29T10:45:00.000Z', to: ['bianca@example.com'], status: 'SENT', by: 'Fiona Conti' }] }
 const NO_BOX: MailState = { ...SENT, problem: 'NO_MAILBOX', maySend: false, sent: [] }
@@ -52,6 +53,7 @@ function modelOf(item: FrontCase): FrontModel | null {
     cameIn: cameInOf(record.related.value),
     related: record.related.value,
     mail,
+    noPrices: item.noPrices ? NO_PRICES : null,
     link: null,
     busy: null,
     problem: null,
@@ -90,6 +92,7 @@ export const designScreen = defineDesignScreen<FrontCase>({
   cases: [
     { id: 'draft', label: 'Finance · A draft that is right: "Invoice and send"', model: { role: 'finance', record: 'draft-ready', taxOffice: 'linked' } },
     { id: 'draft-price', label: 'Finance · The customer says another price: a yellow row, no stop', model: { role: 'finance', record: 'draft-ready', taxOffice: 'linked', front: { theirPrices: [{ lineId: 'l1', label: 'Demo gloves', theirs: '€ 85.00', ours: '€ 90.00' }] } } },
+    { id: 'draft-price-unread', label: 'Finance · What the customer says it costs could not be asked', model: { role: 'finance', record: 'draft-ready', taxOffice: 'linked', front: { pricesUnread: true } } },
     { id: 'draft-stopped', label: 'Finance · Something is missing: each with the place that repairs it', model: { role: 'finance', record: 'draft-checks-fail', taxOffice: 'none' } },
     { id: 'draft-late', label: 'Finance · A collective draft past its last day: one press makes a normal invoice of today', model: { role: 'finance', record: 'draft-collective', taxOffice: 'linked', front: { checks: [{ key: 'ok', state: 'ok', words: { key: 'front.ok.party', from: 'finance-desk' }, fix: 'none' }, { key: 'late', state: 'stop', words: { key: 'check.COLLECTIVE_LATE', from: 'finance' }, fix: 'late' }] } } },
     { id: 'draft-reading', label: 'Finance · The checks are read', model: { role: 'finance', record: 'draft-checks-loading', taxOffice: 'linked' } },
@@ -104,6 +107,7 @@ export const designScreen = defineDesignScreen<FrontCase>({
     { id: 'abroad', label: 'Finance · A company outside Italy', model: { role: 'finance', record: 'issued-not-sent', taxOffice: null } },
     { id: 'not-mailed', label: 'Finance · Not sent to the customer yet', model: { role: 'finance', record: 'delivered', taxOffice: 'linked', mail: NO_BOX } },
     { id: 'again', label: 'Finance · "Send it again…"', model: { role: 'finance', record: 'delivered', taxOffice: 'linked', front: window({ kind: 'mail' }) } },
+    { id: 'again-no-prices', label: 'Finance · "Send it again…" to a customer whose people see no prices', model: { role: 'finance', record: 'delivered', taxOffice: 'linked', mail: { ...SENT, contacts: [], problem: 'NO_PRICES', maySend: false }, front: window({ kind: 'mail' }), noPrices: true } },
     { id: 'again-no-box', label: 'Finance · "Send it again…" without a mailbox', model: { role: 'finance', record: 'delivered', taxOffice: 'linked', mail: NO_BOX, front: window({ kind: 'mail' }) } },
     { id: 'off', label: 'Finance · "Take this money off the invoice"', model: { role: 'finance', record: 'money-paid', taxOffice: 'linked', front: window({ kind: 'off', row: paid() }) } },
     { id: 'owner', label: 'Owner · The same page', model: { role: 'owner', record: 'owner', taxOffice: 'linked' } },

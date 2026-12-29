@@ -1,4 +1,5 @@
 import type { Issue } from '../../core/errors'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * The clicking-die register (B-W2b-136; QHS-173; design plant.machines "Clicking dies": cutting dies per style, size and
@@ -105,7 +106,7 @@ export interface DieRefusal {
 export const dieRefusal = {
   retired: (code: string): DieRefusal => ({ code: 'DIE_RETIRED', message: `Die ${code} is retired: only its note changes (it stays for its history).`, fix: 'Register a new die if the piece is still cut.' }),
   numberTaken: (code: string): DieRefusal => ({ code: 'DIE_NUMBER_TAKEN', message: `Die number ${code} is taken: every die carries its own number.`, fix: 'Check the number stamped on the die, or give it a new one.' }),
-  sizeNotInStyle: (size: string, style: string): DieRefusal => ({ code: 'SIZE_NOT_IN_STYLE', message: `Size ${size} is not in the size range of style ${style}.`, fix: 'Pick one of the style\'s sizes, or none for a die that cuts every size.' }),
+  sizeNotInStyle: (size: string, style: string): DieRefusal => ({ code: 'SIZE_NOT_IN_STYLE', message: `Size ${sizeShown(size)} is not in the size range of style ${style}.`, fix: 'Pick one of the style\'s sizes, or none for a die that cuts every size.' }),
   pieceOtherStyle: (style: string): DieRefusal => ({ code: 'PIECE_OTHER_STYLE', message: `That pattern piece is not one of style ${style}.`, fix: 'Pick a piece of the die\'s own style, or none.' }),
   retiredByRetire: (): DieRefusal => ({ code: 'CONDITION_RETIRED_BY_RETIRE', message: 'A die is retired with Retire, with the reason.', fix: 'Use Retire on the die.' }),
   styleUnknown: (): DieRefusal => ({ code: 'STYLE_UNKNOWN', message: 'That style is not one of the group\'s styles.', fix: 'Pick the style the die cuts.' }),

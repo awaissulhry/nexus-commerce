@@ -85,13 +85,13 @@ export type MoneyPlanBody = Common &
 const PRICED_ACTS: readonly MoneyPlanBody['act'][] = ['REPLACE_DEPOSIT', 'ASK_AGAIN', 'ADD_STEP', 'CHANGE_STEP', 'REMOVE_STEP', 'CHANGE_TERMS', 'ACCEPT_SHORT']
 export const NO_PRICE_WORDS = 'Shown to people who see prices: someone who sees prices changes the money plan.'
 
-const refused = (code: MoneyPlanRefusal): DomainError => new DomainError('conflict', MONEY_PLAN_REFUSAL_WORDS[code].en, [{ path: `moneyPlan/${code}`, message: MONEY_PLAN_REFUSAL_WORDS[code].en }])
+export const refused = (code: MoneyPlanRefusal): DomainError => new DomainError('conflict', MONEY_PLAN_REFUSAL_WORDS[code].en, [{ path: `moneyPlan/${code}`, message: MONEY_PLAN_REFUSAL_WORDS[code].en }])
 const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null => (tools.context.audience === 'office' ? tools.context.actorId : null)
 
 const REQUEST_SELECT = { id: true, kind: true, status: true, amount: true, dueDate: true, version: true } as const
 
 /** The plan as the planner reads it: every step, the order's deposit requests with what is paid on each, whether goods left. */
-async function plannerFactsOf(db: Reader, order: OrderRow, now: Date) {
+export async function plannerFactsOf(db: Reader, order: OrderRow, now: Date) {
   const rows = await readMilestones(db, order.id)
   const requests = await db.depositRequest.findMany({ where: { OR: [{ orderId: order.id }, ...(order.quoteVersionId ? [{ quoteVersionId: order.quoteVersionId }] : [])] }, select: REQUEST_SELECT, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   const paidOf = await paidOnDeposits(db, requests.map((row) => row.id))
@@ -277,7 +277,7 @@ async function revokeLinksOf(tools: CommandTools, requestId: string, companyId: 
 }
 
 /** Inside the command: the plan written (see the file's head). Answers the steps and requests it touched. */
-async function applyInCommand(tools: CommandTools, order: OrderRow, read: PlanRead, plan: MoneyPlanResult, body: MoneyPlanBody, reason: string, terms: TermsRow | null) {
+export async function applyInCommand(tools: CommandTools, order: OrderRow, read: PlanRead, plan: MoneyPlanResult, body: Pick<MoneyPlanBody, 'act'> & { readonly why?: AcceptShortWhy }, reason: string, terms: TermsRow | null, /** Said in the history beside the act. */ also: Readonly<Record<string, string>> = {}) {
   const { tx, now } = tools
   const actorId = actorIdOf(tools)
   const made = new Map<string, string>()
@@ -358,6 +358,7 @@ async function applyInCommand(tools: CommandTools, order: OrderRow, read: PlanRe
     before: { steps: markMoney('price', beforeSteps), requests: markMoney('price', beforeRequests), depositRequired: order.depositRequired, ...(terms ? { paymentTermsId: order.paymentTermsId, paymentTerms: order.paymentTerms } : {}) },
     after: {
       act: plan.act,
+      ...also,
       milestoneIds: stepIds,
       depositRequestIds,
       replacements: plan.replacements.map((pair) => ({ from: pair.from, to: resolve(pair.to) })),

@@ -21,6 +21,7 @@ import type { Read } from '../../../_shared/model'
 import type { Cause } from '../../depth/api'
 import { labelIn } from '../../depth/model'
 import { changedLine, defectKey, defectWords, ncrFromDefectsHeld, photosOf, pickedDefectIds, withoutLine, withPicked, type DefectsTabModel } from '../../model'
+import { sized } from '../../../../../lib/size'
 import '../../inspections.css'
 
 export interface DefectsTabActions {
@@ -156,13 +157,13 @@ function Tab({ model, cells, sampleSize, held, canRaise, saved = {}, dialog, act
     const CellCell = ({ data }: ICellRendererParams<Row>) => {
       if (!data) return null
       const cell = cells.find((entry) => entry.workOrderSizeId === data.workOrderSizeId)
-      if (!editable) return <span>{cell ? `${cell.colourwayCode} ${cell.size}` : '—'}</span>
+      if (!editable) return <span>{cell ? `${cell.colourwayCode} ${sized(cell.size)}` : '—'}</span>
       return (
         <Select size="xs" aria-label={t('defects.cellFor', { code: data.code })} value={data.workOrderSizeId ?? ''} onChange={(event) => change(data.index, { workOrderSizeId: event.target.value || null })}>
           <option value="">{t('defects.anyCell')}</option>
           {cells.map((entry) => (
             <option key={entry.workOrderSizeId} value={entry.workOrderSizeId}>
-              {entry.colourwayCode} {entry.size}
+              {entry.colourwayCode} {sized(entry.size)}
             </option>
           ))}
         </Select>

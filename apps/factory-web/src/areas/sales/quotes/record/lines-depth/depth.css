@@ -146,6 +146,11 @@
   gap: var(--nds-space-8);
 }
 
+/* The words beside it wrap; a tick keeps its own whole. */
+.fw-qd-delivery-head > :last-child {
+  flex: none;
+}
+
 .fw-qd-delivery-fields {
   display: flex;
   flex-direction: column;

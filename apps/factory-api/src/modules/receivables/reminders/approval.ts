@@ -96,13 +96,13 @@ async function approveByLevel(tools: CommandTools, row: ReminderRow, trustedLeve
   if (!view || view.held.length > 0) return false
   const settings = await settingsFor(tx, row.companyId)
   if (!settings.remindersEnabled) return false
-  const contacts = await invoiceContactsOf(tx, row.partyId)
+  const contacts = await invoiceContactsOf(tx, row)
   if (contacts.length === 0 || !row.subject?.trim() || !row.body?.trim()) return false
   await tx.paymentReminder.update({ where: { id: row.id }, data: { status: 'APPROVED', approvedAt: now, approvedById: SYSTEM_ACTOR_ID, version: row.version + 1, updatedAt: now }, select: { id: true } })
   tools.audit({ action: 'receivables.trustedApprove', recordType: 'PaymentReminder', recordId: row.id, companyId: row.companyId, before: { status: 'PREPARED' }, after: { status: 'APPROVED', byTrustedLevel: trustedLevel, level: row.level, sending: true } })
   tools.emit({ type: 'payment_reminder.approved', subject: row.id, companyId: row.companyId, payload: { reminderId: row.id, partyId: row.partyId, level: row.level, sending: true } })
   const company = await tx.company.findUniqueOrThrow({ where: { id: row.companyId }, select: { legalName: true } })
-  const sent = await sendEmail(tools, { record: { type: 'PaymentReminder', id: row.id }, sender: { userId: SYSTEM_ACTOR_ID, name: company.legalName, email: null }, to: contacts.map((contact) => contact.email), subject: row.subject, body: row.body, locale: row.language })
+  const sent = await sendEmail(tools, { record: { type: 'PaymentReminder', id: row.id }, sender: { userId: SYSTEM_ACTOR_ID, name: company.legalName, email: null }, to: contacts.map((contact) => contact.email), showsPrices: true, subject: row.subject, body: row.body, locale: row.language })
   await tx.paymentReminder.update({ where: { id: row.id }, data: { status: 'SENT', sentAt: now, version: row.version + 2, updatedAt: now }, select: { id: true } })
   tools.audit({ action: 'receivables.send', recordType: 'PaymentReminder', recordId: row.id, companyId: row.companyId, before: { status: 'APPROVED' }, after: { status: 'SENT', action: row.action, outboundId: sent.outbound.id, fileId: null, byTrustedLevel: trustedLevel } })
   tools.emit({ type: 'payment_reminder.sent', subject: row.id, companyId: row.companyId, payload: { reminderId: row.id, partyId: row.partyId, level: row.level, action: row.action, outboundId: sent.outbound.id, fileId: null } })

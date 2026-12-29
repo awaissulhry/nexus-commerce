@@ -404,7 +404,7 @@ describe('what was wrong with a delivery, reported to the supplier, tracked to i
     const check = await ok('warehouse', 'GET', `/inventory/receipts/${receipt.id}/discrepancy-report/check`)
     expect(check).toMatchObject({ ready: true, problems: [], language: 'it', recipients: [{ contactId: A.orderDesk, email: 'orders.p2@example.com', suggested: true }] })
     expect(check.discrepancyIds).toHaveLength(4)
-    expect(check.subject).toBe(`Difformità della consegna ${receipt.number} (vs. DDT DDT-D-${run})`)
+    expect(check.subject).toBe(`Difformità: vostro DDT DDT-D-${run}`)
     const preview = await call('viewer', 'GET', `/inventory/receipts/${receipt.id}/discrepancy-report?ids=${short.id},${stains.id}&language=en`)
     expect(preview.statusCode, preview.body).toBe(200)
     expect(preview.headers['content-type']).toBe('application/pdf')
@@ -424,7 +424,7 @@ describe('what was wrong with a delivery, reported to the supplier, tracked to i
     // The PDF: a DOCUMENT of the receipt shared with the supplier's party, no price in it; the mail QUEUED with it.
     expect(await admin(`SELECT kind::text AS kind, visibility::text[] AS visibility, "partyId", status::text AS status FROM "StoredFile" WHERE id = $1`, [sent.report.documentFileId])).toEqual([{ kind: 'DOCUMENT', visibility: ['OFFICE', 'PARTNER'], partyId: A.supplier, status: 'AVAILABLE' }])
     const [mail] = await admin(`SELECT status::text AS status, "to", subject, "recordType", "recordId" FROM "EmailOutbound" WHERE id = $1`, [sent.report.emailId])
-    expect(mail).toEqual({ status: 'QUEUED', to: ['orders.p2@example.com'], subject: `Difformità della consegna ${receipt.number} (vs. DDT DDT-D-${run})`, recordType: 'GoodsReceipt', recordId: receipt.id })
+    expect(mail).toEqual({ status: 'QUEUED', to: ['orders.p2@example.com'], subject: `Difformità: vostro DDT DDT-D-${run}`, recordType: 'GoodsReceipt', recordId: receipt.id })
     const [message] = await admin(`SELECT direction::text AS direction, "bodyText", "attachmentFileIds" AS attachments FROM "Message" WHERE "threadId" = $1`, [sent.report.threadId])
     expect(message).toMatchObject({ direction: 'OUTBOUND', attachments: [sent.report.documentFileId] })
     expect(message!.bodyText).toContain('Vi chiediamo una nota di credito.')

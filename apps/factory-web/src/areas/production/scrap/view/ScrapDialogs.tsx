@@ -21,6 +21,7 @@ import { SCRAP_REFUSAL_REASONS, type ScrapRefusalReason } from '@nexus/factory-d
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../lib/i18n/rights'
 import { useStateOf } from '../../../../lib/use-state-of'
+import { sized } from '../../../../lib/size'
 
 export function say(t: (key: string, params?: Record<string, string | number>) => string, words: Phrase | null): string | null {
   return words ? t(words.key, words.params) : null
@@ -152,7 +153,7 @@ export function ScrapItemDialog({ model, row, ids, actions }: { model: ScrapMode
           items={[
             { label: t('item.reason'), value: reasonWord(row, locale), hint: row.reasonCode },
             { label: t('item.operation'), value: row.operation ? `${row.operation.seq} · ${row.operation.name}` : '—', hint: row.operation?.code },
-            { label: t('item.bundle'), value: row.bundle?.code ?? '—', hint: `${row.cell.colourwayCode} ${row.cell.size}${row.part ? ` · ${row.part}` : ''}` },
+            { label: t('item.bundle'), value: row.bundle?.code ?? '—', hint: `${row.cell.colourwayCode} ${sized(row.cell.size)}${row.part ? ` · ${row.part}` : ''}` },
             { label: t('item.station'), value: row.station?.code ?? t('item.noStation') },
             {
               label: t('item.workOrder'),
@@ -303,7 +304,7 @@ export function ReplaceDialog({ model, actions }: { model: ScrapModel; actions?:
     >
       <div className="fw-scrap-dialog">
         {model.problem && <Banner tone="danger" title={say(t, model.problem)} />}
-        {row && <p>{t('replace.body', { left, pieces: row.pieces, cell: `${row.cell.colourwayCode} ${row.cell.size}` })}</p>}
+        {row && <p>{t('replace.body', { left, pieces: row.pieces, cell: `${row.cell.colourwayCode} ${sized(row.cell.size)}` })}</p>}
         <fieldset className="fw-scrap-choices">
           <legend className="fw-scrap-h3">{t('replace.how')}</legend>
           {(['RECUT', 'REDUCE'] as const).map((kind) => (

@@ -34,7 +34,7 @@ const LONG_ORDERS: readonly OrdersSheetOrder[] = [
 ]
 
 const act = (id: string, words: string, icon: string, primary = false) => ({ id, words, icon, primary, run: () => undefined })
-const BULK: OrdersSheetProps['bulk'] = [act('confirm', 'Conferma', 'check', true), act('designer', 'Dai la grafica al grafico', 'image'), act('restrict', 'Limita in reparto', 'lock'), act('read', 'Segna come letti', 'mail-open'), act('unread', 'Segna come non letti', 'mail'), act('step', 'Sposta 12 a un passo', 'arrow-right'), act('export', 'Esporta', 'download')]
+const BULK: OrdersSheetProps['bulk'] = [act('confirm', 'Conferma', 'check', true), act('designer', 'Affida la grafica al designer', 'image'), act('restrict', 'Riserva in reparto', 'lock'), act('read', 'Segna come letti', 'mail-open'), act('unread', 'Segna come non letti', 'mail'), act('step', 'Sposta 12 a un passo', 'arrow-right'), act('export', 'Esporta', 'download')]
 
 function SheetCase({ model }: { model: SheetLab }) {
   return createElement(

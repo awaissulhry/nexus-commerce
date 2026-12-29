@@ -1,5 +1,6 @@
 import { DomainError, ForbiddenError, NotFoundError, isDomainError } from '@nexus/factory-domain/core/errors'
 import { can, grantsFor } from '@nexus/factory-domain/core/permissions'
+import { formatDate } from '@nexus/factory-domain/documents/format'
 import { PAYABLES_VIEW } from '@nexus/factory-domain/payables/permissions'
 import { PAYABLES_REMITTANCE_SWITCH } from '@nexus/factory-domain/payables/proposal/permissions'
 import { supplierLanguageOf } from '@nexus/factory-domain/purchasing/orders'
@@ -60,10 +61,12 @@ const dayOf = (value: Date | null): string => (value === null ? '' : value.toISO
 
 /** The mail's words in the supplier's language (no amount, no IBAN). */
 function mailOf(language: 'it' | 'en', company: string, invoices: readonly { number: string; issueDate: Date }[], paidOn: string, reference: string) {
-  const list = invoices.map((invoice) => `- ${invoice.number} (${dayOf(invoice.issueDate)})`).join('\n')
+  const day = (value: string) => (value === '' ? '' : formatDate(value, language))
+  const list = invoices.map((invoice) => `- ${invoice.number} (${day(dayOf(invoice.issueDate))})`).join('\n')
+  const paid = day(paidOn)
   return language === 'it'
-    ? { subject: `Avviso di pagamento — ${company} — ${paidOn}`, body: `Buongiorno,\n\nvi comunichiamo il pagamento delle fatture seguenti, con bonifico del ${paidOn} (riferimento banca: ${reference}):\n${list}\n\nCordiali saluti,\n${company}` }
-    : { subject: `Remittance advice — ${company} — ${paidOn}`, body: `Hello,\n\nwe let you know that the invoices below were paid by bank transfer on ${paidOn} (bank reference: ${reference}):\n${list}\n\nKind regards,\n${company}` }
+    ? { subject: `Abbiamo pagato le vostre fatture: ${paid}`, body: `Buongiorno,\n\nvi comunichiamo il pagamento delle fatture seguenti, con bonifico del ${paid} (riferimento banca: ${reference}):\n${list}\n\nCordiali saluti,\n${company}` }
+    : { subject: `We paid your invoices: ${paid}`, body: `Hello,\n\nwe let you know that the invoices below were paid by bank transfer on ${paid} (bank reference: ${reference}):\n${list}\n\nKind regards,\n${company}` }
 }
 
 /** After a proposal is recorded paid: one remittance per supplier, while the company's switch is on. */

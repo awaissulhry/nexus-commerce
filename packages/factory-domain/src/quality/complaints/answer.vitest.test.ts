@@ -100,7 +100,7 @@ describe('the answer letter (cmp-letter)', () => {
   it('the fingerprint leaves out the date; the mail carries its own short words', () => {
     expect(letterFingerprintText(complaintLetter(input))).toBe(letterFingerprintText(complaintLetter({ ...input, date: '2026-12-24' })))
     expect(letterFingerprintText(complaintLetter(input))).not.toBe(letterFingerprintText(complaintLetter({ ...input, text: 'Altro' })))
-    expect(letterMailSubject('en', 'CMP-2026-0001', 'R-7')).toBe('Answer to your complaint CMP-2026-0001 (your reference R-7)')
+    expect(letterMailSubject('en', 'CMP-2026-0001', 'R-7')).toBe('Answer to your complaint R-7')
     expect(letterMailBody('it', 'Mario Rossi', 'CMP-2026-0001')).toMatch(/^Gentile Mario Rossi,/)
   })
 })

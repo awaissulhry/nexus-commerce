@@ -1,4 +1,6 @@
 import { DomainError } from '@nexus/factory-domain/core/errors'
+import { businessDate } from '@nexus/factory-domain/core/time'
+import { companyZone } from '../../../core/zones'
 import { mailLanguageOf, statusMailOf } from '@nexus/factory-domain/sales/service/mail'
 // B-W2b-422 (TM1:01): the words come from the company's e-mail template in use, else every company's, else the code's.
 import { statusMailValuesOf } from '@nexus/factory-domain/sales/service/mail'
@@ -34,7 +36,7 @@ export async function tellCustomerInCommand(tools: CommandTools, row: CaseRow, m
   const party = row.partyId ? await tx.party.findUnique({ where: { id: row.partyId }, select: { language: true } }) : null
   const company = await tx.company.findUniqueOrThrow({ where: { id: row.companyId }, select: { legalName: true, tradeName: true } })
   const language = mailLanguageOf(contact.language, party?.language)
-  const input = { language, number: row.number, from: move.from, to: move.to, contactName: contact.name, message: move.message, companyName: company.tradeName ?? company.legalName }
+  const input = { language, openedOn: businessDate(row.createdAt, await companyZone(tx, row.companyId)), from: move.from, to: move.to, contactName: contact.name, message: move.message, companyName: company.tradeName ?? company.legalName }
   // B-W2b-422: an e-mail template in use (service.status_changed) says it in the company's own words; else the code's.
   const templated = await mailWordsOf(tx, context, {
     companyId: row.companyId,

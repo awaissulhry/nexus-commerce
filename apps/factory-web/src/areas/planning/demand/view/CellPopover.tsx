@@ -6,6 +6,7 @@ import { Button, Pill, Skeleton } from '@nexus/ui/primitives'
 import { documentWords, kindLayer, kindsWords, kindWords, listOnCellOf, pieces, piecesWords, POPOVER_SHOWN, queryOf, recordHref, shownKinds, sizeWords, whenWords, type GridLine, type Words } from '../model'
 import type { SourceRow } from '../api'
 import type { DemandActions, DemandModel, DemandPopover } from '../view-model'
+import { scrollWay } from '../../../../lib/less-motion/scroll-way'
 
 /**
  * "What makes this number" (design planning.demand sec:phased, the cell popover): the cell's sources in our words ("3 orders,
@@ -78,7 +79,7 @@ export function CellPopover({ model, actions, words, line, bucketName, popover }
               const next = listOnCellOf(model.controls, line, popover.ref.bucket)
               actions.onCell?.(null)
               actions.onList({ layer: next.layer, rq: next.rq, style: next.style, colour: next.colour, size: next.size, mtm: next.mtm, cell: next.cell })
-              document.getElementById('fw-dm-list')?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
+              document.getElementById('fw-dm-list')?.scrollIntoView?.({ block: 'start', behavior: scrollWay() })
             }}
           >
             {t('popover.showAll')}

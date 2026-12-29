@@ -115,7 +115,8 @@ function cardOf(question: ChatQuestion, whoAnswers: (question: ChatQuestion) => 
   // With its sum on the card the line "your buyer sees the price" says nothing more.
   const facts = extra ? page.content.facts.filter((fact) => !PRICE_LABELS.has(fact.label)) : page.content.facts
   const pictures = page.files.filter((file) => DRAWN.test(file.contentType))
-  const allOnCard = pictures.length === page.files.length && pictures.length <= PICTURES && facts.length <= FACTS && (!DESIGN.has(kind) || pictures.length > 0)
+  // One that shows prices is not on the card of who sees none: then the whole question is looked at first.
+  const allOnCard = page.moreFiles === 0 && pictures.length === page.files.length && pictures.length <= PICTURES && facts.length <= FACTS && (!DESIGN.has(kind) || pictures.length > 0)
   return {
     ...base,
     kind: kindOf(kind, priced),

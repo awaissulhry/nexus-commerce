@@ -72,6 +72,7 @@ import {
 } from '../model'
 import '../scans.css'
 import { type NoticeHeld } from '../../../model'
+import { sized } from '../../../../lib/size'
 
 /**
  * SCR-090 — Operation (design floor.operation; MES-069, MES-090, MES-095, MES-096; Owner answers F2, F3): scan the
@@ -1099,7 +1100,7 @@ function LastLine({ last, t, shared, send }: { last: LastStrip; t: Translate; sh
 }
 
 function BundleFacts({ card, operation, asOf, t, shared, locale, time, lifted = false }: { card: BundleCard; operation: CardOperation | null; asOf: string | null; t: Translate; shared: Translate; locale: Locale; time: (value: string) => string; lifted?: boolean }) {
-  const colourSize = [card.bundle.colourwayName || card.bundle.colourwayCode, card.bundle.size].filter(Boolean).join(' · ')
+  const colourSize = [card.bundle.colourwayName || card.bundle.colourwayCode, sized(card.bundle.size)].filter(Boolean).join(' · ')
   return (
     <TaskCard
       icon={<Layers />}

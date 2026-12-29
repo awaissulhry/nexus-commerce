@@ -1,7 +1,7 @@
 import { isApiError, issuePath, namesAnotherAccount, accountSaid } from '../../../lib/api/errors'
 import { formatLegalMoney, formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
-import {
+import { type AheadOrder,
   INVOICE_DOC_TYPES,
   INVOICE_STATUSES,
   type AllocationTarget,
@@ -591,7 +591,8 @@ export function lineProblems(drafts: readonly LineDraft[]): Record<string, strin
 /** The lines as the API takes them back: every field of the stored line kept, the typed ones replaced. */
 export function lineInputsOf(lines: readonly InvoiceLine[], drafts: readonly LineDraft[]) {
   return lines
-    .filter((line) => line.kind !== 'DEPOSIT_DEDUCTION')
+    // The stamp duty's line is the server's own: it is decided again from the lines at every save, and none is taken from outside.
+    .filter((line) => line.kind !== 'DEPOSIT_DEDUCTION' && line.chargeKind !== 'STAMP_DUTY')
     .map((line) => {
       const draft = drafts.find((entry) => entry.id === line.id)
       return {
@@ -673,6 +674,9 @@ export function placingOrder<Item extends Pick<OpenItem, 'id' | 'openAmount' | '
   const front = one ? [one, ...named.filter((item) => item !== one)] : named
   return { order: [...front, ...due.filter((item) => !front.includes(item))], ask: one || exact.length < 2 ? [] : exact }
 }
+
+/** The orders that asked for no deposit and can take so much money paid ahead. */
+export const takesAhead = (orders: readonly AheadOrder[], amount: number): AheadOrder[] => (amount <= 0 ? [] : orders.filter((order) => (order.upTo ?? 0) >= amount))
 
 /** "Suggest": the amount placed on the items in their order, each up to what it asks (minor units by item id). */
 export function suggestPlacement(items: readonly Pick<OpenItem, 'id' | 'openAmount'>[], amount: number): Record<string, number> {

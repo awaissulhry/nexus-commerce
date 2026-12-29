@@ -11,6 +11,7 @@ import { decimalText, moneyText } from '../../../model'
 import type { BySizeView, VersionRow } from '../../versions/api'
 import { CS_NS, type CostSheetAbilities, type Phrase, type Read } from '../../versions/model'
 import { sizeRowsOf, surchargeHeld } from '../model'
+import { sized } from '../../../../../../lib/size'
 
 export interface BySizeModel {
   readonly sheet: VersionRow | null
@@ -99,7 +100,7 @@ export function BySizeCard({ model, actions }: { model: BySizeModel; actions?: B
             id: row.size,
             cells: [
               <span key="s" className="fw-st-inline">
-                <b>{row.size}</b>
+                <b>{sized(row.size)}</b>
                 {row.base && <Tag tone="neutral">{t('bysize.base')}</Tag>}
               </span>,
               ...(model.grains.cost

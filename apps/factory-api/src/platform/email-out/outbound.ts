@@ -73,6 +73,7 @@ import { bridgeOfThread } from '../threads/chat/bridge-walls'
 import { chatRefusal, OFFICE_DOOR } from '../threads/chat/refusals'
 import { madePapersOf } from '../files/made'
 import { pricedMayGo } from '../files/priced-send' // s3-files (N31)
+import { assertReadPrices, whoMayReadPrices } from '../portal/tasks/price-sight'
 // The factory's own mailbox: a mail waits while it may not go, and what its mail service said is kept.
 import { isNoAnswerProblem, isNotTakenProblem, isSignInProblem, type EmailFailureCode, type EmailWaitReason, type MailboxProblem } from '@nexus/factory-domain/email/mailbox'
 import { MAILBOX_ROW, settingsOf, type Mailbox } from './mailbox/account'
@@ -336,6 +337,8 @@ export interface ThreadMailInput {
   readonly correctsMessageId?: string | null | undefined
   // ---- B-SA-061: the part of its order the mail is about (a sales order's mail only; never a work order).
   readonly about?: About | null | undefined
+  /** Its words or its page show sums. A file marked as priced says so by itself. */
+  readonly showsPrices?: boolean | undefined
 }
 
 export interface ThreadMailResult {
@@ -387,6 +390,8 @@ export async function sendEmail(tools: SendTools, input: ThreadMailInput): Promi
   if (problems.length > 0) throw new ValidationError('The mail is not valid.', problems)
   if (thread.companyId === null) await assertOwnPapers(tx, attachments, identity.companyId)
   // B-TH-004: one recipient rule for every mail on a party's record (the thread's party is the record's).
+  const showsPrices = input.showsPrices === true || (attachments.length > 0 && (await tx.storedFile.count({ where: { id: { in: attachments }, priced: true } })) > 0)
+  if (showsPrices && thread.partyId !== null) await assertReadPrices(tx, { partyId: thread.partyId, companyId: identity.companyId }, allRecipients(recipients))
   const sentOutside = await checkRecipientRule(tx, { recordParty: thread.partyId, to: recipients.to, cc: recipients.cc, bcc: recipients.bcc, sendOutside: input.sendOutside })
   const writtenFor = await writtenForIn(tx, thread.partyId, recipients)
 
@@ -926,7 +931,7 @@ function oneEach(names: readonly string[]): string[] {
  * through the file store (one `files.read` gateway call each, never inside a command). A file that no longer qualifies
  * fails the mail (a plain Error: final); a store that does not answer fails the try (the gateway's error: retried).
  */
-async function attachmentsOf(runtime: EmailRuntime, caller: CommandCaller, thread: { readonly recordType: string; readonly recordId: string; readonly partyId: string | null }, fileIds: readonly string[], locale: Locale, /* s3-files */ sender: { readonly tenantId: string; readonly userId: string | null; readonly now: Date } | null = null): Promise<MimeAttachment[]> {
+async function attachmentsOf(runtime: EmailRuntime, caller: CommandCaller, thread: { readonly recordType: string; readonly recordId: string; readonly partyId: string | null }, fileIds: readonly string[], locale: Locale, /* s3-files */ sender: { readonly tenantId: string; readonly userId: string | null; readonly now: Date } | null = null, readers: { readonly companyId: string; readonly emails: readonly string[] }): Promise<MimeAttachment[]> {
   if (fileIds.length === 0) return []
   const rows = await caller.withClient((client) =>
     client.storedFile.findMany({
@@ -948,6 +953,11 @@ async function attachmentsOf(runtime: EmailRuntime, caller: CommandCaller, threa
     for (const file of files) {
       if (!(await caller.withClient((client) => pricedMayGo(client, file, sender)))) throw new Error(`attachment ${file.id} shows prices and its sender no longer sees prices`)
     }
+  }
+  // And only to who reads prices now: a mail may have waited, or goes again.
+  if (thread.partyId !== null && files.some((file) => file.priced)) {
+    const at = { companyId: readers.companyId, partyId: thread.partyId }
+    if ((await caller.withClient((client) => whoMayReadPrices(client, at, readers.emails.map((email) => ({ email }))))).length < readers.emails.length) throw new Error('an attachment shows prices and one of its readers sees no prices')
   }
   // A photo that cannot be cleaned, or a film (one attached before this rule, or whose mail waited).
   const keeps = files.find((file) => !mayGoByMail(file.contentType))
@@ -991,7 +1001,7 @@ export function threadMailBuilder(runtime: EmailRuntime, caller: CommandCaller, 
     // s3-files (N31; contract § 6): its writer, for a file marked priced since (attachmentsOf).
     const context = caller.factoryContext
     const sender = context && 'tenantId' in context && typeof context.tenantId === 'string' ? { tenantId: context.tenantId, userId: message.authorId, now: (clock ?? COMMAND_SETTINGS.clock).now() } : null
-    const attachments = await attachmentsOf(runtime, caller, thread, message.attachmentFileIds, localeOf(row.locale), sender)
+    const attachments = await attachmentsOf(runtime, caller, thread, message.attachmentFileIds, localeOf(row.locale), sender, { companyId: row.companyId, emails: [...row.to, ...row.cc, ...row.bcc] })
     const mail = compose(
       { template: 'thread.message', body: message.bodyText, link: null, senderName: message.authorName, companyName: identity.displayName, attachmentNames: attachments.map((file) => file.filename) },
       { locale: localeOf(row.locale), company, privacyUrl: privacyNoticeUrl(runtime.webOrigin, row.companyId) },

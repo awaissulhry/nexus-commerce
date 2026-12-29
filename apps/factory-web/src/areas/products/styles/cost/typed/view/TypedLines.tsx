@@ -11,6 +11,7 @@ import type { VersionRecord, VersionRow } from '../../versions/api'
 import { CS_NS, type Phrase } from '../../versions/model'
 import type { VersionsActions, VersionsModel } from '../../versions/screen'
 import { modeOf, percentHeld, removeTypedHeld, TYPED_CATEGORIES, typedDraft, typedHeld, typedHow, typedLinesOf, typedPreview, typedProblems, type TypedCategory, type TypedDraft } from '../model'
+import { sized } from '../../../../../../lib/size'
 
 /**
  * B-W2b-GB02 (G054; B-W2b-430 gap 1; design products.styles › Cost › Cost sheet "Commissions (W2b)") — the lines typed on the
@@ -55,7 +56,7 @@ export function TypedLines({ row, record, model, actions }: { row: VersionRow; r
                   <b>{line.label ?? t('stepLine.unnamed')}</b>
                   <span className="nds-summary-sub">{t(`stepCat.${line.category}`)}</span>
                 </span>,
-                line.size === null ? t('steps.everySize') : line.size,
+                line.size === null ? t('steps.everySize') : sized(line.size),
                 t(how.key, how.params),
                 ...(model.grains.cost ? [money(line.cost) ?? '·'] : []),
                 ...(row.state === 'DRAFT'
@@ -129,7 +130,7 @@ export function TypedLineDialog({ model, actions }: { model: VersionsModel; acti
               <option value="">{t('steps.everySize')}</option>
               {model.sizes.map((size) => (
                 <option key={size} value={size}>
-                  {size}
+                  {sized(size)}
                 </option>
               ))}
             </Select>

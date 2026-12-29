@@ -72,7 +72,7 @@ const orders = {} as Record<Case, string>
 const requests = {} as Record<Case, string>
 
 const grant = (permissions: Permission[]): Grant => ({ permissions, companies: 'all', sites: 'all', parties: 'all' })
-const FINANCE: Permission[] = ['payments.view', 'payments.record', 'payments.void', 'payments.bank.view', 'payments.bank.import', 'payments.bank.match', 'files.upload', 'files.read', 'invoices.view', 'invoices.manage', 'receivables.view', 'money.price']
+const FINANCE: Permission[] = ['orders.moneyPlan', 'payments.view', 'payments.record', 'payments.void', 'payments.bank.view', 'payments.bank.import', 'payments.bank.match', 'files.upload', 'files.read', 'invoices.view', 'invoices.manage', 'receivables.view', 'money.price']
 let financeSession: SessionContext
 
 type Json = Record<string, any>
@@ -425,6 +425,34 @@ describe('a deposit request paid by any other command gets its TD02 by the worke
     expect(made[0]).toMatchObject({ status: 'ISSUED', grossTotal: PLACED.whole.amount, salesOrderId: placedOrders.whole, depositRequestId: placedRequests.whole, number: expect.stringMatching(new RegExp(`^FT-${YEAR}-\\d{5}$`)) })
     expect(made[0]!.causale).toContain(`pagamento ricevuto il ${dmy(TODAY)}`)
     expect((await placedAudits(placedRequests.whole)).map((row) => [row.action, row.after])).toEqual([['payments.allocatedDepositInvoice', expect.objectContaining({ allocationId: payment.allocations[0].id, placedBy: 'payments.record', paymentId: payment.id, invoiceId: made[0]!.id, number: made[0]!.number })]])
+  })
+
+  it('paid ahead for an order nobody asked a deposit for: asked and paid in one press, its TD02 by the worker as for every deposit, by hand and by the bank', async () => {
+    for (const by of ['hand', 'bank'] as const) {
+      const [orderId, number, amount] = [newId(), `OV-AHEAD-${by === 'hand' ? '8081' : '9091'}`, 24_400]
+      await admin(`INSERT INTO "SalesOrder" (id, "tenantId", "companyId", "partyId", number, "orderDate", "taxMode", "billTo", "shipTo", "netAmount", "vatAmount", "grossAmount") VALUES ($1, $2, $3, $4, $5, '2026-10-01', 'IT_B2B', '{}', '{}', 100000, 22000, 122000)`, [orderId, tenant.id, company(), ids.customer, number])
+      const forOrder = { orderId, amount }
+      let paymentId: string
+      if (by === 'hand') {
+        paymentId = (await ok('POST', '/payments', { companyId: company(), partyId: ids.customer, amount, receivedOn: TODAY, externalRef: 'CRO-AHEAD-0001', forOrder }, 201)).payment.id
+      } else {
+        const [lineId] = await imported('ahead.csv', [{ amount, text: `Acconto ordine ${number}`, reference: 'CRO-AHEAD-0002' }])
+        expect((await lineOf(lineId!)).paidAhead).toMatchObject({ orderId, partyId: ids.customer })
+        const said = await ok('POST', `/payments/bank/lines/${lineId}/match`, { partyId: ids.customer, forOrder }, 201)
+        paymentId = said.paymentId
+        await runWorker(said.matchId)
+      }
+      const [request] = await admin<{ id: string; status: string; fiscalDocument: string }>(`SELECT id, status::text AS status, "fiscalDocument"::text AS "fiscalDocument" FROM "DepositRequest" WHERE "orderId" = $1`, [orderId])
+      expect(request).toMatchObject({ status: 'PAID', fiscalDocument: 'TD02' })
+      // The other step looks at it too, and makes no second one.
+      await runPlaced(paymentId)
+      await runPlaced(paymentId)
+      const made = await td02sOf(request!.id)
+      expect(made, by).toMatchObject([{ status: 'ISSUED', grossTotal: amount, salesOrderId: orderId, number: expect.stringMatching(new RegExp(`^FT-${YEAR}-\\d{5}$`)) }])
+      // Its number is final: the money goes back only after a credit note, and the order keeps its deposit.
+      const back = await call('POST', `/payments/${paymentId}/take-back`, { reason: 'Test: another order' })
+      expect([back.statusCode, (await admin(`SELECT id FROM "SalesOrderMilestone" WHERE "orderId" = $1 AND kind = 'DEPOSIT' AND status = 'PAID'`, [orderId])).length], back.body).toEqual([409, 1])
+    }
   })
 
   it('a retry of the worker changes nothing: still one TD02, and nothing left for the deposit draft by hand', async () => {

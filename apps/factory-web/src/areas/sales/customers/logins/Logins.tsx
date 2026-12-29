@@ -9,7 +9,7 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import { recordHref, SIDES } from '../../../parties/_shared/model'
 import { NS as NEW_BRAND_NS } from '../new-brand/model'
 import { NewBrand } from '../new-brand/NewBrand'
-import { filterCounts, FILTERS, NS, shownBrands, type Filter } from './model'
+import { filterCounts, FILTERS, NS, rowActs, shownBrands, type Filter } from './model'
 import { useLogins } from './use-logins'
 import { LoginsCardView, LoginsListView } from './view/LoginsView'
 
@@ -90,6 +90,19 @@ function One({ partyId, invites }: { readonly partyId: string; readonly invites:
   const router = useRouter()
   const brand = answer?.brands[0] ?? null
   const answered = useRef(false)
+  const asked = useRef(false)
+  // `?login=<e-mail>`: what this person may do opens once (from a window that sends a paper with prices), then the address drops it.
+  useEffect(() => {
+    const email = search?.get('login')?.trim().toLowerCase()
+    if (!email || !brand || asked.current) return
+    asked.current = true
+    const person = brand.people.find((entry) => entry.email.toLowerCase() === email)
+    if (person && rowActs(person, brand.may).menu.includes('change')) open({ kind: 'change', brand, person })
+    const left = new URLSearchParams(search?.toString() ?? '')
+    left.delete('login')
+    router.replace(`${pathname}?${left.toString()}`, { scroll: false })
+    // Once, when the organisation is read.
+  }, [brand])
   useEffect(() => {
     const email = search?.get('invite')?.trim()
     if (!invites || !email || !brand || answered.current) return

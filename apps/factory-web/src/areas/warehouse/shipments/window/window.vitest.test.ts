@@ -365,14 +365,14 @@ describe('owr-s3-17: how it travels, the holds, the leg to our warehouse — a f
   })
 
   it('how it travels failed: "No carrier yet" is not said (the carrier is not known)', () => {
-    expect(container).toContain('noCarrier: reads?.travelFailed ? null : noCarrierOf(phase, carrier, rights),')
+    expect(container).toContain('noCarrier: reads?.travelFailed || held ? null : noCarrierOf(phase, carrier, rights),')
     // read, with no carrier: it is said as before
     expect(noCarrierOf('draft', { chip: null, other: null }, SEND)).toBe('before')
   })
 
   it('the holds failed: no act is hidden or switched off — what may change and the foot are worked out as with no hold (the server refuses a held shipment)', () => {
     expect(container).toContain('const held = hold !== null || reads?.holds?.held === true')
-    expect(container).toContain('const may = mayOf(phase, held, rights)')
+    expect(container).toContain('const may = mayOf(phase, held && !forYes, rights)')
     expect(container).not.toMatch(/mayOf\([^)]*holdsFailed/)
     expect(container).not.toMatch(/footOf\([^\n]*holdsFailed/)
     expect(holdOf(null)).toBeNull()

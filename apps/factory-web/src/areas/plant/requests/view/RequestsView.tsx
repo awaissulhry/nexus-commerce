@@ -334,7 +334,7 @@ function PageKeys({ enabled, onReport, onTriage }: { enabled: boolean; onReport:
     if (!enabled) return
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
-      if (event.metaKey || event.ctrlKey || event.altKey) return
+      if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return
       if (target && (target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"]') || target.isContentEditable)) return
       if (event.key === 'r') {
         event.preventDefault()

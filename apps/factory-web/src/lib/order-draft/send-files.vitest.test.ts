@@ -9,7 +9,7 @@ import type { UploadRow } from './view/files'
 const PRESIGNED = { method: 'PUT' as const, url: 'https://store.example.com/put/1', headers: {}, expiresAt: '2026-12-17T11:00:00Z' }
 const requestWith = (files: number): DraftRecord['request'] => ({ id: 'req-1', files: { logos: [], references: Array.from({ length: files }, (_, at) => ({ id: `f-${at}`, lineId: null })), sheets: [] } }) as unknown as DraftRecord['request']
 
-function run(request: DraftRecord['request'], files: File[], refuses: readonly string[] = []) {
+function run(request: DraftRecord['request'], files: File[], refuses: readonly string[] = [], made: Readonly<Record<string, { status: string; held?: boolean }>> = {}) {
   const calls: string[] = []
   const port = {
     announceFile: async (id: string, body: { part: string; lineId?: string; originalName: string; contentType: string }) => {
@@ -17,7 +17,7 @@ function run(request: DraftRecord['request'], files: File[], refuses: readonly s
       if (refuses.includes(body.originalName)) throw new Error('no')
       return { file: { id: `new ${body.originalName}` }, upload: PRESIGNED }
     },
-    completeFile: async (_id: string, fileId: string) => (calls.push(`complete ${fileId}`), { id: fileId }),
+    completeFile: async (_id: string, fileId: string) => (calls.push(`complete ${fileId}`), { id: fileId, ...(made[fileId] ?? { status: 'AVAILABLE', held: false }) }),
   } as unknown as OrderDraftPort
   let rows: UploadRow[] = []
   const done = sendDraftFiles({
@@ -48,6 +48,17 @@ describe('files onto a draft', () => {
       'complete new logo.pdf',
     ])
     expect(answer.rows).toEqual(['page.html line-1 failed files.problem.page', 'lost.pdf line-1 failed did not go'])
+  })
+
+  it('one that did not arrive whole, or is not safe, says so; one that the virus check still looks at is on its way; an older answer says nothing new', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 200 })))
+    const png = (name: string) => new File(['x'], name, { type: 'image/png' })
+    const answer = await run(requestWith(0), [png('half.png'), png('checked.png'), png('older.png'), png('good.png')], [], {
+      'new half.png': { status: 'QUARANTINED', held: false },
+      'new checked.png': { status: 'QUARANTINED', held: true },
+      'new older.png': { status: 'QUARANTINED' },
+    })
+    expect(answer.rows).toEqual(['half.png line-1 failed files.problem.bad'])
   })
 
   it('a full draft takes no more: the file over the cap says so and is never announced', async () => {

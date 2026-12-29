@@ -16,6 +16,7 @@ import '../../leader/leader.css'
 import '../../board/board.css'
 import '../chain-pictures.css'
 import { ChainStepName } from './ChainStepName' // owr-s5-f2: a step's name in the floor's language (Urdu over English)
+import { sized } from '../../../lib/size'
 
 /**
  * owb-fl9 step 3, owb-fl-lm3b (look match: design § 4.8; P/lines.js chainHead + chainSteps; P/css/v2.css .herocard, .dchip, .lotrow) —
@@ -198,7 +199,7 @@ export function ChainView({ model, onAction }: { model: ChainModel; onAction: (a
               </span>
               <div className="fw-fc-lottext">
                 <span className="fw-fc-lothead">
-                  <span className="fw-fc-size">{lot.size}</span>
+                  <span className="fw-fc-size">{sized(lot.size)}</span>
                   <span className="fw-fc-model">{named(lotNameOf(lot))}</span>
                 </span>
                 <span className="fw-fc-count">

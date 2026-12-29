@@ -1,3 +1,4 @@
+import { sizeShown } from '../../product/sizes/shown'
 /**
  * B-SA-052 / B-SA-053 / B-SA-054 (sales page plan P8, P8', R2, R7, R8, R9; 13-backend B7; 14-change-flow §4.1, §5; review WP-1,
  * WP-2, C-6, C-7) — the words of ONE change of a sales order, pure. apps/factory-api modules/sales/orders/change-notes.ts (the
@@ -63,7 +64,7 @@ export interface CellFigure {
   readonly to: number
 }
 
-const cellsText = (cells: readonly CellFigure[]): string => cells.map((cell) => `${cell.size} ${cell.from} → ${cell.to}`).join(' · ')
+const cellsText = (cells: readonly CellFigure[]): string => cells.map((cell) => `${sizeShown(cell.size)} ${cell.from} → ${cell.to}`).join(' · ')
 
 // ---- times (the company's or the site's time zone) ----------------------------------------------------------------------------
 
@@ -378,7 +379,7 @@ const FLOOR = {
     en: `Order change on ${wo}${code ? ` (${code})` : ''}: ${cells}.`,
     it: `Modifica d'ordine su ${wo}${code ? ` (${code})` : ''}: ${cells}.`,
   }),
-  cell: (cell: CellFigure): Words => ({ en: `size ${cell.size} now ${cell.to} (was ${cell.from})`, it: `taglia ${cell.size} ora ${cell.to} (erano ${cell.from})` }),
+  cell: (cell: CellFigure): Words => ({ en: `size ${sizeShown(cell.size, 'en')} now ${cell.to} (was ${cell.from})`, it: `taglia ${sizeShown(cell.size, 'it')} ora ${cell.to} (erano ${cell.from})` }),
   wait: (sizes: string): Words => ({ en: `Wait for the new work-order numbers before cutting ${sizes}.`, it: `Aspetta i nuovi numeri dell'ordine di lavoro prima di tagliare ${sizes}.` }),
   // B-SA-053: lines closed or cancelled (new words; the STOP words' "Ask your team leader").
   closed: (wo: string, code: string | null, seqs: readonly number[]): Words => ({
@@ -411,7 +412,7 @@ function floorChangeText(note: FloorNote, change: FloorChange, locale: NoteLocal
     case 'LINES_CLOSED':
       return FLOOR.closed(note.workOrder, note.customerCode, change.seqs)[locale]
     case 'APPLIED':
-      return FLOOR.applied(note.workOrder, change.cells.map((cell) => `${cell.size} ${cell.quantity}`).join(', '))[locale]
+      return FLOOR.applied(note.workOrder, change.cells.map((cell) => `${sizeShown(cell.size)} ${cell.quantity}`).join(', '))[locale]
     case 'LEFT_AS_IS':
       return FLOOR.leftAsIs(note.workOrder)[locale]
     case 'PAUSED':

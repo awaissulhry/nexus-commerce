@@ -1,6 +1,7 @@
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { defineMachine } from '../../state/machine'
 import { daysBetween } from '../certificates/rules'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * Changes to an approved type (B-W2a-66; PRD-285, QHS-104; Reg. (EU) 2016/425 Annex V 7.2: the manufacturer tells the
@@ -153,7 +154,7 @@ function materialsOf(snapshot: TypeSnapshot, kind: ChangeKind): TypeMaterial[] {
 function protectorRows(snapshot: TypeSnapshot): string[] {
   const codeOf = (itemId: string): string => snapshot.materials[itemId]?.code ?? itemId
   const counted = snapshot.lines.filter((line) => line.amount !== undefined && snapshot.materials[line.itemId] !== undefined && kindOfMaterial(snapshot.materials[line.itemId]!) === 'PROTECTOR').map((line) => `${codeOf(line.itemId)}: ${line.amount}`)
-  const placed = (snapshot.protectors ?? []).map((row) => `${codeOf(row.itemId)} ${row.pocket} ${row.standard} level ${row.level}${row.sizes.length > 0 ? ` (${[...row.sizes].sort().join(', ')})` : ''}`)
+  const placed = (snapshot.protectors ?? []).map((row) => `${codeOf(row.itemId)} ${row.pocket} ${row.standard} level ${row.level}${row.sizes.length > 0 ? ` (${sizeShown([...row.sizes].sort().join(', '))})` : ''}`)
   return [...counted.sort(), ...placed.sort()]
 }
 

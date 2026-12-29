@@ -1,4 +1,5 @@
 import type { SizeGridColour, SizeGridCopy, SizeGridSize, SizeGridValue } from '@nexus/ui/grid/size-grid/index'
+import { sized } from '../size'
 
 /**
  * A subcontract job's pieces per size as the DS size grid draws them (B-W2b-181): shared by the workshop's portal pages
@@ -34,7 +35,7 @@ export function gridOf(cells: readonly JobCell[]): GridShape {
   const offered = new Map<string, string[]>()
   for (const cell of cells) {
     if (!colours.some((colour) => colour.key === cell.colourway)) colours.push({ key: cell.colourway, label: cell.colourway })
-    if (!sizes.some((size) => size.key === cell.size)) sizes.push({ key: cell.size, label: cell.size })
+    if (!sizes.some((size) => size.key === cell.size)) sizes.push({ key: cell.size, label: sized(cell.size) })
     offered.set(cell.colourway, [...(offered.get(cell.colourway) ?? []), cell.size])
     const done = cell.finished ?? 0
     pieces[cell.colourway] = { ...pieces[cell.colourway], [cell.size]: cell.pieces }

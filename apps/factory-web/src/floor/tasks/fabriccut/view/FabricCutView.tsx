@@ -20,6 +20,7 @@ import type { BundleProcesses, LayView, OpenTrolleys, PlyRun, PrintJob, RecutCar
 import { countProblem, fabricBody, fabricDifference, isKnownRefusal, isKnownWarning, recutLayout, rollAnywayWords, rollHeld, sendHeld, stepOf, stickerLayout, type RollDraft } from '../model'
 import { receiveAnywayWords } from '../receive-anyway'
 import { DoneStrip, Label, LayHead, RecutRows, RollRows, SpreadSums, TicketFacts, TicketRows, TrolleyBundles, TrolleyRows, type DoneLine, type Num } from './parts'
+import { sized } from '../../../../lib/size'
 import '../fabriccut.css'
 
 /**
@@ -642,7 +643,7 @@ export function FabricCutView({ model, onAction, onFrame, camera }: FabricCutVie
             facts={[
               { id: 'part', label: t('recut.part'), value: ticket.part ?? t('recut.whole') },
               { id: 'sets', label: t('recut.setsLabel'), value: num(ticket.quantity) },
-              { id: 'size', label: t('recut.sizeLabel'), value: `${ticket.cell.colourwayCode} ${ticket.cell.size}` },
+              { id: 'size', label: t('recut.sizeLabel'), value: `${ticket.cell.colourwayCode} ${sized(ticket.cell.size)}` },
               { id: 'from', label: t('recut.from'), value: ticket.from[lang] },
               { id: 'style', label: t('recut.style'), value: `${ticket.workOrder.style.code} · ${ticket.workOrder.style.name}` },
               { id: 'wo', label: t('fact.workOrders'), value: ticket.workOrder.number },

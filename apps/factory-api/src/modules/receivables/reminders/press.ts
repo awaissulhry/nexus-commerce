@@ -32,7 +32,7 @@ async function askOne(caller: CommandCaller, item: ReminderAsk['items'][number],
     if (row.status !== 'PREPARED') throw refused(row.status === 'APPROVED' ? 'NOT_PREPARED' : 'FINAL')
     if (row.action !== 'EMAIL') throw refused('NO_TEXT')
     if (!mayLeave((await settingsFor(tools.tx, row.companyId)).remindersEnabled, row.createdById !== null)) throw refused('SWITCHED_OFF')
-    if ((await invoiceContactsOf(tools.tx, row.partyId)).length === 0) throw refused('NO_CONTACT')
+    if ((await invoiceContactsOf(tools.tx, row)).length === 0) throw refused('NO_CONTACT')
     if (!(await companyMailReady(tools.tx, row.companyId))) throw new MailNotSentError('NO_MAILBOX')
     await passChecks(tools, holdChecks(await holdsNow(tools.tx, tools.context, row)), override)
     const asked = { mail: true, ...(override ? { override } : {}), ...(item.subject ? { subject: item.subject } : {}), ...(item.body ? { body: item.body } : {}) }

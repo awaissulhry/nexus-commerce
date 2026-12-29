@@ -29,12 +29,20 @@ export interface MockupPagesRead {
 
 type OrderOfPages = { readonly id: string; readonly lines: Parameters<typeof mockPagesOf>[1] }
 
-export function useMockupPages(api: ApiClient, order: OrderOfPages | null, enabled: boolean): MockupPagesRead {
+/** Who may read where the scan code stands on each page: who prints, and the designer of the order (while on it: the server asks that). */
+export const mayReadPlaces = (permissions: readonly string[]): boolean => permissions.includes('production.print.start') || permissions.includes('orders.view.own')
+
+/** `may`: false: this person cannot read the places; nothing is asked, the order's picture stands. */
+export function useMockupPages(api: ApiClient, order: OrderOfPages | null, enabled: boolean, may: boolean): MockupPagesRead {
   const [answer, setAnswer] = useState<Placements | 'none' | null>(null)
   const [round, setRound] = useState(0)
   const orderId = order?.id ?? null
   useEffect(() => {
     if (!orderId || !enabled) return undefined
+    if (!may) {
+      setAnswer('none')
+      return undefined
+    }
     let live = true
     readPlacements(api, orderId)
       .then((value) => {
@@ -47,7 +55,7 @@ export function useMockupPages(api: ApiClient, order: OrderOfPages | null, enabl
     return () => {
       live = false
     }
-  }, [api, orderId, enabled, round])
+  }, [api, orderId, enabled, may, round])
   const lines = order?.lines
   const pages = useMemo(() => (answer && answer !== 'none' && lines ? mockPagesOf(answer, lines) : []), [answer, lines])
   const drawn = useDrawnPages(api, useMemo(() => pages.map((page) => ({ fileId: page.fileId, contentType: page.contentType, page: 1 })), [pages]))

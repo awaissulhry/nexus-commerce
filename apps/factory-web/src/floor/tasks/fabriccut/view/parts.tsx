@@ -11,6 +11,7 @@ import { ListFooter, TaskLine, Ticks, type TickState } from '../../shared/view/T
 import { useNamedShort } from '../../shared/view/OnlyNamed'
 import type { LayView, OpenTrolleys, PrintJob, Recut, TicketCard, Trolley, WaitingTicket } from '../api'
 import { isKeptRow, linesOf, printStatusOf, ratioChips, stepStates, type LayStep } from '../model'
+import { sized } from '../../../../lib/size'
 
 /**
  * SCR-182's parts (B-W2b-121): the ticket's card, the lay's head with the step strip, the running sums, the rows of the lay report,
@@ -114,7 +115,7 @@ export function TicketFacts({ card, asOf, t, num, day, time, locale }: { card: T
           <div className="fw-fcut-chips" role="list" aria-label={t('ticket.ratio')}>
             {chips.map((chip) => (
               <span key={chip.size} role="listitem" className="fw-fcut-chip">
-                <span className="fw-fcut-chip-size">{chip.size}</span>
+                <span className="fw-fcut-chip-size">{sized(chip.size)}</span>
                 <span className="fw-fcut-chip-ratio">× {num(chip.ratio)}</span>
               </span>
             ))}
@@ -337,7 +338,7 @@ export function TrolleyBundles({ trolley, t, num, picked, missing, onRow }: { tr
             icon={<Layers />}
             tone={isMissing ? 'danger' : received ? 'success' : 'neutral'}
             title={<span className="fw-floor-code">{entry.bundle.code}</span>}
-            meta={[named(entry.workOrder.number), `${entry.cell.colourwayCode} ${entry.cell.size}`.trim(), entry.bundle.part].filter(Boolean).join(' · ')}
+            meta={[named(entry.workOrder.number), `${entry.cell.colourwayCode} ${sized(entry.cell.size)}`.trim(), entry.bundle.part].filter(Boolean).join(' · ')}
             status={missing ? (isMissing ? t('trolley.missing') : t('trolley.here')) : received ? t('trolley.received') : undefined}
             count={num(entry.bundle.quantity)}
             countLabel={t('trolley.pieces', { count: entry.bundle.quantity })}

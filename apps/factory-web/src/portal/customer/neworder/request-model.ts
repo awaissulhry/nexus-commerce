@@ -9,6 +9,7 @@ import { requestHref, requestOrder, stateTone, yourNumberText } from '../request
 import type { OpenRequestItem, RequestReceipt } from './view/RequestPageView'
 // B-TH-304: the catalogue door's ways and addresses.
 import { newOrderHref } from './model'
+import { sized as shown } from '../../../lib/size'
 
 /**
  * Portal › New order as an e-mail (B-TH-220, B-TH-303), pure: whether the catalogue door shows, the fixed recipient line, the
@@ -87,7 +88,7 @@ export function stylesText(styles: readonly Pick<StyleDetail['style'], 'code' | 
 export function reorderLineText(line: OrderRecord['lines'][number], t: Translate): string {
   const style = [line.style ? `${line.style.code} ${line.style.name}` : line.description, line.colourway?.name].filter(Boolean).join(', ')
   const sized = line.sizes.filter((row) => row.size !== null && row.ordered > 0)
-  const sizes = sized.length > 0 ? sized.map((row) => `${row.size} × ${row.ordered}`).join(', ') : String(line.quantity)
+  const sizes = sized.length > 0 ? sized.map((row) => `${shown(row.size)} × ${row.ordered}`).join(', ') : String(line.quantity)
   return t('request.reorderLine', { style: style || '—', sizes })
 }
 

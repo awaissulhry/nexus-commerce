@@ -26,6 +26,8 @@ import type {
 } from './api'
 import { COMPLAINT_CATEGORIES, COMPLAINT_SEVERITIES, COMPLAINT_VIEWS } from './api'
 import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { sized } from '../../../lib/size'
+import { sizeKept } from '@nexus/factory-domain/product/sizes/read'
 
 /**
  * The pure rules of Quality › Complaints (SCR-113 W2a part; B-W2a-65): what a person may do here, the list's address ⇄
@@ -423,7 +425,7 @@ export function logBody(draft: LogDraft, companyId: string, today: string, now: 
     shipmentId: blankToNull(draft.shipmentId),
     returnId: blankToNull(draft.returnId),
     styleId: blankToNull(draft.styleId),
-    size: blankToNull(draft.size),
+    size: blankToNull(sizeKept(draft.size)),
     serial: blankToNull(draft.serial),
     batchNumber: blankToNull(draft.batchNumber),
     internalNote: blankToNull(draft.internalNote),
@@ -708,7 +710,7 @@ export function garmentForLetter(complaint: Pick<Complaint, 'style' | 'size' | '
   const words = language === 'it' ? { size: 'taglia', serial: 'matricola', batch: 'lotto' } : { size: 'size', serial: 'serial', batch: 'batch' }
   const parts = [
     complaint.style ? `${complaint.style.code} ${complaint.style.name}` : null,
-    complaint.size ? `${words.size} ${complaint.size}` : null,
+    complaint.size ? `${sized(words.size)} ${sized(complaint.size)}` : null,
     complaint.serial ? `${words.serial} ${complaint.serial}` : complaint.batchNumber ? `${words.batch} ${complaint.batchNumber}` : null,
   ].filter((part): part is string => part !== null)
   return parts.length === 0 ? null : parts.join(', ')

@@ -14,6 +14,7 @@ import type { Order, ShipToAddress } from '../../api'
 import { SPLIT_LIMITS, splitLinesOf, splitOver, splitPartOf, splitPieces, splitProblem, splitStays, type SplitLine, type SplitPartDraft, type SplitRefusal } from '../../model'
 import type { OrderRecordActions, OrderRecordModel, SplitState } from '../record-model'
 import { DialogProblem, Frame } from './Dialogs'
+import { sized } from '../../../../../lib/size'
 
 /**
  * F-OP-111 (10-order-page §4.6) — "Split into new orders…" (⋯ Edit): each part a size grid of the lines that may move (each size
@@ -147,7 +148,7 @@ function SplitPart(props: {
   const sizes = useMemo(() => {
     const seen: string[] = []
     for (const line of lines) for (const size of line.sizes) if (size.open > 0 && !seen.includes(size.size)) seen.push(size.size)
-    return seen.map((size) => ({ key: size, label: size }))
+    return seen.map((size) => ({ key: size, label: sized(size) }))
   }, [lines])
   const issues: SizeGridIssue[] = splitOver(lines, parts, index).map((cell) => ({ colour: cell.lineId, size: cell.size, message: t('split.room', { room: cell.room }), tone: 'error' }))
   const shipToHint = addresses === null ? t('split.shipToHeld') : addresses.problem ? t('split.shipToFailed') : addresses.value === null ? t('split.shipToReading') : undefined

@@ -12,6 +12,7 @@ import type { ScrapActions, ScrapModel } from './ScrapView'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../lib/i18n/rights'
 import { useStateOf } from '../../../../lib/use-state-of'
+import { sized } from '../../../../lib/size'
 
 /**
  * B-W2b-126 — second quality and the repair station on Scrap & rework (SCR-140; design production.scrap pop:sc-downgrade
@@ -82,7 +83,7 @@ export function DowngradeDialog({ model, actions }: { model: ScrapModel; actions
         {!options && !downgrade.readProblem ? <p className="fw-scrap-hint">{t('held.loading')}</p> : null}
         {options ? (
           <>
-            <p>{t('second.body', { left: options.left, scrapped: options.scrapped, downgraded: options.downgraded, cell: `${options.cell.colourwayCode} ${options.cell.size}` })}</p>
+            <p>{t('second.body', { left: options.left, scrapped: options.scrapped, downgraded: options.downgraded, cell: `${options.cell.colourwayCode} ${sized(options.cell.size)}` })}</p>
             {options.held ? <Banner tone="warning" title={say(t, downgradeHeld(options, draft, model.can, false))} /> : null}
             <Field label={t('second.quantity')} hint={t('second.quantityHint', { max: options.left })}>
               <Input size="sm" type="number" inputMode="numeric" min={1} max={Math.max(1, options.left)} value={draft.quantity} disabled={Boolean(options.held)} onChange={(event) => set({ quantity: event.target.value })} />

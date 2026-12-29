@@ -13,6 +13,7 @@ import { NoticeLine, useWords } from '../../parts'
 import { ScanSheet } from '../../view/ScanSheet'
 import { WarrantyLines } from '../../view/WarrantyLines'
 import type { NewCaseActions, NewCaseModel } from '../view-model'
+import { sized } from '../../../../../lib/size'
 
 /**
  * New case (design pop:service.new, the band's New case; `?new=1`): the customer or a rider (no customer of ours: named in the
@@ -162,7 +163,7 @@ export function NewCaseDialog({ model, can, me, prefix, today, actions }: { mode
               </Select>
             </Field>
             <Field label={t('new.size')} error={problems.size ? say(problems.size) : undefined}>
-              <Input value={draft.size} maxLength={CASE_LIMITS.size} onChange={(event) => set({ size: event.target.value })} />
+              <Input value={sized(draft.size)} maxLength={CASE_LIMITS.size} onChange={(event) => set({ size: event.target.value })} />
             </Field>
             <Field label={t('form.deliveredOn')} hint={t('form.deliveredOnHint')} error={problems.deliveredOn ? say(problems.deliveredOn) : undefined}>
               <DateField value={draft.deliveredOn} onChange={(value) => set({ deliveredOn: value })} />

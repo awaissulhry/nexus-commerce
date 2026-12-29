@@ -8,6 +8,7 @@ import { Modal } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { HeatmapAnswer, TrackedBundle } from '../api'
 import { bundleHref, bundlesHref, heatGrid, lastPlace } from '../model'
+import { sized } from '../../../../lib/size'
 
 /** The cell a person opened. */
 export interface HeatCellPick {
@@ -146,7 +147,7 @@ function CellDialog({ prefix, cell, onClose }: { prefix: string; cell: NonNullab
               <Link key="b" className="fw-pr-link" href={bundleHref(prefix, row)}>
                 {row.code}
               </Link>,
-              row.size,
+              sized(row.size),
               String(row.quantity),
               row.lastScan ? formatTime(row.lastScan.at, { locale }) : t('cell.noScan'),
               lastPlace(row).station ?? '—',

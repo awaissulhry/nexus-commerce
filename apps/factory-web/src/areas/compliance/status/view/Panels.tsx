@@ -42,6 +42,7 @@ import {
   type TileKey,
 } from '../model'
 import type { Read, StatusActions, StatusModel } from './types'
+import { sized } from '../../../../lib/size'
 
 type Props = { model: StatusModel; actions?: StatusActions | undefined }
 type T = ReturnType<typeof useT>
@@ -415,7 +416,7 @@ export function GatesPanel({ model, actions }: Props) {
     }
     const WhatCell = ({ data }: ICellRendererParams<GateEvent>) => {
       if (!data) return null
-      const parts = [data.style?.code, data.colourway, data.size].filter(Boolean).join(' · ')
+      const parts = [data.style?.code, data.colourway, sized(data.size)].filter(Boolean).join(' · ')
       return (
         <span className="fw-cs-style">
           <span>{parts || '—'}</span>
@@ -467,7 +468,7 @@ export function GatesPanel({ model, actions }: Props) {
     return [
       column('when', t('feed.col.when'), WhenCell, { flex: 0.9, minWidth: 150 }, (row) => formatDateTime(row.at, { locale })),
       column('where', t('feed.col.where'), WhereCell, { flex: 1.2, minWidth: 180 }, (row) => `${t(`gate.${row.gate}`)} · ${row.subject.number ?? ''}`),
-      column('what', t('feed.col.what'), WhatCell, { flex: 1, minWidth: 150 }, (row) => [row.style?.code, row.colourway, row.size, row.marketCode].filter(Boolean).join(' · ')),
+      column('what', t('feed.col.what'), WhatCell, { flex: 1, minWidth: 150 }, (row) => [row.style?.code, row.colourway, sized(row.size), row.marketCode].filter(Boolean).join(' · ')),
       column('reason', t('feed.col.reason'), ReasonCell, { flex: 2.2, minWidth: 260 }, (row) => `${row.requirement.code} · ${row.reason}`),
       column('state', t('feed.col.state'), StateCell, { flex: 1.6, minWidth: 230 }, (row) => t(`feed.state.${row.state}`)),
       actionsColumn<GateEvent>({ items: rowItems, menuLabel: (data) => t('feed.menu', { number: data.subject.number ?? data.requirement.code }) }),

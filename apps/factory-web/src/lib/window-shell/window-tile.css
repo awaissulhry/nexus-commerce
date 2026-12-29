@@ -22,6 +22,7 @@
 }
 .nds-modal-hl:has(.fw-wtile) > .t {
   margin-top: 0;
+  text-wrap: balance; /* a name on two lines breaks between its words, not inside the number at its end ("SO-" / "2026-0009") */
 }
 .fw-wtile {
   position: absolute;

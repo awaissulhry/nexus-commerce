@@ -11,6 +11,7 @@ import '@nexus/ui/patterns/shell/app-rail.css'
 import { Button, Kbd, ToolbarButton, TooltipPortalProvider } from '@nexus/ui/primitives'
 import { useScopedT, useT } from '../../../lib/i18n/provider'
 import { companyPrefix } from '../../../lib/session/session'
+import { useHeadRoom } from '../../../lib/head-room/head-room'
 import { useTheme } from '../../../lib/theme/use-theme'
 import { useMoneyHidden } from '../../../lib/money-privacy/use-money-hidden' // N18: the eye
 import { bellWords, type BellState } from '../../../areas/home/notifications/model'
@@ -252,6 +253,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   // The overlay sits under the top bar and beside the rail: the subheader measures them (as Commerce's Settings).
   const topBar = useRef<HTMLElement>(null)
   const body = useRef<HTMLDivElement>(null)
+  useHeadRoom(body, '.fw-office-page', '.fw-office-subheader', model.path)
   const [chrome, setChrome] = useState<WorkspaceSubheaderProps['chrome']>()
 
   const prefix = companyPrefix(model.switcher.company)
@@ -428,7 +430,9 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
         </TooltipPortalProvider>
         <div ref={setTopLines} className="fw-top-lines" />
         <main id="main-content" tabIndex={-1} className="fw-office-main fw-window-main">
-          <TopLinesContext.Provider value={topLines}>{children}</TopLinesContext.Provider>
+          <TooltipPortalProvider>
+            <TopLinesContext.Provider value={topLines}>{children}</TopLinesContext.Provider>
+          </TooltipPortalProvider>
         </main>
       </div>
     )
@@ -584,6 +588,8 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
         </Banner>
       ))}
 
+      {/* The page's own hints too, and the chat's: in the page they were cut at its edge ("…versation"), and one stayed in the air when a press moved its button. */}
+      <TooltipPortalProvider>
       <div ref={body} className="fw-office-body">
         <AppRail
           /* B-W2b-F58: the two-factor row (mfa-hint.ts) carries the rail's "needs you" dot. */
@@ -656,6 +662,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
         {/* owr-b-3: S1's ONE chat panel, after the page (the slot's stub draws nothing). */}
         <OfficeChatPanel />
       </div>
+      </TooltipPortalProvider>
 
       <BottomBar
         /* owr-b-3 (prototype ui.js:177): Today · Orders · Baskets · Shipping — each tab its own page, no More. */

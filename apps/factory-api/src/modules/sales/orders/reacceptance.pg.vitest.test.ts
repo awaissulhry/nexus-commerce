@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { ordersContactOf as pickOrdersContact } from './acceptance-state'
+import { withLoginWithoutPrices } from '../../../testing/login-without-prices'
 import { newId } from '@nexus/factory-domain/core/ids'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
@@ -187,6 +189,29 @@ describe('B-OC-001: the customer’s new yes for a revised order, asked as the w
     expect(refused.error.issues.map((issue: Json) => issue.path)).toEqual(['body/recordType'])
     expect(refused.error.message).toBe('A revised order is asked on SalesOrderAmendment.')
     expect(await admin(`SELECT 1 FROM "ApprovalRequest" WHERE kind = 'REVISED_ORDER' AND "recordType" = 'SalesOrder' AND "recordId" = $1`, [orderId()])).toEqual([])
+  })
+
+  it('who sees no prices is not mailed the page of a changed order (it shows its sums): refused by hand, passed over by itself', async () => {
+    const amended = await plainChange(owner, 'Made-up: one more jacket.')
+    const contact = (await ordersContactOf(P1))!
+    const at = { companyId: (await one<{ companyId: string }>('SELECT "companyId" FROM "SalesOrder" WHERE id = $1', [orderId()])).companyId, partyId: P1 }
+    const picked = () => h.database.withScope({ audience: 'office', tenantId: tenant, actorId: newId() }, (client) => pickOrdersContact(client, at))
+    expect((await picked())?.email).toBeTruthy()
+    const all = (await admin<{ email: string }>(`SELECT DISTINCT lower(email) AS email FROM "PartyContact" WHERE "partyId" = $1 AND status = 'ACTIVE' AND email IS NOT NULL AND 'ORDERS' = ANY(roles::text[])`, [P1])).map((row) => row.email)
+    const first = (await picked())!.email.toLowerCase()
+    await withLoginWithoutPrices(h.database, { tenantId: tenant, partyId: P1, email: first }, async () => {
+      const mails = h.ses.mails.length
+      const refused = await as(owner, 'POST', '/approvals-out', askOf(amended.amendment.id, first), 409)
+      expect(refused.error.issues[0].path).toBe('refusal/NO_PRICES')
+      expect(h.ses.mails).toHaveLength(mails)
+      expect(await admin(`SELECT 1 FROM "ApprovalRequest" WHERE "recordId" = $1`, [amended.amendment.id])).toEqual([])
+      // Another one who sees prices gets it; when there is none, the portal alone.
+      expect((await picked())?.email.toLowerCase() ?? null).toBe(all.filter((email) => email !== first).length > 0 ? expect.any(String) : null)
+      const other = `sees.prices.${newId().slice(-6)}@example.com`
+      await admin(`INSERT INTO "PartyContact" (id, "tenantId", "partyId", name, email, roles, status, language, "createdAt", "updatedAt") SELECT $1, "tenantId", "partyId", 'Made-up Reader', $2, roles, 'ACTIVE', language, now(), now() FROM "PartyContact" WHERE id = $3`, [newId(), other, contact.id])
+      expect((await picked())?.email.toLowerCase()).not.toBe(first)
+      await admin(`UPDATE "PartyContact" SET status = 'ARCHIVED' WHERE email = $1`, [other])
+    })
   })
 
   it('2 · a plain change with the tick: asked on the amendment to the ORDERS contact — mailed, the portal’s "Review and confirm", the changes read WAITING, the waiting list names it', async () => {

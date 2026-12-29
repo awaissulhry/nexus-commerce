@@ -16,6 +16,8 @@ import { gridFactsOf, labelsOf, planGrid, previewTarget, schedulesOf, sizesRecor
 import type { LinePick } from '@nexus/factory-domain/sales/configurator/rules'
 import { checkStyleOptions } from '../../product/options/check'
 import { pastedPicks, writePastedPicks } from '../quotes/copy-options'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
+import { sizeRead } from '@nexus/factory-domain/product/sizes/read'
 
 /**
  * Paste lines from a sheet (B-W2b-302; SAL-160; design quote.lines.composer "Paste lines (W2b)", quote.lines.blocks "paste a
@@ -134,11 +136,12 @@ async function planPaste(db: Reader, current: QuoteRow, version: VersionRow, row
     }
     const leftOut: LeftOut[] = []
     const cells: { size: string; quantity: number }[] = []
-    for (const [size, cell] of Object.entries(row.cells)) {
+    for (const [typed, cell] of Object.entries(row.cells)) {
+      const size = sizeRead(typed, facts.range) ?? typed
       const pieces = piecesOfCell(cell)
-      if (pieces === null) leftOut.push({ size, message: `Row ${row.row}, size ${size}: "${cell}" is not whole pieces.` })
-      else if (!facts.range.includes(size)) leftOut.push({ size, message: `Row ${row.row}: ${size} is not a size of ${style.code} (${facts.range.join(', ')}).` })
-      else if (!facts.offeredSet.has(size)) leftOut.push({ size, message: `Row ${row.row}: size ${size} is not offered in ${colourway.code}.` })
+      if (pieces === null) leftOut.push({ size, message: `Row ${row.row}, size ${sizeShown(size)}: "${cell}" is not whole pieces.` })
+      else if (!facts.range.includes(size)) leftOut.push({ size, message: `Row ${row.row}: ${sizeShown(size)} is not a size of ${style.code} (${sizeShown(facts.range.join(', '))}).` })
+      else if (!facts.offeredSet.has(size)) leftOut.push({ size, message: `Row ${row.row}: size ${sizeShown(size)} is not offered in ${colourway.code}.` })
       else cells.push({ size, quantity: pieces })
     }
 

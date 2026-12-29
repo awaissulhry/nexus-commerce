@@ -16,6 +16,8 @@ import { lineProblems, lineQuantityProblems, shipmentMachine, type ShipmentStatu
 // B-OP-040 (order page N6, lines-derived): several orders of one customer (on since B-OP-047).
 import { joinProblems, type JoinShipment } from '@nexus/factory-domain/shipping/shipments'
 import { withdrawCreditAsk } from '../../sales/credit/check'
+import { piecesOf } from '@nexus/factory-domain/shipping/holds/covers'
+import { putOnInCommand, takenOffInCommand } from '../holds/more-goods'
 import { billedOfWithoutDdt, billedWithoutDdt } from '../../invoicing/from-shipment/without-ddt'
 import { joinOrderOf, joinOrdersOf, joinShipmentFacts, orderRefsOfShipment, orderRefsOfShipments, ordersChanged, ordersOfShipment, shipmentsOfOrderWhere } from './orders-of'
 import { repairCellWords } from '@nexus/factory-domain/shipping/shipments/backorder'
@@ -43,6 +45,7 @@ import { legStateOf } from '@nexus/factory-domain/shipping/warehouse-leg/rules'
 import { newLabelsOf, newLabelView } from '../warehouse-leg/new-labels'
 import { shipToOfDelivery } from '../deliver-to'
 import { twinNamesOf } from '../twin-names'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The office's shipments (B-W1-46; LOG-001, LOG-002, LOG-039, GAP-002; A2 SCR-066, SCR-067): plan a DRAFT shipment
@@ -368,7 +371,7 @@ type CellRow = Prisma.WorkOrderSizeGetPayload<{ select: typeof CELL_SELECT }>
 /** B-W2b-275: a cell that ships names its order line (a SAMPLE cell of an internal or uncharged round names none). */
 type ShippableCell = CellRow & { readonly salesOrderLineId: string; readonly partyId: string; readonly salesOrderLine: { readonly orderId: string } }
 
-const cellLabel = (cell: CellRow): string => `${cell.workOrder.number} ${cell.colourway.code} ${cell.size}`
+const cellLabel = (cell: CellRow): string => `${cell.workOrder.number} ${cell.colourway.code} ${sizeShown(cell.size)}`
 
 /** The requested garments per cell (a cell named twice adds up), in request order. */
 function garmentsByCell(lines: readonly { readonly workOrderSizeId: string; readonly quantity: number }[]): Map<string, { quantity: number; index: number }> {
@@ -744,6 +747,7 @@ export async function addLines(caller: CommandCaller, shipmentId: string, body: 
     const before = await ordersOfShipment(tools.tx, current) // B-OP-040
     const added = await addGarments(tools, current, byCell, cells, body.override)
     tools.audit({ recordType: 'Shipment', recordId: current.id, companyId: current.companyId, siteId: current.siteId, after: { lines: added } })
+    await putOnInCommand(tools, current.id, piecesOf(added.map((line) => ({ ...cells.get(line.workOrderSizeId)!, quantity: line.quantity }))))
     changed(tools, current, current.status, 'lines')
     ordersChanged(tools, current, before, await ordersOfShipment(tools.tx, current)) // B-OP-040
     return { shipment: await shipmentDetail(tools.tx, (await readShipment(tools.tx, current.id))!) }
@@ -752,7 +756,7 @@ export async function addLines(caller: CommandCaller, shipmentId: string, body: 
 
 async function lineOf(tx: CommandTx, shipmentId: string, lineId: string) {
   const line = isUuid(lineId)
-    ? await tx.shipmentLine.findFirst({ where: { id: lineId, shipmentId }, select: { id: true, quantity: true, workOrderSizeId: true, parcelId: true, serials: { select: { id: true, serial: true } }, workOrderSize: { select: { size: true, workOrder: { select: { id: true, number: true, kind: true } }, colourway: { select: { code: true } } } } } })
+    ? await tx.shipmentLine.findFirst({ where: { id: lineId, shipmentId }, select: { id: true, quantity: true, workOrderSizeId: true, salesOrderLineId: true, size: true, parcelId: true, serials: { select: { id: true, serial: true } }, workOrderSize: { select: { size: true, workOrder: { select: { id: true, number: true, kind: true } }, colourway: { select: { code: true } } } } } })
     : null
   if (!line) throw new NotFoundError('Shipment line not found.')
   return line
@@ -766,7 +770,7 @@ export async function changeLine(caller: CommandCaller, shipmentId: string, line
     const line = await lineOf(tools.tx, current.id, lineId)
     const problems = lineQuantityProblems({ id: line.id, workOrderSizeId: line.workOrderSizeId, parcelId: line.parcelId, quantity: line.quantity, serials: line.serials.length, serialTracked: false }, body.quantity)
     if (problems.length > 0) throw new ConflictError(problems.join(' '))
-    const label = `${line.workOrderSize.workOrder.number} ${line.workOrderSize.colourway.code} ${line.workOrderSize.size}`
+    const label = `${line.workOrderSize.workOrder.number} ${line.workOrderSize.colourway.code} ${sizeShown(line.workOrderSize.size)}`
     // B-W2b-19: a repair cell's line (made before the rule) never grows; it can only come off.
     if (body.quantity > line.quantity && line.workOrderSize.workOrder.kind === 'REPAIR') throw new InvalidStateError(repairCellWords(line.workOrderSize.workOrder.number))
     let cap: ReleaseCap | null = null
@@ -781,6 +785,8 @@ export async function changeLine(caller: CommandCaller, shipmentId: string, line
       await tools.tx.shipmentLine.update({ where: { id: line.id }, data: { quantity: body.quantity, version: { increment: 1 } }, select: { id: true } })
       // Box labels (2026-12-22): in a closed box, its scans and its printed label follow.
       if (line.parcelId !== null) boxes = await settleBoxes(tools, current.id, [line.parcelId])
+      const change = piecesOf([{ salesOrderLineId: line.salesOrderLineId, size: line.size, quantity: Math.abs(body.quantity - line.quantity) }])
+      await (body.quantity > line.quantity ? putOnInCommand : takenOffInCommand)(tools, current.id, change)
     }
     if (cap) unreleasedShipped(tools, current, cap, () => line.workOrderSize.workOrder.id)
     tools.audit({ recordType: 'ShipmentLine', recordId: line.id, companyId: current.companyId, siteId: current.siteId, before: { quantity: line.quantity }, after: { quantity: body.quantity, ...(boxes?.labelsDue.length ? { boxesLabelDue: boxes.labelsDue } : {}), ...(boxes?.reopened.length ? { boxesReopened: boxes.reopened } : {}) } })
@@ -808,6 +814,7 @@ export async function removeLine(caller: CommandCaller, shipmentId: string, line
     await unpackSerialsOf(tools, current, line.serials.map((serial) => ({ ...serial, lineId: line.id })))
     await tools.tx.shipmentLine.delete({ where: { id: line.id }, select: { id: true } })
     if (line.parcelId !== null) await draftLabelsDue(tools.tx, { shipmentId: current.id, parcelIds: [line.parcelId] })
+    await takenOffInCommand(tools, current.id, piecesOf([line]))
     tools.audit({ recordType: 'ShipmentLine', recordId: line.id, companyId: current.companyId, siteId: current.siteId, before: { shipmentId: current.id, workOrderSizeId: line.workOrderSizeId, quantity: line.quantity, parcelId: line.parcelId } })
     changed(tools, current, current.status, 'lines')
     // B-OP-040: an order leaves with its last line (the first order stays the shipment's).

@@ -3,6 +3,7 @@ import { explodeExact, type ExplodeInput, type ExplodeLine, type ExplodeProblem,
 import { bomChanges, type EffectFacts } from '../../product/options/rules'
 import { decimalOf, type ItemUnits, type Uom } from '../../product/units/units'
 import type { GarmentNeed, PlanWarning } from '../explode'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * What one garment of an order line takes, for planning (B-W2b-293; follow-ups MR1:01, MR1:02; PLN-079), pure: B-W2b-223's
@@ -174,7 +175,7 @@ export function garmentNeeds(source: GarmentSource, at: { readonly orderLineId: 
 export function problemWarning(problem: ExplodeProblem, line: { readonly orderId: string; readonly orderNumber: string; readonly orderLineId: string; readonly lineSeq: number }, size: string): PlanWarning {
   return {
     code: 'SUB_ASSEMBLY',
-    message: `${line.orderNumber} line ${line.lineSeq}, size ${size}: ${problem.message} What is below it is not planned.`,
+    message: `${line.orderNumber} line ${line.lineSeq}, size ${sizeShown(size)}: ${problem.message} What is below it is not planned.`,
     orderId: line.orderId,
     orderLineId: line.orderLineId,
     size,

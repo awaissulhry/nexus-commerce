@@ -14,6 +14,7 @@ import { ScrapCard } from '../../daily/view/DailyParts'
 // ---- F-PR-06: Quality is the one scrap home; Share with the customer held on a mixed work order ----
 import { customerFactOf } from '../overview/model'
 import { scrapPageHref, shareAddress, shareHeld } from '../quality/model'
+import { sized } from '../../../../../lib/size'
 // ---- end F-PR-06
 
 const INSPECTION_TONE = { OPEN: 'info', PASSED: 'success', FAILED: 'danger', CANCELLED: 'neutral' } as const
@@ -95,7 +96,7 @@ export function QualityTab({ workOrder, model, actions }: { workOrder: WorkOrder
           align={[undefined, 'right', 'right', 'right', 'right']}
           rows={final.cells.map((cell) => ({
             id: cell.workOrderSizeId,
-            cells: [`${cell.colourwayCode} ${cell.size}`, String(cell.pieces), String(cell.labelsPrinted), String(cell.released), String(cell.releasable)],
+            cells: [`${cell.colourwayCode} ${sized(cell.size)}`, String(cell.pieces), String(cell.labelsPrinted), String(cell.released), String(cell.releasable)],
           }))}
         />
         <p className="fw-pr-hint">{t('quality.hint')}</p>

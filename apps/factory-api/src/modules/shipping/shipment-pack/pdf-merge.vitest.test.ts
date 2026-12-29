@@ -1,7 +1,7 @@
 import { deflateSync } from 'node:zlib'
 import PDFDocument from 'pdfkit'
 import { describe, expect, it } from 'vitest'
-import { mergePdfs, PdfMergeError, pdfPages } from './pdf-merge'
+import { mergePdfs, PdfMergeError, pdfPages, UNPACKED_MAX } from './pdf-merge'
 
 /** A pdfkit PDF of `pages` A4 pages, each saying its text (compressed streams, a classic cross-reference). */
 async function pdfkitFile(pages: number, text: string): Promise<Buffer> {
@@ -19,7 +19,7 @@ async function pdfkitFile(pages: number, text: string): Promise<Buffer> {
 }
 
 /** A hand-made PDF 1.5: a cross-reference STREAM with a PNG "Up" predictor, its objects inside an object stream, its MediaBox inherited. */
-function xrefStreamFile(): Buffer {
+function xrefStreamFile(padding = 0): Buffer {
   const content = 'BT /F1 12 Tf 20 20 Td (label) Tj ET'
   // Objects 1 (catalog), 2 (pages, with the inherited MediaBox), 3 (the page) and 5 (the font) live in object stream 6.
   const inside: [number, string][] = [
@@ -34,6 +34,7 @@ function xrefStreamFile(): Buffer {
     header += `${number} ${bodies.length} `
     bodies += `${text}\n`
   }
+  bodies += ' '.repeat(padding)
   const objStm = deflateSync(Buffer.from(header + bodies, 'latin1'))
   let file = '%PDF-1.5\n'
   const at: Record<number, number> = {}
@@ -92,6 +93,76 @@ describe('merging PDFs page by page (one PDF per shipment, LOG-031)', () => {
   it('reads a file whose cross-reference points nowhere by its objects', async () => {
     const broken = Buffer.from((await pdfkitFile(1, 'x')).toString('latin1').replace(/startxref\s+\d+/, 'startxref\n999999'), 'latin1')
     expect(pdfPages(broken)).toBe(1)
+  })
+
+  it('unpacks the list of objects of a file up to its limit, and says no to a longer one', () => {
+    expect(pdfPages(xrefStreamFile(1024 * 1024))).toBe(1)
+    const long = xrefStreamFile(UNPACKED_MAX + 1)
+    expect(long.length).toBeLessThan(64 * 1024)
+    expect(() => mergePdfs([long], { title: 't' })).toThrow(PdfMergeError)
+  })
+
+  describe('a file costs in proportion to its size, whatever it says of itself', () => {
+    /** The time a file may take here: far more than an honest one of this size needs, far less than a long list. */
+    const QUICK_MS = 1_500
+    const quick = <Result>(run: () => Result): Result => {
+      const from = performance.now()
+      try {
+        return run()
+      } finally {
+        expect(performance.now() - from).toBeLessThan(QUICK_MS)
+      }
+    }
+    const refused = (file: Buffer) => quick(() => expect(() => mergePdfs([file], { title: 't' })).toThrow(PdfMergeError))
+    /** Objects 1 to n as they are given, then the trailer; without a list of objects the file is read by its objects. */
+    const byObjects = (objects: readonly string[], trailer = '<< /Root 1 0 R >>') => Buffer.from(`%PDF-1.5\n${objects.map((object, index) => `${index + 1} 0 obj\n${object}\nendobj\n`).join('')}trailer\n${trailer}\n`, 'latin1')
+    const PAGE = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] >>'
+
+    /** One page, and a list of objects with lines of `widths`, saying `ranges`. */
+    function listed(widths: string, ranges: string, rows: Buffer): Buffer {
+      let file = '%PDF-1.5\n'
+      const at: number[] = []
+      for (const object of ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', PAGE]) {
+        at.push(file.length)
+        file += `${at.length} 0 obj\n${object}\nendobj\n`
+      }
+      const data = deflateSync(rows.length > 0 ? rows : Buffer.concat([Buffer.alloc(5), ...at.map((place) => Buffer.from([1, ...be32(place)]))]))
+      const start = file.length
+      file += `4 0 obj\n<< /Type /XRef /W [${widths}] /Index [${ranges}] /Size 5 /Root 1 0 R /Filter /FlateDecode /Length ${data.length} >>\nstream\n${data.toString('latin1')}\nendstream\nendobj\nstartxref\n${start}\n%%EOF\n`
+      return Buffer.from(file, 'latin1')
+    }
+
+    it('a list that says more lines than it has: the file is read by its objects instead', () => {
+      expect(pdfPages(listed('1 4 0', '0 4', Buffer.alloc(0)))).toBe(1)
+      for (const file of [listed('0 0 0', '0 2000000000', Buffer.alloc(1)), listed('0 0 0', '0 1000000 '.repeat(80), Buffer.alloc(1)), listed('1 0 0', '0 600000', Buffer.alloc(600_000, 1))]) expect(quick(() => pdfPages(file))).toBe(1)
+    })
+
+    it('a long row of digits, and a long row of spaces', () => {
+      refused(Buffer.from(`%PDF-1.5\n${'1'.repeat(400_000)}`, 'latin1'))
+      refused(Buffer.from(`%PDF-1.5\n${'1 '.repeat(200)}${' '.repeat(400_000)}x`, 'latin1'))
+    })
+
+    it('many objects whose stream ends at one place far away', () => {
+      const file = byObjects(['<< /Type /Catalog /Pages 2 0 R >>', `<< /Type /Pages /Kids [${Array.from({ length: 6_000 }, (_, index) => `${index + 3} 0 R`).join(' ')}] >>`, ...Array.from({ length: 6_000 }, () => '<< /Type /Page >>\nstream')])
+      refused(Buffer.concat([file, Buffer.alloc(200_000, 0x20), Buffer.from('endstream')]))
+    })
+
+    it('many page trees that share one long list of pages', () => {
+      const trees = 3_000
+      const shared = trees + 3
+      const kids = (from: number, count: number) => Array.from({ length: count }, (_, index) => `${from + index} 0 R`).join(' ')
+      refused(byObjects(['<< /Type /Catalog /Pages 2 0 R >>', `<< /Type /Pages /Kids [${kids(3, trees)}] >>`, ...Array.from({ length: trees }, () => `<< /Type /Pages /Kids ${shared} 0 R >>`), `[${'2 0 R '.repeat(100_000)}]`]))
+    })
+
+    it('many pages that take over one long description', () => {
+      const pages = 4_000
+      refused(byObjects(['<< /Type /Catalog /Pages 2 0 R >>', `<< /Type /Pages /Resources << /Note (${'x'.repeat(100_000)}) >> /Kids [${Array.from({ length: pages }, (_, index) => `${index + 3} 0 R`).join(' ')}] >>`, ...Array.from({ length: pages }, () => PAGE)]))
+    })
+
+    it('page trees one inside the other, deeper than can be followed', () => {
+      const deep = 60_000
+      refused(byObjects(['<< /Type /Catalog /Pages 2 0 R >>', ...Array.from({ length: deep }, (_, index) => `<< /Type /Pages /Kids [${index + 3} 0 R] >>`), PAGE]))
+    })
   })
 
   it('refuses what is not a PDF, an encrypted file and too many pages, in words', async () => {

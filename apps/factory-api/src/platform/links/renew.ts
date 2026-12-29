@@ -15,6 +15,7 @@ import { systemContext } from '../outbox/system'
 import { LINK_HEADER } from './authenticator'
 import { deliverLinkMail, LINK_MAIL_TEMPLATES, queueLinkMail } from './mail'
 import { payProblemOf } from './pay'
+import { mayReadPrices } from '../portal/tasks/price-sight'
 import { linkLiveCheck } from './records'
 import { linkCommand } from './use'
 import { admitted } from '../auth/token-gate'
@@ -108,7 +109,7 @@ export async function renewLink(email: EmailRuntime, request: FastifyRequest, he
   const renewer = await renewerOf(link.purpose, link.recordType)
   const route = renewalRoute(link.purpose, link.recordType, renewer !== null)
   if (route === 'module') return renewer!(email, request, header)
-  if (route === 'files') return renewFileLink(email, system, { ...link, purpose: link.purpose })
+  if (route === 'files') return renewFileLink(email, system, { ...link, purpose: link.purpose }, noteOf(request))
   return tellLinkMaker(system, { ...link, purpose: link.purpose }, noteOf(request))
 }
 
@@ -175,11 +176,11 @@ const normal = (value: string): string => value.trim().toLowerCase()
 const sameSet = (fileIds: readonly string[]): string => [...new Set(fileIds)].sort().join(',')
 
 /** A dead set of files renewed (factory-domain links/renew), as the tenant's system. */
-async function renewFileLink(email: EmailRuntime, system: FastifyRequest, link: DeadLink): Promise<string> {
+async function renewFileLink(email: EmailRuntime, system: FastifyRequest, link: DeadLink, note: string | null): Promise<string> {
   const auth = officeAuthOf(system.server)
   const now = auth.clock.now()
   const facts = await system.withClient(async (client) => {
-    const files = await client.linkFile.findMany({ where: { linkId: link.id }, orderBy: { position: 'asc' }, select: { fileId: true, file: { select: { status: true, originalName: true } } } })
+    const files = await client.linkFile.findMany({ where: { linkId: link.id }, orderBy: { position: 'asc' }, select: { fileId: true, file: { select: { status: true, originalName: true, priced: true } } } })
     const address = link.email ? normal(link.email) : null
     const contacts = address
       ? await client.partyContact.findMany({ where: { partyId: link.partyId, status: 'ACTIVE', ...(link.contactId ? { id: link.contactId } : {}) }, select: { id: true, email: true, language: true } })
@@ -200,7 +201,8 @@ async function renewFileLink(email: EmailRuntime, system: FastifyRequest, link: 
     for (const entry of available) payProblem ??= await payProblemOf(client, { recordType: 'StoredFile', recordId: entry.fileId })
     const party = await client.party.findUnique({ where: { id: link.partyId }, select: { language: true } })
     const company = await client.company.findUnique({ where: { id: link.companyId }, select: { legalName: true, tradeName: true, timezone: true } })
-    return { files, available, onFile, siblings, payProblem, party, company }
+    const seesNoPrices = address !== null && available.some((entry) => entry.file.priced === true) && !(await mayReadPrices(client, link, address))
+    return { files, available, onFile, siblings, payProblem, seesNoPrices, party, company }
   })
   const refusal = fileRenewalRefusal({
     purpose: link.purpose,
@@ -213,7 +215,10 @@ async function renewFileLink(email: EmailRuntime, system: FastifyRequest, link: 
     liveSibling: facts.siblings.some((row) => linkState(row, now) === 'LIVE'),
     askedRecently: facts.siblings.some((row) => row.renewalOfId === link.id && row.createdAt.getTime() > now.getTime() - LINK_RENEW_COALESCE_MS),
     payProblem: facts.payProblem,
+    seesNoPrices: facts.seesNoPrices,
   })
+  // Nothing goes by itself; who made the link hears that it was asked for, and decides.
+  if (refusal === 'SEES_NO_PRICES') return tellLinkMaker(system, link, note)
   if (refusal) return refusal
 
   const to = normal(link.email!)

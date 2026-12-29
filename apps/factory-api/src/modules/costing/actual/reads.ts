@@ -58,6 +58,7 @@ import { afterCloseOf } from './after-close'
 import { reachesWorkOrder, viaWorkOrder, workOrderWhere } from '../../production/work-orders/scope' // B-PR-05
 import { dayToSay, groupToday, onItsClock, type GroupToday } from '../../../core/today'
 import { companyZone } from '../../../core/zones'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Estimated vs actual and the cost ledger, read (B-W2a-21; FIN-026, FIN-027, FIN-033, FIN-038; design finance.costing
@@ -373,7 +374,7 @@ async function tilesOf(caller: CommandCaller, db: Reader, all: readonly Costed[]
 }
 
 const cellWords = (cell: CellFacts, day: string): string =>
-  cell.itemId === null ? `${cell.colourwayCode} ${cell.size} has no finished-goods item yet: prepare and freeze its standard (Finance › Standard vs actual).` : `${cell.colourwayCode} ${cell.size} has no frozen standard on ${day}.`
+  cell.itemId === null ? `${cell.colourwayCode} ${sizeShown(cell.size)} has no finished-goods item yet: prepare and freeze its standard (Finance › Standard vs actual).` : `${cell.colourwayCode} ${sizeShown(cell.size)} has no frozen standard on ${day}.`
 
 /**
  * GET /costing/work-orders/:workOrderId: the cost of one work order (the DetailModal and the Labour & cost tab). B-W2b-F46:

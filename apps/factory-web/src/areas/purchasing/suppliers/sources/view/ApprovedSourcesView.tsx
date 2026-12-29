@@ -149,14 +149,14 @@ function Sources({ model, actions, importAction }: { model: ApprovedSourcesModel
       if (!data) return null
       const last = data.lastPurchase
       if (!last) return <span className="fw-sources-sub">{words('last.none')}</span>
+      const lastSaid = `${formatDate(dayAt(last.orderDate), { locale: live.current.locale })}${live.current.can.cost && last.unitPrice !== undefined ? ` · ${unitPrice(last.unitPrice, last.currency, live.current.locale)} / ${words(`uom.${last.uom}`)}` : ''}`
       return (
         <span className="fw-sources-cell">
           <Link className="fw-sources-link" href={`${model.prefix}/purchasing/orders/${encodeURIComponent(last.purchaseOrderId)}`} tabIndex={-1}>
             {last.number}
           </Link>
-          <span className="fw-sources-sub">
-            {formatDate(dayAt(last.orderDate), { locale: live.current.locale })}
-            {live.current.can.cost && last.unitPrice !== undefined ? ` · ${unitPrice(last.unitPrice, last.currency, live.current.locale)} / ${words(`uom.${last.uom}`)}` : ''}
+          <span className="fw-sources-sub" title={lastSaid}>
+            {lastSaid}
           </span>
         </span>
       )

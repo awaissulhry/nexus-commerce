@@ -6,6 +6,7 @@ import { inScaleOrder, normaliseSizeCode, NOT_A_SIZE_WORDS, SIZE_CODE, SIZE_CODE
 import { customsProblems, normaliseCustoms } from './customs'
 import { TO_MEASURE_SIZE } from './to-measure'
 import { asksAgain } from './protection'
+import { sizeShown } from '../sizes/shown'
 
 /**
  * The style rules (plan A1 §2.4 B; features PRD-001, PRD-002, PRD-022, PRD-025, PRD-048, PRD-270), pure. A style
@@ -260,7 +261,7 @@ export function styleProblems(style: StyleFields, scale: ScaleSizes, kept: reado
 
   issues.push(...rangeProblems(style.sizes, scale, kept))
   if (style.baseSize !== null && !style.sizes.includes(style.baseSize)) {
-    add('baseSize', style.sizes.length === 0 ? 'Choose the range before its base size.' : `The base size is one of the range: ${style.sizes.join(', ')}.`)
+    add('baseSize', style.sizes.length === 0 ? 'Choose the range before its base size.' : `The base size is one of the range: ${sizeShown(style.sizes.join(', '))}.`)
   }
 
   issues.push(...ppeProblems(style))

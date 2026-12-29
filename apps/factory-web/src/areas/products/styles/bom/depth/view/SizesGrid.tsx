@@ -4,13 +4,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Wand2 } from 'lucide-react'
 import { Banner, EmptyState } from '@nexus/ui/components'
 import { actionsColumn, NexusGrid, SHEET_GRID_OPTIONS, type ColDef, type ColGroupDef, type GridApi, type ICellRendererParams } from '@nexus/ui/grid'
-import { sizeColumnGroup, type SizeValue } from '@nexus/ui/grid/size-columns/index'
+import { type SizeValue } from '@nexus/ui/grid/size-columns/index'
 import { CellSaveMark, useDsWords } from '../../../../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import type { BomLine, BomView } from '../../../api'
 import { sizeCells } from '../../bom-model'
 import { markKey, sizeQty, type CellMark } from '../model'
+import { sizeColumnGroup } from '../../../../../../lib/size-columns'
 
 interface SizeRow {
   id: string

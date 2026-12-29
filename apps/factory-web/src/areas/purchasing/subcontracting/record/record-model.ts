@@ -4,6 +4,7 @@ import type { LiveState } from '../../../_shared/buying/hooks'
 import type { MaterialDetail, MaterialOption } from '../../../_shared/buying/api'
 import type { BundleOption, KitDdtReason, OrderAction, OutsideOperations, ReceiveAnswer, ReceiveBody, SendKitAnswer, SendKitBody, SubcontractOrder, TransportBy, WorkshopStockRow } from '../api'
 import { plannedLines, words, type SubcontractCan, type Words } from '../model'
+import { sized } from '../../../../lib/size'
 
 /**
  * The subcontract order's record (SCR-128 "Record: Subcontract order"; design purchasing.subcontracting rec), pure: its
@@ -507,7 +508,7 @@ export function sizesOf(draft: SizesDraft): { sizes: { workOrderSizeId: string; 
 
 export function sizesHeld(draft: SizesDraft): Words | null {
   if (!draft.cells.value) return words(draft.cells.problem ? 'sizes.held.failed' : 'sizes.held.loading')
-  for (const cell of draft.cells.value) if ((draft.value[cell.colourway]?.[cell.size] ?? 0) > cell.quantity) return words('sizes.held.over', { cell: `${cell.colourway} ${cell.size}`, max: cell.quantity })
+  for (const cell of draft.cells.value) if ((draft.value[cell.colourway]?.[cell.size] ?? 0) > cell.quantity) return words('sizes.held.over', { cell: `${cell.colourway} ${sized(cell.size)}`, max: cell.quantity })
   return sizesOf(draft).pieces < 1 ? words('sizes.held.none') : null
 }
 

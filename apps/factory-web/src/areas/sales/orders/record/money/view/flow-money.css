@@ -25,7 +25,7 @@
 /* owr-s4-f9 (row 32; P rec.js:669 the row's <small>): "Check the bank, then record it." under the words. */
 .fw-flow-notice-check {
   display: block;
-  color: var(--nds-text-secondary);
+  color: var(--nds-text-2);
 }
 .fw-flow-notice-acts {
   display: flex;

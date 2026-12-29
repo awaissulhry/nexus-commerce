@@ -320,7 +320,7 @@ describe('the mail (GDPR art. 32)', () => {
 
   it('carries the link and the terms, no figure and no attachment', () => {
     const { subject, body } = payrollLinkMail(mail, 'https://example.test/l#token=abc')
-    expect(subject).toBe('Paghe settembre 2026: file per il consulente del lavoro (PAY-2026-0002)')
+    expect(subject).toBe('Il file paghe di settembre 2026')
     expect(body).toContain('https://example.test/l#token=abc')
     expect(body).toContain('10 scaricamenti')
     expect(body).toContain('Ogni scaricamento viene registrato')
@@ -339,7 +339,7 @@ describe('the mail (GDPR art. 32)', () => {
 
   it('names the version of a correction, the note of the sender and an unconfirmed layout, in either language', () => {
     const { subject, body } = payrollLinkMail({ ...mail, locale: 'en', revision: 2, message: 'Made-up note.', notConfirmed: true }, 'https://example.test/l#token=abc')
-    expect(subject).toContain('PAY-2026-0002, v2')
+    expect(subject).toContain('The payroll file of September 2026 (v2)')
     expect(body).toContain('This version (v2) replaces the one before.')
     expect(body).toContain('Made-up note.')
     expect(body).toContain('still to be confirmed')

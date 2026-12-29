@@ -22,6 +22,7 @@ import type { OverrideWarning } from '../../../../../../../lib/window-shell/over
 import { DoItAnywayWindow } from '../../../../../../../lib/window-shell/view/DoItAnywayWindow'
 import { notReleasedYet } from '../../../../../../warehouse/shipments/new/before-release'
 import { previewWarnings, recordableCap } from '../model'
+import { sized } from '../../../../../../../lib/size'
 
 /** F-OP-123 — the dialog's view model (RecordElsewhere fills it; this view fetches nothing). */
 export interface ElsewhereDialogModel {
@@ -205,7 +206,7 @@ export function ElsewhereDialog({ model, actions }: { model: ElsewhereDialogMode
                 const read = preview?.lines.find((line) => line.workOrderSizeId === cell.workOrderSizeId)
                 const quantity = form.quantities[cell.workOrderSizeId] ?? 0
                 const problems = places.byCell[cell.workOrderSizeId] ?? []
-                const label = `${cell.styleCode} · ${cell.colourwayName} · ${cell.size}`
+                const label = `${cell.styleCode} · ${cell.colourwayName} · ${sized(cell.size)}`
                 const cap = recordableCap(cell) // owr-b-68 (BLOCKS D45): released + not released yet (for who may)
                 const unreleased = notReleasedYet(cell)
                 const ends = stepperEnds(quantity, cap) // F-OP-307 (walk #18)

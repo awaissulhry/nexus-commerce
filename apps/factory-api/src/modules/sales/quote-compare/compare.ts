@@ -9,6 +9,7 @@ import type { CommandCaller } from '../../../core/command'
 import { dayOf } from '../quotes/frozen'
 import { day, decimal, grainsOf, officeContextOf, officeQuote, readLineRecords, VERSION_COLUMNS, type Reader } from '../quotes/store'
 import { companyDay } from '../../../core/zones'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Two versions of a quote compared (B-W2b-302; SAL-158; design sales.quotes quote.versions.compare "Compare two versions",
@@ -46,7 +47,7 @@ async function versionFacts(db: Reader, versionId: string): Promise<{ facts: Quo
     return own
       .map((delivery) => {
         const sizes = delivery.sizeQuantities && typeof delivery.sizeQuantities === 'object' && !Array.isArray(delivery.sizeQuantities) ? Object.entries(delivery.sizeQuantities as Record<string, unknown>).filter((entry): entry is [string, number] => typeof entry[1] === 'number') : []
-        return `${day(delivery.deliveryDate)}: ${sizes.length > 0 ? sizes.map(([size, pieces]) => `${size} ×${pieces}`).join(', ') : `×${delivery.quantity}`}`
+        return `${day(delivery.deliveryDate)}: ${sizes.length > 0 ? sizes.map(([size, pieces]) => `${sizeShown(size)} ×${pieces}`).join(', ') : `×${delivery.quantity}`}`
       })
       .join(' · ')
   }

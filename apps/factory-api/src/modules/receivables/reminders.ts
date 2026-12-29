@@ -92,6 +92,7 @@ interface ViewContext {
   readonly people: Map<string, string | null>
   readonly unplaced: ReadonlyMap<string, number>
   readonly creditDrafts: Set<string>
+  /** The customers (`key`) somebody can be written to about money. */
   readonly contacts: Set<string>
   readonly emails: Map<string, { id: string; status: string; to: string[] }>
   readonly letters: Map<string, string>
@@ -130,7 +131,7 @@ async function viewContext(db: Reader, context: RequestContext, rows: readonly R
   const unplaced = await unplacedOf(db, companyIds, partyIds)
   const creditDrafts = new Set((invoiceIds.length === 0 ? [] : await db.invoice.findMany({ where: { docType: 'TD04', status: 'DRAFT', creditOfId: { in: invoiceIds } }, select: { creditOfId: true } })).map((row) => row.creditOfId!))
   const contacts = new Set<string>()
-  for (const partyId of partyIds) if ((await invoiceContactsOf(db, partyId)).length > 0) contacts.add(partyId)
+  for (const customer of new Map(rows.map((row) => [key(row.companyId, row.partyId), { companyId: row.companyId, partyId: row.partyId }])).values()) if ((await invoiceContactsOf(db, customer)).length > 0) contacts.add(key(customer.companyId, customer.partyId))
   const mails = reminderIds.length === 0 ? [] : await db.emailOutbound.findMany({ where: { recordType: 'PaymentReminder', recordId: { in: reminderIds } }, orderBy: [{ queuedAt: 'desc' }, { id: 'desc' }], select: { id: true, recordId: true, status: true, to: true } })
   const emails = new Map<string, { id: string; status: string; to: string[] }>()
   for (const mail of mails) if (mail.recordId && !emails.has(mail.recordId)) emails.set(mail.recordId, { id: mail.id, status: mail.status, to: mail.to })
@@ -154,7 +155,7 @@ function heldOf(row: ReminderRow, view: ViewContext): HeldReason[] {
   // B-W2b-21: a deposit paid without a deposit invoice (NONE) waits to be carried onto one of its invoices.
   if (row.invoiceIds.some((id) => view.open.get(id)?.depositToCarry === true)) held.push('DEPOSIT_TO_CARRY')
   if (claimNow(knownReminderOf(row), view.open, settings?.ladder ?? []) !== row.amountDue) held.push('CHANGED')
-  if (row.action === 'EMAIL' && !view.contacts.has(row.partyId)) held.push('NO_CONTACT')
+  if (row.action === 'EMAIL' && !view.contacts.has(key(row.companyId, row.partyId))) held.push('NO_CONTACT')
   if (!mayLeave(settings?.remindersEnabled === true, row.createdById !== null)) held.push('SWITCHED_OFF')
   // B-W2b-402 (FIN-112): the stops and what the factory knows by itself (../stops/holds.ts).
   for (const id of row.invoiceIds) for (const reason of view.holds.get(id) ?? []) if (!held.includes(reason)) held.push(reason)
@@ -440,9 +441,9 @@ async function sendInCommand(tools: CommandTools, row: ReminderRow, context: Off
   let outboundId: string | null = null
   let fileId: string | null = null
   if (row.action === 'EMAIL') {
-    const contacts = await invoiceContactsOf(tx, row.partyId)
+    const contacts = await invoiceContactsOf(tx, row)
     if (contacts.length === 0) throw refused('NO_CONTACT', `${path}/NO_CONTACT`)
-    const sent = await sendEmail(tools, { record: { type: 'PaymentReminder', id: row.id }, sender: await senderOf(tx, context), to: contacts.map((contact) => contact.email), subject: row.subject, body: row.body ?? '', locale: row.language })
+    const sent = await sendEmail(tools, { record: { type: 'PaymentReminder', id: row.id }, sender: await senderOf(tx, context), to: contacts.map((contact) => contact.email), showsPrices: true, subject: row.subject, body: row.body ?? '', locale: row.language })
     outboundId = sent.outbound.id
   } else if (row.action === 'LETTER') {
     if (!input.letter) throw refused('NO_TEXT', `${path}/NO_TEXT`)

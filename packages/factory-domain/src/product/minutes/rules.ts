@@ -4,6 +4,7 @@ import { fitsDecimal } from '../../core/money'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { MINUTES_INPUT_SCALE, MINUTES_PRECISION, MINUTES_SCALE, minutesOf } from '../routing/operations'
 import { decimalOf, decimalText, roundTo } from '../units/units'
+import { sizeShown } from '../sizes/shown'
 
 /**
  * Standard minutes and their governance (B-W2b-215; features PRD-111, PRD-113, PRD-114, PRD-126; design products.operations
@@ -326,8 +327,8 @@ export function planSizeTimes(entries: readonly SizeTime[], styleSizes: readonly
   entries.forEach((entry, index) => {
     const path = `${at}/${index}`
     const size = entry.size.trim()
-    if (!styleSizes.includes(size)) issues.push({ path: `${path}/size`, message: `Size ${size} is not in the style's range (${styleSizes.join(', ')}).` })
-    else if (seen.has(size)) issues.push({ path: `${path}/size`, message: `Size ${size} is named twice.` })
+    if (!styleSizes.includes(size)) issues.push({ path: `${path}/size`, message: `Size ${sizeShown(size)} is not in the style's range (${sizeShown(styleSizes.join(', '))}).` })
+    else if (seen.has(size)) issues.push({ path: `${path}/size`, message: `Size ${sizeShown(size)} is named twice.` })
     seen.add(size)
     if (!SIGNED.test(entry.extraMinutes) || !fitsDecimal(entry.extraMinutes.replace(/^-/, ''), MINUTES_PRECISION - MINUTES_SCALE + MINUTES_INPUT_SCALE, MINUTES_INPUT_SCALE)) {
       issues.push({ path: `${path}/extraMinutes`, message: `Expected minutes (a minus for less) with at most ${MINUTES_PRECISION - MINUTES_SCALE} digits and ${MINUTES_INPUT_SCALE} decimals.` })
@@ -337,7 +338,7 @@ export function planSizeTimes(entries: readonly SizeTime[], styleSizes: readonly
     if (extra.isZero()) issues.push({ path: `${path}/extraMinutes`, message: 'Extra minutes are not 0 (leave the size out: it takes the step\'s minutes).' })
     else if (!fitsDecimal(decimalText(extra.abs()), MINUTES_PRECISION, MINUTES_SCALE)) issues.push({ path: `${path}/extraMinutes`, message: `At most ${MINUTES_PRECISION - MINUTES_SCALE} digits before the point.` })
     else if (decimalOf(stepMinutes).plus(extra).lte(0)) {
-      issues.push({ path: `${path}/extraMinutes`, message: `Size ${size} would take ${decimalText(decimalOf(stepMinutes).plus(extra))} minutes: a size takes more than 0 (the step takes ${decimalText(stepMinutes)}).` })
+      issues.push({ path: `${path}/extraMinutes`, message: `Size ${sizeShown(size)} would take ${decimalText(decimalOf(stepMinutes).plus(extra))} minutes: a size takes more than 0 (the step takes ${decimalText(stepMinutes)}).` })
     } else planned.push({ size, extraMinutes: decimalText(extra) })
   })
   if (issues.length > 0) return { ok: false, issues }

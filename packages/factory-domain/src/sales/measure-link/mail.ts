@@ -1,3 +1,4 @@
+import { formatDate } from '../../documents/format'
 import { businessDate } from '../../core/time'
 
 /**
@@ -11,15 +12,14 @@ export const MEASURE_MAIL_TEMPLATE = 'sales.measure_link'
 
 // B-W2b-F35: the last day the link still works at the company that sends it (an expiry at its midnight ends the day before), not a UTC day.
 const day = (date: Date, timeZone: string, locale: MeasureMailLocale): string => {
-  const iso = businessDate(new Date(date.getTime() - 1), timeZone)
-  return locale === 'it' ? iso.split('-').reverse().join('/') : iso
+  return formatDate(businessDate(new Date(date.getTime() - 1), timeZone), locale)
 }
 
 export function measureMail(locale: MeasureMailLocale, input: { readonly companyName: string; /** The clock of that company. */ readonly timeZone: string; readonly riderName: string; readonly garment: string; readonly expiresAt: Date; readonly photos: boolean }, url: string) {
   const until = day(input.expiresAt, input.timeZone, locale)
   if (locale === 'it') {
     return {
-      subject: `Le misure per ${input.garment} — ${input.companyName}`,
+      subject: `Le sue misure per ${input.garment}`,
       body: [
         `Buongiorno ${input.riderName},`,
         '',
@@ -32,7 +32,7 @@ export function measureMail(locale: MeasureMailLocale, input: { readonly company
     }
   }
   return {
-    subject: `Your measurements for ${input.garment} — ${input.companyName}`,
+    subject: `Your measurements for ${input.garment}`,
     body: [
       `Hello ${input.riderName},`,
       '',

@@ -6,6 +6,7 @@ import { gateRequirements } from '../../compliance/requirements/store'
 // B-W2b-283 (FU1:01): the markets the style is sold in.
 import { soldThereTargets, styleMarketCodes } from '../../product/markets/store'
 import type { Reader } from '../store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Only certified sizes are promised (B-W2b-301; PLN-179; the requirements gate of B-W2b-254; design planning.promise ›
@@ -141,7 +142,7 @@ async function gateAnswers(
   reads: Reader,
 ): Promise<Map<string, SizeCertificate>> {
   const out = new Map<string, SizeCertificate>()
-  const asked: GateTarget[] = input.asks.map((ask) => ({ key: ask.key, label: `${ask.colourwayCode} ${ask.size}`, colourwayId: ask.colourwayId, colourwayCode: ask.colourwayCode, size: ask.size, madeToMeasure: ask.madeToMeasure, measurementProfileId: ask.measurementProfileId, destination: input.destination, market: input.market, sellsThere: false }))
+  const asked: GateTarget[] = input.asks.map((ask) => ({ key: ask.key, label: `${ask.colourwayCode} ${sizeShown(ask.size)}`, colourwayId: ask.colourwayId, colourwayCode: ask.colourwayCode, size: ask.size, madeToMeasure: ask.madeToMeasure, measurementProfileId: ask.measurementProfileId, destination: input.destination, market: input.market, sellsThere: false }))
   const targets = soldThereTargets(asked, marketCodes)
   const check = await checkerFor(db, {
     style,

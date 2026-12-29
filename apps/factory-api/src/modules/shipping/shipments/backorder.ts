@@ -16,6 +16,7 @@ import { mayOn, officeContextOf } from '../access'
 import { cellCounts } from '../cells'
 // B-OP-041 (order page N6, lines-derived): an order's shipments through their lines.
 import { ordersOfShipment, shipmentsOfOrderWhere } from './orders-of'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Partial shipments and the backorder (B-W2a-48; LOG-004; SCOPE W2a rule 1; design warehouse.shipments sh-lines
@@ -320,7 +321,7 @@ export async function assertOrderCaps(tools: Pick<CommandTools, 'tx' | 'overridd
     const ordered = orderedSizes(line).find((entry) => entry.size === size)?.quantity ?? 0
     checks.push(
       ...orderCapChecks(
-        { label: `Order line ${line.seq} (${line.style.code} ${line.colourway.code}), size ${size}`, ordered, closedShort: line.closedShortQuantity !== null, closeShortReason: line.closeShortReason, onShipments: heldOf.get(at) ?? 0 },
+        { label: `Order line ${line.seq} (${line.style.code} ${line.colourway.code}), size ${sizeShown(size)}`, ordered, closedShort: line.closedShortQuantity !== null, closeShortReason: line.closeShortReason, onShipments: heldOf.get(at) ?? 0 },
         garments,
       ),
     )

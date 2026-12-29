@@ -4,7 +4,7 @@ import { APPROVAL_REFUSALS, APPROVAL_TILES, ownRequestWords, staleWords, type Ap
 import { ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { command, type CommandCaller, type CommandTools } from '../../core/command'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { activeReasonCodes } from '../reasons/service'
@@ -29,7 +29,7 @@ import {
   type Reader,
   type TaskRow,
 } from './store'
-import { requestLinesFor } from './money-words'
+import { requestLinesFor, withoutTypedChanges } from './money-words'
 import { historyLineView, taskDetailOf, taskRows, type TaskDetailView, type ViewContext } from './views'
 
 /**
@@ -153,7 +153,7 @@ async function detail(db: Reader, context: OfficeContext, taskId: string): Promi
   const history = (await historyOf(db, historySourceOf(task.recordType) ?? { recordType: task.recordType, place: async () => null, may: () => false }, task.recordId)).filter((line) => line.taskId === task.id)
   const read = await requestLinesFor(db, context, view.roles, task, history)
   const held = read.held.has(task.id)
-  return taskDetailOf(db, held ? { ...task, rejectReason: null, comment: null } : task, view, read.lines)
+  return taskDetailOf(db, held ? { ...task, rejectReason: null, comment: null, preview: withoutTypedChanges(task.preview) } : task, view, read.lines)
 }
 
 /** GET /approvals/tasks/:id: one request as the review popup reads it. */
@@ -193,6 +193,12 @@ async function preflight(caller: CommandCaller, context: OfficeContext, taskId: 
 
 type Outcome = { readonly outcome: 'APPROVED' | 'REJECTED' | 'WITHDRAWN' } | { readonly outcome: 'STALE'; readonly words: string } | { readonly outcome: 'GONE' }
 
+/** What the kind's own commands take before the request (its kind and its subject never change). */
+async function holdFirst(tx: CommandTx, taskId: string): Promise<void> {
+  const task = await tx.approvalTask.findUnique({ where: { id: taskId }, select: { kind: true, recordId: true } })
+  await (task ? kindOf(task.kind) : null)?.holdFirst?.(tx, task!.recordId)
+}
+
 /**
  * POST /approvals/tasks/:id/approve (PLT-093, PLT-105): the yes, by the request's approver who did not ask it. The subject
  * is re-read and its fingerprint compared first: changed → the request is STALE (committed) and the answer is 409 "It
@@ -203,7 +209,7 @@ export async function approveTask(caller: CommandCaller, taskId: string, body: {
   const context = officeOf(caller)
   await preflight(caller, context, taskId)
   const { result } = await guarded(() =>
-    command(caller, { name: 'approvals.decide', idempotencyKey, input: { ...body, decision: 'APPROVE' }, record: { type: 'ApprovalTask', id: taskId, expectedVersion: body.version } }, async (tools): Promise<Outcome> => {
+    command(caller, { name: 'approvals.decide', idempotencyKey, input: { ...body, decision: 'APPROVE' }, record: { type: 'ApprovalTask', id: taskId, expectedVersion: body.version, holdFirst: (tx) => holdFirst(tx, taskId) } }, async (tools): Promise<Outcome> => {
       const task = await decidable(tools, context, taskId)
       const kind = kindOf(task.kind)
       if (!kind || kind.recordType !== task.recordType) throw new DomainError('conflict', APPROVAL_REFUSALS.NO_KIND, [{ path: 'refusal/NO_KIND', message: APPROVAL_REFUSALS.NO_KIND }])

@@ -10,6 +10,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { CheckList, dash, Facts, NoAccess, QualityMessages, Section } from '../../_shared/parts'
 import type { Evidence } from '../api'
 import { chainOf, scansByOperation, verdictOf, type EvidenceModel, type LinkId } from '../model'
+import { sized } from '../../../../lib/size'
 
 /**
  * The evidence trail (design compliance.techfiles#evidence-trail; Owner answer Q2 (a): read only in W1 — the PDF pack and
@@ -77,7 +78,7 @@ function Chain({ evidence, prefix }: { evidence: Evidence; prefix: string }) {
   const wanted = new Set(subject.cells.map((cell) => cell.workOrderSizeId))
   const cellName = (id: string) => {
     const cell = subject.cells.find((entry) => entry.workOrderSizeId === id)
-    return cell ? `${cell.colourwayCode} ${cell.size}` : '—'
+    return cell ? `${cell.colourwayCode} ${sized(cell.size)}` : '—'
   }
   return (
     <>
@@ -88,7 +89,7 @@ function Chain({ evidence, prefix }: { evidence: Evidence; prefix: string }) {
           {subject.batchNumber ? ` · ${t('evidence.batch', { batch: subject.batchNumber })}` : ''}
           {subject.serial ? ` · ${t('evidence.serial', { serial: subject.serial.serial, status: t(`serialStatus.${subject.serial.status}`) })}` : ''}
           {' · '}
-          {subject.cells.map((cell) => `${cell.colourwayCode} ${cell.size} (${cell.pieces})`).join(', ')}
+          {subject.cells.map((cell) => `${cell.colourwayCode} ${sized(cell.size)} (${cell.pieces})`).join(', ')}
         </span>
       </Banner>
       <Section id="chain" title={t('evidence.chain')} sub={t('evidence.chainSub')}>

@@ -1,4 +1,5 @@
 import type { Words } from '../change-requests/rules'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * s2-lines-tabs (session 2 PR 3, the lead's decision of 2026-12-17): a size of the scale that the product does not have in this colour (not in
@@ -61,15 +62,15 @@ export function withCustomSizes<Row extends CustomSizeRow>(rows: readonly Row[],
     out.set(size, { ...(seen ?? row), size, quantity: (seen?.quantity ?? 0) + row.quantity })
   }
   const asked = rows.filter((row) => row.quantity > 0)
-  return { sizes: [...out.values()], words: (asked.length === 1 && !more ? asked[0]!.size : asked.map((row) => `${row.size} × ${row.quantity}`).join(', ')).slice(0, SIZE_WORDS_MAX) }
+  return { sizes: [...out.values()], words: (asked.length === 1 && !more ? asked[0]!.size : asked.map((row) => `${sizeShown(row.size)} × ${row.quantity}`).join(', ')).slice(0, SIZE_WORDS_MAX) }
 }
 
 // ---- the warning ------------------------------------------------------------------------------------------------------------------
 
 /** What going on does, said first. One sentence for a size outside the range and for one with no SKU: for this person it is the same. */
 export function sizeOnLineOnlyWords(code: string, made: readonly SizeMadeAs[]): Words {
-  const asked = made.map((entry) => entry.asked).join(', ')
-  const pairs = (as: string): string => made.map((entry) => `${entry.asked} ${as} ${entry.madeAs}`).join(', ')
+  const asked = sizeShown(made.map((entry) => entry.asked).join(', '))
+  const pairs = (as: string): string => sizeShown(made.map((entry) => `${entry.asked} ${as} ${entry.madeAs}`).join(', '))
   return made.length === 1
     ? {
         it: `${code} non ha la taglia ${asked} in questo colore. Andando avanti resta solo su questa riga, come taglia speciale (${pairs('si fa come')}, e la riga tiene la taglia chiesta). Le taglie del prodotto non cambiano.`,

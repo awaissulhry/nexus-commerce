@@ -95,6 +95,8 @@ function TeamsContainer() {
 
   const load = useCallback(() => {
     if (mustChoose) return
+    // Nobody is asked without a site: the API reads one site's board.
+    if (siteId === null) return setBoard({ value: null, problem: 'noSiteYours' })
     const id = ++readId.current
     setBoard((current) => ({ value: current.value, problem: null }))
     getTeamsBoard(api, siteId, undefined, f)
@@ -125,6 +127,7 @@ function TeamsContainer() {
   // ---- Lend a person (today's loans API; owb-ss-lm3e: one hook with the person profile's "Lend…") ----
   const people = useMemo(() => peopleByTeamOf(teams), [teams])
   const lend = useLendWindow(api, {
+    siteId,
     board: board.value,
     teams,
     locale,

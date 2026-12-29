@@ -54,6 +54,8 @@
         "toConfirm_other": "{count} codici IVA aspettano il commercialista"
       },
       "taxOffice": {
+        "several": "c’è più di un collegamento: nessuna fattura elettronica parte",
+        "paused": "il collegamento è in pausa: nessuna fattura elettronica parte",
         "accountant": "le manda il commercialista",
         "linked": "le fatture elettroniche partono da sole",
         "practice": "prova: nulla esce dall’app",

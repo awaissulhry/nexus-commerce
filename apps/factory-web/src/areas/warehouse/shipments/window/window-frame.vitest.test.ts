@@ -326,7 +326,7 @@ describe('owr-s3-17 — how it travels, the holds, the leg to our warehouse: a f
 
   it('the container\'s "No carrier yet" would not be drawn beside it: the note is the model\'s, and the model holds none when the read failed', () => {
     expect(caseOf('travel-failed').noCarrier).toBeNull()
-    expect(readFileSync(new URL('./ShipmentWindow.tsx', import.meta.url), 'utf8')).toContain('noCarrier: reads?.travelFailed ? null : noCarrierOf(phase, carrier, rights),')
+    expect(readFileSync(new URL('./ShipmentWindow.tsx', import.meta.url), 'utf8')).toContain('noCarrier: reads?.travelFailed || held ? null : noCarrierOf(phase, carrier, rights),')
   })
 
   it('THE HOLDS failed: the words, the reason and Try again stand over the hold row — never "On hold." and never a silent "not on hold"', () => {

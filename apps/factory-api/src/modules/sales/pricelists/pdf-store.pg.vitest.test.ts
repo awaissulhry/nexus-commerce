@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import type { Redis } from 'ioredis'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { withLoginWithoutPrices } from '../../../testing/login-without-prices'
 import type { FactoryDatabase } from '@nexus/factory-db'
 import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
@@ -141,13 +142,20 @@ describe('the price list PDF kept for mail (XF6:01)', () => {
     expect(await admin(`SELECT version FROM "GeneratedDocument" WHERE "recordId" = $1 AND kind = 'PRICE_LIST' ORDER BY version`, [draftId])).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }])
   })
 
+  it('a price list goes to nobody who sees no prices; an address that is no contact is said as it was given', async () => {
+    await withLoginWithoutPrices(h.database, { tenantId: T, partyId: p1, email: 'buyer.list@example.com' }, async () => {
+      const refused = await no('owner', 'POST', `${pdfUrl()}/send`, { partyId: p1, to: ['buyer.list@example.com'], language: 'it' }, 409)
+      expect(refused.issues).toEqual([{ path: 'refusal/NO_PRICES', message: 'buyer.list@example.com' }])
+    })
+  })
+
   it("the mail to a customer attaches a copy of that same file, on the customer's thread (the FAKE mail account)", async () => {
     const sent = await ok('owner', 'POST', `${pdfUrl()}/send`, { partyId: p1, to: ['buyer.list@example.com'], language: 'it' }, 201)
     expect(sent).toMatchObject({ version: 3, made: false })
     const kept = await one<{ fileId: string }>(`SELECT "fileId" FROM "GeneratedDocument" WHERE "recordId" = $1 AND kind = 'PRICE_LIST' AND version = 3`, [draftId])
     expect(sent.fileId).toBe(kept.fileId)
     const outbound = await one<Json>(`SELECT o.subject, o."recordType", o."recordId", o."to", m."attachmentFileIds" AS attachments FROM "EmailOutbound" o JOIN "Message" m ON m.id = o."messageId" WHERE o.id = $1`, [sent.outboundId])
-    expect(outbound).toMatchObject({ recordType: 'Party', recordId: p1, to: ['buyer.list@example.com'], subject: 'Listino prezzi SEED-PL-P1 - Seed Customer One list' })
+    expect(outbound).toMatchObject({ recordType: 'Party', recordId: p1, to: ['buyer.list@example.com'], subject: 'Listino prezzi SEED-PL-P1' })
     expect(outbound.attachments).toEqual([sent.copyId])
     // The copy is the kept file's bytes on the customer: its source named, the same SHA-256, shared with that customer.
     const copy = await one<Json>(`SELECT c."recordType", c."recordId", c."partyId", c."sourceFileId", c.sha256 = s.sha256 AS same FROM "StoredFile" c JOIN "StoredFile" s ON s.id = c."sourceFileId" WHERE c.id = $1`, [sent.copyId])

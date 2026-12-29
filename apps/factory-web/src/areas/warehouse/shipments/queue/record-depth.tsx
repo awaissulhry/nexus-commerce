@@ -2,6 +2,8 @@
 
 import { useMemo, useState, type ReactNode } from 'react'
 import { waitsForCreditOnly } from '@nexus/factory-domain/shipping/holds/holds'
+import { creditHoldOf } from '../holds/model'
+import { useCreditYes } from '../holds/use-credit-yes'
 import { useT } from '../../../../lib/i18n/provider'
 import { useOfficeSession } from '../../../../lib/session/context'
 import { ReprintCard, useOwnTransport } from '../booking/CarrierDepth'
@@ -93,6 +95,11 @@ export function useRecordDepth(input: RecordDepthInput): ShipmentDepthSlots {
   const id = shipment?.id ?? ''
   const version = shipment?.version ?? 0
   const holds = useShipmentHolds(id, version, can, input.onReload)
+  // "Yes, let it go" / "Ask for a yes" on the app's own hold for credit.
+  const credit = useCreditYes(shipment ? { id: shipment.id, number: shipment.number } : null, creditHoldOf(holds.holds), can.manage, () => {
+    holds.actions.onRetry?.()
+    input.onReload()
+  })
   const transport = useOwnTransport(id, version, can, input.onReload)
   const [splitOpen, setSplitOpen] = useState(false)
   // F-OS-203: the shared window open from the ⋯ (Move / Merge, travels without a DDT, receive the garments back).
@@ -116,7 +123,7 @@ export function useRecordDepth(input: RecordDepthInput): ShipmentDepthSlots {
     banner: <HoldBanner holds={holds.holds} holdsHref={input.tab === 'lines' ? null : `${recordHref}?tab=lines`} />,
     stepHeld: held ? t('holds.stepHeld', { reasons }) : null,
     waitsForCredit: holds.holds !== null && waitsForCreditOnly(inForce(holds.holds)),
-    holds: <HoldsPanelView model={holds.model} actions={holds.actions} />,
+    holds: <HoldsPanelView model={{ ...holds.model, credit: credit.state }} actions={{ ...holds.actions, credit: credit.actions }} />,
     held,
     noLabels: transport.arrangement === 'MANUAL_CARRIER',
     cartons: (
@@ -177,6 +184,7 @@ export function useRecordDepth(input: RecordDepthInput): ShipmentDepthSlots {
     dialogs: (
       <>
         <HoldsDialogsView model={holds.model} actions={holds.actions} />
+        {credit.windows}
         {splitOpen && <Split shipmentId={shipment.id} prefix={input.prefix} onClose={() => setSplitOpen(false)} onDone={input.onReload} partyId={shipment.partyId} shipToAddressId={shipment.shipToAddressId ?? null} /* F-OS-302 */ />}
         {/* F-OS-203 (L6): the shared windows; done, the record reads itself again. */}
         {door && door.kind !== 'door' && (
