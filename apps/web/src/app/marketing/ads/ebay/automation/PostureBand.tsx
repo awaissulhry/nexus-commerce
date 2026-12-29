@@ -33,7 +33,7 @@ const MODE_HELP: Record<string, string> = {
 }
 
 const WORD: Record<string, string> = { OFF: 'Off', SUGGEST: 'Ask me', AUTO: 'Auto' }
-const SITES = ['EBAY_IT', 'EBAY_DE', 'EBAY_FR', 'EBAY_ES', 'EBAY_GB']
+export const SITES = ['EBAY_IT', 'EBAY_DE', 'EBAY_FR', 'EBAY_ES', 'EBAY_GB']
 export function PostureBand({ state, busy, act, raise }: {
   state: StatePayload | null
   /** "Raise the limit" was pressed for this market: its box is picked and waits for a number. */
@@ -43,7 +43,11 @@ export function PostureBand({ state, busy, act, raise }: {
 }) {
   const [site, pickSite] = useState('EBAY_IT'), [typed, setTyped] = useState<string | null>(null), setSite = (m: string) => { pickSite(m); setTyped(null) }
   const box = useRef<HTMLInputElement>(null)
-  useEffect(() => { if (!raise) return; pickSite(raise.market); setTyped(null); box.current?.focus(); box.current?.select() }, [raise])
+  useEffect(() => { if (!raise) return; pickSite(raise.market); setTyped(null) }, [raise])
+  // Only when the box shows the limit of that market: a number that changes after it was selected is not selected any more, and what a
+  // person types is then put behind it (70 and 90 made 7090).
+  const went = useRef<unknown>(null)
+  useEffect(() => { if (!raise || went.current === raise || site !== raise.market || typed !== null) return; went.current = raise; box.current?.focus(); box.current?.select() }, [raise, site, typed])
   const cap = (m: string) => { const c = state?.ceilings.find((x) => x.marketplace === m)?.capCents; return c == null ? '' : String(Math.round(c / 100)) }
   // Down goes at once. Up lets rules do more on all of eBay: that is looked at and ticked first.
   const [up, setUp] = useState<Higher | null>(null)

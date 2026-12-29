@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import '../ebay.css'
 import { postEbayAds, getEbayAds, useWriteMode, SandboxBanner } from '../_lib'
-import { PostureBand, type StatePayload } from './PostureBand'
+import { PostureBand, SITES, type StatePayload } from './PostureBand'
 import { RulesTab } from './tabs/RulesTab'
 import { DriftTab } from './tabs/DriftTab'
 import { Button } from '@/design-system/primitives'
@@ -19,8 +19,7 @@ import { RefreshCw } from 'lucide-react'
 import { StepUp, type Higher } from '../../rules-automation/_rules/StepUp'
 import { ebayWrite, haltNow, startEbay } from './_lib/press'
 import { haltWords } from './_lib/rules'
-import { ebayMarket } from '../../_shared/ebayMarket'
-import { heldMarkets, heldOf, heldSays, heldTitle } from '../../_shared/ebayMonth'
+import { heldMarkets, heldOf, heldSays, heldTitle, raiseMarket } from '../../_shared/ebayMonth'
 import { CLEARLY_UNDER, limitRose, roseWords } from '@nexus/shared/ads-ebay-stop'
 
 const TABS = [
@@ -70,8 +69,8 @@ export function EbayAutomationHub() {
 
   const held = heldOf(state?.ceilings), names = heldMarkets(state?.ceilings), [raise, setRaise] = useState<{ market: string; n: number } | null>(null), isNew = held.some((c) => c.mtdCents != null && c.capCents != null && limitRose({ mtdCents: c.mtdCents, newCents: c.newCents, capCents: c.capCents }))
   // Another page sent the person here to raise a limit: the pointer goes into that box, once the limits are read (the box is full then).
-  const wants = sp.get('raise'), wanted = held.find((c) => ebayMarket(c.marketplace) === ebayMarket(wants ?? '')) ?? held[0], went = useRef<string | null>(null)
-  useEffect(() => { if (!wants || !wanted || went.current === wants) return; went.current = wants; setRaise({ market: wanted.marketplace, n: 1 }) }, [wants, wanted])
+  const wants = sp.get('raise'), wanted = state ? raiseMarket(wants, held, SITES) : undefined, went = useRef<string | null>(null)
+  useEffect(() => { if (!wants || !wanted || went.current === wants) return; went.current = wants; setRaise({ market: wanted, n: 1 }) }, [wants, wanted])
   return (
     <AdsPage title="eBay rules" subtitle="A rule asks you, or works alone inside your limits. You see each change, and you can take it back." actions={<Button size="sm" onClick={() => void act(() => postEbayAds('/automation/evaluate', {}), 'The rules looked.')} title="Every rule that is on looks now. One on Auto may change your ads"><RefreshCw size={13} aria-hidden /> Look now</Button>}>
     <div className="h10-rules-page eb-root">
