@@ -335,8 +335,22 @@
   }
 }
 
-/* On a tablet the buttons of a delivery stand under each other: in one line they ran out of the card, and the names had no room. */
+/* On a tablet the buttons of a row stand under each other, and what stands under a number wraps: in one line they ran out of the card, and the
+   names had no room. */
 @media (min-width: 720px) and (max-width: 1100px) {
+  .fw-sn-rows.fw-sn-rows :is(th, td) {
+    padding-inline: var(--nds-space-8);
+  }
+  .fw-sn-rows .fw-bn-num .fw-bn-hint {
+    white-space: normal;
+  }
+  .fw-sn-rows .fw-bn-end .nds-btn.sm:not(.icon) {
+    height: auto;
+    min-height: 28px;
+    padding-block: var(--nds-space-4);
+    white-space: normal;
+    text-align: start;
+  }
   .fw-sn-rows .fw-bn-end {
     white-space: normal;
   }

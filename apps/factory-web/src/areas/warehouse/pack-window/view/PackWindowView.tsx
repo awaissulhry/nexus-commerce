@@ -57,6 +57,8 @@ export function PackWindowView({ model, actions }: { readonly model: PackWindowM
   const title = target.kind === 'shipment' ? t('title.shipment', { name: target.name ?? facts?.shipment?.number ?? '' }) : target.orders.length > 1 ? t('title.orders', { count: target.orders.length, customer: facts?.customer.name ?? '' }) : t('title.order', { number: target.orders[0]?.number ?? '' })
   const subtitle = facts ? [facts.customer.name, target.kind === 'orders' && target.orders.length > 1 ? target.orders.map((order) => order.number).join(', ') : null, t('pieces', { count: pieces })].filter(Boolean).join(' · ') : undefined
   const makes = facts?.note.state === 'OFFICE' ? 'act.pack' : facts && draft && leavesWith(facts, draft) ? 'act.leaves' : facts?.note.state === 'NOT_NEEDED' ? 'act.label' : 'act.both'
+  // Nothing to read again and nothing to press here: the pieces are gone from this list.
+  const taken = model.problem?.key === 'problem.TAKEN'
   return (
     <WindowShell
       open
@@ -66,18 +68,18 @@ export function PackWindowView({ model, actions }: { readonly model: PackWindowM
       title={title}
       subtitle={subtitle}
       closeHeld={model.busy ? t('held.busy') : null}
-      act={{ words: t(makes), onAct: actions.onPack, held: !facts || !draft ? t('held.reading') : model.held ? t(model.held.key, model.held.params) : null, busy: model.busy, icon: <Printer size={14} aria-hidden /> }}
+      act={{ words: t(makes), onAct: actions.onPack, held: taken ? t('problem.TAKEN') : !facts || !draft ? t('held.reading') : model.held ? t(model.held.key, model.held.params) : null, busy: model.busy, icon: <Printer size={14} aria-hidden /> }}
       more={facts && facts.note.state === 'MADE' ? <span className="fw-pww-foot">{t('foot.number')}</span> : facts?.note.state === 'OFFICE' ? <span className="fw-pww-foot">{t('foot.office')}</span> : undefined}
       beside={
         target.kind === 'orders' && actions.onDraftOnly ? (
-          <Button size="sm" heldReason={model.busy ? t('held.busy') : null} onClick={actions.onDraftOnly}>
+          <Button size="sm" heldReason={taken ? t('problem.TAKEN') : model.busy ? t('held.busy') : null} onClick={actions.onDraftOnly}>
             {t('act.draft')}
           </Button>
         ) : undefined
       }
     >
       <div className="fw-pww">
-        {model.readFailed ? <Banner tone="danger" title={t('readFailed')} action={<Button size="sm" onClick={actions.onRetry}>{t('retry')}</Button>} /> : null}
+        {model.readFailed && !taken ? <Banner tone="danger" title={t('readFailed')} action={<Button size="sm" onClick={actions.onRetry}>{t('retry')}</Button>} /> : null}
         {!facts && !model.readFailed ? <PartReading rows={4} /> : null}
         {model.other ? (
           <Banner tone="warning" title={model.other.name ? t('other.named', { name: model.other.name }) : t('other.somebody')} action={<Button size="sm" onClick={actions.onTakeOver}><Hand size={14} aria-hidden /> {t('other.take')}</Button>}>
@@ -86,7 +88,7 @@ export function PackWindowView({ model, actions }: { readonly model: PackWindowM
         ) : null}
         {facts?.hold ? <Banner tone="danger" title={t('hold')} /> : null}
         {facts && draft ? <Parts {...{ model, actions, facts, draft }} /> : null}
-        {model.problem ? <Banner tone="danger" title={t(model.problem.key)}>{model.problem.detail}</Banner> : null}
+        {model.problem ? <Banner tone={taken ? 'warning' : 'danger'} title={t(model.problem.key)}>{taken ? t('problem.takenHow') : model.problem.detail}</Banner> : null}
       </div>
     </WindowShell>
   )

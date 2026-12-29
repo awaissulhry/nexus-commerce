@@ -147,6 +147,7 @@ describe('what the server says no to', () => {
     expect(packProblem(refusal('refusal/PACKED_BY_OTHER'))).toEqual({ key: 'problem.PACKED_BY_OTHER', detail: null, reload: false })
     expect(packProblem(refusal('refusal/NOT_IN_A_BOX', '2 pieces are in no box yet.'))).toMatchObject({ detail: '2 pieces are in no box yet.' })
     expect(packProblem(refusal('version')).reload).toBe(true)
+    expect(packProblem(refusal('override/SHIP_UNRELEASED', 'Only released garments ship: …'))).toEqual({ key: 'problem.TAKEN', detail: null, reload: false })
     expect(packProblem(new Error('offline')).key).toBe('problem.lost')
   })
 })
@@ -169,6 +170,15 @@ describe('the window, drawn', () => {
     for (const words of ['Prepara Package 3', 'Peso', 'Il nostro autista', 'Fai documento ed etichetta']) expect(it, words).toContain(words)
     // No key shows as words.
     expect(en + it).not.toMatch(/\b(boxes|who|where|held|act|foot)\.[a-zA-Z]+/)
+  })
+  it('pieces that somebody else took meanwhile: one sentence with the way out, and nothing to read again', () => {
+    const taken = { facts: null, draft: null, readFailed: true, problem: { key: 'problem.TAKEN', detail: null, reload: false } }
+    for (const [locale, title, how] of [['en', 'not free any more', 'Close this window'], ['it', 'non sono più liberi', 'Chiudi questa finestra']] as const) {
+      const html = draw(taken, locale)
+      expect(html).toContain(title)
+      expect(html).toContain(how)
+      expect(html).not.toMatch(/could not be read|Non è stato possibile/)
+    }
   })
   it('says who packs it now, with the way to take it over', () => {
     expect(draw({ other: { name: 'Pia Packer' } })).toContain('Pia Packer packs it now')

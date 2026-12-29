@@ -118,6 +118,11 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     [api, locale, target],
   )
   useEffect(() => void read('TOGETHER', null, null), [read])
+  // The pieces are gone: the list behind the window is read again at once, so what the window says of it is true.
+  const listAgain = useRef(onDone)
+  listAgain.current = onDone
+  const taken = problem?.key === 'problem.TAKEN'
+  useEffect(() => void (taken && listAgain.current?.()), [taken])
   const whoPacks = () => {
     if (shipmentId) readPack(api, shipmentId).then((next) => setOther(next.packer && !next.packer.mine ? { name: next.packer.name } : null), () => undefined)
   }

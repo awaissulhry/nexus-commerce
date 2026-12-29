@@ -65,7 +65,7 @@ export function HistoryView({ model, say, onAction }: { readonly model: HistoryM
         ) : acts.length === 0 ? (
           <EmptyState icon={<History size={24} aria-hidden />} title={t(model.q === '' && model.show === 'all' ? 'history.nothing' : 'noMatch')} />
         ) : (
-          <table className="fw-bn-table fw-bn-rows">
+          <table className="fw-bn-table fw-bn-rows fw-sn-rows">
             <thead>
               <tr>
                 <th scope="col">{t('history.what')}</th>

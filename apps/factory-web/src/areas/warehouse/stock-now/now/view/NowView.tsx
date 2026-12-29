@@ -143,7 +143,7 @@ export function NowView({ model, say, onAction }: { readonly model: NowModel; re
                 {list.beyond.length > 0 ? <BeyondRows rows={list.beyond} prefix={model.prefix} say={say} /> : null}
                 {groups.length === 0 && list.beyond.length === 0 ? <EmptyState title={t(model.show === 'missing' && model.q === '' ? 'now.nothingMissing' : model.show === 'hold' && model.q === '' ? 'now.nothingHeld' : 'noMatch')} /> : null}
                 {groups.length > 0 ? (
-                  <table className="fw-bn-table fw-bn-rows">
+                  <table className="fw-bn-table fw-bn-rows fw-sn-rows">
                     <thead>
                       <tr>
                         <th scope="col">{t('col.what')}</th>
@@ -319,7 +319,7 @@ function BeyondRows({ rows, prefix, say }: { readonly rows: readonly Beyond[]; r
     return { icon: Package, tone: 'blue', name: t('now.beyond.box', { number: row.number, count: row.boxes }), under: [row.customer, row.orderNumber ? t('deliveries.order', { number: row.orderNumber }) : null].filter(Boolean).join(' · '), where: t(`now.beyond.status.${row.status}`), whereUnder: [row.carrier, row.left ? t('now.beyond.left', { when: say.when(row.left) }) : null].filter(Boolean).join(' · '), href: `${prefix}/warehouse/shipments/${row.id}`, words: t('now.beyond.openBox') }
   }
   return (
-    <table className="fw-bn-table fw-bn-rows">
+    <table className="fw-bn-table fw-bn-rows fw-sn-rows">
       <tbody>
         <tr className="fw-bn-group">
           <th scope="rowgroup" colSpan={3}>
