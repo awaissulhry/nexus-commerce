@@ -74,7 +74,7 @@ export async function startPlaces(caller: CommandCaller, siteId: string, idempot
     if (!open) throw new InvalidStateError(`Site ${site.code} is no plant or warehouse in use: it takes no places.`)
     const made = await usualPlacesMade(tools, site)
     if (made.length === 0) tools.audit({ recordType: 'Site', recordId: site.id, companyId: site.companyId, siteId: site.id, after: { unchanged: true } })
-    return { made }
+    return { made: [...made] }
   })
   return result
 }
