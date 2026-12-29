@@ -18,7 +18,8 @@
 }
 
 /* ── the station, the plan's number and the as-of time ───────────────────────────────────────────────────────────── */
-.fw-mywork-status {
+.fw-mywork-status,
+.fw-mywork-status.fw-floor-muted {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -51,7 +52,7 @@
 .fw-mywork-foryou .nds-floor-tiles {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.fw-mywork-foryou .nds-floor-tile {
+.fw-mywork-foryou .nds-floor-tiles .nds-floor-tile {
   grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-areas: 'icon label count';
   grid-template-rows: auto;

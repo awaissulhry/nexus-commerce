@@ -63,6 +63,12 @@ export interface DeviceHurt {
 
 const BEAT_MS = 15_000
 
+/** The state as it is `gone` milliseconds after it was read: its minutes go on, also when the network does not. */
+export function agedState(state: DeviceHurtState, gone: number): DeviceHurtState {
+  const minutes = Math.floor(gone / 60_000)
+  return minutes < 1 ? state : { ...state, calls: state.calls.map((call) => ({ ...call, minutes: call.minutes + minutes, comers: call.comers.map((comer) => ({ ...comer, minutes: comer.minutes + minutes })) })) }
+}
+
 /**
  * Does a press make a new call? "Call again" only rings the open one anew, so nobody has to wait after it. An old call never answers a press of
  * now (factory-domain calls/ring), and here only its minutes are known: one that may be old counts as if the press made a new one.
@@ -72,7 +78,9 @@ export const makesCall = (another: boolean, open: readonly { readonly minutes: n
 /** The red button where nobody is signed in: the enrolled device calls by itself, and reads how its call stands while it is open. */
 export function useDeviceHurt(input: { readonly api: ApiClient; readonly queue: FloorQueue; readonly snapshot: QueueSnapshot; readonly active: boolean; readonly online: boolean }): DeviceHurt {
   const { api, queue, snapshot, active, online } = input
-  const [state, setState] = useState<DeviceHurtState | null>(null)
+  const [seen, setSeen] = useState<{ readonly state: DeviceHurtState; readonly at: number } | null>(null)
+  const [, setBeats] = useState(0)
+  const state = seen && agedState(seen.state, Date.now() - seen.at)
   const [failed, setFailed] = useState(false)
   const [telling, setTelling] = useState<DeviceHurt['telling']>(null)
   const [sentAt, setSentAt] = useState<number | null>(null)
@@ -83,7 +91,7 @@ export function useDeviceHurt(input: { readonly api: ApiClient; readonly queue: 
   }, [sentAt])
   const read = useCallback(async () => {
     const answer = await floorRead(api, '/production/calls/device/hurt', { schema: deviceHurt })
-    if (answer.ok) setState(answer.value)
+    if (answer.ok) setSeen({ state: answer.value, at: Date.now() })
   }, [api])
   useEffect(() => {
     if (active && online) void read()
@@ -93,8 +101,11 @@ export function useDeviceHurt(input: { readonly api: ApiClient; readonly queue: 
   const waits = waiting[0] ?? null
   const open = (state?.calls.length ?? 0) > 0
   useEffect(() => {
-    if (!active || !online || !open) return
-    const beat = window.setInterval(() => (document.visibilityState === 'visible' ? void read() : undefined), BEAT_MS)
+    if (!active || !open) return
+    const beat = window.setInterval(() => {
+      setBeats((count) => count + 1)
+      if (online && document.visibilityState === 'visible') void read()
+    }, BEAT_MS)
     return () => window.clearInterval(beat)
   }, [active, online, open, read])
   const send = useCallback(

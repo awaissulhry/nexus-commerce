@@ -123,9 +123,9 @@ export interface DevicesViewModel {
   notice?: Notice | null
 }
 
-/** A tablet that reports no work for want of a station: its site writes the station only. A phone may have none (factory-domain auth/floor/modes), and nobody signs in at a line board. */
-export const wantsStation = (device: Pick<Device, 'status' | 'siteId' | 'stationId' | 'mode'>, sites: readonly Pick<SiteChoice, 'id' | 'stationOnly'>[]): boolean =>
-  device.status !== 'REVOKED' && device.stationId === null && ['STATION', 'LINE'].includes(device.mode ?? 'STATION') && sites.some((site) => site.id === device.siteId && site.stationOnly === true)
+/** A tablet that reports no work for want of a station: its site writes the station only. A phone may have none (factory-domain auth/floor/modes), nobody signs in at a line board, and one that the office said stands at the warehouse needs none. */
+export const wantsStation = (device: Pick<Device, 'status' | 'siteId' | 'stationId' | 'mode' | 'atWarehouse'>, sites: readonly Pick<SiteChoice, 'id' | 'stationOnly'>[]): boolean =>
+  device.status !== 'REVOKED' && device.stationId === null && !device.atWarehouse && ['STATION', 'LINE'].includes(device.mode ?? 'STATION') && sites.some((site) => site.id === device.siteId && site.stationOnly === true)
 
 export function deviceRows(devices: readonly Device[], tile: DeviceTile | null, query: string, sites: readonly SiteChoice[], now: number): Device[] {
   const site = (id: string) => sites.find((item) => item.id === id)
@@ -171,7 +171,7 @@ export interface EnrolDraft {
 /** A device shows a line in these modes (factory-domain MODE_RULES showsLine); a phone names its person. */
 export const showsLine = (mode: FloorDeviceMode): boolean => mode === 'LINE' || mode === 'DISPLAY'
 
-/** The answer "it stands at the warehouse": a tablet with no station works there. Only a pick of the window, never sent. */
+/** The answer "it stands at the warehouse" in the list of the stations: a tablet with none that nobody asks for one any more. */
 export const AT_WAREHOUSE = 'warehouse'
 
 /** `stationOnly`: at such a site a tablet is not connected without a word about its station. */
@@ -188,13 +188,13 @@ export function enrolProblems(draft: EnrolDraft, stationOnly = false): Record<st
 }
 
 /** What POST /auth/floor/devices takes for the draft: only what its mode uses (a phone sits at no station, API rule). */
-export function enrolBody(draft: EnrolDraft): { siteId: string; name: string; kind: DeviceKind; mode: FloorDeviceMode; stationId?: string; lineId?: string; personalWorkerId?: string } {
+export function enrolBody(draft: EnrolDraft): { siteId: string; name: string; kind: DeviceKind; mode: FloorDeviceMode; stationId?: string; atWarehouse?: true; lineId?: string; personalWorkerId?: string } {
   return {
     siteId: draft.siteId,
     name: draft.name.trim(),
     kind: draft.kind,
     mode: draft.mode,
-    ...(draft.mode === 'STATION' && draft.stationId && draft.stationId !== AT_WAREHOUSE ? { stationId: draft.stationId } : {}),
+    ...(draft.mode === 'STATION' && draft.stationId ? (draft.stationId === AT_WAREHOUSE ? { atWarehouse: true as const } : { stationId: draft.stationId }) : {}),
     ...(showsLine(draft.mode) ? { lineId: draft.lineId } : {}),
     ...(draft.mode === 'PHONE' ? { personalWorkerId: draft.personalWorkerId } : {}),
   }
@@ -209,7 +209,7 @@ export interface BindingDraft {
   personalWorkerId: string
 }
 
-export const bindingOf = (device: Device): BindingDraft => ({ name: device.name, stationId: device.stationId ?? '', mode: device.mode ?? 'STATION', lineId: device.lineId ?? '', personalWorkerId: device.personalWorkerId ?? '' })
+export const bindingOf = (device: Device): BindingDraft => ({ name: device.name, stationId: device.stationId ?? (device.atWarehouse ? AT_WAREHOUSE : ''), mode: device.mode ?? 'STATION', lineId: device.lineId ?? '', personalWorkerId: device.personalWorkerId ?? '' })
 
 /** The binding's problem (a message key), or null. */
 export function bindingProblem(draft: BindingDraft): string | null {
@@ -220,13 +220,15 @@ export function bindingProblem(draft: BindingDraft): string | null {
 }
 
 /** PATCH's body: the name and station, and the mode, line and person only when they changed (a change needs nobody signed in). */
-export function bindingBody(device: Device, draft: BindingDraft): { version: number; name: string; stationId: string | null; mode?: FloorDeviceMode; lineId?: string | null; personalWorkerId?: string | null } {
+export function bindingBody(device: Device, draft: BindingDraft): { version: number; name: string; stationId: string | null; atWarehouse?: boolean; mode?: FloorDeviceMode; lineId?: string | null; personalWorkerId?: string | null } {
   const read = bindingOf(device)
   const phone = draft.mode === 'PHONE'
+  const atWarehouse = draft.mode === 'STATION' && draft.stationId === AT_WAREHOUSE
   return {
     version: device.version,
     name: draft.name.trim(),
-    stationId: phone || !draft.stationId ? null : draft.stationId,
+    stationId: phone || !draft.stationId || draft.stationId === AT_WAREHOUSE ? null : draft.stationId,
+    ...(atWarehouse !== (device.atWarehouse ?? false) ? { atWarehouse } : {}),
     ...(draft.mode !== read.mode ? { mode: draft.mode } : {}),
     ...(draft.lineId !== read.lineId ? { lineId: showsLine(draft.mode) ? draft.lineId || null : null } : {}),
     ...(draft.personalWorkerId !== read.personalWorkerId ? { personalWorkerId: phone ? draft.personalWorkerId || null : null } : {}),

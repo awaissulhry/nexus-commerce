@@ -330,6 +330,9 @@ describe('the two lists', () => {
     expect(at('STATION', [tablet, { ...tablet, id: 'd2', name: 'Tablet 2' }]).action).toEqual({ label: 'station', href: `${PREFIX}/admin/devices` })
     expect(at('STATION', [{ ...tablet, stationId: 'st' }]).detail.key).toBe('detail.device.done')
     expect(at('NAMES', [tablet]).detail.key).toBe('detail.device.done')
+    // The office said that it stands at the warehouse: nobody asks again.
+    expect(at('STATION', [{ ...tablet, atWarehouse: true }]).detail.key).toBe('detail.device.done')
+    expect(at('STATION', [{ ...tablet, atWarehouse: true }, { ...tablet, id: 'd2', name: 'Tablet 2' }]).detail.params).toEqual({ count: 1, names: 'Tablet 2' })
     // A person who left does not count as somebody on the floor.
     const worker = (over: object) => ({ workers: ok([{ status: 'ACTIVE', hasPin: false, badge: { id: 'b' }, roles: [{}], displayName: 'Seed One', ...over }]) })
     expect(point('people', worker({ status: 'INACTIVE' })).state).toBe('open')

@@ -158,8 +158,8 @@ export function EnrolWizard({
                       {station.code} · {station.name}
                     </option>
                   ))}
-                  {/* A tablet of the warehouse has none: said, never left out. */}
-                  {site?.stationOnly ? <option value={AT_WAREHOUSE}>{t('devices.atWarehouse')}</option> : null}
+                  {/* A tablet of the warehouse has none: said once, and nobody asks again. */}
+                  <option value={AT_WAREHOUSE}>{t(site?.stationOnly ? 'devices.atWarehouse' : 'devices.atWarehouseAny')}</option>
                 </Select>
               </Field>
             )}

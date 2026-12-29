@@ -38,6 +38,8 @@ export interface Binding {
   line: string | null
   /** The kiosk lock step applies (never a person's own phone). */
   kiosk: boolean
+  /** The office said that it stands at the warehouse: it has no station, and needs none. */
+  atWarehouse?: boolean
 }
 
 export type EnrolProblem = 'codeInvalid' | 'offline' | 'unavailable' | 'rateLimited'
@@ -251,8 +253,8 @@ function ScanStep({ step, camera, onCode }: { step: Extract<EnrolStep, { kind: '
   )
 }
 
-/** A station's tablet that the office gave no station: it is said, with what to press. A tablet of the warehouse has none for good. */
-const needsStation = (binding: Binding): boolean => binding.deviceMode === 'STATION' && binding.station === null
+/** A station's tablet that the office gave no station: it is said, with what to press. One that the office said stands at the warehouse needs none. */
+const needsStation = (binding: Binding): boolean => binding.deviceMode === 'STATION' && binding.station === null && !binding.atWarehouse
 
 function BindingFacts({ binding }: { binding: Binding }) {
   const t = useT('floor')
@@ -261,7 +263,7 @@ function BindingFacts({ binding }: { binding: Binding }) {
       facts={[
         { label: t('enrol.binding.device'), value: binding.device },
         { label: t('enrol.binding.site'), value: binding.site },
-        { label: t('enrol.binding.station'), value: binding.station ?? t('frame.noStation') },
+        { label: t('enrol.binding.station'), value: binding.station ?? t(binding.atWarehouse ? 'mode.warehouse' : 'frame.noStation') },
         // B-W2b-67: what the office chose; a station's tablet also says what its station does.
         { label: t('enrol.binding.mode'), value: binding.deviceMode === 'STATION' && binding.station ? `${t('deviceMode.STATION')} · ${t(`mode.${binding.mode ?? 'none'}`)}` : t(`deviceMode.${binding.deviceMode}`) },
         ...(binding.line ? [{ label: t('enrol.binding.line'), value: binding.line }] : []),

@@ -52,6 +52,13 @@ const latest = (...times: readonly (Date | null | undefined)[]): number => Math.
 export const hereSince = (call: Pick<HurtCall, 'pressedAgainAt'>, comer: Pick<Comer, 'hereAt'>): Date | null =>
   comer.hereAt !== null && (call.pressedAgainAt === null || comer.hereAt >= call.pressedAgainAt) ? comer.hereAt : null
 
+/**
+ * Since when a person who is not there is waited for: since they said that they come; or since the last press, when they had said "I am here" before it
+ * (their word counts no more, but they may well stand there: nobody has waited for them all that time).
+ */
+export const comingSince = (call: Pick<HurtCall, 'pressedAgainAt'>, comer: Pick<Comer, 'comingAt' | 'hereAt'>): Date =>
+  comer.hereAt !== null && hereSince(call, comer) === null ? call.pressedAgainAt! : comer.comingAt
+
 /** The last sign of life: of the person who called, or of somebody who saw it or comes. A ring of the clock is none. */
 const signOf = (call: HurtCall, comers: readonly Comer[]): number => latest(call.sentAt, call.createdAt, call.seenAt, call.pressedAgainAt, ...comers.flatMap((comer) => [comer.comingAt, comer.hereAt]))
 /** The call is alive until half an hour after this: its last sign of life. While somebody is there (they wait for the ambulance) for a shift. */
@@ -96,6 +103,14 @@ export const ringDue = (call: HurtCall, comers: readonly Comer[], now: Date): bo
   hurtNow(call, comers).here.length === 0 &&
   now.getTime() - signOf(call, comers) <= SHIFT_MS &&
   now.getTime() - latest(call.sentAt, call.createdAt, call.rungAt, ...comers.map((comer) => comer.comingAt)) >= (isOldCall(call, comers, now) ? RING_LATER_MS : RING_EVERY_MS)
+
+/**
+ * From this moment on whoever waits beside the person must read that nobody has come: two minutes after the first of those who come said so. Null:
+ * nobody said it, or somebody is there. The first one counts, not the last: with each new "I am coming" the wait would begin anew. (The ring counts from
+ * the last one: a helper who has only just said it needs no new ring.) `at`: any clock, in milliseconds.
+ */
+export const nobodyCameFrom = (comers: readonly { readonly at: number; readonly here: boolean }[]): number | null =>
+  comers.length === 0 || comers.some((comer) => comer.here) ? null : Math.min(...comers.map((comer) => comer.at)) + RING_EVERY_MS
 
 /** What whatever rings for it must know of an open call for a person hurt. */
 export interface HurtNow {
