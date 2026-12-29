@@ -20,13 +20,13 @@ import { processScanner } from './service'
  * or delete it). Without a scanner (FACTORY_VIRUS_SCAN=off) the tick does nothing.
  *
  * After them, while the scanner answers: what our own people sent while it was silent (AVAILABLE, scan PENDING: rules.ts SCANNED_LATER). These stop nobody, so
- * they are never overdue; one that holds a virus is put into quarantine now.
+ * no run is bad for them (a machine without a scanner has them for ever); one that holds a virus is put into quarantine now.
  *
  * A file that the scanner took and did not survive waits behind all others the next time, and after BREAKS such ends it is FAILED: else one bad file would
  * keep the scanner dead for ever.
  *
- * A file gets more time here than while a person waits; what does not finish in it is FAILED, so one bad file never stands before all others. Files that have
- * waited for an hour make the job fail, in words: Jobs and integrations and Security & health show it, so somebody hears that the scanner is dead.
+ * A file gets more time here than while a person waits; what does not finish in it is FAILED, so one bad file never stands before all others. While files
+ * from outside wait and the scanner does not answer, the run is no good run (core/cron-runs.ts): after some of them the Owner hears that it is dead.
  */
 
 export interface SweepOptions {
@@ -38,12 +38,10 @@ export interface SweepOptions {
   readonly scanner?: VirusScanner | null
 }
 
-/** `overdue`: the scanner did not answer, and these have waited for longer than OVERDUE_MS. */
-export type SweepResult = Readonly<Record<ScanOutcome | 'failed' | 'overdue', number>>
+export type SweepResult = Readonly<Record<ScanOutcome | 'failed', number>>
 
 const BATCH = 50
 const WAIT_MS = 60_000
-const OVERDUE_MS = 60 * 60_000
 /** One file's last look: longer than the scanner's own limit for a file and a renewal of its signatures together. */
 const LAST_LOOK_MS = 150_000
 const BREAKS = 3
@@ -54,7 +52,7 @@ const broke = new Map<string, number>()
 const TICK_MS = 80_000
 
 export async function sweepPendingScans(options: SweepOptions): Promise<SweepResult> {
-  const counts: Record<ScanOutcome | 'failed' | 'overdue', number> = { scanned: 0, scanner_unavailable: 0, scanner_broke: 0, store_unavailable: 0, not_waiting: 0, failed: 0, overdue: 0 }
+  const counts: Record<ScanOutcome | 'failed', number> = { scanned: 0, scanner_unavailable: 0, scanner_broke: 0, store_unavailable: 0, not_waiting: 0, failed: 0 }
   const scanner = options.scanner === undefined ? processScanner() : options.scanner
   if (!scanner) return counts
   const now = (options.clock ?? serverClock).now()
@@ -83,7 +81,7 @@ export async function sweepPendingScans(options: SweepOptions): Promise<SweepRes
           else if (outcome !== 'scanner_unavailable' && outcome !== 'store_unavailable') broke.delete(file.id)
           // The scanner is still down: the rest of the tenant's files wait for the next tick.
           if (outcome === 'scanner_unavailable' || outcome === 'scanner_broke') {
-            counts.overdue += held.filter((one) => one.updatedAt.getTime() < now.getTime() - OVERDUE_MS).length
+            if (held.length > 0) options.log.error({ tenantId, problem: 'SCANNER_UNAVAILABLE' }, 'the virus scanner is not answering: uploads stay held')
             break
           }
         } catch (error) {
@@ -97,7 +95,6 @@ export async function sweepPendingScans(options: SweepOptions): Promise<SweepRes
     }
   }
   if (counts.scanned + counts.failed + counts.scanner_unavailable + counts.scanner_broke + counts.store_unavailable > 0) options.log.info({ ...counts }, 'held uploads swept')
-  if (counts.scanner_unavailable + counts.scanner_broke > 0) options.log.warn({ tenants: counts.scanner_unavailable + counts.scanner_broke }, 'the virus scanner is not answering: uploads stay held')
   return counts
 }
 
@@ -108,8 +105,7 @@ export function scanSweepCron(options: SweepOptions): CronJob {
     schedule: '*/5 * * * *',
     lockTtlMs: 240_000,
     async run() {
-      const { overdue } = await sweepPendingScans(options)
-      if (overdue > 0) throw new Error(`${overdue} file${overdue === 1 ? ' has' : 's have'} waited for the virus scan for more than an hour: the virus scanner does not work.`)
+      await sweepPendingScans(options)
     },
   })
 }

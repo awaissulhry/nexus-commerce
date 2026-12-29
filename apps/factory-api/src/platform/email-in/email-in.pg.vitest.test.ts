@@ -16,6 +16,7 @@ import { SECRET_PURPOSES, storeSecret } from '../secrets/store'
 import { useThreadRecords, type RecordResolver, type RecordScope } from '../threads/records'
 import { ensureThread, writeMessage } from '../threads/threads'
 import { EICAR, FAKE_ENGINE, FAKE_SCAN_FAIL, fakeScanner } from '../files/scan/fake'
+import { ScanNotFinishedError } from '../files/scan/port'
 import { useScanner } from '../files/scan/service'
 import { sweepPendingScans } from '../files/scan/sweep'
 import { fetchInbound } from './fetch'
@@ -467,6 +468,23 @@ describe('the virus scanner looks at every attachment before it is kept', () => 
     scanner.up()
     await sweepPendingScans({ database: h.database, log: { info() {}, warn() {}, error() {} }, scanner, files: runtime.files(), clock: { now: () => new Date(Date.now() + 3 * 86_400_000) } })
     expect(await states()).toEqual([{ originalName: 'good-2.pdf', status: 'AVAILABLE', scanStatus: 'CLEAN' }, { originalName: 'late.txt', status: 'QUARANTINED', scanStatus: 'INFECTED' }])
+  })
+
+  it('one slow file carries no unseen one in behind it; after two the rest are kept for the sweep', async () => {
+    const times: (number | undefined)[] = []
+    useScanner({
+      kind: 'fake',
+      async scan(bytes, patienceMs) {
+        times.push(patienceMs)
+        if (Buffer.from(bytes).toString().includes('slow')) throw new ScanNotFinishedError('slow')
+        return scanner.scan(bytes)
+      },
+    })
+    const slow = (n: number) => file(`slow-${n}.txt`, 'text/plain', Buffer.from(`slow ${n}`))
+    expect(kept(await mail(4, [slow(1), file('behind.txt', 'text/plain', Buffer.from(EICAR))]))).toEqual([['slow-1.txt', true, null], ['behind.txt', false, 'virus']])
+    expect(times).toEqual([undefined, 5_000])
+    expect(kept(await mail(5, [slow(2), slow(3), good(5)]))).toEqual([['slow-2.txt', true, null], ['slow-3.txt', true, null], ['good-5.pdf', true, null]])
+    expect(times).toEqual([undefined, 5_000, undefined, 5_000])
   })
 
   it('a copy onto a record says the same as the file of the mail; without a scanner nothing is said', async () => {

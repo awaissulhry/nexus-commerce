@@ -229,7 +229,7 @@ describe('with a scanner, an upload waits until the scan says clean', () => {
     const { file } = await upload(pdf('slow'))
     expect(file).toMatchObject({ status: 'QUARANTINED', scanStatus: 'PENDING', quarantineReason: 'scan_pending' })
     const later = { now: () => new Date(Date.now() + 5 * 60_000) }
-    expect(await sweepPendingScans({ database, log: { info() {}, warn() {}, error() {} }, clock: later })).toMatchObject({ scanned: 1, overdue: 0 })
+    expect(await sweepPendingScans({ database, log: { info() {}, warn() {}, error() {} }, clock: later })).toMatchObject({ scanned: 1 })
     expect(times).toEqual([undefined, 150_000])
     expect((await call('admin', 'GET', `/files/${file.id}`)).json().file).toMatchObject({ status: 'QUARANTINED', scanStatus: 'FAILED', scanFinding: 'The scanner did not finish within 150 s.' })
   })
@@ -331,16 +331,29 @@ describe('the sweep (files.scanPending)', () => {
     expect((await call('admin', 'GET', `/files/${bad.id}`)).json().file).toMatchObject({ status: 'QUARANTINED', scanStatus: 'FAILED', scanFinding: 'The virus scanner ended each time it read this file.' })
   })
 
-  it('files that wait for more than an hour make the job fail, in words; before that it only tries again', async () => {
-    scanner.down()
-    const { file } = await upload(pdf('waits'))
-    const log = { info() {}, warn() {}, error() {} }
-    const at = (minutes: number) => scanSweepCron({ database, log, scanner, clock: { now: () => new Date(Date.now() + minutes * 60_000) } }).run({ name: 'files.scanPending', scheduledAt: new Date() })
-    await at(30)
-    await expect(at(61)).rejects.toThrow('1 file has waited for the virus scan for more than an hour: the virus scanner does not work.')
-    scanner.up()
-    await at(61)
-    expect((await call('admin', 'GET', `/files/${file.id}`)).json().file).toMatchObject({ status: 'AVAILABLE', scanStatus: 'CLEAN' })
+  it('while a file from outside waits and nobody answers, the run is no good run; for our own, which are in use, it stays silent', async () => {
+    const watch = watchScanner({ scanner, log: { info() {}, warn() {} }, everyMs: 3_600_000 })
+    const said: unknown[] = []
+    const log = { info() {}, warn() {}, error: (fields: object, message: string) => void said.push([fields, message]) }
+    const run = () => scanSweepCron({ database, log, scanner, clock: { now: () => new Date(Date.now() + 5 * 60_000) } }).run({ name: 'files.scanPending', scheduledAt: new Date() })
+    try {
+      await watch.look()
+      scanner.down()
+      await watch.look()
+      const ours = (await upload(pdf('ours, in use'))).file
+      expect(ours).toMatchObject({ status: 'AVAILABLE', scanStatus: 'PENDING' })
+      await run()
+      expect(said).toEqual([])
+      const theirs = await fromOutside(pdf('theirs, waits'))
+      await run()
+      expect(said).toEqual([[{ tenantId: tenant, problem: 'SCANNER_UNAVAILABLE' }, 'the virus scanner is not answering: uploads stay held']])
+      scanner.up()
+      await run()
+      expect(said).toHaveLength(1)
+      for (const { id } of [ours, theirs]) expect((await call('admin', 'GET', `/files/${id}`)).json().file).toMatchObject({ status: 'AVAILABLE', scanStatus: 'CLEAN' })
+    } finally {
+      watch.stop()
+    }
   })
 
   it('scans the uploads still held for their scan once the scanner answers; while it is down they stay held', async () => {
