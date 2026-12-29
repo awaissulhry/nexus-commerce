@@ -127,7 +127,7 @@ function PlanDialog({ order, act, stepId, requestId, model, actions }: { order: 
   const fields: Record<string, ReactNode> = {
     share: (
       <Field key="share" label={t('moneyTab.hand.field.share')} hint={t('moneyTab.hand.field.shareHint')} error={input.share !== '' && built.problem?.key === 'moneyTab.hand.problem.share' ? say(built.problem) : undefined}>
-        <Input value={input.share} onChange={(event) => set({ share: event.target.value })} inputMode="decimal" autoComplete="off" />
+        <Input value={input.share} data-autofocus onChange={(event) => set({ share: event.target.value })} inputMode="decimal" autoComplete="off" />
       </Field>
     ),
     day: (
@@ -148,7 +148,7 @@ function PlanDialog({ order, act, stepId, requestId, model, actions }: { order: 
     ),
     label: (
       <Field key="label" label={t('moneyTab.hand.field.label')} hint={t('moneyTab.hand.field.labelHint')}>
-        <Input value={input.label} onChange={(event) => set({ label: event.target.value })} maxLength={HAND_LABEL_MAX} autoComplete="off" />
+        <Input value={input.label} data-autofocus onChange={(event) => set({ label: event.target.value })} maxLength={HAND_LABEL_MAX} autoComplete="off" />
       </Field>
     ),
     restTo: (
@@ -390,7 +390,7 @@ function CostLineDialog({ order, model, actions }: { order: Order; model: MoneyD
           </Select>
         </Field>
         <Field label={t('moneyTab.margin.setCost.amount', { currency: order.currency })} error={amount !== '' && minor === null ? t('moneyTab.margin.setCost.problem') : undefined} required>
-          <Input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" autoComplete="off" />
+          <Input value={amount} data-autofocus onChange={(event) => setAmount(event.target.value)} inputMode="decimal" autoComplete="off" />
         </Field>
       </div>
       <HandParts
@@ -461,7 +461,7 @@ function MarginTargetDialog({ order, model, actions }: { order: Order; model: Mo
     >
       {detail?.estimateMarginPct ? <p className="fw-so-hint">{t('moneyTab.margin.setCost.sub', { pct: pctOf(detail.estimateMarginPct, locale) })}</p> : null}
       <Field label={t('moneyTab.margin.target.field')} hint={floor ? t('moneyTab.margin.target.hintFloor', { pct: pctOf(floor.pct, locale) }) : t('moneyTab.margin.target.hint')} error={typed !== '' && target === null ? t('moneyTab.margin.target.problem') : undefined}>
-        <Input value={typed} onChange={(event) => setTyped(event.target.value)} inputMode="decimal" autoComplete="off" />
+        <Input value={typed} data-autofocus onChange={(event) => setTyped(event.target.value)} inputMode="decimal" autoComplete="off" />
       </Field>
       <HandParts happens={[t('moneyTab.margin.target.happens.marks'), t('moneyTab.margin.target.happens.flag')]} told={t('moneyTab.margin.told')} never={t('moneyTab.margin.target.never')} reason={reason} onReason={setReason} reasonError={reasonProblem ? say(reasonProblem) : null} code={false} who={t('moneyTab.margin.who')} />
     </Frame>
