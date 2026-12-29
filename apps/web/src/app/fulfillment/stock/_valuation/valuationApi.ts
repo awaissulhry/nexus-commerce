@@ -8,12 +8,14 @@
  *            readAsOf(date, …)             GET /api/stock/as-of (every page, product × location)
  *            readCostLayers(productId)     GET /api/stock/cost-layers/:id?limit=500 (every layer, not only 10)
  *            yearEndUrl(year)              GET /api/stock/year-end-valuation?year=
+ *            downloadYearEnd(year)         GET /api/stock/year-end-valuation/files?year= (the ZIP for the accountant)
  *   writes   recomputeWac(productId)       POST /api/stock/cost-layers/:id/recompute-wac
  *            saveSnapshot(run, year, note) POST /api/stock/year-end-valuation/snapshot
  * Each write is ONE press with its own Idempotency-Key through sendCommand (lib/command-key). The server keeps no receipt
  * for these two yet; both are safe twice (a recompute reads the layers again; a snapshot overwrites its year).
  */
 import type { MatchAsk, MatchResult } from './layerCheckModel'
+import { downloadResponse } from '@/design-system/lib/download'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import { answerWords } from '../../_lib/readErrorWords'
@@ -30,6 +32,18 @@ export const LEVELS_URL = `/api${LEVELS}`
 export const KPIS_URL = '/api/stock/kpis'
 export const turnoverUrl = (days: number) => `/api/stock/analytics/turnover?days=${days}`
 export const yearEndUrl = (year: number) => `/api/stock/year-end-valuation?year=${year}`
+
+/** Hands the ZIP to the browser under the name the server gives it. Answers why it did not come, or null. */
+export async function downloadYearEnd(year: number): Promise<string | null> {
+  try {
+    const res = await fetch(api(`/stock/year-end-valuation/files?year=${year}`), { cache: 'no-store' })
+    if (!res.ok) return answerWords(res.status, await res.json().catch(() => null))
+    await downloadResponse(res, `year-end_${year}.zip`)
+    return null
+  } catch {
+    return 'The server did not answer. Try again.'
+  }
+}
 
 async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(api(path), { cache: 'no-store', signal })

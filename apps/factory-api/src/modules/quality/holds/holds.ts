@@ -4,7 +4,7 @@ import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, Valida
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { WorkOrderStatus } from '@nexus/factory-domain/production/work-orders/machine'
 import type { HoldChangedField } from '@nexus/factory-domain/quality/holds/changes'
 import { QUALITY_HOLDS_PLACE, QUALITY_HOLDS_RELEASE, QUALITY_HOLDS_VIEW } from '@nexus/factory-domain/quality/holds/permissions'
@@ -27,6 +27,7 @@ import {
 } from '@nexus/factory-domain/quality/holds/rules'
 import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { siteDay } from '../../../core/zones'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 // owr-ov-d2 (BLOCKS D10): the override kit — the re-inspection is a warning, passed with the releaser's reason.
 import { passChecks } from '../../../platform/overrides/overrides'
@@ -250,11 +251,12 @@ export async function placeHoldInCommand(tools: CommandTools, input: PlaceHoldIn
   if (context.audience !== 'office' && context.audience !== 'system') throw new ForbiddenError('Holds are placed in the office (or by the system).')
   const placedById = context.audience === 'office' ? context.actorId : null
   const placedByWorkerId = context.audience === 'system' ? (input.placedByWorkerId ?? null) : null
-  const problems: Issue[] = placeProblems(input, businessDate(now))
-  if (problems.length > 0) refuse(problems, 'The hold is not valid.')
-
   // What it holds: rows of one site, each holdable now.
   const read = await readSubjects(tx, input.subjectType, input.subjectIds)
+  // The day it is expected to be free counts on the clock of the goods' plant.
+  const problems: Issue[] = placeProblems(input, await siteDay(tx, read[0]?.siteId, now))
+  if (problems.length > 0) refuse(problems, 'The hold is not valid.')
+
   // B-PR-06 (the brand wall): goods of a customer the office person does not reach (where they place holds) are as unknown
   // ones, never named; another company's or site's goods keep their own refusal below.
   const customers = context.audience === 'office' ? await customersOf(tx, read.map((subject) => ({ type: input.subjectType, id: subject.id }))) : null
@@ -428,7 +430,7 @@ export async function editHold(caller: CommandCaller, holdId: string, body: Edit
   const { result } = await command(caller, { name: 'quality.editHold', idempotencyKey, input: { holdId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const current = await lockActiveHold(tools, row.id, body.version)
-    if (body.expectedReleaseOn && body.expectedReleaseOn < businessDate(now)) refuse([{ path: 'body/expectedReleaseOn', message: 'The expected release is today or later.' }], 'The expected release is in the past.')
+    if (body.expectedReleaseOn && body.expectedReleaseOn < (await siteDay(tx, current.siteId, now))) refuse([{ path: 'body/expectedReleaseOn', message: 'The expected release is today or later.' }], 'The expected release is in the past.')
     if (body.ownerId) {
       const owner = await tx.user.findUnique({ where: { id: body.ownerId }, select: { status: true } })
       if (!owner || owner.status !== 'ACTIVE') refuse([{ path: 'body/ownerId', message: 'The owner is an active person of the office.' }], 'The owner is not an active person.')

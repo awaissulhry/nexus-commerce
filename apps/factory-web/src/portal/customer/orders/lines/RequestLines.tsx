@@ -10,7 +10,7 @@ import { DraftLinesGrid, type DraftGridHost } from '../../../../lib/lines-grid/d
 import type { DraftLinesActions, DraftLinesModel, SaveGridRows } from '../../../../lib/lines-grid/draft/model'
 import { useDraftFiles } from '../../../../lib/lines-grid/draft/use-draft-files'
 import type { OrderDraftPort } from '../../../../lib/order-draft/api-port'
-import { customLinesOf, draftMailName, filesAddHeld, lineHoldsOf, savedWhenOf, shipToOptions, todayIn, uploadsOpenOf } from '../../../../lib/order-draft/model'
+import { customLinesOf, draftMailName, filesAddHeld, filesClosedWords, lineHoldsOf, savedWhenOf, shipToOptions, todayIn, uploadsOpenOf } from '../../../../lib/order-draft/model'
 import type { DraftRecord, RowVerdict } from '../../../../lib/order-draft/schema'
 import { putDraftFile, sendDraftFiles } from '../../../../lib/order-draft/send-files'
 import type { UploadRow } from '../../../../lib/order-draft/view/files'
@@ -139,7 +139,7 @@ function Lines(host: RequestLinesHost): ReactElement {
   const { styles, newProduct } = useModelStyles({
     api,
     locale,
-    upload: (picture) => putDraftFile(port, request.id, picture, { part: 'REFERENCE' }).then((file) => (void onRead(), file.id)),
+    ...(uploadsOpenOf(request) ? { upload: (picture: File) => putDraftFile(port, request.id, picture, { part: 'REFERENCE' }).then((file) => (void onRead(), file.id)) } : { filesClosed: true }),
     onSaid: (words) => onSaid('success', words),
   })
 
@@ -179,7 +179,7 @@ function Lines(host: RequestLinesHost): ReactElement {
               onAdd: (lineId, sheets, files) => void addFiles(lineId, sheets, files),
               each,
               uploads,
-              addHeld: !uploadsOpenOf(request) ? dw.t('draftPage.files.closed', { draft: draftMailName(request, dw.t) }) : cap ? dw.t(cap) : null,
+              addHeld: !uploadsOpenOf(request) ? filesClosedWords(draftMailName(request, dw.t), dw.t) : cap ? dw.t(cap) : null,
             },
             ...(writes ? { newProduct } : {}),
             priceAsk,

@@ -28,6 +28,10 @@ export const portalMeSchema = z.object({
   permissions: z.array(z.string()),
   /** The company shows packages to its customers; absent (an older answer): no. */
   packages: z.boolean().optional(),
+  /** Photos and files can be added here; absent (an older answer): yes, and the server says it if not. */
+  filesOpen: z.boolean().optional(),
+  /** Mail can leave the company's address; absent (an older answer): yes. */
+  mailGoes: z.boolean().optional(),
 })
 export type PortalMe = z.infer<typeof portalMeSchema>
 

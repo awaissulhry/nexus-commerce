@@ -103,7 +103,7 @@ function orderStopsOf(facts: TargetFacts): CheckResult[] {
     ...(style.status === 'ARCHIVED' ? [{ code: 'STYLE_ARCHIVED', words: `${style.code} is archived: ${who} restores it first.`, overridable: false }] : []),
     ...(colourway.status !== 'ACTIVE' ? [{ code: 'COLOURWAY_NOT_ACTIVE', words: `Colourway ${colourway.code} of ${style.code} is not active: ${who} makes it active first.`, overridable: false }] : []),
     ...(none ? [{ code: 'SIZE_NOT_OFFERED', words: `${style.code} has no size yet in colourway ${colourway.code}: ${who} adds its sizes first.`, overridable: false }] : []),
-    ...(made.length > 0 ? [{ code: SIZE_ON_LINE_ONLY, words: sizeOnLineOnlyWords(style.code, made).en, overridable: true }] : []),
+    ...(made.length > 0 ? [{ code: SIZE_ON_LINE_ONLY, words: sizeOnLineOnlyWords(style.code, made).en, said: sizeOnLineOnlyWords(style.code, made), overridable: true }] : []),
   ]
 }
 

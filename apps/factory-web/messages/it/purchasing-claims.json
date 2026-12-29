@@ -794,5 +794,11 @@
       "type": "Si può aggiungere solo un’immagine (JPEG, PNG, WebP o HEIC).",
       "store": "La foto non ha raggiunto l’archivio dei file: riprova."
     }
+  },
+  "newGoods": {
+    "all": "La merce nuova per questo reclamo è arrivata: {deliveries}. Chiudi il reclamo.",
+    "part": "È arrivata merce nuova per questo reclamo: {deliveries}. Non è ancora tutta.",
+    "close": "Chiudi il reclamo…",
+    "note": "È arrivata la merce nuova: {deliveries}."
   }
 }

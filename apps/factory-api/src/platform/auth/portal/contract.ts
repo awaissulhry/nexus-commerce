@@ -193,6 +193,10 @@ export const meContract = defineContract({
       permissions: z.array(z.string()),
       /** The company shows packages to its customers (its own switch); false: the page and its doors are not there. */
       packages: z.boolean(),
+      /** Photos and files can be added from outside here (else a page says so before anybody picks one). */
+      filesOpen: z.boolean(),
+      /** Mail can leave the company's address now (else no page promises one). */
+      mailGoes: z.boolean(),
     }),
   },
 })

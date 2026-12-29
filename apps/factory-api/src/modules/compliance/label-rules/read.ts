@@ -7,7 +7,7 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { actorOf } from '../../../core/context'
 import { reachesWorkOrder } from '../../production/work-orders/scope'
-import { officeOf, readTemplate, todayOf } from '../labels/store'
+import { officeOf, readTemplate, labelDay } from '../labels/store'
 import { companyReach } from '../register-of-rules/common'
 import { reachesBrand } from '../wall'
 import { MARKET_SELECT, RULE_STYLE_SELECT, type RuleWorkOrder } from './facts'
@@ -43,8 +43,8 @@ export async function templateChecks(request: FastifyRequest, templateId: string
   const context = officeOf(request)
   const actor = actorOf(context)
   const template = await readTemplate(request, templateId)
-  const day = todayOf()
   return request.withClient(async (db) => {
+    const day = await labelDay(db, template.companyId)
     let workOrder: (RuleWorkOrder & { styleId: string; styleRevisionId: string | null; batchNumber: string | null }) | null = null
     if (query.workOrderId !== undefined) {
       const row = isUuid(query.workOrderId)

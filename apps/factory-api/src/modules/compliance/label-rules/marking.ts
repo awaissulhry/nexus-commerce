@@ -1,7 +1,6 @@
 import { isLabelEditable, type LabelKind, type LabelQrTarget, type LabelTemplateStatus } from '@nexus/factory-domain/compliance/labels/rules'
 import { isOriginClaimKey, ORIGIN_CLAIM_KEYS } from '@nexus/factory-domain/compliance/textile-rules/origin'
 import { DomainError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import type { CommandCaller } from '../../../core/command'
 import type { TemplateDetail } from '../labels/contract'
 import { assertMayManage, draftProblems, labelCommand, officeOf, readTemplate, TEMPLATE_SELECT, templateDetail, type TemplateRow } from '../labels/store'
@@ -72,7 +71,7 @@ export async function setMarking(caller: CommandCaller, templateId: string, body
         const row = await tx.labelTemplate.update({ where: { id: templateId }, data: { ...data, updatedAt: now }, select: TEMPLATE_SELECT })
         audit({ recordType: 'LabelTemplate', recordId: templateId, companyId: row.companyId, before: marking(before), after: marking(row) })
         emit({ type: 'compliance.label_template_saved', subject: templateId, companyId: row.companyId, payload: { templateId, code: row.code, revision: row.revision, styleId: row.styleId, change: 'UPDATED', problems: draftProblems(row).length } })
-        return templateDetail(tx, context, templateId, businessDate(now))
+        return templateDetail(tx, context, templateId, now)
       },
     )
     return result

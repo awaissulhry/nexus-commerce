@@ -163,7 +163,7 @@ function Page({ model, actions }: { model: ClaimsListModel; actions?: ClaimsList
       data ? (
         <span className="fw-by-cell">
           <span className="fw-by-num">{money(data.value ?? null, data.currency, locale)}</span>
-          {data.remedy === 'CREDIT' && data.expectedCreditAmount != null && data.expectedCreditAmount !== data.value && <span className="fw-by-cell-sub">{t('list.agreed', { amount: money(data.expectedCreditAmount, data.currency, locale) })}</span>}
+          {data.remedy === 'CREDIT' && data.expectedCreditAmount != null && data.expectedCreditAmount !== data.value && <span className="fw-by-cell-sub fw-sum-line">{t('list.agreed', { amount: money(data.expectedCreditAmount, data.currency, locale) })}</span>}
         </span>
       ) : null
     const StatusCell = ({ data }: ICellRendererParams<ClaimRow>) => (data ? <Pill tone={STATUS_TONE[data.status]}>{t(`status.${data.status}`)}</Pill> : null)

@@ -94,7 +94,7 @@
     "add": "Add a photo",
     "addMore": "Add a photo",
     "afterSend": "The photos go up once the office has the report.",
-    "waitReport": "Keep this screen open until the photos are added.",
+    "waitReport": "They go by themselves, on any page. Do not close the app before.",
     "dropped": "The photos taken with it were not sent.",
     "window": "Up to {count} photos, within {minutes} minutes of the report. Later the office adds them."
   },
@@ -153,7 +153,7 @@
     "title": "Not sent yet",
     "offlineBody": "There is no network. A report without your name is sent only online.",
     "unavailableBody": "The office does not answer. It tries again by itself.",
-    "neverKept": "It waits on this screen, never on the tablet, and goes by itself when it can. Keep this screen open.",
+    "neverKept": "It goes by itself when it can, and you can go on working on any page. It is written nowhere on the tablet. If you are signed out first, it goes when you sign in here again. If the app is closed, it is lost.",
     "withName": "Send with my name instead",
     "withNameHint": "With your name it is saved on this device at once and goes when the network is back.",
     "network": "Waits for the network"
@@ -206,5 +206,20 @@
     "retry": "Try again",
     "discard": "Do not send",
     "another": "Report another"
+  },
+  "unsent": {
+    "report_one": "Your report is not sent yet",
+    "report_other": "{count} reports of yours are not sent yet",
+    "photo": "The photos of your report are not all sent yet",
+    "refused": "The office did not take your report",
+    "photoRefused": "The office did not take a photo of your report",
+    "text": {
+      "report": "It goes by itself when there is a network, as long as you stay signed in. Do not close the app before.",
+      "photo": "They go by themselves when there is a network, as long as you stay signed in. Do not close the app before.",
+      "refused": "Open it: it says why, and you can send it again.",
+      "photoRefused": "The report itself is there."
+    },
+    "open": "Open",
+    "arrived": "Your report is sent: {number}"
   }
 }

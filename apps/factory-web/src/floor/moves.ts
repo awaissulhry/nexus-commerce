@@ -43,8 +43,6 @@ export const HELD_SHOWN_MS = 8_000
 export interface MoveDeps {
   readonly push: (path: string) => void
   readonly replace: (path: string) => void
-  /** True: the person is asked whether they leave this page, and `go` waits for their answer. */
-  readonly asks?: (go: () => void, to: string) => boolean
   /** Where the screen is now (path and terms). */
   readonly at: () => string
   /** Whether the server answers. */
@@ -64,11 +62,7 @@ export class FloorMoves {
 
   constructor(private readonly deps: MoveDeps) {}
 
-  /** The person's own tap. What this page alone holds would be lost with it: they are asked first (leave-page.ts). */
-  readonly push = (path: string): void => {
-    const go = () => this.go(path, 'push')
-    if (!this.deps.asks?.(go, path)) go()
-  }
+  readonly push = (path: string): void => this.go(path, 'push')
   readonly replace = (path: string): void => this.go(path, 'replace')
 
   /** The screen changed: the move landed. */

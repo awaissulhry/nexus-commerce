@@ -242,6 +242,114 @@ describe('a quote prices a suit to measure as it prices a sized one', { timeout:
   })
 })
 
+describe('a suit to measure takes the price list’s surcharge of the size it is graded from', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  // A private rider's prices have the VAT inside: 549.00 is 669.78, 30.00 is 36.60.
+  const [LIST, EXTRA] = [669.78, 36.6]
+  let quote = ''
+  let line = ''
+  let sizes: string[] = []
+  const put = async (body: Json, status = 200) => {
+    const answer = await call('owner', 'PUT', `/sales/quotes/${quote}/lines/${line}/price`, { version: await quoteVersion(quote), ...body })
+    expect(answer.statusCode, answer.body).toBe(status)
+    return answer.json() as Json
+  }
+  const grade = async (baseSize: string, more: Json = {}) => ok('owner', 'PATCH', `/sales/quotes/${quote}/lines/${line}/made-to-measure`, { version: await quoteVersion(quote), baseSize, ...more })
+  const add = async (more: Json) => {
+    await ok('owner', 'POST', `/sales/quotes/${quote}/lines/made-to-measure`, { version: await quoteVersion(quote), styleId: S.jkt01, colourwayId: S.blk, measurementProfileId: rev1, ...more }, 201)
+    return (await one<{ id: string }>(`SELECT l.id FROM "QuoteLine" l JOIN "QuoteVersion" v ON v.id = l."versionId" WHERE v."quoteId" = $1 ORDER BY l.seq DESC LIMIT 1`, [quote])).id
+  }
+  /** The price of the line, and its steps as [kind, what it changes]. */
+  const stands = async (id = line) => {
+    const row = await one<Json>(`SELECT "unitPrice"::float8 AS price, "priceSteps" AS steps FROM "QuoteLine" WHERE id = $1`, [id])
+    return [row.price, (row.steps as Json[] | null)?.map((step) => (step.delta === undefined ? step.kind : `${step.kind} ${Number(step.delta)}`)) ?? null]
+  }
+  const plus = (...parts: number[]) => Math.round(parts.reduce((sum, part) => sum + part, 0) * 1e6) / 1e6
+
+  beforeAll(async () => {
+    sizes = (await one<{ sizes: string[] }>(`SELECT sizes FROM "Style" WHERE id = $1`, [S.jkt01])).sizes
+    const { list } = await ok('owner', 'POST', '/sales/price-lists', { companyId: companyA, code: 'PL-MADE-UP-MTM', name: 'Made-up', kind: 'CONTRACT' }, 201)
+    const at = `/sales/price-lists/${list.id}/versions/${list.versions[0].id}`
+    const version = async () => (await ok('owner', 'GET', `/sales/price-lists/${list.id}`)).list.versions[0].version as number
+    await ok('owner', 'PUT', `${at}/entries`, { version: await version(), entries: [{ styleId: S.jkt01, colourwayId: null, unitPrice: '549' }] })
+    await ok('owner', 'PUT', `${at}/size-surcharges`, { version: await version(), surcharges: [{ styleId: null, size: sizes.at(-1), amount: '30', pct: null }] })
+    await ok('owner', 'POST', `${at}/activate`, { version: await version() })
+    await force(`UPDATE "Party" SET "priceListId" = $2 WHERE id = $1`, [S.r1, list.id])
+    quote = (await ok('sales', 'POST', '/sales/quotes', { companyId: companyA, partyId: S.r1 }, 201)).quote.id
+    line = await add({ baseSize: sizes.at(-1) })
+  }, SLOW_TEST_TIMEOUT_MS)
+
+  it('added at its list price it holds it as a step of its own, and costs what the same jacket in that size costs', async () => {
+    expect(await stands()).toEqual([plus(LIST, EXTRA), ['LIST', `SIZE_SURCHARGE ${EXTRA}`, 'NET']])
+    await ok('owner', 'POST', `/sales/quotes/${quote}/lines`, { version: await quoteVersion(quote), styleId: S.jkt01, colourwayId: S.blk, sizes: [{ size: sizes.at(-1), quantity: 1 }] }, 201)
+    const grid = await one<{ id: string }>(`SELECT l.id FROM "QuoteLine" l JOIN "QuoteVersion" v ON v.id = l."versionId" WHERE v."quoteId" = $1 AND l.kind = 'SIZE_GRID'`, [quote])
+    await ok('owner', 'PUT', `/sales/quotes/${quote}/lines/${grid.id}/price`, { version: await quoteVersion(quote), start: 'LIST' })
+    expect((await one<Json>(`SELECT "unitPrice"::float8 AS price FROM "QuoteLineSize" WHERE "lineId" = $1`, [grid.id])).price).toBe(plus(LIST, EXTRA))
+    // Said to who sees prices, in words; the page offers it from the list as well.
+    const read = (await ok('owner', 'GET', `/sales/quotes/${quote}/pricing`)).lines.find((row: Json) => row.lineId === line) as Json
+    expect(read.why.sentence).toContain('Size surcharge')
+    expect(read.fromList.map((step: Json) => step.kind)).toEqual(['LIST', 'SIZE_SURCHARGE', 'NET'])
+    expect(read.stepsProblem).toBeNull()
+    expect((await ok('sales', 'GET', `/sales/quotes/${quote}/pricing`)).lines.find((row: Json) => row.lineId === line)).not.toHaveProperty('steps')
+  })
+
+  it('the person takes it off and puts it in again; a discount is of the price before it, as for a size', async () => {
+    expect((await put({ start: 'LIST', sizeSurcharge: false })).line.unitPrice).toBe(String(LIST))
+    expect(await stands()).toEqual([LIST, ['LIST', 'NET']])
+    // Left out, it stays out: also for a target.
+    await ok('owner', 'POST', `/sales/quotes/${quote}/goal-seek`, { version: await quoteVersion(quote), lineIds: [line], target: { kind: 'DISCOUNT', pct: '10' } })
+    expect((await stands())[0]).toBe(plus(LIST, -LIST / 10))
+    expect((await put({ start: 'LIST', sizeSurcharge: true, discount: { pct: '10' } })).line.steps.map((step: Json) => step.kind)).toEqual(['LIST', 'DISCOUNT', 'SIZE_SURCHARGE', 'NET'])
+    expect((await stands())[0]).toBe(plus(LIST, -LIST / 10, EXTRA))
+    // In it, it stays in it: a target moves the rest.
+    await ok('owner', 'POST', `/sales/quotes/${quote}/goal-seek`, { version: await quoteVersion(quote), lineIds: [line], target: { kind: 'DISCOUNT', pct: '20' } })
+    expect((await stands())[0]).toBe(plus(LIST, -LIST / 5, EXTRA))
+    await put({ start: 'LIST' })
+  })
+
+  it('graded from another size its price follows the list; a price typed, and a net typed, never move', async () => {
+    await grade(sizes[0]!)
+    expect(await stands()).toEqual([LIST, ['LIST', 'NET']])
+    await grade(sizes.at(-1)!)
+    expect(await stands()).toEqual([plus(LIST, EXTRA), ['LIST', `SIZE_SURCHARGE ${EXTRA}`, 'NET']])
+    await grade(sizes.at(-1)!, { note: 'Made-up words.' })
+    expect((await stands())[0]).toBe(plus(LIST, EXTRA))
+    await put({ start: 'LIST', net: { unitPrice: '650', reasonCode: 'VOLUME' } })
+    await grade(sizes[0]!)
+    expect((await stands())[0]).toBe(650)
+    // Also a net that is just what the steps make, for the one size and for the other, and beside a discount with a reason of its own: NET says it was typed.
+    const off = { discount: { pct: '10', reasonCode: 'VOLUME' } }
+    for (const [net, reasonCode, more] of [[LIST, 'VOLUME', {}], [plus(LIST, EXTRA), 'VOLUME', {}], [plus(LIST, -LIST / 10), 'VOLUME', off], [plus(LIST, -LIST / 10), 'TARGET_PRICE', off], [plus(LIST, -LIST / 10, EXTRA), 'TARGET_PRICE', off]] as const) {
+      const typed = await put({ start: 'LIST', ...more, net: { unitPrice: String(net), reasonCode, note: 'Made-up words.' } })
+      expect(typed.line.steps.findLast((step: Json) => step.kind === 'MANUAL' || step.kind === 'NET' && step.reasonCode), `${net} ${reasonCode}`).toMatchObject({ reasonCode, note: 'Made-up words.' })
+      for (const size of [sizes.at(-1)!, sizes[0]!, sizes.at(-1)!, sizes[0]!]) {
+        await grade(size)
+        expect((await stands())[0], `${net} from ${size}`).toBe(net)
+        expect((await one<Json>(`SELECT "adjustmentReason" AS reason FROM "QuoteLine" WHERE id = $1`, [line])).reason).toBe(reasonCode)
+      }
+    }
+    // A discount with a reason and no net typed follows the list.
+    await grade(sizes[0]!)
+    await put({ start: 'LIST', ...off })
+    await grade(sizes.at(-1)!)
+    expect((await stands())[0]).toBe(plus(LIST, -LIST / 10, EXTRA))
+    // With a discount off the list it is discount and surcharge, as when it is added so; left out it stays out.
+    await grade(sizes.at(-1)!)
+    await put({ start: 'LIST' })
+    await grade(sizes.at(-1)!, { discountPct: '10' })
+    expect((await stands())[0]).toBe(plus(LIST, -LIST / 10, EXTRA))
+    await put({ start: 'LIST', sizeSurcharge: false })
+    await grade(sizes.at(-1)!, { discountPct: '20' })
+    expect((await stands())[0]).toBe(plus(LIST, -LIST / 5))
+    await grade(sizes.at(-1)!, { unitPrice: '640' })
+    expect(await stands()).toEqual([640, null])
+    // Added with a price of its own: no step, no surcharge.
+    expect(await stands(await add({ baseSize: sizes.at(-1), unitPrice: '610' }))).toEqual([610, null])
+    // At the list's price with a discount, it comes in after the discount.
+    expect(await stands(await add({ baseSize: sizes.at(-1), discountPct: '10' }))).toEqual([plus(LIST, -LIST / 10, EXTRA), ['LIST', `DISCOUNT ${plus(-LIST / 10)}`, `SIZE_SURCHARGE ${EXTRA}`, 'NET']])
+    await force(`UPDATE "Party" SET "priceListId" = NULL WHERE id = $1`, [S.r1])
+  })
+})
+
 describe('a W1 work order takes a made-to-measure unit (XF1:01)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('the review’s CONFIRM lets the order go on; nothing waits any more', async () => {
     await ok('pm', 'POST', `/sales/mtm/profiles/${rev1}/review`, { decision: 'CONFIRM' })

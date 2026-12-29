@@ -122,13 +122,13 @@ function CreditSection({ model, actions }: { model: CreditLimitsModel; actions?:
       data ? (
         <span className="fw-frc-used">
           <UsedMeter pct={data.usedPct} label={t('col.used')} over={usedTone(data) === 'missing'} />
-          <span className="fw-frv-cell-sub fw-frv-num">{moneyText(data.used ?? null, data.currency, locale)}</span>
+          <span className="fw-frv-cell-sub fw-sum-line fw-frv-num">{moneyText(data.used ?? null, data.currency, locale)}</span>
         </span>
       ) : null
     const AvailableCell = ({ data }: ICellRendererParams<LimitRow>) =>
       data ? (
         (data.overLimitBy ?? 0) > 0 || (data.available ?? 0) < 0 ? (
-          <span className="fw-frv-num fw-frv-tone is-danger">{t('row.over', { amount: moneyText(Math.max(data.overLimitBy ?? 0, -(data.available ?? 0)), data.currency, locale) })}</span>
+          <span className="fw-frv-num fw-sum-line fw-frv-tone is-danger">{t('row.over', { amount: moneyText(Math.max(data.overLimitBy ?? 0, -(data.available ?? 0)), data.currency, locale) })}</span>
         ) : (
           <span className="fw-frv-num">{moneyText(data.available ?? null, data.currency, locale)}</span>
         )

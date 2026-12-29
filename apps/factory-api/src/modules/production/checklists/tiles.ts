@@ -88,7 +88,7 @@ export const ticksThatCount = <Tick extends TickRow>(steps: Pick<BasketSteps, 't
  * their points. ONE answer for who refuses (scans/hooks/checklist.ts) and for who shows it (./views.ts), so that whoever is refused can always
  * answer it there, wherever the basket stands. Null: this step asks nothing of it.
  */
-export function firstLookAt(at: Pick<BasketSteps, 'steps' | 'way' | 'notOnIt'>, ticks: readonly TickRow[]): { readonly tiles: LookTile[]; readonly open: { readonly message: string; readonly fix: string } | null } | null {
+export function firstLookAt(at: Pick<BasketSteps, 'steps' | 'way' | 'notOnIt'>, ticks: readonly TickRow[]): { readonly tiles: LookTile[]; readonly open: { readonly message: string; readonly messageIt: string; readonly fix: string } | null } | null {
   return at.way?.way === 'TILES' ? { tiles: firstLookTiles(at.steps, ticks), open: firstLookOpen(at.steps, ticks, at.notOnIt) } : null
 }
 

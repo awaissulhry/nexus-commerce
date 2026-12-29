@@ -17,11 +17,17 @@ import { processScanner } from '../scan/service'
 
 export type ScannerKind = 'clamav' | 'fake' | null
 
-/** Glitch hunt C8: the sentence in the reader's language (a portal person is Italian unless set otherwise); en for anyone else. */
+/**
+ * Glitch hunt C8: the sentence in the reader's language (a portal person is Italian unless set otherwise); en for anyone else. It says what to do,
+ * and nothing of a virus: a customer who reads that word on their first day thinks that something is wrong with their file, or with us.
+ */
 const CLOSED_WORDS = {
-  en: 'Uploads from outside are closed for now: the virus scanner is not running here yet. Please send the file to your contact by e-mail.',
-  it: 'Per ora non si possono caricare file da fuori: qui il controllo antivirus non è ancora attivo. Inviate il file al vostro contatto per e-mail.',
+  en: 'Photos and files cannot be added here yet. Please send them to your contact at the factory.',
+  it: 'Per ora qui non si possono aggiungere foto o file. Mandateli al vostro contatto in fabbrica.',
 } as const
+
+/** What the office reads of it: the reason, because the office can change it. */
+const CLOSED_FOR_THE_OFFICE = 'Uploads from outside are closed for now: the virus scanner is not running here yet. The customer sends the file to their contact.'
 
 /** Glitch hunt C5–C8: the issue a refused upload carries, so a screen says the gate in its own words (not "no connection"). */
 export const UPLOADS_CLOSED_ISSUE = 'refusal/UPLOADS_CLOSED'
@@ -44,9 +50,9 @@ function scannerKind(): ScannerKind {
 }
 
 // ---- B-TH-085: the portal says it before the customer drops a file (T6-F07: "held before typing, in the API's own words").
-/** The sentence that closes uploads from outside here now, or null when they are open. */
+/** The sentence that closes uploads from outside here now, for the office, or null when they are open. */
 export function outsideUploadsWords(environment: string | undefined = readFactoryVariables().FACTORY_ENV): string | null {
-  return outsideUploadsRefusal(environment, scannerKind())
+  return outsideUploadsRefusal(environment, scannerKind()) === null ? null : CLOSED_FOR_THE_OFFICE
 }
 
 /** Glitch hunt C8: the same, in the reader's language — what a portal screen says before a file is dropped. */

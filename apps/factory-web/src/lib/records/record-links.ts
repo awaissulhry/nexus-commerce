@@ -117,6 +117,8 @@ export const RECORD_PAGES: Readonly<Record<string, string>> = Object.freeze({
   // B-W2b-332: a request asked in the office opens in Requests to buy (the queue's kind ASKED).
   PurchaseRequest: '/purchasing/requests?open=asked:[id]',
   GoodsReceipt: '/warehouse/receipts/[id]',
+  // Words from the door: the window that takes the goods in opens from them.
+  DoorNote: '/warehouse/receipts?note=[id]',
   // Purchasing › Subcontract orders (SCR-128, B-W2a-56): an order sent to a workshop.
   SubcontractOrder: '/purchasing/subcontracting/[id]',
   // Purchasing › Returns & claims (SCR-131, B-W2a-63): a supplier claim or a return to the supplier.

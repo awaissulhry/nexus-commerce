@@ -11,7 +11,7 @@ import { classificationOf } from '@nexus/factory-domain/product/compliance/rules
 import type { PpeCategory, ProductType } from '@nexus/factory-domain/product/styles/rules'
 import { processEmail } from '../../../platform/email-out/service'
 import { certificateOfCell } from '../certificates/of-cell'
-import { factsOf, type Reader, type TemplateRow } from '../labels/store'
+import { factsOf, type Reader, type TemplateRow, labelsClock } from '../labels/store'
 import { rowFacts } from '../operators/operators'
 import { approvedTexts } from '../phrases/store'
 import { readMatchFacts } from '../public-doc/facts'
@@ -150,10 +150,10 @@ async function certificateOf(db: Reader, style: RuleStyleRow, ask: { colourwayId
 }
 
 /** Whether the style's public page shows a declaration today (B-W2b-166's own read). */
-async function styleLive(db: Reader, styleId: string, day: BusinessDate): Promise<boolean> {
+async function styleLive(db: Reader, styleId: string): Promise<boolean> {
   const code = publicDocCodeOf(styleId)
   // readMatchFacts names a client; it only queries, so a command's transaction serves it as well.
-  const read = await readMatchFacts(db as FactoryClient, { tenantId: 'office', kind: 'STYLE', id: styleId }, code, day)
+  const read = await readMatchFacts(db as FactoryClient, { tenantId: 'office', kind: 'STYLE', id: styleId }, code, labelsClock().now())
   return read !== null && publicDocPage(read.facts, PLACEHOLDER_SENDER, { email: null }).declaration !== null
 }
 
@@ -182,7 +182,7 @@ export async function readRuleFacts(db: Reader, question: FactsQuestion): Promis
   const qr = labelQrOf(template.qrTarget, style, question.workOrder ? { id: question.workOrder.id, reference: question.workOrder.reference } : null, origin)
   let live: boolean | null = null
   if (qr?.kind === 'BATCH' && question.workOrder) live = question.workOrder.released
-  if (qr?.kind === 'STYLE' && question.office) live = await styleLive(db, style.id, question.day)
+  if (qr?.kind === 'STYLE' && question.office) live = await styleLive(db, style.id)
   return {
     template,
     style,

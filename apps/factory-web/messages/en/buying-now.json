@@ -110,7 +110,7 @@
     "needed_other": "Orders {orders} need it on {day}.",
     "askThem": "Ask them again…",
     "ourDay": "Change our day…",
-    "more_one": "{count} more thing comes too late",
+    "more_one": "One more thing comes too late",
     "more_other": "{count} more things come too late",
     "asked": "The mail went to {address}.",
     "wordsBuyer": "Please ask {supplier} about order {order}: {thing} comes too late. We need it on {day}.",
@@ -451,7 +451,8 @@
     },
     "what": {
       "NO_ORDER": "This writes the order for these goods, as received. Nothing is sent to {supplier}. The invoice finds it.",
-      "NO_PRICE": "This writes the price on the order. Nothing is sent to {supplier}. The invoice finds it."
+      "NO_PRICE": "This writes the price on the order. Nothing is sent to {supplier}. The invoice finds it.",
+      "FREE": "This writes down that nothing is paid for these goods. No invoice is expected. Nothing is sent to {supplier}."
     },
     "standing": "{supplier} is on hold or blocked. The goods are here, so you may write their price.",
     "problem": {
@@ -461,14 +462,16 @@
       "letterhead": "Your company’s own data is not complete: open Settings › Company.",
       "supplier": "This supplier cannot get an order: open the supplier first.",
       "changed": "Somebody changed it just now. Close this and open it again.",
-      "other": "It did not go. Try again."
+      "other": "It did not go. Try again.",
+      "claim": "That claim waits for no goods like these any more. Close this and open it again."
     },
     "done": {
       "NO_ORDER": "The price is written on order {number}.",
       "NO_PRICE": "The price is written on order {number}.",
       "yes": "Order {number} waits for a yes. Then the price counts.",
       "yesOf": "Order {number} waits for a yes from {person}. Then the price counts.",
-      "back": "Taken back. The goods wait for their price again."
+      "back": "Taken back. The goods wait for their price again.",
+      "FREE": "Order {number} says it: nothing is paid for these goods."
     },
     "notWritten": "price not written",
     "again": "Write it again",
@@ -476,7 +479,23 @@
     "twoWays": "Write {small} or {large}.",
     "invoice": {
       "NO_ORDER": "Goods of {supplier} are here without an order: {number}. Write their price, then this invoice finds them.",
-      "NO_PRICE": "Order {number} went “price as agreed”. Write its price, then this invoice fits."
+      "NO_PRICE": "Order {number} went “price as agreed”. Write its price, then this invoice fits.",
+      "REPLACEMENT": "Order {number} holds new goods for claim {claim}, and no invoice was expected. If this invoice is for them, write their price."
+    },
+    "pressFree": "Write it down",
+    "free": {
+      "nothing": "nothing to pay",
+      "GIFT": "It costs nothing.",
+      "REPLACEMENT": "New goods for claim {claim}. No invoice comes.",
+      "worth": "In the stock at the old price: {sum}",
+      "priced": "It has a price",
+      "itIsFree": "It cost nothing",
+      "itReplaces": "New goods for claim {claim}",
+      "stands": "These came as new goods for bad ones, and no invoice was expected. Write a price only if you pay for them after all.",
+      "not": {
+        "MORE": "Claim {claim} still waits for {owed}: more came. Write a price.",
+        "NO_WORTH": "Claim {claim} waits for goods like these, but nobody wrote what the bad ones cost. Write a price."
+      }
     }
   }
 }

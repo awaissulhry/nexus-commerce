@@ -38,7 +38,7 @@ describe('when a revision may start', () => {
     expect(changeProblem('CANCELLED')).toBe('The order is cancelled already.')
     // owr-ov-fmig (BLOCKS F12): once goods came, a change passes with a reason (CHANGE_AFTER_GOODS); the rest as before.
     expect(changeCheck('SENT', false)).toBeNull()
-    expect(changeCheck('SENT', true)).toEqual({ code: 'CHANGE_AFTER_GOODS', words: changeProblem('PARTLY_RECEIVED'), overridable: true })
+    expect(changeCheck('SENT', true)).toEqual({ code: 'CHANGE_AFTER_GOODS', words: changeProblem('PARTLY_RECEIVED'), said: { en: changeProblem('PARTLY_RECEIVED'), it: 'Su questo ordine è già arrivata merce: non si cambia più. Annulla una riga, oppure chiudila prima della fine.' }, overridable: true })
     expect(changeCheck('PARTLY_RECEIVED', true)?.code).toBe('CHANGE_AFTER_GOODS')
     expect(changeCheck('RECEIVED', false)?.overridable).toBe(true)
     expect(changeCheck('CLOSED', true)).toEqual({ code: 'ORDER_NOT_CHANGED', words: 'The order is closed already.', overridable: false })

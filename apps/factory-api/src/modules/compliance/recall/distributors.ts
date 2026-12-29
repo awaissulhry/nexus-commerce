@@ -19,6 +19,7 @@ import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
 import { runCommand, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { companyZone } from '../../../core/zones'
 import { sendEmail } from '../../../platform/email-out/outbound'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { ensureThread, writeMessage } from '../../../platform/threads/threads'
@@ -399,14 +400,15 @@ async function markInformed(tools: CommandTools, entryId: string, at: Date): Pro
   const written = await updateEntry(tools, locked, { distributorsInformedAt: at }, { action: 'compliance.recall.entryDistributorsInformed' })
   const { thread } = await ensureThread(tools, { type: 'PpeRegisterEntry', id: entryId }, tools.context.audience === 'office' ? tools.context.actorId : null)
   if (thread.status === 'OPEN') {
-    const lines = notices.map((notice) => `${notice.party.code} ${wordsOfChannel[notice.channel]} on ${notice.sentAt ? businessDate(notice.sentAt) : '?'}`)
+    const zone = await companyZone(tx, locked.companyId)
+    const lines = notices.map((notice) => `${notice.party.code} ${wordsOfChannel[notice.channel]} on ${notice.sentAt ? businessDate(notice.sentAt, zone) : '?'}`)
     const authorId = tools.context.audience === 'office' ? tools.context.actorId : null
     const author = authorId ? await tx.user.findUnique({ where: { id: authorId }, select: { displayName: true } }) : null
     await writeMessage(tools, thread, {
       direction: 'INTERNAL_NOTE',
       channel: 'APP',
       author: authorId ? { kind: 'USER', id: authorId, name: author?.displayName ?? null } : { kind: 'SYSTEM', id: null, name: null },
-      bodyText: cleanBody(`Distributors informed on ${businessDate(at)}: every recipient was told (${lines.join('; ')}).`),
+      bodyText: cleanBody(`Distributors informed on ${businessDate(at, zone)}: every recipient was told (${lines.join('; ')}).`),
     })
   }
   entryChanged(tools, locked, written, 'DISTRIBUTORS_INFORMED')
@@ -445,7 +447,7 @@ export async function sendDistributorNotices(caller: CommandCaller, entryId: str
           async (tools) => {
             const { tx, now, audit } = tools
             const sentAt = row.channel === 'EMAIL' || !body.sentAt ? now : new Date(body.sentAt)
-            const issues = metOnProblems(sentAt, entry.reportedAt, now, 'body/sentAt')
+            const issues = metOnProblems(sentAt, entry.reportedAt, now, 'body/sentAt', await companyZone(tx, entry.companyId))
             if (issues.length > 0) throw new ValidationError('The date is not valid.', issues)
             const updated = await tx.distributorNotice.update({ where: { id: row.id }, data: { status: 'SENT', sentAt, sentById: context.actorId, updatedAt: now }, select: EMIT_SELECT })
             if (row.channel === 'EMAIL') {
@@ -519,7 +521,7 @@ export async function answerDistributorNotice(caller: CommandCaller, noticeId: s
       async (tools) => {
         const { tx, now, audit } = tools
         const answeredAt = body.answeredAt ? new Date(body.answeredAt) : now
-        const issues = metOnProblems(answeredAt, before.sentAt!, now, 'body/answeredAt')
+        const issues = metOnProblems(answeredAt, before.sentAt!, now, 'body/answeredAt', await companyZone(tx, before.companyId))
         if (issues.length > 0) throw new ValidationError('The date is not valid.', issues)
         const row = await tx.distributorNotice.update({ where: { id: noticeId }, data: { status: 'ANSWERED', answeredAt, answer: body.answer.trim(), answeredByName: textOrNull(body.answeredByName), updatedAt: now }, select: EMIT_SELECT })
         audit({ recordType: 'DistributorNotice', recordId: noticeId, companyId: before.companyId, before: { status: 'SENT' }, after: { status: 'ANSWERED', answeredAt: toUtcIso(answeredAt), by: 'person' } })
@@ -545,7 +547,7 @@ export async function failDistributorNotice(caller: CommandCaller, noticeId: str
       async (tools) => {
         const { tx, now, audit } = tools
         const failedAt = body.failedAt ? new Date(body.failedAt) : now
-        const issues = metOnProblems(failedAt, before.sentAt!, now, 'body/failedAt')
+        const issues = metOnProblems(failedAt, before.sentAt!, now, 'body/failedAt', await companyZone(tx, before.companyId))
         if (issues.length > 0) throw new ValidationError('The date is not valid.', issues)
         const reason = body.reason.trim()
         const row = await tx.distributorNotice.update({ where: { id: noticeId }, data: { status: 'FAILED', failedAt, failureReason: reason, updatedAt: now }, select: EMIT_SELECT })

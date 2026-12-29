@@ -222,7 +222,7 @@ function StartStage({ model, stage, actions }: { model: RibaDialogModel; stage: 
                       <span>
                         {row.customer.name} <span className="fw-fin-title-sub">· {p('riba.candidates.invoice', { number: row.invoice.number, instalment: row.instalment })}</span>
                       </span>
-                      <span className="fw-fin-cell-sub">
+                      <span className="fw-fin-cell-sub fw-sum-line">
                         {p('riba.candidates.due', { date: day(row.dueDate) })}
                         {model.can.price && row.amount !== undefined ? ` · ${money(row.amount, row.currency, locale)}` : ''}
                         {' · '}
@@ -351,7 +351,7 @@ function BatchStage({ model, batch, problem, actions }: { model: RibaDialogModel
           <span key="s" className="fw-fin-cell">
             <Pill tone={ITEM_TONE[item.status]}>{p(`riba.itemState.${item.status}`)}</Pill>
             {item.settledOn && <span className="fw-fin-cell-sub">{p('riba.settledOn', { date: day(item.settledOn) })}</span>}
-            {item.status === 'UNPAID' && model.can.price && item.unpaidFee != null && <span className="fw-fin-cell-sub">{p('riba.fee', { amount: money(item.unpaidFee, batch.currency, locale) })}</span>}
+            {item.status === 'UNPAID' && model.can.price && item.unpaidFee != null && <span className="fw-fin-cell-sub fw-sum-line">{p('riba.fee', { amount: money(item.unpaidFee, batch.currency, locale) })}</span>}
           </span>,
         ],
       }))}

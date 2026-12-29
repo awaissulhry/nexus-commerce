@@ -6,6 +6,7 @@ import { AlertTriangle, ArrowUpRight, Gauge, Info, Layers, Pin, TrendingUp } fro
 import { Card, DetailPopover, EmptyState, EntityPath, MetricStrip, PerformanceGraph, PressableRow, Sparkline, SummaryTable, type Metric } from '@nexus/ui/components'
 import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
 import { chart } from '@nexus/ui/tokens'
+import { SumFigure } from '../../../../lib/sum-line/SumFigure'
 import { AsOf } from '../../../../lib/i18n/ds-parts'
 import { formatNumber } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -155,7 +156,7 @@ export function NumbersPanel({ model, actions }: Props) {
                       {model.mode === 'page' ? <Explain number={number} model={model} /> : null}
                     </span>
                   ),
-                  value: said.text,
+                  value: <SumFigure>{said.text}</SumFigure>,
                   hint: (
                     <span className="fw-dash-tile-foot">
                       <Sparkline fluid height={model.mode === 'present' ? 40 : 28} shape="line" values={spark} label={t('numbers.spark', { name: sayIn(number.name, locale), count: spark.length })} emptyLabel={t('numbers.sparkEmpty')} />

@@ -49,6 +49,8 @@
 .facts { display: flex; flex-direction: column; gap: 2px; margin: 0; }
 .facts dd { margin-bottom: var(--nds-space-6); }
 .form { display: flex; flex-direction: column; gap: var(--nds-space-12); }
+/* Two or three short sentences inside a banner, each on a line of its own. */
+.words { display: flex; flex-direction: column; gap: var(--nds-space-6); }
 .confirmLine { margin: 0; font-size: var(--nds-font-size-sm); line-height: 1.5; }
 
 /* ── Lists (phone, turnover on the phone) ── */

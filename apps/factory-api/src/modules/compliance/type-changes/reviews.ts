@@ -24,10 +24,12 @@ import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain
 import { assertTransition } from '@nexus/factory-domain/state/machine'
 import type { CommandCaller, CommandTools, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { companyZones } from '../../../core/zones'
+import { ownDay } from '../../../core/today'
 import { completeUpload, requestUpload, retainFilesInCommand } from '../../../platform/files/files'
 import { normaliseContentType } from '../../../platform/files/rules'
 import { processFiles } from '../../../platform/files/service'
-import { CERTIFICATE_SCOPE, certificateCommand, certificatesClock, dateColumn, dayOf, officeOf, pdfRetainUntil, PDF_RETENTION_YEARS, todayOf } from '../certificates/certificates'
+import { CERTIFICATE_SCOPE, certificateCommand, certificatesClock, dateColumn, dayOf, officeOf, pdfRetainUntil, PDF_RETENTION_YEARS } from '../certificates/certificates'
 import type { ReviewView, StyleChangesView } from './contract'
 import { CERTIFICATE_REF, changesBetween, coveringCertificates, type CertificateRefRow } from './detect'
 
@@ -233,8 +235,10 @@ export interface AnswerBody {
 export function recordAnswer(caller: CommandCaller, reviewId: string, body: AnswerBody, idempotencyKey?: string) {
   return decide(caller, reviewId, body.version, body.decision, { reviewId, ...body }, idempotencyKey, async (tools, row) => {
     const files = await tools.tx.storedFile.findMany({ where: answerFilesWhere([reviewId]), select: { id: true } })
-    const today = todayOf(certificatesClock())
-    refuse(answerRefusal({ status: row.status, hasAnswerFile: files.length > 0, answeredOn: body.answeredOn, notifiedOn: row.notifiedAt ? businessDate(row.notifiedAt) : null, today }))
+    const zoneOf = await companyZones(tools.tx)
+    const zone = zoneOf(row.certificate.companyId)
+    const today = await ownDay(tools.tx, row.certificate.companyId, certificatesClock().now())
+    refuse(answerRefusal({ status: row.status, hasAnswerFile: files.length > 0, answeredOn: body.answeredOn, notifiedOn: row.notifiedAt ? businessDate(row.notifiedAt, zone) : null, today }))
     const certificate = await tools.tx.certificate.findUniqueOrThrow({ where: { id: row.certificateId }, select: { validTo: true } })
     const validTo = dayOf(certificate.validTo)
     await retainFilesInCommand(tools, files.map((file) => file.id), pdfRetainUntil(validTo), `The notified body's answer to a change of the approved type is kept with the technical documentation, ${PDF_RETENTION_YEARS} years after the certificate's last valid day ${validTo} (Reg. (EU) 2016/425 art. 8(3)).`)

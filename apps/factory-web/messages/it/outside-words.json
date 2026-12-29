@@ -79,6 +79,7 @@
     "window": {
       "who": "Tutti quelli che lavorano a questo ordine vedono questa immagine: voi, l'ufficio e il reparto. La decidete voi.",
       "upload": "Un'immagine dal vostro computer o telefono",
+      "closed": "Per ora qui non si possono aggiungere foto o file. Mandateli al vostro contatto in fabbrica.",
       "held": {
         "stale": "L'immagine è cambiata nel frattempo. Chiudete la finestra e riapritela.",
         "gone": "Questo ordine ora non è più alla vostra portata.",

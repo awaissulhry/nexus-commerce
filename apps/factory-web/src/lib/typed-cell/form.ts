@@ -1,0 +1,106 @@
+/**
+ * A form of many fields over a record that others change too (the whole-form brother of ./field.ts). A new read of the record never throws away what
+ * a person typed and did not save: the fields they changed stay, all the others follow the server. When somebody else changed the very field they are
+ * changing, the first Save writes nothing and says what stands there now; the next Save writes theirs over it, or they take the other one's.
+ * Their own save that comes back is no change of somebody else, also when the server wrote it another way ("abc" → "ABC"). Pure: no React here.
+ */
+export type SameField<T> = (field: keyof T & string, one: T, other: T) => boolean
+
+/** The same words but for the spaces round them; lists and switches by what they hold. */
+export function sameField<T extends object>(field: keyof T & string, one: T, other: T): boolean {
+  const word = (value: unknown) => (typeof value === 'string' ? value.trim() : (JSON.stringify(value) ?? ''))
+  return word(one[field]) === word(other[field])
+}
+
+export interface FormHand<T extends object> {
+  draft(): T
+  /** The person changes it. */
+  types(draft: T): void
+  /** The server says something new. */
+  reads(fresh: T): void
+  /** The fields both changed, which the person was not told yet. */
+  both(): readonly (keyof T & string)[]
+  /** Save is pressed: 'told' writes nothing (the page says what stands there now), 'write' sends it. */
+  presses(): 'told' | 'write'
+  /** The answer to a save: taken, not taken, or a page that does not say. */
+  answers(ok: boolean | undefined): void
+  /** The person takes what the others wrote; the rest they typed stays. */
+  takesTheirs(): void
+  /** All of it back to what the server says. */
+  discards(): void
+}
+
+export function formHand<T extends object>(says: T, seed?: T | null, same: SameField<T> = sameField): FormHand<T> {
+  let server = says
+  /** What the person knows of each field: what the server said when they began, or what they were told. */
+  let known = says
+  let draft = seed ?? says
+  let sent: { readonly draft: T; readonly over: T } | null = null
+  /** A save that was taken: its fields are not "typed" any more, the next read brings them as the server wrote them. */
+  let taken: T | null = null
+  /** What was told and not answered yet. */
+  let told: readonly (keyof T & string)[] = []
+  const fields = () => Object.keys(server) as (keyof T & string)[]
+  const both = () => fields().filter((field) => !same(field, known, draft) && !same(field, known, server) && !same(field, server, draft))
+  /** The fields that are still what was sent. */
+  const settles = (from: T) => {
+    const out = { ...draft }
+    for (const field of fields())
+      if (same(field, from, draft)) {
+        out[field] = server[field]
+        known = { ...known, [field]: server[field] }
+      }
+    draft = out
+  }
+  return {
+    draft: () => draft,
+    types: (next) => {
+      draft = next
+    },
+    reads: (fresh) => {
+      server = fresh
+      const next = { ...fresh }
+      for (const field of fields()) {
+        if (!same(field, known, draft) && !same(field, fresh, draft)) {
+          next[field] = draft[field]
+          // Their own save comes back while they already type on: no news.
+          if ([sent?.draft, taken].some((own) => own && same(field, own, fresh))) known = { ...known, [field]: fresh[field] }
+        } else known = { ...known, [field]: fresh[field] }
+      }
+      draft = next
+      if (taken) settles(taken)
+      taken = null
+    },
+    both,
+    presses: () => {
+      told = both()
+      if (told.length > 0) {
+        const next = { ...known }
+        for (const field of told) next[field] = server[field]
+        known = next
+        return 'told'
+      }
+      sent = { draft, over: server }
+      return 'write'
+    },
+    answers: (ok) => {
+      if (ok === true && sent) {
+        if (sent.over !== server) settles(sent.draft)
+        else taken = sent.draft
+      }
+      if (ok !== undefined) sent = null
+    },
+    takesTheirs: () => {
+      const next = { ...draft }
+      for (const field of told) next[field] = server[field]
+      draft = next
+      told = []
+    },
+    discards: () => {
+      known = server
+      draft = server
+      taken = null
+      told = []
+    },
+  }
+}

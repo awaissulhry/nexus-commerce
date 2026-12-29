@@ -357,7 +357,7 @@ describe('the catalogues', () => {
 
 describe('owr-s5-ov-c4 (BLOCKS.md C49) — a station of another work centre', () => {
   it('is the kit\'s warning WRONG_WORK_CENTRE in today\'s words with the station\'s code, passable with a reason', () => {
-    expect(wrongWorkCentreCheck('QC-01')).toEqual({ code: WRONG_WORK_CENTRE_CODE, words: `${DISPATCH_REFUSALS.WRONG_WORK_CENTRE.message} (QC-01)`, overridable: true })
+    expect(wrongWorkCentreCheck('QC-01')).toEqual({ code: WRONG_WORK_CENTRE_CODE, words: `${DISPATCH_REFUSALS.WRONG_WORK_CENTRE.message} (QC-01)`, said: { en: "This station does not do this operation's work. (QC-01)", it: 'Questa postazione non fa il lavoro di questa operazione. (QC-01)' }, overridable: true })
     expect(WRONG_WORK_CENTRE_CODE).toBe(DISPATCH_REFUSALS.WRONG_WORK_CENTRE.code)
   })
 })

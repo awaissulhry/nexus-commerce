@@ -1,10 +1,11 @@
 import { ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { QUALITY_CAPA_MANAGE } from '@nexus/factory-domain/quality/capa/permissions'
 import { actionDraftProblems, CAPA_LIMITS, CAPA_RECORD, MAX_REMINDERS, type ActionChange, type ActionKind } from '@nexus/factory-domain/quality/capa/rules'
 import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
+import { companyDay } from '../../../core/zones'
 import { followInCommand } from '../../../platform/threads/followers'
 import { assertOpen, contextOf, held, mayOn, officeCapa, refuse } from './access'
 import { answerOf, lockCapaRow, peopleProblems } from './capa'
@@ -76,8 +77,9 @@ export async function addAction(caller: CommandCaller, capaId: string, body: Add
     const context = contextOf(tools)
     const row = await lockCapaRow(tools, capaId, { bump: false })
     const count = await tx.capaAction.count({ where: { capaId } })
+    const today = await companyDay(tx, row.companyId, now)
     const problems: Issue[] = [
-      ...actionDraftProblems(body, true, businessDate(now)),
+      ...actionDraftProblems(body, true, today),
       ...(await peopleProblems(tx, context, scopeOf(row), [{ path: 'ownerId', userId: body.ownerId }, { path: 'escalateToId', userId: body.escalateToId }], now)),
     ]
     if (count >= CAPA_LIMITS.actions) problems.push({ path: 'description', message: `A CAPA has at most ${CAPA_LIMITS.actions} actions.` })
@@ -105,9 +107,10 @@ export async function editAction(caller: CommandCaller, capaId: string, actionId
     const row = await lockCapaRow(tools, capaId, { bump: false })
     const before = await lockAction(tools, capaId, actionId, body.version)
     const dueMoved = body.dueOn !== undefined && body.dueOn !== dayOf(before.dueOn)
+    const today = await companyDay(tx, row.companyId, now)
     const problems: Issue[] = [
-      ...actionDraftProblems({ description: body.description }, false, businessDate(now)),
-      ...(dueMoved && body.dueOn! < businessDate(now) ? [{ path: 'dueOn', message: 'A due day moves to today or later.' }] : []),
+      ...actionDraftProblems({ description: body.description }, false, today),
+      ...(dueMoved && body.dueOn! < today ? [{ path: 'dueOn', message: 'A due day moves to today or later.' }] : []),
       ...(await peopleProblems(
         tx,
         context,

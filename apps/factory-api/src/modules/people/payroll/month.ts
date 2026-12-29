@@ -1,5 +1,4 @@
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { monthLabel } from '@nexus/factory-domain/accounting/periods'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { PEOPLE_CHECKS, placeOfCheck, type PayrollCheckCode } from '@nexus/factory-domain/people/payroll/checks'
@@ -11,6 +10,7 @@ import { gateClosedWords } from '@nexus/factory-domain/people/privacy/gate'
 import { command, type CommandCaller } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { companyDay } from '../../../core/zones'
 import { fullName, type Client } from '../attendance/store'
 import { companyFor, gatesOf, previousMonth, type Place } from '../close/store'
 import { officeOf } from '../employees/access'
@@ -82,7 +82,7 @@ export async function monthView(caller: CommandCaller, query: MonthQuery) {
       label: monthLabel(month),
       sites: place.sites.map((site) => ({ siteId: site.id, code: site.code, name: site.name, gateOpen: read.gates.open.some((entry) => entry.id === site.id) })),
       state,
-      words: monthStateWords(state, month, latest ? { revision: latest.revision, exportedOn: latest.exportedAt ? businessDate(latest.exportedAt) : null } : null, counted),
+      words: monthStateWords(state, month, latest ? { revision: latest.revision, exportedOn: latest.exportedAt ? await companyDay(db, place.company.id, latest.exportedAt) : null } : null, counted),
       close: { state: closed ? ('CLOSED' as const) : ('OPEN' as const), closeId: read.close?.id ?? null, words: closed ? `${monthLabel(month)} is closed.` : `${monthLabel(month)} is not closed: close it in Attendance.` },
       checks: [...read.checks],
       blocking: read.blocking.length,

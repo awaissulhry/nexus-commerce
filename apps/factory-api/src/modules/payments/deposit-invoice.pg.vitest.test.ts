@@ -8,11 +8,14 @@ import { businessDate } from '@nexus/factory-domain/core/time'
 import { UNDO_HELD_WORDS } from '@nexus/factory-domain/sales/orders/money-plan'
 import { buildApp } from '../../core/app'
 import { callerFor, command } from '../../core/command'
-import { testAuthenticator, type SessionContext } from '../../core/context'
+import { actorOf, testAuthenticator, type OfficeContext, type SessionContext } from '../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../env'
 import { addTenant, startHarness, type Harness, type TestTenant } from '../../platform/auth/sessions/testing/harness'
+import { processFiles } from '../../platform/files/service'
 import { systemContext } from '../../platform/outbox/system'
+import { invoiceToIssue } from '../insights/sources/invoicing'
 import { issueInCommand } from '../invoicing/issue'
+import { runMoneySweep } from '../invoicing/presses/sweep'
 import { afterBankAcceptance, afterDepositAllocation, allocatedDepositInvoiceHandler, bankDepositInvoiceHandler } from './deposit-invoice'
 import { applyIntentEvent } from './online/webhook'
 
@@ -72,11 +75,13 @@ const orders = {} as Record<Case, string>
 const requests = {} as Record<Case, string>
 
 const grant = (permissions: Permission[]): Grant => ({ permissions, companies: 'all', sites: 'all', parties: 'all' })
-const FINANCE: Permission[] = ['orders.moneyPlan', 'payments.view', 'payments.record', 'payments.void', 'payments.bank.view', 'payments.bank.import', 'payments.bank.match', 'files.upload', 'files.read', 'invoices.view', 'invoices.manage', 'receivables.view', 'money.price']
+const FINANCE: Permission[] = ['orders.moneyPlan', 'orders.view', 'payments.view', 'payments.record', 'payments.void', 'payments.bank.view', 'payments.bank.import', 'payments.bank.match', 'files.upload', 'files.read', 'invoices.view', 'invoices.manage', 'receivables.view', 'money.price']
 let financeSession: SessionContext
 
 type Json = Record<string, any>
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await h.db.admin.query(sql, values)).rows as T[]
+/** The sweep makes missing papers in every fifth minute: the deposits' tests look in another one. */
+const notPapers = (ms: number): Date => new Date(Math.floor(ms / 60_000) % 5 === 0 ? ms + 60_000 : ms)
 let keys = 0
 const call = (method: 'GET' | 'POST', url: string, payload?: unknown) =>
   app.inject({ method, url, headers: { 'x-test-session': 'finance', ...(method === 'GET' ? {} : { 'idempotency-key': `w2bf48-${++keys}-${newId()}` }) }, ...(payload === undefined ? {} : { payload: payload as object }) })
@@ -349,6 +354,42 @@ describe('a deposit request paid by an accepted bank line gets its TD02 by the w
     const audit = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE action = 'payments.bankDepositInvoiceHeld' AND "recordId" = $1`, [requests.held])
     expect(audit.map((row) => row.after)).toEqual([expect.objectContaining({ matchId: chosen.matchId, paymentId: chosen.paymentId, reason: expect.stringContaining('no tax details yet') })])
   })
+
+  const DAY = 86_400_000
+  const heldRows = () => admin(`SELECT id FROM "AuditLog" WHERE action LIKE 'payments.%DepositInvoiceHeld' AND "recordId" = $1`, [requests.held])
+  const sweepIn = (ms: number) => runMoneySweep({ database: h.database, log: { info() {}, error(facts) { throw new Error(JSON.stringify(facts)) } }, runtime: () => ({ files: undefined as never, sdi: undefined as never, clock: { now: () => notPapers(Date.now() + ms) } }) })
+  const todayRows = async () => (await invoiceToIssue({ caller: callerFor(h.database, { ...financeSession, requestId: newId() } as OfficeContext), viewer: { actor: actorOf({ ...financeSession, requestId: newId() } as OfficeContext), now: new Date() } } as never)).candidates.filter((row) => row.subKey?.includes(':deposit:'))
+
+  it('… and it is said: on the page Invoices, on the order and on Today, with what is missing and the last day of the law', async () => {
+    const until = new Date(Date.parse(TODAY) + 12 * DAY).toISOString().slice(0, 10)
+    const { deposits } = await ok('GET', '/invoicing/work')
+    expect(deposits).toMatchObject({ count: 1, rows: [{ depositRequestId: requests.held, order: { number: CASES.held.number }, amount: CASES.held.amount, paidOn: TODAY, until, daysLeft: 12, vatFirst: false, byItself: true, problems: [{ path: 'party/taxIdentity' }] }] })
+    expect((await ok('GET', `/invoicing/orders/${orders.held}/waits`)).rows).toEqual(deposits.rows)
+    expect((await ok('GET', `/invoicing/orders/${orders.accepted}/waits`)).rows).toEqual([])
+    expect(await todayRows()).toEqual([expect.objectContaining({ record: expect.objectContaining({ type: 'Party', id: ids.noIdentity }), due: until, sentence: expect.objectContaining({ key: 'INVOICE_TO_ISSUE.DEPOSIT.CUSTOMER_TAX' }) })])
+  })
+
+  it('… and asked again by itself, however old it is: the same stop writes nothing; with the tax details it is made once, whoever asks at the same time', async () => {
+    await sweepIn(16 * 60_000)
+    await sweepIn(40 * DAY)
+    expect(await td02sOf(requests.held)).toEqual([])
+    expect(await heldRows()).toHaveLength(1)
+    // The tax details come, but not whole: another stop, said once.
+    const identity = newId()
+    await admin(`UPDATE "PartyAddress" SET "postalCode" = '' WHERE "partyId" = $1`, [ids.noIdentity])
+    await admin(`INSERT INTO "PartyTaxIdentity" (id, "tenantId", "partyId", country, "taxMode", "vatNumber", "sdiRecipientCode", "validFrom") VALUES ($1, $2, $3, 'IT', 'IT_B2B', 'IT76543210009', 'FAKE001', '2020-01-01')`, [identity, tenant.id, ids.noIdentity])
+    await sweepIn(16 * 60_000)
+    await sweepIn(17 * 60_000)
+    expect(await td02sOf(requests.held)).toEqual([])
+    expect(await heldRows()).toHaveLength(2)
+    expect((await ok('GET', '/invoicing/work')).deposits.rows[0].problems[0].path).not.toBe('party/taxIdentity')
+    await admin(`UPDATE "PartyAddress" SET "postalCode" = '00100' WHERE "partyId" = $1`, [ids.noIdentity])
+    await Promise.all([sweepIn(40 * DAY), sweepIn(40 * DAY)])
+    await sweepIn(41 * DAY)
+    expect(await td02sOf(requests.held)).toEqual([expect.objectContaining({ status: 'ISSUED', grossTotal: CASES.held.amount })])
+    expect((await ok('GET', '/invoicing/work')).deposits).toEqual({ count: 0, rows: [] })
+    expect(await todayRows()).toEqual([])
+  })
 })
 
 // ---- B-W2b-F55: money placed on a deposit request by any other command ----------------------------------------------
@@ -564,7 +605,64 @@ describe('a deposit request paid by any other command gets its TD02 by the worke
     const before = (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Invoice" WHERE "docType" = 'TD02'`))[0]!.n
     for (const row of bank) await runPlaced(row.paymentId)
     expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Invoice" WHERE "docType" = 'TD02'`))[0]!.n).toBe(before)
-    // (One of them had a part typed by hand too, with its own step.)
-    expect(await admin(`SELECT id FROM "AuditLog" WHERE action LIKE 'payments.allocatedDepositInvoice%' AND "recordId" = ANY($1::uuid[])`, [Object.values(requests).filter((id) => id !== requests.twoParts)])).toEqual([])
+    // (One of them had a part typed by hand too, with its own step; the refused one was asked again by the sweep.)
+    expect(await admin(`SELECT id FROM "AuditLog" WHERE action LIKE 'payments.allocatedDepositInvoice%' AND "recordId" = ANY($1::uuid[])`, [Object.values(requests).filter((id) => id !== requests.twoParts && id !== requests.held)])).toEqual([])
+  })
+})
+
+describe('a company without its register entry (REA)', () => {
+  const rea = (value: string | null) => admin(`UPDATE "Company" SET "reaNumber" = $2 WHERE id = $1`, [company(), value])
+  const sweepAt = (at: Date) => runMoneySweep({ database: h.database, log: { info() {}, error(facts) { throw (facts as { err: Error }).err } }, runtime: () => ({ files: processFiles(), sdi: undefined as never, clock: { now: () => at } }) })
+
+  it('no number for an invoice whose paper can not be made: the deposit waits, says why, and is made once the entry is there', async () => {
+    const [orderId, requestId] = [newId(), newId()]
+    await admin(`INSERT INTO "SalesOrder" (id, "tenantId", "companyId", "partyId", number, "orderDate", "taxMode", "billTo", "shipTo") VALUES ($1, $2, $3, $4, 'OV-REA-1', '2026-10-01', 'IT_B2B', '{}', '{}')`, [orderId, tenant.id, company(), ids.customer])
+    await admin(`INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, "depositPct", currency, amount, "dueDate", "fiscalDocument", "fiscalRule") VALUES ($1, $2, $3, $4, $5, 'ACCONTO', 30, 'EUR', 24400, '2026-12-31', 'TD02', 'DEPOSIT_INVOICE_IT')`, [requestId, tenant.id, company(), ids.customer, orderId])
+    await rea(null)
+    try {
+      await ok('POST', '/payments', { companyId: company(), partyId: ids.customer, amount: 24400, receivedOn: TODAY, externalRef: 'CRO-REA-1', allocations: [{ depositRequestId: requestId, amount: 24400 }] }, 201)
+      await sweepAt(notPapers(Date.now() + 16 * 60_000))
+      expect(await td02sOf(requestId)).toEqual([])
+      expect((await ok('GET', `/invoicing/orders/${orderId}/waits`)).rows).toEqual([expect.objectContaining({ byItself: true, problems: [expect.objectContaining({ path: 'company/rea' })] })])
+    } finally {
+      await rea('0000001')
+    }
+    await sweepAt(notPapers(Date.now() + 17 * 60_000))
+    expect(await td02sOf(requestId)).toEqual([expect.objectContaining({ status: 'ISSUED', grossTotal: 24400 })])
+  })
+
+  it('an issued invoice without its paper gets it by the sweep; while the company lacks something nothing is tried', async () => {
+    const pending = async () => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Invoice" WHERE "docType" = 'TD02' AND status <> 'DRAFT' AND ("pdfFileId" IS NULL OR "xmlFileId" IS NULL)`))[0]!.n
+    const papersAt = new Date(Math.ceil((Date.now() + 40 * 60_000) / 300_000) * 300_000)
+    const before = await pending()
+    expect(before).toBeGreaterThan(0)
+    await rea(null)
+    await sweepAt(papersAt)
+    expect(await pending()).toBe(before)
+    await rea('0000001')
+    await sweepAt(papersAt)
+    expect(await pending()).toBe(0)
+  })
+})
+
+// (Last: the month of today is closed for good from here on.)
+describe('a month closed for good stops the invoice of a deposit', () => {
+  it('said once, as a person’s: it is not asked again, so it never goes by itself on another day', async () => {
+    const [orderId, requestId] = [newId(), newId()]
+    await admin(`INSERT INTO "SalesOrder" (id, "tenantId", "companyId", "partyId", number, "orderDate", "taxMode", "billTo", "shipTo") VALUES ($1, $2, $3, $4, 'OV-LOCK-1', '2026-10-01', 'IT_B2B', '{}', '{}')`, [orderId, tenant.id, company(), ids.customer])
+    await admin(`INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, "depositPct", currency, amount, "dueDate", "fiscalDocument", "fiscalRule") VALUES ($1, $2, $3, $4, $5, 'ACCONTO', 30, 'EUR', 12200, '2026-12-31', 'TD02', 'DEPOSIT_INVOICE_IT')`, [requestId, tenant.id, company(), ids.customer, orderId])
+    await ok('POST', '/payments', { companyId: company(), partyId: ids.customer, amount: 12200, receivedOn: TODAY, externalRef: 'CRO-LOCK-1', allocations: [{ depositRequestId: requestId, amount: 12200 }] }, 201)
+    const end = new Date(Date.UTC(Number(TODAY.slice(0, 4)), Number(TODAY.slice(5, 7)), 0)).toISOString().slice(0, 10)
+    await admin(`INSERT INTO "PeriodLock" (id, "tenantId", "companyId", "periodStart", "periodEnd", level, "lockedAt", "lockedById", note) VALUES ($1, $2, $3, $4, $5, 'HARD', now(), $6, 'Closed for the test.')`, [newId(), tenant.id, company(), `${TODAY.slice(0, 7)}-01`, end, newId()])
+    const sweep = (days: number) => runMoneySweep({ database: h.database, log: { info() {}, error(facts) { throw new Error(JSON.stringify(facts)) } }, runtime: () => ({ files: undefined as never, sdi: undefined as never, clock: { now: () => notPapers(Date.now() + 16 * 60_000 + days * 86_400_000) } }) })
+    for (const days of [0, 1, 35]) await sweep(days)
+    expect(await td02sOf(requestId)).toEqual([])
+    expect(await admin(`SELECT id FROM "AuditLog" WHERE action LIKE 'payments.%DepositInvoiceHeld' AND "recordId" = $1`, [requestId])).toHaveLength(1)
+    const { rows } = await ok('GET', `/invoicing/orders/${orderId}/waits`)
+    expect(rows).toEqual([expect.objectContaining({ byItself: false, vatFirst: false })])
+    // Its month opened again: still a person's.
+    await admin(`UPDATE "PeriodLock" SET status = 'UNLOCKED', "unlockedAt" = now(), "unlockedById" = "lockedById", "unlockReason" = 'Opened for the test.', version = version + 1 WHERE "tenantId" = $1`, [tenant.id])
+    await sweep(36)
+    expect(await td02sOf(requestId)).toEqual([])
   })
 })

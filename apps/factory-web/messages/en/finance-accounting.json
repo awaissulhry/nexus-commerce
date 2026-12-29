@@ -523,6 +523,16 @@
         "less": "Goods got their value after the lock: the stock value at the end of the month is {amount} lower than on that day."
       }
     },
+    "pricedAfterFiles": {
+      "more_one": "{count} delivery got its price after the files for the accountant were made: the stock value at the end of the month is {amount} higher than on that day.",
+      "more_other": "{count} deliveries got their price after the files for the accountant were made: the stock value at the end of the month is {amount} higher than on that day.",
+      "less_one": "{count} delivery got its price after the files for the accountant were made: the stock value at the end of the month is {amount} lower than on that day.",
+      "less_other": "{count} deliveries got their price after the files for the accountant were made: the stock value at the end of the month is {amount} lower than on that day.",
+      "other": {
+        "more": "Goods got their value after the files for the accountant were made: the stock value at the end of the month is {amount} higher than on that day.",
+        "less": "Goods got their value after the files for the accountant were made: the stock value at the end of the month is {amount} lower than on that day."
+      }
+    },
     "now": {
       "open": "{month} is open: nothing locks it.",
       "soft": "{month} is soft-locked by {by} since {at}.",

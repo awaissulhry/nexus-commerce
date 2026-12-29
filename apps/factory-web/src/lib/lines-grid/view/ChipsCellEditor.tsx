@@ -71,11 +71,15 @@ export function ChipsCellEditor({ value, eventKey, onValueChange, stopEditing, o
     if (event.key === 'Enter' || event.key === 'Tab') {
       const said = report()
       if (said !== null) onValueChange?.(said)
-      if (inSheet && event.key === 'Enter') stopEditing?.()
+      if (inSheet && event.key === 'Enter') {
+        // The sheet closes and the focus goes back to the button that opened it: the same press must not press that one.
+        event.preventDefault()
+        stopEditing?.()
+      }
     }
   }
   return (
-    <div ref={box} className="fw-lg-chips" role="group" aria-label={label}>
+    <div ref={box} className={inSheet ? 'fw-lg-chips is-sheet' : 'fw-lg-chips'} role="group" aria-label={label}>
       <p className="fw-lg-chipshead">{title}</p>
       {options.length > 0 ? (
         <div className="fw-lg-chiprow">

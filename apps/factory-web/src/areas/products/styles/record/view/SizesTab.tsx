@@ -141,17 +141,17 @@ function SizesSection({ style, model, actions }: { style: StyleView; model: Styl
           {/* owr-s4-20c (design prod.js:207: Sizes and Base size are `.mfield .pchip` too, as How it is sized): 34 px, 44 a phone */}
           <span className="fw-pd-chips fw-pd-mchips" role="group" aria-labelledby="fw-pd-sizes-l">
             {codes.length === 0 ? <span className="fw-st-hint">{tp('range.noSizes')}</span> : null}
-            {/* A product that comes in every size of its list: one press, not one for each size. */}
-            {may && codes.length > 2 && draft.sizes.length < codes.length ? (
-              <Button size="sm" onClick={() => setDraft({ ...draft, sizes: [...codes], baseSize: draft.baseSize ?? codes[Math.floor((codes.length - 1) / 2)]! })}>
-                {t('sizes.all')}
-              </Button>
-            ) : null}
             {codes.map((code) => (
               <FilterChip key={code} pressed={draft.sizes.includes(code)} disabled={!may} title={may ? undefined : t('sizes.readOnly')} onClick={() => toggle(code)}>
                 {sizeWord(code)}
               </FilterChip>
             ))}
+            {/* A product that comes in every size of its list: one press, not one for each size. It comes and goes, so it stands behind them: no size moves under the finger. */}
+            {may && codes.length > 2 && draft.sizes.length < codes.length ? (
+              <Button size="sm" onClick={() => setDraft({ ...draft, sizes: [...codes], baseSize: draft.baseSize ?? codes[Math.floor((codes.length - 1) / 2)]! })}>
+                {t('sizes.all')}
+              </Button>
+            ) : null}
           </span>
         </div>
         {draft.sizes.length > 0 ? (

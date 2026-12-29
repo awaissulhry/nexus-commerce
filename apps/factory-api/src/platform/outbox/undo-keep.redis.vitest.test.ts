@@ -103,7 +103,7 @@ describe('an act waits while its person is at the message', () => {
 })
 
 describe('POST /shell/undo-keep', () => {
-  /** Made-up history: who wrote with which request, and how long ago (the real one: platform/outbox/testing-worker.ts and the tests that use it). */
+  /** Made-up history: who wrote with which request, and how long ago (the real one: platform/outbox/testing/worker.ts and the tests that use it). */
   const wrote = (session: string, requestId: string, agoMs = 1_000) => ({ requestId, by: SESSIONS[session]!, at: new Date(Date.now() - agoMs) })
   const history = [wrote('office', 'request-of-office'), wrote('partner', 'request-of-partner'), wrote('office', 'request-no-redis'), wrote('office', 'request-long-ago', 11_800), wrote('elsewhere', 'request-theirs-1')]
   const asked: unknown[] = []

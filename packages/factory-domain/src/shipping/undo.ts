@@ -65,6 +65,10 @@ export function shipUndoCheck(number: string, leftOn: BusinessDate | null = null
   return {
     code: SHIP_UNDO,
     words: `Take shipment ${number} back to packed: ${leftOn === null ? '' : `it left on ${leftOn}; `}its garments come back into finished goods and the cost of sales is reversed; the DDT stays live.`,
+    said: {
+      en: `Take shipment ${number} back to packed: ${leftOn === null ? '' : `it left on ${leftOn}; `}its garments come back into finished goods and the cost of sales is reversed; the DDT stays live.`,
+      it: `La spedizione ${number} torna a «imballata»: ${leftOn === null ? '' : `è partita il ${leftOn.split('-').reverse().join('/')}; `}i suoi capi tornano tra i prodotti finiti e il costo del venduto si storna. Il DDT resta valido.`,
+    },
     overridable: true,
   }
 }
@@ -91,6 +95,10 @@ export function deliveryUndoCheck(number: string, status: string): CheckResult {
   return {
     code: DELIVERY_UNDO,
     words: `Take shipment ${number} back to shipped: it is no longer ${status === 'RETURNED' ? 'returned' : 'delivered'}${status === 'DELIVERED' ? ', and its proof of delivery is cleared' : ''}.`,
+    said: {
+      en: `Take shipment ${number} back to shipped: it is no longer ${status === 'RETURNED' ? 'returned' : 'delivered'}${status === 'DELIVERED' ? ', and its proof of delivery is cleared' : ''}.`,
+      it: `La spedizione ${number} torna a «spedita»: non è più ${status === 'RETURNED' ? 'resa' : 'consegnata'}${status === 'DELIVERED' ? ' e la sua prova di consegna si cancella' : ''}.`,
+    },
     overridable: true,
   }
 }

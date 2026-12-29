@@ -5513,6 +5513,7 @@ CREATE TABLE "YearEndSnapshot" (
     "layerCheck" JSONB,
     "amazonFba" JSONB,
     "savedBy" TEXT,
+    "files" JSONB,
 
     CONSTRAINT "YearEndSnapshot_pkey" PRIMARY KEY ("id")
 );

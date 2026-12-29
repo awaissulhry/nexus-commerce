@@ -9,6 +9,10 @@
   gap: var(--nds-space-14);
   min-width: 0;
 }
+/* A press in this column is as wide as its words, also while it waits. */
+.fw-apv-review > :is(.nds-btn, .nds-tooltip) {
+  align-self: flex-start;
+}
 
 .fw-apv-head {
   display: flex;

@@ -733,7 +733,7 @@ describe('a mail that the program writes itself', () => {
   it('never tells a customer our own number: the tests stop it before it is queued; what a person typed goes as it is', async () => {
     await admin(`INSERT INTO "Party" (id, "tenantId", code, kind, "legalName", roles) VALUES ($1, $2, 'MAIL-1', 'ORGANISATION', 'Seed Brand Alpha S.r.l.', '{CUSTOMER}') ON CONFLICT DO NOTHING`, [partyOne, tenant.id])
     const queued = async () => (await first<{ n: number }>('SELECT count(*)::int AS n FROM "EmailOutbound"')).n
-    const write = (subject: string, body: string, over: { undoWindow?: boolean; asBefore?: boolean } = {}) =>
+    const write = (subject: string, body: string, over: { undoWindow?: boolean; asBefore?: boolean; bankReference?: string } = {}) =>
       command(system(), { name: 'test.writeMail', input: { subject } }, async (tools) => (await sendEmail(tools, { record: { type: 'Quote', id: quoteNew }, sender: { userId: SYSTEM_ACTOR_ID, name: 'Seed', email: null }, to: ['buyer@example.com'], subject, body, ...over })).messageId)
     const before = await queued()
     await expect(write('Il vostro ordine 7', 'Il vostro ordine SO-2026-00012 è pronto.')).rejects.toThrow(/our own number SO-2026-00012/)
@@ -742,6 +742,9 @@ describe('a mail that the program writes itself', () => {
     await write('Il vostro ordine 7', 'Il vostro ordine 7 (PO-77) è pronto.')
     await write('Domanda', 'Come detto al telefono, si tratta di SO-2026-00012.', { undoWindow: true })
     await write('Domanda', 'Come detto al telefono, si tratta di SO-2026-00012.', { asBefore: true })
-    expect(await queued()).toBe(before + 3)
+    // What they write on the transfer keeps our number, for our bank; beside it the number is still found.
+    await write('Il vostro ordine 7', 'Con bonifico bancario, causale «Acconto SO-2026-00012».', { bankReference: 'Acconto SO-2026-00012' })
+    await expect(write('Il vostro ordine 7', 'Per SO-2026-00012, causale «Acconto SO-2026-00012».', { bankReference: 'Acconto SO-2026-00012' })).rejects.toThrow(/our own number SO-2026-00012/)
+    expect(await queued()).toBe(before + 4)
   })
 })

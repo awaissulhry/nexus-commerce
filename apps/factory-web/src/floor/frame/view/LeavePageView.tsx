@@ -7,7 +7,7 @@ import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { useFloorWindowLabels } from '../../basket/parts'
 import type { LostByLeaving } from '../../leave-page'
 
-/** "Not sent yet": what is lost if the page goes now; the way back first. View only. */
+/** "Not sent yet": what a sign-out leaves behind; the way back first. View only. */
 export function LeavePageView({ lost, onStay, onLeave }: { readonly lost: LostByLeaving | null; readonly onStay: () => void; readonly onLeave: () => void }) {
   const fw = useFloorWords('floor')
   const labels = useFloorWindowLabels()

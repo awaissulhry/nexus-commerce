@@ -2,7 +2,7 @@ import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@ne
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { holds, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toMinorUnits } from '@nexus/factory-domain/core/money'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { composeDocument } from '@nexus/factory-domain/documents/compose'
 import { addressLine, legalProblems } from '@nexus/factory-domain/documents/legal'
 import { isDocumentLanguage, type DocumentLanguage, type DocumentReference } from '@nexus/factory-domain/documents/model'
@@ -17,6 +17,7 @@ import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { companyDay } from '../../../core/zones'
 import { companyLegalOf, documentFileName } from '../../../platform/documents/documents'
 import { renderDocumentPdf } from '../../../platform/documents/pdf'
 import { putGeneratedFile, recordGeneratedFile, storeCall } from '../../../platform/files/files'
@@ -160,7 +161,7 @@ export async function makeCommercialInvoice(files: FilesRuntime, caller: Command
   const references: DocumentReference[] = [...facts.references, ...(invoice ? [{ kind: 'INVOICE' as const, number: invoice.number, date: invoice.date }] : [])]
   const document = commercialInvoiceDocument({
     number,
-    date: businessDate(serverClock.now()),
+    date: await caller.withClient((db) => companyDay(db, shipment.companyId, serverClock.now())),
     language,
     currency: facts.currency,
     party: facts.party,
@@ -258,7 +259,7 @@ export async function makePostalForm(files: FilesRuntime, caller: CommandCaller,
     form,
     language,
     number,
-    date: businessDate(serverClock.now()),
+    date: await caller.withClient((db) => companyDay(db, shipment.companyId, serverClock.now())),
     currency: facts.currency,
     sender: { name: company.tradeName?.trim() || company.legalName, lines: company.address ? [addressLine(company.address, language, null)] : [], eori: facts.eori },
     addressee: { name: facts.deliverTo?.name ?? facts.party.name, lines: facts.deliverTo ? [addressLine(facts.deliverTo, language, null)] : facts.party.address ? [addressLine(facts.party.address, language, null)] : [] },

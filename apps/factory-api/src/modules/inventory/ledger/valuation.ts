@@ -1,5 +1,5 @@
 import { valuationKey } from '@nexus/factory-domain/inventory/ledger/valuation'
-import { unitCostPerBase } from '@nexus/factory-domain/inventory/receipts/rules'
+import { worthPerBaseOf } from '@nexus/factory-domain/purchasing/price-after/price-after'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
@@ -91,10 +91,10 @@ async function receiptCostOf(tx: CommandTx, move: Asked): Promise<Known | null> 
 async function priceOfDelivery(tx: CommandTx, receiptLineId: string, itemId: string): Promise<Known | null> {
   const line = await tx.goodsReceiptLine.findUnique({ where: { id: receiptLineId }, select: { purchaseOrderLineId: true } })
   if (!line?.purchaseOrderLineId) return null
-  const orderLine = await tx.purchaseOrderLine.findUnique({ where: { id: line.purchaseOrderLineId }, select: { unitPrice: true, quantity: true, baseQuantity: true, purchaseOrder: { select: { revision: true, status: true, currency: true } } } })
-  // "Price as agreed" (0) is no price, and one that can still be taken back is none yet: the goods wait, they are never worth 0.
-  if (!orderLine || !orderLine.baseQuantity.greaterThan(0) || !priceStands(orderLine)) return null
+  const orderLine = await tx.purchaseOrderLine.findUnique({ where: { id: line.purchaseOrderLineId }, select: { unitPrice: true, quantity: true, baseQuantity: true, noInvoice: true, worthPerBase: true, purchaseOrder: { select: { revision: true, status: true, currency: true } } } })
+  // "Price as agreed" (0) is no price, and one that can still be taken back is none yet: the goods wait. A present is worth 0.
+  if (!orderLine || !priceStands(orderLine)) return null
   const item = await tx.item.findUnique({ where: { id: itemId }, select: { currency: true } })
-  if (!item || orderLine.purchaseOrder.currency !== item.currency) return null
-  return { method: 'PURCHASE_PRICE', unitCost: unitCostPerBase({ unitPrice: orderLine.unitPrice.toString(), quantity: orderLine.quantity.toString(), baseQuantity: orderLine.baseQuantity.toString() }) }
+  const worth = item ? worthPerBaseOf(orderLine, orderLine.purchaseOrder.currency, item.currency) : null
+  return worth === null ? null : { method: 'PURCHASE_PRICE', unitCost: worth }
 }

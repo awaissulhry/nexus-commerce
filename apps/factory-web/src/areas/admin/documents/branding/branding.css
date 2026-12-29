@@ -108,7 +108,7 @@
   min-width: 0;
 }
 
-.fw-brand-logo-actions > :not(button) {
+.fw-brand-logo-actions > :not(button, .nds-tooltip) {
   align-self: stretch;
 }
 

@@ -2,13 +2,14 @@ import type { OpenPaper } from '@nexus/factory-domain/compliance/add-paper/rules
 import { CERTIFICATES_MANAGE } from '@nexus/factory-domain/compliance/certificates/permissions'
 import { HOLDING_STATUSES } from '@nexus/factory-domain/compliance/type-changes/rules'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { DECLARATIONS_MANAGE } from '@nexus/factory-domain/product/compliance/permissions'
 import { clearedBy } from '@nexus/factory-domain/quality/release/basket'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { companyDay } from '../../../core/zones'
 import { basketFacts, type BasketFact } from '../../production/baskets/board-store'
 import { readFinalHeader } from '../../production/baskets/check-state'
 import { reachesWorkOrder } from '../../production/work-orders/scope'
@@ -130,7 +131,7 @@ export async function paperWaits(caller: CommandCaller): Promise<{ readonly wait
       for (const cellId of changes.length > 0 ? cells.keys() : lying) {
         const cell = cells.get(cellId)
         if (!cell) continue
-        const answer = await certificateOf(db, header, cell, businessDate(now))
+        const answer = await certificateOf(db, header, cell, await companyDay(db, header.companyId, now))
         if (!answer.allowed && lying.has(cellId)) bare.add(cellId)
         const covering = answer.outcome === 'covered' ? answer.certificate?.id : undefined
         if (covering && changes.some((change) => change.certificateId === covering)) changed.set(covering, (changed.get(covering) ?? new Set()).add(cellId))

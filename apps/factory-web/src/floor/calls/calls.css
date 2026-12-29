@@ -128,6 +128,16 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   gap: var(--nds-space-8);
 }
+/* Little room ("Large words" on a small phone): who and where take fewer lines, so that a second person hurt is read over the button. */
+@container nds-floor-frame (max-width: 339.98px) {
+  .fw-call .fw-call-who {
+    font-size: var(--nds-density-font-body);
+  }
+  .fw-call .fw-call-icon {
+    width: 26px;
+    height: 26px;
+  }
+}
 /* A basket's number is one word: never "B-" on one line and the rest on the next. */
 .nds-floor-btn.nds-floor-btn.fw-call-basket {
   gap: var(--nds-space-6);

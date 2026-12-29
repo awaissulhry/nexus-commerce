@@ -185,7 +185,7 @@ function StartStage({ model, stage, actions }: { model: ProposalDialogModel; sta
                         <span>
                           {row.supplier.name} <span className="fw-fin-title-sub">· {row.number}</span>
                         </span>
-                        <span className="fw-fin-cell-sub">
+                        <span className="fw-fin-cell-sub fw-sum-line">
                           {p(`proposal.due.${row.due}`, { date: day(row.dueDate) })}
                           {model.can.cost && row.payable !== undefined ? ` · ${p('proposal.payable', { amount: money(row.payable, currency, locale) })}` : ''}
                           {' · '}

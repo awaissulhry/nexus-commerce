@@ -11,6 +11,7 @@ import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/pe
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { sitesToday } from '../../../core/today'
 import { dateOf, dayOf } from '../../people/employees/access'
 import { faceOnly, teamFaces, type TeamFace } from '../../people/teams/faces'
 import { loansOfDay } from '../../people/teams/teams'
@@ -132,11 +133,11 @@ export async function teamFactsOf(client: Client, faces: ReadonlyMap<string, Tea
     byDay.set(day, (byDay.get(day) ?? new Map()).set(id, face))
   }
   const result = new Map<string, TeamFacts>()
-  for (const [day, ofDay] of byDay) for (const [id, facts] of await teamFactsOn(client, ofDay, day)) result.set(id, facts)
+  for (const [day, ofDay] of byDay) for (const [id, facts] of await teamFactsOn(client, ofDay, day, now)) result.set(id, facts)
   return result
 }
 
-async function teamFactsOn(client: Client, faces: ReadonlyMap<string, TeamFace & { readonly siteId: string }>, today: BusinessDate): Promise<Map<string, TeamFacts>> {
+async function teamFactsOn(client: Client, faces: ReadonlyMap<string, TeamFace & { readonly siteId: string }>, today: BusinessDate, now: Date): Promise<Map<string, TeamFacts>> {
   const ids = [...faces.keys()]
   const result = new Map<string, TeamFacts>()
   if (ids.length === 0) return result
@@ -149,7 +150,7 @@ async function teamFactsOn(client: Client, faces: ReadonlyMap<string, TeamFace &
   const members = await client.teamMember.findMany({ where: { teamId: { in: ids }, until: null }, select: { teamId: true, employeeId: true } })
   const memberIds = [...new Set(members.map((member) => member.employeeId))]
   const absent = new Set(memberIds.length === 0 ? [] : (await client.absenceEntry.findMany({ where: { employeeId: { in: memberIds }, date: dateOf(today) }, select: { employeeId: true } })).map((row) => row.employeeId))
-  const loans = memberIds.length === 0 ? [] : await loansOfDay(client, today, { employeeId: { in: memberIds } })
+  const loans = memberIds.length === 0 ? [] : await loansOfDay(client, await sitesToday(client, now), today, { employeeId: { in: memberIds } })
   // owb-ss-lm3g (S5 ask, owb-fl-lm4): the number the team leader set for today (the Team card's People missing today − / +) wins over the
   // count from absences and loans; a team below the minimum group still shows no figure.
   const setByLeader = await missingTodayOf(client, ids, today)

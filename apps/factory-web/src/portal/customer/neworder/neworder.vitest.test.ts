@@ -17,7 +17,7 @@ import { LINE_TROUSERS } from './design-data'
 import { closedOf, draftBannerOf, draftDiscardHeld, draftSendHeld, draftStateOf, draftTitleOf, linesInOrder, mayOf, noSendOf, whoMayOrder } from './model'
 // F-CP-151: the draft's files.
 import { announceDraftFile, completeDraftFile, removeDraftFile } from './api'
-import { DRAFT_FILES_MAX, draftFileCount, draftMailName, fileHeldKey, fileKindOf, filesAddHeld, uploadsOpenOf } from './model'
+import { DRAFT_FILES_MAX, draftFileCount, draftMailName, fileHeldKey, fileKindOf, filesAddHeld, uploadsOpenOf, filesClosedWords, holdsNothing } from './model'
 import { BETA_PAST, designScreen as newOrderScreen, reorderModel, REQUEST_CASES } from './fixtures'
 // owb-po-f1c: the parts the New order window still draws (the PAGE form went): the reorder panel, the grid's rows, a row's window.
 import { ReorderPanel, type ReorderModel } from './view/ReorderPanel'
@@ -283,7 +283,7 @@ describe('SCR-185 and SCR-226 design cases', () => {
 
 // ── B-TH-220, B-TH-303: New order as an e-mail ─────────────────────────────────────────────────────────────────────────
 const OFFICE_SERIES = /\b(?:INQ|QT|SO|RQ)-\d{4}-\d{2,}/
-const API_UPLOADS_CLOSED = 'Uploads from outside are closed for now: the virus scanner is not running here yet. Please send the file to your contact by e-mail.'
+const API_UPLOADS_CLOSED = 'Photos and files cannot be added here yet. Please send them to your contact at the factory.'
 const renderCase = (locale: 'it' | 'en', id: string) => {
   const entry = (newOrderScreen as unknown as DesignScreen<unknown>).cases.find((item) => item.id === id)!
   return renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'portal']) }, createElement((newOrderScreen as unknown as DesignScreen<unknown>).view, { model: entry.model })))
@@ -571,7 +571,7 @@ describe('B-TH-282 — New order takes files: held until Send, then onto the req
     expect(files).toContain('Kept as it is: download only')
     expect(files).toContain('an SVG, HTML or script file is never accepted: send a PDF or PNG')
     expect(files).toContain('They go right after Send, through the virus scan.')
-    expect(renderCase('en', 'th-282-files-closed')).toContain('Uploads from outside are closed for now')
+    expect(renderCase('en', 'th-282-files-closed')).toContain('cannot be added here yet')
     const receipt = renderCase('en', 'th-282-receipt-files')
     expect(receipt).toContain('1 file sent · 1 held for the virus scan · 1 file did not go')
     expect(receipt).toContain('Retry the file')
@@ -762,9 +762,20 @@ describe('F-CP-151 — the draft’s files: logos, references, measurement sheet
     expect(uploadsOpenOf({ uploads: { open: false, words: 'closed' } })).toBe(false)
     expect(uploadsOpenOf({ uploads: { open: true, words: null } })).toBe(true)
     expect(draftMailName({ customerRef: 'BA-PO-4521', lines: [] }, td('en'))).toBe('BA-PO-4521')
-    expect(draftMailName({ customerRef: null, lines: [] }, td('en'))).toBe('Draft order')
+    // Nothing names it yet: the sentence is said without a name, never with a hole in it.
+    expect(draftMailName({ customerRef: null, lines: [] }, td('en'))).toBe('')
+    for (const locale of ['it', 'en'] as const) expect(filesClosedWords('', td(locale)), locale).toMatch(/(in fabbrica|at the factory)\.$/)
     expect(draftMailName({ customerRef: null, lines: [], subject: 'Race team kit' }, td('en'))).toBe('Race team kit')
     for (const locale of ['it', 'en'] as const) expect(td(locale)('draftPage.files.closed', { draft: 'BA-PO-4521' }), locale).toContain('BA-PO-4521')
+  })
+
+  it('a draft that a file made which never arrived holds nothing: Send asks for a word; one word, a row or a file is enough', () => {
+    const empty = { customerRef: null, lines: [], files: { logos: [], references: [], sheets: [] } }
+    expect(holdsNothing(empty)).toBe(true)
+    expect(holdsNothing({ ...empty, subject: '  ', note: '' })).toBe(true)
+    // Named, and the network broke: it is not there.
+    expect(holdsNothing({ ...empty, files: { ...empty.files, references: [file({ id: 'r1', status: 'PENDING_UPLOAD' })] } })).toBe(true)
+    for (const one of [{ subject: 'Jackets' }, { note: 'Thirty jackets' }, { customerRef: 'PO 1' }, { files: { ...empty.files, references: [file({ id: 'r1' })] } }]) expect(holdsNothing({ ...empty, ...one }), JSON.stringify(Object.keys(one))).toBe(false)
   })
 
   it('cap 50: the 51st file is held with words; a preview or offline holds every file first', () => {

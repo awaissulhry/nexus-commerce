@@ -1,9 +1,8 @@
 import { z } from 'zod'
 import { INCIDENT_KINDS } from '@nexus/factory-domain/safety/incidents/rules'
 import type { ApiClient } from '../../../lib/api/client'
-import { presignedSchema } from '../../../record-panels/api'
-import { putToStore, sha256Hex } from '../../../record-panels/store'
 import { contentTypeOf } from '../machine/api'
+import { ANSWER_MS, bringPhoto, whileHere, type PhotoWay } from '../shared/goes-later'
 import { floorRead, floorWrite, seg, type TaskOutcome } from '../shared/task-api'
 import type { ReportBody } from './model'
 
@@ -47,11 +46,11 @@ const reportAnswer = z.object({
 export type ReportAnswer = z.infer<typeof reportAnswer>
 
 /**
- * The report without a name, online only. `key`: kept by the screen while no answer came (a resend with the same key and the
+ * The report without a name, online only. `key`: kept while no answer came (unsent.ts; a resend with the same key and the
  * same body is answered from the first receipt: one report).
  */
-export const sendWithoutName = (api: ApiClient, body: ReportBody, key: string): Promise<TaskOutcome<ReportAnswer>> =>
-  floorWrite(api, 'POST', '/safety/floor/incidents', { body, schema: reportAnswer, idempotencyKey: key })
+export const sendWithoutName = (api: ApiClient, body: ReportBody, key: string, still: () => boolean): Promise<TaskOutcome<ReportAnswer>> =>
+  floorWrite(whileHere(api, still), 'POST', '/safety/floor/incidents', { body, schema: reportAnswer, idempotencyKey: key, limitMs: ANSWER_MS })
 
 const reportState = z.object({ incident: z.object({ id: z.string(), number: z.string(), kind: z.enum(INCIDENT_KINDS), seenAt: z.string().nullable(), closed: z.boolean() }) })
 export type ReportState = z.infer<typeof reportState>['incident']
@@ -62,21 +61,6 @@ export async function readReport(api: ApiClient, incidentId: string): Promise<Ta
   return answer.ok ? { ok: true, value: answer.value.incident } : answer
 }
 
-const announced = z.object({ file: z.object({ id: z.string() }), upload: presignedSchema })
-const completed = z.object({ file: z.object({ id: z.string() }) })
-
-/** A photo onto the report: announced, its bytes PUT straight to the store, then confirmed. Each step's failure stops it. */
-export async function uploadPhoto(api: ApiClient, incidentId: string, file: Blob, name: string): Promise<TaskOutcome<{ readonly fileId: string }>> {
-  const base = `/safety/floor/incidents/${seg(incidentId)}/photos`
-  const bytes = await file.arrayBuffer()
-  const sha256 = await sha256Hex(bytes)
-  const first = await floorWrite(api, 'POST', base, { body: { originalName: name, contentType: contentTypeOf(file, 'image/jpeg'), sizeBytes: bytes.byteLength, sha256 }, schema: announced })
-  if (!first.ok) return first
-  try {
-    await putToStore(first.value.upload, bytes)
-  } catch {
-    return { ok: false, problem: { kind: 'unavailable' } }
-  }
-  const done = await floorWrite(api, 'POST', `${base}/${seg(first.value.file.id)}/complete`, { schema: completed })
-  return done.ok ? { ok: true, value: { fileId: done.value.file.id } } : done
-}
+/** A photo onto the report (its three steps: ../shared/goes-later.ts). */
+export const uploadPhoto = (api: ApiClient, incidentId: string, file: Blob, name: string, way: PhotoWay, still: () => boolean): Promise<TaskOutcome<{ readonly fileId: string }>> =>
+  bringPhoto(api, `/safety/floor/incidents/${seg(incidentId)}/photos`, { file, name, contentType: contentTypeOf(file, 'image/jpeg') }, way, still)

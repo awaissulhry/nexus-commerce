@@ -174,7 +174,7 @@ export function DispositionsTable({
                 <SaveMark mark={mark(data.id, 'approvalAmount')} />
               </span>
             ) : data.approvalAmount !== null ? (
-              <span className="fw-df-sub">{t('disp.amountIs', { amount: amountText(data.approvalAmount, locale) })}</span>
+              <span className="fw-df-sub fw-sum-line">{t('disp.amountIs', { amount: amountText(data.approvalAmount, locale) })}</span>
             ) : null
           ) : (
             <span className="fw-df-sub">{t('disp.amountHidden')}</span>
@@ -289,6 +289,7 @@ export function DispositionsTable({
   const keys: ListKey[] = [{ keys: ['c'], does: t('keys.addDisposition') }]
   return (
     <ListFrame<Disposition>
+      tabInRow
       label={t('disp.table')}
       title={t('disp.title')}
       listKey="quality.defects.dispositions"

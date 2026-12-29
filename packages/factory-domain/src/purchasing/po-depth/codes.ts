@@ -18,4 +18,6 @@ export interface DepthCheck {
   readonly severity: 'BLOCKS' | 'WARNING'
   readonly path: string
   readonly message: string
+  /** The same in Italian, of a stop somebody may pass with a reason. */
+  readonly it?: string
 }

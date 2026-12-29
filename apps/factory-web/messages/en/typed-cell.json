@@ -1,0 +1,8 @@
+{
+  "changed": "{what}: not written yet. Somebody else changed it just now: it is {now}.",
+  "emptied": "{what}: not written yet. Somebody else emptied it just now.",
+  "mine": "Write mine",
+  "theirs": "Leave theirs",
+  "form": "Not saved yet. Somebody else changed this just now. It is now: {list}.",
+  "empty": "empty"
+}

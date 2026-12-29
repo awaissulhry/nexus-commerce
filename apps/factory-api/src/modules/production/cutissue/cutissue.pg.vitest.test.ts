@@ -514,7 +514,7 @@ describe('owr-s5-ov-c3b (C63): a team leader receives a trolley at another line 
     expect(refusalOf(worker)).toBe('refusal/OTHER_LINE')
     expect(worker.message).toBe('Trolley T-6 goes to line L1; this tablet is at line L2.')
     const warned = await refused('sewL2Lead', 'POST', '/production/trolleys/receive', { trolley: 'T-6' })
-    expect(warned.issues).toEqual([{ path: 'override/OTHER_LINE', message: 'Trolley T-6 goes to line L1; this tablet is at line L2. Receive it here? It moves to line L2.' }])
+    expect(warned.issues).toEqual([{ path: 'override/OTHER_LINE', message: 'Trolley T-6 goes to line L1; this tablet is at line L2. Receive it here? It moves to line L2.', words: { en: 'Trolley T-6 goes to line L1; this tablet is at line L2. Receive it here? It moves to line L2.', it: 'Il carrello T-6 va alla linea L1; questo tablet è alla linea L2. Lo ricevi qui? Passa alla linea L2.' } }])
     expect(await issueRow(loaded.trolley.id)).toEqual({ lineId: A.lineL1, status: 'SENT' })
     const received = await ok('sewL2Lead', 'POST', '/production/trolleys/receive', { trolley: 'T-6', override: OVERRIDE })
     expect(received.trolley).toMatchObject({ status: 'RECEIVED', line: { id: A.lineL2, code: 'L2' }, counts: { bundles: 1, received: 1, missing: 0 } })

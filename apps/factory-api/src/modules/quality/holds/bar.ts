@@ -1,19 +1,17 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, businessDate } from '@nexus/factory-domain/core/time'
 import { QUALITY_HOLDS_VIEW } from '@nexus/factory-domain/quality/holds/permissions'
 import { HOLD_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
-import { serverClock } from '../../../core/time'
 import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { CUSTOMER_SUBJECTS, holdCustomersOf, holdListWhere } from '../wall'
+import { type GroupToday, onItsClock, onItsDay } from '../../../core/today'
 
 /**
  * N33 — the filter bar of Holds: the where its list and its tiles share. A hold names its goods, not their customer, so the customers asked
  * go to the wall (`holdListWhere`), which reads whose goods each hold is.
  */
-export function holdBar(actor: Actor, term: string | undefined): { readonly where: Prisma.QualityHoldWhereInput; readonly customers: readonly string[] | undefined } {
+export function holdBar(actor: Actor, term: string | undefined, /** Each hold on the clock of its plant. */ clock: GroupToday): { readonly where: Prisma.QualityHoldWhereInput; readonly customers: readonly string[] | undefined } {
   const asks = asksOf(actor, HOLD_FILTERS, term)
-  const today = businessDate(serverClock.now())
   const none: Prisma.QualityHoldWhereInput = { expectedReleaseOn: null }
   return {
     customers: choiceOf(asks, 'customer'),
@@ -23,8 +21,8 @@ export function holdBar(actor: Actor, term: string | undefined): { readonly wher
       customer: null,
       reason: ({ values }) => ({ reasonCode: { in: [...values] } }),
       owner: ({ values }) => ({ ownerId: { in: [...values] } }),
-      expected: (ask) => dayWhere<Prisma.QualityHoldWhereInput>(ask, { today, column: (expectedReleaseOn) => (expectedReleaseOn ? { expectedReleaseOn } : none), open: { status: 'ACTIVE' } }),
-      placed: (ask) => dayWhere<Prisma.QualityHoldWhereInput>(ask, { today, zone: BUSINESS_TIME_ZONE, column: (placedAt) => (placedAt ? { placedAt } : { id: { in: [] } }) }),
+      expected: (ask) => onItsDay<Prisma.QualityHoldWhereInput>(clock, (today) => dayWhere<Prisma.QualityHoldWhereInput>(ask, { today, column: (expectedReleaseOn) => (expectedReleaseOn ? { expectedReleaseOn } : none), open: { status: 'ACTIVE' } })),
+      placed: (ask) => onItsClock<Prisma.QualityHoldWhereInput>(clock, (today, zone) => dayWhere<Prisma.QualityHoldWhereInput>(ask, { today, zone, column: (placedAt) => (placedAt ? { placedAt } : { id: { in: [] } }) })),
       site: ({ values }) => ({ siteId: { in: [...values] } }),
     }),
   }

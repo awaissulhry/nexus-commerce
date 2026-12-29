@@ -134,17 +134,16 @@ export async function worker(flow: Flow, key: keyof typeof WORKERS): Promise<Flo
   await expect(language.locator('option:checked')).toHaveText('English')
   await expect(name).toHaveValue(spec.name)
   for (const role of spec.roles) await expect(form.getByRole('checkbox', { name: new RegExp(`^${role}\\b`) })).toBeChecked()
-  const made = await answerOf(page, 'POST', /^\/auth\/floor\/workers$/, async () => {
-    await press(form.getByRole('button', { name: 'Add worker' }))
-    await flow.stepUp(page, admin.person, 6_000)
-  })
+  // One press makes the worker and their badge. Who signs with the PIN (an inspector) hears a first one right after it; everybody else chooses theirs at the
+  // tablet.
+  const [made, badge] = await Promise.all([
+    answerOf(page, 'POST', /^\/auth\/floor\/workers$/, async () => {
+      await press(form.getByRole('button', { name: 'Add and make the badge' }))
+      await flow.stepUp(page, admin.person, 6_000)
+    }),
+    answerOf(page, 'POST', /\/badges$/, async () => {}),
+  ])
   const id = (made.worker?.id ?? made.id) as string
-  // The window that says "… is added" makes the badge. Who signs with the PIN (an inspector) hears a first one right after it; everybody else
-  // chooses theirs at the tablet.
-  const badge = await answerOf(page, 'POST', /\/badges$/, async () => {
-    await press(dialog(page).getByRole('button', { name: /^Make (the badge|badge and first PIN)$/ }))
-    await flow.stepUp(page, admin.person, 3_000)
-  })
   await dialog(page).getByRole('checkbox', { name: 'I printed or saved the badge' }).check()
   await press(dialog(page).getByRole('button', { name: 'Done' }))
   if (badge.signs) {

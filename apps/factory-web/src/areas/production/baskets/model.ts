@@ -121,7 +121,7 @@ export function movedTo(steps: readonly RouteStep[], toOperationId: string | nul
  */
 export function basketAnywayWords(warnings: readonly OverrideWarning[], say: (key: string) => string): OverrideWarning[] {
   const own: Readonly<Record<string, string>> = { PACK_FIRST: 'window.packFirst', COUNT_WAITS: 'window.countWaits', NOT_QUALIFIED: 'window.notQualified' }
-  return warnings.map((warning) => ({ code: warning.code, words: own[warning.code] ? say(own[warning.code]!) : warning.words }))
+  return warnings.map((warning) => (own[warning.code] ? { code: warning.code, words: say(own[warning.code]!) } : warning))
 }
 
 /** The window's "Move it to" offers the route's steps only: the test holds that nothing else is a target. */

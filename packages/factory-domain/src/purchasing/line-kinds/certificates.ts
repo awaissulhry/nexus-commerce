@@ -92,6 +92,30 @@ export function certificateWords(check: LineCertificateCheck, certificate: Named
   }
 }
 
+const dayIt = (date: string): string => date.split('-').reverse().join('/')
+const WHY_WORDS_IT: Readonly<Record<NonNullable<BoughtInCheck['why']>, (certificate: NamedCertificate) => string>> = {
+  NOT_REGISTERED: () => 'è una bozza, non ancora registrata',
+  SUSPENDED: () => 'è sospeso dall’organismo notificato',
+  WITHDRAWN: () => 'è stato ritirato',
+  EXPIRED: (certificate) => `è scaduto (valeva fino al ${dayIt(certificate.validTo)})`,
+  NOT_YET: (certificate) => `vale solo dal ${dayIt(certificate.validFrom)}`,
+}
+
+/** The same check in Italian. */
+export function certificateWordsIt(check: LineCertificateCheck, certificate: NamedCertificate | null, itemCode: string): string {
+  const named = certificate ? `Il certificato ${certificate.number} (${certificate.standard})` : 'Il certificato indicato'
+  switch (check.state) {
+    case 'HOLDS':
+      return `${named} vale ${certificate?.validTo ? `fino al ${dayIt(certificate.validTo)}` : 'fino alla sua fine'}.`
+    case 'NOT_VALID':
+      return `${named} ${check.why && certificate ? WHY_WORDS_IT[check.why](certificate) : 'non vale più'}.`
+    case 'OTHER_SUPPLIER':
+      return `${named} copre ${itemCode} solo se comprato da un altro fornitore, non da questo.`
+    default:
+      return `${named} non copre ${itemCode} (nessuna copertura attiva del materiale).`
+  }
+}
+
 /** The certificate ends before the line is needed (a warning: the goods may come after its last day). */
 export const endsBefore = (certificate: Pick<NamedCertificate, 'validTo'>, needDate: BusinessDate): boolean => daysBetween(certificate.validTo, needDate) > 0
 
@@ -100,3 +124,7 @@ export function receiptHoldWords(check: LineCertificateCheck, certificate: Named
   if (check.state === 'HOLDS') return null
   return `${certificateWords(check, certificate, itemCode)} The order named it for these protectors: check them against a certificate that holds before they are released.`
 }
+
+/** The same in Italian, for the window that asks "go on anyway?". */
+export const receiptHoldWordsIt = (check: LineCertificateCheck, certificate: NamedCertificate | null, itemCode: string): string =>
+  `${certificateWordsIt(check, certificate, itemCode)} L’ordine lo indicava per queste protezioni: controllale con un certificato valido prima di rilasciarle.`

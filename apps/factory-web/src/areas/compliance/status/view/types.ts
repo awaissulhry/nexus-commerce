@@ -35,7 +35,7 @@ export interface StatusModel {
   readonly prefix: string
   readonly can: StatusCan
   readonly address: StatusAddress
-  /** Today in Rome (the ValidityBar's today, the override's days). */
+  /** Today at the company of the page (the ValidityBar's today, the override's days). */
   readonly today: string
   /** Now (the override's limits); an ISO instant. */
   readonly now: string

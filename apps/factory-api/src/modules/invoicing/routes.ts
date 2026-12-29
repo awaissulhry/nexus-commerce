@@ -59,6 +59,7 @@ import { createFromShipment } from './from-shipment/without-ddt'
 import { shippedNotInvoiced } from './from-shipment/queue'
 import { getSettlement } from './from-shipment/settlement'
 import { orderVatContract } from './order-vat/contract'
+import { orderWaitsContract, readOrderWaits } from './work/deposit-waits'
 import { readOrderVat } from './order-vat/reads'
 import { correctSdiContract, getSdiContract, sendSdiContract } from './sdi/contract'
 import { correctInvoice } from './sdi/correct'
@@ -186,6 +187,7 @@ export default defineRoutes('invoicing', manifest, async (app) => {
   app.get('/invoicing/settings', { schema: settingsContract }, async (request) => financeSettings(request))
   app.get('/invoicing/settings/topics', { schema: moneyTopicsContract }, async (request) => moneyTopics(request, request.query))
 
+  app.get('/invoicing/orders/:orderId/waits', { schema: orderWaitsContract }, async (request) => readOrderWaits(request, request.params.orderId))
   app.get('/invoicing/orders/:orderId/vat', { schema: orderVatContract }, async (request) => readOrderVat(request, request.params.orderId))
   app.get('/invoicing/orders/:orderId/settlement', { schema: settlementContract }, async (request) => getSettlement(request, request.params.orderId))
 

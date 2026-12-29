@@ -12,6 +12,7 @@ import { CellSaveMark, Modal, Textarea, useDsWords } from '../../../../../../lib
 import { formatDate } from '../../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
+import { useTypedField } from '../../../../../../lib/typed-cell/use-typed-field'
 import type { BomView, MaterialView } from '../../../api'
 import { decimalText, editText } from '../../../model'
 import type { StyleRecordActions } from '../../../record/record-model'
@@ -598,27 +599,26 @@ function AlternateCard({
 }) {
   const t = useT('products-bom-depth')
   const locale = useLocale()
-  const [qty, setQty] = useState(editText(alternate.qty, locale))
-  const [note, setNote] = useState(alternate.note ?? '')
   const [qtyBad, setQtyBad] = useState(false)
-  useEffect(() => setQty(editText(alternate.qty, locale)), [alternate.qty, locale])
-  useEffect(() => setNote(alternate.note ?? ''), [alternate.note])
   const mark = (field: string) => model.marks[markKey(alternate.id, field)]
-  const saveQty = () => {
-    const value = alternateQty(qty)
-    if (value === undefined) {
-      setQtyBad(true)
-      return
-    }
-    setQtyBad(false)
-    if (value === (alternate.qty === null ? null : alternateQty(alternate.qty))) return
-    void actions?.onAlternate?.(lineId, alternate.id, { qty: value }, 'qty')
-  }
-  const saveNote = () => {
-    const value = note.trim() || null
-    if (value === (alternate.note ?? null)) return
-    void actions?.onAlternate?.(lineId, alternate.id, { note: value }, 'note')
-  }
+  const qty = useTypedField({
+    what: `${t('alt.qty')} · ${alternate.item.code}`,
+    says: editText(alternate.qty, locale),
+    plain: (text) => {
+      const value = alternateQty(text)
+      return value === undefined ? text.trim() : editText(value, locale)
+    },
+    onWrite: async (text) => {
+      const value = alternateQty(text)
+      setQtyBad(value === undefined)
+      return value !== undefined && ((await actions?.onAlternate?.(lineId, alternate.id, { qty: value }, 'qty')) ?? true)
+    },
+  })
+  const note = useTypedField<HTMLTextAreaElement>({
+    what: `${t('alt.note')} · ${alternate.item.code}`,
+    says: alternate.note ?? '',
+    onWrite: async (text) => (await actions?.onAlternate?.(lineId, alternate.id, { note: text.trim() || null }, 'note')) ?? true,
+  })
   const certHeld = certificateHeld(alternate)
   const colours = material?.colours.filter((colour) => colour.status === 'ACTIVE' || colour.id === alternate.itemColour?.id) ?? []
   const tags: ReactNode[] = []
@@ -668,16 +668,15 @@ function AlternateCard({
           <Field label={<Marked text={t('alt.qty')} mark={mark('qty')} />} hint={t('alt.qtyHint', { qty: lineQty })} error={qtyBad ? t('alt.qtyBad') : undefined}>
             <Input
               inputMode="decimal"
-              value={qty}
               placeholder={t('alt.qtyLine')}
               suffix={unit}
-              onChange={(event) => setQty(event.target.value)}
-              onBlur={saveQty}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault()
-                  saveQty()
-                }
+              aria-invalid={qty.open || undefined}
+              fieldClassName={qty.open ? 'fw-typed-open' : undefined}
+              ref={qty.ref}
+              {...qty.props}
+              onChange={(event) => {
+                setQtyBad(false)
+                qty.props.onChange(event)
               }}
             />
           </Field>
@@ -711,7 +710,7 @@ function AlternateCard({
       )}
       {editable ? (
         <Field label={<Marked text={t('alt.note')} mark={mark('note')} />}>
-          <Textarea value={note} rows={2} maxLength={ALTERNATE_NOTE_MAX} onChange={(event) => setNote(event.target.value)} onBlur={saveNote} />
+          <Textarea rows={2} maxLength={ALTERNATE_NOTE_MAX} aria-invalid={note.open || undefined} ref={note.ref} {...note.props} />
         </Field>
       ) : alternate.note ? (
         <p className="fw-bmd-sub">{alternate.note}</p>

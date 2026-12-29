@@ -1,11 +1,11 @@
 import { DomainError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { QUALITY_LOTS_REJECT, QUALITY_LOTS_RELEASE } from '@nexus/factory-domain/quality/lab/permissions'
 import { blockProblem, checklistRefusal, clearHoldProblem, codeMatches, reasonProblem, rejectProblem, releaseChecklist, releaseOverrides, type ChecklistMode } from '@nexus/factory-domain/quality/lab/rules'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { siteDay } from '../../../core/zones'
 import { checklistFactsOf, checklistOf, lotView } from './read'
 import { factsOf, lockLotStock, lotFor, officeOf, readLot, type LotRow } from './store'
 import { traceShownTo, workOrdersOf } from './trace'
@@ -36,7 +36,7 @@ function assertCode(lot: LotRow, typed: string): void {
 
 async function afterDecision(tools: CommandTools, context: OfficeContext, lotId: string) {
   const updated = (await readLot(tools.tx, lotId))!
-  return { lot: await lotView(tools.tx, updated), checklist: await checklistOf(tools.tx, context.tenantId, updated, businessDate(tools.now), context.actorId) }
+  return { lot: await lotView(tools.tx, updated), checklist: await checklistOf(tools.tx, context.tenantId, updated, await siteDay(tools.tx, updated.siteId, tools.now), context.actorId) }
 }
 
 /**
@@ -44,7 +44,7 @@ async function afterDecision(tools: CommandTools, context: OfficeContext, lotId:
  * a reason (409 `override/LOT_INCOMING_OPEN` without one); any other open check is refused as today (`checks/<CODE>`).
  */
 async function checkedRelease(tools: CommandTools, context: OfficeContext, lot: LotRow, mode: ChecklistMode, override?: OverrideInput) {
-  const facts = await checklistFactsOf(tools.tx, context.tenantId, lot, businessDate(tools.now), context.actorId)
+  const facts = await checklistFactsOf(tools.tx, context.tenantId, lot, await siteDay(tools.tx, lot.siteId, tools.now), context.actorId)
   const list = releaseChecklist(facts, mode)
   if (list.ready) return { list, concession: false }
   const sorted = releaseOverrides(list)

@@ -13,6 +13,7 @@ import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain
 import { categorySaid } from '@nexus/factory-domain/product/styles/rules'
 import { STATUS_BOARD_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { dayToSay, groupToday, ownDay } from '../../../core/today'
 import { asksOf, choiceOf } from '../../../platform/list-filters/where'
 import { officeOf, rulesClock, type Reader } from '../register-of-rules/common'
 import { gateRequirements } from '../requirements/store'
@@ -44,7 +45,6 @@ import { optionalStyleWall, styleReached } from '../wall' // fix-pr-8
 const STYLES_MAX = 200
 const DAY_MS = 24 * 60 * 60 * 1000
 
-const today = (): BusinessDate => businessDate(rulesClock().now())
 
 async function boardMarkets(db: Reader, codes: readonly string[] | undefined): Promise<GateMarket[]> {
   const all = [...(await readMarkets(db)).values()]
@@ -166,7 +166,7 @@ function asAsked(row: MatrixRow, linesOfMarket: (marketCode: string) => readonly
  */
 export async function readMatrix(db: Reader, context: OfficeContext, query: BoardQuery) {
   const now = rulesClock().now()
-  const day = businessDate(now)
+  const day = await ownDay(db, query.companyId ?? null, now)
   const bar = barOf(context, query)
   const markets = await boardMarkets(db, bar.markets)
   const limit = Math.min(Math.max(query.limit ?? 100, 1), STYLES_MAX)
@@ -296,7 +296,7 @@ export async function statusCell(request: FastifyRequest, query: { readonly styl
     const market = (await readMarkets(db)).get(query.market)
     if (!market) throw new NotFoundError(`There is no market ${query.market}.`)
     const now = rulesClock().now()
-    const day = businessDate(now)
+    const day = await ownDay(db, style.row.companyId, now)
     // B-W2b-288 (FU2:02): a market the style is not sold in asks nothing ("Not sold there"); the pop-up says where it is sold.
     const marketCodes = (await db.style.findUnique({ where: { id: style.row.id }, select: { marketCodes: true } }))?.marketCodes ?? []
     const standing = standingOf(marketCodes, market.code)
@@ -363,18 +363,19 @@ export async function statusExpiries(request: FastifyRequest, query: { readonly 
   const context = officeOf(request)
   const months = Math.min(Math.max(query.months ?? 12, 1), 24)
   return request.withClient(async (db) => {
-    const day = today()
+    const days = await groupToday(db, rulesClock().now())
+    const day = dayToSay(days)
     const actor = actorOf(context)
     const answer = await expiriesOf(db, { actor, company: null, brand: null, today: day, sight: { certificates: true, register: false, lots: false, shipments: false } }, months, null)
     const claims = await db.sustainabilityClaim.findMany({
       where: { AND: [scopeWhere(actor, CERTIFICATES_VIEW, { company: 'companyId' }) as Prisma.SustainabilityClaimWhereInput, optionalStyleWall(actor, CERTIFICATES_VIEW), { status: 'APPROVED', validUntil: { gte: new Date(`${day}T00:00:00Z`), lte: new Date(`${answer.end}T00:00:00Z`) } }] },
-      select: { id: true, code: true, kind: true, status: true, validUntil: true, approvedAt: true },
+      select: { id: true, companyId: true, code: true, kind: true, status: true, validUntil: true, approvedAt: true },
       orderBy: [{ validUntil: 'asc' }, { code: 'asc' }],
       take: 500,
     })
     const items = [
       ...answer.months.flatMap((month) => month.items),
-      ...claims.map((row) => ({ recordType: 'SustainabilityClaim', recordId: row.id, label: row.code, validFrom: row.approvedAt ? businessDate(row.approvedAt) : null, validTo: row.validUntil!.toISOString().slice(0, 10), status: row.status, detail: row.kind, party: null, endsWithBase: false })),
+      ...claims.map((row) => ({ recordType: 'SustainabilityClaim', recordId: row.id, label: row.code, validFrom: row.approvedAt ? businessDate(row.approvedAt, days.zone(row.companyId)) : null, validTo: row.validUntil!.toISOString().slice(0, 10), status: row.status, detail: row.kind, party: null, endsWithBase: false })),
     ]
     return { months: expiryMonths(items, day, months) as { month: string; count: number; items: typeof items }[], count: items.length, from: day, to: answer.end, asOf: toUtcIso(rulesClock().now()) }
   })

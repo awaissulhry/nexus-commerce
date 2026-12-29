@@ -143,7 +143,7 @@ export function LinesTab({ order, model, actions }: { order: PurchaseOrder; mode
       data ? (
         <span className="fw-by-cell">
           <span className="fw-by-num">{money(data.netAmount ?? null, order.currency, locale)}</span>
-          <span className="fw-by-cell-sub">{t('po.line.unitPrice', { price: unitPrice(data.unitPrice ?? null, order.currency, locale), unit: t(`uom.${data.uom}`) })}</span>
+          <span className="fw-by-cell-sub fw-sum-line">{data.noInvoice ? t(`po.line.free.${data.noInvoice}`) : t('po.line.unitPrice', { price: unitPrice(data.unitPrice ?? null, order.currency, locale), unit: t(`uom.${data.uom}`) })}</span>
         </span>
       ) : null
     const PlanCell = ({ data }: ICellRendererParams<PoLine>) =>

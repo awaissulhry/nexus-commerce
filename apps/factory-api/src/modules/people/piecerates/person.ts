@@ -1,12 +1,13 @@
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { versionStateOf } from '@nexus/factory-domain/people/piecerates/rates'
 import { PEOPLE_PIECERATES_VIEW } from '@nexus/factory-domain/people/piecerates/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { siteDay } from '../../../core/zones'
 import { officeOf } from './access'
 import { versionRowOf, VERSION_SELECT } from './store'
 
@@ -20,7 +21,7 @@ export async function employeePublications(caller: CommandCaller, employeeId: st
   const context = officeOf(caller)
   const person = isUuid(employeeId) ? await caller.withClient((db) => db.employee.findUnique({ where: { id: employeeId }, select: { id: true, companyId: true, siteId: true } })) : null
   if (!person || !can(actorOf(context), PEOPLE_PIECERATES_VIEW, { companyId: person.companyId, siteId: person.siteId })) throw new NotFoundError('Person not found.')
-  const today = businessDate(serverClock.now())
+  const today = await caller.withClient((db) => siteDay(db, person.siteId, serverClock.now()))
   return caller.withClient(async (db) => {
     const workers = await db.worker.findMany({ where: { employeeId }, select: { id: true } })
     const workerIds = workers.map((row) => row.id)

@@ -10,6 +10,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { LiveState } from '../../../_shared/buying/hooks'
 import type { StepUpState } from '../../../quality/_shared/hooks'
 import { MAX_REASON, reasonProblem, type ChangedBy, type InForce, type Notice, type Scope, type Source } from '../model'
+import { IntoView } from '../../../../lib/less-motion/IntoView'
 import { ActLine } from '../../../../lib/undo/ActLine'
 import { Kbd } from '../../../../lib/keys/keys'
 
@@ -148,15 +149,18 @@ export function SwitchInForce({ inForce, scope }: { inForce: InForce<boolean> | 
 
 /**
  * The reason a loosening change asks before Save (1 to 500 characters; the API asks it too). Shown once a change loosens a
- * rule, or once the API asked for it.
+ * rule, or once the API asked for it. It asks something of the person, so it comes into view by itself: below the card it would lie under
+ * the save bar.
  */
 export function ReasonField({ id, value, label, hint, shown, disabled, onChange }: { id: string; value: string; label: string; hint: string; shown: boolean; disabled: boolean; onChange?: (reason: string) => void }) {
   const t = useT(NS)
   const problem = reasonProblem(value)
   return (
-    <Field label={label} hint={hint} required error={shown && problem ? t(problem) : undefined} htmlFor={id}>
-      <Textarea id={id} value={value} rows={2} honourRows limit={MAX_REASON} disabled={disabled} onChange={(event) => onChange?.(event.target.value)} />
-    </Field>
+    <IntoView>
+      <Field label={label} hint={hint} required error={shown && problem ? t(problem) : undefined} htmlFor={id}>
+        <Textarea id={id} value={value} rows={2} honourRows limit={MAX_REASON} disabled={disabled} onChange={(event) => onChange?.(event.target.value)} />
+      </Field>
+    </IntoView>
   )
 }
 

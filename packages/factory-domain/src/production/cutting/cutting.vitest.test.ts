@@ -155,7 +155,7 @@ describe('a cut (MES-056, SCM-194): the pieces per cell, the area from the BOM, 
       ['Collar', 2],
     ])
     const allCut = cutDecision({ ...base, cells: new Map([['c50', { ...cell50, cut }]]) })
-    expect(allCut).toEqual({ ok: false, refusal: { code: 'CELL_ALL_CUT', message: 'BLK 50 is all cut (2 garments).' } })
+    expect(allCut).toEqual({ ok: false, refusal: { code: 'CELL_ALL_CUT', message: 'BLK 50 is all cut (2 garments).', it: 'BLK 50 è già tagliata tutta (2 capi).' } })
     expect(cutDecision({ ...base, lines: [{ cellId: 'c50', sets: 3 }] })).toMatchObject({ refusal: { code: 'CELL_ALL_CUT', message: 'BLK 50 has 2 garments to cut; this logs 3 sets.' } })
     expect(cutDecision({ ...base, lines: [{ cellId: 'c50', sets: 1 }, { cellId: 'c50', sets: 2 }] })).toMatchObject({ refusal: { code: 'CELL_ALL_CUT' } })
     // owr-ov-c6 (BLOCKS C58): "Cut extra" signed by a lead lifts only the cell's count (spares, samples); the hide's own limits stay.
@@ -318,7 +318,7 @@ describe('owr-ov-ffloor (BLOCKS F22): a hide of a lot that is not released cut u
   const lot = (over: Partial<{ qualityStatus: 'RELEASED' | 'QUARANTINE' | 'BLOCKED' | 'REJECTED'; requiresCrViTest: boolean; crViStatus: 'NOT_REQUIRED' | 'PENDING' | 'PASS' | 'FAIL' }>) => ({ code: 'L-9', qualityStatus: 'QUARANTINE' as const, requiresCrViTest: true, crViStatus: 'PASS' as const, ...over })
 
   it('a plain quarantine or block is a warning (its code, in words); the law and a released lot never are', () => {
-    expect(cutConcessionCheck(lot({}), false)).toEqual({ code: 'LOT_QUARANTINE', words: 'Lot L-9 is not released (on quality hold): its hide is cut under concession, with a reason.', overridable: true })
+    expect(cutConcessionCheck(lot({}), false)).toEqual({ code: 'LOT_QUARANTINE', words: 'Lot L-9 is not released (on quality hold): its hide is cut under concession, with a reason.', said: { en: 'Lot L-9 is not released (on quality hold): its hide is cut under concession, with a reason.', it: 'Il lotto L-9 non è rilasciato (fermo per la Qualità): la sua pelle si taglia in concessione, con un motivo.' }, overridable: true })
     expect(cutConcessionCheck(lot({ qualityStatus: 'BLOCKED' }), false)?.code).toBe('LOT_BLOCKED')
     expect(cutConcessionCheck(lot({ crViStatus: 'PENDING' }), false)).toBeNull()
     expect(cutConcessionCheck(lot({ qualityStatus: 'BLOCKED', crViStatus: 'FAIL' }), false)).toBeNull()

@@ -10,7 +10,7 @@ import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { todayOf } from '../../compliance/certificates/certificates'
+import { dayOfStyle } from '../../compliance/certificates/gate'
 import { bodyMeasuresOf, gateRequestFor, measurementsOf, sizeMeasuresFor } from '../../compliance/certificates/gate'
 import { checkTemplateOf, contextOf, readTemplate, type Reader } from './store'
 import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
@@ -159,7 +159,7 @@ export async function checkMeasures(caller: CommandCaller, body: MtmCheckBody): 
 
     let certificate: ReturnType<typeof certificateOf> | null = null
     if (style && body.colourwayId) {
-      const date = body.date ?? todayOf()
+      const date = body.date ?? (await dayOfStyle(db, style.id))
       // The gate's reading of the style, the colourway and its coverages (B-W1-12), asked for this unit's measures.
       const { request } = await gateRequestFor(db, { styleId: style.id, colourwayId: body.colourwayId, size: style.sizes[0] ?? '' }, date)
       // The same question as the lists and the print (compliance/certificates/of-cell): what was taken is compared, what was not is said.

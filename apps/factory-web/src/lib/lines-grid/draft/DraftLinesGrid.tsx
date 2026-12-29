@@ -152,6 +152,8 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
   // The host's own window asks a size list too.
   const newAsks = grid.newProduct && 'open' in grid.newProduct ? 'list.newHintSizes' : 'list.newHint'
   const hasFiles = !!grid.files
+  // "Add" is not offered where no file can come now (the window behind the cell says why).
+  const takesFiles = hasFiles && grid.files?.addHeld === null
   const offeredMaterials = useMemo(() => (request?.materials ?? []).map((material) => material.name), [request?.materials])
 
   // ---- the columns' layout: the draft's own (both doors read it); what is chosen before there is a draft goes with the first write ----
@@ -351,7 +353,7 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
         // The picture of a suit is what the factory makes: it is asked at once.
         quickWhen: isToMeasure,
         text: (line) => (line ? String(liveFiles(cellFilesOf(line, false)).length || '') : ''),
-        renderer: ({ row, column }) => <FilesCell files={withPictures(cellFilesOf(row.line, false))} mayAdd={hasFiles && mayWrite && !model.writeHeld && fileHeldOf(row.line) === null} label={column.label} {...(hasFiles && row.line ? { onOpen: () => setFilesFor(row.line!.id) } : {})} />,
+        renderer: ({ row, column }) => <FilesCell files={withPictures(cellFilesOf(row.line, false))} mayAdd={takesFiles && mayWrite && !model.writeHeld && fileHeldOf(row.line) === null} label={column.label} {...(hasFiles && row.line ? { onOpen: () => setFilesFor(row.line!.id) } : {})} />,
         ...(hasFiles ? { onOpen: (row: GridRow<DraftGridLine>) => row.line && setFilesFor(row.line.id) } : {}),
       },
     ]
@@ -399,7 +401,7 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
       )
     }
     return out
-  }, [t, pc, products, productOptions, deliverOptions, delivers, offeredMaterials, byPersonWhy, personCell, people, severalPeople, onNewProduct, onNewAddress, own, prices, door, locale, grid.customer, makesNew, newAsks, hasFiles, withPictures, mayWrite, fileHeldOf, model.writeHeld, typesFactoryPrice])
+  }, [t, pc, products, productOptions, deliverOptions, delivers, offeredMaterials, byPersonWhy, personCell, people, severalPeople, onNewProduct, onNewAddress, own, prices, door, locale, grid.customer, makesNew, newAsks, hasFiles, takesFiles, withPictures, mayWrite, fileHeldOf, model.writeHeld, typesFactoryPrice])
 
   const onWrite = useCallback(
     (writes: readonly RowWrite[]) => {
@@ -484,7 +486,11 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
       <div className="fw-lg-quickrow" data-col="who">
         <span className="fw-lg-quicklabel">{label}</span>
         {one && actions?.onPersonName ? (
-          <QuickField value={one.name} label={label} placeholder={t('quick.whoHint')} maxLength={PEOPLE_LIMITS.name} onSave={(name) => (name.trim() === '' ? undefined : now.current.actions?.onPersonName?.(lineId, one.id, name.trim()))} />
+          <QuickField value={one.name} label={label} placeholder={t('quick.whoHint')} maxLength={PEOPLE_LIMITS.name} onSave={(name, over) => {
+            // A colleague wrote another name meanwhile: said once; typed again, this one goes.
+            if (over !== null) return gridDoor.current?.say(t(over.trim() === '' ? 'save.meanwhile.emptied.again' : 'save.meanwhile.written.again', { now: over.trim() }))
+            if (name.trim() !== '') now.current.actions?.onPersonName?.(lineId, one.id, name.trim())
+          }} />
         ) : one ? (
           <span>{one.name.trim() || personPlaceWords(one.place)[locale]}</span>
         ) : null}

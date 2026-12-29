@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { type ReactNode, type RefObject } from 'react'
 import { Grid3x3, Plus, Trash2 } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue } from '@nexus/ui/components'
 import { SizeGridView, type SizeGridCopy } from '@nexus/ui/grid'
@@ -8,10 +8,11 @@ import { Button, Input } from '@nexus/ui/primitives'
 import { DateField, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { useTypedField } from '../../../../../lib/typed-cell/use-typed-field'
 import { dayAt, money, unitPrice } from '../../../../_shared/buying/model'
 import type { Operation, SubcontractOrder } from '../../api'
 import { sizeRun, somethingOut } from '../../model'
-import { cellKey, type CellField, type SubcontractRecordActions, type SubcontractRecordModel } from '../record-model'
+import { cellKey, type CellField, type SaveMark, type SubcontractRecordActions, type SubcontractRecordModel } from '../record-model'
 import { SaveMarkText } from './parts'
 
 /** The DS size grid's words in the page's language (`subcontract-order`, `grid.*`). */
@@ -109,19 +110,19 @@ function OperationCard({ order, operation, model, actions, editable }: { order: 
           <div className="fw-sco-cells">
             {operation.sizes.length === 0 && (
               <Cell label={t('ops.pieces')} mark={mark('pieces')}>
-                <TypedCell value={String(operation.pieces)} inputMode="numeric" ariaLabel={t('ops.piecesOf', { line: operation.seq })} onCommit={(value) => actions?.onCell?.(operation.id, 'pieces', value)} />
+                <TypedCell mark={mark('pieces')} value={String(operation.pieces)} inputMode="numeric" ariaLabel={t('ops.piecesOf', { line: operation.seq })} onCommit={(value) => actions?.onCell?.(operation.id, 'pieces', value)} />
               </Cell>
             )}
             {model.can.cost && operation.pricePerPiece !== undefined && (
               <Cell label={t('ops.fee', { currency: order.currency })} mark={mark('pricePerPiece')} hint={operation.netAmount !== undefined ? t('ops.amount', { amount: money(operation.netAmount, order.currency, locale) }) : undefined}>
-                <TypedCell value={plainFee(operation.pricePerPiece)} inputMode="decimal" ariaLabel={t('ops.feeOf', { line: operation.seq })} onCommit={(value) => actions?.onCell?.(operation.id, 'pricePerPiece', value)} />
+                <TypedCell mark={mark('pricePerPiece')} value={plainFee(operation.pricePerPiece)} inputMode="decimal" ariaLabel={t('ops.feeOf', { line: operation.seq })} onCommit={(value) => actions?.onCell?.(operation.id, 'pricePerPiece', value)} />
               </Cell>
             )}
             <Cell label={t('ops.back')} mark={mark('expectedBackDate')}>
               <DateField value={operation.expectedBackDate ?? ''} onChange={(value) => actions?.onCell?.(operation.id, 'expectedBackDate', value)} locale={dateLocale(locale)} clearable clearLabel={t('common.clear')} placeholder={t('ops.noDate')} ariaLabel={t('ops.backOf', { line: operation.seq })} />
             </Cell>
             <Cell label={t('ops.note')} mark={mark('note')} wide>
-              <TypedCell value={operation.note ?? ''} multiline ariaLabel={t('ops.noteOf', { line: operation.seq })} onCommit={(value) => actions?.onCell?.(operation.id, 'note', value)} />
+              <TypedCell mark={mark('note')} value={operation.note ?? ''} multiline ariaLabel={t('ops.noteOf', { line: operation.seq })} onCommit={(value) => actions?.onCell?.(operation.id, 'note', value)} />
             </Cell>
           </div>
         ) : (
@@ -198,41 +199,10 @@ function Cell({ label, mark, hint, wide, children }: { label: string; mark: Para
   )
 }
 
-/** A typed cell: its own text while typing; leaving it (blur, Enter; Esc puts the stored value back) commits it once. */
-function TypedCell({ value, onCommit, ariaLabel, inputMode, multiline }: { value: string; onCommit: (value: string) => void; ariaLabel: string; inputMode?: 'numeric' | 'decimal'; multiline?: boolean }) {
-  const [text, setText] = useState(value)
-  useEffect(() => setText(value), [value])
-  const commit = () => {
-    if (text !== value) onCommit(text)
-  }
-  if (multiline)
-    return (
-      <Textarea
-        rows={2}
-        maxLength={1000}
-        aria-label={ariaLabel}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') setText(value)
-        }}
-      />
-    )
-  return (
-    <Input
-      size="sm"
-      aria-label={ariaLabel}
-      inputMode={inputMode}
-      value={text}
-      onChange={(event) => setText(event.target.value)}
-      onBlur={commit}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter') {
-          event.preventDefault()
-          commit()
-        } else if (event.key === 'Escape') setText(value)
-      }}
-    />
-  )
+/** A typed cell that saves itself: leaving it or Enter writes it once, Esc puts the stored value back (lib/typed-cell: what comes meanwhile never goes under the hand). */
+function TypedCell({ value, mark, onCommit, ariaLabel, inputMode, multiline }: { value: string; mark: SaveMark | undefined; onCommit: (value: string) => void; ariaLabel: string; inputMode?: 'numeric' | 'decimal'; multiline?: boolean }) {
+  const field = useTypedField<HTMLInputElement | HTMLTextAreaElement>({ what: ariaLabel, says: value, onWrite: (text) => onCommit(text), failed: mark?.state === 'failed' })
+  const open = { 'aria-invalid': field.open || undefined } as const
+  if (multiline) return <Textarea rows={2} maxLength={1000} aria-label={ariaLabel} {...open} ref={field.ref as RefObject<HTMLTextAreaElement | null>} {...field.props} />
+  return <Input size="sm" aria-label={ariaLabel} inputMode={inputMode} {...open} fieldClassName={field.open ? 'fw-typed-open' : undefined} ref={field.ref as RefObject<HTMLInputElement | null>} {...field.props} />
 }

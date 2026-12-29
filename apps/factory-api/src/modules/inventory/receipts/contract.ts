@@ -436,7 +436,7 @@ export const reverseReceiptContract = defineContract({
     /** B-W2b-22: why the mirror moves go into a soft-locked month (they are dated now). */
     periodLockOverride: periodLockOverride.optional(),
   }),
-  response: { 201: output({ receipt: receiptView, moves: z.array(moveView) }) },
+  response: { 201: output({ receipt: receiptView, moves: z.array(moveView), /** Goods that somebody had kept without an order: they wait aside again, under this number. */ waitsAgain: z.string().nullable() }) },
 })
 
 // ---- B-W2a-31: receiving every day -----------------------------------------------------------------------------------------------
@@ -452,6 +452,11 @@ const uploadAnswer = { 201: output({ file: fileView, upload: presignedView }) }
 
 /** The supplier's delivery note photo (SCM-115): office and floor. */
 export const announceDdtPhotoContract = defineContract({ params: receiptParams, body: photoBody, response: uploadAnswer })
+/** The same two for a note at the door (inventory/door-notes). */
+export const notePhotoContracts = {
+  announce: defineContract({ params: input({ noteId: id() }), body: photoBody, response: uploadAnswer }),
+  complete: defineContract({ params: input({ noteId: id(), fileId: id() }), response: { 200: output({ file: fileView }) } }),
+}
 export const completeDdtPhotoContract = defineContract({ params: input({ receiptId: id(), fileId: id() }), response: { 200: output({ file: fileView }) } })
 
 const discrepancyView = output({

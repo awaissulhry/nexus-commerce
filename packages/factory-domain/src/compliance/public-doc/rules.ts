@@ -95,8 +95,9 @@ export interface PublicDocFacts {
   /** The certificates the documents cite, by id, and those covering the style (ACTIVE coverage). */
   readonly cited: ReadonlyMap<string, CertificateFacts>
   readonly covering: readonly CertificateFacts[]
-  /** Today in Europe/Rome. */
+  /** Today at the company whose page it is, and its clock: every day the page says is read on it. */
   readonly today: BusinessDate
+  readonly zone: string
   /** B-W2b-260: the safety notices of the batch or style (published, not taken down), newest first; none when left out. */
   readonly notices?: readonly PublicSafetyNotice[]
 }
@@ -121,12 +122,12 @@ export function currentRevisionOf(revisions: readonly RevisionFacts[], documents
 }
 
 /** CURRENT, or EARLIER with the day the next released revision with its own declaration took over. */
-export function standingOf(revision: number, revisions: readonly RevisionFacts[], documents: readonly DocOnFile[]): { standing: 'CURRENT' | 'EARLIER'; before: BusinessDate | null } {
+export function standingOf(revision: number, revisions: readonly RevisionFacts[], documents: readonly DocOnFile[], zone?: string): { standing: 'CURRENT' | 'EARLIER'; before: BusinessDate | null } {
   const published = publishedRevisions(documents)
   const later = revisions
     .filter((entry) => entry.revision > revision && entry.releasedAt !== null && published.has(entry.revision))
     .sort((a, b) => a.releasedAt!.getTime() - b.releasedAt!.getTime())
-  return later.length === 0 ? { standing: 'CURRENT', before: null } : { standing: 'EARLIER', before: businessDate(later[0]!.releasedAt!) }
+  return later.length === 0 ? { standing: 'CURRENT', before: null } : { standing: 'EARLIER', before: businessDate(later[0]!.releasedAt!, zone) }
 }
 
 /** The languages first that the label prints (the markets), then the others alphabetically. */
@@ -139,22 +140,22 @@ export function languageOrder(languages: readonly string[], printed: readonly st
   return [...new Set(languages)].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
 }
 
-const fileOf = (document: DocOnFile): PublicDocFile => ({
+const fileOf = (document: DocOnFile, zone: string): PublicDocFile => ({
   language: document.language,
   fileId: document.file!.id,
   name: document.file!.name,
   sizeBytes: document.file!.sizeBytes,
   sha256: document.file!.sha256,
   number: document.number,
-  issuedOn: document.issuedAt ? businessDate(document.issuedAt) : null,
+  issuedOn: document.issuedAt ? businessDate(document.issuedAt, zone) : null,
 })
 
 /** The usable documents of one kind for exactly this revision, one per language, in the label's language order. */
-export function filesFor(documents: readonly DocOnFile[], kind: DocumentKind, revision: number, printed: readonly string[]): PublicDocFile[] {
+export function filesFor(documents: readonly DocOnFile[], kind: DocumentKind, revision: number, printed: readonly string[], zone: string): PublicDocFile[] {
   const own = documents.filter((document) => document.kind === kind && document.revision === revision && usable(document))
   const byLanguage = new Map<string, DocOnFile>()
   for (const document of own) if (!byLanguage.has(document.language)) byLanguage.set(document.language, document)
-  return languageOrder([...byLanguage.keys()], printed).map((language) => fileOf(byLanguage.get(language)!))
+  return languageOrder([...byLanguage.keys()], printed).map((language) => fileOf(byLanguage.get(language)!, zone))
 }
 
 /** The page of one record (`n` of the matches under its code, `others` the rest). */
@@ -169,19 +170,19 @@ export function publicDocPage(facts: PublicDocFacts, sender: PublicDocPage['send
   const label = facts.kind === 'BATCH' ? (facts.batch?.label ?? revisionFacts?.label ?? null) : (revisionFacts?.label ?? null)
   const printed = label?.languages ?? []
 
-  const declarations = revision === null ? [] : filesFor(facts.documents, 'DECLARATION_OF_CONFORMITY', revision, printed)
-  const leaflets = revision === null ? [] : filesFor(facts.documents, 'USER_INFORMATION', revision, printed)
+  const declarations = revision === null ? [] : filesFor(facts.documents, 'DECLARATION_OF_CONFORMITY', revision, printed, facts.zone)
+  const leaflets = revision === null ? [] : filesFor(facts.documents, 'USER_INFORMATION', revision, printed, facts.zone)
   const shown = revision === null ? [] : facts.documents.filter((document) => document.kind === 'DECLARATION_OF_CONFORMITY' && document.revision === revision && usable(document))
   const first = shown.find((document) => document.language === declarations[0]?.language) ?? null
 
   const declaration =
     isPpe && revision !== null && declarations.length > 0
-      ? { revision, ...standingOf(revision, facts.revisions, facts.documents), batches: facts.batches.get(revision) ?? null, files: declarations }
+      ? { revision, ...standingOf(revision, facts.revisions, facts.documents, facts.zone), batches: facts.batches.get(revision) ?? null, files: declarations }
       : null
   const missing = declaration ? null : isPpe || !said ? 'NOT_PUBLISHED' : 'NOT_PPE'
 
   // The certificate: the one the declaration cites (its first language that cites one), else a covering one, on the day.
-  const day = facts.kind === 'BATCH' && facts.batch ? businessDate(facts.batch.releasedAt) : facts.today
+  const day = facts.kind === 'BATCH' && facts.batch ? businessDate(facts.batch.releasedAt, facts.zone) : facts.today
   const citedId = languageOrder(shown.map((document) => document.language), printed)
     .map((language) => shown.find((document) => document.language === language)?.certificateId ?? null)
     .find((value): value is string => value !== null)
@@ -200,10 +201,10 @@ export function publicDocPage(facts: PublicDocFacts, sender: PublicDocPage['send
             const olderPrinted = facts.revisions.find((entry) => entry.revision === older)?.label?.languages ?? printed
             return {
               revision: older,
-              issuedOn: issued.length > 0 ? businessDate(new Date(Math.min(...issued))) : null,
+              issuedOn: issued.length > 0 ? businessDate(new Date(Math.min(...issued)), facts.zone) : null,
               batches: facts.batches.get(older) ?? null,
-              declarations: filesFor(facts.documents, 'DECLARATION_OF_CONFORMITY', older, olderPrinted),
-              instructions: filesFor(facts.documents, 'USER_INFORMATION', older, olderPrinted),
+              declarations: filesFor(facts.documents, 'DECLARATION_OF_CONFORMITY', older, olderPrinted, facts.zone),
+              instructions: filesFor(facts.documents, 'USER_INFORMATION', older, olderPrinted, facts.zone),
             }
           })
 
@@ -218,7 +219,7 @@ export function publicDocPage(facts: PublicDocFacts, sender: PublicDocPage['send
     contact,
     product: {
       style: { code: facts.style.code, name: facts.style.name, names: { ...facts.style.names } },
-      batch: facts.kind === 'BATCH' && facts.batch ? { number: facts.batch.number, releasedOn: businessDate(facts.batch.releasedAt) } : null,
+      batch: facts.kind === 'BATCH' && facts.batch ? { number: facts.batch.number, releasedOn: businessDate(facts.batch.releasedAt, facts.zone) } : null,
       maker: makerName && makerAddress ? { name: makerName, address: makerAddress, role: facts.style.privateLabel ? 'BRAND' : 'COMPANY' } : null,
       importer: label?.importerName && label.importerAddress ? { name: label.importerName, address: label.importerAddress } : null,
     },
@@ -277,11 +278,11 @@ export function namesOf(value: unknown): Record<string, string> {
 }
 
 /** The batches of a style per revision as release-day spans (the work orders' release days). */
-export function batchSpans(batches: readonly { readonly revision: number | null; readonly releasedAt: Date | null }[]): Map<number, BatchSpan> {
+export function batchSpans(batches: readonly { readonly revision: number | null; readonly releasedAt: Date | null }[], zone?: string): Map<number, BatchSpan> {
   const spans = new Map<number, BatchSpan>()
   for (const batch of batches) {
     if (batch.revision === null || batch.releasedAt === null) continue
-    const day = businessDate(batch.releasedAt)
+    const day = businessDate(batch.releasedAt, zone)
     const span = spans.get(batch.revision)
     spans.set(batch.revision, span ? { first: day < span.first ? day : span.first, last: day > span.last ? day : span.last } : { first: day, last: day })
   }

@@ -48,6 +48,9 @@ export const discountOf = (steps: readonly PriceStep[] | null | undefined): Pric
 /** The manual change after the start (the net typed with its reason), or null. */
 export const manualOf = (steps: readonly PriceStep[] | null | undefined): PriceStep | null => (steps ?? []).slice(1).find((step) => step.kind === 'MANUAL') ?? null
 
+/** The net was typed, and is just what the steps make: no change leads to it, NET itself says the reason. */
+export const typedNetOf = (steps: readonly PriceStep[] | null | undefined): PriceStep | null => (steps ?? []).find((step) => step.kind === 'NET' && step.reasonCode !== undefined) ?? null
+
 /** What the options add together (the OPTION steps' changes), or null when there is none. */
 export function optionsOf(steps: readonly PriceStep[] | null | undefined): string | null {
   const options = (steps ?? []).filter((step) => step.kind === 'OPTION' && step.delta !== undefined)
@@ -55,10 +58,17 @@ export function optionsOf(steps: readonly PriceStep[] | null | undefined): strin
   return text6(options.reduce((sum, step) => sum + (dec(step.delta) ?? 0), 0))
 }
 
-/** Per size: what it adds beside the line's price (the SIZE_SURCHARGE steps). */
+/** What the size a piece made to measure is graded from adds: a change of its price. Null: nothing. */
+export function ownSizeOf(steps: readonly PriceStep[] | null | undefined): { size: string; amount: string } | null {
+  const step = steps?.find((entry) => entry.kind === 'SIZE_SURCHARGE' && entry.delta !== undefined)
+  const [size] = Object.keys(step?.sizes ?? {})
+  return step?.delta !== undefined && size !== undefined ? { size, amount: step.delta } : null
+}
+
+/** Per size: what it adds beside the line's price (the SIZE_SURCHARGE steps of a line of sizes). */
 export function sizeSurchargesOf(steps: readonly PriceStep[] | null | undefined): Record<string, string> {
   const out: Record<string, string> = {}
-  for (const step of steps ?? []) if (step.kind === 'SIZE_SURCHARGE') Object.assign(out, step.sizes ?? {})
+  for (const step of steps ?? []) if (step.kind === 'SIZE_SURCHARGE' && step.delta === undefined) Object.assign(out, step.sizes ?? {})
   return out
 }
 
@@ -94,7 +104,7 @@ export interface StepWords {
 /**
  * Each step of a stored waterfall in words, ready for the DS Waterfall: the start (list, from the cost, typed by hand), the
  * break, each option, the discount, the manual change, then NET; a size surcharge is beside the running price (its own
- * list under the chart). `list` (GET …/list-prices of the line) names the list and the break's pieces when its ids match.
+ * list under the chart), but for a piece made to measure: there it is a change like the others. `list` (GET …/list-prices of the line) names the list and the break's pieces when its ids match.
  */
 export function stepWords(steps: readonly PriceStep[], list: ListPriceLine | null, reasonOf: (code: string) => string): StepWords[] {
   return steps.map((step): StepWords => {
@@ -132,9 +142,9 @@ export function stepWords(steps: readonly PriceStep[], list: ListPriceLine | nul
       case 'DISCOUNT':
         return { kind: step.kind, name: { key: 'step.DISCOUNT', params: { pct: step.pct ?? '' } }, note: withNote(null), bar: 'step', amount: dec(step.delta) }
       case 'SIZE_SURCHARGE':
-        return { kind: step.kind, name: { key: 'step.SIZE_SURCHARGE', params: { sizes: sizeOrder(Object.keys(step.sizes ?? {})).join(', ') } }, note: null, bar: null, amount: null }
+        return { kind: step.kind, name: { key: 'step.SIZE_SURCHARGE', params: { sizes: sizeOrder(Object.keys(step.sizes ?? {})).join(', ') } }, note: null, bar: step.delta === undefined ? null : 'step', amount: dec(step.delta) }
       case 'NET':
-        return { kind: step.kind, name: { key: 'step.NET' }, note: null, bar: 'total', amount: dec(step.unitPrice) }
+        return { kind: step.kind, name: { key: 'step.NET' }, note: withNote(null), bar: 'total', amount: dec(step.unitPrice) }
     }
   })
 }
@@ -146,14 +156,36 @@ export function stepWords(steps: readonly PriceStep[], list: ListPriceLine | nul
  * (a typed start with its own price and reason), the discount, the options; a line priced without a waterfall starts from
  * its list when one prices it, else the typed price becomes a typed start with that reason.
  */
-export function netBody(line: Pick<PricingLine, 'steps' | 'fromList'>, net: string, reasonCode: string, note: string | null): PriceBody {
+export function netBody(line: Pick<PricingLine, 'steps' | 'fromList'> & Partial<Pick<PricingLine, 'kind'>>, net: string, reasonCode: string, note: string | null): PriceBody {
   const start = startOf(line.steps)
   const discount = discountOf(line.steps)
   const kept = discount?.pct ? { discount: { pct: discount.pct, ...(discount.reasonCode ? { reasonCode: discount.reasonCode } : {}) } } : {}
   const typed = { net: { unitPrice: net, reasonCode, ...(note ? { note } : {}) } }
   if (!start) return line.fromList ? { start: 'LIST', ...typed } : { start: 'MANUAL', startPrice: net, startReasonCode: reasonCode, ...(note ? { startNote: note } : {}) }
   if (start.kind === 'MANUAL') return { start: 'MANUAL', startPrice: start.unitPrice ?? net, startReasonCode: start.reasonCode ?? reasonCode, ...(start.note ? { startNote: start.note } : {}), ...kept, ...typed }
-  return { start: start.kind as 'LIST' | 'SUGGESTED', ...kept, ...typed }
+  return { start: start.kind as 'LIST' | 'SUGGESTED', ...kept, ...leftOut(line), ...typed }
+}
+
+/** The surcharge of its size was taken off this piece: it stays off. */
+const leftOut = (line: Pick<PricingLine, 'steps'> & Partial<Pick<PricingLine, 'kind'>>): Pick<PriceBody, 'sizeSurcharge'> => (line.kind === 'MADE_TO_MEASURE' && startOf(line.steps)?.kind === 'LIST' && ownSizeOf(line.steps) === null ? { sizeSurcharge: false } : {})
+
+/**
+ * A piece made to measure whose list adds something for the size it is graded from: how much, and whether it is in its price. Null: another line, nothing
+ * added, or a price that does not follow the list (from the cost, typed by hand, a net typed): there the person said the price.
+ */
+export function sizeChoice(line: Pick<PricingLine, 'kind' | 'steps' | 'fromList' | 'unitPrice' | 'listUnitPrice'>): { size: string; amount: string; on: boolean } | null {
+  if (line.kind !== 'MADE_TO_MEASURE') return null
+  const mine = ownSizeOf(line.steps)
+  const list = ownSizeOf(line.fromList)
+  const follows = line.steps ? startOf(line.steps)?.kind === 'LIST' && manualOf(line.steps) === null && typedNetOf(line.steps) === null : line.unitPrice !== undefined && dec(line.unitPrice) === dec(line.listUnitPrice)
+  if (!follows || (!mine && !list)) return null
+  return { ...(mine ?? list!), on: mine !== null }
+}
+
+/** The body that puts it into the price or takes it off: the list's price again, the discount kept. */
+export function sizeBody(line: Pick<PricingLine, 'steps'>, on: boolean): PriceBody {
+  const discount = discountOf(line.steps)
+  return { start: 'LIST', sizeSurcharge: on, ...(discount?.pct ? { discount: { pct: discount.pct, ...(discount.reasonCode ? { reasonCode: discount.reasonCode } : {}) } } : {}) }
 }
 
 /** Why a line's price cannot be set here (Words), or null: a fee keeps its own price, a line no list or cost can start. */

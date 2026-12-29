@@ -430,13 +430,14 @@ export function waitingRows(waiting: LocksWaiting, locale: Locale): WaitingRow[]
   return rows
 }
 
-/** What a locked month says of the goods that got their price after its lock, a line for each currency: its stock value is no longer the one of that day. */
+/** What a month says of the goods that got their price after its lock, or after its files were made, a line for each currency: its stock value is no longer the one of that day. */
 export function pricedAfterLock(waiting: LocksWaiting, locale: Locale): Phrase[] {
-  return (waiting.pricedAfter ?? []).flatMap(({ deliveries, amount, currency }) => {
+  return (waiting.pricedAfter ?? []).flatMap(({ since, deliveries, amount, currency }) => {
     if (!amount) return []
+    const key = since === 'FILES' ? 'lock.pricedAfterFiles' : 'lock.pricedAfter'
     const way = amount < 0 ? 'less' : 'more'
     const text = formatLegalMoney(Math.abs(amount) / 100, currency, locale)
-    return [deliveries > 0 ? phrase(`lock.pricedAfter.${way}`, { count: deliveries, amount: text }) : phrase(`lock.pricedAfter.other.${way}`, { amount: text })]
+    return [deliveries > 0 ? phrase(`${key}.${way}`, { count: deliveries, amount: text }) : phrase(`${key}.other.${way}`, { amount: text })]
   })
 }
 

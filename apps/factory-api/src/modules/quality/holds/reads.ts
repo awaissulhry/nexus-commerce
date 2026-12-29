@@ -3,7 +3,6 @@ import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import type { WorkOrderStatus } from '@nexus/factory-domain/production/work-orders/machine'
 import { QUALITY_HOLDS_PLACE, QUALITY_HOLDS_RELEASE, QUALITY_HOLDS_VIEW } from '@nexus/factory-domain/quality/holds/permissions'
 import {
@@ -20,6 +19,7 @@ import {
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { type GroupToday, onItsDay, sitesToday } from '../../../core/today'
 import { heldRoles } from '../../../platform/auth/roles/access'
 import type { HoldNextStep } from '@nexus/factory-domain/quality/holds/depth'
 import { heldStockOf } from './depth'
@@ -82,10 +82,9 @@ async function hidesOfLotWhere(client: FactoryClient, lotId: string): Promise<Pr
   return ids.length > 0 ? { subjectType: 'Hide', subjectIds: { hasSome: ids } } : { id: { in: [] } }
 }
 
-function whereOf(caller: CommandCaller, query: ListQuery): Prisma.QualityHoldWhereInput {
+function whereOf(caller: CommandCaller, query: ListQuery, clock: GroupToday): Prisma.QualityHoldWhereInput {
   const context = officeOf(caller)
   const status = query.status ?? 'ACTIVE'
-  const today = new Date(`${businessDate(serverClock.now())}T00:00:00.000Z`)
   return {
     AND: [
       scopeWhere(actorOf(context), QUALITY_HOLDS_VIEW, SCOPE) as Prisma.QualityHoldWhereInput,
@@ -94,13 +93,13 @@ function whereOf(caller: CommandCaller, query: ListQuery): Prisma.QualityHoldWhe
       query.subjectId ? { subjectIds: { has: query.subjectId } } : {},
       query.siteId ? { siteId: query.siteId } : {},
       query.ownerId ? { ownerId: query.ownerId === 'me' ? context.actorId : query.ownerId } : {},
-      query.overdue ? { status: 'ACTIVE', expectedReleaseOn: { lt: today } } : {},
+      query.overdue ? onItsDay<Prisma.QualityHoldWhereInput>(clock, (today) => ({ status: 'ACTIVE', expectedReleaseOn: { lt: new Date(`${today}T00:00:00.000Z`) } })) : {},
       query.system ? { placedById: null, placedByWorkerId: null } : {},
       query.quarantine ? { quarantine: query.quarantine } : {},
       query.q?.trim() ? { number: { contains: query.q.trim(), mode: 'insensitive' } } : {},
       query.nextStep ? { nextStep: query.nextStep } : {},
       query.groupId ? { groupId: query.groupId } : {},
-      holdBar(actorOf(context), query.f).where,
+      holdBar(actorOf(context), query.f, clock).where,
     ],
   }
 }
@@ -110,9 +109,10 @@ export async function listHolds(caller: CommandCaller, query: ListQuery) {
   const context = officeOf(caller)
   return caller.withClient(async (client) => {
     // B-PR-06: less the holds of goods of a customer the caller does not reach (several customers: every customer only).
-    const base = whereOf(caller, query)
+    const clock = await sitesToday(client, serverClock.now())
+    const base = whereOf(caller, query, clock)
     const asked = query.hidesOfLot ? { AND: [base, await hidesOfLotWhere(client, query.hidesOfLot)] } : base
-    const where = await holdListWhere(client, actorOf(context), QUALITY_HOLDS_VIEW, asked, customersAsked(query.partyId, holdBar(actorOf(context), query.f).customers))
+    const where = await holdListWhere(client, actorOf(context), QUALITY_HOLDS_VIEW, asked, customersAsked(query.partyId, holdBar(actorOf(context), query.f, clock).customers))
     const rows = await client.qualityHold.findMany({ where, select: HOLD_COLUMNS, orderBy: [{ placedAt: 'desc' }, { id: 'desc' }], take: LIST_LIMIT + 1 })
     const shown = rows.slice(0, LIST_LIMIT)
     const facts = await viewFactsOf(client, shown, serverClock.now())
@@ -122,10 +122,11 @@ export async function listHolds(caller: CommandCaller, query: ListQuery) {
 
 export async function holdCounts(caller: CommandCaller, query: Pick<ListQuery, 'siteId' | 'subjectId' | 'q' | 'f'>) {
   const context = officeOf(caller)
-  const plain = (extra: ListQuery) => whereOf(caller, { status: 'ACTIVE', ...query, ...extra })
   return caller.withClient(async (client) => {
+    const clock = await sitesToday(client, serverClock.now())
+    const plain = (extra: ListQuery) => whereOf(caller, { status: 'ACTIVE', ...query, ...extra }, clock)
     // B-PR-06: every tile counts only the holds the caller reaches (the wall once over the open holds, then each tile).
-    const walled = await holdListWhere(client, actorOf(context), QUALITY_HOLDS_VIEW, plain({}), holdBar(actorOf(context), query.f).customers)
+    const walled = await holdListWhere(client, actorOf(context), QUALITY_HOLDS_VIEW, plain({}), holdBar(actorOf(context), query.f, clock).customers)
     const base = (extra: ListQuery) => ({ AND: [walled, plain(extra)] })
     return {
       counts: {

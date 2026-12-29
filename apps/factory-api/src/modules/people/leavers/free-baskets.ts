@@ -1,6 +1,6 @@
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { addDays } from '@nexus/factory-domain/people/employees/rules'
 import type { CommandCaller, CommandTx } from '../../../core/command'
+import { siteDay } from '../../../core/zones'
 import { leaderTeam } from '../../production/baskets/team'
 import { floorOf, systemView } from '../../production/scans/access'
 import { basketsOnTheirName } from './left-baskets'
@@ -16,7 +16,7 @@ export async function freeBasketsOfMyTeam(caller: CommandCaller) {
     const tx = client as CommandTx
     const team = await leaderTeam(tx, context, now)
     if (!team) return { people: [] }
-    const since = new Date(`${addDays(businessDate(now), -FREE_BASKETS_DAYS)}T00:00:00.000Z`)
+    const since = new Date(`${addDays(await siteDay(tx, context.siteId, now), -FREE_BASKETS_DAYS)}T00:00:00.000Z`)
     const left = await tx.teamMember.findMany({
       where: { teamId: team.id, until: { gte: since }, employee: { status: 'LEFT', addedByMistakeAt: null, endDate: { gte: since } } },
       orderBy: [{ until: 'desc' }, { id: 'desc' }],

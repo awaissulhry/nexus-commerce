@@ -12,6 +12,7 @@ import { INVENTORY_ISSUE } from '@nexus/factory-domain/inventory/permissions'
 import { Dec, ZERO } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { siteDay } from '../../../core/zones'
 import { mayAt, stockContextOf, type StockContext } from '../ledger/access'
 import { workOrderBalances } from '../trace/wall' // FR-1g
 import { reachesWorkOrder, workOrderWhere, type WorkOrderReach } from '../../production/work-orders/scope' // B-PR-05
@@ -281,7 +282,7 @@ export async function qualityHeldOf(db: Reader, stock: readonly Balance[], lots:
       itemId: row.itemId,
       itemColourId: row.itemColourId,
       reason: 'QUALITY_HOLD' as const,
-      words: blockedWords({ holdId: hold.id, subjectType: hold.subjectType, label, reason: hold.reasonEn, placedAt: hold.placedAt }, hold.subjectType === 'Lot' ? 'its stock is not issued' : 'it is not issued'),
+      words: blockedWords({ holdId: hold.id, subjectType: hold.subjectType, label, reason: hold.reasonEn, placedOn: await siteDay(db, (lotHold ?? hideHold)!.siteId, new Date(hold.placedAt)) }, hold.subjectType === 'Lot' ? 'its stock is not issued' : 'it is not issued'),
       lotId: row.lotId,
       lotCode: lot.code,
       onHand: '0.0000',

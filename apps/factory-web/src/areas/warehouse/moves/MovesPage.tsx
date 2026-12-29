@@ -23,8 +23,7 @@ import { MovesView } from './view/MovesView'
 // B-W2b-327: the balance bridge, posting days, adjustments waiting for a yes.
 import { readPostedLedger, waitingAdjustments, whyFigure, type WaitingAdjustment, type Why } from '../stock/depth/api'
 import { DEPTH_NAMESPACE } from '../stock/depth/model'
-import { wallOf } from '../stock/daily/model'
-import { pageTimeZone, pageDayOf } from '../../../lib/i18n/clock'
+import { pageTimeZone, pageDayOf, plantDayOf } from '../../../lib/i18n/clock'
 
 const PAGE = 500
 
@@ -200,7 +199,7 @@ function MovesContainer() {
     {
       companyId: session.company?.id ?? null,
       approvers: session.permissions.includes('approvals.view'),
-      today: wallOf(Date.now(), pageTimeZone()).day,
+      today: plantDayOf(),
       onWaiting: (asked) => {
         setWaitingNotice(asked)
         loadWaiting()

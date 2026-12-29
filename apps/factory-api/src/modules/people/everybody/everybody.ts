@@ -8,9 +8,10 @@ import { PEOPLE_VIEW } from '@nexus/factory-domain/people/employees/permissions'
 import { ADDED_UNDO_HOURS, actOf, needsOf, stateOf, type FloorFacts, type PersonAct, type PersonFacts } from '@nexus/factory-domain/people/everybody/rules'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { dayToSay, sitesToday } from '../../../core/today'
 import { heldRolesOf, heldRolesToCome } from '../../../platform/auth/roles/access'
 import { holdsOwnerRole, liveAssignmentsOf, siteCompaniesOf } from '../../../platform/auth/roles/assignments'
-import { dayOf, dayOrNull, may, officeOf, scopeOf, todayOf, type Placed } from '../employees/access'
+import { dayOf, dayOrNull, may, officeOf, scopeOf, type Placed } from '../employees/access'
 import { nameOf, noticesOf } from '../employees/store'
 import { workerGatesFor } from '../privacy/worker-gate'
 import { assertReader, loginRights, mayEndWork, mayGiveFloor, mayKeepRecords, mayMoveTeams, WORKERS_CREDENTIALS, WORKERS_MANAGE, WORKERS_VIEW, type LoginRights } from './access'
@@ -143,8 +144,8 @@ export async function everybody(caller: CommandCaller, query: { readonly siteId?
   assertReader(context)
   const actor = actorOf(context)
   const logins = loginRights(context)
-  const today = todayOf(now)
   return caller.withClient(async (client) => {
+    const clock = await sitesToday(client, now)
     const place = { ...(query.siteId ? { siteId: query.siteId } : {}), ...(query.companyId ? { companyId: query.companyId } : {}) }
     const records = holds(actor, PEOPLE_VIEW)
       ? await client.employee.findMany({ where: { AND: [scopeOf(context, PEOPLE_VIEW) as Prisma.EmployeeWhereInput, place, { addedByMistakeAt: null }] }, orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }], take: EVERYBODY_LIMIT + 1, select: RECORD })
@@ -233,6 +234,7 @@ export async function everybody(caller: CommandCaller, query: { readonly siteId?
       const open = record ? (caseOf.get(record.id) ?? null) : null
       const mine = record ? (departmentsOf.get(record.id) ?? []) : []
       const membership = record ? (memberOf.get(record.id) ?? null) : null
+      const today = clock.of(at?.siteId)
       const facts: PersonFacts = {
         today,
         record: record ? { status: record.status, startDate: dayOf(record.startDate), lastWorkingDay: open ? dayOf(open.lastWorkingDay) : null, departments: mine.length } : null,
@@ -309,7 +311,7 @@ export async function everybody(caller: CommandCaller, query: { readonly siteId?
         left: people.length - here.length,
       },
       complete: people.length <= EVERYBODY_LIMIT && records.length <= EVERYBODY_LIMIT && alone.length <= EVERYBODY_LIMIT && users.length <= EVERYBODY_LIMIT,
-      today,
+      today: dayToSay(clock, query.siteId),
       mayAdd: { records: anywhere('people.employees.manage'), floor: anywhere(WORKERS_MANAGE) && anywhere('workers.roles') && anywhere(WORKERS_CREDENTIALS), office: logins.invite },
     }
   })

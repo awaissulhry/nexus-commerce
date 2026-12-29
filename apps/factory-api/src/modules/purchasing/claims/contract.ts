@@ -95,6 +95,8 @@ const letterView = output({ id: id(), version: z.number().int(), language: z.str
 
 const claimDetail = output({
   ...summary,
+  /** The new goods that came for it: their deliveries, and whether that is all of it. null: none yet. */
+  newGoods: output({ deliveries: z.array(output({ id: id(), number: z.string() })), complete: z.boolean() }).nullable(),
   goodsReceipt: output({ id: id(), number: z.string(), supplierDdtNumber: z.string().nullable(), supplierDdtDate: businessDate().nullable() }).nullable(),
   purchaseOrder: output({ id: id(), number: z.string() }).nullable(),
   supplierAnswer: z.string().nullable(),

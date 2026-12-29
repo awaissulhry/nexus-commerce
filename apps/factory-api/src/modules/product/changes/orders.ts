@@ -1,4 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
+import { inBoth } from '@nexus/factory-domain/core/overrides'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
@@ -38,7 +39,7 @@ import {
   releaseRefusal,
   selfNamedRefusal,
   sendBackRefusal,
-  sendBackWords,
+  sendBackWords, sendBackWordsIt,
   submitRefusal,
   workInProgressRefusal,
   type ApprovalFacts,
@@ -534,7 +535,7 @@ export async function sendBackOrder(caller: CommandCaller, changeOrderId: string
     const order = await lockOrder(tx, changeOrderId)
     refuse(sendBackRefusal(order))
     const draft = order.toRevisionId ? await tx.styleRevision.findUnique({ where: { id: order.toRevisionId }, select: { revision: true } }) : null
-    await passChecks(tools, [{ code: 'DRAFT_UNDER_CHANGE_ORDER', words: sendBackWords({ ...order, revision: draft?.revision ?? null }), overridable: true }], body.override)
+    await passChecks(tools, [{ code: 'DRAFT_UNDER_CHANGE_ORDER', ...inBoth(sendBackWords({ ...order, revision: draft?.revision ?? null }), sendBackWordsIt({ ...order, revision: draft?.revision ?? null })), overridable: true }], body.override)
     const approvals = await tx.changeApproval.findMany({ where: { changeOrderId }, select: { id: true, stage: true, approverId: true, required: true, decision: true, decidedAt: true, reason: true }, orderBy: [{ stage: 'asc' }, { createdAt: 'asc' }] })
     const decided = approvals.filter((approval) => approval.decision !== null)
     // The change order first (DRAFT), then its decisions cleared: the approval guard lets an approval change while its order is DRAFT.

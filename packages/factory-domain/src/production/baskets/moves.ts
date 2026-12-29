@@ -1,4 +1,4 @@
-import type { CheckResult } from '../../core/overrides'
+import { inBoth, type CheckResult } from '../../core/overrides'
 import type { WorkCentreKind } from '../../product/routing/operations'
 import { NOT_MAKING_KINDS, standingKey, type ScanFact } from '../scans/rules'
 import { effectiveMoves, type BasketPlace, type MoveFact } from './place'
@@ -84,7 +84,7 @@ export function packFirstCheck(basketCodes: readonly string[]): CheckResult {
  * would arrive with the old count. The team leader answers the count; or moves it all the same, with a reason.
  */
 export const COUNT_WAITS_CODE = 'COUNT_WAITS'
-export const countWaitsCheck = (basketCodes: readonly string[]): CheckResult => ({ code: COUNT_WAITS_CODE, words: basketCodes.map((code) => stayWords('COUNT_WAITS', code)).join(' '), overridable: true })
+export const countWaitsCheck = (basketCodes: readonly string[]): CheckResult => ({ code: COUNT_WAITS_CODE, ...inBoth(basketCodes.map((code) => stayWords('COUNT_WAITS', code)).join(' '), basketCodes.map((code) => `${code} resta qui: un nuovo conteggio aspetta il capo squadra.`).join(' ')), overridable: true })
 
 /**
  * C41 — the quality inspector's "Not good: send back to ‹step›" (P floor.js:69 the quality card at the quality department, P fplus.js:126,

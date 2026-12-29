@@ -12,7 +12,9 @@ import { readUnplanned, readUnplannedLines } from './store'
  * new one names the old one, where the photo of the paper stays; the old one's history names the new one. Null: not such goods.
  */
 export async function waitAgain(tools: CommandTools, receipt: { readonly id: string; readonly kind: string; readonly purchaseOrderId: string | null }, by: string | null): Promise<string | null> {
-  if (receipt.kind !== 'UNPLANNED' || receipt.purchaseOrderId !== null) return null
+  if (receipt.kind !== 'UNPLANNED') return null
+  // An order on it may be the one written afterwards, with their price: then they were kept without one all the same.
+  if (receipt.purchaseOrderId !== null && (await tools.tx.auditLog.count({ where: { recordType: 'GoodsReceipt', recordId: receipt.id, action: 'inventory.stockedWithoutOrder' } })) === 0) return null
   const was = (await readUnplanned(tools.tx, receipt.id))!
   const lines = await readUnplannedLines(tools.tx, receipt.id)
   const site = { id: was.siteId, companyId: was.companyId }

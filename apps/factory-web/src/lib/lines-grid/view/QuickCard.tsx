@@ -8,6 +8,7 @@ import { inputOfEdit, LINES_GRID_NS, type CellInput, type GridRow, type LinesGri
 import { choicesOf } from '../choices'
 import { quickChoicesOf } from '../quick'
 import { typedText } from './cells'
+import { heldBack } from '../opened-cell'
 import { QuickField } from './QuickField'
 
 /** As many choices as a thumb sees at once; more of them are a list. */
@@ -58,7 +59,8 @@ export function QuickCard<R>({ row, order, columns, labels, typed, refusal, may,
           return (
             <label key={column.colId} className="fw-lg-quickrow is-number" data-col={column.colId}>
               <span className="fw-lg-quicklabel">{label}</span>
-              <QuickField numeric value={now} label={label} refused={words !== null} onSave={(text) => {
+              <QuickField numeric value={now} waiting={cells[column.colId] !== undefined} label={label} refused={words !== null} onSave={(text, over) => {
+                if (over !== null) return onInput(column.colId, heldBack(text, over, 'again'))
                 const input = inputOfEdit(text, column.edit!, [])
                 if (input.kind !== 'new') onInput(column.colId, input)
               }} />

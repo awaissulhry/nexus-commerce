@@ -44,7 +44,7 @@ export const elsewherePreviewSchema = z.object({
    * owr-b-68 (BLOCKS D45): what the recording passes only with a reason ("Do it anyway…" at Record), each in the API's words;
    * `overridable` false: this person may not pass it. Absent on an older answer.
    */
-  warnings: z.array(z.object({ code: z.string(), words: z.string(), overridable: z.boolean() })).optional(),
+  warnings: z.array(z.object({ code: z.string(), words: z.string(), said: z.object({ en: z.string(), it: z.string() }).optional(), overridable: z.boolean() })).optional(),
 })
 export type ElsewherePreview = z.infer<typeof elsewherePreviewSchema>
 

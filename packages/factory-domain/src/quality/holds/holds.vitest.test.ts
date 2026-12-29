@@ -15,6 +15,7 @@ import {
   workOrderHoldMove,
   workOrderHoldReason,
   workOrderOnHoldWords,
+  workOrderOnHoldWordsIt,
   type ReleaseFacts,
 } from './rules'
 
@@ -56,17 +57,19 @@ describe('placing a hold (QHS-074)', () => {
   it('previews and refuses in words', () => {
     expect(holdPreviewWords('Lot', 3, '412.0000 DM2')).toBe('Blocks issuing and cutting of 3 lots (412.0000 DM2).')
     expect(holdPreviewWords('WorkOrder', 1, '30 garments')).toBe('Blocks issuing, cutting, scanning, releasing, packing and shipping of 1 work order (30 garments).')
-    expect(blockedWords({ holdId: 'h', subjectType: 'Bundle', label: 'B-0001', reason: 'Quality check', placedAt: '2026-11-21T09:10:00.000Z' }, 'it is not scanned')).toBe(
+    expect(blockedWords({ holdId: 'h', subjectType: 'Bundle', label: 'B-0001', reason: 'Quality check', placedOn: '2026-11-21' }, 'it is not scanned')).toBe(
       'Bundle B-0001 is on hold (Quality check, since 21 Nov 2026): it is not scanned until quality releases the hold.',
     )
     expect(workOrderOnHoldWords('WO-0142', 'Quality check: wrong lot', 'its bundles are not scanned')).toBe('Work order WO-0142 is on hold (Quality check: wrong lot): its bundles are not scanned until the hold is lifted.')
+    expect(workOrderOnHoldWordsIt('WO-0142', 'Controllo', 'i suoi cesti non si scansionano')).toBe('L’ordine di lavoro WO-0142 è fermo (Controllo): i suoi cesti non si scansionano finché non si toglie il fermo.')
+    expect(workOrderOnHoldWordsIt('WO-0142', null, 'i suoi cesti non si scansionano')).toBe('L’ordine di lavoro WO-0142 è fermo: i suoi cesti non si scansionano finché non si toglie il fermo.')
   })
 })
 
 describe('owr-ov-d2 (BLOCKS D10): an inspection hold released without the re-inspection', () => {
   it('the re-inspection is a warning passed with a reason; four eyes, the maker and Cr VI stay stops', () => {
     const open = holdReleaseStops(releaseChecks({ ...base, reinspectionOpen: ['WO-0142'] }))
-    expect(open).toEqual({ stops: [], warnings: [{ code: 'HOLD_REINSPECTION_OPEN', words: 'Re-inspection signed (now: missing for WO-0142).', overridable: true }] })
+    expect(open).toEqual({ stops: [], warnings: [{ code: 'HOLD_REINSPECTION_OPEN', words: 'Re-inspection signed (now: missing for WO-0142).', said: { en: 'Re-inspection signed (now: missing for WO-0142).', it: 'Serve una nuova ispezione firmata (adesso manca per WO-0142).' }, overridable: true }] })
     expect(holdReleaseStops(releaseChecks({ ...base, reinspectionOpen: ['WO-0142'], placedByReleaser: true })).stops.map((check) => check.key)).toEqual(['NOT_PLACER'])
     expect(holdReleaseStops(releaseChecks({ ...base, crViOpen: ['LEA-01 PENDING'] })).stops.map((check) => check.key)).toEqual(['CR_VI'])
     expect(holdReleaseStops(releaseChecks(base))).toEqual({ stops: [], warnings: [] })

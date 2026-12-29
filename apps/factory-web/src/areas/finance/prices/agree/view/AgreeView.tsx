@@ -10,10 +10,11 @@ import { MoneyField } from '../../../../../lib/agreed-grid/view/AgreedCells'
 import { formatNumber } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { euroWords } from '../../../../../lib/prices-sheet/decimal-sum'
+import type { HalfTyped } from '../../../../../lib/typed-cell/field'
 import { StoreThumbnail } from '../../../../../lib/store-address/StoreThumbnail'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { officeOrderHref } from '../../../prices-by-customer/model'
-import { allEqual, countsOf, fromOf, mayTake, partsOf, SHOWS, shownRows, type AgreeRow, type Group, type Show } from '../model'
+import { allEqual, countsOf, fromOf, groupOf, mayTake, partsOf, SHOWS, shownRows, type AgreeRow, type Group, type Show } from '../model'
 import '../../../_shared/finance.css'
 import '../agree.css'
 
@@ -30,11 +31,15 @@ export interface AgreeModel {
   readonly mayChange: boolean
   readonly picked: ReadonlySet<string>
   readonly busy: ReadonlySet<string>
+  /** Many lines on their way, one after the other: which of how many. */
+  readonly far?: { readonly at: number; readonly all: number } | null
 }
 export interface AgreeActions {
   onShow?: (show: Show) => void
   onQuery?: (query: string) => void
   onPrice?: (row: AgreeRow, text: string) => Promise<boolean>
+  /** A hand is at this line's price (or its words are not written yet): the line stays where it is. */
+  onHeld?: (row: AgreeRow, held: boolean) => void
   onTake?: (rows: readonly AgreeRow[]) => void
   onPick?: (keys: readonly string[], on: boolean) => void
   onRetry?: () => void
@@ -61,6 +66,8 @@ function Page({ model, actions, top }: { readonly model: AgreeModel; readonly ac
   const t = useT('finance-prices')
   const locale = useLocale()
   const [most, setMost] = useState(MOST)
+  // Prices typed and not written: a line that goes away (another "Show", a search) and comes back has them still.
+  const [typed] = useState(() => new Map<string, HalfTyped>())
   const all = model.rows ?? []
   const counts = countsOf(all)
   const rows = shownRows(all, model.show)
@@ -118,7 +125,7 @@ function Page({ model, actions, top }: { readonly model: AgreeModel; readonly ac
               </div>
               <ul className="fw-pra-rows">
                 {part.rows.map((row) => (
-                  <Row key={row.key} row={row} model={model} actions={actions} />
+                  <Row key={row.key} row={row} model={model} actions={actions} typed={typed} />
                 ))}
               </ul>
             </section>
@@ -132,7 +139,14 @@ function Page({ model, actions, top }: { readonly model: AgreeModel; readonly ac
           </p>
         )}
         {!model.mayChange && rows.length > 0 && <p className="fw-fin-hint fw-pra-pad">{t('readOnly')}</p>}
-        {picked.length > 0 && (
+        {model.far ? (
+          <div className="fw-pra-bar" role="status">
+            <b>{t('take.going', { at: model.far.at, all: model.far.all })}</b>
+            <span className="fw-pra-go">
+              <Spinner size={16} />
+            </span>
+          </div>
+        ) : picked.length > 0 ? (
           <div className="fw-pra-bar">
             <b>{t('take.picked', { count: picked.length })}</b>
             <span className="fw-pra-go">
@@ -144,7 +158,7 @@ function Page({ model, actions, top }: { readonly model: AgreeModel; readonly ac
               </Button>
             </span>
           </div>
-        )}
+        ) : null}
       </Card>
     </div>
   )
@@ -152,12 +166,13 @@ function Page({ model, actions, top }: { readonly model: AgreeModel; readonly ac
 
 export const pieceOf = (row: AgreeRow): string => [row.line.product, row.line.material].filter(Boolean).join(' · ')
 
-function Row({ row, model, actions }: { readonly row: AgreeRow; readonly model: AgreeModel; readonly actions?: AgreeActions }) {
+function Row({ row, model, actions, typed }: { readonly row: AgreeRow; readonly model: AgreeModel; readonly actions?: AgreeActions; readonly typed: Map<string, HalfTyped> }) {
   const t = useT('finance-prices')
   const locale = useLocale()
   const { order, line } = row
   const from = fromOf(line)
   const piece = pieceOf(row)
+  const state = groupOf(row.line)
   const busy = model.busy.has(row.key)
   const change = model.mayChange && !frozen(row)
   const take = change && mayTake(row)
@@ -190,7 +205,7 @@ function Row({ row, model, actions }: { readonly row: AgreeRow; readonly model: 
         <span className="fw-pra-lab">{t('col.ours')}</span>
         {change ? (
           <span className={line.factory.price === null ? 'fw-pra-field is-empty' : 'fw-pra-field'}>
-            <MoneyField value={line.factory.price} placeholder="" label={t('row.our', { piece })} busy={busy} onCommit={(text) => actions?.onPrice?.(row, text) ?? Promise.resolve(false)} />
+            <MoneyField typed={typed} id={row.key} value={line.factory.price} placeholder="" label={t('row.our', { piece })} busy={busy} onCommit={(text) => actions?.onPrice?.(row, text) ?? Promise.resolve(false)} onHeld={(held) => actions?.onHeld?.(row, held)} />
           </span>
         ) : line.factory.price === null ? (
           '—'
@@ -199,7 +214,7 @@ function Row({ row, model, actions }: { readonly row: AgreeRow; readonly model: 
         )}
       </span>
       <span className="fw-pra-state">
-        <Pill tone={TONE[row.group]}>{t(`state.${row.group}`)}</Pill>
+        <Pill tone={TONE[state]}>{t(`state.${state}`)}</Pill>
       </span>
       <span className="fw-pra-act">
         {take && (
