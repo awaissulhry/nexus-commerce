@@ -545,7 +545,8 @@
   }
 }
 
-[dir='rtl'] .fw-fchat .fw-rt-tools .fw-rt-quick:not(.is-bin) svg {
+/* the arrow of an answer points the way one reads; a tick is a tick in every language */
+[dir='rtl'] .fw-fchat .fw-rt-tools .fw-rt-quick:not(.is-bin) svg:not(.lucide-check) {
   transform: scaleX(-1);
 }
 
@@ -766,6 +767,22 @@
   border-color: var(--nds-danger);
   background: var(--nds-danger-soft);
   color: var(--nds-danger-text);
+}
+
+/* Little room ("Large words", or a very small phone): the picture stands over the word, so all three are in sight. "Problem" was cut at the edge. */
+@container nds-floor-frame (max-width: 339.98px) {
+  .fw-fchat .fw-fchat-answers {
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding-inline: 8px;
+  }
+  .fw-fchat .fw-fchat-answers .fw-fchat-answer {
+    flex-direction: column;
+    gap: 2px;
+    padding-inline: 2px;
+    font-size: 16px;
+    line-height: 1.2;
+  }
 }
 
 /* the pill under a bubble and the bubble's two buttons are pressed with a glove */
