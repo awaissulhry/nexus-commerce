@@ -20,7 +20,14 @@ export type CellState = 'saved' | 'going' | 'waits'
 
 export const cellKey = (row: string, column: string): string => `${row}|${column}`
 
-const same = (one: string, other: string): boolean => one.trim() === other.trim()
+/** A plain number as this app writes it; "007" is a code. */
+const NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/
+
+/** The same words; or the same number, however many places it is written with: a price is typed as 1280.5 and comes home as 1280.50. */
+const same = (one: string, other: string): boolean => {
+  const [a, b] = [one.trim(), other.trim()]
+  return a === b || (NUMBER.test(a) && NUMBER.test(b) && Number(a) === Number(b))
+}
 
 /** Somebody else wrote in the cell since, and something else than what is typed now. */
 export const writtenMeanwhile = (opened: OpenedCell | null, cell: string, savedNow: string, typed: string): boolean =>
