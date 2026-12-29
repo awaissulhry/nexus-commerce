@@ -3,7 +3,6 @@
 import { hrefOf as packagesHrefOf, readsPackages } from '../packages/model'
 import { createElement, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fetchRequestsOpen } from '../requests/api' // gh-s1-words (E11): the outside uploads' gate
-import dynamic from 'next/dynamic'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { isHiddenAddress } from '@nexus/factory-domain/brand-privacy/rules' // N22 (session 6)
 import { failureWords } from '@nexus/factory-domain/payments/online/rules'
@@ -146,6 +145,7 @@ import { OwnColumnsWindow } from '../../../lib/order-lines/own-columns/OwnColumn
 import type { OwnColumn, OwnColumnKind } from '../../../lib/order-lines/schema'
 // Session 2 PR 4: the Lines tab on THE grid; what is typed there is the page's, so another tab does not lose it.
 import type { Typed } from '../../../lib/lines-grid/order/typed'
+import { laterPart } from '../../../lib/ahead/later-part'
 import { useLater } from '../../../lib/ahead/use-later'
 import { Loading } from './view/parts'
 // ---- end owb-po6.1
@@ -198,8 +198,7 @@ import { pageDayOf } from '../../../lib/i18n/clock'
 // ---- end F-PR-24
 
 /** The Lines tab's table is the largest program of this page; whoever opens an order from a mail begins on its Overview. */
-const bringLines = () => import('./lines/PortalLines').then((module) => module.PortalLines)
-const PortalLines = dynamic(bringLines, { loading: () => createElement(Loading, { rows: 4 }) })
+const lines = laterPart(() => import('./lines/PortalLines').then((module) => module.PortalLines), () => createElement(Loading, { rows: 4 }))
 
 /**
  * `/p/<party>/orders/<id>?tab=overview|lines|shipments|files&line=` for a customer (B-W2b-191; design portal.customer.orders rec
@@ -1059,7 +1058,7 @@ function OrderContainer({ id }: { id: string }) {
       .catch((error: unknown) => setNotice({ tone: 'danger', key: isApiError(error) && error.kind === 'conflict' ? 'shipments.copyLinkTooMany' : isApiError(error) && error.kind === 'forbidden' ? 'shipments.copyLinkHidden' : 'shipments.copyLinkFailed' }))
   }
 
-  useLater(bringLines)
+  useLater(lines.bring)
   // ── the Lines tab's own (Session 2 PR 4): lines/PortalLines.tsx ────────────────────────────────────────────────────────
   const claimT = useClaimWords() // owr-s2-33 (W-14f): the ONE claim window's words
   // owr-s2-31 (look M-40; P/rec.js waitingOf): the frame's open tasks of THIS order (its own link, or its own number in the label) — one row
@@ -1676,7 +1675,7 @@ function OrderContainer({ id }: { id: string }) {
         fileHeld,
         // Session 2 PR 4 (N10, O1): the order's lines on THE grid.
         lines: record
-          ? createElement(PortalLines, {
+          ? createElement(lines.Part, {
               api,
               orderId: id,
               record,

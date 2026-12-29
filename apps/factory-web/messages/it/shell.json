@@ -6,6 +6,10 @@
   "clock": {
     "note": "Gli orari qui sono di {city} ({offset})."
   },
+  "laterPart": {
+    "title": "Questa parte non è arrivata.",
+    "body": "Forse la connessione è debole. Quello che hai scritto è ancora qui."
+  },
   "problem": {
     "errorTitle": "Questa pagina non si è potuta mostrare",
     "errorBody": "Qualcosa è andato storto mentre veniva disegnata. Niente di ciò che hai salvato è perso. Riprova, oppure torna all'inizio.",

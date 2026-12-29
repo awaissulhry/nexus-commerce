@@ -28,7 +28,7 @@ export function takeTurns({ now, reads, later }: { readonly now: () => number; /
     open -= 1
     endedAt = now()
     // The next page's looks ahead wait again, also when nobody asked in between.
-    if (free) later(() => (free = free && !quiet()), QUIET_MS)
+    if (free) later(() => (free = free && !quiet()), QUIET_MS + LOOK_MS)
   }
   const wait = (): Promise<void> =>
     new Promise((go) => {

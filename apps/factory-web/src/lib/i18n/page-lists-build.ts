@@ -14,7 +14,7 @@ export interface PageLists {
 }
 
 /** `dynamic(() => import('…'))` (next/dynamic) is drawn with the page, by the server too: its lists are the page's. */
-const DRAWN_AT_ONCE = /\bdynamic\(\s*\(\)\s*=>\s*import\(\s*['"](\.[^'"]+)['"]/g
+const DRAWN_AT_ONCE = /\bdynamic\(\s*(?:twice\(\s*)?\(\)\s*=>\s*import\(\s*['"](\.[^'"]+)['"]/g
 
 interface Parsed {
   readonly imports: readonly string[]
