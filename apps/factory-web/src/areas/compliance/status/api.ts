@@ -142,7 +142,7 @@ const event = z.object({
   colourway: z.string().nullable(),
   size: z.string().nullable(),
   marketCode: z.string().nullable(),
-  requirement: z.object({ id: z.string(), code: z.string(), name: z.string(), nameI18n: z.record(z.string(), z.string()), legalReference: z.string(), locked: z.boolean(), overrideRoleKeys: z.array(z.string()), overrideMaxDays: z.number() }),
+  requirement: z.object({ id: z.string(), code: z.string(), name: z.string(), nameI18n: z.record(z.string(), z.string()).default({}), legalReference: z.string(), locked: z.boolean(), overrideRoleKeys: z.array(z.string()), overrideMaxDays: z.number() }),
   reason: z.string(),
   /** A refusal's sentence for both readers; null: a person wrote it (an override). */
   said: inBoth.nullable(),
