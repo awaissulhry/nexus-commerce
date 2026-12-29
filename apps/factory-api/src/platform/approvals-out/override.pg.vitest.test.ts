@@ -300,6 +300,71 @@ describe('B-PR-30b put the customer\'s answer back', { timeout: SLOW_TEST_TIMEOU
     expect(JSON.stringify(page)).not.toMatch(/Marco|marco\.manager/)
   })
 
+  it("a slip of the hand: A's yes to the design of an order counts again, as it was; nobody hears of it in the first seconds, later A reads it; never after A was asked anew", async () => {
+    const order = await world.addOrder(world.ids.a, 'RV2', '2026-11-04')
+    const request = await ask('ARTWORK', 'SalesOrder', order.orderId)
+    const url = `/approvals-out/${request.id}/reverse`
+    await as(alpha.browser, 'POST', `/portal/approvals/${request.id}/answer`, { decision: 'APPROVED', typedName: 'Paola Production', version: request.version })
+    const answered = await requestRow(request.id)
+    const versionNow = async (): Promise<number> => (await requestRow(request.id)).version
+    const messages = () => admin<{ text: string; deleted: boolean }>(`SELECT m."bodyText" AS text, EXISTS (SELECT 1 FROM "MessageErasure" e WHERE e."messageId" = m.id) AS deleted FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordType" = 'SalesOrder' AND t."recordId" = $1 AND m."bodyText" ~ '(Put back by us|Revocato da noi|counts again|vale di nuovo)' ORDER BY m."createdAt", m.id`, [order.orderId])
+    const asIt = async () => (({ version: _, ...row }) => row)(await requestRow(request.id))
+
+    // Before the press: it may go, what it does, and what was made already (nothing here). Not for another customer's manager.
+    expect(await as(manager.browser, 'GET', url)).toEqual({ possible: true, words: REVERSE_EFFECT_WORDS.DESIGN_ASK_AGAIN, made: { printedAt: null, cut: [] } })
+    await as(managerB.browser, 'GET', url, undefined, 404)
+    expect(pathOf(await stepped(manager, `${url}/undo`, { version: answered.version }, 409))).toBe('refusal/NOT_REVERSED')
+
+    // In the first seconds: the message to A goes, and nobody of A is told of either.
+    const back = await stepped(manager, url, { version: answered.version, reason: PUT_BACK })
+    expect(back.request.may).toMatchObject({ reverse: false, undoReverse: true })
+    await stepped(managerB, `${url}/undo`, { version: back.request.version }, 404)
+    await session('office.p2', 'POST', `${url}/undo`, 404, { version: back.request.version })
+    expect((await as(manager.browser, 'POST', `${url}/undo`, { version: back.request.version - 1 }, 409)).error.message).toMatch(/changed since/)
+    const again = await stepped(manager, `${url}/undo`, { version: back.request.version })
+    expect(again).toMatchObject({ told: false, request: { status: 'APPROVED', reversed: null, answer: { typedName: 'Paola Production' }, may: { reverse: true, undoReverse: false } } })
+    expect(await asIt()).toEqual((({ version: _, ...row }) => row)(answered))
+    expect((await messages()).map(({ deleted }) => deleted)).toEqual([true])
+    const page = await as(alpha.browser, 'GET', `/portal/approvals/${request.id}`)
+    expect(page.request.reversed).toBeNull()
+    expect(page.request.decided).toContain('We go ahead')
+    expect((await outbox('approval_request.reversal_undone')).map((row) => row.payload).filter((payload) => payload.requestId === request.id)).toHaveLength(1)
+
+    // Later A has read it: they read that their answer counts again.
+    await stepped(manager, url, { version: await versionNow(), reason: PUT_BACK })
+    world.h.clock.advance(60_000)
+    expect(await stepped(manager, `${url}/undo`, { version: await versionNow() })).toMatchObject({ told: true })
+    const read = await messages()
+    expect(read.map(({ deleted }) => deleted)).toEqual([true, false, false])
+    expect(read.at(-1)!.text).toMatch(/(Your answer counts again\.|La vostra risposta vale di nuovo\.)$/)
+    expect(read.at(-1)!.text).not.toContain('Marco')
+
+    // Two people decide for A: then one alone brings nothing back. A was asked anew: their new answer counts.
+    await stepped(manager, url, { version: await versionNow(), reason: PUT_BACK })
+    await fourEyes(true)
+    try {
+      expect(pathOf(await stepped(manager, `${url}/undo`, { version: await versionNow() }, 409))).toBe('refusal/TWO_PEOPLE')
+    } finally {
+      await fourEyes(false)
+    }
+    world.h.clock.advance(1_000)
+    const anew = await ask('ARTWORK', 'SalesOrder', order.orderId)
+    expect(pathOf(await stepped(manager, `${url}/undo`, { version: await versionNow() }, 409))).toBe('refusal/ASKED_SINCE')
+    const listed = await as(manager.browser, 'GET', `/approvals-out?recordType=SalesOrder&recordId=${order.orderId}`)
+    expect(listed.requests.find((entry: { id: string }) => entry.id === request.id).may.undoReverse).toBe(false)
+    // That question withdrawn: nobody asks them anything, and their yes may count again.
+    await as(owner.browser, 'POST', `/approvals-out/${anew.id}/withdraw`, { version: anew.version })
+    expect(await stepped(manager, `${url}/undo`, { version: await versionNow() })).toMatchObject({ request: { reversed: null } })
+    expect(await asIt()).toEqual((({ version: _, ...row }) => row)(answered))
+
+    // The database: the reversal goes away whole and alone, and only of a design.
+    await stepped(manager, url, { version: await versionNow(), reason: PUT_BACK })
+    const change = (set: string) => admin(`UPDATE "ApprovalRequest" SET ${set}, version = version + 1 WHERE id = $1`, [request.id])
+    await expect(change('"reversedAt" = NULL')).rejects.toThrow(/reversed with when, by whom and why/)
+    await expect(change(`"reversedAt" = NULL, "reversedById" = NULL, "reverseReason" = NULL, status = 'REFUSED', answer = 'No.'`)).rejects.toThrow(/never changes again/)
+    await expect(change(`"reverseReason" = 'Another reason.'`)).rejects.toThrow(/never changes again/)
+  })
+
   // B-PR-40 (schema wave 5/5): the database lets the reversal of a sample decision through, so it is put back.
   it("A's decided PP round goes back under review and the gate it passed waits again, and is asked again; a rejection too; a round not holding the answer: HELD", async () => {
     const row = await requestRow(decidedRequest)
@@ -326,6 +391,9 @@ describe('B-PR-30b put the customer\'s answer back', { timeout: SLOW_TEST_TIMEOU
     expect([REVERSE_EFFECT_WORDS.ROUND_UNDER_REVIEW.en, REVERSE_EFFECT_WORDS.ROUND_UNDER_REVIEW.it].some((words) => message.text.includes(words))).toBe(true)
     expect(message.text).not.toContain('Marco')
     expect((await admin<{ action: string }>('SELECT action FROM "AuditLog" WHERE "recordType" = $1 AND "recordId" = $2', ['SampleRound', decidedRound.id])).map((entry) => entry.action)).toContain('sales.samples.reverse')
+    // What it changed on the round and the gate does not come back: only the design of an order has an Undo, for us and in the database.
+    expect(pathOf(await stepped(manager, `${reverseUrl}/undo`, { version: row.version + 1 }, 409))).toBe('refusal/NO_UNDO')
+    await expect(admin(`UPDATE "ApprovalRequest" SET "reversedAt" = NULL, "reversedById" = NULL, "reverseReason" = NULL, version = version + 1 WHERE id = $1`, [decidedRequest])).rejects.toThrow(/never changes again/)
     // Put back once; the brand is asked again with a new request (the round is under review, nothing waits).
     expect(pathOf(await stepped(manager, reverseUrl, { version: row.version + 1, reason: PUT_BACK }, 409))).toBe('refusal/REVERSED')
     const again = await ask('SAMPLE', 'SampleRound', decidedRound.id)

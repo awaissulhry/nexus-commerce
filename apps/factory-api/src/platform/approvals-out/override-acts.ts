@@ -5,7 +5,7 @@ import { KIND_RULES, type ApprovalKind, type ApprovalStatus, type Words } from '
 import { decideForChecks, decideForPartyProblems, decideForRefusal, reversedWords, reverseProblems, reverseRefusal } from '@nexus/factory-domain/approvals-out/rules' // owr-ov-a39a48: + decideForChecks
 import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { REVERSE_EFFECT_WORDS, reverseVerdict, type OverrideOrder, type ReverseEffect } from '@nexus/factory-domain/production-brand/override'
+import { isOrderDesign, REVERSE_EFFECT_WORDS, reverseVerdict, type OverrideOrder, type ReverseEffect } from '@nexus/factory-domain/production-brand/override'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
 import type { CommandTools, CommandTx } from '../../core/command'
 import { counterReverseFacts } from '../../modules/sales/change-requests/counter-reverse'
@@ -66,7 +66,7 @@ async function askerOf(tx: Client, requestId: string): Promise<string | null> {
 }
 
 /** The request's adapter, or 404 (a kind nobody registered is never acted on: fail closed). */
-function adapterFor(row: Pick<PartnerRow, 'kind' | 'recordType'>): RecordAdapter {
+export function adapterFor(row: Pick<PartnerRow, 'kind' | 'recordType'>): RecordAdapter {
   const adapter = adapterOf(row.kind as ApprovalKind, row.recordType)
   if (!adapter) throw new NotFoundError(REQUEST_GONE)
   return adapter
@@ -140,6 +140,27 @@ export async function decideForPartyInCommand(
   return { settled: settled.settled }
 }
 
+/** OUR words about a request on its record's thread, in the party's language, under the request's own name (never who of us); an internal note where the thread is not the party's. */
+export async function tellParty(
+  tools: CommandTools,
+  request: PartnerRow,
+  adapter: RecordAdapter,
+  wordsIn: (locale: 'it' | 'en') => readonly string[],
+  undoable = false,
+): Promise<{ readonly messageId: string; readonly thread: { readonly type: string; readonly id: string }; readonly shared: boolean }> {
+  const { tx, now } = tools
+  const kind = request.kind as ApprovalKind
+  const record = await adapter.read(tx, request.recordId, kind, { partyId: request.partyId, now })
+  const { type, id } = record?.thread ?? { type: RECORD, id: request.id }
+  const { thread } = await ensureThread(tools, { type, id }, null)
+  const locale = localeOf(await partyLocaleOf(tx, request))
+  const shared = thread.partyId === request.partyId
+  const company = shared ? await tx.company.findUnique({ where: { id: request.companyId }, select: { legalName: true, tradeName: true } }) : null
+  const text = [`${KIND_RULES[kind].name[locale]} · ${record?.label[locale] ?? ''}`, ...wordsIn(locale)].join('\n')
+  const message = await writeMessage(tools, thread, { direction: shared ? 'OUTBOUND' : 'INTERNAL_NOTE', channel: shared ? 'PORTAL' : 'APP', author: { kind: 'SYSTEM', id: null, name: company ? (company.tradeName ?? company.legalName) : null }, bodyText: cleanBody(text), ...(undoable ? { undoable: true } : {}) })
+  return { messageId: message.id, thread: { type, id }, shared }
+}
+
 // ---- put the party's answer back -------------------------------------------------------------------------------------------
 
 export type ReverseCheck =
@@ -190,15 +211,9 @@ export async function reverseInCommand(
   if (count !== 1) throw new InvalidStateError('This request changed meanwhile: read it again.')
   const done = adapter.reverse ? await adapter.reverse(tools, refOf(current), { effects: check.effects, actorId: input.reverserId, ask: input.ask }) : null
 
-  // OUR message on the record's thread, in the party's language (never who of us): why, and what it did.
-  const record = await adapter.read(tx, current.recordId, kind, { partyId: current.partyId, now })
-  const where = record?.thread ?? { type: RECORD, id: current.id }
-  const { thread } = await ensureThread(tools, where, null)
-  const locale = localeOf(await partyLocaleOf(tx, current))
-  const shared = thread.partyId === current.partyId
-  const company = shared ? await tx.company.findUnique({ where: { id: current.companyId }, select: { legalName: true, tradeName: true } }) : null
-  const text = [`${KIND_RULES[kind].name[locale]} · ${record?.label[locale] ?? ''}`, reversedWords(reason, locale), check.effects.map((effect) => REVERSE_EFFECT_WORDS[effect][locale]).join(' ')].join('\n')
-  await writeMessage(tools, thread, { direction: shared ? 'OUTBOUND' : 'INTERNAL_NOTE', channel: shared ? 'PORTAL' : 'APP', author: { kind: 'SYSTEM', id: null, name: company ? (company.tradeName ?? company.legalName) : null }, bodyText: cleanBody(text) })
+  // OUR message on the record's thread, in the party's language (never who of us): why, and what it did. Of an order's design it can be undone: then nobody is told
+  // for a few seconds, and not at all once it is (./reverse-undo.ts).
+  const told = await tellParty(tools, current, adapter, (locale) => [reversedWords(reason, locale), check.effects.map((effect) => REVERSE_EFFECT_WORDS[effect][locale]).join(' ')], isOrderDesign(kind, current.recordType))
 
   const askedAgain = typeof done?.askedAgain === 'string' ? done.askedAgain : null
   tools.audit({
@@ -208,7 +223,7 @@ export async function reverseInCommand(
     companyId: current.companyId,
     reason,
     before: { status, reversedAt: null },
-    after: { status, reversedAt: toUtcIso(now), reversedById: input.reverserId, grantedById: input.grantedById, effects: [...check.effects], thread: { type: where.type, id: where.id }, shared, ...(done ? { done: done as Prisma.InputJsonObject } : {}) },
+    after: { status, reversedAt: toUtcIso(now), reversedById: input.reverserId, grantedById: input.grantedById, effects: [...check.effects], thread: told.thread, shared: told.shared, messageId: told.messageId, ...(done ? { done: done as Prisma.InputJsonObject } : {}) },
   })
   tools.emit({ type: 'approval_request.reversed', subject: current.id, companyId: current.companyId, payload: { requestId: current.id, kind, recordType: current.recordType, recordId: current.recordId, partyId: current.partyId } })
   return { effects: check.effects, askedAgain }

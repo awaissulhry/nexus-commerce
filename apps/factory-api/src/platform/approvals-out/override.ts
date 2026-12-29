@@ -25,6 +25,7 @@ import { passChecks } from '../overrides/overrides' // owr-ov-a39a48 (BLOCKS A48
 import { appClock } from '../portal/tasks/clock' // fix-pr-5
 import type { RecordAdapter } from './adapter'
 import { pendingOverrideOf, viewAfterOverride } from './office'
+import { fourEyesOf } from './design-back'
 import { decideForPartyInCommand, fail, refuse, reverseCheckOf, reverseInCommand, type DecideForOrder } from './override-acts'
 import { adapterOf } from './records'
 import { officeHeldOf } from './page'
@@ -83,7 +84,7 @@ const NO_GRANTER_WORDS =
   "This customer needs a second person for what we do for them, and no office role may grant it: give a role the right to override for customers and the right to decide approvals (Admin › Roles), or switch the customer's second person off on its limits card."
 
 /** The request the office person may override for its customer: theirs to reach, or 404 (another customer's) / 403 (no right). */
-async function reach(request: FastifyRequest, requestId: string): Promise<{ context: OfficeContext; actor: Actor; row: OfficeRow; adapter: RecordAdapter }> {
+export async function reach(request: FastifyRequest, requestId: string): Promise<{ context: OfficeContext; actor: Actor; row: OfficeRow; adapter: RecordAdapter }> {
   const context = requireContext(request)
   if (context.audience !== 'office') throw new ForbiddenError()
   const actor = actorOf(context)
@@ -111,12 +112,6 @@ async function evidenceProblem(client: Client, actor: Actor, requestId: string, 
   const officeOnly = file !== null && file.visibility.length === 1 && file.visibility[0] === 'OFFICE'
   // B-CP-014 (the money wall): a priced file is named only by someone who sees prices (else as an unknown id).
   return file && file.recordType === RECORD && file.recordId === requestId && file.status === 'AVAILABLE' && file.supersededAt === null && officeOnly && mayOpenPriced(file, seesPrices(actor)) ? null : EVIDENCE_WORDS
-}
-
-/** The customer's second-person switch (its limits card; PortalSettings is the office's, its row id is the party's). */
-async function fourEyesOf(client: Client, partyId: string): Promise<boolean> {
-  const row = await client.portalSettings.findUnique({ where: { id: partyId }, select: { partyId: true, overrideFourEyes: true } })
-  return row !== null && row.partyId === partyId && row.overrideFourEyes
 }
 
 /** Before anything: a request already waiting for a second person, or changed since the page read it. */
@@ -161,7 +156,7 @@ const overrideOf = (outcome: 'DONE' | 'SECOND_PERSON', taskId: string | null) =>
  * reversal earlier than the answer it puts back: the database refuses both ("APPROVED with the wrong answer", "reversed only once
  * answered"). A second person's ask stays on the server clock, as the internal approvals engine that decides it.
  */
-const actSettings = (request: FastifyRequest, outcome: 'AT_ONCE' | 'SECOND_PERSON'): CommandSettings => (outcome === 'AT_ONCE' ? { ...COMMAND_SETTINGS, clock: appClock(request.server) } : COMMAND_SETTINGS)
+export const actSettings = (request: FastifyRequest, outcome: 'AT_ONCE' | 'SECOND_PERSON'): CommandSettings => (outcome === 'AT_ONCE' ? { ...COMMAND_SETTINGS, clock: appClock(request.server) } : COMMAND_SETTINGS)
 // ── end fix-pr-5 ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 // ---- B-PR-30a: decide for the customer ----------------------------------------------------------------------------------------

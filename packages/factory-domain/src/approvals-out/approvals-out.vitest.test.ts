@@ -8,7 +8,7 @@ import { APPROVAL_MAIL_TEMPLATES, officeApprovalsMail, receiptMail, requestMail 
 import { PARTNERS_APPROVALS_PERMISSIONS, PORTAL_APPROVALS_PERMISSIONS } from './permissions'
 import { answeredLate, answerHeld, priceFactsPart, approvalLinkExpiresAt, REPLACES_WAITING, replacesWaitingCheck, answerProblems, approvalMailKey, askProblems, asksForDecision, decidedWords, dueAtFor, markupDraftProblems, readApprovalMailKey, withdrawProblem } from './rules'
 // B-PR-24
-import { grantProblem, OVERRIDE_TASK_KIND, overridePlan, REVERSE_EFFECTS, reverseVerdict, type ReverseFacts } from '../production-brand/override'
+import { grantProblem, OVERRIDE_TASK_KIND, overridePlan, REVERSE_EFFECTS, reverseVerdict, UNDO_REVERSE_WORDS, undoReverseRefusal, type ReverseFacts } from '../production-brand/override'
 import { APPROVAL_TASK_KINDS } from '../approvals/rules'
 import { decidedForPartyWords, decideForChecks, decideForPartyProblems, mayDecideForParty, mayReverse, NEVER_DECIDED_KINDS, OVERRIDE_LIMITS, OWN_WORD, OWN_WORD_KINDS, reversedWords, reverseProblems } from './rules' // owr-ov-a39a48: + decideForChecks, NEVER_DECIDED_KINDS, OWN_WORD
 // B-PR-30a / B-PR-30b
@@ -172,6 +172,17 @@ describe('B-PR-24: the new kinds, deciding for a customer and putting its answer
     expect(askProblems({ kind: 'COUNTER_OFFER', recordType: 'OrderChangeRequest', question: 'Our counter-offer.', dueAt: dueAtFor('COUNTER_OFFER', null, NOW), fileCount: 0 }, NOW)).toEqual([])
   })
 
+  it('a taking back can be undone only of the design of an order, by one person where one decides, and while nobody asked the customer anew', () => {
+    const at = new Date('2026-12-01T09:00:00Z')
+    const facts = { kind: 'ARTWORK', recordType: 'SalesOrder', reversedAt: at, twoPeople: false, askedSince: false } as const
+    for (const recordType of ['SalesOrder', 'SalesOrderLine', 'PortalOrderRequest']) expect(undoReverseRefusal({ ...facts, recordType })).toBeNull()
+    expect(undoReverseRefusal({ ...facts, reversedAt: null })).toBe('NOT_REVERSED')
+    expect(undoReverseRefusal({ ...facts, twoPeople: true })).toBe('TWO_PEOPLE')
+    expect(undoReverseRefusal({ ...facts, askedSince: true })).toBe('ASKED_SINCE')
+    // What the taking back changed on another record does not come back.
+    for (const [kind, recordType] of [['ARTWORK', 'Style'], ['SAMPLE', 'SampleRound'], ['REPROMISE', 'SalesOrder'], ['COLOUR', 'SampleSwatch']] as const) expect(undoReverseRefusal({ ...facts, kind, recordType }), kind).toBe('NO_UNDO')
+    for (const words of Object.values(UNDO_REVERSE_WORDS)) expect(words.it).not.toBe(words.en)
+  })
   it('wall (pure): a concession or a signature is never decided for a party; no own-word answer is put back (owr-ov-a39a48: a revised order or a proof past OWN_WORD)', () => {
     expect(OWN_WORD_KINDS).toEqual(['CONCESSION', 'REVISED_ORDER', 'SIGNATURE', 'PROOF', 'ORDER_PRICE'])
     expect(NEVER_DECIDED_KINDS).toEqual(['CONCESSION', 'SIGNATURE'])
@@ -251,7 +262,8 @@ describe('B-PR-24: the new kinds, deciding for a customer and putting its answer
     expect(() => EVENT_CATALOGUE.parse('approval_request.reversed', 1, about)).not.toThrow()
     expect(() => EVENT_CATALOGUE.parse('approval_request.reversed', 1, { ...about, reason: 'Wrong photos sent.' })).toThrow()
     expect(() => EVENT_CATALOGUE.parse('approval_request.decided_for_party', 1, { ...about, decision: 'APPROVED', decidedForPartyById: IDS.user })).toThrow()
-    for (const type of ['approval_request.decided_for_party', 'approval_request.reversed']) {
+    expect(() => EVENT_CATALOGUE.parse('approval_request.reversal_undone', 1, about)).not.toThrow()
+    for (const type of ['approval_request.decided_for_party', 'approval_request.reversed', 'approval_request.reversal_undone']) {
       expect(EVENT_CATALOGUE.get(type, 1).context, type).toBe('approvals-out')
       expect(EVENT_CATALOGUE.get(type, 1).live?.permission, type).toBe('partners.approvals.view')
       expect(EVENT_CATALOGUE.get(type, 1).live?.fields, type).toContain('partyId')

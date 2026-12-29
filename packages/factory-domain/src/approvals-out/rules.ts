@@ -345,6 +345,9 @@ export function reversedWords(reason: string, locale: ApprovalLocale): string {
   return locale === 'it' ? `Revocato da noi: ${clean(reason)}` : `Put back by us: ${clean(reason)}`
 }
 
+/** What the party reads when an answer of theirs that we had put back counts again. */
+export const COUNTS_AGAIN_WORDS: Readonly<Record<ApprovalLocale, string>> = Object.freeze({ it: 'La vostra risposta vale di nuovo.', en: 'Your answer counts again.' })
+
 // ---- B-PR-30a / B-PR-30b (production plan §3 "Decide for a brand, undo"; 08-backend §4.6): each refusal with its code, and the
 // customer's own words of a decision we took for it -----------------------------------------------------------------------------
 

@@ -73,7 +73,7 @@ const officeRequestView = output({
   files: z.array(fileView),
   links: z.array(output({ id: id(), email: z.string().nullable(), expiresAt: instant(), used: z.boolean(), revoked: z.boolean(), lastUsedAt: instant().nullable() })),
   /** B-PR-30a/30b: Decide for the customer, Reverse — for the reader (production.brand.override; never the person who asked). */
-  may: output({ withdraw: z.boolean(), /** Its answer stands (or it is over) and the customer still opens its files: they can be taken back. */ takeFilesBack: z.boolean(), decideForParty: z.boolean(), reverse: z.boolean() }),
+  may: output({ withdraw: z.boolean(), /** Its answer stands (or it is over) and the customer still opens its files: they can be taken back. */ takeFilesBack: z.boolean(), decideForParty: z.boolean(), reverse: z.boolean(), /** The design of an order: their answer that was taken back can count again. */ undoReverse: z.boolean() }),
   version: z.number().int(),
 })
 
@@ -172,6 +172,26 @@ export const reverseContract = defineContract({
       asked: output({ requestId: id(), url: z.string().nullable() }).nullable(),
     }),
   },
+})
+
+/** Before the press: what taking the answer back does, or why it may not; and what was made with the design of an order already. */
+export const reverseOutlookContract = defineContract({
+  params: requestParams,
+  response: {
+    200: output({
+      possible: z.boolean(),
+      words: words.nullable(),
+      /** The design of an order: when its pages were printed the last time, and the products whose cutting has started. Null: no order. */
+      made: output({ printedAt: instant().nullable(), cut: z.array(output({ line: z.number().int(), name: z.string(), on: z.string() })) }).nullable(),
+    }),
+  },
+})
+
+export const undoReverseContract = defineContract({
+  params: requestParams,
+  body: input({ version: version() }),
+  /** `told`: the customer had read, or will read, that it was taken back, and reads that it counts again; false: nobody of theirs hears of either. */
+  response: { 200: output({ request: officeRequestView, told: z.boolean() }) },
 })
 
 // ---- the partner (link and portal) ---------------------------------------------------------------------------------------

@@ -95,4 +95,11 @@ export const events = [
     payload: z.strictObject({ ...about }),
     live: live([...FIELDS]),
   }),
+  defineEvent({
+    type: 'approval_request.reversal_undone',
+    context: 'approvals-out',
+    description: "A party's answer about the design of an order that the office had put back counts again, as it was.",
+    payload: z.strictObject({ ...about }),
+    live: live([...FIELDS]),
+  }),
 ] as const

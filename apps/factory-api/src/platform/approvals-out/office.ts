@@ -45,6 +45,7 @@ import { carriedRequestsOf, carriedWhere } from '../../modules/sales/orders/desi
 import type { ApprovalRecord, RecordAdapter } from './adapter'
 import { deliverMail, mailReadyFor, queueMail } from './mail'
 import { sameWords } from './adapter'
+import { undoRefusalOf } from './design-back'
 import { askedAboutBefore } from './picture-before'
 import { adapterFor, adapterOf } from './records'
 import { localeOf, lockRequest, OFFICE_COLUMNS, RECORD, readOfficeRow, REQUEST_GONE, revokeLinksInCommand, sourceKeyOf, type OfficeRow, type PartnerRow } from './store'
@@ -212,6 +213,8 @@ async function officeReads(client: Client, rows: readonly OfficeRow[]) {
   const tasks = await client.approvalTask.findMany({ where: { kind: OVERRIDE_TASK_KIND, recordType: RECORD, recordId: { in: ids }, status: 'PENDING' }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { id: true, recordId: true, preview: true } })
   const files = await client.storedFile.findMany({ where: { recordType: RECORD, recordId: { in: ids }, status: 'AVAILABLE', supersededAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, recordId: true, visibility: true, originalName: true, contentType: true, sizeBytes: true, kind: true } })
   const before = await askedAboutBefore(client, rows)
+  const undoable = new Set<string>()
+  for (const row of rows) if (row.reversedAt !== null && (await undoRefusalOf(client, row)) === null) undoable.add(row.id)
   // owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF each decided-for answer was recorded from, read once for the list.
   const evidenceIds = [...new Set(rows.flatMap((row) => (row.evidenceFileId ? [row.evidenceFileId] : [])))]
   const evidences = evidenceIds.length > 0 ? await client.storedFile.findMany({ where: { id: { in: evidenceIds } }, select: { id: true, originalName: true, priced: true } }) : []
@@ -227,6 +230,7 @@ async function officeReads(client: Client, rows: readonly OfficeRow[]) {
       pending: task ? { taskId: task.id, act: order?.act ?? ('DECIDE_FOR' as const) } : null,
       files: files.filter((file) => file.recordId === row.id),
       pictureBefore: before.has(row.id),
+      undoable: undoable.has(row.id),
       evidence: row.evidenceFileId ? (evidences.find((file) => file.id === row.evidenceFileId) ?? null) : null, // owr-buildc-ns9f
     }
   }
@@ -286,6 +290,7 @@ async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer |
       takeFilesBack: status !== 'OPEN' && reads.files.some((file) => file.visibility.includes('PARTNER')),
       decideForParty: overrides && decideForRefusal({ kind, status, askedById: row.createdById }, viewer!.actorId) === null,
       reverse: overrides && reverseRefusal({ kind, status, reversedAt: row.reversedAt }) === null,
+      undoReverse: overrides && reads.undoable,
     },
     version: row.version,
   }

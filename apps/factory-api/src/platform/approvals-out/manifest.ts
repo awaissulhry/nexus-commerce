@@ -16,6 +16,8 @@ export const manifest = defineManifest({
   // B-PR-30a/30b: decide for the customer, put its answer back (over the request's company and customer, step-up: ./override.ts).
   'POST /approvals-out/:requestId/decide-for-party': { audiences: ['office'], permission: 'production.brand.override', scope: 'record' },
   'POST /approvals-out/:requestId/reverse': { audiences: ['office'], permission: 'production.brand.override', scope: 'record' },
+  'GET /approvals-out/:requestId/reverse': { audiences: ['office'], permission: 'production.brand.override', scope: 'record' },
+  'POST /approvals-out/:requestId/reverse/undo': { audiences: ['office'], permission: 'production.brand.override', scope: 'record' },
   'GET /link/approval': { audiences: ['link'], permission: 'links.open', scope: 'record' },
   'POST /link/approval/approve': { audiences: ['link'], permission: 'links.approve', scope: 'record' },
   'POST /link/approval/refuse': { audiences: ['link'], permission: 'links.refuse', scope: 'record' },
