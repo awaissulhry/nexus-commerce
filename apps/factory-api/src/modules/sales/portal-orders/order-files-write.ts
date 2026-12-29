@@ -176,7 +176,7 @@ export async function announceOrderFile(files: FilesRuntime, app: FastifyInstanc
   const lineId = body.group === 'LINES' ? (body.lineId ?? null) : null
   if (body.group === 'LINES' && lineId === null) throw new ValidationError('Choose the line the file is for.', [{ path: 'body/lineId', ...inWords('Choose the line the file is for.', 'Scegliete la riga a cui serve il file.') }])
   // A line of THIS order only (another order's, another customer's: not found, as a wrong id).
-  if (lineId !== null && !lineIds.includes(lineId)) throw new NotFoundError('Line not found.', 'La riga non si trova.')
+  if (lineId !== null && !lineIds.includes(lineId)) throw new NotFoundError('Line not found.')
   const contentType = normaliseContentType(body.contentType)
   // owr-s1-p3 (FINISH PORTAL H6; P/files.js:31 "Attach a mockup", P/rec.js "An A4 PDF, a JPG or a PNG"): a line's mockup is ARTWORK.
   const mockup = body.mockup === true && lineId !== null

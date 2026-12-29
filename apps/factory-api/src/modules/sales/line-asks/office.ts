@@ -173,7 +173,7 @@ async function lockedAsks(tools: CommandTools, orderId: string, named: readonly 
   const all = new Map((await readAsks(tools.tx, orderId)).map((row) => [row.id, row]))
   const rows = named.map((entry, index) => {
     const row = all.get(entry.askId)
-    if (!row) throw new NotFoundError('Line not found.', 'La riga non si trova.')
+    if (!row) throw new NotFoundError('Line not found.')
     const words = askMoveProblem(row.status, 'CONFIRM')
     if (words) throw new DomainError('invalid_state', words.en, [{ path: `body/asks/${index}/${row.status}`, ...inWords(words.en, words.it) }], words)
     if (row.version !== entry.version) throw new StaleVersionError('OrderLineAsk', row.id, row.version, entry.version)

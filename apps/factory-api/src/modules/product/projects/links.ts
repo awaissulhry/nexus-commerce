@@ -198,7 +198,7 @@ export async function unlinkRecord(caller: CommandCaller, projectId: string, lin
     const row = await projectOr404(tools.tx, projectId)
     assertOpen(row.status)
     const link = isUuid(linkId) ? await tools.tx.projectLink.findFirst({ where: { id: linkId, projectId }, select: { id: true, recordType: true, recordId: true } }) : null
-    if (!link) throw new NotFoundError('Link not found.', 'Il collegamento non si trova.')
+    if (!link) throw new NotFoundError('Link not found.')
     await tools.tx.projectLink.delete({ where: { id: link.id } })
     const label = (await recordLabelOf(tools.tx, link.recordType, link.recordId)) ?? link.recordType
     tools.audit({ action: 'projects.unlink', recordType: 'Project', recordId: row.id, companyId: row.companyId, before: { linkId: link.id, recordType: link.recordType, recordId: link.recordId, label } })

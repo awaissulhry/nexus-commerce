@@ -199,7 +199,7 @@ export async function portalFactoryDesigner(app: FastifyInstance, request: Fasti
   const { auth } = portalOf(app)
   return auth.inTenant(session.tenantId, session.userId, async (db) => {
     const row = await db.portalSettings.findUnique({ where: { id: session.partyId }, select: { portalOn: true, factoryDesignerId: true, factoryDesignerBackupId: true } })
-    if (!row || !row.portalOn) throw new NotFoundError('Not found.', 'Non si trova.')
+    if (!row || !row.portalOn) throw new NotFoundError('Not found.')
     const slot = [row.factoryDesignerId, row.factoryDesignerBackupId].filter((id): id is string => id !== null)
     const now = auth.clock.now()
     const designers = await designersAmong(db, slot, { partyId: session.partyId }, now)

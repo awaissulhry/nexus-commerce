@@ -45,7 +45,7 @@ export async function completeBoxPhoto(request: FastifyRequest, shipmentId: stri
   const uploader = siteUploader(request, context.tenantId, shipment)
   // Only a picture this site's floor made of this shipment: any other file is an unknown one.
   const owned = isUuid(fileId) ? await uploader.withClient((db) => db.storedFile.findFirst({ where: { id: fileId, recordType: 'Shipment', recordId: shipment.id, kind: 'PHOTO', ...sharedWithFloorAt(shipment.siteId) }, select: { id: true } })) : null
-  if (!owned) throw new NotFoundError('File not found.', 'File non trovato.')
+  if (!owned) throw new NotFoundError('File not found.')
   const file = asFloorFile(await completeUpload(processFiles(), uploader, fileId, idempotencyKey))
   await command(request, { name: TAKEN, idempotencyKey: idempotencyKey ? `${idempotencyKey}.who` : undefined, input: { shipmentId, fileId } }, async (tools) => {
     tools.audit({ action: TAKEN, recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { fileId, deviceId: context.deviceId } })

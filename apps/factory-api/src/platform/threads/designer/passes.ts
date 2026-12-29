@@ -258,7 +258,7 @@ async function passFor(caller: CommandCaller, passId: string, version: number, w
     const place = await opened(client, context, { type: row.recordType as OrderType, id: row.recordId })
     return (who === 'OFFICE' ? place.mayPass : place.step !== null && row.userId === context.actorId) ? { row, place } : null
   })
-  if (!found) throw new NotFoundError('Not found.', 'Non si trova.')
+  if (!found) throw new NotFoundError('Not found.')
   if (found.row.version !== version) throw new ConflictError(PASS_WORDS.CHANGED.en)
   return found
 }

@@ -506,7 +506,7 @@ const heldWhere = (session: PortalSession): Prisma.SubcontractOrderWhereInput =>
 /** One job the workshop holds, in its own scope, or 404. */
 export async function heldJob(own: Reader, session: PortalSession, orderId: string): Promise<JobOrderRow> {
   const order = isUuid(orderId) ? await own.subcontractOrder.findFirst({ where: { AND: [{ id: orderId }, heldWhere(session)] }, select: JOB_ORDER_COLUMNS }) : null
-  if (!order) throw new NotFoundError('Job not found.', 'La lavorazione non si trova.')
+  if (!order) throw new NotFoundError('Job not found.')
   return order
 }
 

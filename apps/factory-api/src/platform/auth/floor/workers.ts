@@ -88,7 +88,7 @@ function workerViewOf(row: WorkerRow, now: Date): WorkerView {
 
 async function workerRow(client: FactoryClient | CommandTx, workerId: string): Promise<WorkerRow> {
   const row = await client.worker.findUnique({ where: { id: workerId }, select: WORKER_VIEW_SELECT })
-  if (!row) throw new NotFoundError('Worker not found.', 'Persona non trovata.')
+  if (!row) throw new NotFoundError('Worker not found.')
   return row
 }
 
