@@ -436,8 +436,8 @@ describe('every string of the four screens exists in it and en (PLAN §4.6)', ()
     for (const own of OWN_WORDS) {
       const ownKeys = literalKeys(own)
       expect(ownKeys.length, own).toBeGreaterThan(5)
-      // The words of an address are the party record's (read through its own translator there).
-      expect(ownKeys.filter((key) => !inCatalogue(own, key) && !has(key)), own).toEqual([])
+      // The words of an address are the party record's, a refused invitation is said by the Portal access tab (each read through its own translator there).
+      expect(ownKeys.filter((key) => !inCatalogue(own, key) && !has(key) && !(own === 'logins' && inCatalogue('portal-access', key))), own).toEqual([])
     }
     // op-fx1: the keys read through the orders translator exist in the orders catalogue, in both languages.
     expect(ordersReadKeys()).toEqual(['record.dock.writeGeneral', 'record.dock.writeIn', 'rows.IN_PRODUCTION' /* F-CW-101 (cw W1): the Work tab's started-orders view */])
