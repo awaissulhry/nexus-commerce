@@ -7,6 +7,7 @@ import { NoticeLine as DepthNoticeLine } from '../../../depth/view/parts'
 import { CT } from '../../terms/model'
 import type { TermsNotice } from '../../terms/tab'
 import { useTermsSay } from './say'
+import { ActNotice, onlyDone } from '../../../../../../lib/undo/notice-place'
 
 /**
  * F-CT-308 (customer page › TERMS & REQUIREMENTS tab, lane ct-; 10-design §1, §7 row 0b; 18-lead-settles Z5) — the tab's notices INSIDE
@@ -42,5 +43,10 @@ export function TermsNotices({ notices }: { notices: TermsNoticesProps }) {
 
 function OwnNotice({ notice, onDismiss }: { notice: TermsNotice; onDismiss?: (() => void) | undefined }) {
   const say = useTermsSay()
-  return <Banner tone={notice.tone} title={say(notice.words)} onDismiss={onDismiss} />
+  const words = say(notice.words)
+  return (
+    <ActNotice words={words} done={onlyDone(notice)} onSaid={onDismiss}>
+      <Banner tone={notice.tone} title={words} onDismiss={onDismiss} />
+    </ActNotice>
+  )
 }

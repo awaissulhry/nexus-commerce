@@ -10,6 +10,7 @@ import type { StepUpModel } from '../../../../admin/shared/model'
 import { NS } from '../../../../admin/users/partners/model'
 import { CopyLink } from '../../../../admin/users/view/CopyLink' // glitch hunt C1
 import type { PortalNotice } from '../model'
+import { ActNotice, onlyDone } from '../../../../../lib/undo/notice-place'
 import '../portal.css'
 
 /** The partner screens' own catalogue (and the DS words through ds-parts). */
@@ -36,7 +37,9 @@ export function NoticeLine({ notice, onDismiss }: { notice: PortalNotice | null 
   }, [links])
   if (!notice) return null
   const refused = notice.refused ?? []
+  const title = refused.length > 0 ? `${t(notice.key, notice.params)} · ${t('notice.refused', { count: refused.length })}` : t(notice.key, notice.params)
   return (
+    <ActNotice words={title} done={onlyDone(notice) && refused.length === 0 && !(links && links.length > 0)} onSaid={onDismiss}>
     <div ref={box}>
       <Banner
         tone={notice.tone}
@@ -68,6 +71,7 @@ export function NoticeLine({ notice, onDismiss }: { notice: PortalNotice | null 
         )}
       </Banner>
     </div>
+    </ActNotice>
   )
 }
 

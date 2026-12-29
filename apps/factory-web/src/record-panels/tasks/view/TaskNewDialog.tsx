@@ -261,16 +261,19 @@ function BatchDialog({ people, held = null, busy = false, initial, onRetryPeople
             <ul className="fw-rtask-receipt">
               {doors.map((line) => (
                 <li key={line.id}>
-                  {line.made ? <CheckCircle2 size={14} aria-hidden /> : <XCircle size={14} aria-hidden />}{' '}
+                  {line.made ? <CheckCircle2 size={14} aria-hidden /> : <XCircle size={14} aria-hidden />}
+                  {/* One run of words beside the mark: the number stays whole, and its colon stays with it. */}
+                  <span>
                   {line.href ? (
                     <Link href={line.href} target="_blank" rel="noopener noreferrer">
                       {line.label}
                     </Link>
                   ) : (
-                    line.label
+                    <b>{line.label}</b>
                   )}
                   {': '}
                   {line.made ? [host(`${words.prefix}.made`, { name: line.assignee ?? '—' }), ...(line.due ? [host(`${words.prefix}.due`, { date: formatDate(line.due, { locale }) })] : [])].join(' · ') : line.why}
+                  </span>
                 </li>
               ))}
             </ul>
