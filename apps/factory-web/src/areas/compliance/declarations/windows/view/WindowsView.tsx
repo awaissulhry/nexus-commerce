@@ -275,6 +275,11 @@ function PackBody({ model, actions }: { model: PackWindowModel; actions?: PackWi
               <EmptyState title={t('pack.noVersionsTitle')} description={t('pack.noVersions')} />
             ) : (
               <>
+                {pack.current === false && (
+                  <Banner tone="warning" title={t('pack.outdated', { version: versions[0]!.version })}>
+                    {t(versions[0]!.shared ? 'pack.outdatedShared' : 'pack.outdatedText')}
+                  </Banner>
+                )}
                 <Select size="sm" aria-label={t('pack.versions')} value={model.versionId ?? ''} onChange={(event) => actions?.onVersion?.(event.target.value)}>
                   {versions.map((entry) => (
                     <option key={entry.id} value={entry.id}>

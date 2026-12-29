@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { drawn } from '../../../lib/testing/drawn'
 import { describe, expect, it } from 'vitest'
 import type { ApiClient } from '../../../lib/api/client'
 import { ApiError } from '../../../lib/api/errors'
@@ -322,7 +322,7 @@ describe('owr-s3-2 — the book\'s rules (design crm.js)', () => {
 
 describe('owr-s3-2 — words (en + it, voi) and the acceptance screen', () => {
   const draw = (locale: 'en' | 'it', mayAccept: boolean) =>
-    renderToStaticMarkup(
+    drawn(
       createElement(
         I18nProvider,
         { locale, messages: messagesFor(locale, [BOOK_NS]) },
@@ -434,7 +434,7 @@ describe('L1 row 8 — Your customers: the search is the DS search slot, with th
   const draw = (locale: 'en' | 'it') => {
     const t = createTranslator(locale, messagesFor(locale, [BOOK_NS])[BOOK_NS] ?? {})
     const customers = BOOK.customers
-    return renderToStaticMarkup(
+    return drawn(
       createElement(I18nProvider, { locale, messages: messagesFor(locale, [BOOK_NS]) },
         createElement(CustomersGrid, {
           t, customers, shown: customers, counts: kindChipCounts(COUNTS.kinds), filter: 'ALL', onFilter: () => undefined, query: '', onQuery: () => undefined,

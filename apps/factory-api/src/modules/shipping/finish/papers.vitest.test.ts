@@ -3,7 +3,7 @@ import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import { pdfPages } from '../shipment-pack/pdf-merge'
 import { pdfFlatText } from '../../../platform/documents/testing/pdf-text'
-import { fileAsPdf, givenLabelAsPdf, joinPapers } from './papers'
+import { fileAsPdf, givenLabelAsPdf, joinPapers, labelOpens } from './papers'
 
 const picture = () => sharp({ create: { width: 60, height: 90, channels: 4, background: { r: 20, g: 80, b: 160, alpha: 0.6 } } })
 /** The file store gives these bytes. */
@@ -52,6 +52,10 @@ describe('a courier’s own label among the papers', () => {
       expect(text).toContain('Questa etichetta non si può leggere')
       expect(pdfPages(joinPapers('t', pages, [good!]).pdf)).toBe(2)
     }
+    // A WebP, as a phone or a browser saves it, is a page like the others.
+    const webp = await picture().webp({ lossless: true }).toBuffer()
+    expect(pdfPages((await stored('image/webp', webp))[0]!)).toBe(1)
+    expect(await stored('image/webp', webp.subarray(0, 40))).toEqual([])
     // What only a label printer reads was never a page here.
     expect(await given('application/zpl', Buffer.from('^XA^XZ'))).toEqual([])
   })
@@ -93,5 +97,15 @@ describe('a courier’s own label among the papers', () => {
     expect(pdfPages(joinPapers('t', [theirs], [ours!]).pdf)).toBe(1)
     expect(pdfPages(joinPapers('t', [paper('0 2000000000')], [ours!]).pdf)).toBe(2)
     expect(performance.now() - from).toBeLessThan(1_500)
+  })
+
+  it('one that just came is asked whether it opens; one that did not come yet, or is confirmed already, is not', async () => {
+    const png = await picture().png().toBuffer()
+    const [good] = await stored('image/png', png)
+    const asked = (contentType: string, bytes: Uint8Array | null, status = 'PENDING_UPLOAD') =>
+      labelOpens({ storage: { read: async () => bytes } } as never, { withClient: async (read: (client: unknown) => unknown) => read({ storedFile: { findUnique: async () => ({ id: 'f', contentType, storeAccountId: 'a', storageKey: 'k', status }) } }) } as never, 'f')
+    expect([await asked('image/png', png), await asked('application/pdf', good!)]).toEqual([true, true])
+    expect([await asked('image/png', png.subarray(0, 60)), await asked('application/pdf', Buffer.from('%PDF-1.4 seed')), await asked('image/jpeg', Buffer.from('seed'))]).toEqual([false, false, false])
+    expect([await asked('image/png', null), await asked('image/png', png.subarray(0, 60), 'AVAILABLE')]).toEqual([true, true])
   })
 })

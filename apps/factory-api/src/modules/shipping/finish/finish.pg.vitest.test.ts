@@ -1,9 +1,10 @@
 import { mkdtempSync, rmSync } from 'node:fs'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Redis } from 'ioredis'
+import sharp from 'sharp'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -629,3 +630,29 @@ describe('the day and the hour a note says', () => {
   })
 })
 
+describe('the courier’s own label at the door', () => {
+  it('one that cannot be read is refused in both languages and goes at once; the next one is the label', async () => {
+    const { id } = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
+    const system = callerFor(w.h.database, systemContext(w.tenantId, 'label-test'))
+    const send = async (body: Buffer, contentType: string) => {
+      const announced = await post('warehouse', path(id, 'label-file'), { originalName: 'courier-label', contentType, sizeBytes: body.length, sha256: createHash('sha256').update(body).digest('hex') })
+      expect(announced.status, announced.text).toBeLessThan(300)
+      const fileId = announced.body.fileId as string
+      const [row] = await w.admin<{ storeAccountId: string; storageKey: string }>('SELECT "storeAccountId", "storageKey" FROM "StoredFile" WHERE id = $1', [fileId])
+      await files.storage.put(system, row!.storeAccountId, { key: row!.storageKey, contentType, body, sha256: createHash('sha256').update(body).digest('hex') })
+      const answer = await post('warehouse', path(id, `label-file/${fileId}/complete`))
+      const [after] = await w.admin<{ status: string }>('SELECT status::text FROM "StoredFile" WHERE id = $1', [fileId])
+      return { answer, status: after!.status, bytes: await files.storage.read(system, row!.storeAccountId, row!.storageKey, 1_000_000) }
+    }
+    const label = await sharp({ create: { width: 60, height: 90, channels: 3, background: '#ffffff' } }).png().toBuffer()
+    for (const [body, type] of [[label.subarray(0, 60), 'image/png'], [Buffer.from('%PDF-1.4 seed'), 'application/pdf']] as const) {
+      const bad = await send(Buffer.from(body), type)
+      expect(bad.answer.status, bad.answer.text).toBe(409)
+      expect(bad.answer.body.error.issues[0]).toMatchObject({ path: 'refusal/LABEL_UNREADABLE', words: { it: expect.stringContaining('non si può leggere') } })
+      expect([bad.status, bad.bytes]).toEqual(['DELETED', null])
+    }
+    const good = await send(label, 'image/png')
+    expect(good.answer.status, good.answer.text).toBe(200)
+    expect([good.status, good.answer.body.labelFiles.length]).toEqual(['AVAILABLE', 1])
+  })
+})

@@ -9,6 +9,7 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { repairsBarWhere, repairWall } from '../returns/bar'
 import { officeOf } from './access'
+import { repairsNumbered } from '../repairs-depth/their-number'
 import { peopleOf, REPAIR_COLUMNS, safetyFactsOf } from './store'
 
 /**
@@ -61,7 +62,7 @@ function viewWhere(client: FactoryClient, view: RepairListView): Prisma.RepairOr
   }
 }
 
-function whereOf(caller: CommandCaller, client: FactoryClient, query: ListQuery, today: GroupToday): Prisma.RepairOrderWhereInput {
+function whereOf(caller: CommandCaller, client: FactoryClient, query: ListQuery, today: GroupToday, numbered: readonly string[] = []): Prisma.RepairOrderWhereInput {
   const context = officeOf(caller)
   const stages = query.stage ? query.stage.split(',').map((entry) => entry.trim()).filter(Boolean) : []
   const bad = stages.find((stage) => !(REPAIR_STAGES as readonly string[]).includes(stage))
@@ -79,7 +80,7 @@ function whereOf(caller: CommandCaller, client: FactoryClient, query: ListQuery,
       query.complaintId ? { complaintId: query.complaintId } : {},
       query.owner ? { ownerId: query.owner === 'me' ? context.actorId : query.owner } : {},
       q
-        ? { OR: [{ number: { contains: q, mode: 'insensitive' } }, { serial: { contains: q, mode: 'insensitive' } }, { party: { legalName: { contains: q, mode: 'insensitive' } } }, { party: { code: { contains: q, mode: 'insensitive' } } }] }
+        ? { OR: [...(numbered.length > 0 ? [{ id: { in: [...numbered] } }] : []), { number: { contains: q, mode: 'insensitive' } }, { serial: { contains: q, mode: 'insensitive' } }, { party: { legalName: { contains: q, mode: 'insensitive' } } }, { party: { code: { contains: q, mode: 'insensitive' } } }] }
         : {},
     ],
   }
@@ -88,7 +89,9 @@ function whereOf(caller: CommandCaller, client: FactoryClient, query: ListQuery,
 /** GET /sales/repairs */
 export async function listRepairs(caller: CommandCaller, query: ListQuery) {
   return caller.withClient(async (client) => {
-    const where = whereOf(caller, client, query, await groupToday(client, serverClock.now()))
+    // "#3": what stands on the customer's own paper.
+    const theirs = /^#(\d{1,9})$/.exec((query.q ?? '').trim())
+    const where = whereOf(caller, client, query, await groupToday(client, serverClock.now()), theirs ? await repairsNumbered(client, Number(theirs[1])) : [])
     const rows = await client.repairOrder.findMany({ where, select: REPAIR_COLUMNS, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: REPAIR_LIMITS.list + 1 })
     const shown = rows.slice(0, REPAIR_LIMITS.list)
     const unique = <T>(values: readonly (T | null)[]): T[] => [...new Set(values.filter((value): value is T => value !== null))]

@@ -45,7 +45,7 @@ const GLOVES = item(3, { key: `-|${id(3)}|S`, size: 'S', style: { code: 'DEMO-GL
 function page(overrides: Partial<ClaimPage> = {}): ClaimPage {
   return {
     sender: { companyName: 'Officina Demo' },
-    record: { type: 'Shipment', id: id(800), label: 'SH-2026-0042 · PO-DEMO-17' },
+    record: { type: 'Shipment', id: id(800), label: 'DDT 2026/0153 · PO-DEMO-17' },
     types: ['RETURN', 'COMPLAINT'],
     items: [SUIT, JACKET, GLOVES],
     reasons: [

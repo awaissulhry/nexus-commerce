@@ -1124,6 +1124,25 @@ async function withOrigins(caller: CommandCaller, views: readonly FileView[]): P
   })
 }
 
+/**
+ * An upload that arrived and is of no use: a module looked into it and says no in words. It goes in the same request (its row DELETED with why, its bytes
+ * out of the store), so it is not asked again and stands nowhere as held. Only before its confirmation, by whoever may upload it.
+ */
+export async function refuseUpload(runtime: FilesRuntime, caller: CommandCaller, fileId: string, reason: string, path: UploadPath = {}): Promise<void> {
+  const before = await readOffice(caller, fileId)
+  mayWrite(caller, FILES_UPLOAD, { companyId: before.companyId, floorSiteId: null, partyId: null })
+  assertGenericPath(before.recordType, before.kind, path)
+  const { result } = await command(caller, { name: 'files.refuseUpload', input: { fileId, reason }, record: { type: 'StoredFile', id: fileId } }, async ({ tx, audit, now }) => {
+    const current = await tx.storedFile.findUniqueOrThrow({ where: { id: fileId }, select: SELECT_FOR.office })
+    if (current.status !== 'PENDING_UPLOAD') return false
+    assertTransition(fileMachine, current.status, 'DELETED', { legalHold: current.legalHold, retainUntil: current.retainUntil, now })
+    await tx.storedFile.update({ where: { id: fileId }, data: { status: 'DELETED', deletedAt: now }, select: { id: true } })
+    audit({ action: 'files.delete', recordType: 'StoredFile', recordId: fileId, companyId: current.companyId, before: { status: current.status }, after: { status: 'DELETED' }, reason })
+    return true
+  })
+  if (result) await removeContent(runtime, caller, [fileId])
+}
+
 /** files.delete: refused while retained or on legal hold; then its content, copies included, is removed from the store (gone.ts; what fails, the nightly sweep). */
 export async function deleteFile(runtime: FilesRuntime, caller: CommandCaller, fileId: string, input: { version?: number | undefined; reason?: string | undefined }, idempotencyKey?: string) {
   const before = await readOfficeReached(caller, fileId) // B-PR-44

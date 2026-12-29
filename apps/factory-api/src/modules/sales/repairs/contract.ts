@@ -60,6 +60,8 @@ const checklistView = output({
 export const repairView = output({
   id: id(),
   number: z.string(),
+  /** The customer's own number of it ("#3"), as their pages and their paper say it. */
+  customerNumber: z.string(),
   companyId: id(),
   site: ref,
   party,
