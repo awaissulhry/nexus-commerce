@@ -46,7 +46,7 @@ import { defaultPlaceFor } from '../../inventory/locations-depth/defaults'
 // B-PR-21: a work order leaves ON_HOLD only when no hold names it any more (quality's and the plain production holds).
 import { afterHoldEnds } from '@nexus/factory-domain/production/holds/rules'
 import { lockWorkOrderRow, standingHoldsOf } from '../../production/holds/standing'
-import { aloneFacts, aloneSays, isAloneFor } from '../../../platform/approvals/alone'
+import { aloneSays, isAloneFor, othersIfJoined } from '../../../platform/approvals/alone'
 import { madeAlone, madeAloneSays, type MadeSays } from '../final/alone'
 
 /**
@@ -518,7 +518,7 @@ export async function holdAloneSays(db: Reader, context: OfficeContext, hold: Ho
   }
   if (!(await lotsProtect(db, hold))) return aloneSays(db, context, asked)
   const lots = hold.subjectType === 'Lot' || hold.subjectType === 'Hide'
-  return lots && !(await aloneFacts(db, { ...asked, personId: context.actorId })).others ? 'PROTECTS' : null
+  return lots && !(await othersIfJoined(db, { ...asked, personId: context.actorId })) ? 'PROTECTS' : null
 }
 
 /** A lot or hide it holds is a part that protects (or it holds something else: the strict side). */

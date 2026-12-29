@@ -1,19 +1,23 @@
 -- "While you are the only person who may say yes, you may say yes to your own ask. It stops by itself when a second person can."
--- (factory-domain approvals/alone; API platform/approvals/alone.) Off for every company until somebody who keeps its settings switches it on:
+-- (factory-domain approvals/alone; API platform/approvals/alone.) Off for every company until its Owner switches it on:
 -- then, and before, the rule of the house stands as it was, and nobody approves their own ask.
 ALTER TABLE "Company" ADD CONSTRAINT "Company_alone_yes_check" CHECK (
   ("aloneYesAt" IS NULL) = ("aloneYesById" IS NULL)
   AND ("aloneYesAt" IS NULL OR "aloneYesOffAt" IS NULL)
+  AND ("aloneSaidAt" IS NULL) = ("aloneSaidById" IS NULL)
+  AND ("aloneLookedAt" IS NULL) = ("aloneLookedById" IS NULL)
 );
 
 -- Another active person who holds this right now for this company, whatever their site or their customers: in the office by a live role, or on
 -- the floor of one of its plants by a floor role. `person`: an office user or a worker of the floor; their own account on the other side is
 -- the same person. SECURITY DEFINER with a fixed search path: it answers yes or no, and names nobody, so the floor may ask it too, whose
 -- session does not read who holds what. Of the session's own tenant only: of another one the answer is yes, somebody could.
-CREATE FUNCTION "factory_others_may"(tenant uuid, company uuid, asked_right text, person uuid) RETURNS boolean
+-- `also`: entries that would be the same person if they were joined; only what a page may offer is asked with them, never a yes.
+CREATE FUNCTION "factory_others_but"(tenant uuid, company uuid, asked_right text, person uuid, also uuid[]) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
   WITH same_person AS (
     SELECT person AS "id"
+    UNION SELECT unnest(also)
     UNION SELECT w."userId" FROM public."Worker" w WHERE w."tenantId" = tenant AND w."id" = person AND w."userId" IS NOT NULL
     UNION SELECT w."id" FROM public."Worker" w WHERE w."tenantId" = tenant AND w."userId" = person
   )
@@ -35,6 +39,34 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
   )
 $$;
 
+CREATE FUNCTION "factory_others_may"(tenant uuid, company uuid, asked_right text, person uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT public."factory_others_but"(tenant, company, asked_right, person, ARRAY[]::uuid[])
+$$;
+
+-- A person of the office who also works on the floor has two entries, and counts as two people until they are joined (Worker.userId). The other
+-- entry with the same name, joined to nobody: of an office user, an active worker of this company; of a worker, an active office user. Only
+-- when there is exactly one: with two of a name nobody can tell. Null: none.
+CREATE FUNCTION "factory_same_name"(tenant uuid, company uuid, person uuid) RETURNS uuid
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT CASE WHEN count(*) = 1 THEN min(x."id"::text)::uuid END FROM (
+    SELECT w."id" FROM public."Worker" w JOIN public."User" u ON u."tenantId" = w."tenantId" AND u."id" = person
+     WHERE w."tenantId" = tenant AND w."companyId" = company AND w."status" = 'ACTIVE' AND w."userId" IS NULL
+       AND lower(regexp_replace(btrim(w."displayName"), '\s+', ' ', 'g')) = lower(regexp_replace(btrim(u."displayName"), '\s+', ' ', 'g'))
+    UNION
+    SELECT u."id" FROM public."User" u JOIN public."Worker" w ON w."tenantId" = u."tenantId" AND w."id" = person AND w."userId" IS NULL
+     WHERE u."tenantId" = tenant AND w."companyId" = company AND u."status" = 'ACTIVE' AND u."audience" = 'OFFICE'
+       AND lower(regexp_replace(btrim(w."displayName"), '\s+', ' ', 'g')) = lower(regexp_replace(btrim(u."displayName"), '\s+', ' ', 'g'))
+  ) x
+  WHERE coalesce(NULLIF(current_setting('factory.tenant_id', true), '')::uuid = tenant, true)
+$$;
+
+-- Would this person be alone if they said that the entry of their own name is theirs? What a page offers the switch by, never a yes.
+CREATE FUNCTION "factory_others_if_joined"(tenant uuid, company uuid, asked_right text, person uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT public."factory_others_but"(tenant, company, asked_right, person, array_remove(ARRAY[public."factory_same_name"(tenant, company, person)], NULL))
+$$;
+
 -- This person may say yes to their own ask: it is switched on for the company, and nobody else could say it.
 CREATE FUNCTION "factory_alone_may"(tenant uuid, company uuid, asked_right text, person uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -42,6 +74,23 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
      AND NOT public."factory_others_may"(tenant, company, asked_right, person)
 $$;
 
+-- A yes was said alone, now: until a second person looked, their Today says it. The floor says yeses too, and does not write its company.
+-- `person`: an office user, or a worker (then the login they are joined to, else the worker).
+CREATE FUNCTION "factory_alone_said"(tenant uuid, company uuid, person uuid) RETURNS void
+LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  UPDATE public."Company" SET "aloneSaidAt" = now(),
+         "aloneSaidById" = coalesce((SELECT w."userId" FROM public."Worker" w WHERE w."tenantId" = tenant AND w."id" = person), person)
+   WHERE "tenantId" = tenant AND "id" = company AND coalesce(NULLIF(current_setting('factory.tenant_id', true), '')::uuid = tenant, true)
+$$;
+
+REVOKE ALL ON FUNCTION "factory_others_but"(uuid, uuid, text, uuid, uuid[]) FROM PUBLIC;
+REVOKE ALL ON FUNCTION "factory_same_name"(uuid, uuid, uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION "factory_others_if_joined"(uuid, uuid, text, uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION "factory_alone_said"(uuid, uuid, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION "factory_others_but"(uuid, uuid, text, uuid, uuid[]) TO "factory_runtime", "factory_floor_runtime";
+GRANT EXECUTE ON FUNCTION "factory_same_name"(uuid, uuid, uuid) TO "factory_runtime", "factory_floor_runtime";
+GRANT EXECUTE ON FUNCTION "factory_others_if_joined"(uuid, uuid, text, uuid) TO "factory_runtime", "factory_floor_runtime";
+GRANT EXECUTE ON FUNCTION "factory_alone_said"(uuid, uuid, uuid) TO "factory_runtime", "factory_floor_runtime";
 REVOKE ALL ON FUNCTION "factory_others_may"(uuid, uuid, text, uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION "factory_alone_may"(uuid, uuid, text, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION "factory_others_may"(uuid, uuid, text, uuid) TO "factory_runtime", "factory_floor_runtime";
@@ -554,3 +603,18 @@ BEGIN
   RETURN NEW;
 END
 $$;
+
+-- ---- the mark: every row that says that one person did both ----
+-- The trigger names the columns of who said it: an office user's, then a worker's.
+CREATE FUNCTION "factory_alone_said_mark"() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM "factory_alone_said"(NEW."tenantId", NEW."companyId", coalesce((to_jsonb(NEW) ->> TG_ARGV[0])::uuid, (to_jsonb(NEW) ->> TG_ARGV[1])::uuid));
+  RETURN NULL;
+END
+$$;
+CREATE TRIGGER "ApprovalTask_said_alone_insert" AFTER INSERT ON "ApprovalTask" FOR EACH ROW WHEN (NEW."decidedAlone") EXECUTE FUNCTION "factory_alone_said_mark"('decidedById');
+CREATE TRIGGER "ApprovalTask_said_alone_update" AFTER UPDATE ON "ApprovalTask" FOR EACH ROW WHEN (NEW."decidedAlone" AND NOT (OLD."decidedAlone")) EXECUTE FUNCTION "factory_alone_said_mark"('decidedById');
+CREATE TRIGGER "SupplierInvoice_said_alone_insert" AFTER INSERT ON "SupplierInvoice" FOR EACH ROW WHEN (NEW."approvedAlone") EXECUTE FUNCTION "factory_alone_said_mark"('approvedById');
+CREATE TRIGGER "SupplierInvoice_said_alone_update" AFTER UPDATE ON "SupplierInvoice" FOR EACH ROW WHEN (NEW."approvedAlone" AND NOT (OLD."approvedAlone")) EXECUTE FUNCTION "factory_alone_said_mark"('approvedById');
+CREATE TRIGGER "PaymentProposal_said_alone_insert" AFTER INSERT ON "PaymentProposal" FOR EACH ROW WHEN (NEW."approvedAlone") EXECUTE FUNCTION "factory_alone_said_mark"('approvedById');
+CREATE TRIGGER "PaymentProposal_said_alone_update" AFTER UPDATE ON "PaymentProposal" FOR EACH ROW WHEN (NEW."approvedAlone" AND NOT (OLD."approvedAlone")) EXECUTE FUNCTION "factory_alone_said_mark"('approvedById');

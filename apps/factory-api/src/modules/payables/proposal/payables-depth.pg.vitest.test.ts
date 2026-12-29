@@ -537,6 +537,7 @@ describe('one person alone', () => {
       expect(approved.status, JSON.stringify(approved.body)).toBe(200)
       expect(approved.body.invoice).toMatchObject({ status: 'APPROVED', approval: { saidAlone: true, approvedBy: { id: owner.id } } })
       expect(await saidAlone('SupplierInvoice', invoice.id)).toEqual([{ approvedAlone: true }])
+      expect(await world.lastSaidBy()).toBe(owner.id)
     }
   })
 
@@ -545,6 +546,7 @@ describe('one person alone', () => {
     const approved = await yes(theirs)
     expect(approved.status, JSON.stringify(approved.body)).toBe(200)
     expect(await saidAlone('SupplierInvoice', theirs.id)).toEqual([{ approvedAlone: false }])
+    expect(await world.lastSaidBy()).toBeNull()
     const made = await as(owner, 'POST', '/payables/proposals', { companyId: A.company, lines: [{ invoiceId: theirs.id }] })
     expect(made.status, JSON.stringify(made.body)).toBe(201)
     expect(made.body.proposal).toMatchObject({ approval: { alone: 'MAY' }, may: { approve: null } })
@@ -556,6 +558,7 @@ describe('one person alone', () => {
     expect(list.status, JSON.stringify(list.body)).toBe(200)
     expect(list.body).toMatchObject({ step: 'SINGLE', proposal: { status: 'APPROVED', approval: { saidAlone: true } } })
     expect(await saidAlone('PaymentProposal', made.body.proposal.id)).toEqual([{ approvedAlone: true }])
+    expect(await world.lastSaidBy()).toBe(owner.id)
   })
 
   it('a second person who may approve ends it, for the API and for the database', async () => {

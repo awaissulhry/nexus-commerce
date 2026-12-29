@@ -318,6 +318,7 @@ describe('one person alone', () => {
       expect(read.release.checks.filter((check: Json) => check.alone).map((check: Json) => check.key)).toEqual(['NOT_PLACER', 'NOT_MAKER'])
       expect((await release(qa2, placed.hold.id)).hold.status).toBe('RELEASED')
       expect(await admin('SELECT "saidAlone" FROM "QualityHold" WHERE id = $1', [placed.hold.id])).toEqual([{ saidAlone: true }])
+      expect(await world.lastSaidBy()).toBe(qa2.id)
     } finally {
       await world.back()
       await admin('UPDATE "Worker" SET "userId" = NULL WHERE id = $1', [A.operator])

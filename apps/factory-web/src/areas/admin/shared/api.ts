@@ -395,9 +395,9 @@ export type SavedWorker = z.infer<typeof savedWorkerSchema>
 
 export const listWorkers = (api: ApiClient, siteId?: string) =>
   api.get('/auth/floor/workers', { query: { siteId }, schema: z.object({ workers: z.array(workerSchema) }) }).then((answer) => answer.workers)
-export const createWorker = (api: ApiClient, body: { siteId: string; displayName: string; locale?: string; employeeCode?: string; roleIds?: string[] }, idempotencyKey: string) =>
+export const createWorker = (api: ApiClient, body: { siteId: string; displayName: string; locale?: string; employeeCode?: string; roleIds?: string[]; /** The office login this worker also is. */ userId?: string }, idempotencyKey: string) =>
   api.post('/auth/floor/workers', { body, schema: savedWorkerSchema, idempotencyKey })
-export const editWorker = (api: ApiClient, workerId: string, body: { version: number; displayName?: string; locale?: string; employeeCode?: string | null }) =>
+export const editWorker = (api: ApiClient, workerId: string, body: { version: number; displayName?: string; locale?: string; employeeCode?: string | null; /** Null: the worker and the office login they were joined to are two again. */ userId?: null }) =>
   api.request('PATCH', `/auth/floor/workers/${encodeURIComponent(workerId)}`, { body, schema: savedWorkerSchema })
 export const setWorkerStatus = (api: ApiClient, workerId: string, action: 'deactivate' | 'reactivate', body: { version?: number; reason?: string }) =>
   api.post(`/auth/floor/workers/${encodeURIComponent(workerId)}/${action}`, { body, schema: workerSchema })

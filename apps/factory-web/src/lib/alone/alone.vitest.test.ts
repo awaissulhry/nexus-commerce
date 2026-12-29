@@ -22,6 +22,19 @@ describe('a person who is alone, stopped by their own ask', () => {
     expect(card('en', { says: 'MAY' })).toContain('this yes is yours')
     expect(card('en', { says: 'MAY' })).not.toContain('Switch on')
   })
+  it('names the worker of their own name, the company and the plant, ticked only when there is no doubt', () => {
+    const worker = { id: 'w1', name: 'Ada Sola', site: 'Made-up plant', me: true }
+    const shown = card('en', { company: 'Made-up S.r.l.', workers: [worker] })
+    expect(shown).toContain('The worker Ada Sola of Made-up S.r.l. (Made-up plant) is me')
+    expect(shown).toContain('the program counts you as two people')
+    expect(card('it', { company: 'Made-up S.r.l.', workers: [worker] })).toContain('L’operatore Ada Sola di Made-up S.r.l. (Made-up plant) sono io')
+  })
+  it('switched on already: only the question who they are is left', () => {
+    const shown = card('en', { on: true, workers: [{ id: 'w1', name: 'Ada Sola', site: 'Made-up plant', me: true }] })
+    expect(shown).toContain('Are you this worker too?')
+    expect(shown).toContain('Yes, it is me')
+    expect(shown).not.toContain('Switch on')
+  })
   it('protective clothing: says that a second person is needed all the same, and offers no press', () => {
     expect(card('en', { says: 'PROTECTS' })).toContain('A second person is needed here, also when you are alone')
     expect(card('en', { says: 'PROTECTS' })).not.toContain('Switch on')

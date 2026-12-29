@@ -35,6 +35,10 @@ export interface AloneFacts {
   /** Another active person holds the right now. */
   readonly others: boolean
 }
+/** Two names of one person as people write them: capitals and spaces say nothing. The database's factory_same_name compares the same. */
+export const sameName = (a: string, b: string): boolean => {
+  const plain = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase()
+  return plain(a) === plain(b)
+}
+
 export const mayAlone = (facts: AloneFacts): boolean => facts.on && !facts.others
-/** The switch would help here: the person is alone, and it is off. */
-export const wantsSwitch = (facts: AloneFacts): boolean => !facts.on && !facts.others

@@ -1,6 +1,6 @@
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { actorOf, type OfficeContext } from '../../../core/context'
-import { aloneFacts, aloneSays, type AloneSays } from '../../../platform/approvals/alone'
+import { aloneSays, othersIfJoined, type AloneSays } from '../../../platform/approvals/alone'
 import type { Identity } from './facts'
 import type { Reader } from './store'
 
@@ -17,12 +17,15 @@ export async function madeAlone(db: Reader, who: { readonly identity: Identity; 
   return rows.length === ids.length && rows.every((row) => row.alone)
 }
 
-/** Stopped by their own work, alone in the company, on a garment that does not protect, and the switch is off: it would let them. */
+/**
+ * Stopped by their own work, alone in the company, on a garment that does not protect: the switch would let them, or joining the entry of
+ * their own name (their login and their worker) on the same page.
+ */
 export async function switchWouldHelp(db: Reader, who: { readonly identity: Identity; readonly workOrderId: string; readonly permission: Permission }): Promise<boolean> {
   const person = [...who.identity.userIds, ...who.identity.workerIds][0]
   if (!person) return false
   const [row] = await db.$queryRaw<{ helps: boolean }[]>`
-    SELECT NOT "factory_order_protects"("tenantId", "id") AND NOT "factory_others_may"("tenantId", "companyId", ${who.permission}, ${person}::uuid)
+    SELECT NOT "factory_order_protects"("tenantId", "id") AND NOT "factory_others_if_joined"("tenantId", "companyId", ${who.permission}, ${person}::uuid)
            AND NOT "factory_alone_may"("tenantId", "companyId", ${who.permission}, ${person}::uuid) AS "helps"
       FROM "WorkOrder" WHERE "id" = ${who.workOrderId}::uuid`
   return row?.helps ?? false
@@ -39,5 +42,5 @@ export async function madeAloneSays(db: Reader, context: OfficeContext, asked: {
   const [row] = await db.$queryRaw<{ protects: boolean }[]>`SELECT "factory_order_protects"("tenantId", "id") AS "protects" FROM "WorkOrder" WHERE "id" = ${asked.workOrderId}::uuid`
   if (!row) return null
   if (!row.protects) return aloneSays(db, context, asked)
-  return (await aloneFacts(db, { ...asked, personId: context.actorId })).others ? null : 'PROTECTS'
+  return (await othersIfJoined(db, { ...asked, personId: context.actorId })) ? null : 'PROTECTS'
 }

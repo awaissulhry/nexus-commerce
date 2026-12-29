@@ -200,7 +200,7 @@ export const dayEnd = (date: string) => (date ? endOfDay(date) : undefined)
 
 // ---- a floor worker ----
 
-export type WorkerDialog = 'badge' | 'lost' | 'pin' | 'roles' | 'deactivate' | 'reactivate'
+export type WorkerDialog = 'badge' | 'lost' | 'pin' | 'roles' | 'deactivate' | 'reactivate' | 'apart'
 
 export interface WorkerAbilities {
   /** workers.manage: name, language, employee number, deactivate. */
@@ -226,6 +226,8 @@ export interface WorkerRecordModel {
   /** The floor roles (audience floor); null while read. */
   floorRoles: readonly Role[] | null
   me: string
+  /** This worker is the reader, an Owner who is alone in a company that switched it on: they manage their own badge, PIN and roles. */
+  alone?: boolean
   can: WorkerAbilities
   dialog?: WorkerDialog | null
   busy?: boolean
@@ -250,5 +252,7 @@ export function workerProfileProblems(draft: WorkerProfileDraft): Record<string,
   return out
 }
 
-/** Nobody manages the badge, PIN or roles of the worker linked to themselves (the API refuses it too). */
-export const ownWorker = (worker: Worker | null, me: string) => !!worker?.userId && worker.userId === me
+/** This worker is the person who looks. */
+export const isMe = (worker: Worker | null, me: string) => !!worker?.userId && worker.userId === me
+/** Nobody manages the badge, PIN or roles of the worker linked to themselves (the API refuses it too), but an Owner who is alone (`alone`). */
+export const ownWorker = (worker: Worker | null, me: string, alone = false) => isMe(worker, me) && !alone

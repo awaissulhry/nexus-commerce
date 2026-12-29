@@ -26,6 +26,8 @@ export function queueItem(item: TodayItem, prefix: string, built: ReadonlySet<st
   if (item.kind === 'INVOICE_TO_ISSUE' && item.record.type === 'SalesOrder') return { ...item, href: `${prefix}/sales/orders/${encodeURIComponent(item.record.id)}?tab=money`, reviewHref: null }
   // Several yeses of one customer whose orders wait: the customer's own list of them. One: its quote (below), where the order is made.
   if (item.kind === 'QUOTE_ORDER_WAITS' && item.record.type === 'Party') return { ...item, href: `${prefix}${quotesGroupDoor(recordAddress({ type: 'Party', id: item.record.id }, built), 'ORDER_WAITS')}`, reviewHref: null }
+  // What one person said yes to alone: the list of it in the history; opening it answers this line.
+  if (item.kind === 'SAID_ALONE') return { ...item, href: `${prefix}/admin/audit?view=alone`, reviewHref: null }
   // Who left and can still sign in: their row, with the button that closes it.
   if (item.kind === 'LEFT_SIGN_IN_OPEN') return { ...item, href: `${prefix}/people/employees?who=${encodeURIComponent(item.record.id)}`, reviewHref: null }
   // The report to INAIL is written down on its own tab of the accident, with its window open.

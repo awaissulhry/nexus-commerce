@@ -13,12 +13,14 @@
       "roles": "Modifiche ai ruoli",
       "access": "Accessi e sicurezza",
       "deletes": "Eliminazioni e annullamenti",
+      "alone": "Sì detti da soli",
       "settings": "Modifiche alle impostazioni"
     },
     "tileHint": {
       "roles": "ruoli e ruoli di reparto dati o tolti",
       "access": "accessi, codici, password, badge",
       "deletes": "eliminati, annullati, revocati, chiusi",
+      "alone": "una sola persona, quando nessun altro poteva",
       "settings": "società, numerazioni, posta, dispositivi, collegamenti"
     },
     "tilesWindow": "I riquadri contano gli ultimi 30 giorni. Scegline uno per vederne le voci.",
@@ -140,6 +142,8 @@
       "roles_archive": "ha archiviato",
       "roles_restore": "ha ripristinato",
       "other": "ha modificato",
+      "org_aloneYes": "ha cambiato se una persona sola può dire sì in",
+      "org_aloneLooked": "ha letto i sì detti da una persona sola in",
       "org_createCompany": "ha creato",
       "org_editCompany": "ha modificato",
       "org_createSite": "ha aggiunto",
@@ -195,6 +199,7 @@
       "workers_setRoles": "ha modificato i ruoli di reparto di",
       "workers_issueBadge": "ha emesso un badge per",
       "workers_revokeBadge": "ha revocato un badge di",
+      "workers_joinSelf": "ha detto di essere",
       "workers_resetPin": "ha reimpostato il PIN di",
       "email_createIdentity": "ha aggiunto il dominio di invio",
       "email_updateIdentity": "ha modificato",

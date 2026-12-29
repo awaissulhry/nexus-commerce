@@ -307,6 +307,7 @@ describe('one person alone', () => {
       await saidToProtect(admin, styleId, false)
       expect((await decide()).check).toMatchObject({ status: 'DECIDED', outcome: 'REJECTED' })
       expect(await admin('SELECT "saidAlone" FROM "InProcessCheck" WHERE id = $1', [opened.id])).toEqual([{ saidAlone: true }])
+      expect(await world.lastSaidBy()).toBe(A.operator)
     } finally {
       await world.back()
       await style.back()

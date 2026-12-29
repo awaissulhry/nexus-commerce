@@ -19,6 +19,7 @@ import { endOfDay, isPartnerUser, PARTNER_TILES } from './partners/model'
 import { usePartnersAudience } from './partners/use-partners'
 import { badgeAtOnce, FLOOR_TILES, inviteByHand, invitees, inviteWent, OFFICE_TILES, type Audience, type FloorAction, type FloorTile, type InviteDraft, type InviteResult, type OfficeAction, type OfficeTile, type SiteOption, type UsersDialog, type WorkerDraft } from './model'
 import { UsersView } from './view/UsersView'
+import { readAlone } from '../../../lib/alone/api'
 
 /**
  * `/w/<company>/admin/users` (SCR-010): reads the office people (`GET /auth/users`), the floor workers
@@ -197,8 +198,11 @@ export function UsersPage() {
     setDialogProblem(null)
     workerKey.current ??= newIdempotencyKey()
     try {
+      // "I work here too", of an Owner who is alone in a company that switched it on: the worker and the login are one person from the start.
+      const site = draft.self ? (sites ?? []).find((entry) => entry.id === draft.siteId) : undefined
+      const self = site ? await readAlone(api, site.companyId).then((alone) => alone.joinsNew, () => false) : false
       const worker = await guard('stepUp.sentence.workerRoles', () =>
-        createWorker(api, { siteId: draft.siteId, displayName: draft.displayName.trim(), locale: draft.locale, ...(draft.employeeCode.trim() ? { employeeCode: draft.employeeCode.trim() } : {}), ...(draft.roleIds.length ? { roleIds: draft.roleIds } : {}) }, workerKey.current!),
+        createWorker(api, { ...(self ? { userId: session.user.id } : {}), siteId: draft.siteId, displayName: draft.displayName.trim(), locale: draft.locale, ...(draft.employeeCode.trim() ? { employeeCode: draft.employeeCode.trim() } : {}), ...(draft.roleIds.length ? { roleIds: draft.roleIds } : {}) }, workerKey.current!),
       )
       setWorkerMade(worker)
       void load()

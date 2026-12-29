@@ -20,6 +20,8 @@ import type { OfficeAuth } from '../sessions/office-auth'
 import type { CreateWorkerBody, EditWorkerBody, RevokeBadgeBody, WorkerStatusBody, WorkerView } from './contract'
 import { activeSite, assertReaches, officeContextOf } from './registry'
 import { endSessions, floorRolesOf } from './store'
+import { markSaidAlone, ownerAlone } from '../../approvals/alone'
+import { sameName } from '@nexus/factory-domain/approvals/alone'
 
 /**
  * The Office's floor workers (plan A1 §2.3, §3.10; features PLT-018, PLT-019, PLT-058; GDPR art. 5(1)(c), Statuto dei
@@ -35,7 +37,7 @@ import { endSessions, floorRolesOf } from './store'
  *   PIN reset    a random policy-valid PIN, shown once; the worker must choose their own at the next sign-in (they hold
  *                nothing until then), the lock is cleared, their sign-ins end.
  * Separation of duties: nobody links a worker to themselves, or manages the roles, badges or PIN of the worker linked
- * to themselves; another administrator does it. Floor roles (workers.roles, also at creation) and credentials
+ * to themselves; another administrator does it (only an Owner who is alone does it themselves, while their company has switched that on). Floor roles (workers.roles, also at creation) and credentials
  * (workers.credentials) are access changes: they need a fresh step-up (A1 §3.10), checked after the record and its
  * scope, before the command.
  */
@@ -99,10 +101,23 @@ async function reachableWorker(request: FastifyRequest, workerId: string, permis
   return row
 }
 
-function notSelf(context: OfficeContext, worker: { readonly userId: string | null }): void {
-  if (worker.userId !== null && worker.userId === context.actorId) {
-    throw new ForbiddenError('This worker is you: ask another administrator to manage your floor roles, badge or PIN.', 'Questa persona sei tu: chiedi a un altro amministratore di gestire i tuoi ruoli di reparto, il badge o il PIN.')
-  }
+type OwnWorker = { readonly userId: string | null; readonly companyId: string }
+const YOURSELF = ['This worker is you: ask another administrator to manage your floor roles, badge or PIN.', 'Questa persona sei tu: chiedi a un altro amministratore di gestire i tuoi ruoli di reparto, il badge o il PIN.'] as const
+
+/**
+ * Nobody manages the roles, the badge or the PIN of the worker who is themselves: another administrator does. Only an Owner who is alone may, in a
+ * company that switched it on, while nobody else holds the right (platform/approvals/alone). True: that is this case, and the history says so.
+ */
+async function ownWorker(db: FactoryClient | CommandTx, context: OfficeContext, worker: OwnWorker, permission: Permission): Promise<boolean> {
+  if (worker.userId === null || worker.userId !== context.actorId) return false
+  if (await ownerAlone(db, context, worker.companyId, permission)) return true
+  throw new ForbiddenError(...YOURSELF)
+}
+/** The same, asked again behind the command's own reads; a yes said alone is marked for the second person who comes. */
+async function ownWorkerInCommand(tx: CommandTx, context: OfficeContext, worker: OwnWorker, permission: Permission): Promise<{ readonly alone?: true }> {
+  if (!(await ownWorker(tx, context, worker, permission))) return {}
+  await markSaidAlone(tx, worker.companyId, context.actorId)
+  return { alone: true }
 }
 
 /** The floor roles of these ids, checked: FLOOR roles of the tenant, not retired (400 otherwise). */
@@ -120,8 +135,11 @@ export async function floorRoles(tx: CommandTx, roleIds: readonly string[]) {
   return roles
 }
 
-async function checkUser(client: FactoryClient | CommandTx, context: OfficeContext, userId: string): Promise<void> {
-  if (userId === context.actorId) throw new ForbiddenError('You cannot link a floor worker to yourself: ask another administrator.', 'Non puoi collegare una persona di reparto a te: chiedi a un altro amministratore.')
+const APART_YOURSELF = ['This worker is you: ask another administrator to take them apart from your own sign-in.', 'Questa persona sei tu: chiedi a un altro amministratore di separarla dal tuo accesso.'] as const
+const LINK_YOURSELF = ['You cannot link a floor worker to yourself: ask another administrator.', 'Non puoi collegare una persona di reparto a te: chiedi a un altro amministratore.'] as const
+/** `companyId`: of a worker being made; an Owner who is alone makes the one who is themselves (platform/approvals/alone). Left out: never. */
+async function checkUser(client: FactoryClient | CommandTx, context: OfficeContext, userId: string, companyId: string | null = null): Promise<void> {
+  if (userId === context.actorId && !(companyId !== null && (await ownerAlone(client, context, companyId, WORKERS_MANAGE)))) throw new ForbiddenError(...LINK_YOURSELF)
   const user = await client.user.findUnique({ where: { id: userId }, select: { status: true } })
   if (!user || user.status === 'DEACTIVATED') throw new ValidationError('No current user of the tenant has this id.', [{ path: 'userId', ...inWords('Expected a user of the tenant.', 'Serve un utente dell’azienda.') }], 'Nessun utente attivo ha questo id.')
 }
@@ -165,13 +183,13 @@ export interface NewWorker {
 }
 
 /** Inserts one worker with their floor roles inside a command (the caller checked the rights, the site and the roles). No PIN yet. */
-export async function addWorkerInCommand({ tx, now, audit }: WriteTools, actorId: string, worker: NewWorker, roles: readonly { readonly id: string; readonly key: string }[]): Promise<void> {
+export async function addWorkerInCommand({ tx, now, audit }: WriteTools, actorId: string, worker: NewWorker, roles: readonly { readonly id: string; readonly key: string }[], said: { readonly alone?: true } = {}): Promise<void> {
   const { id, companyId, siteId, employeeId, ...data } = worker
   await tx.worker.create({ data: { id, companyId, siteId, ...data, employeeId, createdAt: now, createdById: actorId }, select: { id: true } })
   for (const role of roles) {
     await tx.workerRole.create({ data: { id: newId(), siteId, workerId: id, roleId: role.id, grantedById: actorId, createdAt: now }, select: { id: true } })
   }
-  audit({ recordType: 'Worker', recordId: id, companyId, siteId, after: { ...data, ...(employeeId ? { employeeId } : {}), roles: roles.map((role) => role.key).sort() } })
+  audit({ recordType: 'Worker', recordId: id, companyId, siteId, after: { ...data, ...(employeeId ? { employeeId } : {}), roles: roles.map((role) => role.key).sort(), ...said } })
 }
 
 export async function createWorker(auth: OfficeAuth, request: FastifyRequest, body: CreateWorkerBody) {
@@ -184,12 +202,18 @@ export async function createWorker(auth: OfficeAuth, request: FastifyRequest, bo
   }
   const workerId = newId()
   const data = { displayName: body.displayName, locale: body.locale ?? 'it', employeeCode: body.employeeCode ?? null, userId: body.userId ?? null }
+  const self = data.userId === context.actorId
+  if (self) {
+    await request.withClient((client) => checkUser(client, context, context.actorId, site.companyId))
+    requireStepUp(auth, request)
+  }
   try {
     const { result } = await auth.command(context, { name: 'workers.create', input: body }, async (tools) => {
       const { tx, now, audit } = tools
-      if (data.userId) await checkUser(tx, context, data.userId)
+      if (data.userId) await checkUser(tx, context, data.userId, site.companyId)
+      if (self) await markSaidAlone(tx, site.companyId, context.actorId)
       const roles = await floorRoles(tx, body.roleIds ?? [])
-      await addWorkerInCommand({ tx, now, audit }, context.actorId, { id: workerId, companyId: site.companyId, siteId: site.id, ...data, employeeId: null }, roles)
+      await addWorkerInCommand({ tx, now, audit }, context.actorId, { id: workerId, companyId: site.companyId, siteId: site.id, ...data, employeeId: null }, roles, self ? { alone: true } : {})
       // One person, one row: whoever may keep staff records makes this one in the same act (a name of one word waits: a record has two).
       const keeps = can(actorOf(context), PEOPLE_EMPLOYEES_MANAGE, { companyId: site.companyId, siteId: site.id })
       const read = keeps ? namesFromDisplayName(data.displayName) : null
@@ -218,6 +242,8 @@ export async function editWorker(auth: OfficeAuth, request: FastifyRequest, work
     ...(body.employeeCode !== undefined ? { employeeCode: body.employeeCode } : {}),
     ...(body.userId !== undefined ? { userId: body.userId } : {}),
   }
+  // One person in the program stays one person until somebody else says otherwise: who made a garment would else check it under the other name.
+  if (changes.userId !== undefined && before.userId === context.actorId && changes.userId !== before.userId) throw new ForbiddenError(...APART_YOURSELF)
   try {
     const { result } = await auth.command(context, { name: 'workers.edit', input: body, record: { type: 'Worker', id: workerId, expectedVersion: body.version } }, async ({ tx, now, audit }) => {
       if (changes.userId) await checkUser(tx, context, changes.userId)
@@ -272,7 +298,7 @@ export async function setWorkerStatus(auth: OfficeAuth, request: FastifyRequest,
 export async function setWorkerRoles(auth: OfficeAuth, request: FastifyRequest, workerId: string, roleIds: readonly string[]) {
   const context = officeContextOf(request)
   const before = await reachableWorker(request, workerId, WORKERS_ROLES)
-  notSelf(context, before)
+  await request.withClient((client) => ownWorker(client, context, before, WORKERS_ROLES))
   requireStepUp(auth, request)
   const tells = can(actorOf(context), WORKERS_CREDENTIALS, before)
   // Minted and hashed before the command, like every told PIN; one that is not needed is thrown away.
@@ -280,6 +306,7 @@ export async function setWorkerRoles(auth: OfficeAuth, request: FastifyRequest, 
   const { result } = await auth.command(context, { name: 'workers.setRoles', input: { roleIds: [...new Set(roleIds)].sort() }, record: { type: 'Worker', id: workerId } }, async ({ tx, now, audit }) => {
     // The first PIN of the same moment waits here, or this waits for it: never a PIN chosen by badge alone under a role that signs.
     await tx.$queryRaw`SELECT 1 FROM "Worker" WHERE "id" = ${workerId}::uuid FOR UPDATE`
+    const own = await ownWorkerInCommand(tx, context, before, WORKERS_ROLES)
     const wanted = await floorRoles(tx, roleIds)
     const live = await tx.workerRole.findMany({ where: { workerId, endedAt: null }, select: { id: true, roleId: true, role: { select: { key: true, permissions: true } } } })
     const ending = live.filter((entry) => !wanted.some((role) => role.id === entry.roleId))
@@ -302,6 +329,7 @@ export async function setWorkerRoles(auth: OfficeAuth, request: FastifyRequest, 
         added: adding.map((role) => role.key).sort(),
         ended: ending.map((entry) => entry.role.key).sort(),
         ...(starts ? { newPin: told ? 'told' : 'none', sessionsEnded: ended.length } : {}),
+        ...own,
       },
     })
     return { worker: workerViewOf(await workerRow(tx, workerId), now), starts }
@@ -335,6 +363,8 @@ export async function issueBadgeInCommand(
   badgeId: string,
   code: string,
   told: ToldPin | null,
+  /** It is one's own badge, given while alone (ownWorkerInCommand). */
+  said: { readonly alone?: true } = {},
 ) {
   const signs = signsOnFloor(await floorRolesOf(tx, worker.id))
   if (signs && !told) throw new ConflictError('The floor role of this worker changed a moment ago: press again.', 'Il ruolo di reparto di questa persona è cambiato poco fa: premi di nuovo.')
@@ -347,14 +377,14 @@ export async function issueBadgeInCommand(
   await tx.worker.updateMany({ where: { id: worker.id }, data: { pinHash: signs ? told!.hash : null, pinMustChange: signs, pinChangedAt: now, failedPinAttempts: 0, pinLockedUntil: null } })
   const hint = badgeHint(code)
   await tx.badge.create({ data: { id: badgeId, siteId: worker.siteId, workerId: worker.id, codeHash: badgeCodeHash(code), hint, issuedAt: now, issuedById: actorId, createdAt: now }, select: { id: true } })
-  audit({ recordType: 'Badge', recordId: badgeId, companyId: worker.companyId, siteId: worker.siteId, after: { workerId: worker.id, hint, revokedBadges: olderIds, sessionsEnded: ended.length, newPin: signs ? 'told' : 'chosen with the badge' } })
+  audit({ recordType: 'Badge', recordId: badgeId, companyId: worker.companyId, siteId: worker.siteId, after: { workerId: worker.id, ...said, hint, revokedBadges: olderIds, sessionsEnded: ended.length, newPin: signs ? 'told' : 'chosen with the badge' } })
   return { id: badgeId, hint, issuedAt: toUtcIso(now), signs }
 }
 
 export async function issueBadge(auth: OfficeAuth, request: FastifyRequest, workerId: string) {
   const context = officeContextOf(request)
   const before = await reachableWorker(request, workerId, WORKERS_CREDENTIALS)
-  notSelf(context, before)
+  await request.withClient((client) => ownWorker(client, context, before, WORKERS_CREDENTIALS))
   if (before.status !== 'ACTIVE') throw new InvalidStateError('An inactive worker gets no badge; reactivate them first.', 'Una persona non attiva non riceve un badge: prima riattivala.')
   requireStepUp(auth, request)
   // Minted before the command: only its hash and hint enter it, never its result or its audit row.
@@ -363,7 +393,8 @@ export async function issueBadge(auth: OfficeAuth, request: FastifyRequest, work
   const told = signsOnFloor(await request.withClient((client) => floorRolesOf(client, workerId))) ? await tellPinOf(auth)({ employeeCode: before.employeeCode }) : null
   const spec = { name: 'workers.issueBadge' as const, idempotencyKey: idempotencyKeyFrom(request), input: null, record: { type: 'Worker' as const, id: workerId } }
   const { result, replayed } = await auth.command(context, spec, async ({ tx, now, audit }) => {
-    return issueBadgeInCommand({ tx, now, audit }, context.actorId, { id: workerId, companyId: before.companyId, siteId: before.siteId }, badgeId, code, told)
+    const own = await ownWorkerInCommand(tx, context, before, WORKERS_CREDENTIALS)
+    return issueBadgeInCommand({ tx, now, audit }, context.actorId, { id: workerId, companyId: before.companyId, siteId: before.siteId }, badgeId, code, told, own)
   })
   const { signs, ...badge } = result
   // A repeat answers from its receipt: the first badge, and no code and no PIN (they were never stored; issue a new badge).
@@ -377,18 +408,19 @@ export async function revokeBadge(auth: OfficeAuth, request: FastifyRequest, bad
   )
   if (!badge) throw new NotFoundError('Badge not found.', 'Badge non trovato.')
   assertReaches(context, WORKERS_CREDENTIALS, badge.worker)
-  notSelf(context, badge.worker)
+  await request.withClient((client) => ownWorker(client, context, badge.worker, WORKERS_CREDENTIALS))
   requireStepUp(auth, request)
   const to = body.status ?? 'REVOKED'
   const { result } = await auth.command(
     context,
     { name: 'workers.revokeBadge', input: { status: to }, record: { type: 'Badge', id: badgeId, transition: { machine: badgeStatus, to } } },
     async ({ tx, now, audit }) => {
+      const own = await ownWorkerInCommand(tx, context, badge.worker, WORKERS_CREDENTIALS)
       // The PIN goes with the badge and every sign-in ends, also one made by name: whoever found the badge may have seen the PIN too.
       const ended = await endSessions(tx, { workerId: badge.workerId }, 'BADGE_REVOKED', now)
       await tx.badge.updateMany({ where: { id: badgeId }, data: { revokedAt: now, revokedById: context.actorId } })
       await tx.worker.updateMany({ where: { id: badge.workerId }, data: { pinHash: null, pinMustChange: false, pinChangedAt: now, failedPinAttempts: 0, pinLockedUntil: null } })
-      audit({ recordType: 'Badge', recordId: badgeId, companyId: badge.worker.companyId, siteId: badge.worker.siteId, before: { status: badge.status }, after: { status: to, sessionsEnded: ended.length } })
+      audit({ recordType: 'Badge', recordId: badgeId, companyId: badge.worker.companyId, siteId: badge.worker.siteId, before: { status: badge.status }, after: { status: to, sessionsEnded: ended.length, ...own } })
       return { id: badgeId, workerId: badge.workerId, status: to, revokedAt: toUtcIso(now) }
     },
   )
@@ -398,18 +430,39 @@ export async function revokeBadge(auth: OfficeAuth, request: FastifyRequest, bad
 export async function resetPin(auth: OfficeAuth, request: FastifyRequest, workerId: string, stopBadge = false) {
   const context = officeContextOf(request)
   const before = await reachableWorker(request, workerId, WORKERS_CREDENTIALS)
-  notSelf(context, before)
+  await request.withClient((client) => ownWorker(client, context, before, WORKERS_CREDENTIALS))
   requireStepUp(auth, request)
   // Minted (and hashed) before the command: only the hash enters it, never its result or its audit row.
   const { pin, hash: pinHash } = await tellPinOf(auth)({ employeeCode: before.employeeCode })
   const spec = { name: 'workers.resetPin' as const, idempotencyKey: idempotencyKeyFrom(request), input: stopBadge ? { stopBadge } : null, record: { type: 'Worker' as const, id: workerId } }
   const { replayed } = await auth.command(context, spec, async ({ tx, now, audit }) => {
+    const own = await ownWorkerInCommand(tx, context, before, WORKERS_CREDENTIALS)
     const ended = await endSessions(tx, { workerId }, 'PIN_RESET', now)
     await tx.worker.updateMany({ where: { id: workerId }, data: { pinHash, pinMustChange: true, pinChangedAt: now, failedPinAttempts: 0, pinLockedUntil: null } })
     const stopped = stopBadge ? await tx.badge.updateMany({ where: { workerId, status: 'ACTIVE' }, data: { status: 'LOST', revokedAt: now, revokedById: context.actorId, version: { increment: 1 } } }) : null
-    audit({ recordType: 'Worker', recordId: workerId, companyId: before.companyId, siteId: before.siteId, after: { pinReset: true, pinMustChange: true, sessionsEnded: ended.length, ...(stopped ? { badgesStopped: stopped.count } : {}) } })
+    audit({ recordType: 'Worker', recordId: workerId, companyId: before.companyId, siteId: before.siteId, after: { pinReset: true, pinMustChange: true, ...own, sessionsEnded: ended.length, ...(stopped ? { badgesStopped: stopped.count } : {}) } })
     return null
   })
   // A repeat answers from its receipt: the first reset stands, its PIN is not shown again (reset again for a new one).
   return { pin: replayed ? null : pin, pinMustChange: true as const }
+}
+
+/**
+ * "The worker of my name on the floor is me": said by an Owner who is alone, with the press that switches it on or later on the same page
+ * (platform/admin/alone). From then on the program knows that who made a garment and who checks it is one person. Only an active worker of the
+ * company with their very name, joined to nobody; nobody else may join them for it (then that person does). A second administrator takes it
+ * apart again where the worker is changed.
+ */
+export async function joinSelfInCommand({ tx, now, audit }: WriteTools, context: OfficeContext, companyId: string, workerIds: readonly string[]): Promise<void> {
+  if (!(await ownerAlone(tx, context, companyId, WORKERS_MANAGE))) throw new ForbiddenError(...LINK_YOURSELF)
+  const me = await tx.user.findUniqueOrThrow({ where: { id: context.actorId }, select: { displayName: true } })
+  for (const workerId of new Set(workerIds)) {
+    await tx.$queryRaw`SELECT 1 FROM "Worker" WHERE "id" = ${workerId}::uuid FOR UPDATE`
+    const worker = await tx.worker.findFirst({ where: { id: workerId, companyId, status: 'ACTIVE', userId: null }, select: { siteId: true, displayName: true } })
+    if (!worker || !sameName(worker.displayName, me.displayName)) throw new ValidationError('Not a worker of your name who is joined to nobody.', [{ path: 'body/workerIds', ...inWords('Expected a worker of your own name.', 'Serve un operatore con il tuo nome.') }], 'Non è un operatore con il tuo nome, libero.')
+    await checkEmployeeAccount(tx, workerId, context.actorId)
+    await tx.worker.updateMany({ where: { id: workerId }, data: { userId: context.actorId, version: { increment: 1 }, updatedAt: now } })
+    audit({ action: 'workers.joinSelf', recordType: 'Worker', recordId: workerId, companyId, siteId: worker.siteId, before: { userId: null }, after: { userId: context.actorId, alone: true } })
+  }
+  await markSaidAlone(tx, companyId, context.actorId)
 }

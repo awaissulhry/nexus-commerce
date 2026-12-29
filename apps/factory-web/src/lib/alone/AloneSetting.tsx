@@ -29,7 +29,7 @@ export function AloneSetting({ companyId, mayChange }: { readonly companyId: str
     setBusy(true)
     setProblem(false)
     try {
-      setState(await setAlone(api, companyId, false))
+      setState(await setAlone(api, companyId, { on: false }))
     } catch {
       setProblem(true)
     } finally {
@@ -42,8 +42,8 @@ export function AloneSetting({ companyId, mayChange }: { readonly companyId: str
       <AloneSettingView
         model={{ on: state.on ? { since: day(state.on.at), by: state.on.by } : null, offSince: state.offAt ? day(state.offAt) : null, others: state.others, busy, problem }}
         onOff={mayChange ? () => void off() : undefined}
-        // Offered only where it would do something, and to the Owner alone.
-        offer={!state.on && state.maySwitchOn && !state.others ? <Alone says="SWITCH" companyId={companyId} onSwitched={() => void read()} /> : null}
+        // Offered only where it would do something, and to the Owner alone: to switch it on, or to say which worker they are.
+        offer={state.maySwitchOn && !state.others && (!state.on || state.workers.length > 0) ? <Alone key={`${state.on !== null}:${state.workers.length}`} says="SWITCH" companyId={companyId} onSwitched={() => void read()} /> : null}
       />
     </WithMessages>
   )

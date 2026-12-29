@@ -9,6 +9,7 @@ import { businessDate } from '@nexus/factory-domain/core/time'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { applySystemRoleChanges, systemRoleChanges } from '../../auth/roles/system-roles'
 import { addRole, addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../auth/sessions/testing/harness'
+import { companyOfOne } from '../../approvals/testing/alone'
 
 /**
  * "While you are the only person who may say yes, you may say yes to your own ask. It stops by itself when a second person can."
@@ -20,6 +21,7 @@ import { addRole, addUser, Browser, enrolTotp, startHarness, stepUp, type Harnes
 
 type Json = Record<string, any>
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH'
+const CHECK = 'quality.inspections.record'
 interface Person {
   readonly id: string
   readonly browser: Browser
@@ -121,7 +123,7 @@ describe('off, as every company stands', () => {
 
   it('says at the ask that a switch would help, to the Owner', async () => {
     expect(await read(boss, task.id)).toMatchObject({ alone: 'SWITCH', approve: { allowed: false } })
-    expect(await as(boss, 'GET', `/org/companies/${A.company}/alone`)).toEqual({ companyId: A.company, on: null, offAt: null, others: false, maySwitchOn: true })
+    expect(await as(boss, 'GET', `/org/companies/${A.company}/alone`)).toMatchObject({ companyId: A.company, on: null, offAt: null, others: false, maySwitchOn: true, workers: [], sure: false, joinsNew: false })
   })
 
   it('is switched on only with a fresh code, and opens nothing before that', async () => {
@@ -254,5 +256,112 @@ describe('who presses it', () => {
     const other = newId()
     const [row] = await h.database.withScope({ audience: 'office', tenantId: other, actorId: boss.id }, (client) => client.$queryRaw<{ yes: boolean }[]>`SELECT "factory_others_may"(${A.tenant}::uuid, ${A.company}::uuid, ${DECIDE}, ${boss.id}::uuid) AS yes`)
     expect(row!.yes).toBe(true)
+  })
+})
+
+describe('the one person who also works on the floor', () => {
+  let world: Awaited<ReturnType<typeof companyOfOne>>
+  let keeper: Person
+  let name: string
+  let worker: Json
+  let inspectorRole: string
+  const url = `/org/companies/${A.company}/alone`
+  const state = (person: Person) => as(person, 'GET', url)
+  const row = async (id: string) => (await admin<{ userId: string | null; version: number }>(`SELECT "userId", version FROM "Worker" WHERE id = $1`, [id]))[0]!
+  const audits = (action: string, id: string) => admin<Json>(`SELECT after, "actorId" FROM "AuditLog" WHERE "tenantId" = $1 AND action = $2 AND "recordId" = $3 ORDER BY at`, [A.tenant, action, id])
+  const make = (person: Person, displayName: string, more: Json = {}, status = 200) => as(person, 'POST', '/auth/floor/workers', { siteId: A.site, displayName, roleIds: [inspectorRole], ...more }, status)
+  const yourself = /This worker is you|link a floor worker to yourself/
+
+  beforeAll(async () => {
+    keeper = await signedIn('keeper2', 'admin')
+    name = (await admin<{ name: string }>(`SELECT "displayName" AS name FROM "User" WHERE id = $1`, [boss.id]))[0]!.name
+    inspectorRole = (await admin<{ id: string }>(`SELECT id FROM "Role" WHERE "tenantId" = $1 AND key = 'floor_inspector'`, [A.tenant]))[0]!.id
+    world = await companyOfOne(admin, { tenantId: A.tenant, companyId: A.company, personId: boss.id })
+    await world.switched(false)
+  }, 60_000)
+
+  it('off: nobody joins a worker to themselves, as before; the two entries count as two people', async () => {
+    await code(boss)
+    expect((await make(boss, name, { userId: boss.id }, 403)).error.message).toMatch(yourself)
+    worker = await make(boss, name)
+    expect((await row(worker.id)).userId).toBeNull()
+    expect(await othersMay(CHECK, boss.id)).toBe(true)
+    expect(await othersMay(CHECK, worker.id)).toBe(true)
+    expect(await state(boss)).toMatchObject({ on: null, workers: [{ id: worker.id, name }], sure: true, joinsNew: false })
+  })
+
+  it('the press that switches it on joins them, with the same fresh code; the history says that it was said alone', async () => {
+    const other = await make(boss, 'Somebody Else')
+    h.clock.advance(6 * 60_000)
+    expect(paths(await as(boss, 'PUT', url, { on: true, workerIds: [worker.id] }, 403))).toEqual(['stepUp'])
+    await code(boss)
+    // A worker of another name is nobody they can be; nothing of the press stands then.
+    expect(paths(await as(boss, 'PUT', url, { on: true, workerIds: [other.id] }, 400))).toEqual(['body/workerIds'])
+    expect(await state(boss)).toMatchObject({ on: null })
+    expect(await as(boss, 'PUT', url, { on: true, workerIds: [worker.id] })).toMatchObject({ on: expect.anything(), workers: [], joinsNew: true })
+    // Pressed again: it stands as it is, and nothing is written.
+    expect(await as(boss, 'PUT', url, { on: true })).toMatchObject({ on: expect.anything(), workers: [] })
+    expect((await row(worker.id)).userId).toBe(boss.id)
+    expect(await audits('workers.joinSelf', worker.id)).toEqual([{ actorId: boss.id, after: { userId: boss.id, alone: true } }])
+    expect(await othersMay(CHECK, boss.id)).toBe(true)
+    await force(`UPDATE "WorkerRole" SET "endedAt" = '2001-01-01T00:00:00Z' WHERE "workerId" = $1`, [other.id])
+    expect(await othersMay(CHECK, boss.id)).toBe(false)
+    expect(await othersMay(CHECK, worker.id)).toBe(false)
+  })
+
+  it('while they are alone: their own badge, PIN and roles, each with a fresh code, each said in the history', async () => {
+    h.clock.advance(6 * 60_000)
+    const badge = `/auth/floor/workers/${worker.id}/badges`
+    expect(paths(await as(boss, 'POST', badge, undefined, 403))).toEqual(['stepUp'])
+    await code(boss)
+    const made = await as(boss, 'POST', badge)
+    expect(made.code).toEqual(expect.any(String))
+    await as(boss, 'POST', `/auth/floor/workers/${worker.id}/pin-reset`, {})
+    await as(boss, 'PUT', `/auth/floor/workers/${worker.id}/roles`, { roleIds: [inspectorRole] })
+    expect((await audits('workers.issueBadge', made.badge.id)).at(-1)!.after).toMatchObject({ alone: true })
+    expect((await audits('workers.resetPin', worker.id)).at(-1)!.after).toMatchObject({ alone: true })
+    expect((await audits('workers.setRoles', worker.id)).at(-1)!.after).toMatchObject({ alone: true })
+    // One person stays one person: nobody takes their own join apart.
+    expect((await as(boss, 'PATCH', `/auth/floor/workers/${worker.id}`, { version: (await row(worker.id)).version, userId: null }, 403)).error.message).toMatch(/This worker is you/)
+    expect((await row(worker.id)).userId).toBe(boss.id)
+    // "I work here too" at another moment: joined from the start.
+    const again = await make(boss, name, { userId: boss.id })
+    expect((await row(again.id)).userId).toBe(boss.id)
+    expect((await audits('workers.create', again.id)).at(-1)!.after).toMatchObject({ alone: true, userId: boss.id })
+    await force(`UPDATE "Worker" SET status = 'INACTIVE', "userId" = NULL WHERE id = $1`, [again.id])
+  })
+
+  it('a second person who may do it ends all of it, in the words of before; they are told once, and may take the join apart', async () => {
+    await world.othersBack()
+    await code(boss)
+    for (const [method, path, body] of [
+      ['POST', `/auth/floor/workers/${worker.id}/badges`, undefined],
+      ['POST', `/auth/floor/workers/${worker.id}/pin-reset`, {}],
+      ['PUT', `/auth/floor/workers/${worker.id}/roles`, { roleIds: [] }],
+    ] as const) {
+      expect((await as(boss, method, path, body, 403)).error.message, path).toMatch(yourself)
+    }
+    expect((await make(boss, name, { userId: boss.id }, 403)).error.message).toMatch(yourself)
+    const lone = await make(boss, name)
+    expect((await as(boss, 'PUT', url, { on: true, workerIds: [lone.id] }, 403)).error.message).toMatch(yourself)
+    // Only the Owner is asked who they are.
+    expect(await state(keeper)).toMatchObject({ workers: [], sure: false, maySwitchOn: false })
+    // The history has a view of what was said alone; who said it is no second person, the second one answers their Today by looking.
+    const list = await as(keeper, 'GET', '/audit?view=alone&limit=200')
+    expect(list.entries.length).toBeGreaterThan(4)
+    expect(list.entries.every((entry: Json) => entry.after.alone === true)).toBe(true)
+    const looked = (person: Person) => as(person, 'POST', `${url}/looked`, {})
+    const today = async (person: Person) => (await as(person, 'GET', '/home/today?limit=200')).items.filter((item: Json) => item.kind === 'SAID_ALONE').map((item: Json) => item.record.id)
+    expect(await today(boss)).toEqual([])
+    expect(await today(keeper)).toEqual([A.company])
+    expect(await looked(boss)).toEqual({ looked: false })
+    expect(await looked(keeper)).toEqual({ looked: true })
+    expect(await looked(keeper)).toEqual({ looked: false })
+    expect(await today(keeper)).toEqual([])
+    await code(keeper)
+    await as(keeper, 'PATCH', `/auth/floor/workers/${worker.id}`, { version: (await row(worker.id)).version, userId: null })
+    expect((await row(worker.id)).userId).toBeNull()
+    // Two workers of one name: nobody can tell, so nothing is ticked.
+    expect(await state(boss)).toMatchObject({ sure: false, workers: [expect.anything(), expect.anything()] })
   })
 })

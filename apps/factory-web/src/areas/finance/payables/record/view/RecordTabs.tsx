@@ -423,6 +423,7 @@ export function ApprovalTab({ invoice, model, actions, depth }: TabProps) {
               ))}
             </ul>
           )}
+          {depth?.alone}
           {invoice.dispute && (
             <Banner tone="warning" title={t('approval.disputed', { date: formatDate(invoice.dispute.at, { locale }) })}>
               {invoice.dispute.reason}
@@ -465,7 +466,6 @@ export function ApprovalTab({ invoice, model, actions, depth }: TabProps) {
           </div>
         </Card>
         {/* B-W2b-425: dual approval above the amount (rec:Supplier invoice › Approval › approve#1). */}
-        {depth?.alone}
         {depth?.dual}
       </div>
     </div>

@@ -1,4 +1,4 @@
--- One person alone, at the work itself (202701030602_alone_yes_guards says when a person is alone): who made garments that do NOT protect may
+-- One person alone, at the work itself (202701050602_alone_yes_guards says when a person is alone): who made garments that do NOT protect may
 -- also judge them, release them, let their hold go and sign for their cut, while it is switched on for the company and nobody else could.
 --
 --   protective clothing   stays walled, switch or not: a garment that protects its rider, and one about which nobody said it yet, is judged and
@@ -713,3 +713,12 @@ BEGIN
 END
 $$;
 
+-- ---- the mark (202701050602_alone_yes_guards factory_alone_said_mark) ----
+CREATE TRIGGER "Inspection_said_alone_insert" AFTER INSERT ON "Inspection" FOR EACH ROW WHEN (NEW."saidAlone") EXECUTE FUNCTION "factory_alone_said_mark"('inspectorUserId', 'inspectorWorkerId');
+CREATE TRIGGER "Inspection_said_alone_update" AFTER UPDATE ON "Inspection" FOR EACH ROW WHEN (NEW."saidAlone" AND NOT (OLD."saidAlone")) EXECUTE FUNCTION "factory_alone_said_mark"('inspectorUserId', 'inspectorWorkerId');
+CREATE TRIGGER "QualityRelease_said_alone_insert" AFTER INSERT ON "QualityRelease" FOR EACH ROW WHEN (NEW."saidAlone") EXECUTE FUNCTION "factory_alone_said_mark"('releasedById', 'releasedByWorkerId');
+CREATE TRIGGER "QualityRelease_said_alone_update" AFTER UPDATE ON "QualityRelease" FOR EACH ROW WHEN (NEW."saidAlone" AND NOT (OLD."saidAlone")) EXECUTE FUNCTION "factory_alone_said_mark"('releasedById', 'releasedByWorkerId');
+CREATE TRIGGER "QualityHold_said_alone_insert" AFTER INSERT ON "QualityHold" FOR EACH ROW WHEN (NEW."saidAlone") EXECUTE FUNCTION "factory_alone_said_mark"('releasedById', 'releasedByWorkerId');
+CREATE TRIGGER "QualityHold_said_alone_update" AFTER UPDATE ON "QualityHold" FOR EACH ROW WHEN (NEW."saidAlone" AND NOT (OLD."saidAlone")) EXECUTE FUNCTION "factory_alone_said_mark"('releasedById', 'releasedByWorkerId');
+CREATE TRIGGER "InProcessCheck_said_alone_insert" AFTER INSERT ON "InProcessCheck" FOR EACH ROW WHEN (NEW."saidAlone") EXECUTE FUNCTION "factory_alone_said_mark"('inspectorUserId', 'inspectorWorkerId');
+CREATE TRIGGER "InProcessCheck_said_alone_update" AFTER UPDATE ON "InProcessCheck" FOR EACH ROW WHEN (NEW."saidAlone" AND NOT (OLD."saidAlone")) EXECUTE FUNCTION "factory_alone_said_mark"('inspectorUserId', 'inspectorWorkerId');

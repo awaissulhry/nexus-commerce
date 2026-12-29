@@ -283,6 +283,8 @@ export interface WorkerDraft {
   employeeCode: string
   siteId: string
   roleIds: string[]
+  /** "I work here too": the person of the office who fills this in. */
+  self?: boolean
 }
 
 // ── W1-BGF (the W1 browser stages' repair): what the admin typed survives the site list arriving ──

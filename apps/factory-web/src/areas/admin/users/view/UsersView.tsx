@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { PauseCircle, PlayCircle, Plus, Trash2, UserX, Users } from 'lucide-react'
+import { Check, PauseCircle, PlayCircle, Plus, Trash2, UserX, Users } from 'lucide-react'
 import { Banner, Field, MetricStrip, SummaryTable } from '@nexus/ui/components'
 import { Button, CheckboxCard, Input, SegmentedControl, Select, Tag } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
@@ -778,13 +778,14 @@ function AddWorkerModal({ model, open, onClose, actions }: { model: UsersViewMod
         {model.dialogProblem && <Banner tone="danger" title={t(model.dialogProblem)} />}
         <Banner tone="info" title={t('users.worker.minimal')} />
         <Field label={t('users.worker.name')} required error={shown('displayName')}>
-          <Input autoFocus value={draft.displayName} onChange={(event) => setDraft({ ...draft, displayName: event.target.value })} />
+          <Input autoFocus value={draft.displayName} onChange={(event) => setDraft({ ...draft, displayName: event.target.value, self: false })} />
         </Field>
         {/* The person of the office who also works on the floor: their own name, one press. */}
-        {draft.displayName === '' && mayBeMe(model) ? (
+        {/* It keeps its place while a name is typed: nothing below it jumps. Pressed again, the name is empty again. */}
+        {mayBeMe(model) ? (
           <span>
-            <Button size="sm" onClick={() => setDraft({ ...draft, displayName: model.meName! })}>
-              {t('users.worker.me', { name: model.meName! })}
+            <Button size="sm" aria-pressed={draft.self === true} onClick={() => setDraft({ ...draft, displayName: draft.self ? '' : model.meName!, self: !draft.self })}>
+              {draft.self ? <Check size={14} aria-hidden /> : null} {t('users.worker.me', { name: model.meName! })}
             </Button>
           </span>
         ) : null}

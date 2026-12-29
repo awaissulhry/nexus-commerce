@@ -1204,6 +1204,7 @@ describe('who made the garments, alone in the company', () => {
     await saidToProtect(admin, A.style, false)
     expect(await pressOffice(maker, BASKETS.alone[0]!)).toMatchObject({ waits: [], released: true })
     expect(await said(BASKETS.alone[0]!)).toEqual({ check: true, release: true })
+    expect(await world.lastSaidBy()).toBe(maker.id)
     // A small fault asks a second name for the release: there is none, and its words stay on the record.
     const note = 'One zip was stiff; waxed, it runs well now.'
     expect(await pressOffice(maker, BASKETS.alone[1]!, { points: POINTS.filter((code) => code !== 'ZIPS'), faults: [{ code: 'ZIPS', note }] })).toMatchObject({ released: true })

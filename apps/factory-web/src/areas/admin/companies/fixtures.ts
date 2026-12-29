@@ -154,6 +154,7 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'record-defaults', label: 'Company: Defaults', model: record({ tab: 'defaults' }) },
     { id: 'record-alone', label: 'Company: a person who is alone may switch it on', model: onAlone({}) },
     { id: 'record-alone-on', label: 'Company: switched on; a second person is there now', model: onAlone({ on: { since: '29 Dec 2026', by: 'Lucia Prova' }, others: true }) },
+    { id: 'record-alone-me', label: 'Company: switched on; which worker the Owner is', model: onAlone({ on: { since: '29 Dec 2026', by: 'Lucia Prova' } }) },
     {
       id: 'record-calendars',
       label: 'Company: Calendars — working days and holidays (2027)',

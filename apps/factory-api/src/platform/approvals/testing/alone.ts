@@ -26,15 +26,23 @@ export async function companyOfOne(admin: Admin, who: { readonly tenantId: strin
     await past(`UPDATE "WorkerRole" SET "endedAt" = NULL WHERE "tenantId" = '${who.tenantId}' AND "endedAt" = '${mark}'`)
   }
   const switched = (on: boolean) => past(`UPDATE "Company" SET "aloneYesAt" = ${on ? 'now()' : 'NULL'}, "aloneYesById" = ${on ? `'${who.personId}'` : 'NULL'} WHERE "id" = '${who.companyId}'`)
+  const forget = `UPDATE "Company" SET "aloneSaidAt" = NULL, "aloneSaidById" = NULL, "aloneLookedAt" = NULL, "aloneLookedById" = NULL WHERE "id" = '${who.companyId}'`
   await others()
   return {
     switched,
     /** Everybody else is there again, with the rights they had. */
     othersBack: back,
     othersGone: others,
+    /** Who said the last yes alone, as a second person's Today will name them; asked once: it is forgotten with the answer. */
+    async lastSaidBy() {
+      const [row] = (await admin(`SELECT "aloneSaidById" AS who FROM "Company" WHERE "id" = '${who.companyId}'`)) as [{ who: string | null }]
+      await past(forget)
+      return row.who
+    },
     async back() {
       await back()
       await switched(false)
+      await past(forget)
     },
   }
 }

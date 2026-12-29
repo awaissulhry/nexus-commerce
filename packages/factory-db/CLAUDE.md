@@ -901,7 +901,10 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    an office role or a floor role, whatever their site or customers; an office user and the worker linked to them are one person —,
    `factory_alone_may` (switched on, and no others), `factory_order_protects` (the garment protects, or nobody said it does not) and
    `factory_alone_made` (`factory_alone_may` for an order that does NOT protect). The API asks the same functions (platform/approvals/alone.ts,
-   quality/final/alone.ts): never write the question a second time. They redefine the guards of ApprovalTask, SupplierInvoice, PaymentProposal,
+   quality/final/alone.ts): never write the question a second time. A login and its worker are ONE person only when joined (`Worker.userId`):
+  `factory_same_name` and `factory_others_if_joined` only say what a page may OFFER, never what is allowed. `factory_alone_said` (called by
+  the `*_said_alone_*` triggers and by commands without such a row) sets `Company.aloneSaidAt/ById`, `aloneLookedAt/ById` says that a second
+  person looked. They redefine the guards of ApprovalTask, SupplierInvoice, PaymentProposal,
    Inspection, QualityRelease, QualityHold, InProcessCheck and the cut's rules: the flag is looked at when the yes is given, and stands later.
    Protective clothing keeps its four eyes with the switch on; so does a second person promised to a customer,
    `…_document_looks_guards` (how the papers look, 2026-12-22, after its generated `…_designer_packages_looks_help_schema`: DocumentLook — a version

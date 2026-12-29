@@ -492,6 +492,7 @@ describe('one person alone at the table', () => {
       await world.othersGone()
       const answer = await ok('cutter', 'POST', anywayUrl(), self(), 201, body.clientEventId)
       expect(await entryOf(answer.cut.id)).toMatchObject({ overrides: ['GRADE'], overrideLeadWorkerId: operator, workerId: operator })
+      expect(await world.lastSaidBy()).toBe(operator)
     } finally {
       await world.back()
     }

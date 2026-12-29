@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALONE_KINDS, ALONE_WORDS, mayAlone, mayBeAlone, wantsSwitch } from './alone'
+import { ALONE_KINDS, ALONE_WORDS, mayAlone, mayBeAlone, sameName } from './alone'
 import { APPROVAL_TASK_KINDS, isOwnRequest } from './rules'
 
 describe('one person alone', () => {
@@ -10,9 +10,9 @@ describe('one person alone', () => {
     expect(mayAlone({ on: false, others: true })).toBe(false)
   })
 
-  it('is shown the switch only while they are alone and it is off', () => {
-    expect(wantsSwitch({ on: false, others: false })).toBe(true)
-    for (const facts of [{ on: true, others: false }, { on: false, others: true }, { on: true, others: true }]) expect(wantsSwitch(facts)).toBe(false)
+  it('knows two entries of one name as people write them', () => {
+    expect(sameName('Ada Sola', ' ada  SOLA ')).toBe(true)
+    expect(sameName('Ada Sola', 'Ada Solari')).toBe(false)
   })
 
   it('leaves the rule of the house as it is, and never opens what two people were promised for', () => {

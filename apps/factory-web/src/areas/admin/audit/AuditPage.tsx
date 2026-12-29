@@ -12,6 +12,7 @@ import { AuditView } from './view/AuditView'
 import { AUDIT_READS_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { useWhoLooked } from './reads/use-who-looked'
 import { entryCountry, readAudit } from './search/api'
+import { lookedAlone } from '../../../lib/alone/api'
 
 /** Rows a page reads (Owner L3: 50). */
 export const AUDIT_PAGE_SIZE = 50
@@ -60,6 +61,7 @@ export function AuditPage() {
     [pathname, router],
   )
 
+  const companyId = session.company?.id ?? null
   const load = useCallback(async () => {
     if (!canRead) return
     const mine = ++seq.current
@@ -72,6 +74,8 @@ export function AuditPage() {
       setEntries(loaded(page.entries))
       setNextBefore(page.nextBefore)
       setAsOf(now.toISOString())
+      // Today's line to a second person is answered: they opened what was said yes to alone (who said it changes nothing by looking).
+      if (filtersOf(filterKey).view === 'alone' && companyId) void lookedAlone(api, companyId).catch(() => undefined)
     } catch (error) {
       if (mine === seq.current) setEntries(failed(problemKey(error)))
     }
@@ -81,7 +85,7 @@ export function AuditPage() {
       (page) => mine === seq.current && setCounts(page.counts),
       () => mine === seq.current && setCounts(null),
     )
-  }, [api, canRead, filterKey])
+  }, [api, canRead, companyId, filterKey])
 
   useEffect(() => {
     void load()
