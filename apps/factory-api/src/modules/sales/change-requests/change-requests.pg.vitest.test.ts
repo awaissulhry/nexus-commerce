@@ -342,7 +342,7 @@ describe('a cancel asked, withdrawn, refused (SAL-078)', { timeout: SLOW_TEST_TI
     const so3 = await orderOf('SEED-SO-0003')
     const asked = await browsers.buyer.post(`/portal/sales-orders/${so3.id}/change-requests`, { kind: 'CANCEL', reasonCode: 'OTHER' })
     expect(asked.status).toBe(400)
-    expect(asked.body.error.issues[0]).toEqual({ path: 'body/note', message: 'Say why in a few words.' })
+    expect(asked.body.error.issues[0]).toEqual({ path: 'body/note', message: 'Say why in a few words.', words: { en: 'Say why in a few words.', it: 'Scrivete perché, in poche parole.' } })
     const made = await browsers.buyer.post(`/portal/sales-orders/${so3.id}/change-requests`, { kind: 'CANCEL', reasonCode: 'OTHER', note: 'The event was called off.' })
     expect(made.status, JSON.stringify(made.body)).toBe(201)
     expect(made.body.request).toMatchObject({ kind: 'CANCEL', wholeOrder: true, reasonCode: 'OTHER', cells: [] })
@@ -626,7 +626,7 @@ describe('B-PR-25: the asks its limits open, the impact before Send, kept at Sen
     // The Production role asks too (every kind its limits open): a pause says why; it withdraws its pause while it waits.
     const noWhy = await post(production, `/portal/sales-orders/${so3.id}/change-requests`, { kind: 'HOLD' })
     expect(noWhy.status, JSON.stringify(noWhy.body)).toBe(400)
-    expect(noWhy.body.error.issues).toEqual([{ path: 'body/note', message: 'Say why you want to pause, in a few words.' }])
+    expect(noWhy.body.error.issues).toEqual([{ path: 'body/note', message: 'Say why you want to pause, in a few words.', words: { en: 'Say why you want to pause, in a few words.', it: 'Scrivete perché volete una pausa, in poche parole.' } }])
     const pause = await post(production, `/portal/sales-orders/${so3.id}/change-requests`, { kind: 'HOLD', note: 'Our store opening moved.' })
     expect(pause.status, JSON.stringify(pause.body)).toBe(201)
     expect(pause.body.request).toMatchObject({ kind: 'HOLD', status: 'OPEN', note: 'Our store opening moved.', requestedDate: null, mine: true })
@@ -637,7 +637,7 @@ describe('B-PR-25: the asks its limits open, the impact before Send, kept at Sen
     expect((await post(browsers.buyer, `/portal/sales-orders/${so3.id}/change-requests/impact`, { kind: 'HOLD', note: 'x', requestedDate: needBy })).body.error.issues[0].path).toBe('body/requestedDate')
     const foreign = await post(browsers.buyer, `/portal/sales-orders/${so3.id}/change-requests/impact`, { kind: 'SAMPLE_ROUND', lineId: newId(), sampleKind: 'BRAND' })
     expect(foreign.status).toBe(400)
-    expect(foreign.body.error.issues).toEqual([{ path: 'body/lineId', message: 'Pick the line of this order the sample is of.' }])
+    expect(foreign.body.error.issues).toEqual([{ path: 'body/lineId', message: 'Pick the line of this order the sample is of.', words: { en: 'Pick the line of this order the sample is of.', it: 'Scegliete la riga dell’ordine per cui serve il campione.' } }])
   })
 
   it('wall (PW-P06): another customer reads neither the rules, the impact nor the asks of the order (404), and asks nothing on it', async () => {
@@ -773,7 +773,7 @@ describe('B-SA-042: Accept runs the change at once; the gap goes to the work ord
     const record = await officeRecord(office(), world.request, h.clock.now())
     expect(record.preview).toMatchObject({ problems: [], workOrders: { extra: [{ workOrderSizeId: world.cell, salesOrderLineId: world.line, size: '52', count: 1, words: { en: 'Extra pieces: 1 52 already in the works', it: 'Pezzi in più: 1 52 già in lavorazione' } }], needsOutcome: true, words: { en: 'Choose what happens to the 1 extra piece', it: 'Scegli cosa fare del 1 pezzo in più' } } })
     const held = await thrown(acceptRequest(office(), world.request, { version: 1 }, undefined, h.clock))
-    expect(held.issues).toEqual([{ path: 'refusal/EXTRA_OUTCOME', message: 'Choose what happens to the 1 extra piece' }])
+    expect(held.issues).toEqual([{ path: 'refusal/EXTRA_OUTCOME', message: 'Choose what happens to the 1 extra piece', words: { en: 'Choose what happens to the 1 extra piece', it: 'Scegli cosa fare del 1 pezzo in più' } }])
     expect(await size52(world.line)).toBe(4)
     expect((await one('SELECT status::text AS status FROM "OrderChangeRequest" WHERE id = $1', [world.request])).status).toBe('OPEN')
     expect(await changesOf(world.order)).toEqual([])
@@ -894,11 +894,11 @@ describe('B-SA-046: a design change of some lines, asked from the portal while t
     // Words are required; a line of another order and a file of another customer read as unknown ones.
     expect((await designAsk(design.order, { note: ' ', lineIds: [design.line10] })).body.error.issues[0].path).toBe('body/note')
     const otherLine = await designAsk(design.order, { note: 'Move the logo.', lineIds: [newId()] })
-    expect(otherLine.body.error.issues).toEqual([{ path: 'body/lineIds/0', message: 'Not a line of this order.' }])
+    expect(otherLine.body.error.issues).toEqual([{ path: 'body/lineIds/0', message: 'Not a line of this order.', words: { en: 'Not a line of this order.', it: 'Questa riga non è di questo ordine.' } }])
     const beta = await designAsk(design.order, { note: 'Move the logo.', lineIds: [design.line10], fileIds: [design.betaFile] })
     const unknown = await designAsk(design.order, { note: 'Move the logo.', lineIds: [design.line10], fileIds: [newId()] })
     expect(beta.status).toBe(404)
-    expect(beta.body.error.issues).toEqual([{ path: 'body/fileIds/0', message: 'File not found.' }])
+    expect(beta.body.error.issues).toEqual([{ path: 'body/fileIds/0', message: 'File not found.', words: { en: 'File not found.', it: 'Il file non si trova.' } }])
     expect(beta.body.error.issues).toEqual(unknown.body.error.issues)
     // Only a design change sends files.
     expect((await browsers.buyer.post(`/portal/sales-orders/${design.order}/change-requests`, { kind: 'CANCEL', reasonCode: 'LEAD_TIME', fileIds: [design.file] })).body.error.issues[0].path).toBe('body/fileIds')

@@ -10,6 +10,7 @@
  *   POST /:id/check · /check/undo   "Done" at the station: goods, stock, money, note in one
  *   POST /:id/pay-question · /pay · /paid                 money (orders.refund)
  *   GET  /:id/compare · POST /:id/compare/close|again     did the channel pay? (close and again: orders.refund)
+ *   GET  /:id/label-price           what the label costs at the carrier now: the press that buys it names this price
  *   GET  /:id/approve · POST /:id/approve · /decline · /decision/undo · /steps/:stepId/done
  *   GET  /:id/swap?itemId=&toProductId=&leaves= · POST /:id/swap · /swap/go-on · /swap/stop
  *   POST /:id/posted · /here · /close · /reopen · /reason · /order · /notes · /claim · DELETE /:id/notes/:noteId · POST …/restore
@@ -33,7 +34,7 @@ import { BULK_ACTS, BULK_MAX, bulkQuestion, linesOf, markHere, runBulk, type Bul
 import { checkReturn, stationView, undoCheck } from '../services/returns/desk/check.js'
 import { answerClaim, claimDetail, claimsView, findClaims, makeClaim, undoClaim } from '../services/returns/desk/claims.js'
 import { closeAsPaid, compareView, payAgain } from '../services/returns/desk/compare.js'
-import { addNote, approve, approveQuestion, closeReturn, decline, dropNote, markPosted, reopenReturn, sayDone, setReason, undoDecision, type Answer } from '../services/returns/desk/decide.js'
+import { addNote, approve, approveQuestion, closeReturn, decline, dropNote, labelPriceOf, markPosted, reopenReturn, sayDone, setReason, undoDecision, type Answer } from '../services/returns/desk/decide.js'
 import { findByCode, matchOrder, ordersFor, parcelWithoutPaper, returnFromOrder } from '../services/returns/desk/find.js'
 import { payQuestion, payReturn, paidOutside } from '../services/returns/desk/pay.js'
 import { allReturns, exportReturns, returnsToDo, returnTabs } from '../services/returns/desk/read.js'
@@ -126,6 +127,7 @@ const returnsDeskRoutes: FastifyPluginAsync = async (app) => {
 
   // ── Yes, no, another size ─────────────────────────────────────────
   app.get(`${D}/:id/approve`, async (request, reply) => reading(reply, 'this return', async () => approveQuestion(idOf(request), await viewerOf(request))))
+  app.get(`${D}/:id/label-price`, async (request, reply) => reading(reply, 'the price', async () => labelPriceOf(idOf(request), await viewerOf(request))))
   app.post(`${D}/:id/approve`, { preHandler: keyed }, async (request, reply) => writing(reply, 'the yes', async () => approve(idOf(request), bodyOf(request), who(request))))
   app.post(`${D}/:id/decline`, { preHandler: keyed }, async (request, reply) => writing(reply, 'the no', async () => decline(idOf(request), bodyOf(request), who(request))))
   app.post(`${D}/:id/decision/undo`, async (request, reply) => writing(reply, 'the undo', async () => undoDecision(idOf(request), (bodyOf(request).stepId as string | undefined) ?? null, who(request))))
@@ -159,7 +161,7 @@ const returnsDeskRoutes: FastifyPluginAsync = async (app) => {
   app.get(`${D}/rules`, async (request, reply) => reading(reply, 'the rules', async () => rulesView(await viewerOf(request))))
   app.get(`${D}/rules/texts/:kind`, async (request, reply) => reading(reply, 'this text', async () => ruleText((request.params as { kind: string }).kind)))
   app.post(`${D}/rules/try`, async (request, reply) => writing(reply, 'to try the rules', async () => { const out = await tryRules(bodyOf(request)); return 'lines' in out ? { ok: true, body: { ...out } } : out }))
-  app.put(`${D}/rules/cell`, async (request, reply) => writing(reply, 'the rule', async () => saveCell(bodyOf(request), who(request))))
+  app.put(`${D}/rules/cell`, async (request, reply) => writing(reply, 'the rule', async () => saveCell(bodyOf(request), who(request), await viewerOf(request))))
   app.put(`${D}/rules/grades`, async (request, reply) => writing(reply, 'the grade', async () => saveGrade(bodyOf(request), who(request))))
   app.put(`${D}/rules/words`, async (request, reply) => writing(reply, 'the word', async () => saveWord(bodyOf(request), who(request))))
   app.put(`${D}/rules/addresses`, async (request, reply) => writing(reply, 'the address', async () => saveAddress(bodyOf(request), who(request))))

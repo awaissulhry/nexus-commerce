@@ -9,7 +9,9 @@ import {
   cooldownWords,
   dedupeKeyOf,
   isForMe,
+  type HeldRole,
   isRecipient,
+  standsIn,
   placeCovers,
   planEvaluation,
   phraseText,
@@ -55,7 +57,8 @@ describe('the kinds of rule', () => {
     // B-W2b-GB02 (G146): + STAMP_DUTY_DUE (a stamp duty quarter near its due day).
     // B-TH-012: + REQUEST_NUMBERING_MISSING (a company that receives requests with no request numbering).
     // B-TH-071: + PROJECT_STALE (an open project past its target date and quiet for 14 days, to its lead).
-    expect(RULE_KINDS).toHaveLength(18)
+    // + JOB_FAILING (work that runs by itself has stopped, to the Owner).
+    expect(RULE_KINDS).toHaveLength(19)
     expect(kindsOf('DATE')).toEqual(['CERTIFICATE_EXPIRING', 'INVOICE_DEADLINE'])
     for (const kind of RULE_KINDS) {
       const read = readThreshold(kind, KINDS[kind].builtIn.threshold)
@@ -161,6 +164,16 @@ describe('whom an alert is for, and what people do', () => {
     expect(roleReaches(held({ allCompanies: true, companyIds: [] }), scope)).toBe(true)
     expect(isRecipient([held()], ROLE, scope)).toBe(true)
     expect(isRecipient([held()], null, scope)).toBe(false)
+    // An Owner stands in for a role nobody holds, place by place: not where a holder reaches, and never for a rule that tells nobody.
+    const standIn = (unless: HeldRole[]): HeldRole => ({ ...held({ allCompanies: true, companyIds: [] }), unless })
+    for (const [holders, told] of [[[], true], [[held()], false], [[held({ companyIds: [B] })], true], [[held({ companyIds: [B] }), held()], false]] as const) {
+      expect(isRecipient([standIn([...holders])], ROLE, scope)).toBe(told)
+      expect(standsIn([standIn([...holders])], ROLE, scope)).toBe(told)
+    }
+    expect(isRecipient([standIn([])], null, scope)).toBe(false)
+    // Who holds the role themselves does not stand in for it.
+    expect(standsIn([held(), standIn([])], ROLE, scope)).toBe(false)
+    expect(standsIn([held()], ROLE, scope)).toBe(false)
     const open = { state: 'OPEN', snoozedUntil: null, assignedToId: null }
     expect(isForMe(open, ME, true, NOW)).toBe(true)
     expect(isForMe(open, ME, false, NOW)).toBe(false)
@@ -210,6 +223,8 @@ describe('words', () => {
     expect(oneDay('nei prossimi {days} giorni', 1)).toBe('nei prossimi {days} giorni')
     expect(oneDay('{days} days late', 2)).toBe('{days} days late')
     // B-W2b-24: a connection failing, and one that never worked.
+    expect(phraseText(alertPhrase('JOB_FAILING', 'Nexus', { topic: 'MAIL' }), 'Nexus')).toBe('Mails and reminders that go by themselves: something was not done, or not all of it. The list of jobs says what and since when.')
+    expect(phraseText(alertPhrase('JOB_FAILING', 'Nexus', { topic: 'no such' }), 'Nexus', 'it')).toMatch(/^La manutenzione notturna/)
     expect(phraseText(alertPhrase('INTEGRATION_FAILING', 'SES main', { hours: 3 }), 'SES main')).toBe('Connection SES main has not worked for 3 hours: its last call failed.')
     // B-W2b-GB02 (G146): a stamp duty quarter near its due day, and past it.
     expect(phraseText(alertPhrase('STAMP_DUTY_DUE', 'Q3 2026', { dueOn: '2026-11-30', daysLeft: 6, f24Code: '2523' }), 'Q3 2026')).toBe('The stamp duty of Q3 2026 is due by 2026-11-30 (6 days left): pay it by F24 (tax code 2523) and record the payment.')
@@ -231,6 +246,8 @@ describe('words', () => {
   it('a Today row: the alert phrase, why it is mine, its severity', () => {
     expect(alertRowPhrase('HOLD_TOO_LONG', 'HD-1', { hours: 30, threshold: 24 })).toMatchObject({ key: 'alerts.HOLD_TOO_LONG', text: 'HD-1 has been on hold for 30 hours (the rule says 24 h).' })
     expect(alertWhyPhrase(true, 'Hold').text).toBe(RULE_ALERT_WHY['why.RULE_ALERT.assigned'])
+    expect(alertWhyPhrase(false, 'Hold longer than 24 hours', 'Finance')).toEqual({ key: 'why.RULE_ALERT.standIn', params: { forRole: 'Finance' }, text: 'For Finance: nobody has this role yet.' })
+    expect(alertWhyPhrase(true, 'Hold', 'Finance').key).toBe('why.RULE_ALERT.assigned')
     expect(alertWhyPhrase(false, 'Hold longer than 24 hours')).toMatchObject({ key: 'why.RULE_ALERT.recipient', params: { rule: 'Hold longer than 24 hours' }, text: 'The rule "Hold longer than 24 hours" tells you.' })
     expect(TODAY_SEVERITY).toEqual({ CRITICAL: 'HIGH', WARNING: 'MEDIUM', INFO: 'LOW' })
   })

@@ -98,7 +98,7 @@ export const forYouCallOf = (call: Pick<CallRow, 'id' | 'typeCode' | 'status' | 
 export async function basketHome(caller: CommandCaller): Promise<HomeView> {
   const context: FloorContext = floorOf(caller)
   const actor = actorOf(context)
-  if (!holds(actor, PRODUCTION_SCAN)) throw new ForbiddenError('The baskets are read on a floor device signed in to scan.')
+  if (!holds(actor, PRODUCTION_SCAN)) throw new ForbiddenError('The baskets are read on a floor device signed in to scan.', 'I cesti si leggono da un dispositivo di reparto, dopo l’accesso.')
   const lead = holds(actor, 'floor.lead')
   const leads = await leadsOf(caller, context)
   const checksReader = holds(actor, QUALITY_INSPECTIONS_VIEW)

@@ -164,7 +164,10 @@
     "sendStop": "Invia e fermalo",
     "heldTitle": "Prima di’ che cosa non va.",
     "heldCode": "Per fermarlo, dai il suo codice.",
-    "heldQuantity": "Scrivi un numero intero."
+    "heldQuantity": "Scrivi un numero intero.",
+    "plant": "In quale stabilimento?",
+    "plantPick": "Scegli lo stabilimento",
+    "heldPlant": "Scegli lo stabilimento: il problema va alla sua gente."
   },
   "said": {
     "WAITS_FOR_YES": "La tua risposta è scritta. Aspetta una seconda persona.",

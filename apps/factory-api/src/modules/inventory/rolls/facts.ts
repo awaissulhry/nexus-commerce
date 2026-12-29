@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, NotFoundError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -37,8 +37,8 @@ export class RollRefusedError extends ConflictError {
   override name = 'RollRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: RollRefusal) {
-    super(refusal.message)
-    this.issues = [{ path: `refusal/${refusal.code}`, message: refusal.message }]
+    super(refusal.message, saidOf(refusal).words?.it)
+    this.issues = [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }]
   }
 }
 
@@ -46,8 +46,8 @@ export class ProtectorRefusedError extends ConflictError {
   override name = 'ProtectorRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: ProtectorRefusal) {
-    super(refusal.message)
-    this.issues = [{ path: `refusal/${refusal.code}`, message: refusal.message }]
+    super(refusal.message, saidOf(refusal).words?.it)
+    this.issues = [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }]
   }
 }
 

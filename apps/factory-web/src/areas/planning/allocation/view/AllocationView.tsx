@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useRef, useEffect, useMemo, useState } from 'react'
 import { ExternalLink, MoreHorizontal, Network, Truck } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, Menu } from '@nexus/ui/components'
 import { Button, Select, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
@@ -229,7 +229,13 @@ function CardDialog({ dialog, model, actions, words, depth, data, onClose }: { d
   const others = data?.lanes.filter((lane) => laneKeyOf(lane) !== here) ?? []
   const [lane, setLane] = useState<string>(others[0] ? laneKeyOf(others[0]) : NOT_ALLOCATED)
   const [pieces, setPieces] = useState<number>(card?.pieces ?? 1)
-  useEffect(() => setPieces(card?.pieces ?? 1), [card?.pieces])
+  // Read again with other pieces: the number follows only while nobody typed another one.
+  const all = useRef(card?.pieces ?? 1)
+  useEffect(() => {
+    const now = card?.pieces ?? 1
+    setPieces((typed) => (typed === all.current ? now : typed))
+    all.current = now
+  }, [card?.pieces])
   if (!card) {
     return (
       <Modal open onClose={onClose} size="md" title={t('card.gone')} footer={<Button size="sm" onClick={onClose}>{t('dialog.close')}</Button>}>

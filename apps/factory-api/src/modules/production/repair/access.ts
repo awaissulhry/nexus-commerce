@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import type { DowngradeRefusal, RepairRefusal } from '@nexus/factory-domain/production/repair/rules'
 import type { CommandCaller } from '../../../core/command'
@@ -49,8 +49,8 @@ export class RepairRefusedError extends ConflictError {
   override name = 'RepairRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: RepairRefusal | DowngradeRefusal) {
-    super(refusal.message)
-    this.issues = [{ path: `refusal/${refusal.code}`, message: refusal.message }, ...(refusal.fix ? [{ path: 'fix', message: refusal.fix }] : [])]
+    super(refusal.message, saidOf(refusal).words?.it)
+    this.issues = [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }, ...(refusal.fix ? [{ path: 'fix', message: refusal.fix }] : [])]
   }
 }
 

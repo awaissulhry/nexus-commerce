@@ -1,7 +1,8 @@
 /**
  * Messages, every 2 minutes, per business: writes down what became of the automatic messages, plans the ones of new orders,
- * and makes the DRAFTS that are due (services/messages/automation). Nothing here sends: a person presses Send. Starts only
- * with NEXUS_ENABLE_MESSAGE_AUTOMATION=1, and then does something only in a business whose page is on and not paused.
+ * and makes the ones that are due (services/messages/automation): drafts that a person sends, or, where an owner said yes to
+ * "Sends by itself", messages that leave 10 seconds later. It does something only in a business whose page Messages › Automatic is
+ * on (born Off) and not paused. NEXUS_ENABLE_MESSAGE_AUTOMATION=0 stops it.
  */
 import cron from '../lib/cron/clustered.js'
 import { recordCronRun } from '../utils/cron-observability.js'
@@ -20,7 +21,7 @@ export async function runMessagesAutomation(): Promise<void> {
       const settled = await settleRuns()
       const plan = await planAutomatic()
       const run = await runDue()
-      return `on=${plan.on} looked=${plan.looked} planned=${plan.planned} no=${plan.no + run.no} drafts=${run.drafts} later=${run.later} sent=${settled.sent} refused=${settled.refused} late=${settled.late} answered=${settled.answered}`
+      return `on=${plan.on} looked=${plan.looked} planned=${plan.planned} no=${plan.no + run.no} drafts=${run.drafts} by_itself=${run.alone} later=${run.later} sent=${settled.sent} refused=${settled.refused} late=${settled.late} answered=${settled.answered}`
     })
   } catch (error) {
     // The kind only: a database error can carry the words of a message.

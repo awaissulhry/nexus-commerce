@@ -6,7 +6,7 @@ import { markMoney } from '@nexus/factory-domain/money/marked'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { isPurchaseParty } from '@nexus/factory-domain/purchasing/orders'
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
-import { duplicateOf, factorOf, primaryOf, sourceProblems, type SourceFields, type SourcePreference } from '@nexus/factory-domain/purchasing/sources/sources'
+import { countedOver, duplicateOf, factorOf, primaryOf, sourceProblems, type SourceFields, type SourcePreference } from '@nexus/factory-domain/purchasing/sources/sources'
 import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { decimal, ITEM_COLUMNS, officeContextOf, seesCost, unitsOf, type ItemRow, type Reader } from '../store'
@@ -285,13 +285,17 @@ export async function updateSource(caller: CommandCaller, id: string, body: Sour
 /**
  * Inside a command: the fields `input` gives on an ACTIVE source, under the material's lock, at `version` (null: as it is
  * now, the price list import's apply, which re-checked the row against the dry run), with its audit row and event (the
- * route's update and B-W2b-311's price list import). Answers the scope's other PRIMARY it made a BACKUP.
+ * route's update and B-W2b-311's price list import). A new unit counts the price, the minimum and the steps over, unless they are
+ * sent too. Answers the scope's other PRIMARY it made a BACKUP.
  */
 export async function changeSourceInCommand(tools: CommandTools, by: { readonly tenantId: string; readonly action: string }, id: string, version: number | null, input: SourceInput): Promise<{ demoted: SourceRow | null }> {
-  const names = FIELD_NAMES.filter((name) => input[name] !== undefined)
   const { row, item, others } = await lockRowInCommand(tools, by.tenantId, id, version)
   if (row.status !== 'ACTIVE') throw new InvalidStateError('The source is archived: approve it again first.')
-  const current = factsOf(row)
+  // Another unit: what is not sent with it is counted over, so the same goods cost the same money.
+  const kept = factsOf(row)
+  const over = input.purchaseUom !== undefined && input.purchaseUom !== kept.purchaseUom ? countedOver({ ...kept, purchaseFactor: row.purchaseFactor.toString() }, input.purchaseUom, unitsOf(item)) : null
+  const current = { ...kept, ...over }
+  const names = FIELD_NAMES.filter((name) => input[name] !== undefined || (over !== null && name in over && over[name as keyof typeof over] !== kept[name as keyof typeof over]))
   const fields: SourceFields = {
     purchaseUom: input.purchaseUom ?? current.purchaseUom,
     unitPrice: input.unitPrice === undefined ? current.unitPrice : input.unitPrice,

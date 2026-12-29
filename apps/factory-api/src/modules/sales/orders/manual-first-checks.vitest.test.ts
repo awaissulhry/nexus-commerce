@@ -8,7 +8,8 @@ import { makeManualOrderInCommand, type ManualOrderBody } from './manual'
 const body = (over: Partial<ManualOrderBody> = {}): ManualOrderBody => ({ companyId: 'company-a', partyId: 'customer', lines: [{ styleId: 'style', colourwayId: 'black', sizes: [{ size: '50', quantity: 1 }] }], ...over })
 const toolsWith = (series: number, permissions: string[]) => {
   const db = {
-    numberSeries: { count: vi.fn(async () => series) },
+    // 0: the company's series was closed (one that has none at all makes it with its first order).
+    numberSeries: { findMany: vi.fn(async () => [{ companyId: 'company-a', status: series > 0 ? 'ACTIVE' : 'CLOSED' }]) },
     company: { findUnique: vi.fn(async () => null) },
     style: { findUnique: vi.fn(async () => null) },
   }

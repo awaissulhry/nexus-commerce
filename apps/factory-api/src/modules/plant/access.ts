@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { can, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { PLANT_MACHINES_MANAGE, PLANT_VIEW } from '@nexus/factory-domain/plant/permissions'
 import type { RepairRefusal } from '@nexus/factory-domain/plant/repairs/rules'
@@ -77,9 +77,9 @@ export class PlantRefusedError extends ConflictError {
   override name = 'PlantRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: AnyPlantRefusal) {
-    super(refusal.message)
+    super(refusal.message, saidOf(refusal).words?.it)
     this.issues = [
-      { path: `refusal/${refusal.code}`, message: refusal.message },
+      { path: `refusal/${refusal.code}`, ...saidOf(refusal) },
       { path: 'fix', message: refusal.fix },
     ]
   }

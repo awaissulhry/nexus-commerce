@@ -142,7 +142,7 @@ export async function previewRecovery(
     req.action !== 'REPUBLISH_IN_PLACE'
   ) {
     consequences.blockers.push(
-      'No ASIN on this Amazon listing yet — nothing to delete. Publish via the wizard instead.',
+      'No ASIN on this Amazon listing yet — nothing to delete. Publish it from the product studio.',
     )
   }
   if (

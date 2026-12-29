@@ -1,16 +1,22 @@
 import { namedFor, lineWordsMoved } from '../../../platform/portal/product-name'
-import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { can } from '@nexus/factory-domain/core/permissions'
+import { COSTING_RATES_MANAGE } from '@nexus/factory-domain/costing/permissions'
+import { decimalText } from '@nexus/factory-domain/product/units/units'
+import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { overrideNeededOf, type OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s4-ov4b (A20)
-import { addToStyleAnyway, targetStopIssues } from '../line-checks/target-overrides' // owr-s4-ov4b (A20)
+import { hasNoSku } from '../../product/styles/skus'
+import { addToStyleAnyway, offerStopIssues } from '../line-checks/target-overrides' // owr-s4-ov4b (A20)
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { QUOTES_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
 import { isIssueList, MAX_QUOTE_LINES, piecesOf, resolvePrice, sizeGrid, type SizeInput, type SizeRow } from '@nexus/factory-domain/sales/quotes/quotes'
 import type { CommandCaller, CommandTools, CommandTx } from '../../../core/command'
+import { actorOf } from '../../../core/context'
 import { chainForQuote, keepListVersion, listPriceOf } from './list-price'
-import { refreshVersion } from './pricing'
+import { handCostOf, refreshVersion } from './pricing'
 import { assertDraft, assertQuotable, detailInCommand, onQuote } from './quotes'
-import { decimal, officeQuote, quotePartyOf, readLineRecords, type LineRecord, type Reader } from './store'
+import { decimal, grainsOf, officeContextOf, officeQuote, quotePartyOf, readLineRecords, type LineRecord, type Reader } from './store'
 import type { QuoteDetail } from './views'
 // B-W2b-294 (SAL-151): a size change keeps what the line's delivery schedule brings.
 import { assertScheduleFits } from '../quote-terms/carry'
@@ -66,7 +72,9 @@ export async function lineTarget(tx: Reader, companyId: string, wanted: { styleI
     revisionId = released?.id ?? (await tx.styleRevision.findFirst({ where: { styleId: style.id, status: 'DRAFT' }, orderBy: { revision: 'desc' }, select: { id: true } }))?.id ?? null
   }
   const variants = await tx.variant.findMany({ where: { styleId: style.id, colourwayId: colourway.id, status: 'ACTIVE' }, select: { size: true } })
-  return { style, colourway, revisionId, grid: { range: style.sizes, offered: new Set(variants.map((variant) => variant.size)) } }
+  // A new product that nobody made a SKU of: every size it was made with. Its first order, or its first version in use, makes the SKUs.
+  const offered = variants.length === 0 && (await hasNoSku(tx, style.id)) ? style.sizes : variants.map((variant) => variant.size)
+  return { style, colourway, revisionId, grid: { range: style.sizes, offered: new Set(offered) } }
 }
 
 async function lineOf(tx: CommandTx, versionId: string, lineId: string): Promise<LineRecord> {
@@ -140,7 +148,7 @@ export async function addLine(caller: CommandCaller, quoteId: string, body: AddL
     // owr-s4-ov4b (BLOCKS A20): "Add this size / colour to the style and go on" — the product fixed first with a reason; else the kit's 409.
     const wanted = { styleId: body.styleId, colourwayId: body.colourwayId, sizes: body.sizes.filter((row) => row.quantity > 0).map((row) => row.size) }
     await addToStyleAnyway(tools, current.companyId, [wanted], body.override)
-    const stops = await targetStopIssues(tx, current.companyId, wanted, null)
+    const stops = await offerStopIssues(tx, current.companyId, wanted)
     if (stops.length > 0) throw overrideNeededOf(stops)
     const target = await lineTarget(tx, current.companyId, { styleId: body.styleId, colourwayId: body.colourwayId, styleRevisionId: body.styleRevisionId }, null, 'body', version.language)
     const sizes = sizeGrid(body.sizes, target.grid, 'body/sizes')
@@ -219,7 +227,7 @@ export async function editLine(caller: CommandCaller, quoteId: string, lineId: s
     // owr-s4-ov4b (BLOCKS A20): as the add — the product fixed first with a reason; else the kit's 409.
     const wanted = { styleId: line.styleId, colourwayId: body.colourwayId ?? line.colourwayId, sizes: (body.sizes ?? line.sizes).filter((row) => row.quantity > 0).map((row) => row.size) }
     await addToStyleAnyway(tools, current.companyId, [wanted], body.override)
-    const stops = await targetStopIssues(tx, current.companyId, wanted, null)
+    const stops = await offerStopIssues(tx, current.companyId, wanted)
     if (stops.length > 0) throw overrideNeededOf(stops)
     const target = await lineTarget(tx, current.companyId, { styleId: line.styleId, colourwayId: body.colourwayId ?? line.colourwayId, styleRevisionId: body.styleRevisionId }, line.styleRevisionId, 'body', version.language)
     const sizes = sizeGrid(body.sizes ?? line.sizes, target.grid, 'body/sizes')
@@ -287,6 +295,32 @@ export async function removeLine(caller: CommandCaller, quoteId: string, lineId:
     await refreshVersion(tools, current, version, new Set())
     tools.audit({ action: 'quotes.removeLine', recordType: 'Quote', recordId: current.id, companyId: current.companyId, before: { lineId: line.id, ...lineAudit({ ...line, unitPrice: decimal(line.unitPrice)!, listUnitPrice: decimal(line.listUnitPrice) }) } })
     tools.emit({ type: 'quote.lines_changed', subject: current.id, companyId: current.companyId, payload: { quoteId: current.id, versionId: version.id, change: 'removed', lineId: line.id, partyId: current.partyId /* B-SA-004b */ } })
+    return detailInCommand(tools, current.id)
+  })
+}
+
+/**
+ * quotes.manage + costing.rates.manage and the cost grain (who sets the standard costs): what one piece of a product costs, written by hand, for
+ * the lines of this DRAFT that have no cost of their own yet; null takes it away. An estimate, for this offer only: the product and its cost sheet
+ * stay as they are, and a complete cost sheet or a standard kept for the product counts before it.
+ */
+export async function setCost(caller: CommandCaller, quoteId: string, styleId: string, body: { version: number; unitCost?: string | null | undefined }, idempotencyKey?: string): Promise<{ quote: QuoteDetail }> {
+  const quote = await officeQuote(caller, quoteId, QUOTES_MANAGE)
+  const context = officeContextOf(caller)
+  if (!can(actorOf(context), COSTING_RATES_MANAGE, { companyId: quote.companyId }) || !grainsOf(context).has('cost')) throw new ForbiddenError('Writing what a product costs needs the right to set the standard costs.')
+  if (body.unitCost === undefined) throw invalid([{ path: 'body/unitCost', message: 'Write what one piece costs, or null to take it away.' }])
+  const amount = body.unitCost === null ? null : decimalText(body.unitCost)
+  if (amount !== null && !new Dec(amount).gt(0)) throw invalid([{ path: 'body/unitCost', message: 'Write what one piece costs: more than 0.' }])
+  return onQuote(caller, quote, { name: 'quotes.setCost', idempotencyKey, input: { quoteId, styleId, ...body }, version: body.version }, async (tools, current, version) => {
+    assertDraft(version)
+    const lines = (await readLineRecords(tools.tx, version.id)).filter((line) => line.styleId === styleId && line.kind !== 'FEE')
+    if (lines.length === 0) throw new NotFoundError('Quote line not found.')
+    const open = lines.filter((line) => line.costAmount === null || handCostOf(line.costSnapshot) !== null)
+    if (open.length === 0) throw new ConflictError('The cost of this product is known: nothing is written by hand.')
+    const before = handCostOf(open.find((line) => handCostOf(line.costSnapshot) !== null)?.costSnapshot)
+    await refreshVersion(tools, current, version, new Set(open.map((line) => line.id)), new Map([[styleId, amount]]))
+    tools.audit({ action: 'quotes.setCost', recordType: 'Quote', recordId: current.id, companyId: current.companyId, before: { styleId, unitCost: markMoney('cost', before) }, after: { styleId, unitCost: markMoney('cost', amount) } })
+    tools.emit({ type: 'quote.lines_changed', subject: current.id, companyId: current.companyId, payload: { quoteId: current.id, versionId: version.id, change: 'recomputed', lineId: null, partyId: current.partyId } })
     return detailInCommand(tools, current.id)
   })
 }

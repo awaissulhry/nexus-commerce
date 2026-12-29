@@ -175,12 +175,34 @@ export function readySiteCode(taken: readonly string[]): string {
   return `S${next}`
 }
 
-/** The same site at another company: it stands where that company does, until somebody says another country. */
-export const siteAtCompany = (draft: NewSiteDraft, company: SiteCompany | undefined): NewSiteDraft =>
-  company ? { ...siteInCountry({ ...draft, timezone: '' }, companyCountry(company), company), companyId: company.id } : draft
+type SitePlace = Pick<NewSiteDraft, 'line1' | 'postalCode' | 'city' | 'province'>
+const NO_PLACE: SitePlace = { line1: '', postalCode: '', city: '', province: '' }
+const placeOf = (company: SiteCompany | undefined): SitePlace =>
+  company?.address ? { line1: company.address.line1, postalCode: company.address.postalCode, city: company.address.city, province: company.address.province ?? '' } : NO_PLACE
+const samePlace = (one: SitePlace, other: SitePlace): boolean => (Object.keys(NO_PLACE) as (keyof SitePlace)[]).every((part) => one[part].trim() === other[part].trim())
+
+/** The window says the company's own address: nobody typed another one. */
+export const standsAtCompany = (draft: NewSiteDraft, company: SiteCompany | undefined): boolean => company?.address != null && samePlace(draft, placeOf(company))
+
+/**
+ * The same site at another company: it stands where that company does, at its address and in its country, until somebody says another. `before`: the company
+ * the window stood at; an address somebody typed themselves stays.
+ */
+export const siteAtCompany = (draft: NewSiteDraft, company: SiteCompany | undefined, before?: SiteCompany): NewSiteDraft => {
+  if (!company) return draft
+  const place = samePlace(draft, NO_PLACE) || standsAtCompany(draft, before) ? placeOf(company) : {}
+  return { ...siteInCountry({ ...draft, ...place, timezone: '' }, companyCountry(company), company), companyId: company.id }
+}
 
 /** The same site in this country; its clock follows. */
-export const siteInCountry = (draft: NewSiteDraft, country: string, company: SiteCompany | undefined): NewSiteDraft => ({ ...draft, country, timezone: clockIn(country, draft.timezone, company) })
+export const siteInCountry = (draft: NewSiteDraft, country: string, company: SiteCompany | undefined): NewSiteDraft => ({
+  ...draft,
+  // In another country it is not at the company's address; back in its own it is again, while nobody typed one.
+  ...(company && country !== companyCountry(company) && standsAtCompany(draft, company) ? NO_PLACE : {}),
+  ...(company && country === companyCountry(company) && samePlace(draft, NO_PLACE) ? placeOf(company) : {}),
+  country,
+  timezone: clockIn(country, draft.timezone, company),
+})
 
 /** The window that is open now: "New site" waits for the companies, because it starts with the country and the clock of one. */
 export const dialogToShow = (dialog: OrgDialog | null, companies: Loaded<CompanyWithSites>): OrgDialog | null => whenRead(dialog, dialog === 'new-site' ? companies.items : true)

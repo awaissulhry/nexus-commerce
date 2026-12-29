@@ -550,6 +550,12 @@
           "name": "Messaggi della chat non ancora partiti",
           "what": "Ogni minuto: un messaggio della chat i cui dieci secondi sono passati e che nulla ha inviato parte ora."
         }
+      },
+      "calendars": {
+        "keepHolidays": {
+          "name": "I giorni festivi dell’anno nei calendari",
+          "what": "Ogni azienda italiana ha i giorni festivi nazionali di quest’anno e, da ottobre, quelli del prossimo. Un giorno tolto da qualcuno resta tolto."
+        }
       }
     },
     "jobState": {
@@ -564,11 +570,11 @@
       "allWell": "Ogni processo è partito in orario.",
       "col": {
         "failures": "Errori 7 giorni",
-        "last": "Ultima esecuzione",
         "name": "Processo",
         "next": "Prossima esecuzione",
         "state": "Stato",
-        "waiting": "In attesa"
+        "good": "Ultima volta riuscito",
+        "failed": "Ultimo errore"
       },
       "count_one": "1 processo",
       "count_other": "{count} processi",
@@ -576,14 +582,19 @@
         "body": "Lo scheduler non ha ancora segnalato processi.",
         "title": "Nessun processo pianificato."
       },
-      "hint": "Ogni processo pianificato: ultima esecuzione, prossima, errori e cosa attende.",
+      "hint": "Ogni lavoro automatico: quando è riuscito l'ultima volta, quando ha fallito e perché.",
       "needs_one": "1 processo da guardare (bloccato, in errore o in ritardo).",
       "needs_other": "{count} processi da guardare (bloccati, in errore o in ritardo).",
       "neverRan": "Nessuna esecuzione",
       "outbox": "Eventi in background: {waiting} in attesa · {dead} abbandonati (nella coda errori).",
       "rule": "Ogni esecuzione è registrata. Esegui ora vale solo per i processi che controllano o recuperano; un processo che invia al suo orario o attende un interruttore mantiene il suo orario.",
       "title": "Processi e integrazioni",
-      "waitingUnknown": "Le richieste Esegui ora non si leggono ora"
+      "waitingUnknown": "Le richieste Esegui ora non si leggono ora",
+      "neverFailed": "Nessun errore registrato",
+      "neverGood": "Non ancora",
+      "inRow_one": "1 volta",
+      "inRow_other": "{count} volte di seguito",
+      "told": "Quando un lavoro fallisce tre volte di seguito, o non parte per il doppio del suo tempo, il Titolare lo legge nella campanella e in Oggi. L'avviso va via da solo quando il lavoro riparte."
     },
     "loading": "Ancora in caricamento…",
     "older": "Mostra precedenti",
@@ -692,7 +703,9 @@
       "once": "Parte una volta nel cluster, solo per questa azienda, come sistema, entro circa 10 secondi.",
       "titleMany_one": "Eseguire 1 processo ora?",
       "titleMany_other": "Eseguire {count} processi ora?",
-      "titleOne": "Eseguire '{name}' ora?"
+      "titleOne": "Eseguire '{name}' ora?",
+      "again": "Esegui di nuovo",
+      "againOf": "Esegui di nuovo '{name}'"
     },
     "runs": {
       "failures": "{failed} su {runs} esecuzioni fallite",
@@ -809,6 +822,19 @@
       "OUTBOX": "Un evento o un lavoro di Nexus",
       "WEBHOOK": "Un messaggio ricevuto",
       "CALL": "Una chiamata a un servizio"
+    },
+    "fault": {
+      "whole": "Si è fermato prima della fine.",
+      "part_one": "1 parte del suo lavoro non è stata fatta; il resto sì.",
+      "part_other": "{count} parti del suo lavoro non sono state fatte; il resto sì.",
+      "cause": {
+        "DATABASE": "Il database non ha risposto come doveva.",
+        "AWAY": "Qualcosa fuori da Nexus non ha risposto in tempo.",
+        "REFUSED": "Una regola di Nexus ha detto di no.",
+        "LOCK": "Lo scheduler non ha potuto avviarlo.",
+        "OTHER": "Un errore imprevisto."
+      },
+      "technical": "Per chi si occupa di Nexus"
     }
   }
 }

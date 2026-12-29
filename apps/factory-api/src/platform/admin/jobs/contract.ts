@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
-import { JOB_STATES, RUN_NOW_HELD } from '@nexus/factory-domain/integration-health/jobs'
+import { FAULT_CAUSES, JOB_STATES, RUN_NOW_HELD } from '@nexus/factory-domain/integration-health/jobs'
 
 /**
  * Admin › Security › Jobs and integrations (B-W2b-415; PLT-221; design admin.security sec:jobs, pop:run-now): the scheduled
@@ -20,6 +20,8 @@ export const runView = output({
   finishedAt: instant().nullable(),
   durationMs: z.number().int().nullable(),
   error: z.string().nullable(),
+  /** FAILED: `whole` it stopped before its end, else `count` pieces of its work were not done; and why, as far as the error says. */
+  fault: output({ whole: z.boolean(), count: z.number().int(), cause: z.enum(FAULT_CAUSES) }).nullable(),
   /** The replica that ran it (host:process). */
   ranOn: z.string(),
   /** A person asked for it (Run now); who is in the audit log, never on the list. */
@@ -41,6 +43,11 @@ export const jobView = output({
   lastRun: runView.nullable(),
   /** The latest finished run (the result). */
   lastFinished: runView.nullable(),
+  /** When it last ran to its good end. */
+  lastGoodAt: instant().nullable(),
+  lastFailure: output({ at: instant(), whole: z.boolean(), count: z.number().int(), cause: z.enum(FAULT_CAUSES) }).nullable(),
+  /** Failures one after the other since it last ran well. */
+  failsInRow: z.number().int(),
   nextRunAt: instant().nullable(),
   /** The first tick after the latest scheduled run with no run, when it is late. */
   missedAt: instant().nullable(),

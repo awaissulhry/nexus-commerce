@@ -91,5 +91,6 @@ export async function certificateWaitsOfCells(db: FactoryClient | CommandTx, wor
 export const certificateProblems = async (db: FactoryClient | CommandTx, made: { readonly sizeIds: readonly string[]; /** May this person read certificates? Else the words name no number. */ readonly numbers: boolean }, day: BusinessDate): Promise<ExtraProblem[]> =>
   (await certificateWaitsOfCells(db, made.sizeIds, day, { beforeStart: true })).map((wait) => {
     const said = made.numbers ? wait.said : wait.saidPlain
-    return { code: CERTIFICATE_CHECK, override: CERTIFICATE_CHECK, workOrderNumber: null, words: said.en, said }
+    // The way to the check, for who may open the certificate.
+    return { code: CERTIFICATE_CHECK, override: CERTIFICATE_CHECK, workOrderNumber: null, words: said.en, said, ...(made.numbers ? { params: { certificateId: wait.certificateId } } : {}) }
   })

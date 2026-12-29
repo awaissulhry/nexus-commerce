@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { newIdempotencyKey } from '../../../../lib/api/client'
-import { isApiError, issuePath } from '../../../../lib/api/errors'
+import { isApiError, issuePath, issueSaid } from '../../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { failedRead, problemKey, qualityCan, ready, reading, type Read } from '../../_shared/model'
 import { holdPeople, holdReasons, placeHold, previewHold, type HoldPreview, type Person } from '../api'
@@ -20,7 +20,7 @@ export function officeToday(now = new Date(), timeZone = plantTimeZone()): strin
 /** A refusal of POST /quality/holds in our words: the key, the API's sentences (data) and the fields it names. */
 export function placeRefusal(error: unknown): { problem: string; lines: string[]; fields: string[] } {
   if (!isApiError(error)) return { problem: problemKey(error), lines: [], fields: [] }
-  const lines = error.issues.map((issue) => issue.message ?? '').filter(Boolean)
+  const lines = error.issues.map(issueSaid).filter(Boolean)
   const fields = [...new Set(error.issues.map((issue) => fieldOf(issuePath(issue))).filter(Boolean))]
   const problem = error.kind === 'invalid' ? 'place.problem.refused' : error.kind === 'forbidden' ? 'place.problem.forbidden' : error.kind === 'conflict' ? 'place.problem.conflict' : problemKey(error)
   return { problem, lines: lines.length > 0 ? lines : error.message ? [error.message] : [], fields }

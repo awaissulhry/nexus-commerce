@@ -159,8 +159,8 @@ export interface WorkOrderRecordActions {
   /** owr-ov-b2 (BLOCKS B32): `override` — Complete short, with the reason the override kit's window asked. */
   onMove?: (move: Exclude<StepKind, 'release' | 'close'>, override?: OverrideInput) => void
   onCancel?: (reason: string) => void
-  onSaveDetails?: (details: { dueDate: string | null; priority: number; rush: boolean }) => void
-  onSaveSizes?: (grid: Record<string, Record<string, number>>) => void
+  onSaveDetails?: (details: { dueDate: string | null; priority: number; rush: boolean }) => Promise<boolean>
+  onSaveSizes?: (grid: Record<string, Record<string, number>>) => Promise<boolean>
   onDirty?: (part: 'details' | 'sizes', dirty: boolean) => void
   onCorrect?: (entryId: string, reason: string) => void
   onReprint?: (bundleIds: string[], reason: string, printerId: string) => void

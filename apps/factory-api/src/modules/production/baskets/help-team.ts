@@ -21,7 +21,7 @@ export async function helpTeam(caller: CommandCaller, bundleId: string, body: { 
 
 export async function stopHelpingTeam(caller: CommandCaller, body: { readonly clientEventId: string }, key?: string) {
   const context = floorOf(caller)
-  if (!holds(actorOf(context), 'floor.work')) throw new ForbiddenError('This is done on a floor device signed in to work.')
+  if (!holds(actorOf(context), 'floor.work')) throw new ForbiddenError('This is done on a floor device signed in to work.', 'Questo si fa da un dispositivo di reparto, dopo l’accesso.')
   const { day, companyId } = await caller.withClient(async (db: Reader) => ({
     day: businessDate(serverClock.now(), await siteTimeZone(db, context.siteId)),
     companyId: (await db.site.findUniqueOrThrow({ where: { id: context.siteId }, select: { companyId: true } })).companyId,
@@ -33,7 +33,7 @@ export async function stopHelpingTeam(caller: CommandCaller, body: { readonly cl
 async function said(caller: CommandCaller, context: FloorContext, word: { readonly teamId: string | null; readonly day: string; readonly companyId: string; readonly key: string; readonly input: unknown }): Promise<void> {
   const device = await caller.withClient((db: Reader) => db.device.findUnique({ where: { id: context.deviceId }, select: { currentSessionId: true } }))
   const sessionId = device?.currentSessionId
-  if (!sessionId) throw new ForbiddenError('Sign in on this device first.')
+  if (!sessionId) throw new ForbiddenError('Sign in on this device first.', 'Prima accedi su questo dispositivo.')
   await command(caller, { name: ACTION, idempotencyKey: word.key, input: word.input }, async (tools) => {
     await tools.tx.floorSession.update({ where: { id: sessionId }, data: { helpTeamId: word.teamId, helpDay: new Date(`${word.day}T00:00:00.000Z`), helpSaidAt: tools.now }, select: { id: true } })
     tools.audit({ action: ACTION, recordType: 'FloorSession', recordId: sessionId, companyId: word.companyId, siteId: context.siteId, after: { helpTeamId: word.teamId, day: word.day } })

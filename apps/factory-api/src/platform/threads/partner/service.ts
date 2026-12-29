@@ -33,7 +33,7 @@ import { PORTAL_FILES_PER_RECORD, portalFileKindOf, portalUploadWords } from '@n
 import { SYSTEM_ACTOR_ID, type SystemContext } from '../../../core/context'
 import { completeUpload, requestUpload } from '../../files/files'
 import { keepVoiceLength } from '../floor/voice-length'
-import { assertOutsideUploadsOpen, outsideUploadsWordsIn } from '../../files/multipart/outside'
+import { assertOutsideUploadsOpen, outsideUploadsWordsFor } from '../../files/multipart/outside'
 import { ownerOf } from '../../files/owned'
 import { normaliseContentType } from '../../files/rules'
 import type { FilesRuntime } from '../../files/service'
@@ -321,7 +321,7 @@ const threadOf = (client: FactoryClient | CommandTx, ref: RecordRef): Promise<Th
   client.thread.findFirst({ where: { recordType: ref.type, recordId: ref.id }, select: THREAD_PARTNER })
 
 /** The composer's state for the person on this record. */
-async function composerFor(client: FactoryClient, caller: PartnerCaller, scope: ScopedRecord, thread: ThreadRow | null, /** A sent order that is an order now: written there. */ now?: NowOrder) {
+async function composerFor(client: FactoryClient, caller: PartnerCaller, scope: ScopedRecord, thread: ThreadRow | null, /** Why no file can come from outside now. */ closed: string | null, /** A sent order that is an order now: written there. */ now?: NowOrder) {
   const state = composerOf({ threadStatus: now ? 'CLOSED' : (thread?.status ?? null), mayComment: can(caller.actor, PORTAL_COMMENT, scope), preview: caller.session.preview })
   const replyByEmail = thread !== null && (await client.message.findFirst({ where: { threadId: thread.id, direction: 'OUTBOUND', channel: 'EMAIL' }, select: { id: true } })) !== null
   const locale = caller.session.person.locale
@@ -332,16 +332,15 @@ async function composerFor(client: FactoryClient, caller: PartnerCaller, scope: 
     words: now && state.reason === 'CLOSED' ? partnerThreadWords('IS_ORDER', locale, company) : state.reason ? partnerThreadWords(state.reason, locale, company) : null,
     replyByEmail,
     hint: replyByEmail ? partnerThreadWords('REPLY_BY_EMAIL', locale, company) : null,
-    uploads: uploadsFor(caller, scope, state), // B-TH-085
+    uploads: uploadsFor(caller, scope, state, closed), // B-TH-085
   }
 }
 
 // ---- B-TH-085: whether the composer takes files now, and why not (the first reason that holds), in the person's language.
-function uploadsFor(caller: PartnerCaller, scope: ScopedRecord, state: ReturnType<typeof composerOf>): { open: boolean; words: string | null } {
+function uploadsFor(caller: PartnerCaller, scope: ScopedRecord, state: ReturnType<typeof composerOf>, closed: string | null): { open: boolean; words: string | null } {
   const locale = caller.session.person.locale
   if (!state.canPost) return { open: false, words: state.reason ? partnerThreadWords(state.reason, locale, caller.session.company.name) : null }
   if (!can(caller.actor, PORTAL_UPLOAD, scope)) return { open: false, words: portalUploadWords('NO_UPLOAD', locale) }
-  const closed = outsideUploadsWordsIn(locale) // glitch hunt C8: in the person's language, as the two reasons above
   return closed ? { open: false, words: closed } : { open: true, words: null }
 }
 // ---- end B-TH-085
@@ -350,6 +349,7 @@ function uploadsFor(caller: PartnerCaller, scope: ScopedRecord, state: ReturnTyp
 export async function readPartnerThread(request: FastifyRequest, ref: RecordRef, page: { readonly cursor?: string | undefined; readonly limit: number }) {
   const caller = partnerCallerOf(request)
   const cursor = cursorOf(page.cursor)
+  const closed = await outsideUploadsWordsFor(request, caller.session.person.locale) // glitch hunt C8: in the person's language, as the other two reasons
   const read = await request.withClient(async (client) => {
     const { record, scope } = await openRecord(client, caller, ref, partnerReaderOf(request, caller))
     const thread = await threadOf(client, ref)
@@ -375,7 +375,7 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
       rows,
       shown,
       attachments: await visibleAttachments(client, caller, shown.flatMap((row) => row.attachmentFileIds)),
-      composer: await composerFor(client, caller, scope, thread, talk.now),
+      composer: await composerFor(client, caller, scope, thread, closed, talk.now),
       // B-TH-050: the shared messages these answer or correct, and their corrections (the partner's own scope: shared only).
       // tw-s S.1: their files through the partner's own file rules (no author id, no audience: shared only).
       links: thread ? await messageLinksOf(client, thread.id, shown, { sharedOnly: true, workerShown: false, visibleFiles: (fileIds) => visibleAttachments(client, caller, fileIds) }) : NO_LINKS,
@@ -870,7 +870,7 @@ const fileViewOf = (file: { readonly id: string; readonly originalName: string; 
 
 /** POST /portal/threads/<type>/<id>/files (and a request's own, `requester`): the file announced, and where to PUT its bytes. */
 export async function announcePartnerFile(files: FilesRuntime, request: FastifyRequest, ref: RecordRef, body: PartnerFileBody, idempotencyKey?: string, options: PartnerFileOptions = {}) {
-  assertOutsideUploadsOpen()
+  await assertOutsideUploadsOpen(request)
   const caller = partnerCallerOf(request)
   const place = await uploadPlace(request, caller, ref, options)
   const tenantId = caller.context.tenantId

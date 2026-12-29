@@ -1,5 +1,5 @@
 /**
- * Messages — the rules without a database: which way an answer goes and why not, the two locks, the one
+ * Messages — the rules without a database: which way an answer goes and why not (the switches: message-ways.vitest.test.ts), the one
  * health line of a channel, body sizes out of a garment table, which right each route needs, and which database the made-up chats may touch.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -8,7 +8,9 @@ vi.mock('../../db.js', () => ({ default: {} }))
 
 import { permissionForRoute } from '../../lib/auth/permissions-manifest.js'
 import { foreignDatabase } from '../../scripts/seed-messages-guard.js'
-import { composerOf, openOnChannel, routeIsLive, routeOf, routeRefusal, type RouteInput, type RouteOrder, type RouteThread } from './message-route.js'
+import type { MessageWay } from '@nexus/shared/messages'
+import { composerOf, openOnChannel, routeOf, routeRefusal, type RouteInput, type RouteOrder, type RouteThread } from './message-route.js'
+import type { Switches } from './message-ways.js'
 import { bodyFromGarment, keptWords, readBodySizes } from './size-stock.js'
 import { bandHealth, type HealthSource } from './source-health.js'
 
@@ -45,18 +47,19 @@ describe('the way out', () => {
     ['Etsy: copy only, never refused', 'ETSY', input({ thread: thread({ channel: 'ETSY', purgedAt: NOW }) }), null],
   ] as const)('%s', (_name, route, given, code) => expect(routeRefusal(route, given)?.code ?? null).toBe(code))
 
-  it('a route opens only with both locks and the processes on; the shut box says that sending is off', () => {
-    const all = { NEXUS_ENABLE_MESSAGES: '1', NEXUS_MESSAGES_LIVE_ROUTES: ' ebay , AMAZON', NEXUS_ENABLE_EBAY_MESSAGING: 'true', NEXUS_ENABLE_AMAZON_MESSAGING: 'true' }
-    const set = (over: Record<string, string> = {}) => { for (const [name, value] of Object.entries({ ...all, ...over })) vi.stubEnv(name, value) }
-    set()
-    expect([routeIsLive('EBAY'), routeIsLive('AMAZON'), routeIsLive('EMAIL'), routeIsLive('ETSY'), routeIsLive('INSTAGRAM')]).toEqual([true, true, false, false, false])
-    expect(composerOf({ ...input(), market: 'IT' })).toMatchObject({ live: true, held: null, language: 'it', route: 'AMAZON' })
-    for (const shut of [{ NEXUS_ENABLE_MESSAGES: '' }, { NEXUS_MESSAGES_LIVE_ROUTES: '' }, { NEXUS_ENABLE_AMAZON_MESSAGING: '' }]) {
-      set(shut)
-      expect(routeIsLive('AMAZON'), JSON.stringify(shut)).toBe(false)
-      expect(composerOf({ ...input(), market: 'IT' })).toMatchObject({ live: false, heldCode: 'SENDING_OFF' })
-    }
-    expect(composerOf({ ...input({ thread: thread({ channel: 'ETSY' }) }), market: null })).toMatchObject({ copyOnly: true, held: null, live: false })
+  it('the write box: open when the channel’s switch is on, else it says where to switch it on; Etsy is copied', () => {
+    const on = (way: MessageWay): Switches => ({ words: { [way]: { on: true, at: NOW.toISOString(), by: 'u' } }, mails: true })
+    const none: Switches = { words: {}, mails: true }
+    const box = (given: RouteInput, switches: Switches) => composerOf({ ...given, market: 'IT', switches })
+    expect(box(input(), on('AMAZON'))).toMatchObject({ live: true, held: null, language: 'it', route: 'AMAZON' })
+    expect(box(input(), none)).toMatchObject({ live: false, heldCode: 'SENDING_OFF', held: 'Answers from Nexus are off for Amazon. You can switch them on in Messages › Settings.' })
+    expect(box(input(), on('EBAY'))).toMatchObject({ live: false, heldCode: 'SENDING_OFF' })
+    const shop = input({ thread: thread({ channel: 'SHOPIFY', replyTo: 'a@example.test' }) })
+    expect(box(shop, on('EMAIL'))).toMatchObject({ live: true })
+    expect(box(shop, { ...on('EMAIL'), mails: false })).toMatchObject({ live: false, heldCode: 'SENDING_OFF', held: expect.stringContaining('Set up the mail') })
+    // What the channel itself forbids stands before the switch.
+    expect(box(input({ order: order({ fulfillmentMethod: 'FBA' }) }), on('AMAZON'))).toMatchObject({ live: false, heldCode: 'CHANNEL_FORBIDS' })
+    expect(box(input({ thread: thread({ channel: 'ETSY' }) }), none)).toMatchObject({ copyOnly: true, held: null, live: false })
   })
 
   it('the link to the channel: the right Amazon country; an Etsy chat number only when it is one', () => {
@@ -101,6 +104,8 @@ describe('which right a route needs', () => {
     ['POST', '/api/messages/threads/:id/send', 'messages.send'], ['POST', '/api/messages/threads/:id/notes', 'messages.send'], ['POST', '/api/messages/threads/state', 'messages.send'],
     ['DELETE', '/api/messages/threads', 'messages.manage'], ['POST', '/api/messages/threads/delete-for-good', 'messages.manage'],
     ['PUT', '/api/messages/settings', 'messages.manage'], ['POST', '/api/messages/automation/mode', 'messages.manage'], ['PUT', '/api/messages/automation/rules/:id', 'messages.manage'], ['PATCH', '/api/messages/sources/:id', 'messages.manage'],
+    // Seeing whether answers go out is for all; the windows before a yes, and the press, only for who may manage.
+    ['GET', '/api/messages/ways', 'messages.view'], ['GET', '/api/messages/ways/:way', 'messages.manage'], ['POST', '/api/messages/ways/:way', 'messages.manage'], ['GET', '/api/messages/automation/send-ask', 'messages.manage'], ['POST', '/api/messages/automation/pause', 'messages.send'],
   ])('%s %s: %s', (method, path, right) => expect(permissionForRoute(method, path)).toBe(right))
 })
 

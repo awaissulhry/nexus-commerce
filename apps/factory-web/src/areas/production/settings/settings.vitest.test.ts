@@ -177,7 +177,7 @@ describe('Floor rules (SCR-074): the monitoring switch', () => {
     expect(bundleHeld(0, 12)).toBe('fr.bundle.range')
     expect(bundleHeld(501, 12)).toBe('fr.bundle.range')
     expect(bundleHeld(20, 12)).toBeNull()
-    expect(floorRulesCan(['production.settings.view'])).toEqual({ view: true, manage: false, reasons: false, privacy: false, offstd: false, offstdManage: false, calls: false, callsManage: false, people: false, cost: false })
+    expect(floorRulesCan(['production.settings.view'])).toEqual({ view: true, manage: false, addSite: false, reasons: false, privacy: false, offstd: false, offstdManage: false, calls: false, callsManage: false, people: false, cost: false })
     expect(tabOf('codes')).toBe('codes')
     expect(tabOf('offstd')).toBe('offstd')
     expect(tabOf('calls')).toBe('calls')

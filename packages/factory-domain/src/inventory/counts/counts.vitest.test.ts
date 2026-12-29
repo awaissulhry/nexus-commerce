@@ -232,7 +232,7 @@ describe('the papers', () => {
     const lines = [{ seq: 10, location: 'BIN-01', itemCode: 'LIN-200', itemName: 'Lining', colour: 'GRY', lot: 'LOT-2', hide: null, expected: '120', uom: 'M' }]
     const withExpected = countSheetPaper(count, lines, company, { language: 'en', withExpected: true, at: new Date() })
     expect(withExpected.table.columns.map((column) => column.label)).toContain('Expected')
-    expect(withExpected.table.rows[0]).toEqual(['10', 'BIN-01', 'LIN-200', 'Lining', 'GRY', 'LOT-2', '', '120', '', 'M'])
+    expect(withExpected.table.rows[0]).toEqual(['10', 'BIN-01', 'LIN-200', 'Lining', 'GRY', 'LOT-2', '', '120', '', 'm'])
     const blind = countSheetPaper(count, lines, company, { language: 'it', withExpected: false, at: new Date() })
     expect(blind.table.columns.map((column) => column.label)).not.toContain('Attesa')
     expect(blind.notes[0]).toMatch(/Foglio cieco/)

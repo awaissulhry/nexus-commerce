@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useT } from '../../../lib/i18n/provider'
+import { supplierByName } from './supplier-by-name'
+import { useLocale } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useLiveChanges } from '../../../record-panels/live'
@@ -32,6 +34,7 @@ function MaterialsContainer() {
   const t = useT('library')
   const api = useOfficeApi()
   const session = useOfficeSession()
+  const locale = useLocale()
   const router = useRouter()
   const pathname = usePathname()
   const params = useSearchParams()
@@ -236,6 +239,16 @@ function MaterialsContainer() {
         onNew: openNew,
         onDraft: (draft) => setNewMaterial((current) => (current ? { ...current, draft, refused: [] } : current)),
         onSupplierSearch: searchSuppliers,
+        onSupplierMake: session.permissions.includes('parties.manage')
+          ? (name) =>
+              supplierByName(api, name, { language: locale, country: session.company?.country ?? 'IT' }).then(
+                (row) => {
+                  setNewMaterial((current) => (current ? { ...current, suppliers: { q: name, results: [row] } } : current))
+                  return row
+                },
+                () => null,
+              )
+          : undefined,
         onCreate: () => void create(),
         onDismissNotice: () => setNotice(null),
       }}

@@ -17,7 +17,7 @@ import { sizeKey, sizeOfVariant } from '../../reviews/review-fit.js'
 import { routeOf, routeRefusal } from '../message-route.js'
 import { colourOfVariant } from '../size-stock.js'
 import { SUPPRESSION_CHANNEL } from '../thread-read.js'
-import { marketOf, placeOf } from '../thread-rules.js'
+import { marketOf, placeOf, sureClock } from '../thread-rules.js'
 import { ebayBuyerOf, usableEmail } from '../thread-store.js'
 import type { LineFacts, OrderFacts, RuleFacts } from './decide.js'
 
@@ -107,8 +107,10 @@ export function baseFacts(order: FactOrder, now: Date): OrderFacts {
   const route = routeOf(way)
   const refusal = amazonShips ? null : routeRefusal(route, { thread: way, order: { ...order, activeMcf: order.mcfShipments.length }, source: null, connection: order.channelConnection, now })
   const hidden = hiddenUntil(order, now)
+  // The hour at the buyer's home: where the parcel goes, never the market they bought on.
+  const to = shipToOf(order), clock = sureClock(to)
   return {
-    id: order.id, channel: order.channel, market, route, language: languageOf(order), timeZone: placeOf(market, shipToCountryOf(order))?.timeZone ?? 'Europe/Rome', status: order.status,
+    id: order.id, channel: order.channel, market, route, language: languageOf(order), timeZone: clock ?? placeOf(null, to.countryCode)?.timeZone ?? placeOf(market, null)?.timeZone ?? 'Europe/Rome', ...(clock ? {} : { clockUnsure: true }), status: order.status,
     paidAt: paidAtOf(order), importedAt: order.createdAt, shipByDate: order.shipByDate, deliveredAt: deliveredAtOf(order),
     amazonShips, left: ['PARTIALLY_SHIPPED', 'SHIPPED', 'DELIVERED'].includes(order.status) || order.shipments.some((s) => LEFT.includes(s.status)),
     hasLabel: order.shipments.some((s) => s.labelUrl || s.sendcloudParcelId || s.labelPrintedAt || s.labelAttemptId || s.status === 'LABEL_PRINTED'),

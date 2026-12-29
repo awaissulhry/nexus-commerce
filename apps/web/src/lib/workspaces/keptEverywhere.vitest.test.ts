@@ -20,7 +20,6 @@ const DIRECT: Record<string, { uses: number; why: string }> = {
   'app/accept-workspace-invite/Invitation.tsx': { uses: 3, why: 'the token of an invitation, until it is answered' },
   'components/dashboard/GlobalDlqBanner.tsx': { uses: 1, why: 'the browser was asked once whether it may show notes' },
   'lib/notifications/browser-notifications.ts': { uses: 2, why: 'notes of the browser on or off' },
-  'lib/perf/markNewTabClick.ts': { uses: 5, why: 'how long a new tab takes to open; seconds' },
   'lib/sync/dev-stream-gate.ts': { uses: 2, why: 'a switch for people who build Nexus' },
   // Taste.
   'lib/theme/use-theme.ts': { uses: 3, why: 'light or dark' },
@@ -46,13 +45,8 @@ const DIRECT: Record<string, { uses: number; why: string }> = {
   'app/products/[id]/edit/_studio/drawer/useRecordDrawer.ts': { uses: 2, why: 'width of the drawer' },
   'app/products/[id]/edit/_studio/sheet/shortcutHint.ts': { uses: 2, why: 'a hint that was read' },
   'app/products/[id]/edit/_studio/sheet/useSheetColumns.ts': { uses: 2, why: 'density' },
-  'app/products/[id]/list-wizard/steps/Step4Attributes.tsx': { uses: 2, why: 'which AI writes' },
   'app/products/_print/PrintSheets.tsx': { uses: 2, why: 'paper, size and language of a printed sheet' },
   'app/products/next/InventoryEditorModal.tsx': { uses: 2, why: 'which columns' },
-  'app/products/amazon-flat-file/AmazonFlatFileClient.tsx': { uses: 15, why: 'what the sheet shows, its sort; the old names of the groups, once' },
-  'app/products/ebay-flat-file/EbayFlatFileClient.tsx': { uses: 13, why: 'what the sheet shows' },
-  'components/flat-file/FlatFileGrid.tsx': { uses: 24, why: 'widths, order, sort and folding of columns' },
-  'components/flat-file/useFlatFileCore.ts': { uses: 14, why: 'sort, colours, pictures and folding of columns' },
 }
 /** Other people work there, with their own rule. */
 const ELSEWHERE = ['app/marketing/ads/', 'lib/sync/use-marketing-events.ts']

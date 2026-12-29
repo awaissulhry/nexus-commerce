@@ -5,7 +5,9 @@ import Link from 'next/link'
 import { BadgeCheck, Hammer, PackageCheck, Plus, Trash2 } from 'lucide-react'
 import { Banner, Card, EmptyState } from '@nexus/ui/components'
 import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Tag } from '@nexus/ui/primitives'
+import { Button, Tag } from '@nexus/ui/primitives'
+import { notTaken } from '../../../../../lib/typed-cell/field'
+import { TypedInput, useHalves } from '../../../../../lib/typed-cell/TypedInput'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { Decision, NcrRecord } from '../../api'
 import { addDecisionHeld, decisionHeld, isOpenStage, recordLabel } from '../../model'
@@ -13,7 +15,6 @@ import { DecidedBar } from '../../parts'
 import { carryGap, carryKindOf, EMPTY_CARRY, plainQuantity, recordHref, type NcrRecordActions, type NcrRecordModel } from '../view-model'
 import { ConcessionPanel } from './ConcessionPanel'
 import { CellMark, codeLabel, type RecordWords } from './words'
-import { notTaken } from '../../../../../lib/typed-cell/not-taken'
 
 /**
  * Disposition (design rec NCR › disposition, ncr-disp; QHS-083, QHS-091): the quantity split across decisions, with the
@@ -27,6 +28,7 @@ import { notTaken } from '../../../../../lib/typed-cell/not-taken'
 export function DispositionTab({ model, record, words, actions }: { model: NcrRecordModel; record: NcrRecord; words: RecordWords; actions?: NcrRecordActions }) {
   const { t, r, say, person, when, amount, locale } = words
   const act = useRef(actions)
+  const halves = useHalves()
   act.current = actions
   const ncr = record.ncr
   const addHeld = addDecisionHeld(record, model.can)
@@ -51,17 +53,21 @@ export function DispositionTab({ model, record, words, actions }: { model: NcrRe
       if (held) return <span className="fw-q-num">{amount(data.quantity, ncr.uom)}</span>
       return (
         <span className="fw-ncr-r-row">
-          <Input
+          <TypedInput
+            of={`${data.id}:quantity`}
+            inGrid
+            kept={halves}
             size="xs"
             inputMode="decimal"
-            aria-label={r('disposition.cellQuantity', { seq: data.seq })}
-            defaultValue={plainQuantity(data.quantity)}
-            key={`${data.id}:${data.version}${notTaken(model.cells[`${data.id}:quantity`])}`}
+            what={r('disposition.cellQuantity', { seq: data.seq })}
+            says={plainQuantity(data.quantity)}
+            plain={(text) => text.trim().replace(',', '.')}
             className="fw-ncr-r-qty"
-            onBlur={(event) => {
-              const next = event.target.value.trim().replace(',', '.')
-              if (next === '') event.target.value = plainQuantity(data.quantity)
-              else if (next !== plainQuantity(data.quantity)) act.current?.onDecisionCell?.(data.id, { quantity: next }, 'quantity')
+            failed={notTaken(model.cells[`${data.id}:quantity`])}
+            onWrite={(text) => {
+              const next = text.trim().replace(',', '.')
+              if (!next) return false
+              act.current?.onDecisionCell?.(data.id, { quantity: next }, 'quantity')
             }}
           />
           <span className="fw-ncr-r-sub">{t(`uom.${ncr.uom}`)}</span>
@@ -122,15 +128,15 @@ export function DispositionTab({ model, record, words, actions }: { model: NcrRe
       if (held) return <span className="fw-ncr-r-sub" title={data.note ?? undefined}>{data.note ?? '—'}</span>
       return (
         <span className="fw-ncr-r-row">
-          <Input
+          <TypedInput
+            of={`${data.id}:note`}
+            inGrid
+            kept={halves}
             size="xs"
-            aria-label={r('disposition.cellNote', { seq: data.seq })}
-            defaultValue={data.note ?? ''}
-            key={`${data.id}:${data.version}${notTaken(model.cells[`${data.id}:note`])}`}
-            onBlur={(event) => {
-              const next = event.target.value.trim()
-              if (next !== (data.note ?? '')) act.current?.onDecisionCell?.(data.id, { note: next || null }, 'note')
-            }}
+            what={r('disposition.cellNote', { seq: data.seq })}
+            says={data.note ?? ''}
+            failed={notTaken(model.cells[`${data.id}:note`])}
+            onWrite={(text) => act.current?.onDecisionCell?.(data.id, { note: text.trim() || null }, 'note')}
           />
           <CellMark cell={model.cells[`${data.id}:note`]} />
         </span>
@@ -173,7 +179,7 @@ export function DispositionTab({ model, record, words, actions }: { model: NcrRe
         },
       }),
     ]
-  }, [t, r, say, person, when, amount, locale, record, ncr, model.can, model.me, model.cells, model.prefix])
+  }, [t, r, say, person, when, amount, locale, record, ncr, model.can, model.me, model.cells, model.prefix, halves])
 
   const decideButton = (
     <Button

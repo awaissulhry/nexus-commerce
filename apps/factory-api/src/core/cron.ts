@@ -14,7 +14,8 @@ import type { Log } from './queue'
  *
  * Fails CLOSED: when Redis does not answer, nobody runs the tick (it is logged). The factory's jobs enqueue work or
  * check state, and the next tick catches up, so a skipped tick costs a minute; a doubled one could send two emails.
- * (Commerce fails open because 117 legacy jobs run on one replica; the factory starts with the lock.)
+ * (Commerce fails open because 117 legacy jobs run on one replica; the factory starts with the lock.) One job asks for no claim: the watch
+ * over the others (`claim: false`), which must speak just when Redis does not.
  *
  *   export const lagCheck = defineCron({ name: 'outbox.lag', schedule: '* * * * *', run: async ({ scheduledAt }) => … })
  *   const crons = startCrons([lagCheck], { redis, prefix, log })   // background.ts scheduler
@@ -40,6 +41,8 @@ export interface CronJob {
   readonly timezone: string
   /** How long a tick's claim is held. Default 50 s. */
   readonly lockTtlMs: number
+  /** False: every replica runs every tick, and Redis is not asked. Only for a job that must work when Redis stands still and may run twice at once. */
+  readonly claim: boolean
   run(tick: CronTick): Promise<void>
 }
 
@@ -48,6 +51,7 @@ export interface CronSpec {
   readonly schedule: string
   readonly timezone?: string
   readonly lockTtlMs?: number
+  readonly claim?: false
   run(tick: CronTick): Promise<void>
 }
 
@@ -67,7 +71,7 @@ export function defineCron(spec: CronSpec): CronJob {
   const lockTtlMs = spec.lockTtlMs ?? CRON_LOCK_TTL_MS
   if (!Number.isSafeInteger(lockTtlMs) || lockTtlMs < 100) throw new CronConfigError(`Cron ${spec.name}: lockTtlMs must be a whole number of milliseconds from 100`)
   if (typeof spec.run !== 'function') throw new CronConfigError(`Cron ${spec.name} has no run()`)
-  return Object.freeze({ name: spec.name, schedule: spec.schedule, timezone: spec.timezone ?? BUSINESS_TIME_ZONE, lockTtlMs, run: spec.run })
+  return Object.freeze({ name: spec.name, schedule: spec.schedule, timezone: spec.timezone ?? BUSINESS_TIME_ZONE, lockTtlMs, claim: spec.claim ?? true, run: spec.run })
 }
 
 /** The claim key of one tick: `<prefix>:cron:<job>:<scheduled second>`. */
@@ -88,9 +92,9 @@ export interface CronSettings {
 /** One tick of one job on this replica: claim it, run it if the claim is ours. Exported for tests. */
 export async function runTick(job: CronJob, scheduledAt: Date, settings: CronSettings): Promise<TickOutcome> {
   const key = cronLockKey(settings.prefix, job.name, scheduledAt)
-  let claimed: boolean
+  let claimed = !job.claim
   try {
-    claimed = (await settings.redis.set(key, settings.holder ?? String(process.pid), 'PX', job.lockTtlMs, 'NX')) === 'OK'
+    claimed ||= (await settings.redis.set(key, settings.holder ?? String(process.pid), 'PX', job.lockTtlMs, 'NX')) === 'OK'
   } catch (error) {
     settings.log.error({ cron: job.name, err: error }, 'cron tick skipped: the Redis lock is unavailable')
     return 'no_lock'

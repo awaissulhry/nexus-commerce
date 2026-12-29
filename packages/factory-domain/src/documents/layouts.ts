@@ -77,11 +77,12 @@ export const DOCUMENT_LAYOUTS: Readonly<Record<DocumentType, DocumentLayout>> = 
     signatures: false,
     columns: [
       column('code', 110),
-      column('description', 370),
+      column('description', 350),
       column('quantity', 80, 'right'),
       column('uom', 60),
       column('unitPrice', 120, 'right'),
-      column('delivery', 100),
+      // "28/01/2026" on one line.
+      column('delivery', 120),
       column('amount', 160, 'right'),
     ],
   },

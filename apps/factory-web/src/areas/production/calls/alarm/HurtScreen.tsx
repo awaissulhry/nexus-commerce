@@ -12,7 +12,7 @@ import { comeToCall, listCalls, solveCall, type Call } from '../api'
 import { useTopLines } from '../../../../shell/office/top-lines'
 import { useAside } from './aside'
 import { watchMade, wouldLose } from './leaving'
-import { callKeyOf, elapsedOf, goingNow, hurtAlarmOf, isForgotten, nextTurn, placeOf, stillComing, stillOpen, waitedOf, type Going, type HurtAlarm, type Turn } from './model'
+import { callKeyOf, elapsedOf, goingNow, hurtAlarmOf, loudAtOf, isForgotten, nextTurn, placeOf, stillComing, stillOpen, waitedOf, type Going, type HurtAlarm, type Turn, type LoudAt } from './model'
 import { startSiren } from './siren'
 import { useOnTop } from './use-on-top'
 import { rest } from './use-stray'
@@ -57,6 +57,8 @@ function Watch({ person, prefix }: { person: string; prefix: string }) {
   /** This tab was opened for this call: its own window has the same buttons, so the page does not lie over it at once. */
   const openedFor = useRef(typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('open'))
   const reads = useRef(0)
+  /** When each call covers the page at the latest. */
+  const loudAt = useRef<LoudAt>(new Map())
   /** What this person made on the page they are on: a move would take it away. */
   const made = useRef(false)
   const path = usePathname()
@@ -74,6 +76,7 @@ function Watch({ person, prefix }: { person: string; prefix: string }) {
       const its = answer.calls.find((call) => call.id === openedFor.current)
       openedFor.current = null
       if (its) setOwn(callKeyOf(its))
+      loudAt.current = loudAtOf(loudAt.current, answer.calls, Date.now())
       setCalls(answer.calls)
       setComing((before) => stillOpen(before, answer.calls))
       setNow(Date.now())
@@ -88,7 +91,7 @@ function Watch({ person, prefix }: { person: string; prefix: string }) {
   }, [read])
   useLiveBus({ onChange: (change) => (change.type.startsWith('help_call.') ? void read() : undefined), onReconnect: () => void read() })
 
-  const { alarm, lines, lookAt } = useMemo(() => hurtAlarmOf(calls, closed, new Date(now)), [calls, closed, now])
+  const { alarm, lines, lookAt } = useMemo(() => hurtAlarmOf(calls, closed, new Date(now), loudAt.current), [calls, closed, now])
   const shown = alarm !== null
   const turn = useRef<Turn | null>(null)
   turn.current = nextTurn(turn.current, alarm?.call.id ?? null)

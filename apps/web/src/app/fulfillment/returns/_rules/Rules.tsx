@@ -19,6 +19,7 @@ import { useTold } from '../_lib/useTold'
 import { plural } from '../_lib/words'
 import { Box } from '../_parts/Box'
 import { useReturns } from '../_shell/ReturnsShell'
+import { AskWindow, type Ask } from '../../../settings/_parts/windows'
 import { placesFor } from '../_scan/stationModel'
 import { AddressWindow, ExceptionWindow, TextWindow, WordWindow } from './RuleWindows'
 import { TryIt } from './TryIt'
@@ -36,7 +37,7 @@ export function Rules() {
   const narrow = useNarrow()
   const told = useTold()
   const read = useAnswer<ReturnRules>(authed ? `${DESK}/rules` : null, tick)
-  const [asked, setAsked] = useState<Asked | null>(null)
+  const [asked, setAsked] = useState<Asked | null>(null), [sure, setSure] = useState<Ask | null>(null)
   /** What was pressed and is not read again yet: it stands on the screen at once, and goes back when the server says no. */
   const [now, setNow] = useState<Record<string, unknown>>({})
   const rules = read.data
@@ -71,7 +72,9 @@ export function Rules() {
       const on = value === true
       // A switch that is on can always be put off; what holds it only stops "on".
       const why = held ?? (on ? null : one.held ?? null)
-      return <span className={s.switch} title={why ?? undefined}><Toggle size="sm" checked={on} disabled={!!why} onChange={(next) => set(next, next ? 'on' : 'off')} aria-label={why ? `${name}. ${why}` : name} /><span className={s.cut}>{on ? 'Yes' : 'No'}</span>{why && !on && one.held && <span className={s.why}>{one.held}</span>}</span>
+      // It costs money each time without a press: a window says so first.
+      const turn = (next: boolean) => (next && one.asks ? setSure({ title: `${line.name} for ${RULE_COLUMNS[column]}?`, verb: 'Yes, switch it on', words: one.asks, calm: true, run: async () => { set(true, 'on'); return null } }) : set(next, next ? 'on' : 'off'))
+      return <span className={s.switch} title={why ?? one.note ?? undefined}><Toggle size="sm" checked={on} disabled={!!why} onChange={turn} aria-label={why ? `${name}. ${why}` : name} /><span className={s.cut}>{on ? 'Yes' : 'No'}</span>{why && !on && one.held ? <span className={s.why}>{one.held}</span> : !on && one.note ? <span className={s.why}>{one.note}</span> : null}</span>
     }
     const choice = one.choices.find((c) => c.value === value)
     return <Listbox size={size} width="100%" value={String(value)} disabled={!!(held ?? one.held)} onChange={(v) => { const next = one.choices!.find((c) => String(c.value) === String(v)); if (next && next.value !== value) set(next.value, next.label) }} options={(choice ? one.choices : [{ value, label: String(value) }, ...one.choices] as typeof one.choices).map((c) => ({ value: String(c.value), label: line.id === 'swapLeaves' ? LEAVES[String(c.value)] ?? c.label : c.label }))} ariaLabel={one.held ? `${name}. ${one.held}` : name} searchable={false} />
@@ -140,6 +143,7 @@ export function Rules() {
       </div>
       {asked?.kind === 'exception' && <ExceptionWindow one={asked.one} types={rules.productTypes} onClose={() => setAsked(null)} onSaved={(words, undo) => { setAsked(null); refresh(); told.done(words, undo) }} />}
       {asked?.kind === 'address' && <AddressWindow country={asked.country} own={used.get(asked.country)?.own ?? null} version={rules.version} onClose={() => setAsked(null)} onSaved={(words, undo) => { setAsked(null); refresh(); told.done(words, undo) }} />}
+      <AskWindow ask={sure} onClose={() => setSure(null)} />
       {asked?.kind === 'text' && <TextWindow kind={asked.id} held={held} onClose={() => { setAsked(null); refresh() }} onSaved={(words, undo) => { refresh(); told.done(words, undo) }} />}
       {asked?.kind === 'word' && <WordWindow version={rules.version} onClose={() => setAsked(null)} onSaved={(words, undo) => { setAsked(null); refresh(); told.done(words, undo) }} />}
     </AreaPage>

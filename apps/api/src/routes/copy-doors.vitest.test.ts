@@ -5,10 +5,12 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 const copy = vi.hoisted(() => ({ copyDo: vi.fn(async (..._a: unknown[]) => ({ saved: 1, undo: ['l'], problems: [] })), copyPlan: vi.fn(async (..._a: unknown[]) => ({})), copyUndo: vi.fn(async (..._a: unknown[]) => ({ back: 1, kept: 0 })), copyManyStart: vi.fn(async (..._a: unknown[]) => ({})), copyManyPlan: vi.fn(async (..._a: unknown[]) => ({})) }))
 const preset = vi.hoisted(() => ({ presetPlan: vi.fn(async (..._a: unknown[]) => ({})), presetDo: vi.fn(async (..._a: unknown[]) => ({ saved: 1, undo: 'l' })), presetUndo: vi.fn(async (..._a: unknown[]) => ({ back: 1, kept: 0 })) }))
 const kept = vi.hoisted(() => ({ savePresetPlan: vi.fn(async (..._a: unknown[]) => ({})), savePreset: vi.fn(async (..._a: unknown[]) => ({ id: 'n', undo: 'l' })), savePresetUndo: vi.fn(async (..._a: unknown[]) => ({ back: 'gone' })), presetsNamed: vi.fn(async (..._a: unknown[]) => []) }))
+const ai = vi.hoisted(() => ({ aiFactsLook: vi.fn(async (..._a: unknown[]) => ({})), aiFactsAsk: vi.fn(async (..._a: unknown[]) => ({})), aiKindSave: vi.fn(async (..._a: unknown[]) => ({ undo: 'l' })), aiFactsSave: vi.fn(async (..._a: unknown[]) => ({ saved: 1, undo: 'l' })), aiFactsUndo: vi.fn(async (..._a: unknown[]) => ({ back: 1, kept: 0 })) }))
 const rights = vi.hoisted(() => ({ asked: [] as string[], refuse: false }))
 vi.mock('../db.js', () => ({ default: {} }))
 vi.mock('../services/products-tabs/copy-markets.js', async (original) => ({ ...(await original<object>()), copyDo: copy.copyDo, copyPlan: copy.copyPlan, copyUndo: copy.copyUndo }))
 vi.mock('../services/products-tabs/copy-many.js', () => ({ copyManyStart: copy.copyManyStart, copyManyPlan: copy.copyManyPlan }))
+vi.mock('../services/products-tabs/ai-facts.js', () => ai)
 vi.mock('../services/products-tabs/copy-preset.js', () => preset)
 vi.mock('../services/products-tabs/save-preset.js', () => kept)
 vi.mock('../lib/auth/request-permission.js', async (original) => ({ ...(await original<object>()), assertRequestPermission: async (_r: unknown, right: string) => { rights.asked.push(right); if (rights.refuse) throw Object.assign(new Error('no'), { statusCode: 403 }) } }))
@@ -20,7 +22,7 @@ import wizardTemplateRoutes from './wizard-templates.routes.js'
 const app = Fastify()
 beforeAll(async () => { await app.register(productsTabsRoutes, { prefix: '/api' }); await app.register(wizardTemplateRoutes, { prefix: '/api' }) })
 afterAll(() => app.close())
-beforeEach(() => { rights.asked.length = 0; rights.refuse = false; for (const f of [...Object.values(copy), ...Object.values(preset), ...Object.values(kept)]) f.mockClear() })
+beforeEach(() => { rights.asked.length = 0; rights.refuse = false; for (const f of [...Object.values(copy), ...Object.values(preset), ...Object.values(kept), ...Object.values(ai)]) f.mockClear() })
 const post = (url: string, payload: object) => app.inject({ method: 'POST', url: `/api${url}`, payload })
 
 it('🔴 looking asks the right to see products, copying the one to change them, the AI its own, a preset the one of listings', () => {
@@ -59,4 +61,14 @@ it('🔴 the word "many" is a door and no product; the name of a press is only a
   expect(copy.copyDo.mock.calls.map((c) => c[3])).toEqual(['00000000-0000-4000-8000-000000000001', undefined, undefined])
   expect((await post('/products-tabs/copy/undo', { undo: ['l', 'l'] })).json()).toEqual({ ok: true, back: 1, kept: 0 })
   expect(copy.copyUndo.mock.calls[0][0]).toEqual(['l'])
+})
+it('🔴 "AI fills the facts": looking is free, asking needs the right to run the AI, saving the one to change products; each once for one press', async () => {
+  const doors = ['/products-tabs/ai-facts/p1/ask', '/products-tabs/ai-facts/p1/kind', '/products-tabs/ai-facts/p1/save', '/products-tabs/ai-facts/undo']
+  expect([permissionForRoute('GET', '/api/products-tabs/ai-facts/p1'), ...doors.map((d) => permissionForRoute('POST', `/api${d}`))]).toEqual(['products.view', 'ai.run', 'products.edit', 'products.edit', 'products.edit'])
+  expect(COMMAND_SCOPE_ROUTES).toEqual(expect.arrayContaining(doors.map((d) => `/api${d.replace('/p1/', '/:id/')}`)))
+  await app.inject({ url: '/api/products-tabs/ai-facts/p1?place=ebay:it@Acc1' })
+  await post(doors[0], { place: 'amazon:de', which: 'EVERYTHING', filled: 'yes' })
+  await post(doors[2], { place: 'EBAY:IT', writes: [{ fact: ' material ', value: ' Pelle ', was: ' x', productIds: ['other'] }, null] })
+  expect([ai.aiFactsLook.mock.calls[0], ai.aiFactsAsk.mock.calls[0]]).toEqual([['p1', 'EBAY:IT@Acc1'], ['p1', 'AMAZON:DE', { which: 'MUST', filled: false }]])
+  expect(ai.aiFactsSave.mock.calls[0].slice(0, 3)).toEqual(['p1', 'EBAY:IT', [{ fact: 'material', value: 'Pelle', was: ' x' }, { fact: '', value: '', was: '' }]])
 })

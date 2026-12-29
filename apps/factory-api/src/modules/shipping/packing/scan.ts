@@ -1,4 +1,4 @@
-import { ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { believedTime } from '@nexus/factory-domain/production/offstandard/rules'
 import { cartonRefusal, cellsOfPiece, openCarton, takeInto, type CartonParcel } from '@nexus/factory-domain/shipping/cartons/rules'
@@ -59,7 +59,7 @@ export async function scanIntoCarton(callers: PackCallers, shipmentId: string, b
       const seqOf = (parcelId: string) => parcels.find((parcel) => parcel.id === parcelId)?.seq ?? null
 
       const piece = await pieceNamed(tools.tx, codes, body.cellId ?? null, bench.lines)
-      if (!piece) refused({ code: 'UNKNOWN_CODE', message: `Code ${body.code.trim()} is not a garment label of this factory: no serial, SKU, barcode or batch has it.` })
+      if (!piece) refused({ code: 'UNKNOWN_CODE', ...inWords(`Code ${body.code.trim()} is not a garment label of this factory: no serial, SKU, barcode or batch has it.`, `Il codice ${body.code.trim()} non è l’etichetta di un capo di questa fabbrica: nessuna matricola, SKU, codice a barre o lotto lo ha.`) })
       // The barcode of a hang tag names the product, not this garment: on the floor, where the camera is always on, it would count one garment
       // twice (its tag, then the card of its basket). The office's table counts by it, one press for one garment.
       if (piece.kind === 'SKU' && tools.context.audience === 'floor') refused(cartonRefusal('CARD_NEEDED'))
@@ -69,7 +69,7 @@ export async function scanIntoCarton(callers: PackCallers, shipmentId: string, b
       const openOrNamed = (): CartonParcel | null => {
         if (body.parcelId === undefined) return openCarton(parcels)
         const named = parcels.find((parcel) => parcel.id === body.parcelId)
-        if (!named) throw new NotFoundError('Carton not found in this shipment.')
+        if (!named) throw new NotFoundError('Carton not found in this shipment.', 'Scatola non trovata in questa spedizione.')
         if (named.labelled) refused(cartonRefusal('CARTON_LABELLED', { seq: named.seq }))
         if (named.closed) refused(cartonRefusal('CARTON_CLOSED', { seq: named.seq }))
         return named
@@ -143,7 +143,7 @@ export async function scanIntoCarton(callers: PackCallers, shipmentId: string, b
         if (!put.carton || put.due.length > 0) await draftLabelsDue(tools.tx, { shipmentId: current.id, ...(put.carton ? { parcelIds: put.due } : {}) })
         const after = (await readShipment(tools.tx, current.id))!
         const seq = put.carton?.seq ?? (await tools.tx.parcel.findUnique({ where: { id: put.cartonId }, select: { seq: true } }))?.seq
-        if (seq === undefined) throw new ConflictError('The carton is gone.')
+        if (seq === undefined) throw new ConflictError('The carton is gone.', 'La scatola non c’è più.')
         const scan = { kind: piece!.kind, cellId: put.cellId, parcelId: put.cartonId, cartonSeq: seq, shipmentLineId: put.lineId, serialId: put.serialId, newCarton: put.carton === null, quantity: put.quantity, basket: put.basket }
         tools.audit({ action: 'shipping.scanIntoCarton', recordType: 'Shipment', recordId: current.id, companyId: current.companyId, siteId: current.siteId, after: { code: body.code.trim(), ...scan, renumbered: renumberedIds } })
         tools.emit({ type: 'shipment.packing_changed', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, status: after.status, change: put.serialId ? 'serials' : 'lines', partyId: current.partyId /* B-SA-004 */ } })

@@ -22,6 +22,7 @@ import {
   italianCompany,
   readiness,
   siteAtCompany,
+  standsAtCompany,
   siteInCountry,
   treeRows,
   type CompaniesViewModel,
@@ -286,7 +287,7 @@ export function NewSiteModal({
       >
         {problem && <Banner tone="danger" title={t(problem)} />}
         <Field label={t('org.field.company')} required error={shown('companyId')}>
-          <Select value={draft.companyId} onChange={(event) => setDraft(siteAtCompany(draft, companyOf(event.target.value)))}>
+          <Select value={draft.companyId} onChange={(event) => setDraft(siteAtCompany(draft, companyOf(event.target.value), companyOf(draft.companyId)))}>
             {companies.map((company) => (
               <option key={company.id} value={company.id}>
                 {company.legalName}
@@ -314,7 +315,7 @@ export function NewSiteModal({
             <TimeZoneSelect value={draft.timezone} country={draft.country} onChange={(timezone) => setDraft({ ...draft, timezone })} />
           </Field>
         </div>
-        <Field label={t('org.field.line1')} hint={companyOf(draft.companyId)?.address === null ? t('org.field.line1Why') : undefined} error={shown('line1')}>
+        <Field label={t('org.field.line1')} hint={companyOf(draft.companyId)?.address === null ? t('org.field.line1Why') : standsAtCompany(draft, companyOf(draft.companyId)) ? t('org.field.line1Same') : undefined} error={shown('line1')}>
           <Input value={draft.line1} onChange={(event) => setDraft({ ...draft, line1: event.target.value })} />
         </Field>
         <div className="fw-adm-form">

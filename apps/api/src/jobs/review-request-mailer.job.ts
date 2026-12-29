@@ -41,7 +41,7 @@ import {
   outsideWindowUpdate,
 } from '../services/reviews/amazon-solicitations.service.js'
 import { sendSentimentCheckEmail } from '../services/reviews/sentiment-check-email.service.js'
-import { autoBuyerMailsOn, type SendResult } from '../services/email/transport.js'
+import { buyerMailsByThemselves, type SendResult } from '../services/email/transport.js'
 import { nameForBuyer } from '../services/messages/automation/compose.js'
 import { WITH_THE_BUYER } from '../services/messages/thread-rules.js'
 import { buyerLanguageOf } from '../services/outside/buyer-language.js'
@@ -122,7 +122,7 @@ export interface MailerRunOptions {
    * A person's run ("Run now", "Send now", the order page, Claude) sends what is due at once.
    */
   sendHours?: boolean
-  /** The hourly run, for which nobody pressed: our own mails to buyers wait for NEXUS_ENABLE_AUTO_BUYER_MAILS. */
+  /** The hourly run, for which nobody pressed: our own mails to buyers wait for the switch in Settings › Mail. */
   byItself?: boolean
   /**
    * Only these requests (the Requests page's "Send now", which first makes them due). The run then neither sweeps
@@ -140,7 +140,10 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
   const startedAt = Date.now()
   const onlyIds = opts.onlyIds ? [...new Set(opts.onlyIds)] : null
   // Our own mails to buyers go when a person presses; by itself only with the switch for it. Amazon's own request is no mail of ours.
-  const mailsHeld = opts.byItself === true && !autoBuyerMailsOn()
+  const itself = opts.byItself === true ? await buyerMailsByThemselves() : null
+  /** With the switch of Settings › Mail: only orders that arrived after it was switched on, so nothing old goes out in a wave. */
+  const mailHeld = (order: { deliveredAt: Date | null }) => !!itself && (!itself.on || (!!itself.since && !(order.deliveredAt && order.deliveredAt >= itself.since)))
+  const heldWords = itself?.on ? 'The parcel came before our mails by themselves were switched on' : 'Email sending is off'
   const byChannel: Record<string, MailerOutcome> = {}
   const byMarket: Record<string, MailerOutcome> = {}
   const tally = (order: { channel: string; marketplace: string | null }, what: keyof MailerOutcome) => {
@@ -373,7 +376,7 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
             // path below (don't continue — let normal flow handle).
           } else {
             const baseUrl = (process.env.NEXUS_WEB_URL ?? 'https://nexus-commerce-web.up.railway.app').replace(/\/$/, '')
-            const result = mailsHeld ? NOT_BY_ITSELF : await sendSentimentCheckEmail({
+            const result = mailHeld(order) ? NOT_BY_ITSELF : await sendSentimentCheckEmail({
               to: order.customerEmail,
               customerName: order.customerName,
               productName: await nameForBuyer(order.items[0]?.product, buyerLanguageOf(order)),
@@ -388,7 +391,7 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
               if (order.channel !== 'AMAZON') {
                 await prisma.reviewRequest.update({
                   where: { id: req.id },
-                  data: { status: 'SKIPPED', suppressedReason: 'Email sending is off', providerResponseCode: 'EMAIL_OFF', lastAttemptAt: new Date(), nextRetryAt: null },
+                  data: { status: 'SKIPPED', suppressedReason: heldWords, providerResponseCode: 'EMAIL_OFF', lastAttemptAt: new Date(), nextRetryAt: null },
                 })
               }
               skipped += 1
@@ -581,7 +584,7 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
         // The language of the order, as the "How was it?" mail and the pages behind it. N3 — the asking rule's own text for that
         // language when it has one that passes the check (side B of an A/B split asks with B's); else the standard text.
         const locale = buyerLanguageOf(order)
-        const result = mailsHeld ? NOT_BY_ITSELF : await sendReviewRequestEmail({
+        const result = mailHeld(order) ? NOT_BY_ITSELF : await sendReviewRequestEmail({
           to: order.customerEmail,
           customerName: order.customerName,
           channelOrderId: await readNumberForBuyer(order),
@@ -599,7 +602,7 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
             where: { id: req.id },
             data: {
               status: 'SKIPPED',
-              suppressedReason: 'Email sending is off',
+              suppressedReason: heldWords,
               providerResponseCode: 'EMAIL_OFF',
               lastAttemptAt: new Date(),
               nextRetryAt: null,

@@ -5,7 +5,7 @@ import { fieldKey, inspectShopifyContent, resolveShopifyContent, shopifyContentS
 import { Banner, Disclosure, EmptyState, Field, MediaGallery, MediaCard, MediaPreview, Modal } from '@/design-system/components'
 import { Button, Checkbox, Input, Select, Tag, Textarea, ToolbarButton } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
-import { usePresentationNavigationGuard } from '@/app/products/ebay-flat-file/Presentation/usePresentationNavigationGuard'
+import { usePresentationNavigationGuard } from '@/app/products/[id]/edit/_studio/ebay-look/Presentation/usePresentationNavigationGuard'
 import { useSaveReporter } from '../../contracts'
 import { mediaRequest, MediaRequestError } from '../ebay/transport'
 import { SourceLibrary } from '../ebay/SourceLibrary'

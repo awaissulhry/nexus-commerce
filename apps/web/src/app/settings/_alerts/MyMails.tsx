@@ -7,6 +7,7 @@
 import { useState } from 'react'
 import { Banner } from '@/design-system/components'
 import { Button, Skeleton, Toggle } from '@/design-system/primitives'
+import { useMayOpen } from '@/lib/auth/use-may-open'
 import Link from '@/lib/workspaces/Link'
 import { send, useRead } from '../../channels/_lib/api'
 import { useUndo } from '../../marketing/content/_parts/useUndo'
@@ -18,6 +19,7 @@ const PATH = '/settings/my-mails'
 
 export function MyMails() {
   const read = useRead<MyMailsRead>(PATH), { done, failed } = useUndo(), [busy, setBusy] = useState<string | null>(null)
+  const may = useMayOpen()('/settings/mail')
   const choose = async (one: MyMail, mail: boolean) => {
     setBusy(one.id)
     const { data, error } = await send<MyMailsRead>('PUT', PATH, { id: one.id, mail })
@@ -30,7 +32,7 @@ export function MyMails() {
     <SetCard id="my-mails" title="By mail to me" used="Only for you. One mail an hour at most for each, with everything that came">
       {read.error && !read.data && <Banner tone="danger" title="This could not be read" action={<Button size="sm" onClick={() => void read.reload()}>Try again</Button>}>{read.error}</Banner>}
       {read.loading && !read.error && <Skeleton height={130} />}
-      {read.data && !read.data.mailsLeave && <Banner tone="warning" title="Nexus may not send mails on this server">You can choose here. The mails begin when the person who runs Nexus allows them.</Banner>}
+      {read.data && !read.data.mailsLeave && <Banner tone="warning" title="No mail can leave yet" action={may ? <Button size="sm" asChild><Link href="/settings/mail">Set it up</Link></Button> : undefined}>You can choose here. The mails begin when an owner sets them up in Settings, Mail.</Banner>}
       {read.data && <ul className={s.lines}>{read.data.items.map((one) => (
         <li key={one.id}>
           <span className={c.rule}><b>{one.label}</b><small>{one.words}</small></span>

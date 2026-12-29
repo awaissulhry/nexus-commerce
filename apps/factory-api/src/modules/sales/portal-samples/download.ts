@@ -33,7 +33,7 @@ export async function openTechPack(app: FastifyInstance, files: FilesRuntime, re
   const reader = portalReader(app, request)
   const companyId = reader.session.company.id
   const partyId = reader.session.partyId
-  const notFound = () => new NotFoundError('Tech pack not found.')
+  const notFound = () => new NotFoundError('Tech pack not found.', 'La scheda tecnica non si trova.')
   if (!isUuid(documentId)) throw notFound()
 
   const found = await reader.inTenant(async (client) => {
@@ -49,7 +49,7 @@ export async function openTechPack(app: FastifyInstance, files: FilesRuntime, re
   })
   if (!found) throw notFound()
   const { document, revision, style, file } = found
-  if (!file || file.status !== 'AVAILABLE') throw new ConflictError('This tech pack cannot be opened right now; try again later.')
+  if (!file || file.status !== 'AVAILABLE') throw new ConflictError('This tech pack cannot be opened right now; try again later.', 'Ora questa scheda tecnica non si apre. Riprovate più tardi.')
 
   const printed = formatTechPackCode(techPackCodeOf(document.id))
   await commandOn(app, request, { name: TECH_PACK_OPEN_ACTION, idempotencyKey, input: { documentId, mode: body.mode } }, async (tools) => {

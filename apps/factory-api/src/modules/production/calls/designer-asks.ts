@@ -6,14 +6,17 @@ import { HOME_VIEW } from '@nexus/factory-domain/insights/permissions'
 import type { MessageKey } from '@nexus/factory-domain/notifications/rules'
 import { askTo } from '@nexus/factory-domain/production/baskets/signals'
 import { PRODUCTION_CALLS_ANSWER } from '@nexus/factory-domain/production/calls/permissions'
-import { OPEN_CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
+import { isOpenCall, OPEN_CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 import { ORDERS_MANAGE, ORDERS_VIEW, ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions'
 import { isFactoryDesigner } from '@nexus/factory-domain/threads/designer/contact'
 import type { CommandTx } from '../../../core/command'
 import { liveAssignment } from '../../../platform/auth/roles/access'
 import type { Draft, FanOutRule, RuleContext } from '../../../platform/notifications/fan-out'
 import { basketNameOfCode } from '../baskets/name'
+import { kindForUsers } from './place-words'
+import { toldAndDone } from './notices'
 import { asksRoutedTo } from './routing'
+import { placeLocalesOf } from './store'
 
 /**
  * Who hears a worker's question to the designer (HelpCall.askTo, else by its code: ./routing.ts). A designer sees only the orders they are on
@@ -97,6 +100,8 @@ export async function designerHeard(db: Client, bundleId: string | null, now: Da
 // ---- the bells -----------------------------------------------------------------------------------------------------------------------
 
 const raised = andonEvents.find((event) => event.type === 'help_call.raised')!.payload
+const answered = andonEvents.find((event) => event.type === 'help_call.answered')!.payload
+const changed = andonEvents.find((event) => event.type === 'help_call.changed')!.payload
 const followers = threadEvents.find((event) => event.type === 'thread.followers_changed')!.payload
 
 const ASKED_DESIGNER = 'notifications.calls.askedDesigner' satisfies MessageKey
@@ -108,10 +113,10 @@ type Order = NonNullable<Awaited<ReturnType<typeof orderOfBasket>>>
 
 const anchorOf = (callId: string): string => `designer-ask:${callId}`
 
-/** What is asked, about which basket: "Logo missing · B-0001J2". */
-async function titleOf(tx: RuleContext['tx'], ask: Ask): Promise<string> {
-  const words = await tx.reasonCode.findFirst({ where: { list: 'HELP_CALL', code: ask.type.code }, select: { labelEn: true } })
-  return [words?.labelEn ?? ask.type.code, ask.bundle ? basketNameOfCode(ask.bundle.code) : null].filter(Boolean).join(' · ').slice(0, 80)
+/** What is asked, about which basket, in the language of who reads it: "Logo missing · B-0001J2". */
+async function titleFor(tx: RuleContext['tx'], ask: Ask, companyId: string, userIds: readonly string[]): Promise<(userId: string) => string> {
+  const kindOf = await kindForUsers(tx, ask.type.code, (await placeLocalesOf(tx, [companyId]))(companyId), userIds)
+  return (userId) => [kindOf(userId), ask.bundle ? basketNameOfCode(ask.bundle.code) : null].filter(Boolean).join(' · ').slice(0, 80)
 }
 
 const noticeOf = (order: Order, ask: Ask, userId: string, messageKey: MessageKey, title: string): Draft => ({
@@ -141,22 +146,51 @@ async function openAsksOf(tx: RuleContext['tx'], recordType: string, recordId: s
   return order ? { order, asks } : null
 }
 
+/** A question as it is told when it is asked: to the designers on the order; while nobody is, to who may give it to one. `only`: to some of them alone. */
+async function tellAsk(context: RuleContext, callId: string, only?: (orderId: string) => Promise<ReadonlySet<string>>): Promise<Draft[]> {
+  const ask = await context.tx.helpCall.findUnique({ where: { id: callId }, select: ASK })
+  if (!ask?.bundle || !(OPEN_CALL_STATUSES as readonly string[]).includes(ask.status) || askTo(ask.type.code, ask.askTo) !== 'DESIGNER') return []
+  const order = await orderOfBasket(context.tx, ask.bundle.id)
+  if (!order) return []
+  const on = (await designersOn(context.tx, [order], context.now)).get(order.id) ?? []
+  const as = on.length > 0 ? 'DESIGNER' : 'OFFICE'
+  const again = await only?.(order.id)
+  const people = (on.length > 0 ? on.map((person) => person.id) : await context.people()).filter((userId) => again === undefined || again.has(userId))
+  const title = await titleFor(context.tx, ask, order.companyId, people)
+  const drafts: Draft[] = []
+  for (const userId of people) if (await hears(context, userId, order, as)) drafts.push(noticeOf(order, ask, userId, on.length > 0 ? ASKED_DESIGNER : ASKED_NO_DESIGNER, title(userId)))
+  return drafts
+}
+
 export const DESIGNER_ASK_RULES: readonly FanOutRule[] = Object.freeze([
   {
     name: 'calls.designerAsked',
     events: ['help_call.raised'],
-    async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
-      const payload = raised.parse(raw) as { callId: string }
-      const ask = await context.tx.helpCall.findUnique({ where: { id: payload.callId }, select: ASK })
-      if (!ask?.bundle || !(OPEN_CALL_STATUSES as readonly string[]).includes(ask.status) || askTo(ask.type.code, ask.askTo) !== 'DESIGNER') return []
-      const order = await orderOfBasket(context.tx, ask.bundle.id)
+    drafts: (context: RuleContext, raw: unknown) => tellAsk(context, (raised.parse(raw) as { callId: string }).callId),
+  },
+  // Answered by mistake, and taken back: whoever had the question in the bell has it again.
+  {
+    name: 'calls.designerAskReopened',
+    events: ['help_call.changed'],
+    drafts: async (context: RuleContext, raw: unknown) => {
+      const { callId, change } = changed.parse(raw) as { callId: string; change: string }
+      return change === 'REOPENED' ? tellAsk(context, callId, (orderId) => toldAndDone(context, { recordType: ORDER_RECORD, recordId: orderId, anchor: anchorOf(callId) })) : []
+    },
+  },
+  // Answered, or taken back: the question waits for nobody, and its notices leave the bell.
+  {
+    name: 'calls.designerAskOver',
+    events: ['help_call.answered'],
+    drafts: async () => [],
+    async settles(context: RuleContext, raw: unknown): Promise<readonly string[]> {
+      const { callId } = answered.parse(raw) as { callId: string }
+      const ask = await context.tx.helpCall.findUnique({ where: { id: callId }, select: ASK })
+      // As it is now: solved by mistake and taken back before this ran, it waits again.
+      if (!ask || isOpenCall(ask.status)) return []
+      const order = ask.bundle ? await orderOfBasket(context.tx, ask.bundle.id) : null
       if (!order) return []
-      const on = (await designersOn(context.tx, [order], context.now)).get(order.id) ?? []
-      const as = on.length > 0 ? 'DESIGNER' : 'OFFICE'
-      const title = await titleOf(context.tx, ask)
-      const drafts: Draft[] = []
-      for (const userId of on.length > 0 ? on.map((person) => person.id) : await context.people()) if (await hears(context, userId, order, as)) drafts.push(noticeOf(order, ask, userId, on.length > 0 ? ASKED_DESIGNER : ASKED_NO_DESIGNER, title))
-      return drafts
+      const waiting = await context.tx.notification.findMany({ where: { recordType: ORDER_RECORD, recordId: order.id, anchor: anchorOf(callId), doneAt: null }, select: { id: true } })
+      return waiting.map((row) => row.id)
     },
   },
   // A designer was put on the order while a question waits: it is theirs now, and the office's own notice of it is over.
@@ -175,7 +209,7 @@ export const DESIGNER_ASK_RULES: readonly FanOutRule[] = Object.freeze([
       for (const person of on) {
         // One notice a person: the oldest question they were not told of (the order lists them all).
         const ask = asks.find((entry) => !told.some((row) => row.userId === person.id && row.anchor === anchorOf(entry.id)))
-        if (ask && (await hears(context, person.id, order, 'DESIGNER'))) drafts.push(noticeOf(order, ask, person.id, ASKED_DESIGNER, await titleOf(context.tx, ask)))
+        if (ask && (await hears(context, person.id, order, 'DESIGNER'))) drafts.push(noticeOf(order, ask, person.id, ASKED_DESIGNER, (await titleFor(context.tx, ask, order.companyId, [person.id]))(person.id)))
       }
       return drafts
     },

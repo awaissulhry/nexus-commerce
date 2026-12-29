@@ -230,7 +230,7 @@ describe('how to measure, in the list of the points', () => {
   it('is a sentence that is read whole: a field of many lines, in a row that grows with it', () => {
     const view = readFileSync(new URL('./view/PomsView.tsx', import.meta.url), 'utf8')
     const css = readFileSync(new URL('./depth.css', import.meta.url), 'utf8')
-    expect(view).toMatch(/<TextCell lines value=\{shown\(data, 'howTo'\)\}/)
+    expect(view).toMatch(/<TextCell lines of=\{[^}]*\}:howTo`\} kept=\{halves\} value=\{shown\(data, 'howTo'\)\}/)
     expect(view).toMatch(/colId: 'howTo'[^\n]*autoHeight: true/)
     expect(css).toMatch(/\.fw-szd-lines\.nds-textarea \{[^}]*field-sizing: content;/)
   })

@@ -49,8 +49,8 @@ export async function stopRun(runId: string, why: StopWhy): Promise<boolean> {
       if (message && ['SENDING', 'SENT', 'UNKNOWN'].includes(message.status)) return null
       if (message?.status === 'QUEUED') {
         if (message.sentByUserId) return null
-        // One that goes by itself (not today) is taken back while its 10 seconds run; the sender claims it the same way.
-        const back = await tx.$queryRaw<{ id: string }[]>`UPDATE "BuyerMessage" SET status = 'DRAFT', "sendAfter" = NULL, "updatedAt" = (clock_timestamp() AT TIME ZONE 'UTC') WHERE id = ${message.id} AND status = 'QUEUED' RETURNING id`
+        // One that goes by itself is taken back while its 10 seconds run; the sender claims it the same way, so one of the two wins.
+        const back = await tx.$queryRaw<{ id: string }[]>`UPDATE "BuyerMessage" SET status = 'DRAFT', "sendAfter" = NULL, "sendKey" = NULL, "updatedAt" = (clock_timestamp() AT TIME ZONE 'UTC') WHERE id = ${message.id} AND status = 'QUEUED' RETURNING id`
         if (!back.length) return null
       }
       await tx.messageRuleRun.update({ where: { id: runId }, data: { state: why.state ?? 'SKIPPED', reason: why.reason, reasonWords: why.words } })

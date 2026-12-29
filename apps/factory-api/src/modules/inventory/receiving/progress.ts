@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
-import { expectedBaseOf, orderStatusAfter } from '@nexus/factory-domain/inventory/receipts/rules'
+import { orderStatusAfter } from '@nexus/factory-domain/inventory/receipts/rules'
 import type { PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import { ZERO } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller } from '../../../core/command'
 import type { FloorContext } from '../../../core/context'
 import { asTenantSystem } from '../../production/bundles/codes'
 import { differenceTolerance, lockOrderForReceipt, receiptTolerancesOf, setOrderReceiptProgress } from '../../purchasing/receiving'
-import { readOrderLines } from '../receipts/store'
+import { readOrderLines, expectedOf } from '../receipts/store'
 
 /**
  * The order's move after a FLOOR receipt (B-W1-33; receipts notes gap 1). The floor's role reads the order but may not
@@ -40,7 +40,7 @@ export async function moveOrderAfterFloorReceipt(
       const to = orderStatusAfter(
         { status: order.status, confirmed: order.confirmed },
         after.lines.map((line) => ({
-          expected: expectedBaseOf({ quantity: line.quantity.toString(), baseQuantity: line.baseQuantity.toString(), confirmedQuantity: line.confirmedQuantity?.toString() ?? null }),
+          expected: expectedOf(line, after.received.get(line.id) ?? ZERO),
           received: after.received.get(line.id) ?? ZERO,
           // B-W2b-296 (SCM-061): received within the line's tolerance under (its own, else the delivery tolerance).
           ...differenceTolerance(tolerances.get(line.id), line.areaTolerancePct),

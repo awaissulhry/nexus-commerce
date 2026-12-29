@@ -158,6 +158,13 @@
   gap: var(--nds-space-12);
 }
 
+.fw-psn-go {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--nds-space-8);
+}
+
 .fw-psn-actions {
   display: flex;
   flex-wrap: wrap;

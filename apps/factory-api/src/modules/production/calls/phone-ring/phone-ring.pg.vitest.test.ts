@@ -191,6 +191,8 @@ const clockOfCalls = async (): Promise<void> => {
   await work()
 }
 const saidTo = async (session: string, callId: string): Promise<Json> => (await ok(session, 'GET', '/production/calls/station')).open.find((row: Json) => row.id === callId)?.heard
+/** What the office's list says of the phones: whether no phone of the floor has the call. */
+const noPhoneOf = async (callId: string): Promise<boolean | undefined> => (await ok('manager', 'GET', '/production/calls?view=open&limit=20')).calls.find((row: Json) => row.id === callId)?.ring?.noPhone
 const signIn = (who: Who, minutes = { idle: 120, shift: 480 }) =>
   admin(`INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt") VALUES ($1, $2, $3, $4, $5, $6, now(), now(), now() + make_interval(mins => $7), now() + make_interval(mins => $8))`, [newId(), A.tenant, A.siteA1, P[who].phone, P[who].worker, randomBytes(32).toString('hex'), minutes.idle, minutes.shift])
 const signOut = (reason: string, ...people: Who[]) => admin(`UPDATE "FloorSession" SET "endedAt" = now(), "endReason" = $2::"FloorSessionEndReason" WHERE "workerId" = ANY($1::uuid[]) AND "endedAt" IS NULL`, [people.map((who) => P[who].worker), reason])
@@ -1206,6 +1208,22 @@ describe('only who is at work, on a phone that is theirs', () => {
     const { id, rang } = await hurt()
     expect(rang).toEqual({})
     expect(await saidTo('caller', id)).toMatchObject({ now: false, phones: { sent: 0, shown: 0, office: 0, nobody: true } })
+    expect(await noPhoneOf(id)).toBe(true)
+  })
+
+  it('a phone took it: the office\'s pages wait their half minute. None has it: they are told as soon as the ring is known, and not any more when somebody comes', async () => {
+    const heard = await send('caller', SAFETY_CODE)
+    // Nothing has rung yet: nothing is known.
+    expect(await noPhoneOf(heard.id)).toBe(false)
+    await work()
+    expect(Object.keys(rangSince())).not.toEqual([])
+    expect(await noPhoneOf(heard.id)).toBe(false)
+    await ok('manager', 'POST', `/production/calls/${heard.id}/cancel`, { reason: 'A drill' })
+    await signOut('SIGNED_OUT', 'red', 'line', 'inspector', 'aider')
+    const { id } = await hurt()
+    expect(await noPhoneOf(id)).toBe(true)
+    await ok('manager', 'POST', `/production/calls/${id}/on-the-way`, {})
+    expect(await noPhoneOf(id)).toBe(false)
   })
 
   it('the office reads which phones can ring and why not; who only looks at the calls does not', async () => {
@@ -1412,6 +1430,8 @@ describe('the office, and a server without keys', () => {
     expect(rangSince()).toEqual({})
     expect(await admin(`SELECT id FROM "CallAlarm" WHERE "callId" = $1`, [sent.id])).toEqual([])
     expect(await saidTo('caller', sent.id)).not.toHaveProperty('phones')
+    // No phone can ring at all: the office's pages do not wait.
+    expect(await noPhoneOf(sent.id)).toBe(true)
     expect(await ok('manager', 'GET', '/production/calls/phones')).toMatchObject({ ready: false })
   })
 })

@@ -56,9 +56,9 @@ export async function photosOf(db: Pick<CommandTx, 'storedFile'>, incidentId: st
 }
 
 async function officeIncident(request: FastifyRequest, incidentId: string) {
-  if (!isUuid(incidentId)) throw new NotFoundError('Incident not found.')
+  if (!isUuid(incidentId)) throw new NotFoundError('Incident not found.', 'Segnalazione non trovata.')
   const row = await request.withClient((db) => db.incident.findUnique({ where: { id: incidentId }, select: { id: true, companyId: true, siteId: true, status: true, reportedById: true } }))
-  if (!row) throw new NotFoundError('Incident not found.')
+  if (!row) throw new NotFoundError('Incident not found.', 'Segnalazione non trovata.')
   return row
 }
 
@@ -95,7 +95,7 @@ export async function completePhoto(request: FastifyRequest, incidentId: string,
 async function completeOne(request: FastifyRequest, tenantId: string, place: Placed, recordType: 'Incident' | 'InailFiling', recordId: string, fileId: string, kind: 'PHOTO' | 'DOCUMENT', idempotencyKey: string | undefined, requestId?: string, only: Prisma.StoredFileWhereInput = {}) {
   const uploader = placeCaller(request, tenantId, place, [FILES_UPLOAD], requestId)
   const file = isUuid(fileId) ? await uploader.withClient((db) => db.storedFile.findFirst({ where: { id: fileId, recordType, recordId, kind, ...only }, select: { id: true } })) : null
-  if (!file) throw new NotFoundError('File not found.')
+  if (!file) throw new NotFoundError('File not found.', 'File non trovato.')
   return { file: await completeUpload(processFiles(), uploader, fileId, idempotencyKey, { viaModule: true }) }
 }
 
@@ -105,7 +105,7 @@ export async function downloadPhoto(request: FastifyRequest, incidentId: string,
   const row = await officeIncident(request, incidentId)
   assertMay(context, SAFETY_INCIDENTS_VIEW, row)
   const file = isUuid(fileId) ? await request.withClient((db) => db.storedFile.findFirst({ where: { id: fileId, recordType: 'Incident', recordId: row.id, kind: 'PHOTO', status: 'AVAILABLE' }, select: { id: true } })) : null
-  if (!file) throw new NotFoundError('File not found.')
+  if (!file) throw new NotFoundError('File not found.', 'File non trovato.')
   const reader = placeCaller(request, context.tenantId, row, [FILES_READ])
   return { download: await downloadFile(processFiles(), { caller: reader, system: systemCallerOf(request) }, file.id, { viaModule: true }) }
 }
@@ -113,14 +113,14 @@ export async function downloadPhoto(request: FastifyRequest, incidentId: string,
 /** The tablet's own report (read as the system: the floor reads no incident), within its photo window, or a 404 / a refusal. */
 async function floorIncident(request: FastifyRequest, incidentId: string) {
   const context = floorOf(request)
-  if (!isUuid(incidentId)) throw new NotFoundError('Report not found.')
+  if (!isUuid(incidentId)) throw new NotFoundError('Report not found.', 'Segnalazione non trovata.')
   const now = new Date()
   const found = await asTenantSystem(request).withClient(async (db) => {
     const row = await db.incident.findFirst({ where: { id: incidentId, siteId: context.siteId, reportedVia: 'FLOOR', OR: [{ deviceId: context.deviceId }, { reporterAnonymous: true }] }, select: { id: true, companyId: true, siteId: true, reportedAt: true, reporterAnonymous: true, status: true } })
     if (!row) return null
     return { row }
   })
-  if (!found) throw new NotFoundError('Report not found.')
+  if (!found) throw new NotFoundError('Report not found.', 'Segnalazione non trovata.')
   return { context, row: found.row, now }
 }
 
@@ -158,7 +158,7 @@ async function filingPlace(request: FastifyRequest, incidentId: string, filingId
   assertMay(context, SAFETY_INCIDENTS_VIEW, row)
   assertMayWrite(context, SAFETY_INCIDENTS_PEOPLE, row, 'INAIL’s receipt is kept by the safety roles and HR.')
   const filing = isUuid(filingId) ? await request.withClient((db) => db.inailFiling.findFirst({ where: { id: filingId, incidentId }, select: { id: true } })) : null
-  if (!filing) throw new NotFoundError('Filing not found.')
+  if (!filing) throw new NotFoundError('Filing not found.', 'Denuncia non trovata.')
   return { context, row, filing }
 }
 

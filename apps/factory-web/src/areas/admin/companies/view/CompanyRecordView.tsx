@@ -242,8 +242,13 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
   const changed = changedFields(read, draft, LEGAL_FIELDS)
   const problems = { ...companyProblems(draft, read), ...(model.fieldProblems ?? {}) }
   const problemCount = LEGAL_FIELDS.filter((field) => problems[field]).length
-  const set = <K extends keyof CompanyDraft>(field: K, value: CompanyDraft[K]) => setDraft((current) => ({ ...current, [field]: value }))
-  const error = (field: keyof CompanyDraft) => (problems[field] && (changed.includes(field) || model.fieldProblems?.[field]) ? t(problems[field]!) : undefined)
+  // What holds Save is marked, also in a field nobody touched (a street without its postal code): as soon as the typing is over, not at its first letter.
+  const [typed, setTyped] = useState(false)
+  const set = <K extends keyof CompanyDraft>(field: K, value: CompanyDraft[K]) => {
+    if (changed.length === 0) setTyped(false)
+    setDraft((current) => ({ ...current, [field]: value }))
+  }
+  const error = (field: keyof CompanyDraft) => (problems[field] && (changed.includes(field) || model.fieldProblems?.[field] || (typed && changed.length > 0)) ? t(problems[field]!) : undefined)
   const text = (field: keyof CompanyDraft, label: string, extra: { hint?: string; wide?: boolean; mono?: boolean; placeholder?: string; id?: string } = {}) => (
     <Field label={label} hint={extra.hint} error={error(field)} className={extra.wide ? 'fw-adm-form-wide' : undefined}>
       <Input id={extra.id ?? `company-${field}`} className={extra.mono ? 'fw-adm-code' : undefined} value={String(draft[field])} placeholder={extra.placeholder} onChange={(event) => set(field, event.target.value as never)} />
@@ -328,6 +333,9 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
       className="fw-adm-stack"
       onSubmit={(event) => {
         event.preventDefault()
+      }}
+      onBlur={(event) => {
+        if (!(event.relatedTarget as HTMLElement | null)?.matches('input, select, textarea')) setTyped(true)
       }}
     >
       <Card header={t('company.legal.identity')} description={abroad ? t('company.abroad.identityHint') : t('company.legal.identityHint')} headingLevel={2} padded>

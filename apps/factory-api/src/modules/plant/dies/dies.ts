@@ -1,5 +1,5 @@
 import type { DieCondition as DbDieCondition, Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, NotFoundError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -46,9 +46,9 @@ export class DieRefusedError extends ConflictError {
   override name = 'DieRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: DieRefusal) {
-    super(refusal.message)
+    super(refusal.message, saidOf(refusal).words?.it)
     this.issues = [
-      { path: `refusal/${refusal.code}`, message: refusal.message },
+      { path: `refusal/${refusal.code}`, ...saidOf(refusal) },
       { path: 'fix', message: refusal.fix },
     ]
   }

@@ -1,9 +1,10 @@
 'use client'
 
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, CheckboxCard, Input, RadioCard, Select } from '@nexus/ui/primitives'
 import { DateField, Modal } from '../../../../../lib/i18n/ds-parts'
+import { useTypedForm } from '../../../../../lib/typed-cell/use-typed-form'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { languageFor } from '../../new-brand/model'
@@ -210,11 +211,22 @@ export function PersonDialog({ model, actions }: { model: PortalAccessModel; act
   const locale = useLocale()
   const access = model.access!
   const person = model.dialog?.kind === 'person' ? personOf(model, model.dialog.userId) : null
-  const [draft, setDraft] = useState<PersonDraft>(model.personDraft ?? (person ? personDraftOf(person) : { roleKey: '', capabilities: [], until: '' }))
-  useEffect(() => {
-    if (person) setDraft(model.personDraft ?? personDraftOf(person))
-    // A person's dialog starts from what they hold; their next read does not reset what is typed.
-  }, [person?.id])
+  const read = useMemo<PersonDraft>(() => (person ? personDraftOf(person) : { roleKey: '', capabilities: [], until: '' }), [person])
+  // A person's dialog starts from what they hold; their next read keeps what is picked here, and a role or a right somebody else took away meanwhile is never
+  // given back by this Save without a word.
+  const form = useTypedForm<PersonDraft>({
+    read,
+    seed: person ? model.personDraft : undefined,
+    of: person?.id ?? '',
+    same: (field, one, other) => (field === 'capabilities' ? [...one.capabilities].sort().join() === [...other.capabilities].sort().join() : one[field] === other[field]),
+    named: (field, says) => {
+      if (field === 'roleKey') return [t('invite.role'), access.roles.find((entry) => entry.key === says.roleKey)?.name ?? says.roleKey]
+      return field === 'until' ? [t('invite.until'), says.until] : [t('invite.also'), says.capabilities.map((key) => t(`capability.${key}`))]
+    },
+    onSave: (typed) => (person ? actions?.onChangePerson?.(person, typed) : undefined),
+  })
+  const draft = form.draft ?? read
+  const setDraft = form.setDraft
   if (!person) return null
   const roles = roleChoices(access.roles, person.kind, person.roleKey)
   const role = roles.find((entry) => entry.key === draft.roleKey)
@@ -223,7 +235,7 @@ export function PersonDialog({ model, actions }: { model: PortalAccessModel; act
   const held = model.busy ? t('common.saving') : Object.keys(problems).length > 0 ? t('person.fixFirst') : body === null ? t('person.nothing') : null
   const go = () => {
     if (held) return
-    void actions?.onChangePerson?.(person, draft)
+    form.save()
   }
   return (
     <Modal

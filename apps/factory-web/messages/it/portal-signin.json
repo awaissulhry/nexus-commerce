@@ -15,7 +15,7 @@
     "withContact": "Questo portale non può ancora inviare e-mail, quindi nessun codice può arrivare per posta. Chiedete a {company} un link di accesso: {contact}."
   },
   "email": {
-    "title": "Accedi a {portal}",
+    "title": "Accesso a {portal}",
     "titleAnonymous": "Accedi al portale",
     "label": "E-mail di lavoro",
     "submit": "Mandatemi un codice per e-mail",
@@ -119,7 +119,9 @@
   "unknown": {
     "title": "Quale portale?",
     "none": "Questa pagina non sa di chi è il portale da aprire. Aprite l'indirizzo nell'e-mail di invito, oppure il link nell'e-mail di accesso.",
-    "notFound": "Non conosciamo questo indirizzo del portale. Controllate l'indirizzo nell'e-mail di invito, o chiedete all'azienda che vi ha invitati."
+    "notFound": "Non conosciamo questo indirizzo del portale. Controllate l'indirizzo nell'e-mail di invito, o chiedete all'azienda che vi ha invitati.",
+    "unreadTitle": "Il portale ora non risponde",
+    "unread": "Non siamo riusciti ad aprire l’accesso. Riprovate tra un momento."
   },
   "foot": {
     "invite": "Il portale è su invito. Chiedete a {company}:",

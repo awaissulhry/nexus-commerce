@@ -19,6 +19,7 @@ import {
   changeItems,
   confirmableOf,
   confirmAllBody,
+  unreadHeld,
   confirmBodyOf,
   declineHeld,
   declineReasonOf,
@@ -96,6 +97,19 @@ describe('the answer', () => {
     expect(body.mode).toBe('BY_LINE')
     expect(body.lines!.map((line) => line.lineId)).toEqual(openLines(locked.lines).map((line) => line.id))
     expect(confirmAllBody(7)).toEqual({ version: 7, mode: 'ALL_AS_ASKED', supplierRef: null, note: null })
+    expect(confirmAllBody(7, ' C-88 ')).toMatchObject({ supplierRef: 'C-88' })
+  })
+
+  it('nobody confirms one order whose lines do not stand in the window yet; several orders are named', () => {
+    expect(unreadHeld([{ lines: null }])).toBe('held.reading')
+    expect(unreadHeld([{ lines: page.lines }])).toBeNull()
+    expect(unreadHeld([{ lines: null }, { lines: null }])).toBeNull()
+  })
+
+  it('the list reads the lines of the one order it asks about, and sends the version that was read with their number', () => {
+    const list = readFileSync(new URL('./OrdersPage.tsx', import.meta.url), 'utf8')
+    expect(list).toMatch(/fetchOrder\(api, one\.id\)/)
+    expect(list).toMatch(/confirmAllBody\(versionRead\.current \?\? row\.version, dialog\?\.supplierRef\)/)
   })
 
   it('comes to what the API says: a decline only when no line was confirmed before', () => {

@@ -19,8 +19,12 @@ import type { PatternFileView } from '../record/files-w2b/api'
 import type { Part } from '../record/record-model'
 import { readTemplates, type RouteTemplate } from '../routing/builder/api'
 import { readWhoGetsIt, saveAndUse, takeVersion, versionAgain, type Saved, type WhoGetsIt } from './api'
-import { added, changesOf, knownStops, MADE_NS, moved, mustBeSeen, NO_CHANGE, placed, refusedBecause, savedWords, saveOut, swapOf, taken, ticksOut, tilesOf, without, wrongRows, type Draft, type MaterialColour, type Ticks } from './model'
+import { added, changesOf, knownStops, MADE_NS, moved, mustBeSeen, NO_CHANGE, placed, refusedBecause, rowColourOf, savedWords, saveOut, swapOf, taken, ticksOut, tilesOf, usualRoute, without, wrongRows, type Draft, type MaterialColour, type Ticks } from './model'
 import { getLeathers } from '../api'
+import type { LeatherFacts } from '@nexus/factory-domain/product/materials/contracts'
+import { makeThing, readLeatherFacts } from '../../materials/quick/make'
+import { comesInColours } from '../../materials/quick/model'
+import { isApiError } from '../../../../lib/api/errors'
 import { useLook } from './use-look'
 import { MadeView, type MadeActions, type MadeModel } from './view/MadeView'
 import { counted } from '@nexus/factory-domain/product/units/words'
@@ -149,10 +153,12 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
   const [found, setFound] = useState<readonly FoundMaterial[] | null>(null)
   const [colours, setColours] = useState<{ readonly itemId: string; readonly colours: readonly MaterialColour[] } | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
+  const [leatherFacts, setLeatherFacts] = useState<LeatherFacts | null>(null)
+  const product = useMemo(() => style.colourways.filter((one) => one.status === 'ACTIVE').map(({ id, code, name }) => ({ id, code, name })), [style.colourways])
   const bomValue = bom.status === 'ready' && bom.value.revision.id === revision?.id ? bom.value : null
   const routingValue = routing.status === 'ready' && routing.value.revision.id === revision?.id ? routing.value : null
   const count = bomValue?.revision.version ?? routingValue?.revision.version ?? 0
-  const facts = useMemo(() => ({ bom: bomValue, routing: routingValue, departments, amount: (value: string, uom: string) => `${counted(decimalText(value, locale), tp(`uom.${uom}`))}` }), [bomValue, routingValue, departments, locale, tp])
+  const facts = useMemo(() => ({ bom: bomValue, routing: routingValue, departments, amount: (value: string, uom: string) => `${counted(decimalText(value, locale), tp(`uom.${uom}`))}`, minutes: (value: string) => t('route.min', { minutes: decimalText(value, locale) }) }), [bomValue, routingValue, departments, locale, tp])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -247,7 +253,9 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
     onMove: (key, by) => route && turn(moved(route, key, by)),
     onPlace: (key, to) => route && turn(placed(route, key, to)),
     onTakeOut: (key) => route && turn(without(route, key)),
-    onAddDepartment: (id) => route && turn(added(route, id, newKey())),
+    onAddDepartment: (id) => route && turn(added(route, id, newKey(), departments)),
+    onUsual: () => base && turn(taken(base, usualRoute(departments), newKey)),
+    onMinutes: (key, typed) => setDraft((current) => ({ ...current, minutes: { ...current.minutes, [key]: typed } })),
     onTemplates: () => void (templates ?? readTemplates(api).then((all) => setTemplates(all.filter((one) => one.status === 'OPEN'))).catch(() => setTemplates([]))),
     onTemplate: (id) => {
       const template = templates?.find((one) => one.id === id)
@@ -273,6 +281,19 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
       setColours(null)
       void coloursOf(itemId).then((list) => setColours({ itemId, colours: list }))
     },
+    onLeather: () => (leatherFacts ? undefined : void readLeatherFacts(api, companyId).then(setLeatherFacts, () => undefined)),
+    onNewMaterial: (thing) =>
+      makeThing(api, thing, companyId, comesInColours(thing.kind) ? product.map(({ code, name }) => ({ code, name })) : []).then(
+        (made) => {
+          setFound([{ id: made.id, code: made.code, name: made.name, kind: made.kind, baseUom: made.units.base.uom, consumptionUom: made.units.consumption.uom, purchaseUom: made.units.purchase.uom, colourCount: made.colours.length }])
+          return { code: made.code, name: made.name }
+        },
+        (error: unknown) => ({ problem: `bom.new.problem.${isApiError(error) && ['forbidden', 'unavailable'].includes(error.kind) ? error.kind : 'other'}` }),
+      ),
+    onColourOf: (line) => void coloursOf(line.item.id).then((colours) => {
+      setDraft((current) => ({ ...current, colours: { ...current.colours, [line.id]: rowColourOf(line, product, colours) } }))
+    }),
+    onRowColour: (lineId, pick) => setDraft((current) => (current.colours[lineId] ? { ...current, colours: { ...current.colours, [lineId]: { ...current.colours[lineId], pick } } } : current)),
     onSwap: (line, material) => {
       setFound(null)
       if (!material) return setDraft((current) => ({ ...current, swaps: Object.fromEntries(Object.entries(current.swaps).filter(([id]) => id !== line.id)) }))
@@ -314,6 +335,8 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
           found,
           makesMaterials: permissions.includes('product.materials.manage'),
           colours,
+          product,
+          leatherFacts,
           selected,
           patterns,
           busy: busy || back.busy,

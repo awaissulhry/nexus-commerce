@@ -1,3 +1,4 @@
+import { dayInWords } from '../../documents/format'
 import { POINT_INFO, NEVER_IN_A_PACK, type AnnexIIIPoint, type PackContent, type PackPurpose } from './rules'
 
 /**
@@ -224,6 +225,8 @@ const or = (value: string | null | undefined, fallback = '-'): string => (value 
 export function packPaper(input: PackPaperInput): PackPaper {
   const language = paperLanguageOf(input.language)
   const w = WORDS[language]
+  const day = (value: string): string => dayInWords(value, language)
+  const dayOr = (value: string | null | undefined): string => or(value ? day(value) : value)
   const include = new Set(input.include)
   const sections: PaperSection[] = []
 
@@ -239,7 +242,7 @@ export function packPaper(input: PackPaperInput): PackPaper {
       lines: input.index.length === 0 ? [w.noneInScope] : [],
       table: input.index.length === 0 ? null : {
         columns: [{ label: w.point, width: 0.3, align: 'left' }, { label: w.state, width: 0.14, align: 'left' }, { label: w.evidence, width: 0.4, align: 'left' }, { label: w.reviewed, width: 0.16, align: 'left' }],
-        rows: input.index.map((row) => [`(${POINT_INFO[row.point].letter}) ${POINT_INFO[row.point][language]}`, words(row.state), row.evidence, or(row.reviewedOn)]),
+        rows: input.index.map((row) => [`(${POINT_INFO[row.point].letter}) ${POINT_INFO[row.point][language]}`, words(row.state), row.evidence, dayOr(row.reviewedOn)]),
       },
     })
   }
@@ -250,7 +253,7 @@ export function packPaper(input: PackPaperInput): PackPaper {
         ? { heading: w.RISK_ASSESSMENT, lines: [w.noSigned], table: null }
         : {
             heading: w.RISK_ASSESSMENT,
-            lines: [`${w.revision} ${risk.revision} · ${w.signedBy} ${risk.signedByName} (${risk.signedByFunction}) · ${w.signedOn} ${risk.signedOn}`, ...(risk.classReasoning ? [`${w.classReasoning}: ${risk.classReasoning}`] : [])],
+            lines: [`${w.revision} ${risk.revision} · ${w.signedBy} ${risk.signedByName} (${risk.signedByFunction}) · ${w.signedOn} ${dayOr(risk.signedOn)}`, ...(risk.classReasoning ? [`${w.classReasoning}: ${risk.classReasoning}`] : [])],
             table: {
               columns: [
                 { label: w.hazard, width: 0.12, align: 'left' },
@@ -272,7 +275,7 @@ export function packPaper(input: PackPaperInput): PackPaper {
       lines: input.certificates.length === 0 ? [w.noneInScope] : [w.inZip],
       table: input.certificates.length === 0 ? null : {
         columns: [{ label: w.number, width: 0.2, align: 'left' }, { label: w.standard, width: 0.2, align: 'left' }, { label: w.body, width: 0.26, align: 'left' }, { label: w.valid, width: 0.22, align: 'left' }, { label: w.status, width: 0.12, align: 'left' }],
-        rows: input.certificates.map((row) => [row.number, row.standard, row.body, `${row.validFrom} - ${row.validTo}`, words(row.status)]),
+        rows: input.certificates.map((row) => [row.number, row.standard, row.body, `${day(row.validFrom)} - ${day(row.validTo)}`, words(row.status)]),
       },
     })
   }
@@ -285,7 +288,7 @@ export function packPaper(input: PackPaperInput): PackPaper {
       lines: input.tests.length === 0 ? [w.noneInScope] : [],
       table: input.tests.length === 0 ? null : {
         columns: [{ label: w.test, width: 0.24, align: 'left' }, { label: w.batch, width: 0.16, align: 'left' }, { label: w.day, width: 0.12, align: 'left' }, { label: w.result, width: 0.1, align: 'left' }, { label: w.testedBy, width: 0.22, align: 'left' }, { label: w.report, width: 0.16, align: 'left' }],
-        rows: input.tests.map((row) => [row.test, or(row.batch), row.day, row.result ? row.result : w.due, or(row.testedBy), or(row.reportNumber)]),
+        rows: input.tests.map((row) => [row.test, or(row.batch), day(row.day), row.result ? row.result : w.due, or(row.testedBy), or(row.reportNumber)]),
       },
     })
   }
@@ -295,7 +298,7 @@ export function packPaper(input: PackPaperInput): PackPaper {
       lines: input.inspections.length === 0 ? [w.noneInScope] : [],
       table: input.inspections.length === 0 ? null : {
         columns: [{ label: w.workOrder, width: 0.2, align: 'left' }, { label: w.batch, width: 0.18, align: 'left' }, { label: w.inspection, width: 0.18, align: 'left' }, { label: w.status, width: 0.12, align: 'left' }, { label: w.decided, width: 0.16, align: 'left' }, { label: w.released, width: 0.16, align: 'right' }],
-        rows: input.inspections.map((row) => [row.workOrder, or(row.batch), row.inspection, words(row.status), or(row.decidedOn), String(row.released)]),
+        rows: input.inspections.map((row) => [row.workOrder, or(row.batch), row.inspection, words(row.status), dayOr(row.decidedOn), String(row.released)]),
       },
     })
   }
@@ -315,7 +318,7 @@ export function packPaper(input: PackPaperInput): PackPaper {
       lines: input.lots.length === 0 ? [w.noneInScope] : [],
       table: input.lots.length === 0 ? null : {
         columns: [{ label: w.lot, width: 0.18, align: 'left' }, { label: w.item, width: 0.3, align: 'left' }, { label: w.status, width: 0.14, align: 'left' }, { label: w.value, width: 0.12, align: 'right' }, { label: w.limit, width: 0.12, align: 'right' }, { label: w.testedOn, width: 0.14, align: 'left' }],
-        rows: input.lots.map((row) => [row.lot, row.item, words(row.status), or(row.value), or(row.limit), or(row.testedOn)]),
+        rows: input.lots.map((row) => [row.lot, row.item, words(row.status), or(row.value), or(row.limit), dayOr(row.testedOn)]),
       },
     })
   }

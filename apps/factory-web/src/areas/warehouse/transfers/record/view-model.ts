@@ -64,7 +64,7 @@ export interface TransferRecordActions {
   onRemoveLines?: (lineIds: readonly string[]) => void
   onOpenDdt?: () => void
   onPrintDdtAgain?: () => void
-  onSaveTracking?: (patch: { trackingRef?: string | null; trackingUrl?: string | null; expectedOn?: string | null }) => void
+  onSaveTracking?: (patch: { trackingRef?: string | null; trackingUrl?: string | null; expectedOn?: string | null }) => Promise<boolean>
   onDialog?: (dialog: RecordDialog | null) => void
   onShip?: () => void
   /** Only its paper now: it leaves later. */

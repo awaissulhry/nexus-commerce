@@ -609,8 +609,9 @@ describe('owr-s4-15a — look round 3 (K12 shut card, K13 lines and heads, K14 f
     // On a phone the field of a step is 44 px high: its row has the room for it.
     expect(grid).toContain('headerHeight={phone ? AGREED_PHONE_PX.head : SHEET_HEAD_PX}')
     expect(AGREED_PHONE_PX.head).toBeGreaterThanOrEqual(44 + 8)
-    // Word, field, which price counts, and the yes: 127 px, measured at 390 and 320.
-    expect(AGREED_PHONE_PX.waits).toBeGreaterThanOrEqual(127 + 4)
+    // Word, field, which price counts (two lines for a long sum), and the yes: 142 px, measured at 390 and 320.
+    expect(AGREED_PHONE_PX.waits).toBeGreaterThanOrEqual(142 + 4)
+    expect(ruleOf('.fw-agr.is-phone .fw-agr-counts .fw-agr-small')).toContain('white-space: normal;')
     expect(grid).toContain('groupHeaderHeight={SHEET_STRIP_PX}')
   })
 
@@ -840,6 +841,14 @@ describe('a price that is half typed', () => {
     // What waits for an answer is marked.
     expect(field(new Map([['a', { text: '77', began: '530', inside: false, waits: true }]]))).toContain('aria-invalid="true"')
     expect(field(new Map())).not.toContain('aria-invalid')
+  })
+
+  it('shows its cents after the reader\'s own mark, as the page writes the price beside it', () => {
+    expect(field(new Map(), '1240.5000')).toContain('value="1240.5"')
+    expect(render(createElement(MoneyField, { id: 'a', value: '1240.5000', placeholder: '—', label: 'Prezzo', busy: false, onCommit: async () => true }), 'it')).toContain('value="1240,5"')
+    // What is typed with either mark is known as the same price: leaving the field writes nothing.
+    const source = readFileSync(new URL('./view/AgreedCells.tsx', import.meta.url), 'utf8')
+    expect(source).toContain('says: typedShown(plainAmount(value), locale), onWrite: onCommit, plain: (text) => typedShown(pricePlain(text), locale)')
   })
 
   it('no field of the grid takes over what the server says by itself: both ask the one rule', () => {

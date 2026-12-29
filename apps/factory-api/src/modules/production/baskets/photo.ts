@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { stepsClosedRefusal, stepUnknownRefusal } from '@nexus/factory-domain/production/checklists/rules'
@@ -57,13 +57,13 @@ export interface CompletePhotoInput {
 /** The basket at the device's site, its work order (one this floor may scan for) and the step named on one of its operations. */
 async function basketStep(request: FastifyRequest, context: FloorContext, bundleId: string, operationId: string, stepCode: string): Promise<{ readonly bundleId: string; readonly workOrder: ScanHeader }> {
   const bundle = await request.withClient((db) => readBundle(db, bundleId))
-  if (!bundle || bundle.siteId !== context.siteId) throw new NotFoundError('Not a basket of this site: scan its ticket.')
+  if (!bundle || bundle.siteId !== context.siteId) throw new NotFoundError('Not a basket of this site: scan its ticket.', 'Non è un cesto di questo stabilimento: scansiona il suo cartellino.')
   const workOrder = await scanWorkOrder(request, bundle.workOrderId, PRODUCTION_SCAN)
   const known = await request.withClient(async (db) => {
     const operation = (await readOperations(db, workOrder.id)).find((entry) => entry.id === operationId)
     return operation ? (await stepsOfOperation(db, operation.id)).some((step) => step.code === stepCode) : null
   })
-  if (known === null) refuse({ code: 'NOT_AN_OPERATION', message: `This is not an operation of work order ${workOrder.number}.`, fix: 'Scan the basket again and pick one of its steps.', final: true })
+  if (known === null) refuse({ code: 'NOT_AN_OPERATION', ...inWords(`This is not an operation of work order ${workOrder.number}.`, `Questa non è un’operazione dell’ordine di lavoro ${workOrder.number}.`), fix: 'Scan the basket again and pick one of its steps.', final: true })
   if (!known) refuse(stepUnknownRefusal(stepCode))
   return { bundleId: bundle.id, workOrder }
 }
@@ -101,7 +101,7 @@ export async function completePhoto(request: FastifyRequest, params: { readonly 
   // owr-f1-wall2: only a file shared with this site's floor (the mark announcePhoto gives every step photo): an office-only file of
   // the work order — available or still pending — is the same "File not found." as an unknown id: never confirmed, never a tick.
   const owned = isUuid(params.fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: params.fileId, recordType: 'WorkOrder', recordId: workOrder.id, kind: 'PHOTO', ...sharedWithFloorAt(workOrder.siteId) }, select: { id: true } })) : null
-  if (!owned) throw new NotFoundError('File not found.')
+  if (!owned) throw new NotFoundError('File not found.', 'File non trovato.')
   // owr-f1-wall2: the floor's view of the file (the system uploader answers with the office's columns).
   const file = asFloorFile(await completeUpload(processFiles(), uploader, params.fileId, idempotencyKeyFrom(request) ?? `${keyOf(context, body.clientEventId)}.file`))
   // A resend under the same client event id: the tick recorded first (same step, basket and photo), else CLIENT_ID_REUSED.
@@ -120,7 +120,7 @@ export async function completePhoto(request: FastifyRequest, params: { readonly 
         const { tx, now } = tools
         await scanWorkOrderLock(tx, context.tenantId, workOrder.id)
         const locked = await lockBundleForScan(tx, bundleId)
-        if (!locked) throw new NotFoundError('Not a basket of this site: scan its ticket.')
+        if (!locked) throw new NotFoundError('Not a basket of this site: scan its ticket.', 'Non è un cesto di questo stabilimento: scansiona il suo cartellino.')
         await lockBundleScans(tx, context.tenantId, locked.bundle.siteId, locked.bundle.id)
         await refuseIfHeld(tools, locked.bundle.id, workOrder.id)
         const header = (await readHeader(tx, workOrder.id))!

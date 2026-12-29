@@ -29,6 +29,8 @@ export function attentionWords(item: AttentionItem, t: Translate, locale: Locale
       return t(`sec.attention.drill.${item.state ?? 'none'}`, { days: Math.abs(item.days ?? 0) })
     case 'jobsFailed':
       return t('sec.attention.kind.jobsFailed', { count: item.count ?? 0 })
+    case 'diskFull':
+      return t(item.severity === 'critical' ? 'sec.attention.kind.diskFull' : 'sec.attention.kind.diskFills', { free: item.count ?? 0 })
     case 'twoFactorMissing':
       return t('sec.attention.kind.twoFactorMissing', { count: item.count ?? 0 })
     case 'moneyFurther':

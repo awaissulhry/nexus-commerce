@@ -143,7 +143,7 @@ export function refuseOwnPrice(body: unknown, at: string): void {
 export async function officeDraftReader(app: FastifyInstance, request: FastifyRequest, requestId: string, options: { readonly page?: boolean } = {}): Promise<{ readonly writer: DraftWriter; readonly row: RequestRow }> {
   const context = officeContextOf(request)
   const row = isUuid(requestId) ? await request.withClient((client) => readRequest(client, requestId)) : null
-  if (!row) throw new NotFoundError('Order request not found.')
+  if (!row) throw new NotFoundError('Order request not found.', 'La richiesta d’ordine non si trova.')
   const scope = { companyId: row.companyId, partyId: row.partyId }
   await request.withClient((client) =>
     options.page ? assertSeesPage(client, context, scope, { requestId: row.id }, 'Order request') : assertSees(client, context, ORDERS_VIEW, scope, { requestId: row.id }, 'Order request'),
@@ -164,7 +164,7 @@ export async function officeDraftReader(app: FastifyInstance, request: FastifyRe
 export async function officeAddLineWriter(app: FastifyInstance, request: FastifyRequest, requestId: string): Promise<{ readonly writer: DraftWriter; readonly row: RequestRow }> {
   const context = officeContextOf(request)
   const row = isUuid(requestId) ? await request.withClient((client) => readRequest(client, requestId)) : null
-  if (!row) throw new NotFoundError('Order request not found.')
+  if (!row) throw new NotFoundError('Order request not found.', 'La richiesta d’ordine non si trova.')
   const scope = { companyId: row.companyId, partyId: row.partyId }
   if (row.status !== 'SENT') return { writer: officeWriter(app, request, scope, ORDERS_MANAGE), row }
   await request.withClient((client) => assertSees(client, context, ORDERS_MANAGE, scope, { requestId: row.id }, 'Order request'))
@@ -175,6 +175,6 @@ export async function officeAddLineWriter(app: FastifyInstance, request: Fastify
 export async function officeDraftWriter(app: FastifyInstance, request: FastifyRequest, requestId: string, permission: Permission): Promise<{ readonly writer: DraftWriter; readonly row: RequestRow }> {
   officeContextOf(request)
   const row = isUuid(requestId) ? await request.withClient((client) => readRequest(client, requestId)) : null
-  if (!row) throw new NotFoundError('Order request not found.')
+  if (!row) throw new NotFoundError('Order request not found.', 'La richiesta d’ordine non si trova.')
   return { writer: officeWriter(app, request, { companyId: row.companyId, partyId: row.partyId }, permission), row }
 }

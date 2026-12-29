@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../lib/api/errors'
+import { useFollow } from '../../../lib/typed-cell/use-follow'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useLocale } from '../../../lib/i18n/provider'
 import { companyPrefix } from '../../../lib/session/session'
@@ -43,6 +44,7 @@ import {
   rulesChanged,
   rulesDraftOf,
   rulesLoosenings,
+  TOLERANCE_ANSWERS,
   toleranceBody,
   toleranceChanges,
   toleranceDraftOf,
@@ -154,14 +156,16 @@ export function ProductSettingsPage() {
     [api, can.audit, rowId],
   )
 
-  const loadSettings = useCallback(async (): Promise<ProductSettings | null> => {
+  const [{ follow: followRules }, { follow: followTolerance }] = [useFollow<RulesDraft>(), useFollow<ToleranceDraft>(TOLERANCE_ANSWERS)]
+  /** `keep`: read again after a save that was not taken; what is typed in both cards stays, the rest follows. */
+  const loadSettings = useCallback(async (keep = false): Promise<ProductSettings | null> => {
     if (!can.view) return null
     try {
       const [scoped, wide] = await Promise.all([readSettings(api, scopeCompany), scopeCompany ? readSettings(api, null) : Promise.resolve(null)])
       setSettings(ready(scoped))
       setTenant(ready(wide ?? scoped))
-      setRules(rulesDraftOf(scoped))
-      setTolerance(toleranceDraftOf(scoped, locale))
+      setRules(followRules(rulesDraftOf(scoped), keep))
+      setTolerance(followTolerance(toleranceDraftOf(scoped, locale), keep))
       setAsOf(new Date().toISOString())
       setChangedElsewhere(false)
       return scoped
@@ -295,7 +299,7 @@ export function ProductSettingsPage() {
         const answer = await saveSettings(api, rulesBody(current, rules, reason), newIdempotencyKey())
         setSettings(ready(answer))
         if (!scopeCompany) setTenant(ready(answer))
-        setRules(rulesDraftOf(answer))
+        setRules(followRules(rulesDraftOf(answer), false))
         setLoosen(null)
         setNotice({ key: reason ? 'done.rulesLoosened' : 'done.rules', tone: 'success' })
         setAsOf(new Date().toISOString())
@@ -305,7 +309,7 @@ export function ProductSettingsPage() {
         setNotice({ key: problem.key, tone: 'danger' })
         if (problem.reload) {
           setLoosen(null)
-          void loadSettings()
+          void loadSettings(true)
         }
       } finally {
         setBusy(null)
@@ -332,14 +336,14 @@ export function ProductSettingsPage() {
       const answer = await saveSettings(api, toleranceBody(current, tolerance, locale), newIdempotencyKey())
       setSettings(ready(answer))
       if (!scopeCompany) setTenant(ready(answer))
-      setTolerance(toleranceDraftOf(answer, locale))
+      setTolerance(followTolerance(toleranceDraftOf(answer, locale), false))
       setNotice({ key: 'done.tolerance', tone: 'success' })
       setAsOf(new Date().toISOString())
       void loadChanges(answer, types.value)
     } catch (error) {
       const problem = writeProblemOf(error, address.scope)
       setNotice({ key: problem.key, tone: 'danger' })
-      if (problem.reload) void loadSettings()
+      if (problem.reload) void loadSettings(true)
     } finally {
       setBusy(null)
     }

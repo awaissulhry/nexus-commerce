@@ -75,6 +75,9 @@ it('Today opens an answer that waits for a yes at the page where the yes is one 
 it('the new problem asks one line; to stop something it asks its code', () => {
   expect(raiseHeld(NEW_PROBLEM)).toBe('raise.heldTitle')
   expect(raiseHeld({ ...NEW_PROBLEM, title: 'A stain' })).toBeNull()
+  // Several plants and none chosen at the top: the window asks, and never takes the first by itself.
+  expect(raiseHeld({ ...NEW_PROBLEM, title: 'A stain' }, 2)).toBe('raise.heldPlant')
+  expect(raiseHeld({ ...NEW_PROBLEM, title: 'A stain', siteId: 'a' }, 2)).toBeNull()
   expect(raiseHeld({ ...NEW_PROBLEM, title: 'A stain', stop: true })).toBe('raise.heldCode')
   expect(raiseHeld({ ...NEW_PROBLEM, title: 'A stain', quantity: 'two' })).toBe('raise.heldQuantity')
 })

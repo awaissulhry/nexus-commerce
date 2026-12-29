@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { PARTNERS_APPROVALS_ASK } from '@nexus/factory-domain/approvals-out/permissions'
-import { ConflictError, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, NotFoundError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -38,8 +38,8 @@ export class DecisionRefusedError extends ConflictError {
   override name = 'DecisionRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: DecisionRefusal) {
-    super(refusal.message)
-    this.issues = [{ path: `refusal/${refusal.code}`, message: refusal.message }]
+    super(refusal.message, saidOf(refusal).words?.it)
+    this.issues = [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }]
   }
 }
 

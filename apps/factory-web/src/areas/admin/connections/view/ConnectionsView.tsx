@@ -29,6 +29,7 @@ import {
   PROVIDER_ORDER,
   residencyRows,
   sameDay,
+  labelShown,
   serviceNameKey,
   serviceRows,
   switchReach,
@@ -106,8 +107,8 @@ export function ServiceCell({ row, prefix }: { row: ServiceRow; prefix: string }
       titleAttr={name}
       href={adminHref(prefix, `/connections/${row.account.id}`)}
       sub={
-        <span className="fw-adm-ellipsis" title={`${row.account.label} · ${row.account.code}`}>
-          {row.account.label} · <span className="fw-adm-code">{row.account.code}</span>
+        <span className="fw-adm-ellipsis" title={`${labelShown(row.account, t)} · ${row.account.code}`}>
+          {labelShown(row.account, t)} · <span className="fw-adm-code">{row.account.code}</span>
         </span>
       }
     />
@@ -222,7 +223,7 @@ export function useServiceColumns(model: Pick<ConnectionsViewModel, 'prefix' | '
               : []),
           ]
         },
-        menuLabel: (row) => (row.kind === 'account' ? tAdmin('common.moreFor', { name: row.account.label }) : ''),
+        menuLabel: (row) => (row.kind === 'account' ? tAdmin('common.moreFor', { name: labelShown(row.account, t) }) : ''),
       }),
     ]
   }, [t, tAdmin, prefix, now, companies, can.manage, latest])
@@ -312,10 +313,10 @@ function Connections({ model, actions, errorQueue }: { model: ConnectionsViewMod
       />
       {testing.length > 0 && (
         <Banner tone="warning" title={t('conn.testMode.title', { count: testing.length })}>
-          {t('conn.testMode.body', { services: testing.map((account) => account.label).join(', ') })}
+          {t('conn.testMode.body', { services: testing.map((account) => labelShown(account, t)).join(', ') })}
         </Banner>
       )}
-      <PageNotice namespace="admin-connections" notice={model.notice} onDismiss={actions?.onDismissNotice} nameOf={(id) => (accounts ?? []).find((account) => account.id === id)?.label ?? id} />
+      <PageNotice namespace="admin-connections" notice={model.notice} onDismiss={actions?.onDismissNotice} nameOf={(id) => { const named = (accounts ?? []).find((account) => account.id === id); return named ? labelShown(named, t) : id }} />
       <MetricStrip
         metrics={CONNECTION_TILES.map((tile) => ({
           label: t(`conn.tile.${tile}`),
@@ -401,7 +402,7 @@ export function useResidencyColumns(): ColDef<ResidencyRow>[] {
   return useMemo<ColDef<ResidencyRow>[]>(
     () => [
       { colId: 'service', headerName: t('conn.col.service'), flex: 1, minWidth: 160, cellClass: 'fw-adm-name', valueGetter: ({ data }) => (data ? t(data.name) : '') },
-      { colId: 'account', headerName: t('conn.residency.account'), flex: 1.4, minWidth: 200, valueGetter: ({ data }) => data?.label ?? '' },
+      { colId: 'account', headerName: t('conn.residency.account'), flex: 1.4, minWidth: 200, valueGetter: ({ data }) => (data ? labelShown(data, t) : '') },
       {
         colId: 'region',
         headerName: t('conn.col.region'),
@@ -493,7 +494,7 @@ function BulkSwitchConfirm({ model, rows, actions }: { model: ConnectionsViewMod
         <p className="fw-adm-intro">{t(`conn.bulk.${verb}Body`)}</p>
         <BulkReach
           label={t('conn.bulk.listLabel')}
-          names={reach.applies.map((row) => `${t(serviceNameKey(row.account))} — ${row.account.label}`)}
+          names={reach.applies.map((row) => `${t(serviceNameKey(row.account))} — ${labelShown(row.account, t)}`)}
           left={leftCounts(reach).map((entry) => ({ ...entry, words: t(entry.why, { count: entry.count }) }))}
         />
         <p className="fw-adm-hint">{t(`conn.bulk.${verb}Undo`)}</p>
@@ -561,7 +562,7 @@ export function SwitchConfirm({
     <Modal
       open
       onClose={onClose}
-      title={t(`conn.${verb}.title`, { name: account.label })}
+      title={t(`conn.${verb}.title`, { name: labelShown(account, t) })}
       size="sm"
       busy={busy}
       footer={

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { CountLine } from './api'
 import { LINES } from './demo/fixtures'
-import { goneOn, settledCells } from './model'
+import { goneOn, newestLines, ownVersion, readFailed, settledCells } from './model'
 import type { CellSave } from './view-model'
 
 /** The answer of a count was lost, and the count shows that all went well: the page must not go on saying "no connection, try again". Made-up data. */
@@ -28,6 +28,36 @@ describe('a count whose answer was lost', () => {
       [{}, [line({ counted: '51.8' })]],
     ] as const)
       expect(settledCells(cells, lines)).toBe(cells)
+  })
+
+  it('read again and no answer: the lines stay, with what is typed in them, and the frame says that they are not new; only a list that never stood there says that it could not be read', () => {
+    const there = { items: [line({})], more: false, problem: null }
+    expect(readFailed<typeof there>('problem.offline')(there)).toBe(there)
+    const never = { items: null, more: false, problem: null as string | null }
+    expect(readFailed<typeof never>('problem.offline')(never)).toEqual({ items: null, more: false, problem: 'problem.offline' })
+    const page = readFileSync(new URL('./record/CountRecord.tsx', import.meta.url), 'utf8')
+    expect(page).toContain("setRecord(keptOnFailure<Loaded<CountRecordValue>>({ status: 'error', problem: readProblem(error) }, (held) => held.status === 'ready'))")
+    expect(page).toContain('setLines(readFailed<LinesPart>(readProblem(error)))')
+    expect(page).toContain("setDiffs(readFailed<CountRecordModel['diffs']>(readProblem(error)))")
+  })
+
+  it('a reading that left before an own save never puts the line back as it was; a newer one, and a line that is gone, are taken', () => {
+    const held = [line({ version: 5, counted: '8' }), line({ id: 'l-2', version: 1 }), line({ id: 'l-3', version: 1 })]
+    const read = [line({ version: 4, counted: '6' }), line({ id: 'l-2', version: 2, counted: '3' })]
+    expect(newestLines(held, read).map((one) => [one.id, one.version, one.counted])).toEqual([['l-1', 5, '8'], ['l-2', 2, '3']])
+    expect(newestLines(null, read)).toEqual(read)
+  })
+
+  it('the answer of an own save may tell of a colleague’s that came right behind: the next own save goes with one’s own version, and is refused by theirs', () => {
+    expect(ownVersion(4, line({ version: 5, counted: '8.000' }), '8')).toBe(5)
+    // Theirs behind mine: the same number, or another one.
+    expect(ownVersion(4, line({ version: 6, counted: '8' }), '8')).toBe(5)
+    expect(ownVersion(4, line({ version: 6, counted: '9' }), '8')).toBe(4)
+    // Nothing was changed by it, and a colleague came right behind.
+    expect(ownVersion(4, line({ version: 4, counted: '8' }), '8')).toBe(4)
+    expect(ownVersion(4, line({ version: 5, counted: '9' }), '8')).toBe(4)
+    // Only a reason was written.
+    expect([ownVersion(4, line({ version: 5 }), undefined), ownVersion(4, line({ version: 7 }), undefined)]).toEqual([5, 5])
   })
 
   it('a step was taken when the count stands elsewhere than where it was pressed', () => {

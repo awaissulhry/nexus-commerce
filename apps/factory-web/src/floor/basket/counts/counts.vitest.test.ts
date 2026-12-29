@@ -6,7 +6,7 @@ import type { BasketRow } from '../api'
 import { garmentsHere, myNextOf } from '../model'
 import { takeStart, wishStart } from '../start-next'
 import { correctDoor } from './correct-door'
-import { allGood, balanced, correctHeld, correctPayload, counted, countsOf, draftOf, notAllGoodHeld, partsOf } from './model'
+import { allGood, balanced, correctHeld, correctPayload, counted, countsOf, draftOf, notAllGoodHeld, partsOf, nowHolds } from './model'
 import { ApiError } from '../../../lib/api/errors'
 import { NOTE_MAX } from '../../tasks/help/model'
 import { joinTold, pieceCallOf, tellPiece, tellWords, wordsAdded } from './tell'
@@ -14,6 +14,13 @@ import { joinTold, pieceCallOf, tellPiece, tellWords, wordsAdded } from './tell'
 /** A basket's counts on the phone, the first card of the home and its Start. Made-up baskets. */
 
 describe('"Not all good": the sum is always the basket\'s', () => {
+  it('the basket holds another number while somebody counts: the bad ones and why stay, the good ones follow; what no longer fits starts anew', () => {
+    const counting = { good: 5, bad: 2, repair: 1, badReason: 'cut', repairReason: 'seam' }
+    expect(nowHolds(counting, 7)).toEqual({ ...counting, good: 4 })
+    expect(nowHolds(counting, 3)).toEqual({ ...counting, good: 0 })
+    expect(nowHolds(counting, 2)).toEqual(allGood(2))
+  })
+
   it('one bad of twelve: eleven go on, and its reason is asked', () => {
     const one = balanced(allGood(12), 'bad', 1, 12)
     expect(one).toMatchObject({ good: 11, bad: 1, repair: 0 })

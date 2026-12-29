@@ -1,29 +1,9 @@
-import { OldPageLine } from '../_transfer/OldPageLine'
-import EbayFlatFileClient from './EbayFlatFileClient'
+/** The eBay file page closed on 29 December 2026. Its address leads to the page that does the job now (`products/_tabs/oldEditors.ts`), in the same business. */
+import { headers } from 'next/headers'
+import { redirect } from 'next/navigation'
+import { workspaceHref } from '@/lib/workspaces/paths'
+import { filePageGoesTo, type OldSearch } from '../_tabs/oldEditors'
 
-export const dynamic = 'force-dynamic'
-export const revalidate = 0
-
-interface PageProps {
-  searchParams: Promise<{ marketplace?: string; familyId?: string }>
-}
-
-const DEFAULT_MARKETPLACE = 'IT'
-
-export default async function EbayFlatFilePage({ searchParams }: PageProps) {
-  // Rows are fetched client-side (SWR cache → instant on return visits, API on first visit).
-  // The server component is now a trivial shell — it streams near-instantly so the
-  // loading.tsx skeleton disappears in <50ms instead of waiting 200-800ms for a DB query.
-  const { marketplace = DEFAULT_MARKETPLACE, familyId } = await searchParams
-
-  return (
-    <>
-      <OldPageLine />
-      <EbayFlatFileClient
-        initialRows={[]}
-        initialMarketplace={marketplace.toUpperCase()}
-        familyId={familyId}
-      />
-    </>
-  )
+export default async function OldEbayFilePage({ searchParams }: { searchParams: Promise<OldSearch> }) {
+  redirect(workspaceHref((await headers()).get('x-nexus-page-workspace'), filePageGoesTo('EBAY', await searchParams)))
 }

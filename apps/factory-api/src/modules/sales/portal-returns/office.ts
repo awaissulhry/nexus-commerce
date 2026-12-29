@@ -1,7 +1,7 @@
 import { formatDate } from '@nexus/factory-domain/documents/format'
 import type { FastifyRequest } from 'fastify'
 import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers' // follow-up (th9-web-b)
-import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -55,7 +55,7 @@ export async function authoriseReturn(caller: CommandCaller, returnId: string, b
     await command(caller, { name: 'portalReturns.authorise', idempotencyKey, input: { returnId, ...body } }, async (tools) => {
       const rma = await lockReturn(tools, seen.id, body.version, ['REQUESTED'], 'it is authorised')
       const today = await companyDay(tools.tx, rma.companyId, tools.now)
-      if (body.goodsDueBy && body.goodsDueBy < today) throw new ValidationError('The deadline for the goods is today or later.', [{ path: 'body/goodsDueBy', message: 'The deadline for the goods is today or later.' }])
+      if (body.goodsDueBy && body.goodsDueBy < today) throw new ValidationError('The deadline for the goods is today or later.', [{ path: 'body/goodsDueBy', ...inWords('The deadline for the goods is today or later.', 'Scegli un giorno da oggi in poi.') }])
       // s4 (review #3): the LIVE rows only (a taken-out row is not authorised, nor its PPE entry opened).
       const lines = await tools.tx.returnLine.findMany({ where: { returnId: rma.id, removedAt: null }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } })
       // s4 (review #10): no deadline for the goods when no live row expects goods back (every row "Only tell us").
@@ -73,7 +73,7 @@ export async function authoriseReturn(caller: CommandCaller, returnId: string, b
 export async function rejectReturn(caller: CommandCaller, returnId: string, body: { readonly version: number; readonly reason: string }, idempotencyKey?: string) {
   const { rma: seen } = await officeReturn(caller, returnId, SALES_RETURNS_MANAGE)
   const reason = body.reason.trim()
-  if (reason === '' || reason.length > RETURN_LIMITS.statusReason) throw new ValidationError('Say why, in words the customer reads.', [{ path: 'body/reason', message: reason === '' ? 'Say why, in words the customer reads.' : `At most ${RETURN_LIMITS.statusReason} characters.` }])
+  if (reason === '' || reason.length > RETURN_LIMITS.statusReason) throw new ValidationError('Say why, in words the customer reads.', [{ path: 'body/reason', ...inWords(reason === '' ? 'Say why, in words the customer reads.' : `At most ${RETURN_LIMITS.statusReason} characters.`, reason === '' ? 'Di’ perché: il cliente lo legge.' : `Al massimo ${RETURN_LIMITS.statusReason} caratteri.`) }])
   await command(caller, { name: 'portalReturns.reject', idempotencyKey, input: { returnId, ...body } }, async (tools) => {
     const rma = await lockReturn(tools, seen.id, body.version, ['REQUESTED'], 'it is rejected')
     await touchReturn(tools, rma, { status: 'REJECTED', closedAt: tools.now, statusReason: reason })
@@ -189,7 +189,7 @@ export async function makeClaimLinkInCommand(
 ): Promise<MadeClaimLink> {
   const { record } = input
   await assertNoPayByLink(tools.tx, { recordType: record.type, recordId: record.id })
-  if (input.send && input.to && (await suppressedAmong(tools.tx, [input.to])).size > 0) throw new LinkRefusedError('SUPPRESSED', 'This address bounced or complained: correct it first.')
+  if (input.send && input.to && (await suppressedAmong(tools.tx, [input.to])).size > 0) throw new LinkRefusedError('SUPPRESSED', 'This address bounced or complained: correct it first.', [], 'Le e-mail a questo indirizzo non arrivano: prima correggilo.')
   const terms = linkTerms('CLAIM', { expiresInDays: input.expiresInDays }, tools.now)
   const asked = input.send ? input.to : null
   const mailHeld = asked !== null && input.linkWhenMailOff === true && !(await claimMailReady(tools, record.companyId))
@@ -264,11 +264,11 @@ export async function sendClaimLink(request: FastifyRequest, body: ClaimLinkBody
     const user = await client.user.findUnique({ where: { id: context.actorId }, select: { displayName: true, email: true } })
     return { record, party, company, contact, user }
   })
-  if (!facts || !can(actorOf(context), SALES_RETURNS_MANAGE, { companyId: facts.record.companyId, partyId: facts.record.partyId })) throw new NotFoundError(body.recordType === 'Shipment' ? 'Shipment not found (or it has not left yet).' : 'Order not found.')
-  if (body.contactId && !facts.contact?.email) throw new ValidationError('Not a contact of this customer with an e-mail.', [{ path: 'body/contactId', message: 'Not a contact of this customer with an e-mail.' }])
+  if (!facts || !can(actorOf(context), SALES_RETURNS_MANAGE, { companyId: facts.record.companyId, partyId: facts.record.partyId })) throw new NotFoundError(body.recordType === 'Shipment' ? 'Shipment not found (or it has not left yet).' : 'Order not found.', body.recordType === 'Shipment' ? 'Questa spedizione non si trova (o non è ancora partita).' : 'L’ordine non si trova.')
+  if (body.contactId && !facts.contact?.email) throw new ValidationError('Not a contact of this customer with an e-mail.', [{ path: 'body/contactId', ...inWords('Not a contact of this customer with an e-mail.', 'Questo cliente non ha un contatto con questa e-mail.') }])
   const typed = body.email === undefined ? null : emailOrThrow(body.email, 'body/email')
   const to = facts.contact?.email?.trim().toLowerCase() ?? typed
-  if (body.send && !to) throw new ValidationError('Give the address the link goes to, or take the link to pass it on yourself.', [{ path: 'body/email', message: 'An address to send the link to.' }])
+  if (body.send && !to) throw new ValidationError('Give the address the link goes to, or take the link to pass it on yourself.', [{ path: 'body/email', ...inWords('An address to send the link to.', 'Un indirizzo a cui mandare il link.') }], 'Scrivi l’indirizzo a cui mandare il link, oppure prendi il link e mandalo tu.')
   const locale: Locale = body.language ?? localeOf(facts.contact?.language ?? facts.party?.language)
   const linkId = newId()
   const token = mintLinkToken({ tenantId: context.tenantId, partyId: facts.record.partyId, linkId })

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { isApiError, issuePath } from '../../../lib/api/errors'
+import { isApiError, issuePath, issueSaid } from '../../../lib/api/errors'
 import { useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
@@ -182,7 +182,7 @@ function CertificatesContainer() {
       router.push(certificateHref(prefix, created.id, `tab=${tab}`))
     } catch (error) {
       const refused = isApiError(error) ? error.issues.map((issue) => draftFieldOf(issuePath(issue))).filter((field): field is NonNullable<typeof field> => field !== null) : []
-      const lines = isApiError(error) ? error.issues.map((issue) => issue.message ?? '').filter(Boolean) : []
+      const lines = isApiError(error) ? error.issues.map(issueSaid).filter(Boolean) : []
       const problem = isApiError(error) && error.kind === 'conflict' ? 'add.problem.duplicate' : isApiError(error) && error.kind === 'forbidden' ? 'held.manage' : isApiError(error) && error.kind === 'invalid' ? 'add.problem.invalid' : 'add.problem.failed'
       setAdd((current) => (current ? { ...current, busy: false, problem, lines: error instanceof Error && isApiError(error) && error.kind === 'conflict' ? [error.message] : lines, refused } : current))
     }

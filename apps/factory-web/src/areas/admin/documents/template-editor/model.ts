@@ -1,6 +1,7 @@
 import { placeholderSyntaxOk, placeholdersIn } from '@nexus/factory-domain/templates/placeholders'
 import { TEMPLATE_REFUSALS } from '@nexus/factory-domain/templates/refusals'
 import { isApiError, issuePath, namesAnotherAccount } from '../../../../lib/api/errors'
+import { bothChanged } from '../../../../lib/typed-cell/form'
 import { problemKey } from '../../shared/model'
 import type { EmailTemplate } from '../mail-templates/api'
 import type { TemplateStatus } from '../mail-templates/shared'
@@ -67,6 +68,12 @@ export interface MailDraft {
 export const MAIL_LIMITS = Object.freeze({ subject: 200, body: 20000 })
 
 export const mailDraftOf = (template: Pick<EmailTemplate, 'subject' | 'body'>): MailDraft => ({ subject: template.subject, body: template.body })
+
+/** Read again after a save that was not taken: what the person must know beside "somebody was faster"; null: nothing. */
+export function readAgainSays(before: Pick<EmailTemplate, 'subject' | 'body'>, typed: MailDraft, now: Pick<EmailTemplate, 'subject' | 'body' | 'status'>): string | null {
+  if (now.status !== 'DRAFT') return mailChanges(before, typed).length > 0 ? 'tpl.problem.staleClosed' : null
+  return bothChanged(mailDraftOf(before), typed, mailDraftOf(now)).length > 0 ? 'tpl.problem.staleSame' : null
+}
 
 export function mailChanges(template: Pick<EmailTemplate, 'subject' | 'body'>, draft: MailDraft): Array<keyof MailDraft> {
   return (['subject', 'body'] as const).filter((field) => template[field] !== draft[field])

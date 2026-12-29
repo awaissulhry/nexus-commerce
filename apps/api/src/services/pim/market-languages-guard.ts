@@ -8,7 +8,7 @@ import ts from 'typescript'
  * `channel-batch/amazon-batch-feed.service.ts` (6) carry anything to exempt. The
  * other 11 had NOTHING to exempt and were silently unguarded forever — breadth
  * read as necessity. Exact paths now, so a new map in `flat-file-merge.ts` is
- * caught like any other file. The two named files stay exempt because the Owner's
+ * caught like any other file (that one is gone since 29 December 2026). The two named files stay exempt because the Owner's
  * rule makes the live flat-file editors untouchable, not because they are right.
  */
 export const MARKET_LANGUAGE_EXEMPTIONS = [

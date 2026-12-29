@@ -17,6 +17,7 @@ import { isIssueList, MAX_QUOTE_LINES, MAX_TEXT, priceBasisOf, type DepositKind,
 import { depositDueDaysOf, quoteDefaultsOf, type Instalment } from '@nexus/factory-domain/sales/terms/terms'
 import { DEPOSIT_DUE_DAYS } from '@nexus/factory-domain/sales/quotes/terms'
 import { Dec, HUNDRED, parseDecimal } from '@nexus/factory-domain/tax/decimal'
+import { firstNumberShown } from '../../../platform/numbering/first-use'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -288,6 +289,7 @@ export async function planManualOrder(db: Reader, body: ManualOrderBody, now: Da
 /** The next number of the company's SALES_ORDER series, as printed (a preview: nothing is allocated). */
 async function nextNumberOf(db: Reader, companyId: string, today: BusinessDate): Promise<string | null> {
   const codes = await db.numberSeries.findMany({ where: { companyId, kind: 'SALES_ORDER', status: 'ACTIVE' }, select: { code: true }, distinct: ['code'] })
+  if (codes.length === 0) return firstNumberShown(db, companyId, 'SALES_ORDER', today)
   if (codes.length !== 1) return null
   const newest = await db.numberSeries.findFirst({ where: { companyId, kind: 'SALES_ORDER', code: codes[0]!.code }, orderBy: { scopeKey: 'desc' }, select: { reset: true, scopeKey: true, pattern: true, nextValue: true, status: true } })
   if (!newest || newest.status !== 'ACTIVE') return null

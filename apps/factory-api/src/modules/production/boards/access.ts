@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, NotFoundError, type Issue, saidWith } from '@nexus/factory-domain/core/errors'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import type { BoardRefusal } from '@nexus/factory-domain/production/boards/targets'
 import type { CommandCaller } from '../../../core/command'
@@ -63,9 +63,10 @@ export class BoardRefusedError extends ConflictError {
   override name = 'BoardRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: BoardRefusal, detail?: string) {
-    super(detail ? `${refusal.message} (${detail})` : refusal.message)
+    const said = saidWith(refusal, detail)
+    super(said.message, said.words?.it)
     this.issues = [
-      { path: `refusal/${refusal.code}`, message: detail ? `${refusal.message} (${detail})` : refusal.message },
+      { path: `refusal/${refusal.code}`, ...said },
       { path: 'fix', message: refusal.fix },
     ]
   }

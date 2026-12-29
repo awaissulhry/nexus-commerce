@@ -10,7 +10,7 @@ import { baseQuantityOf } from '@nexus/factory-domain/inventory/ledger/units'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_DISCREPANCIES_MANAGE, INVENTORY_DISCREPANCIES_REPORT } from '@nexus/factory-domain/inventory/receipts/permissions'
 import { INVENTORY_RECEIVE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
-import { expectedBaseOf, lineDifference } from '@nexus/factory-domain/inventory/receipts/rules'
+import { hideAreaUnit, isAreaUnit, lineDifference } from '@nexus/factory-domain/inventory/receipts/rules'
 import { orderGoesAt } from '@nexus/factory-domain/purchasing/order-now/order-now'
 import { supplierLanguageOf } from '@nexus/factory-domain/purchasing/orders'
 import { PURCHASING_CLAIMS_MANAGE } from '@nexus/factory-domain/purchasing/claims/permissions'
@@ -25,7 +25,7 @@ import { differenceTolerance, receiptTolerancesOf } from '../../purchasing/recei
 import { officeContextOf } from '../ledger/access'
 import { recordDiscrepancyInCommand } from '../receipts/discrepancies'
 import { recordReceiptInCommand, type HideBody, type LineBody, type LinePlace, type LotBody } from '../receipts/record'
-import { byId, readItems, readOrderLines, RECEIPT_COLUMNS, type ItemRow, type OrderLineRow } from '../receipts/store'
+import { byId, readItems, readOrderLines, RECEIPT_COLUMNS, type ItemRow, type OrderLineRow, countsHides, expectedOf } from '../receipts/store'
 import { holdPlaceInCommand, materialPlaces, placeKey, STORING_KINDS } from './places'
 
 /**
@@ -149,7 +149,7 @@ export async function cameIn(caller: CommandCaller, body: CameBody, idempotencyK
     // 3. What is not good and what is missing.
     const name = (line: OrderLineRow) => ({ name: items.get(line.itemId)!.name, colour: line.itemColourId ? (colours.get(line.itemColourId)?.name ?? null) : null })
     const said = (line: OrderLineRow): Omit<TroubleLine, 'quantity' | 'uom'> => ({ ...name(line), code: codes.get(line.id) ?? null })
-    const missing = waits ? [] : await missingOf(tools, order, body.lines.map((line) => line.purchaseOrderLineId))
+    const missing = waits ? [] : await missingOf(tools, order, body.lines.map((line) => line.purchaseOrderLineId), items)
     const told = body.tell !== 'LATER' && (planned.bad.length > 0 || missing.length > 0)
     const reader = await readerOf(tools, order.partyId, body)
     let badDelivery: { id: string; number: string; version: number } | null = null
@@ -164,7 +164,7 @@ export async function cameIn(caller: CommandCaller, body: CameBody, idempotencyK
         orderNumber: recorded.order.number,
         paper: blank(body.supplierDdtNumber),
         notGood: planned.bad.map((part): NotGoodLine => ({ ...said(part.line), quantity: part.quantity, uom: part.uom, fault: part.fault, word: part.word })),
-        missing: missing.map((part): TroubleLine => ({ ...said(part.line), quantity: part.quantity, uom: part.line.uom })),
+        missing: missing.map((part): TroubleLine => ({ ...said(part.line), quantity: part.quantity, uom: part.uom })),
         ask: body.ask,
         word: blank(body.word),
       })!
@@ -192,7 +192,7 @@ export async function cameIn(caller: CommandCaller, body: CameBody, idempotencyK
       hides: planned.lines.reduce((sum, line) => sum + (line.lots ?? []).reduce((count, lot) => count + (lot.hides?.length ?? 0), 0), 0),
       places: waits ? [] : codesOfPlaces,
       onHold,
-      missing: missing.map((part) => ({ name: [name(part.line).name, name(part.line).colour].filter(Boolean).join(', '), quantity: part.quantity, uom: part.line.uom })),
+      missing: missing.map((part) => ({ name: [name(part.line).name, name(part.line).colour].filter(Boolean).join(', '), quantity: part.quantity, uom: part.uom })),
       badDelivery,
       telling: told ? { how: body.tell as 'MAIL' | 'OUTSIDE', goesAt: toUtcIso(orderGoesAt(now)) } : null,
       waitsForYes: waits,
@@ -240,7 +240,7 @@ export function planCame(lines: readonly CameLine[], orderLines: readonly OrderL
         // One part for each fault: the supplier reads one line for each, our record names each hide.
         for (const fault of [...new Set(wrong.map((hide) => `${hide.fault!.fault}|${hide.fault!.word ?? ''}`))]) {
           const own = wrong.map((hide, position) => ({ hide, position })).filter(({ hide }) => `${hide.fault!.fault}|${hide.fault!.word ?? ''}` === fault)
-          bad.push({ line: orderLine, ...own[0]!.hide.fault!, quantity: quantityText(own.reduce((sum, { hide }) => sum.plus(hide.area), ZERO)), uom: own[0]!.hide.areaUom ?? orderLine.uom, hides: own.map(({ position }) => position) })
+          bad.push({ line: orderLine, ...own[0]!.hide.fault!, quantity: quantityText(own.reduce((sum, { hide }) => sum.plus(hide.area), ZERO)), uom: hideAreaUnit(own[0]!.hide, orderLine.uom, item.baseUom), hides: own.map(({ position }) => position) })
         }
       }
       planned.push({ purchaseOrderLineId: orderLine.id, lots, ...reason })
@@ -311,28 +311,32 @@ async function placesFor(tools: CommandTools, siteId: string, lines: readonly Ca
 
 interface MissingPart {
   readonly line: OrderLineRow
-  /** In the order line's unit. */
+  /** In `uom`: the order line's unit; the material's own where it is an area nobody counted. */
   readonly quantity: string
+  readonly uom: Uom
 }
 
 /** What of the lines the person looked at is still to come after this delivery, beyond the tolerance (read after the receipt was written). */
-async function missingOf(tools: CommandTools, order: Place & { readonly id: string }, lineIds: readonly string[]): Promise<MissingPart[]> {
+async function missingOf(tools: CommandTools, order: Place & { readonly id: string }, lineIds: readonly string[], items: ReadonlyMap<string, ItemRow>): Promise<MissingPart[]> {
   const { lines, received } = await readOrderLines(tools.tx, order.id)
   const tolerances = await receiptTolerancesOf(tools.tx, order, lines)
   return lines.flatMap((line): MissingPart[] => {
     if (!lineIds.includes(line.id) || line.cancelledAt || line.closedShortAt) return []
-    const expected = expectedBaseOf({ quantity: line.quantity.toString(), baseQuantity: line.baseQuantity.toString(), confirmedQuantity: line.confirmedQuantity?.toString() ?? null })
+    const expected = expectedOf(line, received.get(line.id) ?? ZERO)
     const difference = lineDifference({ expected, receivedBefore: received.get(line.id) ?? ZERO, receiving: '0', ...differenceTolerance(tolerances.get(line.id), line.areaTolerancePct) })
     const base = new Dec(line.baseQuantity.toString())
     if (difference.kind !== 'SHORT' || !new Dec(difference.open).gt(0) || !base.gt(0)) return []
-    return [{ line, quantity: quantityText(new Dec(difference.open).times(line.quantity.toString()).dividedBy(base)) }]
+    const item = items.get(line.itemId)!
+    // Hides an order counts are missing by the hide; by their area where a delivery said no number of them.
+    if (item.tracking === 'HIDE' && !isAreaUnit(line.uom) && !countsHides(line, received.get(line.id) ?? ZERO)) return [{ line, quantity: quantityText(difference.open), uom: item.baseUom }]
+    return [{ line, quantity: quantityText(new Dec(difference.open).times(line.quantity.toString()).dividedBy(base).toDecimalPlaces(3)), uom: line.uom }]
   })
 }
 
 /** A missing part as the delivery's record keeps it; a thing of which nothing came has no line of the receipt: its name stands in the note. */
 async function shortOf(tools: CommandTools, receiptId: string, part: MissingPart, name: { readonly name: string; readonly colour: string | null }) {
   const line = await tools.tx.goodsReceiptLine.findFirst({ where: { receiptId, purchaseOrderLineId: part.line.id }, select: { id: true } })
-  return { kind: 'SHORT' as const, receiptLineId: line?.id ?? null, quantity: part.quantity, uom: part.line.uom, note: line ? null : [name.name, name.colour].filter(Boolean).join(', ') }
+  return { kind: 'SHORT' as const, receiptLineId: line?.id ?? null, quantity: part.quantity, uom: part.uom, note: line ? null : [name.name, name.colour].filter(Boolean).join(', ') }
 }
 
 /** One bad delivery with its lines: each fault is a discrepancy of the receipt, each bad lot or hide a line of the claim. */

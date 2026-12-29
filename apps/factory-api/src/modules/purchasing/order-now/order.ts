@@ -78,8 +78,9 @@ async function assertGoes(tools: CommandTools, context: OfficeContext, order: Or
   const today = await companyDay(tx, order.companyId, tools.now)
   const outside = how !== 'MAIL'
   const facts = await readFacts(tx, order, today)
-  const checks = overridesOf(context, order, facts, checksOf(facts, today, await letterheadProblems(tx, tools.context, order.companyId)).checks, outside)
-  if (checks.hard.length > 0 || (!outside && !facts.contact?.email)) throw refusal(checks.checks)
+  const lacks = await letterheadProblems(tx, tools.context, order.companyId)
+  const checks = overridesOf(context, order, facts, checksOf(facts, today, lacks).checks, outside)
+  if (checks.hard.length > 0 || (!outside && !facts.contact?.email)) throw refusal(checks.checks, lacks)
   if (!outside && !(await companyMailReady(tx, order.companyId))) {
     const words = 'No mail can go from this company yet: order by WhatsApp or by phone, or save it for later.'
     throw new DomainError('conflict', words, [{ path: 'refusal/NO_MAILBOX', message: words }])

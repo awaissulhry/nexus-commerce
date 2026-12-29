@@ -20,7 +20,10 @@
     },
     "noSites": {
       "title": "No site to show",
-      "body": "Your role reaches no site of this company."
+      "body": "This company has no site yet, or your role reaches none of them.",
+      "yet": "No site yet",
+      "add": "New site…",
+      "yetBody": "The floor rules are kept per site. First comes the site, then its rules."
     },
     "ready": {
       "title": "Ready for floor work?",

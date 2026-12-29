@@ -67,8 +67,8 @@ function MailOffLine({ brand }: { brand: SignInBrand | null }) {
 export type SignInScreen =
   /** Reading whose portal this is. */
   | { kind: 'loading' }
-  /** The address names no portal (`none`), or one we do not know (`not-found`). */
-  | { kind: 'unknown'; reason: 'none' | 'not-found' }
+  /** The address names no portal (`none`), or one we do not know (`not-found`); `unread`: nobody could say it now (no answer): try again. */
+  | { kind: 'unknown'; reason: 'none' | 'not-found' | 'unread' }
   /** E-mail and own password, or a code by e-mail. */
   | { kind: 'email'; email: string }
   /** `resendAt`: when "Send a new code" opens (epoch ms). */
@@ -367,7 +367,19 @@ function Screen({ model, portalName, onAction }: { model: PortalSignInViewModel;
       )
     // owr-gh-c-visual-p3 (V13-P35): the DS EndState draws its own frame — inside a Card it read as a card in a card.
     case 'unknown':
-      return <EndState className="fw-psi-card" tone="info" icon={<MailQuestion aria-hidden />} title={t('unknown.title')} body={t(`unknown.${screen.reason === 'none' ? 'none' : 'notFound'}`)} headingLevel={1} focusOnMount={model.autoFocus ?? false} labels={ds.endState} />
+      return (
+        <EndState
+          className="fw-psi-card"
+          tone="info"
+          icon={<MailQuestion aria-hidden />}
+          title={t(screen.reason === 'unread' ? 'unknown.unreadTitle' : 'unknown.title')}
+          body={t(`unknown.${screen.reason === 'not-found' ? 'notFound' : screen.reason}`)}
+          headingLevel={1}
+          focusOnMount={model.autoFocus ?? false}
+          {...(screen.reason === 'unread' ? { actions: [{ label: t('privacy.retry'), variant: 'primary' as const, onClick: () => onAction?.({ type: 'retry' }) }] } : {})}
+          labels={ds.endState}
+        />
+      )
     case 'email':
       return <EmailStep key="email" model={model} screen={screen} portalName={portalName} onAction={onAction} />
     case 'code':

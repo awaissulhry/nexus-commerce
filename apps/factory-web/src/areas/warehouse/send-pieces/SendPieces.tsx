@@ -13,7 +13,7 @@ import type { Passed } from '../leaving/door'
 import { useDoor } from '../leaving/use-door'
 import { PAPERS_NS } from '../papers-needed/model'
 import { makeCustomsPaper, piecesPapers, readPieces, sendPieces, takePiecesBack, type Pieces, type Sent } from './api'
-import { bodyOf, crossesBorder, draftOf, piecesHeld, piecesProblem, PIECES_NS, withWeight, type PiecesDraft, type PiecesProblem } from './model'
+import { bodyOf, crossesBorder, draftOf, piecesHeld, piecesProblem, PIECES_NS, readAgain, withWeight, type PiecesDraft, type PiecesProblem } from './model'
 import { SendPiecesView } from './view/SendPiecesView'
 
 /**
@@ -54,13 +54,18 @@ function Window({ shipmentId, packageId, whole, onClose, onDone }: { readonly sh
   const label = useRef<{ readonly file: File; readonly id: string } | null>(null)
 
   const start = useRef(whole)
-  const load = useCallback(() => {
+  /** What the window showed last. */
+  const shown = useRef<Pieces | null>(null)
+  /** `keep`: read again because somebody was faster; what one chose stays where it is still true (model readAgain). */
+  const load = useCallback((keep = false) => {
     setReadFailed(false)
     readPieces(api, shipmentId).then(
       (next) => {
         if (start.current && next.held) return start.current.onHeld()
         setFacts(next)
-        setDraft(draftOf(next, locale, packageId, start.current !== null))
+        const before = shown.current
+        shown.current = next
+        setDraft((now) => (keep && before && now ? readAgain(before, now, next, locale) : draftOf(next, locale, packageId, start.current !== null)))
       },
       () => setReadFailed(true),
     )
@@ -102,7 +107,7 @@ function Window({ shipmentId, packageId, whole, onClose, onDone }: { readonly sh
       door.close()
       const said = piecesProblem(failed)
       setProblem(said)
-      if (said.reload) load()
+      if (said.reload) load(true)
       return
     }
     // Over a customs border: what became of its customs invoice, or who still makes it.
@@ -131,7 +136,7 @@ function Window({ shipmentId, packageId, whole, onClose, onDone }: { readonly sh
       model={{ facts, draft, readFailed, held, busy, problem, file: file?.name ?? null, pictures, whole: whole !== null, theirLabel: Boolean(whole?.labelFileId) }}
       actions={{
         onClose: () => (busy ? undefined : onClose()),
-        onRetry: load,
+        onRetry: () => load(),
         onDraft: (next) => {
           setProblem(null)
           setDraft(facts ? withWeight(facts, next, locale) : next)

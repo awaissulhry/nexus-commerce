@@ -59,6 +59,7 @@ const roomOf = (report: { readonly id: string; readonly number: string }): Room 
   at: report.id,
   where: { recordType: SAFETY_REPORT_RECORD, recordId: report.id, kind: 'PHOTO' },
   most: SAFETY_LIMITS.photos,
+  byLink: true,
   full: () => held('NO_PHOTOS_LEFT', report.number),
 })
 

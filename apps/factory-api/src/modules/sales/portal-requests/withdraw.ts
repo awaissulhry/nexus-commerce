@@ -40,7 +40,7 @@ function refusal(code: WithdrawRefusal, locale: string | null | undefined): Doma
 export async function withdrawRequest(app: FastifyInstance, request: FastifyRequest, inquiryId: string, body: WithdrawBody, idempotencyKey?: string) {
   const reader = portalReader(app, request)
   const { session } = reader
-  if (session.preview) throw new ForbiddenError('A preview of the portal withdraws no request.')
+  if (session.preview) throw new ForbiddenError('A preview of the portal withdraws no request.', 'Questa è solo un’anteprima del portale: non ritira richieste.')
   const locale = session.person.locale
   const seen = await partnerRequest(request, session.company.id, inquiryId)
   const early = withdrawRefusal(seen.status as InquiryStatus)
@@ -52,7 +52,7 @@ export async function withdrawRequest(app: FastifyInstance, request: FastifyRequ
       await tools.tx.$queryRaw`SELECT id FROM "Inquiry" WHERE id = ${seen.id}::uuid FOR UPDATE`
       const row = await readInquiryRow(tools.tx, seen.id)
       // Still the session's own request of the portal's company (the tenant scope reads every party: checked again here).
-      if (!row || row.partyId !== session.partyId || row.companyId !== session.company.id) throw new NotFoundError('Request not found.')
+      if (!row || row.partyId !== session.partyId || row.companyId !== session.company.id) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
       const again = withdrawRefusal(row.status as InquiryStatus)
       if (again) throw refusal(again, locale)
       if (row.version !== body.version) throw new StaleVersionError('Inquiry', row.id, row.version, body.version)

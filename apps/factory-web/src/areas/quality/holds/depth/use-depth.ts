@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
-import { isApiError, issuePath } from '../../../../lib/api/errors'
+import { isApiError, issuePath, issueSaid } from '../../../../lib/api/errors'
 import { failedRead, problemKey, ready, reading, type Notice, type QualityCan, type Read } from '../../_shared/model'
 import { getHold, holdPeople, holdReasons, previewHold, type Hold, type HoldDetail, type Person } from '../api'
 import { askQuarantine, confirmQuarantine, getAffected, getGenealogy, moveNextStep, placeGenealogy, type Affected, type Genealogy } from './api'
@@ -142,7 +142,7 @@ export function useHoldsDepth(deps: {
       gKey.current = null
       const picks = isApiError(error) ? error.issues.filter((issue) => issuePath(issue).startsWith('picks/')) : []
       setGProblem(picks.length > 0 ? 'genealogy.refusedPicks' : isApiError(error) && error.kind === 'forbidden' ? 'genealogy.refusedRight' : 'genealogy.refused')
-      setGLines(isApiError(error) ? (error.issues.length > 0 ? error.issues.map((issue) => issue.message ?? '').filter(Boolean) : [error.message]) : [])
+      setGLines(isApiError(error) ? (error.issues.length > 0 ? error.issues.map(issueSaid).filter(Boolean) : [error.message]) : [])
     } finally {
       setGBusy(false)
     }
@@ -255,7 +255,7 @@ export function useHoldsDepth(deps: {
     if (isApiError(error) && error.kind === 'forbidden') setQProblem('qmove.refusedRight')
     else if (isApiError(error) && error.issues.some((issue) => issuePath(issue) === 'body/placeCode')) setQProblem('qmove.refusedCode')
     else setQProblem(fallback)
-    setQLines(isApiError(error) ? (error.issues.length > 0 ? error.issues.map((issue) => issue.message ?? '').filter(Boolean) : [error.message]) : [])
+    setQLines(isApiError(error) ? (error.issues.length > 0 ? error.issues.map(issueSaid).filter(Boolean) : [error.message]) : [])
     if (isApiError(error) && error.kind === 'conflict' && qDialog) void readDetail(qDialog.holdId)
   }
   const ask = useCallback(async () => {

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { isApiError, issuePath } from '../../../../lib/api/errors'
+import { isApiError, issuePath, issueSaid } from '../../../../lib/api/errors'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { liveMatches, useLive, useRecordTab } from '../../../quality/_shared/hooks'
@@ -236,7 +236,7 @@ function LabelContainer({ templateId }: { templateId: string }) {
 
   const refused = (error: unknown, fallback: string): LabelRecordModel['problem'] => {
     if (!isApiError(error)) return { key: fallback }
-    const lines = error.issues.map((issue) => issue.message ?? '').filter(Boolean)
+    const lines = error.issues.map(issueSaid).filter(Boolean)
     if (error.kind === 'conflict') return { key: error.code === 'version_conflict' || error.issues.some((issue) => issuePath(issue).includes('version')) ? 'problem.moved' : 'problem.state', lines }
     if (error.kind === 'invalid') return { key: 'problem.invalid', lines }
     if (error.kind === 'forbidden') return { key: 'problem.forbidden' }
@@ -298,7 +298,7 @@ function LabelContainer({ templateId }: { templateId: string }) {
       link.remove()
       setTimeout(() => URL.revokeObjectURL(url), 1000)
     } catch (error) {
-      setNotice({ key: 'notice.sheetFailed', tone: 'warning', detail: isApiError(error) ? error.issues.map((issue) => issue.message ?? '').filter(Boolean) : undefined })
+      setNotice({ key: 'notice.sheetFailed', tone: 'warning', detail: isApiError(error) ? error.issues.map(issueSaid).filter(Boolean) : undefined })
     }
   }
 

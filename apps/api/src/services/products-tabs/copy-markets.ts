@@ -25,7 +25,7 @@ import { readUnits, type Unit } from './units.js'
 
 export class CopyError extends Error { constructor(message: string, readonly statusCode = 409) { super(message) } }
 type Sheet = Awaited<ReturnType<typeof getStudioSheet>>
-type Row = Sheet['rows'][number]; type Column = Sheet['columns'][number]; type Cell = Row['values'][string]
+type Row = Sheet['rows'][number]; export type Column = Sheet['columns'][number]; export type Cell = Row['values'][string]
 
 /** Each place has its own: copying one would sell at a wrong price, send a wrong number, or break the listing. */
 const NEVER = /^(?:__|sku$|name__|listing_|variation_?theme|child_parent|purchasable_offer|fulfillment_|fulfilment|list_price|price|sale|stock|business_|quantity|externally_|gtin|ean|upc|image|picture|photo|main_product|swatch|other_product|productType|product_type|category|recommended_browse|merchant|condition|supplier_declared_has|item_package_quantity|status|policy|payment|return|shipping|action$|language|vat|handling|best_?offer|format|listing|item_?location|item_?postal|package|dimension|video|subtitle|descriptionTheme|theme|colou?r|size|unita_|quantita|skip_offer|m(?:ax|in)_order|gift_|product_tax|product_site_launch|map_policy|ships_globally|main_offer|other_offer|parentage|supplemental_condition|ec_medical_device_sales)/i
@@ -56,7 +56,7 @@ export const shown = (value: unknown): string => {
   return measure ? `${measure.value} ${measure.unit}` : typeof value === 'object' ? '' : String(value).trim()
 }
 type Shape = { shape?: string; kind?: string; options?: string[]; unitOptions?: string[] }
-const isMeasure = (c: unknown) => (c as Shape).shape === 'measure', isYesNo = (c: unknown) => (c as Shape).kind === 'boolean' && !(c as Shape).options?.length
+export const isMeasure = (c: unknown) => (c as Shape).shape === 'measure', isYesNo = (c: unknown) => (c as Shape).kind === 'boolean' && !(c as Shape).options?.length
 /** A written value as the field stores it: a weight has a number and a unit, a yes is a yes and no word. Null = the field does not take it. */
 export function storedAs(column: unknown, text: string, now: unknown): unknown {
   const { shape, options, unitOptions } = column as Shape
@@ -97,15 +97,15 @@ export interface CopyPlace { spot: string; name: string; /** The shop's own name
 export interface CopyPlan { product: { id: string; name: string }; from: { spot: string; name: string; account: string; language: string }; places: CopyPlace[]; facts: Array<{ key: string; label: string; text: boolean; value: string }>; items: CopyItem[]; aiProblem: string | null }
 export interface CopyAsk { from: string; /** The account of the sheet the person stands on; without it the first account. */ account?: string; to: string[]; facts?: string[]; /** Without `facts`: the texts too. */ texts?: boolean; onlyEmpty: boolean; productIds?: string[]; /** Many products share one choice of places: every connected place may be named, also where this product is not on sale. */ anyPlace?: boolean }
 
-const sheetAt = (root: string, spot: Spot) => getStudioSheet({ productId: root, scope: 'channel' as never, market: spot.market, channel: spot.channel, accountId: spot.accountId, locale: spot.languages[0] })
+export const sheetAt = (root: string, spot: Spot) => getStudioSheet({ productId: root, scope: 'channel' as never, market: spot.market, channel: spot.channel, accountId: spot.accountId, locale: spot.languages[0] })
 /** The main listing only: a second listing of the same place has its own window. */
-const mainRows = (sheet: Sheet, only: ReadonlySet<string> | null) => sheet.rows.filter((r) => !(r as { aliasId?: string | null }).aliasId && (!only || only.has(r.id)))
+export const mainRows = (sheet: Sheet, only: ReadonlySet<string> | null) => sheet.rows.filter((r) => !(r as { aliasId?: string | null }).aliasId && (!only || only.has(r.id)))
 export type At = Pick<Spot, 'channel' | 'market' | 'accountId'>
 /** The products of this unit whose main listing stands at a place. */
 export const listedThere = (unit: Unit, at: At & { main: boolean }): Set<string> => new Set([...unit.listings, ...unit.sizes.flatMap((x) => x.listings)].filter((l) => l.channel === at.channel && l.market === at.market && !l.aliasKey && (l.accountId ? l.accountId === at.accountId : at.main)).map((l) => l.productId))
 /** A size without a listing beside its sisters was left out there by a person: writing to it would bring it back. */
 const leftOutThere = (unit: Unit, there: ReadonlySet<string>, id: string) => unit.kind === 'family' && id !== unit.id && !there.has(id) && unit.sizes.some((x) => there.has(x.id))
-const ownText = (c: Column) => !!(c as { localizable?: boolean }).localizable || (c as { storage?: string }).storage === 'localizedContent'
+export const ownText = (c: Column) => !!(c as { localizable?: boolean }).localizable || (c as { storage?: string }).storage === 'localizedContent'
 
 export async function copyPlan(id: string, want: CopyAsk): Promise<CopyPlan> {
   const [spots, units] = await Promise.all([readSpots(true), readUnits({ ids: [id] })]), every = spots.filter((s) => COPYABLE.includes(s.channel)), here = every.filter((s) => `${s.channel}:${s.market}` === want.from), from = want.account ? here.find((s) => s.accountId === want.account) : here.find((s) => s.main), unit = units[0]
@@ -223,6 +223,38 @@ export const lastChange = async (ids: readonly string[]): Promise<Record<string,
 export const logCopy = (root: string, actor: Who, places: ReadonlyArray<At>, values: number, metadata: Record<string, unknown>) => prisma.auditLog.create({ data: { entityType: 'Product', entityId: root, action: 'update', userId: actor.id, ip: actor.ip ?? null, before: {}, after: { places: places.map((p) => `${p.channel}:${p.market}`), values } as never, metadata: { accounts: places.map((p) => p.accountId), ...metadata } as never } })
 
 /**
+ * Inside one step (`inOneStep`): the values a person looked at go into the listing of ONE place, and what Undo needs comes back. A value that changed there
+ * meanwhile stops all of it. Also for the facts the AI proposed (`ai-facts.ts`).
+ */
+export async function writeAtPlace(unit: Unit, id: string, spot: Spot, mine: ReadonlyArray<Omit<CopyWrite, 'spot'>>, actor: Who): Promise<CopyPlaceUndo> {
+  const root = unit.kind === 'family' ? unit.id : id, family = new Set([unit.id, ...unit.sizes.map((s) => s.id)]), there = listedThere(unit, spot)
+  const place: CopyPlaceUndo = { channel: spot.channel, market: spot.market, accountId: spot.accountId, drafts: [], before: [] }
+  const written = [...new Set(mine.flatMap((w) => w.productIds))].filter((p) => family.has(p) && !leftOutThere(unit, there, p))
+  const members = await ensureDraftListingsInTransaction({ channel: spot.channel, market: spot.market, accountId: spot.accountId, productIds: unit.kind === 'family' ? [unit.id, ...written.filter((p) => p !== unit.id)] : [id], family: true }), part = new Set(members.map((m) => m.productId))
+  place.drafts = members.filter((m) => m.created).map((m) => m.id)
+  const sheet = await sheetAt(root, spot), rows = new Map(mainRows(sheet, null).map((r) => [r.id, r])), changes: Array<{ id: string; field: string; value: unknown; address: unknown }> = []
+  for (const w of mine) {
+    const column = sheet.columns.find((c) => c.key === w.fact)
+    if (!column || !canCopy(column as never)) throw new CopyError(`${column?.label ?? w.fact} cannot be copied to ${spot.name}.`, 400)
+    const labels = (column as { optionLabels?: Record<string, string> }).optionLabels, options = (column as { options?: string[] }).options
+    if (options?.length && (column as { mode?: string }).mode !== 'open' && !options.includes(w.value)) throw new CopyError(`“${w.value}” is no word of ${spot.name} for ${column.label}.`)
+    for (const p of w.productIds) {
+      if (family.has(p) && !part.has(p)) throw new CopyError(`A size is not part of the listing on ${spot.name}. Look again.`)
+      const cell = rows.get(p)?.values[column.key]
+      if (!family.has(p) || !cell || cell.editable === false || cell.writeTarget !== 'channelListing') throw new CopyError(`${column.label} cannot be changed for ${spot.name}.`)
+      const now = standing(cell as never, spot.languages[0])
+      if ((labels?.[now] ?? now) !== w.was && now !== w.was) throw new CopyError(`${column.label} changed on ${spot.name} while you looked. Look again.`)
+      const address = pinOf(cell as never), value = storedAs(column, w.value, cell.value)
+      if (value === null) throw new CopyError(`${column.label} on ${spot.name} does not take “${w.value}”.`)
+      changes.push({ id: p, field: cell.writeField, value, address }); place.before.push({ id: p, field: cell.writeField, value: ownValue(cell as never), address, fact: column.key, wrote: shown(value), ...listAround(sheet.columns, rows.get(p)!, column, now) })
+    }
+  }
+  await save(place, changes, actor)
+  place.at = await lastChange(place.drafts)
+  return place
+}
+
+/**
  * Saves what a person looked at. A value that changed there meanwhile stops its place, and nothing of that place is saved.
  * `undo`: one line of the log for each place that was saved. `run`: many products that were copied with one press.
  */
@@ -230,36 +262,14 @@ export async function copyDo(id: string, writes: readonly CopyWrite[], actor: Wh
   if (!writes.length || writes.length > 2_000 || writes.some((w) => !w.value.trim() || !w.productIds.length)) throw new CopyError('Tick at least one value.', 400)
   const [spots, units] = await Promise.all([readSpots(true), readUnits({ ids: [id] })]), unit = units[0]
   if (!unit) throw new CopyError('This product is not here any more.', 404)
-  const root = unit.kind === 'family' ? unit.id : id, family = new Set([unit.id, ...unit.sizes.map((s) => s.id)]), undo: string[] = [], problems: Array<{ spot: string; words: string }> = []
+  const root = unit.kind === 'family' ? unit.id : id, undo: string[] = [], problems: Array<{ spot: string; words: string }> = []
   let saved = 0
   for (const key of new Set(writes.map((w) => w.spot))) {
-    const spot = spots.find((s) => s.key === key && COPYABLE.includes(s.channel)), mine = writes.filter((w) => w.spot === key), there = spot ? listedThere(unit, spot) : new Set<string>()
+    const spot = spots.find((s) => s.key === key && COPYABLE.includes(s.channel)), mine = writes.filter((w) => w.spot === key)
     if (!spot) { problems.push({ spot: key, words: 'This place is not connected any more.' }); continue }
     try {
       undo.push(await inOneStep(root, spot, async () => {
-        const place: CopyPlaceUndo = { channel: spot.channel, market: spot.market, accountId: spot.accountId, drafts: [], before: [] }
-        const written = [...new Set(mine.flatMap((w) => w.productIds))].filter((p) => family.has(p) && !leftOutThere(unit, there, p))
-        const members = await ensureDraftListingsInTransaction({ channel: spot.channel, market: spot.market, accountId: spot.accountId, productIds: unit.kind === 'family' ? [unit.id, ...written.filter((p) => p !== unit.id)] : [id], family: true }), part = new Set(members.map((m) => m.productId))
-        place.drafts = members.filter((m) => m.created).map((m) => m.id)
-        const sheet = await sheetAt(root, spot), rows = new Map(mainRows(sheet, null).map((r) => [r.id, r])), changes: Array<{ id: string; field: string; value: unknown; address: unknown }> = []
-        for (const w of mine) {
-          const column = sheet.columns.find((c) => c.key === w.fact)
-          if (!column || !canCopy(column as never)) throw new CopyError(`${column?.label ?? w.fact} cannot be copied to ${spot.name}.`, 400)
-          const labels = (column as { optionLabels?: Record<string, string> }).optionLabels, options = (column as { options?: string[] }).options
-          if (options?.length && (column as { mode?: string }).mode !== 'open' && !options.includes(w.value)) throw new CopyError(`“${w.value}” is no word of ${spot.name} for ${column.label}.`)
-          for (const p of w.productIds) {
-            if (family.has(p) && !part.has(p)) throw new CopyError(`A size is not part of the listing on ${spot.name}. Look again.`)
-            const cell = rows.get(p)?.values[column.key]
-            if (!family.has(p) || !cell || cell.editable === false || cell.writeTarget !== 'channelListing') throw new CopyError(`${column.label} cannot be changed for ${spot.name}.`)
-            const now = standing(cell as never, spot.languages[0])
-            if ((labels?.[now] ?? now) !== w.was && now !== w.was) throw new CopyError(`${column.label} changed on ${spot.name} while you looked. Look again.`)
-            const address = pinOf(cell as never), value = storedAs(column, w.value, cell.value)
-            if (value === null) throw new CopyError(`${column.label} on ${spot.name} does not take “${w.value}”.`)
-            changes.push({ id: p, field: cell.writeField, value, address }); place.before.push({ id: p, field: cell.writeField, value: ownValue(cell as never), address, fact: column.key, wrote: shown(value), ...listAround(sheet.columns, rows.get(p)!, column, now) })
-          }
-        }
-        await save(place, changes, actor)
-        place.at = await lastChange(place.drafts)
+        const place = await writeAtPlace(unit, id, spot, mine, actor)
         return (await logCopy(root, actor, [place], mine.length, { reason: 'copy-markets', ...(run ? { run } : {}), undo: place })).id
       }))
       saved += mine.length
@@ -315,7 +325,7 @@ export async function dropUntouched(drafts: readonly string[] | undefined, at: R
 export const takenBackAlready = async (root: string, id: string): Promise<boolean> => !!(await prisma.auditLog.findFirst({ where: { entityType: 'Product', entityId: root, metadata: { path: ['of'], equals: id } }, select: { id: true } }))
 
 /** What the shop stood at before the copy comes back, value by value. What somebody wrote there after it is theirs: it stays, and it is counted. */
-async function putBack(root: string, place: CopyPlaceUndo, spot: Spot, actor: Who): Promise<{ back: number; kept: number }> {
+export async function putBack(root: string, place: CopyPlaceUndo, spot: Spot, actor: Who): Promise<{ back: number; kept: number }> {
   if (await dropUntouched(place.drafts, place.at)) return { back: place.before.length, kept: 0 }
   const rows = new Map(mainRows(await sheetAt(root, spot), null).map((r) => [r.id, r])), now = (id: string, fact: string) => shown(rows.get(id)?.values[fact]?.value)
   const mine = place.before.filter((b) => b.fact === undefined || b.wrote === undefined || plain(now(b.id, b.fact)) === plain(b.wrote))

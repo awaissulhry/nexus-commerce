@@ -168,8 +168,8 @@ export async function nextLineSeq(db: Reader, requestId: string): Promise<number
 export async function lockRequest(tx: CommandTx, requestId: string, expected: number): Promise<RequestRow> {
   await tx.$queryRaw`SELECT "id" FROM "PortalOrderRequest" WHERE "id" = ${requestId}::uuid FOR UPDATE`
   const row = await readRequest(tx, requestId)
-  if (!row) throw new NotFoundError('Order request not found.')
-  if (row.version !== expected) throw new ConflictError(`This order request changed since you read it (now version ${row.version}). Read it again.`)
+  if (!row) throw new NotFoundError('Order request not found.', 'La richiesta d’ordine non si trova.')
+  if (row.version !== expected) throw new ConflictError(`This order request changed since you read it (now version ${row.version}). Read it again.`, 'Questa richiesta d’ordine è cambiata nel frattempo: va riletta.')
   return row
 }
 

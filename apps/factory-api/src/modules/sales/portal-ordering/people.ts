@@ -1,4 +1,4 @@
-import type { Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { problemPartOf } from '@nexus/factory-domain/sales/portal-ordering/office'
 import { customLineProblems, customLineShapeProblems, linePieces, type CustomLineFacts, type CustomLineInput, type CustomLineKind, type Problem, type Words } from '@nexus/factory-domain/sales/portal-ordering/rules'
@@ -184,12 +184,12 @@ export function checkCustomLine(line: CustomLineInput, catalogue: CustomerCatalo
     // another customer's own label: the catalogue holds only what may be offered to this customer). Session 2 PR 2 (N5): or a design of
     // its own that is not offered yet (New… makes one); PR-25: the office, a style of our open range too; any other style: the same
     // words, whatever it is.
-    if (!style) issues.push({ path: `${at}/styleId`, message: 'Not a style of your catalogue.' })
+    if (!style) issues.push({ path: `${at}/styleId`, ...inWords('Not a style of your catalogue.', 'Questo modello non è nel vostro catalogo.') })
   }
   const colourwayId = blankToNull(line.colourwayId)
-  if (style && colourwayId && !style.colourways.some((entry) => entry.id === colourwayId && entry.available)) issues.push({ path: `${at}/colourwayId`, message: `Not an available colour of ${style.code}.` })
+  if (style && colourwayId && !style.colourways.some((entry) => entry.id === colourwayId && entry.available)) issues.push({ path: `${at}/colourwayId`, ...inWords(`Not an available colour of ${style.code}.`, `Questo colore non c’è per ${style.code}.`) })
   // owb- po1.3 (S1 lead): a DESCRIBED line ("A new design: <kind>") names one of the same garment types as a made-to-measure one.
-  if (blankToNull(line.garmentType) && !mtm.garmentTypes.some((type) => type.code === line.garmentType!.trim())) issues.push({ path: `${at}/garmentType`, message: line.kind === 'MADE_TO_MEASURE' ? 'Not a garment type we make to measure.' : 'Not a garment type we make.' })
+  if (blankToNull(line.garmentType) && !mtm.garmentTypes.some((type) => type.code === line.garmentType!.trim())) issues.push({ path: `${at}/garmentType`, ...inWords(line.kind === 'MADE_TO_MEASURE' ? 'Not a garment type we make to measure.' : 'Not a garment type we make.', line.kind === 'MADE_TO_MEASURE' ? 'Questo tipo di capo non lo facciamo su misura.' : 'Questo tipo di capo non lo facciamo.') })
   return issues
 }
 

@@ -15,6 +15,7 @@ import { canOf, GRADES, PLACES, type GradeId, type GradeRule, type PlaceId, type
 import type { ReturnException, ReturnPolicy } from '@prisma/client'
 import prisma from '../../../db.js'
 import { normalizeMarketplaceCode } from '../../../utils/marketplace-code.js'
+import { ruleAwake } from '../label-lock.js'
 
 /** The law: a buyer has at least 14 days (Directive 2011/83/EU art. 9). */
 export const LAW_DAYS = 14
@@ -40,7 +41,7 @@ export function channelRule(channel: string, row: Partial<ReturnPolicy> | null |
   return {
     windowDays: channel === 'AMAZON' ? AMAZON_DAYS : one(row.windowDays, start.windowDays), refundDays: one(row.refundDeadlineDays, start.refundDays),
     whoPaysBack: row.whoPaysBack === 'US' || row.whoPaysBack === 'BUYER' ? row.whoPaysBack : start.whoPaysBack,
-    autoYes: one(row.autoYes, false), autoLabel: one(row.autoLabel, false), keepItMaxCents: one(row.keepItMaxCents, 0), payAfterCheck: row.payAfterCheck === 'SELF' ? 'SELF' : 'ASK',
+    autoYes: one(row.autoYes, false), autoLabel: ruleAwake(row), keepItMaxCents: one(row.keepItMaxCents, 0), payAfterCheck: row.payAfterCheck === 'SELF' ? 'SELF' : 'ASK',
     feePercent: row.restockingFeePct == null || !feeAllowed(channel) ? 0 : Number(row.restockingFeePct), noteOnArrival: one(row.noteOnArrival, false), swapFree: one(row.swapFree, true),
     swapLeaves: row.swapLeaves === 'NOW' || row.swapLeaves === 'HERE' ? row.swapLeaves : 'POSTED', highValueCents: row.highValueThresholdCents ?? null,
   }
@@ -72,6 +73,8 @@ export interface RuleBook {
   off: ReturnPolicy[]
   /** A fee in the row of a channel that allows none, by channel: kept in the row, never taken. The page says so. */
   unusedFees: Record<string, number>
+  /** Channels whose rule "Label by itself" was saved before labels opened: it sleeps until somebody saves it again (label-lock.ts). */
+  sleeping: string[]
   version: number
 }
 
@@ -96,7 +99,7 @@ export async function ruleBook(): Promise<RuleBook> {
   const base = (channel: string) => channelRule(channel.toUpperCase(), bases.get(channel.toUpperCase()))
   const grades = gradeRules(settings?.grades)
   return {
-    base, grades, exceptions, old, off, unusedFees: Object.fromEntries([...bases].flatMap(([channel, p]) => (Number(p.restockingFeePct) && !feeAllowed(channel) ? [[channel, Number(p.restockingFeePct)]] : []))), version: settings?.version ?? 0,
+    base, grades, exceptions, old, off, unusedFees: Object.fromEntries([...bases].flatMap(([channel, p]) => (Number(p.restockingFeePct) && !feeAllowed(channel) ? [[channel, Number(p.restockingFeePct)]] : []))), version: settings?.version ?? 0, sleeping: [...bases].filter(([, p]) => p.autoLabel && !ruleAwake(p)).map(([channel]) => channel),
     grade: (id) => { const rule = grades.find((g) => g.grade === id)!; return { place: rule.place, offPercent: rule.offPercent } },
     reasonWords: bag(settings?.reasonWords) as Record<string, string>, texts: bag(settings?.texts) as Record<string, Record<string, string>>, addresses: Array.isArray(settings?.addresses) ? settings.addresses : [],
     for(facts) {

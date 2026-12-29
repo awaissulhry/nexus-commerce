@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { cellLabel, partsOf } from '@nexus/factory-domain/production/cutting/rules'
@@ -48,8 +48,8 @@ export class ReplacementRefusedError extends ConflictError {
   override name = 'ReplacementRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: ReplacementRefusal) {
-    super(refusal.message)
-    this.issues = [{ path: `refusal/${refusal.code}`, message: refusal.message }]
+    super(refusal.message, saidOf(refusal).words?.it)
+    this.issues = [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }]
   }
 }
 const refused = (refusal: ReplacementRefusal): never => {

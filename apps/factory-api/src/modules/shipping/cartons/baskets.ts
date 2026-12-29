@@ -1,3 +1,4 @@
+import { inWords } from '@nexus/factory-domain/core/errors'
 import type { Prisma } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { standingScans } from '@nexus/factory-domain/production/scans/rules'
@@ -84,15 +85,15 @@ export async function planBasket(tx: CommandTx, bench: Bench, piece: BasketPiece
   const serials = await tx.garmentSerial.findMany({ where: { bundleId: piece.bundleId, parcelId: null }, select: { id: true, serial: true, status: true, shipmentLineId: true }, orderBy: { serial: 'asc' } })
   const packable = serials.filter((serial) => serial.status === 'RELEASED' && (serial.shipmentLineId === null || own.some((line) => line.id === serial.shipmentLineId)))
   // Each of these garments ships under its own number: without its label nobody can say which one it is.
-  if (serials.length === 0) refused({ code: 'SERIAL_NEEDED', message: `The garments of basket ${piece.code} are traced by serial and have no label yet: print their labels, then scan the card again.` })
-  if (packable.length === 0) refused({ code: 'NOT_RELEASED', message: `No garment of basket ${piece.code} is released: only garments quality released are packed (QHS-073).` })
+  if (serials.length === 0) refused({ code: 'SERIAL_NEEDED', ...inWords(`The garments of basket ${piece.code} are traced by serial and have no label yet: print their labels, then scan the card again.`, `I capi del cesto ${piece.code} si seguono per matricola e non hanno ancora l’etichetta: stampa le etichette, poi scansiona di nuovo il cartellino.`) })
+  if (packable.length === 0) refused({ code: 'NOT_RELEASED', ...inWords(`No garment of basket ${piece.code} is released: only garments quality released are packed (QHS-073).`, `Nessun capo del cesto ${piece.code} è rilasciato: si imballano solo i capi rilasciati dalla qualità.`) })
   // Garments of this size came back, or were put back by hand: the numbers that wait or were scrapped stay out. One whose number nobody knows: the card
   // cannot say which one it is, so each garment in the hand says its own.
   const { leftOut, unknown } = await cardNumbers(tx, piece.cellId)
-  if (unknown === 'WAITS') refused({ code: 'SERIAL_NEEDED', message: `A garment like those of basket ${piece.code} came back and waits for Quality: scan each garment's own number, not the card.` })
-  if (unknown === 'SCRAPPED') refused({ code: 'SERIAL_NEEDED', message: `A garment like those of basket ${piece.code} was scrapped, and nobody said which number it had: scan each garment's own number, not the card.` })
+  if (unknown === 'WAITS') refused({ code: 'SERIAL_NEEDED', ...inWords(`A garment like those of basket ${piece.code} came back and waits for Quality: scan each garment's own number, not the card.`, `Un capo come quelli del cesto ${piece.code} è tornato e aspetta la qualità: scansiona il numero di ogni capo, non il cartellino.`) })
+  if (unknown === 'SCRAPPED') refused({ code: 'SERIAL_NEEDED', ...inWords(`A garment like those of basket ${piece.code} was scrapped, and nobody said which number it had: scan each garment's own number, not the card.`, `Un capo come quelli del cesto ${piece.code} è stato scartato e nessuno ha detto che numero aveva: scansiona il numero di ogni capo, non il cartellino.`) })
   const chosen = packable.filter((serial) => !leftOut.has(serial.serial)).slice(0, decided.quantity)
-  if (chosen.length === 0) refused({ code: 'SERIAL_NEEDED', message: `The garments of basket ${piece.code} came back: each one waits for Quality or was scrapped. If you have a good one in your hand, scan its own number.` })
+  if (chosen.length === 0) refused({ code: 'SERIAL_NEEDED', ...inWords(`The garments of basket ${piece.code} came back: each one waits for Quality or was scrapped. If you have a good one in your hand, scan its own number.`, `I capi del cesto ${piece.code} sono tornati: ognuno aspetta la qualità o è stato scartato. Se ne hai in mano uno buono, scansiona il suo numero.`) })
   return { quantity: chosen.length, serials: chosen.map((serial) => ({ id: serial.id, shipmentLineId: serial.shipmentLineId })) }
 }
 
@@ -144,7 +145,7 @@ export async function basketIntoCarton(tools: CommandTools, shipment: ShipmentHe
 export async function basketOutOfCarton(tools: CommandTools, shipment: ShipmentHeader, piece: BasketPiece, cartonId: string, floorReason: string | null): Promise<{ readonly quantity: number; readonly fromLineId: string; readonly toLineId: string }> {
   const { tx } = tools
   const row = await tx.parcelBasket.findFirst({ where: { parcelId: cartonId, bundleId: piece.bundleId }, select: { quantity: true } })
-  if (!row) refused({ code: 'NOT_IN_CARTON', message: `Basket ${piece.code} is not in this carton.` })
+  if (!row) refused({ code: 'NOT_IN_CARTON', ...inWords(`Basket ${piece.code} is not in this carton.`, `Il cesto ${piece.code} non è in questa scatola.`) })
   const serials = await tx.garmentSerial.findMany({ where: { bundleId: piece.bundleId, parcelId: cartonId }, select: { id: true, shipmentLineId: true, parcelId: true } })
   let left = row.quantity
   let last = { fromLineId: '', toLineId: '' }

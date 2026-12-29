@@ -15,7 +15,9 @@ import prisma from '../../../db.js'
 import { isOwnConnection, listActiveConnections, type ConnectionRow } from '../../connection-resolver.service.js'
 import { refuse } from '../refusal.js'
 import { NO_DOMAIN } from '../source-health.js'
+import { mailDomain } from './mail/own-box.js'
 import { usableEmail } from '../thread-store.js'
+import { ownNumber } from './whatsapp/whatsapp-number.js'
 
 export const sourceKeyOf = (kind: SourceKind, connectionId: string | null, markets: readonly string[] = []): string =>
   `${kind}:${connectionId ?? '-'}:${[...new Set(markets.map((m) => m.trim().toUpperCase()).filter(Boolean))].sort().join(',') || '-'}`
@@ -59,12 +61,6 @@ export async function missingMailSources(accounts: readonly ConnectionRow[], row
   })
 }
 
-const MAIL_DOMAIN = 'NEXUS_MESSAGES_MAIL_DOMAIN'
-/** The domain whose mails the provider hands to Nexus; null = not set up on this server. */
-export function mailDomain(): string | null {
-  const value = (process.env[MAIL_DOMAIN] ?? '').trim().toLowerCase().replace(/^@/, '')
-  return /^(?:[a-z0-9-]+\.)+[a-z]{2,}$/.test(value) ? value : null
-}
 /** "uk-7f3a9c2e41@in.example.com": the front says which account to a person, the rest nobody can guess. */
 const newAddress = (kind: SourceKind, markets: readonly string[], domain: string) =>
   `${kind === 'AMAZON_MAIL' ? (markets.length === 1 ? markets[0].toLowerCase() : 'amazon') : kind === 'ETSY_MAIL' ? 'etsy' : 'shop'}-${randomBytes(5).toString('hex')}@${domain}`
@@ -79,7 +75,7 @@ export async function setUpMailSource(input: Record<string, unknown>, sendingAdd
   if (typeof input.connectionId !== 'string' || !Object.values(MAIL_KIND).includes(kind)) return refuse('BAD_INPUT')
   const account = (await listActiveConnections()).filter(isOwnConnection).find((row) => row.id === input.connectionId && MAIL_KIND[row.channelType] === kind)
   if (!account) return refuse('NOT_FOUND', 'This account is not connected here.')
-  const domain = mailDomain() ?? refuse('SWITCH_OFF', NO_DOMAIN)
+  const domain = (await mailDomain()) ?? refuse('SWITCH_OFF', NO_DOMAIN)
   const sourceKey = sourceKeyOf(kind, account.id, markets)
   return prisma.$transaction(async (tx) => {
     const { count } = await tx.messageSource.createMany({ skipDuplicates: true, data: [{ kind, connectionId: account.id, sourceKey, label: accountName(account, 'Main'), markets: [...markets].sort(), address: newAddress(kind, markets, domain), sendingAddress: kind === 'AMAZON_MAIL' ? sendingAddress : null }] })
@@ -89,7 +85,7 @@ export async function setUpMailSource(input: Record<string, unknown>, sendingAdd
   })
 }
 
-const STEPS = ['sending', 'reading']
+const STEPS = ['sending', 'reading', 'review', 'address', 'word', 'fields']
 export async function changeSource(id: string, input: Record<string, unknown>, actor: string): Promise<void> {
   await prisma.$transaction(async (tx) => {
     const row = await tx.messageSource.findFirst({ where: { id } })
@@ -100,8 +96,8 @@ export async function changeSource(id: string, input: Record<string, unknown>, a
     if ('silentAfterHours' in input) data.silentAfterHours = Number.isInteger(input.silentAfterHours) && (input.silentAfterHours as number) >= 1 && (input.silentAfterHours as number) <= 720 ? input.silentAfterHours as number : refuse('BAD_INPUT', 'Between 1 and 720 hours.')
     const steps = { ...(row.stepsDone && typeof row.stepsDone === 'object' && !Array.isArray(row.stepsDone) ? row.stepsDone as Record<string, unknown> : {}) }
     if ('sendingAddress' in input) {
-      if (row.kind !== 'AMAZON_MAIL') refuse('BAD_INPUT', 'Only Amazon needs a sending address.')
-      const address = input.sendingAddress === null ? null : usableEmail(String(input.sendingAddress))?.toLowerCase() ?? refuse('BAD_INPUT', 'This is not a whole e-mail address.')
+      if (row.kind !== 'AMAZON_MAIL' && row.kind !== 'WHATSAPP_API') refuse('BAD_INPUT', 'Only Amazon needs a sending address.')
+      const address = row.kind === 'WHATSAPP_API' ? ownNumber(input.sendingAddress) : input.sendingAddress === null ? null : usableEmail(String(input.sendingAddress))?.toLowerCase() ?? refuse('BAD_INPUT', 'This is not a whole e-mail address.')
       data.sendingAddress = address
       // Amazon knows the old address, not this one: the step is open again.
       if (address !== row.sendingAddress) delete steps.sending

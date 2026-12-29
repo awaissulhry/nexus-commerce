@@ -97,23 +97,23 @@ export async function answerCustomerAsk(caller: CommandCaller, askId: string, bo
     if (!row) throw new NotFoundError(ASK_NOT_FOUND)
     // The order's wall, with the ask's own not-found words (an ask of an order out of reach is as unknown as a wrong id).
     await assertSeesRecord(db, context, row, 'File ask')
-    if (!reachesFileRecord(actor, FILES_UPLOAD, await fileRecordScope(db, context.tenantId, row), row.companyId)) throw new ForbiddenError('You may not add files to this order.')
+    if (!reachesFileRecord(actor, FILES_UPLOAD, await fileRecordScope(db, context.tenantId, row), row.companyId)) throw new ForbiddenError('You may not add files to this order.', 'Non puoi aggiungere file a questo ordine.')
     // The designer's wall: the answer shows the file to the customer at once.
     assertTellsCustomer(context, row.recordType, await wallScopeOf(db, { recordType: row.recordType, recordId: row.recordId, companyId: row.companyId, siteId: null, partyId: row.partyId }), 'ONLY_OFFICE_SHARES')
     return row
   })
   const state = stateOf(ask)
-  if (state === 'WITHDRAWN') throw new InvalidStateError('The customer cancelled this ask.')
-  if (state === 'ARRIVED' || state === 'ACCEPTED') throw new InvalidStateError('This ask has its file already.')
-  if (state === 'ASKED_AGAIN') throw new InvalidStateError('The customer asked again: answer its next round.') // owr-s2-9b
-  if (ask.version !== body.version) throw new ConflictError(`This ask changed since you read it (now version ${ask.version}). Read it again.`)
+  if (state === 'WITHDRAWN') throw new InvalidStateError('The customer cancelled this ask.', 'Il cliente ha annullato questa richiesta.')
+  if (state === 'ARRIVED' || state === 'ACCEPTED') throw new InvalidStateError('This ask has its file already.', 'Questa richiesta ha già il suo file.')
+  if (state === 'ASKED_AGAIN') throw new InvalidStateError('The customer asked again: answer its next round.', 'Il cliente ha chiesto di nuovo: rispondi alla sua ultima richiesta.') // owr-s2-9b
+  if (ask.version !== body.version) throw new ConflictError(`This ask changed since you read it (now version ${ask.version}). Read it again.`, 'Questa richiesta è cambiata nel frattempo: va riletta.')
   // The file: reached by the person (else "File not found."), of THIS order, shared with THIS customer, available.
   const file = await readOfficeReached(caller, body.fileId)
   if (file.recordType !== ask.recordType || file.recordId !== ask.recordId) throw new ValidationError(FILE_NOT_OF_ORDER, [{ path: 'body/fileId', message: FILE_NOT_OF_ORDER }])
   // owr-s2-9b: shared with the ask's customer already, or shared by this answer (files.upload: that file, that customer only).
   if (file.partyId !== null && file.partyId !== ask.partyId) throw new ValidationError(FILE_OTHER_CUSTOMER, [{ path: 'body/fileId', message: FILE_OTHER_CUSTOMER }])
   const shared = file.visibility.includes('PARTNER') && file.partyId === ask.partyId
-  if (file.scanStatus === 'INFECTED') throw new InvalidStateError('This file was found infected: upload another one.')
+  if (file.scanStatus === 'INFECTED') throw new InvalidStateError('This file was found infected: upload another one.', 'In questo file c’è un virus: carica un altro file.')
   if (!isLiveFile(file.status)) throw new InvalidStateError(FILE_REMOVED) // owr-s3-asks
   if (file.status !== 'AVAILABLE') throw new InvalidStateError(FILE_NOT_READY)
   if (!shared && file.supersededAt !== null) throw new InvalidStateError(FILE_EARLIER_VERSION)
@@ -126,7 +126,7 @@ export async function answerCustomerAsk(caller: CommandCaller, askId: string, bo
     if (sharing !== null) {
       if (gainsCustomer(file, sharing)) await passKnownContent(tools, [file], sharing.partyId, body.override)
       const moved = await tools.tx.storedFile.updateMany({ where: { id: file.id, version: file.version, status: 'AVAILABLE', supersededAt: null }, data: { visibility: [...sharing.visibility], partyId: sharing.partyId, version: { increment: 1 }, updatedAt: tools.now } })
-      if (moved.count === 0) throw new ConflictError('The file changed since you chose it. Choose it again.')
+      if (moved.count === 0) throw new ConflictError('The file changed since you chose it. Choose it again.', 'Il file è cambiato dopo che l’hai scelto. Sceglilo di nuovo.')
       tools.audit({ action: 'files.setVisibility', recordType: 'StoredFile', recordId: file.id, companyId: file.companyId, before: { visibility: file.visibility, floorSiteId: file.floorSiteId, partyId: file.partyId }, after: { visibility: [...sharing.visibility], floorSiteId: file.floorSiteId, partyId: sharing.partyId, forAskId: ask.id } })
       tools.emit({ type: 'file.visibility_changed', subject: file.id, companyId: file.companyId, payload: { fileId: file.id, recordType: file.recordType, recordId: file.recordId, audiences: [...sharing.visibility], partyId: await fileLivePartyId(tools.tx, context.tenantId, file) } })
       await writeQuietLine(tools, { record: { type: ask.recordType as 'SalesOrder' | 'PortalOrderRequest', id: ask.recordId }, actorId: context.actorId, eventKey: 'quiet.fileShared', eventArgs: { fileId: file.id, fileName: quietText(file.originalName) } })
@@ -135,7 +135,7 @@ export async function answerCustomerAsk(caller: CommandCaller, askId: string, bo
       where: { id: ask.id, version: body.version, answeredAt: null, withdrawnAt: null },
       data: { answeredFileId: file.id, answeredAt: tools.now, answeredById: context.actorId, version: { increment: 1 }, updatedAt: tools.now },
     })
-    if (done.count === 0) throw new ConflictError('This ask changed since you read it. Read it again.')
+    if (done.count === 0) throw new ConflictError('This ask changed since you read it. Read it again.', 'Questa richiesta è cambiata nel frattempo: va riletta.')
     tools.audit({ action: 'orders.customerFileAsk.answer', recordType: 'CustomerFileAsk', recordId: ask.id, companyId: ask.companyId, before: { state: 'OPEN' }, after: { state: 'ARRIVED', answeredFileId: file.id, answeredAt: toUtcIso(tools.now) } })
     // The ONE log's row on the order: the ask's words, then the file's name (the portal shows the name only when it may open it).
     tools.audit({ action: FILE_ASK_ANSWER_ACTION, recordType: ask.recordType, recordId: ask.recordId, companyId: ask.companyId, after: { askId: ask.id, what: ask.what, fileId: file.id, fileName: file.originalName } })

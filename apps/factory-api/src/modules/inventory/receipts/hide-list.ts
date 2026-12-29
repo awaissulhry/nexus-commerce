@@ -15,13 +15,13 @@ import {
   receivedHideValues,
   type HideListOrderLine,
 } from '@nexus/factory-domain/inventory/receipts/hide-list'
-import { expectedBaseOf, hideAreaUnit, isAreaUnit, receivingProblem } from '@nexus/factory-domain/inventory/receipts/rules'
+import { hideAreaUnit, isAreaUnit, receivingProblem } from '@nexus/factory-domain/inventory/receipts/rules'
 import type { PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTools, CommandTx } from '../../../core/command'
 import type { CheckRow, ImportAdapter } from '../../../platform/imports/registry'
 import { recordReceiptInCommand } from './record'
-import { readItems, readOrderLines, type ItemRow, type OrderLineRow, type Reader } from './store'
+import { readItems, readOrderLines, type ItemRow, type OrderLineRow, type Reader, countsHides, expectedOf } from './store'
 // B-W2b-GF5 (G140): the list asks a reason beyond the tolerance the receipt decides with (the line's own, else the delivery tolerance).
 import { lineTolerancesOf, toleranceShown } from '../../purchasing/receiving'
 import { withUnit } from '@nexus/factory-domain/product/units/words'
@@ -75,10 +75,11 @@ export async function orderOf(client: Reader, companyId: string, number: string)
         supplierArticleCode: codes.get(line.id) ?? null,
         uom: line.uom,
         leather: item.tracking === 'HIDE',
-        expected: quantityText(expectedBaseOf({ quantity: line.quantity.toString(), baseQuantity: line.baseQuantity.toString(), confirmedQuantity: line.confirmedQuantity?.toString() ?? null })),
+        expected: quantityText(expectedOf(line, received.get(line.id) ?? ZERO)),
         received: quantityText(received.get(line.id) ?? ZERO),
         tolerancePct: toleranceShown(tolerances.get(line.id), line.areaTolerancePct),
         baseUom: item.baseUom,
+        counts: countsHides(line, received.get(line.id) ?? ZERO) ? { toCome: new Dec((line.confirmedQuantity ?? line.quantity).toString()).minus(line.cameHides ?? 0).toString(), each: new Dec(line.baseQuantity.toString()).dividedBy(line.quantity.toString()).toString() } : null,
       }
     })
   return { order, lines: view, orderLines: new Map(lines.map((line) => [line.id, line])), items }

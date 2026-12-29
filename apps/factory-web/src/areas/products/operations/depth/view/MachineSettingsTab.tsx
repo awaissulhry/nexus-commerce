@@ -1,10 +1,11 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Banner, Card } from '@nexus/ui/components'
 import { Button, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { EditModeBar } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
+import { useTypedForm } from '../../../../../lib/typed-cell/use-typed-form'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { LibrarySettings } from '../api'
 import { librarySettingsHeld, settingDraftOf, settingsSaveHeld, type SettingDraft, type SettingsActions, type SettingsModel } from '../model'
@@ -49,15 +50,25 @@ function Body({ model, actions }: { model: SettingsModel; actions?: SettingsActi
         </div>
       </Card>
     )
-  return <Ready key={`${part.value.operation.id}-${part.value.operation.version}`} view={part.value} model={model} actions={actions} />
+  return <Ready key={part.value.operation.id} view={part.value} model={model} actions={actions} />
 }
 
 function Ready({ view, model, actions }: { view: LibrarySettings; model: SettingsModel; actions?: SettingsActions }) {
   const t = useT('products-operations-depth')
   const tl = useT('library')
   const locale = useLocale()
-  const base = view.settings.map((setting) => settingDraftOf(setting, locale))
-  const [drafts, setDrafts] = useState<SettingDraft[]>(model.drafts ?? base)
+  const read = { drafts: view.settings.map((setting) => settingDraftOf(setting, locale)) }
+  const seed = useMemo(() => (model.drafts ? { drafts: [...model.drafts] } : undefined), [model.drafts])
+  // The rows are one list: somebody else's change of it is said before this one is written.
+  const form = useTypedForm<typeof read>({
+    read,
+    seed,
+    of: view.operation.id,
+    named: (_, says) => [t('settings.title'), says.drafts.map((row) => [row.stitchType, row.needle, row.thread].filter(Boolean).join(' · '))],
+    onSave: (typed) => actions?.onSave?.(typed.drafts),
+  })
+  const drafts = form.draft?.drafts ?? read.drafts
+  const setDrafts = (next: SettingDraft[]) => form.setDraft({ drafts: next })
   const [tried, setTried] = useState(!!model.drafts)
   const held = librarySettingsHeld(view)
   const saveHeld = settingsSaveHeld(drafts, view.settings, model.busy)
@@ -65,7 +76,7 @@ function Ready({ view, model, actions }: { view: LibrarySettings; model: Setting
   const save = () => {
     setTried(true)
     if (saveHeld) return
-    void actions?.onSave?.(drafts)
+    form.save()
   }
   const notice = model.notice
   return (
@@ -101,7 +112,7 @@ function Ready({ view, model, actions }: { view: LibrarySettings; model: Setting
                 count={1}
                 message={t('settings.unsaved')}
                 onDiscard={() => {
-                  setDrafts(base)
+                  form.discard()
                   setTried(false)
                 }}
                 onApply={save}

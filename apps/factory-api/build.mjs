@@ -49,8 +49,8 @@ rmSync(new URL('./dist', import.meta.url), { recursive: true, force: true })
 const FIRST = 'src/core/light-schemas.ts'
 const result = await build({
   absWorkingDir: workspace,
-  // GOLIVE step 2: the first business of a new server (`node dist/platform/admin/first-company/cli.js`).
-  entryPoints: ['src/index.ts', 'src/background.ts', FIRST, 'src/platform/admin/first-company/cli.ts', ...routes, ...indexers, ...reports, ...calendarSources],
+  // GOLIVE step 2: the first business of a new server (`node dist/platform/admin/first-company/cli.js`); whether its virus scanner works.
+  entryPoints: ['src/index.ts', 'src/background.ts', FIRST, 'src/platform/admin/first-company/cli.ts', 'src/platform/files/scan/cli.ts', ...routes, ...indexers, ...reports, ...calendarSources],
   outbase: 'src',
   outdir: 'dist',
   bundle: true,

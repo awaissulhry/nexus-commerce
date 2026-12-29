@@ -40,6 +40,7 @@ import {
   removeLine,
   sendCheck,
   sendQuote,
+  setCost,
   updateQuote,
   type QuoteDetail,
   type StyleDetail,
@@ -122,6 +123,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
   const [makeAnyway, setMakeAnyway] = useState<OverrideWarning[] | null>(null)
   const flushRef = useRef<(styleId: string) => Promise<unknown>>(async () => undefined)
   const [dialog, setDialog] = useState<QuoteDialog | null>(null)
+  const [costOpen, setCostOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<QuoteNotice | null>(null)
   const [changed, setChanged] = useState<{ at: string } | null>(null)
@@ -320,7 +322,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
     [loadQuote, setValue],
   )
 
-  const enqueue = useCallback((work: () => Promise<unknown>) => {
+  const enqueue = useCallback(<T,>(work: () => Promise<T>): Promise<T> => {
     const next = queue.current.then(work, work)
     queue.current = next.catch(() => undefined)
     return next
@@ -379,18 +381,19 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
   }
   useEffect(() => () => timers.current.forEach((timer) => clearTimeout(timer)), [])
 
-  const onPrice = (styleId: string, colourwayId: string, text: string) => {
+  /** True: saved, or kept for the line that is still to come. */
+  const onPrice = async (styleId: string, colourwayId: string, text: string): Promise<boolean> => {
     const parsed = parsePrice(text)
     if (parsed === null) {
       setNotice({ key: 'lines.priceInvalid', tone: 'warning' })
-      return
+      return false
     }
     const line = quoteRef.current?.lines.find((entry) => entry.styleId === styleId && entry.colourwayId === colourwayId)
     if (!line) {
       setPrices((all) => ({ ...all, [`${styleId}:${colourwayId}`]: parsed }))
-      return
+      return true
     }
-    void enqueue(() => runWrite((quote) => editLine(api, quote, line.id, { unitPrice: parsed }, grains /* F-CP-146 */)))
+    return enqueue(() => runWrite((quote) => editLine(api, quote, line.id, { unitPrice: parsed }, grains /* F-CP-146 */)))
   }
 
   const onRemoveBlock = (styleId: string) => {
@@ -596,6 +599,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
     document: doc,
     send,
     dialog,
+    costOpen,
     busy,
     notice,
     changed,
@@ -649,6 +653,24 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
         onTermsSave: (patch) => enqueue(() => runWrite((current) => updateQuote(api, current, patch), { key: 'terms.saved', tone: 'success' })) as Promise<boolean>,
         onTermsDirty: setTermsDirty, // gh-s1-quote (D2): stable (a state setter)
         onDialog: setDialog,
+        onCostWindow: (open) => {
+          if (open) setDialog(null)
+          setCostOpen(open)
+        },
+        onCosts: (costs) =>
+          enqueue(() =>
+            runWrite(
+              async (current) => {
+                let next = current
+                for (const { styleId, unitCost } of costs) {
+                  next = await setCost(api, next, styleId, unitCost)
+                  setValue(next) // each stands by itself: the next one, or another try, goes on from it
+                }
+                return next
+              },
+              { key: 'cost.done', tone: 'success' },
+            ),
+          ) as Promise<boolean>,
         // F-CQ-204: the quote's own acts (record/acts.ts QUOTE_ACTS) — the same as a list's row opens.
         onAsk: (note) => decide(() => runWrite((current) => QUOTE_ACTS.ask.run(api, current, note), QUOTE_ACTS.ask.done({ currentRevision: quoteRef.current?.currentRevision ?? 0 }))),
         onWithdraw: (reason) => decide(() => runWrite((current) => QUOTE_ACTS.withdraw.run(api, current, reason), QUOTE_ACTS.withdraw.done({ currentRevision: quoteRef.current?.currentRevision ?? 0 }))),

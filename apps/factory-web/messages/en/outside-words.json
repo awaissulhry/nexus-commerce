@@ -15,6 +15,10 @@
     },
     "stepUp": {
       "codeHint": "The 6-digit code we sent you by e-mail."
+    },
+    "codeInput": {
+      "hint": "{length} digits. You can paste the whole code.",
+      "resendIn": "You can ask for a new code in {left}"
     }
   },
   "last-message": {
@@ -59,7 +63,10 @@
       "prepareFailed": "The photo could not be prepared. Try again.",
       "startArrow": "Arrow start set at {at}. Move to where it points and press Enter.",
       "startCircle": "Circle centre set at {at}. Move to its edge and press Enter.",
-      "tooShort": "Move the crosshair away from the start first."
+      "tooShort": "Move the crosshair away from the start first.",
+      "useFile": "Use a file",
+      "clear": "Clear marks",
+      "usePhoto": "Use photo"
     }
   },
   "record-files": {
@@ -91,7 +98,8 @@
         "gone": "This order is not in your reach any more. Nothing was changed.",
         "notAllowed": "This file cannot be the picture. Only an image or a PDF of this order: never a priced file or a size sheet.",
         "upload": "The file did not upload. Try again, or choose another file.",
-        "failed": "The picture was not saved. Try again."
+        "failed": "The picture was not saved. Try again.",
+        "password": "This PDF asks for a password: nobody could see or print it here. Save it without a password and put it in again."
       },
       "pick": "Choose an image or a PDF…",
       "use": "Use as the picture",
@@ -99,6 +107,12 @@
       "now": {
         "other": "Your picture"
       }
+    },
+    "openRecord": "Open {number}",
+    "moreStyles_one": "+{count} more style: open its lines",
+    "moreStyles_other": "+{count} more styles: open its lines",
+    "files": {
+      "door": "Open the files"
     }
   },
   "record-thread-card": {
@@ -240,12 +254,25 @@
       "failed": "Not saved: the connection failed. Try again.",
       "refusedRows_one": "{count} row not saved: point at its cell to see why",
       "refusedRows_other": "{count} rows not saved: point at their cells to see why",
-      "again": "Try again"
+      "again": "Try again",
+      "meanwhile": {
+        "written": {
+          "enter": "Somebody else wrote “{now}” here meanwhile. To keep yours, open the cell and press Enter. Esc keeps theirs.",
+          "again": "Somebody else wrote “{now}” here meanwhile. To keep yours, enter it once more."
+        },
+        "emptied": {
+          "enter": "Somebody else emptied this cell meanwhile. To keep yours, open the cell and press Enter. Esc keeps it empty.",
+          "again": "Somebody else emptied this field meanwhile. To keep yours, enter it once more."
+        }
+      }
     },
     "list": {
       "otherHint": "use your own words",
       "otherWords": "use your own words: “{words}”",
-      "none": "Nothing found: type your own words and choose Other."
+      "none": "Nothing found: type your own words and choose Other.",
+      "takeWords": "Use these words",
+      "backToList": "Back to the list",
+      "several": "{count} fit. Choose one with ↑ ↓, or type more."
     },
     "cell": {
       "choose": "Choose or type…"
@@ -261,7 +288,8 @@
       "refusedStays": "The factory refused it. It stays here, struck, until you ask again.",
       "openDesign": "Open the design",
       "lastLine": "An order keeps one line. Add the other line first, then take this one out.",
-      "copyPeople": "This line is made by person. Type the new line in an empty row."
+      "copyPeople": "This line is made by person. Type the new line in an empty row.",
+      "openProduct": "Open the product"
     },
     "bar": {
       "addLines": "Add lines",
@@ -298,7 +326,9 @@
       "colourFromList": "Pick one of this product’s colours. For another colour, add a new line.",
       "materialStays": "Write the material you want instead.",
       "mtmStays": "This line is made for one person: its size and its pieces stay. For another person, add a line.",
-      "refusedStays": "The factory refused this line. Ask again (in Status), or add a new line."
+      "refusedStays": "The factory refused this line. Ask again (in Status), or add a new line.",
+      "newNotMtm": "This product is not made to measure. Pick a size.",
+      "priceStays": "Write the price."
     },
     "removed": {
       "putBack": "{line} · put it back",
@@ -317,7 +347,8 @@
       "byPerson": "This line is made by person: open its people (Enter).",
       "addressFromList": "Choose an address from the list, or New address…",
       "fromList": "Choose one of the list.",
-      "notSaved": "Not saved: see the message above the lines."
+      "notSaved": "Not saved: see the message above the lines.",
+      "priceNeedsLine": "Choose the product of this row first: its price is saved with it."
     },
     "unclear": {
       "number": "Not clear. Write {whole} or {decimal}.",
@@ -332,7 +363,8 @@
         "confirm": "Confirm without them",
         "close": "Close without them",
         "leave": "Leave without them",
-        "ask": "Ask without them"
+        "ask": "Ask without them",
+        "save": "Save without them"
       },
       "back": "Go back"
     },
@@ -340,6 +372,9 @@
       "undo": "Undo",
       "discard": "Discard",
       "reviewAsk": "Review and ask…"
+    },
+    "notes": {
+      "use": "Use these notes"
     }
   },
   "product-cell": {
@@ -364,16 +399,24 @@
   },
   "files-cell": {
     "cell": {
-      "open": "{label}: {words}. Open the files"
+      "open": "{label}: {words}. Open the files",
+      "add": "Add"
     },
     "window": {
       "paste": "Drop files here, paste them (⌘V) or choose them.",
-      "removedHint": "Kept for the record; put one back to use it again."
+      "removedHint": "Kept for the record; put one back to use it again.",
+      "downloadAll_one": "Download all ({count})",
+      "downloadAll_other": "Download all ({count})"
     },
     "file": {
       "renameSame": "Type a new name first.",
       "failed": "Did not go up: try again.",
-      "openFailed": "“{name}” could not be opened. Try again."
+      "openFailed": "“{name}” could not be opened. Try again.",
+      "renameSave": "Save the name",
+      "downloadNamed": "Download {name}",
+      "removeNamed": "Remove {name}",
+      "viewNamed": "View {name}",
+      "renameNamed": "Rename {name}"
     },
     "refused": {
       "oldOffice": "Not added: old Excel (.xls) and Word (.doc) files are refused. Save it as .xlsx or .docx, or as a PDF."

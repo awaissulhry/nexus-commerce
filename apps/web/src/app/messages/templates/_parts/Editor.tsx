@@ -16,7 +16,7 @@ import { CHAT_PARTS, fillsItself, partWords, partsOf, problemOf, stateHelp, stat
 import s from './templates.module.css'
 
 const LONG = { duration: 7_000 }
-const CHANNELS = ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY', 'INSTAGRAM']
+const CHANNELS = ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY', 'INSTAGRAM', 'MESSENGER', 'WHATSAPP']
 const NO_TOPIC = 'NONE'
 export interface EditorProps {
   row: TemplateView | null

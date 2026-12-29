@@ -57,7 +57,7 @@ export const EXCEPTIONS = {
   'apps/web/src/app/globals.css': 'the body default: var(--font-sans) first, then the fallback stack',
   'apps/factory/src/app/globals.css': 'Factory body default',
   'apps/web/src/app/fulfillment/fnsku-labels/': 'printed labels: thermal-printer fonts (Helvetica/Courier/Times) by design',
-  'apps/web/src/app/products/ebay-flat-file/DescriptionStudio/': 'the eBay listing description HTML, rendered on eBay with web-safe fonts',
+  'apps/web/src/app/products/[id]/edit/_studio/ebay-look/DescriptionStudio/': 'the eBay listing description HTML, rendered on eBay with web-safe fonts',
   'apps/web/src/app/marketing/content/_aplus/preview.module.css': 'a copy of Amazon\'s product page in the font Amazon uses, so a text breaks here where it breaks there',
   'apps/factory/src/app/(app)/inbox/_components/MessageBubble.tsx': 'a received email rendered in a sandboxed iframe (CSP blocks font loading): system UI stack, no Arial',
   'apps/factory/src/lib/financials/render-invoice.ts': 'a PDF drawn by the PDF library with its built-in Helvetica',

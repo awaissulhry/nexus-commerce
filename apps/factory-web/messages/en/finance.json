@@ -91,7 +91,7 @@
     "INTENT_OFF": "Declarations of intent wait for the accountant: let the declaration go from the invoice.",
     "INTENT_REVOKED": "The declaration of intent was revoked: let it go and charge VAT, or name the new one.",
     "INTENT_UNCHECKED": "The declaration of intent is not checked on the tax agency's site yet.",
-    "INTENT_YEAR": "The declaration of intent covers another year than the issue day.",
+    "INTENT_YEAR": "The declaration of intent covers another year than the issue day. For goods that left last year, ask the accountant first.",
     "INTENT_DATE": "The declaration of intent is dated after the invoice.",
     "INTENT_USED_UP": "Not enough is left on the declaration of intent for this invoice.",
     "INTENT_NO_LINES": "The invoice names a declaration of intent but has no line without VAT under it.",

@@ -127,6 +127,7 @@ const SETTINGS: Record<string, [string, string, string]> = {
   'meta-conversions-api': ['Send sales to Meta', 'Channels', '/channels'], 'meta-customer-lists': ['Customer lists to Meta', 'Channels', '/channels'],
   'paper-rule': ['What new invoices and takings count', 'Insights, Tax', '/insights/tax'],
   'buyer-privacy': ['Request of a buyer', 'Data and privacy', '/settings/privacy'],
+  mail: ['Mail', 'Settings', '/settings/mail'],
 }
 const PRICE_BY: Record<string, string> = { PROMO_START: 'Sale', PROMO_END: 'End of a sale', FX: 'Exchange rate', MASTER_INHERIT: 'Shared price', CHANNEL_FILE_IMPORT: 'A file of the channel' }
 

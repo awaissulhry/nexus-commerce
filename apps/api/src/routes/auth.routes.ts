@@ -71,7 +71,7 @@ import {
 } from '../services/email/auth-emails.js'
 
 import { newPasswordLink } from '../services/account/password-link.service.js'
-import { mailsLeave } from '../services/email/transport.js'
+import { loginMailsLeave } from '../services/email/mail-service.js'
 import { askEmailChange, cancelEmailChange, confirmEmailChange, previewEmailChange, readEmailChange } from '../services/account/email-change.service.js'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -557,8 +557,8 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
       // Respond 200 immediately and identically for every input. The
       // existence-revealing token+email work runs OFF the response path so
       // latency can't enumerate accounts (review finding M1).
-      // `mails` speaks of the server, never of the address: while no mail can leave, the page says so and nothing is started.
-      const mails = mailsLeave()
+      // `mails` speaks of Nexus, never of the address: while no mail can leave, the page says so and nothing is started.
+      const mails = await loginMailsLeave()
       if (mails && EMAIL_RE.test(email)) {
         void (async () => {
           try {
@@ -575,7 +575,7 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
               select: { id: true },
             })
             if (recent) return
-            await sendPasswordResetEmail({ to: email, ...(await newPasswordLink(user.id)) })
+            await sendPasswordResetEmail({ userId: user.id, to: email, ...(await newPasswordLink(user.id)) })
             await writeAuthAudit({
               actorUserId: user.id, ip: ipTrunc, userAgent: uaStr,
               entityType: 'PasswordReset', entityId: user.id, action: 'password.reset.request',

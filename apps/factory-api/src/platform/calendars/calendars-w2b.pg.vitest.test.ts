@@ -239,3 +239,21 @@ describe("a supplier calendar's own time zone (B-W2b-03's column)", () => {
     expect([loaded.get(supplier)!.timeZone, loaded.get(supplier2)!.timeZone, loaded.get(supplier)!.calendar!.timeZone]).toEqual(['Asia/Karachi', 'Europe/Rome', 'Asia/Karachi'])
   })
 })
+
+describe('the page of a company’s holidays (the new year)', () => {
+  it('says who loaded the year, and which open orders are promised for a closed day: only to who sees orders', async () => {
+    const mine = newId()
+    const [user2] = [newId()]
+    await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, 'planner@example.com', 'Seed planner', 'ACTIVE')`, [user2, tenant])
+    SESSIONS.loader = { audience: 'office', tenantId: tenant, actorId: user2, grants: [grant([...KEEP, 'orders.view'])] }
+    await admin(`INSERT INTO "Party" (id, "tenantId", "companyId", code, kind, "legalName", roles) VALUES ($1, $2, $3, 'CLI-1', 'ORGANISATION', 'Seed customer', '{CUSTOMER}')`, [mine, tenant, company])
+    for (const [number, day, status] of [['SO-NY-1', '2098-01-01', 'CONFIRMED'], ['SO-NY-2', '2098-01-06', 'IN_PRODUCTION'], ['SO-NY-3', '2098-01-07', 'CONFIRMED']]) {
+      await admin(`INSERT INTO "SalesOrder" (id, "tenantId", "companyId", "partyId", number, status, "orderDate", "promiseDate", "billTo", "shipTo") VALUES ($1, $2, $3, $4, $5, $6::"SalesOrderStatus", '2026-12-01', $7, '{}', '{}')`, [newId(), tenant, company, mine, number, status, day])
+    }
+    const loaded = await ok('loader', 'POST', `/calendars/${ids.company}/holidays`, { year: 2098 })
+    expect(loaded.added[0]).toMatchObject({ date: '2098-01-01', byItself: false, loadedBy: 'Seed planner' })
+    const read = (session: string) => ok(session, 'GET', `/calendars/${ids.company}?from=2098-01-01&to=2098-12-31`)
+    expect((await read('loader')).promises).toEqual({ count: 2, first: [expect.objectContaining({ number: 'SO-NY-1', day: '2098-01-01' }), expect.objectContaining({ number: 'SO-NY-2', day: '2098-01-06' })] })
+    expect((await read('planner')).promises).toEqual({ count: 0, first: [] })
+  })
+})

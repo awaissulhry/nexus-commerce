@@ -38,7 +38,7 @@ import {
   type RecordDialog,
   type RecordTab,
 } from '../model'
-import { PartyFields } from './dialogs'
+import { PartyFields, partyWords } from './dialogs'
 import { dash, Freshness, NoAccess, PartiesMessages, ReadState, RecordProblem, RecordSkeleton, RoleTags, StatusPill, ViesMark } from './parts'
 // ---- B-TH-260: the party on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame, type RecordBand } from '../../../_shared/record-frame/RecordFrame'
@@ -401,15 +401,6 @@ function PartyRecordBody({ model, party, actions, thread, fields, items, portal,
 }
 
 // ---- Overview ---------------------------------------------------------------------------------------------------------
-
-/** What stands in a field of the supplier's form, in words. */
-function partyWords(field: keyof PartyDraft, says: PartyDraft, t: ReturnType<typeof useT>, locale: ReturnType<typeof useLocale>): string {
-  if (field === 'kind') return t(`kind.${says.kind}`)
-  if (field === 'roles') return says.roles.map((role) => t(`role.${role}`)).join(', ')
-  if (field === 'country') return countryName(says.country, locale)
-  if (field === 'language') return languageName(says.language, locale)
-  return says[field]
-}
 
 /** The supplier's form (design suppliers.record.overview.main: EditModeBar ⌘S, leaving with changes asks). */
 function SupplierForm({ model, party, actions, editable }: TabProps) {

@@ -1,17 +1,18 @@
 'use client'
 
-import { useMemo, useRef, type KeyboardEvent } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Banner } from '@nexus/ui/components'
 import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
+import { Button, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { MINIMUM_ACTIONS, MINIMUM_PER } from '@nexus/factory-domain/sales/pricing-depth/rules'
 import { useLocale } from '../../../../../lib/i18n/provider'
+import type { HalfTyped } from '../../../../../lib/typed-cell/field'
+import { TypedInput } from '../../../../../lib/typed-cell/TypedInput'
 import { useFollowupsT } from '../../../_shared/cost-changed/words'
 import { percent, unitPrice } from '../../../quotes/model'
 import type { Minimum } from '../../depth/api'
 import type { Phrase, PriceListAbilities } from '../../model'
 import { minimumEditHeld, surchargeHeld, surchargeTyped, type MinimumEditState, type MinimumField } from '../model'
-import { notTaken } from '../../../../../lib/typed-cell/not-taken'
 
 export interface MinimumColumnsInput {
   /** The Breaks & surcharges tab's own words (`sales-prices-depth`): the column heads, the subjects, the actions. */
@@ -20,7 +21,7 @@ export interface MinimumColumnsInput {
   can: Pick<PriceListAbilities, 'manage' | 'price'>
   listArchived: boolean
   edit: MinimumEditState
-  onCell?: ((row: Minimum, field: MinimumField, text: string) => void) | undefined
+  onCell?: ((row: Minimum, field: MinimumField, text: string) => Promise<boolean>) | undefined
 }
 
 /**
@@ -34,18 +35,12 @@ export function useMinimumColumns(input: MinimumColumnsInput): ColDef<Minimum>[]
   const latest = useRef(input)
   latest.current = input
   const { depth, currency, can, listArchived } = input
+  // The cells are drawn anew when a word or a right changes: what is half typed stays.
+  const [halves] = useState(() => new Map<string, HalfTyped>())
   return useMemo<ColDef<Minimum>[]>(() => {
     const say = (phrase: Phrase) => t(phrase.key, phrase.params)
     // The subject in words (a style's or a material's code, a kind of garment's name): the cells' labels name it.
     const subjectOf = (row: Minimum) => row.style?.code ?? row.item?.code ?? depth(`minimums.type.${row.productType ?? 'OTHER'}`)
-    const keys = (event: KeyboardEvent<HTMLInputElement>, value: string) => {
-      event.stopPropagation()
-      if (event.key === 'Enter') (event.target as HTMLInputElement).blur()
-      if (event.key === 'Escape') {
-        ;(event.target as HTMLInputElement).value = value
-        ;(event.target as HTMLInputElement).blur()
-      }
-    }
     const mark = (row: Minimum, field: MinimumField) => {
       const state = latest.current.edit.cells[`${row.id}:${field}`]
       return state ? <span className={`fw-pld-mark ${state}`}>{t(`minimums.cell.${state}`)}</span> : null
@@ -65,20 +60,18 @@ export function useMinimumColumns(input: MinimumColumnsInput): ColDef<Minimum>[]
         }
         return (
           <span className="fw-pld-edit">
-            <Input
-              key={`${data.id}-${field}-${data.version}${notTaken(latest.current.edit.cells[`${data.id}:${field}`])}`}
+            <TypedInput
+              of={`${data.id}:${field}`}
+              inGrid
+              kept={halves}
               size="sm"
               fieldClassName={field === 'minQuantity' ? 'fw-pld-edit-input' : `fw-pld-edit-input is-words${field === 'note' ? ' is-start' : ''}`}
               inputMode={field === 'note' ? 'text' : field === 'minQuantity' ? 'numeric' : 'decimal'}
-              aria-label={t(`minimums.edit.${field}`, { subject: subjectOf(data) })}
+              what={t(`minimums.edit.${field}`, { subject: subjectOf(data) })}
               placeholder={field === 'surcharge' ? t('minimums.surchargeHint', { currency }) : undefined}
-              defaultValue={value}
+              says={value}
               maxLength={field === 'note' ? 500 : 24}
-              onKeyDown={(event) => keys(event, value)}
-              onBlur={(event) => {
-                const next = event.target.value.trim()
-                if (next !== value) latest.current.onCell?.(data, field, next)
-              }}
+              onWrite={async (text) => (await latest.current.onCell?.(data, field, text.trim())) ?? true}
             />
             {mark(data, field)}
           </span>
@@ -105,7 +98,7 @@ export function useMinimumColumns(input: MinimumColumnsInput): ColDef<Minimum>[]
               value={field === 'per' ? data.per : data.action}
               aria-label={t(`minimums.edit.${field}`, { subject: subjectOf(data) })}
               onKeyDown={(event) => event.stopPropagation()}
-              onChange={(event) => latest.current.onCell?.(data, field, event.target.value)}
+              onChange={(event) => void latest.current.onCell?.(data, field, event.target.value)}
             >
               {options.map((option) => (
                 <option key={option} value={option}>

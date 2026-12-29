@@ -1,12 +1,14 @@
 'use client'
 
 import { StoreImage } from '../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
-import { useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Archive, Download, Image as ImageIcon, Plus, RotateCcw, Search, Trash2, Upload, WifiOff } from 'lucide-react'
 import { Banner, DetailPopover, EmptyState, Field, type MenuItemDef } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { CellSaveMark, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
+import { notTaken, type HalfTyped } from '../../../../../lib/typed-cell/field'
+import { TypedInput, TypedTextarea, useHalves } from '../../../../../lib/typed-cell/TypedInput'
 import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -98,6 +100,7 @@ export function PomsView({ model, actions }: { model: PomsViewModel; actions?: P
   const [query, setQuery] = useState(model.filters.q)
   useEffect(() => setQuery(model.filters.q), [model.filters.q])
   const typed = useRef(false)
+  const halves = useHalves()
   const latest = useRef({ model, actions })
   latest.current = { model, actions }
   useEffect(() => {
@@ -149,7 +152,7 @@ export function PomsView({ model, actions }: { model: PomsViewModel; actions?: P
     const NameCell = ({ data }: ICellRendererParams<PomRow>) =>
       data ? (
         <span className="fw-szd-edit">
-          {editableRow(data) ? <TextCell value={shown(data, 'name')} label={t('poms.cell.name', { code: data.code })} maxLength={200} mark={mark(data.id, 'name')} onCommit={(text) => latest.current.actions?.onCell?.(data, 'name', text)} /> : <span className="fw-szd-text">{data.name}</span>}
+          {editableRow(data) ? <TextCell of={`${data.id}:name`} kept={halves} value={shown(data, 'name')} label={t('poms.cell.name', { code: data.code })} maxLength={200} mark={mark(data.id, 'name')} onCommit={(text) => latest.current.actions?.onCell?.(data, 'name', text)} /> : <span className="fw-szd-text">{data.name}</span>}
           <Mark mark={mark(data.id, 'name')} />
         </span>
       ) : null
@@ -158,7 +161,7 @@ export function PomsView({ model, actions }: { model: PomsViewModel; actions?: P
         <span className="fw-szd-edit">
           {data.hasPicture && <PictureCard point={data} look={latest.current.model.looks[data.id]} onLook={() => latest.current.actions?.onLook?.(data.id)} />}
           {editableRow(data) ? (
-            <TextCell lines value={shown(data, 'howTo')} label={t('poms.cell.howTo', { code: data.code })} maxLength={2000} placeholder={t('poms.howToPlaceholder')} mark={mark(data.id, 'howTo')} onCommit={(text) => latest.current.actions?.onCell?.(data, 'howTo', text)} />
+            <TextCell lines of={`${data.id}:howTo`} kept={halves} value={shown(data, 'howTo')} label={t('poms.cell.howTo', { code: data.code })} maxLength={2000} placeholder={t('poms.howToPlaceholder')} mark={mark(data.id, 'howTo')} onCommit={(text) => latest.current.actions?.onCell?.(data, 'howTo', text)} />
           ) : (
             <span className="fw-szd-lines">
               {data.howTo ?? <span className="fw-szd-sub">{t('poms.noHowTo')}</span>}
@@ -188,7 +191,7 @@ export function PomsView({ model, actions }: { model: PomsViewModel; actions?: P
       data ? (
         <span className="fw-szd-edit">
           {editableRow(data) ? (
-            <TextCell value={shown(data, 'defaultTolerance')} label={t('poms.cell.tolerance', { code: data.code })} maxLength={12} placeholder={t('poms.tolerancePlaceholder')} inputMode="decimal" mark={mark(data.id, 'defaultTolerance')} onCommit={(text) => latest.current.actions?.onCell?.(data, 'defaultTolerance', text)} />
+            <TextCell of={`${data.id}:defaultTolerance`} kept={halves} value={shown(data, 'defaultTolerance')} label={t('poms.cell.tolerance', { code: data.code })} maxLength={12} placeholder={t('poms.tolerancePlaceholder')} inputMode="decimal" mark={mark(data.id, 'defaultTolerance')} onCommit={(text) => latest.current.actions?.onCell?.(data, 'defaultTolerance', text)} />
           ) : (
             <span>{data.defaultTolerance === null ? <span className="fw-szd-sub">{t('poms.perSpec')}</span> : `± ${numberText(data.defaultTolerance, locale)} ${unitText(data.uom)}`}</span>
           )}
@@ -228,7 +231,7 @@ export function PomsView({ model, actions }: { model: PomsViewModel; actions?: P
         menuLabel: (data) => t('poms.menu.more', { code: data.code }),
       }),
     ]
-  }, [t, locale, manage, marksKey, looksKey])
+  }, [t, locale, manage, marksKey, looksKey, halves])
 
   const picked = (items ?? []).filter((row) => selected.includes(row.id))
   const archiveHeld = statusHeld(picked, 'ARCHIVED', manage, model.busy)
@@ -407,26 +410,9 @@ export function PomsView({ model, actions }: { model: PomsViewModel; actions?: P
  * A text cell: typed freely, saved when it is left or on Enter (Esc puts the stored value back). `lines`: a sentence, read whole; the field takes the lines it
  * needs and its row grows with it.
  */
-function TextCell({ lines = false, value, label, maxLength, placeholder, mark, inputMode, onCommit }: { lines?: boolean; value: string; label: string; maxLength: number; placeholder?: string; mark?: CellMark; inputMode?: 'decimal'; onCommit: (next: string) => void }) {
-  const key = `${value}|${mark?.state ?? ''}`
-  const said = {
-    defaultValue: value,
-    'aria-label': label,
-    maxLength,
-    placeholder,
-    onBlur: (event: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      if (event.target.value !== value) onCommit(event.target.value)
-    },
-    onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      if ((event.key !== 'Enter' || event.shiftKey) && event.key !== 'Escape') return
-      event.preventDefault()
-      event.stopPropagation()
-      const input = event.currentTarget
-      if (event.key === 'Escape') input.value = value
-      setTimeout(() => input.blur(), 0)
-    },
-  }
-  return lines ? <Textarea key={key} honourRows rows={1} className="fw-szd-lines" {...said} /> : <Input key={key} size="xs" inputMode={inputMode} {...said} />
+function TextCell({ lines = false, of, kept, value, label, maxLength, placeholder, mark, inputMode, onCommit }: { lines?: boolean; of: string; kept: Map<string, HalfTyped>; value: string; label: string; maxLength: number; placeholder?: string; mark?: CellMark; inputMode?: 'decimal'; onCommit: (next: string) => void }) {
+  const field = { of, kept, inGrid: true, what: label, says: value, maxLength, placeholder, back: true, failed: notTaken(mark), onWrite: (text: string) => onCommit(text) }
+  return lines ? <TypedTextarea sentence honourRows rows={1} className="fw-szd-lines" {...field} /> : <TypedInput size="xs" inputMode={inputMode} {...field} />
 }
 
 /** A cell's save mark: saving or waiting (the DS CellSaveMark), refused ("!" with our words); nothing once saved. */

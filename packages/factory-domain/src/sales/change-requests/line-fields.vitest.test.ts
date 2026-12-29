@@ -91,7 +91,7 @@ describe('a change added to one that waits (review 8)', () => {
   })
   it('the two asks together never take every piece of a line', () => {
     const problems = changeProblems(ask({ cells: [{ lineId: 'l1', size: '54', quantity: 0 }] }), waits({ waiting: ask({ cells: [{ lineId: 'l1', size: '52', quantity: 0 }] }) }))
-    expect(problems).toEqual([{ path: 'body/cells', message: 'Every piece of line 1 is asked away: ask to cancel that line instead.' }])
+    expect(problems).toEqual([{ path: 'body/cells', message: 'Every piece of line 1 is asked away: ask to cancel that line instead.', words: { en: 'Every piece of line 1 is asked away: ask to cancel that line instead.', it: 'Così nella riga 1 non resta nessun pezzo: chiedete di annullare la riga.' } }])
   })
   it('a colour that waits keeps its sizes as both asks say; its own colour again takes it back', () => {
     const colourways = new Map([['l1', new Map([['blue', new Set(['52', '54', '56'])]])]])

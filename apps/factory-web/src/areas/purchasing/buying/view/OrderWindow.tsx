@@ -12,6 +12,7 @@ import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import { dayAt, money } from '../../../_shared/buying/model'
+import { companyNeedHref } from '../../../warehouse/pack-window/company-needs'
 import type { OrderThing } from '../api'
 import type { OrderWindowState } from '../order/use-order-window'
 import { badPrice, lineSum, orderHeld, orderSum, pricesFrom, supplierReads, typedQuantity, withoutPrice, type OrderDraft, type WindowLine } from '../model'
@@ -27,6 +28,8 @@ export interface OrderWindowModel extends OrderWindowState {
   readonly maySend: boolean
   /** The person writes down new suppliers. */
   readonly mayAddSupplier: boolean
+  /** The person types our own company's data. */
+  readonly mayWriteCompany: boolean
 }
 export interface OrderWindowActions {
   readonly onDraft: (next: Partial<OrderDraft>) => void
@@ -100,7 +103,7 @@ export function OrderWindow({ model, actions }: { readonly model: OrderWindowMod
         </div>
       ) : (
         <div className="fw-bn-stack">
-          {model.problem ? <Banner tone="danger" title={t(model.problem.key, model.problem.params)} /> : null}
+          <WhyNot model={model} />
           {ready.held.length > 0 ? <Banner tone="warning" title={t('window.left', { count: ready.held.length })} /> : null}
           <Lines model={model} currency={ready.currency} actions={actions} />
           <div className="fw-bn-two">
@@ -318,5 +321,32 @@ function PickSupplier({ model, actions }: { readonly model: OrderWindowModel; re
         {model.mayAddSupplier ? <NewSupplier prefix={model.prefix} /> : null}
       </div>
     </WindowShell>
+  )
+}
+
+/** Why the press did not go. What our own company's data lacks is named, and typed in another tab: this window keeps what stands in it. */
+function WhyNot({ model }: { readonly model: OrderWindowModel }) {
+  const t = useBuyingWords()
+  const locale = useLocale()
+  const { problem, draft, prefix, mayWriteCompany } = model
+  if (!problem) return null
+  if (!problem.company) return <Banner tone="danger" title={t(problem.key, problem.params)} />
+  const what = new Intl.ListFormat(locale, { type: 'conjunction' }).format(problem.company.map((need) => t(`window.company.${need}`)))
+  return (
+    <Banner
+      tone="danger"
+      title={t(problem.key, { what })}
+      action={
+        mayWriteCompany ? (
+          <Button size="sm" asChild>
+            <a href={companyNeedHref(prefix, draft.companyId, problem.company)} target="_blank" rel="noopener">
+              {t('window.company.write')}
+            </a>
+          </Button>
+        ) : undefined
+      }
+    >
+      {t(mayWriteCompany ? 'window.company.then' : 'window.company.ask')}
+    </Banner>
   )
 }

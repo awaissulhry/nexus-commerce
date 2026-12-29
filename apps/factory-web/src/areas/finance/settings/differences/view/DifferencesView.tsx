@@ -1,10 +1,11 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo } from 'react'
 import { Banner, Card, Field } from '@nexus/ui/components'
 import { Button, Input, Skeleton } from '@nexus/ui/primitives'
 import { formatBareMoney } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { useTypedForm } from '../../../../../lib/typed-cell/use-typed-form'
 import { parsePrice } from '../../../../../lib/typed-price'
 import { money, type Phrase } from '../../../_shared/model'
 import type { DifferencesMonth, Tolerance } from '../api'
@@ -27,12 +28,23 @@ export function minorOf(text: string): number | null | undefined {
   return Math.round(Number(value) * 100)
 }
 
-export function DifferencesView({ model, actions }: { model: DifferencesModel; actions?: { onRetry?: () => void; onSave?: (amount: number) => void } }) {
+export function DifferencesView({ model, actions }: { model: DifferencesModel; actions?: { onRetry?: () => void; onSave?: (amount: number) => Promise<boolean> } }) {
   const t = useT('finance-setup')
   const f = useT('finance')
   const locale = useLocale()
   const now = model.value?.inForce.amount
-  const [text, setText] = useState(now ? formatBareMoney(now / 100, locale) : '')
+  // The rule is read again when somebody changes it: what is typed and not saved stays, and Save says first what stands there now.
+  const read = useMemo(() => ({ amount: now ? formatBareMoney(now / 100, locale) : '' }), [now, locale])
+  const form = useTypedForm<{ readonly amount: string }>({
+    read,
+    same: (_, one, other) => (minorOf(one.amount) ?? 0) === (minorOf(other.amount) ?? 0) && (minorOf(one.amount) === undefined) === (minorOf(other.amount) === undefined),
+    named: (_, says) => [t('differences.title'), says.amount],
+    onSave: async (draft) => {
+      const amount = minorOf(draft.amount)
+      return amount !== undefined && ((await actions?.onSave?.(amount ?? 0)) ?? true)
+    },
+  })
+  const text = form.draft?.amount ?? ''
   const typed = minorOf(text)
   const most = model.value?.most
   const tooMuch = typeof typed === 'number' && most !== undefined && typed > most
@@ -67,11 +79,11 @@ export function DifferencesView({ model, actions }: { model: DifferencesModel; a
           className="fw-fin-stack-tight"
           onSubmit={(event) => {
             event.preventDefault()
-            if (!held && wanted !== undefined) actions?.onSave?.(wanted)
+            if (!held) form.save()
           }}
         >
           <Field label={t('differences.upTo', { currency: model.currency })} hint={t('differences.empty')} error={wanted === undefined ? wrong : undefined}>
-            <Input value={text} inputMode="decimal" onChange={(event) => setText(event.target.value)} />
+            <Input value={text} inputMode="decimal" onChange={(event) => form.setDraft({ amount: event.target.value })} />
           </Field>
           <span>
             <Button size="sm" type="submit" variant="primary" heldReason={held}>

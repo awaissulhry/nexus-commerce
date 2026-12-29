@@ -11,7 +11,8 @@ import { languageName } from '@nexus/shared/message-language'
 import prisma from '../../../db.js'
 import type { Viewer } from '../../../lib/auth/viewer.js'
 import type { ReturnWho } from '../return-actions.service.js'
-import { returnLabelsHeld } from '../return-label.service.js'
+import { centsOf, labelsAreReal, priceFirst, returnLabelsHeld, type LabelYes } from '../label-lock.js'
+import { quoteReturnLabels, type LabelQuote } from '../return-label.service.js'
 import { MONEY_JOB, statusAfterGoods } from '../return-facts.js'
 import { addStep, canTell, doneByHand, startStep, takeBack, UNDO_MS, type StepPayload, type StepRow } from './channel-steps.js'
 import { deskById, type Desk, type DeskContext } from './facts.js'
@@ -26,7 +27,7 @@ export type Answer = { ok: true; body: Record<string, unknown> } | { ok: false; 
 export const no = (code: string, error: string, status = 409): Answer => ({ ok: false, status, code, error })
 export const NOT_HERE = no('NOT_FOUND', 'This return is not here.', 404)
 const RIGHT = 'You need the right: work on returns.'
-export const labelsAreReal = () => process.env.NEXUS_ENABLE_SENDCLOUD_REAL === 'true'
+export { labelsAreReal } from '../label-lock.js'
 
 /** Why nobody can say yes now; null = they can. */
 export function approveHeld(desk: Desk): string | null {
@@ -45,6 +46,21 @@ export function labelHeld(desk: Desk): string | null {
   if (desk.ret.returnLabelUrl) return 'There is a label already.'
   return ['requested', 'approved'].includes(desk.facts.goods) ? null : 'The parcel is on its way, or here.'
 }
+/** What the label of these returns costs: the carrier's own price, asked now. A test label has none. */
+export async function askLabels(desks: readonly Desk[]): Promise<Map<string, LabelQuote>> {
+  const free = desks.filter((desk) => labelHeld(desk) === null).map((desk) => desk.row.id)
+  return free.length ? quoteReturnLabels(free) : new Map()
+}
+/** GET /api/returns/desk/:id/label-price: what a press on "Buy the label" names. */
+export async function labelPriceOf(id: string, viewer: Pick<Viewer, 'can'>): Promise<{ held: string | null; test: boolean; cents: number | null; carrier: string | null } | null> {
+  const read = await deskById(id)
+  if (!read) return null
+  const held = viewer.can('returns.process') ? labelHeld(read.desk) : RIGHT, quote = held === null ? (await askLabels([read.desk])).get(id) : null
+  return { held: held ?? quote?.no ?? null, test: !labelsAreReal(), cents: quote?.cents ?? null, carrier: quote?.carrier ?? null }
+}
+/** What allows the label of this yes. Null: nobody named a price, so none goes with it. */
+export const labelYesOf = (body: { labelCents?: unknown }, by?: 'RULE'): LabelYes | null => (by === 'RULE' ? { byRule: true } : centsOf(body.labelCents) !== null ? { cents: centsOf(body.labelCents) } : priceFirst() ? null : {})
+export const PRICE_FIRST = no('PRICE_FIRST', 'Look at the price of the label first, then press again. Nothing was done.')
 /** What a label usually costs, for any number of returns with one read. */
 export const labelPrices = async (): Promise<(desk: Pick<Desk, 'country'>) => number | null> => {
   const { readCostBook } = await import('../../numbers/costs.js')
@@ -64,17 +80,18 @@ export async function approveQuestion(id: string, viewer: Viewer, context?: Desk
   const { row, ret } = desk
   const tell = canTell({ channel: row.channel, channelReturnId: ret.channelReturnId, orderKnown: !!row.order }, 'YES')
   const name = row.buyer?.split(' ')[0] ?? 'The buyer'
-  const [price, note] = await Promise.all([labelHeld(desk) === null ? labelPrice(desk) : null, noteState(desk)])
-  const test = !labelsAreReal()
+  const [quote, usual, note] = await Promise.all([askLabels([desk]).then((found) => found.get(id) ?? null), labelHeld(desk) === null ? labelPrice(desk) : null, noteState(desk)])
+  const test = !labelsAreReal(), noLabel = labelHeld(desk) ?? quote?.no ?? null
+  const price = quote?.cents ?? usual, exact = !!quote?.cents
   const where = typeof tell === 'string' ? 'THERE' as const : 'HERE' as const
   const happens: Happens[] = [
     ...(tell === true ? [{ icon: 'open' as const, words: `${row.channelName} hears the yes`, sub: 'after 10 seconds, with Undo' }] : typeof tell === 'string' ? [{ icon: 'open' as const, words: `Say yes in ${canOf(row.channel).page}`, sub: tell }] : [{ icon: 'open' as const, words: 'Nexus notes the yes', sub: `${row.channelName} does not know this return: it was made here` }]),
-    ...(labelHeld(desk) === null ? [{ icon: 'label' as const, words: test ? 'Test label: no carrier takes it' : 'A label goes to the buyer', sub: test ? 'the carrier is switched off here' : `${price === null ? 'the price is not known yet' : `about ${cash({ cents: price, currency: 'EUR' })}`}, ${desk.start.wayBack === 'US' ? 'we pay' : 'it comes off the money'}` }] : []),
+    ...(noLabel === null ? [{ icon: 'label' as const, words: test ? 'Test label: no carrier takes it' : 'A label goes to the buyer', sub: test ? 'the carrier is switched off here' : `${price === null ? 'the price is not known yet' : `${exact ? 'it costs' : 'about'} ${cash({ cents: price, currency: 'EUR' })}`}, ${desk.start.wayBack === 'US' ? 'we pay' : 'it comes off the money'}` }] : []),
     { icon: 'mail', words: note.mode === 'SEND' ? `${name} gets one message` : note.mode === 'COPY' ? 'Copy the message' : 'No message from Nexus', sub: note.mode === 'SEND' ? `in ${languageName(note.language)}` : note.words },
   ]
   return {
     returnId: id, where, held: viewer.can('returns.process') ? approveHeld(desk) : RIGHT, why: whyNotByItself({ rule: desk.rule, days: desk.days, reason: desk.reason, paidCents: row.paid?.cents ?? null, canTell: tell ?? true }),
-    wayBack: { by: desk.start.wayBack, words: wayBackWords(desk), cents: price }, label: { held: labelHeld(desk), test },
+    wayBack: { by: desk.start.wayBack, words: wayBackWords(desk), cents: price }, label: { held: noLabel, test, cents: quote?.cents ?? null },
     keep: { held: row.channel === 'EBAY' ? 'Offer this on eBay: the buyer must say yes there.' : canOf(row.channel).pay !== true ? `Do this in ${canOf(row.channel).page}.` : null, suggestCents: row.paid && ctx.book.base(row.channel).keepItMaxCents >= row.paid.cents ? row.paid.cents : null },
     page: typeof tell === 'string' ? payPage(desk) : null, happens,
   }
@@ -93,7 +110,7 @@ export async function noteFor(desk: Desk, context: DeskContext, kind: ReturnText
   return { text, language: state.language, ...(label && desk.row.channel !== 'EBAY' ? { withLabel: noteText(kind, state.language, context.book, desk, { ...facts, labelUrl: '{label}' }) } : {}) }
 }
 
-export interface ApproveBody { label?: boolean; wayBack?: 'US' | 'BUYER'; note?: boolean; /** "I have done it" on the page of the channel. */ done?: boolean; keep?: { cents: number } }
+export interface ApproveBody { label?: boolean; /** The price of the label that the question named. */ labelCents?: number; wayBack?: 'US' | 'BUYER'; note?: boolean; /** "I have done it" on the page of the channel. */ done?: boolean; keep?: { cents: number } }
 /** POST /api/returns/desk/:id/approve */
 export async function approve(id: string, body: ApproveBody, who: ReturnWho, options: { context?: DeskContext; by?: 'RULE' } = {}): Promise<Answer> {
   const read = await deskById(id, options.context)
@@ -109,7 +126,9 @@ export async function approve(id: string, body: ApproveBody, who: ReturnWho, opt
   }
   // "I have done it" on the page of the channel: only the word is noted, and no label goes out.
   const saidThere = !!body.done && typeof tell === 'string'
-  const wantsLabel = !body.keep && !saidThere && body.label !== false && labelHeld(desk) === null
+  const canLabel = !body.keep && !saidThere && body.label !== false && labelHeld(desk) === null, labelYes = labelYesOf(body, options.by)
+  if (canLabel && body.label === true && !labelYes) return PRICE_FIRST
+  const wantsLabel = canLabel && !!labelYes
   const wayBack = body.wayBack === 'US' || body.wayBack === 'BUYER' ? body.wayBack : desk.start.wayBack
   const note = body.keep || body.note === false || body.done ? null : await noteFor(desk, context, 'yes', { pays: wayBack }, wantsLabel)
   const now = new Date()
@@ -118,8 +137,8 @@ export async function approve(id: string, body: ApproveBody, who: ReturnWho, opt
     const { count } = await tx.return.updateMany({ where: { id, status: 'REQUESTED', authorizedAt: null, closedAt: null }, data: { status: 'AUTHORIZED', authorizedAt: now, version: { increment: 1 }, ...(body.wayBack ? { labelPaidBy: wayBack } : {}), ...(body.keep ? { buyerKeeps: true, refundCents: body.keep.cents, ...(row.paid ? { offPercent: Math.round(100 - (body.keep.cents * 100) / row.paid.cents) } : {}) } : {}) } })
     if (!count) return null
     const step = body.done && typeof tell === 'string' ? await tx.returnChannelStep.create({ data: { returnId: id, channel: row.channel, kind: 'YES', state: 'DONE', askedBy: who.userId, doneAt: now, doneBy: who.userId ?? 'system' }, select: { id: true, kind: true, state: true } }).then((s): StepRow => ({ ...s, undoUntil: null }))
-      : await addStep(tx, { returnId: id, channel: row.channel, kind: body.keep ? 'KEEP' : 'YES', tell: body.keep ? null : tell, payload: { label: wantsLabel, labelPaidBy: wayBack, note }, actor: who.userId, now })
-    await audit(tx, who, id, body.keep ? 'approve-keep' : 'approve', { stepId: step?.id ?? null, label: wantsLabel, wayBack, ...(options.by ? { by: options.by } : {}), ...(body.keep ? { cents: body.keep.cents } : {}) })
+      : await addStep(tx, { returnId: id, channel: row.channel, kind: body.keep ? 'KEEP' : 'YES', tell: body.keep ? null : tell, payload: { label: wantsLabel, ...(wantsLabel && labelYes ? { labelYes } : {}), labelPaidBy: wayBack, note }, actor: who.userId, now })
+    await audit(tx, who, id, body.keep ? 'approve-keep' : 'approve', { stepId: step?.id ?? null, label: wantsLabel, ...(wantsLabel && labelYes?.cents ? { labelCents: labelYes.cents } : {}), wayBack, ...(options.by ? { by: options.by } : {}), ...(body.keep ? { cents: body.keep.cents } : {}) })
     return { step }
   })
   if (!done) return no('CHANGED', 'Somebody answered this return a moment ago. Look again.')

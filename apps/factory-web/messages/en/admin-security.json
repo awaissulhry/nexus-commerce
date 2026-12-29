@@ -38,6 +38,7 @@
       "jobs": "Background jobs",
       "scheduled": "Scheduled jobs",
       "files": "Files",
+      "space": "Room for files",
       "backups": "Backups",
       "drill": "Restore drill"
     },
@@ -88,6 +89,11 @@
         "server_one": "Files are kept on this server's own disk; 1 file was held back in the last 30 days.",
         "server_other": "Files are kept on this server's own disk; {count} files were held back in the last 30 days.",
         "serverClean": "Files are kept on this server's own disk; no file was held back in the last 30 days."
+      },
+      "space": {
+        "ok": "{free} of {total} GB are free.",
+        "filling": "Only {free} of {total} GB are free: the disk of the server fills up. Ask whoever looks after the server for more room.",
+        "full": "The disk of the server is nearly full: {free} of {total} GB are free. Customers and suppliers can send no files until there is more room."
       }
     },
     "protection": {
@@ -400,6 +406,8 @@
         "tabletNever": "Tablet {subject} never seen since it was enrolled",
         "jobsFailed_one": "1 background event failed for good",
         "jobsFailed_other": "{count} background events failed for good",
+        "diskFull": "The disk of the server is nearly full: {free} GB free. No files from outside until there is room",
+        "diskFills": "The disk of the server fills up: {free} GB free",
         "twoFactorMissing_one": "1 person whose role asks for two-factor has not set it up",
         "twoFactorMissing_other": "{count} people whose role asks for two-factor have not set it up",
         "moneyFurther": "{subject} sees more prices or costs than they should: two of their roles do not go together"

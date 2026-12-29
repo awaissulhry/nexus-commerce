@@ -295,7 +295,7 @@
       "internal": "Something went wrong reading this. Try again."
     },
     "write": {
-      "moved": "Someone changed these rules meanwhile: read again (nothing was overwritten).",
+      "moved": "Someone changed these rules meanwhile, so nothing was saved. Look at the page again, then try once more.",
       "reasonNeeded": "Say why first: this widens what one person can do.",
       "placeRefused": "That place may not be this default (its kind, or it is archived): choose another.",
       "invalid": "The server refused a value: check the card.",

@@ -77,6 +77,8 @@ interface FinancialSyncSummary {
   ordersSkipped: number
   txCreated: number
   txSkipped: number
+  /** Stored refunds that now say their VAT, shipping and fees (absent on the 2024 path). */
+  refundsCompleted?: number
   durationMs: number
   /**
    * P5.2 dry run — true when no FINANCE row was written (review #11: the channel gateway still records
@@ -147,23 +149,32 @@ const centsOf = (amount: unknown) => Math.round(Number(amount) * 100)
  * A stored row of 0.00 (a record an old fault could not read) takes no record that has an amount.
  */
 export function recordsToAdd<R extends Pick<RecordRow, 'transactionDate' | 'amount'>>(records: readonly R[], stored: ReadonlyArray<{ transactionDate: Date; amount: unknown }>): R[] {
-  const free = new Map<number, number[]>()
-  for (const row of stored) free.set(secondOf(row), [...(free.get(secondOf(row)) ?? []), centsOf(row.amount)])
+  return matchStored(records, stored).add
+}
+/** `same`: a record and the stored row with the same second and the same amount. */
+export function matchStored<R extends Pick<RecordRow, 'transactionDate' | 'amount'>, S extends { transactionDate: Date; amount: unknown }>(records: readonly R[], stored: readonly S[]): { add: R[]; same: Array<[R, S]> } {
+  const free = new Map<number, S[]>()
+  for (const row of stored) free.set(secondOf(row), [...(free.get(secondOf(row)) ?? []), row])
+  const same: Array<[R, S]> = []
   const left = records.filter((record) => {
     const rows = free.get(secondOf(record))
-    const i = rows?.indexOf(centsOf(record.amount)) ?? -1
+    const i = rows?.findIndex((row) => centsOf(row.amount) === centsOf(record.amount)) ?? -1
     if (i < 0) return true
-    rows!.splice(i, 1)
+    same.push([record, rows!.splice(i, 1)[0]])
     return false
   })
-  return left.filter((record) => {
+  const add = left.filter((record) => {
     const rows = free.get(secondOf(record))
-    const i = rows?.findIndex((cents) => cents !== 0 || centsOf(record.amount) === 0) ?? -1
+    const i = rows?.findIndex((row) => centsOf(row.amount) !== 0 || centsOf(record.amount) === 0) ?? -1
     if (i < 0) return true
     rows!.splice(i, 1)
     return false
   })
+  return { add, same }
 }
+
+/** A refund stored before 24 December 2026 does not say its VAT, its shipping and which fee came back. */
+const saysItsFees = (metadata: unknown): boolean => typeof (metadata as { feeBack?: unknown } | null | undefined)?.feeBack === 'number'
 
 /** Amazon said the day of this record. Without it `transactionDate` is the moment of the read, another one each night. */
 const hasDay = (row: { amazonMetadata?: unknown }): boolean => !!(row.amazonMetadata as { postedDate?: string } | null | undefined)?.postedDate
@@ -173,14 +184,22 @@ function withoutDayToAdd<R extends Pick<RecordRow, 'amount'>>(records: readonly 
   return records.filter((record) => { const i = free.indexOf(centsOf(record.amount)); if (i >= 0) free.splice(i, 1); return i < 0 })
 }
 
-/** Stores the records of one order that are not here yet. The order's row is locked: two runs at once cannot both add one. */
-async function saveRecords(orderId: string, kind: RecordKind, records: RecordRow[]): Promise<RecordRow[]> {
+/**
+ * Stores the records of one order that are not here yet. The order's row is locked: two runs at once cannot both add one.
+ * A stored refund that does not say its fees yet gets them from the same record (same second, same amount): the row stays one row.
+ */
+async function saveRecords(orderId: string, kind: RecordKind, records: RecordRow[]): Promise<{ added: RecordRow[]; completed: number }> {
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`
-    const stored = await tx.financialTransaction.findMany({ where: { orderId, transactionType: kind, amazonTransactionId: String(records[0].amazonTransactionId) }, select: { transactionDate: true, amount: true, amazonMetadata: true } })
-    const added = [...recordsToAdd(records.filter(hasDay), stored), ...withoutDayToAdd(records.filter((r) => !hasDay(r)), stored.filter((r) => !hasDay(r)))]
+    const stored = await tx.financialTransaction.findMany({ where: { orderId, transactionType: kind, amazonTransactionId: String(records[0].amazonTransactionId) }, select: { id: true, transactionDate: true, amount: true, amazonMetadata: true } })
+    const { add, same } = matchStored(records.filter(hasDay), stored)
+    const added = [...add, ...withoutDayToAdd(records.filter((r) => !hasDay(r)), stored.filter((r) => !hasDay(r)))]
     if (added.length) await tx.financialTransaction.createMany({ data: added })
-    return added
+    const old = kind === 'Refund' ? same.filter(([, row]) => !saysItsFees(row.amazonMetadata)) : []
+    for (const [record, row] of old) {
+      await tx.financialTransaction.update({ where: { id: row.id }, data: { amazonFee: record.amazonFee, netRevenue: record.netRevenue, amazonMetadata: { ...(row.amazonMetadata as object | null), ...(record.amazonMetadata as object) } } })
+    }
+    return { added, completed: old.length }
   })
 }
 
@@ -300,9 +319,11 @@ function refundRow(event: AmazonRefundEvent, amazonOrderId: string, order: HeldO
   }
 }
 
+/** `accountId`, `once`: see AmazonService.fetchFinancialEvents. */
 export async function syncFinancialEvents(
   windowStart: Date,
   windowEnd: Date,
+  options: { accountId?: string; once?: boolean } = {},
 ): Promise<FinancialSyncSummary> {
   const t0 = Date.now()
 
@@ -315,7 +336,7 @@ export async function syncFinancialEvents(
     to: windowEnd.toISOString(),
   })
 
-  const payload = await amazonService.fetchFinancialEvents(windowStart, windowEnd)
+  const payload = await amazonService.fetchFinancialEvents(windowStart, windowEnd, options)
 
   logger.info('[fin-events] Fetched', {
     orderEvents: payload.orderEvents.length,
@@ -324,6 +345,7 @@ export async function syncFinancialEvents(
 
   let txCreated = 0
   let txSkipped = 0
+  let refundsCompleted = 0
   let ordersMatched = 0
   let ordersSkipped = 0
   // DA-RT.17 — capture per-event match/no-match for the diagnostic
@@ -336,8 +358,10 @@ export async function syncFinancialEvents(
     for (const event of events) byOrder.set(event.AmazonOrderId ?? '', [...(byOrder.get(event.AmazonOrderId ?? '') ?? []), event])
     for (const [id, own] of byOrder) {
       const order = id ? await heldOrder(id) : null
-      const added = order ? (await saveRecords(order.id, kind, own.map((event) => rowOf(event, id, order)))).length : 0
+      const saved = order ? await saveRecords(order.id, kind, own.map((event) => rowOf(event, id, order))) : null
+      const added = saved?.added.length ?? 0
       txCreated += added
+      refundsCompleted += saved?.completed ?? 0
       txSkipped += own.length - added
       if (kind === 'Order') {
         ordersMatched += added
@@ -412,6 +436,7 @@ export async function syncFinancialEvents(
     ordersSkipped,
     txCreated,
     txSkipped,
+    refundsCompleted,
     durationMs: Date.now() - t0,
     unmatchedSampleIds: unmatchedIds,
     ourSampleChannelOrderIds: ourSample.map((o) => o.channelOrderId).filter((s): s is string => !!s),

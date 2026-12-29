@@ -9,6 +9,7 @@ import { Button, Input, Pill, Select, Skeleton, Toggle } from '@nexus/ui/primiti
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { useTypedForm } from '../../../../../lib/typed-cell/use-typed-form'
 import { recordAddress } from '../../../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../../../shell/nav/office-nav'
 import type { LiveState } from '../../../../_shared/buying/hooks'
@@ -67,7 +68,7 @@ export interface LocationRecordActions extends DialogActions, DepthDialogActions
   /** B-W2b-327: Print labels of this place; its label read again. */
   onPrint?: (place: PlaceView) => void
   onRetryLabel?: () => void
-  onSave?: (edit: PlaceEdit) => Promise<Refusal>
+  onSave?: (edit: PlaceEdit) => Promise<Refusal | 'changed'>
   onIncludeInside?: (next: boolean) => void
   onReload?: () => void
   onRetry?: () => void
@@ -291,7 +292,7 @@ function LoadedRecord({ model, actions, printActions, site, location, dialog, se
 
       {tab === 'overview' ? (
         <div className="fw-stock-cards">
-          <PlaceCard key={`${location.id}-${location.version}`} model={model} actions={actions} location={location} parent={parent} editable={editable} parentHref={parent ? href(parent) : listHref} siteName={siteName} path={path} onMove={() => setDialog({ kind: 'move', locationId: location.id })} children={site.locations.filter((entry) => entry.parentId === location.id).length} />
+          <PlaceCard key={location.id} model={model} actions={actions} location={location} parent={parent} editable={editable} parentHref={parent ? href(parent) : listHref} siteName={siteName} path={path} onMove={() => setDialog({ kind: 'move', locationId: location.id })} children={site.locations.filter((entry) => entry.parentId === location.id).length} />
           <Card padded>
             <div className="fw-lc-card">
               <h2 className="fw-lc-card-title">{t('lc.record.insideTitle')}</h2>
@@ -420,18 +421,30 @@ function PlaceCard({ model, actions, location, parent, editable, parentHref, sit
   const w = useT(DEPTH_WORDS)
   const locale = useLocale()
   const saved = editOf(location)
-  const [draft, setDraft] = useState<PlaceEdit>(model.draft ?? saved)
   const [refusal, setRefusal] = useState<Refusal>(null)
   const [busy, setBusy] = useState(false)
+  const form = useTypedForm<PlaceEdit>({
+    read: saved,
+    seed: model.draft,
+    of: location.id,
+    named: (field, says) => (field === 'name' ? [t('lc.field.name'), says.name] : [t('lc.field.kind'), stock(`locationKind.${says.kind}`)]),
+    onSave: async (typed) => {
+      if (!actions?.onSave) return false
+      setBusy(true)
+      const answer = await actions.onSave({ name: typed.name.trim(), kind: typed.kind })
+      setBusy(false)
+      setRefusal(answer === 'changed' ? null : answer)
+      return answer === null
+    },
+  })
+  const { setDraft } = form
+  const draft = form.draft ?? saved
   const changes = editChanges(saved, draft)
   const problem = editProblem(draft)
 
-  const save = async () => {
+  const save = () => {
     if (!actions?.onSave || busy || problem || changes === 0) return
-    setBusy(true)
-    const answer = await actions.onSave({ name: draft.name.trim(), kind: draft.kind })
-    setBusy(false)
-    setRefusal(answer)
+    form.save()
   }
 
   const fields: { label: string; value: ReactNode; hint?: ReactNode }[] = [
@@ -455,7 +468,7 @@ function PlaceCard({ model, actions, location, parent, editable, parentHref, sit
             noValidate
             onSubmit={(event) => {
               event.preventDefault()
-              void save()
+              save()
             }}
           >
             {refusal && !refusal.field && <Banner tone="danger" title={t(refusal.key)} />}
@@ -481,10 +494,10 @@ function PlaceCard({ model, actions, location, parent, editable, parentHref, sit
                 held={busy ? t('lc.busy') : problem ? t(problem) : null}
                 busy={busy}
                 onDiscard={() => {
-                  setDraft(saved)
+                  form.discard()
                   setRefusal(null)
                 }}
-                onSave={() => void save()}
+                onSave={save}
               />
             ) : (
               <p className="fw-stock-sub" role="status">

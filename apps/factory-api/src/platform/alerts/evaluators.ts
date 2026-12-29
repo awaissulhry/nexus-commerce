@@ -40,6 +40,7 @@ import { projectsStaleFindings } from '../../modules/product/projects/today'
 import { kindOf } from '../approvals/kinds'
 import { kindLabelOf } from '../approvals/views'
 import { groupToday, onItsDay } from '../../core/today'
+import { jobsFailingFindings } from '../admin/jobs/health'
 
 /**
  * What each kind of rule watches (B-W2a-33; factory-domain alerts/kinds), read in the tenant's system scope: the records a
@@ -343,6 +344,8 @@ export const FINDERS: Readonly<Partial<Record<RuleKind, Find>>> = Object.freeze(
   PO_NOT_CONFIRMED: poNotConfirmed,
   // B-W2b-24: the connections' health.
   INTEGRATION_FAILING: integrationFailing,
+  // Work that runs by itself and has stopped: one alert for each topic, of the whole business.
+  JOB_FAILING: jobsFailingFindings,
   // B-W2b-42: the working-time limits (one alert per site and limit, naming nobody).
   WORKING_TIME_LIMIT: workingTimeFindings,
   // B-W2b-314: the low-stock alerts (one per material, colour and site; off where the warehouse rules switch them off).

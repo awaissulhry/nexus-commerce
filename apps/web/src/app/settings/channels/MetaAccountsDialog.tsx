@@ -20,7 +20,8 @@ import {
   reconcileMetaDraft, type MetaDraft,
 } from './meta-selection'
 
-const LATER_HINT = 'Nexus reads nothing from it yet; it is used in a later step.'
+const PAGE_HINT = 'Its chats come into Messages.'
+const INSTAGRAM_HINT = 'Its chats come into Messages. Choose its Facebook Page too: Meta gives them only through it.'
 
 export function MetaAccountsDialog({ connectionId, current, onClose, onSaved }: {
   connectionId: string
@@ -124,13 +125,13 @@ export function MetaAccountsDialog({ connectionId, current, onClose, onSaved }: 
         </Field>
 
         {sectionBanner('The Facebook Pages could not be read', choices.pages.error)}
-        <Field label="Facebook Page (optional)" hint={LATER_HINT}>
+        <Field label="Facebook Page (optional)" hint={PAGE_HINT}>
           <Listbox value={draft.page} options={pages} width="100%" disabled={busy}
             onChange={(value) => { setSaveError(null); setDraft((d) => (d ? { ...d, page: value } : d)) }} />
         </Field>
 
         {sectionBanner('The Instagram accounts could not be read', choices.instagram.error)}
-        <Field label="Instagram account (optional)" hint={LATER_HINT}>
+        <Field label="Instagram account (optional)" hint={INSTAGRAM_HINT}>
           <Listbox value={draft.instagram} options={instagram} width="100%" disabled={busy}
             onChange={(value) => { setSaveError(null); setDraft((d) => (d ? { ...d, instagram: value } : d)) }} />
         </Field>

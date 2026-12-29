@@ -53,6 +53,8 @@ export interface WarehouseSettingsModel {
   readonly separationDraft: SeparationDraft | null
   readonly daysDraft: DaysDraft | null
   readonly amountDraft: AmountDraft | null
+  /** Somebody else changed the same answer while one typed: what it says now. */
+  readonly theirs?: { readonly days: DaysDraft | null; readonly amount: AmountDraft | null }
   readonly alertsDraft: AlertsDraft | undefined
   readonly reasons: Reasons
   /** The cards whose reason field the API asked for. */

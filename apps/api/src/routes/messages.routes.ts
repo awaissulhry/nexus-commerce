@@ -38,6 +38,7 @@ import { attachFile, detachFile, FILE_MAX_BYTES, openFile } from '../services/me
 import { draftReply, translateOut, translateSoon } from '../services/messages/message-ai.service.js'
 import { refuse } from '../services/messages/refusal.js'
 import { refreshEbayChatSoon } from '../services/messages/sources/ebay-read.js'
+import { refreshMetaChatSoon } from '../services/messages/sources/meta-read.js'
 import { answering, bodyOf, idsOf, notReady, pressKey } from '../services/messages/route-answer.js'
 import { checkText, deleteDraft, queueSend, resolveMessage, saveDraft, sendAgain, undoSend } from '../services/messages/send.service.js'
 import { keepSize, setSizeAnswer } from '../services/messages/size-card.js'
@@ -83,8 +84,9 @@ const messagesRoutes: FastifyPluginAsync = async (app) => {
     const viewer = sessionActor(request) ?? null
     const rights = request.authUser ? request.__rbacResolved ?? await resolvePermissions(request.authUser) : null
     const detail = await threadDetail(request.params.id, { viewer, before: text(request.query.before), canSend: !rights || hasPermission(rights, F.messagesSend) }) ?? refuse('NOT_FOUND')
-    // An open eBay chat is read again soon after the answer; what comes in reaches the page as a live hint.
+    // An open chat of eBay, Instagram or Messenger is read again soon after the answer; what comes in reaches the page as a live hint.
     if (detail.thread.channel === 'EBAY') refreshEbayChatSoon(request.params.id)
+    if (detail.thread.channel === 'INSTAGRAM' || detail.thread.channel === 'MESSENGER') refreshMetaChatSoon(request.params.id)
     // English lines that are missing (an old message, or the AI did not answer then) come the same way.
     if (detail.thread.kind === 'BUYER' && !detail.thread.purgedAt) translateSoon(detail.messages.filter((m) => m.side === 'buyer' && !m.bodyEn && m.language !== 'en').slice(-10).map((m) => m.id), { opened: true })
     return detail

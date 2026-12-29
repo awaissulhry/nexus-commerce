@@ -48,8 +48,8 @@ export interface SaveOut {
   readonly version: number
   readonly route?: readonly { readonly stepId?: string; readonly departmentId: string; readonly minutes?: string }[]
   readonly materials?: {
-    readonly change?: readonly { readonly lineId: string; readonly itemId?: string; readonly itemColourId?: string | null; readonly colours?: readonly { readonly colourwayId: string; readonly itemColourId: string | null }[]; readonly qty?: string; readonly sizes?: readonly { readonly size: string; readonly qty: string | null }[] }[]
-    readonly add?: readonly { readonly itemId: string; readonly qty: string; readonly uom: BomLine['uom']; readonly placement?: string; readonly itemColourId?: string }[]
+    readonly change?: readonly { readonly lineId: string; readonly itemId?: string; readonly itemColourId?: string | null; readonly colourDependent?: boolean; readonly colours?: readonly { readonly colourwayId: string; readonly itemColourId: string | null }[]; readonly qty?: string; readonly sizes?: readonly { readonly size: string; readonly qty: string | null }[] }[]
+    readonly add?: readonly { readonly itemId: string; readonly qty: string; readonly uom: BomLine['uom']; readonly placement?: string; readonly itemColourId?: string; readonly colourDependent?: boolean; readonly colours?: readonly { readonly colourwayId: string; readonly itemColourId: string | null }[] }[]
     readonly remove?: readonly string[]
   }
   readonly use: boolean

@@ -31,6 +31,11 @@ export interface SupplierHomeViewModel {
   /** A confirmation made from a To-do row just now. */
   confirmed: { documentNumber: string; count: number } | null
   dialog: ConfirmAllModel | null
+  /**
+   * Orders that wait for their answer and have no request in the task list (we wrote them down as ordered by phone): one line leads to them, so the page
+   * never says that nothing waits. `alone`: nothing else waits.
+   */
+  waiting?: { count: number; href: string; alone: boolean } | null
 }
 
 export interface SupplierHomeActions {
@@ -82,7 +87,22 @@ export function SupplierHomeView({ model, actions, tasks }: { model: SupplierHom
       ) : null}
       <div className="fw-psh-grid">
         <div className="fw-psh-main">
-          {tasks}
+          {model.waiting ? (
+            <section className="fw-psh-section" aria-labelledby="fw-psh-waiting">
+              {model.waiting.alone ? <h2 id="fw-psh-waiting" className="fw-psh-title">{t('home.waits')}</h2> : <span id="fw-psh-waiting" hidden>{t('home.waits')}</span>}
+              <ul className="fw-pso-rows" aria-label={t('home.waits')}>
+                <li>
+                  <a className="fw-pso-row fw-pso-pressable" href={model.waiting.href}>
+                    <span className="fw-pso-row-main">
+                      <strong>{t('home.waitsOrders', { count: model.waiting.count })}</strong>
+                      <span className="fw-pso-sub">{t('home.waitsOpen')}</span>
+                    </span>
+                  </a>
+                </li>
+              </ul>
+            </section>
+          ) : null}
+          {model.waiting?.alone ? null : tasks}
         </div>
         <div className="fw-psh-side">
           <section className="fw-psh-section" aria-labelledby="fw-psh-glance">

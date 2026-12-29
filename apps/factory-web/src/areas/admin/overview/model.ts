@@ -463,7 +463,7 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     if (part.sites.length === 0) return point('places', said('blocked', 'detail.blocked.site'), door)
     const bare = part.sites.find((entry) => entry.missing.length > 0)
     if (!bare) return point('places', said('done', 'detail.places.done', { names: namesOf(part.sites.map((entry) => entry.name)) }), door)
-    return point('places', said('open', bare.may ? 'detail.places.open' : 'detail.places.notMine', { name: bare.name, places: bare.missing.map((place) => usualPlaceName(place.name, locale)).join(', ') }), door)
+    return point('places', { ...said('open', bare.may ? 'detail.places.open' : 'detail.places.notMine', { name: bare.name, places: bare.missing.map((place) => usualPlaceName(place.name, locale)).join(', ') }), ...(bare.may ? act('fill', admin('?show=fill')) : {}) }, door)
   }
 
   const morningRun = (): Point => {
