@@ -5,6 +5,7 @@ import { OFFICE_PAGES } from '../../../../../shell/nav/office-nav'
 import { releaseMoreHref } from '../../../../products/styles/release/model'
 import type { QuoteDetail, QuoteLine } from '../../api'
 import type { BulkProblem, DeliveryInput, LineSchedule, QuoteTerms, QuoteWarning, WarningSeverity } from './api'
+import { sized } from '../../../../../lib/size'
 
 /**
  * The quote record's W2b rules (B-W2b-316), pure: the Warnings section in this screen's words (codes, never the API's
@@ -37,7 +38,7 @@ export const SALES_CHECK_CODES = [
   'PARTY_NOT_QUOTABLE', 'NO_LINES', 'NOT_PRICED', 'COST_INCOMPLETE', 'NO_COST_REVISION', 'COST_ESTIMATE', 'CERTIFICATE', 'VIES_NOT_PROVEN', 'VAT_UNDECIDED',
   'APPROVAL_NEEDED', 'NO_VALIDITY', 'VALIDITY_PAST', 'NO_BILL_TO', 'NO_SHIP_TO', 'NO_CONTACT_EMAIL', 'NO_PROMISE_DATE', 'ACCOUNT_ON_HOLD',
   'COMPANY_LEGAL', 'BILL_TO_INCOMPLETE', 'SHIP_TO_INCOMPLETE', 'SDI_IDENTITY', 'VAT_CHANGED', 'FIRM_OFFER_STANDS', 'TERMS_VERSION',
-  'NO_BANK_DETAILS', 'TERMS_ACCOUNT', 'LINES_ACCOUNT', 'PROOF_NOT_READY', 'SAME_FILE_KNOWN', 'SAME_FILE_HERE', 'BELOW_MINIMUM', 'PRIVATE_LABEL', 'OUTSIDE_RELEASED_SCOPE', 'STYLE_PHASE_OUT', 'NOT_SOLD_IN_MARKET',
+  'NO_BANK_DETAILS', 'TERMS_ACCOUNT', 'LINES_ACCOUNT', 'PROOF_NOT_READY', 'SAME_FILE_KNOWN', 'SAME_FILE_HERE', 'READS_NO_PRICES', 'BELOW_MINIMUM', 'PRIVATE_LABEL', 'OUTSIDE_RELEASED_SCOPE', 'STYLE_PHASE_OUT', 'NOT_SOLD_IN_MARKET',
   'BLOCKED_MATERIAL',
   // B-W2b-340: the configurator's line rule.
   'OPTIONS_REFUSED', 'OPTIONS_MISSING', 'OPTIONS_OUTSIDE_CERTIFICATE', 'OPTIONS_NOT_PRICED',
@@ -115,7 +116,7 @@ export function sizesText(sizes: Readonly<Record<string, number>>, order: readon
   return Object.entries(sizes)
     .filter(([, pieces]) => pieces > 0)
     .sort(([a], [b]) => rank(a) - rank(b))
-    .map(([size, pieces]) => `${size} ${pieces}`)
+    .map(([size, pieces]) => `${sized(size)} ${pieces}`)
     .join(' · ')
 }
 
@@ -298,7 +299,7 @@ export function lineLabel(quote: Pick<QuoteDetail, 'lines'>, lineId: string): st
 
 /** Pieces per size before → after, only the sizes that move: "52 6 → 8 · 54 0 → 2". */
 export function movesText(moves: ReadonlyArray<{ size: string; from: number; to: number }>): string {
-  return moves.map((move) => `${move.size} ${move.from} → ${move.to}`).join(' · ')
+  return moves.map((move) => `${sized(move.size)} ${move.from} → ${move.to}`).join(' · ')
 }
 
 // ---- the reviews' state, in words the view translates -------------------------------------------------------------------

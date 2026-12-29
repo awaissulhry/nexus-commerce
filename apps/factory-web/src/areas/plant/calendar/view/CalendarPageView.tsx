@@ -18,6 +18,7 @@ import { FilingDialog } from './FilingDialog'
 import { EndTermsDialog, OrganisationSection } from './OrganisationSection'
 import { KeysModal, NoSafetyAccess, SAFETY_NAMESPACES, useWords } from './parts'
 import { RlsPanel } from './RlsPanel'
+import { scrollWay } from '../../../../lib/less-motion/scroll-way'
 
 export type { CalendarPageActions, CalendarPageModel } from '../view-model'
 
@@ -51,7 +52,7 @@ function Page({ model, actions }: { model: CalendarPageModel; actions?: Calendar
   const goTo = (ref: { current: HTMLElement | null }) => {
     const section = ref.current
     if (!section) return
-    section.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    section.scrollIntoView({ behavior: scrollWay(), block: 'start' })
     section.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true })
   }
 

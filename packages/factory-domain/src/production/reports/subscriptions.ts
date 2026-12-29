@@ -87,7 +87,8 @@ const pctWords = (pct: string, locale: ReportLocale): string => (locale === 'it'
 export function dailyReportMail(report: MailReport, locale: ReportLocale): { readonly subject: string; readonly lines: readonly string[] } {
   const it = locale === 'it'
   const when = dayWords(report.day, locale)
-  const subject = it ? `Produzione del ${when} · ${report.site.code}` : `Production on ${when} · ${report.site.code}`
+  const day = report.day.split('-').reverse().join('/')
+  const subject = it ? `Produzione del ${day} · ${report.site.code}` : `Production of ${day} · ${report.site.code}`
   const figures = (lane: { good: number; scrap: number; rework: number }) =>
     it ? `${lane.good} buoni · ${lane.scrap} scarti · ${lane.rework} rilavorazioni` : `${lane.good} good · ${lane.scrap} scrap · ${lane.rework} rework`
   const lines: string[] = []
@@ -110,6 +111,6 @@ export function dailyReportMail(report: MailReport, locale: ReportLocale): { rea
   }
   lines.push('')
   lines.push(it ? 'Numeri per linea, modello e taglia, mai per persona.' : 'Figures per line, style and size, never per person.')
-  lines.push(it ? `Il report per modello e taglia: ${report.link}` : `The report by style and size: ${report.link}`)
+  lines.push(it ? `Apri il report del giorno: ${report.link}` : `Open the report of the day: ${report.link}`)
   return { subject, lines }
 }

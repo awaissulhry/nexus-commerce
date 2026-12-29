@@ -173,9 +173,10 @@ async function mailPerson(caller: CommandCaller, tenantId: string, subscription:
   const listed = facts.rows.slice(0, MAX_ITEMS)
   const locale = localeOf(subscription.locale)
   const webOrigin = processEmail().webOrigin
+  const items = listed.map((row) => ({ label: row.recordLabel, url: approvalMailUrl(webOrigin, approvalMailKey(key, tenantId, subscription.userId, row.id)) }))
   const mail = officeApprovalsMail(
     locale,
-    listed.map((row) => ({ label: row.recordLabel, url: approvalMailUrl(webOrigin, approvalMailKey(key, tenantId, subscription.userId, row.id)) })),
+    items,
     facts.rows.length - listed.length,
   )
   const companyId = listed.find((row) => row.companyId !== null)?.companyId ?? facts.company?.id ?? null
@@ -184,7 +185,7 @@ async function mailPerson(caller: CommandCaller, tenantId: string, subscription:
   const { result: outboundId } = await runCommand(caller, { name: 'approvalsOut.officeMail', input: { userId: subscription.userId, notificationIds: listed.map((row) => row.id) } }, async (tools) =>
     companyId ? queueMail(tools, { companyId, record: { type: 'User', id: subscription.userId }, template: APPROVAL_MAIL_TEMPLATES.office, to, locale, subject: mail.subject, sender: null }) : null,
   settings)
-  const delivered = outboundId ? await deliverMail(caller, outboundId, { body: mail.body, link: null }, null, clock) : 'FAILED'
+  const delivered = outboundId ? await deliverMail(caller, outboundId, { body: mail.body, link: facts.rows.length === 1 ? items[0]!.url : null, ways: items.map((item) => item.url) }, null, clock) : 'FAILED'
   const outcome = delivered === 'FAILED' ? 'failed' : 'sent'
   await runCommand(caller, { name: 'approvalsOut.officeMailed', input: { subscriptionId: subscription.id, outboundId, notificationIds: listed.map((row) => row.id) } }, async (tools) => {
     await logDeliveries(

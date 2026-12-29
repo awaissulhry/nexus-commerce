@@ -11,6 +11,7 @@ import { Listbox, Modal, Textarea } from '../../i18n/ds-parts'
 import type { Translate } from '../../i18n/messages'
 import { WISHES, amountDraft, linePicture, ownColumn, sameOf, say, takeOf, type ColumnId, type Door, type ReasonOption, type SheetCase, type SheetLine } from '../model'
 import { AmountValue, NOTE_MAX, Photos, SameValue, caseNameOf, editKindOf, heldOf, lineFullWords, rowItemsOf, takeWords, wishWordsOf, RowPhotos, type EditKind, type OpenPhotos, type RowHands } from './ReturnsGridCells'
+import { sized } from '../../size'
 
 /**
  * s4 (N28) — the returns sheet on a phone (its own room under 640 px, session 2's rule): ONE card per row — the row's main photo, its item and
@@ -100,7 +101,7 @@ function RowCard({ item, line, door, t, locale, hands, onPhotos, onEdit }: Retur
                 {field('item', t('col.item'), line.item.description)}
               </>
             ) : (
-              [line.item.description, line.item.size].filter(Boolean).join(' · ')
+              [line.item.description, sized(line.item.size)].filter(Boolean).join(' · ')
             )}
           </span>
           <span className="fw-rgr-card-sub">{[line.free ? t(`item.freeWords.${door}`) : line.item.order ? say(line.item.order.label, locale) : null, t('id.row', { place: line.place, count: item.lines.length })].filter(Boolean).join(' · ')}</span>

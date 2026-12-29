@@ -388,6 +388,11 @@ describe('F-SA-265: the frame\'s doors into the conversation (Discuss, Show in t
   })
   it('the frame offers them only where the page has a conversation; each shows it first (narrower: the full-width view)', () => {
     const frame = readFileSync(new URL('./RecordFrame.tsx', import.meta.url), 'utf8')
+    // The panel may open with the press itself: the ask waits until its feed is read, and a row that is a message goes to that message.
+    const docked = readFileSync(new URL('../record-thread/DockedOfficeThread.tsx', import.meta.url), 'utf8')
+    const show = docked.slice(docked.indexOf('const showAsk ='), docked.indexOf('const followersAsked'))
+    expect(show).toContain('if (!showAsk || !feedRead || ')
+    expect(show.indexOf('showMessage.current(showAsk.messageId)')).toBeLessThan(show.indexOf('stepNearest('))
     expect(frame).toContain('...(hasThread ? { discuss, discussAsk, clearDiscuss, showInThread, showAsk, clearShow } : {})')
     const discuss = frame.slice(frame.indexOf('const discuss = useCallback'), frame.indexOf('const clearDiscuss'))
     expect(discuss.match(/showThread\(\)/g)?.length).toBe(2)

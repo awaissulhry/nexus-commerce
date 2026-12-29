@@ -244,6 +244,7 @@
         "LATER": "Le misure le mandano dopo."
       },
       "roster": {
+        "attachClosed": "Schede misure: qui non si possono ancora aggiungere file. Chiedi al cliente di mandarle per e-mail, citando «{draft}» e la riga {seq}.",
         "privacy": "Nomi e misure dei piloti e del team del cliente sono dati personali: servono solo a questo ordine, e le schede misure le aprono solo le persone che si occupano delle misure."
       }
     },

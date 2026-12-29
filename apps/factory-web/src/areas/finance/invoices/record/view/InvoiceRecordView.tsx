@@ -144,7 +144,7 @@ function ReadyRecord({ invoice, model, actions, thread, depth }: { invoice: Invo
         {desk('undo.go')}
       </Button>
     ) : step.kind ? (
-      <Button size="sm" variant="primary" heldReason={stepHeld ?? (step.kind === 'issue' && !depth?.send?.run ? t('held.checksReading') : null)} disabled={step.kind === 'issue' && depth?.send?.busy} aria-busy={(step.kind === 'issue' && depth?.send?.busy) || undefined} onClick={goStep} aria-keyshortcuts="Meta+Enter Control+Enter">
+      <Button size="sm" variant="primary" heldReason={stepHeld ?? (step.kind === 'issue' ? depth?.send?.held : null) ?? (step.kind === 'issue' && !depth?.send?.run ? t('held.checksReading') : null)} disabled={step.kind === 'issue' && depth?.send?.busy} aria-busy={(step.kind === 'issue' && depth?.send?.busy) || undefined} onClick={goStep} aria-keyshortcuts="Meta+Enter Control+Enter">
         {primaryLabel}
       </Button>
     ) : null

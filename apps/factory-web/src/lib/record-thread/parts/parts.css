@@ -142,12 +142,16 @@
 .fw-rt-case {
   display: flex;
   flex-direction: column;
-  height: 640px;
   min-width: 0;
-  border: 1px solid var(--nds-border);
-  border-radius: var(--nds-radius-2xl);
   background: var(--nds-surface);
   overflow: hidden;
+}
+.fw-rt-case.fw-rt-case {
+  height: 640px;
+}
+.fw-rt-case:not(.fw-rt-column) {
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-2xl);
 }
 
 /* Session 5 (N23 N24; FloorMarks.tsx): the DS Tag with its mark before the words; a dashed line for what waits or is closed. */

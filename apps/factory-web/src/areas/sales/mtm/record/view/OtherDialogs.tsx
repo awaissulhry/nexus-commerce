@@ -11,6 +11,7 @@ import { deleteDayHeld, repeatHeld } from '../../model'
 import { NoticeLine, useSubmitKey, useWords } from '../../parts'
 import type { ProfileRecordActions, ProfileRecordModel } from '../view-model'
 import { Lightbox } from '../../../../../lib/i18n/ds-parts' // B-W2b-F41: the DS parts in the page's language
+import { sized } from '../../../../../lib/size'
 
 /**
  * Repeat order from the latest profile (design rider.orders.list#1, SAL-300: a unit like an earlier one — style, colourway, base
@@ -73,7 +74,7 @@ function RepeatDialog({ model, record, dialog, actions }: { model: ProfileRecord
                 <Select id={fromId} size="sm" value={dialog.fromLineId} onChange={(event) => actions?.onRepeatDraft?.({ fromLineId: event.target.value })}>
                   {facts.earlier.map((unit) => (
                     <option key={unit.lineId} value={unit.lineId}>
-                      {unit.number} · {unit.style.code} {unit.colourway.code} · {unit.baseSize ?? '—'} · {t('row.revisionValue', { revision: unit.revision })}
+                      {unit.number} · {unit.style.code} {unit.colourway.code} · {sized(unit.baseSize) ?? '—'} · {t('row.revisionValue', { revision: unit.revision })}
                     </option>
                   ))}
                 </Select>

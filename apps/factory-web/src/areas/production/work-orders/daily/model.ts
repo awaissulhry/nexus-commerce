@@ -8,6 +8,7 @@ import type { Availability, Finished, Hold, HoldRecord, ProductionHolds, Readine
 import { holdKindOfList, type HoldDialogKind } from '@nexus/factory-domain/production/holds/rules'
 import { HOLD_BRAND_WORDS_MAX, HOLD_LIFT_REASON_MAX, HOLD_NOTE_MAX } from '@nexus/factory-domain/production/holds/kinds'
 import { isApiError, issuePath } from '../../../../lib/api/errors' // gh-s4 (glitch hunt WO-5b)
+import { sized } from '../../../../lib/size'
 
 /**
  * The work order every day (B-W2a-46), pure: who may do the W2a parts, why a button waits (held with its reason, in this
@@ -307,7 +308,7 @@ export function reportHeld(rows: ReturnType<typeof finishRows>, placeId: string 
   if (busy) return phrase('held.busy')
   if (rows.some((row) => row.over)) return phrase('finish.held.over')
   const noSku = rows.find((row) => row.sku === null && row.asked > 0)
-  if (noSku) return phrase('finish.held.noSku', { cell: `${noSku.colourwayCode} ${noSku.size}` }) // gh-s4 (WO-3)
+  if (noSku) return phrase('finish.held.noSku', { cell: `${noSku.colourwayCode} ${sized(noSku.size)}` }) // gh-s4 (WO-3)
   if (rows.reduce((sum, row) => sum + row.asked, 0) === 0) return phrase('finish.held.none')
   if (!placeId) return phrase('finish.held.place')
   return null
@@ -526,7 +527,7 @@ export interface CuttingRow {
 export function cuttingRows(workOrder: Pick<WorkOrder, 'cells'>, bundles: WorkOrderBundles | null): CuttingRow[] {
   return workOrder.cells.map((cell) => {
     const parts = bundles?.cells.find((entry) => entry.workOrderSizeId === cell.id)?.parts ?? []
-    return { cell: `${cell.colourwayCode} ${cell.size}`, quantity: cell.quantity, parts: parts.map((part) => `${part.part} × ${part.pieces}`).join(', ') || '—' }
+    return { cell: `${cell.colourwayCode} ${sized(cell.size)}`, quantity: cell.quantity, parts: parts.map((part) => `${part.part} × ${part.pieces}`).join(', ') || '—' }
   })
 }
 

@@ -128,8 +128,26 @@
   overflow-y: auto;
 }
 
+/* The materials to choose from stand under each other, code under code. */
+.fw-sources-options > .fw-sources-option {
+  justify-content: flex-start;
+  text-align: start;
+}
+
 .fw-sources-list {
   margin: 0;
   padding-left: var(--nds-space-16);
   font-size: var(--nds-font-size-sm);
+}
+
+/* On a phone and a tablet there is no hover, and a small table has no fixed rows: the whole of it stands there. */
+@media (max-width: 1279px) {
+  .fw-sources-sub {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+.fw-sources-sub:not([title]) {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

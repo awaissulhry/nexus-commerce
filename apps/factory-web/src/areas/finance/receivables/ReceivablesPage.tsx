@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useLocale } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
+import { NoPricesWhy } from '../../../lib/no-prices/NoPricesWhy'
 import { companyToday } from '../_shared/model'
 import { downloadText, useLive } from '../_shared/hooks'
 import {
@@ -367,7 +368,7 @@ export function ReceivablesPage() {
     <ReceivablesView
       model={model}
       credit={<CreditLimits prefix={prefix} />}
-      depth={{ stops: <ReminderStops prefix={prefix} />, reminder: reminder?.value ? <ReminderDepth key={reminder.value.id} reminder={reminder.value} onChanged={() => readReminder(reminder.value!.id)} /> : null, reminderThread /* B-TH-271 */ }}
+      depth={{ stops: <ReminderStops prefix={prefix} />, reminder: reminder?.value ? <ReminderDepth key={reminder.value.id} reminder={reminder.value} onChanged={() => readReminder(reminder.value!.id)} /> : null, reminderThread /* B-TH-271 */, reminderWhy: reminder?.value ? <NoPricesWhy partyId={reminder.value.customer.id} companyId={reminder.value.company.id} /> : null, statementWhy: statement ? <NoPricesWhy partyId={statement.ref.partyId} companyId={statement.ref.companyId} /> : null }}
       actions={{
         onAddress: go,
         onRemindersFilter: (term) => go(remindersTerm(address, term)), // N33

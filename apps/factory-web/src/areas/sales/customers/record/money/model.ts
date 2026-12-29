@@ -104,11 +104,13 @@ export function moneyTabCanOf(permissions: readonly string[]): MoneyTabCan {
 export interface Part<T> {
   readonly value: T | null
   readonly problem: string | null
+  /** Read, also when there is nothing (`value` null): never "still reading". */
+  readonly ready?: true
 }
 export const READING: Part<never> = { value: null, problem: null }
-export const partReady = <T>(value: T): Part<T> => ({ value, problem: null })
+export const partReady = <T>(value: T): Part<T> => ({ value, problem: null, ready: true })
 export const partFailed = (problem: string): Part<never> => ({ value: null, problem })
-export const isReading = (part: Part<unknown> | null): boolean => part !== null && part.value === null && part.problem === null
+export const isReading = (part: Part<unknown> | null): boolean => part !== null && !part.ready && part.value === null && part.problem === null
 
 /**
  * M-2 (cm-fx4): the customer's payment terms in ONE place, for Balance and Credit & terms alike; null: none anywhere. F-CT-521 (ct-w2

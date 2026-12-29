@@ -18,6 +18,7 @@ import { priceYesOpen } from '../../sales/orders-depth/approval'
 // B-OP-042 (order page N6, lines-derived): the orders a shipment carries, as its papers name them.
 import { orderPlaceOf, orderReferencesOf, paperOrdersOf, paymentTermsOf } from '../shipments/orders-of'
 import { sizeTimes } from '@nexus/factory-domain/product/styles/to-measure'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * What a proforma says, read from its record (B-W2b-391; LOG-058; factory-domain shipping/proforma/rules.ts): the record's
@@ -132,7 +133,7 @@ async function shipmentFacts(db: CommandTx, shipmentId: string): Promise<Proform
     else netMass = netMass.plus(new Dec(style.netMassKg.toString()).times(line.quantity))
     if (style.originCountry) origins.add(style.originCountry.toUpperCase())
     if (!orderLine) {
-      problems.push(`${style.code} ${colour.code} ${line.size}: no order line prices it.`)
+      problems.push(`${style.code} ${colour.code} ${sizeShown(line.size)}: no order line prices it.`)
       continue
     }
     if (orderLine.priceToFollow) {
@@ -234,7 +235,7 @@ async function sampleFacts(db: CommandTx, sampleShipmentId: string, asked: Sampl
   if (charged && asked.currency !== undefined && asked.currency !== round.chargeCurrency) problems.push(`The round is charged in ${round.chargeCurrency}: value the samples in it.`)
   const lines: ProformaLineInput[] = cells.map((cell) => {
     const colour = typeof cell.colourwayId === 'string' ? colours.get(cell.colourwayId) : undefined
-    const goods = [style?.name ?? '', colour?.name, typeof cell.size === 'string' ? cell.size : null].filter(Boolean).join(', ')
+    const goods = [style?.name ?? '', colour?.name, typeof cell.size === 'string' ? sizeShown(cell.size) : null].filter(Boolean).join(', ')
     return {
       code: [style?.code, colour?.code].filter(Boolean).join(' ') || null,
       description: customsDescription(goods, { hsCode: style?.hsCode ?? null, originCountry: style?.originCountry ?? null }, language),

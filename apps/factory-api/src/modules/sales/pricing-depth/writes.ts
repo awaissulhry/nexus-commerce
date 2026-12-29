@@ -15,6 +15,7 @@ import { officeContextOf, type Reader } from '../quotes/store'
 import { getVersion } from '../pricelists/versions'
 import { assertDraft, assertListActive, BREAK_COLUMNS, invalid, readVersionFor, rulesViewOf, SURCHARGE_COLUMNS, surchargeViewOf } from './store'
 import { can, EVERY_PARTY_WORDS } from '@nexus/factory-domain/core/permissions'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Price lists in depth (B-W2b-325), the writes. Each is ONE command that locks the list's row first, then compares and
@@ -144,7 +145,7 @@ export async function setVersionSurcharges(caller: CommandCaller, listId: string
       const { issues, styles } = await stylesFor(tx, actorOf(tools.context), list, body.surcharges.map((row) => row.styleId), (index) => `surcharges/${index}`)
       for (const [index, row] of body.surcharges.entries()) {
         const style = row.styleId ? styles.get(row.styleId) : undefined
-        if (style && style.sizes.length > 0 && !style.sizes.includes(sizeCodeOf(row.size))) issues.push({ path: `surcharges/${index}/size`, message: `${sizeCodeOf(row.size)} is not a size of ${style.code} (${style.sizes.join(', ')}).` })
+        if (style && style.sizes.length > 0 && !style.sizes.includes(sizeCodeOf(row.size))) issues.push({ path: `surcharges/${index}/size`, message: `${sizeCodeOf(row.size)} is not a size of ${style.code} (${sizeShown(style.sizes.join(', '))}).` })
       }
       if (issues.length > 0) throw invalid(issues, 'Some size surcharges cannot be saved.')
       const changed = await writeSurcharges(tools, { versionId, currency: list.currency }, body.surcharges)
@@ -224,7 +225,7 @@ export async function setStyleSurcharges(caller: CommandCaller, styleId: string,
   const rows = body.surcharges.map((row) => ({ ...row, styleId }))
   const problems = surchargeProblems(rows, true)
   for (const [index, row] of rows.entries()) {
-    if (style.sizes.length > 0 && !style.sizes.includes(sizeCodeOf(row.size))) problems.push({ path: `surcharges/${index}/size`, message: `${sizeCodeOf(row.size)} is not a size of ${style.code} (${style.sizes.join(', ')}).` })
+    if (style.sizes.length > 0 && !style.sizes.includes(sizeCodeOf(row.size))) problems.push({ path: `surcharges/${index}/size`, message: `${sizeCodeOf(row.size)} is not a size of ${style.code} (${sizeShown(style.sizes.join(', '))}).` })
   }
   if (problems.length > 0) throw invalid(problems, 'The size surcharges are not valid.')
   try {

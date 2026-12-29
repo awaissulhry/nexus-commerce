@@ -279,7 +279,10 @@
     "piecesOf": "Pieces per size of line {line}",
     "skip": "Leave out",
     "templateHint": "This company’s templates and every company’s.",
-    "templateLine": "{lines} lines · used {used} times",
+    "templateLines_one": "{count} line",
+    "templateLines_other": "{count} lines",
+    "templateUsed_one": "used {count} time",
+    "templateUsed_other": "used {count} times",
     "templateSearch": "Find a template",
     "templatesFound_one": "1 template",
     "templatesFound_other": "{count} templates",
@@ -441,6 +444,7 @@
     "failed": "The mail to {to} did not go: try again later (the page stays open until {until}).",
     "noMail": "The page is made for {to}, open until {until}. No e-mail went: this company has no sending address yet.",
     "held": {
+      "noPrices": "This person’s login shows no prices: choose another person.",
       "notOpen": "The deposit is no longer open.",
       "right": "Finance sends it: it needs the right to record payments."
     },

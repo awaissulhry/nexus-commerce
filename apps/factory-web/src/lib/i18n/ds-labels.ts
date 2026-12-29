@@ -165,6 +165,8 @@ export interface DsLabels {
   orderedList: OrderedListLabels
   tagInput: TagInputLabels
   lightbox: LightboxLabels
+  /** What stands where a photo cannot be shown (the design system says it in English, with a link that ends). */
+  photo: { notShown: string }
   replyComposer: ReplyComposerLabels
 }
 
@@ -565,7 +567,7 @@ function englishOnlyPartsLabels(
   t: Translate,
   locale: Locale,
   shared: { modal: ModalLabels; textarea: TextareaLabels },
-): Pick<DsLabels, 'workspaceSubheader' | 'appRail' | 'changeValue' | 'multiSelect' | 'listbox' | 'orderedList' | 'tagInput' | 'lightbox' | 'replyComposer'> {
+): Pick<DsLabels, 'workspaceSubheader' | 'appRail' | 'changeValue' | 'multiSelect' | 'listbox' | 'orderedList' | 'tagInput' | 'lightbox' | 'photo' | 'replyComposer'> {
   const k = (part: string) => (key: string, params?: Record<string, string | number>) => t(`${part}.${key}`, params)
   const ws = k('workspaceSubheader')
   const ar = k('appRail')
@@ -587,6 +589,7 @@ function englishOnlyPartsLabels(
     selected: (count) => ms('selected', { count }),
   }
   return {
+    photo: { notShown: lx('notShown') },
     workspaceSubheader: {
       // The DS says the navigation in lower case inside the button's name ("Expand warehouse pages"); so do both languages.
       expand: (navigation) => ws('expand', { navigation: navigation.toLowerCase() }),

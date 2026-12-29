@@ -2,6 +2,7 @@ import type { Issue } from '../../core/errors'
 import { Dec, type Decimal } from '../../tax/decimal'
 import { decimalText } from '../units/units'
 import { unitShort, withUnit } from '../units/words'
+import { sizeShown } from '../sizes/shown'
 
 /**
  * Options and configuration rules (B-W2b-229; features PRD-081, PRD-206, PRD-207, PRD-208, PRD-211; design products.options,
@@ -550,7 +551,7 @@ export function effectProblems(effect: EffectInput & { readonly kind: OptionEffe
         if (entries.length < 1 || entries.length > OPTION_LIMITS.sizes) not('sizeQuantities', `Quantities for 1 to ${OPTION_LIMITS.sizes} sizes.`)
         for (const [size, qty] of entries) {
           if (!/^\S{1,40}$/.test(size)) issues.push({ path: `sizeQuantities/${size}`, message: 'A size code has no spaces (1 to 40 characters).' })
-          else if (sizes !== null && !sizes.includes(size)) issues.push({ path: `sizeQuantities/${size}`, message: `Size ${size} is not in the style's range (${sizes.join(', ')}).` })
+          else if (sizes !== null && !sizes.includes(size)) issues.push({ path: `sizeQuantities/${size}`, message: `Size ${sizeShown(size)} is not in the style's range (${sizeShown(sizes.join(', '))}).` })
           if (!isPositiveDecimal(qty) || !fits(qty, 14, 4)) issues.push({ path: `sizeQuantities/${size}`, message: 'A quantity above 0, with at most 4 decimals.' })
         }
       }

@@ -28,6 +28,11 @@
   gap: var(--nds-space-8);
 }
 
+/* Air to the line below, when the buttons stand under the tabs. */
+.fw-bn-top > .fw-bn-acts {
+  padding-block: var(--nds-space-6);
+}
+
 .fw-bn-bar {
   display: flex;
   flex-wrap: wrap;
@@ -331,6 +336,16 @@
     content: attr(data-label);
     color: var(--nds-text-2);
     font-size: var(--nds-font-size-xs);
+  }
+
+  .fw-bn-table td[data-label]::before {
+    flex: none;
+  }
+
+  /* a long value stays beside its name and breaks there */
+  .fw-bn-table td[data-label] > span:first-child:not(.fw-bn-hint, .fw-bn-warn) {
+    max-width: calc(100% - 5.5rem);
+    text-align: end;
   }
 
   /* what is said of a value stands under the value, not under its name */

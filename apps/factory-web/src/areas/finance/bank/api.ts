@@ -88,6 +88,8 @@ export const lineSchema = z.object({
   accepted: matchSchema.nullable(),
   suggestions: z.array(matchSchema),
   reversed: z.array(matchSchema),
+  /** Its words name one order that asked for no deposit: the money was paid ahead for it. */
+  paidAhead: z.object({ orderId: z.string(), number: z.string(), reference: z.string().nullable(), partyId: z.string(), partyName: z.string() }).nullable().optional(),
 })
 export type BankLine = z.infer<typeof lineSchema>
 
@@ -191,6 +193,8 @@ export const acceptMatch = (api: ApiClient, match: Pick<BankMatch, 'id' | 'versi
 export interface ChooseBody {
   partyId: string
   items?: Array<{ invoiceId?: string; depositRequestId?: string; amount?: number }>
+  /** Paid ahead for an order that asked for no deposit. */
+  forOrder?: { orderId: string; amount: number }
   paymentId?: string
   /** Money out: the supplier's invoices the line paid, and that another amount than they ask is all the same these. */
   supplierInvoiceIds?: string[]

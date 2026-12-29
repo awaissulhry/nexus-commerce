@@ -33,6 +33,7 @@ import {
   type VoidReason,
 } from './model'
 import { BundlesView, refusalWords, type BundleDone, type BundlesAction, type BundlesStep, type CardModel, type PrinterModel, type TicketModel } from './view/BundlesView'
+import { sized } from '../../../lib/size'
 
 /**
  * The live SCR-095 (`/floor/bundles`): a cutting table's bundles and tickets. Reads go to the bundles module (and the
@@ -73,7 +74,7 @@ type Done =
 /** B-W2a-75: the split step: how many come off, why; the garments still in the bundle once the work order is read. */
 type Split = { quantity: number | null; reason: SplitReason | null; live: number | null; reading: boolean; /** Asked only of a bundle with labels on some garments: how many of these have theirs. */ asksLabels?: boolean; labelled?: number | null }
 
-const cellLabel = (cell: { colourwayCode: string; size: string }) => `${cell.colourwayCode} ${cell.size}`
+const cellLabel = (cell: { colourwayCode: string; size: string }) => `${cell.colourwayCode} ${sized(cell.size)}`
 
 export function FloorBundles() {
   const store = useFloor()

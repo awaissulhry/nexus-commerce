@@ -165,7 +165,7 @@ export interface LabelRecordActions {
   onRetire?: (reason: string) => void
   onRevise?: () => void
   onTestPrint?: (printerId: string, copies: number) => void
-  onRetryJob?: (jobId: string) => void
+  onRetryJob?: (job: PrintJob) => void
   onPrintSheet?: () => void
   onCopy?: (text: string) => void
   onDismissNotice?: () => void

@@ -1,4 +1,5 @@
 import type { Words } from '../change-requests/rules'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * s2-lines-tabs (session 2 PR 3, the lead's decision of 2026-12-17): a design the customer started in its portal ("New…") is a DRAFT with no
@@ -27,7 +28,7 @@ const listOf = (values: readonly string[], singular: string, plural: string): st
 /** What going on adds, said first; one sentence for each design. */
 export function ownDesignWords(designs: readonly DesignAdds[]): Words {
   const said = (design: DesignAdds, words: { readonly colour: string; readonly colours: string; readonly size: string; readonly sizes: string; readonly and: string }): string =>
-    [...listOf(design.colours.map(quoted), words.colour, words.colours), ...listOf(design.sizes, words.size, words.sizes)].join(` ${words.and} `)
+    [...listOf(design.colours.map(quoted), words.colour, words.colours), ...listOf(design.sizes.map((size) => sizeShown(size)), words.size, words.sizes)].join(` ${words.and} `)
   return {
     it: designs.map((design) => `Andando avanti si aggiunge a ${design.code}, un design di questo cliente ancora in bozza: ${said(design, { colour: 'colore', colours: 'colori', size: 'taglia', sizes: 'taglie', and: 'e' })}. Resta una bozza.`).join(' '),
     en: designs.map((design) => `Going on adds to ${design.code}, this customer’s own draft design: ${said(design, { colour: 'colour', colours: 'colours', size: 'size', sizes: 'sizes', and: 'and' })}. It stays a draft.`).join(' '),

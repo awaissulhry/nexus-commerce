@@ -8,6 +8,7 @@ import type { DispatchAbilities } from '../../shipments/pickup/dispatch'
 import { changeDefault, changeType, createDefault, createType, listDefaults, listScalesToPick, listStylesToPick, listTypedSizes, listTypes } from './api'
 import { defaultProblem, manageHeld, typeBody, typeProblems, type PackagingModel } from './model'
 import { PackagingView } from './view/PackagingView'
+import { sizeKept } from '@nexus/factory-domain/product/sizes/read'
 
 /**
  * Carriers & shipping › Packaging (SCR-657; B-W2b-412 on B-W2b-384): reads the company's types and defaults, and makes each
@@ -76,7 +77,7 @@ export function Packaging({ companyId, can }: { companyId: string; can: Pick<Dis
         }
         case 'default': {
           const form = dialog.form
-          await createDefault(api, { companyId, packagingTypeId: form.packagingTypeId, styleId: form.styleId || null, sizeScaleId: form.sizeScaleId || null, fromSize: form.fromSize.trim() || null, toSize: form.toSize.trim() || null }, keyOf('default'))
+          await createDefault(api, { companyId, packagingTypeId: form.packagingTypeId, styleId: form.styleId || null, sizeScaleId: form.sizeScaleId || null, fromSize: sizeKept(form.fromSize) || null, toSize: sizeKept(form.toSize) || null }, keyOf('default'))
           done = words('packaging.done.defaultAdded')
           break
         }

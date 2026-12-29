@@ -202,7 +202,7 @@ describe('the factory review (SAL-292)', { timeout: SLOW_TEST_TIMEOUT_MS }, () =
     const asked = await ok('pm', 'POST', `/sales/mtm/profiles/${rev1}/review`, { decision: 'NEED_MORE', note: 'Measure the sleeve again with the arm bent.', companyId: companyA, language: 'en' })
     expect(asked).toMatchObject({ mailed: true, delivery: 'SENT', profile: { review: { status: 'NEED_MORE', by: { id: PEOPLE.pm }, note: 'Measure the sleeve again with the arm bent.' } } })
     const mail = await one(`SELECT "templateKey", status::text, "recordType", "recordId", subject FROM "EmailOutbound" WHERE "tenantId" = $1 AND "recordId" = $2`, [T, rev1])
-    expect(mail).toMatchObject({ templateKey: 'mtm.need_more', status: 'SENT', recordType: 'MeasurementProfile', subject: `${RIDER}'s measurements: we need a little more` })
+    expect(mail).toMatchObject({ templateKey: 'mtm.need_more', status: 'SENT', recordType: 'MeasurementProfile', subject: `Please measure again: ${RIDER}` })
     expect((await outbox('measurement_profile.reviewed')).at(-1)).toEqual({ profileId: rev1, partyId: S.r1, revision: 1, status: 'NEED_MORE', mailed: true, ordersGoneOn: 0 })
   })
 

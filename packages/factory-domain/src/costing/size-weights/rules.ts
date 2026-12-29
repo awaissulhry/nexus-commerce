@@ -3,6 +3,7 @@ import type { Issue } from '../../core/errors'
 import { minorPlaces, type CurrencyCode } from '../../core/money'
 import { decimalText } from '../../product/units/units'
 import { six } from '../sheet-components/rules'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * The size-run weighted cost and size surcharges (B-W2b-420; FIN-016; design products.styles › Cost "Cost by size": "Rows:
@@ -38,7 +39,7 @@ export function weightsProblems(weights: Readonly<Record<string, string>>, sizes
   const issues: Issue[] = []
   if (entries.length === 0 || entries.length > WEIGHT_LIMITS.sizes) issues.push({ path: at, message: 'Weigh 1 to 100 sizes.' })
   for (const [size, weight] of entries) {
-    if (!sizes.includes(size)) issues.push({ path: `${at}/${size}`, message: `${size} is not a size of the style's range.` })
+    if (!sizes.includes(size)) issues.push({ path: `${at}/${size}`, message: `${sizeShown(size)} is not a size of the style's range.` })
     else if (!WEIGHT.test(weight) || !new Decimal(weight).gt(0)) issues.push({ path: `${at}/${size}`, message: 'A weight above 0 with at most 4 decimals.' })
   }
   return issues

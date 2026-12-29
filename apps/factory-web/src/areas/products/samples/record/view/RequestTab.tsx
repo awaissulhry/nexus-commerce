@@ -13,6 +13,7 @@ import { ANY_COLOUR, chargeText, gridOfCells, refusalPhrase, requestChanges, req
 import { useWords } from '../../parts'
 import { useGridCopy } from '../../view/grid-copy'
 import type { SampleRecordActions, SampleRecordModel } from '../view-model'
+import { sized } from '../../../../../lib/size'
 
 const CURRENCIES = ['EUR', 'GBP', 'USD', 'CHF'] as const
 
@@ -44,7 +45,7 @@ export function RequestTab({ model, round, actions }: { model: SampleRecordModel
   }, [round.cells, style, t])
   const sizes = useMemo(() => {
     const order = style?.sizes ?? [...new Set(round.cells.map((cell) => cell.size))]
-    return order.map((size) => ({ key: size, label: size }))
+    return order.map((size) => ({ key: size, label: sized(size) }))
   }, [style, round.cells])
   const usedColours = editable ? colours : colours.filter((colour) => round.cells.some((cell) => (cell.colourwayId ?? ANY_COLOUR) === colour.key))
 

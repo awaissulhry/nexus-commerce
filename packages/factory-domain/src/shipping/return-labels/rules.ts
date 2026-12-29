@@ -139,7 +139,7 @@ export interface ReturnLabelMailInput {
 
 const MAIL_WORDS = {
   en: {
-    subject: (reference: string, company: string) => `Your return ${reference}: your carrier label - ${company}`,
+    subject: (reference: string) => `Your return ${reference}: the label`,
     body: (reference: string, url: string, until: string) =>
       [
         'Hello,',
@@ -152,7 +152,7 @@ const MAIL_WORDS = {
     noLink: 'The link is in the mail we sent you.',
   },
   it: {
-    subject: (reference: string, company: string) => `Il vostro reso ${reference}: l’etichetta del vettore - ${company}`,
+    subject: (reference: string) => `Il vostro reso ${reference}: l’etichetta`,
     body: (reference: string, url: string, until: string) =>
       [
         'Gentile cliente,',
@@ -172,5 +172,5 @@ export function returnLabelMail(input: ReturnLabelMailInput, url: string | null)
   const reference = input.customerRef ?? input.returnNumber
   const [year, month, day] = input.openUntil.split('-')
   const until = `${day}/${month}/${year}`
-  return { subject: words.subject(reference, input.companyName).slice(0, 200), body: words.body(reference, url ?? words.noLink, until) }
+  return { subject: words.subject(reference).slice(0, 200), body: words.body(reference, url ?? words.noLink, until) }
 }

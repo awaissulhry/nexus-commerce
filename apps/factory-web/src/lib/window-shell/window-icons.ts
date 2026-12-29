@@ -15,7 +15,7 @@ const RULES: readonly (readonly [RegExp, LucideIcon, WindowTone])[] = [
   [/\bteam|squadr/i, Users, 'violet'],
   [/\broute|\bpercors/i, Route, 'orange'],
   [/structure|\brules?\b|struttur|\bregol[ae]\b/i, SlidersHorizontal, 'violet'],
-  [/(?:\b|un)ship|parcel|\bpick-?ups?\b|(?:\b|ri)spedi|\bpacc(?:o|hi)\b|^(?!.*richiam).*\britir[oi]\b|\bchi l.ha ritirat|\britira il cliente\b/i, Truck, 'emerald'],
+  [/(?:\b|un)ship|parcel|^(?!.*(?:cancel|withdraw)).*\bpick-?ups?\b|(?:\b|ri)spedi|\bpacc(?:o|hi)\b|^(?!.*(?:richiam|annull)).*\britir[oi]\b|\bchi l.ha ritirat|\britira il cliente\b/i, Truck, 'emerald'],
   [/confirm|conferm/i, Check, 'blue'],
   [/basket|\bcest[oi]\b/i, Package, 'cyan'],
   [/\bdesign|mockup|picture|disegn|immagin|\bfoto/i, Image, 'pink'],

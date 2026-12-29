@@ -32,6 +32,8 @@ export type ComposeInput =
       readonly link: string | null
       /** The words on that button; absent: "Open the page". */
       readonly linkLabel?: string | undefined
+      /** More addresses the sender made, each at the end of a list's row ("- PO-0312: https://…"): the row becomes that link. */
+      readonly ways?: readonly string[] | undefined
     }
   | {
       readonly template: 'auth.invitation'
@@ -103,17 +105,23 @@ export function formatExpiry(instant: Date, locale: Locale, timeZone: string): s
 }
 
 
+/** The words end with the company's name already (an invoice, a reminder): no second signature under them. */
+const isSigned = (body: string, names: readonly (string | null | undefined)[]): boolean => {
+  const last = body.trimEnd().split('\n').at(-1)!.trim().toLowerCase()
+  return names.some((name) => !!name && name.trim().toLowerCase() === last)
+}
+
 /** The text and HTML of one mail. Throws on a link that is not http(s): it is never put into a mail. */
 export function compose(input: ComposeInput, context: ComposeContext): Composed {
   const words = TEXT[context.locale]
   const footer = footerOf(context.company, context.privacyUrl, context.locale)
 
   if (input.template === 'thread.message') {
-    const signature = [input.senderName, input.companyName].filter((part): part is string => !!part && part.trim() !== '').join('\n')
+    const signature = isSigned(input.body, [input.companyName, context.company.tradeName, context.company.legalName]) ? '' : [input.senderName, input.companyName].filter((part): part is string => !!part && part.trim() !== '').join('\n')
     const files = input.attachmentNames.length > 0 ? [words.files, ...input.attachmentNames.map((name) => `- ${name}`)].join('\n') : ''
     const text = [input.body, signature, files, footer.text].filter((part) => part !== '').join('\n\n')
     const html = page(
-      mailWords(input.body, input.link === null ? null : { url: input.link, label: input.linkLabel ?? words.open }) +
+      mailWords(input.body, input.link === null ? null : { url: input.link, label: input.linkLabel ?? words.open }, input.ways) +
         (signature ? paragraph(signature) : '') +
         (input.attachmentNames.length > 0
           ? `${paragraph(words.files)}<ul style="margin:0 0 12px">${input.attachmentNames.map((name) => `<li>${escapeHtml(name)}</li>`).join('')}</ul>`

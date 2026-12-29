@@ -1,3 +1,4 @@
+import { deflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { isStorageKey } from '@nexus/factory-domain/files/keys'
 import { decodeJpeg, jpegScaleFor, ZIGZAG } from './codec/jpeg-decode'
@@ -218,6 +219,20 @@ describe('PNG', () => {
     expect(pixel(picture, 2, 1)[3]).toBe(0)
     near(pixel(picture, 12, 1), [20, 180, 30, 255], 0)
     near(pixel(picture, 2, 6), [200, 40, 220, 255], 0)
+  })
+
+  it('unpacks a picture to the size its head says and no further', () => {
+    const honest = Buffer.from(encodePng({ width: 4, height: 4, channels: 4, data: new Uint8ClampedArray(64).fill(200) }))
+    const at = honest.indexOf('IDAT') - 4
+    const packed = deflateSync(Buffer.alloc(32 * 1024 * 1024))
+    const head = Buffer.alloc(8)
+    head.writeUInt32BE(packed.length)
+    head.write('IDAT', 4)
+    // The same head (4 x 4), and picture data that would fill 32 MB. (The reader does not look at a chunk's checksum.)
+    const longer = Buffer.concat([honest.subarray(0, at), head, packed, Buffer.alloc(4), honest.subarray(at + 12 + honest.readUInt32BE(at))])
+    expect(decodePng(honest).width).toBe(4)
+    expect(longer.length).toBeLessThan(64 * 1024)
+    expect(() => decodePng(longer)).toThrow(CodecError)
   })
 
   it('reads an interlaced RGBA picture and a 16-bit grey one with alpha', () => {

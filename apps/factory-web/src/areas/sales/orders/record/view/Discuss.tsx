@@ -23,12 +23,12 @@ export function DiscussDoor({ order, thing, align, ...part }: { order: { readonl
   return <ToolbarButton icon={<MessageSquarePlus size={14} aria-hidden />} label={f('discuss.of', { thing: thing ?? part.part })} tooltipAlign={align} onClick={() => frame.discuss?.({ record: { type: 'SalesOrder', id: order.id }, about })} />
 }
 
-/** A history row's step in the order's conversation (the change nearest its time). */
-export function ShowInThreadDoor({ order, at, align }: { order: { readonly id: string }; at: string; /** fx5: the tooltip towards the row's start. */ align?: 'end' }) {
+/** A history row in the order's conversation: its message, or the step nearest its time. */
+export function ShowInThreadDoor({ order, at, messageId, align }: { order: { readonly id: string }; at: string; messageId?: string | null; /** fx5: the tooltip towards the row's start. */ align?: 'end' }) {
   const frame = useRecordFrame()
   const f = useT('record-frame')
   if (!frame?.showInThread) return null
-  return <ToolbarButton icon={<History size={14} aria-hidden />} label={f('discuss.showInThread')} tooltipAlign={align} onClick={() => frame.showInThread?.({ record: { type: 'SalesOrder', id: order.id }, at })} />
+  return <ToolbarButton icon={<History size={14} aria-hidden />} label={f('discuss.showInThread')} tooltipAlign={align} onClick={() => frame.showInThread?.({ record: { type: 'SalesOrder', id: order.id }, at, messageId })} />
 }
 
 /**

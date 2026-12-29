@@ -27,6 +27,7 @@ import '../../../stock/depth/depth.css'
 import { LOCATION_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
 import { listFilter, valuesIn } from '../../../../../list-frame/filters/model'
 import { pageDayOf } from '../../../../../lib/i18n/clock'
+import { ActLine } from '../../../../../lib/undo/ActLine'
 
 export interface LocationsListModel {
   prefix: string
@@ -383,9 +384,10 @@ function LocationsList({ model, actions, printActions }: { model: LocationsListM
       </div>
 
       {model.notice && (
-        <Banner
+        <ActLine
           tone={model.notice.tone}
           title={model.notice.key.startsWith('wd.') ? w(model.notice.key, model.notice.params) : t(model.notice.key, model.notice.params)}
+          onSaid={actions?.onDismissNotice}
           action={
             actions?.onDismissNotice ? (
               <Button size="sm" variant="quiet" onClick={actions.onDismissNotice}>

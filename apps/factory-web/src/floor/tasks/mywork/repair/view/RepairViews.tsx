@@ -12,6 +12,7 @@ import { FloorState } from '../../../../frame/view/FloorState'
 import { ListFooter, TaskLine, Ticks, type TickState } from '../../../shared/view/TaskParts'
 import { KNOWN_REPAIR_REFUSALS, outCounts, reasonWords, repairHeld, type RepairQueue, type RepairRow } from '../model'
 import { useDataLanguage } from '../../../../../lib/floor-words/data-words'
+import { sized } from '../../../../../lib/size'
 
 /**
  * My work's repair queue (B-W2b-126; MES-132; design floor.mywork "Variants: … repair queue (W2b, MES-132)", "Confirm by scan,
@@ -149,7 +150,7 @@ export function RepairCard({ row, asOf, timeZone, onStartWithout }: { row: Repai
       title={
         <>
           <p className="fw-mywork-style">
-            <span className="fw-floor-code">{row.workOrder.number}</span> · {row.workOrder.style.name} · {row.cell.colourwayCode} {row.cell.size}
+            <span className="fw-floor-code">{row.workOrder.number}</span> · {row.workOrder.style.name} · {row.cell.colourwayCode} {sized(row.cell.size)}
             {row.bundle?.part ? ` · ${row.bundle.part}` : ''}
           </p>
           <p className="fw-mywork-op">{t('op', { seq: row.reworkAt.seq, name: row.reworkAt.name })}</p>

@@ -225,7 +225,7 @@
 }
 
 /* A phone: one day, a card per person. */
-.fw-rs-phone-day {
+.fw-pp-row.fw-rs-phone-day {
   display: flex;
   justify-content: space-between;
   width: 100%;

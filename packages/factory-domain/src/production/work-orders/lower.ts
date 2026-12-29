@@ -1,6 +1,7 @@
 import { decimalText, roundTo } from '../../product/units/units'
 import { Dec } from '../../tax/decimal'
 import { PLANNED_ROUND } from './spec'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * B-SA-040 (sales page plan, lead pick R1; review 17-review P6-1): production's "Lower to the order", pure. A RELEASED or
@@ -82,7 +83,7 @@ export const LOWER_REFUSALS = ['NOT_RELEASED', 'DRAFT', 'ON_HOLD', 'UNIT', 'REPA
 export type LowerRefusal = (typeof LOWER_REFUSALS)[number]
 
 export const LOWER_WORDS = {
-  lowered: (size: string, from: number, to: number): Words => ({ en: `Lowered to the order: ${size} ${from} → ${to}`, it: `Ridotto all'ordine: ${size} ${from} → ${to}` }),
+  lowered: (size: string, from: number, to: number): Words => ({ en: `Lowered to the order: ${sizeShown(size, 'en')} ${from} → ${to}`, it: `Ridotto all'ordine: ${sizeShown(size, 'it')} ${from} → ${to}` }),
   alreadyCut: (count: number): Words => ({ en: `Already cut: ${count}`, it: `Già tagliati: ${count}` }),
   replanLay: (number: string): Words => ({ en: `Re-plan the lay of ${number} first`, it: `Ripianifica prima il piazzamento di ${number}` }),
   cuttingUnderWay: (number: string): Words => ({ en: `${number} is being cut: lower the work order once it is cut`, it: `Il taglio di ${number} è in corso: riduci l'ordine di lavoro quando è tagliato` }),
@@ -91,12 +92,12 @@ export const LOWER_WORDS = {
   onHold: (number: string): Words => ({ en: `Work order ${number} is on hold: lift the hold first, then lower it to the order.`, it: `L'ordine di lavoro ${number} è in pausa: togli prima la pausa, poi riducilo all'ordine.` }),
   unit: (number: string): Words => ({ en: `Work order ${number} makes one made-to-measure unit: it is cancelled, never lowered.`, it: `L'ordine di lavoro ${number} fa un capo su misura: si annulla, non si riduce.` }),
   repair: (number: string): Words => ({ en: `Work order ${number} repairs one garment: its cell does not change.`, it: `L'ordine di lavoro ${number} ripara un capo: la sua cella non cambia.` }),
-  noOrderLine: (size: string): Words => ({ en: `Size ${size} makes no order line: it is not lowered to an order.`, it: `La taglia ${size} non fa nessuna riga d'ordine: non si riduce a un ordine.` }),
+  noOrderLine: (size: string): Words => ({ en: `Size ${sizeShown(size, 'en')} makes no order line: it is not lowered to an order.`, it: `La taglia ${sizeShown(size, 'it')} non fa nessuna riga d'ordine: non si riduce a un ordine.` }),
   onlyLowers: (size: string, current: number, asked: number): Words => ({
-    en: `Lower to the order only lowers: size ${size} makes ${current}, ${asked} asked. To make more, propose making more.`,
-    it: `Riduci all'ordine riduce soltanto: la taglia ${size} ne fa ${current}, ne sono chiesti ${asked}. Per farne di più, proponi di farne di più.`,
+    en: `Lower to the order only lowers: size ${sizeShown(size, 'en')} makes ${current}, ${asked} asked. To make more, propose making more.`,
+    it: `Riduci all'ordine riduce soltanto: la taglia ${sizeShown(size, 'it')} ne fa ${current}, ne sono chiesti ${asked}. Per farne di più, proponi di farne di più.`,
   }),
-  cellInUse: (size: string): Words => ({ en: `Size ${size} cannot go: labels, serials or records of the floor name it. Lower it to 1, or clear those first.`, it: `La taglia ${size} non può sparire: etichette, matricole o registrazioni del reparto la nominano. Riducila a 1, o toglile prima.` }),
+  cellInUse: (size: string): Words => ({ en: `Size ${sizeShown(size, 'en')} cannot go: labels, serials or records of the floor name it. Lower it to 1, or clear those first.`, it: `La taglia ${sizeShown(size, 'it')} non può sparire: etichette, matricole o registrazioni del reparto la nominano. Riducila a 1, o toglile prima.` }),
   lastCell: (number: string): Words => ({ en: `Every size of ${number} would go: cancel the work order instead.`, it: `Ogni taglia di ${number} sparirebbe: annulla invece l'ordine di lavoro.` }),
   reprint: (): Words => ({ en: 'Print the traveller again: its quantities changed.', it: 'Ristampa il foglio di lavorazione: le quantità sono cambiate.' }),
 } as const

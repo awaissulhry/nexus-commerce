@@ -1086,6 +1086,7 @@
       "reading": "Reading the documents",
       "files": "The documents are still being read"
     },
+    "unread": "Could not be read: {documents}. Nothing is printed. Try again, or untick it.",
     "reading": "Reading the shipment…",
     "readingDocuments": "Reading the documents…",
     "noAccess": "Your role does not reach shipments.",

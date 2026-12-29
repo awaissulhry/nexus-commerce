@@ -42,6 +42,7 @@ import { LIVE_FILE_STATUS } from '../../../platform/files/live'
 import { reasonWords } from '../../../platform/reasons/service'
 import { sourceDdtsOf } from '../../shipping/ddt/sources-store'
 import { policyOf } from './policy'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The customer returns' reads (factory-db returns.prisma ReturnAuthorisation, ReturnLine, ReturnReceipt; B-W2a-43). Every
@@ -266,7 +267,7 @@ export async function soldFactsOf(db: Reader, lines: readonly { readonly salesOr
 
 /** A garment by what was sold, in the words of its order line ("Jacket, red, size 52"). */
 export const soldName = (sold: { readonly description: string | null; readonly style?: string | null | undefined; readonly colourway?: string | null | undefined }, size: string | null): string =>
-  [sold.description ?? [sold.style, sold.colourway].filter(Boolean).join(', '), size ? `size ${size}` : null].filter(Boolean).join(', ')
+  [sold.description ?? [sold.style, sold.colourway].filter(Boolean).join(', '), size ? `size ${sizeShown(size)}` : null].filter(Boolean).join(', ')
 
 /** The garment for the PPE register: its style, colour and size, nothing that anybody typed. Null: no garment is named. */
 export const garmentName = (sold: SoldFacts | undefined, size: string | null): string | null =>

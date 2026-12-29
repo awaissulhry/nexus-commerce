@@ -15,6 +15,7 @@ import { liftable, panesFor, tickedOf, wantsMaterial, wordsIn, type Pane } from 
 import type { NowActions, NowModel } from './NowView'
 import { AskPane, GivePane, HoldPane, MovePane, RoutePane } from './panes'
 import { askWords, basketFacts, basketWords, nameOf, sinceWords, titleOf, underTitle, type Say } from './words'
+import { sized } from '../../../../lib/size'
 
 /**
  * The open order beside the list: what waits for an answer on top (a call, "will be late", a hold, not started), its baskets with who has each,
@@ -282,7 +283,7 @@ function FirstPiece({ model, row, first, stops, say, actions }: { readonly model
   return (
     <section className="fw-pn-answer">
       <Banner tone={first.other || first.lost || first.step === 'CHANGE' ? 'warning' : first.step === 'YES' ? 'success' : 'info'} icon={<Sparkles size={16} aria-hidden />} title={t(first.lost && first.step === 'MAKING' ? 'first.lost' : first.other ? 'why.FIRST_OTHER' : first.step === 'YES' ? 'first.yes' : first.step === 'CHANGE' ? 'first.change' : 'first.waits')}>
-        {row.firsts.length > 1 ? <p>{[first.label, first.size].filter(Boolean).join(' · ')}</p> : null}
+        {row.firsts.length > 1 ? <p>{[first.label, sized(first.size)].filter(Boolean).join(' · ')}</p> : null}
         {first.other ? <p>{first.other[say.locale === 'it' ? 'it' : 'en']}</p> : null}
         {first.note ? <p>{first.note}</p> : null}
         {first.ask && !first.lost ? <p>{first.ask[say.locale === 'it' ? 'it' : 'en']}</p> : null}

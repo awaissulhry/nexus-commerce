@@ -54,6 +54,7 @@ import { BLIND_PRICE_KEY } from '../../../_shared/blind-price'
 import { GoodsPlace } from './GoodsPlace'
 import { RmaDialogs } from './RmaDialogs'
 import { RestockWhy, WhichGarment, WhichGarments } from './WhichGarment'
+import { sized } from '../../../../../lib/size'
 
 /**
  * A return's record (SCR-112, design sales.returns › Return (RMA), `?tab=lines|inspection|credit|shipments`; B-TH-259: on RecordFrame,
@@ -631,7 +632,7 @@ function InspectionLine({ line, model, actions, decideHeld, inspectHeld }: { lin
                   <option value="">{sizes.length === 0 ? t('depth:exchange.noSizes') : t('depth:exchange.pick')}</option>
                   {sizes.map((size) => (
                     <option key={size} value={size}>
-                      {size}
+                      {sized(size)}
                     </option>
                   ))}
                 </Select>

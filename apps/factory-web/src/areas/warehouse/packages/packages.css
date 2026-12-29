@@ -205,7 +205,7 @@
   gap: var(--nds-space-8);
   margin: 0;
   font-size: var(--nds-font-size-md-minus);
-  font-weight: var(--nds-font-weight-regular);
+  font-weight: var(--nds-font-weight-normal);
 }
 .fw-opk-ask h4 svg {
   flex: none;
@@ -369,6 +369,11 @@
 }
 .fw-opk-list li > span:not(.fw-opk-pic) {
   flex: 1 1 auto;
+}
+/* Its button keeps its words in one piece: on a phone the piece's own words take the lines. */
+.fw-opk-list li > .nds-btn {
+  flex: none;
+  white-space: nowrap;
 }
 .fw-opk-hint {
   display: flex;

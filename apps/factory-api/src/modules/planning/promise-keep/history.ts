@@ -5,6 +5,7 @@ import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { dayOf } from '../store'
 import { keepLineFor, originalOf, readProposals, shippedOfLines, sizesOfLine, typedOf } from './store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * One promise history per line (B-W2b-317; PLN-173; design planning.promise › lines "History popover on the Changes cell",
@@ -78,7 +79,7 @@ export async function promiseHistory(caller: CommandCaller, orderLineId: string)
       rows: rows.map((row) => {
         const shift = shiftOf.get(row.id) ?? null
         const reason = reasonWords(row.reasonCode)
-        const who = row.size === null ? 'Every size' : `Size ${row.size}`
+        const who = row.size === null ? 'Every size' : `Size ${sizeShown(row.size)}`
         return {
           id: row.id,
           size: row.size,

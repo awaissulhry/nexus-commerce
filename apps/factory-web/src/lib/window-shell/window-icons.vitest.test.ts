@@ -30,7 +30,7 @@ describe('owr-b-63: the tile a window\'s title gives (the design\'s table M_ICON
   })
   it('a pickup is a van, a thing taken away is a bin', () => {
     for (const title of ['Prenota un ritiro', 'Prenota un ritiro · A1', 'Book a pickup', 'Chi l’ha ritirata?', 'Ritira il cliente']) expect(windowIconOf(title), title).toEqual({ icon: Truck, tone: 'emerald' })
-    for (const title of ['Ritirare la richiesta?', 'Questa offerta è stata ritirata', 'Richiami e ritiri']) expect(windowIconOf(title), title).toEqual({ icon: Trash2, tone: 'red' })
+    for (const title of ['Ritirare la richiesta?', 'Questa offerta è stata ritirata', 'Richiami e ritiri', 'Annulla il ritiro', 'Cancel the pickup']) expect(windowIconOf(title), title).toEqual({ icon: Trash2, tone: 'red' })
   })
   it('no rule: the design\'s info tile in slate', () => {
     expect(windowIconOf('Hello')).toEqual({ icon: Info, tone: 'slate' })

@@ -639,9 +639,13 @@ span.fw-pband-pic {
     margin-inline-end: calc(-1 * var(--fw-band-gap));
   }
 
+  /* A page's name is read whole, on two lines when it must: a tablet has no pointer that shows the rest. */
   .fw-pband:not(.is-two-rows) .nds-detailhdr.dense .nds-detailhdr-title h1 {
     flex: 1 1 10em;
     max-width: max-content;
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: break-word;
   }
 
   .fw-pband:not(.is-two-rows) .nds-detailhdr.dense .nds-detailhdr-meta {

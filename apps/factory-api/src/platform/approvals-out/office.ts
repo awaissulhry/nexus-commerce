@@ -16,6 +16,8 @@ import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import { BUSINESS_TIME_ZONE, parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { linkTokenHash, mintLinkToken } from '@nexus/factory-domain/links/token'
 import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced' // B-CP-023
+import { tellsOfMoney } from '@nexus/factory-domain/sales/order-log/questions'
+import { readsPriceWords } from '../../modules/sales/orders/money-waits'
 import { isMeasurementSheet } from '@nexus/factory-domain/files/measurements' // owb-b8
 import { ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions' // owb-b8
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
@@ -252,6 +254,10 @@ async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer |
   const evidenceFile = reads.evidence
   const evidenceLocked = evidenceFile !== null && !mayOpenPriced(evidenceFile, viewer !== null && seesPrices(viewer.actor))
   const evidence = evidenceFile ? { fileId: evidenceFile.id, name: evidenceLocked ? '' : evidenceFile.originalName, locked: evidenceLocked } : null
+  // The words of a question that can hold an amount, whoever wrote them, are for who reads such words of the order; that it was asked and what became of it is not held.
+  const held = tellsOfMoney(kind) && !(viewer !== null && readsPriceWords(viewer.actor, { companyId: row.companyId, partyId: row.partyId }))
+  /** Our own words, by who typed them: they read them back. */
+  const ours = (words: string | null, byId: string | null): string | null => (held && (byId === null || byId !== viewer?.actorId) ? null : words)
   return {
     id: row.id,
     companyId: row.companyId,
@@ -259,7 +265,7 @@ async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer |
     record: { type: row.recordType, id: row.recordId, words: record?.label ?? sameWords(row.recordId) },
     party: { id: row.partyId, name: party?.legalName ?? '' },
     contactId: row.contactId,
-    question: row.question,
+    question: ours(row.question, row.createdById),
     dueAt: toUtcIso(row.dueAt),
     status,
     answer:
@@ -269,16 +275,16 @@ async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer |
             at: toUtcIso(row.answeredAt),
             typedName: row.typedName ?? '',
             // Why a price is too high may name an amount: only for who sees prices.
-            words: kind === 'ORDER_PRICE' && !(viewer !== null && seesPrices(viewer.actor)) ? null : row.answer,
+            words: held || (kind === 'ORDER_PRICE' && !(viewer !== null && seesPrices(viewer.actor))) ? null : row.answer,
             via: row.decidedForPartyById ? ('OFFICE' as const) : row.answeredViaLinkId ? ('LINK' as const) : ('PORTAL' as const),
             personName: row.decidedForPartyById ? (names.get(row.decidedForPartyById) ?? null) : row.answeredByUserId ? (names.get(row.answeredByUserId) ?? null) : null,
-            markup: row.markupFileId ? { fileId: row.markupFileId, page: markup?.page ?? null, shapes: (markup?.shapes ?? []) as unknown[], note: markup?.note ?? null } : null,
+            markup: row.markupFileId ? { fileId: row.markupFileId, page: markup?.page ?? null, shapes: held ? [] : ((markup?.shapes ?? []) as unknown[]), note: held ? null : (markup?.note ?? null) } : null,
             // owr-ov-a7 (BLOCKS A50): answered after the due day (the due day is a reminder; the answer is taken).
             late: answeredLate({ dueAt: row.dueAt, answeredAt: row.answeredAt }),
           },
-    withdrawn: row.withdrawnAt ? { at: toUtcIso(row.withdrawnAt), byName: row.withdrawnById ? (names.get(row.withdrawnById) ?? null) : null, reason: row.withdrawReason } : null,
-    decidedForParty: row.decidedForPartyReason !== null ? { byName: row.decidedForPartyById ? (names.get(row.decidedForPartyById) ?? null) : null, reason: row.decidedForPartyReason, evidence } : null,
-    reversed: row.reversedAt && reversedReason !== null ? { at: toUtcIso(row.reversedAt), byName: row.reversedById ? (names.get(row.reversedById) ?? null) : null, reason: reversedReason } : null,
+    withdrawn: row.withdrawnAt ? { at: toUtcIso(row.withdrawnAt), byName: row.withdrawnById ? (names.get(row.withdrawnById) ?? null) : null, reason: ours(row.withdrawReason, row.withdrawnById) } : null,
+    decidedForParty: row.decidedForPartyReason !== null ? { byName: row.decidedForPartyById ? (names.get(row.decidedForPartyById) ?? null) : null, reason: ours(row.decidedForPartyReason, row.decidedForPartyById), evidence } : null,
+    reversed: row.reversedAt && reversedReason !== null ? { at: toUtcIso(row.reversedAt), byName: row.reversedById ? (names.get(row.reversedById) ?? null) : null, reason: ours(reversedReason, row.reversedById) } : null,
     override: pending,
     askedBy: row.createdById ? (names.get(row.createdById) ?? null) : null,
     createdAt: toUtcIso(row.createdAt),

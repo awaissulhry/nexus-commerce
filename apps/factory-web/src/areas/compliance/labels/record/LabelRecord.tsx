@@ -368,8 +368,8 @@ function LabelContainer({ templateId }: { templateId: string }) {
             setTest({ job: answer.job, label: answer.label, printer: (printers.value ?? []).find((entry) => entry.id === printerId) ?? null })
             loadPrints()
           }),
-        onRetryJob: (jobId) =>
-          void write(() => retryPrintJob(api, jobId), 'problem.retryFailed', (next) => {
+        onRetryJob: (job) =>
+          void write(() => retryPrintJob(api, job), 'problem.retryFailed', (next) => {
             setTest((state) => (state.job?.id === next.id ? { ...state, job: next } : state))
             loadPrints()
           }),

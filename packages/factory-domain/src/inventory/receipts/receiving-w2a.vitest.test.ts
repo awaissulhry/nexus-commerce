@@ -120,7 +120,7 @@ describe('the report to the supplier: words, no price', () => {
 
   it('the mail: the standard text, or the office own words', () => {
     expect(discrepancyReportMail({ language: 'en', receiptNumber: 'GR-2026-0007', supplierDdtNumber: 'DDT-881', count: 2, recipientName: 'Order Desk', message: null })).toEqual({
-      subject: 'Delivery discrepancies GR-2026-0007 (your delivery note DDT-881)',
+      subject: 'Differences: your delivery note DDT-881',
       body: 'Dear Order Desk,\n\nattached is the report of the 2 discrepancies we found in the delivery GR-2026-0007 (your delivery note DDT-881). Please reply and tell us how you will settle them.\n\nKind regards',
     })
     expect(discrepancyReportMail({ language: 'it', receiptNumber: 'GR-2026-0007', supplierDdtNumber: null, count: 1, recipientName: null, message: 'Vedi foto.' }).body).toBe('Buongiorno,\n\nVedi foto.\n\nCordiali saluti')
@@ -128,7 +128,7 @@ describe('the report to the supplier: words, no price', () => {
 
   it("speaks of 'difformità' as the screens do ('non conformità' is the NCR's word)", () => {
     expect(discrepancyReportMail({ language: 'it', receiptNumber: 'GR-2026-0007', supplierDdtNumber: 'DDT-881', count: 2, recipientName: null, message: null })).toEqual({
-      subject: 'Difformità della consegna GR-2026-0007 (vs. DDT DDT-881)',
+      subject: 'Difformità: vostro DDT DDT-881',
       body: 'Buongiorno,\n\nin allegato la segnalazione delle 2 difformità riscontrate alla consegna GR-2026-0007 (vs. DDT DDT-881). Vi chiediamo di risponderci indicando come intendete procedere.\n\nCordiali saluti',
     })
     expect(discrepancyReportMail({ language: 'it', receiptNumber: 'GR-2026-0007', supplierDdtNumber: null, count: 1, recipientName: null, message: null }).body).toContain('la segnalazione della difformità riscontrata')

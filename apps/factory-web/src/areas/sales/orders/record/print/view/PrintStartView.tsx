@@ -21,6 +21,7 @@ import { PageThumb } from './PageThumb'
 import { RefusalNote } from './RefusalNote'
 import { asksWithPagesDoor, opensDrawing, StartAsks } from './StartAsks'
 import type { CheckDoors } from '../../before-print/model'
+import { sized } from '../../../../../../lib/size'
 import '../print.css'
 
 /**
@@ -180,7 +181,7 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
       ) : null}
       {model.firstPiece ? (
         <Note tone={model.firstPiece.step === 'YES' ? 'ok' : 'warn'} icon={<AlertTriangle aria-hidden />}>
-          <b className="fw-print-note-b">{t(`start.first.${model.firstPiece.step}`, { piece: `${model.firstPiece.label} · ${model.firstPiece.size}` })}</b>
+          <b className="fw-print-note-b">{t(`start.first.${model.firstPiece.step}`, { piece: `${model.firstPiece.label} · ${sized(model.firstPiece.size)}` })}</b>
           {model.firstPiece.step !== 'YES' ? <span className="fw-print-why">{model.firstPiece.note ? `“${model.firstPiece.note}”` : t('start.first.why')}</span> : null}
         </Note>
       ) : null}

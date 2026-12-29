@@ -74,6 +74,11 @@
   white-space: nowrap;
 }
 
+/* Beside the numbers of the fit the name of a point says itself in two lines on a phone. */
+.fw-smp-grid .fw-smp-cell > * {
+  white-space: normal;
+}
+
 .fw-smp-code,
 .fw-smp-num {
   font-variant-numeric: tabular-nums;

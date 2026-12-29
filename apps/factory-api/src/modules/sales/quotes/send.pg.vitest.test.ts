@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { withLoginWithoutPrices } from '../../../testing/login-without-prices'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -533,6 +534,45 @@ describe('the office withdraws, sends a new link; the customer declines, asks fo
     } finally {
       h.clock.set(now)
     }
+  })
+})
+
+describe('an offer and who sees prices', () => {
+  it('its contact sees none: said by the check, refused at the press and for a new link; a copy too', async () => {
+    const quote = await newQuote({ customerRef: 'RFQ-NP' })
+    await withLoginWithoutPrices(h.database, { tenantId: tenant, partyId: P1, email: BUYER }, async () => {
+      const check = await as(owner, 'GET', `${quoteUrl(quote.id)}/send-check`)
+      expect(check.ready).toBe(false)
+      expect(check.checks.filter((entry: Json) => entry.code === 'READS_NO_PRICES')).toEqual([expect.objectContaining({ path: 'contactId', severity: 'BLOCKS' })])
+      const mails = h.ses.mails.length
+      expect((await owner.send('POST', `${quoteUrl(quote.id)}/send`, { version: quote.version }, { headers: { 'idempotency-key': key('np') } })).status).toBe(409)
+      expect(h.ses.mails).toHaveLength(mails)
+    })
+    const sent = await send(quote)
+    tokens.push(sent.token)
+    await withLoginWithoutPrices(h.database, { tenantId: tenant, partyId: P1, email: BUYER }, async () => {
+      const mails = h.ses.mails.length
+      const again = await owner.send('POST', `${quoteUrl(quote.id)}/send-link`, { version: sent.answer.quote.version }, { headers: { 'idempotency-key': key('np-link') } })
+      expect(again.status).toBe(409)
+      expect((again.body as Json).error.issues[0].path).toBe('refusal/NO_PRICES')
+      expect(h.ses.mails).toHaveLength(mails)
+      expect((await admin('SELECT "revokedAt" FROM "OneOffLink" WHERE id = $1', [sent.answer.sent.link.id]))[0]).toEqual({ revokedAt: null })
+    })
+  })
+})
+
+describe('the mail after a yes, and who sees prices', () => {
+  it('accepted by a link whose reader sees no prices now: no mail with the paper and the deposit, the audit says why', async () => {
+    const sent = await send(await newQuote({ customerRef: 'RFQ-NP-2' }))
+    tokens.push(sent.token)
+    const quote = sent.answer.quote
+    await withLoginWithoutPrices(h.database, { tenantId: tenant, partyId: P1, email: BUYER }, async () => {
+      const accepted = await link(sent.token, 'POST', '/link/quote/accept', { versionId: quote.current.id, typedName: 'Anna Finta', email: BUYER })
+      expect(accepted.status, JSON.stringify(accepted.body)).toBe(200)
+      // The mail of the yes follows the acceptance; asked again it stays as it was.
+      expect(await confirmAccept(callerFor(h.database, systemContext(tenant, newId())), { quoteId: quote.id, versionId: quote.current.id })).toEqual({ outboundId: null })
+    })
+    expect((await one(`SELECT after FROM "AuditLog" WHERE action = 'quotes.confirmAccept' AND "recordId" = $1`, [quote.id])).after).toMatchObject({ mailed: false, why: 'no address' })
   })
 })
 

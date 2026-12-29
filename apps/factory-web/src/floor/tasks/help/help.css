@@ -39,7 +39,7 @@
 }
 
 /* ── "What is wrong?": someone hurt first, then six pictures, two a row; the words are never broken inside ─────────────── */
-.fw-six-hurt.nds-floor-btn {
+.nds-floor-btn.nds-floor-btn.fw-six-hurt {
   justify-content: flex-start;
   height: auto;
   min-height: 5.5rem;
@@ -73,7 +73,7 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
   gap: var(--nds-density-gap);
 }
-.fw-six-tile.nds-floor-btn {
+.nds-floor-btn.nds-floor-btn.fw-six-tile {
   flex-direction: column;
   gap: var(--nds-space-8);
   width: 100%;

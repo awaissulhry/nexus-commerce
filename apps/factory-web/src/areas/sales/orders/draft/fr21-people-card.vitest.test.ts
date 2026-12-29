@@ -38,7 +38,7 @@ describe('FR-12 (R2 #1) — the request page\'s People card is the confirmed ord
 
   it('people.css: in a narrow card (≤ 520 px, the kit\'s container) the doors take the row under the head, the card\'s width, and wrap', () => {
     const css = read('../record/view/overview/people.css')
-    expect(css).toMatch(/@container fw-so-ov-card \(max-width: 520px\) \{\s*\.fw-so-people\.fw-ro-marked > \.fw-ro-head > \.fw-flow-peopledoors \{\s*order: 1;\s*flex: 1 1 100%;\s*min-width: 0;\s*max-width: 100%;\s*flex-wrap: wrap;/)
+    expect(css).toMatch(/@container fw-so-ov-card \(max-width: 520px\) \{\s*\.fw-so-people\.fw-ro-marked > \.fw-ro-head > \.fw-flow-peopledoors \{\s*order: 2;[^}]*?\s*flex: 1 1 100%;\s*min-width: 0;\s*max-width: 100%;\s*flex-wrap: wrap;/)
     // the confirmed order's card keeps its hook: one rule for both pages
     expect(read('../record/view/overview/PeopleCard.tsx')).toContain('className="fw-so-people"')
   })

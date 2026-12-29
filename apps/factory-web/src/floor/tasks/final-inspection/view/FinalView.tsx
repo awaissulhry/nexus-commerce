@@ -27,6 +27,7 @@ import type { Sheet } from '../plan/api'
 import { isScanRefusal, signHeld } from '../plan/model'
 import { BenchBody, BenchHead, BenchSummary, ChooseBody, measureSave, PlanOpenBody, SectionStrip, type BenchAction, type BenchModel, type ChoiceModel, type PlanOpenModel } from '../plan/view/PlanBench'
 import '../final.css'
+import { scrollWay } from '../../../../lib/less-motion/scroll-way'
 
 /**
  * SCR-097 — final inspection and release at the inspection bench (design floor.final; QHS-050, QHS-051, QHS-058, PLT-097;
@@ -486,7 +487,7 @@ export function FinalView({ model, onAction, onFrame, camera }: FinalViewProps) 
         // Nothing can be released while each size has something open: the button says so, and shows the first of them.
         const waits = releaseWaitsOf(order)
         const release = { label: t('gate.toRelease'), icon: <PackageCheck />, onPress: () => send({ type: 'start' }), heldReason: model.online ? null : order.holds.length > 0 ? t('hold.releaseWaits') : null }
-        const show = waits && { label: t('gate.showOpen', { count: waits.open }), icon: <CircleAlert />, onPress: () => document.getElementById(`fw-final-open-${waits.cellId}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }) }
+        const show = waits && { label: t('gate.showOpen', { count: waits.open }), icon: <CircleAlert />, onPress: () => document.getElementById(`fw-final-open-${waits.cellId}`)?.scrollIntoView({ block: 'center', behavior: scrollWay() }) }
         bar = actions([back, holdAction, show ?? release])
       }
       break

@@ -29,6 +29,7 @@ import '../../../stock/depth/depth.css'
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
 import { pageDayOf } from '../../../../../lib/i18n/clock'
+import { ActLine } from '../../../../../lib/undo/ActLine'
 
 export interface LocationRecordModel {
   prefix: string
@@ -271,9 +272,10 @@ function LoadedRecord({ model, actions, printActions, site, location, dialog, se
         </Banner>
       )}
       {model.notice && (
-        <Banner
+        <ActLine
           tone={model.notice.tone}
           title={model.notice.key.startsWith('wd.') ? w(model.notice.key, model.notice.params) : t(model.notice.key, model.notice.params)}
+          onSaid={actions?.onDismissNotice}
           action={
             actions?.onDismissNotice ? (
               <Button size="sm" variant="quiet" onClick={actions.onDismissNotice}>

@@ -44,6 +44,7 @@ import {
 import { ReportProblemView } from './view/ReportProblemView'
 // B-W2b-346 (SAL-298, RX2:01): a remake takes one item; its photos go as the front and the back.
 import { pickRemakeItem, remakePhotoName } from './types/remake/model'
+import { scrollWay } from '../../lib/less-motion/scroll-way'
 
 const START: ClaimViewModel = {
   link: 'valid',
@@ -78,7 +79,7 @@ function focusSoon(id: string) {
     if (!element) return
     const target = element.matches('input, textarea, select, button, [tabindex]') ? element : (element.querySelector<HTMLElement>('input, textarea, select, button') ?? element)
     target.focus()
-    target.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+    target.scrollIntoView?.({ block: 'center', behavior: scrollWay() })
   })
 }
 

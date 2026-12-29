@@ -6,6 +6,7 @@ import { STAGE_WORDS, type Frequency, type PlanStage } from '../../quality/plans
 import { frequencyText, RECORD_KIND_WORDS, recordKindOf, type RecordKind } from '../../quality/triggers/rules'
 import { Dec, type Decimal } from '../../tax/decimal'
 import { decimalText } from '../units/units'
+import { sizeShown } from '../sizes/shown'
 
 /**
  * A routing in depth (B-W2b-225; features PRD-118, PRD-119, PRD-124, PRD-128; design products.operations › Machine &
@@ -167,7 +168,7 @@ export function planVariants(input: StepVariants, style: { readonly sizes: reado
   once(input.sizes, 'sizes', 'Size')
   once(input.colourwayIds, 'colourwayIds', 'Colourway')
   input.sizes.forEach((size, index) => {
-    if (!style.sizes.includes(size)) issues.push({ path: `sizes/${index}`, message: `Size ${size} is not in the style's range (${style.sizes.join(', ')}).` })
+    if (!style.sizes.includes(size)) issues.push({ path: `sizes/${index}`, message: `Size ${sizeShown(size)} is not in the style's range (${sizeShown(style.sizes.join(', '))}).` })
   })
   input.colourwayIds.forEach((colourwayId, index) => {
     if (!style.colourwayIds.includes(colourwayId)) issues.push({ path: `colourwayIds/${index}`, message: 'Not a colourway of this style.' })
@@ -226,10 +227,10 @@ export function stepsForCells<Step extends { readonly id: string }>(steps: reado
 /** "Only for sizes 54, 56 · colourway BLK · option PERF: FRONT" in both languages; null for every cell. */
 export function variantWords(variants: StepVariants, colourwayCode: (id: string) => string, optionLabel?: (id: string) => string): Words | null {
   if (!isLimited(variants)) return null
-  const sizes = variants.sizes.join(', ')
+  const sizes = (language: 'it' | 'en') => sizeShown(variants.sizes.join(', '), language)
   const colourways = variants.colourwayIds.map(colourwayCode).join(', ')
-  const it = [variants.sizes.length > 0 ? `${variants.sizes.length === 1 ? 'taglia' : 'taglie'} ${sizes}` : null, variants.colourwayIds.length > 0 ? `${variants.colourwayIds.length === 1 ? 'variante' : 'varianti'} ${colourways}` : null, variants.optionValueIds.length > 0 ? (optionLabel ? `${variants.optionValueIds.length === 1 ? 'opzione' : 'opzioni'} ${variants.optionValueIds.map(optionLabel).join(', ')}` : `${variants.optionValueIds.length} ${variants.optionValueIds.length === 1 ? 'opzione' : 'opzioni'}`) : null].filter((part): part is string => part !== null)
-  const en = [variants.sizes.length > 0 ? `${variants.sizes.length === 1 ? 'size' : 'sizes'} ${sizes}` : null, variants.colourwayIds.length > 0 ? `${variants.colourwayIds.length === 1 ? 'colourway' : 'colourways'} ${colourways}` : null, variants.optionValueIds.length > 0 ? (optionLabel ? `${variants.optionValueIds.length === 1 ? 'option' : 'options'} ${variants.optionValueIds.map(optionLabel).join(', ')}` : `${variants.optionValueIds.length} ${variants.optionValueIds.length === 1 ? 'option' : 'options'}`) : null].filter((part): part is string => part !== null)
+  const it = [variants.sizes.length > 0 ? `${variants.sizes.length === 1 ? 'taglia' : 'taglie'} ${sizes('it')}` : null, variants.colourwayIds.length > 0 ? `${variants.colourwayIds.length === 1 ? 'variante' : 'varianti'} ${colourways}` : null, variants.optionValueIds.length > 0 ? (optionLabel ? `${variants.optionValueIds.length === 1 ? 'opzione' : 'opzioni'} ${variants.optionValueIds.map(optionLabel).join(', ')}` : `${variants.optionValueIds.length} ${variants.optionValueIds.length === 1 ? 'opzione' : 'opzioni'}`) : null].filter((part): part is string => part !== null)
+  const en = [variants.sizes.length > 0 ? `${variants.sizes.length === 1 ? 'size' : 'sizes'} ${sizes('en')}` : null, variants.colourwayIds.length > 0 ? `${variants.colourwayIds.length === 1 ? 'colourway' : 'colourways'} ${colourways}` : null, variants.optionValueIds.length > 0 ? (optionLabel ? `${variants.optionValueIds.length === 1 ? 'option' : 'options'} ${variants.optionValueIds.map(optionLabel).join(', ')}` : `${variants.optionValueIds.length} ${variants.optionValueIds.length === 1 ? 'option' : 'options'}`) : null].filter((part): part is string => part !== null)
   return w(`Solo per ${it.join(' · ')}`, `Only for ${en.join(' · ')}`)
 }
 

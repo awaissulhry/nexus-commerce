@@ -1,0 +1,73 @@
+/* Another page is on its way (going.ts): a line at the top edge that moves, and what was pressed stands back. It lies on nothing that can be pressed. */
+.fw-going {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: var(--nds-z-toast);
+  height: 3px;
+  overflow: visible;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.fw-going[data-on] {
+  visibility: visible;
+}
+
+.fw-going[data-on]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  /* Light under it: the head of the office is dark. */
+  background: linear-gradient(90deg, transparent, var(--nds-primary) 30%, var(--nds-primary) 70%, transparent) 0 0 / 40% 100% no-repeat var(--nds-primary-soft);
+  animation: fw-going-moves 900ms linear infinite;
+}
+
+@keyframes fw-going-moves {
+  from {
+    background-position: -60% 0;
+  }
+  to {
+    background-position: 160% 0;
+  }
+}
+
+.fw-going-in,
+.fw-going-in > [data-for] {
+  display: none;
+}
+
+html:lang(en) .fw-going-in[lang='en'],
+html:lang(it) .fw-going-in[lang='it'] {
+  display: contents;
+}
+
+.fw-going[data-words='opening'] .fw-going-in > [data-for='opening'],
+.fw-going[data-words='offline'] .fw-going-in > [data-for='offline'] {
+  /* Below, over what stands at the foot (the main bar, the page's own act, the words' line): never over a page's head, its search or its menu. */
+  position: fixed;
+  bottom: calc(max(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + env(safe-area-inset-bottom), var(--fw-words-foot, 0px)) + var(--nds-space-16));
+  left: 50%;
+  display: block;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--nds-space-16));
+  padding: var(--nds-space-4) var(--nds-space-12);
+  transform: translateX(-50%);
+  border: 1px solid var(--nds-border-strong);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  box-shadow: var(--nds-shadow-pop);
+  font-size: var(--nds-font-size-sm);
+}
+
+[data-fw-going] {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fw-going[data-on]::before {
+    background: var(--nds-primary);
+    animation: none;
+  }
+}

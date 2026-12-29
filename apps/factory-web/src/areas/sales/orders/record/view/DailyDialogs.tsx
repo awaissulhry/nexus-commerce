@@ -40,6 +40,7 @@ import { ExtraPieces } from '../../../../home/approvals/requests/view/ExtraPiece
 // owr-s2-a40a44 (BLOCKS A44; the override kit): only its draft work orders stop the cancel → it goes on; the server's warning opens the ONE window.
 import { cancelDraftsOnly, cancelGoesOn } from '../../daily-model'
 import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow'
+import { sized } from '../../../../../lib/size'
 import '../../orders.css'
 
 /**
@@ -157,7 +158,7 @@ export function CloseLinesDialog({ order, model, actions }: { order: Order; mode
               label={
                 <span className="fw-so-stack-tight">
                   <span>{t('closeLines.line', { line: entry.line.seq, style: names.style, colour: names.colour, count: entry.left })}</span>
-                  <span className="fw-so-hint">{entry.sizes.map((size) => `${size.size}: ${size.left}`).join(' · ')}</span>
+                  <span className="fw-so-hint">{entry.sizes.map((size) => `${sized(size.size)}: ${size.left}`).join(' · ')}</span>
                 </span>
               }
             />
@@ -407,8 +408,8 @@ export function CompareDialog({ order, amendmentId, model, actions }: { order: O
   const columns = [t('changes.col.line'), t('changes.col.change'), t('changes.col.before'), t('changes.col.after'), ...(withMoney ? [t('changes.col.price'), t('changes.col.net')] : [])]
   const table = rows.map((row) => {
     const name = changeLabel(row, order, model.changeStyles)
-    const before = row.sizes.filter((size) => size.before > 0).map((size) => `${size.size}: ${size.before}`).join(' · ')
-    const after = row.sizes.filter((size) => size.after > 0).map((size) => `${size.size}: ${size.after}`).join(' · ')
+    const before = row.sizes.filter((size) => size.before > 0).map((size) => `${sized(size.size)}: ${size.before}`).join(' · ')
+    const after = row.sizes.filter((size) => size.after > 0).map((size) => `${sized(size.size)}: ${size.after}`).join(' · ')
     return {
       id: row.lineId,
       cells: [

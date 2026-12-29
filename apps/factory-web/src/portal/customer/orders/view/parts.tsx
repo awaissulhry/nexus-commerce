@@ -5,6 +5,7 @@ import { AlertCircle, Lock } from 'lucide-react'
 import { EmptyState, SummaryTable } from '@nexus/ui/components'
 import { Button, Skeleton } from '@nexus/ui/primitives'
 import { useOrderWords } from '../words'
+import { sized } from '../../../../lib/size'
 import '../orders.css'
 
 /**
@@ -84,7 +85,7 @@ export function SizeRunTable({ label, run }: { label: string; run: SizeRun }) {
     <SummaryTable
       label={label}
       columns={[t('sizes.size'), ...run.heads]}
-      rows={run.rows.map((row) => ({ id: row.size, cells: [row.size, ...row.cells] }))}
+      rows={run.rows.map((row) => ({ id: row.size, cells: [sized(row.size), ...row.cells] }))}
       align={[undefined, ...run.heads.map(() => 'right' as const)]}
       stackOnPhone
     />

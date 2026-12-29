@@ -2,6 +2,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { pointOrder } from '@nexus/factory-domain/product/measures/rules'
 import type { CommandTools } from '../../../core/command'
 import { readLiveSpec, readValues } from './store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * A revision's measurement spec and protector placement travel with it (B-W2b-210's note; PRD-063, PRD-074): a frozen
@@ -31,7 +32,7 @@ export async function copyMeasuresInCommand(tools: CommandTools, from: { readonl
   let spec: MeasuresCopy['spec'] = null
   let specLeftOut: string | null = null
   const source = await readLiveSpec(tx, from.revisionId)
-  if (source && !range.includes(source.baseSize)) specLeftOut = `The measurement spec's base size ${source.baseSize} left the style's range: it was not copied.`
+  if (source && !range.includes(source.baseSize)) specLeftOut = `The measurement spec's base size ${sizeShown(source.baseSize)} left the style's range: it was not copied.`
   else if (source) {
     const rule = source.gradeRuleId ? await tx.gradeRule.findUnique({ where: { id: source.gradeRuleId }, select: { sizeScaleId: true, status: true } }) : null
     const ruleKept = rule !== null && rule.status === 'ACTIVE' && rule.sizeScaleId === scaleId

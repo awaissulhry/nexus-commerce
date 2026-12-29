@@ -53,7 +53,7 @@ export function CreditSection({ model, sayIn, unit, menu, onRetry, onChangeLimit
       <p>{say(word('cm.keys'))}</p>
     </>
   )
-  const buttons = model.change && onChangeLimit ? [<Button key="limit" size="sm" onClick={onChangeLimit}>{say(word(model.change === 'set' ? 'cm.credit.set' : 'tab.changeLimit'))}</Button>] : []
+  const buttons = model.change && onChangeLimit ? [<Button key="limit" size="sm" heldReason={model.changeHeld ? say(model.changeHeld) : null} onClick={onChangeLimit}>{say(word(model.change === 'set' ? 'cm.credit.set' : 'tab.changeLimit'))}</Button>] : []
   const head = { id: kitId('credit'), ...markOf('credit'), title, info, buttons, more: <LineMenuButton label={say(word('cm.credit.more'))} items={items} /> }
   if (model.reading)
     return (

@@ -7,6 +7,8 @@ import { Modal } from '../../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../../lib/i18n/provider'
 import { LinkOnce } from '../../../../../../lib/link-once/LinkOnce' // gh-s1-mail-links
+import type { NoPrices, NoPricesPerson, Reader } from '../../../../../../lib/no-prices/model'
+import { NoPricesStop } from '../../../../../../lib/no-prices/NoPrices'
 import type { Words } from '../../lines-depth/model'
 import { useDepthWords } from '../../lines-depth/words'
 
@@ -22,11 +24,15 @@ export interface DepositPayLinkModel {
   /** gh-s1-mail-links: `linkOnce` = no mail went (no sending address): the page's link, once, with Copy. */
   sent: { to: string; expiresAt: string; delivery: 'sent' | 'failed' | 'retry' | 'settled' | 'replayed' | null; linkOnce?: string | null } | null
   problem: Words | null
+  /** The person it goes to sees no prices: who else can have it. */
+  noPrices?: { readonly person: NoPricesPerson; readonly answer: NoPrices; readonly others: readonly Reader[] } | null
 }
 
 export interface DepositPayLinkActions {
   onConfirm?: (open: boolean) => void
   onSend?: () => void
+  /** Another person of the customer gets it. */
+  onTo?: (contactId: string) => void
 }
 
 /**
@@ -65,13 +71,16 @@ export function DepositPayLink({ model, actions }: { model: DepositPayLinkModel;
           footer={
             <>
               <Button onClick={() => actions?.onConfirm?.(false)}>{t('pay.keep')}</Button>
-              <Button variant="primary" heldReason={held} onClick={() => actions?.onSend?.()}>
+              <Button variant="primary" heldReason={held ?? (model.noPrices ? t('pay.held.noPrices') : null)} onClick={() => actions?.onSend?.()}>
                 {t('pay.sendGo')}
               </Button>
             </>
           }
         >
-          <p className="fw-quo-hint">{model.to ? t('pay.confirmBody', { to: model.to }) : t('pay.confirmBodyNoContact')}</p>
+          <div className="fw-qd-pay">
+            <p className="fw-quo-hint">{model.to ? t('pay.confirmBody', { to: model.to }) : t('pay.confirmBodyNoContact')}</p>
+            {model.noPrices && <NoPricesStop person={model.noPrices.person} noPrices={model.noPrices.answer} others={model.noPrices.others} onPick={actions?.onTo} />}
+          </div>
         </Modal>
       )}
     </div>

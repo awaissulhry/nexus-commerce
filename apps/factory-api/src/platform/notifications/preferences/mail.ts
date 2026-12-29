@@ -1,6 +1,6 @@
 import { newId } from '@nexus/factory-domain/core/ids'
-import { escapeHtml, footerOf, privacyNoticeUrl } from '@nexus/factory-domain/email/footer'
-import { mailLink } from '@nexus/factory-domain/email/page'
+import { footerOf, privacyNoticeUrl } from '@nexus/factory-domain/email/footer'
+import { mailLink, mailPage, mailSmall, mailText } from '@nexus/factory-domain/email/page'
 import { fromLine, messageIdFor } from '@nexus/factory-domain/email/headers'
 import { buildMime } from '@nexus/factory-domain/email/mime'
 import { identityReady, normalizeAddress } from '@nexus/factory-domain/email/rules'
@@ -26,8 +26,8 @@ export const INSTANT_TEMPLATE_KEY = 'notifications.instant'
 const IDENTITY = { id: true, companyId: true, domain: true, fromAddress: true, displayName: true, displayNamePolicy: true, status: true, verificationStatus: true, dkimStatus: true } as const
 
 const WORDS = {
-  en: { hello: (name: string) => `Hello ${name},`, open: 'Open it in the factory:', why: 'You get this mail as it happens because of your notification choices (Home › Notifications › Preferences).' },
-  it: { hello: (name: string) => `Ciao ${name},`, open: 'Aprila nella fabbrica:', why: 'Ricevi questa e-mail subito per le tue scelte sulle notifiche (Home › Notifiche › Preferenze).' },
+  en: { hello: (name: string) => `Hello ${name},`, open: 'Open in the factory', why: 'You get this mail as it happens because of your notification choices (Home › Notifications › Preferences).' },
+  it: { hello: (name: string) => `Ciao ${name},`, open: 'Apri nella fabbrica', why: 'Ricevi questa e-mail subito per le tue scelte sulle notifiche (Home › Notifiche › Preferenze).' },
 } as const
 
 /** The mail of the news nobody can switch off (factory-domain preferences isAlwaysTold): the accounts the factory is paid to. */
@@ -77,9 +77,10 @@ export async function sendInstantMail(caller: CommandCaller, runtime: EmailRunti
   const always = mail.always ? { ...ALWAYS_WORDS[mail.person.locale][mail.always], why: ALWAYS_WORDS[mail.person.locale].why } : null
   const templateKey = always ? ALWAYS_TEMPLATE_KEY : INSTANT_TEMPLATE_KEY
   const why = always?.why ?? words.why
-  const text = [words.hello(mail.person.displayName), '', mail.sentence, '', ...quote, `${always ? `${always.open}:` : words.open} ${mail.link}`, '', why, '', footer.text].join('\n')
-  const way = always ? mailLink(mail.link, always.open) : `<p>${escapeHtml(words.open)} <a href="${escapeHtml(mail.link)}">${escapeHtml(mail.link)}</a></p>`
-  const html = `<p>${escapeHtml(words.hello(mail.person.displayName))}</p><p>${escapeHtml(mail.sentence)}</p>${mail.quote ? `<blockquote>${escapeHtml(mail.quote)}</blockquote>` : ''}${way}<p>${escapeHtml(why)}</p>${footer.html}`
+  const text = [words.hello(mail.person.displayName), '', mail.sentence, '', ...quote, `${always?.open ?? words.open}: ${mail.link}`, '', why, '', footer.text].join('\n')
+  const html = mailPage(
+    mailText(words.hello(mail.person.displayName)) + mailText(mail.sentence) + (mail.quote ? mailText(`“${mail.quote}”`) : '') + mailLink(mail.link, always?.open ?? words.open) + mailSmall(why) + footer.html,
+  )
   const from = fromLine(identity, null)
   const outboundId = newId()
   const emailMessageId = messageIdFor(outboundId, identity.domain)

@@ -31,6 +31,7 @@ import { handOverTimeProblem, type HandOverAt } from '../hand-over'
 import { ORDER_WARNING_WORD_KEYS } from '@nexus/factory-domain/sales/warnings/kinds'
 import { TRANSFER_REASON } from '../../api'
 import { handOverGoKey } from '../doors'
+import { sized } from '../../../../../lib/size'
 
 /**
  * A shipment's dialogs (design sh-issue-ddt, sh-buy, sh-handover, sh-annul; W1): Issue DDT (what the office says on it,
@@ -423,7 +424,7 @@ function CellSteppers({ cells, quantities, problems, onChange }: { cells: readon
   return (
     <div className="fw-sh-size-grid">
       {cells.map((cell) => (
-        <Field key={cell.workOrderSizeId} label={`${cell.styleCode} · ${cell.colourwayName} · ${cell.size}`} hint={t('new.cap', { count: cell.shippable, batch: cell.batchNumber ?? cell.workOrderNumber })} error={problems.find((entry) => entry.cellId === cell.workOrderSizeId) ? t('new.problem.range', { max: cell.shippable }) : undefined}>
+        <Field key={cell.workOrderSizeId} label={`${cell.styleCode} · ${cell.colourwayName} · ${sized(cell.size)}`} hint={t('new.cap', { count: cell.shippable, batch: cell.batchNumber ?? cell.workOrderNumber })} error={problems.find((entry) => entry.cellId === cell.workOrderSizeId) ? t('new.problem.range', { max: cell.shippable }) : undefined}>
           <NumberStepper emptied="zero" size="sm" min={0} max={cell.shippable} value={quantities[cell.workOrderSizeId] ?? 0} onChange={(next) => onChange(cell.workOrderSizeId, next)} decrementLabel={t('new.minus', { size: cell.size })} incrementLabel={t('new.plus', { size: cell.size })} />
         </Field>
       ))}

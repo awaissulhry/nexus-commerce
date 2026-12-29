@@ -14,6 +14,7 @@ import { VersionDialogs } from './VersionDialogs'
 // B-W2b-GB02 (G054): the lines typed on the version (a commission); the draft reads the style's size mix again.
 import { TypedLines } from '../../typed/view/TypedLines'
 import { refreshHeld } from '../../sizemix/model'
+import { sized } from '../../../../../../lib/size'
 
 /**
  * SCR-500 — Style › Cost › Cost sheet versions and approval (design products.styles style.cost.versions; FIN-014, FIN-015,
@@ -275,7 +276,7 @@ function RecordParts({ record, money, refresh }: { record: VersionRecord; money:
             label={t('verView.mixTitle')}
             columns={[t('verView.col.size'), t('verView.col.share')]}
             align={[undefined, 'right']}
-            rows={record.weights.shares.map((share) => ({ id: share.size, cells: [share.size === sheet.baseSize ? t('steps.baseSizeOption', { size: share.size }) : share.size, `${decimalText(share.sharePct, locale, 2)} %`] }))}
+            rows={record.weights.shares.map((share) => ({ id: share.size, cells: [share.size === sheet.baseSize ? t('steps.baseSizeOption', { size: share.size }) : sized(share.size), `${decimalText(share.sharePct, locale, 2)} %`] }))}
           />
         )}
         <p className="fw-st-hint">{t(weightSourceKey(record.weights))}</p>

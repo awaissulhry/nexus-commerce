@@ -1,0 +1,7 @@
+{
+  "choose": "Scegli un’altra persona:",
+  "let": "Fai vedere i prezzi a {name}…",
+  "nobodyElse": "Nessun altro di questo cliente lo riceve per e-mail. Aggiungi una persona dal cliente.",
+  "option": "{name} · non vede i prezzi",
+  "stop": "L’accesso di {name} non mostra i prezzi: questo documento ha i prezzi."
+}

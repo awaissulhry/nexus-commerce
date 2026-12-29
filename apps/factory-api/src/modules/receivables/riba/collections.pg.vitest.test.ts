@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { withLoginWithoutPrices } from '../../../testing/login-without-prices'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
@@ -325,10 +326,14 @@ describe('payment received notices (FIN-128)', () => {
     const current = (await asOwner('GET', '/receivables/collections/settings')).body
     const on = await asOwner('PUT', '/receivables/collections/settings', { companyId: null, paymentNoticeToCustomerOn: true, version: current.version })
     expect(on.status, JSON.stringify(on.body)).toBe(200)
+    // It names the sum: nobody who sees no prices hears it by mail.
+    await withLoginWithoutPrices(h.database, { tenantId: ids.tenant, partyId: ids.P9, email: 'accounts.t402@example.com' }, async () => {
+      expect(await sendPaymentNotice(system, ribaPayment!.id)).toEqual({ outboundId: null, held: 'NO_CONTACT' })
+    })
     const sent = await sendPaymentNotice(system, ribaPayment!.id, `payment-notice:${ribaPayment!.id}`)
     expect(sent.held).toBeNull()
     const [mail] = await admin<{ to: string[]; subject: string; recordType: string }>(`SELECT "to", subject, "recordType" FROM "EmailOutbound" WHERE id = $1`, [sent.outboundId])
-    expect(mail).toMatchObject({ to: ['accounts.t402@example.com'], recordType: 'Party', subject: expect.stringMatching(/^Pagamento ricevuto - /) })
+    expect(mail).toMatchObject({ to: ['accounts.t402@example.com'], recordType: 'Party', subject: 'Abbiamo ricevuto il vostro pagamento' })
     expect((await outbox('payment.receipt_sent')).map((event) => event.payload)).toEqual([{ paymentId: ribaPayment!.id, partyId: ids.P9, outboundId: sent.outboundId }])
     // A repeat of the handler's key sends nothing twice.
     expect((await sendPaymentNotice(system, ribaPayment!.id, `payment-notice:${ribaPayment!.id}`)).outboundId).toBe(sent.outboundId)

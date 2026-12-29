@@ -10,6 +10,7 @@ import { officeOf, readTemplate, todayOf } from '../labels/store'
 import { companyReach } from '../register-of-rules/common'
 import { MARKET_SELECT, RULE_STYLE_SELECT, type RuleWorkOrder } from './facts'
 import { evaluateLabel } from './gate'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * A label's marking checks per market, read side (B-W2b-253; design compliance.labels › lb-checks, lb-rule; the screens are
@@ -74,7 +75,7 @@ export async function templateChecks(request: FastifyRequest, templateId: string
       const revisions = await db.styleRevision.findMany({ where: { styleId: style.id }, select: { id: true, status: true, labelTemplateId: true }, orderBy: { revision: 'desc' } })
       revisionId = (revisions.find((entry) => entry.labelTemplateId === template.id) ?? revisions.find((entry) => entry.status === 'RELEASED') ?? revisions[0])?.id ?? null
     }
-    if (query.size !== undefined && !style.sizes.includes(query.size)) throw invalid('querystring/size', `Size ${query.size} is not in the size range of style ${style.code} (${style.sizes.join(', ') || 'none'}).`)
+    if (query.size !== undefined && !style.sizes.includes(query.size)) throw invalid('querystring/size', `Size ${sizeShown(query.size)} is not in the size range of style ${style.code} (${sizeShown(style.sizes.join(', ')) || 'none'}).`)
     if (query.colourwayId !== undefined) {
       const colourway = isUuid(query.colourwayId) ? await db.colourway.findFirst({ where: { id: query.colourwayId, styleId: style.id }, select: { id: true } }) : null
       if (!colourway) throw invalid('querystring/colourwayId', `Not a colourway of style ${style.code}.`)

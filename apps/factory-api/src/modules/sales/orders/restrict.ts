@@ -16,7 +16,7 @@ import type { OrderView } from './views'
  * row locked at the version the caller read, `floorRestricted` with when and by whom (the last change; the order read says
  * `restricted: { by, at }` while it stands), one audit row `orders.restrict` and `sales_order.floor_restricted`. The floor lock that
  * reads it is S3's and S5's. The partner never reads the columns (the base's hiddenColumns). Asked as it already is: nothing is
- * written, the order is answered as it is.
+ * written, the order is answered as it is, with `changed: false`: somebody else had done it, so it is not this press that may be undone.
  */
 
 export const RESTRICT_ENDED_WORDS = Object.freeze({
@@ -27,15 +27,15 @@ export const RESTRICT_ENDED_WORDS = Object.freeze({
 export const restrictOrderContract = defineContract({
   params: input({ orderId: id() }),
   body: input({ version: z.number().int().min(1), restricted: z.boolean() }),
-  response: { 200: output({ order: orderView }) },
+  response: { 200: output({ order: orderView, changed: z.boolean() }) },
 })
 
 /** POST /sales/orders/:orderId/restrict (see the file's head). */
-export async function restrictOrder(caller: CommandCaller, orderId: string, body: { readonly version: number; readonly restricted: boolean }, idempotencyKey?: string): Promise<{ order: OrderView }> {
+export async function restrictOrder(caller: CommandCaller, orderId: string, body: { readonly version: number; readonly restricted: boolean }, idempotencyKey?: string): Promise<{ order: OrderView; changed: boolean }> {
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId, ORDERS_MANAGE)
   const now = await caller.withClient((client) => client.salesOrder.findUnique({ where: { id: order.id }, select: { floorRestricted: true } }))
-  if (now?.floorRestricted === body.restricted) return { order: await recordAfter(caller, order.id) }
+  if (now?.floorRestricted === body.restricted) return { order: await recordAfter(caller, order.id), changed: false }
   await command(caller, { name: 'orders.restrict', idempotencyKey, input: { orderId: order.id, ...body } }, async (tools) => {
     const locked = await lockOrder(tools.tx, order.id, body.version)
     if (locked.status === 'CLOSED' || locked.status === 'CANCELLED') throw new InvalidStateError(RESTRICT_ENDED_WORDS.en)
@@ -49,5 +49,5 @@ export async function restrictOrder(caller: CommandCaller, orderId: string, body
     tools.emit({ type: 'sales_order.floor_restricted', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, restricted: body.restricted, partyId: order.partyId } })
     return { orderId: order.id, restricted: body.restricted }
   })
-  return { order: await recordAfter(caller, order.id) }
+  return { order: await recordAfter(caller, order.id), changed: true }
 }

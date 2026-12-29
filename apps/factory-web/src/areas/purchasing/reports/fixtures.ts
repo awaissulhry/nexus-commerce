@@ -192,7 +192,7 @@ const PREVIEW: ChasePreview = {
   version: 3,
   allowed: true,
   why: null,
-  lines: [{ lineId: LATE_ROWS[0]!.lineId, seq: 10, label: 'Line 10 · DEMO-LEA-NAPPA Pelle nappa demo Nero', needDate: '2026-11-09', confirmedDate: '2026-11-09', expectedDate: '2026-11-09', daysLate: 3, confirmedLaterBy: 0, reasons: ['LATE'] }],
+  lines: [{ lineId: LATE_ROWS[0]!.lineId, seq: 10, label: 'DEMO-LEA-NAPPA Pelle nappa demo Nero', needDate: '2026-11-09', confirmedDate: '2026-11-09', expectedDate: '2026-11-09', daysLate: 3, confirmedLaterBy: 0, reasons: ['LATE'] }],
   recipient: { contactId: uid('3510', 1), name: 'Ufficio ordini Demo', email: 'ordini@example.com' },
   language: 'it',
   subject: 'Sollecito: ordine di acquisto DEMO-PO-0401',

@@ -1,4 +1,5 @@
 import { defineIndexer, idWhere } from '../indexer'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Size scales (modules/product/styles, scales.ts; product.styles.view as the scales list; opens in Products › Sizes): by
@@ -30,9 +31,9 @@ export default defineIndexer({
       partyId: null,
       number: row.code,
       title: row.name,
-      subtitle: row.sizes.length > 0 ? `${row.sizes[0]!.code}–${row.sizes[row.sizes.length - 1]!.code}` : null,
+      subtitle: row.sizes.length > 0 ? sizeShown(`${row.sizes[0]!.code}–${row.sizes[row.sizes.length - 1]!.code}`) : null,
       status: row.status,
-      words: row.sizes.flatMap((size) => [size.code, size.label]),
+      words: row.sizes.flatMap((size) => [size.code, sizeShown(size.code), size.label]),
     }))
   },
 })

@@ -234,7 +234,7 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
         message: href ? (
           <>
             {words}{' '}
-            <a href={href} target="_blank" rel="noopener noreferrer">
+            <a className="fw-undo-link" href={href} target="_blank" rel="noopener noreferrer">
               {t('done.openChat')}
             </a>
           </>

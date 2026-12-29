@@ -65,7 +65,7 @@ const WORDS = {
     inviteExpires: (when: string) => `L'invito vale fino al ${when}.`,
     accessUntil: (when: string) => `Il vostro accesso dura fino al ${when}.`,
     inviteIgnore: 'Se non conoscete chi vi ha invitato potete ignorare questa email.',
-    endingSubject: (portal: string) => `Il vostro accesso al portale ${portal} sta per finire`,
+    endingSubject: () => 'Il vostro accesso al portale sta per finire',
     ending: (portal: string, when: string) => `il vostro accesso al portale ${portal} finisce il ${when}.`,
     endingAsk: (contact: string) => `Se vi serve ancora, scrivete a ${contact}.`,
   },
@@ -80,7 +80,7 @@ const WORDS = {
     inviteExpires: (when: string) => `The invitation works until ${when}.`,
     accessUntil: (when: string) => `Your access lasts until ${when}.`,
     inviteIgnore: 'If you do not know who invited you, you can ignore this e-mail.',
-    endingSubject: (portal: string) => `Your access to the ${portal} portal ends soon`,
+    endingSubject: () => 'Your access to our portal ends soon',
     ending: (portal: string, when: string) => `your access to the ${portal} portal ends on ${when}.`,
     endingAsk: (contact: string) => `If you still need it, write to ${contact}.`,
   },
@@ -107,12 +107,12 @@ export function composePartnerMail(input: PartnerMailInput, context: PortalMailC
       words.inviteIgnore,
     ]
     const text = [hello, lines[0], lines[1], link, ...lines.slice(2), footer.text].join('\n\n')
-    const html = page(paragraph(hello) + paragraph(lines[0]!) + paragraph(lines[1]!) + mailLink(link, words.button) + lines.slice(2).map(paragraph).join('') + footer.html)
+    const html = page(paragraph(hello) + paragraph(lines[0]!) + paragraph(lines[1]!) + mailLink(link, words.button) + lines.slice(2).map((line) => paragraph(line)).join('') + footer.html)
     return { subject: words.inviteSubject(input.portalName), text, html }
   }
   const ending = words.ending(input.portalName, formatExpiry(input.accessUntil, context.locale, context.timeZone ?? clockOf(context.company)))
   const ask = words.endingAsk(input.contact)
   const text = [hello, ending, ask, footer.text].join('\n\n')
   const html = page(paragraph(hello) + paragraph(ending) + paragraph(ask) + footer.html)
-  return { subject: words.endingSubject(input.portalName), text, html }
+  return { subject: words.endingSubject(), text, html }
 }

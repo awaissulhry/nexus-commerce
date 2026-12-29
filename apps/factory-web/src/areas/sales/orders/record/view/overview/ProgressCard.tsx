@@ -33,6 +33,7 @@ import { useSearchParams } from 'next/navigation'
 import { tabHref } from '../../../../../_shared/record-frame/address'
 import { TabLink } from '../../../../../../lib/tab-link/TabLink'
 import { OverviewCard } from '../../../../../../lib/record-overview/Overview' // F-CO-K1: the card's frame is the shared overview kit's (after ./progress.css)
+import { sized } from '../../../../../../lib/size'
 
 /**
  * owr-ord-fin1: the older face — the real page (the flow's reads) draws the design's own card, FlowProgressCard.tsx (rec.js:103).
@@ -295,7 +296,7 @@ function LineSizes({ order, row, rows, label, sub, pills, moves, model, actions 
               columns={[t('overview.sizes.size'), w.t('parts.pieces.stages.SHIPPED'), t('overview.sizes.finish'), t('overview.sizes.extra')]}
               align={['left', 'right', 'right', 'right']}
               stackOnPhone
-              rows={sizes.sizes.map((size) => ({ id: size.size, cells: [size.size, String(size.shipped), size.finish ? formatDate(dayInstant(size.finish), { locale }) : t('overview.sizes.noForecast'), extraWords(size.size, size.madeExtra)] }))}
+              rows={sizes.sizes.map((size) => ({ id: size.size, cells: [sized(size.size), String(size.shipped), size.finish ? formatDate(dayInstant(size.finish), { locale }) : t('overview.sizes.noForecast'), extraWords(size.size, size.madeExtra)] }))}
             />
           </div>
         )}

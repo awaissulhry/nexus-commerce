@@ -17,6 +17,7 @@ import '../../../cutting.css'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../../../lib/i18n/rights'
 import { usePrintedWhen } from '../../../../../../lib/session/printed-when'
+import { sized } from '../../../../../../lib/size'
 
 /** SCR-238-sheet — the lay sheet and cut ticket on paper (design tab:ct-tab-sheet, "paper at the cutting table"). */
 export interface LaySheetModel {
@@ -187,7 +188,7 @@ function Lines({ record, lay }: { record: CutOrderRecord; lay: LayView | null })
         label={t('lines.title')}
         columns={[t('lines.col.workOrder'), t('lines.col.style'), t('lines.col.cell'), t('lines.col.ratio'), t('sheet.col.garments')]}
         align={['left', 'left', 'left', 'right', 'right']}
-        rows={record.lines.map((line) => ({ id: line.id, cells: [line.workOrder.number, line.style.code, `${line.colourway.code} ${line.size}`, line.ratio === null ? '—' : String(line.ratio), String(lineGarments(line, lay))] }))}
+        rows={record.lines.map((line) => ({ id: line.id, cells: [line.workOrder.number, line.style.code, `${line.colourway.code} ${sized(line.size)}`, line.ratio === null ? '—' : String(line.ratio), String(lineGarments(line, lay))] }))}
       />
     </section>
   )

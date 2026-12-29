@@ -5,6 +5,7 @@ import { GRADE_RULE_FILTERS, POM_FILTERS, TEMPLATE_FILTERS } from '@nexus/factor
 import { addressBar, termOfAddress, valuesIn } from '../../../../list-frame/filters/model'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
 import type { PomRow, PomView, RuleRow, RuleView, StepInput } from './api'
+import { sized } from '../../../../lib/size'
 
 /**
  * Sizes & measurements in depth, pure (B-W2b-240; design products.sizes "View switch", "Points of measure", "Grade rules",
@@ -299,7 +300,7 @@ export const stepEnds = (key: string): [string, string] | null => {
 /** "50 → 52" (a step column's header). */
 export const stepLabel = (key: string): string => {
   const ends = stepEnds(key)
-  return ends ? `${ends[0]} → ${ends[1]}` : key
+  return ends ? `${sized(ends[0])} → ${sized(ends[1])}` : key
 }
 
 /** The scale's fits in order: each fit's sizes in the scale's order (one chain, "", on a one-dimension scale). */

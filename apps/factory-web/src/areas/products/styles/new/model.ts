@@ -5,6 +5,7 @@ import { ApiError, issuePath } from '../../../../lib/api/errors'
 import type { Translate } from '../../../../lib/i18n/messages'
 import type { TypeChip } from '../list/list-model'
 import type { Ask, Design, FillBody, LikeBody, LikeProduct, Made, Offer } from './api'
+import { sized } from '../../../../lib/size'
 
 /** "A new product": what the window holds, what may be pressed, and what it sends. Pure. */
 
@@ -129,7 +130,7 @@ export interface PartRow {
 }
 
 export function partRows(product: LikeProduct, form: NewForm, t: Translate): PartRow[] {
-  const range = product.sizes.length === 0 ? null : product.sizes.length === 1 ? product.sizes[0]! : t('part.range', { from: product.sizes[0]!, to: product.sizes.at(-1)! })
+  const range = product.sizes.length === 0 ? null : product.sizes.length === 1 ? sized(product.sizes[0]!) : t('part.range', { from: sized(product.sizes[0]!), to: sized(product.sizes.at(-1)!) })
   const sizes = [range, product.madeToMeasure ? t('part.toMeasure') : null].filter(Boolean).join(' · ')
   const row = (key: PartRow['key'], has: boolean, words: string): PartRow => ({ key, has, ticked: has ? form.parts.has(key as NewProductPart) : null, words: has ? words : t('part.none') })
   const pictures = form.parts.has('PICTURES')

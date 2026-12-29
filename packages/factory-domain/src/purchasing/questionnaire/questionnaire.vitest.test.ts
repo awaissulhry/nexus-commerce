@@ -108,7 +108,7 @@ describe('the supplier questionnaire (B-W2b-172)', () => {
 
   it('the words of the mail and the task, in both languages', () => {
     const it2 = questionnaireMail('it', { companyName: 'Esempio Srl', expiresOn: '2026-12-09', note: null }, 'https://example.com/l#token=x')
-    expect(it2.subject).toBe('Questionario fornitore — Esempio Srl')
+    expect(it2.subject).toBe('Il vostro questionario fornitore')
     expect(it2.body).toContain('09/12/2026')
     expect(questionnaireMail('en', { companyName: 'Example', expiresOn: '2026-12-09', note: 'Thanks!' }, 'u').body).toContain('Thanks!')
     expect(reviewTaskWords('en', { party: 'SUP-01', revision: 2 }).title).toBe('Review the supplier questionnaire of SUP-01')

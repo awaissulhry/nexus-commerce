@@ -10,6 +10,7 @@ import { approveHeld, CS_NS, removeHeld, sendHeld, takeBackHeld, type Phrase } f
 import { newVersionDraft, newVersionProblems, reasonProblem, type NewVersionDraft, type VersionsActions, type VersionsModel } from '../screen'
 // B-W2b-GB02 (G054): type a line on a draft (a commission), remove a typed line.
 import { RemoveTypedDialog, TypedLineDialog } from '../../typed/view/TypedLines'
+import { sized } from '../../../../../../lib/size'
 
 /**
  * The dialogs of the Cost tab's versions (B-W2b-430): New version (from the components of the revision in view, or a copy of
@@ -94,7 +95,7 @@ function NewVersionDialog({ model, actions, from, basedOnId }: { model: Versions
               <Select value={draft.baseSize} onChange={(event) => set('baseSize', event.target.value)}>
                 {model.sizes.map((size) => (
                   <option key={size} value={size}>
-                    {size === model.baseSize ? t('steps.baseSizeOption', { size }) : size}
+                    {size === model.baseSize ? t('steps.baseSizeOption', { size }) : sized(size)}
                   </option>
                 ))}
               </Select>

@@ -58,6 +58,7 @@ import type { CustomerFilterState } from '../../_shared/customer/model'
 import { useCustomerCell } from '../../_shared/customer/view/CustomerFilter'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../lib/i18n/rights'
+import { sized } from '../../../../lib/size'
 
 export interface ScrapModel {
   readonly prefix: string
@@ -355,7 +356,7 @@ function ScrapList({
       data ? (
         <span className="fw-scrap-cell fw-scrap-grow">
           <span className="fw-scrap-wrap">{data.bundle?.code ?? '—'}</span>
-          <span className="fw-scrap-sub">{t('list.sizePart', { size: `${data.cell.colourwayCode} ${data.cell.size}`, part: data.part ?? t('list.whole') })}</span>
+          <span className="fw-scrap-sub">{t('list.sizePart', { size: `${data.cell.colourwayCode} ${sized(data.cell.size)}`, part: data.part ?? t('list.whole') })}</span>
         </span>
       ) : null
     const WorkOrderCell = ({ data }: ICellRendererParams<ScrapRow>) =>

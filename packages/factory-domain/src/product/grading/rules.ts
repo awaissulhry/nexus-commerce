@@ -2,6 +2,7 @@ import { Decimal } from 'decimal.js'
 import type { Issue } from '../../core/errors'
 import { fitsDecimal } from '../../core/money'
 import { measureText, pointOrder, sameMeasure, type SpecValue, type ValueSource } from '../measures/rules'
+import { sizeShown } from '../sizes/shown'
 
 /**
  * Grade rules and grading (B-W2b-224; PRD-049, PRD-051, PRD-052; design products.sizes "Grade rules", the Grade rule
@@ -68,8 +69,8 @@ export function fitProblems(dimensions: number, sizes: readonly { readonly code:
   if (dimensions !== 1 && dimensions !== 2) return [issue('dimensions', 'A size scale has one dimension (size) or two (size and fit).')]
   return sizes.flatMap((size, index) => {
     const path = `${at}/${index}/fitCode`
-    if (dimensions === 1) return size.fitCode === null ? [] : [issue(path, `${scaleCode} has one dimension: size ${size.code} names no fit. A scale of size and fit (52R, 52L) is made with two dimensions.`)]
-    if (size.fitCode === null) return [issue(path, `${scaleCode} has two dimensions (size and fit): name the fit of size ${size.code} ("R" regular, "L" long, "S" short).`)]
+    if (dimensions === 1) return size.fitCode === null ? [] : [issue(path, `${scaleCode} has one dimension: size ${sizeShown(size.code)} names no fit. A scale of size and fit (52R, 52L) is made with two dimensions.`)]
+    if (size.fitCode === null) return [issue(path, `${scaleCode} has two dimensions (size and fit): name the fit of size ${sizeShown(size.code)} ("R" regular, "L" long, "S" short).`)]
     return FIT_CODE.test(size.fitCode) ? [] : [issue(path, 'A fit is 1 to 10 capital letters or digits ("R", "L").')]
   })
 }
@@ -104,7 +105,7 @@ export function ruleProblems(fields: RuleFields, scaleSizes: readonly string[]):
   const problems: Issue[] = []
   if (!RULE_CODE.test(fields.code)) problems.push(issue('code', `Expected ${RULE_CODE_RULE}.`))
   if (fields.name === '' || fields.name.length > RULE_LIMITS.name || CONTROL.test(fields.name)) problems.push(issue('name', `A name of 1 to ${RULE_LIMITS.name} characters.`))
-  if (!scaleSizes.includes(fields.baseSize)) problems.push(issue('baseSize', `The base size is a size of the scale: ${scaleSizes.join(', ')}.`))
+  if (!scaleSizes.includes(fields.baseSize)) problems.push(issue('baseSize', `The base size is a size of the scale: ${sizeShown(scaleSizes.join(', '))}.`))
   if (!(GRADE_FORMATS as readonly string[]).includes(fields.format)) problems.push(issue('format', 'RELATIVE (from one size to the next) or ABSOLUTE (from the base size).'))
   return problems
 }
@@ -155,17 +156,17 @@ export function stepProblems(
     if ((step.fromSize === null) !== (step.toSize === null)) problems.push(issue(`${at}/toSize`, 'Give both sizes of a step, or neither (the standard increment of every step).'))
     for (const end of ['fromSize', 'toSize'] as const) {
       const size = step[end]
-      if (size !== null && !context.scaleSizes.includes(size)) problems.push(issue(`${at}/${end}`, `Not a size of the rule's scale: ${size} (${context.scaleSizes.join(', ')}).`))
+      if (size !== null && !context.scaleSizes.includes(size)) problems.push(issue(`${at}/${end}`, `Not a size of the rule's scale: ${sizeShown(size)} (${sizeShown(context.scaleSizes.join(', '))}).`))
     }
     if (step.fromSize !== null && step.fromSize === step.toSize) problems.push(issue(`${at}/toSize`, 'A step goes from one size to another.'))
     if (!incrementOk(step.increment)) problems.push(issue(`${at}/increment`, `The increment is ${INCREMENT_RULE}.`))
     if (context.format === 'ABSOLUTE' && step.fromSize !== null && step.fromSize !== context.baseSize) {
-      problems.push(issue(`${at}/fromSize`, `An absolute rule counts every increment from its base size ${context.baseSize}: the step of ${name} starts there.`))
+      problems.push(issue(`${at}/fromSize`, `An absolute rule counts every increment from its base size ${sizeShown(context.baseSize)}: the step of ${name} starts there.`))
     }
     const own = `${step.pointOfMeasureId}|${step.fromSize ?? ''}|${step.toSize ?? ''}`
     const back = `${step.pointOfMeasureId}|${step.toSize ?? ''}|${step.fromSize ?? ''}`
-    if (seen.has(own)) problems.push(issue(`${at}/pointOfMeasureId`, step.fromSize === null ? `${name} has one standard increment.` : `${name} from ${step.fromSize} to ${step.toSize} is given twice.`))
-    else if (step.fromSize !== null && seen.has(back)) problems.push(issue(`${at}/pointOfMeasureId`, `${name} between ${step.fromSize} and ${step.toSize} is given both ways: give the step once (the other way takes the increment off).`))
+    if (seen.has(own)) problems.push(issue(`${at}/pointOfMeasureId`, step.fromSize === null ? `${name} has one standard increment.` : `${name} from ${sizeShown(step.fromSize)} to ${sizeShown(step.toSize)} is given twice.`))
+    else if (step.fromSize !== null && seen.has(back)) problems.push(issue(`${at}/pointOfMeasureId`, `${name} between ${sizeShown(step.fromSize)} and ${sizeShown(step.toSize)} is given both ways: give the step once (the other way takes the increment off).`))
     seen.add(own)
   })
   return problems
@@ -304,34 +305,34 @@ export function gradeSpec(input: {
       const offset = offsets.get(size)
       if (from === undefined || offset === undefined) {
         const missing = from === undefined ? input.baseSize : size
-        push({ pointOfMeasureId: pointId, size, action: 'NOT_REACHED', before, after: null, words: `${code} ${size}: no step of the rule reaches ${missing}${current ? '; the value stays' : ''}.` })
+        push({ pointOfMeasureId: pointId, size, action: 'NOT_REACHED', before, after: null, words: `${code} ${sizeShown(size)}: no step of the rule reaches ${missing}${current ? '; the value stays' : ''}.` })
         continue
       }
       const nominal = new D(base.nominal).plus(offset).minus(from)
       const text = measureText(nominal.toFixed(2))
       if (nominal.lte(0) || !fitsDecimal(nominal.toFixed(2), 8, 2)) {
-        push({ pointOfMeasureId: pointId, size, action: 'OUT_OF_RANGE', before, after: null, words: `${code} ${size}: grading gives ${text} ${unit}, not a measure above 0${current ? '; the value stays' : ''}.` })
+        push({ pointOfMeasureId: pointId, size, action: 'OUT_OF_RANGE', before, after: null, words: `${code} ${sizeShown(size)}: grading gives ${text} ${unit}, not a measure above 0${current ? '; the value stays' : ''}.` })
         continue
       }
       const after = { nominal: text, toleranceMinus: base.toleranceMinus, tolerancePlus: base.tolerancePlus }
       if (!current) {
-        push({ pointOfMeasureId: pointId, size, action: 'ADD', before, after, words: `${code} ${size}: ${text} ${unit} added.` })
+        push({ pointOfMeasureId: pointId, size, action: 'ADD', before, after, words: `${code} ${sizeShown(size)}: ${text} ${unit} added.` })
         continue
       }
       const same = sameMeasure(current.nominal, after.nominal) && sameMeasure(current.toleranceMinus, after.toleranceMinus) && sameMeasure(current.tolerancePlus, after.tolerancePlus)
       if (current.source === 'TYPED') {
         if (input.keepOverrides) {
-          push({ pointOfMeasureId: pointId, size, action: 'KEEP_OVERRIDE', before, after, words: `${code} ${size}: the typed ${measureText(current.nominal)} ${unit} is kept (grading gives ${text}).` })
+          push({ pointOfMeasureId: pointId, size, action: 'KEEP_OVERRIDE', before, after, words: `${code} ${sizeShown(size)}: the typed ${measureText(current.nominal)} ${unit} is kept (grading gives ${text}).` })
           continue
         }
-        push({ pointOfMeasureId: pointId, size, action: 'OVERWRITE', before, after, words: `${code} ${size}: the typed ${measureText(current.nominal)} ${unit} becomes ${text} ${unit}.` })
+        push({ pointOfMeasureId: pointId, size, action: 'OVERWRITE', before, after, words: `${code} ${sizeShown(size)}: the typed ${measureText(current.nominal)} ${unit} becomes ${text} ${unit}.` })
         continue
       }
       if (same) {
-        push({ pointOfMeasureId: pointId, size, action: 'SAME', before, after, words: `${code} ${size}: ${text} ${unit}, as it is.` })
+        push({ pointOfMeasureId: pointId, size, action: 'SAME', before, after, words: `${code} ${sizeShown(size)}: ${text} ${unit}, as it is.` })
         continue
       }
-      push({ pointOfMeasureId: pointId, size, action: 'CHANGE', before, after, words: `${code} ${size}: ${measureText(current.nominal)} → ${text} ${unit}.` })
+      push({ pointOfMeasureId: pointId, size, action: 'CHANGE', before, after, words: `${code} ${sizeShown(size)}: ${measureText(current.nominal)} → ${text} ${unit}.` })
     }
   }
   return { cells, notInRule, noBase, counts }

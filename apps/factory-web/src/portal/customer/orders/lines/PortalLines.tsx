@@ -45,6 +45,7 @@ import { askRulesOf, heldOfCell, OWN_COLOUR, portalAsksIn, portalLinesIn, portal
 import { chooseDesign, designNameOf } from '../line-design'
 import { changeBodyOf, readFirst, sendAsks, type AsksSent } from './send-asks'
 import { useProductMaterials } from './use-product-materials'
+import { sized } from '../../../../lib/size'
 
 /** What the order's page gives its Lines tab. */
 export interface PortalLinesHost {
@@ -471,7 +472,7 @@ function Lines(host: PortalLinesHost): ReactElement {
     if (row.lineId) return record.ownColumns?.values[row.lineId]?.[columnId]?.value ?? null
     return askOf(row)?.ownValues.find((value) => value.columnId === columnId)?.value ?? null
   }
-  const outWords = ({ row }: OutLine): string => [row.seq !== null ? t('removed.line', { n: row.seq }) : t(`state.${row.state}`), row.product?.name ?? row.words, row.size].filter(Boolean).join(' · ')
+  const outWords = ({ row }: OutLine): string => [row.seq !== null ? t('removed.line', { n: row.seq }) : t(`state.${row.state}`), row.product?.name ?? row.words, sized(row.size)].filter(Boolean).join(' · ')
   const out = read.out.map((line) => {
     const again = line.back === 'ASK_AGAIN' && line.row.ask !== null && may.ask ? line.row.ask.id : null
     return { id: line.row.id, label: again ? t('removed.askAgain', { line: outWords(line) }) : outWords(line), disabled: again === null || newHeld !== null || !writes, onSelect: () => again !== null && void act(() => askAgain(api, orderId, again), 'notice.askedAgain') }
@@ -571,7 +572,7 @@ function Lines(host: PortalLinesHost): ReactElement {
       ) : null}
       {filesAsk ? (
         <FilesWindow
-          title={[filesAsk.style?.name ?? filesAsk.description, filesAsk.size].filter(Boolean).join(' · ') || t('col.files')}
+          title={[filesAsk.style?.name ?? filesAsk.description, sized(filesAsk.size)].filter(Boolean).join(' · ') || t('col.files')}
           files={files.withPictures(askCellFilesOf(filesAsk))}
           uploads={uploads}
           door={{

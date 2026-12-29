@@ -12,6 +12,7 @@ import type { GapRow } from '../api'
 import { issueHeld, issueLineProblems, itemName, newLine, PPE_ISSUE_REASONS, SCAN_ACCEPT, scanTypeOk, signedAtHeld, unitsOf, type IssueDraft, type IssueLineDraft } from '../model'
 import type { IssueState, PpePageActions, PpePageModel } from '../view-model'
 import { problemText, receiptHref, useWhen, useWords } from './parts'
+import { sized } from '../../../../lib/size'
 
 const MAX_SCAN = 20 * 1024 * 1024
 
@@ -166,7 +167,7 @@ export function IssueDialog({ model, state, actions }: { model: PpePageModel; st
                       <option value="">{t('issue.chooseSize')}</option>
                       {item.sizes.map((size) => (
                         <option key={size} value={size}>
-                          {size}
+                          {sized(size)}
                         </option>
                       ))}
                     </Select>

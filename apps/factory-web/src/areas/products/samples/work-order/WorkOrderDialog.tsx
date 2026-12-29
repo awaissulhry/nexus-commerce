@@ -8,6 +8,7 @@ import type { RoundView } from '../api'
 import { NoticeLine, useWords } from '../parts'
 import type { RecordDialog, SampleRecordModel } from '../record/view-model'
 import { bothWays, cellsWithoutLine, needsColourway, workOrderFacts, type WorkOrderMode } from './model'
+import { sized } from '../../../../lib/size'
 
 type WorkOrderDialogState = Extract<RecordDialog, { kind: 'workOrder' }>
 
@@ -99,8 +100,8 @@ export function WorkOrderDialog({
                     />,
                     t('wo.lineName', { order: line.orderNumber, seq: line.seq }),
                     line.colourwayCode,
-                    line.open.map((size) => `${size.size}: ${size.open}`).join(' · ') || '—',
-                    line.proposed.map((size) => `${size.size} × ${size.quantity}`).join(' · ') || t('wo.takesNothing'),
+                    line.open.map((size) => `${sized(size.size)}: ${size.open}`).join(' · ') || '—',
+                    line.proposed.map((size) => `${sized(size.size)} × ${size.quantity}`).join(' · ') || t('wo.takesNothing'),
                   ],
                 }))}
               />
@@ -126,7 +127,7 @@ export function WorkOrderDialog({
                   columns={[t('wo.col.colourway'), t('wo.none.size'), t('wo.none.pieces')]}
                   rows={cellsWithoutLine(options, dialog.colourwayId).map((cell) => ({
                     id: cell.key,
-                    cells: [cell.colourway ?? t('wo.none.anyColour'), cell.size, String(cell.quantity)],
+                    cells: [cell.colourway ?? t('wo.none.anyColour'), sized(cell.size), String(cell.quantity)],
                   }))}
                 />
               </>

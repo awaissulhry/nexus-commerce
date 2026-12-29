@@ -287,7 +287,7 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
         creditWarning: (reason) => <VatTimeLimit invoiceId={value.id} reason={reason} />,
         more: (value.docType === 'TD01' || value.docType === 'TD24') && value.status !== 'DRAFT' ? [{ id: 'debit', label: <DepthWord k="debit.menu" />, disabled: !!debitWait, description: debitWait ?? undefined, onSelect: () => setDebitOpen(true) }] : [],
         front: front.node,
-        send: { run: front.press, busy: front.pressing, undo: front.undo },
+        send: { run: front.press, busy: front.pressing, held: front.held, undo: front.undo },
         taxOffice: front.taxOffice,
         money: front.money,
         dialogs: debitOpen ? <DebitNote kind="debit" fixed={{ id: value.id, number: value.number, partyName: knownName(value.party) }} onClose={() => setDebitOpen(false)} /> : null,

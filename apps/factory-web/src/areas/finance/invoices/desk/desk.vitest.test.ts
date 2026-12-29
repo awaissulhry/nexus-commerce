@@ -1,12 +1,13 @@
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { createTranslator, messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { HELD_REASONS } from '../../receivables/api'
-import type { Asked, Press } from './api'
+import { lookBefore, type Asked, type Press } from './api'
 import { designScreen, LOOK, PRESS, UNSENT, WORK } from './demo/fixtures'
+import { sendInvoices } from './send'
 import { answerOf, beforeOf, deskAddressOf, groupsOf, hardHolds, mayTick, picksOf, pressProblemOf, rowOf, saidOf, tabShown, waitingCount, warningsOf, type Row } from './model'
 
 /** Finance › Invoices: what waits and in which order, what may be picked and what it becomes, what a press answers, and every state drawn in both languages. */
@@ -58,6 +59,34 @@ describe('picking several', () => {
     const blind = picksOf([{ kind: 'goods', key: 'b', row: { ...first!, amount: undefined } }])
     expect(blind.invoices[0]).not.toHaveProperty('seen')
     expect(picks.reminders).toHaveLength(1)
+  })
+  it('the question before the press names the goods alone: the sum that was seen goes with the press only', async () => {
+    const first = rows().flatMap((row) => (row.kind === 'goods' && row.row.ddtId ? [row] : []))[0]!
+    const { invoices } = picksOf([first])
+    expect(invoices[0]).toHaveProperty('seen')
+    const post = vi.fn(() => Promise.resolve({}))
+    await lookBefore({ post } as never, invoices[0]!)
+    expect(post).toHaveBeenCalledWith('/invoicing/presses/check', expect.objectContaining({ body: { ddtIds: [first.row.ddtId] } }))
+  })
+})
+
+describe('several invoices with one press', () => {
+  const goods = [{ ddtIds: ['d-1'], seen: { goods: 1000 } }, { ddtIds: ['d-2'] }]
+  const apiThat = (answer: () => Promise<unknown>) => ({ post: vi.fn(answer) }) as never
+  const press = () => vi.fn(() => Promise.resolve({ results: [], waitSeconds: 10 }))
+
+  it('go to the tax office too when the company is linked, by itself or through its bookkeeper; else to the customers alone', async () => {
+    for (const [way, taxOffice] of [['linked', true], ['practice', true], ['accountant', false], ['none', false], [null, false]] as const) {
+      const send = press()
+      expect(await sendInvoices(apiThat(() => Promise.resolve({ taxOffice: way })), goods, send)).toMatchObject({ waitSeconds: 10 })
+      expect(send, String(way)).toHaveBeenCalledWith({ items: goods, mail: true, taxOffice })
+    }
+  })
+  it('nothing goes when nobody could say whether the company is linked: a refusal is not a no', async () => {
+    const send = press()
+    expect(await sendInvoices(apiThat(() => Promise.reject(new Error('400'))), goods, send)).toBe('UNASKED')
+    expect(send).not.toHaveBeenCalled()
+    for (const locale of LOCALES) expect(createTranslator(locale, messagesFor(locale, ['finance-desk'])['finance-desk']!)('notice.unasked')).toMatch(locale === 'it' ? /Non è stato inviato niente\. Riprova\./ : /Nothing was sent\. Try again\./)
   })
 })
 

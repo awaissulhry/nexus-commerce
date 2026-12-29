@@ -18,6 +18,7 @@ import { reconcileModel, spoilAsk, spoilCount, type SpoilReason } from './reconc
 import { allLabelled, firstCell, jobMoving, jobsOf, labelsScan, printerChoice, printerIdOf, problemsOf, type JobModel } from './model'
 import { labelsStepOf, orderOf } from './steps'
 import { LabelsView, type LabelsAction, type LabelsNote, type LabelsStep, type ReprintReason } from './view/LabelsView'
+import { sized } from '../../../lib/size'
 
 /**
  * The live SCR-096 (`/floor/labels`): garment labels at the final operation. It reads what a scanned code names
@@ -305,7 +306,7 @@ export function FloorLabels() {
     if (!serialHere) keep(withCells(value, (answer.value as ReprintCellAnswer).cells))
     setJobs((known) => [...made, ...known.filter((job) => !made.some((entry) => entry.id === job.id))])
     setProblems(problemsOf([answer.value.reprinted]))
-    setNote({ kind: 'reprinted', count: answer.value.reprinted.count, what: serialHere ? serialHere.serial : `${cell.colourwayCode} ${cell.size}` })
+    setNote({ kind: 'reprinted', count: answer.value.reprinted.count, what: serialHere ? serialHere.serial : `${cell.colourwayCode} ${sized(cell.size)}` })
     void reconcileAgain(value.view.workOrder.id)
     setStage({ kind: 'labels' })
     feedback('success')
@@ -332,7 +333,7 @@ export function FloorLabels() {
     }
     settled()
     setReconciliation(answer.value.reconciliation)
-    setNote({ kind: 'logged', count, what: `${row.colourwayCode} ${row.size}`, returned: choice === 'RETURNED' })
+    setNote({ kind: 'logged', count, what: `${row.colourwayCode} ${sized(row.size)}`, returned: choice === 'RETURNED' })
     setStage({ kind: 'labels' })
     feedback('success')
   }

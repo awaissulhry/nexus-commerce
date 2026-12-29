@@ -1,3 +1,4 @@
+import { formatDate } from '@nexus/factory-domain/documents/format'
 import type { FastifyRequest } from 'fastify'
 import { InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -16,6 +17,7 @@ import { deliverLinkMail, queueLinkMail } from '../deposit-link'
 import { assertMay, officeContextOf } from '../store'
 import { INTENT_COLUMNS, officeIntentView, targetFacts } from './store'
 import { companyZone } from '../../../core/zones'
+import { assertReadPrices, whoMayReadPrices } from '../../../platform/portal/tasks/price-sight'
 
 /**
  * The office's side of paying online (B-W2b-185):
@@ -39,16 +41,17 @@ interface Contact {
   readonly name: string
 }
 
-async function contactOf(caller: CommandCaller, partyId: string, contactId: string | undefined): Promise<Contact> {
+async function contactOf(caller: CommandCaller, { companyId, partyId }: { readonly companyId: string; readonly partyId: string }, contactId: string | undefined): Promise<Contact> {
   return caller.withClient(async (client) => {
     const select = { id: true, name: true, email: true, status: true, partyId: true } as const
     if (contactId !== undefined) {
       const named = await client.partyContact.findUnique({ where: { id: contactId }, select })
       if (!named || named.partyId !== partyId || named.status !== 'ACTIVE' || !named.email) throw new ValidationError("Not an active contact of the customer with an e-mail address: pick another, or add the address to the customer's contact.", [{ path: 'body/contactId', message: 'Not an active contact with an address.' }])
+      await assertReadPrices(client, { companyId, partyId }, [named.email])
       return { email: named.email.trim().toLowerCase(), name: named.name }
     }
     for (const role of ['INVOICES', 'ORDERS'] as const) {
-      const found = await client.partyContact.findFirst({ where: { partyId, status: 'ACTIVE', roles: { has: role }, email: { not: null } }, select, orderBy: [{ name: 'asc' }, { id: 'asc' }] })
+      const [found] = await whoMayReadPrices(client, { companyId, partyId }, await client.partyContact.findMany({ where: { partyId, status: 'ACTIVE', roles: { has: role }, email: { not: null } }, select, orderBy: [{ name: 'asc' }, { id: 'asc' }] }))
       if (found?.email) return { email: found.email.trim().toLowerCase(), name: found.name }
     }
     throw new InvalidStateError('The customer has no active invoices or orders contact with an e-mail address: add one (Customers › Contacts), or pick a contact, then send the payment page.')
@@ -62,14 +65,14 @@ export async function sendPayLink(email: EmailRuntime, request: FastifyRequest, 
   const invoice = facts!
   if (invoice.refusal === 'NOT_PAYABLE') throw new InvalidStateError(START_REFUSALS.NOT_PAYABLE)
   if (invoice.refusal === 'NOT_OPEN') throw new InvalidStateError('Nothing is open on this invoice: there is no payment page to send.')
-  const contact = await contactOf(request, invoice.partyId, body.contactId)
+  const contact = await contactOf(request, invoice, body.contactId)
   const party = await request.withClient((db) => db.party.findUnique({ where: { id: invoice.partyId }, select: { language: true } }))
   const locale = party?.language === 'en' ? 'en' : 'it'
   const timeZone = await request.withClient((db) => companyZone(db, invoice.companyId))
   const linkId = newId()
   const token = mintLinkToken({ tenantId: context.tenantId, partyId: invoice.partyId, linkId }).value
   const mailFor = (expiresAt: Date, url: string | null) =>
-    paymentLinkMail({ locale, what: invoice.label[locale], amount: amountText(invoice.open, invoice.currency), dueDate: invoice.dueDate ? (locale === 'it' ? invoice.dueDate.split('-').reverse().join('/') : invoice.dueDate) : null, expiresOn: formatExpiry(expiresAt, locale, timeZone), message: body.message ?? null }, url)
+    paymentLinkMail({ locale, what: invoice.label[locale], amount: amountText(invoice.open, invoice.currency), dueDate: invoice.dueDate ? formatDate(invoice.dueDate, locale) : null, expiresOn: formatExpiry(expiresAt, locale, timeZone), message: body.message ?? null }, url)
 
   const { result, replayed } = await command(request, { name: 'payments.sendPayLink', idempotencyKey, input: { invoiceId, ...body } }, async (tools) => {
     const { tx, now } = tools

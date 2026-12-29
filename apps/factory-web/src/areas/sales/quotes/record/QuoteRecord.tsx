@@ -7,6 +7,9 @@ import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWi
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import { noPricesFor, readersOf } from '../../../../lib/no-prices/model'
+import { NoPricesStop } from '../../../../lib/no-prices/NoPrices'
+import { useNoPrices } from '../../../../lib/no-prices/use-no-prices'
 import { downloadLink } from '../../../../record-panels/api'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { PaperMailState } from '../../../../record-panels/PaperMailState'
@@ -478,6 +481,18 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
       setSend((model) => (model ? { ...model, checks: { status: 'error', problem: t(readProblem(error)) } } : model))
     }
   }
+  // Their contact sees no prices: another person is one press, saved on the quote, and the window reads itself again (what was typed stays).
+  const noPrices = useNoPrices(send ? value?.partyId : null, value?.companyId)
+  const seesNone = noPricesFor(noPrices, { contactId: value?.contactId, emails: send?.fields.cc.split(/[;,\s]+/) })
+  const mayRename = can.manage && value?.current.status === 'DRAFT'
+  const sendTo = (contactId: string) => {
+    const typed = send?.fields
+    void (enqueue(() => runWrite((current) => updateQuote(api, current, { contactId }), { key: 'terms.saved', tone: 'success' })) as Promise<boolean>).then((saved) => {
+      if (!saved) return
+      openSend()
+      if (typed) setSend((model) => (model ? { ...model, fields: typed } : model))
+    })
+  }
   // B-TH-257 (O-SAL-QUO-REC.band-F03): the accepted quote's order, made now from its accepted version (orders.manage). owr-s2-ov3
   // (BLOCKS A16, A17): refused only by stops this person may pass (on hold, a PO number to follow) — "Do it anyway…" asks why, then the
   // order is asked again with the reason; a hard stop stays the notice.
@@ -557,7 +572,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
   }
 
   // B-W2b-316: the W2b parts' container (its own reads and writes; the quote it answers comes back through setValue).
-  const depth = useQuoteDepth({ api, quote: value, prefix, tab, me: session.user.id, permissions: session.permissions, grains, can, styles, versions, today: companyToday(), onQuote: setValue, onVersions: () => void loadVersions() })
+  const depth = useQuoteDepth({ api, quote: value, prefix, tab, me: session.user.id, permissions: session.permissions, grains, can, styles, versions, today: companyToday(), onQuote: setValue, onVersions: () => void loadVersions(), contacts: party.value?.contacts ?? null })
   // B-W2b-343: the price parts' container (its own reads and writes; the quote it answers comes back through setValue).
   const priceDepth = usePriceDepth({ api, quote: value, tab, grains, can, onQuote: setValue })
 
@@ -678,7 +693,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
           void enqueue(() => runWrite((quote) => editLine(api, quote, line.id, { unitPrice: line.listUnitPrice ?? null }, grains /* F-CP-146 */), { key: 'lines.backToList', tone: 'success', params: { colour: line.colourway.code } }))
         },
       }}
-      sendParts={sendParts.parts}
+      sendParts={seesNone && noPrices ? { ...sendParts.parts, who: <NoPricesStop person={seesNone} noPrices={noPrices} others={seesNone.contactId === value?.contactId && mayRename && party.value ? readersOf(party.value.contacts, noPrices) : undefined} onPick={sendTo} />, held: t('check.READS_NO_PRICES') } : sendParts.parts}
       sendActions={{
         // B-TH-202: a changed copy line asks the recipient rule again (the refusal named the old addresses).
         onField: (field, text) => setSend((current) => (current ? { ...current, fields: { ...current.fields, [field]: text }, ...(field === 'cc' ? { outside: null } : {}) } : current)),

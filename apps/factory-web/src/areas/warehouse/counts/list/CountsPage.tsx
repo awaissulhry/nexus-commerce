@@ -120,6 +120,7 @@ function CountsContainer() {
   }, 1000)
   const schedules = useCountSchedules(api, {
     siteId,
+    onlySiteId: sites.length === 1 ? sites[0]!.id : null,
     can,
     locations: can.locations,
     today: todayIn(pageTimeZone()),

@@ -9,13 +9,13 @@ import { useBuyingWords } from '../words'
 export function NewSupplier({ prefix }: { readonly prefix: string }) {
   const t = useBuyingWords()
   return (
-    <p className="fw-bn-hint">
+    <div className="fw-bn-hint">
       <Button size="sm" variant="quiet" asChild>
         <Link href={`${prefix}/purchasing/suppliers?new=1`} target="_blank" rel="noopener">
           <Plus size={14} aria-hidden /> {t('window.newSupplier')}
         </Link>
-      </Button>{' '}
-      {t('window.newSupplierHint')}
-    </p>
+      </Button>
+      <span className="fw-bn-hint">{t('window.newSupplierHint')}</span>
+    </div>
   )
 }

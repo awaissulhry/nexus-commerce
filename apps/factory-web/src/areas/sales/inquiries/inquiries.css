@@ -97,7 +97,7 @@
 }
 
 .fw-inq-link {
-  color: var(--nds-text-link, var(--nds-accent));
+  color: var(--nds-text-link);
   text-decoration: none;
 }
 

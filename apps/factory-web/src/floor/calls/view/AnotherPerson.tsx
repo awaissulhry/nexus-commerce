@@ -28,7 +28,7 @@ export function AnotherPerson({ sentAt, waits = false, onPress }: { readonly sen
   }, [sentAt])
   return (
     <>
-      <FloorButton size="lg" variant="danger" block icon={<UserPlus />} heldReason={rests ? t(why) : null} onClick={onPress}>
+      <FloorButton size="lg" variant="danger" block data-hurt-button="true" icon={<UserPlus />} heldReason={rests ? t(why) : null} onClick={onPress}>
         {fw('alone.another')}
       </FloorButton>
       {rests ? <p className="fw-call-state">{fw(why)}</p> : null}

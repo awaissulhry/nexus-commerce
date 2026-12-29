@@ -50,23 +50,23 @@ export interface DepositLinkMail {
 
 const TEXT = {
   it: {
-    subject: (quote: string) => `Acconto per l'offerta ${quote}: importo e coordinate per il bonifico`,
+    subject: (quote: string) => `Come pagare l'acconto dell'offerta ${quote}`,
     hello: 'Buongiorno,',
     body: (quote: string, order: string) => `ecco la pagina dell'acconto richiesto per l'offerta ${quote}${order}: importo, scadenza, causale e coordinate bancarie per il bonifico.`,
     order: (number: string) => ` (ordine ${number})`,
     kept: 'Link personale inviato solo per e-mail: non è conservato qui.',
     expires: (when: string) => `Il link funziona fino al ${when}.`,
-    orderSubject: (order: string) => `Pagamento anticipato per l'ordine ${order}: importo e coordinate per il bonifico`,
+    orderSubject: (order: string) => `Come pagare l'anticipo dell'ordine ${order}`,
     orderBody: (order: string) => `ecco la pagina del pagamento anticipato richiesto per l'ordine ${order}: importo, scadenza, causale e coordinate bancarie per il bonifico.`,
   },
   en: {
-    subject: (quote: string) => `Deposit for quote ${quote}: amount and bank details`,
+    subject: (quote: string) => `How to pay the deposit of quote ${quote}`,
     hello: 'Hello,',
     body: (quote: string, order: string) => `here is the page of the deposit asked for quote ${quote}${order}: the amount, the due date, the payment reference and the bank details for the transfer.`,
     order: (number: string) => ` (order ${number})`,
     kept: 'A personal link, sent by e-mail only: it is not kept here.',
     expires: (when: string) => `The link works until ${when}.`,
-    orderSubject: (order: string) => `Advance payment for order ${order}: amount and bank details`,
+    orderSubject: (order: string) => `How to pay the advance of order ${order}`,
     orderBody: (order: string) => `here is the page of the advance payment asked for order ${order}: the amount, the due date, the payment reference and the bank details for the transfer.`,
   },
 } as const

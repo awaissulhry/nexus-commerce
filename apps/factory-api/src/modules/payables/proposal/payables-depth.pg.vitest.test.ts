@@ -307,6 +307,8 @@ describe('the weekly payment proposal (FIN-140, FIN-142; PQ1:01, PQ1:02)', () =>
     const [mail] = await admin<{ subject: string; bodyText: string; to: string[]; recordType: string }>(`SELECT o.subject, m."bodyText", o."to", o."recordType" FROM "EmailOutbound" o JOIN "Message" m ON m.id = o."messageId" WHERE o.id = $1`, [paid.remittances[0].emailId])
     expect(mail).toMatchObject({ to: ['accounts.t403@example.com'], recordType: 'SupplierInvoice' })
     expect(mail!.bodyText).toContain('T403-0905')
+    // A day as its reader writes it, never as the database keeps it.
+    expect(mail!.subject + mail!.bodyText).not.toMatch(/\d{4}-\d{2}-\d{2}/)
     expect(mail!.bodyText).toContain('CRO 0000-TEST-404')
     expect(mail!.bodyText).not.toMatch(/IT\d\d[A-Z]\d/)
   })

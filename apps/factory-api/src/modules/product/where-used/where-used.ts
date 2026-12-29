@@ -10,6 +10,7 @@ import { CERTIFICATE_SCOPE } from '../../compliance/certificates/certificates'
 import { priceListWall } from '../../sales/pricelists/store'
 import { contextOf, readStyle } from '../styles/store'
 import { workOrderWhere } from '../../production/work-orders/scope' // B-PR-37
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Where a style is used (B-W2b-227; PRD-021; factory-domain product/where-used): GET /product/styles/:styleId/where-used,
@@ -220,7 +221,7 @@ async function certificates(db: Reader, actor: Actor, styleId: string): Promise<
         party: null,
         companyId: row.companyId,
         siteId: null,
-        detail: [row.standard, row.notifiedBodyName, sizes.length > 0 ? `sizes ${sizes.join(', ')}` : null].filter(Boolean).join(' · '),
+        detail: [row.standard, row.notifiedBodyName, sizes.length > 0 ? `sizes ${sizeShown(sizes.join(', '))}` : null].filter(Boolean).join(' · '),
         pieces: null,
       }
     }),

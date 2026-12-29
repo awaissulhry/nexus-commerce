@@ -12,6 +12,7 @@ import { arrangeInCommand, factsOf } from '../own-transport/own-transport'
 import { addParcelInCommand, changeParcelInCommand, packSerialInCommand, placeInCommand, refuseIfHeld, removeParcelInCommand } from '../packing/packing'
 import { packLineOf, readContents, type ShipmentHeader } from '../store'
 import type { FinishBody } from './contract'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /** The steps of the one press inside its command (./finish.ts): the pieces into the boxes, their numbers, the weights, who brings it. */
 
@@ -22,7 +23,7 @@ export function finishRefused(code: FinishRefusalCode, message: string, words?: 
 type Contents = Awaited<ReturnType<typeof readContents>>
 type Line = Contents['lines'][number]
 
-export const pieceLabel = (line: Line): string => `${line.workOrderSize.workOrder.style.name} ${line.workOrderSize.colourway.name} ${line.size}`
+export const pieceLabel = (line: Line): string => `${line.workOrderSize.workOrder.style.name} ${line.workOrderSize.colourway.name} ${sizeShown(line.size)}`
 
 const countOf = (lines: readonly Line[]): Map<string, number> => {
   const counts = new Map<string, number>()

@@ -2,6 +2,7 @@ import type { SizeGridValue } from '@nexus/ui/grid/size-grid/index'
 import { gridOf, type GridShape } from '../../../lib/jobs/grid'
 import { isApiError, issuePath, uploadsClosed } from '../../../lib/api/errors'
 import type { AcceptBody, DeclineBody, DeclineReason, Job, JobAct, JobChip, JobOperation, JobRow, JobState, KitBody, KitLine, NextStep, ProgressBody, ReturnBody } from './api'
+import { sized } from '../../../lib/size'
 
 /**
  * SCR-192 / SCR-193 — a workshop's Jobs (design portal.supplier.jobs; B-W2b-181 on B-W2b-176's API), pure: the chips and
@@ -292,7 +293,7 @@ export function progressHeld(draft: ProgressDraft, job: Pick<Job, 'operations' |
     }
     for (const cell of operation.sizes) {
       const value = draft.grids[operation.id]?.[cell.colourway]?.[cell.size] ?? 0
-      if (value > cell.pieces - cell.finished) return words('progress.held.cell', { line: operation.seq, size: `${cell.colourway} ${cell.size}`, left: Math.max(0, cell.pieces - cell.finished) })
+      if (value > cell.pieces - cell.finished) return words('progress.held.cell', { line: operation.seq, size: `${cell.colourway} ${sized(cell.size)}`, left: Math.max(0, cell.pieces - cell.finished) })
     }
     const today = draftPieces(draft, operation)
     if (operation.finished + today > operation.pieces) return words('progress.held.operation', { line: operation.seq, left: Math.max(0, operation.pieces - operation.finished) })

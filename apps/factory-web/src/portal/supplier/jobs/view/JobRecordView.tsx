@@ -37,6 +37,7 @@ import {
 import { useJobWords } from '../words'
 import { AcceptDialog, DeclineDialog, PhotoDialog, ReturnReviewDialog, type AcceptModel, type DeclineModel, type PhotoModel, type ReturnReviewModel } from './Dialogs'
 import type { CapturedPhoto } from '@nexus/ui/components/PhotoCapture/index'
+import { sized } from '../../../../lib/size'
 import '../jobs.css'
 
 /**
@@ -343,7 +344,7 @@ function KitTab({ model, job, actions }: { model: JobRecordViewModel; job: Job; 
           <ul className="fw-pjob-plain-list" aria-label={t('kit.bundles')}>
             {job.bundles.map((bundle) => (
               <li key={bundle.id}>
-                <strong>{bundle.code}</strong> · {bundle.colourway} {bundle.size} · {t('card.pieces', { count: bundle.quantity })}
+                <strong>{bundle.code}</strong> · {bundle.colourway} {sized(bundle.size)} · {t('card.pieces', { count: bundle.quantity })}
               </li>
             ))}
           </ul>
@@ -434,7 +435,7 @@ function ProgressTab({ model, job, actions }: { model: JobRecordViewModel; job: 
               key: report.id,
               tone: 'success' as const,
               at: report.at,
-              label: t('progress.reportLine', { count: report.finished, operation: operationOf(report.operationId)?.name ?? String(report.operationSeq), size: report.workOrderSizeId ? `${report.colourway} ${report.size}` : t('progress.wholeOperation') }),
+              label: t('progress.reportLine', { count: report.finished, operation: operationOf(report.operationId)?.name ?? String(report.operationSeq), size: report.workOrderSizeId ? `${report.colourway} ${sized(report.size)}` : t('progress.wholeOperation') }),
               detail: [report.byOffice ? t('progress.byOffice', { name: report.byName }) : t('progress.by', { name: report.byName }), report.finishBy ? t('progress.finishByOn', { date: day(report.finishBy) }) : null, report.note].filter(Boolean).join(' · '),
             }))}
           />

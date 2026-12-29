@@ -28,6 +28,7 @@ import { bulkEscalateHeld, costText, escalatableOf, rowEscalateHeld, type NcrLis
 import { AssignDialog } from './AssignDialog'
 import { ContainmentTimeDialog } from './ContainmentTimeDialog'
 import { NewNcrDialog } from './NewNcrDialog'
+import { sized } from '../../../../../lib/size'
 
 export type { NcrListActions, NcrListModel } from '../view-model'
 
@@ -136,7 +137,7 @@ function NcrList({ model, actions }: { model: NcrListModel; actions?: NcrListAct
         data.style ? (
           <span className="fw-q-cell">
             <span className="fw-q-code">{data.style.code}</span>
-            <span className="fw-q-hint">{[data.colourway?.code, data.size].filter(Boolean).join(' · ') || '—'}</span>
+            <span className="fw-q-hint">{[data.colourway?.code, sized(data.size)].filter(Boolean).join(' · ') || '—'}</span>
           </span>
         ) : (
           <span className="fw-q-hint">—</span>

@@ -14,6 +14,8 @@ import '../sourcing.css'
 import { NewSampleDialog } from './NewSampleDialog'
 import { KeysModal, NoSourcingAccess, SOURCING_NAMESPACES, useWords } from './parts'
 import { SamplesSection } from './SamplesSection'
+import { ActLine } from '../../../../lib/undo/ActLine'
+import { scrollWay } from '../../../../lib/less-motion/scroll-way'
 
 export type { SourcingPageActions, SourcingPageModel } from '../view-model'
 
@@ -45,7 +47,7 @@ function Page({ model, actions }: { model: SourcingPageModel; actions?: Sourcing
   const goToList = () => {
     const section = listRef.current
     if (!section) return
-    section.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    section.scrollIntoView({ behavior: scrollWay(), block: 'start' })
     section.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true })
   }
 
@@ -110,9 +112,10 @@ function Page({ model, actions }: { model: SourcingPageModel; actions?: Sourcing
       )}
 
       {notice && (
-        <Banner
+        <ActLine
           tone={notice.tone}
           title={t(notice.key, notice.params)}
+          onSaid={notice.orderId ? undefined : actions?.onDismissNotice}
           action={
             <span className="fw-src-row">
               {notice.orderId && (
@@ -127,7 +130,7 @@ function Page({ model, actions }: { model: SourcingPageModel; actions?: Sourcing
           }
         >
           {notice.key === 'notice.drafted' ? t('notice.draftedNext') : null}
-        </Banner>
+        </ActLine>
       )}
 
       <section ref={listRef} className="fw-src-section fw-src-anchor" aria-labelledby="fw-src-samples">

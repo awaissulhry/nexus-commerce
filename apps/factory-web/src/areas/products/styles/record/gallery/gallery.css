@@ -417,11 +417,17 @@
   }
 }
 
-/* On a phone there is no hover: the whole of it stands there. */
-@media (max-width: 719px) {
+/* On a phone and a tablet there is no hover: the whole of it stands there. */
+@media (max-width: 1279px) {
   .fw-gal-caption {
     overflow: visible;
     white-space: normal;
     overflow-wrap: anywhere;
   }
+}
+/* A name with no hover (the files in a window) takes the lines it needs at every width. */
+.fw-gal-caption:not([title]) {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

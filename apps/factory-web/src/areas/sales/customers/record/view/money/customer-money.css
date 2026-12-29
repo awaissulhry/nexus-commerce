@@ -184,7 +184,7 @@
 .fw-cm-none > li > span { flex: 1 1 260px; min-width: 0; }
 
 /* owr-s2-10c step 4 (O10c): the money wall under the tab's green line, quiet, on one line with its lock. */
-.fw-cm-wall {
+.fw-cm .fw-cm-wall {
   display: flex;
   align-items: center;
   gap: var(--nds-space-6);

@@ -9,6 +9,7 @@ import type { ListKey } from '../../../list-frame/model'
 import { csvOf } from '../../_shared/buying/model'
 import type { AskAnswer, Atp, AtpCell, AtpSize, AtpSource, Bridge, CalculateBody, PromiseLine, PromiseTile, Proposal, ProposeBody, RepromiseDraft, RiskState, SizeAnswer } from './api'
 import type { CustomerAnswerState } from './api' // F-PR-20
+import { sized } from '../../../lib/size'
 
 /**
  * Planning › Promise dates (SCR-109; design planning.promise, a workspace list), pure: the address (site, a tile, the filter bar,
@@ -456,7 +457,7 @@ export function sizeGridOf(atp: Atp, week: string): { colours: { key: string; la
     value[entry.colourway.id] = Object.fromEntries(entry.sizes.map((size) => [size.size, Math.max(0, size.cells.find((cell) => cell.key === week)?.available ?? 0)]))
     return { key: entry.colourway.id, label: entry.colourway.name, offered: entry.sizes.map((size) => size.size) }
   })
-  return { colours, sizes: atp.style.sizes.map((size) => ({ key: size, label: size })), value }
+  return { colours, sizes: atp.style.sizes.map((size) => ({ key: size, label: sized(size) })), value }
 }
 
 /** Ticked sizes of one colourway → the calculator's form (the pieces still to promise this week, at least 1). */

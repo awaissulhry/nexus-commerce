@@ -9,6 +9,7 @@ import type { OldPiece } from '@nexus/factory-domain/production/one-first/rules'
 import type { OneFirst } from '../api'
 import { OLD_PIECE } from '@nexus/factory-domain/production/one-first/rules'
 import { offeredLines, offerOf, ONE_FIRST_NS, othersToo, restOf, type Pick } from '../model'
+import { sized } from '../../../../lib/size'
 import '../one-first.css'
 
 export interface OneFirstModel {
@@ -78,7 +79,7 @@ export function OneFirstWindow({ model, actions }: { readonly model: OneFirstMod
               <span className="fw-of-sizes" role="group" aria-label={t('size')}>
                 {line.sizes.map((size) => (
                   <FilterChip key={size.size} pressed={pick?.size === size.size} onClick={() => actions.onPick({ salesOrderLineId: line.salesOrderLineId, size: size.size })}>
-                    {size.size}
+                    {sized(size.size)}
                   </FilterChip>
                 ))}
               </span>

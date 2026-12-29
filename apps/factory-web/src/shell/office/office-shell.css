@@ -163,6 +163,12 @@
   color: var(--nds-topbar-field-fg);
 }
 
+/* The bar is dark in light too: the grey words take the bar's own grey (5.5 : 1), not the page's (2.4 : 1). */
+.fw-topbar .nds-field > input::placeholder {
+  color: var(--nds-topbar-field-placeholder);
+  opacity: 1;
+}
+
 .fw-topbar .nds-field .lead {
   color: var(--nds-chrome-fg-2);
 }
@@ -334,7 +340,8 @@
 .fw-office-subheader {
   position: sticky;
   top: 0;
-  z-index: var(--nds-z-sticky);
+  /* Above a card's own save bar: that one stays with its card and passed over the page's name. */
+  z-index: calc(var(--nds-z-actionbar) + 1);
 }
 
 /* The button of the area's pages: its sign alone said nothing, so the area's name stands beside it (its accessible name is the button's own). */
@@ -553,8 +560,8 @@
     display: none;
   }
 
-  .fw-switcher-name {
-    max-width: 16ch;
+  .fw-topbar .fw-switcher-name {
+    max-width: min(16ch, 17vw);
   }
 
   .fw-topbar-utility {

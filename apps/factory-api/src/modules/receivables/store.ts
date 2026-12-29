@@ -15,6 +15,7 @@ import { depositsToCarry } from '../payments/deposit-money'
 import { reachedSomebody } from '../../platform/email-out/mailbox/came-back'
 import { companyDay, readableZone } from '../../core/zones'
 import { groupToday, type GroupToday } from '../../core/today'
+import { whoMayReadPrices } from '../../platform/portal/tasks/price-sight'
 
 /**
  * The receivables module's reads and seams (B-W2a-55; factory-db money.prisma Invoice, Payment, PaymentAllocation;
@@ -348,9 +349,10 @@ export async function peopleOf(db: Reader, ids: readonly (string | null)[]): Pro
 }
 
 /** The customer's contacts that receive invoices, with an address (a statement or reminder e-mail goes to them). */
-export async function invoiceContactsOf(db: Reader, partyId: string): Promise<{ name: string; email: string }[]> {
+export async function invoiceContactsOf(db: Reader, { companyId, partyId }: { readonly companyId: string; readonly partyId: string }): Promise<{ name: string; email: string }[]> {
   const contacts = await db.partyContact.findMany({ where: { partyId, status: 'ACTIVE', roles: { has: 'INVOICES' }, email: { not: null } }, orderBy: [{ name: 'asc' }, { id: 'asc' }], select: { name: true, email: true } })
-  return contacts.filter((contact) => contact.email && contact.email.trim() !== '').map((contact) => ({ name: contact.name, email: contact.email!.trim() }))
+  const may = await whoMayReadPrices(db, { companyId, partyId }, contacts)
+  return may.filter((contact) => contact.email && contact.email.trim() !== '').map((contact) => ({ name: contact.name, email: contact.email!.trim() }))
 }
 
 export async function senderOf(db: Reader, context: OfficeContext) {

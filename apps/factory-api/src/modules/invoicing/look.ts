@@ -25,6 +25,7 @@ import { numberPreview, seriesKindFor } from './issue'
 import { lineKeysOf, lookAtIssue, paperWordsOf } from './paper-facts'
 import { mayOn, officeContextOf, officeInvoice, readLines, type InvoiceRow } from './store'
 import { companyDay } from '../../core/zones'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * An invoice and the look of its paper (Invoice.documentLookId, paperWords; platform/documents/looks):
@@ -111,7 +112,7 @@ export async function invoicePaper(caller: CommandCaller, invoiceId: string, que
     lookId: words?.documentLookId ?? null,
     look: look && design ? { id: look.id, revision: look.revision, ready: readyOf(design), own: look.scope === 'PAPER' } : null,
     ownColumns: design ? design.papers[paperNameOf(invoice)].lines.columns.filter((column) => isOwnColumn(column.key)).map((column) => ({ key: column.key, label: column.label ?? { it: '', en: '' } })) : [],
-    lineNames: lines.map((line) => [line.description, line.size].filter(Boolean).join(' · ')),
+    lineNames: lines.map((line) => [line.description, sizeShown(line.size, paper?.language ?? 'it')].filter(Boolean).join(' · ')),
     lineKeys: lineKeysOf(lines),
     paperWords: paperWordsOf(words?.paperWords),
     document: asMoney('price', paper ? (JSON.parse(JSON.stringify(paper.document)) as Record<string, unknown>) : null),

@@ -3,6 +3,7 @@ import { formatDate } from '../../documents/format'
 import type { DocumentLanguage } from '../../documents/model'
 import type { EightDCompany, EightDReport, EightDSection } from '../../quality/capa/report'
 import { sizeOnPaper } from '../../product/styles/to-measure'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * The return instructions (B-W2b-192; design portal.customer.returns new tab "Return label PDF", rec Return › Status "Return
@@ -101,7 +102,7 @@ const namesSize = (description: string, size: string): boolean => description.to
 export function sendBackWords(input: Pick<InstructionsInput, 'language' | 'number' | 'sendTo'> & { readonly lines: readonly Pick<InstructionsInput['lines'][number], 'description' | 'size' | 'quantity'>[] }): string {
   const w = WORDS[input.language]
   const m = MAIL_WORDS[input.language]
-  const lines = input.lines.slice(0, MAIL_LINES).map((line) => `• ${line.quantity} × ${line.description}${line.size && !namesSize(line.description, line.size) ? `, ${w.size.toLowerCase()} ${line.size}` : ''}`)
+  const lines = input.lines.slice(0, MAIL_LINES).map((line) => `• ${line.quantity} × ${line.description}${line.size && !namesSize(line.description, line.size) ? `, ${w.size.toLowerCase()} ${sizeShown(line.size)}` : ''}`)
   const more = input.lines.length - lines.length
   return [`${w.content}:`, ...lines, ...(more > 0 ? [m.more(more)] : []), '', `${w.sendTo}: ${input.sendTo.name}`, input.sendTo.address ?? w.askUs, '', m.write(input.number)].join('\n')
 }

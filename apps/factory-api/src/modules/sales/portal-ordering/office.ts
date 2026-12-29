@@ -99,6 +99,7 @@ import { completeDesignsInCommand, designsToComplete, type DesignRow } from '../
 import { sizeFactsOf } from '../other-products/sizes'
 import { companyDay } from '../../../core/zones'
 import { groupToday } from '../../../core/today'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The office's side of portal order requests (B-W2b-190, SAL-074; design home.approvals, sales.orders "the request waits
@@ -756,7 +757,7 @@ async function checkMapped(tx: CommandTx, row: Pick<RequestRow, 'companyId' | 'p
       const target = stops.length > 0 ? null : await lineTarget(tx, row.companyId, { styleId: line.styleId, colourwayId: line.colourwayId, styleRevisionId: undefined }, null, line.at)
       const style = await tx.style.findUnique({ where: { id: line.styleId }, select: { code: true, brandPartyId: true } })
       if (style && style.brandPartyId !== null && style.brandPartyId !== row.partyId) issues.push({ path: `${line.at}/styleId`, message: `${style.code} is another customer's own label: it is not made for this customer.` })
-      if (target && !madeToMeasure) for (const ask of line.sizes) if (!target.grid.range.includes(ask.size) || !target.grid.offered.has(ask.size)) issues.push({ path: `${line.at}/sizes`, message: `Size ${ask.size} is not offered for ${target.style.code} in this colourway.` })
+      if (target && !madeToMeasure) for (const ask of line.sizes) if (!target.grid.range.includes(ask.size) || !target.grid.offered.has(ask.size)) issues.push({ path: `${line.at}/sizes`, message: `Size ${sizeShown(ask.size)} is not offered for ${target.style.code} in this colourway.` })
     } catch (error) {
       if (!(error instanceof ValidationError)) throw error
       issues.push(...(error.issues && error.issues.length > 0 ? error.issues : [{ path: line.at, message: error.message }]))

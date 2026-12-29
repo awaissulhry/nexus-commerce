@@ -5,6 +5,7 @@ import { decimalText, EXPORT_LIMITS } from '@nexus/factory-domain/views/exports'
 import { listNcrs, type ListQuery } from '../../../modules/quality/ncr/reads'
 import { NCR_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
 import { barTermWith, defineExportSource, /* B-PR-09 */ partyTerm } from '../source'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Quality › Nonconformances (`/quality/ncr`, the list mode; the board mode has no list frame): the export of the list
@@ -84,7 +85,7 @@ export const ncrs = defineExportSource<Query, Row>({
         return [row.defect.code, langOf(words) === 'it' ? row.defect.labelIt : row.defect.labelEn, zone].filter(Boolean).join(' · ')
       },
     },
-    style: { value: (row) => (row.style ? [row.style.code, row.colourway?.code, row.size].filter(Boolean).join(' · ') : null) },
+    style: { value: (row) => (row.style ? [row.style.code, row.colourway?.code, sizeShown(row.size)].filter(Boolean).join(' · ') : null) },
     lot: { value: (row) => row.lot?.code ?? row.serial ?? null },
     supplier: { value: (row) => row.supplier?.name ?? null },
     age: { value: (row, words) => (row.ageDays === 0 ? words('age.today') : fill(words(`age.days_${row.ageDays === 1 ? 'one' : 'other'}`), { count: row.ageDays })) },

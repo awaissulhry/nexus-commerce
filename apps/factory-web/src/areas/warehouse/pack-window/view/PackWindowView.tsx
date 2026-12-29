@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, type ReactElement, type ReactNode } from 'react'
+import { useRef, type ReactElement, type ReactNode } from 'react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, FilterChip, Input, RadioCard } from '@nexus/ui/primitives'
 import { Box, FileUp, Hand, MapPin, Package, Plus, Printer, ScanLine, Shirt, X } from 'lucide-react'
@@ -15,6 +15,7 @@ import { PapersList } from '../../papers-needed/view/PapersList'
 import type { PackFacts } from '../api'
 import { OpenPoints } from '../../leaving/view/OpenPoints'
 import { asksOf, leavesNow, leavesWith, anotherBox, contentsOf, isPacked, PACK_NS, piecesOf, putIn, waysFor, weightText, withoutBox, type BoxDraft, type PackDraft, type PackFor, type PackProblem, type Said } from '../model'
+import { sized } from '../../../../lib/size'
 import '../pack-window.css'
 
 /**
@@ -59,11 +60,6 @@ export function PackWindowView({ model, actions }: { readonly model: PackWindowM
   const makes = facts?.note.state === 'OFFICE' ? 'act.pack' : facts && draft && leavesWith(facts, draft) ? 'act.leaves' : facts?.note.state === 'NOT_NEEDED' ? 'act.label' : 'act.both'
   // Nothing to read again and nothing to press here: the pieces are gone from this list.
   const taken = model.problem?.key === 'problem.TAKEN'
-  // A refusal stands at the foot of a long window: it comes into view with the press, else a person sees a button that does nothing.
-  const said = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (model.problem) said.current?.scrollIntoView({ block: 'nearest' })
-  }, [model.problem])
   return (
     <WindowShell
       open
@@ -94,11 +90,9 @@ export function PackWindowView({ model, actions }: { readonly model: PackWindowM
         {facts?.hold ? <Banner tone="danger" title={t('hold')} /> : null}
         {facts && draft && !taken ? <Parts {...{ model, actions, facts, draft }} /> : null}
         {model.problem ? (
-          <div ref={said}>
-            <Banner tone={taken ? 'warning' : 'danger'} title={t(model.problem.key)}>
-              {taken ? t('problem.takenHow') : model.problem.detail}
-            </Banner>
-          </div>
+          <Banner tone={taken ? 'warning' : 'danger'} title={t(model.problem.key)}>
+            {!taken ? model.problem.detail : model.problem.detail ? t('problem.takenOne', { number: model.problem.detail }) : t('problem.takenHow')}
+          </Banner>
         ) : null}
       </div>
     </WindowShell>
@@ -268,7 +262,7 @@ function Boxes({ facts, draft, set }: { readonly facts: PackFacts; readonly draf
                     <li key={piece.cellId}>
                       <span className="fw-pww-pic">{piece.picture ? <StoreImage src={piece.picture.url} alt="" loading="lazy" fallback={<Shirt size={16} aria-hidden />} /> : <Shirt size={16} aria-hidden />}</span>
                       <span className="fw-pww-piece">
-                        {[`${piece.name} ${piece.colour}`.trim(), piece.size].filter(Boolean).join(', ')} <small>{piece.order}</small>
+                        {[`${piece.name} ${piece.colour}`.trim(), sized(piece.size)].filter(Boolean).join(', ')} <small>{piece.order}</small>
                       </span>
                       {last || packed ? (
                         <b>{contents[index]![piece.cellId]}</b>
@@ -280,7 +274,7 @@ function Boxes({ facts, draft, set }: { readonly facts: PackFacts; readonly draf
                           max={piece.quantity}
                           value={contents[index]![piece.cellId] ?? 0}
                           onChange={(quantity) => set({ boxes: putIn(draft.boxes, box.key, piece.cellId, quantity) })}
-                          aria-label={t('boxes.howMany', { piece: `${piece.name} ${piece.colour} ${piece.size}`, box: index + 1 })}
+                          aria-label={t('boxes.howMany', { piece: `${piece.name} ${piece.colour} ${sized(piece.size)}`, box: index + 1 })}
                           decrementLabel={t('boxes.less')}
                           incrementLabel={t('boxes.more')}
                         />

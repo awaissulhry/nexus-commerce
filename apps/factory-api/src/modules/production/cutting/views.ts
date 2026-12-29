@@ -62,6 +62,7 @@ import {
   type CutHeader,
   type Reader,
 } from './store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The cutting screens' reads (B-W1-40; A2 SCR-094 floor cutting, SCR-071 the work order's cutting; MES-051, MES-056,
@@ -147,7 +148,7 @@ export async function cuttingWorkOrders(caller: CommandCaller, query: CuttingQue
         colourways: [...new Set(cells.map((cell) => cell.colourwayCode))].sort(),
         pieces: cells.reduce((sum, cell) => sum + cell.quantity, 0),
         toCut: progress.reduce((sum, cell) => sum + (cell.toCut ?? 0), 0),
-        sizesLeft: left.map((cell) => `${cell.colourwayCode} ${cell.size}`),
+        sizesLeft: left.map((cell) => `${cell.colourwayCode} ${sizeShown(cell.size)}`),
       })
     }
     return { workOrders }

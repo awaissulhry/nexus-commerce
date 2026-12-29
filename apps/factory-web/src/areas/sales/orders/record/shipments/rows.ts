@@ -8,6 +8,7 @@ import { madeElsewhereChip } from './elsewhere/model'
 import { alsoCarries, carrierOf, mayTypeTrackingHere, trackingOf, typedLinkOf } from './model'
 import { piecesOf, type ShipmentRow } from './where'
 import { word, wordOf, type ShipWord } from './word'
+import { sized } from '../../../../../lib/size'
 
 /**
  * F-OS-103 (order SHIPMENTS tab, 10-design §5; research H2, H3; 13-backend B-OS-001, B-OS-003) — section 2 "Shipments" (#shipments),
@@ -203,7 +204,7 @@ export function carriesOf(row: ShipmentRow, order: Pick<Order, 'id' | 'lines'>, 
     const first = own[0]!
     // os-fx7 (W-09): the facts beside the grid — the style's pieces and each colour's.
     const byColour = Object.fromEntries(own.map((line) => [line.id, sumOf(Object.values(value[line.id] ?? {}))]))
-    return [{ styleId, code: first.style?.code ?? '—', name: first.style?.name ?? '', sizes: range.map((size) => ({ key: size, label: size })), colours: own.map((line) => ({ key: line.id, label: line.colourway ? `${line.colourway.code} · ${line.colourway.name}` : '—', offered: range })), value, pieces: sumOf(Object.values(byColour)), byColour }]
+    return [{ styleId, code: first.style?.code ?? '—', name: first.style?.name ?? '', sizes: range.map((size) => ({ key: size, label: sized(size) })), colours: own.map((line) => ({ key: line.id, label: line.colourway ? `${line.colourway.code} · ${line.colourway.name}` : '—', offered: range })), value, pieces: sumOf(Object.values(byColour)), byColour }]
   })
   const others = alsoCarries(row, order.id)
   const otherPieces = row.otherPieces ?? 0
@@ -364,7 +365,7 @@ export function parcelGroupsOf(contents: readonly { readonly lineId: string; rea
   for (const content of contents) {
     const line = lines.find((entry) => entry.id === content.lineId)
     const group = groups.get(content.lineId) ?? { key: content.lineId, style: line?.style?.code ?? '—', colour: line ? colourOf(line) : '—', sizes: [] }
-    group.sizes.push(content.size === null ? String(content.pieces) : `${content.size} ×${content.pieces}`)
+    group.sizes.push(content.size === null ? String(content.pieces) : `${sized(content.size)} ×${content.pieces}`)
     groups.set(content.lineId, group)
   }
   return [...groups.values()]
@@ -375,7 +376,7 @@ export function parcelWordsOf(row: Pick<ShipmentRow, 'parcels'>, lines: Order['l
   const out: Record<string, string> = {}
   for (const parcel of row.parcels ?? []) {
     const groups = parcelGroupsOf(parcel.contents ?? [], lines)
-    if (groups.length > 0) out[parcel.id] = groups.map((group) => [`${group.style} ${group.colour}`, ...group.sizes].join(' · ')).join(' — ')
+    if (groups.length > 0) out[parcel.id] = groups.map((group) => [`${group.style} ${group.colour}`, ...group.sizes.map((size) => sized(size))].join(' · ')).join(' — ')
   }
   return out
 }

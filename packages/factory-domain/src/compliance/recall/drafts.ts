@@ -48,7 +48,7 @@ const W = {
     action: 'Misure correttive',
     actionPending: 'in corso di decisione',
     law: 'Riferimento: Reg. (UE) 2016/425 art. 8, paragrafo 8',
-    distributorSubject: (kind: RecallKind | null, style: string) => (kind ? `${kind === 'RECALL' ? 'Richiamo' : 'Ritiro'} del prodotto ${style}` : `Informazione di sicurezza sul prodotto ${style}`),
+    distributorSubject: (kind: RecallKind | null, style: string) => (kind ? `${kind === 'RECALL' ? 'Richiamo' : 'Ritiro'} del prodotto ${style}` : `Sicurezza del prodotto ${style}`),
     distributorOpen: 'Gentile cliente,',
     distributorBody: (facts: DraftFacts, what: string) =>
       `vi informiamo che il prodotto ${facts.styleCode} ${facts.styleName} (${what}) è oggetto della pratica ${facts.entryReference} del nostro registro DPI.`,
@@ -77,7 +77,7 @@ const W = {
     action: 'Corrective measures',
     actionPending: 'being decided',
     law: 'Reference: Reg. (EU) 2016/425 art. 8(8)',
-    distributorSubject: (kind: RecallKind | null, style: string) => (kind ? `${kind === 'RECALL' ? 'Recall' : 'Withdrawal'} of product ${style}` : `Safety information about product ${style}`),
+    distributorSubject: (kind: RecallKind | null, style: string) => (kind ? `${kind === 'RECALL' ? 'Recall' : 'Withdrawal'} of product ${style}` : `Safety of product ${style}`),
     distributorOpen: 'Dear customer,',
     distributorBody: (facts: DraftFacts, what: string) => `we inform you that product ${facts.styleCode} ${facts.styleName} (${what}) is the subject of case ${facts.entryReference} of our PPE register.`,
     distributorAsk: 'Please stop selling the garments concerned that you still hold, inform your own customers where needed, and confirm that you received this message by replying to this e-mail.',

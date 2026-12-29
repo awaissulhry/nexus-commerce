@@ -34,6 +34,7 @@ import { day, say } from './DailyParts'
 import '../daily.css'
 // F-OP-114: Put on hold and Release the hold live in lib/production/work-order-acts (one copy for every page that holds a work order).
 import { HoldDialog as SharedHoldDialog, LiftHoldDialog as SharedLiftHoldDialog } from '../../../../../lib/production/work-order-acts/view/HoldDialog'
+import { sized } from '../../../../../lib/size'
 
 /**
  * The work order's W2a dialogs (B-W2a-46; DS Modal: Esc closes, the focus returns to the opener): Put on hold (wo-hold:
@@ -219,7 +220,7 @@ function FinishDialog({ workOrder, daily, actions }: { workOrder: WorkOrder; dai
                 cells: [
                   <span key="c" className="fw-pr-cell">
                     <span>
-                      {row.colourwayCode} {row.size}
+                      {row.colourwayCode} {sized(row.size)}
                     </span>
                     <span className="fw-pr-cell-sub">{row.sku ?? t('finish.noSku')}</span>
                   </span>,
@@ -235,7 +236,7 @@ function FinishDialog({ workOrder, daily, actions }: { workOrder: WorkOrder; dai
                     max={row.canReport}
                     value={String(row.asked)}
                     disabled={row.canReport === 0}
-                    aria-label={t('finish.quantityLabel', { cell: `${row.colourwayCode} ${row.size}` })}
+                    aria-label={t('finish.quantityLabel', { cell: `${row.colourwayCode} ${sized(row.size)}` })}
                     aria-invalid={row.over || undefined}
                     onChange={(event) => setAsked((current) => ({ ...current, [row.cellId]: event.target.value === '' ? 0 : Number(event.target.value) }))}
                   />,
@@ -429,7 +430,7 @@ function SplitDialog({ bundleId, bundles, daily, actions }: { bundleId: string; 
     >
       <form className="fw-pr-dialog" onSubmit={(event) => (event.preventDefault(), go?.())} onKeyDown={submitKeys(go)}>
         <Problem daily={daily} />
-        {bundle && <p>{t('split.body', { code: bundle.code, quantity: bundle.quantity, cell: `${bundle.colourwayCode} ${bundle.size}` })}</p>}
+        {bundle && <p>{t('split.body', { code: bundle.code, quantity: bundle.quantity, cell: `${bundle.colourwayCode} ${sized(bundle.size)}` })}</p>}
         <Field label={t('split.quantity')} hint={bundle ? t('split.quantityHint', { max: bundle.quantity - 1 }) : undefined}>
           <Input size="sm" type="number" inputMode="numeric" min={1} max={bundle ? bundle.quantity - 1 : 1} value={quantity} onChange={(event) => setQuantity(event.target.value)} />
         </Field>

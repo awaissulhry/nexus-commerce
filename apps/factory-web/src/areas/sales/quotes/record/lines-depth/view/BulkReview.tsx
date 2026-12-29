@@ -12,6 +12,7 @@ import type { GoalAnswer } from '../../goalseek/api'
 import { SIZE_CHANGE_KINDS, type FillAnswer, type SizeChangeKind, type SizeCurve, type SizesAnswer } from '../api'
 import { bulkProblemWords, movesText, reviewStateOf, sizesText, type DepthReviewState, type Words } from '../model'
 import { useDepthWords } from '../words'
+import { sized } from '../../../../../../lib/size'
 
 export type BulkReviewKind = 'fill' | 'price' | 'discount' | 'sizes' | 'delivery' | 'remove'
 
@@ -158,7 +159,7 @@ export function BulkReview({ model, actions }: { model: BulkReviewModel; actions
                   <option value="">{t('fill.pick')}</option>
                   {(model.curves?.items ?? []).map((curve) => (
                     <option key={curve.id} value={curve.id}>
-                      {curve.name} · {Object.entries(curve.shares).map(([size, share]) => `${size} ${percent(share, locale)}`).join(' · ')}
+                      {curve.name} · {Object.entries(curve.shares).map(([size, share]) => `${sized(size)} ${percent(share, locale)}`).join(' · ')}
                     </option>
                   ))}
                 </Select>

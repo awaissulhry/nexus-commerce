@@ -145,7 +145,7 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
   const tc = useT('floor-calls')
   const { help } = model
   const sendButton = (label: string, busy = false) => (
-    <FloorButton size="lg" variant="danger" icon={<BellRing />} heldReason={busy ? t('held.busy') : null} onClick={() => onAction({ type: 'callHelp' })}>
+    <FloorButton size="lg" variant="danger" data-hurt-button="true" icon={<BellRing />} heldReason={busy ? t('held.busy') : null} onClick={() => onAction({ type: 'callHelp' })}>
       {t('emergency.helpCall', { call: label })}
     </FloorButton>
   )
@@ -208,7 +208,7 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
           <ComingLines comers={help.comers ?? []} />
           {/* Until somebody says that they come: who only marked it seen in the office helps nobody. The first line above says that it was seen. */}
           {nobodyComes(help) ? <HeardLine call={call} hurtSince={help.sentAt ?? null} emergency={model.number} seenSaid nowSaid /> : null}
-          <FloorButton size="lg" variant="danger" icon={<BellRing />} onClick={() => onAction({ type: 'callHelp' })}>
+          <FloorButton size="lg" variant="danger" data-hurt-button="true" icon={<BellRing />} onClick={() => onAction({ type: 'callHelp' })}>
             {tc('callAgain')}
           </FloorButton>
           {help.sentAt ? <AnotherPerson sentAt={help.sentAt} onPress={() => onAction({ type: 'callAnother' })} /> : null}

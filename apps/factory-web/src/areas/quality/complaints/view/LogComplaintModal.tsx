@@ -13,6 +13,7 @@ import { OFFICE_CHANNELS, type OfficeChannel } from '../api'
 import { dayAt, logProblems, PHOTO_MAX, recordHref, type LogField } from '../model'
 import type { LogActions, LogModel } from '../view-model'
 import { StatusPill, useWords } from './parts'
+import { sized } from '../../../../lib/size'
 
 /**
  * Log complaint (design quality.complaints/pop:cmp-log; c, ?new=1, the band's primary): the customer, the order or the
@@ -170,7 +171,7 @@ export function LogComplaintModal({ model, prefix, actions }: { model: LogModel;
             </Select>
           </Field>
           <Field label={t('field.size')} error={error('size')} htmlFor={ids.size}>
-            <Input id={ids.size} value={draft.size} onChange={(event) => set({ size: event.target.value })} />
+            <Input id={ids.size} value={sized(draft.size)} onChange={(event) => set({ size: event.target.value })} />
           </Field>
           <Field label={t('field.batch')} error={error('batchNumber')} hint={t('log.batchHint')} htmlFor={ids.batch}>
             <Input id={ids.batch} value={draft.batchNumber} onChange={(event) => set({ batchNumber: event.target.value })} />

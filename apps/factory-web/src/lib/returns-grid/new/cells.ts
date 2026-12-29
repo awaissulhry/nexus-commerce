@@ -6,6 +6,7 @@ import { plainNumber } from '../../lines-grid/numbers'
 import { AMOUNT_MAX, WISHES, amountText, amountTyped, say, type Door, type ReasonOption, type Wish } from '../model'
 import { unclearWords } from '../words'
 import { NEW_LIMITS, blankRow, changedRow, comesOver, refusalOfChange, standsIn, withRow, type CellChange, type DeliveredItem, type DraftItem, type DraftRow, type ReturnDraft } from './model'
+import { sized } from '../../size'
 
 /**
  * s4 (N29) — the rows of "New return or claim" on session 2's lines grid, the pure part: what each list offers (the delivered items, the
@@ -27,7 +28,7 @@ export interface CellHost {
 /** "Let us decide": the draft holds it as no wish. */
 export const NO_WISH = 'NONE'
 
-export const itemWords = (item: DraftItem): string => (item.kind === 'FREE' ? item.words : [item.item.description, item.item.size].filter(Boolean).join(' · '))
+export const itemWords = (item: DraftItem): string => (item.kind === 'FREE' ? item.words : [item.item.description, sized(item.item.size)].filter(Boolean).join(' · '))
 
 /** One delivered piece in its sizes: the same words of the same order. */
 const samePiece = (one: DeliveredItem, other: DeliveredItem): boolean => one.description === other.description && (one.order?.id ?? null) === (other.order?.id ?? null)
@@ -53,7 +54,7 @@ export function itemOptions(rows: readonly DraftRow[], rowKey: string | null, { 
       label: itemWords(sold(item)),
       group: t(`new.cell.delivered.${door}`),
       sub: [item.order ? say(item.order.label, locale) : null, left].filter(Boolean).join(' · '),
-      searchText: [item.description, item.size].filter(Boolean).join(' '),
+      searchText: [item.description, item.size, sized(item.size)].filter(Boolean).join(' '),
       ...(item.warning ? { note: t(`new.pick.late.${door}`) } : {}),
     }
   })
@@ -62,7 +63,7 @@ export function itemOptions(rows: readonly DraftRow[], rowKey: string | null, { 
 /** The delivered sizes of a row's item (its own first in the read's order); a free row has none: its words say the size. */
 export function sizeOptions(row: DraftRow | null, items: readonly DeliveredItem[]): GridListOption[] {
   const held = row?.item?.kind === 'SOLD' ? row.item.item : null
-  return held === null ? [] : items.filter((item) => item.size !== null && samePiece(item, held)).map((item) => ({ value: item.key, label: item.size! }))
+  return held === null ? [] : items.filter((item) => item.size !== null && samePiece(item, held)).map((item) => ({ value: item.key, label: sized(item.size)! }))
 }
 
 export const reasonOptions = ({ reasons, locale }: CellHost): GridListOption[] => (reasons ?? []).map((reason) => ({ value: reason.code, label: say(reason.words, locale) }))

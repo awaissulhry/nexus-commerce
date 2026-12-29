@@ -20,6 +20,7 @@ import { filesDoorOf, withdrawProblemKey } from './model'
 import { useRequestFiles } from './use-request-files'
 import { RequestRecordView } from './view/RequestView'
 import { useRequestWords } from './words'
+import { scrollWay } from '../../../lib/less-motion/scroll-way'
 
 /**
  * `/p/<party>/orders/requests/<id>` — the customer's request (B-TH-222, B-TH-303; threads plan X-P-CUS-REQ): GET
@@ -159,7 +160,7 @@ function RequestContainer({ id }: { id: string }) {
         actions={{
           onAnswer: () => {
             const area = box.current?.querySelector<HTMLTextAreaElement>('.fw-preq-main textarea')
-            area?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+            area?.scrollIntoView({ block: 'center', behavior: scrollWay() })
             area?.focus()
           },
           onRetry: () => {

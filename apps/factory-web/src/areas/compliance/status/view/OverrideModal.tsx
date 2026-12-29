@@ -8,6 +8,7 @@ import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { latestUntil, marketName, OVERRIDE_REASON_MAX, overrideProblems, overrideSendHeld, romeDay, untilOf } from '../model'
 import type { StatusActions, StatusModel } from './types'
+import { sized } from '../../../../lib/size'
 
 /**
  * pop:cs-override — "Override a gate" (design compliance.status; PRD-272), from a Gate refusals row, for the roles the requirement
@@ -36,7 +37,7 @@ export function OverrideModal({ model, actions }: { model: StatusModel; actions?
   // Inside a sentence: "this work order".
   const subjectInText = t(`subjectInText.${kind}`)
   const markets = model.board.status === 'ready' ? model.board.value.markets : []
-  const what = [event.style?.code, event.colourway, event.size, event.marketCode ? marketName(event.marketCode, markets, locale) : null].filter(Boolean).join(' · ')
+  const what = [event.style?.code, event.colourway, sized(event.size), event.marketCode ? marketName(event.marketCode, markets, locale) : null].filter(Boolean).join(' · ')
   const shown = (field: 'reason' | 'day') => (state.touched.includes(field) && problems[field] ? t(problems[field]!) : undefined)
   const send = () => {
     if (held) {

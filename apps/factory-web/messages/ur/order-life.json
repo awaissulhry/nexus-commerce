@@ -19,7 +19,8 @@
     "WAITS_FOR_PRINT": "کنفرم: پرنٹ کا انتظار",
     "PRINTED": "پرنٹ ہو گیا",
     "BEING_PACKED": "چیک ہو گیا، پیک ہو رہا ہے",
-    "WAITS_FOR_RELEASE": "کوالٹی کی منظوری کا انتظار"
+    "WAITS_FOR_RELEASE": "کوالٹی کی منظوری کا انتظار",
+    "QUOTE_OVER": "قیمت کی پیشکش بند"
   },
   "tail": {
     "PARTLY_SHIPPED": "{total} میں سے {shipped}"

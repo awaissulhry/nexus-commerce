@@ -2,7 +2,7 @@
  * How the papers look (view/LooksView.tsx) and its windows: LAYOUT only. Controls are the design system's; semantic tokens only. The
  * colours of a paper are the paper's own (paper/paper.css).
  */
-.fw-lk {
+.fw-adm.fw-lk {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-16);

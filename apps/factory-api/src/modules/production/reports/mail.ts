@@ -1,7 +1,8 @@
 import type { FactoryDatabase } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { escapeHtml, footerOf, privacyNoticeUrl } from '@nexus/factory-domain/email/footer'
+import { footerOf, privacyNoticeUrl } from '@nexus/factory-domain/email/footer'
+import { mailLines, mailPage, mailText } from '@nexus/factory-domain/email/page'
 import { fromLine, messageIdFor } from '@nexus/factory-domain/email/headers'
 import { buildMime } from '@nexus/factory-domain/email/mime'
 import { identityReady } from '@nexus/factory-domain/email/rules'
@@ -152,7 +153,7 @@ export async function sendDailyReport(caller: CommandCaller, tenantId: string, s
   const greeting = locale === 'it' ? `Ciao ${facts.user!.displayName},` : `Hello ${facts.user!.displayName},`
   const footer = footerOf(company, privacyNoticeUrl(runtime.webOrigin, identity.companyId), locale)
   const text = [greeting, '', ...lines, '', footer.text].join('\n')
-  const html = `<p>${escapeHtml(greeting)}</p>${lines.map((line) => (line === '' ? '' : `<p>${escapeHtml(line)}</p>`)).join('')}${footer.html}`
+  const html = mailPage(mailText(greeting) + mailLines(lines, { door: link }) + footer.html)
   const from = fromLine(identity, null)
   const outboundId = newId()
   const emailMessageId = messageIdFor(outboundId, identity.domain)

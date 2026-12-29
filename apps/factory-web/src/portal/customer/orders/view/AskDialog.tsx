@@ -20,6 +20,7 @@ import { Loading, ReadFailed } from './parts'
 // B-SA-046d: the line's picture, the ONE picture part (src/lib), drawn from the address the portal's own read holds.
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import type { RowPicture } from '../../../../lib/record-picture/model'
+import { sized } from '../../../../lib/size'
 
 /**
  * One ask of an order, in one window (a full-screen sheet on a phone): the form of that ask, then "Ask the factory". What it means (a cost,
@@ -184,7 +185,7 @@ function AskDetails({ model, rules, kind, actions, words }: { model: AskDialogMo
               <SizeGridEditor
                 layout="auto"
                 colours={[{ key: entry.lineId, label: entry.colourway?.name ?? entry.style?.code ?? '—', offered: entry.sizes.filter((size) => size.quantity > 0).map((size) => size.size) }]}
-                sizes={entry.sizes.map((size) => ({ key: size.size, label: size.size }))}
+                sizes={entry.sizes.map((size) => ({ key: size.size, label: sized(size.size) }))}
                 value={{ [entry.lineId]: draft.cells[entry.lineId] ?? {} }}
                 onChange={(next) => set({ cells: { ...draft.cells, [entry.lineId]: next[entry.lineId] ?? {} } })}
                 issues={entry.sizes.filter((size) => (draft.cells[entry.lineId]?.[size.size] ?? 0) > size.quantity).map((size) => ({ colour: entry.lineId, size: size.size, message: t('ask.split.most', { count: size.quantity }), tone: 'warning' as const }))}

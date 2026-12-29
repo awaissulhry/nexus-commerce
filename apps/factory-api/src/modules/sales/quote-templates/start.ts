@@ -22,6 +22,7 @@ import { officeTemplate, readTemplate, sizesOf, TEMPLATE_LINE_COLUMNS } from './
 import { feeDescription, FEE_LIMITS, stepPrice } from '@nexus/factory-domain/sales/price-waterfall/rules'
 import { feeTarget } from '../price-waterfall/fees'
 import { companyDay } from '../../../core/zones'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * A quote started from a template (B-W2b-294; SAL-144 "Templates speed daily quoting"; design sales.quotes quotes.new "Start
@@ -156,7 +157,7 @@ export async function startFromTemplate(caller: CommandCaller, templateId: strin
       }
       const offered = Object.entries(line.sizes).filter(([size]) => {
         if (target.grid.range.includes(size) && target.grid.offered.has(size)) return true
-        leftOut.push({ seq: line.seq, size, reason: `Size ${size} is not offered in this colourway.` })
+        leftOut.push({ seq: line.seq, size, reason: `Size ${sizeShown(size)} is not offered in this colourway.` })
         return false
       })
       const grid = sizeGrid(offered.map(([size, quantity]) => ({ size, quantity })), target.grid, 'body')

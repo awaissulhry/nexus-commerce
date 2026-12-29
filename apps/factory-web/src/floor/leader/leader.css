@@ -898,7 +898,7 @@
   margin: 0;
 }
 /* the window: three purple tiles in two columns; the odd last one takes the row (no hole beside it) */
-.fw-ld-need {
+.fw-floor-dialog-body.fw-ld-need {
   display: grid;
   gap: var(--nds-space-12);
 }

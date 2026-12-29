@@ -110,7 +110,7 @@ describe('what lands in the profile', () => {
 describe('the mail', () => {
   it('names the sender, the garment and the day, in the rider language, and holds the link only where given', () => {
     const mail = measureMail('it', { companyName: 'Esempio Srl', timeZone: 'Europe/Rome', riderName: 'Marco', garment: 'la giacca', expiresAt: new Date('2026-11-30T23:00:00.000Z'), photos: true }, 'https://example.test/l#token=x')
-    expect(mail.subject).toBe('Le misure per la giacca — Esempio Srl')
+    expect(mail.subject).toBe('Le sue misure per la giacca')
     expect(mail.body).toContain('30/11/2026')
     expect(mail.body).toContain('https://example.test/l#token=x')
     expect(measureMail('en', { companyName: 'Example Ltd', timeZone: 'Europe/Rome', riderName: 'Marco', garment: 'the jacket', expiresAt: new Date('2026-11-30T23:00:00.000Z'), photos: false }, '').body).not.toContain('photos')
@@ -120,13 +120,13 @@ describe('the mail', () => {
     const until = (expiresAt: string, locale: 'it' | 'en' = 'it') => measureMail(locale, { companyName: 'Esempio Srl', timeZone: 'Europe/Rome', riderName: 'Marco', garment: 'la giacca', expiresAt: new Date(expiresAt), photos: false }, '').body
     // 23:30 UTC on 12 November is 00:30 on 13 November in Rome: the link still works on the 13th.
     expect(until('2026-11-12T23:30:00.000Z')).toContain('fino al 13/11/2026')
-    expect(until('2026-11-12T23:30:00.000Z', 'en')).toContain('until 2026-11-13')
+    expect(until('2026-11-12T23:30:00.000Z', 'en')).toContain('until 13 Nov 2026')
     expect(until('2026-11-13T11:00:00.000Z')).toContain('fino al 13/11/2026')
     // An expiry at Rome midnight (23:00 UTC in winter, 22:00 in summer) ends the day before.
     expect(until('2026-11-30T23:00:00.000Z')).toContain('fino al 30/11/2026')
     expect(until('2026-07-31T22:00:00.000Z')).toContain('fino al 31/07/2026')
     expect(until('2026-07-31T22:30:00.000Z')).toContain('fino al 01/08/2026')
     // The same moment at a company in Karachi: its midnight is 19:00 UTC, so the link works there into 1 December.
-    expect(measureMail('en', { companyName: 'Example Ltd', timeZone: 'Asia/Karachi', riderName: 'Marco', garment: 'the jacket', expiresAt: new Date('2026-11-30T23:00:00.000Z'), photos: false }, '').body).toContain('until 2026-12-01')
+    expect(measureMail('en', { companyName: 'Example Ltd', timeZone: 'Asia/Karachi', riderName: 'Marco', garment: 'the jacket', expiresAt: new Date('2026-11-30T23:00:00.000Z'), photos: false }, '').body).toContain('until 1 Dec 2026')
   })
 })

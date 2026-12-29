@@ -21,6 +21,7 @@ import { cellsOf, whereAnswer, type AtWarehouse, type Received, type WhereModel 
 import { copyLinkTo, kitId, shipmentHref } from './hrefs'
 import { useShipSay } from './say'
 import { useLineLabels } from '../../../../../../lib/order-lines/line-label' // owr-a-f15b (W10): a line's name
+import { sized } from '../../../../../../lib/size'
 
 /**
  * F-OS-102 (order SHIPMENTS tab) — section 1 "Where every garment is" (#left), look-matched in owb-ss-lm1d (ship.js `shipmentsTab`
@@ -120,7 +121,7 @@ function WhereChip({ part, order, partWord, dept = null }: { part: Part; order: 
 
 function PieceRowView({ row, order, model, partWord, baskets = null }: { row: PieceRow; order: Order; model: OrderRecordModel; partWord: (part: Part) => string; /** owr-buildc-f6 (W17) */ baskets?: RowBasketFacts | null }) {
   const t = useT('order-shipments')
-  const label = row.size ? `${row.label} · ${row.size}` : row.label
+  const label = row.size ? `${row.label} · ${sized(row.size)}` : row.label
   return (
     <div className="fw-os-pr" role="row">
       <span role="cell" className="fw-os-pc">

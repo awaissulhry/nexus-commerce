@@ -1,5 +1,6 @@
 import type { CheckResult } from '../../core/overrides'
 import type { Words } from '../change-requests/rules'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * s2-lines-tabs (session 2 PR 3, the lead's decision of 2026-12-17): a size in own words that names NO size of the product ("as the sample"), at
@@ -49,10 +50,10 @@ export function sizeNotNamedWords(rows: readonly SizeNotNamed[]): Words {
     groups.set(key, { row, lines })
   }
   const said = (locale: 'it' | 'en', sentence: (lines: string, words: string, size: string, one: boolean) => string): string =>
-    [...groups.values()].map(({ row, lines }) => sentence(linesSaid(lines, locale), plain(row.words), `${row.size} (${WHY[row.guessed][locale]})`, lines.length === 1)).join(' ')
+    [...groups.values()].map(({ row, lines }) => sentence(linesSaid(lines, locale), plain(row.words), `${sizeShown(row.size)} (${WHY[row.guessed][locale]})`, lines.length === 1)).join(' ')
   return {
-    it: said('it', (lines, words, size, one) => `${lines}: “${words}” non indica nessuna taglia. Andando avanti si ${one ? 'fa' : 'fanno'} in ${size} e le parole restano ${one ? 'sulla riga' : 'sulle righe'}.`),
-    en: said('en', (lines, words, size, one) => `${lines}: “${words}” names no size. Going on makes ${one ? 'it' : 'them'} in ${size} and keeps the words on the ${one ? 'line' : 'lines'}.`),
+    it: said('it', (lines, words, size, one) => `${lines}: “${words}” non indica nessuna taglia. Andando avanti si ${one ? 'fa' : 'fanno'} in ${sizeShown(size, 'it')} e le parole restano ${one ? 'sulla riga' : 'sulle righe'}.`),
+    en: said('en', (lines, words, size, one) => `${lines}: “${words}” names no size. Going on makes ${one ? 'it' : 'them'} in ${sizeShown(size, 'en')} and keeps the words on the ${one ? 'line' : 'lines'}.`),
   }
 }
 

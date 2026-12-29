@@ -10,6 +10,7 @@ import { BasketSub, RowSize, subLineOf, usePiecesWord, WorkerMark } from '../../
 import { HoldFlag, RepairFlag, RestrictedFlag } from '../../hold-flags'
 import { HELP2_NAMESPACE } from '../../help/words'
 import { isSizeCode, SizeChip } from '../../check/SizeChip'
+import { sized } from '../../../../lib/size'
 import './home.css'
 
 /**
@@ -42,7 +43,7 @@ export function BasketCard({ row, locale, now, newDesign, savedHere = false, rtl
         {/* owr-s5-17 (look row W-82 (4)): the basket's name "B-0001J1" (the paper's), never the card code */}
         <bdi className="fw-bkc-id">{basketNameOf(row.code)}</bdi>
         {sub ? <BasketSub sub={sub} className="fw-bkc-sub" /> : null}
-        {row.toMeasure ? <RowSize size={null} toMeasure /> : row.size && !inChip ? <bdi className="fw-bkc-size">{row.size}</bdi> : null}
+        {row.toMeasure ? <RowSize size={null} toMeasure /> : row.size && !inChip ? <bdi className="fw-bkc-size">{sized(row.size)}</bdi> : null}
         <span className="fw-bkc-chips">
           {row.flags.first ? <RowFlags first /> : null}
           {/* Quality sent it back: said on the list, before anybody opens it */}

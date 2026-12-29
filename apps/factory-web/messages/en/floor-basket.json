@@ -434,6 +434,7 @@
     "ofProduct": "This is the picture of the product, not the design of this order. Ask your team leader for the design.",
     "none": "There is no design here. Ask your team leader.",
     "notHere": "This design does not open here. Look at the paper page.",
+    "gone": "This design is not here. Look at the paper page.",
     "front": "Front",
     "back": "Back",
     "measures": "Measurements (cm)",

@@ -23,6 +23,7 @@ import '../../../../_shared/buying/buying.css'
 import '../../claims.css'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../../lib/i18n/rights'
+import { ActLine } from '../../../../../lib/undo/ActLine'
 
 export type { ClaimsListActions, ClaimsListModel } from '../../model'
 
@@ -269,9 +270,10 @@ function Page({ model, actions }: { model: ClaimsListModel; actions?: ClaimsList
       </div>
 
       {model.notice && (
-        <Banner
+        <ActLine
           tone={model.notice.tone}
           title={say(t, model.notice.words)}
+          onSaid={actions?.onDismissNotice}
           action={
             <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>
               {t('common.dismiss')}

@@ -15,6 +15,7 @@ import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { TrackedBundle } from '../api'
 import { BUNDLES_NAMESPACE, PLACE_WORD } from '../../bundles/model'
 import { bundleHref, lastPlace } from '../model'
+import { sized } from '../../../../lib/size'
 
 export interface StuckPanelModel {
   readonly prefix: string
@@ -59,7 +60,7 @@ export function StuckPanel({ model, actions }: { model: StuckPanelModel; actions
     return [
       { colId: 'bundle', headerName: t('col.bundle'), minWidth: 140, flex: 1, cellRenderer: BundleCell, valueGetter: (params) => params.data?.code ?? '' },
       { colId: 'workOrder', headerName: t('col.workOrder'), minWidth: 140, flex: 1, cellRenderer: WorkOrderCell, valueGetter: (params) => params.data?.workOrder.number ?? '' },
-      { colId: 'size', headerName: t('col.size'), minWidth: 80, flex: 0.5, valueGetter: (params) => params.data?.size ?? '' },
+      { colId: 'size', headerName: t('col.size'), minWidth: 80, flex: 0.5, valueGetter: (params) => sized(params.data?.size) ?? '' },
       {
         colId: 'place',
         headerName: t('col.lastPlace'),
