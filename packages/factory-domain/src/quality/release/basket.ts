@@ -1,3 +1,4 @@
+import { bothOf, said } from '../../core/errors'
 import type { Permission } from '../../core/permissions'
 import type { BothWords, StandsOn } from '../../core/take-back'
 import type { LabelCause, LabelRefusal } from '../../production/serials/rules'
@@ -115,10 +116,10 @@ export const labelStillToPrint = labelsMissing
 
 const refused = (code: ScanRefusal['code'], message: string, fix: string): ScanRefusal => ({ code, message, fix, final: true })
 
-export const notAtTheCheckRefusal = (basket: string): ScanRefusal => refused('CHECK_NOT_HERE', `Basket ${basket} is not at the quality check now.`, 'Open the basket again: it shows the step it is at.')
+export const notAtTheCheckRefusal = (basket: string): ScanRefusal => refused('CHECK_NOT_HERE', said(`Basket ${basket} is not at the quality check now.`, `Il cesto ${basket} ora non è al controllo qualità.`), said('Open the basket again: it shows the step it is at.', 'Riapri il cesto: ti mostra a che passo è.'))
 
 /** Something happened to the basket between the look and the signature: what was looked at is not what would be signed. */
-export const changedMeanwhileRefusal = (basket: string): ScanRefusal => refused('CHECK_NOT_HERE', `Basket ${basket} changed a moment ago: somebody moved it, counted it or checked it.`, 'Open the basket again: it shows what stands now.')
+export const changedMeanwhileRefusal = (basket: string): ScanRefusal => refused('CHECK_NOT_HERE', said(`Basket ${basket} changed a moment ago: somebody moved it, counted it or checked it.`, `Il cesto ${basket} è cambiato un momento fa: qualcuno l’ha spostato, contato o controllato.`), said('Open the basket again: it shows what stands now.', 'Riapri il cesto: ti mostra com’è adesso.'))
 
 /** Why the garments are checked on the check's own page and not on the basket's. */
 export const PAGE_WHYS = ['PLAN', 'OPEN_CHECK', 'PASSED_CHECK', 'OLD_RELEASE', 'PART'] as const
@@ -130,12 +131,19 @@ const PAGE_WORDS: Readonly<Record<PageWhy, string>> = {
   OLD_RELEASE: 'it was released with a check of the whole order, and that release still counts its garments',
   PART: 'it holds parts, not whole garments',
 }
-export const onItsPageRefusal = (basket: string, why: PageWhy): ScanRefusal => refused('CHECK_ON_ITS_PAGE', `Basket ${basket}: ${PAGE_WORDS[why]}.`, why === 'PART' ? 'Press Done: the garment is checked when it is whole.' : why === 'OLD_RELEASE' ? 'Take the old release back first (Quality check › Released in the office), then check it here.' : 'Finish it on the page of the check.')
+const PAGE_WORDS_IT: typeof PAGE_WORDS = {
+  PLAN: 'i suoi capi si controllano con un piano di campionamento',
+  OPEN_CHECK: 'è aperto un controllo di tutto l’ordine',
+  PASSED_CHECK: 'un controllo di tutto l’ordine è superato, e i suoi capi aspettano il rilascio',
+  OLD_RELEASE: 'è stato rilasciato con un controllo di tutto l’ordine, e quel rilascio conta ancora i suoi capi',
+  PART: 'contiene parti, non capi interi',
+}
+export const onItsPageRefusal = (basket: string, why: PageWhy): ScanRefusal => refused('CHECK_ON_ITS_PAGE', said(`Basket ${basket}: ${PAGE_WORDS[why]}.`, `Cesto ${basket}: ${PAGE_WORDS_IT[why]}.`), why === 'PART' ? said('Press Done: the garment is checked when it is whole.', 'Premi Fatto: il capo si controlla quando è intero.') : why === 'OLD_RELEASE' ? said('Take the old release back first (Quality check › Released in the office), then check it here.', 'Prima annulla il vecchio rilascio (Controllo qualità › Rilasciati in ufficio), poi controllalo qui.') : said('Finish it on the page of the check.', 'Finiscilo sulla pagina del controllo.'))
 
-export const pointsOpenRefusal = (basket: string, message: string, fix: string): ScanRefusal => refused('CHECK_POINTS', `Basket ${basket}: ${message}`, fix)
+export const pointsOpenRefusal = (basket: string, message: string, fix: string): ScanRefusal => refused('CHECK_POINTS', said(`Basket ${basket}: ${message}`, `Cesto ${basket}: ${bothOf(message)?.it ?? message}`), fix)
 /** The same of a plain Done. Not final: sent again from a tablet's queue once somebody looked, it counts. */
 export const lookFirstRefusal = (basket: string, message: string): ScanRefusal => ({
-  ...pointsOpenRefusal(basket, message, 'Scan its ticket: look at the points it names, then press All good.'),
+  ...pointsOpenRefusal(basket, message, said('Scan its ticket: look at the points it names, then press All good.', 'Leggi il suo cartellino: guarda i punti che indica, poi premi Tutto bene.')),
   final: false,
 })
 
@@ -151,21 +159,21 @@ export function garmentsAtCheck(basket: { readonly id: string; readonly code: st
 
 /** Every garment of the basket is counted as scrap or waits in a rework: there is none to sign for. */
 export const nothingToCheckRefusal = (basket: string): ScanRefusal =>
-  refused('NOTHING_TO_CHECK', `Basket ${basket}: no garment is left to pass. Its counts say scrap, or rework that is not finished.`, 'Finish the rework, or have the count corrected if it is wrong; then check the basket.')
+  refused('NOTHING_TO_CHECK', said(`Basket ${basket}: no garment is left to pass. Its counts say scrap, or rework that is not finished.`, `Cesto ${basket}: non resta nessun capo da passare. I conteggi dicono scarto, o rilavorazione non finita.`), said('Finish the rework, or have the count corrected if it is wrong; then check the basket.', 'Finisci la rilavorazione, o fai correggere il conteggio se è sbagliato; poi controlla il cesto.'))
 
 export const statementRefusal = (basket: string): ScanRefusal =>
-  refused('CHECK_POINTS', `Basket ${basket}: the records do not name everybody who worked on the garments of its order (the site records the station, or a mended basket was moved on by hand).`, "Say 'I did not make these garments', then pass it.")
+  refused('CHECK_POINTS', said(`Basket ${basket}: the records do not name everybody who worked on the garments of its order (the site records the station, or a mended basket was moved on by hand).`, `Cesto ${basket}: non si sa chi ha lavorato a tutti i capi del suo ordine (è segnata solo la postazione, o un cesto riparato è stato spostato a mano).`), said("Say 'I did not make these garments', then pass it.", 'Di’ “Non ho fatto io questi capi”, poi passalo.'))
 
-export const releasedAlreadyRefusal = (basket: string): ScanRefusal => refused('BASKET_RELEASED', `Basket ${basket} is passed and released already.`, 'Nothing to do: it goes on to Packing.')
+export const releasedAlreadyRefusal = (basket: string): ScanRefusal => refused('BASKET_RELEASED', said(`Basket ${basket} is passed and released already.`, `Il cesto ${basket} è già passato e rilasciato.`), said('Nothing to do: it goes on to Packing.', 'Non devi fare niente: va all’imballo.'))
 
 /** A basket whose release stands is not sent back: the record would say released of garments that are being changed. */
-export const releasedBasketRefusal = (basket: string): ScanRefusal => refused('BASKET_RELEASED', `Basket ${basket} is released: its garments passed their final check.`, 'Take the release back first (Undo, or Quality check › Released in the office). Then send the basket back.')
+export const releasedBasketRefusal = (basket: string): ScanRefusal => refused('BASKET_RELEASED', said(`Basket ${basket} is released: its garments passed their final check.`, `Il cesto ${basket} è rilasciato: i suoi capi hanno superato il controllo finale.`), said('Take the release back first (Undo, or Quality check › Released in the office). Then send the basket back.', 'Prima annulla il rilascio (Annulla, oppure Controllo qualità › Rilasciati in ufficio). Poi rimanda indietro il cesto.'))
 
 /** A signed check that waits for its release speaks of every garment of the basket: they are not scrapped, sent to rework or split off behind it. */
-export const checkSignedRefusal = (basket: string): ScanRefusal => refused('CHECK_SIGNED', `Basket ${basket}: its final check is signed for all its garments.`, 'The team leader sends the basket back first; then say what is wrong. It is checked again after that.')
+export const checkSignedRefusal = (basket: string): ScanRefusal => refused('CHECK_SIGNED', said(`Basket ${basket}: its final check is signed for all its garments.`, `Cesto ${basket}: il controllo finale è firmato per tutti i suoi capi.`), said('The team leader sends the basket back first; then say what is wrong. It is checked again after that.', 'Prima il capo squadra rimanda indietro il cesto; poi di’ che cosa non va. Dopo si controlla di nuovo.'))
 
 /** "Undo my report" of the quality step while the release of the same basket stands: the release has its own Undo, which takes both back. */
-export const undoReleaseInsteadRefusal = (basket: string): ScanRefusal => refused('BASKET_RELEASED', `Basket ${basket} is released: its report stays while its release stands.`, 'Undo the release (Released today on the phone, or Quality check › Released in the office): it takes the report back too.')
+export const undoReleaseInsteadRefusal = (basket: string): ScanRefusal => refused('BASKET_RELEASED', said(`Basket ${basket} is released: its report stays while its release stands.`, `Il cesto ${basket} è rilasciato: finché lo è, il suo “Fatto” resta.`), said('Undo the release (Released today on the phone, or Quality check › Released in the office): it takes the report back too.', 'Annulla il rilascio (Rilasciati oggi sul telefono, oppure Controllo qualità › Rilasciati in ufficio): annulla anche il tuo “Fatto”.'))
 
 export interface QuietUndoFacts {
   readonly basket: string
@@ -177,8 +185,8 @@ export interface QuietUndoFacts {
 
 /** Whose undo it is: only the releaser's own release, once. */
 export function quietUndoRefusal(facts: QuietUndoFacts): ScanRefusal | null {
-  if (facts.reversed) return refused('RELEASE_UNDO_LATE', `The release of basket ${facts.basket} is taken back already.`, 'Nothing to do.')
-  if (!facts.own) return refused('NOT_YOURS', `Someone else released basket ${facts.basket}: only they undo it here.`, 'Ask quality in the office: Quality check › Released › Take back.')
+  if (facts.reversed) return refused('RELEASE_UNDO_LATE', said(`The release of basket ${facts.basket} is taken back already.`, `Il rilascio del cesto ${facts.basket} è già annullato.`), said('Nothing to do.', 'Non devi fare niente.'))
+  if (!facts.own) return refused('NOT_YOURS', said(`Someone else released basket ${facts.basket}: only they undo it here.`, `Il cesto ${facts.basket} l’ha rilasciato un’altra persona: qui lo annulla solo lei.`), said('Ask quality in the office: Quality check › Released › Take back.', 'Chiedi alla qualità in ufficio: Controllo qualità › Rilasciati › Riprendi.'))
   return null
 }
 

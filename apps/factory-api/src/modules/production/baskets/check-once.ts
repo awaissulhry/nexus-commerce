@@ -1,5 +1,5 @@
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
-import { ForbiddenError, isDomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { ForbiddenError, isDomainError, NotFoundError, said, bothOf } from '@nexus/factory-domain/core/errors'
 import { OverrideNeededError, TICKED_WORDS } from '@nexus/factory-domain/core/overrides'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { basketPlace, lastMove } from '@nexus/factory-domain/production/baskets/place'
@@ -214,7 +214,7 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
       const answers = checkAnswers(answered, (body.faults ?? []).filter((fault) => noLabel === null || !notThere?.codes.includes(fault.code)), [...notAsked(at.notOnIt), ...(notThere ? [notThere] : [])])
       if (!answers.ok) return refuse(pointsOpenRefusal(bundle.code, answers.message, answers.fix))
       if (answers.faults.length > 0 && !mayOn(context, QUALITY_INSPECTIONS_OVERRIDE, header)) {
-        return refuse(pointsOpenRefusal(bundle.code, 'your role does not pass a garment over a point that is not good.', 'Press Not good, or ask who may.'))
+        return refuse(pointsOpenRefusal(bundle.code, said('your role does not pass a garment over a point that is not good.', 'il tuo ruolo non può passare un capo con un punto che non va.'), said('Press Not good, or ask who may.', 'Premi Non va bene, o chiedi a chi può.')))
       }
       const ownSteps = context.audience === 'office' ? lookedAt(at.steps, answered, new Set(answers.faults.map((fault) => fault.code)), new Set(body.steps ?? [])) : []
       // The step's own list holds its Done (the report's rule): said before the signature.
@@ -491,9 +491,14 @@ export async function passAndRelease(caller: CommandCaller, bundleId: string, bo
 }
 
 /** A refusal of one basket as the list shows it: its code (the first issue's), its words and what to do. */
-function problemOf(error: unknown): { code: string; message: string; fix: string | null } {
-  if (error instanceof ScanRefusedError) return { code: error.refusal.code, message: error.refusal.message, fix: error.refusal.fix }
-  if (isDomainError(error)) return { code: error.issues?.[0]?.path ?? error.code, message: error.message, fix: error.issues?.[1]?.message ?? null }
+function problemOf(error: unknown): { code: string; message: string; messageIt?: string; fix: string | null; fixIt?: string } {
+  const both = (code: string, message: string, fix: string | null, known?: string) => {
+    const messageIt = known ?? bothOf(message)?.it
+    const fixIt = fix === null ? undefined : bothOf(fix)?.it
+    return { code, message, ...(messageIt ? { messageIt } : {}), fix, ...(fixIt ? { fixIt } : {}) }
+  }
+  if (error instanceof ScanRefusedError) return both(error.refusal.code, error.refusal.message, error.refusal.fix)
+  if (isDomainError(error)) return both(error.issues?.[0]?.path ?? error.code, error.message, error.issues?.[1]?.message ?? null, error.words?.it)
   throw error
 }
 
