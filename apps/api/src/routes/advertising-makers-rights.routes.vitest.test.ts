@@ -25,7 +25,16 @@ let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../db.js', () => ({ default: new Proxy({}, { get: (_t, property) => Reflect.get(database.client, property) }) }))
 vi.mock('../services/advertising/ads-cache.js', () => ({ cached: async (_k: string, _t: number, work: () => Promise<unknown>) => work(), peekCached: async () => undefined, putCached: () => undefined, flushAdsCache: async () => undefined }))
 const sold = vi.hoisted(() => ({ leftCents: 30761 }))
-vi.mock('../services/advertising/ads-target-acos.service.js', async (original) => ({ ...(await original<object>()), breakevenByProduct: async () => new Map([['jacket', { breakevenAcos: 0.3719, grossRevenueCents: 82_713, leftCents: sold.leftCents }]]) }))
+vi.mock('../services/advertising/ads-target-acos.service.js', async (original) => {
+  const real = await original<typeof import('../services/advertising/ads-target-acos.service.js')>()
+  return {
+    ...real,
+    breakevenByProduct: async () => {
+      const tax = await (await import('../services/ads-core/market-tax.js')).openTax('AMAZON'), c = { grossRevenueCents: 82_713, cogsCents: 82_713 - sold.leftCents, referralFeesCents: 0, fbaFulfillmentFeesCents: 0, fbaStorageFeesCents: 0, returnsRefundsCents: 0, otherFeesCents: 0 }
+      return new Map([['jacket', { breakevenAcos: 0.3719, grossRevenueCents: 82_713, limit: real.limitOfProfit(c, tax, 'IT')!, sold: real.soldOf('jacket', c, tax, 'IT') }]])
+    },
+  }
+})
 
 /** A budget of 83.17, a bid of 7.13, a bid of 6.37, a budget of eBay of 61.93, a rate of 12.7 %, what a sale carries: 14.9 %. */
 const AMOUNTS = /(?<![\w.])(8317|83[.,]17|713|7[.,]13|637|6[.,]37|6193|61[.,]93|12[.,]70?|14[.,]90?|0?[.,]3719|37[.,]19|82713|827[.,]13)(?!\w|[.,]\d)/

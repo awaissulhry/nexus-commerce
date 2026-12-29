@@ -101,14 +101,16 @@ export interface ReceiptTolerance {
   readonly underPct: string
   /** REASON: W1's rule (more only with the receiver's reason); BLOCK or APPROVAL: the rule's. */
   readonly whenBeyond: 'REASON' | ToleranceAction
-  readonly source: 'LINE' | 'RULE' | 'NONE'
+  /** LEATHER: nobody agreed anything, and the company says how far a measure of leather may differ. */
+  readonly source: 'LINE' | 'RULE' | 'LEATHER' | 'NONE'
   readonly toleranceId: string | null
 }
 
-/** The line's own tolerance when it carries one, else the rule's, else none (exactly as ordered). */
-export function receiptToleranceOf(line: { readonly areaTolerancePct: string | null }, rule: ToleranceRule | null): ReceiptTolerance {
+/** The line's own tolerance when it carries one, else the rule's, else the company's for leather that is ordered by its area (`leather`, percent), else none (exactly as ordered). */
+export function receiptToleranceOf(line: { readonly areaTolerancePct: string | null }, rule: ToleranceRule | null, leather: string | null = null): ReceiptTolerance {
   if (line.areaTolerancePct !== null) return { overPct: new Dec(line.areaTolerancePct).toString(), underPct: new Dec(line.areaTolerancePct).toString(), whenBeyond: 'REASON', source: 'LINE', toleranceId: null }
   if (rule !== null) return { overPct: new Dec(rule.overPct).toString(), underPct: new Dec(rule.underPct).toString(), whenBeyond: rule.whenBeyond, source: 'RULE', toleranceId: rule.id }
+  if (leather !== null) return { overPct: new Dec(leather).toString(), underPct: new Dec(leather).toString(), whenBeyond: 'REASON', source: 'LEATHER', toleranceId: null }
   return { overPct: '0', underPct: '0', whenBeyond: 'REASON', source: 'NONE', toleranceId: null }
 }
 

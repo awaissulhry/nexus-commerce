@@ -142,6 +142,7 @@ describe('owr-s4-3 3.1 — the chips', () => {
     expect(words('office', SEED_SHEET)).toEqual(['10 agreed', '1 waits for the customer’s yes', '1 asked — your answer?'])
     expect(words('portal', SEED_SHEET)).toEqual(['10 agreed', '1 new — your yes?', '1 asked — the factory answers'])
     expect(words('office', EMPTY_SHEET)).toEqual(['0 agreed'])
+    expect(barChipsOf(SEED_SHEET.counts, 'portal', true)[1]).toMatchObject({ id: 'offers', key: 'bar.offers.reads' })
     expect(barChipsOf(SEED_SHEET.counts, 'office').map((chip) => chip.tone)).toEqual(['success', 'info', 'warning'])
   })
 

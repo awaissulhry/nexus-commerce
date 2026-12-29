@@ -12,6 +12,7 @@ describe('start ads: what each listing got', () => {
   ]
   it('a refused one is never a good one, and says why', () => {
     expect(adSaid('900', said, 'Lamps')).toEqual({ ok: false, words: '30% is over what a sale earns, 6%. Type a lower rate' })
+    expect(adSaid('905', [{ key: '905', ok: false, blocked: 'rate 30% exceeds break-even (pass an explicit override with a reason to force)' }], 'Lamps').words).toBe('30% is over what a sale earns. Type a lower rate')
     expect(adSaid('901', said, 'Lamps').ok).toBe(false); expect(adSaid('901', said, 'Lamps').words).toMatch(/2% and 100%/)
   })
   it('one that the answer does not name is not good either', () => {

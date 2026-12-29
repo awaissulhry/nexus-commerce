@@ -1,13 +1,14 @@
-import type { Prisma } from '@nexus/factory-db'
 import { said, ForbiddenError } from '@nexus/factory-domain/core/errors'
+import type { Prisma, Uom } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { orderStatusAfter, RECEIVING_ORDER_STATUSES, REVISING_ORDER_STATUSES } from '@nexus/factory-domain/inventory/receipts/rules'
+import { isAreaUnit, orderStatusAfter, RECEIVING_ORDER_STATUSES, REVISING_ORDER_STATUSES } from '@nexus/factory-domain/inventory/receipts/rules'
 import type { PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import { ZERO } from '@nexus/factory-domain/tax/decimal'
 import { receiptToleranceOf, toleranceFor, type ReceiptTolerance, type ToleranceRule } from '@nexus/factory-domain/purchasing/po-depth/tolerances'
 import type { CommandTools, CommandTx } from '../../core/command'
 import { closeConfirmTasks } from './portal-orders/tasks'
 import { readOrderLines, expectedOf } from '../inventory/receipts/store'
+import { maySeeSettings, toleranceFromRows } from '../inventory/hides/tolerance'
 
 /**
  * The purchase order's side of receiving goods (B-W1-30 → B-W1-32): the lock a goods receipt and the order's cancel
@@ -158,25 +159,12 @@ export async function receiptStopsCancel(tx: CommandTx, orderId: string): Promis
  * difference, its refusal beyond the tolerance over and the order's state after it (received within the tolerance under)
  * all read this one answer.
  */
-export async function receiptTolerancesOf(tx: Pick<CommandTx, 'item' | 'deliveryTolerance'>, order: Pick<OrderForReceipt, 'companyId' | 'partyId'>, lines: readonly { readonly id: string; readonly itemId: string; readonly areaTolerancePct: { toString(): string } | null }[]): Promise<Map<string, ReceiptTolerance>> {
-  const itemIds = [...new Set(lines.map((line) => line.itemId))]
-  const items = itemIds.length === 0 ? [] : await tx.item.findMany({ where: { id: { in: itemIds } }, select: { id: true, kind: true } })
-  const kinds = new Map(items.map((item) => [item.id, item.kind as string]))
-  const rows = await tx.deliveryTolerance.findMany({
-    where: { status: 'ACTIVE', OR: [{ companyId: null }, { companyId: order.companyId }], AND: [{ OR: [{ supplierId: null }, { supplierId: order.partyId }] }] },
-    select: { id: true, companyId: true, supplierId: true, itemId: true, itemKind: true, overPct: true, underPct: true, whenBeyond: true, status: true },
-  })
-  const rules: ToleranceRule[] = rows.map((row) => ({ ...row, itemKind: row.itemKind as string | null, overPct: row.overPct.toString(), underPct: row.underPct.toString() }))
-  return new Map(
-    lines.map((line) => [
-      line.id,
-      receiptToleranceOf(
-        { areaTolerancePct: line.areaTolerancePct === null ? null : line.areaTolerancePct.toString() },
-        toleranceFor(rules, { companyId: order.companyId, supplierId: order.partyId, itemId: line.itemId, itemKind: kinds.get(line.itemId) ?? '' }),
-      ),
-    ]),
-  )
-}
+export const receiptTolerancesOf = (
+  tx: ToleranceReader,
+  order: Pick<OrderForReceipt, 'companyId' | 'partyId'>,
+  lines: readonly Omit<ToleranceLine, 'order'>[],
+  leather?: string | undefined,
+): Promise<Map<string, ReceiptTolerance>> => lineTolerancesOf(tx, lines.map((line) => ({ id: line.id, itemId: line.itemId, uom: line.uom, areaTolerancePct: line.areaTolerancePct, order })), leather)
 
 /** A line's tolerance as factory-domain inventory/receipts lineDifference and orderStatusAfter take it. */
 export const differenceTolerance = (tolerance: ReceiptTolerance | undefined, areaTolerancePct: { toString(): string } | null): { tolerancePct: string | null; underPct: string | null } =>
@@ -184,10 +172,22 @@ export const differenceTolerance = (tolerance: ReceiptTolerance | undefined, are
 
 // ---- B-W2b-GF5 (G140): what the screens show is the tolerance the receipt decides with ---------------------------------------
 
+type ToleranceReader = Pick<CommandTx, 'item' | 'deliveryTolerance' | 'purchasingSettings' | '$queryRaw'>
+
+/** How far a measure of leather may differ, by company, in percent (Settings: the company's, else everybody's, else 2). A tablet's session may not read it: it brings it, or has none. */
+async function leatherPercents(tx: ToleranceReader, companyIds: readonly string[], given: string | undefined): Promise<Map<string, string>> {
+  if (given !== undefined) return new Map(companyIds.map((id) => [id, given]))
+  if (!(await maySeeSettings(tx))) return new Map()
+  const rows = await tx.purchasingSettings.findMany({ where: { OR: [{ companyId: null }, { companyId: { in: [...companyIds] } }] }, select: { companyId: true, leatherAreaTolerancePct: true } })
+  const everybody = rows.find((row) => row.companyId === null) ?? null
+  return new Map(companyIds.map((id) => [id, toleranceFromRows(rows.find((row) => row.companyId === id) ?? null, everybody).percent]))
+}
+
 /** An order line as the reads know it, with the order it belongs to (its company and supplier choose the delivery tolerance). */
 export interface ToleranceLine {
   readonly id: string
   readonly itemId: string
+  readonly uom: Uom
   readonly areaTolerancePct: { toString(): string } | null
   readonly order: { readonly companyId: string; readonly partyId: string }
 }
@@ -198,12 +198,16 @@ export interface ToleranceLine {
  * goods-in tablet's expected orders and receipts, a receipt's record, what is still expected — so they say what the receipt
  * command decides on (SCM-061).
  */
-export async function lineTolerancesOf(tx: Pick<CommandTx, 'item' | 'deliveryTolerance'>, lines: readonly ToleranceLine[]): Promise<Map<string, ReceiptTolerance>> {
+export async function lineTolerancesOf(tx: ToleranceReader, lines: readonly ToleranceLine[], /** The company's leather tolerance, percent, where the session may not read it by itself (a tablet). */ leather?: string | undefined): Promise<Map<string, ReceiptTolerance>> {
   if (lines.length === 0) return new Map()
   const itemIds = [...new Set(lines.map((line) => line.itemId))]
-  const items = await tx.item.findMany({ where: { id: { in: itemIds } }, select: { id: true, kind: true } })
+  const items = await tx.item.findMany({ where: { id: { in: itemIds } }, select: { id: true, kind: true, tracking: true } })
   const kinds = new Map(items.map((item) => [item.id, item.kind as string]))
+  const hides = new Set(items.filter((item) => item.tracking === 'HIDE').map((item) => item.id))
+  // Leather that is ordered by its area, with nothing said on its line: no two people measure a hide the same.
+  const measured = (line: ToleranceLine): boolean => line.areaTolerancePct === null && hides.has(line.itemId) && isAreaUnit(line.uom)
   const companies = [...new Set(lines.map((line) => line.order.companyId))]
+  const percents = lines.some(measured) ? await leatherPercents(tx, companies, leather) : new Map<string, string>()
   const suppliers = [...new Set(lines.map((line) => line.order.partyId))]
   const rows = await tx.deliveryTolerance.findMany({
     where: { status: 'ACTIVE', OR: [{ companyId: null }, { companyId: { in: companies } }], AND: [{ OR: [{ supplierId: null }, { supplierId: { in: suppliers } }] }] },
@@ -216,6 +220,7 @@ export async function lineTolerancesOf(tx: Pick<CommandTx, 'item' | 'deliveryTol
       receiptToleranceOf(
         { areaTolerancePct: line.areaTolerancePct === null ? null : line.areaTolerancePct.toString() },
         toleranceFor(rules, { companyId: line.order.companyId, supplierId: line.order.partyId, itemId: line.itemId, itemKind: kinds.get(line.itemId) ?? '' }),
+        measured(line) ? (percents.get(line.order.companyId) ?? null) : null,
       ),
     ]),
   )

@@ -199,7 +199,7 @@ describe('the window', () => {
   it('fills in what is still to come, where it goes and who reads our message; no price anywhere', async () => {
     const order = await makeOrder([zips('60'), lining('30'), leather('100', 2)])
     const seen = await windowOf(order)
-    expect(seen).toMatchObject({ order: { number: order.number, version: 3 }, supplier: { id: A.supplier }, contact: { id: A.orderDesk, email: expect.stringContaining('@') }, language: 'it', mail: { ready: true, why: null }, holdPlace: 'A1-QUA', may: { tell: true, takeBack: true, photos: true, letter: true } })
+    expect(seen).toMatchObject({ order: { number: order.number, version: 3 }, supplier: { id: A.supplier }, contact: { id: A.orderDesk, email: expect.stringContaining('@') }, language: 'it', mail: { ready: true, why: null }, holdPlace: expect.stringMatching(/ \(A1-QUA\)$/), may: { tell: true, takeBack: true, photos: true, letter: true } })
     expect(seen.lines.map((line: Json) => [line.item.tracking, line.open, line.uom, line.hides, line.waitsTest])).toEqual([['NONE', '60.0000', 'PCS', null, false], ['LOT', '30.0000', 'M', null, false], ['HIDE', '100.0000', 'FT2', 2, true]])
     // The seed's lining and leather lie on the leather rack; the zip was never here: the store.
     expect(seen.lines.map((line: Json) => line.place.why)).toEqual(['STORE', 'LAST', 'LAST'])
@@ -518,6 +518,18 @@ describe('leather', () => {
     await came('430', 8)
     expect(await bill(8, 1600)).toEqual(['430.0000', -120])
     await bare(`DELETE FROM "StandardCost" WHERE "itemId" = $1 AND "validFrom" = '2020-01-01'`, [A.leather])
+  })
+
+  it('leather ordered by its area: what the company lets differ is no difference; less than that still waits, more asks why', async () => {
+    // Nothing is agreed on the line nor with the supplier: the company's own two percent.
+    const order = await makeOrder([leather('150', 3)])
+    expect((await windowOf(order)).lines).toEqual([expect.objectContaining({ toleranceFrom: 'LEATHER', overPct: '2', underPct: '2' })])
+    const came = (area: string, extra = {}) => ({ lines: [{ purchaseOrderLineId: order.lines[0], sum: { area, hides: 3 }, ...extra }] })
+    expect(await press(order, came('149.25'))).toMatchObject({ missing: [] })
+    expect(await statusOf(order.id)).toBe('RECEIVED')
+    const short = await makeOrder([leather('150', 3)])
+    expect(await press(short, { lines: [{ purchaseOrderLineId: short.lines[0], sum: { area: '145', hides: 3 } }] })).toMatchObject({ missing: [{ quantity: '5.0000', uom: 'FT2' }] })
+    expect(await statusOf(short.id)).toBe('PARTLY_RECEIVED')
   })
 
   it('only the sum: as many hides as came, together exactly the sum, each saying it was not measured', async () => {

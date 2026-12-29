@@ -98,7 +98,7 @@ export function useBidRuleTasks(shared: SharedTasks, { market, byId, after }: { 
   const node: ReactNode = <>
     {stop?.phase === 'confirm' && stopWords && (
       <Modal open size="sm" title={stopWords.title} onClose={() => { if (!stop.busy) setStop(null) }} footer={<><span className="ads-grow" /><Button data-autofocus heldReason={stop.busy ? stopWords.busy : null} onClick={() => setStop(null)}>{stopWords.cancel}</Button><Button variant={stopWords.tone} heldReason={stop.busy ? stopWords.busy : null} onClick={() => void confirmStop()}><Swap now={stop.busy ? stopWords.busy : stopWords.confirm} all={[stopWords.busy, stopWords.confirm]} /></Button></>}>
-        <p>{stopWords.line} Your rules, your plans and your own changes go on.</p>
+        <p>{stopWords.line} {stopWords.rest}</p>
       </Modal>
     )}
     {stop?.phase === 'code' && stop.stop && <StepUpModal open title={startCodeWords(stop.stop).title} sentence={startCodeWords(stop.stop).sentence} confirmLabel={startCodeWords(stop.stop).confirm} busy={stop.busy} error={stop.error} onSubmit={(c) => void stopCode(c)} onClose={() => void leaveCode(stop.approvalId, () => setStop(null))} />}

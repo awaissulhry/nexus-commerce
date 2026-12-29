@@ -29,6 +29,7 @@ import { strategyMarket } from '../ads-strategy/bids.js'
 import { ownerBrakes } from '../brain/owner-brakes.js'
 import { UNLOWERED_LAYERS } from './decide.js'
 import { STILL_THERE } from '../low-bid-memory.js'
+import { isHeldLow } from '../normal-bid.js'
 import { STOP_HOLD_KIND } from './facts.js'
 import { brainLiveCeiling } from './live.js'
 import { bidBrainMode } from './shadow.js'
@@ -248,8 +249,15 @@ export async function giveBackPlan(campaignId: string, snapshot: EnrollmentSnaps
     : null
   const nowTargets = new Map(now.targets.map((t) => [t.id, t.bidCents]))
   const nowGroups = new Map(now.adGroups.map((g) => [g.id, g.defaultBidCents]))
-  const targets = snapshot.targets.flatMap((t) => (nowTargets.has(t.id) && nowTargets.get(t.id) !== t.bidCents ? [{ id: t.id, fromCents: nowTargets.get(t.id)!, toCents: t.bidCents }] : []))
-  const adGroups = snapshot.adGroups.flatMap((g) => (nowGroups.has(g.id) && nowGroups.get(g.id) !== g.defaultBidCents ? [{ id: g.id, fromCents: nowGroups.get(g.id)!, toCents: g.defaultBidCents }] : []))
+  // A bid that a stop holds low now is that one again when the stop ends: what it remembers is what counts. The very number of the stop is a bid to put back too.
+  const low = { suppressedFromBidCents: { not: null } } as const
+  const [lowTargets, lowGroups] = await Promise.all([
+    prisma.adTarget.findMany({ where: { adGroup: { campaignId }, ...low }, select: { id: true, bidCents: true, suppressedFromBidCents: true } }),
+    prisma.adGroup.findMany({ where: { campaignId, ...low }, select: { id: true, defaultBidCents: true, suppressedFromBidCents: true } }),
+  ])
+  const heldLow = new Set([...lowTargets.filter(isHeldLow), ...lowGroups.filter((g) => isHeldLow({ bidCents: g.defaultBidCents, suppressedFromBidCents: g.suppressedFromBidCents }))].map((r) => r.id))
+  const targets = snapshot.targets.flatMap((t) => (nowTargets.has(t.id) && (nowTargets.get(t.id) !== t.bidCents || heldLow.has(t.id)) ? [{ id: t.id, fromCents: nowTargets.get(t.id)!, toCents: t.bidCents }] : []))
+  const adGroups = snapshot.adGroups.flatMap((g) => (nowGroups.has(g.id) && (nowGroups.get(g.id) !== g.defaultBidCents || heldLow.has(g.id)) ? [{ id: g.id, fromCents: nowGroups.get(g.id)!, toCents: g.defaultBidCents }] : []))
   const key = (list: Array<{ placement: string; percentage: number }>) => JSON.stringify([...list].filter((p) => p.percentage).sort((a, b) => a.placement.localeCompare(b.placement)))
   const placements = key(now.placements) !== key(snapshot.placements) ? { from: now.placements, to: snapshot.placements } : null
   const raises = targets.filter((t) => t.toCents > t.fromCents).length + adGroups.filter((g) => g.toCents > g.fromCents).length

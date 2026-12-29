@@ -44,7 +44,7 @@
 .am-pick-row:hover { background: var(--nds-surface-hover); }
 .am-pick-row > .am-pick-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--nds-font-weight-medium); }
 .am-pick-kid { padding-left: 46px; }
-.am-pick-row .am-two em, .am-pick-row .am-two b { white-space: normal; overflow-wrap: anywhere; }
+.am-pick-row .am-two em, .am-pick-row .am-two b, .am-pick-row .am-two > .am-small { white-space: normal; overflow-wrap: anywhere; }
 .am-pick-added { display: inline-flex; align-items: center; gap: var(--nds-space-4); color: var(--nds-text-3); font-size: var(--nds-font-size-sm); }
 .am-pick-type { padding: var(--nds-space-12); }
 .am-wrap.nds-btn { white-space: normal; text-align: left; }

@@ -14,7 +14,7 @@ export const GOALS: ReadonlyArray<{ id: GoalId; title: string; text: string; par
 /** The money with the highest ads cost: the goal is counted there. */
 const biggest = (s: AdsPlacesSummary) => [...(s.shop.profit?.sums ?? [])].sort((a, b) => (b.spendCents ?? 0) - (a.spendCents ?? 0))[0]
 /** What a sale leaves for ads, both numbers; null: too few product costs are known. The server counts it: all markets added up, each with its own tax. */
-export const leavesOf = (s: AdsPlacesSummary): Limits | null => { const p = biggest(s); return limitsFrom(p?.leavesPct, p?.leavesTax) }
+export const leavesOf = (s: AdsPlacesSummary): Limits | null => { const p = biggest(s); return limitsFrom(p?.leavesPct, p?.leavesTax, 'market') }
 /** The markets that lose money before any ad, in words. */
 export const losingOf = (s: AdsPlacesSummary): string[] => { const p = biggest(s); return losingWords(p?.losing ?? [], (id) => adsMarketName(id.replace(/^[^-]*-/, '')), (c) => euro0(c, p?.currency)) }
 /** The target of a goal, a whole percent, from the lower number; null: nothing to count it from. */

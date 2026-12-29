@@ -14,6 +14,7 @@
     "src/services/advertising/bid-brain/keyword-own-postgres.vitest.test.ts": 4000,
     "src/services/advertising/bid-brain/lag-curve-postgres.vitest.test.ts": 5600,
     "src/services/advertising/bid-brain/live-postgres.vitest.test.ts": 7500,
+    "src/services/advertising/bid-brain/brain-back-postgres.vitest.test.ts": 62000,
     "src/services/advertising/bid-brain/plans-postgres.vitest.test.ts": 30400,
     "src/services/advertising/bid-brain/probe-postgres.vitest.test.ts": 4600,
     "src/services/advertising/bid-brain/response-explore-postgres.vitest.test.ts": 6000,

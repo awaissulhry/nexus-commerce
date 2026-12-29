@@ -1,5 +1,5 @@
 /** The page of one product, the parts that count and no more: no database, no clock (`one.vitest.test.ts`). */
-import { adsPiece, adsPieceToday } from '@nexus/shared/ads-left'
+import { adsPiece, pieceLimit } from '@nexus/shared/ads-left'
 import type { AdsHappened, AdsLightState, AdsProductLight, AdsProductPieceAt, AdsProductPlanAt, AdsProductSizeBack, AdsProductSizes, AdsProductWord, AdsStage, AdsStageDoes } from '@nexus/shared/ads-products'
 import { ADS_STAGES, isAdsStage } from '@nexus/shared/ads-products'
 import { returnFitDirection } from '../../reviews/review-fit.js'
@@ -8,7 +8,8 @@ import type { PhaseRecipes, TemplateDoc } from '../ads-playbook/doc.js'
 import type { PhaseCheck } from '../ads-playbook/phase-check.js'
 import { ebayMarket } from '../today/asks-pure.js'
 import type { LogLine } from '../today/log.js'
-import { bySize } from './pure.js'
+import type { TaxView } from '../../ads-core/market-tax.js'
+import { bySize, howOf, taxOf } from './pure.js'
 
 // ── the plan ──
 export type Phases = TemplateDoc['phases']
@@ -38,10 +39,10 @@ export const partLight = (id: AdsProductLight['id'], good: number, of: number): 
 
 // ── money ──
 export interface Economics { marketplace: string; priceCents: number | null; currency: string; cogsCents: number | null; ebayFeesCents: number | null; shippingCostCents: number | null }
-/** One listing of eBay as one piece. Its price has the tax in it, wherever it is sold. Pure. */
-export function ebayPiece(e: Economics, tax: number | null, pieces: number): AdsProductPieceAt {
-  const p = { priceCents: e.priceCents, taxPct: tax, taxInside: true, costCents: e.cogsCents, feeCents: e.ebayFeesCents, shippingCents: e.shippingCostCents, returnsCents: null }
-  return { channel: 'EBAY', market: ebayMarket(e.marketplace) ?? e.marketplace, currency: e.currency, pieces, from: 'listing', piece: adsPiece(p), todayPct: adsPieceToday(p), inForce: 'today' }
+/** One listing of eBay as one piece. Pure. */
+export function ebayPiece(e: Economics, tax: TaxView, pieces: number): AdsProductPieceAt {
+  const how = howOf(tax, e.marketplace), piece = adsPiece({ priceCents: e.priceCents, ...taxOf(tax.rate(e.marketplace)), costCents: e.cogsCents, feeCents: e.ebayFeesCents, shippingCents: e.shippingCostCents, returnsCents: null })
+  return { channel: 'EBAY', market: ebayMarket(e.marketplace) ?? e.marketplace, currency: e.currency, pieces, from: 'listing', piece, how, ...pieceLimit(piece, how) }
 }
 // ── sizes ──
 export interface Kid { id: string; size: string | null; colour: string | null }

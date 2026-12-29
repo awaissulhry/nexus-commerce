@@ -28,7 +28,6 @@ export const DEPOSIT_KINDS = ['ACCONTO', 'CAPARRA'] as const
 export type DepositKind = (typeof DEPOSIT_KINDS)[number]
 /** What the database can keep: a quote never chooses the third kind here, but one that has it is read. */
 export const STORED_DEPOSIT_KINDS = [...DEPOSIT_KINDS, 'CAPARRA_PENITENZIALE'] as const
-export type StoredDepositKind = (typeof STORED_DEPOSIT_KINDS)[number]
 export const ISSUE_SEVERITIES = ['BLOCKS', 'BLOCKS_SEND', 'WARNING', 'INFO'] as const
 export type IssueSeverity = (typeof ISSUE_SEVERITIES)[number]
 export const DECIDE_HELD = ['OWN_REQUEST', 'NO_RIGHT', 'NEEDS_MARGIN', 'NOT_WAITING'] as const
@@ -543,7 +542,8 @@ export interface HeaderPatch {
   /** B-W2a-49: terms from the library (their printed name follows); null: none. */
   paymentTermsId?: string | null
   depositPct?: string | null
-  depositKind?: StoredDepositKind | null
+  /** One of the two a quote chooses here; the third kind is only read. */
+  depositKind?: DepositKind | null
   billToAddressId?: string | null
   shipToAddressId?: string | null
   language?: 'it' | 'en'

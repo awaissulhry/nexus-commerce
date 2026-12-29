@@ -6,7 +6,7 @@ import { shares } from '@nexus/factory-domain/production-brand/levels'
 import { ArrowLeftRight, Check, ImageIcon, List } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import type { OrderLine, OrderRecord } from '../api'
-import { bandHealthOf } from '../band'
+import { orderLate } from '../band'
 import { countedLinesOf, depositsDueNow, designHelpOf, orderNameOf, pricesToComeOf, recordHref } from '../model'
 import { lifeOf, lifeSteps, nextStepOf, whereAnswerOf, workCountsOf, type OrderLife } from '../overview/look'
 import { linesWaitRowShown, waitingLinesOf, linesWaitWordsOf } from '../line-waits' // owr-s1-p3 (FINISH PORTAL H5)
@@ -122,7 +122,7 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
   const dateRows = cards.dates?.rows ?? []
   const plan = dateRows.find((row) => row.id === 'planned') ?? null
   const gates = dateRows.filter((row) => row.id.startsWith('gate-') || row.id.startsWith('approval-'))
-  const late = bandHealthOf(production?.health ?? null)?.computed === 'LATE' && order.status !== 'DELIVERED' && order.status !== 'CANCELLED'
+  const late = orderLate(order, production?.health ?? null, model.today)
   const pay = paySentenceOf(record, words)
   // owr-b-83 (F16, W2; prototype rec.js:118 `leatherWord(i, 'Not decided yet')`): Order facts › Material = the lines' leathers, never a colour.
   // Once the pieces are in work or made, a leather nobody named here is no open question any more: only the named ones are said.

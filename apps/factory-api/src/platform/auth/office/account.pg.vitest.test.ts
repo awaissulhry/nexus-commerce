@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { LOCKOUT } from '@nexus/factory-domain/auth/lockout/lockout'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { requestOf } from '../../../core/only-tell'
 import { ASKED_AGAIN_HEADER } from '../../../core/only-tell-hook'
 import { addRole, addTenant, addUser, Browser, startHarness, START, type Harness, type TestTenant } from '../sessions/testing/harness'
 
@@ -69,8 +70,8 @@ describe('a new password from the signed-in person (PLT-070)', () => {
     await browser.signIn('gamma', user.email, user.password)
     const key = newId()
     await h.db.admin.query(
-      `INSERT INTO "IdempotencyReceipt" (id, "tenantId", scope, key, "requestHash", response, "actorId", "requestId", "expiresAt") VALUES (gen_random_uuid(), $1, 'test.any', $2, $3, '{"result":null}', $4, 'test', now() + interval '40 days')`,
-      [tenant.id, key, 'a'.repeat(64), user.id],
+      `INSERT INTO "IdempotencyReceipt" (id, "tenantId", scope, key, "requestHash", response, "actorId", "requestId", "expiresAt") VALUES (gen_random_uuid(), $1, 'test.any', $2, $3, $5::jsonb, $4, 'test', now() + interval '40 days')`,
+      [tenant.id, key, 'a'.repeat(64), user.id, JSON.stringify({ result: null, of: requestOf('POST', '/auth/office/password') })],
     )
     for (const currentPassword of ['not-the-current-one', user.password]) {
       const answer = await browser.post('/auth/office/password', { currentPassword, password: 'short' }, { headers: { 'idempotency-key': key, [ASKED_AGAIN_HEADER]: '1' } })

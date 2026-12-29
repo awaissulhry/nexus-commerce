@@ -12,13 +12,14 @@ import { Button, Checkbox, Input, SegmentedControl, Tag, Textarea } from '@/desi
 import { sendAdd } from '../../_manager/adds'
 import { currencySymbol } from '../../../_shell/adsMarkets'
 import { isEbay, isTest } from '../../_manager/changes'
-import { count, money } from '../../_manager/format'
+import { count, money, readNumber } from '../../_manager/format'
 import { MATCH_WORDS } from '../../_manager/levels'
 import { Go, GoesTo, NotRead, Reading, KeepFocus } from '../../_manager/parts'
 import { getJson, noteChange } from '../../_manager/read'
 import { post, type Outcome } from '../../_manager/send'
 import { aimsAtProducts, blocks, ebayRequest, kindsOf, lowestBid, matchesOf, plus, requestOf, same, saidWords, searchIdeas, wordsIn, wrong, type Idea, type Into, type Match, type Picked, type Said, type WordsKind } from './words'
 import { addedWords, serverWords } from '../../../_shared/serverWords'
+import { startsLow, type Place } from '../../../_shared/startsLow'
 
 interface List { id: string; name: string; terms: number }
 const WORDS: Record<WordsKind, { title: string; sub: string; none: string }> = {
@@ -58,13 +59,13 @@ function useIdeas(kind: WordsKind, line: AdsManagerCampaignLine, days: { from: s
 export function AddWordsWindow({ kind: k0, line, group: own, start, days, onClose, onChanged }: { /** Picked already: searches a person ticked. */ start?: { group: string | null; words: ReadonlyArray<{ word: string; bidCents?: number | null }> }; kind: WordsKind; line: AdsManagerCampaignLine; /** Opened in an ad group. */ group?: { id: string; name: string } | null; days: { from: string; to: string } | null; onClose: () => void; onChanged: (o: readonly Outcome[]) => void }) {
   const ebay = isEbay(line), test = isTest(line), shop = ebay ? 'eBay' : 'Amazon', sign = currencySymbol(line.currency)
   const [kind, setKind] = useState<WordsKind>(k0), block = blocks(kind), prod = aimsAtProducts(kind), onlyGroup = prod || ebay || !block
-  const [groups, setGroups] = useState<Array<{ id: string; name: string; shopId: string | null; bidCents: number | null }> | null>(null), [groupsError, setGroupsError] = useState<string | null>(null)
+  const [groups, setGroups] = useState<Array<{ id: string; name: string; shopId: string | null; bidCents: number | null; place: Place }> | null>(null), [groupsError, setGroupsError] = useState<string | null>(null)
   const [group, setGroup] = useState(own?.id ?? start?.group ?? (k0 === 'block' && !ebay ? 'all' : '')), [matches, setMatches] = useState<Match[]>(['exact']), [bid, setBid] = useState(''), [typedBid, setTypedBid] = useState(false)
   const [from, setFrom] = useState<'ideas' | 'type' | 'lists'>('ideas'), [typed, setTyped] = useState(''), [list, setList] = useState<Picked[]>(() => (start?.words ?? []).map((w) => ({ word: w.word, match: matchesOf(k0)[0]!, bid: blocks(k0) ? '' : (Math.max(w.bidCents ?? 50, lowestBid(ebay)) / 100).toFixed(2) }))), [busy, setBusy] = useState(false), [said, setSaid] = useState<Said[] | null>(null)
   const { ideas, error } = useIdeas(kind, line, days), [mine, setMine] = useState<{ lists: List[] | null; error: string | null }>({ lists: null, error: null })
   useEffect(() => {
     getJson<{ lines: AdsManagerGroupLine[] }>(`/advertising/manager/lines?${new URLSearchParams({ level: 'groups', campaign: line.id, size: '200', status: 'on,sleeping,paused' })}`)
-      .then((a) => setGroups(a.lines.map((g) => ({ id: g.id, name: g.name, shopId: g.shopId ?? null, bidCents: g.startBid?.bidCents ?? null })))).catch((e: unknown) => setGroupsError(reason(e)))
+      .then((a) => setGroups(a.lines.map((g) => ({ id: g.id, name: g.name, shopId: g.shopId ?? null, bidCents: g.startBid?.bidCents ?? null, place: g })))).catch((e: unknown) => setGroupsError(reason(e)))
   }, [line.id])
   useEffect(() => { if (from === 'lists' && !mine.lists) getJson<{ items: List[] }>(`/advertising/keyword-watchlists${line.market ? `?market=${line.market}` : ''}`).then((x) => setMine({ lists: x.items, error: null })).catch((e: unknown) => setMine({ lists: null, error: reason(e) })) }, [from, mine.lists, line.market])
   const at = groups?.find((g) => g.id === group) ?? null
@@ -77,6 +78,8 @@ export function AddWordsWindow({ kind: k0, line, group: own, start, days, onClos
   const add = (more: Picked[]) => setList((l) => plus(l, more))
   const has = (word: string) => make(word).every((p) => list.some((x) => same(x, p)))
   const problems = useMemo(() => new Map(list.map((p) => [p, wrong(p, kind, ebay, line.currency)] as const)), [list, kind, ebay, line.currency]), bad = [...problems.values()].filter(Boolean).length
+  // A stop is on: a new one starts at its low bid, and its own comes when the stop ends.
+  const starts = (text: string): string | null => { const n = block ? null : readNumber(text); return n == null ? null : startsLow(at?.place, Math.round(n * 100)) }
   const into: Into = { ebay, campaignId: line.id, shopId: line.shopId, market: line.market, group: group === 'all' ? null : at }
   const held = !list.length ? 'Pick something first' : onlyGroup && !at ? (groups?.length ? 'Pick the ad group first' : 'This campaign has no ad group yet') : bad ? `${bad} ${bad === 1 ? 'line needs' : 'lines need'} a repair first` : block && !prod && !ebay && !line.shopId ? 'Amazon does not know this campaign yet' : block && !prod && !ebay && at && group !== 'all' && !at.shopId ? 'Amazon does not know this ad group yet' : null
 
@@ -101,7 +104,7 @@ export function AddWordsWindow({ kind: k0, line, group: own, start, days, onClos
   const refused = said?.filter((s) => !s.r.added && !s.r.savedOnly) ?? [], noun = prod ? 'Product' : 'Word', nMany = list.length
   if (said) return (
     <Modal className="am-win" open onClose={onClose} size="lg" title={saidWords(said, shop, test)} subtitle={refused.length ? 'What was refused stays in the list. Repair it and send it again.' : undefined}
-      footer={<><KeepFocus /><span className={`am-check ${refused.length ? 'warn' : 'ok'}`}>{refused.length ? <Info size={15} aria-hidden /> : <CheckCircle2 size={15} aria-hidden />}<span>{test ? `Test mode: nothing went to ${shop}.` : block ? 'You let one show again in “Blocked words”.' : `They run now. You ${prod ? 'pause or archive one' : 'pause one'} in “Keywords”.`}</span></span><span className="am-grow" />{refused.length > 0 && <Button onClick={() => { setList(refused.map((s) => s.p)); setSaid(null) }}>Back to the {refused.length === 1 ? 'refused one' : `${refused.length} refused`}</Button>}<Button variant="primary" onClick={onClose}>Done</Button></>}>
+      footer={<><KeepFocus /><span className={`am-check ${refused.length ? 'warn' : 'ok'}`}>{refused.length ? <Info size={15} aria-hidden /> : <CheckCircle2 size={15} aria-hidden />}<span>{test ? `Test mode: nothing went to ${shop}.` : block ? 'You let one show again in “Blocked words”.' : said.some((s) => s.r.kept) ? 'A stop is on: they start at its low bid, and your bids come when it ends.' : `They run now. You ${prod ? 'pause or archive one' : 'pause one'} in “Keywords”.`}</span></span><span className="am-grow" />{refused.length > 0 && <Button onClick={() => { setList(refused.map((s) => s.p)); setSaid(null) }}>Back to the {refused.length === 1 ? 'refused one' : `${refused.length} refused`}</Button>}<Button variant="primary" onClick={onClose}>Done</Button></>}>
       <SummaryTable label="What happened" density="roomy" stackOnPhone columns={[noun, ...(prod ? [] : ['Match']), 'What happened', 'Why']} align={[undefined, undefined, undefined, 'left']} rows={said.map((s, i) => ({ id: String(i), cells: [<b key="w">{s.p.word}</b>, ...(prod ? [] : [MATCH_WORDS[s.p.match]]), <Tag key="t" tone={s.r.added ? 'positive' : s.r.savedOnly ? 'warning' : 'danger'}>{s.r.added ? 'Added' : s.r.savedOnly ? 'Only in Nexus' : 'Refused'}</Tag>, <span key="y" className="am-sub">{addedWords(s.r, { currency: line.currency, shop })}</span>] }))} />
     </Modal>
   )
@@ -115,7 +118,7 @@ export function AddWordsWindow({ kind: k0, line, group: own, start, days, onClos
         <div className="am-setbox">
           <Field label="Ad group" hint={block && onlyGroup ? 'A block goes into one ad group' : undefined}><span className="am-w210" title={at?.name}><Listbox size="sm" width="100%" value={group} disabled={!!own} emptyIsPlaceholder placeholder={groups ? 'Pick one' : 'Reading…'} onChange={setGroup} options={[...(!onlyGroup ? [{ value: 'all', label: 'The whole campaign' }] : []), ...(groups ?? (own ? [own] : [])).map((g) => ({ value: g.id, label: g.name }))]} /></span></Field>
           {!prod && <Field label="Match" hint="Tick more than one: each makes a line"><span className="am-row am-tight">{matchesOf(kind).map((m) => <Checkbox key={m} checked={matches.includes(m)} onChange={() => setMatches((x) => (x.includes(m) ? (x.length > 1 ? x.filter((y) => y !== m) : x) : [...x, m]))} label={MATCH_WORDS[m]} />)}</span></Field>}
-          {!block && <Field label="Bid" hint={ebay ? `At least ${money(5, line.currency)}` : '0,47 and 0.47 both work'}><span className="am-w136"><Input size="sm" prefix={sign} inputMode="decimal" value={bid} onChange={(e) => { setBid(e.target.value); setTypedBid(true) }} aria-label="Bid of new lines" /></span></Field>}
+          {!block && <Field label="Bid" hint={ebay ? `At least ${money(5, line.currency)}` : starts(bid) ?? '0,47 and 0.47 both work'}><span className="am-w136"><Input size="sm" prefix={sign} inputMode="decimal" value={bid} onChange={(e) => { setBid(e.target.value); setTypedBid(true) }} aria-label="Bid of new lines" /></span></Field>}
         </div>
         <div className="am-pick">
           <div className="am-pick-l">
@@ -127,7 +130,7 @@ export function AddWordsWindow({ kind: k0, line, group: own, start, days, onClos
           <div className="am-pick-r">
             <div className="am-pick-head"><b>{nMany} picked</b><Button size="xs" variant="quiet" heldReason={nMany ? null : 'Nothing is picked'} onClick={() => setList([])}><Trash2 size={12} aria-hidden /> Remove all</Button></div>
             <ul className="am-pick-list">
-              {list.map((p) => <li key={`${p.word}|${p.match}`} className="am-pick-row"><span className="am-pick-name am-two"><b title={p.word}>{p.word}</b>{problems.get(p) && <em className="am-over">{problems.get(p)}</em>}</span><Tag>{MATCH_WORDS[p.match]}</Tag>{!block && <span className="am-w90"><Input size="xs" prefix={sign} inputMode="decimal" value={p.bid} onChange={(e) => { const v = e.target.value; setList((l) => l.map((x) => (x === p ? { ...x, bid: v } : x))) }} aria-label={`Bid for ${p.word}, ${MATCH_WORDS[p.match]}`} /></span>}<ToolbarButton icon={<X size={13} />} label={`Remove ${p.word}`} onClick={() => setList((l) => l.filter((x) => x !== p))} /></li>)}
+              {list.map((p) => <li key={`${p.word}|${p.match}`} className="am-pick-row"><span className="am-pick-name am-two"><b title={p.word}>{p.word}</b>{problems.get(p) ? <em className="am-over">{problems.get(p)}</em> : starts(p.bid) && <em>{starts(p.bid)}</em>}</span><Tag>{MATCH_WORDS[p.match]}</Tag>{!block && <span className="am-w90"><Input size="xs" prefix={sign} inputMode="decimal" value={p.bid} onChange={(e) => { const v = e.target.value; setList((l) => l.map((x) => (x === p ? { ...x, bid: v } : x))) }} aria-label={`Bid for ${p.word}, ${MATCH_WORDS[p.match]}`} /></span>}<ToolbarButton icon={<X size={13} />} label={`Remove ${p.word}`} onClick={() => setList((l) => l.filter((x) => x !== p))} /></li>)}
               {!nMany && <li className="am-pick-row"><span className="am-sub">Nothing picked yet. Press “Add” {from === 'type' ? 'all” after you typed' : 'at the left'}.</span></li>}
             </ul>
           </div>

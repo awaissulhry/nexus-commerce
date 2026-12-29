@@ -45,5 +45,6 @@ export function BreakEvenCell({ pct, status }: { pct: number | null; status: str
   if (pct != null) return <span>{pctP(pct)}</span>
   if (status === 'MISSING_COGS') return <span className="eb-chip eb-chip--warn" title="No product cost on file — break-even can't be computed. This listing is manual-only for automations.">add cost</span>
   if (status === 'MISSING_PRICE') return <span className="eb-chip eb-chip--warn">no price</span>
+  if (status === 'MISSING_RATE') return <span className="eb-chip eb-chip--warn" title="The cost is kept in euro, and Nexus has no exchange rate for the money of this listing. It is manual-only for automations.">no exchange rate</span>
   return <span>—</span>
 }

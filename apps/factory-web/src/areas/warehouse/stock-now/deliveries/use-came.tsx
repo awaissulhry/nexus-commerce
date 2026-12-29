@@ -5,6 +5,8 @@ import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { useToast } from '@nexus/ui/components'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { NotGoodFault } from '@nexus/factory-domain/inventory/deliveries/came'
+import { useOfficeSession } from '../../../../lib/session/context'
+import { companyPrefix } from '../../../../lib/session/session'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { useLocale } from '../../../../lib/i18n/provider'
@@ -46,6 +48,9 @@ export function useCameWindow({ api, onChanged }: { readonly api: ApiClient; rea
   const comma = locale === 'it'
   const { toast } = useToast()
   const { doneWithUndo } = useUndo()
+  const session = useOfficeSession()
+  // The company's rule for leather stands with the rules of the floor.
+  const settingsHref = session.permissions.includes('production.settings.view') && session.permissions.includes('purchasing.view') ? `${companyPrefix(session.company?.code ?? '')}/production/settings` : null
   const [state, setState] = useState<State | null>(null)
   const [bad, setBad] = useState<{ readonly lineId: string; readonly hideKey: string | null } | null>(null)
   const [stops, setStops] = useState<readonly OverrideWarning[] | null>(null)
@@ -163,7 +168,7 @@ export function useCameWindow({ api, onChanged }: { readonly api: ApiClient; rea
   const element: ReactNode = state ? (
     <>
       <CameWindow
-        model={state}
+        model={{ ...state, settingsHref }}
         actions={{
           onDraft: change,
           onLine: changeLine,

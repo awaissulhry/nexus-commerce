@@ -522,7 +522,8 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
     ) : null
 
   // ---- the card's top bar: whose prices, the year, the chips; "Yes to all n new prices"; "Quantity step" -------------------------
-  const chips = barChipsOf(sheet.counts, door)
+  const readOnly = door === 'portal' && !may.yes && !may.ask
+  const chips = barChipsOf(sheet.counts, door, readOnly)
   const topBar = (
     <GridToolbar
       wrap
@@ -605,7 +606,7 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
               <GridFooterSpacer />
               <span className="fw-agr-lock">
                 <Lock size={12} aria-hidden />
-                {t(`foot.lock.${door}`)}
+                {t(readOnly ? 'foot.lock.reads' : `foot.lock.${door}`)}
               </span>
               {cards ? null : <ListKeysInfo keys={keys} />}
             </GridFooterStrip>

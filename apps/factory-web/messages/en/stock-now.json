@@ -165,7 +165,9 @@
       "tooMuch": "More came than we may take from this supplier. Put in stock what was ordered and send the rest back.",
       "contact": "This person has no e-mail address any more. Say that you told them yourself, or tell them later.",
       "other": "It could not be put in stock. Look at the numbers and try again."
-    }
+    },
+    "within": "{quantity} {uom} less: within {pct} %, so it is complete.",
+    "withinChange": "Change what may differ"
   },
   "leather": {
     "EACH": "Yes, hide by hide",
@@ -400,7 +402,8 @@
     "paperPhoto": "Their paper, photo {number}",
     "noteGone": "{name} was faster: this note is taken in or closed already. Close this window and look at the list.",
     "paperUndrawn": "This photo cannot be shown here.",
-    "paperFile": "Save it as a file"
+    "paperFile": "Save it as a file",
+    "noSiteAdd": "Add your factory’s address…"
   },
   "customer": {
     "hint": "It belongs to {customer} and is kept for this order. Change only what is different.",

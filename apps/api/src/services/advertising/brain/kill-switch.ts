@@ -13,7 +13,9 @@
  *   the gate      refuses the brain's own actors on that lever whatever they ask (ads-write-gate.ts brainKillRefusal, the last
  *                 line): automation:bid-brain on keyword bids, ad group bids, placements and bidding strategy, and every
  *                 automation:ads-brain… writer (money, state, negatives, harvest) on its lever — a lowering by the brain too
- *                 (its floors, its stops): the Owner stopped the brain there. A person's own write, a request a person
+ *                 (its floors, its stops): the Owner stopped the brain there. But what it had lowered itself it still gives back, to
+ *                 the bid (or the places) from before and when the reason is over (GateContext.endsFloor, live-writer.ts
+ *                 endOfFloor): a kill in the middle of a floor left the bids at 2 cents until somebody ended it. A person's own write, a request a person
  *                 approved, the safety owners (budget enforcement, the retail guard, auto-undo, the repairs) and every other
  *                 automatic writer are judged exactly as before: the kill neither frees the lever for another engine nor
  *                 holds one that was free.

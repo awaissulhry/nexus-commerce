@@ -34,7 +34,7 @@ import { giveBackStopMemory } from '../../advertising/bid-brain/stop-memory.js'
 import { STEP_UP_NEEDS, type StepUp } from '../step-up-approval.js'
 import { approvedRun, notRun } from './ads-change-kit.js'
 import { ADDS_NO_SPEND, addsSpendWords, codeGate, DAY_TO_DAY_NO_CODE, needsCode } from './ads-code-rule.js'
-import { putBack } from './ads-bid-brain-enrollment.tools.js'
+import { afterTheStopWords, putBack } from './ads-bid-brain-enrollment.tools.js'
 import { giveBackWhatBroke, type GiveBackResult } from '../../advertising/brain/retire-run.js'
 import { updateCampaignWithSync } from '../../advertising/ads-mutation.service.js'
 import type { AgentTool, PlanEntities, ToolContext, ToolResult } from '../tool-types.js'
@@ -222,6 +222,7 @@ const setAdsBrain: AgentTool = {
         const back = await putBack(campaignId, await giveBackPlan(campaignId, snapshot), run)
         gaveBack.push({ campaignId, sent: back.sent, refused: back.refused })
         if (back.refused.length) warnings.push(`campaign ${campaignId}: ${back.refused.length} write${back.refused.length === 1 ? '' : 's'} of its give-back refused (${back.refused.join('; ')}).`)
+        if (back.afterTheStop) warnings.push(`campaign ${campaignId}: ${afterTheStopWords(back.afterTheStop)}.`)
         if (back.placementsNotRestored) warnings.push(`campaign ${campaignId}: ${back.placementsNotRestored} (set-bid-brain-enrollment op give-back).`)
       } catch (err) {
         logger.warn('[ads-brain] a give-back after leaving the brain failed', { campaignId, error: err instanceof Error ? err.message : String(err) })

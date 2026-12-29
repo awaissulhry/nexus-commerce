@@ -705,11 +705,13 @@ export async function readOfficeNotEqual(caller: CommandCaller, query: { readonl
   return { notEqual: await caller.withClient(async (client) => notEqualCount(client, scope, await groupToday(client, serverClock.now()))) }
 }
 
-/** GET /portal/pricing/prices/not-equal (the portal's red count), with the new agreed prices that wait for this customer's yes. */
+/** GET /portal/pricing/prices/not-equal (the portal's red count), with the new agreed prices that wait for this person's yes. */
 export async function readPortalNotEqual(app: FastifyInstance, request: FastifyRequest): Promise<{ notEqual: number; offers: { count: number; year: number } | null }> {
   const reader = portalReader(app, request)
   const scope = portalPricesScope(reader)
   const notEqual = await reader.inTenant(async (client) => notEqualCount(client, scope, await groupToday(client, appClock(app).now())))
+  // A yes is asked only of who may say it: the others read the price on the page.
+  if (!can(reader.actor, PORTAL_SALES_ORDERS_ASK, { companyId: reader.session.company.id, partyId: reader.session.partyId })) return { notEqual, offers: null }
   // The partner's own scope: its own party's prices only. A yes that can still be taken back waits for nobody.
   const year = Number((await portalDay(request, appClock(app).now())).slice(0, 4))
   const waiting = await request.withClient((client) =>
