@@ -4,11 +4,13 @@
  * (it takes room there and covers nothing); with no window, at the foot of the page. Plain DOM, so its rules are held without a browser.
  */
 
+/** The design system's own windows. A page that draws itself over the whole screen (a paper before it is printed) is none: the message stands over it. */
+const WINDOWS = '.nds-modal[aria-modal="true"], .nds-drawer[aria-modal="true"], .nds-drawer-ovcard[aria-modal="true"]'
 /**
- * The design system's own windows. A page that draws itself over the whole screen (a paper before it is printed) is none: the message stands over it. "Someone
- * is hurt" and "I am coming" (areas/production/calls/alarm) take none in: "your press arrived" would be read there as "they know that I am coming". It waits under them.
+ * "Someone is hurt" and "I am coming" (areas/production/calls/alarm) take no message in: "your press arrived" would be read there as "they know that I am coming".
+ * It waits under them, at the foot of the page. They are windows all the same: a notice that waits while one is open (./done-at-foot.ts) waits for them too.
  */
-const WINDOWS = '.nds-modal[aria-modal="true"]:not(.fw-hurt-screen, .fw-hurt-coming), .nds-drawer[aria-modal="true"], .nds-drawer-ovcard[aria-modal="true"]'
+const TAKES_NONE_IN = '.fw-hurt-screen, .fw-hurt-coming'
 const BUTTONS = ['nds-modal-f', 'nds-drawer-f']
 const HOST = 'fw-undo-window'
 
@@ -72,7 +74,7 @@ export function followTop(number: number, said: () => string, onMove: (stands: S
     if (top === window) return
     if (window !== undefined && Date.now() - since >= HEARD_MS) heard = said()
     const left = leave
-    const place = top ? placeIn(top, number) : null
+    const place = top && !top.matches(TAKES_NONE_IN) ? placeIn(top, number) : null
     window = top
     since = Date.now()
     leave = place?.leave ?? null

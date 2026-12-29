@@ -31,7 +31,7 @@ describe('open the page again', () => {
 
   it('no message stands in "Someone is hurt" or "I am coming": there it would read as "they know"', () => {
     const windows = readFileSync(new URL('./windows.ts', import.meta.url), 'utf8')
-    expect(windows).toContain(`.nds-modal[aria-modal="true"]:not(.${HURT_WINDOW}, .${COMING_WINDOW})`)
+    expect(windows).toContain(`const TAKES_NONE_IN = '.${HURT_WINDOW}, .${COMING_WINDOW}'`)
   })
 
   it('a page opened with a one-off link names the link: opened again it would say that the link is missing', () => {
