@@ -19,6 +19,8 @@ export interface HalfTyped {
   readonly inside: boolean
   /** The person was told that somebody else changed it: only Enter (or their own next key) writes it. */
   readonly waits: boolean
+  /** What the person wrote last themselves: it may still be on its way back. */
+  readonly wrote?: string | undefined
 }
 
 export interface FieldHand {
@@ -28,14 +30,15 @@ export interface FieldHand {
   inside(): boolean
   waits(): boolean
   typed(): boolean
+  wrote(): string | undefined
   /** The cursor came into the field; `says`: what the server says, in the field's words. */
   enters(says: string): void
   /** A key changed the words. */
   types(says: string): void
   /** Enter, or the cursor left. `words`: what is typed, as the server would say it. */
   ends(how: 'enter' | 'leave', words: string, says: string): FieldEnd
-  /** The server (or the page) did not take it: it stays typed. */
-  refused(says: string): void
+  /** The server (or the page) did not take it: it stays typed. What the server says by now the person was not told: the press began it from what it said then. */
+  refused(): void
   /** Esc: what the server says stands. */
   letsGo(says: string): void
 }
@@ -52,13 +55,16 @@ export function fieldHand(says: string, half?: HalfTyped, now?: () => number): F
     began = from
     cells.began(CELL, from)
   }
+  let wrote = half?.wrote
   if (half) cells.began(CELL, half.began)
+  if (wrote !== undefined) cells.knows(CELL, wrote)
   return {
     free: () => !inside && !typed,
     began: () => began,
     inside: () => inside,
     waits: () => waits,
     typed: () => typed,
+    wrote: () => wrote,
     enters: (from) => {
       if (!inside && !typed) begin(from)
       inside = true
@@ -86,12 +92,12 @@ export function fieldHand(says: string, half?: HalfTyped, now?: () => number): F
       }
       typed = waits = false
       cells.knows(CELL, words)
+      wrote = words
       begin(now)
       return 'write'
     },
-    refused: (from) => {
+    refused: () => {
       typed = true
-      begin(from)
     },
     letsGo: (from) => {
       typed = waits = false

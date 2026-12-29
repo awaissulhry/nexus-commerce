@@ -36,7 +36,7 @@ function page(says: string, half?: Parameters<typeof fieldHand>[1]) {
       hand.letsGo(field.server)
       field.text = field.taken = field.server
     },
-    refused: () => hand.refused(field.server),
+    refused: () => hand.refused(),
     wait: (ms: number) => void (now += ms),
   }
 }
@@ -136,6 +136,28 @@ describe('a field that shows what the server says and saves itself', () => {
     expect([one.field.text, one.hand.free()]).toEqual(['5x', false])
     one.leave()
     expect(one.field.ends.at(-1)).toBe('told')
+  })
+
+  it('refused while somebody else\'s change arrives with the answer: it is told at the next Enter, never written over unseen', () => {
+    const one = page('500')
+    one.enters()
+    one.keys('<540')
+    one.enter()
+    one.server('530') // the read of their change is faster than the "no"
+    one.refused()
+    one.field.text = '540'
+    one.enter()
+    expect([one.field.ends, one.field.written]).toEqual([['write', 'told'], ['540']])
+    one.enter()
+    expect(one.field.written).toEqual(['540', '540'])
+  })
+
+  it('drawn anew after an own save that is still on its way: that one is no news either', () => {
+    const one = page('500', { text: '54', began: '500', inside: true, waits: false, wrote: '540' })
+    one.server('540')
+    one.keys('5')
+    one.enter()
+    expect([one.field.ends, one.field.written]).toEqual([['write'], ['545']])
   })
 
   it('drawn anew in the middle: it goes on from what it said when the typing began', () => {

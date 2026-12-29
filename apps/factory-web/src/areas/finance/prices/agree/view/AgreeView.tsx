@@ -10,6 +10,7 @@ import { MoneyField } from '../../../../../lib/agreed-grid/view/AgreedCells'
 import { formatNumber } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { euroWords } from '../../../../../lib/prices-sheet/decimal-sum'
+import type { HalfTyped } from '../../../../../lib/typed-cell/field'
 import { StoreThumbnail } from '../../../../../lib/store-address/StoreThumbnail'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { officeOrderHref } from '../../../prices-by-customer/model'
@@ -63,6 +64,8 @@ function Page({ model, actions, top }: { readonly model: AgreeModel; readonly ac
   const t = useT('finance-prices')
   const locale = useLocale()
   const [most, setMost] = useState(MOST)
+  // Prices typed and not written: a line that goes away (another "Show", a search) and comes back has them still.
+  const [typed] = useState(() => new Map<string, HalfTyped>())
   const all = model.rows ?? []
   const counts = countsOf(all)
   const rows = shownRows(all, model.show)
@@ -120,7 +123,7 @@ function Page({ model, actions, top }: { readonly model: AgreeModel; readonly ac
               </div>
               <ul className="fw-pra-rows">
                 {part.rows.map((row) => (
-                  <Row key={row.key} row={row} model={model} actions={actions} />
+                  <Row key={row.key} row={row} model={model} actions={actions} typed={typed} />
                 ))}
               </ul>
             </section>
@@ -154,7 +157,7 @@ function Page({ model, actions, top }: { readonly model: AgreeModel; readonly ac
 
 export const pieceOf = (row: AgreeRow): string => [row.line.product, row.line.material].filter(Boolean).join(' · ')
 
-function Row({ row, model, actions }: { readonly row: AgreeRow; readonly model: AgreeModel; readonly actions?: AgreeActions }) {
+function Row({ row, model, actions, typed }: { readonly row: AgreeRow; readonly model: AgreeModel; readonly actions?: AgreeActions; readonly typed: Map<string, HalfTyped> }) {
   const t = useT('finance-prices')
   const locale = useLocale()
   const { order, line } = row
@@ -193,7 +196,7 @@ function Row({ row, model, actions }: { readonly row: AgreeRow; readonly model: 
         <span className="fw-pra-lab">{t('col.ours')}</span>
         {change ? (
           <span className={line.factory.price === null ? 'fw-pra-field is-empty' : 'fw-pra-field'}>
-            <MoneyField value={line.factory.price} placeholder="" label={t('row.our', { piece })} busy={busy} onCommit={(text) => actions?.onPrice?.(row, text) ?? Promise.resolve(false)} onHeld={(held) => actions?.onHeld?.(row, held)} />
+            <MoneyField typed={typed} id={row.key} value={line.factory.price} placeholder="" label={t('row.our', { piece })} busy={busy} onCommit={(text) => actions?.onPrice?.(row, text) ?? Promise.resolve(false)} onHeld={(held) => actions?.onHeld?.(row, held)} />
           </span>
         ) : line.factory.price === null ? (
           '—'

@@ -14,8 +14,12 @@ export interface TypedFieldAsk {
   readonly what: string
   /** What the server says, in the field's own words. */
   readonly says: string
-  /** Writes it; false: refused (the page says why), and it stays typed. */
-  readonly onWrite: (text: string) => Promise<boolean>
+  /** Writes it; false: refused (the page says why), and it stays typed. A page that says it later gives `failed`. */
+  readonly onWrite: (text: string) => Promise<boolean> | void
+  /** The page says that the last write did not go: what was typed stays. */
+  readonly failed?: boolean
+  /** Shows what the server says again once it is written (the empty box of a new row). */
+  readonly clears?: boolean
   /** The typed words as the server would say them ("540,5" → "540.50"), so that the same is known as the same. Default: without the spaces round them. */
   readonly plain?: (text: string) => string
   /** How the message names what the server says ("€ 530.00"). Default: as the field does. */
@@ -27,17 +31,23 @@ export interface TypedFieldAsk {
   readonly onHeld?: (held: boolean) => void
 }
 
-export interface TypedField {
+type Box = HTMLInputElement | HTMLTextAreaElement
+
+export interface TypedField<E extends Box = HTMLInputElement> {
   readonly text: string
   /** What is typed is not written: it was refused, or it waits for an answer. */
   readonly open: boolean
-  readonly ref: RefObject<HTMLInputElement | null>
+  readonly ref: RefObject<E | null>
+  /** Writes what is typed, for a key of the page's own (an arrow to the next line); false: somebody else changed it, the cursor stays. */
+  readonly write: (key?: { readonly repeat: boolean }) => boolean
+  /** Puts back what the server says. */
+  readonly letGo: () => void
   readonly props: {
     readonly value: string
-    readonly onChange: (event: ChangeEvent<HTMLInputElement>) => void
+    readonly onChange: (event: ChangeEvent<E>) => void
     readonly onFocus: () => void
     readonly onBlur: () => void
-    readonly onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void
+    readonly onKeyDown: (event: KeyboardEvent<E>) => void
   }
 }
 
@@ -45,18 +55,18 @@ export interface TypedField {
  * A field that saves itself: leaving it or Enter writes, Esc puts back what the server says. What the server says meanwhile never comes under the hand
  * (./field.ts); when somebody else changed it, nothing is written and the message asks which one stands. A refused value stays typed.
  */
-export function useTypedField({ what: name, says, onWrite, plain = (text) => text.trim(), named = (text) => text, kept, id = '', onHeld }: TypedFieldAsk): TypedField {
+export function useTypedField<E extends Box = HTMLInputElement>({ what: name, says, onWrite, failed = false, clears = false, plain = (text) => text.trim(), named = (text) => text, kept, id = '', onHeld }: TypedFieldAsk): TypedField<E> {
   const t = useTypedWords()
   const { toast } = useToast()
   const [half] = useState(() => kept?.get(id))
   const [text, setText] = useState(() => half?.text ?? says)
   const [open, setOpen] = useState(() => half?.waits ?? false)
-  const ref = useRef<HTMLInputElement>(null)
+  const ref = useRef<E>(null)
   const handRef = useRef<FieldHand | null>(null)
   const hand = (handRef.current ??= fieldHand(says, half))
   /** The newest of everything, for a press and for an answer that comes later. */
-  const now = useRef({ name, says, text, onWrite, plain, named, onHeld })
-  now.current = { name, says, text, onWrite, plain, named, onHeld }
+  const now = useRef({ name, says, text, onWrite, failed, clears, plain, named, onHeld })
+  now.current = { name, says, text, onWrite, failed, clears, plain, named, onHeld }
   /** What the server said when the field last took it over. */
   const taken = useRef(says)
   const bar = useRef<(() => void) | null>(null)
@@ -83,13 +93,21 @@ export function useTypedField({ what: name, says, onWrite, plain = (text) => tex
     if (hand.free() && taken.current !== now.current.says) shows(now.current.says)
   }, [hand, shows])
   useEffect(follow, [says, follow])
-  useEffect(() => endBar, [endBar])
+  useEffect(() => {
+    // Drawn anew with words that are not written: its list keeps the row again. Gone: it lets the row go.
+    tellHeld()
+    return () => {
+      endBar()
+      if (heldWas.current) now.current.onHeld?.(false)
+      heldWas.current = false
+    }
+  }, [endBar, tellHeld])
   useEffect(() => {
     // Half typed when the page drew the field anew: it has the cursor again. Never written by itself: "77" may be on its way to "770".
     if (half?.inside) ref.current?.focus({ preventScroll: true })
   }, [half])
 
-  const keep = useCallback(() => kept?.set(id, { text: now.current.text, began: hand.began(), inside: hand.inside(), waits: hand.waits() }), [kept, id, hand])
+  const keep = useCallback(() => kept?.set(id, { text: now.current.text, began: hand.began(), inside: hand.inside(), waits: hand.waits(), wrote: hand.wrote() }), [kept, id, hand])
 
   const letGo = useCallback(() => {
     endBar()
@@ -98,6 +116,29 @@ export function useTypedField({ what: name, says, onWrite, plain = (text) => tex
     shows(now.current.says)
     tellHeld()
   }, [endBar, kept, id, hand, shows, tellHeld])
+
+  /** What was sent last, for a page that says later that it did not go. */
+  const sent = useRef<string | null>(null)
+  const refuse = useCallback(
+    (typed: string) => {
+      // They type again already: those words are the field's now.
+      if (hand.typed()) return
+      hand.refused()
+      now.current = { ...now.current, text: typed }
+      setText(typed)
+      setOpen(true)
+      keep()
+      tellHeld()
+    },
+    [hand, keep, tellHeld],
+  )
+  useEffect(() => {
+    if (failed && sent.current !== null) refuse(sent.current)
+  }, [failed, refuse])
+  // It arrived, or somebody else's did: a failure that comes later is of something else.
+  useEffect(() => {
+    sent.current = null
+  }, [says])
 
   const end = useCallback(
     (how: 'enter' | 'leave'): boolean => {
@@ -131,27 +172,33 @@ export function useTypedField({ what: name, says, onWrite, plain = (text) => tex
         kept?.delete(id)
         endBar()
         setOpen(false)
-        void now.current.onWrite(typed).catch(() => false).then((ok) => {
-          // They type again already: those words are the field's now.
-          if (ok || hand.typed()) return
-          hand.refused(now.current.says)
-          now.current = { ...now.current, text: typed }
-          setText(typed)
-          setOpen(true)
-          keep()
-          tellHeld()
-        })
+        // What it said before is not shown again while the new words are on their way: on a slow line a person would press once more.
+        taken.current = server
+        sent.current = typed
+        const answer = now.current.onWrite(typed)
+        if (answer)
+          void answer.catch(() => false).then((ok) => {
+            if (!ok) refuse(typed)
+            else if (now.current.clears && !hand.typed()) shows(now.current.says)
+          })
+        // A page that refuses it at once, after another refusal: `failed` says the same as before.
+        else setTimeout(() => now.current.failed && sent.current === typed && refuse(typed), 0)
       }
       tellHeld()
       return what !== 'told'
     },
-    [hand, follow, keep, kept, id, endBar, shows, toast, t, letGo, tellHeld],
+    [hand, follow, keep, kept, id, endBar, shows, toast, t, letGo, tellHeld, refuse],
   )
+
+  /** A key that is held down a little long is told and would write over it in one press. */
+  const held = (key: { readonly repeat: boolean } | undefined) => !!key?.repeat && hand.waits()
 
   return {
     text,
     open,
     ref,
+    write: (key) => (held(key) ? false : end('enter')),
+    letGo,
     props: {
       value: text,
       onChange: (event) => {
@@ -169,9 +216,10 @@ export function useTypedField({ what: name, says, onWrite, plain = (text) => tex
       },
       onBlur: () => void end('leave'),
       onKeyDown: (event) => {
-        if (event.key === 'Enter') {
+        // In a box of several lines Enter is a new line; leaving it writes.
+        if (event.key === 'Enter' && event.currentTarget.tagName !== 'TEXTAREA') {
           event.preventDefault()
-          if (end('enter')) event.currentTarget.blur()
+          if (!held(event) && end('enter')) event.currentTarget.blur()
         } else if (event.key === 'Escape') {
           event.preventDefault()
           letGo()
