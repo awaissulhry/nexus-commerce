@@ -379,14 +379,15 @@ describe('XF5:03 — a receipt line beyond its tolerance waits for a RECEIPT_OVE
       await kept('NONE')
       const { id } = await waiting({ quantity: '13' })
       const [receipt] = await sql<{ siteId: string; companyId: string }>(`SELECT "siteId", "companyId" FROM "GoodsReceipt" WHERE id = $1`, [id])
+      /** A count for 31 December of the year before, handed in `minutes` from now. */
       const count = async (itemId: string | null, minutes: number) => {
         const countId = newId()
-        await h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO "StockCount" (id, "tenantId", "companyId", "siteId", number, kind, status, "itemId", "startedAt", "snapshotAt") VALUES ('${countId}', '${tenant}', '${receipt!.companyId}', '${receipt!.siteId}', 'CNT-${countId.slice(-6)}', 'CYCLE', 'APPLIED', ${itemId ? `'${itemId}'` : 'NULL'}, now(), now() + interval '${minutes} minutes'); COMMIT;`)
-        return countId
+        await h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO "StockCount" (id, "tenantId", "companyId", "siteId", number, kind, status, "itemId", "startedAt", "snapshotAt", "submittedAt") VALUES ('${countId}', '${tenant}', '${receipt!.companyId}', '${receipt!.siteId}', 'CNT-${countId.slice(-6)}', 'YEAR_END', 'APPLIED', ${itemId ? `'${itemId}'` : 'NULL'}, now() - interval '700 minutes', now() - interval '9 days', now() + interval '${minutes} minutes'); COMMIT;`)
       }
-      // One before they came, and one of another thing: neither can have them.
+      // One handed in before they came, and one of another thing: neither can have them.
       await count(null, -600)
       await count(newId(), 1)
+      // One that began before they came and was still counting: it may.
       await count(protector, 1)
       expect(await postIt(id)).toBe('HELD')
       expect((await read(id)).stopped).toMatchObject({ stop: 'COUNT', byItself: false })

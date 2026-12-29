@@ -46,7 +46,7 @@
       "MONTH": "Non si è potuto caricare: il mese è chiuso.",
       "PLACE": "Non si è potuto caricare: il posto dove va la merce non prende merce.",
       "OTHER": "Non si è potuto caricare. Il programma dice: “{words}”",
-      "COUNT": "Non si è potuto caricare: il posto dove va la merce è stato contato dopo il suo arrivo, o è in conta.",
+      "COUNT": "Non si è potuto caricare: il magazzino è stato contato dopo l’arrivo di questa merce, o è in conta.",
       "MORE_CAME": "Non si è potuto caricare: nel frattempo ne è arrivata altra uguale, con un altro ricevimento."
     },
     "result": {
@@ -62,7 +62,7 @@
       "PLACE": "Ogni riga ha il suo sì, ma il posto dove va la merce non prende merce. Riapri il posto, oppure annulla questo ricevimento e ricevi la merce in un altro posto.",
       "ORDER": "Ogni riga ha il suo sì, ma l’ordine d’acquisto non prende più merce. Guarda l’ordine. Se resta chiuso, annulla questo ricevimento.",
       "OTHER": "Ogni riga ha il suo sì, ma il ricevimento non si è potuto caricare. Il programma dice: “{words}”",
-      "COUNT": "Ogni riga ha il suo sì, ma il posto dove va la merce è stato contato dopo il suo arrivo, o è in conta adesso. Forse la conta ha già caricato questa merce. Guarda se è a magazzino: se non c’è, carica il ricevimento; se c’è, annullalo.",
+      "COUNT": "Ogni riga ha il suo sì, ma il magazzino è stato contato dopo l’arrivo di questa merce, o è in conta adesso. Forse la conta ha già caricato questa merce. Guarda se è a magazzino: se non c’è, carica il ricevimento; se c’è, annullalo.",
       "MORE_CAME": "Ogni riga ha il suo sì, ma nel frattempo ne è arrivata altra uguale, con un altro ricevimento. Se è la stessa consegna, annulla questo: altrimenti la merce è a magazzino due volte. Se è un’altra, annulla lo stesso e ricevila di nuovo: la merce in più chiede allora un nuovo sì.",
       "LATE": "Ogni riga ha il suo sì, ma il ricevimento non è ancora caricato. Si riprova ogni pochi minuti. Se resta così, caricalo qui."
     },

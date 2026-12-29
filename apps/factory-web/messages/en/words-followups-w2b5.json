@@ -46,7 +46,7 @@
       "MONTH": "It could not be posted: the month is closed.",
       "PLACE": "It could not be posted: the place the goods go to takes no goods.",
       "OTHER": "It could not be posted: “{words}”",
-      "COUNT": "It could not be posted: the place the goods go to was counted since they came, or is being counted.",
+      "COUNT": "It could not be posted: the stock was counted since these goods came, or is being counted.",
       "MORE_CAME": "It could not be posted: more of the same came since, on another receipt."
     },
     "result": {
@@ -62,7 +62,7 @@
       "PLACE": "Every line has its yes, but the place the goods go to takes no goods. Open the place again, or cancel this receipt and receive the goods at another place.",
       "ORDER": "Every line has its yes, but the purchase order takes no goods any more. Look at the order. If it stays closed, cancel this receipt.",
       "OTHER": "Every line has its yes, but the receipt could not be posted: “{words}”",
-      "COUNT": "Every line has its yes, but the place the goods go to was counted since they came, or is being counted now. The count may have taken these goods in already. Look if they are in stock: if not, post the receipt; if they are, cancel it.",
+      "COUNT": "Every line has its yes, but the stock was counted since these goods came, or is being counted now. The count may have taken these goods in already. Look if they are in stock: if not, post the receipt; if they are, cancel it.",
       "MORE_CAME": "Every line has its yes, but more of the same came since, on another receipt. If it is the same delivery, cancel this one: else the goods stand in stock twice. If it is another one, cancel this one too and receive it again: the extra then asks a new yes.",
       "LATE": "Every line has its yes, but the receipt is not posted yet. It is tried again every few minutes. If it stays like this, post it here."
     },

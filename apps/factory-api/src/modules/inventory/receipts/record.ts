@@ -54,7 +54,6 @@ import { receiptPlaceOf } from '../../purchasing/po-depth/hooks'
 import { receiptHoldsOf, receiptKindsOf } from '../../purchasing/line-kinds/hooks'
 import { passChecks } from '../../../platform/overrides/overrides'
 // owr-ov-fweb (BLOCKS F39): the quarantine place still blocked from an earlier receipt, passed with the same reason.
-import { siteLocations, subtreeOf } from '../counts/ledger-at'
 import { COUNTED_SINCE, MORE_CAME } from '@nexus/factory-domain/inventory/receipts/released'
 import { LOCATION_BLOCKED } from '@nexus/factory-domain/inventory/issue/overrides'
 import { blockHolds } from '@nexus/factory-domain/inventory/locations-depth/blocks'
@@ -343,15 +342,22 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
   // 4. What came against what each order line expects: beyond its tolerance over, the receiver says why.
   const notes: ReceiptNote[] = []
   const refusals: Issue[] = []
-  // Goods that waited for their yes stood on the shelf: a count of the place since then may have taken them in. (One kept by lot it cannot: a count
-  // takes in no lot nobody knows.) A person who was told so and looked says whether they are in stock.
+  // Goods that waited for their yes stood on a shelf: a count of the site since then may have taken them in, wherever they stood. What matters is
+  // when people looked at the shelves, not the day the count is for: a year-end count taken in January is for 31 December. So: every count that was
+  // not handed in yet when the goods were recorded. (Goods kept by lot it cannot take in: nobody knows their lot.) A person who was told so and
+  // looked says whether they are in stock.
   if (options.held && !options.held.lookedAfterCount) {
     const loose = planned.filter((line) => line.item.tracking === 'NONE')
-    const counts = loose.length === 0 ? [] : await tx.stockCount.findMany({ where: { siteId: order.siteId, status: { not: 'CANCELLED' }, snapshotAt: { gt: options.held.recordedAt }, lotId: null }, select: { number: true, locationId: true, itemId: true, itemKind: true } })
-    const places = counts.some((count) => count.locationId !== null) ? await siteLocations(tx, order.siteId) : null
+    const counts =
+      loose.length === 0
+        ? []
+        : await tx.stockCount.findMany({
+            where: { siteId: order.siteId, status: { not: 'CANCELLED' }, lotId: null, startedAt: { not: null }, OR: [{ submittedAt: null }, { submittedAt: { gt: options.held.recordedAt } }] },
+            select: { number: true, itemId: true, itemKind: true },
+          })
     for (const line of loose) {
-      const count = counts.find((row) => (row.itemId === null || row.itemId === line.item.id) && (row.itemKind === null || row.itemKind === line.item.kind) && (row.locationId === null || subtreeOf(places!, row.locationId).has(location.id)))
-      if (count) refusals.push({ path: `lines/${line.seq}/${COUNTED_SINCE}`, message: `${line.label}: the place was counted since these goods came (count ${count.number}); the count may have taken them in already.` })
+      const count = counts.find((row) => (row.itemId === null || row.itemId === line.item.id) && (row.itemKind === null || row.itemKind === line.item.kind))
+      if (count) refusals.push({ path: `lines/${line.seq}/${COUNTED_SINCE}`, message: `${line.label}: the stock was counted since these goods came (count ${count.number}); the count may have taken them in already.` })
     }
   }
   // B-W2b-377: the lines beyond a tolerance that needs a yes (by the line's index: the receiver's reason).

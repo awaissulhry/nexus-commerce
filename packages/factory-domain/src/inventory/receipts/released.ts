@@ -7,7 +7,7 @@ export type ReceiptStop = (typeof RECEIPT_STOPS)[number]
 
 /** The path of the refusal when more of a line was posted since the receipt was recorded: its yes was for less (receipts/record.ts). */
 export const MORE_CAME = 'moreCame'
-/** And when the place was counted since it was recorded: the count may have taken these very goods in. */
+/** And when the stock was counted since it was recorded: the count may have taken these very goods in. */
 export const COUNTED_SINCE = 'countedSince'
 
 /**
