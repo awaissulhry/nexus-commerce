@@ -301,7 +301,8 @@
       "forbidden": "Your role does not let you change this access.",
       "invalid": "Something in the form is not valid: check the fields.",
       "unavailable": "The factory is not answering. Try again in a moment.",
-      "generic": "The change did not go through. Try again."
+      "generic": "The change did not go through. Try again.",
+      "customerToo": "This name is a customer here already. Press again, and it becomes your accounting firm too; it stays a customer."
     },
     "downloads": {
       "title": "Downloads",

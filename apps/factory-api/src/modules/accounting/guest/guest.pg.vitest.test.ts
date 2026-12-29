@@ -556,6 +556,12 @@ describe('while no mail can go', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     await admin(`INSERT INTO "Party" (id, "tenantId", "companyId", code, kind, "legalName", roles, status, country) SELECT $1, "tenantId", "companyId", 'STU-FORN', 'ORGANISATION', 'Studio Fornitore di Prova', '{SUPPLIER}', 'ACTIVE', 'IT' FROM "Party" WHERE id = $2`, [supplier, made!.id])
     await ok(give({ email: 'elsa@studio-fornitore.example', displayName: 'Elsa Prova', firmName: 'Studio Fornitore di Prova' }), 201)
     expect((await rolesOf('Studio Fornitore di Prova')).map((row) => row.roles)).toEqual([['SUPPLIER', 'CONSULTANT']])
+    // A customer of that name: said first, and only a yes makes it the adviser too.
+    await admin(`UPDATE "Party" SET roles = '{CUSTOMER}', "legalName" = 'Cliente di Prova' WHERE id = $1`, [supplier])
+    const asked = { email: 'fabio@cliente-prova.example', displayName: 'Fabio Prova', firmName: 'Cliente di Prova' }
+    expect(await problem(give(asked), 409)).toEqual(['firmName/CUSTOMER'])
+    await ok(give({ ...asked, customerToo: true }), 201)
+    expect((await rolesOf('Cliente di Prova')).map((row) => row.roles)).toEqual([['CUSTOMER', 'CONSULTANT']])
   })
 
   it('the Owner gets the invitation’s own link to give by hand: it works for 7 days, not for 15 minutes, and once', async () => {

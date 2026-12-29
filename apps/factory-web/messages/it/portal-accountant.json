@@ -301,7 +301,8 @@
       "forbidden": "Il tuo ruolo non ti permette di cambiare questo accesso.",
       "invalid": "Qualcosa nel modulo non è valido: controlla i campi.",
       "unavailable": "La fabbrica non risponde. Riprova tra poco.",
-      "generic": "La modifica non è andata a buon fine. Riprova."
+      "generic": "La modifica non è andata a buon fine. Riprova.",
+      "customerToo": "Questo nome c’è già, come cliente. Premi di nuovo e diventa anche il vostro studio; resta un cliente."
     },
     "downloads": {
       "title": "Download",

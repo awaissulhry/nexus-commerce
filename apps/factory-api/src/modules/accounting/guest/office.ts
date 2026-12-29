@@ -191,6 +191,7 @@ async function firmOf(request: FastifyRequest, body: InviteAccountantBody): Prom
       return async () => party
     }
     assertMayWrite(context, PARTIES_MANAGE, found)
+    if (found.roles.includes('CUSTOMER') && body.customerToo !== true) throw new DomainError('conflict', `${name} is here already, as a customer.`, [{ path: 'firmName/CUSTOMER', message: 'Say yes to it, or write another name.' }], { en: `${name} is here already, as a customer.`, it: `${name} c’è già, come cliente.` })
     return async (tools) => {
       await tools.tx.$queryRaw`SELECT id FROM "Party" WHERE id = ${found.id}::uuid FOR UPDATE`
       const { roles } = await tools.tx.party.findUniqueOrThrow({ where: { id: found.id }, select: { roles: true } })
