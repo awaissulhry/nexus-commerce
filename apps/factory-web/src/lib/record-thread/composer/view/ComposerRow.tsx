@@ -163,7 +163,7 @@ export function ReaderTabs({ label, tabs }: { label: string; tabs: readonly Read
         const inside = (
           <>
             {tab.icon}
-            <span className="fw-rt-cx-tab-w">{tab.label}</span>
+            <TabWords label={tab.label} name={tab.name} />
             {/* The reason for a screen reader too (a title alone is hover-only). */}
             {more ? <span className="nds-vh">{` ${more}`}</span> : null}
           </>
@@ -179,6 +179,19 @@ export function ReaderTabs({ label, tabs }: { label: string; tabs: readonly Read
         )
       })}
     </div>
+  )
+}
+
+function TabWords({ label, name }: { label: string; name: string | undefined }): ReactNode {
+  const at = name ? label.indexOf(name) : -1
+  if (!name || at < 0) return <span className="fw-rt-cx-tab-w">{label}</span>
+  const [before, after] = [label.slice(0, at), label.slice(at + name.length)]
+  return (
+    <span className="fw-rt-cx-tab-w">
+      {before ? <span>{before}</span> : null}
+      <span className="fw-rt-cx-tab-name">{name}</span>
+      {after ? <span>{after}</span> : null}
+    </span>
   )
 }
 

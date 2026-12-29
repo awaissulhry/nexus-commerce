@@ -161,17 +161,65 @@ describe('the bubble’s colours and the file card in the panel (card.css)', () 
   })
 })
 
-// owr-s1-11 (look r6 r7): Reply · the bin · the arrow sit BESIDE the bubble (after others', before mine), never over its words, with a mouse; the bubble
-// leaves the room. In every place where messages are read, not in the panel alone.
-describe('the message tools beside the bubble (card.css)', () => {
+// The approved look of every head of a chat (P0-B1): ONE row of two lines, at most 72 px high. In the panel, 400 px wide, a title has about 100 px beside the
+// buttons, so a name that may go on below makes four or five lines of it. The browser flow measures it (tests/golden-flow/th8-dock.ts); this says it at once.
+describe('the head of a chat is ONE row of two lines, whatever the name (P0-B1)', () => {
+  const lib = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  /** Every rule for this class in these stylesheets, with the @media or @container it stands in. */
+  const rulesOf = (name: string, files: readonly string[]) =>
+    files.flatMap((file) => {
+      const found: { at: string; selector: string; body: string }[] = []
+      let at = ''
+      for (const [, open, body, close] of lib(file).matchAll(/([^{}]+)\{(?:([^{}]*)\})?|(\})/g)) {
+        if (close) at = ''
+        else if (body === undefined) at = open!.trim()
+        else if (new RegExp(`\\.${name}(?![\\w-])[^,]*(?:,|$)`).test(open!)) found.push({ at, selector: open!.trim(), body: body.trim() })
+      }
+      return found
+    })
+  const CUT = /overflow: hidden;\s*text-overflow: ellipsis;(?:[^}]*)white-space: nowrap;/
+
+  it('in the panel: the title and the line under it are one line each, on a phone too; a mouse shows the whole of it, a press opens the chat’s info', () => {
+    for (const name of ['fw-cp-htitle', 'fw-cp-hsub']) {
+      const rules = rulesOf(name, ['chat-panel/chat-panel.css', 'chat-panel/bridge/bridge.css', 'chat-panel/profile/profile.css', 'record-thread/head/head.css'])
+      expect(rules.some((rule) => rule.at === '' && CUT.test(rule.body)), name).toBe(true)
+      // Only the chat with the floor reads its customer and order on two lines (four in a very narrow panel), never more.
+      for (const rule of rules.filter((one) => /white-space: normal|line-clamp|overflow: visible|overflow-wrap/.test(one.body))) {
+        expect(rule.selector, name).toContain('.is-bridge')
+        expect(Number(rule.body.match(/-webkit-line-clamp: (\d)/)?.[1]), `${name} ${rule.at}`).toBeLessThanOrEqual(rule.at === '' ? 2 : 4)
+      }
+    }
+  })
+  it('the thread’s own head and the head of the chat’s info: the same; only on a phone, where they stand alone, a name goes on below', () => {
+    for (const [name, file] of [['fw-rth-title-words', 'record-thread/head/head.css'], ['fw-rth-line', 'record-thread/head/head.css'], ['fw-cpp-head-title', 'chat-panel/profile/profile.css']] as const) {
+      const rules = rulesOf(name, [file])
+      expect(rules.some((rule) => rule.at === '' && /overflow: hidden;/.test(rule.body) && /white-space: nowrap;/.test(rule.body)), name).toBe(true)
+      for (const rule of rules.filter((one) => /white-space: normal|flex-wrap: wrap/.test(one.body))) expect(rule.at, name).toBe('@media (max-width: 719px)')
+    }
+  })
+})
+
+// owr-s1-11 (look r6 r7): in the panel Reply · the bin · the arrow sit BESIDE the bubble (after others', before mine), and the bubble leaves the room.
+// Everywhere else they stand in the bubble's top-right corner (W-060), and its first line leaves the corner free. Over no words, in both.
+describe('the message tools (card.css): beside the bubble in the panel, in its corner elsewhere', () => {
   const css = readFileSync(new URL('../card/card.css', import.meta.url), 'utf8')
-  it('beside, centred; mine on the other side; the bubble keeps the room; on touch they are not there', () => {
-    expect(css).toMatch(/\n\.fw-rt-tools \{\s*position: absolute;\s*top: 50%;\s*inset-inline-start: 100%;[^}]*margin-block-start: -12px;[^}]*padding-inline-start: 6px;/)
-    expect(css).toMatch(/\n\.fw-rt-bub\.is-mine \.fw-rt-tools \{\s*inset-inline-start: auto;\s*inset-inline-end: 100%;\s*padding-inline-start: 0;\s*padding-inline-end: 6px;\s*\}/)
-    expect(css).toContain('\n.fw-rt-msg.is-others .fw-rt-bub {\n  max-width: min(var(--L, 100%) - 106px, max(var(--L, 100%) * 0.65, 340px));')
-    expect(css).toContain('\n.fw-rt-msg.is-mine .fw-rt-bub {\n  max-width: min(var(--L, 100%) - 70px, max(var(--L, 100%) * 0.65, 340px));')
+  it('in the panel: beside, centred; mine on the other side; the bubble keeps the room; on touch they are not there', () => {
+    expect(css).toMatch(/\.fw-cp \.fw-rt-tools \{\s*top: 50%;\s*bottom: auto;\s*inset-inline-start: 100%;\s*inset-inline-end: auto;[^}]*margin-block-start: -12px;[^}]*padding-inline-start: 6px;\s*background: none;\s*\}/)
+    expect(css).toMatch(/\.fw-cp \.fw-rt-bub\.is-mine \.fw-rt-tools \{\s*inset-inline-start: auto;\s*inset-inline-end: 100%;\s*padding-inline-start: 0;\s*padding-inline-end: 6px;\s*\}/)
+    expect(css).toContain('.fw-cp .fw-rt-msg.is-others .fw-rt-bub {\n  max-width: min(var(--L, 100%) - 106px, max(var(--L, 100%) * 0.65, 340px));')
+    expect(css).toContain('.fw-cp .fw-rt-msg.is-mine .fw-rt-bub {\n  max-width: min(var(--L, 100%) - 70px, max(var(--L, 100%) * 0.65, 340px));')
     // On a touch screen they are gone from there: the bubble takes their room and still ends before the edge.
-    expect(css).toMatch(/@media \(hover: none\) \{\s*\.fw-rt-msg\.is-others \.fw-rt-bub \{\s*max-width: min\(100%, max\(var\(--L, 100%\) \* 0\.65, 340px\)\);/)
+    expect(css).toMatch(/@media \(hover: none\) \{\s*\.fw-cp \.fw-rt-msg\.is-others \.fw-rt-bub \{\s*max-width: min\(100%, max\(var\(--L, 100%\) \* 0\.65, 340px\)\);/)
+  })
+  it('elsewhere: in the top-right corner, and the first line keeps that corner free before the mouse comes', () => {
+    expect(css).toMatch(/\n\.fw-rt-tools \{\s*position: absolute;\s*top: 2px;\s*inset-inline-end: 2px;/)
+    const corner = css.slice(css.indexOf('--fw-rt-corner: 21px;'), css.indexOf('.fw-cp .fw-rt-bub {'))
+    expect(corner).toMatch(/> \.fw-rt-quick\)\) \{\s*--fw-rt-corner: 45px;/)
+    expect(corner).toMatch(/> \.fw-rt-quick ~ \.fw-rt-quick\)\) \{\s*--fw-rt-corner: 69px;/)
+    // Whatever stands first: a name, a correction, a line, a quote's name, a file's name, a voice's length, or the words.
+    for (const first of ['name', 'corr', 'bline', 'erased', 'quote-name', 'file-name', 'voice-sec', 'body']) expect(corner, first).toContain(`.fw-rt-${first}`)
+    expect(css).toMatch(/\.fw-cp \.fw-rt-bub \{\s*--fw-rt-corner: 0px;\s*\}/)
+    expect(corner).not.toContain(':hover')
   })
   it('a name is read whole: it goes on below, and never ends in dots', () => {
     for (const name of ['who', 'org']) expect(css.match(new RegExp(`\\n\\.fw-rt-name-${name} \\{([^}]*)\\}`))?.[1]).toMatch(/overflow-wrap: anywhere;/)

@@ -1,10 +1,12 @@
 /* B-TH-299 — the Files view (T9): one record's files in a centred window. DS tokens only. */
 
 .fw-rtv { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
-/* On a phone a button with a long line ("Share with …", "Mark as a document with prices") goes on below inside its own border, never over the edge. */
+/* On a phone a button with a long line ("Share with …", "Mark as a document with prices") goes on below inside its own border, never over the edge: in a
+   file's row and in the bar of what is chosen. How high it is at least stays what it was (a finger's height where the page says so). */
 @media (max-width: 760px) {
-  .fw-rtv .nds-btn:not(.icon, .link) { min-width: 0; max-width: 100%; white-space: normal; text-align: start; }
-  .fw-rtv .nds-btn.sm:not(.icon, .link) { height: auto; min-height: var(--nds-control-h-sm); padding-block: var(--nds-space-4); }
+  :is(.fw-rtv-row, .fw-rtv .nds-actionbar) .nds-btn:not(.icon, .link) { min-width: 0; max-width: 100%; white-space: normal; text-align: start; }
+  :is(.fw-rtv-row, .fw-rtv .nds-actionbar) .nds-btn.sm:not(.icon, .link) { height: auto; padding-block: var(--nds-space-4); }
+  :where(.fw-rtv-row, .fw-rtv .nds-actionbar) :where(.nds-btn.sm:not(.icon, .link)) { min-height: var(--nds-control-h-sm); }
 }
 .fw-rtv-muted { color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); font-weight: 400; }
 .fw-rtv-held { margin: 0; display: flex; align-items: center; gap: var(--nds-space-6); padding: var(--nds-space-10) var(--nds-space-12); border: 1px dashed var(--nds-border-strong); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }

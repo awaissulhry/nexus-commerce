@@ -53,16 +53,15 @@
   min-width: 0;
 }
 
-/* Who reads it is always read whole ("Office only", "Floor", the customer's name): it keeps a price from the customer. A long name goes on below, and its tab
-   grows. */
+/* Who reads it is always a whole word ("Office only", "Floor"): it keeps a price from the customer. Only the customer's own name gets shorter. */
 .fw-rt-cx-tab {
   flex: none;
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-6);
   min-width: 0;
-  min-height: 32px;
-  padding: 3px var(--nds-space-12);
+  height: 32px;
+  padding: 0 var(--nds-space-12);
   border: 1px solid transparent;
   border-bottom: 0;
   border-radius: 10px 10px 0 0;
@@ -89,11 +88,20 @@
 }
 
 .fw-rt-cx-tab.is-name > .fw-rt-cx-tab-w {
+  display: flex;
   min-width: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  line-height: 1.25;
-  text-align: start;
+  white-space: pre;
+}
+
+.fw-rt-cx-tab-w > span {
+  flex: none;
+}
+
+.fw-rt-cx-tab-w > .fw-rt-cx-tab-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* A narrow phone: a little less air in the tabs, so more of the name stands. */
@@ -109,7 +117,7 @@
   position: relative;
   z-index: 1;
   margin-bottom: -1px;
-  min-height: 33px;
+  height: 33px;
   border-color: var(--fw-cx-rule);
   background: var(--fw-cx-bg);
   color: var(--fw-cx-fg);
@@ -132,11 +140,47 @@
 /* A finger's target on a touch screen (the tab grows, the box stays). */
 @media (pointer: coarse) {
   .fw-rt-cx-tab {
-    min-height: 40px;
+    height: 40px;
   }
 
   .fw-rt-cx-tab[aria-pressed='true'],
   .fw-rt-cx-tab.is-alone {
+    height: 41px;
+  }
+}
+
+/* A finger has no hover, and on a phone the name has little room: there it is read whole. It goes on below, its tab grows, the others stay as they are. */
+@media (max-width: 719px), (hover: none) {
+  .fw-rt-cx-tab.is-name {
+    height: auto;
+    min-height: 32px;
+    padding-block: 3px;
+  }
+
+  .fw-rt-cx-tab.is-name:is([aria-pressed='true'], .is-alone) {
+    height: auto;
+    min-height: 33px;
+  }
+
+  .fw-rt-cx-tab.is-name > .fw-rt-cx-tab-w {
+    display: block;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+    text-align: start;
+  }
+
+  .fw-rt-cx-tab.is-name > .fw-rt-cx-tab-w > .fw-rt-cx-tab-name {
+    overflow: visible;
+  }
+}
+
+@media (max-width: 719px) and (pointer: coarse), (hover: none) and (pointer: coarse) {
+  .fw-rt-cx-tab.is-name {
+    min-height: 40px;
+  }
+
+  .fw-rt-cx-tab.is-name:is([aria-pressed='true'], .is-alone) {
     min-height: 41px;
   }
 }
