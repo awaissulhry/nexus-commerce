@@ -4,13 +4,16 @@
  * cross-cutting motion + focus baseline.
  */
 
-/* Honor reduced-motion: neutralize DS animations + transitions. */
+/* Honor reduced-motion: neutralize DS animations + transitions.
+   🔴 0s, never 0.01ms: `transition-property` is `all` by default, so any duration above zero gives EVERY element inside a DS box a
+   transition on every change. A page with a grid then stood still for 38 seconds (Products › Not finished, 2026-12-25), and code that
+   measured a button read its old width. Nothing here waits for a `transitionend`. */
 @media (prefers-reduced-motion: reduce) {
   [class*='nds-'],
   [class*='nds-'] * {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-duration: 0s !important;
     scroll-behavior: auto !important;
   }
 }

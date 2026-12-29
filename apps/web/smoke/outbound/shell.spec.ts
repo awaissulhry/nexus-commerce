@@ -59,27 +59,17 @@ test.describe('Outbound shell @outbound', () => {
     }
   }
 
-  // ov2/shell-phone-fix: on a phone the floating Ask AI button sits over the bottom-right corner; at the end of the page
-  // no control may be under it (the AreaFrame keeps the button's room while it is on screen).
+  // Ask AI stands in the top bar (2026-12-24): nothing floats over the page, so no control can be under it.
   for (const path of ['', '/tracking', '/pick-list', '/shipments']) {
-    test(`390: at the end of ${path || '/'} no control is under Ask AI`, async ({ page }) => {
+    test(`390: nothing floats over ${path || '/'}, and Ask AI is a 44 px button in the top bar`, async ({ page }) => {
       await page.setViewportSize(PHONE)
       await page.goto(outbound(path))
-      await expect(page.locator('[data-nds-fab]')).toBeVisible()
       await expect(page.locator('h1')).toBeVisible()
-      await page.waitForTimeout(800)
-      const under = await page.evaluate(async () => {
-        for (const el of [document.scrollingElement, document.querySelector('main')] as Array<HTMLElement | null>) if (el) el.scrollTop = el.scrollHeight
-        await new Promise((r) => setTimeout(r, 300))
-        const fab = document.querySelector('[data-nds-fab]')!.getBoundingClientRect()
-        const page = document.querySelector('.nds-area-frame-sheet, .nds-area-frame-content')
-        const end = Math.max(0, ...[...(page?.children ?? [])].map((el) => el.getBoundingClientRect().bottom))
-        const controls = [...document.querySelectorAll('main button, main a, main input, main [role="tab"]')]
-          .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.right > fab.left && r.left < fab.right && r.bottom > fab.top && r.top < fab.bottom })
-          .map((el) => (el.textContent || el.getAttribute('aria-label') || '').trim())
-        return { controls, endAboveButton: end <= fab.top + 1 }
-      })
-      expect(under).toEqual({ controls: [], endAboveButton: true })
+      const ask = page.getByRole('banner').getByRole('button', { name: 'Ask AI' })
+      await expect(ask).toBeVisible()
+      await expect(page.locator('[data-nds-fab]')).toHaveCount(0)
+      const box = await ask.boundingBox()
+      expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44)
     })
   }
 })

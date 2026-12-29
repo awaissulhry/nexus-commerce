@@ -32,7 +32,7 @@
 
 import Link from '@/lib/workspaces/Link'
 import { ArrowRight, ChevronLeft, ChevronRight, X } from 'lucide-react'
-import { Term } from '@/app/marketing/ads/rules-automation/fleet/glossary'
+import { Term } from '../_shared/Term'
 import { ago } from '../_shared/run-health'
 import { statusOf, type MapEdge, type MapNode } from './lib'
 import { overlayById } from './overlays'

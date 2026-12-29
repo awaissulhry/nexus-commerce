@@ -4,7 +4,7 @@
  * delivery-based) and its first try stays inside day 4–30; "Shipped by" is Amazon's FBA / FBM. Pure; tested in
  * ruleForm.vitest.test.ts.
  *
- * N3 — the rule's own e-mail text: per language (Italian, English) the standard text or this rule's own subject and
+ * N3 — the rule's own e-mail text: per language (the five our e-mails go out in) the standard text or this rule's own subject and
  * text. Only a Shopify rule shows it (Amazon sends its own e-mail, eBay none). A language left on the standard text, or
  * own text equal to it, sends nothing of its own, so no buyer's e-mail changes until a person writes and saves a text.
  * The live check is @nexus/shared/review-request-text — the same one the API refuses a save with.
@@ -21,6 +21,7 @@ import {
   type RequestTextLanguage,
   type RuleEmailText,
 } from '@nexus/shared/review-request-text'
+import { amountError, typedCents } from '@/lib/typed-money'
 import type { RuleItem } from '../../_rules/rulesModel'
 
 export const RULE_SCOPES = [
@@ -88,6 +89,9 @@ export interface RuleForm {
 /** Every language on the standard text (an own text starts from it). */
 export const STANDARD_FORM_TEXT: FormEmailText = {
   it: { mode: 'standard', ...STANDARD_REQUEST_TEXT.it },
+  de: { mode: 'standard', ...STANDARD_REQUEST_TEXT.de },
+  fr: { mode: 'standard', ...STANDARD_REQUEST_TEXT.fr },
+  es: { mode: 'standard', ...STANDARD_REQUEST_TEXT.es },
   en: { mode: 'standard', ...STANDARD_REQUEST_TEXT.en },
 }
 
@@ -203,12 +207,10 @@ export function previewText(text: FormEmailText, lang: RequestTextLanguage): Req
   return emailTextBody(text)?.[lang] ?? null
 }
 
-/** A minimum order total in cents; empty = none; NaN when it is not a number. */
+/** A minimum order total in cents; empty = none; NaN when it is not a number, or one that reads two ways ("1.200"). */
 export function minTotalCents(text: string): number | null {
-  const t = text.trim().replace(',', '.')
-  if (!t) return null
-  const n = Number(t)
-  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : Number.NaN
+  const cents = typedCents(text)
+  return cents === undefined ? Number.NaN : cents
 }
 
 /** What a save sends (POST for a new rule, PATCH for one that exists). Amazon is forced to count from delivery. */
@@ -287,7 +289,8 @@ export function saveHeld(form: RuleForm, opts: { canManage: boolean; lint: reado
   if (!RULE_SCOPES.some((s) => s.value === form.scope)) return 'Pick Amazon or Shopify — Nexus asks only those buyers (eBay asks its buyers itself).'
   if (form.scope === 'AMAZON_PER_MARKETPLACE' && !form.marketplace) return 'Pick the market first: an Amazon rule for one market needs one.'
   if (form.windowFrom > form.windowTo) return `The window’s first day (${form.windowFrom}) is after its last day (${form.windowTo}).`
-  if (Number.isNaN(minTotalCents(form.minOrderTotal))) return 'The minimum order total is not an amount — type it like 49.90, or leave it empty.'
+  const total = amountError(form.minOrderTotal, '')
+  if (total !== undefined) return total ? `The minimum order total: ${total}` : 'The minimum order total is not an amount — type it like 49.90, or leave it empty.'
   if (form.firstTryMode === 'custom' && isAmazon(form.scope) && (form.firstTryDays < form.windowFrom || form.firstTryDays > form.windowTo)) {
     return `The first try (day ${form.firstTryDays}) is outside the window (day ${form.windowFrom}–${form.windowTo}): it would never go.`
   }

@@ -214,10 +214,20 @@ describe('edit, then approve: the edit-spec table', () => {
     expect(parseEditInput(field, '48.5')).toEqual({ ok: true, value: 48.5 })
     expect(parseEditInput(field, '48,50')).toEqual({ ok: true, value: 48.5 })
     expect(parseEditInput(field, '0')).toMatchObject({ ok: false, error: 'Use more than €0.00.' })
-    expect(parseEditInput(field, '48.555')).toMatchObject({ ok: false, error: 'Use at most 2 decimals.' })
-    expect(parseEditInput(field, '1,234.50')).toMatchObject({ ok: false })
+    expect(parseEditInput(field, '48.5555')).toMatchObject({ ok: false, error: 'Use at most 2 decimals.' })
+    expect(parseEditInput(field, '1,234.50')).toEqual({ ok: true, value: 1234.5 })
     expect(parseEditInput(field, '52')).toMatchObject({ ok: false, error: 'That is the value the request already has.' })
     expect(editPatch(field, 48.5, null)).toEqual({ price: 48.5 })
+  })
+
+  it('🔴 "1.200" is asked, never approved as a price of 1.20', () => {
+    const field = formOf(detail({ allChanges: [{ label: 'Base price', from: '€50.00', to: '€52.00' }] }))
+    for (const text of ['1.200', '1,200']) expect(parseEditInput(field, text)).toEqual({ ok: false, error: `${text} can be 1200 or 1,2. Type 1200 or 1,2.` })
+    expect(parseEditInput(field, '1200')).toEqual({ ok: true, value: 1200 })
+    expect(parseEditInput(field, 'abc')).toEqual({ ok: false, error: 'Type an amount, for example 49.90.' })
+    // Pieces read one way only: "1.000" set the stock to 1.
+    const pin = formOf(detail({ toolName: 'set-listing-stock' }), { action: 'pin-quantity', quantity: 10 })
+    expect(parseEditInput(pin, '1.000')).toEqual({ ok: true, value: 1000 })
   })
 
   it('set-target-bid: typed in the campaign currency, sent in cents, within the old card’s bounds', () => {

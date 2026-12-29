@@ -55,10 +55,13 @@ import { runFbaRestockCronOnce } from './fba-restock-ingestion.job.js'
 import { runFbaPanEuSyncOnce } from './fba-pan-eu-sync.job.js'
 import { runFbaStatusPoll } from './fba-status-poll.job.js'
 import { runPollSweep as runAmazonReturnsPoll } from './amazon-returns-poll.job.js'
+import { amazonRemovalsRead } from './amazon-removals-read.job.js'
+import { amazonLedgerRead } from './amazon-ledger-read.job.js'
 import { runSettlementSync as runAmazonSettlementSync } from './amazon-settlement-sync.job.js'
 import { runAplusSync as runAmazonAplusSync } from './amazon-aplus-sync.job.js'
 import { runRetrySweep as runRefundRetry } from './refund-retry.job.js'
 import { runRefundDeadlineScan } from './refund-deadline-tracker.job.js'
+import { runReturnsClaims, runReturnsTick, runShopifyReturns } from './returns-desk.job.js'
 import { runReservationSweep } from './reservation-sweep.job.js'
 import { runLateShipmentFlagSweep } from './late-shipment-flag.job.js'
 import { runLabelPurchaseReconcile } from './label-purchase-reconcile.job.js'
@@ -76,6 +79,8 @@ import { runPricingWatchdogCron } from './pricing-watchdog.job.js'
 import { runAutomationRuleCronOnce } from './automation-rule-evaluator.job.js'
 import { runCycleCountSchedulerOnce } from './cycle-count-scheduler.job.js'
 import { runScheduledChangesOnce } from './scheduled-changes.job.js'
+import { runRepricingEvaluatorOnce } from './repricing-evaluator.job.js'
+import { tickSales } from '../services/pricing/sales/sale-write.js'
 import { runPurgeSoftDeletedOnce } from './purge-soft-deleted-products.job.js'
 import { runLeadTimeStatsCronOnce } from './lead-time-stats.job.js'
 import { runCatalogRefresh } from './catalog-refresh.job.js'
@@ -184,6 +189,9 @@ export const CRON_REGISTRY: Record<string, () => Promise<unknown>> = {
   'amazon-inventory-sync': () => runAmazonInventorySweep(),
   'amazon-mcf-status': () => runMCFStatusSyncOnce(),
   'amazon-returns-poll': () => runAmazonReturnsPoll(),
+  // Amazon FBA, only read; each does nothing while its switch is off (checked inside).
+  'amazon-removals-read': () => amazonRemovalsRead(),
+  'amazon-ledger-read': () => amazonLedgerRead(),
   'amazon-settlement-sync': () => runAmazonSettlementSync(),
   'amazon-aplus-sync': () => runAmazonAplusSync(),
   'ebay-orders-sync': () => runEbayOrdersPoll(),
@@ -221,6 +229,9 @@ export const CRON_REGISTRY: Record<string, () => Promise<unknown>> = {
   'fba-status-poll': () => runFbaStatusPoll(),
   'refund-retry': () => runRefundRetry(),
   'refund-deadline-tracker': () => runRefundDeadlineScan(),
+  'returns-tick': () => runReturnsTick(),
+  'returns-claims': () => runReturnsClaims(),
+  'shopify-returns': () => runShopifyReturns(),
   'reservation-sweep': () => runReservationSweep(),
   'late-shipment-flag': () => runLateShipmentFlagSweep(),
   'tracking-pushback': () => runTrackingPushbackSweep(),
@@ -238,6 +249,9 @@ export const CRON_REGISTRY: Record<string, () => Promise<unknown>> = {
   'automation-rule-evaluator': () => runAutomationRuleCronOnce(),
   'cycle-count-scheduler': () => runCycleCountSchedulerOnce(),
   'scheduled-changes': () => runScheduledChangesOnce(),
+  // Pricing: the rules look for suggestions; sales start and end on their days.
+  'repricing-evaluator': () => runRepricingEvaluatorOnce(),
+  'price-sales': () => tickSales(),
   'purge-soft-deleted-products': () => runPurgeSoftDeletedOnce(),
   'lead-time-stats': () => runLeadTimeStatsCronOnce(),
   'catalog-refresh': () => runCatalogRefresh(),
@@ -353,6 +367,7 @@ export const CRON_REGISTRY: Record<string, () => Promise<unknown>> = {
   'ad-rank-defend': () => import('./ad-rank-defend.job.js').then(async (m) => m.rankDefendSummaryLine(await m.runRankDefendOnce())),
   'ad-budget-enforce': () => import('./ad-budget-enforce.job.js').then((m) => m.runBudgetEnforceOnce()),
   'ads-auto-bid': () => runAutoBidLiveOnce(),
+  'ads-low-bid-watch': () => import('./ads-low-bid-watch.job.js').then((m) => m.runLowBidWatchOnce()),
   // ADS AUTONOMY — auto-undo (A19): judges the automatic ad changes due a judgement and, at its level, records, asks or
   // puts back. Its own switch (born OBSERVE) and the account dial bind a manual run as they bind the tick.
   'ads-auto-undo': () => import('./ads-auto-undo.job.js').then((m) => m.runAdsAutoUndoOnce()),

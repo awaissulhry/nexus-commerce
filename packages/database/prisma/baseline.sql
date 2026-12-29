@@ -108,7 +108,7 @@ CREATE TYPE "TrackingMessageStatus" AS ENUM ('PENDING', 'IN_FLIGHT', 'SUCCESS', 
 CREATE TYPE "RefundKind" AS ENUM ('CASH', 'STORE_CREDIT', 'EXCHANGE');
 
 -- CreateEnum
-CREATE TYPE "RefundChannelStatus" AS ENUM ('PENDING', 'POSTED', 'FAILED', 'MANUAL_REQUIRED', 'NOT_IMPLEMENTED');
+CREATE TYPE "RefundChannelStatus" AS ENUM ('PENDING', 'POSTED', 'FAILED', 'MANUAL_REQUIRED', 'NOT_IMPLEMENTED', 'UNKNOWN');
 
 -- CreateEnum
 CREATE TYPE "ReviewRequestStatus" AS ENUM ('ELIGIBLE', 'SCHEDULED', 'SENT', 'SUPPRESSED', 'FAILED', 'SKIPPED');
@@ -474,6 +474,9 @@ CREATE TABLE "DigitalAsset" (
     "contentHash" TEXT,
     "metadata" JSONB,
     "folderId" TEXT,
+    "altByLanguage" JSONB,
+    "perceptualHash" TEXT,
+    "dhash256" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -512,12 +515,22 @@ CREATE TABLE "AssetUsage" (
 CREATE TABLE "RepricingRule" (
     "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
     "id" TEXT NOT NULL,
-    "productId" TEXT NOT NULL,
+    "productId" TEXT,
+    "name" TEXT,
+    "markets" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "productTypes" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "productIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "params" JSONB,
+    "place" INTEGER NOT NULL DEFAULT 100,
+    "lastLook" JSONB,
+    "createdBy" TEXT,
+    "removedAt" TIMESTAMP(3),
+    "copiedFrom" TEXT,
     "channel" TEXT NOT NULL,
     "marketplace" TEXT,
     "enabled" BOOLEAN NOT NULL DEFAULT true,
-    "minPrice" DECIMAL(10,2) NOT NULL,
-    "maxPrice" DECIMAL(10,2) NOT NULL,
+    "minPrice" DECIMAL(10,2),
+    "maxPrice" DECIMAL(10,2),
     "strategy" TEXT NOT NULL,
     "beatPct" DECIMAL(5,2),
     "beatAmount" DECIMAL(10,2),
@@ -547,9 +560,68 @@ CREATE TABLE "RepricingDecision" (
     "competitorCount" INTEGER,
     "applied" BOOLEAN NOT NULL,
     "capped" TEXT,
+    "state" TEXT,
+    "channelListingId" TEXT,
+    "waitsFor" TEXT,
+    "currency" TEXT,
+    "facts" JSONB,
+    "seenAt" TIMESTAMP(3),
+    "decidedAt" TIMESTAMP(3),
+    "decidedBy" TEXT,
+    "changeId" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "RepricingDecision_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "PriceSale" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "how" TEXT NOT NULL,
+    "value" DECIMAL(10,2) NOT NULL,
+    "currency" TEXT,
+    "endsIn90" BOOLEAN NOT NULL DEFAULT false,
+    "firstDay" DATE NOT NULL,
+    "lastDay" DATE,
+    "source" TEXT NOT NULL DEFAULT 'PERSON',
+    "eventId" TEXT,
+    "madeFrom" TEXT,
+    "createdBy" TEXT,
+    "endedAt" TIMESTAMP(3),
+    "endedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "PriceSale_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "PriceSaleLine" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "saleId" TEXT NOT NULL,
+    "channelListingId" TEXT,
+    "productId" TEXT,
+    "sku" TEXT NOT NULL,
+    "channel" TEXT NOT NULL,
+    "marketplace" TEXT NOT NULL,
+    "currency" TEXT NOT NULL,
+    "way" TEXT NOT NULL,
+    "wasPrice" DECIMAL(10,2) NOT NULL,
+    "salePrice" DECIMAL(10,2) NOT NULL,
+    "lowestBefore" DECIMAL(10,2),
+    "state" TEXT NOT NULL DEFAULT 'PLANNED',
+    "words" TEXT,
+    "putBack" JSONB,
+    "markdownId" TEXT,
+    "startedAt" TIMESTAMP(3),
+    "endedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "PriceSaleLine_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -1028,6 +1100,10 @@ CREATE TABLE "ProductImage" (
     "sourceAssetId" TEXT,
     "languageTag" TEXT NOT NULL DEFAULT 'zxx',
     "versionGroupId" TEXT,
+    "altByLanguage" JSONB,
+    "fileName" TEXT,
+    "folderId" TEXT,
+    "tagIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -1054,6 +1130,152 @@ CREATE TABLE "ProductMediaPlan" (
 );
 
 -- CreateTable
+CREATE TABLE "MediaZipPhoto" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "sourceKey" TEXT NOT NULL,
+    "sourceUrl" TEXT NOT NULL,
+    "profile" TEXT NOT NULL,
+    "state" TEXT NOT NULL,
+    "asIs" BOOLEAN NOT NULL DEFAULT false,
+    "bytes" INTEGER,
+    "width" INTEGER,
+    "height" INTEGER,
+    "sourceBytes" INTEGER,
+    "sourceWidth" INTEGER,
+    "sourceHeight" INTEGER,
+    "crc32" TEXT,
+    "data" BYTEA,
+    "error" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "MediaZipPhoto_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "MediaUpload" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "productId" TEXT NOT NULL,
+    "fileName" TEXT NOT NULL,
+    "fileSize" INTEGER NOT NULL,
+    "contentHash" TEXT NOT NULL,
+    "state" TEXT NOT NULL,
+    "message" TEXT,
+    "assetId" TEXT,
+    "candidateId" TEXT,
+    "target" JSONB,
+    "actorId" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "closedAt" TIMESTAMP(3),
+    "savingKey" TEXT,
+
+    CONSTRAINT "MediaUpload_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "MediaPublishRun" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "productId" TEXT NOT NULL,
+    "requestKey" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'WAITING',
+    "actorId" TEXT,
+    "stopRequestedAt" TIMESTAMP(3),
+    "leaseToken" TEXT,
+    "leaseUntil" TIMESTAMP(3),
+    "startedAt" TIMESTAMP(3),
+    "finishedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "MediaPublishRun_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "MediaPublishLine" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "runId" TEXT NOT NULL,
+    "productId" TEXT NOT NULL,
+    "placeKey" TEXT NOT NULL,
+    "channel" TEXT NOT NULL,
+    "marketplace" TEXT NOT NULL,
+    "accountId" TEXT NOT NULL,
+    "aliasKey" TEXT NOT NULL DEFAULT '',
+    "lineKey" TEXT NOT NULL,
+    "sku" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'WAITING',
+    "message" TEXT,
+    "photos" JSONB NOT NULL,
+    "reference" JSONB,
+    "attempts" INTEGER NOT NULL DEFAULT 0,
+    "openKey" TEXT,
+    "sentAt" TIMESTAMP(3),
+    "checkedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "MediaPublishLine_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "MediaLiveRead" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "productId" TEXT NOT NULL,
+    "placeKey" TEXT NOT NULL,
+    "market" TEXT NOT NULL DEFAULT '',
+    "state" TEXT NOT NULL,
+    "askedAt" TIMESTAMP(3) NOT NULL,
+    "readAt" TIMESTAMP(3),
+    "error" TEXT,
+    "rows" JSONB,
+    "digest" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "MediaLiveRead_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "MediaPlanMove" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "productId" TEXT NOT NULL,
+    "state" TEXT NOT NULL,
+    "numbers" JSONB,
+    "report" JSONB,
+    "error" TEXT,
+    "layers" JSONB,
+    "importedIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "actorId" TEXT,
+    "movedAt" TIMESTAMP(3),
+    "undoneAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "MediaPlanMove_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "MediaPhotoRemoval" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "productId" TEXT NOT NULL,
+    "photoId" TEXT NOT NULL,
+    "photo" JSONB NOT NULL,
+    "layers" JSONB NOT NULL,
+    "actorId" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "restoredAt" TIMESTAMP(3),
+
+    CONSTRAINT "MediaPhotoRemoval_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "TerminologyPreference" (
     "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
     "id" TEXT NOT NULL,
@@ -1063,6 +1285,8 @@ CREATE TABLE "TerminologyPreference" (
     "preferred" TEXT NOT NULL,
     "avoid" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "context" TEXT,
+    "kind" TEXT NOT NULL DEFAULT 'USE',
+    "english" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -1078,6 +1302,7 @@ CREATE TABLE "BrandVoice" (
     "language" TEXT,
     "body" TEXT NOT NULL,
     "notes" TEXT,
+    "english" TEXT,
     "isActive" BOOLEAN NOT NULL DEFAULT true,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -1352,6 +1577,8 @@ CREATE TABLE "Campaign" (
     "bidsSuppressedAt" TIMESTAMP(3),
     "bidsSuppressedFloorCents" INTEGER,
     "bidsSuppressedBy" TEXT,
+    "bidsGiveBackAt" TIMESTAMP(3),
+    "bidsGiveBackBy" TEXT,
     "suppressedFromPlacements" JSONB,
     "suppressedFromBiddingStrategy" "BiddingStrategy",
     "lastSyncedAt" TIMESTAMP(3),
@@ -1405,6 +1632,8 @@ CREATE TABLE "AdGroup" (
     "bidsSuppressedAt" TIMESTAMP(3),
     "bidsSuppressedFloorCents" INTEGER,
     "bidsSuppressedBy" TEXT,
+    "bidsGiveBackAt" TIMESTAMP(3),
+    "bidsGiveBackBy" TEXT,
     "status" "CampaignStatus" NOT NULL DEFAULT 'ENABLED',
     "targetingType" TEXT NOT NULL DEFAULT 'MANUAL',
     "impressions" INTEGER NOT NULL DEFAULT 0,
@@ -2364,12 +2593,14 @@ CREATE TABLE "AccountSettings" (
     "postalCode" TEXT NOT NULL DEFAULT '',
     "country" TEXT NOT NULL DEFAULT 'US',
     "timezone" TEXT NOT NULL DEFAULT 'America/New_York',
+    "timezoneSince" TIMESTAMP(3),
     "currency" TEXT NOT NULL DEFAULT 'USD',
     "primaryMarketplace" TEXT,
     "metaConversionsApiOnAt" TIMESTAMP(3),
     "metaConversionsApiOnBy" TEXT,
     "metaCustomerListsOnAt" TIMESTAMP(3),
     "metaCustomerListsOnBy" TEXT,
+    "payOnDeliveryNames" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -2387,6 +2618,7 @@ CREATE TABLE "NotificationPreference" (
     "inApp" BOOLEAN NOT NULL DEFAULT true,
     "channelFilter" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "digestCadence" TEXT NOT NULL DEFAULT 'instant',
+    "mailedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -2433,6 +2665,7 @@ CREATE TABLE "SupplyAlertSetting" (
     "digestUserIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "digestEmails" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "webhookId" TEXT,
+    "repeat" TEXT,
     "seededAt" TIMESTAMP(3),
     "updatedBy" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -2476,6 +2709,7 @@ CREATE TABLE "SupplyAlertDelivery" (
     "answerMs" INTEGER,
     "error" TEXT,
     "skipReason" TEXT,
+    "providerMessageId" TEXT,
     "sentAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -2682,6 +2916,20 @@ CREATE TABLE "PasswordResetToken" (
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "PasswordResetToken_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "EmailChangeToken" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "oldEmail" TEXT NOT NULL,
+    "newEmail" TEXT NOT NULL,
+    "tokenHash" TEXT NOT NULL,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "usedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "EmailChangeToken_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -2914,6 +3162,7 @@ CREATE TABLE "Order" (
     "fiscalKind" TEXT,
     "pecEmail" TEXT,
     "codiceDestinatario" TEXT,
+    "invoiceBuyer" JSONB,
     "purchaseDate" TIMESTAMP(3),
     "paidAt" TIMESTAMP(3),
     "shippedAt" TIMESTAMP(3),
@@ -2937,6 +3186,13 @@ CREATE TABLE "Order" (
     "deletedAt" TIMESTAMP(3),
     "shipSnoozedUntil" TIMESTAMP(3),
     "shipSnoozedBy" TEXT,
+    "shipSnoozeKind" TEXT,
+    "shipSnoozeReason" TEXT,
+    "shipSnoozeRunId" TEXT,
+    "shipHeldAt" TIMESTAMP(3),
+    "cancelOpen" TEXT,
+    "changeOpen" TEXT,
+    "replacesReturnId" TEXT,
     "channelConnectionId" TEXT,
 
     CONSTRAINT "Order_pkey" PRIMARY KEY ("id")
@@ -2965,6 +3221,9 @@ CREATE TABLE "Customer" (
     "rfmScore" TEXT,
     "rfmLabel" TEXT,
     "rfmComputedAt" TIMESTAMP(3),
+    "joinedIntoId" TEXT,
+    "joinedAt" TIMESTAMP(3),
+    "joinedBy" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -3047,6 +3306,8 @@ CREATE TABLE "FiscalInvoice" (
     "sdiTransmissionId" TEXT,
     "sdiStatus" TEXT,
     "issuedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "sums" JSONB,
+    "words" JSONB,
 
     CONSTRAINT "FiscalInvoice_pkey" PRIMARY KEY ("id")
 );
@@ -3075,6 +3336,8 @@ CREATE TABLE "CreditNote" (
     "amountCents" INTEGER NOT NULL,
     "currencyCode" TEXT NOT NULL DEFAULT 'EUR',
     "causale" TEXT,
+    "sums" JSONB,
+    "words" JSONB,
     "sdiTransmissionId" TEXT,
     "sdiStatus" TEXT,
     "issuedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -3086,23 +3349,277 @@ CREATE TABLE "CreditNote" (
 CREATE TABLE "BuyerMessage" (
     "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
     "id" TEXT NOT NULL,
-    "orderId" TEXT NOT NULL,
+    "orderId" TEXT,
+    "threadId" TEXT,
+    "direction" TEXT NOT NULL DEFAULT 'OUT',
     "channel" TEXT NOT NULL,
     "route" TEXT NOT NULL,
+    "connectionId" TEXT,
+    "externalMessageId" TEXT,
+    "sendKey" TEXT,
+    "authorName" TEXT,
     "template" TEXT,
     "language" TEXT NOT NULL,
     "subject" TEXT,
     "body" TEXT NOT NULL,
+    "bodyEn" TEXT,
+    "bodyEnBy" TEXT,
     "status" TEXT NOT NULL DEFAULT 'PENDING',
+    "channelAt" TIMESTAMP(3),
+    "sendAfter" TIMESTAMP(3),
+    "sendingAt" TIMESTAMP(3),
+    "attempt" INTEGER NOT NULL DEFAULT 0,
+    "seenMessageId" TEXT,
+    "channelKind" TEXT,
+    "action" TEXT,
+    "actionState" JSONB,
     "providerRef" TEXT,
     "error" TEXT,
+    "errorCode" TEXT,
+    "readByBuyerAt" TIMESTAMP(3),
     "sentByUserId" TEXT,
+    "savedByUserId" TEXT,
     "via" TEXT NOT NULL,
     "approvalId" TEXT,
+    "templateId" TEXT,
+    "runId" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "sentAt" TIMESTAMP(3),
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "deletedAt" TIMESTAMP(3),
 
     CONSTRAINT "BuyerMessage_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "BuyerThread" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "channel" TEXT NOT NULL,
+    "marketplace" TEXT,
+    "connectionId" TEXT,
+    "sourceId" TEXT,
+    "threadKey" TEXT NOT NULL,
+    "externalThreadId" TEXT,
+    "buyerName" TEXT,
+    "replyTo" TEXT,
+    "subject" TEXT,
+    "buyerKey" TEXT,
+    "orderId" TEXT,
+    "orderBasis" TEXT,
+    "customerId" TEXT,
+    "productId" TEXT,
+    "externalListingId" TEXT,
+    "kind" TEXT NOT NULL DEFAULT 'BUYER',
+    "state" TEXT NOT NULL DEFAULT 'TO_ANSWER',
+    "topic" TEXT,
+    "topicBy" TEXT,
+    "language" TEXT,
+    "unread" INTEGER NOT NULL DEFAULT 0,
+    "hasFailed" BOOLEAN NOT NULL DEFAULT false,
+    "assignedToUserId" TEXT,
+    "snoozedUntil" TIMESTAMP(3),
+    "answerSince" TIMESTAMP(3),
+    "answerBy" TIMESTAMP(3),
+    "clockKind" TEXT,
+    "firstInAt" TIMESTAMP(3),
+    "lastInAt" TIMESTAMP(3),
+    "lastOutAt" TIMESTAMP(3),
+    "lastAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "lastWords" TEXT,
+    "lastWordsEn" TEXT,
+    "sizeAnswer" JSONB,
+    "doneAt" TIMESTAMP(3),
+    "doneBy" TEXT,
+    "doneAs" TEXT,
+    "purgeAt" TIMESTAMP(3),
+    "purgedAt" TIMESTAMP(3),
+    "deletedAt" TIMESTAMP(3),
+    "deletedBy" TEXT,
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "BuyerThread_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "BuyerMessageFile" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "messageId" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "mime" TEXT,
+    "bytes" INTEGER,
+    "origin" TEXT NOT NULL,
+    "sourceRef" TEXT,
+    "storageKey" TEXT,
+    "sha256" TEXT,
+    "deletedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "BuyerMessageFile_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "MessageSource" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "kind" TEXT NOT NULL,
+    "connectionId" TEXT,
+    "sourceKey" TEXT NOT NULL,
+    "label" TEXT NOT NULL,
+    "markets" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "address" TEXT,
+    "sendingAddress" TEXT,
+    "isOn" BOOLEAN NOT NULL DEFAULT true,
+    "cursorAt" TIMESTAMP(3),
+    "lastReadAt" TIMESTAMP(3),
+    "lastInAt" TIMESTAMP(3),
+    "lastReadError" TEXT,
+    "lastFailureAt" TIMESTAMP(3),
+    "lastFailureWords" TEXT,
+    "silentAfterHours" INTEGER NOT NULL DEFAULT 48,
+    "stepsDone" JSONB NOT NULL DEFAULT '{}',
+    "testAskedAt" TIMESTAMP(3),
+    "testOkAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "MessageSource_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "MessageRule" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "kind" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "isOn" BOOLEAN NOT NULL DEFAULT false,
+    "mode" TEXT NOT NULL DEFAULT 'INHERIT',
+    "channels" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "markets" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "startsAt" TEXT NOT NULL DEFAULT 'PAID',
+    "delayMinutes" INTEGER NOT NULL DEFAULT 0,
+    "scope" JSONB NOT NULL DEFAULT '{}',
+    "twoSizes" BOOLEAN NOT NULL DEFAULT true,
+    "waitHours" INTEGER,
+    "onSilence" TEXT NOT NULL DEFAULT 'SHIP',
+    "skipWhen" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "sendFrom" INTEGER NOT NULL DEFAULT 8,
+    "sendTo" INTEGER NOT NULL DEFAULT 21,
+    "dailyCap" INTEGER NOT NULL DEFAULT 20,
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "createdBy" TEXT,
+    "updatedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "deletedAt" TIMESTAMP(3),
+
+    CONSTRAINT "MessageRule_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "MessageRuleText" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "ruleId" TEXT NOT NULL,
+    "level" TEXT NOT NULL,
+    "targetId" TEXT NOT NULL DEFAULT '',
+    "texts" JSONB NOT NULL DEFAULT '{}',
+    "never" BOOLEAN NOT NULL DEFAULT false,
+    "updatedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "MessageRuleText_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "MessageRuleRun" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "ruleId" TEXT,
+    "kind" TEXT NOT NULL,
+    "orderId" TEXT NOT NULL,
+    "orderItemId" TEXT,
+    "onceKey" TEXT NOT NULL,
+    "state" TEXT NOT NULL DEFAULT 'PLANNED',
+    "reason" TEXT,
+    "reasonWords" TEXT,
+    "plannedFor" TIMESTAMP(3),
+    "lastMoment" TIMESTAMP(3),
+    "waitUntil" TIMESTAMP(3),
+    "threadId" TEXT,
+    "messageId" TEXT,
+    "answer" TEXT,
+    "answerSize" TEXT,
+    "answeredAt" TIMESTAMP(3),
+    "confirmedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "MessageRuleRun_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "MessageTemplate" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "topic" TEXT,
+    "shortcut" TEXT,
+    "texts" JSONB NOT NULL DEFAULT '{}',
+    "channels" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "usedCount" INTEGER NOT NULL DEFAULT 0,
+    "lastUsedAt" TIMESTAMP(3),
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "createdBy" TEXT,
+    "updatedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "deletedAt" TIMESTAMP(3),
+
+    CONSTRAINT "MessageTemplate_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "MessageSettings" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "automation" TEXT NOT NULL DEFAULT 'OFF',
+    "sendYesBy" TEXT,
+    "sendYesAt" TIMESTAMP(3),
+    "pausedAt" TIMESTAMP(3),
+    "pausedBy" TEXT,
+    "goals" JSONB NOT NULL DEFAULT '{}',
+    "redBeforeHours" INTEGER NOT NULL DEFAULT 4,
+    "owners" JSONB NOT NULL DEFAULT '[]',
+    "signatureOn" BOOLEAN NOT NULL DEFAULT false,
+    "signature" TEXT,
+    "keepMonths" INTEGER NOT NULL DEFAULT 24,
+    "translateIn" BOOLEAN NOT NULL DEFAULT true,
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "updatedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "MessageSettings_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "BodySizeTable" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "level" TEXT NOT NULL,
+    "targetId" TEXT NOT NULL,
+    "measures" JSONB NOT NULL,
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "updatedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "BodySizeTable_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -3118,6 +3635,63 @@ CREATE TABLE "OrderNote" (
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "OrderNote_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "ChannelCancel" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "orderId" TEXT NOT NULL,
+    "openOrderId" TEXT,
+    "channel" TEXT NOT NULL,
+    "state" TEXT NOT NULL DEFAULT 'ASKING',
+    "reason" TEXT NOT NULL,
+    "channelReason" TEXT,
+    "channelRef" TEXT,
+    "channelWords" TEXT,
+    "askedBy" TEXT,
+    "askedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "lookedAt" TIMESTAMP(3),
+    "lookAgainAt" TIMESTAMP(3),
+    "looks" INTEGER NOT NULL DEFAULT 0,
+    "settledAt" TIMESTAMP(3),
+    "settledBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "ChannelCancel_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "OrderLineChange" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "orderId" TEXT NOT NULL,
+    "orderItemId" TEXT NOT NULL,
+    "openOrderId" TEXT,
+    "channel" TEXT NOT NULL,
+    "way" TEXT NOT NULL,
+    "state" TEXT NOT NULL DEFAULT 'ASKING',
+    "fromProductId" TEXT NOT NULL,
+    "fromSku" TEXT NOT NULL,
+    "fromSize" TEXT,
+    "toProductId" TEXT NOT NULL,
+    "toSku" TEXT NOT NULL,
+    "toSize" TEXT,
+    "quantity" INTEGER NOT NULL,
+    "reason" TEXT,
+    "fromLineRef" TEXT,
+    "toLineRef" TEXT,
+    "channelWords" TEXT,
+    "undoOfId" TEXT,
+    "askedBy" TEXT,
+    "askedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "settledAt" TIMESTAMP(3),
+    "settledBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "OrderLineChange_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -3144,7 +3718,10 @@ CREATE TABLE "OrderItem" (
     "quantity" INTEGER NOT NULL,
     "price" DECIMAL(10,2) NOT NULL,
     "externalLineItemId" TEXT,
+    "orderedSku" TEXT,
+    "orderedProductId" TEXT,
     "itVatRatePct" DECIMAL(5,2),
+    "itVatNature" TEXT,
     "amazonMetadata" JSONB,
     "ebayMetadata" JSONB,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -3256,6 +3833,9 @@ CREATE TABLE "BrandSettings" (
     "poApprovalApproverEmail" TEXT,
     "cashOnHandCents" INTEGER,
     "userManualUrls" JSONB,
+    "paperWarnDays" INTEGER NOT NULL DEFAULT 60,
+    "paperWarnUserIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "paperWarnMail" BOOLEAN NOT NULL DEFAULT true,
     "fbaDaysToAmazon" INTEGER NOT NULL DEFAULT 9,
     "fbaSafetyDays" INTEGER NOT NULL DEFAULT 7,
     "fbaTargetCoverDays" INTEGER NOT NULL DEFAULT 35,
@@ -3355,6 +3935,48 @@ CREATE TABLE "BuyBoxHistory" (
     "marginAtObservation" DECIMAL(8,4),
 
     CONSTRAINT "BuyBoxHistory_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "VatRate" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "country" TEXT NOT NULL,
+    "area" TEXT NOT NULL DEFAULT '',
+    "ratePercent" DECIMAL(5,2) NOT NULL,
+    "fromDay" DATE NOT NULL,
+    "setBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "VatRate_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "InsightsNote" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "day" DATE NOT NULL,
+    "text" TEXT NOT NULL,
+    "createdBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "deletedAt" TIMESTAMP(3),
+
+    CONSTRAINT "InsightsNote_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "InsightsDayText" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "day" DATE NOT NULL,
+    "language" TEXT NOT NULL,
+    "text" TEXT NOT NULL,
+    "writtenAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "writtenBy" TEXT,
+
+    CONSTRAINT "InsightsDayText_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -3476,6 +4098,7 @@ CREATE TABLE "ChannelConnection" (
     "region" TEXT,
     "credentialsEnc" TEXT,
     "credentialsKeyId" TEXT,
+    "webhookSecretEnc" TEXT,
     "grantedScopes" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "accessTokenExpiresAt" TIMESTAMP(3),
     "refreshTokenExpiresAt" TIMESTAMP(3),
@@ -4061,6 +4684,46 @@ CREATE TABLE "ScheduledWizardPublish" (
 );
 
 -- CreateTable
+CREATE TABLE "PlannedPublish" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "familyId" TEXT NOT NULL,
+    "familySku" TEXT NOT NULL,
+    "familyName" TEXT,
+    "groupId" TEXT,
+    "request" JSONB NOT NULL,
+    "seen" JSONB NOT NULL,
+    "places" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "summary" TEXT NOT NULL,
+    "goesAt" TIMESTAMP(3) NOT NULL,
+    "day" TEXT NOT NULL,
+    "time" TEXT NOT NULL,
+    "timeZone" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'WAITING',
+    "version" INTEGER NOT NULL DEFAULT 0,
+    "personId" TEXT NOT NULL,
+    "createdById" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "checkToken" TEXT,
+    "checkUntil" TIMESTAMP(3),
+    "tries" INTEGER NOT NULL DEFAULT 0,
+    "nextTryAt" TIMESTAMP(3),
+    "askedAt" TIMESTAMP(3),
+    "askKind" TEXT,
+    "askWhy" JSONB,
+    "sentAt" TIMESTAMP(3),
+    "batchId" TEXT,
+    "result" TEXT,
+    "resultWords" TEXT,
+    "resultAt" TIMESTAMP(3),
+    "endedAt" TIMESTAMP(3),
+    "endedById" TEXT,
+
+    CONSTRAINT "PlannedPublish_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "WizardStepEvent" (
     "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
     "id" TEXT NOT NULL,
@@ -4128,6 +4791,22 @@ CREATE TABLE "APlusContent" (
     "publishedAt" TIMESTAMP(3),
     "notes" TEXT,
     "scheduledFor" TIMESTAMP(3),
+    "kind" TEXT NOT NULL DEFAULT 'APLUS',
+    "isPattern" BOOLEAN NOT NULL DEFAULT false,
+    "accountId" TEXT,
+    "revision" INTEGER NOT NULL DEFAULT 0,
+    "changedAt" TIMESTAMP(3),
+    "changedById" TEXT,
+    "english" JSONB,
+    "amazonBadges" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "amazonUpdatedAt" TIMESTAMP(3),
+    "amazonDocument" JSONB,
+    "amazonAsins" JSONB,
+    "amazonMessages" JSONB,
+    "amazonReadAt" TIMESTAMP(3),
+    "amazonGoneAt" TIMESTAMP(3),
+    "sourceKey" TEXT,
+    "removedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -4252,6 +4931,63 @@ CREATE TABLE "BrandWatermarkTemplate" (
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "BrandWatermarkTemplate_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "AplusSend" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "docId" TEXT NOT NULL,
+    "requestKey" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'WAITING',
+    "plan" JSONB NOT NULL,
+    "reference" JSONB,
+    "message" TEXT,
+    "messages" JSONB,
+    "openKey" TEXT,
+    "attempts" INTEGER NOT NULL DEFAULT 0,
+    "leaseToken" TEXT,
+    "leaseUntil" TIMESTAMP(3),
+    "actorId" TEXT,
+    "sentAt" TIMESTAMP(3),
+    "finishedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "AplusSend_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "AplusRead" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "accountId" TEXT NOT NULL,
+    "market" TEXT NOT NULL,
+    "state" TEXT NOT NULL,
+    "askedAt" TIMESTAMP(3) NOT NULL,
+    "readAt" TIMESTAMP(3),
+    "error" TEXT,
+    "documents" INTEGER,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "AplusRead_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "LibraryRemoval" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "assetId" TEXT NOT NULL,
+    "asset" JSONB NOT NULL,
+    "usages" JSONB NOT NULL,
+    "tagIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "overlays" JSONB NOT NULL,
+    "actorId" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "restoredAt" TIMESTAMP(3),
+
+    CONSTRAINT "LibraryRemoval_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -4609,6 +5345,7 @@ CREATE TABLE "StockCostLayer" (
     "inboundShipmentId" TEXT,
     "stockMovementId" TEXT,
     "notes" TEXT,
+    "costUnsure" TEXT,
     "lotId" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -4773,6 +5510,9 @@ CREATE TABLE "YearEndSnapshot" (
     "byCurrency" JSONB NOT NULL,
     "vatTreatment" JSONB NOT NULL,
     "notes" TEXT,
+    "layerCheck" JSONB,
+    "amazonFba" JSONB,
+    "savedBy" TEXT,
 
     CONSTRAINT "YearEndSnapshot_pkey" PRIMARY KEY ("id")
 );
@@ -4963,6 +5703,7 @@ CREATE TABLE "Shipment" (
     "serviceCode" TEXT,
     "serviceName" TEXT,
     "trackingCarrier" TEXT,
+    "labelExtras" JSONB,
     "labelAttemptId" TEXT,
     "labelAttemptAt" TIMESTAMP(3),
     "carrierShipmentId" TEXT,
@@ -5114,6 +5855,9 @@ CREATE TABLE "Supplier" (
     "leadTimeStdDevDays" DECIMAL(8,2),
     "leadTimeSampleCount" INTEGER NOT NULL DEFAULT 0,
     "leadTimeStatsUpdatedAt" TIMESTAMP(3),
+    "language" TEXT,
+    "minOrderCents" INTEGER,
+    "priceList" JSONB,
     "isActive" BOOLEAN NOT NULL DEFAULT true,
     "notes" TEXT,
     "autoTriggerEnabled" BOOLEAN NOT NULL DEFAULT false,
@@ -5204,6 +5948,30 @@ CREATE TABLE "PurchaseOrder" (
     "approverAckToken" TEXT,
     "approverAckExpiresAt" TIMESTAMP(3),
     "shipToAddress" JSONB,
+    "createKey" TEXT,
+    "source" TEXT,
+    "language" TEXT,
+    "emailTo" TEXT,
+    "paymentTerms" TEXT,
+    "sendWhenApproved" BOOLEAN,
+    "supplierOpenedAt" TIMESTAMP(3),
+    "supplierDeclinedAt" TIMESTAMP(3),
+    "supplierDeclineReason" TEXT,
+    "declineSettledAt" TIMESTAMP(3),
+    "supplierAnsweredBy" TEXT,
+    "supplierReference" TEXT,
+    "supplierLinkAskedAt" TIMESTAMP(3),
+    "costSplit" TEXT,
+    "costUsedAt" TIMESTAMP(3),
+    "invoiceNumber" TEXT,
+    "invoiceCents" INTEGER,
+    "invoiceDate" TIMESTAMP(3),
+    "invoiceDueAt" TIMESTAMP(3),
+    "invoiceFileId" TEXT,
+    "invoiceNote" TEXT,
+    "invoiceSavedAt" TIMESTAMP(3),
+    "invoiceCheckedAt" TIMESTAMP(3),
+    "invoiceCheckedBy" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
     "deletedAt" TIMESTAMP(3),
@@ -5223,6 +5991,7 @@ CREATE TABLE "PurchaseOrderItem" (
     "quantityReceived" INTEGER NOT NULL DEFAULT 0,
     "quantityCancelled" INTEGER NOT NULL DEFAULT 0,
     "unitCostCents" INTEGER NOT NULL DEFAULT 0,
+    "freeOfCharge" BOOLEAN NOT NULL DEFAULT false,
     "note" TEXT,
     "lineOrder" INTEGER NOT NULL DEFAULT 0,
     "factoryName" TEXT,
@@ -5262,6 +6031,7 @@ CREATE TABLE "PurchaseOrderRevision" (
     "supplierNotifiedAt" TIMESTAMP(3),
     "supplierAckedAt" TIMESTAMP(3),
     "cancelledAt" TIMESTAMP(3),
+    "appliedAt" TIMESTAMP(3),
 
     CONSTRAINT "PurchaseOrderRevision_pkey" PRIMARY KEY ("id")
 );
@@ -5322,6 +6092,7 @@ CREATE TABLE "PoTemplateItem" (
     "sku" TEXT NOT NULL,
     "quantityOrdered" INTEGER NOT NULL,
     "unitCostCents" INTEGER NOT NULL DEFAULT 0,
+    "freeOfCharge" BOOLEAN NOT NULL DEFAULT false,
     "note" TEXT,
     "lineOrder" INTEGER NOT NULL DEFAULT 0,
 
@@ -5360,6 +6131,7 @@ CREATE TABLE "InboundShipment" (
     "purchaseOrderId" TEXT,
     "workOrderId" TEXT,
     "asnNumber" TEXT,
+    "supplierId" TEXT,
     "expectedAt" TIMESTAMP(3),
     "arrivedAt" TIMESTAMP(3),
     "closedAt" TIMESTAMP(3),
@@ -5372,6 +6144,7 @@ CREATE TABLE "InboundShipment" (
     "trackingUrl" TEXT,
     "currencyCode" TEXT NOT NULL DEFAULT 'EUR',
     "exchangeRate" DECIMAL(12,6),
+    "exchangeRateOf" TIMESTAMP(3),
     "shippingCostCents" INTEGER,
     "customsCostCents" INTEGER,
     "dutiesCostCents" INTEGER,
@@ -5423,6 +6196,23 @@ CREATE TABLE "InboundDiscrepancy" (
     "idempotencyKey" TEXT,
 
     CONSTRAINT "InboundDiscrepancy_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "InboundClaimLine" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "discrepancyId" TEXT NOT NULL,
+    "inboundShipmentItemId" TEXT NOT NULL,
+    "quantity" INTEGER NOT NULL,
+    "held" INTEGER NOT NULL DEFAULT 0,
+    "failed" INTEGER NOT NULL DEFAULT 0,
+    "passed" INTEGER NOT NULL DEFAULT 0,
+    "scrapped" INTEGER NOT NULL DEFAULT 0,
+    "costImpactCents" INTEGER,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "InboundClaimLine_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -5532,15 +6322,37 @@ CREATE TABLE "Return" (
     "warrantyResolution" TEXT,
     "defectReportedAt" TIMESTAMP(3),
     "manufacturerRef" TEXT,
+    "requestedAt" TIMESTAMP(3),
+    "authorizedAt" TIMESTAMP(3),
+    "inTransitAt" TIMESTAMP(3),
     "receivedAt" TIMESTAMP(3),
     "inspectedAt" TIMESTAMP(3),
     "refundedAt" TIMESTAMP(3),
     "restockedAt" TIMESTAMP(3),
+    "scrappedAt" TIMESTAMP(3),
+    "buyerComment" TEXT,
+    "channelState" TEXT,
+    "channelDisposition" TEXT,
+    "channelRespondBy" TIMESTAMP(3),
+    "channelData" JSONB,
     "returnLabelUrl" TEXT,
     "returnLabelCarrier" TEXT,
     "returnTrackingNumber" TEXT,
     "returnLabelGeneratedAt" TIMESTAMP(3),
     "returnLabelEmailedAt" TIMESTAMP(3),
+    "returnLabelIsTest" BOOLEAN NOT NULL DEFAULT false,
+    "labelPaidBy" TEXT,
+    "labelCostCents" INTEGER,
+    "lastScanAt" TIMESTAMP(3),
+    "reasonId" TEXT,
+    "buyerCommentEn" TEXT,
+    "arrivalFrom" TEXT,
+    "buyerKeeps" BOOLEAN NOT NULL DEFAULT false,
+    "offPercent" INTEGER,
+    "checkedBy" TEXT,
+    "closedAt" TIMESTAMP(3),
+    "closedBy" TEXT,
+    "closedWhy" TEXT,
     "notes" TEXT,
     "version" INTEGER NOT NULL DEFAULT 1,
     "sendcloudParcelId" TEXT,
@@ -5566,6 +6378,8 @@ CREATE TABLE "ReturnItem" (
     "inspectionChecklist" JSONB,
     "disposition" TEXT,
     "scrapReason" TEXT,
+    "oddKind" TEXT,
+    "foundProductId" TEXT,
     "lotId" TEXT,
 
     CONSTRAINT "ReturnItem_pkey" PRIMARY KEY ("id")
@@ -5586,8 +6400,12 @@ CREATE TABLE "Refund" (
     "channelStatus" "RefundChannelStatus" NOT NULL DEFAULT 'PENDING',
     "channelError" TEXT,
     "channelPostedAt" TIMESTAMP(3),
+    "confirmedHow" TEXT,
+    "confirmedAt" TIMESTAMP(3),
+    "confirmedBy" TEXT,
     "actor" TEXT,
     "notes" TEXT,
+    "breakdown" JSONB,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -5623,12 +6441,157 @@ CREATE TABLE "ReturnPolicy" (
     "restockingFeePct" DECIMAL(5,2),
     "autoApprove" BOOLEAN NOT NULL DEFAULT false,
     "highValueThresholdCents" INTEGER,
+    "whoPaysBack" TEXT,
+    "autoYes" BOOLEAN,
+    "autoLabel" BOOLEAN,
+    "keepItMaxCents" INTEGER,
+    "payAfterCheck" TEXT,
+    "noteOnArrival" BOOLEAN,
+    "swapFree" BOOLEAN,
+    "swapLeaves" TEXT,
     "isActive" BOOLEAN NOT NULL DEFAULT true,
     "notes" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "ReturnPolicy_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "ReturnException" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "isActive" BOOLEAN NOT NULL DEFAULT true,
+    "channels" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "countries" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "productTypes" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "boughtFrom" TIMESTAMP(3),
+    "boughtTo" TIMESTAMP(3),
+    "companies" BOOLEAN NOT NULL DEFAULT false,
+    "windowDays" INTEGER,
+    "backUntil" TIMESTAMP(3),
+    "askFirst" BOOLEAN NOT NULL DEFAULT false,
+    "feePercent" INTEGER,
+    "notTaken" BOOLEAN NOT NULL DEFAULT false,
+    "createdBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "ReturnException_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "ReturnSettings" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "grades" JSONB NOT NULL DEFAULT '{}',
+    "addresses" JSONB NOT NULL DEFAULT '[]',
+    "reasonWords" JSONB NOT NULL DEFAULT '{}',
+    "texts" JSONB NOT NULL DEFAULT '{}',
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "updatedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "ReturnSettings_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "ReturnSwap" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "returnId" TEXT NOT NULL,
+    "openReturnId" TEXT,
+    "state" TEXT NOT NULL DEFAULT 'KEPT',
+    "returnItemId" TEXT NOT NULL,
+    "fromProductId" TEXT NOT NULL,
+    "fromSku" TEXT NOT NULL,
+    "fromSize" TEXT,
+    "toProductId" TEXT NOT NULL,
+    "toSku" TEXT NOT NULL,
+    "toSize" TEXT,
+    "quantity" INTEGER NOT NULL,
+    "leaves" TEXT NOT NULL DEFAULT 'POSTED',
+    "reservationId" TEXT,
+    "keptUntil" TIMESTAMP(3) NOT NULL,
+    "newOrderId" TEXT,
+    "askedBy" TEXT,
+    "sentAt" TIMESTAMP(3),
+    "endedAt" TIMESTAMP(3),
+    "endedWhy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "ReturnSwap_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "ReturnChannelStep" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "returnId" TEXT NOT NULL,
+    "channel" TEXT NOT NULL,
+    "kind" TEXT NOT NULL,
+    "state" TEXT NOT NULL DEFAULT 'WAITS',
+    "sendAfter" TIMESTAMP(3),
+    "payload" JSONB,
+    "channelWords" TEXT,
+    "askedBy" TEXT,
+    "doneAt" TIMESTAMP(3),
+    "doneBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "ReturnChannelStep_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "ReturnClaim" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "sourceKey" TEXT NOT NULL,
+    "kind" TEXT NOT NULL,
+    "cause" TEXT NOT NULL,
+    "returnId" TEXT,
+    "orderId" TEXT,
+    "productId" TEXT,
+    "sku" TEXT,
+    "quantity" INTEGER NOT NULL DEFAULT 1,
+    "channel" TEXT NOT NULL,
+    "marketplace" TEXT,
+    "carrier" TEXT,
+    "amountCents" INTEGER,
+    "currencyCode" TEXT NOT NULL DEFAULT 'EUR',
+    "opensAt" TIMESTAMP(3),
+    "lastDay" TIMESTAMP(3),
+    "takenAt" TIMESTAMP(3),
+    "sentAt" TIMESTAMP(3),
+    "sentBy" TEXT,
+    "caseNumber" TEXT,
+    "result" TEXT,
+    "resultCents" INTEGER,
+    "resultAt" TIMESTAMP(3),
+    "resultFrom" TEXT,
+    "resultBy" TEXT,
+    "resultWhy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "ReturnClaim_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "ReturnNote" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "returnId" TEXT NOT NULL,
+    "body" TEXT NOT NULL,
+    "authorUserId" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "deletedAt" TIMESTAMP(3),
+
+    CONSTRAINT "ReturnNote_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -5649,6 +6612,34 @@ CREATE TABLE "ReplenishmentRule" (
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "ReplenishmentRule_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "ReplenishmentAutomationState" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "ceiling" TEXT NOT NULL DEFAULT 'AUTO',
+    "stoppedAt" TIMESTAMP(3),
+    "stoppedBy" TEXT,
+    "stoppedRuleIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "updatedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "ReplenishmentAutomationState_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "ForecastMethodPin" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "kind" TEXT NOT NULL,
+    "method" TEXT NOT NULL,
+    "pinnedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "ForecastMethodPin_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -6220,6 +7211,24 @@ CREATE TABLE "FbaSendDecision" (
 );
 
 -- CreateTable
+CREATE TABLE "FbaSendSnooze" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "productId" TEXT NOT NULL,
+    "fromLocationId" TEXT NOT NULL,
+    "market" TEXT NOT NULL,
+    "until" TIMESTAMP(3) NOT NULL,
+    "reason" TEXT NOT NULL,
+    "proposalId" TEXT,
+    "snoozedBy" TEXT NOT NULL,
+    "snoozedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "endedAt" TIMESTAMP(3),
+    "endedBy" TEXT,
+
+    CONSTRAINT "FbaSendSnooze_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "FbaProofFile" (
     "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
     "id" TEXT NOT NULL,
@@ -6415,6 +7424,60 @@ CREATE TABLE "FbaRemovalShipment" (
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "FbaRemovalShipment_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "FbaLedgerMonth" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "connectionId" TEXT NOT NULL,
+    "month" TEXT NOT NULL,
+    "sku" TEXT NOT NULL,
+    "fnsku" TEXT NOT NULL DEFAULT '',
+    "asin" TEXT,
+    "disposition" TEXT NOT NULL,
+    "centre" TEXT NOT NULL DEFAULT '',
+    "productId" TEXT,
+    "startBalance" INTEGER NOT NULL DEFAULT 0,
+    "endBalance" INTEGER NOT NULL DEFAULT 0,
+    "inTransit" INTEGER NOT NULL DEFAULT 0,
+    "receipts" INTEGER NOT NULL DEFAULT 0,
+    "customerShipments" INTEGER NOT NULL DEFAULT 0,
+    "customerReturns" INTEGER NOT NULL DEFAULT 0,
+    "vendorReturns" INTEGER NOT NULL DEFAULT 0,
+    "transfers" INTEGER NOT NULL DEFAULT 0,
+    "found" INTEGER NOT NULL DEFAULT 0,
+    "lost" INTEGER NOT NULL DEFAULT 0,
+    "damaged" INTEGER NOT NULL DEFAULT 0,
+    "disposed" INTEGER NOT NULL DEFAULT 0,
+    "otherEvents" INTEGER NOT NULL DEFAULT 0,
+    "unknownEvents" INTEGER NOT NULL DEFAULT 0,
+    "throughDay" DATE NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "FbaLedgerMonth_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "FbaAgedStock" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "connectionId" TEXT NOT NULL,
+    "marketplaceId" TEXT NOT NULL,
+    "sku" TEXT NOT NULL,
+    "asin" TEXT,
+    "productId" TEXT,
+    "days0to90" INTEGER NOT NULL DEFAULT 0,
+    "days91to180" INTEGER NOT NULL DEFAULT 0,
+    "days181to270" INTEGER NOT NULL DEFAULT 0,
+    "days271to365" INTEGER NOT NULL DEFAULT 0,
+    "days365plus" INTEGER NOT NULL DEFAULT 0,
+    "readAt" TIMESTAMP(3) NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "FbaAgedStock_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -7350,6 +8413,8 @@ CREATE TABLE "SavedViewAlert" (
     "lastCount" INTEGER NOT NULL DEFAULT 0,
     "lastFiredAt" TIMESTAMP(3),
     "cooldownMinutes" INTEGER NOT NULL DEFAULT 60,
+    "countRule" INTEGER NOT NULL DEFAULT 1,
+    "quietCount" INTEGER,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -7427,6 +8492,19 @@ CREATE TABLE "ProductCertificate" (
     "expiresAt" TIMESTAMP(3),
     "fileUrl" TEXT,
     "notes" TEXT,
+    "level" TEXT,
+    "colours" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "sizes" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "paperKey" TEXT,
+    "fileKey" TEXT,
+    "fileName" TEXT,
+    "fileBytes" INTEGER,
+    "filePages" INTEGER,
+    "replacedAt" TIMESTAMP(3),
+    "deletedAt" TIMESTAMP(3),
+    "createdById" TEXT,
+    "createdByName" TEXT,
+    "toldAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -8039,6 +9117,7 @@ CREATE TABLE "AdsSuggestionMute" (
     "reason" TEXT,
     "createdBy" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "until" TIMESTAMP(3),
 
     CONSTRAINT "AdsSuggestionMute_pkey" PRIMARY KEY ("id")
 );
@@ -8094,6 +9173,19 @@ CREATE TABLE "ScenarioRun" (
     "durationMs" INTEGER,
 
     CONSTRAINT "ScenarioRun_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "BuyingBudget" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "month" TEXT NOT NULL,
+    "amountCents" INTEGER NOT NULL,
+    "updatedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "BuyingBudget_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -8176,6 +9268,9 @@ CREATE TABLE "CatalogOrganizeSession" (
     "publishedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "undoExpiresAt" TIMESTAMP(3) NOT NULL,
     "undoneAt" TIMESTAMP(3),
+    "createdById" TEXT,
+    "createdByName" TEXT,
+    "madeParentIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -8191,6 +9286,7 @@ CREATE TABLE "CatalogOrganizeChange" (
     "toParentId" TEXT NOT NULL,
     "fromParentId" TEXT,
     "fromVariantAttributes" JSONB,
+    "kind" TEXT NOT NULL DEFAULT 'IN',
     "attributes" JSONB,
     "status" TEXT NOT NULL DEFAULT 'APPLIED',
     "queueIds" TEXT[],
@@ -8199,6 +9295,82 @@ CREATE TABLE "CatalogOrganizeChange" (
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "CatalogOrganizeChange_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "FamilySuggestionNo" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "key" TEXT NOT NULL,
+    "productIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "parentId" TEXT,
+    "createdById" TEXT,
+    "createdByName" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "FamilySuggestionNo_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "ProductPlaceNo" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "productId" TEXT NOT NULL,
+    "channel" TEXT NOT NULL,
+    "marketplace" TEXT NOT NULL,
+    "createdById" TEXT,
+    "createdByName" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "ProductPlaceNo_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "AiTextRun" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "requestKey" TEXT NOT NULL,
+    "kinds" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "mode" TEXT NOT NULL DEFAULT 'EMPTY',
+    "createdById" TEXT,
+    "createdByName" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "AiTextRun_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "AiTextDraft" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "runId" TEXT NOT NULL,
+    "position" INTEGER NOT NULL DEFAULT 0,
+    "productId" TEXT NOT NULL,
+    "channel" TEXT NOT NULL,
+    "marketplace" TEXT NOT NULL,
+    "accountId" TEXT,
+    "language" TEXT NOT NULL,
+    "kinds" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "state" TEXT NOT NULL DEFAULT 'WAITS',
+    "texts" JSONB,
+    "facts" JSONB,
+    "problem" TEXT,
+    "leaseToken" TEXT,
+    "leaseUntil" TIMESTAMP(3),
+    "costUsd" DECIMAL(12,6),
+    "seconds" INTEGER,
+    "writtenAt" TIMESTAMP(3),
+    "answeredAt" TIMESTAMP(3),
+    "answeredById" TEXT,
+    "takenCount" INTEGER NOT NULL DEFAULT 0,
+    "leftCount" INTEGER NOT NULL DEFAULT 0,
+    "undo" JSONB,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "AiTextDraft_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -8594,6 +9766,50 @@ CREATE TABLE "AdMutation" (
     "settledAt" TIMESTAMP(3),
 
     CONSTRAINT "AdMutation_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "AdPress" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "pressedBy" TEXT,
+    "openedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "aliveAt" TIMESTAMP(3) NOT NULL,
+    "closedAt" TIMESTAMP(3),
+    "stoppedAt" TIMESTAMP(3),
+
+    CONSTRAINT "AdPress_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "AdsAlertMark" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "key" TEXT NOT NULL,
+    "state" TEXT NOT NULL,
+    "until" TIMESTAMP(3),
+    "markedBy" TEXT,
+    "markedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "trouble" TEXT,
+    "title" TEXT,
+    "note" TEXT,
+    "moneyCents" INTEGER,
+    "currency" TEXT,
+
+    CONSTRAINT "AdsAlertMark_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "AdsAlertLimit" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "trouble" TEXT NOT NULL,
+    "enabled" BOOLEAN NOT NULL DEFAULT true,
+    "number" DOUBLE PRECISION,
+    "setBy" TEXT,
+    "setAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "AdsAlertLimit_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -9166,6 +10382,16 @@ CREATE TABLE "SupplierComm" (
     "emailTo" TEXT,
     "emailOk" BOOLEAN,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "purchaseOrderId" TEXT,
+    "kind" TEXT,
+    "language" TEXT,
+    "mailState" TEXT,
+    "mailError" TEXT,
+    "amountCents" INTEGER,
+    "currencyCode" TEXT,
+    "messageId" TEXT,
+    "sentAt" TIMESTAMP(3),
+    "linkHash" TEXT,
 
     CONSTRAINT "SupplierComm_pkey" PRIMARY KEY ("id")
 );
@@ -9590,6 +10816,7 @@ CREATE TABLE "ReportSchedule" (
     "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
     "id" TEXT NOT NULL,
     "savedReportId" TEXT NOT NULL,
+    "createdBy" TEXT,
     "recipients" TEXT NOT NULL,
     "format" TEXT NOT NULL DEFAULT 'xlsx',
     "windowMode" TEXT NOT NULL DEFAULT 'last30',
@@ -11146,6 +12373,8 @@ CREATE TABLE "Workspace" (
     "name" TEXT NOT NULL,
     "status" TEXT NOT NULL DEFAULT 'active',
     "version" INTEGER NOT NULL DEFAULT 1,
+    "takingsRuleFrom" TIMESTAMP(3),
+    "takingsRulePast" JSONB,
     "createdByUserId" TEXT NOT NULL,
     "creationKey" TEXT NOT NULL,
     "creationFingerprint" TEXT NOT NULL DEFAULT '',
@@ -11500,6 +12729,31 @@ CREATE TABLE "EtsyReceiptRefusal" (
 );
 
 -- CreateTable
+CREATE TABLE "OrderNotTaken" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "channel" TEXT NOT NULL,
+    "connectionId" TEXT,
+    "channelOrderId" TEXT NOT NULL,
+    "code" TEXT NOT NULL,
+    "words" TEXT NOT NULL,
+    "partly" BOOLEAN NOT NULL DEFAULT false,
+    "eventId" TEXT,
+    "firstAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "lastAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "times" INTEGER NOT NULL DEFAULT 1,
+    "nextTryAt" TIMESTAMP(3),
+    "toldAt" TIMESTAMP(3),
+    "settledAt" TIMESTAMP(3),
+    "settledHow" TEXT,
+    "settledBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "OrderNotTaken_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "StockPoolTask" (
     "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
     "id" TEXT NOT NULL,
@@ -11575,6 +12829,8 @@ CREATE TABLE "ReadinessIndex" (
     "sortTitle" TEXT,
     "sortDescription" TEXT,
     "computedAt" TIMESTAMP(3) NOT NULL,
+    "rulesVersion" INTEGER,
+    "standing" TEXT,
     "pendingSince" TIMESTAMP(3),
 
     CONSTRAINT "ReadinessIndex_pkey" PRIMARY KEY ("id")
@@ -12595,10 +13851,46 @@ CREATE INDEX "RepricingRule_workspaceId_idx" ON "RepricingRule"("workspaceId");
 CREATE UNIQUE INDEX "RepricingRule_productId_channel_marketplace_key" ON "RepricingRule"("workspaceId", "productId", "channel", "marketplace");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "RepricingRule_workspace_copiedFrom_key" ON "RepricingRule"("workspaceId", "copiedFrom");
+
+-- CreateIndex
+CREATE INDEX "RepricingDecision_channelListingId_idx" ON "RepricingDecision"("channelListingId");
+
+-- CreateIndex
+CREATE INDEX "RepricingDecision_state_createdAt_idx" ON "RepricingDecision"("state", "createdAt");
+
+-- CreateIndex
 CREATE INDEX "RepricingDecision_ruleId_createdAt_idx" ON "RepricingDecision"("ruleId", "createdAt");
 
 -- CreateIndex
 CREATE INDEX "RepricingDecision_workspaceId_idx" ON "RepricingDecision"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "RepricingDecision_workspace_waitsFor_key" ON "RepricingDecision"("workspaceId", "waitsFor");
+
+-- CreateIndex
+CREATE INDEX "PriceSale_firstDay_lastDay_idx" ON "PriceSale"("firstDay", "lastDay");
+
+-- CreateIndex
+CREATE INDEX "PriceSale_eventId_idx" ON "PriceSale"("eventId");
+
+-- CreateIndex
+CREATE INDEX "PriceSale_workspaceId_idx" ON "PriceSale"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "PriceSale_workspace_madeFrom_key" ON "PriceSale"("workspaceId", "madeFrom");
+
+-- CreateIndex
+CREATE INDEX "PriceSaleLine_saleId_idx" ON "PriceSaleLine"("saleId");
+
+-- CreateIndex
+CREATE INDEX "PriceSaleLine_channelListingId_state_idx" ON "PriceSaleLine"("channelListingId", "state");
+
+-- CreateIndex
+CREATE INDEX "PriceSaleLine_state_idx" ON "PriceSaleLine"("state");
+
+-- CreateIndex
+CREATE INDEX "PriceSaleLine_workspaceId_idx" ON "PriceSaleLine"("workspaceId");
 
 -- CreateIndex
 CREATE INDEX "ProductVariation_productId_idx" ON "ProductVariation"("productId");
@@ -12890,6 +14182,63 @@ CREATE INDEX "ProductMediaPlan_productId_idx" ON "ProductMediaPlan"("productId")
 
 -- CreateIndex
 CREATE UNIQUE INDEX "ProductMediaPlan_workspaceId_productId_layer_channel_market_key" ON "ProductMediaPlan"("workspaceId", "productId", "layer", "channel", "marketplace", "channelConnectionId", "aliasKey");
+
+-- CreateIndex
+CREATE INDEX "MediaZipPhoto_workspaceId_idx" ON "MediaZipPhoto"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "MediaZipPhoto_workspaceId_sourceKey_key" ON "MediaZipPhoto"("workspaceId", "sourceKey");
+
+-- CreateIndex
+CREATE INDEX "MediaUpload_workspaceId_idx" ON "MediaUpload"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "MediaUpload_workspaceId_productId_createdAt_idx" ON "MediaUpload"("workspaceId", "productId", "createdAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "MediaUpload_workspaceId_savingKey_key" ON "MediaUpload"("workspaceId", "savingKey");
+
+-- CreateIndex
+CREATE INDEX "MediaPublishRun_workspaceId_idx" ON "MediaPublishRun"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "MediaPublishRun_workspaceId_productId_createdAt_idx" ON "MediaPublishRun"("workspaceId", "productId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "MediaPublishRun_status_createdAt_idx" ON "MediaPublishRun"("status", "createdAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "MediaPublishRun_workspaceId_requestKey_key" ON "MediaPublishRun"("workspaceId", "requestKey");
+
+-- CreateIndex
+CREATE INDEX "MediaPublishLine_workspaceId_idx" ON "MediaPublishLine"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "MediaPublishLine_workspaceId_runId_idx" ON "MediaPublishLine"("workspaceId", "runId");
+
+-- CreateIndex
+CREATE INDEX "MediaPublishLine_workspaceId_productId_updatedAt_idx" ON "MediaPublishLine"("workspaceId", "productId", "updatedAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "MediaPublishLine_workspaceId_openKey_key" ON "MediaPublishLine"("workspaceId", "openKey");
+
+-- CreateIndex
+CREATE INDEX "MediaLiveRead_workspaceId_idx" ON "MediaLiveRead"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "MediaLiveRead_workspaceId_productId_placeKey_market_key" ON "MediaLiveRead"("workspaceId", "productId", "placeKey", "market");
+
+-- CreateIndex
+CREATE INDEX "MediaPlanMove_workspaceId_idx" ON "MediaPlanMove"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "MediaPlanMove_workspaceId_productId_key" ON "MediaPlanMove"("workspaceId", "productId");
+
+-- CreateIndex
+CREATE INDEX "MediaPhotoRemoval_workspaceId_idx" ON "MediaPhotoRemoval"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "MediaPhotoRemoval_workspaceId_productId_createdAt_idx" ON "MediaPhotoRemoval"("workspaceId", "productId", "createdAt");
 
 -- CreateIndex
 CREATE INDEX "TerminologyPreference_brand_marketplace_idx" ON "TerminologyPreference"("brand", "marketplace");
@@ -13192,6 +14541,9 @@ CREATE INDEX "AmazonAdsDailyPerformance_marketplace_date_adProduct_idx" ON "Amaz
 CREATE INDEX "AmazonAdsDailyPerformance_entityType_entityId_date_idx" ON "AmazonAdsDailyPerformance"("entityType", "entityId", "date");
 
 -- CreateIndex
+CREATE INDEX "AmazonAdsDailyPerformance_workspaceId_entityType_date_idx" ON "AmazonAdsDailyPerformance"("workspaceId", "entityType", "date");
+
+-- CreateIndex
 CREATE INDEX "AmazonAdsDailyPerformance_workspaceId_idx" ON "AmazonAdsDailyPerformance"("workspaceId");
 
 -- CreateIndex
@@ -13289,6 +14641,9 @@ CREATE INDEX "AmazonAdsSearchTerm_campaignId_date_idx" ON "AmazonAdsSearchTerm"(
 
 -- CreateIndex
 CREATE INDEX "AmazonAdsSearchTerm_profileId_query_idx" ON "AmazonAdsSearchTerm"("profileId", "query");
+
+-- CreateIndex
+CREATE INDEX "AmazonAdsSearchTerm_workspaceId_date_idx" ON "AmazonAdsSearchTerm"("workspaceId", "date");
 
 -- CreateIndex
 CREATE INDEX "AmazonAdsSearchTerm_workspaceId_idx" ON "AmazonAdsSearchTerm"("workspaceId");
@@ -13516,6 +14871,9 @@ CREATE INDEX "SupplyAlertSnooze_workspaceId_productId_idx" ON "SupplyAlertSnooze
 CREATE UNIQUE INDEX "SupplyAlertSnooze_userId_productId_key" ON "SupplyAlertSnooze"("workspaceId", "userId", "productId");
 
 -- CreateIndex
+CREATE INDEX "SupplyAlertDelivery_workspaceId_providerMessageId_idx" ON "SupplyAlertDelivery"("workspaceId", "providerMessageId");
+
+-- CreateIndex
 CREATE INDEX "SupplyAlertDelivery_workspaceId_idx" ON "SupplyAlertDelivery"("workspaceId");
 
 -- CreateIndex
@@ -13616,6 +14974,12 @@ CREATE INDEX "PasswordResetToken_userId_idx" ON "PasswordResetToken"("userId");
 
 -- CreateIndex
 CREATE INDEX "PasswordResetToken_expiresAt_idx" ON "PasswordResetToken"("expiresAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "EmailChangeToken_tokenHash_key" ON "EmailChangeToken"("tokenHash");
+
+-- CreateIndex
+CREATE INDEX "EmailChangeToken_userId_createdAt_idx" ON "EmailChangeToken"("userId", "createdAt");
 
 -- CreateIndex
 CREATE INDEX "CommandReceipt_workspaceId_expiresAt_idx" ON "CommandReceipt"("workspaceId", "expiresAt");
@@ -13816,6 +15180,9 @@ CREATE INDEX "Customer_fiscalKind_idx" ON "Customer"("fiscalKind");
 CREATE INDEX "Customer_rfmLabel_idx" ON "Customer"("rfmLabel");
 
 -- CreateIndex
+CREATE INDEX "Customer_joinedIntoId_idx" ON "Customer"("joinedIntoId");
+
+-- CreateIndex
 CREATE INDEX "Customer_workspaceId_idx" ON "Customer"("workspaceId");
 
 -- CreateIndex
@@ -13900,10 +15267,130 @@ CREATE UNIQUE INDEX "CreditNote_issuer_fiscalYear_sequenceNumber_key" ON "Credit
 CREATE INDEX "BuyerMessage_orderId_idx" ON "BuyerMessage"("orderId");
 
 -- CreateIndex
+CREATE INDEX "BuyerMessage_threadId_createdAt_idx" ON "BuyerMessage"("threadId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "BuyerMessage_status_sendAfter_idx" ON "BuyerMessage"("status", "sendAfter");
+
+-- CreateIndex
+CREATE INDEX "BuyerMessage_templateId_idx" ON "BuyerMessage"("templateId");
+
+-- CreateIndex
+CREATE INDEX "BuyerMessage_runId_idx" ON "BuyerMessage"("runId");
+
+-- CreateIndex
 CREATE INDEX "BuyerMessage_workspaceId_createdAt_idx" ON "BuyerMessage"("workspaceId", "createdAt");
 
 -- CreateIndex
 CREATE INDEX "BuyerMessage_workspaceId_idx" ON "BuyerMessage"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "BuyerMessage_workspace_externalMessage_key" ON "BuyerMessage"("workspaceId", "channel", "externalMessageId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "BuyerMessage_workspace_sendKey_key" ON "BuyerMessage"("workspaceId", "sendKey");
+
+-- CreateIndex
+CREATE INDEX "BuyerThread_workspaceId_kind_state_answerBy_idx" ON "BuyerThread"("workspaceId", "kind", "state", "answerBy");
+
+-- CreateIndex
+CREATE INDEX "BuyerThread_workspaceId_lastAt_idx" ON "BuyerThread"("workspaceId", "lastAt");
+
+-- CreateIndex
+CREATE INDEX "BuyerThread_workspaceId_buyerKey_idx" ON "BuyerThread"("workspaceId", "buyerKey");
+
+-- CreateIndex
+CREATE INDEX "BuyerThread_orderId_idx" ON "BuyerThread"("orderId");
+
+-- CreateIndex
+CREATE INDEX "BuyerThread_connectionId_idx" ON "BuyerThread"("connectionId");
+
+-- CreateIndex
+CREATE INDEX "BuyerThread_sourceId_idx" ON "BuyerThread"("sourceId");
+
+-- CreateIndex
+CREATE INDEX "BuyerThread_customerId_idx" ON "BuyerThread"("customerId");
+
+-- CreateIndex
+CREATE INDEX "BuyerThread_productId_idx" ON "BuyerThread"("productId");
+
+-- CreateIndex
+CREATE INDEX "BuyerThread_purgeAt_idx" ON "BuyerThread"("purgeAt");
+
+-- CreateIndex
+CREATE INDEX "BuyerThread_workspaceId_idx" ON "BuyerThread"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "BuyerThread_workspace_threadKey_key" ON "BuyerThread"("workspaceId", "threadKey");
+
+-- CreateIndex
+CREATE INDEX "BuyerMessageFile_messageId_idx" ON "BuyerMessageFile"("messageId");
+
+-- CreateIndex
+CREATE INDEX "BuyerMessageFile_workspaceId_idx" ON "BuyerMessageFile"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "MessageSource_address_key" ON "MessageSource"("address");
+
+-- CreateIndex
+CREATE INDEX "MessageSource_connectionId_idx" ON "MessageSource"("connectionId");
+
+-- CreateIndex
+CREATE INDEX "MessageSource_workspaceId_idx" ON "MessageSource"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "MessageSource_workspace_sourceKey_key" ON "MessageSource"("workspaceId", "sourceKey");
+
+-- CreateIndex
+CREATE INDEX "MessageRule_workspaceId_idx" ON "MessageRule"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "MessageRule_workspace_name_key" ON "MessageRule"("workspaceId", "name");
+
+-- CreateIndex
+CREATE INDEX "MessageRuleText_ruleId_idx" ON "MessageRuleText"("ruleId");
+
+-- CreateIndex
+CREATE INDEX "MessageRuleText_workspaceId_idx" ON "MessageRuleText"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "MessageRuleText_workspace_rule_target_key" ON "MessageRuleText"("workspaceId", "ruleId", "level", "targetId");
+
+-- CreateIndex
+CREATE INDEX "MessageRuleRun_workspaceId_state_plannedFor_idx" ON "MessageRuleRun"("workspaceId", "state", "plannedFor");
+
+-- CreateIndex
+CREATE INDEX "MessageRuleRun_ruleId_idx" ON "MessageRuleRun"("ruleId");
+
+-- CreateIndex
+CREATE INDEX "MessageRuleRun_orderId_idx" ON "MessageRuleRun"("orderId");
+
+-- CreateIndex
+CREATE INDEX "MessageRuleRun_threadId_idx" ON "MessageRuleRun"("threadId");
+
+-- CreateIndex
+CREATE INDEX "MessageRuleRun_workspaceId_idx" ON "MessageRuleRun"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "MessageRuleRun_workspace_onceKey_key" ON "MessageRuleRun"("workspaceId", "onceKey");
+
+-- CreateIndex
+CREATE INDEX "MessageTemplate_workspaceId_idx" ON "MessageTemplate"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "MessageTemplate_workspace_name_key" ON "MessageTemplate"("workspaceId", "name");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "MessageTemplate_workspace_shortcut_key" ON "MessageTemplate"("workspaceId", "shortcut");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "MessageSettings_workspaceId_key" ON "MessageSettings"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "BodySizeTable_workspaceId_idx" ON "BodySizeTable"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "BodySizeTable_workspace_target_key" ON "BodySizeTable"("workspaceId", "level", "targetId");
 
 -- CreateIndex
 CREATE INDEX "OrderNote_orderId_idx" ON "OrderNote"("orderId");
@@ -13913,6 +15400,33 @@ CREATE INDEX "OrderNote_createdAt_idx" ON "OrderNote"("createdAt");
 
 -- CreateIndex
 CREATE INDEX "OrderNote_workspaceId_idx" ON "OrderNote"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "ChannelCancel_orderId_askedAt_idx" ON "ChannelCancel"("orderId", "askedAt");
+
+-- CreateIndex
+CREATE INDEX "ChannelCancel_state_lookAgainAt_idx" ON "ChannelCancel"("state", "lookAgainAt");
+
+-- CreateIndex
+CREATE INDEX "ChannelCancel_workspaceId_idx" ON "ChannelCancel"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "ChannelCancel_workspace_openOrderId_key" ON "ChannelCancel"("workspaceId", "openOrderId");
+
+-- CreateIndex
+CREATE INDEX "OrderLineChange_orderId_askedAt_idx" ON "OrderLineChange"("orderId", "askedAt");
+
+-- CreateIndex
+CREATE INDEX "OrderLineChange_orderItemId_idx" ON "OrderLineChange"("orderItemId");
+
+-- CreateIndex
+CREATE INDEX "OrderLineChange_state_idx" ON "OrderLineChange"("state");
+
+-- CreateIndex
+CREATE INDEX "OrderLineChange_workspaceId_idx" ON "OrderLineChange"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "OrderLineChange_workspace_openOrderId_key" ON "OrderLineChange"("workspaceId", "openOrderId");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "OrderRiskScore_orderId_key" ON "OrderRiskScore"("orderId");
@@ -14063,6 +15577,24 @@ CREATE INDEX "BuyBoxHistory_isOurOffer_observedAt_idx" ON "BuyBoxHistory"("isOur
 
 -- CreateIndex
 CREATE INDEX "BuyBoxHistory_workspaceId_idx" ON "BuyBoxHistory"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "VatRate_workspaceId_idx" ON "VatRate"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "VatRate_country_area_fromDay_key" ON "VatRate"("workspaceId", "country", "area", "fromDay");
+
+-- CreateIndex
+CREATE INDEX "InsightsNote_day_idx" ON "InsightsNote"("day");
+
+-- CreateIndex
+CREATE INDEX "InsightsNote_workspaceId_idx" ON "InsightsNote"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "InsightsDayText_workspaceId_idx" ON "InsightsDayText"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "InsightsDayText_day_language_key" ON "InsightsDayText"("workspaceId", "day", "language");
 
 -- CreateIndex
 CREATE INDEX "FxRate_asOf_idx" ON "FxRate"("asOf");
@@ -14380,6 +15912,15 @@ CREATE INDEX "ScheduledWizardPublish_wizardId_idx" ON "ScheduledWizardPublish"("
 CREATE INDEX "ScheduledWizardPublish_workspaceId_idx" ON "ScheduledWizardPublish"("workspaceId");
 
 -- CreateIndex
+CREATE INDEX "PlannedPublish_workspaceId_idx" ON "PlannedPublish"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "PlannedPublish_workspaceId_status_goesAt_idx" ON "PlannedPublish"("workspaceId", "status", "goesAt");
+
+-- CreateIndex
+CREATE INDEX "PlannedPublish_workspaceId_familyId_idx" ON "PlannedPublish"("workspaceId", "familyId");
+
+-- CreateIndex
 CREATE INDEX "WizardStepEvent_wizardId_createdAt_idx" ON "WizardStepEvent"("wizardId", "createdAt");
 
 -- CreateIndex
@@ -14435,6 +15976,12 @@ CREATE INDEX "APlusContent_status_scheduledFor_idx" ON "APlusContent"("status", 
 
 -- CreateIndex
 CREATE INDEX "APlusContent_workspaceId_idx" ON "APlusContent"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "APlusContent_workspaceId_accountId_marketplace_amazonDocume_key" ON "APlusContent"("workspaceId", "accountId", "marketplace", "amazonDocumentId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "APlusContent_workspaceId_sourceKey_key" ON "APlusContent"("workspaceId", "sourceKey");
 
 -- CreateIndex
 CREATE INDEX "APlusContentVersion_contentId_createdAt_idx" ON "APlusContentVersion"("contentId", "createdAt");
@@ -14504,6 +16051,33 @@ CREATE INDEX "BrandWatermarkTemplate_brand_enabled_idx" ON "BrandWatermarkTempla
 
 -- CreateIndex
 CREATE INDEX "BrandWatermarkTemplate_workspaceId_idx" ON "BrandWatermarkTemplate"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "AplusSend_workspaceId_idx" ON "AplusSend"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "AplusSend_workspaceId_docId_createdAt_idx" ON "AplusSend"("workspaceId", "docId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "AplusSend_status_createdAt_idx" ON "AplusSend"("status", "createdAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "AplusSend_workspaceId_requestKey_key" ON "AplusSend"("workspaceId", "requestKey");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "AplusSend_workspaceId_openKey_key" ON "AplusSend"("workspaceId", "openKey");
+
+-- CreateIndex
+CREATE INDEX "AplusRead_workspaceId_idx" ON "AplusRead"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "AplusRead_workspaceId_accountId_market_key" ON "AplusRead"("workspaceId", "accountId", "market");
+
+-- CreateIndex
+CREATE INDEX "LibraryRemoval_workspaceId_idx" ON "LibraryRemoval"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "LibraryRemoval_workspaceId_createdAt_idx" ON "LibraryRemoval"("workspaceId", "createdAt");
 
 -- CreateIndex
 CREATE INDEX "AssetLocaleOverlay_locale_idx" ON "AssetLocaleOverlay"("locale");
@@ -15082,6 +16656,9 @@ CREATE UNIQUE INDEX "PurchaseOrder_workspace_poNumber_key" ON "PurchaseOrder"("w
 CREATE UNIQUE INDEX "PurchaseOrder_workspace_supplierAckToken_key" ON "PurchaseOrder"("workspaceId", "supplierAckToken");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "PurchaseOrder_workspace_createKey_key" ON "PurchaseOrder"("workspaceId", "createKey");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "PurchaseOrder_workspace_approverAckToken_key" ON "PurchaseOrder"("workspaceId", "approverAckToken");
 
 -- CreateIndex
@@ -15175,6 +16752,9 @@ CREATE INDEX "InboundShipment_fbaShipmentId_idx" ON "InboundShipment"("fbaShipme
 CREATE INDEX "InboundShipment_purchaseOrderId_idx" ON "InboundShipment"("purchaseOrderId");
 
 -- CreateIndex
+CREATE INDEX "InboundShipment_supplierId_idx" ON "InboundShipment"("supplierId");
+
+-- CreateIndex
 CREATE INDEX "InboundShipment_carrierCode_idx" ON "InboundShipment"("carrierCode");
 
 -- CreateIndex
@@ -15212,6 +16792,15 @@ CREATE INDEX "InboundDiscrepancy_reasonCode_idx" ON "InboundDiscrepancy"("reason
 
 -- CreateIndex
 CREATE INDEX "InboundDiscrepancy_workspaceId_idx" ON "InboundDiscrepancy"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "InboundClaimLine_discrepancyId_idx" ON "InboundClaimLine"("discrepancyId");
+
+-- CreateIndex
+CREATE INDEX "InboundClaimLine_inboundShipmentItemId_idx" ON "InboundClaimLine"("inboundShipmentItemId");
+
+-- CreateIndex
+CREATE INDEX "InboundClaimLine_workspaceId_idx" ON "InboundClaimLine"("workspaceId");
 
 -- CreateIndex
 CREATE INDEX "InboundShipmentItem_inboundShipmentId_idx" ON "InboundShipmentItem"("inboundShipmentId");
@@ -15334,6 +16923,54 @@ CREATE INDEX "ReturnPolicy_workspaceId_idx" ON "ReturnPolicy"("workspaceId");
 CREATE UNIQUE INDEX "ReturnPolicy_channel_marketplace_productType_key" ON "ReturnPolicy"("workspaceId", "channel", "marketplace", "productType");
 
 -- CreateIndex
+CREATE INDEX "ReturnException_workspaceId_idx" ON "ReturnException"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "ReturnSettings_workspaceId_key" ON "ReturnSettings"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "ReturnSwap_returnId_idx" ON "ReturnSwap"("returnId");
+
+-- CreateIndex
+CREATE INDEX "ReturnSwap_state_keptUntil_idx" ON "ReturnSwap"("state", "keptUntil");
+
+-- CreateIndex
+CREATE INDEX "ReturnSwap_workspaceId_idx" ON "ReturnSwap"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "ReturnSwap_workspace_openReturnId_key" ON "ReturnSwap"("workspaceId", "openReturnId");
+
+-- CreateIndex
+CREATE INDEX "ReturnChannelStep_returnId_createdAt_idx" ON "ReturnChannelStep"("returnId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "ReturnChannelStep_state_sendAfter_idx" ON "ReturnChannelStep"("state", "sendAfter");
+
+-- CreateIndex
+CREATE INDEX "ReturnChannelStep_workspaceId_idx" ON "ReturnChannelStep"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "ReturnClaim_returnId_idx" ON "ReturnClaim"("returnId");
+
+-- CreateIndex
+CREATE INDEX "ReturnClaim_orderId_idx" ON "ReturnClaim"("orderId");
+
+-- CreateIndex
+CREATE INDEX "ReturnClaim_result_sentAt_lastDay_idx" ON "ReturnClaim"("result", "sentAt", "lastDay");
+
+-- CreateIndex
+CREATE INDEX "ReturnClaim_workspaceId_idx" ON "ReturnClaim"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "ReturnClaim_workspace_sourceKey_key" ON "ReturnClaim"("workspaceId", "sourceKey");
+
+-- CreateIndex
+CREATE INDEX "ReturnNote_returnId_createdAt_idx" ON "ReturnNote"("returnId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "ReturnNote_workspaceId_idx" ON "ReturnNote"("workspaceId");
+
+-- CreateIndex
 CREATE INDEX "ReplenishmentRule_preferredSupplierId_idx" ON "ReplenishmentRule"("preferredSupplierId");
 
 -- CreateIndex
@@ -15341,6 +16978,15 @@ CREATE INDEX "ReplenishmentRule_workspaceId_idx" ON "ReplenishmentRule"("workspa
 
 -- CreateIndex
 CREATE UNIQUE INDEX "ReplenishmentRule_workspace_productId_key" ON "ReplenishmentRule"("workspaceId", "productId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "ReplenishmentAutomationState_workspaceId_key" ON "ReplenishmentAutomationState"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "ForecastMethodPin_workspaceId_idx" ON "ForecastMethodPin"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "ForecastMethodPin_workspace_kind_key" ON "ForecastMethodPin"("workspaceId", "kind");
 
 -- CreateIndex
 CREATE INDEX "ReplenishmentRecommendation_productId_status_idx" ON "ReplenishmentRecommendation"("productId", "status");
@@ -15625,6 +17271,18 @@ CREATE INDEX "FbaSendDecision_workspaceId_proposalId_idx" ON "FbaSendDecision"("
 CREATE INDEX "FbaSendDecision_workspaceId_runId_idx" ON "FbaSendDecision"("workspaceId", "runId");
 
 -- CreateIndex
+CREATE INDEX "FbaSendSnooze_workspaceId_idx" ON "FbaSendSnooze"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "FbaSendSnooze_workspaceId_until_idx" ON "FbaSendSnooze"("workspaceId", "until");
+
+-- CreateIndex
+CREATE INDEX "FbaSendSnooze_workspaceId_proposalId_idx" ON "FbaSendSnooze"("workspaceId", "proposalId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "FbaSendSnooze_fromLocationId_market_productId_key" ON "FbaSendSnooze"("workspaceId", "fromLocationId", "market", "productId");
+
+-- CreateIndex
 CREATE INDEX "FbaProofFile_workspaceId_idx" ON "FbaProofFile"("workspaceId");
 
 -- CreateIndex
@@ -15698,6 +17356,21 @@ CREATE INDEX "FbaRemovalShipment_workspaceId_idx" ON "FbaRemovalShipment"("works
 
 -- CreateIndex
 CREATE UNIQUE INDEX "FbaRemovalShipment_removalId_amazonShipmentKey_key" ON "FbaRemovalShipment"("workspaceId", "removalId", "amazonShipmentKey");
+
+-- CreateIndex
+CREATE INDEX "FbaLedgerMonth_workspaceId_month_idx" ON "FbaLedgerMonth"("workspaceId", "month");
+
+-- CreateIndex
+CREATE INDEX "FbaLedgerMonth_workspaceId_productId_idx" ON "FbaLedgerMonth"("workspaceId", "productId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "FbaLedgerMonth_row_key" ON "FbaLedgerMonth"("workspaceId", "connectionId", "month", "sku", "fnsku", "disposition", "centre");
+
+-- CreateIndex
+CREATE INDEX "FbaAgedStock_workspaceId_idx" ON "FbaAgedStock"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "FbaAgedStock_row_key" ON "FbaAgedStock"("workspaceId", "connectionId", "marketplaceId", "sku");
 
 -- CreateIndex
 CREATE INDEX "Tag_workspaceId_idx" ON "Tag"("workspaceId");
@@ -16243,6 +17916,9 @@ CREATE INDEX "ProductCertificate_expiresAt_idx" ON "ProductCertificate"("expires
 CREATE INDEX "ProductCertificate_workspaceId_idx" ON "ProductCertificate"("workspaceId");
 
 -- CreateIndex
+CREATE INDEX "ProductCertificate_paperKey_idx" ON "ProductCertificate"("paperKey");
+
+-- CreateIndex
 CREATE INDEX "ChannelPublishAttempt_channel_marketplace_attemptedAt_idx" ON "ChannelPublishAttempt"("channel", "marketplace", "attemptedAt");
 
 -- CreateIndex
@@ -16552,6 +18228,12 @@ CREATE INDEX "ScenarioRun_status_startedAt_idx" ON "ScenarioRun"("status", "star
 CREATE INDEX "ScenarioRun_workspaceId_idx" ON "ScenarioRun"("workspaceId");
 
 -- CreateIndex
+CREATE INDEX "BuyingBudget_workspaceId_idx" ON "BuyingBudget"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "BuyingBudget_workspace_month_key" ON "BuyingBudget"("workspaceId", "month");
+
+-- CreateIndex
 CREATE INDEX "ListingReconciliation_channel_marketplace_reconciliationSta_idx" ON "ListingReconciliation"("channel", "marketplace", "reconciliationStatus");
 
 -- CreateIndex
@@ -16598,6 +18280,36 @@ CREATE INDEX "CatalogOrganizeChange_productId_idx" ON "CatalogOrganizeChange"("p
 
 -- CreateIndex
 CREATE INDEX "CatalogOrganizeChange_workspaceId_idx" ON "CatalogOrganizeChange"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "FamilySuggestionNo_workspaceId_idx" ON "FamilySuggestionNo"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "FamilySuggestionNo_workspaceId_key_key" ON "FamilySuggestionNo"("workspaceId", "key");
+
+-- CreateIndex
+CREATE INDEX "ProductPlaceNo_workspaceId_idx" ON "ProductPlaceNo"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "ProductPlaceNo_workspaceId_productId_channel_marketplace_key" ON "ProductPlaceNo"("workspaceId", "productId", "channel", "marketplace");
+
+-- CreateIndex
+CREATE INDEX "AiTextRun_workspaceId_createdAt_idx" ON "AiTextRun"("workspaceId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "AiTextRun_expiresAt_idx" ON "AiTextRun"("expiresAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "AiTextRun_workspaceId_requestKey_key" ON "AiTextRun"("workspaceId", "requestKey");
+
+-- CreateIndex
+CREATE INDEX "AiTextDraft_workspaceId_runId_position_idx" ON "AiTextDraft"("workspaceId", "runId", "position");
+
+-- CreateIndex
+CREATE INDEX "AiTextDraft_runId_idx" ON "AiTextDraft"("runId");
+
+-- CreateIndex
+CREATE INDEX "AiTextDraft_productId_idx" ON "AiTextDraft"("productId");
 
 -- CreateIndex
 CREATE INDEX "ProductReadCache_status_idx" ON "ProductReadCache"("status");
@@ -16876,6 +18588,27 @@ CREATE INDEX "AdMutation_state_holdUntil_idx" ON "AdMutation"("state", "holdUnti
 CREATE INDEX "AdMutation_workspaceId_idx" ON "AdMutation"("workspaceId");
 
 -- CreateIndex
+CREATE INDEX "AdPress_closedAt_aliveAt_idx" ON "AdPress"("closedAt", "aliveAt");
+
+-- CreateIndex
+CREATE INDEX "AdPress_workspaceId_idx" ON "AdPress"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "AdsAlertMark_state_markedAt_idx" ON "AdsAlertMark"("state", "markedAt");
+
+-- CreateIndex
+CREATE INDEX "AdsAlertMark_workspaceId_idx" ON "AdsAlertMark"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "AdsAlertMark_workspace_key_state_key" ON "AdsAlertMark"("workspaceId", "key", "state");
+
+-- CreateIndex
+CREATE INDEX "AdsAlertLimit_workspaceId_idx" ON "AdsAlertLimit"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "AdsAlertLimit_workspace_trouble_key" ON "AdsAlertLimit"("workspaceId", "trouble");
+
+-- CreateIndex
 CREATE INDEX "AdBlueprintApplication_blueprintId_idx" ON "AdBlueprintApplication"("blueprintId");
 
 -- CreateIndex
@@ -17114,6 +18847,12 @@ CREATE INDEX "SupplierContact_workspaceId_idx" ON "SupplierContact"("workspaceId
 
 -- CreateIndex
 CREATE INDEX "SupplierComm_supplierId_createdAt_idx" ON "SupplierComm"("supplierId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "SupplierComm_purchaseOrderId_createdAt_idx" ON "SupplierComm"("purchaseOrderId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "SupplierComm_linkHash_idx" ON "SupplierComm"("linkHash");
 
 -- CreateIndex
 CREATE INDEX "SupplierComm_workspaceId_idx" ON "SupplierComm"("workspaceId");
@@ -18172,6 +19911,18 @@ CREATE INDEX "EtsyReceiptRefusal_workspaceId_idx" ON "EtsyReceiptRefusal"("works
 CREATE UNIQUE INDEX "EtsyReceiptRefusal_version_code_key" ON "EtsyReceiptRefusal"("workspaceId", "connectionId", "receiptId", "receiptVersion", "code");
 
 -- CreateIndex
+CREATE INDEX "OrderNotTaken_settledAt_nextTryAt_idx" ON "OrderNotTaken"("settledAt", "nextTryAt");
+
+-- CreateIndex
+CREATE INDEX "OrderNotTaken_connectionId_idx" ON "OrderNotTaken"("connectionId");
+
+-- CreateIndex
+CREATE INDEX "OrderNotTaken_workspaceId_idx" ON "OrderNotTaken"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "OrderNotTaken_channel_channelOrderId_key" ON "OrderNotTaken"("workspaceId", "channel", "channelOrderId");
+
+-- CreateIndex
 CREATE INDEX "StockPoolTask_workspaceId_claimedAt_createdAt_idx" ON "StockPoolTask"("workspaceId", "claimedAt", "createdAt");
 
 -- CreateIndex
@@ -18610,6 +20361,18 @@ ALTER TABLE "RepricingRule" ADD CONSTRAINT "RepricingRule_productId_fkey" FOREIG
 ALTER TABLE "RepricingDecision" ADD CONSTRAINT "RepricingDecision_ruleId_fkey" FOREIGN KEY ("ruleId") REFERENCES "RepricingRule"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "RepricingDecision" ADD CONSTRAINT "RepricingDecision_channelListingId_fkey" FOREIGN KEY ("channelListingId") REFERENCES "ChannelListing"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PriceSale" ADD CONSTRAINT "PriceSale_eventId_fkey" FOREIGN KEY ("eventId") REFERENCES "RetailEvent"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PriceSaleLine" ADD CONSTRAINT "PriceSaleLine_saleId_fkey" FOREIGN KEY ("saleId") REFERENCES "PriceSale"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PriceSaleLine" ADD CONSTRAINT "PriceSaleLine_channelListingId_fkey" FOREIGN KEY ("channelListingId") REFERENCES "ChannelListing"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "ProductVariation" ADD CONSTRAINT "ProductVariation_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -18793,6 +20556,9 @@ ALTER TABLE "Invitation" ADD CONSTRAINT "Invitation_invitedByUserId_fkey" FOREIG
 ALTER TABLE "PasswordResetToken" ADD CONSTRAINT "PasswordResetToken_userId_fkey" FOREIGN KEY ("userId") REFERENCES "UserProfile"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "EmailChangeToken" ADD CONSTRAINT "EmailChangeToken_userId_fkey" FOREIGN KEY ("userId") REFERENCES "UserProfile"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "EbayNoticeQuarantine" ADD CONSTRAINT "EbayNoticeQuarantine_resolvedReceiptId_fkey" FOREIGN KEY ("resolvedReceiptId") REFERENCES "WebhookEvent"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -18817,16 +20583,19 @@ ALTER TABLE "Order" ADD CONSTRAINT "Order_customerId_fkey" FOREIGN KEY ("custome
 ALTER TABLE "Order" ADD CONSTRAINT "Order_channelConnectionId_fkey" FOREIGN KEY ("channelConnectionId") REFERENCES "ChannelConnection"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "Customer" ADD CONSTRAINT "Customer_joinedIntoId_fkey" FOREIGN KEY ("joinedIntoId") REFERENCES "Customer"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "CustomerAddress" ADD CONSTRAINT "CustomerAddress_customerId_fkey" FOREIGN KEY ("customerId") REFERENCES "Customer"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "CustomerNote" ADD CONSTRAINT "CustomerNote_customerId_fkey" FOREIGN KEY ("customerId") REFERENCES "Customer"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "FiscalInvoice" ADD CONSTRAINT "FiscalInvoice_orderId_fkey" FOREIGN KEY ("orderId") REFERENCES "Order"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "FiscalInvoice" ADD CONSTRAINT "FiscalInvoice_orderId_fkey" FOREIGN KEY ("orderId") REFERENCES "Order"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "CreditNote" ADD CONSTRAINT "CreditNote_refundId_fkey" FOREIGN KEY ("refundId") REFERENCES "Refund"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "CreditNote" ADD CONSTRAINT "CreditNote_refundId_fkey" FOREIGN KEY ("refundId") REFERENCES "Refund"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "CreditNote" ADD CONSTRAINT "CreditNote_originalInvoiceId_fkey" FOREIGN KEY ("originalInvoiceId") REFERENCES "FiscalInvoice"("id") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -18835,7 +20604,58 @@ ALTER TABLE "CreditNote" ADD CONSTRAINT "CreditNote_originalInvoiceId_fkey" FORE
 ALTER TABLE "BuyerMessage" ADD CONSTRAINT "BuyerMessage_orderId_fkey" FOREIGN KEY ("orderId") REFERENCES "Order"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "BuyerMessage" ADD CONSTRAINT "BuyerMessage_threadId_fkey" FOREIGN KEY ("threadId") REFERENCES "BuyerThread"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "BuyerMessage" ADD CONSTRAINT "BuyerMessage_templateId_fkey" FOREIGN KEY ("templateId") REFERENCES "MessageTemplate"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "BuyerMessage" ADD CONSTRAINT "BuyerMessage_runId_fkey" FOREIGN KEY ("runId") REFERENCES "MessageRuleRun"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "BuyerThread" ADD CONSTRAINT "BuyerThread_connectionId_fkey" FOREIGN KEY ("connectionId") REFERENCES "ChannelConnection"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "BuyerThread" ADD CONSTRAINT "BuyerThread_sourceId_fkey" FOREIGN KEY ("sourceId") REFERENCES "MessageSource"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "BuyerThread" ADD CONSTRAINT "BuyerThread_orderId_fkey" FOREIGN KEY ("orderId") REFERENCES "Order"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "BuyerThread" ADD CONSTRAINT "BuyerThread_customerId_fkey" FOREIGN KEY ("customerId") REFERENCES "Customer"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "BuyerThread" ADD CONSTRAINT "BuyerThread_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "BuyerMessageFile" ADD CONSTRAINT "BuyerMessageFile_messageId_fkey" FOREIGN KEY ("messageId") REFERENCES "BuyerMessage"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "MessageSource" ADD CONSTRAINT "MessageSource_connectionId_fkey" FOREIGN KEY ("connectionId") REFERENCES "ChannelConnection"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "MessageRuleText" ADD CONSTRAINT "MessageRuleText_ruleId_fkey" FOREIGN KEY ("ruleId") REFERENCES "MessageRule"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "MessageRuleRun" ADD CONSTRAINT "MessageRuleRun_ruleId_fkey" FOREIGN KEY ("ruleId") REFERENCES "MessageRule"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "MessageRuleRun" ADD CONSTRAINT "MessageRuleRun_orderId_fkey" FOREIGN KEY ("orderId") REFERENCES "Order"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "MessageRuleRun" ADD CONSTRAINT "MessageRuleRun_threadId_fkey" FOREIGN KEY ("threadId") REFERENCES "BuyerThread"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "OrderNote" ADD CONSTRAINT "OrderNote_orderId_fkey" FOREIGN KEY ("orderId") REFERENCES "Order"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "ChannelCancel" ADD CONSTRAINT "ChannelCancel_orderId_fkey" FOREIGN KEY ("orderId") REFERENCES "Order"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "OrderLineChange" ADD CONSTRAINT "OrderLineChange_orderId_fkey" FOREIGN KEY ("orderId") REFERENCES "Order"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "OrderLineChange" ADD CONSTRAINT "OrderLineChange_orderItemId_fkey" FOREIGN KEY ("orderItemId") REFERENCES "OrderItem"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "OrderRiskScore" ADD CONSTRAINT "OrderRiskScore_orderId_fkey" FOREIGN KEY ("orderId") REFERENCES "Order"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -19144,6 +20964,9 @@ ALTER TABLE "InboundShipment" ADD CONSTRAINT "InboundShipment_purchaseOrderId_fk
 ALTER TABLE "InboundShipment" ADD CONSTRAINT "InboundShipment_workOrderId_fkey" FOREIGN KEY ("workOrderId") REFERENCES "WorkOrder"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "InboundShipment" ADD CONSTRAINT "InboundShipment_supplierId_fkey" FOREIGN KEY ("supplierId") REFERENCES "Supplier"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "InboundShipmentAttachment" ADD CONSTRAINT "InboundShipmentAttachment_inboundShipmentId_fkey" FOREIGN KEY ("inboundShipmentId") REFERENCES "InboundShipment"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -19151,6 +20974,12 @@ ALTER TABLE "InboundDiscrepancy" ADD CONSTRAINT "InboundDiscrepancy_inboundShipm
 
 -- AddForeignKey
 ALTER TABLE "InboundDiscrepancy" ADD CONSTRAINT "InboundDiscrepancy_inboundShipmentItemId_fkey" FOREIGN KEY ("inboundShipmentItemId") REFERENCES "InboundShipmentItem"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "InboundClaimLine" ADD CONSTRAINT "InboundClaimLine_discrepancyId_fkey" FOREIGN KEY ("discrepancyId") REFERENCES "InboundDiscrepancy"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "InboundClaimLine" ADD CONSTRAINT "InboundClaimLine_inboundShipmentItemId_fkey" FOREIGN KEY ("inboundShipmentItemId") REFERENCES "InboundShipmentItem"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "InboundShipmentItem" ADD CONSTRAINT "InboundShipmentItem_inboundShipmentId_fkey" FOREIGN KEY ("inboundShipmentId") REFERENCES "InboundShipment"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -19178,6 +21007,18 @@ ALTER TABLE "Refund" ADD CONSTRAINT "Refund_returnId_fkey" FOREIGN KEY ("returnI
 
 -- AddForeignKey
 ALTER TABLE "RefundAttempt" ADD CONSTRAINT "RefundAttempt_refundId_fkey" FOREIGN KEY ("refundId") REFERENCES "Refund"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "ReturnSwap" ADD CONSTRAINT "ReturnSwap_returnId_fkey" FOREIGN KEY ("returnId") REFERENCES "Return"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "ReturnChannelStep" ADD CONSTRAINT "ReturnChannelStep_returnId_fkey" FOREIGN KEY ("returnId") REFERENCES "Return"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "ReturnClaim" ADD CONSTRAINT "ReturnClaim_returnId_fkey" FOREIGN KEY ("returnId") REFERENCES "Return"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "ReturnNote" ADD CONSTRAINT "ReturnNote_returnId_fkey" FOREIGN KEY ("returnId") REFERENCES "Return"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "ReplenishmentRecommendation" ADD CONSTRAINT "ReplenishmentRecommendation_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -19396,6 +21237,9 @@ ALTER TABLE "ScenarioRun" ADD CONSTRAINT "ScenarioRun_scenarioId_fkey" FOREIGN K
 ALTER TABLE "CatalogOrganizeChange" ADD CONSTRAINT "CatalogOrganizeChange_sessionId_fkey" FOREIGN KEY ("sessionId") REFERENCES "CatalogOrganizeSession"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "AiTextDraft" ADD CONSTRAINT "AiTextDraft_runId_fkey" FOREIGN KEY ("runId") REFERENCES "AiTextRun"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "Category" ADD CONSTRAINT "Category_parentId_fkey" FOREIGN KEY ("parentId") REFERENCES "Category"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -19475,6 +21319,9 @@ ALTER TABLE "SupplierContact" ADD CONSTRAINT "SupplierContact_supplierId_fkey" F
 
 -- AddForeignKey
 ALTER TABLE "SupplierComm" ADD CONSTRAINT "SupplierComm_supplierId_fkey" FOREIGN KEY ("supplierId") REFERENCES "Supplier"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "SupplierComm" ADD CONSTRAINT "SupplierComm_purchaseOrderId_fkey" FOREIGN KEY ("purchaseOrderId") REFERENCES "PurchaseOrder"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "SupplierFollowUp" ADD CONSTRAINT "SupplierFollowUp_supplierId_fkey" FOREIGN KEY ("supplierId") REFERENCES "Supplier"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -19625,6 +21472,9 @@ ALTER TABLE "ShopifyMarketingConsent" ADD CONSTRAINT "ShopifyMarketingConsent_co
 
 -- AddForeignKey
 ALTER TABLE "EtsyReceiptRefusal" ADD CONSTRAINT "EtsyReceiptRefusal_connectionId_fkey" FOREIGN KEY ("connectionId") REFERENCES "ChannelConnection"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "OrderNotTaken" ADD CONSTRAINT "OrderNotTaken_connectionId_fkey" FOREIGN KEY ("connectionId") REFERENCES "ChannelConnection"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "StockPoolTask" ADD CONSTRAINT "StockPoolTask_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE CASCADE ON UPDATE CASCADE;

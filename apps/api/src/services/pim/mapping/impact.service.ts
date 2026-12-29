@@ -12,6 +12,7 @@ import { languageForMarketplace } from '../../products/translation-resolver.serv
 import { mappingToken, MappingConflict } from './revision-token.js'
 import { isPresent } from '../resolve-channel-field.js'
 import { shopifySkuRuleRefusal } from '../../listings/shopify-sku-cell.js'
+import { visitActiveWorkspaces } from '../../../lib/workspace-sweep.js'
 
 const KIND = 'mapping-impact-v1'
 const CHUNK = 100
@@ -471,12 +472,15 @@ export async function activateMappingImpact(jobId: string, userId: string | null
   return { applied: true }
 }
 
+/** The timer of the process calls it (routes/channel-mapping.routes.ts), and a timer has no business: it goes to each active one. */
 export async function recoverMappingImpacts() {
-  const jobs = await prisma.bulkOperation.findMany({ where: { status: 'MAPPING_SCANNING', expiresAt: { lt: new Date() } }, take: 2, select: { id: true } })
-  for (const job of jobs) {
-    const claim = await prisma.bulkOperation.updateMany({ where: { id: job.id, status: 'MAPPING_SCANNING', expiresAt: { lt: new Date() } }, data: { expiresAt: new Date(Date.now() + LEASE) } })
-    if (claim.count) void runMappingImpact(job.id)
-  }
+  await visitActiveWorkspaces(async () => {
+    const jobs = await prisma.bulkOperation.findMany({ where: { status: 'MAPPING_SCANNING', expiresAt: { lt: new Date() } }, take: 2, select: { id: true } })
+    for (const job of jobs) {
+      const claim = await prisma.bulkOperation.updateMany({ where: { id: job.id, status: 'MAPPING_SCANNING', expiresAt: { lt: new Date() } }, data: { expiresAt: new Date(Date.now() + LEASE) } })
+      if (claim.count) void runMappingImpact(job.id).catch(() => {})
+    }
+  })
 }
 
 /** Recent review metadata is always scoped to its operator and destination. */

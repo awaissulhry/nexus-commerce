@@ -257,8 +257,11 @@ export function clearChoiceWords(r: { subject: string; clearable: number; resett
 }
 
 /** "Set every row…" words: the rows the value lands on, the locked rows it leaves, and the button. */
-export function setColumnWords(r: { label: string; rows: number; locked: number }, clearing: boolean) {
+export function setColumnWords(r: { label: string; rows: number; locked: number; kind?: string }, clearing: boolean) {
+  // Only a closed or open list keeps a value outside it; on a price or a length the sentence spoke of a list there is not.
+  const listed = r.kind === 'select' || r.kind === 'boolean'
   return {
+    hint: `Leave it empty to clear every row.${listed ? ' A value outside the list is kept and flagged, as a paste is.' : ''}`,
     title: `Set every row · ${r.label}`,
     lead: `One value for ${r.label} on the ${count(r.rows, 'row')} shown, saved together.${r.locked ? ` ${r.locked} locked ${r.locked === 1 ? 'row keeps its' : 'rows keep their'} value.` : ''}`,
     confirm: `${clearing ? 'Clear' : 'Set'} ${count(r.rows, 'row')}`,

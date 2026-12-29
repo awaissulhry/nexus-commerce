@@ -11,11 +11,13 @@
  * Writes (one per line, its own key per tap, the count the screen saw):
  *   POST …/:id/items/:itemId/release-hold  { from, quantity, expectedQuantity, idempotencyKey, lotNumber?, binCode? }
  *   POST …/:id/items/:itemId/scrap         { from, quantity, expectedQuantity, idempotencyKey, reason, reportToSupplier }
+ *   POST …/qc-claim                        one claim to the supplier for each shipment, with all the chosen pieces
  *   Refusals (409 InboundQcError): COUNT_MOVED (current), NOTHING_TO_TAKE, BUCKET_SHORT, STOCK_GONE; NOT_RECEIVABLE.
  */
 import { withWindow, type SearchInput, type WindowSpec } from '../../_area/window/windowParam'
 import { centsWords } from '../../_lib/money'
 import { INBOUND_ROOT } from '../_lib/inboundRoutes'
+import { HIDDEN_WORD, isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { toEuroCents } from '../_window/problemsModel'
 import type { WindowShipment } from '../_window/windowModel'
 
@@ -121,6 +123,8 @@ export interface QueueItem {
     /** IB-6: sent by the list itself (absent from an older server: then the shipment is read). */
     currencyCode?: string; exchangeRate?: string | null; warehouseCode?: string | null; purchaseOrder?: { id: string; poNumber: string } | null
   }
+  /** How many waiting pieces stand in a claim to the supplier already (absent from an older server: none known). */
+  claimed?: { held: number; failed: number; passed: number; problems: Array<{ id: string; status: string }> }
   /** IB-6: the oldest waiting receipt, the line cost, the newest waiting receipt's lot and bin. */
   heldSince?: string | null
   unitCostCents?: number | null
@@ -154,6 +158,9 @@ export interface QcRow {
   good: number
   held: number
   failed: number
+  /** How many of them stand in a claim to the supplier already: they are never claimed a second time. */
+  claimedHeld: number
+  claimedFailed: number
   /** Line one of the Shipment cell: the reference, "Expected from <PO>", the work order. */
   shipmentTitle: string
   po: string | null
@@ -166,6 +173,7 @@ export interface QcRow {
   /** Since when the units wait (the first held or failed receipt); null not known. */
   heldSince: number | null
   /** The unit cost in € cents; null: no cost on the line or no rate (or not read yet). */
+  /** NaN: kept back by the server (`euro` says "Hidden", also of a sum with it). */
   unitEurCents: number | null
   note: string | null
   photos: string[]
@@ -190,7 +198,9 @@ export function qcRowOf(it: QueueItem, d: QcDetail | null | undefined): QcRow {
   const last = full ? { lotNumber: it.lotNumber ?? null, binCode: it.binCode ?? null } : waitingReceipts[waitingReceipts.length - 1] ?? null
   const order = (full ? it.shipment.purchaseOrder : d?.purchaseOrder) ?? null
   const po = order?.poNumber ?? null
-  const cost = full ? it.unitCostCents ?? null : line?.unitCostCents ?? null
+  const given = full ? it : line
+  const hidden = !!given && isHidden(given.unitCostCents)
+  const cost = given?.unitCostCents ?? null
   const money = full ? { currencyCode: it.shipment.currencyCode ?? 'EUR', exchangeRate: it.shipment.exchangeRate ?? null } : d
   const ref = it.shipment.reference?.trim() || null
   const workOrder = !!d?.workOrder || it.shipment.type === 'MANUFACTURING'
@@ -206,6 +216,8 @@ export function qcRowOf(it: QueueItem, d: QcDetail | null | undefined): QcRow {
     good: Math.max(0, it.quantityReceived - held - failed - Math.max(0, it.quantityScrapped ?? 0)),
     held,
     failed,
+    claimedHeld: Math.min(held, it.claimed?.held ?? 0),
+    claimedFailed: Math.min(failed, it.claimed?.failed ?? 0),
     shipmentTitle: ref ?? (po ? `Expected from ${po}` : `Shipment ${it.shipment.id.slice(-6)}`),
     po,
     poId: order?.id ?? null,
@@ -213,7 +225,7 @@ export function qcRowOf(it: QueueItem, d: QcDetail | null | undefined): QcRow {
     warehouse: (full ? it.shipment.warehouseCode : d?.warehouse?.code) ?? null,
     workOrder,
     heldSince: since.length ? Math.min(...since) : null,
-    unitEurCents: cost != null && money ? toEuroCents(cost, money) : null,
+    unitEurCents: hidden ? NaN : cost != null && money ? toEuroCents(cost, money) : null,
     note: noteOf(it.qcNotes),
     photos: it.photoUrls ?? [],
     lot: last?.lotNumber ?? null,
@@ -223,6 +235,16 @@ export function qcRowOf(it: QueueItem, d: QcDetail | null | undefined): QcRow {
 
 export const bucketOf = (tab: QcTab): QcBucket => (tab === 'failed' ? 'FAILED' : 'HELD')
 export const unitsIn = (r: Pick<QcRow, 'held' | 'failed'>, b: QcBucket) => (b === 'HELD' ? r.held : r.failed)
+
+export const claimedIn = (r: Pick<QcRow, 'claimedHeld' | 'claimedFailed'>, b: QcBucket) => (b === 'HELD' ? r.claimedHeld : r.claimedFailed)
+/** The pieces of a bucket that nobody asked the supplier for yet. */
+export const unclaimedIn = (r: QcRow, b: QcBucket) => Math.max(0, unitsIn(r, b) - claimedIn(r, b))
+/** "3 claimed": beside the split of a row; null: none. */
+export const claimedWords = (r: QcRow, b: QcBucket): string | null => (claimedIn(r, b) > 0 ? `${claimedIn(r, b)} claimed` : null)
+/** Passing `take` pieces: the unclaimed ones go first. How many of them are pieces the supplier was asked for? */
+export const claimedAmongPassed = (r: QcRow, b: QcBucket, take: number) => Math.max(0, take - unclaimedIn(r, b))
+/** Scrapping `take` pieces: the claimed ones go first, and are not asked for again. */
+export const claimedAmongScrapped = (r: QcRow, b: QcBucket, take: number) => Math.min(take, claimedIn(r, b))
 
 /** The rows of a waiting tab: lines with units in its bucket, the oldest first; one shipment when the address says so. */
 export function tabRows(rows: readonly QcRow[], p: Pick<QcParams, 'tab' | 'shipment'>): QcRow[] {
@@ -248,7 +270,7 @@ export function atStakeOf(r: QcRow, b: QcBucket): number | null {
   return r.unitEurCents == null ? null : r.unitEurCents * unitsIn(r, b)
 }
 
-export const euro = (cents: number | null) => (cents == null ? 'not priced' : centsWords(cents, 'EUR'))
+export const euro = (cents: number | null) => (cents == null ? 'not priced' : Number.isNaN(cents) ? HIDDEN_WORD : centsWords(cents, 'EUR'))
 
 // ── The two bars ──
 
@@ -276,7 +298,7 @@ export function supplierParts(rows: readonly QcRow[], b: QcBucket): BarPart[] {
   const by = new Map<string, number>()
   for (const r of rows) {
     const c = atStakeOf(r, b)
-    if (c == null || c <= 0) continue
+    if (c == null || !(c > 0)) continue
     const k = r.supplier ?? 'No supplier'
     by.set(k, (by.get(k) ?? 0) + c)
   }
@@ -303,8 +325,8 @@ export function waitTotals(rows: readonly QcRow[], b: QcBucket, now: number): Wa
 
 /** "13 units held · €542.80 at stake · 5 over 7 d". */
 export function waitSummary(t: WaitTotals, b: QcBucket): string {
-  const money = `${centsWords(t.atStakeCents, 'EUR')}${t.unpriced ? ` + ${plural(t.unpriced, 'line')} not priced` : ''}`
-  return `${plural(t.units, 'unit')} ${b === 'HELD' ? 'held' : 'failed'} · ${money} at stake${t.over7 ? ` · ${t.over7} over 7 d` : ''}`
+  const money = Number.isNaN(t.atStakeCents) ? 'value hidden' : `${centsWords(t.atStakeCents, 'EUR')}${t.unpriced ? ` + ${plural(t.unpriced, 'line')} not priced` : ''} at stake`
+  return `${plural(t.units, 'unit')} ${b === 'HELD' ? 'held' : 'failed'} · ${money}${t.over7 ? ` · ${t.over7} over 7 d` : ''}`
 }
 
 // ── Pass and Scrap ──
@@ -334,6 +356,13 @@ export function planCents(plan: readonly PlanLine[]): { cents: number; unpriced:
     else cents += l.row.unitEurCents * l.take
   }
   return { cents, unpriced }
+}
+
+/** A scrap asks the supplier only for pieces that stand in no claim yet: how many those are, and what they cost us. */
+export function scrapClaim(plan: readonly PlanLine[], b: QcBucket): { claimed: number; fresh: number; cents: number; unpriced: number } {
+  const fresh = plan.map((l) => ({ ...l, take: l.take - claimedAmongScrapped(l.row, b, l.take) }))
+  const units = planUnits(fresh)
+  return { claimed: planUnits(plan) - units, fresh: units, ...planCents(fresh) }
 }
 
 /** One key per tap and line: the same plan sent again (Try again) keeps its keys; a changed line gets a new one. */
@@ -382,7 +411,7 @@ export function lineAnswerWords(sku: string, status: number | null, body: { code
   const code = typeof body?.code === 'string' ? body.code : null
   const error = typeof body?.error === 'string' && body.error.trim() ? body.error.trim() : null
   if (code === 'COUNT_MOVED') return `${sku}: someone changed this line meanwhile (now ${Number(body?.current) || 0}). Nothing moved on it. Load the new numbers and look again.`
-  if (status === 403) return `${sku}: you need the "Manage inbound" right (inbound.manage) to decide units.`
+  if (status === 403) return `${sku}: you need the "Manage inbound" right to decide units.`
   if (error) return error.startsWith(sku) ? error : `${sku}: ${error}`
   return `${sku}: Nexus answered ${status}. Nothing moved on it.`
 }
@@ -490,8 +519,9 @@ export const QC_CSV_COLUMNS = [
   { header: 'Received', value: (r: QcRow) => r.received },
   { header: 'Held', value: (r: QcRow) => r.held },
   { header: 'Failed', value: (r: QcRow) => r.failed },
+  { header: 'In a claim', value: (r: QcRow) => r.claimedHeld + r.claimedFailed },
   { header: 'Held since', value: (r: QcRow) => (r.heldSince ? new Date(r.heldSince).toISOString() : '') },
-  { header: 'Unit cost EUR', value: (r: QcRow) => (r.unitEurCents == null ? '' : (r.unitEurCents / 100).toFixed(2)) },
+  { header: 'Unit cost EUR', value: (r: QcRow) => (r.unitEurCents == null ? '' : Number.isNaN(r.unitEurCents) ? HIDDEN_WORD : (r.unitEurCents / 100).toFixed(2)) },
   { header: 'QC note', value: (r: QcRow) => r.note ?? '' },
   { header: 'Photos', value: (r: QcRow) => r.photos.length },
 ]

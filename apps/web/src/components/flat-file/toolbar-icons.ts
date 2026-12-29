@@ -1,7 +1,7 @@
 import {
   Undo2, Redo2, Copy, ArrowRightLeft, ShieldAlert,
   ClipboardList, ImageIcon, ArrowDownUp, Replace,
-  Paintbrush2, Wand2, BrainCircuit, Columns,
+  Paintbrush2, BrainCircuit, Columns,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -13,7 +13,6 @@ export type ToolbarToolId =
   | 'sort'
   | 'find-replace'
   | 'conditional-format'
-  | 'ai-bulk'
   | 'ai-assistant'
   | 'columns'
 
@@ -44,7 +43,6 @@ export const TOOLBAR_TOOLS: ToolbarToolDef[] = [
   { id: 'find-replace',       icon: Replace,            label: 'Find & replace',   shortcut: '⌘F',   description: 'Search and replace values across all cells',    group: 'search' },
   { id: 'conditional-format', icon: Paintbrush2,        label: 'Highlight rules',                    description: 'Color cells by value conditions',                group: 'search' },
   // AI
-  { id: 'ai-bulk',            icon: Wand2,              label: 'AI bulk edit',                       description: 'Apply AI instructions to selected rows',         group: 'ai', iconColor: 'text-amber-500' },
   { id: 'ai-assistant',       icon: BrainCircuit,       label: 'AI assistant',                       description: 'Open AI content assistant panel',                group: 'ai', iconColor: 'text-violet-500' },
   // Columns
   { id: 'columns',            icon: Columns,            label: 'Columns',          shortcut: '⌘G',   description: 'Show, hide and reorder column groups',           group: 'columns' },

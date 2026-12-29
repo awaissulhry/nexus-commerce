@@ -11,7 +11,9 @@ import {
   type FbaUnitSizeFact, type FbaUnitWeightFact,
 } from '@nexus/shared/fba-send'
 
+import { crossLinkHref } from '@/app/fulfillment/_area/links'
 import { errorSentence, parseSide } from '@/app/products/[id]/edit/_studio/matrix/fba/sendToFba'
+import { keptTab } from '@/lib/workspaces/kept'
 
 export const WEIGHT_COPY = {
   title: 'Unit weight',
@@ -154,14 +156,12 @@ export function saveWords(fields: readonly WeightField[], typed: TypedFacts): st
 /* What was typed waits here for its draft: closing the window, or a reload, loses nothing. */
 const KEPT = 'fba-send-weight:'
 export function keepTyped(planId: string, typed: TypedFacts): void {
-  try {
-    if (Object.keys(typed).length) sessionStorage.setItem(`${KEPT}${planId}`, JSON.stringify(typed))
-    else sessionStorage.removeItem(`${KEPT}${planId}`)
-  } catch { /* no storage: the window itself still holds it */ }
+  if (Object.keys(typed).length) keptTab.set(`${KEPT}${planId}`, JSON.stringify(typed))
+  else keptTab.drop(`${KEPT}${planId}`)
 }
 export function keptTyped(planId: string): TypedFacts {
   try {
-    const kept: unknown = JSON.parse(sessionStorage.getItem(`${KEPT}${planId}`) ?? '{}')
+    const kept: unknown = JSON.parse(keptTab.get(`${KEPT}${planId}`) ?? '{}')
     return kept && typeof kept === 'object' && !Array.isArray(kept) ? (kept as TypedFacts) : {}
   } catch { return {} }
 }
@@ -197,7 +197,7 @@ export async function saveWeights(values: ReadonlyMap<string, UnitFact>, baseUrl
 export function addressLinks(missing: readonly FbaAddressField[]): Array<{ href: string; label: string }> {
   const company = missing.filter((f) => COMPANY_ADDRESS_FIELDS.includes(f)).length
   return [
-    ...(missing.length > company ? [{ href: '/fulfillment/stock/locations', label: 'Open Locations' }] : []),
+    ...(missing.length > company ? [{ href: crossLinkHref('stockLocations'), label: 'Open Locations' }] : []),
     ...(company > 0 ? [{ href: '/settings/company', label: 'Open Settings › Company' }] : []),
   ]
 }

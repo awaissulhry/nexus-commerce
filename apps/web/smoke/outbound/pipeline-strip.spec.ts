@@ -78,7 +78,7 @@ test.describe.serial('Pipeline strip + filter chips @outbound', () => {
     await expect(strip(page).getByRole('link', { name: 'Queue: not read' })).toBeVisible()
     await page.screenshot({ path: join(SHOTS, 'strip-failed-1440-light.png'), clip: { x: 0, y: 56, width: 1440, height: 200 } })
     fail = false
-    await strip(page).getByRole('button', { name: 'Retry' }).click()
+    await strip(page).getByRole('button', { name: 'Try again' }).click()
     await expect(strip(page)).not.toContainText('Counts not read')
   })
 

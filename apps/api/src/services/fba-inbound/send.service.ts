@@ -308,9 +308,9 @@ async function sendDraftFacts(query: FbaSendDraftQuery): Promise<FbaSendDraft> {
   }
   const { draft } = await draftFacts(query)
   const market = draft.markets.find((m) => m.code === draft.market)
-  const draftId = draft.from && market ? await openDraftOf(prisma, draft.from.id, market.marketplaceId) : null
-  if (!draftId) return draft
   const ids = draft.skus.map((sku) => sku.productId)
+  const draftId = draft.from && market ? await openDraftOf(prisma, draft.from.id, market.marketplaceId, ids) : null
+  if (!draftId) return draft
   const lines = await prisma.fbaInboundPlanLine.findMany({
     where: { planRowId: draftId, productId: { in: ids } },
     select: DRAFT_LINE_SELECT,

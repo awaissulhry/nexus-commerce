@@ -55,8 +55,8 @@ export interface FbaRestoreSummary {
 /**
  * Re-assert FBA fulfillment channel for Amazon listings backed by FBA stock.
  *
- * @param options.skus        Restrict to these SKUs (all FBA SKUs if omitted)
- * @param options.marketplaces Restrict to these marketplace codes (all if omitted)
+ * @param options.skus        Restrict to these SKUs (all FBA SKUs if omitted; an empty list is none, never all)
+ * @param options.marketplaces Restrict to these marketplace codes (all if omitted; an empty list is none)
  * @param options.dryRun      true = simulate only (default); false = actually PATCHes Amazon
  * @param options.limit       Cap total listings processed (useful for canary runs)
  */
@@ -75,8 +75,8 @@ export async function restoreFbaListings(options?: {
     where: {
       channel: 'AMAZON',
       // S3 — a SKU names a listing by its product SKU (as before) or by the listing's own seller SKU.
-      ...(skus?.length ? { OR: [{ product: { sku: { in: skus } } }, { liveChannelSku: { in: skus } }, { channelSku: { in: skus } }] } : {}),
-      ...(marketplaces?.length ? { marketplace: { in: marketplaces } } : {}),
+      ...(skus ? { OR: [{ product: { sku: { in: skus } } }, { liveChannelSku: { in: skus } }, { channelSku: { in: skus } }] } : {}),
+      ...(marketplaces ? { marketplace: { in: marketplaces } } : {}),
     },
     include: {
       product: { select: { id: true, sku: true, productType: true } },
@@ -98,7 +98,7 @@ export async function restoreFbaListings(options?: {
     const held = listingSendSku({ ...cl, channel: 'AMAZON' }, cl.product.sku, cl.product.sku)
     const sku = held.sku ?? cl.product.sku
     // A caller that names SKUs (a drift or flip report) restores those seller SKUs only, never another one of the product.
-    if (skus?.length && !skus.includes(sku)) continue
+    if (skus && !skus.includes(sku)) continue
 
     // Only restore listings backed by live FBA stock — the at-risk set.
     const agg = await prisma.stockLevel

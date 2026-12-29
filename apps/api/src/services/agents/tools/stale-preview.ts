@@ -3,7 +3,10 @@
  * showed. A change tool's `execute` re-runs its own dry run and compares the fields that make the decision with the
  * preview the person approved (`ctx.approvedPreview`, C1); any difference refuses the run with what moved, and nothing
  * changes. The approval gate's own check (MATERIAL_PREVIEW_FIELDS) reads the same fields.
+ * An order that a person must look at first for a NEW reason (`askFirst`) refuses the run of every tool here; a reason that is gone does not.
  */
+
+import { askedOrders, askedWords } from '../person-locks.js'
 
 /** One text per value whatever the order of its keys (a stored preview comes back from jsonb with its keys re-ordered). */
 function canonical(value: unknown): string | undefined {
@@ -29,7 +32,9 @@ export function movedSince(approved: unknown, fresh: unknown, fields: readonly s
 export function staleRefusal(approved: unknown, fresh: unknown, fields: readonly string[], what: string): string | null {
   if (approved === undefined || approved === null) return null
   const moved = movedSince(approved, fresh, fields)
-  return moved.length
-    ? `Not changed: ${what} changed since you approved it (${moved.join(', ')}). Ask again to see it as it is now.`
-    : null
+  if (moved.length) return `Not changed: ${what} changed since you approved it (${moved.join(', ')}). Ask again to see it as it is now.`
+  // A person must look at an order for a reason that was not there, or was another one, when the request was approved.
+  const read = askedOrders(approved)
+  const asks = askedOrders(fresh).filter((now) => !read.some((then) => then.orderId === now.orderId && then.why === now.why))
+  return asks.length ? `Not changed: since you approved it, a person must look first: ${askedWords(asks)}. Ask again to see it as it is now.` : null
 }

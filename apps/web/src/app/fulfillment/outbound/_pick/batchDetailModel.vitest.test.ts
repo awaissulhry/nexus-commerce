@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
-  BATCH_EDIT_PERMISSION, BATCH_NAV_LABELS, BUY_LABELS_LATER, NOTHING_TO_MARK, STALE_TITLE, UNSURE_WRITE_WORDS, batchHead, batchWriteHeld,
+  buyLabelsWords, labelsToBuy,
+  BATCH_EDIT_PERMISSION, BATCH_NAV_LABELS, NOTHING_TO_MARK, STALE_TITLE, UNSURE_WRITE_WORDS, batchHead, batchWriteHeld,
   cancelWords, cancelledWords, doneWords, isLiveBatch, keepShapes, markBatchLabel, orderCardWords, parseBatchParam,
-  pickedResult, pileApartWords, pileLines, pileTickWords, shapeCountWords, shapeGroups, shapeSubtitle, shapeView, skipWords, staleWords,
+  batchAsks, pickedResult, pileApartWords, pileLines, pileTickWords, shapeAsks, shapeCountWords, shapeGroups, shapeSubtitle, shapeView, skipWords, staleWords,
   viewOfMode, withBatch, writeOutcome,
   type BatchDetailAnswer,
 } from './batchDetailModel'
@@ -149,6 +150,13 @@ describe('Mark batch picked: the answer (O-14e)', () => {
     expect(skipWords({ status: 'PICKED', reason: 'STATUS' })).toBe('already picked: only a shipment not picked yet is marked.')
     expect(skipWords({ status: 'PACKED', reason: 'STATUS' })).toBe('already packed: only a shipment not picked yet is marked.')
     expect(skipWords({ status: 'READY_TO_PICK', reason: 'BINNED' })).toBe('in Trash: restore it first.')
+    expect(skipWords({ status: 'DRAFT', reason: 'ASK_FIRST', why: 'The buyer wants size 43, not 42' })).toBe('it waits for you first: The buyer wants size 43, not 42. It is back on To pick.')
+  })
+
+  it('asks first about an order that a person must look at, never about one that it does not move', () => {
+    const why = 'The buyer wants size 43, not 42', at = (i: number, over: object) => ({ ...answer.orders[0], shipmentId: `a${i}`, orderRef: `#${i}`, status: 'DRAFT', held: false, askFirst: undefined, ...over })
+    expect(batchAsks([at(1, {}), at(2, { askFirst: why }), at(3, { askFirst: why, held: true }), at(4, { askFirst: why, status: 'PICKED' })])).toEqual({ rows: [{ id: 'a2', ref: '#2', why }], rest: 1 })
+    expect(batchAsks([at(1, {})])).toEqual({ rows: [], rest: 1 })
   })
 })
 
@@ -206,6 +214,14 @@ describe('Batches by order shape (O13b)', () => {
     expect(shapeSubtitle({ id: 'wh', label: 'IT-MAIN' }, false)).toBe('The free shipments on To pick (IT-MAIN), split by how many lines they have.')
   })
 
+  it('🔴 a shipment that a person must look at first is in no group, and the dialog names it', () => {
+    const w = toPick.warehouses[0]!
+    const asks = { ...toPick, warehouses: [{ ...w, shipments: w.shipments.map((s) => (s.shipmentId === 'a' ? { ...s, askFirst: 'The buyer wants size 43, not 42' } : s)) }] }
+    expect(shapeGroups(asks, 'wh').single.map((s) => s.shipmentId)).toEqual(['d'])
+    expect(shapeAsks(asks, 'wh')).toEqual([{ id: 'a', ref: '402-1', why: 'The buyer wants size 43, not 42' }])
+    expect(shapeAsks(toPick, 'wh')).toEqual([])
+  })
+
   it('the groups are frozen: a read never adds a shipment, and drops one that left (or joined a batch)', () => {
     const frozen = shapeGroups(toPick, 'wh')
     const added = { ...toPick, warehouses: [{ ...toPick.warehouses[0]!, shipments: [...toPick.warehouses[0]!.shipments, ship('e', 'NEW', [['X', 1, null]])] }] }
@@ -222,7 +238,6 @@ describe('Batches by order shape (O13b)', () => {
     expect(shapeView({ single: [], multi: g.multi }, { single: true, multi: false }, { canCreate: true, busy: false }).createHeld).toBe('Tick at least one group')
     expect(shapeView(g, { single: true, multi: true }, { canCreate: false, busy: false }).createHeld).toBe('You need the Adjust inventory permission to create a pick batch.')
     expect(shapeView(g, { single: true, multi: true }, { canCreate: true, busy: true }).createHeld).toBe('Creating…')
-    expect(BUY_LABELS_LATER).toMatch(/^Coming later: /)
   })
 })
 
@@ -520,5 +535,17 @@ describe('Print: the batch\'s own sheet', () => {
     expect(sheet.held).toEqual(['402-1 · 1 unit — Hold note: address check'])
     expect(sheet.orders!.map((o) => [o.ref, o.hold, o.lines.length])).toEqual([['402-1', 'On hold — Hold note: address check', 1], ['#4471', null, 2]])
     expect(sheet.orders![1]!.sub).toBe('Shopify · Giulia Ferri · 3 units')
+  })
+})
+
+describe('buy the labels of a picked batch', () => {
+  it('counts its picked and packed parcels, not one on hold, one with a label, or one of our own courier; none while the batch is open', () => {
+    const orders = [
+      ship('a', '1', [['A', 1, null]], { status: 'PICKED' }), ship('b', '2', [['A', 1, null]], { status: 'PACKED' }), ship('c', '3', [['A', 1, null]], { status: 'LABEL_PRINTED' }),
+      ship('d', '4', [['A', 1, null]], { status: 'PICKED', carrierCode: 'MANUAL' }), { ...ship('e', '5', [['A', 1, null]], { status: 'PICKED' }), held: true },
+    ]
+    expect(labelsToBuy({ batch: { ...batch, status: 'PICKED' }, orders })).toBe(2)
+    expect(labelsToBuy({ batch, orders })).toBe(0)
+    expect(buyLabelsWords(2)).toBe('Buy 2 labels…')
   })
 })

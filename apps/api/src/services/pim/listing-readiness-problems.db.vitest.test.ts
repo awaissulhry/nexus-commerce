@@ -19,6 +19,7 @@ import { createHash } from 'node:crypto'
 import prisma from '../../db.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 import { readinessFamilies, readinessFamiliesIfChanged, readinessFamilyMembers } from './listing-readiness-families.service.js'
+import { READINESS_RULES_VERSION } from './readiness-model.js'
 import { readinessProblems, readinessProblemsIfChanged } from './listing-readiness-problems.service.js'
 
 const scoped = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, work)
@@ -158,5 +159,39 @@ describe('the Problems view', () => {
     const one = await scoped(() => readinessFamiliesIfChanged({ problem: R(AMAZON_DE, 'size_chart') }, null, () => false, { live: true }))
     const other = await scoped(() => readinessFamiliesIfChanged({ problem: R(AMAZON_DE, 'bullet_point') }, null, () => false, { live: true }))
     expect(one.etag).not.toBe(other.etag)
+  })
+})
+
+describe('rows of today\'s rules (2026-12-24): nothing listed is no verdict, and a warning beside a block stays a warning', () => {
+  const REQUIRED = { reason: 'Required and empty', requiredEmpty: true }
+  it('"Ready, not listed" still names a place where nothing is listed and nothing stands in the way — and no other', async () => {
+    const before = await scoped(() => readinessProblems({}, null, { live: true }))
+    const count = (page: typeof before) => page.rows.find(r => r.id === N(AMAZON_DE))?.listings ?? 0
+    const today = (id: string, missing: unknown[], standing: string) => ({ ...index(id, AMAZON_DE, 'absent', missing), standing, pct: 100, rulesVersion: READINESS_RULES_VERSION })
+    await scoped(async () => {
+      for (const id of ['pr-n1', 'pr-n2', 'pr-n3', 'pr-n4']) await prisma.product.create({ data: { id, sku: id.toUpperCase(), name: id, basePrice: 10, status: 'DRAFT' } })
+      await prisma.readinessIndex.createMany({ data: [
+        today('pr-n1', [], 'notListed'),
+        // A field another row of the family fills is noted, not a problem.
+        today('pr-n2', [{ field: 'size', label: 'Size', ...REQUIRED }], 'notListed'),
+        today('pr-n3', [{ field: 'brand', label: 'Brand', reason: 'Brand is required by Amazon · DE', requiredEmpty: true, blocks: true }], 'notListed'),
+        today('pr-n4', [], 'leftOut'),
+      ] as never })
+    })
+    const after = await scoped(() => readinessProblems({}, null, { live: true }))
+    expect(count(after) - count(before)).toBe(2)
+    // What is left to fill where nothing is listed is no problem of the business.
+    expect(after.rows.filter(r => r.source === 'readiness').map(r => r.id)).toEqual(before.rows.filter(r => r.source === 'readiness').map(r => r.id))
+    await scoped(() => prisma.product.deleteMany({ where: { id: { in: ['pr-n1', 'pr-n2', 'pr-n3', 'pr-n4'] } } }))
+  })
+  it('a field is Blocked when an entry of it blocks, not because another field of its row does', async () => {
+    await scoped(async () => {
+      await prisma.product.create({ data: { id: 'pr-m1', sku: 'PR-M1', name: 'pr-m1', basePrice: 10, status: 'DRAFT' } })
+      await prisma.readinessIndex.createMany({ data: [{ ...index('pr-m1', EBAY_IT, 'blocked', [{ field: 'brand', label: 'Brand', reason: 'Brand is required by eBay · IT', blocks: true }, { field: 'season', label: 'Season', reason: 'Not on the list' }]),
+        standing: 'listed', rulesVersion: READINESS_RULES_VERSION }] as never })
+    })
+    const page = await scoped(() => readinessProblems({}, null, { live: true }))
+    expect(page.rows.filter(r => r.source === 'readiness' && r.destination.label === 'eBay IT').map(r => [r.field, r.state])).toEqual([['brand', 'blocked'], ['season', 'warn']])
+    await scoped(() => prisma.product.deleteMany({ where: { id: 'pr-m1' } }))
   })
 })

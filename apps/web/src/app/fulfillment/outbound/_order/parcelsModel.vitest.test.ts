@@ -2,6 +2,7 @@
  * Outbound v2 ov2/order-parcels — the Parcels tab's rules (board O08): order of the cards, the chosen rate, the card's
  * words for each state, the confirms, and the "not sure" answers that never say "failed".
  */
+import { extrasNote, packNote } from './parcelsModel'
 import { describe, expect, it } from 'vitest'
 import {
   boughtWords, chosenRateIndex, labelBody, labelIntent, parcelStamp, parcelEvents, parcelList, parcelView, peopleWords, pickedIndex, rateCards, rateKey, serviceBody, sizeWords, splitWords,
@@ -145,7 +146,7 @@ describe('small words', () => {
   it('weight, size, upload', () => {
     expect(weightWords({ weightGrams: 900 })).toBe('0.9 kg')
     expect(weightWords({ weightGrams: 2000 })).toBe('2.0 kg')
-    expect(weightWords({ weightGrams: null })).toBe('Not weighed (rates use 1.5 kg)')
+    expect(weightWords({ weightGrams: null })).toBe('Not weighed yet')
     expect(sizeWords({ lengthCm: '35', widthCm: 25, heightCm: 8 })).toBe('35 × 25 × 8 cm')
     expect(sizeWords({ lengthCm: null, widthCm: 25, heightCm: 8 })).toBe('Size not set')
     expect(uploadWords(parcel({ status: 'SHIPPED' }), 'eBay').word).toBe('Upload pending')
@@ -297,5 +298,24 @@ describe('labelIntent: one purchase name for the Parcels tab and the ship queue 
     const p = { id: 's1', status: 'DRAFT', version: 3, labelPrintedAt: null, carrierShipmentId: null }
     expect(labelIntent({ ...p, version: 4 }, rate, labelBody(rate))).not.toBe(labelIntent(p, rate, labelBody(rate)))
     expect(labelIntent(p, rate, { priceCents: 700, currencyCode: 'EUR' })).toBe('print-label:s1:v3:SENDCLOUD:BRT:BRT Express:700:EUR')
+  })
+})
+
+describe('what a shipping rule also asks for', () => {
+  const x = { signature: true, insuredCents: 45_000, pack: 'Big box', note: 'Fragile', rule: 'Helmets' }
+  it('at the prices: signature and insurance, and that only Amazon labels get them', () => {
+    expect(extrasNote(x)).toBe('The rule “Helmets” asks for a signature and insurance up to €450. The Amazon Buy Shipping prices include it. A Sendcloud label does not get it.')
+    expect([extrasNote(null), extrasNote({ pack: 'Big box' })]).toEqual([null, null])
+  })
+  it('at the pack station: the box and the words', () => {
+    expect(packNote(x)).toBe('Pack it in “Big box” and put “Fragile” on it. The rule “Helmets” says so.')
+    expect(packNote({ note: 'Fragile', rule: 'R' })).toBe('Put “Fragile” on it. The rule “R” says so.')
+    expect(packNote({ signature: true, rule: 'R' })).toBeNull()
+  })
+  it('a rate says what Amazon protects, and the service of a rule is found by its name', () => {
+    const rate = { source: 'AMAZON_BUY_SHIPPING', carrier: 'UPS', serviceName: 'UPS Standard', serviceCode: 'u1', priceEur: 6, protection: { protected: true, lateRisk: true } }
+    expect(rateCards([rate], 0, { index: 0, named: false })[0].badges.map((b) => b.word)).toEqual(['Cheapest', 'Protected', 'Late delivery risk'])
+    const rates = [{ source: 'SENDCLOUD', carrier: 'poste', serviceName: 'Cheap', serviceCode: '12', priceEur: 4 }, { source: 'SENDCLOUD', carrier: 'gls', serviceName: 'GLS Express', serviceCode: '11', priceEur: 9 }]
+    expect(chosenRateIndex({ carrierCode: 'SENDCLOUD', serviceCode: 'GLS Express', serviceName: null }, rates)).toEqual({ index: 1, named: true })
   })
 })

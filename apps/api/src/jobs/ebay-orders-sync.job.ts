@@ -29,7 +29,7 @@ import prisma from '../db.js'
 import { ebayOrdersService } from '../services/ebay-orders.service.js'
 import { logger } from '../utils/logger.js'
 import { recordCronRun } from '../utils/cron-observability.js'
-import { listActiveConnections } from '../services/connection-resolver.service.js'
+import { isOwnConnection, listActiveConnections } from '../services/connection-resolver.service.js'
 import { retryBlockedEbayLines } from '../services/ebay-order-writer.js'
 
 let scheduledTask: ReturnType<typeof cron.schedule> | null = null
@@ -42,7 +42,8 @@ async function runOrdersPoll(): Promise<void> {
     // ordered primary-first. (The `as any` cast that used to be here hid the same
     // class of typo that left two eBay paths throwing since May — see
     // docs/2026-08-19-map-multi-account-profiles.md §7.3.)
-    connections = (await listActiveConnections('EBAY')).map((c) => ({
+    // Every account of its OWN: the orders of an account that another business lends to this one come in there.
+    connections = (await listActiveConnections('EBAY')).filter(isOwnConnection).map((c) => ({
       id: c.id,
       displayName: c.displayName,
     }))

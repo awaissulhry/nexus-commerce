@@ -53,7 +53,6 @@ describe('the Matrix says where a SKU takes its stock from', () => {
     links = await import('../stock-pool/pool-links.service.js')
     matrix = await import('./matrix.service.js')
     writes = await import('./matrix-write.service.js')
-    await sql(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_available_invariant" CHECK ("available" = "quantity" - "reserved")`)
     const owner = randomUUID()
     await sql(`INSERT INTO "Role" (id, key, name, "isSystem", "updatedAt") VALUES ($1,'OWNER','Owner',true,now())`, [owner])
     for (const [key, uid] of Object.entries(user)) await sql(`INSERT INTO "UserProfile" (id, email, status, "updatedAt") VALUES ($1,$2,'active',now())`, [uid, `${key}@example.test`])

@@ -3,7 +3,7 @@ import { buildAmazonContentAttributes, type AmazonContentInput } from './pim/ama
 import { amazonContentRefusal, isAmazonContentPatchSet } from './amazon/validate-before-send.js'
 import { noDestinationSentence, resolveDestinations, type Destination } from './outbound-destination.js';
 import { syncShopifyLinkedListing, type LinkedListingWork } from './shopify/listing-write.service.js';
-import { createOutboundRow, quantityRowTarget, unnamedQuantitySentence, unnamedRowKind } from './outbound-rows.js'
+import { carriedQuantity, createOutboundRow, NO_QUANTITY_CODE, noQuantitySentence, quantityRowTarget, unnamedQuantitySentence, unnamedRowKind } from './outbound-rows.js'
 import { ebaySend } from './gateway/ebay.js';
 import { isFbaCoordinate as isFbaListing } from "../lib/amazon-fulfillment.js";
 import { assertPushAllowed, type PushLockListing } from '@nexus/shared/push-lock'
@@ -48,6 +48,9 @@ import { loadChannelPolicies, policyFor } from "./sync-control-policy.service.js
 import { publishOrderEvent } from "./order-events.service.js";
 import { productEventService } from "./product-event.service.js";
 import { recordListingSyncOutcome } from "./listing-sync-outcome.js";
+import { newerPriceThan, PRICE_REPLACED_CODE, priceToSend } from './pim/newest-price.js'
+import { TEXT_REPLACED_CODE, textToSend } from './pim/newest-text.js'
+import { PERSON_STOCK_SOURCES } from "./stock-push-sources.js";
 import {
   buildReviseInventoryStatusXml,
   callTradingApi,
@@ -635,6 +638,8 @@ interface SyncResult {
   dryRun?: boolean;
   /** CX (review 2026-09-26) — report-only work to start AFTER the row is written (`startAfterAnswer`). */
   afterAnswer?: () => Promise<unknown>;
+  /** What really went, when it is not what the row held at its claim: an older price row with the newer price, a text row without its old texts. */
+  sentPayload?: Record<string, unknown>;
 }
 
 interface ProcessingStats {
@@ -982,7 +987,19 @@ export class OutboundSyncService {
     return destination;
   }
 
-  private async dispatchSync(item: any): Promise<SyncResult> {
+  private async dispatchSync(row: any): Promise<SyncResult> {
+    // The newest price and the newest text only (24 December 2026). Every lane passes here: the job of one row, the drain, the
+    // retry after a failure or a sign-in, a row the janitor put back.
+    const isPrice = row.syncType === 'PRICE_UPDATE';
+    const now = isPrice ? await priceToSend(row) : await textToSend(row);
+    if ('replaced' in now) {
+      return { success: true, queueId: row.id, channel: row.targetChannel, status: "SKIPPED", message: now.replaced, errorCode: isPrice ? PRICE_REPLACED_CODE : TEXT_REPLACED_CODE };
+    }
+    const result = await this.dispatchRow(now.row);
+    return now.row === row ? result : { ...result, sentPayload: now.row.payload };
+  }
+
+  private async dispatchRow(item: any): Promise<SyncResult> {
     // Presence W1.2 / D10 / SHOP-P4: the legacy dispatcher has no lifecycle
     // implementation. Refuse before content preparation or any update path.
     if (item.syncType === 'UNPUBLISH_LISTING' || item.syncType === 'DELETE_LISTING') {
@@ -1857,6 +1874,16 @@ export class OutboundSyncService {
         return { success: false, queueId, channel: "EBAY", status: "SKIPPED", message: "Channel-market pushes PAUSED (Sync Control policy)", error: "sync-paused-policy" };
       }
     } catch { /* fail-open */ }
+    // A stock row with no number (none at all, or `null`): the listing's committed number, else refused. `null` used to
+    // pass `!== undefined` below and reach eBay as the quantity.
+    if (carriedQuantity(payload.quantity) === undefined && (payload.quantity !== undefined || queueItem.syncType === "QUANTITY_UPDATE")) {
+      const held = process.env.NEXUS_SYNC_ORDERING_V2 !== "0" ? carriedQuantity(cl?.quantity) : undefined;
+      if (held !== undefined) payload.quantity = held;
+      else if (queueItem.syncType === "QUANTITY_UPDATE") {
+        const error = noQuantitySentence("eBay", sku);
+        return { success: false, queueId, channel: "EBAY", status: "FAILED", message: error, error, errorCode: NO_QUANTITY_CODE, retryable: false };
+      } else delete payload.quantity;
+    }
     if (payload.quantity !== undefined && product?.id) {
       // P1 — base the eBay push on the CURRENT listing quantity, then apply the
       // routed cap below. Kill-switch: NEXUS_SYNC_ORDERING_V2=0.
@@ -2464,7 +2491,9 @@ export class OutboundSyncService {
         if (hold.kind === "unread") {
           return refuse(`The shared stock of ${sku} on eBay item ${itemId} could not be read (${hold.error}), so nothing was sent.`, "EBAY_TRANSIENT", true);
         }
-        if (hold.kind === "held") {
+        // "Push now" on the Stock page and "Send again": the shared stock's own number, asked for by a person, goes from this
+        // row. A SKU left out of the shared stock stays held for them too.
+        if (hold.kind === "held" && !(hold.code === "EBAY_SHARED_LISTING_OWNS_SKU" && PERSON_STOCK_SOURCES.has(payload.source))) {
           if (price === undefined) return skip(`${hold.sentence} Nothing was sent from this row.${contentNote}`, hold.code);
           quantity = undefined;
           quantityNote = ` ${hold.sentence}`;
@@ -2708,17 +2737,16 @@ export class OutboundSyncService {
     // RT.2 — batched payloads carry ALL changed SKUs for the item in
     // `updates[]`; legacy rows (pre-deploy PENDING) carry a single
     // sku/quantity pair. Normalize both to one updates list.
-    const updates: Array<{ sku: string; quantity: number }> = Array.isArray(payload?.updates)
+    // A SKU with no number stays `null` until the pool is read below; it is never read as 0 (sold out).
+    const numberOf = (value: unknown): number | null => {
+      const n = carriedQuantity(value);
+      return n === undefined ? null : Math.max(0, Math.trunc(n));
+    };
+    const updates: Array<{ sku: string; quantity: number | null }> = Array.isArray(payload?.updates)
       ? payload.updates
-          .map((u: { sku?: unknown; quantity?: unknown }) => ({
-            sku: String(u.sku ?? ""),
-            quantity: Math.max(0, Math.trunc(Number(u.quantity ?? 0))),
-          }))
+          .map((u: { sku?: unknown; quantity?: unknown }) => ({ sku: String(u.sku ?? ""), quantity: numberOf(u.quantity) }))
           .filter((u: { sku: string }) => u.sku.length > 0)
-      : [{
-          sku: String(payload?.sku ?? "(unknown sku)"),
-          quantity: Math.max(0, Math.trunc(Number(payload?.quantity ?? 0))),
-        }];
+      : [{ sku: String(payload?.sku ?? "(unknown sku)"), quantity: numberOf(payload?.quantity) }];
     const sku: string = updates[0]?.sku ?? "(unknown sku)";
     const digest = digestPayload({ updates });
 
@@ -2738,6 +2766,7 @@ export class OutboundSyncService {
     // row that outran coalescing). Recompute available−buffer NOW, and drop
     // SKUs already sitting at that value — a fully-no-op row returns success
     // WITHOUT spending a revise against the item's ~250/day budget.
+    let poolUnread = false;
     if (process.env.NEXUS_SYNC_ORDERING_V2 !== "0" && payload?.productId) {
       try {
         // SC.1 — per-membership derivation at dispatch: routing + followPool
@@ -2789,7 +2818,16 @@ export class OutboundSyncService {
         logger.warn("syncSharedTradingQuantity: dispatch re-read failed — using enqueue-time quantities", {
           itemId, error: err instanceof Error ? err.message : String(err),
         });
+        poolUnread = true;
       }
+    }
+
+    // A number that is still missing was neither in the row nor in the stock: refused, whole row, before any call. When
+    // the stock could not be read just now the row is tried again.
+    const unknown = updates.filter((u) => u.quantity === null).map((u) => u.sku);
+    if (unknown.length > 0) {
+      const error = noQuantitySentence("eBay", unknown.slice(0, 5).join(", "));
+      return { success: false, queueId, channel: "EBAY", status: "FAILED", message: error, error, errorCode: NO_QUANTITY_CODE, retryable: poolUnread };
     }
 
     // 1. Feature flag
@@ -3073,10 +3111,11 @@ export class OutboundSyncService {
       const refusal = await priceRefusalFor({ price: payload?.price, productId: product?.id, channel: 'Shopify', sku, market: { channel: 'SHOPIFY', marketplace: channelListing?.marketplace ?? 'GLOBAL' } });
       if (refusal) return { success: false, queueId, channel: "SHOPIFY", status: "FAILED", message: refusal, error: refusal, errorCode: "PRICE_OUT_OF_BOUNDS", retryable: false };
       work.price = payload?.price ?? null;
+      if (payload && 'compareAtPrice' in payload) work.compareAtPrice = payload.compareAtPrice;
     } else {
       const dispatchQuantity = await this.linkedDispatchQuantity(queueItem, sku, 'SHOPIFY', 'Shopify');
       if (dispatchQuantity.refusal) {
-        return { success: false, queueId, channel: "SHOPIFY", status: "FAILED", message: dispatchQuantity.refusal, error: dispatchQuantity.refusal, errorCode: "NO_ROUTED_LOCATION", retryable: false };
+        return { success: false, queueId, channel: "SHOPIFY", status: "FAILED", message: dispatchQuantity.refusal, error: dispatchQuantity.refusal, errorCode: dispatchQuantity.code, retryable: false };
       }
       work.quantity = dispatchQuantity.quantity;
     }
@@ -3097,6 +3136,10 @@ export class OutboundSyncService {
    * RT.4 — parity with Amazon/eBay: re-read the live committed quantity at dispatch (a stale payload from
    * a superseded-but-undelivered row must not overwrite a fresher value) and clamp to the warehouse pool
    * so Shopify can never advertise units the pool doesn't have. (Moved unchanged from the REST path.)
+   *
+   * 2026-12-24 — a row with no number and no listing number to read is REFUSED (`NO_QUANTITY`). It started at
+   * `payload?.quantity ?? 0`, so a row that named no listing and carried nothing set the shop's stock to 0. A real 0
+   * (the row's, or the listing's committed one) is sent as before.
    */
   private async linkedDispatchQuantity(
     queueItem: any,
@@ -3107,9 +3150,10 @@ export class OutboundSyncService {
     // on whichever channel was not updated. One builder, the channel as a parameter.
     channel: 'SHOPIFY' | 'ETSY',
     channelLabel: string,
-  ): Promise<{ quantity: number; refusal: string | null }> {
+  ): Promise<{ quantity: number | null; refusal: string | null; code?: string }> {
     const { product, payload, channelListing } = queueItem;
-    let newQty: number = payload?.quantity ?? 0;
+    const carried = carriedQuantity(payload?.quantity);
+    let newQty = carried;
     if (process.env.NEXUS_SYNC_ORDERING_V2 !== "0") {
       const cl = channelListing?.id
         ? await prisma.channelListing.findUnique({
@@ -3117,8 +3161,8 @@ export class OutboundSyncService {
             select: { quantity: true, stockBuffer: true, fulfillmentMethod: true, marketplace: true, sourceLocationCodes: true },
           })
         : null;
-      const resolved = resolveDispatchQuantity(cl?.quantity, payload?.quantity);
-      if (resolved !== undefined) newQty = resolved;
+      newQty = resolveDispatchQuantity(cl?.quantity, carried);
+      if (newQty === undefined) return { quantity: null, refusal: noQuantitySentence(channelLabel, sku), code: NO_QUANTITY_CODE };
       if (
         process.env.NEXUS_OVERSELL_CLAMP !== "0" &&
         product?.id &&
@@ -3134,7 +3178,7 @@ export class OutboundSyncService {
           sourceLocationCodes: ((cl as { sourceLocationCodes?: string[] } | null)?.sourceLocationCodes) ?? [],
           stockBuffer: cl?.stockBuffer ?? 0,
         });
-        if (ceiling.refusal) return { quantity: newQty, refusal: ceiling.refusal };
+        if (ceiling.refusal) return { quantity: null, refusal: ceiling.refusal, code: "NO_ROUTED_LOCATION" };
         const available = ceiling.available;
         const clamp = applyOversellClamp(newQty, available);
         if (clamp.clamped) {
@@ -3155,6 +3199,7 @@ export class OutboundSyncService {
       }
     }
 
+    if (newQty === undefined) return { quantity: null, refusal: noQuantitySentence(channelLabel, sku), code: NO_QUANTITY_CODE };
     return { quantity: newQty, refusal: null };
   }
 
@@ -3429,7 +3474,7 @@ export class OutboundSyncService {
         return { ...ready, kind: "price", change: { sku: offeringSku, price }, priceCurrency };
       }
       const dispatchQuantity = await this.linkedDispatchQuantity(queueItem, sku, 'ETSY', 'Etsy');
-      if (dispatchQuantity.refusal) return { ok: false, result: failed(dispatchQuantity.refusal, "NO_ROUTED_LOCATION", false) };
+      if (dispatchQuantity.refusal) return { ok: false, result: failed(dispatchQuantity.refusal, dispatchQuantity.code, false) };
       return { ...ready, kind: "quantity", change: { sku: offeringSku, quantity: dispatchQuantity.quantity } };
     } catch (error) {
       // As the write itself: a refusal Etsy's inventory rules give again on a retry is not retried; anything else is.
@@ -3550,6 +3595,15 @@ export class OutboundSyncService {
           data: { syncStatus: "IN_PROGRESS" },
         });
         if (won.count) claimed.push(candidate);
+      }
+      // Two prices of one SKU in this write: the lane decides (`syncToEtsy`). A price whose newer one is not in this write (it
+      // went already, or still waits its 30 seconds) goes back and waits for its own turn, where it is skipped with words.
+      const here = new Set([queueItem.id, ...claimed.map((row) => row.id)]);
+      for (const row of [...claimed]) {
+        const newer = await newerPriceThan(row);
+        if (!newer || here.has(newer.id)) continue;
+        await this.releaseEtsySiblings([row.id]);
+        claimed.splice(claimed.indexOf(row), 1);
       }
     } catch (error) {
       await this.releaseEtsySiblings(claimed.map((row) => row.id));

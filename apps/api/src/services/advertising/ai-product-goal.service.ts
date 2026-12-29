@@ -4,6 +4,7 @@
  * DB-only / sandbox: creating a goal does NOT push to Amazon (P8 write gate). The
  * goal config is the source of truth; campaign materialization is a later phase.
  */
+import { limitsInForce } from './autopilot/presets.js'
 import prisma from '../../db.js'
 
 // AIAD.4 — the five-strategy superset (Perpetua has 4, H10 has 3): each maps to a
@@ -102,6 +103,47 @@ export async function createProductGoal(input: ProductGoalInput) {
       bidMaxCents: bidMaxCents != null && bidMinCents != null && bidMaxCents <= bidMinCents ? null : bidMaxCents,
     },
   })
+}
+
+export interface GoalChange { name?: unknown; aiTarget?: unknown; targetAcosPct?: unknown; bidMinCents?: unknown; bidMaxCents?: unknown; mode?: unknown }
+/**
+ * What a person changes in a goal that runs: its name, what they want, the target and the limits of the bids, and whether it
+ * asks them. The goal and its plan change together, by the rule a launch sets the plan by (planGoalScaffold), and only in what the
+ * person changed: the plan has limits of its own address, and a new name must not write the old ones back. The money of the
+ * plan and its campaigns stay as they are, and its two rules follow its mode (followPlan). Nothing goes to Amazon. "By itself" is not opened here: a plan that
+ * runs like that keeps it when no mode is asked.
+ */
+export async function changeProductGoal(id: string, b: GoalChange) {
+  const g = await prisma.adProductGoal.findFirst({ where: { id, status: { not: 'ARCHIVED' } } })
+  if (!g) return null
+  const { planGoalScaffold } = await import('./ai-goal-materialize.service.js')
+  const plan = g.planId ? await prisma.autopilotPlan.findUnique({ where: { id: g.planId } }) : null
+  // What was not sent stays as it works now, at the plan; the goal takes that over, so both say the same after it.
+  const at = limitsInForce(g, plan?.guardrails)
+  const has = (k: keyof GoalChange) => b[k] !== undefined, int = (k: 'targetAcosPct' | 'bidMinCents' | 'bidMaxCents', lo: number, hi: number, was: number | null): number | null => {
+    if (!has(k)) return was
+    if (b[k] === null) return null
+    const n = Math.round(Number(b[k]))
+    if (!Number.isFinite(n) || n < lo || n > hi) throw new ValidationError(`${k} is a number from ${lo} to ${hi}`)
+    return n
+  }
+  const name = has('name') ? String(b.name ?? '').trim() : g.name
+  if (!name) throw new ValidationError('Goal name is required')
+  if (has('aiTarget') && !(['IMPRESSION', 'SALES', 'ROAS', 'LIQUIDATE', 'RANK'] as unknown[]).includes(b.aiTarget)) throw new ValidationError('aiTarget is not one of the five')
+  if (has('mode') && b.mode !== 'OFF' && b.mode !== 'SUGGEST') throw new ValidationError('mode is OFF or SUGGEST')
+  const next = { name, aiTarget: has('aiTarget') ? String(b.aiTarget) : g.aiTarget, targetAcosPct: int('targetAcosPct', 5, 300, at.targetAcosPct), bidMinCents: int('bidMinCents', 5, 10_000, at.bidMinCents), bidMaxCents: int('bidMaxCents', 10, 20_000, at.bidMaxCents) }
+  if (next.bidMinCents != null && next.bidMaxCents != null && next.bidMaxCents <= next.bidMinCents) throw new ValidationError('The highest bid has to be over the lowest one')
+  // What the person sent, and nothing else of the plan.
+  const s = plan ? planGoalScaffold({ ...g, ...next, products: (Array.isArray(g.products) ? g.products : []) as unknown as GoalProduct[] }) : null, to = s?.guardrails
+  const limits = { ...((plan?.guardrails ?? {}) as Record<string, unknown>), ...(to ? { ...(has('targetAcosPct') ? { targetAcosPct: to.targetAcosPct } : {}), ...(has('bidMinCents') ? { bidMinCents: to.bidMinCents } : {}), ...(has('bidMaxCents') ? { bidMaxCents: to.bidMaxCents } : {}), ...(has('aiTarget') ? { rampPct: to.rampPct } : {}) } : {}) }
+  const own = { ...(has('name') ? { name } : {}), ...(s && has('aiTarget') ? { goal: s.planGoal } : {}) }
+  if ((has('bidMinCents') || has('bidMaxCents')) && Number(limits.bidMaxCents) <= Number(limits.bidMinCents)) throw new ValidationError(`The highest bid has to be over the lowest one: this goal works with ${(Number(limits.bidMinCents) / 100).toFixed(2)} and ${(Number(limits.bidMaxCents) / 100).toFixed(2)} then`)
+  const goal = await prisma.adProductGoal.update({ where: { id }, data: next })
+  if (!plan || !s) return { goal, plan: null }
+  // "Ask me" also ends an off that was set at the plan itself (`enabled`), or the goal would stay off and say it asks.
+  const saved = await prisma.autopilotPlan.update({ where: { id: plan.id }, data: { ...own, guardrails: limits as object, ...(has('mode') ? { autonomy: String(b.mode), ...(b.mode === 'SUGGEST' ? { enabled: true } : {}) } : {}) } })
+  if (has('mode')) await (await import('./autopilot/coordination.js')).followPlan(plan.id)
+  return { goal, plan: saved }
 }
 
 /** List goals for the dashboard "Goals" table (newest first, non-archived). */
@@ -299,7 +341,8 @@ export async function getProductGoalDetail(id: string) {
     const p = byCampaign.get(c.id)
     return { ...c, perf: p ? { ...p, acosPct: acos(p.spendCents, p.salesCents) } : null }
   })
-  return { goal: g, campaigns: campaignsWithPerf, plan, pendingProposals, series }
+  // The limits it works with, as the page of goals says them (goals/page.ts).
+  return { goal: { ...g, ...limitsInForce(g, plan?.guardrails) }, campaigns: campaignsWithPerf, plan, pendingProposals, series }
 }
 
 /** B-2 — the campaigns a goal names (its launched scaffold, in order) and its plan: create-ai-goal-campaigns reads its goal back. */
@@ -367,6 +410,23 @@ export async function archiveProductGoal(id: string) {
     data: { enabled: false, ...(links.length ? { linkedRuleIds: links.map((l) => ({ ...l, offBy: 'goal-archive' })) as never } : {}) },
   })
   if (ruleIds.length) await prisma.automationRule.updateMany({ where: { id: { in: ruleIds } }, data: { enabled: false } })
+  // Nobody answers for a goal that is gone: its open questions were counted for ever.
+  await (await import('./autopilot/coordination.js')).dropQuestions(plan.id, ruleIds, 'system:archived')
+  return goal
+}
+
+/**
+ * An archived goal comes back, switched off: nothing works before a person says so. The mark of the archive leaves its two rules, so
+ * "Ask me" switches them on with the goal; one that a person had switched off keeps its off. Null: it is not in the archive.
+ */
+export async function restoreProductGoal(id: string) {
+  const g = await prisma.adProductGoal.findFirst({ where: { id, status: 'ARCHIVED' } })
+  if (!g) return null
+  const goal = await prisma.adProductGoal.update({ where: { id }, data: { status: 'ACTIVE' } }), plan = g.planId ? await prisma.autopilotPlan.findUnique({ where: { id: g.planId }, select: { id: true, linkedRuleIds: true } }) : null
+  if (!plan) return goal
+  const links = (Array.isArray(plan.linkedRuleIds) ? plan.linkedRuleIds : []) as Array<Record<string, unknown>>
+  await prisma.autopilotPlan.update({ where: { id: plan.id }, data: { enabled: true, autonomy: 'OFF', linkedRuleIds: links.map(({ offBy: _, ...l }) => ({ ...l, syncedEnabled: l.personOff ? l.syncedEnabled : false })) as never } })
+  await (await import('./autopilot/coordination.js')).followPlan(plan.id)
   return goal
 }
 

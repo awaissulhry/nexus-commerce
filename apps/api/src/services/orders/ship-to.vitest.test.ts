@@ -78,10 +78,10 @@ describe('no channel sync writes the override (a re-sync keeps it)', () => {
       .split('\n').filter(Boolean)
       .map((f) => relative(SRC, join(SRC, f)))
       .filter((f) => !/\.test\.ts$/.test(f))
-    // Reads select it (`shippingAddressOverride: true`); the one write is in ship-to-edit.service.ts.
+    // Reads select it (`shippingAddressOverride: true`) or filter by it (`{ equals: … }`); the one write is in ship-to-edit.service.ts.
     for (const file of hits) {
       const source = readFileSync(join(SRC, file), 'utf8')
-      const writes = source.match(/shippingAddressOverride:\s*(?!\s|true\b)[^,}\n]+/g) ?? []
+      const writes = source.match(/shippingAddressOverride:\s*(?!\s|true\b|\{ equals\b)[^,}\n]+/g) ?? []
       if (file !== 'services/orders/ship-to-edit.service.ts') expect({ file, writes }).toEqual({ file, writes: [] })
     }
   })

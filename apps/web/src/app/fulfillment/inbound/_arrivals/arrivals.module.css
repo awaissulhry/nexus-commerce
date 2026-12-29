@@ -201,6 +201,7 @@
 .dialogText {
   margin: var(--nds-space-10) 0 0;
 }
+.dialogField { margin-top: var(--nds-space-16); }
 
 /* Trash's two row buttons (I06): Restore, Delete permanently… */
 .trashActions {

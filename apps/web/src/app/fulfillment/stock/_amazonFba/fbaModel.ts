@@ -9,12 +9,12 @@
  *   GET /api/stock/by-product?locationId=<fba>   per FBA location, every product with a level there, with ALL its levels
  *                                                (so the own warehouse number of the same product comes along, apart)
  *   GET /api/fulfillment/fba/shipments           "On the way to Amazon": shipped / in transit / receiving, sent − received
- *   GET /api/stock/fba-pan-eu                    per fulfilment centre, aged, unfulfillable (the Pan-EU reader: a stub
- *                                                today, so these stay "Not connected yet" — never sample numbers)
+ *   GET /api/stock/fba-centres                   per fulfilment centre, aged, unfulfillable (`fbaMore.ts`)
+ *   GET /api/stock/fba-compare                   FBA vs Nexus (`fbaMore.ts`)
  *   GET /api/stock/sync-status                   the 15-min FBA read: configured, switched on, the last change it read
  *
- *   parseFbaParams / serializeFbaParams   ?view=sku|centres|aged|unfulfillable|recon ?q= ?market= ?onTheWay=1 ?page=
- *                                         ?pageSize= (defaults left out; the product window's keys kept)
+ *   parseFbaParams / serializeFbaParams   ?view=sku|centres|aged|unfulfillable|recon ?q= ?market= ?onTheWay=1 ?none=1 ?state=
+ *                                         ?page= ?pageSize= (defaults left out; the product window's keys kept)
  */
 import { marketplaceCode } from '@/lib/marketplace-code'
 
@@ -23,6 +23,10 @@ export type FbaView = (typeof FBA_VIEWS)[number]
 export const VIEW_WORDS: Record<FbaView, string> = {
   sku: 'By SKU', centres: 'Per centre', aged: 'Aged', unfulfillable: 'Unfulfillable', recon: 'FBA vs Nexus',
 }
+
+/** What a SKU of "FBA vs Nexus" can differ in (the API's words). */
+export const COMPARE_STATES = ['missing', 'counting', 'more', 'book'] as const
+export type CompareState = (typeof COMPARE_STATES)[number]
 
 export const FBA_PAGE_SIZES = [25, 50, 100, 200] as const
 export const DEFAULT_FBA_PAGE_SIZE = 50
@@ -34,11 +38,15 @@ export interface FbaParams {
   /** Brands picked (NO_BRAND = products with none); [] = every brand. */
   brand: string[]
   onTheWay: boolean
+  /** Only what Amazon has none left of: in the picked markets, else in all of them together. */
+  none: boolean
+  /** FBA vs Nexus: only one kind of difference; null = all. */
+  state: CompareState | null
   page: number
   pageSize: number
 }
 
-export const DEFAULT_FBA_PARAMS: FbaParams = { view: 'sku', q: '', market: [], brand: [], onTheWay: false, page: 1, pageSize: DEFAULT_FBA_PAGE_SIZE }
+export const DEFAULT_FBA_PARAMS: FbaParams = { view: 'sku', q: '', market: [], brand: [], onTheWay: false, none: false, state: null, page: 1, pageSize: DEFAULT_FBA_PAGE_SIZE }
 
 type SearchInput = string | URLSearchParams
 const toParams = (s: SearchInput) => (typeof s === 'string' ? new URLSearchParams(s.replace(/^\?/, '')) : new URLSearchParams(s))
@@ -58,12 +66,14 @@ export function parseFbaParams(search: SearchInput): FbaParams {
     market: [...new Set(list(p.get('market')).map((m) => m.toUpperCase()))],
     brand: [...new Set(list(p.get('brand')))],
     onTheWay: p.get('onTheWay') === '1',
+    none: p.get('none') === '1',
+    state: COMPARE_STATES.find((x) => x === p.get('state')) ?? null,
     page: positive(p.get('page'), 1),
     pageSize: (FBA_PAGE_SIZES as readonly number[]).includes(pageSize) ? pageSize : DEFAULT_FBA_PAGE_SIZE,
   }
 }
 
-const OWN_KEYS = ['view', 'q', 'market', 'brand', 'onTheWay', 'page', 'pageSize'] as const
+const OWN_KEYS = ['view', 'q', 'market', 'brand', 'onTheWay', 'none', 'state', 'page', 'pageSize'] as const
 
 export function serializeFbaParams(s: FbaParams, keep: SearchInput = ''): string {
   const p = toParams(keep)
@@ -73,17 +83,19 @@ export function serializeFbaParams(s: FbaParams, keep: SearchInput = ''): string
   if (s.market.length) p.set('market', s.market.join(','))
   if (s.brand.length) p.set('brand', s.brand.join(','))
   if (s.onTheWay) p.set('onTheWay', '1')
+  if (s.none) p.set('none', '1')
+  if (s.state && s.view === 'recon') p.set('state', s.state)
   if (s.page > 1) p.set('page', String(s.page))
   if (s.pageSize !== DEFAULT_FBA_PAGE_SIZE) p.set('pageSize', String(s.pageSize))
   return p.toString()
 }
 
 export function fbaFiltersOn(s: FbaParams): number {
-  return [s.q, s.market.length, s.brand.length, s.onTheWay].filter(Boolean).length
+  return [s.q, s.market.length, s.brand.length, s.onTheWay, s.none].filter(Boolean).length
 }
 
 export function clearedFba(s: FbaParams): FbaParams {
-  return { ...s, q: '', market: [], brand: [], onTheWay: false, page: 1 }
+  return { ...s, q: '', market: [], brand: [], onTheWay: false, none: false, state: null, page: 1 }
 }
 
 /* ── The reads ───────────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -130,33 +142,8 @@ export interface ApiShipment {
 }
 export interface ShipmentsAnswer { items: ApiShipment[] }
 
-export interface PerFcRow {
-  marketplaceId: string
-  fulfillmentCenterId: string
-  skuCount: number
-  sellable: number
-  unfulfillable: number
-  inbound: number
-  reserved: number
-  researching: number
-}
-export interface PanEuRow {
-  id: string
-  productId: string | null
-  sku: string
-  marketplaceId: string
-  fulfillmentCenterId: string
-  quantity: number
-  ageDays?: number | null
-  productName: string | null
-  thumbnailUrl: string | null
-  abcClass: 'A' | 'B' | 'C' | 'D' | null
-}
-export interface PanEuAnswer { perFc: PerFcRow[]; aged: PanEuRow[]; unfulfillable: PanEuRow[]; generatedAt: string }
-
 export interface FbaSyncStatus {
   amazonFbaCron: { configured: boolean; enabled: boolean; lastReconciliationAt: string | null; lastReconciliationDelta: number | null }
-  panEu?: { enabledIntent: boolean; adapterWired: boolean; silentSkipRisk: boolean }
 }
 
 /* ── Markets (one column per AMAZON_FBA location) ────────────────────────────────────────────────────────────────── */
@@ -297,13 +284,14 @@ export function fbaBrandOptions(rows: readonly FbaRow[]): Array<{ value: string;
 }
 
 /** The rows the search and chips keep. Market: a level at one of the markets. Brand: one of the picked. On the way: something on the way. */
-export function filterFbaRows(rows: readonly FbaRow[], s: Pick<FbaParams, 'q' | 'market' | 'onTheWay'> & { brand?: readonly string[] }): FbaRow[] {
+export function filterFbaRows(rows: readonly FbaRow[], s: Pick<FbaParams, 'q' | 'market' | 'onTheWay'> & { brand?: readonly string[]; none?: boolean }): FbaRow[] {
   const q = s.q.toLowerCase()
   return rows.filter((r) => {
     if (q && !r.sku.toLowerCase().includes(q) && !(r.asin ?? '').toLowerCase().includes(q) && !r.title.toLowerCase().includes(q)) return false
     if (s.market.length && !s.market.some((m) => r.cells[m])) return false
     if (s.brand?.length && !s.brand.includes(brandKey(r))) return false
     if (s.onTheWay && r.onTheWay <= 0) return false
+    if (s.none && (s.market.length ? s.market.reduce((sum, code) => sum + (r.cells[code]?.available ?? 0), 0) : r.allFba) > 0) return false
     return true
   })
 }
@@ -417,7 +405,7 @@ export function readLineWords(read: ReadState, o: { hasLevels: boolean; phone: b
   }
   if (read === 'off') {
     if (o.phone) return { head: 'The 15-min FBA read is off', tail: ' · numbers as last read' }
-    return { head: 'The 15-min FBA read is off.', tail: ` Server switch NEXUS_ENABLE_AMAZON_INVENTORY_CRON is off: the numbers stay as last read${o.lastAt ? ` (${o.lastAt})` : ''}. Reads only, never sends a quantity.` }
+    return { head: 'The 15-min FBA read is off.', tail: ` Reading from Amazon is switched off on the server, so the numbers stay as last read${o.lastAt ? ` (${o.lastAt})` : ''}. Reads only, never sends a quantity.` }
   }
   if (read === 'on') return { head: o.lead, tail: o.phone ? ' · every 15 min · read only' : ' · every 15 min · reads only, never sends a quantity' }
   return { head: o.lead, tail: o.phone ? ' · read only' : ' · reads only, never sends a quantity' }
@@ -428,19 +416,6 @@ export function newer(a: string | null | undefined, b: string | null | undefined
   if (!a) return b ?? null
   if (!b) return a
   return a > b ? a : b
-}
-
-/* ── Pan-EU (per centre, aged, unfulfillable) ───────────────────────────────────────────────────────────────────── */
-
-/** The Pan-EU reader is wired (the server says so) or has filled rows; else its views stay "Not connected yet". */
-export function panEuConnected(status: FbaSyncStatus | null, snap: PanEuAnswer | null): boolean {
-  if (status?.panEu?.adapterWired) return true
-  return !!snap && (snap.perFc.length > 0 || snap.aged.length > 0 || snap.unfulfillable.length > 0)
-}
-
-/** "Sellable 120 · reserved 0 · inbound 24 · unfulfillable 0 · researching 1". */
-export function centreWords(c: PerFcRow): string {
-  return `Sellable ${n(c.sellable)} · reserved ${n(c.reserved)} · inbound ${n(c.inbound)} · unfulfillable ${n(c.unfulfillable)} · researching ${n(c.researching)}`
 }
 
 /* ── CSV ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */

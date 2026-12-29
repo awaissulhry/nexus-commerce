@@ -40,6 +40,8 @@ export interface ArrivalRow {
   id: string
   type: InboundTypeFilter | string
   status: string
+  /** The state of this row when it was read: a change says it, and is refused when somebody changed the shipment meanwhile. */
+  version?: number
   reference: string | null
   fbaShipmentId?: string | null
   asnNumber?: string | null
@@ -54,6 +56,8 @@ export interface ArrivalRow {
   deletedAt?: string | null
   warehouse?: { code: string; name: string } | null
   purchaseOrder?: { poNumber: string; supplierId?: string | null; supplier?: { id: string; name: string } | null } | null
+  /** The PO's supplier, or the one a shipment without a PO names itself. */
+  supplier?: { id: string; name: string } | null
   workOrder?: { id: string; productId?: string | null; quantity: number } | null
   _count?: { attachments: number; discrepancies: number }
   flags?: { openProblems: number; qcUnits: number }
@@ -198,7 +202,8 @@ export function shipmentTitle(row: ArrivalRow): string {
 
 /** Who sends it: the supplier, "Own manufacturing", or nothing known. */
 export function senderWords(row: ArrivalRow): string | null {
-  if (row.purchaseOrder?.supplier?.name) return row.purchaseOrder.supplier.name
+  const supplier = row.purchaseOrder?.supplier?.name ?? row.supplier?.name
+  if (supplier) return supplier
   if (row.type === 'MANUFACTURING') return 'Own manufacturing'
   return null
 }
@@ -456,11 +461,12 @@ export function flagsView(row: ArrivalRow, now: number = Date.now()): FlagsView 
 
 export type RowAction = { kind: 'receive' | 'open' | 'decide-qc'; label: string } | null
 
-/** The row's one button (I01–I05): Receive while goods can still come in, Open on a draft, Decide QC on a done row with units in QC. */
-export function rowAction(row: ArrivalRow, trash = false): RowAction {
+/** The row's one button (I01–I05): Receive while goods can still come in, Open on a draft, Decide QC on a done row with units in QC. Without the right to receive
+ *  the button says what it does for that person: Open. */
+export function rowAction(row: ArrivalRow, trash = false, mayReceive = true): RowAction {
   if (trash || isOld(row)) return null
   if (row.status === 'DRAFT') return { kind: 'open', label: 'Open' }
-  if (ON_THE_WAY.has(row.status) || RECEIVING.has(row.status)) return { kind: 'receive', label: 'Receive' }
+  if (ON_THE_WAY.has(row.status) || RECEIVING.has(row.status)) return mayReceive ? { kind: 'receive', label: 'Receive' } : { kind: 'open', label: 'Open' }
   if ((row.flags?.qcUnits ?? 0) > 0) return { kind: 'decide-qc', label: 'Decide QC' }
   return null
 }
@@ -530,7 +536,7 @@ const STAGE_EMPTY: Record<ArrivalsStage, { title: string; hint: string }> = {
 /** The empty grid: the stage's own words; with a search or filter on, "No shipments match"; trash its own. */
 export function emptyWords(state: Pick<ArrivalsParams, 'stage' | 'trash' | 'late'>, filtered: boolean): { title: string; hint: string } {
   if (filtered) return { title: 'No shipments match', hint: 'Clear a filter or the search to see more.' }
-  if (state.trash) return { title: 'Trash is empty', hint: 'Shipments moved to trash stay here for 30 days.' }
+  if (state.trash) return { title: 'Trash is empty', hint: 'Shipments moved to trash stay here until you delete them for good.' }
   if (state.late) return { title: 'Nothing is late', hint: 'Every shipment on the way is on time.' }
   return STAGE_EMPTY[state.stage]
 }

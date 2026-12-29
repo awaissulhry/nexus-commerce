@@ -36,6 +36,13 @@ export const AD_SYNC_TYPES = [
   'AD_CAMPAIGN_NAME_UPDATE',
   'AD_CAMPAIGN_PORTFOLIO_UPDATE',
   'AD_PORTFOLIO_UPDATE',
+  // What a person can stop although Nexus has no field to put back: it waits as a whole (advertising/waiting-acts.ts).
+  'AD_PLACEMENT_UPDATE',
+  'AD_SUGGESTION_APPLY',
+  // A price that moved while a person's bid waited: the bid follows it after that (waiting-acts.ts).
+  'AD_PRICE_SCALE',
+  // A window's budget whose schedule is gone, under a person's budget that waited: given back when they stopped it.
+  'AD_BUDGET_BACK',
 ] as const
 export type AdSyncType = (typeof AD_SYNC_TYPES)[number]
 
@@ -186,3 +193,9 @@ export function stateForQueueStatus(syncStatus: string, isDead = false): AdMutat
     default: return 'PENDING'
   }
 }
+
+/**
+ * For a reader of the action log that asks what somebody did: a change that was stopped before it was sent (stop-writes.ts) was
+ * never made. The log keeps it only to say that it was stopped. NULL-safe: an older row has no status.
+ */
+export const NOT_STOPPED = { OR: [{ amazonResponseStatus: null }, { amazonResponseStatus: { not: 'CANCELLED' } }] }

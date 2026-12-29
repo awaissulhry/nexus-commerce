@@ -23,6 +23,15 @@ describe('New inbound (I11) — lines', () => {
       .toEqual([{ productId: 'p1', sku: 'GALE-JKT-M', title: 'GALE Jacket', image: null }])
   })
 
+  it('🔴 a delivery without an order names its supplier; our own manufacturing has none; the search asks for that supplier first', () => {
+    expect(skuLookupPath('', 20, 'sup/1')).toBe('/fulfillment/inbound/sku-lookup?q=&limit=20&supplierId=sup%2F1')
+    expect(productChoices({ items: [{ id: 'p1', sku: 'A', name: 'A', ofSupplier: true }, { id: 'p2', sku: 'B', name: 'B', ofSupplier: false }] }).map((p) => p.ofSupplier)).toEqual([true, undefined])
+    const d = { ...emptyCreate('w1'), supplierId: 'sup1', lines: withLine([], M, '3') }
+    const out = (type: 'SUPPLIER' | 'MANUFACTURING') => { const r = createBody({ ...d, type }); return r.ok ? r.body.supplierId : 'refused' }
+    expect([out('SUPPLIER'), out('MANUFACTURING')]).toEqual(['sup1', undefined])
+    expect([createTouched(emptyCreate('w1')), createTouched({ ...emptyCreate('w1'), supplierId: 'sup1' })]).toEqual([false, true])
+  })
+
   it('adding the same product twice keeps one line and adds the quantities', () => {
     let lines = withLine([], M, '10', '42.50')
     lines = withLine(lines, L, '24')
@@ -115,7 +124,7 @@ describe('New inbound (I11) — the form', () => {
 
   it('a refused create says the server sentence; 403 names the right', () => {
     expect(createRefusal({ error: 'FBA shipments live in Outbound › FBA shipments', code: 'FBA_MOVED' }, 400)).toBe('FBA shipments live in Outbound › FBA shipments')
-    expect(createRefusal(null, 403)).toBe('You need the "Manage inbound" right (inbound.manage) to make a shipment.')
+    expect(createRefusal(null, 403)).toBe('You need the "Manage inbound" right to make a shipment.')
     expect(createRefusal(null, 500)).toBe('Nexus answered 500. Nothing was made.')
   })
 })

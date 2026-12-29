@@ -10,7 +10,7 @@
  *   Make a draft     opens New transfer with the route and the line filled in (S06a)
  *   Make N drafts    the ticked rows, ONE draft per route (from → to), one keyed POST per draft. A draft reserves nothing.
  *
- * The API reads at most 8 gaps: more than that waits for a full read (drawn "Coming later" with the reason).
+ * The list holds the first 200 by SKU (`_lib/insightsRead`); a line above it says so when it is full.
  */
 import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
@@ -20,15 +20,12 @@ import { GridCardList } from '@/design-system/grid/card-list'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
 import { Button, Input } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
-import { comingLater } from '../../_lib/heldWords'
 import { clockWords } from '../../_lib/whenWords'
 import { ReadError } from '../../_ui/ReadError'
 import { RowIdentity } from '../../_ui/table/RowIdentity'
+import { GAPS_LIMIT } from '../_lib/insightsRead'
 import { afterWords, routesOf, routesWords, type Suggestion } from './transferModel'
 import s from './transfers.module.css'
-
-/** The server's most (ALLOC_LIMIT in stock.routes.ts /stock/insights). */
-export const GAPS_LIMIT = 8
 
 const CARD_COLUMNS: ColDef<Suggestion>[] = [
   { colId: 'product', headerName: 'Product', valueGetter: (p) => p.data?.title ?? '' }, { colId: 'sku', headerName: 'SKU' }, { colId: 'from', headerName: 'Plenty at' },
@@ -73,7 +70,7 @@ export function SuggestedMoves({ rows, readFailed, updatedAt, onRetry, reading, 
     <div className={s.filterRow} style={{ justifyContent: 'space-between', paddingTop: 'var(--nds-space-10)' }}>
       <span className={s.headerEnd}>
         {ticked.size > 0 ? <b>{ticked.size} ticked</b> : <b>{rows?.length ?? '—'} {rows?.length === 1 ? 'suggestion' : 'suggestions'}</b>}
-        <span className={s.sub}>{routesWords(routes)}</span>
+        <span className={s.sub} title={routesWords(routes)}>{routesWords(routes)}</span>
       </span>
       <span className={s.headerEnd}>
         {!narrow && ticked.size > 0 && <Button size="sm" variant="quiet" onClick={() => setTicked(new Set())}>Clear</Button>}
@@ -144,7 +141,7 @@ export function SuggestedMoves({ rows, readFailed, updatedAt, onRetry, reading, 
           A product shows here when one own warehouse has 5 or fewer and another holds more than four times its low-stock alert. The suggestion fills the short side without emptying the other. Amazon FBA and Shopify never appear: they cannot send or take a transfer. Reorder points live in <Link href={replenishHref}>Replenishment › Rules</Link>.
         </p>
         {rows && rows.length >= GAPS_LIMIT && (
-          <Banner tone="info" title={comingLater(`more than ${GAPS_LIMIT} suggestions at once: the server reads the first ${GAPS_LIMIT}; make these, then read again`)} />
+          <Banner tone="info" title={`These are the first ${GAPS_LIMIT} by SKU. There can be more: they come when these are moved.`} />
         )}
       </div>
       <div className={s.sheet}>

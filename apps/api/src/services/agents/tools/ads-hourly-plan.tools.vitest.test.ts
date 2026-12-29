@@ -18,6 +18,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { __codeRuleTest } from './ads-code-rule.js'
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import { formulaDatabase } from '../../../test-support/formula-database.js'
+import { landAdWrites } from '../../../test-support/land-ad-writes.js'
 import { seedAdsFixture } from '../../../test-support/ads-fixtures.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-context.js'
 
@@ -317,6 +318,7 @@ describe('set-hourly-bid-plan — create, paint, switch', () => {
     expect(p.noCode).toMatch(/day-to-day/)
     const asked = await ask({ op: 'switch', planId, on: false })
     expect(await approve(asked.approvalId)).toMatchObject({ ok: true, status: 'executed', result: { enabled: false, givesBack: { restored: 1 } } })
+    await inside(() => landAdWrites(db())) // the mark goes when Amazon holds the bids again
     const [camp, target] = await inside(() => Promise.all([db().campaign.findUnique({ where: { id: 'c-h3' } }), db().adTarget.findUnique({ where: { id: 't-c-h3' } })]))
     expect(camp.bidsSuppressedAt).toBeNull()
     expect(target).toMatchObject({ bidCents: 45, suppressedFromBidCents: null })

@@ -248,6 +248,16 @@ span.nds-stagebar-chip {
     white-space: normal;
     overflow-wrap: break-word;
   }
+  /* A big number goes under a long label; before, the label broke letter by letter beside it. */
+  .nds-stagebar-chip {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .nds-stagebar-chip > .nds-stagebar-label {
+    flex: 1 1 3.25rem;
+    max-width: max-content;
+    text-align: start;
+  }
   .nds-stagebar-chip .nds-stagebar-n {
     margin-left: auto;
   }
@@ -269,16 +279,12 @@ span.nds-stagebar-chip {
     white-space: nowrap;
   }
 }
-/* Share `headOnly` (the phone's one-line Today): the summary cuts with "…" (its full words in its title). */
+/* Share `headOnly` (the phone's Today line): what does not fit goes into the next line, a number is never cut. */
 .nds-stagebar[data-variant='share'] > .nds-stagebar-head:only-child {
   flex-wrap: nowrap;
-  overflow: hidden;
-  white-space: nowrap;
 }
 .nds-stagebar[data-variant='share'] > .nds-stagebar-head:only-child .nds-stagebar-sum {
-  overflow: hidden;
   min-width: 0;
-  text-overflow: ellipsis;
 }
 
 /* Flow: equal nodes joined by chevrons; branch nodes after a divider; an optional bracket row under some nodes. */
@@ -489,6 +495,16 @@ button.nds-stagebar-node:hover {
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     white-space: normal;
+  }
+}
+/* ... but a strip that may slide (`phone="scroll"`) slides instead of cutting: with ten equal nodes on a tablet every name was
+   "Qu…", "To …", "Pac…", and "7 late" stood across the border of its node (2026-12-27). */
+@container nds-stagebar (max-width: 1100px) {
+  .nds-stagebar[data-phone='scroll'] .nds-stagebar-flow {
+    grid-auto-columns: minmax(min-content, 1fr);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
   }
 }
 /* Below 640 px of its own width (P4): a 2-column grid of nodes, order kept, no chevrons, no bracket row. */

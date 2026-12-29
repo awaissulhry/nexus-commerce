@@ -27,6 +27,7 @@ import { settledBounds } from '../ads-settled-window.js'
 import { strategyMarket } from '../ads-strategy/bids.js'
 import { MARKET_TIME_ZONE } from '../ads-market-time.js'
 import { isAsin } from '../ads-negation-policy.js'
+import { BID_MEMORY_SELECT, normalBidCents } from '../normal-bid.js'
 import { brainLiveCeiling } from '../bid-brain/live.js'
 import { leverKillWhy } from './kill-switch.js'
 import { productCampaigns } from './ownership.js'
@@ -175,7 +176,7 @@ export async function loadStructureFacts(d: StructureDueProduct, now: Date): Pro
     allIds.length ? prisma.campaign.findMany({ where: { id: { in: allIds } }, select: { id: true, name: true, status: true, portfolioId: true, externalCampaignId: true, dailyBudget: true } }) : Promise.resolve([]),
     ownIds.length ? prisma.adTarget.findMany({
       where: { adGroup: { campaignId: { in: ownIds }, status: { not: 'ARCHIVED' } }, isNegative: false, status: { not: 'ARCHIVED' }, retiredAt: null, kind: { in: ['KEYWORD', 'PRODUCT', 'AUTO'] } },
-      select: { id: true, adGroupId: true, kind: true, expressionType: true, expressionValue: true, bidCents: true, adGroup: { select: { campaignId: true, externalAdGroupId: true } } },
+      select: { id: true, adGroupId: true, kind: true, expressionType: true, expressionValue: true, bidCents: true, ...BID_MEMORY_SELECT, adGroup: { select: { campaignId: true, externalAdGroupId: true } } },
     }) : Promise.resolve([]),
     prisma.adsBrainOverride.findMany({
       where: { endedAt: null, OR: [{ scope: 'PRODUCT', productId: root, marketplace: market }, ...(allIds.length ? [{ scope: 'CAMPAIGN', campaignId: { in: allIds } }] : [])] }, select: OVERRIDE_SELECT,
@@ -299,7 +300,7 @@ export async function loadStructureFacts(d: StructureDueProduct, now: Date): Pro
     const lead = leadOf.get(term)
     return {
       term, isAsin: isAsin(term), orders: a.orders, clicks: a.clicks, spendCents: a.spendCents, salesCents: a.salesCents,
-      home: home ? { campaignId: home.adGroup.campaignId, campaignName: byId.get(home.adGroup.campaignId)?.name ?? home.adGroup.campaignId, adGroupId: home.adGroupId, targetId: home.id, bidCents: home.bidCents ?? null, campaignPositives: positivesOf.get(home.adGroup.campaignId) ?? 0 } : null,
+      home: home ? { campaignId: home.adGroup.campaignId, campaignName: byId.get(home.adGroup.campaignId)?.name ?? home.adGroup.campaignId, adGroupId: home.adGroupId, targetId: home.id, bidCents: home.bidCents == null ? null : normalBidCents(home), campaignPositives: positivesOf.get(home.adGroup.campaignId) ?? 0 } : null,
       ownCampaign, ledBy: lead ? leadNames.get(lead) ?? lead : null,
       hours: ownCampaign || isAsin(term) ? { measured: false, why: ownCampaign ? 'it runs in a campaign of its own already' : 'an ASIN' } : hourTest(term),
       winner: winners.get(term) ?? null,

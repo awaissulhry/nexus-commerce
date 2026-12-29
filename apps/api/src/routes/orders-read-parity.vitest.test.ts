@@ -73,7 +73,8 @@ describe('07 O4 — order reads: the routes answer exactly as before the move', 
     database = await formulaDatabase()
     await seed()
     app = Fastify()
-    app.addHook('preHandler', (_request, _reply, done) => { withWorkspace(business, done) })
+    // As the workspace hook leaves a request of an owner: the money of an order is only for who may see money.
+    app.addHook('preHandler', (request, _reply, done) => { Object.assign(request, { __rbacResolved: { isOwner: true, permissions: new Set() } }); withWorkspace(business, done) })
     const { ordersRoutes } = await import('./orders.routes.js')
     await app.register(ordersRoutes)
     await app.ready()

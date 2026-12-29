@@ -184,12 +184,14 @@ describe('rank-defend while stopped (Owner S1): the floor lands, the restore wai
     expect(restoreRun.applied).toBe(3)
     expect(restoreRun.guard).toMatchObject({ posture: 'auto', waiting: 0, deferredByCap: 0 })
     expect(rankDefendSummaryLine(restoreRun)).toBe('evaluated=1 applied=3 restore=3 suppress=0 placement=0 base=0 deferred=0') // 2c — a normal run's line adds its writes by kind
+    // The floor is lifted, the bids are on their way: those from before are kept until Amazon holds them again.
+    expect(await bids('rd-halt')).toMatchObject({ suppressed: false, group: { defaultBidCents: 40, suppressedFromBidCents: 40 } })
+    const restored = await drain()
+    expect(restored.statuses).toEqual(['SUCCESS', 'SUCCESS', 'SUCCESS'])
     expect(await bids('rd-halt')).toMatchObject({
       suppressed: false, group: { defaultBidCents: 40, suppressedFromBidCents: null },
       targets: [{ bidCents: 35, suppressedFromBidCents: null }, { bidCents: 60, suppressedFromBidCents: null }],
     })
-    const restored = await drain()
-    expect(restored.statuses).toEqual(['SUCCESS', 'SUCCESS', 'SUCCESS'])
     expect(sortCalls(restored.calls)).toEqual(sortCalls([{ bid: 0.35 }, { bid: 0.6 }, { defaultBid: 0.4 }]))
   })
 
@@ -219,11 +221,12 @@ describe('rank-defend under SUGGEST (Owner S2): nothing new is written, its own 
     expect(rankDefendSummaryLine(r)).toBe('evaluated=2 applied=2 restore=2 suppress=0 placement=0 base=0 deferred=0 would-apply=2 (the account ads dial is SUGGEST: nothing new is written; its own floors are still given back)')
     // Not floored.
     expect(await bids('rd-sug-floor')).toMatchObject({ suppressed: false, group: { defaultBidCents: 40 }, targets: [{ bidCents: 35 }] })
+    expect(r.decisions.find((d) => d.campaignId === 'rd-sug-floor')!.reason).toContain('not written: the ads dial lets no new change through now')
+    const d = await drain()
     // Restored (a give-back), and the Top +50% placement was not written.
     const serve = await bids('rd-sug-serve')
     expect(serve).toMatchObject({ suppressed: false, group: { defaultBidCents: 40 }, targets: [{ bidCents: 35 }] })
     expect(JSON.stringify(serve.placement ?? {})).not.toContain('PLACEMENT_TOP')
-    const d = await drain()
     expect(sortCalls(d.calls)).toEqual(sortCalls([{ bid: 0.35 }, { defaultBid: 0.4 }]))
   })
 })
@@ -244,6 +247,8 @@ describe('rank-defend caps (review 2.5): per run and per day, a campaign never s
     expect(rankDefendSummaryLine(first)).toContain('deferred-by-cap=1 (cap 2 a run, 3,000 a day; 3 this run,')
     const a = await bids('rd-cap-a'), b = await bids('rd-cap-b')
     const [done, deferred] = a.suppressed ? [a, b] : [b, a]
+    // The list says it is not low yet, and why; never "bids at floor".
+    expect(first.decisions.find((d) => d.campaignId === (a.suppressed ? 'rd-cap-b' : 'rd-cap-a'))!.reason).toBe('target = Min bid → €0.02, not written yet: the most changes for one run or one day are reached — the bids stay as they are, asked again on the next run')
     expect(done).toMatchObject({ suppressed: true, group: { defaultBidCents: 2 }, targets: [{ bidCents: 2 }, { bidCents: 2 }] })
     // Fully normal: not one entity of the deferred campaign was floored.
     expect(deferred).toMatchObject({ suppressed: false, group: { defaultBidCents: 40, suppressedFromBidCents: null }, targets: [{ bidCents: 35 }, { bidCents: 60 }] })
@@ -273,6 +278,7 @@ describe('rank-defend caps (review 2.5): per run and per day, a campaign never s
     expect(r.release).toMatchObject({ restored: 0, swept: 0, writes: 0 })
     expect(r.guard).toMatchObject({ deferredByCap: 1, changes: 2 })
     expect((await bids('rd-day-floor')).suppressed).toBe(false)
+    await drain()
     expect(await bids('rd-day-restore')).toMatchObject({ suppressed: false, group: { defaultBidCents: 40 }, targets: [{ bidCents: 35 }] })
   })
 })
@@ -301,8 +307,8 @@ describe('classic dayparting honours the dial the same way', () => {
     const restoreRun = await inside(() => runDaypartingOnce())
     expect(restoreRun.guard).toMatchObject({ posture: 'auto', changes: 2 })
     expect(daypartingSummaryLine(restoreRun)).toBe('evaluated=1 changed=1')
-    expect(await bids('dp-halt')).toMatchObject({ suppressed: false, group: { defaultBidCents: 40 }, targets: [{ bidCents: 30, suppressedFromBidCents: null }] })
     expect((await drain()).statuses).toEqual(['SUCCESS', 'SUCCESS'])
+    expect(await bids('dp-halt')).toMatchObject({ suppressed: false, group: { defaultBidCents: 40 }, targets: [{ bidCents: 30, suppressedFromBidCents: null }] })
   })
 
   it('a multiplier exit held while stopped: the floor remembers the multiplied bid, the next run puts the base there, Resume restores the base', async () => {
@@ -326,6 +332,7 @@ describe('classic dayparting honours the dial the same way', () => {
     await dial('AUTO', false)
     await inside(() => db().adSchedule.update({ where: { id: 'dp-mult-s' }, data: { windows: [] } }))
     await inside(() => runDaypartingOnce())
+    await drain()
     expect(await bids('dp-mult')).toMatchObject({ suppressed: false, targets: [{ bidCents: 40, suppressedFromBidCents: null }] })
   })
 
@@ -339,6 +346,7 @@ describe('classic dayparting honours the dial the same way', () => {
     const r = await inside(() => runDaypartingOnce())
     expect(r.guard).toMatchObject({ posture: 'suggest', wouldApply: 1, changes: 2 })
     expect((await bids('dp-sug-close')).suppressed).toBe(false)
+    await drain()
     expect(await bids('dp-sug-open')).toMatchObject({ suppressed: false, targets: [{ bidCents: 30 }] })
   })
 })

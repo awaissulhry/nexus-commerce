@@ -724,6 +724,7 @@ describe('C1 — every registered tool keeps the contract', () => {
         before: { reviews: [{ reviewId: 'r1', status: 'NONE', assignee: null, tags: [], note: null }] },
         after: { reviews: [{ reviewId: 'r1', status: 'RESOLVED', assignee: 'Ops', tags: ['x'], note: 'done' }] },
       },
+      'change-order-size': { before: { orderId: 'o1', lineId: 'l1', size: '42', sku: 'S-43' }, after: { orderId: 'o1', lineId: 'l1', size: '43' } },
       // 07 O8 — shipments and labels.
       'create-shipments': { before: { orderIds: ['o1'] }, after: { shipmentIds: ['s1'] } },
       'update-shipment': {

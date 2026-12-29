@@ -126,7 +126,7 @@ describe('Outbound T5 — Ship queue tabs on the server', () => {
     expect(body.tab).toBe('ready')
     expect(ids(body)).toEqual(['t-c', 't-a', 't-i'])
     expect(body.items.every((o: any) => o.stockState === 'READY' && o.shortUnits === 0)).toBe(true)
-    expect(body.counts.tabs).toEqual({ ready: 3, waiting: 3, held: 1, snoozed: 1 })
+    expect(body.counts.tabs).toEqual({ ready: 3, waiting: 3, unpaid: 0, held: 1, snoozed: 1 })
     expect(body.total).toBe(3)
   })
 
@@ -157,7 +157,7 @@ describe('Outbound T5 — Ship queue tabs on the server', () => {
     const { body } = await get('/fulfillment/outbound/pending-orders?tab=nonsense&channel=EBAY')
     expect(body.tab).toBe('ready')
     expect(ids(body)).toEqual(['t-i'])
-    expect(body.counts.tabs).toEqual({ ready: 1, waiting: 0, held: 0, snoozed: 0 })
+    expect(body.counts.tabs).toEqual({ ready: 1, waiting: 0, unpaid: 0, held: 0, snoozed: 0 })
   })
 
   it('Outbound v2 — every line carries title · variant · photo, every order its tags; amazonMetadata never leaves', async () => {
@@ -220,7 +220,7 @@ describe('Outbound T5 — Ship queue tabs on the server', () => {
     expect(hold.body).toEqual({
       held: 1, shipments: 1,
       skipped: [
-        { orderId: 't-a', reason: 'NO_SHIPMENT', detail: 'The order has no shipment yet; create one first.' },
+        { orderId: 't-a', reason: 'NO_SHIPMENT', detail: 'It has no shipment yet and is not late: choose until when it waits.' },
         { orderId: 't-g', reason: 'ALREADY_HELD' },
       ],
     })
@@ -230,8 +230,67 @@ describe('Outbound T5 — Ship queue tabs on the server', () => {
     expect(held.counts.tabs.held).toBe(2)
 
     const release = await post('/fulfillment/outbound/orders/release', { orderIds: ['t-h', 't-g', 't-a'] })
-    expect(release.body).toEqual({ released: 2, shipments: 2, skipped: [{ orderId: 't-a', reason: 'NO_SHIPMENT', detail: 'The order has no shipment.' }] })
+    expect(release.body).toEqual({ released: 2, shipments: 2, undo: ['t-h', 't-g'], skipped: [{ orderId: 't-a', reason: 'NO_SHIPMENT', detail: 'The order has no shipment.' }] })
     expect(await shipmentStatus('test-ship-g')).toBe('DRAFT')
+    expect(ids((await get('/fulfillment/outbound/pending-orders?tab=held')).body)).toEqual([])
+  })
+
+  it('🔴 On hold holds both kinds: a held parcel, and an order without one that a person holds; the strip counts the same; Release ends both', async () => {
+    // t-d is late and has no parcel; t-h has its parcel.
+    expect((await post('/fulfillment/outbound/orders/hold', { orderIds: ['t-d', 't-h'], reason: 'Wait for the address' })).body).toEqual({ held: 2, shipments: 1, skipped: [] })
+    const held = (await get('/fulfillment/outbound/pending-orders?tab=held')).body
+    expect(held.items.map((o: any) => [o.id, o.hold?.shipmentId ?? null, o.hold?.reason ?? null, o.wait?.kind ?? null, o.wait?.reason ?? null])).toEqual([
+      ['t-d', null, null, 'UNTIL_RELEASED', 'Wait for the address'], ['t-h', 'test-ship-h', 'Wait for the address', null, null],
+    ])
+    expect((await get('/fulfillment/outbound/pending-orders?tab=held&search=TEST-T-D')).body.items.map((o: any) => o.id)).toEqual(['t-d'])
+    expect((await get('/fulfillment/outbound/pending-orders?tab=held&urgency=OVERDUE')).body).toMatchObject({ total: 1, counts: { overdue: 1, today: 1, byChannel: { SHOPIFY: 2 } } })
+    const { outboundPipeline } = await import('../services/fulfillment/outbound-overview.service.js')
+    const { nodes, queue } = await inside(() => outboundPipeline(NOW))
+    expect([nodes.onHold, queue.held, queue.snoozed, held.counts.tabs.held, held.counts.tabs.snoozed]).toEqual([{ orders: 2, parcels: 0 }, 2, 1, 2, 1])
+    expect((await post('/fulfillment/outbound/orders/release', { orderIds: ['t-d', 't-h'] })).body).toEqual({ released: 2, shipments: 1, skipped: [], undo: ['t-d', 't-h'] })
+    expect(ids((await get('/fulfillment/outbound/pending-orders?tab=held')).body)).toEqual([])
+    expect(ids((await get('/fulfillment/outbound/pending-orders?tab=waiting')).body)).toContain('t-d')
+  })
+
+  it('🔴 two businesses: one neither sees, holds nor releases an order of the other; the counts are its own', async () => {
+    const before = process.env.NEXUS_WORKSPACES_ENABLED
+    process.env.NEXUS_WORKSPACES_ENABLED = '1'
+    try {
+      const other = 'test-queue-other'
+      await database.db.exec(`INSERT INTO "Workspace" (id, name, status, "createdByUserId", "creationKey", "updatedAt") VALUES ('${other}', 'Second business', 'active', 'test', '${other}', now())`)
+      const { holdOrders, releaseOrders } = await import('../services/fulfillment/ship-queue-actions.service.js')
+      const { shipQueueTab } = await import('../services/fulfillment/shipment-read.service.js')
+      const there = <T>(work: () => Promise<T>) => withWorkspace({ ...business, workspaceId: other }, work)
+      const missing = [{ orderId: 't-d', reason: 'NOT_FOUND' }]
+      expect((await there(() => holdOrders({ orderIds: ['t-d'], reason: 'x' }, USER))).body).toEqual({ held: 0, shipments: 0, skipped: missing })
+      expect((await inside(() => holdOrders({ orderIds: ['t-d'], reason: 'Wait for stock' }, USER))).body).toMatchObject({ held: 1 })
+      expect((await there(() => releaseOrders({ orderIds: ['t-d'] }, USER))).body).toMatchObject({ released: 0, skipped: missing })
+      expect(await there(() => shipQueueTab({}, 'held'))).toMatchObject({ total: 0, items: [], counts: { tabs: { held: 0, snoozed: 0 } } })
+      expect(ids(await inside(() => shipQueueTab({}, 'held')))).toEqual(['t-d'])
+      expect((await inside(() => releaseOrders({ orderIds: ['t-d'] }, USER))).body).toMatchObject({ released: 1, undo: ['t-d'] })
+    } finally {
+      if (before === undefined) delete process.env.NEXUS_WORKSPACES_ENABLED
+      else process.env.NEXUS_WORKSPACES_ENABLED = before
+    }
+  })
+
+  it('🔴 an order that is itself "On hold": the tile and the list behind it say the same, and Release lets it go on', async () => {
+    await inside(async () => {
+      await database.client.order.create({ data: {
+        id: 't-k', channelOrderId: 'TEST-T-K', channel: 'SHOPIFY', marketplace: 'IT', status: 'ON_HOLD', currencyCode: 'EUR', totalPrice: '10.00', customerName: 'Buyer t-k', customerEmail: 't-k@example.test',
+        purchaseDate: hours(-48), shipByDate: hours(9), shippingAddress: { countryCode: 'IT' }, items: { create: [{ id: 'item-t-k-0', sku: 'TEST-SKU-T-K', productId: 'test-p3', quantity: 1, price: '10.00' }] },
+      } as never })
+      await database.client.shipment.create({ data: { id: 'test-ship-k', orderId: 't-k', warehouseId: 'test-wh-1', carrierCode: 'MANUAL', status: 'ON_HOLD', heldAt: hours(-1), heldReason: 'Size to be confirmed' } as never })
+    })
+    const held = (await get('/fulfillment/outbound/pending-orders?tab=held')).body
+    expect(ids(held)).toEqual(['t-k'])
+    // The strip counted one held parcel whose list was empty.
+    const { outboundPipeline } = await import('../services/fulfillment/outbound-overview.service.js')
+    const { nodes, queue } = await inside(() => outboundPipeline(NOW))
+    expect([nodes.onHold, queue.held, held.total]).toEqual([{ orders: 1, parcels: 0 }, 1, 1])
+
+    expect((await post('/fulfillment/outbound/orders/release', { orderIds: ['t-k'] })).body).toEqual({ released: 1, shipments: 1, skipped: [] })
+    expect(await inside(async () => (await database.client.order.findUnique({ where: { id: 't-k' } }))?.status)).toBe('PROCESSING')
     expect(ids((await get('/fulfillment/outbound/pending-orders?tab=held')).body)).toEqual([])
   })
 })

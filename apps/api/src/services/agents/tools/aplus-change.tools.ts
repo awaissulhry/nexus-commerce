@@ -15,17 +15,17 @@
  * DRAFT again while its approved version stays live; approving a document silently replaces the one of the same family
  * published on its ASINs; removing an ASIN (or a suspend) takes the A+ off at once.
  *
- * Amazon's document is the record: nothing is written to Nexus's A+ rows (the AgentChange keeps before and after). Every
- * call goes through aplus-client.ts (the channel gateway); a live call works only in the deployed API.
+ * Amazon's document is the record. Every write goes through the one send way of Nexus (services/aplus/aplus-write.ts: the same
+ * switch as the page Content › A+ content), and what Amazon answered is filed in the one table the page shows
+ * (services/aplus/aplus-store.service.ts), so the page and these tools never tell two stories. Every call goes through
+ * aplus-client.ts (the channel gateway); a live call works only in the deployed API.
  */
 import { z } from 'zod'
 import { FEATURES as F } from '@nexus/shared/permissions'
 import { factHash, type AgentTool, type PlanEntities, type ToolChange, type ToolContext, type ToolResult, type ToolUndo } from '../tool-types.js'
 import { staleRefusal } from './stale-preview.js'
 import {
-  aplusLiveState, createContentDocument, getContentDocument, listAllAsinRelations, postContentDocumentApprovalSubmission,
-  postContentDocumentAsinRelations, postContentDocumentSuspendSubmission, resolveAplusMarket, updateContentDocument,
-  validateContentDocumentAsinRelations,
+  aplusLiveState, getContentDocument, listAllAsinRelations, resolveAplusMarket, validateContentDocumentAsinRelations,
   type AplusAsin, type AplusDocument, type AplusMarket, type AplusMetadata, type AplusStatus, type AplusTarget,
 } from '../../aplus/aplus-client.js'
 import {
@@ -33,13 +33,13 @@ import {
   type AplusTier, type CheckedAplusDocument, type ModuleSummary,
 } from '../../aplus/aplus-modules.js'
 import {
-  APLUS_MAX_NEW_IMAGES, finalizeAplusDocument, imagesPreview, inspectAplusImages, planHashOf, uploadAplusImages,
-  type InspectedImage,
+  APLUS_MAX_NEW_IMAGES, imagesPreview, inspectAplusImages, planHashOf, type InspectedImage,
 } from '../../aplus/aplus-images.js'
+import { submitAplus, suspendAplus, writeAplusAsins, writeAplusDocument } from '../../aplus/aplus-write.js'
 import {
   amazonSaid, answered, aplusAccountArg, aplusAsinsEntity, aplusEntity, aplusKeyArg, aplusMarketArg, ASIN_FAILED, asinArg,
-  asinsNamed, failureSentence, ineligibleOf, kindWord, languageOf, listed, lower, NOT_CHECKED, NOTHING_CHANGED, NOTHING_QUEUED,
-  plural, publishedOf, publishModeWarning, readDocument, recordKeyOf, replacedOn, runRefusal, sortedAsins, targetOf, upper,
+  asinsNamed, failureSentence, fileAnswer, ineligibleOf, kindWord, languageOf, listed, lower, NOT_CHECKED, NOTHING_CHANGED, NOTHING_QUEUED,
+  plural, publishedOf, publishModeWarning, readDocument, recordKeyOf, replacedOn, runRefusal, sortedAsins, switchWarning, targetOf, upper,
   type AmazonCheck,
 } from './aplus-change-kit.js'
 
@@ -312,7 +312,7 @@ function contentPreview(plan: ContentPlan): Record<string, unknown> {
   }
   const status = plan.op === 'update' ? plan.metadata?.status ?? null : null
   const warnings = cap([
-    publishModeWarning(market.publishMode) ?? '',
+    publishModeWarning(market.publishMode) ?? switchWarning(plan.op === 'update' ? plan.applied : plan.asins ?? []) ?? '',
     (status && STATUS_RESET[status]) ?? '',
     plan.asins ? 'On its ASINs it shows nothing until submitted and approved; once approved it replaces the A+ published there now (submit-aplus-content names those documents).' : '',
     newImages ? `Amazon checks the document when it runs, after the new images are uploaded; if it refuses, nothing is ${plan.op === 'update' ? 'changed' : 'created'} (the uploaded images stay unused in Amazon's media library).` : '',
@@ -344,8 +344,9 @@ function contentPreview(plan: ContentPlan): Record<string, unknown> {
 type ContentRecord = { op: ContentArgs['op']; market: string; marketplaceId: string; accountId: string; contentReferenceKey: string | null; name: string | null; documentHash: string | null }
 
 /** The document as Amazon keeps it now, in the shape of a change's `after`. */
-async function contentNow(base: Omit<ContentRecord, 'contentReferenceKey' | 'name' | 'documentHash'>, t: AplusTarget, key: string, fallback: AplusDocument) {
+async function contentNow(base: Omit<ContentRecord, 'contentReferenceKey' | 'name' | 'documentHash'>, t: AplusTarget, key: string, fallback: AplusDocument, asinSet?: string[]) {
   const { record } = await getContentDocument(t, key, 'CONTENTS,METADATA')
+  await fileAnswer({ accountId: t.accountId, market: base.market, key, metadata: record.contentMetadata, document: record.contentDocument ?? fallback, ...(asinSet ? { asinSet } : {}) })
   const doc = record.contentDocument ?? fallback
   return { ...base, contentReferenceKey: key, name: record.contentMetadata?.name ?? doc.name, documentHash: documentHash(doc), status: record.contentMetadata?.status ?? null }
 }
@@ -359,22 +360,14 @@ async function runContent(a: ContentArgs, ctx: ToolContext): Promise<ToolResult>
   if (stale) return { ok: false, error: stale }
   const { target, market } = plan
   const made = plan.op === 'update' ? 'changed' : 'created'
-  // The new images go to Amazon first; then Amazon checks the whole document, as it is sent.
-  const uploaded = plan.images.length ? await uploadAplusImages(target, plan.images) : {}
-  const document = finalizeAplusDocument(plan.checked, plan.images, uploaded)
-  const on = (plan.op === 'update' ? plan.applied : plan.asins ?? []).slice(0, CHECK_ASINS)
-  const check = await validateContentDocumentAsinRelations(target, document, on.length ? on : undefined)
-  if (check.errors.length) {
+  // The new images go to Amazon first; then Amazon checks the whole document, as it is sent (aplus-write.ts).
+  const answer = await writeAplusDocument('claude', target, { key: plan.op === 'update' ? plan.key : null, checked: plan.checked, images: plan.images, asins: plan.op === 'update' ? plan.applied : plan.asins ?? [] })
+  if ('refused' in answer) {
     const left = plan.images.length ? '; the uploaded images stay unused in Amazon\'s media library' : ''
-    return { ok: false, error: `Amazon's check refused it: ${listed(check.errors.map(amazonSaid), 5)}. Nothing was ${made}${left}.` }
+    return { ok: false, error: `Amazon's check refused it: ${listed(answer.refused.map(amazonSaid), 5)}. Nothing was ${made}${left}.` }
   }
-  let key = plan.key ?? ''
-  try {
-    if (plan.op === 'update') await updateContentDocument(target, key, document)
-    else key = (await createContentDocument(target, document)).contentReferenceKey
-  } catch (error) {
-    return { ok: false, error: failureSentence(error, NOTHING_CHANGED, true) }
-  }
+  if ('error' in answer) return { ok: false, error: failureSentence(answer.error, NOTHING_CHANGED, true) }
+  const { key, document } = answer
   // From here the document is made or changed: whatever fails after it is a warning, never a failed run (a failed run
   // goes back to waiting, and approving it again would make a second document).
   const warnings: string[] = []
@@ -384,7 +377,7 @@ async function runContent(a: ContentArgs, ctx: ToolContext): Promise<ToolResult>
     asins = []
     if (plan.asins?.length) {
       try {
-        await postContentDocumentAsinRelations(target, key, plan.asins)
+        await writeAplusAsins('claude', target, key, plan.asins)
         asins = plan.asins
         try {
           const back = await listAllAsinRelations(target, key)
@@ -397,7 +390,7 @@ async function runContent(a: ContentArgs, ctx: ToolContext): Promise<ToolResult>
   }
   let after: ContentRecord & { status?: unknown; asins?: string[] }
   try {
-    after = await contentNow(base, target, key, document)
+    after = await contentNow(base, target, key, document, asins)
   } catch {
     after = { ...base, contentReferenceKey: key, name: document.name, documentHash: documentHash(document) }
     warnings.push('Nexus could not read the document back from Amazon: aplus-content shows it.')
@@ -597,7 +590,7 @@ function asinsPreview(plan: AsinsPlan): Record<string, unknown> {
   ].filter(Boolean).join(' and ')
   const status = plan.metadata?.status ?? null
   const warnings = cap([
-    publishModeWarning(market.publishMode) ?? '',
+    publishModeWarning(market.publishMode) ?? switchWarning([...plan.next, ...plan.removed]) ?? '',
     offNow.length ? `Removing takes this A+ off ${listed(offNow)} at once: buyers there see another approved document's A+, or none.` : '',
     (status && STATUS_RESET[status]) ?? '',
     plan.added.length ? `The added ${plan.added.length === 1 ? 'ASIN shows' : 'ASINs show'} nothing until the document is submitted (submit-aplus-content) and approved.` : '',
@@ -631,7 +624,7 @@ async function runAsins(a: AsinsArgs, ctx: ToolContext): Promise<ToolResult> {
   const stale = staleRefusal(ctx.approvedPreview, asinsPreview(plan), ASINS_MATERIAL, 'the A+ document or its ASINs')
   if (stale) return { ok: false, error: stale }
   try {
-    await postContentDocumentAsinRelations(plan.target, plan.key, plan.next)
+    await writeAplusAsins('claude', plan.target, plan.key, plan.next, [...plan.next, ...plan.removed])
   } catch (error) {
     return { ok: false, error: failureSentence(error, NOTHING_CHANGED, true) }
   }
@@ -644,6 +637,7 @@ async function runAsins(a: AsinsArgs, ctx: ToolContext): Promise<ToolResult> {
     note = 'Nexus could not read the ASINs back from Amazon: aplus-content shows them.'
   }
   const base = { market: plan.market.market, marketplaceId: plan.market.marketplaceId, accountId: plan.market.accountId, contentReferenceKey: plan.key }
+  await fileAnswer({ accountId: plan.market.accountId, market: plan.market.market, key: plan.key, document: plan.document, asinSet: now })
   return {
     ok: true,
     data: { contentReferenceKey: plan.key, asins: now, added: plan.added, removed: plan.removed, ...(note ? { note } : {}) },
@@ -788,7 +782,7 @@ function submitPreview(plan: SubmitPlan): Record<string, unknown> {
     ? `Sends the ${plan.kind} document "${plan.name}" in ${where} for Amazon's approval; once Amazon approves it, it is published on its ${plural(plan.asins.length, 'ASIN')}, replacing any ${plan.kind === 'Brand Story' ? 'Brand Story' : 'A+'} shown there now.`
     : `Takes the ${plan.kind} document "${plan.name}" off ${plan.published.length ? `the ${plural(plan.published.length, 'ASIN')} it is shown on` : 'every ASIN'} in ${where} at once; the document and its ASINs stay, and it comes back only when submitted and approved again.`
   const warnings = cap([
-    publishModeWarning(market.publishMode) ?? '',
+    publishModeWarning(market.publishMode) ?? switchWarning(plan.asins) ?? '',
     submit ? 'Amazon reviews it (minutes to days; some accounts at once): read its status with aplus-content, at most once an hour.' : '',
     !submit ? 'A suspend also takes off an older approved version of this document that is live now: nothing of it shows until it is submitted and approved again.' : '',
     !submit && plan.status === 'SUBMITTED' ? 'It is waiting for Amazon\'s review (SUBMITTED): after the suspend it shows on no ASIN until it is submitted and approved again.' : '',
@@ -819,14 +813,16 @@ async function runSubmit(a: SubmitArgs, ctx: ToolContext): Promise<ToolResult> {
   const stale = staleRefusal(ctx.approvedPreview, submitPreview(plan), SUBMIT_MATERIAL, 'the A+ document')
   if (stale) return { ok: false, error: stale }
   try {
-    if (plan.op === 'submit') await postContentDocumentApprovalSubmission(plan.target, plan.key)
-    else await postContentDocumentSuspendSubmission(plan.target, plan.key)
+    if (plan.op === 'submit') await submitAplus('claude', plan.target, plan.key, plan.asins)
+    else await suspendAplus('claude', plan.target, plan.key, plan.asins)
   } catch (error) {
     return { ok: false, error: failureSentence(error, NOTHING_CHANGED, true) }
   }
   let status: AplusStatus | null = null
   try {
-    status = (await getContentDocument(plan.target, plan.key, 'METADATA')).record.contentMetadata?.status ?? null
+    const metadata = (await getContentDocument(plan.target, plan.key, 'METADATA')).record.contentMetadata
+    status = metadata?.status ?? null
+    await fileAnswer({ accountId: plan.market.accountId, market: plan.market.market, key: plan.key, metadata })
   } catch { /* aplus-content reads it */ }
   const base = { op: plan.op, market: plan.market.market, marketplaceId: plan.market.marketplaceId, accountId: plan.market.accountId, contentReferenceKey: plan.key }
   const was = plan.op === 'suspend' && plan.published.length ? 'published' : (plan.status ?? 'DRAFT').toLowerCase()

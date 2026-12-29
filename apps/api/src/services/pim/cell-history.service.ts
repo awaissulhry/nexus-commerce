@@ -155,7 +155,9 @@ export async function getCellHistory(input: GetCellHistoryInput): Promise<CellHi
     // would render as "changed to (empty)" — worse than not listing it.
     const isDescriptor = asDescriptor(after) !== null || asDescriptor(before) !== null
     if (input.channel && String(coordinate?.channel ?? meta.channel ?? '') !== input.channel) continue
-    if (input.marketplace && String(coordinate?.market ?? meta.marketplace ?? '') !== input.marketplace) continue
+    // A market alone is no place: the Shared product belongs to every market, and its page still names the one it is read in.
+    // With this filter on, the history of a shared field was always empty (2026-12-24).
+    if (input.channel && input.marketplace && String(coordinate?.market ?? meta.marketplace ?? '') !== input.marketplace) continue
     if (input.aliasId && String(coordinate?.aliasId ?? meta.aliasKey ?? meta.aliasId ?? '') !== input.aliasId) continue
 
     // A row written before the enrichment has `before: null` — which is NOT the

@@ -54,6 +54,8 @@ vi.mock('../lib/workspace-ingress.js', () => ({
   verifiedChannelWorkspace: vi.fn(async () => ({ workspaceId: 'ws-1', connectionId: 'conn-1' })),
 }))
 vi.mock('../services/cx/apps.service.js', () => ({ getChannelApp: async () => ({ clientSecret: SECRET }) }))
+const saidNotRead = vi.hoisted(() => vi.fn(async (_connectionId: string) => undefined))
+vi.mock('../services/shopify/order-reading.js', () => ({ tellOrdersNotRead: saidNotRead }))
 vi.mock('../services/shopify/schema-sync.service.js', () => ({ registerShopifySchemaWebhook: () => {} }))
 vi.mock('../services/stock-level.service.js', () => ({
   reserveOpenOrder: vi.fn(() => { throw new Error('Unexpected order reservation') }),
@@ -155,6 +157,8 @@ describe('no start date, or the switch off', () => {
     expect(response.statusCode).toBe(200)
     expect(response.json()).toEqual({ success: true, ignored: 'not_started' })
     expect(writesOrOrderWork()).toEqual([])
+    // Not silent: Channels says once a day that the orders of this shop are not read.
+    expect(saidNotRead).toHaveBeenCalledWith('conn-1')
   })
 
   it('the switch off: held (attempt not spent), answered 200, and the database is not even read', async () => {

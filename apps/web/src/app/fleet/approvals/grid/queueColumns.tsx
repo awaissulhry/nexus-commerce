@@ -216,6 +216,9 @@ const TextCell = memo(function TextCell({ value }: Cell) {
 
 const stateRank = (state: QueueState | undefined) => (state ? QUEUE_STATE_ORDER.indexOf(state) : 99)
 
+/** "Approve", its cell and its lines; the grid measures the buttons itself as soon as a row is drawn. */
+const PHONE_ACTIONS_WIDTH = 120
+
 export function queueColumns(handlers: HandlersRef, phone: boolean): ColDef<QueueRow>[] {
   const params: CellParams = { handlers, phone }
   const busy = (row: QueueRow) => (handlers.current.actions.busyIds.has(row.id) ? 'Working on it…' : null)
@@ -295,7 +298,8 @@ export function queueColumns(handlers: HandlersRef, phone: boolean): ColDef<Queu
       valueGetter: (p) => (p.data ? [statusText(p.data, Date.now()), p.data.title, requestSubline(p.data)].filter(Boolean).join(' · ') : ''),
       comparator: (_a, _b, nodeA, nodeB) => stateRank(nodeA?.data?.state) - stateRank(nodeB?.data?.state),
     }
-    return [request, actions, ...groups]
+    // One button at most in a row. Before the first row is measured (and with no row at all) the preset keeps room for two: that left 94 px, and "Requ…".
+    return [request, { ...actions, width: PHONE_ACTIONS_WIDTH }, ...groups]
   }
 
   return [

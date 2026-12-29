@@ -146,10 +146,6 @@ describe.skipIf(!concurrentDatabaseUrl())(`Step 4 Send to FBA — races on a rea
   beforeAll(async () => {
     process.env.NEXUS_WORKSPACES_ENABLED = '1'
     database = await concurrentDatabase({ maxConnections: 24 })
-    // Deployed databases carry these; schema.prisma cannot express them.
-    await q(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_available_invariant" CHECK ("available" = "quantity" - "reserved")`)
-    await q(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_quantity_nonneg" CHECK ("quantity" >= 0)`)
-    await q(`CREATE UNIQUE INDEX "StockLevel_loc_prod_novar_unique" ON "StockLevel" ("workspaceId","locationId","productId") WHERE "variationId" IS NULL`)
     const warehouseId = randomUUID()
     locationId = randomUUID()
     await q(`INSERT INTO "Warehouse" (id,"workspaceId",code,name,"addressLine1",city,"postalCode",country,"isDefault","updatedAt") VALUES ($1,$2,'IT-MAIN','Main','Via Test 1','Testville','00000','IT',true,now())`, [warehouseId, WS])

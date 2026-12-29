@@ -11,6 +11,7 @@
  * against nothing. §1.6(B) makes stripping it the CLIENT's job and the server refuses a stored
  * `expr` that begins with `=`. `exprOf()` is the only place that strip happens.
  */
+import { matrixNumberTextAmbiguous } from '../renderers/matrixCells'
 
 /** A completion the editor can offer: a field the row has, or a function the language has. */
 export interface FormulaCandidate {
@@ -216,6 +217,8 @@ export function coerceTyped(text: string, kind: CommitKind): string | number {
   const n = Number(t)
   // Preserve unsupported whole-number digits for the storage refusal and reopening the draft.
   if (Number.isInteger(n) && !Number.isSafeInteger(n)) return text
+  // `1.200` is 1200 or 1.2: the host decides (a money column refuses it, a weight reads 1.2). Here it became a price of 1.20.
+  if (matrixNumberTextAmbiguous(t)) return text
   return Number.isFinite(n) ? n : text
 }
 

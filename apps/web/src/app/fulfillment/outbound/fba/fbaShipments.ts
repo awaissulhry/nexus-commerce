@@ -304,11 +304,25 @@ export interface Notice {
   description: string
   /** FW-27 (F59): a 409 (someone changed it first) or a write whose answer never came — the window offers the way on. */
   kind?: 'conflict' | 'unknown'
+  /** The page's notice has a button that opens this draft (a copy that did not take everything: first read, then open). */
+  openPlan?: string
 }
 
 export const NOTICES = {
   created: (skus: number): Notice => ({ tone: 'success', title: `Draft started with ${plural(skus, 'SKU')}`, description: 'Nothing goes to Amazon before “Get Amazon’s price”.' }),
+  /** A send copied into a draft: what went in, what did not and why, and where the pieces are short. */
+  copied: (a: PlanCopy): Notice => {
+    const short = a.added.filter((l) => l.free !== null).map((l) => `${l.sku}: ${plural(l.free!, 'unit')} of ${l.units} free`)
+    const words = [
+      a.joined ? 'They went into the draft that was open already.' : null, ...a.leftOut.map((l) => l.words.replace(/\.$/, '')), ...short,
+      'Nothing goes to Amazon before “Get Amazon’s price”.',
+    ].filter((w): w is string => !!w).map((w) => (/[.!?]$/.test(w) ? w : `${w}.`)).join(' ')
+    if (a.added.length === 0) return { tone: 'warning', title: 'Nothing was copied', description: a.leftOut.map((l) => l.words).join(' · ') || 'This send has no units.' }
+    const all = !a.leftOut.length && !short.length
+    return { tone: all ? 'success' : 'warning', ...(!all && a.planId ? { openPlan: a.planId } : {}), title: `Draft with ${plural(a.added.length, 'SKU')}, ${plural(a.added.reduce((n, l) => n + l.units, 0), 'unit')}`, description: words }
+  },
   deleted: (): Notice => ({ tone: 'success', title: 'Draft deleted', description: 'Nothing was at Amazon and no stock was held.' }),
+  draftNotSaved: (): Notice => ({ tone: 'danger', title: 'The last change of the draft was not saved', description: 'Open the draft again and look at its numbers.' }),
   asked: (units: number, from: string | null): Notice => ({ tone: 'success', title: 'Amazon is asked for its price', description: `${plural(units, 'unit')} ${units === 1 ? 'is' : 'are'} held${from ? ` at ${from}` : ''}. The bell tells you when the price is there.` }),
   cancelled: (plan: FbaPlanView): Notice => ({ tone: 'success', title: 'Plan cancelled at Amazon', description: `${planName(plan)} moved to Done. Its stock holds were released.` }),
   /** `answer.plan` = the plan after the press: what left is what this press marked, not what an earlier one did. */
@@ -326,6 +340,20 @@ export const NOTICES = {
   }),
   unknown: (verb: string): Notice => ({ tone: 'warning', title: 'Outcome unknown', description: `No clear answer from Nexus. Press ${verb} again: it cannot run twice.` }),
 } as const
+
+/** The answer of "Copy into a new draft": a send that ended, as a draft in Nexus. */
+export interface PlanCopy {
+  planId: string | null
+  /** The draft that was open already took the SKUs. */
+  joined: boolean
+  /** `free`: what is free now, when it is less than `units`; else null. */
+  added: Array<{ productId: string; sku: string; units: number; free: number | null }>
+  leftOut: Array<{ productId: string; sku: string; units: number; words: string }>
+}
+export const readCopy = (body: unknown): PlanCopy | null => {
+  const b = body as PlanCopy | null
+  return b && typeof b === 'object' && Array.isArray(b.added) && Array.isArray(b.leftOut) ? b : null
+}
 
 /* ── a write's answer ─────────────────────────────────────────────────────────────────────────── */
 

@@ -50,6 +50,8 @@
   gap: var(--nds-space-4);
 }
 
+.sidesWord { display: none; }
+
 .side {
   display: flex;
   align-items: center;
@@ -111,15 +113,22 @@
   .sizeHead,
   .sizeRow {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 28px;
-    grid-template-areas:
-      "units weight remove"
-      "sides sides sides";
   }
 
+  .sizeHead { grid-template-areas: "units weight remove"; }
+  .sizeHead > .headSides { display: none; }
   .sizeRow {
     grid-template-areas:
       "units weight remove"
       "sides sides sides"
       "error error error";
+  }
+  .sidesWord {
+    grid-column: 1 / -1;
+    display: block;
+    font-size: var(--nds-font-size-sm-plus);
+    font-weight: var(--nds-font-weight-semibold);
+    line-height: 1.25;
+    color: var(--nds-text-strong);
   }
 }

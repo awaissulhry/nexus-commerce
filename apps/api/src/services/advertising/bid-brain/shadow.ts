@@ -78,6 +78,7 @@ import { exploreSummaryWords } from './explore.js'
 import { probeSummaryWords } from './probe.js'
 import { loadShare } from './share-load.js'
 import { shareEvidence, shareMoveApplied, type ShareFacts } from './share.js'
+import { NO_MARK, markOf } from '../low-bid-memory.js'
 
 export type BrainMode = 'off' | 'shadow' | 'live'
 
@@ -598,21 +599,22 @@ async function rememberFloors(rows: { campaigns: ReadonlyMap<string, CampaignRow
         await prisma.adTarget.updateMany({ where: { id: d.targetId, suppressedFromBidCents: null }, data: { suppressedFromBidCents: d.currentCents } })
         if (d.layer === 'min_bid_hour') flooredCampaigns.set(campaignOf(d.targetId), d.bidCents)
       } else if (d.layer === 'restore') {
-        await prisma.adTarget.updateMany({ where: { id: d.targetId, suppressedFromBidCents: { not: null } }, data: { suppressedFromBidCents: null } })
+        // Only while the bid is up: a write refused already has put it back at the floor, and its memory is needed again.
+        await prisma.adTarget.updateMany({ where: { id: d.targetId, suppressedFromBidCents: { not: null }, ...(d.bidCents > d.currentCents ? { bidCents: { gt: d.currentCents } } : {}) }, data: { suppressedFromBidCents: null } })
         gaveBack.add(campaignOf(d.targetId))
       }
     }
     for (const [campaignId, floorCents] of flooredCampaigns) {
       const hour = hours?.get(campaignId)
       if (!hour) continue
-      await prisma.campaign.updateMany({ where: { id: campaignId, bidsSuppressedAt: null }, data: { bidsSuppressedAt: now, bidsSuppressedFloorCents: floorCents, bidsSuppressedBy: `automation:rank-defend-${hour.scheduleId}` } })
+      await prisma.campaign.updateMany({ where: { id: campaignId, bidsSuppressedAt: null }, data: markOf(floorCents, `automation:rank-defend-${hour.scheduleId}`, now) })
     }
     for (const campaignId of gaveBack) {
       const c = rows.campaigns.get(campaignId)
       if (!c?.bidsSuppressedAt || !isPlanFloorMark(c.bidsSuppressedBy) || flooredCampaigns.has(campaignId)) continue
       const mine = decisions.filter((d) => campaignOf(d.targetId) === campaignId)
       const waiting = mine.some((d) => d.layer === 'min_bid_hour' || (d.layer === 'restore' && d.bidCents !== d.currentCents && sent.byTarget.get(d.targetId)?.sent !== 'queued'))
-      if (!waiting) await prisma.campaign.updateMany({ where: { id: campaignId, bidsSuppressedBy: c.bidsSuppressedBy }, data: { bidsSuppressedAt: null, bidsSuppressedFloorCents: null, bidsSuppressedBy: null } })
+      if (!waiting) await prisma.campaign.updateMany({ where: { id: campaignId, bidsSuppressedBy: c.bidsSuppressedBy }, data: NO_MARK })
     }
   } catch (err) {
     logger.warn('[bid-brain] could not keep the floors\' memory', { error: err instanceof Error ? err.message : String(err) })

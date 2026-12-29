@@ -147,6 +147,8 @@ describe('flags, action', () => {
     expect(rowAction(row({ status: 'CLOSED' }))).toBeNull()
     expect(rowAction(row({ type: 'FBA' }))).toBeNull()
     expect(rowAction(row(), true)).toBeNull()
+    // A person who may not receive goods: the button opens the shipment, and says so.
+    expect(rowAction(row(), false, false)).toEqual({ kind: 'open', label: 'Open' })
   })
 })
 

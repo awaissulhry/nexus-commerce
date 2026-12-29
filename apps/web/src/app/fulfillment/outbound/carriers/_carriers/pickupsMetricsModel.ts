@@ -5,6 +5,7 @@
  */
 import { commandConflict, keepsKey } from '@/lib/command-key'
 import { daysWords, type PickupWarehouse } from './pickupForm'
+import { HIDDEN_WHY, HIDDEN_WORD, isHidden } from '../../../../_shared/hidden/hiddenMoney'
 import { centsWords } from '../../../_lib/money'
 import { dayWords, whenWords } from '../../../_lib/whenWords'
 import { statusTone } from '../../../_ui/statusTone'
@@ -77,7 +78,7 @@ export function pickupRows(pickups: readonly Pickup[], warehouses: readonly Pick
       ? p.lastDispatchErr
       : p.status === 'CANCELLATION_REQUESTED' ? 'Sendcloud Support is cancelling it with the carrier'
         : p.isRecurring
-          ? (sent ? `Booked by the daily job ${sent}` : 'The daily job books it at 04:00 on each chosen day')
+          ? (sent ? `Booked by the daily job ${sent}` : 'The daily job books it early on each chosen day, not on a national holiday')
           : sent ? `Sent to Sendcloud ${sent}` : '—'
     return {
       id: p.id,
@@ -179,6 +180,8 @@ export interface CarrierMetrics {
   deliveredCount: number
   avgDeliveryHours: number | null
   byMarketplace: Array<{ marketplace: string; count: number }>
+  /** Labels in other money than euro: counted in euro at the rate of their day, or apart when Nexus keeps no rate. */
+  foreign?: { converted: Array<{ currency: string; count: number }>; apart: Array<{ currency: string; count: number; totalCostCents: number }> }
   _cache?: { hit?: boolean; computedAt: string; ageHours: number }
 }
 
@@ -194,7 +197,7 @@ export function metricTiles(m: CarrierMetrics): Array<{ label: string; value: st
   return [
     { label: 'Shipments', value: m.shipmentCount.toLocaleString('en-GB') },
     // R12: no stored cost is '—' with 'No cost stored', never €0.00 (the API leaves a cost of 0 or none out of the average).
-    m.avgCostCents != null
+    isHidden(m.avgCostCents as number | null | undefined) ? { label: 'Average cost', value: HIDDEN_WORD, title: HIDDEN_WHY } : m.avgCostCents != null
       ? { label: 'Average cost', value: centsWords(m.avgCostCents) }
       : { label: 'Average cost', value: '—', title: 'No cost stored' },
     { label: 'Late', value: timed ? m.lateCount.toLocaleString('en-GB') : '—' },
@@ -236,10 +239,17 @@ export function marketBars(m: CarrierMetrics): Array<{ id: string; label: string
 
 export const METRICS_WORDS = {
   stale: 'The kept numbers have no split by market and no delivered count. Refresh reads them fresh.',
-  costTitle: 'Costs here are not converted to EUR yet',
-  costBody: 'This read adds label prices as the carrier billed them. Every label here is in EUR, so the figure holds; a label in another currency would be added as is. Analytics converts each label to EUR.',
   empty: (days: number) => `No shipments in the last ${days} days.`,
 } as const
+
+const nLabels = (n: number) => `${n.toLocaleString('en-GB')} ${n === 1 ? 'label' : 'labels'}`
+/** The money of the average: what was turned into euro and at which rate, and what stands apart. None = every label was in euro. */
+export function moneyNotes(m: Pick<CarrierMetrics, 'foreign'>): string[] {
+  return [
+    ...(m.foreign?.converted ?? []).map((c) => `${nLabels(c.count)} in ${c.currency} ${c.count === 1 ? 'counts' : 'count'} in euro, ${c.count === 1 ? 'at the rate of its day' : 'each at the rate of its day'}.`),
+    ...(m.foreign?.apart ?? []).map((c) => `${nLabels(c.count)} in ${c.currency}${isHidden(c.totalCostCents) ? '' : ` for ${centsWords(c.totalCostCents, c.currency)}`} ${c.count === 1 ? 'is' : 'are'} not in the average: Nexus keeps no rate for ${c.currency}.`),
+  ]
+}
 
 /** What Refresh did (a fresh read of this carrier's numbers). */
 export function freshNotice(httpOk: boolean, error: string | null): PickupNotice {

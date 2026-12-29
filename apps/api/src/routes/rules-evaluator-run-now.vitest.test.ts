@@ -1,5 +1,5 @@
 /**
- * ADS AUTONOMY W4-8 — "Run now" of the Amazon ads rules evaluator (the Sync Logs hub's trigger, which Claude's
+ * ADS AUTONOMY W4-8 — "Run now" of the Amazon ads rules evaluator (Channels › Activity's trigger, which Claude's
  * run-ad-engine-now uses) records ONE honest run row: `manual`, with that run's own line.
  *
  * Before, the registry named the *Cron wrapper, so one hand-run wrote TWO rows — a `manual` one carrying the module's

@@ -50,6 +50,8 @@ import { evaluateAllRulesForTrigger } from '../services/automation-rule.service.
 import { detectDemandSpikes, type DetectedSpike } from '../services/demand-spike-detector.service.js'
 import { detectStockImbalances, type DetectedImbalance } from '../services/stock-imbalance-detector.service.js'
 import { workspaceContext, LEGACY_WORKSPACE_ID } from '../lib/workspace-context.js'
+import { hitsOf, sendRuleNotices, type RuleHit } from '../services/replenishment/rule-notice.service.js'
+import { readCeiling } from '../services/replenishment/automation-state.service.js'
 import {
   loadProductFacts,
   loadSupplierContexts,
@@ -345,6 +347,32 @@ export async function replenishmentContextsFor(trigger: string, limit = 20): Pro
   return []
 }
 
+/** What a rule's trigger would hand it for ONE product now; null: nothing, the rule never sees this SKU now. */
+export interface ProductRuleContext {
+  context: unknown
+  /** False: these are the SKU's facts, but the trigger does not fire for them now (stockout_imminent: not that close). */
+  fires: boolean
+}
+
+/** As `replenishmentContextsFor`, for one product (Rules › Automation › Test). Read only. */
+export async function replenishmentContextForProduct(trigger: string, productId: string): Promise<ProductRuleContext | null> {
+  if (trigger === 'recommendation_generated' || trigger === 'recommendation_approved' || trigger === 'stockout_imminent') {
+    const recs = await prisma.replenishmentRecommendation.findMany({ where: { status: 'ACTIVE', productId }, select: REC_SELECT, orderBy: { generatedAt: 'desc' }, take: 1 })
+    const [found] = await recContextsFor(recs)
+    if (!found) return null
+    const near = found.rec.urgency === 'CRITICAL' && (found.rec.daysOfStockLeft ?? Infinity) < 3
+    return { context: found.ctx, fires: trigger !== 'stockout_imminent' || near }
+  }
+  if (trigger === 'cron_tick') {
+    const products = await prisma.product.findMany({ where: { id: productId, isParent: false, status: 'ACTIVE' }, select: { id: true, sku: true, abcClass: true } })
+    const [context] = await cronTickContextsFor(products)
+    return context ? { context, fires: true } : null
+  }
+  const hits: Array<DemandSpikeContext | ImbalanceContext> = trigger === 'demand_spike_detected' ? await demandSpikeContexts() : trigger === 'imbalance_detected' ? await imbalanceContexts() : []
+  const mine = hits.find((h) => h.product.id === productId)
+  return mine ? { context: mine, fires: true } : null
+}
+
 /**
  * Run one tick: evaluate every enabled rule across the appropriate
  * trigger payloads. Returns a summary string for the CronRun row.
@@ -369,6 +397,17 @@ export async function runAutomationRuleEvaluatorOnce(): Promise<string> {
     imbalance_detected: 0,
   }
 
+  // Rules › the level of all rules is Off: nothing is evaluated, and what came in meanwhile is not caught up later.
+  if (await readCeiling() === 'OFF') {
+    lastRunAtByWorkspace.set(workspaceKey, new Date())
+    const summary = 'evals=0 matches=0 (all replenishment rules are Off)'
+    lastSummaryByWorkspace.set(workspaceKey, summary)
+    return summary
+  }
+
+  // What the rules say to the operators ("Notify operators"), sent together when the tick is through.
+  const notices: RuleHit[] = []
+
   // ── recommendation_generated ────────────────────────────────────
   // Hydrate rec + product + facts + PO supplier in one batch.
   const newRecs = await prisma.replenishmentRecommendation.findMany({
@@ -383,6 +422,7 @@ export async function runAutomationRuleEvaluatorOnce(): Promise<string> {
       trigger: 'recommendation_generated',
       context: ctx,
     })
+    notices.push(...hitsOf(results, ctx))
     counts.recommendation_generated += results.length
     matched.recommendation_generated += results.filter((r) => r.matched).length
 
@@ -394,6 +434,7 @@ export async function runAutomationRuleEvaluatorOnce(): Promise<string> {
         trigger: 'stockout_imminent',
         context: ctx,
       })
+      notices.push(...hitsOf(sResults, ctx))
       counts.stockout_imminent += sResults.length
       matched.stockout_imminent += sResults.filter((r) => r.matched).length
     }
@@ -418,6 +459,7 @@ export async function runAutomationRuleEvaluatorOnce(): Promise<string> {
         trigger: 'cron_tick',
         context: ctx,
       })
+      notices.push(...hitsOf(results, ctx))
       counts.cron_tick += results.length
       matched.cron_tick += results.filter((r) => r.matched).length
     }
@@ -439,6 +481,7 @@ export async function runAutomationRuleEvaluatorOnce(): Promise<string> {
         trigger: 'demand_spike_detected',
         context: spikeCtx,
       })
+      notices.push(...hitsOf(results, spikeCtx))
       counts.demand_spike_detected += results.length
       matched.demand_spike_detected += results.filter((r) => r.matched).length
     }
@@ -458,10 +501,14 @@ export async function runAutomationRuleEvaluatorOnce(): Promise<string> {
         trigger: 'imbalance_detected',
         context: imbCtx,
       })
+      notices.push(...hitsOf(results, imbCtx))
       counts.imbalance_detected += results.length
       matched.imbalance_detected += results.filter((r) => r.matched).length
     }
   }
+
+  // A notice that cannot be written never undoes what the rules did.
+  await sendRuleNotices(notices).catch((err) => logger.warn('automation-rule-evaluator: the notices could not be sent', { error: err instanceof Error ? err.message : String(err) }))
 
   lastRunAtByWorkspace.set(workspaceKey, new Date())
   const totalEvals =

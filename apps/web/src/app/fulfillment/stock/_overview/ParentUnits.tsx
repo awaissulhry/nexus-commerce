@@ -1,9 +1,10 @@
 'use client'
 
 /**
- * "Needs a look" › Units on a parent: own units booked on a parent row. No tile counts them and no table lists them
- * (both show the products that are sold), so this list is the one place to find them. It adds no write: the units go to
- * a size in the product window (Adjust), then the parent's own count goes to 0 with the same "Set the count" dialog.
+ * "Needs a look" › Units on a parent, and Units on a deleted product: own units that the tiles count and that no table lists
+ * (it shows the products that are sold), so this list is the place to find them. It adds no write: the units of a parent go
+ * to a size in the product window (Adjust), then the count here goes to 0 with the same "Set the count" dialog; the units of
+ * a deleted product stay as long as they lie there.
  */
 import { useState } from 'react'
 import { Banner, Modal, SummaryTable, useToast } from '@/design-system/components'
@@ -15,14 +16,13 @@ import { PRODUCT_WINDOW } from '../_lib/stockParams'
 import { STOCK_ROOT } from '../_lib/stockRoutes'
 import { AdjustDialog, type AdjustResult } from '../_window/WindowDialogs'
 import { savedWords, staleWords } from './countModel'
-import { parentUnitRow, type ParentUnitsAnswer } from './parentUnitsModel'
+import { UNITS_ON, parentUnitRow, type ParentUnitsAnswer, type UnitsOn } from './parentUnitsModel'
 import s from './overview.module.css'
 
-const READ = '/api/stock?parents=1&locationType=WAREHOUSE&pageSize=200'
-
-export function ParentUnits({ phone, held, onClose, onWritten }: { phone: boolean; held: string | null; onClose: () => void; onWritten: () => void }) {
+export function ParentUnits({ on, phone, held, onClose, onWritten }: { on: UnitsOn; phone: boolean; held: string | null; onClose: () => void; onWritten: () => void }) {
   const { toast } = useToast()
-  const list = useAreaLive<ParentUnitsAnswer>({ url: READ, stream: 'none', invalidationTypes: ['stock.adjusted', 'inventory.stock_changed'] })
+  const words = UNITS_ON[on]
+  const list = useAreaLive<ParentUnitsAnswer>({ url: words.read, stream: 'none', invalidationTypes: ['stock.adjusted', 'inventory.stock_changed'] })
   const [editing, setEditing] = useState<string | null>(null)
   const [problem, setProblem] = useState<{ title: string; line: string } | null>(null)
   const items = list.data?.items ?? []
@@ -38,24 +38,31 @@ export function ParentUnits({ phone, held, onClose, onWritten }: { phone: boolea
   const size = phone ? 'md' : 'sm'
   return (
     <>
-      <Modal open sheet size={phone ? 'md' : 'lg'} onClose={onClose} title="Units on a parent"
-        subtitle="These units are booked on the product itself, not on a size. No tile and no table counts them."
+      <Modal open sheet size={phone ? 'md' : 'lg'} onClose={onClose} title={words.title}
+        subtitle={words.subtitle}
         footer={<Button touch={phone} onClick={onClose}>Close</Button>}>
         <div className={s.parentUnits}>
           {problem && <Banner tone="warning" title={problem.title}>{problem.line}</Banner>}
-          <ol className={s.parentSteps}>
-            <li><b>Open the sizes</b>, then the size the units belong to. Adjust: add the units there.</li>
-            <li><b>Set the count</b> of the parent to 0 here, so the units are not booked twice.</li>
-          </ol>
+          {on === 'parent' ? (
+            <ol className={s.parentSteps}>
+              <li><b>Open the sizes</b>, then the size the units belong to. Adjust: add the units there.</li>
+              <li><b>Set the count</b> of the parent to 0 here, so the units are not booked twice.</li>
+            </ol>
+          ) : (
+            <ul className={s.parentSteps}>
+              <li><b>Are they gone?</b> Set the count to 0 here.</li>
+              <li><b>Are they still there?</b> Leave the count: they stay in the stock value. Nothing sells them.</li>
+            </ul>
+          )}
           {list.readFailed ? <Banner tone="danger" title="The list could not be read">Close it and open it again.</Banner>
             : !list.data ? <p className={s.muted}>Reading…</p>
-              : items.length === 0 ? <p>No units on a parent now.</p>
+              : items.length === 0 ? <p>{words.none}</p>
                 : (
                   <SummaryTable
-                    label="Units on a parent"
+                    label={words.title}
                     density="roomy"
                     stackOnPhone
-                    columns={['Product', 'Place', 'Units', 'Move them']}
+                    columns={['Product', 'Place', 'Units', on === 'parent' ? 'Move them' : 'Count']}
                     align={[undefined, undefined, 'right', 'right']}
                     widths={[undefined, '16%', '10%', '44%']}
                     rows={items.map((r) => ({
@@ -65,7 +72,7 @@ export function ParentUnits({ phone, held, onClose, onWritten }: { phone: boolea
                         r.location.code,
                         <span key="u">{r.quantity}{r.reserved > 0 && <span className="nds-summary-sub">{r.reserved} reserved</span>}</span>,
                         <span key="m" className={s.parentMove}>
-                          <Button size={size} touch={phone} asChild><Link href={windowHref(PRODUCT_WINDOW, STOCK_ROOT, r.product.sku, undefined, 'sizes')}>Open the sizes</Link></Button>
+                          {on === 'parent' && <Button size={size} touch={phone} asChild><Link href={windowHref(PRODUCT_WINDOW, STOCK_ROOT, r.product.sku, undefined, 'sizes')}>Open the sizes</Link></Button>}
                           <Button size={size} touch={phone} heldReason={held} onClick={() => setEditing(r.id)}>Set the count…</Button>
                         </span>,
                       ],

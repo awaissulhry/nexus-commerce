@@ -42,6 +42,8 @@ export interface OpenPo {
   supplierConfirmedDeliveryDate?: Date | null
   /** Earliest ETA of an open receipt linked to this PO; beats every PO date. */
   openReceiptEta?: Date | null
+  /** The SKUs of its lines (a what-if of some SKUs asks for them). */
+  skus?: string[]
 }
 
 export interface SpeculativeRec {
@@ -88,6 +90,8 @@ export interface ProjectionInput {
   dailyRevenueCents: number
   openPos: OpenPo[]
   speculativeRecs: SpeculativeRec[]
+  /** Money in of one week (0 = this week), when it is not every week the same: a what-if that changes the sales. */
+  revenueOfWeek?: (week: number) => number
   /** safety floor: amber when ending balance below this; default = cashOnHandCents × 0.2 */
   safetyFloorCents?: number | null
 }
@@ -137,6 +141,15 @@ export function estimatePayableDate(args: {
   const d = new Date(anchor.getTime())
   d.setUTCDate(d.getUTCDate() + args.termsDays)
   return d
+}
+
+/**
+ * When a planned order is paid: its supplier's terms from today. Goods made in house: at once. One rule for the planned orders of Cash
+ * flow and for the orders of a what-if.
+ */
+export function plannedPayable(args: { today: Date; paymentTerms: string | null; isManufactured: boolean }): Date {
+  if (args.isManufactured) return new Date(args.today.getTime())
+  return estimatePayableDate({ expectedShip: null, createdAt: args.today, termsDays: parsePaymentTermsDays(args.paymentTerms) })
 }
 
 /** Best date we hold for when a PO's open units arrive: receipt ETA → supplier-confirmed → expected → created. */
@@ -195,6 +208,7 @@ export interface CashFlowPoRow {
   supplier: { name: string | null; paymentTerms: string | null } | null
   items: Array<
     CashFlowPoLine & {
+      sku?: string
       inboundShipmentItems: Array<{
         quantityExpected: number
         quantityReceived: number
@@ -240,6 +254,7 @@ export async function toOpenPos(
       openReceiptEta: earliestOpenReceiptEta(row),
       createdAt: row.createdAt,
       paymentTerms: row.supplier?.paymentTerms ?? null,
+      skus: row.items.flatMap((i) => i.sku ?? []),
     })
   }
   return out
@@ -260,6 +275,7 @@ export async function loadOpenPosForCashFlow(db: PrismaClient): Promise<OpenPo[]
       supplier: { select: { name: true, paymentTerms: true } },
       items: {
         select: {
+          sku: true,
           quantityOrdered: true,
           quantityReceived: true,
           quantityCancelled: true,
@@ -340,14 +356,7 @@ export function projectWeeklyCashFlow(input: ProjectionInput): CashFlowBucket[] 
 
   // ── Speculative recommendations ──
   for (const rec of input.speculativeRecs) {
-    const termsDays = rec.isManufactured ? 0 : parsePaymentTermsDays(rec.paymentTerms)
-    const payable = rec.isManufactured
-      ? new Date(input.today.getTime())
-      : estimatePayableDate({
-          expectedShip: null,
-          createdAt: input.today,
-          termsDays,
-        })
+    const payable = plannedPayable({ today: input.today, paymentTerms: rec.paymentTerms, isManufactured: rec.isManufactured })
     if (payable.getTime() < start.getTime() || payable.getTime() >= horizonEndMs) continue
     const idx = bucketIndexFor(payable)
     if (idx < 0 || idx >= buckets.length) continue
@@ -363,8 +372,8 @@ export function projectWeeklyCashFlow(input: ProjectionInput): CashFlowBucket[] 
   }
 
   // ── Sales inflow (one item per week) ──
-  for (const b of buckets) {
-    const weekly = Math.round(input.dailyRevenueCents * 7)
+  for (const [i, b] of buckets.entries()) {
+    const weekly = Math.round(input.revenueOfWeek ? input.revenueOfWeek(i) : input.dailyRevenueCents * 7)
     if (weekly > 0) {
       b.items.push({
         kind: 'SALES_FORECAST',

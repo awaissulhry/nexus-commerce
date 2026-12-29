@@ -26,9 +26,12 @@ import { autoGateHold, HOLDS, MODE_OF_LEVEL, modeActs, ruleMode, ruleRunTimes, s
 import { harvestCeiling } from '../brain/harvest-load.js'
 import { GRADUATION_GATE } from '../ads-rule-crud.service.js'
 import { ARCHIVED_ADS_DOMAIN, harvestAutoConfirmed, harvestRulesReach, isHarvestRule, PICK_AUTO_AGAIN } from './rule-reach.js'
-import { settledBounds } from '../ads-settled-window.js'
+import { settledBounds, settledEnd } from '../ads-settled-window.js'
 import { termKey } from '../brain/terms.js'
+import { PLACED, verdictOf } from './constants.js'
 import { harvestHistory, type HistoryRow } from './history.js'
+import { sinceHarvestMany } from './judge.js'
+import { beforeOf } from './numbers.js'
 import type { Hold as PlanHold } from './plan.js'
 import { productRef, type Ref } from './ids.js'
 
@@ -38,7 +41,9 @@ const WEEK_DAYS = 7
 const OPEN = ['pending', 'scheduled', 'approved', 'executing']
 
 /** S11 — the brain row's scope also names the products it runs (`scope.products`). */
-export type HarvestRuleRow = BidRuleRow & { scope: BidRuleRow['scope'] & { products?: Ref[] } }
+/** `looksAfter`: each product of the Brain in each market, also the ones whose harvest is off, with its mode and its campaigns that are looked at. */
+export interface BrainProduct { id: string; name: string; href?: string | null; market: string; mode: BidRuleRow['mode']['set']; campaigns: number }
+export type HarvestRuleRow = BidRuleRow & { scope: BidRuleRow['scope'] & { products?: Ref[]; looksAfter?: BrainProduct[] } }
 
 /**
  * The rule's OWN numbers (they may only narrow the ONE bar, never loosen it): an engine rule's `minOrders` over its
@@ -126,6 +131,44 @@ async function harvestedToday(ruleIds: string[], now: Date): Promise<Map<string,
 }
 
 /** GET /rules — every harvest rule (the brain first), its honest mode, scope and week. */
+/** The harvests of 60 days: what the searches did before, and what their keywords did since (the judge's own days). */
+const EFFECT_DAYS = 60
+/**
+ * Before and after for each rule, in the shape of a bid rule's effect: `keywords` were judged better or worse, `tooEarly` were
+ * not yet. Only the judged ones are summed. The two sides have not the same number of days, so only the ACoS compares.
+ */
+async function ruleEffects(ids: readonly string[], market: string | null, now: Date): Promise<Map<string, NonNullable<HarvestRuleRow['effect']>>> {
+  const out = new Map<string, NonNullable<HarvestRuleRow['effect']>>()
+  if (!ids.length) return out
+  const records = await prisma.adsBrainHarvest.findMany({
+    where: { actorKind: 'RULE', actorId: { in: [...ids] }, status: { in: [...PLACED] }, landedAt: { gte: new Date(now.getTime() - EFFECT_DAYS * DAY) }, ...(market ? { marketplace: market } : {}) },
+    select: { id: true, actorId: true, term: true, match: true, destAdGroupId: true, landedAt: true, verdict: true, evidence: true },
+  })
+  const judged = records.filter((r) => ['better', 'worse'].includes(verdictOf(r.verdict) ?? ''))
+  const since = await sinceHarvestMany(judged, now)
+  const groups = new Map((await prisma.adGroup.findMany({ where: { id: { in: [...new Set(judged.map((r) => r.destAdGroupId).filter((x): x is string => !!x))] } }, select: { id: true, campaign: { select: { dailyBudgetCurrency: true } } } })).map((g) => [g.id, g.campaign?.dailyBudgetCurrency ?? null]))
+  const settledThrough = settledEnd('SPONSORED_PRODUCTS', { now }).until.toISOString().slice(0, 10), acos = (s: { spendCents: number; salesCents: number }) => (s.salesCents > 0 ? Math.round((s.spendCents / s.salesCents) * 1000) / 10 : null)
+  for (const id of ids) {
+    const mine = records.filter((r) => r.actorId === id)
+    if (!mine.length) continue
+    const side = () => ({ clicks: 0, orders: 0, spendCents: 0, salesCents: 0, acosPct: null as number | null }), before = side(), after = side()
+    let keywords = 0, days = 0
+    for (const r of judged) {
+      const was = r.actorId === id ? beforeOf(r.evidence) : null, is = since.get(r.id)
+      if (!was || !is) continue
+      keywords++; days += is.days
+      for (const k of ['clicks', 'orders', 'spendCents', 'salesCents'] as const) { before[k] += was[k]; after[k] += is[k] }
+    }
+    before.acosPct = acos(before); after.acosPct = acos(after)
+    // Euros and pounds are never one sum: a rule whose harvests bill in two currencies has no effect to show.
+    const currencies = new Set(judged.filter((r) => r.actorId === id).map((r) => (r.destAdGroupId ? groups.get(r.destAdGroupId) ?? null : null)).filter((x): x is string => !!x))
+    if (currencies.size > 1) continue
+    const currency = [...currencies][0] ?? null
+    out.set(id, { window: { settledThrough }, keywords, tooEarly: mine.length - keywords, days, currency, before, after })
+  }
+  return out
+}
+
 export async function listHarvestRules(q: { market?: string | null }, opts: { now?: Date } = {}): Promise<{ market: string | null; rules: HarvestRuleRow[]; totals: HarvestRulesTotals }> {
   const now = opts.now ?? new Date()
   const market = normMarket(q.market)
@@ -146,6 +189,7 @@ export async function listHarvestRules(q: { market?: string | null }, opts: { no
     ids.length ? prisma.advertisingActionLog.findMany({ where: { userId: { in: ids.flatMap((id) => [`automation:${id}`, `automation:automation:${id}`]) }, createdAt: { gte: weekAgo } }, select: { userId: true, entityType: true, entityId: true, amazonResponseStatus: true } }) : Promise.resolve([]),
     prisma.adKeywordProtection.count({ where: { mode: 'WHITELIST' } }),
   ])
+  const effects = await ruleEffects(ids, market, now)
   const count = (rows: Array<{ ruleId: string; _count: { _all: number } }>) => new Map(rows.map((r) => [r.ruleId, r._count._all]))
   const asksBy = count(asks as never)
   const appliedBy = count(applied as never)
@@ -232,7 +276,7 @@ export async function listHarvestRules(q: { market?: string | null }, opts: { no
       waiting: archived ? 0 : waitingBy.get(r.id) ?? 0,
       lastRunAt: r.lastEvaluatedAt?.toISOString() ?? null,
       nextRunAt: runsAt.nextRunAt?.toISOString() ?? null, firstRunAt: runsAt.firstRunAt?.toISOString() ?? null, thenRunAt: runsAt.thenRunAt?.toISOString() ?? null,
-      schedule: scheduleWords(schedule), effect: null, archived,
+      schedule: scheduleWords(schedule), effect: effects.get(r.id) ?? null, archived,
     })
   }
   const productIds = [...new Set(rows.map((r) => r.scope.product?.id).filter((x): x is string => !!x))]
@@ -281,7 +325,7 @@ async function brainMode(market: string | null, posture: AccountPosture) {
   }
   // The products it runs: enrolled, their harvest lever not OFF.
   const runs = perProduct.filter((e) => e.level !== 'OFF')
-  return { set, acts, heldBy: heldBy as Hold | null, also, runs }
+  return { set, acts, heldBy: heldBy as Hold | null, also, runs, all: perProduct }
 }
 
 /** S10 — "Daily · 07:25": the brain's daily harvest run in Rome time (the page's own clock), never UTC. Pure. */
@@ -304,17 +348,17 @@ async function brainRow(a: { market: string | null; now: Date; posture: AccountP
   // S11 — its scope is the products it runs and their SOURCE ad groups (the Sources view's own rows), never the places
   // it harvests into.
   const productIds = [...new Set(mode.runs.map((e) => e.productId))]
-  const sourceRows: Array<{ adGroup: Ref; campaign: Ref }> = []
+  const sourceRows: Array<{ adGroup: Ref; campaign: Ref }> = [], looks = new Map<string, Set<string>>()
   if (productIds.length) {
     const { harvestSources } = await import('./sources.js')
     for (const m of [...new Set(mode.runs.map((e) => e.marketplace))]) {
       const got = await harvestSources({ market: m }, { now: a.now })
-      if ('data' in got) for (const r of got.data.rows) if (r.product && productIds.includes(r.product.id)) sourceRows.push({ adGroup: r.adGroup, campaign: r.campaign })
+      if ('data' in got) for (const r of got.data.rows) if (r.product && productIds.includes(r.product.id)) { sourceRows.push({ adGroup: r.adGroup, campaign: r.campaign }); const k = `${m}|${r.product.id}`; looks.set(k, (looks.get(k) ?? new Set()).add(r.campaign.id)) }
     }
   }
   await a.book.load({ campaigns: [...campaignIds, ...sourceRows.map((r) => r.campaign.id)], adGroups: sourceRows.map((r) => r.adGroup.id) })
   // Re-audit — by the product's NAME, as everywhere else on the page (its SKU only when it has none).
-  const named = new Map((productIds.length ? await prisma.product.findMany({ where: { id: { in: productIds } }, select: { id: true, sku: true, name: true } }) : []).map((p) => [p.id, p.name || p.sku || p.id]))
+  const named = new Map((mode.all.length ? await prisma.product.findMany({ where: { id: { in: [...new Set(mode.all.map((e) => e.productId))] } }, select: { id: true, sku: true, name: true } }) : []).map((p) => [p.id, p.name || p.sku || p.id]))
   const written = records.filter((r) => r.status === 'DONE' || r.status === 'HALF_DONE')
   const waitingIds = records.filter((r) => ['PROPOSED', 'CAMPAIGN_PROPOSED', 'UNDO_PROPOSED'].includes(r.status) && r.approvalId).map((r) => r.approvalId!)
   const waiting = waitingIds.length ? await prisma.agentApproval.count({ where: { id: { in: waitingIds }, status: { in: OPEN } } }) : 0
@@ -324,7 +368,8 @@ async function brainRow(a: { market: string | null; now: Date; posture: AccountP
   return {
     id: BRAIN_ROW_ID, kind: 'brain', name: 'Brain', sentence: 'Harvests each product it runs', market: a.market,
     mode: { set, acts, heldBy, also, autoLocked: null },
-    scope: { ...a.book.refSet(sourceRows.map((r) => r.campaign.id), sourceRows.map((r) => r.adGroup.id)), all: false, product: null, products: productIds.map((id) => productRef(id, named.get(id) ?? id)) },
+    scope: { ...a.book.refSet(sourceRows.map((r) => r.campaign.id), sourceRows.map((r) => r.adGroup.id)), all: false, product: null, products: productIds.map((id) => productRef(id, named.get(id) ?? id)),
+      looksAfter: mode.all.map((e) => ({ ...productRef(e.productId, named.get(e.productId) ?? e.productId), market: e.marketplace, mode: MODE_OF_LEVEL[e.level as AutonomyLevel], campaigns: looks.get(`${e.marketplace}|${e.productId}`)?.size ?? 0 })).sort((x, y) => x.name.localeCompare(y.name) || x.market.localeCompare(y.market)) },
     changed7d: { ...changed, bids: 0, keywords: written.filter((r) => r.keywordTargetId).length },
     last7d: { runs: Math.min(WEEK_DAYS, records.length ? WEEK_DAYS : 0), asks: records.filter((r) => r.approvalId).length, applied: 0, written: written.length, brainInputs: 0, refused: records.filter((r) => r.status === 'REFUSED' || r.status === 'FAILED').length },
     waiting, lastRunAt: lastRun._max.checkedAt?.toISOString() ?? null, nextRunAt: set === 'OFF' ? null : next.toISOString(), firstRunAt: null, thenRunAt: null,

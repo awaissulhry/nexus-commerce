@@ -8,10 +8,13 @@
 
 import { z } from 'zod'
 import { FEATURES as F } from '@nexus/shared/permissions'
+import { EBAY_REASON_NEEDED, mapReasonToEbay } from '../../order-cancellation/ebay-cancel-reason.js'
 import prisma from '../../../db.js'
 import { logger } from '../../../utils/logger.js'
 import { amazonFulfilledRefusal } from '../../fulfillment/amazon-fulfilled-order.js'
 import { cancelOrder, channelCancelMode } from '../../order-cancellation/cancel-order.service.js'
+import { LIVE_PARCELS, PARCEL_STOP_WORDS, parcelStop } from '../../order-cancellation/cancel-tries.js'
+import { readAsks } from './ask-first.js'
 import { staleRefusal } from './stale-preview.js'
 import { ownActiveAccounts, SYNC_NOW_CHANNELS, syncNowWindow, syncOrdersNow } from '../../orders/order-sync-now.service.js'
 import { isOwnConnection } from '../../connection-resolver.service.js'
@@ -28,7 +31,7 @@ const TOO_FAR = ['SHIPPED', 'DELIVERED', 'PARTIALLY_SHIPPED', 'RETURNED', 'REFUN
 
 const cancelInput = z.object({
   orderId: z.string().trim().min(1).max(64).describe('Nexus order id (from order-search)'),
-  reason: z.string().trim().min(3).max(300).describe('why it is cancelled: kept in the audit log and sent to the channel where it takes one'),
+  reason: z.string().trim().min(3).max(300).describe('why it is cancelled: kept in the audit log and sent to the channel where it takes one. For an eBay order say which it is: the buyer asked for it, out of stock (eBay counts that against the shop), or a wrong address'),
 })
 type CancelArgs = z.infer<typeof cancelInput>
 
@@ -39,24 +42,32 @@ async function previewCancel(a: CancelArgs): Promise<ToolResult> {
     select: {
       id: true, channel: true, channelOrderId: true, marketplace: true, status: true, fulfillmentMethod: true, totalPrice: true, currencyCode: true,
       items: { select: { quantity: true } },
-      shipments: { where: { status: { not: 'CANCELLED' } }, select: { status: true, sendcloudParcelId: true } },
+      shipments: { where: LIVE_PARCELS.where, select: { ...LIVE_PARCELS.select, sendcloudParcelId: true } },
     },
   })
   if (!order) return { ok: false, error: 'Order not found' }
   const which = `Order ${order.channelOrderId}`
   if (order.status === 'CANCELLED') return { ok: false, error: `${which} is already cancelled. Nothing was queued.` }
   if (TOO_FAR.includes(order.status)) return { ok: false, error: `${which} is ${order.status}: it is not cancelled (a shipped order is returned instead). Nothing was queued.` }
+  const stop = parcelStop(order.shipments)
+  if (stop) return { ok: false, error: `${which}: ${PARCEL_STOP_WORDS[stop].replace('Nothing was cancelled', 'Nothing was queued')}` }
   if (await amazonFulfilledRefusal(prisma, order)) return { ok: false, error: `${which}: Amazon ships it (FBA or Multi-Channel Fulfilment); cancel it in Seller Central or on its MCF request. Nothing was queued.` }
+  if (order.channel === 'EBAY') {
+    if (!mapReasonToEbay(a.reason)) return { ok: false, error: `${which}: ${EBAY_REASON_NEEDED}` }
+  }
   if (order.channel === 'AMAZON') {
     const { amazonMarketplaceIdFor } = await import('../../reviews/amazon-solicitations.service.js')
     if (!amazonMarketplaceIdFor(order.marketplace)) return { ok: false, error: `${which}: Nexus does not know the Amazon marketplace id of market "${order.marketplace ?? 'none'}"; cancel it in Seller Central. Nothing was queued.` }
   }
+  const asks = await readAsks([order])
+  asks.goesOn(order)
   return {
     ok: true,
     preview: {
       action: 'cancel-order',
       order: { id: order.id, channel: order.channel, marketplace: order.marketplace, channelOrderId: order.channelOrderId, status: order.status, totalPrice: Number(order.totalPrice), currencyCode: order.currencyCode },
       reason: a.reason,
+      ...asks.fields(),
       inNexus: {
         status: 'CANCELLED',
         unitsBackInStock: order.items.reduce((n, item) => n + item.quantity, 0),
@@ -64,7 +75,7 @@ async function previewCancel(a: CancelArgs): Promise<ToolResult> {
         labelsVoided: order.shipments.filter((s) => s.sendcloudParcelId).length,
       },
       channelCancel: channelCancelMode(order.channel),
-      note: 'Cancels the order in Nexus (its stock comes back, its shipments are cancelled and their labels voided) and on the channel when that is live; a channel cancel refunds the buyer. It cannot be undone.',
+      note: 'With a live channel cancel the channel is asked first, and Nexus cancels only what the channel has cancelled: then the stock comes back, the shipments are cancelled and their labels voided. In a dry run Nexus cancels the order only here, and a person cancels it on the channel. It cannot be undone.',
     },
   }
 }
@@ -82,10 +93,12 @@ const cancelOrderTool: AgentTool = {
   reversibility: 'none',
   maxClaudeTrust: 'ask',
   description:
-    'Cancel an order of this business that has not shipped: in Nexus (stock back, shipments cancelled, labels voided) '
-    + 'and on its channel (Amazon, eBay, Shopify; live or a dry run, as the preview says — a live cancel refunds the '
-    + 'buyer). Refused for a shipped, returned or refunded order and for an order Amazon ships. Always waits for a person '
-    + 'to approve it in Nexus; it cannot be undone. If the order changes before the approval runs, nothing is cancelled.',
+    'Cancel an order of this business that has not shipped, on its channel (Amazon, eBay, Shopify; live or a dry run, as '
+    + 'the preview says, with what happens to the money) and in Nexus (stock back, shipments cancelled, labels voided). A '
+    + 'live cancel asks the channel first; status ASKED means the channel has it but is not done: the order stands until '
+    + 'Nexus has read the answer, so never say it is cancelled. Refused for a shipped, returned or refunded order and for an order Amazon ships. Always waits for a person '
+    + 'to approve it in Nexus; it cannot be undone. If the order changes before the approval runs, nothing is cancelled. '
+    + 'askFirst in the preview: what the buyer of this order still wants, or why a person must look at it; tell it to the person.',
   handler: (args) => previewCancel(args as CancelArgs),
   async execute(args, ctx) {
     const a = args as CancelArgs
@@ -97,6 +110,8 @@ const cancelOrderTool: AgentTool = {
     const answer = await cancelOrder(a.orderId, a.reason, toolLog)
     if (!answer.ok) return { ok: false, error: answer.body?.error ?? `not cancelled (${answer.status})` }
     const ack = answer.body.channelAck as { ok?: boolean; dryRun?: boolean; error?: string; ackRef?: string | null } | null
+    // The channel has the cancel and is not done yet: nothing changed in Nexus.
+    if (answer.status === 202) return { ok: true, data: { orderId: a.orderId, status: 'ASKED', channel: answer.body.channel, words: answer.body.words } }
     return {
       ok: true,
       data: {

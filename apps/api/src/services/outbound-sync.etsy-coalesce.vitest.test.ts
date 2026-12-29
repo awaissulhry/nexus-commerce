@@ -18,7 +18,7 @@ type QueueRow = Record<string, any> & { id: string; syncStatus: string }
 const m = vi.hoisted(() => ({
   read: vi.fn(), market: vi.fn(), audit: vi.fn(), alerts: vi.fn(), levels: vi.fn(), ingest: vi.fn(), alias: vi.fn(), bounds: vi.fn(),
   outcome: vi.fn(async () => undefined), emit: vi.fn(async () => undefined),
-  queue: { findMany: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
+  queue: { findMany: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
 }))
 vi.mock('../db.js', () => ({ default: {
   channelListing: { findUnique: m.read, findMany: vi.fn(async () => []) },
@@ -124,10 +124,21 @@ function matches(row: QueueRow, where: Record<string, any>): boolean {
       if (!(want as Array<Record<string, any>>).some((branch) => {
         if ('holdUntil' in branch && branch.holdUntil === null) return row.holdUntil == null
         if (branch.holdUntil?.lte) return row.holdUntil != null && row.holdUntil <= branch.holdUntil.lte
-        throw new Error(`Unhandled OR branch ${JSON.stringify(branch)}`)
+        return matches(row, branch)
       })) return false
-    } else if (['targetChannel', 'syncStatus', 'channelConnectionId'].includes(key)) {
-      if (row[key] !== want) return false
+    } else if (key === 'AND') {
+      if (!(want as Array<Record<string, any>>).every((branch) => matches(row, branch))) return false
+    } else if (key === 'createdAt') {
+      if (!(row.createdAt > want.gt)) return false
+    } else if (key === 'payload') {
+      const value = row.payload?.[want.path[0]]
+      if (typeof value !== 'number' || !(value > want.gt)) return false
+    } else if (['targetChannel', 'syncStatus', 'channelConnectionId', 'channelListingId', 'errorMessage', 'errorCode'].includes(key)) {
+      // As SQL: a null is neither "not x" nor "not in x".
+      if (want?.not !== undefined) { if (row[key] == null || row[key] === want.not) return false }
+      else if (Array.isArray(want?.notIn)) { if (row[key] == null || want.notIn.includes(row[key])) return false }
+      else if (want !== null && typeof want === 'object') throw new Error(`Unhandled ${key} filter ${JSON.stringify(want)}`)
+      else if ((row[key] ?? null) !== want) return false
     } else throw new Error(`Unhandled filter ${key}`)
   }
   return true
@@ -178,6 +189,12 @@ beforeEach(() => {
   m.queue.findMany.mockImplementation(async ({ where, take, orderBy }: any) => {
     expect(orderBy).toEqual({ createdAt: 'asc' })
     return table.filter((row) => matches(row, where)).sort((a, b) => a.createdAt - b.createdAt).slice(0, take).map((row) => structuredClone(row))
+  })
+  // The sender's question: is there a newer price of this listing (`pim/newest-price.ts`)?
+  m.queue.findFirst.mockImplementation(async ({ where, orderBy }: any) => {
+    expect(orderBy).toEqual([{ createdAt: 'desc' }, { id: 'desc' }])
+    const hit = table.filter((row) => matches(row, where)).sort((a, b) => b.createdAt - a.createdAt)[0]
+    return hit ? structuredClone(hit) : null
   })
   m.queue.updateMany.mockImplementation(async ({ where, data }: any) => {
     if (typeof where.id === 'string' && where.syncStatus === 'PENDING') beforeClaim[where.id]?.()
@@ -469,6 +486,26 @@ describe('🔴 duplicates and currencies', () => {
     await service.syncToEtsy(lead)
     // The refused newer row is answered on its own checks; the older one then wins its SKU and is sent.
     expect(rowById('q-price-1-newer')).toMatchObject({ syncStatus: 'FAILED', errorCode: 'PRICE_OUT_OF_BOUNDS' })
+    expect(offering('FAKE-SKU-1').price).toEqual(money(3000))
+  }, 20_000)
+
+  it('the newer price still waits its 30 seconds, so it is not in this write: the older one is not sent with the others, and its own turn skips it', async () => {
+    live(); fakeEtsy()
+    const older = queueRow(1, 'price', 30, { id: 'q-price-1-older', createdAt: at(0) })
+    const lead = seed(queueRow(2, 'stock', 6, { createdAt: at(10) }), older, queueRow(1, 'price', 40, { id: 'q-price-1-newer', createdAt: at(30), holdUntil: new Date(Date.now() + 30_000) }))
+    await service.dispatchSync(lead)
+    expect(rowById('q-stock-2').syncStatus).toBe('IN_PROGRESS') // the lead: its caller writes it
+    expect(rowById('q-price-1-older').syncStatus).toBe('PENDING')
+    expect(offering('FAKE-SKU-1').price).toEqual(money(2100))
+    expect(await service.dispatchSync(rowById('q-price-1-older'))).toMatchObject({ success: true, status: 'SKIPPED', errorCode: 'PRICE_REPLACED' })
+    expect(etsy.puts).toHaveLength(1)
+  }, 20_000)
+
+  it('the newer price was refused by Nexus before (its ceiling): it never can go, so the older one is sent on its own turn', async () => {
+    live(); fakeEtsy()
+    const refused = queueRow(1, 'price', 500, { id: 'q-price-1-newer', createdAt: at(30), syncStatus: 'FAILED', errorCode: 'PRICE_OUT_OF_BOUNDS', isDead: true })
+    const lead = seed(queueRow(1, 'price', 30, { createdAt: at(0) }), refused)
+    expect(await service.dispatchSync(lead)).toMatchObject({ status: 'SUCCESS', message: CONFIRMED })
     expect(offering('FAKE-SKU-1').price).toEqual(money(3000))
   }, 20_000)
 

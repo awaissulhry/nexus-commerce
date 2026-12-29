@@ -70,7 +70,9 @@ export function useHeaderCollapse(
   const lastRange = useRef(-1)
   /** Height the header gives back, measured once from the DOM rather than assumed. */
   const setCollapsed = useCallback(
-    (next: boolean) => {
+    (wanted: boolean) => {
+      // On a phone the header is as high as its words: a fold gives no room there, it only took "Active on 11 of 11" away.
+      const next = wanted && !window.matchMedia('(max-width: 760px)').matches
       if (collapsed.current === next) return
       collapsed.current = next
       bandsRef.current?.classList.toggle(collapsedClass, next)

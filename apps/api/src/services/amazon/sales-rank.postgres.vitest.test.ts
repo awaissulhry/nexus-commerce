@@ -129,23 +129,20 @@ describe('the sales-rank feed', () => {
 
 describe('the sales-rank tool', () => {
   const tool = SALES_RANK_TOOLS[0]
+  // The reads above are of one day in October. Every question is asked on the day after it, whatever day it is today.
+  beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date(T0.getTime() + 29 * 3_600_000) }) }) // 24 h before = T0 + 5 h: the first read (rank 2)
+  afterAll(() => { vi.useRealTimers() })
 
   it('a family: the best ASIN per category now, with its climb since the first read', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date(T0.getTime() + 29 * 3_600_000)) // 24 h before = T0 + 5 h: the first read (rank 2)
-    try {
-      const res = await inside(() => tool.handler({ productId: parentId, market: 'it' }, {} as never))
-      expect(res.ok).toBe(true)
-      const data = (res as { data: { scope: unknown; bestPerCategory: Array<Record<string, unknown>>; asins: Array<Record<string, unknown>> } }).data
-      expect(data.scope).toMatchObject({ productId: parentId, sku: 'SR-PARENT', variations: 23, market: 'IT', days: 14 })
-      expect(data.bestPerCategory[0]).toMatchObject({ marketplace: 'IT', kind: 'subcategory', categoryId: '900001', title: 'Test Jackets', rank: 1, asin: CHILD_ASINS[0], productId: firstChildId, change24h: 1 })
-      // 22 ranked children and the parent ASIN (the last child has no rank, so it is not stored).
-      expect(data.asins).toHaveLength(23)
-      expect(data.asins.map((a) => a.asin)).toContain(PARENT_ASIN)
-      expect(data.asins.map((a) => a.asin)).not.toContain(CHILD_ASINS[22])
-    } finally {
-      vi.useRealTimers()
-    }
+    const res = await inside(() => tool.handler({ productId: parentId, market: 'it' }, {} as never))
+    expect(res.ok).toBe(true)
+    const data = (res as { data: { scope: unknown; bestPerCategory: Array<Record<string, unknown>>; asins: Array<Record<string, unknown>> } }).data
+    expect(data.scope).toMatchObject({ productId: parentId, sku: 'SR-PARENT', variations: 23, market: 'IT', days: 14 })
+    expect(data.bestPerCategory[0]).toMatchObject({ marketplace: 'IT', kind: 'subcategory', categoryId: '900001', title: 'Test Jackets', rank: 1, asin: CHILD_ASINS[0], productId: firstChildId, change24h: 1 })
+    // 22 ranked children and the parent ASIN (the last child has no rank, so it is not stored).
+    expect(data.asins).toHaveLength(23)
+    expect(data.asins.map((a) => a.asin)).toContain(PARENT_ASIN)
+    expect(data.asins.map((a) => a.asin)).not.toContain(CHILD_ASINS[22])
   })
 
   it('a SKU or an ASIN works too; a scope with no read says so; an unknown product is not found', async () => {

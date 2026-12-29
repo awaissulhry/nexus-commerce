@@ -10,6 +10,7 @@
  * The pure half (the call and the sentences) is ./shopifyShadowReport.ts.
  */
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useCallback, useState } from 'react'
 import { Banner, Card, KeyValue, MetricStrip, SummaryTable, type KeyValueItem } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
@@ -50,7 +51,7 @@ export function ShopifyShadowReportCard({ accountId }: { accountId: string }) {
       description={`Read-only. Reads this shop's orders from the last ${WINDOW_DAYS} days and shows counts only, with no buyer data. Nothing is written to Shopify or to Nexus orders, stock or listings.`}
       headerAction={
         <Button size="sm" onClick={onRead} aria-disabled={busy} aria-busy={busy}>
-          {busy ? 'Reading orders…' : result?.kind === 'ok' ? 'Read again' : 'Read orders'}
+          <SteadyWords now={busy ? 'Reading orders…' : result?.kind === 'ok' ? 'Read again' : 'Read orders'} all={['Reading orders…', 'Read again', 'Read orders']} />
         </Button>
       }
     >
@@ -136,7 +137,7 @@ function ShadowReportBody({ report }: { report: ShopifyShadowReport }) {
         </Titled>
         <div style={stack('var(--nds-space-14)')}>
           <Titled title="Fulfilment locations">
-            <SummaryTable
+            <SummaryTable stackOnPhone
               label="Fulfilment locations"
               columns={['Location', 'Orders', 'Fulfilments', 'Cancelled']}
               rows={
@@ -154,7 +155,7 @@ function ShadowReportBody({ report }: { report: ShopifyShadowReport }) {
       {skus.unmatched.length > 0 && (
         <div className="nds-cd-shadow-grid">
           <Titled title={`SKUs not matched (top ${skus.unmatched.length})`}>
-            <SummaryTable
+            <SummaryTable stackOnPhone
               label="SKUs not matched"
               columns={['Shopify SKU', 'Lines', 'Units', 'Near match']}
               rows={skus.unmatched.map((u) => ({ id: u.sku, cells: [u.sku, u.lines, u.units, u.nearMatch ? 'Yes' : 'No'] }))}

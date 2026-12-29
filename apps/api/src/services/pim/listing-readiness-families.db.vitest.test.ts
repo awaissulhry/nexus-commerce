@@ -64,8 +64,9 @@ it('one row per family, worst first; tiles count folded listings; chips name the
   ])
   expect(family.nextStep).toEqual({ destinationKey: key(AMAZON_IT), field: 'brand', label: 'Brand', message: 'Required and empty', kind: 'required', affected: 1,
     productId: 'lf-v1', locale: 'it', href: studioHref('lf-v1', { channel: 'AMAZON', market: 'IT', accountId: 'lf-a1', aliasId: null }, 'it', 'brand') })
-  expect(solo).toMatchObject({ isParent: false, variantCount: 0, imageUrl: null, photoCount: 0, state: 'absent',
-    nextStep: { field: null, kind: 'setup', message: 'Category metadata is incomplete: GLOVES', href: '/products/lf-solo/edit/studio?scope=AMAZON&locale=it&tab=errors&market=IT&account=lf-a2' } })
+  expect(solo).toMatchObject({ isParent: false, variantCount: 0, imageUrl: null, photoCount: 0,
+    // Nothing is listed on its Amazon IT: that is no verdict and no work to do, so the row keeps Shared's answer (2026-12-24).
+    state: 'ready', nextStep: null })
 })
 
 it('the state tile filters rows after the fold but never the tiles; Not checked = absent + not computed', async () => {
@@ -96,6 +97,25 @@ it('members: the parent listing first, then variants worst first; each with its 
   const second = await scoped(() => readinessFamilyMembers('lf-root', { limit: '1', offset: '1' }, null))
   expect(second.rows.map(r => r.id)).toEqual(['lf-v1'])
   expect((await scoped(() => readinessFamilyMembers('lf-root', { state: 'notChecked' }, null))).rows.map(r => r.id)).toEqual(['lf-v2'])
+})
+
+it('members: a family on two stores of one market names both, and each variation says its own words', async () => {
+  await scoped(async () => {
+    await prisma.readinessIndex.createMany({ data: [index('lf-v2', AMAZON_IT_2, 'it', 'ready')] })
+    await prisma.product.update({ where: { id: 'lf-root' }, data: { variationAxes: ['Color', 'Size'] } })
+    await prisma.product.update({ where: { id: 'lf-v1' }, data: { variantAttributes: { Color: 'Black', Size: 'M' } } })
+  })
+  try {
+    const members = await scoped(() => readinessFamilyMembers('lf-root', {}, null))
+    expect(members.destinations?.map(d => [d.key, d.label])).toEqual([[key(SHARED), 'Shared'], [key(AMAZON_IT_2), 'Amazon IT · Gale'], [key(AMAZON_IT), 'Amazon IT · Xavia']])
+    expect(new Map(members.rows.map(r => [r.id, r.variant]))).toEqual(new Map([['lf-root', null], ['lf-v1', 'Black · M'], ['lf-v2', null]]))
+  } finally {
+    await scoped(async () => {
+      await prisma.readinessIndex.deleteMany({ where: { productId: 'lf-v2', accountId: 'lf-a2' } })
+      await prisma.product.update({ where: { id: 'lf-v1' }, data: { variantAttributes: {} } })
+      await prisma.product.update({ where: { id: 'lf-root' }, data: { variationAxes: [] } })
+    })
+  }
 })
 
 it('the Fix window: one destination, problems most urgent first, the honest not-checked note, the store in its words', async () => {

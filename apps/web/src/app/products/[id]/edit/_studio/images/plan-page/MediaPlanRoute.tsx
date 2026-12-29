@@ -14,9 +14,8 @@ import { useMediaPlan } from './useMediaPlan'
 import styles from './planPage.module.css'
 
 /**
- * The Media tab: a family on the photo plan gets the new page on every scope (its older photo tools refuse it since
- * P2b). A family not on the plan keeps today's tools; on the product scope the switch preview sits above them
- * (docs/images-studio-rebuild/P3-PLAN.md).
+ * The Images tab. Every product uses the photo plan (2026-12-24). One that is not on it yet — made after all products were
+ * moved — starts by itself when nothing has to be read first; else the preview says what will be where, above the older tools.
  */
 export function MediaPlanRoute({ productId, fallback }: { productId: string; fallback(header?: ReactNode): ReactNode }) {
   const plan = useMediaPlan(productId)
@@ -28,20 +27,19 @@ export function MediaPlanRoute({ productId, fallback }: { productId: string; fal
     return () => window.clearTimeout(timer)
   }, [plan.state.status])
 
-  if (plan.state.status === 'loading') return <div className={styles.state} aria-busy="true">
-    <Skeleton width={320} height={16} /><Skeleton width={560} height={96} /><Skeleton width={560} height={96} />
+  if (plan.state.status === 'loading') return <div className={styles.state} aria-busy="true" aria-label="Loading the photos">
+    <div className={styles.stateColumns} aria-hidden>
+      <div>{Array.from({ length: 7 }, (_, i) => <Skeleton key={i} height={36} />)}</div>
+      <div>{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} height={88} />)}</div>
+      <div>{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} height={120} />)}</div>
+    </div>
     {slow && <span>Still loading the photos… <Button size="sm" variant="ghost" onClick={() => void plan.reload()}>Try again</Button></span>}
   </div>
-  if (plan.state.status === 'error') return <>
-    <div className={styles.switch}><Banner tone="danger" title="The photo plan could not be loaded" action={<Button size="sm" variant="secondary" onClick={() => void plan.reload()}>Try again</Button>}>
-      {plan.state.message} The older photo tools are below.
-    </Banner></div>
-    {fallback()}
-  </>
+  if (plan.state.status === 'error') return <div className={styles.switch}><Banner tone="danger" title="The photos could not be loaded" action={<Button size="sm" variant="secondary" onClick={() => void plan.reload()}>Try again</Button>}>{plan.state.message}</Banner></div>
   const read = plan.state.read
   if (isSwitched(read)) return <MediaPlanPage read={read} plan={plan} />
   if (scope !== MASTER_SCOPE) return <>
-    <div className={styles.switch}><Banner tone="neutral">This product does not use the photo plan yet. To preview it and start, open Media without a channel (the product scope).</Banner></div>
+    <div className={styles.switch}><Banner tone="neutral">This product is not on the new photo page yet. Choose “Shared product” in Editing above to start it.</Banner></div>
     {fallback()}
   </>
   // The preview sits INSIDE the older tab's scroll area: above it, a tall preview would squeeze the gallery to nothing.

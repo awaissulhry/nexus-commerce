@@ -20,6 +20,9 @@
  *     FIFO → oldest open layer; LIFO → newest open layer; WAC →
  *     Product.weightedAvgCostCents.
  *
+ *   A piece costs its price AND what came on top (transport, duty, insurance, broker), as the price floor reads it
+ *   (pricing-engine.service.ts). Until 2026-12-24 the cost of sold goods and the average left the costs on top out.
+ *
  *   recomputeWac(productId)
  *     Sums every layer (units × unitCost) and divides by total
  *     unitsRemaining. Used after a backfill or method switch.
@@ -37,10 +40,9 @@ export interface ReceiveLayerArgs {
   variationId?: string
   locationId?: string
   unitsReceived: number
-  /** Per-unit cost in cents. The breakdown fields are sub-categories
-   *  of this total — caller can pass either or both. When the
-   *  breakdown is supplied without a total, we derive it. */
+  /** Price of one piece in cents. */
   unitCostCents?: number
+  /** What came on top of it, each for one piece: added to the price (layerCents). */
   freightCents?: number
   dutyCents?: number
   insuranceCents?: number
@@ -61,6 +63,8 @@ export interface ReceiveLayerArgs {
   inboundShipmentId?: string
   stockMovementId?: string
   notes?: string
+  /** The cost is an estimate, and why: NO_RATE, NO_PRICE (supply/goods-cost.ts), NO_COST (Stock). Left out: it is right. */
+  costUnsure?: string
   /** Override receivedAt for backfill / replay. Defaults to now. */
   receivedAt?: Date
 }
@@ -82,15 +86,7 @@ export async function receiveLayerInTx(tx: Tx, args: ReceiveLayerArgs): Promise<
     throw new Error('receiveLayer: unitsReceived must be > 0')
   }
 
-  // Compute the per-unit total. If the operator passed a breakdown
-  // without a total, sum the components. If both are passed, prefer
-  // the explicit total (the breakdown might be for reporting only).
-  const breakdownSum =
-    (args.freightCents ?? 0) +
-    (args.dutyCents ?? 0) +
-    (args.insuranceCents ?? 0) +
-    (args.brokerCents ?? 0)
-  const unitCostCents = args.unitCostCents ?? breakdownSum
+  const unitCostCents = args.unitCostCents ?? 0
   if (!Number.isFinite(unitCostCents) || unitCostCents < 0) {
     throw new Error('receiveLayer: unit cost must be a non-negative integer (cents)')
   }
@@ -120,6 +116,7 @@ export async function receiveLayerInTx(tx: Tx, args: ReceiveLayerArgs): Promise<
       inboundShipmentId: inboundShipmentId ?? null,
       stockMovementId: stockMovementId ?? null,
       notes: notes ?? null,
+      costUnsure: args.costUnsure ?? null,
       ...(receivedAt ? { receivedAt } : {}),
     },
     select: { id: true },
@@ -145,6 +142,11 @@ export async function receiveLayer(args: ReceiveLayerArgs): Promise<{
   return await prisma.$transaction((tx) => receiveLayerInTx(tx, args))
 }
 
+export const LAYER_COST = { unitCost: true, freightCents: true, dutyCents: true, insuranceCents: true, brokerCents: true } satisfies Prisma.StockCostLayerSelect
+/** What one piece of a layer cost us, in cents: its price, and transport, duty, insurance and broker on top. */
+export const layerCents = (l: Prisma.StockCostLayerGetPayload<{ select: typeof LAYER_COST }>): number =>
+  Math.round(Number(l.unitCost) * 100) + (l.freightCents ?? 0) + (l.dutyCents ?? 0) + (l.insuranceCents ?? 0) + (l.brokerCents ?? 0)
+
 /**
  * Compute Weighted Average Cost in cents over every open layer.
  * Returns 0 when no open layers exist (matches the pre-S.20 default
@@ -153,26 +155,24 @@ export async function receiveLayer(args: ReceiveLayerArgs): Promise<{
 async function computeWacInTx(tx: Tx, productId: string): Promise<number> {
   const layers = await tx.stockCostLayer.findMany({
     where: { productId, unitsRemaining: { gt: 0 } },
-    select: { unitsRemaining: true, unitCost: true },
+    select: { unitsRemaining: true, ...LAYER_COST },
   })
   let totalUnits = 0
   let weightedCents = 0
   for (const l of layers) {
     totalUnits += l.unitsRemaining
-    weightedCents += l.unitsRemaining * Math.round(Number(l.unitCost) * 100)
+    weightedCents += l.unitsRemaining * layerCents(l)
   }
   return totalUnits === 0 ? 0 : Math.round(weightedCents / totalUnits)
 }
 
 export async function recomputeWac(productId: string): Promise<number> {
-  return await prisma.$transaction(async (tx) => {
-    const wac = await computeWacInTx(tx, productId)
-    await tx.product.update({
-      where: { id: productId },
-      data: { weightedAvgCostCents: wac },
-    })
-    return wac
-  })
+  return await prisma.$transaction((tx) => recomputeWacInTx(tx, productId))
+}
+export async function recomputeWacInTx(tx: Tx, productId: string): Promise<number> {
+  const wac = await computeWacInTx(tx, productId)
+  await tx.product.update({ where: { id: productId }, data: { weightedAvgCostCents: wac } })
+  return wac
 }
 
 /**
@@ -202,15 +202,23 @@ export async function consumeLayersInTx(tx: Tx, args: ConsumeArgs): Promise<Cons
 
   const product = await tx.product.findUnique({
     where: { id: productId },
-    select: { costingMethod: true, weightedAvgCostCents: true },
+    select: { costingMethod: true, weightedAvgCostCents: true, costPrice: true },
   })
   if (!product) throw new Error(`consumeLayers: product not found (${productId})`)
   const method = (product.costingMethod ?? 'WAC') as CostingMethod
+  // No piece with a cost lies here: the piece keeps the cost a person typed, as it is at this moment. An average of 0 is a real one
+  // (free of charge) only while a layer is open: the sale that empties the layers writes a 0 too, also when nothing was ever received,
+  // and the next sale lost its cost (27 December 2026). The same rule as `costWithoutReceipt` (stock/stock-follow.ts).
+  // No cost at all stays 0 here, and the profit reads that as "not known" (numbers/costs.ts).
+  const typedCents = Math.round(Number(product.costPrice ?? 0) * 100)
+  const open = product.weightedAvgCostCents === 0 ? await tx.stockCostLayer.count({ where: { productId, unitsRemaining: { gt: 0 } } }) : 0
+  const known = product.weightedAvgCostCents === 0 && open === 0 ? null : product.weightedAvgCostCents
+  const average = known ?? (typedCents > 0 ? typedCents : null)
 
   // WAC: COGS = wac × units. Still deplete layers oldest-first so
   // unitsRemaining reports stay accurate.
   if (method === 'WAC') {
-    const wac = product.weightedAvgCostCents ?? 0
+    const wac = average ?? 0
     const layers = await tx.stockCostLayer.findMany({
       where: { productId, unitsRemaining: { gt: 0 } },
       orderBy: { receivedAt: 'asc' },
@@ -224,7 +232,7 @@ export async function consumeLayersInTx(tx: Tx, args: ConsumeArgs): Promise<Cons
         where: { id: l.id },
         data: { unitsRemaining: l.unitsRemaining - take },
       })
-      detail.push({ layerId: l.id, unitsTaken: take, unitCostCents: Math.round(Number(l.unitCost) * 100) })
+      detail.push({ layerId: l.id, unitsTaken: take, unitCostCents: layerCents(l) })
       remaining -= take
     }
     const newWac = await computeWacInTx(tx, productId)
@@ -246,7 +254,7 @@ export async function consumeLayersInTx(tx: Tx, args: ConsumeArgs): Promise<Cons
   for (const l of layers) {
     if (remaining <= 0) break
     const take = Math.min(remaining, l.unitsRemaining)
-    const unitCostCents = Math.round(Number(l.unitCost) * 100)
+    const unitCostCents = layerCents(l)
     cogsCents += take * unitCostCents
     detail.push({ layerId: l.id, unitsTaken: take, unitCostCents })
     await tx.stockCostLayer.update({
@@ -256,8 +264,8 @@ export async function consumeLayersInTx(tx: Tx, args: ConsumeArgs): Promise<Cons
     remaining -= take
   }
   // Negative-stock fallback: gap consumed at WAC.
-  if (remaining > 0 && product.weightedAvgCostCents != null) {
-    cogsCents += remaining * product.weightedAvgCostCents
+  if (remaining > 0 && average != null) {
+    cogsCents += remaining * average
   }
   const newWac = await computeWacInTx(tx, productId)
   await tx.product.update({
@@ -292,9 +300,9 @@ export async function getCurrentCost(productId: string): Promise<number> {
   const layer = await prisma.stockCostLayer.findFirst({
     where: { productId, unitsRemaining: { gt: 0 } },
     orderBy: { receivedAt: method === 'FIFO' ? 'asc' : 'desc' },
-    select: { unitCost: true },
+    select: LAYER_COST,
   })
-  return layer ? Math.round(Number(layer.unitCost) * 100) : (product.weightedAvgCostCents ?? 0)
+  return layer ? layerCents(layer) : (product.weightedAvgCostCents ?? 0)
 }
 
 /** Per-product layer history — used by the drawer audit section. */

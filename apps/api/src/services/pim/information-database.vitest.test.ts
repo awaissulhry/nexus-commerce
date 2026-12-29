@@ -55,6 +55,10 @@ import globalRoutes from '../../routes/pim-global.routes.js'
 import studioRoutes from '../../routes/product-studio.routes.js'
 import { estyRoutes } from '../../routes/etsy.js'
 import { dictionaryCorrectionPreview, applyDictionaryCorrection } from './information-dictionary-correction.js'
+import { testsInBusiness } from '../../test-support/business.js'
+
+testsInBusiness()
+
 const app = Fastify()
 const request = async (method: any, url: string, payload?: any) => app.inject({ method, url, ...(payload ? { payload } : {}) })
 const sheet = async (channel?: string, accountId?: string, locale = 'it') => {

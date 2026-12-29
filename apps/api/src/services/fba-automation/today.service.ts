@@ -42,6 +42,7 @@ import { PLAN_VIEW_SELECT, planViews } from '../fba-inbound/read.service.js'
 import { readEngineSwitch } from '../automation/engine-switch.service.js'
 import { FBA_AUTO_ACTOR } from './auto-chain.service.js'
 import { stopRecordOf } from './emergency-stop.service.js'
+import { activeSnoozes } from './snooze.service.js'
 import { readCapacityState } from './capacity.service.js'
 import type { FbaCapacityLeft } from '@nexus/shared/fba-capacity'
 
@@ -139,6 +140,8 @@ export interface FbaTodayLow {
   productIds: string[]
   /** Low, and the own warehouse has nothing free to send. */
   noOwnStock: number
+  /** Low, with units to send, but a person snoozed the SKU's suggested sends: no run proposes it (not in `skus`). */
+  snoozed: number
   /** Low, but no units to send could be worked out (old inbound numbers, no full case): the SKU's own row says why. */
   notWorkedOut: number
   /** SKUs the last Amazon read gave no number to trust: not known if they are low. */
@@ -333,7 +336,8 @@ export async function fbaToday(who: FbaAutoActor, now: Date = new Date(), deps: 
   const sends = waitingSends.filter((send) => !onCard.has(send.planId))
   const shown = new Set(cards.map((c) => c.proposalId))
   const low = supply && !supply.fbaFailed
-    ? lowOf(supply, new Set(pending.filter((p) => shown.has(p.id)).flatMap((p) => activeLines(linesOf(p.lines)).map((line) => line.productId))))
+    ? lowOf(supply, new Set(pending.filter((p) => shown.has(p.id)).flatMap((p) => activeLines(linesOf(p.lines)).map((line) => line.productId))),
+      new Set((await activeSnoozes(prisma, {}, now)).map((s) => s.productId)))
     : null
 
   /* last night ────────────────────────────────────────────────────────────────────────────────── */
@@ -495,14 +499,15 @@ async function readSupplyOrNull(deps: TodayDeps, now: Date): Promise<SupplyStatu
   }
 }
 
-function lowOf(read: SupplyStatusRead, onCards: ReadonlySet<string>): FbaTodayLow {
-  const low: FbaTodayLow = { skus: 0, units: 0, productIds: [], noOwnStock: 0, notWorkedOut: 0, notRead: 0 }
+function lowOf(read: SupplyStatusRead, onCards: ReadonlySet<string>, asleep: ReadonlySet<string>): FbaTodayLow {
+  const low: FbaTodayLow = { skus: 0, units: 0, productIds: [], noOwnStock: 0, snoozed: 0, notWorkedOut: 0, notRead: 0 }
   for (const s of read.statuses) {
     if (s.where.fbaNotRead) { low.notRead += 1; continue }
     const lane = s.where.fba
     const send = s.pipeline.fba
     if (!lane || !isAtRisk(lane.level) || send.inPlans > 0 || send.inDrafts > 0 || onCards.has(s.productId)) continue
-    if (send.sendQty) {
+    if (send.sendQty && asleep.has(s.productId)) low.snoozed += 1
+    else if (send.sendQty) {
       low.skus += 1
       low.units += send.sendQty
       low.productIds.push(s.productId)

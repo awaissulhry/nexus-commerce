@@ -66,7 +66,15 @@
 
 .shareBar {
   flex: 1 1 auto;
-  min-width: 60px;
+  min-width: 40px;
+}
+
+/* The number is never cut, and as wide in every row: so the bars above each other have one length. */
+.share > :last-child {
+  flex: none;
+  min-width: 6ch;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 
 /*

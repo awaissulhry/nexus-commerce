@@ -9,6 +9,7 @@ import { catalogLanguageValues, orderCatalogLanguage, restrictCatalogLanguage } 
  */
 import { Prisma } from '@prisma/client'
 import { orderInSalesWindow, salesRollupCte } from './sales-rollup.js'
+import { barCodeCondition, channelDiffersCondition, marketCondition } from './size-facts.js'
 import prisma from '../../db.js'
 import { allowApiKeyScope } from '../../lib/api-key-hook.js'
 // PS.1 — the generic two-tier cache (L1 memory + L2 Redis, time-boxed, circuit-broken). Reused
@@ -40,12 +41,15 @@ import {
   FACE_IMAGE_ORDER_BY,
   FACE_IMAGE_SELECT,
 } from '../product-read-cache.service.js'
-import { deriveFulfillmentMethod } from '../fulfillment-derivation.service.js'
+import { deriveFulfillmentMethod, type FulfillmentMethod } from '../fulfillment-derivation.service.js'
+import { countedStock, stockLevelOf } from '@nexus/shared/products-grid'
 import { computeAvailableToPublish } from '../available-to-publish.service.js'
 import { MARKETPLACE_ID_TO_CODE } from '../../utils/marketplace-code.js'
 import { getPendingMcfReservedByProduct } from '../amazon-mcf.service.js'
 import { primaryConnectionIds } from '../connection-resolver.service.js'
+import { productSearch, sizeSearch } from './size-search.js'
 import { loadPoolSources, summarizePoolSources, type PoolSourceSummary } from '../stock-pool/pool-sources.js'
+import { lineValueSql } from '../orders/line-money.js'
 import {
   shadowCompareProductRead,
   isShadowEnabled,
@@ -89,6 +93,11 @@ export interface ProductListQuery {
   page?: string
   limit?: string
   search?: string
+  /**
+   * 2026-12-24 — '1': the search also finds a main product through one of its sizes (SKU, name, barcode). Only the products
+   * grid asks: typing a size's SKU there answered "0 products". Other callers of this list keep their answer.
+   */
+  searchSizes?: string
   status?: string
   channels?: string
   /** Actual listing presence, used by the grid's Channels column. */
@@ -103,8 +112,9 @@ export interface ProductListQuery {
   // pasted a stale URL).
   sorts?: string
   // C.2 — new filters
-  productTypes?: string
-  brands?: string
+  /** Names. From a URL one text with commas; from the grid a list, because a name can hold a comma ("Rossi, Figli"). */
+  productTypes?: string | string[]
+  brands?: string | string[]
   // eBay LISTING SHELLS (2026-07-18) — shared-family parents that are
   // extra eBay listings OF an existing product. Hidden by default;
   // pass listingShells=1 (or select the EBAY_LISTING_SHELL type) to show.
@@ -127,6 +137,10 @@ export interface ProductListQuery {
   driftOnly?: string
   /** A-36 (Step 3.5a) — only products whose listing holds a different value ON THE CHANNEL (`ChannelDrift`). */
   channelDrift?: string
+  /** Market ("AMAZON:IT,EBAY:DE"), bar code (has, part, none) and differs from the channel (yes, no, unknown): `size-facts.ts`. */
+  markets?: string
+  barCode?: string
+  channelDiffers?: string
   /** Sharing studio step 2 — comma list of own | following | shared (the grid's Source column filter). */
   sharing?: string
   includeCoverage?: string
@@ -155,7 +169,7 @@ export interface ProductListQuery {
   // a filter the /products/next page used to apply in the browser over a 200-row page and
   // can no longer, because the grid now asks the server for blocks.
   //   stockLevels  comma-separated subset of out|low|in. Multi-select OR of the same three
-  //                clauses `stockLevel=` applies singly ("low" is 0 < stock <= 5 — flat).
+  //                clauses `stockLevel=` applies singly ("low": up to the product's own limit).
   //   priceMin/priceMax   inclusive bounds on basePrice.
   //   stockMin/stockMax   inclusive bounds on totalStock.
   //   photos=none  products with no photos (the "Needs attention" tile).
@@ -174,7 +188,8 @@ export interface ListProductsOptions {
 
 export type ListProductsResult =
   | { status: 304; etag: string }
-  | { status: 200; etag: string; body: ProductListBody }
+  /** `admitted`: every id the filters admit, when the counts below read them anyway (`numbersOfScope`). */
+  | { status: 200; etag: string; body: ProductListBody; admitted?: string[] }
 
 export type ProductListBody = {
   products: any[]
@@ -243,28 +258,97 @@ export async function stockRollup(ids: readonly string[]): Promise<Map<string, n
   return new Map(rows.map((r) => [r.id, Number(r.qty)]))
 }
 
-/** The stock predicates a query carries, evaluated against the roll-up rather than the column. */
+/** What the ROW of a product says about its stock, for a set of ids: the same inputs and the same rules as the row itself. */
+export interface StockFacts {
+  /** Every available piece, wherever it lies (self + variations): the sort and the filter "Units". */
+  total: number
+  /** The pieces that say out or low (`countedStock`): its own ones, or those at Amazon when it lives only there. */
+  counted: number
+  /** FBA, FBM or both, by its live offers and its stock; null = neither says it (then the stored word counts). */
+  fulfilment: FulfillmentMethod
+}
+export async function stockFacts(ids: readonly string[]): Promise<Map<string, StockFacts>> {
+  if (ids.length === 0) return new Map()
+  const [offers, stock] = await Promise.all([
+    prisma.$queryRaw<Array<{ id: string; method: 'FBA' | 'FBM' }>>`
+      SELECT DISTINCT cl."productId" AS id, o."fulfillmentMethod"::text AS method
+      FROM "Offer" o JOIN "ChannelListing" cl ON cl.id = o."channelListingId"
+      WHERE o."isActive" AND cl."productId" = ANY(${[...ids]}::text[])`,
+    // `own` = our own warehouses, the "FBM" number of the row; a Shopify location is the channel's number (W1-9).
+    prisma.$queryRaw<Array<{ id: string; total: number; own: number; fba: number; non: number }>>`
+      SELECT own.id, COALESCE(SUM(sl.available), 0)::float AS total,
+             COALESCE(SUM(sl.available) FILTER (WHERE l.type = 'WAREHOUSE'), 0)::float AS own,
+             COALESCE(SUM(sl.available) FILTER (WHERE l.type = 'AMAZON_FBA'), 0)::float AS fba,
+             COALESCE(SUM(sl.available) FILTER (WHERE l.type <> 'AMAZON_FBA'), 0)::float AS non
+      FROM unnest(${[...ids]}::text[]) AS own(id)
+      JOIN "Product" c ON c.id = own.id OR (c."parentId" = own.id AND c."deletedAt" IS NULL)
+      JOIN "StockLevel" sl ON sl."productId" = c.id
+      JOIN "StockLocation" l ON l.id = sl."locationId"
+      GROUP BY own.id`,
+  ])
+  const methods = new Map<string, Set<'FBA' | 'FBM'>>()
+  for (const offer of offers) methods.set(offer.id, (methods.get(offer.id) ?? new Set()).add(offer.method))
+  const pieces = new Map(stock.map((s) => [s.id, { total: Number(s.total), own: Number(s.own), fba: Number(s.fba), non: Number(s.non) }]))
+  return new Map(ids.map((id): [string, StockFacts] => {
+    const s = pieces.get(id) ?? { total: 0, own: 0, fba: 0, non: 0 }
+    const fulfilment = deriveFulfillmentMethod({ offerMethods: methods.get(id), stock: s, fallback: null })
+    return [id, { total: s.total, counted: countedStock({ own: s.own, amazon: s.fba, fulfilment }).pieces, fulfilment }]
+  }))
+}
+const NO_STOCK: StockFacts = { total: 0, counted: 0, fulfilment: null }
+
+/** The stock predicates a query carries, evaluated against what the row says rather than against the column. */
 export interface StockPredicate {
   levels: string[]
   min?: number
   max?: number
 }
-export const stockMatches = (qty: number, p: StockPredicate): boolean => {
-  if (p.min !== undefined && qty < p.min) return false
-  if (p.max !== undefined && qty > p.max) return false
+/** `in` = not out, so what is low is in it too. `limit` = the product's own (`Product.lowStockThreshold`). */
+export const stockMatches = (stock: Pick<StockFacts, 'total' | 'counted'>, p: StockPredicate, limit: number | null | undefined): boolean => {
+  if (p.min !== undefined && stock.total < p.min) return false
+  if (p.max !== undefined && stock.total > p.max) return false
   if (p.levels.length === 0) return true
-  return (p.levels.includes('in') && qty > 0) || (p.levels.includes('low') && qty > 0 && qty <= 5) || (p.levels.includes('out') && qty <= 0)
+  const level = stockLevelOf(stock.counted, limit)
+  return p.levels.includes(level) || (p.levels.includes('in') && level !== 'out')
 }
 
-/** Restrict `where` to the ids the roll-up admits. Candidates come from the base scope first. */
+/** Restrict `where` to the ids the predicates admit. Candidates come from the base scope first. */
 async function restrictToStock(where: any, cacheWhere: any, useCache: boolean, p: StockPredicate): Promise<void> {
-  const candidates: Array<{ id: string }> = useCache
-    ? await prisma.productReadCache.findMany({ where: cacheWhere, select: { id: true } })
-    : await prisma.product.findMany({ where, select: { id: true } })
-  const qty = await stockRollup(candidates.map((c) => c.id))
-  const kept = candidates.map((c) => c.id).filter((id) => stockMatches(qty.get(id) ?? 0, p))
+  const select = { id: true, lowStockThreshold: true } as const
+  const candidates: Array<{ id: string; lowStockThreshold: number | null }> = useCache
+    ? await prisma.productReadCache.findMany({ where: cacheWhere, select })
+    : await prisma.product.findMany({ where, select })
+  const facts = await stockFacts(candidates.map((c) => c.id))
+  keepOnly(where, cacheWhere, candidates.filter((c) => stockMatches(facts.get(c.id) ?? NO_STOCK, p, c.lowStockThreshold)).map((c) => c.id))
+}
+function keepOnly(where: any, cacheWhere: any, kept: string[]): void {
   where.AND = [...((where.AND as any[]) ?? []), { id: { in: kept } }]
   cacheWhere.AND = [...((cacheWhere.AND as any[]) ?? []), { id: { in: kept } }]
+}
+
+/**
+ * The Fulfilment filter finds what the ROW says (`deriveFulfillmentMethod`: live offers, then stock, then the stored word), not the
+ * stored word alone: a product made in Nexus has none, and a family with stock at Amazon and at home is "FBA" and "FBM".
+ */
+async function restrictToFulfilment(where: any, cacheWhere: any, useCache: boolean, asked: readonly string[]): Promise<void> {
+  const select = { id: true, fulfillmentMethod: true } as const
+  const candidates: Array<{ id: string; fulfillmentMethod: string | null }> = useCache
+    ? await prisma.productReadCache.findMany({ where: cacheWhere, select })
+    : await prisma.product.findMany({ where, select })
+  const facts = await stockFacts(candidates.map((c) => c.id))
+  keepOnly(where, cacheWhere, candidates.filter((c) => {
+    const says = facts.get(c.id)?.fulfilment ?? c.fulfillmentMethod
+    return !!says && (asked.includes(says) || (says === 'BOTH' && (asked.includes('FBA') || asked.includes('FBM'))))
+  }).map((c) => c.id))
+}
+
+/** `field IN (ids)`, where the word 'null' among them means "has none". */
+function applyIdsOrNone(target: any, field: string, list: readonly string[]): void {
+  if (list.length === 0) return
+  const ids = list.filter((id) => id !== 'null')
+  if (ids.length === list.length) target[field] = { in: ids }
+  else if (ids.length === 0) target[field] = null
+  else target.AND = [...(target.AND ?? []), { OR: [{ [field]: null }, { [field]: { in: ids } }] }]
 }
 
 /**
@@ -327,31 +411,55 @@ function cachedStatsTuple(scope: { where: any; cacheWhere: any; useCache: boolea
 
 async function countStatsTuple(scope: { where: any; cacheWhere: any; useCache: boolean }): Promise<[number, number, number, number, number]> {
   const { where, cacheWhere, useCache } = scope
-  // In / out of stock are the ROLL-UP's answer: a family with 539 units across its variations
-  // is in stock, whatever its own (stale) `totalStock` column says.
+  if (!useCache) return (await numbersOfScope(where)).tuple
+  // In / out of stock as the row and the Stock filter say it (`stockFacts`): over all variations, never the (stale)
+  // `totalStock` column.
   const stockCounts = async (): Promise<[number, number]> => {
-    const ids: Array<{ id: string }> = useCache
-      ? await prisma.productReadCache.findMany({ where: cacheWhere, select: { id: true } })
-      : await prisma.product.findMany({ where, select: { id: true } })
-    const qty = await stockRollup(ids.map((r) => r.id))
+    const ids: Array<{ id: string }> = await prisma.productReadCache.findMany({ where: cacheWhere, select: { id: true } })
+    const facts = await stockFacts(ids.map((r) => r.id))
     let inStock = 0, outOfStock = 0
-    for (const r of ids) { if ((qty.get(r.id) ?? 0) > 0) inStock++; else outOfStock++ }
+    for (const r of ids) { if ((facts.get(r.id) ?? NO_STOCK).counted > 0) inStock++; else outOfStock++ }
     return [inStock, outOfStock]
   }
-  const [total, active, draft, [inStock, outOfStock]] = useCache
-    ? await Promise.all([
-        prisma.productReadCache.count({ where: cacheWhere }),
-        prisma.productReadCache.count({ where: { AND: [cacheWhere, { status: 'ACTIVE' }] } }),
-        prisma.productReadCache.count({ where: { AND: [cacheWhere, { status: 'DRAFT' }] } }),
-        stockCounts(),
-      ])
-    : await Promise.all([
-        prisma.product.count({ where }),
-        prisma.product.count({ where: { AND: [where, { status: 'ACTIVE' }] } }),
-        prisma.product.count({ where: { AND: [where, { status: 'DRAFT' }] } }),
-        stockCounts(),
-      ])
+  const [total, active, draft, [inStock, outOfStock]] = await Promise.all([
+    prisma.productReadCache.count({ where: cacheWhere }),
+    prisma.productReadCache.count({ where: { AND: [cacheWhere, { status: 'ACTIVE' }] } }),
+    prisma.productReadCache.count({ where: { AND: [cacheWhere, { status: 'DRAFT' }] } }),
+    stockCounts(),
+  ])
   return [total, active, draft, inStock, outOfStock]
+}
+
+/**
+ * The same numbers from the live tables. The filters are asked ONCE, for the ids and their status, and everything is counted
+ * from that list: each further count asked them all again, and with 5,000 products a filter over the listings or a long list
+ * of ids costs 30 to 90 ms a time (measured 24 December 2026; the grid asked eight times).
+ */
+async function numbersOfScope(where: any): Promise<{ ids: string[]; tuple: [number, number, number, number, number] }> {
+  const rows = await prisma.product.findMany({ where, select: { id: true, status: true } })
+  const ids = rows.map((row) => row.id)
+  const facts = await stockFacts(ids)
+  const inStock = ids.filter((id) => (facts.get(id) ?? NO_STOCK).counted > 0).length
+  const of = (status: string) => rows.filter((row) => row.status === status).length
+  return { ids, tuple: [ids.length, of('ACTIVE'), of('DRAFT'), inStock, ids.length - inStock] }
+}
+
+/** What these products lack themselves: no photo, no description, no brand. The scopes of the three filters with those names. */
+export async function countMissing(ids: readonly string[]): Promise<{ photos: number; description: number; brand: number }> {
+  if (ids.length === 0) return { photos: 0, description: 0, brand: 0 }
+  const [row] = await prisma.$queryRaw<Array<{ photos: number; description: number; brand: number }>>`
+    SELECT count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM "ProductImage" i WHERE i."productId" = p.id AND i."mediaType" = 'IMAGE'))::int AS photos,
+           count(*) FILTER (WHERE p.description IS NULL OR p.description = '')::int AS description,
+           count(*) FILTER (WHERE p.brand IS NULL OR p.brand = '')::int AS brand
+    FROM unnest(${[...ids]}::text[]) AS asked(id) JOIN "Product" p ON p.id = asked.id`
+  return { photos: Number(row.photos), description: Number(row.description), brand: Number(row.brand) }
+}
+
+/** The grid's numbers for a query, with what the products lack: what the page's first read shows on its chips. */
+export async function countGridNumbers(q: ProductListQuery): Promise<ProductListBody['stats'] & { missing: Awaited<ReturnType<typeof countMissing>> }> {
+  const { where } = await resolveProductsScope(q)
+  const { ids, tuple: [total, active, draft, inStock, outOfStock] } = await numbersOfScope(where)
+  return { total, active, draft, inStock, outOfStock, missing: await countMissing(ids) }
 }
 
 /** The KPI counts for a query — what a grouped level reports beside its group rows. */
@@ -378,17 +486,14 @@ export async function resolveProductsScope(q: ProductListQuery) {
     .map((s) => s.trim().toUpperCase())
     .filter(Boolean)
   const listedChannels = (q.listedChannels ?? '').split(',').map(value => value.trim().toUpperCase()).filter(Boolean)
-  const productTypeList = (q.productTypes ?? '').split(',').map((s) => s.trim()).filter(Boolean)
-  const brandList = (q.brands ?? '').split(',').map((s) => s.trim()).filter(Boolean)
-  // W2.12 — family filter. 'null' literal means "products with no
-  // family attached"; otherwise comma-separated family ids.
+  const names = (value: string | string[] | undefined) => (Array.isArray(value) ? value : (value ?? '').split(',').map((s) => s.trim())).filter(Boolean)
+  const productTypeList = names(q.productTypes)
+  const brandList = names(q.brands)
+  // W2.12 — family filter: comma-separated family ids. The literal 'null' among them means "products with no family
+  // attached", alone or beside others ("No family" and "Jackets" are both ticked).
   const familiesRaw = (q.families ?? '').split(',').map((s) => s.trim()).filter(Boolean)
-  const familyFilterUnattached = familiesRaw.length === 1 && familiesRaw[0] === 'null'
-  const familyIdList = familyFilterUnattached ? [] : familiesRaw
   // W3.9 — workflow-stage filter. Same 'null' convention.
   const wfStagesRaw = (q.workflowStages ?? '').split(',').map((s) => s.trim()).filter(Boolean)
-  const wfStageFilterUnattached = wfStagesRaw.length === 1 && wfStagesRaw[0] === 'null'
-  const wfStageIdList = wfStageFilterUnattached ? [] : wfStagesRaw
   const tagIdList = (q.tags ?? '').split(',').map((s) => s.trim()).filter(Boolean)
   const fulfillmentList = (q.fulfillment ?? '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean)
   const marketplaceList = (q.marketplaces ?? '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean)
@@ -408,10 +513,8 @@ export async function resolveProductsScope(q: ProductListQuery) {
   const where: any = q.parentId ? { parentId: q.parentId } : { parentId: null }
   if (search) {
     where.OR = [
-      { sku: { contains: search, mode: 'insensitive' } },
-      { name: { contains: search, mode: 'insensitive' } },
-      { brand: { contains: search, mode: 'insensitive' } },
-      { gtin: { contains: search } },
+      productSearch(search),
+      ...(q.searchSizes === '1' && !q.parentId ? [{ children: { some: sizeSearch(search) } }] : []),
     ]
   }
   if (statusList.length > 0) {
@@ -433,14 +536,10 @@ export async function resolveProductsScope(q: ProductListQuery) {
   if (!includeListingShells) {
     where.AND = [...(where.AND ?? []), { OR: [{ productType: null }, { productType: { not: 'EBAY_LISTING_SHELL' } }] }]
   }
-  // W2.12 — family filter. families=null means "no family attached";
-  // otherwise filter by familyId in the list.
-  if (familyFilterUnattached) where.familyId = null
-  else if (familyIdList.length > 0) where.familyId = { in: familyIdList }
+  // W2.12 — family filter.
+  applyIdsOrNone(where, 'familyId', familiesRaw)
   // W3.9 — workflow-stage filter, same shape.
-  if (wfStageFilterUnattached) where.workflowStageId = null
-  else if (wfStageIdList.length > 0) where.workflowStageId = { in: wfStageIdList }
-  if (fulfillmentList.length > 0) where.fulfillmentMethod = { in: fulfillmentList }
+  applyIdsOrNone(where, 'workflowStageId', wfStagesRaw)
   if (marketplaceList.length > 0) {
     where.channelListings = { some: { marketplace: { in: marketplaceList } } }
   }
@@ -470,6 +569,9 @@ export async function resolveProductsScope(q: ProductListQuery) {
   // Sharing studio step 2 — the Source column's filter: an id condition, pushed into AND like the one above.
   const sharingCondition = q.sharing ? await (await import('../assortment/product-sharing.service.js')).sharingSourceCondition(q.sharing.split(',')) : null
   if (sharingCondition) where.AND = [...(where.AND ?? []), sharingCondition]
+  // What a family answers with its sizes (`size-facts.ts`).
+  const sizeFacts = [marketCondition(q.markets), barCodeCondition(q.barCode), await channelDiffersCondition(q.channelDiffers)].filter((one) => one !== null)
+  if (sizeFacts.length > 0) where.AND = [...(where.AND ?? []), ...sizeFacts]
   if (tagIdList.length > 0) {
     // Filter products that have AT LEAST ONE of the selected tags
     where.id = {
@@ -512,7 +614,8 @@ export async function resolveProductsScope(q: ProductListQuery) {
   // `stockLevels=` takes precedence over the single `stockLevel=` — the newer caller.
   const stockLevels = (q.stockLevels ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
   const stockPredicate: StockPredicate = {
-    levels: stockLevels.length ? stockLevels.filter((l) => l === 'in' || l === 'low' || l === 'out') : ['in', 'low', 'out'].includes(stockLevel) ? [stockLevel] : [],
+    // A word that is no level admits nothing, and is not left out: without it the filter would be off and show everything.
+    levels: stockLevels.length ? stockLevels : ['in', 'low', 'out'].includes(stockLevel) ? [stockLevel] : [],
   }
   // PN.1 — inclusive ranges. A non-numeric bound is ignored rather than 400'd — the page
   // holds these as free text and an operator mid-keystroke must not lose the grid.
@@ -539,7 +642,7 @@ export async function resolveProductsScope(q: ProductListQuery) {
   // ES.3 — Build ProductReadCache where + decide whether to use it.
   // Cache can only serve queries that don't need ChannelListing joins
   // (marketplaces= and missingChannels= filters require those).
-  const useCacheFilters = marketplaceList.length === 0 && missingChannelList.length === 0 && listedChannels.length === 0
+  const useCacheFilters = marketplaceList.length === 0 && missingChannelList.length === 0 && listedChannels.length === 0 && sizeFacts.length === 0
   // Sales grids read changing relations directly; Product revisions cannot validate listing/image changes.
   const useCache = !includeSales && !search && useCacheFilters && (await isCacheReady())
 
@@ -560,11 +663,8 @@ export async function resolveProductsScope(q: ProductListQuery) {
     if (!includeListingShells) {
       cacheWhere.AND = [...(cacheWhere.AND ?? []), { OR: [{ productType: null }, { productType: { not: 'EBAY_LISTING_SHELL' } }] }]
     }
-    if (familyFilterUnattached) cacheWhere.familyId = null
-    else if (familyIdList.length > 0) cacheWhere.familyId = { in: familyIdList }
-    if (wfStageFilterUnattached) cacheWhere.workflowStageId = null
-    else if (wfStageIdList.length > 0) cacheWhere.workflowStageId = { in: wfStageIdList }
-    if (fulfillmentList.length > 0) cacheWhere.fulfillmentMethod = { in: fulfillmentList }
+    applyIdsOrNone(cacheWhere, 'familyId', familiesRaw)
+    applyIdsOrNone(cacheWhere, 'workflowStageId', wfStagesRaw)
     // Tag filter produces an id-list subquery above; reuse the result.
     if (tagIdList.length > 0 && where.id) cacheWhere.id = where.id
     // Hygiene flags — direct booleans in cache (no sub-clause needed).
@@ -648,6 +748,7 @@ export async function resolveProductsScope(q: ProductListQuery) {
   // The roll-up predicates last, over everything the scope already admits.
   const stockActive = stockPredicate.levels.length > 0 || stockPredicate.min !== undefined || stockPredicate.max !== undefined
   if (stockActive) await restrictToStock(where, cacheWhere, useCache, stockPredicate)
+  if (fulfillmentList.length > 0) await restrictToFulfilment(where, cacheWhere, useCache, fulfillmentList)
 
   const languageIds = await restrictCatalogLanguage(q, where)
   if (languageIds !== null) {
@@ -890,6 +991,13 @@ export async function listProducts(q: ProductListQuery, opts: ListProductsOption
   // U.29 / PN.1 — when sorting by completeness or sales, the page slice already
   // resolved into preorderedIds; the findMany targets
   // those ids directly (no take/skip; the slice owned that).
+  // The rows of this page first, by their ids alone, then what each row shows. In one query PostgreSQL counted photos, listings
+  // and sizes of the WHOLE table once for every row that a filter admits: a price from 20 to 60 took 35 seconds with 5,000
+  // products (measured 24 December 2026). The id decides between two equal values, so no product stands on two pages.
+  if (preorderedIds === null && !useCache) {
+    const order = multiOrderBy.length > 0 ? multiOrderBy : [orderBy]
+    preorderedIds = (await prisma.product.findMany({ where, orderBy: [...order, { id: 'asc' }], take: limit, skip: (page - 1) * limit, select: { id: true } })).map((row) => row.id)
+  }
   const preordered = preorderedIds !== null
   const effectiveWhere: any = preordered
     ? { id: { in: preorderedIds } }
@@ -981,7 +1089,8 @@ export async function listProducts(q: ProductListQuery, opts: ListProductsOption
         })
 
   // Stats reflect the FILTERED set — the same counts a grouped level reports for its scope.
-  const statsPromise = includeSales ? countStatsTuple({ where, cacheWhere, useCache }) : cachedStatsTuple({ where, cacheWhere, useCache, revision: `${etagCount}:${maxUpdatedAtMs}` })
+  let admitted: string[] | undefined
+  const statsPromise = includeSales && !useCache ? numbersOfScope(where).then(({ ids, tuple }) => { admitted = ids; return tuple }) : includeSales ? countStatsTuple({ where, cacheWhere, useCache }) : cachedStatsTuple({ where, cacheWhere, useCache, revision: `${etagCount}:${maxUpdatedAtMs}` })
 
   const [rawProducts, total, statsRows] = await Promise.all([
     rawProductsPromise,
@@ -1121,7 +1230,7 @@ export async function listProducts(q: ProductListQuery, opts: ListProductsOption
         SELECT o.channel::text AS channel,
                COUNT(DISTINCT o.id)::bigint AS orders,
                SUM(oi.quantity)::bigint AS units,
-               ROUND(SUM(oi.quantity * oi.price) * 100)::bigint AS "revenueCents"
+               ROUND(SUM(${lineValueSql('o', 'oi')}) * 100)::bigint AS "revenueCents"
         FROM "OrderItem" oi
         JOIN "Order" o ON o.id = oi."orderId"
         WHERE oi."productId" IS NULL
@@ -1369,5 +1478,5 @@ export async function listProducts(q: ProductListQuery, opts: ListProductsOption
       outOfStock: statsRows[4],
     },
   }
-  return { status: 200 as const, etag, body }
+  return { status: 200 as const, etag, body, ...(admitted ? { admitted } : {}) }
 }

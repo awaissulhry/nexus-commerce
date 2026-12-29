@@ -3,8 +3,8 @@ import {
   addProblemBody, emptyDraft, moneyPair, problemActions, problemsOf, problemsSummary, qtyWords, sideWords, statusBody,
   storedAsWords, suggestedCost, type WindowProblem,
 } from './problemsModel'
-import { centsOf, costingWords, costsBody, costsDirty, costsDraftOf, landedFormat, landedSteps, rateWords, splitOf } from './costsModel'
-import { addFileBody, EMPTY_FILE, fileRows, shortUrl, type WindowFile } from './filesModel'
+import { centsOf, costingWords, costsBody, costsDirty, costsDraftOf, extrasWords, landedFormat, landedSteps, rateWords, splitOf } from './costsModel'
+import { addFileBody, dropHint, EMPTY_FILE, emptyFile, fileRows, removePath, shortUrl, uploadPath, type WindowFile } from './filesModel'
 import { historyFilter, historyRows } from './historyModel'
 import { isOldFba, oldFbaLines, oldFbaMilestones, oldFbaSubtitle } from './oldFbaModel'
 import { actorWords, type WindowLine, type WindowShipment } from './windowModel'
@@ -140,6 +140,9 @@ describe('Costs (I15)', () => {
     expect(centsOf('46.15')).toBe(4615)
     expect(centsOf('')).toBeNull()
     expect(centsOf('46.155')).toBeUndefined()
+    expect(centsOf('46,15')).toBe(4615)
+    expect(centsOf('1.234,56')).toBe(123456)
+    expect(centsOf('46.')).toBe(4600)
   })
   it('switching to EUR clears the rate', () => {
     const s = po0412()
@@ -160,11 +163,11 @@ describe('Costs (I15)', () => {
     expect(landedFormat(d)(87.5)).toBe('€87.50 ($95.01)')
     expect(landedSteps({ ...d, rate: '' }, s)).toBeNull()
   })
-  it('the split: by value per product, by quantity per unit', () => {
+  it('the split: by value per line cost (named by SKU: the last word of a real title is "ml" or "L"), by quantity per unit', () => {
     const v = splitOf(costsDraftOf(po0412()), po0412())!
     expect(v.pct).toBe(22)
-    expect(v.byValue.map((x) => x.name)).toEqual(['jacket', 'gloves', 'helmet'])
-    expect(v.byValue[0].cents).toBe(934)
+    expect(v.byValue[0]).toEqual({ name: 'GALE-JKT-BLK-S +3 more', cents: 934 })
+    expect(v.byValue.map((x) => x.name)).toEqual(['GALE-JKT-BLK-S +3 more', 'XAVIA-GLV-RED-L', 'AIREON-HLM-WHT-58'])
     expect(v.perUnit).toBe(912)
     expect(v.units).toBe(60)
   })
@@ -175,6 +178,8 @@ describe('Costs (I15)', () => {
     expect(rateWords({ currency: 'USD', rate: '' }, [], NOW)).toBe('No rate yet: euros cannot be shown. 1 USD = ? EUR')
     expect(rateWords({ currency: 'USD', rate: 'x' }, [], NOW)).toBe('A rate above 0, like 0.9210.')
     expect(costingWords(costsDraftOf(s), s)).toContain('€42.50 (= $46.15 × 0.9210)')
+    // The costs on top do come into the stock value, through the order: "not yet" was not true any more.
+    expect([extrasWords({ purchaseOrderId: 'po1' }), extrasWords({ purchaseOrderId: null })]).toEqual([expect.stringContaining('"Use the new cost" on the Costs tab of the purchase order'), expect.stringContaining('stay outside the stock value')])
   })
 })
 
@@ -188,6 +193,37 @@ describe('Files (I16)', () => {
     expect(rows[3]).toMatchObject({ kind: 'Photo', fromReceive: true })
     expect(shortUrl('not a link')).toBe('not a link')
     expect(shortUrl('data:image/svg+xml;base64,AAAA')).toBe('Kept in Nexus (no web link)')
+  })
+  it('🔴 a paper that says what we pay stands in the list without an address: its name, and why it does not open', () => {
+    const s = po0412()
+    s.attachments = [{ ...s.attachments![0], url: null }, { ...s.attachments![0], id: 'f9', kind: 'QUOTE', filename: null, url: null }, s.attachments![2]]
+    const rows = fileRows(s, NOW)
+    expect(rows.map((r) => [r.name, r.url, r.held])).toEqual([
+      ['packing-list-0412.pdf', 'https://drive.example/isr2/pl-0412.pdf', null],
+      ['Other', null, 'This file can show what we pay. You may not see that.'],
+      ['DRG-INV-88119.pdf', null, 'You may not see what we pay.'],
+    ])
+  })
+  it('🔴 what cannot be taken off says why: a photo from Receive, and a paper that says what we pay for who may not see that; their own they can', () => {
+    const s = po0412()
+    s.items[0] = { ...s.items[0], photoUrls: ['https://photos.example/blk-s.jpg'] } as WindowLine
+    s.attachments = [{ ...s.attachments![0], url: null, uploadedBy: 'u-sara' }, { ...s.attachments![0], id: 'f8', url: null, uploadedBy: 'u-me' }, s.attachments![2]]
+    expect(Object.fromEntries(fileRows(s, NOW, 'u-me').map((r) => [r.id, r.removeHeld]))).toEqual({
+      f1: 'This file can show what we pay. You may not see that, so you cannot remove it.', f8: null, f2: null, 'l1:photo:0': 'This photo was taken at Receive. It stays with its line.',
+    })
+    expect(removePath('s/1', 'f 2')).toBe('/fulfillment/inbound/s%2F1/attachments/f%202')
+  })
+  it('a file from the computer goes with the kind that is chosen, and the drop zone says so', () => {
+    expect(uploadPath('s1', 'PACKING')).toBe('/fulfillment/inbound/s1/attachments/upload?kind=PACKING')
+    expect(dropHint('PACKING')).toBe('Any file up to 20 MB. It is added as: Packing list. Everybody here can open it.')
+    // Invoices and customs papers say what we pay; who adds a customs paper keeps it open, an invoice not.
+    expect(dropHint('CUSTOMS', true)).toContain('Only people who see what we pay can open it.')
+    expect(dropHint('CUSTOMS', false)).toContain('Only people who see what we pay can open it, and you.')
+    expect(dropHint('INVOICE', false)).toContain('Only people who see what we pay can open it, so not you.')
+  })
+  it('the form of a person who may not see what we pay starts with a packing list: an invoice would close itself for them', () => {
+    expect([emptyFile(true).kind, emptyFile(false).kind]).toEqual(['INVOICE', 'PACKING'])
+    expect(emptyFile(false)).toEqual({ ...EMPTY_FILE, kind: 'PACKING' })
   })
   it('Add link: kind + https link, the name optional; no person in the body', () => {
     expect(addFileBody({ kind: 'CUSTOMS', name: ' T1 customs 0412 ', url: 'https://drive.example/t1.pdf' })).toEqual({ ok: true, body: { kind: 'CUSTOMS', url: 'https://drive.example/t1.pdf', filename: 'T1 customs 0412' } })
@@ -217,6 +253,24 @@ describe('History (I17)', () => {
     expect(historyFilter('edits')).toBe('edits')
     expect(historyFilter('x')).toBe('all')
   })
+  it('🔴 what Quality check decided stands between the receipts: who, how many, from where and why', () => {
+    const s = po0412()
+    s.qcDecisions = [
+      { id: 'q2', sku: 'GALE-JKT-BLK-L', action: 'scrapped', from: 'FAILED', quantity: 1, reason: 'Left sleeve seam open', at: '2026-12-10T11:00:00.000Z', by: 'u1', byName: 'Sara Conti' },
+      { id: 'q1', sku: 'GALE-JKT-BLK-L', action: 'passed', from: 'HELD', quantity: 3, reason: null, at: '2026-12-10T10:00:00.000Z', by: null, byName: null },
+    ]
+    expect(historyRows(s, 'qc', NOW)).toMatchObject([
+      { title: 'Sara Conti scrapped 1 × GALE-JKT-BLK-L', sub: 'Quality check · had failed · Left sleeve seam open', kind: 'scrapped' },
+      { title: 'Someone passed 3 × GALE-JKT-BLK-L into stock', sub: 'Quality check · was on hold', kind: 'passed' },
+    ])
+    expect(historyRows(s, 'all', NOW).map((r) => r.group).slice(0, 4)).toEqual(['receipts', 'qc', 'qc', 'status'])
+  })
+  it('a file that was taken off: who and which one', () => {
+    const s = po0412()
+    s.items = []
+    s.history = [{ id: 'x', action: 'file-removed', before: { kind: 'PACKING', filename: 'wrong.pdf' }, at: '2026-12-13T10:00:00.000Z', by: { id: 'u', name: 'Sara' } }]
+    expect(historyRows(s, 'edits', NOW)).toMatchObject([{ title: 'Sara removed the file wrong.pdf', sub: 'Files · Packing list', kind: 'trash' }])
+  })
   it('cost edits and late flags in words', () => {
     const s = po0412()
     s.history = [
@@ -236,6 +290,8 @@ describe('who did it', () => {
     expect(actorWords('smoke_f7254710-f152-4c11-833b-b62d440655bc', 'other')).toBe('A Nexus user')
     expect(actorWords('Sara Conti')).toBe('Sara Conti')
     expect(actorWords(null)).toBe('Not recorded')
+    // The server sends the name beside the id: the name is what a person reads.
+    expect(actorWords('smoke_f7254710-f152-4c11-833b-b62d440655bc', 'other', 'Sara Conti')).toBe('Sara Conti')
   })
 })
 

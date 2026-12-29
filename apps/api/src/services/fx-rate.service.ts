@@ -25,6 +25,8 @@ import { logger } from '../utils/logger.js'
 
 const FRANKFURTER_BASE = 'https://api.frankfurter.app'
 const FETCH_TIMEOUT_MS = 8_000
+/** What the European Central Bank publishes a rate for. */
+const ECB_CURRENCIES = new Set(['AUD', 'BRL', 'CAD', 'CHF', 'CNY', 'CZK', 'DKK', 'GBP', 'HKD', 'HUF', 'IDR', 'ILS', 'INR', 'ISK', 'JPY', 'KRW', 'MXN', 'MYR', 'NOK', 'NZD', 'PHP', 'PLN', 'RON', 'SEK', 'SGD', 'THB', 'TRY', 'USD', 'ZAR'])
 
 // Master currency convention. Override via env if Xavia's primary
 // changes (unlikely — Italian seller, EUR-priced catalog).
@@ -128,11 +130,13 @@ export async function refreshFxRates(prisma: PrismaClient): Promise<{
     select: { currency: true },
     distinct: ['currency'],
   })
+  // The currencies we BUY in too (2026-12-25): the rate of a dollar supplier was only there when a dollar market was. Only ones the
+  // ECB knows: one unknown name would refuse the whole list.
+  const suppliers = await prisma.supplier.findMany({ where: { isActive: true, defaultCurrency: { not: null } }, select: { defaultCurrency: true }, distinct: ['defaultCurrency'] })
   const targetCurrencies = [
     ...new Set(
-      marketplaces
-        .map((m) => m.currency)
-        .filter((c) => c !== MASTER_CURRENCY),
+      [...marketplaces.map((m) => m.currency), ...suppliers.map((s) => (s.defaultCurrency ?? '').toUpperCase()).filter((c) => ECB_CURRENCIES.has(c))]
+        .filter((c) => c && c !== MASTER_CURRENCY),
     ),
   ]
   if (targetCurrencies.length === 0) {
@@ -198,6 +202,9 @@ export async function refreshFxRates(prisma: PrismaClient): Promise<{
     })
     pairsWritten++
   }
+
+  // Goods that came in without a rate get their right cost now (supply/goods-cost.ts).
+  if (pairsWritten) await (await import('./supply/goods-cost.js')).settleQuietly({}, { source: 'stored-rate' })
 
   const durationMs = Date.now() - startedAt
   logger.info('G.2 FX rate refresh complete', {

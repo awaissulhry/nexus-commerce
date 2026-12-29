@@ -64,6 +64,8 @@
  * negative) and 'term:<market>|<external ad group id>|<term key>' (a shopper's search term; the key is the normalised
  * search text, percent-encoding allowed).
  */
+import type { QueuedWrite } from '../person-window.js'
+import type { StopWindow } from '../stop-window.js'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import prisma from '../../../db.js'
@@ -114,11 +116,15 @@ export const APPLY_BODY = PREVIEW_BODY.extend({
   code: z.string().trim().max(16).optional(),
 })
 export const DECIDE_BODY = z.object({
+  /** 'person': the yes to a rule's card waits 20 seconds, so it can be stopped (a request has its own 20 seconds). */
+  stopWindow: z.string().max(16).optional(),
   decisions: z.array(z.object({
     approvalId: z.string().trim().min(1).max(64),
     decide: z.enum(['approve', 'reject']),
     reason: z.string().trim().max(500).optional(),
     code: z.string().trim().max(16).optional(),
+    /** What the page showed of a rule's card. */
+    shown: z.object({ stamp: z.string().max(60) }).optional(),
   })).min(1).max(50),
 })
 
@@ -742,29 +748,30 @@ export async function isWasteRequest(approvalId: string): Promise<boolean> {
  * approve = applySuggestion (the halt, the rule still standing behind it, the handler and the write gate; the rule's
  * pause_target keeps the keyword paused), reject = dismissSuggestion. A refused apply stays waiting, with the reason.
  */
-async function decideCard(d: z.infer<typeof DECIDE_BODY>['decisions'][number], person: UserPrincipal): Promise<DecideResult> {
+async function decideCard(d: z.infer<typeof DECIDE_BODY>['decisions'][number], person: UserPrincipal, asked: { stopWindow?: StopWindow }): Promise<DecideResult> {
   const id = d.approvalId.slice(SUGGESTION_PREFIX.length)
   if (!id || !(await isWasteCard(id))) return { approvalId: d.approvalId, decide: d.decide, ok: false, httpStatus: 404, error: 'No card of the Negative Targeting page waits with this id.' }
   const { applySuggestion, dismissSuggestion } = await import('../ads-suggestion-decide.service.js')
   const by = `user:${person.userId}`
-  const r = d.decide === 'approve' ? await applySuggestion(id, {}, by) : await dismissSuggestion(id, by)
+  const r = d.decide === 'approve' ? await applySuggestion(id, { shown: d.shown }, by, asked) : await dismissSuggestion(id, by)
   const status = (await prisma.adsRuleSuggestion.findUnique({ where: { id }, select: { status: true } }))?.status ?? 'gone'
   return {
     approvalId: d.approvalId, decide: d.decide, ok: r.ok, status,
+    ...(r.queued ? { queued: r.queued, stopUntil: r.stopUntil ?? null } : {}),
     ...(r.error ? { error: r.error } : {}),
     ...(!r.ok ? { httpStatus: r.httpStatus ?? (r.refused ? 400 : 409) } : {}),
   }
 }
 
-export interface DecideResult { approvalId: string; decide: 'approve' | 'reject'; ok: boolean; status?: string; executeAfter?: string; code?: string; error?: string; httpStatus?: number }
+export interface DecideResult { approvalId: string; decide: 'approve' | 'reject'; ok: boolean; status?: string; executeAfter?: string; code?: string; error?: string; httpStatus?: number; /** A card's writes that can be stopped, and until when (person-window.ts). */ queued?: QueuedWrite[]; stopUntil?: string | null }
 
 /** Approve or reject waiting requests, each through the Approvals page's own path (decideFleetApproval). */
-export async function decideWaiting(decisions: z.infer<typeof DECIDE_BODY>['decisions'], person: UserPrincipal): Promise<DecideResult[]> {
+export async function decideWaiting(decisions: z.infer<typeof DECIDE_BODY>['decisions'], person: UserPrincipal, asked: { stopWindow?: StopWindow } = {}): Promise<DecideResult[]> {
   const out: DecideResult[] = []
   for (const d of decisions) {
     // A rule's Ask-me card: the Suggestions page's own apply (approve) or dismiss (reject), as this person.
     if (d.approvalId.startsWith(SUGGESTION_PREFIX)) {
-      out.push(await decideCard(d, person))
+      out.push(await decideCard(d, person, asked))
       continue
     }
     if (!(await isWasteRequest(d.approvalId))) {

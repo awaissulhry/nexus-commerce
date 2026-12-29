@@ -140,16 +140,14 @@ const IDENTIFIER_FIELDS: FieldDefinition[] = [
 ]
 
 // ── Physical attributes ───────────────────────────────────────────────
-// D.3j: weight + dimension fields are now editable. Smart parsing on
-// the client lets users type "5kg" or "60cm" and the unit suffix is
-// extracted and routed to the corresponding *Unit column. The unit
-// fields themselves stay editable (select) for explicit changes.
+// D.3j: weight + dimension fields are editable, and so are their unit fields (select). The sheet's number editor takes a
+// number only: the help said that "23.6in" sets the unit, but the sheet stored 23.6 and kept "cm" (2026-12-24).
 const PHYSICAL_FIELDS: FieldDefinition[] = [
-  { id: 'weightValue', label: 'Weight', type: 'number', category: 'physical', editable: true, width: 100, helpText: 'Type "5kg" or "5.5 lb" — the unit is auto-detected' },
+  { id: 'weightValue', label: 'Weight', type: 'number', category: 'physical', editable: true, width: 100, helpText: 'The number only. Its unit is in the column “Weight unit”.' },
   { id: 'weightUnit', label: 'Weight unit', type: 'select', options: ['kg', 'g', 'lb', 'oz'], category: 'physical', editable: true, width: 110 },
-  { id: 'dimLength', label: 'Length', type: 'number', category: 'physical', editable: true, width: 100, helpText: 'Type "60cm" or "23.6in" — the unit is auto-detected' },
-  { id: 'dimWidth', label: 'Width', type: 'number', category: 'physical', editable: true, width: 100, helpText: 'Type "60cm" or "23.6in" — the unit is auto-detected' },
-  { id: 'dimHeight', label: 'Height', type: 'number', category: 'physical', editable: true, width: 100, helpText: 'Type "60cm" or "23.6in" — the unit is auto-detected' },
+  { id: 'dimLength', label: 'Length', type: 'number', category: 'physical', editable: true, width: 100, helpText: 'The number only. Its unit is in the column “Dimension unit”.' },
+  { id: 'dimWidth', label: 'Width', type: 'number', category: 'physical', editable: true, width: 100, helpText: 'The number only. Its unit is in the column “Dimension unit”.' },
+  { id: 'dimHeight', label: 'Height', type: 'number', category: 'physical', editable: true, width: 100, helpText: 'The number only. Its unit is in the column “Dimension unit”.' },
   { id: 'dimUnit', label: 'Dimension unit', type: 'select', options: ['cm', 'mm', 'in'], category: 'physical', editable: true, width: 120 },
 ]
 

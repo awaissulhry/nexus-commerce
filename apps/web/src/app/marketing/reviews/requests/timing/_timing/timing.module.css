@@ -102,6 +102,19 @@
   .typeRow > :nth-child(5) {
     grid-column: 2 / span 2;
   }
+
+  /* "Everything else" has no order buttons: it starts at the left edge, not behind an empty column. */
+  .typeRow.pinned {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .typeRow.pinned > * {
+    grid-column: 1;
+  }
+
+  .typeRow.pinned > .order {
+    display: none;
+  }
 }
 
 /* ── Send hour by weekday ───────────────────────────────── */

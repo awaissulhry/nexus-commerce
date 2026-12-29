@@ -13,6 +13,7 @@
  * items so every number on screen comes from one sum (`runningBalances`). Without cash on hand there is no balance:
  * the bars and the money out still show (R11b "Type your cash on hand").
  */
+import { isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { csvLines, dayWords, euros, plural, weekWords } from './planWords'
 
 export const HORIZONS = [4, 8, 13, 26] as const
@@ -51,6 +52,21 @@ export interface CashProjection {
   speculativeRecCount: number
   overdueCents: number
   buckets: CashBucket[]
+  /** The what-if that stands beside it; null: the one asked for is not there any more. */
+  scenario?: CashIf | null
+  /** It is there, but it cannot be counted: the server's reason. */
+  scenarioWhy?: string | null
+}
+/** "If …": the same weeks with one what-if in them (apps/api cash-flow-read.service.ts). It is counted each time and kept nowhere. */
+export interface CashIf {
+  id: string
+  name: string
+  kind: string
+  ordersChanged: number
+  openOrdersLater: number
+  salesChanged: boolean
+  costNotKnown: number
+  buckets: CashBucket[]
 }
 
 export const parseHorizon = (raw: string | null | undefined): Horizon => {
@@ -62,6 +78,9 @@ export const parseHorizon = (raw: string | null | undefined): Horizon => {
 export function isProjection(x: unknown): x is CashProjection {
   return !!x && typeof x === 'object' && Array.isArray((x as CashProjection).buckets)
 }
+
+/** The server kept the sums back: this whole tab is what we pay and what is left. */
+export const cashHidden = (p: CashProjection | null): boolean => !!p?.buckets.length && isHidden((p.buckets[0] as { netCents?: number }).netCents)
 
 /** Running balance after each week: cash on hand + Σ(in − out). Null cash → null for every week (no balance line). */
 export function runningBalances(cashOnHandCents: number | null, nets: readonly number[]): Array<number | null> {
@@ -318,15 +337,64 @@ export function cashConflict(startedFrom: number | null, readNow: number | null,
   return `Someone changed this first: cash on hand was ${theirs}. ${yours} stays in the field until you save again.`
 }
 
-/** The week table as CSV (what is shown). */
-export function weeksCsv(rows: readonly WeekRow[]): string {
+/** The week table as CSV (what is shown); with a what-if beside it, its numbers stand after today's. */
+export function weeksCsv(rows: readonly WeekRow[], whatIf?: { name: string; byWeek: ReadonlyMap<string, WeekRow> } | null): string {
+  const heads = ['Open POs (EUR)', 'Planned orders (EUR)', 'Work orders (EUR)', 'Money in (EUR)', 'Balance at week end (EUR)', 'State']
+  const cells = (r: WeekRow | undefined) => (r ? [
+    Math.round(r.openPoCents / 100), Math.round(r.plannedCents / 100), Math.round(r.workOrderCents / 100), Math.round(r.inCents / 100),
+    r.balanceCents == null ? '' : Math.round(r.balanceCents / 100), r.state ? STATE_WORDS[r.state] : '',
+  ] : heads.map(() => ''))
   return csvLines([
-    ['Week of', 'Open POs (EUR)', 'Planned orders (EUR)', 'Work orders (EUR)', 'Money in (EUR)', 'Balance at week end (EUR)', 'State'],
-    ...rows.map(r => [
-      r.weekStart, Math.round(r.openPoCents / 100), Math.round(r.plannedCents / 100), Math.round(r.workOrderCents / 100), Math.round(r.inCents / 100),
-      r.balanceCents == null ? '' : Math.round(r.balanceCents / 100), r.state ? STATE_WORDS[r.state] : '',
-    ]),
+    ['Week of', ...heads, ...(whatIf ? heads.map(h => `If ${whatIf.name}: ${h}`) : [])],
+    ...rows.map(r => [r.weekStart, ...cells(r), ...(whatIf ? cells(whatIf.byWeek.get(r.id)) : [])]),
   ])
+}
+
+// ── "If …": a what-if beside today's plan ───────────────────────────────────────────────────────────────────────────
+
+/** The weeks of the what-if, by the same sums; null: none is on. */
+export const ifRows = (p: CashProjection): WeekRow[] | null => (p.scenario ? weekRows({ ...p, buckets: p.scenario.buckets }) : null)
+
+/** "€3,200 → €4,100"; the same on both sides, or no what-if: once. */
+export const pair = (today: number | null, whatIf: number | null | undefined, words: (n: number) => string = euros): string => {
+  const say = (n: number | null) => (n === null ? '—' : words(n))
+  return whatIf === undefined || whatIf === today ? say(today) : `${say(today)} → ${say(whatIf)}`
+}
+/** No amount is a dash. */
+export const orDash = (n: number): string => (n ? euros(n) : '—')
+/** The same with a what-if beside it: a dash only when nothing stands on both sides ("€0 → €14,600"). */
+export const pairOrDash = (today: number, whatIf: number | undefined): string => (!today && !whatIf ? '—' : pair(today, whatIf))
+
+/** What the what-if does to these weeks, in two sentences at most; `short` (a phone): only the two amounts that matter. */
+export function ifWords(i: CashIf, rows: readonly WeekRow[], other: readonly WeekRow[], cash: number | null, short = false): string {
+  const what = [
+    ...(i.ordersChanged ? [`${plural(i.ordersChanged, 'planned order changes', 'planned orders change')}`] : []), ...(i.openOrdersLater ? [`${plural(i.openOrdersLater, 'open order comes and is paid later', 'open orders come and are paid later')}`] : []),
+    ...(i.salesChanged ? ['the sales bring in another amount'] : []),
+  ]
+  const missing = i.costNotKnown ? ` The cost of ${plural(i.costNotKnown, 'SKU', 'SKUs')} is not known: ${i.costNotKnown === 1 ? 'its payment is' : 'their payments are'} missing.` : ''
+  if (!what.length) return `It changes nothing that you pay or get in these weeks.${missing}`
+  const sum = (list: readonly WeekRow[]) => list.reduce((n, r) => n + r.outCents, 0), a = lowestPoint(rows, cash), b = lowestPoint(other, cash)
+  const lowest = a && b ? `. Lowest balance: ${pair(a.balanceCents, b.balanceCents)} (${weeksWords(b.weeks)})` : ''
+  const words = what.join(', ')
+  if (short) return `Money out: ${pair(sum(rows), sum(other))}${lowest}.${missing}`
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}. Money out: ${pair(sum(rows), sum(other))}${lowest}.${missing}`
+}
+
+export type IfView = 'out' | 'balance'
+/** The two bars (money out) or the two lines (balance at the end) of each week, in whole euros. */
+export const ifPoints = (rows: readonly WeekRow[], other: readonly WeekRow[], view: IfView): Array<{ week: string; today: number; whatIf: number }> =>
+  rows.map((r, i) => {
+    const of = (x: WeekRow | undefined) => Math.round(((view === 'out' ? x?.outCents : x?.balanceCents) ?? 0) / 100)
+    return { week: dayWords(r.weekStart), today: of(r), whatIf: of(other[i]) }
+  })
+
+export interface PaymentPair { id: string; payment: Payment; todayCents: number | null; ifCents: number | null }
+/** The payments of a week, today's plan and the what-if side by side; one that is on one side only has a dash on the other. */
+export function paymentPairs(today: WeekRow, whatIf: WeekRow | undefined): PaymentPair[] {
+  const key = (p: Payment) => `${p.refId ?? p.what}:${p.kind === 'WO_DUE' ? 'REC_DUE' : p.kind}`
+  const other = new Map((whatIf ? payments(whatIf) : []).map(p => [key(p), p]))
+  const mine = payments(today).map((p): PaymentPair => { const twin = other.get(key(p)); other.delete(key(p)); return { id: key(p), payment: p, todayCents: p.cents, ifCents: twin?.cents ?? null } })
+  return [...mine, ...[...other].map(([id, p]): PaymentPair => ({ id, payment: p, todayCents: null, ifCents: p.cents }))]
 }
 
 export { weekWords }

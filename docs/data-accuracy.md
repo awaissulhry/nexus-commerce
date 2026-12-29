@@ -10,6 +10,11 @@ If a number on any surface looks wrong, this doc tells you:
 3. Which cron / push / fallback should have caught the drift.
 4. Where to look in code + how to force a reconciliation.
 
+> **Since 24 December 2026 every page reads ONE sum for sales and ONE for profit: `apps/api/src/services/numbers/`**
+> (`definition.ts` which orders count, `refunds.ts`, `numbers.ts` profit, `vat.ts` the VAT rate). Without VAT, no cancelled
+> orders, every currency in euro at the stored rate of the order's day. Where sections 2, 4 and 5 below say something else
+> about a page, the code there counts. Section 1 (how the three stores are compared) and section 3 stay as they are.
+
 ## 1. The 3-store reconciliation model
 
 Every Amazon sale flows through three stores. All three should agree
@@ -94,10 +99,16 @@ that needs to know "what is this order worth?" uses this helper.
 | Tier | Source                                  | Trigger condition                          | Annotation |
 |------|-----------------------------------------|--------------------------------------------|------------|
 | 1    | `Order.totalPrice`                      | > 0                                        | Confirmed  |
-| 2    | `SUM(OrderItem.price × quantity)`       | Tier 1 is 0/null AND all items have price>0 | Confirmed  |
+| 2    | the value of its lines (see below)      | Tier 1 is 0/null AND all items have price>0 | Confirmed  |
 | 3    | `ChannelListing.price × quantity`       | Tier 1+2 fail, listing exists for productId | `*` estimate |
 | 3b   | `Product.basePrice × quantity`          | Tier 3 listing missing                     | `*` weak estimate |
 | 4    | `0` + `awaitingPrice: true`             | No path produced a positive amount         | "awaiting price" badge |
+
+**What a line is worth.** `OrderItem.price` does not mean the same on every channel: eBay sends the price of the whole
+line, the others the price of one piece. Never write `price * quantity`: `packages/shared/order-lines.ts` says what a
+line is worth, what one piece cost and what the buyer paid after a discount and with the shipping;
+`apps/api/src/services/orders/line-money.ts` brings it the stored rows and says the same in SQL. A test fails on a new
+multiplication. An invoice and a credit note keep their sums with their number (`services/fiscal-paper.ts`).
 
 Tier 4 happens when Amazon withholds `OrderTotal` for a PENDING order
 AND `getOrderItems` hasn't returned prices yet. The `amazon-order-items-retry`

@@ -39,6 +39,10 @@
   border-bottom: 1px solid var(--nds-border-subtle);
   background: var(--nds-surface);
 }
+/* On a phone a tab is 44 px high: in a strip of 40 px its line lay 4 px deep on the fields under it. */
+@media (max-width: 760px) {
+  .tabsRow { height: auto; min-height: var(--nds-toolbar-h); }
+}
 
 /* The one scroll container. Every pane scrolls here, so switching tabs cannot leave a second
    scrollbar behind, and `overscroll-behavior` stops a pane's end from scrolling the sheet. */
@@ -133,6 +137,12 @@
   outline: none;
   box-shadow: var(--nds-focus-ring);
 }
+/* The arrow beside the name, not above it (an icon is a block of its own here). */
+.groupName {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 .groupCount {
   font-weight: 400;
   color: var(--nds-text-muted);
@@ -153,7 +163,9 @@
    grid, and moving the caret in here would end that. */
 .fieldFocused {
   border-radius: var(--nds-radius-md);
-  box-shadow: 0 0 0 2px var(--nds-primary);
+  /* Clear of the label and the box: at 0 the ring cut through the first letter. */
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 6px;
 }
 .fieldHead {
   display: flex;
@@ -161,6 +173,15 @@
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 4px;
+}
+/* An own value has no chip: its two small buttons stand on the label's line, not on an empty line of their own. */
+.fieldHeadBare {
+  justify-content: flex-end;
+  margin-bottom: -20px;
+}
+.fieldHeadBare .fieldActions {
+  position: relative;
+  z-index: 1;
 }
 .fieldActions {
   display: inline-flex;
@@ -583,6 +604,13 @@
 .confirmAck {
   margin-right: auto;
 }
+.confirmAnswers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
 
 /* ═══ HtmlField ═════════════════════════════════════════════════════ */
 
@@ -674,6 +702,12 @@
   object-fit: contain;
   display: block;
 }
+.galFailed {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--nds-text-muted);
+}
 .galMain {
   border-color: var(--nds-primary);
   box-shadow: 0 0 0 1px var(--nds-primary);
@@ -737,6 +771,7 @@
 .rpBtn {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 2px;
   width: 100%;
   padding: 7px 10px;

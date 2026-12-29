@@ -1,12 +1,15 @@
 'use client'
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useState } from 'react'
 import { Button } from '@/design-system/primitives'
-import { Modal } from '@/design-system/components'
+import { Banner, Modal } from '@/design-system/components'
+import { when } from '@/design-system/grid/renderers/format'
 import { getBackendUrl } from '@/lib/backend-url'
 import { useCommandKey } from '@/lib/command-key'
 import { downloadFieldLists } from './missingFields'
 import { channelLabel } from '../../scopes'
+import styles from '../windowBody.module.css'
 import Link from '@/lib/workspaces/Link'
 import { chooseCategoryLink, missingRuleSentence } from './rulesStatus'
 
@@ -42,7 +45,7 @@ export function SchemaStatus({ channel, market, accountId, categories, categoryS
       const params = new URLSearchParams({ channel, marketplace: market, productType, force: '1', lite: '1' })
       if (accountId) params.set('accountId', accountId)
       const response = await fetch(`${getBackendUrl()}/api/categories/schema?${params}`, { credentials: 'include' })
-      if (!response.ok) { const body = await response.json(); throw new Error(`${productType}: ${body.error ?? 'Requirements could not be refreshed'}`) }
+      if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error(`${productType}: ${body.error ?? 'Requirements could not be refreshed'}`) }
     }))
     const errors = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
     if (errors.length) setError(errors.map(r => String(r.reason.message ?? r.reason)).join('; '))
@@ -63,20 +66,21 @@ export function SchemaStatus({ channel, market, accountId, categories, categoryS
   return <>
     <Modal open={open} onClose={() => { if (!busy) onClose() }} title={`${channelLabel(channel)} · ${market} requirements`} size="md" footer={<>
       <Button variant="secondary" disabled={busy} onClick={() => onClose()}>Close</Button>
-      {canDownload && <Button variant="primary" disabled={busy} onClick={() => void download()}>{busy ? 'Downloading…' : 'Download rules'}</Button>}
-      {!store && !canDownload && <Button variant="primary" disabled={busy || !categories.length} onClick={() => void refresh()}>{busy ? 'Refreshing…' : 'Refresh requirements'}</Button>}
+      {canDownload && <Button variant="primary" disabled={busy} onClick={() => void download()}><SteadyWords now={busy ? 'Downloading…' : 'Download rules'} all={['Downloading…', 'Download rules']} /></Button>}
+      {!store && !canDownload && <Button variant="primary" disabled={busy || !categories.length} onClick={() => void refresh()}><SteadyWords now={busy ? 'Refreshing…' : 'Refresh requirements'} all={['Refreshing…', 'Refresh requirements']} /></Button>}
     </>}>
+      <div className={styles.body}>
       {store ? <>
         <p>The information sheet checks the product fields shown for this {channel === 'SHOPIFY' ? 'store' : 'shop'}. Changes save to Nexus for the selected account.</p>
         <p>{channel === 'SHOPIFY' ? 'Review category requirements and any store-specific metafields before publishing.' : 'Review category-specific attributes, shipping and shop policies before publishing.'} Saving product information does not confirm that the channel has accepted or published it.</p>
       </> : <>
-        <p>Requirements depend on the listing category and marketplace. Refresh them after changing categories and before publishing.</p>
+        <p>Which fields are needed depends on the category and the market. Refresh them after you change the category.</p>
         {channel === 'ETSY' && <p>Etsy category attributes use the same sheet and mapping controls as other channels. Saving changes here updates Nexus; it does not send or publish an Etsy listing.</p>}
         {!categories.length && <p>Select a listing category to load its requirements.</p>}
       </>}
       {missing.length > 0 && <p role="status">{missing.map(key => missingRuleSentence(channel, market, key)).join(' ')}</p>}
       {chooseLink && <Button asChild size="sm" variant="link"><Link href={chooseLink.href} onClick={() => onClose()}>{chooseLink.label}</Link></Button>}
-      {!store && <ul>{categories.map(category => <li key={category}>{category} · {ages.find(age => age.productType.replace(/^(EBAY|ETSY):/, '') === category)?.fetchedAt.slice(0, 10) ?? 'Not loaded'}{categorySources[category] ? ` — ${categorySources[category]}` : ''}</li>)}</ul>}
+      {!store && <ul>{categories.map(category => <li key={category}>{category} · {ages.find(age => age.productType.replace(/^(EBAY|ETSY):/, '') === category)?.fetchedAt.replace(/^.+$/, at => `read ${when(at)}`) ?? 'Not loaded yet'}{categorySources[category] ? ` · category: ${categorySources[category].replace(/^F/, 'f')}` : ''}</li>)}</ul>}
       {typeConflicts.length > 0 && <p role="status">{`This product's Amazon listings in other markets do not agree on the product type (${typeConflicts.join(', ')}), so the category mapping or the product's own type is used here.`}</p>}
       {differences.filter(d => d.onlyHere.length || d.missingHere.length).map(d => (
         <p key={d.category}>
@@ -86,7 +90,8 @@ export function SchemaStatus({ channel, market, accountId, categories, categoryS
           {'. This is Amazon’s own rule for this market.'}
         </p>
       ))}
-      {error && <p role="alert">{error}</p>}
+      {error && <Banner tone="danger" title="Not done">{error}</Banner>}
+      </div>
     </Modal>
   </>
 }

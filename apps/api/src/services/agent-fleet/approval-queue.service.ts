@@ -62,6 +62,7 @@ import {
 } from '../agents/tools/approval.tools.js'
 import { masterCurrency } from '../fx-rate.service.js'
 import { cannotApproveFor, planApprovalRefusal, reversibilityOf, UNDO_WINDOW_MS } from './approval-inbox.service.js'
+import { askedOrders } from '../agents/person-locks.js'
 import { stepUpOf } from '../agents/step-up-approval.js'
 import { maskSecretArgs } from '../agents/secret-args.js'
 import { bulkApproveRefusal } from './bulk-approve-policy.js'
@@ -639,6 +640,8 @@ function noteOf(ap: ApprovalRow, state: QueueState, decider: QueueDecider | null
     }
     case 'done':
       if (plan && reason) return capitalised(reason)
+      // It ran, and not all of it: what did not is what a person has to know.
+      if (reason.startsWith('partly run — ')) return reason.slice('partly run — '.length)
       return decider?.kind === 'rule' ? 'Ran by your rule' : decider ? `Ran · approved by ${decider.label}` : 'Ran'
     case 'rejected': {
       const words = (ap.operatorNote ?? '').trim() || reason
@@ -719,6 +722,7 @@ async function buildRows(
     // Decision 1 = A: one kind at a time, never a kind that cannot be undone, never a plan.
     let bulkBlockedWhy: string | null = isPlan ? 'A plan is approved on its own' : bulkApproveRefusal(ap.toolName)
     if (!bulkBlockedWhy && stepUp) bulkBlockedWhy = 'A raise is approved on its own, with your authenticator code'
+    if (!bulkBlockedWhy && askedOrders(ap.preview).length) bulkBlockedWhy = 'It names an order that a person must look at first, so it is approved on its own'
     if (!bulkBlockedWhy && !PENDING_STATES.has(state)) bulkBlockedWhy = 'Only a request that waits for a decision can be approved'
     if (!bulkBlockedWhy && !canApprove) bulkBlockedWhy = cannotApproveWhy ?? 'You may not approve it'
 

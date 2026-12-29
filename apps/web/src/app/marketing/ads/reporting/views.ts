@@ -10,9 +10,8 @@
  *
  * So a tab owns a PREFIX, every key it stores begins with it, and a view is whatever is under
  * that prefix at the moment you save. A panel added tomorrow is carried with no change here.
- * The one obligation this puts on the page is that the prefixes stay disjoint and every
- * `storageKey` on a tab starts with its own — `assertPrefixed` below is that obligation, checked
- * in development rather than trusted.
+ * The one obligation this puts on the page is that the prefixes stay disjoint and everything a
+ * tab stores starts with its own (`views.vitest.test.ts`).
  *
  * ── Applying REPLACES, never merges ──────────────────────────────────────────
  *
@@ -20,18 +19,14 @@
  * leave a panel you hid after saving still hidden, which makes a view mean "some of what I was
  * looking at" — and no operator can tell which parts.
  *
- * ── The two tabs that are deliberately absent ────────────────────────────────
+ * ── What stands in the address ────────────────────────────────────────────────
  *
- * The LIBRARY: a saved library view is a saved report, which this page has had since RPT.5, with
- * versioning this does not attempt. Two mechanisms for one gesture is the inconsistency, not the
- * gap.
- *
- * The EXPLORER: it renders one grid with `customizable={false}` and stores nothing at all, so a
- * view of it would hold the tab and the market and imply it held more. The address bar already
- * carries both. If that grid ever gains a Customize dialog, giving it an `rpx-explorer-` key and
- * adding the prefix below is the whole change.
+ * The days, the places, the comparison and what a part shows live in the address, not in storage. A view keeps them as one
+ * entry of its own, `rpx-<tab>-address` (`addressKey`): so a view is everything a person sees, and needs no second shape.
+ * The list of reports is not here: a report is saved as a report, with its versions.
  */
 import { emitPrefsChanged } from '@/design-system/patterns/prefs-bus'
+import { sameWhere, WHERE_PARAMS, WHERE_START, whereFromAddress, withWhere } from '../_where/whereModel'
 
 /** Tab id → the prefix every one of its stored keys begins with. Must stay mutually disjoint. */
 export const TAB_PREFIX: Record<string, string> = {
@@ -39,31 +34,8 @@ export const TAB_PREFIX: Record<string, string> = {
   'market-share': 'rpx-share-',
   business: 'rpx-business-',
   hourly: 'rpx-hourly-',
-}
-
-export function saveableTab(tab: string): boolean {
-  return Object.prototype.hasOwnProperty.call(TAB_PREFIX, tab)
-}
-
-/**
- * Any `rpx-` key in storage that belongs to no tab.
- *
- * This is the obligation above, checked generically rather than by a registry that would have to
- * be maintained: a panel whose `storageKey` does not start with its tab's prefix shows up here
- * the first time it writes anything, and the alternative — noticing that a restored view is
- * quietly missing a panel — is a failure nobody reports because nothing looks broken.
- */
-export function orphanKeys(): string[] {
-  const prefixes = Object.values(TAB_PREFIX)
-  const out: string[] = []
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i)
-      if (!k || !k.startsWith('rpx-')) continue
-      if (!prefixes.some((p) => k.startsWith(p))) out.push(k)
-    }
-  } catch { /* unreadable — nothing to report */ }
-  return out
+  hours: 'rpx-hours-',
+  explorer: 'rpx-explorer-',
 }
 
 /** Everything this tab has stored, right now, exactly as the browser holds it. */
@@ -123,4 +95,33 @@ export function keysDiffer(a: Record<string, string>, b: Record<string, string>)
   const kb = Object.keys(b)
   if (ka.length !== kb.length) return true
   return ka.some((k) => a[k] !== b[k])
+}
+
+/** The entry of a view that holds the address of the page: its days, its places and what the part shows. */
+export const addressKey = (tab: string): string => `${TAB_PREFIX[tab] ?? 'rpx-'}address`
+const NOT_KEPT = ['tab', 'view', 'open', 'win']
+/** The address as a view keeps it. */
+export function keptAddress(p: URLSearchParams): string {
+  const out = new URLSearchParams(p)
+  for (const k of NOT_KEPT) out.delete(k)
+  // The places the page starts with may stand in the address or not: that is the same view.
+  const where = whereFromAddress(out)
+  if (where && sameWhere(where, WHERE_START)) for (const k of WHERE_PARAMS) out.delete(k)
+  out.sort()
+  return out.toString()
+}
+/** What a part is now: what it keeps in the browser, and its address. */
+export const viewNow = (tab: string, p: URLSearchParams): Record<string, string> => ({ ...captureKeys(tab), [addressKey(tab)]: keptAddress(p) })
+/** What of a view goes back into the browser: all but its address. */
+export const storedKeys = (keys: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(keys).filter(([k]) => !k.endsWith('-address')))
+/** A view of the page before this one: it keeps no address, so nobody can say if it changed. */
+export const isOldView = (v: { payload: { tab: string; keys: Record<string, string> } }): boolean => v.payload.keys[addressKey(v.payload.tab)] === undefined
+/** Where a view opens: its own address, and for one saved before there was any its one market. */
+export function viewAddress(v: { id: string; payload: { tab: string; market: string; keys: Record<string, string> } }, tab: string): string {
+  const out = new URLSearchParams(v.payload.keys[addressKey(v.payload.tab)] ?? (v.payload.market !== 'all' ? `chs=amazon&mks=${v.payload.market}` : ''))
+  // Said, also when it is only the start: else the places of now would stay.
+  if (!whereFromAddress(out)) for (const [k, x] of new URLSearchParams(withWhere('', WHERE_START))) out.set(k, x)
+  if (tab !== 'business') out.set('tab', tab)
+  out.set('view', v.id)
+  return out.toString()
 }

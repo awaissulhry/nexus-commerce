@@ -43,7 +43,7 @@ vi.mock('../advertising/ads-cache.js', () => ({
   putCached: () => undefined,
   flushAdsCache: async () => undefined,
 }))
-vi.mock('../product-read-cache.service.js', () => ({ productReadCacheService: { refresh: vi.fn(async () => undefined), refreshMany: vi.fn(async () => undefined), refreshInTransaction: vi.fn(async () => undefined) } }))
+vi.mock('../product-read-cache.service.js', async (importOriginal) => ({ ...(await importOriginal<object>()), productReadCacheService: { refresh: vi.fn(async () => undefined), refreshMany: vi.fn(async () => undefined), refreshInTransaction: vi.fn(async () => undefined) } }))
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
 const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
@@ -77,6 +77,7 @@ beforeAll(async () => {
   app.addHook('onRequest', (_request, _reply, done) => { withWorkspace(business, done) })
   await app.register((await import('../../routes/stock.routes.js')).default, { prefix: '/api' })
   await app.register((await import('../../routes/stock-nav.routes.js')).default, { prefix: '/api' })
+  await app.register((await import('../../routes/control-tower.routes.js')).default, { prefix: '/api' })
   await app.ready()
 }, 180_000)
 
@@ -117,13 +118,24 @@ describe('SK-2b — the menu badges in one read', () => {
       await db().stockReservation.create({ data: { stockLevelId: level.id, quantity: 1, reason: 'MANUAL_HOLD', expiresAt: new Date(Date.now() + 3600e3), releasedAt: new Date() } as never })
       await db().stockTransfer.create({ data: { number: `TEST-TR-${randomUUID().slice(0, 6)}`, sourceLocationId: loc.main, destinationLocationId: loc.second, status: 'IN_TRANSIT' } as never })
       await db().stockTransfer.create({ data: { number: `TEST-TR-${randomUUID().slice(0, 6)}`, sourceLocationId: loc.main, destinationLocationId: loc.second, status: 'RECEIVED' } as never })
-      await db().outboundSyncQueue.create({ data: { productId: p, syncType: 'QUANTITY_UPDATE', syncStatus: 'FAILED', payload: { quantity: 4 } } as never })
-      await db().outboundSyncQueue.create({ data: { productId: p, syncType: 'PRICE_UPDATE', syncStatus: 'FAILED', payload: { price: 1 } } as never })
+      const listing = (over: object) => db().channelListing.create({ data: { productId: p, channel: 'EBAY', channelMarket: 'EBAY_IT', marketplace: 'IT', region: 'IT', price: 10, quantity: 4, isPublished: true, ...over } as never })
+      // The channel says "error", and both pushes failed: one SKU that needs a person, not two.
+      const failed = await listing({ listingStatus: 'ERROR' })
+      await db().outboundSyncQueue.create({ data: { productId: p, channelListingId: failed.id, targetChannel: 'EBAY', syncType: 'QUANTITY_UPDATE', syncStatus: 'FAILED', payload: { quantity: 4 } } as never })
+      await db().outboundSyncQueue.create({ data: { productId: p, channelListingId: failed.id, targetChannel: 'EBAY', syncType: 'PRICE_UPDATE', syncStatus: 'FAILED', isDead: true, payload: { price: 1 } } as never })
+      // An ended listing sells nothing: its old failed push needs nobody.
+      const ended = await db().channelListing.create({ data: { productId: out, channel: 'EBAY', channelMarket: 'EBAY_DE', marketplace: 'DE', region: 'DE', price: 10, quantity: 0, listingStatus: 'ENDED' } as never })
+      await db().outboundSyncQueue.create({ data: { productId: out, channelListingId: ended.id, targetChannel: 'EBAY', syncType: 'QUANTITY_UPDATE', syncStatus: 'FAILED', payload: { quantity: 0 } } as never })
     })
     const after = (await get('/api/stock/nav-counts')).body
     expect(after.reserved).toBe(before.reserved + 1)
     expect(after.transfersInTransit).toBe(before.transfersInTransit + 1)
     expect(after.pushFailures).toBe(before.pushFailures + 1)
+    // The list behind the badge names exactly those SKUs.
+    const list = (await get('/api/inventory-sync/control-tower?pageSize=200')).body
+    expect((list.summary.DEAD ?? 0) + (list.summary.FAILED ?? 0)).toBe(after.pushFailures)
+    expect(list.rows.find((r: Json) => r.productId === p)).toMatchObject({ worstStatus: 'DEAD', channels: [{ channel: 'EBAY', marketplace: 'IT', status: 'DEAD' }] })
+    expect(list.rows.some((r: Json) => r.productId === out)).toBe(false)
     expect(after.skusOut).toBe(before.skusOut + 1)
     expect(after.countsDue).toBe(before.countsDue + 2) // two never-counted products at our warehouse
     expect(after.recallsOpen).toBe(before.recallsOpen)

@@ -13,6 +13,7 @@
 // is comfortable to assert and wrong to assume.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+vi.mock('../db.js', async () => ({ default: (await import('../test-support/business.js')).openPageRows() }))
 import { randomUUID } from 'node:crypto'
 import type { EventEnvelope } from '@nexus/events'
 import { InMemoryBroker } from '../lib/events/broker.js'
@@ -21,6 +22,9 @@ import {
   publishListingEvent, subscribeListingEvents, getListenerCount,
   startListingEventIntake, stopListingEventIntake,
 } from './listing-events.service.js'
+import { eventsHandedOver, TEST_PERSON, testsInBusiness } from '../test-support/business.js'
+
+testsInBusiness(TEST_PERSON) // an open page
 
 const envelope = (type: string, payload: Record<string, unknown>): EventEnvelope => ({
   id: randomUUID(), type, version: 1, occurredAt: new Date().toISOString(),
@@ -52,6 +56,7 @@ describe('inventory.stock_changed reaches the listing SSE bus', () => {
     const off = subscribeListingEvents((e) => seen.push(e))
 
     await broker.publish([envelope('inventory.stock_changed', stockPayload)])
+    await eventsHandedOver()
 
     expect(seen).toHaveLength(1)
     expect(seen[0].type).toBe('inventory.stock_changed')
@@ -63,6 +68,7 @@ describe('inventory.stock_changed reaches the listing SSE bus', () => {
     const seen: any[] = []
     const off = subscribeListingEvents((e) => seen.push(e))
     await broker.publish([envelope('inventory.stock_changed', stockPayload)])
+    await eventsHandedOver()
     expect(seen[0]).toMatchObject({ productId: 'p-1', available: 9, poolTotal: 9, reason: 'ORDER_PLACED' })
     // ts is restored from the envelope's domain time, not the delivery time.
     expect(typeof seen[0].ts).toBe('number')
@@ -75,16 +81,18 @@ describe('inventory.stock_changed reaches the listing SSE bus', () => {
     const seen: any[] = []
     const off = subscribeListingEvents((e) => seen.push(e))
     await broker.publish([envelope('po.created', { poId: 'po-1', poNumber: 'PO-1' })])
+    await eventsHandedOver()
     expect(seen).toEqual([])
     off()
   })
 
-  it('still delivers a locally published listing event synchronously', async () => {
-    // The pre-existing behaviour must survive the migration to the factory.
+  it('still delivers a locally published listing event, once', async () => {
+    // The pre-existing behaviour must survive the migration to the factory (the exact tick: bus.vitest.test.ts).
     const seen: any[] = []
     const off = subscribeListingEvents((e) => seen.push(e))
     publishListingEvent({ type: 'product.updated', productId: 'p-2', ts: Date.now() })
-    expect(seen).toHaveLength(1)   // synchronous, same tick
+    await eventsHandedOver()
+    expect(seen).toHaveLength(1)
     expect(seen[0].productId).toBe('p-2')
     off()
   })
@@ -98,6 +106,7 @@ describe('inventory.stock_changed reaches the listing SSE bus', () => {
       envelope('inventory.cases_changed', { productId: 'p-3', locationId: 'loc-1', counts: [{ unitsPerCase: 12, before: 4, after: 3 }], sizes: [12], reason: 'count' }),
       envelope('inventory.cases_changed', { productId: 'p-4', locationId: null, counts: [], sizes: [], reason: 'case-pack' }),
     ])
+    await eventsHandedOver()
     expect(seen).toHaveLength(2)
     expect(seen[0]).toMatchObject({ type: 'inventory.cases_changed', productId: 'p-3', locationId: 'loc-1', counts: [{ unitsPerCase: 12, before: 4, after: 3 }], sizes: [12], reason: 'count' })
     expect(seen[1]).toMatchObject({ type: 'inventory.cases_changed', productId: 'p-4', locationId: null, counts: [], sizes: [], reason: 'case-pack' })
@@ -114,6 +123,7 @@ describe('inventory.stock_changed reaches the listing SSE bus', () => {
       { ...envelope('fba.plan_changed', { planId: 'plan-1', status: 'WAITING_FOR_CHOICE', step: 'CONFIRM', productIds: ['p-5', 'p-6'] }), subject: 'plan-1' },
       { ...envelope('fba.plan_changed', { planId: 'plan-2', status: 'CANCELLED', step: null, productIds: [] }), subject: 'plan-2' },
     ])
+    await eventsHandedOver()
     expect(seen).toHaveLength(2)
     expect(seen[0]).toMatchObject({ type: 'fba.plan_changed', planId: 'plan-1', status: 'WAITING_FOR_CHOICE', step: 'CONFIRM', productIds: ['p-5', 'p-6'] })
     expect(seen[1]).toMatchObject({ type: 'fba.plan_changed', planId: 'plan-2', status: 'CANCELLED', step: null, productIds: [] })
@@ -127,12 +137,13 @@ describe('inventory.stock_changed reaches the listing SSE bus', () => {
     const seen: any[] = []
     const off = subscribeListingEvents((e) => seen.push(e))
     await broker.publish([{ ...envelope('readiness.updated', { rootProductId: 'fam-1' }), subject: 'fam-1' }])
+    await eventsHandedOver()
     expect(seen).toHaveLength(1)
     expect(seen[0]).toMatchObject({ type: 'readiness.updated', rootProductId: 'fam-1' })
     expect(typeof seen[0].ts).toBe('number')
 
     publishListingEvent({ type: 'readiness.updated', rootProductId: 'fam-2', ts: Date.now() })
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    await eventsHandedOver()
     expect(seen.map((e) => e.rootProductId)).toEqual(['fam-1', 'fam-2'])
     off()
   })

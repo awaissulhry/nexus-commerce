@@ -79,12 +79,16 @@ import { canonical } from './import-diff.service.js'
 import { setFulfillmentMethod, type FulfilmentWrite } from './fulfillment-method.service.js'
 import { convertAmazonFulfilment, loadConversionPlan, type ConversionOrigin } from './fulfilment-conversion.service.js'
 import { writeChannelPrices } from './channel-price-write.service.js'
+import { limitsSayToday } from './floor-today.js'
 import { writeBusinessPrices } from './business-price-write.service.js'
 import type { BusinessPriceSetting } from '@nexus/shared/business-price'
 import { getMatrixRead } from './matrix.service.js'
 import { roundCents } from '@nexus/shared/listing-price'
 import type { ListingCoordinate } from '../../lib/listing-coordinate.js'
 import { businessSettingOfCell, PRICE_PERMISSION_REASON, sharedStockReason } from './matrix-cells.js'
+import { boundsApply, masterPriceBoundsReason, priceBoundsOf } from '../price-bounds.service.js'
+import { masterCurrency } from '../fx-rate.service.js'
+import { keepChange, keepUndo, type ChangeLine } from '../pricing/prices/price-change.js'
 import { loadSharedInventoryTargets, type SharedInventoryOptions } from './shared-inventory-targets.js'
 import { announceListingValues } from '../listing-values-events.js'
 import { SELLING_PAUSED_SENTENCE } from '@nexus/shared/push-lock'
@@ -226,6 +230,9 @@ export async function sharedStockLender(productId: string): Promise<string | nul
   return link ? link.grant?.ownerWorkspace?.name ?? 'another business' : null
 }
 
+/** A PIN without a number, on stock nobody counted. */
+export const NO_NUMBER_TO_PIN = 'This stock is not counted yet, so there is no number to keep. Type a number in Qty: the listing stays at that number'
+
 export async function writeQuantityMode(input: {
   productId: string
   channel: string
@@ -248,6 +255,9 @@ export async function writeQuantityMode(input: {
   /* The door bumped every target above, under CAS: the primitive must not bump again (the answer names version + 1). */
   const r = await setFollowMasterQuantity({ productIds: [input.productId], channel: input.channel as 'AMAZON' | 'EBAY', markets: input.targets.map((t) => t.marketplace), follow: input.follow, actor: input.actor, ...(input.coordinates ? { coordinates: input.coordinates } : {}), ...(!input.follow && input.quantity !== undefined ? { pinQuantity: input.quantity } : {}), bumpVersion: false })
   if (await skippedLiveFba(input.channel, r.results)) return { refused: MATRIX_COPY.amazonManaged, staged: true }
+  /* Nothing to pin: nobody counted this stock and the listing never had a number, so the primitive left it on Follow (a
+     fixed 0 would be made up). It was answered "saved" and the cell jumped back to Follow without a word (2026-12-24). */
+  if (!input.follow && r.notCounted && !r.updated) return { refused: NO_NUMBER_TO_PIN, staged: true }
   return {}
 }
 
@@ -419,9 +429,9 @@ async function applyCellAt(read: MatrixRead, w: MatrixWriteCell, ctx: DoorContex
            runs row after row on one read; a quantity write in between would otherwise turn a price nobody touched
            into a conflict. A clamped number is not the stored override, so it is never a basis for a retry. */
         const seen = p.clamped ? undefined : p.source === 'override' ? p.value : p.source === 'master' ? null : undefined
-        const r = await writeChannelPrices({ targets: [{ listingId: cells.listingId, price: rounded, expectedVersion: cells.version, ...(seen !== undefined ? { expectedPrice: seen } : {}) }], actor: ctx.actor, source: 'MANUAL_OVERRIDE', reason: 'matrix' })
+        const r = await writeChannelPrices({ targets: [{ listingId: cells.listingId, price: rounded, expectedVersion: cells.version, ...(seen !== undefined ? { expectedPrice: seen } : {}) }], actor: ctx.actor, source: 'MANUAL_OVERRIDE', reason: 'matrix', ...(w.yes ? { yes: ['LOW'] as const } : {}) })
         const mine = r.results[0]!
-        return mine.outcome === 'applied' ? applied(mine.version, moved(r.results)) : { ...base, outcome: mine.outcome, reason: mine.reason, version: mine.version }
+        return mine.outcome === 'applied' ? applied(mine.version, moved(r.results)) : { ...base, outcome: mine.outcome, reason: mine.reason, ...(mine.ask ? { ask: mine.ask } : {}), version: mine.version }
       }
       /* The Tiers column writes through the same door: its value is the WHOLE setting too (the engine keeps the price
          part as the cell has it), so each column keeps its own round-trip mark. */
@@ -445,9 +455,9 @@ async function applyCellAt(read: MatrixRead, w: MatrixWriteCell, ctx: DoorContex
         const v = (w.value ?? null) as { value?: number | null; start?: string | null; end?: string | null } | null
         const next = { value: v?.value ?? null, start: v?.start ?? null, end: v?.end ?? null }
         if (sale.value === next.value && sale.start === next.start && sale.end === next.end) return noop()
-        const r = await writeChannelPrices({ targets: [{ listingId: cells.listingId, sale: next, expectedVersion: cells.version }], actor: ctx.actor, source: 'MANUAL_OVERRIDE', reason: 'matrix' })
+        const r = await writeChannelPrices({ targets: [{ listingId: cells.listingId, sale: next, expectedVersion: cells.version }], actor: ctx.actor, source: 'MANUAL_OVERRIDE', reason: 'matrix', ...(w.yes ? { yes: ['LOW'] as const } : {}) })
         const mine = r.results[0]!
-        return mine.outcome === 'applied' ? applied(mine.version, moved(r.results)) : { ...base, outcome: mine.outcome, reason: mine.reason, version: mine.version }
+        return mine.outcome === 'applied' ? applied(mine.version, moved(r.results)) : { ...base, outcome: mine.outcome, reason: mine.reason, ...(mine.ask ? { ask: mine.ask } : {}), version: mine.version }
       }
     }
   } catch (err) {
@@ -638,6 +648,7 @@ async function applySyncState(read: MatrixRead, change: VerbChange, verb: Matrix
 /* ── verbs ──────────────────────────────────────────────────────────────────────────────────── */
 
 const STATE_VERBS = new Set<MatrixVerbId>(['pause-sync', 'resume-sync', 'push-now', 'retry-sync'])
+const PRICE_VERBS = new Set<MatrixVerbId>(['set-price', 'adjust-prices', 'copy-prices'])
 
 /** Params that make the shared preview reproduce ONE carried change — the server's re-verification of a client-carried preview. */
 export function paramsForChange(verb: MatrixVerbId, change: VerbChange): MatrixVerbParams | null {
@@ -758,9 +769,31 @@ async function amazonFulfilmentFacts(read: MatrixRead, req: MatrixVerbRequest & 
   return (rowId, key) => facts.get(`${rowId}|${key}`) ?? null
 }
 
+/**
+ * The product's own floor and ceiling for the price verbs, read once per run: the preview then skips a line the price door
+ * would refuse, with the door's reason (in the master currency), and names the lines it would ask about (`floor-today.ts`).
+ */
+async function priceLimits(read: MatrixRead, req: MatrixVerbRequest & { preview?: VerbPreview }): Promise<Pick<PreviewContext, 'priceRefusal' | 'priceAsk'>> {
+  if (!['set-price', 'adjust-prices', 'copy-prices'].includes(req.params.verb)) return {}
+  const ids = [...new Set([...req.targets, ...(req.preview?.changes ?? [])].map((t) => t.rowId))]
+  const products = await prisma.product.findMany({ where: { id: { in: ids } }, select: { id: true, minPrice: true, maxPrice: true } })
+  const bounds = new Map(products.map((p) => [p.id, priceBoundsOf(p)]))
+  const currencyOf = new Map(read.coordinates.map((c) => [c.key, c.currency]))
+  const master = masterCurrency()
+  const typed = [...bounds.values()].some((b) => b.minPrice !== null || b.maxPrice !== null)
+  const say = typed && read.coordinates.some((c) => c.currency && !boundsApply(c.currency, master)) ? await limitsSayToday() : null
+  return {
+    priceRefusal: (rowId, key, price) => {
+      const own = bounds.get(rowId)
+      return own && boundsApply(currencyOf.get(key) ?? null, master) ? masterPriceBoundsReason(price, own) : null
+    },
+    ...(say ? { priceAsk: (rowId: string, key: CoordinateKey, price: number) => { const own = bounds.get(rowId); return own ? say(price, own, currencyOf.get(key) ?? null) : null } } : {}),
+  }
+}
+
 export async function runMatrixVerb(ctx: DoorContext, req: MatrixVerbRequest & { preview?: VerbPreview }): Promise<VerbPreview | VerbCommitResult> {
   const read = await doorRead(ctx)
-  const pctx: PreviewContext = { can: ctx.can, simulated: false, ebayZeroAllowed: await ebayZeroAllowed(read, req), amazonFulfilment: await amazonFulfilmentFacts(read, req) }
+  const pctx: PreviewContext = { can: ctx.can, simulated: false, ebayZeroAllowed: await ebayZeroAllowed(read, req), amazonFulfilment: await amazonFulfilmentFacts(read, req), ...await priceLimits(read, req) }
   if (!req.commit) return previewVerb(read, { ...req, commit: false }, pctx)
   const verb = req.params.verb
   /* The page commits with `params: { verb }` + the preview it showed; a caller with full params gets a fresh preview. */
@@ -792,7 +825,7 @@ export async function runMatrixVerb(ctx: DoorContext, req: MatrixVerbRequest & {
     const at = cells?.version ?? 0
     const outcome = ch.cell === 'syncState' || STATE_VERBS.has(verb)
       ? await applySyncState(read, ch, verb, ctx)
-      : await applyCell(read, { rowId: ch.rowId, coordinateKey: ch.coordinateKey, cell: ch.cell as MatrixDoorKind, value: ch.to, expectedVersion: at }, verb === 'set-fulfilment' ? { ...ctx, conversion: 'matrix-verb' } : ctx)
+      : await applyCell(read, { rowId: ch.rowId, coordinateKey: ch.coordinateKey, cell: ch.cell as MatrixDoorKind, value: ch.to, expectedVersion: at, ...(req.preview ? { yes: true as const } : {}) /* the preview said it, Apply is the yes */ }, verb === 'set-fulfilment' ? { ...ctx, conversion: 'matrix-verb' } : ctx)
     if (outcome.outcome === 'applied' && cells) cells.version = outcome.version
     results.push(checkedAt(outcome, at))
   }
@@ -809,6 +842,16 @@ export async function runMatrixVerb(ctx: DoorContext, req: MatrixVerbRequest & {
     },
     select: { id: true, createdAt: true },
   })
+  const prices = PRICE_VERBS.has(verb) ? carried.flatMap((ch, i): ChangeLine[] => {
+    const was = before.find((b) => b.rowId === ch.rowId && b.coordinateKey === ch.coordinateKey)?.cells
+    const coordinate = read.coordinates.find((c) => c.key === ch.coordinateKey)
+    // A price that a formula makes has no "before" to put back.
+    if (results[i]?.outcome !== 'applied' || typeof ch.to !== 'number' || !was?.listingId || !was.price || !coordinate || was.price.source === 'formula') return []
+    const inCents = (value: number | null) => (value === null ? null : Math.round(value * 100))
+    return [{ listingId: was.listingId, sku: ch.sku, where: coordinate.label.replace(' · ', ' '), currency: was.price.currency, follow: was.price.source === 'master', priceCents: inCents(was.price.value), nextCents: inCents(roundCents(ch.to)) }]
+  }) : []
+  // Beside the operation (the window's own Undo): the record that Change history reads, so the prices can go back when the window is closed.
+  if (prices.length) await keepChange(op.id, prices, ctx.actor, { what: 'Matrix' })
   return { operation: { id: op.id, verb, appliedAt: op.createdAt.toISOString(), applied, refused, before }, results }
 }
 
@@ -983,7 +1026,7 @@ export async function revertMatrixOperation(ctx: DoorContext, operationId: strin
         const at = hit.cells.version
         const outcome = w.kind === 'state'
           ? await applySyncState(read, { rowId: b.rowId, sku: hit.row.sku, coordinateKey: b.coordinateKey, cell: 'syncState', from: null, to: null, fromLabel: '', toLabel: '' }, w.verb, ctx)
-          : await applyCell(read, { rowId: b.rowId, coordinateKey: b.coordinateKey, cell: w.cell, value: w.value, expectedVersion: at }, ctx)
+          : await applyCell(read, { rowId: b.rowId, coordinateKey: b.coordinateKey, cell: w.cell, value: w.value, expectedVersion: at, yes: true /* an Undo is never stopped by a question */ }, ctx)
         if (outcome.outcome === 'applied') hit.cells.version = outcome.version
         results.push(checkedAt(outcome, at))
       }
@@ -993,6 +1036,10 @@ export async function revertMatrixOperation(ctx: DoorContext, operationId: strin
     throw err
   }
   await refreshCache(read, results)
+  if (stored.verb && PRICE_VERBS.has(stored.verb)) {
+    const back = results.filter((r) => r.cell === 'price' && (r.outcome === 'applied' || r.outcome === 'noop')).flatMap((r) => stored.before?.find((b) => b.rowId === r.rowId && b.coordinateKey === r.coordinateKey)?.cells.listingId ?? [])
+    if (back.length) await keepUndo(op.id, back, ctx.actor)
+  }
   const refused = results.filter((r) => r.outcome === 'refused' || r.outcome === 'conflict').length
   await prisma.bulkOperation.update({
     where: { id: op.id },

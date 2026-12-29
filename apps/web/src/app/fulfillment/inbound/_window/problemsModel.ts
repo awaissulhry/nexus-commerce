@@ -15,6 +15,7 @@
  */
 import { typedCount } from '@/lib/typed-count'
 import { NOT_AN_AMOUNT, amountError, typedAmount } from '@/lib/typed-money'
+import { HIDDEN_WORD, isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { centsWords } from '../../_lib/money'
 import { whenWords } from '../../_lib/whenWords'
 import { actorWords, lineTitle, type WindowLine, type WindowShipment } from './windowModel'
@@ -35,9 +36,30 @@ export interface WindowProblem {
   status: string
   reportedAt: string
   reportedBy?: string | null
+  reportedByName?: string | null
   acknowledgedAt?: string | null
   resolvedAt?: string | null
   resolutionNotes?: string | null
+  /** A claim about several lines (Quality check): each line with its pieces. */
+  lines?: Array<{ itemId: string; sku: string; quantity: number; costImpactCents?: number | null }>
+  /** What happened to the problem, the newest first; a note of before this history has no time. */
+  steps?: ProblemStep[]
+}
+
+export interface ProblemStep { id: string; from: string | null; to: string | null; note: string | null; at: string | null; by?: string | null; byName?: string | null }
+
+/** Every step of a problem in words, the newest first: "Reopened · 28 Dec 10:02 · Luca B." and its note. No note is ever lost. */
+export interface StepView { id: string; what: string; note: string | null }
+const STEP_WORD: Record<string, string> = { ACKNOWLEDGED: 'Acknowledged', DISPUTED: 'Disputed', RESOLVED: 'Resolved', WAIVED: 'Waived', REPORTED: 'Reopened' }
+export function stepViews(p: Pick<WindowProblem, 'steps' | 'resolutionNotes'>, now: number, meId?: string | null): StepView[] {
+  const steps = p.steps ?? []
+  // A problem of before the history: its one note.
+  if (steps.length === 0) return p.resolutionNotes?.trim() ? [{ id: 'note', what: 'Note', note: p.resolutionNotes.trim() }] : []
+  return steps.map((x) => ({
+    id: x.id,
+    what: x.at === null ? 'Earlier note' : [STEP_WORD[x.to ?? ''] ?? 'Changed', whenWords(x.at, { ...WHEN, now }).replace(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) /, ''), actorWords(x.by, meId, x.byName)].join(' · '),
+    note: x.note?.trim() || null,
+  }))
 }
 
 /** The 8 reasons the schema keeps, in the order the Add dialog lists them. */
@@ -113,7 +135,10 @@ export interface ProblemView {
   when: string
   /** The note and the photos: "Left sleeve seam open. 2 photos." */
   text: string
-  resolution: string | null
+  /** What happened to it, with every note, the newest first. */
+  steps: StepView[]
+  /** A claim about several lines: "GALE-JKT-BLK-L · 3". */
+  claimed: Array<{ sku: string; quantity: number }>
 }
 
 const QTY_WORD: Record<string, [string, string]> = {
@@ -156,19 +181,20 @@ export function problemsOf(s: WindowShipment & { discrepancies?: WindowProblem[]
         reason: reasonWords(p.reasonCode),
         pill: statusPill(p.status),
         line: p.inboundShipmentItemId ? byLine.get(p.inboundShipmentItemId) ?? null : null,
-        qty: qtyWords(p.reasonCode, p.quantityImpact),
-        money: p.costImpactCents == null ? null : moneyPair(p.costImpactCents, s),
-        who: actorWords(p.reportedBy, meId),
+        qty: p.lines && p.lines.length > 1 ? `${Math.abs(p.quantityImpact ?? 0)} pieces of ${p.lines.length} products` : qtyWords(p.reasonCode, p.quantityImpact),
+        money: isHidden(p.costImpactCents) ? { main: HIDDEN_WORD, original: null } : p.costImpactCents === null ? null : moneyPair(p.costImpactCents, s),
+        who: actorWords(p.reportedBy, meId, p.reportedByName),
         when: whenWords(p.reportedAt, { ...WHEN, now }).replace(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) /, ''),
         text: text || 'No note.',
-        resolution: p.resolutionNotes?.trim() || null,
+        steps: stepViews(p, now, meId),
+        claimed: (p.lines ?? []).length > 1 ? p.lines!.map((l) => ({ sku: l.sku, quantity: l.quantity })) : [],
       }
     })
 }
 
 export interface ProblemsSummary {
   open: number
-  /** Euro cents at stake over the open problems that have a cost (and a rate). */
+  /** Euro cents at stake over the open problems that have a cost (and a rate); NaN when the server kept them back. */
   atStakeCents: number
   unpriced: number
   total: number
@@ -182,7 +208,7 @@ export function problemsSummary(s: WindowShipment & { discrepancies?: WindowProb
   let atStake = 0
   let unpriced = 0
   for (const p of open) {
-    const eur = p.costImpactCents == null ? null : toEuroCents(Math.abs(p.costImpactCents), s)
+    const eur = isHidden(p.costImpactCents) ? NaN : p.costImpactCents === null ? null : toEuroCents(Math.abs(p.costImpactCents), s)
     if (eur == null) unpriced += 1
     else atStake += eur
   }

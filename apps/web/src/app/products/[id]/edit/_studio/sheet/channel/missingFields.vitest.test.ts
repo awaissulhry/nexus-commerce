@@ -43,6 +43,11 @@ describe('fieldsLoadOutcome', () => {
     expect(long.state === 'failed' && long.message.length).toBeLessThan(160)
   })
 
+  it('a login that ended says so and where to sign in, without an internal id', () => {
+    const outcome = fieldsLoadOutcome('AMAZON', answer(200, { results: [{ productType: 'OUTERWEAR', outcome: 'failed', error: 'Connection abc_123 has no credentials — reconnect the account.' }] }))
+    expect(outcome).toEqual({ state: 'failed', signIn: true, message: "Amazon does not accept this account's login any more. Sign in again, then load the fields." })
+  })
+
   it('the server refused, or never answered: says which, never "loaded"', () => {
     expect(fieldsLoadOutcome('EBAY', answer(400, { error: 'Only rule sets in use in this market can be downloaded' }))).toEqual({
       state: 'failed', message: 'eBay fields could not be loaded: Only rule sets in use in this market can be downloaded' })

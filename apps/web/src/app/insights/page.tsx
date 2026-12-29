@@ -1,12 +1,6 @@
-import { Suspense } from 'react'
-import InsightsLanding from './_components/InsightsLanding'
+import { OverviewClient } from './_overview/OverviewClient'
 
-export const dynamic = 'force-dynamic'
-
+/** Insights › Overview: "How is my business doing?" */
 export default function InsightsPage() {
-  return (
-    <Suspense fallback={<div className="p-6 text-slate-500">Loading insights…</div>}>
-      <InsightsLanding />
-    </Suspense>
-  )
+  return <OverviewClient />
 }

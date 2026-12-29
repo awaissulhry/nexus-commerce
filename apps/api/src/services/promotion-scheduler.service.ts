@@ -14,7 +14,8 @@
  * operator set afterwards.
  *
  * Two phases per tick:
- *   1. ENTER — events that started in the last 12h: each listing in scope is put on sale ONCE per event
+ *   1. ENTER — events that started in the last 12h, or that were made in the last 12h for days that run already: each
+ *              listing in scope is put on sale ONCE per event; one that has a sale of its own keeps it
  *   2. EXIT  — events whose (inclusive) end day is over, and this promotion's sale still on the listing;
  *              clear salePrice and refresh snapshots so the engine reverts
  *
@@ -34,6 +35,9 @@ import { boundsApply, priceBoundsOf, storedPriceReason, zeroPriceReason } from '
 import { refreshSnapshotsForSkus } from './pricing-snapshot.service.js'
 import { isPriceRefusal, resolvePrice } from './pricing-engine.service.js'
 import { recordPriceChange } from './price-history.service.js'
+import { readSaleWindows } from './pim/sale-window.js'
+import { saleWhen, todayIn } from './pricing/sale-days.js'
+import { noteEventSale, noteEventSaleEnd } from './pricing/sales/sale-records.js'
 
 interface PromotionTickResult {
   enteredEvents: number
@@ -82,13 +86,18 @@ export async function runPromotionScheduler(
   const windowEnd = new Date(now.getTime() + 12 * 60 * 60 * 1000)
 
   // ── ENTER: events whose start window has begun ──────────────────
+  // Also a promotion MADE in the last 12 hours for days that run already ("today", made after midday): it was outside the
+  // start window from its birth and never started. An older one that missed its start stays off: no buyer gets a sale
+  // that nobody asked for today.
+  const firstDayNow = new Date(`${isoDay(now)}T00:00:00Z`)
   const enteringActions = await prisma.retailEventPriceAction.findMany({
     where: {
       isActive: true,
-      event: {
-        isActive: true,
-        startDate: { gte: windowStart, lte: windowEnd },
-      },
+      event: { isActive: true },
+      OR: [
+        { event: { startDate: { gte: windowStart, lte: windowEnd } } },
+        { createdAt: { gte: windowStart }, event: { startDate: { lte: windowEnd }, endDate: { gte: firstDayNow } } },
+      ],
     },
     include: { event: true },
   })
@@ -137,6 +146,7 @@ export async function runPromotionScheduler(
     // A FIXED_PRICE value is a number in ONE currency (2026-10-01): it was applied to every listing in scope whatever
     // its market's currency, so "15" became €15, £15, 15 SEK and 15 PLN.
     const fixedCurrency = action.action === 'FIXED_PRICE' ? actionCurrency(action, currencyRows, master) : null
+    const saleDays = await readSaleWindows(prisma as never, listings.filter((l) => l.salePrice != null).map((l) => l.id))
 
     for (const l of listings) {
       // A promotion puts a listing on sale ONCE. Taken again, a PERCENT_OFF would discount its own sale (the engine
@@ -147,6 +157,13 @@ export async function runPromotionScheduler(
       const absent = channelShape(l.channel).absent.find((a) => a.cell === 'salePrice')
       const notSent = absent?.reason ?? SALE_NOT_SENT[l.channel.toUpperCase()]
       if (notSent) { skipPromotion(l, action.eventId, notSent); continue }
+      // A listing holds one sale. One that is there already (by hand, or of another promotion) and is not over stays: a
+      // promotion used to write over it, and the hand-made sale was gone without a word.
+      const own = saleDays.get(l.id)
+      if (l.salePrice != null && own?.start && own.end && saleWhen(own, todayIn(l.marketplace, now)) !== 'ENDED') {
+        skipPromotion(l, action.eventId, `This listing has its own sale ${Number(l.salePrice).toFixed(2)} until ${own.end}. It stays, and the promotion is not set here.`)
+        continue
+      }
       const listingCurrency = listingMarketCurrency(l, currencyRows)
       if (action.action === 'FIXED_PRICE' && (!fixedCurrency || listingCurrency !== fixedCurrency)) {
         skipPromotion(l, action.eventId, !fixedCurrency
@@ -205,6 +222,10 @@ export async function runPromotionScheduler(
         if (outcome?.outcome === 'refused') skipPromotion(l, action.eventId, outcome.reason ?? 'The sale was not set.')
         continue
       }
+      // Pricing › Sales and offers: the same sale, in the one list of sales.
+      await noteEventSale({ action, event: action.event, listing: {
+        id: l.id, productId: l.productId, channel: l.channel, marketplace: l.marketplace, sku: l.product?.sku ?? '', currency: listingCurrency ?? master, was: Number(l.priceOverride ?? l.price ?? 0), sale: promoPrice,
+      } }).catch((error) => logger.warn('promotion: the sale was set, and not written into the list of sales', { listingId: l.id, eventId: action.eventId, error: error instanceof Error ? error.message : String(error) }))
       // PH.1 — record the promo start on the unified timeline. oldPrice is
       // the standing price the sale displaces; newPrice is the promo price.
       if (l.product?.sku) {
@@ -429,6 +450,7 @@ async function endPromotionSale(listingId: string, eventId: string, eventName: s
     actor: `promotion-clear:${eventId}`, source: 'PROMO_END', reason: `Promotion "${eventName}" ended`,
   })
   const outcome = written.results[0]
+  if (outcome?.outcome === 'applied') await noteEventSaleEnd(eventId, listingId).catch((error) => logger.warn('promotion: the end was not written into the list of sales', { listingId, eventId, error: error instanceof Error ? error.message : String(error) }))
   return { applied: outcome?.outcome === 'applied', ...(outcome?.outcome === 'refused' ? { refused: outcome.reason ?? 'The sale was not ended.' } : {}) }
 }
 

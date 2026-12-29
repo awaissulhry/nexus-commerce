@@ -91,7 +91,9 @@ export interface FilterTokenWords {
  */
 export function activeFilterTokens(f: RunFilters, words: FilterTokenWords): FilterToken[] {
   const tokens: FilterToken[] = []
-  if (f.states.length) tokens.push({ key: 'states', label: `Result: ${f.states.map(words.state).join(', ')}`, clear: { states: [] } })
+  // The three results of a tile have one short name; all three beside each other ended in "…" on a phone.
+  const tile = f.states.length > 1 && RUN_TILES.find(t => t.states.length === f.states.length && t.states.every(state => f.states.includes(state)))
+  if (f.states.length) tokens.push({ key: 'states', label: `Result: ${tile ? (tile.key === 'done' ? 'done' : tile.label.toLowerCase()) : f.states.map(words.state).join(', ')}`, clear: { states: [] } })
   if (f.channel) tokens.push({ key: 'channel', label: `Channel: ${words.channel(f.channel)}`, clear: { channel: '', marketplace: '', accountId: '' } })
   if (f.marketplace) tokens.push({ key: 'marketplace', label: `Market: ${words.market(f.marketplace)}`, clear: { marketplace: '' } })
   if (f.accountId) tokens.push({ key: 'accountId', label: `Account: ${words.account(f.accountId)}`, clear: { accountId: '' } })

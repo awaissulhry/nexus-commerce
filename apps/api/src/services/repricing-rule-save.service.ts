@@ -72,8 +72,8 @@ const where = (c: { channel: string; marketplace: string | null }) => `${c.chann
 
 async function configOf(id: string): Promise<{ config: PriceRuleConfig; basis: string; bounds: PriceBounds } | null> {
   const r = await prisma.repricingRule.findUnique({ where: { id }, include: { product: { select: { sku: true, minPrice: true, maxPrice: true, deletedAt: true } } } })
-  // A rule of a deleted product is as gone as its product (MCP.12).
-  if (!r || r.product.deletedAt) return null
+  // A rule of a deleted product is as gone as its product (MCP.12). A rule for many products is `set-pricing-rule`'s.
+  if (!r || !r.productId || !r.product || r.product.deletedAt) return null
   return {
     // The rule's settings, never the repricing engine's last-run snapshot, which moves updatedAt on every evaluation.
     basis: repricingRuleBasis(r),
@@ -102,7 +102,7 @@ async function boundsCheck(draft: PriceRuleConfig, bounds: PriceBounds): Promise
   let currency: string
   try { currency = await marketCurrency(draft.channel, draft.marketplace) } catch (e) { return { refusal: (e as Error).message, note: '', applied: false } }
   const master = masterCurrency()
-  if (!boundsApply(currency, master)) return { refusal: null, note: `${draft.channel} ${draft.marketplace} prices in ${currency}; the product's floor and ceiling are in ${master}, so they are not compared (never converted).`, applied: false }
+  if (!boundsApply(currency, master)) return { refusal: null, note: `${draft.channel} ${draft.marketplace} prices in ${currency}; the product's floor and ceiling are in ${master}. A price of this rule that is under that floor or over that ceiling, with the rate of the day, is not written.`, applied: false }
   const { minPrice, maxPrice } = bounds
   if (minPrice != null && maxPrice != null && minPrice > maxPrice) return { refusal: `the product's pricing floor (${minPrice.toFixed(2)}) is above its ceiling (${maxPrice.toFixed(2)}): fix the two on the product first`, note: '', applied: true }
   if (minPrice != null && draft.minPrice < minPrice) return { refusal: `its minimum ${draft.minPrice.toFixed(2)} is below the product's pricing floor of ${minPrice.toFixed(2)}: refused, never clamped`, note: '', applied: true }
@@ -190,8 +190,8 @@ async function finish(input: PriceRuleInput, before: PriceRuleConfig | null, bas
       rule: { id: before?.priceRuleId ?? null, sku: after.sku, channel: after.channel, marketplace: after.marketplace, enabled: after.enabled },
       changes, bounds: { ...bounds, applied: checked.applied, note: checked.note }, wouldPick: pick, basis,
       effect: before
-        ? `The rule ${after.enabled ? 'prices with the new range from the repricer\'s next run' : 'is off: nothing prices until it is turned up (turn-up-automation N1, with a person)'}.`
-        : 'A new rule, born OFF: nothing prices until it is turned up (turn-up-automation N1, with a person).',
+        ? `The rule ${after.enabled ? 'suggests with the new range from its next look (Pricing, Auto-pricing): it changes no price by itself' : 'is off: it suggests nothing until it is turned up (turn-up-automation N1, with a person)'}.`
+        : 'A new rule, born OFF: it suggests nothing until it is turned up (turn-up-automation N1, with a person), and it never changes a price by itself.',
     },
   }
 }

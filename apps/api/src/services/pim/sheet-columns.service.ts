@@ -1353,6 +1353,13 @@ export const SHOPIFY_FIELDS_UNREAD = 'SHOPIFY:*'
  * copy of it hid every store metafield after each miss, and the next rebuild usually missed again.
  */
 export const lacksShopifyStoreFields = (set: Pick<SheetColumnSet, 'schemaMissing'>) => set.schemaMissing.includes(SHOPIFY_FIELDS_UNREAD)
+/**
+ * 2026-12-24 — the same for a set whose category is chosen but whose rules are not downloaded yet: a 5-minute copy of it,
+ * kept by the process that writes readiness, would store "rules missing" again after "Download rules" brought them. (A
+ * category not chosen is in the cache key: choosing one asks for another set.)
+ */
+export const lacksDownloadableRules = (set: Pick<SheetColumnSet, 'schemaMissing'>) =>
+  set.schemaMissing.some((key) => !key.endsWith(':*') && !key.endsWith(' not selected'))
 const columnSetCache = new WorkspaceCache<string, { at: number; value: SheetColumnSet }>(COLUMN_SET_CACHE_MAX)
 const COLUMN_SET_TTL_MS = 5 * 60_000
 /** Same shape, same TTL, same unbounded growth — keyed by product type rather than by family. */
@@ -1637,7 +1644,7 @@ export async function getSheetColumns(input: GetSheetColumnsInput): Promise<Shee
     }
   }
   const value: SheetColumnSet = { market, locale, coordinates, productTypes, columns, groups, droppedKeys, schemaMissing, schemaAge, coverage, availableMarkets, coordinatesNotListed }
-  if (!lacksShopifyStoreFields(value)) columnSetCache.set(cacheKey, { at: Date.now(), value })
+  if (!lacksShopifyStoreFields(value) && !lacksDownloadableRules(value)) columnSetCache.set(cacheKey, { at: Date.now(), value })
   return value
 }
 

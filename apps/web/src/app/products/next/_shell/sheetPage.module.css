@@ -1,0 +1,72 @@
+/* The Products and Listings frame (SheetPage.tsx). */
+
+/* The shell's scroll area gives up its page room: a sheet page runs edge to edge (Owner 2026-12-08). Both halves of the
+   shell's rule are named, the second is the room it keeps for the Ask AI button (the sheet's footer keeps that room). */
+:global(.h10-main).main,
+:global(:root[data-nds-fab-on-page]) :global(.h10-main).main {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+
+.band {
+  background: var(--nds-surface);
+}
+
+/* A warning above the sheet; without one the sheet starts right under the band. */
+.notices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-8) var(--nds-space-12);
+}
+.notices:empty { display: none; }
+
+/* Edge to edge, as the DS draws its docked card (`.nds-grid-card-dock`): no corners and no side lines at the screen's edge. */
+.sheet { border-width: 0; border-radius: 0; }
+
+/* The grid's room, and the page's words over it when there is no row to show. */
+.body { position: relative; display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
+/* A phone draws every row as a card of the screen's width, on the grid's own wrapper. The columns behind the cards still give
+   the list a width of its own: without this it faded at the edge as if there were more to see (the DS's own switch for it). */
+@media (max-width: 760px) {
+  .body > .cards { --nds-grid-more-start: 0; --nds-grid-more-end: 0; }
+}
+.empty { position: absolute; inset: 60px 0 0; z-index: 1; display: flex; align-items: center; justify-content: center; }
+
+/* ── The numbers that filter ─────────────────────────────────────────────────────────────────────── */
+.numbers { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: var(--nds-space-6); }
+.number { color: var(--nds-text); font-weight: var(--nds-font-weight-bold); font-variant-numeric: tabular-nums; }
+[aria-pressed='true'] > * > .number { color: inherit; }
+.dot { width: 7px; height: 7px; flex: none; border-radius: var(--nds-radius-round); background: var(--nds-text-3); }
+.dot[data-tone='primary'] { background: var(--nds-primary); }
+.dot[data-tone='success'] { background: var(--nds-success); }
+.dot[data-tone='warning'] { background: var(--nds-warning); }
+.dot[data-tone='danger'] { background: var(--nds-danger); }
+
+/* One bar, one line: under 1600px the row heights fold into a small button (DensityControl). */
+.wideOnly, .tightOnly { display: inline-flex; flex: none; }
+/* The tools stand at the right end of the bar. The first of them is the hidden half below 1600px, so the shown half takes the free room:
+   without it Views, Export and Deleted walked to the left as soon as a search made the numbers short. */
+.wideOnly + .tightOnly { margin-inline-start: auto; }
+@media (min-width: 1600px) { .tightOnly { display: none; } }
+@media (max-width: 1599px) { .wideOnly { display: none; } }
+/* On a small laptop a button beside its own mark gives its words up (its name stays), so the bar keeps its one line. */
+@media (max-width: 1439px) { .roomyWords { display: none; } }
+/* The filter bar is open: on a low screen the page scrolls rather than leave no room for the products. */
+.withFilters { --nds-grid-sheet-min: 560px; }
+@media (max-width: 1279px) { .withFilters { --nds-grid-sheet-min: 640px; } }
+
+/* A phone: the numbers take a line of their own and slide sideways inside it, never the page. */
+@media (max-width: 760px) {
+  .numbers { flex: 1 0 100%; order: 5; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+}
+
+/* ── A row that is being read (LoadingRow.tsx) ─────────────────────────────────────────────────────── */
+.loading { display: flex; touch-action: pan-y; align-items: center; gap: var(--nds-space-12); height: 100%; padding-inline: 74px var(--nds-space-24); }
+.loadingWords { display: flex; flex: 0 1 260px; flex-direction: column; gap: 7px; min-width: 0; }
+.loadingFacts { display: flex; flex: 1 1 auto; align-items: center; justify-content: space-between; gap: var(--nds-space-24); max-width: 900px; margin-inline-start: var(--nds-space-40); }
+.loadingSheet { flex: 1 1 0; min-height: 0; overflow: hidden; }
+.loadingHead { box-sizing: border-box; border-bottom: 1px solid var(--nds-border); background: var(--nds-surface-raised); }
+.loadingLine { box-sizing: border-box; border-bottom: 1px solid var(--nds-border-subtle); }
+@media (max-width: 760px) { .loading { padding-inline: var(--nds-space-12); } .loadingFacts { display: none; } }

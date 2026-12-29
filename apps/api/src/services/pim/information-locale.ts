@@ -38,3 +38,13 @@ export function assertInformationLocale(channel: string | undefined, locale: str
     throw new InformationLocaleError(`Choose a supported content language for this destination: ${marketLanguages.join(', ')}.`)
   }
 }
+
+/**
+ * The language to READ one destination in, when the page asks a whole market in the shared language: that language when
+ * the destination is written in it, else `undefined` — the destination's own first language. For a read that covers
+ * several destinations only; a read or a write of ONE destination states its language and is refused when it is wrong.
+ */
+export function informationLocaleFor(channel: string, locale: string | undefined, marketLanguages?: readonly string[]): string | undefined {
+  try { assertInformationLocale(channel, locale, marketLanguages); return locale }
+  catch (error) { if (error instanceof InformationLocaleError) return undefined; throw error }
+}

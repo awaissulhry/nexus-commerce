@@ -80,7 +80,7 @@ export async function previewReturnAutomation(): Promise<AutomationPreview> {
     where: { status: 'REQUESTED' },
     select: {
       id: true, rmaNumber: true, channel: true, marketplace: true,
-      refundCents: true, isFbaReturn: true,
+      refundCents: true, isFbaReturn: true, createdAt: true, requestedAt: true,
       order: { select: { deliveredAt: true, purchaseDate: true } },
     },
     take: 1000,
@@ -98,8 +98,9 @@ export async function previewReturnAutomation(): Promise<AutomationPreview> {
       ? null
       : await resolveReturnPolicy({ channel: r.channel, marketplace: r.marketplace })
     const delivered = r.order?.deliveredAt ?? r.order?.purchaseDate ?? null
+    // Counted to the day the buyer asked: an old request does not fall out of the window by waiting for us.
     const win = !r.isFbaReturn && policy?.autoApprove && delivered
-      ? await checkReturnWindow({ channel: r.channel, marketplace: r.marketplace, deliveredAt: delivered })
+      ? await checkReturnWindow({ channel: r.channel, marketplace: r.marketplace, deliveredAt: delivered, requestedAt: r.requestedAt ?? r.createdAt })
       : null
 
     const decision = classifyAutoApprove({

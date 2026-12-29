@@ -46,6 +46,15 @@ export function fmtChangeValue(v: string | null | undefined, field: string, curr
 }
 
 /**
+ * "€0.35 → €0.02". The server leaves both values out for a person who may not see money (and a line of the log may have none): then it
+ * says that something changed, and never "— → —" or a zero.
+ */
+export function fmtChangeMove(before: string | null | undefined, after: string | null | undefined, field: string, currency: string | null = 'EUR', changed = 'changed'): string {
+  const none = (v: string | null | undefined) => v == null || v === ''
+  return none(before) && none(after) ? changed : `${fmtChangeValue(before, field, currency)} → ${fmtChangeValue(after, field, currency)}`
+}
+
+/**
  * AM-30 — euros in the console's one money rendering (`eur`: €1,234.56); CM-32 — another currency in its own symbol
  * (£12.50); unknown → the bare number, never a made-up euro sign.
  */

@@ -9,6 +9,7 @@ import { syncActivatedListings } from '../services/listing-activation-sync.servi
 import { whereCoordinate, type ListingCoordinate } from '../lib/listing-coordinate.js'
 import { writeCoordinateOffer } from '../services/market-offer-availability.service.js'
 import { assertRequestPermission } from '../lib/auth/request-permission.js'
+import { viewerOf } from '../lib/auth/viewer.js'
 
 const amazonService = new AmazonService()
 
@@ -16,49 +17,32 @@ const marketplacesRoutes: FastifyPluginAsync = async (fastify) => {
   // GET /api/sidebar/counts — aggregate counters for the sidebar.
   // Single endpoint covers everything the sidebar needs so navigation
   // doesn't fan out into a dozen queries on every page load. 30s cache.
-  fastify.get('/sidebar/counts', async (_request, reply) => {
+  fastify.get('/sidebar/counts', async (request, reply) => {
     try {
+      const viewer = await viewerOf(request)
       reply.header('Cache-Control', 'private, max-age=30')
 
       const [
         totalProducts,
-        pimPending,
         totalListings,
         listingsByChannel,
-        pendingOrders,
-        syncIssues,
-        connectedChannels,
-        inboxCritical,
-        inboxWarn,
         approvalsNeedYou,
         reviewsNeedReply,
         shipQueue,
+        messages,
+        needsYou,
+        returnsToDo,
+        channelsToSolve,
       ] = await Promise.all([
-        prisma.product.count({ where: { parentId: null } }),
-        prisma.product.count({ where: { reviewStatus: 'PENDING_REVIEW' } }),
-        prisma.channelListing.count(),
+        // What the Products page shows as its total (`list-products.service.ts`): main products that are not deleted, and
+        // no eBay listing shells. A deleted product and its listings counted here made the menu say 39 and the page 37.
+        prisma.product.count({ where: { parentId: null, deletedAt: null, OR: [{ productType: null }, { productType: { not: 'EBAY_LISTING_SHELL' } }] } }),
+        prisma.channelListing.count({ where: { product: { deletedAt: null } } }),
         prisma.channelListing.groupBy({
           by: ['channel', 'marketplace'],
+          where: { product: { deletedAt: null } },
           _count: { _all: true },
         }),
-        // Order table is empty in dev; wrap in try/catch so a missing
-        // table or schema mismatch doesn't break the whole sidebar.
-        prisma.order
-          .count({ where: { status: 'PENDING' } })
-          .catch(() => 0),
-        prisma.channelListing.count({ where: { lastSyncStatus: 'FAILED' } }),
-        prisma.marketplace.count({ where: { isActive: true } }),
-        // P5.4 — inbox critical count (dead syncs + critical alert events)
-        Promise.all([
-          (prisma.outboundSyncQueue as any).count({ where: { isDead: true } }).catch(() => 0),
-          prisma.alertEvent.count({ where: { status: 'TRIGGERED', rule: { metric: { in: ['errorRate', 'latencyP95'] } } } }).catch(() => 0),
-        ]).then(([s, a]: [number, number]) => s + a),
-        // warn count
-        Promise.all([
-          (prisma.outboundSyncQueue as any).count({ where: { syncStatus: 'FAILED', retryCount: { gt: 0 }, isDead: false } }).catch(() => 0),
-          prisma.alertEvent.count({ where: { status: 'TRIGGERED', rule: { metric: { notIn: ['errorRate', 'latencyP95'] } } } }).catch(() => 0),
-          prisma.webhookEvent.count({ where: { isProcessed: false, error: { not: null } } }).catch(() => 0),
-        ]).then(([s, a, w]: [number, number, number]) => s + a + w),
         // Approvals grid — the nav badge: requests that need a person (waiting + back to you), one count. Imported on
         // use, so loading this module does not load the agent tool registry.
         import('../services/agent-fleet/approval-queue.service.js').then((m) => m.approvalsNeedYouCount()).catch(() => 0),
@@ -66,8 +50,16 @@ const marketplacesRoutes: FastifyPluginAsync = async (fastify) => {
         // approvals above.
         import('../services/reviews/review-counts.service.js').then((m) => m.reviewsNeedReplyCount()).catch(() => 0),
         // Outbound T6 — the Outbound badge: the Ship queue's Ready + Waiting for stock tabs, the queue's own filter
-        // (shipment-read.service.ts). `pendingOrders` above stays the Orders badge.
+        // (shipment-read.service.ts).
         import('../services/fulfillment/shipment-read.service.js').then((m) => m.shipQueueToShipCount()).catch(() => 0),
+        // Messages — chats with buyers to answer, and how many of them are red (late for the channel's score, or not sent).
+        import('../services/messages/thread-read.js').then((m) => m.threadCounts()).then((c) => ({ toAnswer: c.answer, red: c.red })).catch(() => ({ toAnswer: 0, red: 0 })),
+        // Orders › Needs you — the orders that wait for a person, the number of that page and of Today. null = not read now.
+        import('../services/orders/needs-you.js').then((m) => m.needsYouCount(new Date(), viewer)).catch(() => null),
+        // Returns › To do — the number of its tab and of Today (services/returns/desk/read.ts). null = not read now.
+        import('../services/returns/desk/read.js').then((m) => m.returnsNumber()).then((n) => n.todo).catch(() => null),
+        // Channels — problems and ended sign-ins to act on, the number of its tab (services/channel-desk/accounts.ts). null = not read now.
+        import('../services/channel-desk/accounts.js').then((m) => m.readDesk()).then((d) => d.view.toSolve).catch(() => null),
       ])
 
       // Group listings by channel + per-marketplace breakdown
@@ -85,14 +77,15 @@ const marketplacesRoutes: FastifyPluginAsync = async (fastify) => {
       }
 
       return {
-        catalog: { products: totalProducts, pimPending },
+        catalog: { products: totalProducts },
         listings: { total: totalListings, byChannel: channelCounts },
-        operations: { pendingOrders, shipQueue },
-        monitoring: { syncIssues },
-        system: { connectedChannels },
-        inbox: { critical: inboxCritical, warn: inboxWarn, total: inboxCritical + inboxWarn },
+        operations: { shipQueue },
         approvals: { needsYou: approvalsNeedYou },
         reviews: { needReply: reviewsNeedReply },
+        messages,
+        orders: { needsYou },
+        returns: { toDo: returnsToDo },
+        channels: { toSolve: channelsToSolve },
       }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[sidebar/counts] failed')

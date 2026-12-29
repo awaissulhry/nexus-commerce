@@ -40,6 +40,8 @@ export function StudioFrame() {
       <div ref={bandsRef} className={`${styles.bands} ${DETAIL_HEADER_FOLD.host}`}>
         <StudioSubheader frameRef={frameRef} />
       </div>
+      {/* The line of a phone when the head has scrolled away (`PhoneHead`); it must stand right after the bands. */}
+      <div className={styles.phoneHead} data-phone-head />
       <div className={styles.body}>
         <div className={styles.tabBody}>
           <StudioTabHost />

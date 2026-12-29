@@ -1343,7 +1343,7 @@ export class SheetWriter<T> {
             rowId,
             colId,
             landed ? 'saved' : 'refused',
-            landed ? undefined : 'The stored value differs from this edit. Review it before trying again.',
+            landed ? undefined : 'Not sure this was saved: the connection broke, and the server now holds another value. Look at the cell, then type it again.',
           )
           if (landed) this.forgetFailed(rowId, colId)
           else this.rememberFailed(rowId, cell)
@@ -1421,7 +1421,7 @@ export class SheetWriter<T> {
       if (landed === null) { unresolved = true; continue }
       ok = ok && landed
       if (this.queuedAgain(rowId, colId)) continue
-      this.opts.tracker.set(rowId, colId, landed ? 'saved' : 'refused', landed ? undefined : 'The stored value differs from this edit. Review it before trying again.')
+      this.opts.tracker.set(rowId, colId, landed ? 'saved' : 'refused', landed ? undefined : 'Not sure this was saved: the connection broke, and the server now holds another value. Look at the cell, then type it again.')
       if (landed) this.forgetFailed(rowId, colId)
       else this.rememberFailed(rowId, cell)
     }

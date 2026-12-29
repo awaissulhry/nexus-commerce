@@ -31,6 +31,12 @@ export interface DetailHeaderProps {
   status?: ReactNode
   actions?: ReactNode
   /**
+   * `dense` only: the area's pages as visible tabs (a DS `Tabs`, usually links) in the band's own row, between the title
+   * and the state — title, pages and buttons in ONE 48 px row, so the work starts 95 px higher than under a page header
+   * with a tab row. On a phone they take the second row and scroll sideways. Ignored by the two-row form.
+   */
+  tabs?: ReactNode
+  /**
    * Page chrome rather than a section head: ONE row, the back link inline before the title, a
    * smaller title, a bottom hairline and no bottom margin.
    *
@@ -66,6 +72,7 @@ export function DetailHeader({
   meta,
   status,
   actions,
+  tabs,
   dense,
   className,
 }: DetailHeaderProps) {
@@ -89,7 +96,7 @@ export function DetailHeader({
     </button>
   )
 
-  const cls = ['nds-detailhdr', dense ? 'dense' : '', className ?? '']
+  const cls = ['nds-detailhdr', dense ? 'dense' : '', dense && tabs != null ? 'has-tabs' : '', className ?? '']
     .filter(Boolean)
     .join(' ')
 
@@ -105,6 +112,7 @@ export function DetailHeader({
             {titleMenu}
             {meta != null && <div className="nds-detailhdr-meta">{meta}</div>}
           </div>
+          {tabs != null && <div className="nds-detailhdr-tabs">{tabs}</div>}
           {(status != null || actions != null) && (
             <div className="nds-detailhdr-right">
               {status != null && <div className="nds-detailhdr-status">{status}</div>}

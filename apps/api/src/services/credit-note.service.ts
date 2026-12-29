@@ -18,10 +18,17 @@
  * Pattern mirrors fiscal-invoice.service.ts (F.2).
  */
 
+import type { Prisma } from '@prisma/client'
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { currentInvoiceIssuer } from './business-identity.service.js'
 import { publishEvent } from '../lib/events/publish.js'
+import { businessPlace } from './numbers/period.js'
+import { orderedSkuOf } from './orders/change-size/changes.js'
+import { creditSums, fiscalYearOf, keptSums, PAPER_ORDER_SELECT, paperOf, type PaperSums } from './fiscal-paper.js'
+import { keptWords, PAPER_BUYER_SELECT, paperWords } from './orders/paper-buyer.js'
+import { paperRule } from './paper-rule.js'
+import { PIECE_SELECT, piecesOfMoney } from './returns/rest-of-refund.js'
 
 export interface CreditNoteAssignment {
   creditNoteNumber: string
@@ -33,13 +40,11 @@ export interface CreditNoteAssignment {
   currencyCode: string
   causale: string | null
   originalInvoiceId: string | null
+  /** What the credit note says, kept with its number; null = shared over the goods, by the rule of its moment (fiscal-paper.ts). */
+  sums: PaperSums | null
   /** True when the assignment was made on this call; false when an
    *  existing CreditNote was returned. */
   newlyAssigned: boolean
-}
-
-function fiscalYearOf(d: Date): number {
-  return d.getFullYear()
 }
 
 function formatCreditNoteNumber(seq: number, year: number): string {
@@ -64,7 +69,8 @@ export async function assignCreditNoteNumber(
   // O2 — the business's own series: Xavia keeps 'XAVIA', every other business its own (business-identity.service).
   const issuer = currentInvoiceIssuer()
   const issuedAt = opts.at ?? new Date()
-  const fiscalYear = fiscalYearOf(issuedAt)
+  // The year at the place of the business, as for an invoice; read before the transaction.
+  const fiscalYear = fiscalYearOf(issuedAt, (await businessPlace()).timeZone)
 
   return prisma.$transaction(async (tx) => {
     const existing = await tx.creditNote.findUnique({
@@ -81,6 +87,7 @@ export async function assignCreditNoteNumber(
         currencyCode: existing.currencyCode,
         causale: existing.causale,
         originalInvoiceId: existing.originalInvoiceId,
+        sums: keptSums(existing.sums),
         newlyAssigned: false,
       }
     }
@@ -92,6 +99,9 @@ export async function assignCreditNoteNumber(
           select: {
             rmaNumber: true,
             orderId: true,
+            channelData: true,
+            items: { select: PIECE_SELECT },
+            order: { select: { marketplace: true, ...PAPER_BUYER_SELECT, ...PAPER_ORDER_SELECT } },
           },
         },
       },
@@ -105,9 +115,22 @@ export async function assignCreditNoteNumber(
     const originalInvoice = refund.return?.orderId
       ? await tx.fiscalInvoice.findUnique({
           where: { orderId: refund.return.orderId },
-          select: { id: true },
+          select: { id: true, sums: true, words: true },
         })
       : null
+    // The lines of the invoice when they were kept: a credit note says the same lines as its invoice, whatever the business
+    // counts today. Else the order as it was paid, once the business turned that on (paper-rule.ts); until then nothing is kept.
+    const order = refund.return?.order
+    const paper = keptSums(originalInvoice?.sums) ?? (order && (await paperRule(tx)).on ? paperOf(order) : null)
+    // Only the pieces that came back stand on it, by the SKU the buyer ordered. One without its order line: the whole order, as before.
+    // The rest of a refund stands on it with the pieces of the return it belongs to (returns/rest-of-refund.ts).
+    const items = refund.return ? (await piecesOfMoney([refund.return], tx))(refund.return) : []
+    const orderLines = items.every((i) => i.orderItemId) ? await tx.orderItem.findMany({ where: { id: { in: items.map((i) => i.orderItemId!) } }, select: { id: true, sku: true, orderedSku: true } }) : []
+    const back = items.flatMap((i) => { const line = orderLines.find((l) => l.id === i.orderItemId); return line ? [{ name: orderedSkuOf(line), pieces: i.quantity }] : [] })
+    const sums = paper?.lines.length ? creditSums(paper, refund.amountCents, back.length === items.length ? back : []) : null
+
+    // The buyer and the names of its invoice; of the order when the invoice is from before, or when there is none.
+    const words = keptWords(originalInvoice?.words) ?? (order ? await paperWords(tx, order) : null)
 
     const causale =
       opts.causale ??
@@ -142,6 +165,8 @@ export async function assignCreditNoteNumber(
         currencyCode: refund.currencyCode,
         causale,
         issuedAt,
+        ...(words ? { words: words as unknown as Prisma.InputJsonValue } : {}),
+        ...(sums ? { sums: sums as unknown as Prisma.InputJsonValue } : {}),
       },
     })
 
@@ -167,6 +192,7 @@ export async function assignCreditNoteNumber(
       currencyCode: created.currencyCode,
       causale: created.causale,
       originalInvoiceId: created.originalInvoiceId,
+      sums,
       newlyAssigned: true,
     }
   })
@@ -193,6 +219,7 @@ export async function getCreditNoteForRefund(
     currencyCode: cn.currencyCode,
     causale: cn.causale,
     originalInvoiceId: cn.originalInvoiceId,
+    sums: keptSums(cn.sums),
     newlyAssigned: false,
   }
 }

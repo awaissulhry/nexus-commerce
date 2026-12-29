@@ -129,6 +129,10 @@ try {
      ON CONFLICT (id) DO NOTHING`,
   )
   await client.query(workspacePolicySql())
+  // ── 4. the rules that the migrations make and baseline.sql cannot say ─
+  // Partial unique keys, CHECK rules, triggers, list columns that are never NULL. Without them a write that every deployed
+  // database refuses is accepted here. `--without-live-locks` is for the script that makes the file.
+  if (!process.argv.includes('--without-live-locks')) await client.query(readFileSync(join(pkgRoot, 'prisma', 'live-locks.sql'), 'utf8'))
 
   // 🔴 The gate, in the script itself. A-13's ruling: count the policies and refuse a zero. A
   // bootstrap that silently produced an unisolated database is the whole reason this step exists,

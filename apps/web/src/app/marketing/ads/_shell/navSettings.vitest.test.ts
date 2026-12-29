@@ -1,6 +1,6 @@
 /**
- * AM-29 — the ads rail's "Settings" opens the real advertising settings (/settings/advertising: connections and their
- * read/write state). It opened a "This page is not built yet." stub; that route now redirects there too.
+ * AM-29 — the ads rail's "Settings" opens the real advertising settings (connections and their read/write state), never a
+ * stub. They are the part Connections of Ads settings now; the old address of Commerce sends on to it.
  */
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -8,14 +8,14 @@ import { describe, expect, it } from 'vitest'
 import { ADS_NAV, EBAY_ADS_NAV, GOOGLE_ADS_NAV, META_ADS_NAV, adChannelOf, navFor, switchTarget } from './nav'
 
 describe('the rail’s Settings row', () => {
-  it('goes to /settings/advertising', () => {
+  it('goes to the part Connections of Ads settings', () => {
     const row = ADS_NAV.find((n) => n.label === 'Settings')
-    expect(row?.href).toBe('/settings/advertising')
+    expect(row?.href).toBe('/marketing/ads/settings?tab=connections')
   })
 
-  it('the old route redirects there instead of showing a stub', () => {
-    const page = readFileSync(fileURLToPath(new URL('../account-settings/page.tsx', import.meta.url)), 'utf8')
-    expect(page).toContain("redirect('/settings/advertising')")
+  it.each([['account-settings/page.tsx', '/marketing/ads/settings'], ['trust/page.tsx', '/marketing/ads/settings?tab=trust'], ['../../settings/advertising/page.tsx', '/marketing/ads/settings?tab=connections']])('the old page %s sends on instead of showing a stub', (rel, to) => {
+    const page = readFileSync(fileURLToPath(new URL(`../${rel}`, import.meta.url)), 'utf8')
+    expect(page).toContain(`return movedTo('${to}', searchParams)`)
     expect(page).not.toContain('<p>This page is not built yet.</p>')
   })
 })
@@ -24,7 +24,7 @@ describe('the Google channel (Google Ads step 1a)', () => {
   it('has a read-only rail: its Ad Manager and the place its accounts are chosen', () => {
     expect(GOOGLE_ADS_NAV.map((n) => [n.label, n.route, n.href ?? null])).toEqual([
       ['Ad Manager', 'google', null],
-      ['Settings', 'google-settings', '/settings/channels/google'],
+      ['Settings', 'google-settings', '/channels?type=google&part=connection'],
     ])
   })
 
@@ -59,9 +59,10 @@ describe('the Google channel (Google Ads step 1a)', () => {
   it('the switch draws Google as an SVG tile, never an emoji', () => {
     const marks = readFileSync(fileURLToPath(new URL('./BrandMarks.tsx', import.meta.url)), 'utf8')
     expect(marks).toMatch(/export function GoogleBadge[\s\S]*<svg/)
-    const sidebar = readFileSync(fileURLToPath(new URL('./AdsSidebar.tsx', import.meta.url)), 'utf8')
-    expect(sidebar).toContain("{ id: 'google', label: 'Google', Badge: GoogleBadge }")
-    expect(sidebar + marks).not.toMatch(/\p{Extended_Pictographic}/u)
+    // The rail's channel switch is the bar "Where" since 2026-12-24; its channels wear the same tiles.
+    const channel = readFileSync(fileURLToPath(new URL('../_where/ChannelMark.tsx', import.meta.url)), 'utf8')
+    expect(channel).toMatch(/\bgoogle: GoogleBadge\b/)
+    expect(channel + marks).not.toMatch(/\p{Extended_Pictographic}/u)
   })
 })
 
@@ -69,7 +70,7 @@ describe('the Meta channel (Meta ads step 2)', () => {
   it('has a read-only rail: its Ad Manager and the place its connection and ad account are set', () => {
     expect(META_ADS_NAV.map((n) => [n.label, n.route, n.href ?? null])).toEqual([
       ['Ad Manager', 'meta', null],
-      ['Settings', 'meta-settings', '/settings/channels/meta'],
+      ['Settings', 'meta-settings', '/channels?type=meta&part=connection'],
     ])
     expect(navFor('meta')).toBe(META_ADS_NAV)
   })
@@ -92,8 +93,9 @@ describe('the Meta channel (Meta ads step 2)', () => {
   it('the switch draws Meta as an SVG tile, never an emoji', () => {
     const marks = readFileSync(fileURLToPath(new URL('./BrandMarks.tsx', import.meta.url)), 'utf8')
     expect(marks).toMatch(/export function MetaBadge[\s\S]*<svg/)
-    const sidebar = readFileSync(fileURLToPath(new URL('./AdsSidebar.tsx', import.meta.url)), 'utf8')
-    expect(sidebar).toContain("{ id: 'meta', label: 'Meta', Badge: MetaBadge }")
-    expect(sidebar + marks).not.toMatch(/\p{Extended_Pictographic}/u)
+    // The rail's channel switch is the bar "Where" since 2026-12-24; its channels wear the same tiles.
+    const channel = readFileSync(fileURLToPath(new URL('../_where/ChannelMark.tsx', import.meta.url)), 'utf8')
+    expect(channel).toMatch(/\bmeta: MetaBadge\b/)
+    expect(channel + marks).not.toMatch(/\p{Extended_Pictographic}/u)
   })
 })

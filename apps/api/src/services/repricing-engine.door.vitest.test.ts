@@ -1,12 +1,9 @@
 /**
- * The repricing engine's apply goes through the ONE channel price door (2026-10-01).
+ * A price rule never writes a price (24 December 2026: automatic pricing only suggests).
  *
- * 🔴 WHAT THIS GUARDS. `RepricingEngineService.evaluate(..., { applyToProduct: true })` wrote `priceOverride` and
- * `followMasterPrice = false` and nothing else: never `price` (the column the push reads), no audit, no queue row. The
- * evaluator cron then queued a row of its own with no hold and no cancel of a pending one; the manual route queued
- * nothing. Now the engine pins the price through the door (price + priceOverride + follow off, audit, timeline, ONE
- * PRICE_UPDATE row on the 30 s hold), its own rule clamp still decides the price, the door holds it to the product's
- * floor/ceiling in the master currency, and a refusal is recorded on the decision as not applied.
+ * 🔴 WHAT THIS GUARDS. `RepricingEngineService.evaluate(..., { applyToProduct: true })` and, with NEXUS_REPRICER_LIVE=1, the
+ * evaluator cron pinned a rule's price on its listing by themselves. Now `evaluate` answers what the rule would pick and
+ * says that it only suggests, and the cron writes suggestions (`pricing/auto/auto-pricing.vitest.test.ts`).
  *
  * Real PostgreSQL in-process (PGlite). Every id is invented.
  */
@@ -51,56 +48,24 @@ async function seed(id: string, opts: { channel?: 'AMAZON' | 'EBAY'; marketplace
 const market = { currentPrice: 10, buyBoxPrice: 12, lowestCompPrice: null, competitorCount: null }
 const pending = (channelListingId: string) => prisma.outboundSyncQueue.findMany({ where: { channelListingId, syncStatus: 'PENDING' } })
 
-describe('the repricer pins its price through the price door', () => {
-  it('🔴 an applied reprice is price + override + follow off, audited, on the timeline and queued ONCE', () => scoped(async () => {
+describe('a rule never writes a price', () => {
+  it('🔴 asked to apply, it says that it only suggests; the listing and the queue stay as they were', () => scoped(async () => {
     const { listing, rule } = await seed('rp-applied')
     const result = await new RepricingEngineService(prisma as never).evaluate(rule.id, market, { applyToProduct: true })
-    expect(result).toMatchObject({ changed: true, price: 12, applied: true })
-    const stored = await prisma.channelListing.findUniqueOrThrow({ where: { id: listing.id } })
-    expect(stored.followMasterPrice).toBe(false)
-    expect(Number(stored.price)).toBe(12)
-    expect(Number(stored.priceOverride)).toBe(12)
-    const rows = await pending(listing.id)
-    expect(rows.map((row) => [row.syncType, (row.payload as any).price, (row.payload as any).actor])).toEqual([['PRICE_UPDATE', 12, `repricer:${rule.id}`]])
-    expect(await prisma.priceChangeEvent.findMany({ where: { productId: 'rp-applied' }, select: { source: true } })).toEqual([{ source: 'REPRICER' }])
-    expect(await prisma.repricingDecision.findFirstOrThrow({ where: { ruleId: rule.id } })).toMatchObject({ applied: true })
-  }))
-
-  it('🔴 above the product\'s own EUR ceiling: not applied, said on the decision, nothing written or queued', () => scoped(async () => {
-    const { listing, rule } = await seed('rp-ceiling', { product: { maxPrice: 11 } })
-    const result = await new RepricingEngineService(prisma as never).evaluate(rule.id, market, { applyToProduct: true })
-    expect(result).toMatchObject({ changed: true, price: 12, applied: false })
-    expect(result.notApplied).toContain('above its pricing ceiling of 11.00')
-    const decision = await prisma.repricingDecision.findFirstOrThrow({ where: { ruleId: rule.id } })
-    expect(decision.applied).toBe(false)
-    expect(decision.reason).toContain('not applied:')
-    const stored = await prisma.channelListing.findUniqueOrThrow({ where: { id: listing.id } })
-    expect(stored).toMatchObject({ followMasterPrice: true, priceOverride: null })
+    expect(result).toMatchObject({ changed: true, price: 12, applied: false, notApplied: expect.stringContaining('only suggests') })
+    expect(await prisma.channelListing.findUniqueOrThrow({ where: { id: listing.id } })).toMatchObject({ followMasterPrice: true, priceOverride: null })
     expect(await pending(listing.id)).toEqual([])
+    expect(await prisma.repricingDecision.findFirstOrThrow({ where: { ruleId: rule.id } })).toMatchObject({ applied: false, state: null })
   }))
 
-  it('a GBP market is not held to the EUR ceiling (refuse, don\'t convert)', () => scoped(async () => {
-    const { listing, rule } = await seed('rp-gbp', { channel: 'EBAY', marketplace: 'UK', product: { maxPrice: 11 } })
-    const result = await new RepricingEngineService(prisma as never).evaluate(rule.id, market, { applyToProduct: true })
-    expect(result).toMatchObject({ applied: true, price: 12 })
-    expect((await pending(listing.id)).map((row) => (row.payload as any).price)).toEqual([12])
-  }))
-
-  it('without applyToProduct nothing is written: the decision is logged only', () => scoped(async () => {
-    const { listing, rule } = await seed('rp-dry')
-    expect(await new RepricingEngineService(prisma as never).evaluate(rule.id, market)).toMatchObject({ changed: true, applied: false })
-    expect(Number((await prisma.channelListing.findUniqueOrThrow({ where: { id: listing.id } })).price)).toBe(10)
-    expect(await pending(listing.id)).toEqual([])
-  }))
-
-  it('🔴 the live evaluator cron queues the reprice once — the door\'s row, not a second one of its own', () => scoped(async () => {
-    const { listing } = await seed('rp-cron')
+  it('🔴 the cron, live: a suggestion waits, nothing is sent; the ceiling of the product holds it', () => scoped(async () => {
+    const { listing, rule } = await seed('rp-cron', { product: { maxPrice: 11 } })
     await prisma.buyBoxHistory.create({ data: { productId: 'rp-cron', channel: 'AMAZON', marketplace: 'IT', buyBoxPrice: 12, lowestCompetitorPrice: 11.5 } })
     vi.stubEnv('NEXUS_REPRICER_LIVE', '1')
     await runRepricingEvaluatorOnce()
-    const rows = await prisma.outboundSyncQueue.findMany({ where: { channelListingId: listing.id } })
-    expect(rows.map((row) => [row.syncType, (row.payload as any).source, (row.payload as any).price])).toEqual([['PRICE_UPDATE', 'CHANNEL_PRICE_WRITE', 12]])
-    expect(rows[0].holdUntil).not.toBeNull()
-    expect(await prisma.priceChangeEvent.count({ where: { productId: 'rp-cron' } })).toBe(1)
+    expect(await prisma.outboundSyncQueue.count({ where: { channelListingId: listing.id } })).toBe(0)
+    expect(Number((await prisma.channelListing.findUniqueOrThrow({ where: { id: listing.id } })).price)).toBe(10)
+    const [waits] = await prisma.repricingDecision.findMany({ where: { ruleId: rule.id, state: 'WAITS' } })
+    expect(Number(waits.newPrice)).toBe(11)
   }))
 })

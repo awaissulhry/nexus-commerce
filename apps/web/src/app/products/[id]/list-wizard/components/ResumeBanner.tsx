@@ -3,21 +3,22 @@
 /**
  * C.1 — resume context banner.
  *
- * Renders briefly at the top of the wizard when the user opens a
+ * Renders at the top of the wizard when the user opens a
  * wizard they had paused (currentStep > 1 AND the last edit was
  * more than 5 minutes ago). Tells them WHERE they are + WHEN they
- * left off so they re-orient instantly. Auto-dismisses after 8s
- * or on first user interaction inside the wizard surface.
+ * left off so they re-orient instantly. It stays until they close
+ * it or go to another step (ListWizardClient), and it scrolls away
+ * with the step: it must not stand on what the step pins there.
  *
  * Cold starts (Step 1, no prior edits) skip the banner — fresh
  * wizards don't need a "resuming" hint.
  */
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { History, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useTranslations } from '@/lib/i18n/use-translations'
-import { STEPS, findStep, stepTitleKey } from '../lib/steps'
+import { STEPS, findStep, stepTitleKey, stepNumber } from '../lib/steps'
 
 type Translator = ReturnType<typeof useTranslations>['t']
 
@@ -27,12 +28,9 @@ interface Props {
   updatedAt?: string
   /** Override the show threshold for testing. Default 5 minutes. */
   staleThresholdMs?: number
-  /** Override the auto-dismiss delay. Default 8 seconds. */
-  autoDismissMs?: number
 }
 
 const FIVE_MINUTES_MS = 5 * 60 * 1000
-const EIGHT_SECONDS_MS = 8 * 1000
 
 function formatRelative(t: Translator, deltaMs: number): string {
   const seconds = Math.floor(deltaMs / 1000)
@@ -77,7 +75,6 @@ export default function ResumeBanner({
   currentStep,
   updatedAt,
   staleThresholdMs = FIVE_MINUTES_MS,
-  autoDismissMs = EIGHT_SECONDS_MS,
 }: Props) {
   const { t } = useTranslations()
   // Compute once on mount — banner shouldn't reappear if the user
@@ -89,12 +86,6 @@ export default function ResumeBanner({
     return Date.now() - last > staleThresholdMs
   })
   const [dismissed, setDismissed] = useState(false)
-
-  useEffect(() => {
-    if (!shouldShow) return
-    const id = window.setTimeout(() => setDismissed(true), autoDismissMs)
-    return () => window.clearTimeout(id)
-  }, [shouldShow, autoDismissMs])
 
   if (!shouldShow || dismissed) return null
 
@@ -109,7 +100,7 @@ export default function ResumeBanner({
       role="status"
       aria-live="polite"
       className={cn(
-        'sticky top-0 z-10 px-6 py-2.5 border-b flex items-center gap-3',
+        'px-6 py-2.5 border-b flex items-center gap-3',
         'bg-blue-50 border-blue-200 text-blue-900',
         'dark:bg-blue-950 dark:border-blue-900 dark:text-blue-100',
         'motion-safe:animate-fade-in',
@@ -124,7 +115,7 @@ export default function ResumeBanner({
         {t('listWizard.resume.fromConnector')}
         {' '}
         <span className="font-mono">
-          {t('listWizard.resume.stepLabel', { n: step.id })}
+          {t('listWizard.resume.stepLabel', { n: stepNumber(step.id) })}
         </span>
         {' — '}
         <span className="text-blue-700 dark:text-blue-300">

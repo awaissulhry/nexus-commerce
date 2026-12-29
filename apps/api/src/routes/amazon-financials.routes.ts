@@ -3,11 +3,11 @@ import type { FastifyPluginAsync } from 'fastify'
 const amazonFinancialsRoutes: FastifyPluginAsync = async (fastify) => {
   // POST /api/amazon/financials/sync — pull financial events for a date
   // window and write FinancialTransaction rows. Body: { start?, end?, daysBack? }
-  // Defaults to yesterday if no range given. Safe to re-run (idempotent).
+  // Defaults to the last three days if no range is given. Safe to re-run (idempotent).
   fastify.post<{
     Body?: { start?: string; end?: string; daysBack?: number; useV0?: boolean; marketplaceId?: string | null; probe?: boolean; dryRun?: boolean; accountId?: string }
   }>('/financials/sync', async (request, reply) => {
-    const { syncFinancialEvents, syncYesterdayFinancialEvents, syncFinancialTransactions, probeFinancialTransactionsEnvelope, financialsDryRunRefusal } = await import('../services/amazon-financial-events.service.js')
+    const { syncFinancialEvents, syncLastDaysFinancialEvents, syncFinancialTransactions, probeFinancialTransactionsEnvelope, financialsDryRunRefusal } = await import('../services/amazon-financial-events.service.js')
     try {
       if (request.body !== undefined && (request.body === null || typeof request.body !== 'object' || Array.isArray(request.body))) {
         return reply.code(400).send({ success: false, error: 'The financial sync body must be a JSON object.' })
@@ -59,12 +59,12 @@ const amazonFinancialsRoutes: FastifyPluginAsync = async (fastify) => {
           ? await syncFinancialEvents(start, end)
           : await syncFinancialTransactions(start, end, body.marketplaceId, { dryRun, accountId: body.accountId })
       } else {
-        // Yesterday window
+        // The last three days, as the daily cron; the comparison reads yesterday only.
         const end = new Date()
         end.setHours(0, 0, 0, 0)
         const start = new Date(end.getTime() - 24 * 60 * 60 * 1000)
         summary = useV0
-          ? await syncYesterdayFinancialEvents()
+          ? await syncLastDaysFinancialEvents()
           : await syncFinancialTransactions(start, end, body.marketplaceId, { dryRun, accountId: body.accountId })
       }
       return { success: true, ...summary }

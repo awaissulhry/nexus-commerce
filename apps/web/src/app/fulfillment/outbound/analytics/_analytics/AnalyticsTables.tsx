@@ -84,18 +84,19 @@ function CycleCell({ data }: ICellRendererParams<PackerRow>) {
 
 // ── Columns ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+// The minimums of a table stay under 582 px, the room of a card on a screen of 1280: no column stands half behind the edge.
 const CARRIER_COLUMNS: ColDef<CarrierRow>[] = [
-  { sortable: false, colId: 'carrier', headerName: 'Carrier', cellRenderer: CarrierCell, minWidth: 170, flex: 1.1 },
+  { sortable: false, colId: 'carrier', headerName: 'Carrier', cellRenderer: CarrierCell, minWidth: 150, flex: 1.1 },
   { sortable: false, colId: 'count', headerName: 'Shipped', field: 'count', minWidth: 78, flex: 0.5, ...numericColumn },
   // Board widths (176 · 79 · 161 · 124 · 83 of 623): the header "Average per shipment" is never cut.
-  { sortable: false, colId: 'avg', headerName: 'Average per shipment', field: 'avg', minWidth: 160, flex: 1, ...numericColumn },
-  { sortable: false, colId: 'total', headerName: 'Total cost', field: 'total', minWidth: 120, flex: 0.8, ...numericColumn },
+  { sortable: false, colId: 'avg', headerName: 'Average per shipment', field: 'avg', minWidth: 152, flex: 1, ...numericColumn },
+  { sortable: false, colId: 'total', headerName: 'Total cost', field: 'total', minWidth: 106, flex: 0.8, ...numericColumn },
   { sortable: false, colId: 'late', headerName: 'Late rate', cellRenderer: CarrierLateCell, minWidth: 82, flex: 0.5, ...numericColumn },
 ]
 const CHANNEL_COLUMNS: ColDef<ChannelRow>[] = [
   { sortable: false, colId: 'channel', headerName: 'Channel', field: 'name', cellClass: 'nds-cell-strong', minWidth: 85, flex: 0.55 },
   { sortable: false, colId: 'count', headerName: 'Shipped', field: 'count', minWidth: 78, flex: 0.5, ...numericColumn },
-  { sortable: false, colId: 'share', headerName: 'Share', cellRenderer: ChannelShareCell, minWidth: 130, flex: 1 },
+  { sortable: false, colId: 'share', headerName: 'Share', cellRenderer: ChannelShareCell, minWidth: 120, flex: 1 },
   { sortable: false, colId: 'late', headerName: 'Late', field: 'late', minWidth: 57, flex: 0.35, ...numericColumn },
   { sortable: false, colId: 'rate', headerName: 'Late rate', cellRenderer: ChannelRateCell, minWidth: 82, flex: 0.5, ...numericColumn },
   // Board widths (85 · 81 · 158 · 57 · 85 · 157 of 623): the header "Average time to ship" is never cut.

@@ -1,12 +1,7 @@
 import { Suspense } from 'react'
-import ProfitClient from './_components/ProfitClient'
+import { ProfitClient } from '../_profit/ProfitClient'
 
-export const dynamic = 'force-dynamic'
-
+/** Insights › Profit: "What do I keep, and which product loses money?" */
 export default function ProfitPage() {
-  return (
-    <Suspense fallback={<div className="p-6 text-slate-500">Loading profit report…</div>}>
-      <ProfitClient />
-    </Suspense>
-  )
+  return <Suspense><ProfitClient /></Suspense>
 }

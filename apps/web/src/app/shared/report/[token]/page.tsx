@@ -19,12 +19,13 @@
 import { useEffect, useState } from 'react'
 import { use } from 'react'
 import { AlertTriangle } from 'lucide-react'
-import { fetchSharedReport } from '@/app/marketing/ads/reporting/shares-api'
+import { dayInWords, fetchSharedReport, linesInWords, NO_LINK } from '@/app/marketing/ads/reporting/shares-api'
 import './shared-report.css'
 
 type Data = Awaited<ReturnType<typeof fetchSharedReport>>
 
-const fmt = (v: unknown, format?: string) => {
+const fmt = (v: unknown, format?: string, hidden?: boolean) => {
+  if (hidden) return 'Hidden'
   if (v == null) return '—'
   if (typeof v === 'number') {
     if (format === 'money') return `€${v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -54,7 +55,7 @@ export default function SharedReportPage({ params }: { params: Promise<{ token: 
         <div className="shr-empty" role="alert">
           <AlertTriangle size={20} aria-hidden />
           <h1>{err}</h1>
-          <p>Ask whoever sent it for a new link.</p>
+          {err === NO_LINK && <p>Ask whoever sent it for a new link.</p>}
         </div>
       </div>
     )
@@ -70,8 +71,8 @@ export default function SharedReportPage({ params }: { params: Promise<{ token: 
       <header className="shr-head">
         <h1>{data.label || data.title}</h1>
         <p>
-          {result.total.toLocaleString()} row{result.total === 1 ? '' : 's'}
-          {' · '}read-only{' · '}link expires {data.expiresAt.slice(0, 10)}
+          {linesInWords(result.rows.length, result.total, !!result.totals)}
+          {' · '}read-only{' · '}link expires {dayInWords(data.expiresAt)}
         </p>
       </header>
 
@@ -87,7 +88,7 @@ export default function SharedReportPage({ params }: { params: Promise<{ token: 
               <tr key={i}>
                 {result.columns.map((c) => (
                   <td key={c.id} className={c.align === 'right' ? 'num' : undefined}>
-                    {fmt(row[c.id], c.format)}
+                    {fmt(row[c.id], c.format, c.hidden)}
                   </td>
                 ))}
               </tr>
@@ -101,7 +102,7 @@ export default function SharedReportPage({ params }: { params: Promise<{ token: 
               <tr>
                 {result.columns.map((c, i) => (
                   <td key={c.id} className={c.align === 'right' ? 'num' : undefined}>
-                    {i === 0 ? 'Total' : fmt((result.totals as Record<string, unknown>)[c.id], c.format)}
+                    {i === 0 ? 'Total' : fmt((result.totals as Record<string, unknown>)[c.id], c.format, c.hidden)}
                   </td>
                 ))}
               </tr>

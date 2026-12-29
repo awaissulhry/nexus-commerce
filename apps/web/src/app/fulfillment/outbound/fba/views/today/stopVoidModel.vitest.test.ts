@@ -99,7 +99,7 @@ describe('the words (F37)', () => {
     expect(bookHeld(pick)).toBeNull()
     expect(bookHeld(null)).toMatch(/^Reading/)
     expect(bookHeld({ ...pick, found: false, words: 'Amazon has no partnered quote' })).toBe('Amazon has no partnered quote')
-    expect(bookHeld({ ...pick, mode: 'PALLET' })).toMatch(/plan window/)
+    expect(bookHeld({ ...pick, mode: 'PALLET' })).toMatch(/send’s own window/)
     expect(MONEY_NOTE).toBe('Booking a partnered carrier spends money; every booking shows its void deadline until it ends.')
   })
 

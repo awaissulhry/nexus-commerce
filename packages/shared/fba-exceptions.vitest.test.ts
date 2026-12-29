@@ -52,18 +52,17 @@ describe('fbaExceptionsFor', () => {
     expect(codes(list)).toEqual(FBA_EXCEPTION_CODES.filter((c) => c !== 'QUOTE_EXPIRED' && c !== 'PALLET'))
   })
 
-  it('€ per send: Owner, three fixes with the €, a raise to the next €50', () => {
+  it('€ per send: Owner, two fixes with the €, a raise to the next €50', () => {
     const checks = checkFbaLimits({ ...cleanSend, estimateCents: 31_240 }, limits, 0, { dataAgeHours: 1, amazonFeeCents: 0, capacity: { fits: true } }).checks
     const e = one(fbaExceptionsFor(clean({ checks })), 'EUR_PER_SEND')
     expect(e).toMatchObject({ pass: false, state: 'STOP', override: 'OWNER', limit: 25_000, value: 31_240, expiresAt: '2026-12-15T05:40:00.000Z' })
     expect(e.words).toContain('€312.40')
     expect(e.words).toContain('€62.40 over')
     expect(e.fixes.map((f) => [f.id, f.kind, f.who])).toEqual([
-      ['APPROVE_ONCE', 'BOOK', 'OWNER'], ['SEND_LESS', 'LATER', 'ROLE'], ['RAISE_LIMIT', 'RAISE_LIMIT', 'OWNER'],
+      ['APPROVE_ONCE', 'BOOK', 'OWNER'], ['RAISE_LIMIT', 'RAISE_LIMIT', 'OWNER'],
     ])
     expect(e.fixes[0]).toMatchObject({ picked: true, words: 'Approve once · book €312.40', comesWith: null })
-    expect(e.fixes[1]).toMatchObject({ comesWith: 'Comes in a later build' })
-    expect(e.fixes[2]).toMatchObject({ limitKey: 'sendEurCents', to: 35_000, words: 'Raise the limit to €350 a send' })
+    expect(e.fixes[1]).toMatchObject({ limitKey: 'sendEurCents', to: 35_000, words: 'Raise the limit to €350 a send' })
   })
 
   it('€ per send unknown (no quote yet) is NEEDS_PERSON with a wait fix', () => {
@@ -96,7 +95,7 @@ describe('fbaExceptionsFor', () => {
     const checks = checkFbaLimits({ ...cleanSend, boxes: 23 }, limits, 0, { dataAgeHours: 1, amazonFeeCents: 0, capacity: { fits: true } }).checks
     const e = one(fbaExceptionsFor(clean({ checks })), 'BOXES_PER_SEND')
     expect(e).toMatchObject({ pass: false, words: '23 boxes; your limit is 20 boxes.' })
-    expect(e.fixes.map((f) => f.id)).toEqual(['BOOK_PALLET', 'ACCEPT_ONCE', 'SPLIT'])
+    expect(e.fixes.map((f) => f.id)).toEqual(['BOOK_PALLET', 'ACCEPT_ONCE'])
   })
 
   it('pallets: over the limit is PALLETS_PER_SEND; within it a pallet always goes to a person (PALLET)', () => {
@@ -146,7 +145,7 @@ describe('fbaExceptionsFor', () => {
     const checks = checkFbaLimits(cleanSend, limits, 0, { dataAgeHours: 1, amazonFeeCents: 0, capacity: { fits: false, words: '1.4 m³ needed, 0.6 m³ left' } }).checks
     const cap = one(fbaExceptionsFor(clean({ checks })), 'CAPACITY')
     expect(cap).toMatchObject({ pass: false, words: '1.4 m³ needed, 0.6 m³ left' })
-    expect(cap.fixes.map((f) => f.id)).toEqual(['SEND_WHAT_FITS', 'WAIT_MONTH', 'OPEN_SETTINGS'])
+    expect(cap.fixes.map((f) => f.id)).toEqual(['WAIT_MONTH', 'OPEN_SETTINGS'])
     const untyped = one(fbaExceptionsFor(clean({ market: { ...clean().market!, capacity: null } })), 'CAPACITY')
     expect(untyped).toMatchObject({ pass: null })
     expect(untyped.words).toContain('No capacity typed')
@@ -167,7 +166,7 @@ describe('fbaExceptionsFor', () => {
     const checks = checkFbaLimits(cleanSend, limits, 0, { dataAgeHours: 9, amazonFeeCents: 0, capacity: { fits: true } }).checks
     const list = fbaExceptionsFor(clean({ checks }))
     expect(one(list, 'DATA_STALE')).toMatchObject({ pass: false, override: 'NEVER' })
-    expect(one(list, 'DATA_STALE').fixes[0]).toMatchObject({ id: 'RUN_NOW', kind: 'LATER' })
+    expect(one(list, 'DATA_STALE').fixes[0]).toMatchObject({ id: 'ASK_AMAZON_NOW', kind: 'OPEN', page: 'FBA_STOCK' })
     expect(primaryException(list)?.code).toBe('DATA_STALE')
   })
 
@@ -226,8 +225,8 @@ describe('fbaExceptionsFor', () => {
       expect(e.fixes.length).toBeLessThanOrEqual(3)
       expect(e.fixes.filter((f) => f.picked).map((f) => f.id)).toEqual([e.fixes[0].id])
       for (const f of e.fixes) {
-        if (f.kind === 'LATER' && f.id === 'BOOK_PALLET') expect(f.comesWith).toMatch(/^Pallets are off for this market: /)
-        else if (f.kind === 'LATER') expect(['Comes after go-live', 'Comes in a later build']).toContain(f.comesWith)
+        // What Nexus cannot do is not offered: only the pallet may be held, and it says why.
+        if (f.kind === 'LATER') { expect(f.id).toBe('BOOK_PALLET'); expect(f.comesWith).toMatch(/^Pallets are off for this market: /) }
         else expect(f.comesWith).toBeNull()
         if (f.kind === 'RAISE_LIMIT') expect(f.who).toBe('OWNER')
       }

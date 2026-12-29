@@ -97,12 +97,23 @@
   height: 100%;
 }
 
-/* The mapped-value cell lays out value · chevron · source with `.nds-cascade` / `.nds-cascade-value`, defined in
-   `sheet/channel/channel-sheet.css` and kept there for this cell alone (since 2026-10-04 the product sheet's channel
-   cells draw the design system's `MarkedValue`, not `.nds-cascade`). This adds nothing to it and exists so the page can
-   be found in the DOM. */
+/* The mapped-value cell: value · chevron · source on ONE line. Its rules live here, in the sheet this page loads: they
+   were in the Information sheet's stylesheet, and since each tab loads its own code (2026-09-30) a Variants page opened
+   first drew the value above the row line and the source mark below it. */
 .nds-vp-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
   width: 100%;
+}
+
+.nds-vp-value-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /**
@@ -249,4 +260,30 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The band is one line of 40 px where all fits. The counts are never cut ("12 of 12 variants i…" on a tablet): they take two lines
+   beside the button. Where the chips have no room beside them (a phone, a tablet with the mapping panel open), the counts and the
+   button take the next line. */
+.nds-pageband.nds-vp-band {
+  height: auto;
+  min-height: var(--nds-toolbar-h);
+  flex-wrap: wrap;
+  row-gap: var(--nds-space-8);
+  padding-block: 3px;
+  container: nds-vp-band / inline-size;
+}
+.nds-vp-band > .nds-vp-band-sentence { flex: 1 1 150px; min-width: 150px; overflow: visible; line-height: 1.3; white-space: normal; }
+@container nds-vp-band (max-width: 620px) {
+  .nds-vp-band > .nds-vp-band-chips { flex: 1 1 100%; flex-wrap: wrap; overflow: visible; }
+  .nds-vp-band > .nds-vp-band-rule { display: none; }
+  .nds-vp-band > .nds-vp-band-sentence { min-width: 0; }
+}
+@media (max-width: 760px) {
+  .nds-pageband.nds-vp-band { padding-block: var(--nds-space-8); }
+  /* The mapping panel lies over the page, as the record does: its 420 px ran out of the screen, and Save with them. */
+  [data-studio-dock][data-vp-dock='mapping'] { width: 0; border-left: 0; }
+  .nds-vp-dock { position: fixed; inset: var(--nds-topbar-h, 56px) 0 0; z-index: var(--nds-z-rail); width: auto; height: auto; }
+  .nds-vp-channel { overflow-y: auto; }
+  .nds-vp-channel > .nds-vp-sheet { flex: none; min-height: var(--nds-grid-sheet-min, 440px); }
 }

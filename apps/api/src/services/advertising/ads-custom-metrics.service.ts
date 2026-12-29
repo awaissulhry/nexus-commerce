@@ -12,6 +12,7 @@
  * broken rather than silently dropped, so a column that vanishes always has a
  * stated reason.
  */
+import { maySee, type Sees } from './ads-report-rights.js'
 import prisma from '../../db.js'
 import { compileFormula } from './ads-metric-formula.js'
 import { REPORT_SPECS, type ColumnFormat, type ReportSpec } from './ads-report-specs.js'
@@ -116,6 +117,20 @@ export async function listCustomMetrics(reportId?: string): Promise<CustomMetric
   return rows.map(toDto)
 }
 
+/**
+ * A number that somebody wrote stands under its name in reports that are mailed and shared for others. So nobody writes one from numbers
+ * they may not see: under the name of a harmless one it would go out with them.
+ */
+function onlyOfSeen(formula: string, spec: ReportSpec, sees: Sees): void {
+  if (!maySee({ id: 'own', uses: compileFormula(formula, builtinSqlMap(spec)).usedMetrics }, sees)) throw new CustomMetricError('You need the permission to see money for a number that is made of it', 403)
+}
+
+/** A number is found again by an id that is made of its name, so two names must not give the same one: the second would stand in the place of the first. */
+async function idIsFree(name: string, reportId: string, mine: string | null): Promise<void> {
+  const id = customMetricId(name), other = (await prisma.customMetric.findMany({ where: { reportId }, select: { id: true, name: true } })).find((r) => r.id !== mine && customMetricId(r.name) === id)
+  if (other) throw new CustomMetricError(`This name is too close to “${other.name}”. Choose another one`, 409)
+}
+
 export async function createCustomMetric(input: {
   reportId: string
   name: string
@@ -123,9 +138,11 @@ export async function createCustomMetric(input: {
   format?: string
   betterWhen?: string | null
   description?: string | null
-}): Promise<CustomMetricDto> {
+}, sees: Sees): Promise<CustomMetricDto> {
   const spec = getSpec(input.reportId)
   const { name, format, betterWhen } = validate(input, spec)
+  onlyOfSeen(input.formula, spec, sees)
+  await idIsFree(name, input.reportId, null)
   // A custom metric must not shadow a built-in: same name, different meaning.
   if (spec.metrics.some((m) => m.label.toLowerCase() === name.toLowerCase())) {
     throw new CustomMetricError(`"${name}" is already a built-in metric on this report`)
@@ -148,7 +165,7 @@ export async function createCustomMetric(input: {
 
 export async function updateCustomMetric(id: string, input: {
   name?: string; formula?: string; format?: string; betterWhen?: string | null; description?: string | null
-}): Promise<CustomMetricDto> {
+}, sees: Sees): Promise<CustomMetricDto> {
   const existing = await prisma.customMetric.findUnique({ where: { id } })
   if (!existing) throw new CustomMetricError('Custom metric not found', 404)
   const spec = getSpec(existing.reportId)
@@ -159,6 +176,8 @@ export async function updateCustomMetric(id: string, input: {
     betterWhen: input.betterWhen === undefined ? existing.betterWhen : input.betterWhen,
   }
   const { name, format, betterWhen } = validate(merged, spec)
+  onlyOfSeen(merged.formula, spec, sees)
+  await idIsFree(name, existing.reportId, id)
   const updated = await prisma.customMetric.update({
     where: { id },
     data: {
@@ -192,6 +211,8 @@ export interface ResolvedCustomMetric {
   format: ColumnFormat
   betterWhen: 'higher' | 'lower' | null
   sql: string
+  /** The numbers of the report in its formula. */
+  uses: string[]
 }
 
 /**
@@ -207,7 +228,7 @@ export async function resolveCustomMetrics(reportId: string): Promise<ResolvedCu
   const builtins = builtinSqlMap(spec)
   const out: ResolvedCustomMetric[] = []
   for (const r of rows) {
-    const { sql, error } = compileFormula(r.formula, builtins)
+    const { sql, error, usedMetrics } = compileFormula(r.formula, builtins)
     if (error || !sql) continue
     out.push({
       id: customMetricId(r.name),
@@ -215,6 +236,7 @@ export async function resolveCustomMetrics(reportId: string): Promise<ResolvedCu
       format: r.format as ColumnFormat,
       betterWhen: (r.betterWhen as 'higher' | 'lower' | null) ?? null,
       sql,
+      uses: usedMetrics,
     })
   }
   return out

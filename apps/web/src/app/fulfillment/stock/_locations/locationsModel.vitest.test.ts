@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { unbinnedWords,
   DEFAULT_LOCATIONS_PARAMS, binCover, binHeld, binRows, discoverWords, filterBins, filterLocations, locationChanges, locationHeld,
-  locationRows, moveHeld, newLocationBody, parseLocationsParams, routesOf, serializeLocationsParams, switchOffHeld, whereSplit,
+  locationRows, moveHeld, newLocationBody, parseLocationsParams, routesOf, serializeLocationsParams, shopifyRows, switchOffHeld, whereSplit,
   type ApiBin, type ApiLocation, type ApiWarehouse, type LocationForm,
 } from './locationsModel'
 
@@ -137,6 +137,14 @@ describe('bins', () => {
     expect(moveHeld({ ...m, toBinId: 'a2' }, 9)).toBe('Pick a different bin to move to.')
     expect(moveHeld({ ...m, units: '10' }, 9)).toBe('The bin holds 9 units of this product.')
     expect(moveHeld({ ...m, units: '0' }, 9)).toBe('Type the units, a whole number above 0.')
+  })
+})
+
+describe('Shopify locations', () => {
+  it('each says when Shopify last sent a number of it, or that none came', () => {
+    const shop = (name: string, lastReportAt?: string | null) => ({ id: name, code: name, name, externalLocationId: '1', isActive: true, skuCount: 1, totalQuantity: 2, lastReportAt })
+    const when = { now: Date.parse('2026-12-14T10:00:00Z'), timeZone: 'Europe/Rome' }
+    expect(shopifyRows([shop('A', '2026-12-14T08:20:00Z'), shop('B', null), shop('C')], when).map((r) => r.reported)).toEqual(['Last number today 09:20', 'No number from Shopify yet', 'No number from Shopify yet'])
   })
 })
 

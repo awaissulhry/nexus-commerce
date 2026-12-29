@@ -1,12 +1,9 @@
 import { Suspense } from 'react'
-import ForecastClient from './_components/ForecastClient'
+import { AreaPage } from '../../fulfillment/_area/AreaShell'
+import { Forecast } from './Forecast'
 
-export const dynamic = 'force-dynamic'
+export const metadata = { title: 'Forecast · Insights · Nexus' }
 
 export default function InsightsForecastPage() {
-  return (
-    <Suspense fallback={<div className="p-6 text-slate-500">Loading forecast…</div>}>
-      <ForecastClient />
-    </Suspense>
-  )
+  return <AreaPage kind="sheet" title="Forecast"><Suspense><Forecast /></Suspense></AreaPage>
 }

@@ -164,15 +164,17 @@ describe('07 O9 — tracking uploads', () => {
     expect(sc.json()).toMatchObject({ code: 'SHIPMENT_STATE', from: 'PACKED' })
   })
 
-  it('K5: the Orders bulk on a PENDING order with no shipment creates a MANUAL shipment and ships it; Order.status stays (D2); a non-PENDING order is left, as before', async () => {
+  // Until 2026-12-24 a PROCESSING order was passed over without a word. PROCESSING is Amazon's "Unshipped" and eBay's paid order:
+  // the very orders that are to ship. Outbound's queue ships both states too, through the same writer.
+  it('K5: the Orders bulk on an order that is to ship and has no shipment creates a MANUAL shipment and ships it; Order.status stays (D2)', async () => {
     const r = await call('POST', '/orders/bulk-mark-shipped', { orderIds: [ids.noShipmentOrder, ids.processingOrder] })
     expect(r.statusCode, r.body).toBe(200)
-    expect(r.json()).toMatchObject({ ok: true, updated: 1, shipped: 1, refused: [] })
-    const made = await inside(() => database.client.shipment.findMany({ where: { orderId: { in: [ids.noShipmentOrder, ids.processingOrder] } }, select: { orderId: true, carrierCode: true, status: true, shippedAt: true } }))
-    expect(made).toEqual([{ orderId: ids.noShipmentOrder, carrierCode: 'MANUAL', status: 'SHIPPED', shippedAt: expect.any(Date) }])
+    expect(r.json()).toMatchObject({ ok: true, updated: 2, shipped: 2, refused: [] })
+    const made = await inside(() => database.client.shipment.findMany({ where: { orderId: { in: [ids.noShipmentOrder, ids.processingOrder] } }, orderBy: { createdAt: 'asc' }, select: { orderId: true, carrierCode: true, status: true, shippedAt: true } }))
+    expect(made).toEqual([ids.noShipmentOrder, ids.processingOrder].map((orderId) => ({ orderId, carrierCode: 'MANUAL', status: 'SHIPPED', shippedAt: expect.any(Date) })))
     const order = await inside(() => database.client.order.findUniqueOrThrow({ where: { id: ids.noShipmentOrder }, select: { status: true, shippedAt: true } }))
     expect(order).toEqual({ status: 'PENDING', shippedAt: expect.any(Date) })
-    expect((await call('POST', '/orders/bulk-mark-shipped', { orderIds: [ids.noShipmentOrder] })).json()).toMatchObject({ updated: 1, shipped: 0 })
+    expect((await call('POST', '/orders/bulk-mark-shipped', { orderIds: [ids.noShipmentOrder] })).json()).toMatchObject({ updated: 0, shipped: 0, refused: [{ orderId: ids.noShipmentOrder, reason: 'Every parcel of this order has left already.' }] })
   })
 
   it('no upload without a tracking number, for an order Amazon ships, or for a channel the job cannot serve', async () => {
@@ -182,11 +184,19 @@ describe('07 O9 — tracking uploads', () => {
     }
   })
 
-  it('the tracking number is refused for a shipment that is not MANUAL or has left', async () => {
+  it('the tracking number is refused for a shipment that is not MANUAL, or whose message to the channel is on its way', async () => {
     expect((await call('PATCH', `/fulfillment/shipments/${ids.webhook}/tracking`, { trackingNumber: 'X1' })).statusCode).toBe(400)
-    expect((await call('PATCH', `/fulfillment/shipments/${ids.manual}/tracking`, { trackingNumber: 'X1' })).statusCode).toBe(400)
+    expect((await call('PATCH', `/fulfillment/shipments/${ids.manual}/tracking`, { trackingNumber: 'X1' })).json()).toMatchObject({ code: 'TRACKING_ALREADY_QUEUED' })
     expect((await call('PATCH', `/fulfillment/shipments/${ids.noTracking}/tracking`, { trackingNumber: '' })).statusCode).toBe(400)
     expect((await call('PATCH', '/fulfillment/shipments/test-shipment-none/tracking', { trackingNumber: 'X1' })).statusCode).toBe(404)
+  })
+
+  it('the tracking link is a web address: the buyer\'s mail, the shop and the Track button open it', async () => {
+    for (const trackingUrl of ['track.test/1', 'file:///track/1', 'other:1']) {
+      const r = await call('PATCH', `/fulfillment/shipments/${ids.noTracking}/tracking`, { trackingNumber: 'X1', trackingUrl })
+      expect([r.statusCode, r.json().code]).toEqual([400, 'TRACKING_LINK_NOT_VALID'])
+    }
+    expect(await inside(() => database.client.shipment.findUniqueOrThrow({ where: { id: ids.noTracking }, select: { trackingNumber: true, trackingUrl: true } }))).toEqual({ trackingNumber: null, trackingUrl: null })
   })
 
   it('T4: the webhook keeps the newest scan on the shipment (lastTrackingCode / lastTrackingAt); an older replay leaves it', async () => {

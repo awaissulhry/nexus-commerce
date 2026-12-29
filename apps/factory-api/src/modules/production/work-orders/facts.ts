@@ -323,9 +323,9 @@ export async function readReleaseFacts(db: Reader, basics: Basics, date: Busines
   const { workOrder, style, cells, revision, label, ownLabel } = basics
   const current = await readReleasedRevision(db, style.id)
   const parts = await readSpecParts(db, revision?.styleId === style.id ? revision.id : null, workOrder.siteId)
-  // The label it would freeze: can it print the number of these garments at all?
+  // The label it would freeze: can it print the number of these garments at all? The garments of a repair are made and have theirs.
   const named = revision?.labelTemplateId ? label : null
-  const noRoom = await labelRoomOf(db, style.id, (named ?? ownLabel)?.id ?? null)
+  const noRoom = workOrder.kind === 'REPAIR' ? null : await labelRoomOf(db, style.id, (named ?? ownLabel)?.id ?? null, { companyId: workOrder.companyId, frozen: named !== null && revision?.status !== 'DRAFT' ? 'version' : null })
   const roomed = { ...basics, label: label && named ? { ...label, noRoom } : label, ownLabel: ownLabel && !named ? { ...ownLabel, noRoom } : ownLabel }
   if (workOrder.kind === 'REPAIR') {
     // B-W2a-12: a repair checks no certificate, BOM or material (factory-domain production/work-orders/repair).

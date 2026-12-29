@@ -15,9 +15,14 @@
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { publishInboundEvent } from '../inbound-events.service.js'
+import { settleQuietly } from './goods-cost.js'
 import { PO_SECRET_OMIT } from './po-secrets.js'
-import { readStatusHistory, recordStatusChanges } from './inbound-status-history.js'
+import { readQcDecisions, readStatusHistory, recordStatusChanges } from './inbound-status-history.js'
 import { lineProducts, productOf } from './inbound-line-product.js'
+import { claimedOf, lyingOf, readStandings } from './inbound-claims.js'
+import { CLAIM_LINE, claimLine } from './inbound-problems.js'
+import { readProblemSteps } from './inbound-problem-history.js'
+import { SUPPLIER_NAME, deliverySupplier, fromSuppliers } from './inbound-supplier.js'
 import { userNames } from './inbound-user-names.js'
 import { caseSizes } from './inbound-scan-facts.js'
 import { arrivalsRowFlags, dayStart } from './inbound-arrivals-tiles.js'
@@ -113,7 +118,7 @@ export async function listInboundShipments(q: Record<string, any>) {
   if (suppliers.length) {
     const ids = suppliers.filter((x) => x !== 'own')
     and.push({ OR: [
-      ...(ids.length ? [{ purchaseOrder: { supplierId: { in: ids } } }] : []),
+      ...(ids.length ? [fromSuppliers(ids)] : []),
       ...(suppliers.includes('own') ? [{ type: 'MANUFACTURING' as const }] : []),
     ] })
   }
@@ -158,6 +163,7 @@ export async function listInboundShipments(q: Record<string, any>) {
     items: true,
     warehouse: { select: { code: true, name: true } },
     purchaseOrder: { select: { poNumber: true, supplierId: true, supplier: { select: { id: true, name: true } } } },
+    supplier: SUPPLIER_NAME,
     workOrder: { select: { id: true, productId: true, quantity: true } },
     _count: { select: { attachments: true, discrepancies: true } },
   } satisfies Prisma.InboundShipmentInclude
@@ -181,6 +187,7 @@ export async function listInboundShipments(q: Record<string, any>) {
   return {
     items: items.map((s) => ({
       ...s,
+      supplier: deliverySupplier(s),
       flags: flags.get(s.id) ?? { openProblems: 0, qcUnits: 0 },
       urgentSkus: urgentRead.note ? null : urgentOf(s.items, urgentRead.levels),
       items: s.items.map((i) => ({ ...i, product: productOf(products, i.productId) })),
@@ -213,10 +220,11 @@ export async function readInboundShipment(id: string) {
       warehouse: true,
       // IB-7 — the PO's supplier (id, name): the shipment window and the supplier report name it without a second read.
       purchaseOrder: { omit: PO_SECRET_OMIT, include: { supplier: { select: { id: true, name: true } } } },
+      supplier: SUPPLIER_NAME,
       workOrder: true,
       // H.1 additions — full bundle for the detail surface.
       attachments: { orderBy: { uploadedAt: 'desc' } },
-      discrepancies: { where: { inboundShipmentItemId: null }, orderBy: { reportedAt: 'desc' } },
+      discrepancies: { where: { inboundShipmentItemId: null }, orderBy: { reportedAt: 'desc' }, include: { claimLines: CLAIM_LINE } },
     },
   })
   if (!shipment) return null
@@ -235,9 +243,15 @@ export async function readInboundShipment(id: string) {
   const insuranceCents = shipment.insuranceCostCents ?? 0
   const totalCents = goodsCents + shippingCents + customsCents + dutiesCents + insuranceCents
 
+  const decisions = await readQcDecisions(shipment.id)
+  const problemIds = [...shipment.discrepancies, ...shipment.items.flatMap((i) => i.discrepancies)].map((d) => d.id)
+  const [steps, claims] = await Promise.all([
+    readProblemSteps(problemIds),
+    readStandings(prisma, shipment.items.map((i) => ({ id: i.id, lying: lyingOf(i) }))),
+  ])
   const people = [
     ...shipment.items.flatMap((i) => [...i.receipts.map((r) => r.receivedBy), ...i.discrepancies.map((d) => d.reportedBy)]),
-    ...shipment.attachments.map((a) => a.uploadedBy), ...shipment.discrepancies.map((d) => d.reportedBy),
+    ...shipment.attachments.map((a) => a.uploadedBy), ...shipment.discrepancies.map((d) => d.reportedBy), ...decisions.map((d) => d.actor),
   ]
   const [products, history, nameOf, perCase] = await Promise.all([
     lineProducts(shipment.items.map((i) => i.productId)), readStatusHistory(shipment.id), userNames(people),
@@ -246,11 +260,18 @@ export async function readInboundShipment(id: string) {
   const named = (id: string | null) => (id ? nameOf.get(id) ?? null : null)
   return {
     ...shipment,
-    // IB-7 — the supplier's name (the shipment has no supplier of its own: it is the PO's); null without a PO or supplier.
-    supplierName: shipment.purchaseOrder?.supplier?.name ?? null,
+    // IB-7 — the supplier's name: the PO's, or the one a shipment without a PO names itself; null without either.
+    supplier: deliverySupplier(shipment),
+    supplierName: deliverySupplier(shipment)?.name ?? null,
     history,
+    // What Quality check decided after the goods came in: passed into stock or scrapped, by whom and why.
+    qcDecisions: decisions.map((d) => ({
+      id: d.id, sku: d.inboundShipmentItem.sku, action: d.action === 'RELEASE' ? 'passed' : 'scrapped', from: d.fromBucket, quantity: d.quantity,
+      reason: d.reason, at: d.createdAt, by: d.actor, byName: named(d.actor),
+    })),
     attachments: shipment.attachments.map((a) => ({ ...a, uploadedByName: named(a.uploadedBy) })),
-    discrepancies: shipment.discrepancies.map((d) => ({ ...d, reportedByName: named(d.reportedBy) })),
+    // A claim about several lines names them; `steps` = what happened to a problem, each note of it, the newest first.
+    discrepancies: shipment.discrepancies.map(({ claimLines, ...d }) => ({ ...d, reportedByName: named(d.reportedBy), lines: claimLines.map(claimLine), steps: steps.get(d.id) ?? [] })),
     items: shipment.items.map(({ purchaseOrderItem, ...i }) => ({
       ...i,
       product: productOf(products, i.productId),
@@ -258,7 +279,9 @@ export async function readInboundShipment(id: string) {
       unitsPerCase: (i.productId && perCase.get(i.productId)) || null,
       poLine: purchaseOrderItem ? { id: purchaseOrderItem.id, quantityOrdered: purchaseOrderItem.quantityOrdered, unitCostCents: purchaseOrderItem.unitCostCents } : null,
       receipts: i.receipts.map((r) => ({ ...r, receivedByName: named(r.receivedBy) })),
-      discrepancies: i.discrepancies.map((d) => ({ ...d, reportedByName: named(d.reportedBy) })),
+      discrepancies: i.discrepancies.map((d) => ({ ...d, reportedByName: named(d.reportedBy), steps: steps.get(d.id) ?? [] })),
+      // How many of its pieces stand in a claim to the supplier, by where they lie.
+      claimed: claimedOf(claims.get(i.id) ?? []),
     })),
     landedCost: {
       currencyCode: shipment.currencyCode,
@@ -291,6 +314,8 @@ export interface InboundWriteOpts {
   expectedVersion?: number
   actor?: string | null
   source?: 'page' | 'claude'
+  /** The rate in this body is a stored one: its day. Left out: a person typed the rate. */
+  rateOf?: Date | null
 }
 
 const COST_FIELDS = ['currencyCode', 'exchangeRate', 'shippingCostCents', 'customsCostCents', 'dutiesCostCents', 'insuranceCostCents'] as const
@@ -336,7 +361,7 @@ export async function setInboundCosts(id: string, body: InboundCostsInput, opts:
     const lineChanges = items
       .map((it) => ({ it, line: lines.get(it.id)! }))
       .filter(({ it, line }) => line.unitCostCents !== it.unitCostCents)
-    await tx.inboundShipment.update({ where: { id }, data: { ...data, version: { increment: 1 } } })
+    await tx.inboundShipment.update({ where: { id }, data: { ...data, ...(data.exchangeRate !== undefined ? { exchangeRateOf: opts.rateOf ?? null } : {}), version: { increment: 1 } } })
     for (const { it } of lineChanges) {
       await tx.inboundShipmentItem.update({ where: { id: it.id }, data: { unitCostCents: it.unitCostCents } })
     }
@@ -354,6 +379,8 @@ export async function setInboundCosts(id: string, body: InboundCostsInput, opts:
     }
     return { version: ship.version + 1 }
   })
+  // Goods that came in while the rate or the price was not known get their right cost now.
+  await settleQuietly({ shipmentIds: [id] }, { actor: opts.actor, source: 'costs-typed' })
   publishInboundEvent({ type: 'inbound.updated', shipmentId: id, reason: 'costs', ts: Date.now() })
   return done
 }

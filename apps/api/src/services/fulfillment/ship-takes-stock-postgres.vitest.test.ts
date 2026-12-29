@@ -8,7 +8,9 @@
  *   · an order shipped while short (no hold) takes nothing, never goes negative, and is left to the shortfall path
  *     (#3100: the Amazon shipped read + the reconcile take it once stock arrives);
  *   · flag off: no stock moves at ship; the channel's shipped read takes it, as before.
- * D2: Order.status is never written by a ship.
+ * D2: Order.status is never written by a ship of a channel's order: the channel owns it.
+ * Own orders (a swap, an order typed in; channel MANUAL): no channel ever reports their parcel, so they take their stock at
+ * "left" with the flag off too, and the order says SHIPPED (25 December 2026).
  *
  * 🔴 Needs a MULTI-CONNECTION PostgreSQL (the order lock and the race arm mean nothing on PGlite); SKIPS without it.
  * From the repo root: `node scripts/run-real-postgres-tests.mjs` (registered). Only SP-API, queues and caches are faked.
@@ -71,10 +73,10 @@ describe.skipIf(!concurrentDatabaseUrl())(`K5 — Mark shipped takes the held st
       [randomUUID(), WS, mainId, productId, onHand])
     return { productId, sku }
   }
-  const seedOrder = async (lines: Array<{ productId: string; sku: string; quantity: number }>) => {
+  const seedOrder = async (lines: Array<{ productId: string; sku: string; quantity: number }>, channel = 'EBAY') => {
     const id = randomUUID()
     await q(`INSERT INTO "Order" (id,"workspaceId",channel,"channelOrderId",marketplace,status,"totalPrice","customerName","customerEmail","shippingAddress","fulfillmentMethod","updatedAt")
-      VALUES ($1,$2,'EBAY',$1,'IT','PROCESSING',20,'Buyer','buyer@example.test','{"countryCode":"IT"}'::jsonb,'MFN',now())`, [id, WS])
+      VALUES ($1,$2,$3::"OrderChannel",$1,'IT','PROCESSING',20,'Buyer','buyer@example.test','{"countryCode":"IT"}'::jsonb,'MFN',now())`, [id, WS, channel])
     for (const line of lines) {
       await q(`INSERT INTO "OrderItem" (id,"workspaceId","orderId","productId",sku,quantity,price,"updatedAt") VALUES ($1,$2,$3,$4,$5,$6,10,now())`,
         [randomUUID(), WS, id, line.productId, line.sku, line.quantity])
@@ -117,10 +119,6 @@ describe.skipIf(!concurrentDatabaseUrl())(`K5 — Mark shipped takes the held st
   beforeAll(async () => {
     process.env.NEXUS_WORKSPACES_ENABLED = '1'
     database = await concurrentDatabase({ maxConnections: 24 })
-    await q(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_available_invariant" CHECK ("available" = "quantity" - "reserved")`)
-    await q(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_quantity_nonneg" CHECK ("quantity" >= 0)`)
-    await q(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_reserved_nonneg" CHECK ("reserved" >= 0)`)
-    await q(`ALTER TABLE "StockReservation" ADD CONSTRAINT "StockReservation_quantity_positive" CHECK ("quantity" > 0)`)
     mainId = randomUUID()
     fbaId = randomUUID()
     await q(`INSERT INTO "StockLocation" (id,"workspaceId",type,code,name,"updatedAt") VALUES ($1,$3,'WAREHOUSE','IT-MAIN','Main',now()), ($2,$3,'AMAZON_FBA','AMAZON-EU-FBA','FBA',now())`, [mainId, fbaId, WS])
@@ -228,6 +226,37 @@ describe.skipIf(!concurrentDatabaseUrl())(`K5 — Mark shipped takes the held st
     await amazonRead(amazonId, 'shipped', lines)
     expect(await level(p.productId)).toEqual({ quantity: 8, reserved: 0, available: 8 })
     expect(await taken(order.id)).toBe(2)
+  })
+
+  it('8. flag OFF, an own order (a swap): its parcel takes the piece once — also pressed twice at once — the order says SHIPPED, and the reconcile takes 0', async () => {
+    vi.stubEnv('NEXUS_SHIP_TAKES_STOCK', '')
+    const p = await seedProduct()
+    const order = await seedOrder([{ ...p, quantity: 1 }], 'MANUAL')
+    await reserve(order, p.productId, 1)
+    const sid = await seedShipment(order, [{ ...p, quantity: 1 }])
+    const both = await Promise.all([shipIt(sid), shipIt(sid)])
+    expect(both.map((b) => b.outcome).sort()).toEqual(['shipped', 'skipped'])
+    expect(await shipIt(sid)).toMatchObject({ outcome: 'skipped' })
+    expect(await level(p.productId)).toEqual({ quantity: 9, reserved: 0, available: 9 })
+    expect(await orderStatus(order)).toBe('SHIPPED')
+    await reconcile()
+    expect(await level(p.productId)).toEqual({ quantity: 9, reserved: 0, available: 9 })
+    expect(await taken(order)).toBe(1)
+  })
+
+  it('9. flag OFF, an own order in two parcels, the second one seen first by its carrier: each takes its own piece', async () => {
+    vi.stubEnv('NEXUS_SHIP_TAKES_STOCK', '')
+    const p = await seedProduct()
+    const order = await seedOrder([{ ...p, quantity: 3 }], 'MANUAL')
+    await reserve(order, p.productId, 3)
+    const root = await seedShipment(order, [{ ...p, quantity: 1 }])
+    const child = await seedShipment(order, [{ ...p, quantity: 2 }], root)
+    expect(await inBusiness(() => ship.shipShipment({ id: child, source: 'carrier-scan', to: 'IN_TRANSIT' }))).toMatchObject({ outcome: 'shipped', taken: 2 })
+    expect(await level(p.productId)).toEqual({ quantity: 8, reserved: 1, available: 7 })
+    expect(await orderStatus(order)).toBe('PARTIALLY_SHIPPED')
+    expect(await shipIt(root)).toMatchObject({ outcome: 'shipped', taken: 1 })
+    expect(await level(p.productId)).toEqual({ quantity: 7, reserved: 0, available: 7 })
+    expect(await orderStatus(order)).toBe('SHIPPED')
   })
 
   it('7. flag on, K5 review: a MANUAL shipment before its label (PACKED) ships and takes once; an order with no shipment (Orders bulk) gets a MANUAL one created and shipped in one transaction, taken once', async () => {

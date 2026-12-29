@@ -13,8 +13,9 @@
  * (reason UNLINKED): nobody can say there is stock for it.
  *
  * Who competes: every open order the business ships without a live shipment (the queue's own base filters, no
- * channel / search / urgency filter: stock is shared by all of them), not snoozed, in ship-by order; then the snoozed
- * ones, then the orders whose shipment is ON_HOLD — those two only get what the active queue leaves.
+ * channel / search / urgency filter: stock is shared by all of them), not snoozed, in ship-by order; then those that are not
+ * paid yet (orders/unpaid.ts), then the snoozed ones, then the orders whose shipment is ON_HOLD — each only gets what the ones
+ * before it leave.
  *
  * Part shipments — an ON_HOLD order of several live parcels ("Ship what we have": the rest waits on hold) is classified
  * by what is LEFT to ship: the held parcels' items, not the order's lines. Its own holds count only past the units its
@@ -26,6 +27,8 @@
  * indexed). Everything runs through the request's workspace-scoped client, so row-level security applies.
  */
 import prisma from '../../db.js'
+import { notPaidIds } from '../orders/unpaid.js'
+import { isHidden, WAIT_SELECT } from './order-wait.js'
 
 export const SHIP_READINESS_CAP = 5_000
 
@@ -105,9 +108,8 @@ export function classifyShipReadiness(
 
 const READINESS_SELECT = {
   id: true,
-  shipByDate: true,
   purchaseDate: true,
-  shipSnoozedUntil: true,
+  ...WAIT_SELECT,
   items: { select: { sku: true, productId: true, quantity: true } },
 } as const
 
@@ -119,7 +121,7 @@ const HELD_READINESS_SELECT = {
   },
 } as const
 
-type HeldRow = { id: string; shipByDate: Date | null; purchaseDate: Date | null; shipSnoozedUntil: Date | null; items: ReadinessOrder['items']; shipments?: Array<{ status: string; items: ReadinessOrder['items'] }> }
+type HeldRow = { id: string; shipByDate: Date | null; purchaseDate: Date | null; shipSnoozedUntil: Date | null; shipSnoozeKind: string | null; cancelOpen?: string | null; changeOpen?: string | null; items: ReadinessOrder['items']; shipments?: Array<{ status: string; items: ReadinessOrder['items'] }> }
 
 /**
  * Part shipments — what an ON_HOLD order still has to ship: with several live parcels, the held parcels' items, and per
@@ -149,12 +151,14 @@ export class ShipQueueTooLargeError extends Error {
 
 /**
  * Reads the competing orders (`queueWhere` = the queue's base filters, `heldWhere` = the On hold base filters) and
- * classifies them. Returns the readiness per order id and which active (not snoozed) orders are READY / SHORT.
+ * classifies them. Returns the readiness per order id and which active (not snoozed) orders are READY / SHORT; one that is not
+ * paid yet is neither: it stands in `notPaidIds`.
  */
 export async function loadShipReadiness(queueWhere: any, heldWhere: any, now: Date) {
-  const [queue, heldOrders] = await Promise.all([
+  const [queue, heldOrders, unpaid] = await Promise.all([
     prisma.order.findMany({ where: queueWhere, select: READINESS_SELECT, take: SHIP_READINESS_CAP + 1 }),
     prisma.order.findMany({ where: heldWhere, select: HELD_READINESS_SELECT, take: SHIP_READINESS_CAP + 1 }),
+    notPaidIds().then((ids) => new Set(ids)),
   ])
   if (queue.length + heldOrders.length > SHIP_READINESS_CAP) throw new ShipQueueTooLargeError()
   // Part shipments — a held part parcel is classified by what is left to ship.
@@ -167,8 +171,9 @@ export async function loadShipReadiness(queueWhere: any, heldWhere: any, now: Da
     }
   }
 
-  const isSnoozed = (o: { shipSnoozedUntil: Date | null }) => o.shipSnoozedUntil != null && o.shipSnoozedUntil.getTime() > now.getTime()
-  const active = queue.filter((o) => !isSnoozed(o))
+  const isSnoozed = (o: HeldRow) => isHidden(o, now)
+  const active = queue.filter((o) => !isSnoozed(o) && !unpaid.has(o.id))
+  const waitsForMoney = queue.filter((o) => !isSnoozed(o) && unpaid.has(o.id))
   const snoozed = queue.filter(isSnoozed)
 
   const orderIds = [...queue, ...heldOrders].map((o) => o.id)
@@ -195,11 +200,11 @@ export async function loadShipReadiness(queueWhere: any, heldWhere: any, now: Da
   const available = new Map<string, number>()
   for (const row of levelRows as Array<{ productId: string; _sum: { available: number | null } }>) available.set(row.productId, row._sum.available ?? 0)
 
-  const readiness = classifyShipReadiness([active, snoozed, heldOrders], holds, available)
+  const readiness = classifyShipReadiness([active, waitsForMoney, snoozed, heldOrders], holds, available)
   const readyIds: string[] = []
   const shortIds: string[] = []
   for (const o of active) (readiness.get(o.id)?.stockState === 'READY' ? readyIds : shortIds).push(o.id)
-  return { readiness, readyIds, shortIds }
+  return { readiness, readyIds, shortIds, notPaidIds: waitsForMoney.map((o) => o.id) }
 }
 
 /**

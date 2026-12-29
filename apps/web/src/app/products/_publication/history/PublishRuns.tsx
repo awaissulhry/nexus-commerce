@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Search, SlidersHorizontal } from 'lucide-react'
 import { HISTORY_WHAT_LABEL, type HistoryRun, type HistorySource, type HistoryState } from '@nexus/shared/publication-history'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { AsOf, Banner, DateRangePicker, EmptyState, Listbox, MetricStrip, MultiSelect, type ListboxOption, type Metric } from '@/design-system/components'
 import { FilterField, FilterPanel, GridToolbar } from '@/design-system/patterns'
 import { Button, FilterChip, Input, Skeleton, TokenChip, ToolbarButton } from '@/design-system/primitives'
@@ -30,6 +31,7 @@ import {
   EMPTY_FILTERS, PAGE_SIZE, RUN_TILES, WHAT_CHIPS, activeFilterCount, activeFilterTokens, applyTile, isFiltered, listView, tileActive, toggleWhat,
   usePublishRuns, useRunFilterOptions, useRunTileCounts, type FilterToken, type PublishRunsScope, type RunFilters, type StartedPreset,
 } from './usePublishRuns'
+import { PlannedList } from '../plans/PlannedList'
 import styles from './publishRuns.module.css'
 
 export type PublishRunsProps = PublishRunsScope
@@ -294,6 +296,8 @@ export function PublishRuns(props: PublishRunsProps) {
       className={dock.reserve ? `${styles.runs} ${styles.docked}` : styles.runs}
       style={dock.reserve ? ({ '--runs-dock-reserve': `${dock.reserve}px` } as CSSProperties) : undefined}
     >
+      {/* What still waits for its hour, over what went out. */}
+      <PlannedList productId={scope.scope === 'product' ? scope.productId : undefined} />
       {missing.length > 0 && (
         <Banner tone="neutral" title="Some publishes are not in this list">
           <ul className={styles.notes}>
@@ -380,7 +384,7 @@ export function PublishRuns(props: PublishRunsProps) {
             <>
               {search}
               {view === 'rows' && (
-                <ToolbarButton icon={<SlidersHorizontal size={15} aria-hidden />} label="Customise columns" variant="boxed" size="sm"
+                <ToolbarButton icon={<SlidersHorizontal size={15} aria-hidden />} label="Customise columns" variant="boxed" size="sm" tooltipAlign="end"
                   onClick={() => setCustomizeOpen(true)} />
               )}
             </>
@@ -436,7 +440,7 @@ export function PublishRuns(props: PublishRunsProps) {
       )}
       {view === 'rows' && list.hasMore && !list.error && (
         <div className={styles.more}>
-          <Button onClick={list.loadMore} disabled={list.loadingMore}>{list.loadingMore ? 'Loading…' : `Show ${PAGE_SIZE} more`}</Button>
+          <Button onClick={list.loadMore} disabled={list.loadingMore}><SteadyWords now={list.loadingMore ? 'Loading…' : `Show ${PAGE_SIZE} more`} all={['Loading…', `Show ${PAGE_SIZE} more`]} /></Button>
         </div>
       )}
 

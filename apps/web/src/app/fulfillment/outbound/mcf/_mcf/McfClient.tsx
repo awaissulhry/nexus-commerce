@@ -30,7 +30,8 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { CommandKey, sendCommand } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageKeys } from '@/lib/page-keys'
+import { usePageRouter } from '../../../_area/pageRouter'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import { needsPermission } from '../../../_lib/heldWords'
@@ -60,11 +61,11 @@ const OrderCell = memo(function OrderCell({ data, verbs }: Cell) {
   if (!data || !verbs.current) return null
   const tags = <span className={s.tags}><OrderTags channel={data.channel} fulfilment="MCF" prime={data.prime} business={data.business} hideChannel /></span>
   const number = <Link href={verbs.current.orderLink(data)} className="nds-cell-title-link" onClick={(e) => e.stopPropagation()}>{data.orderNumber}</Link>
-  return <IdentityCell noImage title={<>{number}{tags}</>} sub={<span>{data.buyer}</span>} />
+  return <IdentityCell noImage title={<>{number}{tags}</>} sub={data.buyer} />
 })
 
 const ItemsCell = memo(function ItemsCell({ data }: Cell) {
-  return data ? <OrderLine lines={data.lines} /> : null
+  return data ? <OrderLine form="queue" lines={data.lines} /> : null
 })
 
 const RefCell = memo(function RefCell({ data }: Cell) {
@@ -94,13 +95,13 @@ export function mcfColumns(verbs: RefObject<McfVerbs>): ColDef<McfRowView>[] {
   const col = (c: ColDef<McfRowView>): ColDef<McfRowView> => ({ sortable: false, suppressHeaderMenuButton: true, cellRendererParams: params, ...c })
   // Visual pass: the step line needs ~330 px; the rest give room so Action fits at 1440 without a scroll.
   return [
-    col({ colId: 'order', headerName: 'Order', field: 'orderNumber', cellRenderer: OrderCell, minWidth: 160, flex: 0.8, lockPosition: 'left' }),
+    col({ colId: 'order', headerName: 'Order', field: 'orderNumber', cellRenderer: OrderCell, minWidth: 146, flex: 0.8, lockPosition: 'left' }),
     col({ colId: 'channel', headerName: 'Channel', field: 'chmk', minWidth: 90, width: 90 }),
     // Audit V: Items cut the SKU ("GALE-JKT-BLK…") while Status had ~150 px spare; Status gives it.
-    col({ colId: 'status', headerName: 'Status', valueGetter: (p) => p.data?.status.label ?? '', cellRenderer: StatusCell, minWidth: 330, flex: 1.5 }),
-    col({ colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.lines[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: 260, flex: 1.4 }),
-    col({ colId: 'created', headerName: 'Created', field: 'created', minWidth: 140, width: 140, cellClass: 'nds-cell-date' }),
-    col({ colId: 'ref', headerName: 'Amazon ref', field: 'ref', cellRenderer: RefCell, minWidth: 150, flex: 0.7 }),
+    col({ colId: 'status', headerName: 'Status', valueGetter: (p) => p.data?.status.label ?? '', cellRenderer: StatusCell, minWidth: 300, flex: 1.5 }),
+    col({ colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.lines[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: 236, flex: 1.4 }),
+    col({ colId: 'created', headerName: 'Created', field: 'created', minWidth: 124, width: 140, cellClass: 'nds-cell-date' }),
+    col({ colId: 'ref', headerName: 'Amazon ref', field: 'ref', cellRenderer: RefCell, minWidth: 140, flex: 0.7 }),
     col({ colId: 'action', headerName: 'Action', cellRenderer: ActionCell, minWidth: 150, width: 150, resizable: false }),
   ]
 }
@@ -113,7 +114,7 @@ async function readError(res: Response): Promise<string> {
 interface Loaded { tab: McfTab; rows: McfAnswer['shipments'] | null; error: string | null }
 
 export default function McfClient() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const { status: authStatus, has } = useAuth()
   // The API checks inventory.adjust for every write under /api/stock.
@@ -331,6 +332,7 @@ export default function McfClient() {
     { key: 'Escape', label: 'Clear the ticks', run: clearTicks },
   ]
   useGridShortcuts(hostRef, shortcuts, { enabled: !ask, fromPage: true })
+  usePageKeys(narrow ? null : keyHints(!held))
 
   // ── Toolbar, cards, states ──
   const cancellable = ticked.filter((r) => r.canCancel)

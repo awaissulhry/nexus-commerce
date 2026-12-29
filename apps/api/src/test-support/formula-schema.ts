@@ -1,5 +1,6 @@
 import type { PGlite } from '@electric-sql/pglite'
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { workspacePolicySql } from '../../../../packages/database/scripts/workspace-policies.mjs'
 
@@ -28,6 +29,8 @@ export function formulaSchemaStatements(): string[] {
     `INSERT INTO "Workspace" (id, name, status, "isLegacy", "createdByUserId", "creationKey", "updatedAt")
     VALUES ('nexus_legacy_workspace', 'Test business', 'active', true, 'test-bootstrap', 'test-bootstrap', CURRENT_TIMESTAMP)`,
     workspacePolicySql(),
+    // The rules that the migrations make and the schema cannot say: partial unique keys, CHECK rules, triggers.
+    readFileSync(`${root}/packages/database/prisma/live-locks.sql`, 'utf8'),
   ]
 }
 

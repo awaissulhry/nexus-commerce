@@ -2,6 +2,8 @@
 // View-only: nothing here touches row DATA, the Amazon feed, or the variation
 // structure (parent_sku). Groups hold item_sku strings (stable across sessions).
 
+import { keptLong } from '@/lib/workspaces/kept'
+
 export type GroupMode = 'family' | 'fulfillment' | 'custom'
 
 /** Mirrors the editor's FamilyColor / FAMILY_PALETTE. */
@@ -72,10 +74,11 @@ export function makeGroupId(existing: FlatFileGroup[]): string {
   return `g${max + 1}`
 }
 
-// ── localStorage (SSR-safe: never throws) ───────────────────────────────────
+// ── Kept in this browser, for each business (never throws). A group from before the business stood in the name is read
+// until this business has groups of its own: groups only sort the view, they change no row. ─────────────────────────
 function readJson<T>(key: string, fallback: T): T {
   try {
-    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null
+    const raw = keptLong.get(key, key)
     if (raw == null) return fallback
     const parsed = JSON.parse(raw)
     return parsed == null ? fallback : (parsed as T)
@@ -84,11 +87,7 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 function writeJson(key: string, value: unknown): void {
-  try {
-    if (typeof localStorage !== 'undefined') localStorage.setItem(key, JSON.stringify(value))
-  } catch {
-    /* quota / disabled storage — non-fatal */
-  }
+  keptLong.set(key, JSON.stringify(value))
 }
 
 export function loadGroups(market: string): FlatFileGroup[] {

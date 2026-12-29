@@ -1,7 +1,7 @@
 /*
- * Outbound › Removals — layout only (the parts are the design system's). Board O28Removals, a `sheet` frame: above the
- * card the banner and the tabs at the band's 16 px inner edge, 10 px apart; the card 16 px in from the sides and the
- * bottom; the "Coming later" tag sits on the heading's middle line.
+ * Outbound › Removals — layout only (the parts are the design system's). A `sheet` frame: above the card the line that says how
+ * the list stands, the notices and the tabs at the band's 16 px inner edge, 10 px apart; the card 16 px in from the sides and
+ * the bottom.
  */
 .page {
   display: flex;
@@ -30,40 +30,109 @@
   min-width: 0;
 }
 
-.laterTag {
-  vertical-align: middle;
+/* How the list stands and where a removal is made: one line of text that may wrap, never cut. */
+.lead {
+  display: flex;
+  gap: var(--nds-space-8);
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  overflow-wrap: anywhere;
+}
+.lead b {
+  color: var(--nds-text);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.leadIcon {
+  flex: none;
+  margin-top: 2px;
+}
+
+.wrap {
+  overflow-wrap: anywhere;
 }
 
 .muted {
   color: var(--nds-text-2);
-}
-
-/* Under the phone cards: what the grid's footer says on a desktop. */
-.foot {
-  margin: var(--nds-space-8) 0 0;
-  color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
 
-/* ── Visual pass (board O28) ── */
-/* The one-line banner: its title and the InfoTip with the rest. */
-.bannerTitle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-6);
+.plain {
+  font-weight: var(--nds-font-weight-normal);
 }
 
-/* From → to: two chips and an arrow. */
-.route,
-.where {
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
-  height: 100%;
+/* A parcel that comes back and that nobody expects in Inbound. */
+.todo {
+  color: var(--nds-warning-text);
 }
-.routeParts {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-6);
+
+.phoneSearch {
+  width: 100%;
+}
+
+/* ── The window ── */
+/* The answer of a press, between the buttons at the foot. */
+.said {
+  flex: 1;
+  min-width: 0;
   color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  overflow-wrap: anywhere;
+}
+.said.todo {
+  color: var(--nds-warning-text);
+}
+
+.windowBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  min-width: 0;
+}
+
+.skuCell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.parcels {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.parcel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8) var(--nds-space-16);
+  padding: var(--nds-space-10) 0;
+}
+.parcel + .parcel {
+  border-top: 1px solid var(--nds-border);
+}
+
+.parcelText {
+  display: flex;
+  flex: 1 1 16rem;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.parcelHead {
+  overflow-wrap: anywhere;
+}
+
+.parcelEnd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
 }

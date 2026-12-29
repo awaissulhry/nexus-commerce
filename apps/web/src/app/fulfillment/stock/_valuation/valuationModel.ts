@@ -5,7 +5,7 @@
  *   parseValuationParams / serializeValuationParams   the address is the state:
  *        ?view=now|turnover|as-of|layers|year-end  ?q= ?wh= ?brand=a,b ?noCost=1 ?page= ?pageSize=  (Value now)
  *        ?days=7|30|90|180|365 (Turnover) · ?asOf= ?awh= ?fba=1 ?aq= ?apage= (As of) · ?sku= ?lpage= (Cost layers) · ?year=
- *   valueRows(levels, wh)         own WAREHOUSE levels (GET /api/stock) → one row per product: on hand × unit cost
+ *   valueRows(levels, wh)         own WAREHOUSE levels (GET /api/stock?every=1) → one row per product: on hand × unit cost
  *   valueTotals / byWarehouse     the tile, the "no cost yet" warning and the By warehouse panel (same rows, same basis)
  *   byBrand / brandOptions        the By brand panel and the Brand filter (GET /api/stock rows carry the brand, SK-4a)
  *   turnoverRows / channelItems   GET /api/stock/analytics/turnover: per product (fastest first) and sales by channel
@@ -18,6 +18,10 @@
  */
 import { channelLabel } from '@nexus/shared/channel-label'
 import { toParams, type SearchInput } from '../../_area/window/windowParam'
+import { centsWords, moneyWords } from '../../_lib/money'
+import { clockWords } from '../../_lib/whenWords'
+import { pastValueFile, type PastCostOf } from '../_lib/pastValue'
+import { todayIn } from '../_movements/movementsModel'
 
 // ── The address ──
 
@@ -143,6 +147,10 @@ export function dayWords(iso: string, year = false): string {
 }
 
 const n = (v: number) => v.toLocaleString('en-GB')
+/** What a warehouse or a brand is worth: when no unit in it has a cost, nobody knows (never €0.00). */
+export const worthWords = (g: { units: number; noCost: number; value: number }): string =>
+  (g.units !== 0 && g.noCost === g.units ? 'Not known' : moneyWords(g.value))
+
 export const unitsWords = (u: number) => `${n(u)} ${Math.abs(u) === 1 ? 'unit' : 'units'}`
 
 // ── Value now (S10) ──
@@ -152,7 +160,7 @@ export interface ApiStockLevel {
   id: string
   quantity: number
   location: ApiLocation
-  product: { id: string; sku: string; name: string; costPrice: number | string | null; thumbnailUrl?: string | null; images?: Array<{ url: string }>; brand?: string | null }
+  product: { id: string; sku: string; name: string; costPrice: number | string | null; thumbnailUrl?: string | null; images?: Array<{ url: string }>; brand?: string | null; isParent?: boolean; deleted?: boolean }
 }
 export interface StockLevelsAnswer { items: ApiStockLevel[]; total: number; page: number; pageSize: number; totalPages: number }
 
@@ -172,7 +180,10 @@ export interface ValueRow {
   value: number | null
   /** Share of the valued total, %; null without a value. */
   share: number | null
+  /** The pieces lie in the warehouse, but no table of Stock has a row for them: the product is deleted, or it is a parent. */
+  mark: ValueMark | null
 }
+export type ValueMark = 'Deleted' | 'Parent'
 
 const money2 = (v: number) => Math.round(v * 100) / 100
 function costOf(v: number | string | null | undefined): number | null {
@@ -190,7 +201,7 @@ export function valueRows(levels: readonly ApiStockLevel[], wh = ''): ValueRow[]
     const p = l.product
     const row = by.get(p.id) ?? {
       id: p.id, productId: p.id, sku: p.sku, title: p.name, thumbnailUrl: p.thumbnailUrl ?? p.images?.[0]?.url ?? null,
-      brand: p.brand?.trim() || null, onHand: 0, cost: costOf(p.costPrice), value: null, share: null,
+      brand: p.brand?.trim() || null, onHand: 0, cost: costOf(p.costPrice), value: null, share: null, mark: p.deleted ? 'Deleted' : p.isParent ? 'Parent' : null,
     }
     row.onHand += l.quantity
     by.set(p.id, row)
@@ -238,17 +249,23 @@ export function brandOptions(rows: readonly ValueRow[]): Array<{ value: string; 
   return keys.sort((a, b) => Number(a === NO_BRAND) - Number(b === NO_BRAND) || a.localeCompare(b)).map((k) => ({ value: k, label: brandLabel(k) }))
 }
 
-export interface ValueTotals { units: number; value: number; products: number; noCost: number; noCostUnits: number }
+export interface ValueTotals { units: number; value: number; products: number; noCost: number; noCostUnits: number; /** Of the units: on a parent, on a deleted product. */ onParents: number; onDeleted: number }
 
 export function valueTotals(rows: readonly ValueRow[]): ValueTotals {
-  const out: ValueTotals = { units: 0, value: 0, products: rows.length, noCost: 0, noCostUnits: 0 }
+  const out: ValueTotals = { units: 0, value: 0, products: rows.length, noCost: 0, noCostUnits: 0, onParents: 0, onDeleted: 0 }
   for (const r of rows) {
     out.units += r.onHand
+    if (r.mark === 'Parent') out.onParents += r.onHand
+    else if (r.mark === 'Deleted') out.onDeleted += r.onHand
     if (r.value == null) { out.noCost++; out.noCostUnits += r.onHand } else out.value += r.value
   }
   out.value = money2(out.value)
   return out
 }
+
+/** " · 7 units on a parent · 3 units on a deleted product"; '' when every unit stands on a product that is sold. */
+export const markedWords = (t: Pick<ValueTotals, 'onParents' | 'onDeleted'>): string =>
+  `${t.onParents ? ` · ${unitsWords(t.onParents)} on a parent` : ''}${t.onDeleted ? ` · ${unitsWords(t.onDeleted)} on a deleted product` : ''}`
 
 export interface WarehouseValue { code: string; name: string; units: number; value: number; noCost: number }
 
@@ -359,7 +376,7 @@ export function channelTotals(rows: readonly TurnoverChannel[]): Array<TurnoverC
 // ── As of a date (S10b) ──
 
 export interface AsOfLocation { locationId: string; code: string; name: string; type: string; onHand: number }
-export interface AsOfItem { productId: string; sku: string | null; name: string | null; onHand: number; exact: boolean; locations?: AsOfLocation[] }
+export interface AsOfItem { productId: string; sku: string | null; name: string | null; onHand: number; exact: boolean; locations?: AsOfLocation[]; /** The cost of one piece on that day. */ cost?: PastCostOf }
 export interface AsOfGap { productId: string; sku: string | null; levels?: Array<{ code: string; type?: string; quantity: number; ledgerSum: number; unexplained: number }> }
 export interface AsOfAnswer { date: string; asOf: string; items: AsOfItem[]; gaps: { count: number; products: AsOfGap[] }; nextCursor: string | null }
 
@@ -374,6 +391,8 @@ export interface AsOfLocRow {
   then: number
   now: number | null
   exact: boolean
+  /** The cost of one piece on that day; undefined at Amazon: its number is never valued here. */
+  cost: PastCostOf
 }
 
 /** One row per product × location on the day, beside today's number at the same location. */
@@ -387,6 +406,7 @@ export function asOfLocationRows(then: readonly AsOfItem[], now: readonly AsOfIt
       out.push({
         id, productId: i.productId, sku: i.sku ?? '—', title: i.name ?? 'Product no longer in the catalog', code: l.code,
         fba: l.type === 'AMAZON_FBA', then: l.onHand, now: now ? today.get(id) ?? 0 : null, exact: i.exact,
+        cost: l.type === 'AMAZON_FBA' ? undefined : i.cost,
       })
     }
   }
@@ -397,6 +417,14 @@ export function asOfMatches(r: AsOfLocRow, q: string): boolean {
   const t = q.trim().toLowerCase()
   return !t || r.sku.toLowerCase().includes(t) || r.title.toLowerCase().includes(t)
 }
+
+/** The file of a past day, for the accountant: every row of the page, own warehouses first. `day` as YYYY-MM-DD: it stands in the head. */
+export const asOfFile = (day: string): Array<{ header: string; value: (r: AsOfLocRow) => string | number }> => [
+  { header: 'SKU', value: (r) => r.sku }, { header: 'Product', value: (r) => r.title }, { header: 'Place', value: (r) => r.code }, { header: 'Kind', value: (r) => (r.fba ? 'Amazon' : 'Own warehouse') },
+  { header: `On hand at the end of ${day}`, value: (r) => r.then }, { header: 'On hand today', value: (r) => r.now ?? '' },
+  ...pastValueFile<AsOfLocRow>(day, (r) => r.then, (r) => r.cost).map((c) => ({ ...c, value: (r: AsOfLocRow) => (r.fba ? '' : c.value(r)) })),
+  { header: 'The movements add up', value: (r) => (r.exact ? 'yes' : 'no') },
+]
 
 /** The gap check's lines: "GALE-JKT-BLK-L at IT-RICCIONE: the ledger adds up to 3, the shelf says 4." */
 export function gapLines(gaps: readonly AsOfGap[]): string[] {
@@ -447,14 +475,25 @@ export function layerTotals(rows: readonly LayerRow[]): { left: number; value: n
 
 // ── Year-end (S10b) ──
 
+export interface YearEndCheck { tooMany: number; tooManyCents: number; missing: number; missingCents: number; withoutCost: number }
+
 export interface YearEndView {
   year: number
   asOf: string
   source: 'snapshot' | 'live'
   notes: string | null
   units: number
-  valueCents: number
-  byLocation: Array<{ code: string; name: string; units: number; valueCents: number }>
+  /** null = the server did not say (a sum that is hidden or missing is never €0.00). */
+  valueCents: number | null
+  byLocation: Array<{ code: string; name: string; units: number; valueCents: number | null }>
+  /** Transport, customs, insurance and broker of these pieces: not in the value. null = not kept with that year. */
+  onTopCents: number | null
+  /** The cost layers against the shelves: what the value holds too much, and what it misses. null = nobody compared them. */
+  check: YearEndCheck | null
+  /** The goods at Amazon that can be sold, and Amazon's other numbers: not in the value. null = not kept with that year. */
+  amazon: { units: number; valueCents: number; unitsWithoutCost: number; others: Array<{ condition: string; units: number }> } | null
+  /** When this year was saved last, and the sum it kept; null = never (or the server did not say). */
+  saved: { at: string; valueCents: number; by: string | null } | null
   methods: string[]
   vat: string
   currencies: string[]
@@ -464,7 +503,41 @@ const METHOD_WORDS: Record<string, string> = { WAC: 'Weighted average (WAC)', FI
 export const methodWords = (m: string) => METHOD_WORDS[m] ?? m
 
 type Bucket = { units?: number; valueEurCents?: number; valueCents?: number }
+const centsOf = (b: Bucket): number | null => { const v = b.valueEurCents ?? b.valueCents; return typeof v === 'number' && Number.isFinite(v) ? v : null }
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+
+function yearEndCheck(raw: unknown): YearEndCheck | null {
+  if (!isObj(raw) || !isObj(raw.tooMany) || !isObj(raw.missing)) return null
+  const many = raw.tooMany as Bucket
+  const missing = raw.missing as Bucket & { withoutCost?: Bucket }
+  return {
+    tooMany: many.units ?? 0, tooManyCents: many.valueEurCents ?? 0, missing: missing.units ?? 0, missingCents: missing.valueEurCents ?? 0,
+    withoutCost: missing.withoutCost?.units ?? 0,
+  }
+}
+function amazonGoods(raw: unknown): YearEndView['amazon'] {
+  if (!isObj(raw) || typeof raw.units !== 'number') return null
+  const others = Array.isArray(raw.otherConditions) ? (raw.otherConditions as Array<{ condition?: unknown; units?: unknown }>) : []
+  return {
+    units: raw.units, valueCents: Number(raw.valueEurCents ?? 0), unitsWithoutCost: isObj(raw.withoutCost) ? Number(raw.withoutCost.units ?? 0) : 0,
+    others: others.map((o) => ({ condition: String(o.condition ?? ''), units: Number(o.units ?? 0) })).filter((o) => o.units > 0),
+  }
+}
+
+/** "The layers hold 100 pieces too many (€5,000.00) and miss 7 (€50.00)." — null when they agree or nobody compared them. */
+export function checkWords(c: YearEndCheck | null): string | null {
+  if (!c || (c.tooMany === 0 && c.missing === 0)) return null
+  const parts = [
+    c.tooMany > 0 ? `hold ${unitsWords(c.tooMany)} too many (${centsWords(c.tooManyCents)})` : '',
+    c.missing > 0 ? `miss ${unitsWords(c.missing)} (${centsWords(c.missingCents)}${c.withoutCost > 0 ? `; for ${unitsWords(c.withoutCost)} nobody knows a cost` : ''})` : '',
+  ].filter(Boolean)
+  return `The layers ${parts.join(' and ')}.`
+}
+
+const CONDITION_WORDS: Record<string, string> = { UNFULFILLABLE: 'damaged', INBOUND: 'on their way to Amazon', RESERVED: 'kept back by Amazon', RESEARCHING: 'being searched by Amazon' }
+/** Amazon's other numbers in words. The same piece can stand under several countries, so they are never added to the units. */
+export const amazonOthers = (others: ReadonlyArray<{ condition: string; units: number }>): string =>
+  others.map((o) => `${o.units.toLocaleString('en-GB')} ${CONDITION_WORDS[o.condition] ?? o.condition.toLowerCase()}`).join(' · ')
 
 /** Reads both shapes the server keeps (the live compute, and a saved snapshot's JSON as it was written). */
 export function yearEnd(raw: unknown): YearEndView | null {
@@ -473,12 +546,12 @@ export function yearEnd(raw: unknown): YearEndView | null {
   const locs: YearEndView['byLocation'] = []
   if (Array.isArray(raw.byLocation)) {
     for (const l of raw.byLocation as Array<Record<string, unknown>>) {
-      locs.push({ code: String(l.locationCode ?? '(unassigned)'), name: String(l.locationName ?? ''), units: Number(l.units ?? 0), valueCents: Number(l.valueEurCents ?? l.valueCents ?? 0) })
+      locs.push({ code: String(l.locationCode ?? '(unassigned)'), name: String(l.locationName ?? ''), units: Number(l.units ?? 0), valueCents: centsOf(l as Bucket) })
     }
   } else if (isObj(raw.byLocation)) {
     for (const [code, v] of Object.entries(raw.byLocation)) {
       const b = (isObj(v) ? v : {}) as Bucket
-      locs.push({ code, name: '', units: Number(b.units ?? 0), valueCents: Number(b.valueEurCents ?? b.valueCents ?? 0) })
+      locs.push({ code, name: '', units: Number(b.units ?? 0), valueCents: centsOf(b) })
     }
   }
   const methods: string[] = []
@@ -502,8 +575,11 @@ export function yearEnd(raw: unknown): YearEndView | null {
   return {
     year: raw.year, asOf: String(raw.asOf ?? ''), source: raw.source === 'snapshot' ? 'snapshot' : 'live',
     notes: typeof raw.notes === 'string' && raw.notes.trim() ? raw.notes.trim() : null,
-    units: Number(total.units ?? 0), valueCents: Number(total.valueEurCents ?? total.valueCents ?? 0),
-    byLocation: locs.sort((a, b) => b.valueCents - a.valueCents || a.code.localeCompare(b.code)),
+    units: Number(total.units ?? 0), valueCents: centsOf(total),
+    byLocation: locs.sort((a, b) => (b.valueCents ?? 0) - (a.valueCents ?? 0) || a.code.localeCompare(b.code)),
+    onTopCents: typeof raw.onTopEurCents === 'number' ? raw.onTopEurCents : null,
+    check: yearEndCheck(raw.layerCheck), amazon: amazonGoods(raw.amazonFba),
+    saved: isObj(raw.saved) && typeof raw.saved.at === 'string' ? { at: raw.saved.at, valueCents: Number(raw.saved.valueEurCents ?? 0), by: typeof raw.saved.by === 'string' ? raw.saved.by : null } : null,
     methods, vat, currencies,
   }
 }
@@ -518,6 +594,61 @@ export function yearEndState(v: YearEndView | null, year: number, currentYear: n
   if (v.source === 'snapshot') return 'snapshot'
   return year < currentYear ? 'missing' : 'live'
 }
+
+/** When the sum was kept: "Live now · not saved yet" · "Live now · saved 31 Dec 2026 18:02 as €99,417.56" · "31 Dec 2026 (end of the year) · saved 2 Jan 2027 10:12". */
+export function savedWords(v: YearEndView, state: 'snapshot' | 'live'): string {
+  // The day and the hour of one clock, the one the year ends by.
+  const at = v.saved ? `saved ${dayWords(todayIn(Date.parse(v.saved.at)), true)} ${clockWords(v.saved.at, { timeZone: 'Europe/Rome' })}` : null
+  if (state === 'live') return v.saved ? `Live now · ${at} as ${centsWords(v.saved.valueCents)}` : 'Live now · not saved yet'
+  return `${dayWords(v.asOf, true)} (end of the year)${at ? ` · ${at}` : ''}`
+}
+/** Nexus saves a year itself in the first minute after its end. Until this hour of 1 January it is the stock of 31 December. */
+const IN_TIME_UNTIL = '00:10'
+/** Who saved it: a person, Nexus on the last night of the year, or nobody kept it (a year saved before 28 December 2026). */
+export function savedByWords(v: Pick<YearEndView, 'saved'>): string {
+  if (!v.saved) return '—'
+  return v.saved.by === 'system' ? 'Nexus, by itself' : v.saved.by ?? 'Not kept for this year'
+}
+
+/**
+ * A year saved after it was over holds the stock of the day it was saved, not of 31 December: the layers of a past day cannot be read.
+ * The day in words, or null when it was saved in time.
+ */
+export function savedLate(v: YearEndView): string | null {
+  if (v.source !== 'snapshot' || !v.saved) return null
+  const day = todayIn(Date.parse(v.saved.at))
+  if (Number(day.slice(0, 4)) <= v.year) return null
+  return day === `${v.year + 1}-01-01` && clockWords(v.saved.at, { timeZone: 'Europe/Rome' }) < IN_TIME_UNTIL ? null : dayWords(day, true)
+}
+
+export interface YearEndLine { what: string; where: string; units: number | null; cents: number | null; words: string }
+/** The year-end card as a file: the same lines and the same words, so that nothing on the page is missing for the accountant. */
+export function yearEndLines(v: YearEndView, state: 'snapshot' | 'live'): YearEndLine[] {
+  const words = (what: string, text: string): YearEndLine => ({ what, where: '', units: null, cents: null, words: text })
+  const late = savedLate(v)
+  return [
+    ...v.byLocation.map((l) => ({ what: 'In the value', where: [l.code, l.name].filter(Boolean).join(' · '), units: l.units, cents: l.valueCents, words: '' })),
+    { what: 'Total', where: '', units: v.units, cents: v.valueCents, words: '' },
+    { what: 'Not in the value', where: 'Transport, customs, insurance, broker', units: null, cents: v.onTopCents, words: v.onTopCents == null ? 'Not kept with this year' : '' },
+    {
+      what: 'Not in the value', where: 'Goods at Amazon', units: v.amazon?.units ?? null, cents: v.amazon?.valueCents ?? null,
+      words: !v.amazon ? 'Not kept with this year' : [
+        v.amazon.unitsWithoutCost > 0 ? `${unitsWords(v.amazon.unitsWithoutCost)} without a cost` : '', v.amazon.others.length ? `Amazon also says: ${amazonOthers(v.amazon.others)}` : '',
+      ].filter(Boolean).join('. '),
+    },
+    words('Costing method', v.methods.map(methodWords).join(' · ') || '—'),
+    words('VAT', v.vat),
+    words('Currency', v.currencies.join(' · ') || '—'),
+    words('Saved', `${savedWords(v, state)}${late ? `. It holds the stock of ${late}, not of 31 December ${v.year}.` : ''}`),
+    words('Saved by', savedByWords(v)),
+    words('Layers and shelves', checkWords(v.check) ?? (v.check ? 'The cost layers agree with the shelves.' : 'Nobody compared the cost layers with the shelves.')),
+    words('Note', v.notes ?? '—'),
+  ]
+}
+const inEuro = (cents: number | null) => (cents == null ? '' : (cents / 100).toFixed(2))
+export const YEAR_END_FILE: Array<{ header: string; value: (r: YearEndLine) => string | number }> = [
+  { header: 'What', value: (r) => r.what }, { header: 'Where', value: (r) => r.where }, { header: 'Units', value: (r) => r.units ?? '' }, { header: 'Value at cost (EUR)', value: (r) => inEuro(r.cents) }, { header: 'Words', value: (r) => r.words },
+]
 
 /** The years the picker offers: this year and the five before, newest first. */
 export function yearChoices(currentYear: number): number[] {

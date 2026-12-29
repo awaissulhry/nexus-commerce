@@ -13,7 +13,9 @@
  */
 
 import type { FastifyPluginAsync } from 'fastify'
-import { parseInsightsFilters } from '../services/insights/index.js'
+import { moneyOnly, seesMoney } from '../lib/auth/sees-money.js'
+import { forExcel } from '../lib/csv.js'
+import { insightsFilters } from '../services/insights/index.js'
 import { computeInsightsSummary } from '../services/insights/insights-summary.service.js'
 import { computeInsightsBreakdown } from '../services/insights/insights-breakdown.service.js'
 import { computeTopSKUs } from '../services/insights/insights-top-skus.service.js'
@@ -46,8 +48,6 @@ import {
   computeFiscalReport,
   fiscalReportToCsv,
 } from '../services/insights/insights-fiscal.service.js'
-import { moneyOnly } from '../lib/auth/sees-money.js'
-import { wrongPapers, wrongPapersCsv } from '../services/orders/wrong-papers.js'
 import { computeAnomalies } from '../services/insights/insights-anomalies.service.js'
 import { computeExecutiveBrief } from '../services/insights/insights-brief.service.js'
 import {
@@ -66,7 +66,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
       'Cache-Control',
       'private, max-age=30, stale-while-revalidate=60',
     )
-    const filters = parseInsightsFilters(request)
+    const filters = await insightsFilters(request)
     try {
       const summary = await computeInsightsSummary(filters)
       return summary
@@ -82,7 +82,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
       'Cache-Control',
       'private, max-age=30, stale-while-revalidate=60',
     )
-    const filters = parseInsightsFilters(request)
+    const filters = await insightsFilters(request)
     try {
       return await computeInsightsBreakdown(filters)
     } catch (err) {
@@ -99,7 +99,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
         'Cache-Control',
         'private, max-age=30, stale-while-revalidate=60',
       )
-      const filters = parseInsightsFilters(request)
+      const filters = await insightsFilters(request)
       const limit = Math.min(50, Math.max(1, Number(request.query.limit ?? 10)))
       try {
         return { rows: await computeTopSKUs(filters, limit) }
@@ -114,7 +114,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get<{ Querystring: { format?: string } }>(
     '/insights/sales',
     async (request, reply) => {
-      const filters = parseInsightsFilters(request)
+      const filters = await insightsFilters(request)
       try {
         const report = await computeSalesReport(filters)
         if (request.query.format === 'csv') {
@@ -124,7 +124,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
             `attachment; filename="insights-sales-${new Date().toISOString().slice(0, 10)}.csv"`,
           )
           reply.header('Cache-Control', 'private, no-store')
-          return salesReportToCsv(report)
+          return forExcel(salesReportToCsv(report))
         }
         reply.header(
           'Cache-Control',
@@ -143,7 +143,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
     '/insights/profit',
     { preHandler: moneyOnly },
     async (request, reply) => {
-      const filters = parseInsightsFilters(request)
+      const filters = await insightsFilters(request)
       try {
         const report = await computeProfitReport(filters)
         if (request.query.format === 'csv') {
@@ -153,7 +153,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
             `attachment; filename="insights-profit-${new Date().toISOString().slice(0, 10)}.csv"`,
           )
           reply.header('Cache-Control', 'private, no-store')
-          return profitReportToCsv(report)
+          return forExcel(profitReportToCsv(report))
         }
         reply.header(
           'Cache-Control',
@@ -171,7 +171,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get<{ Querystring: { format?: string } }>(
     '/insights/advertising',
     async (request, reply) => {
-      const filters = parseInsightsFilters(request)
+      const filters = await insightsFilters(request)
       try {
         const report = await computeAdvertisingReport(filters)
         if (request.query.format === 'csv') {
@@ -181,7 +181,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
             `attachment; filename="insights-advertising-${new Date().toISOString().slice(0, 10)}.csv"`,
           )
           reply.header('Cache-Control', 'private, no-store')
-          return advertisingReportToCsv(report)
+          return forExcel(advertisingReportToCsv(report))
         }
         reply.header(
           'Cache-Control',
@@ -199,7 +199,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get<{ Querystring: { format?: string } }>(
     '/insights/products',
     async (request, reply) => {
-      const filters = parseInsightsFilters(request)
+      const filters = await insightsFilters(request)
       try {
         const report = await computeProductReport(filters)
         if (request.query.format === 'csv') {
@@ -209,7 +209,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
             `attachment; filename="insights-products-${new Date().toISOString().slice(0, 10)}.csv"`,
           )
           reply.header('Cache-Control', 'private, no-store')
-          return productReportToCsv(report)
+          return forExcel(productReportToCsv(report))
         }
         reply.header(
           'Cache-Control',
@@ -227,7 +227,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get<{ Querystring: { format?: string } }>(
     '/insights/customers',
     async (request, reply) => {
-      const filters = parseInsightsFilters(request)
+      const filters = await insightsFilters(request)
       try {
         const report = await computeCustomerReport(filters)
         if (request.query.format === 'csv') {
@@ -237,7 +237,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
             `attachment; filename="insights-customers-${new Date().toISOString().slice(0, 10)}.csv"`,
           )
           reply.header('Cache-Control', 'private, no-store')
-          return customerReportToCsv(report)
+          return forExcel(customerReportToCsv(report))
         }
         reply.header(
           'Cache-Control',
@@ -254,8 +254,10 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.get<{ Querystring: { format?: string } }>(
     '/insights/inventory',
+    // The value of the stock over its pieces is what a piece costs us.
+    { preHandler: moneyOnly },
     async (request, reply) => {
-      const filters = parseInsightsFilters(request)
+      const filters = await insightsFilters(request)
       try {
         const report = await computeInventoryReport(filters)
         if (request.query.format === 'csv') {
@@ -265,7 +267,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
             `attachment; filename="insights-inventory-${new Date().toISOString().slice(0, 10)}.csv"`,
           )
           reply.header('Cache-Control', 'private, no-store')
-          return inventoryReportToCsv(report)
+          return forExcel(inventoryReportToCsv(report))
         }
         reply.header(
           'Cache-Control',
@@ -280,26 +282,11 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
     },
   )
 
-  // The invoices that say another sum than the buyer paid, for the accountant (?format=csv: the file). All money: for a
-  // person with the right to see it.
-  fastify.get<{ Querystring: { format?: string } }>('/insights/fiscal/wrong-papers', { preHandler: moneyOnly }, async (request, reply) => {
-    try {
-      const list = await wrongPapers()
-      reply.header('Cache-Control', 'private, no-store')
-      if (request.query.format !== 'csv') return list
-      reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', 'attachment; filename="papers-with-a-wrong-sum.csv"')
-      return wrongPapersCsv(list)
-    } catch (err) {
-      request.log.error({ err }, 'insights.fiscal.wrong-papers failed')
-      return reply.code(500).send({ error: 'The list could not be read. Try again.' })
-    }
-  })
-
   fastify.get<{ Querystring: { format?: string } }>(
     '/insights/fiscal',
     { preHandler: moneyOnly },
     async (request, reply) => {
-      const filters = parseInsightsFilters(request)
+      const filters = await insightsFilters(request)
       try {
         const report = await computeFiscalReport(filters)
         if (request.query.format === 'csv') {
@@ -309,7 +296,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
             `attachment; filename="insights-fiscal-${new Date().toISOString().slice(0, 10)}.csv"`,
           )
           reply.header('Cache-Control', 'private, no-store')
-          return fiscalReportToCsv(report)
+          return forExcel(fiscalReportToCsv(report))
         }
         reply.header(
           'Cache-Control',
@@ -328,10 +315,10 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
     '/insights/brief',
     async (request, reply) => {
       reply.header('Cache-Control', 'private, max-age=300')
-      const filters = parseInsightsFilters(request)
+      const filters = await insightsFilters(request)
       const language = request.query.language === 'en' ? 'en' : 'it'
       try {
-        return await computeExecutiveBrief(filters, { language })
+        return await computeExecutiveBrief(filters, { language, money: seesMoney(request) })
       } catch (err) {
         request.log.error({ err }, 'insights.brief failed')
         reply.code(500)
@@ -343,7 +330,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get<{ Querystring: { format?: string } }>(
     '/insights/forecast',
     async (request, reply) => {
-      const filters = parseInsightsFilters(request)
+      const filters = await insightsFilters(request)
       try {
         const report = await computeForecastReport(filters)
         if (request.query.format === 'csv') {
@@ -353,7 +340,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
             `attachment; filename="insights-forecast-${new Date().toISOString().slice(0, 10)}.csv"`,
           )
           reply.header('Cache-Control', 'private, no-store')
-          return forecastReportToCsv(report)
+          return forExcel(forecastReportToCsv(report))
         }
         reply.header(
           'Cache-Control',
@@ -373,7 +360,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
       'Cache-Control',
       'private, max-age=30, stale-while-revalidate=60',
     )
-    const filters = parseInsightsFilters(request)
+    const filters = await insightsFilters(request)
     try {
       return await computeAnomalies(filters)
     } catch (err) {
@@ -388,7 +375,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
       'Cache-Control',
       'private, max-age=30, stale-while-revalidate=60',
     )
-    const filters = parseInsightsFilters(request)
+    const filters = await insightsFilters(request)
     try {
       return await computeWhatChanged(filters)
     } catch (err) {

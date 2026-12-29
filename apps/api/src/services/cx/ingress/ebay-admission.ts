@@ -6,6 +6,7 @@ import { legacyIngress, withIngressWorkspace } from '../../../lib/workspace-ingr
 import { LEGACY_WORKSPACE_ID, requireWorkspace } from '../../../lib/workspace-context.js'
 import { recordInboundInTx, type InboundWriteResult } from './ledger.js'
 import { readEbayNoticeIdentity, readEbayPublicationTime, type EbayNoticeIdentity } from './ebay-revocation-notice.js'
+import { EBAY_MESSAGE_TOPIC, ebayMessageNoticeWithoutWords } from './ebay-message-notice.js'
 import { verifyEbayNotification, type EbayEnvironment } from './ebay-signature.js'
 import { openEbayQuarantineBody } from './ebay-quarantine-crypto.js'
 
@@ -49,7 +50,7 @@ async function lockDelivery(tx: Tx, notice: Pick<Notice, 'environment' | 'signat
 }
 
 /** Topics routed to a business by their verified seller id. Every other topic stays in encrypted quarantine. */
-const ROUTED_TOPICS: ReadonlySet<string> = new Set(['AUTHORIZATION_REVOCATION', 'ORDER_CONFIRMATION'])
+const ROUTED_TOPICS: ReadonlySet<string> = new Set(['AUTHORIZATION_REVOCATION', 'ORDER_CONFIRMATION', EBAY_MESSAGE_TOPIC])
 
 async function ownerFor(tx: Pick<Tx, '$queryRaw'>, notice: Pick<Notice, 'signatureOk' | 'topic' | 'userId' | 'environment'>, lock: boolean) {
   if (!notice.signatureOk || !ROUTED_TOPICS.has(notice.topic) || !notice.userId) return null
@@ -112,11 +113,14 @@ async function open(row: Quarantine): Promise<Notice> {
 }
 
 async function writeOwned(tx: Tx, notice: Notice, connectionId: string, history?: { receivedAt: Date; deliveries: number }): Promise<InboundWriteResult> {
+  // A message notice carries the buyer's words and name. The ledger is no place for them: only the ids are stored, and the
+  // conversation is read back from eBay (ebay-message-processing.ts).
+  const wordless = notice.topic === EBAY_MESSAGE_TOPIC
   const result = await recordInboundInTx(tx, { channel: 'EBAY', eventType: notice.topic,
     externalId: ebayReceiptExternalId(notice.environment, notice.externalId), connectionId,
     // Unscheduled admission is invisible to old workers during a rolling deploy.
     // The ready protocol-aware worker activates and claims it atomically.
-    payload: notice.payload, rawBody: notice.rawBody, signatureOk: true, verifiedBy: 'ebay_ecdsa', queueForRetry: false,
+    payload: wordless ? ebayMessageNoticeWithoutWords(notice.payload) : notice.payload, rawBody: wordless ? null : notice.rawBody, signatureOk: true, verifiedBy: 'ebay_ecdsa', queueForRetry: false,
     providerTimestamp: readEbayPublicationTime(notice.payload),
   }, history)
   if (!result.id) throw new EbayAdmissionError(result.conflict ? 'identity_conflict' : 'storage_unavailable')

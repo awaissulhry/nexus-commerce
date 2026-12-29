@@ -7,14 +7,22 @@
  *   eBay     earliest lineItems[].lineItemFulfillmentInstructions.shipByDate → CHANNEL
  *            else purchase + the handling days the import uses (1)        → HANDLING_TIME (the old behaviour)
  *   Etsy     earliest transactions[].expected_ship_date (epoch seconds)    → CHANNEL
- *   Shopify  purchase + 1 business day (Mon–Fri, Europe/Rome), end of that day → BUSINESS_DAY_RULE (decision D5)
+ *   Shopify  purchase + 1 working day (Europe/Rome), end of that day      → BUSINESS_DAY_RULE (decision D5)
  *   nothing to go on                                                       → UNKNOWN (date null)
  *
  * mergeShipBy: a re-import keeps the channel's value fresh, but a CHANNEL date is never replaced by a rule or a
  * handling-time estimate, and a known date is never cleared by an UNKNOWN read.
  *
- * No public-holiday table exists in the repo, so the business-day rule skips weekends only.
+ * Only the rule of the own shop counts working days. eBay's estimate stays as it was: eBay has its own calendar, and a later guess could
+ * send a parcel late there.
+ * A working day is Monday to Friday and no national holiday of Italy: the one list is @nexus/shared/fba-working-day (the
+ * parcel of a swap reads it too). The day of a town's patron is not in it. There is no cut-off hour: an order of 23:59 counts
+ * for its own day. A day that a channel gives is never moved, also when it is a holiday.
+ *
+ * An open order with a stored day: the next message of the shop works it out again from the purchase date; the
+ * backfill does it for all at once. The day can only move later by that, never earlier, so no order becomes late.
  */
+import { isItalianWorkingDay } from '@nexus/shared/fba-working-day'
 
 export const SHIP_BY_SOURCES = ['CHANNEL', 'HANDLING_TIME', 'BUSINESS_DAY_RULE', 'UNKNOWN'] as const
 export type ShipBySource = (typeof SHIP_BY_SOURCES)[number]
@@ -96,8 +104,8 @@ function romeInstant(wallClockAsUtcMs: number): number {
 }
 
 /**
- * Add N business days (Mon–Fri) to the Rome calendar day of `from`, counting only weekdays as they pass: Mon → Tue,
- * Fri → Mon, Sat → Mon, Sun → Mon. Returns the END of that Rome day (23:59:59.999 Rome time).
+ * Add N working days to the Rome calendar day of `from`, counting only working days as they pass: Mon → Tue, Fri → Mon,
+ * Sat → Mon, Sun → Mon, 31 Dec → the first working day after New Year. Returns the END of that Rome day (23:59:59.999 Rome time).
  */
 export function addRomeBusinessDaysEndOfDay(from: Date, days: number): Date {
   const wall = new Date(romeWallClock(from.getTime()))
@@ -105,13 +113,12 @@ export function addRomeBusinessDaysEndOfDay(from: Date, days: number): Date {
   let added = 0
   while (added < days) {
     day += DAY_MS
-    const dow = new Date(day).getUTCDay()
-    if (dow !== 0 && dow !== 6) added++
+    if (isItalianWorkingDay(new Date(day).toISOString().slice(0, 10))) added++
   }
   return new Date(romeInstant(day + DAY_MS - 1))
 }
 
-/** Shopify (our own shop, no channel ship-by): purchase + 1 business day, Europe/Rome (Owner decision D5). */
+/** Shopify (our own shop, no channel ship-by): purchase + 1 working day, Europe/Rome (Owner decision D5). */
 export function shopifyShipBy(purchaseDate: Date | null | undefined, businessDays = 1): ShipBy {
   const date = validDate(purchaseDate ?? null)
   return date ? { shipByDate: addRomeBusinessDaysEndOfDay(date, businessDays), shipBySource: 'BUSINESS_DAY_RULE' } : UNKNOWN

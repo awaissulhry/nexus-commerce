@@ -15,24 +15,22 @@
 
 import { AlertTriangle, Check } from 'lucide-react'
 import { Spinner } from '@/design-system/primitives'
+import { clockTime } from '@/design-system/grid/renderers/format'
 
 import { useStudioSave, useStudioScope, useStudioSaveMessage } from './contracts'
 import { describeSaveState } from './saveState'
 import { MASTER_SCOPE } from './types'
+import { usePhotoPublish } from './images/plan-page/photoPublish'
 import styles from './studio.module.css'
-
-function clock(at: number): string {
-  // Locale-formatted and client-only: the timestamp cannot exist before a write, so there is no
-  // server render of it to mismatch against.
-  return new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
-}
 
 export function SaveIndicator() {
   const state = useStudioSave()
   const manualMessage = useStudioSaveMessage()
   const { tab, scope } = useStudioScope()
+  // The Images page of a family on the photo plan is open: it saves each change by itself and reports it here.
+  const photosSave = !!usePhotoPublish()
   // Every word, and which branch, is decided in `saveState.ts` where it is asserted. This is markup.
-  const d = describeSaveState(state, clock)
+  const d = describeSaveState(state, clockTime) // the footer's clock: "Saved 03:48 AM" stood above "Saved 03:48"
   const channelInformation = (tab === 'sheet' || tab === 'variants') && scope !== MASTER_SCOPE
   const deliveryNote = scope === 'ETSY'
     ? 'Information edits save as Nexus drafts. Saving does not publish or deliver them to Etsy.'
@@ -40,7 +38,7 @@ export function SaveIndicator() {
   if (manualMessage) return <span className={styles.saveState}>{manualMessage}</span>
 
   if (tab === 'variation-order' || tab === 'shopify-family' || tab === 'shopify-metafields') return <span className={styles.saveState}>Save draft on this page</span>
-  if (tab === 'images' && (scope === 'EBAY' || scope === 'AMAZON')) return <span className={styles.saveState}>Save draft on this page</span>
+  if (tab === 'images' && !photosSave && (scope === 'EBAY' || scope === 'AMAZON')) return <span className={styles.saveState}>Save draft on this page</span>
 
   /*
    * MX.P — the Matrix autosaves like the sheet, and says so EXPLICITLY rather than by falling

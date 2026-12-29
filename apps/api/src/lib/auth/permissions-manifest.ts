@@ -99,6 +99,9 @@ export const ENTRIES: Entry[] = [
     p === '/api/auth/workspace-invitations/accept' ||
     p === '/api/auth/password/reset-request' ||
     p === '/api/auth/password/reset' ||
+    p === '/api/auth/password/reset/preview' ||
+    p === '/api/auth/email/confirm' ||
+    p === '/api/auth/email/confirm/preview' ||
     p === '/api/auth/invitations/accept' ||
     p === '/api/auth/invitations/accept/preview'),
   // MCP.5 — OAuth for connecting Claude (routes/oauth.routes.ts). Claude calls the token,
@@ -121,10 +124,32 @@ export const ENTRIES: Entry[] = [
   P(PG.dashboard, pfx('/api/auth/2fa')),
   // Password changes are self-service; the handler verifies the current password and session.
   P(PG.dashboard, (m, p) => m.toUpperCase() === 'POST' && p === '/api/auth/password/change'),
+  // One's own e-mail: the handler asks for the password (and the code of the phone) and works on req.authUser only.
+  P(PG.dashboard, (_m, p) => p === '/api/auth/email/change'),
 
   // ── Team & Access (S4 console) ──────────────────────────────────
   RW(F.usersManage, F.usersManage, pfx('/api/team/users')),
   RW(F.rolesManage, F.rolesManage, pfx('/api/team/roles')),
+  // ── Channels and Settings (routes/channel-desk.routes.ts, change-history.routes.ts, deleted.routes.ts) ──
+  // Deleting for good is its own right (admin.purge: owners and admins), whatever the thing is: the right to edit an order or to
+  // make a purchase order moves it to "Deleted" and back, never away for ever. Before the page rules of each thing.
+  P(F.adminPurge, (m, p) => m.toUpperCase() === 'POST' && (p.endsWith('/bulk-hard-delete') || p === '/api/deleted/for-good' || p === '/api/content/library/bin/delete-for-good' || p === '/api/outbound-queue/purge-failed')),
+  // What is deleted: each kind is shown, and put back, with the rights of its own page (checked in the service).
+  P(PG.dashboard, pfx('/api/deleted')),
+  // Everybody with the page reads the Channels area; a press needs the right of what it does. Only the look before "Fix" is a
+  // POST that reads.
+  P(PG.syncLogs, (m, p) => m.toUpperCase() === 'POST' && p === '/api/channel-desk/problems/fix/look'),
+  P(F.listingsEdit, (m, p) => m.toUpperCase() === 'POST' && p === '/api/channel-desk/problems/fix'),
+  // The value lists are field mapping: the same right as the push rules (/api/pim).
+  RW(F.pimManage, F.pimManage, (m, p) => p.startsWith('/api/channel-desk/values') || p.startsWith('/api/channel-desk/sizes')),
+  // The right to the logs shows what goes in and out, never a sign-in: its dates, its name at the channel and its history ask the right of the connections.
+  // So does the switch of a market: it stops the reading of orders.
+  P(F.settingsIntegrationsManage, (_m, p) => p === '/api/channel-desk/accounts/:id/connection' || p === '/api/channel-desk/accounts/:id/log' || p === '/api/channel-desk/markets/:market'),
+  RW(PG.syncLogs, F.syncManage, pfx('/api/channel-desk')),
+  // The history of changes. An Undo is a change of the thing itself: its own right is checked in the service, with this one.
+  P(F.auditView, pfx('/api/change-history')),
+  // Stops or starts sending to a channel, or queues a price or a stock number for it: never the right to run a report.
+  P(F.syncManage, (m, p) => m.toUpperCase() === 'POST' && (p === '/api/dashboard/circuit-breakers/:channel/reset' || p === '/api/dashboard/stock-drift/:id/resync')),
   P(F.auditView, pfx('/api/audit-log')),
   P(F.auditView, (_m, p) => p === '/api/events'),
   P(F.sessionsManage, pfx('/api/team/sessions')),
@@ -143,11 +168,13 @@ export const ENTRIES: Entry[] = [
   RW(F.settingsWebhooksManage, F.settingsWebhooksManage, pfx('/api/settings/webhooks')),
   RW(F.settingsPrivacyManage, F.settingsPrivacyManage, pfx('/api/settings/privacy')),
   RW(F.settingsSecurityManage, F.settingsSecurityManage, pfx('/api/settings/2fa')),
-  RW(F.settingsSecurityManage, F.settingsSecurityManage, pfx('/api/settings/sessions')),
+  // A person's own sign-ins, sign-in history and photo: the routes read and change the signed-in person's rows only.
+  P(PG.dashboard, (_m, p) => p === '/api/settings/sessions' || p.startsWith('/api/settings/sessions/') || p === '/api/settings/login-history' || p === '/api/settings/profile/avatar'),
   // MCP.6 — a person's own Claude connections, in every business: self-service like /api/auth/2fa.
   // An identity route (personalSettingsRoute); the service reads and revokes the signed-in person's only.
   P(PG.dashboard, (_m, p) => p === '/api/settings/connected-apps' || p.startsWith('/api/settings/connected-apps/')),
-  RW(F.settingsView, F.settingsSecurityManage, pfx('/api/settings/login-history')),
+  // What reaches ME: the service reads and writes the signed-in person's own row only.
+  P(PG.dashboard, (_m, p) => p === '/api/settings/my-alerts' || p === '/api/settings/my-mails'),
   // FBA v3 FB-6 — supply alert settings + their delivery log: read with settings, changed by Owner / admins (X17).
   RW(F.settingsView, F.settingsNotificationsEdit, pfx('/api/settings/notifications/supply-alerts')),
   RW(F.settingsView, F.settingsNotificationsEdit, pfx('/api/settings/notifications')),
@@ -186,13 +213,16 @@ export const ENTRIES: Entry[] = [
   P(F.inventoryView, (m, p) => m === 'GET' && p.startsWith('/api/stock-pool/')),
   P(F.settingsWorkspaceEdit, (m, p) => m === 'POST' && p.startsWith('/api/stock-pool/grants')),
   P(F.inventoryAdjust, (m, p) => m === 'POST' && p.startsWith('/api/stock-pool/products/')),
+  // Which accounts there are: whoever sees listings (the studio and Publish list them). Without the right to manage connections the
+  // route leaves out all but the name and the state (FOR_LISTINGS in connections.routes.ts). Every change stays below.
+  P(F.listingsView, (m, p) => isRead(m) && p === '/api/connections'),
   RW(F.settingsIntegrationsManage, F.settingsIntegrationsManage, pfx('/api/connections')),
   RW(F.settingsIntegrationsManage, F.settingsIntegrationsManage, (_m, p) => p.includes('/setup') && p.startsWith('/api/shopify')),
   // The Shopify orders shadow report (read-only counts before order ingest): the people who manage
   // connections. It spends the account's Shopify read budget, so it is not a general orders read.
   P(F.settingsIntegrationsManage, (_m, p) => p === '/api/shopify/shadow-report/:accountId'),
   // Shopify order import per account: its start date (T0, set once) and the order webhooks it registers.
-  P(F.settingsIntegrationsManage, (_m, p) => p === '/api/shopify/order-import/:accountId' || p === '/api/shopify/order-import/:accountId/start'),
+  P(F.settingsIntegrationsManage, (_m, p) => p === '/api/shopify/order-import/:accountId' || p === '/api/shopify/order-import/:accountId/look' || p === '/api/shopify/order-import/:accountId/start'),
   // Shopify marketing consent (2026-10-26) — the one-time backfill of buyers' e-mail consent, by the same people.
   P(F.settingsIntegrationsManage, (_m, p) => p === '/api/shopify/marketing-consent/:accountId/backfill'),
 
@@ -241,7 +271,7 @@ export const ENTRIES: Entry[] = [
   P(PUBLIC, pfx('/api/po/ack/')),
   P(PUBLIC, pfx('/api/po/approve/')),
   P(PUBLIC, pfx('/api/r/')),
-  P(PUBLIC, (_m, p) => p.startsWith('/api/api/public/')),
+  P(PUBLIC, (m, p) => isRead(m) && (p.startsWith('/api/public/track/') || p.startsWith('/api/public/seller/'))),
   P(PUBLIC, (_m, p) => p === '/api/email/unsubscribe'),
 
   // ── S2 coverage: nav rail counts (any authenticated user) ──────
@@ -277,6 +307,8 @@ export const ENTRIES: Entry[] = [
   RW(F.productsView, F.productsPublish, (_m, p) => p === '/api/publications' || p.startsWith('/api/publications/')),
   // Sheet publish parity, step 5 — a publication batch sends reviews to channels; reading or cancelling one is part of publishing.
   P(F.productsPublish, (_m, p) => p === '/api/publication-batches' || p.startsWith('/api/publication-batches/')),
+  // Publish on a day: seeing the plans is a view, as the publish history; planning, moving and taking back is publishing.
+  RW(F.productsView, F.productsPublish, (_m, p) => p === '/api/publish-plans' || p.startsWith('/api/publish-plans/')),
   // Sheet publish parity, step 7 — the Status column's changes. Ending a live listing is a delete (house rule A-10, like
   // /api/ebay/flat-file/delete); pausing, resuming and relisting are publishing. The state read is a GET under the
   // /api/products prefix rule (products.view). Both rules precede that prefix rule.
@@ -444,6 +476,9 @@ export const ENTRIES: Entry[] = [
   // 2a — what deleting or pausing a rank schedule would give back: a read (it writes nothing), named on its own so no
   // reorder of the rules below can make the delete dialog need a write permission to show it.
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/rank-schedule-groups\/[^/]+\/release-preview$/.test(p)),
+  // Hourly bids (2026-12-24, routes/advertising-hourly-plans.routes.ts) — what an unsaved plan would touch and send: three POSTs
+  // that write nothing (the question holds up to 2,000 campaign ids), so ads.view, like the page's other reads.
+  P(F.adsView, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/hourly-plans\/(touch|hours|writes)$/.test(p)),
   // Owner 2026-10-04 — live campaigns rank left bids changed on, waiting for a person: the list is a read; giving one
   // back changes bids, so it asks for what changing a rank schedule asks for (ads.campaigns.manage). Named on their own
   // for the same reason as the preview above.
@@ -452,21 +487,24 @@ export const ENTRIES: Entry[] = [
   // Ads brain page A1 — the bid brain's read views (routes/advertising-brain.routes.ts: the same answers as Claude's bid-brain
   // tool; ads.view): named on their own so no reorder of the /automation rules below can make a read need
   // ads.automation.manage. Reads only; the brain's writes keep the /automation rule.
-  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/automation\/brain\/bid-brain\/[^/]+$/.test(p)),
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/automation\/brain\/(bid-brain\/[^/]+|view\/[^/]+|page)$/.test(p)),
   // A5 — the brain's writes (each a request through the approval gate, which checks the tool's own permissions and ai.run):
   // ads.automation.manage, named on its own so the /bid rule below can never catch …/brain/bid-brain/enrollment.
   P(F.adsAutomationManage, (m, p) => !isRead(m) && p.startsWith('/api/advertising/automation/brain/')),
   // Bid page (2026-10-10) — the bid rules (routes/advertising-bid-rules.routes.ts): the list, a rule's history and the preview
   // of a rule body (a POST that writes nothing) are reads (ads.view); archive and unarchive change a rule
   // (ads.automation.manage). Named on their own so the /bid rule below can never hand them ads.bids.edit.
-  P(F.adsView, (m, p) => (isRead(m) && /^\/api\/advertising\/bid-rules(\/[^/]+\/history)?$/.test(p)) || (m.toUpperCase() === 'POST' && p === '/api/advertising/bid-rules/preview')),
+  P(F.adsView, (m, p) => (isRead(m) && /^\/api\/advertising\/bid-rules(\/[^/]+\/(history|days))?$/.test(p)) || (m.toUpperCase() === 'POST' && p === '/api/advertising/bid-rules/preview')),
   P(F.adsAutomationManage, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/bid-rules\/[^/]+\/(archive|unarchive)$/.test(p)),
+  // The page Rank & share (routes/advertising-rank-share.routes.ts): twelve weeks of every search, one search, the markets, words
+  // for a list, the numbers of its rules. Reads, ads.view; money keys stripped without financials.adspend.view. Named on their own.
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/rank-share\/(weeks|term|markets|words|rules)$/.test(p)),
   // Keyword Harvest page (2026-10-10, lane HCORE) — the harvest engine (routes/advertising-harvest.routes.ts): its reads and
-  // the two previews (POSTs that write nothing) need ads.view; a harvest change set, its undo, a skip and a decision on a
+  // the two previews and the numbers of a few terms (POSTs that write nothing) need ads.view; a harvest change set, its undo, a skip and a decision on a
   // waiting harvest need ads.campaigns.manage (the gate checks the apply-harvest tool's own permissions again); rules and
   // sources change automation (ads.automation.manage). Named on their own, before the /advertising rules below.
   P(F.adsView, (m, p) => (isRead(m) && /^\/api\/advertising\/harvest\/(candidates|destinations|history|rules|rules\/[^/]+\/history|sources)$/.test(p))
-    || (m.toUpperCase() === 'POST' && /^\/api\/advertising\/harvest\/(preview|rules\/preview)$/.test(p))),
+    || (m.toUpperCase() === 'POST' && /^\/api\/advertising\/harvest\/(preview|rules\/preview|numbers)$/.test(p))),
   P(F.adsCampaignsManage, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/harvest\/(apply|undo|skip|unskip|waiting\/decide)$/.test(p)),
   P(F.adsAutomationManage, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/harvest\/(rules\/mode|rules\/[^/]+\/(archive|unarchive)|sources\/(assign|detach|pause|resume))$/.test(p)),
   // Negative Targeting page, RULES block (routes/advertising-waste.routes.ts): the list, a rule's history, the starters and
@@ -487,9 +525,69 @@ export const ENTRIES: Entry[] = [
   // Negative Targeting, Words view (step 4, 2026-10-25): the words, every id that matches, one word. Reads, ads.view; money
   // keys stripped without financials.adspend.view. Named on their own.
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/waste\/(words(\/ids)?|word\/[^/]+)$/.test(p)),
+  // The same page, window "Protected words": the words, who set them and what was added or removed. A read, ads.view; no money.
+  P(F.adsView, (m, p) => isRead(m) && p === '/api/advertising/waste/protected-words'),
+  // The places of the advertising pages and the numbers of a choice of them (routes/advertising-places.routes.ts): reads,
+  // ads.view; money keys stripped without the financials permissions. Named on their own.
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/places(\/summary)?$/.test(p)),
+  // A person's own quick picks of the bar "Where" (routes/advertising-place-picks.routes.ts): their own rows and nobody else's, so
+  // seeing the ads is enough to keep one and to take it away, as for the saved views of Reporting.
+  P(F.adsView, (m, p) => /^\/api\/advertising\/places\/picks(\/[^/]+)?$/.test(p)),
+  // The page "New campaign" (routes/advertising-makers.routes.ts): the starts of the business and a person's own drafts are
+  // reads, ads.view, money keys stripped; keeping a draft and the parts of a start belong to who may make campaigns.
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/makers\/((drafts|starts)(\/[^/]+){0,2}|earns)$/.test(p)),
+  P(F.adsCampaignsManage, (m, p) => !isRead(m) && /^\/api\/advertising\/makers\/(drafts(\/[^/]+)?|starts\/[^/]+\/(parts|finish))$/.test(p)),
+  // Stopping a change that still waits (services/advertising/stop-writes.ts): who made it may stop it, so seeing the ads opens
+  // the door; the service itself refuses somebody else's change without a right that could make it (`not_yours`).
+  P(F.adsView, (m, p) => (m === 'POST' && p === '/api/advertising/mutations/stop') || (m === 'DELETE' && /^\/api\/advertising\/mutations\/[^/]+$/.test(p))),
+  // Many changes as one press (routes/advertising-press.routes.ts): each goes to its own route with the same person, who needs the
+  // right of that route as well. Named on its own, so that no wider rule below hands it another one.
+  P(F.adsCampaignsManage, (m, p) => m.toUpperCase() === 'POST' && p === '/api/advertising/press'),
+  // The lists of the Ad Manager (routes/advertising-manager.routes.ts): reads, ads.view; money keys stripped without the
+  // financials permissions, and nothing sorted or filtered by them. Named on their own.
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/manager\/(lines|compare|tabs|choices)$/.test(p)),
+  // The page of one campaign, ad group or portfolio (routes/advertising-one.routes.ts): reads, ads.view; its money keys the same way.
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/one\//.test(p)),
+  // Calendar (routes/advertising-calendar.routes.ts): a read without an amount of money, ads.view.
+  P(F.adsView, (m, p) => isRead(m) && p === '/api/advertising/calendar'),
+  // Products (routes/advertising-products.routes.ts): a read, ads.view; what a piece costs is taken out for who may not see margins.
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/products\/(board|costs|plan|money|stock|sizes|words|history|why)$/.test(p)),
+  // What works (routes/advertising-works.routes.ts): a read, ads.view. To put a change back moves a bid or a budget: ads.campaigns.manage, as every undo of the ads.
+  P(F.adsView, (m, p) => isRead(m) && p === '/api/advertising/works'),
+  P(F.adsCampaignsManage, (m, p) => m.toUpperCase() === 'POST' && p === '/api/advertising/works/back'),
+  // The Control room (routes/advertising-room.routes.ts): reads, ads.view; a rule comes without its amounts for who may not see them.
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/room\/(helpers|helper|campaigns|next)$/.test(p)),
+  // Suggestions, Alerts & health and Change log (routes/advertising-today.routes.ts). Reads: ads.view, money taken out for who may not
+  // see it. A no, "quiet" and "ask me again", a yes to an idea of Nexus, what a person says about an alert and a note:
+  // ads.campaigns.manage, as the questions of the rules. "When to warn me": ads.automation.manage. Named on their own.
+  // Ads settings (routes/advertising-settings.routes.ts): its reads, money keys taken out there. Its writes take the right of the
+  // whole ads area below (campaigns): they change the copy in Nexus, never a shop.
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/ads-settings\/(limits|older-limit|connections|trust)$/.test(p)),
+  // The older limit of a market goes away, and comes back as it was: the right of the limits. What lets a bid go higher asks for more, in the route.
+  P(F.adsAutomationManage, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/ads-settings\/older-limit\/(drop|back)$/.test(p)),
+  // Analytics (routes/advertising-insight.routes.ts): its reads, money keys taken out there; "Stop the second" blocks a search or lowers bids.
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/insight\/(market|search|clashes|hours)$/.test(p)),
+  P(F.adsCampaignsManage, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/insight\/clashes\/(stop|drop)$/.test(p)),
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/today\//.test(p)),
+  P(F.adsCampaignsManage, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/today\/(answers|ideas|marks|notes)$/.test(p)),
+  P(F.adsAutomationManage, (m, p) => m.toUpperCase() === 'PUT' && p === '/api/advertising/today/limits'),
+  // The page "New rule" (routes/advertising-rule-maker.routes.ts): what a rule can be given, and the test of a rule that is
+  // not saved (a POST that writes nothing). Reads, ads.view; money keys stripped. Named on their own.
+  P(F.adsView, (m, p) => (isRead(m) && p === '/api/advertising/rule-maker/places') || (m.toUpperCase() === 'POST' && p === '/api/advertising/rule-maker/try')),
+  // The Overview (routes/advertising-overview.routes.ts) only reads: ads.view, money keys stripped. A file of it asks for the right to export.
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/overview\/(today|movers|profit|days|places|flags|product|gaps(\/[a-z_]+)?)$/.test(p)),
+  P(F.adsExport, (m, p) => isRead(m) && p === '/api/advertising/overview/export'),
+  // The pages Budgets and Placements (routes/advertising-money-pages.routes.ts). Reads: ads.view, money keys stripped (the
+  // hours of some campaigns are a POST only because their list is too long for an address). Many budgets, start values,
+  // places or bids and a place together: ads.campaigns.manage, as the one-campaign routes (the last one asks ads.bids.edit
+  // too, in the route). Shared money of the Budget Manager: ads.budgets.edit, as the pools it stands for. Archive and bring back a rule: ads.automation.manage. Named on their own, before the /budget rule.
+  P(F.adsView, (m, p) => (isRead(m) && /^\/api\/advertising\/money-pages\/(budgets|runs-out|month(\/(past|next-look|limits))?|pools(\/(look|history))?|places|pay-less|places\/[^/]+\/days|schedules\/[^/]+\/(effect|history)|rules\/(budget|placement)(\/[^/]+\/days)?)$/.test(p)) || (m.toUpperCase() === 'POST' && p === '/api/advertising/money-pages/empty-hours')),
+  P(F.adsCampaignsManage, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/money-pages\/(set-budgets|start-values|set-places|pay-less)$/.test(p)),
+  P(F.adsBudgetsEdit, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/money-pages\/pools(\/(mode|remove))?$/.test(p)),
+  P(F.adsAutomationManage, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/money-pages\/rules\/(budget|placement)\/[^/]+\/(archive|unarchive)$/.test(p)),
   // KAPI-B — one keyword's Auto / Manual (routes/advertising-bid-mode.routes.ts): a hold of its bid or the hand-back,
   // ads.bids.edit, named on its own so no reorder of the broader rules below can hand it another permission.
-  P(F.adsBidsEdit, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/bids\/[^/]+\/mode$/.test(p)),
+  P(F.adsBidsEdit, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/bids\/([^/]+\/mode|modes)$/.test(p)),
   P(F.adsView, (m, p) => isRead(m) && pfx('/api/advertising')(m, p)),
   // Ads wave 4a — which Amazon Ads accounts Nexus reads is part of connecting the account (ads.connect, as the
   // /api/amazon-ads/auth sign-in): named on its own so it never falls through to ads.campaigns.manage below.
@@ -512,6 +610,8 @@ export const ENTRIES: Entry[] = [
   RW(F.repricingView, F.repricingRulesManage, pfx('/api/repricing-rules')),
   RW(F.repricingView, F.repricingRulesManage, pfx('/api/repricing')),
   RW(F.pricingView, F.pricingRulesManage, pfx('/api/pricing-rules')),
+  // Auto-pricing: a rule and the stop need "manage price rules"; to use a suggestion is to change a price.
+  P(F.pricingRulesManage, (m, p) => !isRead(m) && p.startsWith('/api/pricing/auto/') && !p.startsWith('/api/pricing/auto/suggestions/')),
   RW(F.pricingView, F.pricingEdit, pfx('/api/pricing')),
 
   // ── Orders + reviews ────────────────────────────────────────────
@@ -525,6 +625,13 @@ export const ENTRIES: Entry[] = [
   // action. The route itself requires reviews.manage OR orders.edit (assertAnyRequestPermission), so a person who may
   // only edit orders keeps the button and one who may manage reviews gets it too; the manifest asks for orders.view.
   P(F.ordersView, (m, p) => !isRead(m) && (p === '/api/orders/:id/request-review' || p === '/api/orders/bulk-request-reviews')),
+  // A person's own views of All orders and Buyers: whoever may read the list may keep a view of it. Nothing of an order changes.
+  P(F.ordersView, (_m, p) => p === '/api/orders/views' || p.startsWith('/api/orders/views/')),
+  P(F.customersView, (_m, p) => p === '/api/buyers/views' || p.startsWith('/api/buyers/views/')),
+  // Which of the ticked orders wait for a person, and why: a read with a long list. Who releases a parcel has no right to edit orders.
+  P(F.ordersView, (m, p) => m === 'POST' && p === '/api/orders/bulk-ask'),
+  // The tax data of a company names a person: the same right as on the buyer's page.
+  P(F.customersEdit, (_m, p) => p === '/api/orders/:id/tax'),
   RW(F.ordersView, F.ordersEdit, pfx('/api/orders')),
   RW(F.ordersView, F.ordersEdit, pfx('/api/ebay/orders')),
   // Audit A12 (2026-10-27) — POSTs of the review pages that write nothing are reads: a rule's Test run (dry-run), the
@@ -537,10 +644,15 @@ export const ENTRIES: Entry[] = [
 
   // ── Fulfillment / inventory ─────────────────────────────────────
   P(F.fulfillmentExport, (m, p) => p.startsWith('/api/fulfillment') && has('/export')(m, p)),
-  // Issuing or retrying a refund from a return sends money to the buyer: orders.refund, as on /api/orders. Before the
+  // Issuing, retrying, checking or confirming a refund from a return is about the buyer's money: orders.refund, as on /api/orders. Before the
   // returns rule below, which would otherwise match first. Refund READS stay with returns.view.
-  P(F.ordersRefund, (m, p) => !isRead(m) && p.startsWith('/api/fulfillment/returns/') && /\/refund(\/retry)?$/.test(p)),
+  P(F.ordersRefund, (m, p) => !isRead(m) && p.startsWith('/api/fulfillment/returns/') && /\/refund(\/(retry|check|confirm-paid))?$/.test(p)),
   RW(F.returnsView, F.returnsProcess, pfx('/api/fulfillment/returns')),
+  // The Returns pages (routes/returns-desk.routes.ts): every address that pays, or says that money went, is orders.refund; two POSTs
+  // only read (the question before a payment, "Try it" of the rules); a person's own views need no more than reading.
+  P(F.ordersRefund, (m, p) => !isRead(m) && p.startsWith('/api/returns/desk/') && /\/(pay|paid|compare\/close|compare\/again)$/.test(p)),
+  P(F.returnsView, (m, p) => !isRead(m) && (p === '/api/returns/desk/:id/pay-question' || p === '/api/returns/desk/rules/try' || p.startsWith('/api/returns/views'))),
+  P(F.fulfillmentExport, (_m, p) => p.startsWith('/api/returns/desk/') && p.endsWith('/export.csv')),
   RW(F.returnsView, F.returnsProcess, pfx('/api/returns')),
   // PO approval and receiving have their own permissions, so these come BEFORE the PO rule below, which matches every
   // PO path (first match wins; behind it they never applied). The legacy …/:id/submit moves any PO straight to
@@ -553,6 +665,8 @@ export const ENTRIES: Entry[] = [
   RW(F.suppliersView, F.replenishmentRun, (_m, p) => p === '/api/fulfillment/suppliers/:id/auto-po'),
   RW(F.suppliersView, F.suppliersManage, pfx('/api/fulfillment/suppliers')),
   RW(F.suppliersView, F.suppliersManage, pfx('/api/fulfillment/development')),
+  // "Ask an admin" of a what-if is made for a person who may only look: it rings a bell inside Nexus and orders nothing.
+  P(F.replenishmentView, (m, p) => m === 'POST' && p === '/api/fulfillment/replenishment/scenarios/:id/ask'),
   RW(F.replenishmentView, F.replenishmentRun, pfx('/api/fulfillment/replenishment')),
   // FBA v3 FB-3 — the one supply status (read only) sits with the replenishment read, not the /api/fulfillment fallback.
   RW(F.replenishmentView, F.replenishmentRun, pfx('/api/fulfillment/supply')),
@@ -570,6 +684,13 @@ export const ENTRIES: Entry[] = [
 
   // ── Marketing / content / DAM ───────────────────────────────────
   RW(F.assetsManage, F.assetsManage, pfx('/api/assets')),
+  // Content (24 December 2026): A+ content and Brand Story keep their own rights. "Send to Amazon" needs marketing.publish; the
+  // route asks the document's right as well.
+  P(F.marketingPublish, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/content\/(?:aplus|story)\/docs\/[^/]+\/send(?:\/|$)/.test(p)),
+  RW(F.aplusManage, F.aplusManage, pfx('/api/content/aplus')),
+  RW(F.brandManage, F.brandManage, pfx('/api/content/story')),
+  RW(F.brandManage, F.brandManage, pfx('/api/content/brand')),
+  RW(F.assetsManage, F.assetsManage, pfx('/api/content/library')),
   RW(F.aplusManage, F.aplusManage, pfx('/api/aplus-content')),
   RW(F.brandManage, F.brandManage, pfx('/api/brand-story')),
   RW(F.brandManage, F.brandManage, pfx('/api/brand-stories')),
@@ -586,9 +707,19 @@ export const ENTRIES: Entry[] = [
 
   // ── Analytics / insights / dashboard ────────────────────────────
   P(F.reportsExport, (m, p) => has('/export')(m, p) && (p.startsWith('/api/insights') || p.startsWith('/api/dashboard') || p.startsWith('/api/analytics'))),
+  // What new invoices and takings count is a setting of the business; the route asks for the right to see all money as well.
+  P(F.settingsWorkspaceEdit, (m, p) => m.toUpperCase() === 'PUT' && p === '/api/insights/tabs/tax/paper-rule'),
   RW(F.insightsView, F.reportsRun, pfx('/api/insights')),
   RW(F.analyticsView, F.reportsRun, pfx('/api/analytics')),
   RW(F.analyticsView, F.reportsRun, pfx('/api/dashboard')),
+  // The Calendar: who may open the page sees the dates of the areas they may see (services/calendar/calendar.ts asks the right of each
+  // area, also before a move). Writing notes keeps the right it had on the old page.
+  P(F.marketingCampaignsManage, (m, p) => !isRead(m) && p.startsWith('/api/calendar/entries')),
+  P(PG.marketing, (_m, p) => p === '/api/calendar' || p.startsWith('/api/calendar/')),
+  // The turnover of the business is Insights' own number: who packs parcels does not see it on Today either.
+  P(F.insightsView, (_m, p) => p === '/api/today/sales' || p === '/api/today/channels'),
+  // Today: everybody's first page. Each line asks the right of its own area (services/today/today.ts); the layout is one's own.
+  P(PG.dashboard, (_m, p) => p === '/api/today' || p.startsWith('/api/today/')),
   RW(F.forecastView, F.reportsRun, pfx('/api/forecast')),
   RW(F.insightsView, F.reportsRun, pfx('/api/amazon-reports')),
   RW(F.insightsView, F.reportsRun, pfx('/api/amazon/economics')),
@@ -599,6 +730,9 @@ export const ENTRIES: Entry[] = [
   RW(F.customersView, F.customersSegmentsManage, pfx('/api/customer-segments')),
   RW(F.customersView, F.customersSegmentsManage, pfx('/api/customers/segments')),
   RW(F.customersView, F.customersEdit, pfx('/api/customers')),
+  // Orders › Buyers. A decision there stops or frees the buyer's parcels: customers.edit, as the review on /api/customers.
+  P(F.customersExport, (m, p) => p.startsWith('/api/buyers') && has('/export')(m, p)),
+  RW(F.customersView, F.customersEdit, pfx('/api/buyers')),
 
   // ── Listings / channels ─────────────────────────────────────────
   P(F.listingsFlatfileEdit, pfx('/api/amazon/flat-file')),
@@ -652,6 +786,8 @@ export const ENTRIES: Entry[] = [
   // PSIE — the product sheet's export; its import routes fall under the catalog-transfer prefix below.
   P(F.productsExport, (m, p) => m === 'POST' && /^\/api\/catalog-transfer\/sheet\/products\/[^/]+\/export$/.test(p)),
   P(F.productsImport, pfx('/api/catalog-transfer')),
+  // The search index of the whole shop is made new here: not for everybody who may look for a product.
+  RW(F.adminView, F.adminRepair, pfx('/admin/search')),
   P(F.productsView, (m, p) => has('/bulk-fetch')(m, p) || has('/search')(m, p)),
 
   // PH.3 — the product graph. ONE route, so this is the only route-level
@@ -669,7 +805,17 @@ export const ENTRIES: Entry[] = [
   P(F.productsExport, pfx('/api/scheduled-exports')),
   P(F.productsExport, pfx('/api/export-jobs')),
   RW(F.productsView, F.productsImagesEdit, (_m, p) => /^\/api\/products\/[^/]+\/product-media$/.test(p)),
-  RW(F.productsView, F.productsImagesEdit, (_m, p) => /^\/api\/products\/[^/]+\/media(?:\/ops|\/switch|\/switch-preview|\/library(?:\/lookalikes)?|\/amazon-archive(?:\/file)?)?$/.test(p)),
+  // Images server (2026-12-24) — sending photos to a channel is publishing; looking at a send, a place or the photos on sale is
+  // a view (reading a place again changes nothing); one photo's edits and uploads are image edits. The move of all products
+  // to the photo plan decides what later publishes send, so it is publishing too.
+  RW(F.productsView, F.productsPublish, (_m, p) => /^\/api\/products\/[^/]+\/media\/publish(?:\/|$)/.test(p)),
+  P(F.productsView, (_m, p) => /^\/api\/products\/[^/]+\/media\/(?:places|place|live)$/.test(p)),
+  RW(F.productsView, F.productsImagesEdit, (_m, p) => /^\/api\/products\/[^/]+\/media\/(?:uploads|photos)(?:\/|$)/.test(p)),
+  RW(F.productsView, F.productsPublish, (_m, p) => p === '/api/media/plan-move' || p.startsWith('/api/media/plan-move/')),
+  // Only the photos of many products (28 December 2026): the same right as "Publish photos" of one.
+  P(F.productsView, (m, p) => m === 'POST' && p === '/api/media/photos-many/plan'),
+  RW(F.productsView, F.productsPublish, (_m, p) => p === '/api/media/photos-many' || p.startsWith('/api/media/photos-many/')),
+  RW(F.productsView, F.productsImagesEdit, (_m, p) => /^\/api\/products\/[^/]+\/media(?:\/ops|\/switch|\/switch-preview|\/library(?:\/lookalikes)?|\/amazon-archive(?:\/file|\/prepare)?)?$/.test(p)),
   RW(F.productsView, F.productsImagesEdit, (_m, p) => /^\/api\/products\/[^/]+\/videos$/.test(p)),
   RW(F.productsView, F.productsImagesEdit, (_m, p) => /^\/api\/products\/[^/]+\/images-workspace\/ebay$/.test(p)),
   P(F.productsEdit, (_m, p) => /^\/api\/products\/[^/]+\/shopify-linked\/rebase$/.test(p)),
@@ -727,6 +873,15 @@ export const ENTRIES: Entry[] = [
   RW(F.productsView, F.productsView, (_m, p) => p === '/api/products/operational-impact'),
   // 08 S12 — a scheduled price change whose run died: "retry" sets a master price again, so it is a price edit.
   P(F.productsPriceEdit, (m, p) => m === 'POST' && /^\/api\/products\/scheduled-changes\/[^/]+\/resolve$/.test(p)),
+  // The tabs of Products and Listings: writing texts with AI spends money; taking them over changes the product.
+  P(F.aiRun, (m, p) => m === 'POST' && (p === '/api/products-tabs/texts/runs' || /^\/api\/products-tabs\/copy\/[^/]+\/words$/.test(p) || /^\/api\/products-tabs\/texts\/drafts\/[^/]+\/write$/.test(p))),
+  // Drawing the pages of a price list, and the same pages as a PDF: a read with a long question.
+  P(F.productsView, (m, p) => m === 'POST' && (p === '/api/products-tabs/sheets' || p === '/api/products-tabs/sheets/pdf' || /^\/api\/products-tabs\/copy\/[^/]+\/plan$/.test(p))),
+  // Read from the shop, for many: the right of the older file pages that did it. Taking over also asks products.edit (the route).
+  P(F.listingsFlatfileEdit, pfx('/api/products-tabs/read-live')),
+  // The eBay item: a look asks eBay, a repair changes what stands there. Both belong to the people who may publish.
+  P(F.productsPublish, (m, p) => m === 'POST' && /^\/api\/products-tabs\/ebay-item(?:-undo)?\//.test(p)),
+  RW(F.productsView, F.productsEdit, pfx('/api/products-tabs')),
   RW(F.productsView, F.productsEdit, pfx('/api/products')),
 
   // ── AI / agents ─────────────────────────────────────────────────
@@ -752,6 +907,13 @@ export const ENTRIES: Entry[] = [
   RW(F.adminView, F.jobsManage, pfx('/api/push-')),
   RW(F.adminView, F.jobsManage, pfx('/api/outbound-latency')),
   RW(F.adminView, F.jobsManage, pfx('/api/inventory-sync-diagnostics')),
+  // Messages with buyers — first the settings, rules and deletes (manage), then the POSTs that only read, then the rest.
+  // "Cancel the order" inside a send also needs orders.cancel (checked in the route: the path does not show it).
+  P(F.messagesManage, (m, p) => m === 'DELETE' && p === '/api/messages/threads'),
+  P(F.messagesManage, (m, p) => !isRead(m) && ['/api/messages/threads/restore', '/api/messages/threads/delete-for-good', '/api/messages/automation/mode', '/api/messages/automation/resume', '/api/messages/automation/translate', '/api/messages/automation/test-mail'].includes(p)),
+  P(F.messagesView, (m, p) => m === 'POST' && ['/api/messages/check', '/api/messages/for-order/:orderId', '/api/messages/automation/preview', '/api/messages/automation/rules/:id/test'].includes(p)),
+  P(F.messagesManage, (m, p) => !isRead(m) && (p.startsWith('/api/messages/automation/rules') || p.startsWith('/api/messages/sources') || p === '/api/messages/settings' || p === '/api/messages/size-tables')),
+  RW(F.messagesView, F.messagesSend, pfx('/api/messages')),
   RW(F.adminView, F.syncManage, pfx('/api/inbox')),
   // 2026-09-16 — was RW(adminView, settingsNotificationsEdit). The bell renders for
   // EVERY signed-in person (AppTopBar), so a non-admin got a 403 and an empty bell.

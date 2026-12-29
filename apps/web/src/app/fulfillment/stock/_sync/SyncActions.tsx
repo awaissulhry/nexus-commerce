@@ -9,8 +9,8 @@
  *                  keeps the ticks, an ok clears them. It renders the end-time and EU dialogs (`dialogs`).
  *   ProblemBanner  the page's one problem banner after an action (S13s): eBay zero refused, PARTIAL, all Inactive, offer
  *                  actions moved, too many rows, 409, failed
- *   BulkBar        the bulk bar while rows are ticked: the 7 actions with ACTION_HELP, Buffer + Apply, Push now (Coming
- *                  later), Clear
+ *   BulkBar        the bulk bar while rows are ticked: the 7 actions with ACTION_HELP, Buffer + Apply, Push now (held:
+ *                  it says where it is), Clear
  *   BufferField    the Buffer number + Apply (the phone's bottom bar uses it alone)
  */
 import { useCallback, useState, type ReactNode } from 'react'
@@ -20,17 +20,18 @@ import { Button, Input } from '@/design-system/primitives'
 import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
-import { comingLater } from '../../_lib/heldWords'
 import { ConflictBanner } from '../../_ui/AreaStates'
 import { Tip, TipText } from '../sync-control/SyncTip'
 import { END_TIME_ACTIONS, useSyncActionDialog, type SyncActionAnswer } from '../sync-control/SyncActionDialog'
 import { ACTION_HELP, BULK_ACTIONS, CONTROL_HELP, actionLabel } from '../sync-control/sync-control-shared'
+import { countProblem, typedCount } from '@/lib/typed-count'
 import { useEuConfirm } from './SyncDialogs'
 import { OLD_PAGES, postSyncAction } from './syncApi'
 import { readAnswer, type ActionAnswer, type Row } from './syncModel'
 import s from './sync.module.css'
 
-export const PUSH_LATER = comingLater('there is no stock push per listing yet; Push now lives in the product studio Matrix')
+/** The bulk bar's ticks may be products and shared eBay lines, which a push names by listing: it is one tab further. */
+export const PUSH_ELSEWHERE = 'Push now is on the Push health tab of this page, in a product\'s Stock window under Channels, and in the product studio Matrix.'
 
 /** The page's problem banner after an action (S13s), one at a time. */
 export type Problem = Exclude<ActionAnswer, { kind: 'ok' | 'euExpand' }>
@@ -157,15 +158,16 @@ export function ProblemBanner({ problem, onDismiss, run, lastRun, tickCount, act
 /** The Buffer number + Apply. */
 export function BufferField({ run, actionHeld, phone }: { run: (action: string, opts?: { buffer?: number }) => void; actionHeld: string | null; phone?: boolean }) {
   const [value, setValue] = useState('')
+  const buffer = typedCount(value)
   return (
     <span className={s.bufferField}>
       <TipText help={ACTION_HELP.BUFFER}>Buffer</TipText>
       <Tip help={CONTROL_HELP.bufferInput}>
-        <Input size="sm" touch={phone} className={s.bufferInput} inputMode="numeric" aria-label="Buffer" placeholder="0" value={value}
-          onChange={(e) => setValue(e.target.value.replace(/[^0-9]/g, ''))} />
+        <Input size="sm" touch={phone} className={s.bufferInput} inputMode="numeric" aria-label="Buffer" placeholder="0" value={value} aria-invalid={buffer === undefined || undefined}
+          onChange={(e) => setValue(e.target.value)} />
       </Tip>
       <Tip help={CONTROL_HELP.bufferApply}>
-        <Button size="sm" touch={phone} heldReason={actionHeld ?? (value === '' ? 'Type a number first' : null)} onClick={() => void run('BUFFER', { buffer: Number(value) })}>Apply</Button>
+        <Button size="sm" touch={phone} heldReason={actionHeld ?? (buffer === undefined ? countProblem(value)! : buffer === null ? 'Type a number first' : null)} onClick={() => { if (typeof buffer === 'number') void run('BUFFER', { buffer }) }}>Apply</Button>
       </Tip>
     </span>
   )
@@ -199,7 +201,7 @@ export function BulkBar({ tickLine, tickCount, run, actionHeld, onClear, help }:
       <div className={s.bulkButtons}>
         {bulkButtons(run, actionHeld, false, help)}
         <BufferField run={run} actionHeld={actionHeld} />
-        <Button size="sm" variant="ghost" heldReason={PUSH_LATER}><Send size={13} aria-hidden /> Push now</Button>
+        <Button size="sm" variant="ghost" heldReason={PUSH_ELSEWHERE}><Send size={13} aria-hidden /> Push now</Button>
         <Tip help={CONTROL_HELP.clearSelection}><Button size="sm" variant="link" onClick={onClear}>Clear</Button></Tip>
       </div>
     </div>

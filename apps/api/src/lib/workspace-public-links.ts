@@ -12,6 +12,8 @@ export function publicTokenWorkspace(token: unknown): string {
   if (!match) throw new WorkspaceError('invalid_link', 'This link is invalid.', 404)
   return match[1]
 }
+/** The issuing feature's own part of a token or a public number: without the business prefix, when it has one. */
+export const publicTokenBody = (token: string): string => token.replace(/^w\.[a-zA-Z0-9_-]{8,100}\./, '')
 export function publicLinkSalt(): string {
   const id = workspaceContext()?.workspaceId
   return id && id !== LEGACY_WORKSPACE_ID ? `${id}:` : ''

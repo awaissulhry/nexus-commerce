@@ -54,7 +54,7 @@ vi.mock('./brain/lever-owners.js', async (importOriginal) => ({
   campaignLeverOwners: async (ids: string[]) => new Map(ids.filter((id) => h.owners.has(id)).map((id) => [id, h.owners.get(id)])),
 }))
 
-const { buildRecommendations } = await import('./ads-recommendations.service.js')
+const { applyRecommendation, buildRecommendations, recommendationsWithoutMoney, stakeWords } = await import('./ads-recommendations.service.js')
 const { muteMarkets, unmuteMarkets, muteRecommendations, unmuteRecommendations } = await import('./ads-recommendation-mutes.service.js')
 const { getTool } = await import('../agents/tool-registry.js')
 
@@ -93,9 +93,11 @@ async function searchTerm(query: string, campaignId: string, market: string, ext
 beforeAll(async () => {
   database = await formulaDatabase()
   await inside(async () => {
+    for (const [code, currency] of [['IT', 'EUR'], ['DE', 'EUR'], ['UK', 'GBP']]) await db().marketplace.create({ data: { channel: 'AMAZON', code, name: `AMAZON ${code}`, region: 'EU', currency, language: 'en' } })
     await campaign('it-on', 'IT', 'ENABLED', 0.25)
     await campaign('de-on', 'DE', 'ENABLED')
     await campaign('it-off', 'IT', 'PAUSED')
+    await campaign('uk-on', 'UK', 'ENABLED', 0.25)
     await campaign('it-brain', 'IT', 'ENABLED', 0.25)
     await db().bidBrainEnrollment.create({ data: { campaignId: 'it-brain', marketplace: 'IT', mode: 'LIVE', enrolledBy: 'user:owner' } })
     // The same query in two markets; a query two enabled IT campaigns share; one an enabled and a paused IT campaign share.
@@ -152,6 +154,73 @@ describe('C5 — the running scope (the default)', () => {
     expect(f.leftOut?.byReason.marketMuted).toBe(2) // its negative, and its bid line (no target he set either: the mute is named first)
     await inside(() => unmuteMarkets(['DE']))
     expect(idsOf(await feed())).toContain('neg:EXT-de-on-g:waste de')
+  })
+})
+
+describe('for a page', () => {
+  it('🔴 only ads that a page can change, and each new bid inside the limits of the person; Claude\'s tools still get every line', async () => {
+    await inside(async () => {
+      await db().campaign.create({ data: { id: 'it-sb', name: 'it-sb', type: 'SB', adProduct: 'SPONSORED_BRANDS', marketplace: 'IT', externalCampaignId: 'EXT-it-sb', status: 'ENABLED', dailyBudget: '10.00', startDate: new Date('2026-01-01T00:00:00Z'), dynamicBidding: { targetAcos: 0.25 } } })
+      await db().adGroup.create({ data: { id: 'it-sb-g', campaignId: 'it-sb', name: 'it-sb-g', defaultBidCents: 40 } })
+      for (const [id, g] of [['sb-t', 'it-sb-g'], ['up-t', 'it-on-g'], ['at-t', 'it-on-g']]) await db().adTarget.create({ data: { id, adGroupId: g, kind: 'KEYWORD', expressionType: 'EXACT', expressionValue: `${id} kw`, bidCents: 50 } })
+      await db().campaign.update({ where: { id: 'it-on' }, data: { maxBidCents: 60, minBidCents: 45 } })
+    })
+    h.bids = [proposal('sb-t', 'campaign', 0.25), proposal('it-on-t', 'campaign', 0.25), { ...proposal('up-t', 'campaign', 0.25), proposedBidCents: 75, deltaCents: 25 }, { ...proposal('at-t', 'campaign', 0.25), currentBidCents: 45, proposedBidCents: 36, deltaCents: -9 }]; h.negatives = []; h.graduations = []
+    const bids = (f: Awaited<ReturnType<typeof feed>>) => Object.fromEntries(f.recommendations.filter((r) => r.category === 'bid').map((r) => [r.id, [r.change!.nextCents, (r.apply!.payload as any).changes[0].proposedBidCents]]))
+    const page = await feed({ pages: true }); expect(bids(page)).toEqual({ 'bid:it-on-t': [45, 45], 'bid:up-t': [60, 60] })
+    expect(page.recommendations.find((r) => r.id === 'bid:up-t')!.detail).toContain('€0.50 → €0.60'); expect(page.leftOut).toEqual({ total: 2, byReason: { otherAds: 1, atOwnLimit: 1 } })
+    // Amazon does not have it any more: its bid is refused at every send, so a page does not offer it.
+    await inside(() => db().adTarget.update({ where: { id: 'up-t' }, data: { orphanedAt: new Date(), orphanReason: 'Amazon reports this entity no longer exists (keyword 1)' } })); expect(Object.keys(bids(await feed({ pages: true })))).toEqual(['bid:it-on-t']); await inside(() => db().adTarget.update({ where: { id: 'up-t' }, data: { orphanedAt: null, orphanReason: null } }))
+    // Lowered yesterday: the same numbers would ask for it once more. Another direction is another question.
+    await inside(async () => { for (const [entityId, from] of [['it-on-t', 60], ['up-t', 60]] as const) await db().campaignBidHistory.create({ data: { entityType: 'AD_TARGET', entityId, field: 'bid', oldValue: String(from), newValue: '50', changedBy: 'user:u1', changedAt: new Date(Date.now() - 86_400_000) } }) })
+    const next = await feed({ pages: true }); expect([Object.keys(bids(next)), next.leftOut!.byReason.lately]).toEqual([['bid:up-t'], 1]); await inside(() => db().campaignBidHistory.deleteMany({}))
+    expect(bids(await feed())).toEqual({ 'bid:sb-t': [40, 40], 'bid:it-on-t': [40, 40], 'bid:up-t': [75, 75], 'bid:at-t': [36, 36] })
+    await inside(async () => { await db().campaign.update({ where: { id: 'it-on' }, data: { maxBidCents: null, minBidCents: null } }); await db().adTarget.deleteMany({ where: { id: { in: ['sb-t', 'up-t', 'at-t'] } } }); await db().adGroup.delete({ where: { id: 'it-sb-g' } }); await db().campaign.delete({ where: { id: 'it-sb' } }) })
+  })
+})
+
+describe('a bid far over the highest one', () => {
+  const bid = async () => (await inside(() => db().adTarget.findUniqueOrThrow({ where: { id: 'it-on-t' } }))).bidCents, set = (bidCents: number) => inside(() => db().adTarget.update({ where: { id: 'it-on-t' }, data: { bidCents } }))
+  it('🔴 the page shows the limit, and the yes of a person sends exactly that; one step of a rule would stop above it and be refused', async () => {
+    await inside(async () => {
+      await db().campaign.update({ where: { id: 'it-on' }, data: { dynamicBidding: { targetAcos: 0.25, maxBidChangePct: 30 } } }); await db().adBidPolicy.create({ data: { grain: 'MARKET', scopeId: 'IT', label: 'Italy', maxBidCents: 70 } })
+    })
+    await set(129); h.bids = [{ ...proposal('it-on-t', 'campaign', 0.25), currentBidCents: 129, proposedBidCents: 60, deltaCents: -69 }]; h.negatives = []; h.graduations = []
+    const line = (await feed({ pages: true })).recommendations.find((r) => r.id === 'bid:it-on-t')!, say = (byHand: boolean) => inside(() => applyRecommendation({ kind: 'bid', payload: line.apply!.payload as Record<string, unknown>, userId: 'user:u1', ...(byHand ? { byHand } : {}) }))
+    expect([line.change, line.byHand]).toEqual([{ nowCents: 129, nextCents: 70 }, true])
+    expect((await say(false)).result).toMatchObject({ applied: 0, stayed: [{ targetId: 'it-on-t', why: expect.stringContaining('90¢ exceeds the 70¢') }] }); expect(await bid()).toBe(129)
+    expect((await say(true)).result).toMatchObject({ applied: 1 }); expect(await bid()).toBe(70)
+    await inside(async () => { await db().adBidPolicy.deleteMany({}); await db().campaign.update({ where: { id: 'it-on' }, data: { dynamicBidding: { targetAcos: 0.25 } } }) }); await set(50)
+  })
+  it('"everything is stopped" holds that yes, as before', async () => {
+    await inside(() => db().adsAutomationState.upsert({ where: { id: 'singleton' }, create: { id: 'singleton', halted: true, haltReason: 'test' }, update: { halted: true, haltReason: 'test' } }))
+    const r = await inside(() => applyRecommendation({ kind: 'bid', payload: { changes: [{ targetId: 'it-on-t', proposedBidCents: 45 }] }, userId: 'user:u1', byHand: true }))
+    expect(r.result).toMatchObject({ applied: 0, stayed: [{ targetId: 'it-on-t', why: expect.stringContaining('stopped') }] }); expect(await bid()).toBe(50)
+    await inside(() => db().adsAutomationState.update({ where: { id: 'singleton' }, data: { halted: false, haltReason: null } }))
+  })
+})
+
+describe('the money of a line', () => {
+  it('is in the currency of its market, in the words and beside them; two currencies are never added', async () => {
+    h.bids = [proposal('it-on-t', 'campaign', 0.25), { ...proposal('uk-on-t', 'campaign', 0.25), reason: 'Goal 40¢ (€1.20 sales a click)' }]
+    h.negatives = [term('waste uk', 'uk-on', 'UK')]
+    h.graduations = [term('winner uk', 'uk-on', 'UK', 4)]
+    const f = await feed(), of = (id: string) => f.recommendations.find((r) => r.id === id)!
+    expect(of('bid:it-on-t')).toMatchObject({ currency: 'EUR', detail: 'ACOS above target. €0.50 → €0.40.', change: { nowCents: 50, nextCents: 40 } })
+    expect(of('bid:uk-on-t')).toMatchObject({ currency: 'GBP', detail: 'Goal 40¢ (£1.20 sales a click). £0.50 → £0.40.' })
+    expect(of('neg:EXT-uk-on-g:waste uk').detail).toContain('£9.00 spent')
+    expect(of('grad:EXT-uk-on-g:winner uk').detail).toContain('£80.00 sales')
+    expect(f.recommendations.filter((r) => r.category !== 'sov').some((r) => r.currency === 'GBP' && r.detail.includes('€'))).toBe(false)
+    expect(stakeWords([{ estImpactCents: 1_200, currency: 'EUR' }, { estImpactCents: 900, currency: 'GBP' }, { estImpactCents: 300, currency: 'EUR' }])).toBe('€15 + £9')
+  })
+  it('without the right to see ad spend: the same lines, no amount in a number, in the words or in the yes', async () => {
+    const f = await feed(), n = recommendationsWithoutMoney(f)
+    expect(n.recommendations.map((r) => r.id)).toEqual(f.recommendations.map((r) => r.id))
+    expect(n.recommendations.every((r) => !r.change && !r.detail && !r.apply && !r.estImpactCents && r.metrics?.spendCents === undefined && r.metrics?.acos === undefined)).toBe(true); expect(JSON.stringify(n)).not.toMatch(/€|£/)
+    // The spend a person typed into the strategy: the other thresholds stay, that one goes.
+    const own = { group: 'negate' as const, source: { level: 'MARKET', label: 'IT', version: 1 }, thresholds: { minClicks: 12, minSpendCents: 7_777, maxOrders: 0, windowDays: 60 }, candidates: 1 }
+    const said = recommendationsWithoutMoney({ ...f, searchTerms: { protectedAsins: 0, criteria: { from: 'strategy', defaults: { windowDays: 60, minSpendCents: 1_500, minOrders: 2 }, strategy: [own] } } })
+    expect(said.searchTerms!.criteria.strategy).toEqual([{ ...own, thresholds: { minClicks: 12, maxOrders: 0, windowDays: 60 } }])
   })
 })
 

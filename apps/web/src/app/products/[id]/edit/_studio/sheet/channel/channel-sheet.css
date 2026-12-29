@@ -211,5 +211,14 @@
      exist, and an undefined token resolves to transparent with no error and no guard hit — the
      notice would have been invisible while looking deliberate. Verified against the defined set. */
   color: var(--nds-warning-text);
+  flex-shrink: 100;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A finger cannot ask for the rest of a cut line. */
+@media (max-width: 760px) {
+  .cs-cross-channel-note { flex: 1 1 140px; white-space: normal; }
 }
 

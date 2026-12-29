@@ -10,6 +10,7 @@
 // one Apply writes them all in one transaction. The rule is the shared one (`@nexus/shared/stock-cases`):
 // a lower on-hand previews the case it opens (the smallest first); counts the units cannot hold are refused.
 import { typedCount } from '@/lib/typed-count'
+import { LOW_STOCK_WITHOUT_LIMIT } from '@nexus/shared/products-grid'
 import { CASE_COPY, caseCountProblem, countsFor, isCaseSize, sealedCases, sealedUnits, withCounts, type CaseCount } from '@nexus/shared/stock-cases'
 
 /** Location types whose stock we never let the operator edit from the grid. */
@@ -27,22 +28,8 @@ export const REASON_OPTIONS = [
 
 export const DEFAULT_REASON = 'MANUAL_ADJUSTMENT'
 
-/** The products grid's own threshold when a row does not carry one. */
-export const DEFAULT_LOW_STOCK_THRESHOLD = 10
-
-/** Low-stock → status color token; mirrors the grid cell coloring. */
-export function getStockColor(qty: number, threshold: number): string {
-  if (qty === 0) return 'var(--nds-danger)'
-  if (qty <= threshold) return 'var(--nds-warning)'
-  return 'var(--nds-success)'
-}
-
-/** Low-stock as a WORD, for a class name rather than a colour. */
-export function stockLevelOf(qty: number, threshold: number): 'out' | 'low' | 'ok' {
-  if (qty === 0) return 'out'
-  if (qty <= threshold) return 'low'
-  return 'ok'
-}
+/** Out, low or enough: the one rule of the grid, its Stock filter and its chip (the server asks the same functions). */
+export { stockLevelOf } from '@nexus/shared/products-grid'
 
 export type SyncStatus = 'SYNCED' | 'PENDING' | 'FAILED'
 
@@ -152,7 +139,7 @@ export function buildMatrixModel(locations: RawLocation[], children: RawFamilyCh
   const rows = children.map((c) => {
     const cells: MatrixRow['cells'] = {}
     for (const sl of c.stockLevels) cells[sl.locationId] = levelCell(sl)
-    return { productId: c.id, sku: c.sku, name: c.name, thumbnailUrl: c.thumbnailUrl, lowStockThreshold: c.lowStockThreshold ?? DEFAULT_LOW_STOCK_THRESHOLD, caseSizes: asCaseSizes(c.caseSizes), cells }
+    return { productId: c.id, sku: c.sku, name: c.name, thumbnailUrl: c.thumbnailUrl, lowStockThreshold: c.lowStockThreshold ?? LOW_STOCK_WITHOUT_LIMIT, caseSizes: asCaseSizes(c.caseSizes), cells }
   })
   return { columns, rows }
 }
@@ -171,7 +158,7 @@ export function buildSingleModel(
   for (const lv of levels) cells[lv.location.id] = levelCell(lv)
   return {
     columns,
-    rows: [{ productId: product.id, sku: product.sku, name: product.name, thumbnailUrl: product.thumbnailUrl, lowStockThreshold: product.lowStockThreshold ?? DEFAULT_LOW_STOCK_THRESHOLD, caseSizes: asCaseSizes(product.caseSizes), cells }],
+    rows: [{ productId: product.id, sku: product.sku, name: product.name, thumbnailUrl: product.thumbnailUrl, lowStockThreshold: product.lowStockThreshold ?? LOW_STOCK_WITHOUT_LIMIT, caseSizes: asCaseSizes(product.caseSizes), cells }],
   }
 }
 
@@ -249,25 +236,41 @@ export function withEdit(pending: PendingEdits, row: MatrixRow, locationId: stri
 export interface ApplyAnswer { productId: string; locationId: string; ok: boolean; code?: string; current?: number }
 
 /**
- * After an Apply: only the refused cells stay pending. A cell refused because the on-hand moved
- * since the person saw it (STALE_ON_HAND) keeps their value on the number the server holds now —
- * its base moves to `current`, the chip shows the change from there, and the next Apply is a new
- * decision on the real number.
+ * After an Apply. `sent`: the typed counts as they were when Apply was pressed.
+ *  - A refused cell stays pending. One refused because the on-hand moved since the person saw it (STALE_ON_HAND) stands on the
+ *    number the server holds now: the window names both numbers (`movedMessage`), and the next Apply is a new decision.
+ *  - A count typed WHILE the save was on its way stays too: it was never sent. Its base is the number that the save wrote; typed
+ *    back to the old number, the old number is a change again. (2026-12-25: such a count went away without a word.)
  */
-export function keepRefusedEdits(pending: PendingEdits, answers: readonly ApplyAnswer[]): Map<string, PendingEdit> {
+export function keepRefusedEdits(pending: PendingEdits, answers: readonly ApplyAnswer[], sent: PendingEdits = pending): Map<string, PendingEdit> {
+  const answerOf = new Map(answers.map((a) => [pendingKey(a.productId, a.locationId), a]))
   const next = new Map<string, PendingEdit>()
-  for (const a of answers) {
-    if (a.ok) continue
-    const key = pendingKey(a.productId, a.locationId)
-    const edit = pending.get(key)
-    if (!edit) continue
-    if (a.code === 'STALE_ON_HAND' && typeof a.current === 'number') {
-      if (edit.value !== a.current) next.set(key, { value: edit.value, seen: a.current })
-    } else {
-      next.set(key, edit)
+  const put = (key: string, value: number, seen: number) => { if (value !== seen) next.set(key, { value, seen }) }
+  for (const key of new Set([...sent.keys(), ...pending.keys()])) {
+    const was = sent.get(key), now = pending.get(key), answer = answerOf.get(key)
+    if (!was || !answer) { if (now && now !== was) next.set(key, now); continue }
+    if (answer.ok) {
+      const wants = now ? now.value : was.seen
+      if (wants !== was.value) put(key, wants, was.value)
+    } else if (now) {
+      if (answer.code === 'STALE_ON_HAND' && typeof answer.current === 'number') put(key, now.value, answer.current)
+      else next.set(key, now)
     }
   }
   return next
+}
+
+/** A count that somebody typed over a number that has moved since. */
+export interface MovedCount { sku: string; code: string; seen: number; now: number; value: number }
+const pieces = (n: number) => n.toLocaleString('en-GB')
+/** Both numbers and the question. It does not say why: a sale, a return and another person's count look the same from here. */
+export const movedWords = (seen: number, now: number, value: number): string =>
+  `It was ${pieces(seen)} when you began to type, now it is ${pieces(now)}. Write ${pieces(value)} all the same?`
+export function movedMessage(moved: readonly MovedCount[]): string | null {
+  if (moved.length === 0) return null
+  if (moved.length === 1) { const [m] = moved; return `${m.sku} at ${m.code}: ${movedWords(m.seen, m.now, m.value)} Then press Apply.` }
+  const shown = moved.slice(0, 3).map((m) => `${m.sku} at ${m.code}: ${pieces(m.seen)}, now ${pieces(m.now)}, yours ${pieces(m.value)}.`).join(' ')
+  return `${moved.length} counts moved while you typed. ${shown}${moved.length > 3 ? ` And ${moved.length - 3} more, in red.` : ''} Write yours all the same? Then press Apply.`
 }
 
 /**
@@ -313,6 +316,21 @@ export function changesOf(pending: PendingEdits, pendingCases: PendingCases = ne
   return out
 }
 
+/**
+ * The batch that takes an Apply back: every cell the server saved, to the number it had. `expected` is what the Apply wrote, so
+ * a sale or a count since then refuses the cell instead of being overwritten. `casesBefore`: the sealed cases of a size before it.
+ */
+export function undoOf(changes: readonly CellChange[], results: ReadonlyArray<{ productId: string; locationId: string; ok: boolean; noop?: boolean }>, casesBefore: (change: CellChange, unitsPerCase: number) => number): CellChange[] {
+  return changes.flatMap((c) => {
+    if (!results.some((r) => r.ok && !r.noop && r.productId === c.productId && r.locationId === c.locationId)) return []
+    return [{
+      productId: c.productId, locationId: c.locationId,
+      ...(c.value !== undefined && c.expected !== undefined ? { value: c.expected, expected: c.value } : {}),
+      ...(c.cases ? { cases: c.cases.map(({ unitsPerCase }) => ({ unitsPerCase, cases: casesBefore(c, unitsPerCase) })) } : {}),
+    }]
+  })
+}
+
 /** How many cells carry a pending change (on-hand, sealed counts, or both) — what Apply counts. */
 export function pendingCellCount(pending: PendingEdits, pendingCases: PendingCases): number {
   let n = pending.size
@@ -320,10 +338,10 @@ export function pendingCellCount(pending: PendingEdits, pendingCases: PendingCas
   return n
 }
 
-/** The typed sealed counts kept after an Apply: those of the cells the server refused. */
-export function keepCasesOf(pendingCases: PendingCases, refusedCells: ReadonlySet<string>): Map<string, number> {
+/** The typed sealed counts kept after an Apply: those of the cells the server refused, and those typed since it was pressed (`sent`). */
+export function keepCasesOf(pendingCases: PendingCases, refusedCells: ReadonlySet<string>, sent: PendingCases = pendingCases): Map<string, number> {
   const next = new Map<string, number>()
-  for (const [k, v] of pendingCases) if (refusedCells.has(splitCasesKey(k).cellKey)) next.set(k, v)
+  for (const [k, v] of pendingCases) if (refusedCells.has(splitCasesKey(k).cellKey) || sent.get(k) !== v) next.set(k, v)
   return next
 }
 

@@ -200,9 +200,9 @@ describe('AE.3c — images arrive in the follower business', () => {
     expect(row).toMatchObject({ type: 'MAIN', isPrimary: true, contentHash: sha256(bytesFor('https://res.cloudinary.com/owner/image/upload/v1/p/transform/main')) })
 
     const other = await newProduct('MEDIA-5')
-    storage.shopify = { account: null, refusal: 'Choose a Shopify store in the media library to upload there, or mark one store as primary in Connections.', uploads: [] }
+    storage.shopify = { account: null, refusal: 'Choose a Shopify store in the media library to upload there, or mark one store as primary in Channels.', uploads: [] }
     const refused = await inB(() => media.copyImages(other, [image({ url: MAIN_FILE })]))
-    expect(refused.failed).toEqual(['image 1: Choose a Shopify store in the media library to upload there, or mark one store as primary in Connections.'])
+    expect(refused.failed).toEqual(['image 1: Choose a Shopify store in the media library to upload there, or mark one store as primary in Channels.'])
     expect(storage.uploads).toEqual([])
     expect(await rows(other)).toEqual([])
   })

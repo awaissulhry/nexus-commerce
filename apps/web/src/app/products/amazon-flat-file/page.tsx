@@ -1,4 +1,5 @@
 import { getBackendUrl } from '@/lib/backend-url'
+import { OldPageLine } from '../_transfer/OldPageLine'
 import AmazonFlatFileClient from './AmazonFlatFileClient'
 import NewTabClickPerf from '@/components/perf/NewTabClickPerf'
 
@@ -33,6 +34,7 @@ export default async function AmazonFlatFilePage({ searchParams }: PageProps) {
       {familyId && (
         <NewTabClickPerf button="flatFile" productId={familyId} />
       )}
+      <OldPageLine />
       <AmazonFlatFileClient
         initialManifest={manifest}
         initialRows={[]}

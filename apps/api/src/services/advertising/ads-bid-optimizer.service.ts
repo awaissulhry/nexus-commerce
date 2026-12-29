@@ -39,6 +39,7 @@ import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { bulkUpdateAdTargetBids, type AdsActor } from './ads-mutation.service.js'
 import { adsActorOf } from './ads-actor.js'
+import { NOT_STOPPED } from '../ads-core/ad-mutation-state.js'
 import { ACTION_HANDLERS, type ActionResult } from '../automation-rule.service.js'
 import { computeAdGroupTargetAcos, type AcosMode } from './ads-target-acos.service.js'
 import { MAX_TARGET_ACOS_FRACTION, readOwnerTargets, reachesSource, resolveTargetAcos, targetFraction, targetSourceNote, type ResolvedTargetAcos, type TargetAcosInputs, type TargetAcosSource, type TargetAcosSubject } from './ads-target-acos-resolver.js'
@@ -241,7 +242,7 @@ export async function windowBids(targets: ReadonlyArray<{ id: string; bidCents: 
 const payloadBid = (p: unknown): number => (p && typeof p === 'object' && 'bidCents' in p ? Number((p as { bidCents: unknown }).bidCents) : NaN)
 
 /**
- * Review 2026-10-08 (B) — each target's automatic bid writes (actor `automation:*`, not rolled back) of the last
+ * Review 2026-10-08 (B) — each target's automatic bid writes (actor `automation:*`, not rolled back, nor stopped before it was sent) of the last
  * REVERSAL_WAIT_DATA_DAYS data days, newest first. A write's data day is the one stamped on the optimiser's own writes,
  * else the data day it fell on (the window moves one day at 00:00 UTC).
  */
@@ -250,7 +251,7 @@ export async function recentAutoMoves(targetIds: string[], now: Date = new Date(
   if (!targetIds.length) return out
   const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - (REVERSAL_WAIT_DATA_DAYS - 1)))
   const rows = await prisma.advertisingActionLog.findMany({
-    where: { entityType: 'AD_TARGET', entityId: { in: targetIds }, userId: { startsWith: 'automation:' }, rolledBackAt: null, createdAt: { gte: since } },
+    where: { entityType: 'AD_TARGET', entityId: { in: targetIds }, userId: { startsWith: 'automation:' }, rolledBackAt: null, createdAt: { gte: since }, ...NOT_STOPPED },
     select: { entityId: true, userId: true, createdAt: true, payloadBefore: true, payloadAfter: true, evidence: true },
     orderBy: { createdAt: 'desc' },
   })
@@ -595,11 +596,15 @@ export async function applyBidOptimization(args: {
    * leaves no local change and no queue row, and is counted in `notSent`. Auto-bid passes it.
    */
   askGate?: boolean
+  /** A person said yes to each of these bids: they go as their own change (updateAdTargetWithSync `manual`), so no step of a rule makes another number of them. */
+  byHand?: boolean
 }): Promise<{
   applied: number; dryRun: boolean
   /** Honest writes — the bids the write refused before anything was written or queued, and their reasons (each once, at most three). */
   notSent?: number
   notSentReasons?: string[]
+  /** The lines that changed nothing, each with its reason (null: the bid was that already), so that a window can mark every line as it is. */
+  stayed?: Array<{ targetId: string; why: string | null }>
   /**
    * SG.10 (additive) — the receipts this function used to discard. `actionLogIds[0]` is enough
    * to undo the WHOLE batch when a changeSetId was passed, because rollback follows the set.
@@ -621,11 +626,13 @@ export async function applyBidOptimization(args: {
   if (entries.length === 0) return { applied: 0, dryRun: false }
   // R2 — never `automation:automation:<x>`: auto-bid, a rule and an autopilot plan pass a namespaced actor.
   const actor: AdsActor = adsActorOf(args.actor, 'bid-optimizer')
-  const out = await bulkUpdateAdTargetBids({ entries, actor, reason: 'AX.8 target-ACOS optimization', changeSetId: args.changeSetId ?? null, ...(args.askGate ? { askGate: true } : {}) })
+  const out = await bulkUpdateAdTargetBids({ entries, actor, reason: 'AX.8 target-ACOS optimization', changeSetId: args.changeSetId ?? null, ...(args.askGate || args.byHand ? { askGate: true } : {}), ...(args.byHand ? { manual: true } : {}) })
   logger.info('[AX.8] bid optimization applied', { count: out.applied, skipped: out.skipped, failed: out.failed })
   const notSentReasons = [...new Set(out.outcomes.filter((o) => o.ok === false).map((o) => o.error ?? 'refused by the bid write'))].slice(0, 3)
+  // The answers of the bulk stand in the order of the lines.
+  const stayed = out.outcomes.flatMap((o, i) => (!entries[i] || (o.ok && (o.outboundQueueId || (o.keptForAfterStop && o.error !== 'no_changes'))) ? [] : [{ targetId: entries[i]!.adTargetId, why: o.ok ? null : o.error ?? 'refused by the bid write' }]))
   return {
-    applied: out.applied, dryRun: false, ...(out.failed ? { notSent: out.failed, notSentReasons } : {}),
+    applied: out.applied, dryRun: false, ...(out.failed ? { notSent: out.failed, notSentReasons } : {}), ...(stayed.length ? { stayed } : {}),
     actionLogIds: out.outcomes.map((o) => o.actionLogId).filter((x): x is string => !!x),
     outboundQueueIds: out.outcomes.map((o) => o.outboundQueueId).filter((x): x is string => !!x),
   }

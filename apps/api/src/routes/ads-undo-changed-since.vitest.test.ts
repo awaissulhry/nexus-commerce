@@ -14,31 +14,37 @@
  * Every id and name is made up.
  */
 import Fastify, { type FastifyInstance } from 'fastify'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../test-support/formula-database.js'
+import { brokenSave, withBrokenSaves } from '../test-support/broken-save.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
 import type { GateDecision } from '../services/advertising/ads-write-gate.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 /**
- * A write that lands between Nexus's check and its own write (the compare-and-set test): when armed, the next local
- * `updateMany` on the model first runs this racing write, once.
+ * A write that lands between Nexus's check and its own write (the compare-and-set test): when armed, and once the check has
+ * read the row of the model, the next transaction (its first statement is Nexus's conditional write) first lets this racing
+ * write in, once.
  */
-const race = vi.hoisted(() => ({ model: null as string | null, write: null as null | (() => Promise<unknown>) }))
+const race = vi.hoisted(() => ({ model: null as string | null, write: null as null | (() => Promise<unknown>), checked: false }))
 vi.mock('../db.js', async () => {
   const { contextualDatabase } = await import('../lib/database-context.js')
   let wrapped: object | null = null
-  const db = () => (wrapped ??= contextualDatabase(database.client as never))
+  const db = () => (wrapped ??= withBrokenSaves(contextualDatabase(database.client as never) as object))
   return {
     default: new Proxy({}, {
       get: (_t, p) => {
         const value = Reflect.get(db(), p)
-        if (p !== race.model || !race.write) return value
+        if (!race.write) return value
+        if (p === '$transaction' && race.checked) {
+          return async (...a: unknown[]) => { const w = race.write!; Object.assign(race, { write: null, checked: false }); await w(); return (value as (...x: unknown[]) => unknown)(...a) }
+        }
+        if (p !== race.model) return value
         return new Proxy(value as object, {
           get: (d, m) => {
             const fn = Reflect.get(d, m) as (...a: unknown[]) => unknown
-            if (m !== 'updateMany' || !race.write) return typeof fn === 'function' ? fn.bind(d) : fn
-            return async (...a: unknown[]) => { const w = race.write!; race.write = null; await w(); return fn.apply(d, a) }
+            if (typeof fn !== 'function') return fn
+            return String(m).startsWith('findUnique') ? async (...a: unknown[]) => { const row = await fn.apply(d, a); race.checked = true; return row } : fn.bind(d)
           },
         })
       },
@@ -89,7 +95,12 @@ const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
 const ENGINE = 'automation:rank-defend-test' as const
 let app: FastifyInstance
 
-const { updateAdTargetWithSync, updateCampaignWithSync } = await import('../services/advertising/ads-mutation.service.js')
+const writes = await import('../services/advertising/ads-mutation.service.js')
+const { landAdWrites } = await import('../test-support/land-ad-writes.js')
+/** An engine writes only when the person's change of the same field has arrived; until then it yields (ads-mutation.service.ts). */
+const afterItArrived = async (args: { actor: string }) => { if (args.actor.startsWith('automation:')) await landAdWrites(database.client) }
+const updateAdTargetWithSync: typeof writes.updateAdTargetWithSync = async (args) => { await afterItArrived(args); return writes.updateAdTargetWithSync(args) }
+const updateCampaignWithSync: typeof writes.updateCampaignWithSync = async (args) => { await afterItArrived(args); return writes.updateCampaignWithSync(args) }
 
 const send = async (method: 'POST' | 'PATCH' | 'GET', url: string, payload?: object, headers?: Record<string, string>) => {
   const res = await app.inject({ method, url: `/api${url}`, ...(payload ? { payload } : {}), ...(headers ? { headers } : {}) })
@@ -128,11 +139,12 @@ beforeAll(async () => {
     if (typeof who === 'string') (request as unknown as { authUser: { id: string } }).authUser = { id: who }
     done()
   })
-  app.addHook('preHandler', (_request, _reply, done) => withWorkspace(business, done))
+  // The owner asks, as the sign-in says it: with business profiles on, a request without a person sees no money.
+  app.addHook('preHandler', (request, _reply, done) => { Object.assign(request, { __rbacResolved: { isOwner: true, permissions: new Set() } }); withWorkspace(business, done) })
   await app.register(advertisingRoutes, { prefix: '/api' })
   await app.register(keywordActionsRoutes, { prefix: '/api' })
   await app.ready()
-  for (const id of ['u1', 'u2', 'u3', 'u4', 'u5', 'u6', 'b1', 'b2', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7', 'r8', 'h1', 'h2']) await seedCampaign(id)
+  for (const id of ['u1', 'u2', 'u3', 'u4', 'u5', 'u6', 'b1', 'b2', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7', 'r8', 'h1', 'h2', 'n1', 'n2', 'n3', 'w1']) await seedCampaign(id)
 }, 180_000)
 afterAll(async () => { await app?.close(); await database?.close() })
 beforeEach(() => { cache.reads = [] })
@@ -149,7 +161,7 @@ describe('1 — a person\'s Undo never puts an old value over a newer write', ()
     const r = await undo(String(mine.body.actionLogId))
     expect(r.status).toBe(409)
     expect(r.body).toMatchObject({ ok: false, reversed: 0, changedSince: 1 })
-    expect(String(r.body.reason)).toBe(`Changed since: now bid €${(now / 100).toFixed(2)}. Undo would overwrite that newer change, so nothing was put back.`)
+    expect(String(r.body.reason)).toBe(`Changed since: now bid €${(now / 100).toFixed(2)}, set by “Hourly bid plans”. Undo would overwrite that newer change, so nothing was put back.`)
     expect((await bidOf('u1-t1')).bidCents).toBe(now) // the engine's bid stands
     expect((await logOf(String(mine.body.actionLogId))).rolledBackAt).toBeNull()
   })
@@ -170,6 +182,15 @@ describe('1 — a person\'s Undo never puts an old value over a newer write', ()
     expect(r.status).toBe(200)
     expect(r.body).toMatchObject({ ok: true, reversed: 1 })
     expect(await bidOf('u3-t1')).toEqual({ bidCents: 35, status: 'PAUSED' })
+  })
+
+  it('🔴 the answer says who set it: a person by their name, a rule by its name', async () => {
+    const mine = await send('PATCH', '/advertising/ad-targets/w1-t1', { bidCents: 50, applyImmediately: true }), rule = await inside(async () => {
+      await database.client.userProfile.create({ data: { id: 'kim-test', displayName: 'Kim', email: 'kim@example.test' } as never })
+      return database.client.automationRule.create({ data: { name: 'Too dear', trigger: 'SCHEDULE', domain: 'advertising' } as never, select: { id: true } })
+    }), said = async () => (await undo(String(mine.body.actionLogId))).body.reason
+    await inside(() => updateAdTargetWithSync({ adTargetId: 'w1-t1', patch: { bidCents: 60 }, actor: 'user:kim-test', applyImmediately: true, manual: true })); expect(await said()).toMatch(/^Changed since: now bid €0\.60, set by Kim\. Undo would/)
+    await inside(() => updateAdTargetWithSync({ adTargetId: 'w1-t1', patch: { bidCents: 65 }, actor: `automation:${rule.id}` as never, applyImmediately: true, force: true })); expect(await said()).toMatch(/^Changed since: now bid €0\.65, set by the rule “Too dear”\. Undo would/)
   })
 
   it('a value that moved with no record (an Amazon read) refuses it too', async () => {
@@ -291,7 +312,8 @@ describe('group 3 review — the compare-and-set is atomic: a write landing betw
       const r = await undo(String(mine.body.actionLogId))
       expect(r.status).toBe(409)
       expect(String(r.body.reason)).toMatch(/^Changed since: now bid €0\.77\./)
-    } finally { Object.assign(race, { model: null, write: null }) }
+      expect(race.write).toBeNull() // it did come in between
+    } finally { Object.assign(race, { model: null, write: null, checked: false }) }
     expect((await bidOf('r3-t1')).bidCents).toBe(77)
     expect([await queued(), await logsOn('r3-t1')]).toEqual([q, l])
   })
@@ -303,7 +325,8 @@ describe('group 3 review — the compare-and-set is atomic: a write landing betw
       const r = await send('PATCH', '/advertising/campaigns/r4', { dailyBudget: 22, expectedDailyBudget: 20, applyImmediately: true })
       expect(r.status).toBe(409)
       expect(r.body).toMatchObject({ ok: false, changedSince: { field: 'dailyBudget', now: 26 } })
-    } finally { Object.assign(race, { model: null, write: null }) }
+      expect(race.write).toBeNull()
+    } finally { Object.assign(race, { model: null, write: null, checked: false }) }
     const c = await inside(() => database.client.campaign.findUniqueOrThrow({ where: { id: 'r4' }, select: { dailyBudget: true } }))
     expect(Number(c.dailyBudget)).toBe(26)
     expect(await queued()).toBe(q)
@@ -338,7 +361,7 @@ describe('group 3 review — every person-clicked rollback is guarded and says w
     const r = await send('POST', '/advertising/keyword-actions/undo', { actionLogId: row.id, userId: 'owner-test' })
     expect(r.status).toBe(200)
     expect(r.body).toMatchObject({ reversed: 1, changedSince: 1 })
-    expect(String(r.body.reason)).toMatch(/^1 of 2 changes not undone\. Changed since: now bid €0\.75\./)
+    expect(String(r.body.reason)).toMatch(/^1 of 2 changes not undone\. Changed since: now bid €0\.75, set by “Hourly bid plans”\./)
   })
 
   it('the bulk-sheet upload\'s rollback: the change made since stays, the rest of the upload is put back', async () => {
@@ -350,7 +373,7 @@ describe('group 3 review — every person-clicked rollback is guarded and says w
     await inside(() => updateAdTargetWithSync({ adTargetId: 'r8-t2', patch: { bidCents: 75 }, actor: ENGINE, applyImmediately: true, force: true }))
     const r = await send('POST', `/advertising/bulk/import/${job.id}/rollback`, {})
     expect(r.body).toMatchObject({ reversed: 1, changedSince: 1 })
-    expect(String(r.body.reason)).toMatch(/Changed since: now bid €0\.75\./)
+    expect(String(r.body.reason)).toMatch(/Changed since: now bid €0\.75, set by “Hourly bid plans”\./)
     expect([(await bidOf('r8-t1')).bidCents, (await bidOf('r8-t2')).bidCents]).toEqual([35, 75])
     // Re-review (b) — not marked rolled back while part of it stands: its Undo stays, and the summary says so.
     expect(r.body.summary).toBe('Rolled back 1 of 2; 1 changed since and was not put back')
@@ -400,5 +423,49 @@ describe('group 3 re-review — honest answers', () => {
     expect(r.body).toMatchObject({ reversed: 1, summary: 'Rolled back 1 change(s)' })
     const after = await inside(() => database.client.importJob.findUniqueOrThrow({ where: { id: job.id }, select: { status: true } }))
     expect(after.status).toBe('ROLLED_BACK')
+  })
+})
+
+describe('a change the database could not save', () => {
+  const budgets = () => inside(async () => Object.fromEntries((await database.client.campaign.findMany({ where: { id: { in: ['n1', 'n2'] } }, select: { id: true, dailyBudget: true } })).map((c) => [c.id, Number(c.dailyBudget)])))
+  afterEach(() => brokenSave.ids.clear())
+
+  it('a budget transfer whose raise was not saved puts the cut back and says so', async () => {
+    brokenSave.ids.add('n2')
+    const r = await send('POST', '/advertising/budget-transfer', { fromId: 'n1', toId: 'n2', cents: 500 })
+    expect(r.status).toBe(422)
+    expect(r.body).toMatchObject({ ok: false, stage: 'raise', compensated: true, note: 'The source was restored; nothing moved.', error: expect.stringMatching(/^not sent: /) })
+    expect(await budgets()).toEqual({ n1: 20, n2: 20 })
+  })
+
+  it('a budget transfer that was counted from other budgets than those of now moves nothing, and names the campaign', async () => {
+    const look = (more: object) => send('POST', '/advertising/budget-transfer', { fromId: 'n1', toId: 'n2', cents: 300, ...more })
+    const old = await look({ fromCents: 2000, toCents: 1700 })
+    expect([old.status, old.body.ok, old.body.stage]).toEqual([409, false, 'look']); expect(old.body.error).toMatch(/^Somebody or a rule changed the budget of “[^”]+” meanwhile, so nothing was moved/); expect(await budgets()).toEqual({ n1: 20, n2: 20 })
+    // The same press twice: the second was counted from the budgets before the first.
+    expect((await look({ fromCents: 2000, toCents: 2000 })).status).toBe(200); expect((await look({ fromCents: 2000, toCents: 2000 })).status).toBe(409); expect(await budgets()).toEqual({ n1: 17, n2: 23 })
+    // The way back, from what the first one left.
+    expect((await send('POST', '/advertising/budget-transfer', { fromId: 'n2', toId: 'n1', cents: 300, fromCents: 2300, toCents: 1700 })).status).toBe(200); expect(await budgets()).toEqual({ n1: 20, n2: 20 })
+  })
+
+  it('a budget transfer whose cut was not saved: nothing moved', async () => {
+    brokenSave.ids.add('n1')
+    const r = await send('POST', '/advertising/budget-transfer', { fromId: 'n1', toId: 'n2', cents: 500 })
+    expect([r.status, r.body.stage]).toEqual([422, 'cut'])
+    expect(await budgets()).toEqual({ n1: 20, n2: 20 })
+  })
+
+  it('an Undo of a whole set goes on with the next line and names the one that was not saved; asked again, it puts back the rest', async () => {
+    for (const [id, bidCents] of [['n3-t1', 45], ['n3-t2', 70]] as const) await inside(() => updateAdTargetWithSync({ adTargetId: id, patch: { bidCents }, actor: 'user:owner-test', applyImmediately: true, manual: true, changeSetId: 'set-test-n3' }))
+    const row = await inside(() => database.client.advertisingActionLog.findFirstOrThrow({ where: { executionId: 'set-test-n3' }, select: { id: true } }))
+    brokenSave.ids.add('n3-t2') // the newest: put back first
+    const r = await undo(row.id)
+    expect(r.body).toMatchObject({ ok: false, reversed: 1, failed: 1 })
+    expect(String(r.body.reason)).toMatch(/^1 of 2 changes not undone — "test kw n3 t2": not sent: .*Undo again to put back what is left\.$/)
+    expect([(await bidOf('n3-t1')).bidCents, (await bidOf('n3-t2')).bidCents]).toEqual([35, 70])
+    brokenSave.ids.clear()
+    const open = await inside(() => database.client.advertisingActionLog.findFirstOrThrow({ where: { executionId: 'set-test-n3', entityId: 'n3-t2' }, select: { id: true } }))
+    expect((await undo(open.id)).body).toMatchObject({ ok: true, reversed: 1, failed: 0 })
+    expect([(await bidOf('n3-t1')).bidCents, (await bidOf('n3-t2')).bidCents]).toEqual([35, 60])
   })
 })

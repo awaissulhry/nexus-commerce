@@ -1,7 +1,8 @@
 /**
  * ISR v2 ST-11 — Stock › Valuation: every address the page reads and writes, in this one file (the screens hold none).
  *
- *   reads    LEVELS_URL + readMoreLevels   GET /api/stock?locationType=WAREHOUSE (own levels, every page) — Value now
+ *   reads    LEVELS_URL + readMoreLevels   GET /api/stock?every=1&locationType=WAREHOUSE (own levels, every page) — Value now
+ *                                          `every=1`: also the pieces on a parent and on a deleted product, as the year-end does
  *            KPIS_URL                      GET /api/stock/kpis (Amazon FBA apart, never added)
  *            turnoverUrl(days)             GET /api/stock/analytics/turnover?days=
  *            readAsOf(date, …)             GET /api/stock/as-of (every page, product × location)
@@ -12,6 +13,7 @@
  * Each write is ONE press with its own Idempotency-Key through sendCommand (lib/command-key). The server keeps no receipt
  * for these two yet; both are safe twice (a recompute reads the layers again; a snapshot overwrites its year).
  */
+import type { MatchAsk, MatchResult } from './layerCheckModel'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import { answerWords } from '../../_lib/readErrorWords'
@@ -23,7 +25,8 @@ const api = (path: string) => `${getBackendUrl()}/api${path}`
 export const LEVELS_PAGE = 200
 export const LEVELS_MAX_PAGES = 50
 
-export const LEVELS_URL = `/api/stock?locationType=WAREHOUSE&pageSize=${LEVELS_PAGE}`
+const LEVELS = `/stock?every=1&locationType=WAREHOUSE&pageSize=${LEVELS_PAGE}`
+export const LEVELS_URL = `/api${LEVELS}`
 export const KPIS_URL = '/api/stock/kpis'
 export const turnoverUrl = (days: number) => `/api/stock/analytics/turnover?days=${days}`
 export const yearEndUrl = (year: number) => `/api/stock/year-end-valuation?year=${year}`
@@ -39,7 +42,7 @@ async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
 export async function readMoreLevels(totalPages: number, signal?: AbortSignal): Promise<StockLevelsAnswer['items']> {
   const out: StockLevelsAnswer['items'] = []
   for (let page = 2; page <= Math.min(totalPages, LEVELS_MAX_PAGES); page++) {
-    out.push(...(await read<StockLevelsAnswer>(`/stock?locationType=WAREHOUSE&pageSize=${LEVELS_PAGE}&page=${page}`, signal)).items)
+    out.push(...(await read<StockLevelsAnswer>(`${LEVELS}&page=${page}`, signal)).items)
   }
   return out
 }
@@ -47,7 +50,7 @@ export async function readMoreLevels(totalPages: number, signal?: AbortSignal): 
 export interface AsOfRead { items: AsOfItem[]; gaps: AsOfGap[]; gapCount: number; cut: boolean }
 
 /** Every page of the as-of read for one day (up to 5 000 products). */
-export async function readAsOf(date: string, opts: { locationId?: string | null; fba?: boolean }, signal?: AbortSignal): Promise<AsOfRead> {
+export async function readAsOf(date: string, opts: { locationId?: string | null; fba?: boolean; value?: boolean }, signal?: AbortSignal): Promise<AsOfRead> {
   const items: AsOfItem[] = []
   const gaps: AsOfGap[] = []
   let gapCount = 0
@@ -56,6 +59,7 @@ export async function readAsOf(date: string, opts: { locationId?: string | null;
     const p = new URLSearchParams({ date, limit: '500' })
     if (opts.locationId) p.set('locationId', opts.locationId)
     if (opts.fba) p.set('includeFba', '1')
+    if (opts.value) p.set('value', '1')
     if (cursor) p.set('cursor', cursor)
     const body: AsOfAnswer = await read<AsOfAnswer>(`/stock/as-of?${p}`, signal)
     items.push(...body.items)
@@ -89,6 +93,15 @@ async function write<T>(keyName: string, path: string, body: unknown): Promise<W
 /** `run` names the press: a double click sends one key. */
 export function recomputeWac(run: string, productId: string): Promise<WriteAnswer<{ productId: string; weightedAvgCostCents: number }>> {
   return write(`stock-wac-recompute:${productId}:${run}`, `/stock/cost-layers/${encodeURIComponent(productId)}/recompute-wac`, {})
+}
+
+export const LAYER_CHECK_URL = '/api/stock/layer-check'
+/** Puts the cost layers of these products right, each by itself; `run` names the press. */
+export function matchLayers(run: string, rows: readonly MatchAsk[]): Promise<WriteAnswer<{ results: MatchResult[] }>> {
+  return write(`stock-layer-match:${run}`, '/stock/layer-check/match', { rows })
+}
+export function undoLayers(run: string, repairIds: readonly string[]): Promise<WriteAnswer<{ results: Array<{ repairId: string; ok: true } | { repairId: string; ok: false; code: string; error: string }> }>> {
+  return write(`stock-layer-undo:${run}`, '/stock/layer-check/undo', { repairIds })
 }
 
 export function saveSnapshot(run: string, year: number, notes: string | null): Promise<WriteAnswer<Record<string, unknown>>> {

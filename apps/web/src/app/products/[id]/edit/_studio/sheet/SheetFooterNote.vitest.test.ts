@@ -23,7 +23,7 @@ describe('saved layout recovery in the sheet status footer', () => {
     expect(offline).toContain('Connection lost')
     expect(offline).not.toContain('saved column layout again')
     const refused = render({ refused: 2 })
-    expect(refused).toContain('2 cells blocked')
+    expect(refused).toContain('2 cells not saved')
     expect(refused).not.toContain('saved column layout again')
   })
 
@@ -39,7 +39,7 @@ describe('retrying the refused cells of a save', () => {
   it('offers the retry beside the refusal, counting only the edits it will send again', () => {
     const onRetry = vi.fn()
     const html = render({ refused: 3, retryable: 2, onRetry })
-    expect(html).toContain('3 cells blocked')
+    expect(html).toContain('3 cells not saved')
     expect(html).toContain('aria-label="Send the 2 failed cells again"')
     // Step 4 (D7) — one retry wording on the journey: "Try again".
     expect(html).toContain('>Try again</button>')

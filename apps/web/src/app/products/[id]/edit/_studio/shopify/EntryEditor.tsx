@@ -1,4 +1,5 @@
 'use client'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useEffect, useState } from 'react'
 import { shopifyTypeReason, type ShopifyReusableEntry, type ShopifyStoreSchema } from '@nexus/shared/shopify-linked-products'
 import { Banner, Disclosure, Field, Modal } from '@/design-system/components'
@@ -95,7 +96,7 @@ export function EntryEditor({ id, copy = false, initialType, path, schema, canPu
             onChange={v => { setFields(old => ({ ...old, [def.key]: v })); setSaved(false) }} /></section>)}
       </div>
     </Modal>
-    <Modal open={confirm} className="ag-custom-component-popup" onClose={() => { if (!busy) setConfirm(false) }} title="Save reusable entry to Shopify?" footer={<><Button disabled={busy} onClick={() => setConfirm(false)}>Keep editing</Button><Button variant="primary" disabled={busy} onClick={() => { void save() }}>{busy ? 'Saving…' : 'Save to Shopify'}</Button></>}>
+    <Modal open={confirm} className="ag-custom-component-popup" onClose={() => { if (!busy) setConfirm(false) }} title="Save reusable entry to Shopify?" footer={<><Button disabled={busy} onClick={() => setConfirm(false)}>Keep editing</Button><Button variant="primary" disabled={busy} onClick={() => { void save() }}><SteadyWords now={busy ? 'Saving…' : 'Save to Shopify'} all={['Saving…', 'Save to Shopify']} /></Button></>}>
       <p>{copying ? 'This creates a separate copy with the displayed fields, then stages its reference in the draft. Save and synchronize the draft to use it on this product.' : !creating ? 'The selected fields will update this shared entry wherever it is referenced.' : 'This creates a reusable entry. Choose it in a product’s metafield to display it.'}</p>{definition?.publishable && <p>Visibility: {status === 'ACTIVE' ? 'Active' : 'Draft'}.</p>}<p>{copying ? 'All displayed fields Nexus can write' : `${Object.keys(fields).length} ${Object.keys(fields).length === 1 ? 'field' : 'fields'}`} will be saved.{!copying && ' Other entry fields are preserved.'}</p>
     </Modal>
     <Modal open={discard} className="ag-custom-component-popup" onClose={() => setDiscard(false)} title="Discard entry edits?" footer={<><Button onClick={() => setDiscard(false)}>Keep editing</Button><Button variant="danger-outline" onClick={onClose}>Discard edits</Button></>}><p>The changes in this entry editor have not been saved.</p></Modal>

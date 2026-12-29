@@ -12,6 +12,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { formulaDatabase } from '../../test-support/formula-database.js'
+import { landAdWrites } from '../../test-support/land-ad-writes.js'
 import { seedAdsFixture } from '../../test-support/ads-fixtures.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 
@@ -75,7 +76,8 @@ beforeAll(async () => {
     await database.client.automationRule.create({ data: { id: 'rule-attach', name: 'Attach me', domain: 'advertising', trigger: 'SCHEDULE', conditions: [] as never, actions: [{ type: 'bid_down', campaignIds: ['x'] }] as never, enabled: false, dryRun: true, maxExecutionsPerDay: 1 } })
   })
   app = Fastify()
-  app.addHook('preHandler', (_request, _reply, done) => { withWorkspace(business, done) })
+  // The owner asks, as the sign-in says it: with business profiles on, a request without a person sees no money.
+  app.addHook('preHandler', (request, _reply, done) => { Object.assign(request, { __rbacResolved: { isOwner: true, permissions: new Set() } }); withWorkspace(business, done) })
   const { default: routes } = await import('../../routes/advertising.routes.js')
   await app.register(routes)
   await app.ready()
@@ -100,10 +102,14 @@ describe('A11 — the route answers what singleLaunch returns', () => {
   BODIES.forEach(([label, body], i) => {
     it(label, async () => {
       const viaRoute = await app.inject({ method: 'POST', url: '/advertising/campaign-builder/single/launch', payload: body(`route-${i}`), headers: { 'x-actor-id': 'u-parity' } })
-      // CC-7 — the route's launch is the screen's: on the live-write allowlist at birth.
-      const viaService = await inside(() => singleLaunch(body(`service-${i}`), 'user:u-parity' as never, { allowlistAtBirth: true }))
+      // CC-7 — the route's launch is the screen's: on the live-write allowlist at birth, and down only whatever the body asks.
+      const asked = body(`service-${i}`)
+      const viaService = await inside(() => singleLaunch('biddingStrategy' in asked ? { ...asked, biddingStrategy: 'down' } : asked, 'user:u-parity' as never, { allowlistAtBirth: true }))
       expect(viaRoute.statusCode).toBe(viaService.status)
-      expect(norm(viaRoute.payload)).toBe(norm(JSON.stringify(viaService.body)))
+      // Beside the service's answer the route names one thing: its record of the start, when there is a campaign.
+      const { startId, ...answer } = JSON.parse(viaRoute.payload) as { startId?: string; campaignId?: string }
+      expect(!!startId).toBe(!!answer.campaignId)
+      expect(norm(JSON.stringify(answer))).toBe(norm(JSON.stringify(viaService.body)))
       expect(await rowsOf(`route-${i}`)).toBe(await rowsOf(`service-${i}`))
     })
   })
@@ -130,6 +136,7 @@ describe('A11 — born suppressed (create-ad-campaign only)', () => {
       ['winter gloves', 2, 80, false],
     ])
     expect(await inside(() => restoreCampaignBids(campaignId, { actor: 'user:u-approver' as never }))).toBe(3)
+    await inside(() => landAdWrites(database.client)) // the memory and the mark go when Amazon holds the bids
     const after = await inside(() => database.client.adTarget.findMany({ where: { adGroupId: group.id, isNegative: false }, orderBy: { expressionValue: 'asc' }, select: { bidCents: true, suppressedFromBidCents: true } }))
     expect(after).toEqual([{ bidCents: 50, suppressedFromBidCents: null }, { bidCents: 1, suppressedFromBidCents: null }, { bidCents: 80, suppressedFromBidCents: null }])
     expect((await inside(() => database.client.campaign.findUniqueOrThrow({ where: { id: campaignId } }))).bidsSuppressedAt).toBeNull()

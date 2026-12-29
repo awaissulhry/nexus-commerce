@@ -29,7 +29,7 @@ const ProductCell = memo(function ProductCell({ data, context }: Cell) {
   const ctx = context?.ref.current
   if (!data || !ctx) return null
   const title = data.sku === '—'
-    ? <span>{data.title}</span>
+    ? <span className={s.plainTitle} title={data.title}>{data.title}</span>
     : <Link href={ctx.productHref(data.sku)} className="nds-cell-title-link" scroll={false} title={`Open ${data.title}`} onClick={(e) => e.stopPropagation()}>{data.title}</Link>
   return <RowIdentity tree={ctx.tree} row={data} image={data.image} title={title} sku={data.sku} />
 })

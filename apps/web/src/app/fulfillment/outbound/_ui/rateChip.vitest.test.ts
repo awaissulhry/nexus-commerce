@@ -31,10 +31,10 @@ describe('RateChip markup', () => {
     expect(html).toContain('nds-cell-identity')
     expect(html).not.toContain('nds-thumb')
     expect(html).toContain('€5.92 · Poste Italiane Crono')
-    expect(html).toContain('<div class="nds-cell-sub">Amazon Buy Shipping · IT-MAIN</div>')
+    expect(html).toMatch(/<div class="nds-cell-sub"><span class="nds-cell-value-text"[^>]*>Amazon Buy Shipping · IT-MAIN<\/span><\/div>/)
   })
   it('money form', () => {
     const html = renderToStaticMarkup(h(RateChip, { ...byRule, form: 'money' }))
-    expect(html).toContain('<div class="nds-cell-sub">rule “Small parcels IT”</div>')
+    expect(html).toMatch(/<div class="nds-cell-sub"><span class="nds-cell-value-text"[^>]*>rule “Small parcels IT”<\/span><\/div>/)
   })
 })

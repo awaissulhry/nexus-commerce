@@ -106,7 +106,9 @@ describe('08 S9 — the supplier e-mail route answers as before', () => {
     const body = res.json()
     expect(Object.keys(body).sort()).toEqual(['comm', 'delivery'])
     expect(body.delivery).toMatchObject({ ok: true, provider: 'mock', dryRun: true })
-    expect(body.comm).toMatchObject({ supplierId: ids.supplier, channel: 'EMAIL', direction: 'OUT', subject: 'Message from Xavia', body: 'Hello <b>there</b>', emailTo: 'orders@leathers.example.test', emailOk: true, byUserId: 'person-1', contactId: null })
+    expect(body.comm).toMatchObject({ supplierId: ids.supplier, channel: 'EMAIL', direction: 'OUT', subject: 'Message from Xavia', body: 'Hello <b>there</b>', emailTo: 'orders@leathers.example.test', emailOk: true, mailState: 'OFF', contactId: null })
+    // Who wrote it is the signed-in person (nobody here), never a name a caller sends in a header.
+    expect(body.comm.byUserId).toBeNull()
     expect(stand.sent).toEqual([expect.objectContaining({ to: 'orders@leathers.example.test', subject: 'Message from Xavia', text: 'Hello <b>there</b>', html: expect.stringContaining('Hello &lt;b&gt;there&lt;/b&gt;') })])
     expect(stand.sent[0]).not.toHaveProperty('from')
     expect((await app.inject({ method: 'POST', url: `/api/fulfillment/suppliers/${ids.supplier}/comms/email`, payload: { to: 'nope', body: 'x' } })).json()).toEqual({ error: 'valid recipient email required' })

@@ -1,5 +1,5 @@
 /**
- * Outbound v2 ui-kit — server markup of OrderTags, StatusTags and OrderLine (Node, no DOM). Closed popovers and tips
+ * Outbound v2 ui-kit — server markup of OrderTags, StatusTags, SmallPhotoCell and OrderLine (Node, no DOM). Closed popovers and tips
  * draw no portal, so nothing here needs `document`.
  */
 import { createElement } from 'react'
@@ -13,6 +13,7 @@ vi.mock('next/link', () => ({
 const { OrderTags, PRIME_TIP, BUSINESS_TIP, GIFT_TIP } = await import('./OrderTags')
 const { ShipByTag, StockTag, ShipmentStatusTag } = await import('./StatusTags')
 const { OrderLine } = await import('./OrderLine')
+const { SmallPhotoCell } = await import('./SmallPhotoCell')
 
 const html = (el: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(el)
 const text = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
@@ -52,6 +53,15 @@ describe('OrderTags', () => {
   })
 })
 
+describe('SmallPhotoCell', () => {
+  it('the name and the variant are two parts, so a narrow column shortens the name and never the size', () => {
+    const out = html(createElement(SmallPhotoCell, { image: null, sku: 'RAIN-TRS-GRY-32', title: 'AIREON Rain Trousers', variant: 'Grey · 32' }))
+    expect(out).toMatch(/<span class="[^"]*name[^"]*">AIREON Rain Trousers<\/span><span class="[^"]*variant[^"]*"> · Grey · 32<\/span>/)
+    expect(out).toContain('title="AIREON Rain Trousers · Grey · 32"')
+    expect(text(html(createElement(SmallPhotoCell, { image: null, sku: 'A', title: ' ', variant: null })))).toBe('A')
+  })
+})
+
 describe('StatusTags', () => {
   it('ShipByTag: the bucket, toned; its title says when', () => {
     const now = new Date('2026-12-09T12:00:00.000Z').getTime()
@@ -84,7 +94,8 @@ describe('OrderLine', () => {
     const out = html(createElement(OrderLine, { lines: [gale] }))
     expect(out).toContain('nds-cell-identity')
     expect(out).toContain('<span class="nds-cell-value-text" title="GALE jacket">GALE jacket</span>')
-    expect(out).toContain('<span class="nds-cell-sku" title="GALE-M">GALE-M</span><span> · Black / M · × 2</span>')
+    expect(out).toMatch(/<span class="nds-cell-sku [^"]*" title="GALE-M">GALE-M<\/span>/)
+    expect(text(out)).toContain('GALE-M · Black / M · × 2')
     expect(out).not.toContain('more')
   })
 
@@ -93,7 +104,7 @@ describe('OrderLine', () => {
     const titleRow = out.slice(out.indexOf('nds-cell-title-row'), out.indexOf('nds-cell-sub'))
     const subLine = out.slice(out.indexOf('nds-cell-sub'))
     expect(titleRow).not.toContain('more')
-    expect(subLine).toContain('<span> · Black / M · × 2 · <span>')
+    expect(subLine).toMatch(/variant[^"]*" title="Black \/ M"> · Black \/ M<\/span><span class="[^"]*whole[^"]*"> · × 2<\/span>/)
     expect(text(subLine)).toContain('× 2 · +1 more')
     expect(out).toContain('aria-haspopup="dialog"')
     expect(out).toContain('aria-label="Show all 2 lines of this order"')
@@ -105,7 +116,8 @@ describe('OrderLine', () => {
     const titleRow = out.slice(out.indexOf('nds-cell-title-row'), out.indexOf('nds-cell-sub'))
     const subLine = out.slice(out.indexOf('nds-cell-sub'))
     expect(text(titleRow)).toContain('GALE jacket +1 more')
-    expect(subLine).toContain('<span class="nds-cell-sku" title="GALE-M">GALE-M</span><span>× 2 · Black / M</span>')
+    expect(subLine).toMatch(/<span class="nds-cell-sku [^"]*" title="GALE-M">GALE-M<\/span><span class="[^"]*whole[^"]*"> × 2<\/span>/)
+    expect(text(subLine)).toContain('GALE-M × 2 · Black / M')
     expect(subLine).not.toContain('more')
   })
 

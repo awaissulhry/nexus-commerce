@@ -27,6 +27,7 @@ import { amazonMarketplaceIdFor } from './amazon-solicitations.service.js'
 import {
   AMAZON_FIRST_DAY,
   AMAZON_LAST_DAY,
+  ASKED_CHANNELS,
   EBAY_ASKS_WORDS,
   EXCLUSION_REASON,
   HOLDOUT_HELD,
@@ -57,8 +58,6 @@ export const ACTIVE_RETURN_STATUSES = ['REQUESTED', 'AUTHORIZED', 'IN_TRANSIT', 
 export const PENDING_REVIEW_REQUEST_STATUSES = ['ELIGIBLE', 'SCHEDULED', 'FAILED'] as const
 /** Orders one bulk "Request reviews" may ask at once. */
 const ASK_MAX_ORDERS = 200
-/** The channels Nexus asks buyers on: Amazon (its own request) and Shopify (our review e-mail). eBay asks its own. */
-const ASKED_CHANNELS = ['AMAZON', 'SHOPIFY'] as const
 
 /**
  * A return of this order was refunded in Nexus: its review requests that have not gone out are suppressed (2026-10-02;
@@ -114,7 +113,7 @@ export function orderAskPlan(order: AskOrderFacts, existing: (HeldFacts & { id: 
   const channel = order.channel.toUpperCase()
   // Nexus e-mails no eBay buyer (Owner, 2026-10-27): the same words as the queue's, held, nothing written.
   if (channel === 'EBAY') return held(`${EBAY_ASKS_WORDS}.`)
-  if (!(ASKED_CHANNELS as readonly string[]).includes(channel)) return held('Nexus asks for reviews only on Amazon and Shopify orders.')
+  if (!ASKED_CHANNELS.includes(channel)) return held('Nexus asks for reviews only on Amazon and Shopify orders.')
   if (order.isCancelled) return held('The order is cancelled — no review is asked for.')
   if (!order.deliveredAt) return held('Not delivered yet — a review is asked for after delivery.')
   if (order.hasOpenReturn) return held('A return is open — no review is asked for.')

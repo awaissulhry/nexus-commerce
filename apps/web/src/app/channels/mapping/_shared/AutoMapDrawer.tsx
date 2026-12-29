@@ -30,6 +30,7 @@ import { Button, Checkbox, Pill } from '@/design-system/primitives'
 import { Banner, Drawer, EmptyState } from '@/design-system/components'
 import styles from '../mapping.module.css'
 import * as api from './api'
+import { channelLabel } from '../files/model'
 import { ImpactReview } from './ImpactReview'
 import type { FieldMappingRule, MappingSuggestion } from './contracts'
 
@@ -43,6 +44,8 @@ interface Props {
   onClose: () => void
   onApplied: () => void | Promise<void>
 }
+
+const SURE_WORD: Record<string, string> = { high: 'Sure', medium: 'Maybe', low: 'Not sure' }
 
 export function AutoMapDrawer({ open, channel, code, productType, previewProductId, mappingToken, onClose, onApplied }: Props) {
   const [impactId, setImpactId] = useState<string | null>(null)
@@ -154,12 +157,12 @@ export function AutoMapDrawer({ open, channel, code, productType, previewProduct
       open={open}
       onClose={onClose}
       width={impactId ? 1100 : 620}
-      title="Auto-map unmapped fields"
-      subtitle={`${channel} · ${code}${productType ? ` · ${productType}` : ''} — proposals only; nothing is written until you apply`}
-      footer={impactId ? <Button onClick={() => setImpactId(null)}>Back to suggestions</Button> :
+      title="Match by itself"
+      subtitle={`${channelLabel(channel)} · ${code}${productType ? ` · ${productType}` : ''}. These are proposals: nothing changes until you say so.`}
+      footer={impactId ? <Button onClick={() => setImpactId(null)}>Back to the proposals</Button> :
         <>
           <Button size="sm" variant="ghost" onClick={() => setPicked(new Set(highKeys))} disabled={loading || highKeys.length === 0}>
-            Select all high confidence ({highKeys.length})
+            Tick all sure ones ({highKeys.length})
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())} disabled={picked.size === 0}>
             Clear
@@ -167,7 +170,7 @@ export function AutoMapDrawer({ open, channel, code, productType, previewProduct
           <span className="grow" />
           <Button size="sm" variant="ghost" onClick={onClose} disabled={applying}>Cancel</Button>
           <Button size="sm" variant="primary" onClick={apply} disabled={picked.size === 0 || applying}>
-            {applying ? <Loader2 size={14} className="spin" /> : <Check size={14} />} Review impact of {picked.size} field{picked.size === 1 ? '' : 's'}
+            {applying ? <Loader2 size={14} className="spin" /> : <Check size={14} />} See what changes in {picked.size} field{picked.size === 1 ? '' : 's'}
           </Button>
         </>
       }
@@ -177,33 +180,31 @@ export function AutoMapDrawer({ open, channel, code, productType, previewProduct
 
         {!loading && (
           <p className={styles.hint}>
-            {suggestions.length} suggestion{suggestions.length === 1 ? '' : 's'} for {unmappedTotal} unmapped
-            field{unmappedTotal === 1 ? '' : 's'}. High-confidence matches are ticked; medium ones are
-            shown but left for you to judge.
+            {suggestions.length} proposal{suggestions.length === 1 ? '' : 's'} for {unmappedTotal} open
+            field{unmappedTotal === 1 ? '' : 's'}. The sure ones are ticked. Look at the others yourself.
           </p>
         )}
 
         {/* ── AI pass ── */}
         <div className={styles.section}>
-          <span className={styles.sectionTitle}>The long tail</span>
+          <span className={styles.sectionTitle}>The rest</span>
           <div>
             <Button size="sm" variant="ghost" onClick={runAi} disabled={aiRunning || loading}>
               {aiRunning ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />}
-              {aiRan ? ' Run the AI pass again' : ' Enhance with AI'}
+              {aiRan ? ' Ask the AI again' : ' Ask the AI'}
             </Button>
           </div>
           <p className={styles.hint}>
-            The heuristic maps what it can match by name. This asks a model for the fields it
-            could not, constrained to known master attributes so it cannot invent a path. Its
-            proposals arrive unticked.
+            Nexus matches fields by their names. The AI can propose a source for the fields that are left. It may only use
+            data that you have, and its proposals are not ticked.
           </p>
-          {aiNote && <Banner tone={aiCandidates > 0 ? 'info' : 'neutral'} title="AI pass">{aiNote}</Banner>}
+          {aiNote && <Banner tone={aiCandidates > 0 ? 'info' : 'neutral'} title="The AI">{aiNote}</Banner>}
         </div>
 
         {/* ── translate option ── */}
         <label className={styles.hint} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
           <Checkbox checked={addTranslate} onChange={() => setAddTranslate((v) => !v)} />
-          Mark text fields (title, description, bullets, keywords) for translation to this market's language
+          Also translate the texts (title, description, bullets, search words) into the language of this market
         </label>
 
         {/* ── the list ── */}
@@ -211,11 +212,11 @@ export function AutoMapDrawer({ open, channel, code, productType, previewProduct
           <p className={styles.hint}>Looking for matches…</p>
         ) : suggestions.length === 0 ? (
           <EmptyState
-            title="Nothing left to suggest"
+            title="No proposal left"
             description={
               unmappedTotal === 0
-                ? 'Every field on this category already carries a rule.'
-                : `${unmappedTotal} field${unmappedTotal === 1 ? ' is' : 's are'} unmapped, but none matched a known master attribute by name. Try the AI pass, or map them by hand.`
+                ? 'Every field of this category has a rule.'
+                : `${unmappedTotal} field${unmappedTotal === 1 ? ' is' : 's are'} open, but no name matches your data. Ask the AI, or choose a source yourself.`
             }
           />
         ) : (
@@ -237,7 +238,7 @@ export function AutoMapDrawer({ open, channel, code, productType, previewProduct
                   </div>
                 </div>
                 <Pill tone={s.confidence === 'high' ? 'success' : 'neutral'} size="sm">
-                  {s.confidence}
+                  {SURE_WORD[s.confidence] ?? s.confidence}
                 </Pill>
               </label>
             ))}

@@ -1,16 +1,23 @@
 import { workspaceKey } from '@nexus/database/workspace-context'
-import type { FastifyPluginAsync } from 'fastify'
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
+import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import prisma from '../db.js'
-import { sessionActor } from '../lib/auth/request-permission.js'
+import { assertRequestPermission, sessionActor } from '../lib/auth/request-permission.js'
+import { seesPart } from '../lib/auth/sees-money.js'
+import { databaseAnswer, FAILED_WORDS } from '../lib/busy-answer.js'
+import { businessPlace, dayOf } from '../services/numbers/period.js'
+import { matchLayers, MATCH_MAX, readLayerCheck, undoMatches, type MatchAsk } from '../services/stock/layer-check.service.js'
+import { allocationGaps } from '../services/stock/allocation-gaps.service.js'
 import { applyStockMovement, ProtectedLocationError } from '../services/stock-movement.service.js'
 import { readStockAsOf, StockQueryError } from '../services/stock/stock-as-of.service.js'
-import { exportStockMovements, listStockMovementsPage, MovementsExportTooLarge } from '../services/stock/stock-movement-query.service.js'
+import { exportStockMovements, listStockMovementsPage, MovementsExportTooLarge, stockMovementDays, stockMovementPeople } from '../services/stock/stock-movement-query.service.js'
 import { LocationAdjustmentError } from '../services/location-adjustment.js'
 import { listStockLocations, listStockReservations, listStockRows, listStockTransfers, readProductStock } from '../services/stock/stock-read.service.js'
 import { adjustOneLocation, adjustReasonOf, changeLevelChecked, isAllowedAdjustReason, levelNow, NoLocationError, pauseOwnStock, PauseTooLargeError } from '../services/stock/location-adjust.service.js'
 import { BulkMoveDestinationError, bulkMoveStock } from '../services/stock/bulk-transfer.service.js'
 import { CaseCountError } from '../services/stock/stock-cases.service.js'
 import type { CaseCount } from '@nexus/shared/stock-cases'
+import { failedPushSkus } from '../services/stock/push-problems.js'
 import { HoldRefusal, placeHold, PooledHoldRefusal, releaseHold } from '../services/stock/stock-hold.service.js'
 import { createStockLocation, deactivateStockLocation, LocationWriteError, updateStockLocation } from '../services/stock/location-write.service.js'
 import {
@@ -37,7 +44,7 @@ import {
   requestImportCancel,
   isImportCancelRequested,
 } from '../services/stock-import-progress.js'
-import { buildCsv, buildXlsx, buildJobResultsExport, buildStockExport } from '../services/stock-import-export.js'
+import { buildAllStockExport, buildCsv, buildXlsx, buildJobResultsExport, buildStockExport } from '../services/stock-import-export.js'
 import { detectFileKind, parseCsv, parseJson, parseXlsx, sniffDelimiterSmart } from '../services/import/parsers.js'
 import { transferStock } from '../services/stock-level.service.js'
 import { amazonInventoryService } from '../services/amazon-inventory.service.js'
@@ -49,6 +56,8 @@ import { stockBuckets, type BucketLevel } from '../services/stock-summary.js'
 import { isStockStatus, STOCK_IDS_TOO_MANY, stockIdsParam, stockStatusWhere, withParentsOf } from '../services/stock/stock-status.js'
 import { PRODUCT_PHOTO } from '../services/stock/product-photo.js'
 import { readStockKpis } from '../services/stock/stock-kpis.service.js'
+import { readWriteOffs } from '../services/stock/write-offs.service.js'
+import { writeOffMarks } from '../services/stock/write-off-marks.service.js'
 import { inTransitForRows } from '../services/stock/stock-transfer.service.js'
 import { brandOf, PARENT_WORDS_SELECT, VARIANT_WORDS_SELECT, variantWords } from '../services/stock/variant-words.js'
 import { listLayers, recomputeWac } from '../services/cost-layers.service.js'
@@ -56,6 +65,8 @@ import {
   computeYearEndValuation,
   readYearEndSnapshot,
   snapshotYearEndValuation,
+  yearEndBeside,
+  yearEndSaved,
 } from '../services/year-end-snapshot.service.js'
 import {
   createLot,
@@ -203,11 +214,13 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
 
       if (q.search?.trim()) {
         const s = q.search.trim()
-        where.OR = [
-          { sku: { contains: s, mode: 'insensitive' } },
-          { name: { contains: s, mode: 'insensitive' } },
-          { amazonAsin: { contains: s, mode: 'insensitive' } },
-        ]
+        const words = { OR: [
+          { sku: { contains: s, mode: 'insensitive' as const } },
+          { name: { contains: s, mode: 'insensitive' as const } },
+          { amazonAsin: { contains: s, mode: 'insensitive' as const } },
+        ] }
+        // The family itself, or one of its sizes: the SKU on a label is a size's, and it answered "No products match" (2026-12-25).
+        where.AND = [...(where.AND ?? []), { OR: [words, withParentsOf(words)] }]
       }
 
       // Status filter (breach #8): judged per PRODUCT on its own WAREHOUSE on hand (or its pool), never per
@@ -359,7 +372,13 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       // row's on hand / available. A parent sums its variations.
       const inTransit = await inTransitForRows(prisma, pageProductIds)
 
+      // A family that is here because of a size, not by its own words: the page opens it and shows that size.
+      const typed = q.search?.trim().toLowerCase() ?? ''
+      const bySize = (p: { isParent: boolean; sku: string; name: string; amazonAsin: string | null }) =>
+        typed !== '' && p.isParent && ![p.sku, p.name, p.amazonAsin].some((word) => word?.toLowerCase().includes(typed))
+
       return {
+        search: q.search?.trim() || null,
         items: products.map((p) => {
           const agg = parentAgg.get(p.id)
           const lastUpdated  = agg?.lastUpdatedAt
@@ -399,6 +418,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
             basePrice: p.basePrice == null ? null : Number(p.basePrice),
             thumbnailUrl: p.images?.[0]?.url ?? null,
             childCount: p._count.children,
+            ...(bySize(p) ? { bySize: true } : {}),
             fulfillmentMethod,
             totalStock:     buckets.own.onHand,
             totalReserved:  buckets.own.reserved,
@@ -482,6 +502,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         recentReconciliationCount,
         outboundQueueByStatus,
         oldestPendingOutbound,
+        failedSkus,
       ] = await Promise.all([
         prisma.stockMovement.findFirst({
           where: { reason: 'SYNC_RECONCILIATION', actor: 'system:amazon-inventory-cron' },
@@ -501,6 +522,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
           orderBy: { createdAt: 'asc' },
           select: { createdAt: true },
         }),
+        failedPushSkus(),
       ])
 
       const outboundCounts: Record<string, number> = {}
@@ -547,7 +569,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         outboundQueue: {
           pending: outboundCounts.PENDING ?? 0,
           syncing: outboundCounts.SYNCING ?? 0,
-          failed: outboundCounts.FAILED ?? 0,
+          // SKUs, as the Push health list counts them (stock/push-problems.ts).
+          failed: failedSkus,
           synced: outboundCounts.SYNCED ?? 0,
           oldestPendingAt: oldestPendingOutbound?.createdAt ?? null,
         },
@@ -571,10 +594,12 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   //                     is at zero or critical (transfer candidate; WAREHOUSE only)
   //   syncConflicts   — recent SYNC_RECONCILIATION movements (last 24h)
   //                     where the FBA cron found a delta vs Nexus
-  fastify.get('/stock/insights', async (_request, reply) => {
+  // `?gaps=<n>` asks for more moves between warehouses than the 8 that the Overview's panel shows (Transfers › Suggested moves).
+  fastify.get('/stock/insights', async (request, reply) => {
     try {
       const STOCKOUT_LIMIT = 10
       const ALLOC_LIMIT = 8
+      const MOST_GAPS = 200
       const CONFLICT_LIMIT = 10
       const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000)
 
@@ -608,69 +633,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         .slice(0, STOCKOUT_LIMIT)
 
       // ── Allocation gaps ─────────────────────────────────────────
-      // Find products with ≥2 locations where one is at ≤ 5 units and
-      // another has > 4× the threshold. Strong signal that a transfer
-      // would rebalance without touching reorder cadence.
-      // ISR v2 K (SK-4a) — own warehouses only, BEFORE the cap: a transfer runs WAREHOUSE → WAREHOUSE, never from or
-      // to Amazon FBA, a Shopify location or a channel mirror. Filtering after the cap left 0 suggestions when the
-      // first 8 gaps all touched FBA / Shopify.
-      const ownWarehouse = { type: 'WAREHOUSE', isActive: true }
-      const productsWithMultipleLocations = await prisma.stockLevel.groupBy({
-        by: ['productId'],
-        where: { location: ownWarehouse },
-        having: { productId: { _count: { gt: 1 } } },
-        _count: { productId: true },
-      })
-      const candidateProductIds = productsWithMultipleLocations.map((p) => p.productId)
-
-      const allocationGaps: Array<{
-        productId: string; sku: string; name: string; thumbnailUrl: string | null
-        surplusLocation: { id: string; code: string; quantity: number }
-        deficitLocation: { id: string; code: string; quantity: number }
-        suggestedTransfer: number
-      }> = []
-
-      if (candidateProductIds.length > 0) {
-        const productsWithLevels = await prisma.product.findMany({
-          where: { id: { in: candidateProductIds } },
-          select: {
-            id: true, sku: true, name: true, lowStockThreshold: true,
-            images: { select: { url: true }, take: 1 },
-            stockLevels: {
-              where: { location: ownWarehouse },
-              include: { location: { select: { id: true, code: true } } },
-            },
-          },
-          orderBy: { sku: 'asc' },
-          take: 200,
-        })
-
-        for (const p of productsWithLevels) {
-          if (p.stockLevels.length < 2) continue
-          const sorted = [...p.stockLevels].sort((a, b) => b.quantity - a.quantity)
-          const surplus = sorted[0]
-          const deficit = sorted[sorted.length - 1]
-          if (deficit.quantity > 5) continue
-          if (surplus.quantity <= 4 * p.lowStockThreshold) continue
-          // Suggest a transfer that brings deficit up to threshold
-          // without dropping surplus below 2× threshold (cap to half
-          // the surplus when in doubt).
-          const targetLift = p.lowStockThreshold - deficit.quantity
-          const safeSurplusGive = Math.max(0, surplus.quantity - 2 * p.lowStockThreshold)
-          const suggested = Math.min(targetLift, safeSurplusGive, Math.floor(surplus.quantity / 2))
-          if (suggested <= 0) continue
-          allocationGaps.push({
-            productId: p.id,
-            sku: p.sku,
-            name: p.name,
-            thumbnailUrl: p.images?.[0]?.url ?? null,
-            surplusLocation: { id: surplus.location.id, code: surplus.location.code, quantity: surplus.quantity },
-            deficitLocation: { id: deficit.location.id, code: deficit.location.code, quantity: deficit.quantity },
-            suggestedTransfer: suggested,
-          })
-          if (allocationGaps.length >= ALLOC_LIMIT) break
-        }
-      }
+      const gaps = await allocationGaps(Math.min(MOST_GAPS, Math.max(1, Math.floor(safeNum((request.query as { gaps?: string }).gaps, ALLOC_LIMIT) ?? ALLOC_LIMIT))))
 
       // ── Sync conflicts ──────────────────────────────────────────
       // Recent SYNC_RECONCILIATION rows from the FBA cron — these mean
@@ -709,7 +672,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
           costPrice: p.costPrice == null ? null : Number(p.costPrice),
           thumbnailUrl: p.images?.[0]?.url ?? null,
         })),
-        allocationGaps,
+        allocationGaps: gaps,
         syncConflicts: conflicts.map((c) => {
           const p = productById.get(c.productId)
           return {
@@ -729,6 +692,29 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[stock/insights] failed')
+      return reply.code(500).send({ error: error?.message ?? String(error) })
+    }
+  })
+
+  // ── GET /api/stock/write-offs ────────────────────────────────────
+  // What was written off since ?from=YYYY-MM-DD, by reason; its value only for a person who may see costs.
+  fastify.get('/stock/write-offs', async (request, reply) => {
+    try {
+      return await readWriteOffs(request.query as Record<string, unknown>, { costs: seesPart(request, FIELDS.financialsCostsView) })
+    } catch (error: any) {
+      if (error instanceof StockQueryError) return reply.code(400).send({ error: error.message, code: error.code })
+      fastify.log.error({ err: error }, '[stock/write-offs] failed')
+      return reply.code(500).send({ error: error?.message ?? String(error) })
+    }
+  })
+
+  // ── GET /api/stock/write-off-marks ───────────────────────────────
+  // The products somebody marked for write-off on Stock › Insights, with who, when and why.
+  fastify.get('/stock/write-off-marks', async (_request, reply) => {
+    try {
+      return { marks: await writeOffMarks() }
+    } catch (error: any) {
+      fastify.log.error({ err: error }, '[stock/write-off-marks] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
   })
@@ -758,6 +744,10 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       // Status per product, pool-aware, LOW against the product's own threshold (stock-status.ts).
       if (isStockStatus(q.status)) where.AND = [await stockStatusWhere(prisma, q.status)]
       if (ids) where.id = { in: ids }
+      // The same two filters, by the same fields, as the Table (GET /stock/products).
+      const listOf = (v: unknown) => (typeof v === 'string' ? v.split(',').filter(Boolean) : [])
+      if (listOf(q.abcClass).length) where.abcClass = { in: listOf(q.abcClass) }
+      if (listOf(q.fulfillmentMethod).length) where.fulfillmentMethod = { in: listOf(q.fulfillmentMethod) }
 
       if (q.search?.trim()) {
         const s = q.search.trim()
@@ -1601,10 +1591,13 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   // Query params:
   //   year (optional, defaults to current year — informational label)
   //   locationId (optional, filter to one location)
-  fastify.get('/stock/year-end-valuation', async (request, reply) => {
+  //
+  // Costs: only for a person who may see them (financials.costs.view); warehouse people and viewers do not.
+  const seesCosts = { preHandler: async (request: FastifyRequest) => assertRequestPermission(request, FIELDS.financialsCostsView) }
+  fastify.get('/stock/year-end-valuation', seesCosts, async (request, reply) => {
     try {
       const q = request.query as any
-      const currentYear = new Date().getUTCFullYear()
+      const currentYear = Number(dayOf(new Date(), (await businessPlace()).timeZone).slice(0, 4))
       const year = Math.floor(safeNum(q.year, currentYear) ?? currentYear)
       const locationFilter = typeof q.locationId === 'string' && q.locationId.length > 0
         ? q.locationId
@@ -1617,7 +1610,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       // captured at the all-locations level.
       if (year < currentYear && !locationFilter) {
         const snapshot = await readYearEndSnapshot(year)
-        if (snapshot) return snapshot
+        if (snapshot) return { ...snapshot, ...(await yearEndBeside(snapshot)) }
       }
 
       const live = await computeYearEndValuation({
@@ -1625,7 +1618,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         asOf: new Date(),
         locationId: locationFilter ?? undefined,
       })
-      return live
+      // Of one warehouse there is no check: a layer keeps the warehouse it came in to, also after a transfer.
+      return locationFilter ? live : { ...live, saved: await yearEndSaved(year), ...(await yearEndBeside(live)) }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[stock/year-end-valuation] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
@@ -1641,20 +1635,54 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   // refresh a snapshot after a late ECB rate correction.
   fastify.post<{
     Body: { year?: number; notes?: string | null }
-  }>('/stock/year-end-valuation/snapshot', async (request, reply) => {
+  }>('/stock/year-end-valuation/snapshot', seesCosts, async (request, reply) => {
     try {
       const body = request.body ?? {}
-      const currentYear = new Date().getUTCFullYear()
+      const currentYear = Number(dayOf(new Date(), (await businessPlace()).timeZone).slice(0, 4))
       const year = Math.floor(safeNum(body.year, currentYear) ?? currentYear)
       if (!Number.isFinite(year) || year < 2000 || year > currentYear + 1) {
         return reply.code(400).send({ error: `year must be in [2000, ${currentYear + 1}]` })
       }
-      const result = await snapshotYearEndValuation(year, { notes: body.notes ?? null })
+      const result = await snapshotYearEndValuation(year, { notes: body.notes ?? null, by: sessionActor(request) ?? null })
       return result
     } catch (error: any) {
       fastify.log.error({ err: error }, '[stock/year-end-valuation/snapshot] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
+  })
+
+  // ── "Nexus says / the layers say" (services/stock/layer-check.service.ts) ──
+  //   GET  /stock/layer-check         products whose cost layers hold another number of pieces than their shelves
+  //   POST /stock/layer-check/match   { rows: [{ productId, shelf, way, layers }] } — the numbers the person saw; each row by itself
+  //   POST /stock/layer-check/undo    { repairIds: [] }
+  // Never by itself, never a change of a piece: only what the pieces cost.
+  fastify.get('/stock/layer-check', seesCosts, async (_request, reply) => {
+    try {
+      return await readLayerCheck()
+    } catch (error: any) {
+      fastify.log.error({ err: error }, '[stock/layer-check] failed')
+      return reply.code(500).send({ error: 'The cost layers could not be compared. Try again.' })
+    }
+  })
+  const layerWords = (error: unknown) => {
+    fastify.log.error({ err: error }, '[stock/layer-check] one product failed')
+    return databaseAnswer(error)?.body.error ?? FAILED_WORDS
+  }
+  fastify.post<{ Body: { rows?: unknown } }>('/stock/layer-check/match', seesCosts, async (request, reply) => {
+    const rows = request.body?.rows
+    const whole = (v: unknown): v is number => Number.isInteger(v)
+    if (!Array.isArray(rows) || rows.length === 0 || !rows.every((r) => typeof r?.productId === 'string' && whole(r.shelf) && whole(r.way) && whole(r.layers))) {
+      return reply.code(400).send({ error: '`rows` must name products with the numbers you saw', code: 'MISSING_FIELDS' })
+    }
+    if (rows.length > MATCH_MAX) return reply.code(400).send({ error: `At most ${MATCH_MAX} products at a time.`, code: 'TOO_MANY' })
+    return { results: await matchLayers(rows as MatchAsk[], sessionActor(request) ?? null, layerWords) }
+  })
+  fastify.post<{ Body: { repairIds?: unknown } }>('/stock/layer-check/undo', seesCosts, async (request, reply) => {
+    const ids = request.body?.repairIds
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > MATCH_MAX || !ids.every((id) => typeof id === 'string' && id)) {
+      return reply.code(400).send({ error: '`repairIds` must be a list of steps', code: 'MISSING_FIELDS' })
+    }
+    return { results: await undoMatches(ids as string[], sessionActor(request) ?? null, layerWords) }
   })
 
   // ── GET /api/stock/lots ──────────────────────────────────────────
@@ -2208,8 +2236,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   // S.23 settings UI.
   fastify.get('/stock/shopify-locations', async (_request, reply) => {
     try {
-      const list = await shopifyLocations.listShopifyLocationsWithStock()
-      return { locations: list }
+      const [list, discoverHeld] = await Promise.all([shopifyLocations.listShopifyLocationsWithStock(), shopifyLocations.discoveryHeld()])
+      return { locations: list, discoverHeld }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[stock/shopify-locations] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
@@ -2317,6 +2345,21 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
+  // ── GET /api/stock/movements/days · /people ─────────────────────
+  // Units in and out of our own warehouses per day of the last 14 days, for the list's filters (its days left out);
+  // and who made movements, for the By filter.
+  const movementRead = (what: string, read: (query: Record<string, unknown>) => Promise<unknown>) => async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      return await read(request.query as Record<string, unknown>)
+    } catch (error: any) {
+      if (error instanceof StockQueryError) return reply.code(400).send({ error: error.message, code: error.code })
+      fastify.log.error({ err: error }, `[stock/movements/${what}] failed`)
+      return reply.code(500).send({ error: error?.message ?? String(error) })
+    }
+  }
+  fastify.get('/stock/movements/days', movementRead('days', (query) => stockMovementDays(query)))
+  fastify.get('/stock/movements/people', movementRead('people', () => stockMovementPeople()))
+
   // ── GET /api/stock/movements/export.csv ─────────────────────────
   // The list's filters (cursor and limit ignored) as one CSV, at most 50,000 rows; above it 400 with the count.
   fastify.get('/stock/movements/export.csv', async (request, reply) => {
@@ -2335,10 +2378,10 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
 
   // ── GET /api/stock/as-of ────────────────────────────────────────
   // W2-6 — on hand per product and location at the END of ?date=YYYY-MM-DD (Europe/Rome), from the movement ledger,
-  // with a gap check. Own WAREHOUSE only; FBA apart with includeFba=1. Paged (cursor, limit). stock-as-of.service.ts.
+  // with a gap check. Own WAREHOUSE only; FBA apart with includeFba=1. value=1: what a piece cost on that day (who may see costs). Paged (cursor, limit). stock-as-of.service.ts.
   fastify.get('/stock/as-of', async (request, reply) => {
     try {
-      return await readStockAsOf(request.query as Record<string, unknown>)
+      return await readStockAsOf(request.query as Record<string, unknown>, { costs: seesPart(request, FIELDS.financialsCostsView) })
     } catch (error: any) {
       if (error instanceof StockQueryError) return reply.code(400).send({ error: error.message, code: error.code })
       fastify.log.error({ err: error }, '[stock/as-of] failed')
@@ -2414,7 +2457,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       if (!isAllowedAdjustReason(reason)) {
         return reply.code(400).send({ error: `Reason ${String(reason)} is not one a person can choose here.`, code: 'REASON_NOT_ALLOWED' })
       }
-      const base = { productId: sl.productId, variationId: sl.variationId ?? undefined, locationId: sl.locationId, change, reason, notes: body.notes, actor: 'manual-adjust' }
+      const base = { productId: sl.productId, variationId: sl.variationId ?? undefined, locationId: sl.locationId, change, reason, notes: body.notes, actor: sessionActor(request) ?? 'manual-adjust' }
       // SK-1c — with `expected` (the on-hand the person saw) the change is checked inside the stock lock (409 STALE_ON_HAND).
       const movement = body.expected === undefined
         ? await applyStockMovement(base)
@@ -2424,6 +2467,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       if (error instanceof LocationAdjustmentError) return reply.code(error.code === 'STALE_ON_HAND' ? 409 : 400).send(refusalOf(error))
       if (error instanceof ProtectedLocationError) return reply.code(400).send({ error: error.message, code: error.code })
       fastify.log.error({ err: error }, '[stock/:id] adjust failed')
+      const failed = databaseAnswer(error)
+      if (failed) return reply.code(failed.status).send(failed.body)
       return reply.code(400).send({ error: error?.message ?? String(error) })
     }
   })
@@ -2449,7 +2494,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       if (!productId || !locationId) {
         return reply.code(400).send({ error: 'productId and locationId are required', code: 'MISSING_FIELDS' })
       }
-      const r = await adjustOneLocation({ productId, locationId, ...adjustValuesOf(body), reason: adjustReasonOf(body.reason), notes: body.notes, actor: 'products-grid-location-edit' })
+      const r = await adjustOneLocation({ productId, locationId, ...adjustValuesOf(body), reason: adjustReasonOf(body.reason), notes: body.notes, actor: sessionActor(request) ?? 'products-grid-location-edit' })
       return { ok: true, noop: r.noop, movement: r.movement, totals: r.totals, ...(r.cases === undefined ? {} : { cases: r.cases }) }
     } catch (error: any) {
       if (error instanceof NoLocationError) return reply.code(404).send({ error: error.message, code: error.code })
@@ -2457,6 +2502,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         return reply.code(error.code === 'STALE_ON_HAND' ? 409 : 400).send(refusalOf(error))
       }
       fastify.log.error({ err: error }, '[stock/adjust-location] failed')
+      const failed = databaseAnswer(error)
+      if (failed) return reply.code(failed.status).send(failed.body)
       return reply.code(400).send({ error: error?.message ?? String(error) })
     }
   })
@@ -2489,7 +2536,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       const locationId = typeof raw?.locationId === 'string' ? raw.locationId : ''
       if (!productId || !locationId) { results.push({ productId, locationId, ok: false, error: 'productId and locationId are required', code: 'MISSING_FIELDS' }); continue }
       try {
-        const r = await adjustOneLocation({ productId, locationId, ...adjustValuesOf(raw), reason, notes, actor: 'products-next-inventory-editor' })
+        const r = await adjustOneLocation({ productId, locationId, ...adjustValuesOf(raw), reason, notes, actor: sessionActor(request) ?? 'products-next-inventory-editor' })
         results.push({ productId, locationId, ok: true, noop: r.noop, quantity: r.quantity, reserved: r.reserved, available: r.available, ...(r.cases === undefined ? {} : { cases: r.cases }) })
       } catch (error: any) {
         // ISR v2 SK-1d — every refused row carries the numbers it holds NOW (`current` on hand, `reserved`), so the
@@ -2500,14 +2547,14 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
           continue
         }
         fastify.log.error({ err: error, productId, locationId }, '[stock/adjust-locations] change failed')
-        results.push({ productId, locationId, ok: false, ...(now ?? {}), error: error?.message ?? String(error), code: 'FAILED' })
+        results.push({ productId, locationId, ok: false, ...(now ?? {}), ...(databaseAnswer(error)?.body ?? { error: error?.message ?? String(error), code: 'FAILED' }) })
       }
     }
     return { ok: results.every((r) => r.ok), results }
   })
 
   // ── POST /api/stock/pause ───────────────────────────────────────
-  // The FBA page's "Pause Listings" (/products/fba): every own WAREHOUSE level of the chosen products (and their whole
+  // Stock › "Pause selling": every own WAREHOUSE level of the chosen products (and their whole
   // family) drops to its reserved count, one audited movement each, cascaded to the listings that follow stock
   // (pauseOwnStock). Amazon FBA and Shopify locations are never written. Body: { productIds: string[] }. The answer
   // says exactly what ran (paused / skipped / failed levels); only a malformed or too-large request is a 400.
@@ -2517,10 +2564,12 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       return reply.code(400).send({ error: '`productIds` must be a list of product ids', code: 'MISSING_FIELDS' })
     }
     try {
-      return { ok: true, ...(await pauseOwnStock({ productIds: body.productIds as string[], actor: 'products-fba-pause' })) }
+      return { ok: true, ...(await pauseOwnStock({ productIds: body.productIds as string[], actor: sessionActor(request) ?? 'products-fba-pause' })) }
     } catch (error: any) {
       if (error instanceof PauseTooLargeError) return reply.code(400).send({ error: error.message, code: error.code })
       fastify.log.error({ err: error }, '[stock/pause] failed')
+      const failed = databaseAnswer(error)
+      if (failed) return reply.code(failed.status).send(failed.body)
       return reply.code(400).send({ error: error?.message ?? String(error) })
     }
   })
@@ -2538,10 +2587,12 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       if (typeof body.toLocationId !== 'string' || !body.toLocationId || !Array.isArray(body.items) || body.items.length === 0) {
         return reply.code(400).send({ error: 'toLocationId and items[] required' })
       }
-      return await bulkMoveStock({ toLocationId: body.toLocationId, items: body.items, actor: 'bulk-transfer' })
+      return await bulkMoveStock({ toLocationId: body.toLocationId, items: body.items, actor: sessionActor(request) ?? 'bulk-transfer' })
     } catch (error: any) {
       if (error instanceof BulkMoveDestinationError) return reply.code(error.code === 'NO_LOCATION' ? 404 : 400).send({ error: error.message, code: error.code })
       fastify.log.error({ err: error }, '[stock/bulk-transfer] failed')
+      const failed = databaseAnswer(error)
+      if (failed) return reply.code(failed.status).send(failed.body)
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
   })
@@ -3025,13 +3076,15 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   // ── GET /api/stock/export ───────────────────────────────────────
   // IM.3.5 — current stock as an import-ready file (round-trip: export →
   // edit in Excel → re-import with mode SET). sku/ean text-typed in XLSX.
-  fastify.get<{ Querystring: { locationCode?: string; format?: string } }>(
+  // `?all=1` = every own warehouse in one file, beside each other (to read, not to import).
+  fastify.get<{ Querystring: { locationCode?: string; format?: string; all?: string } }>(
     '/stock/export',
     async (request, reply) => {
       try {
-        const locationCode = request.query.locationCode ?? (await (await import('../services/default-stock-location.js')).defaultStockLocation())?.code ?? 'IT-MAIN'
+        const all = request.query.all === '1'
+        const locationCode = all ? 'all-locations' : request.query.locationCode ?? (await (await import('../services/default-stock-location.js')).defaultStockLocation())?.code ?? 'IT-MAIN'
         const format = request.query.format === 'xlsx' ? 'xlsx' : 'csv'
-        const data = await buildStockExport(locationCode)
+        const data = all ? await buildAllStockExport() : await buildStockExport(locationCode)
         if (!data) return reply.code(404).send({ error: `Location ${locationCode} not found` })
         const stamp = new Date().toISOString().slice(0, 10)
         const base = `stock-${locationCode}-${stamp}`
@@ -3039,7 +3092,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
           return reply
             .header('Content-Type', 'text/csv; charset=utf-8')
             .header('Content-Disposition', `attachment; filename="${base}.csv"`)
-            .send(buildCsv(data.headers, data.rows))
+            // The file of all is read in Excel: the mark makes it read é as é. The file of one goes back into the import, as it was.
+            .send(`${all ? '\uFEFF' : ''}${buildCsv(data.headers, data.rows)}`)
         }
         const buf = await buildXlsx(data.headers, data.rows, data.textCols)
         return reply
@@ -3140,12 +3194,14 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         toLocationId: body.toLocationId,
         quantity,
         notes: body.notes,
-        actor: 'manual-transfer',
+        actor: sessionActor(request) ?? 'manual-transfer',
         freeOnly: true, // units an order holds never move, also when it took them after the dialog opened
       })
       return { ok: true, ...result }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[stock/transfer] failed')
+      const failed = databaseAnswer(error)
+      if (failed) return reply.code(failed.status).send(failed.body)
       return reply.code(400).send({ error: error?.message ?? String(error), ...(error instanceof ProtectedLocationError ? { code: error.code } : {}) })
     }
   })
@@ -3161,6 +3217,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         orderId?: string
         reason?: 'PENDING_ORDER' | 'MANUAL_HOLD' | 'PROMOTION'
         ttlMs?: number
+        note?: unknown
       }
       if (!body.productId || !body.locationId) {
         return reply.code(400).send({ error: 'productId, locationId required' })
@@ -3180,13 +3237,16 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         orderId: body.orderId,
         reason: body.reason,
         ttlMs: body.ttlMs,
-        actor: 'manual-reserve',
+        note: typeof body.note === 'string' ? body.note.trim().slice(0, 500) || undefined : undefined,
+        actor: sessionActor(request) ?? 'manual-reserve',
       })
       return { ok: true, reservation }
     } catch (error: any) {
       if (error instanceof PooledHoldRefusal) return reply.code(409).send({ error: error.message, code: error.code })
       if (error instanceof HoldRefusal) return reply.code(error.status).send({ error: error.message, code: error.code })
       fastify.log.error({ err: error }, '[stock/reserve] failed')
+      const failed = databaseAnswer(error)
+      if (failed) return reply.code(failed.status).send(failed.body)
       return reply.code(400).send({ error: error?.message ?? String(error) })
     }
   })
@@ -3198,7 +3258,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       // Own holds; and (re-review 2026-09-26) a hold of this business's stock kept for another business's
       // cancelled or refunded order, lender only — the page confirms first.
       // AS.5 — releaseHold re-advertises the freed units (mirror of /stock/reserve).
-      const updated = await releaseHold(reservationId, { actor: 'manual-release' })
+      const updated = await releaseHold(reservationId, { actor: sessionActor(request) ?? 'manual-release' })
       const lent = updated as { consumerWorkspaceId?: string | null; consumerOrderRef?: string | null; quantity?: number }
       if (lent.consumerWorkspaceId) {
         const { auditLogService } = await import('../services/audit-log.service.js')
@@ -3328,8 +3388,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         const { applyChannelStockEvent } = await import(
           '../services/channel-stock-event.service.js'
         )
-        const userId = (request.headers['x-user-id'] as string | undefined) ?? null
-        const result = await applyChannelStockEvent(request.params.id, userId)
+        const result = await applyChannelStockEvent(request.params.id, sessionActor(request) ?? null)
         return result
       } catch (error: any) {
         const msg = error?.message ?? String(error)
@@ -3337,8 +3396,11 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         if (error instanceof ProtectedLocationError) return reply.code(400).send({ error: msg, code: error.code })
         // Stock fix #1 (Owner D3) — an eBay number never changes stock: Ignore it, or count the stock.
         if (error?.name === 'ChannelNumberRefusedError') return reply.code(400).send({ error: msg, code: error.code })
+        if (error?.name === 'StockMovedSinceReportError') return reply.code(409).send({ error: msg, code: error.code })
         const status = msg.includes('not found') ? 404 : msg.includes('no resolved productId') ? 409 : 500
         fastify.log.error({ err: error }, '[stock/channel-events/:id/apply] failed')
+        const failed = databaseAnswer(error)
+        if (failed) return reply.code(failed.status).send(failed.body)
         return reply.code(status).send({ error: msg })
       }
     },
@@ -3356,7 +3418,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         const { ignoreChannelStockEvent } = await import(
           '../services/channel-stock-event.service.js'
         )
-        const userId = (request.headers['x-user-id'] as string | undefined) ?? null
+        const userId = sessionActor(request) ?? null
         const result = await ignoreChannelStockEvent(request.params.id, userId, reason)
         return result
       } catch (error: any) {

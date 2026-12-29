@@ -180,8 +180,8 @@ describe('themes, stars and the header', () => {
   })
 
   it('a rating bar offers its reviews, or says why it cannot', () => {
-    expect(starsLinkWords(1, 6)).toBe('Open 6 one-star reviews in the Inbox')
-    expect(starsLinkWords(4, 1)).toBe('Open 1 four-star review in the Inbox')
+    expect(starsLinkWords(1, 6)).toBe('Open 6 one-star reviews')
+    expect(starsLinkWords(4, 1)).toBe('Open 1 four-star review')
     expect(zeroStarsReason(3, '30d')).toBe('No three-star reviews in the last 30 days, so there is nothing to open.')
   })
 

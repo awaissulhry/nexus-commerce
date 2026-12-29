@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { currencySymbol } from '../_shared/format'
 import {
   adjustForm, adjustNothing, adjustPlan, adjustStart, adjustSummary, changeHeld, changeTitle, currenciesOf, MIXED_LIMIT, MIXED_MONEY,
-  parsePercent, readDraft, sendLabel, tableOrder, withHow, type AdjustDraft, type AdjustHow,
+  LOW_NOW, parsePercent, readDraft, sendLabel, tableOrder, withHow, type AdjustDraft, type AdjustHow,
 } from './adjustModel'
 import { gridRowOf, type BidGridRow, type BidRow } from './bidsModel'
 import { BRAIN_STOPS } from './suggestedModel'
@@ -38,6 +38,24 @@ describe('Change bid — Now → New, rounded to the cent', () => {
 
   it('a change too small to move the cent stays, and says so', () => {
     expect(one(row({ bidNow: 5 }), draft('raisePct', '1'))).toMatchObject({ next: null, skip: 'Rounds to the same bid', note: 'Rounds to the same bid' })
+  })
+})
+
+describe('Change bid — a bid held low for now (the night floor, a stop)', () => {
+  // Normally €0.35, at €0.02 for some hours.
+  const low = row({ bidNow: 2, bidNormal: 35, nightFloor: true })
+  it('counts from the normal bid, never from the 2 cents, and says when it goes', () => {
+    expect(one(low, draft('raisePct', '20'))).toMatchObject({ now: 35, next: 42, skip: null, note: LOW_NOW })
+    expect(one(low, draft('raiseBy', '0.05'))).toMatchObject({ now: 35, next: 40 })
+    expect(one(low, draft('lowerPct', '20'))).toMatchObject({ now: 35, next: 28 })
+    expect(one(low, draft('set', '0.35')).skip).toBe('Already at that bid')
+    expect(adjustForm([low], draft('set', ''), currencySymbol).amount).toMatchObject({ placeholder: '0.35' })
+  })
+  it('the review says what goes now and what waits', () => {
+    const other = row({ targetId: 't2' })
+    expect(adjustSummary(adjustPlan([low], draft('raisePct', '20')))).toBe('Kept now, sent to Amazon when the low bid comes back.')
+    expect(adjustSummary(adjustPlan([other], draft('raisePct', '20')))).toBe('Sends to Amazon now.')
+    expect(adjustSummary(adjustPlan([low, other], draft('raisePct', '20')))).toBe('Sends to Amazon now; 1 held low for now goes when its bid comes back.')
   })
 })
 

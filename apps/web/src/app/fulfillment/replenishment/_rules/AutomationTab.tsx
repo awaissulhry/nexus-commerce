@@ -4,22 +4,23 @@
  * Rules › Automation (boards R14, R14b).
  *
  *   Banner    the rule checker's server switch (GET …/automation/cron-status): off → "not scheduled in production"
- *   Level     "Automation level · replenishment" Off / Propose / Auto — Coming later (per rule today) · Emergency stop
- *             (POST …/automation/emergency-disable-all: every replenishment rule off; their settings stay)
+ *   Level     one level for all rules, Off / Propose / Auto (RulesLevel, GET …/automation/state) · Emergency stop, and after it
+ *             "Start again…" with exactly the rules it switched off (EmergencyStop)
  *   List      Rule · When → does · On · mode · Per day · Last run · Action (Test, Runs, ⋯ Edit / Delete)
  *             toolbar = count · search · State · Trigger · Clear | Add templates · Views · Export CSV
- *   Below     Test · <rule> (Coming later: one suggestion's facts) · Runs · <rule> (GET …/rules/:id/executions)
+ *   Below     Test · <rule> (RuleTest: one SKU, the numbers of now; nothing is saved) · Runs · <rule> (GET …/rules/:id/executions)
+ *   Notices   the bell for everybody who may run Replenishment, by mail only who wants it (RuleNotices)
  *   Form      RuleModal (POST …/automation/rules, PATCH / DELETE …/rules/:id); one Idempotency-Key per press
  *
  * Header: Run now (POST …/automation/run) · New rule.
  */
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { History, MoreHorizontal, OctagonX, Play, Plus, Search, Settings } from 'lucide-react'
 import { Banner, Card, EmptyState, Menu, Modal, SummaryTable, useToast } from '@/design-system/components'
 import { GridCard, csvFileName, downloadCsv } from '@/design-system/grid'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
 import { FilterBar, GridToolbar } from '@/design-system/patterns'
-import { Button, Input, Pill, Select, Skeleton, Tag, Toggle } from '@/design-system/primitives'
+import { Button, Input, Pill, Select, Skeleton, Toggle } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/command-key'
 import { usePolledList, type UsePolledListResult } from '@/lib/sync/use-polled-list'
@@ -30,12 +31,15 @@ import { PlanFooter } from '../_plan/PlanFooter'
 import { answerError, conflictOf, csvLines, plural, readFailedWords, whenWords } from '../_plan/planWords'
 import { replRoute } from '../_lib/replRoutes'
 import {
-  LEVEL_LATER, TEST_LATER, TRIGGERS, capsWords, executionWords, filterRules, filterWords, isFiltered,
-  lastRunWords, modeOf, ruleBody, rulesCsvRows, triggerWords, whenDoes,
+  TRIGGERS, capsWords, executionWords, filterRules, filterWords, isFiltered,
+  lastRunWords, modeOf, ruleBody, rulesCsvRows, rulesStateFrom, whenDoes,
   type AutoRule, type RuleExecution, type RuleFilters, type RuleForm, type RuleState,
 } from './automationModel'
 import { useEmergencyStop } from './EmergencyStop'
 import { RuleModal } from './RuleModal'
+import { RuleNotices } from './RuleNotices'
+import { RulesLevel } from './RulesLevel'
+import { RuleTest, type RuleTestProps } from './RuleTest'
 import { RULES_API, type RulesContext } from './rulesShared'
 import s from './rules.module.css'
 
@@ -53,9 +57,11 @@ export interface AutomationTabProps {
   ctx: RulesContext
   read: UsePolledListResult<{ rules: AutoRule[] }>
   list: AutoRule[] | null
+  /** The SKUs a rule can be tested on; null = not read. */
+  skus: RuleTestProps['skus']
 }
 
-export function AutomationTab({ ctx, read, list }: AutomationTabProps) {
+export function AutomationTab({ ctx, read, list, skus }: AutomationTabProps) {
   const { toast } = useToast()
   const [filters, setFilters] = useState<RuleFilters>(NO_FILTERS)
   const [offset, setOffset] = useState(0)
@@ -71,6 +77,9 @@ export function AutomationTab({ ctx, read, list }: AutomationTabProps) {
   const [conflict, setConflict] = useState<string | null>(null)
 
   const cron = usePolledList<CronStatus>({ url: `${API}/cron-status`, intervalMs: 300_000 })
+  const level = usePolledList<unknown>({ url: `${API}/state`, intervalMs: 60_000 })
+  const state = useMemo(() => rulesStateFrom(level.data), [level.data])
+  const ceiling = state?.ceiling ?? 'AUTO'
   const rules = useMemo(() => list ?? [], [list])
   const shown = useMemo(() => filterRules(rules, filters), [rules, filters])
   const page = shown.slice(offset, offset + pageSize)
@@ -79,10 +88,14 @@ export function AutomationTab({ ctx, read, list }: AutomationTabProps) {
   const pickedRule = rules.find(r => r.id === picked) ?? rules.find(r => r.enabled) ?? rules[0] ?? null
   const executions = usePolledList<{ executions: RuleExecution[] }>({ url: pickedRule ? `${API}/rules/${encodeURIComponent(pickedRule.id)}/executions?limit=20` : null, intervalMs: 120_000 })
   const healthLive = !!replRoute('health')?.live
-  const emergency = useEmergencyStop({ heldReason: ctx.heldReason, narrow: ctx.narrow, onDone: read.refetch })
-  const refresh = useCallback(() => { read.refetch(); cron.refetch(); executions.refetch() }, [read, cron, executions])
+  const refresh = useCallback(() => { read.refetch(); level.refetch(); cron.refetch(); executions.refetch() }, [read, level, cron, executions])
+  const emergency = useEmergencyStop({ heldReason: ctx.heldReason, narrow: ctx.narrow, stopped: state?.stopped, ceiling, onDone: refresh })
   const setF = (patch: Partial<RuleFilters>) => { setFilters(f => ({ ...f, ...patch })); setOffset(0) }
   const view = VIEWS.find(v => v.states.join() === filters.states.join() && !filters.triggers.length && !filters.q.trim())?.id ?? ''
+
+  // Test and Runs stand under the list: a press brings them into view.
+  const below = useRef<HTMLDivElement | null>(null)
+  const showBelow = (id: string) => { setPicked(id); requestAnimationFrame(() => below.current?.scrollIntoView({ block: 'nearest' })) }
 
   const mark = (id: string, on: boolean) => setBusy(b => { const n = new Set(b); if (on) n.add(id); else n.delete(id); return n })
 
@@ -100,14 +113,15 @@ export function AutomationTab({ ctx, read, list }: AutomationTabProps) {
       const c = conflictOf(res.response.status, res.body)
       if (c) { setConflict(c.sentence); return }
       if (!res.response.ok) { toast(`${r.name} was not switched: ${answerError(res.body, res.response.status)}`, 'danger'); return }
-      toast(`${r.name} is ${next ? 'on' : 'off'}${next && r.dryRun ? ' (dry run: it records what it would do)' : ''}.`, 'success')
+      toast(`${r.name} is ${next ? 'on' : 'off'}${next && modeOf(r, ceiling).word !== 'Live' ? ' (it writes down what it would do)' : ''}.`, 'success')
       read.refetch()
+      level.refetch()
     } catch {
       toast(`Not sure if ${r.name} was switched: Nexus did not answer. Press again: the same request never runs twice.`, 'danger')
     } finally {
       mark(r.id, false)
     }
-  }, [ctx.canRun, busy, toast, read])
+  }, [ctx.canRun, busy, toast, read, level, ceiling])
 
   const save = useCallback(async (form: RuleForm) => {
     if (!ctx.canRun || saving) return
@@ -187,9 +201,9 @@ export function AutomationTab({ ctx, read, list }: AutomationTabProps) {
   // ── The list ──
   const columns: Column<AutoRule>[] = [
     {
-      key: 'rule', label: 'Rule', width: 380, render: r => (
+      key: 'rule', label: 'Rule', width: 270, render: r => (
         <span className={s.cellStack}>
-          <Button size="sm" variant="link" className={s.nameLink} onClick={() => { setFormError(null); setEditing(r) }}>{r.name}</Button>
+          <Button size="sm" variant="link" inline wrap className={s.nameLink} onClick={() => { setFormError(null); setEditing(r) }}>{r.name}</Button>
           {r.description && <span className={`${s.cellSub} ${s.wrap}`}>{r.description.length > 80 ? `${r.description.slice(0, 80)}…` : r.description}</span>}
         </span>
       ),
@@ -203,12 +217,12 @@ export function AutomationTab({ ctx, read, list }: AutomationTabProps) {
     },
     {
       key: 'mode', label: 'On · mode', width: 140, render: r => {
-        const m = modeOf(r)
+        const m = modeOf(r, ceiling)
         return (
-          <span className={s.row}>
+          <span className={s.cellStack} title={m.why ?? undefined}><span className={s.row}>
             <Toggle size="sm" checked={m.on} aria-label={`${r.name}: ${m.on ? 'on' : 'off'}`} disabled={!!ctx.heldReason || busy.has(r.id)} title={ctx.heldReason ?? (busy.has(r.id) ? 'Saving…' : undefined)} onChange={next => void toggle(r, next)} />
             <Pill tone={m.tone}>{m.word}</Pill>
-          </span>
+          </span>{m.note && <span className={s.cellSub}>{m.note}</span>}</span>
         )
       },
     },
@@ -227,8 +241,8 @@ export function AutomationTab({ ctx, read, list }: AutomationTabProps) {
     {
       key: 'action', label: 'Action', width: 190, render: r => (
         <span className={s.actions}>
-          <Button size="sm" touch={ctx.narrow} onClick={() => setPicked(r.id)}><Play size={13} aria-hidden /> Test</Button>
-          <Button size="sm" variant="quiet" className="icon" touch={ctx.narrow} aria-label={`Runs of ${r.name}`} title="Runs" onClick={() => setPicked(r.id)}><History size={14} aria-hidden /></Button>
+          <Button size="sm" touch={ctx.narrow} onClick={() => showBelow(r.id)}><Play size={13} aria-hidden /> Test</Button>
+          <Button size="sm" variant="quiet" className="icon" touch={ctx.narrow} aria-label={`Runs of ${r.name}`} title="Runs" onClick={() => showBelow(r.id)}><History size={14} aria-hidden /></Button>
           <Menu
             align="right"
             touch={ctx.narrow}
@@ -292,33 +306,21 @@ export function AutomationTab({ ctx, read, list }: AutomationTabProps) {
       {cron.data?.enabledFlag === false && (
         <Banner
           tone="warning"
-          title="The rule checker is not scheduled in production"
+          title="The check every 15 minutes is switched off"
           action={healthLive ? <Button size="sm" touch={ctx.narrow} asChild><Link href="/fulfillment/replenishment/health">Open Health</Link></Button> : undefined}
         >
-          The every-15-minutes check is switched off on the server (NEXUS_ENABLE_AUTOMATION_RULE_CRON). Rules run only when you press Run now. An admin switches it on in the server settings, not here.
+          Rules run only when you press Run now. It is switched on on the server, not here: ask the person who runs Nexus.
         </Banner>
       )}
 
-      <Card padded>
-        <div className={s.cardBody}>
-          <div className={s.cardHead}>
-            <span className={s.cellStack}>
-              <h2 className={s.cardTitle}>Automation level · replenishment</h2>
-              <span className={s.muted}>The lower of this and each rule&apos;s own dry run counts. A Draft PO step makes a draft only; a person approves and sends it on Purchase orders.</span>
-            </span>
-            <Button variant="danger-outline" size="sm" touch={ctx.narrow} heldReason={ctx.heldReason ?? (onCount ? null : 'No rule is on.')} onClick={emergency.ask}><OctagonX size={14} aria-hidden /> Emergency stop</Button>
-          </div>
-          <span className={s.row}>
-            <Tag tone="neutral" title={LEVEL_LATER}>Off · Propose · Auto — Coming later</Tag>
-            <span className={s.cellSub}>{LEVEL_LATER}</span>
-          </span>
-          <dl className={s.facts}>
-            <div><dt>Off</dt><dd>No rule runs, not even Run now</dd></div>
-            <div><dt>Propose</dt><dd>Rules run; changes wait on the Approvals page</dd></div>
-            <div><dt>Auto</dt><dd>Rules act by themselves inside their caps (drafts only, never sends)</dd></div>
-          </dl>
-        </div>
-      </Card>
+      <RulesLevel
+        state={state}
+        error={level.error && !state ? readFailedWords(level.error) : null}
+        narrow={ctx.narrow}
+        heldReason={ctx.heldReason}
+        onChanged={refresh}
+        stopButton={<Button variant="danger-outline" size="sm" touch={ctx.narrow} heldReason={ctx.heldReason ?? (onCount ? null : 'No rule is on.')} onClick={emergency.ask}><OctagonX size={14} aria-hidden /> Emergency stop</Button>}
+      />
 
       <GridCard
         toolbar={(
@@ -331,7 +333,7 @@ export function AutomationTab({ ctx, read, list }: AutomationTabProps) {
                   {!view && <option value="">Views: Custom</option>}
                   {VIEWS.map(v => <option key={v.id} value={v.id}>Views: {v.label}</option>)}
                 </Select>
-                <Button size="sm" heldReason={shown.length ? null : 'No rows to export'} onClick={() => downloadCsv(csvFileName('replenishment-rules', { filtered }), csvLines(rulesCsvRows(shown)))}>Export CSV</Button>
+                <Button size="sm" heldReason={shown.length ? null : 'No rows to export'} onClick={() => downloadCsv(csvFileName('replenishment-rules', { filtered }), csvLines(rulesCsvRows(shown, ceiling)))}>Export CSV</Button>
               </>
             )}
           >
@@ -365,17 +367,8 @@ export function AutomationTab({ ctx, read, list }: AutomationTabProps) {
       </GridCard>
 
       {pickedRule && (
-        <div className={s.two}>
-          <Card header={`Test · ${pickedRule.name}`} description="Against one suggestion, today's numbers. A preview: no run is saved, the daily counter does not move." headerAction={<Tag tone="neutral">Coming later</Tag>}>
-            <div className={s.cardBody}>
-              <span className={s.row}>
-                <Select size="sm" aria-label="Suggestion to test against" disabled title={TEST_LATER}><option>Pick a suggestion</option></Select>
-                <Button size="sm" variant="primary" heldReason={TEST_LATER}><Play size={13} aria-hidden /> Test</Button>
-              </span>
-              <p className={s.muted}>{TEST_LATER}</p>
-              <p className={s.muted}>Trigger: {triggerWords(pickedRule.trigger)}.</p>
-            </div>
-          </Card>
+        <div ref={below} className={s.two}>
+          <RuleTest rule={pickedRule} ceiling={ceiling} skus={skus} narrow={ctx.narrow} />
           <Card header={`Runs · ${pickedRule.name}`} description="The latest 20 runs, newest first">
             {executions.error && !executions.data
               ? <ReadError thing="the runs" error={readFailedWords(executions.error)} shown={false} onRetry={executions.refetch} reading={executions.loading} />
@@ -400,11 +393,12 @@ export function AutomationTab({ ctx, read, list }: AutomationTabProps) {
         </div>
       )}
 
-      <span><Tag tone="neutral" title="Coming later: a rule's notice goes to the bell today.">Alerts by e-mail or Slack · Coming later</Tag></span>
+      <RuleNotices />
 
       {editing && (
         <RuleModal
           rule={editing === 'new' ? null : editing}
+          ceiling={ceiling}
           heldReason={ctx.heldReason}
           busy={saving}
           error={formError}

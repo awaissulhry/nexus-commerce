@@ -9,19 +9,20 @@
  * Brand, Product type and Listed on options come from `GET /api/products/facets` (the products list's own read). Stock is
  * the products list's own rule (low = 1–5 units). The base price range is written to the address once typing stops.
  *
- * PAGE-3, a channel view: the tiles are Listed here · Not listed here (filters) · Waiting for Publish · Blocked (counts);
+ * PAGE-3, a channel view: the tiles are Listed here · Not listed here · Waiting for Publish · Blocked, each a filter;
  * "Listing here" replaces "Listed on", and the Shared product's own filters (Missing required, the tiles' No base price)
- * are not offered there (the read takes them on the Shared product only). "Price follows base" is held until its read.
+ * are not offered there (the read takes them on the Shared product only). "Price here": a price of its own, or the base price (`follows=`).
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Banner, MetricStrip, type Metric } from '@/design-system/components'
 import { FilterBar, type FilterBarOption, type FilterDimension } from '@/design-system/patterns'
 import { Button, Skeleton, TokenChip } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
+import { useTypedRange } from '@/lib/typed-range'
 import { productTypeLabel } from '@/app/products/[id]/edit/_studio/sheet/useSheetColumns'
-import { priceBound, withFilters, withoutFilters, PRODUCT_STATUSES, STOCK_LEVELS, type BulkOpsQuery, type ProductStatusFilter, type StockLevel } from './bulkOpsQuery'
+import { listedFilter, withFilters, withoutFilters, PRODUCT_STATUSES, STOCK_LEVELS, type BulkOpsQuery, type ProductStatusFilter, type StockLevel } from './bulkOpsQuery'
 import { STATUS_WORDS } from '../_sheet/catalogueSheetModel'
-import { LISTED_WORDS, STOCK_WORDS, channelTiles, coordinateLabel, fieldFilterCount, filterChips, reachBanner, sharedTiles } from './bulkOpsFiltersModel'
+import { FOLLOWS_WORDS, LISTED_WORDS, STOCK_WORDS, channelTiles, coordinateLabel, fieldFilterCount, filterChips, reachBanner, sharedTiles } from './bulkOpsFiltersModel'
 import type { CatalogueTotals } from '../_sheet/catalogueRead'
 import styles from './bulkOps.module.css'
 
@@ -70,51 +71,17 @@ export interface BulkOpsFiltersProps {
   read: { loading: boolean; failed: boolean; totals: CatalogueTotals | null; familiesOnPage: number }
 }
 
-/** "Price follows base" on a channel view: held until the read can filter by it. */
-const PRICE_FOLLOWS_LATER = 'Filtering by this comes in the next step.'
-
-/** How long the base price range waits after the last key before it reads again. */
-const RANGE_WAIT_MS = 600
-
-const boundText = (n: number | null) => (n === null ? '' : String(n))
-
-/**
- * The base price range as typed, written to the address once typing stops — and only a range that holds: each bound a
- * price of 0 or more, the lower not above the higher. The fields follow the address when it changes elsewhere (a chip ✕,
- * Clear).
- */
-function usePriceRange(query: BulkOpsQuery, onQuery: (next: BulkOpsQuery) => void) {
-  const [text, setText] = useState({ min: boundText(query.priceMin), max: boundText(query.priceMax) })
-  useEffect(() => { setText({ min: boundText(query.priceMin), max: boundText(query.priceMax) }) }, [query.priceMin, query.priceMax])
-  const live = useRef({ query, onQuery })
-  live.current = { query, onQuery }
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
-  const onChange = (min: string, max: string) => {
-    setText({ min, max })
-    if (timer.current) clearTimeout(timer.current)
-    timer.current = setTimeout(() => {
-      const lo = priceBound(min), hi = priceBound(max)
-      if ((min.trim() && lo === null) || (max.trim() && hi === null) || (lo !== null && hi !== null && lo > hi)) return
-      const { query: now, onQuery: write } = live.current
-      if (lo !== now.priceMin || hi !== now.priceMax) write(withFilters(now, { priceMin: lo, priceMax: hi }))
-    }, RANGE_WAIT_MS)
-  }
-  return { ...text, onChange }
-}
-
 export function BulkOpsFilters({ query, onQuery, read }: BulkOpsFiltersProps) {
   const facets = useFacets()
-  const range = usePriceRange(query, onQuery)
+  /* The base price range as typed, by the one reader of every range: "1.200" is 1200 here, a filter changes nothing. */
+  const range = useTypedRange({ min: query.priceMin, max: query.priceMax }, ({ min, max }) => { if (min !== query.priceMin || max !== query.priceMax) onQuery(withFilters(query, { priceMin: min, priceMax: max })) })
   const channel = query.scope.kind === 'channel'
   const tiles = channel
     ? channelTiles(query, { ...read, totals: read.totals?.scope === 'channel' ? read.totals : null })
     : sharedTiles(query, { ...read, totals: read.totals?.scope === 'master' ? read.totals : null })
   const metrics: Metric[] = tiles.map((tile) => {
     const base = { label: tile.label, value: tile.value ?? <Skeleton width={36} height={22} />, hint: tile.hint, accent: tile.accent, title: tile.title }
-    const next = tile.next
-    // A tile whose filter comes later is a count, not a button.
-    return next ? { ...base, active: tile.active, onClick: () => onQuery(withFilters(query, next(query))) } : base
+    return { ...base, active: tile.active, onClick: () => onQuery(withFilters(query, tile.next(query))) }
   })
   const banner = read.failed || read.loading ? null : reachBanner(read.familiesOnPage, read.totals?.families ?? null)
 
@@ -139,9 +106,9 @@ export function BulkOpsFilters({ query, onQuery, read }: BulkOpsFiltersProps) {
     },
     channel ? {
       key: 'listed-here', label: 'Listing here', kind: 'listbox', placeholder: 'Any',
-      options: [{ value: '', label: 'Any' }, { value: 'yes', label: LISTED_WORDS.yes }, { value: 'no', label: LISTED_WORDS.no }],
+      options: [{ value: '', label: 'Any' }, { value: 'yes', label: LISTED_WORDS.yes }, { value: 'no', label: LISTED_WORDS.no }, { value: 'waiting', label: LISTED_WORDS.waiting }, { value: 'blocked', label: LISTED_WORDS.blocked }],
       value: query.listed ?? '',
-      onChange: (listed) => onQuery(withFilters(query, { listed: listed === 'yes' || listed === 'no' ? listed : null })),
+      onChange: (listed) => onQuery(withFilters(query, { listed: listedFilter(listed) })),
     } : {
       key: 'listed', label: 'Listed on', kind: 'multiselect', searchable: true,
       // No count: the facet counts listings, not the families this page counts.
@@ -156,9 +123,9 @@ export function BulkOpsFilters({ query, onQuery, read }: BulkOpsFiltersProps) {
     ...(channel ? [] : [{ key: 'missing', label: 'Missing required', kind: 'toggle' as const, value: query.missing, onChange: (missing: boolean) => onQuery(withFilters(query, { missing })) }]),
     { key: 'price', label: 'Base price', kind: 'range', unit: '€', min: range.min, max: range.max, onChange: range.onChange },
     ...(channel ? [{
-      key: 'follows', label: 'Price follows base', kind: 'multiselect' as const,
-      options: [{ value: 'follows', label: 'Follows' }, { value: 'own', label: 'Own price' }], value: [], heldReason: PRICE_FOLLOWS_LATER,
-      onChange: () => undefined,
+      key: 'follows', label: 'Price here', kind: 'listbox' as const, placeholder: 'Any',
+      options: [{ value: '', label: 'Any' }, { value: 'yes', label: FOLLOWS_WORDS.yes }, { value: 'no', label: FOLLOWS_WORDS.no }],
+      value: query.follows ?? '', onChange: (follows: string) => onQuery(withFilters(query, { follows: follows === 'yes' || follows === 'no' ? follows : null })),
     }] : []),
   ]
 

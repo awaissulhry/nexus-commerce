@@ -26,6 +26,7 @@
  */
 
 import cron from '../lib/cron/clustered.js'
+import { visitActiveWorkspaces } from '../lib/workspace-sweep.js'
 import { logger } from '../utils/logger.js'
 
 let scheduledTask: ReturnType<typeof cron.schedule> | null = null
@@ -119,8 +120,11 @@ export function startDlqMonitorCron(): void {
   scheduledTask = cron.schedule('*/5 * * * *', async () => {
     await tick()
   })
-  // Run once at boot so the first depth reading isn't delayed 5 min.
-  void tick()
+  // Run once at boot so the first depth reading isn't delayed 5 min. The boot has no business (the cron gives one), and
+  // the notice needs one: bare it threw, and an error that nobody catches ends the scheduler.
+  void visitActiveWorkspaces(tick).catch((error) => {
+    logger.warn('[dlq-monitor] first look failed', { error: error instanceof Error ? error.message : String(error) })
+  })
   logger.info('dlq-monitor: started (every 5min)')
 }
 

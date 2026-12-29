@@ -660,7 +660,7 @@ export async function readBackEbayTradingQuantities(): Promise<TradingReadBackRe
 
   // SC.5-fix — convergence auto-resolve: a product whose EVERY followed
   // listing was read back this run with zero diffs is in sync — clear its
-  // UNRESOLVED readback logs so /api/health counts OPEN drift, not history.
+  // UNRESOLVED readback logs so GET /api/admin/health counts OPEN drift, not history.
   try {
     const batchKeys = new Set(batch.map((g) => `${g.marketplace}:${g.itemId}`))
     const itemsByProductAll = new Map<string, string[]>()

@@ -129,6 +129,8 @@ interface DraftPreviewSettled<C> {
   ctx: C
   action: Record<string, unknown>
   res: { ok: boolean; output?: Record<string, unknown>; error?: string } | null
+  /** The block that fits, from 0. */
+  block?: number
 }
 interface DraftPreviewRun<C> {
   ok: boolean
@@ -136,6 +138,9 @@ interface DraftPreviewRun<C> {
   untranslatable?: string[]
   census: DraftPreviewCensus
   settled: Array<DraftPreviewSettled<C>>
+  /** In scope: the ones a block fits (all of them, also past `work.most`), and the ones no block fits. */
+  matched?: C[]
+  unmatched?: C[]
 }
 
 interface CampaignCtx {
@@ -181,6 +186,11 @@ export async function runDraftPreview<C extends CampaignCtx>(
      * engine runs each with its own handler. Absent: every block runs `handler`, as before.
      */
     handlerOf?: (action: Record<string, unknown>) => string
+    /**
+     * A test that runs while a person types: only the first `most` matches go to the handler (`first` puts them in order),
+     * `atOnce` of them together. `census.matched` still counts them all. Absent: every match, all together, as before.
+     */
+    work?: { most: number; atOnce: number; first: (a: C, b: C) => number }
   },
 ): Promise<DraftPreviewRun<C>> {
   const blank = (windowDays: number): DraftPreviewRun<C> => ({
@@ -257,12 +267,13 @@ export async function runDraftPreview<C extends CampaignCtx>(
   const blocks = translated.blocks?.length ? translated.blocks : [{ conditions: translated.conditions, actions: translated.actions }]
 
   // Criteria first (pure, no I/O), so only genuine matches cost a handler call.
-  const hits: Array<{ ctx: C; action: Record<string, unknown> }> = []
+  const hits: Array<{ ctx: C; action: Record<string, unknown>; block: number }> = []
+  const unmatched: C[] = []
   for (const ctx of scoped) {
     // BP.P4b — first block whose conditions match THIS campaign acts, its action, not block 1's.
-    const block = blocks.find((b) => evaluateConditions((b.conditions ?? null) as never, ctx as never))
-    if (!block) continue
-    hits.push({ ctx, action: (block.actions?.[0] ?? {}) as Record<string, unknown> })
+    const at = blocks.findIndex((b) => evaluateConditions((b.conditions ?? null) as never, ctx as never))
+    if (at < 0) { unmatched.push(ctx); continue }
+    hits.push({ ctx, action: (blocks[at].actions?.[0] ?? {}) as Record<string, unknown>, block: at })
   }
 
   // …then the REAL handler, in dryRun, which reads the anchor and applies the guardrails.
@@ -270,23 +281,29 @@ export async function runDraftPreview<C extends CampaignCtx>(
     ((a: unknown, c: unknown, m: unknown) => Promise<{ ok: boolean; output?: Record<string, unknown>; error?: string }>) | undefined
   if (!handler) return { ...blank(windowDays), ok: false, error: `no_handler_${opts.handler}` }
 
-  const settled = await Promise.all(hits.map(async ({ ctx, action }) => {
+  const run = async ({ ctx, action, block }: (typeof hits)[number]): Promise<DraftPreviewSettled<C>> => {
     try {
       const ent = opts.entityId ? opts.entityId(ctx) : { key: 'campaignId', value: ctx.campaign.id }
       const own = opts.handlerOf ? ACTION_HANDLERS[opts.handlerOf(action)] as typeof handler : handler
-      if (!own) return { ctx, action, res: { ok: false, error: `no handler for ${String(action.type ?? '')}` } }
+      if (!own) return { ctx, action, block, res: { ok: false, error: `no handler for ${String(action.type ?? '')}` } }
       const res = await own({ ...action, [ent.key]: ent.value }, ctx, { dryRun: true, ruleId: PREVIEW_RULE_ID })
-      return { ctx, action, res }
+      return { ctx, action, block, res }
     } catch (e) {
       logger.warn('[ADS-RULE-PREVIEW] handler dryRun threw', { handler: opts.handler, entity: opts.entityId ? opts.entityId(ctx).value : ctx.campaign?.id, error: String(e) })
-      return { ctx, action, res: null }
+      return { ctx, action, block, res: null }
     }
-  }))
+  }
+  const todo = opts.work ? [...hits].sort((a, b) => opts.work!.first(a.ctx, b.ctx)).slice(0, opts.work.most) : hits
+  const settled: Array<DraftPreviewSettled<C>> = []
+  const step = opts.work?.atOnce ?? Math.max(1, todo.length)
+  for (let i = 0; i < todo.length; i += step) settled.push(...await Promise.all(todo.slice(i, i + step).map(run)))
 
   return {
     ok: true,
     census: { windowDays, selected: picked.length, measurable: mine.length, inScope: scoped.length, matched: hits.length },
     settled,
+    matched: hits.map((h) => h.ctx),
+    unmatched,
   }
 }
 

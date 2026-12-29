@@ -602,86 +602,9 @@
   .acr-pg-ctrlrow .acr-pg-search { width: 100%; }
 }
 
-/* ── SB.3 planned-page scaffold ──────────────────────────────────────── */
-.acr-pg-planbody { padding: 4px 2px; display: flex; flex-direction: column; gap: 14px; }
-
-.acr-pg-planbadge {
-  align-self: flex-start;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #8a6320;
-  background: #fff8ec;
-  border: 1px solid #ecd9ae;
-  border-radius: 999px;
-  padding: 3px 10px;
-}
-
-.acr-pg-planlives { margin: 0; font-size: 13px; color: var(--nds-grey-600); }
-.acr-pg-planlives a {
-  color: #3f6fb5;
-  font-weight: 600;
-  text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.acr-pg-planlives a:hover { text-decoration: underline; }
-
-.acr-pg-plangrid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
-  gap: 22px;
-  align-items: start;
-}
-.acr-pg-plangrid h4 {
-  margin: 0 0 8px;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--nds-grey-500);
-}
-
-.acr-pg-planlist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
-.acr-pg-planlist li {
-  position: relative;
-  padding-left: 16px;
-  font-size: 12.5px;
-  line-height: 1.6;
-  color: var(--nds-grey-700);
-}
-.acr-pg-planlist li::before {
-  content: '';
-  position: absolute;
-  left: 2px;
-  top: 8px;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--nds-grey-300);
-}
-
-.acr-pg-planneeds {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.65;
-  color: var(--nds-grey-600);
-  background: var(--nds-grey-25);
-  border: 1px solid var(--nds-grey-150);
-  border-radius: 9px;
-  padding: 11px 13px;
-}
-.acr-pg-planneeds code, .acr-pg-planfoot code {
-  font-family: var(--nds-font-mono);
-  font-size: 11.5px;
-  background: var(--nds-grey-100);
-  padding: 1px 5px;
-  border-radius: 4px;
-}
-.acr-pg-planfoot { margin: 0; font-size: 11.5px; color: var(--nds-grey-600); }
-
-@media (max-width: 980px) {
-  .acr-pg-plangrid { grid-template-columns: 1fr; gap: 16px; }
+/* On a phone the head of a card (its title, a switch, a state, Refresh) breaks into lines; before, Refresh stood outside the screen. */
+@media (max-width: 760px) {
+  .fleet-surface .acr-fl-head, .fleet-surface .acr-fl-headright { flex-wrap: wrap; }
+  /* The words of these pages began at the very edge of the menu: the page takes the shell's margin away and `.acr` gave none back. */
+  .fleet-surface .acr { padding-inline: 14px; }
 }

@@ -66,8 +66,8 @@ export function readDecisions(status: number, body: unknown): Read<{ decisions: 
 
 /* ── bookings (FB-17, Today's read) ──────────────────────────────────────────────────────────── */
 
-/** Why a booking is not drawn: the server's own words while FB-17 is not in, else what no read carries yet. */
-export const BOOKING_LATER_DEFAULT = 'only a booking whose void window is still open is in a read; older bookings and voids are not kept per run yet'
+/** Why a booking is not drawn: the server's own words, else what happened to the read. */
+export const BOOKING_UNREAD = 'the booking of this send was not read'
 
 /** What the board says of a booked send. */
 export type SendBooking = Pick<RunBooking, 'planId' | 'bookedBy' | 'person' | 'mode' | 'amountCents' | 'voidableUntil' | 'voided' | 'refundCents'> & { urgent: boolean }
@@ -87,7 +87,7 @@ export function bookingsOf(today: TodayAnswer | null | undefined, runs: readonly
       ...runs.flatMap((r) => r.proposals.flatMap((p) => (p.booking?.booked ? [[p.booking.planId, { ...p.booking, urgent: false }] as const] : []))),
       ...(windows ?? []).map((w) => [w.planId, { ...w, person: null, voided: false, refundCents: null }] as const),
     ]),
-    later: windows ? BOOKING_LATER_DEFAULT : server ?? BOOKING_LATER_DEFAULT,
+    later: windows ? BOOKING_UNREAD : server ?? BOOKING_UNREAD,
   }
 }
 
@@ -186,7 +186,7 @@ export function sendRowView(s: Send, c: SendContext): SendRowView {
   const kind = sendKind(s, c.bookings)
   const what = `${p.units.toLocaleString('en-GB')} u${p.skus != null ? ` of ${plural(p.skus, 'SKU')}` : ''}`
   const title = `${c.codeOf(p.fromLocationId) ?? 'Own stock'} → Amazon ${s.run.market ?? '—'} · ${p.units.toLocaleString('en-GB')} u`
-  const later = `Coming later: ${c.bookings.later}`
+  const later = `Not known: ${c.bookings.later}`
   const base = { id: p.id, title, units: p.units, planId: s.planId, chips: [] as CheckChip[], heldWords: null as string | null, notChecked: null as string | null, moneyHeld: null as string | null }
   const limits = s.auto
     ? { chips: checkChips(s.auto.checks).filter((x) => x.state !== 'ok'), heldWords: s.auto.total ? `${s.auto.held} of ${s.auto.total} held` : null, notChecked: s.auto.total ? null : 'not checked' }
@@ -276,7 +276,7 @@ export function runRowView(b: RunBatch, sends: readonly Send[], bookings: Bookin
   const status: RowStatus = b.status === 'DONE' && watch ? 'WATCHED' : b.status
   const t = tally(sends, bookings)
   const looked = b.runs.some((r) => r.counts) ? String(b.counts.looked) : '0'
-  const later = `Coming later: ${bookings.later}`
+  const later = `Not known: ${bookings.later}`
   const booked: Cell = unread && !watch ? { words: '—', held: unread } : watch
     ? { words: t.watched ? `0 (would ${t.watched})` : '0', held: null }
     : t.unknown ? { words: '—', held: later } : { words: t.booked ? `${t.booked} · ${euros(t.bookedCents)}` : '0', held: null }
@@ -397,8 +397,8 @@ export function nightsSummary(nights: readonly Night[], bookings: Bookings): Nig
 /** The line under the nights: why € are "—" (an older server), else what a voided € is; null when nothing is to say. */
 export function nightsNote(nights: readonly Night[], bookings: Bookings): string | null {
   const t = tally(nights.flatMap((n) => n.sends), bookings)
-  if (t.unknown) return `€ booked and voided: coming later — ${bookings.later}.`
-  return t.voided ? 'Voided = the booked €, which a void inside its window gives back in full; what Amazon paid back is not read yet.' : null
+  if (t.unknown) return `€ booked and taken back are not known: ${bookings.later}. Refresh the page.`
+  return t.voided ? 'Voided = the booked €, which a void inside its window gives back in full; look in your Amazon payments for the day it came.' : null
 }
 
 /* ── words ───────────────────────────────────────────────────────────────────────────────────── */

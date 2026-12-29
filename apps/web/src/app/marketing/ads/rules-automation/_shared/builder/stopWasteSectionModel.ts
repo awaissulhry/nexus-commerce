@@ -1,10 +1,10 @@
 /**
- * The Negative Targeting builder's ONE extra section, "Stop waste — may run alone" (Owner 2026-10-11, wave 4: the old
- * negative-targeting builder exactly as it was, plus one small part). Off by default, so an old rule opens and saves
- * exactly as before. On, the rule carries the safe test as `stopWaste` on its first action — the shape the API already
- * reads (`stopWasteParamsOf`, `ads-graduation-stopwaste.ts`) — and its action: "Negative exact" (shoppers' search terms)
- * or "Pause keyword, keep it paused" (our keywords; the API's adapter runs it on the keyword test, its trigger follows).
- * Only such a rule may reach Auto, inside the daily caps. Pure, tested in Node.
+ * "Stop waste alone", the one small part of a negative rule that may run on Auto. Off by default, so an old rule opens and
+ * saves exactly as before. On, the rule carries the safe test as `stopWaste` on its first action — the shape the API reads
+ * (`stopWasteParamsOf`, `ads-graduation-stopwaste.ts`) — and what it does: an exact block for shoppers' search terms, or a
+ * pause of our keyword (the API's adapter runs it on the keyword test, its trigger follows). Only such a rule may reach
+ * Auto, inside the daily caps. Pure, tested in Node. The page: `_maker/Waste.tsx`; the ticks of the ad groups that go with
+ * it: `_maker/groups.ts`.
  */
 
 export type StopWasteKind = 'PAUSE_KEYWORD' | 'NEGATE_TERM'
@@ -99,63 +99,3 @@ export function autoHeldBy(f: StopWasteForm, p: { negationLevel: string; groups:
 
 /** BUILDER_SHAPE_WHY.exactOnly, word for word. */
 export const EXACT_ONLY_ASKS = 'Negative exact only: tick E in every ad group it looks in, and no P or product target in its Ad Group Mapping — a phrase or a product target always asks you.'
-
-/**
- * Audit M2 — with the section on and "Negative exact", the rule makes exact negatives only: the mapping's P and product
- * targets are switched off (and held). The same array back when nothing changes, so a caller's effect settles. Pure.
- */
-export function exactOnlyBlocks<B extends { groups: ReadonlyArray<{ types: { P: boolean; E: boolean; product: boolean } }> }>(blocks: B[]): B[] {
-  if (!blocks.some((b) => b.groups.some((g) => g.types.P || g.types.product))) return blocks
-  return blocks.map((b) => ({ ...b, groups: b.groups.map((g) => (g.types.P || g.types.product ? { ...g, types: { ...g.types, P: false, product: false } } : g)) }) as B)
-}
-
-/** One mapping row's phrase and product ticks, as they were before "Negative exact" held them (audit R-S1). */
-export type TypesBefore = ReadonlyMap<string, { P: boolean; product: boolean }>
-type Blocks = ReadonlyArray<{ id: number; groups: ReadonlyArray<{ id: string; types: { P: boolean; E: boolean; product: boolean } }> }>
-const typesKey = (blockId: number, groupId: string) => `${blockId}:${groupId}`
-
-/**
- * What "Negative exact" is about to switch off, added to what it already remembers (a row it holds keeps its first
- * memory; a row added while it holds is remembered as it came in). Pure.
- */
-export function rememberTypes(blocks: Blocks, before: TypesBefore): Map<string, { P: boolean; product: boolean }> {
-  const out = new Map(before)
-  for (const b of blocks) for (const g of b.groups) {
-    const k = typesKey(b.id, g.id)
-    if (!out.has(k) && (g.types.P || g.types.product)) out.set(k, { P: g.types.P, product: g.types.product })
-  }
-  return out
-}
-
-/** The section went off (or to a keyword pause): every row it held gets its phrase and product ticks back, exactly. Pure. */
-export function restoreTypes<B extends Blocks[number]>(blocks: B[], before: TypesBefore): B[] {
-  if (!before.size) return blocks
-  return blocks.map((b) => ({
-    ...b,
-    groups: b.groups.map((g) => { const was = before.get(typesKey(b.id, g.id)); return was ? { ...g, types: { ...g.types, ...was } } : g }),
-  }) as B)
-}
-
-/** Why a held target type cannot be ticked, said where it is held. */
-export const HELD_TYPES_WHY: Readonly<Record<StopWasteKind, string>> = {
-  NEGATE_TERM: 'Stop waste is on with "Negative exact": exact negatives only. Turn the section off to create a phrase or a product target.',
-  PAUSE_KEYWORD: 'Not used by "Pause keyword, keep it paused": it pauses our keywords, it creates no target.',
-}
-
-/** S2 — the parts a keyword pause does not read, held in place with this reason. */
-export const PAUSE_UNUSED = 'Not used by "Pause keyword, keep it paused": a keyword pause reads only the criteria and the ad groups it looks in.'
-
-/** S1 — the one window the criteria are read over with the section on (the safe test's). */
-export function windowWords(f: StopWasteForm): string {
-  const d = Number(f.windowDays.replace(',', '.'))
-  const days = Number.isInteger(d) && d > 0 ? `${d} click-days` : 'its window'
-  return `With Stop waste on, the criteria are read over the safe test's window: ${days}, clicks and spend up to 3 days ago, orders up to today. Days out of stock are left out.`
-}
-
-export const KIND_WORD: Readonly<Record<StopWasteKind, { title: string; description: string }>> = {
-  NEGATE_TERM: { title: 'Negative exact', description: 'A shopper\'s search term that wastes gets a negative exact — no phrase, no product target' },
-  PAUSE_KEYWORD: { title: 'Pause keyword, keep it paused', description: 'Our keyword that wastes is paused, and nothing turns it back on by itself — only a person' },
-}
-
-/** The caps, said once (the API's STOP_WASTE_CAPS: per product, per day). */
-export const CAPS_WORDS = 'On Automate it acts alone inside its caps — at most 20 negatives and 10 keyword pauses per product a day. A protected term, a term or keyword that sold, a keyword under 30 days old, a place under 14 days old and a campaign no single product owns always ask you.'

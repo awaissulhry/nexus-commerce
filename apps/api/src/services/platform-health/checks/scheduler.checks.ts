@@ -221,7 +221,7 @@ export function judgeCronRuns(facts: CronFacts, now: Date): Verdict {
       status: 'unknown',
       message: 'Could not measure: no scheduled job recorded a run in this business in 14 days, so there is no cadence to check against.',
       likelyCause: 'The scheduler is not running for this business, or no job here records its runs.',
-      nextStep: 'Open the Sync Logs hub (cron status): if it is empty too, check the scheduler service on Railway.',
+      nextStep: 'Open Channels › Activity (jobs): if it is empty too, check the scheduler service on Railway.',
       evidence: { jobsSeen: 0 },
     }
   }
@@ -257,16 +257,16 @@ export function judgeCronRuns(facts: CronFacts, now: Date): Verdict {
   if (stopped.length || died.length) {
     const when = (stopped[0] ?? died[0]).at
     likelyCause = `The scheduler process stopped at about ${clockUtc(when)} — a crash, an out-of-memory kill or a long restart — so every job due after it was skipped (node-cron does not replay a missed time) and the runs in flight never ended.`
-    nextStep = `Read the scheduler service's logs on Railway around ${clockUtc(when)} (look for "out of memory" or a restart), then press Run now on the Sync Logs hub for the jobs today needs.`
+    nextStep = `Read the scheduler service's logs on Railway around ${clockUtc(when)} (look for "out of memory" or a restart), then press Run now in Channels › Activity for the jobs today needs.`
   } else if (missedJobs.length) {
     likelyCause = 'The job was not started at its usual time: a restart at that moment, its switch turned off, or its schedule changed. A job switched off on purpose stops showing here once its runs leave the 14-day history.'
-    nextStep = 'Check the job on the Sync Logs hub (cron status) and press Run now if it should have run.'
+    nextStep = 'Check the job on Channels › Activity (jobs) and press Run now if it should have run.'
   } else if (facts.unfinished.length) {
     likelyCause = 'A process stopped while the run was working (a crash, an out-of-memory kill or a deploy mid-run).'
     nextStep = 'Read the process logs on Railway at that time, and run the job again if its work did not complete.'
   } else if (failing.length) {
     likelyCause = 'The job threw on its last run: its error is in the evidence.'
-    nextStep = 'Open the job on the Sync Logs hub to read the error, fix the cause, then press Run now.'
+    nextStep = 'Open the job in Channels › Activity to read the error, fix the cause, then press Run now.'
   } else if (slow.length) {
     likelyCause = 'A run took several times its usual duration: a slow channel, a large backlog or a database under load.'
     nextStep = 'Watch the next run: if it stays slow, look at what it waits on.'

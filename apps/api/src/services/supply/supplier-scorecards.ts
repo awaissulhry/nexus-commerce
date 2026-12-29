@@ -8,7 +8,7 @@
  *   period   30 | 90 | 365 (days; also "30d", "90d", "12m"); windowDays= is read too; else 365, as the one-supplier read
  */
 import prisma from '../../db.js'
-import { scoreSupplierPos } from './supplier-scorecard.js'
+import { ORDERED_POS, ownSpendCents, scoreSupplierPos } from './supplier-scorecard.js'
 
 const PERIOD_DAYS: Record<string, number> = { '30d': 30, '90d': 90, '12m': 365, '1y': 365 }
 
@@ -30,7 +30,7 @@ export async function readSupplierScorecards(period: unknown, windowDaysIn?: unk
   const ids = suppliers.map((s) => s.id)
   const [pos, open] = await Promise.all([
     prisma.purchaseOrder.findMany({
-      where: { supplierId: { in: ids }, createdAt: { gte: since } },
+      where: { supplierId: { in: ids }, createdAt: { gte: since }, ...ORDERED_POS },
       select: {
         supplierId: true, createdAt: true, totalCents: true, currencyCode: true,
         inboundShipments: {
@@ -73,7 +73,8 @@ export async function readSupplierScorecards(period: unknown, windowDaysIn?: unk
         fillRate: score.fillRate,
         openPOs: openOf.get(supplier.id) ?? 0,
         spend: {
-          totalCents: score.spendCents,
+          totalCents: ownSpendCents(score.spendByCurrency, supplier.defaultCurrency ?? 'EUR'),
+          byCurrency: score.spendByCurrency,
           currencyCode: supplier.defaultCurrency ?? 'EUR',
           poCount: mine.length,
           eurCents: score.spendEur.eurCents,

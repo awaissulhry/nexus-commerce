@@ -59,11 +59,20 @@ export function outcomeSummary(row: TransferOutcome, options: Pick<TransferOptio
 }
 
 /**
- * The `market` an upload sends. An Amazon template (chosen, or an `.xlsm`, which is never a Nexus
+ * The `market` an upload sends. An Amazon template (chosen, or an `.xlsm` or a tab file, which is never a Nexus
  * workbook) sends the Owner's explicit choice or EMPTY = "use the file's own marketplace" — a fixed
  * default (IT) refused every DE/FR/ES file before it was read.
  */
-export const readsFileMarket = (format: string, filename: string | undefined) => format === 'amazon' || format === 'catalog' && /\.xlsm$/i.test(filename ?? '')
+export const readsFileMarket = (format: string, filename: string | undefined) => format === 'amazon' || format === 'catalog' && /\.(?:xlsm|txt|tsv|tab)$/i.test(filename ?? '')
 export function uploadMarket(format: string, filename: string | undefined, referenceMarket: string, channelMarket: string) {
   return readsFileMarket(format, filename) ? channelMarket : referenceMarket
 }
+
+/** What an import is doing, in words; a state that Nexus does not know yet keeps its own letters. */
+const IMPORT_STATES: Record<string, { words: string; tone: 'success' | 'warning' | 'danger' | 'info' | 'neutral' }> = {
+  STAGING: { words: 'Reading the file', tone: 'info' }, PREVIEWING: { words: 'Reading the file', tone: 'info' }, FETCHING: { words: 'Fetching the file', tone: 'info' },
+  QUEUED: { words: 'Waits for your review', tone: 'warning' }, REVIEWED: { words: 'Waits for your review', tone: 'warning' }, PENDING: { words: 'Waits for your review', tone: 'warning' },
+  INVALID: { words: 'Has faults, nothing saved', tone: 'danger' }, RUNNING: { words: 'Saving', tone: 'info' },
+  COMPLETED: { words: 'Done', tone: 'success' }, SUCCESS: { words: 'Done', tone: 'success' }, PARTIAL: { words: 'Partly done', tone: 'warning' }, FAILED: { words: 'Failed', tone: 'danger' },
+}
+export const importState = (state: string) => IMPORT_STATES[state] ?? { words: state, tone: 'neutral' as const }

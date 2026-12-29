@@ -1,5 +1,5 @@
 /**
- * Edit ship-to address (PR B) — the pure part of the drawer's "Ship to" section: the lines it shows, why "Edit
+ * Change address (PR B) — the pure part of the order window's "Ship to" section: the lines it shows, why "Change
  * address" is held, and the form's starting values. The API sends `shipTo` (what the labels use: the Nexus override,
  * else the channel's address) and `channelShipTo` (the channel's own), both normalised (apps/api services/orders/ship-to.ts).
  */
@@ -57,7 +57,7 @@ export function shipToLines(shipTo: ShipTo | null | undefined): string[] {
   ].filter((line): line is string => !!line)
 }
 
-/** Why "Edit address" (and "Use the channel address") cannot run now; null when it can. Mirrors the API's refusals. */
+/** Why "Change address" (and "Use the channel address") cannot run now; null when it can. Mirrors the API's refusals. */
 export function shipToEditHeldReason(order: { channel: string; status: string; shipments: ShipToShipment[] }, revert = false): string | null {
   if (!revert && order.channel === 'AMAZON') return AMAZON_ADDRESS_REASON
   if (CLOSED.has(order.status)) return `This order is ${order.status.toLowerCase()}: its address can no longer change.`
@@ -80,6 +80,10 @@ export function formFromShipTo(shipTo: ShipTo | null | undefined): ShipToForm {
     phone: shipTo?.phone ?? '',
   }
 }
+
+/** Nothing was typed that the server would keep: it trims, and writes the country in capitals. */
+export const sameForm = (a: ShipToForm, b: ShipToForm): boolean =>
+  (Object.keys(a) as Array<keyof ShipToForm>).every((k) => (k === 'countryCode' ? a[k].trim().toUpperCase() === b[k].trim().toUpperCase() : a[k].trim() === b[k].trim()))
 
 /** A missing required field, checked before the call (the API checks again, with the postal-code format). */
 export function missingRequired(form: ShipToForm): string | null {

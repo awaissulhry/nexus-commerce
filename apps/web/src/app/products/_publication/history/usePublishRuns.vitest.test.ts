@@ -202,6 +202,11 @@ describe('filters that are on, as removable tokens', () => {
     ])
   })
 
+  it('the results of a tile have its short name, so the token is whole on a phone', () => {
+    const of = (states: RunFilters['states']) => activeFilterTokens({ ...EMPTY_FILTERS, states }, words)[0].label
+    expect([of(['partial', 'failed', 'needs_check']), of(['succeeded', 'partial', 'failed']), of(['failed'])]).toEqual(['Result: needs attention', 'Result: done', 'Result: Failed'])
+  })
+
   it('removing a token resets only that filter; the channel takes its market and account with it', () => {
     const f: RunFilters = { ...EMPTY_FILTERS, channel: 'EBAY', marketplace: 'IT', accountId: 'a1', started: 'custom', range: { start: new Date(NOW), end: new Date(NOW) } }
     const tokens = activeFilterTokens(f, words)

@@ -60,15 +60,15 @@ const ActionsCell = memo(function ActionsCell({ data, context }: Cell) {
 })
 
 const COLUMNS: ColDef<ImportJob>[] = [
-  { colId: 'job', headerName: 'Job', cellRenderer: JobCell, width: 90 },
-  { colId: 'when', headerName: 'When', valueGetter: (p) => whenWords(p.data?.appliedAt ?? p.data?.createdAt), width: 140 },
-  { colId: 'by', headerName: 'By', valueGetter: (p) => p.data?.createdBy ?? '—', width: 110 },
+  { colId: 'job', headerName: 'Job', cellRenderer: JobCell, width: 84 },
+  { colId: 'when', headerName: 'When', valueGetter: (p) => whenWords(p.data?.appliedAt ?? p.data?.createdAt), width: 124 },
+  { colId: 'by', headerName: 'By', valueGetter: (p) => p.data?.createdBy ?? '—', width: 100 },
   { colId: 'file', headerName: 'File', valueGetter: (p) => p.data?.filename ?? '(no file)', minWidth: 130, flex: 1 },
-  { colId: 'mode', headerName: 'Mode', valueGetter: (p) => (p.data ? jobModeWords(p.data) : ''), width: 160 },
-  { colId: 'location', headerName: 'Location', valueGetter: (p) => p.data?.locationCode ?? '', width: 110 },
-  { colId: 'applied', headerName: 'Applied / failed', valueGetter: (p) => (p.data ? `${p.data.succeeded} / ${p.data.failed}` : ''), width: 120, ...numericColumn },
-  { colId: 'state', headerName: 'State', cellRenderer: StateCell, width: 160, autoHeight: true },
-  { colId: 'actions', headerName: '', cellRenderer: ActionsCell, width: 300, suppressKeyboardEvent: rendererOwnsKeyboard },
+  { colId: 'mode', headerName: 'Mode', valueGetter: (p) => (p.data ? jobModeWords(p.data) : ''), width: 136 },
+  { colId: 'location', headerName: 'Location', valueGetter: (p) => p.data?.locationCode ?? '', width: 100 },
+  { colId: 'applied', headerName: 'Applied / failed', valueGetter: (p) => (p.data ? `${p.data.succeeded} / ${p.data.failed}` : ''), width: 112, ...numericColumn },
+  { colId: 'state', headerName: 'State', cellRenderer: StateCell, width: 148, autoHeight: true },
+  { colId: 'actions', headerName: '', cellRenderer: ActionsCell, width: 280, pinned: 'right', suppressKeyboardEvent: rendererOwnsKeyboard },
 ]
 const DEFAULT_COLDEF: ColDef<ImportJob> = { sortable: false, resizable: true, suppressHeaderMenuButton: true }
 const ROW_ID: NonNullable<NexusGridProps<ImportJob>['getRowId']> = (p) => p.data.id

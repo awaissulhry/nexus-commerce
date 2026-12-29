@@ -31,7 +31,7 @@ import { masterCurrency } from '../../fx-rate.service.js'
 import { marketCurrency, type MarketCurrencyRow } from '../../pim/market-currency.js'
 import { HELD_DRAFT_CODE, HELD_PRICE_ROWS } from '../../pim/follower-price.js'
 import { readSaleWindows } from '../../pim/sale-window.js'
-import { listActivePricingRules, readRepricerStatus } from '../../pricing/pricing-rule.service.js'
+import { listPricingRules, readRepricerStatus } from '../../pricing/pricing-rule.service.js'
 import { listPromotions } from '../../pricing/promotion.service.js'
 import { listScheduledChanges } from '../../pricing/scheduled-price.service.js'
 import { readPriceHistory } from '../../pricing/pricing-read.service.js'
@@ -192,27 +192,25 @@ const pricingRules: AgentTool = {
   riskTier: 'low',
   readOnly: true,
   description:
-    'The active pricing rules, by priority: name, type (MATCH_LOW, PERCENTAGE_BELOW, COST_PLUS_MARGIN, FIXED_PRICE, '
-    + 'DYNAMIC_MARGIN), parameters, margin floor and ceiling (shown only to a person who may see margins) and the '
-    + 'products they apply to. A pricing rule gives the pricing engine a suggested price: it sends nothing by itself. '
+    'The pricing rules for many products, by priority: on or off (isOn), name, type (MATCH_LOW, PERCENTAGE_BELOW, '
+    + 'COST_PLUS_MARGIN, FIXED_PRICE, DYNAMIC_MARGIN, or a kind of the Auto-pricing page), parameters, margin floor and '
+    + 'ceiling (shown only to a person who may see margins) and the products they name (none: all products). A rule that '
+    + 'is on writes suggestions in Pricing, Auto-pricing: it sends nothing by itself. '
     + 'Also the repricer\'s switches (is the pricing cron on, is the repricer live) and its latest runs. Repricing '
     + 'rules (the automatic repricer\'s min/max per listing) are an automation and are read elsewhere.',
   async handler(args) {
     const productId = args.productId as string | undefined
     if (productId && !(await isLiveProduct(productId))) return { ok: false, error: PRODUCT_NOT_FOUND }
-    const [rules, status] = await Promise.all([listActivePricingRules(), readRepricerStatus()])
-    const links = rules.length
-      ? await prisma.pricingRuleProduct.findMany({
-          where: { ruleId: { in: rules.map((r) => r.id) }, product: { deletedAt: null } },
-          select: { ruleId: true, productId: true, product: { select: { sku: true } } },
-        })
-      : []
-    const shown = productId ? rules.filter((r) => links.some((l) => l.ruleId === r.id && l.productId === productId)) : rules
+    const [rules, status] = await Promise.all([listPricingRules(), readRepricerStatus()])
+    const named = await prisma.product.findMany({ where: { id: { in: [...new Set(rules.flatMap((r) => r.productIds))] }, deletedAt: null }, select: { id: true, sku: true } })
+    const skuOf = new Map(named.map((p) => [p.id, p.sku]))
+    // A rule without products is for all of them.
+    const shown = productId ? rules.filter((r) => r.productIds.includes(productId)) : rules
     return {
       ok: true,
       data: {
         rules: shown.map((r) => {
-          const mine = links.filter((l) => l.ruleId === r.id)
+          const mine = r.productIds.flatMap((id) => skuOf.get(id) ?? [])
           return {
             id: r.id,
             name: r.name,
@@ -222,12 +220,13 @@ const pricingRules: AgentTool = {
             parameters: r.parameters,
             minMarginPercent: money(r.minMarginPercent),
             maxMarginPercent: money(r.maxMarginPercent),
+            isOn: r.isActive,
             products: mine.length,
-            skus: mine.slice(0, NESTED_CAP).map((l) => l.product.sku),
+            skus: mine.slice(0, NESTED_CAP),
             updatedAt: iso(r.updatedAt),
           }
         }),
-        sendsNothing: 'A pricing rule suggests a price in the pricing engine; nothing is sent to a channel because of it.',
+        sendsNothing: 'A pricing rule writes suggestions in Pricing, Auto-pricing; nothing is sent to a channel because of it: a person presses "Use this price".',
         repricer: {
           pricingCron: status.config.cronEnabled,
           live: status.config.liveMode,
@@ -493,7 +492,7 @@ const priceExplain: AgentTool = {
     + 'that channel and market. On Amazon also the business price for business buyers (Amazon Business, business): its rule '
     + '(PERCENT_OFF or FIXED), the price it gives now and the normal price it follows, the quantity tiers and their unit prices, '
     + 'the last send to Amazon and Amazon\'s own value when Nexus knows it — or why there is none. Costs and fees in the '
-    + 'breakdown are shown only to a person who may see them.',
+    + 'breakdown, and a floor worked out from the cost (floorHidden), are shown only to a person who may see them.',
   async handler(args, ctx) {
     const product = await prisma.product.findFirst({ where: liveProduct(String(args.productId ?? '')), select: { id: true, sku: true, name: true } })
     if (!product) return { ok: false, error: PRODUCT_NOT_FOUND }
@@ -508,6 +507,7 @@ const priceExplain: AgentTool = {
       resolution = await resolvePrice(prisma as never, {
         sku: product.sku, channel, marketplace, fulfillmentMethod: (args.fulfillment as 'FBA' | 'FBM' | undefined) ?? null,
         ...(accountId ? { channelConnectionId: accountId } : {}),
+        hideCostFloor: !ctx.can(FIELDS.financialsCostsView),
       })
     } catch (error) {
       if (isPriceRefusal(error)) return { ok: false, error: (error as Error).message }

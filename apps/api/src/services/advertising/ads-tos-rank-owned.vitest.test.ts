@@ -61,7 +61,7 @@ beforeEach(() => {
   h.campaignFindUnique.mockResolvedValue({ dynamicBidding: { placementBidding: [{ placement: TOP, percentage: 30 }] } })
   h.updatePlacementBidding.mockResolvedValue({ ok: true, mode: 'live' })
   h.adTargetFindMany.mockResolvedValue([{ id: 't1', bidCents: 50 }])
-  h.bulkUpdateAdTargetBids.mockResolvedValue({ ok: true })
+  h.bulkUpdateAdTargetBids.mockResolvedValue({ applied: 1, skipped: 0, failed: 0, outcomes: [], chunks: 1 })
 })
 
 const expectHeld = (r: Res, campaignId: string, what: string) => {

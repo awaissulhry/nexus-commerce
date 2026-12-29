@@ -46,6 +46,7 @@ import {
   type LocalFbaShipmentStatus,
 } from '../services/fba-inbound.service.js'
 import { recordCronRun } from '../utils/cron-observability.js'
+import { tellUnknownWord } from '../services/channel-word.js'
 import { publishEvent } from '../lib/events/publish.js'
 import { FBA_EVENT_MAX_PRODUCTS } from '@nexus/shared/fba-send'
 import { isAmazonShippedOrLater } from '@nexus/shared/fba-receiving'
@@ -121,10 +122,11 @@ export async function runFbaStatusPoll(): Promise<{
       }
       const mapped = mapAmazonShipmentStatusToLocal(amazon.ShipmentStatus)
       const seen = { amazonStatus: String(amazon.ShipmentStatus ?? ''), amazonStatusAt: new Date() }
+      if (!mapped && seen.amazonStatus) await tellUnknownWord({ channel: 'Amazon', about: 'the state of an FBA shipment', word: seen.amazonStatus, example: local.shipmentId })
       if (local.planRowId && !local.shippedAt && !local.amazonShippedSeenAt && isAmazonShippedOrLater(seen.amazonStatus)) {
         await flagAmazonShipped({ ...local, planRowId: local.planRowId }, seen.amazonStatus, seen.amazonStatusAt)
       }
-      if (mapped === local.status) {
+      if (!mapped || mapped === local.status) {
         try {
           await prisma.fBAShipment.update({ where: { id: local.id }, data: seen })
         } catch (err) {

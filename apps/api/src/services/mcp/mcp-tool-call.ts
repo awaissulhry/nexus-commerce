@@ -199,7 +199,7 @@ export function claudeGateRule(principal: McpPrincipal): GateRule {
       const autonomy = await autonomyOf()
       const bySwitch = autonomy.noApproval.on && !autonomy.paused && runScope
       // Owner 2026-12-15 — a person decides each of these, the switch on or off; with it on, Claude is told why.
-      const locked = bySwitch ? alwaysPersonWhy(steps ? steps.map((step) => ({ toolName: step.tool.name, args: step.args })) : [{ toolName: tool.name, args }], !!steps) : null
+      const locked = bySwitch ? alwaysPersonWhy(steps ? steps.map((step) => ({ toolName: step.tool.name, args: step.args, preview: step.preview })) : [{ toolName: tool.name, args, preview }], !!steps) : null
       const why = locked ? { why: `${locked}; a person approves it in Nexus` } : {}
       if (bySwitch && !locked) {
         const verdict = await noApproval(queued)

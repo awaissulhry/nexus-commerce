@@ -71,6 +71,9 @@ vi.mock('./studio-publication-ebay-changes.js', () => ({
 import prisma from '../../db.js'
 import { ebayPublicationRequest } from './studio-publication-ebay.js'
 import { previewStudioPublication as previewRaw, studioPublicationResult, submitStudioPublication as submitRaw, previewStudioPublicationSelection } from './studio-publication.service.js'
+import { testsInBusiness } from '../../test-support/business.js'
+
+testsInBusiness()
 
 async function previewStudioPublication(...args: Parameters<typeof previewRaw>) {
   const review = await previewRaw(...args)

@@ -35,6 +35,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 
 import { logger } from '../utils/logger.js'
 import prisma from '../db.js'
+import { tellUnknownWord } from './channel-word.js'
 
 const REGION_ENDPOINTS: Record<string, string> = {
   na: 'https://sellingpartnerapi-na.amazon.com',
@@ -256,6 +257,7 @@ export async function getInboundShipmentsBatch(args: {
  * IN_TRANSIT / DELIVERED → IN_TRANSIT, CHECKED_IN / RECEIVING → RECEIVING. The terminal words stay honest (visual pass
  * B3a): CLOSED, CANCELLED, DELETED and ERROR each map to themselves — a cancelled shipment is no longer shown as
  * closed. Kept centralized so the cron + any future caller agree on the mapping.
+ * null = a word that Nexus does not know: the shipment keeps the state it has, and `tellUnknownWord` says it (channel-word.ts).
  */
 export type LocalFbaShipmentStatus =
   | 'WORKING' | 'SHIPPED' | 'IN_TRANSIT' | 'RECEIVING' | 'CLOSED' | 'CANCELLED' | 'DELETED' | 'ERROR'
@@ -267,7 +269,7 @@ export function isFbaShipmentTerminal(status: string): boolean {
   return (FBA_SHIPMENT_TERMINAL as readonly string[]).includes(status)
 }
 
-export function mapAmazonShipmentStatusToLocal(amazon: AmazonShipmentStatus): LocalFbaShipmentStatus {
+export function mapAmazonShipmentStatusToLocal(amazon: AmazonShipmentStatus): LocalFbaShipmentStatus | null {
   switch (amazon) {
     case 'WORKING':
     case 'READY_TO_SHIP':
@@ -289,7 +291,7 @@ export function mapAmazonShipmentStatusToLocal(amazon: AmazonShipmentStatus): Lo
     case 'ERROR':
       return 'ERROR'
     default:
-      return 'WORKING'
+      return null
   }
 }
 
@@ -450,6 +452,7 @@ export async function backfillFbaInboundShipments(args: {
       for (const row of batch) {
         try {
           const mappedStatus = mapAmazonShipmentStatusToLocal(row.ShipmentStatus)
+          if (!mappedStatus && row.ShipmentStatus) await tellUnknownWord({ channel: 'Amazon', about: 'the state of an FBA shipment', word: String(row.ShipmentStatus), example: row.ShipmentId })
           const existing = await prisma.fBAShipment.findUnique({
             where: { workspace_shipmentId: workspaceKey({ shipmentId: row.ShipmentId }) },
             select: { id: true },
@@ -459,7 +462,7 @@ export async function backfillFbaInboundShipments(args: {
               where: { id: existing.id },
               data: {
                 name: row.ShipmentName ?? null,
-                status: mappedStatus,
+                ...(mappedStatus ? { status: mappedStatus } : {}),
                 destinationFC: row.DestinationFulfillmentCenterId ?? 'UNKNOWN',
               },
             })
@@ -469,7 +472,7 @@ export async function backfillFbaInboundShipments(args: {
               data: {
                 shipmentId: row.ShipmentId,
                 name: row.ShipmentName ?? null,
-                status: mappedStatus,
+                status: mappedStatus ?? 'WORKING',
                 destinationFC: row.DestinationFulfillmentCenterId ?? 'UNKNOWN',
               },
             })

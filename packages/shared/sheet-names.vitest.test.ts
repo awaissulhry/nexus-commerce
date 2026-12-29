@@ -43,6 +43,18 @@ describe('sheetName — one name for one thing (W3-6)', () => {
     expect(sheetName('productType', 'AMAZON')).toBe('Product type')
   })
 
+  it('names Amazon\'s offer fields in the words of the Publish review, never by their path', () => {
+    expect(sheetName('purchasable_offer__our_price', 'AMAZON')).toBe('Price')
+    expect(sheetName('purchasable_offer__discounted_price__value_with_tax', 'AMAZON')).toBe('Sale price')
+    expect(sheetName('purchasable_offer__discounted_price__end_at', 'AMAZON')).toBe('Sale end')
+    expect(sheetName('fulfillment_availability__lead_time_to_ship_max_days', 'AMAZON')).toBe('Handling time (days)')
+    const offer = Object.entries(SHEET_NAMES).filter(([key]) => /^(purchasable_offer|fulfillment_availability|gift_options)__/.test(key))
+    const names = offer.map(([, entry]) => entry.AMAZON)
+    expect(new Set(names).size).toBe(names.length)
+    // A file that carries the old heading still lands.
+    expect(formerNamesOf('purchasable_offer__our_price')).toContain('Purchasable offer · Our price')
+  })
+
   it('names the Amazon DE fields', () => {
     expect(sheetName('uvp_list_price', 'AMAZON')).toBe('List price (UVP)')
     expect(sheetName('epr_eco_fee_eubr', 'AMAZON')).toBe('EPR eco fee (EUBR)')

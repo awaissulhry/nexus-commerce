@@ -342,15 +342,18 @@ async function planExecute(a: PlanArgs, ctx: ToolContext): Promise<ToolResult> {
       })
     }
   }
+  let limitsSaved = 0
   for (const l of allLimits) {
     const was = before.limits.find((x) => x.campaignId === l.campaignId)
     if (was && was.minCents === l.minCents && was.maxCents === l.maxCents) continue
     const out = await setCampaignLimit({ marketplace: a.market, month: p.month, campaignId: l.campaignId, minCents: l.minCents, maxCents: l.maxCents, createdBy: run.actor })
-    if (!out.ok) failed.push(`campaign ${l.campaignId} (${out.error ?? 'refused'})`)
+    if (out.ok) limitsSaved++
+    else failed.push(`campaign ${l.campaignId} (${out.error ?? 'refused'})`)
   }
   const after = await planStateNow(a.market, p.month, allLimits.map((l) => l.campaignId))
   const change: ToolChange = { before: { ...before, planChanged: p.totals.planChanges > 0, changeSetId: run.changeSetId }, after }
   const data = { market: a.market, month: p.month, plan: after.plan, campaignLimits: after.limits.length, changeSetId: run.changeSetId, note: 'Saved in Nexus. The budget engine reads it on its next run (every 30 minutes), as its own mode allows.' }
+  if (failed.length && !limitsSaved && !p.totals.planChanges) return { ok: false, data, error: `Not run: ${plural(failed.length, 'campaign limit')} refused — ${named(failed)}. Nothing changed.` }
   if (failed.length) return { ok: false, data, change, error: `Partly run: ${plural(failed.length, 'campaign limit')} refused — ${named(failed)}. The rest ran; undo-change puts back what ran.` }
   return { ok: true, data, change }
 }

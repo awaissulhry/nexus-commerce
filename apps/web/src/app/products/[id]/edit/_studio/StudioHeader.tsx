@@ -19,6 +19,7 @@ import { Pill } from '@/design-system/primitives'
 import { DetailHeader } from '@/design-system/patterns'
 
 import { useStudioFamily, useStudioProduct } from './contracts'
+import { PhoneHead } from './PhoneHead'
 import { PublishMenu } from './PublishMenu'
 import { SaveIndicator } from './SaveIndicator'
 import { SellingSummaryPill, headerSellingOf } from './SellingSummary'
@@ -41,6 +42,7 @@ export function StudioHeader({ titleMenu }: { titleMenu?: ReactNode }) {
   const cells = useMemo(() => selling.rows.filter(cell => cell.productId === product.id), [selling.rows, product.id])
   const head = headerSellingOf(cells, selling.waiting)
   return (
+    <>
     <DetailHeader
       dense
       // A real anchor, not `router.back()`: ⌘-click, middle-click and "Open in new tab" all work,
@@ -107,5 +109,7 @@ export function StudioHeader({ titleMenu }: { titleMenu?: ReactNode }) {
        */
       actions={<PublishMenu waiting={selling.waiting} />}
     />
+    <PhoneHead name={product.name ?? product.sku} publish={<PublishMenu waiting={selling.waiting} />} />
+    </>
   )
 }

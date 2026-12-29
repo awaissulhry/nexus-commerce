@@ -61,6 +61,12 @@ describe('DL.2 isRetryableSyncError — the errors that actually occurred', () =
     expect(isRetryableSyncError(real)).toBe(false)
   })
 
+  it('treats every refusal of the item by Amazon as permanent — an archived keyword, a bid out of its range — but not an item it had no time for', () => {
+    const item = (errorType: string, reason: string, message: string) => `amazon_rejected: [{"errorType":"${errorType}","errorValue":{"${errorType}":{"reason":"${reason}","message":"${message}"}}}]`
+    for (const e of [item('entityStateError', 'ENTITY_ARCHIVED', 'Archived entity cannot be modified'), item('rangeError', 'TOO_HIGH', 'Bid is above the budget'), item('billingError', 'BLOCKED', 'Account on hold')]) expect(isRetryableSyncError(e), e).toBe(false)
+    for (const e of [item('throttledError', 'THROTTLED', 'Too many requests'), item('internalServerError', 'INTERNAL_ERROR', 'Please try again')]) expect(isRetryableSyncError(e), e).toBe(true)
+  })
+
   it('keeps retrying the transient failures that genuinely recover', () => {
     for (const e of ['429 Too Many Requests', 'throttled, please retry', '503 Service Unavailable', 'socket hang up', 'ETIMEDOUT']) {
       expect(isRetryableSyncError(e)).toBe(true)

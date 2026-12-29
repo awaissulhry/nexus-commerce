@@ -551,7 +551,9 @@ async function commitChannelLanguage(
   const heldForMoved = holdsMovedRefusal(row)
 
   try {
+    let yes = false
     const send = (expectedVersion: number | undefined) => (coord.bulkSend ?? directBulkSend)({
+      ...(yes ? { yes: ['LOW'] } : {}),
       changes: changes.map((c) => c.change),
       // `aliasKey`, not `aliasId` — and never omitted. The server treats an absent key as `''`
       // only as a courtesy; naming it is what makes the override merge land on THIS alias's
@@ -577,6 +579,12 @@ async function commitChannelLanguage(
       else row.listing = conflictListing(body.listingId, body.currentVersion)
       proof.listingRetry = { listingId: body.listingId, expectedVersion: body.currentVersion }
       res = await send(body.currentVersion)
+      body = await res.json().catch(() => null)
+    }
+    // A price under a floor in other money: the server saved nothing of this row and asks. The rows of one paste are asked together.
+    if (res.status === 400 && typeof body?.ask === 'string' && await (await import('@/app/_shared/limits-ask/askLimits')).askLimits(body.ask)) {
+      yes = true
+      res = await send(proof.listingRetry?.expectedVersion ?? casVersion)
       body = await res.json().catch(() => null)
     }
     // A 5xx is "no answer" — unless the bulk save states nothing of it was stored (rolled back): that is a refusal.
@@ -644,7 +652,7 @@ async function commitChannelLanguage(
     }
 
     if (res.status === 404 || res.status === 501) {
-      return { ok: false, reason: 'The channel write path is not deployed yet (PES.5)' }
+      return { ok: false, reason: 'This listing is not here any more. Reload the page.' }
     }
     if (res.status === 409) {
       if (['AMBIGUOUS_CONNECTION', 'LISTING_SCOPE_MISMATCH'].includes(body?.code ?? body?.error)) {
@@ -764,7 +772,7 @@ export async function addListingAlias(input: {
     const res = sent.response
     const body = sent.body
     if (res.status === 404 || res.status === 501) {
-      return { ok: false, reason: 'The alias route is not deployed yet (PES.5 §3.4)' }
+      return { ok: false, reason: 'This listing is not here any more. Reload the page.' }
     }
     if (!res.ok) return { ok: false, reason: body?.message || body?.error || `Refused (HTTP ${res.status})`, ...(keepsKey(res.status, body) ? { unknown: true } : {}) }
     return { ok: true, alias: body as AliasGroup }
@@ -795,7 +803,7 @@ export async function updateListingAlias(input: {
       body: JSON.stringify(patch),
     })
     if (res.status === 404 || res.status === 501) {
-      return { ok: false, reason: 'The alias route is not deployed yet (PES.5 §3.4)' }
+      return { ok: false, reason: 'This listing is not here any more. Reload the page.' }
     }
     if (!res.ok) {
       const body = await res.json().catch(() => null)

@@ -48,7 +48,7 @@
   padding: var(--nds-space-24);
 }
 
-/* ── The "In and out · 14 days" card (S04): its chart waits for a daily read, said in one line ───────────────────── */
+/* ── The "In and out · 14 days" card (S04): its words in one line, the bars under them ───────────────────────────── */
 .card {
   display: flex;
   flex-wrap: wrap;
@@ -71,10 +71,11 @@
 }
 
 .grow { flex: 1 1 auto; }
+.cardChart { flex: 1 0 100%; min-width: 0; }
 
 /* ── Cells ──────────────────────────────────────────────────────────────────────────────────────────────────────── */
-.in { color: var(--nds-success); font-variant-numeric: tabular-nums; }
-.out { color: var(--nds-danger); font-variant-numeric: tabular-nums; }
+.in { color: var(--nds-success-strong); font-variant-numeric: tabular-nums; }
+.out { color: var(--nds-danger-strong); font-variant-numeric: tabular-nums; }
 .muted { color: var(--nds-text-2); }
 .mono { font-family: var(--nds-font-mono); font-size: var(--nds-font-size-sm); }
 .lockLabel { display: inline-flex; align-items: center; gap: 4px; }
@@ -138,3 +139,10 @@
   min-width: 0;
   width: 100%;
 }
+
+/* A name that opens nothing (a deleted product, a warehouse line): cut with three dots, as a link is. */
+.plainTitle { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Phone card: the day, the SKU and the place; the SKU goes to the next line as a whole, never broken at a hyphen. */
+.cardSub { color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
+.whole { display: inline-block; max-width: 100%; }

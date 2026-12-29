@@ -2,10 +2,11 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_OVERVIEW_PARAMS } from '../_lib/stockParams'
 import { lookHrefs } from './overviewLinks'
+import { UNITS_ON } from './parentUnitsModel'
 import {
   FAMILY_NOT_COUNTABLE, lastMoveWords, rowWhere, rowWhereShort, NOT_READ, byProductQuery, cardChips, csvColumns,
-  lookChips, matrixCellWords, matrixIgnores, matrixOf, matrixSupplyRow, overviewRows, sizeRows, productRows, productsQuery, sizeTitle,
-  tagsOf, tilesOf, type ApiLevel, type ApiProduct, type ByProductAnswer, type StockKpis,
+  lookChips, matrixCellWords, matrixOf, matrixSupplyRow, overviewRows, sizeRows, productRows, productsQuery, sizeTitle,
+  tagsOf, tilesOf, type ApiLevel, type ApiProduct, type ByProductAnswer, type StockKpis, familiesBySize,
 } from './overviewModel'
 
 const MAIN = { id: 'loc-main', code: 'IT-MAIN', name: 'Main', type: 'WAREHOUSE' }
@@ -100,6 +101,13 @@ describe('queries follow the address', () => {
     expect(productsQuery(state)).toBe('page=2&pageSize=50&search=gale&locationCode=IT-MAIN&abcClass=A%2CB&fulfillmentMethod=FBA')
     expect(productsQuery(state, undefined, 'p1,p2')).toBe('page=2&pageSize=50&search=gale&ids=p1%2Cp2&locationCode=IT-MAIN&abcClass=A%2CB&fulfillmentMethod=FBA')
     expect(productsQuery(DEFAULT_OVERVIEW_PARAMS, 'fam', 'p1')).toBe('parentId=fam&pageSize=200&ids=p1')
+    // A family found by the SKU of a size: its sizes are searched too; found by its own name: all its sizes.
+    const typed = { ...DEFAULT_OVERVIEW_PARAMS, q: 'GALE-BLK-L' }
+    expect(productsQuery(typed, 'fam', null, true)).toBe('parentId=fam&pageSize=200&search=GALE-BLK-L')
+    expect(productsQuery(typed, 'fam')).toBe('parentId=fam&pageSize=200')
+    const found = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `f${i}`, bySize: true }) as ApiProduct)
+    expect(familiesBySize([...found(2), { id: 'own' } as ApiProduct])).toEqual(['f0', 'f1'])
+    expect(familiesBySize(found(6))).toEqual([])
     expect(productsQuery(DEFAULT_OVERVIEW_PARAMS, undefined, '')).toContain('ids=')
   })
 
@@ -112,8 +120,9 @@ describe('queries follow the address', () => {
   it('Matrix/Cards page like the table and say which filters they cannot apply', () => {
     expect(byProductQuery({ ...DEFAULT_OVERVIEW_PARAMS, page: 3, pageSize: 100 })).toBe('page=3&pageSize=100')
     expect(byProductQuery({ ...DEFAULT_OVERVIEW_PARAMS, page: 3, pageSize: 100 }, 'p1')).toBe('page=3&pageSize=100&ids=p1')
-    expect(matrixIgnores({ ...DEFAULT_OVERVIEW_PARAMS, abc: ['A'], fulfilment: ['FBM'] })).toBe('ABC and Fulfilment filters apply in Table only for now.')
-    expect(matrixIgnores(DEFAULT_OVERVIEW_PARAMS)).toBeNull()
+    // 🔴 Matrix and Cards filter by ABC and fulfilment as the Table does ("apply in Table only for now" until 28 December 2026).
+    const asked = new URLSearchParams(byProductQuery({ ...DEFAULT_OVERVIEW_PARAMS, abc: ['A', 'B'], fulfilment: ['FBM'] }))
+    expect([asked.get('abcClass'), asked.get('fulfillmentMethod')]).toEqual(['A,B', 'FBM'])
   })
 })
 
@@ -124,7 +133,7 @@ describe('tiles', () => {
     low: 21, healthy: 142, totalSkus: 186, sharedSkus: 2, activeLocations: 6,
   }
   it('own tiles, then the three kept apart with a lock', () => {
-    expect(tilesOf({ ...kpis, skusWithoutCost: 50 }).own.find((x) => x.id === 'value')!.hint).toBe('own stock only · product cost price · 50 without a cost')
+    expect(tilesOf({ ...kpis, skusWithoutCost: 50 }).own.find((x) => x.id === 'value')!.hint).toBe('own stock · 50 without a cost')
     const t = tilesOf(kpis, ['IT-MAIN', 'IT-RICCIONE'])
     expect(t.own.map((x) => [x.label, x.value])).toEqual([
       ['On hand', '1,284'], ['Reserved', '96'], ['Available', '1,188'], ['In transit', '24'], ['Value at cost', '€61,420'],
@@ -139,7 +148,7 @@ describe('tiles', () => {
 })
 
 describe('needs a look', () => {
-  const hrefs = { recallsOpen: '/r', pushFailures: '/p', unitsOnParents: '/u', stockoutRisk: '/s', allocationGaps: '/a', fbaChanges24h: '/f', countsOpen: '/c' }
+  const hrefs = { recallsOpen: '/r', pushFailures: '/p', unitsOnParents: '/u', unitsOnDeleted: '/d', stockoutRisk: '/s', allocationGaps: '/a', fbaChanges24h: '/f', countsOpen: '/c' }
   it('only what has something, worst first', () => {
     expect(lookChips({ recallsOpen: 1, pushFailures: 0, stockoutRisk: 5, countsOpen: null }, hrefs).map((c) => [c.label, c.count, c.tone]))
       .toEqual([['Recalled lot', 1, 'danger'], ['Stockout risk', 5, 'warning']])
@@ -148,6 +157,14 @@ describe('needs a look', () => {
     expect(lookChips({ unitsOnParents: 0 }, hrefs)).toEqual([])
     expect(lookChips({ unitsOnParents: 10 }, hrefs)).toEqual([{ id: 'unitsOnParents', label: 'Units on a parent', count: 10, tone: 'warning', href: '/u' }])
     expect(lookHrefs().unitsOnParents).toBe('/fulfillment/stock?look=parent-units')
+  })
+  it('🔴 units on a deleted product have a chip and a list of their own: the list under a number holds what it counts', () => {
+    expect(lookChips({ unitsOnParents: 7, unitsOnDeleted: 3 }, hrefs).map((c) => [c.label, c.count, c.href])).toEqual([['Units on a parent', 7, '/u'], ['Units on a deleted product', 3, '/d']])
+    expect(lookHrefs().unitsOnDeleted).toBe('/fulfillment/stock?look=deleted-units')
+    expect([UNITS_ON.parent.read, UNITS_ON.deleted.read].map((url) => new URLSearchParams(url.split('?')[1]).toString())).toEqual(['parents=1&locationType=WAREHOUSE&pageSize=200', 'deleted=1&locationType=WAREHOUSE&pageSize=200'])
+    // They are here and no channel sells them: then "what the channels may sell" would be untrue.
+    const hint = (k: object) => tilesOf({ totalStockUnits: 15, totalReserved: 0, totalAvailable: 15, ...k } as StockKpis).own.find((t) => t.id === 'available')!.hint
+    expect([hint({}), hint({ unitsOnParents: 7 }), hint({ unitsOnDeleted: 3 })]).toEqual(['what the channels may sell', 'on hand less reserved', 'on hand less reserved'])
   })
 })
 

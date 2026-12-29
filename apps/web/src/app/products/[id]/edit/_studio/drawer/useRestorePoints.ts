@@ -32,7 +32,9 @@ export interface RestorePoint {
   /** ISO instant — what `POST /products/:id/restore` takes as `at`. */
   at: string
   action: string
+  /** The person's id; `actorName` is what the pane shows. */
   actor: string | null
+  actorName?: string | null
   /** Every field recorded as changed at this instant. */
   fields: string[]
   /** The subset `POST /restore` will actually write. */
@@ -127,7 +129,7 @@ export function useRestorePoints(productId: string | null, enabled: boolean): Re
  * Derived from what the SERVER said (`restorable`, `restorableFields`), never re-decided here: the
  * endpoint owns the allow-list and this pane must not develop a second opinion about it.
  */
-export function notRestorablePointReason(point: RestorePoint): string | null {
+export function notRestorablePointReason(point: RestorePoint, labelOf: (field: string) => string = String): string | null {
   /**
    * A formula point is restorable through PES.6's path, and this pane now routes to it (#488), so
    * there is no refusal here any more. The guard that used to sit above this line existed because
@@ -138,13 +140,13 @@ export function notRestorablePointReason(point: RestorePoint): string | null {
    * and a missing id must not become a master-path write by falling through.
    */
   if (point.restoreVia === 'formula' && !point.formula) {
-    return 'This formula pin is missing the record it would be restored from, so it cannot be re-applied.'
+    return 'The formula of this change was not kept, so it cannot be put back.'
   }
   if (point.restorable) return null
   if (point.fields.length === 0) {
-    return 'This moment records an event rather than field values, so there is nothing to write back.'
+    return 'No field value was kept with this change.'
   }
-  const shown = point.fields.slice(0, 3).join(', ')
+  const shown = point.fields.slice(0, 3).map(labelOf).join(', ')
   const more = point.fields.length > 3 ? ` and ${point.fields.length - 3} more` : ''
-  return `Changed ${shown}${more} — restore covers the Shared product’s own scalar fields, so none of these can be written back.`
+  return `${shown}${more}: this field cannot be put back from here. Type the old value in the sheet; the field history shows it.`
 }

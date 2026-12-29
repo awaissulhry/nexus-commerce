@@ -160,7 +160,9 @@ describe('MCP.6 — the manifest names exactly these routes', () => {
 
   it('opens no neighbour: the paths beside ours keep their own rule, or none', () => {
     expect(permissionForRoute('GET', '/api/settings/connected-apps-extra')).toBe(F.settingsView)
-    expect(permissionForRoute('GET', '/api/settings/sessions')).toBe(F.settingsSecurityManage)
+    // Your own sign-ins are yours to see and end since 24 December 2026; ending everybody's keeps its own right.
+    expect(permissionForRoute('GET', '/api/settings/sessions')).toBe(PG.dashboard)
+    expect(permissionForRoute('GET', '/api/settings/sessions-extra')).toBe(F.settingsView)
     expect(personalSettingsRoute('/api/settings/connected-apps-extra')).toBe(false)
     expect(permissionForRoute('GET', '/api/connected-apps-unmapped')).toBeNull()
   })

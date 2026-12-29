@@ -29,6 +29,7 @@ export interface Destination { connectionId: string | null; reason: DestinationR
 
 interface ListingReader {
   channelListing: { findMany: (args: unknown) => Promise<Array<Record<string, unknown>>> }
+  channelConnection?: { findMany?: unknown }
 }
 
 const marketKey = (market: unknown) => {
@@ -82,12 +83,14 @@ export async function resolveDestinations(db: ListingReader, rows: DestinationRo
     }
   }
 
-  // 4. the channel's only account
+  // 4. the channel's only account. Read over the caller's client too: inside a transaction a second connection would be taken
+  // while the first is held, so a full pool (or a pool of one) waited for itself.
+  const accounts = typeof db.channelConnection?.findMany === 'function' ? (db as unknown as Parameters<typeof listActiveConnections>[1]) : undefined
   const rest = rows.map((row, i) => ({ row, i })).filter(({ i }) => !out[i])
   const onlyAccount = new Map<string, Destination>()
   for (const channel of [...new Set(rest.map(({ row }) => row.targetChannel).filter((c): c is string => !!c))]) {
     try {
-      const chosen = chooseConnection(await listActiveConnections(channel), { channel })
+      const chosen = chooseConnection(await (accounts ? listActiveConnections(channel, accounts) : listActiveConnections(channel)), { channel })
       onlyAccount.set(channel, { connectionId: chosen.id, reason: 'ONLY_ACCOUNT' })
     } catch (err) {
       if (err instanceof AmbiguousConnectionError) onlyAccount.set(channel, { connectionId: null, reason: 'AMBIGUOUS' })

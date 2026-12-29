@@ -21,11 +21,12 @@ import cron from '../lib/cron/clustered.js'
 import { amazonInventoryService } from '../services/amazon-inventory.service.js'
 import { fbaReadSummary } from '../services/fba-read-summary.js'
 import { logger } from '../utils/logger.js'
-import { recordCronRun } from '../utils/cron-observability.js'
+import { recordCronRun, type CronRunOptions } from '../utils/cron-observability.js'
 
 let scheduledTask: ReturnType<typeof cron.schedule> | null = null
 
-async function runInventorySweep(): Promise<void> {
+/** One read. `options`: a person asked for it ("Ask Amazon now"), with the row that press made (services/fba-read-now.service.ts). */
+async function runInventorySweep(options: CronRunOptions = {}): Promise<void> {
   if (!(await amazonInventoryService.isConfigured())) {
     logger.warn('amazon-inventory cron: Amazon SP-API not configured — skipping')
     return
@@ -50,7 +51,7 @@ async function runInventorySweep(): Promise<void> {
         })
       }
       return fbaReadSummary(summary)
-    })
+    }, options)
   } catch (err) {
     logger.error('amazon-inventory cron: top-level failure', {
       error: err instanceof Error ? err.message : String(err),

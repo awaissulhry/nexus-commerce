@@ -18,12 +18,6 @@ import type { ReviewChange } from '@/design-system/patterns'
 import { MODE_WORD, holdWord, isBrain, modeRank, type BidMode, type BidRuleMode, type BidRuleRow } from '../../bid/rules/bidRulesModel'
 import { canAddKeywords } from './harvestRulesModel'
 
-/** Whether a stored rule is a builder harvest rule (its belt lives in `actions[0].control`). */
-export function isHarvestBuilderRule(actions: unknown): boolean {
-  const a0 = Array.isArray(actions) ? (actions[0] as { type?: unknown } | undefined) : undefined
-  return a0?.type === 'keyword-harvesting'
-}
-
 export type Belt = 'manual' | 'automate'
 /**
  * What a rule was before a mode change or an archive (POST /rules/mode and archive `before`, HCORE RS4 + delta review D1):
@@ -38,19 +32,6 @@ const isModeWord = (m: unknown): m is BidMode => m === 'OFF' || m === 'WATCH' ||
 export function undoModeBody(id: string, before: ModeBefore | null | undefined): { ids: string[]; mode: BidMode; belt: Belt | null; marked?: boolean } | null {
   if (!before || !isModeWord(before.mode)) return null
   return { ids: [id], mode: before.mode, belt: before.belt ?? null, ...(typeof before.marked === 'boolean' ? { marked: before.marked } : {}) }
-}
-
-/** The level an Undo restores: the server's `before` when it is a mode, else the row's set mode. */
-export const levelBefore = (before: ModeBefore | null | undefined, set: BidMode): BidMode => (isModeWord(before?.mode) ? before!.mode as BidMode : set)
-
-/** The Done line of an archive's Undo whose mode was not put back (it is unarchived, at Off): what really happened. */
-export const UNARCHIVED_AT_OFF = 'Unarchived · Off — set its mode again'
-
-/** An archive's Undo, as its Done line says it: not unarchived; unarchived but its mode refused (at Off); or undone. Pure. */
-export function archiveUndoResult(unarchive: { ok: boolean; words?: string }, mode: { ok: boolean } | null, shown: BidMode): { ok: boolean; words: string; verb?: string } {
-  if (!unarchive.ok) return { ok: false, words: unarchive.words ?? 'Not unarchived', verb: 'undone' }
-  if (mode && !mode.ok) return { ok: false, words: UNARCHIVED_AT_OFF, verb: 'undone' }
-  return { ok: true, words: `Undone: ${MODE_WORD[shown]}` }
 }
 
 // ── one mode word (re-audit N-S2) ───────────────────────────────────────────────────────────────────────────────────
@@ -87,8 +68,6 @@ export function pickHarvestMode(draft: Readonly<Record<string, BidMode>>, row: B
   else out[row.id] = next
   return out
 }
-export const pickHarvestModeFor = (draft: Readonly<Record<string, BidMode>>, rows: readonly BidRuleRow[], next: BidMode): Record<string, BidMode> =>
-  rows.reduce<Record<string, BidMode>>((d, r) => pickHarvestMode(d, r, next), { ...draft })
 
 /** Keep only picks that still change what the rule does (after a re-read or a save). */
 export function retidyHarvestModes(draft: Readonly<Record<string, BidMode>>, rows: ReadonlyMap<string, BidRuleRow>): Record<string, BidMode> {
@@ -116,5 +95,3 @@ export function harvestModeReviewChanges(draft: Readonly<Record<string, BidMode>
   })
 }
 
-/** The rules a bulk "Mode…" may reach: not the brain (set per product), not archived. */
-export const modeable = (rows: readonly BidRuleRow[]): BidRuleRow[] => rows.filter((r) => r.kind !== 'brain' && r.id !== 'brain' && !r.archived)

@@ -23,8 +23,8 @@ describe('outbound routes — the table', () => {
     expect(new Set(OUTBOUND_ROUTES.map(r => r.path)).size).toBe(OUTBOUND_ROUTES.length)
   })
 
-  it('a live page shows no "Later" unless its board holds it (Removals); the counts sit on their rows', () => {
-    expect(OUTBOUND_ROUTES.filter(r => r.badge === 'later').map(r => r.id)).toEqual(['removals'])
+  it('no page says "Later"; the counts sit on their rows', () => {
+    expect(OUTBOUND_ROUTES.filter(r => r.badge === 'later').map(r => r.id)).toEqual([])
     expect(OUTBOUND_ROUTES.filter(r => r.count).map(r => [r.id, r.count, r.countTone])).toEqual([
       ['shipQueue', 'shipQueue', 'blue'], ['shipments', 'labelToBuy', 'yellow'], ['tracking', 'trackingFailed', 'red'],
     ])
@@ -93,7 +93,7 @@ describe('outbound routes — crumbs as the boards draw them', () => {
   })
   it('the pack station sits under Pack, and may name itself', () => {
     expect(outboundCrumbTrail(`${O}/pack/s1`).map(c => [c.label, c.href, c.current])).toEqual([
-      ['Fulfillment', '/fulfillment', false], ['Outbound', O, false], ['Pack', `${O}/pack`, false], ['Parcel', `${O}/pack/s1`, true],
+      ['Fulfillment', O, false], ['Outbound', O, false], ['Pack', `${O}/pack`, false], ['Parcel', `${O}/pack/s1`, true],
     ])
     expect(trail(`${O}/pack/s1`, '402-6630112-7781045')).toEqual(['Fulfillment', 'Outbound', 'Pack', '402-6630112-7781045*'])
   })

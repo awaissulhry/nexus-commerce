@@ -1,8 +1,8 @@
 /**
- * P1.4b — the three Shopify order-action callers use the ORDER's own account through
+ * P1.4b — the Shopify order-action callers use the ORDER's own account through
  * services/shopify/order-actions.service.ts, each behind its own switch; the env credentials of the old
- * `ShopifyEnhancedService` paths are set and must not be used. Refund (publishRefundToChannel), cancel
- * (cancelOnShopify) and tracking (the push-back sweep).
+ * `ShopifyEnhancedService` paths are set and must not be used. Refund (publishRefundToChannel) and
+ * tracking (the push-back sweep); the cancel: order-cancellation/amazon-cancel.vitest.test.ts.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -15,7 +15,6 @@ const h = vi.hoisted(() => ({
 vi.mock('./order-actions.service.js', () => ({
   shopifyOrderAccount: vi.fn(async (scope: any) => { h.accountScopes.push(scope); return 'shop-B' }),
   refundShopifyOrder: vi.fn(async (input: any) => { h.calls.push({ fn: 'refund', input }); if (h.fail) throw new Error(h.fail); return { refundId: 'gid://shopify/Refund/9' } }),
-  cancelShopifyOrder: vi.fn(async (input: any) => { h.calls.push({ fn: 'cancel', input }); if (h.fail) throw new Error(h.fail); return { jobId: 'gid://shopify/Job/1' } }),
   fulfilShopifyOrder: vi.fn(async (input: any) => { h.calls.push({ fn: 'fulfil', input }); if (h.fail) throw new Error(h.fail); return { fulfillmentId: 'gid://shopify/Fulfillment/5', alreadyThere: false } }),
 }))
 vi.mock('../../db.js', () => {
@@ -40,7 +39,6 @@ vi.mock('../../db.js', () => {
 vi.mock('../outbound-events.service.js', () => ({ publishOutboundEvent: vi.fn() }))
 
 import { publishRefundToChannel } from '../refunds/refund-publisher.service.js'
-import { cancelOnShopify } from '../order-cancellation/channel-cancel.js'
 import { runTrackingPushbackSweep } from '../../jobs/tracking-pushback.job.js'
 
 beforeEach(() => {
@@ -67,26 +65,6 @@ describe('P1.4b — refund', () => {
     vi.stubEnv('NEXUS_ENABLE_SHOPIFY_REFUND', 'true')
     h.fail = 'Shopify order has no refundable capture or sale transaction.'
     expect(await publishRefundToChannel({ returnId: 'ret-1' } as any)).toEqual({ outcome: 'FAILED', error: h.fail })
-  })
-})
-
-describe('P1.4b — cancel', () => {
-  it('switch on: the order named by the route decides the account; reason mapped', async () => {
-    vi.stubEnv('NEXUS_ENABLE_SHOPIFY_ORDER_CANCEL', 'true')
-    const r = await cancelOnShopify('1001', 'Out of stock', 'order-1')
-    expect(r).toMatchObject({ ok: true, ackRef: 'gid://shopify/Job/1', dryRun: false })
-    expect(h.accountScopes).toEqual([{ orderId: 'order-1' }])
-    expect(h.calls).toEqual([{ fn: 'cancel', input: { accountId: 'shop-B', channelOrderId: '1001', reason: 'INVENTORY', staffNote: 'Out of stock' } }])
-    expect(fetch).not.toHaveBeenCalled()
-  })
-  it('no order id: the Shopify order id finds the order', async () => {
-    vi.stubEnv('NEXUS_ENABLE_SHOPIFY_ORDER_CANCEL', 'true')
-    await cancelOnShopify('1001', undefined)
-    expect(h.accountScopes).toEqual([{ channelOrderId: '1001' }])
-  })
-  it('switch off: dry run, nothing sent', async () => {
-    expect(await cancelOnShopify('1001', 'x', 'order-1')).toMatchObject({ ok: true, dryRun: true })
-    expect(h.calls).toHaveLength(0)
   })
 })
 

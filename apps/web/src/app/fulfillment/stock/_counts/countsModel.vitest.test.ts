@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { countCarriesLive,
   applyPreview, autoMix, bookedByCount, bookedByLine, booksNote, countName, countRow, countTiles, dueRows, familyOf, filterCounts,
-  filterLines, findLine, lineRow, newCountRefusal, parseCounted, parseCountsParams, refusalWords, serializeCountsParams, sizeLabel,
-  tabCounts, type ApiCountSummary, type ApiLine, type CountMovement, type LiveLevel, countLines, lineCountWords,
+  filterLines, findLine, lineRow, movementNote, newCountRefusal, parseCounted, parseCountsParams, refusalWords, serializeCountsParams, sinceCountWords, sizeLabel,
+  tabCounts, leftOutWords, unsavedWords, type ApiCountSummary, type ApiLine, type CountMovement, type LiveLevel, countLines, lineCountWords,
 } from './countsModel'
 
 const NOW = new Date('2026-12-14T10:42:00').getTime()
@@ -79,6 +79,32 @@ describe('count session (S07a, S07P)', () => {
     const unread = lineRow(line({}), 'IN_PROGRESS', null, null)
     expect([unread.now, unread.books]).toEqual([null, null])
     expect(applyPreview([a, b, unread])).toMatchObject({ net: -1, differ: 1, match: 1, notReady: 1 })
+  })
+
+  it('never offers to book an older number than the one typed last: failed, waiting or on its way, the line is left out and it says so', () => {
+    const none = { draft: null, saving: false, failed: null }
+    expect(unsavedWords(none)).toBeNull()
+    expect(unsavedWords({ ...none, failed: 'no answer', draft: '8' })).toMatch(/not saved\. Save it again/)
+    expect(unsavedWords({ ...none, saving: true })).toMatch(/not saved yet/)
+    expect(unsavedWords({ ...none, draft: '8' })).toMatch(/not saved yet/) // no signal: it waits on the page
+    const row = lineRow(line({ countedQuantity: 10, onHandNow: 9 }), 'IN_PROGRESS', null, null)
+    expect(applyPreview([{ ...row, unsaved: null }])).toMatchObject({ net: 1, unsaved: 0 })
+    expect(applyPreview([{ ...row, unsaved: 'Its new number is not saved yet.' }])).toMatchObject({ lines: [], net: 0, notReady: 0, unsaved: 1 })
+    expect([leftOutWords(0), leftOutWords(1), leftOutWords(3)]).toEqual(['', '1 line is left out: its new number is not saved.', '3 lines are left out: their new numbers are not saved.'])
+  })
+
+  it('keeps what came or left since the line was counted: counted 10, 3 leave, the shelf becomes 7 and nothing is booked', () => {
+    const sold = lineRow(line({ countedQuantity: 10, onHandNow: 7, movedSinceCounted: -3 }), 'IN_PROGRESS', null, null)
+    expect([sold.now, sold.after, sold.books, booksNote(sold, '2026-12-14T08:40:00')]).toEqual([7, 7, 0, '3 left since you counted'])
+    const came = lineRow(line({ id: 'i2', countedQuantity: 8, onHandNow: 14, movedSinceCounted: 5 }), 'IN_PROGRESS', null, null)
+    expect([came.after, came.books, sinceCountWords(came.movedSince)]).toEqual([13, -1, '5 came since you counted'])
+    const preview = applyPreview([sold, came])
+    expect(preview).toMatchObject({ net: -1, differ: 1, match: 1 })
+    expect(movementNote(preview.lines[1], 9)).toBe('counted=8 moved since=+5 on hand=14 (snapshot=9)')
+    // More left than was counted: the server stops at 0, so does the page. An applied line says nothing about later.
+    expect(lineRow(line({ countedQuantity: 2, onHandNow: 5, movedSinceCounted: -5 }), 'IN_PROGRESS', null, null)).toMatchObject({ after: 0, books: -5 })
+    expect(lineRow(line({ status: 'RECONCILED', countedQuantity: 8, onHandNow: 5, movedSinceCounted: -3 }), 'IN_PROGRESS', null, null).movedSince).toBe(0)
+    expect(sinceCountWords(0)).toBeNull()
   })
 
   it('takes counts only while the count runs, and applies only counted lines', () => {

@@ -69,7 +69,9 @@ describe('P3b S0 — today, pinned', () => {
   it('B3 (flipped by S4): an Amazon-only bag key stays off Shared; a real old key is still shown', async () => {
     const columns = await sharedColumns('F2')
     expect(columns.some(c => c.key === AMAZON_ONLY_KEY)).toBe(false)
-    expect(columns.find(c => c.key === OLD_KEY)).toMatchObject({ group: 'Additional saved attributes' })
+    // Its group is the sheets' one for product facts since 2026-10-01 (`@nexus/shared/sheet-groups` folds the saved keys into
+    // Product Details); the help still says where the value was saved.
+    expect(columns.find(c => c.key === OLD_KEY)).toMatchObject({ group: 'Product Details', helpText: expect.stringContaining('Saved outside the selected family') })
     // The value itself is untouched: the Amazon scope reads the same key.
     const bag = await inFixture('F2', () => prisma.product.findUniqueOrThrow({ where: { id: fixtures.F2.productId }, select: { categoryAttributes: true } }))
     expect((bag.categoryAttributes as Record<string, unknown>)[AMAZON_ONLY_KEY]).toBe('Uomo')

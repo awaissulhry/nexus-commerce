@@ -3,9 +3,12 @@ import { focusCell, readSheet } from './grid'
 import { clickAway, editorSeed, editorScope, openEditorFixture, reloadEditorFixture, restoreEditorValue, rowIn, storedEditorProducts, storedReceipt, truthfulCleanup } from './extendedFixture'
 import { assertSaved, Wire, type Save } from './wire'
 import type { ProductMediaWorkspace } from '@nexus/shared/product-media'
-import type { Request } from '@playwright/test'
+import type { Page, Request } from '@playwright/test'
 import { browserMutation } from './browserRequest'
 import { NetworkMetrics } from './metrics'
+
+/** These tests load the page again. A browser never says how the calls of the page before it ended, so they do not count. */
+const metricsAcrossReloads = (page: Page) => new NetworkMetrics(page, [], true)
 
 const test = base.extend<{ browserErrors: string[] }>({
   browserErrors: [async ({ page }, use, info) => {
@@ -47,7 +50,7 @@ for (const mode of modes) test.describe(`@sheet supplemental editors · ${mode.n
     // An axis value is also kept in the variant's one variation store (R-23; seed-sheet-editor-fixture.mts).
     const isAxis = allBefore.find(row => row.id === seed.family)!.variationAxes.includes(key)
     const wire = new Wire(page)
-    const quiet = new NetworkMetrics(page)
+    const quiet = metricsAcrossReloads(page)
     let lastExpected: unknown = original
     let bodyFailed = true
     try {
@@ -113,8 +116,13 @@ for (const mode of modes) test.describe(`@sheet supplemental editors · ${mode.n
         expect(saved.body.units[0].expectedVersion).toBe(expectedVersion)
         expect(saved.body.units[0].changes).toHaveLength(1)
         const wireCell = current.values[key]
+        // The field stamp (@nexus/shared/sheet-stamp): the write names the column and what this cell held when it was read — the
+        // value and where it came from — so a save onto a cell another person changed is refused. Both are the API's own read here.
+        const from = wireCell as { tier?: string; inherited?: boolean; pinned?: boolean; follows?: boolean; layer?: string }
         expect(saved.body.units[0].changes[0]).toEqual(JSON.parse(JSON.stringify({ id: product, field: column!.writeField, value: expected,
-          contentAddress: wireCell.contentAddress, contentVersion: 'contentVersion' in wireCell ? wireCell.contentVersion : undefined })))
+          contentAddress: wireCell.contentAddress, contentVersion: 'contentVersion' in wireCell ? wireCell.contentVersion : undefined,
+          column: key, expected: { value: previous, from: { tier: from.tier ?? null, inherited: from.inherited === true, pinned: from.pinned === true,
+            follows: from.follows ?? null, layer: from.layer ?? null } } })))
         expect(saved.request.headers()['x-nexus-workspace-id']).toBe(seed.workspace)
         expect(saved.body.units[0].marketplaceContexts).toEqual([{ marketplace: 'IT', locale: 'it' }])
         expect((saved.answer as Save['answer'] & { operationId?: string }).operationId).toBe(saved.body.operationId)
@@ -188,7 +196,7 @@ for (const mode of modes) test.describe(`@sheet supplemental editors · ${mode.n
       return await response.json() as { product: { version: number }; axes: string[]; childIds: string[] }
     }
     const before = await readAxes(), storedBefore = await storedEditorProducts(seed)
-    const quiet = new NetworkMetrics(page)
+    const quiet = metricsAcrossReloads(page)
     const writes: Request[] = []
     page.on('request', request => { if (request.method() === 'PATCH' && new URL(request.url()).pathname.endsWith('/studio/variation-axes')) writes.push(request) })
     expect(before.axes).toHaveLength(2)
@@ -253,7 +261,7 @@ for (const mode of modes) test.describe(`@sheet supplemental editors · ${mode.n
       return await response.json() as ProductMediaWorkspace
     }
     const before = await readMedia(), allBefore = await storedEditorProducts(seed), sqlBefore = allBefore.find(row => row.id === product)!
-    const quiet = new NetworkMetrics(page)
+    const quiet = metricsAcrossReloads(page)
     expect(before.collection.items).toHaveLength(2)
     const expected = { version: 1, items: [...before.collection.items].reverse() }
     const writes: string[] = []

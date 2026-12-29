@@ -19,7 +19,10 @@
  * remembering to keep two paths in step.
  */
 import prisma from '../../db.js'
+import { reportMoney, TWO_CURRENCIES } from './ads-report-currency.js'
+import { maySee, type Sees } from './ads-report-rights.js'
 import {
+  CONSOLE_DAYS,
   REPORT_SPECS,
   specColumns,
   type ColumnMeta,
@@ -53,11 +56,15 @@ export interface ReportResult {
   totals: Record<string, unknown> | null
   /** Set when the spec refuses a totals row, so the grid can say why instead of showing a blank. */
   noTotalsReason?: string
+  /** The markets pay in more than one currency: one total for each, and every line names its own (`currency`). */
+  totalsPer?: Array<Record<string, unknown>>
   /** Distinct groups matching the filter — the pagination denominator. */
   total: number
   page: number
   pageSize: number
+  /** Of the money in it. With more than one (`currencies`) each line has its own, and this is the one of most lines. */
   currency: string
+  currencies: string[]
   /** Everything the query actually applied, echoed back for the export manifest. */
   applied: {
     from: string | null
@@ -96,7 +103,19 @@ export function getSpec(reportId: string): ReportSpec {
   return spec
 }
 
-export async function runReport(q: ReportQuery): Promise<ReportResult> {
+/** The numbers that the answer to this question has: the ones that were asked for, else the usual ones of the report. One place for the answer and for the look at it. */
+function askedFor<M extends { id: string }>(q: Pick<ReportQuery, 'columns'>, spec: ReportSpec, metrics: readonly M[]): M[] {
+  const known = new Map(metrics.map((m) => [m.id, m])), asked = (q.columns ?? []).filter((id) => known.has(id) || spec.dimensions.some((d) => d.id === id)), wanted = [...new Set(asked.length ? asked : spec.defaultColumns)].flatMap((id) => known.get(id) ?? [])
+  return wanted.length ? wanted : metrics.slice(0, 5)
+}
+/** The numbers of the answer that this person may not see, by their names. Reads no number. */
+export async function hiddenNumbers(q: ReportQuery, sees: Sees): Promise<string[]> {
+  const spec = getSpec(q.reportId), { resolveCustomMetrics } = await import('./ads-custom-metrics.service.js')
+  return askedFor(q, spec, [...spec.metrics, ...(await resolveCustomMetrics(spec.id))]).filter((m) => !maySee(m, sees)).map((m) => m.label)
+}
+
+/** `sees`: what the one who asks may see. A number they may not see is never read: its column stands there, `hidden` and empty. */
+export async function runReport(q: ReportQuery, sees: Sees): Promise<ReportResult> {
   const started = Date.now()
   const spec = getSpec(q.reportId)
 
@@ -110,10 +129,10 @@ export async function runReport(q: ReportQuery): Promise<ReportResult> {
     ...spec.metrics,
     ...custom.map((c) => ({
       id: c.id, label: c.label, kind: 'metric' as const,
-      format: c.format, align: 'right' as const, sql: c.sql,
+      format: c.format, align: 'right' as const, sql: c.sql, uses: c.uses,
       help: 'Custom metric.',
     })),
-  ]
+  ].map((m) => (maySee(m, sees) ? { ...m, hidden: false } : { ...m, sql: 'NULL::numeric', hidden: true }))
   const metricById = new Map(allMetrics.map((m) => [m.id, m]))
 
   // ── grouping ────────────────────────────────────────────────────────────
@@ -125,8 +144,6 @@ export async function runReport(q: ReportQuery): Promise<ReportResult> {
   // A grouped query can only return grouped dimensions, so silently drop any
   // selected dimension that is not in the grouping rather than emitting SQL that
   // Postgres would reject with an opaque "must appear in GROUP BY".
-  const requested = (q.columns ?? []).filter((id) => dimById.has(id) || metricById.has(id))
-  const wanted = requested.length ? requested : spec.defaultColumns
   const outCols: ColumnMeta[] = []
   const selects: string[] = []
   const seen = new Set<string>()
@@ -136,19 +153,10 @@ export async function runReport(q: ReportQuery): Promise<ReportResult> {
     selects.push(`${d.sql} AS ${alias(id)}`)
     outCols.push({ id: d.id, label: d.label, kind: 'dimension', format: d.format, align: d.align, help: d.help })
   }
-  for (const id of wanted) {
-    if (seen.has(id)) continue
-    const m = metricById.get(id)
-    if (!m) continue // a dimension outside the grouping
-    seen.add(id)
-    selects.push(`${m.sql} AS ${alias(id)}`)
-    outCols.push({ id: m.id, label: m.label, kind: 'metric', format: m.format, align: m.align, help: m.help })
-  }
-  if (!outCols.some((c) => c.kind === 'metric')) {
-    for (const m of allMetrics.slice(0, 5)) {
-      selects.push(`${m.sql} AS ${alias(m.id)}`)
-      outCols.push({ id: m.id, label: m.label, kind: 'metric', format: m.format, align: m.align, help: m.help })
-    }
+  for (const m of askedFor(q, spec, allMetrics)) {
+    seen.add(m.id)
+    selects.push(`${m.sql} AS ${alias(m.id)}`)
+    outCols.push({ id: m.id, label: m.label, kind: 'metric', format: m.format, align: m.align, help: m.help, ...(m.hidden ? { hidden: true } : {}) })
   }
 
   // ── filters ─────────────────────────────────────────────────────────────
@@ -161,10 +169,19 @@ export async function runReport(q: ReportQuery): Promise<ReportResult> {
     params.push(v)
     return `$${params.length}`
   }
-  const groupSql = groupBy.map((id) => dimById.get(id)!.sql).join(', ')
+  // Money of two currencies is never one sum: a line then belongs to one currency, and says which.
+  const money = await reportMoney(spec, { whereSql, params: [...params] }), mixed = money.sql !== null && outCols.some((c) => c.kind === 'metric' && c.format === 'money' && !c.hidden)
+  if (mixed) {
+    selects.splice(groupBy.length, 0, `${money.sql} AS "currency"`)
+    outCols.splice(groupBy.length, 0, { id: 'currency', label: 'Currency', kind: 'dimension', format: 'text', align: 'left', help: 'The currency of the money in this line' })
+    seen.add('currency')
+  }
+  const groupSql = [...groupBy.map((id) => dimById.get(id)!.sql), ...(mixed ? [money.sql!] : [])].join(', ')
 
   // ── sort ────────────────────────────────────────────────────────────────
-  const sortCol = q.sort?.col && seen.has(q.sort.col) ? q.sort.col : spec.defaultSort.col
+  // The order of a number tells its size too: one that is hidden sorts nothing.
+  const canSort = (id: string | undefined): id is string => !!id && seen.has(id) && !metricById.get(id)?.hidden, firstSeen = outCols.find((c) => c.kind === 'metric' && !c.hidden)?.id
+  const sortCol = canSort(q.sort?.col) ? q.sort!.col : !metricById.get(spec.defaultSort.col)?.hidden ? spec.defaultSort.col : firstSeen ?? groupBy[0]!
   const sortDir = q.sort?.dir === 'asc' ? 'ASC' : q.sort?.dir === 'desc' ? 'DESC' : spec.defaultSort.dir.toUpperCase()
   // NULLS LAST in both directions: an undefined ACOS is an absence of data, and
   // parking it at the top of a "worst first" sort would be actively misleading.
@@ -206,7 +223,7 @@ export async function runReport(q: ReportQuery): Promise<ReportResult> {
       .filter((c) => c.kind === 'metric')
       .map((c) => `${metricById.get(c.id)!.sql} AS ${alias(c.id)}`)
   const totalsSql = totalSelects.length
-    ? `SELECT ${totalSelects.join(', ')} FROM ${spec.from} ${whereSql}`
+    ? `SELECT ${mixed ? `${money.sql} AS "currency", ` : ''}${totalSelects.join(', ')} FROM ${spec.from} ${whereSql}${mixed ? ` GROUP BY ${money.sql}` : ''}`
     : null
 
   const [rows, countRows, totalsRows] = await Promise.all([
@@ -227,12 +244,14 @@ export async function runReport(q: ReportQuery): Promise<ReportResult> {
     title: spec.title,
     columns: outCols,
     rows: rows.map(normalizeRow),
-    totals: totalsRows[0] ? normalizeRow(totalsRows[0]) : null,
-    noTotalsReason: spec.noTotals ? spec.noTotalsReason : undefined,
+    totals: totalsRows[0] && !mixed ? normalizeRow(totalsRows[0]) : null,
+    noTotalsReason: spec.noTotals ? spec.noTotalsReason : mixed ? TWO_CURRENCIES(money.currencies) : undefined,
+    ...(mixed && totalsRows.length ? { totalsPer: money.currencies.flatMap((c) => { const t = totalsRows.find((r) => r.currency === c); return t ? [normalizeRow(t)] : [] }) } : {}),
     total: Number(countRows[0]?.n ?? 0),
     page,
     pageSize,
-    currency: spec.currency,
+    currency: money.currencies[0]!,
+    currencies: money.currencies,
     applied: {
       from: q.from ?? null,
       to: q.to ?? null,
@@ -249,13 +268,22 @@ export async function runReport(q: ReportQuery): Promise<ReportResult> {
           id: c.id, label: c.label, kind: 'metric' as const,
           format: c.format, align: 'right' as const, help: 'Custom metric.',
         })),
-      ],
+      ].map((c) => (metricById.get(c.id)?.hidden ? { ...c, hidden: true } : c)),
       dimensions: spec.dimensions.map((d) => ({ id: d.id, label: d.label })),
       marketplaces: optMarkets,
       adProducts: optAdProducts,
     },
     elapsedMs: Date.now() - started,
   }
+}
+
+export interface DaysOfFiles { lines: number; from: string; to: string }
+/** Files of the ads console: the days that are in the sums twice, the lines that can be there twice and nobody can know, and the lines that are not there because they have more days than were chosen. */
+export async function consoleDays(q: Pick<ReportQuery, 'reportId' | 'from' | 'to' | 'marketplaces'>): Promise<{ sharedDays: DaysOfFiles | null; unsure: DaysOfFiles | null; notWhole: DaysOfFiles | null } | null> {
+  if (q.reportId !== 'console-import' || !q.from || !q.to) return null
+  const markets = (q.marketplaces ?? []).filter(Boolean), ask = async (sql: string) => { const [x] = await prisma.$queryRawUnsafe<DaysOfFiles[]>(sql, q.from, q.to, markets.length ? markets : null); return x?.lines ? x : null }
+  const [sharedDays, unsure, notWhole] = await Promise.all([ask(CONSOLE_DAYS.shared), ask(CONSOLE_DAYS.unsure), ask(CONSOLE_DAYS.notWhole)])
+  return { sharedDays, unsure, notWhole }
 }
 
 /** Exported so the summary surface builds byte-identical filters. */
@@ -279,8 +307,10 @@ function buildFilters(spec: ReportSpec, q: ReportQuery): BuiltFilters {
     params.push(v)
     return `$${params.length}`
   }
-  if (q.from) where.push(`${spec.dateCol} >= ${p(q.from)}::date`)
-  if (q.to) where.push(`${spec.dateCol} <= ${p(q.to)}::date`)
+  const from = q.from ? `${p(q.from)}::date` : null, to = q.to ? `${p(q.to)}::date` : null
+  if (from) where.push(`${spec.dateCol} >= ${from}`)
+  if (to) where.push(`${spec.lastDayCol ?? spec.dateCol} <= ${to}`)
+  if (spec.whereIn) where.push(spec.whereIn(from, to))
   const markets = (q.marketplaces ?? []).filter(Boolean)
   if (markets.length && spec.marketCol) where.push(`${spec.marketCol} = ANY(${p(markets)}::text[])`)
   const adProducts = (q.adProducts ?? []).filter(Boolean)

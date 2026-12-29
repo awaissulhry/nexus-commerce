@@ -35,11 +35,15 @@ export function zonedMidnight(
   d: number,
   timeZone: string,
 ): Date {
-  // Probe noon UTC on that civil date — comfortably inside the day
-  // for any zone — then read what `timeZone` thinks the local time
-  // is. The difference between observed-local and probe-UTC is the
-  // zone offset in effect on that civil date.
-  const probe = new Date(Date.UTC(y, m, d, 12, 0, 0))
+  // The zone's offset is read at noon first (inside the day for any zone), then at the midnight it gives: on the two days
+  // of the year when the clock changes, midnight still has the offset of the day before.
+  const midnight = Date.UTC(y, m, d, 0, 0, 0)
+  const guess = midnight - offsetAt(new Date(Date.UTC(y, m, d, 12, 0, 0)), timeZone)
+  return new Date(midnight - offsetAt(new Date(guess), timeZone))
+}
+
+/** How far the zone's clock is ahead of UTC at a moment, in milliseconds. */
+function offsetAt(at: Date, timeZone: string): number {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone,
     hour12: false,
@@ -48,18 +52,17 @@ export function zonedMidnight(
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
-  }).formatToParts(probe)
+  }).formatToParts(at)
   const get = (t: string) =>
     Number(parts.find((p) => p.type === t)?.value ?? '0')
-  const observedLocal = Date.UTC(
+  const local = Date.UTC(
     get('year'),
     get('month') - 1,
     get('day'),
     get('hour') === 24 ? 0 : get('hour'),
     get('minute'),
   )
-  const offsetMs = observedLocal - probe.getTime()
-  return new Date(Date.UTC(y, m, d, 0, 0, 0) - offsetMs)
+  return local - Math.floor(at.getTime() / 60_000) * 60_000
 }
 
 // UTC instant for Jan 1 00:00 in the zone, for the calendar year

@@ -21,7 +21,7 @@ export function LowStockSend({ low, press, phone, heldReason }: LowStockSendProp
   return (
     <>
       <SendNeedButton productIds={low.productIds} shown={press.shown} label={press.label} heldReason={heldReason} phone={phone} onFailed={setFailed} />
-      {words && <span className={failed ? s.error : s.muted} role={failed ? 'alert' : undefined}>{words}</span>}
+      {words && <span className={`${s.said} ${failed ? s.error : s.muted}`} role={failed ? 'alert' : undefined}>{words}</span>}
     </>
   )
 }

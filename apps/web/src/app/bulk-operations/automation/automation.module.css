@@ -172,3 +172,9 @@
 
 /* AUTO-2: a trigger the API never fires, said under its name. */
 .warn { color: var(--nds-warning-text); font-size: var(--nds-font-size-xs-plus); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The runs of one listing rule: when, how it ended, what it did. */
+.runList { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; font-size: var(--nds-font-size-base); }
+.runList li { display: grid; grid-template-columns: 150px 130px minmax(0, 1fr); align-items: center; gap: var(--nds-space-12); padding: var(--nds-space-8) 0; border-block-end: 1px solid var(--nds-border-subtle); color: var(--nds-text); }
+.runList li > :nth-child(2) { justify-self: start; }
+@media (max-width: 760px) { .runList li { grid-template-columns: minmax(0, 1fr) auto; } .runList li > :last-child { grid-column: 1 / -1; } }

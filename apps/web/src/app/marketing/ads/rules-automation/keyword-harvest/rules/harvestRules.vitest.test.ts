@@ -1,13 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { BidRuleRow } from '../../bid/rules/bidRulesModel'
 import type { HistoryRow } from '../_shared/types'
-import {
-  autoCapWords, autoMeans, blocksWord, canAddKeywords, destinationWords, effectByRule, effectParts, effectScore,
-  effectText, harvestLast7Parts, harvestLast7Tab, harvestLast7Text, harvestRaiseAck, harvestStatusView, harvestSteps, harvestUndoView,
-  historyStateView, isHeld, isRulesShow, keywords7d, plainStale, rowMatchesSearch, rowMatchesShow, rulesViewTotals, verdictView,
-  visibleHarvestRows, RULES_SHOWS,
-} from './harvestRulesModel'
-import { UNARCHIVED_AT_OFF, archiveUndoResult, harvestModeReviewChanges, isHarvestBuilderRule, levelBefore, modeable, undoModeBody, modeBase, needsAutoAgain, pickHarvestMode, retidyHarvestModes, shownHarvestMode } from './harvestRuleChanges'
+import { canAddKeywords, destinationWords, harvestLast7Parts, harvestLast7Text, harvestStatusView, harvestUndoView, historyStateView, keywords7d } from './harvestRulesModel'
+import { harvestModeReviewChanges, undoModeBody, modeBase, needsAutoAgain, pickHarvestMode, retidyHarvestModes, shownHarvestMode } from './harvestRuleChanges'
 import { latestRead } from '../../../_shared/latestRead'
 
 const ref = (id: string, name = id) => ({ id, name, href: `/marketing/ads/campaigns/${id}` })
@@ -39,23 +34,12 @@ function hist(over: Partial<HistoryRow> = {}): HistoryRow {
 }
 
 describe('harvest rule words', () => {
-  it('Auto names the Owner’s D2 caps, with the server’s number once read', () => {
-    // One cap wording (re-audit N-S6): its number once read, never a placeholder that changes.
-    expect(autoCapWords(10)).toBe('On Auto: ≤ 10 keywords a day · own campaigns')
-    expect(autoCapWords(1)).toBe('On Auto: ≤ 1 keyword a day · own campaigns')
-    expect(autoCapWords(null)).toBeNull()
-    expect(autoMeans(10)).toBe('Harvests by itself, inside its caps.')
-    expect(harvestSteps(5).map((s) => s.label)).toEqual(['Off', 'Watch', 'Ask me', 'Auto'])
-    expect(harvestSteps(5)[3].note).toBe('Harvests by itself, inside its caps.')
-    expect(harvestSteps(5)[1].note).toBe('Shows what it would add.')
-  })
 
   it('a raise is Ask me or Auto upward; Watch adds nothing', () => {
     expect(canAddKeywords('OFF', 'WATCH')).toBe(false)
     expect(canAddKeywords('WATCH', 'ASK')).toBe(true)
     expect(canAddKeywords('ASK', 'AUTO')).toBe(true)
     expect(canAddKeywords('AUTO', 'ASK')).toBe(false)
-    expect(harvestRaiseAck(2)).toContain('these 2 rules can add keywords')
   })
 
   it('Last 7 d counts keywords, not bids; chips open History or the asks', () => {
@@ -65,133 +49,41 @@ describe('harvest rule words', () => {
     expect(harvestLast7Text(r)).toBe('3 keywords · 2 asked · 1 applied · 1 refused · 5 runs')
     expect(harvestLast7Text(row({ last7d: { ...row().last7d, runs: 2 } }))).toBe('2 runs, nothing harvested')
     expect(harvestLast7Text(row())).toBe('No runs')
-    expect(harvestLast7Tab(row({ waiting: 1 }))).toBe('waiting')
-    expect(harvestLast7Tab(r)).toBe('history')
-    expect(harvestLast7Tab(row())).toBe('overview')
     // The brain's landed writes count when its keyword list is empty.
     expect(keywords7d({ ...brain, last7d: { ...brain.last7d, written: 2 } })).toBe(2)
     expect(keywords7d(row({ last7d: { ...row().last7d, written: 4 } }))).toBe(0)
   })
 })
 
-describe('tiles and the rows they show (audit M1: one predicate)', () => {
-  const rows = [
-    brain,
-    row({ id: 'a', waiting: 2 }),
-    row({ id: 'b', mode: OFF }),
-    row({ id: 'c', changed7d: { ...row().changed7d, keywords: 4 }, mode: { set: 'AUTO', acts: 'WATCH', heldBy: { kind: 'server', label: 'Server: no changes', reason: 'x' }, also: [], autoLocked: null } }),
-    row({ id: 'd', archived: true, waiting: 5 }),
-  ]
-  it('counts the Bid way (audit M6): rules and "Rules on" leave the brain out; keywords and asks are sums', () => {
-    const t = rulesViewTotals(rows, 1)
-    expect(t).toMatchObject({ rules: 3, on: 2, keywords7d: 4, asks: 2, held: 1, archived: 1, otherMarkets: 1 })
-    expect(t.tiles.map((x) => [x.id, x.label, x.value])).toEqual([
-      ['on', 'Rules on', 2], ['harvested', 'Keywords · 7 d', 4], ['asks', 'Waiting for you', 2], ['held', 'Held back', 1],
-    ])
-    // The brain's own asks count with the rules' (one "Waiting for you").
-    expect(rulesViewTotals([{ ...brain, waiting: 3 }, row({ waiting: 1 })]).asks).toBe(4)
-  })
-  it('a tile that counts rules shows exactly that many rules (the brain row shows, uncounted)', () => {
-    const t = rulesViewTotals(rows)
-    for (const id of ['on', 'held'] as const) {
-      expect(visibleHarvestRows(rows, { show: id, search: '', archived: false }).filter((r) => r.kind !== 'brain')).toHaveLength(t.tiles.find((x) => x.id === id)!.value)
-    }
-    expect(visibleHarvestRows(rows, { show: 'harvested', search: '', archived: false }).map((r) => r.id)).toEqual(['c'])
-    expect(visibleHarvestRows(rows, { show: 'asks', search: '', archived: false }).map((r) => r.id)).toEqual(['a'])
-    expect(visibleHarvestRows(rows, { show: null, search: '', archived: true }).map((r) => r.id)).toEqual(['d'])
-  })
-  it('a tile with nothing to show does not filter', () => {
-    expect(rulesViewTotals([row()]).tiles.find((x) => x.id === 'asks')!.filters).toBe(false)
-  })
-  it('held back: a hold on the rule as a whole — the API’s own count (functional walk NICE); part of its campaigns is its shield', () => {
-    expect(isHeld(row({ mode: { set: 'ASK', acts: 'ASK', heldBy: null, also: [{ kind: 'allowlist', label: '3 campaigns locked' }], autoLocked: null } }))).toBe(false)
-    expect(isHeld(rows[3])).toBe(true)
-    expect(isHeld(row({ mode: { ...row().mode, heldBy: { kind: 'cap', label: 'Daily limit reached' } } }))).toBe(true)
-    expect(isHeld(row())).toBe(false)
-    expect(isHeld(row({ archived: true, mode: { ...row().mode, heldBy: { kind: 'x', label: 'y' } } }))).toBe(false)
-    expect(isHeld(brain)).toBe(false)
-    expect(rowMatchesShow(row(), null)).toBe(true)
-  })
-  it('search reads name, line, market and links, every word, without accents', () => {
-    expect(rowMatchesSearch(row(), 'jacket auto')).toBe(true)
-    expect(rowMatchesSearch(row({ name: 'Récolte' }), 'recolte')).toBe(true)
-    expect(rowMatchesSearch(row(), 'phrase')).toBe(false)
-  })
-  it('the show values are the page’s ?show=', () => {
-    expect(RULES_SHOWS).toEqual(['on', 'harvested', 'asks', 'held'])
-    expect(isRulesShow('asks')).toBe(true)
-    expect(isRulesShow('waiting')).toBe(false)
-  })
-})
-
 describe('history: what became of a harvest', () => {
-  it('status words come from the one delivery set, plus Part live and Undo waits', () => {
-    expect(harvestStatusView('DONE')).toEqual({ word: 'Live', tone: 'success' })
-    expect(harvestStatusView('WRITING').word).toBe('Sent')
-    expect(harvestStatusView('HALF_DONE').word).toBe('Part live')
-    expect(harvestStatusView('UNDO_PROPOSED').word).toBe('Undo waits')
-    expect(harvestStatusView('UNDONE').word).toBe('Undone')
-    expect(harvestStatusView('REFUSED').word).toBe('Failed')
-  })
-  it('verdict: Better / Worse, or Too early with when it is judged', () => {
-    const now = Date.parse('2026-10-10T00:00:00Z')
-    expect(verdictView({ verdict: 'better', judgeAfter: null, judgedAt: 'x', why: 'ACoS 30 → 20 %' }, now)).toEqual({ word: 'Better', tone: 'success', hint: 'ACoS 30 → 20 %' })
-    expect(verdictView({ verdict: null, judgeAfter: '2026-10-13T00:00:00Z', judgedAt: null, why: null }, now)?.word).toBe('Too early')
-    expect(verdictView({ verdict: null, judgeAfter: '2026-10-13T00:00:00Z', judgedAt: null, why: null }, now)?.hint).toMatch(/^Judged in /)
-    expect(verdictView({ verdict: null, judgeAfter: null, judgedAt: null, why: null }, now)).toBeNull()
+  it('what became of a harvest, in the words of the page', () => {
+    expect(harvestStatusView('DONE')).toEqual({ word: 'Done', tone: 'success' })
+    expect(harvestStatusView('WRITING').word).toBe('On its way')
+    expect(harvestStatusView('HALF_DONE').word).toBe('Part done')
+    expect(harvestStatusView('UNDO_PROPOSED').word).toBe('Take back waits')
+    expect(harvestStatusView('UNDONE').word).toBe('Taken back')
+    expect(harvestStatusView('REFUSED').word).toBe('Refused')
   })
   it('blocks counts the source and funnel negatives that STAND (landed, not lifted)', () => {
-    expect(blocksWord(hist({ sources: [{ adGroup: ref('g1'), result: 'landed', action: 'negate' }] }))).toBe('2 blocked')
-    expect(blocksWord(hist())).toBe('1 blocked')
-    expect(blocksWord(hist({ undo: { available: false, why: 'Nothing of it is left to put back: its keyword is not running and its blocks are lifted.' } }))).toBeNull()
-    expect(blocksWord(hist({ status: 'UNDONE' }))).toBeNull()
     // The server's count wins (only standing blocks).
-    expect(blocksWord({ ...hist(), blocks: 0 } as never)).toBeNull()
-    expect(blocksWord({ ...hist({ status: 'UNDONE' }), blocks: 3 } as never)).toBe('3 blocked')
-    expect(plainStale('The rule changed after it asked.')).toBe('The rule changed after it asked.')
-    expect(blocksWord(hist({ sources: [], funnel: [] }))).toBeNull()
     expect(destinationWords(null)).toBe('—')
   })
-  it('never Live for a keyword that no longer runs; undo words as on Terms (re-audit M3)', () => {
+  it('never Done for a keyword that no longer runs; undo words as on Terms (re-audit M3)', () => {
     const stopped = hist({ undo: { available: false, why: 'Nothing of it is left to put back: its keyword is not running and its blocks are lifted.' } })
-    expect(historyStateView(stopped)).toEqual({ word: 'Not running', tone: 'neutral' })
-    expect(harvestUndoView(stopped)).toEqual({ kind: 'cant', reason: 'Already undone' })
-    expect(historyStateView({ ...hist(), keyword: { state: 'PAUSED' } } as never).word).toBe('Not running')
-    expect(historyStateView({ ...hist(), keyword: { state: 'ENABLED' } } as never).word).toBe('Live')
-    expect(historyStateView(hist()).word).toBe('Live')
+    expect(historyStateView(stopped)).toEqual({ word: 'Does not run', tone: 'neutral' })
+    expect(harvestUndoView(stopped)).toEqual({ kind: 'cant', reason: 'It is taken back already' })
+    expect(historyStateView({ ...hist(), keyword: { state: 'PAUSED' } } as never).word).toBe('Does not run')
+    expect(historyStateView({ ...hist(), keyword: { state: 'ENABLED' } } as never).word).toBe('Done')
+    expect(historyStateView(hist()).word).toBe('Done')
   })
   it('Undo is offered, or says why not', () => {
     expect(harvestUndoView(hist())).toEqual({ kind: 'undo' })
     expect(harvestUndoView(hist({ undo: { available: false, why: 'Waiting for its first write.' } }))).toEqual({ kind: 'cant', reason: 'Waiting for its first write.' })
-    expect(harvestUndoView(hist({ status: 'UNDONE', undo: { available: false, why: null } }))).toEqual({ kind: 'cant', reason: 'Already undone' })
-  })
-  it('effect: rules by id, the brain as brain; people and Claude left out', () => {
-    const e = effectByRule([
-      hist({ judge: { verdict: 'better', judgeAfter: null, judgedAt: null, why: null } }),
-      hist({ harvestId: 'h2', judge: { verdict: 'worse', judgeAfter: null, judgedAt: null, why: null } }),
-      hist({ harvestId: 'h3' }),
-      hist({ harvestId: 'h4', status: 'UNDONE' }),
-      hist({ harvestId: 'h5', by: { kind: 'BRAIN', id: null, name: 'Brain' } }),
-      hist({ harvestId: 'h6', by: { kind: 'PERSON', id: 'u1', name: 'You' } }),
-    ])
-    expect(e.get('r1')).toEqual({ harvests: 4, better: 1, worse: 1, tooEarly: 1 })
-    expect(e.get('brain')).toEqual({ harvests: 1, better: 0, worse: 0, tooEarly: 1 })
-    expect(e.has('u1')).toBe(false)
-    expect(effectParts(e.get('r1')).map((p) => p.text)).toEqual(['1 better', '1 worse', '1 too early'])
-    expect(effectText(e.get('r1'), 30)).toBe('1 better · 1 worse · 1 too early · 30 d')
-    expect(effectText(undefined, 30)).toBe('No harvests in 30 d')
-    expect(effectScore(undefined)).toBeLessThan(effectScore(e.get('r1')))
+    expect(harvestUndoView(hist({ status: 'UNDONE', undo: { available: false, why: null } }))).toEqual({ kind: 'cant', reason: 'It is taken back already' })
   })
 })
 
 describe('mode changes: the builder belt', () => {
-  const builder = [{ type: 'keyword-harvesting', control: 'manual', mappings: [] }]
-  const engine = [{ type: 'harvest_and_negate', minOrders: 2 }]
-  it('knows a builder harvest rule', () => {
-    expect(isHarvestBuilderRule(builder)).toBe(true)
-    expect(isHarvestBuilderRule(engine)).toBe(false)
-    expect(isHarvestBuilderRule(null)).toBe(false)
-  })
   it('D1: an Undo sends what the rule was back UNCHANGED — mode, belt and harvest Auto mark', () => {
     // A rule saved at Auto before the release (no mark): back at Auto, still unmarked — it keeps asking.
     expect(undoModeBody('r1', { mode: 'AUTO', belt: 'automate', marked: false })).toEqual({ ids: ['r1'], mode: 'AUTO', belt: 'automate', marked: false })
@@ -200,14 +92,7 @@ describe('mode changes: the builder belt', () => {
     // Nothing known, nothing sent.
     expect(undoModeBody('r1', null)).toBeNull()
     expect(undoModeBody('r1', { mode: 'BRAIN', belt: null })).toBeNull()
-    expect(levelBefore({ mode: 'WATCH', belt: 'manual' }, 'ASK')).toBe('WATCH')
-    expect(levelBefore(undefined, 'ASK')).toBe('ASK')
-    expect(UNARCHIVED_AT_OFF).toBe('Unarchived · Off — set its mode again')
     // An archive's Undo whose mode the server refuses (back to Auto from Off): it says it is back at Off, never "Undone: Auto".
-    expect(archiveUndoResult({ ok: true }, { ok: false }, 'AUTO')).toEqual({ ok: false, words: 'Unarchived · Off — set its mode again', verb: 'undone' })
-    expect(archiveUndoResult({ ok: true }, { ok: true }, 'ASK')).toEqual({ ok: true, words: 'Undone: Ask me' })
-    expect(archiveUndoResult({ ok: true }, null, 'OFF')).toEqual({ ok: true, words: 'Undone: Off' })
-    expect(archiveUndoResult({ ok: false, words: 'No' }, null, 'ASK')).toEqual({ ok: false, words: 'No', verb: 'undone' })
   })
   it('review lines: a raise needs the tick, Auto names its caps, a held rule says what it acts as', () => {
     const rows = new Map([['a', row({ id: 'a' })], ['b', row({ id: 'b', mode: { set: 'AUTO', acts: 'WATCH', heldBy: { kind: 'server', label: 'Server: no changes' }, also: [], autoLocked: null } })], ['c', row({ id: 'c', mode: OFF })]])
@@ -218,28 +103,9 @@ describe('mode changes: the builder belt', () => {
       { id: 'c', where: 'Harvest winners', what: 'Mode', now: 'Off', next: 'Watch', raise: false },
     ])
   })
-  it('bulk mode reaches rules only', () => {
-    expect(modeable([brain, row({ id: 'a' }), row({ id: 'b', archived: true })]).map((r) => r.id)).toEqual(['a'])
-  })
-})
-
-describe('the Mode cell’s shield', () => {
-  it('marks holds while it acts as set, or higher (a belt that asks); a lower step is the DS arrow', async () => {
-    const { shieldHolds } = await import('./harvestRulesModel')
-    const hold = { kind: 'manual', label: 'Rule asks first', reason: 'It asks.' }
-    expect(shieldHolds({ set: 'WATCH', acts: 'ASK', heldBy: hold, also: [], autoLocked: null })).toEqual([hold])
-    expect(shieldHolds({ set: 'ASK', acts: 'ASK', heldBy: null, also: [hold], autoLocked: null })).toEqual([hold])
-    expect(shieldHolds({ set: 'AUTO', acts: 'WATCH', heldBy: hold, also: [], autoLocked: null })).toEqual([])
-  })
 })
 
 describe('plain words (audit §2, S10, S12, S21)', () => {
-  it('a stale ask in a few words', () => {
-    expect(plainStale('This change cannot be applied now: TEST rule was edited (actions, scope) after it proposed this, and it has not proposed it again since.'))
-      .toBe('The rule changed since it asked. It asks again on its next run if still needed.')
-    expect(plainStale(null)).toBeNull()
-    expect(plainStale('Something else.')).toBe('Something else.')
-  })
   it('holds without jargon', async () => {
     const { plainHold, plainHoldWords } = await import('./harvestRulesModel')
     expect(plainHold({ kind: 'allowlist', label: '79 campaigns locked', reason: 'Not on the live-change list, bids held by hand, or the account takes no changes: A, B +77.' }))
@@ -248,14 +114,10 @@ describe('plain words (audit §2, S10, S12, S21)', () => {
       .toEqual({ kind: 'gate', label: 'Auto off: test account', reason: 'Changes go to Amazon’s test account, not the live one.' })
     expect(plainHoldWords('Rule asks first')).toBe('Rule asks first')
   })
-  it('a rule’s line, the schedule in a hover that already has the Rome time', async () => {
-    const { ruleLine, scheduleShort } = await import('./harvestRulesModel')
+  it('a rule’s line', async () => {
+    const { ruleLine } = await import('./harvestRulesModel')
     expect(ruleLine('If a term converts → harvest by its mapping')).toBe('If a term sells → its mapped ad group')
     expect(ruleLine('If orders ≥ 2 over 30 d → keyword + block the source')).toBe('If orders ≥ 2 over 30 d → keyword + block the source')
-    expect(scheduleShort('Daily · 05:25 UTC')).toBe('daily')
-    expect(scheduleShort('Daily · 00:00 · Rome')).toBe('daily')
-    expect(scheduleShort('Every 15 min')).toBe('every 15 min')
-    expect(scheduleShort(null)).toBeNull()
   })
   it('the bulk Mode list holds Auto with the cell’s reason', async () => {
     const { bulkModeOptions, harvestHeldStep } = await import('./harvestRulesModel')

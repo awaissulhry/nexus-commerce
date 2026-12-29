@@ -35,8 +35,8 @@ describe('R11 shell', () => {
   })
 
   it('gives Ask AI its own strip under the page and zeroes the nested reserves inside main', () => {
-    expect(blocks(shell, ':root:has([data-nds-fab]) .app-rail-host').join()).toMatch(/--nds-shell-fab-strip:\s*var\(--nds-fab-reserve-block\)/)
-    const main = blocks(shell, ':root:has([data-nds-fab]) .app-rail-host #main-content').join()
+    expect(blocks(shell, ':root[data-nds-fab-on-page] .app-rail-host').join()).toMatch(/--nds-shell-fab-strip:\s*var\(--nds-fab-reserve-block\)/)
+    const main = blocks(shell, ':root[data-nds-fab-on-page] .app-rail-host #main-content').join()
     expect(main).toMatch(/margin-bottom:\s*var\(--nds-shell-fab-strip\)/)
     expect(main).toMatch(/--nds-fab-reserve-block:\s*0px/)
     expect(main).toMatch(/--nds-fab-reserve-inline:\s*0px/)

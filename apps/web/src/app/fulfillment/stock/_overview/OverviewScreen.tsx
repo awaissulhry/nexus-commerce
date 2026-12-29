@@ -36,14 +36,14 @@ import type { InvalidationType } from '@/lib/sync/invalidation-channel'
 import { useListingEvents } from '@/lib/sync/use-listing-events'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../_area/pageRouter'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { parseSupplyFilter, supplyCsvWords, supplyFiltersOn, withSupplyFilter, withoutSupplyFilter } from '../../_area/supply/stockSupplyModel'
 import { StockSupplyLadder, SupplyDeskChip, SupplyPhonePill, supplyDeskItem, supplyStatusColumn } from '../../_area/supply/StockSupplyParts'
 import { useStockSupply, useSupplyMatch } from '../../_area/supply/useStockSupply'
 import { windowHref } from '../../_area/window/windowParam'
 import { usePublishProductList } from '../_window/productList'
-import { comingLater, needsPermission } from '../../_lib/heldWords'
+import { needsPermission } from '../../_lib/heldWords'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { RefreshFailedBanner } from '../../_ui/AreaStates'
 import { AreaToolbarEnd } from '../../_ui/AreaToolbarEnd'
@@ -56,13 +56,15 @@ import {
   hasOverviewState, legacyStatusLevels, overviewFiltersOn, parseOverviewParams, serializeOverviewParams,
   type OverviewLayout, type OverviewParams, type OverviewSort,
 } from '../_lib/stockParams'
+import { INSIGHTS_READ_URL } from '../_lib/insightsRead'
 import { stockHref } from '../_lib/stockRoutes'
 import { UNDO_MS, countKeyName, countPayload, savedWords, staleWords, undoKeyName, undoPayload, undoStaleWords, type CountAnswer } from './countModel'
 import { readFamily, sendCount } from './overviewApi'
-import { COLUMN_SPECS, DEFAULT_VISIBLE, OVERVIEW_COLUMNS, OVERVIEW_DEFAULT_COLDEF, PRODUCT_MIN, productWidth, type OverviewGridContext } from './overviewColumns'
-import { PARENT_UNITS, lookHrefs, stockLink } from './overviewLinks'
+import { COLUMN_SPECS, DEFAULT_VISIBLE, columnsThatFit, OVERVIEW_COLUMNS, OVERVIEW_DEFAULT_COLDEF, PRODUCT_MIN, productWidth, type OverviewGridContext } from './overviewColumns'
+import { DELETED_UNITS, PARENT_UNITS, lookHrefs, stockLink } from './overviewLinks'
 import {
-  SORT_WORDS, byProductQuery, csvColumns, lookChips, matrixIgnores, matrixOf, matrixSupplyRow, overviewRows, productRows, productsQuery, sizeRows,
+  familiesBySize,
+  SORT_WORDS, byProductQuery, csvColumns, lookChips, matrixOf, matrixSupplyRow, overviewRows, productRows, productsQuery, sizeRows,
   type ApiLocation, type ApiProduct, type ByProductAnswer, type OverviewRow, type ProductsAnswer, type StockKpis,
 } from './overviewModel'
 import { LiveNote, RefreshButton, SyncChip } from './OverviewHeader'
@@ -97,12 +99,15 @@ type Conflict =
   | { kind: 'unknown'; title: string }
 
 export function OverviewScreen() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const phone = useNarrow()
   const { toast } = useToast()
   const { status: authStatus, has } = useAuth()
   const canView = authStatus !== 'authed' || has('inventory.view')
+  // Finance and a viewer see the stock and not Replenishment, where the supply status comes from: then nothing of it is asked or drawn,
+  // in place of "Not read" in every row.
+  const canSupply = authStatus !== 'authed' || has('replenishment.view')
   const countHeld = authStatus === 'loading'
     ? 'Checking your access…'
     : authStatus !== 'authed' || has('inventory.adjust') ? null : needsPermission('Adjust stock', 'set counts')
@@ -138,6 +143,7 @@ export function OverviewScreen() {
   const filtersOn = overviewFiltersOn(state) + supplyFiltersOn(parseSupplyFilter(query))
   const filtered = filtersOn > 0
   const navigate = useCallback((next: string) => router.replace(next ? `${PATH}?${next}` : PATH, { scroll: false }), [router])
+  const look = search?.get('look')
   const closeLook = useCallback(() => {
     const p = new URLSearchParams(queryRef.current)
     p.delete('look')
@@ -149,7 +155,7 @@ export function OverviewScreen() {
   const { connected } = useListingEvents(canView && streamsEnabled())
   const table = state.layout === 'table' || phone
   // FBA v3 X05 + SK-4b: the supply Status filter names its matching products first; the list reads keep those (`ids=`).
-  const match = useSupplyMatch({ query, enabled: canView, invalidationTypes: INVALIDATE })
+  const match = useSupplyMatch({ query, enabled: canView && canSupply, invalidationTypes: INVALIDATE })
   const idsRef = useRef(match.stockIds)
   idsRef.current = match.stockIds
   const listReady = canView && !match.matching
@@ -157,9 +163,10 @@ export function OverviewScreen() {
   const byProduct = useAreaLive<ByProductAnswer>({ url: listReady && !table ? `/api/stock/by-product?${byProductQuery(state, match.stockIds)}` : null, stream: 'none', invalidationTypes: INVALIDATE })
   const kpis = useAreaLive<StockKpis>({ url: canView ? '/api/stock/kpis' : null, stream: 'none', invalidationTypes: INVALIDATE })
   const locations = usePolledList<LocationsAnswer>({ url: canView ? '/api/stock/locations' : null, intervalMs: 120_000 })
-  const insights = usePolledList<InsightsAnswer>({ url: canView ? '/api/stock/insights' : null, intervalMs: 60_000, invalidationTypes: INVALIDATE })
+  const insights = usePolledList<InsightsAnswer>({ url: canView ? INSIGHTS_READ_URL : null, intervalMs: 60_000, invalidationTypes: INVALIDATE })
   const sync = usePolledList<SyncStatus>({ url: canView ? '/api/stock/sync-status' : null, intervalMs: 60_000 })
-  const push = usePolledList<PushHealth>({ url: canView ? '/api/admin/push-health' : null, intervalMs: 60_000 })
+  // The queue of the pushes is for who may open the admin pages; the chip says the rest without it.
+  const push = usePolledList<PushHealth>({ url: canView && (authStatus !== 'authed' || has('admin.view')) ? '/api/admin/push-health' : null, intervalMs: 60_000 })
   const recalls = usePolledList<{ total?: number }>({ url: canView ? '/api/stock/recalls?status=OPEN&pageSize=1' : null, intervalMs: 120_000 })
   const cycles = usePolledList<CyclesAnswer>({ url: canView ? '/api/fulfillment/cycle-counts?limit=50' : null, intervalMs: 120_000 })
   const list = table ? products : byProduct
@@ -179,6 +186,7 @@ export function OverviewScreen() {
     recallsOpen: recalls.data?.total ?? null,
     pushFailures: sync.data?.outboundQueue.failed ?? null,
     unitsOnParents: kpis.data?.unitsOnParents ?? null,
+    unitsOnDeleted: kpis.data?.unitsOnDeleted ?? null,
     stockoutRisk: insights.data?.stockoutRisk?.length ?? null,
     allocationGaps: insights.data?.allocationGaps?.length ?? null,
     countsOpen: cycles.data?.counts ? cycles.data.counts.filter((c) => c.status === 'DRAFT' || c.status === 'IN_PROGRESS').length : null,
@@ -186,7 +194,10 @@ export function OverviewScreen() {
   }, lookHrefs()), [recalls.data, sync.data, kpis.data, insights.data, cycles.data])
 
   // ── Families: a family opens to its sizes (read on demand, read again with the page) ──
-  const readSizesOf = useCallback((id: string) => readFamily(productsQuery(stateRef.current, id, idsRef.current)), [])
+  const bySize = useMemo(() => new Set((products.data?.items ?? []).filter((p) => p.bySize).map((p) => p.id)), [products.data])
+  const bySizeRef = useRef(bySize)
+  bySizeRef.current = bySize
+  const readSizesOf = useCallback((id: string) => readFamily(productsQuery(stateRef.current, id, idsRef.current, bySizeRef.current.has(id))), [])
   const sizes = useLazyChildren<ApiProduct>(readSizesOf, SIZES_FAILED)
   const { byId: kids, failed: sizesFailed, load: loadKids } = sizes
   const heads = useMemo(() => (products.data ? overviewRows(products.data.items, state) : []), [products.data, state])
@@ -194,7 +205,23 @@ export function OverviewScreen() {
     const read = kids[r.productId]
     return read && sizeRows(r, read, state.location)
   }, [kids, state.location])
+  // A size was typed: its family opens and shows it. Once per search; what the person opens or closes after that stays.
+  const [openRows, setOpenRows] = useState<ReadonlySet<string>>(() => new Set())
+  const openedFor = useRef<string | null>(null)
+  useEffect(() => {
+    const words = products.data?.search ?? null
+    if (!products.data || words !== (state.q || null) || openedFor.current === words) return
+    openedFor.current = words
+    const found = new Set(familiesBySize(products.data.items))
+    if (found.size > 0) setOpenRows((now) => new Set([...now, ...heads.filter((r) => found.has(r.productId)).map(rowIdOf)]))
+  }, [products.data, state.q, heads])
   const tree = useChildRows<OverviewRow>({
+    open: openRows,
+    onToggle: useCallback((r: OverviewRow, next: boolean) => setOpenRows((now) => {
+      const ids = new Set(now)
+      if (next) ids.add(rowIdOf(r)); else ids.delete(rowIdOf(r))
+      return ids
+    }), []),
     rows: heads,
     rowId: rowIdOf,
     hasChildren: isFamily,
@@ -211,8 +238,8 @@ export function OverviewScreen() {
   const matrixRows = useMemo(() => (matrix ? matrix.rows.map(matrixSupplyRow) : []), [matrix])
   // FBA v3 X05 (lane F): the rows' supply status (Table, Matrix and Cards alike), the ladder bar's counts and the Status
   // filter (`supply=`); the filter itself narrows the list reads above.
-  const supply = useStockSupply({ rows: table ? rows : matrixRows, query, navigate, enabled: canView, stamp: list.updatedAt, invalidationTypes: INVALIDATE, match })
-  const phoneStatus = useCallback((r: OverviewRow) => <SupplyPhonePill store={supply.store} row={r} />, [supply.store])
+  const supply = useStockSupply({ rows: table ? rows : matrixRows, query, navigate, enabled: canView && canSupply, stamp: list.updatedAt, invalidationTypes: INVALIDATE, match })
+  const phoneStatus = useCallback((r: OverviewRow) => (canSupply ? <SupplyPhonePill store={supply.store} row={r} /> : null), [supply.store, canSupply])
   // A ticked family stands for its sizes (ST-3): the size rows the page would show for it, once read.
   const sizesOf = useCallback((parentId: string) => {
     const children = kids[parentId]
@@ -275,19 +302,22 @@ export function OverviewScreen() {
   const hostRef = useRef<HTMLDivElement | null>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
   const liveApi = useCallback(() => (apiRef.current && !apiRef.current.isDestroyed() ? apiRef.current : null), [])
-  const [visible, setVisible] = useState<string[]>(DEFAULT_VISIBLE)
+  // null = the person picked no columns: then the ones that stand whole on this screen show, the others wait in "Columns".
+  const [picked, setPicked] = useState<string[] | null>(null)
+  const [fitting, setFitting] = useState<string[]>(DEFAULT_VISIBLE)
+  const visible = picked ?? fitting
   const [density, setDensity] = useState<GridDensityName>('compact')
-  const visibleRef = useRef(visible)
-  visibleRef.current = visible
+  const pickedRef = useRef(picked)
+  pickedRef.current = picked
   const densityRef = useRef(density)
   densityRef.current = density
   const columnDefs = useMemo(() => {
     const byId = new Map(OVERVIEW_COLUMNS.map((c) => [c.colId as string, c]))
     const product = byId.get('product')!
-    const shown = visible.filter((id) => id !== 'product').flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []))
+    const shown = visible.filter((id) => id !== 'product' && (canSupply || id !== 'status')).flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []))
       .map((c) => (c.colId === 'status' ? supplyStatusColumn(c, supply.store) : c))
     return [product, ...shown, byId.get('menu')!]
-  }, [visible, supply.store])
+  }, [visible, supply.store, canSupply])
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   const onSelectionChanged = useCallback<NonNullable<NexusGridProps<OverviewRow>['onSelectionChanged']>>((e) => {
     setTicked(new Set(e.api.getSelectedRows().map((r) => r.id)))
@@ -303,9 +333,7 @@ export function OverviewScreen() {
       { id: 'adjust', label: 'Adjust stock…', disabled: true, description: IN_WINDOW },
       { id: 'transfer', label: 'Transfer…', disabled: true, description: 'Open the product, then press Move. Or make a transfer in Stock › Transfers.' },
       { id: 'reserve', label: 'Reserve…', disabled: true, description: IN_WINDOW },
-      stockLink('movements')
-        ? { id: 'moves', label: 'See movements', href: stockLink('movements', { q: row.sku }) ?? undefined }
-        : { id: 'moves', label: 'See movements', disabled: true, description: comingLater('the Movements page is built next') },
+      { id: 'moves', label: 'See movements', href: stockHref('movements', { q: row.sku }) },
     ],
   }
   const context = useMemo(() => ({ ref: ctxRef }), [])
@@ -318,11 +346,14 @@ export function OverviewScreen() {
     surface: 'stock-overview',
     baseUrl: getBackendUrl(),
     autoRestore: false,
-    getPageState: () => { const { page: _page, ...view } = stateRef.current; return { ...view, columns: visibleRef.current, density: densityRef.current } },
+    getPageState: () => { const { page: _page, ...view } = stateRef.current; return { ...view, columns: pickedRef.current ?? DEFAULT_VISIBLE, density: densityRef.current } },
     applyPageState: (view) => {
       if (binding.current || !view || typeof view !== 'object') return
       const { columns, density: d, ...params } = view
-      if (Array.isArray(columns) && columns.length) setVisible(columns.filter((c) => DEFAULT_VISIBLE.includes(c)))
+      if (Array.isArray(columns) && columns.length) {
+        const known = columns.filter((c) => DEFAULT_VISIBLE.includes(c))
+        setPicked(known.join() === DEFAULT_VISIBLE.join() ? null : known)
+      }
       if (d) setDensity(d)
       setState((q) => parseOverviewParams(serializeOverviewParams({ ...q, ...params, page: 1 })))
     },
@@ -351,6 +382,9 @@ export function OverviewScreen() {
   const onGridSizeChanged = useCallback<NonNullable<NexusGridProps<OverviewRow>['onGridSizeChanged']>>((e) => {
     if (Math.abs(e.clientWidth - gridWidth.current) < 2) return
     gridWidth.current = e.clientWidth
+    const beside = e.api.getAllDisplayedColumns().filter((c) => c.getColId() === 'menu' || c.getColId() === 'ag-Grid-SelectionColumn').reduce((a, c) => a + c.getActualWidth(), 0)
+    const next = columnsThatFit(e.clientWidth, beside)
+    setFitting((now) => (now.join() === next.join() ? now : next))
     fitProduct(e.api)
   }, [fitProduct])
   useEffect(() => { const api = liveApi(); if (api) fitProduct(api) }, [columnDefs, fitProduct, liveApi])
@@ -408,7 +442,7 @@ export function OverviewScreen() {
       value: state.location, onChange: (location) => setState((q) => ({ ...q, location, page: 1 })),
       heldReason: warehouses.length ? null : 'Reading the warehouses…',
     },
-    supply.dimension,
+    ...(canSupply ? [supply.dimension] : []),
     {
       key: 'abc', label: 'ABC', kind: 'multiselect', options: ABC_CLASSES.map((v) => ({ value: v, label: v })),
       value: state.abc, onChange: (abc) => setState((q) => ({ ...q, abc: ABC_CLASSES.filter((v) => abc.includes(v)), page: 1 })),
@@ -447,7 +481,7 @@ export function OverviewScreen() {
     />
   )
   const total = list.data?.total ?? null
-  const countWords = total == null ? undefined : <><b>{total.toLocaleString('en-GB')}</b> {total === 1 ? 'product' : 'products'}{filtered ? ' match' : ''}</>
+  const countWords = total == null ? undefined : <><b>{total.toLocaleString('en-GB')}</b> {total === 1 ? 'product' : 'products'}{filtered ? (total === 1 ? ' matches' : ' match') : ''}</>
   const n = ticked.size
   const tickedRows = useMemo(() => rows.filter((r) => ticked.has(r.id)), [rows, ticked])
   const bulk = useStockBulk({
@@ -476,10 +510,11 @@ export function OverviewScreen() {
             <AreaToolbarEnd
               views={gridState}
               viewsHeldReason={authStatus === 'loading' ? 'Checking your access…' : canSaveViews ? null : needsPermission('Edit products', 'save views')}
-              columns={COLUMN_SPECS}
-              defaultVisible={DEFAULT_VISIBLE}
+              columns={canSupply ? COLUMN_SPECS : COLUMN_SPECS.filter((c) => c.key !== 'status')}
+              defaultVisible={fitting}
               visible={visible}
-              onColumns={(next) => { setVisible(next); gridState.markDirty() }}
+              onColumns={(next) => { setPicked(next.join() === fitting.join() ? null : next); gridState.markDirty() }}
+              waiting={picked || !table ? [] : COLUMN_SPECS.filter((c) => !fitting.includes(c.key)).map((c) => c.label)}
               density={density}
               onDensity={(d) => { setDensity(d); gridState.markDirty() }}
               onExport={() => exportRows(rows)}
@@ -517,9 +552,9 @@ export function OverviewScreen() {
   } else if (!list.data) {
     body = <GridLoadingOverlay rows={6} />
   } else if (state.layout === 'matrix' && matrix) {
-    body = matrix.rows.length ? <OverviewMatrix view={matrix} ctx={ctxRef} store={supply.store} /> : <div className={s.emptyCentre}><GridNoRowsOverlay {...noRows} /></div>
+    body = matrix.rows.length ? <OverviewMatrix view={matrix} ctx={ctxRef} store={canSupply ? supply.store : null} /> : <div className={s.emptyCentre}><GridNoRowsOverlay {...noRows} /></div>
   } else if (state.layout === 'cards' && matrix) {
-    body = matrix.rows.length ? <OverviewCards view={matrix} productHref={productHref} store={supply.store} /> : <div className={s.emptyCentre}><GridNoRowsOverlay {...noRows} /></div>
+    body = matrix.rows.length ? <OverviewCards view={matrix} productHref={productHref} store={canSupply ? supply.store : null} /> : <div className={s.emptyCentre}><GridNoRowsOverlay {...noRows} /></div>
   } else if (rows.length === 0) {
     body = <div className={s.emptyCentre}><GridNoRowsOverlay {...noRows} /></div>
   } else {
@@ -543,7 +578,6 @@ export function OverviewScreen() {
       />
     )
   }
-  const ignores = !table ? matrixIgnores(state) : null
 
   // ── Phone (S01P) ──
   const phoneState = list.readFailed ? body : products.data && rows.length === 0 ? <GridNoRowsOverlay {...noRows} /> : null
@@ -651,7 +685,7 @@ export function OverviewScreen() {
             readFailed={kpis.readFailed}
             phone={phone}
             supply={{
-              ladder: <StockSupplyLadder counts={supply.counts} state={supply.countsState} filter={supply.filter} onToggle={supply.toggle} phone={phone} />,
+              ladder: canSupply && <StockSupplyLadder counts={supply.counts} state={supply.countsState} filter={supply.filter} onToggle={supply.toggle} phone={phone} />,
               desk: <SupplyDeskChip count={supply.desk} />,
               deskItem: supplyDeskItem(supply.desk),
             }}
@@ -668,11 +702,10 @@ export function OverviewScreen() {
           )}
         </div>
         {bulk.dialogs}
-        {canView && search?.get('look') === PARENT_UNITS && <ParentUnits phone={phone} held={countHeld} onClose={closeLook} onWritten={refreshAll} />}
+        {canView && (look === PARENT_UNITS || look === DELETED_UNITS) && <ParentUnits key={look} on={look === PARENT_UNITS ? 'parent' : 'deleted'} phone={phone} held={countHeld} onClose={closeLook} onWritten={refreshAll} />}
         {!phone && (
           <div className={s.sheet}>
             <GridCard dock toolbar={toolbar} footer={footer}>
-              {ignores && <p className={s.note} role="note">{ignores}</p>}
               {match.note && <p className={s.note} role="note">{match.note}</p>}
               {body}
             </GridCard>

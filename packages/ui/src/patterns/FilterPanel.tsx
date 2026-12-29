@@ -35,6 +35,11 @@ export interface FilterPanelProps {
   summary?: ReactNode
   /** The summary on a phone, where a line of names ends in "…" after two letters: "2 on". Optional. */
   summaryShort?: ReactNode
+  /**
+   * A control that stays in the head, open or closed, before the Show / Hide toggle (2026-12-24): how the page draws what
+   * is filtered ("Together · By channel · By market"). Keep it short; on a phone put a wide one in the body instead.
+   */
+  headEnd?: ReactNode
   /** The toggle's words in the person's language; a word left out stays English. */
   labels?: Partial<FilterPanelLabels>
 }
@@ -46,7 +51,7 @@ export interface FilterPanelProps {
  * Keyboard (2026-10-12): the Show / Hide toggle is named for the panel ("Show filters"), says whether it is open
  * (`aria-expanded`) and which region it opens (`aria-controls`).
  */
-export function FilterPanel({ title = 'Filters', presets, children, onReset, onApply, resetLabel = 'Reset', resetDisabled, footerExtra, defaultOpen = true, open: openProp, onOpenChange, summary, summaryShort, labels }: FilterPanelProps) {
+export function FilterPanel({ title = 'Filters', presets, children, onReset, onApply, resetLabel = 'Reset', resetDisabled, footerExtra, defaultOpen = true, open: openProp, onOpenChange, summary, summaryShort, headEnd, labels }: FilterPanelProps) {
   const words = mergeLabels(FILTER_PANEL_LABELS, labels)
   const [own, setOwn] = useState(defaultOpen)
   const open = openProp ?? own
@@ -64,6 +69,7 @@ export function FilterPanel({ title = 'Filters', presets, children, onReset, onA
           {!open && onReset && !resetDisabled && (
             <Button size="sm" variant="link" onClick={onReset}>{resetLabel}</Button>
           )}
+          {headEnd}
           <button type="button" className={['nds-fpanel-toggle', open ? 'open' : ''].filter(Boolean).join(' ')} onClick={() => setOpen(!open)}
             aria-expanded={open} aria-controls={open ? bodyId : undefined} aria-label={words.toggleName(open, named)}>
             {open ? words.hide : words.show}

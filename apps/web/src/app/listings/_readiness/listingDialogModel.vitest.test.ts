@@ -6,7 +6,7 @@ import { canConfirmAction } from '@/design-system/components/ActionConfirm'
 import {
   AMAZON_EU_SHARED_MARKETS, amazonNowLine, amazonNowTitle, amazonStatusWords, channelIdLabel, destinationForRow, detailPath, diagnoseConfirm, emptyWords, errorText, followConfirm, followMasterBody,
   historyRows, inBusiness, initialFocus, lastPushOf, listingTotal, listingWords, matrixHref, moneyWords, moreWords, navIds, openDestination,
-  openHeldReason, parsePinPrice, pinPriceBody, priceActions, priceWords, PROBLEM_KIND_LABELS, problemKindLabel, problemSentence, productTitle,
+  openHeldReason, parsePinPrice, pinHeld, pinPriceBody, priceActions, priceWords, PROBLEM_KIND_LABELS, problemKindLabel, problemSentence, productTitle,
   nexusNowLine, publishOutcomeMeta, publishStartKey, pushOutcomeMeta, pushWords, quantityNote, readOutcomeMeta, refreshFailureTone, refreshHeldReason, refusalText,
   requiredByWords, resolveConfirm, salesHref, sentOnlyNote,
   shownTab, stateLine, stateParts, statusSentence, syncActivityHref, syncAttemptRows, syncedWords, tabCount, tabForChip, tabLabel, windowTabs, windowTitle,
@@ -61,7 +61,8 @@ describe('the Readiness tab words (the Fix window’s, kept)', () => {
     expect(emptyWords('ready', 'Amazon DE')).toEqual({ title: 'Nothing to fix on Amazon DE', description: null })
     expect(emptyWords('notComputed', 'eBay IT').title).toBe('Not computed on eBay IT')
     expect(emptyWords('notComputed', 'eBay IT').description).toMatch(/not a score of zero/)
-    expect(emptyWords('absent', 'Shopify').title).toBe('Not set up on Shopify')
+    expect(emptyWords('absent', 'Shared').title).toBe('Not set up on Shared')
+    expect(emptyWords('absent', 'Shopify', 'SHOPIFY').title).toBe('Not listed on Shopify')
     expect(emptyWords('blocked', 'Amazon DE')).toEqual({ title: 'Blocked on Amazon DE', description: 'The check named no fields here. Open the studio to see its checks.' })
   })
 })
@@ -287,20 +288,28 @@ describe('Price & stock', () => {
     expect(sentOnlyNote('EBAY', 'quantity')).toBeNull()
   })
   it('prices in their own currency, never added up', () => {
-    expect(moneyWords(49.9, 'EUR')).toBe('49.90 EUR')
+    expect(moneyWords(49.9, 'EUR')).toBe('€49.90')
     expect(moneyWords(1234.5, null)).toBe('1,234.50')
     expect(moneyWords(null, 'EUR')).toBe('—')
-    expect(priceWords({ price: 49.9, salePrice: 39.9, currency: 'EUR' })).toBe('49.90 EUR (sale 39.90 EUR)')
+    expect(moneyWords(49.9, 'GBP')).toBe('£49.90')
+    expect(moneyWords(10, 'XX1')).toBe('10.00 XX1')
+    expect(priceWords({ price: 49.9, salePrice: 39.9, currency: 'EUR' })).toBe('€49.90 (sale €39.90)')
     expect(priceWords({ price: null, salePrice: null, currency: null })).toBe('—')
   })
   it('Pin price… takes a price above 0 with at most two decimals, a comma too', () => {
     expect(parsePinPrice('49.90')).toEqual({ ok: true, value: 49.9 })
     expect(parsePinPrice(' 49,9 ')).toEqual({ ok: true, value: 49.9 })
+    expect(parsePinPrice('1.299,90')).toEqual({ ok: true, value: 1299.9 })
+    expect(parsePinPrice('1.200')).toEqual({ ok: false, reason: '1.200 can be 1200 or 1,2. Type 1200 or 1,2.' })
+    expect(parsePinPrice('49.905')).toMatchObject({ ok: false })
     expect(parsePinPrice('')).toEqual({ ok: false, reason: 'Type a price.' })
     expect(parsePinPrice('0')).toEqual({ ok: false, reason: 'The price must be above 0.' })
     expect(parsePinPrice('12.345').ok).toBe(false)
     expect(parsePinPrice('-3').ok).toBe(false)
     expect(parsePinPrice('abc').ok).toBe(false)
+  })
+  it('the window opens with the price of today: a pinned listing is not pinned to it again', () => {
+    expect([pinHeld('49.90', '49.90', true), pinHeld('49.90', '49.90', false), pinHeld('52', '49.90', true)]).toEqual(['Nothing is changed yet.', null, null])
   })
   it('the two edits are the price door’s own bodies: a pin, or follow the master again', () => {
     expect(pinPriceBody(49.9)).toEqual({ priceOverride: 49.9 })
@@ -330,13 +339,13 @@ describe('the footer’s links', () => {
     expect(syncActivityHref('cl 1')).toBe('/sync-logs/api-calls?listingId=cl+1&since=30d')
   })
   it('Sales: Insights on this channel and market; none where Insights has no such channel', () => {
-    expect(salesHref({ channel: 'AMAZON', marketplace: 'DE' })).toBe('/insights/products?channels=AMAZON&markets=DE')
-    expect(salesHref({ channel: 'SHOPIFY', marketplace: 'GLOBAL' })).toBe('/insights/products?channels=SHOPIFY')
-    expect(salesHref({ channel: 'ETSY', marketplace: 'GLOBAL' })).toBeNull()
+    expect(salesHref({ channel: 'AMAZON', marketplace: 'DE' })).toBe('/insights/sales?channel=AMAZON&market=DE')
+    expect(salesHref({ channel: 'SHOPIFY', marketplace: 'GLOBAL' })).toBe('/insights/sales?channel=SHOPIFY')
+    expect(salesHref({ channel: 'ETSY', marketplace: 'GLOBAL' })).toBe('/insights/sales?channel=ETSY')
     expect(salesHref({ channel: 'SHARED', marketplace: '' })).toBeNull()
   })
   it('the studio Matrix on this destination', () => {
-    expect(matrixHref('p1', destination({ aliasKey: 'al1' }))).toBe('/products/p1/edit/studio?tab=matrix&scope=AMAZON&market=DE&account=acc1&alias=al1')
+    expect(matrixHref('p1', destination({ aliasKey: 'al1' }))).toBe('/products/p1/edit/studio?tab=matrix&scope=AMAZON&market=DE&account=acc1&listing=al1')
     expect(matrixHref('p 2', destination({ channel: 'SHARED', marketplace: '', accountId: null }))).toBe('/products/p%202/edit/studio?tab=matrix')
   })
   it('Publish… starts on this destination’s option key; none on Shared', () => {
@@ -378,13 +387,13 @@ describe('Refresh from Amazon', () => {
   it('the panel: "Amazon now (read 10:42)" and Amazon’s status, ASIN, price, quantity and messages in one line', () => {
     expect(amazonNowTitle('2026-10-26T08:42:10Z', 'UTC')).toBe('Amazon now (read 08:42)')
     expect(amazonNowTitle('2026-10-26T08:42:10Z', 'Europe/Rome')).toBe('Amazon now (read 09:42)')
-    expect(amazonNowLine(amazonNow)).toBe('Active · ASIN B0TESTAS01 · 99.00 EUR · Qty 24 · 0 messages')
+    expect(amazonNowLine(amazonNow)).toBe('Active · ASIN B0TESTAS01 · €99.00 · Qty 24 · 0 messages')
     const issue = { code: '90220', message: 'item_name is required but missing.', severity: 'ERROR', attributeNames: ['item_name'] }
-    expect(amazonNowLine({ ...amazonNow, issues: [issue] })).toBe('Active · ASIN B0TESTAS01 · 99.00 EUR · Qty 24 · 1 message')
+    expect(amazonNowLine({ ...amazonNow, issues: [issue] })).toBe('Active · ASIN B0TESTAS01 · €99.00 · Qty 24 · 1 message')
     expect(amazonNowLine({ ...amazonNow, issues: [issue, issue] })).toMatch(/· 2 messages$/)
   })
   it('FBA stock is never reported by Amazon’s Listings API: the panel says so instead of a number', () => {
-    expect(amazonNowLine({ ...amazonNow, quantity: null, fulfillment: 'FBA' })).toBe('Active · ASIN B0TESTAS01 · 99.00 EUR · FBA: not reported by Amazon · 0 messages')
+    expect(amazonNowLine({ ...amazonNow, quantity: null, fulfillment: 'FBA' })).toBe('Active · ASIN B0TESTAS01 · €99.00 · FBA: not reported by Amazon · 0 messages')
     expect(amazonNowLine({ ...amazonNow, quantity: null, fulfillment: null, asin: null, price: null })).toBe('Active · No ASIN · No price · Qty not reported · 0 messages')
   })
   it('Amazon’s status in the window’s words, anything unknown as Amazon wrote it', () => {
@@ -394,8 +403,8 @@ describe('Refresh from Amazon', () => {
     expect(amazonStatusWords(null)).toBe('No status reported')
   })
   it('Nexus’s own price and quantity, beside Amazon’s', () => {
-    expect(nexusNowLine(live('l1', { price: 89.9, currency: 'EUR', quantity: 3, fulfillment: 'FBM' }))).toBe('In Nexus: 89.90 EUR · Qty 3')
-    expect(nexusNowLine(live('l1', { price: 89.9, salePrice: 79.9, currency: 'EUR', quantity: 12, fulfillment: 'FBA' }))).toBe('In Nexus: 89.90 EUR (sale 79.90 EUR) · Qty 12 (FBA)')
+    expect(nexusNowLine(live('l1', { price: 89.9, currency: 'EUR', quantity: 3, fulfillment: 'FBM' }))).toBe('In Nexus: €89.90 · Qty 3')
+    expect(nexusNowLine(live('l1', { price: 89.9, salePrice: 79.9, currency: 'EUR', quantity: 12, fulfillment: 'FBA' }))).toBe('In Nexus: €89.90 (sale €79.90) · Qty 12 (FBA)')
     expect(nexusNowLine(live('l1', { price: null, currency: null, quantity: null }))).toBe('In Nexus: — · Qty —')
   })
   it('the button is held by the API’s own 403 first, then a read in flight, no listing, and no Amazon account', () => {

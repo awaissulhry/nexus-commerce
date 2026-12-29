@@ -31,6 +31,7 @@
  */
 import { useState, type ReactNode } from 'react'
 import { ChevronDown, ExternalLink, Lightbulb, Pencil } from 'lucide-react'
+import Link from '@/lib/workspaces/Link'
 import { HoverCard } from '../campaigns/FilterDropdown'
 import { Button, Pill } from '@/design-system/primitives'
 import { Modal } from '@/design-system/components'
@@ -122,9 +123,9 @@ export function CampaignNameCell({
       </HoverCard>
       <span className="t" title={name}>{name}</span>
       {marketplace && <span className="mk">{marketplace}</span>}
-      <a className="h10-open" href={`/marketing/ads/campaigns/${id}`} target="_blank" rel="noreferrer"
+      <Link className="h10-open" href={`/marketing/ads/campaigns/${id}`} prefetch={false} target="_blank" rel="noreferrer"
         title={`Open ${name} in the Ad Manager — performance, structure and its ~45 columns`}
-        onClick={(e) => e.stopPropagation()}><ExternalLink size={11} aria-hidden /> Open</a>
+        onClick={(e) => e.stopPropagation()}><ExternalLink size={11} aria-hidden /> Open</Link>
       {/* AFTER Open, never before: Open is the primary action and H10 puts it first. */}
       {extra}
     </div>

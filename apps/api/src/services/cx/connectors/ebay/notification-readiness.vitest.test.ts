@@ -35,7 +35,7 @@ describe('scope: account revocation (application), order confirmation (per selle
   })
   it('drops the two buy-side item topics', () => {
     const ids = EBAY_DESIRED_TOPICS.map(topic => topic.topicId)
-    expect(ids).toEqual(['MARKETPLACE_ACCOUNT_DELETION', 'AUTHORIZATION_REVOCATION', 'ORDER_CONFIRMATION'])
+    expect(ids).toEqual(['MARKETPLACE_ACCOUNT_DELETION', 'AUTHORIZATION_REVOCATION', 'ORDER_CONFIRMATION', 'NEW_MESSAGE'])
     expect(ids).not.toContain('ITEM_PRICE_REVISION')
     expect(ids).not.toContain('ITEM_AVAILABILITY')
   })

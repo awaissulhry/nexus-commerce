@@ -27,6 +27,9 @@
   gap: var(--nds-space-8);
 }
 
+/* The "i" behind the short rule of a preset stands in its line: a picture is a block here and would take a line of its own. */
+.ruleTip { display: inline-flex; vertical-align: -2px; }
+
 /* Supply status bar (left) beside the presets, Basis chip and shared-stock line (right), as on R01. */
 .tierRow {
   display: grid;
@@ -66,6 +69,20 @@
   font-size: var(--nds-font-size-sm);
 }
 
+/* What a preset lists, in words, under the presets (a phone: over the cards). */
+.presetRule {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+/* "New · 2 in 30 d": the tag and the pieces on one line. */
+.newSpeed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+}
+
 .mutedLine {
   display: inline-flex;
   align-items: center;
@@ -85,6 +102,7 @@
 
 .searchField > input {
   min-width: 0;
+  text-overflow: ellipsis;
 }
 
 /* ── cells ── */
@@ -100,15 +118,6 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-
-.clamp2 {
-  display: -webkit-box;
-  overflow: hidden;
-  white-space: normal;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-height: 1.2;
 }
 
 .cellSub {
@@ -156,28 +165,33 @@
 }
 
 .productSub {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: var(--nds-space-6);
-  flex-wrap: wrap;
-  align-content: flex-start;
-  row-gap: var(--nds-space-8);
+  gap: var(--nds-space-4);
+  inline-size: 100%;
   min-width: 0;
-  max-width: 100%;
-  max-height: 20px;
   overflow: hidden;
+  container-type: inline-size;
+  /* A box that is measured says no width of its own, so the line was only as wide as the product name above it. */
+  contain-intrinsic-inline-size: 240px;
 }
 
-/* One line: the SKU and the tag stay whole. The channels end in "…"; with no room for a word they wrap out of sight
-   (the whole line is in the title). */
+/* One line: the SKU and the tag stay whole. The channels end in "…", also when there is room for that sign only: nothing goes
+   away without a word (the whole line is in the title). */
 .productSub > * { flex: none; }
 
 .productSub > .productChannels {
-  flex: 1 1 10ch;
-  min-width: 10ch;
+  flex: 1 1 0;
+  min-width: 1.4em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* Beside a long SKU only one letter of the channels was left: a narrow column shows the sign alone, the hint tells them. */
+.productSub > .productMore { display: none; }
+@container (max-width: 230px) {
+  .productSub > .productChannels { display: none; }
+  .productSub > .productMore { display: inline; }
 }
 
 .familyName {
@@ -206,8 +220,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--nds-space-2) var(--nds-space-16);
-  min-width: 300px;
-  max-width: 380px;
+  min-width: 0;
   font-size: var(--nds-font-size-sm);
 }
 
@@ -237,7 +250,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-10);
-  min-width: 320px;
+  /* No width of its own: with 320 px it was wider than the room in the small window, and slid sideways. */
+  min-width: 0;
 }
 
 .basisRow {

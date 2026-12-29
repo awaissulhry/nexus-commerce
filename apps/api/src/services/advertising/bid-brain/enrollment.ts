@@ -28,6 +28,7 @@ import { logger } from '../../../utils/logger.js'
 import { strategyMarket } from '../ads-strategy/bids.js'
 import { ownerBrakes } from '../brain/owner-brakes.js'
 import { UNLOWERED_LAYERS } from './decide.js'
+import { STILL_THERE } from '../low-bid-memory.js'
 import { STOP_HOLD_KIND } from './facts.js'
 import { brainLiveCeiling } from './live.js'
 import { bidBrainMode } from './shadow.js'
@@ -124,11 +125,17 @@ export async function brainBlockers(campaignId: string, opts: { plansJoin?: bool
 export async function flooredNow(campaignId: string): Promise<string | null> {
   const [campaign, flooredGroups, flooredTargets, stops] = await Promise.all([
     prisma.campaign.findFirst({ where: { id: campaignId }, select: { bidsSuppressedAt: true, bidsSuppressedBy: true } }),
-    prisma.adGroup.count({ where: { campaignId, bidsSuppressedAt: { not: null } } }),
-    prisma.adTarget.count({ where: { adGroup: { campaignId }, suppressedFromBidCents: { not: null }, retiredAt: null } }),
+    // An ad group's default bid still on its way back from a stop too: the brain never writes one, so nobody would.
+    // Not one that is archived or gone from Amazon: its bid never comes back, and its memory would keep the campaign out for ever.
+    prisma.adGroup.count({ where: { campaignId, OR: [{ bidsSuppressedAt: { not: null } }, { suppressedFromBidCents: { not: null }, ...STILL_THERE }] } }),
+    prisma.adTarget.count({ where: { adGroup: { campaignId, ...STILL_THERE }, suppressedFromBidCents: { not: null }, retiredAt: null, ...STILL_THERE } }),
     prisma.bidHold.findMany({ where: { campaignId, targetId: null, kind: STOP_HOLD_KIND, endedAt: null }, select: { by: true }, orderBy: { createdAt: 'asc' } }),
   ])
   if (!campaign?.bidsSuppressedAt && !flooredGroups && !flooredTargets && !stops.length) return null
+  // No stop, only bids that remember one: Amazon has not taken them back yet. LIVE, the brain would read them as stopped.
+  if (!campaign?.bidsSuppressedAt && !stops.length && !(await prisma.adGroup.count({ where: { campaignId, bidsSuppressedAt: { not: null } } }))) {
+    return 'some of its bids are not back at Amazon yet after a stop: put it under the brain when they are (it is asked again every quarter of an hour; the Control Room says which bid Amazon refuses)'
+  }
   const by = [...new Set([...(campaign?.bidsSuppressedAt && campaign.bidsSuppressedBy ? [campaign.bidsSuppressedBy] : []), ...stops.map((h) => h.by)])]
   return `its bids are held at a floor now${by.length ? ` (by ${by.join(', ')})` : ''}: put it under the brain while its bids serve (after a Min-bid hour, a stop or the stock check gave them back)`
 }
@@ -159,7 +166,7 @@ export async function enrollmentFacts(campaignId: string, opts: { plansJoin?: bo
 /** AB-2 — what a campaign's stop memory still owes it, in words; null when nothing is owed (none, or settled). */
 export function stopMemoryOf(c: { dynamicBidding: unknown; biddingStrategy: unknown; suppressedFromPlacements: unknown; suppressedFromBiddingStrategy: unknown }): EnrollmentFacts['stopMemory'] {
   const savedStrategy = c.suppressedFromBiddingStrategy ? String(c.suppressedFromBiddingStrategy) : null
-  const owed = stopMemoryOwed({ placements: placementsOf(c.dynamicBidding), biddingStrategy: c.biddingStrategy ? String(c.biddingStrategy) : null, savedPlacements: readSavedLanes(c.suppressedFromPlacements), savedStrategy })
+  const owed = stopMemoryOwed({ placements: placementsOf(c.dynamicBidding), biddingStrategy: c.biddingStrategy ? String(c.biddingStrategy) : null, savedPlacements: readSavedLanes(c.suppressedFromPlacements, placementsOf(c.dynamicBidding)), savedStrategy })
   const words = owedWords(owed, savedStrategy)
   return words ? { ...owed, savedStrategy, words } : null
 }
@@ -391,7 +398,7 @@ export async function floorsWithoutMemory(campaignId: string): Promise<number> {
      WHERE ((last.layer IN ('stop', 'stock', 'phase', 'min_bid_hour', 'intraday') AND t."bidCents" <= last."decidedCents")
             -- a give-back still waiting (refused at the gate): the keyword sits at the floor it left
             OR (last.layer = 'restore' AND t."bidCents" <= last."currentCents"))
-       AND t."retiredAt" IS NULL
+       AND t."retiredAt" IS NULL AND t."status" <> 'ARCHIVED' AND t."orphanedAt" IS NULL -- nothing gives such a bid back, brain or not
        AND (t."suppressedFromBidCents" IS NULL OR (c."bidsSuppressedAt" IS NULL AND g."bidsSuppressedAt" IS NULL))`)
   return rows[0]?.n ?? 0
 }

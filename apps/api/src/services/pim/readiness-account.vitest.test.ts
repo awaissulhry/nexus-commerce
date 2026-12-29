@@ -22,6 +22,7 @@ vi.mock('../../db.js', () => ({ default: {
   ] },
   product: { findFirstOrThrow: async () => ({ id: 'p', parentId: null }) },
   readinessIndex: { findMany: (...args: unknown[]) => mocks.index(...args) },
+  channelConnection: { findMany: async () => [{ id: 'store-a', channelType: 'EBAY', displayName: 'test_shop_a' }, { id: 'store-b', channelType: 'EBAY', displayName: 'test_shop_b' }] },
 } }))
 vi.mock('./workspace-destination.js', () => ({ resolveWorkspaceDestination: mocks.destination }))
 vi.mock('./studio-sheet.service.js', () => ({ getStudioSheet: mocks.sheet }))
@@ -69,6 +70,27 @@ describe('account-specific scope readiness', () => {
     // Amazon is not the selected channel, so its account comes from the family
     // (`readFamilyAccountId` → `account-AMAZON`) and its own index row scores it.
     expect(result.scopes.find(scope => scope.id === 'AMAZON')).toMatchObject({ pct: 50, state: 'warn' })
+  })
+
+  it('🔴 a product on sale on two accounts is never "not set up": the worst account is the dot, and each one is named', async () => {
+    vi.resetModules()
+    vi.doMock('./family-account.js', () => ({ readFamilyAccountId: async (_id: string, channel: string) => {
+      if (channel === 'EBAY') throw new Error('Choose an account for eBay Italy.')
+      return `account-${channel}`
+    } }))
+    const { getProductReadiness: read } = await import('./scope-readiness.service.js')
+    const dot = async () => (await read({ productId: 'p', market: 'IT' })).scopes.find(scope => scope.id === 'EBAY')!
+    const two = await dot()
+    expect(two.state).toBe('blocked')
+    expect(two.verdict).toMatchObject({ headline: 'On sale on 2 accounts of eBay Italy.', show: null, details: ['test_shop_a: Blocked.', 'test_shop_b: Ready.', 'Choose an account at the top to work on it.'] })
+    expect(two.verdict!.summary).toBe('test_shop_a: Blocked')
+    const store = (accountId: string, patch = {}) => row({ channel: 'EBAY', market: 'IT', accountId, coordinateKey: `["EBAY","IT","${accountId}",null]`, label: 'eBay · IT', standing: 'listed', ...patch })
+    mocks.index.mockResolvedValue([store('store-a'), store('store-b')])
+    expect((await dot()).verdict!.summary).toBe('Ready on 2 accounts')
+    mocks.index.mockResolvedValue([store('store-a'), store('store-b', { standing: 'notListed', state: 'absent' })])
+    expect(await dot()).toMatchObject({ state: 'ready', verdict: { summary: 'test_shop_a: Ready' } })
+    mocks.index.mockResolvedValue([])
+    expect(await dot()).toMatchObject({ state: 'absent', verdict: { summary: 'No account chosen', headline: 'Choose an account for eBay Italy.' } })
   })
 
   it('reports an unavailable destination without discarding other scopes', async () => {

@@ -141,6 +141,8 @@ export async function readBidDeliveries(targetIds: readonly string[], now: Date 
  */
 export interface BidScopeQuery extends ScopeIdLists {
   market?: string | null
+  /** Several markets at once (merged with `market`): the page's choice of places. */
+  markets?: readonly string[] | null
   portfolioId?: string | null
   productId?: string | null
   campaignId?: string | null
@@ -162,7 +164,7 @@ export async function bidScopeWhere(q: BidScopeQuery): Promise<{ ok: true; where
   const unknown = await unknownScopeId({ campaignIds, adGroupIds, portfolioIds, productIds: products })
   if (unknown) return { ok: false, status: 404, error: unknown }
   const productIds = products ? [...new Set((await Promise.all(products.map((id) => expandProductScope(id)))).flat())] : null
-  const market = q.market?.trim().toUpperCase() || null
+  const markets = mergeIds(q.market?.toUpperCase(), q.markets?.map((m) => m.toUpperCase()))
   const state = q.status === 'any' ? undefined : q.status !== 'all' ? ('ENABLED' as const) : { not: 'ARCHIVED' as const }
   return {
     ok: true,
@@ -175,7 +177,7 @@ export async function bidScopeWhere(q: BidScopeQuery): Promise<{ ok: true; where
         ...(productIds ? { productAds: { some: { productId: { in: productIds } } } } : {}),
         campaign: {
           ...(state ? { status: state } : {}),
-          ...(market ? { marketplace: market } : {}),
+          ...(markets ? { marketplace: markets.length === 1 ? markets[0] : { in: markets } } : {}),
           ...(campaignIds ? { id: { in: campaignIds } } : {}),
           ...(portfolioIds ? { portfolioId: { in: portfolioIds } } : {}),
         },

@@ -51,6 +51,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Button } from '@/design-system/primitives'
 import { AlertTriangle, ExternalLink, Info } from 'lucide-react'
+import Link from '@/lib/workspaces/Link'
 import { AdsDataGrid, type GridColumn } from '../../campaigns/_grid/AdsDataGrid'
 import { getBackendUrl } from '@/lib/backend-url'
 import { SectionEmpty } from './SectionShell'
@@ -236,9 +237,9 @@ export function BindingSection({ scope, weeks, openRail, onRows }: Pick<BspSlotP
         toolbarRight={
           // 🔴 The ONLY affordance on this grid, and it leaves the page. §8.13 + D9: 4 shows the
           // consequence, 6 owns the cause.
-          <a className="h10-bsp-cause" href="/marketing/ads/rules-automation/budget">
+          <Link className="h10-bsp-cause" href="/marketing/ads/rules-automation/budget">
             What may change a budget <ExternalLink size={11} />
-          </a>
+          </Link>
         }
       />
 

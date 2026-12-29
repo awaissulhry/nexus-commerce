@@ -24,12 +24,15 @@ import {
   type SupplyRowIdentity, type SupplyStatus, type SupplyWhich,
 } from '@nexus/shared/supply-status'
 import type { FbaSendSettings } from '@nexus/shared/fba-send-qty'
+import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
+import { WorkspaceCache } from '../../lib/workspace-cache.js'
 import { sendUnderRule } from '../fba-automation/rule-shape.js'
 import { computeFbaSendQty, FbaSendQtyError, FBA_SEND_QTY_MAX_ROWS, readFbaSync, type FbaSendQtyRow, type FbaSyncStatus } from '../replenishment/fba-send-qty.service.js'
 import { heldDismissals, type DismissalHold } from '../replenishment-recommendation.service.js'
 import { isFbaSku, readFbaSkuFacts } from '../replenishment/fba-sku.js'
 import { CANONICAL_SUGGESTION_PARAMS, computeReplenishmentSuggestions } from '../replenishment/suggestions.service.js'
+import { brandOf } from '../stock/variant-words.js'
 
 export const SUPPLY_KILL_ENV = 'NEXUS_DISABLE_SUPPLY_STATUS'
 /** True when the supply status is switched off (the routes answer 503). */
@@ -120,9 +123,10 @@ export async function readSupplyStatuses(
   today.setUTCHours(0, 0, 0, 0)
   const warnings: SupplyWarning[] = []
 
-  const { suggestions, pooledHere } = await deps.computeReplenishmentSuggestions({ ...CANONICAL_SUGGESTION_PARAMS })
   const wanted = opts.productIds ? new Set(opts.productIds) : null
   const parents = opts.parentIds ? new Set(opts.parentIds) : null
+  // Some SKUs asked: only they are worked out (it was every SKU of the business each time, also for the one of a window).
+  const { suggestions, pooledHere } = await deps.computeReplenishmentSuggestions({ ...CANONICAL_SUGGESTION_PARAMS }, wanted || parents ? { productIds: opts.productIds, parentIds: opts.parentIds } : null)
   const rows = wanted || parents
     ? suggestions.filter((s) => wanted?.has(s.productId) || (s.parentId != null && parents?.has(s.parentId)))
     : suggestions
@@ -284,6 +288,57 @@ export async function readSupplyStatuses(
   return { statuses, pooled: pooledHere?.ids ?? new Set(), parentOf, identityOf, fbaRead, fbaFailed, warnings, generatedAt: now.toISOString() }
 }
 
+/* ── the numbers in the menu (GET /fulfillment/supply/badges) ───────────────────────────────────── */
+
+export interface SupplyBadgeCounts {
+  /** At-risk SKUs (Out, Critical, Low) per page of their next step, and the Out ones among them: the list's own two counts. */
+  countsByPage: Record<SupplyPage, number>
+  outByPage: Record<SupplyPage, number>
+}
+/** So many SKUs without a stored level are worked out one by one; more (a business before its first night) = the whole read. */
+const UNSEEN_MAX = 200
+/** ... which is then kept this long, for every tab of the business. */
+const WHOLE_KEPT_MS = 5 * 60_000
+const wholeKept = new WorkspaceCache<'counts', { until: number; read: Promise<SupplyBadgeCounts> }>(1)
+
+async function wholeCounts(): Promise<SupplyBadgeCounts> {
+  const kept = wholeKept.get('counts')
+  if (kept && kept.until > Date.now()) return kept.read
+  const mine = { until: Date.now() + WHOLE_KEPT_MS, read: listSupplyStatuses({ pageSize: 1 }).then(({ countsByPage, outByPage }) => ({ countsByPage, outByPage })) }
+  wholeKept.set('counts', mine)
+  mine.read.catch(() => { if (wholeKept.get('counts') === mine) wholeKept.delete('counts') })
+  return mine.read
+}
+
+/**
+ * The menu asks this each minute in every open tab, so it does not work the shop out: it counts `SupplyStatusLast`, the level and
+ * page every SKU was last checked with (supply-change.service.ts: some seconds after each stock, inbound and Amazon change, and
+ * all of them each night). Worked out for themselves are only the SKUs nobody checked yet and those with a dismissed suggestion,
+ * which may wait on no page. What changes without a check (a reorder setting, a day that passes) shows after the night.
+ */
+export async function supplyBadgeCounts(now = new Date()): Promise<SupplyBadgeCounts> {
+  const judged = { isParent: false, deletedAt: null, status: { not: 'INACTIVE' }, stockPoolLinks: { none: { status: 'active' } } } satisfies Prisma.ProductWhereInput
+  const [unseen, rows] = await Promise.all([
+    prisma.product.findMany({ where: { ...judged, supplyStatusLast: { none: {} } }, select: { id: true }, take: UNSEEN_MAX + 1 }),
+    prisma.supplyStatusLast.findMany({ where: { level: { in: SUPPLY_LEVELS.filter(isAtRisk) }, nextPage: { not: null }, product: judged }, select: { productId: true, level: true, nextPage: true } }),
+  ])
+  if (unseen.length > UNSEEN_MAX) return wholeCounts()
+  const dismissed = await heldDismissals(rows.map((r) => ({ productId: r.productId, urgency: 'LOW' as const })), now)
+  const ask = [...unseen.map((p) => p.id), ...dismissed.keys()]
+  const fresh = ask.length ? (await readSupplyStatuses({ productIds: ask, now })).statuses : []
+
+  const none = () => Object.fromEntries(SUPPLY_PAGES.map((p) => [p, 0])) as Record<SupplyPage, number>
+  const countsByPage = none(), outByPage = none()
+  const add = (page: string, level: string) => {
+    if (!(page in countsByPage)) return
+    countsByPage[page as SupplyPage] += 1
+    if (level === 'OUT') outByPage[page as SupplyPage] += 1
+  }
+  for (const r of rows) if (!dismissed.has(r.productId)) add(r.nextPage!, r.level)
+  for (const s of fresh) if (isAtRisk(s.level) && s.next.page && !s.next.dismissedUntil) add(s.next.page, s.level)
+  return { countsByPage, outByPage }
+}
+
 /* ── the list (GET /fulfillment/supply) ───────────────────────────────────────────────────────── */
 
 export const SUPPLY_SORTS = ['level', 'sku', 'cover'] as const
@@ -307,6 +362,12 @@ export interface SupplyListQuery {
   parentIds?: string | null
   /** `1`: answer only the ids that match (≤ 5,000), no row bodies. */
   idsOnly?: string | number | boolean | null
+  /** Comma list of pages (replenishment, inbound, stock, outbound): only the SKUs at risk whose next step is there. */
+  actsIn?: string | null
+  /** One brand, or several (`brand=A&brand=B`: a name may hold a comma). '' = the SKUs without a brand. */
+  brand?: string | string[] | null
+  /** `1`: also `brands`, for the brand filter. */
+  brands?: string | null
 }
 
 /** One family of `parentIds`: its worst size, its judged sizes per level. */
@@ -322,13 +383,15 @@ export interface SupplyListAnswer {
   sort: SupplySort
   /** Rows per level after every filter but `level` (the ladder bar). */
   counts: Record<SupplyLevel, number>
-  /** At-risk rows per page that acts (the desk's cards), same filters as `counts`. */
+  /** At-risk rows per page that acts (the desk's cards), same filters as `counts` but for `actsIn`. */
   countsByPage: Record<SupplyPage, number>
   /** FB-3c (X17) — of `countsByPage`, the Out rows per page (a rail badge turns red when > 0). */
   outByPage: Record<SupplyPage, number>
-  /** At-risk rows (Out · Critical · Low) per Where after the text filter only (not `where`, not `level`): the desk's
-   *  Where chips from this one read (before: one extra read per lane). */
+  /** At-risk rows (Out · Critical · Low) per Where after every filter but `where` and `level`: the desk's Where chips
+   *  from this one read (before: one extra read per lane). */
   countsByWhere: Record<SupplyWhich, number>
+  /** Only with `brands=1`: the brands of the SKUs at risk after the text filter, A to Z; '' (no brand) last. */
+  brands?: Array<{ name: string; count: number }>
   fbaRead: FbaSyncStatus | null
   warnings: SupplyWarning[]
   generatedAt: string
@@ -371,11 +434,24 @@ export function parseSupplyListQuery(q: SupplyListQuery) {
   if (parentIds.length > SUPPLY_PARENT_IDS_MAX) throw new SupplyStatusError('BAD_QUERY', `parentIds holds at most ${SUPPLY_PARENT_IDS_MAX} products`, 400)
   const idsOnlyWord = String(q.idsOnly ?? '').trim().toLowerCase()
   if (idsOnlyWord && !['1', '0', 'true', 'false'].includes(idsOnlyWord)) throw new SupplyStatusError('BAD_QUERY', `idsOnly must be 1 or 0, not "${q.idsOnly}"`, 400)
+  const actsIn = list(q.actsIn).map((p) => p.toLowerCase())
+  const badPage = actsIn.find((p) => !(SUPPLY_PAGES as readonly string[]).includes(p))
+  if (badPage) throw new SupplyStatusError('BAD_QUERY', `actsIn must be ${SUPPLY_PAGES.join(', ')} (comma separated), not "${badPage}"`, 400)
   return {
+    actsIn: actsIn as SupplyPage[], brands: q.brand == null ? [] : [q.brand].flat().map((b) => String(b).trim()), withBrands: q.brands === '1',
     levels: levels as SupplyLevel[], where: (where || null) as SupplyWhich | null, text: (q.q ?? '').trim().toLowerCase(), ids,
     parentIds, idsOnly: idsOnlyWord === '1' || idsOnlyWord === 'true',
     page: intOf(q.page, 1), pageSize: Math.min(SUPPLY_PAGE_SIZE_MAX, intOf(q.pageSize, SUPPLY_PAGE_SIZE_DEFAULT)), sort: sort as SupplySort,
   }
+}
+
+/** The page that takes the next step of a SKU at risk; null: no risk, or somebody dismissed it, so nothing waits there. */
+const actsInOf = (s: SupplyStatus): SupplyPage | null => (isAtRisk(s.level) && !s.next.dismissedUntil ? s.next.page : null)
+
+/** Each SKU's brand, its own or its product's ('' = none). */
+async function readBrands(productIds: string[]): Promise<Map<string, string>> {
+  const rows = await prisma.product.findMany({ where: { id: { in: productIds } }, select: { id: true, brand: true, parent: { select: { brand: true } } } })
+  return new Map(rows.map((p) => [p.id, brandOf(p, p.parent) ?? '']))
 }
 
 const coverKey = (s: SupplyStatus) => Math.min(s.coverDays.own ?? Infinity, s.coverDays.fba ?? Infinity)
@@ -383,6 +459,13 @@ const SORTERS: Record<SupplySort, (a: SupplyStatus, b: SupplyStatus) => number> 
   level: (a, b) => supplySeverity(a.level) - supplySeverity(b.level) || coverKey(a) - coverKey(b) || a.sku.localeCompare(b.sku),
   cover: (a, b) => coverKey(a) - coverKey(b) || a.sku.localeCompare(b.sku),
   sku: (a, b) => a.sku.localeCompare(b.sku),
+}
+
+/** The brands of the SKUs at risk, A to Z, '' (no brand) last. */
+function brandChoices(rows: readonly SupplyStatus[], brand: (s: SupplyStatus) => string): Array<{ name: string; count: number }> {
+  const counts = new Map<string, number>()
+  for (const s of rows) if (isAtRisk(s.level)) counts.set(brand(s), (counts.get(brand(s)) ?? 0) + 1)
+  return [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => Number(!a.name) - Number(!b.name) || a.name.localeCompare(b.name))
 }
 
 /**
@@ -414,19 +497,26 @@ export async function listSupplyStatuses(query: SupplyListQuery, opts: { now?: D
   }, deps)
   const families = q.parentIds.length ? { families: familiesOf(read, q.parentIds) } : {}
   const texted = read.statuses.filter((s) => !q.text || s.sku.toLowerCase().includes(q.text) || (s.name ?? '').toLowerCase().includes(q.text))
+  // The brands are read only for the page that asks for them.
+  const brandOfSku = q.withBrands || q.brands.length ? await readBrands(texted.map((s) => s.productId)) : null
+  const brand = (s: SupplyStatus) => brandOfSku?.get(s.productId) ?? ''
+  const branded = q.brands.length ? texted.filter((s) => q.brands.includes(brand(s))) : texted
+  const acts = (s: SupplyStatus) => { const page = actsInOf(s); return !q.actsIn.length || (page !== null && q.actsIn.includes(page)) }
+  const lane = (s: SupplyStatus) => !q.where || s.where.which === q.where
   const countsByWhere: Record<SupplyWhich, number> = { OWN: 0, FBA: 0, BOTH: 0 }
-  for (const s of texted) if (isAtRisk(s.level)) countsByWhere[s.where.which] += 1
-  const base = q.where ? texted.filter((s) => s.where.which === q.where) : texted
+  for (const s of branded) if (isAtRisk(s.level) && acts(s)) countsByWhere[s.where.which] += 1
+  const inLane = branded.filter(lane)
+  const base = inLane.filter(acts)
   const counts = Object.fromEntries(SUPPLY_LEVELS.map((l) => [l, 0])) as Record<SupplyLevel, number>
   const countsByPage = Object.fromEntries(SUPPLY_PAGES.map((p) => [p, 0])) as Record<SupplyPage, number>
   const outByPage = Object.fromEntries(SUPPLY_PAGES.map((p) => [p, 0])) as Record<SupplyPage, number>
-  for (const s of base) {
-    counts[s.level] += 1
-    // A dismissed suggestion keeps its level (`counts`), but nothing waits on a page.
-    if (isAtRisk(s.level) && s.next.page && !s.next.dismissedUntil) {
-      countsByPage[s.next.page] += 1
-      if (s.level === 'OUT') outByPage[s.next.page] += 1
-    }
+  for (const s of base) counts[s.level] += 1
+  // A dismissed suggestion keeps its level (`counts`), but nothing waits on a page.
+  for (const s of inLane) {
+    const page = actsInOf(s)
+    if (!page) continue
+    countsByPage[page] += 1
+    if (s.level === 'OUT') outByPage[page] += 1
   }
   const filtered = q.levels.length ? base.filter((s) => q.levels.includes(s.level)) : base
   filtered.sort(SORTERS[q.sort])
@@ -439,7 +529,7 @@ export async function listSupplyStatuses(query: SupplyListQuery, opts: { now?: D
   const start = (q.page - 1) * q.pageSize
   return {
     rows: filtered.slice(start, start + q.pageSize).map((s) => ({ ...s, ...(read.identityOf.get(s.productId) ?? { thumbnailUrl: null, parent: null }) })), total: filtered.length, page: q.page, pageSize: q.pageSize, sort: q.sort,
-    counts, countsByPage, outByPage, countsByWhere, fbaRead: read.fbaRead, warnings: read.warnings, generatedAt: read.generatedAt, ...families,
+    counts, countsByPage, outByPage, countsByWhere, ...(q.withBrands ? { brands: brandChoices(texted, brand) } : {}), fbaRead: read.fbaRead, warnings: read.warnings, generatedAt: read.generatedAt, ...families,
   }
 }
 

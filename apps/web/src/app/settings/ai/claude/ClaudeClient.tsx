@@ -72,7 +72,7 @@ export default function ClaudeClient() {
               ) : rules ? (
                 <RulesPanel rules={rules} onChanged={() => void load()} />
               ) : (
-                <p className="claude-note" role="status">Loading…</p>
+                <p className="claude-note" role="status">Reading…</p>
               )
             ) : (
               <ActivityPanel />

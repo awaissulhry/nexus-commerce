@@ -9,8 +9,11 @@
  * line keeps its productId, so a receipt books stock), paste with the cost in units, not cents (B5: the rate said "to
  * EUR"). Left out on purpose (I11 design notes): the PO picker (bug B3: a sent PO is already Expected), the dead ASN
  * file field (Files tab after create), Old FBA and Transfer types (they live in Outbound and Stock).
+ * A supplier's delivery without a PO names its supplier; the search then shows that supplier's products first.
  */
 import { CARRIER_TRACKING } from '../_arrivals/arrivalsModel'
+import { countProblem } from '@/lib/typed-count'
+import { amountError } from '@/lib/typed-money'
 import { centsOf, rateValue } from '../_window/costsModel'
 
 export type CreateType = 'SUPPLIER' | 'MANUFACTURING'
@@ -29,15 +32,18 @@ export type ExtraCostKey = (typeof EXTRA_COSTS)[number]['key']
 
 export const CREATE_WORDS = {
   title: 'New inbound',
-  subtitle: 'Saves as a draft. Nothing is expected in stock until you mark it submitted.',
+  subtitle: 'Saves as a draft. Its units are expected in stock when you mark it as expected.',
   poTitle: 'Ordering from a supplier? Send the purchase order',
   poText: 'A sent PO is on Arrivals as Expected at once, with its lines. Make one here only for deliveries without a PO, or our own manufacturing.',
   referenceHint: 'Supplier invoice or delivery note',
   pasteHint: 'One line each: SKU, quantity, unit cost in the shipment currency (euro, not cents). Unknown SKUs are listed before anything is added.',
   notHereTitle: 'Not on this form',
-  notHere: 'Old FBA and Transfer types (FBA → Outbound › FBA, transfers → Stock › Transfers). Supplier link without a PO: coming later. ASN file: Files tab after create.',
+  notHere: 'Old FBA and Transfer types (FBA → Outbound › FBA, transfers → Stock › Transfers). ASN file: Files tab after create.',
+  supplierHint: 'Its products then stand first. A problem of this delivery can be claimed from them.',
   foot: 'Draft · you can edit everything until the first unit is received',
   find: 'Find a product by SKU, name or brand',
+  /** The same in the box on a phone. */
+  findShort: 'SKU, name or brand',
   typeMore: 'Type two letters or more of a SKU, a name or a brand.',
   noMatch: 'No product matches. A parent product cannot be expected: pick one of its sizes or colours.',
 } as const
@@ -104,14 +110,14 @@ export interface CreateLine {
 }
 
 /** A product the search found (a sellable SKU: a variation or a product without variations). */
-export interface ProductChoice { productId: string; sku: string; title: string; image: string | null }
+export interface ProductChoice { productId: string; sku: string; title: string; image: string | null; /** One of the chosen supplier's products. */ ofSupplier?: boolean }
 
 export const productSearchPath = (q: string, limit = 12): string =>
   `/products/search?search=${encodeURIComponent(q.trim())}&includeChildren=true&limit=${limit}`
 
 /** IB-7 — the database SKU lookup (exact SKU, then prefix; ≤ 20; a product made a minute ago is found). */
-export const skuLookupPath = (q: string, limit = 12): string =>
-  `/fulfillment/inbound/sku-lookup?q=${encodeURIComponent(q.trim())}&limit=${limit}`
+export const skuLookupPath = (q: string, limit = 12, supplierId = ''): string =>
+  `/fulfillment/inbound/sku-lookup?q=${encodeURIComponent(q.trim())}&limit=${limit}${supplierId ? `&supplierId=${encodeURIComponent(supplierId)}` : ''}`
 
 /** GET /products/search (and the SKU lookup, same shape) → choices; a parent (it has sizes or colours) cannot be expected, so it is left out. */
 export function productChoices(body: unknown): ProductChoice[] {
@@ -119,10 +125,10 @@ export function productChoices(body: unknown): ProductChoice[] {
   if (!Array.isArray(items)) return []
   const seen = new Set<string>()
   return items.flatMap((raw): ProductChoice[] => {
-    const p = raw as { id?: unknown; sku?: unknown; name?: unknown; imageUrl?: unknown; isParent?: unknown } | null
+    const p = raw as { id?: unknown; sku?: unknown; name?: unknown; imageUrl?: unknown; isParent?: unknown; ofSupplier?: unknown } | null
     if (!p || typeof p.id !== 'string' || typeof p.sku !== 'string' || !p.sku.trim() || p.isParent === true || seen.has(p.id)) return []
     seen.add(p.id)
-    return [{ productId: p.id, sku: p.sku.trim(), title: typeof p.name === 'string' && p.name.trim() ? p.name.trim() : p.sku.trim(), image: typeof p.imageUrl === 'string' && p.imageUrl ? p.imageUrl : null }]
+    return [{ productId: p.id, sku: p.sku.trim(), title: typeof p.name === 'string' && p.name.trim() ? p.name.trim() : p.sku.trim(), image: typeof p.imageUrl === 'string' && p.imageUrl ? p.imageUrl : null, ...(p.ofSupplier === true ? { ofSupplier: true } : {}) }]
   })
 }
 
@@ -160,8 +166,9 @@ export function readPaste(text: string): PasteRead {
     if (i === 0 && qtyText && !/^\d+$/.test(qtyText) && /qty|quantity|sku/i.test(line)) return
     if (!sku) { bad.push(`Line ${i + 1}: no SKU.`); return }
     if (!/^\d+$/.test(qtyText) || Number(qtyText) <= 0) { bad.push(`Line ${i + 1} (${sku}): the quantity must be a whole number above 0.`); return }
-    if (costText && centsOf(costText) === undefined) { bad.push(`Line ${i + 1} (${sku}): the unit cost "${costText}" is not an amount like 42.50.`); return }
-    rows.push({ sku, qty: Number(qtyText), cost: costText.replace(',', '.'), line: i + 1 })
+    const cents = centsOf(costText)
+    if (cents === undefined) { bad.push(`Line ${i + 1} (${sku}): ${amountError(costText, `the unit cost "${costText}" is not an amount like 42.50.`)}`); return }
+    rows.push({ sku, qty: Number(qtyText), cost: cents === null ? '' : (cents / 100).toFixed(2), line: i + 1 })
   })
   return { rows, bad }
 }
@@ -189,6 +196,8 @@ export function exactSku(choices: readonly ProductChoice[], sku: string): Produc
 export interface CreateDraft {
   type: CreateType
   warehouseId: string
+  /** The supplier; '' = not said. Our own manufacturing has none. */
+  supplierId: string
   /** yyyy-mm-dd or ''. */
   expectedAt: string
   reference: string
@@ -205,7 +214,7 @@ export interface CreateDraft {
 
 export function emptyCreate(warehouseId = ''): CreateDraft {
   return {
-    type: 'SUPPLIER', warehouseId, expectedAt: '', reference: '', asnNumber: '', carrierCode: '', trackingNumber: '', trackingUrl: '',
+    type: 'SUPPLIER', warehouseId, supplierId: '', expectedAt: '', reference: '', asnNumber: '', carrierCode: '', trackingNumber: '', trackingUrl: '',
     currency: 'EUR', rate: '1.0000', extras: { shippingCostCents: '', customsCostCents: '', dutiesCostCents: '', insuranceCostCents: '' }, notes: '', lines: [],
   }
 }
@@ -213,7 +222,7 @@ export function emptyCreate(warehouseId = ''): CreateDraft {
 /** Has the person typed anything (closing then asks first)? */
 export function createTouched(d: CreateDraft): boolean {
   const e = emptyCreate(d.warehouseId)
-  return d.lines.length > 0 || (['expectedAt', 'reference', 'asnNumber', 'carrierCode', 'trackingNumber', 'trackingUrl', 'notes'] as const).some((k) => d[k].trim() !== e[k])
+  return d.lines.length > 0 || (['supplierId', 'expectedAt', 'reference', 'asnNumber', 'carrierCode', 'trackingNumber', 'trackingUrl', 'notes'] as const).some((k) => d[k].trim() !== e[k])
     || d.currency !== 'EUR' || Object.values(d.extras).some((v) => v.trim() !== '') || d.type !== e.type
 }
 
@@ -245,6 +254,7 @@ export type CreateField = 'warehouseId' | 'trackingUrl' | 'rate' | 'lines' | Ext
 export interface CreateBody {
   type: CreateType
   warehouseId?: string
+  supplierId?: string
   reference?: string
   asnNumber?: string
   expectedAt?: string
@@ -295,16 +305,16 @@ export function createBody(d: CreateDraft): { ok: true; body: CreateBody } | { o
   const extras: Partial<Record<ExtraCostKey, number>> = {}
   for (const e of EXTRA_COSTS) {
     const c = centsOf(d.extras[e.key])
-    if (c === undefined) errors[e.key] = 'An amount like 120.00'
+    if (c === undefined) errors[e.key] = amountError(d.extras[e.key], 'An amount like 120.00')
     else if (c !== null) extras[e.key] = c
   }
   if (d.lines.length === 0) errors.lines = 'Add at least one product.'
   const items: CreateBody['items'] = []
   for (const l of d.lines) {
     const q = l.qty.trim()
-    if (!/^\d+$/.test(q) || Number(q) <= 0) errors[`qty:${l.key}`] = 'A whole number above 0.'
+    if (!/^\d+$/.test(q) || Number(q) <= 0) errors[`qty:${l.key}`] = q && Number(q) !== 0 ? countProblem(q) ?? 'A whole number above 0.' : 'A whole number above 0.'
     const c = centsOf(l.cost)
-    if (c === undefined) errors[`cost:${l.key}`] = 'An amount like 42.50'
+    if (c === undefined) errors[`cost:${l.key}`] = amountError(l.cost, 'An amount like 42.50')
     items.push({ productId: l.productId, sku: l.sku, quantityExpected: Number(q), ...(c != null ? { unitCostCents: c } : {}) })
   }
   if (Object.keys(errors).length) return { ok: false, errors }
@@ -313,6 +323,7 @@ export function createBody(d: CreateDraft): { ok: true; body: CreateBody } | { o
     body: {
       type: d.type,
       warehouseId: d.warehouseId,
+      supplierId: d.type === 'SUPPLIER' ? text(d.supplierId) : undefined,
       reference: text(d.reference),
       asnNumber: text(d.asnNumber),
       expectedAt: d.expectedAt ? dayToIso(d.expectedAt) : undefined,
@@ -338,6 +349,6 @@ export function problemsWords(errors: Partial<Record<CreateField, string>>): str
 /** A refused create, in words: the server's sentence (TRANSFER_MOVED, FBA_MOVED, BAD_INPUT, OVER_PO …) or its status. */
 export function createRefusal(body: { error?: unknown; code?: unknown } | null, status: number): string {
   const error = typeof body?.error === 'string' && body.error.trim() ? body.error.trim() : null
-  if (status === 403) return 'You need the "Manage inbound" right (inbound.manage) to make a shipment.'
+  if (status === 403) return 'You need the "Manage inbound" right to make a shipment.'
   return error ?? `Nexus answered ${status}. Nothing was made.`
 }

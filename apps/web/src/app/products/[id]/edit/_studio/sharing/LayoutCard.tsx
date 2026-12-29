@@ -7,6 +7,7 @@
  * Step 4: when the share offers "Listing content", a draft with no content of its own also gets the other business's
  * content for that listing, once.
  */
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useEffect, useMemo, useState } from 'react'
 
 import { Banner, Card, Listbox, ProgressBar } from '@/design-system/components'
@@ -98,7 +99,7 @@ export function LayoutCard({ productId, canEdit }: { productId: string; canEdit:
           {!canEdit
             ? <p className={styles.note}>You can see this. Making listings needs the “Edit products” permission.</p>
             : button
-              ? <div><Button variant="primary" disabled={busy} onClick={() => { void make() }}>{busy ? (total.main || total.aliases ? 'Making drafts…' : 'Copying content…') : button}</Button></div>
+              ? <div><Button variant="primary" disabled={busy} onClick={() => { void make() }}><SteadyWords now={busy ? (total.main || total.aliases ? 'Making drafts…' : 'Copying content…') : button} all={['Making drafts…', 'Copying content…', button]} /></Button></div>
               : <p className={styles.note}>Nothing to make: what you chose is already here, or no account is chosen.</p>}
         </>)}
     </div>

@@ -25,6 +25,7 @@
  *                brain's enrollment (negatives lever), the rules at Ask me / Auto by the evaluator's own scope matcher
  * Totals come from the same rows the table pages (pure.ts totalsOf, Bid audit M1).
  */
+import { stampOf } from '../yes-shown.js'
 import { Prisma } from '@prisma/client'
 import prisma from '../../../db.js'
 import { logger } from '../../../utils/logger.js'
@@ -207,6 +208,8 @@ export interface WaitingAsk {
 }
 export interface WaitingFact {
   approvalId: string; by: Owner; at: Date; expiresAt: Date | null
+  /** A rule's card: its content in one word, sent back with a yes (yes-shown.ts). It holds no money. */
+  stamp?: string
   /** NFIX — a change plan: how many steps it holds and how many are not this page's (it is decided whole). */
   plan?: { steps: number; offPage: number } | null
   /** HONEST 10 — the ask's own change where this fact lands (each change of an ask has its own copy). */
@@ -218,6 +221,7 @@ export interface WaitingFact {
 export const waitingOfFact = (w: WaitingFact): NonNullable<WasteRow['waiting']> => ({
   approvalId: w.approvalId, by: refOfOwner(w.by), at: w.at.toISOString(), expiresAt: w.expiresAt?.toISOString() ?? null, rows: 1,
   ...(w.plan ? { plan: w.plan } : {}),
+  ...(w.stamp ? { stamp: w.stamp } : {}),
   ...(w.ask ? { action: w.ask.action, match: w.ask.match, level: w.ask.level, text: w.ask.text, ...(w.ask.keepPaused !== undefined ? { keepPaused: w.ask.keepPaused } : {}), ...(w.ask.atAmazon !== undefined ? { atAmazon: w.ask.atAmazon } : {}) } : {}),
   ...(w.changes != null ? { changes: w.changes } : {}),
 })
@@ -961,7 +965,7 @@ export async function loadWasteFacts(market: string, now: Date = new Date(), foc
   for (const c of cards) {
     const type = String(jsonObj(c.proposedAction).type ?? '')
     const by: Owner = { kind: 'RULE', name: c.ruleName ?? names.rules.get(c.ruleId) ?? 'Rule', id: c.ruleId }
-    const fact: WaitingFact = { approvalId: `suggestion:${c.id}`, by, at: c.createdAt, expiresAt: null }
+    const fact: WaitingFact = { approvalId: `suggestion:${c.id}`, by, at: c.createdAt, expiresAt: null, stamp: stampOf(c, false) }
     if (c.entityType === 'AD_TARGET' && type === 'pause_target') {
       // A rule's pause keeps the keyword paused unless its action opts out (automation-action-handlers pause_target).
       const x = { action: 'PAUSE' as const, targetId: c.entityId, adGroupId: null, campaignId: null, text: null }

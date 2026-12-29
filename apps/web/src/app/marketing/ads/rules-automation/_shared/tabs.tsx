@@ -14,17 +14,7 @@
  * Flipping a tab to its own page = build the route, set `routed: true`, drop its branch from the
  * index. Nothing else in the bar changes.
  */
-import Link from '@/lib/workspaces/Link'
-import { usePathname, useSearchParams } from '@/lib/workspaces/navigation'
-import { useMemo, type ComponentProps } from 'react'
-import { Tabs, activeTabFromPath, type TabLinkComponent } from '@/design-system/components'
-import { useAdsMarketplaceOptional } from '../../_shell/MarketplaceContext'
-import { ALL_MARKETS, pageMarket } from '../../_shell/adsMarkets'
 import { RULE_TYPES } from './ruleTypes'
-import { rulesTabCounts, rulesTabItems } from './rulesFrame'
-import { carryQuery, carryTabs } from './scopeFilter/scopeFilterModel'
-import { useRulesTabRules } from './tabCountsContext'
-import styles from './rulesFrame.module.css'
 
 export interface RulesTab {
   key: string
@@ -289,47 +279,11 @@ export function rulesTabHref(tab: RulesTab): string {
 }
 
 /**
- * A tab follows its link without scrolling the page to the top — the bar sits at the top of every page, and a tab
- * changes only what is under it (as the bar did before the design system).
+ * The eleven tabs are rows of the platform's menus since 2026-12-24: the second menu behind the button in the page head,
+ * and the rail (`_frame/menu.ts`). Two bars for one step would be one too many, so this draws nothing. The pages of today
+ * still place it; it goes away with them. What the bar did, the menu does: real links, the current page marked, the
+ * shared filter carried between Bids, Keyword harvest and Negative targeting (`carryTabs`, in `_frame/AdsBand.tsx`).
  */
-const TabLink: TabLinkComponent = (props) => <Link {...(props as ComponentProps<typeof Link>)} scroll={false} />
-
-/**
- * Bid page programme, lane SHELL (2026-10-10) — the eleven tabs as DS link `Tabs`, shared by every tab page so the bar
- * is the same wherever you are.
- *
- * · Real links (`<nav>` with `aria-current="page"`): open in a new tab, middle-click, back and a copied address work.
- * · The tab you are on comes from the ROUTE (`activeTabFromPath`); `active` is only a fallback for a page whose path
- *   no tab names. A page's own sub-path (`/bid/…`) keeps its tab.
- * · A count where the counts provider has one (the tabs that list rules): from the layout's one read, refreshed when a
- *   rule changes (`tabCounts.tsx`), counted for the market the header shows (polish round 2, S12). Nothing to count
- *   (0, or a tab that is not counted) is no pill, on every tab alike; a failed read keeps every label.
- * · `dense` (polish round 2, M6): the eleven tabs fit at 1440 (13.5px labels, 16px apart). Narrower, the strip
- *   scrolls sideways inside itself, the tab you are on in view, with a fade and an arrow at each edge that has more
- *   (`overflow="scroll"`); the scrollbar stays in a band below the labels.
- * · Keyboard: every tab is a Tab stop; ←/→/Home/End move between them; Enter follows.
- * · The filter bar's picks (2026-10-12): between Bid, Keyword Harvest and Negative Targeting the links carry
- *   `?portfolio=&campaign=&adGroup=&product=` (`carryTabs`); every other link is as it was.
- */
-export function RulesTabs({ active }: { active?: string }) {
-  const rules = useRulesTabRules()
-  const pathname = usePathname()
-  const params = useSearchParams()
-  const ads = useAdsMarketplaceOptional()
-  // The market the header shows, read the way the pages read it (AM-28 `useSharedAdsMarket`): the address's `?market=`
-  // wins, else the shared choice. The counts follow it (polish round 2, S12).
-  const market = ads ? pageMarket(params?.get('market') ?? null, { read: ads.readMarkets, shared: ads.scopeMarket, allowAll: true }) : ALL_MARKETS
-  const counts = useMemo(
-    () => (rules ? rulesTabCounts(rules, Object.keys(RULE_TAB_ACTION_TYPES), ruleBelongsToTab, market) : null),
-    [rules, market],
-  )
-  const base = useMemo(() => rulesTabItems(RULES_TABS, counts, rulesTabHref), [counts])
-  const current = activeTabFromPath(base, pathname) ?? active ?? ''
-  const carry = carryQuery(new URLSearchParams(params?.toString() ?? ''))
-  const items = useMemo(() => carryTabs(base, current, carry), [base, current, carry])
-  return (
-    <div className={styles.tabs}>
-      <Tabs size="lg" dense overflow="scroll" ariaLabel="Rules and automation" tabs={items} active={current} linkAs={TabLink} />
-    </div>
-  )
+export function RulesTabs(_: { active?: string }) {
+  return null
 }

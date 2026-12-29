@@ -8,8 +8,8 @@
  * What the sheet changes is only what makes them read only, in the DEFINITION (GRID.md rule 10, as the FBA qty column):
  * not editable, no editor, no setter, no fill handle, no paste, and no pencil (no `onOpenBusiness`). They are set on the
  * Matrix:
- *   - Enter, F2 or a double-click on a cell the Matrix would let this person set opens the Matrix tab (`businessGesture`,
- *     `openMatrixTab`) — or, while the sheet holds an unsaved change, says to wait (the tab guard refuses in silence);
+ *   - Enter, F2 or a double-click on a cell the Matrix would let this person set opens the Matrix tab (`businessGesture`);
+ *     an edit still on its way is saved first (`placeChange.ts`);
  *   - any other open gesture says the cell's sentence (the sheet's refusal: the server's `writeBlockedReason`, "Set on the
  *     Matrix…" or why the Matrix holds it: the parent, a market without B2B, no listing there);
  *   - a paste, a fill or Delete that reaches them changes nothing there and says `BUSINESS_SHEET_COPY.readOnly`. Delete
@@ -37,8 +37,6 @@ export const isBusinessScope = (scope: Pick<ChannelScope, 'channel'> | null | un
 export const BUSINESS_SHEET_COPY = {
   /** A paste, a fill or Delete that reached the pair. */
   readOnly: 'Not changed: B2B price and Quantity discounts are set on the Matrix. Enter or a double-click on one of their cells opens the Matrix.',
-  /** The way to the Matrix while the sheet holds an unsaved change (a save on its way, an open editor). */
-  waitToOpen: 'Wait for the sheet to save, then open the Matrix.',
 } as const
 
 type BusinessScope = Pick<ChannelScope, 'channel' | 'marketplace' | 'label'> & { connectionId?: string | null }
@@ -109,7 +107,7 @@ type GestureKey = Pick<KeyboardEvent, 'key' | 'altKey' | 'ctrlKey' | 'metaKey' |
 
 /**
  * What a gesture on the sheet does to the pair. `open`: Enter, F2 or a double-click on a cell the Matrix would let this
- * person set — the Matrix tab opens (`openMatrixTab`). `readOnly`: Delete or Backspace on the pair, or on a selection that
+ * person set — the Matrix tab opens. `readOnly`: Delete or Backspace on the pair, or on a selection that
  * reaches it — the sentence; the selection's other cells then take the sheet's "Clear or Reset?" (`useSheetControl`), as
  * with an editable column's Delete. null: the sheet's own handling (a held cell's open gesture says its reason).
  * `selected`: the column ids of the selected ranges.
@@ -129,16 +127,6 @@ export function businessGesture(input: { colId: string | null | undefined; row: 
  */
 export const clearsSelectionOn = (channel: string | null | undefined, colId: string): boolean =>
   String(channel ?? '').toUpperCase() === 'AMAZON' && (isBusinessColumnKey(colId) || colId === STOCK_FBA_KEY)
-
-/**
- * Open the Matrix tab — or, while the sheet holds an unsaved change (a save on its way, an open editor), say to wait: the
- * studio's tab guard refuses then, and says nothing. `true` = the Matrix opens.
- */
-export function openMatrixTab(scope: { canChangeEditor?: () => boolean; setTab: (tab: 'matrix') => void }, say: (message: string) => void): boolean {
-  if (scope.canChangeEditor && !scope.canChangeEditor()) { say(BUSINESS_SHEET_COPY.waitToOpen); return false }
-  scope.setTab('matrix')
-  return true
-}
 
 /**
  * The columns a paste lands on, by AG's rule: every selected range's columns, and from the focused cell rightwards as many

@@ -175,6 +175,12 @@ export type ActionHandler = (
      */
     approval?: { changeSetId: string; reason: string; negatives: string[] }
     /**
+     * A person typed the bid or the budget of this yes themselves (`resultBidCents`, `resultBudgetEur`). It is their edit, not
+     * the rule's: written in their name and exactly as typed. The rule's own Min/Max, its largest step and its money of the day do
+     * not bind it; their own limits ask them first (`confirmOwnLimits` is their "Send anyway").
+     */
+    ownNumber?: { actor: `user:${string}`; confirmOwnLimits: boolean }
+    /**
      * Replenishment PR 2 — what is left of the rule's per-execution value cap (`maxValueCentsEur` minus what earlier
      * actions of this run spent), in EUR cents; absent when the rule has no cap. The engine checks the cap only BEFORE an
      * action, against value already spent, so an action that spends (`create_po`) checks its own value against this.
@@ -206,9 +212,9 @@ export const ACTION_HANDLERS: Record<string, ActionHandler> = {
   }),
 
   /**
-   * Notification stub. Wired to the in-app Notification table in
-   * a follow-up. For now: emit a structured log line so operators
-   * can grep the cron output.
+   * "Notify operators". Here it only says that the rule wants it (`delivered`: false in a dry run) and writes a log line; the
+   * evaluator of the domain sends it. Replenishment: services/replenishment/rule-notice.service.ts (the bell, and by mail to
+   * those who want it).
    */
   notify: async (action, context, meta) => {
     const message =
@@ -328,8 +334,6 @@ export const ACTION_HANDLERS: Record<string, ActionHandler> = {
         actedByUserId: true,
         resultingPoId: true,
         reorderQuantity: true,
-        unitCostCents: true,
-        landedCostPerUnitCents: true,
       },
     })
     if (!rec) {
@@ -379,58 +383,46 @@ export const ACTION_HANDLERS: Record<string, ActionHandler> = {
       where: { id: supplierId },
       select: { id: true, name: true, defaultCurrency: true },
     })
-    const unitCostCents = rec.landedCostPerUnitCents ?? rec.unitCostCents ?? 0
+    // Loaded lazily: they pull in the PO stack.
+    const [{ makeOrder, announceOrder }, { draftLineCosts }, { euroCentsOf }] = await Promise.all([
+      import('./buying/make-order.js'), import('./supply/draft-line-costs.service.js'), import('./buying/approval-limit.js'),
+    ])
+    // What the supplier gets, in the supplier's currency. Until 2026-12-24 this was the landed cost (transport and customs
+    // in euro), written as the supplier's price in the supplier's currency.
+    const costs = await draftLineCosts(supplierId, [rec.productId])
+    const unitCostCents = costs.costOf(rec.productId)
     const totalCents = unitCostCents * rec.reorderQuantity
+    const totalCentsEur = await euroCentsOf(prisma as never, totalCents, costs.currencyCode)
+    if (totalCentsEur == null) {
+      return { type: action.type, ok: false, error: `No exchange rate is stored for ${costs.currencyCode}: the value of this order is not known, so no rule may make it` }
+    }
 
     if (meta.dryRun) {
       return {
         type: action.type,
         ok: true,
-        estimatedValueCentsEur: totalCents,
+        estimatedValueCentsEur: totalCentsEur,
         output: {
           dryRun: true,
           recommendationId: recId,
           wouldCreatePoForSupplier: supplier?.name ?? supplierId,
           quantity: rec.reorderQuantity,
           totalCents,
+          currencyCode: costs.currencyCode,
         },
       }
     }
-
-    // RP-5e — the standard PO number (PO-YYMMDD-XXXX) and `po.created` after commit, as every other draft
-    // (create_po, the one-click draft, the PO page) does. Loaded lazily: the PO service pulls in the PO stack.
-    const [{ generatePoNumber }, { publishPoEvent }] = await Promise.all([
-      import('./supply/purchase-order.service.js'),
-      import('./po-events.service.js'),
-    ])
 
     // Atomic: new PO + line item + rec→ACTED with resultingPoId in one
     // transaction, so we never end up with an ACTED rec without a PO (or
     // vice versa). The claim's WHERE re-checks the state: a concurrent run
     // that claimed first leaves count 0 here and this PO rolls back.
     const result = await prisma.$transaction(async (tx) => {
-      const po = await tx.purchaseOrder.create({
-        data: {
-          poNumber: generatePoNumber(),
-          supplierId,
-          status: 'DRAFT',
-          totalCents,
-          currencyCode: supplier?.defaultCurrency ?? 'EUR',
-          createdBy: `automation:${meta.ruleId}`,
-          notes: `Created by automation rule ${meta.ruleId} from recommendation ${recId} at ${new Date().toISOString()}.`,
-          items: {
-            create: [
-              {
-                productId: rec.productId,
-                sku: rec.sku,
-                quantityOrdered: rec.reorderQuantity,
-                unitCostCents,
-              },
-            ],
-          },
-        },
-        select: { id: true, poNumber: true },
-      })
+      const { order: po } = await makeOrder({
+        source: 'RULE', supplierId, currencyCode: costs.currencyCode, createdBy: `automation:${meta.ruleId}`,
+        remark: `Created by automation rule ${meta.ruleId} from recommendation ${recId} at ${new Date().toISOString()}.`,
+        lines: [{ productId: rec.productId, sku: rec.sku, quantity: rec.reorderQuantity, unitCostCents }],
+      }, tx)
       const claimed = rec.status === 'ACTIVE'
         ? await tx.replenishmentRecommendation.updateMany({
             where: { id: recId, status: 'ACTIVE' },
@@ -458,12 +450,12 @@ export const ACTION_HANDLERS: Record<string, ActionHandler> = {
     }
 
     // After commit only: a rolled-back PO never announces itself.
-    publishPoEvent({ type: 'po.created', poId: result.id, poNumber: result.poNumber, ts: Date.now() })
+    announceOrder(result)
 
     return {
       type: action.type,
       ok: true,
-      estimatedValueCentsEur: totalCents,
+      estimatedValueCentsEur: totalCentsEur,
       output: {
         recommendationId: recId,
         purchaseOrderId: result.id,
@@ -553,7 +545,15 @@ export interface EvaluateRuleArgs {
    * reach instead of ringing every operator's bell (which a tick's dry run still does, by design).
    */
   noPersist?: boolean
+  /**
+   * A replenishment rule as it stands in an open form, NOT stored (Rules › "Test on today's data",
+   * replenishment/rule-draft-test.service.ts): it is evaluated in place of a stored one. Always a preview, whatever else the caller says:
+   * a dry run that writes nothing and tells nobody. `ruleId` is then only the name the actions see. Its runs a day are the caller's to count.
+   */
+  draft?: DraftRule
 }
+
+export interface DraftRule { trigger: string; conditions: unknown; actions: unknown; maxValueCentsEur: number | null }
 
 export interface EvaluateRuleResult {
   ruleId: string
@@ -698,9 +698,17 @@ async function adsRunTimeCeiling(actions: unknown, opts: { harvestAutoConfirmed?
   }
 }
 
-export async function evaluateRule(args: EvaluateRuleArgs): Promise<EvaluateRuleResult> {
+type StoredRule = NonNullable<Awaited<ReturnType<typeof prisma.automationRule.findUnique>>>
+/** A rule of a form in the shape of a stored one: off, in dry run, with no limit of runs. */
+const draftRow = (id: string, draft: DraftRule): StoredRule => ({
+  id, name: 'Not saved', domain: 'replenishment', enabled: false, dryRun: true, autonomyLevel: null, maxExecutionsPerDay: null, maxWritesPerDay: null,
+  trigger: draft.trigger, conditions: draft.conditions, actions: draft.actions, maxValueCentsEur: draft.maxValueCentsEur,
+} as unknown as StoredRule)
+
+export async function evaluateRule(input: EvaluateRuleArgs): Promise<EvaluateRuleResult> {
+  const args: EvaluateRuleArgs = input.draft ? { ruleId: input.ruleId, context: input.context, draft: input.draft, forceDryRun: true, isTestRun: true, ignoreEnabled: true, noPersist: true } : input
   const startedAt = Date.now()
-  const rule = await prisma.automationRule.findUnique({ where: { id: args.ruleId } })
+  const rule = args.draft ? draftRow(args.ruleId, args.draft) : await prisma.automationRule.findUnique({ where: { id: args.ruleId } })
   if (!rule) {
     return {
       ruleId: args.ruleId,
@@ -733,6 +741,13 @@ export async function evaluateRule(args: EvaluateRuleArgs): Promise<EvaluateRule
       durationMs: Date.now() - startedAt,
       errorMessage: 'Rule is Off',
     }
+  }
+
+  // Replenishment › Rules: one level for ALL its rules, a ceiling (services/replenishment/automation-state.service.ts). Read at
+  // each evaluation, so lowering it holds at once, also in the middle of a tick. A preview still evaluates.
+  const ceiling = rule.domain === 'replenishment' && !args.noPersist ? await (await import('./replenishment/automation-state.service.js')).readCeiling() : 'AUTO'
+  if (ceiling === 'OFF') {
+    return { ruleId: rule.id, matched: false, status: 'FAILED', actionResults: [], durationMs: Date.now() - startedAt, errorMessage: 'All replenishment rules are Off' }
   }
 
   // EA1/EA2 — advertising builder rules store a UI-friendly shape (nested condition groups +
@@ -1016,6 +1031,7 @@ export async function evaluateRule(args: EvaluateRuleArgs): Promise<EvaluateRule
   // that one, and an account-level setting should not override a per-rule instruction
   // that is already quieter than it.
   let level: typeof declared = args.forceDryRun && declared === 'AUTO' ? 'PROPOSE' : declared
+  if (ceiling === 'PROPOSE' && level === 'AUTO') level = 'PROPOSE'
 
   // 1f (review 2.7) — the graduation ceiling binds at RUN time too. It bound only when a level was SET
   // (`adsRuleLevelRefusal`), so a rule that reached AUTO another way — `PATCH {enabled, dryRun:false}`, a row

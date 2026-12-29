@@ -109,7 +109,7 @@ export function useConnectPopup(onConnected: (m: ConnectedMessage) => void, onCl
   const start = useCallback(async (channelKey: string, opts: StartOptions = {}) => {
     if (attemptRef.current) { popupRef.current?.focus(); return false }
     const workspaceId = opts.workspaceId ?? browserWorkspaceId()
-    if (WORKSPACES_ENABLED && !workspaceId) { setError('Choose a business profile before connecting this account.'); return false }
+    if (WORKSPACES_ENABLED && !workspaceId) { setError('Choose a business before connecting this account.'); return false }
     const attempt: ConnectionAttempt = { channelKey, workspaceId, state: null, ...(!WORKSPACES_ENABLED && opts.url ? { legacy: true } : {}) }
     attemptRef.current = attempt
     const popup = window.open('', '_blank')

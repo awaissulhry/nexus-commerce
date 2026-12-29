@@ -12,6 +12,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { formulaDatabase } from '../../test-support/formula-database.js'
+import { FIELDS } from '@nexus/shared/permissions'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
@@ -124,8 +125,8 @@ beforeAll(async () => {
     await db().rankTarget.create({ data: { key: 'hold', name: 'Hold, no placement', biasPct: 0 } })
   })
   app = Fastify()
-  // The person a give-back is recorded as (the auth hook's `authUser`; no auth hook runs here).
-  app.addHook('preHandler', (r, _p, done) => { (r as { authUser?: { id: string } }).authUser = { id: 'u-test' }; withWorkspace(business, done) })
+  // The person a give-back is recorded as (the auth hook's `authUser`; no auth hook runs here). They may see what the ads cost.
+  app.addHook('preHandler', (r, _p, done) => { (r as { authUser?: { id: string } }).authUser = { id: 'u-test' }; r.__rbacResolved = { isOwner: false, permissions: new Set<string>([FIELDS.financialsAdspendView]) }; withWorkspace(business, done) })
   const { default: advertisingRoutes } = await import('../../routes/advertising.routes.js')
   await app.register(advertisingRoutes, { prefix: '/api' })
   await app.ready()
@@ -222,13 +223,14 @@ describe('a person stops a schedule holding a campaign (3.2)', () => {
     expect(await bids('rr-delta')).toMatchObject({ floored: false, group: { defaultBidCents: 40, suppressedFromBidCents: null, baseBidFromCents: null }, targets: [{ bidCents: 30, baseBidFromCents: null }] })
   })
 
-  it('a bid the write path does not take: the campaign is "failed", its memory and floor kept for the next run', async () => {
+  it('a bid the write path does not take: the campaign is "failed"; its memory is kept and the bid is asked for again', async () => {
     await seed('rr-fail', 40, [20, 25], 'automation:rank-defend-old')
     rec.fail.add('rr-fail-t1')
     const out = await inside(() => releaseScheduleMembers([{ scheduleId: 'old', campaignId: 'rr-fail', windows: [], defaultTargetKey: 'pause' }], 'test'))
     expect(out).toMatchObject({ restored: 0, failed: 1, writes: 2 })
-    expect(await bids('rr-fail')).toMatchObject({ floored: true, targets: [{ bidCents: 20, suppressedFromBidCents: null }, { bidCents: 2, suppressedFromBidCents: 25 }] })
-    await inside(() => db().campaign.update({ where: { id: 'rr-fail' }, data: { bidsSuppressedAt: null } })) // out of later arms' way
+    expect(await bids('rr-fail')).toMatchObject({ floored: false, targets: [{ bidCents: 20, suppressedFromBidCents: null }, { bidCents: 2, suppressedFromBidCents: 25 }] })
+    // Nothing holds the campaign any more; it says that a bid is still on its way back (ads-low-bid-watch.service.ts finishGiveBacks).
+    expect((await inside(() => db().campaign.findUniqueOrThrow({ where: { id: 'rr-fail' } }))).bidsGiveBackAt).toBeInstanceOf(Date)
   })
 
   it('counted against the caps, never refused by one', async () => {

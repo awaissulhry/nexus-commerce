@@ -4,7 +4,7 @@
  * ISR v2 RE-3 — Forecast (board R05 top; phone R16Window lower): 60 days sold + the forecast with its 80 % band (the
  * forecast-detail series; 60 of the 90 read drawn to fit), how good the forecast is for THIS SKU (GET forecast-accuracy?sku:
  * MAPE, MAE, inside the band; bias from the read's own days), the model and when it was built, and the signals inside
- * the forecast (live DrawerPanels: holiday, weather, retail). Model A/B lives on Health.
+ * the forecast (live DrawerPanels: holiday, weather, retail). The method of each kind of SKU is set on Health.
  *
  * The divider "today · actual → forecast" waits for DayBars `marker` (W0-DS3, NEED S): until then a text line under the
  * bars says where today is.
@@ -87,7 +87,7 @@ export function ForecastTab({ row, detail }: { row: WindowRow; detail: DetailBod
             rows={signals.map((x) => ({ id: x.id, cells: [x.signal, x.lift, x.note] }))} />
           <p className={styles.small}>
             Each lift counts once. Accuracy for all SKUs:{' '}
-            {health?.live ? <Link href={health.path}>Health</Link> : <span title="The Health page comes with RE-7">Health (coming later)</span>}
+            {health ? <Link href={health.path}>Health</Link> : 'Health'}
           </p>
         </section>
       </div>

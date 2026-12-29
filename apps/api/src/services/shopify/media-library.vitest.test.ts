@@ -26,10 +26,13 @@ vi.mock('../shopify-publish-gate.service.js', () => ({ getShopifyPublishMode: fi
 vi.mock('./admin-client.js', async original => ({ ...await original<object>(), shopifyAdmin: fixture.admin }))
 
 import { withWorkspace } from '@nexus/database/workspace-context'
+import { testsInBusiness } from '../../test-support/business.js'
 import { mediaSources, defaultShopifyMediaAccount, listShopifyFiles, normalizeShopifyFile, referenceShopifyFile, attachShopifyImage, uploadShopifyFile, SHOPIFY_FILE_FIELDS } from './media-library.service'
 
+testsInBusiness()
 const store = (id = 'store-a', extra = {}) => ({ id, channelType: 'SHOPIFY', isActive: true, isPrimary: false, region: 'demo.myshopify.com', accountLabel: 'Demo', authStatus: 'connected', grantedScopes: ['read_files', 'write_files'], ...extra })
 const remote = (extra = {}): any => ({ __typename: 'MediaImage', id: 'gid://shopify/MediaImage/1', alt: 'Front view', fileStatus: 'READY', createdAt: '2026-09-08T10:00:00Z', updatedAt: '2026-09-08T10:00:00Z', fileErrors: [], preview: { image: { url: 'https://cdn.shopify.com/s/files/1/front.jpg?width=640' } }, image: { url: 'https://cdn.shopify.com/s/files/1/front.jpg', width: 1600, height: 2000 }, mimeType: 'image/jpeg', imageOriginal: { fileSize: 5000 }, ...extra })
+/** A test about two businesses names each of them. */
 const workspace = (id: string, run: () => Promise<any>) => withWorkspace({ workspaceId: id, actorUserId: 'editor', membershipId: null, roleKeys: [] }, run)
 
 beforeEach(() => {

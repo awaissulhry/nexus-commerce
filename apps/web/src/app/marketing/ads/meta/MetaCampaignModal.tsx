@@ -70,8 +70,8 @@ export function MetaCampaignModal({ campaign, currency, range, onClose }: {
               <PerformanceGraph
                 data={chartPoints(d.days, ccy)}
                 xKey="day"
-                left={{ key: 'spend', label: 'Amount spent', axisLabel: `Amount spent (${ccy})`, color: chart.cap, axis: 'left', format: (v) => formatMoney(toMinor(v, ccy), ccy) }}
-                right={{ key: 'value', label: 'Purchase value', axisLabel: `Purchase value (${ccy})`, color: chart.actual, axis: 'right', format: (v) => formatMoney(toMinor(v, ccy), ccy) }}
+                left={{ key: 'spend', label: 'Spend', axisLabel: `Spend (${ccy})`, color: chart.cap, axis: 'left', format: (v) => formatMoney(toMinor(v, ccy), ccy) }}
+                right={{ key: 'value', label: 'Sales it counts', axisLabel: `Sales it counts (${ccy})`, color: chart.actual, axis: 'right', format: (v) => formatMoney(toMinor(v, ccy), ccy) }}
                 height={200}
               />
             ) : (

@@ -299,7 +299,7 @@ async function loadFacts(due: ReadonlyArray<{ row: Row; change: BrainChange }>, 
   const minAt = new Date(Math.min(...due.map((d) => d.row.createdAt.getTime())))
   const later = await prisma.advertisingActionLog.findMany({
     where: {
-      createdAt: { gt: minAt }, OR: [{ amazonResponseStatus: null }, { amazonResponseStatus: { not: 'FAILED' } }],
+      createdAt: { gt: minAt }, OR: [{ amazonResponseStatus: null }, { amazonResponseStatus: { notIn: ['FAILED', 'CANCELLED'] } }],
       AND: [{ OR: [{ entityType: 'CAMPAIGN', entityId: { in: [...new Set(due.flatMap((d) => (d.row.entityType === 'CAMPAIGN' ? [d.row.entityId] : [])))] } }, { entityType: 'PORTFOLIO', entityId: { in: portfolioRowIds } }] }],
     },
     select: { id: true, entityType: true, entityId: true, payloadBefore: true, payloadAfter: true, createdAt: true },

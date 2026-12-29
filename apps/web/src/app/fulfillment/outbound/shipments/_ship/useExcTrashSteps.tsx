@@ -8,7 +8,7 @@
  *   Retry tracking   row (problem button or ⋯) and ticked: at once, as the board (no confirm); one KEYED call
  *                    (retryUploads) for the failed uploads only; it only queues, the paced job sends
  *   Release          ⋯, a parcel on hold only: bulk-release with its id
- *   Contact customer…   the order page's draft modal (R8): Cancel · Save draft, keyed; the saved notice shows here
+ *   Contact customer…   the order window's Messages tab, with words to start from; nothing is sent by itself
  *   Track            the carrier's tracking page in a new tab (opened inside the press)
  *   Restore          row and ticked: at once (board); a 409 SHIPMENT_SECOND_ROOT in the O22 words
  *   Delete           ticked: "Delete n shipments permanently?" with typed DELETE; a 409 SHIPMENT_LABELLED in the O22 words
@@ -18,9 +18,10 @@
  */
 import { useCallback, useRef, useState, type MutableRefObject } from 'react'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
+import { webAddress } from '@/lib/web-address'
 import { CountConfirm } from '../../_ui/CountConfirm'
-import { ContactBuyerModal } from '../../../../orders/[id]/_outbound/ContactBuyerModal'
-import { contactHint, DELETE_WORDS, EXC_WORDS, canRelease, canRetry, contactDraft, contactOrderOf, releaseAnswer, retryAnswer, trackWords, trashAnswer, type RetryOutcome } from './exceptionsModel'
+import { openOrder } from '../../../../orders/_window/orderDoor'
+import { DELETE_WORDS, EXC_WORDS, canRelease, canRetry, contactDraft, releaseAnswer, retryAnswer, trackWords, trashAnswer, type RetryOutcome } from './exceptionsModel'
 import type { StepBanner } from './printedModel'
 import { deleteShipments, releaseShipments, restoreShipments, retryUploads } from './shipmentsApi'
 import { lineWords, type ShipRow } from './shipmentsModel'
@@ -111,16 +112,16 @@ export function useExcTrashSteps(input: ExcTrashStepsInput) {
 
   // ── Track: the tab opens inside the press, so the browser lets it through ──
   const track = useCallback((row: ShipRow) => {
-    if (!row.trackingUrl) return
+    const page = webAddress(row.trackingUrl)
+    if (!page) return
     // Not window.open(url, '_blank', 'noopener'): that always answers null, so a blocked tab could not be told apart.
     const w = window.open('', '_blank')
-    if (w) { w.opener = null; w.location.href = row.trackingUrl }
+    if (w) { w.opener = null; w.location.href = page }
     setNotice(trackWords(row, !!w))
   }, [setNotice])
 
-  // ── Contact buyer (R8: the order page's draft modal; it saves a draft, nothing is sent) ──
-  const [contactRow, setContactRow] = useState<ShipRow | null>(null)
-  const contactOrder = contactRow ? contactOrderOf(contactRow) : null
+  // ── Contact buyer: the chat of the order, with words to start from; nothing is sent by itself ──
+  const contact = (row: ShipRow) => { if (row.order) openOrder(row.order.id, 'messages', { write: true, text: contactDraft(row) }) }
 
   const deleting = !!deleteAsk && deleteAsk.some((r) => working.has(r.id))
   const modals = (
@@ -140,9 +141,6 @@ export function useExcTrashSteps(input: ExcTrashStepsInput) {
         onCancel={() => { if (!deleting) setDeleteAsk(null) }}
         onConfirm={() => void confirmDelete()}
       />
-      {contactRow && contactOrder && (
-        <ContactBuyerModal order={contactOrder} draft={contactDraft(contactRow)} hint={contactHint(contactOrder)} onClose={() => setContactRow(null)} onSaved={(flash) => { setContactRow(null); setNotice(flash) }} />
-      )}
     </>
   )
 
@@ -153,7 +151,7 @@ export function useExcTrashSteps(input: ExcTrashStepsInput) {
     restore,
     track,
     askDelete: (rows: ShipRow[]) => setDeleteAsk(rows),
-    contact: (row: ShipRow) => setContactRow(row),
+    contact,
     modals,
   }
 }

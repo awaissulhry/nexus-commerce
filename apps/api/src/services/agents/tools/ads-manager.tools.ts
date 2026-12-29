@@ -65,6 +65,7 @@ import { verdictMeaning, watchModeOn, watchWeek, watchWeekSummary, type WatchWee
 import { logger } from '../../../utils/logger.js'
 import type { AgentTool, ToolContext, ToolResult, ToolUndo } from '../tool-types.js'
 import type { RuleCheck } from '@nexus/shared/approval-queue'
+import { SEES_ALL } from '../../advertising/ads-report-rights.js'
 import { amazonOverview } from './ads-read.tools.js'
 
 const TOOL = 'report-ads-run'
@@ -134,7 +135,8 @@ const period = (t: { spendCents: number; salesCents: number; orders: number; cli
 
 /** Every Amazon market's figures for the last 7 complete days, the 7 before, and the newest day — as ads-overview reads them. */
 async function marketFigures(): Promise<Map<string, MarketFigures>> {
-  const overview = await amazonOverview({ days: DAYS })
+  // The run keeps them for the business; who reads the run gets them by their names (spendCents, salesCents, acos: financial-fields.ts).
+  const overview = await amazonOverview({ days: DAYS }, SEES_ALL)
   const out = new Map<string, MarketFigures>()
   for (const m of overview.markets) {
     const newest = m.days.find((d) => d.date === m.dataAsOf) ?? m.days.at(-1) ?? null

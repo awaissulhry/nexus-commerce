@@ -14,14 +14,16 @@ import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import { formulaDatabase } from '../../../test-support/formula-database.js'
+import { landAdWrites } from '../../../test-support/land-ad-writes.js'
 import { seedAdsFixture } from '../../../test-support/ads-fixtures.js'
+import { brokenSave, withBrokenSaves } from '../../../test-support/broken-save.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-context.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../../../db.js', async () => {
   const { contextualDatabase } = await import('../../../lib/database-context.js')
   let wrapped: object | null = null
-  return { default: new Proxy({}, { get: (_t, p) => Reflect.get((wrapped ??= contextualDatabase(database.client as never)), p) }) }
+  return { default: new Proxy({}, { get: (_t, p) => Reflect.get((wrapped ??= withBrokenSaves(contextualDatabase(database.client as never) as object)), p) }) }
 })
 vi.mock('../../../lib/queue.js', () => {
   const queue = { add: vi.fn(async () => ({})), addBulk: vi.fn(async () => []), getJob: vi.fn(async () => null), getJobCounts: vi.fn(async () => ({})) }
@@ -50,6 +52,8 @@ import { restoreCampaignBids, suppressAdGroupBids, suppressCampaignBids, restore
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
 const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
+/** Amazon takes what waits in the queue: only then does a give-back forget the bids it put back. */
+const landed = () => inside(() => landAdWrites(database.client))
 const person = (userId: string, via: 'claude' | 'app'): UserPrincipal => ({
   kind: 'user', userId, label: `Person ${userId}`, via, workspace: business,
   permissions: { isOwner: false, permissions: new Set([...Object.values(FEATURES), ...Object.values(FIELDS)]) },
@@ -136,6 +140,8 @@ beforeAll(async () => {
     await campaign('c-rt', { defaultBidCents: 40, targets: [['a', 70]], products: ['RT'] })
     // Short, with a 20 % guardrail: a stepped ad group every existing stop must still floor.
     await campaign('c-step2', { defaultBidCents: 50, targets: [['a', 80], ['b', 60]], products: ['LOW3'] }, { dynamicBidding: { maxBidChangePct: 20 } })
+    await seedProduct('LOW4', 3, 1)
+    await campaign('c-cut', { defaultBidCents: 50, targets: [['a', 80], ['b', 60], ['c', 30]], products: ['LOW4'] }, { dynamicBidding: { maxBidChangePct: 20 } })
     // The retail guard already stopped this campaign; the budget engine floored this ad group on its own.
     await campaign('c-guard', { defaultBidCents: 2, targets: [['a', 2]], products: ['OUT'] }, { bidsSuppressedAt: new Date(), bidsSuppressedBy: 'automation:retail-guard', bidsSuppressedFloorCents: 2 })
     await campaign('c-eng', { defaultBidCents: 2, targets: [['a', 2]], products: ['OUT'] })
@@ -303,6 +309,17 @@ describe('lower-ad-bids-for-stock', () => {
     expect(await bids('g-c-low')).toEqual({ group: [2, 40], owner: 'user:u-approver', targets: { 't-c-low-a': [2, 64] } })
   })
 
+  it('a bid that could not be saved: the rest is lowered, it is named, and the record keeps what was lowered — so the undo finds it', async () => {
+    const asked = await ask('lower-ad-bids-for-stock', { adGroupIds: ['g-c-cut'] })
+    brokenSave.ids.add('t-c-cut-b')
+    const out = await approve(asked.approvalId!).finally(() => brokenSave.ids.clear())
+    expect(out).toMatchObject({ ok: true, status: 'executed', result: { bidsMoved: 3, failed: 1, note: expect.stringMatching(/^Partly run: 3 bids lowered; .*1 bid refused — “term c-cut b”: not sent: /) } })
+    expect(await bids('g-c-cut')).toEqual({ group: [40, null], owner: null, targets: { 't-c-cut-a': [64, null], 't-c-cut-b': [60, null], 't-c-cut-c': [24, null] } })
+    const [record] = await sql<{ before: Row }>('SELECT before FROM "AgentChange" WHERE "approvalId" = $1', [asked.approvalId])
+    expect((record.before.steps as Row[]).map((x) => [x.id, x.fromCents, x.toCents])).toEqual([['g-c-cut', 50, 40], ['t-c-cut-a', 80, 64], ['t-c-cut-c', 30, 24]])
+    expect(await inside(() => undoRequestFor({ approvalId: asked.approvalId! }))).toMatchObject({ request: { tool: 'restore-ad-bids-after-stock', args: { adGroupIds: ['g-c-cut'] } } })
+  })
+
   it('every existing stop still floors a stepped ad group, and gives it back to its stepped bids', async () => {
     const asked = await ask('lower-ad-bids-for-stock', { adGroupIds: ['g-c-step2'] })
     expect(await approve(asked.approvalId!)).toMatchObject({ ok: true, result: { stepped: 1, bidsMoved: 3 } })
@@ -312,11 +329,13 @@ describe('lower-ad-bids-for-stock', () => {
     await inside(() => suppressCampaignBids('c-step2', { actor: 'automation:retail-guard' }))
     expect(await bids('g-c-step2')).toEqual({ group: [2, 40], owner: null, targets: { 't-c-step2-a': [2, 64], 't-c-step2-b': [2, 48] } })
     await inside(() => restoreCampaignBids('c-step2', { actor: 'automation:retail-guard' }))
+    await landed()
     expect(await bids('g-c-step2')).toEqual(stepped)
     // The budget engine's own ad-group floor (a product over its monthly cap).
     await inside(() => suppressAdGroupBids('g-c-step2', { actor: 'automation:budget-manager-cron' }))
     expect(await bids('g-c-step2')).toEqual({ group: [2, 40], owner: 'automation:budget-manager-cron', targets: { 't-c-step2-a': [2, 64], 't-c-step2-b': [2, 48] } })
     await inside(() => restoreAdGroupBids('g-c-step2', { actor: 'automation:budget-manager-cron' }))
+    await landed()
     expect(await bids('g-c-step2')).toEqual(stepped)
   })
 
@@ -349,6 +368,7 @@ describe('restore-ad-bids-after-stock', () => {
     expect(p.effect).toMatch(/their stock back above every restart line\. Spend resumes/)
     const asked = await ask('restore-ad-bids-after-stock', { adGroupIds: ['g-c-low'] })
     expect(await approve(asked.approvalId!)).toMatchObject({ ok: true, status: 'executed', result: { gaveBack: 1, bidsRestored: 2 } })
+    await landed()
     // The floor's memory (the stepped bids) and then the step: back to the bids before the stock problem.
     expect(await bids('g-c-low')).toEqual({ group: [50, null], owner: null, targets: { 't-c-low-a': [80, null] } })
     expect(await inside(() => undoRequestFor({ approvalId: asked.approvalId! }))).toMatchObject({ request: { tool: 'lower-ad-bids-for-stock', args: { adGroupIds: ['g-c-low'] } } })

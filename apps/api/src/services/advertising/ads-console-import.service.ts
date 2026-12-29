@@ -28,6 +28,7 @@
  */
 import prisma from '../../db.js'
 import { normalizeMarketplaceCode } from '../../utils/marketplace-code.js'
+import { CONSOLE_LOOK } from './ads-report-specs.js'
 
 export interface ImportError {
   line: number
@@ -144,6 +145,8 @@ function parseCsv(text: string): string[][] {
   return out
 }
 
+const addTo = (to: ParsedRow, x: ParsedRow): void => { for (const n of ['impressions', 'clicks', 'costCents', 'salesCents', 'purchases', 'sourceRows'] as const) to[n] += x[n] }
+
 export function parseUnifiedReport(text: string): ParseResult {
   // Trap 6 — strip the BOM before the header is read, or the first column name
   // is "﻿Date range" and every lookup on it misses.
@@ -173,6 +176,8 @@ export function parseUnifiedReport(text: string): ParseResult {
 
   // Trap 7 — fold traffic and conversion lines that share a natural key.
   const merged = new Map<string, ParsedRow>()
+  /** Without the number of the ad: the lines of one thing, by their product. */
+  const products = new Map<string, Set<string>>()
   let rowsRead = 0
   let rowsSkipped = 0
   let windowStart: string | null = null
@@ -218,19 +223,18 @@ export function parseUnifiedReport(text: string): ParseResult {
     const rawMkt = cell(r, 'Advertised product marketplace')
     const marketplace = normalizeMarketplaceCode(rawMkt.replace(/^U(?=AMAZON_)/, ''), 'UNKNOWN')
 
-    const key = [
-      win.start, win.end, campaignId, cell(r, 'Ad group ID'), cell(r, 'Ad ID'),
-      cell(r, 'Target ID'), cell(r, 'Search term'), cell(r, 'Placement classification'), marketplace,
-    ].join('')
+    const adId = cell(r, 'Ad ID'), product = [cell(r, 'Advertised product ID'), cell(r, 'Advertised product SKU')], targetId = cell(r, 'Target ID')
+    // Without the number of the ad or of the target the words name them: two products of one ad group are two lines.
+    const about = JSON.stringify([
+      win.start, win.end, campaignId, cell(r, 'Ad group ID'), adId,
+      targetId, cell(r, 'Search term'), cell(r, 'Placement classification'), marketplace,
+      ...(targetId ? [] : [cell(r, 'Targeting'), cell(r, 'Targeting match type')]),
+    ]), key = adId ? about : about + JSON.stringify(product)
+    if (!adId) products.set(about, (products.get(about) ?? new Set()).add(key))
 
     const existing = merged.get(key)
     if (existing) {
-      existing.impressions += impressions as number
-      existing.clicks += clicks as number
-      existing.costCents += costCents as number
-      existing.salesCents += salesCents as number
-      existing.purchases += purchases as number
-      existing.sourceRows++
+      addTo(existing, { impressions, clicks, costCents, salesCents, purchases, sourceRows: 1 } as ParsedRow)
       // The conversion line carries no product enrichment, so keep whichever
       // side actually has it rather than letting a blank overwrite a value.
       existing.asin ??= orNull(cell(r, 'Advertised product ID'))
@@ -270,6 +274,14 @@ export function parseUnifiedReport(text: string): ParseResult {
     if (!windowEnd || win.end > windowEnd) windowEnd = win.end
   }
 
+  // The line of a sale carries no product. With the number of the ad it found its place above; without it, it goes to the only product there is.
+  for (const keys of products.values()) {
+    const bare = [...keys].find((k) => !merged.get(k)!.asin && !merged.get(k)!.sku)
+    if (!bare || keys.size !== 2) continue
+    addTo(merged.get([...keys].find((k) => k !== bare)!)!, merged.get(bare)!)
+    merged.delete(bare)
+  }
+
   const rows = [...merged.values()]
   const totals = rows.reduce(
     (t, r) => ({
@@ -303,6 +315,12 @@ export interface PreviewResult {
   rowsNew: number
   rowsUnchanged: number
   rowsConflicting: number
+  /** Of those with other numbers: they name no ad and no product, and neither did the older ones. A file about another product looks the same. */
+  rowsNameless: number
+  /** New lines that share only some of their days with a line that was read in before: those days would stand in the report twice. */
+  rowsShared: number
+  /** Lines that can be the same as one of an older file, and one of the two files does not say enough to know it: both will count. */
+  rowsUnsure: number
   rowsSkipped: number
   rowsErrored: number
   windowStart: string | null
@@ -327,47 +345,10 @@ const ERROR_CAP = 500
 export async function previewImport(fileName: string, fileSize: number, text: string): Promise<PreviewResult> {
   const parsed = parseUnifiedReport(text)
 
-  // Compare against what previous COMMITTED imports already hold, so re-uploading
-  // the same export is visibly a no-op rather than a silent duplication.
-  let rowsNew = 0
-  let rowsUnchanged = 0
-  let rowsConflicting = 0
-  if (parsed.rows.length) {
-    const prior = await prisma.adsConsoleRow.findMany({
-      where: { import: { status: 'COMMITTED' } },
-      select: {
-        windowStart: true, windowEnd: true, campaignId: true, adGroupId: true, adId: true,
-        targetId: true, searchTerm: true, placement: true, marketplace: true,
-        impressions: true, clicks: true, costCents: true, salesCents: true, purchases: true,
-      },
-    })
-    const k = (r: {
-      windowStart: Date | string; windowEnd: Date | string; campaignId: string
-      adGroupId: string | null; adId: string | null; targetId: string | null
-      searchTerm: string | null; placement: string | null; marketplace: string
-    }) => [
-      typeof r.windowStart === 'string' ? r.windowStart : r.windowStart.toISOString().slice(0, 10),
-      typeof r.windowEnd === 'string' ? r.windowEnd : r.windowEnd.toISOString().slice(0, 10),
-      r.campaignId, r.adGroupId ?? '', r.adId ?? '', r.targetId ?? '',
-      r.searchTerm ?? '', r.placement ?? '', r.marketplace,
-    ].join('')
-    const priorMap = new Map(prior.map((p) => [k(p), p]))
-    for (const r of parsed.rows) {
-      const p = priorMap.get(k(r))
-      if (!p) rowsNew++
-      else if (
-        p.impressions === r.impressions && p.clicks === r.clicks &&
-        p.costCents === r.costCents && p.salesCents === r.salesCents && p.purchases === r.purchases
-      ) rowsUnchanged++
-      else rowsConflicting++
-    }
-  }
-
   const rec = await prisma.adsConsoleImport.create({
     data: {
       fileName, fileSize, status: parsed.rows.length ? 'PREVIEW' : 'FAILED',
       rowsRead: parsed.rowsRead, rowsMerged: parsed.rowsMerged,
-      rowsNew, rowsUnchanged, rowsConflicting,
       rowsSkipped: parsed.rowsSkipped, rowsErrored: parsed.errors.length,
       windowStart: parsed.windowStart ? new Date(`${parsed.windowStart}T00:00:00Z`) : null,
       windowEnd: parsed.windowEnd ? new Date(`${parsed.windowEnd}T00:00:00Z`) : null,
@@ -386,8 +367,13 @@ export async function previewImport(fileName: string, fileSize: number, text: st
   // The parsed rows are held on the preview row itself so COMMIT does not need
   // the file again — an operator who previews, walks away and returns to commit
   // must get exactly the rows they were shown, not a re-parse of something else.
+  let said = { rowsNew: 0, rowsUnchanged: 0, rowsConflicting: 0, rowsNameless: 0, rowsShared: 0, rowsUnsure: 0 }
   if (parsed.rows.length) {
     await writeRows(rec.id, parsed.rows)
+    // Beside what is read in already, by the rule of the report: the same file again is visibly nothing new.
+    said = (await prisma.$queryRawUnsafe<Array<typeof said>>(CONSOLE_LOOK, rec.id))[0]!
+    const { rowsNew, rowsUnchanged, rowsConflicting } = said
+    await prisma.adsConsoleImport.update({ where: { id: rec.id }, data: { rowsNew, rowsUnchanged, rowsConflicting } })
   }
 
   return {
@@ -396,7 +382,7 @@ export async function previewImport(fileName: string, fileSize: number, text: st
     status: rec.status,
     rowsRead: parsed.rowsRead,
     rowsMerged: parsed.rowsMerged,
-    rowsNew, rowsUnchanged, rowsConflicting,
+    ...said,
     rowsSkipped: parsed.rowsSkipped,
     rowsErrored: parsed.errors.length,
     windowStart: parsed.windowStart,
@@ -468,7 +454,8 @@ export async function listImports() {
 }
 
 /** The error file: one row per problem, naming the field and the offending value. */
-export async function errorCsv(importId: string): Promise<{ filename: string; body: Buffer }> {
+/** `money`: may this person see it? A cell that is no number can still be an amount, so without the right the file says only where it stands. */
+export async function errorCsv(importId: string, money: boolean): Promise<{ filename: string; body: Buffer }> {
   const rec = await prisma.adsConsoleImport.findUnique({ where: { id: importId } })
   if (!rec) throw new Error('Import not found')
   const errs = (rec.errors as unknown as ImportError[] | null) ?? []
@@ -477,7 +464,7 @@ export async function errorCsv(importId: string): Promise<{ filename: string; bo
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
   }
   const lines = ['Line,Field,Offending value,Problem']
-  for (const e of errs) lines.push([e.line, e.field, e.value, e.message].map(esc).join(','))
+  for (const e of errs) lines.push([e.line, e.field, money ? e.value : e.value ? 'Hidden' : '', e.message].map(esc).join(','))
   return {
     filename: `import-errors-${rec.fileName.replace(/\.[^.]+$/, '')}.csv`,
     body: Buffer.from('﻿' + lines.join('\r\n') + '\r\n', 'utf8'),

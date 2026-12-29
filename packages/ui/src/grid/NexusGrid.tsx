@@ -51,8 +51,10 @@ import { useAgThemeMode } from './hooks/useAgThemeMode'
 import { GridDensityProvider, useGridDensity } from './hooks/useGridDensity'
 import { useReadGridKeys } from './hooks/useReadGridKeys'
 import { useScrollEdges } from './hooks/useScrollEdges'
+import { useCellMarks } from './hooks/useCellMarks'
 import { CutCells } from './hooks/useCutCells'
 import { GridEmptyCellsContext, type GridEmptyCells } from './renderers/emptyCells'
+import { measuresItsRows, rowsHoldTheirWords } from './rowsHoldTheirWords'
 import './theme/grid.css'
 
 registerGridModules()
@@ -388,7 +390,23 @@ export function NexusGrid<T>({
     })
     setFitHeight((h) => (h === next ? h : next))
   }, [fitRows, headerHeight, rowHeight, plainMaxHeight])
-  const handleFirstDataRendered = useCallback((e: FirstDataRenderedEvent<T>) => { measureRows(e.api); onFirstDataRendered?.(e) }, [measureRows, onFirstDataRendered])
+  /** `autoHeight` columns: the words stay away until AG has given the rows their height, never longer than 6 seconds. */
+  const measuresRows = measuresItsRows(agProps.columnDefs, defaultColDef)
+  const [rowsStand, setRowsStand] = useState(false)
+  const nextLook = useRef(0)
+  useEffect(() => () => cancelAnimationFrame(nextLook.current), [])
+  const waitForRows = useCallback(() => {
+    const until = performance.now() + 6_000
+    let good = 0
+    const look = () => {
+      good = wrapRef.current && rowsHoldTheirWords(wrapRef.current) ? good + 1 : 0
+      if (good > 1 || performance.now() > until) setRowsStand(true)
+      else nextLook.current = requestAnimationFrame(look)
+    }
+    cancelAnimationFrame(nextLook.current)
+    nextLook.current = requestAnimationFrame(look)
+  }, [])
+  const handleFirstDataRendered = useCallback((e: FirstDataRenderedEvent<T>) => { measureRows(e.api); if (measuresRows) waitForRows(); onFirstDataRendered?.(e) }, [measureRows, measuresRows, waitForRows, onFirstDataRendered])
   const handleModelUpdated = useCallback((e: ModelUpdatedEvent<T>) => { measureRows(e.api); onModelUpdated?.(e) }, [measureRows, onModelUpdated])
 
   const handleGridReady = useCallback(
@@ -484,7 +502,8 @@ export function NexusGrid<T>({
   useEffect(() => {
     const api = apiRef.current
     if (!api || api.isDestroyed()) return
-    api.resetRowHeights()
+    // Rows a column measures (`autoHeight`) are AG's own to size: a reset there does nothing and warns in development (#3).
+    if (!api.getColumns()?.some((c) => c.getColDef().autoHeight)) api.resetRowHeights()
     // Pinned rows are measured when their data is set, not by `resetRowHeights` — re-set them.
     for (const key of ['pinnedTopRowData', 'pinnedBottomRowData'] as const) {
       const data = api.getGridOption(key)
@@ -632,6 +651,8 @@ export function NexusGrid<T>({
   // words are cut shows them whole: a `title` under the pointer, the DS tooltip's bubble on keyboard focus (`<CutCells />`,
   // below the wrapper: its state re-renders that layer only).
   const refreshEdges = useScrollEdges(wrapRef)
+  // What each cell holds, as attributes the stylesheet reads in place of `:has()` (`cellMarks.ts`).
+  useCellMarks(wrapRef)
   // One object for the life of the grid: AG reads `autoSizeStrategy` once, and a new object on every render made it
   // warn (#22) on every render of every `plain` grid.
   const plainAutoSize = useMemo(() => (plain ? ({ type: 'fitGridWidth' } as const) : undefined), [plain])
@@ -686,6 +707,8 @@ export function NexusGrid<T>({
         data-empty-cells={emptyCells}
         // Read by grid.css: a reading grid's focus box shows for the keyboard only.
         data-reads={reads || undefined}
+        // Read by grid.css: rows of several lines show their words when they are tall enough for them.
+        data-rows-measured={measuresRows ? (rowsStand ? 'yes' : 'no') : undefined}
       >
         {/* The cells read the density the grid settled on (prop > outer provider > default), so a
             compact row never holds a Spacious thumbnail. With no prop this repeats the outer value. */}

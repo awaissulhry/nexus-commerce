@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyMediaOps, emptyMediaPlan, inverseMediaOps, knownSetRefs, mediaLayerKey, MediaPlanEditError, mediaOpSchema, mediaPlanSchema, collapseVersionsInPlan, planAssetIds, replaceAssetInPlan, resolveAxis, resolveSet, resolveSwatch, type MediaPlan, type MediaPlanStack } from './media-plan'
+import { applyMediaOps, setRefSchema, emptyMediaPlan, inverseMediaOps, knownSetRefs, mediaLayerKey, MediaPlanEditError, mediaOpSchema, mediaPlanSchema, collapseVersionsInPlan, planAssetIds, replaceAssetInPlan, resolveAxis, resolveSet, resolveSwatch, type MediaPlan, type MediaPlanStack } from './media-plan'
 
 const plan = (sets: MediaPlan['sets'], axis?: string | null): MediaPlan => ({ version: 1, ...(axis !== undefined ? { axis } : {}), sets })
 const ids = (...list: string[]) => list.map(assetId => ({ assetId }))
@@ -171,4 +171,11 @@ describe('language versions of one photo (W4b)', () => {
     expect(collapseVersionsInPlan({ version: 1, sets: { common: ids('chart-fr', 'chart-es') } }, ['chart-it', 'chart-es', 'chart-fr'], 'chart-it').sets.common).toEqual(ids('chart-fr'))
     expect(collapseVersionsInPlan(plan, ['n1', 'cover'], 'n1')).toBe(plan)
   })
+})
+
+it('a value whose code starts with a digit (3XL, 48) can have its own photos', () => {
+  expect(setRefSchema.safeParse('value:size:3xl').success).toBe(true)
+  expect(setRefSchema.safeParse('value:size:48').success).toBe(true)
+  expect(applyMediaOps({ shared: emptyMediaPlan() }, 'SHARED', [{ op: 'insert', set: 'value:size:3xl', assetIds: ['a'] }]).sets.values).toEqual({ 'size:3xl': [{ assetId: 'a' }] })
+  expect(setRefSchema.safeParse('value:size:3 xl').success).toBe(false)
 })

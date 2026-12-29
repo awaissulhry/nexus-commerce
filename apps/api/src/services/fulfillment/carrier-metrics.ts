@@ -30,6 +30,31 @@ export function labelCostSummary(
   return { totalCostCents, costSamples, avgCostCents: costSamples > 0 ? Math.round(totalCostCents / costSamples) : null }
 }
 
+/** One label as its cost is counted: what it cost, in which money, on which day it was bought (the shipment's day when no label day is kept). */
+export interface LabelCost { costCents: number | null; currencyCode?: string | null; labelPrintedAt?: Date | null; createdAt?: Date }
+export interface ForeignLabels {
+  /** Counted in euro, each label at the rate of its own day (the rates that Insights uses: services/numbers/sales.ts readRates). */
+  converted: Array<{ currency: string; count: number }>
+  /** No rate of this money is stored: in no total and no average, shown in its own money. */
+  apart: Array<{ currency: string; count: number; totalCostCents: number }>
+}
+const dayOf = (s: LabelCost): string => (s.labelPrintedAt ?? s.createdAt ?? new Date()).toISOString().slice(0, 10)
+
+/** Every label in euro cents, a label without a rate as null; and what was not in euro. Two kinds of money are never added. */
+export function labelCostsInEuro<T extends LabelCost>(shipments: readonly T[], perEuro: (currency: string, day: string) => number | null): { costs: Array<{ costCents: number | null }>; foreign: ForeignLabels } {
+  const converted = new Map<string, number>(), apart = new Map<string, { count: number; totalCostCents: number }>()
+  const costs = shipments.map((s) => {
+    const cost = knownLabelCostCents(s.costCents), currency = (s.currencyCode ?? 'EUR').toUpperCase()
+    if (cost == null || currency === 'EUR') return { costCents: cost }
+    const rate = perEuro(currency, dayOf(s))
+    if (rate && rate > 0) { converted.set(currency, (converted.get(currency) ?? 0) + 1); return { costCents: Math.round(cost / rate) } }
+    const own = apart.get(currency) ?? { count: 0, totalCostCents: 0 }
+    apart.set(currency, { count: own.count + 1, totalCostCents: own.totalCostCents + cost })
+    return { costCents: null }
+  })
+  return { costs, foreign: { converted: [...converted].map(([currency, count]) => ({ currency, count })), apart: [...apart].map(([currency, own]) => ({ currency, ...own })) } }
+}
+
 /**
  * When the carrier's last label was made: the later of the stored Carrier.lastUsedAt and its newest printed label
  * (labelPrintedAt; nothing writes lastUsedAt today, so a carrier with labels would read "Last label —").

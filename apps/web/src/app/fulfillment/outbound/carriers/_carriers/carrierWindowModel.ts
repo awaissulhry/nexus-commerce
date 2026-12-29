@@ -86,6 +86,9 @@ export function withCarrierParams(query: string | URLSearchParams, state: Carrie
 export interface CarrierPreferences {
   includeInRateShop?: boolean
   autoTierEnabled?: boolean
+  /** Amazon Buy Shipping: every label asks for a signature. */
+  signatureOnLabels?: boolean
+  /** The older key of the same switch: no label ever read it. */
   requireSignature?: boolean
 }
 
@@ -107,7 +110,7 @@ export interface CarriersAnswer {
   items: CarrierRow[]
   modes?: { SENDCLOUD: 'live' | 'test' | 'dry-run'; AMAZON_BUY_SHIPPING: 'live' | 'off' }
   keys?: { SENDCLOUD: { publicKeyEnd: string | null; integrationId: number | null } | null }
-  webhook?: { secret: 'nexus' | 'server' | 'none'; secretEnd: string | null; lastUpdateAt: string | null; lastUpdate: string | null }
+  webhook?: { address?: string | null; secret: 'nexus' | 'server' | 'key' | 'none'; secretEnd: string | null; lastUpdateAt: string | null; lastUpdate: string | null }
   /** The newest printed label per carrier code (ISO), also for a carrier with no row (Manual labels). An older API leaves it out. */
   lastLabelAt?: Partial<Record<string, string | null>>
 }
@@ -284,7 +287,7 @@ export function connectView(answer: CarriersAnswer | null, code: CarrierCode, no
     : code === 'AMAZON_BUY_SHIPPING'
       ? `Whether Amazon Buy Shipping buys real labels is a server setting.${
         mode ? (mode.label === 'Live' ? ' It is live here.' : ' It is off here: no Buy Shipping label is bought.') : ''}`
-      : null
+      : code === 'SENDCLOUD' && on ? `Live or test labels is a setting of this server, the same for everybody: it cannot be switched here.${mode ? ` It is set to “${mode.label}”.` : ''}` : null
   return {
     status: statusWords(answer, code),
     mode,
@@ -297,8 +300,7 @@ export function connectView(answer: CarriersAnswer | null, code: CarrierCode, no
   }
 }
 
-export const TEST_MODE_HELD = 'Coming later: test or live labels is a server setting today, not a switch.'
-export const AMAZON_TEST_HELD = 'Amazon Buy Shipping has no test call: it uses the Amazon seller connection, which Settings › Connections checks.'
+export const AMAZON_TEST_HELD = 'Amazon Buy Shipping has no test call: it uses the Amazon seller connection, which Channels checks.'
 
 export interface Notice { tone: 'success' | 'warning' | 'danger' | 'info'; title: string; description: string; secret?: string }
 
@@ -387,32 +389,34 @@ export interface PreferenceRow {
   title: string
   text: string
   on: boolean
-  /** "Saved, not used yet": the value is stored, nothing reads it yet. */
-  storedOnly: boolean
 }
 
 /**
  * The rows the server reads (Show in the rate list: the rate shop; Pick a service by destination: Sendcloud's service
- * pick), then the signature, which is stored only. No "prefer cheapest / fastest": #3170 removed them (nothing read them,
+ * pick; Ask for a signature: Amazon Buy Shipping, label-extras.ts). Sendcloud sells a signature as a service of its own, so it has no such
+ * switch. A switch that somebody set before labels read it starts off, and says so. No "prefer cheapest / fastest": #3170 removed them (nothing read them,
  * Nexus always picks the cheapest service).
  */
 export function preferenceRows(code: CarrierCode, prefs: CarrierPreferences | null): PreferenceRow[] {
   if (code === 'MANUAL') return []
   const rows: PreferenceRow[] = [{
     key: 'includeInRateShop', title: 'Show in the rate list', text: 'Its prices appear when a person compares rates on a parcel.',
-    on: prefs?.includeInRateShop ?? true, storedOnly: false,
+    on: prefs?.includeInRateShop ?? true,
   }]
   if (code === 'SENDCLOUD') {
     rows.push({
       key: 'autoTierEnabled', title: 'Pick a service by destination',
       text: 'When no mapping fits, Italy and EU get a standard service and the rest of the world an express one.',
-      on: prefs?.autoTierEnabled ?? true, storedOnly: false,
+      on: prefs?.autoTierEnabled ?? true,
     })
   }
-  rows.push({
-    key: 'requireSignature', title: 'Ask for a signature', text: 'Stored with the carrier; labels do not ask for it yet.',
-    on: prefs?.requireSignature ?? false, storedOnly: true,
-  })
+  if (code === 'AMAZON_BUY_SHIPPING') {
+    rows.push({
+      key: 'signatureOnLabels', title: 'Ask for a signature',
+      text: `Every Amazon label asks for one at the door. It can cost more: the price you see before you buy includes it.${prefs?.requireSignature && prefs.signatureOnLabels === undefined ? ' It was switched on here before, but no label asked for it. Switch it on again to use it.' : ''}`,
+      on: prefs?.signatureOnLabels ?? false,
+    })
+  }
   return rows
 }
 
@@ -494,14 +498,19 @@ export function senderRows(warehouses: readonly Warehouse[], senders: readonly S
 
 export const WEBHOOK_PATH = '/api/webhooks/sendcloud'
 
-export function webhookView(answer: CarriersAnswer | null, now: number): { secret: string; secretMono: boolean; last: string } {
+/** What a person does in Sendcloud. Each business has its own Sendcloud, and all of them get the same address: the secret says whose message it is. */
+export const WEBHOOK_STEPS = 'In Sendcloud: Settings, Integrations, your integration. Paste the address as the webhook address and switch it on. Does it ask for a signature key? Make a new secret here and paste it there.'
+
+export function webhookView(answer: CarriersAnswer | null, now: number): { address: string; secret: string; secretMono: boolean; last: string; steps: string | null } {
   const w = answer?.webhook
-  if (!w) return { secret: '—', secretMono: false, last: '—' }
+  const address = w?.address ?? WEBHOOK_PATH
+  if (!w) return { address, secret: '—', secretMono: false, last: '—', steps: null }
   const secret = w.secret === 'nexus' && w.secretEnd ? `••••${w.secretEnd}`
     : w.secret === 'server' ? 'Set on the server'
-      : w.secret === 'none' ? 'None: Sendcloud\'s updates are refused' : 'Set in Nexus'
-  const last = w.lastUpdateAt ? `${whenWords(w.lastUpdateAt, { now })}${w.lastUpdate ? ` · ${w.lastUpdate}` : ''}` : 'None received yet'
-  return { secret, secretMono: w.secret === 'nexus' && !!w.secretEnd, last }
+      : w.secret === 'key' ? 'The secret key of your Sendcloud keys'
+        : w.secret === 'none' ? 'None: Sendcloud\'s messages are refused' : 'Set in Nexus'
+  const last = w.lastUpdateAt ? `${whenWords(w.lastUpdateAt, { now })}${w.lastUpdate ? ` · ${w.lastUpdate}` : ''}` : 'None came yet'
+  return { address, secret, secretMono: w.secret === 'nexus' && !!w.secretEnd, last, steps: w.lastUpdateAt ? null : WEBHOOK_STEPS }
 }
 
 // ── The window: Accounts ────────────────────────────────────────────────────────────────────────────────────────────

@@ -2,21 +2,26 @@
 
 /**
  * ISR v2 RE-3 — Supplier (board R06 top): who can supply it (GET products/:id/supplier-comparison: landed € a unit with
- * the supplier's own price after it, lead time ± σ, MOQ, case) and Make preferred (POST …/preferred-supplier). Clear
- * preferred is drawn "Coming later" (no backend, S14; RULINGS L6). Substitutions: when out of stock, buyers take … —
+ * the supplier's own price after it, lead time ± σ, MOQ, case), Make preferred (POST …/preferred-supplier) and Clear: no
+ * supplier at all, after one question (the reorder settings' own save, as "No supplier" in Rules › Reorder settings; if
+ * somebody saved these settings meanwhile, nothing is changed). Substitutions: when out of stock, buyers take … —
  * add (POST substitutions), edit the share (PATCH), remove (DELETE). The supplier link lands on the Suppliers list (no
  * supplier detail route on main).
  */
 import { useState } from 'react'
 import { ExternalLink, Plus, Trash2 } from 'lucide-react'
 import Link from '@/lib/workspaces/Link'
-import { Banner, SummaryTable } from '@/design-system/components'
+import { Banner, Modal, SummaryTable } from '@/design-system/components'
 import { Button, Input, Tag } from '@/design-system/primitives'
+import { Hidden } from '../../../_shared/hidden/Hidden'
+import { isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { ReadError } from '../../_ui/ReadError'
 import { answerWords } from '../../_lib/readErrorWords'
 import { foreignWords, leadWords, noEuroWhy, perDay, shareFraction, unitEuros, type WindowRow } from './skuWindowModel'
 import { sendJson, type WindowRead } from './useWindowRead'
+import { clearSupplier } from './clearSupplier'
 import type { ComparisonBody, DetailBody, DetailSubstitution } from './windowTypes'
+import { SUPPLIERS_PAGE } from '../_suppliers/suppliersParams'
 import styles from './skuWindow.module.css'
 
 export interface SupplierTabProps {
@@ -30,11 +35,11 @@ export interface SupplierTabProps {
 }
 
 const R = '/api/fulfillment/replenishment'
-const CLEAR_LATER = 'Coming later: clearing the preferred supplier needs a backend change (S14)'
 
 export function SupplierTab({ row, detail, narrow, productId, comparison, onChanged }: SupplierTabProps) {
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [clearing, setClearing] = useState<{ id: string; name: string } | null>(null)
   const candidates = comparison.data?.candidates ?? []
   const rec = detail?.recommendation ?? null
 
@@ -46,8 +51,22 @@ export function SupplierTab({ row, detail, narrow, productId, comparison, onChan
     else setError(`${r.status == null ? 'Nexus did not answer.' : answerWords(r.status, r.body)} Nothing was changed.`)
   }
 
+  const clearPreferred = async (supplier: { id: string; name: string }) => {
+    setClearing(null); setBusy(supplier.id); setError(null)
+    const words = await clearSupplier(productId, supplier)
+    setBusy(null)
+    if (words) setError(words)
+    else onChanged()
+  }
+
   return (
     <div className={styles.stack}>
+      {clearing && (
+        <Modal open size="sm" onClose={() => setClearing(null)} title={`No supplier for ${row.sku}?`}
+          footer={<><Button onClick={() => setClearing(null)}>Keep {clearing.name}</Button><Button variant="primary" onClick={() => void clearPreferred(clearing)}>Clear</Button></>}>
+          <p className={styles.note}>From tonight on Nexus makes no order for this SKU by itself, and Suggestions asks you to set a supplier first. The lead time, the minimum and the case of {clearing.name} no longer count in the suggestion. Orders that exist stay as they are.</p>
+        </Modal>
+      )}
       {error && <Banner tone="danger" title="Not changed" onDismiss={() => setError(null)}>{error}</Banner>}
       <section className={styles.sec} aria-labelledby="sw-sup">
         <h3 className={styles.h3} id="sw-sup">Who can supply it{comparison.data ? ` · ${candidates.length}` : ''}</h3>
@@ -71,24 +90,24 @@ export function SupplierTab({ row, detail, narrow, productId, comparison, onChan
                     {sub && <span className="nds-summary-sub">{sub}</span>}
                   </>,
                   <>
-                    {euro == null
+                    {isHidden(c.unitCostCentsEur) ? <Hidden /> : euro == null
                       ? <span className={styles.strong} title={noEuroWhy(rec?.unitCostCurrency ?? c.currencyCode)}>—</span>
                       : <span className={styles.strong}>{unitEuros(euro)}</span>}
                     {foreign && <span className="nds-summary-sub">{foreign}</span>}
-                    {euro == null && <span className="nds-summary-sub">{noEuroWhy(rec?.unitCostCurrency ?? c.currencyCode).replace('No € cost: ', '')}</span>}
+                    {euro == null && !isHidden(c.unitCostCentsEur) && <span className="nds-summary-sub">{noEuroWhy(rec?.unitCostCurrency ?? c.currencyCode).replace('No € cost: ', '')}</span>}
                   </>,
                   leadWords(c),
                   c.moq,
                   c.casePack ?? '—',
-                  <span key="t" title="Not in the supplier read yet">—</span>,
+                  <span key="t" title="Not shown here yet">—</span>,
                   c.isCurrentlyPreferred
-                    ? <Button size="sm" touch={narrow} heldReason={CLEAR_LATER}>Clear</Button>
+                    ? <Button size="sm" touch={narrow} aria-label={`Clear ${c.supplierName}: no preferred supplier`} heldReason={busy ? 'Working…' : null} onClick={() => setClearing({ id: c.supplierId, name: c.supplierName })}>Clear</Button>
                     : <Button size="sm" touch={narrow} heldReason={busy ? 'Working…' : null} onClick={() => void makePreferred(c.supplierId)}>Make preferred</Button>,
                 ] }
               })} />
           )}
         <div className={styles.row}>
-          <Button size="sm" variant="link" asChild><Link href="/fulfillment/suppliers"><ExternalLink size={14} aria-hidden /> Opens Suppliers in Nexus</Link></Button>
+          <Button size="sm" variant="link" asChild><Link href={`${SUPPLIERS_PAGE}?view=all`}><ExternalLink size={14} aria-hidden /> Open Suppliers</Link></Button>
           <span className={styles.small}>Making it preferred changes the next suggestion and every new PO.</span>
         </div>
       </section>

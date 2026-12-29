@@ -8,6 +8,7 @@
  * block — read from the request itself (its stored preview, the brain's record, the rule's card), never re-planned.
  * Read only.
  */
+import { stampOf } from '../yes-shown.js'
 import prisma from '../../../db.js'
 import { strategyMarket } from '../ads-strategy/bids.js'
 import { resolveCampaignOwnership } from '../brain/ownership.js'
@@ -36,6 +37,8 @@ export interface Waiting {
   at: string
   expiresAt: string | null
   op: 'harvest' | 'undo'
+  /** A rule's card: its content in one word, sent back with a yes (yes-shown.ts); `stampBid`: with its start bids, for who may see money. */
+  stamp?: string; stampBid?: string
   /** How many terms this one request covers. */
   terms: number
   /** A rule ask its approval would refuse now (its rule was edited after it proposed, is Off, archived or gone): why. */
@@ -205,7 +208,7 @@ export async function openRuleAsks(markets: readonly string[] | null): Promise<M
   const out = new Map<string, Waiting>()
   const asks = await prisma.adsRuleSuggestion.findMany({
     where: { status: 'pending', OR: RULE_ASK_TYPES.map((t) => ({ proposedAction: { path: ['type'], equals: t } })) },
-    select: { id: true, ruleId: true, ruleName: true, marketplace: true, proposedAction: true, createdAt: true, lastSeenAt: true },
+    select: { id: true, ruleId: true, ruleName: true, marketplace: true, entityType: true, entityId: true, proposedAction: true, createdAt: true, lastSeenAt: true },
     orderBy: { createdAt: 'asc' },
   })
   if (!asks.length) return out
@@ -272,7 +275,7 @@ export async function openRuleAsks(markets: readonly string[] | null): Promise<M
     out.set(cid, {
       approvalId: ask.id, kind: 'rule-ask', tool: `rule:${ask.ruleId}`, status: 'pending',
       by: { kind: 'RULE', id: ask.ruleId, name: rules.get(ask.ruleId)?.name ?? ask.ruleName ?? 'Rule' },
-      at: ask.createdAt.toISOString(), expiresAt: null, op: 'harvest', terms: perAsk.get(ask.id) ?? 1,
+      at: ask.createdAt.toISOString(), expiresAt: null, op: 'harvest', stamp: stampOf(ask, false), stampBid: stampOf(ask, true), terms: perAsk.get(ask.id) ?? 1,
       stale: staleOf.get(ask.id) ? { why: staleOf.get(ask.id)! } : null,
       destination: plan.destination, plan, market, productId: owner.productId, term,
     })

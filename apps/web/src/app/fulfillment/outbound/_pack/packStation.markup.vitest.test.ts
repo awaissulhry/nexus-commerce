@@ -21,7 +21,7 @@ const noop = () => undefined
 describe('lines', () => {
   it('Item: the SKU on the title row, "Title · Variant" under it', () => {
     const out = html(createElement(ItemIdentity, { item: ITEM }))
-    expect(out).toContain('class="nds-cell-sku"')
+    expect(out).toMatch(/class="nds-cell-sku[ "]/)
     expect(text(out)).toContain('AIREON-VEST-YEL-L AIREON Hi-Vis Vest · Yellow · L')
   })
 
@@ -35,8 +35,8 @@ describe('lines', () => {
 })
 
 describe('Scan log', () => {
-  it('says it lives on this screen only; empty → Nothing scanned yet', () => {
-    expect(text(html(createElement(ScanLog, { log: [] })))).toBe('Scan log On this screen only: Nexus does not store it yet Nothing scanned yet.')
+  it('says where it is kept; empty → Nothing scanned yet', () => {
+    expect(text(html(createElement(ScanLog, { log: [] })))).toBe('Scan log Kept in the history of the order when you pack Nothing scanned yet.')
   })
 
   it('shows the newest six', () => {

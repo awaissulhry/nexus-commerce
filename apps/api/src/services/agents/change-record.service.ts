@@ -92,6 +92,15 @@ export interface RecordInput {
 }
 
 /**
+ * It changed something and not all it was asked to: the tool answers `ok: false` with what did not run, and gives the change
+ * of what did (a tool gives no change when nothing ran). That is a run, not a failed one: it is recorded, so what ran can be
+ * undone, and it does not wait to run a second time — the rest is a new request.
+ */
+export const ranPartly = (raw: Pick<ToolResult, 'ok' | 'change'>): boolean => !raw.ok && raw.change != null
+/** What the approval, or the step of a plan, then says. */
+export const partlyReason = (raw: Pick<ToolResult, 'error'>): string => `partly run — ${raw.error ?? 'the tool did not say what did not run'}`
+
+/**
  * Store what an executed approval changed, and mark undone the change it put back (if it was an undo). Called by
  * the gate after the approval is marked executed: a failure here is logged and never runs the change again.
  */
@@ -127,9 +136,10 @@ export async function recordExecutedChange(input: RecordInput): Promise<string |
     })
     // This approval may have been the undo of an earlier change: that one is undone now. A step of an undo plan undoes
     // only its own target; the plan's other targets wait for their own steps. G4 — a run with steps left (step 1 of a
-    // two-step Google Shopping tree) undoes nothing yet: the earlier change stays not undone until its last step runs.
+    // two-step Google Shopping tree) undoes nothing yet: the earlier change stays not undone until its last step runs. Nor does
+    // an undo that put back only a part: the rest of the earlier change can still be put back.
     const pick = { id: true, toolName: true, before: true, after: true } as const
-    const undone = (raw.stepsLeft ?? 0) > 0
+    const undone = (raw.stepsLeft ?? 0) > 0 || ranPartly(raw)
       ? []
       : input.planStepId
       ? input.undoesChangeId

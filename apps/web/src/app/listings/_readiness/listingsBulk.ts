@@ -12,6 +12,7 @@
  */
 import type { ReadinessChip, ReadinessDestination } from '@nexus/shared/listing-readiness'
 import type { MenuItemDef } from '@/design-system/components/Menu'
+import { needsPermission } from '@/app/fulfillment/_lib/heldWords'
 import { channelIdLabel, openHeldReason, publishStartKey } from './listingDialogModel'
 import { channelLabel, plural } from './marketChips'
 import { marketCount, type ReadinessLock } from './readinessScope'
@@ -148,7 +149,7 @@ export function reachBody(selection: BulkSelection, destinations: readonly Readi
 export type ReachState = { kind: 'counting' } | { kind: 'counted'; reach: ListingReach } | { kind: 'failed'; error: string }
 
 /**
- * The note beside the count: "reaches 214 listings on Amazon DE · 6 products not listed there · 1 second listing left
+ * The note beside the count: "reaches 214 listings on Amazon DE · 6 sizes not listed there · 1 second listing left
  * out". Null when the scope has no store (only Shared).
  */
 export function reachWords(state: ReachState, destinations: readonly ReadinessDestination[]): string | null {
@@ -159,15 +160,19 @@ export function reachWords(state: ReachState, destinations: readonly ReadinessDe
   if (state.kind === 'failed') return `the listings on ${place} could not be counted: ${state.error}`
   const { reach } = state
   const parts = [`reaches ${plural(reach.listingIds.length, 'listing')} on ${place}`]
-  if (reach.missing > 0) parts.push(stores.length === 1 ? `${plural(reach.missing, 'product')} not listed there` : `not listed in ${plural(reach.missing, 'place')}`)
+  if (reach.missing > 0) parts.push(stores.length === 1 ? `${plural(reach.missing, 'size')} not listed there` : `not listed in ${plural(reach.missing, 'place')}`)
   if (reach.aliases > 0) parts.push(`${plural(reach.aliases, 'second listing')} left out`)
   return parts.join(' · ')
 }
 
 /* ── Why an action is held ──────────────────────────────────────────────────────────────────────────────────────── */
 
-/** The API's own words for a person without `products.price.edit` (the legacy page holds its price controls with them). */
-export const PRICE_PERMISSION_REASON = 'You do not have permission to change prices (products.price.edit)'
+/** What a person without the right reads beside the grey button (the API refuses each of these without it). */
+export const PRICE_PERMISSION_REASON = needsPermission('Change prices', 'change a price here')
+export const PUBLISH_PERMISSION_REASON = needsPermission('Publish products', 'send products to a channel')
+export const EDIT_PERMISSION_REASON = needsPermission('Edit listings', 'change a listing')
+export const EXPORT_PERMISSION_REASON = needsPermission('Export products', 'take the list out of Nexus')
+export const TRANSLATE_PERMISSION_REASON = needsPermission('Run AI', 'translate products')
 export const BUSY_REASON = 'Wait for the last bulk action to finish.'
 
 export interface PriceHoldInput {
@@ -215,7 +220,8 @@ export function reachCurrency(state: ReachState | null): string | null {
 }
 
 /** Publish…: the window's own review and gates do the rest; it takes 200 products at once. */
-export function publishHeld(selection: BulkSelection, busy: boolean): string | null {
+export function publishHeld(selection: BulkSelection, busy: boolean, noRight: string | null = null): string | null {
+  if (noRight) return noRight
   if (busy) return BUSY_REASON
   if (selection.count > BULK_PUBLISH_MAX) return `Select ${BULK_PUBLISH_MAX} or fewer products to publish.`
   return null
@@ -245,35 +251,12 @@ export function translateSelectedScope(state: ReachState | null, language: strin
 
 export type BulkPriceAction = 'set-price' | 'follow-master' | 'unfollow-master'
 
-/** "€49.90"; the bare number when the currency is not one `Intl` knows. */
-export function priceText(value: number, currency: string | null): string {
-  if (currency) {
-    try { return new Intl.NumberFormat('en', { style: 'currency', currency }).format(value) } catch { /* below */ }
-  }
-  return `${value.toFixed(2)}${currency ? ` ${currency}` : ''}`
-}
-
+/** The API counts every size as a product of its own; the bar counts a ticked family once. So the line names sizes, not products. */
 const reachLine = (reach: ListingReach, place: string) =>
-  `${plural(reach.listingIds.length, 'listing')} of ${plural(reach.products, 'product')} on ${place}.`
+  `${plural(reach.listingIds.length, 'listing')} on ${place}.${reach.listingIds.length > 1 ? ' Each size counts as one.' : ''}`
 
-/** The confirm before Set price: what it reaches, what it sends, and that there is no undo. */
-export function setPriceConfirm(reach: ListingReach, place: string, price: number, currency: string | null) {
-  const money = priceText(price, currency)
-  return {
-    level: 'confirm' as const,
-    title: `Set ${money} on ${plural(reach.listingIds.length, 'listing')}?`,
-    confirmLabel: `Set ${money}`,
-    consequences: [
-      reachLine(reach, place),
-      `Each listing keeps ${money} as its own price and stops following the master price.`,
-      'Nexus sends each price to its channel after a 30-second hold. A price outside a product’s floor or ceiling is refused for that listing.',
-      'There is no undo: the listings’ earlier prices are not kept. Follow master puts them back on the master price.',
-    ],
-  }
-}
-
-/** The confirm before Follow master: it clears each listing's own price, so it says there is no undo. */
-export function followMasterConfirm(reach: ListingReach, place: string) {
+/** The confirm before Follow master: it takes each listing's own price and number away; Undo gives them back. `inSale`: the ones that a sale holds. */
+export function followMasterConfirm(reach: ListingReach, place: string, inSale: readonly { sku: string; where: string }[] = []) {
   return {
     level: 'confirm' as const,
     title: `Follow the master on ${plural(reach.listingIds.length, 'listing')}?`,
@@ -282,7 +265,8 @@ export function followMasterConfirm(reach: ListingReach, place: string) {
       reachLine(reach, place),
       'Each listing’s own price is cleared: its price is worked out from the master price by its rule again, and Nexus sends it after a 30-second hold.',
       'Its quantity, title, description, photos and bullet points follow the master too. An Amazon FBA quantity is never changed.',
-      'There is no undo: the listings’ own prices are not kept.',
+      ...(inSale.length ? [`${inSale.length === 1 ? `${inSale[0].sku} on ${inSale[0].where} stays as it is` : `${inSale.length.toLocaleString('en')} listings stay as they are`}: a sale runs there. End the sale first, in Pricing › Sales and offers.`] : []),
+      'Undo gives each listing its own price and quantity back.',
     ],
   }
 }
@@ -296,9 +280,12 @@ export interface BulkJob {
   processed: number
   succeeded: number
   failed: number
-  /** Failures and notes, each by listing ("Not sent: …", "Quantity not changed: …" are notes). */
-  errors?: Array<{ listingId?: string; reason?: string }>
-  /** The listings a follow / unfollow master changed: what its Undo puts back. */
+  /**
+   * Failures and notes, each by listing ("Not sent: …", "Quantity not changed: …" are notes). A failure names its listing (`sku`,
+   * `where`, `words`); `again`: the same change can be tried once more; `saleId`: a running sale holds the price.
+   */
+  errors?: Array<{ listingId?: string; reason?: string; sku?: string; where?: string; words?: string; again?: boolean; saleId?: string }>
+  /** The listings the action changed: what its Undo puts back. */
   changed?: string[]
 }
 
@@ -322,17 +309,32 @@ export function jobProgress(action: BulkPriceAction, job: Pick<BulkJob, 'process
   return job ? `${RUNNING[action]}: ${job.processed.toLocaleString('en')} of ${job.total.toLocaleString('en')}` : `${RUNNING[action]}…`
 }
 
-/** What a finished job did, in one sentence, with the channel's or Nexus's first reason word for word. */
-export function jobOutcome(action: BulkPriceAction, job: BulkJob): { tone: 'success' | 'warning' | 'danger'; text: string } {
-  const entries = (job.errors ?? []).filter((e) => typeof e?.reason === 'string')
-  const notes = entries.filter((e) => NOTE.test(e.reason ?? ''))
-  const failures = entries.filter((e) => !NOTE.test(e.reason ?? ''))
-  const parts = [`${PAST[action]} ${plural(job.succeeded, 'listing')}`]
-  if (job.failed > 0) parts.push(`${job.failed.toLocaleString('en')} failed${failures[0]?.reason ? `: ${failures[0].reason}` : ''}`)
-  if (notes.length > 0) parts.push(`${plural(notes.length, 'note')}: ${notes[0].reason}`)
-  const sent = action !== 'unfollow-master' && job.succeeded > 0 ? ' Nexus sends the prices after a 30-second hold.' : ''
-  const tone = job.failed > 0 && job.succeeded === 0 ? 'danger' : job.failed > 0 || notes.length > 0 ? 'warning' : 'success'
-  return { tone, text: `${parts.join(' · ')}.${sent}` }
+/** The notes of a job: saved, and something about it is worth to know. */
+export const jobNotes = (job: Pick<BulkJob, 'errors'>): string[] => (job.errors ?? []).flatMap((e) => (typeof e?.reason === 'string' && NOTE.test(e.reason) ? [e.reason] : []))
+
+/** What is done, without the listings that stayed. `changed`: the ones it changed; `succeeded`: these and the ones that were so already. */
+export function jobDone(action: BulkPriceAction, changed: number, succeeded: number, notes: readonly string[]): string {
+  const held = notes.filter((n) => n.startsWith('Not sent: ')).length
+  const saved = held ? [`${held.toLocaleString('en')} ${held === 1 ? 'is' : 'are'} saved and not sent: ${held === 1 ? 'this listing is paused or a draft' : 'these listings are paused or drafts'}.`] : []
+  if (action === 'set-price') return [changed ? `Price set on ${plural(changed, 'listing')}. The channels get it in about 30 seconds.` : 'No price was changed.', ...saved].join(' ')
+  if (!succeeded) return 'Nothing was changed.'
+  const other = notes.filter((n) => !n.startsWith('Not sent: '))
+  return [
+    `${PAST[action]} ${plural(succeeded, 'listing')}.`, ...(action === 'follow-master' ? ['The channels get the prices in about 30 seconds.'] : []), ...saved,
+    ...(other.length ? [`${other[0].replace(/\.$/, '')}${other.length > 1 ? ` (${other.length.toLocaleString('en')} listings)` : ''}.`] : []),
+  ].join(' ')
+}
+
+/**
+ * The Undo of a bulk change: null when every listing is back, a sentence when it is not known, `said` when it ended and some
+ * stay as they are (a job goes back only once: nothing to try again).
+ */
+export function undoProblem(job: BulkJob | null): string | null | { said: string } {
+  if (!job || !jobFinished(job)) return 'No answer yet. Look at the listings in a minute.'
+  if (job.failed === 0) return null
+  const why = (job.errors ?? []).flatMap((e) => (e.reason && !NOTE.test(e.reason) ? [e.reason.replace(/\.$/, '')] : []))
+  const more = why.length > 2 ? ` And ${why.length - 2} more.` : ''
+  return { said: `${job.succeeded ? `${job.succeeded} of ${job.total} ${job.succeeded === 1 ? 'is' : 'are'} back` : 'Nothing went back'}. ${job.failed} ${job.failed === 1 ? 'stays as it is' : 'stay as they are'}${why.length ? `: ${why.slice(0, 2).join('. ')}` : ''}.${more}` }
 }
 
 /** The bar stopped watching a job that is still running. */
@@ -363,6 +365,8 @@ export interface RowMenuDeps {
   /** Same-tab navigation to a studio path (the page adds the business). */
   edit: (row: ReadinessDataRow) => void
   publish: (row: ReadinessDataRow, key: string | null) => void
+  /** Why this person may not publish; null when they may. */
+  publishHeld?: string | null
   copy: (text: string, what: string) => void
 }
 
@@ -383,7 +387,7 @@ export function rowMenuItems(row: ReadinessDataRow, key: string | null, deps: Ro
     { id: 'edit', label: 'Edit in studio', onSelect: () => deps.edit(row) },
   ]
   if (store && url) items.push({ id: 'channel', label: `Open on ${channelLabel(store.channel)}`, href: url, target: '_blank' })
-  items.push({ id: 'publish', label: 'Publish…', onSelect: () => deps.publish(row, key) })
+  items.push({ id: 'publish', label: 'Publish…', ...(deps.publishHeld ? { disabled: true, description: deps.publishHeld } : { onSelect: () => deps.publish(row, key) }) })
   items.push({ id: 'copy-sku', label: 'Copy SKU', onSelect: () => deps.copy(row.sku, 'SKU') })
   if (store && externalId) {
     const what = channelIdLabel(store.channel, isFamilyRow(row) && row.isParent)

@@ -341,11 +341,22 @@ describe('a product with no garment label: said before the press, and made in on
 
     // Too narrow for the number of its garments, on each road there is: the work does not start with it, and no reason passes it.
     const width = (labelId: string, mm: number) => force(`UPDATE "LabelTemplate" SET "widthMm" = $2, "heightMm" = 250 WHERE id = $1`, [labelId, mm])
-    const narrow = [expect.objectContaining({ code: 'LABEL_ROOM', class: 'STRUCTURE', said: { en: expect.stringContaining('too narrow: the serial number'), it: expect.stringContaining('troppo stretta') } })]
+    const tooNarrow = (en: string, it: string) => [expect.objectContaining({ code: 'LABEL_ROOM', class: 'STRUCTURE', said: { en: expect.stringMatching(new RegExp(`too narrow: the serial number.*${en}`)), it: expect.stringMatching(new RegExp(`troppo stretta.*${it}`)) } })]
+    const narrow = tooNarrow('Take a wider label', 'Prendi un’etichetta più larga')
     // The product's own label, active since its garments were numbered by batch: by batch it has room, with a number for each it has not.
     await width(made.label.id, 28)
     await force(`UPDATE "Style" SET "garmentTracking" = 'BATCH' WHERE id = $1`, [style.id])
     expect(await labelProblems()).toEqual([])
+    // A product and a label of many companies: the batch number is the one of the company whose work it is, not another's longer one.
+    const [owner] = await admin<{ style: string | null; label: string | null }>('SELECT s."companyId"::text AS style, l."companyId"::text AS label FROM "Style" s, "LabelTemplate" l WHERE s.id = $1 AND l.id = $2', [style.id, made.label.id])
+    const series = newId()
+    await force(`INSERT INTO "NumberSeries" (id, "tenantId", "companyId", kind, code, "scopeKey", reset, pattern, fiscal) SELECT $1, "tenantId", $2, 'BATCH', 'LONG', '2026', 'YEARLY', 'MADE-UP-{YYYY}-{N:6}', false FROM "Style" WHERE id = $3`, [series, newId(), style.id])
+    await force('UPDATE "Style" SET "companyId" = NULL WHERE id = $1', [style.id])
+    await force('UPDATE "LabelTemplate" SET "companyId" = NULL WHERE id = $1', [made.label.id])
+    expect(await labelProblems()).toEqual([])
+    await force('DELETE FROM "NumberSeries" WHERE id = $1', [series])
+    await force('UPDATE "Style" SET "companyId" = $2 WHERE id = $1', [style.id, owner!.style])
+    await force('UPDATE "LabelTemplate" SET "companyId" = $2 WHERE id = $1', [made.label.id, owner!.label])
     await force(`UPDATE "Style" SET "garmentTracking" = 'SERIAL' WHERE id = $1`, [style.id])
     expect(await labelProblems()).toEqual(narrow)
     const small = await refused('sales', 'POST', start(ids.label), { version: await versionOf(ids.label), materialReason: 'Test: leather on its way', override: { reason: 'Test: the label is narrow', codes: ['NO_LABEL'] } }, 409)
@@ -356,7 +367,8 @@ describe('a product with no garment label: said before the press, and made in on
     await force('UPDATE "StyleRevision" SET "labelTemplateId" = $2 WHERE id = $1', [style.revision, style.label])
     const [usual] = await admin<{ w: string; h: string }>('SELECT "widthMm"::text AS w, "heightMm"::text AS h FROM "LabelTemplate" WHERE id = $1', [style.label])
     await width(style.label, 28)
-    expect(await labelProblems()).toEqual(narrow)
+    // The version is released, so it keeps its label: a new version is the way.
+    expect(await labelProblems()).toEqual(tooNarrow('Make a new version', 'Fai una nuova versione'))
     await width(style.label, 29)
     expect(await labelProblems()).toEqual([])
     await force('UPDATE "LabelTemplate" SET "widthMm" = $2::numeric, "heightMm" = $3::numeric WHERE id = $1', [style.label, usual!.w, usual!.h])
@@ -377,7 +389,13 @@ describe('a product with no garment label: said before the press, and made in on
     const ofStyle = (styleId: string) => force('UPDATE "WorkOrder" SET "styleId" = $2 WHERE id = ANY($1::uuid[])', [older, styleId])
     await ofStyle(newId())
     const { version } = (await ok('numbering', 'GET', `/product/styles/${style.id}`)).style
-    expect((await refused('numbering', 'PUT', `/product/styles/${style.id}/garment-tracking`, { version, tracking: 'SERIAL' }, 409)).message).toMatch(/runs already with its label\. The label .* is too narrow: the serial number/)
+    // On hold it runs too: it comes back with the label it froze.
+    const [was] = await admin<{ status: string }>('SELECT status::text FROM "WorkOrder" WHERE id = $1', [running.id])
+    for (const status of [was!.status, 'ON_HOLD']) {
+      await force('UPDATE "WorkOrder" SET status = $2::"WorkOrderStatus" WHERE id = $1', [running.id, status])
+      expect((await refused('numbering', 'PUT', `/product/styles/${style.id}/garment-tracking`, { version, tracking: 'SERIAL' }, 409)).message, status).toMatch(/runs already with its label\. The label .* is too narrow: the serial number .* That work keeps its label/)
+    }
+    await force('UPDATE "WorkOrder" SET status = $2::"WorkOrderStatus" WHERE id = $1', [running.id, was!.status])
     await ofStyle(style.id)
     await width(made.label.id, 50)
     await force('UPDATE "WorkOrder" SET "labelTemplateId" = NULL WHERE id = $1', [running.id])

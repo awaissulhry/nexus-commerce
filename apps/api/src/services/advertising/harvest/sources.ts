@@ -16,6 +16,7 @@ import type { AdsActor } from '../ads-mutation.service.js'
 import { strategyMarket } from '../ads-strategy/bids.js'
 import { roleOf } from '../harvest-destination.service.js'
 import { resolveCampaignOwnership } from '../brain/ownership.js'
+import { picturesOf } from './numbers.js'
 import { adGroupRef, campaignRef, portfolioRef, productRef, type Ref } from './ids.js'
 import { harvestRuleReach, isHarvestRule, rulesAt } from './rule-reach.js'
 import { blocksOf } from './write.js'
@@ -36,10 +37,12 @@ export interface SourceRow {
   /** S9 — over the ONE window (the Terms view's: the ledger's settled days, `windowDays` on the answer). */
   terms: number
   sellingTerms: number
+  /** What was sold through it in the window. */
+  salesCents: number
   harvested: number
 }
 
-export async function harvestSources(q: { market: string }, opts: { now?: Date } = {}): Promise<{ data: { market: string; windowDays: number; rows: SourceRow[]; totals: { sources: number; paused: number; withRule: number; sellingGroups: number } } } | { error: string; status: 400 }> {
+export async function harvestSources(q: { market: string }, opts: { now?: Date } = {}): Promise<{ data: { market: string; windowDays: number; pictures: Record<string, string>; rows: SourceRow[]; totals: { sources: number; paused: number; withRule: number; sellingGroups: number } } } | { error: string; status: 400 }> {
   const market = strategyMarket(q.market)
   if (!market) return { error: `market: ${q.market} is not a market code`, status: 400 }
   const now = opts.now ?? new Date()
@@ -55,7 +58,7 @@ export async function harvestSources(q: { market: string }, opts: { now?: Date }
   const groupIds = groups.map((g) => g.id)
   const [targets, terms, owners, reach, pauses, records, mappingRules, portfolioRows] = await Promise.all([
     groupIds.length ? prisma.adTarget.findMany({ where: { adGroupId: { in: groupIds }, isNegative: false, status: { not: 'ARCHIVED' }, kind: { in: ['KEYWORD', 'PRODUCT'] } }, select: { adGroupId: true, kind: true, expressionType: true } }) : Promise.resolve([]),
-    prisma.amazonAdsSearchTerm.groupBy({ by: ['adGroupId', 'query'], where: { date: { gte: since, lte: window.until }, campaignId: { in: campaigns.map((c) => c.externalCampaignId).filter((x): x is string => !!x) } }, _sum: { orders7d: true } }),
+    prisma.amazonAdsSearchTerm.groupBy({ by: ['adGroupId', 'query'], where: { date: { gte: since, lte: window.until }, campaignId: { in: campaigns.map((c) => c.externalCampaignId).filter((x): x is string => !!x) } }, _sum: { orders7d: true, sales7dCents: true } }),
     resolveCampaignOwnership(campaigns.map((c) => c.id)),
     harvestRuleReach(market),
     prisma.adsHarvestSourcePause.findMany({ select: { adGroupId: true, pausedBy: true, createdAt: true } }),
@@ -66,11 +69,12 @@ export async function harvestSources(q: { market: string }, opts: { now?: Date }
   const portfolios = new Map(portfolioRows.map((p) => [p.externalPortfolioId, p.name]))
   const productIds = [...new Set([...owners.values()].flatMap((o) => (o.owner.kind === 'product' ? [o.owner.productId] : [])))]
   const products = new Map((productIds.length ? await prisma.product.findMany({ where: { id: { in: productIds } }, select: { id: true, name: true, sku: true } }) : []).map((p) => [p.id, p]))
-  const termsBy = new Map<string, { terms: number; converting: number }>()
+  const termsBy = new Map<string, { terms: number; converting: number; sales: number }>()
   for (const t of terms) {
-    const cur = termsBy.get(t.adGroupId) ?? { terms: 0, converting: 0 }
+    const cur = termsBy.get(t.adGroupId) ?? { terms: 0, converting: 0, sales: 0 }
     cur.terms++
     if ((t._sum.orders7d ?? 0) > 0) cur.converting++
+    cur.sales += t._sum.sales7dCents ?? 0
     termsBy.set(t.adGroupId, cur)
   }
   const harvestedBy = new Map<string, number>()
@@ -108,12 +112,12 @@ export async function harvestSources(q: { market: string }, opts: { now?: Date }
       portfolio: c.portfolioId ? portfolioRef(c.portfolioId, portfolios.get(c.portfolioId)) : null,
       product: p ? productRef(p.id, p.name ?? p.sku) : null, role, rules: [...ruleRefs.values()],
       paused: pause ? { by: pause.pausedBy, at: pause.createdAt.toISOString() } : null,
-      terms: stats?.terms ?? 0, sellingTerms: stats?.converting ?? 0, harvested: harvestedBy.get(g.id) ?? 0,
+      terms: stats?.terms ?? 0, sellingTerms: stats?.converting ?? 0, salesCents: stats?.sales ?? 0, harvested: harvestedBy.get(g.id) ?? 0,
     })
   }
   rows.sort((a, b) => b.sellingTerms - a.sellingTerms || a.campaign.name.localeCompare(b.campaign.name) || a.adGroup.name.localeCompare(b.adGroup.name))
   const selling = rows.filter((r) => r.sellingTerms > 0).length
-  return { data: { market, windowDays: LEDGER_WINDOW_DAYS, rows, totals: { sources: rows.length, paused: rows.filter((r) => r.paused).length, withRule: rows.filter((r) => r.rules.length).length, sellingGroups: selling } } }
+  return { data: { market, windowDays: LEDGER_WINDOW_DAYS, pictures: await picturesOf(productIds), rows, totals: { sources: rows.length, paused: rows.filter((r) => r.paused).length, withRule: rows.filter((r) => r.rules.length).length, sellingGroups: selling } } }
 }
 
 type Mapping = { groups?: Array<Record<string, unknown>> }

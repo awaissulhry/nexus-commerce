@@ -42,6 +42,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, ExternalLink, Trash2 } from 'lucide-react'
+import Link from '@/lib/workspaces/Link'
 import { BurnDownChart } from '@/design-system/components'
 import { boostedDays, burnDownSeries, forecastDisclosure, materialiseCalendar, statusBand, type CalendarDay } from './planMath'
 import { CalendarEditor } from './CalendarEditor'
@@ -326,9 +327,9 @@ export function PlanEditor({
       )}
 
       {/* Budget Manager keeps the cap editor until BSP.1b retires it; the link stays until then. */}
-      <a className="h10-bsp-raillink" href="/marketing/ads/budget-manager">
+      <Link className="h10-bsp-raillink" href="/marketing/ads/budget-manager">
         Budget Manager <ExternalLink size={12} />
-      </a>
+      </Link>
     </div>
   )
 }

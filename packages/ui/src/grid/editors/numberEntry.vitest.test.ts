@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { acceptNumberEdit, isNumberDraft, NUMBER_ONLY_MESSAGE, numberCommitText, numberStart } from './numberEntry'
+import { acceptNumberEdit, isNumberDraft, NO_SUMS_MESSAGE, NUMBER_ONLY_MESSAGE, numberCommitText, numberStart, startsSum } from './numberEntry'
 
 /* R-47 (2026-09-23) — a number cell never loses its value to a stray letter. The rule is pure; the editor wires it. */
 describe('numberStart — how a number editor opens', () => {
@@ -40,8 +40,8 @@ describe('acceptNumberEdit — every later edit judged whole', () => {
     }
   })
 
-  it('refuses a letter, a second decimal separator, thousands separators, and a pasted word — the text stays', () => {
-    for (const next of ['1a', 'Q', 'e', '1.2.3', '1,234.5', 'abc', '1 0', '--1']) {
+  it('refuses a letter, a second decimal separator and a pasted word — the text stays', () => {
+    for (const next of ['1a', 'Q', 'e', '1.2.3', 'abc', '1 0', '--1']) {
       expect(acceptNumberEdit('1', next, true)).toEqual({ text: '1', refused: true })
     }
   })
@@ -67,6 +67,33 @@ describe('numberCommitText', () => {
     expect(numberCommitText(' 7 ')).toBe('7')
     expect(numberCommitText('=SUM(a, b)')).toBe('=SUM(a, b)')
   })
+})
+
+describe('thousands separators (a price typed as 1.234,56 was stored as 1.23456)', () => {
+  /** Letter by letter, as a person types it. */
+  const typed = (text: string) => numberCommitText([...text].reduce((prev, letter) => acceptNumberEdit(prev, prev + letter, false).text, ''))
+  it('reads both ways of writing them', () => {
+    expect(typed('1.234,56')).toBe('1234.56')
+    expect(typed('1,234.56')).toBe('1234.56')
+    expect(typed('-12.345,6')).toBe('-12345.6')
+    expect(typed('1.234.567')).toBe('1234567')
+    expect(typed('1.234.567,89')).toBe('1234567.89')
+  })
+  it('one separator alone stays the decimal one', () => {
+    expect(typed('1.234')).toBe('1.234')
+    expect(typed('139,90')).toBe('139.90')
+  })
+  it('a separator in the wrong place is still refused', () => {
+    expect(acceptNumberEdit('1.23', '1.23,', false)).toEqual({ text: '1.23', refused: true })
+    expect(acceptNumberEdit('1.234,5', '1.234,5.', false).refused).toBe(true)
+    expect(numberCommitText('1.234.5')).toBe('1.234.5')
+  })
+})
+
+it('a sign of a sum is told apart from a stray letter, in a keystroke and in a paste', () => {
+  expect([['10', '10*'], ['10', '10+'], ['105', '=105'], ['10', '10-5'], ['', '=10*2'], ['20', '20%']].map(([prev, next]) => startsSum(prev!, next!))).toEqual([true, true, true, true, true, true])
+  expect([['10', '10q'], ['1.2', '1.2.'], ['1-2', '1-2a']].map(([prev, next]) => startsSum(prev!, next!))).toEqual([false, false, false])
+  expect(NO_SUMS_MESSAGE).toMatch(/does not calculate/)
 })
 
 it('the refusal is stated in one sentence', () => {

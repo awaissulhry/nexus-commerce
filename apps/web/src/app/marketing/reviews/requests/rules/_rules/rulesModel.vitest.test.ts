@@ -5,6 +5,7 @@ import {
   channelWords,
   duplicateHeld,
   firstTryWords,
+  leftOutWords,
   marketsWords,
   noMatchWarnings,
   rulesBulkHeld,
@@ -111,5 +112,13 @@ describe('rules bulk bar', () => {
   it('says what the server changed', () => {
     expect(rulesBulkResultWords('off', 2, [])).toBe('2 rules turned off')
     expect(rulesBulkResultWords('on', 1, [{ words: '“X” is already on' }])).toBe('1 rule turned on · 1 left out: “X” is already on')
+  })
+})
+
+describe('a test run says what its number leaves out', () => {
+  it('names each reason with its count, and nothing when nothing is left out', () => {
+    expect(leftOutWords({ elsewhere: 1, heldOut: 0, skipped: 4 })).toBe('Not in this number: 1 that a more specific rule decides · 4 that cannot be asked (a return, a refund, a cancel, no e-mail address or too long ago). ')
+    expect(leftOutWords({ elsewhere: 0, heldOut: 0, skipped: 0 })).toBeNull()
+    expect(leftOutWords(undefined)).toBeNull()
   })
 })

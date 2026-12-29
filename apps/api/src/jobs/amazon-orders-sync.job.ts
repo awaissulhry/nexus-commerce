@@ -17,6 +17,7 @@
 
 import cron from '../lib/cron/clustered.js'
 import { amazonOrdersService, getActiveMarketplaceIdsFromDb } from '../services/amazon-orders.service.js'
+import { readTheTimeBetween } from '../services/channel-desk/markets.js'
 import { logger } from '../utils/logger.js'
 import { recordCronRun } from '../utils/cron-observability.js'
 
@@ -51,7 +52,9 @@ async function runOrdersPoll(): Promise<void> {
           itemsFailed: summary.itemsFailed,
         })
       }
-      return `fetched=${summary.ordersFetched} upserted=${summary.ordersUpserted} ordersFailed=${summary.ordersFailed} itemsFailed=${summary.itemsFailed}`
+      // After the normal reading, so that the new orders of all markets do not wait for the old ones of one.
+      const between = await readTheTimeBetween()
+      return `${between.map((b) => `${b.market} since ${b.since.slice(0, 10)}: ${b.orders} `).join('')}fetched=${summary.ordersFetched} upserted=${summary.ordersUpserted} ordersFailed=${summary.ordersFailed} itemsFailed=${summary.itemsFailed}`
     })
   } catch (err) {
     logger.error('amazon-orders cron: top-level failure', {

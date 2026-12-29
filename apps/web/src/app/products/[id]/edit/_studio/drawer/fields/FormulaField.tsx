@@ -6,6 +6,8 @@ import { FormulaComposer } from '@/design-system/grid/editors/FormulaComposer'
 import { exprOf, isFormulaDraft, type FormulaCandidate } from '@/design-system/grid'
 import type { DrawerFormulas, SheetColumn } from '../types'
 import { usePublicationSave, useStudioScope } from '../../contracts'
+import { isMoneyColumn } from '../../sheet/moneyFields'
+import { typedNumber } from '../typedNumber'
 
 export interface FormulaFieldProps {
   column: SheetColumn
@@ -57,8 +59,13 @@ export function FormulaField({ column, rowId, formulas, storedExpr, candidates, 
     allowText={column.kind !== 'number'} ariaLabel={`${ariaLabel} — formula`} saveOnBlur
     onCancel={() => { pending.current = false; setText(baseline); onExit(originalText) }}
     onApply={async draft => {
-      const result = isFormulaDraft(draft) ? await formulas.save(rowId, column.key, exprOf(draft)) :
-        formulas.replace ? await formulas.replace(rowId, column.key, draft) : { ok: false, error: 'Remove the formula before entering a value.' }
+      const formula = isFormulaDraft(draft)
+      // A number over a formula is read as in the ordinary field: "1.200" for a price is asked, never saved as 1.20.
+      const read = !formula && column.kind === 'number' ? typedNumber(draft, isMoneyColumn(column)) : null
+      if (read && 'problem' in read) return { ok: false, error: read.problem }
+      const value = read && read.value !== '' ? Number(read.value) : draft
+      const result = formula ? await formulas.save(rowId, column.key, exprOf(draft)) :
+        formulas.replace ? await formulas.replace(rowId, column.key, value) : { ok: false, error: 'Remove the formula before entering a value.' }
       if (result.ok) { pending.current = false; onSaved?.() }
       return result
     }} />

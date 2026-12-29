@@ -152,8 +152,6 @@ export function ImageEditor({ productId, asset, onClose, onDerived, write }: Ima
 
   // A crop needs source pixels to convert into; without them only rotate/flip are offered.
   const canCrop = asset.width != null && asset.height != null
-  // The server derives from the source's Cloudinary publicId, which a derivative does not have.
-  const canDerive = asset.publicId != null
 
   return (
     <Modal
@@ -166,7 +164,7 @@ export function ImageEditor({ productId, asset, onClose, onDerived, write }: Ima
         <>
           <Button size="sm" variant="ghost" onClick={close}>Cancel</Button>
           {dirty && <Button size="sm" variant="ghost" onClick={reset}>Reset</Button>}
-          <Button size="sm" variant="primary" disabled={!dirty || saving || !canDerive} onClick={() => void save()}>
+          <Button size="sm" variant="primary" disabled={!dirty || saving} onClick={() => void save()}>
             {saving ? 'Saving…' : 'Save as new image'}
           </Button>
         </>
@@ -212,13 +210,6 @@ export function ImageEditor({ productId, asset, onClose, onDerived, write }: Ima
         </div>
 
         <aside className={styles.pane}>
-          {!canDerive && (
-            <p className={styles.warn} role="alert">
-              This image is itself an edit of another one, so it has no stored original to transform.
-              Edit the image it came from instead.
-            </p>
-          )}
-
           <section className={styles.block}>
             <span className={styles.label}>Rotate</span>
             <div className={styles.row}>

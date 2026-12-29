@@ -29,6 +29,8 @@ export interface InboundHandlerContext {
   connectionId: string | null
   eventType: string
   channel: string
+  /** The stored message itself (WebhookEvent.id). */
+  eventId?: string
   /** Aborted when the processing lease is lost; another worker now owns the event. */
   signal?: AbortSignal
 }
@@ -43,11 +45,15 @@ const RECEIPT_REGISTRY: Record<string, Record<string, () => Promise<InboundRecei
     // The same stored-receipt protocol. Held, never claimed and never dead-lettered, unless
     // NEXUS_ENABLE_EBAY_ORDER_NOTICES=1: processEbayInbound and queueEbayReplay both check it first.
     'ORDER_CONFIRMATION': async () => (await import('./ebay-processing.js')).processEbayInbound,
+    // Held the same way unless NEXUS_ENABLE_EBAY_MESSAGE_NOTICES=1. A notice only names a conversation: it is read back.
+    'NEW_MESSAGE': async () => (await import('./ebay-processing.js')).processEbayInbound,
   },
 }
 
 const SHOPIFY_WEBHOOKS = '../../../routes/shopify-webhooks.js'
 const ETSY_WEBHOOKS = '../../../routes/etsy-webhooks.routes.js'
+const MAIL_HANDLER = '../../messages/sources/mail/handle-mail.js'
+const SENDCLOUD_WEBHOOKS = '../../../routes/sendcloud-webhooks.routes.js'
 const META_WEBHOOKS = '../../marketing/meta-ads/webhook-receiver.js'
 
 /**
@@ -89,6 +95,14 @@ const REGISTRY: Record<string, Record<string, Loader>> = {
     // Historical stored names remain replayable, never offered as subscriptions.
     'order.cancelled': async () => (await import(ETSY_WEBHOOKS)).handleEtsyOrderEvent,
     'order.refunded': async () => (await import(ETSY_WEBHOOKS)).handleEtsyOrderEvent,
+  },
+  // Messages — a mail to a reading address. The row holds ids only; the handler asks the mail service for the mail itself.
+  MAIL: {
+    'email.received': async () => (await import(MAIL_HANDLER)).handleInboundMail,
+  },
+  // Sendcloud — the way of a parcel. The row holds the parcel's number, its states and times, and nothing of the buyer.
+  SENDCLOUD: {
+    'parcel_status_changed': async () => (await import(SENDCLOUD_WEBHOOKS)).handleSendcloudMessage,
   },
   // Meta ads step 30 — the topics the Meta receiver acts on (a re-read of the ad account and/or an alerts-inbox
   // notice); META_HANDLED_TOPICS in marketing/meta-ads/webhook-topics.ts is the same list (a test holds them equal).

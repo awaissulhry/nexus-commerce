@@ -43,6 +43,7 @@ import { productReadCacheService } from '../product-read-cache.service.js'
 import { isPrimaryChannelConnection, primaryConnectionIds, resolveConnection } from '../connection-resolver.service.js'
 import { normalizeEbayListingValue } from '../pim/ebay-listing-values.js'
 import { numericStorageError } from '../pim/numeric-storage.js'
+import { isMoneyKey, moneyOfText, moneyReadsTwoWays } from '../../lib/typed-money.js'
 import { writeChannelPrices } from '../pim/channel-price-write.service.js'
 import { AMAZON_FULFILMENT_KEY } from '../pim/channel-specs/amazon.js'
 import { setFulfillmentMethod } from '../pim/fulfillment-method.service.js'
@@ -88,6 +89,8 @@ export interface ProductBulkInput {
     expected?: import('@nexus/shared/sheet-stamp').SheetCellStamp
     column?: string
   }>
+  /** The questions of the price door the person said yes to (`ask` in the refusal). */
+  yes?: ReadonlyArray<'LOW'>
   /** Field stamps — the listing the page read on this row (channel scope); a stamped retry needs the same listing. */
   expectedListingId?: string | null
   marketplaceContext?: {
@@ -1341,10 +1344,10 @@ export async function applyProductBulkEdits(input: ProductBulkInput, context: Pr
       if (['price', 'quantity'].includes(CHANNEL_FIELD_MAP[c.field])) {
         const n = value === null || value === '' ? null : Number(value)
         if (n === null || !Number.isFinite(n) || n < 0 || CHANNEL_FIELD_MAP[c.field] === 'quantity' && !Number.isSafeInteger(n)) {
-          errors.push({ id: c.id, field: c.field, error: 'Enter a non-negative number; quantity must be a whole number' })
+          errors.push({ id: c.id, field: c.field, error: CHANNEL_FIELD_MAP[c.field] === 'quantity' ? 'Enter a whole number, 0 or more.' : 'Enter a price of 0 or more.' })
           continue
         }
-        const numericError = numericStorageError(CHANNEL_FIELD_MAP[c.field], n)
+        const numericError = (CHANNEL_FIELD_MAP[c.field] === 'price' ? moneyReadsTwoWays(value) : null) ?? numericStorageError(CHANNEL_FIELD_MAP[c.field], n)
         if (numericError) {
           errors.push({ id: c.id, field: c.field, error: numericError })
           continue
@@ -1387,8 +1390,9 @@ export async function applyProductBulkEdits(input: ProductBulkInput, context: Pr
       if (value === '' || value === null || value === undefined) {
         value = null
       } else {
-        const n = numericFromLocale(value)
-        const numericError = numericStorageError(c.field, n)
+        // The price of a file ("1.200", "1.234,50") comes here as text: one that reads two ways is asked, never saved as 1.20.
+        const n = isMoneyKey(c.field) ? moneyOfText(value) : numericFromLocale(value)
+        const numericError = (isMoneyKey(c.field) ? moneyReadsTwoWays(value) : null) ?? numericStorageError(c.field, n)
         if (numericError) {
           errors.push({ id: c.id, field: c.field, error: numericError })
           continue
@@ -1647,6 +1651,8 @@ export async function applyProductBulkEdits(input: ProductBulkInput, context: Pr
     if (capErr) warnings.push({ id: c.id, field: c.field, warning: capErr })
     validated.push({ id: c.id, field: c.field, value, cascade: !!c.cascade, target: c.target })
   }
+  // What was wrong with a change itself never came into `validated`; what is refused from here on did.
+  const wrongFromTheStart = errors.length
 
   // Pre-validate SKU uniqueness — catches conflicts before the transaction
   // so the user gets a clear "SKU already in use" error rather than a
@@ -2219,6 +2225,7 @@ export async function applyProductBulkEdits(input: ProductBulkInput, context: Pr
 
   // Both mapped wire fields and schema-declared price columns use the same door. This is
   // still inside the bulk editor's outer transaction: a later failure rolls the price back too.
+  const yes = Array.isArray(input.yes) && input.yes.includes('LOW') ? { yes: ['LOW'] as const } : {}
   const priceEdits = validated.filter(isPriceChange)
   if (priceEdits.length) {
     if (expectedVersion === undefined) throw new ProductBulkError(400, { error: 'Price edits require the listing expectedVersion.' })
@@ -2237,12 +2244,13 @@ export async function applyProductBulkEdits(input: ProductBulkInput, context: Pr
       if (!listing) throw new ProductBulkError(400, { error: `This listing alias has no ${channelLabel(d.channel)} listing on ${d.marketplace} for this product. An edit never creates an alias listing, so its price cannot be set here.` })
       return { listingId: listing.id, price: d.change.reset ? null : Number(d.change.value), expectedVersion: priceWrittenIds.get(listing.id) ?? expectedVersion }
     })
-    const prices = await writeChannelPrices({ targets, actor: context.userId ?? 'system', source: 'MANUAL_OVERRIDE', reason: 'Product sheet' })
+    const prices = await writeChannelPrices({ targets, actor: context.userId ?? 'system', source: 'MANUAL_OVERRIDE', reason: 'Product sheet', ...yes })
     for (const outcome of prices.results) {
       if (outcome.outcome === 'conflict') throw new ProductBulkError(409, {
         code: 'VERSION_CONFLICT', error: outcome.reason, expectedVersion: originalExpectedVersion, currentVersion: outcome.version, versionOf: 'channelListing',
       })
-      if (outcome.outcome === 'refused') throw new ProductBulkError(400, { error: outcome.reason })
+      // Several listings of one save can ask: one question with all of them. Nothing of the save is written before the yes.
+      if (outcome.outcome === 'refused') throw new ProductBulkError(400, { error: outcome.reason, ...(outcome.ask ? { code: 'PRICE_ASK', ask: prices.results.flatMap((r) => r.ask ?? []).join('\n') } : {}) })
       if (outcome.outcome === 'applied') priceWrittenIds.set(outcome.listingId, outcome.version)
     }
     if (!currentFormulaWrite(context.formulaWriteToken)?.operations) for (const change of priceEdits) {
@@ -2348,12 +2356,12 @@ export async function applyProductBulkEdits(input: ProductBulkInput, context: Pr
     if (expectedVersion === undefined) throw new ProductBulkError(400, { error: OFFER_VERSION_REQUIRED })
     const offers = await writeSheetOfferChanges({ changes: offerEdits.map(v => ({ productId: v.id, field: v.field, value: v.value, reset: v.reset })),
       contexts: effectiveContexts.filter(ctx => ctx.channel === 'AMAZON').map(ctx => ({ marketplace: ctx.marketplace, channelConnectionId: connFor.get('AMAZON') ?? null, aliasKey: ctx.aliasKey ?? '' })),
-      expectedVersion, versionOf: id => priceWrittenIds.get(id), actor: context.userId ?? 'system', permissions: context.can ?? (() => true) })
+      expectedVersion, versionOf: id => priceWrittenIds.get(id), actor: context.userId ?? 'system', permissions: context.can ?? (() => true), ...yes })
     for (const outcome of offers.results) {
       if (outcome.outcome === 'conflict') throw new ProductBulkError(409, {
         code: 'VERSION_CONFLICT', error: outcome.reason, expectedVersion: originalExpectedVersion, currentVersion: outcome.version, versionOf: 'channelListing',
       })
-      if (outcome.outcome === 'refused') throw new ProductBulkError(400, { error: outcome.reason })
+      if (outcome.outcome === 'refused') throw new ProductBulkError(400, { error: outcome.reason, ...(outcome.ask ? { code: 'PRICE_ASK', ask: [...new Set(offers.results.flatMap((r) => r.ask ?? []))].join('\n') } : {}) })
       if (outcome.outcome === 'applied') priceWrittenIds.set(outcome.listingId, outcome.version)
     }
     if (!currentFormulaWrite(context.formulaWriteToken)?.operations) for (const change of offerEdits) {
@@ -3487,7 +3495,11 @@ export async function applyProductBulkEdits(input: ProductBulkInput, context: Pr
     // from a master one). Approved 2026-09-01 as PES.5 §8 decision 2; the
     // endpoint's request/response contract is unchanged.
     const auditActor = context.userId ?? currentFormulaWrite(context.formulaWriteToken)?.userId ?? null
-    await writeBulkEditReceipts([{ operationId: bulkOp.id, changes: validated }], {
+    // 2026-12-25 — a change that was refused (a price of 0, a stock below the reserved pieces) did not happen: the history does
+    // not say so. The operation row above keeps it with its reason. With several places the refusal can be about one of them.
+    const refused = new Set(errors.slice(wrongFromTheStart).map(e => `${e.id}\u0000${e.field}`))
+    const happened = validated.filter(v => !refused.has(`${v.id}\u0000${v.field}`) || (v.target === 'channel' && effectiveContexts.length > 1))
+    await writeBulkEditReceipts([{ operationId: bulkOp.id, changes: happened }], {
       userId: auditActor, ip: context.ip, capturePrevious, priorById, contexts: effectiveContexts, accounts: connFor,
     })
 

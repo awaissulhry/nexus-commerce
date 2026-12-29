@@ -120,12 +120,10 @@
 /* I16 Files */
 .filesCols { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .fileRow { grid-template-columns: 112px minmax(0, 2fr) minmax(0, 1.3fr) 32px; }
+.fileName { font-weight: 600; overflow-wrap: anywhere; }
 .fileLink { display: inline-flex; align-items: center; gap: 3px; color: var(--nds-text-link); font-weight: 600; overflow-wrap: anywhere; }
-.dropHeld {
-  display: flex; gap: 6px; justify-content: center; align-items: baseline; text-align: center;
-  padding: 16px; border: 1px dashed var(--nds-border-subtle); border-radius: var(--nds-radius-md);
-  background: var(--nds-surface-sunken); color: var(--nds-text-2); font-size: var(--nds-font-size-sm);
-}
+.fileCard { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fileCard > span { min-width: 0; }
 
 /* I17 History */
 .history { list-style: none; margin: 0; padding: 0; }
@@ -157,6 +155,7 @@
 
 /* I41 Edit details: three fields a row; Received · PO · Expected · Lot · Expiry per line */
 .editGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 12px; }
+.editWide { grid-column: span 2; min-width: 0; }
 .editNotes { max-width: 50%; }
 .sectionTitle { margin: 0; font-size: var(--nds-font-size-sm-plus); font-weight: 600; }
 .scrollX { overflow-x: auto; border: 1px solid var(--nds-grid-row-rule); border-radius: var(--nds-radius-md); }
@@ -165,11 +164,13 @@
 .editQty { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .editQty > :first-child { max-width: 88px; }
 .cellInput { width: 100%; min-width: 0; }
-.lineError { font-size: var(--nds-font-size-sm); color: var(--nds-danger-text); text-align: right; white-space: nowrap; }
+/* What is wrong with a line has a line of its own below it: it may break, and no box moves. */
+.editRow > .lineError.lineError { grid-column: 1 / -1; font-size: var(--nds-font-size-sm); color: var(--nds-danger-text); }
 .footBad { margin-right: auto; font-size: var(--nds-font-size-sm); color: var(--nds-danger-text); }
 
 @media (max-width: 760px) {
   .editGrid { grid-template-columns: minmax(0, 1fr); }
+  .editWide { grid-column: auto; }
   .editNotes { max-width: none; }
   /* Product · then Received, PO, Expected · then Lot, Expiry: every box in view, no side scroll. */
   .editTable { min-width: 0; }

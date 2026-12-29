@@ -15,6 +15,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Download, Plus, Power, PowerOff, Sparkles, SlidersHorizontal, TestTube2, Trash2, Upload } from 'lucide-react'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { Banner, EmptyState, FileDropzone, MetricStrip, Modal, ToastProvider, useActionConfirm, useToast, type Metric } from '@/design-system/components'
 import {
   GridCard,
@@ -400,7 +401,7 @@ function Rules() {
                 <>
                   <GridViewsMenu views={gridState} />
                   <Button size="sm" onClick={customise.openCustomise}><SlidersHorizontal size={13} aria-hidden /> Customise</Button>
-                  <Pill tone={answer?.error ? 'danger' : 'success'} dot size="md">{answer?.error ? 'Not updating' : reading ? 'Updating…' : 'Up to date'}</Pill>
+                  <Pill tone={answer?.error ? 'danger' : 'success'} dot size="md"><SteadyWords now={answer?.error ? 'Not updating' : reading ? 'Updating…' : 'Up to date'} all={['Updating…', 'Up to date', 'Not updating']} /></Pill>
                 </>
               )}
             >

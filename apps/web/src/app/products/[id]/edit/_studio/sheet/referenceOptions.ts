@@ -66,7 +66,7 @@ export async function loadReferenceChoices(field: ReferenceField, scope: Referen
         options: [{ value: '', label: REFERENCE_CLEAR_LABEL }, ...body.choices.filter((choice: any) => choice.active !== false).map((choice: any) => ({ value: choice.id, label: choice.name, title: `${choice.name} · ID: ${choice.id}`, searchText: `${choice.name} ${choice.id}` }))] }
     }
     if (body?.unavailable != null && !Array.isArray(body.unavailable)) throw new Error('Shipping-template names returned an incomplete response. Try again.')
-    if (body?.unavailable?.includes('shippingTemplate')) throw new Error('Shipping-template names are unavailable. Check the Amazon connection in Connections, then try again.')
+    if (body?.unavailable?.includes('shippingTemplate')) throw new Error('Shipping-template names are unavailable. Check the Amazon login in Settings → Channels, then try again.')
     const names = body?.labels?.merchant_shipping_group
     if (!names || typeof names !== 'object' || Array.isArray(names) || Object.values(names).some(name => typeof name !== 'string' || !name.trim())) throw new Error('Shipping-template names returned an incomplete response. Try again.')
     const labels = names as Record<string, string>

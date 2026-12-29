@@ -171,7 +171,7 @@ export function isSettled(status: string | null | undefined): boolean {
 export const isRefusedResult = (status: string | null | undefined) => status === 'FAILED' || status === 'PARTIAL'
 
 /** What the Publish window was doing when something went wrong: each has its own title. */
-export type PublishErrorKind = 'send' | 'status' | 'start' | 'progress' | 'cancel' | 'undo'
+export type PublishErrorKind = 'send' | 'status' | 'start' | 'progress' | 'cancel' | 'undo' | 'plan' | 'planUnsure'
 const PUBLISH_ERROR_TITLE: Record<PublishErrorKind, string> = {
   send: 'Publish not sent',
   status: 'Status could not be read',
@@ -179,6 +179,8 @@ const PUBLISH_ERROR_TITLE: Record<PublishErrorKind, string> = {
   progress: 'Progress could not be read',
   cancel: 'Could not stop the rest',
   undo: 'Undo did not complete',
+  plan: 'Not planned',
+  planUnsure: 'No answer came: look if it is planned',
 }
 export const RESULT_NEEDS_CHECKING = 'Publication result needs checking'
 

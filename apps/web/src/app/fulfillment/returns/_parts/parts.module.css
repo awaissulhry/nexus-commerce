@@ -1,0 +1,86 @@
+/* Shared parts of Returns and its questions, layout only. */
+.h { margin: 0 0 var(--nds-space-8); color: var(--nds-text); font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-semibold); }
+.name { display: block; color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); line-height: 1.4; }
+.nameLine { display: flex; align-items: baseline; gap: var(--nds-space-5); min-width: 0; color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); line-height: 1.4; }
+.nameLine > * { flex: none; }
+.nameLine > .cut { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub { display: block; overflow-wrap: anywhere; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); line-height: 1.4; }
+.note { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); line-height: 1.45; }
+.grow { flex: 1; min-width: 0; }
+.size { display: grid; flex: none; place-items: center; min-inline-size: 48px; block-size: 40px; padding: 0 var(--nds-space-8); border: 1px solid var(--nds-border-strong); border-radius: var(--nds-radius-lg); color: var(--nds-text); font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); white-space: nowrap; }
+
+.happens { display: flex; flex-direction: column; gap: var(--nds-space-10); margin: 0; padding: 0; list-style: none; }
+.happens li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: var(--nds-space-10); align-items: start; line-height: 1.4; }
+.sign { display: grid; place-items: center; inline-size: 26px; block-size: 26px; border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); color: var(--nds-text-2); }
+.happens b { display: block; color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); }
+.happens small { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+
+.box { overflow: hidden; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xl); }
+.box > * + * { border-top: 1px solid var(--nds-border-subtle); }
+.line { display: flex; align-items: center; gap: var(--nds-space-12); min-block-size: 52px; padding: var(--nds-space-8) var(--nds-space-14); }
+/* The choices stand under their words: beside them the words would have no room. */
+.under { flex-direction: column; align-items: flex-start; gap: var(--nds-space-8); }
+.under > .grow { flex: none; }
+.money { flex: none; min-inline-size: 88px; padding-inline-end: var(--nds-space-10); color: var(--nds-text); text-align: right; font-variant-numeric: tabular-nums; }
+.money b { font-size: var(--nds-font-size-lg); }
+.amount { flex: none; inline-size: 118px; }
+.amount > * { inline-size: 100%; min-inline-size: 0; }
+/* The room for two lines: another amount never makes the window taller or lower. */
+.total .sub { min-block-size: 2.8em; }
+.offSlot { flex: none; min-inline-size: 44px; color: var(--nds-text-2); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.total { background: var(--nds-surface-sunken); }
+
+.photos { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+.photos .photo { position: relative; display: block; overflow: hidden; inline-size: 56px; block-size: 56px; min-block-size: 0; padding: 0; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); }
+.photos .photo[data-big] { inline-size: 120px; block-size: 120px; }
+.photo img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: contain; }
+
+.ask { display: flex; flex-direction: column; gap: var(--nds-space-14); font-size: var(--nds-font-size-base); }
+.askTwo { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr); gap: var(--nds-space-16); align-items: start; font-size: var(--nds-font-size-base); }
+/* A choice is as wide as its words, not as the window: in a field or alone. */
+.ask > :global(.nds-seg), .ask :global(.nds-field-w) > :global(.nds-seg) { align-self: flex-start; max-inline-size: 100%; }
+.ask :global(.nds-ms), .ask :global(.nds-ms-btn) { inline-size: 100%; }
+.reading { display: flex; flex-direction: column; gap: var(--nds-space-12); }
+.foot { display: inline-flex; align-items: center; gap: var(--nds-space-6); margin-inline-end: auto; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); text-align: start; }
+.foot svg { flex: none; }
+/* On a computer the buttons stay together: with three of them and words at the left, the main one fell alone into a second line. */
+.footButtons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--nds-space-8); }
+.btns { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
+.gap { margin-block-start: var(--nds-space-16); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--nds-space-12); }
+.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-12); }
+.steps { display: flex; flex-direction: column; gap: var(--nds-space-12); margin: 0; padding: 0; list-style: none; }
+.steps > li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: var(--nds-space-12); }
+.num { display: grid; place-items: center; inline-size: 24px; block-size: 24px; border-radius: var(--nds-radius-round); background: var(--nds-primary); color: var(--nds-text-inverse); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-bold); }
+.side { display: flex; flex-direction: column; gap: var(--nds-space-6); padding: var(--nds-space-14); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xl); }
+.side[data-tone='success'] { border-color: var(--nds-success); }
+.side[data-tone='danger'] { border-color: var(--nds-danger); }
+.sizes { padding: var(--nds-space-10) var(--nds-space-14) var(--nds-space-12); }
+.facts { display: grid; grid-template-columns: minmax(min-content, 1fr) fit-content(72%); gap: var(--nds-space-5) 0; margin: 0; }
+.facts dt { color: var(--nds-text-2); }
+.facts dd { overflow-wrap: anywhere; margin: 0; padding-inline-start: var(--nds-space-12); color: var(--nds-text); text-align: right; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 760px) {
+  .askTwo, .two, .three { grid-template-columns: minmax(0, 1fr); }
+  /* Nobody hovers on a phone: a name stands there whole, in two lines. */
+  .nameLine > .cut { overflow-wrap: anywhere; white-space: normal; }
+  .foot { inline-size: 100%; }
+  /* Without words it takes no room: the buttons fill the line, before they left a third of it empty. */
+  .status:empty { position: absolute; }
+  /* The words of the foot take a line of their own above the buttons: beside them they had 45 px. */
+  :global(.nds-modal-f):has(.foot) { flex-wrap: wrap; }
+  :global(.nds-modal-f) > :global(.grow):has(.foot) { flex: 1 0 100%; }
+  .under[data-many] :global(.nds-seg) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); inline-size: 100%; }
+  .under[data-many] { align-items: stretch; }
+  .line { flex-wrap: wrap; }
+  .line > .grow { flex: 1 1 140px; }
+  .line > .grow:first-child { flex-basis: 100%; }
+  .total > .grow:first-child { flex-basis: 140px; }
+  .line > .money, .line > .amount { margin-inline-start: auto; }
+  .photos .photo { inline-size: 64px; block-size: 64px; }
+  .steps > li { grid-template-columns: 24px minmax(0, 1fr); }
+  .steps > li > :nth-child(3) { grid-column: 2; justify-self: start; }
+}
+
+.taker.taker { display: grid; place-content: center; place-items: center; gap: 2px; inline-size: 64px; block-size: 56px; min-block-size: 0; padding: 0; border: 1px dashed var(--nds-border-strong); border-radius: var(--nds-radius-md); background: var(--nds-surface); color: var(--nds-text-2); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-medium); }
+.taker.taker:hover { border-color: var(--nds-primary); color: var(--nds-primary); }

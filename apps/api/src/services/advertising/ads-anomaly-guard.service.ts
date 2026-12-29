@@ -54,8 +54,8 @@ export interface AnomalyGuardResult {
 
 const fmt = (n: number) => n.toLocaleString('en-GB')
 
-/** Signal 2 — action-log rows in the window, bucketed per engine. A read failure reads as no writes. */
-async function engineWritesSince(since: Date): Promise<EngineWritesRow[]> {
+/** Signal 2 — action-log rows in the window, bucketed per engine. A read failure reads as no writes. (The low-bid watch keeps below it.) */
+export async function engineWritesSince(since: Date): Promise<EngineWritesRow[]> {
   const groups = await prisma.advertisingActionLog.groupBy({
     by: ['userId'],
     where: { createdAt: { gte: since }, actionType: { notIn: [...NON_CHANGE_ACTION_TYPES] } },

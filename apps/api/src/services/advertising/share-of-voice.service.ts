@@ -54,6 +54,7 @@
  *    the distinction — see `SovRowState`.
  */
 import prisma from '../../db.js'
+import { BID_MEMORY_SELECT, shownBid } from './normal-bid.js'
 import {
   resolveScope, chooseViewPeriod,
   KT_LOOKBACK_DAYS, SQP_COMPLETENESS_RATIO, SQP_BASELINE_PERIODS,
@@ -1168,7 +1169,7 @@ export async function getSovRowDetail(args: {
     }),
     prisma.adTarget.findMany({
       where: { isNegative: false, status: 'ENABLED', expressionValue: { gt: '' }, adGroup: { campaign: { marketplace: market } } },
-      select: { expressionValue: true, expressionType: true, bidCents: true, adGroup: { select: { campaign: { select: { id: true, name: true } } } } },
+      select: { expressionValue: true, expressionType: true, bidCents: true, ...BID_MEMORY_SELECT, adGroup: { select: { campaign: { select: { id: true, name: true } } } } },
     }),
   ])
 
@@ -1254,7 +1255,7 @@ export async function getSovRowDetail(args: {
   }
   const declared = targets
     .filter((t) => normTerm(t.expressionValue ?? '') === nq && t.adGroup?.campaign)
-    .map((t) => ({ campaignId: t.adGroup!.campaign!.id, campaign: t.adGroup!.campaign!.name, match: t.expressionType, bidCents: t.bidCents }))
+    .map((t) => ({ campaignId: t.adGroup!.campaign!.id, campaign: t.adGroup!.campaign!.name, match: t.expressionType, ...shownBid(t) }))
 
   return {
     query,

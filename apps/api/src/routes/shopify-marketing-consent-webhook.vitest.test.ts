@@ -14,6 +14,7 @@ const SECRET = 'consent-receiver-test-secret'
 const m = vi.hoisted(() => ({
   consent: vi.fn(async () => ({ written: 'created' })),
   redact: vi.fn(async () => 1),
+  erase: vi.fn(async () => ({ purged: 2 })),
   capture: vi.fn(async () => { m.sequence.push('consent capture') }),
   recorded: [] as any[],
   /** Every database write of the order path and the consent capture, in the order they happened. */
@@ -25,6 +26,9 @@ vi.mock('../services/shopify/marketing-consent.service.js', () => ({
   redactShopifyMarketingConsent: m.redact,
   captureBuyerConsentQuietly: m.capture,
 }))
+vi.mock('../services/messages/thread-store.js', () => ({ eraseBuyer: m.erase }))
+// The addresses a person joined with this one are forgotten too (services/customers/buyer-decision.ts).
+vi.mock('../services/customers/buyer-decision.js', () => ({ emailsOfPerson: async (email: string) => [email, 'joined@example.com'] }))
 vi.mock('../services/cx/ingress/ledger.js', () => {
   class InboundDeferred extends Error {
     constructor(message: string, readonly delayMs: number) { super(message); this.name = 'InboundDeferred' }
@@ -64,7 +68,7 @@ vi.mock('../db.js', () => ({
     get: (_t, model: string) => new Proxy({}, {
       get: (_m, method: string) => async () => {
         if (/^(upsert|create|update|updateMany|createMany)$/.test(method)) m.sequence.push(`${model}.${method}`)
-        return model === 'order' && method === 'upsert' ? { id: 'order-1' } : null
+        return model === 'order' && method === 'upsert' ? { id: 'order-1' } : method === 'findMany' ? [] : null
       },
     }),
   }),
@@ -118,14 +122,15 @@ describe('the e-mail consent topic at the receiver', () => {
     expect(response.statusCode).toBe(200)
     expect(response.json()).toEqual({ success: true, written: 'created' })
     expect(m.recorded).toEqual([expect.objectContaining({ channel: 'SHOPIFY', eventType: 'customers_email_marketing_consent/update', signatureOk: true, connectionId: 'conn-1' })])
-    expect(m.consent).toHaveBeenCalledWith(CONSENT, { connectionId: 'conn-1' })
+    expect(m.consent).toHaveBeenCalledWith(CONSENT, { connectionId: 'conn-1', eventId: 'row-1' })
   })
 
   it('a delivery with a wrong signature is refused and reaches nothing', async () => {
     const response = await deliver(CONSENT_PATH, CONSENT, sign('another body'))
     expect(response.statusCode).toBe(401)
     expect(m.consent).not.toHaveBeenCalled()
-    expect(m.recorded).toEqual([expect.objectContaining({ signatureOk: false, status: 'failed' })])
+    // One line in the business of the shop it claims, one of the platform; the words of the message in neither.
+    expect(m.recorded).toEqual([expect.objectContaining({ signatureOk: false, status: 'failed', connectionId: 'conn-1', payload: {} }), expect.objectContaining({ signatureOk: false, status: 'failed', payload: {} })])
   })
 
   it('the replay registry runs the same handler as the receiver', async () => {
@@ -137,9 +142,12 @@ describe('customers/redact deletes the consent row and still says other erasure 
   it('a signed notice deletes through the consent service, on the account it routed to', async () => {
     const response = await deliver('/webhooks/shopify/customers/redact', REDACT)
     expect(response.statusCode).toBe(200)
-    expect(m.redact).toHaveBeenCalledWith(REDACT, { connectionId: 'conn-1' })
+    expect(m.redact).toHaveBeenCalledWith(REDACT, { connectionId: 'conn-1', eventId: 'row-1' })
     const line = vi.mocked(logger.error).mock.calls.find(([message]) => String(message).includes('customers/redact received'))
-    expect(line?.[0]).toMatch(/1 marketing-consent row\(s\) deleted, other erasure is NOT automated/)
+    expect(line?.[0]).toMatch(/1 marketing-consent row\(s\) deleted, 4 chat\(s\) cleaned, other erasure is NOT automated/)
+    // What the buyer wrote is cleaned too (Messages), by the address in the notice; the log line names nobody.
+    expect(m.erase.mock.calls).toEqual([[{ email: REDACT.customer.email }], [{ email: 'joined@example.com' }]])
+    expect(JSON.stringify(line)).not.toContain(REDACT.customer.email)
     expect(line?.[1]).toMatchObject({ consentRowsDeleted: 1, connectionId: 'conn-1' })
   })
 
@@ -158,7 +166,7 @@ describe("a new Shopify order asks for its buyer's consent, after the order work
     await webhooks.handleOrderCreate(order as any, { connectionId: 'conn-1' })
     expect(m.capture).toHaveBeenCalledWith('conn-1', order)
     // Synchronous order work first: the order, then each of its lines; the capture comes after all of it.
-    expect(m.sequence.slice(0, 3)).toEqual(['order.upsert', 'orderItem.upsert', 'orderItem.upsert'])
+    expect(m.sequence.filter((step) => step.endsWith('.upsert')).slice(0, 3)).toEqual(['order.upsert', 'orderItem.upsert', 'orderItem.upsert'])
     expect(m.sequence.indexOf('consent capture')).toBeGreaterThan(m.sequence.lastIndexOf('orderItem.upsert'))
   })
 })

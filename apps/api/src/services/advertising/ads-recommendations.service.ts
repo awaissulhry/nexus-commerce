@@ -19,8 +19,13 @@
  * Amazon's share of voice) per market, over its enabled campaigns; and nothing in a market he muted
  * (AdsSuggestionMute entity MARKETPLACE). What it leaves out is counted (`leftOut`), and scope `all` (read only) lists
  * every line as before, each one the running scope leaves out saying why (`outOfScope`), so nothing is hidden from him.
+ * For a page (`pages`) a line stands only at ads that a page can change, and its new number inside the person's own limits
+ * (today/repair-limits.ts); Claude's tools ask without it: they have a way to Sponsored Brands and Display, and a card that warns.
  */
 
+import { marketCurrencyRows } from '../pim/market-currency.js'
+import { adsMarketCode } from './ads-markets.service.js'
+import { currencyOf } from './places/amazon.js'
 import { previewBidOptimization, applyBidOptimization } from './ads-bid-optimizer.service.js'
 import { previewHarvest, applyHarvest, type HarvestCandidate, type HarvestCriteriaUsed } from './ads-harvest.service.js'
 import { previewPacing, applyPacing } from './ads-budget-pacing.service.js'
@@ -30,6 +35,9 @@ import { recommendationMuteKeys } from './ads-recommendation-mutes.service.js'
 import prisma from '../../db.js'
 import type { TargetAcosSource } from './ads-target-acos-resolver.js'
 import type { BrainLever } from './brain/levers.js'
+import { bidsWithin, isOurs, nextWithin, takesBid } from './today/repair-limits.js'
+import { justMoved, movedKey } from './money-pages/just-moved.js'
+import { automationHaltRefusal } from './ads-write-gate.js'
 
 export type RecCategory = 'bid' | 'negative' | 'graduate' | 'budget' | 'sov' | 'retail'
 export type RecSeverity = 'high' | 'medium' | 'low'
@@ -67,10 +75,16 @@ export interface Recommendation {
   title: string
   detail: string
   estImpactCents: number // ranking weight (potential saved/earned)
+  /** The money of its market: `estImpactCents`, the metrics and the words are in it. */
+  currency: string
+  /** A new bid, or a new budget a day: from what to what. */
+  change?: { nowCents: number; nextCents: number }
   /** SGX — how `estImpactCents` should be READ. Absent on rows that carry no figure. */
   impactKind?: RecImpactKind
   apply: { kind: string; payload: unknown } | null
   metrics?: RecMetrics // supporting data that justifies the recommendation
+  /** For a page: it goes only as a person's own change of the bid. The step of a rule would stop over the highest bid, and be refused there. */
+  byHand?: true
   /** C5 — scope `all` only: why the running scope leaves this line out (absent: it is in the running scope). */
   outOfScope?: string
 }
@@ -82,7 +96,7 @@ export interface Recommendation {
 export const REC_SCOPES = ['running', 'all'] as const
 export type RecScope = (typeof REC_SCOPES)[number]
 /** C5 — why the running scope leaves a line out. */
-export type LeftOutReason = 'notEnabled' | 'marketMuted' | 'noTargetSetByYou' | 'leverHeld'
+export type LeftOutReason = 'notEnabled' | 'marketMuted' | 'noTargetSetByYou' | 'leverHeld' | 'otherAds' | 'atOwnLimit' | 'lately'
 
 /**
  * 🔴 SGX — derive every ratio the primitives support, in ONE place.
@@ -157,13 +171,15 @@ export const __test_withDerived = withDerived
  * `sov` checks (our own search terms, not Amazon's share of voice) are read per market in both: a query in two markets
  * is not two campaigns competing.
  */
-export async function buildRecommendations(opts: { windowDays?: number; targetAcos?: number; includeMuted?: boolean; scope?: RecScope } = {}): Promise<RecommendationsResult> {
+export async function buildRecommendations(opts: { windowDays?: number; targetAcos?: number; includeMuted?: boolean; scope?: RecScope; /** For a page: only what it can change, inside the person's limits. */ pages?: boolean } = {}): Promise<RecommendationsResult> {
   const windowDays = opts.windowDays ?? 30
   const scope: RecScope = opts.scope ?? (opts.includeMuted ? 'all' : 'running')
   // C5 — our own search-term checks per market (category `sov`: likely outbid, overlapping campaigns — Nexus's
   // heuristics on our search-term report, not Amazon's share of voice): over its enabled campaigns in the running
   // scope, over every campaign in `all`.
-  const markets = await sovMarkets(scope)
+  const [markets, currencies] = await Promise.all([sovMarkets(scope), marketCurrencyRows('AMAZON')])
+  /** A market that nobody set up has no currency that could be named: the euro, as everywhere in the reports. */
+  const currencyFor = (market: string | null | undefined) => { const code = adsMarketCode(market ?? ''); return (code && currencyOf('AMAZON', code, currencies)) || 'EUR' }
   const [bid, harvest, pacing, retail, sovByMarket] = await Promise.all([
     previewBidOptimization({ targetAcos: opts.targetAcos }),
     // ADS AUTONOMY W1-7 — the feed's window is a fallback for the search terms, not a threshold: the ads strategy's
@@ -181,51 +197,71 @@ export async function buildRecommendations(opts: { windowDays?: number; targetAc
   const legacyId = new Map<Recommendation, string>()
 
   // C5 — where each bid and search-term line lives: its campaign's status and market (one read each).
-  const bidProposals = bid.proposals.slice(0, 100)
+  const wanted = opts.pages ? bid.proposals : bid.proposals.slice(0, 100), budgets = pacing.proposals.slice(0, 100), unsellable = retail.campaigns.filter((x) => x.verdict === 'pause').slice(0, 50)
   const terms = [...harvest.negatives.slice(0, 100), ...harvest.graduations.slice(0, 100)]
-  const [bidTargets, termCampaigns] = await Promise.all([
-    bidProposals.length
-      ? prisma.adTarget.findMany({ where: { id: { in: bidProposals.map((p) => p.targetId) } }, select: { id: true, adGroup: { select: { campaign: { select: { id: true, status: true, marketplace: true } } } } } })
+  const [bidTargets, termCampaigns, moneyCampaigns] = await Promise.all([
+    wanted.length
+      ? prisma.adTarget.findMany({ where: { id: { in: wanted.map((p) => p.targetId) } }, select: { id: true, adGroupId: true, orphanedAt: true, orphanReason: true, kind: true, adGroup: { select: { campaign: { select: { id: true, status: true, marketplace: true, adProduct: true, type: true } } } } } })
       : [],
     terms.length
-      ? prisma.campaign.findMany({ where: { externalCampaignId: { in: [...new Set(terms.map((t) => t.externalCampaignId))] } }, select: { id: true, status: true, marketplace: true, externalCampaignId: true } })
+      ? prisma.campaign.findMany({ where: { externalCampaignId: { in: [...new Set(terms.map((t) => t.externalCampaignId))] } }, select: { id: true, status: true, marketplace: true, externalCampaignId: true, adProduct: true, type: true } })
+      : [],
+    opts.pages && budgets.length + unsellable.length
+      ? prisma.campaign.findMany({ where: { id: { in: [...budgets, ...unsellable].map((x) => x.campaignId) } }, select: { id: true, adProduct: true, type: true, minBudgetCents: true, maxBudgetCents: true } })
       : [],
   ])
   type Where = { id: string; status: string; marketplace: string | null }
   const campaignOfTarget = new Map<string, Where>(bidTargets.map((t) => [t.id, t.adGroup.campaign] as [string, Where]))
   const campaignOfExternal = new Map<string, Where>(termCampaigns.map((c) => [c.externalCampaignId!, c] as [string, Where]))
+  // For a page: ads of another kind stand after its own, and the new bids and budgets keep the person's limits.
+  const theirs = new Set([...bidTargets.map((t) => t.adGroup.campaign), ...termCampaigns, ...moneyCampaigns].filter((c) => opts.pages && !isOurs(c)).map((c) => c.id)), isTheirs = (p: { targetId: string }) => theirs.has(campaignOfTarget.get(p.targetId)?.id ?? '')
+  // What Amazon does not have any more takes no bid: it would stand there again tomorrow, refused each time.
+  const goneNow = new Set(bidTargets.filter((t) => !takesBid(t)).map((t) => t.id))
+  const mine = wanted.filter((p) => !isTheirs(p) && !goneNow.has(p.targetId)).slice(0, 100), bidProposals = opts.pages ? [...mine, ...wanted.filter(isTheirs).slice(0, 100)] : wanted, groupOf = new Map<string, string>(bidTargets.map((t) => [t.id, t.adGroupId] as [string, string]))
+  const moneyOf = new Map<string, { minBudgetCents: number | null; maxBudgetCents: number | null }>(moneyCampaigns.map((c) => [c.id, c] as [string, (typeof moneyCampaigns)[number]]))
+  const within = opts.pages ? await bidsWithin(mine.flatMap((p) => { const campaign = campaignOfTarget.get(p.targetId); return campaign ? [{ id: p.targetId, adGroupId: groupOf.get(p.targetId)!, campaignId: campaign.id, now: p.currentBidCents, next: p.proposedBidCents }] : [] })) : null
+  const lately = opts.pages ? new Map([...await justMoved('AD_TARGET', mine.map((p) => ({ id: p.targetId, field: 'bid', now: p.currentBidCents }))), ...await justMoved('CAMPAIGN', budgets.map((p) => ({ id: p.campaignId, field: 'dailyBudget', now: p.currentBudgetCents / 100 })))]) : null
+  const atLimit = new Set<Recommendation>(), waits = new Set<Recommendation>()
   const termFacts = (t: HarvestCandidate, lever: BrainLever): LineFacts => {
     const c = campaignOfExternal.get(t.externalCampaignId)
     return { campaignId: c?.id ?? null, status: c?.status ?? null, market: c?.marketplace ?? t.market ?? null, lever }
   }
 
   for (const p of bidProposals) {
-    const cut = p.deltaCents < 0
+    const at = within?.get(p.targetId), inside = at ? at.next : p.proposedBidCents, next = inside ?? p.proposedBidCents
+    const cut = next < p.currentBidCents, currency = currencyFor(campaignOfTarget.get(p.targetId)?.marketplace)
     recs.push({
       id: `bid:${p.targetId}`,
       category: 'bid',
       severity: p.salesCents === 0 ? 'high' : cut ? 'medium' : 'low',
       title: `${cut ? 'Lower' : 'Raise'} bid on “${p.expression}” (${p.matchType})`,
-      detail: `${p.reason}. €${(p.currentBidCents / 100).toFixed(2)} → €${(p.proposedBidCents / 100).toFixed(2)}.`,
+      detail: `${inMoneyOf(p.reason, currency)}. ${money(p.currentBidCents, currency)} → ${money(next, currency)}.`,
+      currency,
+      change: { nowCents: p.currentBidCents, nextCents: next },
       estImpactCents: cut ? Math.abs(p.spendCents) : Math.round(p.salesCents * 0.1),
       // a cut on a target with NO sales is pure recovery; a cut on one that sells is a trade;
       // a raise is a model's guess at what more spend would buy, and says so.
       impactKind: cut ? (p.salesCents === 0 ? 'recoverable' : 'redirect') : 'estimate',
       metrics: withDerived({ clicks: p.clicks, spendCents: p.spendCents, salesCents: p.salesCents, acos: p.acos }),
-      apply: { kind: 'bid', payload: { changes: [{ targetId: p.targetId, proposedBidCents: p.proposedBidCents }] } },
+      apply: { kind: 'bid', payload: { changes: [{ targetId: p.targetId, proposedBidCents: next }] } },
+      ...(at?.byHand ? { byHand: true as const } : {}),
     })
+    if (inside === null) atLimit.add(recs[recs.length - 1])
+    else if (lately?.get(movedKey(p.targetId, 'bid'))?.way === (cut ? 'down' : 'up')) waits.add(recs[recs.length - 1])
     const c = campaignOfTarget.get(p.targetId)
     facts.set(recs[recs.length - 1], { campaignId: c?.id ?? null, status: c?.status ?? null, market: c?.marketplace ?? null, lever: 'bids', target: { source: p.targetSource, pct: Math.round(p.targetAcosUsed * 100) } })
   }
 
   for (const n of harvest.negatives.slice(0, 100)) {
+    const currency = currencyFor(termFacts(n, 'negatives').market)
     recs.push({
       id: `neg:${n.externalAdGroupId}:${n.query}`,
       category: 'negative',
       severity: n.costCents >= 3000 ? 'high' : 'medium',
       title: `Negate wasteful search term “${n.query}”`,
       // W1-7 — a strategy's negate group may allow a few orders: then the spend did return something, and the line says so.
-      detail: `${n.clicks} clicks, ${n.orders} orders, €${(n.costCents / 100).toFixed(2)} spent${n.orders === 0 ? ' with no return' : ''}.${chosenBy(n)}`,
+      detail: `${n.clicks} clicks, ${n.orders} orders, ${money(n.costCents, currency)} spent${n.orders === 0 ? ' with no return' : ''}.${chosenBy(n)}`,
+      currency,
       estImpactCents: n.costCents,
       // spend on a term the harvester judged wasteful — the one genuinely recoverable case
       impactKind: n.salesCents > 0 ? 'redirect' : 'recoverable',
@@ -235,12 +271,14 @@ export async function buildRecommendations(opts: { windowDays?: number; targetAc
     facts.set(recs[recs.length - 1], termFacts(n, 'negatives'))
   }
   for (const g of harvest.graduations.slice(0, 100)) {
+    const currency = currencyFor(termFacts(g, 'harvest').market)
     recs.push({
       id: `grad:${g.externalAdGroupId}:${g.query}`,
       category: 'graduate',
       severity: 'medium',
       title: `Graduate converting term “${g.query}” to exact`,
-      detail: `${g.orders} orders, €${(g.salesCents / 100).toFixed(2)} sales — promote to a managed exact-match keyword.${chosenBy(g)}`,
+      detail: `${g.orders} orders, ${money(g.salesCents, currency)} sales — promote to a managed exact-match keyword.${chosenBy(g)}`,
+      currency,
       estImpactCents: g.salesCents,
       // 🔴 NOT an incremental gain: this revenue already exists in the auto campaign. Graduating
       // takes it over with a managed keyword — it does not add it.
@@ -251,19 +289,24 @@ export async function buildRecommendations(opts: { windowDays?: number; targetAc
     facts.set(recs[recs.length - 1], termFacts(g, 'harvest'))
   }
 
-  for (const p of pacing.proposals.slice(0, 100)) {
-    const up = p.proposedBudgetCents > p.currentBudgetCents
+  for (const p of budgets) {
+    const own = moneyOf.get(p.campaignId), inside = own ? nextWithin(p.currentBudgetCents, p.proposedBudgetCents, { min: own.minBudgetCents, max: own.maxBudgetCents }) : p.proposedBudgetCents, next = inside ?? p.proposedBudgetCents
+    const up = p.proposedBudgetCents > p.currentBudgetCents, currency = currencyFor(p.marketplace)
     recs.push({
       id: `budget:${p.campaignId}`,
       category: 'budget',
       severity: p.outOfBudget && up ? 'high' : 'medium',
       title: `${up ? 'Raise' : 'Cut'} budget for ${p.name}`,
-      detail: `${p.reason}. €${(p.currentBudgetCents / 100).toFixed(2)} → €${(p.proposedBudgetCents / 100).toFixed(2)}/day.`,
-      estImpactCents: Math.abs(p.proposedBudgetCents - p.currentBudgetCents) * 30,
+      detail: `${p.reason}. ${money(p.currentBudgetCents, currency)} → ${money(next, currency)}/day.`,
+      currency,
+      change: { nowCents: p.currentBudgetCents, nextCents: next },
+      estImpactCents: Math.abs(next - p.currentBudgetCents) * 30,
       impactKind: 'budgetShift',
       metrics: withDerived({ spendCents: p.spendCents, salesCents: p.salesCents, roas: p.roas }),
-      apply: { kind: 'budget', payload: { changes: [{ campaignId: p.campaignId, proposedBudgetCents: p.proposedBudgetCents }] } },
+      apply: { kind: 'budget', payload: { changes: [{ campaignId: p.campaignId, proposedBudgetCents: next }] } },
     })
+    if (inside === null) atLimit.add(recs[recs.length - 1])
+    else if (lately?.get(movedKey(p.campaignId, 'dailyBudget'))?.way === (up ? 'up' : 'down')) waits.add(recs[recs.length - 1])
     // previewPacing reads ENABLED campaigns only.
     facts.set(recs[recs.length - 1], { campaignId: p.campaignId, status: 'ENABLED', market: p.marketplace, lever: 'budgets' })
   }
@@ -272,15 +315,17 @@ export async function buildRecommendations(opts: { windowDays?: number; targetAc
   // search-term report (likely outbid, overlapping campaigns); not Amazon's share of voice, which no line here reads.
   // C5 — per market (`sov:outbid:<market>:<query>`; a mute of the query made before C5 still hides it in every market).
   for (const { market, sov } of sovByMarket) {
+    const currency = currencyFor(market)
     for (const r of sov.rows.filter((x) => x.flag === 'outbid').slice(0, 25)) {
       recs.push({
         id: `sov:outbid:${market}:${r.query}`,
         category: 'sov',
         severity: 'low',
         title: `Likely outbid on “${r.query}” in ${market}`,
-        detail: `High CPC (€${((r.cpcCents ?? 0) / 100).toFixed(2)}) but low impressions — raise the bid or add the term where it isn't yet targeted.`,
+        detail: `High CPC (${money(r.cpcCents ?? 0, currency)}) but low impressions — raise the bid or add the term where it isn't yet targeted.`,
         estImpactCents: r.costCents,
         impactKind: 'redirect',
+        currency,
         metrics: withDerived({ impressions: r.impressions, clicks: r.clicks, ctr: r.ctr, spendCents: r.costCents, orders: r.orders, cvr: r.cvr }),
         apply: null,
       })
@@ -296,6 +341,7 @@ export async function buildRecommendations(opts: { windowDays?: number; targetAc
         detail: `Consolidate or negate overlapping campaigns to stop bidding against yourself.`,
         estImpactCents: Math.round(r.costCents * 0.2),
         impactKind: 'estimate',
+        currency,
         metrics: withDerived({ impressions: r.impressions, clicks: r.clicks, ctr: r.ctr, spendCents: r.costCents, orders: r.orders }),
         apply: null,
       })
@@ -306,7 +352,7 @@ export async function buildRecommendations(opts: { windowDays?: number; targetAc
 
   // Retail readiness — campaigns advertising only unsellable products (the
   // "Inventory Shortage Optimization" strategy). High severity: pure waste.
-  for (const c of retail.campaigns.filter((x) => x.verdict === 'pause').slice(0, 50)) {
+  for (const c of unsellable) {
     recs.push({
       id: `retail:${c.campaignId}`,
       category: 'retail',
@@ -314,6 +360,7 @@ export async function buildRecommendations(opts: { windowDays?: number; targetAc
       title: `Pause ${c.name} — unsellable`,
       detail: c.reason,
       estImpactCents: 0,
+      currency: currencyFor(c.marketplace),
       apply: { kind: 'retail-pause', payload: { campaignIds: [c.campaignId] } },
     })
     // analyzeRetailReadiness reads ENABLED campaigns only; a stop floor passes every lever (a forced lowering).
@@ -343,6 +390,12 @@ export async function buildRecommendations(opts: { windowDays?: number; targetAc
 
   // C5 — the running scope: why each line is left out (null: it stays). Scope `all` keeps every line and says why.
   const why = await scopeReasons(unmuted, facts, mutedMarkets)
+  for (const r of unmuted) {
+    if (why.get(r)) continue
+    if (r.apply && theirs.has(facts.get(r)?.campaignId ?? '')) why.set(r, { code: 'otherAds', words: 'Sponsored Brands or Display: change it at Amazon' })
+    else if (waits.has(r)) why.set(r, { code: 'lately', words: 'it went this way in the last days already: the numbers do not show it yet' })
+    else if (atLimit.has(r)) why.set(r, { code: 'atOwnLimit', words: 'it cannot go further inside a limit of yours' })
+  }
   const leftOut: Partial<Record<LeftOutReason, number>> = {}
   const inScope = scope === 'running' ? unmuted.filter((r) => !why.get(r)) : unmuted
   if (scope === 'running') for (const r of unmuted) { const w = why.get(r); if (w) leftOut[w.code] = (leftOut[w.code] ?? 0) + 1 }
@@ -402,10 +455,14 @@ async function scopeReasons(recs: Recommendation[], facts: Map<Recommendation, L
   return out
 }
 
-export async function applyRecommendation(args: { kind: string; payload: Record<string, unknown>; userId?: string }): Promise<{ ok: boolean; result: unknown }> {
+/** `byHand`: the person read each new bid and said yes to it, so exactly that bid goes, as from the page Bids. "Everything is stopped" still holds it, as before. */
+export async function applyRecommendation(args: { kind: string; payload: Record<string, unknown>; userId?: string; byHand?: boolean }): Promise<{ ok: boolean; result: unknown }> {
   switch (args.kind) {
-    case 'bid':
-      return { ok: true, result: await applyBidOptimization({ changes: args.payload.changes as Array<{ targetId: string; proposedBidCents: number }>, actor: args.userId, dryRun: false }) }
+    case 'bid': {
+      const changes = args.payload.changes as Array<{ targetId: string; proposedBidCents: number }>, stopped = args.byHand ? await automationHaltRefusal() : null
+      if (stopped) return { ok: true, result: { applied: 0, dryRun: false, stayed: changes.map((c) => ({ targetId: c.targetId, why: stopped.reason })) } }
+      return { ok: true, result: await applyBidOptimization({ changes, actor: args.userId, dryRun: false, ...(args.byHand ? { byHand: true } : {}) }) }
+    }
     case 'budget':
       return { ok: true, result: await applyPacing({ changes: args.payload.changes as Array<{ campaignId: string; proposedBudgetCents: number }>, actor: args.userId }) }
     case 'harvest-negative':
@@ -419,11 +476,34 @@ export async function applyRecommendation(args: { kind: string; payload: Record<
   }
 }
 
+const signOf = (currency: string): string => ({ EUR: '€', GBP: '£', USD: '$' } as Record<string, string>)[currency] ?? `${currency} `
+/** An amount in the money of its market: "€0.80", "£0.80", "SEK 8.00". */
+export const money = (cents: number, currency: string): string => `${signOf(currency)}${(cents / 100).toFixed(2)}`
+/** The optimiser counts in the money of the campaign and writes "€" before every amount of its reason. */
+const inMoneyOf = (reason: string, currency: string): string => reason.replace(/€(?=\d)/g, signOf(currency))
+/** What is at stake, one amount for each currency: they are never added. */
+export function stakeWords(recs: readonly Pick<Recommendation, 'estImpactCents' | 'currency'>[]): string {
+  const by = new Map<string, number>()
+  for (const r of recs) by.set(r.currency, (by.get(r.currency) ?? 0) + r.estImpactCents)
+  return [...by].filter(([, c]) => c > 0).sort((a, b) => b[1] - a[1]).map(([cur, c]) => money(Math.round(c / 100) * 100, cur).replace(/\.00$/, '')).join(' + ')
+}
+
+/** For a person who may not see ad spend: what Nexus proposes and where, without an amount, without the words that name one, and without the yes that carries it. */
+export const recommendationsWithoutMoney = (r: RecommendationsResult): RecommendationsResult => ({
+  ...r, potentialMonthlyImpactCents: 0,
+  ...(r.searchTerms ? { searchTerms: { ...r.searchTerms, criteria: { ...r.searchTerms.criteria, strategy: r.searchTerms.criteria.strategy.map((s) => ({ ...s, thresholds: Object.fromEntries(Object.entries(s.thresholds).filter(([k]) => k !== 'minSpendCents')) as unknown as typeof s.thresholds })) } } } : {}),
+  recommendations: r.recommendations.map(({ change: _change, metrics, ...x }) => ({
+    ...x, detail: '', estImpactCents: 0, apply: null,
+    ...(metrics ? { metrics: { impressions: metrics.impressions, clicks: metrics.clicks, ctr: metrics.ctr, orders: metrics.orders, cvr: metrics.cvr } } : {}),
+  })),
+})
+
 /** Optional Anthropic narrative over the feed. Degrades to a deterministic
  *  summary when ANTHROPIC_API_KEY is absent. */
 export async function generateAdsBrief(result: RecommendationsResult, language: 'en' | 'it' = 'en'): Promise<{ tldr: string; modelUsed: string }> {
   const top = result.recommendations.slice(0, 15).map((r) => `- [${r.severity}/${r.category}] ${r.title} — ${r.detail}`).join('\n')
-  const deterministic = `${result.recommendations.length} recommendations across ${Object.entries(result.counts).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(', ')}. Potential ~€${(result.potentialMonthlyImpactCents / 100).toFixed(0)}/mo at stake. Start with the high-severity items.`
+  const stake = stakeWords(result.recommendations.filter((r) => r.category !== 'sov'))
+  const deterministic = `${result.recommendations.length} recommendations across ${Object.entries(result.counts).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(', ')}. ${stake && `Potential ~${stake}/mo at stake. `}Start with the high-severity items.`
   try {
     const { AnthropicProvider } = await import('../ai/providers/anthropic.provider.js')
     const { resolveModelForFeature } = await import('../ai/model-resolver.service.js')

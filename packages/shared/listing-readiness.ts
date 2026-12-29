@@ -1,4 +1,5 @@
 import type { SellingState } from './listing-actions.js'
+import { channelLabel, channelPlace } from './channel-label.js'
 
 /** Local preparation checks. These results never authorize or confirm a live submission. */
 export interface ListingReadinessIssue {
@@ -40,6 +41,87 @@ export interface ListingReadinessPage {
   total: number
   productCount: number
   rows: ListingReadinessRow[]
+}
+
+/*
+ * ── What a dot says (24 December 2026) ──────────────────────────────────────────────────────────────────────────────
+ * The studio's dot gives the same answer as Publish and says how many, why and where. The API writes the words
+ * (`scopeVerdict`, readiness-verdict.ts); the web only draws them.
+ */
+
+/**
+ * Where one product stands on one destination, by the rules Publish sends with (`listingStandings`, API). Only a `listed`
+ * product (a started draft included) can block a dot; the others are not part of what goes out:
+ *  - `notListed`  nothing is listed here yet: the dot is hollow and names what is still to fill;
+ *  - `leftOut`    the family is listed here, this variant is not in that listing;
+ *  - `ended`      the listing is ended: Publish skips it until it is listed again.
+ */
+export type ListingStanding = 'listed' | 'notListed' | 'leftOut' | 'ended'
+
+/**
+ * `absent` on a channel, where many products or many listings share one word (a chip, a tile, a list): nothing is listed
+ * there — not yet, not any more, or this variant was left out. The one product's own dot says which of the three.
+ */
+export const NOT_LISTED_LABEL = 'Not listed'
+
+/** One product and one field of it, with the reason, as the card shows it. */
+export interface ReadinessVerdictItem {
+  productId: string
+  sku: string
+  /** The field key ('' when the check names none). */
+  field: string
+  label: string
+  /** "Brand is empty. eBay Italy requires it." */
+  text: string
+  imageUrl: string | null
+}
+
+/** What one dot says about one destination in one language. */
+export interface ReadinessVerdict {
+  /** On the button and the menu row: "1 of 21 products blocked: Brand is required by eBay Italy". */
+  summary: string
+  /** The card's bold sentence: "1 of 21 products cannot go out." */
+  headline: string
+  /** More to say, one sentence each: "The other 20 have no blocking problem.", what is still to fill, which category to choose. */
+  details: string[]
+  /** The first few products with their reason. */
+  items: ReadinessVerdictItem[]
+  /** Products with a reason that `items` leaves out. */
+  more: number
+  /** The rows "Show the row" opens, and their fields; null when there is no row to show. */
+  show: { aliasId: string | null; rows: Array<{ productId: string; fields: string[] }> } | null
+}
+
+const REGION_CODE: Record<string, string> = { UK: 'GB', EL: 'GR' }
+/** A channel and its market in full words: "eBay Italy", "Amazon Germany"; a channel that sells everywhere: "Shopify". */
+export function placeName(channel: string, market?: string | null): string {
+  const name = channelLabel(channel)
+  const code = String(market ?? '').trim().toUpperCase()
+  if (!/^[A-Z]{2}$/.test(code)) return name
+  const region = REGION_CODE[code] ?? code
+  const country = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' }).of(region)
+  return country ? `${name} ${country}` : `${name} ${code}`
+}
+
+/** The missing-rules keys the sheet reports (`meta.schemaMissing`, sheet-columns.service.ts) that are a choice not made. */
+export const FAMILY_UNSET_KEY = 'MASTER:product family not selected'
+export const AMAZON_TYPE_UNSET_KEY = 'AMAZON:category not selected'
+export const SHOPIFY_FIELDS_UNREAD_KEY = 'SHOPIFY:*'
+
+/**
+ * One missing-rules key, as a sentence. One verb for a choice not made — "is chosen" — and never the raw key. The one home
+ * of these words: the sheet's notice and Requirements window (web) and the dot (API) say the same.
+ */
+export function missingRuleSentence(channel: string, market: string, key: string): string {
+  const where = channelPlace(channel, market)
+  if (key === FAMILY_UNSET_KEY) return 'No product family is chosen. The shared fields come from it.'
+  if (key === SHOPIFY_FIELDS_UNREAD_KEY) return 'The Shopify store fields are still loading.'
+  if (key === AMAZON_TYPE_UNSET_KEY) return 'No Amazon product type is chosen. Choose one to load its fields.'
+  if (key === 'ETSY:*') return 'No Etsy category is chosen. Choose one to load its fields.'
+  if (key === 'EBAY:*') return `No eBay category is chosen for ${where}. Choose one in Categories.`
+  const scoped = /^(EBAY|ETSY):(.+)$/.exec(key)
+  if (scoped) return `${scoped[1] === 'EBAY' ? 'eBay' : 'Etsy'}'s rules for category ${scoped[2]} are not downloaded yet.`
+  return `Amazon's rules for ${key} on ${where} are not downloaded yet, so only the fixed columns show.`
 }
 
 /*
@@ -147,6 +229,8 @@ export interface ReadinessMemberRow extends ReadinessRowBase {
   parentId: string | null
   /** The parent product's own listing ("Parent listing"), shown first. */
   isParentListing: boolean
+  /** The variation's own words ("Black · L"): the names of one family start the same. Absent from an older API. */
+  variant?: string | null
 }
 
 /** GET /api/catalog-transfer/readiness/families */
@@ -190,6 +274,8 @@ export interface ReadinessMembersPage {
   total: number
   /** Variants in the whole family. */
   variantCount: number
+  /** The places in the family with their words, as on the families page: they name the store where two share a market. */
+  destinations?: ReadinessDestination[]
   rows: ReadinessMemberRow[]
 }
 
@@ -534,4 +620,42 @@ export interface ReadinessProblemsPage {
   limit: number
   /** Channel messages and Ready-not-listed are in (the caller has `listings.view`). */
   live: boolean
+}
+
+/* ── The check's sentences in words a person reads: the page and its files say the same (25 December 2026) ── */
+
+/**
+ * The readiness check's sentence in words a person reads. The check speaks to the product sheet ("en content is missing;
+ * showing it fallback.") and the sheet has its own words for it; the Listings page printed it as it is.
+ *
+ *   "en content is missing; showing it fallback."                    → "The English text is missing. The Italian one shows instead."
+ *   "Title is required by Master — en content is missing; …"         → the same sentence: the row names the field
+ *   "Color on eBay · DE binds to no attribute of this product type." → "No eBay · DE field is chosen for Color. Choose one in Variants."
+ *   anything else (a channel's own message, "Required and empty")    → as it is
+ */
+const FALLBACK = /(?:^|— )([a-z]{2}(?:-[A-Za-z]{2,4})?) content is missing; showing ([a-z]{2}(?:-[A-Za-z]{2,4})?)? ?fallback\.?$/
+
+let names: Intl.DisplayNames | null = null
+function languageWord(code: string): string {
+  try { return (names ??= new Intl.DisplayNames(['en'], { type: 'language' })).of(code) ?? code } catch { return code }
+}
+
+const NO_FIELD = /^(.+?)(?: on (.+))? binds to no attribute of this product type\.$/
+const NO_TYPE = 'Product type is not set, so no channel schema can be resolved'
+/** The one field whose code name old checks printed. */
+const CODE_WORDS: Readonly<Record<string, string>> = { bulletPoints: 'Bullet points' }
+
+/** "bulletPoints" → "Bullet points"; every other label as it is. */
+export const plainField = (label: string): string => CODE_WORDS[label] ?? label
+
+export function plainMessage(message: string): string {
+  // A channel with one market has no name for it: "Craft supply is required by Etsy · GLOBAL".
+  message = message.replace(/\b(Etsy|Shopify) · GLOBAL\b/g, '$1')
+  if (message.startsWith(NO_TYPE)) return 'No product type yet. Choose one first: then Nexus can check the rest.'
+  const homeless = NO_FIELD.exec(message)
+  if (homeless) return `No ${homeless[2] ? `${homeless[2]} field` : 'field of the channel'} is chosen for ${homeless[1]}. Choose one in Variants.`
+  const hit = FALLBACK.exec(message)
+  if (!hit) return message.replace(/\bbulletPoints\b/g, 'bullet points')
+    .replace(/^[a-z][a-z_]*(?= cannot be edited on an existing )/, (field) => `${field[0].toUpperCase()}${field.slice(1).replace(/_/g, ' ')}`)
+  return `The ${languageWord(hit[1])} text is missing.${hit[2] ? ` The ${languageWord(hit[2])} one shows instead.` : ''}`
 }

@@ -30,7 +30,10 @@ import {
   pageOf,
   type CursorPosition,
 } from '../../../lib/pagination/cursor.js'
+import { openPayments } from '../../orders/unpaid.js'
 import { pendingOrdersWhere, SHIP_QUEUE_TABS, shipmentRates, shipQueueTab, type ShipQueueTab } from '../../fulfillment/shipment-read.service.js'
+import { askField, asksOf } from '../../fulfillment/ask-first.js'
+import { waitsOfOrder } from './ask-first.js'
 import { ShipQueueTooLargeError } from '../../fulfillment/ship-readiness.js'
 import {
   AMAZON_FULFILLED_REASON,
@@ -72,7 +75,7 @@ const lower = (value: unknown) => (typeof value === 'string' ? value.trim().toLo
 
 const queueInput = z.object({
   tab: z.preprocess(lower, z.enum(SHIP_QUEUE_TABS)).optional()
-    .describe('one tab of the Ship queue page, with the reason per order: ready (stock covers it), waiting (stock is short, with the short SKUs), held (on hold, why), snoozed (until when); omit for the whole queue'),
+    .describe('one tab of the Ship queue page, with the reason per order: ready (stock covers it), waiting (stock is short, with the short SKUs), unpaid (the channel says not paid yet), held (on hold, why), snoozed (until when); omit for the whole queue'),
   channel: z.preprocess(upper, z.enum(ORDER_CHANNELS)).optional().describe(`only this channel: ${ORDER_CHANNELS.join(', ')}`),
   marketplace: z.string().trim().toUpperCase().min(2).max(20).optional().describe('only this marketplace code, e.g. IT or DE'),
   urgency: z.preprocess(upperList, z.array(z.enum(URGENCIES)).min(1).max(URGENCIES.length)).optional()
@@ -138,9 +141,12 @@ async function queueTab(a: QueueArgs, tab: ShipQueueTab, ctx: ToolContext): Prom
     urgency: o.urgency, shipByDate: iso(o.shipByDate), latestDeliveryDate: iso(o.latestDeliveryDate), purchaseDate: iso(o.purchaseDate),
     isPrime: o.isPrime, isBusinessOrder: o.isBusinessOrder, totalPrice: o.totalPrice, currencyCode: o.currencyCode,
     lines: o.itemCount, units: o.totalQuantity, skus: o.items.slice(0, 5).map((it: { sku: string }) => it.sku),
+    ...('payment' in o ? { payment: o.payment } : {}),
+    ...(o.askFirst ? { askFirst: o.askFirst } : {}),
     ...(tab === 'waiting' ? { waitsFor: { units: o.shortUnits, lines: o.shortLines } } : {}),
-    ...(tab === 'held' ? { hold: o.hold && { ...o.hold, heldAt: iso(o.hold.heldAt) } } : {}),
-    ...(tab === 'snoozed' ? { snoozedUntil: iso(o.snoozedUntil), snoozedBy: o.snoozedBy } : {}),
+    // `hold` = its parcel is held. No parcel yet and a person holds the order: `wait` says why, `heldUntil` when it ends (null = until Release).
+    ...(tab === 'held' ? { hold: o.hold && { ...o.hold, heldAt: iso(o.hold.heldAt) }, ...(!o.hold && 'wait' in o ? { wait: o.wait, heldUntil: iso(o.snoozedUntil) } : {}) } : {}),
+    ...(tab === 'snoozed' ? { snoozedUntil: iso(o.snoozedUntil), snoozedBy: o.snoozedBy, ...('wait' in o ? { wait: o.wait } : {}) } : {}),
   })), ctx)
   const { tabs, ...counts } = out.counts
   return {
@@ -165,7 +171,7 @@ const shippingQueue: AgentTool = {
     + 'first, with their urgency (OVERDUE, TODAY, TOMORROW, THIS_WEEK, LATER, UNKNOWN); filter by channel, marketplace, '
     + 'urgency or a search text. Orders Amazon ships (FBA or Multi-Channel Fulfilment) are never in the queue: they are '
     + 'counted and named apart under amazonShips, read only. With tab: one tab of the page (ready, '
-    + 'waiting, held, snoozed) with the reason per order. The buyer is masked. Paged: follow nextCursor.',
+    + 'waiting, unpaid = the channel says not paid yet, held, snoozed) with the reason per order; payment says NOT_PAID or ON_DELIVERY. askFirst: why a person must look at the order before its parcel goes (the buyer wants another size, …). The buyer is masked. Paged: follow nextCursor.',
   handler: (args, ctx) =>
     listTool('shipping-queue', async () => {
       const a = args as QueueArgs
@@ -192,7 +198,8 @@ const shippingQueue: AgentTool = {
         if (t < t7d.getTime()) return 'THIS_WEEK'
         return 'LATER'
       }
-      const [total, rows, amazonTotal, amazonRows] = await Promise.all([
+      const [payments, total, rows, amazonTotal, amazonRows] = await Promise.all([
+        openPayments(),
         prisma.order.count({ where: merchantWhere }),
         prisma.order.findMany({ where: { AND: [merchantWhere, afterQueue(position)] }, orderBy: QUEUE_ORDER, take: size + 1, select: QUEUE_SELECT }),
         prisma.order.count({ where: amazonWhere }),
@@ -213,6 +220,7 @@ const shippingQueue: AgentTool = {
         latestDeliveryDate: iso(o.latestDeliveryDate),
         purchaseDate: iso(o.purchaseDate),
         isPrime: o.isPrime,
+        ...(payments.has(o.id) ? { payment: payments.get(o.id) } : {}),
         totalPrice: money(o.totalPrice),
         currencyCode: o.currencyCode,
         lines: o.items.length,
@@ -222,13 +230,14 @@ const shippingQueue: AgentTool = {
       })
       const queued = page.items.filter((row) => !amazonShips(row))
       const strays = page.items.filter(amazonShips)
+      const asks = await asksOf(queued.map((row) => row.id))
       return {
         ok: true,
         data: {
           total,
           count: queued.length,
           nextCursor: page.nextCursor,
-          orders: queued.map(shape),
+          orders: queued.map((row) => ({ ...shape(row), ...askField(asks, row.id) })),
           amazonShips: {
             note: 'Amazon ships these orders (FBA or Multi-Channel Fulfilment): Nexus never ships them; read only.',
             total: amazonTotal + strays.length,
@@ -256,7 +265,7 @@ const shipmentDetail: AgentTool = {
   description:
     'Read one shipment of this business: status, carrier and service, tracking number, label, weight and size, its '
     + 'lines and warehouse, its order (buyer masked), the carrier\'s tracking events, and every tracking upload to the '
-    + 'channel (status, attempts, last error). A shipment in the bin or of another business is not found.',
+    + 'channel (status, attempts, last error). order.waits: what stops its parcel now; order.askFirst: why a person must look first. A shipment in the bin or of another business is not found.',
   async handler(args) {
     const id = String(args.shipmentId ?? '')
     const shipment = await prisma.shipment.findFirst({
@@ -285,6 +294,7 @@ const shipmentDetail: AgentTool = {
     })
     if (!shipment) return { ok: false, error: 'Shipment not found' }
     const order = shipment.order
+    const waiting = await waitsOfOrder(order?.id)
     return {
       ok: true,
       data: {
@@ -321,6 +331,7 @@ const shipmentDetail: AgentTool = {
               channelOrderId: order.channelOrderId,
               status: order.status,
               shipByDate: iso(order.shipByDate),
+              ...waiting,
               buyer: maskBuyer({ name: order.customerName, email: order.customerEmail, address: order.shippingAddress }),
             }
           : null,

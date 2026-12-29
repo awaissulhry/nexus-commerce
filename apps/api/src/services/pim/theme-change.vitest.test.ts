@@ -63,6 +63,9 @@ import { buildVariesBySpecifications, resolveVariationAxes } from '../ebay-varia
 import { buildThemeChangePlan, nextParentSku, PLAN_COPY } from './theme-change.service.js'
 import { collisionReportFor, type ProjectionRead } from './family-projection.service.js'
 import { collisionsFor, type VariationThemeCell } from './variation-rules.service.js'
+import { testsInBusiness } from '../../test-support/business.js'
+
+testsInBusiness()
 
 /* ── the fixture: VX-TEST-3AX as it exists on the local Docker DB (measured 2026-09-13) ───────── */
 

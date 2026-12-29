@@ -11,7 +11,7 @@
  *   · the message's own extra headers (raw mail header lines, ASCII by law) are RFC 2047 encoded, and decode back whole.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { sendEmail, mailHeaderValue, __test } from './transport.js'
+import { mailRefusedWords, sendEmail, mailHeaderValue, __test } from './transport.js'
 
 const saved = { enable: process.env.NEXUS_ENABLE_OUTBOUND_EMAILS, key: process.env.RESEND_API_KEY, fetch: globalThis.fetch }
 let calls: Array<{ headers: Headers; body: Record<string, unknown> }> = []
@@ -119,5 +119,48 @@ describe('header names', () => {
     expect(calls).toHaveLength(0)
     expect(__test.isHeaderName('List-Unsubscribe-Post')).toBe(true)
     expect(__test.isHeaderName('Prezzo€')).toBe(false)
+  })
+})
+
+describe('answers to buyers (Messages)', () => {
+  it('a plain-text mail: no html part, the reply address and the key that sends it only once', async () => {
+    const sent = await sendEmail({ to: 'm@marketplace.example.test', from: 'answers@example.test', replyTo: 'in@example.test', subject: 'Re: Domanda', text: 'Buongiorno', idempotencyKey: 'buyer-message-1' })
+    expect(sent).toMatchObject({ ok: true, dryRun: false })
+    expect(calls[0].body).toEqual({ from: 'answers@example.test', to: ['m@marketplace.example.test'], reply_to: 'in@example.test', subject: 'Re: Domanda', text: 'Buongiorno' })
+    expect(calls[0].headers.get('Idempotency-Key')).toBe('buyer-message-1')
+  })
+
+  it('no text at all is refused before the call', async () => {
+    expect(await sendEmail({ to: 'm@example.test', subject: 'x' })).toMatchObject({ ok: false, error: 'the e-mail has no text' })
+    expect(calls).toHaveLength(0)
+  })
+
+  it('no answer and a server error say so (it may have gone out); a refusal does not', async () => {
+    globalThis.fetch = (async () => { throw new Error('socket hang up') }) as typeof fetch
+    expect(await sendEmail({ to: 'm@example.test', subject: 'x', text: 'x' })).toMatchObject({ ok: false, noAnswer: true })
+    globalThis.fetch = (async () => new Response('{}', { status: 502 })) as typeof fetch
+    expect(await sendEmail({ to: 'm@example.test', subject: 'x', text: 'x' })).toMatchObject({ ok: false, noAnswer: true })
+    globalThis.fetch = (async () => new Response(JSON.stringify({ message: 'invalid from' }), { status: 422 })) as typeof fetch
+    const refused = await sendEmail({ to: 'm@example.test', subject: 'x', text: 'x' })
+    expect(refused).toMatchObject({ ok: false, error: 'invalid from' })
+    expect(refused.noAnswer).toBeUndefined()
+  })
+})
+
+describe('why a mail did not go, in words for the person who pressed', () => {
+  const no = (error: string, more: object = {}) => ({ ok: false, provider: 'resend' as const, dryRun: false, error, ...more })
+  it('🔴 a sender the service does not know: it names the domain, not the address that was typed', () => {
+    const words = mailRefusedWords(no('The shop.example domain is not verified. Please, add and verify your domain'), '"Shop" <hello@shop.example>')
+    expect(words).toBe('The mail service does not send for “shop.example” yet. This domain must be set up at the mail service first. No mail went out.')
+  })
+  it('without a sender of its own it names the one of the server', () => {
+    process.env.NEXUS_EMAIL_FROM = 'House <ship@house.example>'
+    expect(mailRefusedWords(no('You can only send testing emails. To send to others, please verify a domain'))).toContain('“house.example”')
+    delete process.env.NEXUS_EMAIL_FROM
+  })
+  it('🔴 a key it does not take, no answer, and anything else: three different words, never those of the service', () => {
+    expect(mailRefusedWords(no('API key is invalid'))).toContain('did not take our key')
+    expect(mailRefusedWords(no('fetch failed', { noAnswer: true }))).toContain('may have arrived')
+    expect(mailRefusedWords(no('Invalid `to` field'))).toBe('The mail service did not take the mail. Look at the address, then try again.')
   })
 })

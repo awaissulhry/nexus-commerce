@@ -2,7 +2,7 @@
 
 /**
  * Reviews Overview — "Rating spread": the average with its stars, the 5…1-star bars (DS RatingBars), product reviews
- * against seller feedback. Pressing a bar offers "Open N one-star reviews in the Inbox"; a bar with no ratings is held
+ * against seller feedback. Pressing a bar offers "Open N one-star reviews"; a bar with no ratings is held
  * and says why. The pressed bar stays in the address (`?stars=`).
  */
 import { Card, KeyValue, RatingBars, StarRating, type RatingStars } from '@/design-system/components'

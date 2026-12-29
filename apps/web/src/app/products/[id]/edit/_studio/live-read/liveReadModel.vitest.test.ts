@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { LiveRead } from '@nexus/shared/live-read'
-import { comparisonSummary, contentRows, errorGroups, formatLiveValue, variationRows, type NexusVariant } from './liveReadModel'
+import { comparisonSummary, contentRows, errorGroups, formatLiveValue, takeCells, variationRows, type NexusVariant } from './liveReadModel'
 
 const read = (over: Partial<LiveRead> = {}): LiveRead => ({
   readAt: '2026-09-26T21:05:00.000Z', source: 'ebay-trading-item', revision: 'r1',
@@ -67,8 +67,8 @@ describe('contentRows', () => {
     } }), { title: 'Giacca Racing', description: '<p>Vecchia</p>' })
     expect(rows).toEqual([
       { field: 'aspect:Marca', label: 'Marca', live: 'Xavia', nexus: null, state: 'not-compared' },
-      { field: 'description', label: 'Description', live: '<p>Nuova</p>', nexus: '<p>Vecchia</p>', state: 'differs' },
-      { field: 'item_name:["MKT-IT","it_IT"]', label: 'item_name (it_IT)', live: 'Could not read: throttled', nexus: null, state: 'unread' },
+      { field: 'description', label: 'Description', live: 'Nuova', nexus: 'Vecchia', state: 'differs', code: { live: '<p>Nuova</p>', nexus: '<p>Vecchia</p>' } },
+      { field: 'item_name:["MKT-IT","it_IT"]', label: 'Item name', live: 'Could not read: throttled', nexus: null, state: 'unread' },
       { field: 'pictures', label: 'Pictures', live: 'Not on the channel', nexus: null, state: 'absent' },
       { field: 'title', label: 'Title', live: 'Giacca Racing', nexus: 'Giacca Racing', state: 'same' },
     ])
@@ -132,9 +132,40 @@ describe('contentRows — Amazon fields', () => {
     } }), { item_name: 'Giacca Gale', bullet_point: ['A', 'C'] })
     expect(rows.map(r => [r.label, r.nexus, r.state])).toEqual([
       ['Brand', null, 'not-compared'],
-      ['bullet_point (it_IT)', 'A, C', 'differs'],
-      ['item_name (it_IT)', 'Giacca Gale', 'same'],
+      ['Bullet points', 'A, C', 'differs'],
+      ['Item name', 'Giacca Gale', 'same'],
     ])
+  })
+})
+
+describe('contentRows — Amazon beside the sheet as it is keyed today', () => {
+  it('compares the title, the text, the bullets and the keywords, under the names of the sheet\'s columns', () => {
+    const rows = contentRows(read({ source: 'amazon-listings-item', content: {
+      'item_name:["MKT-IT","it_IT"]': { state: 'value', value: ['Jacket'] },
+      'product_description:["MKT-IT","it_IT"]': { state: 'value', value: ['Old text'] },
+      'bullet_point:["MKT-IT","it_IT"]': { state: 'value', value: ['One', 'Two'] },
+      'generic_keyword:["MKT-IT","it_IT"]': { state: 'value', value: ['moto jacket Rain'] },
+      brand: { state: 'value', value: [{ value: 'Acme', marketplace_id: 'MKT-IT', language_tag: 'it_IT' }] },
+    } }), { name: 'Jacket', description: 'New text', bulletPoints_2: 'Two', bulletPoints_1: 'One', bulletPoints_3: null, keywords: ['moto', 'jacket', 'rain'], brand: 'Acme' }, { name: 'Title', description: 'Description', keywords: 'Search keywords' })
+    expect(rows.map(r => [r.label, r.live, r.nexus, r.state])).toEqual([
+      ['Brand', 'Acme', 'Acme', 'same'],
+      ['Bullet points', 'One, Two', 'One, Two', 'same'],
+      ['Search keywords', 'moto jacket Rain', 'moto, jacket, rain', 'same'],
+      ['Title', 'Jacket', 'Jacket', 'same'],
+      ['Description', 'Old text', 'New text', 'differs'],
+    ])
+  })
+  it('a value with its unit, and one with several parts, reads as words, never as code', () => {
+    expect(formatLiveValue({ state: 'value', value: [{ value: 60, unit: 'centimeters', marketplace_id: 'M' }] })).toBe('60 centimeters')
+    expect(formatLiveValue({ state: 'value', value: [{ size: 'M', size_system: 'as4', marketplace_id: 'M' }] })).toBe('Size: M, Size system: as4')
+  })
+})
+
+describe('a failed read', () => {
+  const reason = 'Connection abc has no credentials — reconnect the account.'
+  it('says what to do, never the internal id, and says it once', () => {
+    expect(errorGroups([{ scope: 'item', reason }])[0].reason).toBe('Nexus is not signed in to this account. Sign in again in Settings → Channels, then press “Read again”.')
+    expect(contentRows(read({ errors: [{ scope: 'item', reason }], content: { brand: { state: 'unread', reason } } }), {})[0].live).toBe('Not read')
   })
 })
 
@@ -190,5 +221,55 @@ describe('contentRows — Etsy (E5): the review\'s own comparison', () => {
       description: { state: 'value', value: 'x\r\ny' },
     } }), { keywords: ['a', 'b'], materials: ['a', 'B'], description: 'x\ny' })
     expect(rows.map(r => [r.field, r.state])).toEqual([['description', 'differs'], ['materials', 'differs'], ['tags', 'not-compared']])
+  })
+})
+
+describe('take over', () => {
+  const at = (content: LiveRead['content'], source: LiveRead['source'] = 'ebay-trading-item') => read({ content, source })
+  const v = (value: unknown) => ({ state: 'value' as const, value })
+  it('🔴 fills the cell the sheet has for it, in the shape the sheet holds', () => {
+    const nexus = { name: 'Old', description: 'D', keywords: ['a'], bulletPoints_1: 'One', bulletPoints_2: 'Two', bulletPoints_3: 'Three' }
+    const live = at({ title: v('New'), 'generic_keyword:["M","it_IT"]': v([{ value: 'moto giacca', language_tag: 'it_IT', marketplace_id: 'M' }]), 'bullet_point:["M","it_IT"]': v([{ value: 'One' }, { value: 'Other' }]) })
+    expect(takeCells(live, 'title', nexus)).toEqual([{ colId: 'name', value: 'New' }])
+    expect(takeCells(live, 'generic_keyword:["M","it_IT"]', nexus)).toEqual([{ colId: 'keywords', value: ['moto', 'giacca'] }])
+    // Only the places that differ; a bullet that is not on the channel leaves the sheet too.
+    expect(takeCells(live, 'bullet_point:["M","it_IT"]', nexus)).toEqual([{ colId: 'bulletPoints_2', value: 'Other' }, { colId: 'bulletPoints_3', value: null }])
+  })
+  it('🔴 takes nothing it would have to guess: photos, a number with a unit, an unread value, a field without a column', () => {
+    const nexus = { imageUrls: ['x'], weight: 2, name: 'Old', bulletPoints_1: 'One' }
+    const live = at({ pictures: v(['y']), weight: v({ value: 3, unit: 'kg' }), title: { state: 'unread', reason: 'no' }, colour: v('Red'), bullet_point: v(['a', 'b']) })
+    expect(['pictures', 'weight', 'title', 'colour', 'bullet_point'].map((field) => takeCells(live, field, nexus))).toEqual([[], [], [], [], []])
+  })
+})
+
+describe('a market with two languages (Amazon Belgium)', () => {
+  const text = (value: string) => ({ state: 'value' as const, value: [value] })
+  const live = read({ source: 'amazon-listings-item', content: { 'item_name:["M","nl_BE"]': text('Regenjas'), 'item_name:["M","fr_BE"]': text('Veste de pluie'), 'product_description:["M","nl_BE"]': text('Droog'), 'product_description:["M","fr_BE"]': { state: 'absent' } } })
+  const names = { name: 'Title', description: 'Description' }
+  it('🔴 the French sheet takes the French text; the Dutch one is named, not compared, and has nothing to take', () => {
+    const sheet = { name: 'Veste', description: 'Sec' }, rows = contentRows(live, sheet, names, 'fr')
+    expect(rows.map(r => [r.label, r.live, r.nexus, r.state])).toEqual([
+      ['Title · French', 'Veste de pluie', 'Veste', 'differs'],
+      ['Title · Dutch', 'Regenjas', null, 'not-compared'],
+      ['Description · French', 'Nothing in French on the channel', 'Sec', 'absent'],
+      ['Description · Dutch', 'Droog', null, 'not-compared'],
+    ])
+    expect(rows[1].note).toBe('This text is in Dutch. The sheet does not show Dutch now.')
+    expect(rows.map(r => takeCells(live, r.field, sheet, 'fr'))).toEqual([[{ colId: 'name', value: 'Veste de pluie' }], [], [], []])
+  })
+  it('🔴 a sheet that shows both languages takes each text into its own column', () => {
+    const sheet = { 'name@nl': 'Jas', 'name@fr': 'Veste' }, rows = contentRows(live, sheet, { 'name@nl': 'Title', 'name@fr': 'Title' }, 'nl').filter(r => r.label.startsWith('Title'))
+    expect(rows.map(r => [r.label, r.nexus, r.state])).toEqual([['Title · French', 'Veste', 'differs'], ['Title · Dutch', 'Jas', 'differs']])
+    expect(rows.flatMap(r => takeCells(live, r.field, sheet, 'nl'))).toEqual([{ colId: 'name@fr', value: 'Veste de pluie' }, { colId: 'name@nl', value: 'Regenjas' }])
+  })
+  it('🔴 a fact that Amazon holds in two languages is two rows, and only the one of the sheet can be taken', () => {
+    const fact = read({ source: 'amazon-listings-item', content: { style: { state: 'value', value: [{ value: 'Klassiek', language_tag: 'nl_BE' }, { value: 'Classique', language_tag: 'fr_BE' }] } } })
+    const rows = contentRows(fact, { style: 'Sport' }, { style: 'Style' }, 'fr')
+    expect(rows.map(r => [r.label, r.live, r.state])).toEqual([['Style · Dutch', 'Klassiek', 'not-compared'], ['Style · French', 'Classique', 'differs']])
+    expect(rows.map(r => takeCells(fact, r.field, { style: 'Sport' }, 'fr'))).toEqual([[], [{ colId: 'style', value: 'Classique' }]])
+  })
+  it('a market with one language reads as before, without the name of the language', () => {
+    const italian = read({ source: 'amazon-listings-item', content: { 'item_name:["M","it_IT"]': text('Giacca') } })
+    expect(contentRows(italian, { name: 'Giacca nuova' }, names, 'it').map(r => [r.label, r.state, r.note])).toEqual([['Title', 'differs', undefined]])
   })
 })

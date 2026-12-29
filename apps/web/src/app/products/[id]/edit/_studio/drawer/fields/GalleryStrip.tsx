@@ -9,6 +9,7 @@
  * gallery would eventually show two different galleries.
  */
 
+import { useState } from 'react'
 import { ImageOff } from 'lucide-react'
 import styles from '../drawer.module.css'
 
@@ -36,6 +37,18 @@ export interface GalleryStripProps {
   inheritedFrom?: string | null
 }
 
+/**
+ * Plain <img>: these are remote marketplace URLs on arbitrary hosts, which next/image cannot optimise without every host being
+ * configured, and a 72px thumbnail is not where that budget belongs. A picture that does not load is an icon with its words on
+ * hover: the browser wrote the whole title of the product into the 72 px box.
+ */
+function Picture({ src, alt }: { src: string; alt: string }) {
+  const [failed, setFailed] = useState(false)
+  if (failed) return <span className={styles.galFailed} role="img" aria-label={`${alt || 'A picture'}: it does not load`} title={`${alt || 'A picture'}: it does not load`}><ImageOff size={18} aria-hidden /></span>
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={src} alt={alt} loading="lazy" onError={() => setFailed(true)} />
+}
+
 export function GalleryStrip({ images, inheritedFrom }: GalleryStripProps) {
   if (images.length === 0) {
     // Genuinely empty is still genuinely empty — the parent had none either.
@@ -56,11 +69,7 @@ export function GalleryStrip({ images, inheritedFrom }: GalleryStripProps) {
     <div className={styles.gal}>
       {images.map((img) => (
         <div key={img.id} className={`${styles.galItem}${img.isMain ? ` ${styles.galMain}` : ''}`}>
-          {/* Plain <img>: these are remote marketplace URLs on arbitrary hosts, which next/image
-              cannot optimise without every host being configured, and a 72px thumbnail is not
-              where that budget belongs. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={img.url} alt={img.alt ?? ''} loading="lazy" />
+          <Picture key={img.url} src={img.url} alt={img.alt ?? ''} />
           {img.isMain && <span className={styles.galBadge}>MAIN</span>}
         </div>
       ))}

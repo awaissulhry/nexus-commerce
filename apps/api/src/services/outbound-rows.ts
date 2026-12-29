@@ -209,6 +209,30 @@ export function unnamedRowKind(row: unknown): 'quantity' | 'price' {
   return carriesQuantity ? 'quantity' : 'price'
 }
 
+/**
+ * The number a stock row carries, or `undefined` when it carries none. A missing number is not a zero: `?? 0` at the
+ * senders read "no number" as "sold out", and a repair row that carried none could empty a shop. A real 0 is a number.
+ */
+export function carriedQuantity(value: unknown): number | undefined {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : undefined
+  if (typeof value !== 'string' || value.trim() === '') return undefined
+  const n = Number(value)
+  return Number.isFinite(n) ? n : undefined
+}
+
+/** The code of a stock row that has no number to send (`noQuantitySentence`). */
+export const NO_QUANTITY_CODE = 'NO_QUANTITY'
+
+/** The sentence of a stock row with no number: none in the row, and none on a listing to read. */
+export function noQuantitySentence(channel: string, sku: string): string {
+  return `Nothing was sent to ${channel}: there is no stock number for ${sku}. This change carries none, and Nexus has none on a listing to read. The shop keeps the number it has. Nexus never sends 0 for a number it does not know. Count the stock of the product, or send it again from its listing.`
+}
+
+/** A listing that follows the shared stock of a product nobody ever counted: the person must know that the shop can still sell it. */
+export function neverCountedSentence(channel: string, sku: string): string {
+  return `Nothing was sent to ${channel}: the stock of ${sku} was never counted in Nexus. ${channel} keeps the number it has and can still sell it. Count its stock: the new number then goes out by itself.`
+}
+
 export class UnnamedQuantityRowError extends Error {
   readonly code = 'UNNAMED_QUANTITY_ROW'
   constructor(channel: string, kind: 'quantity' | 'price' = 'quantity') {

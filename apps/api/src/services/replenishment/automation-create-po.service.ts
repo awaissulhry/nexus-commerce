@@ -2,11 +2,12 @@
  * Replenishment rules engine, PR 2 — the `create_po` rule action: a DRAFT purchase order from one recommendation.
  *
  * Built from the same pieces a person's one-click draft uses (`POST /fulfillment/replenishment/:productId/draft-po`):
- *   - `generatePoNumber`          the standard PO-YYMMDD-XXXX number
+ *   - `makeOrder`                 the one way to make an order (number, warehouse, date, factory names)
  *   - `draftLineCosts`            the line at the supplier's (or the product's) unit cost, in the PO's currency
  *   - `attachPoToRecommendation`  the recommendation carries `resultingPoId`
  *   - `publishPoEvent`            `po.created` (PoEventLog row + live refresh)
  *   - `rankSuppliers`             `supplierStrategy: 'fastest'` (the Stockout emergency template)
+ *   - `cheapestOf`                `supplierStrategy: 'cheapest'`: the lowest price of a piece in euro, at the stored rates
  *
  * What it never does:
  *   - It never submits, approves or sends. The PO is created as DRAFT and nothing here calls the PO workflow; sending
@@ -23,12 +24,12 @@
 import { workspaceKey } from '@nexus/database/workspace-context'
 import prisma from '../../db.js'
 import { draftOrdersOf, robotOrderQuantity } from '../auto-po.service.js'
-import { convertCentsToEur } from '../fx-rate.service.js'
+import { euroCentsOf } from '../buying/approval-limit.js'
 import { publishPoEvent } from '../po-events.service.js'
 import { attachPoToRecommendation } from '../replenishment-recommendation.service.js'
 import { loadCandidatesForProduct, rankSuppliers } from '../supplier-comparison.service.js'
 import { draftLineCosts } from '../supply/draft-line-costs.service.js'
-import { generatePoNumber } from '../supply/purchase-order.service.js'
+import { makeOrder } from '../buying/make-order.js'
 import type { ActionHandler, ActionResult } from '../automation-rule.service.js'
 
 /** Speed only: "fastest" is the shortest lead time, not the weighted best. */
@@ -47,6 +48,25 @@ function skipped(type: string, reason: string, extra: Record<string, unknown> = 
   return { type, ok: true, output: { skipped: true, reason, ...extra } }
 }
 
+/**
+ * The active supplier with the lowest price of a piece in euro at the stored rate of today; the same price: the faster one. A supplier whose
+ * price or rate is not known is not compared (it was never "free"). Null: no supplier has a known price. The words say how many were
+ * compared, never the amount: they also stand in the test of a rule, which people without the right to see costs may read.
+ */
+async function cheapestOf(productId: string): Promise<{ supplierId: string; why: string } | null> {
+  const offers = await prisma.supplierProduct.findMany({
+    where: { productId, supplier: { isActive: true } },
+    select: { supplierId: true, costCents: true, currencyCode: true, leadTimeDaysOverride: true, supplier: { select: { leadTimeDays: true } } },
+  })
+  const priced: Array<{ supplierId: string; cents: number; days: number }> = []
+  for (const o of offers) {
+    const cents = o.costCents != null && o.costCents > 0 ? await euroCentsOf(prisma as never, o.costCents, o.currencyCode) : null
+    if (cents != null) priced.push({ supplierId: o.supplierId, cents, days: o.leadTimeDaysOverride ?? o.supplier?.leadTimeDays ?? 14 })
+  }
+  const top = priced.sort((a, b) => a.cents - b.cents || a.days - b.days || a.supplierId.localeCompare(b.supplierId))[0]
+  return top ? { supplierId: top.supplierId, why: `cheapest of ${priced.length} with a known price` } : null
+}
+
 async function chooseSupplier(
   strategy: string,
   productId: string,
@@ -57,6 +77,12 @@ async function chooseSupplier(
     const top = ranked[0]
     if (top) return { supplierId: top.supplierId, why: `fastest (${top.leadTimeDays}d lead time)` }
     return { supplierId: null, why: 'no active supplier offers this product' }
+  }
+  if (strategy === 'cheapest') {
+    const cheapest = await cheapestOf(productId)
+    if (cheapest) return cheapest
+    // Nobody's price is known: the preferred supplier, as before, and the draft says so.
+    if (preferredSupplierId) return { supplierId: preferredSupplierId, why: 'preferred supplier: no supplier has a known price' }
   }
   return { supplierId: preferredSupplierId, why: preferredSupplierId ? 'preferred supplier' : 'no preferredSupplierId on ReplenishmentRule' }
 }
@@ -101,7 +127,9 @@ export const createPoAction: ActionHandler = async (action, context, meta) => {
   const costs = await draftLineCosts(supplierId, [rec.productId])
   const unitCostCents = costs.costOf(rec.productId)
   const totalCents = unitCostCents * quantity
-  const totalCentsEur = await convertCentsToEur(prisma as never, costs.currencyCode, totalCents)
+  // No stored rate: the value is not known, so no cap can hold it (it was taken 1:1 before).
+  const totalCentsEur = await euroCentsOf(prisma as never, totalCents, costs.currencyCode)
+  if (totalCentsEur == null) return { type, ok: false, error: `No exchange rate is stored for ${costs.currencyCode}: the value of this order is not known, so no rule may make it` }
 
   // The engine checks the cap against what earlier actions spent; this checks the PO's own value before it exists.
   const capLeft = meta.valueCapRemainingCentsEur
@@ -120,7 +148,6 @@ export const createPoAction: ActionHandler = async (action, context, meta) => {
   }
 
   const actor = markedByRule ? rec.actedByUserId! : `automation:${meta.ruleId}`
-  const warehouseId = (await prisma.warehouse.findFirst({ where: { isDefault: true }, select: { id: true } }))?.id ?? null
   let po: { id: string; poNumber: string }
   try {
     po = await prisma.$transaction(async (tx) => {
@@ -131,20 +158,11 @@ export const createPoAction: ActionHandler = async (action, context, meta) => {
         data: { status: 'ACTED', actedByUserId: actor },
       })
       if (claimed.count === 0) throw new AlreadyClaimed()
-      const created = await tx.purchaseOrder.create({
-        data: {
-          poNumber: generatePoNumber(),
-          supplierId,
-          warehouseId,
-          status: 'DRAFT',
-          totalCents,
-          currencyCode: costs.currencyCode,
-          createdBy: `automation:${meta.ruleId}`,
-          notes: `Draft by automation rule ${meta.ruleId} from recommendation ${recId} (${why}). Review and send it yourself.`,
-          items: { create: [{ productId: rec.productId, sku: rec.sku, quantityOrdered: quantity, unitCostCents, lineOrder: 0 }] },
-        },
-        select: { id: true, poNumber: true },
-      })
+      const { order: created } = await makeOrder({
+        source: 'RULE', supplierId, currencyCode: costs.currencyCode, createdBy: `automation:${meta.ruleId}`,
+        remark: `Draft by automation rule ${meta.ruleId} from recommendation ${recId} (${why}). Review and send it yourself.`,
+        lines: [{ productId: rec.productId, sku: rec.sku, quantity, unitCostCents }],
+      }, tx)
       await attachPoToRecommendation({ recommendationId: recId, poId: created.id, userId: actor }, tx)
       return created
     })

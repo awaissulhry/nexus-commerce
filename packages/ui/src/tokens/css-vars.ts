@@ -360,7 +360,7 @@ export const cssVars: ReadonlyArray<CssVar> = [
   //
   // 🔴 THE `-light` TWIN (2026-10-04). Each mark ink's light value lives in a `--nds-prov-*-fg-light` token that `.dark`
   // never redefines, and the ink points at it — the `--nds-info-text-light` pattern. The light-pinned shell
-  // (`app/_shared/shared-shell.css`, `body:has(.h10-shell)`) must restate every token `.dark` flips with its LIGHT
+  // (`app/_shared/shared-shell.css`, `body[data-nds-has-h10-shell]`) must restate every token `.dark` flips with its LIGHT
   // value, and `var(--nds-prov-ai-fg)` there would resolve to the dark one. The pin used to name palette steps
   // (`--nds-purple-700`, `--nds-blue-700`), which silently dragged the AAA inks back to 4.36 / 3.68 on the product
   // sheet in light mode. Pinning to the twin keeps ONE copy of each value: change it here and the pin follows.

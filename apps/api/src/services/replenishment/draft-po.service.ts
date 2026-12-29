@@ -23,7 +23,7 @@ import prisma from '../../db.js'
 import { publishPoEvent } from '../po-events.service.js'
 import { attachPoToRecommendation } from '../replenishment-recommendation.service.js'
 import { draftLineCosts, type DraftLineCosts } from '../supply/draft-line-costs.service.js'
-import { generatePoNumber } from '../supply/purchase-order.service.js'
+import { fillLines, makeOrder } from '../buying/make-order.js'
 
 export interface DraftPoItemInput {
   productId: string
@@ -264,35 +264,21 @@ export async function draftPurchaseOrders(input: DraftPoInput): Promise<DraftPoR
       }
 
       const addedCents = lines.reduce((acc, l) => acc + costs.costOf(l.productId) * l.quantity, 0)
-      const lineRows = lines.map((l, i) => ({
-        productId: l.productId,
-        sku: l.sku,
-        quantityOrdered: l.quantity,
-        unitCostCents: costs.costOf(l.productId),
-        lineOrder: (target?.lineCount ?? 0) + i,
-      }))
       let po: { id: string; poNumber: string; supplierId: string | null; _count: { items: number } }
       if (target) {
+        // The same names and prices a new order gets; `version` moves on, so a page opened before cannot write over it.
+        const { rows } = await fillLines(tx, supplierId, costs.currencyCode, lines.map((l) => ({ productId: l.productId, quantity: l.quantity })))
         po = await tx.purchaseOrder.update({
           where: { id: target.id },
-          data: { totalCents: { increment: addedCents }, items: { create: lineRows } },
+          data: { totalCents: { increment: addedCents }, version: { increment: 1 }, items: { create: rows.map((row) => ({ ...row, lineOrder: target!.lineCount + row.lineOrder })) } },
           select: { id: true, poNumber: true, supplierId: true, _count: { select: { items: true } } },
         })
       } else {
-        po = await tx.purchaseOrder.create({
-          data: {
-            poNumber: generatePoNumber(),
-            supplierId,
-            status: 'DRAFT',
-            totalCents: addedCents,
-            currencyCode: costs.currencyCode,
-            expectedDeliveryDate: input.expectedDeliveryDate ?? null,
-            notes: input.notes ?? null,
-            createdBy: input.actor,
-            items: { create: lineRows },
-          },
-          select: { id: true, poNumber: true, supplierId: true, _count: { select: { items: true } } },
-        })
+        const { order } = await makeOrder({
+          source: 'SUGGESTIONS', supplierId, currencyCode: costs.currencyCode, expectedDeliveryDate: input.expectedDeliveryDate ?? undefined,
+          notes: input.notes, createdBy: input.actor, lines: lines.map((l) => ({ productId: l.productId, quantity: l.quantity })),
+        }, tx)
+        po = { id: order.id, poNumber: order.poNumber, supplierId: order.supplierId, _count: { items: order.items.length } }
       }
       for (const l of lines) await link(l, { poId: po.id })
       const supplier = supplierId ? supplierById.get(supplierId) : null

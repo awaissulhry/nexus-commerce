@@ -53,6 +53,10 @@ describe('ship queue phone card', () => {
     expect(t).toContain('1 order · Ship by, soonest first')
   })
 
+  it('🔴 an order that a person must look at first says why on its card', () => {
+    expect(text(draw({ rows: [row({ askFirst: 'The buyer wants size 43, not 42' })] }))).toMatch(/402-1 The buyer wants size 43, not 42 Amazon IT/)
+  })
+
   it('a short order: "Create anyway…" (asks first) and Ship what we have; Snoozed adds Wake now; On hold: Release alone', () => {
     const short = text(draw({ rows: [row(SHORT)], verbs: verbs({ tab: 'waiting' }) }))
     expect(short).toContain('0 of 2 · GALE-M')
@@ -62,9 +66,21 @@ describe('ship queue phone card', () => {
     expect(snoozed).toContain('Snoozed until')
     expect(snoozed).toContain(WAKE_NOW)
     const held = text(draw({ rows: [row({ hold: { shipmentId: 's1', heldAt: null, reason: 'Address check' } })], verbs: verbs({ tab: 'held' }) }))
+    // Why it waits is read on the row itself: the mark alone says "Manual" for everything a person typed.
+    expect(held).toContain('Held: Address check')
     expect(held).toContain('Address Address check')
     expect(held).toContain('Release')
     expect(held).not.toContain('Create shipment')
+  })
+
+  it('🔴 On hold without a parcel: the reason, until when, and Release alone; the kind stands on the mark', () => {
+    const held = text(draw({ rows: [row({ hold: null, wait: { kind: 'UNTIL_RELEASED', reason: 'Wait for stock' } })], verbs: verbs({ tab: 'held' }) }))
+    expect(held).toContain('Held: Wait for stock')
+    expect(held).toMatch(/Release$/)
+    expect(held).not.toContain('Create shipment')
+    const timed = draw({ rows: [row({ hold: null, snoozedUntil: '2126-12-12T09:00:00.000Z', wait: { kind: 'HOLD', reason: 'Check the buyer' } })], verbs: verbs({ tab: 'held' }) })
+    expect(text(timed)).toMatch(/Held until .*: Check the buyer/)
+    expect(timed).toContain('aria-label="On hold: Check the buyer"')
   })
 
   it('held reasons as the grid: no permission holds every button; a running call holds its card; a label bought holds Create', () => {

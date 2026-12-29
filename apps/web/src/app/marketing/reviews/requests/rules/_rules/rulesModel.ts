@@ -221,3 +221,15 @@ export function ruleRateWords(r: Pick<RuleItem, 'rate30' | 'rateWords'> | undefi
   if (rateNotMeasurable(r.rate30, r.rateWords)) return NOT_MEASURABLE
   return r.rate30 == null ? '—' : `${(r.rate30 * 100).toFixed(1)}%`
 }
+
+/** A test run: orders the rule matches and that are not asked all the same (`POST /api/review-rules/:id/dry-run`, `leftOut`). */
+export interface LeftOut { elsewhere: number; heldOut: number; skipped: number }
+/** "Not in this number: 3 a more specific rule decides · 1 …"; null = nothing was left out. */
+export function leftOutWords(out: LeftOut | undefined): string | null {
+  const parts = [
+    out?.elsewhere && `${out.elsewhere} that a more specific rule decides`,
+    out?.heldOut && `${out.heldOut} held out by a timing test`,
+    out?.skipped && `${out.skipped} that cannot be asked (a return, a refund, a cancel, no e-mail address or too long ago)`,
+  ].filter(Boolean)
+  return parts.length ? `Not in this number: ${parts.join(' · ')}. ` : null
+}

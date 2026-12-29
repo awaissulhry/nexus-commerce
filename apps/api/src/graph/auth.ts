@@ -41,7 +41,8 @@ export const FIELD_AUTH: Record<string, FieldAuth> = {
   'Product.imageUrl': 'session',
   'Product.basePrice': 'session',
   // The only restricted field in the graph today. In RESTRICTED_FIELDS, so the
-  // preSerialization filter strips it for callers without the permission.
+  // preSerialization filter strips it for callers without the permission. An
+  // alias has another name, so its resolver asks for the right too.
   'Product.costPrice': 'financial-filter',
   'Product.isParent': 'session',
   'Product.parentId': 'session',

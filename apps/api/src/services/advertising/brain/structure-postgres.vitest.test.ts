@@ -182,7 +182,11 @@ describe.skipIf(!concurrentDatabaseUrl())('AB-16 — the structure lever (real P
     expect(await inW(() => enrollProduct({ productId: JACKET_M, market: 'IT', by: OWNER, now: MONDAY }))).toMatchObject({ ok: true })
     // The Owner's own number of new campaigns a week wins over the default (two splits and the single-keyword campaign).
     expect(await inW(() => setOverride({ productId: JACKET, market: 'IT', by: OWNER, reason: 'room for the splits', now: MONDAY, override: { scope: 'PRODUCT', kind: 'VALUE', key: 'newCampaignsPerWeek', value: 4 } }))).toMatchObject({ ok: true })
+    // The run falls in a low hour: the campaign is planned at the term's normal bid, not at the stop's.
+    const racing = (bidCents: number, suppressedFromBidCents: number | null) => inW(() => database.client.adTarget.update({ where: { id: id('t-racing') }, data: { bidCents, suppressedFromBidCents } }))
+    await racing(2, 60)
     const run = await inW(() => runBrainStructureTick(MONDAY))
+    await racing(60, null)
     expect(run).toMatchObject({ ran: true, products: 1, decided: { skc: 1, split: 2, portfolio: 1, held: 0 }, acted: { logged: 4, proposed: 0 }, failed: [] })
     const s = await structures()
     expect(Object.keys(s).sort()).toEqual(['PORTFOLIO', 'SKC', 'SPLIT', 'SPLIT_BOOTS'])

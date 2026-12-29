@@ -6,6 +6,7 @@
  * value the child holds. Matched on the canonical axis name (colour = color = Farbe …). Null when the product has none.
  * Brand: the product's own, else its parent's. Read only.
  */
+import prisma from '../../db.js'
 import { variationBag } from '../pim/shared-variation-values.js'
 import { canonicalVariantAxis } from '../pim/variant-attribute-keys.js'
 
@@ -45,3 +46,11 @@ export const VARIANT_WORDS_SELECT = {
   variantAttributes: true,
 } as const
 export const PARENT_WORDS_SELECT = { brand: true, variationAxes: true } as const
+
+/** Product → its brand (its own, else the one of its family), for rows that hold only the id. A product without a brand is not in it. */
+export async function brandsOf(productIds: readonly string[]): Promise<Map<string, string>> {
+  const ids = [...new Set(productIds)]
+  if (!ids.length) return new Map()
+  const rows = await prisma.product.findMany({ where: { id: { in: ids } }, select: { id: true, brand: true, parent: { select: { brand: true } } } })
+  return new Map(rows.flatMap((r) => { const brand = brandOf(r, r.parent); return brand ? [[r.id, brand] as const] : [] }))
+}

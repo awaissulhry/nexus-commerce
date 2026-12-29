@@ -11,7 +11,7 @@
  *               Excel export (this product)
  *   Families    "N listing families share these child SKUs" — Open this family (new tab, `?family=`)
  *   Why         "Why 7 on Amazon EU · SKU": routed available − buffer = shows (EquationStrip)
- *   Scope       "Scoped to one family — every action below applies to this family's N listing(s) only" · Show all families
+ *   Scope       "One family only: everything below counts for the this family's N listing(s) only" · Show all families
  *   Grid        search (SKU or item id), Channel, Market, Mode, Lane, Family, Drift only, Clear (all in the URL); Columns,
  *               Export CSV; the bulk bar; 25 · 50 · 100 · 200 · 500 rows. FBA and Inactive rows cannot be ticked; a tick
  *               the filters hide is dropped (a hidden row is never acted on).
@@ -26,13 +26,14 @@ import { GridCardList } from '@/design-system/grid/card-list'
 import { GridDensityToggle, GridSheetFooter, csvFileName, downloadCsv, toCsv, type ColDef, type GridDensityName, type KeyHint } from '@/design-system/grid'
 import { FilterBar, GridToolbar, PREFERENCES_DEFAULTS, PreferencesModal, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input, Pill, Tag } from '@/design-system/primitives'
-import { Thumbnail } from '@/app/_shared/grid-lens'
+import { Thumbnail } from '@/design-system/components/Thumbnail'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { useListingEvents } from '@/lib/sync/use-listing-events'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import type { InvalidationType } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageKeys } from '@/lib/page-keys'
+import { usePageRouter } from '../../_area/pageRouter'
 import { needsPermission } from '../../_lib/heldWords'
 import { rangeWords } from '../../_ui/AreaGridFooter'
 import { ReadError } from '../../_ui/ReadError'
@@ -62,7 +63,7 @@ const FAMILY_KEY = (f: SyncFamily) => f.key
 const MATRIX_KEY = (r: MatrixRow) => r.sku
 
 export function SyncProduct({ masterId }: { masterId: string }) {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const phone = useNarrow()
   const { status: authStatus, has } = useAuth()
@@ -157,6 +158,7 @@ export function SyncProduct({ masterId }: { masterId: string }) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [read, clearTicks, tickCount])
+  usePageKeys(phone ? null : KEY_HINTS)
 
   // ── Columns + density ──
   const [colsOpen, setColsOpen] = useState(false)
@@ -235,7 +237,7 @@ export function SyncProduct({ masterId }: { masterId: string }) {
       <Thumbnail src={master.imageUrl} alt={master.name} hoverPreview={false} />
       <span className={s.twoLine}>
         <span className={s.inlineEdit}>
-          <Tip help={CONTROL_HELP.productLink}><Link href={OLD_PAGES.productEditor(master.masterId)} target="_blank" rel="noopener" className="nds-cell-title-link"><b>{master.name}</b></Link></Tip>
+          <Tip help={CONTROL_HELP.productLink}><Link href={OLD_PAGES.productEditor(master.masterId)} target="_blank" rel="noopener" className={`nds-cell-title-link ${s.productName}`}><b>{master.name}</b></Link></Tip>
           {master.family && <Tag>{`${master.family.label} family`}</Tag>}
           {master.rollup.hasFba && <Tag>some FBA (Amazon-managed)</Tag>}
         </span>
@@ -319,7 +321,7 @@ export function SyncProduct({ masterId }: { masterId: string }) {
     </section>
   )
   const scopeBanner = family && (
-    <Banner tone="info" title={`Scoped to one family — every action below applies to this family’s ${rows.length} listing(s) only`}
+    <Banner tone="info" title={`One family only: everything below counts for the ${rows.length === 1 ? 'one listing' : `${rows.length} listings`} of this family`}
       action={<Tip help={CONTROL_HELP.backToFamilies}><Link href={path} className="nds-cell-title-link">Show all families</Link></Tip>}>
       {family} · the URL keeps ?family= (shareable). The product’s other families are left alone.
     </Banner>
@@ -348,7 +350,7 @@ export function SyncProduct({ masterId }: { masterId: string }) {
   const total = read.data ? rows.length : null
   const footer = (
     <GridSheetFooter
-      count={total == null ? 'Reading…' : `${rangeWords((state.page - 1) * state.pageSize, state.pageSize, total)} listings · Filters are kept in the URL`}
+      count={total == null ? 'Reading…' : `${rangeWords((state.page - 1) * state.pageSize, state.pageSize, total)} listings${phone ? '' : ' · Filters are kept in the URL'}`}
       hints={phone ? null : KEY_HINTS}
       touch={phone}
       pager={{

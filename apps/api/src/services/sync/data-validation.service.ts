@@ -50,7 +50,7 @@ export class DataValidationService {
   /**
    * Validate all products follow Rithum parent-child structure.
    *
-   * Every table read here is profile-scoped, and the PUBLIC /admin/health and /monitoring routes call
+   * Every table read here is profile-scoped, and the monitoring cycle calls
    * this with no profile — so it runs once per active profile and merges (a single pass when a profile
    * is already in scope or profiles are off). Until 2026-09-16 it threw `workspace_required` there, and
    * the catch below turned that into a report the health routes printed as "healthy, 0 issues".

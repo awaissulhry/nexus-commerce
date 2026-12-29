@@ -4,7 +4,7 @@
 //
 // We mock prisma + the dependent services so the test stays a pure
 // unit test of the publish behaviour. The bus is in-process; the
-// subscriber sees events synchronously.
+// subscriber sees an event once the bus has checked who is behind it.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
@@ -23,8 +23,9 @@ const bulkActionJobFindUnique = vi.fn().mockResolvedValue({
   startedAt: new Date('2026-05-22T00:00:00Z'),
 })
 
-vi.mock('@nexus/database', () => {
+vi.mock('@nexus/database', async () => {
   const prisma = {
+    ...(await import('../../test-support/business.js')).openPageRows(),
     bulkActionJob: {
       update: (...args: unknown[]) => bulkActionJobUpdate(...args),
       findUnique: (...args: unknown[]) => bulkActionJobFindUnique(...args),
@@ -51,6 +52,9 @@ vi.mock('../bulk-actions/attribute-update.js', async () => ({
 
 import { BulkActionService } from '../bulk-action.service.js'
 import { subscribeListingEvents } from '../listing-events.service.js'
+import { eventsHandedOver, TEST_PERSON, testsInBusiness } from '../../test-support/business.js'
+
+testsInBusiness(TEST_PERSON) // on live the job runs in the business of the person who started it (WorkspaceWorker)
 
 describe('bulkActionService → SSE bus (P-RT.9)', () => {
   let received: any[]
@@ -88,6 +92,7 @@ describe('bulkActionService → SSE bus (P-RT.9)', () => {
       skippedItems: 0,
       errors: [],
     })
+    await eventsHandedOver()
 
     const progress = received.find((e) => e.type === 'bulk.progress')
     expect(progress).toBeDefined()
@@ -116,6 +121,7 @@ describe('bulkActionService → SSE bus (P-RT.9)', () => {
       skippedItems: 0,
       errors: [],
     })
+    await eventsHandedOver()
 
     const progress = received.find((e) => e.type === 'bulk.progress')
     expect(progress).toBeDefined()

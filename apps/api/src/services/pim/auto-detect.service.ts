@@ -1,6 +1,8 @@
 import { writeVariationValues } from './category-attributes-write.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
 import prisma from '../../db.js'
+import { productReadCacheService } from '../product-read-cache.service.js'
+import { attachProduct, ProductRelationshipError, relationshipProduct, relationshipTransaction } from './product-relationship.service.js'
 
 export interface DetectedGroup {
   id: string
@@ -100,12 +102,10 @@ function generateMasterSku(baseName: string): string {
 }
 
 export async function detectVariationGroups() {
-  // Pull only top-level / parent rows so we don't double-count children
-  // already linked to a master.
+  // Only loose products can go under a new parent: a size has a family, a parent IS one (it never goes under another
+  // parent), and a product in the bin is not there.
   const products = await prisma.product.findMany({
-    where: {
-      OR: [{ parentId: null }, { isParent: true }],
-    },
+    where: { parentId: null, isParent: false, children: { none: {} }, deletedAt: null },
   })
 
   const baseNameGroups = new Map<string, any[]>()
@@ -208,6 +208,12 @@ export interface ApprovedGroup {
   children: Array<{ productId: string; attributes: Record<string, string> }>
 }
 
+/**
+ * Applies approved groups, one group at a time, all of it or nothing: under the family rules and the snapshot the studio uses
+ * (`product-relationship.service.ts`). One child that may not move (a parent, a second listing, a size of another family)
+ * refuses its group by name. A SKU that exists is used as the parent only when it is a loose product, or a family with the
+ * same variation axes: another family is never rewritten.
+ */
 export async function applyGroupings(approvedGroups: ApprovedGroup[]) {
   const errors: string[] = []
   let mastersCreated = 0
@@ -215,78 +221,64 @@ export async function applyGroupings(approvedGroups: ApprovedGroup[]) {
 
   for (const group of approvedGroups) {
     try {
-      const firstChild = await prisma.product.findUnique({
-        where: { id: group.children[0].productId },
-      })
-      if (!firstChild) {
-        errors.push(`First child not found for group ${group.masterSku}`)
-        continue
-      }
+      const theme = group.variationAxes.join(' / ')
+      const created = await relationshipTransaction(async (tx) => {
+        const firstChild = await tx.product.findUnique({ where: { id: group.children[0]?.productId ?? '' } })
+        if (!firstChild) throw new ProductRelationshipError('the first product was not found')
 
-      // Create master product (or reuse if SKU collision)
-      let master = await prisma.product.findUnique({ where: { workspace_sku: workspaceKey({ sku: group.masterSku }) } })
-      if (!master) {
-        master = await prisma.product.create({
-          data: {
-            sku: group.masterSku,
-            name: group.masterName,
-            masterSku: group.masterSku,
-            isParent: true,
-            isMaster: true,
-            variationAxes: group.variationAxes,
-            variationTheme: group.variationAxes.join(' / '),
-            basePrice: firstChild.basePrice,
-            totalStock: 0,
-            status: 'ACTIVE',
-            syncChannels: [],
-            importSource: 'MANUAL',
-            reviewStatus: 'APPROVED',
-            brand: firstChild.brand,
-            manufacturer: firstChild.manufacturer,
-            minMargin: 0,
-          },
-        })
-      } else {
-        await prisma.product.update({
-          where: { id: master.id },
-          data: {
-            isParent: true,
-            isMaster: true,
-            variationAxes: group.variationAxes,
-            variationTheme: group.variationAxes.join(' / '),
-            reviewStatus: 'APPROVED',
-          },
-        })
-      }
-      mastersCreated++
+        const existing = await tx.product.findUnique({ where: { workspace_sku: workspaceKey({ sku: group.masterSku }) }, select: { id: true, variationAxes: true } })
+        let masterId = existing?.id
+        if (!existing) {
+          masterId = (await tx.product.create({
+            data: {
+              sku: group.masterSku,
+              name: group.masterName,
+              masterSku: group.masterSku,
+              isParent: true,
+              isMaster: true,
+              variationAxes: group.variationAxes,
+              variationTheme: theme,
+              basePrice: firstChild.basePrice,
+              totalStock: 0,
+              status: 'ACTIVE',
+              syncChannels: [],
+              importSource: 'MANUAL',
+              reviewStatus: 'APPROVED',
+              brand: firstChild.brand,
+              manufacturer: firstChild.manufacturer,
+              minMargin: 0,
+            },
+          })).id
+        } else {
+          const master = await relationshipProduct(tx, existing.id)
+          if (master.parentId) throw new ProductRelationshipError(`${master.sku} is a size of another product, not a parent.`)
+          const axes = existing.variationAxes ?? []
+          if (axes.length > 0 && axes.join(' / ') !== theme) throw new ProductRelationshipError(`${master.sku} is a family with other variations (${axes.join(' / ')}). Choose another SKU for the new parent.`)
+          await tx.product.update({
+            where: { id: existing.id },
+            data: { isParent: true, isMaster: true, variationAxes: group.variationAxes, variationTheme: theme, reviewStatus: 'APPROVED', version: { increment: 1 } },
+          })
+        }
 
-      for (const child of group.children) {
-        const before = await prisma.product.findUnique({ where: { id: child.productId }, select: { variantAttributes: true } })
-        await prisma.product.update({
-          where: { id: child.productId },
-          data: {
-            parentId: master.id,
-            variationTheme: group.variationAxes.join(' / '),
-            isParent: false,
-            isMaster: false,
-          },
-        })
-        // R-23 (Step 2.6c-2) — the child's axis map replaces the store's; the legacy bag is emptied, never written.
-        await writeVariationValues(prisma, child.productId, { set: child.attributes, unset: [],
-          legacyDrop: Object.keys((before?.variantAttributes ?? {}) as Record<string, unknown>) }, { replaceStore: true })
-        childrenLinked++
-      }
+        for (const child of group.children) {
+          const before = await tx.product.findUnique({ where: { id: child.productId }, select: { variantAttributes: true } })
+          // Suggested groups are made of loose products: a size that joined another family meanwhile is refused, not taken.
+          await attachProduct(tx, masterId!, child.productId, {})
+          await tx.product.update({ where: { id: child.productId }, data: { variationTheme: theme, isMaster: false } })
+          // R-23 (Step 2.6c-2) — the child's axis map replaces the store's; the legacy bag is emptied, never written.
+          await writeVariationValues(tx, child.productId, { set: child.attributes, unset: [],
+            legacyDrop: Object.keys((before?.variantAttributes ?? {}) as Record<string, unknown>) }, { replaceStore: true })
+        }
 
-      const totalStock = await prisma.product.aggregate({
-        where: { parentId: master.id },
-        _sum: { totalStock: true },
+        const totalStock = await tx.product.aggregate({ where: { parentId: masterId! }, _sum: { totalStock: true } })
+        await tx.product.update({ where: { id: masterId! }, data: { totalStock: totalStock._sum.totalStock ?? 0 } })
+        await productReadCacheService.refreshInTransaction(tx, [masterId!, ...group.children.map((c) => c.productId)])
+        return !existing
       })
-      await prisma.product.update({
-        where: { id: master.id },
-        data: { totalStock: totalStock._sum.totalStock ?? 0 },
-      })
+      if (created) mastersCreated++
+      childrenLinked += group.children.length
     } catch (error: any) {
-      errors.push(`Group ${group.masterSku}: ${error?.message ?? String(error)}`)
+      errors.push(`${group.masterSku}: ${error?.message ?? String(error)}`)
     }
   }
 

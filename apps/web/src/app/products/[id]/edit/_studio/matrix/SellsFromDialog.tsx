@@ -19,6 +19,7 @@
  * default (`POST /api/stock/sync-control/market-sources`, Amazon EU = one list for the group). Both hand the page a
  * sentence and an Undo for its toast. The rules are `sellsFrom.ts`.
  */
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useEffect, useState } from 'react'
 
 import { Banner, Modal } from '@/design-system/components'
@@ -158,7 +159,7 @@ export function SellsFromDialog(p: SellsFromDialogProps) {
       <span className={styles.status} role="status">{held === 'Saving…' || held === 'Nothing to change' ? '' : held ?? ''}</span>
       <span className="grow" />
       <Button size="sm" variant="secondary" onClick={p.onClose}>Cancel</Button>
-      <Button size="sm" variant="primary" onClick={() => { void save() }} aria-disabled={held !== null || undefined}>{busy ? 'Saving…' : 'Save'}</Button>
+      <Button size="sm" variant="primary" onClick={() => { void save() }} aria-disabled={held !== null || undefined}><SteadyWords now={busy ? 'Saving…' : 'Save'} all={['Saving…', 'Save']} /></Button>
     </>
   )
 

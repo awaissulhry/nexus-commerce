@@ -81,11 +81,11 @@ export function planBulkAutomation(
 
 /**
  * What the bulk change did, in plain words — or null when it did everything it was asked.
- * `failed` counts the `change` rows whose write did not land.
+ * `failed` counts the `change` rows whose write did not land; `dark` the ones without an answer: nobody knows, so they count as neither.
  */
-export function bulkAutomationNotice(plan: BulkAutomationPlan, failed: number, nounLower: string): string | null {
+export function bulkAutomationNotice(plan: BulkAutomationPlan, failed: number, nounLower: string, dark = 0): string | null {
   const { change, already, capped, missing } = plan
-  if (!already.length && !capped.length && !missing.length && !failed) return null
+  if (!already.length && !capped.length && !missing.length && !failed && !dark) return null
   const total = change.length + already.length + capped.length + missing.length
   const on = plan.target === 'AUTO'
   const n = already.length
@@ -101,7 +101,7 @@ export function bulkAutomationNotice(plan: BulkAutomationPlan, failed: number, n
     alreadySaid = `${n} left as ${n === 1 ? 'it was' : 'they were'} — already at ${LEVEL_META[plan.target].label} or below (${byLevel}), and Automation Off never turns a rule up.`
   }
   return [
-    `${change.length - failed} of ${total} ${total === 1 ? nounLower : `${nounLower}s`} set to Automation ${on ? 'On' : 'Off'}.`,
+    `${change.length - failed - dark} of ${total} ${total === 1 ? nounLower : `${nounLower}s`} set to Automation ${on ? 'On' : 'Off'}.`,
     alreadySaid,
     capped.length ? `${capped.length} left unchanged — above the graduation ceiling, which only Automations can raise.` : '',
     missing.length ? `${missing.length} ${missing.length === 1 ? 'is' : 'are'} no longer listed and ${missing.length === 1 ? 'was' : 'were'} not changed.` : '',

@@ -177,6 +177,20 @@ describe('POST /api/advertising/bid-rules/:id/asks/undo — R4: an approved ask 
     await inA(() => db().adsRuleSuggestion.delete({ where: { id: approved.suggestionId } }))
   })
 
+  it('🔴 another thing of the keyword was changed after the yes: it says that one and who, never the value of the yes itself', async () => {
+    const approved = await approve(46)
+    await inA(async () => {
+      await db().userProfile.create({ data: { id: 'kim-test', displayName: 'Kim', email: 'kim@example.test' } as never })
+      const { updateAdTargetWithSync } = await import('../services/advertising/ads-mutation.service.js')
+      expect((await updateAdTargetWithSync({ adTargetId: T, patch: { status: 'PAUSED' }, actor: 'user:kim-test', manual: true, reason: 'test' })).ok).toBe(true)
+    })
+    expect((await undo(rid, [approved.suggestionId])).json().results[0]).toMatchObject({ restored: false, reason: 'Not put back: it was changed after this yes, now status paused, set by Kim. Nothing was written.' })
+    expect(await bid()).toBe(46)
+    // Taken away again before it left: the value of the yes stands there, so nobody is named with it.
+    await inA(async () => { await db().advertisingActionLog.updateMany({ where: { entityId: T, userId: 'user:kim-test' }, data: { amazonResponseStatus: 'CANCELLED' } }); await db().adTarget.update({ where: { id: T }, data: { status: 'ENABLED' } }) })
+    expect((await undo(rid, [approved.suggestionId])).json().results[0].reason).toMatch(/^Not put back: a later change on the same ad target superseded it/)
+    await inA(async () => { await db().adsRuleSuggestion.delete({ where: { id: approved.suggestionId } }); await db().adTarget.update({ where: { id: T }, data: { bidCents: 40 } }) })
+  })
   it('refused per ask, nothing written: a later change on the keyword, another rule\'s ask, an unknown one; the brain and a non-bid rule', async () => {
     const approved = await approve(48)
     // Another writer moved the bid since: putting 40¢ back would overwrite its change.
@@ -189,7 +203,7 @@ describe('POST /api/advertising/bid-rules/:id/asks/undo — R4: an approved ask 
     expect(res.statusCode, res.body).toBe(200)
     const body = res.json()
     expect(body).toMatchObject({ undone: 0, reopened: 0 })
-    expect(body.results[0]).toMatchObject({ suggestionId: approved.suggestionId, restored: false, reopened: false, reason: expect.stringMatching(/^Not put back: a later change on the same ad target superseded it .* Nothing was written\.$/) })
+    expect(body.results[0]).toMatchObject({ suggestionId: approved.suggestionId, restored: false, reopened: false, reason: 'Changed since: now bid €0.50, set by “Hourly bid plans”. Undo would overwrite that newer change, so nothing was put back.' })
     expect(body.results[1]).toEqual({ suggestionId: other.id, restored: false, reopened: false, reason: 'This ask is another rule\'s.' })
     expect(body.results[2]).toEqual({ suggestionId: 'no-such-ask', restored: false, reopened: false, reason: 'No such ask in this business.' })
     expect(await bid()).toBe(50)
@@ -210,7 +224,7 @@ describe('POST /api/advertising/bid-rules/:id/asks/undo — R4: an approved ask 
     await inA(() => db().campaign.update({ where: { id: 'c-it' }, data: { dynamicBidding: { ...(was ?? {}), maxBidChangePct: 10 } } }))
     try {
       const refused = (await undo(rid, [approved.suggestionId])).json()
-      expect(refused.results[0]).toMatchObject({ restored: false, reopened: false, reason: 'Not put back: the largest change of one step (10 %, the campaign) holds the way back from 60¢ to 40¢ at 54¢. Nothing was written; change the bid by hand if you want it back.' })
+      expect(refused.results[0]).toMatchObject({ restored: false, reopened: false, reason: 'Not put back: the largest change of one step (10 %, the campaign) holds the way back from 60¢ to 40¢ at 54¢. Nothing was written; change the bid by hand if you want it back.', byHand: { targetId: T, bidCents: 40, why: 'step' } })
       expect(await bid()).toBe(60)
       expect((await ask(approved.suggestionId)).status).toBe('applied')
     } finally {
@@ -222,6 +236,13 @@ describe('POST /api/advertising/bid-rules/:id/asks/undo — R4: an approved ask 
     await inA(() => db().adsRuleSuggestion.delete({ where: { id: approved.suggestionId } }))
   })
 
+  it('🔴 an old bid past a limit of the person stays refused, for the rule goes over no limit; the answer names the bid that a person can set by hand', async () => {
+    const approved = await approve(60), limit = (minBidCents: number | null) => inA(() => db().campaign.update({ where: { id: 'c-it' }, data: { minBidCents } })), line = async () => (await undo(rid, [approved.suggestionId])).json().results[0]
+    await limit(50); expect(await line()).toMatchObject({ restored: false, reopened: false, reason: expect.stringMatching(/bid 40¢ is below the 50¢ floor/), byHand: { targetId: T, bidCents: 40, why: 'limit' } }); expect(await bid()).toBe(60); await limit(null)
+    // Changed again since: the old bid is not the one to go back to, so nothing is offered.
+    await inA(() => db().adTarget.update({ where: { id: T }, data: { bidCents: 65 } })); await limit(50); expect(await line()).not.toHaveProperty('byHand'); await limit(null); await inA(() => db().adTarget.update({ where: { id: T }, data: { bidCents: 60 } }))
+    expect(await line()).toMatchObject({ restored: true }); expect(await bid()).toBe(40); await inA(() => db().adsRuleSuggestion.delete({ where: { id: approved.suggestionId } }))
+  })
   it('put back, but an ask too old to wait, or of an archived rule, expires instead of waiting again — and says so', async () => {
     const old = await approve(44, { lastSeenAt: ago(10) })
     const stale = (await undo(rid, [old.suggestionId])).json()

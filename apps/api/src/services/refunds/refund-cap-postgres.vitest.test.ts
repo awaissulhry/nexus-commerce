@@ -25,11 +25,17 @@ vi.mock('@nexus/database', () => ({
   } }),
 }))
 vi.mock('../credit-note.service.js', () => ({ assignCreditNoteNumber: vi.fn(async () => null) }))
+// 24 December 2026 — two "Send again" presses at once (last test): eBay shows no refund, and counts what it is asked.
+const ebay = vi.hoisted(() => ({ sent: 0 }))
+vi.mock('./channel-refunds-read.service.js', async (importOriginal) => ({ ...(await importOriginal<object>()), readChannelRefunds: async () => ({ ok: true, refunds: [], refundedCents: 0 }) }))
+vi.mock('./refund-publisher.service.js', async (importOriginal) => ({ ...(await importOriginal<object>()), publishRefundToChannel: async () => ({ outcome: 'OK', channelRefundId: `sent-${++ebay.sent}` }) }))
 vi.mock('../audit-log.service.js', () => ({ auditLogService: { write: vi.fn(async () => undefined) } }))
 
 import prisma from '../../db.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 import { issueRefund } from './issue-refund.service.js'
+import { retryRefund } from './retry.service.js'
+import { confirmRefundPaid } from './settle-refund.service.js'
 import { CONCURRENT_PG_ENV, concurrentDatabase, concurrentDatabaseUrl } from '../../test-support/concurrent-database.js'
 
 const scoped = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, work)
@@ -97,5 +103,38 @@ describe.skipIf(!concurrentDatabaseUrl())(`refund cap under a race (needs ${CONC
   it('what is left can still be refunded, and no more', async () => {
     expect((await scoped(() => issueRefund(returns[2], { refundCents: 4001, skipChannelPush: true }, null, who, log))).status).toBe(400)
     expect((await scoped(() => issueRefund(returns[2], { refundCents: 4000, skipChannelPush: true }, null, who, log))).status).toBe(200)
+  }, 60_000)
+
+  /** A return of its own order whose refund of 50.00 got no answer 20 minutes ago. */
+  const unanswered = (key: string) => scoped(async () => {
+    const at = new Date(Date.now() - 20 * 60_000)
+    const order = await prisma.order.create({ data: {
+      channel: 'EBAY', channelOrderId: `TEST-RETRY-${key}`, marketplace: 'IT', status: 'DELIVERED', currencyCode: 'EUR', totalPrice: '50.00',
+      customerName: 'Test Buyer', customerEmail: 'buyer@example.test', shippingAddress: { city: 'Testville' }, purchaseDate: new Date(),
+    } as never })
+    return (await prisma.return.create({ data: {
+      orderId: order.id, channel: 'EBAY', rmaNumber: `TEST-RETRY-RMA-${key}`, status: 'RECEIVED', refundStatus: 'CHANNEL_UNKNOWN', refundCents: 5000,
+      refunds: { create: [{ amountCents: 5000, channel: 'EBAY', channelStatus: 'UNKNOWN', createdAt: at, attempts: { create: [{ outcome: 'UNKNOWN', attemptedAt: at }] } }] },
+    } as never })).id
+  })
+
+  it('two "Send again" of one refund without an answer at the same moment: the money goes once', async () => {
+    const id = await unanswered('A')
+    const results = await forcedRace([1, 2].map(() => () => retryRefund(id, { force: true })))
+    expect(results.map((r) => r.outcome).sort()).toEqual(['OK', 'REFUSED'])
+    expect(ebay.sent).toBe(1)
+    const { rows } = await state.db.pool.query(`SELECT "channelStatus"::text AS s FROM "Refund" WHERE "returnId" = $1 ORDER BY "createdAt"`, [id])
+    expect(rows.map((r: { s: string }) => r.s)).toEqual(['FAILED', 'POSTED'])
+  }, 60_000)
+
+  it('"Send again" and "I have paid it" at the same moment: one of them wins, one refund is paid', async () => {
+    const id = await unanswered('B')
+    const before = ebay.sent
+    const [sent, confirmed] = await forcedRace<any>([() => retryRefund(id, { force: true }), () => confirmRefundPaid(id, {}, who, log)])
+    const { rows } = await state.db.pool.query(`SELECT count(*)::int AS n FROM "Refund" WHERE "returnId" = $1 AND "channelStatus"::text = 'POSTED'`, [id])
+    expect(rows[0].n).toBe(1)
+    // Either the money was sent and nothing was confirmed by hand, or a person's word stands and nothing was sent.
+    expect([sent.outcome, ebay.sent - before]).toEqual(sent.outcome === 'OK' ? ['OK', 1] : ['REFUSED', 0])
+    expect(confirmed.status === 200 || confirmed.status === 409).toBe(true)
   }, 60_000)
 })

@@ -9,8 +9,8 @@ import {
   marketCountry, reusedNotice, servicesForForm, servicesPath, EMPTY_MAPPING, NOT_CONNECTED_HELD, accountRows, accountTestNotice, addAccountNotice, cardView,
   carrierTabs, connectNotice, connectView, disconnectNotice, keysWords, mappingHint, mappingNotice, mappingRows, modeWords,
   newAccountBody, newAccountHeld, newMappingBody, newMappingHeld, ordersFromWords, parseCarrierParams, preferenceRows, refreshNotice,
-  rotateNotice, senderRows, serviceOptions, serviceRows, statusWords, syncNotice, testNotice, viaView, webhookView, onTimeView, accountMapRows,
-  TEST_MODE_HELD, untimedWords,
+  rotateNotice, senderRows, serviceOptions, serviceRows, statusWords, syncNotice, testNotice, viaView, webhookView, WEBHOOK_STEPS, onTimeView, accountMapRows,
+  untimedWords,
   withCarrierParams, type CarrierAccount, type CarrierRow, type CarriersAnswer, type Mapping, type Service, type Warehouse,
 } from './carrierWindowModel'
 import { moneyWords } from '../../../_lib/money'
@@ -136,7 +136,7 @@ describe('the Connect tab', () => {
   })
 
   it('lists the facts, the failed check and the notes as drawn', () => {
-    expect(connectView(FULL, 'SENDCLOUD', NOW)).toMatchObject({ checked: 'Today 07:00', lastLabel: 'Today 08:58', problem: null, note: null })
+    expect(connectView(FULL, 'SENDCLOUD', NOW)).toMatchObject({ checked: 'Today 07:00', lastLabel: 'Today 08:58', problem: null, note: expect.stringContaining('It is set to “Live”.') })
     const failing = answer([row('SENDCLOUD', { lastError: 'Keys refused', lastErrorAt: at(10, 9) })])
     expect(connectView(failing, 'SENDCLOUD', NOW).problem).toBe('Today 09:00 · Keys refused')
     expect(connectView(FULL, 'MANUAL', NOW).note).toMatch(/^Manual labels need no keys/)
@@ -156,7 +156,7 @@ describe('the Connect tab', () => {
       modeWords(answer([], { modes: { SENDCLOUD: 'dry-run', AMAZON_BUY_SHIPPING: 'off' } }), 'SENDCLOUD')?.title,
       modeWords(answer([], { modes: { SENDCLOUD: 'dry-run', AMAZON_BUY_SHIPPING: 'off' } }), 'AMAZON_BUY_SHIPPING')?.title,
       connectView(FULL, 'AMAZON_BUY_SHIPPING', NOW).note,
-      TEST_MODE_HELD,
+      connectView(FULL, 'SENDCLOUD', NOW).note,
     ]
     for (const w of words) expect(w).not.toMatch(/NEXUS_|[A-Z]{3,}_[A-Z]{3,}/)
   })
@@ -168,20 +168,24 @@ describe('the Connect tab', () => {
 })
 
 describe('preferences (#3170: no prefer cheapest / fastest)', () => {
-  it('Sendcloud: rate list, service by destination, then the signature stored only', () => {
-    const rows = preferenceRows('SENDCLOUD', null)
-    expect(rows.map((r) => [r.title, r.on, r.storedOnly])).toEqual([
-      ['Show in the rate list', true, false],
-      ['Pick a service by destination', true, false],
-      ['Ask for a signature', false, true],
-    ])
+  it('Sendcloud: rate list and service by destination; no switch that nothing reads', () => {
+    const rows = preferenceRows('SENDCLOUD', { requireSignature: true })
+    expect(rows.map((r) => [r.title, r.on])).toEqual([['Show in the rate list', true], ['Pick a service by destination', true]])
     expect(JSON.stringify(rows)).not.toMatch(/cheapest|fastest/i)
   })
 
-  it('Amazon has no service pick; Manual has none; stored values win over the defaults', () => {
-    expect(preferenceRows('AMAZON_BUY_SHIPPING', { includeInRateShop: false, requireSignature: true }).map((r) => [r.key, r.on]))
-      .toEqual([['includeInRateShop', false], ['requireSignature', true]])
+  it('Amazon asks for a signature with its own switch; one set before labels read it stays off and says so', () => {
+    const rows = preferenceRows('AMAZON_BUY_SHIPPING', { includeInRateShop: false, requireSignature: true })
+    expect(rows.map((r) => [r.key, r.on])).toEqual([['includeInRateShop', false], ['signatureOnLabels', false]])
+    expect(rows[1].text).toContain('It can cost more: the price you see before you buy includes it.')
+    expect(rows[1].text).toContain('Switch it on again to use it.')
+    const on = preferenceRows('AMAZON_BUY_SHIPPING', { requireSignature: true, signatureOnLabels: true })[1]
+    expect([on.on, on.text.includes('again')]).toEqual([true, false])
     expect(preferenceRows('MANUAL', null)).toEqual([])
+  })
+
+  it('live or test: said plainly, no button for it', () => {
+    expect(connectView(FULL, 'SENDCLOUD', NOW).note).toContain('it cannot be switched here')
   })
 })
 
@@ -213,13 +217,13 @@ describe('the sender table', () => {
 })
 
 describe('the webhook', () => {
-  it('shows the secret\'s end, where else it comes from, and the last update', () => {
-    expect(webhookView(FULL, NOW)).toEqual({ secret: '••••a91c', secretMono: true, last: 'Today 10:31 · Parcel status changed' })
-    const server = answer([], { webhook: { secret: 'server', secretEnd: null, lastUpdateAt: null, lastUpdate: null } })
-    expect(webhookView(server, NOW)).toEqual({ secret: 'Set on the server', secretMono: false, last: 'None received yet' })
-    const none = answer([], { webhook: { secret: 'none', secretEnd: null, lastUpdateAt: null, lastUpdate: null } })
-    expect(webhookView(none, NOW).secret).toBe('None: Sendcloud\'s updates are refused')
-    expect(webhookView(answer([]), NOW)).toEqual({ secret: '—', secretMono: false, last: '—' })
+  it('shows the address, the secret\'s end or where else it comes from, and the last message', () => {
+    expect(webhookView(FULL, NOW)).toEqual({ address: '/api/webhooks/sendcloud', secret: '••••a91c', secretMono: true, last: 'Today 10:31 · Parcel status changed', steps: null })
+    const of = (secret: 'server' | 'key' | 'none') => webhookView(answer([], { webhook: { address: 'https://api.example.test/api/webhooks/sendcloud', secret, secretEnd: null, lastUpdateAt: null, lastUpdate: null } }), NOW)
+    expect(of('server')).toEqual({ address: 'https://api.example.test/api/webhooks/sendcloud', secret: 'Set on the server', secretMono: false, last: 'None came yet', steps: WEBHOOK_STEPS })
+    expect(of('key').secret).toBe('The secret key of your Sendcloud keys')
+    expect(of('none').secret).toBe('None: Sendcloud\'s messages are refused')
+    expect(webhookView(answer([]), NOW)).toEqual({ address: '/api/webhooks/sendcloud', secret: '—', secretMono: false, last: '—', steps: null })
   })
 })
 

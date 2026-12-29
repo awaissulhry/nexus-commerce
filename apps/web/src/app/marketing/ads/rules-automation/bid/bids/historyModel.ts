@@ -89,6 +89,12 @@ export const undoOf = (r: Pick<FeedRow, 'at' | 'undoable' | 'undoActionLogId' | 
 export const stateOf = (r: Pick<FeedRow, 'delivery' | 'undoBlockedReason' | 'reason'>): ChangeState | null =>
   changeStateOf({ delivery: r.delivery?.state ?? null, undoBlocked: r.undoBlockedReason ?? null, reason: r.reason ?? null })
 
+/** The line over the list. A bid without its two values is one that this person may not see: that is not "no change". */
+export function pastWords(rows: readonly Pick<FeedRow, 'field' | 'oldValue' | 'newValue'>[], shown: number): string {
+  const said = (n: number) => `${n} ${n === 1 ? 'change' : 'changes'} in 30 days`, hidden = rows.filter((r) => r.field === 'bid' && r.oldValue == null && r.newValue == null).length
+  return hidden ? `${said(hidden)}. You need the permission to see money to read them.` : shown ? said(shown) : 'No change in 30 days.'
+}
+
 /** One bid's lines, NEWEST first. `raw`: every step, the night floor too. */
 export function historyLines(rows: readonly FeedRow[], opts: { raw?: boolean; now?: number } = {}): { lines: HistoryLine[]; foldedSteps: number } {
   const now = opts.now ?? Date.now()

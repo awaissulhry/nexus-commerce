@@ -26,7 +26,7 @@ describe('additive presence projection mirror parity', () => {
     expect(syncQueueSourceSchema.parse({ source: 'ListingIssue', queried: false, status: 'not-queried', sentence: 'Listing issues were not queried.' }).status).toBe('not-queried')
     expect(syncQueueSourceSchema.safeParse({ source: 'ListingIssue', queried: false, sentence: 'unknown' }).success).toBe(false)
     const source = readFileSync(new URL('../channel-ops/ErrorsSyncConsole.tsx', import.meta.url), 'utf8')
-    expect(source).toContain('Source coverage was not reported by this response.')
+    expect(source).toContain('Nexus did not say which lists it read.')
     expect(source).not.toContain('nothing recorded on this coordinate yet')
   })
 })

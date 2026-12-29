@@ -9,6 +9,7 @@
  * moment they are sent, whatever Meta answers. Meta checks the token before anything is saved; a refusal is said in
  * words. The words and every decision are in `./meta-selection.ts`.
  */
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { Banner, Field, Modal } from '@/design-system/components'
 import { Button, Input } from '@/design-system/primitives'
@@ -65,7 +66,7 @@ export function MetaCredentialsDialog({ connectionId, appId, onClose, onSaved }:
       <Button onClick={close} disabled={busy}>Cancel</Button>
       <Button variant="primary" type="submit" form={formId} aria-busy={busy || undefined}
         heldReason={busy ? null : tried && !canSubmitCredentials(draft) ? 'Fill in the three fields as Meta shows them.' : null}>
-        {busy ? 'Checking with Meta…' : replacing ? 'Check and replace' : 'Check and connect'}
+        <SteadyWords now={busy ? 'Checking with Meta…' : replacing ? 'Check and replace' : 'Check and connect'} all={['Checking with Meta…', replacing ? 'Check and replace' : 'Check and connect']} />
       </Button>
     </>}>
     <form id={formId} className="nds-account-profile-form" onSubmit={submit} aria-busy={busy} autoComplete="off">

@@ -30,7 +30,7 @@ import { Product } from '../_window/linesTab'
 import { ShipmentWindow, type WindowLinePart } from '../_window/ShipmentWindow'
 import { lineUnits, receiptRows, type WindowShipment, type WindowTab } from '../_window/windowModel'
 import {
-  QC_ROW_WINDOW, clampTake, lineDecidedUrl, lineDecisions, passBooksWords, waitLead, walkIds,
+  QC_ROW_WINDOW, clampTake, claimedIn, lineDecidedUrl, lineDecisions, passBooksWords, waitLead, walkIds,
   type DecidedAnswer, type QcBucket, type QcRow,
 } from './qcModel'
 import s from './qc.module.css'
@@ -212,7 +212,7 @@ function QcLines({ data, line, row, allRows, goRow, paneId, now, decided, onProb
                 {receipts.map((r) => (
                   <div key={r.id} role="row" className={`${s.winTr} ${s.winReceiptRow}`}>
                     <span role="cell">{r.when}</span>
-                    <span role="cell" className={s.cut}>{r.who}</span>
+                    <span role="cell" className={s.cut} title={r.who}>{r.who}</span>
                     <span role="cell" className={s.right}>{r.qty}</span>
                     <span role="cell"><Tag tone={r.qc.tone}>{r.qc.word}</Tag></span>
                     <span role="cell">{r.lot ?? '—'} · {r.bin}</span>
@@ -239,7 +239,7 @@ function DecidePane({ paneId, sku, row, decided, onProblem, onBack, held, onPass
     <section id={paneId} tabIndex={-1} className={s.pane} aria-label={`Decide ${sku}`}>
       <header className={s.paneHead}>
         <h3 className={s.winHead}>{sku} · decide</h3>
-        <span className={s.muted}>Sends the count you see; 409 if it moved</span>
+        <span className={s.muted}>If somebody changed the count meanwhile, nothing happens and you see why</span>
       </header>
       {note && (
         <Banner tone={note.tone} title={note.title} onDismiss={onDismissNote}
@@ -302,6 +302,7 @@ function BucketPart({ row, bucket, held, touch, onPass, onDecide }: {
   onPass: QcRowWindowProps['onPass']; onDecide: QcRowWindowProps['onDecide']
 }) {
   const n = bucket === 'HELD' ? row.held : row.failed
+  const claimed = claimedIn(row, bucket)
   // The count follows the line: a new count (a decision, a receipt) starts again at all of them.
   const key = `${row.id}:${bucket}:${n}`
   const [take, setTakeState] = useState<{ key: string; v: number }>({ key, v: n })
@@ -316,6 +317,7 @@ function BucketPart({ row, bucket, held, touch, onPass, onDecide }: {
       <p className={s.para}>
         <Pill tone={bucket === 'HELD' ? 'warning' : 'danger'} dot size="sm">{bucket === 'HELD' ? 'Held' : 'Failed'} {n}</Pill>{' '}
         {bucket === 'HELD' ? 'Not in stock yet: pass them in, or scrap them' : 'Failed QC, never in stock: scrap them, or pass them after all'}
+        {claimed > 0 && <>. <b>{claimed} of them {claimed === 1 ? 'stands' : 'stand'} in a claim to the supplier</b>: a scrap does not claim {claimed === 1 ? 'it' : 'them'} again</>}
       </p>
       <div className={s.bucketRow}>
         <span className={s.stepper}>

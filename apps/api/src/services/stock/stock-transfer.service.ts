@@ -54,7 +54,7 @@ export const TRANSFER_STATUSES: readonly TransferStatus[] = ['DRAFT', 'READY', '
 export const TRANSFER_HOLD_REASON = 'TRANSFER' as const
 /** The reference a transfer hold's RESERVATION_CREATED movement carries, so ship and cancel find the line's hold. */
 export const TRANSFER_HOLD_REFERENCE = 'StockTransferLine'
-/** A transfer hold never expires on its own (the sweep releases PENDING_ORDER only); the column is not null. */
+/** A transfer hold never expires on its own (the sweep never takes this reason); the column is not null. */
 const TRANSFER_HOLD_TTL_MS = 365 * 24 * 60 * 60 * 1000
 const MAX_LINES = 500
 
@@ -64,7 +64,9 @@ export class TransferRefusal extends Error {
     readonly code:
       | 'NOT_FOUND' | 'BAD_INPUT' | 'NO_LINES' | 'TOO_MANY_LINES' | 'BAD_QUANTITY' | 'DUPLICATE_LINE' | 'UNKNOWN_PRODUCT'
       | 'UNKNOWN_LOCATION' | 'SAME_LOCATION' | 'NOT_OWN_WAREHOUSE' | 'WRONG_STATUS' | 'STALE_VERSION' | 'UNKNOWN_LINE'
-      | 'MORE_THAN_IN_TRANSIT' | 'NOTHING_IN_TRANSIT' | 'BAD_MODE',
+      | 'MORE_THAN_IN_TRANSIT' | 'NOTHING_IN_TRANSIT' | 'BAD_MODE'
+      // transfer-receipt-undo.service.ts
+      | 'MOVED_AT_ONCE' | 'NOTHING_RECEIVED' | 'RECEIPT_CHANGED' | 'USED_SINCE',
     readonly status: number,
     message: string,
     readonly details?: Record<string, unknown>,
@@ -252,7 +254,7 @@ export async function createTransfer(input: { sourceLocationId?: unknown; destin
  * Runs FIRST in every state change, so the row lock it takes serialises two changes of one transfer, and the loser is
  * refused before it writes anything. Returns the transfer as it stands under that lock, with its lines.
  */
-async function claim(tx: Prisma.TransactionClient, id: string, opts: { version?: number; from: TransferStatus[]; to?: TransferStatus; stamp?: Prisma.StockTransferUpdateManyMutationInput; what: string }) {
+export async function claimTransfer(tx: Prisma.TransactionClient, id: string, opts: { version?: number; from: TransferStatus[]; to?: TransferStatus; stamp?: Prisma.StockTransferUpdateManyMutationInput; what: string }) {
   const seen = await tx.stockTransfer.findUnique({ where: { id }, select: { version: true, status: true } })
   if (!seen) throw new TransferRefusal('NOT_FOUND', 404, 'This transfer does not exist.')
   const version = opts.version ?? seen.version
@@ -278,7 +280,7 @@ async function claim(tx: Prisma.TransactionClient, id: string, opts: { version?:
 export async function editTransfer(id: string, input: { version?: unknown; lines?: unknown; notes?: unknown; reference?: unknown; sourceLocationId?: unknown; destinationLocationId?: unknown; actor: string }) {
   const version = input.version === undefined ? undefined : wholeVersion(input.version)
   const edited = await prisma.$transaction(async (tx) => {
-    const transfer = await claim(tx, id, { version, from: ['DRAFT'], what: 'edited (only a draft can be edited)' })
+    const transfer = await claimTransfer(tx, id, { version, from: ['DRAFT'], what: 'edited (only a draft can be edited)' })
     const sourceLocationId = typeof input.sourceLocationId === 'string' && input.sourceLocationId.trim() ? input.sourceLocationId.trim() : transfer.sourceLocationId
     const destinationLocationId = typeof input.destinationLocationId === 'string' && input.destinationLocationId.trim() ? input.destinationLocationId.trim() : transfer.destinationLocationId
     if (sourceLocationId !== transfer.sourceLocationId || destinationLocationId !== transfer.destinationLocationId) {
@@ -305,7 +307,7 @@ function wholeVersion(raw: unknown): number {
   if (!Number.isInteger(n) || (n as number) < 1) throw new TransferRefusal('BAD_INPUT', 400, 'version must be a whole number (the version you last read).')
   return n as number
 }
-const versionOf = (raw: unknown) => (raw === undefined || raw === null ? undefined : wholeVersion(raw))
+export const versionOf = (raw: unknown) => (raw === undefined || raw === null ? undefined : wholeVersion(raw))
 
 // ── state changes ─────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -319,14 +321,14 @@ async function runAfter(after: After) {
 }
 
 /** Run one state change in one transaction, then its post-commit work, and answer the transfer as it now stands. */
-async function change(id: string, work: (tx: Prisma.TransactionClient, after: After) => Promise<void>) {
+export async function changeTransfer(id: string, work: (tx: Prisma.TransactionClient, after: After) => Promise<void>) {
   const after = nothingAfter()
   await prisma.$transaction(async (tx) => work(tx, after), { timeout: 60_000, maxWait: 10_000 })
   await runAfter(after)
   return getTransfer(id)
 }
 
-async function publishStatus(tx: Prisma.TransactionClient, id: string) {
+export async function publishTransferStatus(tx: Prisma.TransactionClient, id: string) {
   const row = await tx.stockTransfer.findUniqueOrThrow({ where: { id }, select: { status: true, workspaceId: true } })
   await publishEvent(tx, 'inventory.transfer_changed', { transferId: id, status: row.status, workspaceId: row.workspaceId })
 }
@@ -358,16 +360,16 @@ async function openHoldsOf(tx: Prisma.TransactionClient, lineIds: string[]) {
   return byLine
 }
 
-/** Stamp both ends on a transfer movement, for the movement history (as transferStock does). */
-async function stampEnds(tx: Prisma.TransactionClient, movementId: string, fromLocationId: string, toLocationId: string) {
-  await tx.stockMovement.update({ where: { id: movementId }, data: { fromLocationId, toLocationId } })
+/** Stamp both ends on a transfer movement, for the movement history (as transferStock does). `createdAt`: the one moment of the press. */
+async function stampEnds(tx: Prisma.TransactionClient, movementId: string, fromLocationId: string, toLocationId: string, createdAt?: Date) {
+  await tx.stockMovement.update({ where: { id: movementId }, data: { fromLocationId, toLocationId, ...(createdAt ? { createdAt } : {}) } })
 }
 
 /** DRAFT → READY: every line held at the source. Not enough available for a line → 409, nothing held. */
 export async function readyTransfer(id: string, opts: { version?: unknown; actor: string }) {
   const version = versionOf(opts.version)
-  return change(id, async (tx, after) => {
-    const transfer = await claim(tx, id, { version, from: ['DRAFT'], to: 'READY', stamp: { readyAt: new Date() }, what: 'made ready' })
+  return changeTransfer(id, async (tx, after) => {
+    const transfer = await claimTransfer(tx, id, { version, from: ['DRAFT'], to: 'READY', stamp: { readyAt: new Date() }, what: 'made ready' })
     await refuseUnlessOwnWarehouses(tx, transfer.sourceLocationId, transfer.destinationLocationId)
     await lockProductStock(tx, transfer.lines.map((l) => l.productId))
     for (const line of transfer.lines) {
@@ -385,7 +387,7 @@ export async function readyTransfer(id: string, opts: { version?: unknown; actor
       })
     }
     await recascade(tx, after, transfer.lines.map((l) => l.productId), id, opts.actor)
-    await publishStatus(tx, id)
+    await publishTransferStatus(tx, id)
   })
 }
 
@@ -396,8 +398,8 @@ export async function readyTransfer(id: string, opts: { version?: unknown; actor
  */
 export async function shipTransfer(id: string, opts: { version?: unknown; actor: string }) {
   const version = versionOf(opts.version)
-  return change(id, async (tx, after) => {
-    const transfer = await claim(tx, id, { version, from: ['READY'], to: 'IN_TRANSIT', stamp: { shippedAt: new Date() }, what: 'shipped' })
+  return changeTransfer(id, async (tx, after) => {
+    const transfer = await claimTransfer(tx, id, { version, from: ['READY'], to: 'IN_TRANSIT', stamp: { shippedAt: new Date() }, what: 'shipped' })
     await lockProductStock(tx, transfer.lines.map((l) => l.productId))
     const holds = await openHoldsOf(tx, transfer.lines.map((l) => l.id))
     for (const line of transfer.lines) {
@@ -424,7 +426,7 @@ export async function shipTransfer(id: string, opts: { version?: unknown; actor:
       await tx.stockTransferLine.update({ where: { id: line.id }, data: { quantityShipped: line.quantity } })
       after.committed.push({ productId: line.productId, reason: 'TRANSFER_OUT', result })
     }
-    await publishStatus(tx, id)
+    await publishTransferStatus(tx, id)
   })
 }
 
@@ -443,8 +445,8 @@ export async function receiveTransfer(id: string, opts: { version?: unknown; lin
     if (asked.has(lineId)) throw new TransferRefusal('DUPLICATE_LINE', 400, 'A line is named twice: put all its arrived units in one entry.', { lineId })
     asked.set(lineId, item.quantity as number)
   }
-  return change(id, async (tx, after) => {
-    const transfer = await claim(tx, id, { version, from: ['IN_TRANSIT', 'PARTLY_RECEIVED'], what: 'received' })
+  return changeTransfer(id, async (tx, after) => {
+    const transfer = await claimTransfer(tx, id, { version, from: ['IN_TRANSIT', 'PARTLY_RECEIVED'], what: 'received' })
     for (const [lineId, quantity] of asked) {
       const line = transfer.lines.find((l) => l.id === lineId)
       if (!line) throw new TransferRefusal('UNKNOWN_LINE', 400, `Line ${lineId} is not on this transfer.`, { lineId })
@@ -452,6 +454,8 @@ export async function receiveTransfer(id: string, opts: { version?: unknown; lin
       if (quantity > rest) throw new TransferRefusal('MORE_THAN_IN_TRANSIT', 409, `Only ${rest} units of this line are still in transit; ${quantity} cannot be received.`, { lineId, inTransit: rest, asked: quantity })
     }
     await lockProductStock(tx, transfer.lines.filter((l) => asked.has(l.id)).map((l) => l.productId))
+    // Every movement of one press has one moment: so they are found together again (transfer-receipt-undo.service.ts).
+    let at: Date | undefined
     for (const line of transfer.lines) {
       const quantity = asked.get(line.id)
       if (!quantity) continue
@@ -466,13 +470,14 @@ export async function receiveTransfer(id: string, opts: { version?: unknown; lin
         notes: `Transfer ${transfer.number} received`,
         actor: opts.actor,
       })
-      await stampEnds(tx, result.movement.id, transfer.sourceLocationId, transfer.destinationLocationId)
+      at ??= result.movement.createdAt as Date
+      await stampEnds(tx, result.movement.id, transfer.sourceLocationId, transfer.destinationLocationId, at)
       await tx.stockTransferLine.update({ where: { id: line.id }, data: { quantityReceived: { increment: quantity } } })
       after.committed.push({ productId: line.productId, reason: 'TRANSFER_IN', result })
     }
     const allIn = transfer.lines.every((l) => restOf(l) - (asked.get(l.id) ?? 0) === 0)
     await tx.stockTransfer.update({ where: { id }, data: allIn ? { status: 'RECEIVED', receivedAt: new Date() } : { status: 'PARTLY_RECEIVED' } })
-    await publishStatus(tx, id)
+    await publishTransferStatus(tx, id)
   })
 }
 
@@ -486,8 +491,8 @@ export async function closeTransfer(id: string, opts: { version?: unknown; mode?
   const version = versionOf(opts.version)
   if (opts.mode !== 'return' && opts.mode !== 'lost') throw new TransferRefusal('BAD_MODE', 400, "mode must be 'return' (the rest goes back to the source) or 'lost' (the rest is written off).")
   const mode = opts.mode
-  return change(id, async (tx, after) => {
-    const transfer = await claim(tx, id, { version, from: ['IN_TRANSIT', 'PARTLY_RECEIVED'], to: 'CLOSED', stamp: { closedAt: new Date() }, what: 'closed' })
+  return changeTransfer(id, async (tx, after) => {
+    const transfer = await claimTransfer(tx, id, { version, from: ['IN_TRANSIT', 'PARTLY_RECEIVED'], to: 'CLOSED', stamp: { closedAt: new Date() }, what: 'closed' })
     const open = transfer.lines.filter((l) => restOf(l) > 0)
     if (open.length === 0) throw new TransferRefusal('NOTHING_IN_TRANSIT', 409, 'Nothing of this transfer is still in transit.')
     await refuseUnlessOwnWarehouses(tx, transfer.sourceLocationId, transfer.destinationLocationId)
@@ -528,15 +533,15 @@ export async function closeTransfer(id: string, opts: { version?: unknown; mode?
       after.committed.push({ productId: line.productId, reason: 'TRANSFER_IN', result: { ...back, stockout: { ...back.stockout, nextAvailable: before } } })
       after.committed.push({ productId: line.productId, reason: 'TRANSIT_LOST', result: { ...lost, stockout: { ...lost.stockout, prevAvailable: before } } })
     }
-    await publishStatus(tx, id)
+    await publishTransferStatus(tx, id)
   })
 }
 
 /** DRAFT / READY → CANCELLED. A READY transfer's holds are released and the listings get the units back. */
 export async function cancelTransfer(id: string, opts: { version?: unknown; actor: string; note?: string }) {
   const version = versionOf(opts.version)
-  return change(id, async (tx, after) => {
-    const transfer = await claim(tx, id, { version, from: ['DRAFT', 'READY'], to: 'CANCELLED', stamp: { cancelledAt: new Date() }, what: 'cancelled (its units already left)' })
+  return changeTransfer(id, async (tx, after) => {
+    const transfer = await claimTransfer(tx, id, { version, from: ['DRAFT', 'READY'], to: 'CANCELLED', stamp: { cancelledAt: new Date() }, what: 'cancelled (its units already left)' })
     const holds = await openHoldsOf(tx, transfer.lines.map((l) => l.id))
     if (holds.size) {
       await lockProductStock(tx, transfer.lines.map((l) => l.productId))
@@ -547,7 +552,7 @@ export async function cancelTransfer(id: string, opts: { version?: unknown; acto
       }
       await recascade(tx, after, transfer.lines.filter((l) => holds.has(l.id)).map((l) => l.productId), id, opts.actor)
     }
-    await publishStatus(tx, id)
+    await publishTransferStatus(tx, id)
   })
 }
 

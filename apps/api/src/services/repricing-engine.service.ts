@@ -52,7 +52,6 @@
 import type { PrismaClient } from '@prisma/client'
 import { Prisma } from '@prisma/client'
 import prisma from '../db.js'
-import { writeChannelPrices } from './pim/channel-price-write.service.js'
 
 export type RepricingStrategyV2 =
   | 'match_buy_box'
@@ -287,20 +286,34 @@ export function pickPrice(
 }
 
 /**
+ * MAXIMIZE_MARGIN_WIN_BOX: the highest price at which we held the Buy Box in 70 % of the looks (at least 3 at that price,
+ * 5 in all). Prices are put together by 0.50, so that cents make no noise.
+ */
+export function maxMarginWinPrice(looks: ReadonlyArray<{ price: number; won: boolean }>): number | null {
+  if (looks.length < 5) return null
+  const buckets = new Map<number, { wins: number; total: number }>()
+  for (const l of looks) {
+    const price = Math.round(l.price * 2) / 2
+    const bucket = buckets.get(price) ?? { wins: 0, total: 0 }
+    bucket.total++
+    if (l.won) bucket.wins++
+    buckets.set(price, bucket)
+  }
+  const won = [...buckets].filter(([, b]) => b.total >= 3 && b.wins / b.total >= 0.7).map(([price]) => price)
+  return won.length ? Math.max(...won) : null
+}
+
+/**
  * DB-bound evaluator. Reads the rule, runs pickPrice, writes a
  * RepricingDecision row, updates the rule's last* fields.
  *
- * W4.10b — when opts.applyToProduct=true AND the decision is `changed`, the new price is PINNED on the matching
- * ChannelListing through the ONE channel price door (`writeChannelPrices`, 2026-10-01): `price` + `priceOverride` +
- * `followMasterPrice = false`, the override audit row, the price timeline row (source REPRICER) and one PRICE_UPDATE
- * row on the 30 s hold. Before, this wrote `priceOverride` alone — never `price`, which is what the push reads — and
- * queued nothing (the cron queued a row of its own; the manual route queued none). The rule's own min/max clamp
- * (`pickPrice`) still decides the price; the door then holds it to the product's own floor and ceiling in the master
- * currency, and refuses a price of 0. A refusal is not applied: the decision says `applied: false` and why.
+ * 24 December 2026 — a rule never writes a price (the Owner's word: automatic pricing only suggests). `applyToProduct`
+ * wrote one through the price door; it is answered with `applied: false` and why. What the rules find is a suggestion in
+ * Pricing › Auto-pricing (`pricing/auto/auto-run.ts`), and a person presses "Use this price".
  *
- * Callers: the evaluator cron (`jobs/repricing-evaluator.job.ts`, every 5 min, applyToProduct only with
- * NEXUS_REPRICER_LIVE=1) and `POST /api/repricing-rules/:id/evaluate` (applyToProduct from the body).
+ * Caller: `POST /api/repricing-rules/:id/evaluate`, "what would this rule do with this market".
  */
+export const SUGGESTS_ONLY = 'Automatic pricing only suggests: use the price in Pricing, Auto-pricing.'
 export class RepricingEngineService {
   constructor(private readonly client: PrismaClient = prisma) {}
 
@@ -349,54 +362,17 @@ export class RepricingEngineService {
       market,
     )
 
-    // W4.10b — pin the new price on the matching ChannelListing when the caller opts in, through the ONE channel
-    // price door (a pin: price + priceOverride + followMasterPrice=false, audit, timeline, one PRICE_UPDATE row).
-    let appliedToListing = false
-    let notApplied: string | undefined
-    if (opts.applyToProduct && result.changed) {
-      try {
-        const listing = await this.client.channelListing.findFirst({
-          where: {
-            productId: rule.productId,
-            channel: rule.channel,
-            ...(rule.marketplace ? { marketplace: rule.marketplace } : {}),
-          },
-          select: { id: true },
-          orderBy: { updatedAt: 'desc' },
-        })
-        if (!listing) {
-          notApplied = 'No listing matches this rule\'s channel and market.'
-        } else {
-          // A machine decision holds no operator-seen version: the door is told why (`repricer`).
-          const written = await writeChannelPrices({
-            targets: [{ listingId: listing.id, price: result.price, unguardedReason: 'repricer' }],
-            actor: `repricer:${ruleId}`, source: 'REPRICER', reason: `Repricer rule ${ruleId} (${result.reason})`,
-          })
-          const outcome = written.results[0]
-          appliedToListing = outcome?.outcome === 'applied' || outcome?.outcome === 'noop'
-          if (!appliedToListing) notApplied = outcome?.reason ?? 'The price was not changed.'
-        }
-      } catch (err) {
-        // Don't fail the evaluator — the decision row still records what the engine intended, and why it did not land.
-        notApplied = err instanceof Error ? err.message : String(err)
-      }
-    }
-
+    const notApplied = opts.applyToProduct && result.changed ? SUGGESTS_ONLY : undefined
     const decision = await this.client.repricingDecision.create({
       data: {
         ruleId,
         oldPrice: market.currentPrice,
         newPrice: result.price,
-        // A requested apply that did not land says why on the decision the operator reads.
-        reason: notApplied ? `${result.reason} — not applied: ${notApplied}` : result.reason,
+        reason: result.reason,
         buyBoxPrice: market.buyBoxPrice ?? null,
         lowestCompPrice: market.lowestCompPrice ?? null,
         competitorCount: market.competitorCount ?? null,
-        // applied=true means the override actually landed on the
-        // ChannelListing. When applyToProduct was requested but the
-        // listing lookup/update failed, applied stays false so the
-        // operator sees the divergence.
-        applied: appliedToListing,
+        applied: false,
         capped: result.capped,
       },
       select: { id: true },
@@ -411,7 +387,7 @@ export class RepricingEngineService {
       },
     })
 
-    return { ...result, ruleId, decisionId: decision.id, applied: appliedToListing, ...(notApplied ? { notApplied } : {}) }
+    return { ...result, ruleId, decisionId: decision.id, applied: false, ...(notApplied ? { notApplied } : {}) }
   }
 }
 

@@ -132,6 +132,7 @@ export class VariationsService {
         name: true,
         isParent: true,
         children: {
+          where: { deletedAt: null }, // a size in the bin is no size of the family
           select: {
             id: true,
             sku: true,
@@ -210,6 +211,7 @@ export class VariationsService {
         name: true,
         isParent: true,
         children: {
+          where: { deletedAt: null }, // a size in the bin is no size of the family
           select: {
             id: true,
             sku: true,

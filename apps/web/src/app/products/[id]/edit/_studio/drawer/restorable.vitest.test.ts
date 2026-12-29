@@ -53,6 +53,11 @@ function sharedAllowedSet(): { fields: string[]; problem: string | null } {
   return { fields: [...block.matchAll(/'([A-Za-z_][A-Za-z0-9_]*)'/g)].map((m) => m[1]), problem: null }
 }
 
+it('🔴 a restore says which text it means: without an address the text door refused every lost description (25 December 2026)', () => {
+  const drawer = readFileSync(join(__dirname, 'RecordDrawer.tsx'), 'utf8')
+  expect(drawer.slice(drawer.indexOf('/api/products/${row.id}/restore`')).slice(0, 700)).toContain("contentAddress: { tier: 'source' }")
+})
+
 describe('RESTORABLE_FIELDS mirrors the restore allow-list', () => {
   const { fields: allowed, problem } = sharedAllowedSet()
 
@@ -94,7 +99,7 @@ describe('RESTORABLE_FIELDS mirrors the restore allow-list', () => {
 
   it('excludes attributes, which the route cannot restore', () => {
     expect(RESTORABLE_FIELDS.has('attr_material')).toBe(false)
-    expect(notRestorableReason('attr_material', 'unchanged')).toMatch(/Schema attribute/)
+    expect(notRestorableReason('attr_material', 'unchanged')).toMatch(/cannot be put back from here/)
   })
 })
 
@@ -102,7 +107,7 @@ describe('notRestorableReason', () => {
   it('🔴 an `uncertain` field is refused whatever else is true of it', () => {
     // Owner decision: uncertain fields are EXCLUDED, not defaulted off. The server graded them
     // uncertain because no prior value was recorded — restoring writes a value nobody has.
-    expect(notRestorableReason('name', 'uncertain')).toMatch(/never recorded/)
+    expect(notRestorableReason('name', 'uncertain')).toMatch(/old value was not kept/)
     // Uncertainty outranks restorability: `name` IS in the allow-list and still refused.
     expect(RESTORABLE_FIELDS.has('name')).toBe(true)
   })

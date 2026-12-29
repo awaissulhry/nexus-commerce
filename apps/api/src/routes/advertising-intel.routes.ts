@@ -1,4 +1,12 @@
+import { stopWindowOf } from '../services/advertising/stop-window.js'
+import { noteUnknownFields } from '../services/advertising/known-fields.js'
+import { pressHooks } from '../services/advertising/person-window.js'
+import { rightsOf } from './advertising-manager.routes.js'
+import { seesRight } from '../lib/auth/sees-money.js'
+import { changeRefusal, mailRefusal, refusalFor, reportRefusal, takeMail } from '../services/advertising/ads-report-maker.js'
+import { refusalWithoutAmounts, snapshotWithoutMoney, withoutAmounts, wordsWithoutAmounts } from '../services/advertising/one/history.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
+import { FIELDS } from '@nexus/shared/permissions'
 /**
  * Apex C.2 — advertising intelligence routes (profit-native target ACOS).
  *
@@ -8,7 +16,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  * under the same /api prefix.
  */
 
-import type { FastifyPluginAsync } from 'fastify'
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { Prisma } from '@prisma/client'
 import prisma from '../db.js'
 import { answer } from '../services/automation/service-outcome.js'
@@ -33,9 +41,15 @@ import {
 } from '../services/advertising/placement-grid.service.js'
 import { buildManualAdjustments, type ManagedPlacement } from '../services/advertising/ads-placement-manual.js'
 import { getShareOfVoice, SOV_WEEKS } from '../services/advertising/share-of-voice.service.js'
+import { olderMoney } from '../services/advertising/older-money.js'
 import { readAdsCronStatus } from '../services/runtime-status/process-views.service.js'
 
+const personOf = (request: unknown): string | null => (request as { authUser?: { id?: string } }).authUser?.id ?? null
+
 const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
+  noteUnknownFields(fastify) // known-fields.ts
+  pressHooks(fastify) // person-window.ts: one press, one time, one id
+  olderMoney(fastify) // the older reads: closed, or without the money, for who may not see it
   /**
    * RT.0 — invalidate the ads read cache after any successful write from THIS plugin.
    *
@@ -734,6 +748,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
         actor: `user:${(request as { authUser?: { id?: string } }).authUser?.id ?? 'anonymous'}` as never,
         reason: typeof b.reason === 'string' && b.reason.trim() ? b.reason.trim() : undefined,
         manual: true, // 1e — a person's own edit from a screen (isPersonEdit)
+        ...stopWindowOf((b as { stopWindow?: string }).stopWindow),
       })
     } catch (e) { reply.status(500); return { error: (e as Error)?.message } }
   })
@@ -1254,7 +1269,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
         sort: q.sortCol ? { col: q.sortCol, dir: q.sortDir === 'asc' ? 'asc' : 'desc' } : null,
         page: q.page ? Number(q.page) : 1,
         pageSize: q.pageSize ? Number(q.pageSize) : 50,
-      })
+      }, seesRight(request))
       reply.header('Cache-Control', 'private, max-age=60')
       return result
     } catch (err) {
@@ -1267,19 +1282,22 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // RPT.11 — TACoS, the ad-vs-organic split and wasted spend. Read-only.
+  // What the ads cost beside all sales of the shop: two rights, and who has one of them sees that part.
   fastify.get('/advertising/reporting/business-context', async (request, reply) => {
+    const sees = seesRight(request)
+    if (!sees(FIELDS.financialsAdspendView) && !sees(FIELDS.financialsRevenueView)) return reply.code(403).send({ error: 'You need the permission to see money for this: the cost of the ads and the sales of the shop.' })
     const q = request.query as Record<string, string | undefined>
-    const { businessContext } = await import('../services/advertising/ads-business-context.service.js')
+    const { businessContext, contextFor } = await import('../services/advertising/ads-business-context.service.js')
     const to = q.to ?? new Date().toISOString().slice(0, 10)
     const from = q.from ?? (() => { const d = new Date(`${to}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 29); return d.toISOString().slice(0, 10) })()
     reply.header('Cache-Control', 'private, max-age=300')
-    return businessContext({
+    return contextFor(await businessContext({
       from, to,
       minClicks: q.minClicks ? Number(q.minClicks) : undefined,
       // RPX — the Business tab reads one market at a time, because TACoS blended across
       // markets hides exactly the market that moved.
       marketplaces: q.marketplaces ? q.marketplaces.split(',').map((m) => m.trim()).filter(Boolean) : [],
-    })
+    }), sees)
   })
 
   // RPX.1 — the Brand tab. One market, ONE category node: Amazon returns the same brand-week at
@@ -1290,9 +1308,11 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
     const market = (q.marketplace ?? '').trim().toUpperCase()
     reply.header('Cache-Control', 'private, max-age=300')
     return brandStrategy({
+      sees: seesRight(request),
       // 'ALL' and an empty value both mean the ratio view; a bad code is not silently a market.
       marketplace: market && market !== 'ALL' && /^[A-Z]{2,12}$/.test(market) ? market : null,
       node: q.node ?? null,
+      brand: q.brand ?? null,
       weeks: q.weeks ? Number(q.weeks) : undefined,
     })
   })
@@ -1300,6 +1320,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
   // GX.5 — the hourly pulse: today by hour against the same weekday last week, the weekday × hour
   // grid, and which markets are live. UTC throughout, because Amazon's budget day is.
   fastify.get('/advertising/reporting/hourly', async (request, reply) => {
+    if (!seesRight(request)(FIELDS.financialsAdspendView)) return reply.code(403).send({ error: 'You need the permission to see money for this: what the ads cost in each hour.' })
     const q = request.query as Record<string, string | undefined>
     const { hourlyPulse } = await import('../services/advertising/ads-hourly-pulse.service.js')
     const market = (q.marketplace ?? 'IT').trim().toUpperCase()
@@ -1329,7 +1350,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
         from, to,
         decompose: q.decompose === 'target' ? 'target' : 'product',
         marketplaces: q.marketplaces ? q.marketplaces.split(',').map((m) => m.trim()).filter(Boolean) : [],
-      })
+      }, seesRight(request))
     } catch (err) {
       if (err instanceof HierarchyError) { reply.code(err.status); return { error: err.message } }
       throw err
@@ -1368,8 +1389,8 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
         search: q.search ?? null, groupBy: list(q.groupBy), columns: list(q.columns),
         sort: null, page: 1,
         compare: (q.compare === 'none' || q.compare === 'yoy' ? q.compare : 'previous'),
-        metrics: list(q.metrics),
-      })
+        metrics: list(q.metrics), currency: q.currency ?? null,
+      }, seesRight(request))
       reply.header('Cache-Control', 'private, max-age=60')
       return out
     } catch (err) {
@@ -1431,6 +1452,8 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
     const { id } = request.params as { id: string }
     const body = request.body as { name?: string; description?: string; query?: Record<string, unknown> }
     const svc = await import('../services/advertising/ads-saved-reports.service.js')
+    const no = body?.query ? await changeRefusal(seesRight(request), id, body.query) : null
+    if (no) return reply.code(403).send({ error: no })
     try {
       return await svc.updateSavedReport(id, {
         name: body?.name,
@@ -1447,6 +1470,8 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
     const { id } = request.params as { id: string }
     const body = request.body as { version?: number }
     const svc = await import('../services/advertising/ads-saved-reports.service.js')
+    const old = await prisma.savedReportVersion.findFirst({ where: { savedReportId: id, version: Number(body?.version) || 0 }, select: { query: true } }), no = old ? await changeRefusal(seesRight(request), id, old.query) : null
+    if (no) return reply.code(403).send({ error: no })
     try {
       return await svc.restoreVersion(id, Number(body?.version))
     } catch (err) {
@@ -1540,6 +1565,9 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
         query: body.query as never,
         label: body.label ?? null,
         ttlDays: body.ttlDays,
+        sees: seesRight(request),
+        // Who made it: without this nobody can say later whose link it is.
+        createdBy: personOf(request) ?? undefined,
       })
       reply.header('Cache-Control', 'no-store')
       // The token is shown once and is unrecoverable afterwards — it is not stored.
@@ -1561,21 +1589,41 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
+  // The same for a link that was shared.
+  fastify.post('/advertising/reporting/shares/:id/show-money', async (request, reply) => {
+    const { id } = request.params as { id: string }, svc = await import('../services/advertising/ads-report-shares.service.js'), query = await svc.openShareQuery(id)
+    if (!query) return reply.code(404).send({ error: 'This link does not open any more' })
+    const no = await refusalFor(query, seesRight(request))
+    if (no) return reply.code(403).send({ error: no })
+    return { link: await svc.takeShare(id, personOf(request), seesRight(request)) }
+  })
+
   // PUBLIC — see permissions-manifest. Unauthenticated by design.
+  // Each opening counts a whole report, and anybody can ask for one: at most 60 a minute for one link, and 60 for one address. Counted beside the
+  // limit of the whole server, and off with it (NEXUS_DISABLE_RATE_LIMIT).
+  const opened = (keyGenerator: (request: FastifyRequest) => string) => (fastify.hasDecorator('createRateLimit') ? fastify.createRateLimit({ max: 60, timeWindow: '1 minute', keyGenerator }) : null)
+  const eachLink = opened((r) => (r.params as { token: string }).token), eachAddress = opened((r) => r.ip)
   fastify.get('/advertising/reporting/public/share/:token', async (request, reply) => {
     const { token } = request.params as { token: string }
+    for (const count of [eachAddress, eachLink]) {
+      const seen = await count?.(request)
+      if (seen?.isAllowed === false && seen.isExceeded) return reply.code(429).header('Retry-After', String(seen.ttlInSeconds)).send({ error: 'This page was opened too often. Wait a minute, then open it again.' })
+    }
     const svc = await import('../services/advertising/ads-report-shares.service.js')
     try {
       const out = await svc.resolveShareLink(token)
+      // Made for the rights of the maker of the link already. The filter by field names knows nobody here, and would take ACoS and ROAS out of every link.
+      request.__rbacResolved = { isOwner: false, permissions: new Set([FIELDS.financialsView]) }
       // Never cached: revocation must take effect on the very next request, and
       // a shared report must not linger in an intermediary.
       reply.header('Cache-Control', 'no-store, private')
       reply.header('X-Robots-Tag', 'noindex, nofollow')
       return out
     } catch (e) {
-      const err = e as { status?: number; message?: string }
-      // Same response for missing, expired and revoked — see the service.
-      return reply.code(err.status ?? 404).send({ error: err.message ?? 'This link is not valid, or has expired' })
+      // Same response for missing, expired and revoked — see the service. The words of anything else that breaks are for us, not for a stranger.
+      if (e instanceof svc.ShareLinkError) return reply.code(e.status).send({ error: e.message })
+      request.log.error({ err: e }, 'a shared report could not be made')
+      return reply.code(503).send({ error: 'This report cannot be shown now. Try again in a few minutes.' })
     }
   })
 
@@ -1600,7 +1648,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.post('/advertising/reporting/custom-metrics', async (request, reply) => {
     const svc = await import('../services/advertising/ads-custom-metrics.service.js')
-    try { reply.code(201); return await svc.createCustomMetric(request.body as never) }
+    try { reply.code(201); return await svc.createCustomMetric(request.body as never, seesRight(request)) }
     catch (err) {
       if (err instanceof svc.CustomMetricError) { reply.code(err.status); return { error: err.message } }
       throw err
@@ -1610,7 +1658,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.patch('/advertising/reporting/custom-metrics/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
     const svc = await import('../services/advertising/ads-custom-metrics.service.js')
-    try { return await svc.updateCustomMetric(id, request.body as never) }
+    try { return await svc.updateCustomMetric(id, request.body as never, seesRight(request)) }
     catch (err) {
       if (err instanceof svc.CustomMetricError) { reply.code(err.status); return { error: err.message } }
       throw err
@@ -1628,10 +1676,12 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // RPT.9 — per-feed pipeline health: is every feed landing, how late, what failed.
-  fastify.get('/advertising/reporting/pipeline', async (_request, reply) => {
+  fastify.get('/advertising/reporting/pipeline', async (request, reply) => {
     const { pipelineHealth } = await import('../services/advertising/ads-pipeline-health.service.js')
     reply.header('Cache-Control', 'private, max-age=60')
-    return pipelineHealth()
+    const health = await pipelineHealth()
+    // Its sentences name what a day cost.
+    return seesRight(request)(FIELDS.financialsAdspendView) ? health : wordsWithoutAmounts(health)
   })
 
   // ── RPT.7 — importing Amazon console exports ────────────────────────────
@@ -1643,7 +1693,8 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
 
   // Upload → PREVIEW. Parses, stages and reports the arithmetic. Writes nothing
   // that any report can see until the operator commits.
-  fastify.post('/advertising/reporting/imports/preview', async (request, reply) => {
+  // A file of some months has many lines: more than the 1 MB a request may have elsewhere.
+  fastify.post('/advertising/reporting/imports/preview', { bodyLimit: 30 * 1024 * 1024 }, async (request, reply) => {
     const body = request.body as { fileName?: string; content?: string }
     const svc = await import('../services/advertising/ads-console-import.service.js')
     try {
@@ -1672,7 +1723,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
     const { id } = request.params as { id: string }
     const svc = await import('../services/advertising/ads-console-import.service.js')
     try {
-      const out = await svc.errorCsv(id)
+      const out = await svc.errorCsv(id, rightsOf(request).adSpend)
       reply.header('Content-Type', 'text/csv; charset=utf-8')
         .header('Content-Disposition', `attachment; filename="${out.filename}"`)
       return reply.send(out.body)
@@ -1696,9 +1747,11 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.post('/advertising/reporting/schedules', async (request, reply) => {
     const svc = await import('../services/advertising/ads-report-schedules-crud.service.js')
+    const no = await reportRefusal(seesRight(request), (request.body as { savedReportId?: string } | null)?.savedReportId)
+    if (no) return reply.code(403).send({ error: no })
     try {
       reply.code(201)
-      return await svc.createSchedule(request.body as never)
+      return await svc.createSchedule(request.body as never, personOf(request))
     } catch (err) {
       reply.code(400); return { error: (err as Error).message }
     }
@@ -1707,8 +1760,10 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.patch('/advertising/reporting/schedules/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
     const svc = await import('../services/advertising/ads-report-schedules-crud.service.js')
+    const no = svc.onlyOff(request.body as never) ? null : await mailRefusal(seesRight(request), id)
+    if (no) return reply.code(403).send({ error: no })
     try {
-      return await svc.updateSchedule(id, request.body as never)
+      return await svc.updateSchedule(id, request.body as never, personOf(request))
     } catch (err) {
       reply.code(400); return { error: (err as Error).message }
     }
@@ -1725,6 +1780,13 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
+  // "Show money here too": a mail whose maker is not known, or may not see money any more, becomes the mail of the person who presses.
+  fastify.post('/advertising/reporting/schedules/:id/show-money', async (request, reply) => {
+    const { id } = request.params as { id: string }, no = await mailRefusal(seesRight(request), id)
+    if (no) return reply.code(403).send({ error: no })
+    return (await takeMail(id, personOf(request))) ?? reply.code(404).send({ error: 'This mail is not there any more' })
+  })
+
   // Run one schedule immediately — the SAME path the cron takes, so a manual
   // test exercises exactly what will happen at the scheduled hour rather than a
   // convenient approximation. Still honours NEXUS_ENABLE_OUTBOUND_EMAILS, so
@@ -1732,8 +1794,10 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/advertising/reporting/schedules/:id/run', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { runSchedule } = await import('../services/advertising/ads-report-schedules.service.js')
+    const no = await mailRefusal(seesRight(request), id)
+    if (no) return reply.code(403).send({ error: no })
     try {
-      return await runSchedule(id)
+      return await runSchedule(id, new Date(), seesRight(request))
     } catch (err) {
       reply.code(400); return { error: (err as Error).message }
     }
@@ -1758,7 +1822,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
         groupBy: list(q.groupBy),
         columns: list(q.columns),
         sort: q.sortCol ? { col: q.sortCol, dir: q.sortDir === 'asc' ? 'asc' : 'desc' } : null,
-      }, format)
+      }, format, seesRight(request))
       // The manifest also rides on the response so a CSV — which carries no
       // manifest sheet — is still self-describing to whatever fetched it.
       reply
@@ -1846,7 +1910,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.put('/advertising/spend-ceilings', async (request, reply) => {
     const { setSpendCeiling } = await import('../services/advertising/ads-guardrail.service.js')
-    return answer(reply, await setSpendCeiling(request.body as SpendCeilingInput, guardrailActor(request)))
+    return answer(reply, await setSpendCeiling(request.body as SpendCeilingInput, guardrailActor(request), rightsOf(request).adSpend))
   })
 
   fastify.delete('/advertising/spend-ceilings', async (request, reply) => {
@@ -1858,15 +1922,17 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
    * BID.S5 — bid-bounds policies at MARKET/PORTFOLIO/LINE grain (the campaign grain is the
    * Campaign columns, edited via the guardrails PATCH). Same CRUD shape as the spend ceilings.
    */
-  fastify.get('/advertising/bid-policies', async (_request, reply) => {
+  fastify.get('/advertising/bid-policies', async (request, reply) => {
     reply.header('Cache-Control', 'no-store')
     const { listBidPolicies } = await import('../services/advertising/ads-guardrail.service.js')
-    return listBidPolicies()
+    const all = await listBidPolicies()
+    // A lowest and a highest bid are money of the ads, here as in the limits of the Ads settings.
+    return rightsOf(request).adSpend ? all : { policies: all.policies.map(({ minBidCents: _low, maxBidCents: _high, ...p }) => p) }
   })
 
   fastify.put('/advertising/bid-policies', async (request, reply) => {
     const { setBidPolicy } = await import('../services/advertising/ads-guardrail.service.js')
-    return answer(reply, await setBidPolicy(request.body as BidPolicyInput, guardrailActor(request)))
+    return answer(reply, await setBidPolicy(request.body as BidPolicyInput, guardrailActor(request), rightsOf(request).adSpend))
   })
 
   fastify.delete('/advertising/bid-policies', async (request, reply) => {
@@ -1956,7 +2022,8 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
     const evidenceByType = new Map(withEvidence.map((g) => [g.actionType, g._count._all]))
     return {
       windowDays: days,
-      rows: rows.map((r) => ({ ...r, actorLabel: actorLabel(r.userId) })),
+      // The snapshots hold bids, budgets and sentences with amounts: without the right to see ad spend only their words are left.
+      rows: rows.map((r) => ({ ...r, ...(rightsOf(request).adSpend ? {} : { payloadBefore: snapshotWithoutMoney(r.payloadBefore), payloadAfter: snapshotWithoutMoney(r.payloadAfter), evidence: null }), actorLabel: actorLabel(r.userId) })),
       summary: {
         total,
         nullActor,
@@ -2100,15 +2167,17 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
       cur.byReason[r.reason] = (cur.byReason[r.reason] ?? 0) + r.count
       if (r.lastAt > cur.lastAt) { cur.lastAt = r.lastAt; cur.lastReason = r.lastReason }
     }
+    // A refusal is a sentence with the bid and the limit in it, some of them as bare numbers: no list of names finds them.
+    const sees = rightsOf(request).adSpend, said = (reason: string) => (sees ? reason : refusalWithoutAmounts(withoutAmounts(reason)))
     return {
       recordStarts: '2026-08-15',
       windowDays: days,
       byKind: byKind.map((g) => ({ deniedAt: g.deniedAt, count: g._count._all })),
-      recent,
+      recent: recent.map((r) => ({ ...r, reason: said(r.reason) })),
       // 🔴 A refusal is never a failure. Nothing in here may be folded into a failure rate.
       automation: {
         recordStarts: '2026-08-16',
-        byActor: [...byActor.values()].sort((a, b) => b.total - a.total),
+        byActor: [...byActor.values()].sort((a, b) => b.total - a.total).map((a) => ({ ...a, lastReason: said(a.lastReason) })),
         byDay: autoRows.map((r) => ({ dayUtc: r.dayUtc, actorId: r.actorId, reason: r.reason, count: r.count })),
       },
     }

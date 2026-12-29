@@ -20,10 +20,16 @@ import Step8Pricing from './steps/Step8Pricing'
 import Step9Review from './steps/Step9Review'
 import Step9Submit from './steps/Step9Submit'
 import Step1Channels from './steps/Step1Channels'
-import { STEPS, findStep } from './lib/steps'
+import { STEPS, findStep, stepBefore } from './lib/steps'
 import { postWizardEvent } from './lib/telemetry'
+import { leftoversToSave, type BeforeLeave } from './lib/leftovers'
+import { WIZARD_SCROLLS, wizardToTop } from './lib/scroll'
+import { sheetDockStyle, useSheetDock } from '@/design-system/patterns'
+import wizard from './wizard.module.css'
+import { cn } from '@/lib/utils'
 import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { useToast } from '@/components/ui/Toast'
+import { typedNumberAsks } from '@/app/products/_shared/TypedNumberInput'
 import { useTranslations } from '@/lib/i18n/use-translations'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
 
@@ -103,6 +109,9 @@ export interface StepProps {
    *  unmount to clear the registration. Steps without gating can
    *  ignore. */
   setJumpToBlocker: (fn: (() => void) | null) => void
+  /** A step that saves after a wait registers here what is not saved
+   *  yet; the bar takes it along (lib/leftovers.ts). Null on unmount. */
+  setBeforeLeave: (fn: BeforeLeave | null) => void
 }
 
 interface Props {
@@ -142,6 +151,7 @@ export default function ListWizardClient({
       ? initialStepOverride
       : initialWizard.currentStep,
   )
+  const [openedStep] = useState(currentStep)
   const [completedSteps, setCompletedSteps] = useState<Set<number>>(() => {
     // On resume, every step strictly before initialWizard.currentStep
     // counts as completed (the user got there by clicking Continue).
@@ -263,30 +273,43 @@ export default function ListWizardClient({
     [wizardId],
   )
 
+  const beforeLeaveRef = useRef<BeforeLeave | null>(null)
+  const setBeforeLeave = useCallback((fn: BeforeLeave | null) => { beforeLeaveRef.current = fn }, [])
+  // What stands in the step and is not saved yet joins the save that leaves it.
+  const takeLeftovers = useCallback((forward: boolean) => {
+    const left = leftoversToSave(stateRef.current.wizardState, beforeLeaveRef.current?.(forward) ?? null)
+    if (left.state) { stateRef.current = { ...stateRef.current, wizardState: left.state }; setWizardState(left.state) }
+    if (left.channels) { stateRef.current = { ...stateRef.current, channels: left.channels }; setChannels(left.channels) }
+    return left
+  }, [])
+
   const navigateTo = useCallback(
-    (target: number) => {
+    (target: number, forward = false) => {
+      const left = takeLeftovers(forward)
       const clamped = Math.min(Math.max(target, 1), STEPS.length)
       setCurrentStep(clamped)
       // Fire the save without awaiting — UI is already updated.
-      void persist({ currentStep: clamped })
+      void persist({ currentStep: clamped, ...left })
     },
-    [persist],
+    [persist, takeLeftovers],
   )
 
   const handleContinue = useCallback(() => {
     if (currentStep >= STEPS.length) return
+    // A price that reads two ways ("1.200") waits for its answer: the cursor goes into that field.
+    if (typedNumberAsks()) return
     setCompletedSteps((prev) => {
       if (prev.has(currentStep)) return prev
       const next = new Set(prev)
       next.add(currentStep)
       return next
     })
-    navigateTo(currentStep + 1)
+    navigateTo(currentStep + 1, true)
   }, [currentStep, navigateTo])
 
   const handleBack = useCallback(() => {
     if (currentStep <= 1) return
-    navigateTo(currentStep - 1)
+    navigateTo(stepBefore(currentStep))
   }, [currentStep, navigateTo])
 
   const handleStepClick = useCallback(
@@ -300,10 +323,10 @@ export default function ListWizardClient({
   )
 
   const handleClose = useCallback(async () => {
-    if (!await persist()) return
+    if (!await persist(takeLeftovers(false))) return
     const scope = stateRef.current.wizardState.productPresetScope as ProductPresetScope | undefined
     router.push(scope ? productPresetStudioHref(scope) : `/products/${product.id}/edit`)
-  }, [persist, router, product.id])
+  }, [persist, takeLeftovers, router, product.id])
 
   // C.0 / A5 — Discard wizard.
   // Soft-deletes the DRAFT wizard server-side (status='DISCARDED' so
@@ -529,12 +552,14 @@ export default function ListWizardClient({
       patch: Record<string, unknown>,
       options?: { advance?: boolean },
     ) => {
+      const goes = !!options?.advance && !typedNumberAsks()
+      const left = goes ? takeLeftovers(true) : {}
       const merged = {
         ...stateRef.current.wizardState,
         ...patch,
       }
       setWizardState(merged)
-      if (options?.advance) {
+      if (goes) {
         const target = Math.min(currentStep + 1, STEPS.length)
         setCompletedSteps((prev) => {
           if (prev.has(currentStep)) return prev
@@ -543,12 +568,12 @@ export default function ListWizardClient({
           return next
         })
         setCurrentStep(target)
-        await persist({ currentStep: target, state: merged })
+        await persist({ ...left, currentStep: target, state: merged })
       } else {
         await persist({ state: merged })
       }
     },
-    [currentStep, persist],
+    [currentStep, persist, takeLeftovers],
   )
 
   // Step 1's commit path. Persists channels[] AND optionally bumps
@@ -574,6 +599,13 @@ export default function ListWizardClient({
     [currentStep, persist],
   )
 
+  // The next step begins at its top, also when Continue was pressed at the end of a long one.
+  useEffect(() => { wizardToTop('auto') }, [currentStep])
+
+  // The wizard is exactly as high as the room under the top bar and its messages, so the bar with Back and Continue is always in sight.
+  const topRef = useRef<HTMLDivElement>(null)
+  const dock = useSheetDock(topRef, true)
+
   const step = findStep(currentStep) ?? STEPS[0]
   // Single source of truth for "first channel" used by step components
   // not yet widened to multi-channel. Phase D-G replace these reads
@@ -583,7 +615,8 @@ export default function ListWizardClient({
   const firstChannel = channels[0] ?? { platform: '', marketplace: '' }
 
   return (
-    <div className="flex flex-col h-[100dvh] bg-canvas">
+    <div className={cn('bg-canvas', wizard.shell)} style={sheetDockStyle(dock)} {...WIZARD_SCROLLS}>
+      <div ref={topRef} aria-hidden="true" />
       <WizardHeader
         productId={product.id}
         productHref={wizardState.productPresetScope ? productPresetStudioHref(wizardState.productPresetScope as ProductPresetScope) : undefined}
@@ -604,14 +637,17 @@ export default function ListWizardClient({
         )}
         onStepClick={handleStepClick}
       />
-      <div className="flex-1 overflow-y-auto">
-        {/* C.1 / A.5.5 — resume context banner. Renders briefly when
-            the user opened a wizard they had paused (>5min stale +
-            beyond Step 1). Self-dismisses after 8s. */}
-        <ResumeBanner
-          currentStep={initialWizard.currentStep}
-          updatedAt={initialWizard.updatedAt}
-        />
+      <div className={wizard.step} {...WIZARD_SCROLLS}>
+        {/* C.1 / A.5.5 — resume context banner, when the user opened a
+            wizard they had paused (>5min stale + beyond Step 1). It goes
+            with the first step they leave, or with its own ×: when it went
+            by itself after 8 s, all below it jumped under the pointer. */}
+        {currentStep === openedStep && (
+          <ResumeBanner
+            currentStep={initialWizard.currentStep}
+            updatedAt={initialWizard.updatedAt}
+          />
+        )}
         {/* C.0 / A2 — global sticky blocker banner. Hidden on Step 5
             (Attributes) which has its richer in-step ValidationSummary.
             Visible on Steps 4, 6, 7, 8 — the steps where validity is
@@ -628,9 +664,9 @@ export default function ListWizardClient({
         {conflictDetected && (
           <div
             role="alert"
-            className="sticky top-0 z-20 px-6 py-3 bg-rose-50 border-b border-rose-200 flex items-center justify-between gap-3 dark:bg-rose-950 dark:border-rose-800"
+            className={cn('sticky top-0 z-20 px-6 py-3 bg-rose-50 border-b border-rose-200 flex items-center justify-between gap-3 dark:bg-rose-950 dark:border-rose-800', wizard.wrap)}
           >
-            <div className="text-base text-rose-800 dark:text-rose-200">
+            <div className={cn('text-base text-rose-800 dark:text-rose-200', wizard.words)}>
               <span className="font-semibold">
                 {t('listWizard.client.conflictTitle')}
               </span>{' '}
@@ -655,9 +691,10 @@ export default function ListWizardClient({
             updateWizardChannels,
             channel: firstChannel.platform,
             marketplace: firstChannel.marketplace,
-            onJumpToStep: navigateTo,
+            onJumpToStep: (target: number) => navigateTo(target),
             reportValidity,
             setJumpToBlocker,
+            setBeforeLeave,
           }
 
           // ── Phase B step routing ────────────────────────────────

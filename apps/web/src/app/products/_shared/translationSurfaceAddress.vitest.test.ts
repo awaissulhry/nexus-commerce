@@ -6,10 +6,10 @@
  * verbs against the two content routes found **six** files, and measured on 2026-09-13 through the
  * shared validator (`@nexus/shared/content-language` `contentAddress()`, status 400):
  *
- *   `products/_shared/ProductDrawer.tsx`   4 calls on `/api/products/:id/translations/…` — all 400
- *   `products/_lenses/TranslationsLens.tsx`      `/api/products/ai/bulk-generate`        — 400
- *   `products/_modals/AiBulkGenerateModal.tsx`   the same route, apply pass                — 400
- *   `products/drafts/DraftsClient.tsx`      2 calls on the same route                     — 400
+ *   `products/_shared/ProductDrawer.tsx`   4 calls on `/api/products/:id/translations/…` — all 400 (gone 2026-12-27: no page opened it)
+ *   `products/_lenses/TranslationsLens.tsx`      `/api/products/ai/bulk-generate`        — 400 (gone 2026-12-27: no page opened it)
+ *   `products/_modals/AiBulkGenerateModal.tsx`   the same route, apply pass                — 400 (gone 2026-12-27: no page opened it)
+ *   `products/drafts/DraftsClient.tsx`      2 calls on the same route                     — 400 (gone 2026-12-24)
  *
  * The two `dryRun: true` previews the scan also found (the old editor's `MasterDataTab.tsx` and
  * `AutoFillCard.tsx`, never affected) were deleted with that editor; a dry run is still not a write.
@@ -48,8 +48,7 @@ type Call = { file: string; route: 'translations' | 'bulk-generate'; text: strin
  * `/products/ai/bulk-generate`, so a GET was judged against the write rule. A scanner that reads
  * past its own call site is the "wrong instrument, confident reading" shape, in a test.
  */
-function calls(file: string): Call[] {
-  const source = readFileSync(file, 'utf8')
+function callsIn(source: string, file: string): Call[] {
   const out: Call[] = []
   for (const match of source.matchAll(/fetch\(/g)) {
     let depth = 0
@@ -66,15 +65,15 @@ function calls(file: string): Call[] {
   return out
 }
 
-const all = sourceFiles(ROOT).flatMap(calls)
+const all = sourceFiles(ROOT).flatMap((file) => callsIn(readFileSync(file, 'utf8'), file))
 const writes = all.filter((call) => !/dryRun:\s*true/.test(call.text))
 
 describe('catalogue content-write surfaces have an addressed destination', () => {
   it('🔴 POSITIVE CONTROL — the scanner sees both routes', () => {
-    // An empty set makes every assertion below vacuous, which is the failure this guards.
-    expect(all.length).toBeGreaterThanOrEqual(8)
-    expect(all.filter((c) => c.route === 'translations').length).toBeGreaterThanOrEqual(4)
-    expect(all.filter((c) => c.route === 'bulk-generate').length).toBeGreaterThanOrEqual(4)
+    // An empty set makes every assertion below vacuous, which is the failure this guards. The last writes to both routes left with the
+    // old product drawer and the old product lists (2026-12-27), so the scanner shows on a sample that it would see the next one.
+    const sample = "await fetch(`${api}/products/${id}/translations/${language}`, { method: 'PUT', body: '{}' }); await fetch(`${api}/products/ai/bulk-generate`, { method: 'POST' })"
+    expect(callsIn(sample, 'products/x.tsx').map((c) => c.route)).toEqual(['translations', 'bulk-generate'])
   })
 
   it('every /translations write carries a contentAddress', () => {

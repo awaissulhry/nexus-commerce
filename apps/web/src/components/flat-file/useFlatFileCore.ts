@@ -120,8 +120,6 @@ export interface UseFlatFileCoreReturn<TRow extends BaseRow, TFilterDims> {
   setValidationOpen: Dispatch<SetStateAction<boolean>>
   aiPanelOpen: boolean
   setAiPanelOpen: Dispatch<SetStateAction<boolean>>
-  aiModalOpen: boolean
-  setAiModalOpen: Dispatch<SetStateAction<boolean>>
 
   // ── Selection ──────────────────────────────────────────────────────────
   selectedRows: Set<string>
@@ -273,7 +271,6 @@ export function useFlatFileCore<TRow extends BaseRow, TFilterDims>({
   const [findReplaceOpen, setFindReplaceOpen] = useState(false)
   const [validationOpen, setValidationOpen] = useState(false)
   const [aiPanelOpen, setAiPanelOpen] = useState(false)
-  const [aiModalOpen, setAiModalOpen] = useState(false)
 
   // ── Selection ─────────────────────────────────────────────────────────
   const [selectedRows, setSelectedRows] = useState<Set<string>>(new Set())
@@ -311,7 +308,6 @@ export function useFlatFileCore<TRow extends BaseRow, TFilterDims>({
     findReplaceOpen, setFindReplaceOpen,
     validationOpen, setValidationOpen,
     aiPanelOpen, setAiPanelOpen,
-    aiModalOpen, setAiModalOpen,
     selectedRows, setSelectedRows,
     validationIssues, validationErrorCount, validationWarnCount,
   }

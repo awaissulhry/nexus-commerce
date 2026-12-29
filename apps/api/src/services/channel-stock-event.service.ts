@@ -44,7 +44,8 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 
 import type { Prisma } from '@prisma/client'
 import prisma from '../db.js'
-import { applyStockMovement, ProtectedLocationError } from './stock-movement.service.js'
+import { afterStockMovementCommit, applyStockMovement, applyStockMovementInTx, ProtectedLocationError, type StockMovementInput } from './stock-movement.service.js'
+import { lockProductStock } from './stock-lock.js'
 import { logger } from '../utils/logger.js'
 import { loadSyncLedgers } from './stock-pool/sync-ledgers.js'
 import { productByOwnSku } from './listings/reported-sku.js'
@@ -121,6 +122,17 @@ export class ChannelNumberRefusedError extends Error {
     this.name = 'ChannelNumberRefusedError'
   }
 }
+
+/** The stock moved after the channel reported: the difference it was compared with is not true any more. */
+export class StockMovedSinceReportError extends Error {
+  readonly code = 'STOCK_MOVED'
+  constructor() {
+    super('The stock changed after this report, so its difference is not right any more. Nothing was saved. Count the stock, or ignore this report.')
+    this.name = 'StockMovedSinceReportError'
+  }
+}
+
+const OPEN_STATUSES = ['PENDING', 'REVIEW_NEEDED'] as const
 
 function autoApplyThreshold(channel: string): number {
   const envKey = `NEXUS_CS_AUTO_APPLY_${channel.toUpperCase()}`
@@ -370,8 +382,13 @@ export async function recordChannelStockEvent(
 
 /**
  * Operator confirms the channel value is right. Snaps local stock
- * to channel via applyStockMovement(CHANNEL_STOCK_RECONCILIATION).
+ * to channel via CHANNEL_STOCK_RECONCILIATION.
  * No-ops for already-resolved events (idempotent re-clicks).
+ *
+ * Once, in one transaction: the event is claimed while it is still open,
+ * so two presses at the same moment book one movement. The difference was
+ * true when the channel reported; when a movement came after it, nothing
+ * is booked (StockMovedSinceReportError) and the event stays open.
  */
 export async function applyChannelStockEvent(
   eventId: string,
@@ -417,33 +434,42 @@ export async function applyChannelStockEvent(
 
   // No-drift events are weirdly possible (operator clicks Apply on
   // an audit-only row) — skip the movement and just stamp.
-  let movementId: string | null = null
-  if (event.drift !== 0) {
-    const mv = await applyStockMovement({
-      productId: event.productId,
-      variationId: event.variationId ?? undefined,
-      locationId: event.locationId ?? undefined,
-      change: event.drift,
-      reason: 'CHANNEL_STOCK_RECONCILIATION',
-      referenceType: 'ChannelStockEvent',
-      referenceId: event.id,
-      notes: `Operator-applied ${event.channel} drift ${event.drift > 0 ? '+' : ''}${event.drift}`,
-      actor: userId ?? 'channel-stock-event-apply',
-    })
-    movementId = mv.id
+  const { id, variationId, locationId, drift, channel, createdAt } = event
+  const productId = event.productId
+  const input: StockMovementInput = {
+    productId,
+    variationId: variationId ?? undefined,
+    locationId: locationId ?? undefined,
+    change: drift,
+    reason: 'CHANNEL_STOCK_RECONCILIATION',
+    referenceType: 'ChannelStockEvent',
+    referenceId: id,
+    notes: `Operator-applied ${channel} drift ${drift > 0 ? '+' : ''}${drift}`,
+    actor: userId ?? 'channel-stock-event-apply',
   }
-
-  await prisma.channelStockEvent.update({
-    where: { id: event.id },
-    data: {
-      status: 'APPLIED',
-      resultingMovementId: movementId,
-      resolvedAt: new Date(),
-      resolvedByUserId: userId,
-    },
+  const done = await prisma.$transaction(async (tx) => {
+    // The lock every stock writer takes first, then the claim: the second press waits here and finds the event settled.
+    await lockProductStock(tx, [productId])
+    const claimed = await tx.channelStockEvent.updateMany({
+      where: { id, status: { in: [...OPEN_STATUSES] } },
+      data: { status: 'APPLIED', resolvedAt: new Date(), resolvedByUserId: userId },
+    })
+    if (claimed.count !== 1) return null
+    if (drift === 0) return { moved: null }
+    const later = await tx.stockMovement.count({
+      where: { productId, change: { not: 0 }, createdAt: { gt: createdAt }, ...(locationId ? { locationId } : {}), ...(variationId ? { variationId } : {}) },
+    })
+    if (later > 0) throw new StockMovedSinceReportError()
+    const moved = await applyStockMovementInTx(tx, input)
+    await tx.channelStockEvent.update({ where: { id }, data: { resultingMovementId: moved.movement.id } })
+    return { moved }
   })
-
-  return { id: event.id, resultingMovementId: movementId, alreadyResolved: false }
+  if (!done) {
+    const now = await prisma.channelStockEvent.findUnique({ where: { id }, select: { resultingMovementId: true } })
+    return { id, resultingMovementId: now?.resultingMovementId ?? null, alreadyResolved: true }
+  }
+  if (done.moved) await afterStockMovementCommit(input, done.moved)
+  return { id, resultingMovementId: done.moved?.movement.id ?? null, alreadyResolved: false }
 }
 
 /**

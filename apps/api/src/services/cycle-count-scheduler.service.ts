@@ -60,18 +60,8 @@ export interface ScheduleResult {
   durationMs: number
 }
 
-/**
- * Identify products at the given location whose ABC-driven cadence
- * has elapsed since their last completed count (or which have never
- * been counted). Returns at most `limit` items so a single session
- * stays manageable on the warehouse floor; the cron picks the rest
- * up tomorrow.
- */
-export async function findDueForCount(args: {
-  locationId: string
-  cadence?: Record<'A' | 'B' | 'C' | 'D', number>
-  limit?: number
-}): Promise<{
+/** One product that is due for a count. */
+export interface DueForCount {
   productId: string
   variationId: string | null
   sku: string
@@ -81,12 +71,30 @@ export async function findDueForCount(args: {
   quantity: number
   abcClass: 'A' | 'B' | 'C' | 'D' | null
   lastCountedAt: Date | null
-}[]> {
+}
+
+/** `dueForCount` without the number of all that are due. */
+export async function findDueForCount(args: Parameters<typeof dueForCount>[0]): Promise<DueForCount[]> {
+  return (await dueForCount(args)).rows
+}
+
+/**
+ * Identify products at the given location whose ABC-driven cadence
+ * has elapsed since their last completed count (or which have never
+ * been counted): `total` of them, and in `rows` at most `limit`, the
+ * most important first, so a single session stays manageable on the
+ * warehouse floor; the cron picks the rest up tomorrow.
+ */
+export async function dueForCount(args: {
+  locationId: string
+  cadence?: Record<'A' | 'B' | 'C' | 'D', number>
+  limit?: number
+}): Promise<{ rows: DueForCount[]; total: number }> {
   const cadence = args.cadence ?? getCadenceConfig()
   const limit = Math.min(500, Math.max(1, args.limit ?? 100))
 
   const stockLevels = await prisma.stockLevel.findMany({
-    where: { locationId: args.locationId },
+    where: { locationId: args.locationId, product: { deletedAt: null } },
     select: {
       productId: true,
       variationId: true,
@@ -94,7 +102,7 @@ export async function findDueForCount(args: {
       product: { select: { sku: true, name: true, abcClass: true, images: { select: { url: true }, take: 1 } } },
     },
   })
-  if (stockLevels.length === 0) return []
+  if (stockLevels.length === 0) return { rows: [], total: 0 }
 
   // Last completed count per product at this location. Single batched
   // query; we read every CycleCountItem joined to a COMPLETED count
@@ -103,6 +111,8 @@ export async function findDueForCount(args: {
   const lastCounts = await prisma.cycleCountItem.findMany({
     where: {
       productId: { in: productIds },
+      // An ignored line has the time somebody ignored it, but nobody counted it: its product stays due.
+      status: 'RECONCILED',
       reconciledAt: { not: null },
       cycleCount: { locationId: args.locationId, status: 'COMPLETED' },
     },
@@ -116,7 +126,7 @@ export async function findDueForCount(args: {
   }
 
   const now = Date.now()
-  const due: ReturnType<typeof findDueForCount> extends Promise<infer T> ? T : never = []
+  const due: DueForCount[] = []
   for (const sl of stockLevels) {
     const cls = (sl.product.abcClass ?? null) as 'A' | 'B' | 'C' | 'D' | null
     // Uncategorised products (never been ABC-classified) inherit C
@@ -137,7 +147,6 @@ export async function findDueForCount(args: {
         lastCountedAt: last,
       })
     }
-    if (due.length >= limit) break
   }
 
   // Sort: A first (highest priority), then never-counted items, then
@@ -152,7 +161,8 @@ export async function findDueForCount(args: {
     return at - bt
   })
 
-  return due
+  // Cut after the sort: cut before it, best sellers were missing while the long tail filled the list.
+  return { rows: due.slice(0, limit), total: due.length }
 }
 
 /**

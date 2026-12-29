@@ -11,13 +11,13 @@ const db = vi.hoisted(() => ({
   rule: { productId: 'p1', preferredSupplierId: 's1', isManufactured: false } as Record<string, unknown> | null,
   earlierPos: 0,
   claimCount: 1,
+  currency: 'EUR',
   claims: [] as Array<{ where: Record<string, unknown>; data: Record<string, unknown> }>,
   created: [] as Array<Record<string, unknown>>,
 }))
 
 vi.mock('../db.js', () => {
   const tx = {
-    purchaseOrder: { create: vi.fn(async (args: { data: Record<string, unknown> }) => { db.created.push(args.data); return { id: 'po-1', poNumber: args.data.poNumber as string } }) },
     replenishmentRecommendation: {
       updateMany: vi.fn(async (args: { where: Record<string, unknown>; data: Record<string, unknown> }) => { db.claims.push(args); return { count: db.claimCount } }),
     },
@@ -36,6 +36,17 @@ vi.mock('../db.js', () => {
 const published = vi.hoisted(() => [] as Array<{ type: string; poId: string; poNumber: string }>)
 vi.mock('./po-events.service.js', () => ({ publishPoEvent: vi.fn((e: { type: string; poId: string; poNumber: string }) => { published.push(e) }) }))
 
+vi.mock('./buying/make-order.js', async () => {
+  const { publishPoEvent } = await import('./po-events.service.js')
+  return {
+    // The one way to make an order has its own tests (buying/make-order.vitest.test.ts); here: what the rule asks of it.
+    makeOrder: vi.fn(async (input: Record<string, unknown>) => { db.created.push(input); return { order: { id: 'po-1', poNumber: 'PO-261224-TEST' }, made: true } }),
+    announceOrder: (o: { id: string; poNumber: string }) => publishPoEvent({ type: 'po.created', poId: o.id, poNumber: o.poNumber, ts: Date.now() }),
+  }
+})
+vi.mock('./supply/draft-line-costs.service.js', () => ({ draftLineCosts: vi.fn(async () => ({ currencyCode: db.currency, costOf: () => 1000 })) }))
+vi.mock('./buying/approval-limit.js', () => ({ euroCentsOf: vi.fn(async (_db: unknown, cents: number, currency: string) => (currency === 'EUR' ? cents : currency === 'USD' ? cents / 1.25 : null)) }))
+
 import { ACTION_HANDLERS } from './automation-rule.service.js'
 
 const run = (dryRun = false) =>
@@ -50,6 +61,7 @@ beforeEach(() => {
   db.rule = { productId: 'p1', preferredSupplierId: 's1', isManufactured: false }
   db.earlierPos = 0
   db.claimCount = 1
+  db.currency = 'EUR'
   db.claims.length = 0
   db.created.length = 0
   published.length = 0
@@ -60,7 +72,7 @@ describe('create_po_from_recommendation after Auto-approve', () => {
     db.rec = { ...baseRec, status: 'ACTED', actedByUserId: 'automation:rule-approve', resultingPoId: null }
     const r = await run()
     expect(r.ok).toBe(true)
-    expect(db.created[0]).toMatchObject({ status: 'DRAFT', supplierId: 's1', totalCents: 5000 })
+    expect(db.created[0]).toMatchObject({ source: 'RULE', supplierId: 's1', lines: [{ productId: 'p1', quantity: 5, unitCostCents: 1000 }] })
     expect(db.claims[0]).toEqual({
       where: { id: 'rec-1', status: 'ACTED', actedByUserId: { startsWith: 'automation:' }, resultingPoId: null },
       data: { resultingPoId: 'po-1' },
@@ -79,9 +91,7 @@ describe('create_po_from_recommendation after Auto-approve', () => {
     db.rec = { ...baseRec, status: 'ACTIVE', actedByUserId: null, resultingPoId: null }
     const r = await run()
     expect(r.ok).toBe(true)
-    const poNumber = db.created[0].poNumber as string
-    expect(poNumber).toMatch(/^PO-\d{6}-[A-Z0-9]{4}$/)
-    expect(poNumber).not.toMatch(/AUTO-RULE/)
+    const poNumber = 'PO-261224-TEST'
     expect(r.output).toMatchObject({ purchaseOrderId: 'po-1', purchaseOrderNumber: poNumber })
     expect(published).toEqual([expect.objectContaining({ type: 'po.created', poId: 'po-1', poNumber })])
   })
@@ -93,6 +103,21 @@ describe('create_po_from_recommendation after Auto-approve', () => {
     db.claimCount = 1
     await run(true)
     expect(published).toHaveLength(0)
+  })
+
+  it('the price is what the supplier gets, never the landed cost; its worth is in euro', async () => {
+    db.currency = 'USD'
+    db.rec = { ...baseRec, landedCostPerUnitCents: 1900, status: 'ACTIVE', actedByUserId: null, resultingPoId: null }
+    const r = await run()
+    expect(db.created[0]).toMatchObject({ currencyCode: 'USD', lines: [{ unitCostCents: 1000 }] })
+    expect(r).toMatchObject({ ok: true, estimatedValueCentsEur: 4000 })
+  })
+
+  it('no rate for the currency: the worth is not known, so the rule makes no order', async () => {
+    db.currency = 'CNY'
+    db.rec = { ...baseRec, status: 'ACTIVE', actedByUserId: null, resultingPoId: null }
+    expect(await run()).toMatchObject({ ok: false, error: expect.stringContaining('CNY') })
+    expect(db.created).toHaveLength(0)
   })
 
   it('refuses a rec a person acted on', async () => {

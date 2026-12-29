@@ -22,10 +22,22 @@ export function typedCents(text: string): number | null | undefined {
 
 export const NOT_AN_AMOUNT = 'This is not an amount. Write it like 25,90 or 25.90.'
 
+/**
+ * An exchange rate: "1,085" and "1.0850" are the same. It has more digits than money and is never a thousand, so one comma or
+ * point is always the decimal mark. The number; `null` for an empty field; `undefined` when it is no rate above 0.
+ */
+export function typedRate(text: string): number | null | undefined {
+  const t = text.trim().replace(',', '.')
+  if (t === '') return null
+  const value = /^\d+(\.\d*)?$/.test(t) ? Number(t) : Number.NaN
+  return value > 0 && value < 100_000 ? value : undefined
+}
+
 /** "1.200" is 1200 to one person and 1.2 to another: the two numbers it can be, or null when it reads one way. */
 function twoWays(text: string): { whole: string; decimal: string; typeDecimal: string } | null {
   if (!matrixNumberTextAmbiguous(text)) return null
-  const digits = text.replace(/[^\d.,]/g, '')
+  // A discount keeps its minus: "-1.200" can be -1200 or -1,2.
+  const digits = (text.includes('-') ? '-' : '') + text.replace(/[^\d.,]/g, '')
   const value = Number(digits.replace(',', '.'))
   const comma = (n: number) => String(n).replace('.', ',')
   // Two decimals at most: "1,205" typed again would read two ways again.
@@ -40,4 +52,18 @@ export function amountError(text: string, otherwise: string = NOT_AN_AMOUNT): st
   if (typedAmount(text) !== undefined) return undefined
   const two = twoWays(text)
   return two ? `${text.trim()} can be ${two.whole} or ${two.decimal}. Type ${two.whole} or ${two.typeDecimal}.` : otherwise
+}
+
+export const NOT_WHOLE = 'Pieces are whole numbers. Write it like 1200 or 1.200.'
+
+/**
+ * Pieces: "1200", "1.200", "1,200" and "1 200" are the same. Nobody orders a part of a piece, so a group of three digits is always
+ * a thousand and reads one way only (money asks there). `null` for an empty field; `undefined` when it is no whole number ("12,5").
+ */
+export function typedWhole(text: string): number | null | undefined {
+  const t = text.trim()
+  if (t === '') return null
+  const digits = /^\d{1,3}([.,'\u2019\s]\d{3})+$/.test(t) ? t.replace(/\D/g, '') : /^\d+([.,]0{1,2})?$/.test(t) ? t.replace(/[.,]0+$/, '') : null
+  const value = digits === null ? NaN : Number(digits)
+  return value <= 9_999_999 ? value : undefined
 }

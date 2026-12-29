@@ -8,6 +8,7 @@ import { Skeleton } from '@/design-system/primitives/Skeleton'
 import { Checkbox } from '@/design-system/primitives/Checkbox'
 import { Banner } from '@/design-system/components/Banner'
 import { getBackendUrl } from '@/lib/backend-url'
+import { keptLong } from '@/lib/workspaces/kept'
 import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/Toast'
 // [id] is a literal directory name in the filesystem; TypeScript resolves it fine.
@@ -1307,14 +1308,14 @@ export function EbayFlatFileImageDrawer({ open, onClose, marketplace, families: 
   const [addedFamilies, setAddedFamilies] = useState<ImageFamilySummary[]>(() => {
     if (typeof window === 'undefined') return []
     try {
-      const raw = window.localStorage.getItem(ADDED_FAMILIES_KEY)
+      const raw = keptLong.get(ADDED_FAMILIES_KEY)
       const parsed = raw ? (JSON.parse(raw) as unknown) : null
       return Array.isArray(parsed) ? (parsed as ImageFamilySummary[]).filter(f => f && typeof f.productId === 'string' && f.productId) : []
     } catch { return [] }
   })
   useEffect(() => {
     if (typeof window === 'undefined') return
-    try { window.localStorage.setItem(ADDED_FAMILIES_KEY, JSON.stringify(addedFamilies)) } catch { /* quota / private mode — session state still holds */ }
+    keptLong.set(ADDED_FAMILIES_KEY, JSON.stringify(addedFamilies))
   }, [addedFamilies])
 
   // Derived (sheet) families win on id collision; picker adds only genuinely

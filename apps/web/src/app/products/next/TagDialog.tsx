@@ -6,6 +6,8 @@ import { Modal } from '@/design-system/components'
 import { Button, Checkbox, ColorSwatchPicker, IconPicker, Input, SWATCHES, Spinner, TagGlyph } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import type { ProductRow, Tag as ProductTag } from '@/app/products/_types'
+import { inParts, type TagChange, type TagsSaved } from './quickChangeModel'
+import { sendBulk } from './useProductChanges'
 import styles from './styles.module.css'
 
 /**
@@ -32,7 +34,7 @@ export interface TagDialogProps {
   /** Every tag that exists, so the list is not limited to what the current page happens to show. */
   allTags: ProductTag[]
   /** Applied after a successful write, so the caller can refetch and re-toast. */
-  onApplied: (summary: { added: number; removed: number; products: number }) => void
+  onApplied: (done: TagsSaved) => void
   onTagsChanged: () => void
 }
 
@@ -155,31 +157,26 @@ export function TagDialog({ open, onClose, selection, allTags, onApplied, onTags
     setBusy(true)
     setError(null)
     const ids = selection.map((r) => r.id)
+    const done: Pick<TagsSaved, 'add' | 'remove'> = { add: [], remove: [] }
+    let failed: string | null = null
     try {
       // Two calls at most, and only for the direction that actually changed. Tags left alone
       // are never sent, which is what stops a bulk edit from flattening the rows it did not
       // mean to touch.
       for (const [mode, tagIds] of [['add', changes.add], ['remove', changes.remove]] as const) {
         if (tagIds.length === 0) continue
-        const res = await fetch(`${getBackendUrl()}/api/products/bulk-tag`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ productIds: ids, tagIds, mode, includeChildren }),
-        })
-        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? `HTTP ${res.status}`)
+        const answer = await inParts(ids, (productIds) => sendBulk('bulk-tag', { productIds, tagIds, mode, includeChildren }))
+        done[mode] = (answer.changes ?? []) as TagChange[]
+        failed ??= answer.errors?.length ? `${answer.errors.length} not done: ${answer.errors[0].error}` : null
       }
-      onApplied({
-        added: changes.add.length,
-        removed: changes.remove.length,
-        products: ids.length + (includeChildren ? childCount : 0),
-      })
+      onApplied({ ...done, failed })
       onClose()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not apply the tags')
     } finally {
       setBusy(false)
     }
-  }, [dirty, selection, changes, includeChildren, childCount, onApplied, onClose])
+  }, [dirty, selection, changes, includeChildren, onApplied, onClose])
 
   const noun = selection.length === 1 ? 'product' : 'products'
 

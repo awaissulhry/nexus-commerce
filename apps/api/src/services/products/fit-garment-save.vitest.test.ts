@@ -5,7 +5,7 @@
  * the column to a database NULL. A variation's own table: `child-product-field-save.vitest.test.ts`, beside the impact
  * protectors.
  */
-import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { afterAll, aroundEach, beforeAll, expect, it, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({ db: null as Awaited<ReturnType<typeof import('../../test-support/formula-database.js').formulaDatabase>> | null }))
 vi.mock('@nexus/database', async () => {
@@ -33,11 +33,13 @@ const STORED = {
   room: { chest: [6, 16] },
 }
 
+const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
+aroundEach((run) => withWorkspace(business, run))
 beforeAll(async () => {
   const { default: Fastify } = await import('fastify')
   app = Fastify()
   app.addHook('preHandler', (_request, _reply, done) => {
-    withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, done)
+    withWorkspace(business, done)
   })
   await app.register((await import('../../routes/products-bulk-save.routes.js')).default, { prefix: '/api' })
   await app.ready()

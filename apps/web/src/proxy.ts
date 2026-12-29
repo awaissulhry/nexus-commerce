@@ -9,6 +9,13 @@ export function proxy(request: NextRequest) {
   const host = request.headers.get('host') ?? ''
   // Next normalizes loopback aliases to localhost; keep a local rewrite on its original origin.
   if (visibleUrl.hostname === 'localhost' && /^(127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(host)) visibleUrl.host = host
+  // A link that a mail program cut in the middle of a letter (`%E0%A4%A`): Next itself answers 500 before any page. With its signs read
+  // as they stand it opens a page, or one that says that the link does not work.
+  try { decodeURIComponent(request.nextUrl.pathname) } catch {
+    const plain = new URL(visibleUrl)
+    plain.pathname = request.nextUrl.pathname.replace(/%/g, '%25')
+    return NextResponse.redirect(plain, 307)
+  }
   const moved = outboundLegacyRedirect(request, visibleUrl)
   if (moved) return moved
   if (!WORKSPACES_ENABLED) return NextResponse.next()
@@ -18,6 +25,8 @@ export function proxy(request: NextRequest) {
   incoming.delete('x-nexus-page-workspace')
   incoming.set('x-nexus-page-path', withoutWorkspace(path))
   incoming.set('x-nexus-page-method', request.method)
+  // What the browser shows, the business and the query with it: the sign-in comes back to exactly this page.
+  incoming.set('x-nexus-page-address', withoutNextInternals(path + request.nextUrl.search))
   if (/^\/(?:backend|api)(?:\/|$)/.test(path)) return NextResponse.next({ request: { headers: incoming } })
   const id = workspaceFromPath(path)
   if (id) {

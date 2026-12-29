@@ -7,9 +7,15 @@
  *
  * Each caller keeps its own switch (P0.1: an order action is not a listing write, so the listing
  * publish mode does not apply). A refusal or a Shopify error throws one plain sentence.
+ *
+ * `orderCancel`, read in Shopify's own docs (shopify.dev, December 2026): orderId, reason, restock, refundMethod,
+ * notifyCustomer (false unless asked), staffNote (255 signs at most); the answer is a job plus `orderCancelUserErrors`; the
+ * old `refund` switch is on its way out. NOT confirmed there: every choice inside `OrderCancelRefundMethodInput`
+ * (`originalPaymentMethodsRefund` is the one used here), and since which version `refundMethod` may not be left out: it is
+ * declared as "must be there", which fits both. Never run against a real shop yet.
  */
 import prisma from '../../db.js'
-import { listActiveConnections } from '../connection-resolver.service.js'
+import { isOwnConnection, listActiveConnections } from '../connection-resolver.service.js'
 import { idempotencyKeyFor } from '../gateway/gateway.js'
 import { shopifyAdmin, assertShopifyResult as checked } from './admin-client.js'
 
@@ -27,7 +33,8 @@ export async function shopifyOrderAccount(scope: { orderId: string } | { channel
   if (!order) throw new Error('This Shopify order is not in Nexus. Nothing was sent.')
   if (String(order.channel) !== 'SHOPIFY') throw new Error('This order is not a Shopify order. Nothing was sent.')
   if (order.channelConnectionId) return order.channelConnectionId
-  const active = await listActiveConnections('SHOPIFY')
+  // The business's own shops: an order is never of a lent one.
+  const active = (await listActiveConnections('SHOPIFY')).filter(isOwnConnection)
   if (active.length === 1) return active[0].id
   throw new Error(active.length === 0
     ? 'No Shopify account is connected. Nothing was sent.'
@@ -70,24 +77,42 @@ export async function refundShopifyOrder(input: { accountId: string; channelOrde
 const CANCEL_REASONS = ['CUSTOMER', 'DECLINED', 'FRAUD', 'INVENTORY', 'STAFF', 'OTHER'] as const
 export type ShopifyCancelReason = typeof CANCEL_REASONS[number]
 
+/** Shopify said no to a cancel, in its own words: nothing was cancelled. */
+export class ShopifyCancelRefused extends Error {}
+
 /**
- * Cancel the order on Shopify without a refund and without a restock (the operator refunds separately;
- * Nexus already restocked). Returns Shopify's cancellation job id.
+ * Cancel the order on Shopify WITH the refund: everything the buyer paid goes back the way they paid, the goods go back into
+ * Shopify's own stock number (Nexus sends its absolute number afterwards, as always), and Shopify writes to the buyer.
+ * Shopify works on it in a job: no mistake here means it took it (order-cancellation/shopify-cancel.ts reads what came of
+ * it). Never call it twice for one order without `readShopifyCancel` before.
  */
 export async function cancelShopifyOrder(input: { accountId: string; channelOrderId: string; reason: ShopifyCancelReason; staffNote: string }): Promise<{ jobId: string | null }> {
   const { graphql } = await shopifyAdmin(input.accountId)
-  const result = await graphql(`mutation NexusOrderCancel($orderId: ID!, $reason: OrderCancelReason!, $restock: Boolean!, $notifyCustomer: Boolean, $staffNote: String, $refundMethod: OrderCancelRefundMethodInput) { orderCancel(orderId: $orderId, reason: $reason, restock: $restock, notifyCustomer: $notifyCustomer, staffNote: $staffNote, refundMethod: $refundMethod) { job { id done } orderCancelUserErrors { field message code } } }`, {
+  const result = await graphql(`mutation NexusOrderCancel($orderId: ID!, $reason: OrderCancelReason!, $restock: Boolean!, $notifyCustomer: Boolean!, $staffNote: String, $refundMethod: OrderCancelRefundMethodInput!) { orderCancel(orderId: $orderId, reason: $reason, restock: $restock, notifyCustomer: $notifyCustomer, staffNote: $staffNote, refundMethod: $refundMethod) { job { id done } orderCancelUserErrors { field message code } } }`, {
     orderId: shopifyOrderGid(input.channelOrderId),
     reason: CANCEL_REASONS.includes(input.reason) ? input.reason : 'OTHER',
-    restock: false,
+    restock: true,
     notifyCustomer: true,
     staffNote: input.staffNote.slice(0, 255),
-    refundMethod: { originalPaymentMethodsRefund: false },
+    refundMethod: { originalPaymentMethodsRefund: true },
   })
   const errors = result.orderCancel?.orderCancelUserErrors ?? []
   if (!result.orderCancel) throw new Error('Shopify cancel returned no result.')
-  if (errors.length) throw new Error(`Shopify cancel: ${errors.map((e: any) => `${e.field?.join('.') ?? ''} ${e.message}`.trim()).join('; ')}`)
+  if (errors.length) throw new ShopifyCancelRefused(errors.map((e: any) => String(e.message ?? '').trim()).filter(Boolean).join('; ') || 'no reason given')
   return { jobId: result.orderCancel.job?.id ?? null }
+}
+
+const CANCEL_STATE = 'order(id: $id) { id cancelledAt displayFulfillmentStatus }'
+/** The order on Shopify now: cancelled, or left already; and whether Shopify's cancel job is over (`jobId`). Reads only. */
+export async function readShopifyCancel(input: { accountId: string; channelOrderId: string; jobId?: string | null }): Promise<{ cancelled: boolean; shipped: boolean; jobDone: boolean }> {
+  const { graphql } = await shopifyAdmin(input.accountId)
+  const job = input.jobId?.startsWith('gid://') ? input.jobId : null
+  const id = shopifyOrderGid(input.channelOrderId)
+  const answer = job
+    ? await graphql(`query NexusOrderCancelState($id: ID!, $job: ID!) { ${CANCEL_STATE} job(id: $job) { id done } }`, { id, job })
+    : await graphql(`query NexusOrderCancelState($id: ID!) { ${CANCEL_STATE} }`, { id })
+  if (!answer.order) throw new Error('Shopify does not know this order on the connected account.')
+  return { cancelled: !!answer.order.cancelledAt, shipped: ['FULFILLED', 'PARTIALLY_FULFILLED'].includes(String(answer.order.displayFulfillmentStatus)), jobDone: answer.job?.done === true }
 }
 
 const FULFILLMENT_ORDERS = `query NexusFulfillmentOrders($id: ID!) { order(id: $id) { id fulfillmentOrders(first: 20) { nodes { id status supportedActions { action } lineItems(first: 100) { nodes { id remainingQuantity lineItem { id } } } } } fulfillments(first: 50) { id trackingInfo(first: 10) { number } } } }`

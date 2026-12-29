@@ -961,7 +961,7 @@ async function buildWastedKeywordContexts() {
 // Search terms from auto/broad campaigns with 2+ orders — prime candidates
 // for exact-match promotion. Powers the match-type migration automation.
 const CONVERTING_MIN_ORDERS = Number(process.env.NEXUS_CONVERTING_MIN_ORDERS ?? 2)
-async function buildSearchTermConvertingContexts() {
+export async function buildSearchTermConvertingContexts() {
   const settled = settledWhere(WINDOW('SEARCH_TERM_CONVERTING')) // 6c — ends at the ad product's attribution lag
   const terms = await prisma.amazonAdsSearchTerm.groupBy({
     by: ['query', 'campaignId', 'adGroupId', 'marketplace'],
@@ -1326,7 +1326,7 @@ async function buildCampaignNoSalesContexts() {
 // Search terms (not keywords) burning spend with zero orders — feed straight
 // into add_negative_exact to negate the exact query. Distinct from
 // KEYWORD_WASTED_SPEND (keyword entity) and the batch harvest cron.
-async function buildSearchTermWastingContexts() {
+export async function buildSearchTermWastingContexts() {
   try {
     const settled = settledWhere(WINDOW('SEARCH_TERM_WASTING')) // 6c — ends at the ad product's attribution lag
     const terms = await prisma.amazonAdsSearchTerm.groupBy({

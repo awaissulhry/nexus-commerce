@@ -4,7 +4,7 @@
  * CHMAP (`docs/studies/channel-mappings.md` §8.7) — File mappings: the versioned column decisions every
  * channel file is imported and exported with.
  *
- *   ┌ PageHeader · [Push rules | File mappings] ────────────────────────────────────────────────┐
+ *   ┌ band · the four parts of field mapping ────────────────────────────────────────────────┐
  *   ├ Versions (by form)          ┬ the selected version: header · actions · counters · filters  │
  *   │  Amazon IT · COAT template  │ one row per column · Recent uses                             │
  *   │   v3 Draft …                │                                                               │
@@ -13,13 +13,13 @@
  * The selection lives in the URL (`?view=files&set=<id>`), so a version is linkable. Below 1000 px the
  * panes stack and an open version replaces the list, with a way back.
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { RefreshCw, Upload } from 'lucide-react'
 import type { MappingSetSummary } from '@nexus/shared/channel-mapping'
 import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
 import { Button, Pill } from '@/design-system/primitives'
 import { Banner, Card, EmptyState, Field, Listbox, PressableRow } from '@/design-system/components'
-import { PageHeader } from '@/design-system/patterns'
+import { MappingFrame } from './MappingViews'
 import { formatDate, num } from '@/design-system/lib/format'
 import { listMappingSets, listShopifyStores, errorText } from './api'
 import { channelLabel, filterSets, formSourceWord, groupByForm, marketsOf, STATUS_TONE, STATUS_WORD } from './model'
@@ -29,7 +29,7 @@ import { TemplateUploadDrawer } from './TemplateUpload'
 import { ShopifyFileDrawer } from './ShopifyFileUpload'
 import styles from './files.module.css'
 
-export function FileMappingsView({ viewTabs }: { viewTabs: ReactNode }) {
+export function FileMappingsView() {
   const router = useRouter()
   const search = useSearchParams()
   const selectedId = search.get('set')
@@ -70,18 +70,12 @@ export function FileMappingsView({ viewTabs }: { viewTabs: ReactNode }) {
   const groups = useMemo(() => groupByForm(filterSets(sets ?? [], { channel, market })), [sets, channel, market])
 
   return (
-    <div>
-      <PageHeader
-        title="Category & attribute mappings"
-        subtitle="Which Nexus field each column of a channel file fills. Every template has its own versions; an active version never changes."
-        actions={<>
-          <Button variant="ghost" size="sm" onClick={() => setUploading(true)}><Upload size={14} aria-hidden /> Upload Amazon template</Button>
-          <Button variant="ghost" size="sm" onClick={() => setReadingShopify(true)}><Upload size={14} aria-hidden /> Read Shopify file</Button>
-          <Button variant="ghost" size="sm" onClick={reloadList}><RefreshCw size={14} aria-hidden /> Refresh</Button>
-        </>}
-      />
-      {viewTabs}
-
+    <MappingFrame actions={<>
+      <Button size="sm" onClick={() => setUploading(true)}><Upload size={13} aria-hidden /> Amazon file</Button>
+      <Button size="sm" onClick={() => setReadingShopify(true)}><Upload size={13} aria-hidden /> Shopify file</Button>
+      <Button size="sm" aria-label="Read again" title="Read again" onClick={reloadList}><RefreshCw size={13} aria-hidden /></Button>
+    </>}>
+      <p className={styles.lead}>A file mapping says which column of a channel’s file goes into which field of Nexus. Each file has its own versions; a version in use never changes.</p>
       <div className={styles.shell} data-detail={selectedId ? 'open' : 'closed'}>
         <aside className={styles.listPane} aria-label="Mapping versions">
           <div className={styles.listFilters}>
@@ -139,7 +133,7 @@ export function FileMappingsView({ viewTabs }: { viewTabs: ReactNode }) {
       {uploading && <TemplateUploadDrawer onClose={() => setUploading(false)} onUploaded={result => { reloadList(); select(result.setId) }} />}
       {readingShopify && <ShopifyFileDrawer onClose={() => setReadingShopify(false)} onRead={() => reloadList()}
         onOpenVersion={id => { setReadingShopify(false); select(id) }} />}
-    </div>
+    </MappingFrame>
   )
 }
 

@@ -3,7 +3,7 @@
 /**
  * Settings rebuild — Phase A.3
  *
- * Sticky save bar used by every settings page that has a form.
+ * The one save bar of every settings page that has a form.
  *
  * Pattern:
  *   1. <SettingsSaveBarProvider> wraps the shell, owns the bar state
@@ -11,15 +11,8 @@
  *   2. A page calls registerSettingsForm({ onSave, onDiscard, isDirty })
  *      via the useSettingsForm() hook on every render. The provider
  *      reflects that in the bar.
- *   3. The bar at the bottom of the viewport shows Save + Discard
- *      whenever isDirty === true. Ctrl/Cmd+S triggers Save.
- *   4. A beforeunload listener warns on tab close when the form is
- *      dirty — same trick Stripe + Shopify use.
- *
- * Phase A leaves existing pages alone (they keep their own Save
- * buttons). Pages migrate one-by-one in later phases. The bar
- * stays hidden until at least one page registers, so during the
- * migration nothing changes visually for pages that don't opt in.
+ *   3. <SettingsSaveBar> (the design system's EditModeBar) stands on top of the page while something is not saved: how many
+ *      changes, Discard, Save; Ctrl/Cmd+S saves, and leaving the page asks first (both are the bar's own).
  */
 
 import {
@@ -31,9 +24,9 @@ import {
   useRef,
   useState,
 } from 'react'
-import { Check, Loader2, AlertCircle, RotateCcw } from 'lucide-react'
+import { EditModeBar } from '@/design-system/patterns'
 import { registerProfileChanges } from '@/lib/workspaces/unsaved-changes'
-import styles from './settings-shell.module.css'
+import styles from './settings.module.css'
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
 
@@ -46,6 +39,10 @@ interface RegisteredForm {
   onDiscard: () => void
   /** True when at least one field differs from the persisted value. */
   isDirty: boolean
+  /** How many fields differ, when the page counts them. */
+  count?: number
+  /** Why it cannot be saved now ("Fix the marked field first"). */
+  held?: string | null
 }
 
 interface SaveBarContextValue {
@@ -87,6 +84,8 @@ export function SettingsSaveBarProvider({
         form &&
         prev.id === form.id &&
         prev.isDirty === form.isDirty &&
+        prev.count === form.count &&
+        prev.held === form.held &&
         prev.onSave === form.onSave &&
         prev.onDiscard === form.onDiscard
       ) {
@@ -124,103 +123,23 @@ export function SettingsSaveBarProvider({
     setError(null)
   }, [])
 
-  // Ctrl/Cmd+S = Save. Only active when a dirty form is registered.
-  useEffect(() => {
-    if (!registered?.isDirty) return
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
-        e.preventDefault()
-        void runSave()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [registered?.isDirty, runSave])
+  const bar = useMemo<Bar>(() => ({ count: registered?.isDirty ? registered.count ?? 1 : 0, known: registered?.count !== undefined, held: registered?.held ?? null, status, error, save: () => void runSave(), discard: runDiscard }), [registered, status, error, runSave, runDiscard])
 
-  // beforeunload guard while dirty — browsers will show the native
-  // "leave site?" prompt. Standard pattern; works in every major
-  // browser without per-browser quirks.
-  useEffect(() => {
-    if (!registered?.isDirty) return
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault()
-      // Most browsers ignore the returnValue string and show their
-      // own message, but the property has to be set for the prompt
-      // to fire at all.
-      e.returnValue = ''
-    }
-    window.addEventListener('beforeunload', onBeforeUnload)
-    return () => window.removeEventListener('beforeunload', onBeforeUnload)
-  }, [registered?.isDirty])
+  return <SaveBarContext.Provider value={value}><BarContext.Provider value={bar}>{children}</BarContext.Provider></SaveBarContext.Provider>
+}
 
-  // The bar renders only when there's something to show — saving
-  // dirty form, in-flight save, success pill, or error.
-  const showBar =
-    !!registered &&
-    (registered.isDirty || status !== 'idle' || error !== null)
+interface Bar { count: number; /** The page counts its changes; else the bar only says that there are some. */ known: boolean; held: string | null; status: SaveStatus; error: string | null; save: () => void; discard: () => void }
+const BarContext = createContext<Bar | null>(null)
 
+/** The one save bar, on top of the page (settings-shell). It stands only while something is not saved yet. */
+export function SettingsSaveBar() {
+  const bar = useContext(BarContext)
+  if (!bar || bar.count === 0) return null
+  const words = bar.known ? <><b>{bar.count} {bar.count === 1 ? 'change' : 'changes'}</b> not saved yet</> : <><b>Changes</b> not saved yet</>
   return (
-    <SaveBarContext.Provider value={value}>
-      {children}
-      {showBar && (
-        <div
-          role="status"
-          aria-live="polite"
-          className={`fixed bottom-4 z-30 flex justify-center sm:justify-end pointer-events-none ${styles.saveBarDock}`}
-        >
-          <div className={`pointer-events-auto inline-flex items-center gap-3 px-4 py-2.5 rounded-lg bg-slate-900 dark:bg-slate-800 text-white shadow-xl border border-slate-700 ${styles.saveBar}`}>
-            {status === 'saving' && (
-              <span className={`inline-flex items-center gap-2 text-sm ${styles.saveBarText}`}>
-                <Loader2 size={14} className="animate-spin" />
-                Saving…
-              </span>
-            )}
-            {status === 'saved' && (
-              <span className={`inline-flex items-center gap-2 text-sm text-emerald-300 ${styles.saveBarText}`}>
-                <Check size={14} />
-                Saved
-              </span>
-            )}
-            {status === 'error' && error && (
-              <span className={`inline-flex items-center gap-2 text-sm text-rose-300 max-w-xs truncate ${styles.saveBarText}`}>
-                <AlertCircle size={14} className={styles.saveBarIcon} />
-                {error}
-              </span>
-            )}
-            {(status === 'idle' || status === 'error') &&
-              registered?.isDirty && (
-                <span className={`text-sm text-slate-300 ${styles.saveBarText}`}>
-                  You have unsaved changes
-                </span>
-              )}
-            {registered?.isDirty && (
-              <>
-                <button
-                  type="button"
-                  onClick={runDiscard}
-                  disabled={status === 'saving'}
-                  className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded text-sm text-slate-200 hover:bg-slate-700 disabled:opacity-50 ${styles.saveBarDiscard}`}
-                >
-                  <RotateCcw size={12} />
-                  Discard
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void runSave()}
-                  disabled={status === 'saving'}
-                  className="inline-flex items-center gap-1.5 h-7 px-3 rounded text-sm font-medium bg-blue-500 text-white hover:bg-blue-600 disabled:opacity-50"
-                >
-                  Save changes
-                  <kbd className="hidden sm:inline-flex items-center h-4 px-1 rounded bg-blue-700/60 text-[10px] font-mono">
-                    ⌘S
-                  </kbd>
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-      )}
-    </SaveBarContext.Provider>
+    <div className={styles.save}>
+      <EditModeBar count={bar.count} message={bar.error ? <span role="alert">{bar.error}</span> : words} busy={bar.status === 'saving'} onDiscard={bar.discard} onApply={bar.save} applyLabel="Save" applyHeldReason={bar.held} saveShortcut />
+    </div>
   )
 }
 

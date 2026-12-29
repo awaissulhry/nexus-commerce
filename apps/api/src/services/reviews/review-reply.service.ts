@@ -25,6 +25,7 @@ import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { renderBrandVoiceBlock } from '../ai/brand-voice.service.js'
 import { resolveLocaleForMarketplace } from './sentiment-check-email.service.js'
+import { buyerContact } from '../business-identity.service.js'
 import { reviewKindOf } from './review-visibility.js'
 import {
   DEFAULT_VOICE, promptTemplatesFor, readVoiceAndAlerts, replyLocale, voicePromptLines, withSignOff, type PromptTemplate, type VoiceSettings,
@@ -62,49 +63,40 @@ export interface DraftReplyResult {
   usedAi: boolean
 }
 
-// Localized graceful-fallback templates (no AI key / AI failure).
+/** Ready answers when no AI writes one. Polite, and without the name of a business: the sign-off of the business stands below. */
 const FALLBACK: Record<Locale, Record<Tone, (product: string) => string>> = {
   it: {
-    apologetic: (p) =>
-      `Ci dispiace molto per l'inconveniente con ${p}. Il tuo feedback è importante per noi: contatta il nostro servizio clienti e troveremo subito una soluzione.`,
-    appreciative: (p) =>
-      `Grazie di cuore per la tua recensione! Siamo felici che ${p} ti abbia soddisfatto. A presto da Xavia.`,
-    neutral: (p) =>
-      `Grazie per il tuo feedback su ${p}. Restiamo a disposizione per qualsiasi domanda.`,
+    apologetic: (p) => `Ci dispiace molto per il problema con ${p}. La sua opinione è importante per noi: contatti il nostro servizio clienti e cercheremo insieme una soluzione.`,
+    appreciative: (p) => `Grazie di cuore per la sua recensione! Siamo felici che ${p} le piaccia.`,
+    neutral: (p) => `Grazie per la sua opinione su ${p}. Restiamo a disposizione per qualsiasi domanda.`,
   },
   de: {
-    apologetic: (p) =>
-      `Es tut uns sehr leid, dass es mit ${p} ein Problem gab. Bitte kontaktiere unseren Kundenservice – wir finden gemeinsam eine Lösung.`,
-    appreciative: (p) =>
-      `Vielen Dank für deine Bewertung! Es freut uns, dass dich ${p} überzeugt hat.`,
-    neutral: (p) => `Danke für dein Feedback zu ${p}. Bei Fragen sind wir gerne für dich da.`,
+    apologetic: (p) => `Es tut uns sehr leid, dass es mit ${p} ein Problem gab. Bitte wenden Sie sich an unseren Kundenservice: Wir suchen gemeinsam eine Lösung.`,
+    appreciative: (p) => `Vielen Dank für Ihre Bewertung! Es freut uns, dass ${p} Sie überzeugt hat.`,
+    neutral: (p) => `Vielen Dank für Ihre Rückmeldung zu ${p}. Bei Fragen sind wir gerne für Sie da.`,
   },
   fr: {
-    apologetic: (p) =>
-      `Nous sommes désolés pour ce désagrément avec ${p}. Contactez notre service client, nous trouverons une solution rapidement.`,
-    appreciative: (p) =>
-      `Merci beaucoup pour votre avis ! Nous sommes ravis que ${p} vous ait plu.`,
-    neutral: (p) => `Merci pour votre retour sur ${p}. Nous restons à votre disposition.`,
+    apologetic: (p) => `Nous sommes désolés pour le problème avec ${p}. Contactez notre service client : nous chercherons une solution ensemble.`,
+    appreciative: (p) => `Merci beaucoup pour votre avis ! Nous sommes ravis que ${p} vous plaise.`,
+    neutral: (p) => `Merci pour votre avis sur ${p}. Nous restons à votre disposition.`,
   },
   es: {
-    apologetic: (p) =>
-      `Lamentamos mucho el inconveniente con ${p}. Por favor, contacta con nuestro servicio de atención al cliente y lo resolveremos enseguida.`,
-    appreciative: (p) =>
-      `¡Muchas gracias por tu reseña! Nos alegra que ${p} te haya gustado.`,
-    neutral: (p) => `Gracias por tu opinión sobre ${p}. Quedamos a tu disposición.`,
+    apologetic: (p) => `Lamentamos mucho el problema con ${p}. Por favor, póngase en contacto con nuestro servicio de atención al cliente y buscaremos juntos una solución.`,
+    appreciative: (p) => `¡Muchas gracias por su reseña! Nos alegra que ${p} le haya gustado.`,
+    neutral: (p) => `Gracias por su opinión sobre ${p}. Quedamos a su disposición.`,
   },
   en: {
-    apologetic: (p) =>
-      `We're sorry for the trouble with ${p}. Your feedback matters to us — please reach out to our customer service and we'll make it right.`,
-    appreciative: (p) =>
-      `Thank you so much for your review! We're delighted ${p} met your expectations.`,
-    neutral: (p) => `Thanks for your feedback on ${p}. We're here if you need anything.`,
+    apologetic: (p) => `We are sorry for the trouble with ${p}. Your opinion matters to us: please write to our customer service and we will look for a solution together.`,
+    appreciative: (p) => `Thank you so much for your review! We are glad that you like ${p}.`,
+    neutral: (p) => `Thank you for your feedback on ${p}. We are here if you need anything.`,
   },
 }
+const OUR_PRODUCT: Record<Locale, string> = { it: 'il nostro prodotto', de: 'unserem Produkt', fr: 'notre produit', es: 'nuestro producto', en: 'our product' }
 
-function fallbackReply(locale: Locale, tone: Tone, product: string | null): string {
-  const p = product ?? (locale === 'it' ? 'il nostro prodotto' : 'our product')
-  return FALLBACK[locale][tone](p)
+export function fallbackReply(locale: Locale, tone: Tone, product: string | null): string {
+  // "dass unser Produkt Sie überzeugt hat": the one place where the German word stands in another case.
+  const p = product ?? (locale === 'de' && tone === 'appreciative' ? 'unser Produkt' : OUR_PRODUCT[locale])
+  return FALLBACK[locale][tone](p).replace(' su il ', ' sul ')
 }
 
 function fallbackDraft(locale: Locale, tone: Tone, product: string | null, voice: { signOff: string | null; limit: number | null } = { signOff: null, limit: null }): DraftReplyResult {
@@ -180,7 +172,7 @@ export async function draftReviewReply(input: DraftReplyInput): Promise<DraftRep
   let brandVoice = ''
   try {
     brandVoice = await renderBrandVoiceBlock(prisma, {
-      brand: review.product?.brand ?? 'Xavia',
+      brand: review.product?.brand ?? (await buyerContact())?.name,
       marketplace: review.marketplace ?? undefined,
       language: locale,
     })

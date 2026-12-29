@@ -1,11 +1,34 @@
 import { shopifyJson } from '@nexus/shared/shopify-linked-products'
 import { informationDraftFieldError } from '@nexus/shared/shopify-information-editing'
+import { amountError, typedAmount } from '@/lib/typed-money'
 import { nativeFieldValueError, shopifyInventoryPolicyLabel, shopifyStatusLabel, shopifyUnitPriceLabel, shopifyWeightSymbol, type InformationField, type NativeEdit } from '@nexus/shared/shopify-information'
 
 /** The sheet's draft check; native content capability comes from its actual write route. */
 export function informationDraftCellError(field: InformationField, value: string | null, baseline: string | null, hasContentAddress: boolean): string | null {
   if (field.id === 'title' && hasContentAddress && (value === null || value.length <= 60000 && !value.trim() && !/[\r\n]/.test(value))) return null
   return field.definition ? informationDraftFieldError(field.definition, value) : nativeFieldValueError(field.id as NativeEdit['field'], value, baseline)
+}
+
+/**
+ * A price as a person types or pastes it in a Shopify cell. The store keeps the text itself, so "1.200" was a price of 1.20 and "12,50"
+ * was refused: it is read as in every money field, and one that reads two ways is asked. Any other field stays as it is.
+ */
+export function readShopifyMoney(field: InformationField, value: string | null): { value: string | null } | { problem: string } {
+  if (field.type !== 'money' || value === null || value.trim() === '') return { value }
+  if (field.definition) {
+    let own: Record<string, unknown>
+    try { own = shopifyJson.parse(value) } catch { return { value } }
+    if (typeof own?.amount !== 'string') return { value }
+    const read = readAmount(own.amount)
+    return 'problem' in read ? read : { value: read.value === own.amount ? value : shopifyJson.stringify({ ...own, amount: read.value }) }
+  }
+  return readAmount(value)
+}
+const readAmount = (text: string): { value: string } | { problem: string } => {
+  if (/^\d+(\.\d{1,2})?$/.test(text)) return { value: text }
+  const amount = typedAmount(text), asked = amountError(text, '')
+  // What is no amount at all goes on as it is: the field's own check says what is wrong with it.
+  return asked ? { problem: asked } : { value: typeof amount === 'number' ? String(amount) : text }
 }
 
 /**

@@ -13,7 +13,8 @@
  */
 import prisma from '../../db.js'
 import { categoryForListing, resolveCategoriesForProducts } from './mapping/category-mapping.service.js'
-import { markReadinessPending } from './readiness-index.service.js'
+import { markReadinessPending, requestPendingRebuild } from './readiness-index.service.js'
+import { logger } from '../../utils/logger.js'
 
 const PAGE = 2000
 
@@ -68,4 +69,37 @@ export async function markCategoryChangePending(input: { channel: string; market
     ? await markReadinessPending(impact.rootIds, { channel: input.channel.toUpperCase(), market: input.marketplace })
     : 0
   return { ...impact, markedRows }
+}
+
+/**
+ * The check runs again by itself (2026-12-24): a category was chosen, or a mapping rule changed, for a whole destination.
+ * Every family checked there is marked pending ("Checking…" on an open page) and rebuilt — by the queue worker at once, by
+ * the readiness-pending drain within a minute or two otherwise. Never fails the change that asked for it: that one is saved
+ * already, and the nightly reconcile is the backstop.
+ */
+export async function recheckDestination(channel: string, marketplace: string): Promise<number> {
+  return recheck({ channel, marketplace }, async () => {
+    const rows = await prisma.$queryRaw<Array<{ root: string }>>`
+      SELECT DISTINCT COALESCE(p."parentId", p.id) AS root FROM "ReadinessIndex" r JOIN "Product" p ON p.id = r."productId"
+      WHERE p."deletedAt" IS NULL AND r.channel = ${channel.toUpperCase()} AND r.market = ${marketplace}`
+    const rootIds = rows.map(row => row.root).sort()
+    if (rootIds.length) await markReadinessPending(rootIds, { channel: channel.toUpperCase(), market: marketplace })
+    return rootIds
+  })
+}
+
+/** The same for one family, on every destination: its categories changed (each channel's category follows from them). */
+export async function recheckFamily(rootId: string): Promise<number> {
+  return recheck({ rootId }, async () => { await markReadinessPending([rootId]); return [rootId] })
+}
+
+async function recheck(what: Record<string, unknown>, mark: () => Promise<string[]>): Promise<number> {
+  try {
+    const rootIds = await mark()
+    await requestPendingRebuild(rootIds)
+    return rootIds.length
+  } catch (error) {
+    logger.warn('[readiness] the check after a rule or category change was not asked for; the nightly reconcile will catch up', { ...what, error: error instanceof Error ? error.message : String(error) })
+    return 0
+  }
 }

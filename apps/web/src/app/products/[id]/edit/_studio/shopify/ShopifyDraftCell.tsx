@@ -1,5 +1,6 @@
 'use client'
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { NativeEdit } from '@nexus/shared/shopify-information'
@@ -16,7 +17,7 @@ import { LinkedFieldEditor } from './LinkedFieldEditor'
 import { EntryEditor } from './EntryEditor'
 import { ShopifyNativeEditor } from './ShopifyNativeEditor'
 import { InformationTagsEditor } from './InformationTagsEditor'
-import { informationValueLabel, informationDraftCellError } from './informationEditing'
+import { informationValueLabel, informationDraftCellError, readShopifyMoney } from './informationEditing'
 import { linkedEndpoint, linkedRequest } from './api'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
 import { isShopifyHistoryValue, noteShopifyEdit, noteShopifyReplay, replayShopifyHistory } from './draftHistory'
@@ -193,8 +194,11 @@ export type ShopifyPanelSave = { kind: 'close' } | { kind: 'refuse'; message: st
  */
 export function shopifyPanelSave(p: { field: InformationField; schema: ShopifyStoreSchema; value: string | null; baseline: string | null; locked: boolean
   translated: boolean; contentWrite: boolean; current: string | null | undefined; hasSession: boolean }): ShopifyPanelSave {
-  const { field, schema, value, baseline } = p
-  if (p.locked || value === baseline) return { kind: 'close' }
+  const { field, schema, baseline } = p
+  if (p.locked || p.value === baseline) return { kind: 'close' }
+  const money = readShopifyMoney(field, p.value)
+  if ('problem' in money) return { kind: 'refuse', message: `Not saved: ${money.problem}` }
+  const { value } = money
   const current = schema.definitions.find(d => d.ownerType === field.owner && d.namespace === field.definition?.namespace && d.key === field.definition?.key)
   const problem = field.definition && JSON.stringify(current) !== JSON.stringify(field.definition) ? 'Shopify changed this field’s rules. Your value stays here; reload the sheet to use the new rules.'
     : p.translated && value === null ? null : informationDraftCellError(field, value, baseline, p.contentWrite)
@@ -283,7 +287,7 @@ export function useShopifyDraftCell(schema: ShopifyStoreSchema | null | undefine
       {warning && <Banner tone="warning" title="Can save as a Nexus draft">Fix this before publishing: {warning}</Banner>}
       <ShopifyDivergenceBanner type={field.type} kept={selected.baseline} divergence={divergence} follows={shopifyKeepsOwnValue(selected.row.values[selected.column.key])} names={selected.column.optionLabels} />
       {template ? <Banner tone={switchOn === 'done' ? 'success' : 'info'} title={switchOn === 'done' ? `${field.label} is switched on in Shopify` : `${field.label} is not switched on in this Shopify store`}
-          action={switchOn === 'done' ? undefined : <Button size="sm" variant="primary" disabled={!canPublish || switchOn === 'busy'} onClick={() => void switchOnField()}>{switchOn === 'busy' ? 'Switching on…' : 'Switch on in Shopify'}</Button>}>
+          action={switchOn === 'done' ? undefined : <Button size="sm" variant="primary" disabled={!canPublish || switchOn === 'busy'} onClick={() => void switchOnField()}><SteadyWords now={switchOn === 'busy' ? 'Switching on…' : 'Switch on in Shopify'} all={['Switching on…', 'Switch on in Shopify']} /></Button>}>
           {switchOn === 'done' ? 'The sheet reloads this field. Open the cell again to choose its values.'
             : `Shopify offers it for this product’s category. Switch it on to add it to the store; you choose values after that.${canPublish ? '' : ' Your Nexus role needs publish permission to switch it on.'}`}
         </Banner>

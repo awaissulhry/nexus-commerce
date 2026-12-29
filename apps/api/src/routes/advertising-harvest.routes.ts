@@ -9,6 +9,8 @@
  *                                                       campaignIds, adGroupIds — comma-separated, at most 500 each, a
  *                                                       singular merged in as a list of one; OR inside, AND across; the
  *                                                       rows and the totals follow it
+ *   POST /api/advertising/harvest/numbers               a few terms: sales of each week, what each of their ad groups did,
+ *                                                       first seen and first sold (reads only)
  *   GET  /api/advertising/harvest/destinations          the product's portfolio → campaign → ad group tree (held, suggested)
  *   POST /api/advertising/harvest/preview               the change set step by step (writes nothing), with its planHash
  *   POST /api/advertising/harvest/apply                 ONE apply-harvest request (an approval, never a direct write);
@@ -30,6 +32,8 @@
  * for a person without financials.adspend.view, under the response filter's switch. Answers are never cached. The
  * workspace is the request's. No Prisma here (scripts/check-route-prisma-ratchet.mjs).
  */
+import { stopWindowOf } from '../services/advertising/stop-window.js'
+import { pressHooks } from '../services/advertising/person-window.js'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { financialPayloadCopy } from '../lib/auth/field-filter.js'
@@ -38,8 +42,8 @@ import type { AdsActor } from '../services/advertising/ads-mutation.service.js'
 import { ID_LIST } from '../services/advertising/ads-scope-lists.js'
 import { requestPrincipal, ToolAccessError, type UserPrincipal } from '../services/agents/call-tool.js'
 import {
-  HARVEST_MONEY, ITEM_INPUT, MAX_ITEMS, NEW_CAMPAIGN_INPUT, NEW_PORTFOLIO_INPUT,
-  assignSources, decideHarvestRequests, detachSources, harvestCandidates, harvestDestinations, harvestHistory,
+  HARVEST_MONEY, ITEM_INPUT, MAX_ITEMS, NEW_CAMPAIGN_INPUT, NEW_PORTFOLIO_INPUT, SHOWN_INPUT,
+  assignSources, decideHarvestRequests, detachSources, harvestCandidates, harvestDestinations, harvestHistory, MAX_NUMBER_TERMS, termNumbers,
   harvestRuleHistory, harvestSources, listHarvestRules, marketsOf, pauseSources, previewChangeSet, previewHarvestRule, requestHarvestTool,
   resumeSources, setHarvestRuleArchived, setHarvestRulesMode, skipCandidates, unknownHarvests, unskipCandidates,
 } from '../services/advertising/harvest/index.js'
@@ -55,22 +59,24 @@ const CANDIDATES_QUERY = z.object({
   productIds: ID_LIST.optional(), portfolioIds: ID_LIST.optional(), campaignIds: ID_LIST.optional(), adGroupIds: ID_LIST.optional(),
   state: z.string().trim().max(400).optional(), owner: z.enum(['BRAIN', 'RULE', 'PERSON', 'NONE', 'brain', 'rule', 'person', 'none']).optional(),
   kind: z.enum(['keyword', 'asin']).optional(), q: z.string().trim().max(200).optional(),
-  page: z.coerce.number().int().min(1).max(10_000).optional(), pageSize: z.coerce.number().int().min(1).max(500).optional(),
+  page: z.coerce.number().int().min(1).max(10_000).optional(), pageSize: z.coerce.number().int().min(1).max(2500).optional(),
   sort: z.string().trim().max(20).optional(),
 })
+const NUMBERS_BODY = z.object({ items: z.array(z.object({ id: z.string().trim().min(5).max(300), term: z.string().trim().min(1).max(300), adGroupIds: z.array(ID).max(50) })).min(1).max(MAX_NUMBER_TERMS) })
 const DESTINATIONS_QUERY = z.object({ market: MARKET.optional(), productId: ID.optional(), candidateId: z.string().trim().min(5).max(300).optional(), match: z.enum(['EXACT', 'PHRASE']).optional() })
 const PREVIEW_BODY = z.object({
   items: z.array(ITEM_INPUT).min(1).max(MAX_ITEMS),
   newCampaigns: z.array(NEW_CAMPAIGN_INPUT).max(20).optional(),
   newPortfolios: z.array(NEW_PORTFOLIO_INPUT).max(10).optional(),
 })
-const APPLY_BODY = PREVIEW_BODY.extend({ planHash: z.string().trim().min(8).max(64), why: z.string().trim().max(300).optional(), approve: z.boolean().optional(), code: z.string().trim().max(16).optional() })
+/** `shown`: what stood on the page for this search; when the plan of now is another one, nothing is sent (harvest/shown.ts). */
+const APPLY_BODY = PREVIEW_BODY.extend({ items: z.array(ITEM_INPUT.extend({ shown: SHOWN_INPUT.optional() })).min(1).max(MAX_ITEMS), planHash: z.string().trim().min(8).max(64), why: z.string().trim().max(300).optional(), approve: z.boolean().optional(), code: z.string().trim().max(16).optional() })
 const SKIP_BODY = z.object({ ids: z.array(z.string().trim().min(5).max(300)).min(1).max(5000), days: z.union([z.literal(7), z.literal(30), z.null()]) })
 const UNSKIP_BODY = z.object({ ids: z.array(z.string().trim().min(5).max(300)).min(1).max(5000) })
 /** R6 (release review) — every decision is its own request's: many are decided in one call, one by one (a page of 2,000). */
 const MAX_DECISIONS = 2000
-const DECIDE_BODY = z.object({ decisions: z.array(z.object({ approvalId: ID, decide: z.enum(['approve', 'reject']), code: z.string().trim().max(16).optional() })).min(1).max(MAX_DECISIONS), reason: z.string().trim().max(500).optional() })
-const HISTORY_QUERY = z.object({ market: MARKET, productId: ID.optional(), days: z.coerce.number().int().min(1).max(365).optional(), actor: z.string().trim().max(10).optional(), verdict: z.enum(['better', 'worse', 'too-early', 'none']).optional() })
+const DECIDE_BODY = z.object({ decisions: z.array(z.object({ approvalId: ID, decide: z.enum(['approve', 'reject']), code: z.string().trim().max(16).optional(), shown: z.object({ stamp: z.string().max(60) }).optional() })).min(1).max(MAX_DECISIONS), reason: z.string().trim().max(500).optional(), stopWindow: z.string().max(16).optional() })
+const HISTORY_QUERY = z.object({ market: MARKET, productId: ID.optional(), days: z.coerce.number().int().min(1).max(365).optional(), actor: z.string().trim().max(10).optional(), verdict: z.enum(['better', 'worse', 'too-early', 'none']).optional(), /** Only these harvests, however old. */ ids: ID_LIST.optional() })
 const UNDO_BODY = z.object({ harvestIds: z.array(ID).min(1).max(200), why: z.string().trim().max(300).optional(), approve: z.boolean().optional(), code: z.string().trim().max(16).optional() })
 const RULES_QUERY = z.object({ market: z.string().trim().min(2).max(20).optional() })
 const RULE_HISTORY_QUERY = z.object({ market: z.string().trim().min(2).max(20).optional(), days: z.coerce.number().int().min(1).max(90).default(7), limit: z.coerce.number().int().min(1).max(500).default(200) })
@@ -135,6 +141,7 @@ async function actorOf(request: FastifyRequest, reply: FastifyReply): Promise<Ad
 }
 
 const advertisingHarvestRoutes: FastifyPluginAsync = async (fastify) => {
+  pressHooks(fastify) // person-window.ts: one press, one time, one id
   /** One handler: no-store, the body or query parsed, the answer (or its refusal) without hidden money. */
   const handle = <S extends z.ZodTypeAny>(schema: S, from: 'query' | 'body', run: (input: z.output<S>, request: FastifyRequest, reply: FastifyReply) => Promise<unknown>) =>
     async (request: FastifyRequest, reply: FastifyReply) => {
@@ -152,6 +159,7 @@ const advertisingHarvestRoutes: FastifyPluginAsync = async (fastify) => {
     state: q.state ? q.state.split(',').map((s) => s.trim()).filter(Boolean) : null,
   })
   fastify.get('/advertising/harvest/candidates', handle(CANDIDATES_QUERY, 'query', (q) => harvestCandidates(candidatesQuery(q))))
+  fastify.post('/advertising/harvest/numbers', handle(NUMBERS_BODY, 'body', (b) => termNumbers(b.items)))
   fastify.get('/advertising/harvest/destinations', handle(DESTINATIONS_QUERY, 'query', async (q) => {
     if (!q.candidateId && (!q.market || !q.productId)) return { error: 'market and productId (or candidateId): name the product', status: 400 }
     return harvestDestinations({ market: q.market ?? '', productId: q.productId ?? null, candidateId: q.candidateId ?? null, match: q.match ?? null })
@@ -171,7 +179,7 @@ const advertisingHarvestRoutes: FastifyPluginAsync = async (fastify) => {
     if (!person) return reply
     const { approve, code, ...args } = parsed.data
     const out = await requestHarvestTool({ op: 'harvest', ...args }, person, { approve, code })
-    if ('error' in out) return reply.code(out.status).send({ error: out.error })
+    if ('error' in out) return reply.code(out.status).send(withoutHiddenMoney(request, { error: out.error, ...(out.changed ? { changed: out.changed } : {}) }))
     return reply.code(202).send(withoutHiddenMoney(request, out.data))
   })
   fastify.post('/advertising/harvest/skip', handle(SKIP_BODY, 'body', async (body, request, reply) => {
@@ -185,12 +193,12 @@ const advertisingHarvestRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/advertising/harvest/waiting/decide', handle(DECIDE_BODY, 'body', async (body, request, reply) => {
     const person = await personOf(request, reply)
     if (!person) return null
-    return decideHarvestRequests(body.decisions, person, body.reason)
+    return decideHarvestRequests(body.decisions, person, body.reason, stopWindowOf(body.stopWindow))
   }))
   fastify.get('/advertising/harvest/history', handle(HISTORY_QUERY, 'query', async (q) => {
     const markets = await marketsOf(q.market)
     if ('error' in markets) return { error: markets.error, status: 400 }
-    return harvestHistory({ market: markets, productId: q.productId ?? null, days: q.days, actor: q.actor ?? null, verdict: q.verdict ?? null })
+    return harvestHistory({ market: markets, productId: q.productId ?? null, days: q.days, actor: q.actor ?? null, verdict: q.verdict ?? null, ids: q.ids ?? null })
   }))
   fastify.post('/advertising/harvest/undo', async (request, reply) => {
     reply.header('Cache-Control', 'no-store')

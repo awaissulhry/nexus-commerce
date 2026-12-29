@@ -23,6 +23,7 @@ import {
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/command-key'
 import { cn } from '@/lib/utils'
+import { TypedNumberInput, typedNumberAsks } from '@/app/products/_shared/TypedNumberInput'
 import type { StepProps } from '../ListWizardClient'
 import { Button } from '@/components/ui/Button'
 import { Skeleton } from '@/components/ui/Skeleton'
@@ -31,12 +32,21 @@ import { useTranslations } from '@/lib/i18n/use-translations'
 import MatrixVariantBuilder from './_MatrixVariantBuilder'
 import { Listbox } from '@/design-system/components/Listbox'
 import { changedVariationSelection, effectiveVariationTheme } from './variation-selection'
+import type { BeforeLeave } from '../lib/leftovers'
+import wizard from '../wizard.module.css'
+import { wizardToTop } from '../lib/scroll'
 
 // Mirrors backend types from variations.service.ts.
 interface ThemeOption {
   id: string
   label: string
   requiredAttributes: string[]
+}
+
+const WHY_NO_THEMES: Record<string, string> = {
+  no_product_type: 'pick its product type first',
+  unsupported_channel: 'this channel has no list of themes',
+  no_themes_in_schema: 'its category has no list of themes',
 }
 
 interface VariationChild {
@@ -109,6 +119,7 @@ export default function Step5Variations({
   product,
   reportValidity,
   setJumpToBlocker,
+  setBeforeLeave,
   saveChoices,
 }: StepProps & { saveChoices: SaveVariationChoices }) {
   const { t } = useTranslations()
@@ -296,6 +307,18 @@ export default function Step5Variations({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [commonTheme, themeByChannel, customAttrsByChannel, includedSkus, loading, payload])
 
+  // The wizard's bar takes along what is not saved yet (lib/leftovers.ts).
+  const leftovers = useRef<BeforeLeave>(() => null)
+  leftovers.current = () => {
+    if (!choicesSaving || loading || !payload || error) return null
+    const { variations, channelStates } = choicesToSave({ commonTheme, themeByChannel, customAttrsByChannel, includedSkus: Array.from(includedSkus), channelKeys: Object.keys(payload.themesByChannel) }, originalSelection.current, initialSelection.current)
+    return { state: { variations }, channelStates }
+  }
+  useEffect(() => {
+    setBeforeLeave((forward) => leftovers.current(forward))
+    return () => setBeforeLeave(null)
+  }, [setBeforeLeave])
+
   // Effective theme per channel: per-channel override → commonTheme.
   const effectiveTheme = useCallback(
     (channelKey: string): string | null => {
@@ -421,7 +444,7 @@ export default function Step5Variations({
       }
       // Fall back: scroll the page to top — the theme picker lives
       // there.
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      wizardToTop()
     })
     return () => setJumpToBlocker(null)
   }, [setJumpToBlocker])
@@ -574,7 +597,7 @@ export default function Step5Variations({
                 {effectivePayload.channelsMissingThemes.map((m) => (
                   <li key={m.channelKey}>
                     <span className="font-mono">{m.channelKey}</span> —{' '}
-                    <span className="text-amber-700 dark:text-amber-300">{m.reason}</span>
+                    <span className="text-amber-700 dark:text-amber-300">{WHY_NO_THEMES[m.reason] ?? m.reason}</span>
                   </li>
                 ))}
               </ul>
@@ -583,11 +606,11 @@ export default function Step5Variations({
 
           {/* Common theme picker */}
           <div className="border border-default dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 px-4 py-3 mb-4">
-            <div className="flex items-baseline justify-between gap-2 mb-2">
+            <div className={wizard.row}>
               <label className="text-base font-medium text-slate-700 dark:text-slate-300">
                 Common theme (applies to every selected channel)
               </label>
-              <div className="flex items-center gap-2">
+              <div className={wizard.tools}>
                 {liveThemes.length > 0 && (
                   <span className="text-xs bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 px-1.5 py-0.5 rounded font-medium">
                     Live from Amazon SP-API
@@ -782,7 +805,7 @@ export default function Step5Variations({
               common) plus a "Same as" / custom path. */}
           {channelKeys.length > 0 && (
             <div className="mb-4 border border-default dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900">
-              <div className="px-4 py-2 border-b border-subtle dark:border-slate-800 flex items-center justify-between text-base">
+              <div className={cn('px-4 py-2 border-b border-subtle dark:border-slate-800 flex items-center justify-between text-base', wizard.wrap, wizard.apart)}>
                 <span className="font-medium text-slate-700 dark:text-slate-300">
                   Per-marketplace themes
                 </span>
@@ -808,8 +831,8 @@ export default function Step5Variations({
                         key={channelKey}
                         className="flex flex-col gap-1.5"
                       >
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-mono text-slate-600 dark:text-slate-400 w-24 flex-shrink-0">
+                        <div className={cn('flex items-center gap-2', wizard.perPlace)}>
+                          <span className={cn('text-sm font-mono text-slate-600 dark:text-slate-400', wizard.place)}>
                             {channelKey}
                           </span>
                           <select
@@ -867,7 +890,7 @@ export default function Step5Variations({
                                 })
                               }
                             }}
-                            className="flex-1 h-7 px-2 text-base border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 bg-white dark:bg-slate-900"
+                            className={cn('flex-1 h-7 px-2 text-base border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 bg-white dark:bg-slate-900', wizard.pick)}
                           >
                             <option value="">
                               {inherits && commonTheme
@@ -908,7 +931,7 @@ export default function Step5Variations({
                         </div>
                         {/* Custom theme inline editor */}
                         {(isCustom || customDraft[channelKey] !== undefined) && (
-                          <div className="ml-[6.5rem] flex items-center gap-2">
+                          <div className={cn('flex items-center gap-2', wizard.ownTheme)}>
                             <span className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 flex-shrink-0">
                               Attrs:
                             </span>
@@ -970,7 +993,7 @@ export default function Step5Variations({
                                 })
                               }}
                               placeholder="size, color, material"
-                              className="flex-1 h-7 px-2 text-base font-mono border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                              className={cn('flex-1 h-7 px-2 text-base font-mono border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500', wizard.pick)}
                             />
                           </div>
                         )}
@@ -1123,6 +1146,8 @@ function VariantsTable({
   const commitEdit = useCallback(
     async (child: MultiChannelVariationChild) => {
       if (!editDraft) return
+      const asks = typedNumberAsks()
+      if (asks) { setSaveError(asks); return }
       setSaving(true)
       setSaveError(null)
       try {
@@ -1197,7 +1222,7 @@ function VariantsTable({
 
   return (
     <div className="border border-default dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 overflow-x-auto">
-      <table className="w-full text-sm">
+      <table className={cn('w-full text-sm', wizard.sizes)}>
         <thead>
           <tr className="border-b border-default dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
             <th className="w-8 px-2 py-2 text-center">
@@ -1248,7 +1273,7 @@ function VariantsTable({
                       type="text"
                       value={editDraft!.sku}
                       onChange={(e) => setEditDraft((d) => d ? { ...d, sku: e.target.value } : d)}
-                      className="w-full h-7 px-2 text-sm border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 bg-white dark:bg-slate-900 font-mono"
+                      className={cn('w-full h-7 px-2 text-sm border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 bg-white dark:bg-slate-900 font-mono', wizard.typed)}
                     />
                   ) : (
                     <div>
@@ -1271,7 +1296,7 @@ function VariantsTable({
                           )
                         }
                         placeholder={`${attr} (empty = remove)`}
-                        className="w-full h-7 px-2 text-sm border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 bg-white dark:bg-slate-900"
+                        className={cn('w-full h-7 px-2 text-sm border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 bg-white dark:bg-slate-900', wizard.typed)}
                       />
                     ) : (
                       <span className="text-slate-700 dark:text-slate-300">
@@ -1282,14 +1307,8 @@ function VariantsTable({
                 ))}
                 <td className="px-2 py-1.5 text-right">
                   {isEditing ? (
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={editDraft!.price}
-                      onChange={(e) => setEditDraft((d) => d ? { ...d, price: e.target.value } : d)}
-                      className="w-20 h-7 px-2 text-sm text-right border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 bg-white dark:bg-slate-900"
-                    />
+                    <TypedNumberInput money width={96} style={{ textAlign: 'right' }} aria-label="Price" value={editDraft!.price}
+                      onChange={(price) => setEditDraft((d) => d ? { ...d, price } : d)} />
                   ) : (
                     <span className="tabular-nums text-slate-700 dark:text-slate-300">€{child.price.toFixed(2)}</span>
                   )}
@@ -1308,11 +1327,11 @@ function VariantsTable({
                   )}
                 </td>
                 <td className="px-2 py-1.5">
-                  <div className="flex items-center justify-end gap-1.5">
+                  <div className={cn('flex items-center justify-end gap-1.5', isEditing && wizard.rowEdit)}>
                     {isEditing ? (
                       <>
-                        <div className="flex flex-col gap-1 items-end mr-1">
-                          <label className="flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap cursor-pointer">
+                        <div className={cn('flex flex-col gap-1 items-end', wizard.rowEditWords)}>
+                          <label className={cn('flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400 cursor-pointer', wizard.words)}>
                             <input
                               type="checkbox"
                               checked={inheritByChildId[child.id] ?? false}
@@ -1322,7 +1341,7 @@ function VariantsTable({
                             Inherit parent name/desc
                           </label>
                           {saveError && (
-                            <span className="text-xs text-rose-600 dark:text-rose-400 max-w-[160px] text-right">{saveError}</span>
+                            <span className={cn('text-xs text-rose-600 dark:text-rose-400 text-right', wizard.words)}>{saveError}</span>
                           )}
                         </div>
                         <button
@@ -1397,6 +1416,8 @@ function AddVariantRow({
 
   const handleAdd = useCallback(async () => {
     if (!sku.trim()) return
+    const asks = typedNumberAsks()
+    if (asks) { setError(asks); return }
     setBusy(true)
     setError(null)
     try {
@@ -1461,15 +1482,7 @@ function AddVariantRow({
             className="h-7 px-2 text-sm border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 bg-white dark:bg-slate-900 w-24"
           />
         ))}
-        <input
-          type="number"
-          min="0"
-          step="0.01"
-          value={price}
-          onChange={(e) => setPrice(e.target.value)}
-          placeholder="Price"
-          className="h-7 px-2 text-sm border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 bg-white dark:bg-slate-900 w-20"
-        />
+        <TypedNumberInput money width={96} aria-label="Price" value={price} onChange={setPrice} placeholder="Price" />
         <input
           type="number"
           min="0"
@@ -1563,8 +1576,8 @@ function pickDefaultCommonTheme(
   return exact ?? themes[0] ?? null
 }
 
-async function persistThemes(
-  saveChoices: SaveVariationChoices,
+/** The choices as they are saved: the state of the step, and the theme of each channel. */
+function choicesToSave(
   args: {
     commonTheme: string | null
     themeByChannel: Record<string, string>
@@ -1574,7 +1587,7 @@ async function persistThemes(
   },
   original: Record<string, unknown>,
   initial: Record<string, unknown>,
-): Promise<void> {
+): { variations: Record<string, unknown>; channelStates: Record<string, Record<string, unknown>> } {
   // Base slice: commonTheme + themeByChannel + customAttributes +
   // includedSkus.
   const basePatch = {
@@ -1607,7 +1620,12 @@ async function persistThemes(
       channelStates[channelKey] = { variations: slice }
     }
   }
-  if (!await saveChoices(basePatch.state.variations, channelStates)) throw new Error('Could not save variation choices. Reload the draft before continuing.')
+  return { variations: basePatch.state.variations, channelStates }
+}
+
+async function persistThemes(saveChoices: SaveVariationChoices, ...choices: Parameters<typeof choicesToSave>): Promise<void> {
+  const { variations, channelStates } = choicesToSave(...choices)
+  if (!await saveChoices(variations, channelStates)) throw new Error('Could not save variation choices. Reload the draft before continuing.')
 }
 
 // ── VV — single-product setup ───────────────────────────────────────
@@ -2075,6 +2093,8 @@ function PromotePanel({ onPromoted }: { onPromoted: () => void }) {
 
   const handlePromote = async () => {
     if (!valid) return
+    const asks = typedNumberAsks()
+    if (asks) { setError(asks); return }
     setSubmitting(true)
     setError(null)
     try {
@@ -2265,15 +2285,7 @@ function PromoteVariantRow({
         />
       </div>
       <div className="grid grid-cols-2 gap-2 mb-2">
-        <input
-          type="number"
-          min="0"
-          step="0.01"
-          value={row.price}
-          onChange={(e) => onChange({ price: e.target.value })}
-          placeholder="Price (opt)"
-          className="h-7 px-2 text-base border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 bg-white dark:bg-slate-900"
-        />
+        <TypedNumberInput money aria-label="Price" value={row.price} onChange={(price) => onChange({ price })} placeholder="Price (opt)" />
         <input
           type="number"
           min="0"

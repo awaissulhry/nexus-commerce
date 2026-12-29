@@ -35,7 +35,7 @@ vi.mock('./business-price-write.service.js', () => ({ writeBusinessPrices: vi.fn
 vi.mock('./matrix.service.js', () => ({ getMatrixRead: vi.fn() }))
 vi.mock('../listing-values-events.js', () => ({ announceListingValues: vi.fn() }))
 
-import { applyCell, BUSINESS_VALUE_REASON, businessSettingFromValue, holdsChange, movedSincePreview, paramsForChange, restoreFieldOf, restoreWrites, revertMatrixOperation, writeMatrixCells } from './matrix-write.service.js'
+import { applyCell, BUSINESS_VALUE_REASON, businessSettingFromValue, holdsChange, movedSincePreview, NO_NUMBER_TO_PIN, paramsForChange, restoreFieldOf, restoreWrites, revertMatrixOperation, writeMatrixCells } from './matrix-write.service.js'
 import { writeBusinessPrices } from './business-price-write.service.js'
 import type { BusinessCell } from '@nexus/shared/matrix-contract'
 import { writeChannelPrices, type PriceWriteTarget } from './channel-price-write.service.js'
@@ -188,6 +188,15 @@ describe('an Etsy coordinate\'s Mode, Qty and Buffer cells go through the follow
     const outcome = await applyCell(read(), { rowId: 'row', coordinateKey: 'ETSY:GLOBAL', cell, value, expectedVersion: 3 } as never, ctx)
     expect(outcome).toMatchObject({ outcome: 'applied', version: 4 })
     called()
+  })
+
+  it('Pinned on stock nobody counted is refused with what to do, never answered as saved while the cell stays Follow', async () => {
+    vi.mocked(setFollowMasterQuantity).mockReset().mockResolvedValue({ ...done, updated: 0, unchanged: 1, notCounted: 1 })
+    const pin = await applyCell(read(), { rowId: 'row', coordinateKey: 'ETSY:GLOBAL', cell: 'syncMode', value: 'PINNED', expectedVersion: 3 } as never, ctx)
+    expect(pin).toMatchObject({ outcome: 'refused', reason: NO_NUMBER_TO_PIN, version: 4 })
+    // Back to Follow needs no number: the listing follows, and waits for the count.
+    const pinned = JSON.parse(JSON.stringify(read())); pinned.rows[0].cells['ETSY:GLOBAL'].sync.mode = 'PINNED'
+    expect(await applyCell(pinned as never, { rowId: 'row', coordinateKey: 'ETSY:GLOBAL', cell: 'syncMode', value: 'FOLLOW', expectedVersion: 3 } as never, ctx)).toMatchObject({ outcome: 'applied' })
   })
 })
 

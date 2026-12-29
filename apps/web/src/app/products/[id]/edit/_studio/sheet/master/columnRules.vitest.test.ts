@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { classifyProvenance } from '@/design-system/grid/renderers/provenance'
-import { cellIsEditable, cellOf, editRefusalReason, markSourceLabel, requiredOnRow, sharedMember, sourceLabel, validationApplies, widthFor } from './columnRules'
+import { cellIsEditable, cellOf, editRefusalReason, markSourceLabel, requiredOnRow, sharedCellMember, sharedMember, sourceLabel, typedSharedCell, validationApplies, widthFor } from './columnRules'
 import type { SheetColumn, StudioCellValue, StudioRow } from './types'
 
 /**
@@ -274,5 +274,31 @@ describe('P1 — the family row and per-variant columns (report 2 I-11)', () => 
     expect(cellIsEditable(pv({ key: 'color', label: 'Colour', axis: true }), parent)).toBe(false)
     expect(editRefusalReason(pv({ key: 'color', label: 'Colour', axis: true }), parent)).toBe('Colour is a variation axis — each variation has its own value, so the parent has none. Open a variation row to edit it.')
     expect(editRefusalReason(pv({ key: 'ean', label: 'EAN', storage: 'column' }), parent)).toBe('EAN is set per variation — open a variation row to edit it, not the parent.')
+  })
+})
+
+/* Real cells of one variation, read before and after a save (2026-12-24): the typed cell already carries the facts that
+   decide its mark, so the mark does not change when the answer comes. */
+describe('typedSharedCell — the mark while a value saves is the mark after it', () => {
+  const read = (over: object) => ({ value: 'x', inheritedFrom: null, inherited: false, mapped: null, layer: 'master', pinned: false, follows: null, editable: true, writeTarget: 'master', ...over }) as never
+  const CASES = [
+    ['a column that never followed anything', 'brand', read({ source: 'masterColumn', writeField: 'brand' }), read({ source: 'masterColumn', writeField: 'brand' })],
+    ['a column that inherited', 'dimLength', read({ source: 'masterColumn', inheritedFrom: 'root', inherited: true, writeField: 'dimLength' }), read({ source: 'masterColumn', writeField: 'dimLength' })],
+    ['a text that inherited', 'closure', read({ source: 'masterColumn', inheritedFrom: 'root', inherited: true, provenance: { member: 'inherited', from: 'Italian · source' }, writeField: 'attr_closure' }), read({ source: 'masterColumn', inheritedFrom: 'child', provenance: { member: 'own', from: 'Italian · source' }, writeField: 'attr_closure' })],
+    ['an attribute that inherited', 'model_name', read({ source: 'master', inheritedFrom: 'root', inherited: true, writeField: 'attr_model_name' }), read({ source: 'variant', inheritedFrom: 'child', layer: 'variant', pinned: true, writeField: 'attr_model_name' })],
+  ] as const
+  it.each(CASES)('%s', (_name, key, before, after) => {
+    const child = (cell: never) => ({ id: 'child', sku: 'RV-1-M', parentId: 'root', parentSku: 'RV-1', isParent: false, values: { [key]: cell } }) as never
+    const member = (cell: never) => sharedCellMember(child(cell), { key })
+    const typed = typedSharedCell(before, 'typed', { writeField: key }, false)
+    expect(typed.value).toBe('typed')
+    expect(member(typed as never)).toBe(member(after))
+    expect([typed.layer, typed.pinned, typed.source]).toEqual([(after as { layer: string }).layer, (after as { pinned: boolean }).pinned, (after as { source: string }).source])
+  })
+  it('an empty attribute cell of a variation becomes its own override; the family row never pins', () => {
+    const empty = read({ value: null, source: null, layer: 'default', writeField: 'attr_fit' })
+    expect(typedSharedCell(empty, 'Slim', { writeField: 'attr_fit' }, false)).toMatchObject({ pinned: true, layer: 'variant' })
+    expect(typedSharedCell(empty, 'Slim', { writeField: 'attr_fit' }, true)).toMatchObject({ pinned: false, layer: 'master' })
+    expect(typedSharedCell(undefined, 12, { writeField: 'costPrice' }, false)).toMatchObject({ pinned: false, layer: 'master', value: 12 })
   })
 })

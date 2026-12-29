@@ -15,6 +15,7 @@
 import { useEffect } from 'react'
 import { ToolbarButton } from '@/design-system/primitives'
 import { AlertTriangle, ExternalLink, X } from 'lucide-react'
+import Link from '@/lib/workspaces/Link'
 import type { Level } from './ModeNotches'
 
 export interface EngineActor {
@@ -111,7 +112,7 @@ export function EngineDetail({ engine, onClose }: { engine: EngineActor; onClose
           </section>
           <p className="h10-au-enginenote">
             An engine's posture is set by its own flags, not by this page — the levers live on the{' '}
-            <a href="/marketing/ads/rules-automation/control-room">Control Room <ExternalLink size={11} aria-hidden /></a>.
+            <Link href="/marketing/ads/rules-automation/control-room">Control Room <ExternalLink size={11} aria-hidden /></Link>.
           </p>
         </div>
       </div>

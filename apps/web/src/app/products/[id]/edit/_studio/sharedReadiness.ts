@@ -1,25 +1,17 @@
-import { readinessMeta } from '@/design-system/grid/renderers/readiness'
-import { worstScopeState, type ScopeBarItem } from '@/design-system/patterns/ScopeBar'
+import type { ScopeBarItem, ScopeBarReadiness } from '@/design-system/patterns/ScopeBar'
+
+export const SHARED_SUMMARY = 'Each channel has its own dot'
 
 /**
- * R-53 — the Shared product carries only its own few required fields (R-10), so its own percentage
- * says nothing about whether anything can publish. It shows no number: "See each channel", with the
- * dot in the WORST channel's tone and that channel named on hover. A save error on Shared still wins.
+ * R-53 — the Shared product carries only its own few required fields (R-10), so its own percentage says nothing about
+ * whether anything can publish, and one red channel made it red (2026-12-24: the Owner saw every dot red). Its dot is
+ * hollow: each channel has its own. Only its OWN facts change that: a blocked shared fact, a failed save or a check that
+ * could not run speak for themselves.
  */
-export function sharedReadiness(own: ScopeBarItem['readiness'], channels: readonly ScopeBarItem[], saveFailed: boolean): ScopeBarItem['readiness'] {
-  if (own === 'loading') return 'loading'
-  if (saveFailed && own) return own
-  const scoredChannels = channels.flatMap(item => item.readiness && item.readiness !== 'loading' ? [{ label: item.label, state: item.readiness.state }] : [])
-  const worst = worstScopeState(scoredChannels.map(c => c.state))
-  const worstLabel = worst ? scoredChannels.find(c => c.state === worst)?.label : undefined
-  return {
-    pct: null,
-    state: worst ?? 'notComputed',
-    summary: 'See each channel',
-    note: [
-      worst && worstLabel ? `Worst channel: ${worstLabel} — ${readinessMeta(worst, 'scope').label}.` : 'No channel has a readiness result for this market yet.',
-      own ? `Shared's own fields: ${readinessMeta(own.state, 'scope').label}.` : null,
-      'Each channel decides whether it can publish.',
-    ].filter(Boolean).join(' '),
-  }
+export function sharedReadiness(own: ScopeBarItem['readiness'], saveFailed: boolean): ScopeBarItem['readiness'] {
+  if (own === 'loading' || !own) return own
+  if (saveFailed || own.state === 'blocked' || own.detail?.action) return own
+  const readiness: ScopeBarReadiness = { pct: null, state: 'absent', summary: SHARED_SUMMARY,
+    detail: { headline: `${SHARED_SUMMARY}.`, notes: ['Each channel decides whether it can publish.', ...(own.state === 'warn' && own.detail ? [own.detail.headline, ...(own.detail.items ?? []).map(item => item.text)] : [])] } }
+  return readiness
 }

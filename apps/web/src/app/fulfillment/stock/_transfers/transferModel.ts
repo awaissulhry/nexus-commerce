@@ -378,7 +378,8 @@ export function milestones(t: ApiTransfer, now: number = Date.now()): MilestoneW
     { id: 'draft', label: 'Draft', state: 'done', date: at(t.createdAt), note: personWords(t.createdBy) },
     {
       id: 'ready', label: 'Ready',
-      state: t.readyAt ? 'done' : isInstant(t) ? 'skipped' : t.status === 'DRAFT' ? 'current' : 'todo',
+      // What was shipped was ready, also when nobody noted the hour.
+      state: t.readyAt ? 'done' : isInstant(t) ? 'skipped' : shippedDone ? 'done' : t.status === 'DRAFT' ? 'current' : 'todo',
       date: at(t.readyAt), note: t.readyAt ? `${units(row.asked)} reserved at ${from}` : isInstant(t) ? 'instant move' : null,
     },
     {
@@ -424,10 +425,10 @@ export function historyOf(t: ApiTransfer): HistoryLine[] {
 
 // ── Refusals (S06s, S14) ─────────────────────────────────────────────────────────────────────────────────────────
 
-export type Verb = 'create' | 'edit' | 'ready' | 'ship' | 'receive' | 'close' | 'cancel' | 'cutover'
+export type Verb = 'create' | 'edit' | 'ready' | 'ship' | 'receive' | 'undo-receipt' | 'close' | 'cancel' | 'cutover'
 
 export const VERB_WORDS: Record<Verb, string> = {
-  create: 'Save', edit: 'Save', ready: 'Mark ready', ship: 'Ship', receive: 'Receive', close: 'Close short', cancel: 'Cancel', cutover: 'Move here',
+  create: 'Save', edit: 'Save', ready: 'Mark ready', ship: 'Ship', receive: 'Receive', 'undo-receipt': 'Undo', close: 'Close short', cancel: 'Cancel', cutover: 'Move here',
 }
 
 export type Fix =
@@ -569,6 +570,36 @@ export function receivedWords(after: ApiTransfer, got: number): { tone: 'success
     line: `${left} stay in transit. ${after.number} stays Partly received; close it short when they will not come.`,
   }
 }
+
+// ── Undo of the last receipt ──────────────────────────────────────────────────────────────────────────────────────
+
+/** GET …/:id/last-receipt: what ONE press booked last, and what Undo would do with it. */
+export interface LastReceipt {
+  transferId: string
+  number: string
+  version: number
+  /** The code of the warehouse that received it. */
+  at: string
+  can: boolean
+  /** Why there is nothing to undo at all; a line says its own reason. */
+  why: string | null
+  receivedAt: string | null
+  receivedBy: string | null
+  lines: Array<{ movementId: string; units: number; onHand: number; onHandAfter: number; inTransitAfter: number; why: string | null; product: { sku: string; title: string | null; variant: string | null; thumbnailUrl: string | null } }>
+}
+
+/** A receipt can be looked at while the transfer still says that pieces arrived. A move made at once was never on its way. */
+export const hasReceipt = (t: Pick<ApiTransfer, 'status' | 'readyAt' | 'lines'>): boolean =>
+  (t.status === 'PARTLY_RECEIVED' || t.status === 'RECEIVED') && !isInstant(t) && t.lines.some((l) => l.quantityReceived > 0)
+
+export const receiptUnits = (r: Pick<LastReceipt, 'lines'>): number => r.lines.reduce((sum, l) => sum + l.units, 0)
+export const undoReceiptBody = (r: Pick<LastReceipt, 'version' | 'lines'>) => stepBody(r, { movementIds: r.lines.map((l) => l.movementId) })
+/** Why the button waits: nothing is typed here, so only a reason of the server. */
+export function undoReceiptHeld(r: Pick<LastReceipt, 'can' | 'why' | 'lines'>): string | null {
+  if (r.can) return null
+  return r.why ?? r.lines.find((l) => l.why)?.why ?? 'This receipt cannot go back.'
+}
+export const undoneWords = (r: LastReceipt): string => `${units(receiptUnits(r))} of ${r.number} left ${r.at} again: in transit until they are received.`
 
 // ── Close short (S06c) ───────────────────────────────────────────────────────────────────────────────────────────
 

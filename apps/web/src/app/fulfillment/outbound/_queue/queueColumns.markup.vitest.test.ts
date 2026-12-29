@@ -17,6 +17,7 @@ const { shipQueueColumns } = await import('./queueColumns')
 type Verbs = import('./queueColumns').RowVerbs
 type Row = import('./queueModel').QueueOrder
 type BulkRate = import('./queueModel').BulkRate
+type PriceRead = import('./queueModel').PriceRead
 
 const row = (over: Partial<Row> = {}): Row => ({
   id: 'o1', channel: 'AMAZON', marketplace: 'IT', channelOrderId: '402-1', status: 'PENDING', customerName: 'Ada', customerEmail: 'ada@example.com',
@@ -45,6 +46,15 @@ function cell(colId: string, data: Row, v = verbs()): string {
 const text = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
 
 describe('ship queue cells', () => {
+  it('🔴 an order that a person must look at first says why in its row, under the ship-by time, where nothing else stands', () => {
+    const why = 'The buyer wants size 43, not 42'
+    const out = cell('shipBy', row({ askFirst: why }))
+    expect(text(out)).toBe(`No ship-by date ${why}`)
+    expect(out).toContain(`aria-label="Look first: ${why}"`)
+    expect(text(cell('shipBy', row()))).toBe('No ship-by date')
+    // Its cancel is open already: the Stock line says so, and one line is enough.
+    expect(text(cell('shipBy', row({ askFirst: why, wait: { kind: 'CANCEL', reason: 'x' } })))).toBe('No ship-by date')
+  })
   it('no colDef carries page state: AG Grid deep-copies cellRendererParams, which would freeze the ref', () => {
     for (const col of shipQueueColumns(verbs())) expect(col.cellRendererParams, col.colId).toBeUndefined()
   })
@@ -115,10 +125,37 @@ describe('ship queue cells', () => {
     expect(text(cell('shipBy', row({ urgency: 'UNKNOWN', shipByDate: null })))).toBe('No ship-by date')
   })
 
-  it('Carrier · rate: no shipment → one dimmed "—", the reason in its title (visual pass)', () => {
-    const out = cell('rate', row())
-    expect(text(out)).toBe('—')
-    expect(out).toContain('title="Create shipment first. Coming later: a rate before the shipment exists needs a queue-level rate read."')
+  it('Carrier · rate without a shipment: "Price" asks for this order only; held while a product has no weight', () => {
+    const asked: string[] = []
+    const v = verbs({ askPrice: (id) => asked.push(id) })
+    const out = cell('rate', row(), v)
+    expect(text(out)).toBe('Price')
+    expect(out).toContain('aria-label="Price of a label for 402-1"')
+    expect(asked, 'drawing asks nothing').toEqual([])
+    const held = cell('rate', row({ noWeightSku: 'GALE-M' }))
+    expect(held).toContain('aria-disabled="true"')
+    expect(held).toContain('aria-description="GALE-M has no weight in Nexus.')
+  })
+
+  it('Carrier · rate without a shipment: the answer, with what it counts; a refusal in its own words', () => {
+    const price = { priceEur: 4.9, currencyCode: 'EUR', carrier: 'poste', serviceName: 'Poste Standard', source: 'SENDCLOUD', weightGrams: 1400, warehouseCode: 'IT-N', rule: null }
+    const at = (read: PriceRead) => cell('rate', row(), verbs({ prices: new Map([['o1', read]]) }))
+    expect(text(at({ state: 'reading' }))).toBe('Reading…')
+    expect(text(at({ state: 'read', price }))).toBe('€4.90 Poste Standard')
+    expect(at({ state: 'read', price })).toContain('Poste Standard · Sendcloud · IT-N. The cheapest one. For 1.4 kg: the weight of the products. The box is not counted')
+    expect(at({ state: 'read', price: { ...price, rule: 'GLS for Italy' } })).toContain('By the rule “GLS for Italy”')
+    const none = at({ state: 'none', why: 'No carrier gave a price.' })
+    expect(none).toContain('aria-label="No rate: No carrier gave a price."')
+    expect(text(none)).toBe('No rate Ask again')
+  })
+
+  it('🔴 Stock of an order that is held without a parcel: the kind, and the reason under it; a cancel at the channel says its reason too', () => {
+    const out = cell('stock', row({ hold: null, wait: { kind: 'UNTIL_RELEASED', reason: 'Wait for the address' } }), verbs({ tab: 'held' }))
+    expect(out).toContain('aria-label="On hold: Wait for the address"')
+    expect(text(out)).toMatch(/^Address .*Wait for the address$/)
+    expect(text(cell('stock', row({ hold: null, snoozedUntil: '2126-12-12T09:00:00.000Z', wait: { kind: 'HOLD', reason: 'Check the buyer' } }), verbs({ tab: 'held' })))).toMatch(/Check the buyer · until \S/)
+    expect(text(cell('action', row({ hold: null, wait: { kind: 'UNTIL_RELEASED', reason: 'x' } }), verbs({ tab: 'held' })))).toBe('Release')
+    expect(text(cell('stock', row({ wait: { kind: 'CANCEL', reason: 'A cancel is asked' } }), verbs({ tab: 'snoozed' })))).toBe('Stands still: A cancel is asked')
   })
 
   it('Carrier · rate on hold: reading, the chip, no rate, needs a carrier', () => {

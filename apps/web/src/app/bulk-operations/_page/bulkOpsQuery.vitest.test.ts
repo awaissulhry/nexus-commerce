@@ -12,7 +12,7 @@ describe('parseBulkOpsQuery (contract C5)', () => {
   it('reads every key', () => {
     expect(parse('scope=master&market=it&locale=IT&page=3&limit=50&q=%20DEMO-M%20&status=draft&types=JACKET,HELMET&brands=BrandA&listed=no')).toEqual({
       scope: { kind: 'master' }, market: 'IT', locale: 'it', page: 3, limit: 50, q: 'DEMO-M', status: 'DRAFT',
-      types: ['JACKET', 'HELMET'], brands: ['BrandA'], listed: 'no', missing: false, noBase: false, listedOn: [], priceMin: null, priceMax: null, stock: [],
+      types: ['JACKET', 'HELMET'], brands: ['BrandA'], listed: 'no', follows: null, missing: false, noBase: false, listedOn: [], priceMin: null, priceMax: null, stock: [],
     } satisfies BulkOpsQuery)
   })
 

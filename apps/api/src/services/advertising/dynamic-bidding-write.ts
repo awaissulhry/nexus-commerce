@@ -19,8 +19,10 @@ export async function patchDynamicBidding(
   campaignId: string,
   change: { set?: Record<string, unknown>; remove?: string[] },
   columns: Record<string, unknown> = {},
+  /** Saved with it, or not at all. */
+  also?: (tx: Prisma.TransactionClient) => Promise<unknown>,
 ): Promise<void> {
-  await prisma.$transaction((tx) => patchDynamicBiddingIn(tx, campaignId, change, columns))
+  await prisma.$transaction(async (tx) => { await patchDynamicBiddingIn(tx, campaignId, change, columns); await also?.(tx) })
 }
 
 /** The same write inside a transaction the caller holds (ads autonomy W1-3: the strategy clears campaign targets in its own). */

@@ -104,7 +104,7 @@ export async function loadMarket(market: string, opts: { now?: Date; campaignIds
       biddingStrategy: c.biddingStrategy ?? null,
       placements: placementsOf(c.dynamicBidding),
       // AB-2 — the stop recipe's memory: what a stop saved before it set the lanes to 0 % and switched the strategy.
-      savedPlacements: readSavedLanes(c.suppressedFromPlacements),
+      savedPlacements: readSavedLanes(c.suppressedFromPlacements, placementsOf(c.dynamicBidding)),
       savedStrategy: c.suppressedFromBiddingStrategy ?? null,
     })
   }

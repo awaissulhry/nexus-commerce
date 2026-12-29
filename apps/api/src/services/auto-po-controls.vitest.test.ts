@@ -41,9 +41,17 @@ vi.mock('../db.js', () => ({
     },
     purchaseOrderItem: { findMany: vi.fn(async () => state.draftLines) },
     supplierProduct: { findMany: vi.fn(async () => state.offers) },
-    // Only `create`: a sweep that changed an existing PO would throw here.
-    purchaseOrder: { create: vi.fn(async (args: { data: Record<string, any> }) => { state.poCreates++; state.poData.push(args.data); return { id: 'po-1', poNumber: 'AUTO-1' } }) },
+    // No purchaseOrder here: a sweep that changed an existing PO would throw.
+    $transaction: vi.fn(async (work: (tx: unknown) => Promise<unknown>) => work({ replenishmentRecommendation: { updateMany: vi.fn(async (a: { where: { id: { in: string[] } } }) => ({ count: a.where.id.in.length })) } })),
   },
+}))
+vi.mock('./buying/make-order.js', () => ({
+  // The one way to make an order has its own tests (buying/make-order.vitest.test.ts); here: what the robot asks of it.
+  makeOrder: vi.fn(async (input: { lines: Array<{ sku: string; quantity: number; unitCostCents: number }> }) => {
+    state.poCreates++; state.poData.push(input)
+    return { order: { id: 'po-1', poNumber: 'PO-1', totalCents: input.lines.reduce((n, l) => n + l.quantity * l.unitCostCents, 0) }, made: true }
+  }),
+  announceOrder: vi.fn(),
 }))
 vi.mock('./replenishment/suggestions.service.js', () => ({
   recomputeStoredRecommendations: vi.fn(async () => ({ products: 4, stored: 4 })),
@@ -178,8 +186,9 @@ describe('RP-3c — the dry run, per supplier', () => {
     const r = await runAutoPoSweep({ triggeredBy: 'manual', dryRun: false })
 
     expect(state.poData).toHaveLength(1)
-    expect(state.poData[0]!.items.create.map((i: { sku: string; quantityOrdered: number }) => [i.sku, i.quantityOrdered])).toEqual([['SKU-small', 21], ['SKU-nosup', 22], ['SKU-case', 24]])
-    expect(state.poData[0]!.totalCents).toBe(6700)
+    expect(state.poData[0]!.lines.map((i: { sku: string; quantity: number }) => [i.sku, i.quantity])).toEqual([['SKU-small', 21], ['SKU-nosup', 22], ['SKU-case', 24]])
+    expect(state.poData[0]).toMatchObject({ source: 'ROBOT', supplierId: 'sup-on', currencyCode: 'EUR' })
+    expect(r.suppliers[0]!.po).toMatchObject({ totalCostCents: 6700 })
     expect(r.totalUnitsCreated).toBe(67)
     expect(r.suppliers[0]!.lines.filter((l) => l.decision === 'SKIP').map((l) => [l.sku, l.skipReason])).toEqual([['SKU-full', 'DRAFT_PO_EXISTS']])
     expect(r.notes.some((n) => n.includes('SKU-small: 21 of 22'))).toBe(true)

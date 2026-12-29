@@ -77,6 +77,8 @@ interface RawRow {
   y: number
   m: number
   units: number
+  /** The first day of this month that has a row. */
+  first: Date
 }
 
 /**
@@ -156,24 +158,34 @@ export async function computeCategorySeasonalIndices(): Promise<{
 }> {
   const since = new Date()
   since.setUTCHours(0, 0, 0, 0)
+  const today = new Date(since)
   since.setUTCDate(since.getUTCDate() - SEASONALITY_HISTORY_DAYS)
 
   // Pooled demand bucketed by (sku, year, month). We keep year so we can
-  // count how many distinct years each calendar month was observed in and
-  // average per-occurrence (avoids biasing months that happen to appear
-  // in the data twice vs once).
+  // count how often each calendar month was observed and average
+  // per-occurrence (avoids biasing months that happen to appear in the
+  // data twice vs once). Only days that are over: today is not.
   const rows = await prisma.$queryRaw<RawRow[]>`
     SELECT sku,
            EXTRACT(YEAR FROM day)::int  AS y,
            EXTRACT(MONTH FROM day)::int AS m,
-           SUM("unitsSold")::int        AS units
+           SUM("unitsSold")::int        AS units,
+           MIN(day)                     AS first
     FROM "DailySalesAggregate"
-    WHERE day >= ${since}
+    WHERE day >= ${since} AND day < ${today}
     GROUP BY sku, EXTRACT(YEAR FROM day), EXTRACT(MONTH FROM day)
   `
 
   if (rows.length === 0) {
     return { indices: [], map: new Map(), generatedAt: new Date().toISOString() }
+  }
+
+  // How much of a month these days hold: a month that began yesterday is one day of a month, not a whole one. Counted as whole it
+  // halved the season of January in the first days of January.
+  const first = rows.reduce((min, r) => Math.min(min, new Date(r.first).getTime()), Infinity)
+  const shareOf = (y: number, m: number): number => {
+    const [begins, ends] = [Date.UTC(y, m - 1, 1), Date.UTC(y, m, 1)]
+    return Math.max(0, Math.min(ends, today.getTime()) - Math.max(begins, first)) / (ends - begins)
   }
 
   // Resolve sku → EFFECTIVE productType (own → parent → grandparent), so
@@ -213,7 +225,9 @@ export async function computeCategorySeasonalIndices(): Promise<{
   const map: SeasonalIndexMap = new Map()
 
   for (const [productType, acc] of byType) {
-    const occurByMonth = acc.yearsByMonth.map((s) => s.size)
+    const share = acc.yearsByMonth.map((years, i) => [...years].reduce((sum, y) => sum + shareOf(y, i + 1), 0))
+    // Some days alone say nothing about a month: less than half of one counts as not seen.
+    const occurByMonth = share.map((months) => (months >= 0.5 ? months : 0))
     const built = buildCategoryIndex(acc.unitsByMonth, occurByMonth, acc.total)
     indices.push({ productType, ...built })
     // Only categories that cleared the gate go into the map the forecaster
@@ -228,12 +242,12 @@ export async function computeCategorySeasonalIndices(): Promise<{
 /**
  * Pure core of the seasonal-index computation — extracted so it can be
  * unit-tested without a database. Given pooled units per calendar month
- * and how many distinct years each month was observed, returns the
+ * and how many times each month was observed (a part of a month is a part), returns the
  * normalized + smoothed + shrunk + clamped 12-factor index plus its
  * provenance.
  *
  * @param unitsByMonth 12 entries, index 0 = January
- * @param occurByMonth 12 entries, distinct-year count each month was seen
+ * @param occurByMonth 12 entries, how many times each month was seen; 0.5 = half a month
  * @param total        total pooled units (drives the gate + shrink)
  */
 export function buildCategoryIndex(

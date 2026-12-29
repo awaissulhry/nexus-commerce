@@ -1,10 +1,7 @@
-/** Ad Group Details route — drill-in from the campaign's Ad Groups grid. */
-import { AdGroupDetail } from './AdGroupDetail'
+/** The page of one ad group of Amazon (`_one/OneCampaign.tsx`). */
+import { OneCampaign } from '../../../_one/OneCampaign'
 
-export const dynamic = 'force-dynamic'
-export const revalidate = 0
-
-export default async function AdGroupDetailPage({ params }: { params: Promise<{ id: string; agId: string }> }) {
+export default async function Page({ params }: { params: Promise<{ id: string; agId: string }> }) {
   const { id, agId } = await params
-  return <AdGroupDetail campaignId={id} adGroupId={agId} />
+  return <OneCampaign id={id} groupId={agId} channel="AMAZON" />
 }

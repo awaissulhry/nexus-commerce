@@ -11,6 +11,7 @@ import { getLiveEbayItemIds } from './ebay-listing-index.service.js'
 import { EBAY_MANAGED_STATUSES } from '../ads-core/campaign-status.js'
 import { EBAY_MARKETPLACE_SHORT } from '../ads-core/ebay-marketplace.js'
 import { NOT_STORE_PHOTO } from '../images/store-photos.js'
+import { ebayItemFamilies } from '../advertising/manager/products.js'
 
 export interface BuilderTemplate {
   key: string; label: string; strategy: 'CPS' | 'CPC'
@@ -31,6 +32,8 @@ export interface PlanListing {
   itemId: string; title: string | null; priceCents: number | null; quantity: number | null
   // EV2 — picker thumbnails + family grouping (eBay gallery image, catalog MAIN fallback)
   imageUrl: string | null; productId: string | null; productName: string | null
+  /** The product with all its sizes: every listing of it, main or alias, stands under this one. */
+  family: { id: string; name: string } | null
   breakEvenPct: number | null; economicsStatus: string | null
   computedRatePct: number | null; rateSource: string
   trailingSales30dCents: number; forecastMonthlyFeeCents: number | null
@@ -59,7 +62,7 @@ export async function buildListingPlan(opts: {
     select: { itemId: true, title: true, price: true, quantity: true, imageUrl: true, productIds: true },
   })
   const itemIds = live.map((l) => l.itemId)
-  const [eco, conflicts, facts30] = await Promise.all([
+  const [eco, conflicts, facts30, familyOf] = await Promise.all([
     prisma.ebayListingEconomics.findMany({ where: { marketplace: short, itemId: { in: itemIds.length ? itemIds : ['−'] } }, select: { itemId: true, breakEvenAdRatePct: true, dataStatus: true } }),
     prisma.ebayAd.findMany({
       where: { listingId: { in: itemIds.length ? itemIds : ['−'] }, status: { notIn: ['STALE'] }, campaign: { fundingModel: 'COST_PER_SALE', status: { in: [...EBAY_MANAGED_STATUSES] } } },
@@ -70,15 +73,16 @@ export async function buildListingPlan(opts: {
       where: { entityType: 'LISTING', entityId: { in: itemIds.length ? itemIds : ['−'] }, date: { gte: new Date(Date.now() - 30 * 86_400_000) } },
       _sum: { salesCents: true, adFeesCents: true },
     }),
+    ebayItemFamilies(itemIds),
   ])
   const ecoBy = new Map(eco.map((e) => [e.itemId, e]))
   const conflictBy = new Map(conflicts.map((c) => [c.listingId!, c]))
   const salesBy = new Map(facts30.map((f) => [f.entityId, f._sum.salesCents ?? 0]))
   // EV2 — catalog fallback images + product names for family grouping
   const pids = [...new Set(live.flatMap((l) => l.productIds))]
-  const [prods, mains] = pids.length
+  const [prods, mains] = pids.length || familyOf.size
     ? await Promise.all([
-        prisma.product.findMany({ where: { id: { in: pids } }, select: { id: true, name: true, sku: true } }),
+        prisma.product.findMany({ where: { id: { in: [...new Set([...pids, ...familyOf.values()])] } }, select: { id: true, name: true, sku: true } }),
         prisma.productImage.findMany({ where: { productId: { in: pids }, type: 'MAIN', ...NOT_STORE_PHOTO }, orderBy: { sortOrder: 'asc' }, select: { productId: true, url: true } }),
       ])
     : [[], []]
@@ -94,7 +98,7 @@ export async function buildListingPlan(opts: {
       : null
     const trailingSales = salesBy.get(l.itemId) ?? 0
     const conflict = conflictBy.get(l.itemId)
-    const pid = l.productIds[0] ?? null
+    const pid = l.productIds[0] ?? null, family = prodBy.get(familyOf.get(l.itemId) ?? '')
     return {
       itemId: l.itemId,
       title: l.title,
@@ -103,6 +107,7 @@ export async function buildListingPlan(opts: {
       imageUrl: l.imageUrl ?? (pid ? mainBy.get(pid) ?? null : null),
       productId: pid,
       productName: pid ? prodBy.get(pid)?.name ?? prodBy.get(pid)?.sku ?? null : null,
+      family: family ? { id: family.id, name: family.name ?? family.sku } : null,
       breakEvenPct: be,
       economicsStatus: e?.dataStatus ?? null,
       computedRatePct,
@@ -151,6 +156,40 @@ export async function mineKeywordSeeds(marketplace: string, itemIds: string[]): 
     .sort((x, y) => y[1] - x[1])
     .slice(0, 20)
     .map(([text, n]) => ({ text, source: n >= 3 ? 'ASPECT/FREQUENT' : 'TITLE', matchType: 'PHRASE', bidCents: 30 }))
+}
+
+const aspectOf = (aspects: unknown, keys: readonly string[]): string[] => {
+  const a = (aspects ?? {}) as Record<string, string[] | string>
+  return keys.flatMap((k) => { const v = a[k]; return Array.isArray(v) ? v : v ? [v] : [] }).map((v) => String(v).trim()).filter(Boolean)
+}
+export const BRAND_ASPECTS = ['Marca', 'Marke', 'Marque', 'Brand', 'marca', 'brand'] as const
+const TYPE_ASPECTS = ['Tipo', 'Produktart', 'Type', 'Tipo de producto'] as const
+
+export interface RuleChoices { brands: Array<{ name: string; listings: number }>; kinds: Array<{ id: string; name: string; listings: number }>; listings: number }
+/**
+ * What a rule of a General campaign can be made of, out of the listings that run: their brands, and their categories with a
+ * name a person knows (what most listings of that category say they are, else a title of one). Nexus holds no names of eBay's
+ * category tree, and a bare number says nothing.
+ */
+export async function ruleChoices(marketplace: string): Promise<RuleChoices> {
+  const live = await prisma.ebayListingIndex.findMany({ where: { marketplace: shortMkt(marketplace), endedAt: null }, select: { title: true, categoryId: true, aspects: true } })
+  const brands = new Map<string, { name: string; n: number }>(), kinds = new Map<string, { n: number; types: Map<string, number>; title: string | null }>()
+  for (const l of live) {
+    const brand = aspectOf(l.aspects, BRAND_ASPECTS)[0]
+    if (brand) { const k = brand.toLowerCase(), was = brands.get(k); brands.set(k, { name: was?.name ?? brand, n: (was?.n ?? 0) + 1 }) }
+    if (!l.categoryId) continue
+    const kind = kinds.get(l.categoryId) ?? { n: 0, types: new Map<string, number>(), title: l.title }
+    kind.n++
+    const type = aspectOf(l.aspects, TYPE_ASPECTS)[0]
+    if (type) kind.types.set(type, (kind.types.get(type) ?? 0) + 1)
+    kinds.set(l.categoryId, kind)
+  }
+  const most = (m: Map<string, number>) => [...m.entries()].sort((a, b) => b[1] - a[1])[0]?.[0]
+  return {
+    listings: live.length,
+    brands: [...brands.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)).slice(0, 200).map((b) => ({ name: b.name, listings: b.n })),
+    kinds: [...kinds.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 200).map(([id, k]) => ({ id, name: most(k.types) ?? k.title ?? id, listings: k.n })),
+  }
 }
 
 /** Our budget suggestion (trailing-sales formula, provenance stated). */

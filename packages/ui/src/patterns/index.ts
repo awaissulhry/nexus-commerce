@@ -13,6 +13,7 @@ export {
   type ScopeBarProps,
   type ScopeBarItem,
   type ScopeBarReadiness,
+  type ScopeBarDetail,
   type ScopeReadinessState,
 } from './ScopeBar'
 export { FilterPanel, FilterField, type FilterPanelProps } from './FilterPanel'

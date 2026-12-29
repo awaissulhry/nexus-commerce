@@ -15,6 +15,7 @@ import { useState } from 'react'
 import { Button, RadioCard, ToolbarButton } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { X } from 'lucide-react'
+import { makerFor } from '../_maker/OpenMaker'
 import { RULE_TYPES } from './ruleTypes'
 
 export function RuleTypeModal({ onClose, initial }: { onClose: () => void; initial?: string }) {
@@ -22,7 +23,7 @@ export function RuleTypeModal({ onClose, initial }: { onClose: () => void; initi
   const [sel, setSel] = useState(
     RULE_TYPES.some((rt) => rt.slug === initial) ? (initial as string) : RULE_TYPES[0].slug,
   )
-  const next = () => router.push(`/marketing/ads/rules-automation/builder/${sel}`)
+  const next = () => router.push(makerFor(sel) ?? `/marketing/ads/rules-automation/builder/${sel}`)
   return (
     <div className="h10-rtm-back" onClick={onClose}>
       <div className="h10-rtm" role="dialog" aria-label="Select a Rule Type" aria-modal="true" onClick={(e) => e.stopPropagation()}>

@@ -55,9 +55,9 @@ export function ProblemCards({ rows, verbs, count, meta, search, tools, state, s
     status: { role: 'aside' as const, draw: (r: ProblemRow) => <Pill tone={r.pill.tone} dot size="sm">{r.pill.word}</Pill> },
     happened: {
       role: 'subtitle' as const,
-      draw: (r: ProblemRow) => <span className={s.cardText}><span><b>{r.reason}</b> · {r.happened}</span>{r.change && <span className="nds-cell-sub">{r.change}</span>}</span>,
+      draw: (r: ProblemRow) => <span className={s.cardText}><span><b>{r.reason}</b> · {r.happened}</span>{r.change && <span className="nds-cell-sub">{r.change}</span>}{r.again && <span className="nds-cell-sub">{r.again}</span>}</span>,
     },
-    sku: { role: 'subtitle' as const, draw: (r: ProblemRow) => <span className="nds-cell-sub">{r.product ? <><span className={s.sku}>{r.product.sku}</span>{r.product.variant ? ` · ${r.product.variant}` : ''}</> : 'no single line'}</span> },
+    sku: { role: 'subtitle' as const, draw: (r: ProblemRow) => <span className={r.skus.length > 1 ? s.skus : 'nds-cell-sub'}>{r.product ? <><span className={s.sku}>{r.product.sku}</span>{r.product.variant ? ` · ${r.product.variant}` : ''}</> : 'no single line'}</span> },
     shipment: {
       role: 'subtitle' as const,
       draw: (r: ProblemRow) => (

@@ -18,8 +18,8 @@
 import { currencyOf, money, moneyText } from '../../bid/_shared/format'
 import { DEFAULT_NEW_KEY, destinationPlaces, negateAtSourceFor, suggestedTo } from '../../_shared/destinationOptions'
 import type {
-  ApplyAnswer, CandidateHold, HarvestCandidateRow, HarvestDestinations, HarvestMatch, HarvestTo, HistoryRow, NewCampaignInput,
-  NewPortfolioInput, PreviewAnswer, PreviewBody, PreviewItemInput, PreviewStep, Ref, RequestAnswer, RequestStatus,
+  CandidateHold, HarvestCandidateRow, HarvestDestinations, HarvestMatch, HarvestTo, HistoryRow, NewCampaignInput,
+  NewPortfolioInput, PreviewAnswer, PreviewBody, PreviewItemInput, PreviewStep, Ref, ShownHarvest,
 } from '../_shared/types'
 
 /** One change set takes at most this many terms (POST /preview `items`). */
@@ -35,7 +35,6 @@ export const MIN_BUDGET_CENTS = 100
 export const MIN_BID_CENTS = 2
 export const MAX_BID_CENTS = 10_000
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const matchWord = (m: HarvestMatch | string | null | undefined) => (m === 'PHRASE' ? 'Phrase' : 'Exact')
 
 // ── ids and scope ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -194,6 +193,29 @@ export function termRowsOf(rows: readonly HarvestCandidateRow[], bids: Readonly<
   })
 }
 
+/** The bid that the box of a line shows: what the person typed, else the bid of the plan that goes, else what the list said. */
+export const bidInBox = (line: Pick<TermRow, 'id' | 'bidText'>, typed: Readonly<Record<string, string>>, planned: ReadonlyMap<string, number>): string =>
+  typed[line.id] === undefined && planned.has(line.id) ? moneyInput(planned.get(line.id)!) : line.bidText
+
+/** What the window shows of each search that goes, for the press: the bid in its box, its place and its blocks. The server looks once more. */
+export const shownInPlan = (plan: Pick<PreviewAnswer, 'items'>): Map<string, ShownHarvest> => new Map(plan.items.filter((i) => i.ok && i.destination).map((i) => [i.candidateId, {
+  adGroupId: i.destination!.kind === 'existing' ? i.destination!.adGroup.id : null, ...(i.bidCents === undefined ? {} : { bidCents: i.bidCents }), blocks: [...i.sources, ...i.funnel].filter((b) => b.action === 'negate').map((b) => b.adGroup.id),
+}]))
+
+/**
+ * The plan has another bid, or another place, than the list said: the list was read before something moved, so the window says it. Only
+ * what the list showed is compared: no bid yet, a number the person typed, or money that is hidden, is not a change.
+ */
+export function movedIn(rows: readonly Pick<HarvestCandidateRow, 'id' | 'startBidCents' | 'destination'>[], plan: Pick<PreviewAnswer, 'items'>, typed: Readonly<Record<string, string>> = {}): boolean {
+  const listed = new Map(rows.map((r) => [r.id, r]))
+  return plan.items.some((i) => {
+    const r = listed.get(i.candidateId), was = r?.destination, goes = i.destination
+    if (!r || !i.ok) return false
+    if (typed[r.id] === undefined && typeof r.startBidCents === 'number' && typeof i.bidCents === 'number' && i.bidCents !== r.startBidCents) return true
+    return was?.kind === 'existing' && goes?.kind === 'existing' && goes.adGroup.id !== was.adGroup.id
+  })
+}
+
 /** "All to €x": every row's bid. */
 export function bidsAllTo(rows: readonly Pick<HarvestCandidateRow, 'id'>[], cents: number): Record<string, string> {
   const v = moneyInput(Math.min(MAX_BID_CENTS, Math.max(MIN_BID_CENTS, Math.round(cents))))
@@ -222,8 +244,8 @@ export interface NewCampaignDraft {
 }
 export interface NewPortfolioDraft { name: string; cap: string }
 
-/** The SP Super Wizard's own default daily budget for a new campaign (`campaign-builder/sp-super-wizard/CampaignSetup.tsx`
- *  `DEFAULT_BUDGET = 10`: 10.00 a day). */
+/** The SP Super Wizard's own default daily budget for a new campaign (`create/super-wizard/wizard.ts`):
+ *  10.00 a day. */
 export const WIZARD_DEFAULT_BUDGET_CENTS = 1000
 /** A new campaign's budget is at least this many times its highest start bid, so a day holds a few clicks. */
 export const BUDGET_BIDS = 10
@@ -375,15 +397,6 @@ export function defaultTo(tree: HarvestDestinations | null, rows: readonly Harve
   return null
 }
 
-/** Why "Review" cannot run yet, in words; null when it can. */
-export function setupHeld(a: { rows: number; mode: 'suggested' | 'choose'; single: boolean; to: HarvestTo | null; draft: string | null; bid: { term: string; problem: string } | null }): string | null {
-  if (!a.rows) return 'No terms to harvest'
-  if (a.mode === 'choose' && a.single && !a.to) return 'Choose where they go'
-  if (a.draft) return a.draft
-  if (a.bid) return `Bid of “${a.bid.term}”: ${a.bid.problem}`
-  return null
-}
-
 // ── the review ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export const REVIEW_GROUPS = [
@@ -471,23 +484,6 @@ export function reviewRowsOf(
   return out
 }
 
-/** How many it creates (new campaigns and portfolios). */
-export const createCount = (p: Pick<PreviewAnswer, 'totals'>): number => p.totals.campaigns + p.totals.portfolios
-
-/** The counted primary: "Harvest 3 · create 1". */
-export function harvestButtonWords(p: Pick<PreviewAnswer, 'totals'>): string {
-  const create = createCount(p)
-  if (!p.totals.ok) return 'Harvest'
-  return `Harvest ${p.totals.ok}${create ? ` · create ${create}` : ''}`
-}
-
-/** The line under "Review": "Amazon IT · 1 new campaign". */
-export function reviewSummary(markets: readonly string[], p: Pick<PreviewAnswer, 'totals'>): string {
-  const where = markets.length === 1 ? `Amazon ${markets[0]}` : `Amazon ${markets.join(', ')}`
-  const create = [p.totals.campaigns ? plural(p.totals.campaigns, 'new campaign') : '', p.totals.portfolios ? plural(p.totals.portfolios, 'new portfolio') : ''].filter(Boolean)
-  return [where, ...create].join(' · ')
-}
-
 export interface LeftOut {
   /** One line per reason: its plain words (a chip), the terms it holds, the server's sentence (hover), a fix link. */
   key: string
@@ -510,11 +506,6 @@ export function leftOutOf(p: Pick<PreviewAnswer, 'blocked' | 'items'>, market: s
     out.set(label, line)
   }
   return [...out.values()]
-}
-
-/** "a, b, c +2". */
-export function termList(terms: readonly string[], shown = 3): string {
-  return terms.length <= shown ? terms.join(', ') : `${terms.slice(0, shown).join(', ')} +${terms.length - shown}`
 }
 
 /**
@@ -595,91 +586,36 @@ export function newCampaignHold(answer: Pick<PreviewAnswer, 'items'> | null, mar
 /** The new-campaign refusals no field of the window can change (R9). */
 const MARKET_HOLDS: readonly RegExp[] = [/no daily spend ceiling/i, /advertise no SKU/i, /owns no (?:Sponsored Products )?campaign/i]
 
+/** The limit that decided a bid that Nexus proposes, out of the server's reason. It names every one that held it: the last one stands. */
+export interface BidLimit { side: 'highest' | 'lowest'; of: string }
+export function limitOf(why: string | null | undefined): BidLimit | null {
+  const m = [...(why ?? '').matchAll(/held by the (?:(strategy|campaign's) )?(highest|lowest) bid(?: of "([^"]*)")?/g)].at(-1)
+  return m ? { side: m[2] as BidLimit['side'], of: m[3] ? `“${m[3]}”` : m[1] === "campaign's" ? 'the campaign' : 'your ads strategy' } : null
+}
+/** "raised to the lowest bid of “Italy”". */
+export const limitSaid = (l: BidLimit): string => `${l.side === 'lowest' ? 'raised to' : 'held at'} the ${l.side} bid of ${l.of}`
+/** The proposed bids of a plan that a limit decided, one line for each limit, the ones that went up first. A bid that the person typed is theirs. */
+export function heldBids(plan: Pick<PreviewAnswer, 'items'>, typed: Readonly<Record<string, string>>): Array<{ limit: BidLimit; n: number }> {
+  const by = new Map<string, { limit: BidLimit; n: number }>()
+  for (const i of plan.items) { const limit = i.ok && typed[i.candidateId] === undefined ? limitOf(i.bidWhy) : null; if (limit) { const k = limitSaid(limit); by.set(k, { limit, n: (by.get(k)?.n ?? 0) + 1 }) } }
+  return [...by.values()].sort((a, b) => Number(b.limit.side === 'lowest') - Number(a.limit.side === 'lowest'))
+}
+
 /** The start bid's why, in a few words (S3): never the brain's formula. */
 export function bidWhyWords(why: string | null | undefined): string | null {
   const w = (why ?? '').toLowerCase()
   if (!w) return null
   if (w.startsWith('the bid you set')) return 'Your bid'
+  const limit = limitOf(why)
+  if (limit) return limitSaid(limit).replace(/^./, (c) => c.toUpperCase())
   if (w.includes('goal bid')) return 'For your target ACoS'
   if (w.includes('cost per click')) return w.includes('held inside') ? 'Your CPC, inside your bid limits' : 'Your CPC'
   return null
 }
 
-/** Why the primary of the review cannot run, in words; null when it can. */
-export function reviewHeld(phase: 'reading' | 'failed' | 'ready' | 'saving' | 'done', p: Pick<PreviewAnswer, 'totals'> | null, problem: string | null): string | null {
-  if (phase === 'reading') return 'Reading the plan'
-  if (phase === 'failed') return 'The plan could not be read'
-  if (phase === 'saving') return 'Sending'
-  if (phase === 'done') return 'Already sent'
-  if (!p || p.totals.ok === 0) return 'Nothing can be harvested'
-  if (problem) return problem
-  return null
-}
-
 // ── done ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export interface DoneView {
-  /** The Done line and its tone. */
-  line: string
-  tone: 'success' | 'warning' | 'danger'
-  /** The Result of every row. */
-  words: string
-  resultTone: 'success' | 'warning' | 'neutral'
-  /** It waits for the short undo window and then goes to Amazon (show the countdown). */
-  runsAt: string | null
-  /** The request asked for an approval that did not come in this click (why, the server's words). */
-  approveError: string | null
-}
-
-/** What became of the change set when it was asked, in words. */
-export function doneViewOf(answer: Pick<RequestAnswer, 'status' | 'executeAfter' | 'approve'>, counted: string): DoneView {
-  const status: RequestStatus = answer.status
-  const a = answer.approve
-  const approveError = a && !a.ok
-    ? a.code === 'mfa_required' || a.code === 'mfa_invalid' ? 'Waits for your authenticator code'
-      : a.code === 'mfa_not_enrolled' ? 'Turn on your authenticator to approve a new campaign'
-        : a.error ?? 'Not approved in this click'
-    : null
-  if (status === 'queued') return { line: 'Asked · waits for approval', tone: 'warning', words: 'Waiting', resultTone: 'warning', runsAt: null, approveError }
-  return { line: counted, tone: 'success', words: status === 'runs_by_rule' ? 'Runs by rule' : 'Approved', resultTone: 'success', runsAt: answer.executeAfter ?? null, approveError }
-}
-
-/**
- * "3 keywords · 1 new campaign · 6 blocks" — what was approved (S2: never "harvested" before it ran; the window adds
- * when it goes to Amazon).
- */
-export function harvestDoneLine(p: Pick<PreviewAnswer, 'totals'>): string {
-  const blocks = p.totals.sourceNegatives + p.totals.funnelNegatives
-  return [
-    plural(p.totals.ok, 'keyword'),
-    p.totals.campaigns ? plural(p.totals.campaigns, 'new campaign') : '',
-    p.totals.portfolios ? plural(p.totals.portfolios, 'new portfolio') : '',
-    blocks ? plural(blocks, 'block') : '',
-  ].filter(Boolean).join(' · ')
-}
-
-
-/** "Open campaign": the one campaign the keywords go to — its page; a new one is built when the harvest runs. */
-export function openCampaignOf(p: Pick<PreviewAnswer, 'steps'>): { href: string } | { held: string } | null {
-  const ids = new Map<string, Ref>()
-  for (const s of p.steps) if ((s.kind === 'keyword' || s.kind === 'enable') && s.campaign) ids.set(s.campaign.id, s.campaign)
-  if (ids.size !== 1) return null
-  const c = [...ids.values()][0]
-  if (c.id.startsWith('new:')) return { held: 'The campaign is built when the harvest runs' }
-  return c.href ? { href: c.href } : null
-}
-
-/** Undo before the change set ran = take it back (nothing was sent); after it ran = undo its harvests (a review). */
-export function canTakeBack(answer: Pick<ApplyAnswer, 'status' | 'executeAfter'>, now: number): boolean {
-  if (answer.status === 'queued') return true
-  const t = answer.executeAfter ? Date.parse(answer.executeAfter) : Number.NaN
-  return Number.isFinite(t) && now < t
-}
-
 // ── undo ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/** The harvests this change set wrote (newest read of the history). */
-export const harvestsOf = (rows: readonly HistoryRow[], changeSetId: string): HistoryRow[] => rows.filter((r) => r.changeSetId === changeSetId)
 
 export interface UndoPlan {
   harvestIds: string[]
@@ -713,13 +649,3 @@ export function undoPlanOf(harvests: readonly HistoryRow[]): UndoPlan {
   return { harvestIds: ids, rows, pauses, lifts, held }
 }
 
-/** "Undo 3 harvests". */
-export const undoButtonWords = (plan: Pick<UndoPlan, 'harvestIds'>): string => `Undo ${plural(plan.harvestIds.length, 'harvest')}`
-
-/** "Undo · 3 keywords · 6 blocks" — what the undo was approved for (the window adds when it goes to Amazon). */
-export function undoDoneLine(plan: Pick<UndoPlan, 'pauses' | 'lifts'>): string {
-  return ['Undo', plan.pauses ? plural(plan.pauses, 'keyword') : '', plan.lifts ? plural(plan.lifts, 'block') : ''].filter(Boolean).join(' · ')
-}
-
-/** The page's words for the request it took back: nothing was sent. */
-export const TAKEN_BACK = 'Taken back · nothing sent'

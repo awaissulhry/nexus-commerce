@@ -55,6 +55,7 @@ export interface ReviewTableProps {
 
 /** Up to this many SKUs a problem lists them under its count; more open on demand. */
 const SKU_LIST_OPEN = 6
+const NOTES_OPEN = 3
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`
 
@@ -97,6 +98,16 @@ function ProblemSkus({ skus }: { skus: string[] }) {
     <span className={styles.sku}>{plural(skus.length, 'SKU', 'SKUs')}</span>
     {skus.length <= SKU_LIST_OPEN ? <span className={styles.quiet}>{skus.join(', ')}</span>
       : <Disclosure className={styles.skuList} summary="Show them"><span className={styles.quiet}>{skus.join(', ')}</span></Disclosure>}
+  </span>
+}
+
+/** A market's notes: how many, the first ones, and the rest on demand. All of them at once made one row 8,300 px high. */
+function NoteWords({ notes }: { notes: string[] }) {
+  const words = (list: string[]) => list.map(note => <span key={note} className={styles.quiet}>{note}</span>), more = notes.slice(NOTES_OPEN)
+  return <span className={styles.lines}>
+    <Tag tone="neutral">{notes.length === 1 ? 'Note' : `${notes.length.toLocaleString('en')} notes`}</Tag>
+    {words(more.length > 1 ? notes.slice(0, NOTES_OPEN) : notes)}
+    {more.length > 1 && <Disclosure className={styles.skuList} summary={`Show ${more.length.toLocaleString('en')} more`}><span className={styles.lines}>{words(more)}</span></Disclosure>}
   </span>
 }
 
@@ -155,8 +166,7 @@ export function ReviewTable({ markets, locked, now, ariaLabel, allMarkets = fals
       if (r.type === 'field') return <span className={styles.fieldName}>{r.change.label}</span>
       if (r.type === 'removal') return <span className={styles.fieldName}>{r.label}</span>
       if (r.type === 'problem') return <span className={styles.lines}><Tag tone="danger">Problem</Tag><span>{r.message}</span></span>
-      if (r.type === 'note') return <span className={styles.lines}><Tag tone="neutral">{r.notes.length === 1 ? 'Note' : `${r.notes.length.toLocaleString('en')} notes`}</Tag>
-        {r.notes.map(note => <span key={note} className={styles.quiet}>{note}</span>)}</span>
+      if (r.type === 'note') return <NoteWords notes={r.notes} />
       return allMarkets ? null : <span>{r.market.label}</span>
     } },
     // Desktop: the widths fill the window's body (984 px) without running past it (audit D2). Phone: see `narrow`.

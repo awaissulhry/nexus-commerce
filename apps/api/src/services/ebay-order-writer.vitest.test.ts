@@ -27,6 +27,16 @@ describe('normalizeEbayOrder', () => {
     expect(normalizeEbayOrder(order({ orderFulfillmentStatus: 'FULFILLED' })).status).toBe('DELIVERED')
   })
 
+  it('🔴 a part given back is a paid order that still has to go; a state nobody knows is named, never guessed as shipped', () => {
+    const of = (more: Record<string, unknown>) => { const { status, unknownWord } = normalizeEbayOrder(order(more)); return [status, unknownWord] }
+    expect(of({ orderPaymentStatus: 'PARTIALLY_REFUNDED' })).toEqual(['PROCESSING', null])
+    expect(of({ orderPaymentStatus: 'FULLY_REFUNDED' })).toEqual(['PENDING', null])
+    expect(of({ orderPaymentStatus: 'FROZEN' })).toEqual(['PENDING', 'FROZEN'])
+    expect(of({ orderFulfillmentStatus: 'THAWED' })).toEqual(['PROCESSING', 'THAWED'])
+    expect(of({ orderPaymentStatus: 'FROZEN', orderFulfillmentStatus: 'FULFILLED' })).toEqual(['DELIVERED', null])
+    expect(of({})).toEqual(['PROCESSING', null])
+  })
+
   it('T13: eBay\'s own ship-by is the earliest line\'s lineItemFulfillmentInstructions.shipByDate; none → null', () => {
     const lines = [line({ lineItemFulfillmentInstructions: { shipByDate: '2026-09-26T21:59:59.000Z' } }), line({ lineItemId: '10002', lineItemFulfillmentInstructions: { shipByDate: '2026-09-25T21:59:59.000Z' } })]
     expect(normalizeEbayOrder(order({ lineItems: lines })).channelShipByDate).toEqual(new Date('2026-09-25T21:59:59.000Z'))

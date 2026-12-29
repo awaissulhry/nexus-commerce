@@ -16,6 +16,7 @@
  */
 
 import prisma from '../../db.js'
+import { BID_MEMORY_SELECT, normalDefaultBidCents } from './normal-bid.js'
 import { logger } from '../../utils/logger.js'
 import { writeNegativeKeyword, writeNegativeProductTarget } from './ads-negative-kw.service.js'
 import type { AdWriteEvidence } from './ads-evidence.js'
@@ -696,8 +697,9 @@ async function startBid(cache: BandCache, g: HarvestCandidate & { bidEur?: numbe
   const band = () => {
     let b = cache.get(destAdGroupId)
     if (!b) {
-      cache.set(destAdGroupId, (b = prisma.adGroup.findUnique({ where: { id: destAdGroupId }, select: { defaultBidCents: true, campaign: { select: { marketplace: true } } } })
-        .then(async (ag) => ({ limits: await bidLimitsFor({ marketplace: ag?.campaign?.marketplace ?? null, adGroupId: destAdGroupId }), defaultEur: ag?.defaultBidCents != null ? ag.defaultBidCents / 100 : null }))))
+      cache.set(destAdGroupId, (b = prisma.adGroup.findUnique({ where: { id: destAdGroupId }, select: { defaultBidCents: true, ...BID_MEMORY_SELECT, campaign: { select: { marketplace: true } } } })
+        // The ad group's NORMAL default bid: while a stop holds it at 2¢, a keyword born at 2¢ would keep that for good.
+        .then(async (ag) => ({ limits: await bidLimitsFor({ marketplace: ag?.campaign?.marketplace ?? null, adGroupId: destAdGroupId }), defaultEur: ag && normalDefaultBidCents(ag) > 0 ? normalDefaultBidCents(ag) / 100 : null }))))
     }
     return b
   }

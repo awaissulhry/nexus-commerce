@@ -482,9 +482,9 @@ export async function setGarmentTracking(caller: CommandCaller, styleId: string,
       if (refusal) throw new ConflictError(refusal)
       // Work that runs already keeps the label it froze: a number that has no room on it would never print.
       if (body.tracking === 'SERIAL') {
-        const running = await tx.workOrder.findMany({ where: { styleId, labelTemplateId: { not: null }, status: { in: ['RELEASED', 'IN_PROGRESS', 'COMPLETED'] } }, select: { number: true, labelTemplateId: true }, distinct: ['labelTemplateId'], orderBy: { number: 'asc' } })
+        const running = await tx.workOrder.findMany({ where: { styleId, labelTemplateId: { not: null }, status: { in: ['RELEASED', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED'] } }, select: { number: true, labelTemplateId: true, companyId: true }, distinct: ['labelTemplateId'], orderBy: { number: 'asc' } })
         for (const work of running) {
-          const words = await labelRoomOf(tx, styleId, work.labelTemplateId, 'SERIAL')
+          const words = await labelRoomOf(tx, styleId, work.labelTemplateId, { tracking: 'SERIAL', companyId: work.companyId, frozen: 'work' })
           if (words) throw new ConflictError(`Work order ${work.number} runs already with its label. ${words.en}`)
         }
       }

@@ -88,6 +88,23 @@
   white-space: nowrap;
 }
 
+/* Why a person must look at the order first stands under "Ship by". Up to 1175 px that column lies behind the pinned button, so the reason
+   stands under the customer there, in place of the e-mail (queueColumns.tsx, CustomerCell). */
+.whyOnTablet {
+  display: none;
+}
+
+@media (max-width: 1175px) {
+  .mailBeforeWhy {
+    display: none;
+  }
+
+  .whyOnTablet {
+    display: block;
+    min-width: 0;
+  }
+}
+
 /* The Stock cell (visual pass P1 §3.1): the mark (a check, or "0 of 2 · SKU" cells), a hold Pill, the Holds link. */
 .stockMark {
   display: inline-flex;
@@ -117,4 +134,19 @@
 /* The cells and "0 of 2" never wrap or shrink; the SKU after them gives way first ("· MOSS-BOOT-B…"). */
 .meter {
   flex: none;
+}
+
+/* Carrier · rate, the price a person asked for: the service in the second line ends in "…" in the narrow column; the tip says all of it. */
+.priceSub {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.3;
+}
+.priceSub:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: -2px;
 }

@@ -20,6 +20,7 @@
  *   npx tsx scripts/ci/prepare-test-database.mts --url postgresql://postgres@127.0.0.1:5432/nexus_test
  *   … --database-dir .ci/base/packages/database   bootstrap with ANOTHER tree's scripts (the merge base)
  *   … --no-markets                                 schema and isolation only
+ *   … --without-live-locks                         without prisma/live-locks.sql (check-migration-upgrade.mjs compares without it)
  */
 import { spawnSync } from 'node:child_process'
 import { join, resolve } from 'node:path'
@@ -49,7 +50,7 @@ if (exists.rowCount === 0) await adminClient.query(`CREATE DATABASE "${database.
 await adminClient.end()
 
 const databaseDir = resolve(ROOT, value('--database-dir') ?? 'packages/database')
-const bootstrap = spawnSync(process.execPath, [join(databaseDir, 'scripts', 'bootstrap-fresh-database.mjs')], {
+const bootstrap = spawnSync(process.execPath, [join(databaseDir, 'scripts', 'bootstrap-fresh-database.mjs'), ...args.filter(a => a === '--without-live-locks')], {
   cwd: ROOT,
   env: { ...process.env, DATABASE_URL: url.toString() },
   stdio: 'inherit',

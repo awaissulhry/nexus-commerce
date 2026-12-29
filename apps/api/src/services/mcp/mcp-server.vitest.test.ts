@@ -102,7 +102,7 @@ const OPEN_WORLD = [
   'apply-harvest', 'apply-meta-recommendations',
   'archive-ads', 'build-google-campaigns', 'build-google-pmax', 'build-sp-wizard-campaigns', 'bulk-ad-bid-change',
   'bulk-listing-price-change', 'bulk-listing-stock', 'bulk-price-change', 'buy-shipping-label', 'cancel-order',
-  'channel-identity-check', 'check-google-ads-build', 'close-listing', 'confirm-fba-placement', 'confirm-shipment', 'copy-google-campaign',
+  'change-order-size', 'channel-identity-check', 'check-google-ads-build', 'close-listing', 'confirm-fba-placement', 'confirm-shipment', 'copy-google-campaign',
   'copy-google-pmax', 'copy-meta-ads', 'create-ad-campaign', 'create-ad-group', 'create-ai-goal-campaigns', 'create-ebay-campaign',
   'create-google-app-campaign', 'create-google-campaign', 'create-google-demand-gen-campaign',
   'create-google-display-campaign', 'create-google-experiment', 'create-google-rsa', 'create-meta-ad', 'create-meta-ad-account', 'create-meta-ad-set', 'create-meta-appeal', 'create-meta-audience', 'create-meta-backed-account', 'create-meta-boost', 'create-meta-campaign', 'create-meta-catalog',

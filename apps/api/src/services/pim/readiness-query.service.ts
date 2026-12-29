@@ -11,6 +11,8 @@
  *     verdict is the PREVIOUS one: show "checking…", never "missing" or "complete" as current;
  *   · `checkedProducts` — products that HAVE a row at this coordinate. A product with none was never checked there,
  *     which is not the same as "nothing missing" (R-LX-9).
+ *
+ * A variant left out of a listing (`standing: 'leftOut'`) misses nothing there: it is never sent (2026-12-24).
  */
 import { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
@@ -62,7 +64,7 @@ export async function productsMissingRequired(filter: MissingRequiredFilter): Pr
     prisma.$queryRaw<Array<{ productId: string; pending: boolean }>>`
       SELECT r."productId", bool_or(r."pendingSince" IS NOT NULL) AS pending
       FROM "ReadinessIndex" r JOIN "Product" p ON p.id = r."productId"
-      WHERE ${coordinate} AND r.missing @> ${pattern}::jsonb
+      WHERE ${coordinate} AND r.missing @> ${pattern}::jsonb AND r.standing IS DISTINCT FROM 'leftOut'
         ${filter.after ? Prisma.sql`AND r."productId" > ${filter.after}` : Prisma.empty}
       GROUP BY r."productId" ORDER BY r."productId" LIMIT ${take + 1}`,
     prisma.$queryRaw<Array<{ n: number; pending: number }>>`

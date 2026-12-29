@@ -103,10 +103,12 @@ export const DOWN_BY_100 = 'It cannot go down by 100 % or more.'
 /** A typed sign: ASCII, the minus sign, an en dash, or a plus. */
 const SIGN = /^[-−–+]/
 const compact = (s: string) => s.trim().replace(/\s+/g, '')
+/** "1.234,56" and "1,234.56" are 1234.56: the first of two different signs only groups the thousands. */
+const amountText = (s: string) => { const t = compact(s), m = /^\d{1,3}([.,])\d{3}(?:\1\d{3})*(?!\1)[.,]\d{1,2}$/.exec(t); return m ? t.split(m[1]).join('') : t }
 const round2 = (n: number) => Math.round(n * 100) / 100
 
 function readMoney(raw: string, empty: string): ParseResult {
-  const t = compact(raw)
+  const t = amountText(raw)
   if (t === '') return fail('empty', empty)
   if (SIGN.test(t)) return fail('invalid', MORE_THAN_ZERO)
   if (/^\d+[.,]$/.test(t)) return fail('partial', 'Finish the number.')
@@ -120,7 +122,7 @@ function readMoney(raw: string, empty: string): ParseResult {
 /** Raise · Lower: an unsigned number in its unit; the mode is the sign (Lower 5 % → `percent: -5`, Raise €2 → `delta: 2`). */
 function readAdjust(raw: BulkRaw, sign: 1 | -1): ParseResult {
   const percent = raw.unit === 'percent'
-  const t = percent ? compact(raw.text).replace(/%$/, '') : compact(raw.text)
+  const t = percent ? compact(raw.text).replace(/%$/, '') : amountText(raw.text)
   if (t === '') return fail('empty', percent ? 'Enter a percentage.' : 'Enter an amount.')
   if (SIGN.test(t)) return fail('invalid', NO_SIGN)
   if (/^\d+[.,]$/.test(t)) return fail('partial', 'Finish the number.')

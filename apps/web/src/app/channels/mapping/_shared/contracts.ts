@@ -231,7 +231,7 @@ export const RULE_KIND_META: Record<RuleKind, { glyph: string; label: string; hi
   attribute:    { glyph: '🏷', label: 'Attribute',     hint: 'Reads one attribute from your data.' },
   constant:     { glyph: '❝', label: 'Fixed value',   hint: 'The same value for every product.' },
   expression:   { glyph: '𝑓', label: 'Formula',       hint: 'Computed by a formula over your attributes.' },
-  businessRule: { glyph: '✦', label: 'Business rule', hint: 'Runs a saved, reusable business rule.' },
+  businessRule: { glyph: '✦', label: 'Named formula', hint: 'Uses a formula that you wrote once for many fields.' },
 }
 
 /** Why a preview cell is empty. An empty cell has several causes and must name its own. */
@@ -427,6 +427,18 @@ export interface VariationRuleWrite {
     collisions: { resolver: CollisionResolverKind; foldInto: string | null; foldSeparator: string }
     split: { mode: ListingSplitMode; axisKey: string | null }
   } | null
+}
+
+/** "Look first": one family with the rule on the page (POST …/variations-preview). Nothing is saved or sent. */
+export interface VariationRulePreview {
+  product: { id: string; sku: string; name: string | null }
+  listings: Array<{
+    listingId: string; aliasKey: string; accountId: string | null; keepsOwn: boolean; theme: string | null
+    axes: Array<{ label: string; channelName: string; unbound: boolean }>
+    dropped: string[]
+    variants: Array<{ sku: string; values: string[]; clashes: boolean }>
+    counts: { variants: number; clash: number; empty: number }
+  }>
 }
 
 /** What a `dryRun` PUT answers with. `jobId` is present only on the committing call. */

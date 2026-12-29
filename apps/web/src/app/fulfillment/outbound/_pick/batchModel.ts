@@ -150,6 +150,8 @@ export interface BatchCandidate {
   lines: number
   /** The code of the batch that holds it: shown, not tickable. */
   inBatch: string | null
+  /** Why a person must look at the order first: said in its line, and it starts without its tick. */
+  askFirst?: string
 }
 
 function plural(n: number, one: string, many: string): string {
@@ -166,6 +168,7 @@ export function candidateOf(s: PickShipment): BatchCandidate {
     words: `${channel} · ${plural(lines, 'line', 'lines')} · ${plural(units, 'unit', 'units')}`,
     lines,
     inBatch: s.pickBatch?.code ?? null,
+    ...(s.askFirst ? { askFirst: s.askFirst } : {}),
   }
 }
 
@@ -179,10 +182,10 @@ export function batchCandidates(answer: PickListAnswer | null, warehouseId: stri
  * The ticks are the person's: every free shipment of the warehouse is ticked once, when New batch opens (or the warehouse
  * changes), and the set is kept from then on. The page reads again every minute, on focus and after other screens'
  * changes: a shipment that arrives later comes in unticked, and a ticked one is never added or taken off by a read —
- * except one that left the list, which `keepTicked` drops and the modal says.
+ * except one that left the list, which `keepTicked` drops and the modal says. An order that a person must look at first is not ticked.
  */
 export function firstTicks(candidates: readonly BatchCandidate[]): Set<string> {
-  return new Set(candidates.filter((c) => !c.inBatch).map((c) => c.shipmentId))
+  return new Set(candidates.filter((c) => !c.inBatch && !c.askFirst).map((c) => c.shipmentId))
 }
 
 /** The ticks still on the list, and how many left it (null = none left: the same set, nothing to say). */

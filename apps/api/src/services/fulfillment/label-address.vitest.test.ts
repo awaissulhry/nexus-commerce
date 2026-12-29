@@ -111,7 +111,8 @@ describe('stale-read guard — a (part-)shipped order never goes back to "not sh
   it('the eBay writer stores the kept status (the stock decisions still follow what eBay read)', () => {
     const text = source('services/ebay-order-writer.ts')
     expect(text).toMatch(/const keepShipped = shouldPreserveShippedStatus\(existing\?\.status, status\)/)
-    expect(text).toMatch(/status: \(keepShipped \? existing!\.status : status\) as Order\['status'\]/)
+    // The kept status, also when eBay said a word that Nexus does not know.
+    expect(text).toMatch(/status: \(existing && \(keepShipped \|\| order\.unknownWord\) \? existing\.status : status\) as Order\['status'\]/)
   })
 
   it('Etsy: the status only moves forward (mergeStatus), so PARTIALLY_SHIPPED stays on an older "paid" read', () => {

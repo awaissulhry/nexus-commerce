@@ -32,7 +32,7 @@ import { z } from 'zod'
 import { FEATURES as F, FIELDS } from '@nexus/shared/permissions'
 import prisma from '../../../db.js'
 import { lowerAdGroupBids, restoreAdGroupBids } from '../../advertising/ads-bid-suppression.service.js'
-import { updateAdGroupWithSync, updateAdTargetWithSync, type AdsActor } from '../../advertising/ads-mutation.service.js'
+import { orNotSent, updateAdGroupWithSync, updateAdTargetWithSync, type AdsActor } from '../../advertising/ads-mutation.service.js'
 import {
   moveKey, readStockAdGroups, SHARED_WORDS, stockBidRules, stockBidsNow, stockFloorsNow, stockGiveBackMoves, stockLoweringMoves, STOCK_READ_MAX_AD_GROUPS,
   type StepRecord, type StockAdGroup, type StockBidMove, type StockProduct,
@@ -133,9 +133,10 @@ async function namedGroups(args: Record<string, unknown>): Promise<{ groups: Sto
 /** A plain bid write of one ad group default or one target, as the approved request (the normal Claude bid path). */
 function writeBid(m: Pick<StockBidMove, 'kind' | 'id'>, cents: number, w: { actor: AdsActor; reason: string; changeSetId: string; manual: boolean; confirmOwnLimits: boolean; force: boolean }) {
   const common = { actor: w.actor, reason: w.reason, changeSetId: w.changeSetId, manual: w.manual, force: w.force, ...(w.force ? {} : { confirmOwnLimits: w.confirmOwnLimits }) }
-  return m.kind === 'adGroup'
+  // One that could not be saved is a refused one: the loop goes on, and what did land is kept in the change's record.
+  return orNotSent(m.kind === 'adGroup'
     ? updateAdGroupWithSync({ adGroupId: m.id, patch: { defaultBidCents: cents }, ...common })
-    : updateAdTargetWithSync({ adTargetId: m.id, patch: { bidCents: cents }, ...common })
+    : updateAdTargetWithSync({ adTargetId: m.id, patch: { bidCents: cents }, ...common }))
 }
 
 /** How a stock change records its ad groups and bids, and what the undo guard compares now. */
@@ -358,13 +359,13 @@ async function runLower(args: Record<string, unknown>, ctx: ToolContext): Promis
       continue
     }
     // A step: plain bid writes (not forced), so the gate, the bounds and the step clamp judge each as any Claude bid.
-    let refused = 0
+    const refused: string[] = []
     for (const m of plan.moves) {
       const out = await writeBid(m, m.toCents, { actor: run.actor, reason: run.reason, changeSetId: run.changeSetId, manual: run.manual, confirmOwnLimits: run.confirmOwnLimits, force: false })
       if (out.ok) { moved++; steps.push({ adGroupId: plan.group.id, kind: m.kind, id: m.id, fromCents: m.fromCents, toCents: m.toCents }) }
-      else refused++
+      else refused.push(`“${m.text}”: ${out.error ?? 'refused'}`)
     }
-    if (refused) failed.push(`${groupLabel(plan.group)} (${plural(refused, 'bid')} refused)`)
+    if (refused.length) failed.push(`${groupLabel(plan.group)} (${plural(refused.length, 'bid')} refused — ${named(refused)})`)
   }
   const floorGroups = plans.filter((x) => x.how === 'floor')
   const stepAdGroupIds = [...new Set(steps.map((s) => s.adGroupId))]
@@ -374,7 +375,16 @@ async function runLower(args: Record<string, unknown>, ctx: ToolContext): Promis
     after: await stockStateOf({ after: { adGroups: floorGroups.map((x) => ({ adGroupId: x.group.id, floored: false, by: null })), stepAdGroupIds, steps: steps.map((s) => ({ kind: s.kind, id: s.id, cents: null })) } }),
   }
   const data = { lowered: plans.length, floored: floorGroups.length, stepped: stepAdGroupIds.length, bidsMoved: moved, failed: failed.length, reach: p.reach, changeSetId: run.changeSetId, note: 'Each lowered bid is queued for Amazon; approval-status follows them.' }
-  if (failed.length) return { ok: false, data, change, error: `Partly run: ${moved} bids lowered; ${named(failed)}. undo-change puts back what ran.` }
+  // No bid went down. An ad group that is stopped all the same (its floor is set) is a change, and is recorded.
+  const stopped = change.after.adGroups.filter((g) => g.floored).length
+  if (failed.length && !moved) {
+    return stopped
+      ? { ok: false, data, change, error: `Partly run: ${plural(stopped, 'ad group')} stopped, but no bid is down yet; ${named(failed)}. undo-change puts it back.` }
+      : { ok: false, data, error: `Not run: no bid was lowered; ${named(failed)}.` }
+  }
+  // Partly run is run (as bulk-ad-bid-change): only an executed change is recorded, and the undo needs that record to know what
+  // was lowered. What was not is named.
+  if (failed.length) return { ok: true, data: { ...data, notLowered: failed, note: `Partly run: ${plural(moved, 'bid')} lowered; ${named(failed)}. undo-change puts back what ran; ask again for the rest.` }, change }
   return { ok: true, data, change }
 }
 
@@ -538,7 +548,7 @@ async function runRestore(args: Record<string, unknown>, ctx: ToolContext): Prom
   const p = fresh.preview as { reach: StoredReach }
   const run = approvedRun(ctx, String(args.why ?? '').trim() || 'stock is back: bids given back')
   if ('refusal' in run) return notRun(`Not run: ${run.refusal}.`)
-  let refused = 0
+  const refusedBids: string[] = []
   const given: StepEntry[] = []
   for (const plan of plans) {
     // A person's floor first (its remembered bids, retry-safe); then each bid that goes back through the stock steps, a
@@ -548,9 +558,10 @@ async function runRestore(args: Record<string, unknown>, ctx: ToolContext): Prom
       if (plan.group.ownFloor && !m.viaSteps) { given.push({ adGroupId: plan.group.id, kind: m.kind, id: m.id, fromCents: m.fromCents, toCents: m.toCents }); continue }
       const out = await writeBid(m, m.toCents, { actor: run.actor, reason: run.reason, changeSetId: run.changeSetId, manual: run.manual, confirmOwnLimits: run.confirmOwnLimits, force: true })
       if (out.ok || out.error === 'no_changes') given.push({ adGroupId: plan.group.id, kind: m.kind, id: m.id, fromCents: m.fromCents, toCents: m.toCents })
-      else refused++
+      else refusedBids.push(`“${m.text}” (${out.error ?? 'refused'})`)
     }
   }
+  const refused = refusedBids.length
   const restored = given.length
   const floorGroups = plans.filter((x) => x.group.ownFloor)
   const change = {
@@ -560,7 +571,8 @@ async function runRestore(args: Record<string, unknown>, ctx: ToolContext): Prom
   const still = change.after.adGroups.filter((g) => g.floored)
   const data = { gaveBack: plans.length - still.length, bidsRestored: restored, reach: p.reach, changeSetId: run.changeSetId, note: 'Each bid is queued for Amazon; approval-status follows them.' }
   if (still.length || refused) {
-    return { ok: false, data, change, error: `Partly run: ${restored} bids given back${still.length ? `; ${plural(still.length, 'ad group')} stay floored until every bid is accepted` : ''}${refused ? `; ${plural(refused, 'bid')} refused by the write` : ''}. Approve again to retry.` }
+    const back = restored > 0 || still.length < floorGroups.length
+    return { ok: false, data, ...(back ? { change } : {}), error: `Partly run: ${restored} bids given back${still.length ? `; ${plural(still.length, 'ad group')} stay floored until every bid is accepted` : ''}${refused ? `; ${plural(refused, 'bid')} refused by the write: ${named(refusedBids)}` : ''}. ${back ? 'Ask again for the rest.' : 'Approve again to retry.'}` }
   }
   return { ok: true, data, change }
 }

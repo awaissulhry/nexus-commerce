@@ -18,6 +18,7 @@
 import { OPEN_PICK_BATCH_STATUSES, PICKABLE_SHIPMENT_STATUSES, type PickBatchStatus } from '@nexus/shared/pick-batch'
 import { commandConflict, commandConflictMessage, keepsKey } from '@/lib/command-key'
 import { needsPermission } from '../../_lib/heldWords'
+import { splitAsks, type AskRow } from '../_lib/askFirst'
 import { channelWords } from '../_lib/outboundWords'
 import { shipmentStatusWords } from '../_lib/statusWords'
 import type { StatusTone } from '../../_ui/statusTone'
@@ -164,6 +165,11 @@ export function batchHead(answer: BatchDetailAnswer): BatchHead {
   }
 }
 
+/** How many parcels of a picked batch can get a bought label now: picked or packed, not on hold, not our own courier's. */
+export const labelsToBuy = (answer: BatchDetailAnswer): number =>
+  answer.batch.status === 'PICKED' ? answer.orders.filter((o) => (o.status === 'PICKED' || o.status === 'PACKED') && !o.held && o.carrierCode !== 'MANUAL').length : 0
+export const buyLabelsWords = (n: number): string => `Buy ${n === 1 ? 'the label' : `${n} labels`}…`
+
 /** The done banner: "This batch is picked. Its shipments wait on Pack." (null while the batch is live). */
 export function doneWords(status: PickBatchStatus | string): string | null {
   if (status === 'PICKED') return 'This batch is picked. Its shipments wait on Pack.'
@@ -250,13 +256,22 @@ export function cancelledWords(code: string, freed: number): string {
   return `${code} cancelled · ${shipmentWord(freed)} back on To pick`
 }
 
+// ── Mark batch picked: the question ──
+
+/** Orders of the batch that a person must look at first, among those that Mark picked would move; `rest`: how many others it moves. */
+export function batchAsks(orders: readonly BatchShipment[]): { rows: AskRow[]; rest: number } {
+  const { rows, rest } = splitAsks(orders.filter((o) => isPickable(o) && o.held !== true), (o) => ({ id: o.shipmentId, ref: o.orderRef }))
+  return { rows, rest: rest.length }
+}
+
 // ── Mark batch picked: the answer (O-14e) ────────────────────────────────────────────────────────────────────────
 
-export interface SkippedShipment { shipmentId: string; status: string; reason: string }
+export interface SkippedShipment { shipmentId: string; status: string; reason: string; /** ASK_FIRST: why a person must look at the order first. */ why?: string }
 export interface PickedAnswerBody { batch?: PickBatchRow; picked?: number; skipped?: SkippedShipment[]; code?: string; error?: string; status?: string }
 
 /** Why the API skipped a shipment, in words: "on hold: release it first. It waits in Ship queue › On hold." */
-export function skipWords(s: Pick<SkippedShipment, 'status' | 'reason'>): string {
+export function skipWords(s: Pick<SkippedShipment, 'status' | 'reason' | 'why'>): string {
+  if (s.reason === 'ASK_FIRST') return `it waits for you first: ${s.why ?? 'look at the order'}. It is back on To pick.`
   if (s.reason === 'HELD') return 'on hold: release it first. It waits in Ship queue › On hold.'
   if (s.reason === 'BINNED') return 'in Trash: restore it first.'
   return `already ${shipmentStatusWords(s.status).label.toLowerCase()}: only a shipment not picked yet is marked.`
@@ -454,7 +469,11 @@ export function notesBody(text: string): string {
 
 // ── Print: the batch's own pick sheet ────────────────────────────────────────────────────────────────────────────
 
-export interface PrintLine { bin: string; sku: string; product: string; qty: number }
+export interface PrintLine {
+  bin: string; sku: string; product: string; qty: number
+  /** A smaller line under the product (the pick list: which orders it is for, until when it must ship). */
+  note?: string
+}
 
 export interface PrintSheet {
   title: string
@@ -523,12 +542,12 @@ export interface ShapeShipment { shipmentId: string; orderRef: string; words: st
 
 export interface ShapeGroups { single: ShapeShipment[]; multi: ShapeShipment[] }
 
-/** The free To pick shipments of one warehouse (none already in an open batch), split by their lines. */
+/** The free To pick shipments of one warehouse (none already in an open batch, none that waits for a person first), split by their lines. */
 export function shapeGroups(answer: PickListAnswer | null, warehouseId: string): ShapeGroups {
   const w = answer?.warehouses.find((x) => x.warehouseId === warehouseId)
   const out: ShapeGroups = { single: [], multi: [] }
   for (const s of w?.shipments ?? []) {
-    if (s.pickBatch || s.items.length === 0) continue
+    if (s.pickBatch || s.items.length === 0 || s.askFirst) continue
     const channel = s.orderChannel ? channelWords(s.orderChannel, s.marketplace) : 'No channel'
     const units = s.items.reduce((a, i) => a + i.quantity, 0)
     if (s.items.length === 1) out.single.push({ shipmentId: s.shipmentId, orderRef: s.orderRef, units, words: `${channel} · ${s.items[0]!.sku} ×${s.items[0]!.quantity}` })
@@ -536,6 +555,10 @@ export function shapeGroups(answer: PickListAnswer | null, warehouseId: string):
   }
   return out
 }
+
+/** The free shipments that are in no group, because a person must look at their orders first: the dialog names them. */
+export const shapeAsks = (answer: PickListAnswer | null, warehouseId: string): AskRow[] =>
+  splitAsks((answer?.warehouses.find((x) => x.warehouseId === warehouseId)?.shipments ?? []).filter((s) => !s.pickBatch), (s) => ({ id: s.shipmentId, ref: s.orderRef })).rows
 
 /**
  * The groups are frozen when the dialog opens (or the warehouse changes): a later read never adds a shipment nobody saw,
@@ -646,7 +669,7 @@ export function settleFrozen(f: FrozenShapes, answer: PickListAnswer | null): { 
 }
 
 export const SHAPE_DEFS: readonly { id: ShapeId; title: string; mode: 'PILE' | 'ORDER'; hint: string }[] = [
-  { id: 'single', title: 'One line each: labels first', mode: 'PILE', hint: 'Pick one pile, then Pack + print label item by item: no sorting by order. Mark the batch picked before any label is bought: a labelled shipment is skipped.' },
+  { id: 'single', title: 'One line each: labels first', mode: 'PILE', hint: 'Pick one pile, then Pack + print label item by item: no sorting by order. Mark the batch picked before any label is bought: a labelled shipment is skipped. The picked batch then has “Buy labels”: all its parcels chosen, one price, one PDF.' },
   { id: 'multi', title: 'Several lines: pick by order', mode: 'ORDER', hint: "Picked shipment by shipment, so each order's items stay together for Pack." },
 ]
 
@@ -662,7 +685,6 @@ export interface ShapeView {
   createHeld: string | undefined
 }
 
-export const BUY_LABELS_LATER = 'Coming later: one label purchase and one PDF for a whole batch is new backend (size M). Today: Shipments › Label to buy → Buy labels.'
 
 export function shapeView(
   groups: ShapeGroups,

@@ -14,7 +14,7 @@
  * This helper closes the gap by exposing one canonical waterfall:
  *
  *   Tier 1 (PRIMARY)   Order.totalPrice                if > 0
- *   Tier 2 (FALLBACK)  SUM(OrderItem.price * quantity) if all items have price > 0
+ *   Tier 2 (FALLBACK)  the value of its lines (@nexus/shared/order-lines) if all items have price > 0
  *   Tier 3 (ESTIMATE)  ChannelListing.price            (per productId + marketplace)
  *                      → Product.basePrice             (fallback within tier 3)
  *   Tier 4 (NONE)      0                               + awaitingPrice flag
@@ -33,13 +33,14 @@
 
 import prisma from '../../db.js'
 import { getFxRate } from '../fx-rate.service.js'
+import { lineValues } from '@nexus/shared/order-lines'
 
 // ── Types ────────────────────────────────────────────────────────────
 
 /** Where the revenue number came from — used for `*` annotations + telemetry. */
 export type RevenueSource =
   | 'order_total'       // Order.totalPrice (canonical)
-  | 'item_sum'          // SUM(OrderItem.price * quantity) — items have real prices
+  | 'item_sum'          // the value of the lines — items have real prices
   | 'channel_listing'   // ChannelListing.price × quantity (estimate)
   | 'base_price'        // Product.basePrice × quantity (estimate, weaker)
   | 'mixed_estimate'    // some items from channel_listing, some from base_price
@@ -62,6 +63,8 @@ export interface OrderForRevenue {
   totalPrice: DecimalLike
   /** ISO currency code; defaults to 'EUR' for IT/DE/FR/ES markets. */
   currencyCode?: string | null
+  /** AMAZON, EBAY …: what `price` of a line means (@nexus/shared/order-lines). Left out: the price of one piece. */
+  channel?: string | null
   /** Amazon marketplace code ('IT', 'DE', etc.) — keys the ChannelListing lookup. */
   marketplace?: string | null
   /** Order line items (must be included by the caller's findMany select). */
@@ -191,23 +194,14 @@ export function computeOrderRevenue(
     }
   }
 
-  // ── Tier 2: SUM(OrderItem.price * quantity) ───────────────────
+  // ── Tier 2: the value of the lines ─────────────────────────────
   // Requires ALL items to have a positive price — partial item data
   // would silently under-report. Falls through to tier 3 if any item
   // is missing a price.
   const items = order.items ?? []
   if (items.length > 0) {
-    let itemSumCents = 0
-    let allHavePrice = true
-    for (const it of items) {
-      const unit = toNumber(it.price)
-      if (unit > 0) {
-        itemSumCents += Math.round(unit * 100) * (it.quantity ?? 0)
-      } else {
-        allHavePrice = false
-        break
-      }
-    }
+    const allHavePrice = items.every((it) => toNumber(it.price) > 0)
+    const itemSumCents = lineValues(order.channel ?? '', 0, items.map((it) => ({ pieces: it.quantity ?? 0, priceCents: Math.round(toNumber(it.price) * 100) }))).reduce((a, b) => a + b, 0)
     if (allHavePrice && itemSumCents > 0) {
       const { cents, fxMissing } = applyFx(itemSumCents, currency, fxLookup)
       return {

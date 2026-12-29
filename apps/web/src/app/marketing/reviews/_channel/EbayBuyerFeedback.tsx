@@ -15,7 +15,8 @@
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
 import { ThumbsUp } from 'lucide-react'
-import { Banner, Card, Field, Modal, useToast } from '@/design-system/components'
+import { CardsOnPhone } from '@/app/marketing/reviews/_shell/CardsOnPhone'
+import { Banner, Card, Field, Modal, useToast, useNarrow } from '@/design-system/components'
 import {
   GridCard, GridNoRowsOverlay, GridSelectionActions, GridToolbar, NexusGrid, SelectionLabel, gridGeometry,
   type ColDef, type GridApi, type ICellRendererParams,
@@ -76,11 +77,11 @@ const ActionCell = memo(function ActionCell({ data, context }: Cell) {
 })
 
 const COLUMNS: ColDef<BuyerFeedbackRow>[] = [
-  { colId: 'sale', headerName: 'Sale', minWidth: 200, flex: 1, cellRenderer: SaleCell },
-  { colId: 'buyer', headerName: 'Buyer', width: 180, cellRenderer: BuyerCell },
-  { colId: 'when', headerName: 'Sold', width: 190, cellRenderer: WhenCell },
-  { colId: 'status', headerName: 'Status', width: 200, cellRenderer: StatusCell },
-  { colId: 'action', headerName: '', width: 150, cellRenderer: ActionCell },
+  { colId: 'sale', headerName: 'Sale', minWidth: 180, flex: 1, cellRenderer: SaleCell },
+  { colId: 'buyer', headerName: 'Buyer', width: 150, cellRenderer: BuyerCell },
+  { colId: 'when', headerName: 'Sold', width: 160, cellRenderer: WhenCell },
+  { colId: 'status', headerName: 'Status', width: 184, cellRenderer: StatusCell },
+  { colId: 'action', headerName: '', width: 146, cellRenderer: ActionCell },
 ]
 const rowId = (p: { data: BuyerFeedbackRow }) => p.data.id
 
@@ -122,7 +123,7 @@ export function EbayBuyerFeedback({ lock, canManage }: { lock: ReviewsLock; canM
   const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false }), [])
   const onGridReady = useCallback((e: { api: GridApi<BuyerFeedbackRow> }) => setApi(e.api), [])
   const onSelectionChanged = useCallback((e: { api: GridApi<BuyerFeedbackRow> }) => setTicked(e.api.getSelectedRows()), [])
-  const clear = useCallback(() => { if (api && !api.isDestroyed()) api.deselectAll() }, [api])
+  const clear = useCallback(() => { setTicked([]); if (api && !api.isDestroyed()) api.deselectAll() }, [api])
   const noRowsParams = useMemo(() => ({
     title: 'No sales wait for your feedback',
     message: page?.readWords ?? 'eBay lists the sales you have not left feedback for yet; Nexus reads them every 30 minutes.',
@@ -130,6 +131,12 @@ export function EbayBuyerFeedback({ lock, canManage }: { lock: ReviewsLock; canM
 
   const allHeld = !page ? 'The list is still loading.' : !canManage ? MANAGE_BUYER_FEEDBACK : ready.length === 0 ? 'No sale can get feedback now: each one says why in the list.' : null
   const tickedHeld = buyerSendHeld({ canManage, rows: ticked, text: DEFAULT_BUYER_FEEDBACK })
+  const narrow = useNarrow()
+  const tickedButton = (
+    <Button size="sm" aria-label="Send the ticked sales for approval" onClick={() => setDialog(ticked)} heldReason={tickedHeld}>
+      <ThumbsUp size={13} aria-hidden /> <SelectionLabel>{`Leave positive for ${ticked.length.toLocaleString('en')}…`}</SelectionLabel>
+    </Button>
+  )
 
   return (
     <section id={LEAVE_FEEDBACK_ID} aria-label="Leave feedback for buyers">
@@ -158,11 +165,9 @@ export function EbayBuyerFeedback({ lock, canManage }: { lock: ReviewsLock; canM
                   count={ticked.length > 0 ? <><b>{ticked.length.toLocaleString('en')}</b> selected</> : <><b>{rows.length.toLocaleString('en')}</b> sales</>}
                   right={page.counts.waitingApproval > 0 ? <Button asChild size="sm"><Link href="/fleet/approvals">Open Approvals</Link></Button> : undefined}
                 >
-                  {ticked.length > 0 ? (
+                  {ticked.length > 0 && !narrow ? (
                     <GridSelectionActions>
-                      <Button size="sm" aria-label="Send the ticked sales for approval" onClick={() => setDialog(ticked)} heldReason={tickedHeld}>
-                        <ThumbsUp size={13} aria-hidden /> <SelectionLabel>{`Leave positive for ${ticked.length.toLocaleString('en')}…`}</SelectionLabel>
-                      </Button>
+                      {tickedButton}
                       <Button size="sm" variant="link" onClick={clear}>Clear</Button>
                     </GridSelectionActions>
                   ) : (
@@ -171,6 +176,7 @@ export function EbayBuyerFeedback({ lock, canManage }: { lock: ReviewsLock; canM
                 </GridToolbar>
               )}
             >
+              <CardsOnPhone<BuyerFeedbackRow> label="Sales to rate" rows={rows} rowId={(r) => r.id} columns={columnDefs} context={context} empty={noRowsParams} fields={{ action: { role: 'footer' } }} ticked={{ ids: ticked.map((r) => r.id), onChange: (ids) => setTicked(rows.filter((r) => ids.includes(r.id))), actions: tickedButton }}>
               <NexusGrid<BuyerFeedbackRow>
                 domLayout="autoHeight"
                 rows="media"
@@ -185,6 +191,7 @@ export function EbayBuyerFeedback({ lock, canManage }: { lock: ReviewsLock; canM
                 noRowsOverlayComponent={GridNoRowsOverlay}
                 noRowsOverlayComponentParams={noRowsParams}
               />
+              </CardsOnPhone>
             </GridCard>
           )}
           <p className={s.note}>Buyers with an open return or case are held until it closes. Sales Nexus has no order for show no buyer or date: eBay names neither.</p>

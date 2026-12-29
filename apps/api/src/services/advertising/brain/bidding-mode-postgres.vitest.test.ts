@@ -32,6 +32,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import { concurrentDatabase, concurrentDatabaseUrl } from '../../../test-support/concurrent-database.js'
 import { seedAdsFixture } from '../../../test-support/ads-fixtures.js'
+import { landAdWrites } from '../../../test-support/land-ad-writes.js'
 import { withWorkspace } from '../../../lib/workspace-context.js'
 
 let database: Awaited<ReturnType<typeof concurrentDatabase>>
@@ -291,6 +292,8 @@ describe.skipIf(!concurrentDatabaseUrl())('AB-17 — the bidding-strategy lever 
     // ISO text, not a Date: node-pg writes a Date in the machine's own zone into these zone-less columns (UTC in Nexus).
     await database.pool.query('UPDATE "AdsBrainStrategyTest" SET "switchedAt" = $2 WHERE id = $1', [t.id, switchedAt.toISOString()])
     await database.pool.query('UPDATE "AdvertisingActionLog" SET "createdAt" = $2 WHERE "workspaceId" = $1 AND "entityId" = \'c-up\'', [W, switchedAt.toISOString()])
+    // It arrived at Amazon long ago: while a person's change waits, the brain writes nothing over it.
+    await inW(() => landAdWrites(database.client))
     const switchDay = Date.parse(`${isoDay(switchedAt)}T00:00:00Z`)
     const daily = []
     for (let i = -16; i <= 19; i++) {

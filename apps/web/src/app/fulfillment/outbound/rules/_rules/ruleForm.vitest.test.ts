@@ -132,7 +132,8 @@ describe('number fields are text: what the browser cannot read is never an empty
   it('"12,50" is 12.50 (1250 cents); "1.2.3", "abc", "1,234.5" are refused with words', () => {
     expect(numOf('12,50')).toBe(12.5)
     expect(numOf('  ')).toBeUndefined()
-    for (const bad of ['1.2.3', 'abc', '1,234.5', '12 50', '1e3']) expect(numOf(bad)).toBeNaN()
+    // "1.000" was kept as 1 euro, and a rule "hold orders from 1.000" then held every order (06-22).
+    for (const bad of ['1.2.3', 'abc', '1,234.5', '12 50', '1e3', '1.000', '2,500']) expect(numOf(bad)).toBeNaN()
     const base = { ...toForm(null), name: 'x' }
     expect(fromForm({ ...base, totMax: '12,50' }).conditions).toEqual({ orderTotalCentsMax: 1250 })
     expect(formErrors({ ...base, totMax: '12,50' })).toEqual({})
@@ -205,7 +206,7 @@ describe('the test (board O30cRuleTest)', () => {
   it('what the test used: the order facts, weight and hazmat included (live since #3162)', () => {
     expect(testResult(answer).used.map((u) => `${u.label}: ${u.value}`)).toEqual([
       'Channel: eBay', 'Market: IT', 'Ships to: IT', 'Order total: €449', 'Order lines: 1', 'Prime: Not an Amazon order',
-      'Weight: 1250 g', 'Hazmat: No', 'SKUs: XAVIA-HLM-WHT-M',
+      'Weight: 1250 g', 'Hazmat: No', 'Tags: None', 'SKUs: XAVIA-HLM-WHT-M',
     ])
     const unknown = testResult({ ...answer, matchedRule: null, context: { ...answer.context, weightGrams: null } })
     expect(unknown.winner).toBeNull()
@@ -266,5 +267,29 @@ describe('the Service select (board O30bRuleEditor: a select of the live service
     expect(serviceHint('reading')).toBe("Reading Sendcloud's services…")
     expect(serviceHint('other')).toMatch(/^Services are listed for Sendcloud/)
     expect(serviceHint('Nexus answered 500.')).toBe("Sendcloud's services could not be read: Nexus answered 500.")
+  })
+})
+
+describe('order tag and label extras', () => {
+  const stored = { name: 'R', description: null, conditions: { channel: ['EBAY'] }, actions: { requireSignature: true } }
+  it('a tag is written by its id; a rule that nobody touched there keeps what it has', () => {
+    const start = toForm(stored)
+    expect(saveBody({ ...start, tags: ['t1'] }, start, stored).conditions).toEqual({ channel: ['EBAY'], orderTags: ['t1'] })
+    const tagged = { ...stored, conditions: { orderTags: ['t1'] } }, from = toForm(tagged)
+    expect(saveBody({ ...from, name: 'New name' }, from, tagged).conditions).toEqual({ orderTags: ['t1'] })
+    expect(saveBody({ ...from, tags: [] }, from, tagged).conditions).toEqual({})
+  })
+  it('an old rule is not switched on by another change; its own tick does it, and it wants the insured sum', () => {
+    const start = toForm(stored)
+    expect(start.useExtras).toBe(false)
+    expect(saveBody({ ...start, name: 'New name' }, start, stored).actions).toEqual({ requireSignature: true })
+    expect(saveBody({ ...start, useExtras: true }, start, stored).actions).toEqual({ requireSignature: true, useExtras: true })
+    expect(formErrors({ ...start, useExtras: true, ins: true }).insAmt).toBe('Write up to how much the parcel is insured')
+    expect(formErrors({ ...start, ins: true }).insAmt).toBeUndefined()
+  })
+  it('a new rule uses what it asks for; without extras nothing is written', () => {
+    const start = toForm(null)
+    expect(saveBody({ ...start, name: 'R', sig: true }, start, null).actions).toEqual({ requireSignature: true, useExtras: true })
+    expect(saveBody({ ...start, name: 'R', carrier: 'SENDCLOUD' }, start, null).actions).toEqual({ preferCarrierCode: 'SENDCLOUD' })
   })
 })

@@ -20,12 +20,14 @@ import '@/app/_shared/shared-shell.css'
 
 import type { ReactNode } from 'react'
 import { ProductsRail } from './_shell/ProductsRail'
+import sheet from './_shell/sheetPage.module.css'
 
 export default function ProductsNextLayout({ children }: { children: ReactNode }) {
   return (
     <div className="h10-shell nds-theme-responsive">
       <ProductsRail />
-      <div className="h10-main">{children}</div>
+      {/* Edge to edge: the pages draw their own band and sheet (`_shell/SheetPage.tsx`). */}
+      <div className={`h10-main ${sheet.main}`}>{children}</div>
     </div>
   )
 }

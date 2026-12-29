@@ -21,6 +21,11 @@ export type BulkOpsScope =
 export const PRODUCT_STATUSES = ['ACTIVE', 'DRAFT', 'INACTIVE'] as const
 export type ProductStatusFilter = (typeof PRODUCT_STATUSES)[number]
 
+/** Listed here · not listed here · waits for Publish · cannot be published: the server's `listed=`. */
+export const LISTED_FILTERS = ['yes', 'no', 'waiting', 'blocked'] as const
+export type ListedFilter = (typeof LISTED_FILTERS)[number]
+export const listedFilter = (value: string | null | undefined): ListedFilter | null => LISTED_FILTERS.find((one) => one === value) ?? null
+
 export interface BulkOpsQuery {
   scope: BulkOpsScope
   /** The Shared product's market (its prices and its default language); `null` = the page chooses (the last one used). */
@@ -36,7 +41,10 @@ export interface BulkOpsQuery {
   status: ProductStatusFilter | null
   types: string[]
   brands: string[]
-  listed: 'yes' | 'no' | null
+  /** A channel view's tiles and "Listing here": one of `LISTED_FILTERS`. */
+  listed: ListedFilter | null
+  /** A channel view, "Price follows base": a row that sells here follows the base price (`yes`) or has its own (`no`) (read: `priceFollows=`). */
+  follows: 'yes' | 'no' | null
   /** Tile / toggle "Missing required": families with a row that misses a required value (read: `readiness=missing`). */
   missing: boolean
   /** Tile "No base price": families with a row that sells and has no base price (read: `basePrice=none`). */
@@ -46,7 +54,7 @@ export interface BulkOpsQuery {
   /** The base price range, inclusive (read: `priceMin` / `priceMax`); `null` = no bound. */
   priceMin: number | null
   priceMax: number | null
-  /** Stock: in · low (1–5) · out, the products list's rule (read: `stock=`). */
+  /** Stock: in · low (up to the product's own limit) · out, the products list's rule (read: `stock=`). */
   stock: StockLevel[]
 }
 
@@ -55,7 +63,7 @@ export type StockLevel = (typeof STOCK_LEVELS)[number]
 
 export const DEFAULT_BULK_OPS_QUERY: BulkOpsQuery = {
   scope: { kind: 'master' }, market: null, locale: null, page: 1, limit: DEFAULT_FAMILY_PAGE_SIZE,
-  q: '', status: null, types: [], brands: [], listed: null, missing: false, noBase: false, listedOn: [], priceMin: null, priceMax: null, stock: [],
+  q: '', status: null, types: [], brands: [], listed: null, follows: null, missing: false, noBase: false, listedOn: [], priceMin: null, priceMax: null, stock: [],
 }
 
 const COORDINATE = /^[A-Z_]{2,20}:[A-Z]{2,8}$/
@@ -107,7 +115,8 @@ export function parseBulkOpsQuery(params: URLSearchParams): BulkOpsQuery {
     status: (PRODUCT_STATUSES as readonly string[]).includes(status) ? (status as ProductStatusFilter) : null,
     types: list(params.get('types') ?? params.get('productType')),
     brands: list(params.get('brands')),
-    listed: listed === 'yes' || listed === 'no' ? listed : null,
+    listed: listedFilter(listed),
+    follows: params.get('follows') === 'yes' ? 'yes' : params.get('follows') === 'no' ? 'no' : null,
     missing: params.get('missing') === '1',
     noBase: params.get('nobase') === '1',
     listedOn: list(params.get('listedOn')).map((c) => c.toUpperCase()).filter((c) => COORDINATE.test(c)),
@@ -134,6 +143,7 @@ export function serializeBulkOpsQuery(query: BulkOpsQuery): string {
   if (query.types.length) params.set('types', query.types.join(','))
   if (query.brands.length) params.set('brands', query.brands.join(','))
   if (query.listed) params.set('listed', query.listed)
+  if (query.follows) params.set('follows', query.follows)
   if (query.missing) params.set('missing', '1')
   if (query.noBase) params.set('nobase', '1')
   if (query.listedOn.length) params.set('listedOn', query.listedOn.join(','))
@@ -145,21 +155,21 @@ export function serializeBulkOpsQuery(query: BulkOpsQuery): string {
 
 /** Everything that makes a new sheet: a change of any of these starts the sheet again (and resets its undo). */
 export function bulkOpsSheetKey(query: BulkOpsQuery, market: string, locale: string): string {
-  return JSON.stringify([query.scope, market, locale, query.page, query.limit, query.q, query.status, query.types, query.brands, query.listed, query.missing, query.noBase, query.listedOn, query.priceMin, query.priceMax, query.stock])
+  return JSON.stringify([query.scope, market, locale, query.page, query.limit, query.q, query.status, query.types, query.brands, query.listed, query.follows, query.missing, query.noBase, query.listedOn, query.priceMin, query.priceMax, query.stock])
 }
 
 /** A new search or filter starts on page 1: page 3 of the old result means nothing in the new one. */
-export type BulkOpsFilterKey = 'q' | 'status' | 'types' | 'brands' | 'listed' | 'missing' | 'noBase' | 'listedOn' | 'priceMin' | 'priceMax' | 'stock'
+export type BulkOpsFilterKey = 'q' | 'status' | 'types' | 'brands' | 'listed' | 'follows' | 'missing' | 'noBase' | 'listedOn' | 'priceMin' | 'priceMax' | 'stock'
 export function withFilters(query: BulkOpsQuery, patch: Partial<Pick<BulkOpsQuery, BulkOpsFilterKey>>): BulkOpsQuery {
   return { ...query, ...patch, page: 1 }
 }
 
 /** No filter at all (the search stays unless `search` is true): the bar's Clear, the chips' "Clear all". */
 export function withoutFilters(query: BulkOpsQuery, search = false): BulkOpsQuery {
-  return withFilters(query, { status: null, types: [], brands: [], listed: null, missing: false, noBase: false, listedOn: [], priceMin: null, priceMax: null, stock: [], ...(search ? { q: '' } : {}) })
+  return withFilters(query, { status: null, types: [], brands: [], listed: null, follows: null, missing: false, noBase: false, listedOn: [], priceMin: null, priceMax: null, stock: [], ...(search ? { q: '' } : {}) })
 }
 
 /** A search or a filter narrows the families (the empty sheet then offers to clear them). */
 export const filtersOn = (query: BulkOpsQuery): boolean =>
-  !!(query.q || query.status || query.types.length || query.brands.length || query.listed || query.missing || query.noBase
+  !!(query.q || query.status || query.types.length || query.brands.length || query.listed || query.follows || query.missing || query.noBase
     || query.listedOn.length || query.priceMin !== null || query.priceMax !== null || query.stock.length)

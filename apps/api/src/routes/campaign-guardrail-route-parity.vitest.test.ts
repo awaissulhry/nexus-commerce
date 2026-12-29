@@ -6,10 +6,12 @@
  *
  * On a real PostgreSQL (PGlite). The snapshot beside this file was WRITTEN BY THE ROUTES BEFORE THE MOVE and is read
  * unchanged after it: every answer, the campaign's columns and settings after each call, and the audit rows written.
+ * Added since (25 December 2026): the three lines of the log that say who changed the limit for a person's own bids; it had none.
  */
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../test-support/formula-database.js'
+import { FIELDS } from '@nexus/shared/permissions'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
@@ -47,7 +49,8 @@ beforeAll(async () => {
   database = await formulaDatabase()
   const { default: advertisingRoutes } = await import('./advertising.routes.js')
   app = Fastify()
-  app.addHook('preHandler', (_request, _reply, done) => withWorkspace(business, done))
+  // The person of these requests may see what the ads cost, so a refusal is said with its amounts.
+  app.addHook('preHandler', (request, _reply, done) => { request.__rbacResolved = { isOwner: false, permissions: new Set<string>([FIELDS.financialsAdspendView]) }; withWorkspace(business, done) })
   await app.register(advertisingRoutes, { prefix: '/api' })
   await app.ready()
   await withWorkspace(business, async () => {

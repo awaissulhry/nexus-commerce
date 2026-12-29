@@ -43,7 +43,7 @@ export async function sendKeyed<T>(slot: CommandKey, url: string, init: RequestI
   if (!keep(response.status, body)) slot.settle(key, 200, null)
   return { status: response.status, ok: response.ok, body }
 }
-const DAYS_HINT = 'The daily job books it with Sendcloud each morning of these days'
+const DAYS_HINT = 'The daily job books it with Sendcloud each morning of these days, not on a national holiday'
 const FROZEN = 'The last Book pickup may have booked it: the form stays as it is. Book pickup again sends the same request (Nexus answers it once); Cancel starts a new booking, so check the Sendcloud panel first.'
 
 export interface BookPickupFormProps {

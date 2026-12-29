@@ -1,0 +1,13 @@
+import { describe, expect, it } from 'vitest'
+import { causesOf, type WhyIn } from './why-pure.js'
+
+const x = (o: Partial<WhyIn> = {}): WhyIn => ({ changePct: -50, prices: [], stock: { gonePct: 0, names: [], since: null, backPct: 0 }, photos: [], bids: { low: 0, of: 4, since: null, up: 1, down: 1 }, buybox: { before: 90, now: 88 }, views: { before: 1000, now: 950 }, season: { before: 10, now: 10 }, ...o })
+const roles = (o: Partial<WhyIn>) => causesOf(x(o)).map((c) => `${c.kind} ${c.role}`)
+describe('why it sells less', () => {
+  it('sizes that many buy are gone: that is the most likely, a photo only stands beside it', () => { const c = causesOf(x({ stock: { gonePct: 34, names: ['LAMP-M', 'LAMP-L'], since: '2026-05-02', backPct: 0 }, photos: [{ at: '2026-05-03' }] })); expect(c.slice(0, 2)).toMatchObject([{ kind: 'stock', role: 'main', n: 34, what: 'LAMP-M, LAMP-L' }, { kind: 'photo', role: 'also' }]); expect(c.filter((k) => k.role === 'no')).toHaveLength(5) })
+  it('bids that are held low weigh with their part of the campaigns', () => expect(causesOf(x({ bids: { low: 3, of: 4, since: '2026-05-01', up: 0, down: 0 }, stock: { gonePct: 20, names: ['A'], since: null, backPct: 0 } })).slice(0, 2)).toMatchObject([{ kind: 'bids', role: 'main', n: 3, to: 4 }, { kind: 'stock', role: 'also' }]))
+  it('a higher price can be it, a lower one cannot; several steps are the way from the first to the last', () => { const p = (before: number, after: number, at: string) => ({ at, before, after, currency: 'EUR' }); expect(causesOf(x({ prices: [p(110, 130, '2'), p(100, 110, '1')] }))[0]).toMatchObject({ kind: 'price', role: 'main', from: 100, to: 130 }); expect(roles({ prices: [p(130, 100, '1')] })).toContain('price no') })
+  it('something small does not explain a big fall: then nobody is the most likely', () => { expect(roles({ changePct: -80, stock: { gonePct: 9, names: ['A'], since: null, backPct: 0 } })).not.toContain('stock main'); expect(causesOf(x()).every((c) => c.role === 'no')).toBe(true) })
+  it('what could not be read is said, and is not "not the cause"', () => expect(roles({ prices: null, buybox: null, season: null, views: { before: 0, now: 5 } })).toEqual(expect.arrayContaining(['price blind', 'buybox blind', 'season blind', 'visits blind'])))
+})
+it('why it sells more: the same things the other way round', () => { expect(causesOf(x({ changePct: 60, stock: { gonePct: 40, names: ['A'], since: null, backPct: 45 } }))[0]).toMatchObject({ kind: 'stock', role: 'main', n: 45, what: 'back' }); expect(causesOf(x({ changePct: 60, season: { before: 10, now: 20 } }))[0]).toMatchObject({ kind: 'season', role: 'main', n: 100 }); expect(roles({ changePct: 60, buybox: { before: 90, now: 10 } })).toContain('buybox no') })

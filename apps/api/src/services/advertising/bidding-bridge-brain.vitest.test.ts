@@ -47,6 +47,8 @@ afterEach(() => vi.unstubAllEnvs())
 
 describe('getBidContexts — the bids lever of a bid brain campaign', () => {
   const where = () => (h.targets.mock.calls[0][0] as { where: Record<string, any> }).where
+  /** The market's live campaigns, without those a stop holds low now (nor an ad group stopped on its own). */
+  const FREE = { bidsSuppressedAt: null, campaign: { marketplace: 'IT', liveBidWritesEnabled: true, bidsSuppressedAt: null } }
 
   it('its keywords are left out IN the query — they never take a place in the batch — and counted in the bid brain\'s words', async () => {
     h.owned.mockResolvedValue(new Set(['c-gale']))
@@ -55,16 +57,17 @@ describe('getBidContexts — the bids lever of a bid brain campaign', () => {
     const contexts = await getBidContexts({ marketplace: 'IT', limit: 1 })
     expect(contexts.map((c) => c.bridgeId)).toEqual(['t-misano'])
     expect(h.owned).toHaveBeenCalledWith() // every campaign the bid brain owns, read once, before the batch
-    expect(where().adGroup).toEqual({ campaign: { marketplace: 'IT', liveBidWritesEnabled: true }, campaignId: { notIn: ['c-gale'] } })
+    expect(where().adGroup).toEqual({ ...FREE, campaignId: { notIn: ['c-gale'] } })
     expect(h.targets.mock.calls[0][0]).toMatchObject({ take: 1, orderBy: { id: 'asc' } })
-    expect((h.count.mock.calls[0][0] as { where: Record<string, any> }).where.adGroup).toEqual({ campaign: { marketplace: 'IT', liveBidWritesEnabled: true }, campaignId: { in: ['c-gale'] } })
+    expect((h.count.mock.calls[0][0] as { where: Record<string, any> }).where.adGroup).toEqual({ ...FREE, campaignId: { in: ['c-gale'] } })
     expect(h.info).toHaveBeenCalledWith('bidding bridge: keywords of bid brain campaigns left out — the bid brain runs their keyword bids (one owner per lever)', expect.objectContaining({ lever: 'bids', keywords: 2, bidBrainCampaigns: 1 }))
   })
 
-  it('nothing owned: the same query as before (no exclusion), a stable order, no count, nothing logged', async () => {
+  it('nothing owned: no brain campaign to leave out, a stable order, no count, nothing logged', async () => {
     const contexts = await getBidContexts({ marketplace: 'IT' })
     expect(contexts.map((c) => c.bridgeId)).toEqual(['t-gale', 't-gale2', 't-misano'])
-    expect(where().adGroup).toEqual({ campaign: { marketplace: 'IT', liveBidWritesEnabled: true } })
+    expect(where()).toMatchObject({ adGroup: FREE, suppressedFromBidCents: null })
+    expect(where().adGroup).toEqual(FREE)
     expect(h.targets.mock.calls[0][0]).toMatchObject({ orderBy: { id: 'asc' } })
     expect(h.count).not.toHaveBeenCalled()
     expect(h.info).not.toHaveBeenCalled()

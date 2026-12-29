@@ -1,0 +1,5 @@
+/* ── A phone's card list: the search takes the free room of its bar ──
+   Without it the field keeps the browser's own width and lies under Filters and Select (Ship queue, Shipments, Tracking,
+   Counts, Lots, Locations; 390 px, 2026-12-24). */
+.nds-cardlist-search > .nds-field { width: 100%; min-width: 0; }
+.nds-cardlist-search > .nds-field > input { width: 100%; min-width: 0; }

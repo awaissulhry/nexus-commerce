@@ -11,8 +11,10 @@ import { resolveIntendedQuantity, routedAvailable } from '../sync-control-core.j
 import { loadChannelPolicies, policyFor } from '../sync-control-policy.service.js'
 import { guardedColourGraphql, withColourSyncLock } from './colour-products/sync-work.js'
 import { listingSendPriceNow } from '../pim/follower-price.js'
+import { struckThrough } from './listing-write.service.js'
 import { priceRefusalFor } from '../price-bounds.service.js'
 import { CHANNEL_SKU_UNRESOLVED, listingSendSku } from '../listings/listing-send-sku.js'
+import { neverCountedSentence, NO_QUANTITY_CODE } from '../outbound-rows.js'
 
 /** Activated native families use named accounts and exact IDs; SKU searches never choose a variant. */
 export async function syncNativeShopifyOffer(item: any) {
@@ -91,7 +93,7 @@ async function syncNativeOffer(item: any, observedListing?: Awaited<ReturnType<t
     // Shopify's two decimals ("22.00", not "22"), as the stored prices read.
     if (typeof price === 'number' && Number.isFinite(price)) price = price.toFixed(2)
     if (!/^\d+(\.\d{1,2})?$/.test(String(price))) throw new Error('A valid variant price is required.')
-    checked((await gql(`mutation NexusOfferPrice($productId:ID!,$variants:[ProductVariantsBulkInput!]!) { productVariantsBulkUpdate(productId:$productId,variants:$variants) { userErrors { field message } } }`, { productId, variants: [{ id: variantId, price: String(price) }] })).productVariantsBulkUpdate, 'Update variant price')
+    checked((await gql(`mutation NexusOfferPrice($productId:ID!,$variants:[ProductVariantsBulkInput!]!) { productVariantsBulkUpdate(productId:$productId,variants:$variants) { userErrors { field message } } }`, { productId, variants: [{ id: variantId, price: String(price), ...struckThrough(item.payload) }] })).productVariantsBulkUpdate, 'Update variant price')
     if (Number((await read())?.price) !== Number(price)) throw new Error('Shopify price readback differs from the requested price.')
     return `Verified Shopify price for ${item.product.sku}.`
   }
@@ -99,7 +101,11 @@ async function syncNativeOffer(item: any, observedListing?: Awaited<ReturnType<t
   // Shared stock — the product's ledger: its own warehouses, or the pool it sells from. For a product
   // with its own stock, `quantity` is Σ WAREHOUSE quantity, which is what Product.totalStock caches.
   const productLedger = (await loadSyncLedgers(prisma, [item.product.id])).get(item.product.id)
-  let quantity = retired ? 0 : listing.followMasterQuantity ? productLedger?.quantity ?? 0 : listing.quantityOverride ?? listing.quantity ?? item.payload?.quantity
+  // A following listing whose stock was never counted has no number: refused, never sent as 0 (the resolver's UNCOUNTED).
+  if (!retired && listing.followMasterQuantity && !productLedger?.uncountedIsZero && !productLedger?.ledger.length) {
+    throw Object.assign(new Error(neverCountedSentence('Shopify', item.product.sku)), { code: NO_QUANTITY_CODE })
+  }
+  let quantity = retired ? 0 : listing.followMasterQuantity ? productLedger!.quantity : listing.quantityOverride ?? listing.quantity ?? item.payload?.quantity
   if (!Number.isSafeInteger(quantity) || quantity < 0) throw new Error('A valid explicit inventory quantity is required.')
   quantity = Math.max(0, quantity - (listing.stockBuffer ?? 0))
   if (process.env.NEXUS_OVERSELL_CLAMP !== '0') {

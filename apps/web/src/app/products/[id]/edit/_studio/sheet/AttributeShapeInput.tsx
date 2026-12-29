@@ -1,8 +1,9 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
-import { Button, Input, Select, Textarea } from '@/design-system/primitives'
+import { Button, Select, Textarea } from '@/design-system/primitives'
 import { OptionList } from '@/design-system/components'
 import { asList, asMeasure } from '@/design-system/grid/renderers/shapeFormat'
+import { TypedNumberInput } from '@/app/products/_shared/TypedNumberInput'
 
 type ShapeColumn = { label: string; shape?: string; options?: string[]; optionLabels?: Record<string, string>; mode?: string; unitOptions?: string[]; cardinality?: { max: number | null }; maxLength?: number | null }
 
@@ -20,7 +21,7 @@ export function AttributeShapeInput({ column, value, disabled, onChange }: { col
     }
     return <fieldset disabled={disabled} className="nds-addvar-axes">
       <legend className="nds-vh">{column.label}</legend>
-      <label className="nds-addvar-field"><span>Value</span><Input aria-label={`${column.label} value`} type="number" step="any" value={measure.value ?? ''} onChange={e => change({ ...measure, value: e.target.value === '' ? null : Number(e.target.value) })} /></label>
+      <label className="nds-addvar-field"><span>Value</span><TypedNumberInput aria-label={`${column.label} value`} value={measure.value == null ? '' : String(measure.value)} onChange={text => change({ ...measure, value: text === '' ? null : Number(text) })} /></label>
       <label className="nds-addvar-field"><span>Unit</span><Select aria-label={`${column.label} unit`} value={measure.unit ?? ''} onChange={e => change({ ...measure, unit: e.target.value || null })}>
         <option value="">Select unit</option>
         {measure.unit && !column.unitOptions?.includes(measure.unit) && <option value={measure.unit}>{measure.unit}</option>}

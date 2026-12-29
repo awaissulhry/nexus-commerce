@@ -6,7 +6,7 @@
  * covered by the manual prod verification in the S1 gate report.
  */
 
-import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { describe, it, expect, beforeAll, afterAll, afterEach, beforeEach, vi } from 'vitest'
 import Fastify, { type FastifyInstance } from 'fastify'
 import cookie from '@fastify/cookie'
 import authRoutes from './auth.routes.js'
@@ -76,6 +76,23 @@ describe('auth-required endpoints reject anonymous callers', () => {
     const res = await app.inject({ method: 'POST', url: '/api/auth/logout-all' })
     expect(res.statusCode).toBe(401)
   })
+})
+
+describe('the old invitations', () => {
+  afterEach(() => { vi.unstubAllEnvs() })
+
+  // Live runs this way: a person is invited into a business (the team page), never into the whole of Nexus.
+  it.each([['POST', '/api/auth/invitations'], ['GET', '/api/auth/invitations'], ['POST', '/api/auth/invitations/accept']] as const)('profiles on: %s %s is gone for everybody', async (method, url) => {
+    vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '1')
+    const res = await app.inject({ method, url, ...(method === 'POST' ? { payload: { email: 'new@user.com', roleKey: 'OWNER' } } : {}) })
+    expect(res.statusCode).toBe(410)
+    expect(res.json().code).toBe('workspace_invitation_required')
+  })
+})
+
+describe('the old invitations with profiles off reject anonymous callers', () => {
+  beforeEach(() => { vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '0') })
+  afterEach(() => { vi.unstubAllEnvs() })
 
   it('POST /api/auth/invitations → 401 without owner session', async () => {
     const res = await app.inject({

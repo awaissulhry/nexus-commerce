@@ -19,6 +19,7 @@ import { marketLanguages } from '../pim/market-languages.js'
 import PDFDocument from 'pdfkit'
 import QRCode from 'qrcode'
 import { logger } from '../../utils/logger.js'
+import { fitWords } from '../pdf-table.js'
 
 export interface InsertProduct {
   name: string
@@ -52,28 +53,28 @@ type Lang = 'it' | 'de' | 'fr' | 'es' | 'en'
 // All copy is honest-review only: no incentive, no "positive", no diversion.
 const COPY: Record<Lang, { headline: string; body: (brand: string) => string; cta: string }> = {
   it: {
-    headline: 'La tua opinione conta',
+    headline: 'La sua opinione conta',
     body: (b) =>
-      `Grazie per aver scelto ${b}. Se hai un momento, lascia una recensione onesta sul tuo acquisto: ci aiuti a migliorare e aiuti altri motociclisti a scegliere bene.`,
-    cta: 'Inquadra il QR per lasciare una recensione su Amazon',
+      `Grazie per aver scelto ${b}. Se ha un momento, lasci una recensione sincera sul suo acquisto: ci aiuta a migliorare e aiuta altri motociclisti a scegliere bene.`,
+    cta: 'Inquadri il codice QR per recensire su Amazon',
   },
   de: {
-    headline: 'Deine Meinung zählt',
+    headline: 'Ihre Meinung zählt',
     body: (b) =>
-      `Danke, dass du dich für ${b} entschieden hast. Wenn du einen Moment Zeit hast, hinterlasse eine ehrliche Bewertung zu deinem Kauf – du hilfst uns, besser zu werden, und anderen Bikern bei der Wahl.`,
-    cta: 'Scanne den QR-Code, um auf Amazon zu bewerten',
+      `Vielen Dank, dass Sie sich für ${b} entschieden haben. Wenn Sie einen Moment Zeit haben, schreiben Sie eine ehrliche Bewertung zu Ihrem Kauf: Sie helfen uns, besser zu werden, und anderen Motorradfahrern bei der Wahl.`,
+    cta: 'QR-Code scannen und auf Amazon bewerten',
   },
   fr: {
     headline: 'Votre avis compte',
     body: (b) =>
       `Merci d'avoir choisi ${b}. Si vous avez un instant, laissez un avis honnête sur votre achat : vous nous aidez à nous améliorer et aidez d'autres motards à bien choisir.`,
-    cta: 'Scannez le QR pour laisser un avis sur Amazon',
+    cta: 'Scannez le code QR pour laisser un avis sur Amazon',
   },
   es: {
-    headline: 'Tu opinión cuenta',
+    headline: 'Su opinión cuenta',
     body: (b) =>
-      `Gracias por elegir ${b}. Si tienes un momento, deja una reseña honesta sobre tu compra: nos ayudas a mejorar y ayudas a otros moteros a elegir bien.`,
-    cta: 'Escanea el QR para dejar una reseña en Amazon',
+      `Gracias por elegir ${b}. Si tiene un momento, deje una reseña sincera sobre su compra: nos ayuda a mejorar y ayuda a otros motoristas a elegir bien.`,
+    cta: 'Escanee el código QR para dejar una reseña en Amazon',
   },
   en: {
     headline: 'Your opinion counts',
@@ -96,40 +97,54 @@ function drawCard(doc: PDFKit.PDFDocument, brand: string, p: InsertProduct, qr: 
   const copy = COPY[lang]
   const name = p.name.length > 64 ? `${p.name.slice(0, 61)}…` : p.name
 
-  // Every text() below is absolutely positioned and single-line except the
-  // body, so we pass lineBreak:false to stop pdfkit from auto-appending a page
-  // if a glyph nudges past the bottom margin (which would print a blank back).
+  // The parts stand under each other. The card is small and the QR code keeps its size and its white edge, so the words above it
+  // get smaller until all of them fit: the name in at most two lines, then the text. Nothing reaches the bottom margin, where
+  // pdfkit would add an empty back.
+  const qrSize = 132
+  const footerY = doc.page.height - 56
+  const qrLowest = footerY - 32 - qrSize
+  const middle = { width: innerW, align: 'center' as const }
 
   // brand wordmark
-  doc.fillColor(INK).font('Helvetica-Bold').fontSize(22)
-  doc.text(brand.toUpperCase(), M, 32, { width: innerW, align: 'center', characterSpacing: 2, lineBreak: false })
+  const title = brand.toUpperCase(), spaced = { ...middle, characterSpacing: 2 }
+  doc.fillColor(INK).font('Helvetica-Bold')
+  const tooBig = (size: number) => { doc.fontSize(size); return title.split(/\s+/).some((word) => doc.widthOfString(word, { characterSpacing: 2 }) > innerW) || doc.heightOfString(title, spaced) > doc.currentLineHeight(true) * 2.1 }
+  let size = 22
+  while (size > 8 && tooBig(size)) size -= 0.5
+  // Still too long at the smallest size: "…" says that there is more.
+  doc.fontSize(size).text(title, M, 32, { ...spaced, height: doc.currentLineHeight(true) * 2.1, ellipsis: '…' })
+  let y = 32 + Math.min(doc.heightOfString(title, spaced), doc.currentLineHeight(true) * 2.1) + 7
 
   // accent rule
-  doc.moveTo(cx - 26, 64).lineTo(cx + 26, 64).lineWidth(2).strokeColor(ACCENT).stroke()
+  doc.moveTo(cx - 26, y).lineTo(cx + 26, y).lineWidth(2).strokeColor(ACCENT).stroke()
+  y += 14
 
   // headline
   doc.fillColor(INK).font('Helvetica-Bold').fontSize(13)
-  doc.text(copy.headline, M, 78, { width: innerW, align: 'center', lineBreak: false })
+  doc.text(copy.headline, M, y, { ...middle, lineBreak: false })
+  y += 22
 
-  // body (the only wrapping block — sits high so it can never reach the margin)
-  doc.fillColor(MUTED).font('Helvetica').fontSize(9.5)
-  doc.text(copy.body(brand), M, 100, { width: innerW, align: 'center', lineGap: 1.5 })
+  // body
+  const body = copy.body(brand), lines = { ...middle, lineGap: 1.5 }
+  doc.fillColor(MUTED).font('Helvetica')
+  let small = 9.5
+  while (small > 6 && y + doc.fontSize(small).heightOfString(body, lines) + 8 > qrLowest) small -= 0.25
+  doc.fontSize(small).text(body, M, y, { ...lines, height: qrLowest - y - 6, ellipsis: '…' })
+  y += Math.min(doc.heightOfString(body, lines), qrLowest - y - 6) + 8
 
   // QR centred
-  const qrSize = 132
-  const qrY = 154
+  const qrY = Math.min(qrLowest, Math.max(154, y))
   doc.image(qr, cx - qrSize / 2, qrY, { width: qrSize, height: qrSize })
 
   // CTA under the QR
-  doc.fillColor(INK).font('Helvetica-Bold').fontSize(9)
-  doc.text(copy.cta, M, qrY + qrSize + 8, { width: innerW, align: 'center', lineBreak: false })
+  doc.fillColor(INK).font('Helvetica-Bold')
+  doc.fontSize(fitWords(doc, copy.cta.replace(/ /g, '\u00a0'), innerW, 9)).text(copy.cta, M, qrY + qrSize + 8, { ...middle, lineBreak: false })
 
   // footer: product name + the marketplace site (kept above the bottom margin)
-  const footerY = doc.page.height - 56
   doc.fillColor(MUTED).font('Helvetica').fontSize(7.5)
-  doc.text(name, M, footerY, { width: innerW, align: 'center', lineBreak: false, ellipsis: true })
+  doc.text(name, M, footerY, { ...middle, height: doc.currentLineHeight(true), ellipsis: '…' })
   doc.fillColor(FAINT).fontSize(7)
-  doc.text(`amazon.${tldFor(marketplace)}`, M, footerY + 14, { width: innerW, align: 'center', lineBreak: false })
+  doc.text(`amazon.${tldFor(marketplace)}`, M, footerY + 14, { ...middle, lineBreak: false })
 }
 
 export async function buildReviewInsertPdf(input: ReviewInsertInput): Promise<Buffer> {

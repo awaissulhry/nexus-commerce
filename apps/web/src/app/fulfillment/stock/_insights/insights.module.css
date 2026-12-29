@@ -19,7 +19,11 @@
 .muted { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 .right { margin-left: auto; }
 .held { margin: var(--nds-space-8) 0 0; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
-.tileLabel { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Two lists in one place: the taller one gives the height, one is seen. */
+.both { display: grid; min-width: 0; }
+.both > * { grid-area: 1 / 1; min-width: 0; }
+.unseen { visibility: hidden; }
 
 .band { display: grid; grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr); gap: var(--nds-space-12); align-items: stretch; }
 .chartCard { min-width: 0; }
@@ -29,7 +33,9 @@
 .sectionHead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-10); }
 .h2 { margin: 0; font-size: var(--nds-font-size-md, 15px); font-weight: 700; color: var(--nds-text); }
 .woBand { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); gap: var(--nds-space-12); align-items: stretch; }
-.bigDash { margin: 0 0 var(--nds-space-8); font-size: 24px; font-weight: 700; color: var(--nds-text-2); }
+.bigSum { margin: 0 0 var(--nds-space-8); font-size: 24px; font-weight: 700; color: var(--nds-text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+.sumNote { margin: 0 0 var(--nds-space-10); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 
 .filterRow { display: flex; align-items: center; min-width: 0; padding: 0 var(--nds-space-12) var(--nds-space-10); }
 .emptyCentre { display: flex; align-items: center; justify-content: center; min-height: 220px; padding: var(--nds-space-24); }
@@ -53,8 +59,9 @@
 
 /* ── Phone (S15P) ── */
 .phonePage { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-16); }
-.phoneSelects { display: grid; grid-template-columns: 1fr 1fr; gap: var(--nds-space-10); }
-.phoneField { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+/* Side by side when both show their words and number whole ("Slow movers · 897"), else under each other. */
+.phoneSelects { display: flex; flex-wrap: wrap; gap: var(--nds-space-10); }
+.phoneField { display: flex; flex: 1 1 auto; flex-direction: column; gap: 4px; min-width: 0; max-width: 100%; }
 .phoneLabel { font-size: var(--nds-font-size-sm); font-weight: 600; color: var(--nds-text); }
 .phoneMeta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-6); width: 100%; }
 .cardLine { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }

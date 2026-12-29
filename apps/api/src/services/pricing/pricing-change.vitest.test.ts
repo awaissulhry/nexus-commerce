@@ -112,8 +112,10 @@ describe('08 S12 — the pricing change routes answer as before', () => {
     const created = await send('POST', '/api/pricing-rules', { name: 'TEST rule', type: 'MATCH_LOW', minMarginPercent: 12.5, parameters: { offset: 1 }, productIds: [ids.jacket] })
     expect(created.status).toBe(200)
     expect(created.body).toMatchObject({ name: 'TEST rule', type: 'MATCH_LOW', priority: 100, minMarginPercent: '12.5', maxMarginPercent: null, parameters: { offset: 1 }, isActive: true })
-    expect(await inside(() => database.client.pricingRuleProduct.count({ where: { ruleId: created.body.id } }))).toBe(1)
-    expect(await inside(() => database.client.auditLog.count({ where: { entityType: 'PricingRule', entityId: created.body.id, action: 'create' } }))).toBe(1)
+    // The one table of rules: the old one gets no new row.
+    expect(await inside(() => database.client.repricingRule.findUniqueOrThrow({ where: { id: created.body.id } }))).toMatchObject({ channel: 'MANY', strategy: 'beat_lowest', productIds: [ids.jacket] })
+    expect(await inside(() => database.client.pricingRule.count())).toBe(0)
+    expect(await inside(() => database.client.auditLog.count({ where: { entityType: 'RepricingRule', entityId: created.body.id, action: 'create_rule' } }))).toBe(1)
     expect(await send('POST', '/api/pricing-rules', { type: 'MATCH_LOW' })).toEqual({ status: 400, body: { error: 'name is required' } })
     expect(await send('POST', '/api/pricing-rules', { name: 'x', type: 'NOPE' })).toEqual({ status: 400, body: { error: 'type must be one of MATCH_LOW, PERCENTAGE_BELOW, COST_PLUS_MARGIN, FIXED_PRICE, DYNAMIC_MARGIN' } })
     const updated = await send('PUT', `/api/pricing-rules/${created.body.id}`, { name: 'TEST rule 2', priority: 5, minMarginPercent: null })
@@ -307,19 +309,21 @@ describe("08 S12 — Claude's pricing records, approved, run and undone", { time
     const created = await askAndRun('set-pricing-rule', { action: 'create', name: 'TEST tool rule', type: 'PERCENTAGE_BELOW', parameters: { percent: 3 }, productIds: [ids.jacket] })
     expect(created.preview).toMatchObject({ action: 'create', totals: { products: 1 }, sendsNothing: expect.stringContaining('nothing is sent') })
     const { ruleId } = (await changeOf(created.approvalId!)).after as { ruleId: string }
-    expect(await inside(() => db().pricingRule.findUniqueOrThrow({ where: { id: ruleId } }))).toMatchObject({ name: 'TEST tool rule', type: 'PERCENTAGE_BELOW', isActive: true })
+    const rule = () => inside(() => db().repricingRule.findUniqueOrThrow({ where: { id: ruleId } }))
+    expect(await rule()).toMatchObject({ name: 'TEST tool rule', strategy: 'beat_lowest', params: { percent: 3 }, enabled: true, productIds: [ids.jacket] })
 
     const updated = await askAndRun('set-pricing-rule', { action: 'update', ruleId, priority: 7, productIds: [] })
-    expect(updated.preview).toMatchObject({ changes: { priority: { from: 100, to: 7 } }, products: { count: 0, before: 1 } })
-    expect(await inside(() => db().pricingRuleProduct.count({ where: { ruleId } }))).toBe(0)
+    expect(updated.preview).toMatchObject({ changes: { priority: { from: 100, to: 7 } }, products: { all: true, before: 1 } })
+    // No product named = all of them: the limit counts them all.
+    expect((updated.preview as any).totals.products).toBe(await inside(() => db().product.count({ where: { deletedAt: null, isParent: false } })))
+    expect((await rule()).productIds).toEqual([])
     await undo(updated.approvalId!)
-    expect((await inside(() => db().pricingRule.findUniqueOrThrow({ where: { id: ruleId } }))).priority).toBe(100)
-    expect(await inside(() => db().pricingRuleProduct.count({ where: { ruleId } }))).toBe(1)
+    expect(await rule()).toMatchObject({ place: 100, productIds: [ids.jacket] })
 
     const off = await askAndRun('set-pricing-rule', { action: 'deactivate', ruleId })
-    expect((await inside(() => db().pricingRule.findUniqueOrThrow({ where: { id: ruleId } }))).isActive).toBe(false)
+    expect((await rule()).enabled).toBe(false)
     await undo(off.approvalId!)
-    expect((await inside(() => db().pricingRule.findUniqueOrThrow({ where: { id: ruleId } }))).isActive).toBe(true)
+    expect((await rule()).enabled).toBe(true)
     expect(await ask('set-pricing-rule', { action: 'update', ruleId: 'nope', priority: 1 })).toMatchObject({ ok: false, error: expect.stringContaining('not found') })
   })
 

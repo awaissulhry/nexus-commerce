@@ -7,7 +7,7 @@
  * number was changed, "Why N units"). `ProposalTable.tsx` puts them in rows; the view owns the reads, writes and edits.
  */
 import { useState, type ReactNode } from 'react'
-import { Clock, History, Info, Pencil, RotateCcw } from 'lucide-react'
+import { Clock, FilePlus, History, Info, Pencil, RotateCcw } from 'lucide-react'
 
 import { RunwayChart } from '@/design-system/charts/runway'
 import { StageBar } from '@/design-system/charts/stage-bar'
@@ -64,7 +64,8 @@ function WaitNotices({ proposal, phone }: { proposal: Proposal; phone: boolean }
   )
 }
 
-export function AmazonMeter({ line, value }: { line: ProposalLine; value: number }) {
+/** `inRow`: a table row has no room for the mark's own words; the words under the bar name it. */
+export function AmazonMeter({ line, value, inRow }: { line: ProposalLine; value: number; inRow?: boolean }) {
   const w = amazonWords(line, value, new Date())
   const max = Math.max(value, w.says ?? 0, 1) * 1.25
   return (
@@ -74,7 +75,7 @@ export function AmazonMeter({ line, value }: { line: ProposalLine; value: number
       label={`Amazon says vs ours, ${line.sku}`}
       max={max}
       segments={[{ id: 'ours', label: value !== line.proposedUnits ? 'You' : 'Ours', value, tone: 'cat-1' }]}
-      markers={w.says != null ? [{ at: w.says, label: 'Amazon says' }] : []}
+      markers={w.says != null ? [{ at: w.says, label: inRow ? '' : 'Amazon says' }] : []}
       words={<span className={w.stale ? s.muted : undefined} title={w.text}>{w.short}</span>}
       wordsText={w.text}
     />
@@ -96,12 +97,13 @@ export function SkipMenu({ label, items, open, onOpenChange, phone, ariaLabel, i
   )
 }
 
-/** The reason items of a skip menu (the card's, or one line's). "Other…" asks for words in the card. */
-export function skipItems(onReason: (reason: string) => void, onOther: () => void, withSnooze: boolean): MenuItemDef[] {
+/** The reason items of a skip menu (the card's, one line's, or of the ticks). "Other…" asks for words in the card; the snooze
+ *  asks in a window of its own (`skus` = how many SKUs it takes). */
+export function skipItems(onReason: (reason: string) => void, onOther: () => void, snooze: { skus: number; ask: () => void }): MenuItemDef[] {
   return [
     ...COPY.skipReasons.map((r) => ({ id: r, label: r, onSelect: () => onReason(r) })),
     { id: 'other', label: COPY.other, onSelect: onOther },
-    ...(withSnooze ? [{ id: 'sep', separator: true }, { id: 'snooze', label: COPY.snooze, disabled: true, description: COPY.snoozeHeld }] : []),
+    ...(snooze.skus > 0 ? [{ id: 'sep', separator: true }, { id: 'snooze', label: COPY.snooze(snooze.skus), description: snooze.skus === 1 ? COPY.snoozeWhyOne : COPY.snoozeWhy, onSelect: snooze.ask }] : []),
   ]
 }
 
@@ -182,12 +184,15 @@ export interface CardBandProps {
   onEdit: () => void
   onCancelEdit: () => void
   onOpenDraft: (planId: string) => void
+  /** Approve, but into a new draft beside the open one; `newDraftHeld` = why Approve is held now. */
+  onNewDraft: () => void
+  newDraftHeld: string | null
   /** "Other…" of the card's own Skip. */
   other: ReactNode
 }
 
 /** Under an open card, over its lines: what Approve does, Edit quantities, whose send waits. */
-export function CardBand({ proposal: p, draft, phone, heldReason, editing, onEdit, onCancelEdit, onOpenDraft, other }: CardBandProps) {
+export function CardBand({ proposal: p, draft, phone, heldReason, editing, onEdit, onCancelEdit, onOpenDraft, onNewDraft, newDraftHeld, other }: CardBandProps) {
   if (p.status === 'OBSERVED') return <div className={s.band}><p className={s.info}>{COPY.observedHeld}</p></div>
   const appr = approveLine(p, draft)
   return (
@@ -200,7 +205,6 @@ export function CardBand({ proposal: p, draft, phone, heldReason, editing, onEdi
             {appr.draftName && draft && <Button variant="link" inline onClick={() => onOpenDraft(draft.id)}>{appr.draftName}</Button>}{' '}
             {appr.tail}
           </span>
-          {!phone && <Button variant="link" inline heldReason={COPY.newDraftHeld}>{COPY.newDraftInstead}</Button>}
         </p>
         <span className={s.actions}>
           {editing ? (
@@ -209,6 +213,8 @@ export function CardBand({ proposal: p, draft, phone, heldReason, editing, onEdi
               <Button variant="secondary" size="sm" touch={phone} onClick={onEdit}><RotateCcw size={14} aria-hidden /> {COPY.resetOurs}</Button>
             </>
           ) : <Button variant="secondary" size="sm" touch={phone} onClick={onEdit} heldReason={heldReason}><Pencil size={14} aria-hidden /> {COPY.edit}</Button>}
+          {/* Only beside an open draft: with none, Approve makes a new one by itself, and the line says so. */}
+          {draft && <Button variant="secondary" size="sm" touch={phone} heldReason={newDraftHeld} title={COPY.newDraftTitle(draft.name)} onClick={onNewDraft}><FilePlus size={14} aria-hidden /> {COPY.newDraftInstead}</Button>}
         </span>
       </div>
       <WaitNotices proposal={p} phone={phone} />
@@ -261,8 +267,8 @@ function WhyPanel({ line, edited, proposal, timeZone, phone }: { line: ProposalL
   return (
     <div className={phone ? s.whyPhone : s.why}>
       <div className={s.whyCol}>
-        <p className={s.whyTitle}>Why {n(shownUnits)} units · {line.sku} <Pill tone="neutral">Waterfall</Pill></p>
-        {steps ? <Waterfall label={`Why ${n(shownUnits)} units, ${line.sku}`} steps={steps} format={(v) => n(v)} good={NEED_WATERFALL_GOOD} /> : <p className={s.muted}>{COPY.noSnapshot}</p>}
+        <p className={s.whyTitle}>Why {n(shownUnits)} {shownUnits === 1 ? 'unit' : 'units'} · {line.sku} <Pill tone="neutral">Waterfall</Pill></p>
+        {steps ? <Waterfall label={`Why ${n(shownUnits)} ${shownUnits === 1 ? 'unit' : 'units'}, ${line.sku}`} steps={steps} format={(v) => n(v)} good={NEED_WATERFALL_GOOD} /> : <p className={s.muted}>{COPY.noSnapshot}</p>}
         <Disclosure summary={COPY.showMaths}>
           {line.snapshot && line.snapshot.steps.length > 0 ? (
             <ol className={s.maths}>{line.snapshot.steps.map((st, i) => <li key={i}>{st}</li>)}</ol>

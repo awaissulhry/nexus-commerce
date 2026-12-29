@@ -114,7 +114,7 @@ export interface ConflictWords { title: string; line: string }
 export function staleWords(where: string, seen: number, typed: number, current: number | null): ConflictWords {
   return {
     title: current == null ? `On hand changed while you typed: ${where}.` : `On hand changed while you typed: ${where} is now ${current}, not ${seen}.`,
-    line: `You typed ${typed}. Nothing was saved (409 STALE_ON_HAND).`,
+    line: `You typed ${typed}. Nothing was saved.`,
   }
 }
 

@@ -287,7 +287,12 @@ export async function resolveAtp(
   const inboundItems = await prisma.inboundShipmentItem.findMany({
     where: {
       sku: { in: skus },
-      inboundShipment: { status: { in: OPEN_INBOUND_STATUSES }, deletedAt: null },
+      inboundShipment: {
+        status: { in: OPEN_INBOUND_STATUSES }, deletedAt: null,
+        // An order that was cancelled or deleted delivers nothing. Its delivery counted until 2026-12-24 when it was left
+        // open. Goods that already left the supplier do come, so those still count.
+        NOT: { status: { in: ['DRAFT', 'SUBMITTED'] }, purchaseOrder: { is: { OR: [{ status: 'CANCELLED' }, { deletedAt: { not: null } }] } } },
+      },
     },
     select: {
       sku: true,

@@ -22,12 +22,12 @@ vi.mock('../../db.js', () => ({
 // The bid writers: Amazon accepts every bid (the gate, the queue and the action log are the mutation layer's own tests).
 vi.mock('./ads-mutation.service.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  updateAdGroupWithSync: vi.fn(async (a: { adGroupId: string; patch: { defaultBidCents: number } }) => {
-    await database.client.adGroup.update({ where: { id: a.adGroupId }, data: { defaultBidCents: a.patch.defaultBidCents } })
+  updateAdGroupWithSync: vi.fn(async (a: { adGroupId: string; patch: { defaultBidCents: number }; remember?: object }) => {
+    await database.client.adGroup.update({ where: { id: a.adGroupId }, data: { defaultBidCents: a.patch.defaultBidCents, ...a.remember } })
     return { ok: true }
   }),
-  updateAdTargetWithSync: vi.fn(async (a: { adTargetId: string; patch: { bidCents: number } }) => {
-    await database.client.adTarget.update({ where: { id: a.adTargetId }, data: { bidCents: a.patch.bidCents } })
+  updateAdTargetWithSync: vi.fn(async (a: { adTargetId: string; patch: { bidCents: number }; remember?: object }) => {
+    await database.client.adTarget.update({ where: { id: a.adTargetId }, data: { bidCents: a.patch.bidCents, ...a.remember } })
     return { ok: true }
   }),
 }))

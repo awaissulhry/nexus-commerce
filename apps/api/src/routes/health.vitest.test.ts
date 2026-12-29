@@ -9,7 +9,8 @@ vi.mock('../db.js', () => ({ default: db }))
 vi.mock('../lib/queue.js', () => ({ getRedisRuntimeStatus: vi.fn(() => ({ status: 'ready', configured: true })) }))
 vi.mock('../services/advertising/ads-sync-integrity.service.js', () => ({ runSyncIntegrityCheck: integrity }))
 import healthRoutes from './health.js'
-import { WorkspaceError, workspaceContext } from '../lib/workspace-context.js'
+import { PUBLIC, permissionForRoute } from '../lib/auth/permissions-manifest.js'
+import { WorkspaceError, withWorkspace, workspaceContext } from '../lib/workspace-context.js'
 
 describe('deployment readiness', () => {
   const apps: ReturnType<typeof Fastify>[] = []
@@ -58,51 +59,76 @@ describe('deployment readiness', () => {
   })
 })
 
-// 2026-09-16 — production /api/health had NO alarm block: every count below is profile-scoped, this route
-// is PUBLIC and runs with no profile, so the counts threw `workspace_required` and the fail-open catch
-// dropped the whole block. The mock refuses a scoped count without a profile, as the real client does.
-describe('health alarms with business profiles on', () => {
+/**
+ * GET /api/health is open without a sign-in: the whole internet can ask it.
+ *
+ * 🔴 WHAT THIS GUARDS (27 December 2026). It told how many things went wrong in all businesses, what is wrong with their ads in words, and
+ * a fingerprint of the Amazon token. It says whether Nexus works, which build answers and how this server sends. The alarms stand in
+ * GET /api/admin/health, for a person with the right `admin.view`, and count only the business this person stands in.
+ */
+describe('health', () => {
   const apps: ReturnType<typeof Fastify>[] = []
   afterEach(async () => { await Promise.all(apps.splice(0).map(app => app.close())); vi.unstubAllEnvs() })
-  const perProfile = (values: Record<string, number>) => async () => {
+  const inBusiness = (values: Record<string, number>) => async () => {
     const scope = workspaceContext()
     if (!scope) throw new WorkspaceError('workspace_required', 'Select a business profile.', 400)
     return values[scope.workspaceId] ?? 0
   }
-  async function health() {
+  /** `business`: where the signed-in person stands; without it, somebody from the street. */
+  async function ask(url: string, business?: string) {
     const app = Fastify(); apps.push(app)
+    if (business) app.addHook('preHandler', (_request, _reply, done) => { withWorkspace({ workspaceId: business, actorUserId: null, membershipId: null, roleKeys: [] }, done) })
     await app.register(healthRoutes, { prefix: '/api' })
-    return (await app.inject({ method: 'GET', url: '/api/health' })).json()
+    return app.inject({ method: 'GET', url })
   }
   beforeEach(() => {
     vi.clearAllMocks()
     vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '1')
+    vi.stubEnv('AMAZON_REFRESH_TOKEN', 'test-token')
+    vi.stubEnv('RAILWAY_GIT_COMMIT_SHA', '1234567890abcdef')
+    vi.stubEnv('ENABLE_QUEUE_WORKERS', '1')
+    uploadMarker.mockImplementation(() => { throw new Error('No upload marker') })
     db.$queryRaw.mockResolvedValue([{ '?column?': 1 }])
     db.workspace.findMany.mockResolvedValue([{ id: 'profile-a' }, { id: 'profile-b' }])
+    db.syncHealthLog.count.mockImplementation(inBusiness({ 'profile-a': 1, 'profile-b': 2 }))
+    db.outboundSyncQueue.count.mockImplementation(inBusiness({ 'profile-a': 3, 'profile-b': 4 }))
+    integrity.mockImplementation(async () => (workspaceContext()?.workspaceId === 'profile-b'
+      ? { severity: 'WARN', findings: [{ code: 'STALE', severity: 'WARN', message: 'stale', action: 'check' }], snapshot: {} }
+      : { severity: 'OK', findings: [], snapshot: {} }))
   })
 
-  it('sums every alarm across active profiles and reports the worst ads integrity', async () => {
-    db.syncHealthLog.count.mockImplementation(perProfile({ 'profile-a': 1, 'profile-b': 2 }))
-    db.outboundSyncQueue.count.mockImplementation(perProfile({ 'profile-a': 3, 'profile-b': 4 }))
-    integrity.mockImplementation(async () => {
-      const scope = workspaceContext()
-      if (!scope) throw new WorkspaceError('workspace_required', 'Select a business profile.', 400)
-      return scope.workspaceId === 'profile-b'
-        ? { severity: 'WARN', findings: [{ code: 'STALE', severity: 'WARN', message: 'stale', action: 'check' }], snapshot: {} }
-        : { severity: 'OK', findings: [], snapshot: {} }
+  it('🔴 the open answer: works, which build, how it sends. No alarm, no word about ads, nothing of the token, and no question to the tables', async () => {
+    expect(permissionForRoute('GET', '/api/health')).toBe(PUBLIC)
+    const answer = await ask('/api/health')
+    expect(answer.statusCode).toBe(200)
+    expect(answer.json()).toEqual({
+      status: 'healthy', build: '12345678', marker: expect.any(String), amazonPublish: 'gated', queueWorkers: 'enabled', dispatchPath: 'immediate-bullmq', timestamp: expect.any(String),
+      services: { database: 'connected', redis: 'connected', api: 'operational' },
     })
-    const body = await health()
-    expect(body.alerts).toEqual({ authFailures: 3, publishFailureRate: 3, qtyMismatches: 3, deadLetters24h: 7, adsDeadLetters24h: 7 })
-    expect(body.adsIntegrity).toEqual({ severity: 'WARN', findings: [{ code: 'STALE', severity: 'WARN', message: 'stale', action: 'check' }] })
-    expect(body).not.toHaveProperty('alertsError')
+    expect(db.syncHealthLog.count).not.toHaveBeenCalled()
+    expect(integrity).not.toHaveBeenCalled()
   })
 
-  it('says so when the alarms cannot be read, instead of dropping the block', async () => {
+  it('🔴 a database that does not answer: 503, without its address', async () => {
+    db.$queryRaw.mockRejectedValue(new Error('connection failed: postgresql://private-credential@database'))
+    const answer = await ask('/api/health')
+    expect([answer.statusCode, answer.json()]).toEqual([503, { status: 'unhealthy', timestamp: expect.any(String), error: 'Database is unavailable' }])
+  })
+
+  it('the alarms, for a person with the right: of the business they stand in, never of another one', async () => {
+    expect(permissionForRoute('GET', '/api/admin/health')).toBe('admin.view')
+    expect((await ask('/api/admin/health', 'profile-b')).json()).toEqual({
+      amazonTokenFp: expect.stringMatching(/^[0-9a-f]{8}$/), alerts: { authFailures: 2, publishFailureRate: 2, qtyMismatches: 2, deadLetters24h: 4, adsDeadLetters24h: 4 },
+      adsIntegrity: { severity: 'WARN', findings: [{ code: 'STALE', severity: 'WARN', message: 'stale', action: 'check' }] },
+    })
+    expect((await ask('/api/admin/health', 'profile-a')).json()).toMatchObject({ alerts: { authFailures: 1, deadLetters24h: 3 }, adsIntegrity: { severity: 'OK', findings: [] } })
+  })
+
+  it('says so when the alarms cannot be read, instead of dropping them', async () => {
     db.syncHealthLog.count.mockRejectedValue(new Error('database busy'))
-    db.outboundSyncQueue.count.mockResolvedValue(0)
-    const body = await health()
-    expect(body.status).toBe('healthy')
+    integrity.mockRejectedValue(new Error('database busy'))
+    const body = (await ask('/api/admin/health', 'profile-a')).json()
+    expect(body).toMatchObject({ alertsError: 'Alarm counts could not be read', adsIntegrityError: 'Ads sync integrity could not be checked' })
     expect(body).not.toHaveProperty('alerts')
-    expect(body.alertsError).toBe('Alarm counts could not be read')
   })
 })

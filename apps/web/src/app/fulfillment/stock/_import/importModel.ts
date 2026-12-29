@@ -12,6 +12,7 @@
  */
 
 import { typedAmount } from '@/lib/typed-money'
+import { keptLong, keptTab } from '@/lib/workspaces/kept'
 
 // ── Types (the API's shapes, apps/api/src/services/stock-import.service.ts) ─────────────────────────────────────────
 
@@ -85,6 +86,8 @@ export interface PreviewRow extends ResolvedRow {
   channelListings: ChannelListingPreview[]
   warnings: string[]
   error: string | null
+  /** The product's brand (absent from an older API and from a row without a product). */
+  brand?: string | null
   /** Stable index in the preview (row key, inline edit identity). */
   _idx: number
   /** The Qty field was cleared: the row waits for a number (never sent as 0). */
@@ -380,6 +383,10 @@ export function droppedCsv(dropped: readonly DroppedRow[]): string {
 
 export const MAPPING_STORE_KEY = 'nexus.stockImport.mappings'
 export const WIZARD_SESSION_KEY = 'nexus.stockImport.session'
+/** The mappings of this business; one from before the business stood in the name is read until it has its own. */
+export const mappingStore = { getItem: (name: string) => keptLong.get(name, name), setItem: (name: string, value: string): void => { keptLong.set(name, value) } }
+/** The import on the screen, over a reload: a file of one business never comes back in the next one. */
+export const wizardSession = { read: () => keptTab.get(WIZARD_SESSION_KEY), keep: (text: string) => keptTab.set(WIZARD_SESSION_KEY, text), drop: () => keptTab.drop(WIZARD_SESSION_KEY) }
 export const MAPPINGS_KEPT = 20
 
 interface KeyValueStore { getItem(key: string): string | null; setItem(key: string, value: string): void }
@@ -489,10 +496,21 @@ export function errorsFirst(rows: readonly PreviewRow[], target: ImportTarget): 
   return [...rows].sort((a, b) => rank[rowKind(a, target)] - rank[rowKind(b, target)] || a._idx - b._idx)
 }
 
-/** Search (file text, SKU, product) and the status filter of the preview sheet. */
-export function filterPreview(rows: readonly PreviewRow[], target: ImportTarget, q: string, kind: RowKind | null): PreviewRow[] {
+/** The value of the Brand filter for a row whose product has none, or that has no product. */
+export const NO_BRAND = '(none)'
+const brandKey = (r: Pick<PreviewRow, 'brand'>): string => r.brand?.trim() || NO_BRAND
+/** The brands of the file, A to Z, each with its rows; "No brand" last. */
+export function previewBrands(rows: readonly PreviewRow[]): Array<{ value: string; label: string }> {
+  const by = new Map<string, number>()
+  for (const r of rows) by.set(brandKey(r), (by.get(brandKey(r)) ?? 0) + 1)
+  return [...by].sort(([a], [b]) => Number(a === NO_BRAND) - Number(b === NO_BRAND) || a.localeCompare(b)).map(([value, n]) => ({ value, label: `${value === NO_BRAND ? 'No brand' : value} · ${n}` }))
+}
+
+/** Search (file text, SKU, product), the status and the brand filter of the preview sheet. */
+export function filterPreview(rows: readonly PreviewRow[], target: ImportTarget, q: string, kind: RowKind | null, brands: readonly string[] = []): PreviewRow[] {
   const needle = q.trim().toLowerCase()
   return rows.filter((r) => (!kind || rowKind(r, target) === kind)
+    && (!brands.length || brands.includes(brandKey(r)))
     && (!needle || [r.raw, r.resolvedSku, r.productName].some((v) => v?.toLowerCase().includes(needle))))
 }
 
@@ -555,9 +573,9 @@ export function previewPayload(rows: readonly PreviewRow[]): ResolvedRow[] {
 
 export function previewCsv(rows: readonly PreviewRow[], target: ImportTarget): string {
   return csvLines([
-    ['input', 'matched_sku', 'product', 'quantity', 'current_wh', 'new_wh', 'channel_changes', 'follow', 'buffer', 'unit_cost', 'status', 'messages'],
+    ['input', 'matched_sku', 'product', 'brand', 'quantity', 'current_wh', 'new_wh', 'channel_changes', 'follow', 'buffer', 'unit_cost', 'status', 'messages'],
     ...rows.map((r) => [
-      r.raw, r.resolvedSku ?? '', r.productName ?? '', r._qtyEmpty ? '' : r.quantity, r.currentWarehouseQty ?? '', r.wouldBeWarehouseQty ?? '',
+      r.raw, r.resolvedSku ?? '', r.productName ?? '', r.brand ?? '', r._qtyEmpty ? '' : r.quantity, r.currentWarehouseQty ?? '', r.wouldBeWarehouseQty ?? '',
       r.channelListings.map((c) => `${listingName(c)} ${c.current}→${c.wouldBe}${c.clamped ? ' (clamped)' : ''}`).join(' | '),
       r.follow ?? '', r.buffer ?? '', r.unitCost ?? '', rowTag(r, target).words,
       [rowError(r), ...r.warnings].filter(Boolean).join(' | '),

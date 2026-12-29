@@ -5,15 +5,18 @@
  * its lines' problems, each a card (reason, status pill, product, "2 short · €85.00 at stake · who · when", the note)
  * with Acknowledge · Resolve… · Waive… · Dispute…. A status change sends the status shown (409 STATUS_CHANGED: the
  * server's sentence + Load the new numbers, nothing written). Add a problem asks Short or Over and a plain number (B4).
- * Discrepancy report (PDF) is live; E-mail supplier is held (backend M); All problems opens the Problems page once it is
- * built (another helper's board I34).
+ * Beside it: the discrepancy report (PDF), "Write to the supplier" (the messages of the order; that mail cannot carry the
+ * PDF) and All problems (the Problems page).
  */
 import { useRef, useState } from 'react'
 import { AlertTriangle, ArrowRight, Download, Mail, Plus } from 'lucide-react'
 import { Card, EmptyState, Field, Modal, useNarrow } from '@/design-system/components'
 import { Button, Input, Pill, SegmentedControl, Select, Textarea } from '@/design-system/primitives'
+import { useMayOpen } from '@/lib/auth/use-may-open'
 import Link from '@/lib/workspaces/Link'
+import { Hidden, withLock } from '../../../_shared/hidden/Hidden'
 import { centsWords } from '../../_lib/money'
+import { MAIL_WITHOUT_PDF, supplierMail } from '../_problems/reportModel'
 import { Product } from './linesTab'
 import {
   MOVE_WORDS, PROBLEM_REASONS, addProblemBody, emptyDraft, lineOptionWords, problemActions, problemsOf, problemsSummary,
@@ -26,14 +29,11 @@ import type { WindowSend } from './windowWrite'
 import type { WindowShipment } from './windowModel'
 import s from './window.module.css'
 
-export const EMAIL_HELD = 'Coming later: e-mailing the supplier is not built yet. Download the PDF and send it yourself.'
-
 export interface ProblemsTabProps {
   shipment: WindowShipment & { discrepancies?: WindowProblem[] }
   reportHref: string
-  /** The Problems page, or why it cannot open yet. */
-  allHref: string | null
-  allHeld: string | null
+  /** The Problems page. */
+  allHref: string
   /** Why changes are held (no permission, working…). */
   held: string | null
   send: WindowSend
@@ -41,8 +41,9 @@ export interface ProblemsTabProps {
   meId?: string | null
 }
 
-export function ProblemsTab({ shipment, reportHref, allHref, allHeld, held, send, meId }: ProblemsTabProps) {
+export function ProblemsTab({ shipment, reportHref, allHref, held, send, meId }: ProblemsTabProps) {
   const narrow = useNarrow()
+  const mail = supplierMail(shipment, useMayOpen())
   const rows = problemsOf(shipment, Date.now(), meId)
   const sum = problemsSummary(shipment)
   const [adding, setAdding] = useState(false)
@@ -65,17 +66,17 @@ export function ProblemsTab({ shipment, reportHref, allHref, allHeld, held, send
       <div className={s.problemsHead}>
         <span className={s.problemsSum}>
           <Pill tone={sum.open ? 'warning' : 'neutral'} dot size="sm">{sum.open} open</Pill>
-          <span><b>{centsWords(sum.atStakeCents, 'EUR')}</b> at stake</span>
-          {!narrow && <span className={s.muted}>· {sum.unpriced} unpriced</span>}
+          <span><b>{Number.isNaN(sum.atStakeCents) ? <Hidden /> : centsWords(sum.atStakeCents, 'EUR')}</b> at stake</span>
+          {!narrow && !Number.isNaN(sum.atStakeCents) && <span className={s.muted}>· {sum.unpriced} unpriced</span>}
         </span>
         {!narrow && (
           <span className={s.problemsTools}>
             {addButton}
             <Button size="sm" asChild><a href={reportHref} download><Download size={14} aria-hidden /> Discrepancy report (PDF)</a></Button>
-            <Button size="sm" heldReason={EMAIL_HELD}><Mail size={14} aria-hidden /> E-mail supplier</Button>
-            {allHref
-              ? <Button size="sm" variant="link" inline asChild><Link href={allHref}>All problems <ArrowRight size={14} aria-hidden /></Link></Button>
-              : <Button size="sm" variant="quiet" heldReason={allHeld}>All problems <ArrowRight size={14} aria-hidden /></Button>}
+            {mail.href
+              ? <Button size="sm" asChild><Link href={mail.href} title={MAIL_WITHOUT_PDF}><Mail size={14} aria-hidden /> Write to the supplier</Link></Button>
+              : <Button size="sm" heldReason={mail.held}><Mail size={14} aria-hidden /> Write to the supplier</Button>}
+            <Button size="sm" variant="link" inline asChild><Link href={allHref}>All problems <ArrowRight size={14} aria-hidden /></Link></Button>
           </span>
         )}
       </div>
@@ -116,11 +117,12 @@ function ProblemCard({ row, held, touch, onAct, onAsk }: {
       <p className={s.problemMeta}>
         {row.qty && <b>{row.qty}</b>}
         {row.qty && ' · '}
-        {row.money ? <>{row.money.main}{row.money.original && <span className={s.muted}> {row.money.original}</span>} at stake</> : 'not priced'}
+        {row.money ? <>{withLock(row.money.main)}{row.money.original && <span className={s.muted}> {row.money.original}</span>} at stake</> : 'not priced'}
         {' · '}{row.who} · {row.when}
       </p>
       <p className={s.para}>{row.text}</p>
-      {row.resolution && <p className={s.note}>Note: {row.resolution}</p>}
+      {row.claimed.length > 0 && <p className={s.para}>{row.claimed.map((l) => `${l.sku} × ${l.quantity}`).join(', ')}</p>}
+      {row.steps.map((x) => <p key={x.id} className={s.note}>{x.what}{x.note && <>: {x.note}</>}</p>)}
       {actions.length > 0 && (
         <div className={touch ? s.problemActionsTouch : s.problemActions}>
           {actions.map((a, i) => (

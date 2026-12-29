@@ -10,7 +10,8 @@
 import { useEffect, useMemo } from 'react'
 import { Pill } from '@/design-system/primitives'
 import { fetchAllGooglePages, fetchGoogleAssetGroups, GOOGLE_PAGE_LIMIT, type GoogleAssetGroup, type GoogleAssetGroupsPage } from '@/lib/google-ads/contract'
-import { AdsDataGrid, type GridColumn, type GridFilter } from '../campaigns/_grid/AdsDataGrid'
+import type { GridColumn, GridFilter } from '../campaigns/_grid/AdsDataGrid'
+import { LookGrid } from '../campaigns/_manager/look/LookGrid'
 import { GoogleGrainState } from './GoogleGrainState'
 import { metricColumns, STATUS_FILTER_OPTIONS } from './googleAds'
 import { adStrengthWord, entityStatusWord, finalUrlText, NOUN, primaryWord } from './googleGrains'
@@ -86,7 +87,7 @@ export function GoogleAssetGroupsTab({ campaignId, account, window: range, curre
       read={page?.read ?? null} numbersRead={page?.numbersRead ?? null} coverage={page?.coverage ?? null}
       count={page?.items.length ?? 0} windowed truncated={page?.truncated} nextReadAt={nextReadAt}
     >
-      <AdsDataGrid<GoogleAssetGroup>
+      <LookGrid<GoogleAssetGroup>
         rows={page?.items ?? []}
         loading={read.loading}
         rowId={rowId}
@@ -96,8 +97,6 @@ export function GoogleAssetGroupsTab({ campaignId, account, window: range, curre
         firstSortValue={firstSort}
         columns={columns}
         filters={FILTERS}
-        filtersDefaultOpen={false}
-        searchable
         searchPlaceholder="Search asset groups…"
         searchValue={searchValue}
         showTotal
@@ -105,8 +104,6 @@ export function GoogleAssetGroupsTab({ campaignId, account, window: range, curre
         defaultSort={{ key: 'cost', dir: 'desc' }}
         enabledFirst={enabledFirst}
         storageKey="h10-google-asset-groups-cols"
-        // No row checkboxes: nothing here acts on a selection (Nexus only reads Google Ads).
-        selectable={false}
         emptyLabel="No asset groups match these filters."
       />
     </GoogleGrainState>

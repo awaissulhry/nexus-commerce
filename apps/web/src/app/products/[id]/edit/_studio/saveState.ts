@@ -193,7 +193,7 @@ export function describeSaveState(state: StudioSaveState, clock: (at: number) =>
         title: 'Apply an edit or leave its cell to save it in Nexus. Publish sends saved changes to a channel.',
       }
     case 'saving':
-      return { kind: 'saving', text: `Saving ${state.pending}…` }
+      return { kind: 'saving', text: 'Saving…' }
     case 'saved':
       return {
         kind: 'saved',
@@ -203,9 +203,9 @@ export function describeSaveState(state: StudioSaveState, clock: (at: number) =>
     case 'error':
       return {
         kind: 'error',
-        text:
-          `${state.failed} ${state.failed === 1 ? 'change' : 'changes'} not saved` +
-          (state.pending > 0 ? ` · ${state.pending} in flight` : ''),
+        /* No number (2026-12-24): the ledger counts ROWS, and the footer under the sheet counts cells — "3 changes not
+           saved" stood above "4 refused" for the same four cells. The footer has the count and "Try again". */
+        text: state.pending > 0 ? 'Changes not saved · still saving' : 'Changes not saved',
         // The server's own sentence, verbatim — rewording a refusal gives two explanations for one
         // event, and only one of them is true.
         title: state.message,

@@ -18,6 +18,7 @@ import { productReadCacheService } from './product-read-cache.service.js'
 import { announceListingValues } from './listing-values-events.js'
 import { lockProductStock } from './stock-lock.js'
 import { keepCasesInTx } from './stock/stock-cases.service.js'
+import { backIntoLotInTx, binsDownInTx, layersDownInTx, layerStepOf, layerUpInTx, lotsDownInTx, noReceiptNote, type TakesBack } from './stock/stock-follow.js'
 import type { CaseChange } from '@nexus/shared/stock-cases'
 import { ledgerInputs, loadSyncLedgers } from './stock-pool/sync-ledgers.js'
 import { pooledNow, PooledProductError } from './stock-pool/pool-guard.js'
@@ -274,6 +275,10 @@ export type StockMovementInput = {
    * still applies). Unset: only the receive reasons make a layer, at Product.costPrice, as before.
    */
   receiveLayerUnitCostCents?: number
+  /** The cost of these pieces is not sure (supply/goods-cost.ts): the layer keeps why, so that it is found and set right later. */
+  receiveLayerUnsure?: string
+  /** A receipt that is taken back (change < 0): its movements, lots and bins, so that exactly they get smaller (stock/stock-follow.ts). */
+  takesBack?: TakesBack
   /**
    * P0/B4 — caller's outer transaction. When set, the stock write,
    * StockLevel ledger update, totalStock recompute, ChannelListing
@@ -594,6 +599,20 @@ export async function applyStockMovementInTx(
     }
   }
 
+  // Everything else that changes our own shelf: the layers, lots and bins follow (stock/stock-follow.ts says how). A mirror of
+  // Amazon's or Shopify's number holds none of them.
+  const followed = { productId, locationId: resolvedLocationId, change, reason: reason as string, referenceType, referenceId, orderId, notes }
+  const layerStep = layerStepOf(followed.reason, change)
+  const ownShelf = (layerStep !== 'none' || change < 0)
+    && (await tx.stockLocation.findUnique({ where: { id: resolvedLocationId }, select: { type: true } }))?.type === 'WAREHOUSE'
+  if (ownShelf && change < 0) {
+    if (layerStep !== 'none') cogsCents = await layersDownInTx(tx, followed, input.takesBack)
+    if (stockLevelId) await binsDownInTx(tx, stockLevelId, newQuantity, input.takesBack?.bins)
+    if (!lotId) await lotsDownInTx(tx, followed, newTotalStock, input.takesBack?.lots)
+  }
+  const comesBack = ownShelf && change > 0 && input.receiveLayerUnitCostCents === undefined ? await layerUpInTx(tx, followed, input.takesBack) : null
+  const backLotId = comesBack?.lotId && (await backIntoLotInTx(tx, comesBack.lotId, change)) ? comesBack.lotId : null
+
   // T.5 part 1 — stop writing the legacy warehouseId column on new
   // movements. The argument is still accepted (and used above to
   // resolve a StockLocation), but the on-row column is set to NULL
@@ -621,7 +640,7 @@ export async function applyStockMovementInTx(
       // L.2 — lot linkage on the audit row. When change < 0 we ALSO
       // decrement the lot's unitsRemaining below (atomic with the
       // movement insert).
-      lotId: lotId ?? null,
+      lotId: lotId ?? backLotId,
     },
   })
 
@@ -638,7 +657,7 @@ export async function applyStockMovementInTx(
   // S.20 — receive auto-layer. Fires after the movement row
   // exists so the layer can carry the stockMovementId backref.
   // Cost source: Product.costPrice snapshot at receive time.
-  const statedUnitCostCents = input.receiveLayerUnitCostCents
+  const statedUnitCostCents = input.receiveLayerUnitCostCents ?? comesBack?.unitCostCents
   if (change > 0 && (RECEIVE_AUTO_LAYER_REASONS.has(reason as string) || statedUnitCostCents !== undefined)) {
     try {
       const product = statedUnitCostCents !== undefined ? null : await tx.product.findUnique({
@@ -656,8 +675,10 @@ export async function applyStockMovementInTx(
         locationId: resolvedLocationId,
         unitsReceived: change,
         unitCostCents,
+        // No cost anywhere: the layer says so, else 0 would read as free of charge.
+        costUnsure: input.receiveLayerUnsure ?? comesBack?.unsure ?? (statedUnitCostCents === undefined && product?.costPrice == null ? 'NO_COST' : undefined),
         stockMovementId: movement.id,
-        notes: `auto-layer: ${reason}`,
+        notes: comesBack ? noReceiptNote(reason as string) : `auto-layer: ${reason}`,
       })
     } catch (err) {
       logger.warn('applyStockMovement: cost-layer receive failed (continuing)', {
@@ -768,7 +789,13 @@ export async function applyStockMovement(input: StockMovementInput) {
   // caller is responsible for adding sync jobs after their own
   // commit completes (otherwise we'd post jobs for a transaction
   // that may roll back). Same shape MasterPriceService uses.
-  if (input.tx) return (await applyStockMovementInTx(input.tx, input)).movement
+  if (input.tx) {
+    const { movement } = await applyStockMovementInTx(input.tx, input)
+    // No afterStockMovementCommit follows here. The recheck only collects the id and reads some seconds later, outside this
+    // transaction (as fba_plan does); without it the SKU kept its old supply level until the night.
+    recheckSupply([input.productId], 'movement')
+    return movement
+  }
   const transactionResult = await prisma.$transaction((tx) => applyStockMovementInTx(tx, input))
   await afterStockMovementCommit(input, transactionResult)
   return transactionResult.movement

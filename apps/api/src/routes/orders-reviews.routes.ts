@@ -56,8 +56,8 @@ import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { askForReviews, askSummaryWords } from '../services/reviews/review-request.service.js'
 import { FEATURES } from '@nexus/shared/permissions'
-import { findOrdersMatchingRule, queueOrdersForRule } from '../services/reviews/review-scheduler.service.js'
-import { EBAY_RULE_WORDS } from '../services/reviews/review-queue-words.js'
+import { planOfRule, queueOrdersForRule, ruleAsksAnybody } from '../services/reviews/review-scheduler.service.js'
+import { EBAY_RULE_WORDS, NOT_ASKED_RULE_WORDS } from '../services/reviews/review-queue-words.js'
 import { emailTextForSave, storedEmailText } from '../services/reviews/review-rule-text.js'
 import { assertAnyRequestPermission, requestUserId } from '../lib/auth/request-permission.js'
 import {
@@ -500,30 +500,20 @@ const ordersReviewsRoutes: FastifyPluginAsync = async (fastify) => {
       const { id } = request.params as { id: string }
       const rule = await prisma.reviewRule.findUnique({ where: { id } })
       if (!rule) return reply.status(404).send({ error: 'Rule not found' })
-      const matches = await findOrdersMatchingRule(rule)
-      // RRT.6 — compute the real scheduledFor per sample so the preview shows WHEN.
-      const { resolveSendTiming } = await import('../services/reviews/review-timing.service.js')
-      const timingDefaults = await prisma.reviewTimingDefault.findMany({ where: { isActive: true } })
-      const sendWindows = await prisma.reviewSendWindow.findMany({ where: { isActive: true } })
+      // The same plan "Queue these" does: the number and the days are those of the mails that go out (RRT.6: each sample says WHEN).
+      const plan = await planOfRule(rule)
+      const asked = plan.filter((s) => s.step === 'ask')
+      const count = (step: string) => plan.filter((s) => s.step === step).length
       return {
         rule: { id: rule.id, name: rule.name, scope: rule.scope, marketplace: rule.marketplace },
-        // An eBay rule asks nobody (Owner, 2026-10-27): the Test run says why it lists no order.
-        held: rule.scope === 'EBAY' ? EBAY_RULE_WORDS : null,
-        matchCount: matches.length,
-        sample: matches.slice(0, 25).map((m: any) => {
-          const r = resolveSendTiming(
-            { channel: m.channel, marketplace: m.marketplace, deliveredAt: m.deliveredAt, shippedAt: m.shippedAt, purchaseDate: m.purchaseDate, productType: m.items?.[0]?.product?.productType ?? null },
-            rule,
-            timingDefaults,
-            sendWindows,
-          )
-          return {
-            orderId: m.id, channelOrderId: m.channelOrderId, channel: m.channel, marketplace: m.marketplace,
-            totalPrice: Number(m.totalPrice), customerEmail: m.customerEmail, deliveredAt: m.deliveredAt,
-            scheduledFor: r.scheduledFor, anchorUsed: r.anchorUsed, effectiveDelayDays: r.effectiveDelayDays, source: r.source,
-            sendHour: r.sendHour, sendHourSource: r.sendHourSource,
-          }
-        }),
+        // A rule of a channel that Nexus does not ask on finds nobody: the Test run says why it lists no order.
+        held: rule.scope === 'EBAY' ? EBAY_RULE_WORDS : ruleAsksAnybody(rule) ? null : NOT_ASKED_RULE_WORDS,
+        matchCount: asked.length,
+        leftOut: { elsewhere: count('elsewhere'), heldOut: count('held_out'), skipped: count('skipped') },
+        sample: asked.slice(0, 25).map(({ order: m, scheduledFor }) => ({
+          orderId: m.id, channelOrderId: m.channelOrderId, channel: m.channel, marketplace: m.marketplace,
+          totalPrice: Number(m.totalPrice), customerEmail: m.customerEmail, deliveredAt: m.deliveredAt, scheduledFor,
+        })),
       }
     } catch (err: any) {
       logger.error('[REVIEW ENGINE] dry-run failed', { message: err.message })

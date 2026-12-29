@@ -12,6 +12,7 @@
  */
 import { adProductRefusal } from '@nexus/shared/ads-ad-product'
 import prisma from '../../../db.js'
+import { NOT_STOPPED } from '../../ads-core/ad-mutation-state.js'
 import { openStrategy, type StrategyView } from '../ads-strategy/effective.js'
 import { strategyMarketOf } from '../ads-strategy/terms.js'
 import type { ProtectedTerm } from '../ads-negation-policy.js'
@@ -309,7 +310,7 @@ async function personalChanges(entityIds: readonly string[], own: ReadonlySet<st
   const out = new Map<string, PersonChange[]>()
   if (!entityIds.length) return out
   const logs = await prisma.advertisingActionLog.findMany({
-    where: { entityId: { in: [...entityIds] }, userId: { startsWith: 'user:' } },
+    where: { entityId: { in: [...entityIds] }, userId: { startsWith: 'user:' }, ...NOT_STOPPED },
     orderBy: { createdAt: 'desc' }, take: 300,
     select: { entityId: true, userId: true, actionType: true, executionId: true, createdAt: true, payloadBefore: true, payloadAfter: true },
   })

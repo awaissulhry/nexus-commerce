@@ -3,6 +3,7 @@
  * Status chip, a row's cell (a family = its worst size), the filter on the page and the desk chip's number.
  */
 import { describe, expect, it } from 'vitest'
+import { sharePercents } from '@/design-system/charts/stage-bar'
 import { familyWorst, type SupplyLevel, type SupplyStatus, type SupplyWhich } from '@nexus/shared/supply-status'
 import {
   NEUTRAL, STOCK_IDS_MAX, deskCount, familiesUrl, familyIds, filterFromValues, filterValues, idChunks, ladderSummary,
@@ -166,6 +167,9 @@ describe('the ladder bar and the desk chip', () => {
   it('says the total, the scope, the Out share and the at-risk count', () => {
     expect(ladderSummary({ OUT: 14, CRITICAL: 9, LOW: 21, OK: 130, OVER: 12 }, null))
       .toEqual({ total: 186, scope: 'own + Amazon', out: '14 out (8 %)', atRisk: '23 critical or out' })
+    // 31.4 %: the chip under it takes the missing point (32 %), and this line says the same.
+    const counts = { OUT: 364, CRITICAL: 0, LOW: 190, OK: 547, OVER: 58 }
+    expect(ladderSummary(counts, null).out).toBe(`364 out (${sharePercents(Object.values(counts))[0]} %)`)
     expect(ladderSummary({ OK: 3 }, 'FBA')).toEqual({ total: 3, scope: 'Amazon FBA', out: null, atRisk: null })
   })
   it('"Supply desk N" counts Out and Critical; nothing before the counts are read', () => {

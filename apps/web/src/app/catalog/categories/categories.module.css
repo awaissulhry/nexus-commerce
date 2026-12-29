@@ -7,10 +7,12 @@
 .context { color: var(--nds-text); }
 .context > .secondary { margin-left: auto; }
 .secondary { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); overflow-wrap: anywhere; }
-.identity { display: flex; align-items: flex-start; flex-direction: column; gap: var(--nds-space-4); max-width: 440px; overflow-wrap: anywhere; }
+.identity { display: flex; align-items: flex-start; flex-direction: column; gap: var(--nds-space-4); max-width: 440px; overflow-wrap: anywhere; white-space: normal; }
+.wraps { overflow-wrap: anywhere; white-space: normal; }
+.cards { min-width: 0; }
 .identity strong { font-weight: var(--nds-font-weight-semibold); }
 .stack { display: grid; gap: var(--nds-space-12); min-width: 0; }
-.picker { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--nds-space-20); }
+.picker { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: var(--nds-space-20); }
 .detail { min-width: 0; padding-left: var(--nds-space-20); border-left: 1px solid var(--nds-border); overflow-wrap: anywhere; }
 .detail h2 { margin: 0; font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-semibold); }
 .detail p { margin: 0; }

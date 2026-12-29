@@ -24,6 +24,7 @@
 
 import { sendEmail, type SendResult } from '../email/transport.js'
 import { resolveBusinessIdentity, type BusinessIdentity } from '../business-identity.service.js'
+import { firstNameOf } from '../messages/automation/rule-text.js'
 
 // RX.7 — comms journey. authorized + label_ready extend the existing
 // received / refunded / rejected stages so the buyer is kept informed
@@ -40,6 +41,8 @@ export interface ReturnEmailContext {
   currencyCode: string
   /** Operator-supplied reason — required for 'rejected', optional otherwise. */
   reason?: string | null
+  /** The label's address, for 'label_ready'. */
+  labelUrl?: string | null
   /** Refund deadline in days from receipt (renders "you'll see it
    *  within 14 days of receipt" copy). */
   refundDeadlineDays: number
@@ -56,6 +59,11 @@ export interface ReturnEmailRendered {
 const escapeHtml = (value: string) =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
+/** The refund in the order's own currency. */
+function amountText(cents: number, currencyCode: string, it: boolean): string {
+  return new Intl.NumberFormat(it ? 'it-IT' : 'en-GB', { style: 'currency', currency: currencyCode }).format(cents / 100)
+}
+
 /** O3 — rendered as `identity`, the business the return belongs to (Xavia's copy is unchanged). */
 export function renderReturnEmail(
   kind: ReturnEmailKind,
@@ -66,15 +74,13 @@ export function renderReturnEmail(
   const brandName = identity.brandName
   const brand = escapeHtml(identity.brandName)
   const support = escapeHtml(identity.supportEmail)
+  const first = firstNameOf(ctx.customerName)
   const greet = it
-    ? `Ciao ${ctx.customerName?.trim() || 'cliente'},`
-    : `Hi ${ctx.customerName?.trim() || 'there'},`
+    ? `Buongiorno${first && ` ${first}`},`
+    : `Hello${first && ` ${first}`},`
 
   const rmaSuffix = ctx.rmaNumber ? ` · ${ctx.rmaNumber}` : ''
-  const refundEur =
-    ctx.refundCents != null
-      ? `€${(ctx.refundCents / 100).toFixed(2)}`
-      : null
+  const refundAmount = ctx.refundCents != null ? amountText(ctx.refundCents, ctx.currencyCode, it) : null
 
   let subject = ''
   let body = ''
@@ -84,44 +90,44 @@ export function renderReturnEmail(
       ? `Reso approvato · ${brandName}${rmaSuffix}`
       : `Return approved · ${brandName}${rmaSuffix}`
     body = it
-      ? `Il tuo reso è stato approvato. Spedisci l'articolo al nostro magazzino il prima possibile. Una volta ricevuto, lo controlleremo e procederemo al rimborso entro ${ctx.refundDeadlineDays} giorni.`
+      ? `Il suo reso è stato approvato. Spedisca l’articolo al nostro magazzino il prima possibile. Una volta ricevuto, lo controlleremo e procederemo al rimborso entro ${ctx.refundDeadlineDays} giorni.`
       : `Your return has been approved. Please ship the item back to our warehouse as soon as you can. Once it arrives we'll inspect it and process your refund within ${ctx.refundDeadlineDays} days.`
   } else if (kind === 'label_ready') {
     subject = it
       ? `Etichetta di reso pronta · ${brandName}${rmaSuffix}`
       : `Return label ready · ${brandName}${rmaSuffix}`
     body = it
-      ? `La tua etichetta di reso è pronta. Applicala al pacco e consegnalo al corriere. Ti aggiorneremo non appena il pacco arriva al nostro magazzino.`
+      ? `La sua etichetta di reso è pronta. La applichi al pacco e lo consegni al corriere. Le scriveremo appena il pacco arriva al nostro magazzino.`
       : `Your return label is ready. Attach it to the parcel and drop it off with the carrier. We'll let you know as soon as it reaches our warehouse.`
   } else if (kind === 'received') {
     subject = it
       ? `Reso ricevuto · ${brandName}${rmaSuffix}`
       : `Return received · ${brandName}${rmaSuffix}`
     body = it
-      ? `Abbiamo ricevuto il tuo reso al nostro magazzino. Il nostro team lo controllerà entro 48 ore. Vedrai il rimborso accreditato entro ${ctx.refundDeadlineDays} giorni dalla ricezione.`
-      : `We've received your return at our warehouse. Our team will inspect it within 48 hours. You'll see your refund credited within ${ctx.refundDeadlineDays} days of receipt.`
+      ? `Abbiamo ricevuto il suo reso nel nostro magazzino. Lo controlliamo e le rimborsiamo l’importo entro ${ctx.refundDeadlineDays} giorni dalla ricezione.`
+      : `We have received your return at our warehouse. We check it and pay you back within ${ctx.refundDeadlineDays} days of receipt.`
   } else if (kind === 'refunded') {
     subject = it
       ? `Rimborso emesso · ${brandName}${rmaSuffix}`
       : `Refund issued · ${brandName}${rmaSuffix}`
     const channelNote = it
       ? ctx.channel === 'AMAZON'
-        ? 'Il rimborso comparirà sul tuo metodo di pagamento Amazon entro 5 giorni lavorativi.'
+        ? 'Il rimborso comparirà sul suo metodo di pagamento Amazon entro 5 giorni lavorativi.'
         : ctx.channel === 'EBAY'
-          ? 'Il rimborso comparirà sul tuo metodo di pagamento eBay/PayPal entro 3 giorni lavorativi.'
-          : 'Il rimborso comparirà sul tuo metodo di pagamento originale entro 5 giorni lavorativi.'
+          ? 'Il rimborso comparirà sul suo metodo di pagamento eBay entro 3 giorni lavorativi.'
+          : 'Il rimborso comparirà sul metodo di pagamento usato per l’acquisto entro 5 giorni lavorativi.'
       : ctx.channel === 'AMAZON'
         ? 'The refund will appear on your Amazon payment method within 5 business days.'
         : ctx.channel === 'EBAY'
-          ? 'The refund will appear on your eBay/PayPal payment method within 3 business days.'
+          ? 'The refund will appear on your eBay payment method within 3 business days.'
           : 'The refund will appear on your original payment method within 5 business days.'
-    const amount = refundEur
+    const amount = refundAmount
       ? it
-        ? ` di ${refundEur}`
-        : ` of ${refundEur}`
+        ? ` di ${refundAmount}`
+        : ` of ${refundAmount}`
       : ''
     body = it
-      ? `Abbiamo emesso il tuo rimborso${amount}. ${channelNote}`
+      ? `Abbiamo emesso il suo rimborso${amount}. ${channelNote}`
       : `We've issued your refund${amount}. ${channelNote}`
   } else {
     // rejected
@@ -130,13 +136,19 @@ export function renderReturnEmail(
       : `Return not accepted · ${brandName}${rmaSuffix}`
     const reasonLine = ctx.reason
       ? it
-        ? ` Motivo: ${ctx.reason}.`
-        : ` Reason: ${ctx.reason}.`
+        ? ` Motivo: ${ctx.reason.replace(/[.\s]+$/, '')}.`
+        : ` Reason: ${ctx.reason.replace(/[.\s]+$/, '')}.`
       : ''
     body = it
-      ? `Dopo aver esaminato il tuo reso, non siamo in grado di accettarlo.${reasonLine} Ti contatteremo entro 24 ore per spiegare i prossimi passi e organizzare il reinvio dell'articolo.`
-      : `After reviewing your return, we're unable to accept it.${reasonLine} We'll be in touch within 24 hours to explain next steps and arrange the return of your item.`
+      ? `Dopo aver esaminato il suo reso, non possiamo accettarlo.${reasonLine} Le scriveremo per spiegare i prossimi passi e il reinvio dell’articolo.`
+      : `After reviewing your return, we're unable to accept it.${reasonLine} We will write to you to explain the next steps and the return of your item.`
   }
+
+  const labelUrl = kind === 'label_ready' ? ctx.labelUrl : null
+  const labelWords = it ? 'Apra la sua etichetta' : 'Open your label'
+  const labelLine = labelUrl
+    ? `<p style="font-size:16px;margin:0 0 20px 0;"><a href="${escapeHtml(labelUrl)}" style="color:#2563eb;">${labelWords}</a></p>`
+    : ''
 
   const orderLine = ctx.channelOrderId
     ? it
@@ -145,19 +157,21 @@ export function renderReturnEmail(
     : ''
 
   const footer = it
-    ? `<p style="font-size:11px;color:#94a3b8;margin-top:24px;">Email inviata per il tuo reso${rmaSuffix ? ` ${ctx.rmaNumber}` : ''}. Per dubbi: <a href="mailto:${support}" style="color:#2563eb;">${support}</a>.</p>`
+    ? `<p style="font-size:11px;color:#94a3b8;margin-top:24px;">E-mail inviata per il suo reso${rmaSuffix ? ` ${ctx.rmaNumber}` : ''}. Per dubbi: <a href="mailto:${support}" style="color:#2563eb;">${support}</a>.</p>`
     : `<p style="font-size:11px;color:#94a3b8;margin-top:24px;">Email sent for your return${rmaSuffix ? ` ${ctx.rmaNumber}` : ''}. Questions? <a href="mailto:${support}" style="color:#2563eb;">${support}</a>.</p>`
 
+  // A name or a reason can hold < or &: text, never markup.
+  const escapedBody = escapeHtml(body)
   const html = `<!doctype html>
 <html><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
   <tr><td align="center">
-    <table cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:560px;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
+    <table cellpadding="0" cellspacing="0" border="0" width="560" style="width:100%;max-width:560px;overflow-wrap:anywhere;word-break:break-word;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
       <tr><td>
         <div style="font-size:22px;font-weight:700;color:#0f172a;margin-bottom:24px;">${brand}</div>
-        <p style="font-size:16px;margin:0 0 12px 0;">${greet}</p>
-        <p style="font-size:16px;margin:0 0 20px 0;">${body}</p>
-        ${orderLine}
+        <p style="font-size:16px;margin:0 0 12px 0;">${escapeHtml(greet)}</p>
+        <p style="font-size:16px;margin:0 0 20px 0;">${escapedBody}</p>
+        ${labelLine}${orderLine}
         ${footer}
       </td></tr>
     </table>
@@ -165,7 +179,7 @@ export function renderReturnEmail(
 </table>
 </body></html>`
 
-  const text = `${greet}\n\n${body}\n\n${ctx.channelOrderId ? `${ctx.channel} · ${ctx.channelOrderId}\n` : ''}${ctx.rmaNumber ? `RMA: ${ctx.rmaNumber}\n` : ''}— ${brandName}`
+  const text = `${greet}\n\n${body}\n\n${labelUrl ? `${labelWords}: ${labelUrl}\n\n` : ''}${ctx.channelOrderId ? `${ctx.channel} · ${ctx.channelOrderId}\n` : ''}${ctx.rmaNumber ? `RMA: ${ctx.rmaNumber}\n` : ''}— ${brandName}`
 
   return { subject, html, text }
 }

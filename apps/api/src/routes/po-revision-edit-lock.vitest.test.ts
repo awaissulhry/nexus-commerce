@@ -63,7 +63,8 @@ const db = () => database.client
 beforeAll(async () => {
   database = await formulaDatabase()
   app = Fastify()
-  app.addHook('onRequest', (_request, _reply, done) => { withWorkspace(BUSINESS, done) })
+  // The owner of the business asks: with business profiles on, money is shown only to a person with that right.
+  app.addHook('onRequest', (request, _reply, done) => { Object.assign(request, { __rbacResolved: { isOwner: true, permissions: new Set() } }); withWorkspace(BUSINESS, done) })
   await app.register((await import('./fulfillment.routes.js')).default, { prefix: '/api' })
   await app.ready()
 }, 180_000)

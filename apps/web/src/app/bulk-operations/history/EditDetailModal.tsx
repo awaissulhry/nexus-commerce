@@ -13,13 +13,15 @@ import { Banner, Card } from '@/design-system/components'
 import { DetailModal, type DetailNav } from '@/design-system/patterns'
 import { ChangeValue } from '@/design-system/grid'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
-import { Pill } from '@/design-system/primitives'
+import { Pill, Skeleton } from '@/design-system/primitives'
 import { readSheetSave } from './historyApi'
-import { CHANNEL_BEFORE_NOTE, dayAndTime, saveResult, sheetFieldWords, shown, sourceWords, type SheetSaveCell, type SheetSaveDetail } from './historyModel'
+import { CHANNEL_BEFORE_NOTE, dayAndTime, saveResult, sheetFieldWords, shown, sourceWords, type SheetSaveCell, type SheetSaveDetail, type SheetSaveLine } from './historyModel'
 import s from './history.module.css'
 
 export interface EditDetailModalProps {
   saveKey: string
+  /** The line of the list: the head stands at once, and the window has its height before the cells are read. */
+  known?: SheetSaveLine
   nav?: DetailNav
   onClose: () => void
 }
@@ -27,7 +29,7 @@ export interface EditDetailModalProps {
 /** What a cost cell says to a reader without the cost right (the server sent no values). */
 const WITHHELD = 'Hidden: you may not see costs.'
 
-export function EditDetailModal({ saveKey, nav, onClose }: EditDetailModalProps) {
+export function EditDetailModal({ saveKey, known, nav, onClose }: EditDetailModalProps) {
   const [detail, setDetail] = useState<SheetSaveDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [tries, setTries] = useState(0)
@@ -44,7 +46,7 @@ export function EditDetailModal({ saveKey, nav, onClose }: EditDetailModalProps)
     return () => { live = false }
   }, [saveKey, tries])
 
-  const line = detail?.line
+  const line = detail?.line ?? known
   const when = line ? dayAndTime(line.savedAt) : null
   const result = line ? saveResult(line) : null
 
@@ -57,6 +59,7 @@ export function EditDetailModal({ saveKey, nav, onClose }: EditDetailModalProps)
       meta={result ? <Pill tone={result.tone}>{result.words}</Pill> : undefined}
       nav={nav}
       loading={!detail && !error}
+      loadingBody={known && <Skeleton height={saveRoom(known)} />}
       error={error ?? undefined}
       onRetry={() => setTries((n) => n + 1)}
     >
@@ -78,6 +81,9 @@ export function EditDetailModal({ saveKey, nav, onClose }: EditDetailModalProps)
     </DetailModal>
   )
 }
+
+/** About the height of the cells of a save: a card per product (head and column names) and a line per cell. */
+const saveRoom = (line: SheetSaveLine) => Math.min(640, line.products * 96 + line.cells * 40)
 
 type CellLine = SheetSaveCell & { i: number }
 

@@ -78,7 +78,9 @@ beforeAll(async () => {
     ids.claudeWrite = await queueWrite({ entityType: 'AD_TARGET', entityId: ids.target, field: 'bid', from: '50', to: '60', actor: 'user:u-approver', changeSetId: ids.approval })
     // A person's budget cut on the screens (no request), and a write whose window is over.
     ids.personWrite = await queueWrite({ entityType: 'CAMPAIGN', entityId: campaign.id, field: 'dailyBudget', from: '12', to: '8', actor: 'user:u-person' })
-    ids.lateWrite = await queueWrite({ entityType: 'AD_TARGET', entityId: ids.target, field: 'bid', from: '60', to: '70', actor: 'automation:test-engine', holdUntil: new Date(Date.now() - 60_000) })
+    // The late one is another keyword's: a newer change of the same bid would stand on the request's own (the last test).
+    ids.late = (await c.adTarget.create({ data: { adGroupId: group.id, kind: 'KEYWORD', expressionType: 'EXACT', expressionValue: 'late keyword', bidCents: 70 } })).id
+    ids.lateWrite = await queueWrite({ entityType: 'AD_TARGET', entityId: ids.late, field: 'bid', from: '60', to: '70', actor: 'automation:test-engine', holdUntil: new Date(Date.now() - 60_000) })
     // A Claude request's own bid cut, queued to go at once (no grace window).
     const cut = await c.agentApproval.create({ data: { agentRunId: run.id, toolName: 'set-target-bid', riskTier: 'high', status: 'executed', args: { targetId: ids.target, proposedBidCents: 30, why: 'test cut' } } })
     ids.cutApproval = cut.id
@@ -134,7 +136,7 @@ describe('W3-2 — cancel-queued-ad-write', () => {
   })
 
   it('refuses what it cannot cancel: a window over, a listing push, another business\'s write, no id, a write of another request', async () => {
-    expect((await dry({ outboundQueueId: ids.lateWrite })).error).toBe('Nothing to cancel: keyword "test keyword" (campaign "TEST W32C CAMPAIGN") — its grace window is over: the worker sends it at its next pass.')
+    expect((await dry({ outboundQueueId: ids.lateWrite })).error).toBe('Nothing to cancel: keyword "late keyword" (campaign "TEST W32C CAMPAIGN") — its grace window is over: the worker sends it at its next pass.')
     expect((await dry({ outboundQueueId: ids.listingPush })).error).toBe(`outboundQueueId ${ids.listingPush}: not an Amazon ad write Nexus queued.`)
     expect((await dry({ outboundQueueId: ids.otherWrite })).error).toBe(`outboundQueueId ${ids.otherWrite}: not found in this business.`)
     expect((await dry({})).error).toContain('Name the write')
@@ -167,5 +169,13 @@ describe('W3-2 — cancel-queued-ad-write', () => {
     expect(out.change!.before.request).toBeNull()
     expect(tool().undo!.request(out.change!)).toMatchObject({ refusal: expect.stringContaining('ask for each again with its own tool') })
     expect((await inside(() => database.client.campaign.findUniqueOrThrow({ where: { id: ids.campaign } }))).dailyBudget.toString()).toBe('12')
+  })
+
+  it('a write a newer change of the same bid stands on is not cancelled from under it: said, and nothing changed', async () => {
+    const older = await inside(() => queueWrite({ entityType: 'AD_TARGET', entityId: ids.target, field: 'bid', from: '50', to: '60', actor: 'user:u-approver' }))
+    await inside(() => queueWrite({ entityType: 'AD_TARGET', entityId: ids.target, field: 'bid', from: '60', to: '65', actor: 'automation:test-engine' }))
+    const out = await run({ outboundQueueId: older })
+    expect(out).toMatchObject({ ok: false, error: expect.stringContaining('A newer change of this bid stands on it. Stop that one first.') })
+    expect((await inside(() => database.client.outboundSyncQueue.findUniqueOrThrow({ where: { id: older } }))).syncStatus).toBe('PENDING')
   })
 })

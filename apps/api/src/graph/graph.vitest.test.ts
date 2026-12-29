@@ -117,7 +117,8 @@ describe('batching — the N+1 answer', () => {
     // batched loader issues `productId: { in: [all three] }` — a per-product
     // implementation cannot produce that argument.
     cacheFindMany.mockResolvedValue([cacheRow({ id: 'p1' }), cacheRow({ id: 'p2' }), cacheRow({ id: 'p3' })])
-    const app = await build()
+    // As the owner: a person without the right to costs has them not read at all (field security, below).
+    const app = await build({ enforce: true, owner: true })
     await query(app, `{ products(skus:["a","b","c"]) { sku inventory { poolTotal } channels { channel } costPrice } }`)
 
     const batchedIds = (mock: typeof stockFindMany) => {
@@ -156,6 +157,16 @@ describe('field security', () => {
     const p = res.json().data.product
     expect(p.sku).toBe('SUIT-48')
     expect(p.costPrice ?? null).toBeNull()
+    await app.close()
+  })
+
+  it('🔴 another name for the field gives nothing either, and the cost is not read', async () => {
+    productFindMany.mockResolvedValue([{ id: 'p1', costPrice: 42.5 }])
+    const app = await build({ enforce: true, owner: false })
+    const res = await query(app, `{ product(sku:"SUIT-48") { sku other: costPrice } }`)
+    expect(res.json().data.product).toEqual({ sku: 'SUIT-48', other: null })
+    expect(res.body).not.toContain('42.5')
+    expect(productFindMany).not.toHaveBeenCalled()
     await app.close()
   })
 

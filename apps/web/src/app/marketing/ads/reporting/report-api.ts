@@ -17,6 +17,8 @@ export interface ColumnMeta {
   format: ColumnFormat
   align: 'left' | 'right'
   help?: string
+  /** This person may not see it: it is empty in every line, and that is no missing number. */
+  hidden?: boolean
 }
 
 export interface ReportResult {
@@ -36,7 +38,11 @@ export interface ReportResult {
   total: number
   page: number
   pageSize: number
+  /** Of the money in it. With more than one (`currencies`) each line has its own, and this is the one of most lines. */
   currency: string
+  currencies?: string[]
+  /** Lines of more than one currency: their sums, one for each. */
+  totalsPer?: Array<Record<string, unknown>>
   applied: {
     from: string | null
     to: string | null
@@ -89,10 +95,11 @@ export function runQueryString(p: ReportParams): string {
   return qs.toString()
 }
 
-export async function runReport(p: ReportParams, signal?: AbortSignal): Promise<ReportResult> {
+/** `again`: the server is asked, whatever the browser kept (it keeps an answer for a minute). */
+export async function runReport(p: ReportParams, signal?: AbortSignal, again = false): Promise<ReportResult> {
   const res = await fetch(
     `${getBackendUrl()}/api/advertising/reporting/run?${runQueryString(p)}`,
-    { credentials: 'include', signal },
+    { credentials: 'include', signal, ...(again ? { cache: 'reload' as const } : {}) },
   )
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { error?: string } | null
@@ -111,7 +118,9 @@ export async function runReport(p: ReportParams, signal?: AbortSignal): Promise<
  * AM-30 — percents and ratios always carry 2 decimals, the Ad Manager's precision: "38.50%" and "2.30", where this
  * printed "38.5%" and "2.3" beside the grid's "38.50%" / "2.30" for the same campaign.
  */
-export function formatCell(v: unknown, format: ColumnFormat, currency: string): string {
+/** `hidden`: the server took it out for this person. That is no missing number, so it is no dash. */
+export function formatCell(v: unknown, format: ColumnFormat, currency: string, hidden = false): string {
+  if (hidden) return 'Hidden'
   if (v == null || v === '') return '—'
   if (format === 'text') return String(v)
   if (format === 'date') return String(v)
@@ -183,4 +192,21 @@ export function exportUrl(p: ReportParams, format: 'csv' | 'xlsx'): string {
   qs.delete('pageSize')
   qs.set('format', format)
   return `${getBackendUrl()}/api/advertising/reporting/export?${qs.toString()}`
+}
+
+/** The name the server gave the file. */
+function fileNameOf(res: Response, else_: string): string {
+  const m = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(res.headers.get('content-disposition') ?? '')
+  return m ? decodeURIComponent(m[1]!) : else_
+}
+/**
+ * The file goes through `fetch`, never through a link to the API: the browser does not send the person's cookie with such a link, and
+ * would save the refusal of the server under the name of the file.
+ */
+export async function downloadReport(p: ReportParams, format: 'csv' | 'xlsx'): Promise<void> {
+  const res = await fetch(exportUrl(p, format), { cache: 'no-store' })
+  if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `The file could not be made (${res.status})`)
+  const href = URL.createObjectURL(await res.blob()), a = document.createElement('a')
+  a.href = href; a.download = fileNameOf(res, `${p.reportId}.${format}`); a.rel = 'noopener'
+  document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(href)
 }

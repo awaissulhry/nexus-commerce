@@ -104,7 +104,7 @@ const platformHealthChecks: AgentTool = {
           run: null,
           checks: [],
           openAlerts: reading.openAlerts,
-          hint: 'The daily platform health watchdog has not run in this business yet (it runs at 06:20 UTC, or with Run now on the Sync Logs hub). Call again with live: true to measure now.',
+          hint: 'The daily platform health watchdog has not run in this business yet (it runs at 06:20 UTC, or with Run now in Channels › Activity). Call again with live: true to measure now.',
         },
       }
     }

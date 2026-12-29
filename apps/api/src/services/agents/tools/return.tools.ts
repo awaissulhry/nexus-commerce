@@ -25,12 +25,14 @@ import { logger } from '../../../utils/logger.js'
 import { auditLogService } from '../../audit-log.service.js'
 import { amazonFulfilledRefusal } from '../../fulfillment/amazon-fulfilled-order.js'
 import {
-  CONDITION_GRADES, DISPOSITIONS, RETURN_TYPES, UNSELLABLE_GRADES, WARRANTY_RESOLUTIONS, WARRANTY_STATUSES,
+  CONDITION_GRADES, DISPOSITIONS, RETURN_TYPES, WARRANTY_RESOLUTIONS, WARRANTY_STATUSES,
   amazonKeepsReturn, authorizeRequestedReturn, createReturn, inspectReturn, receiveReturn, rejectRequestedReturn, restockReturn, scrapReturn,
   updateReturnWarranty, type ReturnWho, type WarrantyBody,
 } from '../../returns/return-actions.service.js'
 import { ACTIVE_REFUND_STATUSES, issueRefund, refundableOn } from '../../refunds/issue-refund.service.js'
 import { getRefundChannelAdapterStatus } from '../../refunds/refund-publisher.service.js'
+import { GOODS_NOT_HERE, goodsOf, notForStock, statusAfterGoods, words } from '../../returns/return-facts.js'
+import { ASK_FIRST_WORDS, readAsks, strayTakeAlong, takeAlongArg, type Asks } from './ask-first.js'
 import { staleRefusal } from './stale-preview.js'
 import type { AgentTool, ToolContext, ToolResult } from '../tool-types.js'
 
@@ -60,14 +62,22 @@ async function loadReturn(returnId: string) {
   return prisma.return.findFirst({
     where: { id: returnId },
     select: {
-      id: true, rmaNumber: true, status: true, channel: true, orderId: true, isFbaReturn: true, returnType: true, currencyCode: true, refundStatus: true,
+      id: true, rmaNumber: true, status: true, channel: true, orderId: true, isFbaReturn: true, returnType: true, currencyCode: true, refundStatus: true, channelReturnId: true,
+      authorizedAt: true, inTransitAt: true, receivedAt: true, inspectedAt: true, restockedAt: true, scrappedAt: true,
       warrantyStatus: true, warrantyResolution: true, manufacturerRef: true,
       order: { select: { id: true, channelOrderId: true, channel: true, marketplace: true, currencyCode: true } },
-      items: { select: { id: true, sku: true, productId: true, quantity: true, conditionGrade: true }, orderBy: { id: 'asc' } },
+      items: { select: { id: true, sku: true, productId: true, quantity: true, conditionGrade: true, disposition: true }, orderBy: { id: 'asc' } },
     },
   })
 }
 type LoadedReturn = NonNullable<Awaited<ReturnType<typeof loadReturn>>>
+/** The other size that a buyer wants for what they send back, as the Returns page reads it: a yes to the return, or its money, sends them no such size. */
+async function sizeWishes(returnIds: string[]): Promise<Asks> {
+  if (!returnIds.length) return readAsks([])
+  const { desks } = await (await import('../../returns/desk/facts.js')).readDesk({ id: { in: returnIds } })
+  const orders = desks.flatMap(({ row }) => (row.order ? [{ id: row.order.id, channelOrderId: row.order.number, wants: row.wants }] : []))
+  return readAsks(orders, new Map(orders.flatMap(({ id: orderId, wants }) => (wants ? [[orderId, `The buyer wants size ${wants}, and this sends them no ${wants}`] as const] : []))))
+}
 const nameOf = (ret: { id: string; rmaNumber: string | null; order?: { channelOrderId: string } | null }) =>
   `Return ${ret.rmaNumber ?? ret.id}${ret.order ? ` (order ${ret.order.channelOrderId})` : ''}`
 
@@ -113,6 +123,8 @@ async function previewCreate(a: CreateArgs): Promise<ToolResult> {
     if (item.quantity > left) return { ok: false, error: `${which}, line ${line.sku}: ${item.quantity} units asked, ${left} of its ${line.quantity} not yet in a return. Nothing was queued.` }
     lines.push({ orderItemId: line.id, sku: line.sku, productId: line.productId, quantity: item.quantity, ordered: line.quantity, alreadyReturned: returnedOf(line.id) })
   }
+  const asks = await readAsks([order])
+  asks.goesOn(order)
   return {
     ok: true,
     preview: {
@@ -121,6 +133,7 @@ async function previewCreate(a: CreateArgs): Promise<ToolResult> {
       returnType: a.returnType ?? 'STANDARD',
       reason: a.reason ?? null,
       items: lines,
+      ...asks.fields(),
       note: 'Opens a return (RMA) in Nexus, REQUESTED. Nothing reaches the channel or the buyer; no stock moves and no money is refunded.',
     },
   }
@@ -203,6 +216,7 @@ const updateInput = z.object({
     warrantyResolution: z.enum(WARRANTY_RESOLUTIONS).nullable().optional().describe('warranty: the decision (a REFUND is then made with issue-refund)'),
     manufacturerRef: z.string().trim().min(1).max(100).nullable().optional().describe('warranty: the claim reference at the manufacturer'),
   })).min(1).max(MAX_RETURNS).describe(`the returns and what to do with each (at most ${MAX_RETURNS})`),
+  takeAlong: takeAlongArg('the returnIds of returns (authorize)', MAX_RETURNS),
 })
 type UpdateArgs = z.infer<typeof updateInput>
 type ReturnState = { returnId: string; rmaNumber: string | null; status: string; warrantyStatus: string | null; warrantyResolution: string | null; manufacturerRef: string | null }
@@ -212,6 +226,9 @@ type UpdateStep = { action: string; from: ReturnState; to: ReturnState; warehous
 
 async function previewUpdate(a: UpdateArgs): Promise<ToolResult> {
   if (!unique(a.returns.map((r) => r.returnId))) return { ok: false, error: 'A return is named twice. Nothing was queued.' }
+  const stray = strayTakeAlong(a.takeAlong, a.returns.map((r) => r.returnId), 'returns')
+  if (stray) return { ok: false, error: `${stray} Nothing was queued.` }
+  const asks = await sizeWishes(a.returns.filter((r) => r.action === 'authorize').map((r) => r.returnId))
   const steps: UpdateStep[] = []
   for (const item of a.returns) {
     const ret = await loadReturn(item.returnId)
@@ -221,13 +238,15 @@ async function previewUpdate(a: UpdateArgs): Promise<ToolResult> {
     const from = stateOf(ret)
     if (item.action === 'authorize' || item.action === 'reject') {
       if (ret.status !== 'REQUESTED') return refuse(`it is ${ret.status}; only a REQUESTED return is authorized or rejected`)
+      if (item.action === 'authorize' && ret.order && asks.staysOut(ret.order, !!a.takeAlong?.includes(ret.id))) continue
       steps.push({ action: item.action, from, to: { ...from, status: item.action === 'authorize' ? 'AUTHORIZED' : 'REJECTED' } })
     } else if (item.action === 'receive') {
-      if (!['REQUESTED', 'AUTHORIZED', 'IN_TRANSIT'].includes(ret.status)) return refuse(`it is ${ret.status}; it was received already or is closed`)
+      // Goods and money are two stories: a refunded return whose goods are not here yet is received too.
+      if (ret.status === 'REJECTED' || ![...GOODS_NOT_HERE, 'none'].includes(goodsOf(ret))) return refuse(`it is ${ret.status}; it was received already or is closed`)
       if (item.warehouseId && !(await prisma.warehouse.findFirst({ where: { id: item.warehouseId }, select: { id: true } }))) return refuse(`warehouse ${item.warehouseId} not found`)
-      steps.push({ action: 'receive', from, to: { ...from, status: 'RECEIVED' }, ...(item.warehouseId ? { warehouseId: item.warehouseId } : {}) })
+      steps.push({ action: 'receive', from, to: { ...from, status: statusAfterGoods(ret.status, 'RECEIVED') }, ...(item.warehouseId ? { warehouseId: item.warehouseId } : {}) })
     } else if (item.action === 'inspect') {
-      if (!['RECEIVED', 'INSPECTING'].includes(ret.status)) return refuse(`it is ${ret.status}; a return is inspected once received`)
+      if (!['arrived', 'graded'].includes(goodsOf(ret))) return refuse(`it is ${ret.status}; a return is inspected once received`)
       if (!item.items?.length) return refuse('name the items and their grades')
       if (!unique(item.items.map((i) => i.itemId))) return refuse('an item is named twice')
       const graded = []
@@ -236,7 +255,7 @@ async function previewUpdate(a: UpdateArgs): Promise<ToolResult> {
         if (!line) return refuse(`it has no item ${g.itemId}`)
         graded.push({ itemId: line.id, sku: line.sku, grade: g.grade, ...(g.disposition ? { disposition: g.disposition } : {}), ...(g.notes ? { notes: g.notes } : {}), ...(g.scrapReason ? { scrapReason: g.scrapReason } : {}) })
       }
-      steps.push({ action: 'inspect', from, to: { ...from, status: 'INSPECTING' }, items: graded, ...(item.overallCondition ? { overallCondition: item.overallCondition } : {}) })
+      steps.push({ action: 'inspect', from, to: { ...from, status: statusAfterGoods(ret.status, 'INSPECTING') }, items: graded, ...(item.overallCondition ? { overallCondition: item.overallCondition } : {}) })
     } else {
       if (ret.returnType !== 'WARRANTY' && ret.returnType !== 'DEFECT') return refuse(`it is a ${ret.returnType} return; only a WARRANTY or DEFECT return has a diagnosis`)
       if (item.warrantyStatus === undefined && item.warrantyResolution === undefined && item.manufacturerRef === undefined) return refuse('name a warrantyStatus, warrantyResolution or manufacturerRef')
@@ -251,9 +270,10 @@ async function previewUpdate(a: UpdateArgs): Promise<ToolResult> {
       })
     }
   }
+  if (!steps.length) return { ok: false, error: `${asks.refusal()} Nothing was queued.` }
   return {
     ok: true,
-    preview: { action: 'update-return', returns: steps, note: 'Changes returns in Nexus only: nothing reaches the channel or the buyer, no stock moves and no money is refunded.' },
+    preview: { action: 'update-return', returns: steps, ...asks.fields(), note: 'Changes returns in Nexus only: nothing reaches the channel or the buyer, no stock moves and no money is refunded.' },
   }
 }
 
@@ -292,7 +312,7 @@ const updateReturnTool: AgentTool = {
     + 'record the warranty diagnosis of a WARRANTY/DEFECT return. Nexus only: nothing reaches the channel or the buyer, '
     + 'no stock moves (dispose-return-items does that) and no money is refunded (issue-refund). Refused for a return of '
     + 'an order Amazon ships. Waits for a person: approved in Nexus, or confirmed in Claude where the business allows '
-    + 'it. Undo puts a warranty diagnosis back; the other steps are not taken back.',
+    + `it. Undo puts a warranty diagnosis back; the other steps are not taken back. For authorize: ${ASK_FIRST_WORDS}`,
   handler: (args) => previewUpdate(args as UpdateArgs),
   async execute(args, ctx) {
     const checked = await freshOrStale(() => previewUpdate(args as UpdateArgs), ctx, ['returns'], 'a return')
@@ -350,10 +370,10 @@ async function previewDispose(a: DisposeArgs): Promise<ToolResult> {
     if (!ret) return { ok: false, error: `Return not found: ${item.returnId}. Nothing was queued.` }
     const refuse = (why: string): ToolResult => ({ ok: false, error: `${nameOf(ret)}: ${why}. Nothing was queued.` })
     if (await amazonKeepsReturn(ret)) return refuse('Amazon keeps the units of a return of an order it ships (FBA or Multi-Channel Fulfilment); Nexus does not put them into its own stock')
-    if (ret.status !== 'INSPECTING') return refuse(`it is ${ret.status}; a return is restocked or scrapped once inspected (update-return inspect)`)
+    if (goodsOf(ret) !== 'graded') return refuse(`it is ${ret.status}; a return is restocked or scrapped once inspected (update-return inspect)`)
     let warehouse: { id: string; code: string } | null = null
     if (item.action === 'restock') {
-      const ungraded = ret.items.filter((i) => i.productId && !i.conditionGrade)
+      const ungraded = ret.items.filter((i) => !i.conditionGrade)
       if (ungraded.length) return refuse(`grade ${ungraded.map((i) => i.sku).join(', ')} first (update-return inspect)`)
       warehouse = item.warehouseId
         ? await prisma.warehouse.findFirst({ where: { id: item.warehouseId }, select: { id: true, code: true } })
@@ -361,16 +381,17 @@ async function previewDispose(a: DisposeArgs): Promise<ToolResult> {
       if (item.warehouseId && !warehouse) return refuse(`warehouse ${item.warehouseId} not found`)
     }
     const lines = ret.items.map((i) => {
-      const back = item.action === 'restock' && !!i.productId && !(UNSELLABLE_GRADES as readonly string[]).includes(i.conditionGrade ?? '')
+      const out = notForStock(i)
+      const back = item.action === 'restock' && !!i.productId && !out
       if (back) unitsBack += i.quantity
       return {
         sku: i.sku, quantity: i.quantity, grade: i.conditionGrade,
-        outcome: back ? 'back in stock' : item.action === 'scrap' ? 'scrapped (it never entered stock)' : !i.productId ? 'skipped: no product in Nexus' : `skipped: ${i.conditionGrade}`,
+        outcome: back ? 'back in stock' : item.action === 'scrap' ? 'scrapped (it never entered stock)' : !i.productId ? 'skipped: no product in Nexus' : `skipped: ${out === `grade ${words(i.conditionGrade ?? '')}` ? i.conditionGrade : out}`,
       }
     })
     plans.push({
       returnId: ret.id, rmaNumber: ret.rmaNumber, orderNumber: ret.order?.channelOrderId ?? null, action: item.action, from: ret.status,
-      to: item.action === 'restock' ? 'RESTOCKED' : 'SCRAPPED',
+      to: statusAfterGoods(ret.status, item.action === 'restock' ? 'RESTOCKED' : 'SCRAPPED'),
       ...(item.action === 'restock' ? { warehouse: warehouse ? warehouse.code : 'the default stock location' } : {}),
       items: lines,
     })
@@ -399,7 +420,7 @@ const disposeTool: AgentTool = {
   reversibility: 'none',
   maxClaudeTrust: 'ask',
   description:
-    'Close inspected returns of this business: restock (each item graded NEW, LIKE_NEW or GOOD goes back into stock — '
+    'Close inspected returns of this business: restock (each item graded NEW, LIKE_NEW or GOOD whose place is SELLABLE goes back into stock — '
     + 'to the shared stock its order took it from, else to the warehouse named or the default one — and the channels see '
     + 'the new stock) or scrap (nothing goes back). Refused before inspection, for an ungraded item, and for a return of '
     + 'an order Amazon ships (Amazon keeps those units). Always waits for a person to approve it in Nexus; Claude cannot '
@@ -462,13 +483,16 @@ async function previewRefund(a: RefundArgs): Promise<ToolResult> {
   if ('refusal' in channel) return refuse(channel.refusal)
   if (!ret.order) return refuse('it has no order, so neither the channel nor the cap can be worked out; refund it on the Returns page')
   if (ret.status === 'REJECTED') return refuse('it was rejected')
-  const active = await prisma.refund.findFirst({ where: { returnId: ret.id, channelStatus: { in: [...ACTIVE_REFUND_STATUSES] } }, select: { channelStatus: true } })
+  const active = await prisma.refund.findFirst({ where: { returnId: ret.id, channelStatus: { in: [...ACTIVE_REFUND_STATUSES] } }, orderBy: { createdAt: 'desc' }, select: { channelStatus: true } })
+  if (active?.channelStatus === 'UNKNOWN') return refuse('its last refund has no clear answer from the channel: the money may be paid. A person checks it on the Returns page first')
   if (active) return refuse(`it has a refund already (${active.channelStatus}); one refund per return`)
   const cap = await refundableOn(ret.order.id)
   if (!cap) return refuse('its order is not found')
   if ((ret.currencyCode || 'EUR') !== cap.currencyCode) return refuse(`its currency (${ret.currencyCode}) is not its order's (${cap.currencyCode}); refund it on the Returns page`)
   const eur = (c: number) => Number((c / 100).toFixed(2))
   if (cents > cap.leftCents) return refuse(`${a.amount.toFixed(2)} ${cap.currencyCode} is more than is still refundable on the order: ${eur(cap.leftCents).toFixed(2)} ${cap.currencyCode} (paid ${eur(cap.paidCents).toFixed(2)}, refunded ${eur(cap.refundedCents).toFixed(2)})`)
+  const asks = await sizeWishes([ret.id])
+  asks.goesOn(ret.order)
   return {
     ok: true,
     preview: {
@@ -479,6 +503,8 @@ async function previewRefund(a: RefundArgs): Promise<ToolResult> {
       refundable: { paid: eur(cap.paidCents), refunded: eur(cap.refundedCents), leftAfter: eur(cap.leftCents - cents), currencyCode: cap.currencyCode },
       reason: a.reason ?? null,
       channelRefund: channel.mode,
+      goods: goodsOf(ret),
+      ...asks.fields(),
       note: `${eur(cents).toFixed(2)} ${cap.currencyCode} leaves your account to the buyer. A refund cannot be taken back.`,
     },
   }
@@ -511,7 +537,10 @@ const issueRefundTool: AgentTool = {
     const p = checked.fresh.preview as { return: { id: string; status: string }; refund: { amount: number; currencyCode: string } }
     const answer = await issueRefund(a.returnId, { refundCents: Math.round(a.amount * 100), kind: 'CASH', reason: a.reason }, ctx.userId ?? null, who(ctx), toolLog)
     if (!answer.ok) {
-      const body = answer.body as { error?: string; channelError?: string } | undefined
+      const body = answer.body as { error?: string; channelError?: string; channelOutcome?: string } | undefined
+      if (body?.channelOutcome === 'UNKNOWN') {
+        return { ok: false, error: `${body.channelError ?? body.error} The refund is kept as "no clear answer": Nexus looks at the channel before anything is sent again (Returns page). Do not ask for this refund again.` }
+      }
       return answer.status === 502
         ? { ok: false, error: `The channel refused the refund: ${body?.channelError ?? body?.error ?? 'unknown error'}. No money moved; the return shows the failure on the Returns page, where it can be retried.` }
         : { ok: false, error: body?.error ?? `not refunded (${answer.status})` }

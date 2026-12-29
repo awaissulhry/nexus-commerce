@@ -4,81 +4,65 @@
  * the same wrapper padding, the same gaps between header, tiles, filters and the grid card, the same phone rule.
  */
 
-/* ── Page wrapper (the Products page's `.wrap`) ──────────── */
-.wrap {
-  padding: 18px 24px 28px;
-  min-height: 100vh;
+/* ── The band, the bars and the footer (2026-12-24; the frame is `products/next/_shell/SheetPage.tsx`) ── */
+.host { display: flex; flex: 1 0 auto; flex-direction: column; min-width: 0; }
+.crumbs { white-space: nowrap; }
+.crumbs a { color: inherit; text-decoration: none; }
+.crumbs a:hover { text-decoration: underline; }
+@media (pointer: coarse) {
+  .crumbs a { position: relative; }
+  .crumbs a::after { content: ''; position: absolute; inset: -15px -4px; }
 }
-/* A phone (≤ 760px): the shell's 16px margins are the page's only side gutter (Owner 4A, 2026-10-13). */
-@media (max-width: 760px) {
-  .wrap { padding-left: 0; padding-right: 0; }
+/* The buttons of the band, and their one menu on a screen under 1560 px. */
+.bandButtons { display: flex; align-items: center; gap: var(--nds-space-8); }
+.bandMore { display: none; }
+@media (max-width: 1559px) {
+  .bandButtons { display: none; }
+  .bandMore { display: flex; }
 }
+.bandMeta { overflow: hidden; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); text-overflow: ellipsis; white-space: nowrap; }
+.selecting { background: var(--nds-primary-soft); }
+.skuWhole { flex: none; }
+.foot { display: inline-flex; align-items: center; gap: var(--nds-space-14); min-width: 0; }
+.foot > :first-child { flex: none; white-space: nowrap; }
+.footNote { overflow: hidden; color: var(--nds-text-muted); text-overflow: ellipsis; white-space: nowrap; }
+.footError { display: inline-flex; align-items: center; white-space: nowrap; gap: var(--nds-space-6); color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); }
 
-/* ── Header actions row ──────────────────────────────────── */
-.acts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-8);
-}
+/* A filter typed while Nexus is silent: the rows of before stay, paler, and the footer says so. */
+.rowsBefore { opacity: 0.6; }
 
-/* ── Tiles, banners, filters: the Products page's spacing ── */
-.kpis { margin-bottom: 14px; }
-.banner { margin-bottom: var(--nds-space-12); }
-.filterBar { margin-bottom: var(--nds-space-12); }
-
-/* The link's own selection and the family page, as removable chips above the grid card. */
-.scope {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-8);
-  margin-bottom: var(--nds-space-12);
-}
+/* What a link narrowed the page to: removable chips before the filters. */
+.scope { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); min-width: 0; }
+/* The Problems view: its list scrolls inside the sheet. */
+.problems { overflow-y: auto; }
 
 /* ── Product cell: the variation count is the link to the family's page (Products' `.varCount`) ── */
 .varCount {
   display: inline-flex;
+  /* Without room for the word it falls to a second line that is not shown: "150", never "150 varia…". */
+  flex-wrap: wrap;
+  height: 1.5em;
+  min-width: 0;
+  overflow: hidden;
   align-items: center;
+  align-content: flex-start;
   gap: 3px;
   color: var(--nds-text-muted);
+  line-height: 1.5;
   white-space: nowrap;
   text-decoration: none;
 }
+.varCount > svg { flex: none; }
 .varCount:hover {
   color: var(--nds-text);
   text-decoration: underline;
 }
 
-/* ── Markets: one line per store — its short name, then its markets' chips, which wrap. Shared and the
-   market-less stores share the first line. The row grows only when the lines need more room than the density's height. ── */
-.markets {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  align-items: start;
-  gap: var(--nds-space-4) var(--nds-space-6);
-  min-width: 0;
-  padding-block: var(--nds-space-6);
-}
-.marketLine,
-.marketChips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-4) var(--nds-space-5);
-  min-width: 0;
-}
-.marketLine {
-  grid-column: 1 / -1;
-}
-/* The store's name sits on the first chip's text line: the pill's own size and padding, muted. */
-.marketStore {
-  padding-block: var(--nds-space-3);
-  font-size: var(--nds-font-size-xs);
-  font-weight: 600;
-  color: var(--nds-text-muted);
-  white-space: nowrap;
-}
+/* ── Markets: a group per store — its short name, then its markets' chips. The groups follow each other and wrap whole, so
+   a row stays as low as its chips allow; a group longer than the column wraps inside itself. ── */
+.markets { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4) var(--nds-space-10); min-width: 0; padding-block: var(--nds-space-5); }
+.marketGroup { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4) var(--nds-space-4); min-width: 0; }
+.marketStore { min-width: 0; max-width: 100%; overflow: hidden; color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); text-overflow: ellipsis; white-space: nowrap; }
 
 /* An empty value in a cell: muted words, not a dash, because it is an answer. */
 .none {
@@ -125,6 +109,7 @@
 
 /* ── On the channel: the states on one line, the problems under them (the Next step's two-line shape) ── */
 .onChannel {
+  padding-block: var(--nds-space-5);
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-2);
@@ -144,6 +129,8 @@
   font-weight: var(--nds-font-weight-semibold);
   color: var(--nds-danger-text);
 }
+
+.onChannel[data-density='compact'] > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ── The per-listing columns (step 4): a value with its small mark ("Pinned", "20 var."), the channel id as a link ── */
 .listingValue {
@@ -194,17 +181,20 @@
   color: var(--nds-text-2);
 }
 
-/* ── Under the grid card ─────────────────────────────────── */
-.note {
-  margin: var(--nds-space-12) 0 0;
-  font-size: var(--nds-font-size-sm);
-  color: var(--nds-text-muted);
-}
-
-/* A phone (≤ 599px): the chips keep their wrap; the header's two buttons may take their own line. */
-@media (max-width: 599px) {
-  .acts { width: 100%; }
-}
+/* ── A phone's card (ListingCard.tsx): the markets slide inside their own line, never the page ── */
+.cardProduct { display: flex; flex: 1 1 auto; min-width: 0; padding-inline-end: var(--nds-space-8); }
+.cardMarkets { flex: none; height: 44px; padding-inline: 14px; }
+.cardMarkets .markets, .cardMarkets .marketGroup { flex-wrap: nowrap; height: 44px; padding: 0; }
+.cardMarkets .markets > * { flex: 0 1 auto; min-inline-size: 0; }
+.cardMarkets .markets > :last-child:not(:first-child) { flex: none; }
+/* A thumb needs 44 px: the area around a name, a market and the next step takes the tap too. Nothing is drawn, nothing moves. */
+.cardProduct a, .cardStep a, .cardMarkets [title] { position: relative; }
+/* A market's chip has a title, the words around it have none. */
+.cardMarkets [title]::after { content: ''; position: absolute; inset: -12px -2px; }
+/* These two cut a long word, and what stands outside a cut box takes no tap: room inside, taken back outside. */
+.cardProduct a { padding-block: 14px; margin-block: -14px; }
+.cardStep a { padding-block: 8px 20px; margin-block: -8px -20px; }
+.cardStep { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-10); min-width: 0; height: 52px; padding-inline-start: 14px; }
 
 /* ── The bulk bar's Undo toast: the sentence, then its Undo link on the same line ── */
 .toastLine {
@@ -213,3 +203,21 @@
   align-items: center;
   gap: var(--nds-space-4) var(--nds-space-8);
 }
+
+/* ── After a press over many listings: what is done, then the ones that stayed ── */
+.bulkResult { display: flex; flex-direction: column; gap: var(--nds-space-12); font-size: var(--nds-font-size-base); color: var(--nds-text-2); }
+.bulkResult p { margin: 0; }
+.stayed { margin: 0; padding: 0; list-style: none; max-height: 320px; overflow-y: auto; }
+.stayed li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-2) var(--nds-space-8); padding: var(--nds-space-8) 0; border-top: 1px solid var(--nds-border); overflow-wrap: anywhere; }
+.stayed b { flex-basis: 100%; color: var(--nds-text); font-weight: 600; }
+
+/* ── The Set price window: the box, and what the typed price does ── */
+.setPrice { display: flex; flex-direction: column; gap: var(--nds-space-16); }
+.priceReview { display: flex; flex-direction: column; gap: var(--nds-space-8); min-block-size: 166px; font-size: var(--nds-font-size-base); color: var(--nds-text-2); transition: opacity 120ms ease; }
+.priceReview p { margin: 0; overflow-wrap: anywhere; }
+/* "Set price" becomes "Set €149.90 on 162 listings": the button has the room for it from the start, and Cancel stays in its place. */
+.setPriceDo { display: grid; min-inline-size: 220px; }
+/* Held ("Setting prices…") it stands in a box of its own, the tooltip's: it fills that box too. */
+.setPriceDo > *, .setPriceDo > * > :first-child { inline-size: 100%; }
+@media (max-width: 760px) { .priceReview { min-block-size: 206px; } .setPriceDo { flex: 1; min-inline-size: 0; } }
+.priceReview[data-looking] { opacity: 0.6; }

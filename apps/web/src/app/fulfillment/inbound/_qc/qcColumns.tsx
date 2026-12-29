@@ -10,12 +10,14 @@ import { Camera, Clock } from 'lucide-react'
 import { StageBar } from '@/design-system/charts/stage-bar'
 import type { MenuItemDef } from '@/design-system/components'
 import { IdentityCell, actionsColumn, type ColDef, type ICellRendererParams } from '@/design-system/grid'
-import { Button, Pill } from '@/design-system/primitives'
+import { Button, Pill, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import {
-  atStakeOf, decidedProblem, decidedTitle, decidedWarehouse, euro, fromWords, heldDays, splitWords, stockWords, unitsIn, whenWords,
+  atStakeOf, claimedWords, decidedProblem, decidedTitle, decidedWarehouse, euro, fromWords, heldDays, splitWords, stockWords, unclaimedIn, unitsIn, whenWords,
   type DecidedItem, type QcBucket, type QcDetail, type QcRow,
 } from './qcModel'
+import { withLock } from '../../../_shared/hidden/Hidden'
+import { claimHeld } from './claimModel'
 import s from './qc.module.css'
 
 export interface QcVerbs {
@@ -30,6 +32,8 @@ export interface QcVerbs {
   poHref: (poId: string) => string
   pass: (row: QcRow) => void
   scrap: (row: QcRow) => void
+  /** The claim dialog for one row. */
+  claim: (row: QcRow) => void
   photos: (row: QcRow) => void
   /** The line the address points at (`?line=`): marked. */
   line: string | null
@@ -72,7 +76,7 @@ function ShipmentCell({ data, verbs }: Cell<QcRow>) {
     <IdentityCell
       noImage
       title={<Link href={v.rowHref(data)} className="nds-cell-title-link" scroll={false} onClick={ownClick} title="Open the shipment on this line">{data.shipmentTitle}</Link>}
-      sub={<span className={s.cut}>{data.po && <>{data.poId ? <Link href={v.poHref(data.poId)} onClick={ownClick} className={s.poLink}>{data.po}</Link> : data.po}{rest ? ' · ' : ''}</>}{rest}</span>}
+      sub={<span className={s.cut} title={[data.po, rest].filter(Boolean).join(' · ')}>{data.po && <>{data.poId ? <Link href={v.poHref(data.poId)} onClick={ownClick} className={s.poLink}>{data.po}</Link> : data.po}{rest ? ' · ' : ''}</>}{rest}</span>}
     />
   )
 }
@@ -117,7 +121,7 @@ function StakeCell({ data, verbs }: Cell<QcRow>) {
   const v = verbs.current
   if (!data || !v) return null
   const c = atStakeOf(data, v.bucket)
-  return <span className={c == null ? s.muted : s.num}>{euro(c)}</span>
+  return <span className={c == null ? s.muted : s.num}>{withLock(euro(c))}</span>
 }
 
 function NoteCell({ data, verbs }: Cell<QcRow>) {
@@ -130,6 +134,7 @@ function NoteCell({ data, verbs }: Cell<QcRow>) {
           <Camera size={14} aria-hidden /> {data.photos.length}
         </Button>
       ) : <span className={s.muted} title="No photos">0</span>}
+      {claimedWords(data, v.bucket) && <Tag tone="info" className={s.claimedTag} title="These pieces stand in a claim to the supplier. They are not claimed again.">{claimedWords(data, v.bucket)}</Tag>}
       <span className={s.note} title={data.note ?? undefined}>{data.note ?? <span className={s.muted}>No note</span>}</span>
     </span>
   )
@@ -141,6 +146,7 @@ export function qcRowItems(data: QcRow, v: QcVerbs): MenuItemDef[] {
     v.bucket === 'HELD'
       ? { id: 'scrap', label: `Scrap ${data.held} held…`, onSelect: () => v.scrap(data), disabled: !!v.held, description: v.held ?? undefined }
       : { id: 'pass', label: `Pass ${data.failed} failed…`, onSelect: () => v.pass(data), disabled: !!v.held, description: v.held ?? undefined },
+    { id: 'claim', label: unclaimedIn(data, v.bucket) ? `Claim ${unclaimedIn(data, v.bucket)} to the supplier…` : 'Claimed already', onSelect: () => v.claim(data), disabled: !!(v.held ?? claimHeld([data], v.bucket)), description: v.held ?? claimHeld([data], v.bucket) ?? undefined },
     ...(data.photos.length ? [{ id: 'photos', label: `Photos (${data.photos.length})`, onSelect: () => v.photos(data) }] : []),
     { id: 'open', label: 'Open the line', onSelect: () => v.open(data) },
   ]
@@ -201,7 +207,7 @@ function DecidedShipment({ data, verbs }: Cell<DecidedItem>) {
     <IdentityCell
       noImage
       title={<Link href={v.windowHref(data.shipment.id)} className="nds-cell-title-link" scroll={false} onClick={ownClick}>{decidedTitle(data, d)}</Link>}
-      sub={<span className={s.cut}>{po && <Link href={v.poHref(po.id)} onClick={ownClick} className={s.poLink}>{po.poNumber}</Link>}{decidedWarehouse(data, d) ? `${po ? ' · ' : ''}${decidedWarehouse(data, d)}` : ''}</span>}
+      sub={<span className={s.cut} title={[po?.poNumber, decidedWarehouse(data, d)].filter(Boolean).join(' · ')}>{po && <Link href={v.poHref(po.id)} onClick={ownClick} className={s.poLink}>{po.poNumber}</Link>}{decidedWarehouse(data, d) ? `${po ? ' · ' : ''}${decidedWarehouse(data, d)}` : ''}</span>}
     />
   )
 }

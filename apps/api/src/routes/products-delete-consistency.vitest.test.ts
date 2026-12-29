@@ -40,11 +40,12 @@ vi.mock('../services/product-read-cache.service.js', () => ({ productReadCacheSe
 vi.mock('../lib/queue.js', () => ({ addJobSafely: async () => null, outboundSyncQueue: null, readCacheQueue: null, searchIndexQueue: null, redis: { connection: null } }))
 vi.mock('./saved-view-persistence.routes.js', () => ({ default: async () => {} }))
 import routes from './products-catalog.routes.js'
+import deletedRoutes from './products-deleted.routes.js'
 
 const app = Fastify()
 beforeAll(async () => {
   app.addHook('preHandler', async request => { request.authUser = { id: 'operator' } as never })
-  await app.register(routes, { prefix: '/api' }); await app.ready()
+  await app.register(routes, { prefix: '/api' }); await app.register(deletedRoutes, { prefix: '/api' }); await app.ready()
 })
 afterAll(() => app.close())
 beforeEach(() => {

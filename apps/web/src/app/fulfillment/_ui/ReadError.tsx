@@ -9,13 +9,14 @@
  *   shown = true  → one warning Banner: "Could not refresh the ship queue", the server's words + when the shown data was
  *                   read, one "Try again"; the page keeps its data
  *   no error      → nothing
+ *   a missing right (403) → "You cannot see the ship queue", whom to ask, no "Try again"
  *
  * One per failed read: where several reads fail together, render ONE ReadError (the page's main read).
  */
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, Lock } from 'lucide-react'
 import { Banner, EmptyState, useNarrow } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
-import { readErrorForm, readFailedTitle, refreshFailedTitle, refreshFailedWords } from '../_lib/readErrorWords'
+import { isNoRight, NO_RIGHT_WORDS, noRightTitle, readErrorForm, readFailedTitle, refreshFailedTitle, refreshFailedWords } from '../_lib/readErrorWords'
 
 export interface ReadErrorProps {
   /** A noun phrase with its article: "the ship queue". */
@@ -35,6 +36,8 @@ export function ReadError({ thing, error, shown, at, onRetry, reading }: ReadErr
   const narrow = useNarrow()
   const form = readErrorForm(error, shown)
   if (!form) return null
+  // A missing right is no failure: no "Try again", and it says who can help.
+  if (isNoRight(error)) return <EmptyState icon={<Lock size={20} aria-hidden />} title={noRightTitle(thing)} description={NO_RIGHT_WORDS} />
   const retry = <Button size="sm" variant="secondary" touch={narrow} onClick={onRetry} heldReason={reading ? 'Reading…' : null}>Try again</Button>
   if (form === 'banner') {
     return <Banner tone="warning" title={refreshFailedTitle(thing)} action={retry}>{refreshFailedWords(error ?? '', at)}</Banner>

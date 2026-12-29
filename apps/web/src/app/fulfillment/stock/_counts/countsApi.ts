@@ -113,20 +113,23 @@ export function createCount(locationId: string, name: string | null) {
 
 export interface AutoScheduleResult { sessionId: string | null; itemCount: number }
 
-export function autoSchedule(locationCode: string | null) {
-  return write<{ result?: AutoScheduleResult }>(`stock-count-auto:${locationCode ?? ''}`, '/fulfillment/cycle-counts/auto-schedule', 'POST', locationCode ? { locationCode } : {})
+/** `limit`: how many lines the button promised ("… of these 240"); the server alone takes 100. */
+export function autoSchedule(locationCode: string | null, limit: number) {
+  return write<{ result?: AutoScheduleResult }>(`stock-count-auto:${locationCode ?? ''}`, '/fulfillment/cycle-counts/auto-schedule', 'POST', { ...(locationCode ? { locationCode } : {}), limit })
 }
 
 export function startCount(id: string) {
   return write(`stock-count-start:${id}`, `/fulfillment/cycle-counts/${enc(id)}/start`, 'POST', {})
 }
 
-export function recordCount(id: string, lineId: string, countedQuantity: number) {
-  return write(`stock-count-line:${lineId}:${countedQuantity}`, `/fulfillment/cycle-counts/${enc(id)}/items/${enc(lineId)}`, 'PATCH', { countedQuantity })
+/** `countedAt`: when it was typed. A count that waited (no signal, a failed save) is true at that moment, not when it arrives. */
+export function recordCount(id: string, lineId: string, countedQuantity: number, countedAt: number) {
+  return write(`stock-count-line:${lineId}:${countedQuantity}`, `/fulfillment/cycle-counts/${enc(id)}/items/${enc(lineId)}`, 'PATCH', { countedQuantity, countedAt: new Date(countedAt).toISOString() })
 }
 
-export function applyLine(id: string, lineId: string) {
-  return write(`stock-count-apply:${lineId}`, `/fulfillment/cycle-counts/${enc(id)}/items/${enc(lineId)}/reconcile`, 'POST', {})
+/** `counted`: the number on the page; the server refuses when the line holds another one by now. */
+export function applyLine(id: string, lineId: string, counted: number | null) {
+  return write(`stock-count-apply:${lineId}:${counted ?? ''}`, `/fulfillment/cycle-counts/${enc(id)}/items/${enc(lineId)}/reconcile`, 'POST', counted == null ? {} : { counted })
 }
 
 export function ignoreLine(id: string, lineId: string, why: string | null) {

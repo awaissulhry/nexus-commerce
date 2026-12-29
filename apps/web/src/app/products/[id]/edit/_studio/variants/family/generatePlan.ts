@@ -96,6 +96,9 @@ export function axisToken(axis: { key: string; label: string }, coded: boolean):
   return coded ? `{${name}.code}` : `{${name}}`
 }
 
+/** What a person typed for an axis: "S, M, L" and "42,43,44" are three values, "42,5" is one shoe size. */
+export const typedValues = (text: string): string[] => [...new Set(text.split(/[;\n]|,\s/).flatMap((part) => (/^\s*\d+,5\s*$/.test(part) ? [part] : part.split(','))).map((value) => value.trim()).filter(Boolean))]
+
 /**
  * Read the family's SKU convention back out of its children.
  *
@@ -118,6 +121,7 @@ export function deriveSkuPattern(parentSku: string, children: PlanFamily['childr
   })
   const complete = children.filter(c => axes.every(a => typeof c.axisValues[a.key] === 'string' && c.axisValues[a.key]))
   if (axes.length === 0) return generic('This family has no axes to build a pattern from.')
+  if (children.length === 0) return generic('Each new variant gets its SKU like this.')
   if (complete.length === 0) return generic('No variant carries a value on every axis, so there is no complete SKU to read a pattern from.')
 
   const parentParts = parentSku.split(SEP)

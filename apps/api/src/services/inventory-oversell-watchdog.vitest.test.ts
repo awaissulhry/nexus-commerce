@@ -43,6 +43,9 @@ import {
   handleStockChanged,
   type ListingRow,
 } from './inventory-oversell-watchdog.service.js'
+import { testsInBusiness } from '../test-support/business.js'
+
+testsInBusiness()
 
 const listing = (over: Partial<ListingRow>): ListingRow => ({
   listingId: 'cl1',

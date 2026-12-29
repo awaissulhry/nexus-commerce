@@ -12,6 +12,7 @@
  * business.
  * The words and every decision are in `./google-selection.ts`.
  */
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Banner, Field, Listbox, Modal } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
@@ -132,7 +133,7 @@ export function GoogleAccountsDialog({ connectionId, current, onClose, onSaved, 
       <Button onClick={close} disabled={busy}>Cancel</Button>
       <Button variant="primary" type="submit" form={formId} aria-busy={busy || undefined}
         heldReason={busy ? null : loading && !choices ? 'Nexus is still asking Google which accounts this sign-in can see.' : saveHeldReason(draft, choices)}>
-        {busy ? 'Saving…' : 'Save and start reading'}
+        <SteadyWords now={busy ? 'Saving…' : 'Save and start reading'} all={['Saving…', 'Save and start reading']} />
       </Button>
     </>}>
     <form id={formId} className="nds-account-profile-form" onSubmit={submit} aria-busy={busy}>

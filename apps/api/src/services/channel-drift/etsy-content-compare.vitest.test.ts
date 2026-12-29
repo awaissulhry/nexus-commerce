@@ -241,20 +241,21 @@ describe('compareEtsyContent — the review\'s own comparison', () => {
       reason: 'the Etsy review refused: This Etsy shop\'s main language is it, but Nexus\'s first language for Etsy is en. Put it first in the Etsy market\'s languages.' }] })
   })
 
-  // E5a review m7 — the live review's own refusals, pinned against the live-mode publisher: it throws, so it has no change
+  // E5a review m7 — the live review's own problems, pinned against the live-mode publisher: such a listing has no change
   // line, and drift shows no difference either.
   it.each([
     ['a variation Etsy no longer holds has no price in Nexus', () => { m.basePrice = { c2: null } }],
     ['a variation Etsy no longer holds, and the shop sells in another currency', () => { m.shopCurrency = 'USD' }],
-  ])('%s: the live review refuses to build → the listing is not compared, with the review\'s own words', async (_case, arrange) => {
+  ])('%s: the live review names it → the listing is not compared, with the review\'s own words', async (_case, arrange) => {
     arrange()
     const row = pageRow({ inventory: inventory({ products: [product('FAKE-SKU-2', 'Black')] }) })
     const live = liveOf(row)
     const gated = await ours()
     m.mode = 'live'
-    const error = await prepareEtsyPublication(facts(), { readLive: async () => live }).then(() => null, (e: unknown) => e)
-    expect(error).toBeInstanceOf(EtsyPublicationProblems)
-    const expected = `the Etsy review refused: ${(error as Error).message.replace(/\n/g, ' ')}`
+    // A listing Etsy holds is reviewed change by change (Owner 2026-10-19): the review does not throw, it names its problems.
+    const { issues } = await prepareEtsyPublication(facts(), { readLive: async () => live })
+    expect(issues?.length).toBeGreaterThan(0)
+    const expected = `the Etsy review refused: ${new EtsyPublicationProblems(issues!).message.replace(/\n/g, ' ')}`
     expect(etsyLiveRefusal(facts(), gated, live)).toBe(expected)
     expect(compareEtsyContent(facts(), gated, live, { propertiesRead: true, photos: photos(2, row) }))
       .toEqual({ compared: [], differing: [], notCompared: [{ field: 'listing', reason: expected }] })
