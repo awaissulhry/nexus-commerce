@@ -69,7 +69,23 @@ export async function lotsSentOn(tx: Pick<CommandTx, 'transferLine'>, lotIds: re
 }
 
 /**
- * What a thing that is not kept by lot leaves at when it has no usual cost: the average of what lies there, for as much of it as has a value. So what
+ * Whether presents came to this shelf, of a thing that is not kept by lot. They lie among goods that were paid, so what leaves is some of both: at the
+ * average of the shelf, not at the usual cost, else more would leave than ever came in.
+ */
+export async function presentsOnShelf(tx: CommandTx, moves: readonly WaitingMove[]): Promise<(move: WaitingMove) => boolean> {
+  const leaving = moves.filter((move) => move.lotId === null && move.toLocationId === null)
+  if (leaving.length === 0) return () => false
+  const lines = await tx.goodsReceiptLine.findMany({
+    where: { itemId: { in: ids(leaving.map((move) => move.itemId)) }, siteId: { in: ids(leaving.map((move) => move.siteId)) }, purchaseOrderLine: { is: { noInvoice: 'GIFT' } }, receipt: { is: { status: 'POSTED' } } },
+    select: { siteId: true, itemId: true },
+    distinct: ['siteId', 'itemId'],
+  })
+  const shelves = new Set(lines.map((line) => `${line.siteId}|${line.itemId}`))
+  return (move) => move.lotId === null && move.toLocationId === null && shelves.has(`${move.siteId}|${move.itemId}`)
+}
+
+/**
+ * What a thing that is not kept by lot leaves at when it has no usual cost, or when presents lie among it: the average of what lies there, for as much of it as has a value. So what
  * leaves of a present is worth 0 as well, and nobody waits for a cost that will never come. Asked in the order the moves are valued.
  */
 export async function averageOnShelf(tx: CommandTx, moves: readonly WaitingMove[]): Promise<(move: WaitingMove) => string | null> {

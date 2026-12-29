@@ -604,6 +604,33 @@ describe('goods no invoice comes for', () => {
     await expect(write(`UPDATE "PurchaseOrderLine" SET "unitPrice" = 4, "netAmount" = 4000, "noInvoice" = NULL, "worthPerBase" = NULL WHERE "purchaseOrderId" = $1::uuid`)).rejects.toThrow(/change only while it is DRAFT/)
   })
 
+  it('a present among goods that were paid: what leaves is some of both, and an empty shelf is worth nothing', async () => {
+    const thing = async (code: string, cost: number | null) => {
+      const id = newId()
+      await admin(`INSERT INTO "Item" SELECT (jsonb_populate_record(i, jsonb_build_object('id', $2::text, 'code', $3::text, 'standardCost', $4::numeric))).* FROM "Item" i WHERE id = $1`, [zip, id, code, cost])
+      return { itemId: id, colourId: null, lotId: null, uom: 'PCS' as const }
+    }
+    const take = async (what: { readonly itemId: string }, how: Json) => {
+      const goods = await came([{ itemId: what.itemId, colourId: null, quantity: '100', uom: 'PCS', lot: false }])
+      const seen = await windowOf(`receiptId=${goods.receipt}`)
+      const { order } = await call('POST', '/purchasing/price-after', said(goods.receipt, seen, [{ id: seen.lines[0].id, ...how }]), 201)
+      await worker(order.id)
+    }
+    const sum = async (itemId: string) => (await valuesOf({ item: itemId })).map((move) => move.value)
+    // It has a usual cost: the present still leaves at nothing.
+    const known = await thing('SEED-GIFT-2', 0.8)
+    await take(known, { noInvoice: 'GIFT' })
+    await moved(known, '100', 'OUT')
+    expect(await sum(known.itemId)).toEqual([0, 0])
+    // It gets one from the goods that are bought after the present: a hundred at nothing and a hundred at 2.00 leave at 1.00.
+    const later = await thing('SEED-GIFT-3', null)
+    await take(later, { noInvoice: 'GIFT' })
+    await take(later, { unitPrice: '2' })
+    await moved(later, '50', 'OUT')
+    await moved(later, '150', 'OUT')
+    expect(await sum(later.itemId)).toEqual([0, 20_000, -5_000, -15_000])
+  })
+
   /** Bad goods that were paid, and the claim that asks for new ones: ten metres at 3.00, all of them bad. */
   const claimFor = async (quantity: string, unitPrice: string): Promise<{ readonly claim: string; readonly number: string }> => {
     const bad = await came([{ itemId: lining, colourId: grey, quantity, uom: 'M', lot: true }])
