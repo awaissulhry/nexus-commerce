@@ -8,6 +8,7 @@ import { useLocale } from '../../../../../lib/i18n/provider'
 import type { ClaimRow, ReceiptRow } from '../api'
 import type { Read } from '../model'
 import { DepthCard, ReadOr, useSay } from './parts'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 export interface QualityTabModel {
   /** The supplier's receipts (null: the person has no inventory.stock.view). */
@@ -127,7 +128,7 @@ function ClaimsCard({ model }: { model: QualityTabModel }) {
                 t(`claim.kind.${row.kind}`),
                 row.materials.map((material) => material.code).join(', ') || '—',
                 row.lots.map((lot) => lot.code).join(', ') || '—',
-                row.quantity ? `${formatNumber(Number(row.quantity.quantity), locale, { maximumFractionDigits: 3 })} ${t(`uom.${row.quantity.uom}`)}` : '—',
+                row.quantity ? `${counted(formatNumber(Number(row.quantity.quantity), locale, { maximumFractionDigits: 3 }), t(`uom.${row.quantity.uom}`))}` : '—',
                 t('quality.days', { count: row.ageDays }),
                 <Pill key="s" tone={CLAIM_TONE[row.status] ?? 'neutral'}>
                   {t(`claim.status.${row.status}`)}

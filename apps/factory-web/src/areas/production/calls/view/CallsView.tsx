@@ -6,7 +6,7 @@ import { BarChart3, Check, CheckCheck, Footprints, MoreHorizontal, Search, Setti
 import { Banner, Card, EmptyState, Menu, MetricStrip, PerformanceGraph, SummaryTable } from '@nexus/ui/components'
 import { BarList } from '@nexus/ui/charts/bar-list/index'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams, type RowVerbs } from '@nexus/ui/grid'
-import { Button, Input, Kbd, SegmentedControl, Select, Skeleton, SWATCHES } from '@nexus/ui/primitives'
+import { Button, Input, SegmentedControl, Select, Skeleton, SWATCHES } from '@nexus/ui/primitives'
 import { chart } from '@nexus/ui/tokens'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { CALL_VIEWS, type CallView } from '@nexus/factory-domain/production/calls/rules'
@@ -56,6 +56,7 @@ import '../calls.css'
 // N33: the filter bar above the list (the customer too: filter only, a call is about a station).
 import { CALL_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
 import { listFilter } from '../../../../list-frame/filters/model'
+import { Kbd } from '../../../../lib/keys/keys'
 
 export type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error'; problem: string }
 

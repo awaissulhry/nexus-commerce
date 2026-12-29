@@ -15,7 +15,7 @@ import { PortalActionBar } from '@nexus/ui/patterns/PortalActionBar/index'
 // owb-po4.2: the office's rail and sub-sidebar (the DS shell parts, used as they are).
 import { AppRail, areaSubNavGroups, type AreaNav, type RailLinkProps } from '@nexus/ui/patterns/shell/index'
 import '@nexus/ui/patterns/shell/app-rail.css'
-import { Button, Kbd, Pill, ToolbarButton, TooltipPortalProvider } from '@nexus/ui/primitives'
+import { Button, Pill, ToolbarButton, TooltipPortalProvider } from '@nexus/ui/primitives'
 import { brandingAttrs, checkBranding, type BrandingTokens } from '@nexus/ui/tokens/branding'
 import { densityAttrs } from '@nexus/ui/tokens/density'
 import '@nexus/ui/styles/branding.css'
@@ -41,6 +41,7 @@ import { useDoorMark } from '../../../lib/door-mark/DoorMark'
 import { personToneClass, personToneOf } from '../../../lib/people-picture/model'
 import { useMoneyHidden } from '../../../lib/money-privacy/use-money-hidden' // N18: the eye
 import { keepAddresses, keepCodeRefs, keepCodes } from '../../../lib/words/keep-codes' // PR-5 E3: a code in the title never breaks at its hyphens; L1: nor in the references; FR-3: nor the foot's PEC address
+import { Kbd } from '../../../lib/keys/keys'
 
 /**
  * SCR-027 — the portal frame (B-W2b-173; design portal.frame, archetype §2.8; SCM-101): every portal page sits in it, at

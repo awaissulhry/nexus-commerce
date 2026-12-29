@@ -25,6 +25,7 @@ import { NAMESPACE as DEPTH } from '../../reception/model'
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6a: the band's chips in the design's flag look (owr-b-16)
+import { counted } from '@nexus/factory-domain/product/units/words'
 import '../../../../_shared/buying/buying.css'
 
 export type { ReceiptRecordActions, ReceiptRecordModel } from '../../model'
@@ -242,9 +243,9 @@ function LinesTab({ receipt, model, actions }: { receipt: Receipt; model: Receip
       data ? (
         <span className="fw-by-cell">
           <span className="fw-by-num">
-            {quantity(data.quantity, locale)} {t(`uom.${data.uom}`)}
+            {counted(quantity(data.quantity, locale), t(`uom.${data.uom}`))}
           </span>
-          <span className="fw-by-cell-sub">{[data.uom !== data.item.baseUom ? `${quantity(data.baseQuantity, locale)} ${t(`uom.${data.item.baseUom}`)}` : null, data.hideCount ? t('rc.hides', { count: data.hideCount }) : null].filter(Boolean).join(' · ')}</span>
+          <span className="fw-by-cell-sub">{[data.uom !== data.item.baseUom ? `${counted(quantity(data.baseQuantity, locale), t(`uom.${data.item.baseUom}`))}` : null, data.hideCount ? t('rc.hides', { count: data.hideCount }) : null].filter(Boolean).join(' · ')}</span>
         </span>
       ) : null
     const DiffCell = ({ data }: ICellRendererParams<ReceiptLine>) => {
@@ -298,7 +299,7 @@ function LinesTab({ receipt, model, actions }: { receipt: Receipt; model: Receip
             { label: t('rc.col.ddt'), value: receipt.supplierDdtNumber ? t('rc.ddt', { number: receipt.supplierDdtNumber, date: receipt.supplierDdtDate ? formatDate(dayAt(receipt.supplierDdtDate), place) : '—' }) : t('rc.noDdt') },
             { label: t('po.col.site'), value: [`${receipt.site.code} · ${receipt.site.name}`, receipt.location ? t('rc.record.at', { location: receipt.location.code }) : null].filter(Boolean).join(' · ') },
             { label: t('rc.col.receivedAt'), value: formatDateTime(receipt.receivedAt, place) },
-            { label: t('rc.summary.quantity'), value: receipt.summary.quantities.map((entry) => `${quantity(entry.baseQuantity, locale)} ${t(`uom.${entry.uom}`)}`).join(' · ') || '—' },
+            { label: t('rc.summary.quantity'), value: receipt.summary.quantities.map((entry) => `${counted(quantity(entry.baseQuantity, locale), t(`uom.${entry.uom}`))}`).join(' · ') || '—' },
             { label: t('rc.summary.hides'), value: String(receipt.summary.hides) },
             { label: t('rc.summary.lots'), value: t('rc.lotsReleased', { released: receipt.summary.lotsReleased, count: receipt.summary.lots }), hint: receipt.summary.lotsInQuarantine > 0 ? t('rc.summary.waiting', { count: receipt.summary.lotsInQuarantine }) : undefined },
             ...(receipt.purchaseOrder ? [{ label: t('rc.summary.order'), value: <Link className="fw-by-link" href={`${model.prefix}/purchasing/orders/${receipt.purchaseOrder.id}`}>{`${receipt.purchaseOrder.number} · ${t(`poStatus.${receipt.purchaseOrder.status}`)}`}</Link> }] : []),
@@ -378,7 +379,7 @@ function LotCard({ lot, receipt, model, actions }: { lot: LotWithHides; receipt:
       data ? (
         <span className="fw-by-cell">
           <span className="fw-by-num">
-            {quantity(data.area, locale)} {t(`uom.${data.areaUom}`)}
+            {counted(quantity(data.area, locale), t(`uom.${data.areaUom}`))}
           </span>
           <span className="fw-by-cell-sub">{data.areaUom !== line?.item.baseUom ? `${quantity(data.baseArea, locale)} ${unit}` : ''}</span>
         </span>

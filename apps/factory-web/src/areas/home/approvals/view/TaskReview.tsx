@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Check, ExternalLink, PenLine, X } from 'lucide-react'
 import { Banner, Field, KeyValue } from '@nexus/ui/components'
-import { Button, Kbd, Pill, Select, Tag } from '@nexus/ui/primitives'
+import { Button, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { DetailModal, Modal, ReviewChangesPanel, StepUpModal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -15,6 +15,7 @@ import { heldOf, openIdOf, shownValue, type InboxRow } from '../inbox' // FR-6: 
 import { requestWords } from '../words/request-words'
 import { useReadFirst } from '../read-first'
 import { changeFieldWords } from '../change-words' // PR-28: a change's field in words, never its code
+import { Kbd } from '../../../../lib/keys/keys'
 
 const said = (words: Words | null | undefined, locale: string): string => (words ? (locale === 'it' ? words.it : words.en) : '')
 

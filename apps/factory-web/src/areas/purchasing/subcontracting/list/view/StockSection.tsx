@@ -18,6 +18,7 @@ import { LONG_OUT_DAYS } from '@nexus/factory-domain/purchasing/subcontract-dept
 // N33: the filter bar above the stock (the API tests every balance before it cuts).
 import { WORKSHOP_STOCK_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
 import { listFilter } from '../../../../../list-frame/filters/model'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 const QUALITY_TONE: Readonly<Record<string, 'neutral' | 'success' | 'warning' | 'danger'>> = { RELEASED: 'success', QUARANTINE: 'warning', BLOCKED: 'danger', REJECTED: 'danger' }
 
@@ -115,7 +116,7 @@ export function StockSection({ model, actions, onHelp }: { model: Subcontracting
     const QuantityCell = ({ data }: ICellRendererParams<WorkshopStockRow>) =>
       data ? (
         <span className="fw-by-num">
-          {quantity(data.onHand, locale, 4)} {depth(`uom.${data.item.baseUom}`)}
+          {counted(quantity(data.onHand, locale, 4), depth(`uom.${data.item.baseUom}`))}
         </span>
       ) : null
     const ValueCell = ({ data }: ICellRendererParams<WorkshopStockRow>) => (data ? <span className="fw-by-num">{data.value === null || data.value === undefined ? t('stock.noValue') : money(data.value, data.currency, locale)}</span> : null)

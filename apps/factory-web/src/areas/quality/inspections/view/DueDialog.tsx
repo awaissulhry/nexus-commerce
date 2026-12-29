@@ -3,13 +3,14 @@
 import { useEffect, useId, useState } from 'react'
 import { CalendarClock } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Checkbox, Kbd } from '@nexus/ui/primitives'
+import { Button, Checkbox } from '@nexus/ui/primitives'
 import { DateTimeField, Modal } from '../../../../lib/i18n/ds-parts'
 import { useDsLabels } from '../../../../lib/i18n/ds-labels'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { DUE_MAX_DAYS, dueDialogHeld, type DueState } from '../model'
+import { Kbd } from '../../../../lib/keys/keys'
 
 /**
  * Set due date (B-W2b-17; design quality.inspections qi-grid inline "Due", the list's selection): one time for the open

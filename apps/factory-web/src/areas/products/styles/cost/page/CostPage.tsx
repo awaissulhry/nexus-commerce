@@ -29,6 +29,7 @@ import { deptLooksOf } from '../../routing/route/model'
 import { whatIf, whatIfBaseOf, type WhatIfInput } from '../whatif/model'
 import { CostPageView, type CostPageModel } from './view/CostPageView'
 import { AGREED_PATH } from '../../../../finance/prices-by-customer/model'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 /**
  * owb-pd5b step 5.3 (S4) — the container of the product tab "Cost" (mounted by the tab's view, as the Route tab mounts its own): the
@@ -272,7 +273,7 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
               ? t('now.line.minutesAt', { minutes: number(line.quantity), rate: money(line.unitCost) })
               : t('now.line.minutes', { minutes: number(line.quantity) })
             : line.uom
-              ? `${number(line.quantity)} ${tp(`uom.${line.uom}`)}`
+              ? `${counted(number(line.quantity), tp(`uom.${line.uom}`))}`
               : part.part === 'other'
                 ? // owr-s4-14c (SP-17): a line of Other costs that is not the product's own (a material's freight, duty or insurance percent,
                   // a carton's share, an outside step) says how it is counted — its percent, else its kind — where an own line has its kind

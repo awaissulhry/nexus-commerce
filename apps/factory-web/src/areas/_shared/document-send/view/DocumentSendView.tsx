@@ -4,7 +4,7 @@ import { useMemo, type ReactNode } from 'react'
 import { AlertTriangle, CheckCircle2, ExternalLink, Mail, XCircle } from 'lucide-react'
 import { Banner, Field, KeyValue } from '@nexus/ui/components'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
-import { Button, Checkbox, Input, Kbd, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, Spinner, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -15,6 +15,7 @@ import { orderedChecks, parseCc, sendHeld, type DocumentSendActions, type Docume
 import '../document-send.css'
 import { useMailNow } from '../../../../lib/mail-now/context'
 import { MailNowConnect, MailNowLine } from '../../../../lib/mail-now/view/MailNowLine'
+import { Kbd } from '../../../../lib/keys/keys'
 
 export type { DocumentSendModel, DocumentSendActions } from '../model'
 

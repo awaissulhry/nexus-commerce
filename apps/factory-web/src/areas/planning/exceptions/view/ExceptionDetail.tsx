@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { AlarmClock, CheckCheck, ChevronDown, ChevronUp, ExternalLink, FileCheck2 } from 'lucide-react'
 import { Banner, KeyValue } from '@nexus/ui/components'
-import { Button, Kbd, Pill, Tag } from '@nexus/ui/primitives'
+import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { DetailModal } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import type { PlanningException } from '../api'
@@ -13,6 +13,7 @@ import type { ExceptionsActions, ExceptionsModel } from '../view-model'
 // B-W2b-336: a supply too late shows its four fixes (chase, move, buy elsewhere, re-promise) read fresh.
 import { OFFICE_PAGES } from '../../../../shell/nav/office-nav'
 import { SupplyLateFixes } from '../supply-late/view/SupplyLateFixes'
+import { Kbd } from '../../../../lib/keys/keys'
 
 /**
  * The exception's detail (design planning.exceptions pop:detail, "SO-1043 will be 6 days late"; a DetailModal opened by

@@ -11,6 +11,7 @@ import { dayAt, quantity } from '../../../../_shared/buying/model'
 import type { SubcontractOrder } from '../../api'
 import { sizeRun } from '../../model'
 import { dateLocale, gridCopy } from '../../record/view/OperationsTab'
+import { counted } from '@nexus/factory-domain/product/units/words'
 import '../job-sheet.css'
 
 /** SCR-128-job-sheet — the order's job sheet on paper: one view model, nothing fetched. */
@@ -114,7 +115,7 @@ function Sheet({ model }: { model: JobSheetModel }) {
                 stackOnPhone
                 rows={kit.map((line) => ({
                   id: line.id,
-                  cells: [`${line.item.code} ${line.item.name}`, line.colour ? `${line.colour.code} · ${line.colour.name}` : '—', line.lot ? `${line.lot.code}${line.hide ? ` · ${line.hide.code}` : ''}` : '—', `${quantity(line.quantity, locale, 4)} ${t(`uom.${line.uom}`)}`],
+                  cells: [`${line.item.code} ${line.item.name}`, line.colour ? `${line.colour.code} · ${line.colour.name}` : '—', line.lot ? `${line.lot.code}${line.hide ? ` · ${line.hide.code}` : ''}` : '—', `${counted(quantity(line.quantity, locale, 4), t(`uom.${line.uom}`))}`],
                 }))}
               />
             )}

@@ -13,6 +13,7 @@ import type { StockRights } from '../../model'
 import { KindTile } from '../../view/KindTile'
 import { StockTabs } from '../../view/StockTabs'
 import { useStockWords } from '../../words'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 export interface DeliveriesModel {
   readonly prefix: string
@@ -180,7 +181,7 @@ function useThings(): (first: readonly Thing[], things: number) => string {
   const locale = useLocale()
   return (first, things) => {
     const one = first[0]
-    if (things === 1 && one) return `${[one.name, one.colour].filter(Boolean).join(', ')}, ${one.hides ? t('hides', { count: one.hides }) : `${quantity(one.quantity, locale)} ${t(`uom.${one.uom}`)}`}`
+    if (things === 1 && one) return `${[one.name, one.colour].filter(Boolean).join(', ')}, ${one.hides ? t('hides', { count: one.hides }) : `${counted(quantity(one.quantity, locale), t(`uom.${one.uom}`))}`}`
     return `${[...new Set(first.map((thing) => thing.name))].join(', ')} · ${t('things', { count: things })}`
   }
 }

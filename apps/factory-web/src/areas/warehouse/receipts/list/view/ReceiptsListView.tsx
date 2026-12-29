@@ -20,6 +20,7 @@ import { NAMESPACE as DAILY } from '../../daily-model'
 import { EXPECTED_FILTERS, RECEIPT_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
 import { listFilter } from '../../../../../list-frame/filters/model'
 import { HideListImport, HideListTotals } from './HideList'
+import { counted } from '@nexus/factory-domain/product/units/words'
 import '../../../../_shared/buying/buying.css'
 
 export type { ReceiptsListActions, ReceiptsListModel } from '../../model'
@@ -131,7 +132,7 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
         </Link>
       )
     }
-    const QuantityCell = ({ data }: ICellRendererParams<ReceiptRow>) => (data ? <span className="fw-by-num">{data.quantities.map((entry) => `${quantity(entry.baseQuantity, locale)} ${t(`uom.${entry.uom}`)}`).join(' · ') || '—'}</span> : null)
+    const QuantityCell = ({ data }: ICellRendererParams<ReceiptRow>) => (data ? <span className="fw-by-num">{data.quantities.map((entry) => `${counted(quantity(entry.baseQuantity, locale), t(`uom.${entry.uom}`))}`).join(' · ') || '—'}</span> : null)
     const ValueCell = ({ data }: ICellRendererParams<ReceiptRow>) => (data ? <span className="fw-by-num">{data.value ? money(data.value.valueAmount, data.value.currency, locale) : '—'}</span> : null)
     return [
       { colId: 'number', headerName: t('rc.col.number'), minWidth: 160, flex: 1.1, cellRenderer: NumberCell },
@@ -179,7 +180,7 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
       data ? (
         <span className="fw-by-cell">
           <span className="fw-by-num">
-            {quantity(data.open, locale)} {t(`uom.${data.item.baseUom}`)}
+            {counted(quantity(data.open, locale), t(`uom.${data.item.baseUom}`))}
           </span>
           <span className="fw-by-cell-sub">{t('rc.ofExpected', { received: quantity(data.received, locale), expected: quantity(data.expected, locale) })}</span>
         </span>

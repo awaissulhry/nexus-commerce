@@ -9,6 +9,7 @@ import { dayAt, quantity } from '../../../../_shared/buying/model'
 import type { Receipt, SubcontractOrder } from '../../api'
 import { actHeld, say } from '../../model'
 import type { SubcontractRecordActions, SubcontractRecordModel } from '../record-model'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 /**
  * Received back (design rec back): each receipt from the workshop — when the goods came back, the workshop's own DDT,
@@ -104,7 +105,7 @@ function ReceiptCard({ receipt, index, place }: { receipt: Receipt; index: numbe
             stackOnPhone
             rows={receipt.returns.map((entry) => ({
               id: entry.moveId,
-              cells: [`${entry.item.code} ${entry.item.name}${entry.colour ? ` · ${entry.colour.code}` : ''}`, entry.lot ? entry.lot.code : entry.hide ? entry.hide.code : '—', `${quantity(entry.quantity, place.locale, 4)} ${t(`uom.${entry.uom}`)}`, `${entry.toLocation.code} · ${entry.toLocation.name}`],
+              cells: [`${entry.item.code} ${entry.item.name}${entry.colour ? ` · ${entry.colour.code}` : ''}`, entry.lot ? entry.lot.code : entry.hide ? entry.hide.code : '—', `${counted(quantity(entry.quantity, place.locale, 4), t(`uom.${entry.uom}`))}`, `${entry.toLocation.code} · ${entry.toLocation.name}`],
             }))}
           />
         )}

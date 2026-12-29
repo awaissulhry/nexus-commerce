@@ -4,12 +4,12 @@ import { useContext, useEffect, useRef, type ReactNode } from 'react'
 import { Check, CheckCheck, CircleAlert, CloudOff, Info, Loader, Lock, RotateCcw, Undo2, WifiOff } from 'lucide-react'
 import { DetailPopover } from '@nexus/ui/components'
 import { FloorButton, PinPad, type FloorTone } from '@nexus/ui/floor'
-import { Kbd } from '@nexus/ui/primitives'
 import { FloorDeviceContext } from '../../../../lib/floor-offline/FloorOfflineLine'
 import { useT } from '../../../../lib/i18n/provider'
 import { FloorFacts, type FloorFact } from '../../../frame/view/FloorFacts'
 import { FloorState } from '../../../frame/view/FloorState'
 import type { TaskProblem } from '../task-api'
+import { Kbd } from '../../../../lib/keys/keys'
 import './tasks.css'
 
 /**

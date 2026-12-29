@@ -8,6 +8,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { dayAt, quantity } from '../../../../_shared/buying/model'
 import { INPUT_COUNTS, type RunLog } from '../api'
 import { DEPTH_NAMESPACE, LOG_MAIN_COUNTS, logCounts, type DepthActions, type DepthModel } from '../model'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 /**
  * Run history › a run's log (design planning.mrp pop:run-log "Per run: inputs snapshot and warnings", W2b; PLN-095 on
@@ -109,7 +110,7 @@ function LogBody({ log, timeZone }: { log: RunLog; timeZone?: string }) {
             cells: [
               tb(`plan.action.${line.action}`),
               [line.item.code, line.colour?.code].filter(Boolean).join(' '),
-              `${quantity(line.netQuantity, locale, 4)} ${tb(`uom.${line.uom}`)}`,
+              `${counted(quantity(line.netQuantity, locale, 4), tb(`uom.${line.uom}`))}`,
               day(line.needDate),
               <span key="decision" className="fw-mrd-inline">
                 <span>{t(`log.decision.${line.decision}`)}</span>

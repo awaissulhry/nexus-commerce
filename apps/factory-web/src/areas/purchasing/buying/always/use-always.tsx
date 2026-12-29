@@ -9,6 +9,7 @@ import { readAlways, setAlways, type AlwaysNumbers } from '../api'
 import { asTyped, typedQuantity } from '../model'
 import { AlwaysWindow } from '../view/AlwaysWindow'
 import { useBuyingWords } from '../words'
+import { wordFor } from '@nexus/factory-domain/product/units/words'
 
 /**
  * "How many do you always want?": one number on a material at a plant. Under it the app asks to buy, up to a second number that the first
@@ -76,7 +77,7 @@ export function useAlways({ api, onChanged }: { readonly api: ApiClient; readonl
         setState(null)
         onChanged()
         doneWithUndo({
-          message: none ? t('alwaysWindow.gone', { thing: state.numbers.item.name }) : t('alwaysWindow.done', { thing: state.numbers.item.name, quantity: state.always, uom: t(`uom.${state.numbers.item.baseUom}`) }),
+          message: none ? t('alwaysWindow.gone', { thing: state.numbers.item.name }) : t('alwaysWindow.done', { thing: state.numbers.item.name, quantity: state.always, uom: wordFor(state.always, t(`uom.${state.numbers.item.baseUom}`)) }),
           undo: async (undoKey) => void (await setAlways(api, { ...place, always: before?.always ?? null, upTo: before?.upTo ?? null }, undoKey)),
           onAnswer: onChanged,
         })

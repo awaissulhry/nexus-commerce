@@ -12,6 +12,7 @@ import { CS_NS, typedPieces, type Read } from '../../versions/model'
 import { howWords, lineWords, sizeInView, sizeTotal, stepsFor, type ComponentLine } from '../model'
 import { How, SheetStep } from './parts'
 import { sized } from '../../../../../../lib/size'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 export interface CostStepsModel {
   /** The live components of the revision in view (B-W2b-418), for the colourway in view and the garments per carton typed. */
@@ -85,7 +86,7 @@ export function CostStepsCard({ model, actions }: { model: CostStepsModel; actio
             <span className="nds-summary-sub">{t(`stepSource.${line.source}`)}</span>
           </span>,
           line.size === null ? t('steps.everySize') : sized(line.size),
-          line.uom ? `${number(line.quantity)} ${tp(`uom.${line.uom}`)}` : line.pct !== undefined && line.pct !== null ? `${number(line.pct)} %` : number(line.quantity),
+          line.uom ? `${counted(number(line.quantity), tp(`uom.${line.uom}`))}` : line.pct !== undefined && line.pct !== null ? `${number(line.pct)} %` : number(line.quantity),
           ...(model.grains.cost ? [money(line.unitCost) ?? '·'] : []),
           <span key="c" className="fw-st-inline fw-st-nowrap">
             {model.grains.cost ? (money(line.cost) ?? '·') : null}

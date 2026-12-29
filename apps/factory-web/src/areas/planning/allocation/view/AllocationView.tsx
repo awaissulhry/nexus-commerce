@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ExternalLink, MoreHorizontal, Network, Truck } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, Menu } from '@nexus/ui/components'
-import { Button, Kbd, Select, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Select, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { LoadBar, PlanningBoard, type PlanningMove, type PlanningPlace } from '@nexus/ui/patterns/planning-board/index'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
@@ -17,6 +17,7 @@ import { createOrdersHeld, decorateCards, decorateLanes, DEPTH_NAMESPACE, dropHe
 import { CreateOrdersDialog, KitTimingDialog, OperationsSection, SwitchOperationDialog } from '../depth/view/DepthDialogs'
 import { dayWords, drawAllocation, laneDetail, laneKeyOf, minutesText, NAMESPACE, type Words } from '../model'
 import type { AllocationActions, AllocationDialog, AllocationViewModel } from '../view-model'
+import { Kbd } from '../../../../lib/keys/keys'
 import '../allocation.css'
 import '../depth/depth.css'
 

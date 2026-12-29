@@ -29,6 +29,7 @@ import {
   type ScheduleRow,
 } from '../model'
 import { useDay, useDepthSay } from './words'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 const STATE_TONE = { DRAFT: 'neutral', ASKED: 'info', CONFIRMED: 'success', LATER: 'danger' } as const
 
@@ -79,7 +80,7 @@ export function ScheduleTab({ order, model, actions }: { order: PurchaseOrder; m
         </span>
       )
     }
-    const QuantityCell = ({ data }: ICellRendererParams<ScheduleRow>) => (data ? <span className="fw-by-num">{`${quantity(data.quantity, locale)} ${tb(`uom.${data.uom}`)}`}</span> : null)
+    const QuantityCell = ({ data }: ICellRendererParams<ScheduleRow>) => (data ? <span className="fw-by-num">{`${counted(quantity(data.quantity, locale), tb(`uom.${data.uom}`))}`}</span> : null)
     const NoteCell = ({ data }: ICellRendererParams<ScheduleRow>) => (data ? <span className="fw-by-ellipsis fw-by-cell-sub" title={data.note ?? undefined}>{data.note ?? ''}</span> : null)
     const rowItems = (data: ScheduleRow) => {
       if (!depth) return []
@@ -241,7 +242,7 @@ function ScheduleCalendar({ order, model, actions, rows }: { order: PurchaseOrde
               <ul className="fw-by-list">
                 {openedRows.map((row) => (
                   <li key={row.id}>
-                    {t('schedule.line', { seq: row.lineSeq, item: row.itemCode })} · {row.delivery ? t('schedule.nOfM', { n: row.seq, m: row.count }) : t('schedule.one')} · {quantity(row.quantity, locale)} {tb(`uom.${row.uom}`)}
+                    {t('schedule.line', { seq: row.lineSeq, item: row.itemCode })} · {row.delivery ? t('schedule.nOfM', { n: row.seq, m: row.count }) : t('schedule.one')} · {counted(quantity(row.quantity, locale), tb(`uom.${row.uom}`))}
                   </li>
                 ))}
               </ul>

@@ -3,13 +3,14 @@
 import Link from 'next/link'
 import { History, Lock } from 'lucide-react'
 import { Banner, Card, EmptyState, Field } from '@nexus/ui/components'
-import { Button, Kbd, Pill } from '@nexus/ui/primitives'
+import { Button, Pill } from '@nexus/ui/primitives'
 import { Modal, StepUpModal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { LiveState } from '../../../_shared/buying/hooks'
 import type { StepUpState } from '../../../quality/_shared/hooks'
 import { MAX_REASON, reasonProblem, type ChangedBy, type InForce, type Notice, type Scope, type Source } from '../model'
+import { Kbd } from '../../../../lib/keys/keys'
 
 export const NS = 'warehouse-settings'
 

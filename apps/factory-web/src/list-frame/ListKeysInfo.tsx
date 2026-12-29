@@ -3,9 +3,10 @@
 import { Fragment, useSyncExternalStore } from 'react'
 import { Info } from 'lucide-react'
 import { DetailPopover } from '@nexus/ui/components'
-import { Button, Kbd } from '@nexus/ui/primitives'
+import { Button } from '@nexus/ui/primitives'
 import { useT } from '../lib/i18n/provider'
 import type { ListKey } from './model'
+import { Kbd } from '../lib/keys/keys'
 import './list-keys.css'
 
 const subscribeNever = () => () => undefined

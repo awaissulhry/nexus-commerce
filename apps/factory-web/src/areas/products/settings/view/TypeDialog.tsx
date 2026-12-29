@@ -2,7 +2,7 @@
 
 import { useEffect, type ReactNode } from 'react'
 import { Banner, Field, KeyValue } from '@nexus/ui/components'
-import { Button, Checkbox, Input, Kbd, Select } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, Select } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { moneyText } from '../../styles/model'
@@ -12,6 +12,7 @@ import type { ProductSettingsActions, ProductSettingsModel } from '../view-model
 import { ChangedLine } from './parts'
 // B-W2b-283 (FU1:03): a type's measurement template is picked here.
 import { TemplatePicker } from '../template-picker/view/TemplatePicker'
+import { Kbd } from '../../../../lib/keys/keys'
 
 /** ⌘↵ inside the dialog saves while Save is not held. */
 function useSubmitKey(open: boolean, held: boolean, run: () => void) {
