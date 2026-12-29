@@ -109,20 +109,21 @@ export async function confirmAccept(caller: CommandCaller, ids: AcceptedIds, cau
     // words KEEPS the office's (unique for the factory's bank).
     const number = customerPaperNumber('QUOTE', quote.customerSeq, version.revision)
     const deposit = await depositOfVersion(tx, version.id)
-    const depositText = deposit ? (await instructionsFor(tx, deposit, language)).text : null
+    const instructions = deposit ? await instructionsFor(tx, deposit, language) : null
     const file = version.documentSha256 ? await tx.storedFile.findFirst({ where: { recordType: 'Quote', recordId: ids.quoteId, sha256: version.documentSha256, status: 'AVAILABLE' }, select: { id: true } }) : null
     const sender = version.sentById ? await tx.user.findUnique({ where: { id: version.sentById }, select: { id: true, displayName: true, email: true } }) : null
     if (!to || !sender) {
       tools.audit({ action: 'quotes.confirmAccept', recordType: 'Quote', recordId: ids.quoteId, companyId: quote.companyId, after: { versionId: version.id, mailed: false, why: !to ? 'no address' : 'no sender' } })
       return { outboundId: null }
     }
-    const mail = acceptanceMail({ language, number, acceptedAt: acceptance.acceptedAt, timeZone: await companyZone(tx, quote.companyId), signerName: acceptance.signerName, depositText })
+    const mail = acceptanceMail({ language, number, acceptedAt: acceptance.acceptedAt, timeZone: await companyZone(tx, quote.companyId), signerName: acceptance.signerName, depositText: instructions?.text ?? null })
     const sent = await sendEmail(tools, {
       record: { type: 'Quote', id: ids.quoteId },
       sender: { userId: sender.id, name: sender.displayName, email: sender.email },
       to: [to],
       subject: mail.subject,
       body: mail.body,
+      bankReference: instructions?.reference,
       attachments: file ? [file.id] : [],
       locale: language,
     })
