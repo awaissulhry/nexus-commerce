@@ -41,7 +41,7 @@ export function RaiseDialog({ draft, model, onAction }: { readonly draft: NewPro
       >
         {model.raiseProblem && !codeWrong ? <Banner tone="danger" title={t(model.raiseProblem)} /> : null}
         {model.raisePlants.length > 1 ? (
-          <Field label={t('raise.plant')} required>
+          <Field label={t('raise.plant')} required={draft.code.trim() === ''} hint={draft.code.trim() === '' ? undefined : t('raise.plantOfCode')}>
             <Select value={draft.siteId ?? ''} data-autofocus onChange={(event) => change({ siteId: event.target.value || null })}>
               <option value="">{t('raise.plantPick')}</option>
               {model.raisePlants.map((plant) => (
