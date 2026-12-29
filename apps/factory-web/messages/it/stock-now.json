@@ -402,7 +402,8 @@
     "paperPhoto": "Il loro documento, foto {number}",
     "noteGone": "{name} ha fatto prima: questa nota è già stata presa in carico o chiusa. Chiudi questa finestra e guarda l’elenco.",
     "paperUndrawn": "Questa foto non si può mostrare qui.",
-    "paperFile": "Salvala come file"
+    "paperFile": "Salvala come file",
+    "noSiteAdd": "Aggiungi l’indirizzo della fabbrica…"
   },
   "customer": {
     "hint": "Appartiene a {customer} ed è tenuto per questo ordine. Cambia solo ciò che è diverso.",

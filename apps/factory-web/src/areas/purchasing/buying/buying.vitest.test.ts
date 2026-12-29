@@ -324,6 +324,18 @@ describe('the window on the screen', () => {
     expect(html).toContain('A sample order…')
     expect(html).not.toContain('New supplier…')
   })
+  it('a company without a plant is led to its first one; it never reads "Reading…" for ever', () => {
+    const pick = { read: true, sites: [], siteId: '', q: '', found: [{ id: 's-1', legalName: 'Seed Zips', tradeName: null }], thing: null }
+    const may = render(createElement(OrderWindow, { model: model({ mayAddSite: true, companyId: 'co-a', pick } as never), actions: {} as never }))
+    expect(may).toContain('Your factory has no address yet')
+    expect(may).toContain('/admin/companies?new=site&amp;company=co-a')
+    expect(may).not.toContain('Reading…')
+    const reader = render(createElement(OrderWindow, { model: model({ mayAddSite: false, pick } as never), actions: {} as never }))
+    expect(reader).toContain('No plant to order for')
+    expect(reader).not.toContain('new=site')
+    expect(render(createElement(OrderWindow, { model: model({ pick: { ...pick, read: false } } as never), actions: {} as never }))).toContain('Reading…')
+  })
+
   it('a thing nobody sold us yet keeps its name while its supplier is picked, with a door to a new one', () => {
     const html = render(createElement(OrderWindow, { model: model({ mayAddSupplier: true, pick: { sites: [], siteId: 'site-1', q: 'nobody', found: [], thing: 'Zip black, 60 cm' } }), actions }))
     for (const text of ['Zip black, 60 cm: from whom do you buy it?', 'New supplier…', '/w/SCA/purchasing/suppliers?new=1']) expect(html).toContain(text)

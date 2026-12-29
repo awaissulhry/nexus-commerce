@@ -199,6 +199,13 @@
       "rea": "the company register number (REA)",
       "shareCapital": "the share capital",
       "currency": "the currency"
+    },
+    "noSites": {
+      "title": "No plant to order for",
+      "body": "This company has no plant that you may see.",
+      "yet": "Your factory has no address yet",
+      "yetBody": "Goods come to a plant. Add the first one, then order.",
+      "add": "Add your factory’s address…"
     }
   },
   "how": {

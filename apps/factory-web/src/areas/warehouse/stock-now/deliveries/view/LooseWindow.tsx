@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState } from 'react'
 import { Camera, Check, PackagePlus, Plus, X } from 'lucide-react'
 import { Banner, Field, type SuggestItem } from '@nexus/ui/components'
@@ -33,6 +34,8 @@ export interface LooseState extends LooseDraft {
   readonly photos: readonly File[]
   readonly busy: boolean
   readonly problem: Phrase | null
+  /** The window of a new site, for who may make one; null: they may not. */
+  readonly newSiteHref?: string | null
 }
 export interface LooseActions {
   readonly onSite: (siteId: string) => void
@@ -78,7 +81,11 @@ export function LooseWindow({ state, actions }: { readonly state: LooseState; re
       more={<span className="fw-bn-foot">{t(words ? 'loose.wordsBack' : !ours ? 'loose.back' : choices?.may.takeBack ? 'came.backPossible' : 'came.backOther')}</span>}
     >
       <div className="fw-bn-stack">
-        {state.problem ? <Banner tone="danger" title={t(state.problem.key, state.problem.params)} /> : null}
+        {state.problem ? (
+          <Banner tone="danger" title={t(state.problem.key, state.problem.params)}>
+            {state.problem.key === 'loose.noSite' && state.newSiteHref ? <Link href={state.newSiteHref}>{t('loose.noSiteAdd')}</Link> : null}
+          </Banner>
+        ) : null}
         {state.sites.length > 1 ? (
           <Field label={t('loose.site')}>
             <Select value={state.siteId} onChange={(event) => actions.onSite(event.target.value)}>

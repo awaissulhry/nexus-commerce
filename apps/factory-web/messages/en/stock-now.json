@@ -402,7 +402,8 @@
     "paperPhoto": "Their paper, photo {number}",
     "noteGone": "{name} was faster: this note is taken in or closed already. Close this window and look at the list.",
     "paperUndrawn": "This photo cannot be shown here.",
-    "paperFile": "Save it as a file"
+    "paperFile": "Save it as a file",
+    "noSiteAdd": "Add your factory’s address…"
   },
   "customer": {
     "hint": "It belongs to {customer} and is kept for this order. Change only what is different.",
