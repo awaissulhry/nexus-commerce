@@ -20,11 +20,14 @@ export function heldMarkets(ceilings: readonly MonthOf[] | null | undefined): st
 }
 /** The words of a page about them: `n` markets, called `names`. */
 export const heldTitle = (names: string, n: number): string => `eBay ${names} ${n === 1 ? 'is stopped by its month limit' : 'are stopped by their month limits'}`
-export const heldSays = (n: number, now: Date = new Date()): string => `Nexus changes nothing there, and you cannot either. The ads go on, and so do the other markets. ${n === 1 ? 'It starts' : 'They start'} again by ${n === 1 ? 'itself' : 'themselves'} on ${nextFirst(now)}, or when you raise the limit.`
+/** `allStopped`: a person has stopped all of eBay too. Then no other market goes on, and the 1st alone starts nothing. */
+export const heldSays = (n: number, allStopped: boolean, now: Date = new Date()): string => (allStopped
+  ? `The ads go on. eBay is stopped by a person too: after you start it again, ${n === 1 ? 'this market still waits' : 'these markets still wait'} until ${nextFirst(now)}, or until you raise the limit.`
+  : `Nexus changes nothing there, and you cannot either. The ads go on, and a market under its limit goes on too. ${n === 1 ? 'It starts' : 'They start'} again by ${n === 1 ? 'itself' : 'themselves'} on ${nextFirst(now)}, or when you raise the limit.`)
 /** In a small place, where three names would push the line out of a phone: "Italy stopped", "3 markets stopped". Null: none. */
 export const heldShort = (names: readonly string[]): string | null => (names.length === 0 ? null : names.length === 1 ? `${names[0]} stopped` : `${names.length} markets stopped`)
-/** Behind the words of another switch: "Italy waits: its month limit is used up". */
-export const heldToo = (names: string, n: number): string => `${names} ${n === 1 ? 'waits: its month limit is' : 'wait: their month limits are'} used up`
+/** Behind the words of another switch: "Italy waits: it reached its month limit". */
+export const heldToo = (names: string, n: number): string => `${names} ${n === 1 ? 'waits: it reached its month limit' : 'wait: they reached their month limits'}`
 /** Why the sum of this month is higher than it was: one sentence with the markets it is about, or null. `currencyOf`: the money of a market. */
 export function newInMonth(ceilings: readonly MonthOf[] | null | undefined, currencyOf: (marketplace: string) => string): string | null {
   const more = (ceilings ?? []).filter((c) => (c.newCents ?? 0) > 0).map((c) => `${euro(c.newCents!, currencyOf(c.marketplace))} in ${adsMarketName(ebayMarket(c.marketplace))}`)

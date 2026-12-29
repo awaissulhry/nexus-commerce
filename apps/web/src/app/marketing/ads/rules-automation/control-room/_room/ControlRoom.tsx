@@ -94,7 +94,7 @@ export function ControlRoom() {
       {said && <Banner tone={said.tone} title={said.title} onDismiss={() => setSaid(null)}>{said.more}</Banner>}
       {amazonOn && room?.amazon?.test && <Banner tone="info" title="Changes go to the test account of Amazon">Your real ads do not change, whatever the switches say. Only a new version of Nexus changes this.</Banner>}
       {blind && <Banner tone="danger" title={`The switch of ${listOf([!room!.amazon && 'Amazon', !room!.ebay && 'eBay'].filter((x): x is string => !!x))} could not be read`} action={<Button size="sm" onClick={again}>Try again</Button>}>Until it can, Nexus acts as if it is on Ask me. Nexus tries again every minute.</Banner>}
-      <HeldByLimit markets={room?.ebay?.markets} />
+      <HeldByLimit markets={room?.ebay?.markets} allStopped={room?.ebay?.stopped} />
       {room?.noWords && <Banner tone="warning" title="No protected words yet" action={<Button size="sm" asChild><AdsLink href={WORDS_PAGE}>Protect my words</AdsLink></Button>}>Rules that block, or make searches keywords, stay on Ask me until your brand words are safe.</Banner>}
       <Dials head={failed ? { tone: 'unread', title: 'Not sure if Nexus is on', says: 'The state could not be read. Your helpers go on as before.' } : head} room={room} claude={claude.rules?.autonomy ?? null} claudeUnread={!!claude.error && !claude.rules} claudeHidden={!seesAi} held={held} heldClaude={claude.rules?.autonomy.paused ? (maySafe ? null : 'Needs the security permission') : mayAi ? null : 'Needs the permission to use the AI'}
         onDial={(shop, to) => { if (room?.[shop] && to !== room[shop]!.step) setDial({ shop, to }) }} onClaude={(pause) => setClaudeAsk(pause)} onStop={() => put({ win: 'stop' })} onStart={() => put({ win: 'start' })} />

@@ -40,7 +40,7 @@ describe('start eBay again', () => {
   })
   it('a market over its month limit is told before the press', async () => {
     server({ globalMode: 'AUTO', halted: true, haltReason: 'spend ceiling breached for EBAY_DE' }, rules, false, [{ marketplace: 'EBAY_DE', mtdCents: 7, capCents: 7, halted: true }])
-    expect((await haltNow())!.note).toMatch(/^Germany waits: its month limit is used up, and this does not lift it\. 1 of 3 rules/)
+    expect((await haltNow())!.note).toMatch(/^Germany waits: it reached its month limit, and this does not lift it\. 1 of 3 rules/)
   })
   it('it is started only when the answer says that it runs', async () => {
     const sent = server({ globalMode: 'AUTO', halted: true }, rules, false, [], { halted: false, haltReason: null }); expect(await startEbay()).toBeNull(); expect(sent).toEqual([['/automation/state', { halted: false }]])

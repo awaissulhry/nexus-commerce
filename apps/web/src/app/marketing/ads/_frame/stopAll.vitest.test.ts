@@ -78,8 +78,8 @@ describe('Start lifts only the stops', () => {
   })
   it('🔴 a market over its month limit is told beside the switch: Start lifts the stop of eBay, and that market still waits', async () => {
     const read = async (mtdCents: number, more: object = {}) => { answers({ 'advertising/automation/state': { body: amazon() }, 'ebay-ads/automation/state': { body: { state: ebay(more), ceilings: [{ marketplace: 'EBAY_IT', mtdCents, capCents: 1000, halted: mtdCents >= 1000 }, { marketplace: 'EBAY_ES', mtdCents: 1, capCents: 1000 }] } } }); return (await readSwitches())[1] }
-    expect(await read(1200)).toEqual({ id: 'ebay', stopped: true, starts: true, limit: true, words: 'Ask me, as before the stop. Italy waits: its month limit is used up' })
-    expect(await read(1200, { halted: false })).toEqual({ id: 'ebay', stopped: false, starts: false, limit: true, words: 'Not stopped. It is on Ask me. Italy waits: its month limit is used up' })
+    expect(await read(1200)).toEqual({ id: 'ebay', stopped: true, starts: true, limit: true, words: 'Ask me, as before the stop. Italy waits: it reached its month limit' })
+    expect(await read(1200, { halted: false })).toEqual({ id: 'ebay', stopped: false, starts: false, limit: true, words: 'Not stopped. It is on Ask me. Italy waits: it reached its month limit' })
     expect(await read(200)).toEqual({ id: 'ebay', stopped: true, starts: true, words: 'Ask me, as before the stop.' }); expect(await read(200, { halted: false })).toEqual({ id: 'ebay', stopped: false, starts: false, words: 'Not stopped. It is on Ask me' })
   })
   it('reads the three, and one failed read leaves the others', async () => {

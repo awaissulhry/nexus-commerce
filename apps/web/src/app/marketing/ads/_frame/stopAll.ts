@@ -49,7 +49,7 @@ export interface SwitchNow {
   limit?: true
 }
 
-export interface EbayState { globalMode: string; halted: boolean; haltReason: string | null; haltedBy?: string | null; /** What the month limit holds beside the switch: "Italy waits: its month limit is used up". */ held?: string | null }
+export interface EbayState { globalMode: string; halted: boolean; haltReason: string | null; haltedBy?: string | null; /** What the month limit holds beside the switch: "Italy waits: it reached its month limit". */ held?: string | null }
 const why = (reason: string | null | undefined) => (reason && reason !== STOP_REASON ? ` It was stopped because: ${monthSpent(reason) ?? reason}.` : '')
 
 export function switchesNow(read: { amazon: AutomationState | null; ebay: EbayState | null; claude: { paused: boolean; reason: string | null } | null }): SwitchNow[] {

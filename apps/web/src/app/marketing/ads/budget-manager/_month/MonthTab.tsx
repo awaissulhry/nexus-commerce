@@ -143,7 +143,7 @@ export function MonthTab({ answer: m, read, q, put, held, onDirty, say }: TabPro
   return (<>
     {begun.length > 0 && <Banner tone="warning" title={`${name} has begun: ${names(begun)} ${begun.length === 1 ? 'has' : 'have'} no budget`} action={<Button size="sm" heldReason={held} onClick={() => setDraft((d) => begun.reduce((x, l) => withChange(x, l.row, 'budget', l.row.last.budgetCents ?? null), d))}>Copy {monthName(adsMonthPlus(m.month, -1), m.month)}…</Button>}>{guardWords(begun)} The numbers of last month come into the boxes. Set the helpers beside them, then look and save.</Banner>}
     {banner}
-    {waits.length > 0 && <Banner tone="warning" title={heldTitle(listWords(waits.map((l) => l.row.name)), waits.length)} action={<Button size="sm" onClick={() => openRow(waits[0]!.id)}>Raise the limit…</Button>}>{heldSays(waits.length)}</Banner>}
+    {waits.length > 0 && <Banner tone="warning" title={heldTitle(listWords(waits.map((l) => l.row.name)), waits.length)} action={<Button size="sm" onClick={() => openRow(waits[0]!.id)}>Raise the limit…</Button>}>{heldSays(waits.length, waits.some((l) => l.row.shopStopped))}</Banner>}
     <EngineLine m={m} where={where} held={held} open={q.get('win') === 'next'} market={q.get('market')} onLook={(on) => put({ win: on ? 'next' : null, market: null })} />
     <Tiles metrics={tiles} linkAs={AdsLink} />
     {looks.length > 0 && <p className="ads-small ads-sub">Not in these budgets: {looks.map((p) => `${p.name} ${sideBySide((p.numbers.cost ?? []).map((c) => euro0(c.spendCents, c.currency)))}`).join(', ')} in 30 days. They keep their own budgets, Nexus only reads them.</p>}

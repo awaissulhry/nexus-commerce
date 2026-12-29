@@ -62,7 +62,7 @@ export const NO_WATCH = 'eBay rules have no Watch: pick Ask me'
 function holdOf(s: EbayState | null, market: string | null): { top: BidMode; hold: Hold | null } {
   if (!s) return { top: 'AUTO', hold: { kind: 'unread', label: 'eBay switch not read', reason: 'Nexus could not read the eBay switch, so it may do less than what is set.' } }
   if (s.halted) return { top: 'OFF', hold: { kind: 'stopped', label: 'eBay stopped', reason: `The eBay rules are stopped${s.haltReason ? `: ${monthSpent(s.haltReason) ?? s.haltReason}` : ''}.` } }
-  if (market && s.held?.includes(market)) return { top: 'OFF', hold: { kind: 'stopped', label: `${adsMarketName(market)} stopped`, reason: `The month limit of ${adsMarketName(market)} is used up. The rule starts again by itself on the 1st, or when you raise the limit.` } }
+  if (market && s.held?.includes(market)) return { top: 'OFF', hold: { kind: 'stopped', label: `${adsMarketName(market)} stopped`, reason: `${adsMarketName(market)} reached its month limit. The rule starts again by itself on the 1st, or when you raise the limit.` } }
   if (s.globalMode === 'OFF') return { top: 'OFF', hold: { kind: 'dial', label: 'eBay: Off', reason: 'The switch of the eBay rules is Off, so no eBay rule runs.' } }
   if (s.globalMode === 'SUGGEST') return { top: 'ASK', hold: { kind: 'dial', label: 'eBay: Ask me', reason: 'The switch of the eBay rules is on Ask me, so every change waits for you.' } }
   return { top: 'AUTO', hold: null }

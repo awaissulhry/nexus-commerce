@@ -13,10 +13,12 @@ it('names the markets that their limit holds now, as the server says it, and onl
 })
 it('the words of a page: what stands still, what goes on, and when it starts again', () => {
   const at = new Date('2031-12-28T10:00:00Z')
-  expect([heldTitle('Italy', 1), heldSays(1, at)]).toEqual(['eBay Italy is stopped by its month limit', 'Nexus changes nothing there, and you cannot either. The ads go on, and so do the other markets. It starts again by itself on 1 January, or when you raise the limit.'])
-  expect([heldTitle('Italy and Germany', 2), heldSays(2, at)]).toEqual(['eBay Italy and Germany are stopped by their month limits', 'Nexus changes nothing there, and you cannot either. The ads go on, and so do the other markets. They start again by themselves on 1 January, or when you raise the limit.'])
+  expect([heldTitle('Italy', 1), heldSays(1, false, at)]).toEqual(['eBay Italy is stopped by its month limit', 'Nexus changes nothing there, and you cannot either. The ads go on, and a market under its limit goes on too. It starts again by itself on 1 January, or when you raise the limit.'])
+  expect([heldTitle('Italy and Germany', 2), heldSays(2, false, at)]).toEqual(['eBay Italy and Germany are stopped by their month limits', 'Nexus changes nothing there, and you cannot either. The ads go on, and a market under its limit goes on too. They start again by themselves on 1 January, or when you raise the limit.'])
   expect([[], ['Italy'], ['Italy', 'Germany', 'United Kingdom']].map(heldShort)).toEqual([null, 'Italy stopped', '3 markets stopped'])
-  expect([heldToo('Italy', 1), heldToo('Italy and Germany', 2)]).toEqual(['Italy waits: its month limit is used up', 'Italy and Germany wait: their month limits are used up'])
+  expect([heldToo('Italy', 1), heldToo('Italy and Germany', 2)]).toEqual(['Italy waits: it reached its month limit', 'Italy and Germany wait: they reached their month limits'])
+  // A person has stopped all of eBay too: nothing "goes on" there, and the 1st alone starts nothing.
+  expect([heldSays(1, true, at), heldSays(2, true, at)]).toEqual(['The ads go on. eBay is stopped by a person too: after you start it again, this market still waits until 1 January, or until you raise the limit.', 'The ads go on. eBay is stopped by a person too: after you start it again, these markets still wait until 1 January, or until you raise the limit.'])
 })
 it('the reason of the server in words, and only that reason', () => {
   expect(['spend ceiling breached for EBAY_DE', 'spend ceiling breached for EBAY_IT (€1,012.40 ≥ €1,000.00)', 'spend ceiling breached', 'Stopped with Stop all', null].map(monthSpent)).toEqual(['the money of the month for eBay Germany is used up', 'the money of the month for eBay Italy is used up', 'the money of the month is used up', null, null])

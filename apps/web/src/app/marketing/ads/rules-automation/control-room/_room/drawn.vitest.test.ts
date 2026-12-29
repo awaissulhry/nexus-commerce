@@ -38,6 +38,7 @@ describe('the card on top', () => {
     const markets = [{ market: 'IT', since: '2031-12-28T10:00:00.000Z' }], html = card({ ...room, ebay: { ...dial, markets } }); expect(html).toContain('Italy stopped'); expect(html).not.toMatch(/eBay is stopped|Start again/)
     const says = renderToStaticMarkup(createElement(HeldByLimit, { markets })); expect(says).toContain('eBay Italy is stopped by its month limit'); expect(says).toMatch(/href="[^"]*\/marketing\/ads\/ebay\/automation"[^>]*>Raise the limit…/); expect(says).toMatch(/It starts again by itself on 1 \w+, or when you raise the limit\./)
     expect(renderToStaticMarkup(createElement(HeldByLimit, { markets: undefined }))).toBe('')
+    const both = renderToStaticMarkup(createElement(HeldByLimit, { markets, allStopped: true })); expect(both).toContain('eBay is stopped by a person too'); expect(both).not.toMatch(/starts again by itself|goes on too/)
   })
   it('the emergency switch of the server: it says who holds it, and Start is held with the reason', () => { const html = card({ ...room, amazon: { ...room.amazon!, stopped: true, serverStop: true }, ebay: { ...dial, stopped: true } }); expect(html).toContain('Everything is stopped for all of Nexus'); expect(html).not.toMatch(/NEXUS_/); expect(html).toMatch(/<button[^>]*(?:disabled=""|aria-disabled="true")[^>]*>(?:(?!<\/button>)[^])*Start again/) })
   it('another step for a shop is asked first: up needs the tick, down does not, and a stop stays a stop', () => {

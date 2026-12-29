@@ -10,13 +10,17 @@ vi.mock('@/design-system/patterns', async (original) => ({ ...(await original<ob
 const { MonthWindow } = await import('./MonthWindow'), { PostureBand } = await import('../../ebay/automation/PostureBand')
 
 const plan: AdsMonthPlan = { id: 'c', budgetCents: 100_000, pace: null, stop: true, calendar: [] }, no = () => undefined
-const row = (heldSince: string | null): AdsMonthRow => ({ id: 'ebay-IT', place: 'ebay-IT', channel: 'EBAY', market: 'IT', name: 'Italy', currency: 'EUR', tag: null, standing: true, plan, next: plan, last: { spendCents: 90_000, budgetCents: null }, settingsLimitCents: null, spendCents: 104_000, dailySpendCents: Array(26).fill(4_000), campaigns: 4, withBudget: 4, withLimit: 0, closed: 0, noWrite: null, stopped: null, goesOn: null, heldSince })
+const row = (heldSince: string | null, more: Partial<AdsMonthRow> = {}): AdsMonthRow => ({ id: 'ebay-IT', place: 'ebay-IT', channel: 'EBAY', market: 'IT', name: 'Italy', currency: 'EUR', tag: null, standing: true, plan, next: plan, last: { spendCents: 90_000, budgetCents: null }, settingsLimitCents: null, spendCents: 104_000, dailySpendCents: Array(26).fill(4_000), campaigns: 4, withBudget: 4, withLimit: 0, closed: 0, noWrite: null, stopped: null, goesOn: null, heldSince, ...more })
 const month = (r: AdsMonthRow): AdsMonthAnswer => ({ month: '2031-12', kind: 'now', days: 31, done: 26, firstMonth: '2031-10', test: false, engine: { state: 'on', why: null, lastLookAt: null, nextLookAt: null }, rows: [r] })
-const window_ = (since: string | null) => { const r = row(since); return renderToStaticMarkup(createElement(MonthWindow, { m: month(r), row: r, ids: [r.id], tab: null, held: null, onGo: no, onClose: no, onSaved: no, onTab: no })) }
+const window_ = (since: string | null, more?: Partial<AdsMonthRow>) => { const r = row(since, more); return renderToStaticMarkup(createElement(MonthWindow, { m: month(r), row: r, ids: [r.id], tab: null, held: null, onGo: no, onClose: no, onSaved: no, onTab: no })) }
 
 it('🔴 the window of the market says since when it stands still, that the ads go on, and offers the higher limit', () => {
-  const html = window_('2031-12-27T10:00:00.000Z'); expect(html).toMatch(/eBay Italy is stopped by its month limit since 27 December/); expect(html).toContain('The ads go on, and so do the other markets'); expect(html).toMatch(/<button[^>]*>Raise to €1,250<\/button>/)
+  const html = window_('2031-12-27T10:00:00.000Z'); expect(html).toMatch(/eBay Italy is stopped by its month limit since 27 December/); expect(html).toContain('The ads go on, and a market under its limit goes on too.'); expect(html).toMatch(/<button[^>]*>Raise to €1,250<\/button>/)
+  expect(html).toContain('Nexus stops in this market only: it changes nothing more there until the next 1st'); expect(html).not.toContain('nothing more on eBay')
   expect(window_(null)).not.toContain('is stopped by its month limit')
+})
+it('🔴 a person has stopped all of eBay too: the window says that nothing starts there before that stop ends', () => {
+  const html = window_('2031-12-27T10:00:00.000Z', { shopStopped: true }); expect(html).toMatch(/eBay is stopped by a person too: after you start it again, this market still waits until 1 \w+, or until you raise the limit/); expect(html).not.toMatch(/goes on too|starts again by itself/)
 })
 it('🔴 the eBay rules name each stopped market beside its money, and say what 100% means now', () => {
   const ceilings = [{ marketplace: 'EBAY_IT', mtdCents: 104_000, capCents: 100_000, pct: 104, halted: true, since: '2031-12-27T10:00:00.000Z' }, { marketplace: 'EBAY_DE', mtdCents: 50_000, capCents: 100_000, pct: 50, halted: false, since: null }]

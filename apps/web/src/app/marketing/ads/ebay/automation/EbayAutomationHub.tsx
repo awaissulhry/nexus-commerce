@@ -77,7 +77,7 @@ export function EbayAutomationHub() {
         <div className="eb-halted"><Banner tone="danger" title="All eBay rules are stopped" action={<Button size="sm" onClick={resume}>Start again…</Button>}>{haltWords(state.state.haltReason)}</Banner></div>
       )}
       {names && (
-        <div className="eb-halted"><Banner tone="warning" title={heldTitle(names, held.length)} action={<Button size="sm" onClick={() => setRaise((r) => ({ market: held[0]!.marketplace, n: (r?.n ?? 0) + 1 }))}>Raise the limit…</Button>}>{heldSays(held.length)}{roseWords(isNew)}{held.some((c) => c.pct < 100) && ` eBay corrected a sum down a little: under ${CLEARLY_UNDER * 100}% of its limit the market starts by itself.`}</Banner></div>
+        <div className="eb-halted"><Banner tone="warning" title={heldTitle(names, held.length)} action={<Button size="sm" onClick={() => setRaise((r) => ({ market: held[0]!.marketplace, n: (r?.n ?? 0) + 1 }))}>Raise the limit…</Button>}>{heldSays(held.length, !!state?.state.halted)}{roseWords(isNew)}{held.some((c) => c.pct < 100) && ` eBay corrected a sum down: when it stays under ${CLEARLY_UNDER * 100}% of its limit, the market starts by itself the next day.`}</Banner></div>
       )}
       {up && <StepUp up={up} onChanged={() => {}} onClose={() => { setUp(null); setBump((b) => b + 1) }} />}
 
