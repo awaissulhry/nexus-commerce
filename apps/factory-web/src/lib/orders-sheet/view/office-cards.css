@@ -4,9 +4,25 @@
 .fw-oc-tiles {
   container: fw-oc-tiles / inline-size;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); /* the room of the longest word beside its picture ("Consegnati") */
+  /* All in one row where each has the room of the longest word beside its picture ("Consegnati"); else in even rows of three (four tiles: of two), so
+     that never one tile stands alone under the others. */
+  --fw-tiles: 6;
+  --fw-tiles-row: 3;
+  --fw-tiles-one-row: calc(var(--fw-tiles) * 11rem + (var(--fw-tiles) - 1) * var(--nds-space-12));
+  --fw-tiles-part: calc((100% - (var(--fw-tiles-row) - 1) * var(--nds-space-12)) / var(--fw-tiles-row));
+  grid-template-columns: repeat(auto-fit, minmax(max(11rem, min(var(--fw-tiles-part), (var(--fw-tiles-one-row) - 100%) * 999)), 1fr));
   gap: var(--nds-space-12);
   min-width: 0;
+}
+.fw-oc-tiles:has(> :nth-child(5):last-child) {
+  --fw-tiles: 5;
+}
+.fw-oc-tiles:has(> :nth-child(4):last-child) {
+  --fw-tiles: 4;
+  --fw-tiles-row: 2;
+}
+.fw-oc-tiles:not(:has(> :nth-child(4))) {
+  --fw-tiles: 3;
 }
 @media (max-width: 599px) {
   .fw-oc-tiles {

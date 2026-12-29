@@ -171,8 +171,8 @@ export function readSheet(api: ApiClient, query: SheetQuery, signal?: AbortSigna
 }
 
 /** Restrict on the floor (L6: `orders.manage`): only named workers see the order; `restricted: false` lifts it. */
-export function restrictOrder(api: ApiClient, orderId: string, body: { readonly version: number; readonly restricted: boolean }, idempotencyKey: string = newIdempotencyKey()): Promise<unknown> {
-  return api.post(`/sales/orders/${encodeURIComponent(orderId)}/restrict`, { body, schema: z.unknown(), idempotencyKey })
+export function restrictOrder(api: ApiClient, orderId: string, body: { readonly version: number; readonly restricted: boolean }, idempotencyKey: string = newIdempotencyKey()): Promise<{ readonly order: { readonly version: number } }> {
+  return api.post(`/sales/orders/${encodeURIComponent(orderId)}/restrict`, { body, schema: z.object({ order: z.object({ version: z.number().int() }) }), idempotencyKey })
 }
 
 /**
