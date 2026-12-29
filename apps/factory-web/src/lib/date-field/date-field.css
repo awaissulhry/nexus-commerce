@@ -1,0 +1,42 @@
+/* The date field (./DateField.tsx): a text field, with the design system's calendar behind the small button inside it. */
+.fw-date {
+  display: grid;
+  gap: var(--nds-space-4);
+  width: 100%;
+  min-width: 0;
+}
+.fw-date .nds-field {
+  width: 100%;
+}
+.fw-date .nds-field > input {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+/* Of the calendar's own field only the picture: the day stands beside it. */
+.fw-date .nds-datefield {
+  width: auto;
+}
+.fw-date .nds-datefield > .nds-listbox-btn {
+  width: auto;
+  height: auto;
+  min-width: 28px;
+  justify-content: center;
+  padding: var(--nds-space-4) var(--nds-space-6);
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.fw-date .nds-datefield > .nds-listbox-btn > span {
+  display: none;
+}
+/* The field cuts what stands over its edge: the ring of the button is drawn inside it. */
+.fw-date .nds-datefield > .nds-listbox-btn:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: -2px;
+}
+.fw-date-note {
+  color: var(--nds-danger);
+  font-size: var(--nds-font-size-xs);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
