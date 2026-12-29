@@ -59,7 +59,7 @@ describe('when it is asked', () => {
   })
   it('nothing to ask, or no answer from the office: no question and no word about it', async () => {
     expect((await asked(office(() => ({ ...ASK, asks: [] })))).store.getSnapshot()).toBeNull()
-    expect((await asked(office(() => networkError()))).store.getSnapshot()).toBeNull()
+    expect((await asked(office(() => networkError(null)))).store.getSnapshot()).toBeNull()
   })
   it('the next basket takes its place; another person, or a Done taken back, ends it', async () => {
     const { store, api } = await asked()
@@ -106,7 +106,7 @@ describe('the answer', () => {
   })
   it('an answer that was lost is sent again as the same press', async () => {
     let lost = true
-    const { store, api, calls } = await asked(office((method, path) => (method === 'POST' && lost ? networkError() : answers(method, path))))
+    const { store, api, calls } = await asked(office((method, path) => (method === 'POST' && lost ? networkError(null) : answers(method, path))))
     await store.say(api, null)
     expect(store.getSnapshot()).toMatchObject({ step: 'ask', busy: false, failed: 'say' })
     lost = false
