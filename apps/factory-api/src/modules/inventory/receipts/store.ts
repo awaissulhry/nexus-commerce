@@ -192,7 +192,8 @@ export function expectedOf(
 export async function readOrderLines(db: Reader, orderId: string): Promise<{ lines: OrderLineCame[]; received: Map<string, Decimal> }> {
   const rows = await db.purchaseOrderLine.findMany({ where: { purchaseOrderId: orderId }, select: ORDER_LINE_COLUMNS, orderBy: { seq: 'asc' } })
   const hides = await cameHidesOf(db, rows)
-  const lines = rows.map((line) => ({ ...line, cameHides: hides.get(line.id) ?? null }))
+  // A tolerance of area is for the size of the hides; where the order counts them, their size decides nothing and none of them may be missing.
+  const lines = rows.map((line) => ({ ...line, areaTolerancePct: line.uom === 'HIDE' ? null : line.areaTolerancePct, cameHides: hides.get(line.id) ?? null }))
   const sums = await db.goodsReceiptLine.groupBy({
     by: ['purchaseOrderLineId'],
     where: { purchaseOrderLineId: { in: lines.map((line) => line.id) }, receipt: { status: 'POSTED' } },

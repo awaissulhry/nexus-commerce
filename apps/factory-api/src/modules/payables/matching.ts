@@ -105,7 +105,8 @@ export async function goodsFacts(db: Reader, invoiceId: string, purchaseOrderLin
       received: received.toFixed(4),
       billedElsewhere: await billedElsewhere(db, invoiceId, { purchaseOrderLineId }),
       ended: line.cancelledAt !== null || line.closedShortAt !== null || ENDED_ORDERS.includes(line.purchaseOrder.status),
-      lineTolerancePct: line.areaTolerancePct === null ? null : dec(line.areaTolerancePct).toFixed(4),
+      // A tolerance of area says nothing about a number of hides.
+      lineTolerancePct: line.areaTolerancePct === null || line.uom === 'HIDE' ? null : dec(line.areaTolerancePct).toFixed(4),
     },
   }
 }

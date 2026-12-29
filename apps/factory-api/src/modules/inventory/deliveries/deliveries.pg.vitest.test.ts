@@ -21,6 +21,7 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
 import { deliverOutbound, threadMailBuilder } from '../../../platform/email-out/outbound'
 import { systemContext } from '../../../platform/outbox/system'
+import { readPurchases } from '../../planning/store'
 import { goodsFacts } from '../../payables/matching'
 import { deliveryTells } from './tell'
 
@@ -436,6 +437,24 @@ describe('leather', () => {
     expect(facts!.facts).toMatchObject({ orderUom: 'HIDE', orderedQuantity: '20.0000', received: '20.0000' })
     // It counts in stock with what was measured.
     expect(await admin(`SELECT sum("baseQuantity")::float8::text AS area, sum("hideCount")::int AS hides FROM "GoodsReceiptLine" WHERE "purchaseOrderLineId" = $1`, [order.lines[0]])).toEqual([{ area: '992', hides: 20 }])
+  })
+
+  it('beside another line that is still open: the plan counts on no more of it, the page of the order says it is complete, and no tolerance of area swallows a hide', async () => {
+    const order = await makeOrder([{ ...leather('20', 20), uom: 'HIDE', base: '1000' }, zips('5')])
+    // Five percent of its area: that is for the size of hides, never for one that did not come.
+    await admin('BEGIN')
+    await admin('SET LOCAL session_replication_role = replica')
+    await admin(`UPDATE "PurchaseOrderLine" SET "areaTolerancePct" = 5 WHERE id = $1`, [order.lines[0]])
+    await admin('COMMIT')
+    const lineOnly = (area: string, hides: number) => press(order, { lines: [{ purchaseOrderLineId: order.lines[0], sum: { area, hides } }] })
+    const plan = () => h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, async (client) => (await readPurchases(client, A.siteA1, [A.leather])).filter((row) => row.purchaseOrderId === order.id).map((row) => row.openQuantity))
+    expect(await lineOnly('950', 19)).toMatchObject({ missing: [{ quantity: '1.0000', uom: 'HIDE' }] })
+    expect(await plan()).toEqual(['50.0000'])
+    expect(await lineOnly('42', 1)).toMatchObject({ missing: [] })
+    expect(await plan()).toEqual(['0.0000'])
+    expect(await statusOf(order.id)).toBe('PARTLY_RECEIVED')
+    const page = (await ok('buyer', 'GET', `/purchasing/orders/${order.id}`)).order.lines as Json[]
+    expect(page.find((line) => line.id === order.lines[0])).toMatchObject({ receivedBaseQuantity: '992.0000', expectedBaseQuantity: '992.0000' })
   })
 
   it('only the sum: as many hides as came, together exactly the sum, each saying it was not measured', async () => {
