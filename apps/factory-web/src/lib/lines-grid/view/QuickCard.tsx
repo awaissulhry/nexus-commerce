@@ -3,11 +3,11 @@
 import { Fragment, useState, type ReactElement, type ReactNode } from 'react'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
-import { useT } from '../../i18n/provider'
+import { useLocale, useT } from '../../i18n/provider'
 import { inputOfEdit, LINES_GRID_NS, type CellInput, type GridRow, type LinesGridColumn, type RowCells } from '../model'
 import { choicesOf } from '../choices'
 import { quickChoicesOf } from '../quick'
-import { typedText } from './cells'
+import { typedSeen } from './cells'
 import { heldBack } from '../opened-cell'
 import { QuickField } from './QuickField'
 
@@ -36,6 +36,7 @@ export function QuickCard<R>({ row, order, columns, labels, typed, refusal, may,
   readonly aside?: ReactNode
 }): ReactElement {
   const t = useT(LINES_GRID_NS)
+  const locale = useLocale()
   const [more, setMore] = useState(false)
   // A refusal about a field that is folded away opens it: nobody looks for a red field that is not there.
   const folded = columns.some((column) => refusal(column.colId) !== null)
@@ -47,7 +48,7 @@ export function QuickCard<R>({ row, order, columns, labels, typed, refusal, may,
         const before = index === order.findIndex((entry) => !entry.edit) ? aside : null
         const cells = typed ?? {}
         // A list is read as its choices are written ("Made to measure"), not as a narrow cell shows it.
-        const now = cells[column.colId] ? typedText(cells[column.colId]!) : (column.edit?.kind === 'list' ? (column.editText ?? column.text) : column.text)(row.line)
+        const now = cells[column.colId] ? typedSeen(cells[column.colId]!, locale) : (column.edit?.kind === 'list' ? (column.editText ?? column.text) : column.text)(row.line)
         const words = refusal(column.colId)
         const reason = words ? (
           <span className="fw-lg-cardreason" role="alert">

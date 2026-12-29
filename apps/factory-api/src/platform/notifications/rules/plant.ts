@@ -3,7 +3,7 @@ import { HOME_VIEW } from '@nexus/factory-domain/insights/permissions'
 import { events as plantEvents } from '@nexus/factory-domain/plant/events'
 import { PLANT_JOBS_WORK, PLANT_REQUESTS_TRIAGE, PLANT_VIEW } from '@nexus/factory-domain/plant/permissions'
 import type { Draft, FanOutRule, RuleContext } from '../fan-out'
-import { readerWords, type TwoWords } from '../reader-words'
+import { listWords, readerWords, type ListWords } from '../reader-words'
 
 /**
  * The plant's notices to maintenance (B-W2a-35; QHS-178, QHS-184; design plant.requests "Home › Notifications"), quiet:
@@ -23,8 +23,8 @@ const payloadOf = (type: string) => plantEvents.find((event) => event.type === t
 const TITLE_MAX = 80
 
 /** What a machine has, as it was reported: the symptom that was tapped, else the words somebody typed. */
-export const problemWords = (request: { readonly description: string | null; readonly symptom: { readonly labelIt: string; readonly labelEn: string } | null }): TwoWords =>
-  request.symptom ? { it: request.symptom.labelIt, en: request.symptom.labelEn } : { it: request.description ?? 'un problema', en: request.description ?? 'a problem' }
+export const problemWords = (request: { readonly description: string | null; readonly symptom: { readonly labelIt: string; readonly labelEn: string; readonly labelI18n?: unknown } | null }): ListWords =>
+  request.symptom ? listWords(request.symptom) : { it: request.description ?? 'un problema', en: request.description ?? 'a problem' }
 
 export const PLANT_RULES: readonly FanOutRule[] = Object.freeze([
   {
@@ -32,7 +32,7 @@ export const PLANT_RULES: readonly FanOutRule[] = Object.freeze([
     events: ['maintenance_request.reported'],
     async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
       const payload = payloadOf('maintenance_request.reported').parse(raw) as unknown as { requestId: string; machineId: string; assetNumber: string; unsafe: boolean; down: boolean }
-      const request = await context.tx.maintenanceRequest.findUnique({ where: { id: payload.requestId }, select: { companyId: true, siteId: true, reportedById: true, onTheWayById: true, description: true, symptom: { select: { labelIt: true, labelEn: true } } } })
+      const request = await context.tx.maintenanceRequest.findUnique({ where: { id: payload.requestId }, select: { companyId: true, siteId: true, reportedById: true, onTheWayById: true, description: true, symptom: { select: { labelIt: true, labelEn: true, labelI18n: true } } } })
       if (!request) return []
       const scope = { companyId: request.companyId, siteId: request.siteId }
       const people = await context.people()

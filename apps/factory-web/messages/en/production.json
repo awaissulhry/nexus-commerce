@@ -1392,7 +1392,7 @@
       "atRisk": "At risk",
       "blocked": "Blocked",
       "customerRequests": "Customer requests",
-      "requestsHint": "To answer in Home › Approvals"
+      "requestsHint": "To answer in Today › Approvals"
     },
     "failed": "The overview could not be read.",
     "empty": {
@@ -1403,7 +1403,7 @@
     },
     "total": "Total",
     "door": "{what} · {who}: {count} — open in Work orders",
-    "doorApprovals": "{what} · {who}: {count} — open in Home › Approvals",
+    "doorApprovals": "{what} · {who}: {count} — open in Today › Approvals",
     "col": {
       "customer": "Customer",
       "inProduction": "In production",

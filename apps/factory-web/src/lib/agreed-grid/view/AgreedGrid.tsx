@@ -11,8 +11,6 @@ import {
   GridFooterStrip,
   GridSelectionActions,
   GridToolbar,
-  LoadedRowsSelectionHeader,
-  NexusGrid,
   SelectionLabel,
   gridGeometry,
   groupToneClasses,
@@ -24,6 +22,7 @@ import {
   type GridReadyEvent,
   type IRowNode,
 } from '@nexus/ui/grid'
+import { LoadedRowsSelectionHeader, NexusGrid } from '../../i18n/grid-parts'
 import { WithMessages } from '../../../record-panels/i18n'
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
 import type { ListKey } from '../../../list-frame/model'
@@ -158,7 +157,7 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
 
   const say = useCallback((words: Toast) => toast(t(words.key, words.params), words.tone), [t, toast])
   /** A number that can be read two ways ("1.200"): what to write. */
-  const sayUnclear = useCallback((typed: Unclear, whole = false) => toast(unclearIn(numberWords, typed, whole), 'warning'), [numberWords, toast])
+  const sayUnclear = useCallback((typed: Unclear, whole = false) => toast(unclearIn(numberWords, typed, locale, whole), 'warning'), [locale, numberWords, toast])
   const mark = useCallback((key: string, on: boolean) => {
     setBusy((current) => {
       const next = new Set(current)

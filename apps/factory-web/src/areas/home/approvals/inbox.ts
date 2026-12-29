@@ -186,6 +186,7 @@ export function heldOf(row: InboxRow, state: { readonly offline: boolean; readon
     const quote = row.quote
     if (quote.status !== 'PENDING') return 'inbox.held.notWaiting'
     if (quote.held === 'OWN_REQUEST') return 'inbox.held.own'
+    if (quote.held === 'OWN_COST') return 'inbox.held.ownCost'
     if (!quote.mayDecide) return quote.held === 'NEEDS_MARGIN' ? 'inbox.held.needsMargin' : 'inbox.held.notYours'
   }
   if (state.offline) return 'inbox.held.offline'

@@ -213,6 +213,10 @@ describe('words of a line that nobody typed', () => {
     expect(unwritten('SEED-JKT-01 Old name - Black, made to measure', line, 'Giacca', 'it')).toBe('SEED-JKT-01 Giacca - Black, su misura')
     expect(unwritten('SEED-JKT-01 Old name - Black, size 50', line, 'Giacca', 'it')).toBe('SEED-JKT-01 Giacca - Black, taglia 50')
     expect(unwritten('Jacket of the factory, Black, size 50', line, 'Jacket', 'en')).toBe('Jacket, Black, size 50')
+    // The colour nobody named: said in the reader's language.
+    const asked = { ...line, colour: 'As asked' }
+    expect(unwritten('SEED-JKT-01 Old name - As asked', asked, 'Giacca', 'it')).toBe('SEED-JKT-01 Giacca - Come richiesto')
+    expect(unwritten('SEED-JKT-01 Old name - As asked', asked, 'Jacket', 'en')).toBe('SEED-JKT-01 Jacket - As asked')
     // A line made for a return: our own beginning too, in the reader's language; a person's words behind it stay.
     expect(unwritten('Replacement for return #4 line 10: SEED-JKT-01 Old name - Black', line, 'Giacca', 'it')).toBe('Sostituzione per il reso #4, riga 10: SEED-JKT-01 Giacca - Black')
     expect(unwritten('Size exchange for return #4 line 10: size 52 instead of 50, SEED-JKT-01 Old name - Black', line, 'Giacca', 'it')).toBe('Cambio di taglia per il reso #4, riga 10: taglia 52 invece di 50, SEED-JKT-01 Giacca - Black')

@@ -544,6 +544,7 @@ export const NOT_THERE: Readonly<Record<string, string>> = Object.freeze({
   'There is no such translation of this phrase.': 'Questa traduzione della frase non c’è.',
   'There is no such work order.': 'Questo ordine di lavoro non c’è.',
   'These labels were not made as a PDF.': 'Queste etichette non sono state fatte in PDF.',
+  'This is not a bundle ticket of this site.': 'Non è un cartellino di questo stabilimento.',
   'This badge is not known here, or the worker is not active.': 'Qui questo badge non è conosciuto, o la persona non è attiva.',
   'This batch has no such file.': 'Questo gruppo non ha questo file.',
   'This bundle does not exist or is in another company.': 'Questo fascio non c’è, o è di un’altra società.',

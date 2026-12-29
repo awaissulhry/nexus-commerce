@@ -252,7 +252,7 @@ function styleInputOf(body: CreateStyleBody & { readonly sizeScaleId: string }):
 /** product.styles.create: a style with its colourways and range (and, when asked, its SKU matrix at once). */
 export async function createStyle(caller: CommandCaller, body: CreateStyleBody, idempotencyKey?: string): Promise<StyleView> {
   const prepared = await prepareStyle(caller, body)
-  const { result } = await command(caller, { name: 'product.styles.create', idempotencyKey, input: body }, (tools) => makeStyleInCommand(tools, body, prepared)).catch((error: unknown) => {
+  const { result } = await command(caller, { name: 'product.styles.create', idempotencyKey, input: body }, (tools) => makeStyleInCommand(tools, body, prepared, { ownCustomer: body.ownCustomer === true })).catch((error: unknown) => {
     if (isUniqueViolation(error)) throw codeConflict(prepared.code)
     throw error
   })

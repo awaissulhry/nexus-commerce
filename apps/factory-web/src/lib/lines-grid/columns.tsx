@@ -1,4 +1,5 @@
 import type { Locale } from '../i18n/locales'
+import { typedShown } from '../i18n/typed-decimal'
 import type { OwnColumn, OwnValue } from '../order-lines/schema'
 import type { CellChange, KeepPrice, LinesGridColumn } from './model'
 import { plainNumber } from './numbers'
@@ -12,7 +13,7 @@ import { PriceCheckChip } from './view/cells'
 type Words = (key: string, params?: Record<string, string | number>) => string
 
 /** One own column of the customer's. `valueOf`: the line's value in it (null: none). */
-export function ownColumnOf<R>(column: OwnColumn, t: Words, valueOf: (line: R | null) => OwnValue['value']): LinesGridColumn<R> {
+export function ownColumnOf<R>(column: OwnColumn, t: Words, locale: Locale, valueOf: (line: R | null) => OwnValue['value']): LinesGridColumn<R> {
   const yesNo = (value: unknown) => (value === true ? t('own.yes') : t('own.no'))
   return {
     colId: `own:${column.id}`,
@@ -24,7 +25,7 @@ export function ownColumnOf<R>(column: OwnColumn, t: Words, valueOf: (line: R | 
     text: (line) => {
       const value = valueOf(line)
       if (value === null) return ''
-      return column.kind === 'YES_NO' ? yesNo(value) : String(value)
+      return column.kind === 'YES_NO' ? yesNo(value) : column.kind === 'NUMBER' ? typedShown(String(value), locale) : String(value)
     },
     ...(column.kind === 'NUMBER' ? { editText: (line: R | null) => plainNumber(String(valueOf(line) ?? '')) } : {}),
     edit:

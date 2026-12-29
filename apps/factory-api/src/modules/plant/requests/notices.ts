@@ -5,7 +5,7 @@ import { PLANT_VIEW } from '@nexus/factory-domain/plant/permissions'
 import type { CommandTx } from '../../../core/command'
 import { siteDay } from '../../../core/zones'
 import type { Draft, FanOutRule, RuleContext } from '../../../platform/notifications/fan-out'
-import { readerWords, type TwoWords } from '../../../platform/notifications/reader-words'
+import { readerWords, type ListWords } from '../../../platform/notifications/reader-words'
 import { problemWords } from '../../../platform/notifications/rules/plant'
 
 /**
@@ -40,7 +40,7 @@ async function accountsOf(tx: CommandTx, target: { readonly teamId: string | nul
 }
 
 /** `problem`: what the machine has, said to each in their own language (the notice's title). */
-async function draftsFor(context: RuleContext, userIds: readonly string[], scope: { readonly companyId: string; readonly siteId: string }, problem: TwoWords, base: Omit<Draft, 'userId'>): Promise<Draft[]> {
+async function draftsFor(context: RuleContext, userIds: readonly string[], scope: { readonly companyId: string; readonly siteId: string }, problem: ListWords, base: Omit<Draft, 'userId'>): Promise<Draft[]> {
   const inWords = await readerWords(context.tx, scope.companyId, userIds)
   const drafts: Draft[] = []
   for (const userId of userIds) {
@@ -59,7 +59,7 @@ export const ROUTING_RULES: readonly FanOutRule[] = Object.freeze([
       const payload = reportedSchema.parse(raw) as unknown as { requestId: string; machineId: string; assetNumber: string; unsafe: boolean; down: boolean }
       const request = await context.tx.maintenanceRequest.findUnique({
         where: { id: payload.requestId },
-        select: { companyId: true, siteId: true, status: true, reportedById: true, description: true, routedTeamId: true, routedEmployeeId: true, symptom: { select: { labelIt: true, labelEn: true } }, routingRule: { select: { push: true } } },
+        select: { companyId: true, siteId: true, status: true, reportedById: true, description: true, routedTeamId: true, routedEmployeeId: true, symptom: { select: { labelIt: true, labelEn: true, labelI18n: true } }, routingRule: { select: { push: true } } },
       })
       // Not routed, push off, or triaged before the fan-out ran: nobody to tell.
       if (!request || !request.routingRule?.push || (request.status !== 'NEW' && request.status !== 'ACKNOWLEDGED')) return []
@@ -80,7 +80,7 @@ export const ROUTING_RULES: readonly FanOutRule[] = Object.freeze([
     events: ['maintenance_request.escalated'],
     async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
       const payload = escalatedSchema.parse(raw) as { requestId: string; machineId: string; assetNumber: string; level: number; escalatedToId: string }
-      const request = await context.tx.maintenanceRequest.findUnique({ where: { id: payload.requestId }, select: { companyId: true, siteId: true, status: true, acknowledgedAt: true, description: true, symptom: { select: { labelIt: true, labelEn: true } } } })
+      const request = await context.tx.maintenanceRequest.findUnique({ where: { id: payload.requestId }, select: { companyId: true, siteId: true, status: true, acknowledgedAt: true, description: true, symptom: { select: { labelIt: true, labelEn: true, labelI18n: true } } } })
       // Acknowledged or triaged before the fan-out ran: nothing to tell.
       if (!request || request.status !== 'NEW' || request.acknowledgedAt !== null) return []
       const users = await accountsOf(context.tx, { teamId: null, employeeId: payload.escalatedToId, siteId: request.siteId }, context.now)

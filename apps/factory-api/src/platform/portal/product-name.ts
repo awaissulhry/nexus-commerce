@@ -1,4 +1,5 @@
 import { ownHeadIn, ownHeadOf, unwrittenWordsOf, wordsMovedTo, type LineWordsOf } from '@nexus/factory-domain/sales/orders/line-words'
+import { colourSaid } from '@nexus/factory-domain/sales/other-products/rules'
 import { resolveText, type StoredText } from '@nexus/factory-domain/product/style-texts/rules'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandTx } from '../../core/command'
@@ -84,8 +85,9 @@ export function unwritten(words: string, line: LineWordsOf, name: string, locale
   const before = ownHeadIn(head, locale)
   // Behind our own beginning stand the words of a person: they stay.
   if (parts === null) return `${before}${words.trim().slice(head.length)}`
+  const colour = colourSaid(line.colour, locale)
   const tail = locale === 'it' ? parts.tail.replace(/ - size ([^,]+) out of the chart/, ' - taglia $1 fuori misura').replace(', made to measure', ', su misura').replace(', size ', ', taglia ') : parts.tail
-  return `${before}${parts.begins === 'CODE' ? `${line.code} ${name}${parts.added} - ${line.colour}` : `${name}, ${line.colour}`}${tail}`
+  return `${before}${parts.begins === 'CODE' ? `${line.code} ${name}${parts.added} - ${colour}` : `${name}, ${colour}`}${tail}`
 }
 
 interface Worded {

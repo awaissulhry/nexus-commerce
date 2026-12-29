@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ExternalLink, Pencil } from 'lucide-react'
-import { Banner, Card, EmptyState, Field, KeyValue } from '@nexus/ui/components'
+import { Banner, Card, Field, KeyValue } from '@nexus/ui/components'
 import { Button, Input, SegmentedControl, Select, Skeleton, Spinner } from '@nexus/ui/primitives'
 // B-W2b-F38: the reminder switches.
 import { Toggle } from '@nexus/ui/primitives'
@@ -599,17 +599,13 @@ function NumberingCard({ model }: { model: SalesSettingsModel }) {
           <p className="fw-q-hint">{t(model.can.numberingView ? 'numbering.groupScope' : 'numbering.noRight')}</p>
         ) : (
           <ReadFirst read={series} failedKey="numbering.failed">
-            {series.value && series.value.length === 0 ? (
-              <EmptyState title={t('numbering.none')} />
-            ) : (
-              <KeyValue
-                columns={2}
-                items={salesSeries(series.value ?? []).map((entry) => ({
-                  label: t(`numbering.kind.${entry.kind}`),
-                  value: entry.series ? t('numbering.next', { code: entry.series.code, next: entry.series.nextNumber ?? '—' }) : t('numbering.missing'),
-                }))}
-              />
-            )}
+            <KeyValue
+              columns={2}
+              items={salesSeries(series.value ?? []).map((entry) => ({
+                label: t(`numbering.kind.${entry.kind}`),
+                value: entry.series ? t('numbering.next', { code: entry.series.code, next: entry.series.nextNumber ?? '—' }) : t(entry.closed ? 'numbering.closed' : 'numbering.first'),
+              }))}
+            />
           </ReadFirst>
         )}
         <p>

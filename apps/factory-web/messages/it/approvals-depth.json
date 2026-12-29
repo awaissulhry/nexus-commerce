@@ -264,7 +264,8 @@
       "reading": "Lettura della richiesta…",
       "answerAlone": "A una richiesta del cliente si risponde nella sua finestra: aprila.",
       "changeAlone": "Una modifica dell'ordine di lavoro si decide nella sua finestra: aprila.",
-      "quoteAlone": "Un'offerta si decide nella sua finestra: aprila."
+      "quoteAlone": "Un'offerta si decide nella sua finestra: aprila.",
+      "ownCost": "Il costo l’hai scritto tu a mano: decide un altro approvatore."
     }
   },
   "refusal": {
@@ -484,6 +485,6 @@
       "approvers": "Approverebbe: {names}.",
       "noApprovers": "Nessuno ha ancora quel ruolo lì: nessuno potrebbe approvarla."
     },
-    "retiredBody": "Rimasta da prima: le modifiche dell'ufficio a un ordine si applicano subito, quindi questa regola non chiede mai. Una richiesta fatta prima si decide ancora in Home › Approvazioni o sull'ordine. Spegnila per riordinare l'elenco."
+    "retiredBody": "Rimasta da prima: le modifiche dell'ufficio a un ordine si applicano subito, quindi questa regola non chiede mai. Una richiesta fatta prima si decide ancora in Oggi › Approvazioni o sull'ordine. Spegnila per riordinare l'elenco."
   }
 }

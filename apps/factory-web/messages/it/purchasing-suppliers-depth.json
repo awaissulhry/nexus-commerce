@@ -634,7 +634,7 @@
     "callBackLabel": "Richiamata",
     "calledBy": "{name} ha chiamato {who} al {number}, {date}",
     "notCalled": "Non ancora",
-    "waitingYes": "Una seconda approvazione attende in Home › Approvazioni (entro il {date}).",
+    "waitingYes": "Una seconda approvazione attende in Oggi › Approvazioni (entro il {date}).",
     "nextCall": "Poi: qualcuno diverso da chi l’ha proposto chiama il fornitore su un numero che avevamo prima del cambio.",
     "nextCheck": "Poi: una seconda persona lo controlla; solo allora i pagamenti lo usano.",
     "pill": {
@@ -654,7 +654,7 @@
       "noNumber": "Nessun numero registrato prima del cambio: aggiungilo nei contatti del fornitore.",
       "notYou": "Non tocca a te su questo cambio.",
       "callBackFirst": "Registra prima la richiamata.",
-      "waitingYes": "Una seconda approvazione attende in Home › Approvazioni."
+      "waitingYes": "Una seconda approvazione attende in Oggi › Approvazioni."
     },
     "propose": {
       "title": "Nuovo IBAN",
@@ -737,7 +737,7 @@
       "proposed": "Proposto: attende la richiamata.",
       "calledBack": "Richiamata registrata: attende il secondo controllo.",
       "verified": "Controllato: i pagamenti usano ora il nuovo conto.",
-      "waitsYes": "Controllato: attende l’approvazione in Home › Approvazioni.",
+      "waitsYes": "Controllato: attende l’approvazione in Oggi › Approvazioni.",
       "refused": "Rifiutato: i pagamenti usano il conto in uso.",
       "retired": "Dismesso: i pagamenti in quella valuta sono trattenuti."
     },

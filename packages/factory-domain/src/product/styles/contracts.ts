@@ -84,6 +84,11 @@ export const createStyleBody = input({
    * nor does a category beside it. Left out: the body's category, else its type's, else "not said yet".
    */
   protectionSaid: z.literal(false).optional(),
+  /**
+   * Made for the customer whose order or quote asks for it (`brandPartyId`): any customer then, also a plain one (a shop, a club, a rider), as at a
+   * Confirm. Left out: a brand that a person picked.
+   */
+  ownCustomer: z.literal(true).optional(),
   /** Riding clothing made as "not protective": the reason of who keeps the declarations of conformity (./protection). */
   override: overrideField().optional(),
 })

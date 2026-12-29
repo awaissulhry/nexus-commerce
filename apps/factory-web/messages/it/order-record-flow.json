@@ -292,6 +292,7 @@
       "toast": "{number} è confermato. Il cliente lo saprà tra 10 secondi.",
       "undone": "{number} aspetta di nuovo il nostro sì. Il cliente non ha saputo niente.",
       "toastQuiet": "{number} è confermato. Nessuno del cliente legge il portale: avvisali tu.",
+      "sendIt": "Invia la conferma…",
       "told": "Il cliente lo sa già. Apri l’ordine: menu, Annulla un passo…"
     },
     "waits": {
@@ -324,7 +325,8 @@
       "readFirst_other": "Non è ancora partito niente. Leggi questi indirizzi, poi premi di nuovo: il pulsante dice sì anche a loro."
     },
     "elsewhere_one": "La riga {seqs} va a un altro indirizzo",
-    "elsewhere_other": "Le righe {seqs} vanno a un altro indirizzo"
+    "elsewhere_other": "Le righe {seqs} vanno a un altro indirizzo",
+    "quoteStays": "Il cliente non riceve ancora niente: la mandi tu dalla pagina dell’offerta."
   },
   "cr": {
     "why": {
@@ -645,7 +647,9 @@
       "act": "Conferma l’ordine",
       "pieces_one": "{count} capo",
       "pieces_other": "{count} capi",
-      "promiseTitle": "Prometti questo giorno. Il cliente lo vede."
+      "promiseTitle": "Prometti questo giorno. Il cliente lo vede.",
+      "quoteTitle": "Fai un’offerta",
+      "quoteAct": "Fai l’offerta"
     },
     "draft": {
       "where": "Dove si trova ora",
@@ -807,7 +811,13 @@
       "pastTitle": "{day} è nel passato.",
       "pastBody": "L’ordine dirà subito “In ritardo”, e il cliente vede questa data. Scrivi perché, poi salvala comunque.",
       "farTitle": "{day} è a più di due anni da oggi.",
-      "farBody": "Il cliente vede questa data. Controllala, o salvala comunque."
+      "farBody": "Il cliente vede questa data. Controllala, o salvala comunque.",
+      "which": "Quali partono in questo giorno? Con più consegne, lascia solo le loro righe.",
+      "ownDay": "ora {day}",
+      "after_one": "{count} consegna:",
+      "after_other": "{count} consegne:",
+      "onDay": "{pieces} il {day}",
+      "noDay": "{pieces} senza data"
     },
     "money": {
       "takingOut": "Il pagamento viene tolto…",
@@ -1089,7 +1099,8 @@
       "what": {
         "material": "materiale"
       }
-    }
+    },
+    "makeQuote": "Fai un’offerta…"
   },
   "tb": {
     "menu": "Annulla un passo…",

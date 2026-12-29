@@ -232,6 +232,8 @@ export async function duplicateInCommand(tools: CommandTools, context: ReturnTyp
     readonly kind?: { readonly id: string; readonly name: string; readonly productType: ProductType } | undefined
     /** false: the source's colours stay behind, and with them the materials of one colour only. */
     readonly colours?: boolean
+    /** For the customer whose order or quote asks for it: any customer then, also a plain one. */
+    readonly ownCustomer?: boolean
   } = {}) {
   const actor = actorOf(context)
   const parts = [...new Set(body.parts)] as CopyablePart[]
@@ -269,7 +271,7 @@ export async function duplicateInCommand(tools: CommandTools, context: ReturnTyp
   const sameCustomer = style.brandPartyId !== null && style.brandPartyId === source.brandPartyId
   // The source is one customer's own, and the copy is not for that customer.
   const fromOther = source.brandPartyId !== null && !sameCustomer
-  const problems: Issue[] = [...(reach.length > 0 ? reach : await brandProblems(tx, style.brandPartyId, companyId, { ownCustomer: sameCustomer })), ...(await templateProblems(tx, style.measurementTemplateId, style, companyId))]
+  const problems: Issue[] = [...(reach.length > 0 ? reach : await brandProblems(tx, style.brandPartyId, companyId, { ownCustomer: sameCustomer || options.ownCustomer === true })), ...(await templateProblems(tx, style.measurementTemplateId, style, companyId))]
   if (problems.length > 0) throw invalid(problems)
 
   // B-W2b-221 (PRD-008): the copy keeps its source's product type while that type is active (an archived one is not newly given).

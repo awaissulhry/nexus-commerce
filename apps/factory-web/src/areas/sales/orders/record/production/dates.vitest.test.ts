@@ -71,7 +71,7 @@ describe('F-PT-201: the promise dialog says what really happens (B14) and offers
   it('the dialog', () => {
     const dialogs = readFileSync(new URL('../view/Dialogs.tsx', import.meta.url), 'utf8')
     expect(dialogs).toContain("<p className=\"fw-so-hint\">{t('productionTab.promise.hint')}</p>")
-    expect(dialogs).toContain("const promiseLines = order.lines.filter((line) => line.kind !== 'FEE')")
+    expect(dialogs).toContain("const promiseLines = promisedLines(order)") // no fee and no line taken out: ../promise-days
     expect(dialogs).not.toContain("t('promise.tellCustomer')")
     const en = createTranslator('en', messagesFor('en', ['orders']).orders!)
     expect(en('productionTab.promise.hint')).toBe('The customer gets a notice in the portal (and an e-mail if they chose it). The floor is not told.')

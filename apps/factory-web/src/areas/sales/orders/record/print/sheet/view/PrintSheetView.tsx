@@ -116,18 +116,18 @@ function DesignPage({ page, customerCode }: { page: PrintSheetViewModel['pages']
           ) : null}
         </div>
       ) : null}
-      {/* owb-ss-lm2d (prototype ui.js mockPage .mk-top): the customer's CODE and the piece at the head of the page. */}
-      <span className="fw-psheet-head">
-        <b>{customerCode}</b>
-        <span>
-          {page.label}
-          {page.measurements ? ` · ${t('sheet.measurementPage')}` : ''}
+      {/* The customer's code and the piece at the head of a design page. A page of measures is the customer's own and begins at the top with its title: there they stand at the foot. */}
+      {page.measurements ? null : (
+        <span className="fw-psheet-head">
+          <b>{customerCode}</b>
+          <span>{page.label}</span>
         </span>
-      </span>
+      )}
       {!page.src && !page.failed ? <span className="fw-psheet-wait">{t('sheet.drawing')}</span> : null}
       {page.failed ? <span className="fw-psheet-wait">{t('sheet.pageFailed')}</span> : null}
       <span className="fw-psheet-foot">
         <span>
+          {page.measurements ? `${customerCode} · ${page.label} · ` : ''}
           {page.styleCode} · {page.workOrderNumber}
           {page.measurements ? ` · ${t('sheet.measurementPage')}` : ''}
         </span>

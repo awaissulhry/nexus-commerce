@@ -36,7 +36,7 @@ import { writeOwnValueInCommand } from '../own-columns/commands'
 import { COLUMN_SELECT } from '../own-columns/store'
 import { addressUnreadError, approveReadAddresses, waitingAddresses } from '../portal-ordering/address-check'
 import { choiceLeatherOf } from '../portal-ordering/choice-leather'
-import { assertBrandWall, didYouMean, makeOtherProductsInCommand, mayMakeProducts, ownProductsOf, type MadeFor, type NewProductInput } from '../other-products/make'
+import { assertBrandWall, didYouMean, makeOtherProductsInCommand, mayMakeProducts, NO_PRODUCTS, offeredProductsOf, type MadeFor, type NewProductInput } from '../other-products/make'
 import { completeDesignsInCommand, withDesignChecks } from '../other-products/own-design'
 import { sizeFactsOf } from '../other-products/sizes'
 import { askFilesOf } from './files'
@@ -88,7 +88,7 @@ async function listOf(caller: CommandCaller, order: OrderRow, now: Date) {
     const sizes = await sizeFactsOf(client, asks.flatMap((ask) => (ask.styleId !== null ? [ask.styleId] : [])))
     const all = new Map(asks.map((ask) => [ask.id, ask]))
     const inWords = (ask: AskRow): boolean => ask.status === 'ASKED' && ask.styleId === null
-    const own = asks.some(inWords) ? await ownProductsOf(client, order) : []
+    const products = asks.some(inWords) ? await offeredProductsOf(client, order) : NO_PRODUCTS
     const sees = await officeSees(client, officeContextOf(caller), order, { salesOrderId: order.id }) // N22 (session 6)
     const addresses = sees.address ? await waitingAddresses(client, order.partyId, asks.filter((ask) => ask.status === 'ASKED').map((ask) => ask.shipToAddressId)) : []
     return {
@@ -111,7 +111,7 @@ async function listOf(caller: CommandCaller, order: OrderRow, now: Date) {
           /** The delivery address the customer added for it: a yes to the line is the yes to it. */
           newAddress: ask.status === 'ASKED' ? (addresses.find((address) => address.id === ask.shipToAddressId) ?? null) : null,
           productKind: inWords(ask) ? kindOfGarment(ask.garmentType) : null,
-          close: inWords(ask) ? didYouMean(ask.description ?? ask.garmentType, own) : [],
+          close: inWords(ask) ? didYouMean(ask.description ?? ask.garmentType, products) : [],
         }
       }),
     }

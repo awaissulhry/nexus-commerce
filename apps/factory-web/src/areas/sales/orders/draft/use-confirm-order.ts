@@ -34,6 +34,8 @@ export interface ConfirmState {
   touched?: boolean
   busy: boolean
   failed: string | null
+  /** What the window was opened for: the order, or first an offer of it (absent: the order). */
+  as?: 'ORDER' | 'QUOTE'
   /** Session 2 PR 4: why, each at its line; absent: nothing more is known. */
   why?: readonly LineWhy[]
   /** What the server would ask of this very body, read before the press; null: being read (or a line still lacks something). */
@@ -54,6 +56,8 @@ export type ConfirmOrderLines = Pick<ReturnType<typeof useConfirmLines>, 'entrie
 
 export interface ConfirmActions {
   onOpen?: () => void
+  /** "Send me an offer first": the same window for a quote; what only an order asks (an address, their order number) is not asked. */
+  onOpenQuote?: () => void
   lines?: ConfirmLinesActions
   onPromise?: (value: string) => void
   /** owr-s2-ov2a (A14): "No date yet" ticked or not. */
@@ -64,6 +68,8 @@ export interface ConfirmActions {
   /** The words for the stops that need some; the customer's own order number. */
   onWords?: (words: string) => void
   onNumber?: (number: string) => void
+  /** The factory's first size lists were made from here: every size is looked at anew. */
+  onSizesMade?: () => void
   onSend?: () => void
   /** A made-to-measure order as a quote first. */
   onSendAsQuote?: () => void
@@ -105,6 +111,7 @@ export function useConfirmOrder(input: {
   const { api, record, companyId, customerId, mayMake, locale, today, send, onDone } = input
   const [state, setState] = useState<ConfirmState | null>(null)
   const open = state !== null
+  const openedFor = state?.as ?? 'ORDER'
   const requestId = record?.request.id ?? null
   const version = record?.request.version ?? null
 
@@ -125,12 +132,16 @@ export function useConfirmOrder(input: {
   latest.current = { record, state, send, onDone, onReread: input.onReread, asks, entries, facts, ready, openLines: lines.open }
 
   const { start } = lines
-  const onOpen = useCallback(() => {
+  const openAs = useCallback((as: 'ORDER' | 'QUOTE') => {
     const current = latest.current.record
     if (!current) return
     start()
-    setState({ promise: promiseStartOf(current.request.requestedDate, today), noDate: false, busy: false, failed: null, look: null, reading: true, sizes: [], answers: NO_ANSWERS, addresses: [] })
+    // An offer may go without a day: it is said only when one is typed or wanted.
+    const promise = promiseStartOf(current.request.requestedDate, today)
+    setState({ as, promise, noDate: as === 'QUOTE' && promise === '', busy: false, failed: null, look: null, reading: true, sizes: [], answers: NO_ANSWERS, addresses: [] })
   }, [start, today])
+  const onOpen = useCallback(() => openAs('ORDER'), [openAs])
+  const onOpenQuote = useCallback(() => openAs('QUOTE'), [openAs])
 
   // ---- what stands in the way, all of it, from the first moment: also while a line still asks its product. Back from the page where one of them
   // was solved (it opens beside this window, nothing typed here is lost), it is asked again.
@@ -139,9 +150,9 @@ export function useConfirmOrder(input: {
   useEffect(() => {
     if (!open || requestId === null || version === null) return setAhead([])
     const abort = new AbortController()
-    lookAtConfirm(api, requestId, { version, as: 'ORDER' }, abort.signal).then((look) => setAhead(aheadShown(look.ahead)), () => undefined)
+    lookAtConfirm(api, requestId, { version, as: openedFor }, abort.signal).then((look) => setAhead(aheadShown(look.ahead)), () => undefined)
     return () => abort.abort()
-  }, [api, open, requestId, version, back])
+  }, [api, open, requestId, version, back, openedFor])
   const waits = ahead.length > 0
   useEffect(() => {
     if (!open || !waits) return
@@ -170,7 +181,7 @@ export function useConfirmOrder(input: {
     const asked = latest.current.state?.sizes ?? []
     const sent = answersBody(null, fresh ? [] : asked, latest.current.state?.answers ?? NO_ANSWERS).sizePicks ?? []
     const timer = setTimeout(() => {
-      lookAtConfirm(api, requestId, { version, ...built.body, ...(sent.length > 0 ? { sizePicks: sent } : {}) }, abort.signal).then(
+      lookAtConfirm(api, requestId, { version, ...built.body, as: openedFor, ...(sent.length > 0 ? { sizePicks: sent } : {}) }, abort.signal).then(
         (look) => setState((now) => (now ? seen(now, look, sent, latest.current.record?.request.requestedDate, today) : now)),
         (error: unknown) => {
           if (abort.signal.aborted) return
@@ -184,7 +195,7 @@ export function useConfirmOrder(input: {
       abort.abort()
     }
     // `built` is said by `bodyKey`: the same body is looked at once.
-  }, [api, requestId, version, bodyKey, picksKey, today, back])
+  }, [api, requestId, version, bodyKey, picksKey, today, back, openedFor])
 
   // owr-s2-ov2a: one send for the window's act and "As a quote".
   const run = useCallback((confirm: SentConfirm) => {
@@ -236,6 +247,7 @@ export function useConfirmOrder(input: {
     ahead,
     actions: {
       onOpen,
+      onOpenQuote,
       lines: lines.actions,
       onPromise: (value) => setState((now) => (now ? { ...now, promise: value, touched: true } : now)),
       onNoDate: (on) => setState((now) => (now ? { ...now, noDate: on } : now)),
@@ -243,6 +255,10 @@ export function useConfirmOrder(input: {
       onTick: (code, on) => answer((answers) => ({ ticks: { ...answers.ticks, [code]: on } })),
       onWords: (words) => answer(() => ({ words })),
       onNumber: (number) => answer(() => ({ number })),
+      onSizesMade: () => {
+        lastBody.current = null
+        setBack((now) => now + 1)
+      },
       onSend: () => onSend('ORDER'),
       onSendAsQuote: () => onSend('QUOTE'),
       onClose: () => setState((now) => (now?.busy ? now : null)),

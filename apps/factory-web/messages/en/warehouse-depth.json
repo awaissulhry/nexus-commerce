@@ -185,7 +185,7 @@
       "open": "Open request",
       "more_one": "{count} more in Approvals",
       "more_other": "{count} more in Approvals",
-      "note": "Adjustments worth more than the warehouse rules' value wait here; the approver decides in Home › Approvals."
+      "note": "Adjustments worth more than the warehouse rules' value wait here; the approver decides in Today › Approvals."
     },
     "loc": {
       "busy": "Working…",

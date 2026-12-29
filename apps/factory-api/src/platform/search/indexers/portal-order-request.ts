@@ -37,9 +37,10 @@ export default defineIndexer({
       number: row.number,
       // B-CP-077 (customer page plan 12 §7): the record's word is "Portal order" (it may hold described and made-to-measure lines).
       title: partyName(row.party) ?? row.number ?? 'Portal order',
-      subtitle: 'Portal order',
+      // Its kind is said by the list that shows it, in the reader's language; here what the customer calls it.
+      subtitle: row.customerRef,
       status: row.status,
-      words: [row.customerRef, row.party.code, row.party.legalName],
+      words: [row.party.code, row.party.legalName],
     }))
   },
 })

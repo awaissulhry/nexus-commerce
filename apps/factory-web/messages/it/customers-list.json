@@ -84,7 +84,7 @@
     "supervisor": "Il supervisore di produzione di ogni cliente",
     "noSupervisor_one": "{count} cliente non ha un supervisore di produzione: scegli una persona, o la sua attività resta esclusa.",
     "noSupervisor_other": "{count} clienti non hanno un supervisore di produzione: scegli una persona, o le loro attività restano escluse.",
-    "where": "Ogni attività è sul suo cliente: nella sua conversazione, in Home › Le mie attività di chi la riceve e nelle attività aperte del cliente.",
+    "where": "Ogni attività è sul suo cliente: nella sua conversazione, in Oggi › Le mie attività di chi la riceve e nelle attività aperte del cliente.",
     "held": {
       "none": "Spunta prima i clienti.",
       "tooMany": "Al massimo {max} clienti alla volta."

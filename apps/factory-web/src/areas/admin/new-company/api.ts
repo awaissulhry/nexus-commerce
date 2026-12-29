@@ -36,6 +36,8 @@ const startSchema = z.object({
   company: z.object({ id: z.string(), code: z.string(), name: z.string(), country: z.string(), status, version: count }),
   sites: z.array(z.object({ id: z.string(), name: z.string(), kind: z.enum(SITE_KINDS), status })),
   takesOrders: z.boolean(),
+  /** The numbers of its invoices and delivery notes; every other paper makes its own with the first one. */
+  lawNumbers: z.enum(['THERE', 'MISSING', 'CLOSED']).optional(),
   numbers: z.object({ missing: count, may: z.boolean() }).nullable(),
   papers: z.object({ missing: z.array(z.string()), may: z.boolean() }),
   invoices: z.object({ missing: z.array(z.string()) }),

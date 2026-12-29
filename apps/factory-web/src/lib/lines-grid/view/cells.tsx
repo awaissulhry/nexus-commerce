@@ -5,7 +5,11 @@ import { createPortal } from 'react-dom'
 import { Check, ChevronDown, Hourglass } from 'lucide-react'
 import { Button, Tag, Tooltip } from '@nexus/ui/primitives'
 import type { ICellRendererParams } from '@nexus/ui/grid'
+import type { Locale } from '../../i18n/locales'
+import { useLocale } from '../../i18n/provider'
+import { typedShown } from '../../i18n/typed-decimal'
 import { type CellChange, type CellInput, type CellMark, type GridRow, type LinesGridColumn, type Unsaved } from '../model'
+import { plainNumber } from '../numbers'
 import { stateFaceOf, type LineState, type PriceCheck } from '../prices'
 
 /** What every cell of the grid reads from the grid's context. */
@@ -54,6 +58,21 @@ export const typedText = (input: CellInput): string => (input.kind === 'words' |
 /** A typed cell's number (null: cleared, no number, or no number cell). */
 export const typedNumberOf = (input: CellInput | undefined): number | null => (input?.kind === 'number' && input.value !== null && !Number.isNaN(input.value) ? input.value : null)
 
+/** A typed cell as its person reads and types it: a number with the mark of their language; other words, and a number nobody can read, as they were typed. */
+export const typedSeen = (input: CellInput, locale: Locale): string => {
+  const number = typedNumberOf(input)
+  return number === null ? typedText(input) : typedShown(plainNumber(number), locale)
+}
+
+/**
+ * What a line says as the editor opens with it. For showing only: what is compared stays the plain words of `editText`. A number column that shows thousands or a
+ * currency needs an `editText` with the plain number: here only the point of a plain one may be turned.
+ */
+export const savedSeen = <R,>(column: LinesGridColumn<R>, line: R | null, locale: Locale): string => {
+  const text = (column.editText ?? column.text)(line)
+  return column.edit?.kind === 'number' ? typedShown(text, locale) : text
+}
+
 type Params<R> = ICellRendererParams<GridRow<R>, unknown, GridCellContext> & { readonly gridColumn: LinesGridColumn<R> }
 
 /**
@@ -85,6 +104,7 @@ export function GridCell<R>(params: Params<R>): ReactElement | null {
 export const nothingOf = <R,>(column: LinesGridColumn<R>, line: R | null): string => (line === null ? '' : typeof column.nothing === 'function' ? column.nothing(line) : (column.nothing ?? ''))
 
 function CellBody<R>({ row, column, context, editable }: { readonly row: GridRow<R>; readonly column: LinesGridColumn<R>; readonly context: GridCellContext; readonly editable: boolean }): ReactElement {
+  const locale = useLocale()
   const typed = context.unsaved.get(row.key)?.cells[column.colId]
   const change = typed || row.line === null ? null : (column.change?.(row.line) ?? null)
   // The first choice still to be made says so, in an empty row and in a line without a product.
@@ -95,7 +115,7 @@ function CellBody<R>({ row, column, context, editable }: { readonly row: GridRow
   const drawn = column.renderer && row.line !== null && !typed && !change ? column.renderer({ row, column }) : undefined
   if (drawn !== undefined) return <>{drawn}</>
   const number = typedNumberOf(typed)
-  const text = typed ? (number !== null && column.typedNumber ? column.typedNumber(number) : typedText(typed)) : column.text(row.line)
+  const text = typed ? (number !== null && column.typedNumber ? column.typedNumber(number) : typedSeen(typed, locale)) : column.text(row.line)
   const sub = typed || row.line === null ? null : (column.sub?.(row.line) ?? null)
   const list = editable && column.edit?.kind === 'list'
   const own = typed ? typed.kind === 'words' && column.edit?.kind === 'list' : (column.ownWords?.(row.line) ?? false)

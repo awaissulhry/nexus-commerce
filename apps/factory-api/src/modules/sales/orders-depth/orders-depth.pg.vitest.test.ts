@@ -308,7 +308,8 @@ describe('the order confirmation (SAL-208)', () => {
       const { fileId } = await ok('owner', 'POST', `/sales/orders/${made.id}/confirmation`, {}, 201)
       const file = await one<{ storeAccountId: string; storageKey: string; sizeBytes: number }>('SELECT "storeAccountId", "storageKey", "sizeBytes" FROM "StoredFile" WHERE id = $1', [fileId])
       const paper = pdfFlatText((await processFiles().storage.read(system(), file.storeAccountId, file.storageKey, Number(file.sizeBytes)))!)
-      expect(paper).toContain(after)
+      // The words of our own are in the paper's language; what a person typed stays as it is.
+      expect(paper).toContain(after.replace(' - size 60 out of the chart', ' - taglia 60 fuori misura').replace(', made to measure', ', su misura'))
       if (!looks) expect(paper).not.toContain(` - ${words.black}`)
     }
   })

@@ -265,13 +265,13 @@
     },
     "notValid": {
       "title": "This link is not for this account",
-      "body": "It opens only for the person it was mailed to, signed in. Everything that waits for you is in Home › Approvals.",
-      "home": "Open Home › Approvals",
+      "body": "It opens only for the person it was mailed to, signed in. Everything that waits for you is in Today › Approvals.",
+      "home": "Open Today › Approvals",
       "switch": "Sign out and use another account"
     },
     "missing": {
       "title": "There is no approval in this address",
-      "body": "Open the link from the e-mail again, whole, or sign in and open Home › Approvals.",
+      "body": "Open the link from the e-mail again, whole, or sign in and open Today › Approvals.",
       "go": "Office sign-in"
     },
     "change": {

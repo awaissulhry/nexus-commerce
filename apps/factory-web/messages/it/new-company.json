@@ -1,7 +1,7 @@
 {
   "title": "Nuova società",
   "sub": "Può prendere ordini appena premi.",
-  "subNoNumbers": "I suoi numeri li fa il Titolare. Poi può prendere ordini.",
+  "subNoNumbers": "Può prendere ordini subito. I numeri delle sue fatture e dei suoi DDT li fa il Titolare o l’amministrazione.",
   "field": {
     "name": "Nome della società",
     "country": "Paese",
@@ -41,7 +41,7 @@
     "places": "{count} posti abituali",
     "looks": "l’aspetto dei documenti di {name}",
     "change": "Cambia…",
-    "numbersNotYours": "I numeri li fa il Titolare o l’amministrazione. Fino ad allora la società non prende ordini.",
+    "numbersNotYours": "I numeri delle sue fatture e dei suoi DDT li fa il Titolare o l’amministrazione. Gli ordini possono partire prima.",
     "done": "Fatto"
   },
   "own": {
@@ -101,8 +101,9 @@
   "row": {
     "numbers": {
       "title": "Numeri dei suoi documenti",
-      "missing": "Alcuni documenti non hanno ancora un numero",
-      "notYours": "Li fa il Titolare o l’amministrazione. Fino ad allora non prende ordini"
+      "missing": "Le sue fatture e i suoi DDT non hanno ancora un numero",
+      "closed": "I numeri delle sue fatture o dei suoi DDT sono chiusi",
+      "notYours": "Quelli delle sue fatture e dei suoi DDT li fa il Titolare o l’amministrazione"
     },
     "places": {
       "title": "Posti abituali",

@@ -4,14 +4,14 @@ import { describe, expect, it } from 'vitest'
 import { focusBack, isAnew, pressedNow } from './page-focus'
 
 const FIELD = /^(INPUT|SELECT|TEXTAREA)$/
-interface Look { name?: string; tag?: string; there?: boolean; off?: boolean; row?: string; col?: string; item?: string; heading?: string }
-const part = ({ name = '', tag = 'BUTTON', there = true, off = false, row, col, item, heading }: Look, parent: HTMLElement | null = null) =>
+interface Look { name?: string; tag?: string; there?: boolean; off?: boolean; row?: string; col?: string; item?: string; card?: string }
+const part = ({ name = '', tag = 'BUTTON', there = true, off = false, row, col, item, card }: Look, parent: HTMLElement | null = null) =>
   ({
     tagName: tag, isConnected: there, tabIndex: 0, textContent: name, parentElement: parent,
     getAttribute: () => null,
     matches: (asked: string) => (asked === ':disabled' ? off : FIELD.test(tag)),
     closest: (css: string) => {
-      const line = { textContent: item, getAttribute: () => row, querySelector: () => (heading ? { textContent: heading } : null) }
+      const line = { textContent: item, getAttribute: () => row, parentElement: card ? { closest: () => ({ textContent: card, parentElement: null }) } : null }
       if (css === '.ag-row') return row ? line : null
       if (css === '.ag-cell') return row ? { getAttribute: () => col } : null
       return css.startsWith('li,') && item ? line : null
@@ -68,7 +68,11 @@ describe('the focus stays on the page', () => {
   it('one card "Record A · Approve" goes and card B comes with its own "Approve": it does not get the focus', () => {
     for (const [a, b] of [
       [{ item: 'Record A 3 pieces Approve' }, { item: 'Record B 3 pieces Approve' }],
-      [{ item: 'Waits Record A', heading: 'Record A' }, { item: 'Waits Record B', heading: 'Record B' }],
+      // One heading for both, and what differs comes late.
+      [{ item: 'On hold Basket A Approve' }, { item: 'On hold Basket B Approve' }],
+      [{ item: `${'The same long beginning of a card. '.repeat(4)}A` }, { item: `${'The same long beginning of a card. '.repeat(4)}B` }],
+      // The same line in two cards.
+      [{ item: 'Basket 1 Approve', card: 'Order A Basket 1 Approve' }, { item: 'Basket 1 Approve', card: 'Order B Basket 1 Approve' }],
       // A list that only counts its rows.
       [{ row: '0', item: 'Record A Approve' }, { row: '0', item: 'Record B Approve' }],
     ] as const) {
@@ -83,14 +87,20 @@ describe('the focus stays on the page', () => {
       draw([next, same])
       expect(focusBack(pressed, page, false)).toBe(same)
     }
-    // Cards that are only boxes: how what is around the button begins.
-    const box = (words: string) => ({ textContent: words, parentElement: null, isConnected: true, querySelectorAll: () => [] }) as unknown as HTMLElement
-    const first = part({ name: 'Approve' }, box('Record A Cancel Approve'))
-    const { page, draw } = pageOf([first])
-    const pressed = pressedNow(first, page)
-    Object.assign(first, { isConnected: false })
-    draw([part({ name: 'Approve' }, box('Record B Cancel Approve'))])
-    expect(focusBack(pressed, page, false)).toBeNull()
+    // Cards that are only boxes, the button some boxes deeper than the words: all that the first two boxes with more words say.
+    const box = (words: string, around: HTMLElement | null = null) => ({ textContent: words, parentElement: around, isConnected: true, querySelectorAll: () => [] }) as unknown as HTMLElement
+    const deep = (card: string, foot = 'Approve') => part({ name: 'Approve' }, box('Approve', box('Approve', box(foot, box('Approve' === foot ? card : `${card} ${foot}`)))))
+    for (const foot of ['Approve', 'Cancel Approve']) {
+      const first = deep(`${'The same long beginning. '.repeat(5)}Record A`, foot)
+      const { page, draw } = pageOf([first])
+      const pressed = pressedNow(first, page)
+      Object.assign(first, { isConnected: false })
+      draw([deep(`${'The same long beginning. '.repeat(5)}Record B`, foot)])
+      expect(focusBack(pressed, page, false)).toBeNull()
+      const same = deep(`${'The same long beginning. '.repeat(5)}Record A`, foot)
+      draw([same])
+      expect(focusBack(pressed, page, false)).toBe(same)
+    }
   })
   it('who turned the wheel, pressed another key, or let half a minute pass is not taken back', () => {
     const code = readFileSync(join(import.meta.dirname, 'page-focus.ts'), 'utf8')

@@ -109,10 +109,16 @@ interface Where {
 /** The place a check is about, as the caller may reach it, and its company and site (404 / 403 / 400 in words). */
 async function whereOf(caller: CommandCaller, context: Checker, body: OpenBody): Promise<Where> {
   return caller.withClient(async (db) => {
-    let bundle = body.bundleId ? await readBundle(db, body.bundleId) : null
+    // B-PR-06 (the brand wall): a bundle of a work order the caller does not reach is as one that is not there, before anything is said of it.
+    const reached = async (found: Awaited<ReturnType<typeof readBundle>>) => {
+      const order = found ? await readWorkOrder(db, found.workOrderId) : null
+      const reach = order ? await workOrderReachFor(db, order.id) : null
+      return order && (mayOnWork(context, QUALITY_INPROCESS_VIEW, order, reach) || mayOnWork(context, QUALITY_INPROCESS_RECORD, order, reach)) ? found : null
+    }
+    let bundle = body.bundleId ? await reached(await readBundle(db, body.bundleId)) : null
     if (body.bundleId && !bundle) throw invalid('Not a bundle of this site.', [{ path: 'bundleId', message: 'Not a bundle of this site.' }])
     if (!bundle && body.bundleCode) {
-      bundle = await readBundleByCode(db, body.bundleCode.trim().toUpperCase())
+      bundle = await reached(await readBundleByCode(db, body.bundleCode.trim().toUpperCase()))
       if (!bundle) throw invalid('Not a bundle ticket of this site.', [{ path: 'bundleCode', message: 'Not a bundle ticket of this site.' }])
     }
     const workOrderId = body.workOrderId ?? bundle?.workOrderId
@@ -131,7 +137,6 @@ async function whereOf(caller: CommandCaller, context: Checker, body: OpenBody):
     // B-PR-06 (the brand wall): another customer's work order (or its bundle) is as an unknown one.
     const reach = workOrder ? await workOrderReachFor(db, workOrder.id) : null
     if (workOrder && (mayOn(context, QUALITY_INPROCESS_VIEW, workOrder) || mayOn(context, QUALITY_INPROCESS_RECORD, workOrder)) && !(mayOnWork(context, QUALITY_INPROCESS_VIEW, workOrder, reach) || mayOnWork(context, QUALITY_INPROCESS_RECORD, workOrder, reach))) {
-      if (bundle && !body.workOrderId) throw invalid('Not a bundle of this site.', [{ path: body.bundleId ? 'bundleId' : 'bundleCode', message: 'Not a bundle of this site.' }])
       throw invalid('Work order not found.', [{ path: 'workOrderId', message: 'Work order not found.' }])
     }
     assertOn(context, QUALITY_INPROCESS_VIEW, QUALITY_INPROCESS_RECORD, owner, workOrder ? 'Work order' : 'Line', reach)

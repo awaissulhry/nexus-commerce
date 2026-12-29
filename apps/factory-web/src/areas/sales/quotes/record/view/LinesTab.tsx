@@ -12,7 +12,7 @@ import { formatDate } from '../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { QuoteDetail, QuoteLine, StyleDetail } from '../../api'
-import { certificateIssues, customerSeesOf, customerSeesWords, gridShapeOf, gridValueOf, isEditable, listPriceState, marginTone, mayWriteCost, money, offListPct, onlyCostAsks, percent, ruleWord, styleBlocks, styleTags, unitPrice, unitsOf, type NextStepView, type StyleBlock } from '../../model'
+import { certificateIssues, customerSeesOf, customerSeesWords, gridShapeOf, gridValueOf, isEditable, laidOver, listPriceState, marginTone, mayWriteCost, money, offListPct, onlyCostAsks, percent, ruleWord, styleBlocks, styleTags, unitPrice, unitsOf, type NextStepView, type StyleBlock } from '../../model'
 import type { QuoteRecordActions, QuoteRecordViewModel } from '../record-model'
 import { sizeGridWords } from './grid-copy'
 import { lineOfColour } from '../lines/key'
@@ -155,6 +155,13 @@ function Composer({ model, actions, extra }: { model: QuoteRecordViewModel; acti
           ))}
         </fieldset>
       ) : null}
+      {!chosen && actions?.onNewProduct && (query.trim() !== '' ? composer.results !== null : true) ? (
+        <div>
+          <Button size="sm" variant={composer.results?.length === 0 ? 'primary' : 'quiet'} onClick={() => actions.onNewProduct?.(query.trim())}>
+            <Plus size={14} aria-hidden /> {query.trim() === '' ? t('composer.new') : t('composer.newNamed', { name: query.trim() })}
+          </Button>
+        </div>
+      ) : null}
       {chosen && (
         <div className="fw-quo-chosen">
           <div className="fw-quo-chosen-head">
@@ -203,9 +210,15 @@ function StyleBlockCard({ block, quote, model, actions, editable, depthItems = [
   const style: StyleDetail | null = model.styles[block.styleId] ?? null
   const pending = model.pendingColourways[block.styleId] ?? []
   const shape = gridShapeOf(block.lines, style, pending)
-  const value = model.drafts[block.styleId] ?? gridValueOf(block.lines)
+  const value = laidOver(gridValueOf(block.lines), model.drafts[block.styleId])
   const copy = useMemo(() => sizeGridWords(t), [t])
   const [confirmRemove, setConfirmRemove] = useState(false)
+  // Added a moment ago: the pieces are typed next.
+  const grid = useRef<HTMLDivElement>(null)
+  const now = model.justAdded?.styleId === block.styleId ? model.justAdded : null
+  useEffect(() => {
+    if (now) grid.current?.querySelector('input')?.focus()
+  }, [now])
   const refused = certificateIssues(block.lines)
   const issues: SizeGridIssue[] = refused.map((item) => ({ colour: item.colour, size: item.size, tone: 'warning', message: t('lines.certificate', { size: item.size }) }))
   const currency = quote.current.currency
@@ -299,9 +312,9 @@ function StyleBlockCard({ block, quote, model, actions, editable, depthItems = [
           />
         )}
       </div>
-      <div className="fw-quo-gridbox">
+      <div className="fw-quo-gridbox" ref={grid}>
       {editable ? (
-        <SizeGridEditor colours={shape.colours} sizes={shape.sizes} value={value} onChange={(next) => actions?.onCells?.(block.styleId, next)} issues={issues} caption={t('grid.captionOf', { style: block.code })} locale={INTL_LOCALE[locale]} copy={copy} />
+        <SizeGridEditor colours={shape.colours} sizes={shape.sizes} value={value} onChange={(next) => actions?.onCells?.(block.styleId, next, value)} issues={issues} caption={t('grid.captionOf', { style: block.code })} locale={INTL_LOCALE[locale]} copy={copy} />
       ) : (
         <SizeGridView colours={shape.colours} sizes={shape.sizes} value={value} caption={t('grid.captionOf', { style: block.code })} locale={INTL_LOCALE[locale]} copy={copy} />
       )}
@@ -464,17 +477,18 @@ function QuoteTrail({ quote, model }: { quote: QuoteDetail; model: QuoteRecordVi
 }
 // ---- end owr-b-22a
 
-/** What a piece costs: known, written by hand, or not yet — then who sets the costs writes it from here. */
+/** What a piece costs: known, a rough standard, written by hand, or not yet — who sets the costs writes it from here. */
 function CostCell({ line, currency, may, onOpen }: { line: QuoteLine; currency: string; may: boolean; onOpen: () => void }) {
   const t = useT('sales')
   const locale = useLocale()
-  if (line.costComplete && !line.costByHand) return <>{unitPrice(line.unitCost, currency, locale)}</>
+  const rough = line.costRough === true
+  if (line.costComplete && !line.costByHand && !(rough && may)) return <>{unitPrice(line.unitCost, currency, locale)}</>
   return (
     <span className="fw-quo-cell">
       {line.costComplete ? unitPrice(line.unitCost, currency, locale) : may ? null : t('lines.costMissing')}
       {may ? (
         <Button size="sm" variant={line.costComplete ? 'quiet' : 'secondary'} onClick={onOpen}>
-          {t(line.costComplete ? 'lines.costByHandChange' : 'lines.costWrite')}
+          {t(rough ? 'lines.costRoughChange' : line.costComplete ? 'lines.costByHandChange' : 'lines.costWrite')}
         </Button>
       ) : line.costComplete ? (
         <span className="fw-quo-hint">{t('lines.costByHand')}</span>

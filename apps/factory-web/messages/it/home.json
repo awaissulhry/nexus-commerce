@@ -499,7 +499,7 @@
       "PORTAL_ORDER_REQUEST.blocks": "Non è un ordine finché non ne fai l'ordine o un'offerta; il cliente aspetta la risposta.",
       "QUOTE_ORDER_WAITS.PO_NUMBER_REQUIRED": "{customer} ha detto sì a {number}: l’ordine aspetta il loro numero.",
       "QUOTE_ORDER_WAITS.ACCOUNT_ON_HOLD": "{customer} ha detto sì a {number}: l’ordine aspetta, perché il cliente è bloccato.",
-      "QUOTE_ORDER_WAITS.NO_SALES_ORDER_SERIES": "{customer} ha detto sì a {number}: l’ordine aspetta, perché la nostra azienda non ha ancora i numeri per gli ordini.",
+      "QUOTE_ORDER_WAITS.NO_SALES_ORDER_SERIES": "{customer} ha detto sì a {number}: l’ordine aspetta, perché i numeri per gli ordini della nostra azienda sono chiusi.",
       "QUOTE_ORDER_WAITS.NOT_MADE": "{customer} ha detto sì a {number}: l’ordine non è ancora fatto.",
       "QUOTE_ORDER_WAITS.SEVERAL_one": "{customer} ha detto sì a {count} offerta: l’ordine aspetta.",
       "QUOTE_ORDER_WAITS.SEVERAL_other": "{customer} ha detto sì a {count} offerte: gli ordini aspettano.",

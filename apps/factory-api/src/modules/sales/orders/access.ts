@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
+import { ForbiddenError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import { anyOf, can, holds, NO_ROWS, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { ORDERS_VIEW, ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions'
 import type { CommandCaller, CommandTx } from '../../../core/command'
@@ -7,6 +7,7 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 // owb-of1a (R20): the ONE "on the order" rule (its file imports this one back, for mayOn: both use the other only inside calls).
 import { maySeeOrder } from './on-the-order'
 import { NotOnOrderError, seesOnlyWhileOn } from './on-the-order' // owr-s2-1 O16
+import { notFound } from './not-found'
 
 /**
  * Who works on sales orders (plan A1 §2.2, §3.11): the office, over the companies AND parties its grants reach (a role
@@ -36,7 +37,7 @@ export const mayOn = (context: OfficeContext, permission: Permission, scope: Ord
 
 /** The caller sees the order with orders.view (else not found) and holds `permission` over it (else forbidden). */
 export function assertMay(context: OfficeContext, permission: Permission, scope: OrderScope | null, what = 'Sales order'): asserts scope is OrderScope {
-  if (!scope || !mayOn(context, ORDERS_VIEW, scope)) throw new NotFoundError(`${what} not found.`)
+  if (!scope || !mayOn(context, ORDERS_VIEW, scope)) throw notFound(what)
   if (!mayOn(context, permission, scope)) throw new ForbiddenError()
 }
 
@@ -54,7 +55,7 @@ export async function assertSees(
   ids: { readonly salesOrderId?: string | null; readonly requestId?: string | null },
   what = 'Sales order',
 ): Promise<OrderScope> {
-  if (!scope || !(await maySeeOrder(client, context, { scope, ...ids }))) throw new NotFoundError(`${what} not found.`)
+  if (!scope || !(await maySeeOrder(client, context, { scope, ...ids }))) throw notFound(what)
   if (permission !== ORDERS_VIEW && !mayOn(context, permission, scope)) throw new ForbiddenError()
   return scope
 }
@@ -73,10 +74,10 @@ export async function assertSeesPage(
   ids: { readonly salesOrderId?: string | null; readonly requestId?: string | null },
   what = 'Sales order',
 ): Promise<OrderScope> {
-  if (!scope) throw new NotFoundError(`${what} not found.`)
+  if (!scope) throw notFound(what)
   if (await maySeeOrder(client, context, { scope, ...ids })) return scope
   if (seesOnlyWhileOn(context, scope)) throw new NotOnOrderError()
-  throw new NotFoundError(`${what} not found.`)
+  throw notFound(what)
 }
 
 /**

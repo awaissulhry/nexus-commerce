@@ -1,7 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { gridGeometry, NexusGrid, type ColDef, type ColGroupDef, type GridApi, type NexusGridProps } from '@nexus/ui/grid'
+import { gridGeometry, type ColDef, type ColGroupDef, type GridApi, type NexusGridProps } from '@nexus/ui/grid'
+import { NexusGrid } from '../i18n/grid-parts'
 import { cutsAState, evened, fitBeside, inCells, LEAST_ROOM, longestOf, pageIsRight, type Longest } from './fit'
 import { measureColumns } from './measure'
 import { buttonsKeepTheirKeys } from '../grid-keys/own-keys'

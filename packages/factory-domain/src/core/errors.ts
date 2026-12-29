@@ -46,16 +46,23 @@ export interface BothWords {
 const LATELY = 5_000
 const always = new Map<string, string>()
 const lately = new Map<string, string>()
+/** Where a sentence is kept. The server gives each request a place of its own (factory-api core/said-in.ts): what is said to one person is never found for another. */
+let place: () => Map<string, string> | undefined = () => undefined
+export function saidIn(where: () => Map<string, string> | undefined): void {
+  place = where
+}
 /**
  * An English sentence that is known in Italian too, for a function that gives a plain sentence: `return said(en, it)`. It stays the English one; the
  * answer of a refusal finds the Italian by it (`bothOf`), however it came there: as an error's message, or copied into an issue. A sentence that is
- * changed on its way (a customer reads a neutral one) finds nothing, and so tells nothing. It is found by everybody on this server: the Italian never says
- * more than the English, no name, no number, no day (scripts/factory/check-refusals-both.mjs asks it).
+ * changed on its way (a customer reads a neutral one) finds nothing, and so tells nothing. It is found by the request that said it; one that was
+ * said outside of every request (when a file loads, in a job) by everybody. So the Italian never says more than the English, no name, no number, no day
+ * (scripts/factory/check-refusals-both.mjs asks it).
  */
 export function said(en: string, it: string): string {
-  lately.delete(en)
-  lately.set(en, it)
-  if (lately.size > LATELY) lately.delete(lately.keys().next().value!)
+  const kept = place() ?? lately
+  kept.delete(en)
+  kept.set(en, it)
+  if (kept.size > LATELY) kept.delete(kept.keys().next().value!)
   return en
 }
 /** The same for a constant, which is written once when its file loads: it stays known. */
@@ -66,7 +73,7 @@ export function saidAlways(en: string, it: string): string {
 /** A sentence in both languages, if it was said with `said`, `saidAlways` or `inWords`. The ones for a code ("Not found.") are never somebody's own. */
 export function bothOf(en: string): BothWords | undefined {
   if (Object.values(SAID_BY_CODE).some((words) => words.en === en)) return undefined
-  const it = notFoundInItalian(en) ?? lately.get(en) ?? always.get(en)
+  const it = notFoundInItalian(en) ?? place()?.get(en) ?? lately.get(en) ?? always.get(en)
   return it === undefined ? undefined : { en, it }
 }
 

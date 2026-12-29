@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
-import { issuesInBoth, DomainError } from '@nexus/factory-domain/core/errors'
+import { DomainError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 // The factory-db seeds are no package export: a test reads them where they live.
@@ -322,7 +322,7 @@ describe('B-PR-08a part 2: an office person limited to B meets none of A’s pro
   it('cannot be mentioned on A’s threads nor chosen to answer them, and is left out of who to mention; A’s person can', async () => {
     const refused = await call('office.all', 'POST', `/threads/WorkOrder/${w.a.workOrderId}/notes`, { body: 'Made-up question', mentions: [PEOPLE.p2] })
     expect(refused.status, refused.raw).toBe(400)
-    expect(refused.body.error?.issues).toEqual(issuesInBoth([{ path: 'body/mentions/0', message: "This person cannot read this record's thread." }]))
+    expect(refused.body.error?.issues?.map(({ words: _words, ...issue }: { words?: unknown }) => issue)).toEqual([{ path: 'body/mentions/0', message: "This person cannot read this record's thread." }])
     const onBoth = await call('office.all', 'POST', `/threads/QualityHold/${rows.holdBoth}/notes`, { body: 'Made-up question', mentions: [PEOPLE.p1] })
     expect(onBoth.status, onBoth.raw).toBe(400)
     await note('office.all', 'WorkOrder', w.a.workOrderId, 'Made-up question for A', [PEOPLE.p1])

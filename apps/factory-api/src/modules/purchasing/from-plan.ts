@@ -256,10 +256,9 @@ export async function draftFromPlan(caller: CommandCaller, body: DraftFromPlanIn
     const rawOf = new Map(raws.map((raw) => [raw.row.id, raw]))
     for (const line of body.lines) {
       const raw = rawOf.get(line.id)
-      if (!raw) throw new NotFoundError('Requirement not found.')
+      if (!raw || !can(actorOf(context), PURCHASING_VIEW, { companyId: raw.run.companyId, siteId: raw.row.siteId })) throw new NotFoundError('Plan line not found.')
       if (raw.row.action !== 'BUY') throw new ConflictError('A part we make is not bought: it has no purchase line.', 'Una parte che facciamo noi non si compra: non ha una riga d’acquisto.')
       if (!raw.row.suggestedQuantity.gt(0) && raw.row.firmQuantity === null) throw new ConflictError('Nothing is short on this line: there is nothing to buy.', 'In questa riga non manca niente: non c’è niente da comprare.')
-      if (!can(actorOf(context), PURCHASING_VIEW, { companyId: raw.run.companyId, siteId: raw.row.siteId })) throw new NotFoundError('Plan line not found.', 'La riga del piano non si trova.')
       // gh-c WS-PU-10 (lead 43's rule): drafting from the plan acts on the plan, which mixes customers: every party, as planning's firm.
       assertEveryPartyAt(actorOf(context), PURCHASING_MANAGE, { companyId: raw.run.companyId, siteId: raw.row.siteId })
     }

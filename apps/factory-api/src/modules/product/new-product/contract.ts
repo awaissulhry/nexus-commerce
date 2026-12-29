@@ -36,8 +36,8 @@ const product = output({
 })
 
 export const offerContract = defineContract({
-  /** `designId`: the draft the guess is for; `find`: words of a name or a code. */
-  querystring: input({ designId: id().optional(), find: z.string().trim().max(100).optional() }),
+  /** `designId`: the draft the guess is for; `customerId`: only this customer's drafts; `find`: words of a name or a code. */
+  querystring: input({ designId: id().optional(), customerId: id().optional(), find: z.string().trim().max(100).optional() }),
   response: {
     200: output({
       /** Products that are made already, the ones ordered last first. */
@@ -85,6 +85,8 @@ export const likeContract = defineContract({
     name,
     /** For one customer only; null: every customer. */
     brandPartyId: id().nullable(),
+    /** The customer whose order or quote asks for it: any customer then, also a plain one. */
+    ownCustomer: z.literal(true).optional(),
     /** The factory's own kind; absent: the kind of the product it is copied from. */
     kindId: id().optional(),
     parts: z.array(z.enum(NEW_PRODUCT_PARTS)).max(NEW_PRODUCT_PARTS.length),
