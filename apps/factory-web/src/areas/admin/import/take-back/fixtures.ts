@@ -25,8 +25,8 @@ export const TAKEN_JOB: ImportJob = { ...SHOP_JOB, id: uid(3), takenBackAt: at(2
 const KINDS = ['Giacca Touring Demo', 'Guanti Estivi Demo', 'Stivali Racing Demo', 'Pantaloni Prova', 'Calze Lunghe Esempio', 'Tuta Intera Demo']
 const products = (count: number, from = 0) => Array.from({ length: count }, (_, index) => ({ id: uid(100 + from + index), code: `DEMO-${String(from + index + 1).padStart(3, '0')}`, name: KINDS[(from + index) % KINDS.length]! }))
 
-const look = (over: Partial<TakeBackView> = {}): TakeBackView => ({ state: 'READY', may: true, at: null, products: 42, lists: 2, skus: 0, names: products(42), changed: 0, stays: [], staysCount: 0, lost: [], ...over })
-const stays = [...products(STAYS_BECAUSE.length, 50).map((product, index) => ({ kind: 'PRODUCT' as const, ...product, why: STAYS_BECAUSE[index]! })), { kind: 'LIST' as const, id: uid(90), code: 'SOCKS-39-42-43-46', name: 'Socks 39-42 to 43-46', why: 'LIST_USED' as const }, { kind: 'LIST' as const, id: uid(91), code: 'BOOTS-36-46', name: 'Boots 36 to 46', why: 'LIST_CHANGED' as const }]
+const look = (over: Partial<TakeBackView> = {}): TakeBackView => ({ state: 'READY', may: true, at: null, products: 42, lists: 2, skus: 0, names: products(42), changed: [], changedCount: 0, stays: [], staysCount: 0, lost: [], rest: null, ...over })
+const stays = [...products(STAYS_BECAUSE.length, 50).map((product, index) => ({ kind: 'PRODUCT' as const, ...product, why: STAYS_BECAUSE[index]! })), { kind: 'PART' as const, ...products(1, 70)[0]!, count: 6, why: 'IN_USE' as const }, { kind: 'LIST' as const, id: uid(90), code: 'SOCKS-39-42-43-46', name: 'Socks 39-42 to 43-46', why: 'LIST_USED' as const }, { kind: 'LIST' as const, id: uid(91), code: 'BOOTS-36-46', name: 'Boots 36 to 46', why: 'LIST_CHANGED' as const }]
 const taken = (over: Partial<TakeBackView> = {}): TakeBackView => look({ state: 'TAKEN', at: at(29, 10, 5), ...over })
 
 export interface TakeBackDesign {
@@ -53,7 +53,7 @@ export const designScreen = defineDesignScreen<TakeBackDesign>({
   cases: [
     { id: 'ready', label: 'After the import: all of it can go', model: on(look()), note: 'One press; the same place then says "Bring it back".' },
     { id: 'one', label: 'One product, one list', model: on(look({ products: 1, lists: 1, names: products(1) })) },
-    { id: 'stays', label: 'Some of it is used: it stays, each with why', model: on(look({ products: 30, lists: 1, names: products(30), changed: 4, stays, staysCount: stays.length })) },
+    { id: 'stays', label: 'Some of it is used: it stays, each with why', model: on(look({ products: 30, lists: 1, names: products(30), changed: products(4), changedCount: 4, stays, staysCount: stays.length })) },
     { id: 'added', label: 'It only added SKUs to products that were there', model: on(look({ products: 0, lists: 0, skus: 18, names: [] })) },
     { id: 'nothing', label: 'All of it is used: nothing can go', model: on(look({ state: 'NOTHING', products: 0, lists: 0, names: [], stays: stays.slice(0, 3), staysCount: 3 })) },
     { id: 'nothing-left', label: 'Nothing of it is left', model: on(look({ state: 'NOTHING', products: 0, lists: 0, names: [] })) },
@@ -63,7 +63,12 @@ export const designScreen = defineDesignScreen<TakeBackDesign>({
     { id: 'error', label: 'It could not be read', model: on(null, { problem: 'problem.unavailable' }) },
     { id: 'conflict', label: 'Somebody was here before', model: on(look({ products: 41, names: products(41) }), { problem: 'problem.conflict' }) },
     { id: 'taken', label: 'Taken back: the way back', model: on(taken()) },
-    { id: 'taken-lost', label: 'Taken back, and the right file came in: some cannot come back', model: on(taken({ products: 12, names: products(12), lost: products(30, 12), changed: 1 })) },
-    { id: 'taken-no-way', label: 'Taken back, and nothing can come back', model: on(taken({ products: 0, lists: 0, names: [], lost: products(3) })) },
+    { id: 'taken-lost', label: 'Taken back, and the right file came in: some cannot come back', model: on(taken({ products: 12, names: products(12), lost: products(30, 12).map((product) => ({ ...product, why: 'CODE_TAKEN' as const })), changed: products(1), changedCount: 1 })) },
+    { id: 'taken-no-way', label: 'Taken back, and nothing can come back', model: on(taken({ products: 0, lists: 0, names: [], lost: products(3).map((product, index) => ({ ...product, why: index === 2 ? ('IN_USE' as const) : ('CODE_TAKEN' as const) })) })) },
+    { id: 'taken-first', label: 'Taken back, and the product it added to is away too: that one first', model: on(taken({ products: 2, lists: 0, names: products(2), lost: products(1, 20).map((product) => ({ ...product, why: 'PRODUCT_AWAY' as const })) })) },
+    { id: 'taken-rest', label: 'Taken back, and what stayed can go now', model: on(taken({ products: 12, lists: 1, names: products(12), rest: { products: 1, lists: 1, skus: 0 } })) },
+    { id: 'ready-rest', label: 'In place again, but for what could not come: it can now', model: on(look({ rest: { products: 2, lists: 0, skus: 0 } })) },
+    { id: 'ready-lost', label: 'In place again, but for what cannot come', model: on(look({ lost: products(1, 20).map((product) => ({ ...product, why: 'CODE_TAKEN' as const })) })) },
+    { id: 'taken-there', label: 'Taken back, and all of it switched on again by hand', model: on(taken({ products: 0, lists: 0, names: [] })) },
   ],
 })

@@ -31,21 +31,21 @@ describe('"Take this import back"', () => {
 
   it('what stays is named, with a reason for each kind of use', () => {
     const { job, back } = designScreen.cases.find((item) => item.id === 'stays')!.model
-    expect(back.look!.stays.map((entry) => entry.why)).toEqual([...STAYS_BECAUSE, 'LIST_USED', 'LIST_CHANGED'])
+    expect(back.look!.stays.map((entry) => entry.why)).toEqual([...STAYS_BECAUSE, 'IN_USE', 'LIST_USED', 'LIST_CHANGED'])
     for (const locale of LOCALES) {
       const whys = back.look!.stays.map((entry) => {
         const drawn = textOf(render(createElement(TakeBackDrawn, { model: { job, back: { ...back, look: { ...back.look!, stays: [entry], staysCount: 1 } } }, inline: true }), locale))
         expect(drawn, `${locale} ${entry.why}`).toContain(entry.name)
-        return drawn.split(`${entry.name}: `)[1]!.split(/ (?=Show |Mostra )/)[0]!
+        return drawn.split(entry.kind === 'PART' ? /(?:the import added|dall’importazione): / : `${entry.name}: `)[1]!.split(/ (?=Show |Mostra )/)[0]!
       })
-      // Each kind of use has a reason of its own, and none is a raw name.
-      expect(new Set(whys).size, locale).toBe(whys.length)
+      // Each kind of use has a reason of its own ("in use" of a product, and of one it added to), and none is a raw name.
+      expect(new Set(whys).size, locale).toBe(whys.length - 1)
       expect(whys.join(' ')).not.toMatch(/imp\.|[A-Z]{2,}_/)
     }
-    expect(said('stays')).toContain('12 stay, because they are used. Take this import back What stays, and why DEMO-051')
+    expect(said('stays')).toContain('13 stay, because they are used. Take this import back What stays, and why DEMO-051')
     expect(said('stays')).toContain('it is in use')
     // Five of them, and the rest with one press.
-    expect(said('stays')).toContain('Show all 12')
+    expect(said('stays')).toContain('Show all 13')
     expect(said('nothing')).toContain('Nothing of this import can go: all of it is used.')
     expect(html('nothing')).not.toContain('Take this import back</button>')
   })
@@ -61,6 +61,20 @@ describe('"Take this import back"', () => {
     expect(said('ready')).not.toContain('Bring in the right file')
     expect(said('taken-lost')).toContain('30 cannot come back')
     expect(html('taken-no-way')).not.toContain('Bring it back</button>')
+    // Which products carry work of a person, by name, before the press.
+    expect(said('stays')).toContain('Changed by hand after the import DEMO-001')
+    // The product that it added to is away itself: that one first, and the press waits.
+    expect(html('taken-first')).toMatch(/<button[^>]*aria-disabled="true"[^>]*>(?:(?!<\/button>).)*Bring it back/)
+    expect(said('taken-first')).toContain('Bring those back first')
+    expect(said('taken-first')).not.toContain('cannot come back.')
+    // In place again: what is still away is named, but not as a consequence of the press.
+    expect(said('ready-lost')).toContain('What cannot come back, and why DEMO-021')
+    expect(said('ready-lost')).not.toContain('1 cannot come back.')
+    // What stayed because another used it can go when nobody does.
+    expect(said('taken-rest')).toContain('nobody uses them any more: 1 product, 1 list of sizes. Take these back too')
+    // And what could not come back then comes when its codes are free.
+    expect(said('ready-rest')).toContain('can now: 2 products. Bring these back too')
+    expect(said('taken-there')).toContain('All of it is there again already.')
   })
 
   it('who may not apply an import sees it and cannot press; nor can anybody twice', () => {

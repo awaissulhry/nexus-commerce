@@ -3,11 +3,12 @@ import { ConflictError, DomainError, ForbiddenError, InvalidStateError } from '@
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { TakeBackView } from '@nexus/factory-domain/imports/take-back'
-import { COMMAND_SETTINGS, runCommand, type CommandCaller } from '../../core/command'
+import type { FactoryClient } from '@nexus/factory-db'
+import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTx } from '../../core/command'
 import type { JobView } from './contract'
 import { JOB_SELECT, layoutOf, mappedColumns, NEEDS_MORE, officeActor, readVisible, viewOf, type JobRow } from './jobs'
 import type { ImportAdapter, TakeBack, TakeBackLook } from './registry'
-import { BRING_BACK_ACTION, TAKE_BACK_ACTION, takenBack } from './taken-back'
+import { actRecord, BRING_BACK_ACTION, TAKE_BACK_ACTION, takenAt, takenBack, type TakenBack } from './taken-back'
 import { adapterRefusals } from './who'
 
 /**
@@ -16,6 +17,8 @@ import { adapterRefusals } from './who'
  * and what the importer asks beside them. Nothing about it is a column of the import: the two acts stand in its history (./taken-back.ts),
  * and each record's names from before in the record's own.
  */
+
+type Reader = FactoryClient | CommandTx
 
 /** A shop's whole range is some thousand rows. */
 const LONG = { ...COMMAND_SETTINGS, timeoutMs: 60_000, maxWaitMs: 10_000 }
@@ -28,7 +31,16 @@ const mayTake = (caller: CommandCaller, row: JobRow, adapter: ImportAdapter) => 
 
 const goes = (look: TakeBackLook): boolean => look.products + look.lists + look.skus > 0
 
-const viewWith = (look: TakeBackLook, may: boolean, at: Date | null): TakeBackView => ({ ...look, state: at ? 'TAKEN' : goes(look) ? 'READY' : 'NOTHING', may, at: at ? toUtcIso(at) : null })
+const partOf = (look: TakeBackLook | null) => (look && goes(look) ? { products: look.products, lists: look.lists, skus: look.skus } : null)
+
+/** What a person reads: of an import that is in place, what goes with a press; of one that was taken back, what comes. The other way is `rest`. */
+async function viewNow(client: Reader, jobId: string, takeBack: TakeBack, taken: TakenBack | undefined, may: boolean): Promise<TakeBackView> {
+  const here = await takeBack.look(client, jobId)
+  const away = taken ? await takeBack.lookAway(client, jobId, taken) : null
+  const at = takenAt(taken)
+  if (at && away) return { ...away, state: 'TAKEN', may, at: toUtcIso(at), rest: partOf(here) }
+  return { ...here, state: goes(here) ? 'READY' : 'NOTHING', may, at: null, rest: partOf(away), lost: away?.lost ?? [] }
+}
 
 /** The import and its importer's part; an import that wrote nothing, or whose importer cannot, is refused in words. */
 async function opened(caller: CommandCaller, jobId: string): Promise<{ readonly row: JobRow; readonly adapter: ImportAdapter; readonly takeBack: TakeBack }> {
@@ -47,11 +59,7 @@ function assertMay(caller: CommandCaller, row: JobRow, adapter: ImportAdapter): 
 export async function lookTakeBack(caller: CommandCaller, jobId: string): Promise<TakeBackView> {
   const { row, adapter, takeBack } = await opened(caller, jobId)
   const { right, refusals } = mayTake(caller, row, adapter)
-  return caller.withClient(async (client) => {
-    const taken = (await takenBack(client, [jobId])).get(jobId)
-    const look = taken ? await takeBack.lookAway(client, jobId, taken.kept) : await takeBack.look(client, jobId)
-    return viewWith(look, right && refusals.length === 0, taken?.at ?? null)
-  })
+  return caller.withClient(async (client) => viewNow(client, jobId, takeBack, (await takenBack(client, [jobId])).get(jobId), right && refusals.length === 0))
 }
 
 type Answer = { job: JobView; takeBack: TakeBackView }
@@ -64,16 +72,18 @@ export async function takeImportBack(caller: CommandCaller, jobId: string, body:
     { name: TAKE_BACK_ACTION, idempotencyKey, input: { jobId, ...body }, record: { type: 'ImportJob', id: jobId, expectedVersion: body.version } },
     async (tools) => {
       const { tx, now } = tools
-      if ((await takenBack(tx, [jobId])).has(jobId)) throw new ConflictError('This import was taken back already.')
-      const { look, kept } = await takeBack.take(tools, jobId)
+      // Taken back before: what stayed then may go now, and all of it is away together.
+      const earlier = (await takenBack(tx, [jobId])).get(jobId)
+      const { look, kept } = await takeBack.take(tools, jobId, earlier ?? null)
       if (!goes(look)) throw new ConflictError('Nothing of this import can be taken back: all of it is used, or gone.')
-      tools.audit({ recordType: 'ImportJob', recordId: jobId, companyId: before.companyId, after: { products: look.products, lists: look.lists, skus: look.skus, stays: look.staysCount, kept } })
+      tools.audit({ recordType: 'ImportJob', recordId: jobId, companyId: before.companyId, after: { products: look.products, lists: look.lists, skus: look.skus, stays: look.staysCount, ...actRecord(kept, earlier?.since ?? now) } })
       const row = await tx.importJob.findUniqueOrThrow({ where: { id: jobId }, select: JOB_SELECT })
-      return { job: viewOf(row, now), takeBack: viewWith(look, true, now) }
+      return viewOf(row, now)
     },
     LONG,
   )
-  return result
+  // The history of this press is written with its commit: what is away now is read after it.
+  return { job: result, takeBack: await lookTakeBack(caller, jobId) }
 }
 
 export async function bringImportBack(caller: CommandCaller, jobId: string, body: { readonly version: number }, idempotencyKey?: string): Promise<Answer> {
@@ -86,14 +96,14 @@ export async function bringImportBack(caller: CommandCaller, jobId: string, body
       const { tx } = tools
       const taken = (await takenBack(tx, [jobId])).get(jobId)
       if (!taken) throw new ConflictError('This import is in place: there is nothing to bring back.')
-      const came = await takeBack.bring(tools, jobId, taken.kept)
-      if (!goes(came)) throw new ConflictError('Nothing of this import can come back: other records have its codes now.')
-      tools.audit({ recordType: 'ImportJob', recordId: jobId, companyId: before.companyId, after: { products: came.products, lists: came.lists, skus: came.skus, lost: came.lost.map((entry) => entry.code) } })
+      const { look, kept } = await takeBack.bring(tools, jobId, taken)
+      if (!goes(look)) throw new ConflictError('Nothing of this import can come back: other records have its codes now.')
+      tools.audit({ recordType: 'ImportJob', recordId: jobId, companyId: before.companyId, after: { products: look.products, lists: look.lists, skus: look.skus, lost: look.lost.map((entry) => entry.code), ...(kept ? actRecord(kept, taken.since) : {}) } })
       const row = await tx.importJob.findUniqueOrThrow({ where: { id: jobId }, select: JOB_SELECT })
-      // What it would take away again, and what stayed away now.
-      return { job: viewOf(row), takeBack: viewWith({ ...(await takeBack.look(tx, jobId)), lost: came.lost }, true, null) }
+      return viewOf(row)
     },
     LONG,
   )
-  return result
+  // The history of this press is written with its commit: what is away now is read after it.
+  return { job: result, takeBack: await lookTakeBack(caller, jobId) }
 }

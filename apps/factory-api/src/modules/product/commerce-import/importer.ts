@@ -120,7 +120,8 @@ export async function readFacts(client: Reader, rows: readonly { readonly values
   const taken = new Map((gtins.length === 0 ? [] : await client.variant.findMany({ where: { gtin: { in: gtins } }, select: { gtin: true, sku: true } })).map((row) => [row.gtin!, row.sku]))
 
   // Every size scale of the tenant (a named one of another company is refused in words, not "not found").
-  const scaleRows = await client.sizeScale.findMany({ select: { id: true, code: true, name: true, companyId: true, status: true, usualMeasures: true }, orderBy: { code: 'asc' } })
+  // One that a taking back put away is none of them: its name and its code are free for the right file.
+  const scaleRows = (await client.sizeScale.findMany({ select: { id: true, code: true, name: true, companyId: true, status: true, usualMeasures: true }, orderBy: { code: 'asc' } })).filter((row) => !isAwayCode(row.code, row.id))
   const sizes = scaleRows.length === 0 ? [] : await client.size.findMany({ where: { scaleId: { in: scaleRows.map((row) => row.id) } }, select: { scaleId: true, code: true, label: true, seq: true, status: true, bodyMeasures: true } })
   const scales: ScaleFact[] = scaleRows.map(({ usualMeasures, ...row }) => {
     const own = sizes.filter((size) => size.scaleId === row.id)

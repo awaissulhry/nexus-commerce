@@ -1,9 +1,10 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { awayCode, isAwayCode, staysBecause, TAKE_BACK_NAMES, type ListStaysBecause, type StaysBecause } from '@nexus/factory-domain/imports/take-back'
+import { ConflictError } from '@nexus/factory-domain/core/errors'
+import { awayCode, holdsParts, isAwayCode, staysBecause, TAKE_BACK_NAMES, type ListStaysBecause, type LostBecause, type StaysBecause } from '@nexus/factory-domain/imports/take-back'
 import type { CommandTools, CommandTx } from '../../../core/command'
-import { referencesTo } from '../../../platform/imports/duplicates/references'
+import { namedByType, namedInLists, referencesTo, sizesNamed } from '../../../platform/imports/duplicates/references'
 import type { TakeBack, TakeBackLook } from '../../../platform/imports/registry'
-import { BRING_BACK_ACTION, TAKE_BACK_ACTION, takenBack } from '../../../platform/imports/taken-back'
+import { BRING_BACK_ACTION, TAKE_BACK_ACTION, takenBack, type TakenBack } from '../../../platform/imports/taken-back'
 import { COMMERCE_IMPORT_ACTION } from './action'
 
 /**
@@ -12,11 +13,13 @@ import { COMMERCE_IMPORT_ACTION } from './action'
  *
  *   a product this import started   goes when nothing points to it: no order, price, material, picture, paper, work or note, no other import
  *                                   that added to it, and never once it is in use. Its colours, SKUs and first version go with it.
- *   a product that was there        keeps itself; of it only the colours, SKUs and sizes that this import added go, each while nobody uses it.
+ *   a product that was there        keeps itself; of it only the colours, SKUs and sizes that this import added go, each while nobody uses it, and
+ *                                   none of them once the product is in use, on an order or on a safety paper: any of these may name a size.
  *   a list of sizes                 goes when an import made it, nobody changed it since, and no product that stays has it.
  *
- * To go is ARCHIVED, with the code, the SKUs and the barcodes free again; the names from before stand in the history of each record, where
- * `bring` reads them. A code that somebody took since is lost to it: that product stays away and is named.
+ * To go is ARCHIVED, with the code, the SKUs and the barcodes free again; the names from before stand in the history of each record, in the row of
+ * THIS import's taking back, where `bring` reads them: several imports may have put parts of one product away, in any order. A code that somebody
+ * took since is lost to it: that product stays away and is named.
  */
 
 type Client = FactoryClient | CommandTx
@@ -34,7 +37,7 @@ const listOf = <T>(value: unknown): readonly T[] => (Array.isArray(value) ? (val
 
 // ---- what the import made ----------------------------------------------------------------------------------------------
 
-const STYLE = { id: true, code: true, name: true, status: true, lifecycle: true, companyId: true, sizeScaleId: true, sizes: true, forEveryCustomer: true } as const
+const STYLE = { id: true, code: true, name: true, status: true, companyId: true, sizeScaleId: true, sizes: true, baseSize: true, forEveryCustomer: true } as const
 const SKU = { id: true, styleId: true, colourwayId: true, size: true, sku: true, gtin: true, status: true } as const
 type StyleRow = Awaited<ReturnType<typeof stylesOf>>[number]
 type SkuRow = Awaited<ReturnType<typeof skusOf>>[number]
@@ -71,7 +74,8 @@ async function madeBy(client: Client, jobId: string): Promise<Made> {
     const before = added.get(row.recordId) ?? { colours: [], sizes: [] }
     added.set(row.recordId, { colours: [...before.colours, ...listOf<string>(from['colourways'])], sizes: [...before.sizes, ...listOf<string>(from['sizes'])] })
   }
-  const gone = await takenBack(client, [...new Set([...others.values()].flatMap((jobs) => [...jobs]))])
+  const taken = await takenBack(client, [...new Set([...others.values()].flatMap((jobs) => [...jobs]))])
+  const gone = new Set([...taken].filter(([, entry]) => !entry.inPlace).map(([job]) => job))
   const styles = await stylesOf(client, [...new Set([...started, ...added.keys()])])
   return {
     started: styles.filter((style) => started.has(style.id)),
@@ -82,38 +86,49 @@ async function madeBy(client: Client, jobId: string): Promise<Made> {
 
 // ---- who uses it -------------------------------------------------------------------------------------------------------
 
-/** Records that name a product by its kind and id, or in a list: no key of the database says it. (A log, an alert or a follower is no use.) */
-const NAMED_BY_TYPE = ['Thread', 'Task', 'Reminder', 'StoredFile', 'ApprovalRequest', 'CustomFieldValue', 'GeneratedDocument', 'NcrLink', 'ProjectLink', 'RecordShare'] as const
-const NAMED_IN_LIST = ['CustomerRequirement', 'Inquiry', 'PortalOrderRequest'] as const
+/** What each product and its own parts are called where a record names another by its kind and id. */
+const RECORD_TYPES = ['Style', 'Colourway', 'Variant', 'StyleRevision']
 
-/** The tables that point to each product, or to a colour, an SKU or a version of it. */
-async function tablesPerStyle(client: Client, styleIds: readonly string[]): Promise<ReadonlyMap<string, ReadonlySet<string>>> {
-  const found = new Map<string, Set<string>>()
-  if (styleIds.length === 0) return found
-  const add = (styleId: string | undefined, table: string) => styleId && found.set(styleId, (found.get(styleId) ?? new Set<string>()).add(table))
+interface Uses {
+  /** The tables that point to each product, or to a colour, an SKU or a version of it. */
+  readonly byStyle: ReadonlyMap<string, ReadonlySet<string>>
+  /** The same for each colour and each SKU by itself. */
+  readonly byPart: ReadonlyMap<string, ReadonlySet<string>>
+}
+
+/** Who uses these products: asked of the database's own keys, of every table that names a record by its type, and of every list of ids. */
+async function usesOf(client: Client, styleIds: readonly string[]): Promise<Uses> {
+  const byStyle = new Map<string, Set<string>>()
+  const byPart = new Map<string, Set<string>>()
+  if (styleIds.length === 0) return { byStyle, byPart }
   const within = { where: { styleId: { in: [...styleIds] } }, select: { id: true, styleId: true } }
-  const parts = [
-    ['Colourway', await client.colourway.findMany(within), [{ table: 'Variant', column: 'colourwayId' }]],
-    ['Variant', await client.variant.findMany(within), []],
-    ['StyleRevision', await client.styleRevision.findMany(within), []],
-  ] as const
-  for (const [styleId, uses] of await referencesTo(client, 'Style', styleIds, [{ table: 'Colourway', column: 'styleId' }, { table: 'Variant', column: 'styleId' }, { table: 'StyleRevision', column: 'styleId' }])) for (const use of uses) add(styleId, use.table)
-  for (const [table, rows, except] of parts) {
-    const owner = new Map(rows.map((row) => [row.id, row.styleId]))
-    for (const [partId, uses] of await referencesTo(client, table, [...owner.keys()], except)) for (const use of uses) add(owner.get(partId), use.table)
+  const colours = await client.colourway.findMany(within)
+  const variants = await client.variant.findMany(within)
+  const revisions = await client.styleRevision.findMany(within)
+  const owner = new Map<string, string>([...styleIds.map((id) => [id, id] as const), ...[...colours, ...variants, ...revisions].map((row) => [row.id, row.styleId] as const)])
+  const add = (id: string, table: string) => {
+    byPart.set(id, (byPart.get(id) ?? new Set<string>()).add(table))
+    const styleId = owner.get(id)
+    if (styleId) byStyle.set(styleId, (byStyle.get(styleId) ?? new Set<string>()).add(table))
   }
-  const byType = NAMED_BY_TYPE.map((table) => `SELECT '${table}'::text AS "table", "recordId"::text AS "id" FROM "${table}" WHERE "recordType" = 'Style' AND "recordId" = ANY($1::uuid[])`)
-  const inList = NAMED_IN_LIST.map((table) => `SELECT '${table}'::text AS "table", named::text AS "id" FROM "${table}" CROSS JOIN LATERAL unnest("styleIds") AS named WHERE "styleIds" && $1::uuid[] AND named = ANY($1::uuid[])`)
-  for (const row of await client.$queryRawUnsafe<{ table: string; id: string }[]>([...byType, ...inList].join('\nUNION\n'), [...styleIds])) add(row.id, row.table)
-  return found
+  const own = [{ table: 'Colourway', column: 'styleId' }, { table: 'Variant', column: 'styleId' }, { table: 'StyleRevision', column: 'styleId' }, { table: 'Variant', column: 'colourwayId' }]
+  for (const [table, ids] of [['Style', styleIds], ['Colourway', colours.map((row) => row.id)], ['Variant', variants.map((row) => row.id)], ['StyleRevision', revisions.map((row) => row.id)]] as const) {
+    for (const [id, tables] of await referencesTo(client, table, ids, own)) for (const use of tables) add(id, use.table)
+  }
+  for (const [id, tables] of await namedByType(client, RECORD_TYPES, [...owner.keys()])) for (const table of tables) add(id, table)
+  // A version that is released says which colours it is released for: that is the product in use, not a use of its colour.
+  for (const [id, tables] of await namedInLists(client, ['styleIds', 'colourwayIds', 'appliesToColourwayIds'], [...styleIds, ...colours.map((row) => row.id)])) for (const table of tables) add(id, table)
+  return { byStyle, byPart }
 }
 
 /** What nobody did by hand: the import itself, its taking and bringing back. */
 const NOT_BY_HAND = [COMMERCE_IMPORT_ACTION, TAKE_BACK_ACTION, BRING_BACK_ACTION]
 
-async function changedByHand(client: Client, styleIds: readonly string[]): Promise<number> {
-  if (styleIds.length === 0) return 0
-  return (await client.auditLog.findMany({ where: { recordType: 'Style', recordId: { in: [...styleIds] }, audience: 'OFFICE', action: { notIn: NOT_BY_HAND } }, select: { recordId: true }, distinct: ['recordId'] })).length
+async function changedByHand(client: Client, styles: readonly Named[]): Promise<Named[]> {
+  if (styles.length === 0) return []
+  const rows = await client.auditLog.findMany({ where: { recordType: 'Style', recordId: { in: styles.map((style) => style.id) }, audience: 'OFFICE', action: { notIn: NOT_BY_HAND } }, select: { recordId: true }, distinct: ['recordId'] })
+  const changed = new Set(rows.map((row) => row.recordId))
+  return styles.filter((style) => changed.has(style.id))
 }
 
 // ---- the plan ----------------------------------------------------------------------------------------------------------
@@ -123,6 +138,8 @@ interface Part {
   readonly skus: readonly SkuRow[]
   readonly colours: readonly { readonly id: string; readonly code: string }[]
   readonly sizes: readonly string[]
+  /** SKUs that it added and that stay, and why. */
+  readonly stays: { readonly count: number; readonly why: StaysBecause } | null
 }
 interface ListRow {
   readonly id: string
@@ -133,41 +150,57 @@ interface Plan {
   readonly products: readonly StyleRow[]
   readonly parts: readonly Part[]
   readonly lists: readonly ListRow[]
-  readonly stays: readonly (Named & { readonly kind: 'PRODUCT' | 'LIST'; readonly why: StaysBecause | ListStaysBecause })[]
-  readonly changed: number
+  readonly stays: TakeBackLook['stays']
+  readonly changed: readonly Named[]
 }
 
-/** Of a product that was there before: the colours, SKUs and sizes this import added that nobody uses. */
-async function partOf(client: Client, added: Made['added'][number]): Promise<Part> {
-  const { style } = added
-  const none = { style, skus: [], colours: [], sizes: [] }
-  if (style.status !== 'DRAFT') return none
-  const live = added.skus.filter((row) => row.status === 'ACTIVE')
-  const used = await referencesTo(client, 'Variant', live.map((row) => row.id))
-  const colourways = await client.colourway.findMany({ where: { styleId: style.id }, select: { id: true, code: true, status: true } })
-  const colourUse = await referencesTo(client, 'Colourway', colourways.map((row) => row.id), [{ table: 'Variant', column: 'colourwayId' }])
-  // A size that a line of the materials, of an order or of a quote names stays, with its SKUs.
-  const styleId = style.id
-  const pinned = new Set(
-    [
-      ...(await client.bomLineSize.findMany({ where: { bomLine: { styleId } }, select: { size: true }, distinct: ['size'] })),
-      ...(await client.quoteLineSize.findMany({ where: { line: { styleId } }, select: { size: true }, distinct: ['size'] })),
-      ...(await client.salesOrderLineSize.findMany({ where: { line: { styleId } }, select: { size: true }, distinct: ['size'] })),
-    ].map((row) => row.size),
-  )
-  const skus = live.filter((row) => !used.has(row.id) && !colourUse.has(row.colourwayId) && !pinned.has(row.size))
-  const going = new Set(skus.map((row) => row.id))
-  const rest = (await client.variant.findMany({ where: { styleId, status: 'ACTIVE' }, select: { id: true, colourwayId: true, size: true } })).filter((row) => !going.has(row.id))
-  return {
-    style,
-    skus,
-    colours: colourways.filter((row) => row.status === 'ACTIVE' && added.colours.includes(row.code) && !colourUse.has(row.id) && !rest.some((left) => left.colourwayId === row.id)),
-    sizes: style.sizes.filter((size) => added.sizes.includes(size) && !pinned.has(size) && !rest.some((left) => left.size === size)),
-  }
+const inUseOf = (style: StyleRow, released: ReadonlySet<string>): boolean => style.status === 'ACTIVE' || released.has(style.id)
+
+/** Of the products that were there before: the colours, SKUs and sizes this import added that nobody uses, and why the others stay. */
+async function partsOf(client: Client, added: Made['added'], uses: Uses, released: ReadonlySet<string>): Promise<Part[]> {
+  const here = added.filter(({ style }) => style.status !== 'ARCHIVED')
+  if (here.length === 0) return []
+  const ids = here.map(({ style }) => style.id)
+  const versions = await client.styleRevision.findMany({ where: { styleId: { in: ids } }, select: { id: true, styleId: true } })
+  const named = await sizesNamed(client, [...ids, ...versions.map((row) => row.id)], ['Style', 'Variant'])
+  const colourways = await client.colourway.findMany({ where: { styleId: { in: ids } }, select: { id: true, styleId: true, code: true, status: true } })
+  const active = await client.variant.findMany({ where: { styleId: { in: ids }, status: 'ACTIVE' }, select: { id: true, styleId: true, colourwayId: true, size: true } })
+  return here.map(({ style, colours, sizes, skus }) => {
+    const live = skus.filter((row) => row.status === 'ACTIVE')
+    const whole = staysBecause({ inUse: inUseOf(style, released), tables: [...(uses.byStyle.get(style.id) ?? [])], addedByAnother: false })
+    const ownColours = colourways.filter((row) => row.styleId === style.id)
+    const newColours = new Set(ownColours.filter((row) => colours.includes(row.code)).map((row) => row.id))
+    const sizeTables = new Map<string, string[]>()
+    for (const id of [style.id, ...versions.filter((row) => row.styleId === style.id).map((row) => row.id)]) {
+      for (const says of named.get(id) ?? []) {
+        const at = says.lastIndexOf('|')
+        const [size, table] = [says.slice(0, at), says.slice(at + 1)]
+        sizeTables.set(size, [...(sizeTables.get(size) ?? []), table])
+      }
+    }
+    const because = (tables: readonly string[]) => staysBecause({ inUse: false, tables, addedByAnother: false })
+    /** Why a new colour, a new size or a new cell stays; null: nobody names it. */
+    const colourHeld = (id: string) => because([...(uses.byPart.get(id) ?? [])])
+    const sizeHeld = (size: string) => because(sizeTables.get(size) ?? [])
+    const why = (row: SkuRow): StaysBecause | null =>
+      holdsParts(whole) ? whole : (because([...(uses.byPart.get(row.id) ?? [])]) ?? (newColours.has(row.colourwayId) ? colourHeld(row.colourwayId) : null) ?? (sizes.includes(row.size) ? sizeHeld(row.size) : null))
+    const going = live.filter((row) => why(row) === null)
+    const held = live.filter((row) => why(row) !== null)
+    const gone = new Set(going.map((row) => row.id))
+    const rest = active.filter((row) => row.styleId === style.id && !gone.has(row.id))
+    const free = !holdsParts(whole)
+    return {
+      style,
+      skus: going,
+      colours: ownColours.filter((row) => free && row.status === 'ACTIVE' && newColours.has(row.id) && colourHeld(row.id) === null && !rest.some((left) => left.colourwayId === row.id)),
+      sizes: style.sizes.filter((size) => free && sizes.includes(size) && size !== style.baseSize && sizeHeld(size) === null && !rest.some((left) => left.size === size)),
+      stays: held.length > 0 ? { count: held.length, why: why(held[0]!)! } : null,
+    }
+  })
 }
 
 /** The lists of sizes of these products that an import made: which go with them, and why the others stay. */
-async function listsOf(client: Client, products: readonly StyleRow[], going: ReadonlySet<string>): Promise<Pick<Plan, 'lists' | 'stays'>> {
+async function listsOf(client: Client, products: readonly StyleRow[], going: ReadonlySet<string>): Promise<{ readonly lists: ListRow[]; readonly stays: TakeBackLook['stays'] }> {
   const ids = [...new Set(products.map((style) => style.sizeScaleId))]
   if (ids.length === 0) return { lists: [], stays: [] }
   const history = await client.auditLog.findMany({ where: { recordType: 'SizeScale', recordId: { in: ids } }, select: { recordId: true, action: true, audience: true, before: true } })
@@ -183,23 +216,26 @@ async function listsOf(client: Client, products: readonly StyleRow[], going: Rea
 
 async function planOf(client: Client, jobId: string): Promise<Plan> {
   const made = await madeBy(client, jobId)
-  const here = made.started.filter((style) => style.status !== 'ARCHIVED')
-  const tables = await tablesPerStyle(client, here.map((style) => style.id))
-  const released = new Set((await client.styleRevision.findMany({ where: { styleId: { in: here.map((style) => style.id) }, status: { not: 'DRAFT' } }, select: { styleId: true } })).map((row) => row.styleId))
-  const why = new Map(here.map((style) => [style.id, staysBecause({ inUse: style.status !== 'DRAFT' || released.has(style.id), tables: [...(tables.get(style.id) ?? [])], addedByAnother: made.addedToByOthers.has(style.id) })]))
+  // One that was archived by hand still holds its codes, so it goes too; one that is away already is no part of it.
+  const here = made.started.filter((style) => !isAwayCode(style.code, style.id))
+  const all = [...here, ...made.added.map((entry) => entry.style)].map((style) => style.id)
+  const uses = await usesOf(client, all)
+  const released = new Set((await client.styleRevision.findMany({ where: { styleId: { in: all }, status: { not: 'DRAFT' } }, select: { styleId: true } })).map((row) => row.styleId))
+  const why = new Map(here.map((style) => [style.id, staysBecause({ inUse: inUseOf(style, released), tables: [...(uses.byStyle.get(style.id) ?? [])], addedByAnother: made.addedToByOthers.has(style.id) })]))
   const products = here.filter((style) => why.get(style.id) === null)
-  const parts: Part[] = []
-  for (const added of made.added) {
-    const part = await partOf(client, added)
-    if (part.skus.length + part.colours.length + part.sizes.length > 0) parts.push(part)
-  }
+  const parts = await partsOf(client, made.added, uses, released)
   const lists = await listsOf(client, here, new Set(products.map((style) => style.id)))
+  const named = ({ id, code, name }: Named) => ({ id, code, name })
   return {
     products,
-    parts,
+    parts: parts.filter((part) => part.skus.length + part.colours.length + part.sizes.length > 0),
     lists: lists.lists,
-    stays: [...here.flatMap((style) => (why.get(style.id) ? [{ kind: 'PRODUCT' as const, id: style.id, code: style.code, name: style.name, why: why.get(style.id)! }] : [])), ...lists.stays],
-    changed: await changedByHand(client, products.map((style) => style.id)),
+    stays: [
+      ...here.flatMap((style) => (why.get(style.id) ? [{ kind: 'PRODUCT' as const, ...named(style), why: why.get(style.id)! }] : [])),
+      ...parts.flatMap(({ style, stays }) => (stays ? [{ kind: 'PART' as const, ...named(style), ...stays }] : [])),
+      ...lists.stays,
+    ],
+    changed: (await changedByHand(client, products)).map(named),
   }
 }
 
@@ -209,21 +245,21 @@ const lookOf = (plan: Plan): TakeBackLook => ({
   lists: plan.lists.length,
   skus: plan.parts.reduce((sum, part) => sum + part.skus.length, 0),
   names: namesOf(plan.products),
-  changed: plan.changed,
-  stays: plan.stays.slice(0, TAKE_BACK_NAMES).map((entry) => ({ ...entry })),
+  changed: namesOf(plan.changed),
+  changedCount: plan.changed.length,
+  stays: plan.stays.slice(0, TAKE_BACK_NAMES),
   staysCount: plan.stays.length,
   lost: [],
 })
 
 // ---- the press ---------------------------------------------------------------------------------------------------------
 
-/** What `bring` needs to find: the records; the names of each stand in its own history. */
+/** What `bring` needs to find: the records; the names of each stand in its own history. A list comes with a product that has it. */
 interface Kept {
   readonly styles: readonly string[]
   readonly parts: readonly string[]
-  readonly lists: readonly string[]
 }
-const keptOf = (value: unknown): Kept => ({ styles: listOf(json(value)['styles']), parts: listOf(json(value)['parts']), lists: listOf(json(value)['lists']) })
+const keptOf = (value: unknown): Kept => ({ styles: listOf(json(value)['styles']), parts: listOf(json(value)['parts']) })
 
 const lockAll = async (tx: CommandTx, ids: readonly string[]) => {
   await tx.$queryRaw`SELECT 1 FROM "Style" WHERE "id" = ANY(${[...ids]}::uuid[]) ORDER BY "id" FOR UPDATE`
@@ -241,14 +277,16 @@ const nameSkus = async (tx: CommandTx, now: Date, rows: readonly { readonly id: 
 }
 const away = (row: SkuRow) => ({ id: row.id, sku: awayCode(row.sku, row.id, SKU_LONGEST), gtin: null })
 
-async function take(tools: CommandTools, jobId: string): Promise<{ look: TakeBackLook; kept: Kept }> {
+async function take(tools: CommandTools, jobId: string, taken: TakenBack | null): Promise<{ look: TakeBackLook; kept: Kept }> {
   const { tx, now } = tools
   // Locked first, then asked again: who puts one of them on an order at this moment is before us or after us, never between.
   const made = await madeBy(tx, jobId)
   await lockAll(tx, [...made.started, ...made.added.map((entry) => entry.style)].map((style) => style.id))
   await lockLists(tx, [...new Set(made.started.map((style) => style.sizeScaleId))])
   const plan = await planOf(tx, jobId)
-  const skus = await skusOf(tx, { styleId: { in: plan.products.map((style) => style.id) } })
+  const before = keptOf(taken?.kept)
+  // A part that another import's taking back put away has its names there: it stays as it is.
+  const skus = (await skusOf(tx, { styleId: { in: plan.products.map((style) => style.id) } })).filter((row) => !isAwayCode(row.sku, row.id))
   await nameSkus(tx, now, [...skus.map(away), ...plan.parts.flatMap((part) => part.skus.map(away))], null)
 
   for (const style of plan.products) {
@@ -283,10 +321,10 @@ async function take(tools: CommandTools, jobId: string): Promise<{ look: TakeBac
   for (const list of plan.lists) {
     const code = awayCode(list.code, list.id, SCALE_LONGEST)
     const { companyId } = await tx.sizeScale.update({ where: { id: list.id }, data: { status: 'ARCHIVED', code, version: { increment: 1 }, updatedAt: now }, select: { companyId: true } })
-    tools.audit({ recordType: 'SizeScale', recordId: list.id, companyId, before: { status: 'ACTIVE', code: list.code }, after: { status: 'ARCHIVED', code, importJobId: jobId } })
+    tools.audit({ recordType: 'SizeScale', recordId: list.id, companyId, before: { status: 'ACTIVE', code: list.code, name: list.name }, after: { status: 'ARCHIVED', code, importJobId: jobId } })
     tools.emit({ type: 'size_scale.changed', subject: list.id, companyId, payload: { sizeScaleId: list.id, code } })
   }
-  return { look: lookOf(plan), kept: { styles: plan.products.map((style) => style.id), parts: plan.parts.map((part) => part.style.id), lists: plan.lists.map((list) => list.id) } }
+  return { look: lookOf(plan), kept: { styles: [...new Set([...before.styles, ...plan.products.map((style) => style.id)])], parts: [...new Set([...before.parts, ...plan.parts.map((part) => part.style.id)])] } }
 }
 
 function changedParts(tools: CommandTools, style: Pick<StyleRow, 'id' | 'code' | 'companyId'>, did: { readonly colours: readonly string[]; readonly archived: number; readonly restored: number; readonly sizes: boolean }): void {
@@ -301,117 +339,163 @@ function changedParts(tools: CommandTools, style: Pick<StyleRow, 'id' | 'code' |
 
 interface NamesBefore {
   readonly code?: string
+  readonly name?: string
   readonly status?: string
-  readonly forEveryCustomer?: boolean
   readonly sizes?: readonly string[]
   readonly colourways?: readonly { readonly id: string; readonly code: string }[]
   readonly skus?: readonly { readonly id: string; readonly sku: string; readonly gtin: string | null }[]
+  /** The sizes that went. */
+  readonly gone?: readonly string[]
 }
 
-/** The names of each record before it was put away the last time. */
-async function namesBefore(client: Client, recordType: 'Style' | 'SizeScale', ids: readonly string[]): Promise<ReadonlyMap<string, NamesBefore>> {
+const lastOf = <T extends { readonly id: string }>(earlier: readonly T[] = [], later: readonly T[] = []): T[] => [...new Map([...earlier, ...later].map((entry) => [entry.id, entry])).values()]
+
+/** The names of each record before it was put away the last time; `by`: by the takings back of THIS import since it was in place, whatever another did before or after. */
+async function namesBefore(client: Client, recordType: 'Style' | 'SizeScale', ids: readonly string[], by: { readonly jobId: string; readonly since: Date } | null): Promise<ReadonlyMap<string, NamesBefore>> {
   if (ids.length === 0) return new Map()
-  const rows = await client.auditLog.findMany({ where: { recordType, recordId: { in: [...ids] }, action: TAKE_BACK_ACTION }, select: { recordId: true, before: true }, orderBy: [{ at: 'asc' }, { id: 'asc' }] })
-  return new Map(rows.map((row) => [row.recordId, json(row.before) as NamesBefore]))
+  const rows = await client.auditLog.findMany({ where: { recordType, recordId: { in: [...ids] }, action: TAKE_BACK_ACTION, ...(by ? { at: { gte: by.since } } : {}) }, select: { recordId: true, before: true, after: true }, orderBy: [{ at: 'asc' }, { id: 'asc' }] })
+  const found = new Map<string, NamesBefore>()
+  for (const row of rows.filter((entry) => by === null || json(entry.after)['importJobId'] === by.jobId)) {
+    const [before, earlier] = [json(row.before) as NamesBefore, by === null ? undefined : found.get(row.recordId)]
+    const left = listOf<string>(json(row.after)['sizes'])
+    const gone = (before.sizes ?? []).filter((size) => !left.includes(size))
+    // A list that somebody changed never goes, so the first name is its own: the ones after it may only have been free ones beside another list.
+    if (recordType === 'SizeScale' && found.has(row.recordId)) continue
+    // Parts of one product may have gone one after the other; of one that went twice, the last name counts.
+    found.set(row.recordId, { ...earlier, ...before, colourways: lastOf(earlier?.colourways, before.colourways), skus: lastOf(earlier?.skus, before.skus), gone: [...(earlier?.gone ?? []), ...gone] })
+  }
+  return found
 }
 
+interface ListAway {
+  readonly id: string
+  readonly code: string
+  readonly name: string
+  readonly companyId: string | null
+  readonly before: NamesBefore
+}
 interface Back {
   readonly products: readonly { readonly style: StyleRow; readonly before: NamesBefore }[]
   readonly parts: readonly { readonly style: StyleRow; readonly before: NamesBefore; readonly skus: NonNullable<NamesBefore['skus']>; readonly colours: NonNullable<NamesBefore['colourways']> }[]
-  readonly lists: readonly { readonly id: string; readonly code: string; readonly companyId: string | null; readonly before: NamesBefore }[]
-  readonly lost: readonly Named[]
+  readonly lists: readonly ListAway[]
+  readonly lost: readonly (Named & { readonly why: LostBecause })[]
+}
+
+/** The lists of sizes that were put away and that these products have: a product comes back with its list, whichever import took it. */
+async function listsAwayOf(client: Client, scaleIds: readonly string[]): Promise<ListAway[]> {
+  const away = (await client.sizeScale.findMany({ where: { id: { in: [...new Set(scaleIds)] }, status: 'ARCHIVED' }, select: { id: true, code: true, name: true, companyId: true }, orderBy: { code: 'asc' } })).filter((list) => isAwayCode(list.code, list.id))
+  const names = await namesBefore(client, 'SizeScale', away.map((list) => list.id), null)
+  return away.flatMap((list) => (names.get(list.id)?.code ? [{ ...list, before: names.get(list.id)! }] : []))
 }
 
 /** What can come back now: still away, and nobody has its code, an SKU or a barcode of it. */
-async function backOf(client: Client, kept: Kept): Promise<Back> {
+async function backOf(client: Client, jobId: string, taken: TakenBack): Promise<Back> {
+  const kept = keptOf(taken.kept)
   const styles = await stylesOf(client, [...kept.styles, ...kept.parts])
-  const names = await namesBefore(client, 'Style', styles.map((style) => style.id))
+  const names = await namesBefore(client, 'Style', styles.map((style) => style.id), { jobId, since: taken.since })
   const wanted = [...names.values()]
   const skus = wanted.flatMap((before) => before.skus ?? [])
   const codes = new Map((await client.style.findMany({ where: { code: { in: wanted.flatMap((before) => (before.code ? [before.code] : [])) } }, select: { id: true, code: true } })).map((row) => [row.code, row.id]))
-  const taken = new Map<string, string>()
+  const holders = new Map<string, string>()
   const gtins = skus.flatMap((entry) => (entry.gtin ? [entry.gtin] : []))
   for (const row of await client.variant.findMany({ where: { OR: [{ sku: { in: skus.map((entry) => entry.sku) } }, { gtin: { in: gtins } }] }, select: { id: true, sku: true, gtin: true } })) {
-    taken.set(row.sku, row.id)
-    if (row.gtin) taken.set(row.gtin, row.id)
+    holders.set(row.sku, row.id)
+    if (row.gtin) holders.set(row.gtin, row.id)
   }
-  const free = (entry: { readonly id: string; readonly sku: string; readonly gtin: string | null }) => [entry.sku, ...(entry.gtin ? [entry.gtin] : [])].every((code) => !taken.has(code) || taken.get(code) === entry.id)
+  const free = (entry: { readonly id: string; readonly sku: string; readonly gtin: string | null }) => [entry.sku, ...(entry.gtin ? [entry.gtin] : [])].every((code) => !holders.has(code) || holders.get(code) === entry.id)
   const now = new Map((await skusOf(client, { id: { in: skus.map((entry) => entry.id) } })).map((row) => [row.id, row]))
+  const stillAway = (entry: { readonly id: string }): boolean => isAwayCode(now.get(entry.id)?.sku ?? '', entry.id)
+  const named = ({ id, name }: StyleRow, code: string, why: LostBecause) => ({ id, code, name, why })
 
   const products: Back['products'][number][] = []
-  const lost: Named[] = []
-  for (const style of styles.filter((row) => kept.styles.includes(row.id) && row.status === 'ARCHIVED')) {
+  const lost: Back['lost'][number][] = []
+  // Switched on again by hand, it is there already.
+  for (const style of styles.filter((row) => kept.styles.includes(row.id) && row.status === 'ARCHIVED' && isAwayCode(row.code, row.id))) {
     const before = names.get(style.id)
     if (!before?.code) continue
-    const holder = codes.get(before.code)
-    if ((holder === undefined || holder === style.id) && (before.skus ?? []).every(free)) products.push({ style, before })
-    else lost.push({ id: style.id, code: before.code, name: style.name })
+    if (!codes.has(before.code) && (before.skus ?? []).every(free)) products.push({ style, before })
+    else lost.push(named(style, before.code, 'CODE_TAKEN'))
   }
   const parts: Back['parts'][number][] = []
-  for (const style of styles.filter((row) => kept.parts.includes(row.id) && row.status === 'DRAFT')) {
+  for (const style of styles.filter((row) => kept.parts.includes(row.id))) {
     const before = names.get(style.id) ?? {}
     const colourways = await client.colourway.findMany({ where: { styleId: style.id }, select: { id: true, code: true } })
-    const back = (before.colourways ?? []).filter((colour) => colourways.some((row) => row.id === colour.id && isAwayCode(row.code, row.id)) && !colourways.some((row) => row.code === colour.code))
-    const gone = new Set((before.colourways ?? []).filter((colour) => !back.some((row) => row.id === colour.id)).map((colour) => colour.id))
-    const own = (before.skus ?? []).filter((entry) => {
-      const row = now.get(entry.id)
-      return row !== undefined && isAwayCode(row.sku, row.id) && !gone.has(row.colourwayId) && free(entry)
-    })
-    if (own.length + back.length > 0) parts.push({ style, before, skus: own, colours: back })
-    if (own.length < (before.skus ?? []).filter((entry) => isAwayCode(now.get(entry.id)?.sku ?? '', entry.id)).length) lost.push({ id: style.id, code: style.code, name: style.name })
+    const awaySkus = (before.skus ?? []).filter(stillAway)
+    const awayColours = (before.colourways ?? []).filter((colour) => colourways.some((row) => row.id === colour.id && isAwayCode(row.code, row.id)))
+    if (awaySkus.length + awayColours.length === 0) continue
+    if (style.status !== 'DRAFT') {
+      // The product itself is away (its own import was taken back, or it was archived): it comes first. In use, its cells are switched on there.
+      const own = isAwayCode(style.code, style.id) ? ((await namesBefore(client, 'Style', [style.id], null)).get(style.id)?.code ?? style.code) : style.code
+      lost.push(named(style, own, style.status === 'ARCHIVED' ? 'PRODUCT_AWAY' : 'IN_USE'))
+      continue
+    }
+    const colours = awayColours.filter((colour) => !colourways.some((row) => row.code === colour.code))
+    const shut = new Set(awayColours.filter((colour) => !colours.includes(colour)).map((colour) => colour.id))
+    const own = awaySkus.filter((entry) => !shut.has(now.get(entry.id)!.colourwayId) && free(entry))
+    if (own.length + colours.length > 0) parts.push({ style, before, skus: own, colours })
+    if (own.length < awaySkus.length || colours.length < awayColours.length) lost.push(named(style, style.code, 'CODE_TAKEN'))
   }
-  const listNames = await namesBefore(client, 'SizeScale', kept.lists)
-  const lists = (await client.sizeScale.findMany({ where: { id: { in: [...kept.lists] }, status: 'ARCHIVED' }, select: { id: true, code: true, companyId: true } })).flatMap((list) => (listNames.has(list.id) ? [{ ...list, before: listNames.get(list.id)! }] : []))
-  // A list comes back with a product that has it: one whose products all stay away has nobody.
-  return { products, parts, lists: lists.filter((list) => products.some(({ style }) => style.sizeScaleId === list.id)), lost }
+  return { products, parts, lists: await listsAwayOf(client, products.map(({ style }) => style.sizeScaleId)), lost }
 }
 
-const backLook = (back: Back, stays: Pick<TakeBackLook, 'stays' | 'staysCount'>, changed: number): TakeBackLook => ({
+const backLook = (back: Back, stays: Pick<TakeBackLook, 'stays' | 'staysCount'>, changed: readonly Named[]): TakeBackLook => ({
   products: back.products.length,
   lists: back.lists.length,
   skus: back.parts.reduce((sum, part) => sum + part.skus.length, 0),
   names: namesOf(back.products.map(({ style, before }) => ({ id: style.id, code: before.code!, name: style.name }))),
-  changed,
+  changed: namesOf(changed),
+  changedCount: changed.length,
   ...stays,
-  lost: namesOf(back.lost),
+  lost: back.lost.slice(0, TAKE_BACK_NAMES),
 })
 
-async function bring(tools: CommandTools, _jobId: string, value: unknown): Promise<TakeBackLook> {
+async function bring(tools: CommandTools, jobId: string, taken: TakenBack): Promise<{ look: TakeBackLook; kept: Kept | null }> {
   const { tx, now } = tools
-  const kept = keptOf(value)
+  const kept = keptOf(taken.kept)
   await lockAll(tx, [...kept.styles, ...kept.parts])
-  await lockLists(tx, kept.lists)
-  const back = await backOf(tx, kept)
+  const back = await backOf(tx, jobId, taken)
+  if (back.lost.some((entry) => entry.why === 'PRODUCT_AWAY')) throw new ConflictError('The products it added to are away themselves: bring those back first.')
+  await lockLists(tx, back.lists.map((list) => list.id))
   for (const list of back.lists) await listAgain(tools, list)
   await nameSkus(tx, now, back.products.flatMap(({ before }) => before.skus ?? []), null)
   for (const { style, before } of back.products) {
-    // For every customer again only by a person who ticks it: they see whom it reaches.
-    await tx.style.update({ where: { id: style.id }, data: { status: 'DRAFT', code: before.code!, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
-    tools.audit({ recordType: 'Style', recordId: style.id, companyId: style.companyId, before: { status: 'ARCHIVED', code: style.code }, after: { status: 'DRAFT', code: before.code } })
-    tools.emit({ type: 'style.status_changed', subject: style.id, companyId: style.companyId, payload: { styleId: style.id, code: before.code!, status: 'DRAFT' } })
+    // As it was, also where somebody had archived it by hand. For every customer again only by a person who ticks it: they see whom it reaches.
+    const status = before.status === 'ARCHIVED' ? ('ARCHIVED' as const) : ('DRAFT' as const)
+    await tx.style.update({ where: { id: style.id }, data: { status, code: before.code!, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
+    tools.audit({ recordType: 'Style', recordId: style.id, companyId: style.companyId, before: { status: 'ARCHIVED', code: style.code }, after: { status, code: before.code } })
+    tools.emit({ type: 'style.status_changed', subject: style.id, companyId: style.companyId, payload: { styleId: style.id, code: before.code!, status } })
   }
   for (const { style, before, skus, colours } of back.parts) {
     await nameSkus(tx, now, skus, 'ACTIVE')
     for (const colour of colours) await tx.colourway.update({ where: { id: colour.id }, data: { status: 'ACTIVE', code: colour.code, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
-    // The sizes in the order they had, and what came since behind them.
-    const need = new Set((await tx.variant.findMany({ where: { styleId: style.id, status: 'ACTIVE' }, select: { size: true }, distinct: ['size'] })).map((row) => row.size))
-    const sizes = [...(before.sizes ?? []).filter((size) => style.sizes.includes(size) || need.has(size)), ...style.sizes.filter((size) => !(before.sizes ?? []).includes(size))]
+    // The sizes that went with it, each in its place in the list.
+    const order = new Map((await tx.size.findMany({ where: { scaleId: style.sizeScaleId }, select: { code: true, seq: true } })).map((size) => [size.code, size.seq]))
+    const sizes = [...new Set([...style.sizes, ...(before.gone ?? [])])].sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0))
     await tx.style.update({ where: { id: style.id }, data: { sizes, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     tools.audit({ recordType: 'Style', recordId: style.id, companyId: style.companyId, before: { sizes: style.sizes }, after: { sizes, colourways: colours.map((colour) => colour.code), skus: skus.map((entry) => entry.sku) } })
     changedParts(tools, style, { colours: colours.map((colour) => colour.id), archived: 0, restored: skus.length, sizes: sizes.length !== style.sizes.length })
   }
-  return backLook(back, { stays: [], staysCount: 0 }, 0)
+  // What could not come is away still: it comes when its code is free again.
+  const lost = new Set(back.lost.map((entry) => entry.id))
+  const still: Kept = { styles: kept.styles.filter((id) => lost.has(id)), parts: kept.parts.filter((id) => lost.has(id)) }
+  return { look: backLook(back, { stays: [], staysCount: 0 }, []), kept: still.styles.length + still.parts.length > 0 ? still : null }
 }
 
-/** A list of sizes comes back. Its code may be another list's by now: the products keep THEIR list, under the next free code. */
-async function listAgain(tools: CommandTools, list: Back['lists'][number]): Promise<void> {
+/**
+ * A list of sizes comes back. Its code, or its name, may be another list's by now (the right file made a new one): the products keep THEIR list, under
+ * the next free one.
+ */
+async function listAgain(tools: CommandTools, list: ListAway): Promise<void> {
   const { tx, now } = tools
   const own = list.before.code!
   const stem = own.slice(0, SCALE_LONGEST - 4)
   const held = new Set((await tx.sizeScale.findMany({ where: { code: { startsWith: stem } }, select: { code: true } })).map((row) => row.code))
-  const code = [own, ...Array.from({ length: held.size + 1 }, (_, index) => `${stem}-${index + 2}`)].find((free) => !held.has(free))!
-  await tx.sizeScale.update({ where: { id: list.id }, data: { status: 'ACTIVE', code, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
-  tools.audit({ action: BRING_BACK_ACTION, recordType: 'SizeScale', recordId: list.id, companyId: list.companyId, before: { status: 'ARCHIVED', code: list.code }, after: { status: 'ACTIVE', code } })
+  const numbered = (first: string, next: (number: number) => string, taken: ReadonlySet<string>): string => [first, ...Array.from({ length: taken.size + 1 }, (_, index) => next(index + 2))].find((free) => !taken.has(free))!
+  const code = numbered(own, (number) => `${stem}-${number}`, held)
+  const called = list.before.name ?? list.name
+  const name = numbered(called, (number) => `${called} (${number})`, new Set((await tx.sizeScale.findMany({ where: { name: { startsWith: called }, status: 'ACTIVE' }, select: { name: true } })).map((row) => row.name)))
+  await tx.sizeScale.update({ where: { id: list.id }, data: { status: 'ACTIVE', code, name, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
+  tools.audit({ action: BRING_BACK_ACTION, recordType: 'SizeScale', recordId: list.id, companyId: list.companyId, before: { status: 'ARCHIVED', code: list.code, name: list.name }, after: { status: 'ACTIVE', code, name } })
   tools.emit({ type: 'size_scale.changed', subject: list.id, companyId: list.companyId, payload: { sizeScaleId: list.id, code } })
 }
 
@@ -429,9 +513,10 @@ export async function namesAgain(tools: CommandTools, styleId: string): Promise<
   const wasAway = isAwayCode(style.code, style.id)
   if (!wasAway && colours.length + skus.length === 0) return
   const history = (await tx.auditLog.findMany({ where: { recordType: 'Style', recordId: styleId, action: TAKE_BACK_ACTION }, select: { before: true }, orderBy: [{ at: 'asc' }, { id: 'asc' }] })).map((row) => json(row.before) as NamesBefore)
-  const code = wasAway ? history.flatMap((before) => (before.code ? [before.code] : [])).at(-1) : undefined
-  const colourOf = new Map(history.flatMap((before) => before.colourways ?? []).map((colour) => [colour.id, colour.code]))
-  const skuOf = new Map(history.flatMap((before) => before.skus ?? []).map((entry) => [entry.id, entry]))
+  // The last name of its own: never one from being put away.
+  const code = wasAway ? history.flatMap((before) => (before.code && !isAwayCode(before.code, styleId) ? [before.code] : [])).at(-1) : undefined
+  const colourOf = new Map(history.flatMap((before) => before.colourways ?? []).filter((colour) => !isAwayCode(colour.code, colour.id)).map((colour) => [colour.id, colour.code]))
+  const skuOf = new Map(history.flatMap((before) => before.skus ?? []).filter((entry) => !isAwayCode(entry.sku, entry.id)).map((entry) => [entry.id, entry]))
   const freeCode = code !== undefined && (await tx.style.count({ where: { code } })) === 0 ? code : null
   if (freeCode) await tx.style.update({ where: { id: styleId }, data: { code: freeCode, updatedAt: now }, select: { id: true } })
   const named: string[] = []
@@ -446,11 +531,7 @@ export async function namesAgain(tools: CommandTools, styleId: string): Promise<
   const held = new Set((await tx.variant.findMany({ where: { OR: [{ sku: { in: wanted.map((entry) => entry.sku) } }, { gtin: { in: gtins } }] }, select: { sku: true, gtin: true } })).flatMap((row) => [row.sku, ...(row.gtin ? [row.gtin] : [])]))
   const again = wanted.filter((entry) => !held.has(entry.sku)).map((entry) => ({ ...entry, gtin: entry.gtin && !held.has(entry.gtin) ? entry.gtin : null }))
   await nameSkus(tx, now, again, null)
-  if (wasAway) {
-    const list = await tx.sizeScale.findFirst({ where: { id: style.sizeScaleId, status: 'ARCHIVED' }, select: { id: true, code: true, companyId: true } })
-    const before = list && isAwayCode(list.code, list.id) ? (await namesBefore(tx, 'SizeScale', [list.id])).get(list.id) : undefined
-    if (list && before?.code) await listAgain(tools, { ...list, before })
-  }
+  if (wasAway) for (const list of await listsAwayOf(tx, [style.sizeScaleId])) await listAgain(tools, list)
   if (freeCode === null && named.length + again.length === 0) return
   tools.audit({ action: BRING_BACK_ACTION, recordType: 'Style', recordId: styleId, companyId: style.companyId, ...(freeCode ? { before: { code: style.code } } : {}), after: { ...(freeCode ? { code: freeCode } : {}), ...(named.length > 0 ? { colourways: named } : {}), ...(again.length > 0 ? { skus: again.map((entry) => entry.sku) } : {}) } })
   if (freeCode) tools.emit({ type: 'style.updated', subject: styleId, companyId: style.companyId, payload: { styleId, code: freeCode, fields: ['code'] } })
@@ -458,10 +539,10 @@ export async function namesAgain(tools: CommandTools, styleId: string): Promise<
 
 export const commerceTakeBack: TakeBack = Object.freeze({
   look: async (client, jobId) => lookOf(await planOf(client, jobId)),
-  async lookAway(client, jobId, value) {
-    const back = await backOf(client, keptOf(value))
+  async lookAway(client, jobId, taken) {
+    const back = await backOf(client, jobId, taken)
     const { stays, staysCount } = lookOf(await planOf(client, jobId))
-    return backLook(back, { stays, staysCount }, await changedByHand(client, back.products.map(({ style }) => style.id)))
+    return backLook(back, { stays, staysCount }, (await changedByHand(client, back.products.map(({ style, before }) => ({ id: style.id, code: before.code!, name: style.name })))))
   },
   take,
   bring,

@@ -19,7 +19,7 @@ import { asksOf, dayWhere, filterWhere } from '../list-filters/where' // N33
 import { passChecks } from '../overrides/overrides'
 import type { JobView, RowView } from './contract'
 import { processImporters, type ImportAdapter } from './registry'
-import { takenBack } from './taken-back'
+import { takenAt, takenBack } from './taken-back'
 import { adapterRefusals, importsWall as wallOfImports, maySeeImport, startHeld } from './who'
 
 /**
@@ -224,7 +224,7 @@ export function listImporters(caller: CommandCaller) {
 
 export async function getImport(caller: CommandCaller, jobId: string): Promise<JobView> {
   const { row } = await readVisible(caller, jobId)
-  return viewOf(row, (await caller.withClient((client) => takenBack(client, [jobId]))).get(jobId)?.at)
+  return viewOf(row, takenAt((await caller.withClient((client) => takenBack(client, [jobId]))).get(jobId)))
 }
 
 // ── N33: the filter bar of Recent imports ──
@@ -278,7 +278,7 @@ export async function listImports(
   const page = rows.slice(0, limit)
   const seen = page.filter((row) => maySee(actor, adapterOf(row.importerKey), row))
   const back = await caller.withClient((client) => takenBack(client, seen.filter((row) => adapterOf(row.importerKey)?.takeBack !== undefined && row.status === 'APPLIED').map((row) => row.id)))
-  return { jobs: seen.map((row) => viewOf(row, back.get(row.id)?.at)), nextBefore: rows.length > limit ? page[page.length - 1]!.id : null }
+  return { jobs: seen.map((row) => viewOf(row, takenAt(back.get(row.id)))), nextBefore: rows.length > limit ? page[page.length - 1]!.id : null }
 }
 
 const ROW_SELECT = {

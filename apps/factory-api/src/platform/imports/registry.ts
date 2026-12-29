@@ -3,6 +3,7 @@ import type { Actor, Permission } from '@nexus/factory-domain/core/permissions'
 import type { CellValue } from '@nexus/factory-domain/imports/cells'
 import { importerRegistry, type ExistingRecord, type Importer, type ImportNote, type ImporterRegistry, type RecordValues, type RowIssue, type RowValues } from '@nexus/factory-domain/imports/importer'
 import type { TakeBackView } from '@nexus/factory-domain/imports/take-back'
+import type { TakenBack } from './taken-back'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandTools, CommandTx } from '../../core/command'
 import { locationsImportAdapter } from '../../modules/inventory/locations/importer'
@@ -132,14 +133,14 @@ export interface ImportAdapter {
 export interface TakeBack {
   /** What goes and what stays, as it is now. */
   look(client: Reader, jobId: string): Promise<TakeBackLook>
-  /** What was taken back, and what of it cannot come again. `kept`: the answer of `take`. */
-  lookAway(client: Reader, jobId: string, kept: unknown): Promise<TakeBackLook>
-  /** Puts away what nobody uses, as it is now (locked first), with its rows in the history. Answers what it did, for `bring`. */
-  take(tools: CommandTools, jobId: string): Promise<{ readonly look: TakeBackLook; readonly kept: unknown }>
-  /** Brings back what was put away, with its codes; what cannot come stays away and is named. */
-  bring(tools: CommandTools, jobId: string, kept: unknown): Promise<TakeBackLook>
+  /** What was taken back, and what of it cannot come again. */
+  lookAway(client: Reader, jobId: string, taken: TakenBack): Promise<TakeBackLook>
+  /** Puts away what nobody uses, as it is now (locked first), with its rows in the history. Answers what it did, and what `bring` needs of this and of the takings before it (`taken`). */
+  take(tools: CommandTools, jobId: string, taken: TakenBack | null): Promise<{ readonly look: TakeBackLook; readonly kept: unknown }>
+  /** Brings back what was put away, with its codes; what cannot come stays away and is named. `kept`: what is away still, or null. */
+  bring(tools: CommandTools, jobId: string, taken: TakenBack): Promise<{ readonly look: TakeBackLook; readonly kept: unknown }>
 }
-export type TakeBackLook = Omit<TakeBackView, 'state' | 'may' | 'at'>
+export type TakeBackLook = Omit<TakeBackView, 'state' | 'may' | 'at' | 'rest'>
 type Reader = FactoryClient | CommandTx
 
 /** Declares an importer's adapter (identity, for the types). */

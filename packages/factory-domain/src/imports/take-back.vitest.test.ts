@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { newId } from '../core/ids'
 import { productLinesOf, type HistoryRow } from '../product/history/rules'
 import { STYLE_CODE } from '../product/styles/rules'
-import { awayCode, isAwayCode, staysBecause } from './take-back'
+import { awayCode, holdsParts, isAwayCode, STAYS_BECAUSE, staysBecause } from './take-back'
 
 describe('what keeps a product when its import is taken back', () => {
   const free = { inUse: false, tables: [] as string[], addedByAnother: false }
@@ -12,6 +12,10 @@ describe('what keeps a product when its import is taken back', () => {
     expect(staysBecause({ inUse: true, tables: ['SalesOrderLine'], addedByAnother: true })).toBe('IN_USE')
     expect(['PriceListEntry', 'WorkOrder', 'LabelTemplate', 'RoutingOperation', 'StoredFile', 'Thread'].map((table) => staysBecause({ ...free, tables: [table] }))).toEqual(['PRICE', 'WORK', 'PAPER', 'MATERIALS', 'PICTURE', 'NOTE'])
     expect(staysBecause({ ...free, addedByAnother: true })).toBe('ADDED')
+  })
+  it('what may name any size keeps all that was added to a product; a price, a material or a picture only what it names', () => {
+    expect(STAYS_BECAUSE.filter(holdsParts)).toEqual(['IN_USE', 'ORDER', 'WORK', 'PAPER', 'OTHER'])
+    expect(holdsParts(null)).toBe(false)
   })
   it('a table nobody thought of keeps it too', () => expect(staysBecause({ ...free, tables: ['SomethingNew'] })).toBe('OTHER'))
 })

@@ -24,13 +24,19 @@ const MEANS: readonly (readonly [Exclude<StaysBecause, 'IN_USE' | 'ADDED' | 'OTH
   ['ORDER', /^(SalesOrder|Quote|Inquiry|PortalOrderRequest|OrderLineAsk|OrderChangeRequest|Return|Complaint|ServiceCase|Repair)/],
   ['PRICE', /^(PriceList|AgreedPrice|MoqRule|SizeSurcharge|CustomerRequirement)/],
   ['WORK', /^(WorkOrder|PlannedWorkOrder|SampleRound|SampleSwatch|PurchaseOrder|Item|GarmentDowngrade|FirstPiece|WorkInstruction|ProductionControl|Nonconformance|PieceRate)/],
-  ['PAPER', /^(LabelTemplate|Certificate|ComplianceDocument|TechnicalFile|Ppe|ProductSafety|AuthorityRequest|EconomicOperator|Sustainability|TypeChangeReview|AccidentLog|Recall)/],
+  ['PAPER', /^(LabelTemplate|Certificate|ComplianceDocument|TechnicalFile|GeneratedDocument|ClaimUse|Ppe|ProductSafety|AuthorityRequest|EconomicOperator|Sustainability|TypeChangeReview|AccidentLog|Recall)/],
   ['MATERIALS', /^(Bom|Routing|StyleRoute|Protector|PatternPiece|MeasurementSpec|CostSheet|StyleOtherCost|StyleCuttingLoss|LeatherCost|ClickingDie|StyleOptionGroup|SizeWeight|Packaging|Prepack|AqlProfile)/],
   ['PICTURE', /^(StyleImage|StyleArtwork|StyleRevisionFile|StoredFile)$/],
   ['NOTE', /^(Thread|Task|Reminder|StyleText|ChangeRequest|ChangeOrder|ApprovalRequest)/],
 ]
 
 const meansOf = (table: string): StaysBecause => MEANS.find(([, pattern]) => pattern.test(table))?.[0] ?? 'OTHER'
+
+/**
+ * What keeps everything an import added to a product that was there before it: a use that can name any size or colour of it. The others (its price,
+ * its materials, its pictures, a note) keep only the colour or the size they name.
+ */
+export const holdsParts = (why: StaysBecause | null): boolean => why !== null && ['IN_USE', 'ORDER', 'WORK', 'PAPER', 'OTHER'].includes(why)
 
 /** What keeps a product, or null: nobody uses it. */
 export function staysBecause(facts: { readonly inUse: boolean; readonly tables: readonly string[]; readonly addedByAnother: boolean }): StaysBecause | null {
@@ -53,6 +59,10 @@ export const TAKE_BACK_NAMES = 200
 
 const named = output({ id: id(), code: z.string(), name: z.string() })
 
+/** Why something cannot come back: another record has its code, an SKU or a barcode now; the product it was added to is in use now, or is away itself. */
+export const LOST_BECAUSE = ['CODE_TAKEN', 'IN_USE', 'PRODUCT_AWAY'] as const
+export type LostBecause = (typeof LOST_BECAUSE)[number]
+
 /** READY: something goes with a press. NOTHING: nobody can take anything of it back (all of it is used, or gone). TAKEN: it was taken back. */
 export const TAKE_BACK_STATES = ['READY', 'NOTHING', 'TAKEN'] as const
 
@@ -68,12 +78,15 @@ export const takeBackView = output({
   /** SKUs that were added to products which were there before: only these go of them. */
   skus: z.number().int().min(0),
   names: z.array(named),
-  /** Of what goes: products somebody changed by hand since. */
-  changed: z.number().int().min(0),
-  /** What stays, each with why. */
-  stays: z.array(output({ kind: z.enum(['PRODUCT', 'LIST']), id: id(), code: z.string(), name: z.string(), why: z.enum([...STAYS_BECAUSE, ...LIST_STAYS_BECAUSE]) })),
+  /** Of what goes: products somebody changed by hand since; that work comes back only with them. */
+  changed: z.array(named),
+  changedCount: z.number().int().min(0),
+  /** What stays, each with why. PART: of a product that was there before, `count` SKUs that the import added. */
+  stays: z.array(output({ kind: z.enum(['PRODUCT', 'PART', 'LIST']), id: id(), code: z.string(), name: z.string(), count: z.number().int().min(0).optional(), why: z.enum([...STAYS_BECAUSE, ...LIST_STAYS_BECAUSE]) })),
   staysCount: z.number().int().min(0),
-  /** TAKEN: what cannot come back, for another record has its code, a SKU or a barcode now. */
-  lost: z.array(named),
+  /** The other way, for a part of it. TAKEN: what stayed then and can go now, for nobody uses it any more. Else: what could not come back then, and can now. */
+  rest: output({ products: z.number().int().min(0), lists: z.number().int().min(0), skus: z.number().int().min(0) }).nullable(),
+  /** What is away and cannot come back, each with why. While one waits for its own product (PRODUCT_AWAY), nothing is brought back. */
+  lost: z.array(named.extend({ why: z.enum(LOST_BECAUSE) })),
 })
 export type TakeBackView = z.infer<typeof takeBackView>
