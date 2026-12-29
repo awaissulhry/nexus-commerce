@@ -195,8 +195,8 @@ describe('what stands under each tab', () => {
 
   it('the ticked orders for the window Pack…, in the order they were ticked', () => {
     expect(packOrdersOf(ORDERS, ['so-1', 'so-2'])).toEqual([
-      { id: 'so-1', number: 'SO-2026-0101', lines: [{ workOrderSizeId: 'a1', quantity: 4 }, { workOrderSizeId: 'a1b', quantity: 1 }] },
-      { id: 'so-2', number: 'SO-2026-0102', lines: [{ workOrderSizeId: 'a2', quantity: 3 }] },
+      { id: 'so-1', number: 'SO-2026-0101', partyId: 'party-A', lines: [{ workOrderSizeId: 'a1', quantity: 4 }, { workOrderSizeId: 'a1b', quantity: 1 }] },
+      { id: 'so-2', number: 'SO-2026-0102', partyId: 'party-A', lines: [{ workOrderSizeId: 'a2', quantity: 3 }] },
     ])
   })
 })

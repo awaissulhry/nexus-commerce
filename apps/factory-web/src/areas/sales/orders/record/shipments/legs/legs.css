@@ -65,6 +65,9 @@
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-muted);
 }
+/* "Where does it go?": the question, its line, the addresses, another one. */
+.fw-ways-where { display: grid; gap: var(--nds-space-10); }
+.fw-ways-where > :is(h3, p) { margin: 0; }
 .fw-ways-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));

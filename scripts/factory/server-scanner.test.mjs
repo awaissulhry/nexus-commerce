@@ -114,8 +114,6 @@ test('compose.yml: the scanner is off by itself, one fixed image, an ordinary us
   assert.match(block('scanner'), /scanner_signatures:\/var\/lib\/clamav:ro$/m)
   assert.match(block('scanner'), /'AlertExceedsMax yes'/)
   assert.match(block('scanner'), /'AlertEncryptedArchive yes'/)
-  // Signatures that came while it loaded the old ones: noted before it starts, told once it answers.
-  assert.match(block('scanner'), /touch \/tmp\/began\n\s+clamd --config-file[\s\S]+PONG[\s\S]+-newer \/tmp\/began[\s\S]+echo RELOAD \| nc/)
   // So one that goes over a limit is always said.
   const megabytes = (name) => Number(new RegExp(`'${name} (\\d+)M'`).exec(compose)[1])
   assert.ok(megabytes('MaxFileSize') > megabytes('MaxScanSize'))
@@ -131,4 +129,31 @@ test('compose.yml: the scanner takes the largest file that the programs take', (
   const rules = readFileSync(fileURLToPath(new URL('../../apps/factory-api/src/platform/files/multipart/rules.ts', import.meta.url)), 'utf8')
   const largest = Number(/TENANT_LARGE_FILE_MAX_BYTES = (\d+) \* MIB/.exec(rules)[1])
   for (const limit of ['StreamMaxLength', 'MaxFileSize']) assert.ok(Number(new RegExp(`${limit} (\\d+)M`).exec(compose)[1]) > largest, limit)
+})
+
+test('compose.yml: a newer list in the folder is loaded, once for each; the same, an older or an unreadable one, or a scanner that does not answer, is left alone', () => {
+  const from = compose.indexOf('        told=\n')
+  const loop = compose.slice(from, compose.indexOf('        done &\n', from)).replaceAll('$$', '$')
+  /** The scanner's own lines for five minutes, beside these lists; the scanner is made up, and uses the number `uses` until it is told to load. */
+  const minutes = (lists, uses) => {
+    const folder = mkdtempSync(join(tmpdir(), 'signatures-'))
+    for (const [name, head] of Object.entries(lists)) writeFileSync(join(folder, name), head)
+    writeFileSync(join(folder, 'uses'), uses)
+    const script = `set -eu
+minute=0; scanner=1
+sleep() { minute=$((minute + 1)); [ "$minute" -le 5 ]; }
+kill() { :; }
+nc() { read -r asked; case "$asked" in VERSION) cat "${folder}/uses" ;; RELOAD) echo RELOADING ;; esac; }
+${loop.replaceAll('/var/lib/clamav', folder)}        done
+`
+    return execFileSync('sh', ['-c', script], { encoding: 'utf8' }).trim().split('\n').filter(Boolean)
+  }
+  const list = (number) => `ClamAV-VDB:13 Dec 2026 07-26 +0000:${number}:355000:90:X:X:seed:1${' '.repeat(400)}`
+  const loads = (from, to) => [`scanner: it uses the signatures ${from}, and ${to} are there; it loads them now`, 'RELOADING']
+  assert.deepEqual(minutes({ 'daily.cvd': list(28210) }, 'ClamAV 1.4.7/27927/Sun Mar  1 07:26:00 2026'), loads(27927, 28210))
+  // Fetched as differences it has another name; for a moment both are there.
+  assert.deepEqual(minutes({ 'daily.cvd': list(27927), 'daily.cld': list(28210) }, 'ClamAV 1.4.7/27927/x'), loads(27927, 28210))
+  for (const uses of ['ClamAV 1.4.7/28210/x', 'ClamAV 1.4.7/28211/x', 'ClamAV 1.4.7', '']) assert.deepEqual(minutes({ 'daily.cvd': list(28210) }, uses), [], uses)
+  assert.deepEqual(minutes({}, 'ClamAV 1.4.7/28210/x'), [])
+  assert.deepEqual(minutes({ 'daily.cvd': 'half a file' }, 'ClamAV 1.4.7/28210/x'), [])
 })

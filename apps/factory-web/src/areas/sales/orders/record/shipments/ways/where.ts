@@ -12,6 +12,16 @@ export interface WhereChoice {
   readonly line: string
 }
 
+/** The question as a window draws it. */
+export interface WhereModel {
+  /** Null: they are being read. */
+  readonly choices: readonly WhereChoice[] | null
+  /** This person may add an address to a customer. */
+  readonly mayAdd: boolean
+  /** NO_RIGHT: this person does not read the customer's addresses. LOST: they did not come. */
+  readonly failed: 'NO_RIGHT' | 'LOST' | null
+}
+
 /** The server says that the order has no delivery address and the shipment names none. */
 export const asksWhere = (error: unknown): boolean => isApiError(error) && error.issues.some((issue) => issuePath(issue) === 'body/shipToAddressId')
 

@@ -87,7 +87,16 @@ export async function askFor(caller: CommandCaller, body: AskBody, idempotencyKe
   const piece = shipment && body.partId && !law ? await caller.withClient((db) => pieceOnItsWay(db, shipment.id, body.partId!)) : null
   if (body.partId && !law && (!piece || piece.takenBack)) throw new NotFoundError('Not found.')
   if (law && !body.styleId) throw new ValidationError('Say of which product.', [{ path: 'body/styleId', message: 'A paper of the law is of one product.' }])
-  const style = law ? await caller.withClient((db) => db.style.findUnique({ where: { id: body.styleId! }, select: { id: true, code: true, name: true } })) : null
+  // Only a product that is in these goods, or that this customer ordered: any other one is as unknown as one that is not there.
+  const style = law
+    ? await caller.withClient(async (db) => {
+        const styleId = body.styleId!
+        const theirs =
+          (shipment && (await db.shipmentLine.findFirst({ where: { shipmentId: shipment.id, workOrderSize: { workOrder: { styleId } } }, select: { id: true } }))) ||
+          (await db.salesOrderLine.findFirst({ where: { styleId, order: { partyId, companyId } }, select: { id: true } }))
+        return theirs ? db.style.findUnique({ where: { id: styleId }, select: { id: true, code: true, name: true } }) : null
+      })
+    : null
   if (law && !style) throw new NotFoundError('Product not found.')
   const on = askedOn(body.paper, style?.id ?? null, shipment?.id ?? null)
   if (!on) throw new ValidationError('A customs paper is asked for a shipment.', [{ path: 'body/shipmentId', message: 'Name the shipment.' }])

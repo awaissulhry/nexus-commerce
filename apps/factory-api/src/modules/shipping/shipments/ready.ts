@@ -307,10 +307,14 @@ async function shipsWithReader(
   const site = from ? await client.site.findUnique({ where: { id: from }, select: { companyId: true } }) : null
   const shipment = joinShipmentOf(joinOrderOf(asked), { number: null, status: 'DRAFT', siteId: from ?? '', siteCompanyId: site?.companyId ?? asked.companyId })
   const others = await joinOrdersOf(client, groups.map((group) => group.salesOrderId).filter((id) => id !== asked.id))
+  // Goods that go straight to somebody the customer named travel with no other order.
+  const straight = new Set<string>()
+  for (const id of others.size === 0 ? [] : [asked.id, ...others.keys()]) if (await openDeliveryOfOrder(client, id)) straight.add(id)
   return (salesOrderId, siteIds) => {
     if (salesOrderId === asked.id) return null
     const row = others.get(salesOrderId)
     if (!row) return { allowed: false, code: 'CUSTOMER', why: 'Sales order not found.' }
+    if (straight.has(salesOrderId) || straight.has(asked.id)) return { allowed: false, code: 'SHIP_TO', why: `${row.number} and ${asked.number} do not go to the same person.` }
     return joinVerdict(joinProblems(shipment, joinOrderOf(row, from ? [...new Set(siteIds)] : undefined)))
   }
 }
