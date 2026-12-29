@@ -5,23 +5,26 @@
  * The real stops, hourly jobs, queue and worker on PGlite; Amazon is a map (test-support/low-bid-world.ts). Made-up names and amounts.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { OPEN, amazonMock, atAmazon, closeWorld, db, dbMock, gateMock, inside, later, nexus, openWorld, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
+import { OPEN, amazonMock, atAmazon, closeWorld, db, dbMock, gateMock, inside, later, meanwhile, nexus, openWorld, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
 
 vi.mock('../../db.js', () => dbMock())
 vi.mock('../../lib/queue.js', () => queueMock())
 vi.mock('./ads-write-gate.js', (original) => gateMock(original as never))
 /** What went to the endpoints of Brands and Display. */
-const shop = vi.hoisted(() => ({ asked: [] as string[] }))
+const shop = vi.hoisted(() => ({ asked: [] as string[], refuses: null as string | null, soldOut: false }))
 vi.mock('./ads-api-client.js', async (original) => ({
   ...(await amazonMock(original as never)),
   sendSbSdUpdate: async (_ctx: unknown, request: unknown) => {
     const said = JSON.stringify(request), id = /"(?:adGroupId|targetId|keywordId)":"?(\d+)/.exec(said)?.[1], bid = /"(?:bid|defaultBid)":([\d.]+)/.exec(said)?.[1]
-    shop.asked.push(said); if (id && bid) world.amazon.set(id, Math.round(Number(bid) * 100))
+    shop.asked.push(said); if (id && id === shop.refuses) return { ok: false, mode: 'live', rawResponse: null, error: 'HTTP 400 INVALID_ARGUMENT bid' }
+    if (id && bid) world.amazon.set(id, Math.round(Number(bid) * 100))
     return { ok: true, mode: 'live', rawResponse: {}, error: null }
   },
+  createKeyword: async (_ctx: unknown, input: unknown) => { shop.asked.push(`new ${JSON.stringify(input)}`); return { ok: true, mode: 'live', externalId: '998', rawResponse: {}, error: null } },
   createSbKeyword: async (_ctx: unknown, input: unknown) => { shop.asked.push(`new ${JSON.stringify(input)}`); return { ok: true, mode: 'live', externalId: '999', rawResponse: {}, error: null } },
 }))
 vi.mock('./ads-profile-resolver.js', async (original) => ({ ...(await original<object>()), adsClientContextFor: async () => ({ profileId: 'P-TEST', region: 'EU' }) }))
+vi.mock('./ads-retail-readiness.service.js', async (original) => ({ ...(await original<object>()), analyzeRetailReadiness: async (q: { campaignId?: string }) => ({ campaigns: q.campaignId ? [{ campaignId: q.campaignId, verdict: shop.soldOut ? 'pause' : 'ok' }] : [] }) }))
 vi.mock('./ads-automation-notify.service.js', () => ({ notifyAutomation: vi.fn(async () => 0) }))
 vi.mock('./ads-engine-lock.js', async (original) => ({ ...(await original<object>()), engineLockHeld: async () => ({ held: false }), guardLiveRun: async (_e: string, fn: () => Promise<unknown>) => ({ ran: true, value: await fn() }) }))
 vi.mock('./ads-automation-state.service.js', async (original) => ({ ...(await original<object>()), getAutomationState: async () => ({ autonomy: 'AUTO', halted: false, degraded: false, haltReason: null }) }))
@@ -54,7 +57,7 @@ vi.setConfig({ testTimeout: 90_000 })
 beforeAll(openWorld, 180_000)
 afterAll(closeWorld, 30_000)
 afterEach(() => { vi.unstubAllEnvs(); vi.useRealTimers() })
-beforeEach(async () => { await inside(async () => { for (const t of [db().bidHold, db().adSchedule, db().adBudgetPlan, db().amazonAdsDailyPerformance, db().cronRun]) await (t as { deleteMany: (a: object) => Promise<unknown> }).deleteMany({}) }); await resetWorld(); shop.asked = []; world.gate = () => OPEN })
+beforeEach(async () => { await inside(async () => { for (const t of [db().bidHold, db().adSchedule, db().adBudgetPlan, db().amazonAdsDailyPerformance, db().cronRun, db().automationRule]) await (t as { deleteMany: (a: object) => Promise<unknown> }).deleteMany({}) }); await resetWorld(); Object.assign(shop, { asked: [], refuses: null, soldOut: false }); world.gate = () => OPEN })
 
 describe.each(Object.keys(KINDS) as Kind[])('%s', (kind) => {
   beforeEach(() => brand(kind))
@@ -120,6 +123,20 @@ describe('old marks that never held anything', () => {
       expect([await inside(() => db().bidHold.count({ where: { endedAt: null } })), (await markOf())[0]]).toEqual([left, left ? BUDGET : null])
     }
   })
+  it('🔴 a stop that has just begun keeps its mark: its first bid is not low yet', async () => {
+    await brand('Display that pays for clicks'); await oldMark('automation:claude-rule'); const began = (minutes: number) => inside(() => db().campaign.update({ where: { id: 'b' }, data: { bidsSuppressedAt: new Date(Date.now() - minutes * 60_000) } }))
+    for (const minutes of [0, 9]) { await began(minutes); expect(await inside(() => runLowBidWatchOnce())).not.toMatch(/false stops/); expect((await markOf())[0]).toBe('automation:claude-rule') } await began(11); expect(await inside(() => runLowBidWatchOnce())).toMatch(/false stops cleared: 1/)
+    // The same for an ad group that is stopped alone.
+    await resetWorld(); await brand('Display that pays for clicks'); await oldMark(BUDGET, { group: true }); await inside(() => db().adGroup.update({ where: { id: 'bg' }, data: { bidsSuppressedAt: new Date() } })); await inside(() => runLowBidWatchOnce()); expect((await markOf())[1]).toBe(BUDGET)
+  })
+  it('🔴 a stop of Display by a rule of Claude: the look comes at every moment of it, and it stops all the same', async () => {
+    const RULE = { actor: 'automation:claude-rule', reason: 'test', allowSbSd: true } as const
+    for (const read of [1, 2, 3, 4, 5]) { await resetWorld(); await brand('Display that pays for clicks'); meanwhile('adTarget.findMany', read, () => inside(() => runLowBidWatchOnce())); await inside(() => stops.suppressCampaignBids('b', RULE)); world.slowRead = null; await drain(); expect([read, bidsThere(), (await markOf())[0]]).toEqual([read, [2, 2, 2], RULE.actor]) }
+  })
+  it('a bid that Amazon refuses to take low: the others are low, so the mark stays', async () => {
+    await brand('Display that pays for clicks'); shop.refuses = '903'; await inside(() => stops.suppressCampaignBids('b', { actor: 'automation:claude-rule', reason: 'test', allowSbSd: true })); await drain(); expect(bidsThere()).toEqual([2, 70, 2])
+    await inside(() => db().campaign.update({ where: { id: 'b' }, data: { bidsSuppressedAt: new Date(Date.now() - 3_600_000) } })); await inside(() => runLowBidWatchOnce()); expect((await markOf())[0]).toBe('automation:claude-rule')
+  })
   it('a real stop of Sponsored Products is never looked at', async () => {
     await inside(() => stops.suppressCampaignBids('c', { actor: BUDGET, reason: 'test' })); await drain(); expect(await inside(() => runLowBidWatchOnce())).not.toMatch(/false stops/); expect((await nexus()).stop).toBe('on'); expect(atAmazon()).toEqual({ g: 2, t1: 2, t2: 2 })
   })
@@ -141,6 +158,22 @@ describe('a mark that is gone wakes nothing up', () => {
     await brand(kind); await ENGINES[engine]!(); await drain(); expect([bidsThere(), shop.asked, world.calls.filter((id) => /^90/.test(id))]).toEqual([FULL, [], []])
     expect((await inside(() => db().adTarget.findMany({ where: { adGroupId: 'bg' }, orderBy: { id: 'asc' }, select: { bidCents: true, baseBidFromCents: true, suppressedFromBidCents: true } })))).toEqual([70, 90].map((bidCents) => ({ bidCents, baseBidFromCents: null, suppressedFromBidCents: null })))
   })
+  const harvest = () => inside(() => writeHarvest({ term: 'new one', isAsin: false, match: 'EXACT', destAdGroupId: 'bg', bidCents: 45, keywordTargetId: null, sources: [] } as never, { actor: 'automation:harvest', manual: false, reason: 'test' } as never))
+  const lowNow = (more: object) => ({ type: 'dayparting_apply', timezone: 'UTC', campaignIds: ['b'], windows: [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, start: '00:00', end: '24:00', adj: 'pause' })), ...more })
+  const weekRule = (more: object, action: object = {}) => inside(() => db().automationRule.create({ data: { name: 'r', domain: 'advertising', trigger: 'SCHEDULE', enabled: true, dryRun: false, autonomyLevel: 'AUTO', actions: [lowNow(action)], ...more } as never }))
+  const CLOSED = { windows: [{ startHour: (HOUR + 3) % 24, endHour: (HOUR + 3) % 24 + 1 }] }
+  /** What would have stopped the campaign now, and left its mark. */
+  const WANTED: Record<string, [() => Promise<unknown>, RegExp]> = {
+    'its products are sold out': [async () => { shop.soldOut = true }, /cannot be sold now/], 'the window of its schedule is closed': [() => schedule(CLOSED), /window .* is closed/], 'a rule has its low hours now': [() => weekRule({}), /rule .* low hours/],
+  }
+  it.each((Object.keys(KINDS) as Kind[]).flatMap((k) => Object.keys(WANTED).map((w) => [k, w] as const)))('🔴 %s: a harvest adds nothing while %s; without that it adds its keyword, as always', async (kind, wanted) => {
+    await brand(kind); const [begin, why] = WANTED[wanted]!; await begin(); expect(await harvest()).toMatchObject({ status: 'HELD', why: expect.stringMatching(why) }); expect(shop.asked).toEqual([])
+    shop.soldOut = false; await inside(async () => { await db().adSchedule.deleteMany({}); await db().automationRule.deleteMany({}) }); expect(await harvest()).toMatchObject({ status: 'DONE' })
+  })
+  it.each([
+    ['a schedule that is off', () => schedule({ ...CLOSED, enabled: false })], ['a schedule in its open window', () => schedule({ windows: [{ startHour: 0, endHour: 24 }] })], ['an hourly plan, which leaves these campaigns alone', () => schedule({ defaultTargetKey: 'hold' })],
+    ['a rule that only asks', () => weekRule({ autonomyLevel: 'PROPOSE', dryRun: true })], ['a rule that is off', () => weekRule({ enabled: false })], ['a rule of another campaign', () => weekRule({}, { campaignIds: ['c'] })],
+  ] as const)('%s holds no harvest back', async (_what, begin) => { await brand('Sponsored Brands'); await begin(); expect(await harvest()).toMatchObject({ status: 'DONE' }) })
   it('🔴 a harvest into a Brands campaign: the mark held it back at the month limit, and it still waits there; under the limit it adds its keyword, as always', async () => {
     vi.stubEnv('NEXUS_ENABLE_AMAZON_ADS_CRON', '1'); vi.stubEnv('NEXUS_BUDGET_ENFORCE_APPLY', '1'); await brand('Sponsored Brands'); const month = new Date().toISOString().slice(0, 7)
     vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${month}-15T09:00:00Z`) }) // a day of the month has to be over
@@ -148,7 +181,6 @@ describe('a mark that is gone wakes nothing up', () => {
       await db().marketplace.upsert({ where: { channel_code: { channel: 'AMAZON', code: 'IT' } }, create: { channel: 'AMAZON', code: 'IT', name: 'Amazon', region: 'EU', currency: 'EUR', language: 'en' }, update: {} } as never); await db().amazonAdsConnection.deleteMany({}); await db().amazonAdsConnection.create({ data: { profileId: 'P-TEST', marketplace: 'IT', isActive: true, mode: 'production', writesEnabledAt: new Date() } as never })
       await db().adBudgetPlan.create({ data: { marketplace: 'IT', month, monthlyBudgetCents: 1_000, stopOverSpend: true, autoPacing: false } as never }); await db().amazonAdsDailyPerformance.create({ data: { profileId: 'P-TEST', marketplace: 'IT', entityType: 'CAMPAIGN', entityId: '901', localEntityId: 'b', date: new Date(`${month}-01T00:00:00Z`), costMicros: 15_000_000n, currencyCode: 'EUR', reportedAt: new Date(), reportRunId: 'run-1', adProduct: 'SPONSORED_BRANDS' } as never })
     })
-    const harvest = () => inside(() => writeHarvest({ term: 'new one', isAsin: false, match: 'EXACT', destAdGroupId: 'bg', bidCents: 45, keywordTargetId: null, sources: [] } as never, { actor: 'automation:harvest', manual: false, reason: 'test' } as never))
     expect(await harvest()).toMatchObject({ status: 'HELD', why: expect.stringMatching(/month limit/) }); expect(shop.asked).toEqual([]); await inside(() => db().adBudgetPlan.updateMany({ data: { monthlyBudgetCents: 100_000 } })); expect(await harvest()).toMatchObject({ status: 'DONE' }); expect(shop.asked).toEqual([expect.stringMatching(/^new .*"bid":0.45/)])
   })
 })
