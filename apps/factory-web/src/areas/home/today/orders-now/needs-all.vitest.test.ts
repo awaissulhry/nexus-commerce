@@ -137,6 +137,8 @@ describe('"Needs you" counts everything only this person can solve', () => {
   it('a new factory always has a next step: the road to its first basket, then the floor until somebody can work there, then the rest', () => {
     const lists = (order: string[], floor: Record<string, string>, road: unknown[] = []) => ({ road, order: order.map((state) => ({ id: 'product', state })), floor: Object.entries(floor).map(([id, state]) => ({ id, state, detail: { key: '' } })), aside: [], later: [] }) as never
     expect(toReadyOf(lists(['done', 'open', 'blocked', 'off'], { letter: 'open', cartons: 'open', team: 'done' }))).toEqual({ order: 2, floor: 2, papersOnly: false, unread: false, next: null, road: [] })
+    // One person alone cannot finish a garment: Today says it under the road too.
+    expect(firstStepsOf({ ...toReadyOf({ ...lists([], {}, [{ id: 'fill', state: 'open' }]), needsTwo: { href: '/w/A/admin/users' } }) }, false)).toMatchObject([{ kind: 'road', needsTwo: { href: '/w/A/admin/users' } }])
     // A printer that is not there stops nobody on the floor.
     expect(toReadyOf(lists(['done'], { letter: 'done', workData: 'done', floorNames: 'done', device: 'done', people: 'done', printer: 'open' }))).toEqual({ order: 0, floor: 0, papersOnly: false, unread: false, next: null, road: [] })
     // "Go on" leads to the very next page: of what the floor needs first, else of the list.
