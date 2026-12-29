@@ -35,6 +35,8 @@ describe('a delivery: the numbers of the order stand there', () => {
     expect(text({ came })).toContain('3 pcs less')
     expect(text({ came })).toContain('This came')
     expect(text()).toContain('All is here')
+    // The number stands once, in every language.
+    for (const locale of ['en', 'it', 'ur'] as const) expect(text({}, locale), locale).not.toMatch(/200 +\u2068?200/)
   })
 
   it('less leather: the share of the area; an order that says no number of hides asks for it first', () => {
