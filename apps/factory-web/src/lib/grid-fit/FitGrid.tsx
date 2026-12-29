@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { gridGeometry, NexusGrid, type ColDef, type ColGroupDef, type GridApi, type NexusGridProps } from '@nexus/ui/grid'
-import { fitWidths } from './fit'
+import { fitWidths, pageIsRight } from './fit'
 import { measureColumns } from './measure'
 import { letRowsStand } from './rows-stand'
 import './grid-fit.css'
@@ -44,10 +44,18 @@ export function FitGrid<T>(props: NexusGridProps<T>) {
   const [tight, setTight] = useState(() => surelyTight((columnDefs ?? []) as Def<T>[], !!props.rowSelection))
   const [bornTight] = useState(tight)
   const byHand = useRef(false)
-  const stiff = useRef(new Set<string>())
+  /** The width of a column the page says nothing about: the one it had at first. */
+  const began = useRef(new Map<string, number>())
+  /** The columns whose width is from here. */
+  const ours = useRef(new Set<string>())
+  /** The page's own widths are good after all: they are put back once, when the grid has the page's columns again. */
+  const goesBack = useRef(false)
   /** How often it was fitted since the page last changed something: it rests after a few, whatever the cells do. */
   const turns = useRef(0)
   const lastWidth = useRef(0)
+  /** The widest scroll bar this list has had. With the page's widths its rows may be higher and bring the bar, with the shared ones it goes: the page's
+   * widths come back only when they are good beside the bar too, or the list would jump to and fro. */
+  const barOnce = useRef(0)
   /** All columns stood in the card at the last fit. More rows may bring a scroll bar with room of its own: then they share what is left. */
   const stood = useRef(false)
   const frame = useRef(0)
@@ -69,13 +77,20 @@ export function FitGrid<T>(props: NexusGridProps<T>) {
     const shown = grid.getAllDisplayedColumns()
     const own = new Map(leaves((now.current.columnDefs ?? []) as Def<T>[]).map((def) => [idOf(def), def]))
     const middle = shown.filter((column) => !column.getPinned())
+    // A column that the page pins now (its money, in a wide card) is the page's again, with the width the page gives it.
+    const pinnedAgain = shown.filter((column) => column.getPinned() && ours.current.has(column.getColId()))
+    if (pinnedAgain.length > 0) {
+      for (const column of pinnedAgain) ours.current.delete(column.getColId())
+      grid.applyColumnState({ state: pinnedAgain.map((column) => ({ colId: column.getColId(), width: askedOf(own.get(column.getColId()) ?? {}, began.current.get(column.getColId()) ?? column.getActualWidth()), flex: null })) })
+    }
     const pinned = shown.filter((column) => column.getPinned()).reduce((total, column) => total + column.getActualWidth(), 0)
     const bar = Number.parseFloat(getComputedStyle(box.closest('.ag-root') ?? wrap).getPropertyValue('--ag-internal-pinned-right-sticky-offset')) || 0
     // A pinned column may leave next to nothing on a phone. The others take their widths all the same and slide beside it: left as they are they would
     // stand at the least width of a tight list, and "2.50" read "2.".
     const room = Math.max(LEAST_ROOM, Math.floor(box.clientWidth - pinned - bar))
     if (middle.length === 0) return
-    const measured = measureColumns(wrap, middle.map((column) => column.getColId()), stiff.current)
+    barOnce.current = Math.max(barOnce.current, bar)
+    const measured = measureColumns(wrap, middle.map((column) => column.getColId()))
     const columns = middle.map((column) => {
       const id = column.getColId()
       const def = own.get(id)
@@ -83,21 +98,34 @@ export function FitGrid<T>(props: NexusGridProps<T>) {
       const head = seen?.head ?? 0
       const fixed = isFixed(def)
       const most = fixed ? Number.POSITIVE_INFINITY : (def?.maxWidth ?? Number.POSITIVE_INFINITY)
+      if (!began.current.has(id)) began.current.set(id, column.getActualWidth())
+      const first = began.current.get(id)!
       // A column that nobody can size keeps the page's width, unless its own head does not fit in it ("Picture").
-      const asked = id === SELECTION_COLUMN ? column.getActualWidth() : Math.max(fixed ? (def?.width ?? def?.initialWidth ?? def?.maxWidth ?? def?.minWidth ?? column.getActualWidth()) : askedOf(def!, column.getActualWidth()), Math.min(head, most))
-      return { id, asked, head, fixed, need: seen?.need || asked, most, least: seen ? Math.max(seen.least, seen.stiff ? Math.min(asked, seen.need) : 0) : asked }
+      const width = id === SELECTION_COLUMN ? column.getActualWidth() : fixed ? (def?.width ?? def?.initialWidth ?? def?.maxWidth ?? def?.minWidth ?? first) : askedOf(def!, first)
+      const asked = id === SELECTION_COLUMN ? width : Math.max(width, Math.min(head, most))
+      return { id, asked, width, flex: fixed ? 0 : (def?.flex ?? 0), head: id === SELECTION_COLUMN ? 0 : Math.min(head, most), fixed, need: seen?.need || asked, most, least: seen ? Math.max(seen.least, seen.stiff ? Math.min(asked, seen.need) : 0) : asked }
     })
-    const wrong = middle.some((column, at) => column.getColId() !== SELECTION_COLUMN && column.getActualWidth() < Math.min(columns[at]!.head, columns[at]!.asked) - 1)
-    if (!now.current.tight && !wrong && columns.reduce((total, column) => total + column.asked, 0) <= room) return
+    const frameOf = wrap.closest('.fw-fit')
+    // Asked of the page's words and the room alone, in both directions: a card that was narrow for a moment leaves nothing behind.
+    const right = pageIsRight(columns, room)
     if (!now.current.tight) {
-      setTight(true)
+      if (!right) setTight(true)
+      else if (goesBack.current) {
+        grid.applyColumnState({ state: columns.filter(({ id }) => id !== SELECTION_COLUMN).map(({ id, width, flex }) => ({ colId: id, width, flex: flex || null })) })
+        frameOf?.setAttribute('data-fitted', '')
+      }
+      goesBack.current = false
+      return
+    }
+    if (right && pageIsRight(columns, room + bar - barOnce.current) && frameOf && !frameOf.hasAttribute('data-close')) {
+      goesBack.current = true
+      setTight(false)
       return
     }
     const inRoom = middle.reduce((total, column) => total + column.getActualWidth(), 0) <= room
     if (onlyCut && middle.every((column, at) => column.getActualWidth() >= columns[at]!.least - 1) && (inRoom || !stood.current)) return
     const { widths, fits } = fitWidths(columns, room)
     stood.current = fits
-    const frameOf = wrap.closest('.fw-fit')
     if (!fits && frameOf && !frameOf.hasAttribute('data-close')) {
       // Before a column goes beyond the edge the cells stand a little closer, and all is measured once more.
       frameOf.setAttribute('data-close', '')
@@ -105,7 +133,10 @@ export function FitGrid<T>(props: NexusGridProps<T>) {
       return
     }
     const changed = middle.filter((column) => Math.abs(column.getActualWidth() - widths.get(column.getColId())!) >= 1)
-    if (changed.length > 0 && turns.current++ < TURNS) grid.applyColumnState({ state: middle.filter((column) => column.getColId() !== SELECTION_COLUMN).map((column) => ({ colId: column.getColId(), width: widths.get(column.getColId())!, flex: null })) })
+    if (changed.length > 0 && turns.current++ < TURNS) {
+      for (const { id } of columns) if (id !== SELECTION_COLUMN) ours.current.add(id)
+      grid.applyColumnState({ state: middle.filter((column) => column.getColId() !== SELECTION_COLUMN).map((column) => ({ colId: column.getColId(), width: widths.get(column.getColId())!, flex: null })) })
+    }
     frameOf?.setAttribute('data-fitted', '')
   }, [])
   /** One look for all changes of this moment, before the next picture. */
@@ -123,7 +154,7 @@ export function FitGrid<T>(props: NexusGridProps<T>) {
   soonRef.current = soon
   useLayoutEffect(() => {
     turns.current = 0
-    if (tight) soon()
+    if (tight || goesBack.current) soon()
   }, [tight, columnDefs, soon])
   const rows = props.rowData
   const seenRows = useRef(rows)
