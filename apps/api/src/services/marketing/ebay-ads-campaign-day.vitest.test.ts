@@ -5,7 +5,7 @@
  */
 import { gzipSync } from 'node:zlib'
 import Fastify, { type FastifyInstance } from 'fastify'
-import { ebayStoppedWords } from '@nexus/shared/ads-ebay-stop'
+import { ebayLimitStoppedWords } from '@nexus/shared/ads-ebay-stop'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
@@ -42,8 +42,9 @@ async function stands(id = 'P1', day = dayBefore(1)) {
   expect([Number(m?.costMicros ?? 0) / 10_000, m?.clicks]).toEqual([c?.adFeesCents ?? 0, c?.clicks]) // the numbers of all shops say the same
   return [c?.adFeesCents, c?.clicks]
 }
-const state = () => db().marketingAutomationState.findFirstOrThrow({ where: { channel: 'EBAY' } }), stopped = async () => (await state()).halted
-const limit = async () => (await (await import('./ebay-ads-automation.service.js')).readSpendCeilings())[0]!
+const limit = async () => (await (await import('./ebay-ads-automation.service.js')).readSpendCeilings())[0]!, stopped = async () => (await limit()).halted
+/** What a change in Italy is answered while its limit holds it: with or without the words that Nexus counts more than before. */
+const said = async () => { const at = await (await import('./ebay-month-limit.js')).heldByLimit('EBAY_IT'); return at && ebayLimitStoppedWords('EBAY_IT', at.rose) }, PLAIN = ebayLimitStoppedWords('EBAY_IT')
 
 /** What the code before left of a day: the rows of its listings, and the campaign as the keywords wrote it last. */
 async function left(n: number, campaigns: Record<string, { words: [clicks: number, cents: number]; listings: Record<string, [clicks: number, cents: number]> }>, by?: (id: string) => object) {
@@ -88,7 +89,7 @@ describe('two reports write the day of a Priority campaign', { timeout: 60_000 }
   it('the listings come 3 minutes after the keywords: they take their place, and that is no news', () => inside(async () => {
     await comes(KEYWORDS, WORDS); await look(); expect([await stands(), await stopped()]).toEqual([[1800, 60], false])
     later(180_000); await comes(LISTINGS, WHOLE); await look(); expect([await stands(), await stopped()]).toEqual([[3000, 100], true])
-    expect([(await limit()).newCents, (await state()).haltReason]).toEqual([0, 'spend ceiling breached for EBAY_IT'])
+    expect([(await limit()).newCents, await said()]).toEqual([0, PLAIN])
   }))
   it('a campaign where every click has a keyword: both say the same, in every order', () => inside(async () => {
     const words: Line[] = [['P1', 'K1', 100, 30, 200, 4]]
@@ -118,11 +119,11 @@ describe('the nights after', { timeout: 60_000 }, () => {
   }))
   it('🔴 the listings come 8 hours after the keywords, night after night: no fee is called new', () => inside(async () => {
     for (const n of [1, 2, 3]) { const day = dayBefore(2 - n); await comes(KEYWORDS, WORDS, day); await look(); later(8 * 3_600_000); await comes(LISTINGS, WHOLE, day); await look(); expect([n, await stands('P1', day), (await limit()).newCents]).toEqual([n, [3000, 100], 0]); later(16 * 3_600_000) }
-    expect((await state()).haltReason).toBe('spend ceiling breached for EBAY_IT')
+    expect(await said()).toBe(PLAIN)
   }))
   it.each([['is empty', [] as Line[]], ['does not have the campaign yet', [['P2', 'HAT', 10, 3]] as Line[]]])('🔴 the first report on listings %s, the keywords come, and the next night it is whole: late is not new', (_name, first) => inside(async () => {
     await comes(LISTINGS, first); await look(); later(180_000); await comes(KEYWORDS, WORDS); await look(); expect(await stands()).toEqual([1800, 60]); aNight()
-    await comes(KEYWORDS, WORDS); await look(); await comes(LISTINGS, WHOLE); await look(); expect([await stands(), (await limit()).newCents, (await state()).haltReason]).toEqual([[3000, 100], 0, 'spend ceiling breached for EBAY_IT'])
+    await comes(KEYWORDS, WORDS); await look(); await comes(LISTINGS, WHOLE); await look(); expect([await stands(), (await limit()).newCents, await said()]).toEqual([[3000, 100], 0, PLAIN])
   }))
   it('the first report on listings has less than the keywords: the listings stand, and the next night they are whole', () => inside(async () => {
     await comes(LISTINGS, [['P1', 'LAMP', 10, 3]]); await comes(KEYWORDS, WORDS); await look(); expect(await stands()).toEqual([300, 10]); aNight()
@@ -171,10 +172,9 @@ describe('the number rose, and Nexus says why', { timeout: 60_000 }, () => {
   /** Yesterday, as the code before left it: the keywords over the listings. LAMP kept the row of another campaign, so its rows alone do not explain the number. */
   const rose = async () => { await left(1, { P1: { words: [60, 1800], listings: { VASE: [30, 900] } } }); await comes(KEYWORDS, [['P2', 'K2', 0, 0]], dayBefore(3)); await look(); expect(await stopped()).toBe(false); aNight(); await comes(LISTINGS, WHOLE); await look() }
   it('🔴 the stop, the notice and the page say it, and that it is Priority', () => inside(async () => {
-    await rose(); const { haltReason, halted } = await state(); expect([halted, haltReason]).toEqual([true, 'spend ceiling breached for EBAY_IT: all fees of Priority count now'])
-    expect(ebayStoppedWords(haltReason)).toBe('eBay ads automation stopped itself: the money of the month for eBay Italy is used up. Nexus now counts all fees of Priority, so the sum rose. Raise its limit in the eBay rules, then start it there')
+    await rose(); expect([await stopped(), await said()]).toEqual([true, 'eBay Italy stopped itself: its money of the month is used up. Nexus now counts all fees of Priority, so the sum rose. Raise its limit in the eBay rules. If you do not, it starts again by itself on the 1st'])
     await (await import('./ebay-ads-automation.service.js')).runAnomalyGuard()
-    expect(notices.filter((n) => n.type === 'ebay-ads-ceiling').map((n) => n.body)).toEqual(['€30.00 of €25.00. Nexus now counts all fees of Priority: €12.00 of it were not in the sum before'])
+    expect(notices.filter((n) => n.type === 'ebay-ads-ceiling').map((n) => n.body)).toEqual(['€30.00 of €25.00. Nexus now counts all fees of Priority: €12.00 of it were not in the sum before. The other markets go on, and so do the ads. It starts again by itself on 1 June, or when you raise the limit'])
     expect((await app.inject({ method: 'GET', url: '/api/ebay-ads/automation/state' })).json()).toMatchObject({ ceilings: [{ mtdCents: 3000, newCents: 1200, pct: 120, halted: true }] })
   }))
   it('🔴 also when the keywords are read before the listings in the first night', () => inside(async () => {
@@ -183,10 +183,10 @@ describe('the number rose, and Nexus says why', { timeout: 60_000 }, () => {
   }))
   it('the limit was used up without them: the stop does not blame them', () => inside(async () => {
     await db().marketingSpendCeiling.updateMany({ data: { monthlyCapCents: 1_700 } }); await left(1, { P1: { words: [60, 1800], listings: { LAMP: [70, 2100], VASE: [30, 900] } } }); await comes(LISTINGS, WHOLE); await look(); expect((await limit()).newCents).toBe(1200)
-    expect((await state()).haltReason).toBe('spend ceiling breached for EBAY_IT')
+    expect(await said()).toBe(PLAIN)
   }))
   it('the month after counts from its first day: nothing is new in it', () => inside(async () => {
     await rose(); vi.setSystemTime(new Date('2031-06-02T03:00:00Z')); await comes(LISTINGS, WHOLE, new Date('2031-06-01T00:00:00Z')); await look()
-    expect(await limit()).toMatchObject({ mtdCents: 3000, newCents: 0 }); expect((await state()).haltReason).toBe('spend ceiling breached for EBAY_IT')
+    expect(await limit()).toMatchObject({ mtdCents: 3000, newCents: 0 }); expect(await said()).toBe(PLAIN)
   }))
 })

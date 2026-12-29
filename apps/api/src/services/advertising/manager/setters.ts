@@ -12,6 +12,7 @@ import { personBidTargetIds } from '../bid-grid.service.js'
 import { authorOf, resolveBidOwner, type AuthorNames, type BidOwnerKind } from '../bid-owner.js'
 import { loadOwnerFacts, type TargetRow } from '../bid-rows.service.js'
 import { isLifting, isStopped } from '../normal-bid.js'
+import { marketsHeld } from '../../marketing/ebay-month-limit.js'
 import type { Narrowed } from './line-sql.js'
 
 const KIND: Record<BidOwnerKind, AdsManagerSetter> = { BRAIN: 'brain', RULE: 'rule', PLAN: 'plan', PERSON: 'person', ENGINE: 'engine', NONE: 'nobody' }
@@ -84,8 +85,10 @@ interface EbayFacts {
 }
 
 /** Pure: eBay's facts → who sets it. */
-export function ebaySetBy(c: EbayRow, f: EbayFacts, account: { mode: string; halted: boolean }): AdsManagerSetBy {
-  const on = !f.protected && !account.halted && account.mode === 'AUTO' && f.posture !== 'OFF' && f.posture !== 'SUGGEST'
+/** eBay's switch, and the markets that their month limit holds: there no rule sets anything. */
+interface EbayAccount { mode: string; halted: boolean; held?: { has: (marketplace: string) => boolean } }
+export function ebaySetBy(c: EbayRow, f: EbayFacts, account: EbayAccount): AdsManagerSetBy {
+  const on = !f.protected && !account.halted && !account.held?.has(c.marketplace) && account.mode === 'AUTO' && f.posture !== 'OFF' && f.posture !== 'SUGGEST'
   const writers = [
     ...(c.adRateStrategy === 'DYNAMIC' ? [{ kind: 'shop' as const, name: null, id: null }] : []),
     ...(on && f.finder ? [{ kind: 'engine' as const, name: 'Rate finder', id: 'rate-finder' }] : []),
@@ -96,13 +99,14 @@ export function ebaySetBy(c: EbayRow, f: EbayFacts, account: { mode: string; hal
   return f.protected ? { ...NOBODY, kind: 'person' } : NOBODY
 }
 
-export async function ebayFacts(campaigns: EbayRow[]): Promise<{ of: (id: string) => EbayFacts; account: { mode: string; halted: boolean } }> {
+export async function ebayFacts(campaigns: EbayRow[]): Promise<{ of: (id: string) => EbayFacts; account: EbayAccount }> {
   const ids = campaigns.map((c) => c.id)
-  const [policies, rules, finders, state] = await Promise.all([
+  const [policies, rules, finders, state, held] = await Promise.all([
     prisma.ebayCampaignAutomationPolicy.findMany({ where: { campaignId: { in: ids } }, select: { campaignId: true, posture: true, protected: true } }),
     prisma.ebayAdsRule.findMany({ where: { enabled: true }, select: { id: true, name: true, mode: true, marketplace: true, scope: true }, orderBy: { createdAt: 'asc' } }),
     prisma.ebayRateDiscoveryPlan.findMany({ where: { campaignId: { in: ids }, status: 'ACTIVE' }, select: { campaignId: true } }),
     prisma.marketingAutomationState.findFirst({ where: { channel: 'EBAY' }, select: { globalMode: true, halted: true } }),
+    marketsHeld(),
   ])
   const policy = new Map(policies.map((p) => [p.campaignId, p]))
   const finder = new Set(finders.map((f) => f.campaignId))
@@ -114,7 +118,7 @@ export async function ebayFacts(campaigns: EbayRow[]): Promise<{ of: (id: string
   })
   const ref = (r: { id: string; name: string }) => ({ id: r.id, name: r.name })
   return {
-    account: { mode: state?.globalMode ?? 'OFF', halted: state?.halted ?? false },
+    account: { mode: state?.globalMode ?? 'OFF', halted: state?.halted ?? false, held },
     of: (id) => ({ posture: policy.get(id)?.posture ?? 'INHERIT', protected: policy.get(id)?.protected ?? false, finder: finder.has(id), rules: reach(id).filter((r) => r.mode === 'AUTOPILOT').map(ref), allRules: reach(id).map(ref) }),
   }
 }

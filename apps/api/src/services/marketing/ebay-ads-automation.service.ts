@@ -31,9 +31,8 @@ import { didOf, NotTakenBack, ratesOf, startAds, takeBack, type Did } from './eb
 import { EBAY_MANAGED_STATUSES } from '../ads-core/campaign-status.js'
 import { marketplaceShort } from '../ads-core/ebay-marketplace.js'
 import { parseGuardrails, capActions } from '../ads-core/ebay-rule-guardrails.js'
-import { ALL_PRIORITY_FEES } from '@nexus/shared/ads-ebay-stop'
-import { newlyCounted } from './ebay-ads-campaign-day.js'
-import { ceilingNoticeBody, formatMoney, weeklyDigestMoney } from './ebay-ads-digest-money.js'
+import { checkSpendCeilings, marketsHeld, readSpendCeilings } from './ebay-month-limit.js'
+import { ceilingNoticeBody, ceilingNoticeTitle, weeklyDigestMoney } from './ebay-ads-digest-money.js'
 import { ebayMarketCurrencies } from './ebay-ads-read.service.js'
 
 export const AUTOMATION_ACTOR = 'automation:ebay-ads'
@@ -285,7 +284,8 @@ function capCandidates(rawGuardrails: unknown, evaluated: number, candidates: Ca
   return { evaluated, candidates: kept, ...(withheld ? { withheldByGuardrail: withheld } : {}) }
 }
 
-async function candidatesForRule(rule: { id: string; marketplace: string | null; trigger: unknown; action: unknown; scope?: unknown; guardrails?: unknown }): Promise<{ evaluated: number; candidates: CandidateChange[]; withheldByGuardrail?: number }> {
+/** `held`: the markets where the month limit holds Nexus. Their ads still count in an average of the account, and nothing is done or asked there. */
+async function candidatesForRule(rule: { id: string; marketplace: string | null; trigger: unknown; action: unknown; scope?: unknown; guardrails?: unknown }, held: ReadonlyMap<string, Date> = new Map()): Promise<{ evaluated: number; candidates: CandidateChange[]; withheldByGuardrail?: number }> {
   const trigger = rule.trigger as RuleTrigger
   const action = rule.action as RuleAction
   // E7 — campaign-scoped rule packs: rules bound at launch carry
@@ -339,6 +339,7 @@ async function candidatesForRule(rule: { id: string; marketplace: string | null;
     const liveIdx = new Map((await prisma.ebayListingIndex.findMany({ where: { itemId: { in: listingIds } }, select: { itemId: true, endedAt: true, quantity: true } })).map((l) => [l.itemId, l]))
 
     for (const ad of ads) {
+      if (held.has(ad.campaign.marketplace)) continue
       evaluated++
       const ratePct = ad.bidPercentage != null ? Number(ad.bidPercentage.toString()) : ad.campaign.bidPercentage != null ? Number(ad.campaign.bidPercentage.toString()) : null
       const e = eco.get(ad.listingId!)
@@ -429,6 +430,7 @@ async function candidatesForRule(rule: { id: string; marketplace: string | null;
     const benchByWindow = new Map<string, { account: BenchFacts; campaign: Map<string, BenchFacts> }>()
     if (needsBench) for (const [k] of windowSpecs) benchByWindow.set(k, buildBench(keywords.map((x) => ({ id: x.externalKeywordId, campaignId: x.campaignId })), factsByWindow.get(k)!))
     for (const kw of keywords) {
+      if (held.has(kw.campaign.marketplace)) continue
       evaluated++
       const factsAt = (c: Condition) => factsByWindow.get(wkey(c))!.get(kw.externalKeywordId) ?? zeroFacts
       const benchAt = (c: Condition) => { const b = benchByWindow.get(wkey(c)); return b ? { account: b.account, campaign: b.campaign.get(kw.campaignId) ?? null } : undefined }
@@ -479,22 +481,25 @@ export interface EvaluationReport { rules: number; evaluated: number; matched: n
 
 export async function evaluateEbayAdsRules(onlyRuleId?: string): Promise<EvaluationReport> {
   const report: EvaluationReport = { rules: 0, evaluated: 0, matched: 0, proposed: 0, applied: 0, skippedGlobal: false, errors: [] }
+  // First the limits: a new month, or a stop that the version before put on all of eBay, is settled before the switch is read.
+  await checkSpendCeilings().catch((e) => report.errors.push(`ceilings: ${(e as Error).message}`))
   const state = await getAutomationState()
   if (state.halted || state.globalMode === 'OFF') {
     report.skippedGlobal = true
     logger.info(`[E5][ebay-ads] evaluator skipped (mode=${state.globalMode} halted=${state.halted})`)
     return report
   }
-  await checkSpendCeilings().catch((e) => report.errors.push(`ceilings: ${(e as Error).message}`))
+  const held = await marketsHeld()
 
   const rules = await prisma.ebayAdsRule.findMany({ where: { enabled: true, ...(onlyRuleId ? { id: onlyRuleId } : {}) } })
   for (const rule of rules) {
     if (rule.cooldownUntil && rule.cooldownUntil > new Date()) continue
+    if (rule.marketplace && held.has(rule.marketplace)) continue // all it looks at stands still
     report.rules++
     let evaluated = 0, matched = 0, proposed = 0, applied = 0
     const summary: Array<Record<string, unknown>> = []
     try {
-      const { evaluated: ev, candidates } = await candidatesForRule(rule)
+      const { evaluated: ev, candidates } = await candidatesForRule(rule, held)
       evaluated = ev
       const mode = await effectiveMode(rule.mode)
       for (const cand of candidates) {
@@ -718,56 +723,9 @@ export async function rollbackProposal(actorUserId: string | null, id: string): 
 }
 
 // ── Spend ceilings + anomaly guard ───────────────────────────────────────────
-export interface CeilingRow { marketplace: string; currency: string; mtdCents: number; /** Of these, the fees of Priority that Nexus did not count before (ebay-ads-campaign-day.ts). */ newCents: number; capCents: number; pct: number; halted: boolean }
-
-/** What each market spent this month against its limit. Only reads: a page asks this. `halted`: over the limit, and eBay automation is stopped. */
-export async function readSpendCeilings(): Promise<CeilingRow[]> {
-  const [rows, state] = await Promise.all([spendOfMonth(), prisma.marketingAutomationState.findFirst({ where: { channel: 'EBAY' }, select: { halted: true } })])
-  return rows.map(({ spent, ...r }) => ({ ...r, halted: spent && state?.halted === true }))
-}
-
-/**
- * The check that ACTS: a market over its limit stops eBay automation. It runs where the answer can change, so nobody has to open
- * a page for it: when a report brought new spend (ebay-ads-reports.service.ts), when a limit is saved, when a person starts
- * eBay again, and every hour as a net (runAnomalyGuard), and before the rules run.
- */
-export async function checkSpendCeilings(): Promise<CeilingRow[]> {
-  const out: CeilingRow[] = []
-  for (const { spent, ...row } of await spendOfMonth()) {
-    if (spent) {
-      const [fees, cap] = [formatMoney(row.mtdCents, row.currency), formatMoney(row.capCents, row.currency)]
-      // The limit is reached only because Nexus counts more than before: then the stop says so, everywhere its reason stands.
-      const why = row.mtdCents - row.newCents < row.capCents ? `: ${ALL_PRIORITY_FEES}` : ''
-      await prisma.marketingAutomationState.upsert({
-        where: { workspace_channel: workspaceKey({ channel: 'EBAY' }) },
-        create: { channel: 'EBAY', globalMode: 'OFF', halted: true, haltReason: `spend ceiling breached for ${row.marketplace} (${fees} ≥ ${cap})${why}`, haltedBy: 'auto:spend-ceiling' },
-        update: { halted: true, haltReason: `spend ceiling breached for ${row.marketplace}${why}`, haltedBy: 'auto:spend-ceiling' },
-      })
-      logger.error(`[E5][ebay-ads] SPEND CEILING BREACHED ${row.marketplace}: ${fees} / ${cap} — automation HALTED`)
-    }
-    out.push({ ...row, halted: spent })
-  }
-  return out
-}
-
-async function spendOfMonth(): Promise<Array<Omit<CeilingRow, 'halted'> & { /** At or over the limit. */ spent: boolean }>> {
-  const ceilings = await prisma.marketingSpendCeiling.findMany({ where: { channel: 'EBAY' } })
-  // AM-21 — each market's fees are reported in its own currency (EBAY_GB in GBP); the stored ceiling's currency is the
-  // fallback for a market with no row yet.
-  const reported = ceilings.length ? await ebayMarketCurrencies() : new Map<string, string>()
-  const out: Array<Omit<CeilingRow, 'halted'> & { spent: boolean }> = []
-  const monthStart = new Date(); monthStart.setUTCDate(1); monthStart.setUTCHours(0, 0, 0, 0)
-  for (const c of ceilings) {
-    const days = { entityType: 'CAMPAIGN', marketplace: c.marketplace, date: { gte: monthStart } }
-    const agg = await prisma.ebayAdsDailyPerformance.aggregate({ where: days, _sum: { adFeesCents: true } })
-    const newCents = newlyCounted(await prisma.ebayAdsDailyPerformance.findMany({ where: { ...days, extra: { not: Prisma.DbNull } }, select: { adFeesCents: true, extra: true } }))
-    const mtd = agg._sum.adFeesCents ?? 0
-    const currency = reported.get(c.marketplace) ?? c.currency ?? 'EUR'
-    const pct = c.monthlyCapCents > 0 ? (mtd / c.monthlyCapCents) * 100 : 0
-    out.push({ marketplace: c.marketplace, currency, mtdCents: mtd, newCents, capCents: c.monthlyCapCents, pct: Math.round(pct * 10) / 10, spent: pct >= 100 })
-  }
-  return out
-}
+// The month limit, market by market, stands in ebay-month-limit.ts.
+export { checkSpendCeilings, readSpendCeilings }
+export type { CeilingRow } from './ebay-month-limit.js'
 
 // ER3.3 — campaignId (internal) lets the dashboard Alerts card deep-link to
 // the campaign page; entityId stays the EXTERNAL id for message context.
@@ -1040,6 +998,8 @@ export async function evaluateRateDiscovery(): Promise<{ plans: number; proposed
   return report
 }
 
+/** Red once, in the hour it stops. It may stand still for days, and a red notice is never held back: after that hour it is a yellow one. */
+const justStopped = (c: { since: string | null }): boolean => !!c.since && Date.now() - Date.parse(c.since) < 3_600_000
 export async function runAnomalyGuard(): Promise<{ anomalies: number; ceilings: number }> {
   const [anoms, ceils] = await Promise.all([detectAnomalies(), checkSpendCeilings()])
   await runCoverageGuard().catch((e) => logger.warn(`[E7][coverage] ${(e as Error).message}`))
@@ -1051,7 +1011,7 @@ export async function runAnomalyGuard(): Promise<{ anomalies: number; ceilings: 
         await notifyAutomation({ type: 'ebay-ads-anomaly', severity: a.severity === 'CRITICAL' ? 'danger' : 'warn', title: `eBay ads: ${a.type.replace(/_/g, ' ')}`, body: a.message, href: '/marketing/ads?chs=ebay' })
       }
       for (const c of ceils.filter((x) => x.pct >= 80)) {
-        await notifyAutomation({ type: 'ebay-ads-ceiling', severity: c.pct >= 100 ? 'danger' : 'warn', title: `eBay ${c.marketplace} spend at ${c.pct}% of monthly ceiling`, body: ceilingNoticeBody(c), href: '/marketing/ads/ebay/automation' })
+        await notifyAutomation({ type: 'ebay-ads-ceiling', severity: justStopped(c) ? 'danger' : 'warn', title: ceilingNoticeTitle(c), body: ceilingNoticeBody(c), href: '/marketing/ads/ebay/automation' })
       }
     } catch (e) {
       logger.warn(`[E5][ebay-ads] notify failed: ${(e as Error).message}`)

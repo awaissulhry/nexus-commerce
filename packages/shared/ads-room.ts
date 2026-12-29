@@ -74,7 +74,7 @@ export interface AdsRoomHelper {
   rule: { trigger: string; conditions: unknown; actions: unknown } | null
 }
 
-export interface AdsRoomDial { step: AdsRoomStep; stopped: boolean; why: string | null; by: string | null; since: string | null; /** Nexus itself stopped it (the emergency brake, the money of the month). */ bySelf: boolean }
+export interface AdsRoomDial { step: AdsRoomStep; stopped: boolean; why: string | null; by: string | null; since: string | null; /** Nexus itself stopped it (the emergency brake, the money of the month). */ bySelf: boolean; /** eBay: the markets that their own month limit holds; the others go on. */ markets?: ReadonlyArray<{ market: string; since: string }> }
 
 export interface AdsRoomJobLine { job: AdsRoomJob; /** Changes of each of the last 7 days, the oldest first; null: not read. */ days: number[] | null }
 
@@ -92,7 +92,7 @@ export interface AdsRoom {
 }
 
 /** Why something may do less now than the step a person set. */
-export type AdsRoomHeld = 'stopped' | 'dial_off' | 'dial_ask' | 'dial_watch' | 'server'
+export type AdsRoomHeld = 'stopped' | 'month_limit' | 'dial_off' | 'dial_ask' | 'dial_watch' | 'server'
 export interface AdsRoomNow { step: AdsRoomStep; held: AdsRoomHeld | null }
 
 const lower = (a: AdsRoomStep, b: AdsRoomStep): AdsRoomStep => (roomRank(a) <= roomRank(b) ? a : b)
@@ -100,13 +100,15 @@ const lower = (a: AdsRoomStep, b: AdsRoomStep): AdsRoomStep => (roomRank(a) <= r
 /**
  * How far a helper goes NOW: the lowest of its own step, what the server allows, and the switch of its shop. The switch of a shop
  * on "Ask me" turns Auto into a question; one that cannot ask then only watches. A guard goes on while everything else is
- * stopped. `dial` null: the switch could not be read, and Nexus acts as on "Ask me".
+ * stopped. A rule of one eBay market stands still while the month limit of that market is used up. `dial` null: the switch could not be read,
+ * and Nexus acts as on "Ask me".
  */
-export function nowOf(h: Pick<AdsRoomHelper, 'switchedAt' | 'atMost' | 'canAsk'>, step: AdsRoomStep, dial: AdsRoomDial | null): AdsRoomNow {
+export function nowOf(h: Pick<AdsRoomHelper, 'switchedAt' | 'atMost' | 'canAsk'> & Partial<Pick<AdsRoomHelper, 'market'>>, step: AdsRoomStep, dial: AdsRoomDial | null): AdsRoomNow {
   const byServer = h.atMost ? lower(step, h.atMost) : step
   const own: AdsRoomNow = { step: byServer, held: byServer === step ? null : 'server' }
   if (h.switchedAt === 'fixed' || byServer === 'OFF') return own
   if (dial?.stopped) return { step: 'OFF', held: 'stopped' }
+  if (h.market && dial?.markets?.some((m) => m.market === h.market)) return { step: 'OFF', held: 'month_limit' }
   const at = dial?.step ?? 'ASK'
   if (at === 'OFF') return { step: 'OFF', held: 'dial_off' }
   if (at !== 'AUTO' && byServer === 'AUTO') return h.canAsk ? { step: 'ASK', held: 'dial_ask' } : { step: 'WATCH', held: 'dial_watch' }

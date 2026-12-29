@@ -20,6 +20,7 @@ import { read } from '../manager/run.js'
 import { poolBoard } from '../money-pages/pools.js'
 import { asksItself } from '../rule-runs-as.js'
 import { kindOfActions, STEP } from '../today/kinds.js'
+import { marketsHeld } from '../../marketing/ebay-month-limit.js'
 import { actorNames } from '../waste/hold.js'
 import { ebayJob, engineAt, engineSteps, everyMs, inOrder, jobOfKind, lookTrouble, ownerOf, proofLeft, ruleSteps, weekOf, type LogCount } from './pure.js'
 
@@ -134,18 +135,19 @@ export async function roomNow(now = new Date()): Promise<AdsRoom> {
   const names = await or('people', actorNames([state?.haltedBy, ebayState?.haltedBy ? (ebayState.haltedBy.includes(':') ? ebayState.haltedBy : `user:${ebayState.haltedBy}`) : null].filter((x): x is string => !!x)), new Map<string, string>())
   const amazon = state && !state.degraded ? { ...dialOf({ step: step(state.autonomy, 'ASK'), stopped: state.halted || process.env.NEXUS_ADS_AUTOMATION_KILL === '1', why: state.haltReason, by: state.haltedBy, since: state.haltedAt }, names), test: (process.env.NEXUS_AMAZON_ADS_MODE ?? '') !== 'live', serverStop: process.env.NEXUS_ADS_AUTOMATION_KILL === '1' } : null
   const stoppedAt = ebayState?.halted ? await or('ebay', prisma.campaignAction.findFirst({ where: { channel: 'EBAY', actionType: 'halt_automation', entityType: 'AUTOMATION' }, orderBy: { createdAt: 'desc' }, select: { createdAt: true, userId: true } }), null) : null
+  const held = [...await or('ebay', marketsHeld(now), new Map<string, Date>())].map(([m, since]) => ({ market: EBAY_MARKETPLACE_SHORT[m] ?? m.replace(/^EBAY_/, ''), since: since.toISOString() }))
   return {
     at: now.toISOString(), amazon,
     // No row yet: nobody ever switched eBay on.
-    ebay: ebayState === undefined ? null : dialOf({ step: step(ebayState?.globalMode ?? 'OFF'), stopped: !!ebayState?.halted, why: ebayState?.haltReason ?? null, by: ebayState?.haltedBy ?? null, since: stoppedAt && stoppedAt.userId === ebayState?.haltedBy ? stoppedAt.createdAt.toISOString() : null }, names),
+    ebay: ebayState === undefined ? null : dialOf({ step: step(ebayState?.globalMode ?? 'OFF'), stopped: !!ebayState?.halted, why: ebayState?.haltReason ?? null, by: ebayState?.haltedBy ?? null, since: stoppedAt && stoppedAt.userId === ebayState?.haltedBy ? stoppedAt.createdAt.toISOString() : null }, names, held),
     campaigns: of + ebayCampaigns, helpers: helpers.sort(inOrder),
     jobs: ADS_ROOM_JOBS.map((job) => ({ job, days: did && (job !== 'claude') ? weekOf(all.get(job) ?? [], today) : null })), noWords, unread: [...new Set(unread)],
   }
 }
 
-function dialOf(d: { step: AdsRoomStep; stopped: boolean; why: string | null; by: string | null; since: string | null }, names: ReadonlyMap<string, string>): AdsRoomDial {
+function dialOf(d: { step: AdsRoomStep; stopped: boolean; why: string | null; by: string | null; since: string | null }, names: ReadonlyMap<string, string>, held: AdsRoomDial['markets'] = []): AdsRoomDial {
   const self = !!d.by && /^(auto|automation|system)/.test(d.by)
-  return { step: d.step, stopped: d.stopped, why: d.stopped ? d.why : null, by: d.stopped && d.by && !self ? names.get(d.by) ?? names.get(`user:${d.by}`) ?? null : null, since: d.stopped ? d.since : null, bySelf: d.stopped && self }
+  return { step: d.step, stopped: d.stopped, why: d.stopped ? d.why : null, by: d.stopped && d.by && !self ? names.get(d.by) ?? names.get(`user:${d.by}`) ?? null : null, since: d.stopped ? d.since : null, bySelf: d.stopped && self, ...(held.length ? { markets: held } : {}) }
 }
 /** Something that wrote and has no switch here. Its id is shown as it is: nobody gave it a name. */
 const seenHelper = (actor: string, list: readonly LogCount[]): AdsRoomHelper => ({

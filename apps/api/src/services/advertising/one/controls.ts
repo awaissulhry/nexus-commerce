@@ -5,7 +5,7 @@
  */
 import type { AdsOneChange } from '@nexus/shared/ads-one'
 import { adsPlaceName } from '@nexus/shared/ads-places'
-import { levelWord, taxOutWords } from '../ads-control-changes.service.js'
+import { ebayLimitSaid, levelWord, taxOutWords } from '../ads-control-changes.service.js'
 
 export interface ControlRow { actionType: string; entityType: string | null; entityId: string | null; payloadBefore: unknown; payloadAfter: unknown; evidence?: unknown }
 /** `market`: a limit of a market has one, though it stands on no campaign. */
@@ -49,6 +49,7 @@ export function controlSaid(r: ControlRow, nameOf: (id: string) => string | null
   switch (r.actionType) {
     case 'halt_automation': return word('stop_start', shop, 'Runs', 'Stopped')
     case 'resume_automation': return word('stop_start', shop, 'Stopped', 'Runs')
+    case 'limit_stop': case 'limit_start': { const s = ebayLimitSaid(r)!; return word('stop_start', s.what, s.from === 'Running' ? 'Runs' : 'Stopped', s.to === 'Running' ? 'Runs' : 'Stopped') }
     // How far Nexus may go on one eBay campaign: the page names the campaign.
     case 'set_automation_policy': return b.posture !== a.posture || b.protected === a.protected ? word('rule_switch', '', text(b.posture), text(a.posture)) : word('rule_switch', '', b.protected ? 'Protected' : 'Not protected', a.protected ? 'Protected' : 'Not protected')
     case 'set_automation_mode': return word('rule_switch', shop, levelWord(b.globalMode), levelWord(a.globalMode))

@@ -99,6 +99,13 @@ async function checkRuleIds(area: StopArea, domain: RuleDomain, ruleIds: string[
   return other.length ? `${other.map((r) => r.name).join(', ')}: not ${domain} rules.` : null
 }
 
+/** eBay goes on, and a market of it may stand still by its month limit: a resume does not lift that. */
+async function limitNote(): Promise<string> {
+  const { marketsHeld } = await import('../marketing/ebay-month-limit.js')
+  const held = [...(await marketsHeld()).keys()].sort()
+  return held.length ? ` The month limit holds ${held.join(', ')}: raise that limit, or wait for the 1st of the month.` : ''
+}
+
 export async function planStop(direction: 'stop' | 'resume', area: StopArea, domain: RuleDomain = 'replenishment', ruleIds?: string[], reason?: string): Promise<{ ok: true; plan: StopPlan } | { ok: false; error: string }> {
   const bad = await checkRuleIds(area, domain, ruleIds)
   if (bad) return { ok: false, error: bad }
@@ -116,7 +123,7 @@ export async function planStop(direction: 'stop' | 'resume', area: StopArea, dom
   }
   const s = await stateOf(area, domain)
   if (direction === 'stop' && s.stopped) return { ok: false, error: `${name} is already stopped${s.reason ? ` (${s.reason})` : ''}.` }
-  if (direction === 'resume' && !s.stopped) return { ok: false, error: `${name} is not stopped: nothing to resume.` }
+  if (direction === 'resume' && !s.stopped) return { ok: false, error: `${name} is not stopped: nothing to resume.${area === 'ebay-ads' ? await limitNote() : ''}` }
   return {
     ok: true,
     plan: {

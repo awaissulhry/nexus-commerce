@@ -37,6 +37,7 @@ import { readLeverHolds } from '../brain/engine-skips.js'
 import { isStopped } from '../normal-bid.js'
 import { STOP_SOURCE_SELECT, noLowBidsWhy } from '../stop-truth.js'
 import { amazonPlaces } from '../places/amazon.js'
+import { holdsNow } from '../../marketing/ebay-month-limit.js'
 import { ebayMarketCode, ebayPlaces } from '../places/ebay.js'
 import type { AdsPlaceSource } from '../places/source.js'
 import { daysOf, hundredthsToMinor, type PlaceRow } from '../places/sums.js'
@@ -176,11 +177,11 @@ export async function atMonthLimit(marketplace: string | null, now: Date = new D
   return at != null && row!.spendCents != null && row!.spendCents >= at
 }
 
-async function ebayRows(month: string, done: number, kind: AdsMonthAnswer['kind']): Promise<AdsMonthRow[]> {
+async function ebayRows(month: string, done: number, kind: AdsMonthAnswer['kind'], now: Date): Promise<AdsMonthRow[]> {
   const before = adsMonthPlus(month, -1)
   const [places, limits, counts, paid] = await Promise.all([
     ebayPlaces.places(),
-    prisma.marketingSpendCeiling.findMany({ where: { channel: 'EBAY' }, select: { id: true, marketplace: true, monthlyCapCents: true } }),
+    prisma.marketingSpendCeiling.findMany({ where: { channel: 'EBAY' }, select: { id: true, marketplace: true, monthlyCapCents: true, spentAt: true } }),
     prisma.ebayCampaign.groupBy({ by: ['marketplace'], where: { status: { in: [...EBAY_MANAGED_STATUSES] } }, _count: { _all: true } }),
     prisma.ebayCampaign.groupBy({ by: ['marketplace'], where: { status: { in: [...EBAY_MANAGED_STATUSES] }, dailyBudget: { not: null } }, _count: { _all: true } }),
   ])
@@ -202,7 +203,7 @@ async function ebayRows(month: string, done: number, kind: AdsMonthAnswer['kind'
       settingsLimitCents: null, spendCents: added(daily), dailySpendCents: daily,
       campaigns: count(counts, p.market), withBudget: count(paid, p.market), withLimit: 0, closed: 0,
       // The limit is a number in Nexus: it can be set while changes to eBay are switched off, but not without an account.
-      noWrite: who?.whyReadOnly && !/switched off/.test(who.whyReadOnly) ? who.whyReadOnly : null, stopped: null, goesOn: null,
+      noWrite: who?.whyReadOnly && !/switched off/.test(who.whyReadOnly) ? who.whyReadOnly : null, stopped: null, goesOn: null, heldSince: kind === 'now' && limit && holdsNow(limit, now) ? limit.spentAt!.toISOString() : null,
     }
   })
 }
@@ -219,7 +220,7 @@ async function firstMonth(now: Date): Promise<string> {
 
 export async function monthBoard(q: { month?: string }, now: Date = new Date()): Promise<AdsMonthAnswer> {
   const month = q.month ?? adsMonthOf(now), kind = adsMonthKind(month, now), days = adsMonthDays(month), done = adsMonthDone(month, now)
-  const [amazon, ebay, engine, first] = await Promise.all([amazonRows(month, done, kind, now), ebayRows(month, done, kind), engineNow(now), firstMonth(now)])
+  const [amazon, ebay, engine, first] = await Promise.all([amazonRows(month, done, kind, now), ebayRows(month, done, kind, now), engineNow(now), firstMonth(now)])
   // The market that costs most stands first, and a second budget of a market right under it.
   const size = new Map([...amazon, ...ebay].filter((r) => !r.tag).map((r) => [r.place, r.spendCents ?? r.last.spendCents ?? -1])), of = (r: AdsMonthRow) => size.get(r.place) ?? -1
   const rows = [...amazon, ...ebay].sort((a, b) => a.channel.localeCompare(b.channel) || of(b) - of(a) || a.name.localeCompare(b.name) || Number(!!a.tag) - Number(!!b.tag))

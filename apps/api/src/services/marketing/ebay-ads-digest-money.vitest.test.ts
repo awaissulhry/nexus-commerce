@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { ceilingNoticeBody, weeklyDigestMoney, type CurrencySums } from './ebay-ads-digest-money.js'
+import { ceilingNoticeBody, ceilingNoticeTitle, weeklyDigestMoney, type CurrencySums } from './ebay-ads-digest-money.js'
 
 const eur = (fees: number, sales: number, extra: Partial<CurrencySums> = {}): CurrencySums => ({ currency: 'EUR', adFeesCents: fees, salesCents: sales, clicks: 10, impressions: 100, soldQty: 1, ...extra })
 const gbp = (fees: number, sales: number, extra: Partial<CurrencySums> = {}): CurrencySums => ({ currency: 'GBP', adFeesCents: fees, salesCents: sales, clicks: 5, impressions: 50, soldQty: 2, ...extra })
@@ -68,6 +68,7 @@ describe('ceilingNoticeBody — the monthly spend-ceiling notice', () => {
     expect(ceilingNoticeBody({ mtdCents: 4120, capCents: 5000, currency: 'EUR' })).toBe('€41.20 of €50.00')
     expect(ceilingNoticeBody({ mtdCents: 4120, newCents: 0, capCents: 5000, currency: 'EUR' })).toBe('€41.20 of €50.00')
     expect(ceilingNoticeBody({ mtdCents: 4120, newCents: 1200, capCents: 5000, currency: 'GBP' })).toBe('£41.20 of £50.00. Nexus now counts all fees of Priority: £12.00 of it were not in the sum before')
+    expect([ceilingNoticeTitle({ marketplace: 'EBAY_GB', pct: 85.5 }), ceilingNoticeTitle({ marketplace: 'EBAY_GB', pct: 101, halted: true })]).toEqual(['eBay United Kingdom has used 85.5% of its month limit', 'eBay United Kingdom stopped: its month limit is used up'])
     // The anomaly guard hands each ceiling's own currency to the notice, never a fixed "€".
     const src = readFileSync(fileURLToPath(new URL('./ebay-ads-automation.service.ts', import.meta.url)), 'utf8')
     expect(src).toContain("body: ceilingNoticeBody(c), href: '/marketing/ads/ebay/automation'")

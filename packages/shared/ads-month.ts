@@ -64,6 +64,8 @@ export interface AdsMonthRow {
   noWrite: string | null
   /** The helper holds this many campaigns on very low bids now, because the month is at its limit. */
   stopped: { since: string; campaigns: number } | null
+  /** eBay: since when the limit of this month holds this market. Nexus changes nothing there, and a person neither; the ads go on. */
+  heldSince?: string | null
   /**
    * Campaigns that very low bids do not stop (Sponsored Brands and Display): at the limit they go on. `dayCents`: what they cost a day, over the last 7
    * finished days that were read; null: none of those was. null as a whole: there is no such campaign here, or the month is not this one.
