@@ -10,7 +10,7 @@ import { render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { STANDS_MS } from '../../../../lib/read-first/read-first'
 import type { CreditYes, Hold } from './api'
 import { CREDIT_STATE, CREDIT_YES } from './fixtures'
-import { creditEndOf } from './model'
+import { creditEndOf, movesCredit } from './model'
 import { useAddedWord } from './use-added-word'
 import { creditProblem, useCreditYes } from './use-credit-yes'
 import { CREDIT_NS, CreditYesPart, leadOf, type CreditYesState } from './view/CreditYes'
@@ -252,5 +252,13 @@ describe('one press', () => {
     pressed(1)
     await read(null)
     expect(h.said).toHaveLength(1)
+  })
+})
+
+describe('what moves a yes over the credit limit', () => {
+  it('every step of such a request, and no other', () => {
+    const moved = (type: string, kind: string) => movesCredit({ type, fields: { kind } })
+    expect(['approval.requested', 'approval.decided', 'approval.withdrawn'].map((type) => moved(type, 'CREDIT_OVERRIDE'))).toEqual([true, true, true])
+    expect([moved('approval.decided', 'DISCOUNT'), moved('shipment.hold_placed', 'CREDIT_OVERRIDE'), movesCredit({ type: 'approval.decided', fields: {} })]).toEqual([false, false, false])
   })
 })

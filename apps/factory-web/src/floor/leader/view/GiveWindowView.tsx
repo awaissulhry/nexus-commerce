@@ -43,6 +43,8 @@ export interface GiveWindowModel {
   readonly baskets: readonly RowLook[] | null
   readonly orders?: readonly GiveOrder[] | null
   readonly said: string | null
+  /** Absent: there is a network. */
+  readonly online?: boolean
   readonly busy: boolean
   /** The site names no workers: no give to a person here (said in words). */
   readonly noNames?: boolean
@@ -50,7 +52,7 @@ export interface GiveWindowModel {
   readonly readAt?: number
 }
 
-export type GiveAction = { readonly type: 'close' } | { readonly type: 'person'; readonly key: string } | { readonly type: 'basket'; readonly bundleId: string } | { readonly type: 'order'; readonly salesOrderId: string }
+export type GiveAction = { readonly type: 'close' } | { readonly type: 'retry' } | { readonly type: 'person'; readonly key: string } | { readonly type: 'basket'; readonly bundleId: string } | { readonly type: 'order'; readonly salesOrderId: string }
 
 export function GiveWindowView({ model, onAction }: { readonly model: GiveWindowModel; readonly onAction: (action: GiveAction) => void }) {
   const tb = useT(BASKET_NS)
@@ -60,7 +62,14 @@ export function GiveWindowView({ model, onAction }: { readonly model: GiveWindow
     <Modal open={model.open} onClose={() => onAction({ type: 'close' })} title={model.title} size="sm" sheet className="fw-floor-dialog">
       <div className="fw-floor-dialog-body fw-ld-give">
         {model.state === 'loading' ? <p className="fw-bk-muted" aria-busy="true">{tb('steps.loading')}</p> : null}
-        {model.state === 'failed' ? <p role="alert" className="fw-floor-notice" data-tone="danger">{tb('steps.failed')}</p> : null}
+        {model.state === 'failed' ? (
+          <p role="alert" className="fw-floor-notice" data-tone={model.online === false ? 'warning' : 'danger'}>
+            {tb(model.online === false ? 'give.offline' : 'give.failed')}{' '}
+            <FloorButton size="md" variant="secondary" onClick={() => onAction({ type: 'retry' })}>
+              {tb('page.retry')}
+            </FloorButton>
+          </p>
+        ) : null}
         {model.said ? (
           <p role="status" className="fw-floor-notice" data-tone="warning">
             <span className="fw-floor-inline-icon" aria-hidden="true">

@@ -6,7 +6,7 @@ import { useOfficeApi } from '../../../../lib/session/context'
 import { useLive } from '../hooks'
 import { failed, LOADING, ready, touchesShipment, writeWords, type DepthAbilities } from '../queue/shared/depth'
 import { placeHold, readHolds, releaseHold, type Holds } from './api'
-import { HOLD_REFUSALS, initialHolds, placeProblem, reasonChoices, releaseProblem, type HoldsPanelActions, type HoldsPanelModel } from './model'
+import { creditHoldOf, HOLD_REFUSALS, initialHolds, movesCredit, placeProblem, reasonChoices, releaseProblem, type HoldsPanelActions, type HoldsPanelModel } from './model'
 
 /**
  * The record's holds (SCR-592): reads `GET …/holds` (shipping.view) once the record knows its shipment (an empty id reads
@@ -43,6 +43,7 @@ export function useShipmentHolds(shipmentId: string, version: number, can: Depth
 
   useLive(
     (change) => {
+      if (movesCredit(change) && creditHoldOf(latest.current.holds.state === 'ready' ? latest.current.holds.value : null)) return void load(true)
       if ((change.type === 'shipment.hold_placed' || change.type === 'shipment.hold_released' || change.type === 'shipment.split') && touchesShipment(change, shipmentId)) void load(true)
     },
     () => void load(true),

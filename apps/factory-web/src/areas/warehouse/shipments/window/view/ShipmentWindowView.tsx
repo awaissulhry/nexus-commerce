@@ -139,11 +139,13 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
   }, [model.problem])
   const [why, setWhy] = useState('')
   const [liftWhy, setLiftWhy] = useState('')
-  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
+  const [ticked, setPicked] = useState<ReadonlySet<string>>(new Set())
   const [typed, setTyped] = useState<Readonly<Record<string, string>>>({})
   const ready = model.state === 'ready'
   const ChipIcon = HEAD_ICON[model.head.icon]
   const pieces = model.parcels.reduce((n, box) => n + box.rows.length, 0)
+  // Only what is on it still: a piece that moved away is ticked no more.
+  const picked = new Set(model.parcels.flatMap((box) => box.rows.map((row) => row.lineId)).filter((id) => ticked.has(id)))
   const toggle = (lineId: string) =>
     setPicked((now) => {
       const next = new Set(now)

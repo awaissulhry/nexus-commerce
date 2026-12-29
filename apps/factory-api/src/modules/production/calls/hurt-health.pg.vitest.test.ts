@@ -309,6 +309,41 @@ describe('the health in a call for a person who is hurt', () => {
       await noReport(old)
     })
 
+    it('a helper of hours later was there and went again: the call still rings, so it is not on the list, has no bells, and no desk closes it; a shift after they went it is forgotten', async () => {
+      const id = await press()
+      await ok('helper', 'POST', `/production/calls/${id}/on-the-way`, {})
+      await ok('helper', 'POST', `/production/calls/${id}/not-coming`, {})
+      const went = (coming: string, ended: string) => past(`UPDATE "HelpCall" SET "seenAt" = "sentAt" WHERE id = '${id}'; UPDATE "HelpCallComer" SET "comingAt" = now() - interval '${coming}', "endedAt" = now() - interval '${ended}' WHERE "callId" = '${id}'`)
+      await before(id, '9 hours')
+      await went('5 hours', '4 hours 30 minutes')
+      await cron()
+      expect([await waiting(id), await bells(id)]).toEqual([undefined, 0])
+      expect((await call('safety', 'POST', `/safety/incidents/calls/${id}/close`)).statusCode).toBe(409)
+      await before(id, '4 hours')
+      await went('9 hours', '8 hours 30 minutes')
+      await cron()
+      expect(await waiting(id)).toMatchObject({ stillOpen: true })
+      expect(await bells(id)).toBeGreaterThan(0)
+      await ok('safety', 'POST', `/safety/incidents/calls/${id}/close`)
+      await noReport(id)
+    })
+
+    it('somebody presses "I am coming" on a call and takes it back: one of today rings the screens again; one of yesterday, that they only looked at, does not', async () => {
+      const rings = async (time: string): Promise<boolean> => {
+        const id = await press()
+        await before(id, time)
+        await ok('helper', 'POST', `/production/calls/${id}/on-the-way`, {})
+        await ok('helper', 'POST', `/production/calls/${id}/not-coming`, {})
+        await past(`UPDATE "HelpCall" SET "seenAt" = "sentAt", "rungAt" = "sentAt" WHERE id = '${id}'; UPDATE "HelpCallComer" SET "comingAt" = now() - interval '6 minutes', "endedAt" = now() - interval '5 minutes' WHERE "callId" = '${id}'`)
+        await cron()
+        const [row] = await admin<{ rung: boolean }>('SELECT "rungAt" > "sentAt" AS rung FROM "HelpCall" WHERE id = $1', [id])
+        await solve(id)
+        await noReport(id)
+        return row!.rung
+      }
+      expect([await rings('1 hour'), await rings('26 hours')]).toEqual([true, false])
+    })
+
     it('after a shift its caller takes it back as a mistake: it asks for nothing any more, and its bells go away', async () => {
       const [old, anew] = await oldAndNew('9 hours')
       await cron()

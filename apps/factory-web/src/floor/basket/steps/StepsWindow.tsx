@@ -8,6 +8,7 @@ import type { Department } from '../../../lib/department/model'
 import { useDepartments } from '../../../lib/department/use-departments'
 import { baseLocaleOf } from '../../../lib/i18n/locales'
 import { useT } from '../../../lib/i18n/provider'
+import { useWhenGone } from '../../queue/when-gone'
 import { useFloor } from '../../FloorApp'
 import { FLOOR_ROUTE_KIND, recordDeptOf } from '../../me/record'
 import type { TaskProblem } from '../../tasks/shared/task-api'
@@ -74,7 +75,7 @@ export function orderHeadOf(target: Extract<StepsTarget, { readonly kind: 'order
 }
 
 export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { readonly open: boolean; readonly onClose: () => void; readonly target: StepsTarget | null; readonly leader: boolean; readonly onChanged: () => void }) {
-  const { api, me, floorLocale: locale, sessionEnded, queue, online } = useFloor()
+  const { api, me, floorLocale: locale, sessionEnded, queue, queueSnapshot, online } = useFloor()
   const tb = useT(BASKET_NS)
   const feedback = useConfirmFeedback()
   // owr-s5-39 step 3: the departments in the floor's own language (Urdu: their nameI18n.ur), as its steps
@@ -84,6 +85,13 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
   const english = useMemo(() => deptEnglishOf(locale, departments, inBase), [locale, departments, inBase])
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' })
   const [mode, setMode] = useState<Mode>({ kind: 'steps' })
+  // "Saved here" is true until it went: then the window has nothing more to say.
+  const [keptIds, setKeptIds] = useState<readonly string[]>([])
+  useWhenGone(queueSnapshot.items, keptIds, () => {
+    setKeptIds([])
+    onChanged()
+    onClose()
+  })
   const [choice, setChoice] = useState<Choice>({ mode: 'all' })
   const [draft, setDraft] = useState<RouteDraft>(EMPTY_DRAFT)
   const [addOpen, setAddOpen] = useState(false)
@@ -231,6 +239,7 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
       feedback('success')
       // Kept: nothing changed at the office yet (nothing to read again); the window says it is saved on this phone.
       if (sent.kept) {
+        setKeptIds([sent.kept.clientEventId])
         setMode({ kind: 'done', lines: [tb('homePage.flash.saved', { code: basketNameOf(one.basket.code) })] })
         return null
       }
@@ -328,6 +337,8 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
       const went = tb('steps.moved', { count: moved, dept: key === READY_KEY ? tb('state.READY') : to ? `${to.no} ${to.shortName}` : '' })
       if (stay > 0 || saved > 0) {
         const lines = [...(moved > 0 || saved === 0 ? [went] : []), ...(saved > 0 ? [tb('homePage.flash.saved', { code: tb('undo.baskets', { count: saved }) })] : []), ...(stay > 0 ? [tb('steps.stay', { count: stay })] : [])]
+        // Some of them stay where they are: that is read, so the window stays then.
+        if (stay === 0 && moved === 0) setKeptIds(kept)
         setMode({ kind: 'done', lines })
         return null
       }

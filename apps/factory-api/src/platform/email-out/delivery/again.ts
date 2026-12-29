@@ -165,7 +165,7 @@ export async function sendAgain(caller: CommandCaller, mailId: string, body: { r
 }
 
 /** Mails whose words name sums, by what they are about. */
-const NAMES_SUMS: readonly string[] = ['PaymentReminder', 'Invoice']
+const NAMES_SUMS: readonly string[] = ['PaymentReminder', 'Invoice', 'Quote']
 
 /** A mail with sums, in its words or in a file of it, goes again only to who sees prices now. */
 async function askWhoReadsPrices(tx: CommandTools['tx'], row: { readonly companyId: string; readonly threadId: string | null; readonly messageId: string | null; readonly recordType: string | null }, emails: readonly string[]): Promise<void> {

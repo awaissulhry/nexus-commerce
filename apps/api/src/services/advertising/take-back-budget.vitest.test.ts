@@ -66,6 +66,22 @@ describe('🔴 several budgets of one campaign in one press', () => {
     const ids = await press(from, ...steps); expect(await undo(ids[0]!)).toMatchObject({ status: 200, body: { ok: true, reversed: steps.length } }); await drain()
     expect([shop.budgets, await budget(), (await Promise.all(ids.map(row))).every((r) => !!r.rolledBackAt)]).toEqual([[from], from, true])
   })
+  it('🔴 the first one still waited when the second one came: back to the budget from before the press, not to the one in its middle', async () => {
+    await inside(() => updateCampaignWithSync({ campaignId: 'c', patch: { dailyBudget: 40 }, actor: 'user:kim', manual: true, confirmOwnLimits: true, changeSetId: 'one-press' } as never)); const two = await inside(() => updateCampaignWithSync({ campaignId: 'c', patch: { dailyBudget: 30 }, actor: 'user:kim', manual: true, applyImmediately: true, confirmOwnLimits: true, changeSetId: 'one-press' } as never)); await drain(); expect(shop.budgets).toEqual([30])
+    const before = (await inside(() => db().advertisingActionLog.findFirstOrThrow({ where: { executionId: 'one-press' }, orderBy: { createdAt: 'asc' } }))).payloadBefore as { dailyBudget: number | string }; expect((await undo(two.actionLogId!)).body).toMatchObject({ ok: true, reversed: 2 }); await drain(); expect(await budget()).toBe(Number(before.dailyBudget))
+  })
+  // Each 5th mix; `EVERY_MIX` runs all 120 of them.
+  it('🔴 mixes of up to four that arrived, waited or were refused: the budget from before the press, or all of it stays and the answer says what stands', async () => {
+    const wrong: string[] = [], KINDS = ['arrived', 'waits', 'refused'] as const, mixes = (n: number): Array<Array<(typeof KINDS)[number]>> => (n ? mixes(n - 1).flatMap((m) => KINDS.map((k) => [...m, k])) : [[]]); world.gate = () => OPEN
+    const put = async (to: number, press?: string) => { const r = await inside(() => updateCampaignWithSync({ campaignId: 'c', patch: { dailyBudget: to }, actor: 'user:kim', manual: true, applyImmediately: true, ...(press ? { changeSetId: press } : {}) } as never)); expect(r.error).toBeNull() }
+    const old = await budget(); for (const mix of [1, 2, 3, 4].flatMap(mixes).filter((_, i) => process.env.EVERY_MIX || i % 5 === 0)) {
+      for (const [i, kind] of mix.entries()) { if (kind === 'refused') shop.refuses = 'HTTP 400 INVALID_ARGUMENT: budget not allowed'; await put([40, 30, 45, 35][i]!, 'mix'); if (kind !== 'waits') await drain(); shop.refuses = null }
+      await drain(); const stands = await budget(), last = await inside(() => db().advertisingActionLog.findFirstOrThrow({ where: { executionId: 'mix' }, orderBy: { createdAt: 'desc' } })), { body } = await undo(last.id); await drain(); const end = await budget()
+      if (!(end === old && (body.reversed > 0 || stands === old)) && !(body.reversed === 0 && end === stands && body.reason)) wrong.push(`${mix.join(', ')}: it stood at ${stands}, ended at ${end}; ${JSON.stringify(body).slice(0, 200)}`)
+      await inside(() => db().advertisingActionLog.updateMany({ where: { executionId: 'mix' }, data: { executionId: null } })); if (end !== old) { await put(old); await drain() }
+    }
+    expect(wrong).toEqual([])
+  }, 600_000)
   it('refused as it leaves: none of them is marked, and it can be pressed again', async () => {
     const ids = await press(10, 12, 13); await undo(ids[0]!); world.gate = () => denied('spend_ceiling'); await drain(); expect([await budget(), (await Promise.all(ids.map(row))).map((r) => r.rolledBackAt)]).toEqual([13, [null, null]])
     world.gate = () => OPEN; await undo(ids[0]!); await drain(); expect([await budget(), shop.budgets]).toEqual([10, [10]])
@@ -92,6 +108,8 @@ describe('🔴 one keyword changed twice in one press, and a stop holds its bid 
     ['both before the stop, taken back after its end', [to(45), to(50), stop, end]],
     ['one before, one while it holds, taken back after its end', [to(45), stop, to(50), end]],
     ['no stop at all', [to(45), to(50)]],
+    ['one while it holds, one after its end', [stop, to(45), end, to(50)]],
+    ['one while it holds, one after its end, and the next stop', [stop, to(45), end, to(50), stop]],
   ] as const)('%s: all of it goes back, or nothing', async (_name, does) => {
     world.gate = () => OPEN; for (const step of does) await step(); const was = await normal(); expect(was).toBe(50)
     const any = await inside(() => db().advertisingActionLog.findFirstOrThrow({ where: { executionId: 'one-press' } })), r = await undo(any.id); await drain()

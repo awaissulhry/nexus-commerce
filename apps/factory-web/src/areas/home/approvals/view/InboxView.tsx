@@ -248,7 +248,7 @@ function Inbox_({ model, actions, mailSwitch, thread }: { model: InboxViewModel;
     const decidedView = controls.view === 'mine' || controls.view === 'decided'
     return [
       { colId: 'kind', headerName: t('col.kind'), flex: 1, minWidth: 140, maxWidth: 190, autoHeight: true, valueGetter: (params) => (params.data ? kindWords(params.data) : ''), cellRenderer: KindCell },
-      { colId: 'request', headerName: t('col.request'), flex: 3, minWidth: 300, valueGetter: (params) => (params.data ? sentenceOf(params.data) : ''), cellRenderer: RequestCell },
+      { colId: 'request', headerName: t('col.request'), flex: 3, minWidth: 300, context: { says: true } /* what is asked: the others give first (lib/grid-fit) */, valueGetter: (params) => (params.data ? sentenceOf(params.data) : ''), cellRenderer: RequestCell },
       // gh-b-32 (V02-P03): the head "Change size" is 70 px (Inter 11.5 px bold) + 50 px for padding and its menu, so 125 (it read
       // "Change …" at 110); "Since 14/11/2026, 16:00" is 147 px + 28 px of padding, so 180. Record gives 15 px back ("SEED-SO-0004"
       // 97 px), so the columns together grow by 10 px only.

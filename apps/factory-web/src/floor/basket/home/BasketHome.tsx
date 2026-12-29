@@ -11,7 +11,8 @@ import { useT } from '../../../lib/i18n/provider'
 import { headDepartmentOf, phoneHead, usePhoneHead } from '../../frame/phone-head'
 import { PHONE_PATHS } from '../../frame/phone-nav'
 import { stopHelpingTeam } from '../help-take'
-import { fetchBasketHome, type BasketHome as HomeRead } from '../api'
+import { fetchBasket, fetchBasketHome, type BasketHome as HomeRead } from '../api'
+import { AHEAD_MS, keepBasket, keptAt, soonNeeded } from '../page/kept'
 import { correctDoor } from '../counts/correct-door'
 import { basketPath, clearFlash, deptOf, homeOf, peekFlash, type DoneFlash } from '../model'
 import { wishStart } from '../start-next'
@@ -55,7 +56,7 @@ export function BasketHome() {
   const store = useFloor()
   const router = useFloorRouter()
   // owb-fl7: department names in the floor's own language (Urdu names where the server has them).
-  const { me, device, api, online, floorLocale: locale, sessionEnded, queueSnapshot } = store
+  const { me, device, api, online, floorLocale: locale, sessionEnded, queueSnapshot, holdPage } = store
   // owr-s5-4 (R6 D8): a tablet at a production station draws this home as the phone does (the head, the tab row, its chain by
   // department); the big Scan button stays the PHONE's (`scanField`: a tablet keeps its scan field, which its hand scanner types into).
   const phone = onBasketDevice(me)
@@ -100,6 +101,26 @@ export function BasketHome() {
 
   // owr-s5-2 step 1: Do this first set or cleared, or Will be late told, somewhere on the site: the lists are read again at once.
   useLiveChanges({ onChange: (change) => (homeReadsAgainOn(change.type) ? void read() : undefined), onReconnect: () => void read() }, Boolean(person) && online)
+
+  // While there is a network: the baskets this person opens next are read ahead, one after the other, and their pages held (../page/kept.ts).
+  const home = load.state === 'ready' ? load.home : null
+  useEffect(() => {
+    if (!person || !online || home === null) return
+    let live = true
+    void (async () => {
+      for (const code of soonNeeded(home)) {
+        if (!live) return
+        holdPage(basketPath(code))
+        if (Date.now() - (keptAt(person, code) ?? 0) < AHEAD_MS) continue
+        const answer = await fetchBasket(api, code, false)
+        if (!answer.ok && answer.problem.kind === 'offline') return
+        if (answer.ok) keepBasket(person, code, answer.value, Date.now())
+      }
+    })()
+    return () => {
+      live = false
+    }
+  }, [api, holdPage, home, online, person])
 
   // How many reports of today are this person's: read with the lists. A miss is no trouble here: the line is just not drawn.
   const [doneToday, setDoneToday] = useState<number | null>(null)

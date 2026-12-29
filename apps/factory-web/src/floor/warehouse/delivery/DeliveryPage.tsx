@@ -7,6 +7,7 @@ import { newIdempotencyKey } from '../../../lib/api/client'
 import { catalogueFor, createTranslator } from '../../../lib/i18n/messages'
 import { useT } from '../../../lib/i18n/provider'
 import { useFloor, useFloorRouter } from '../../FloorApp'
+import { useWhenGone } from '../../queue/when-gone'
 import { mediaName } from '../../basket/help/model'
 import { PHONE_PATHS } from '../../frame/phone-nav'
 import { uploadDdtPhoto } from '../../tasks/receive/api'
@@ -36,7 +37,7 @@ export function DeliveryPage() {
   const orderId = customer ?? asked.get('order') ?? ''
   const t = useT(WAREHOUSE_NS)
   const feedback = useConfirmFeedback()
-  const { me, api, online, queue, sessionEnded } = store
+  const { me, api, online, queue, presses, sessionEnded } = store
   const { frame, onFrame } = store.frame('tile.receive', { showHome: me?.device.mode !== 'PHONE' })
   const can = me?.permissions.includes('inventory.receive') ?? false
 
@@ -48,6 +49,8 @@ export function DeliveryPage() {
   const [problem, setProblem] = useState<string | null>(null)
   const [done, setDone] = useState<TakenIn | null>(null)
   const [told, setTold] = useState<DeliveryViewModel['told']>(null)
+  const [toldId, setToldId] = useState<string | null>(null)
+  useWhenGone(store.queueSnapshot.items, toldId === null ? [] : [toldId], () => setTold((now) => (now === 'saved' ? 'told' : now)))
   const [photos, setPhotos] = useState<readonly Blob[]>([])
   const [photosLeft, setPhotosLeft] = useState(0)
   /** More came than was ordered: the numbers stay, and what to do is said. */
@@ -65,6 +68,13 @@ export function DeliveryPage() {
   /** The press sent last; `open`: nobody answered it, so the very same one goes again before anything is read (as ../pallet). */
   const press = useRef<{ readonly body: ReturnType<typeof takeInBody>; readonly key: string; open: boolean } | null>(null)
   const undoKey = useRef<string | null>(null)
+  /** It is on its way now; a page that was left still sends (../waiting-press.ts), so no state of it may say so. */
+  const going = useRef(false)
+  const open = useRef(true)
+  useEffect(() => {
+    open.current = true
+    return () => void (open.current = false)
+  }, [])
   const typed = useRef(false)
   typed.current = touched
 
@@ -87,12 +97,23 @@ export function DeliveryPage() {
   const again = useRef<() => Promise<void>>(async () => undefined)
   /** A press nobody answered: the numbers are held until it is known, and it goes again by itself. */
   const [waits, setWaits] = useState(false)
-  useEffect(() => void (can && done === null ? (press.current?.open ? (online ? again.current() : undefined) : read()) : undefined), [read, can, online, done])
+  const what = customer ? 'customer' : 'delivery'
+  const person = me?.worker.id ?? null
+  // Pressed before this page was loaded anew, and not answered: the numbers stand as they were, and the very same press goes again.
   useEffect(() => {
-    if (!waits || !online) return
-    const next = window.setInterval(() => void again.current(), 5_000)
-    return () => window.clearInterval(next)
-  }, [waits, online])
+    const kept = person === null || press.current ? null : presses.of(person, what, orderId)
+    if (!kept) return
+    setCame(kept.typed as Came)
+    setTouched(true)
+    if (kept.refused !== undefined) {
+      presses.refused(kept.key, true, kept.refused)
+      return setProblem(kept.refused)
+    }
+    press.current = { body: kept.body as ReturnType<typeof takeInBody>, key: kept.key, open: true }
+    setWaits(true)
+  }, [presses, person, what, orderId])
+  const known = page !== null
+  useEffect(() => void (can && done === null ? (press.current?.open && known ? (online ? again.current() : undefined) : read()) : undefined), [read, can, online, done, known])
   useEffect(() => {
     if (!done) return
     const clock = window.setInterval(() => setNow(Date.now()), 1_000)
@@ -125,6 +146,7 @@ export function DeliveryPage() {
     setTold('sending')
     const { to } = await officeWords()
     const outcome = await tellOffice(api, queue, online, to(key, facts)).catch(() => null)
+    setToldId(outcome?.kept?.clientEventId ?? null)
     setTold(outcome === null ? 'failed' : outcome.kept ? 'saved' : outcome.answer.ok ? 'told' : 'failed')
   }
   const troubleOf = async (answer: TakenIn, extra: ReturnType<typeof overOf>): Promise<string | null> => {
@@ -139,18 +161,23 @@ export function DeliveryPage() {
     ].join(' ')
   }
 
-  const failed = (found: TaskProblem, things: string | null = null) => {
-    if (found.kind === 'signedOut') return void sessionEnded()
+  const failed = (found: TaskProblem, things: string | null = null): string | null => {
+    if (found.kind === 'signedOut') {
+      void sessionEnded()
+      return null
+    }
     feedback('error')
     const code = found.kind === 'refused' ? found.code : found.kind
     const own = t(`delivery.refused.${code}`, { things: things ?? '' })
     const words = own === `delivery.refused.${code}` ? (('message' in found && found.message) || t('delivery.refused.other')) : own
     setProblem(words)
+    return words
   }
 
   const send = async (numbers: Came = came) => {
-    if (!page || busy) return
+    if (!page || busy === 'undo' || going.current) return
     if (!press.current?.open && cameState(page, numbers).kind === 'held') return void feedback('warning')
+    going.current = true
     setBusy('take')
     setProblem(null)
     setOver(false)
@@ -159,23 +186,31 @@ export function DeliveryPage() {
     if (!press.current?.open) press.current = { body, key: press.current && JSON.stringify(press.current.body) === JSON.stringify(body) ? press.current.key : newIdempotencyKey(), open: true }
     const sent = press.current
     const answer = await (customer ? takeCustomerGoods : takeIn)(api, orderId, sent.body, sent.key)
+    going.current = false
     setBusy(null)
     if (!answer.ok) {
-      sent.open = unanswered(answer.problem)
+      // The session ended before it was taken: it goes when its person is signed in again.
+      sent.open = unanswered(answer.problem) || answer.problem.kind === 'signedOut'
       setWaits(sent.open)
-      // Said once: it is held, and it goes by itself.
-      if (sent.open) return waits ? undefined : void feedback('warning')
+      // Said once: it is held, and it goes by itself, whatever page is open then.
+      if (sent.open) {
+        if (person !== null) presses.keep({ key: sent.key, person, what, id: orderId, path: `/floor/delivery?${customer ? 'customer' : 'order'}=${encodeURIComponent(orderId)}`, name: page.order.number, body: sent.body, typed: numbers, at: new Date().toISOString() }, () => void again.current())
+        if (answer.problem.kind === 'signedOut') return void sessionEnded()
+        return waits ? undefined : void feedback('warning')
+      }
       // More than was ordered: nothing went in, and nothing of what was typed is lost.
       if (answer.problem.kind === 'refused' && answer.problem.code === 'MORE' && overOf(page, numbers).length > 0) {
         feedback('warning')
+        presses.refused(sent.key, open.current, t('delivery.refused.other'))
         return setOver(true)
       }
-      failed(answer.problem)
+      presses.refused(sent.key, open.current, failed(answer.problem) ?? t('delivery.refused.other'))
       // Somebody else took it in, or the buyer changed it: what is still open is read again.
       if (answer.problem.kind === 'conflict' || (answer.problem.kind === 'refused' && answer.problem.code === 'CHANGED')) void read(true)
       return
     }
     press.current = null
+    presses.done(sent.key, open.current)
     setWaits(false)
     undoKey.current = null
     feedback('success')
@@ -198,7 +233,7 @@ export function DeliveryPage() {
     undoKey.current ??= newIdempotencyKey()
     const answer = await takeInBack(api, done.receiptId, undoKey.current)
     setBusy(null)
-    if (!answer.ok) return failed(answer.problem, answer.things)
+    if (!answer.ok) return void failed(answer.problem, answer.things)
     feedback('success')
     // The office was told of what was missing or bad: now it reads that this delivery went back.
     if (told === 'told' || told === 'saved') void tell('tell.back', { order: page?.order.number ?? '', number: done.number })

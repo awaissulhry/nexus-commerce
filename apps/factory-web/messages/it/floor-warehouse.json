@@ -350,7 +350,7 @@
       "other": "Non ha funzionato. Dillo all’ufficio"
     }
   },
-  "goesItself": "Ancora nessuna risposta. Resta su questa pagina: parte da solo quando torna la rete. Fino ad allora i numeri restano fermi.",
+  "goesItself": "Ancora nessuna risposta. Parte da solo quando torna la rete, anche se lasci questa pagina. Fino ad allora i numeri restano fermi.",
   "returns": {
     "title": "Cosa torna",
     "scan": "Scansiona il foglio o scrivi: Reso #4",
@@ -395,6 +395,19 @@
       "offline": "Niente rete. Riprova quando torna",
       "unavailable": "Un errore in ufficio: non è stato scritto niente. Riprova, o dillo all’ufficio",
       "other": "Non ha funzionato. Dillo all’ufficio"
+    }
+  },
+  "waiting": {
+    "title": "{what} {name}: non ancora inviato",
+    "text": "Parte da solo quando torna la rete.",
+    "refused": "{what} {name}: l’ufficio non l’ha preso",
+    "arrived": "{what} {name}: ora è in ufficio.",
+    "open": "Apri",
+    "what": {
+      "delivery": "Consegna",
+      "customer": "Materiale del cliente",
+      "return": "Reso",
+      "pallet": "Pallet"
     }
   }
 }

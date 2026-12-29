@@ -5,6 +5,7 @@ import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kind
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { waitsForCreditOnly } from '@nexus/factory-domain/shipping/holds/holds'
 import { useToast } from '@nexus/ui/components'
+import { useUndo } from '../../../../lib/undo/use-undo'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { formatDate } from '../../../../lib/i18n/format'
@@ -28,6 +29,7 @@ import { arrangeTransport, readTransport, setExpectedArrival, typeStatus, typeTr
 import { placeHold, readHolds, releaseHold, type Holds } from '../holds/api'
 import { useLive } from '../hooks'
 import { touchesShipment } from '../queue/shared/depth'
+import { movesCredit } from '../holds/model'
 import { useCreditYes } from '../holds/use-credit-yes'
 import { useAddedWord } from '../holds/use-added-word'
 import { CREDIT_NS } from '../holds/view/CreditYes'
@@ -132,6 +134,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
   const s = useT('shipments')
   const locale = useLocale()
   const { toast } = useToast()
+  const { doneWithUndo } = useUndo()
   const rights = useMemo(() => shipRightsOf(session.permissions), [session.permissions])
   const prefix = session.company ? companyPrefix(session.company.code) : ''
   const [reads, setReads] = useState<Reads | null>(null)
@@ -194,7 +197,8 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
   // Held, or let go, by somebody else (or by a payment) while the window is open: it says so by itself.
   useLive(
     (change) => {
-      if ((change.type === 'shipment.hold_placed' || change.type === 'shipment.hold_released') && touchesShipment(change, shipmentId)) void load()
+      const anew = movesCredit(change) ? holdOf(readsRef.current?.holds ?? null)?.yes : (change.type === 'shipment.hold_placed' || change.type === 'shipment.hold_released') && touchesShipment(change, shipmentId)
+      if (anew) void load()
     },
     () => void load(),
   )
@@ -471,11 +475,30 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
         onAddParcel: () => void run((row) => addParcel(api, row.id, row.version)),
         onMoveLine: (lineId, parcelId) => void run((row) => placeLine(api, row.id, lineId, row.version, parcelId)),
         onTakeOff: (lineId) => void run((row) => removeLine(api, row.id, lineId, row.version)),
-        onSplit: (lineIds) =>
-          void run(
-            (row) => splitByHand(api, row.id, { version: row.version, reason: 'OTHER', lines: row.lines.filter((line) => lineIds.includes(line.id)).map((line) => ({ lineId: line.id, quantity: line.quantity })) }, key()),
-            t('done.split'),
-          ),
+        onSplit: (lineIds) => {
+          let made: { readonly id: string; readonly number: string } | undefined
+          let count = 0
+          void run(async (row) => {
+            const lines = row.lines.filter((line) => lineIds.includes(line.id)).map((line) => ({ lineId: line.id, quantity: line.quantity }))
+            count = lines.reduce((sum, line) => sum + line.quantity, 0)
+            made = (await splitByHand(api, row.id, { version: row.version, reason: 'OTHER', lines }, key()))[0]
+          }).then((ok) => {
+            const part = made
+            if (!ok || !part) return
+            doneWithUndo({
+              message: t('done.split', { count, number: part.number }),
+              undone: t('done.splitBack'),
+              undo: async (undoKey) => {
+                const [now, whole] = await Promise.all([getShipment(api, part.id), getShipment(api, shipmentId)])
+                await mergeShipment(api, part.id, { version: now.version, intoShipmentId: whole.id, intoVersion: whole.version, words: null }, undoKey)
+              },
+              onAnswer: () => {
+                onChanged?.()
+                void load()
+              },
+            })
+          })
+        },
         // owr-gh-s2-ship-window (glitch hunt F3): overs (409 override/SHIP_OVER_ORDERED) open "Do it anyway…" for THIS Add — its own words and
         // its resend with the reason — never the fallback Ship ("Mark handed over" would pack and may ship instead of adding).
         onAdd: (order: MoreOrder) => {

@@ -1,6 +1,8 @@
 {
   "broken": "Qualcosa non è andato.",
   "nowhere": "Questa pagina non si apre qui.",
+  "away": "Ora non c’è rete.",
+  "awayBack": "Questa pagina torna da sola. Nulla di salvato su questo dispositivo va perso.",
   "saved": "Nulla di salvato su questo dispositivo va perso.",
   "goOn": "Avanti",
   "again": "Riprova",
