@@ -260,8 +260,20 @@
   overflow-y: auto;
 }
 
-/* ── a phone: each row is a small card, each number says its name ── */
+/* ── a narrow box (a phone, an upright tablet, a list beside its open pane): each row is a small card, each number says its name. The box decides,
+   not the window: the menu stands beside it. A window's own list does so on a phone only. ── */
+.fw-bn-list {
+  container: fw-bn-list / inline-size;
+  min-width: 0;
+}
+
 @media (max-width: 719px) {
+  .fw-bn-box {
+    container: fw-bn-list / inline-size;
+  }
+}
+
+@container fw-bn-list (max-width: 780px) {
   .fw-bn-table thead {
     display: none;
   }
@@ -310,12 +322,15 @@
     font-size: var(--nds-font-size-xs);
   }
 
+  /* what is said of a value stands under the value, not under its name */
   .fw-bn-table td[data-label] .fw-bn-hint,
   .fw-bn-table td[data-label] .fw-bn-warn {
     flex-basis: 100%;
+    text-align: end;
   }
 
-  .fw-bn-table .fw-bn-amount .fw-bn-hint {
+  /* the unit beside a typed number leaves the number its room */
+  .fw-bn-table td[data-label] .fw-bn-amount .fw-bn-hint {
     flex-basis: auto;
   }
 

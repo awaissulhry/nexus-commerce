@@ -138,7 +138,7 @@ export function NowView({ model, say, onAction }: { readonly model: NowModel; re
               </span>
             </div>
             <div className="fw-sn-split" data-open={open !== null && !narrow ? '' : undefined}>
-              <div className="fw-sn-main" hidden={alone}>
+              <div className="fw-sn-main fw-bn-list" hidden={alone}>
                 {list.beyond.length > 0 ? <BeyondRows rows={list.beyond} prefix={model.prefix} say={say} /> : null}
                 {groups.length === 0 && list.beyond.length === 0 ? <EmptyState title={t(model.show === 'missing' && model.q === '' ? 'now.nothingMissing' : model.show === 'hold' && model.q === '' ? 'now.nothingHeld' : 'noMatch')} /> : null}
                 {groups.length > 0 ? (
