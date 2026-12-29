@@ -265,7 +265,7 @@ describe('the floor', () => {
       'PurchaseOrder.companyNetAmount',
       'PurchaseOrder.netAmount',
       'PurchaseOrderLine.netAmount',
-      'PurchaseOrderLine.unitPrice',
+      'PurchaseOrderLine.unitPrice', 'PurchaseOrderLine.worthPerBase',
       'StockValuation.unitCost',
       'StockValuation.valueAmount',
     ])
@@ -380,8 +380,8 @@ describe('the partner wall', () => {
       'PurchaseOrderLine.cancelledById',
       'PurchaseOrderLine.closedShortById',
       'PurchaseOrderLine.createdById',
-      'PurchaseOrderLine.netAmount',
-      'PurchaseOrderLine.unitPrice',
+      'PurchaseOrderLine.netAmount', 'PurchaseOrderLine.noInvoice', 'PurchaseOrderLine.replacesClaimId',
+      'PurchaseOrderLine.unitPrice', 'PurchaseOrderLine.worthPerBase',
     ])
     await expect(as(partner(A.P2), (client) => client.purchaseOrder.findMany())).rejects.toThrow(DENIED)
   })
