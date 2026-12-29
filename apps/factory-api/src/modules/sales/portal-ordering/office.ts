@@ -69,6 +69,8 @@ import { ownPriceView } from './people'
 import type { ConfirmTyped, StillOpen } from '@nexus/factory-domain/sales/portal-ordering/still-open'
 import { confirmHeldWords } from '@nexus/factory-domain/sales/portal-ordering/still-open'
 import { agreedOrListPrices } from '../../pricing/agreed-or-list'
+import { agreedOnBasis } from '../../pricing/on-basis'
+import { quotePartyOf } from '../quotes/store'
 import { companyLanguageOf } from '../../product/style-texts/texts'
 import { languageOfParty } from '../../../platform/portal/product-name'
 import { choicesOf } from '@nexus/factory-domain/sales/portal-ordering/choices'
@@ -1009,6 +1011,12 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
       chain: [], // the list is the quote's own
       lines: plan.lines.map((line, place) => ({ id: String(place), styleId: line.styleId, colourwayId: line.colourwayId, materialValueId: leathers[place] ?? null, pieces: line.sizes.reduce((sum, size) => sum + size.quantity, 0) })),
     })
+    // An agreed price is without VAT: a private customer's offer shows prices with it.
+    const buyer = await quotePartyOf(tx, current.partyId, now, current.companyId)
+    const agreedOf = (place: number): string | undefined => {
+      const price = agreed.get(String(place))
+      return price && buyer ? agreedOnBasis(price.unitPrice, buyer.profile?.taxMode ?? null, buyer) : undefined
+    }
     const outcome = await duplicateInto(
       tools,
       {
@@ -1033,7 +1041,7 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
         // mapped line has no price shown; each planned line goes by its place in the plan (1, 2, …), and what the copy leaves out is
         // said by the request's own line number below.
         lines: plan.lines.map((line, place) => {
-          const own = line.unitPrice ?? agreed.get(String(place))?.unitPrice
+          const own = line.unitPrice ?? agreedOf(place)
           const shown = priceText((line.kind === 'CATALOGUE' ? priceOrNull(byId.get(line.requestLineId)!.unitPriceShown) : null) ?? '0')
           return { seq: place + 1, kind: 'SIZE_GRID' as const, styleId: line.styleId, colourwayId: line.colourwayId, description: line.description, note: line.note, ...(own === undefined ? { unitPrice: shown, listUnitPrice: shown } : { unitPrice: priceText(own), listUnitPrice: null }), sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity, unitPrice: null })) }
         }),
