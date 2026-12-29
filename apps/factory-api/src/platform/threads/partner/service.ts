@@ -68,7 +68,7 @@ import type { Face, FaceReader } from '@nexus/factory-domain/threads/chat/faces'
 import { PERSON_QUIET_KEYS } from '../threads'
 import { LINE_QUIET_KEYS, quietLineIdOf, quietLineWordsOf, type QuietLineWords } from '../threads' // owr-s1-c2
 import type { FaceBook } from '../chat/faces' // owr-s1-c2
-import { deletionsOf, maskedMessage, notHiddenFor } from '../chat/deleted' // R18: deleted for everyone / for me
+import { deletionsOf, maskedMessage, notHiddenFor, noTakenOutMail } from '../chat/deleted' // R18: deleted for everyone / for me
 // ---- end owr-s1-2
 import { talkForPortal, type NowOrder } from '../talk-before'
 import { orderMadeOf, portalReadsThread } from '../records' // session 6 (N22): a quote's or an invoice's conversation with the price right
@@ -356,7 +356,7 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
     const rows = thread
       ? await client.message.findMany({
           // owr-s1-2 (R18): what the person deleted for themselves is not on their page. Session 6 (N22): nor a quiet line about a file they may not open.
-          where: { AND: [{ threadId: thread.id, audience: 'PARTNER' }, afterCursor(cursor, 'at') as Prisma.MessageWhereInput, notHiddenFor(caller.context.actorId), await readableLinesOutside(request as CommandCaller, caller.context.tenantId, caller.actor, thread.id)] },
+          where: { AND: [{ threadId: thread.id, audience: 'PARTNER' }, afterCursor(cursor, 'at') as Prisma.MessageWhereInput, notHiddenFor(caller.context.actorId), noTakenOutMail, await readableLinesOutside(request as CommandCaller, caller.context.tenantId, caller.actor, thread.id)] },
           orderBy: [{ at: 'desc' }, { id: 'desc' }],
           take: page.limit + 1,
           select: MESSAGE_PARTNER,
@@ -474,7 +474,7 @@ export async function listPartnerThreads(request: FastifyRequest, query: { reado
     // owb- po2.3: a quiet line is no conversation's last message (it never bumps a thread in the list).
     const newest = await client.message.findMany({
       // owr-s1-2 (R18): what the person deleted for themselves is never a conversation's last message.
-      where: { audience: 'PARTNER', eventKey: null, ...(query.from === 'company' ? { direction: 'OUTBOUND' as const } : {}), ...notHiddenFor(caller.context.actorId) },
+      where: { audience: 'PARTNER', eventKey: null, ...(query.from === 'company' ? { direction: 'OUTBOUND' as const } : {}), ...notHiddenFor(caller.context.actorId), ...noTakenOutMail },
       orderBy: [{ at: 'desc' }, { id: 'desc' }],
       take: PARTNER_THREADS_SCAN,
       select: { id: true, threadId: true },

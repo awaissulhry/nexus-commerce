@@ -159,6 +159,17 @@ export async function inboundMailsOf(client: FactoryClient | CommandTx, rows: re
 }
 // ---- end tw-s S.5
 
+/** Who of the office put these mails of the customer in by hand (./brought-mail.ts): the message, and the person's id and name now. */
+export type Brought = ReadonlyMap<string, { readonly id: string; readonly name: string | null }>
+export const NOBODY_BROUGHT: Brought = new Map()
+export async function broughtOf(client: FactoryClient | CommandTx, rows: readonly { readonly id: string; readonly broughtById?: string | null }[]): Promise<Brought> {
+  const by = rows.flatMap((row) => (row.broughtById ? [{ messageId: row.id, userId: row.broughtById }] : []))
+  if (by.length === 0) return NOBODY_BROUGHT
+  const people = await client.user.findMany({ where: { id: { in: [...new Set(by.map((one) => one.userId))] } }, select: { id: true, displayName: true } })
+  const names = new Map(people.map((person) => [person.id, person.displayName]))
+  return new Map(by.map((one) => [one.messageId, { id: one.userId, name: names.get(one.userId) ?? null }]))
+}
+
 /** The messages a view shows (FEED_AUDIENCES): every one, the shared ones, or the office notes. */
 export function feedAudienceWhere(audience: FeedAudience): Prisma.MessageWhereInput {
   return audience === 'ALL' ? {} : { audience }

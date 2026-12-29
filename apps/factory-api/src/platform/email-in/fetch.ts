@@ -7,7 +7,7 @@ import { eventFor } from '@nexus/factory-domain/events/define'
 import { command, type CommandCaller, type CommandTools } from '../../core/command'
 import { GatewayCallFailed } from '../gateway/gateway'
 import { defineHandler, type EventHandler } from '../outbox/dispatch'
-import { lookAt, putPart, storeAccountFor, type Looked } from './files'
+import { keepParts, storeAccountFor } from './files'
 import { parseRawMail, type ParsedMail } from './parse'
 import { processEmailIn, type EmailInRuntime } from './service'
 
@@ -78,9 +78,6 @@ async function recordFailure(caller: CommandCaller, row: Row, error: unknown, fi
   return result
 }
 
-/** The scanner's time for a file that comes after one which it did not finish. */
-const AFTER_A_SLOW_ONE_MS = 5_000
-
 /** Reads, parses and stores the parts of one mail, outside any transaction. */
 async function readMail(runtime: EmailInRuntime, caller: CommandCaller, row: Row): Promise<{ parsed: ParsedMail; sizeBytes: number; attachments: InboundAttachment[] }> {
   let raw: Buffer | null
@@ -98,7 +95,6 @@ async function readMail(runtime: EmailInRuntime, caller: CommandCaller, row: Row
   } catch (error) {
     throw new FinalFailure(`the raw mail cannot be read: ${error instanceof Error ? error.message : String(error)}`)
   }
-  const attachments: InboundAttachment[] = []
   const kept = parsed.parts.filter((entry) => entry.kept)
   const files = runtime.files()
   let storeAccountId: string | null = null
@@ -110,25 +106,7 @@ async function readMail(runtime: EmailInRuntime, caller: CommandCaller, row: Row
       throw error
     }
   }
-  let away = false
-  let slow = 0
-  for (const entry of parsed.parts) {
-    if (!entry.kept) {
-      attachments.push({ kept: false, ...entry.part })
-      continue
-    }
-    // While the scanner is away or loads a new list, every file would wait its whole time: then the rest are kept for the sweep. One slow file is not
-    // enough for that: whoever sends it could bring another one in behind it.
-    const seen: Looked = away || slow > 1 ? { keep: true, scannedBy: null, why: null } : await lookAt(entry.part.body, slow > 0 ? AFTER_A_SLOW_ONE_MS : undefined)
-    if (!seen.keep) {
-      const { name, contentType, body } = entry.part
-      attachments.push({ kept: false, name, contentType, sizeBytes: body.length, reason: seen.reason })
-      continue
-    }
-    away ||= seen.why === 'away'
-    if (seen.why === 'slow') slow++
-    attachments.push(await putPart(files, caller, { tenantId: row.tenantId, companyId: row.companyId, storeAccountId: storeAccountId! }, { ...entry.part, scannedBy: seen.scannedBy }))
-  }
+  const attachments = await keepParts(files, caller, { tenantId: row.tenantId, companyId: row.companyId, storeAccountId }, parsed.parts)
   return { parsed, sizeBytes: raw.length, attachments }
 }
 

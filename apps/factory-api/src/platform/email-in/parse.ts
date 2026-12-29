@@ -35,6 +35,8 @@ export interface ParsedMail {
   readonly cc: readonly string[]
   readonly subject: string | null
   readonly emailMessageId: string | null
+  /** When it was written, as its Date header says (the writer's clock); null: it does not say. */
+  readonly sentAt: Date | null
   readonly inReplyTo: string | null
   readonly referenceIds: readonly string[]
   readonly text: string
@@ -56,6 +58,11 @@ function sniffedType(declared: string, body: Buffer): string {
 
 const bytesOf = (content: ArrayBuffer | Uint8Array | string): Buffer =>
   typeof content === 'string' ? Buffer.from(content, 'utf8') : content instanceof Uint8Array ? Buffer.from(content.buffer, content.byteOffset, content.byteLength) : Buffer.from(new Uint8Array(content))
+
+const dayOfHeader = (value: string | undefined): Date | null => {
+  const at = value ? new Date(value) : null
+  return at && !Number.isNaN(at.getTime()) ? at : null
+}
 
 function hasTooManyLines(raw: Buffer): boolean {
   let lines = 1
@@ -98,6 +105,7 @@ export async function parseRawMail(raw: Buffer): Promise<ParsedMail> {
     cc: addressesOf(mailboxesOf(email.cc).map((box) => box.address)),
     subject: cleanSubject(email.subject),
     emailMessageId: cleanMessageId(email.messageId),
+    sentAt: dayOfHeader(email.date),
     inReplyTo: messageIdsOf(email.inReplyTo).at(-1) ?? null,
     referenceIds: messageIdsOf(email.references),
     text,

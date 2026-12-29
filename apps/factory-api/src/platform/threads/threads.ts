@@ -62,7 +62,8 @@ import { excerptOf } from '@nexus/factory-domain/threads/rules'
 // ---- B-TH-079: the feed tells everything (the audience view, erased messages, mail waiting for a person, an inbound mail's skipped files).
 import type { FeedAudience } from '@nexus/factory-domain/threads/timeline'
 import { erasedAmong, erasedForOutside, feedAudienceWhere, waitingMailOf, type SkippedPart, type WaitingMail } from './feed-depth'
-import { inboundMailsOf, NO_INBOUND_MAILS, type MailDetails } from './feed-depth' // tw-s S.5: an inbound mail's details, office only
+import { nobodySignsIn } from './portal-reader'
+import { broughtOf, inboundMailsOf, NO_INBOUND_MAILS, NOBODY_BROUGHT, type Brought, type MailDetails } from './feed-depth' // tw-s S.5: an inbound mail's details, office only
 // ---- end B-TH-079
 // ---- B-TH-092: what was typed has gone out — the sender's draft of the record is removed in the send's own command.
 import { clearDraftInCommand } from './draft-keys'
@@ -84,7 +85,7 @@ import { orderWallHolds, ownOrderHolds } from './order-wall' // owb- po2.4: the 
 import { openedRecord } from './office-record'
 import { shownFactoryAuthorsFor } from './chat/faces' // owr-s1-1 step 4: THE face rule on a portal or link read
 import { authorFacesFor, authorFacesOf } from './chat/faces' // owr-s1-2: the writers' Face keys and the quiet lines' people (one book)
-import { deletionsOf, maskedMessage, notHiddenFor } from './chat/deleted' // owr-s1-2 (R18): deleted for everyone / for me in every read
+import { deletionsOf, maskedMessage, notHiddenFor, noTakenOutMail } from './chat/deleted' // owr-s1-2 (R18): deleted for everyone / for me in every read
 import { readsErasedText } from '@nexus/factory-domain/threads/chat/rules' // owr-s1-2 (D1 a): the Owner alone reads the old text
 // ---- owr-s1-3 (S1 the chat, server B): "For the floor" in the office order chat (s3.5) and the shared chat's @ (s3.2).
 import { waitingOf, type WaitingView } from './chat/waiting'
@@ -184,6 +185,8 @@ const MESSAGE_OFFICE = {
   aboutId: true,
   // ---- session 5 N24: what a floor post is (Update · Question; the partner role reads no such column).
   floorKind: true,
+  // ---- who of ours put a mail of the customer in by hand (the partner role reads no such column).
+  broughtById: true,
 } as const satisfies Prisma.MessageSelect
 type MessageRow = Prisma.MessageGetPayload<{ select: typeof MESSAGE_COMMON }> & {
   authorId?: string | null
@@ -687,13 +690,15 @@ export interface ThreadPage {
  * B-TH-079: a message as the page shows it, told erased (privacy) and, for the office, with an inbound mail's skipped files. tw-s S.5: and,
  * for the office (`mails`; null: a portal or link reader, never told), every inbound mail with its details (null: its mail is not found).
  */
-function withDepth(view: MessageView, erased: ReadonlySet<string>, skipped: ReadonlyMap<string, SkippedPart[]>, mails: ReadonlyMap<string, MailDetails> | null): MessageView {
+function withDepth(view: MessageView, erased: ReadonlySet<string>, skipped: ReadonlyMap<string, SkippedPart[]>, mails: ReadonlyMap<string, MailDetails> | null, brought: Brought): MessageView {
   const parts = skipped.get(view.id)
+  const bringer = brought.get(view.id)
   return {
     ...view,
     ...(erased.has(view.id) ? { erased: true } : {}),
     ...(parts ? { skippedAttachments: parts } : {}),
-    ...(mails !== null && view.direction === 'INBOUND' && view.channel === 'EMAIL' ? { mail: mails.get(view.id) ?? null } : {}),
+    ...(mails !== null && view.direction === 'INBOUND' && view.channel === 'EMAIL' && !bringer ? { mail: mails.get(view.id) ?? null } : {}),
+    ...(bringer ? { broughtBy: bringer } : {}),
   }
 }
 
@@ -763,6 +768,7 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
     let customer: string | null = null // the designer's wall: the name that stands for the customer's people
     let work0: { readonly floorWork?: FloorWorkFacts } = {}
     let talk: { readonly before?: TalkBefore; readonly now?: NowOrder } = {}
+    let portal: { readonly noPortal?: true } = {} // nobody of the customer can sign in: the box begins with an e-mail
     if (office) {
       const found = await officeRecord(client, record)
       if (!mayOnThread(actor, THREADS_READ, record.type, found.scope)) throw new NotFoundError('Record not found.')
@@ -783,8 +789,9 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
         const own = await waitingOf(client, context as OfficeContext, record)
         if (own.length > 0) waits = { waiting: own }
         talk = await talkFor(client, context as OfficeContext, record)
+        if (found.scope.partyId && mayShare(record.type) && (await nobodySignsIn(client, found.scope.partyId, serverClock.now()))) portal = { noPortal: true }
       }
-      if (!thread && floor.threads.length === 0) return { ...EMPTY, reading: null, head: withoutWaiting(await headOf(client, record, null, serverClock.now()), contact), ...contact, ...work0, ...waits, ...talk }
+      if (!thread && floor.threads.length === 0) return { ...EMPTY, reading: null, head: withoutWaiting(await headOf(client, record, null, serverClock.now()), contact), ...contact, ...work0, ...waits, ...talk, ...portal }
       // ---- end B-TH-028
     } else {
       // Row-level security shows a partner only its own party's threads; "none" and "not yours" look the same.
@@ -799,7 +806,7 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
     // Session 6 (N22): a quiet line about a file this reader may not open is not on their page.
     const linesWhere: Prisma.MessageWhereInput = !thread ? {} : office ? await readableLinesOn(client, { actor, office: true }, thread.id) : await readableLinesOutside(caller, context.tenantId, actor, thread.id)
     const rows = (await client.message.findMany({
-      where: { AND: [placeWhere, viewWhere /* B-TH-079 */, afterCursor(cursor, 'at') as Prisma.MessageWhereInput, notHiddenFor(me) /* owr-s1-2 */, linesWhere, words] },
+      where: { AND: [placeWhere, viewWhere /* B-TH-079 */, afterCursor(cursor, 'at') as Prisma.MessageWhereInput, notHiddenFor(me) /* owr-s1-2 */, office ? {} : noTakenOutMail, linesWhere, words] },
       orderBy: [{ at: 'desc' }, { id: 'desc' }],
       take: page.limit + 1,
       select: office ? MESSAGE_OFFICE : MESSAGE_COMMON,
@@ -839,6 +846,8 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
     const erased = office ? await erasedAmong(client, shown) : new Set<string>()
     // tw-s S.5 ("Email details"): ONE read of the page's inbound mails — their skipped files and their details, the office's only.
     const inbound = office ? await inboundMailsOf(client, shown) : NO_INBOUND_MAILS
+    // A mail that somebody of ours put in by hand says who, for good; the office's only.
+    const brought = office ? await broughtOf(client, shown) : NOBODY_BROUGHT
     const waitingMail = office ? (thread && contactWords(contact) ? await waitingMailOf(client, actor, thread.id) : null) : undefined
     // owr-s1-3 s3.5: each work order's note is labelled ("For the floor", "For the floor · B-<code>"); s3.2: whom a shared message names.
     const basketCodes = office && floorIds.length > 0 ? await basketCodesOf(client, shown) : new Map<string, string>()
@@ -876,7 +885,7 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
     return {
       thread: thread ? threadViewOf(thread) : null,
       // owr-s1-3 withChat (the floor label, the @), then owr-s1-2's blank of a deleted message (its @ too) and the writers' Face keys.
-      messages: told.map((row) => withOks(withSeen(row, seen, faceKeyed(maskedMessage(withChat(withDepth(messageViewOf(row, attachments, shownFor(row), links, aboutHeld, grouped.counts, quietWho, lines, whoms), erased, inbound.skipped, office ? inbound.mails : null), office ? floorLabelOf(floor, row, basketCodes) : null, chatMentions.get(row.id)), gone.get(row.id), owner), faced?.keys ?? null)), oks)),
+      messages: told.map((row) => withOks(withSeen(row, seen, faceKeyed(maskedMessage(withChat(withDepth(messageViewOf(row, attachments, shownFor(row), links, aboutHeld, grouped.counts, quietWho, lines, whoms), erased, inbound.skipped, office ? inbound.mails : null, brought), office ? floorLabelOf(floor, row, basketCodes) : null, chatMentions.get(row.id)), gone.get(row.id), owner), faced?.keys ?? null)), oks)),
       nextCursor: rows.length > page.limit && last ? encodeCursor(last) : null,
       reading,
       ...(head ? { head } : {}),
@@ -886,6 +895,7 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
       ...work0,
       ...waits,
       ...talk,
+      ...portal,
     }
     // ---- end B-TH-079
   })
@@ -1037,6 +1047,8 @@ export interface MessageInput {
   // ---- session 5 N24: what a floor post is (Message.floorKind: UPDATE · QUESTION), only in a conversation of the floor (the database's
   // Message_floor_kind: a floor room's, a team room's, a floor bridge's, or a work order's note for the floor). Never changed after.
   readonly floorKind?: FloorKind | null | undefined
+  /** The office person who put this mail of the customer in by hand (./brought-mail.ts; Message_brought_mail_check). Never changed after. */
+  readonly broughtById?: string | null | undefined
 }
 
 // ---- B-SA-051: a change note is a SYSTEM internal note on a sales order's thread (of that order) or on a work order's thread.
@@ -1123,6 +1135,7 @@ export async function writeMessage(tools: ThreadTools, thread: ThreadRow, input:
       ...(input.basket ? { aboutKind: input.basket.kind, aboutId: input.basket.id } : {}), // owr-s5-1
       ...(input.floorMention ? { floorMention: input.floorMention } : {}), // owr-s5-1
       ...(input.floorKind ? { floorKind: input.floorKind } : {}), // session 5 N24
+      ...(input.broughtById ? { broughtById: input.broughtById } : {}),
     },
     select: MESSAGE_OFFICE,
   })
@@ -1157,6 +1170,7 @@ export async function writeMessage(tools: ThreadTools, thread: ThreadRow, input:
       // owr-s5-1: the basket of a floor chat message, and the floor role it calls on.
       ...(input.basket ? { about: { kind: input.basket.kind, id: input.basket.id } } : {}),
       ...(input.floorMention ? { floorMention: input.floorMention } : {}),
+      ...(input.broughtById ? { broughtById: input.broughtById } : {}),
     },
   })
   // B-TH-045: the batch rides on both events (absent for a message of its own).
