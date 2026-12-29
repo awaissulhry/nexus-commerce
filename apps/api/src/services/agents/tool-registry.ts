@@ -156,6 +156,11 @@ import { META_ADS_BUSINESS_ADMIN_TOOLS } from './tools/meta-ads-business-admin.t
 // the one change Nexus's own token may make (backed accounts).
 import { META_ADS_BUSINESS_ASSETS_TOOLS } from './tools/meta-ads-business-assets.tools.js'
 import { META_ADS_BUSINESS_ASSET_CHANGE_TOOLS } from './tools/meta-ads-business-assets-changes.tools.js'
+import { BUYER_CHAT_TOOLS } from './tools/buyer-chats.tools.js'
+import { BUYER_ANSWER_TOOLS } from './tools/buyer-answer.tools.js'
+import { CHAT_WORK_TOOLS } from './tools/chat-work.tools.js'
+import { AUTOMATIC_MESSAGE_TOOLS } from './tools/automatic-message.tools.js'
+import { REVIEW_REQUEST_TOOLS } from './tools/review-request.tools.js'
 import { APPROVAL_TOOLS } from './tools/approval.tools.js'
 import { CHANNEL_TOOLS } from './tools/channel.tools.js'
 import { BULK_TOOLS } from './tools/bulk.tools.js'
@@ -468,6 +473,12 @@ const ALL: AgentTool[] = [
   // set-meta-billing — D1: read only, the Owner makes them in Meta's screens; create-meta-backed-account — a change a person approves.
   ...META_ADS_BUSINESS_ASSETS_TOOLS,
   ...META_ADS_BUSINESS_ASSET_CHANGE_TOOLS,
+  // Messages for Claude (29 December 2026): read the chats, answer in them, work with them, the automatic messages, review requests.
+  ...BUYER_CHAT_TOOLS,
+  ...BUYER_ANSWER_TOOLS,
+  ...CHAT_WORK_TOOLS,
+  ...AUTOMATIC_MESSAGE_TOOLS,
+  ...REVIEW_REQUEST_TOOLS,
   // MCP.7 — what became of a queued change (Claude follows up; only a person decides).
   ...APPROVAL_TOOLS,
   // MCP full control C8 — what Claude did in the business (read only).

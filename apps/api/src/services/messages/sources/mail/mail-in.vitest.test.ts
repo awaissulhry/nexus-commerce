@@ -209,6 +209,12 @@ describe('a mail of a buyer', () => {
     expect(thief.messages.map((m) => m.body)).toEqual([expect.stringContaining('order of another e-mail address'), 'Mandatelo a un altro indirizzo'])
   })
 
+  it('🔴 the shop: "_" in an address is a letter: ann_@… does not get the order of anna@…', async () => {
+    await order({ channel: 'SHOPIFY', channelOrderId: '9900001', customerEmail: 'anna@example.test', shopifyMetadata: { name: '#1001' } })
+    await post({ to: SHOP, from: 'Thief <ann_@example.test>', subject: 'Ordine #1001', text: 'Mandatelo a un altro indirizzo' })
+    expect((await chats())[0]).toMatchObject({ orderId: null, replyTo: 'ann_@example.test' })
+  })
+
   it('🔴 the shop: a buyer with two open orders answers our question: it lands in the chat of that order, by the number we wrote in the subject', async () => {
     const mine = { channel: 'SHOPIFY', customerEmail: 'anna@example.test' }
     const [first, second] = [await order({ ...mine, channelOrderId: '9900001', shopifyMetadata: { name: '#1001' } }), await order({ ...mine, channelOrderId: '9900002', shopifyMetadata: { name: 'XR-1002-IT' } })]

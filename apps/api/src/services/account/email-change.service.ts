@@ -12,6 +12,7 @@
  * An address that has a login already gets no link, and the answer is the same: this page tells nobody who has a Nexus.
  */
 import prisma from '../../db.js'
+import { likeEscaped } from '../../lib/like-pattern.js'
 import { accountLockState, registerLoginFailure } from '../../lib/auth/lockout.js'
 import { verifyPassword } from '../../lib/auth/password.js'
 import { dropCachedSessionsForUser, revokeAllSessions } from '../../lib/auth/session.js'
@@ -83,7 +84,7 @@ export async function askEmailChange(userId: string, input: { newEmail?: unknown
 
 async function sendLinkIfFree(userId: string, mail: string, raw: string, expiresAt: Date): Promise<void> {
   try {
-    const taken = await prisma.userProfile.findFirst({ where: { email: { equals: mail, mode: 'insensitive' } }, select: { id: true } })
+    const taken = await prisma.userProfile.findFirst({ where: { email: { equals: likeEscaped(mail), mode: 'insensitive' } }, select: { id: true } })
     if (taken) return
     const sent = await sendEmailChangeLink({ userId, to: mail, link: emailChangeLink(raw), expiresAt })
     if (!sent.ok) logger.warn('[email-change] the link was not taken by the mail service', { error: sent.error })

@@ -91,7 +91,7 @@ vi.mock('../../db.js', () => {
 
 import prisma from '../../db.js'
 import { __test as cryptoTest } from '../../lib/crypto.js'
-import { decideApproval, listApprovals, requestApproval, runOrQueueTool } from './approval-gate.service.js'
+import { isBrake, picturesOf, decideApproval, listApprovals, requestApproval, runOrQueueTool } from './approval-gate.service.js'
 import { planHashOf } from './change-plan.service.js'
 import { sealSecretArgs } from './secret-args.js'
 import { systemPrincipal, type UserPrincipal } from './call-tool.js'
@@ -447,5 +447,18 @@ describe('Item 7 — a secret argument is stored encrypted, and opened only for 
     expect(JSON.stringify(db.agentPlanStep.createMany.mock.calls[0]![0])).not.toContain('CODE_123')
     expect(out.plan!.planHash).toBe(planHashOf({ title: 'Boosts', steps: [{ tool: 'boost-code', args: rows[0]!.args }] }))
     expect(out.plan!.planHash).not.toBe(planHashOf({ title: 'Boosts', steps: [{ tool: 'boost-code', args: { adCode: 'CODE_123' } }] }))
+  })
+})
+
+describe('Round 36 — pictures and brakes at the gate', () => {
+  const images = [{ mimeType: 'image/jpeg', data: 'AAAA' }]
+  it('only a read tool that is for Claude alone hands pictures on: the in-app chat would keep them', () => {
+    expect(picturesOf({ readOnly: true, surfaces: ['mcp'] }, images)).toEqual({ images })
+    for (const tool of [{ readOnly: false, surfaces: ['mcp' as const] }, { readOnly: true }, { readOnly: true, surfaces: ['app' as const, 'mcp' as const] }]) expect(picturesOf(tool, images)).toEqual({})
+    expect(picturesOf({ readOnly: true, surfaces: ['mcp'] }, [])).toEqual({})
+  })
+  it('a brake is a plain yes: no check, a check that throws and "yes" are none', () => {
+    expect(isBrake({ brakeFor: () => true }, {})).toBe(true)
+    for (const brakeFor of [undefined, () => false, () => 'yes' as unknown as boolean, () => { throw new Error('x') }]) expect(isBrake({ brakeFor }, {})).toBe(false)
   })
 })

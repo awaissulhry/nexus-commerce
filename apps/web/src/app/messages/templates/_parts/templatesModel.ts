@@ -4,10 +4,10 @@
  */
 import { languageName, type MessageLanguage } from '@nexus/shared/message-language'
 import { TOPIC_WORDS, type MessageTopic, type SavedTexts, type TemplateView } from '@nexus/shared/messages'
+import { CHAT_PARTS } from '@nexus/shared/saved-answer'
 import { gapsOfTexts, LANGUAGES } from '../../automatic/_parts/automaticModel'
 
-/** The parts a chat fills by itself (`_lib/composerModel.ts`, fillText); every other one a person fills before Send. */
-export const CHAT_PARTS = ['first name', 'product', 'colour', 'size', 'new size', 'size help', 'order number', 'tracking'] as const
+export { CHAT_PARTS }
 export const partWords = (part: string) => part.charAt(0).toUpperCase() + part.slice(1)
 export const partsOf = (text: string): string[] => [...new Set([...text.matchAll(/\{([a-z][a-z _]{1,30})\}/gi)].map((m) => m[1].toLowerCase()))]
 export const fillsItself = (part: string): boolean => (CHAT_PARTS as readonly string[]).includes(part)

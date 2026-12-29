@@ -10,7 +10,8 @@
  *     Nexus first tries on day 4 of its own), Nexus's review e-mail for Shopify buyers (the rules' text), the rule's
  *     "How was it?" check first where the rule has one. Held for an eBay order: Nexus e-mails no eBay buyer, eBay asks
  *     its buyers for feedback itself (Owner, 2026-10-27). Held while sending is paused on Reviews › Requests; never
- *     with an open return or a refund; once per order.
+ *     with an open return, a refund or a chat that nobody answered; once per order. Many at once: request-reviews
+ *     (review-request.tools.ts).
  *   - reply-to-review: eBay only (RespondToFeedback: public, one reply per feedback, at most 500 characters). Amazon
  *     and Shopify have no reply call: post it there, the review desk can then record it.
  *   - leave-buyer-feedback (Reviews eBay REST, PR G): POSITIVE feedback from the seller for the buyer of one eBay sale
@@ -97,7 +98,8 @@ const requestReviewTool: AgentTool = {
     + 'delivery date), Shopify orders get Nexus\'s review e-mail (an honest-review request, the rules\' text). eBay '
     + 'orders are not asked: eBay asks its buyers for feedback itself, and Nexus e-mails no eBay buyer. '
     + 'Where the order\'s rule asks "How was it?" first, that e-mail goes first. Held while sending is paused; never with '
-    + 'an open return or a refund; once per order; live or a dry run, as the preview says. '
+    + 'an open return, a refund or a chat that nobody answered yet; once per order; live or a dry run, as the preview says. '
+    + 'Many buyers at once: request-reviews. Who was asked and who can be: review-requests. '
     + 'Always waits for a person to approve it in Nexus; it cannot be undone.',
   handler: (args) => previewRequest(args as RequestArgs),
   async execute(args, ctx) {
@@ -141,7 +143,7 @@ async function previewReply(a: ReplyArgs): Promise<ToolResult> {
     ok: true,
     preview: {
       action: 'reply-to-review',
-      review: { id: review.id, channel: review.channel, marketplace: review.marketplace, rating: review.rating, postedAt: review.postedAt.toISOString(), excerpt: review.body.slice(0, 200), triageStatus: review.triageStatus },
+      review: { id: review.id, channel: review.channel, marketplace: review.marketplace, rating: review.rating, postedAt: review.postedAt.toISOString(), buyerWrote: review.body.slice(0, 200), triageStatus: review.triageStatus },
       reply: a.body,
       lint: lintBuyerCopy(a.body),
       mode: 'live: eBay publishes it under the feedback, for everyone to read',
@@ -229,6 +231,8 @@ const leaveBuyerFeedbackTool: AgentTool = {
   category: 'orders',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): public praise that a buyer can ask for, and it stays for ever.
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
   reversibility: 'none',

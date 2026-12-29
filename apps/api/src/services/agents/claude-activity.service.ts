@@ -184,6 +184,8 @@ const iso = (value: Date | null | undefined) => (value ? value.toISOString() : n
 function outcomeOf(run: RunRow, approval: ApprovalRow | undefined, change: ChangeRow | undefined): ActivityOutcome {
   if (!approval) {
     if (run.status === 'failed' || !run.ok) return 'refused'
+    // Round 36 — a brake: it ran at once, and nobody was asked.
+    if (modeOf(run) === 'brake') return 'auto'
     return modeOf(run) === 'preview' ? 'preview' : 'read'
   }
   if (change?.undoneAt) return 'undone'

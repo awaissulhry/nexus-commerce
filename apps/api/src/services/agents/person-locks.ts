@@ -24,6 +24,8 @@ interface PersonLock {
   byDefault?: string
   /** The tool takes a list, and each entry of it names its own `action`: one locked entry locks the call. */
   each?: string
+  /** The argument that says what the call does, when the tool does not call it `action`. */
+  key?: string
 }
 
 export const PERSON_LOCKS = {
@@ -62,6 +64,23 @@ export const PERSON_LOCKS = {
   'set-reorder-settings': { locked: ['reorder'], follows: ['low-level'] },
   // The forecast that automatic orders count with goes up or down; a deleted event is gone for good. The whole tool waits.
   'set-retail-event': { locked: ['create', 'change', 'delete'], follows: [] },
+  // Review requests. What makes Nexus write to buyers by itself, or with other words or on other days, waits for a person; never and later only
+  // ask less. pause is a brake: it does not even wait for the switch (AgentTool.brakeFor).
+  'set-review-requests': {
+    locked: ['go-on', 'make-rule', 'change-rule', 'delete-rule', 'set-days', 'set-hours', 'put-back'], follows: ['pause', 'dont-ask', 'later'],
+  },
+  // What was stopped writes to buyers again: as go-on of set-review-requests and run-automatic-messages. The undo of a stop asks for the same.
+  // The other areas write to no buyer (ads, the agent fleet, the operations rules).
+  'resume-automation': { key: 'area', locked: ['review-mailer', 'buyer-messages'], follows: ['amazon-ads', 'ebay-ads', 'agent-fleet', 'rules'] },
+  // Messages (29 December 2026). From channel-on words reach buyers; the run also asks for the approval of an OWNER. channel-off is a brake: it
+  // does not even wait for the switch (AgentTool.brakeFor).
+  'set-message-settings': { locked: ['channel-on'], follows: ['settings', 'channel-off'] },
+  // Automatic messages. A change of one only ever makes drafts (it takes the owner's yes away); a deleted one does not come back.
+  'set-automatic-message': { locked: ['delete'], follows: ['create', 'change', 'on', 'off', 'back'] },
+  // By itself = a machine writes to buyers. A person decides, and the run also asks for the approval of an OWNER.
+  'run-automatic-messages': { locked: ['by-itself'], follows: ['drafts'] },
+  // One draft to one buyer is an answer; several buyers at once are a person's decision.
+  'decide-automatic-drafts': { locked: ['send-several'], follows: ['send', 'stop'] },
 } as const satisfies Readonly<Record<string, PersonLock>>
 
 export type PersonLockedTool = keyof typeof PERSON_LOCKS
@@ -70,13 +89,31 @@ export type PersonLockedTool = keyof typeof PERSON_LOCKS
 export function personLocked(tool: PersonLockedTool, args: unknown): boolean {
   const lock: PersonLock | undefined = PERSON_LOCKS[tool]
   if (!lock || !args || typeof args !== 'object' || Array.isArray(args)) return true
+  const key = lock.key ?? 'action'
   const open = (given: unknown) => {
     const action = given === undefined ? lock.byDefault : given
     return typeof action === 'string' && lock.follows.includes(action)
   }
-  if (!lock.each) return !open((args as Record<string, unknown>).action)
+  if (!lock.each) return !open((args as Record<string, unknown>)[key])
   const list = (args as Record<string, unknown>)[lock.each]
-  return !Array.isArray(list) || !list.length || !list.every((entry) => open((entry as { action?: unknown } | null)?.action))
+  return !Array.isArray(list) || !list.length || !list.every((entry) => open((entry as Record<string, unknown> | null)?.[key]))
+}
+
+/**
+ * Round 36 — of the locked actions, the ones that need the approval of an OWNER of the business: from then on a machine, or a channel
+ * that was shut, writes to buyers. The tool itself refuses another approver when it runs (ToolContext.isOwner); the Approvals page says it
+ * before anybody presses.
+ */
+export const OWNER_LOCKS: Readonly<Record<string, readonly string[]>> = {
+  'run-automatic-messages': ['by-itself'],
+  'set-message-settings': ['channel-on'],
+}
+export const OWNER_ONLY = 'Only an owner of this business can approve this.'
+/** Does this request need an owner's approval? One whose action cannot be read: yes. */
+export function ownerOnly(toolName: string, args: unknown): boolean {
+  const actions = Object.prototype.hasOwnProperty.call(OWNER_LOCKS, toolName) ? OWNER_LOCKS[toolName] : null
+  const action = (args as { action?: unknown } | null | undefined)?.action
+  return !!actions && (typeof action !== 'string' || actions.includes(action))
 }
 
 /** An order that a person must look at before anything goes on with it, with the reason: "902-…", "The buyer wants size M, not S". */
@@ -93,6 +130,22 @@ export function askedOrders(preview: unknown): AskedOrder[] {
 /** "902-…: The buyer wants size M, not S; 903-…: Check this buyer before you ship". */
 export const askedWords = (orders: ReadonlyArray<Pick<AskedOrder, 'order' | 'why'>>, max = 10): string =>
   `${orders.slice(0, max).map((one) => `${one.order}: ${one.why}`).join('; ')}${orders.length > max ? `; and ${orders.length - max} more` : ''}`
+
+/** The name of the argument that says what a call of this tool does ("action", or as the list says), for a sentence. */
+export const lockKeyOf = (tool: string): string => (PERSON_LOCKS as Record<string, PersonLock | undefined>)[tool]?.key ?? 'action'
+
+/**
+ * Round 36 — the tools of which ONE request writes to ONE buyer (a public answer to a review too: it stands for ever). One of them follows the switch; a plan with two of them writes to
+ * more than one buyer (or twice to one), and that always waits for a person: `writesToManyBuyers`.
+ */
+export const ONE_BUYER_TOOLS: ReadonlySet<string> = new Set(['send-customer-message', 'answer-buyer', 'decide-automatic-drafts', 'request-review', 'reply-to-review', 'leave-buyer-feedback', 'create-meta-message'])
+/** How many of them the switch lets through in 24 hours, in one business; the next one waits for a person (one-buyer-limit.ts). */
+export const ONE_BUYER_PER_DAY = 50
+/** Does this request write to a buyer? Stopping drafts does not. */
+export const writesToOneBuyer = (toolName: string, args?: unknown): boolean =>
+  ONE_BUYER_TOOLS.has(toolName) && !(toolName === 'decide-automatic-drafts' && (args as { action?: unknown } | null | undefined)?.action === 'stop')
+/** Do the steps of this plan write to buyers more than once? */
+export const writesToManyBuyers = (steps: ReadonlyArray<{ toolName: string; args?: unknown }>): boolean => steps.filter((step) => writesToOneBuyer(step.toolName, step.args)).length > 1
 
 /** A tool's `alwaysPersonFor`, read from the list. */
 export const personLockOf = (tool: PersonLockedTool) => (args: Record<string, unknown>): boolean => personLocked(tool, args)

@@ -349,6 +349,8 @@ const setListingStock: AgentTool = {
   category: 'listings',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): the pieces a listing shows.
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
   // C1 — partly: revert puts every cell back (a fulfilment method too), but a quantity already pushed was on the channel
@@ -683,6 +685,8 @@ const setListingPrice: AgentTool = {
   category: 'pricing',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): a price.
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
   // C1 — partly: the prices come back, but orders taken at the new price stay.
@@ -784,6 +788,8 @@ const revertListingChange: AgentTool = {
   category: 'listings',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): a price or a stock number goes back to an old one.
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
   // C1 — a Matrix operation is reverted once; the revert itself is not reverted (set the values again instead).
