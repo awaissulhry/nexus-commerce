@@ -8,13 +8,14 @@
  *   keywords   write it only while no report on listings has: a day that eBay gave none for, or gives later.
  *   old days   that the keywords wrote last rise to what their listings say (countAllFees). The rows are here: nothing is asked at eBay.
  *
- * Where the keywords had written over the listings and the number rises now, the fees that stood there before stay beside it
- * (`extra.keywordFeesCents`), so the month limit can say why its sum is higher than yesterday (newlyCounted). Only the code before could
- * write over them, so this ends by itself: a report on listings that is only late is not called new.
+ * Where a number of the code before rises now, the fees that stood there stay beside it (`extra.keywordFeesCents`), so the month limit can
+ * say why its sum is higher than yesterday (newlyCounted). A day that this code lets the keywords write has a sign (`extra.keywordsAlone`):
+ * when its report on listings comes at last, or has the campaign at last, that is late and not new.
  *
  * Who wrote a day is read from its report (`reportTaskId`). Who ever cleans up old reports must keep the ones of the last days: a day
  * whose report is gone may be written by the keywords again. (`ebay-ads-campaign-day.vitest.test.ts`)
  */
+import type { Prisma } from '@nexus/database'
 import { workspaceKey } from '@nexus/database/workspace-context'
 import prisma from '../../db.js'
 import { storedFxRate } from '../fx-rate.service.js'
@@ -22,22 +23,24 @@ import { storedFxRate } from '../fx-rate.service.js'
 const LISTINGS = 'LISTING_PERFORMANCE_REPORT', KEYWORDS = 'KEYWORD_PERFORMANCE_REPORT'
 
 export interface CampaignDay { marketplace: string; fundingModel: string; entityType: string; entityId: string; date: Date }
-const before = (extra: unknown): number | null => { const v = (extra as { keywordFeesCents?: unknown } | null)?.keywordFeesCents; return typeof v === 'number' ? v : null }
+interface Beside { keywordFeesCents?: number; keywordsAlone?: true }
+const beside = (extra: unknown): Beside => (extra && typeof extra === 'object' && !Array.isArray(extra) ? (extra as Beside) : {})
+/** What stood here before this rule, when the fees rise from `stood`; null: this code wrote it, and nothing is new. */
+const before = (extra: unknown, stood: number): number | null => beside(extra).keywordFeesCents ?? (beside(extra).keywordsAlone ? null : stood)
 
 /** What a report may do with the day of a campaign. Null: nothing, a report on listings wrote it. Else what is written beside the numbers. */
-export async function mayWriteDay(key: CampaignDay, reportType: string, adFeesCents: number): Promise<{ extra?: { keywordFeesCents: number } } | null> {
+export async function mayWriteDay(key: CampaignDay, reportType: string, adFeesCents: number): Promise<{ extra?: Prisma.InputJsonObject } | null> {
   if (key.fundingModel !== 'COST_PER_CLICK') return {} // General has no report on keywords
-  const stood = await prisma.ebayAdsDailyPerformance.findUnique({ where: { marketplace_fundingModel_entityType_entityId_date: workspaceKey(key) }, select: { reportTaskId: true, reportedAt: true, adFeesCents: true, extra: true } })
+  const stood = await prisma.ebayAdsDailyPerformance.findUnique({ where: { marketplace_fundingModel_entityType_entityId_date: workspaceKey(key) }, select: { reportTaskId: true, adFeesCents: true, extra: true } })
   const by = stood?.reportTaskId ? (await prisma.ebayAdsReportTask.findUnique({ where: { id: stood.reportTaskId }, select: { reportType: true } }))?.reportType : null
-  if (reportType === KEYWORDS) return by === LISTINGS ? null : {}
-  const was = stood ? before(stood.extra) ?? stood.adFeesCents : 0
-  if (by !== KEYWORDS || !stood?.reportedAt || adFeesCents <= was) return {}
-  const writtenOver = await prisma.ebayAdsReportTask.findFirst({ where: { reportType: LISTINGS, status: 'INGESTED', fundingModel: key.fundingModel, marketplaces: { has: key.marketplace }, dateFrom: key.date, dateTo: key.date, ingestedAt: { lte: stood.reportedAt } }, select: { id: true } })
-  return writtenOver ? { extra: { keywordFeesCents: was } } : {}
+  // The sign goes on a day that nothing stood on. One that the keywords wrote already keeps what it has: it may be of the code before.
+  if (reportType === KEYWORDS) return by === LISTINGS ? null : by === KEYWORDS ? {} : { extra: { ...beside(stood?.extra), keywordsAlone: true } }
+  const was = stood && by === KEYWORDS ? before(stood.extra, stood.adFeesCents) : null
+  return was !== null && adFeesCents > was ? { extra: { ...beside(stood?.extra), keywordFeesCents: was } } : {}
 }
 
 /** The fees of these days that were not in their sum before. */
-export const newlyCounted = (days: ReadonlyArray<{ adFeesCents: number; extra: unknown }>): number => days.reduce((n, d) => n + Math.max(0, d.adFeesCents - (before(d.extra) ?? d.adFeesCents)), 0)
+export const newlyCounted = (days: ReadonlyArray<{ adFeesCents: number; extra: unknown }>): number => days.reduce((n, d) => n + Math.max(0, d.adFeesCents - (beside(d.extra).keywordFeesCents ?? d.adFeesCents)), 0)
 
 interface Raised { id: string; entityId: string; day: string; currency: string; was: number; extra: unknown; impressions: number; clicks: number; adFeesCents: number; salesCents: number; soldQty: number }
 const COUNTS = ['impressions', 'clicks', 'adFeesCents', 'salesCents', 'soldQty']
@@ -66,7 +69,8 @@ export async function countAllFees(): Promise<number> {
     const date = new Date(`${day}T00:00:00Z`), perEuro = await storedFxRate(prisma, 'EUR', currency, date)
     // The sum of all shops first: when this stops halfway, the day itself is still low and is found again.
     await prisma.campaignMetric.updateMany({ where: { channel: 'EBAY', entityType: 'CAMPAIGN', entityId, date }, data: { impressions: n.impressions, clicks: n.clicks, costMicros: BigInt(n.adFeesCents) * 10_000n, costEurCents: perEuro ? BigInt(Math.round(n.adFeesCents / perEuro)) : null, sales7dCents: n.salesCents } })
-    await prisma.ebayAdsDailyPerformance.update({ where: { id }, data: { ...n, ...(n.adFeesCents > was ? { extra: { keywordFeesCents: Math.min(was, before(extra) ?? was) } } : {}) } })
+    const stood = before(extra, was)
+    await prisma.ebayAdsDailyPerformance.update({ where: { id }, data: { ...n, ...(stood !== null && n.adFeesCents > stood ? { extra: { ...beside(extra), keywordFeesCents: stood } } : {}) } })
   }
   return rows.length
 }
