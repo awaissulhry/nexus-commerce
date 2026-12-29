@@ -460,6 +460,7 @@
       "NOTHING_TO_CLAIM": "There is nothing to claim: the area measured is within the tolerance or above what was invoiced."
     },
     "proposal": {
+      "TAX_OFFICE_OTHER": "One of these is from a file, and the tax office says something else. Take it out: the one of the tax office counts.",
       "BANK_SAYS_PAID": "The bank has a payment for one of these already. Take it out, or tick that this is another one.",
       "CREDITS_CHANGED": "A credit note changed what is to be paid: open the lines and save them again.",
       "CREDITS_COVER": "Its credit notes are as much as the invoice, or more: nothing is transferred. Settle it under We must pay.",

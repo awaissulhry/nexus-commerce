@@ -1,3 +1,4 @@
+import { TAX_OFFICE_OTHER } from './from-file/same'
 import { isMarkedJson } from '../money/marked'
 import { Dec } from '../tax/decimal'
 import type { MatchStatus } from './match'
@@ -49,6 +50,8 @@ export const isTyped = (source: InvoiceSource): boolean => source !== 'SDI'
 export const saysItself = (invoice: { readonly source: InvoiceSource; readonly xmlFileId?: string | null }): boolean => !isTyped(invoice.source) || (invoice.xmlFileId ?? null) !== null
 
 export interface InvoiceFacts {
+  /** It came from a file, and the tax office's own copy says something else (./from-file/same). */
+  readonly taxOfficeOther?: boolean | undefined
   readonly number: string
   readonly status: InvoiceStatus
   readonly source: InvoiceSource
@@ -82,6 +85,7 @@ export const linesAddUp = (invoice: Pick<InvoiceFacts, 'linesNet' | 'lines' | 'n
 export function approvalProblems(invoice: InvoiceFacts, approverId: string): Refusal[] {
   const problems: Refusal[] = []
   if (invoice.status !== 'RECEIVED') problems.push({ code: 'NOT_RECEIVED', message: `Invoice ${invoice.number} is ${invoice.status.toLowerCase()}: only a received invoice is approved.` })
+  if (invoice.taxOfficeOther) problems.push({ code: 'TAX_OFFICE_OTHER', message: TAX_OFFICE_OTHER })
   if (invoice.createdById !== null && invoice.createdById === approverId) problems.push({ code: 'OWN_INVOICE', message: 'You entered this invoice, so someone else approves it.' })
   else if (invoice.mappedByIds?.includes(approverId)) problems.push({ code: 'OWN_MAPPING', message: 'You mapped or matched its lines, so someone else approves it.' })
   else if (invoice.acceptedByIds?.includes(approverId)) problems.push({ code: 'OWN_ACCEPTANCE', message: 'You accepted one of its differences, so someone else approves it.' })

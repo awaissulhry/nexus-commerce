@@ -37,6 +37,7 @@ import { bankSaysOf, type BankSays } from '../to-pay/bank-says'
 import { holdCreditNotes, holdInvoices, officeOf, peopleNames, type Reader } from '../store'
 import { remittanceOf, sendRemittances, type RemittanceOutcome } from './remittance'
 import { companyDay } from '../../../core/zones'
+import { contradicted } from '../from-file/beside'
 
 /**
  * The weekly payment proposal (B-W2b-403; FIN-140, FIN-142; PQ1:01; factory-domain payables/proposal; factory-db bank.prisma
@@ -179,6 +180,7 @@ export async function proposalView(db: Reader, context: OfficeContext, proposal:
   const accounts = await accountsOf(db, lines.map((line) => line.partyId), proposal.currency)
   const named = new Map((lines.length === 0 ? [] : await db.supplierBankAccount.findMany({ where: { id: { in: lines.flatMap((line) => (line.supplierBankAccountId ? [line.supplierBankAccountId] : [])) } }, select: { id: true, ibanCountry: true, ibanLast4: true, status: true } })).map((row) => [row.id, row]))
   const elsewhere = await liveElsewhere(db, lines.map((line) => line.supplierInvoiceId), proposal.id)
+  const other = await contradicted(db, [proposal.companyId])
   const credits = proposal.status === 'DRAFT' ? await openCreditsOf(db, lines.map((line) => line.supplierInvoiceId)) : new Map<string, never[]>()
   const bank = proposal.status === 'DRAFT' ? await bankSaysOf(db, [...invoices.values()], credits) : new Map<string, BankSays>()
   const week = { weekStart: dayOf(proposal.weekStart)!, weekEnd: weekOf(dayOf(proposal.weekStart)!).weekEnd }
@@ -194,7 +196,7 @@ export async function proposalView(db: Reader, context: OfficeContext, proposal:
     // an approved or paid one keeps the account it was approved with (the IBAN used, masked).
     const used = onLine ? { id: onLine.id, masked: maskedIban(onLine.ibanCountry, onLine.ibanLast4) } : null
     const account = proposal.status === 'DRAFT' ? (onLine && onLine.status === 'ACTIVE' ? used : verified) : used
-    const problems = invoice ? lineProblems({ companyId: invoice.companyId, kind: invoice.kind, status: invoice.status, currency: invoice.currency, inOtherProposal: elsewhere.has(invoice.id) }, proposal, { forApproval: proposal.status === 'DRAFT' }) : []
+    const problems = invoice ? lineProblems({ companyId: invoice.companyId, kind: invoice.kind, status: invoice.status, currency: invoice.currency, inOtherProposal: elsewhere.has(invoice.id), taxOfficeOther: other.has(invoice.id) }, proposal, { forApproval: proposal.status === 'DRAFT' }) : []
     return {
       id: line.id,
       invoice: invoice
@@ -324,8 +326,11 @@ async function weekAndCurrency(db: Reader, query: CandidateQuery): Promise<{ wee
 /** The proposable invoices of a company for a week and currency (see the module comment). */
 async function candidatesOf(db: Reader, context: OfficeContext, companyId: string, week: { weekStart: string; weekEnd: string }, currency: string, proposalId: string | null) {
   const due = { OR: [{ dueDate: { lte: dayDate(week.weekEnd) } }, { dueDate: null }] } satisfies Prisma.SupplierInvoiceWhereInput
-  const rows = (await db.supplierInvoice.findMany({ where: { companyId, currency, kind: 'INVOICE', status: 'APPROVED', ...due }, select: INVOICE_COLUMNS, take: 1000 })).filter((row) => mayAt(context, PAYABLES_VIEW, row.companyId, row.partyId))
-  const waiting = (await db.supplierInvoice.findMany({ where: { companyId, currency, kind: 'INVOICE', status: { in: ['RECEIVED', 'DISPUTED'] }, ...due }, select: INVOICE_COLUMNS, take: 1000 })).filter((row) => mayAt(context, PAYABLES_VIEW, row.companyId, row.partyId))
+  const other = await contradicted(db, [companyId])
+  const approved = (await db.supplierInvoice.findMany({ where: { companyId, currency, kind: 'INVOICE', status: 'APPROVED', ...due }, select: INVOICE_COLUMNS, take: 1000 })).filter((row) => mayAt(context, PAYABLES_VIEW, row.companyId, row.partyId))
+  // One the tax office contradicts waits, whatever yes it has: it is not offered.
+  const rows = approved.filter((row) => !other.has(row.id))
+  const waiting = [...approved.filter((row) => other.has(row.id)), ...(await db.supplierInvoice.findMany({ where: { companyId, currency, kind: 'INVOICE', status: { in: ['RECEIVED', 'DISPUTED'] }, ...due }, select: INVOICE_COLUMNS, take: 1000 })).filter((row) => mayAt(context, PAYABLES_VIEW, row.companyId, row.partyId))]
   const elsewhere = await liveElsewhere(db, rows.map((row) => row.id), proposalId)
   const accounts = await accountsOf(db, rows.map((row) => row.partyId), currency)
   const credits = await openCreditsOf(db, rows.map((row) => row.id))
@@ -388,6 +393,7 @@ async function writeLines(tools: CommandTools, proposal: Pick<ProposalRow, 'id' 
   const ids = inputs.map((input) => input.invoiceId)
   const invoices = new Map((ids.length === 0 ? [] : await tx.supplierInvoice.findMany({ where: { id: { in: ids.filter(isUuid) } }, select: INVOICE_COLUMNS })).map((row) => [row.id, row]))
   const elsewhere = await liveElsewhere(tx, ids.filter(isUuid), proposal.id)
+  const other = await contradicted(tx, [proposal.companyId])
   const credits = await openCreditsOf(tx, [...invoices.keys()])
   const problems: { path: string; message: string }[] = []
   const seen = new Set<string>()
@@ -396,7 +402,7 @@ async function writeLines(tools: CommandTools, proposal: Pick<ProposalRow, 'id' 
     if (!invoice || !mayAt(context, PAYABLES_VIEW, invoice.companyId, invoice.partyId)) return problems.push({ path: `body/lines/${index}/invoiceId`, message: 'Not a supplier invoice you can see.' })
     if (seen.has(invoice.id)) return problems.push({ path: `body/lines/${index}/invoiceId`, message: `Invoice ${invoice.number} is named twice.` })
     seen.add(invoice.id)
-    for (const code of lineProblems({ companyId: invoice.companyId, kind: invoice.kind, status: invoice.status, currency: invoice.currency, inOtherProposal: elsewhere.has(invoice.id) }, proposal, { forApproval: false })) problems.push({ path: `body/lines/${index}/${code}`, message: `${invoice.number}: ${PROPOSAL_WORDS[code].en}` })
+    for (const code of lineProblems({ companyId: invoice.companyId, kind: invoice.kind, status: invoice.status, currency: invoice.currency, inOtherProposal: elsewhere.has(invoice.id), taxOfficeOther: other.has(invoice.id) }, proposal, { forApproval: false })) problems.push({ path: `body/lines/${index}/${code}`, message: `${invoice.number}: ${PROPOSAL_WORDS[code].en}` })
     if (creditsOffOf(credits.get(invoice.id)) >= payableOf(invoice)) problems.push({ path: `body/lines/${index}/invoiceId/CREDITS_COVER`, message: `${invoice.number}: ${PROPOSAL_WORDS.CREDITS_COVER.en}` })
     else if (!lineAmounts(invoice, input.discountAmount ?? 0, creditsOffOf(credits.get(invoice.id)))) problems.push({ path: `body/lines/${index}/discountAmount`, message: `${invoice.number}: ${PROPOSAL_WORDS.TOO_MUCH.en}` })
     return undefined
@@ -493,11 +499,12 @@ export async function approveProposal(caller: CommandCaller, proposalId: string,
     const proposal = (await readProposal(tools.tx, proposalId))!
     const { lines, refreshed } = await linesForApproval(tools, proposal)
     const elsewhere = await liveElsewhere(tools.tx, lines.map((line) => line.supplierInvoiceId), proposal.id)
+    const other = await contradicted(tools.tx, [proposal.companyId])
     const credits = await openCreditsOf(tools.tx, lines.map((line) => line.supplierInvoiceId))
     const bank = input.bankOther === true ? new Map<string, BankSays>() : await bankSaysOf(tools.tx, lines.flatMap((line) => (line.invoice ? [line.invoice] : [])), credits)
     const facts = lines.map((line) => ({
       held: line.supplierBankAccountId === null,
-      problems: line.invoice ? [...creditProblem(line.invoice, line, credits.get(line.supplierInvoiceId)), ...(input.whole !== true && credits.get(line.supplierInvoiceId)?.some((credit) => !credit.hasYes) ? (['CREDIT_NOTE_WAITS'] as const) : []), ...(bank.has(line.supplierInvoiceId) ? (['BANK_SAYS_PAID'] as const) : []), ...lineProblems({ companyId: line.invoice.companyId, kind: line.invoice.kind, status: line.invoice.status, currency: line.invoice.currency, inOtherProposal: elsewhere.has(line.invoice.id) }, proposal, { forApproval: true })] : (['INVOICE_PAID'] as ProposalRefusal[]),
+      problems: line.invoice ? [...creditProblem(line.invoice, line, credits.get(line.supplierInvoiceId)), ...(input.whole !== true && credits.get(line.supplierInvoiceId)?.some((credit) => !credit.hasYes) ? (['CREDIT_NOTE_WAITS'] as const) : []), ...(bank.has(line.supplierInvoiceId) ? (['BANK_SAYS_PAID'] as const) : []), ...lineProblems({ companyId: line.invoice.companyId, kind: line.invoice.kind, status: line.invoice.status, currency: line.invoice.currency, inOtherProposal: elsewhere.has(line.invoice.id), taxOfficeOther: other.has(line.invoice.id) }, proposal, { forApproval: true })] : (['INVOICE_PAID'] as ProposalRefusal[]),
     }))
     const problems = approvalProblems({ status: proposal.status as ProposalStatus, createdById: proposal.createdById, lines: facts }, context.actorId)
     if (problems.length > 0) throw refuse(problems)
@@ -588,6 +595,9 @@ export async function recordProposalPaid(caller: CommandCaller, proposalId: stri
     const invoices = await tools.tx.supplierInvoice.findMany({ where: { id: { in: lines.map((line) => line.supplierInvoiceId) } }, select: INVOICE_COLUMNS, orderBy: { id: 'asc' } })
     const missing = invoices.filter((invoice) => !mayAt(context, PAYABLES_PAY, invoice.companyId, invoice.partyId))
     if (missing.length > 0) throw new ForbiddenError(`Recording the payment of ${missing.map((invoice) => invoice.number).join(', ')} needs the right to record supplier payments over its supplier.`)
+    // The list had its yes before the tax office's own copy came: nobody says it is paid with that one in it.
+    const other = await contradicted(tools.tx, [proposal.companyId])
+    if (invoices.some((invoice) => other.has(invoice.id))) throw refuse(['TAX_OFFICE_OTHER'])
     const early = invoices.filter((invoice) => input.paidOn < dayOf(invoice.issueDate)!)
     if (early.length > 0) throw new ValidationError('The payment is dated before an invoice.', early.map((invoice) => ({ path: 'body/paidOn', message: `Invoice ${invoice.number} was issued on ${dayOf(invoice.issueDate)}.` })))
     await honourPeriodLocks(

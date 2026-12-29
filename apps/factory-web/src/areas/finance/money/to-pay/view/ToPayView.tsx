@@ -459,6 +459,13 @@ function Paid({ rows, model, actions }: { readonly rows: readonly PaidRow[]; rea
               <span className="fw-mtp-who">
                 <b className="fw-fin-ellipsis">{row.supplier.name}</b>
                 <span className="fw-fin-hint fw-mtp-for">{[t('row.number', { number: row.number }), row.words].filter(Boolean).join(' · ')}</span>
+                {row.taxOffice && (
+                  <span className="fw-mtp-bank fw-mtp-other">
+                    <span className="fw-mtp-bank-line">
+                      <TriangleAlert size={14} aria-hidden /> {row.taxOffice.why === 'OTHER_SUM' && row.taxOffice.amount !== undefined ? t('other.PAID_SUM', { amount: money(row.taxOffice.amount, row.taxOffice.currency, locale) }) : t(row.taxOffice.why === 'OTHER_SUM' ? 'other.PAID_SUM_NO_SUM' : 'other.PAID_ACCOUNT')}
+                    </span>
+                  </span>
+                )}
               </span>
               {row.wentOut !== undefined && (
                 <span className="fw-mtp-amount">

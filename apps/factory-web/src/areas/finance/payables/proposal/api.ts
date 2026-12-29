@@ -31,6 +31,7 @@ export const PROPOSAL_REFUSALS = [
   'CREDITS_COVER',
   'CREDITS_CHANGED',
   'BANK_SAYS_PAID',
+  'TAX_OFFICE_OTHER',
 ] as const
 export type ProposalRefusal = (typeof PROPOSAL_REFUSALS)[number]
 /** A `may.*` hold: a refusal code, or no right. */
