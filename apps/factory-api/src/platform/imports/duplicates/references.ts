@@ -12,7 +12,7 @@ import type { CommandTx } from '../../../core/command'
  */
 
 /** The tables whose references are counted, by their own names (the model names: the schema maps none). */
-export type ReferencedTable = 'Party' | 'PartyContact' | 'PartyAddress' | 'PartyTaxIdentity' | 'Item' | 'ItemColour'
+export type ReferencedTable = 'Party' | 'PartyContact' | 'PartyAddress' | 'PartyTaxIdentity' | 'Item' | 'ItemColour' | 'Style' | 'Colourway' | 'Variant' | 'StyleRevision' | 'SizeScale'
 
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/
 const quote = (name: string): string => {

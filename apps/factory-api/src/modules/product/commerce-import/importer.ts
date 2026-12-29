@@ -3,6 +3,7 @@ import { COMMERCE_IMPORT_ACTION } from './action'
 import type { Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { CellValue } from '@nexus/factory-domain/imports/cells'
+import { isAwayCode } from '@nexus/factory-domain/imports/take-back'
 import type { RowIssue, RowValues } from '@nexus/factory-domain/imports/importer'
 import {
   commerceStylesImporter,
@@ -39,6 +40,7 @@ import { writeScaleInCommand } from '../styles/scales'
 import { brandProblems, lockStyle, scaleProblems } from '../styles/store'
 import { codeTaken, columnsOf, readScaleSizes } from '../styles/styles'
 import { asksEveryCustomer } from '../../../platform/imports/who'
+import { commerceTakeBack } from './take-back'
 
 /**
  * The adapter of `product.commerceStyles` (B-W2b-209; PRD-265; factory-domain product/commerce-import): a Nexus Commerce
@@ -87,7 +89,7 @@ export async function readFacts(client: Reader, rows: readonly { readonly values
     (styleIds.length === 0 ? [] : await client.styleRevision.findMany({ where: { styleId: { in: styleIds }, status: 'RELEASED' }, select: { styleId: true } })).map((row) => row.styleId),
   )
   const styleColourways = styleIds.length === 0 ? [] : await client.colourway.findMany({ where: { styleId: { in: styleIds } }, select: { id: true, styleId: true, code: true, name: true } })
-  const styleVariants = styleIds.length === 0 ? [] : await client.variant.findMany({ where: { styleId: { in: styleIds } }, select: { styleId: true, colourwayId: true, size: true, sku: true } })
+  const styleVariants = styleIds.length === 0 ? [] : await client.variant.findMany({ where: { styleId: { in: styleIds } }, select: { id: true, styleId: true, colourwayId: true, size: true, sku: true } })
   const colourwayCode = new Map(styleColourways.map((row) => [row.id, row.code]))
   const styles = new Map<string, StyleFact>(
     styleRows.map((row) => [
@@ -102,7 +104,8 @@ export async function readFacts(client: Reader, rows: readonly { readonly values
         sizeScaleId: row.sizeScaleId,
         sizes: row.sizes,
         colourways: styleColourways.filter((entry) => entry.styleId === row.id).map((entry) => ({ code: entry.code, name: entry.name })),
-        cells: new Map(styleVariants.filter((entry) => entry.styleId === row.id).map((entry) => [`${colourwayCode.get(entry.colourwayId) ?? ''}|${entry.size}`, entry.sku])),
+        // A cell whose SKU an import took back is free: the file fills it again (insertSkus).
+        cells: new Map(styleVariants.filter((entry) => entry.styleId === row.id && !isAwayCode(entry.sku, entry.id)).map((entry) => [`${colourwayCode.get(entry.colourwayId) ?? ''}|${entry.size}`, entry.sku])),
       },
     ]),
   )
@@ -280,7 +283,15 @@ async function insertSkus(tools: CommandTools, style: { id: string; code: string
   })
   const clash = rows.length === 0 ? null : await tx.variant.findFirst({ where: { OR: [{ sku: { in: rows.map((row) => row.sku) } }, { gtin: { in: rows.flatMap((row) => (row.gtin ? [row.gtin] : [])) } }] }, select: { sku: true } })
   if (clash) throw new FamilyRefused(plan.family, `SKU ${clash.sku} (or its barcode) was made meanwhile.`)
-  if (rows.length > 0) await tx.variant.createMany({ data: rows })
+  // One cell is one SKU for good: the one that was taken back from it comes on again, with the code and the barcode of this file.
+  const off = new Map((await tx.variant.findMany({ where: { styleId: style.id, status: 'ARCHIVED' }, select: { id: true, sku: true, colourwayId: true, size: true } })).filter((row) => isAwayCode(row.sku, row.id)).map((row) => [`${row.colourwayId}|${row.size}`, row.id]))
+  const again = rows.filter((row) => off.has(`${row.colourwayId}|${row.size}`))
+  for (const row of again) {
+    row.id = off.get(`${row.colourwayId}|${row.size}`)!
+    await tx.variant.update({ where: { id: row.id }, data: { sku: row.sku, gtin: row.gtin, status: 'ACTIVE', version: { increment: 1 }, updatedAt: now }, select: { id: true } })
+  }
+  const fresh = rows.filter((row) => !again.includes(row))
+  if (fresh.length > 0) await tx.variant.createMany({ data: fresh })
   for (const row of rows) tools.audit({ action, recordType: 'Variant', recordId: row.id, companyId: style.companyId, after: { sku: row.sku, colourwayId: row.colourwayId, size: row.size, gtin: row.gtin, status: 'ACTIVE' } })
   tools.audit({ action, recordType: 'Style', recordId: style.id, companyId: style.companyId, after: { skus: { created: rows.map((row) => row.sku) } } })
   return new Map(rows.map((row) => [row.sku, row.id]))
@@ -290,6 +301,8 @@ export const commerceStylesImportAdapter: ImportAdapter = Object.freeze({
   importer: commerceStylesImporter,
   permission: PRODUCT_STYLES_MANAGE,
   viewPermission: PRODUCT_STYLES_VIEW,
+
+  takeBack: commerceTakeBack,
 
   authorize(actor, job) {
     // A code of the sheet answers its style, colour and size, whatever customer the product is of.

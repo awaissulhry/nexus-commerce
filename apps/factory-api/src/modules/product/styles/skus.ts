@@ -7,6 +7,7 @@ import type { GeneratedSkus, GenerateSkusBody, StyleView, UpdateSkuBody } from '
 import { generatePlan, isEmptyPlan, isOffered, skuClashes, skuMachine, type MatrixPlan } from '@nexus/factory-domain/product/styles/matrix'
 import { PRODUCT_STYLES_MANAGE } from '@nexus/factory-domain/product/styles/permissions'
 import { parseGtin, skuProblem } from '@nexus/factory-domain/product/styles/sku'
+import { namesAgain } from '../commerce-import/take-back'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 // B-W2b-227: the edit rule of a barcode change and the shipped SKU's GTIN in words.
 import { requireEditRule } from '../lifecycle/edit-rule'
@@ -79,6 +80,7 @@ export async function applyMatrixPlan(tools: CommandTools, style: MatrixStyle, p
   }
   const archived = await moved(plan.archive, 'ARCHIVED')
   const restored = await moved(plan.restore, 'ACTIVE')
+  if (restored.length > 0) await namesAgain(tools, style.id)
   const at = { ...(action ? { action } : {}), recordType: 'Variant', companyId: style.companyId } as const
   for (const entry of created) tools.audit({ ...at, recordId: entry.id, after: { sku: entry.sku, colourwayId: entry.colourwayId, size: entry.size, status: 'ACTIVE' } })
   for (const row of archived) tools.audit({ ...at, recordId: row.id, before: { status: row.status }, after: { status: 'ARCHIVED' } })
@@ -226,6 +228,7 @@ export async function updateSku(caller: CommandCaller, styleId: string, skuId: s
     const data = { ...(gtin === undefined ? {} : { gtin }), ...(move ? { status: move } : {}) }
     const shape = (row: { gtin: string | null; status: string }) => ({ ...(gtin === undefined ? {} : { gtin: row.gtin }), ...(move ? { status: row.status } : {}) })
     if (Object.keys(data).length > 0) await tx.variant.update({ where: { id: skuId }, data, select: { id: true } })
+    if (move === 'ACTIVE') await namesAgain(tools, styleId)
     tools.audit({ recordType: 'Variant', recordId: skuId, companyId: locked.companyId, before: { sku: current.sku, ...shape(current) }, after: { sku: current.sku, ...shape({ gtin: gtin === undefined ? current.gtin : gtin, status: move ?? current.status }) } })
     const style = { id: styleId, code: locked.code, companyId: locked.companyId }
     emitSkus(tools, style, { created: [], archived: move === 'ARCHIVED' ? 1 : 0, restored: move === 'ACTIVE' ? 1 : 0 }, gtin !== undefined ? 1 : 0)

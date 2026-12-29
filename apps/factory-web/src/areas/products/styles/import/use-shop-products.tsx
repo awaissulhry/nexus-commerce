@@ -4,6 +4,7 @@ import { useMemo, type ReactNode } from 'react'
 import { COMMERCE_IMPORTER_KEY } from '@nexus/factory-domain/product/commerce-import/importer'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import { TakeBack } from '../../../admin/import/take-back/TakeBack'
 import { useSheetImport } from './sheet-import'
 import { SheetImportDialog } from './view/SheetImportDialog'
 
@@ -22,5 +23,5 @@ export function useShopProducts(onArrived: () => void): { readonly open: (() => 
   const rights = useMemo(() => ({ view: held.has('imports.view'), run: held.has('imports.run') && held.has('files.upload'), apply: held.has('imports.apply'), people: false }), [held])
   const companies = useMemo(() => session.companies.map((company) => ({ id: company.id, name: company.name })), [session.companies])
   const sheet = useSheetImport(api, { importerKey: COMMERCE_IMPORTER_KEY, companyId: session.company?.id ?? companies[0]?.id ?? '', companies, everyCompany: null, rights, locale: locale === 'en' ? 'en' : 'it', onApplied: onArrived })
-  return { open: mayBringShop(session.permissions) ? sheet.open : null, window: sheet.model ? <SheetImportDialog model={sheet.model} actions={sheet.actions} /> : null }
+  return { open: mayBringShop(session.permissions) ? sheet.open : null, window: sheet.model ? <SheetImportDialog model={sheet.model} actions={sheet.actions} takeBack={sheet.model.wizard.job ? <TakeBack job={sheet.model.wizard.job} onJob={sheet.onJob} /> : null} /> : null }
 }

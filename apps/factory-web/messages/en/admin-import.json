@@ -54,7 +54,8 @@
       "applying": "Applying",
       "applyFailed": "Apply stopped",
       "applied": "Applied",
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "takenBack": "Taken back"
     },
     "held": {
       "noRunRight": "You need the rights to run imports and to upload files.",
@@ -524,6 +525,58 @@
       "REFUSED_other": "{count} products do not come: {names}. Why stands beside their rows.",
       "PARTLY_one": "Of 1 product not every SKU comes: {names}. Why stands beside its rows.",
       "PARTLY_other": "Of {count} products not every SKU comes: {names}. Why stands beside their rows."
+    },
+    "back": {
+      "title": "Is something wrong with this import?",
+      "reading": "Looking at what can go…",
+      "goes": "With one press these go: {what}. Their codes are free again, so you can bring in the right file. Until then, one press brings all of it back.",
+      "products_one": "{count} product",
+      "products_other": "{count} products",
+      "lists_one": "{count} list of sizes",
+      "lists_other": "{count} lists of sizes",
+      "skus_one": "{count} SKU that it added to a product",
+      "skus_other": "{count} SKUs that it added to products",
+      "changed_one": "{count} of the products was changed by hand after the import. If you bring it back, the change is there again.",
+      "changed_other": "{count} of the products were changed by hand after the import. If you bring them back, the changes are there again.",
+      "changedBack_one": "{count} of the products was changed by hand before: the change comes back too.",
+      "changedBack_other": "{count} of the products were changed by hand before: the changes come back too.",
+      "list": "List of sizes {name}",
+      "all": "Show all {count}",
+      "more_one": "and {count} more",
+      "more_other": "and {count} more",
+      "nothing": "Nothing of this import can go: all of it is used.",
+      "nothingLeft": "Nothing of this import is left to take back.",
+      "take": "Take this import back",
+      "bring": "Bring it back",
+      "row": "Take back…",
+      "takenTitle": "This import was taken back",
+      "takenWhen": "On {when}.",
+      "comesTitle": "Do you want it back?",
+      "comes": "With one press these are there again, as they were: {what}.",
+      "noWay": "It cannot come back: other products have its codes now.",
+      "stay_one": "{count} stays, because it is used.",
+      "stay_other": "{count} stay, because they are used.",
+      "staysTitle": "What stays, and why",
+      "lose_one": "{count} cannot come back: another product has its code, an SKU or a barcode now.",
+      "lose_other": "{count} cannot come back: other products have their codes, SKUs or barcodes now.",
+      "lostTitle": "What cannot come back",
+      "less": "Show fewer",
+      "which_one": "Show the product",
+      "which_other": "Show the {count} products",
+      "why": {
+        "IN_USE": "it is in use",
+        "ORDER": "it is on an order, a quote or a request",
+        "PRICE": "it has a price",
+        "WORK": "work, a sample or a purchase is there for it",
+        "PAPER": "it has a label or a safety paper",
+        "MATERIALS": "it has materials, steps or measures",
+        "PICTURE": "it has a picture or a file",
+        "NOTE": "somebody wrote something about it",
+        "ADDED": "another import added to it; take that one back first",
+        "OTHER": "something else uses it",
+        "LIST_USED": "products that stay have it",
+        "LIST_CHANGED": "somebody changed it by hand"
+      }
     }
   }
 }
