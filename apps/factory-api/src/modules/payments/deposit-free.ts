@@ -113,8 +113,17 @@ export async function freeMoneyOf(db: CommandTx, where: Prisma.DepositRequestWhe
   const own = await db.invoice.groupBy({ by: ['depositRequestId'], where: { depositRequestId: { in: ids }, docType: 'TD02', status: { not: 'DRAFT' } }, _sum: { grossTotal: true } })
   const open = ids.filter((requestId) => (held.find((row) => row.depositRequestId === requestId)?._sum.amount ?? 0) > (own.find((row) => row.depositRequestId === requestId)?._sum.grossTotal ?? 0))
   if (open.length === 0) return []
+  const requests = await db.depositRequest.findMany({ where: { id: { in: open } }, select: REQUEST, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  // Then by the goods: while no invoice of the order has its number, the next one takes the money. (One company may hold hundreds of such deposits.)
+  const orderIds = [...new Set(requests.map((request) => request.orderId!))]
+  const invoiced = await db.invoice.findMany({
+    where: { docType: { in: ['TD01', 'TD24'] }, status: { not: 'DRAFT' }, OR: [{ salesOrderId: { in: orderIds } }, { lines: { some: { salesOrderLine: { orderId: { in: orderIds } } } } }] },
+    select: { salesOrderId: true, lines: { where: { salesOrderLine: { orderId: { in: orderIds } } }, select: { salesOrderLine: { select: { orderId: true } } } } },
+  })
+  const begun = new Set(invoiced.flatMap((invoice) => [invoice.salesOrderId, ...invoice.lines.map((line) => line.salesOrderLine!.orderId)]))
   const out: FreeMoney[] = []
-  for (const request of await db.depositRequest.findMany({ where: { id: { in: open } }, select: REQUEST, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })) {
+  for (const request of requests) {
+    if (!begun.has(request.orderId)) continue
     const plan = await planOf(db, request)
     if (plan.stop === null && plan.amount > 0) out.push({ depositRequestId: request.id, companyId: request.companyId, partyId: request.partyId, order: request.order!, currency: request.currency, amount: plan.amount })
   }
