@@ -1,5 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { isMarkedJson } from '@nexus/factory-domain/money/marked'
+import type { NoInvoice } from '@nexus/factory-domain/purchasing/price-after/price-after'
 import type { CommandTools } from '../../../core/command'
 import type { TaskRef } from '../../../platform/approvals/kinds/kind'
 import type { Reader } from '../store'
@@ -18,7 +19,11 @@ export const PRICE_WRITTEN_ACTION = 'purchasing.priced'
 
 export interface TypedPrice {
   readonly lineId: string
+  /** '0' with `noInvoice`: no invoice comes for these goods, so nothing is paid for them. */
   readonly unitPrice: string
+  readonly noInvoice?: NoInvoice | null
+  /** REPLACEMENT: the claim they answer. */
+  readonly claimId?: string | null
 }
 
 export interface Press {
@@ -28,7 +33,7 @@ export interface Press {
   readonly taskId: string | null
 }
 
-type Kept = { readonly pressId?: unknown; readonly taskId?: unknown; readonly typed?: readonly { readonly lineId: string; readonly unitPrice: unknown }[] } | null
+type Kept = { readonly pressId?: unknown; readonly taskId?: unknown; readonly typed?: readonly { readonly lineId: string; readonly unitPrice: unknown; readonly noInvoice?: NoInvoice; readonly claimId?: string }[] } | null
 
 const rowsOf = (db: Reader, orderIds: readonly string[], actions: readonly string[]) =>
   db.auditLog.findMany({
@@ -61,7 +66,7 @@ function openIn(rows: readonly { readonly action: string; readonly after: unknow
     pressId: own,
     typed: ((press.after as Kept)?.typed ?? []).map((row) => {
       if (!isMarkedJson(row.unitPrice)) throw new Error(`price ${own} of line ${row.lineId} is not in the audit`)
-      return { lineId: row.lineId, unitPrice: String(row.unitPrice.value) }
+      return { lineId: row.lineId, unitPrice: String(row.unitPrice.value), noInvoice: row.noInvoice ?? null, claimId: row.claimId ?? null }
     }),
     taskId: typeof taskId === 'string' ? taskId : null,
   }

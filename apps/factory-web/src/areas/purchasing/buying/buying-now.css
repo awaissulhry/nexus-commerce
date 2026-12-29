@@ -171,6 +171,14 @@
   gap: var(--nds-space-6);
 }
 
+/* Under a price: that nothing is paid for the thing, and the way back. */
+.fw-bn-free {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--nds-space-4) var(--nds-space-10);
+}
+
 .fw-bn-amount input {
   width: 72px;
   text-align: end;

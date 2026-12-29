@@ -57,6 +57,8 @@ export const poLineSchema = z.object({
   baseUom: uom,
   unitPrice: z.string().optional(),
   netAmount: z.number().optional(),
+  /** No invoice comes for its goods: a present, or new goods for bad ones that were paid. */
+  noInvoice: z.enum(['GIFT', 'REPLACEMENT']).nullish(),
   needDate: z.string(),
   grade: z.string().nullable(),
   thicknessMinMm: z.string().nullable(),

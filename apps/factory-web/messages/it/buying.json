@@ -817,7 +817,11 @@
       "fromPlan": "dal piano",
       "menu": "Azioni per la riga {seq}",
       "edit": "Modifica la riga…",
-      "remove": "Togli la riga…"
+      "remove": "Togli la riga…",
+      "free": {
+        "GIFT": "gratis: un regalo",
+        "REPLACEMENT": "gratis: merce nuova al posto di quella difettosa"
+      }
     },
     "lines": {
       "add": "Aggiungi riga",

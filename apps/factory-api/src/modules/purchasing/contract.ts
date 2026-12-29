@@ -5,6 +5,7 @@ import { LINK_STATES } from '@nexus/factory-domain/links/purposes'
 import { money } from '@nexus/factory-domain/money/marked'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { MAX_LINES, MAX_TEXT, PURCHASE_ORDER_STATUSES, SEND_CHECK_CODES } from '@nexus/factory-domain/purchasing/orders'
+import { NO_INVOICE } from '@nexus/factory-domain/purchasing/price-after/price-after'
 import { REACH_ACTIONS } from '@nexus/factory-domain/purchasing/orders/changes'
 import { DELIVERY_STATES } from '@nexus/factory-domain/purchasing/orders/delivery'
 import { LINE_DIFF_KINDS, MAX_CHANGE_NOTE, REVISION_ANSWERS } from '@nexus/factory-domain/purchasing/revisions/revisions'
@@ -62,6 +63,8 @@ const lineView = output({
   baseQuantity: z.string(),
   baseUom: z.enum(UOMS),
   unitPrice: money.cost(z.string()),
+  /** No invoice comes for its goods: a present, or new goods for bad ones that were paid. */
+  noInvoice: z.enum(NO_INVOICE).nullable(),
   netAmount: money.cost(z.number().int()),
   needDate: z.string(),
   grade: z.string().nullable(),

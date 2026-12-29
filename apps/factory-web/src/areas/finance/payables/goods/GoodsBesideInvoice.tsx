@@ -51,7 +51,7 @@ export function GoodsWaiting({ rows, supplier, onWrite }: { readonly rows: reado
     <Banner
       key={`${row.why}:${row.order?.id ?? row.receipt.id}`}
       tone="info"
-      title={t(row.order ? 'price.invoice.NO_PRICE' : 'price.invoice.NO_ORDER', { supplier, number: row.order?.number ?? row.receipt.name })}
+      title={t(row.replaces ? 'price.invoice.REPLACEMENT' : row.order ? 'price.invoice.NO_PRICE' : 'price.invoice.NO_ORDER', { supplier, number: row.order?.number ?? row.receipt.name, claim: row.replaces ?? '' })}
       action={
         <Button size="sm" onClick={() => onWrite(row.order ? { purchaseOrderId: row.order.id } : { receiptId: row.receipt.id })}>
           <Coins size={14} aria-hidden /> {t('price.write')}

@@ -8,6 +8,7 @@ import { asMoney } from '@nexus/factory-domain/money/marked'
 import { supplyRulesFor } from '@nexus/factory-domain/planning/buy'
 import { purchaseOrderDocumentNumber } from '@nexus/factory-domain/purchasing/document'
 import { purchaseQuantityOf, sendChecks, type PurchaseOrderStatus, type SendCheck } from '@nexus/factory-domain/purchasing/orders'
+import type { NoInvoice } from '@nexus/factory-domain/purchasing/price-after/price-after'
 // owr-ov-f1 (the override kit, BLOCKS F7–F9): the record's checks say which stops this person may pass with a reason.
 import { sendOverrides } from '@nexus/factory-domain/purchasing/send-overrides'
 import { PURCHASING_SUPPLIER_OVERRIDE } from '@nexus/factory-domain/purchasing/suppliers-depth/permissions'
@@ -171,6 +172,7 @@ export function checksOf(facts: OrderFacts, today: string, companyLegal: readonl
         seq: line.seq,
         itemCode: item.code,
         unitPrice: line.unitPrice.toString(),
+        free: line.noInvoice !== null,
         needDate: dayOf(line.needDate)!,
         purchaseQuantity: purchaseQuantityOf(line.quantity.toString(), line.uom, units),
         purchaseUom: item.purchaseUom,
@@ -209,6 +211,8 @@ function lineView(facts: OrderFacts, line: LineRow, received: ReadonlyMap<string
     baseUom: item.baseUom,
     unitPrice: asMoney('cost', line.unitPrice.toFixed(6)),
     netAmount: asMoney('cost', line.netAmount),
+    /** No invoice comes for its goods: a present, or new goods for bad ones that were paid. */
+    noInvoice: line.noInvoice as NoInvoice | null,
     needDate: dayOf(line.needDate)!,
     grade: line.grade,
     thicknessMinMm: decimal(line.thicknessMinMm),

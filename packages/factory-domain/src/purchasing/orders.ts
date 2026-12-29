@@ -229,6 +229,8 @@ export interface SendLineFacts {
   readonly itemCode: string
   /** Decimal(18,6) as stored; "0" (or less) is not priced. */
   readonly unitPrice: string
+  /** No invoice comes for its goods: 0 is its price then, not a price that is missing. */
+  readonly free?: boolean | undefined
   readonly needDate: BusinessDate
   /** The line's quantity in the item's purchase unit; null when it cannot be converted. */
   readonly purchaseQuantity: string | null
@@ -298,7 +300,7 @@ export function sendChecks(facts: SendFacts): { readonly ready: boolean; readonl
 
   for (const line of facts.lines) {
     const path = `lines/${line.seq}`
-    if (!decimalOf(line.unitPrice, 'unitPrice').gt(0)) block('LINE_NOT_PRICED', `${path}/unitPrice`, `Line ${line.seq} (${line.itemCode}) has no price.`)
+    if (!line.free && !decimalOf(line.unitPrice, 'unitPrice').gt(0)) block('LINE_NOT_PRICED', `${path}/unitPrice`, `Line ${line.seq} (${line.itemCode}) has no price.`)
     if (line.needDate < facts.today) block('NEED_DATE_PAST', `${path}/needDate`, `Line ${line.seq} (${line.itemCode}) is needed on ${line.needDate}, which is past: move the date.`)
     if (line.purchaseQuantity !== null) {
       const quantity = decimalOf(line.purchaseQuantity)

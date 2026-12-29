@@ -817,7 +817,11 @@
       "fromPlan": "from the plan",
       "menu": "Actions for line {seq}",
       "edit": "Change the line…",
-      "remove": "Remove the line…"
+      "remove": "Remove the line…",
+      "free": {
+        "GIFT": "free: a present",
+        "REPLACEMENT": "free: new goods for bad ones"
+      }
     },
     "lines": {
       "add": "Add line",

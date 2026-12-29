@@ -36,7 +36,6 @@ import {
   orderStatusAfter,
   RECEIPT_LIMITS,
   thicknessNote,
-  unitCostPerBase,
   type LotStart,
   type ReceiptNote,
 } from '@nexus/factory-domain/inventory/receipts/rules'
@@ -76,7 +75,7 @@ import { defaultPlaceFor } from '../locations-depth/defaults'
 // B-W2b-377 (SCM-061): a line beyond a tolerance that "needs a yes" holds the receipt OPEN until its RECEIPT_OVER_TOLERANCE yes.
 import { holdReceiptInCommand, type HeldLine } from '../receiving/tolerance-hold'
 import { unitShort, withUnit } from '@nexus/factory-domain/product/units/words'
-import { priceIsKnown } from '@nexus/factory-domain/purchasing/price-after/price-after'
+import { worthPerBaseOf } from '@nexus/factory-domain/purchasing/price-after/price-after'
 import { companyDay } from '../../../core/zones'
 
 /**
@@ -312,7 +311,7 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
   const { lines: orderLines, received } = await readOrderLines(tx, order.id)
   // The office values its moves at the order's price in the command; the floor never reads a price (its column grants
   // hide it): the worker values its moves after their event, at the same price (ledger/valuation.ts).
-  const prices = floor ? new Map<string, string>() : new Map((await tx.purchaseOrderLine.findMany({ where: { purchaseOrderId: order.id }, select: { id: true, unitPrice: true } })).map((row) => [row.id, row.unitPrice.toString()]))
+  const prices = floor ? new Map<string, never>() : new Map((await tx.purchaseOrderLine.findMany({ where: { purchaseOrderId: order.id }, select: { id: true, unitPrice: true, quantity: true, baseQuantity: true, noInvoice: true, worthPerBase: true } })).map((row) => [row.id, row]))
   // owr-ov-fmig (F20): the articles and colours a line names when they are not the order line's (office only).
   const named = floor ? [] : body.lines.flatMap((line) => (line.itemId !== undefined && isUuid(line.itemId) ? [line.itemId] : []))
   const items = await readItems(tx, [...orderLines.map((line) => line.itemId), ...named])
@@ -491,7 +490,8 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
   for (const [lineIndex, line] of planned.entries()) {
     const lineId = lineIds.get(line.index)!
     // "Price as agreed" (0) is no price: such goods are counted and wait for their value (purchasing/price-after), they are never worth 0.
-    const unitCost = !floor && order.currency === line.item.currency && priceIsKnown(prices.get(line.orderLine.id)) ? unitCostPerBase({ unitPrice: prices.get(line.orderLine.id) ?? '0', quantity: line.orderLine.quantity.toString(), baseQuantity: line.orderLine.baseQuantity.toString() }) : null
+    const priced = prices.get(line.orderLine.id)
+    const unitCost = priced ? worthPerBaseOf(priced, order.currency, line.item.currency) : null
     const move = (fields: Pick<MoveDraft, 'lotId' | 'hideId' | 'quantity' | 'uom' | 'baseQuantity'>, to: { readonly id: string } = location): MoveDraft => ({
       siteId: order.siteId,
       reason: 'RECEIPT',
