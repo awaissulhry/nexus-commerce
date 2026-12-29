@@ -592,7 +592,7 @@ function CallCard({ call, step, asOf, online, number, stoodAt, departments, same
       </section>
       <div className="fw-hp-more">
         {call.type.code === HURT_TILE.type.code ? (
-          <FloorButton size="lg" variant="danger" icon={<BellRing />} onClick={() => send({ type: 'tile', typeId: call.type.id })}>
+          <FloorButton size="lg" variant="danger" data-hurt-button="true" icon={<BellRing />} onClick={() => send({ type: 'tile', typeId: call.type.id })}>
             {tc('callAgain')}
           </FloorButton>
         ) : null}
