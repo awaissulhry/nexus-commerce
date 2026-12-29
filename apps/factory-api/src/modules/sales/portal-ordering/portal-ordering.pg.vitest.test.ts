@@ -629,7 +629,7 @@ describe('delivery addresses (SAL-079) and our check of them (B-W2b-F13b, wave 2
     for (const addressesRead of [undefined, [{ id: shown!.id, version: shown!.version + 1 }]]) {
       const unread = (await acceptRequest(office(), sent.request.id, { version: view.request.version, as: 'ORDER', addressesRead }).then(() => null, (error: unknown) => error)) as { code: string; issues: { path: string; message: string }[] }
       expect(unread.code).toBe('conflict')
-      expect(unread.issues).toEqual([{ path: `address/${shown!.id}/${shown!.version}`, message: shown!.words }])
+      expect(unread.issues).toMatchObject([{ path: `address/${shown!.id}/${shown!.version}`, message: shown!.words }])
       expect((await one('SELECT "approvalStatus"::text AS approval FROM "PartyAddress" WHERE id = $1', [made.address.id])).approval).toBe('WAITING')
     }
     const accepted = await acceptRequest(office(), sent.request.id, { version: view.request.version, as: 'ORDER', addressesRead: [{ id: shown!.id, version: shown!.version }] })

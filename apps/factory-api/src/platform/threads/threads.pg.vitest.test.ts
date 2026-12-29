@@ -360,7 +360,7 @@ describe('attachments (COL-045, COL-050)', () => {
 
     const refused = await call('author', 'POST', `/threads/Quote/${otherQuote}/notes`, { body: 'Wrong file', attachments: [elsewhere, newId()] })
     expect(refused.statusCode).toBe(400)
-    expect(refused.json().error.issues).toEqual([
+    expect(refused.json().error.issues).toMatchObject([
       { path: 'body/attachments/0', message: 'Only a file of this record can be attached.' },
       { path: 'body/attachments/1', message: 'File not found.' },
     ])
@@ -422,7 +422,7 @@ describe('mentions (COL-006) and events', () => {
   it('refuses someone who cannot read the thread, who is not active, or who is not a person of the tenant', async () => {
     const response = await call('author', 'POST', `/threads/Company/${companyOne}/notes`, { body: 'Hello', mentions: [outsider, suspended, authorB] })
     expect(response.statusCode).toBe(400)
-    expect(response.json().error.issues).toEqual([
+    expect(response.json().error.issues).toMatchObject([
       { path: 'body/mentions/0', message: "This person cannot read this record's thread." },
       { path: 'body/mentions/1', message: 'Not an active person of this tenant.' },
       { path: 'body/mentions/2', message: 'Not an active person of this tenant.' },

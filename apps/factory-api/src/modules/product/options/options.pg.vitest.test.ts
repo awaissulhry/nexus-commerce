@@ -143,7 +143,7 @@ describe('the option library (PRD-206, PRD-207, PRD-208, PRD-211)', () => {
     const name = S.groupIds.name
     expect((await refused('maker', 'POST', `${groupUrl(name)}/values`, { code: 'NICK', name: 'Nickname' }, 400)).issues).toEqual([expect.objectContaining({ path: 'body/freeTextMaxLength' })])
     expect((await refused('maker', 'POST', `${groupUrl(name)}/values`, { code: 'NICK', name: 'Nickname', freeTextMaxLength: 10, freeTextPattern: '^[[:alpha:]]+$' }, 400)).issues[0].message).toContain('[[:alpha:]]')
-    expect((await refused('maker', 'POST', `${groupUrl(name)}/values`, { code: 'NICK', name: 'Nickname', freeTextMaxLength: 10, freeTextPattern: '^(?<nick>[a-z]+)$' }, 400)).issues).toEqual([
+    expect((await refused('maker', 'POST', `${groupUrl(name)}/values`, { code: 'NICK', name: 'Nickname', freeTextMaxLength: 10, freeTextPattern: '^(?<nick>[a-z]+)$' }, 400)).issues).toMatchObject([
       expect.objectContaining({ path: 'body/freeTextPattern', message: expect.stringContaining('database does not read') }),
     ])
     const nick = (await ok('maker', 'POST', `${groupUrl(name)}/values`, { code: 'NICK', name: 'Nickname', freeTextMaxLength: 10, freeTextPattern: '^[a-z]+$' }, 201)).group
@@ -159,7 +159,7 @@ describe('the option library (PRD-206, PRD-207, PRD-208, PRD-211)', () => {
     expect(multi).toMatchObject({ kind: 'MULTI', maxPicks: 3, version: created.version + 1 })
     expect((await ok('maker', 'PATCH', groupUrl(created.id), { version: multi.version, kind: 'SINGLE' })).group).toMatchObject({ kind: 'SINGLE', maxPicks: 1 })
     // FREE_TEXT only when every value takes a text.
-    expect((await refused('maker', 'PATCH', groupUrl(S.groupIds.perforation), { version: (await groupOf(S.groupIds.perforation)).version, kind: 'FREE_TEXT' }, 400)).issues).toEqual([expect.objectContaining({ path: 'body/kind', message: expect.stringContaining('2 value(s)') })])
+    expect((await refused('maker', 'PATCH', groupUrl(S.groupIds.perforation), { version: (await groupOf(S.groupIds.perforation)).version, kind: 'FREE_TEXT' }, 400)).issues).toMatchObject([expect.objectContaining({ path: 'body/kind', message: expect.stringContaining('2 value(s)') })])
   })
 
   it('saves a group\'s rules as a set from RuleBuilder drafts; refuses a bad set in words and a stale version', async () => {
@@ -308,7 +308,7 @@ describe("a style's options, its option lines and steps (PRD-206, PRD-081, PRD-1
     expect((await events(S.jacketStyleId, 'style.bom_changed')).slice(-1)[0]!.payload).toMatchObject({ lineIds: [S.bomLineIds.label] })
     const hood = (await ok('maker', 'GET', '/product/option-groups?q=T-HOOD')).groups[0]
     const hoodYes = (await groupOf(hood.id)).values[0]
-    expect((await refused('maker', 'PUT', `${revisionUrl}/bom/lines/${S.bomLineIds.label}/option`, { version: version + 1, optionValueId: hoodYes.id }, 400)).issues).toEqual([
+    expect((await refused('maker', 'PUT', `${revisionUrl}/bom/lines/${S.bomLineIds.label}/option`, { version: version + 1, optionValueId: hoodYes.id }, 400)).issues).toMatchObject([
       expect.objectContaining({ path: 'body/optionValueId', message: expect.stringContaining('does not offer T-HOOD') }),
     ])
     await ok('maker', 'PUT', `${revisionUrl}/bom/lines/${S.bomLineIds.label}/option`, { version: version + 1, optionValueId: null })

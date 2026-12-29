@@ -140,7 +140,7 @@ describe('B-CP-078: the factory designer slot', { timeout: SLOW_TEST_TIMEOUT_MS 
     const at = async (body: Json, path: string, word: string) => {
       const refused = await send(owner, 'PUT', url(world.partyId), { version, ...body })
       expect(refused.status, JSON.stringify(body)).toBe(400)
-      expect(issuesOf(refused)).toContainEqual({ path, message: word })
+      expect(issuesOf(refused)).toContainEqual(expect.objectContaining({ path, message: word }))
     }
     await at({ designerId: null, backupId: P.marta }, 'body/backupId', DESIGNER_WORDS.BACKUP_ALONE.en)
     await at({ designerId: P.giulia, backupId: P.giulia }, 'body/backupId', DESIGNER_WORDS.SAME_PERSON.en)

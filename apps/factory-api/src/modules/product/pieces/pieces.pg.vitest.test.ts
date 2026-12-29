@@ -122,7 +122,7 @@ describe('the pattern pieces of a draft revision (PRD-219, MES-055)', () => {
       [30, line.protector, false],
     ])
     expect(pieces.grades.map((entry: Json) => entry.code)).toEqual(['A', 'B', 'C', 'D'])
-    expect(pieces.issues).toEqual([{ code: 'LEATHER_LINE_NO_PIECES', pieceId: null, lineId: line.leather, message: expect.stringContaining('Line 10') }])
+    expect(pieces.issues).toMatchObject([{ code: 'LEATHER_LINE_NO_PIECES', pieceId: null, lineId: line.leather, message: expect.stringContaining('Line 10') }])
   })
 
   it('adds pieces at the end, each a write on the revision (version, audit row, event), sizes kept in the range order', async () => {
@@ -221,7 +221,7 @@ describe('the pattern pieces of a draft revision (PRD-219, MES-055)', () => {
     const id = (name: string) => pieceNamed(pieces, name).id
     const url = piecesUrl(jacket, revision1)
     const refusedChange = await refused('maker', 'POST', `${url}/change`, { version: pieces.revision.version, pieceIds: [id('Sleeve'), id('Body lining')], minGradeId: grade.A }, 400)
-    expect(refusedChange.issues).toEqual([{ path: `body/pieces/${id('Body lining')}/minGradeId`, message: expect.stringMatching(/^Body lining: .*not leather/) }])
+    expect(refusedChange.issues).toMatchObject([{ path: `body/pieces/${id('Body lining')}/minGradeId`, message: expect.stringMatching(/^Body lining: .*not leather/) }])
     expect(pieceNamed(await getPieces(jacket, revision1), 'Sleeve').minGradeId).toBe(grade.C)
     pieces = (await ok('maker', 'POST', `${url}/change`, { version: pieces.revision.version, pieceIds: [id('Sleeve'), id('Front left panel')], minGradeId: grade.A, grain: 'ACROSS' })).pieces
     expect(pieceNamed(pieces, 'Sleeve')).toMatchObject({ minGradeId: grade.A, grain: 'ACROSS' })

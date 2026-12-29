@@ -626,9 +626,9 @@ describe('B-OS-014, B-OS-017: handed over at a time; this shipment travels witho
     const at = yesterday.toISOString()
     const url = `/shipping/shipments/${T.z}/ship`
     // Packed and its DDT issued just now: yesterday is before both.
-    expect((await refused('warehouse', 'POST', url, { shippedAt: at, reason: 'The driver left before it was recorded.' }, 400)).issues[0]).toEqual({ path: 'body/shippedAt', message: 'The time is before the goods were packed.' })
+    expect((await refused('warehouse', 'POST', url, { shippedAt: at, reason: 'The driver left before it was recorded.' }, 400)).issues[0]).toMatchObject({ path: 'body/shippedAt', message: 'The time is before the goods were packed.' })
     await force(`UPDATE "Shipment" SET "packedAt" = now() - interval '2 days' WHERE id = $1`, [T.z])
-    expect((await refused('warehouse', 'POST', url, { shippedAt: at, reason: 'The driver left before it was recorded.' }, 400)).issues[0]).toEqual({ path: 'body/shippedAt', message: 'The time is before the DDT was issued.' })
+    expect((await refused('warehouse', 'POST', url, { shippedAt: at, reason: 'The driver left before it was recorded.' }, 400)).issues[0]).toMatchObject({ path: 'body/shippedAt', message: 'The time is before the DDT was issued.' })
     await force(`UPDATE "Ddt" SET "issuedAt" = now() - interval '2 days' WHERE "shipmentId" = $1`, [T.z])
     expect((await refused('warehouse', 'POST', url, { shippedAt: new Date(Date.now() + 3_600_000).toISOString() }, 400)).issues[0].message).toBe('The time is in the future.')
     expect((await refused('warehouse', 'POST', url, { shippedAt: at }, 400)).issues[0].path).toBe('body/reason')

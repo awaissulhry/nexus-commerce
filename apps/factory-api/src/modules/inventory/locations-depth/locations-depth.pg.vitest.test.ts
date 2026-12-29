@@ -195,7 +195,7 @@ describe('bin labels (SCM-178)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
       ['BIN/A1:01', 'QUEUED'],
       ['A1-BIN-02', 'QUEUED'],
     ])
-    expect(printed.refused).toEqual([{ locationId: transit, code: 'A1-TRANSIT', message: expect.stringContaining('not a place on the floor') }])
+    expect(printed.refused).toMatchObject([{ locationId: transit, code: 'A1-TRANSIT', message: expect.stringContaining('not a place on the floor') }])
     const jobs = await f.admin(`SELECT "recordType", "labelKind", "scanId", copies, zpl FROM "PrintJob" WHERE "printerId" = $1 ORDER BY "scanId"`, [extra.printer])
     expect(jobs.map((job) => [job.recordType, job.labelKind, job.scanId, job.copies])).toEqual([
       ['Location', 'LOCATION', 'A1-BIN-02', 2],

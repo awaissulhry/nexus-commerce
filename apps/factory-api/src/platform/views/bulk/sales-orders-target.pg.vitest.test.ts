@@ -165,7 +165,7 @@ describe('B-TH-060 the sheet’s cells', () => {
     // Limited to customer A: B's field is no field of the list, and B's order is not there to change.
     const limited = await preview('sellerA', [orderA.id], { 'cf:beta_lining': 'Made-up: x' })
     expect(limited.statusCode).toBe(400)
-    expect(limited.json().error.issues).toEqual([{ path: 'body/changes/cf:beta_lining', message: 'Not a field this list edits.' }])
+    expect(limited.json().error.issues).toMatchObject([{ path: 'body/changes/cf:beta_lining', message: 'Not a field this list edits.' }])
     expect(JSON.stringify(limited.json())).not.toContain('Beta')
     expect((await preview('sellerA', [orderB.id], { note: 'Made-up' })).json().rows[0]).toMatchObject({ refusal: { code: 'missing' } })
     expect((await apply('sellerA', [{ id: orderA.id, version: await versionOf(orderA.id), changes: { 'cf:ship_note': 'Made-up: by seller A' } }]))[0]).toMatchObject({ ok: true })

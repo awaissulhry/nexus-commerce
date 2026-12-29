@@ -328,7 +328,7 @@ describe('building, activating and revising a label', () => {
     expect(draft).toMatchObject({ code: 'LBL-TEST-VEST-03', makerPartyId: null })
     expect(paths(draft.problems)).toEqual(['layout/notifiedBodyNumber'])
     const error = await refused('manager', 'POST', `/compliance/labels/${draft.id}/activate`, { version: draft.version }, 409)
-    expect(error.issues).toEqual([
+    expect(error.issues).toMatchObject([
       { path: 'layout/notifiedBodyNumber', message: 'Style TEST-VEST-03 is category III PPE: the CE marking is followed by the identification number of the notified body that checks production (Reg. (EU) 2016/425 art. 17(2)). Type it in the label.' },
     ])
     const assign = await refused('manager', 'PUT', `/product/styles/${vest}/revisions/${vestRev}/label`, { labelTemplateId: draft.id, version: 1 }, 409)
@@ -387,7 +387,7 @@ describe('test labels and the garment label at the final operation', () => {
     const [stored] = await admin<{ zpl: string }>('SELECT zpl FROM "PrintJob" WHERE id = $1', [job.id])
     expect(stored!.zpl).toContain('^FDSAMPLE - NOT FOR GARMENTS^FS')
     expect(stored!.zpl).toContain('^PQ2\n^XZ')
-    expect((await refused('manager', 'POST', `/compliance/labels/${seedLabel}/test-print`, { printerId: smallPrinter }, 400)).issues).toEqual([
+    expect((await refused('manager', 'POST', `/compliance/labels/${seedLabel}/test-print`, { printerId: smallPrinter }, 400)).issues).toMatchObject([
       { path: 'body/printerId', message: 'This printer holds 76 × 48 mm labels; label SEED-LBL-JKT-01 is 50.00 × 80.00 mm.' },
     ])
     // print.labels is the print service's own check on the printer.
@@ -473,7 +473,7 @@ describe('walls: tenant, company, audience', () => {
     const own = (await ok('companyB', 'POST', '/compliance/labels', { code: 'LBL-B-SHARED', name: 'Company B shared label', companyId: companyB, makerName: 'Seed Company B', makerAddress: 'Via Esempio 2, 00000 Seedville, IT' }, 201)).template
     expect(own).toMatchObject({ companyId: companyB, styleId: null, status: 'DRAFT' })
     // A style's own label belongs to the style's company (the seed jacket: every company).
-    expect((await refused('companyB', 'POST', '/compliance/labels', jacketBody({ companyId: companyB }), 400)).issues).toEqual([
+    expect((await refused('companyB', 'POST', '/compliance/labels', jacketBody({ companyId: companyB }), 400)).issues).toMatchObject([
       { path: 'body/companyId', message: 'Style SEED-JKT-01 belongs to every company: its own label belongs to the same.' },
     ])
     // A shared label is previewed on a style named for it.

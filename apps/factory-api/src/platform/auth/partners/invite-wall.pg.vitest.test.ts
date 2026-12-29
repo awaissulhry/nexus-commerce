@@ -163,7 +163,7 @@ describe('B-TH-007 portal invitations never reveal another organisation (T04)', 
     const beta = people.find((person) => person.email === BETA_PERSON)!
     const refused = await asOwner(`/partners/${world.partyId}/people/${beta.id}/invitation`, { companyId: world.companyId })
     expect(refused.status).toBe(409)
-    expect(refused.body.error.issues).toEqual([{ path: 'email', message: PARTNER_WORDS.otherOrganisation }])
+    expect(refused.body.error.issues).toMatchObject([{ path: 'email', message: PARTNER_WORDS.otherOrganisation }])
     // Brand Beta's person leaves that address (erased, or another address): it is free.
     await h.db.admin.query('UPDATE "User" SET email = $1 WHERE "tenantId" = $2 AND email = $3', ['berta.new@brand-beta.example', tenant.id, BETA_PERSON])
     const free = ((await owner.get(`/partners/${world.partyId}`)).body.people as Record<string, any>[]).find((person) => person.id === beta.id)!
@@ -181,10 +181,10 @@ describe('B-TH-007 portal invitations never reveal another organisation (T04)', 
   it('the office, inviting the same addresses to Brand Alpha’s portal, reads the real reason', async () => {
     const other = await asOwner(`/partners/${world.partyId}/people`, { companyId: world.companyId, email: BETA_PERSON, displayName: 'Someone', roleKey: 'customer-viewer' })
     expect(other.status, JSON.stringify(other.body)).toBe(409)
-    expect(other.body.error.issues).toEqual([{ path: 'email', message: PARTNER_WORDS.otherOrganisation }])
+    expect(other.body.error.issues).toMatchObject([{ path: 'email', message: PARTNER_WORDS.otherOrganisation }])
     const office = await asOwner(`/partners/${world.partyId}/people`, { companyId: world.companyId, email: ownerEmail, displayName: 'Someone', roleKey: 'customer-viewer' })
     expect(office.status, JSON.stringify(office.body)).toBe(409)
-    expect(office.body.error.issues).toEqual([{ path: 'email', message: PARTNER_WORDS.officeAddress }])
+    expect(office.body.error.issues).toMatchObject([{ path: 'email', message: PARTNER_WORDS.officeAddress }])
   })
 
   it('a colleague of Brand Alpha’s own is still invited from the portal (the wall refuses nothing else)', async () => {

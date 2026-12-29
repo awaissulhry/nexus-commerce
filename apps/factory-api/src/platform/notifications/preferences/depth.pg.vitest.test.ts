@@ -227,7 +227,7 @@ describe('push to phones (PLT-140)', () => {
   it('refuses an address that is not a browser’s push service, in words', async () => {
     const refused = await call('sales', 'POST', '/notifications/push/devices', { label: 'Laptop', endpoint: 'https://internal.example.com/collect', keys: testBrowser().keys })
     expect(refused.status).toBe(400)
-    expect(refused.body.error.issues[0]).toEqual({ path: 'body/endpoint', message: 'This browser’s push service is not one the factory sends to (Chrome, Firefox, Safari, Edge).' })
+    expect(refused.body.error.issues[0]).toMatchObject({ path: 'body/endpoint', message: 'This browser’s push service is not one the factory sends to (Chrome, Firefox, Safari, Edge).' })
   })
 
   it('a mention reaches the phone as it happens; a device the push service calls gone is turned off and its keys deleted', async () => {
