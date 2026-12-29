@@ -448,7 +448,6 @@ button.fw-osh-placeholder {
 /* ---- toolbar and foot ---- */
 /* The bar is as tall as its words: what does not fit on one line (a refusal's sentence, "3 updates · Show" in a longer language, a narrow page) takes
    the next one; nothing touches, nothing runs out at the right. */
-.fw-osh .nds-grid-sheet .nds-toolbar,
 .fw-osh .nds-gridcard.nds-grid-sheet .nds-toolbar {
   height: auto;
   min-height: 40px;

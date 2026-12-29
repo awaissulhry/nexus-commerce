@@ -112,8 +112,8 @@
   .nds-floor-frame :is(.nds-floor-tile, .nds-floor-reason) {
     padding: var(--nds-space-12);
   }
-  /* The room under a reason's words is for its minus button: the smaller padding of a phone never takes it. */
-  .nds-floor-frame .nds-floor-reason-cell > .nds-floor-reason {
+  /* The room under a counted reason's words is for its minus button: the smaller padding of a phone never takes it. */
+  .nds-floor-frame .nds-floor-reason-cell[data-has-count] > .nds-floor-reason {
     padding-block-end: calc(var(--nds-density-control-h-sm) + var(--nds-space-8));
   }
   .nds-floor-frame :is(.nds-floor-tile-label, .nds-floor-reason-label) {

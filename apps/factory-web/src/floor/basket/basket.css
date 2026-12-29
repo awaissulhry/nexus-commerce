@@ -746,7 +746,7 @@ button.fw-bk-stepbar:focus-visible {
   padding-inline: var(--nds-space-10);
   gap: var(--nds-space-8);
 }
-.fw-bk-dock-row > .nds-floor-btn {
+.fw-bk-dock-row > :is(button, a).nds-floor-btn {
   min-width: 0;
   width: 100%;
   padding: var(--nds-space-6) var(--nds-space-14);
