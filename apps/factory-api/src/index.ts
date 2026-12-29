@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { Redis } from 'ioredis'
 import { openFactoryDatabase, type FactoryDatabase } from '@nexus/factory-db'
 import { appConfig, buildApp } from './core/app'
+import { endOnUncaught } from './core/uncaught'
 import { DATABASE_POOL, insideTransactionOn, loadFactoryEnv } from './env'
 import { assertNoFakeAccountsInProduction } from './platform/gateway/boot'
 import { createOfficeAuth } from './platform/auth/sessions/office-auth'
@@ -83,6 +84,14 @@ redis.on('ready', () => {
 redis.connect().catch(() => {})
 // A phone turns its alarm on here, and the worker and the scheduler ring it: all three need the same push keys.
 redis.once('ready', () => watchPushKeys({ redis, prefix: env.FACTORY_QUEUE_PREFIX, role: 'api', log: app.log as never }))
+
+endOnUncaught({
+  log: { error: (fields, message) => app.log.fatal(fields, message) },
+  close: async () => {
+    await app.close()
+    await database.close()
+  },
+})
 
 let closing = false
 async function shutdown(signal: string): Promise<void> {
