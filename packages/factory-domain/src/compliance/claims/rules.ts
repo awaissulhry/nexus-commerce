@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue, type BothWords } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 
 /**
@@ -284,30 +284,30 @@ const lines = (text: string | null, longest: number): boolean => text === null |
 /** What is wrong with a claim as typed (paths without `body/`), the database's rules in words, and the checker's refusals. */
 export function claimProblems(input: ClaimInput): Issue[] {
   const problems: Issue[] = []
-  if (!CLAIM_CODE.test(input.code)) problems.push({ path: 'code', message: 'A code is a letter or digit, then letters, digits, ".", "_" or "-" (up to 60).' })
-  if (!(CLAIM_KINDS as readonly string[]).includes(input.kind)) problems.push({ path: 'kind', message: 'Choose what kind of claim it is.' })
+  if (!CLAIM_CODE.test(input.code)) problems.push({ path: 'code', ...inWords('A code is a letter or digit, then letters, digits, ".", "_" or "-" (up to 60).', 'Un codice inizia con una lettera o una cifra, poi lettere, cifre, ".", "_" o "-" (fino a 60).') })
+  if (!(CLAIM_KINDS as readonly string[]).includes(input.kind)) problems.push({ path: 'kind', ...inWords('Choose what kind of claim it is.', 'Scegli che tipo di dichiarazione è.') })
   const languages = Object.keys(input.wording)
-  if (languages.length === 0) problems.push({ path: 'wording', message: 'Write the claim in at least one language.' })
-  if (languages.length > CLAIM_LIMITS.languages) problems.push({ path: 'wording', message: `At most ${CLAIM_LIMITS.languages} languages.` })
+  if (languages.length === 0) problems.push({ path: 'wording', ...inWords('Write the claim in at least one language.', 'Scrivi la dichiarazione in almeno una lingua.') })
+  if (languages.length > CLAIM_LIMITS.languages) problems.push({ path: 'wording', ...inWords(`At most ${CLAIM_LIMITS.languages} languages.`, `Al massimo ${CLAIM_LIMITS.languages} lingue.`) })
   for (const language of languages) {
     const text = input.wording[language] ?? ''
-    if (!LANGUAGE_TAG.test(language)) problems.push({ path: `wording.${language}`, message: 'A language is a tag like "it", "en" or "de-CH".' })
-    else if (!oneLine(text, CLAIM_LIMITS.wording)) problems.push({ path: `wording.${language}`, message: `The claim is one line of 1 to ${CLAIM_LIMITS.wording} characters.` })
+    if (!LANGUAGE_TAG.test(language)) problems.push({ path: `wording.${language}`, ...inWords('A language is a tag like "it", "en" or "de-CH".', 'Una lingua è un codice come "it", "en" o "de-CH".') })
+    else if (!oneLine(text, CLAIM_LIMITS.wording)) problems.push({ path: `wording.${language}`, ...inWords(`The claim is one line of 1 to ${CLAIM_LIMITS.wording} characters.`, `La dichiarazione è una riga da 1 a ${CLAIM_LIMITS.wording} caratteri.`) })
     else {
       const refused = wordingFindings(language, text, input.kind).find((finding) => finding.severity === 'refuse')
       if (refused) problems.push({ path: `wording.${language}`, message: refusalWords(refused) })
     }
   }
-  if (input.phraseKey !== null && !PHRASE_KEY.test(input.phraseKey)) problems.push({ path: 'phraseKey', message: 'A phrase is named by its key (no spaces, up to 100).' })
-  if (input.scope === 'STYLE' && !input.styleId) problems.push({ path: 'styleId', message: 'Choose the style the claim covers.' })
-  if (input.scope === 'MATERIAL' && !input.itemId) problems.push({ path: 'itemId', message: 'Choose the material the claim covers.' })
-  if (input.scope !== 'STYLE' && input.styleId) problems.push({ path: 'styleId', message: 'Only a claim about one style names a style.' })
-  if (input.scope !== 'MATERIAL' && input.itemId) problems.push({ path: 'itemId', message: 'Only a claim about one material names a material.' })
-  if (!lines(input.scopeNote, CLAIM_LIMITS.scopeNote)) problems.push({ path: 'scopeNote', message: `Which part it covers, in up to ${CLAIM_LIMITS.scopeNote} characters.` })
-  if (!lines(input.note, CLAIM_LIMITS.note)) problems.push({ path: 'note', message: `A note of up to ${CLAIM_LIMITS.note} characters.` })
-  if (new Set(input.evidenceFileIds).size !== input.evidenceFileIds.length) problems.push({ path: 'evidenceFileIds', message: 'Each evidence file once.' })
-  if (input.evidenceFileIds.length > CLAIM_LIMITS.evidence) problems.push({ path: 'evidenceFileIds', message: `At most ${CLAIM_LIMITS.evidence} evidence files.` })
-  if (input.validUntil !== null && !/^\d{4}-\d{2}-\d{2}$/.test(input.validUntil)) problems.push({ path: 'validUntil', message: 'A day (YYYY-MM-DD).' })
+  if (input.phraseKey !== null && !PHRASE_KEY.test(input.phraseKey)) problems.push({ path: 'phraseKey', ...inWords('A phrase is named by its key (no spaces, up to 100).', 'Una frase si indica con il suo codice (senza spazi, fino a 100).') })
+  if (input.scope === 'STYLE' && !input.styleId) problems.push({ path: 'styleId', ...inWords('Choose the style the claim covers.', 'Scegli il modello a cui vale la dichiarazione.') })
+  if (input.scope === 'MATERIAL' && !input.itemId) problems.push({ path: 'itemId', ...inWords('Choose the material the claim covers.', 'Scegli il materiale a cui vale la dichiarazione.') })
+  if (input.scope !== 'STYLE' && input.styleId) problems.push({ path: 'styleId', ...inWords('Only a claim about one style names a style.', 'Solo una dichiarazione su un modello indica un modello.') })
+  if (input.scope !== 'MATERIAL' && input.itemId) problems.push({ path: 'itemId', ...inWords('Only a claim about one material names a material.', 'Solo una dichiarazione su un materiale indica un materiale.') })
+  if (!lines(input.scopeNote, CLAIM_LIMITS.scopeNote)) problems.push({ path: 'scopeNote', ...inWords(`Which part it covers, in up to ${CLAIM_LIMITS.scopeNote} characters.`, `Quale parte riguarda, al massimo ${CLAIM_LIMITS.scopeNote} caratteri.`) })
+  if (!lines(input.note, CLAIM_LIMITS.note)) problems.push({ path: 'note', ...inWords(`A note of up to ${CLAIM_LIMITS.note} characters.`, `Una nota di al massimo ${CLAIM_LIMITS.note} caratteri.`) })
+  if (new Set(input.evidenceFileIds).size !== input.evidenceFileIds.length) problems.push({ path: 'evidenceFileIds', ...inWords('Each evidence file once.', 'Ogni file di prova una volta sola.') })
+  if (input.evidenceFileIds.length > CLAIM_LIMITS.evidence) problems.push({ path: 'evidenceFileIds', ...inWords(`At most ${CLAIM_LIMITS.evidence} evidence files.`, `Al massimo ${CLAIM_LIMITS.evidence} file di prova.`) })
+  if (input.validUntil !== null && !/^\d{4}-\d{2}-\d{2}$/.test(input.validUntil)) problems.push({ path: 'validUntil', ...inWords('A day (YYYY-MM-DD).', 'Un giorno.') })
   return problems
 }
 
@@ -347,6 +347,7 @@ export type ClaimRefusal = (typeof CLAIM_REFUSALS)[number]
 export interface Refusal {
   readonly code: ClaimRefusal
   readonly message: string
+  readonly words?: BothWords
   readonly field?: string
 }
 
@@ -355,22 +356,22 @@ export interface Refusal {
  * and its last valid day today or later (Dir. (EU) 2024/825: a claim needs its evidence).
  */
 export function approveRefusal(claim: { readonly status: ClaimStatus; readonly validUntil: BusinessDate | null; readonly evidenceFileIds: readonly string[] }, files: readonly EvidenceFact[], today: BusinessDate): Refusal | null {
-  if (claim.status !== 'DRAFT') return { code: 'NOT_DRAFT', message: 'Only a draft claim is approved; an approved claim never changes (a changed claim is a new one that replaces it).' }
-  if (claim.evidenceFileIds.length === 0) return { code: 'NO_EVIDENCE', message: 'A claim is approved with its evidence: add at least one file that proves it.', field: 'evidenceFileIds' }
+  if (claim.status !== 'DRAFT') return { code: 'NOT_DRAFT', ...inWords('Only a draft claim is approved; an approved claim never changes (a changed claim is a new one that replaces it).', 'Si approva solo una bozza; una dichiarazione approvata non cambia (se cambia, se ne fa una nuova che la sostituisce).') }
+  if (claim.evidenceFileIds.length === 0) return { code: 'NO_EVIDENCE', ...inWords('A claim is approved with its evidence: add at least one file that proves it.', 'Una dichiarazione si approva con le sue prove: aggiungi almeno un file che la dimostra.'), field: 'evidenceFileIds' }
   const reasons = blockReasons(claim, files, today)
   const gone = reasons.find((reason) => reason.cause === 'FILE_GONE')
-  if (gone) return { code: 'EVIDENCE_NOT_AVAILABLE', message: 'Every evidence file must be uploaded and available before the claim is approved.', field: 'evidenceFileIds' }
+  if (gone) return { code: 'EVIDENCE_NOT_AVAILABLE', ...inWords('Every evidence file must be uploaded and available before the claim is approved.', "Ogni file di prova deve essere caricato e pronto prima dell'approvazione."), field: 'evidenceFileIds' }
   const expired = reasons.find((reason) => reason.cause === 'FILE_EXPIRED')
-  if (expired) return { code: 'EVIDENCE_EXPIRED', message: `An evidence file expired on ${expired.day}: add a valid one first.`, field: 'evidenceFileIds' }
-  if (reasons.some((reason) => reason.cause === 'VALID_UNTIL')) return { code: 'VALID_UNTIL_PAST', message: `The evidence held until ${claim.validUntil}: a claim is not approved after its evidence expired.`, field: 'validUntil' }
+  if (expired) return { code: 'EVIDENCE_EXPIRED', ...inWords(`An evidence file expired on ${expired.day}: add a valid one first.`, `Un file di prova è scaduto il ${expired.day}: prima aggiungine uno valido.`), field: 'evidenceFileIds' }
+  if (reasons.some((reason) => reason.cause === 'VALID_UNTIL')) return { code: 'VALID_UNTIL_PAST', ...inWords(`The evidence held until ${claim.validUntil}: a claim is not approved after its evidence expired.`, `Le prove valevano fino al ${claim.validUntil}: dopo non si approva più.`), field: 'validUntil' }
   return null
 }
 
 /** Why a use cannot be added (null: it can): the claim is APPROVED and its evidence holds today. */
 export function useRefusal(state: ClaimState): Refusal | null {
   if (state === 'APPROVED') return null
-  if (state === 'BLOCKED') return { code: 'NOT_HOLDING', message: 'The evidence of this claim no longer holds: it may not be used anywhere new until a replacement is approved.' }
-  return { code: 'NOT_APPROVED', message: 'A claim is used only once it is approved.' }
+  if (state === 'BLOCKED') return { code: 'NOT_HOLDING', ...inWords('The evidence of this claim no longer holds: it may not be used anywhere new until a replacement is approved.', 'Le prove di questa dichiarazione non valgono più: non usarla in posti nuovi finché non è approvata una sostituta.') }
+  return { code: 'NOT_APPROVED', ...inWords('A claim is used only once it is approved.', "Una dichiarazione si usa solo dopo l'approvazione.") }
 }
 
 /** The next free code of the register ("CL-0004"), after the highest CL- number in use. */

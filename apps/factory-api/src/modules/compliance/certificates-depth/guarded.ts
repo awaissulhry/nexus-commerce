@@ -1,4 +1,4 @@
-import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords as said, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 
 /**
  * Certificates in depth (B-W2b-255): the last line of defence that turns the database's own refusal of a certificate
@@ -37,6 +37,6 @@ export const bodyNumberKept = (certificateNumber: string, bodyNumber: string): V
   new ValidationError('The certificate is not valid.', [
     {
       path: 'body/notifiedBodyNumber',
-      message: `Certificate ${certificateNumber} names notified body ${bodyNumber} from the directory, so its typed number stays ${bodyNumber}. To change the body, pick another one (or none) on the Notified body tab first.`,
+      ...said(`Certificate ${certificateNumber} names notified body ${bodyNumber} from the directory, so its typed number stays ${bodyNumber}. To change the body, pick another one (or none) on the Notified body tab first.`, `Il certificato ${certificateNumber} usa l'organismo ${bodyNumber} dell'elenco, quindi il numero resta ${bodyNumber}. Per cambiarlo scegli prima un altro organismo (o nessuno) nella scheda Organismo notificato.`),
     },
-  ])
+  ], 'Il certificato non è valido.')

@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { NOTIFIED_BODY_NUMBER } from '../certificates/rules'
 
 /**
@@ -52,30 +52,30 @@ const words = (value: string, max: number): boolean => value.trim() !== '' && va
 export function bodyProblems(draft: BodyDraft): Issue[] {
   const problems: Issue[] = []
   if (draft.number !== undefined && !NOTIFIED_BODY_NUMBER.test(draft.number.trim())) {
-    problems.push({ path: 'number', message: 'The four-digit identification number NANDO gives the body (for example 0498).' })
+    problems.push({ path: 'number', ...inWords('The four-digit identification number NANDO gives the body (for example 0498).', "Il numero di quattro cifre che NANDO dà all'organismo (per esempio 0498).") })
   }
-  if (draft.name !== undefined && !line(draft.name, BODY_NAME_MAX)) problems.push({ path: 'name', message: `The body's name as NANDO lists it, at most ${BODY_NAME_MAX} characters.` })
-  if (draft.address !== undefined && !words(draft.address, BODY_ADDRESS_MAX)) problems.push({ path: 'address', message: `The postal address, at most ${BODY_ADDRESS_MAX} characters (line breaks allowed).` })
-  if (draft.country !== undefined && !COUNTRY.test(draft.country.trim())) problems.push({ path: 'country', message: 'The country as two capital letters (IT, DE, FR …).' })
+  if (draft.name !== undefined && !line(draft.name, BODY_NAME_MAX)) problems.push({ path: 'name', ...inWords(`The body's name as NANDO lists it, at most ${BODY_NAME_MAX} characters.`, `Il nome dell'organismo come in NANDO, al massimo ${BODY_NAME_MAX} caratteri.`) })
+  if (draft.address !== undefined && !words(draft.address, BODY_ADDRESS_MAX)) problems.push({ path: 'address', ...inWords(`The postal address, at most ${BODY_ADDRESS_MAX} characters (line breaks allowed).`, `L'indirizzo postale, al massimo ${BODY_ADDRESS_MAX} caratteri (puoi andare a capo).`) })
+  if (draft.country !== undefined && !COUNTRY.test(draft.country.trim())) problems.push({ path: 'country', ...inWords('The country as two capital letters (IT, DE, FR …).', 'Il Paese con due lettere maiuscole (IT, DE, FR …).') })
   if (draft.nandoUrl !== undefined && !blank(draft.nandoUrl) && (draft.nandoUrl!.length > BODY_URL_MAX || !HTTPS.test(draft.nandoUrl!.trim()))) {
-    problems.push({ path: 'nandoUrl', message: "The body's NANDO entry as an https address (copied from the Commission's NANDO site), or none." })
+    problems.push({ path: 'nandoUrl', ...inWords("The body's NANDO entry as an https address (copied from the Commission's NANDO site), or none.", "La pagina NANDO dell'organismo come indirizzo https, o niente.") })
   }
   if (draft.scopes !== undefined) {
-    if (draft.scopes.length > BODY_SCOPES_MAX) problems.push({ path: 'scopes', message: `At most ${BODY_SCOPES_MAX} scopes.` })
+    if (draft.scopes.length > BODY_SCOPES_MAX) problems.push({ path: 'scopes', ...inWords(`At most ${BODY_SCOPES_MAX} scopes.`, `Al massimo ${BODY_SCOPES_MAX} ambiti.`) })
     const seen = new Set<string>()
     draft.scopes.forEach((scope, index) => {
-      if (!line(scope, BODY_SCOPE_MAX)) problems.push({ path: `scopes/${index}`, message: `Each scope in 1 to ${BODY_SCOPE_MAX} characters, as NANDO says it.` })
-      else if (seen.has(scope.trim().toLowerCase())) problems.push({ path: `scopes/${index}`, message: 'This scope is listed twice.' })
+      if (!line(scope, BODY_SCOPE_MAX)) problems.push({ path: `scopes/${index}`, ...inWords(`Each scope in 1 to ${BODY_SCOPE_MAX} characters, as NANDO says it.`, `Ogni ambito da 1 a ${BODY_SCOPE_MAX} caratteri, come in NANDO.`) })
+      else if (seen.has(scope.trim().toLowerCase())) problems.push({ path: `scopes/${index}`, ...inWords('This scope is listed twice.', 'Questo ambito è scritto due volte.') })
       seen.add(scope.trim().toLowerCase())
     })
   }
   if (draft.contactEmail !== undefined && !blank(draft.contactEmail) && (draft.contactEmail!.length > BODY_EMAIL_MAX || !EMAIL.test(draft.contactEmail!.trim()))) {
-    problems.push({ path: 'contactEmail', message: 'An e-mail address (name@example.org), or none.' })
+    problems.push({ path: 'contactEmail', ...inWords('An e-mail address (name@example.org), or none.', "Un'e-mail (nome@esempio.org), o niente.") })
   }
   if (draft.contactPhone !== undefined && !blank(draft.contactPhone) && !line(draft.contactPhone!, BODY_PHONE_MAX)) {
-    problems.push({ path: 'contactPhone', message: `A phone number of at most ${BODY_PHONE_MAX} characters, or none.` })
+    problems.push({ path: 'contactPhone', ...inWords(`A phone number of at most ${BODY_PHONE_MAX} characters, or none.`, `Un telefono di al massimo ${BODY_PHONE_MAX} caratteri, o niente.`) })
   }
-  if (draft.note !== undefined && !blank(draft.note) && !words(draft.note!, BODY_NOTE_MAX)) problems.push({ path: 'note', message: `A note of at most ${BODY_NOTE_MAX} characters, or none.` })
+  if (draft.note !== undefined && !blank(draft.note) && !words(draft.note!, BODY_NOTE_MAX)) problems.push({ path: 'note', ...inWords(`A note of at most ${BODY_NOTE_MAX} characters, or none.`, `Una nota di al massimo ${BODY_NOTE_MAX} caratteri, o niente.`) })
   return problems
 }
 

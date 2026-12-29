@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 
 /**
  * The cost of an NCR (B-W2b-113; QHS-086 "NCR cost comes with standard versus actual cost"; design quality.ncr record tab
@@ -48,19 +48,19 @@ export interface CostLineDraft {
 /** A typed line as written: problems at body/<field>. `creating`: kind and amount are required. */
 export function costLineProblems(draft: CostLineDraft, creating: boolean): Issue[] {
   const problems: Issue[] = []
-  if (creating && draft.kind === undefined) problems.push({ path: 'body/kind', message: 'What the cost is: material, labour, rework time, scrap value, freight or other.' })
-  if (creating && (draft.amount === undefined || draft.amount === null)) problems.push({ path: 'body/amount', message: 'The amount, from 0.' })
+  if (creating && draft.kind === undefined) problems.push({ path: 'body/kind', ...inWords('What the cost is: material, labour, rework time, scrap value, freight or other.', 'Di che costo si tratta: materiale, lavoro, tempo di rilavorazione, valore dello scarto, trasporto o altro.') })
+  if (creating && (draft.amount === undefined || draft.amount === null)) problems.push({ path: 'body/amount', ...inWords('The amount, from 0.', "L'importo, da 0.") })
   if (draft.amount !== undefined && draft.amount !== null && (!Number.isInteger(draft.amount) || draft.amount < 0 || draft.amount > COST_LIMITS.amount)) {
-    problems.push({ path: 'body/amount', message: `A whole amount in cents, from 0 to ${COST_LIMITS.amount}.` })
+    problems.push({ path: 'body/amount', ...inWords(`A whole amount in cents, from 0 to ${COST_LIMITS.amount}.`, `Un importo intero in centesimi, da 0 a ${COST_LIMITS.amount}.`) })
   }
   const words = draft.description === undefined ? undefined : (draft.description ?? '').trim()
-  if (words !== undefined && words.length > COST_LIMITS.description) problems.push({ path: 'body/description', message: `At most ${COST_LIMITS.description} characters.` })
+  if (words !== undefined && words.length > COST_LIMITS.description) problems.push({ path: 'body/description', ...inWords(`At most ${COST_LIMITS.description} characters.`, `Al massimo ${COST_LIMITS.description} caratteri.`) })
   return problems
 }
 
 /** OTHER says what it is in words (checked against the line as it will be). */
 export function otherNeedsWords(kind: CostKind, description: string | null): Issue | null {
-  return kind === 'OTHER' && !(description ?? '').trim() ? { path: 'body/description', message: 'Say what the cost is (other).' } : null
+  return kind === 'OTHER' && !(description ?? '').trim() ? { path: 'body/description', ...inWords('Say what the cost is (other).', 'Scrivi di che costo si tratta (altro).') } : null
 }
 
 /** The NCR's cost: the sum of its lines (minor units). */

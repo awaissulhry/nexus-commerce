@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { LABELS_VIEW } from '@nexus/factory-domain/compliance/labels/permissions'
 import { activationProblems } from '@nexus/factory-domain/compliance/labels/render'
 import { defaultLabelCode } from '@nexus/factory-domain/compliance/labels/rules'
-import { ConflictError, DomainError, InvalidStateError, isDomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, InvalidStateError, isDomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { CommandCaller } from '../../../core/command'
@@ -61,11 +61,11 @@ async function makeOne(caller: CommandCaller, input: { readonly styleId: string;
   const context = officeOf(caller)
   const style = await caller.withClient((client) => readVisibleStyle(client, context, input.styleId))
   assertMayManage(context, style.companyId)
-  if (input.companyId !== undefined && !can(actorOf(context), LABELS_VIEW, { companyId: input.companyId })) throw new ValidationError('The label is not valid.', [{ path: 'body/companyId', message: 'Not a company of the tenant.' }])
+  if (input.companyId !== undefined && !can(actorOf(context), LABELS_VIEW, { companyId: input.companyId })) throw new ValidationError('The label is not valid.', [{ path: 'body/companyId', ...inWords('Not a company of the tenant.', 'Non è una nostra società.') }], "L'etichetta non è valida.")
 
   const { result } = await labelCommand(caller, { name: 'compliance.labels.standard', idempotencyKey, input: { ...input, ...(languages.chosen ? { languages: [...languages.chosen] } : {}) } }, async ({ tx, audit, emit, now }): Promise<StandardLabel> => {
     const locked = await lockStyleRow(tx, style.id)
-    if (locked.status === 'ARCHIVED') throw new InvalidStateError(`Style ${locked.code} is archived: reactivate it first.`)
+    if (locked.status === 'ARCHIVED') throw new InvalidStateError(`Style ${locked.code} is archived: reactivate it first.`, `Il modello ${locked.code} è archiviato: prima riattivalo.`)
     const fresh = await tx.style.findUniqueOrThrow({ where: { id: style.id }, select: STYLE_SELECT })
     const { own, inUse } = await labelInUse(tx, style.id)
     let label: { readonly id: string; readonly code: string; readonly revision: number } | null = inUse
@@ -74,9 +74,9 @@ async function makeOne(caller: CommandCaller, input: { readonly styleId: string;
       const code = own?.code ?? defaultLabelCode(fresh.code)
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.label-code', ${context.tenantId}::uuid, ${code}::text), 0))`
       const taken = await tx.labelTemplate.findMany({ where: { code }, select: { revision: true, status: true, styleId: true }, orderBy: { revision: 'desc' } })
-      if (taken.some((row) => row.styleId !== style.id)) throw new ConflictError(`Label ${code} exists already for another product: make this product's label in Compliance › Labels & marking.`)
+      if (taken.some((row) => row.styleId !== style.id)) throw new ConflictError(`Label ${code} exists already for another product: make this product's label in Compliance › Labels & marking.`, `L'etichetta ${code} esiste già per un altro prodotto: fai quella di questo prodotto in Conformità › Etichette e marcatura.`)
       const draft = taken.find((row) => row.status === 'DRAFT')
-      if (draft) throw new ConflictError(`Label ${code} version ${draft.revision} is started already: finish it in Compliance › Labels & marking.`)
+      if (draft) throw new ConflictError(`Label ${code} version ${draft.revision} is started already: finish it in Compliance › Labels & marking.`, `La versione ${draft.revision} dell'etichetta ${code} è già iniziata: finiscila in Conformità › Etichette e marcatura.`)
       const fromFacts = own ? null : await standardContent(tx, fresh, input.companyId ?? null, languages.chosen ?? languages.print)
       if (fromFacts?.coloursDiffer) {
         const message = `The fibres of ${fresh.code} are not the same in every colour, and one label names them for all: make its labels by hand in Compliance › Labels & marking.`
@@ -98,7 +98,7 @@ async function makeOne(caller: CommandCaller, input: { readonly styleId: string;
         select: TEMPLATE_SELECT,
       })
       const problems = activationProblems(factsOf(row), labelStyleOf(fresh, await usualNumberOf(tx, fresh)), await labelDay(tx, row.companyId, now))
-      if (problems.length > 0) throw new DomainError('invalid_state', `The standard label of ${fresh.code} cannot be made yet: ${problems.length} problem(s) to fix first.`, problems)
+      if (problems.length > 0) throw new DomainError('invalid_state', `The standard label of ${fresh.code} cannot be made yet: ${problems.length} problem(s) to fix first.`, problems, { en: `The standard label of ${fresh.code} cannot be made yet: ${problems.length} problem(s) to fix first.`, it: `L'etichetta standard di ${fresh.code} non si può ancora fare: prima correggi ${problems.length} ${problems.length === 1 ? 'problema' : 'problemi'}.` })
       const active = await tx.labelTemplate.update({ where: { id: row.id }, data: { status: 'ACTIVE', version: { increment: 1 }, updatedAt: now }, select: { id: true, code: true, revision: true, status: true } })
       audit({ recordType: 'LabelTemplate', recordId: row.id, companyId: fresh.companyId, after: { code, revision: row.revision, styleId: fresh.id, status: active.status, languages: row.languages, makerPartyId: row.makerPartyId, makerName: row.makerName, makerAddress: row.makerAddress, composition: row.composition, animalOriginPhrase: row.animalOriginPhrase } })
       emit({ type: 'compliance.label_template_saved', subject: row.id, companyId: fresh.companyId, payload: { templateId: row.id, code, revision: row.revision, styleId: fresh.id, change: own ? 'NEW_REVISION' : 'CREATED', problems: 0 } })

@@ -1,5 +1,5 @@
 import { isBusinessDate, type BusinessDate } from '../../core/time'
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { addDays, daysBetween } from '../certificates/rules'
 
 /**
@@ -88,22 +88,22 @@ export function entryProblems(draft: EntryDraft): Issue[] {
   const problems: Issue[] = []
   const text = (path: string, value: string | null | undefined, max: number, what: string) => {
     if (value === undefined || value === null) return
-    if (value.trim() === '' || value.length > max || !ONE_LINE.test(value)) problems.push({ path: `body/${path}`, message: `${what}: 1 to ${max} characters on one line.` })
+    if (value.trim() === '' || value.length > max || !ONE_LINE.test(value)) problems.push({ path: `body/${path}`, ...inWords(`${what}: 1 to ${max} characters on one line.`, `Da 1 a ${max} caratteri, su una riga.`) })
   }
   text('code', draft.code, CODE_MAX, 'The code ("EN 17092-4", "Reg. (EU) 2016/425")')
   text('edition', draft.edition, EDITION_MAX, 'The edition ("2020")')
   text('title', draft.title, TITLE_MAX, 'The title')
   text('ojReference', draft.ojReference, OJ_MAX, 'The Official Journal citation ("OJ L 77, 5.3.2021")')
-  if (draft.code !== undefined && /:/.test(draft.code)) problems.push({ path: 'body/code', message: 'Write the edition apart: code "EN 17092-4", edition "2020".' })
+  if (draft.code !== undefined && /:/.test(draft.code)) problems.push({ path: 'body/code', ...inWords('Write the edition apart: code "EN 17092-4", edition "2020".', "Scrivi l'edizione a parte: codice \"EN 17092-4\", edizione \"2020\".") })
   if (draft.titleI18n) {
     for (const [language, words] of Object.entries(draft.titleI18n)) {
-      if (!LANGUAGE.test(language) || words.trim() === '' || words.length > TITLE_MAX) problems.push({ path: `body/titleI18n/${language}`, message: `A title per language ("it", "en"): 1 to ${TITLE_MAX} characters.` })
+      if (!LANGUAGE.test(language) || words.trim() === '' || words.length > TITLE_MAX) problems.push({ path: `body/titleI18n/${language}`, ...inWords(`A title per language ("it", "en"): 1 to ${TITLE_MAX} characters.`, `Un titolo per lingua ("it", "en"): da 1 a ${TITLE_MAX} caratteri.`) })
     }
   }
-  if (draft.ojDate !== undefined && draft.ojDate !== null && !isBusinessDate(draft.ojDate)) problems.push({ path: 'body/ojDate', message: 'A day (YYYY-MM-DD).' })
-  if (draft.link !== undefined && draft.link !== null && (draft.link.length > 2000 || !HTTPS.test(draft.link))) problems.push({ path: 'body/link', message: 'An https address without spaces (EUR-Lex, the standard body’s page).' })
-  if (draft.note !== undefined && draft.note !== null && (draft.note.trim() === '' || draft.note.length > NOTE_MAX)) problems.push({ path: 'body/note', message: `A note of 1 to ${NOTE_MAX} characters, or none.` })
-  if (draft.supersededById && draft.status !== undefined && draft.status !== 'SUPERSEDED') problems.push({ path: 'body/supersededById', message: 'Only a SUPERSEDED entry names the edition that took its place.' })
+  if (draft.ojDate !== undefined && draft.ojDate !== null && !isBusinessDate(draft.ojDate)) problems.push({ path: 'body/ojDate', ...inWords('A day (YYYY-MM-DD).', 'Un giorno.') })
+  if (draft.link !== undefined && draft.link !== null && (draft.link.length > 2000 || !HTTPS.test(draft.link))) problems.push({ path: 'body/link', ...inWords('An https address without spaces (EUR-Lex, the standard body’s page).', "Un indirizzo https senza spazi (EUR-Lex, la pagina dell'ente).") })
+  if (draft.note !== undefined && draft.note !== null && (draft.note.trim() === '' || draft.note.length > NOTE_MAX)) problems.push({ path: 'body/note', ...inWords(`A note of 1 to ${NOTE_MAX} characters, or none.`, `Una nota da 1 a ${NOTE_MAX} caratteri, o niente.`) })
+  if (draft.supersededById && draft.status !== undefined && draft.status !== 'SUPERSEDED') problems.push({ path: 'body/supersededById', ...inWords('Only a SUPERSEDED entry names the edition that took its place.', "Solo una voce sostituita indica l'edizione che ha preso il suo posto.") })
   return problems
 }
 
@@ -176,9 +176,9 @@ export function reviewChangeEntry(standard: string, kind: StandardChangeKind, ne
  * notified body (REVIEW or RETEST), and only for certificates the change names.
  */
 export function assessRefusal(input: { readonly status: StandardChangeStatus; readonly impact: StandardChangeImpact; readonly reviewCertificateIds: readonly string[]; readonly named: readonly string[] }): { code: string; message: string } | null {
-  if (input.status !== 'OPEN') return { code: 'NOT_OPEN', message: `This change is ${input.status}: its assessment is filed already.` }
-  if (input.impact === 'NONE' && input.reviewCertificateIds.length > 0) return { code: 'NO_REVIEW_FOR_NONE', message: 'An impact of NONE opens no type-change review: choose REVIEW or RETEST, or leave the certificates out.' }
+  if (input.status !== 'OPEN') return { code: 'NOT_OPEN', ...inWords(`This change is ${input.status}: its assessment is filed already.`, 'La valutazione di questa novità è già registrata.') }
+  if (input.impact === 'NONE' && input.reviewCertificateIds.length > 0) return { code: 'NO_REVIEW_FOR_NONE', ...inWords('An impact of NONE opens no type-change review: choose REVIEW or RETEST, or leave the certificates out.', "Se non c'è effetto non si apre un riesame: scegli riesame o nuova prova, o togli i certificati.") }
   const stranger = input.reviewCertificateIds.find((id) => !input.named.includes(id))
-  if (stranger) return { code: 'NOT_NAMED', message: 'A type-change review is opened only for a certificate this change names: add the certificate to the change first.' }
+  if (stranger) return { code: 'NOT_NAMED', ...inWords('A type-change review is opened only for a certificate this change names: add the certificate to the change first.', 'Il riesame si apre solo per un certificato indicato da questa novità: prima aggiungilo.') }
   return null
 }

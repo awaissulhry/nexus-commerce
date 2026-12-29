@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import type { GateResult } from '../cert-gate/gate'
 import { ROLE_WORDS, type OperatorRole } from '../operators/rules'
@@ -39,7 +40,7 @@ export function certificateCoverageResult(result: GateResult, day: BusinessDate)
   if (left <= EXPIRING_DAYS) {
     return {
       state: 'EXPIRING',
-      message: `Certificate ${certificate.number} covers it until ${certificate.validTo} (${left} day(s) left).`,
+      ...inWords(`Certificate ${certificate.number} covers it until ${certificate.validTo} (${left} day(s) left).`, `Il certificato ${certificate.number} lo copre fino al ${certificate.validTo} (mancano ${left} giorni).`),
       fix: 'start the renewal with the notified body (Compliance › Certificates › Renewal).',
       facts: { code: 'certificate.expiring', certificate: certificate.number, validTo: certificate.validTo, days: left },
       evidence,
@@ -78,7 +79,7 @@ const DOCUMENT_WORDS: Readonly<Record<DocumentKind, { readonly name: string; rea
 export function documentLanguagesResult(kind: DocumentKind, market: GateMarket, issued: readonly IssuedDocument[]): CheckResult {
   const words = DOCUMENT_WORDS[kind]
   const needed = market[words.field]
-  if (needed.length === 0) return { state: 'NOT_NEEDED', message: `${market.name} names no language for the ${words.name}.`, fix: null, facts: { code: 'documents.noLanguage', market: market.code }, evidence: null }
+  if (needed.length === 0) return { state: 'NOT_NEEDED', ...inWords(`${market.name} names no language for the ${words.name}.`, `${market.name} non indica una lingua per questo documento.`), fix: null, facts: { code: 'documents.noLanguage', market: market.code }, evidence: null }
   const usable = issued.filter((document) => document.marketCode === null || document.marketCode === market.code)
   const lacking = needed.filter((language) => !usable.some((document) => document.language === language))
   if (lacking.length > 0) {
@@ -98,7 +99,7 @@ export function documentLanguagesResult(kind: DocumentKind, market: GateMarket, 
 
 /** label.languages: the garment label template prints every language the market needs. */
 export function labelLanguagesResult(template: { readonly id: string; readonly code: string; readonly revision: number; readonly languages: readonly string[] } | null, market: GateMarket): CheckResult {
-  if (market.labelLanguages.length === 0) return { state: 'NOT_NEEDED', message: `${market.name} names no label language.`, fix: null, facts: { code: 'label.noLanguage', market: market.code }, evidence: null }
+  if (market.labelLanguages.length === 0) return { state: 'NOT_NEEDED', ...inWords(`${market.name} names no label language.`, `${market.name} non indica una lingua per l'etichetta.`), fix: null, facts: { code: 'label.noLanguage', market: market.code }, evidence: null }
   if (!template) return missing('No garment label template is set.', 'set one on the style version (Products › Labels).', { code: 'label.none', market: market.code })
   const lacking = market.labelLanguages.filter((language) => !template.languages.includes(language))
   if (lacking.length > 0) {

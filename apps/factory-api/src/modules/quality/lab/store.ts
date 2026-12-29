@@ -84,8 +84,8 @@ export async function lotFor(caller: CommandCaller, lotId: string, permission: P
   const context = officeOf(caller)
   const lot = await caller.withClient((client) => readLot(client, lotId))
   const reaches = (right: Permission, row: LotRow): boolean => mayOn(context, right, row) && !lotWalled(actorOf(context), right, row)
-  if (!lot || !(reaches(QUALITY_LOTS_VIEW, lot) || reaches(permission, lot))) throw new NotFoundError('Lot not found.')
-  if (!reaches(permission, lot)) throw new ForbiddenError("This needs a right your role does not hold over the lot's company and site.")
+  if (!lot || !(reaches(QUALITY_LOTS_VIEW, lot) || reaches(permission, lot))) throw new NotFoundError('Lot not found.', 'Lotto non trovato.')
+  if (!reaches(permission, lot)) throw new ForbiddenError("This needs a right your role does not hold over the lot's company and site.", 'Per questo serve un permesso che il tuo ruolo non ha per la società e lo stabilimento di questo lotto.')
   return lot
 }
 

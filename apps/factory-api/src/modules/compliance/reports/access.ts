@@ -79,7 +79,7 @@ export async function placeOf(db: Reader, caller: CommandCaller, query: { readon
   const companyId = context.companyId ?? null
   let company: Ref | null = null
   if (companyId) {
-    if (!can(actor, COMPLIANCE_REPORTS_VIEW, { companyId })) throw new ForbiddenError('Compliance reports of this company are not in your role.')
+    if (!can(actor, COMPLIANCE_REPORTS_VIEW, { companyId })) throw new ForbiddenError('Compliance reports of this company are not in your role.', 'Il tuo ruolo non vede i rapporti di conformità di questa società.')
   }
   // B-PR-10 (the brand wall, production plan §2 "a view that mixes brands needs access to every brand"): the compliance reports
   // count every customer's styles, shipments and register entries and list every brand: a person limited to some customers gets
@@ -87,13 +87,13 @@ export async function placeOf(db: Reader, caller: CommandCaller, query: { readon
   if (options.everyCustomer !== false) assertEveryParty(actor, COMPLIANCE_REPORTS_VIEW, companyId ? { companyId } : {})
   if (companyId) {
     const row = await db.company.findUnique({ where: { id: companyId }, select: { id: true, code: true, legalName: true, tradeName: true } })
-    if (!row) throw new NotFoundError('Company not found.')
+    if (!row) throw new NotFoundError('Company not found.', 'Società non trovata.')
     company = partyRef(row)
   }
   let brand: Ref | null = null
   if (query.brandId) {
     const row = isUuid(query.brandId) ? await db.party.findUnique({ where: { id: query.brandId }, select: { id: true, code: true, legalName: true, tradeName: true } }) : null
-    if (!row) throw new NotFoundError('Brand not found.')
+    if (!row) throw new NotFoundError('Brand not found.', 'Marchio non trovato.')
     brand = partyRef(row)
   }
   const now = rulesClock().now()

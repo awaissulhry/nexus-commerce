@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import { evaluateMaterial, styleRollUp, type MaterialEvaluation, type RuleFacts, type RuleVerdict, type StyleUse, type SvhcAnswer } from '@nexus/factory-domain/compliance/substances/evaluate'
 import { SUBSTANCES_MANAGE, SUBSTANCES_VIEW } from '@nexus/factory-domain/compliance/substances/permissions'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, holds, reachesEveryParty, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -132,7 +132,7 @@ async function readableStyles(db: Reader, actor: Actor, ids: readonly string[]):
 
 async function readMaterialRow(db: Reader, actor: Actor, materialId: string): Promise<MaterialRow> {
   const row = isUuid(materialId) ? await db.item.findUnique({ where: { id: materialId }, select: MATERIAL_SELECT }) : null
-  if (!row || row.kind === 'FINISHED' || !can(actor, SUBSTANCES_VIEW, { companyId: row.companyId })) throw new NotFoundError('Material not found.')
+  if (!row || row.kind === 'FINISHED' || !can(actor, SUBSTANCES_VIEW, { companyId: row.companyId })) throw new NotFoundError('Material not found.', 'Materiale non trovato.')
   return row
 }
 
@@ -192,10 +192,10 @@ export async function evaluateMaterials(caller: CommandCaller, body: { readonly 
         ids.forEach((id, index) => {
           const material = byId.get(id)
           if (!material || material.kind === 'FINISHED' || !can(actor, SUBSTANCES_VIEW, { companyId: material.companyId })) {
-            throw new ValidationError('A material to evaluate is not valid.', [{ path: `body/itemIds/${index}`, message: 'Not a material (a finished garment has no compliance profile).' }])
+            throw new ValidationError('A material to evaluate is not valid.', [{ path: `body/itemIds/${index}`, ...inWords('Not a material (a finished garment has no compliance profile).', 'Non è un materiale (un capo finito non ha un profilo).') }], 'Un materiale da valutare non è valido.')
           }
           if (!mayWrite(actor, SUBSTANCES_MANAGE, material.companyId)) {
-            throw new ForbiddenError(material.companyId === null ? `${material.code} is a material for every company: its profile is written only by a role over every company.` : `You may not write ${material.code}'s compliance profile.`)
+            throw new ForbiddenError(material.companyId === null ? `${material.code} is a material for every company: its profile is written only by a role over every company.` : `You may not write ${material.code}'s compliance profile.`, material.companyId === null ? `${material.code} è un materiale per tutte le società: il suo profilo lo scrive solo chi ha un ruolo su tutte.` : `Non puoi scrivere il profilo di ${material.code}.`)
           }
         })
         const profiles = await writeProfilesInCommand({ tx, now, audit, emit }, ids.map((id) => byId.get(id)!), context.actorId)
@@ -307,14 +307,14 @@ export async function styleEvaluation(request: FastifyRequest, styleId: string, 
   const now = substancesClock().now()
   return request.withClient(async (db) => {
     const style = isUuid(styleId) ? await db.style.findUnique({ where: { id: styleId }, select: { id: true, code: true, name: true, productType: true, ppeCategory: true, brandPartyId: true, companyId: true } }) : null
-    if (!style || !can(actor, SUBSTANCES_VIEW, { companyId: style.companyId }) || !can(actor, SUBSTANCES_VIEW, { partyId: style.brandPartyId })) throw new NotFoundError('Style not found.') // fix-pr-8: by brand too
+    if (!style || !can(actor, SUBSTANCES_VIEW, { companyId: style.companyId }) || !can(actor, SUBSTANCES_VIEW, { partyId: style.brandPartyId })) throw new NotFoundError('Style not found.', 'Modello non trovato.') // fix-pr-8: by brand too
     const revisions = await db.styleRevision.findMany({ where: { styleId }, select: { id: true, revision: true, status: true }, orderBy: { revision: 'desc' } })
     let revision = revisions.find((row) => row.status === 'RELEASED') ?? revisions.find((row) => row.status === 'DRAFT') ?? revisions[0] ?? null
     if (query.revisionId !== undefined) {
       revision = revisions.find((row) => row.id === query.revisionId) ?? null
-      if (!revision) throw new ValidationError('The version is not valid.', [{ path: 'querystring/revisionId', message: 'Not a version of the style.' }])
+      if (!revision) throw new ValidationError('The version is not valid.', [{ path: 'querystring/revisionId', ...inWords('Not a version of the style.', 'Non è una versione del modello.') }], 'La versione non è valida.')
     }
-    if (!revision) throw new NotFoundError(`Style ${style.code} has no version yet: its BOM is what the substance checks read.`)
+    if (!revision) throw new NotFoundError(`Style ${style.code} has no version yet: its BOM is what the substance checks read.`, `Il modello ${style.code} non ha ancora una versione: i controlli sulle sostanze leggono la sua distinta base.`)
     const lines = await db.bomLine.findMany({ where: { revisionId: revision.id }, select: { id: true, seq: true, placement: true, itemId: true }, orderBy: { seq: 'asc' } })
     const alternates = await db.bomLineAlternate.findMany({ where: { revisionId: revision.id }, select: { bomLineId: true, priority: true, itemId: true }, orderBy: [{ priority: 'asc' }] })
     const itemIds = [...new Set([...lines.map((line) => line.itemId), ...alternates.map((alternate) => alternate.itemId)])]

@@ -81,8 +81,8 @@ export async function listSwitches(request: FastifyRequest) {
 /** PUT /compliance/textile-rules/switches/:rule { on, reason } */
 export async function switchRule(caller: CommandCaller, rule: string, body: { readonly on: boolean; readonly reason: string }, key: string | null | undefined) {
   const context = officeOf(caller)
-  if (!isSwitchableRule(rule)) throw new NotFoundError('There is no such check to switch.')
-  if (!mayWrite(actorOf(context), TEXTILE_RULES_MANAGE, null)) throw new ForbiddenError('A check is switched for the whole factory: it needs a role over every company.')
+  if (!isSwitchableRule(rule)) throw new NotFoundError('There is no such check to switch.', 'Questo controllo non esiste.')
+  if (!mayWrite(actorOf(context), TEXTILE_RULES_MANAGE, null)) throw new ForbiddenError('A check is switched for the whole factory: it needs a role over every company.', 'Un controllo si accende e si spegne per tutta la fabbrica: serve un ruolo su tutte le società.')
   const { result } = await runCommand(
     caller,
     { name: SWITCH_ACTION, idempotencyKey: key, input: { rule, on: body.on, reason: body.reason } },
@@ -90,7 +90,7 @@ export async function switchRule(caller: CommandCaller, rule: string, body: { re
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.textile-rules', ${context.tenantId}::uuid), 0))`
       const states = await readSwitchStates(tx, context.tenantId)
       if (states[rule].on === body.on) {
-        throw new InvalidStateError(`The check "${CHECK_WORDS[rule].title}" is already ${body.on ? 'on' : 'off'}.`)
+        throw new InvalidStateError(`The check "${CHECK_WORDS[rule].title}" is already ${body.on ? 'on' : 'off'}.`, `Questo controllo è già ${body.on ? 'acceso' : 'spento'}.`)
       }
       audit({ recordType: RECORD_TYPE, recordId: context.tenantId, companyId: null, before: { rule, on: states[rule].on }, after: { rule, on: body.on }, reason: body.reason })
       emit({ type: 'textile_rule.switched', subject: context.tenantId, companyId: null, payload: { rule, on: body.on } })

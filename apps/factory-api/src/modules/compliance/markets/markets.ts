@@ -2,7 +2,7 @@ import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
 import { languageMatrix, marketProblems, switchRefusal, type NationalRule } from '@nexus/factory-domain/compliance/markets/rules'
 import { RULES_MANAGE } from '@nexus/factory-domain/compliance/register-of-rules/permissions'
-import { ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -128,7 +128,7 @@ export async function marketLanguages(request: FastifyRequest) {
 
 async function readMarket(db: Reader, context: OfficeContext, code: string): Promise<MarketRow> {
   const row = await db.marketProfile.findFirst({ where: { code }, select: MARKET_SELECT })
-  if (!row || !mayReadCompany(actorOf(context), row.companyId)) throw new NotFoundError(`There is no market ${code}.`)
+  if (!row || !mayReadCompany(actorOf(context), row.companyId)) throw new NotFoundError(`There is no market ${code}.`, `Il mercato ${code} non esiste.`)
   return row
 }
 
@@ -139,7 +139,7 @@ export async function getMarket(request: FastifyRequest, code: string) {
 }
 
 function check(problems: ReturnType<typeof marketProblems>): void {
-  if (problems.length > 0) throw new ValidationError('The market is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The market is not valid.', problems, 'Il mercato non è valido.')
 }
 
 const auditOf = (row: MarketRow) => ({
@@ -189,8 +189,8 @@ export async function createMarket(caller: CommandCaller, body: CreateBody, key:
   assertMayKeep(context, RULES_MANAGE, companyId, WHAT)
   check(marketProblems(body))
   const on = body.switchedOn ?? true
-  if (on && body.offReason) throw new ValidationError('The market is not valid.', [{ path: 'body/offReason', message: 'A market switched on names no reason to be off.' }])
-  if (!on && !body.offReason) throw new ValidationError('The market is not valid.', [{ path: 'body/offReason', message: 'Say why the market is off (the Owner question it waits for).' }])
+  if (on && body.offReason) throw new ValidationError('The market is not valid.', [{ path: 'body/offReason', ...inWords('A market switched on names no reason to be off.', 'Un mercato acceso non ha un motivo per essere spento.') }], 'Il mercato non è valido.')
+  if (!on && !body.offReason) throw new ValidationError('The market is not valid.', [{ path: 'body/offReason', ...inWords('Say why the market is off (the Owner question it waits for).', 'Scrivi perché il mercato è spento.') }], 'Il mercato non è valido.')
   const { result } = await rulesGuarded(
     () =>
       runCommand(
@@ -199,7 +199,7 @@ export async function createMarket(caller: CommandCaller, body: CreateBody, key:
         async (tools) => {
           const { tx, now, audit } = tools
           if (await tx.marketProfile.findFirst({ where: { code: body.code }, select: { id: true } })) throw new ConflictError(takenWords(body.code))
-          if (companyId && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
+          if (companyId && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.', 'Società non trovata.')
           const id = newId()
           const row = await tx.marketProfile.create({
             data: {

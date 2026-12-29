@@ -1,5 +1,5 @@
 import { inBoth, type CheckResult } from '../../core/overrides'
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { WorkOrderStatus } from '../../production/work-orders/machine'
 import type { BusinessDate } from '../../core/time'
 
@@ -135,15 +135,15 @@ export interface PlaceDraft {
 /** The body's own rules (the records, the reason list and the place are the command's). `today`: the site's date. */
 export function placeProblems(draft: PlaceDraft, today: string): Issue[] {
   const problems: Issue[] = []
-  if (draft.subjectIds.length === 0) problems.push({ path: 'subjectIds', message: `Name what to hold: one or more ${subjectNoun(draft.subjectType, 2)}.` })
-  else if (draft.subjectIds.length > HOLD_LIMITS.subjects) problems.push({ path: 'subjectIds', message: `At most ${HOLD_LIMITS.subjects} records in one hold.` })
-  else if (new Set(draft.subjectIds).size !== draft.subjectIds.length) problems.push({ path: 'subjectIds', message: 'Name each record once.' })
-  if (((draft.sourceType ?? null) === null) !== ((draft.sourceId ?? null) === null)) problems.push({ path: 'sourceType', message: 'Name the record that caused the hold as a type and an id, or neither.' })
-  else if (draft.sourceType && !(HOLD_SOURCE_TYPES as readonly string[]).includes(draft.sourceType)) problems.push({ path: 'sourceType', message: 'A hold comes from an inspection, an NCR, a lab result, a certificate, a reversed release, a complaint, an incoming inspection or a recall.' })
-  if (draft.expectedReleaseOn && draft.expectedReleaseOn < today) problems.push({ path: 'expectedReleaseOn', message: 'The expected release is today or later.' })
-  if (draft.askQuarantine && !STOCK_SUBJECTS.includes(draft.subjectType)) problems.push({ path: 'askQuarantine', message: 'Only stock (lots, hides) moves to quarantine; a work order, a bundle, garments and shipments stay where they are.' })
-  if ((draft.reasonNote ?? '').length > HOLD_LIMITS.reasonNote) problems.push({ path: 'reasonNote', message: `At most ${HOLD_LIMITS.reasonNote} characters.` })
-  if ((draft.note ?? '').length > HOLD_LIMITS.note) problems.push({ path: 'note', message: `At most ${HOLD_LIMITS.note} characters.` })
+  if (draft.subjectIds.length === 0) problems.push({ path: 'subjectIds', ...inWords(`Name what to hold: one or more ${subjectNoun(draft.subjectType, 2)}.`, 'Indica che cosa bloccare: almeno uno.') })
+  else if (draft.subjectIds.length > HOLD_LIMITS.subjects) problems.push({ path: 'subjectIds', ...inWords(`At most ${HOLD_LIMITS.subjects} records in one hold.`, `Al massimo ${HOLD_LIMITS.subjects} in un blocco.`) })
+  else if (new Set(draft.subjectIds).size !== draft.subjectIds.length) problems.push({ path: 'subjectIds', ...inWords('Name each record once.', 'Indicalo una volta sola.') })
+  if (((draft.sourceType ?? null) === null) !== ((draft.sourceId ?? null) === null)) problems.push({ path: 'sourceType', ...inWords('Name the record that caused the hold as a type and an id, or neither.', "Indica il documento all'origine del blocco con il tipo e il codice, oppure niente.") })
+  else if (draft.sourceType && !(HOLD_SOURCE_TYPES as readonly string[]).includes(draft.sourceType)) problems.push({ path: 'sourceType', ...inWords('A hold comes from an inspection, an NCR, a lab result, a certificate, a reversed release, a complaint, an incoming inspection or a recall.', "Un blocco nasce da un'ispezione, una NC, un risultato di laboratorio, un certificato, un rilascio ripreso, un reclamo, un controllo in entrata o un richiamo.") })
+  if (draft.expectedReleaseOn && draft.expectedReleaseOn < today) problems.push({ path: 'expectedReleaseOn', ...inWords('The expected release is today or later.', 'La data prevista è oggi o più avanti.') })
+  if (draft.askQuarantine && !STOCK_SUBJECTS.includes(draft.subjectType)) problems.push({ path: 'askQuarantine', ...inWords('Only stock (lots, hides) moves to quarantine; a work order, a bundle, garments and shipments stay where they are.', 'Solo la merce di magazzino (lotti, pelli) va in quarantena; ordini di lavoro, cesti, capi e spedizioni restano dove sono.') })
+  if ((draft.reasonNote ?? '').length > HOLD_LIMITS.reasonNote) problems.push({ path: 'reasonNote', ...inWords(`At most ${HOLD_LIMITS.reasonNote} characters.`, `Al massimo ${HOLD_LIMITS.reasonNote} caratteri.`) })
+  if ((draft.note ?? '').length > HOLD_LIMITS.note) problems.push({ path: 'note', ...inWords(`At most ${HOLD_LIMITS.note} characters.`, `Al massimo ${HOLD_LIMITS.note} caratteri.`) })
   return problems
 }
 

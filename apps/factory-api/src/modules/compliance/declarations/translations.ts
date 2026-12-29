@@ -1,6 +1,6 @@
 import { DECLARATIONS_CHECK } from '@nexus/factory-domain/compliance/declarations/permissions'
 import { checkRefusal, contentOf, LANGUAGE, stateMoveRefusal, translationRefusal, type TranslationState } from '@nexus/factory-domain/compliance/declarations/rules'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CommandCaller } from '../../../core/command'
 import { assertMayWriteDocument, declarationsCommand, DOCUMENT_SELECT, officeOf, readVisibleDocument, refused, declarationDay } from './common'
 import { readPhraseBook } from './facts'
@@ -25,13 +25,13 @@ import { detailAfter } from './read'
 export async function startTranslations(caller: CommandCaller, documentId: string, body: { readonly languages: string[] }, idempotencyKey: string | undefined) {
   const context = officeOf(caller)
   const problems = body.languages.flatMap((language, index) =>
-    !LANGUAGE.test(language) ? [{ path: `body/languages/${index}`, message: 'A language as an ISO 639 code ("de").' }] : body.languages.indexOf(language) !== index ? [{ path: `body/languages/${index}`, message: `${language} is given twice.` }] : [],
+    !LANGUAGE.test(language) ? [{ path: `body/languages/${index}`, ...inWords('A language as an ISO 639 code ("de").', 'Una lingua come codice ISO 639 ("de").') }] : body.languages.indexOf(language) !== index ? [{ path: `body/languages/${index}`, ...inWords(`${language} is given twice.`, `${language} è scritta due volte.`) }] : [],
   )
-  if (body.languages.length < 1 || body.languages.length > 10) problems.push({ path: 'body/languages', message: '1 to 10 languages.' })
-  if (problems.length > 0) throw new ValidationError('The translations are not valid.', problems)
+  if (body.languages.length < 1 || body.languages.length > 10) problems.push({ path: 'body/languages', ...inWords('1 to 10 languages.', 'Da 1 a 10 lingue.') })
+  if (problems.length > 0) throw new ValidationError('The translations are not valid.', problems, 'Le traduzioni non sono valide.')
   const prepared = await caller.withClient(async (db) => {
     const row = await writableDraft(db, context, documentId)
-    if (row.translationOfId !== null) throw refused('invalid_state', { code: 'TRANSLATION', message: 'This is a translation: translate the original.' })
+    if (row.translationOfId !== null) throw refused('invalid_state', { code: 'TRANSLATION', ...inWords('This is a translation: translate the original.', "Questa è una traduzione: traduci l'originale.") })
     const fresh = await recompose(db, row, await declarationDay(db, row.companyId))
     // The library of every language asked (recompose read only the original's).
     const book = await readPhraseBook(db, row.companyId, body.languages)
@@ -45,7 +45,7 @@ export async function startTranslations(caller: CommandCaller, documentId: strin
       const { tx } = tools
       await lockStyleDeclarations(tools, row.styleId)
       const original = await tx.complianceDocument.findUniqueOrThrow({ where: { id: documentId }, select: DOCUMENT_SELECT })
-      if (original.status !== 'DRAFT') throw refused('invalid_state', { code: 'NOT_DRAFT', message: `The original is ${original.status}.` })
+      if (original.status !== 'DRAFT') throw refused('invalid_state', { code: 'NOT_DRAFT', ...inWords(`The original is ${original.status}.`, "L'originale non è più una bozza.") })
       const taken = await tx.complianceDocument.findMany({ where: { styleId: row.styleId, kind: row.kind, revision: row.revision, origin: 'GENERATED' }, select: { language: true } })
       for (const plan of plans) {
         const refusal = translationRefusal({ originalLanguage: row.language, language: plan.language, taken: taken.map((entry) => entry.language) })
@@ -63,7 +63,7 @@ export async function startTranslations(caller: CommandCaller, documentId: strin
 export async function moveTranslation(caller: CommandCaller, documentId: string, body: { readonly version: number; readonly state: 'DRAFT' | 'IN_TRANSLATION' }, idempotencyKey: string | undefined) {
   const context = officeOf(caller)
   const row = await caller.withClient((db) => writableDraft(db, context, documentId))
-  if (row.translationOfId === null || row.translationStatus === null) throw refused('invalid_state', { code: 'NOT_A_TRANSLATION', message: 'This is an original: only a translation has a translation state.' })
+  if (row.translationOfId === null || row.translationStatus === null) throw refused('invalid_state', { code: 'NOT_A_TRANSLATION', ...inWords('This is an original: only a translation has a translation state.', 'Questo è un originale: solo una traduzione si controlla.') })
   const from = row.translationStatus as TranslationState
   const refusal = stateMoveRefusal(from, body.state)
   if (refusal) throw refused('conflict', refusal)
@@ -89,8 +89,8 @@ export async function moveTranslation(caller: CommandCaller, documentId: string,
 export async function checkTranslation(caller: CommandCaller, documentId: string, body: { readonly version: number }, idempotencyKey: string | undefined) {
   const context = officeOf(caller)
   const row = await caller.withClient((db) => readVisibleDocument(db, context, documentId))
-  if (row.origin !== 'GENERATED') throw refused('invalid_state', { code: 'SIGNED', message: 'This is a signed document (W1): its translation was checked before it was signed.' })
-  if (row.kind !== 'DECLARATION_OF_CONFORMITY') throw refused('invalid_state', { code: 'USER_INFORMATION', message: 'This is user information: the leaflet step (B-W2b-258) checks its translations.' })
+  if (row.origin !== 'GENERATED') throw refused('invalid_state', { code: 'SIGNED', ...inWords('This is a signed document (W1): its translation was checked before it was signed.', 'Questo è un documento firmato: la traduzione è stata controllata prima della firma.') })
+  if (row.kind !== 'DECLARATION_OF_CONFORMITY') throw refused('invalid_state', { code: 'USER_INFORMATION', ...inWords('This is user information: the leaflet step (B-W2b-258) checks its translations.', 'Questa è una nota informativa: le traduzioni si controllano nella sua pagina.') })
   assertMayWriteDocument(context, DECLARATIONS_CHECK, row.companyId)
   const refusal = checkRefusal({ status: row.status, translationState: row.translationStatus as TranslationState | null, authorId: row.createdById, checkerId: context.actorId, points: contentOf(row.content).points })
   if (refusal) throw refused(refusal.code === 'OWN_TRANSLATION' || refusal.code === 'OWN_WORDS' ? 'conflict' : 'invalid_state', refusal)

@@ -1,4 +1,4 @@
-import { ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { QUALITY_CAPA_MANAGE, QUALITY_CAPA_VIEW } from '@nexus/factory-domain/quality/capa/permissions'
@@ -84,7 +84,7 @@ export async function addSourcesInCommand(tools: CommandTools, capa: CapaRow, so
   for (const source of wanted) {
     const at = `sources/${source.index}/recordId`
     const note = source.note?.trim() ? source.note.trim().slice(0, CAPA_LIMITS.note) : null
-    if (!isUuid(source.recordId)) refuse([{ path: at, message: 'Not a record you can see.' }], 'A record is not found.')
+    if (!isUuid(source.recordId)) refuse([{ path: at, ...inWords('Not a record you can see.', 'Non è un documento che puoi vedere.') }], 'A record is not found.', 'Un documento non si trova.')
     await lockRecord(tx, source.recordId)
     const existing = await capasOfRecord(tx, source.recordType, source.recordId)
     const others = existing.filter((other) => other.capaId !== capa.id && other.status !== 'CANCELLED')
@@ -94,8 +94,8 @@ export async function addSourcesInCommand(tools: CommandTools, capa: CapaRow, so
       await tx.$queryRaw`SELECT "id" FROM "Nonconformance" WHERE "id" = ${source.recordId}::uuid FOR UPDATE`
       const ncr = await tx.nonconformance.findUnique({ where: { id: source.recordId }, select: NCR_SELECT })
       // The brand wall: an NCR of another customer's goods is no NCR this person can see, as on its own page.
-      if (!ncr || !(await reachesNcr(tx, actor, QUALITY_NCR_VIEW, ncr.id, ncr))) refuse([{ path: at, message: 'Not an NCR you can see.' }], 'An NCR is not found.')
-      if (!(await reachesNcr(tx, actor, QUALITY_NCR_MANAGE, ncr!.id, ncr!))) throw new ForbiddenError(`Escalating ${ncr!.number} needs the right to follow up NCRs at its site.`)
+      if (!ncr || !(await reachesNcr(tx, actor, QUALITY_NCR_VIEW, ncr.id, ncr))) refuse([{ path: at, ...inWords('Not an NCR you can see.', 'Non è una NC che puoi vedere.') }], 'An NCR is not found.', 'Una NC non si trova.')
+      if (!(await reachesNcr(tx, actor, QUALITY_NCR_MANAGE, ncr!.id, ncr!))) throw new ForbiddenError(`Escalating ${ncr!.number} needs the right to follow up NCRs at its site.`, `Per portare ${ncr!.number} a CAPA serve il permesso di seguire le NC del suo stabilimento.`)
       if (ncr!.companyId !== capa.companyId) throw held('OTHER_COMPANY', `${ncr!.number} is another company's: a CAPA takes the records of its own company.`)
       if (ncr!.stage === 'CANCELLED') throw held('NCR_CANCELLED', `${ncr!.number} is cancelled: it is escalated to no CAPA.`)
       if (others.length > 0) throw held('ESCALATED_ELSEWHERE', `${ncr!.number} is escalated to ${others[0]!.number} already.`)
@@ -119,7 +119,7 @@ export async function addSourcesInCommand(tools: CommandTools, capa: CapaRow, so
     }
 
     const complaint = await tx.complaint.findUnique({ where: { id: source.recordId }, select: COMPLAINT_SELECT })
-    if (!complaint || !can(actor, QUALITY_COMPLAINTS_VIEW, { companyId: complaint.companyId, partyId: complaint.partyId })) refuse([{ path: at, message: 'Not a complaint you can see.' }], 'A complaint is not found.')
+    if (!complaint || !can(actor, QUALITY_COMPLAINTS_VIEW, { companyId: complaint.companyId, partyId: complaint.partyId })) refuse([{ path: at, ...inWords('Not a complaint you can see.', 'Non è un reclamo che puoi vedere.') }], 'A complaint is not found.', 'Un reclamo non si trova.')
     if (complaint!.companyId !== capa.companyId) throw held('OTHER_COMPANY', `${complaint!.number} is another company's: a CAPA takes the records of its own company.`)
     if (others.length > 0) throw held('ESCALATED_ELSEWHERE', `${complaint!.number} is escalated to ${others[0]!.number} already.`)
     if (already) continue
@@ -136,8 +136,8 @@ export async function addSourcesInCommand(tools: CommandTools, capa: CapaRow, so
 export async function addSources(caller: CommandCaller, capaId: string, body: { readonly version?: number | undefined; readonly sources: readonly SourceInput[] }, idempotencyKey?: string) {
   const { context, capa } = await officeCapa(caller, capaId, QUALITY_CAPA_MANAGE)
   assertOpen(capa)
-  if (body.sources.length === 0) refuse([{ path: 'sources', message: 'Name the NCRs or complaints to escalate.' }], 'Name the records.')
-  if (body.sources.length > CAPA_LIMITS.sources) refuse([{ path: 'sources', message: `At most ${CAPA_LIMITS.sources} records at once.` }], 'Too many records.')
+  if (body.sources.length === 0) refuse([{ path: 'sources', ...inWords('Name the NCRs or complaints to escalate.', 'Indica le NC o i reclami da portare a CAPA.') }], 'Name the records.', 'Indica i documenti.')
+  if (body.sources.length > CAPA_LIMITS.sources) refuse([{ path: 'sources', ...inWords(`At most ${CAPA_LIMITS.sources} records at once.`, `Al massimo ${CAPA_LIMITS.sources} documenti alla volta.`) }], 'Too many records.', 'Troppi documenti.')
   const { result } = await command(caller, { name: 'quality.addCapaSources', idempotencyKey, input: { capaId, ...body } }, async (tools) => {
     const row = await lockCapaRow(tools, capaId, { version: body.version, bump: false })
     const added = await addSourcesInCommand(tools, row, body.sources, context)
@@ -156,13 +156,13 @@ export async function removeSource(caller: CommandCaller, capaId: string, source
     const { tx, now } = tools
     const row = await lockCapaRow(tools, capaId, { version: query.version, bump: false })
     const source = isUuid(sourceId) ? await tx.capaSource.findFirst({ where: { id: sourceId, capaId }, select: { id: true, recordType: true, recordId: true, note: true } }) : null
-    if (!source) throw new NotFoundError('Source not found.')
+    if (!source) throw new NotFoundError('Source not found.', 'Origine non trovata.')
     await lockRecord(tx, source.recordId)
     if (source.recordType === 'Nonconformance') {
       await tx.$queryRaw`SELECT "id" FROM "Nonconformance" WHERE "id" = ${source.recordId}::uuid FOR UPDATE`
       const ncr = await tx.nonconformance.findUnique({ where: { id: source.recordId }, select: NCR_SELECT })
       if (ncr && ncr.capaId === capaId) {
-        if (!can(actor, QUALITY_NCR_MANAGE, { companyId: ncr.companyId, siteId: ncr.siteId })) throw new ForbiddenError(`Taking ${ncr.number} off needs the right to follow up NCRs at its site.`)
+        if (!can(actor, QUALITY_NCR_MANAGE, { companyId: ncr.companyId, siteId: ncr.siteId })) throw new ForbiddenError(`Taking ${ncr.number} off needs the right to follow up NCRs at its site.`, `Per togliere ${ncr.number} serve il permesso di seguire le NC del suo stabilimento.`)
         if (ncr.stage === 'DECIDED' || ncr.stage === 'CLOSED') throw held('NCR_KEEPS_CAPA', `${ncr.number} is ${ncr.stage === 'CLOSED' ? 'closed' : 'decided'}: it stays escalated to ${row.number}.`)
         await tx.nonconformance.update({ where: { id: ncr.id }, data: { capaId: null, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
         tools.audit({ action: 'quality.unescalateNcr', recordType: 'Nonconformance', recordId: ncr.id, companyId: ncr.companyId, siteId: ncr.siteId, before: { capaId }, after: { capaId: null } })
@@ -185,7 +185,7 @@ export async function escalationPreview(caller: CommandCaller, query: { readonly
   const context = officeOf(caller)
   const actor = actorOf(context)
   const ids = [...new Set(query.ids.split(',').map((id) => id.trim()).filter((id) => id !== ''))]
-  if (ids.length === 0 || ids.length > CAPA_LIMITS.preview || ids.some((id) => !isUuid(id))) refuse([{ path: 'query/ids', message: `Name 1 to ${CAPA_LIMITS.preview} records by id, comma separated.` }], 'Name the records.')
+  if (ids.length === 0 || ids.length > CAPA_LIMITS.preview || ids.some((id) => !isUuid(id))) refuse([{ path: 'query/ids', ...inWords(`Name 1 to ${CAPA_LIMITS.preview} records by id, comma separated.`, `Indica da 1 a ${CAPA_LIMITS.preview} documenti, separati da virgole.`) }], 'Name the records.', 'Indica i documenti.')
   return caller.withClient(async (client) => {
     const records: {
       recordType: SourceType
@@ -203,22 +203,22 @@ export async function escalationPreview(caller: CommandCaller, query: { readonly
       const escalatedTo = capas[0] ? { capaId: capas[0].capaId, number: capas[0].number, status: capas[0].status } : null
       if (query.recordType === 'Nonconformance') {
         const ncr = await client.nonconformance.findUnique({ where: { id }, select: NCR_SELECT })
-        if (!ncr || !(await reachesNcr(client, actor, QUALITY_NCR_VIEW, ncr.id, ncr))) throw new NotFoundError('NCR not found.')
+        if (!ncr || !(await reachesNcr(client, actor, QUALITY_NCR_VIEW, ncr.id, ncr))) throw new NotFoundError('NCR not found.', 'NC non trovata.')
         const named = ncr.capaId && !escalatedTo ? await client.capa.findUnique({ where: { id: ncr.capaId }, select: { id: true, number: true, status: true } }) : null
         const problem =
           ncr.stage === 'CANCELLED'
-            ? { path: 'held/NCR_CANCELLED', message: `${ncr.number} is cancelled.` }
+            ? { path: 'held/NCR_CANCELLED', ...inWords(`${ncr.number} is cancelled.`, `${ncr.number} è annullata.`) }
             : escalatedTo
-              ? { path: 'held/ESCALATED_ELSEWHERE', message: `${ncr.number} is escalated to ${escalatedTo.number} (${STATUS_WORDS[escalatedTo.status]}).` }
+              ? { path: 'held/ESCALATED_ELSEWHERE', ...inWords(`${ncr.number} is escalated to ${escalatedTo.number} (${STATUS_WORDS[escalatedTo.status]}).`, `${ncr.number} è già nella CAPA ${escalatedTo.number}.`) }
               : named && named.status === 'CANCELLED' && (ncr.stage === 'DECIDED' || ncr.stage === 'CLOSED')
-                ? { path: 'held/NCR_KEEPS_CAPA', message: `${ncr.number} is ${ncr.stage === 'CLOSED' ? 'closed' : 'decided'} and keeps the cancelled ${named.number}.` }
+                ? { path: 'held/NCR_KEEPS_CAPA', ...inWords(`${ncr.number} is ${ncr.stage === 'CLOSED' ? 'closed' : 'decided'} and keeps the cancelled ${named.number}.`, `${ncr.number} è ${ncr.stage === 'CLOSED' ? 'chiusa' : 'decisa'} e resta sulla ${named.number} annullata.`) }
                 : !(await reachesNcr(client, actor, QUALITY_NCR_MANAGE, ncr.id, ncr))
-                  ? { path: 'held/NO_PERMISSION', message: `Escalating ${ncr.number} needs the right to follow up NCRs at its site.` }
+                  ? { path: 'held/NO_PERMISSION', ...inWords(`Escalating ${ncr.number} needs the right to follow up NCRs at its site.`, `Per portare ${ncr.number} a CAPA serve il permesso di seguire le NC del suo stabilimento.`) }
                   : null
         records.push({ recordType: 'Nonconformance', recordId: id, number: ncr.number, title: ncr.title, companyId: ncr.companyId, state: ncr.stage, reasons: ncrReasons({ severity: ncr.severity, source: ncr.source, repeats: await repeatsOf(client, ncr) }), escalatedTo, problem })
       } else {
         const complaint = await client.complaint.findUnique({ where: { id }, select: COMPLAINT_SELECT })
-        if (!complaint || !can(actor, QUALITY_COMPLAINTS_VIEW, { companyId: complaint.companyId, partyId: complaint.partyId })) throw new NotFoundError('Complaint not found.')
+        if (!complaint || !can(actor, QUALITY_COMPLAINTS_VIEW, { companyId: complaint.companyId, partyId: complaint.partyId })) throw new NotFoundError('Complaint not found.', 'Reclamo non trovato.')
         records.push({
           recordType: 'Complaint',
           recordId: id,
@@ -228,7 +228,7 @@ export async function escalationPreview(caller: CommandCaller, query: { readonly
           state: complaint.status,
           reasons: complaintReasons({ category: complaint.category }),
           escalatedTo,
-          problem: escalatedTo ? { path: 'held/ESCALATED_ELSEWHERE', message: `${complaint.number} is escalated to ${escalatedTo.number} (${STATUS_WORDS[escalatedTo.status]}).` } : null,
+          problem: escalatedTo ? { path: 'held/ESCALATED_ELSEWHERE', ...inWords(`${complaint.number} is escalated to ${escalatedTo.number} (${STATUS_WORDS[escalatedTo.status]}).`, `${complaint.number} è già nella CAPA ${escalatedTo.number}.`) } : null,
         })
       }
     }

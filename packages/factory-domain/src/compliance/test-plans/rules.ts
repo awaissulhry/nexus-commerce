@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { ITEM_KINDS } from '../../product/materials/rules'
 import { MARKET_CODE, MARKET_CODE_MAX } from '../markets/rules'
@@ -60,18 +60,18 @@ export function planProblems(draft: PlanDraft, at = 'body'): Issue[] {
   const problems: Issue[] = []
   const kind = draft.itemKind ?? null
   const item = draft.itemId ?? null
-  if ((kind === null) === (item === null)) problems.push({ path: `${at}/itemKind`, message: 'A kind of material or one material, exactly one of them.' })
-  if (kind !== null && !(PLAN_ITEM_KINDS as readonly string[]).includes(kind)) problems.push({ path: `${at}/itemKind`, message: `A kind of material: ${PLAN_ITEM_KINDS.join(', ')}.` })
-  if (!(SUBSTANCE_TESTS as readonly string[]).includes(draft.test)) problems.push({ path: `${at}/test`, message: `One of ${SUBSTANCE_TESTS.join(', ')}.` })
-  if (!(TEST_FREQUENCIES as readonly string[]).includes(draft.frequency)) problems.push({ path: `${at}/frequency`, message: `One of ${TEST_FREQUENCIES.join(', ')}.` })
+  if ((kind === null) === (item === null)) problems.push({ path: `${at}/itemKind`, ...inWords('A kind of material or one material, exactly one of them.', 'Un tipo di materiale o un materiale, uno solo dei due.') })
+  if (kind !== null && !(PLAN_ITEM_KINDS as readonly string[]).includes(kind)) problems.push({ path: `${at}/itemKind`, ...inWords(`A kind of material: ${PLAN_ITEM_KINDS.join(', ')}.`, 'Scegli uno dei tipi di materiale proposti.') })
+  if (!(SUBSTANCE_TESTS as readonly string[]).includes(draft.test)) problems.push({ path: `${at}/test`, ...inWords(`One of ${SUBSTANCE_TESTS.join(', ')}.`, 'Scegli una delle prove proposte.') })
+  if (!(TEST_FREQUENCIES as readonly string[]).includes(draft.frequency)) problems.push({ path: `${at}/frequency`, ...inWords(`One of ${TEST_FREQUENCIES.join(', ')}.`, 'Scegli una delle frequenze proposte.') })
   const market = draft.marketCode ?? null
-  if (market !== null && (market.length > MARKET_CODE_MAX || !MARKET_CODE.test(market))) problems.push({ path: `${at}/marketCode`, message: 'A market code ("IT", "FR", "US-CA"), or none for every market.' })
-  if (!wordsOk(draft.method, PLAN_LIMITS.method)) problems.push({ path: `${at}/method`, message: `The method to ask the lab for, up to ${PLAN_LIMITS.method} characters.` })
-  if (!wordsOk(draft.note, PLAN_LIMITS.note, true)) problems.push({ path: `${at}/note`, message: `Up to ${PLAN_LIMITS.note} characters.` })
+  if (market !== null && (market.length > MARKET_CODE_MAX || !MARKET_CODE.test(market))) problems.push({ path: `${at}/marketCode`, ...inWords('A market code ("IT", "FR", "US-CA"), or none for every market.', 'Un codice di mercato ("IT", "FR", "US-CA"), o niente per tutti.') })
+  if (!wordsOk(draft.method, PLAN_LIMITS.method)) problems.push({ path: `${at}/method`, ...inWords(`The method to ask the lab for, up to ${PLAN_LIMITS.method} characters.`, `Il metodo da chiedere al laboratorio, al massimo ${PLAN_LIMITS.method} caratteri.`) })
+  if (!wordsOk(draft.note, PLAN_LIMITS.note, true)) problems.push({ path: `${at}/note`, ...inWords(`Up to ${PLAN_LIMITS.note} characters.`, `Al massimo ${PLAN_LIMITS.note} caratteri.`) })
   if (draft.switchedOn === false && ((draft.offReason ?? '').trim().length < 3 || !wordsOk(draft.offReason, PLAN_LIMITS.offReason, true))) {
-    problems.push({ path: `${at}/offReason`, message: `Say why it is off, in 3 to ${PLAN_LIMITS.offReason} characters (the question it waits for).` })
+    problems.push({ path: `${at}/offReason`, ...inWords(`Say why it is off, in 3 to ${PLAN_LIMITS.offReason} characters (the question it waits for).`, `Scrivi perché è spenta, da 3 a ${PLAN_LIMITS.offReason} caratteri.`) })
   }
-  if (draft.switchedOn !== false && draft.offReason) problems.push({ path: `${at}/offReason`, message: 'A rule that is on has no reason to be off.' })
+  if (draft.switchedOn !== false && draft.offReason) problems.push({ path: `${at}/offReason`, ...inWords('A rule that is on has no reason to be off.', 'Una regola accesa non ha un motivo per essere spenta.') })
   return problems
 }
 
@@ -272,31 +272,31 @@ export interface ResultDraft {
  */
 export function resultProblems(draft: ResultDraft, rule: { readonly limitValue: string; readonly limitBound: LimitBound }, today: BusinessDate): { readonly verdict: 'PASS' | 'FAIL' | null; readonly problems: Issue[] } {
   const problems: Issue[] = []
-  if (!(RECORDED_TESTS as readonly string[]).includes(draft.test)) problems.push({ path: 'body/test', message: `One of ${RECORDED_TESTS.join(', ')} (a chromium VI result is recorded on the lot: POST /quality/lots/:lotId/results).` })
-  if (!draft.method || !wordsOk(draft.method, PLAN_LIMITS.method)) problems.push({ path: 'body/method', message: `The method as written on the report, up to ${PLAN_LIMITS.method} characters.` })
-  if (!draft.lab || !wordsOk(draft.lab, PLAN_LIMITS.lab)) problems.push({ path: 'body/lab', message: `Name the laboratory, as on its report (at most ${PLAN_LIMITS.lab} characters).` })
-  if (!wordsOk(draft.reportNumber, PLAN_LIMITS.reportNumber)) problems.push({ path: 'body/reportNumber', message: `At most ${PLAN_LIMITS.reportNumber} characters.` })
-  if (!wordsOk(draft.note, PLAN_LIMITS.resultNote, true)) problems.push({ path: 'body/note', message: `At most ${PLAN_LIMITS.resultNote} characters.` })
-  if (!isBusinessDate(draft.testedOn)) problems.push({ path: 'body/testedOn', message: 'The day of the test, YYYY-MM-DD.' })
-  else if (draft.testedOn > today) problems.push({ path: 'body/testedOn', message: `The test day ${draft.testedOn} is after today (${today}).` })
+  if (!(RECORDED_TESTS as readonly string[]).includes(draft.test)) problems.push({ path: 'body/test', ...inWords(`One of ${RECORDED_TESTS.join(', ')} (a chromium VI result is recorded on the lot: POST /quality/lots/:lotId/results).`, 'Scegli una delle prove proposte (il cromo VI si registra sul lotto).') })
+  if (!draft.method || !wordsOk(draft.method, PLAN_LIMITS.method)) problems.push({ path: 'body/method', ...inWords(`The method as written on the report, up to ${PLAN_LIMITS.method} characters.`, `Il metodo come nel rapporto, al massimo ${PLAN_LIMITS.method} caratteri.`) })
+  if (!draft.lab || !wordsOk(draft.lab, PLAN_LIMITS.lab)) problems.push({ path: 'body/lab', ...inWords(`Name the laboratory, as on its report (at most ${PLAN_LIMITS.lab} characters).`, `Scrivi il laboratorio come nel suo rapporto (al massimo ${PLAN_LIMITS.lab} caratteri).`) })
+  if (!wordsOk(draft.reportNumber, PLAN_LIMITS.reportNumber)) problems.push({ path: 'body/reportNumber', ...inWords(`At most ${PLAN_LIMITS.reportNumber} characters.`, `Al massimo ${PLAN_LIMITS.reportNumber} caratteri.`) })
+  if (!wordsOk(draft.note, PLAN_LIMITS.resultNote, true)) problems.push({ path: 'body/note', ...inWords(`At most ${PLAN_LIMITS.resultNote} characters.`, `Al massimo ${PLAN_LIMITS.resultNote} caratteri.`) })
+  if (!isBusinessDate(draft.testedOn)) problems.push({ path: 'body/testedOn', ...inWords('The day of the test, YYYY-MM-DD.', 'Il giorno della prova.') })
+  else if (draft.testedOn > today) problems.push({ path: 'body/testedOn', ...inWords(`The test day ${draft.testedOn} is after today (${today}).`, `Il giorno della prova, ${draft.testedOn}, è dopo oggi (${today}).`) })
   let verdict: 'PASS' | 'FAIL' | null = null
   if (draft.belowDetectionLimit === true) {
-    if (draft.valueMgKg) problems.push({ path: 'body/valueMgKg', message: 'Below the detection limit has no measured value.' })
-    if (!draft.detectionLimitMgKg || !VALUE.test(draft.detectionLimitMgKg) || Number(draft.detectionLimitMgKg) <= 0) problems.push({ path: 'body/detectionLimitMgKg', message: "The lab's detection limit, above 0, up to 3 decimals." })
-    else if (Number(draft.detectionLimitMgKg) > Number(rule.limitValue)) problems.push({ path: 'body/detectionLimitMgKg', message: `A detection limit of ${draft.detectionLimitMgKg} is above the rule's limit of ${rule.limitValue}: the lab must test to a lower limit.` })
+    if (draft.valueMgKg) problems.push({ path: 'body/valueMgKg', ...inWords('Below the detection limit has no measured value.', "Sotto il limite di rilevazione non c'è un valore misurato.") })
+    if (!draft.detectionLimitMgKg || !VALUE.test(draft.detectionLimitMgKg) || Number(draft.detectionLimitMgKg) <= 0) problems.push({ path: 'body/detectionLimitMgKg', ...inWords("The lab's detection limit, above 0, up to 3 decimals.", 'Il limite di rilevazione del laboratorio, più di 0, fino a 3 decimali.') })
+    else if (Number(draft.detectionLimitMgKg) > Number(rule.limitValue)) problems.push({ path: 'body/detectionLimitMgKg', ...inWords(`A detection limit of ${draft.detectionLimitMgKg} is above the rule's limit of ${rule.limitValue}: the lab must test to a lower limit.`, `Un limite di rilevazione di ${draft.detectionLimitMgKg} è sopra il limite della regola, ${rule.limitValue}: il laboratorio deve misurare più in basso.`) })
     else verdict = 'PASS'
   } else {
-    if (draft.detectionLimitMgKg) problems.push({ path: 'body/detectionLimitMgKg', message: 'Only a result below the detection limit names one.' })
-    if (!draft.valueMgKg || !VALUE.test(draft.valueMgKg)) problems.push({ path: 'body/valueMgKg', message: 'The measured value, from 0, up to 3 decimals (or below the detection limit).' })
+    if (draft.detectionLimitMgKg) problems.push({ path: 'body/detectionLimitMgKg', ...inWords('Only a result below the detection limit names one.', 'Solo un risultato sotto il limite di rilevazione ne indica uno.') })
+    if (!draft.valueMgKg || !VALUE.test(draft.valueMgKg)) problems.push({ path: 'body/valueMgKg', ...inWords('The measured value, from 0, up to 3 decimals (or below the detection limit).', 'Il valore misurato, da 0, fino a 3 decimali (o sotto il limite di rilevazione).') })
     else verdict = verdictOf(draft.valueMgKg, rule.limitValue, rule.limitBound)
   }
-  if (!(RESULT_EVIDENCE as readonly string[]).includes(draft.evidence)) problems.push({ path: 'body/evidence', message: `${RESULT_EVIDENCE.join(' or ')}.` })
+  if (!(RESULT_EVIDENCE as readonly string[]).includes(draft.evidence)) problems.push({ path: 'body/evidence', ...inWords(`${RESULT_EVIDENCE.join(' or ')}.`, 'Scegli uno dei tipi di prova proposti.') })
   const covers = [draft.article, draft.periodFrom, draft.periodTo].some((value) => value !== null && value !== undefined && value.trim() !== '')
   if (draft.evidence === 'SUPPLIER_REPORT') {
-    if (!draft.article || !wordsOk(draft.article, PLAN_LIMITS.article)) problems.push({ path: 'body/article', message: "Name the article the supplier's report covers, as on the report." })
-    if (!isBusinessDate(draft.periodFrom ?? '') || !isBusinessDate(draft.periodTo ?? '')) problems.push({ path: 'body/periodFrom', message: 'The first and last day the report covers, YYYY-MM-DD.' })
-    else if (draft.periodFrom! > draft.periodTo!) problems.push({ path: 'body/periodTo', message: 'The period ends before it starts.' })
-  } else if (covers) problems.push({ path: 'body/article', message: 'Only a supplier report names the article and the period it covers.' })
+    if (!draft.article || !wordsOk(draft.article, PLAN_LIMITS.article)) problems.push({ path: 'body/article', ...inWords("Name the article the supplier's report covers, as on the report.", "Scrivi l'articolo che il rapporto del fornitore copre, come sul rapporto.") })
+    if (!isBusinessDate(draft.periodFrom ?? '') || !isBusinessDate(draft.periodTo ?? '')) problems.push({ path: 'body/periodFrom', ...inWords('The first and last day the report covers, YYYY-MM-DD.', "Il primo e l'ultimo giorno che il rapporto copre.") })
+    else if (draft.periodFrom! > draft.periodTo!) problems.push({ path: 'body/periodTo', ...inWords('The period ends before it starts.', 'Il periodo finisce prima di iniziare.') })
+  } else if (covers) problems.push({ path: 'body/article', ...inWords('Only a supplier report names the article and the period it covers.', "Solo un rapporto del fornitore indica l'articolo e il periodo che copre.") })
   return { verdict: problems.length === 0 ? verdict : null, problems }
 }
 

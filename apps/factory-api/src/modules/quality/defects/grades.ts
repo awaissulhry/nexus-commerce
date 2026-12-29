@@ -89,8 +89,8 @@ async function readRow(db: Pick<CommandTx, 'leatherGrade'>, id: string): Promise
   return isUuid(id) ? db.leatherGrade.findUnique({ where: { id }, select: COLUMNS }) : null
 }
 
-const refuse = (problems: Issue[], words: string): never => {
-  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })))
+const refuse = (problems: Issue[], words: string, it?: string): never => {
+  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })), problems.length === 1 ? undefined : it)
 }
 
 const LOCK_GRADES = (tx: CommandTx) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.leather-grades', current_setting('factory.tenant_id', true)), 0))`
@@ -161,14 +161,14 @@ export async function createGrade(caller: CommandCaller, body: CreateGradeBody, 
   assertManage(context)
   const code = body.code.trim().toUpperCase()
   const problems = gradeDraftProblems({ ...body, code }, true)
-  if (problems.length > 0) refuse(problems, 'The grade is not valid.')
+  if (problems.length > 0) refuse(problems, 'The grade is not valid.', 'La classe non è valida.')
   const id = newId()
   const { result } = await command(caller, { name: 'quality.createGrade', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     await LOCK_GRADES(tx)
-    if ((await tx.leatherGrade.count()) >= GRADE_LIMITS.perTenant) throw new ConflictError(`The grade list holds at most ${GRADE_LIMITS.perTenant} grades.`)
+    if ((await tx.leatherGrade.count()) >= GRADE_LIMITS.perTenant) throw new ConflictError(`The grade list holds at most ${GRADE_LIMITS.perTenant} grades.`, `L'elenco tiene al massimo ${GRADE_LIMITS.perTenant} classi.`)
     const taken = await tx.leatherGrade.findFirst({ where: { code }, select: { active: true } })
-    if (taken) throw new ConflictError(`Grade ${code} is taken${taken.active ? '' : ' by a retired grade'}.`)
+    if (taken) throw new ConflictError(`Grade ${code} is taken${taken.active ? '' : ' by a retired grade'}.`, `La classe ${code} esiste già${taken.active ? '' : ' ed è ritirata'}.`)
     const last = await tx.leatherGrade.aggregate({ _max: { sortOrder: true } })
     const row = await tx.leatherGrade.create({
       data: {
@@ -202,9 +202,9 @@ export async function editGrade(caller: CommandCaller, gradeId: string, body: Ed
   const context = officeOf(caller)
   assertManage(context)
   const before = await caller.withClient((client) => readRow(client, gradeId))
-  if (!before) throw new NotFoundError('Leather grade not found.')
+  if (!before) throw new NotFoundError('Leather grade not found.', 'Classe della pelle non trovata.')
   const problems = gradeDraftProblems(body, false)
-  if (problems.length > 0) refuse(problems, 'The change is not valid.')
+  if (problems.length > 0) refuse(problems, 'The change is not valid.', 'La modifica non è valida.')
   const { result } = await command(
     caller,
     { name: 'quality.editGrade', idempotencyKey, input: { gradeId, ...body }, record: { type: 'LeatherGrade', id: before.id, expectedVersion: body.version } },

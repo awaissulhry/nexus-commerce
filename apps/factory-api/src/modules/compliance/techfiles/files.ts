@@ -16,7 +16,7 @@ import {
   type ItemState,
   type PointState,
 } from '@nexus/factory-domain/compliance/techfiles/rules'
-import { ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate, businessDate } from '@nexus/factory-domain/core/time'
@@ -335,12 +335,12 @@ const fileAudit = (row: Pick<FileRow, 'number' | 'styleId' | 'certificateId' | '
 
 async function assertCovers(tx: Reader, certificateId: string, styleId: string, at = 'body/certificateId'): Promise<void> {
   const coverage = await tx.certificateCoverage.findFirst({ where: { certificateId, styleId }, select: { id: true } })
-  if (!coverage) throw new ValidationError('The certificate does not cover this style.', [{ path: at, message: 'Name a certificate that covers this style (its coverage lists the style).' }])
+  if (!coverage) throw new ValidationError('The certificate does not cover this style.', [{ path: at, ...inWords('Name a certificate that covers this style (its coverage lists the style).', 'Indica un certificato che copre questo modello.') }], 'Il certificato non copre questo modello.')
 }
 
 async function assertKeeper(tx: Reader, keeperId: string): Promise<void> {
   const user = await tx.user.findUnique({ where: { id: keeperId }, select: { status: true } })
-  if (!user || user.status !== 'ACTIVE') throw new ValidationError('The keeper is not valid.', [{ path: 'body/keeperId', message: 'Choose an active office user to keep the file up to date.' }])
+  if (!user || user.status !== 'ACTIVE') throw new ValidationError('The keeper is not valid.', [{ path: 'body/keeperId', ...inWords('Choose an active office user to keep the file up to date.', "Scegli una persona attiva dell'ufficio che tenga aggiornato il fascicolo.") }], 'Il responsabile non è valido.')
 }
 
 interface SuggestedItem {
@@ -396,14 +396,14 @@ export async function createFile(caller: CommandCaller, body: CreateBody, key: s
   const context = officeOf(caller)
   const actor = actorOf(context)
   const style = await caller.withClient((db) => readStyle(db, body.styleId).catch(() => null))
-  if (!style || !can(actor, TECHFILES_VIEW, { companyId: style.companyId }) || !reachesBrand(actor, TECHFILES_VIEW, style.brandPartyId)) throw new NotFoundError('Style not found.') // B-PR-10
+  if (!style || !can(actor, TECHFILES_VIEW, { companyId: style.companyId }) || !reachesBrand(actor, TECHFILES_VIEW, style.brandPartyId)) throw new NotFoundError('Style not found.', 'Modello non trovato.') // B-PR-10
   // One live file per style: said first, before anything else is asked of the person.
   const live = await caller.withClient((db) => db.technicalFile.findFirst({ where: { styleId: style.id, status: { not: 'ARCHIVED' } }, select: { number: true, status: true } }))
-  if (live) throw new ConflictError(`Style ${style.code} has technical file ${live.number} (${live.status}): one live file per style. Open that one.`)
+  if (live) throw new ConflictError(`Style ${style.code} has technical file ${live.number} (${live.status}): one live file per style. Open that one.`, `Il modello ${style.code} ha già il fascicolo tecnico ${live.number}: ne ha uno solo in uso. Apri quello.`)
   const companyId = style.companyId ?? body.companyId ?? null
-  if (companyId === null) throw new ValidationError('Say which company keeps the file.', [{ path: 'body/companyId', message: `Style ${style.code} is every company's: say which company keeps its technical file.` }])
+  if (companyId === null) throw new ValidationError('Say which company keeps the file.', [{ path: 'body/companyId', ...inWords(`Style ${style.code} is every company's: say which company keeps its technical file.`, `Il modello ${style.code} vale per tutte le società: indica quale tiene il fascicolo tecnico.`) }], 'Indica quale società tiene il fascicolo.')
   if (style.companyId !== null && body.companyId !== undefined && body.companyId !== style.companyId) {
-    throw new ValidationError('The company is not valid.', [{ path: 'body/companyId', message: `Style ${style.code} is company ${style.companyId}'s: its file is that company's.` }])
+    throw new ValidationError('The company is not valid.', [{ path: 'body/companyId', ...inWords(`Style ${style.code} is company ${style.companyId}'s: its file is that company's.`, `Il modello ${style.code} è di un'altra società: il fascicolo è il suo.`) }], 'La società non è valida.')
   }
   assertMay(context, TECHFILES_MANAGE, companyId, WHAT)
   const { result } = await guarded(
@@ -415,7 +415,7 @@ export async function createFile(caller: CommandCaller, body: CreateBody, key: s
           const { tx, now, audit } = tools
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.technical-file', ${context.tenantId}::uuid, ${style.id}::uuid), 0))`
           const live = await tx.technicalFile.findFirst({ where: { styleId: style.id, status: { not: 'ARCHIVED' } }, select: { number: true, status: true } })
-          if (live) throw new ConflictError(`Style ${style.code} has technical file ${live.number} (${live.status}): one live file per style. Open that one.`)
+          if (live) throw new ConflictError(`Style ${style.code} has technical file ${live.number} (${live.status}): one live file per style. Open that one.`, `Il modello ${style.code} ha già il fascicolo tecnico ${live.number}: ne ha uno solo in uso. Apri quello.`)
           if (body.certificateId) await assertCovers(tx, body.certificateId, style.id)
           if (body.keeperId) await assertKeeper(tx, body.keeperId)
           const id = newId()
@@ -473,10 +473,10 @@ export async function editFile(caller: CommandCaller, fileId: string, body: Edit
         const before = await lockedFile(tx, context, fileId)
         const data: Prisma.TechnicalFileUncheckedUpdateInput = { updatedAt: now }
         if (before.status === 'ARCHIVED' && (body.certificateId !== undefined || body.keeperId !== undefined)) {
-          throw new ConflictError(`Technical file ${before.number} is archived: only its note and a later keep-until day change.`)
+          throw new ConflictError(`Technical file ${before.number} is archived: only its note and a later keep-until day change.`, `Il fascicolo ${before.number} è archiviato: cambiano solo la nota e una data di conservazione più lontana.`)
         }
         if (body.certificateId !== undefined && body.certificateId !== before.certificateId) {
-          if (before.status !== 'OPEN') throw new ConflictError(`Technical file ${before.number} is ${before.status}: its certificate changes only while it is OPEN (reopen it first).`)
+          if (before.status !== 'OPEN') throw new ConflictError(`Technical file ${before.number} is ${before.status}: its certificate changes only while it is OPEN (reopen it first).`, `Il fascicolo ${before.number} non è aperto: per cambiare il certificato prima riaprilo.`)
           if (body.certificateId !== null) await assertCovers(tx, body.certificateId, before.styleId)
           data.certificateId = body.certificateId
         }
@@ -486,9 +486,9 @@ export async function editFile(caller: CommandCaller, fileId: string, body: Edit
         }
         if (body.note !== undefined) data.note = body.note
         if (body.retainUntil !== undefined) {
-          if (before.status !== 'ARCHIVED') throw new ValidationError('The keep-until day is set by archiving.', [{ path: 'body/retainUntil', message: 'An open or complete file has no keep-until day yet: archive it with one.' }])
+          if (before.status !== 'ARCHIVED') throw new ValidationError('The keep-until day is set by archiving.', [{ path: 'body/retainUntil', ...inWords('An open or complete file has no keep-until day yet: archive it with one.', 'Un fascicolo aperto o completo non ha ancora una data di conservazione: la prende quando lo archivi.') }], 'La data di conservazione si decide archiviando.')
           if (before.retainUntil && body.retainUntil < dayOf(before.retainUntil)!) {
-            throw new ValidationError('A keep-until day only moves later.', [{ path: 'body/retainUntil', message: `Technical file ${before.number} is kept until ${dayOf(before.retainUntil)}; give that day or a later one.` }])
+            throw new ValidationError('A keep-until day only moves later.', [{ path: 'body/retainUntil', ...inWords(`Technical file ${before.number} is kept until ${dayOf(before.retainUntil)}; give that day or a later one.`, `Il fascicolo ${before.number} si conserva fino al ${dayOf(before.retainUntil)}: indica quel giorno o uno dopo.`) }], 'La data di conservazione si può solo allontanare.')
           }
           data.retainUntil = dateOfDay(body.retainUntil)
         }
@@ -516,7 +516,7 @@ export async function completeFile(caller: CommandCaller, fileId: string, body: 
         const style = await readStyle(tx, before.styleId)
         const items = await readItems(tx, [fileId])
         const problems = completeProblems({ status: before.status, items: items.map((item) => ({ point: item.point as AnnexIIIPoint, state: item.state as ItemState })), ppeCategory: style.ppeCategory, protectionSaid: style.protectionSaid, certificateId: before.certificateId })
-        if (problems.length > 0) throw new DomainError('conflict', problems.length === 1 ? problems[0]!.message : `Technical file ${before.number} is not complete yet: ${problems.length} things are open.`, problems)
+        if (problems.length > 0) throw new DomainError('conflict', problems.length === 1 ? problems[0]!.message : `Technical file ${before.number} is not complete yet: ${problems.length} things are open.`, problems, problems.length === 1 ? undefined : { en: `Technical file ${before.number} is not complete yet: ${problems.length} things are open.`, it: `Il fascicolo ${before.number} non è ancora completo: mancano ${problems.length} cose.` })
         const row = await tx.technicalFile.update({ where: { id: fileId }, data: { status: 'COMPLETE', completedAt: now, completedById: context.actorId, updatedAt: now }, select: FILE_SELECT })
         audit({ recordType: 'TechnicalFile', recordId: fileId, companyId: row.companyId, before: { status: before.status }, after: { status: 'COMPLETE' } })
         fileEvent(tools, row, 'COMPLETED')
@@ -546,7 +546,7 @@ export async function reopenFile(caller: CommandCaller, fileId: string, body: { 
       async (tools) => {
         const { tx, now, audit } = tools
         const before = await lockedFile(tx, context, fileId)
-        if (before.status !== 'COMPLETE') throw new ConflictError(before.status === 'OPEN' ? `Technical file ${before.number} is open already.` : `Technical file ${before.number} is archived: it is kept as it is, never reopened.`)
+        if (before.status !== 'COMPLETE') throw new ConflictError(before.status === 'OPEN' ? `Technical file ${before.number} is open already.` : `Technical file ${before.number} is archived: it is kept as it is, never reopened.`, before.status === 'OPEN' ? `Il fascicolo ${before.number} è già aperto.` : `Il fascicolo ${before.number} è archiviato: non si riapre.`)
         const row = await tx.technicalFile.update({ where: { id: fileId }, data: { status: 'OPEN', completedAt: null, completedById: null, updatedAt: now }, select: FILE_SELECT })
         audit({ recordType: 'TechnicalFile', recordId: fileId, companyId: row.companyId, before: { status: 'COMPLETE' }, after: { status: 'OPEN' }, reason: body.reason })
         fileEvent(tools, row, 'REOPENED')
@@ -568,10 +568,10 @@ export async function archiveFile(caller: CommandCaller, fileId: string, body: {
       async (tools) => {
         const { tx, now, audit } = tools
         const before = await lockedFile(tx, context, fileId)
-        if (before.status === 'ARCHIVED') throw new ConflictError(`Technical file ${before.number} is archived already.`)
+        if (before.status === 'ARCHIVED') throw new ConflictError(`Technical file ${before.number} is archived already.`, `Il fascicolo ${before.number} è già archiviato.`)
         const least = retainUntilOf(await fileDay(tx, before.companyId, now))
         const retainUntil = body.retainUntil ?? least
-        if (retainUntil < least) throw new ValidationError('A technical file is kept ten years.', [{ path: 'body/retainUntil', message: `Keep it until ${least} or later (PPE Reg. art. 8(3)).` }])
+        if (retainUntil < least) throw new ValidationError('A technical file is kept ten years.', [{ path: 'body/retainUntil', ...inWords(`Keep it until ${least} or later (PPE Reg. art. 8(3)).`, `Conservalo fino al ${least} o oltre.`) }], 'Un fascicolo tecnico si conserva dieci anni.')
         const row = await tx.technicalFile.update({ where: { id: fileId }, data: { status: 'ARCHIVED', archivedAt: now, archivedById: context.actorId, archiveReason: body.reason, retainUntil: dateOfDay(retainUntil), updatedAt: now }, select: FILE_SELECT })
         const evidenceFiles = (await readItems(tx, [fileId])).map((item) => item.fileId).filter((value): value is string => value !== null)
         const kept = evidenceFiles.length > 0 ? await retainFilesInCommand(tools, evidenceFiles, dateOfDay(retainUntil), `Evidence of technical file ${before.number}, archived: kept until ${retainUntil} (PPE Reg. art. 8(3)).`) : []
@@ -599,23 +599,23 @@ async function checkEvidence(tx: Reader, file: FileRow, evidence: Evidence, at =
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
   if (evidence.recordType && evidence.recordId) {
     const resolved = (await resolveRecords(tx, [{ recordType: evidence.recordType, recordId: evidence.recordId }])).get(`${evidence.recordType}:${evidence.recordId}`)
-    if (!resolved) throw new ValidationError('The evidence record is not there.', [{ path: `${at}/recordId`, message: `There is no such ${evidence.recordType} (or not one you can see).` }])
-    if (resolved.styles !== null && !resolved.styles.includes(file.styleId)) throw new ValidationError('The evidence is of another style.', [{ path: `${at}/recordId`, message: "This record is not this style's: link this style's own records." }])
-    if (resolved.companyId !== null && resolved.companyId !== file.companyId) throw new ValidationError('The evidence is of another company.', [{ path: `${at}/recordId`, message: `${resolved.label} is another company's.` }])
+    if (!resolved) throw new ValidationError('The evidence record is not there.', [{ path: `${at}/recordId`, ...inWords(`There is no such ${evidence.recordType} (or not one you can see).`, 'Questo documento non esiste (o non puoi vederlo).') }], "Il documento di prova non c'è.")
+    if (resolved.styles !== null && !resolved.styles.includes(file.styleId)) throw new ValidationError('The evidence is of another style.', [{ path: `${at}/recordId`, ...inWords("This record is not this style's: link this style's own records.", 'Questo documento non è di questo modello: collega i suoi.') }], 'La prova è di un altro modello.')
+    if (resolved.companyId !== null && resolved.companyId !== file.companyId) throw new ValidationError('The evidence is of another company.', [{ path: `${at}/recordId`, ...inWords(`${resolved.label} is another company's.`, `${resolved.label} è di un'altra società.`) }], "La prova è di un'altra società.")
   }
   if (evidence.fileId) {
     const row = (await readEvidenceFiles(tx, [evidence.fileId])).get(evidence.fileId)
-    if (!row) throw new ValidationError('The file is not there.', [{ path: `${at}/fileId`, message: 'There is no such file (or not one you can see).' }])
-    if (row.status !== 'AVAILABLE') throw new ValidationError('The file is not available.', [{ path: `${at}/fileId`, message: `"${row.originalName}" is ${row.status.toLowerCase()}: only an available file is evidence.` }])
-    if (row.companyId !== null && row.companyId !== file.companyId) throw new ValidationError('The file is of another company.', [{ path: `${at}/fileId`, message: `"${row.originalName}" is another company's.` }])
+    if (!row) throw new ValidationError('The file is not there.', [{ path: `${at}/fileId`, ...inWords('There is no such file (or not one you can see).', 'Questo file non esiste (o non puoi vederlo).') }], "Il file non c'è.")
+    if (row.status !== 'AVAILABLE') throw new ValidationError('The file is not available.', [{ path: `${at}/fileId`, ...inWords(`"${row.originalName}" is ${row.status.toLowerCase()}: only an available file is evidence.`, `"${row.originalName}" non è pronto: come prova vale solo un file disponibile.`) }], 'Il file non è pronto.')
+    if (row.companyId !== null && row.companyId !== file.companyId) throw new ValidationError('The file is of another company.', [{ path: `${at}/fileId`, ...inWords(`"${row.originalName}" is another company's.`, `"${row.originalName}" è di un'altra società.`) }], "Il file è di un'altra società.")
     if (!isEvidenceFileRecordType(row.recordType) || readsThroughModule(row.recordType)) {
-      throw new ValidationError('This file is not evidence.', [{ path: `${at}/fileId`, message: `"${row.originalName}" is a file of a ${row.recordType}: link a file of the style, its revisions, certificates, documents, tests or lots, or upload one to the technical file.` }])
+      throw new ValidationError('This file is not evidence.', [{ path: `${at}/fileId`, ...inWords(`"${row.originalName}" is a file of a ${row.recordType}: link a file of the style, its revisions, certificates, documents, tests or lots, or upload one to the technical file.`, `"${row.originalName}" è un file di altro tipo: collega un file del modello, delle versioni, dei certificati, dei documenti, delle prove o dei lotti, o caricane uno nel fascicolo.`) }], 'Questo file non vale come prova.')
     }
   }
 }
 
 const OPEN_ONLY = (file: FileRow) =>
-  new ConflictError(file.status === 'COMPLETE' ? `Technical file ${file.number} is complete: its evidence changes only while it is OPEN (reopen it with the reason first).` : `Technical file ${file.number} is archived: its evidence is kept as it is.`)
+  new ConflictError(file.status === 'COMPLETE' ? `Technical file ${file.number} is complete: its evidence changes only while it is OPEN (reopen it with the reason first).` : `Technical file ${file.number} is archived: its evidence is kept as it is.`, file.status === 'COMPLETE' ? `Il fascicolo ${file.number} è completo: per cambiare le prove prima riaprilo, con il motivo.` : `Il fascicolo ${file.number} è archiviato: le sue prove restano come sono.`)
 
 export interface AddItemBody extends Evidence {
   readonly point: AnnexIIIPoint
@@ -637,7 +637,7 @@ export async function addItem(caller: CommandCaller, fileId: string, body: AddIt
         const evidence = { recordType: body.recordType ?? null, recordId: body.recordId ?? null, fileId: body.fileId ?? null }
         await checkEvidence(tx, file, evidence)
         const own = await tx.technicalFileItem.findMany({ where: { technicalFileId: fileId, point: body.point }, select: { seq: true } })
-        if (own.length >= ITEMS_PER_POINT_MAX) throw new ConflictError(`Point (${POINT_INFO[body.point].letter}) has ${ITEMS_PER_POINT_MAX} items, the most a point lists.`)
+        if (own.length >= ITEMS_PER_POINT_MAX) throw new ConflictError(`Point (${POINT_INFO[body.point].letter}) has ${ITEMS_PER_POINT_MAX} items, the most a point lists.`, `Il punto (${POINT_INFO[body.point].letter}) ha già ${ITEMS_PER_POINT_MAX} voci, il massimo.`)
         const id = newId()
         const state: ItemState = evidence.recordId || evidence.fileId ? 'LINKED' : 'MISSING'
         await tx.technicalFileItem.create({
@@ -672,7 +672,7 @@ export async function editItem(caller: CommandCaller, fileId: string, itemId: st
         const { tx, now, audit } = tools
         const file = await lockedFile(tx, context, fileId)
         const before = await tx.technicalFileItem.findUnique({ where: { id: itemId }, select: ITEM_SELECT })
-        if (!before || before.technicalFileId !== fileId) throw new NotFoundError('Item not found.')
+        if (!before || before.technicalFileId !== fileId) throw new NotFoundError('Item not found.', 'Voce non trovata.')
         if (file.status !== 'OPEN') throw OPEN_ONLY(file)
         const touched = body.recordType !== undefined || body.recordId !== undefined || body.fileId !== undefined
         let evidence = { recordType: before.recordType, recordId: before.recordId, fileId: before.fileId }
@@ -686,16 +686,16 @@ export async function editItem(caller: CommandCaller, fileId: string, itemId: st
         let state: ItemState = changed ? (has ? 'LINKED' : 'MISSING') : (before.state as ItemState)
         let reviewed: { reviewedAt: Date | null; reviewedById: string | null } = changed ? { reviewedAt: null, reviewedById: null } : { reviewedAt: before.reviewedAt, reviewedById: before.reviewedById }
         if (body.state === 'REVIEWED') {
-          if (!has) throw new ValidationError('Link the evidence first.', [{ path: 'body/state', message: 'Only linked evidence is reviewed: link a record or a file, or mark the point not applicable.' }])
+          if (!has) throw new ValidationError('Link the evidence first.', [{ path: 'body/state', ...inWords('Only linked evidence is reviewed: link a record or a file, or mark the point not applicable.', 'Si controlla solo una prova collegata: collega un documento o un file, o segna il punto come non applicabile.') }], 'Prima collega la prova.')
           state = 'REVIEWED'
           reviewed = { reviewedAt: now, reviewedById: context.actorId }
         } else if (body.state === 'NOT_APPLICABLE') {
-          if (note === null || note.trim().length < 3) throw new ValidationError('Say why the point does not apply.', [{ path: 'body/note', message: 'Say why it does not apply (3 to 2000 characters): "series PPE, not made to measure".' }])
+          if (note === null || note.trim().length < 3) throw new ValidationError('Say why the point does not apply.', [{ path: 'body/note', ...inWords('Say why it does not apply (3 to 2000 characters): "series PPE, not made to measure".', 'Scrivi perché non vale (da 3 a 2000 caratteri): "DPI di serie, non su misura".') }], 'Scrivi perché il punto non vale qui.')
           evidence = { recordType: null, recordId: null, fileId: null }
           state = 'NOT_APPLICABLE'
           reviewed = { reviewedAt: now, reviewedById: context.actorId }
         } else if (body.state === 'LINKED') {
-          if (!has) throw new ValidationError('Link the evidence first.', [{ path: 'body/state', message: 'An item without evidence is MISSING.' }])
+          if (!has) throw new ValidationError('Link the evidence first.', [{ path: 'body/state', ...inWords('An item without evidence is MISSING.', 'Una voce senza prova è mancante.') }], 'Prima collega la prova.')
           state = 'LINKED'
           reviewed = { reviewedAt: null, reviewedById: null }
         } else if (body.state === 'MISSING') {
@@ -733,8 +733,8 @@ export async function removeItem(caller: CommandCaller, fileId: string, itemId: 
         const file = await lockedFile(tx, context, fileId)
         await tx.$queryRaw`SELECT id FROM "TechnicalFileItem" WHERE id = ${itemId}::uuid FOR UPDATE`
         const row = await tx.technicalFileItem.findUnique({ where: { id: itemId }, select: ITEM_SELECT })
-        if (!row || row.technicalFileId !== fileId) throw new NotFoundError('Item not found.')
-        if (row.version !== version) throw new ConflictError(`This item changed since it was read (version ${version}); it is now at version ${row.version}. Reload it.`)
+        if (!row || row.technicalFileId !== fileId) throw new NotFoundError('Item not found.', 'Voce non trovata.')
+        if (row.version !== version) throw new ConflictError(`This item changed since it was read (version ${version}); it is now at version ${row.version}. Reload it.`, "Questa voce è cambiata da quando l'hai letta: ricarica la pagina.")
         if (file.status !== 'OPEN') throw OPEN_ONLY(file)
         await tx.technicalFileItem.delete({ where: { id: itemId } })
         audit({ recordType: 'TechnicalFileItem', recordId: itemId, companyId: file.companyId, before: { technicalFileId: fileId, point: row.point, state: row.state, recordType: row.recordType, recordId: row.recordId, fileId: row.fileId } })

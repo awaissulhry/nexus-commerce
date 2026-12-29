@@ -12,7 +12,7 @@ import {
   withdrawProblems,
   type PpeTextKind,
 } from '@nexus/factory-domain/compliance/ppe-texts/rules'
-import { ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -52,14 +52,14 @@ const EVIDENCE_YEARS = 10
 const EVIDENCE_WHY = "Reg. (EU) 2016/425 art. 8(3): the PPE consultant's check of the generated texts is kept ten years with the declarations it opened."
 
 const settings = () => ({ ...COMMAND_SETTINGS, clock: rulesClock() })
-const refused = (code: string, message: string) => new DomainError('conflict', message, [{ path: `refusal/${code}`, message }])
+const refused = (code: string, message: string, it: string) => new DomainError('conflict', message, [{ path: `refusal/${code}`, ...inWords(message, it) }])
 
 /** The rows a person may read: approvals of every company and of the companies the view reaches. */
 const reach = (context: OfficeContext): Prisma.PpeTextApprovalWhereInput => scopeWhere(actorOf(context), PPE_TEXTS_VIEW, { company: { field: 'companyId', nullable: true } }) as Prisma.PpeTextApprovalWhereInput
 
 function assertMayManage(context: OfficeContext, companyId: string | null): void {
   if (!mayWrite(actorOf(context), PPE_TEXTS_MANAGE, companyId)) {
-    throw new ForbiddenError(companyId === null ? "A PPE consultant's yes for every company is recorded only by a role over every company." : undefined)
+    throw new ForbiddenError(companyId === null ? "A PPE consultant's yes for every company is recorded only by a role over every company." : undefined, companyId === null ? 'Il sì di un consulente DPI per tutte le società lo registra solo chi ha un ruolo su tutte.' : undefined)
   }
 }
 
@@ -182,7 +182,7 @@ export async function recordApproval(caller: CommandCaller, body: RecordBody, id
   const context = officeOf(caller)
   const companyId = body.companyId ?? null
   const problems = recordProblems(body)
-  if (problems.length > 0) throw new ValidationError('The approval is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The approval is not valid.', problems, "L'approvazione non è valida.")
   assertMayManage(context, companyId)
   const languages = normaliseLanguages(body.languages)
   const templateKey = body.templateKey.trim()
@@ -190,25 +190,25 @@ export async function recordApproval(caller: CommandCaller, body: RecordBody, id
   const prepared = await caller.withClient(async (db) => {
     const file = await db.storedFile.findUnique({ where: { id: body.fileId }, select: { id: true, recordType: true, recordId: true, companyId: true, status: true } })
     if (!file || file.recordType !== 'PpeTextApproval' || file.recordId !== body.approvalId || file.status === 'DELETED') {
-      throw new ValidationError('The approval is not valid.', [{ path: 'body/fileId', message: "Not this approval's file: announce the consultant's file first (POST /compliance/ppe-texts/evidence) and send it." }])
+      throw new ValidationError('The approval is not valid.', [{ path: 'body/fileId', ...inWords("Not this approval's file: announce the consultant's file first (POST /compliance/ppe-texts/evidence) and send it.", 'Non è il file di questa approvazione: carica di nuovo il file del consulente.') }], "L'approvazione non è valida.")
     }
-    if (file.companyId !== companyId) throw new ValidationError('The approval is not valid.', [{ path: 'body/fileId', message: "The consultant's file was announced for another company: announce it again for this one." }])
+    if (file.companyId !== companyId) throw new ValidationError('The approval is not valid.', [{ path: 'body/fileId', ...inWords("The consultant's file was announced for another company: announce it again for this one.", "Il file del consulente era per un'altra società: caricalo di nuovo per questa.") }], "L'approvazione non è valida.")
     if (await db.ppeTextApproval.findUnique({ where: { id: body.approvalId }, select: { id: true } })) return { taken: true }
     if (body.templateKind === 'LABEL_WARNING') {
       const labels = await db.labelTemplate.findMany({ where: { code: templateKey, revision: body.templateVersion }, select: { id: true, companyId: true, kind: true } })
       const fits = labels.filter((label) => labelFitsApproval(label.companyId, companyId))
       if (fits.length === 0) {
         throw new ValidationError('The approval is not valid.', [
-          { path: 'body/templateKey', message: labels.length === 0 ? `There is no label ${templateKey} version ${body.templateVersion}.` : `Label ${templateKey} version ${body.templateVersion} is another company's: record the yes for its company.` },
-        ])
+          { path: 'body/templateKey', ...inWords(labels.length === 0 ? `There is no label ${templateKey} version ${body.templateVersion}.` : `Label ${templateKey} version ${body.templateVersion} is another company's: record the yes for its company.`, labels.length === 0 ? `L'etichetta ${templateKey} versione ${body.templateVersion} non esiste.` : `L'etichetta ${templateKey} versione ${body.templateVersion} è di un'altra società: registra il sì per quella.`) },
+        ], "L'approvazione non è valida.")
       }
     }
     return { taken: false }
   })
-  if (prepared.taken) throw refused('RECORDED', 'This approval is recorded already.')
+  if (prepared.taken) throw refused('RECORDED', 'This approval is recorded already.', 'Questa approvazione è già registrata.')
   stepUp()
   const confirmed = await completeUpload(processFiles(), caller, body.fileId, idempotencyKey, { viaModule: true })
-  if (confirmed.status !== 'AVAILABLE') throw new ConflictError(`The consultant's file did not arrive as announced (${confirmed.quarantineReason ?? confirmed.status}): announce it again and send the file.`)
+  if (confirmed.status !== 'AVAILABLE') throw new ConflictError(`The consultant's file did not arrive as announced (${confirmed.quarantineReason ?? confirmed.status}): announce it again and send the file.`, 'Il file del consulente non è arrivato intero o è stato trattenuto: mandalo di nuovo.')
   const { result } = await rulesGuarded(
     () =>
       runCommand(
@@ -216,7 +216,7 @@ export async function recordApproval(caller: CommandCaller, body: RecordBody, id
         { name: 'compliance.ppeTexts.record', idempotencyKey, input: { ...body, languages, templateKey } },
         async (tools) => {
           const { tx, now, audit, emit } = tools
-          if (companyId && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
+          if (companyId && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.', 'Società non trovata.')
           const row = await tx.ppeTextApproval.create({
             data: {
               id: body.approvalId,
@@ -250,7 +250,7 @@ export async function recordApproval(caller: CommandCaller, body: RecordBody, id
 async function readOne(caller: CommandCaller, context: OfficeContext, approvalId: string): Promise<ApprovalView> {
   return caller.withClient(async (db) => {
     const row = await db.ppeTextApproval.findFirst({ where: { AND: [reach(context), { id: approvalId }] }, select: APPROVAL_SELECT })
-    if (!row) throw new NotFoundError('There is no such approval.')
+    if (!row) throw new NotFoundError('There is no such approval.', 'Questa approvazione non esiste.')
     return (await approvalViews(db, context, [row]))[0]!
   })
 }
@@ -259,11 +259,11 @@ async function readOne(caller: CommandCaller, context: OfficeContext, approvalId
 export async function withdrawApproval(caller: CommandCaller, approvalId: string, body: { readonly version: number; readonly reason: string }, idempotencyKey: string | undefined) {
   const context = officeOf(caller)
   const problems = withdrawProblems(body.reason)
-  if (problems.length > 0) throw new ValidationError('The withdrawal is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The withdrawal is not valid.', problems, 'Il ritiro non è valido.')
   const known = await caller.withClient((db) => db.ppeTextApproval.findFirst({ where: { AND: [reach(context), { id: approvalId }] }, select: APPROVAL_SELECT }))
-  if (!known) throw new NotFoundError('There is no such approval.')
+  if (!known) throw new NotFoundError('There is no such approval.', 'Questa approvazione non esiste.')
   assertMayManage(context, known.companyId)
-  if (known.withdrawnAt) throw refused('WITHDRAWN', `This approval was withdrawn on ${toUtcIso(known.withdrawnAt).slice(0, 10)}: a withdrawal is written once.`)
+  if (known.withdrawnAt) throw refused('WITHDRAWN', `This approval was withdrawn on ${toUtcIso(known.withdrawnAt).slice(0, 10)}: a withdrawal is written once.`, `Questa approvazione è stata ritirata il ${toUtcIso(known.withdrawnAt).slice(0, 10)}: si ritira una volta sola.`)
   const reason = body.reason.trim()
   await rulesGuarded(() =>
     runCommand(

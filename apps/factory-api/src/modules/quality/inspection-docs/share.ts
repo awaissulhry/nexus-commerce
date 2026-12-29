@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify'
-import { DomainError, ForbiddenError, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { legalProblems } from '@nexus/factory-domain/documents/legal'
 import { QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
@@ -92,7 +92,7 @@ async function shareVersion(input: ShareRequest) {
   const context = officeContextOf(request)
   const problem = attachStateProblem(shipment.status as never)
   if (problem) throw new InvalidStateError(problem)
-  if (body.send && !shipmentMay(context, SHIPPING_MANAGE, shipment)) throw new ForbiddenError("Mailing the shipment's documents link needs the right to work on shipments over the shipment.")
+  if (body.send && !shipmentMay(context, SHIPPING_MANAGE, shipment)) throw new ForbiddenError("Mailing the shipment's documents link needs the right to work on shipments over the shipment.", 'Per mandare il link dei documenti della spedizione serve il permesso di lavorare alla spedizione.')
   const versions = await request.withClient((db) => readVersions(db, record, kind))
   const chosen = body.version === undefined ? versions[0] : versions.find((version) => version.version === body.version)
   if (!chosen) throw body.version === undefined ? held('NO_VERSION', 'No version is kept yet: keep one first, then share it.') : held('NO_SUCH_VERSION', `Version ${body.version} is not kept.`)
@@ -119,7 +119,7 @@ async function shareVersion(input: ShareRequest) {
           fileId = (await recordGeneratedFile(tools, prepared, { action: 'quality.shareDocument', details: { documentType: kind, number: record.number, version: chosen.version, shipmentId: shipment.id, sourceFileId: chosen.fileId } })).id
           copied = true
         }
-        if (!fileId) throw new InvalidStateError('The copy for the link was not prepared: share it again.')
+        if (!fileId) throw new InvalidStateError('The copy for the link was not prepared: share it again.', 'La copia per il link non è pronta: condividila di nuovo.')
         const older = copies.filter((copy) => copy.live && copy.documentVersion !== chosen.version)
         for (const copy of older) {
           await tx.storedFile.update({ where: { id: copy.id }, data: { visibility: ['OFFICE'], partyId: null, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
@@ -218,7 +218,7 @@ export async function reportsOf(caller: CommandCaller, inspectionId: string) {
     const parties = new Map((shipments.length === 0 ? [] : await db.party.findMany({ where: { id: { in: shipments.map((shipment) => shipment.partyId) } }, select: { id: true, legalName: true } })).map((party) => [party.id, party.legalName]))
     const numbers = new Map(shipments.map((shipment) => [shipment.id, shipment.number]))
     const copies = await copiesOf(db, shipments.map((shipment) => shipment.id), versions)
-    const holds: Issue[] = [...(signed ? [] : [{ path: 'held/NOT_SIGNED', message: `This inspection is ${inspection.status}: a report is made of a signed result.` }]), ...legal]
+    const holds: Issue[] = [...(signed ? [] : [{ path: 'held/NOT_SIGNED', ...inWords(`This inspection is ${inspection.status}: a report is made of a signed result.`, "Il rapporto si fa solo su un'ispezione firmata.") }]), ...legal]
     // B-TH-032 (WALL-G07): a shipment whose customer is not the work order's only one cannot take the report as is.
     const made = await workOrderPartiesOf(db, inspection.workOrderId)
     const problemOf = (shipment: { readonly status: string; readonly partyId: string }) => attachStateProblem(shipment.status as never) ?? sharedProductionProblem(made, shipment.partyId, header.number)

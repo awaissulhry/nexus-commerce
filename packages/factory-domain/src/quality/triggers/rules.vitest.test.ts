@@ -33,9 +33,9 @@ describe('B-W2b-213: packing opens a final inspection; what a rule opens is due'
     expect(EVENT_RULES.PACKING.held).toBeNull()
     expect(ruleProblems({ event: 'PACKING', stage: 'FINAL', appliesTo: [{ kind: 'STYLE', value: STYLE }], frequency: 'EVERY_LOT' })).toEqual([])
     expect(ruleProblems({ event: 'PACKING', stage: 'FINAL', appliesTo: [], frequency: 'EVERY_NTH_BUNDLE', frequencyValue: 4 })).toEqual([])
-    expect(ruleProblems({ event: 'PACKING', stage: 'IN_LINE', appliesTo: [], frequency: 'EVERY_LOT' })).toEqual([{ path: 'planId', message: 'Packing opens a final inspection: pick a final plan.' }])
+    expect(ruleProblems({ event: 'PACKING', stage: 'IN_LINE', appliesTo: [], frequency: 'EVERY_LOT' })).toMatchObject([{ path: 'planId', message: 'Packing opens a final inspection: pick a final plan.' }])
     expect(ruleProblems({ event: 'PACKING', stage: 'FINAL', appliesTo: [], frequency: 'FIRST_PIECE' }).map((p) => p.path)).toEqual(['frequency'])
-    expect(ruleProblems({ event: 'PACKING', stage: 'FINAL', appliesTo: [{ kind: 'SUPPLIER', value: CUSTOMER }], frequency: 'EVERY_LOT' })).toEqual([{ path: 'appliesTo/0/kind', message: 'Packing does not know the supplier: this chip would never fit.' }])
+    expect(ruleProblems({ event: 'PACKING', stage: 'FINAL', appliesTo: [{ kind: 'SUPPLIER', value: CUSTOMER }], frequency: 'EVERY_LOT' })).toMatchObject([{ path: 'appliesTo/0/kind', message: 'Packing does not know the supplier: this chip would never fit.' }])
     // A final plan is still never opened by an operation or a scan rule.
     expect(ruleProblems({ event: 'OPERATION_FINISHED', stage: 'FINAL', appliesTo: [], frequency: 'EVERY_LOT' }).map((p) => p.path)).toEqual(['planId'])
   })
@@ -76,17 +76,17 @@ describe('a rule (QHS-010)', () => {
     expect(ruleProblems({ event: 'GOODS_RECEIPT', stage: 'FINAL', appliesTo: [], frequency: 'FIRST_PIECE' }).map((p) => p.path)).toEqual(['planId', 'frequency'])
     // An operation opens an in-process check; the first piece is an in-line check.
     expect(ruleProblems({ event: 'OPERATION_FINISHED', stage: 'INCOMING', appliesTo: [], frequency: 'EVERY_LOT' }).map((p) => p.path)).toEqual(['planId'])
-    expect(ruleProblems({ event: 'BUNDLE_SCAN', stage: 'CUTTING', appliesTo: [], frequency: 'FIRST_PIECE' })).toEqual([{ path: 'frequency', message: 'The first piece is an in-line check: pick an in-line plan, or another frequency.' }])
+    expect(ruleProblems({ event: 'BUNDLE_SCAN', stage: 'CUTTING', appliesTo: [], frequency: 'FIRST_PIECE' })).toMatchObject([{ path: 'frequency', message: 'The first piece is an in-line check: pick an in-line plan, or another frequency.' }])
   })
 
   it("a return is held in words; the frequency's number; a chip the event never knows", () => {
     expect(EVENT_RULES.RETURN_RECEIVED.held).not.toBeNull()
     expect(ruleProblems({ event: 'RETURN_RECEIVED', stage: 'RETURN', appliesTo: [], frequency: 'EVERY_LOT' })[0]!.message).toBe('Not yet: a return has no inspection record; its grading stays on the return.')
-    expect(ruleProblems({ event: 'OPERATION_FINISHED', stage: 'IN_LINE', appliesTo: [], frequency: 'PERCENT_OF_OPERATIONS', frequencyValue: 0 })).toEqual([{ path: 'frequencyValue', message: 'A share of the operations is 1 to 100 %.' }])
+    expect(ruleProblems({ event: 'OPERATION_FINISHED', stage: 'IN_LINE', appliesTo: [], frequency: 'PERCENT_OF_OPERATIONS', frequencyValue: 0 })).toMatchObject([{ path: 'frequencyValue', message: 'A share of the operations is 1 to 100 %.' }])
     expect(ruleProblems({ event: 'OPERATION_FINISHED', stage: 'IN_LINE', appliesTo: [], frequency: 'PERCENT_OF_OPERATIONS', frequencyValue: 101 }).map((p) => p.path)).toEqual(['frequencyValue'])
     expect(ruleProblems({ event: 'BUNDLE_SCAN', stage: 'IN_LINE', appliesTo: [], frequency: 'EVERY_NTH_BUNDLE' }).map((p) => p.path)).toEqual(['frequencyValue'])
-    expect(ruleProblems({ event: 'BUNDLE_SCAN', stage: 'IN_LINE', appliesTo: [], frequency: 'FIRST_PIECE', frequencyValue: 3 })).toEqual([{ path: 'frequencyValue', message: 'This frequency takes no number.' }])
-    expect(ruleProblems({ event: 'BUNDLE_SCAN', stage: 'IN_LINE', appliesTo: [{ kind: 'MATERIAL', value: MATERIAL }, { kind: 'SUPPLIER', value: CUSTOMER }], frequency: 'FIRST_PIECE' })).toEqual([
+    expect(ruleProblems({ event: 'BUNDLE_SCAN', stage: 'IN_LINE', appliesTo: [], frequency: 'FIRST_PIECE', frequencyValue: 3 })).toMatchObject([{ path: 'frequencyValue', message: 'This frequency takes no number.' }])
+    expect(ruleProblems({ event: 'BUNDLE_SCAN', stage: 'IN_LINE', appliesTo: [{ kind: 'MATERIAL', value: MATERIAL }, { kind: 'SUPPLIER', value: CUSTOMER }], frequency: 'FIRST_PIECE' })).toMatchObject([
       { path: 'appliesTo/0/kind', message: 'Bundle scanned at an operation does not know the material: this chip would never fit.' },
       { path: 'appliesTo/1/kind', message: 'Bundle scanned at an operation does not know the supplier: this chip would never fit.' },
     ])
@@ -107,7 +107,7 @@ describe('a rule (QHS-010)', () => {
     const step = { kind: 'OPERATION' as const, value: OP_SEW }
     const customer = { kind: 'CUSTOMER' as const, value: CUSTOMER }
     const rule = { frequency: 'FIRST_PIECE' as const, active: true, appliesTo: [customer], planAppliesTo: [] }
-    expect(firstPieceStepProblem(rule)).toEqual({ path: 'appliesTo', message: 'Say at which step the first piece is checked: add its operation. Without one, the rule stops the order at every step.' })
+    expect(firstPieceStepProblem(rule)).toMatchObject({ path: 'appliesTo', message: 'Say at which step the first piece is checked: add its operation. Without one, the rule stops the order at every step.' })
     expect(firstPieceStepProblem({ ...rule, appliesTo: [customer, step] })).toBeNull()
     expect(firstPieceStepProblem({ ...rule, planAppliesTo: [step] })).toBeNull()
     // Switched off it opens nothing, and the other frequencies stop nobody.
@@ -119,7 +119,7 @@ describe('a rule (QHS-010)', () => {
     const [a, b, c] = [STYLE, OTHER_STYLE, OP_SEW]
     expect(orderProblems([c, a, b], [a, b, c])).toEqual([])
     expect(orderProblems([a, a, b], [a, b, c]).map((p) => p.path)).toEqual(['order/1', 'order'])
-    expect(orderProblems([a, b, c, MATERIAL], [a, b, c])).toEqual([{ path: 'order/3', message: 'Not a rule of this company.' }])
+    expect(orderProblems([a, b, c, MATERIAL], [a, b, c])).toMatchObject([{ path: 'order/3', message: 'Not a rule of this company.' }])
   })
 })
 

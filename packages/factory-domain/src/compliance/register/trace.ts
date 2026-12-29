@@ -1,3 +1,4 @@
+import { inWords, type BothWords } from '../../core/errors'
 import type { RegisterConcern } from './rules'
 
 /**
@@ -200,6 +201,7 @@ export interface TraceProblem {
     | 'UNKNOWN_SHIPMENT'
     | 'SHIPMENT_OTHER_STYLE'
   readonly message: string
+  readonly words?: BothWords
 }
 
 export interface TraceView {
@@ -248,8 +250,8 @@ export function buildTrace(input: TraceInput): TraceView {
   concern.batchNumbers.forEach((batch, index) => {
     const row = input.workOrders.find((candidate) => candidate.batchNumber === batch)
     const path = `concern/batchNumbers/${index}`
-    if (!row) problems.push({ path, code: 'UNKNOWN_BATCH', message: `No work order of this company has batch ${batch}.` })
-    else if (!sameStyle(row)) problems.push({ path, code: 'OTHER_STYLE_BATCH', message: `Batch ${batch} (work order ${row.number}) is of style ${row.styleCode}, not of this entry's style.` })
+    if (!row) problems.push({ path, code: 'UNKNOWN_BATCH', ...inWords(`No work order of this company has batch ${batch}.`, `Nessun ordine di lavoro di questa società ha il lotto ${batch}.`) })
+    else if (!sameStyle(row)) problems.push({ path, code: 'OTHER_STYLE_BATCH', ...inWords(`Batch ${batch} (work order ${row.number}) is of style ${row.styleCode}, not of this entry's style.`, `Il lotto ${batch} (ordine di lavoro ${row.number}) è del modello ${row.styleCode}, non di quello della voce.`) })
     else reach(row.id, 'BATCH')
   })
   const serialByText = new Map(input.serials.map((row) => [row.serial, row]))
@@ -258,8 +260,8 @@ export function buildTrace(input: TraceInput): TraceView {
     const row = serialByText.get(serial)
     const workOrder = row ? workOrderById.get(row.workOrderId) : undefined
     const path = `concern/serials/${index}`
-    if (!row || !workOrder) problems.push({ path, code: 'UNKNOWN_SERIAL', message: `No garment of this company has serial ${serial}.` })
-    else if (!sameStyle(workOrder)) problems.push({ path, code: 'OTHER_STYLE_SERIAL', message: `Serial ${serial} is a garment of style ${workOrder.styleCode}, not of this entry's style.` })
+    if (!row || !workOrder) problems.push({ path, code: 'UNKNOWN_SERIAL', ...inWords(`No garment of this company has serial ${serial}.`, `Nessun capo di questa società ha la matricola ${serial}.`) })
+    else if (!sameStyle(workOrder)) problems.push({ path, code: 'OTHER_STYLE_SERIAL', ...inWords(`Serial ${serial} is a garment of style ${workOrder.styleCode}, not of this entry's style.`, `La matricola ${serial} è del modello ${workOrder.styleCode}, non di quello della voce.`) })
     else {
       reach(workOrder.id, 'SERIAL')
       namedSerials.push(row)
@@ -271,13 +273,13 @@ export function buildTrace(input: TraceInput): TraceView {
     const lot = lotById.get(lotId)
     const path = `concern/lotIds/${index}`
     if (!lot) {
-      problems.push({ path, code: 'UNKNOWN_LOT', message: 'No material lot of this company has this id.' })
+      problems.push({ path, code: 'UNKNOWN_LOT', ...inWords('No material lot of this company has this id.', 'Questa società non ha questo lotto di materiale.') })
       return
     }
     const issued = input.lotIssues.filter((row) => row.lotId === lotId).map((row) => workOrderById.get(row.workOrderId)).filter((row): row is TraceWorkOrderRow => row !== undefined)
     const ofStyle = issued.filter(sameStyle)
-    if (issued.length === 0) problems.push({ path, code: 'LOT_NOT_ISSUED', message: `Lot ${lot.code} was not issued to any work order.` })
-    else if (ofStyle.length === 0) problems.push({ path, code: 'LOT_OTHER_STYLE', message: `Lot ${lot.code} went only into work orders of other styles (${[...new Set(issued.map((row) => row.number))].sort().join(', ')}).` })
+    if (issued.length === 0) problems.push({ path, code: 'LOT_NOT_ISSUED', ...inWords(`Lot ${lot.code} was not issued to any work order.`, `Il lotto ${lot.code} non è andato in nessun ordine di lavoro.`) })
+    else if (ofStyle.length === 0) problems.push({ path, code: 'LOT_OTHER_STYLE', ...inWords(`Lot ${lot.code} went only into work orders of other styles (${[...new Set(issued.map((row) => row.number))].sort().join(', ')}).`, `Il lotto ${lot.code} è andato solo in ordini di lavoro di altri modelli (${[...new Set(issued.map((row) => row.number))].sort().join(', ')}).`) })
     const set = new Set<string>()
     for (const row of ofStyle) {
       reach(row.id, 'LOT')
@@ -288,8 +290,8 @@ export function buildTrace(input: TraceInput): TraceView {
   concern.workOrderIds.forEach((workOrderId, index) => {
     const row = workOrderById.get(workOrderId)
     const path = `concern/workOrderIds/${index}`
-    if (!row) problems.push({ path, code: 'UNKNOWN_WORK_ORDER', message: 'No work order of this company has this id.' })
-    else if (!sameStyle(row)) problems.push({ path, code: 'OTHER_STYLE_WORK_ORDER', message: `Work order ${row.number} is of style ${row.styleCode}, not of this entry's style.` })
+    if (!row) problems.push({ path, code: 'UNKNOWN_WORK_ORDER', ...inWords('No work order of this company has this id.', 'Questa società non ha questo ordine di lavoro.') })
+    else if (!sameStyle(row)) problems.push({ path, code: 'OTHER_STYLE_WORK_ORDER', ...inWords(`Work order ${row.number} is of style ${row.styleCode}, not of this entry's style.`, `L'ordine di lavoro ${row.number} è del modello ${row.styleCode}, non di quello della voce.`) })
     else reach(row.id, 'WORK_ORDER')
   })
   const shipmentById = new Map(input.shipments.map((row) => [row.id, row]))
@@ -298,11 +300,11 @@ export function buildTrace(input: TraceInput): TraceView {
     const shipment = shipmentById.get(shipmentId)
     const path = `concern/shipmentIds/${index}`
     if (!shipment) {
-      problems.push({ path, code: 'UNKNOWN_SHIPMENT', message: 'No shipment of this company has this id.' })
+      problems.push({ path, code: 'UNKNOWN_SHIPMENT', ...inWords('No shipment of this company has this id.', 'Questa società non ha questa spedizione.') })
       return
     }
     const held = input.lines.filter((line) => line.shipmentId === shipmentId).map((line) => workOrderById.get(line.workOrderId)).filter((row): row is TraceWorkOrderRow => row !== undefined && sameStyle(row))
-    if (held.length === 0) problems.push({ path, code: 'SHIPMENT_OTHER_STYLE', message: `Shipment ${shipment.number} holds no garment of this entry's style.` })
+    if (held.length === 0) problems.push({ path, code: 'SHIPMENT_OTHER_STYLE', ...inWords(`Shipment ${shipment.number} holds no garment of this entry's style.`, `Nella spedizione ${shipment.number} non ci sono capi del modello della voce.`) })
     for (const row of held) reach(row.id, 'SHIPMENT')
   })
 

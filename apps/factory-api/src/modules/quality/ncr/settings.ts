@@ -54,7 +54,7 @@ async function viewOf(db: Reader, tenantId: string, companyId: string | null) {
 async function assertCompany(caller: CommandCaller, companyId: string): Promise<void> {
   const context = officeOf(caller)
   const row = isUuid(companyId) ? await caller.withClient((client) => client.company.findUnique({ where: { id: companyId }, select: { id: true } })) : null
-  if (!row || !(can(actorOf(context), QUALITY_NCR_VIEW, { companyId }) || can(actorOf(context), QUALITY_SETTINGS_MANAGE, { companyId }))) throw new NotFoundError('Company not found.')
+  if (!row || !(can(actorOf(context), QUALITY_NCR_VIEW, { companyId }) || can(actorOf(context), QUALITY_SETTINGS_MANAGE, { companyId }))) throw new NotFoundError('Company not found.', 'Società non trovata.')
 }
 
 /** GET /quality/ncr/settings */
@@ -76,7 +76,7 @@ export async function saveNcrSettings(caller: CommandCaller, body: SaveNcrSettin
   const context = officeOf(caller)
   const companyId = body.companyId ?? null
   if (!mayWrite(actorOf(context), QUALITY_SETTINGS_MANAGE, companyId)) {
-    throw new ForbiddenError(companyId === null ? 'The tenant-wide containment time is changed only by a role over every company.' : 'Changing the containment time needs the right to change the quality settings for the company.')
+    throw new ForbiddenError(companyId === null ? 'The tenant-wide containment time is changed only by a role over every company.' : 'Changing the containment time needs the right to change the quality settings for the company.', companyId === null ? 'Il tempo di contenimento per tutto il gruppo lo cambia solo chi ha un ruolo su tutte le società.' : 'Per cambiare il tempo di contenimento serve il permesso di cambiare le impostazioni di qualità della società.')
   }
   if (companyId !== null) await assertCompany(caller, companyId)
   const problem = containmentHoursProblem(body.defaultContainmentHours)
@@ -95,7 +95,7 @@ export async function saveNcrSettings(caller: CommandCaller, body: SaveNcrSettin
       await tx.qualitySettings
         .create({ data: { id, companyId, crViEvidenceRule: crVi.rule, defaultContainmentHours: body.defaultContainmentHours, createdAt: now, updatedAt: now, createdById: context.actorId }, select: { id: true } })
         .catch((error: unknown) => {
-          if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('These quality settings were just saved by someone else: read them again.')
+          if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('These quality settings were just saved by someone else: read them again.', 'Qualcun altro ha appena salvato queste impostazioni di qualità: ricaricale.')
           throw error
         })
     }

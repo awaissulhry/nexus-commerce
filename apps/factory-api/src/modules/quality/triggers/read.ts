@@ -20,7 +20,7 @@ import { eventsView, mayManage, mayView, officeOf, readRule, ruleViews, viewWher
 
 export async function listRules(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly event?: TriggerEvent | undefined; readonly active?: 'true' | 'false' | undefined }) {
   const context = officeOf(caller)
-  if (query.companyId && !mayView(context, query.companyId)) throw new NotFoundError('Company not found.')
+  if (query.companyId && !mayView(context, query.companyId)) throw new NotFoundError('Company not found.', 'Società non trovata.')
   const where: Prisma.InspectionTriggerWhereInput = {
     AND: [viewWhere(context) as Prisma.InspectionTriggerWhereInput, ...(query.companyId ? [{ companyId: query.companyId }] : []), ...(query.event ? [{ event: query.event }] : []), ...(query.active ? [{ active: query.active === 'true' }] : [])],
   }

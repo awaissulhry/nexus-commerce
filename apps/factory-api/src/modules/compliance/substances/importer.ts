@@ -14,6 +14,7 @@ import { SUBSTANCES_MANAGE, SUBSTANCES_VIEW } from '@nexus/factory-domain/compli
 import { looksLikeCas, ruleProblems, substanceProblems, type EvidenceKind, type LimitBound, type RuleCode, type RuleSource, type SubstanceList, type SubstanceStatus, type SubstanceUnit } from '@nexus/factory-domain/compliance/substances/rules'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { CommandTx } from '../../../core/command'
+import { inWords } from '@nexus/factory-domain/core/errors'
 import { ApiError } from '../../../core/errors'
 // Types only: platform/imports/registry.ts lists these adapters, so a value import back from it would be a cycle.
 import type { ImportAdapter } from '../../../platform/imports/registry'
@@ -42,7 +43,7 @@ const day = (value: Date): string => value.toISOString().slice(0, 10)
 const dateOf = (value: string): Date => new Date(`${value}T00:00:00.000Z`)
 const authorizeTenantWide = (what: string) => (actor: Parameters<NonNullable<ImportAdapter['authorize']>>[0], job: { readonly companyId: string | null }) =>
   job.companyId === null && !mayWrite(actor, SUBSTANCES_MANAGE, null)
-    ? [{ path: 'companyId', message: `An import of ${what} for every company needs the right to keep the restricted substance list over every company; import for one company instead.` }]
+    ? [{ path: 'companyId', ...inWords(`An import of ${what} for every company needs the right to keep the restricted substance list over every company; import for one company instead.`, "Per importare per tutte le società serve il permesso di tenere l'elenco delle sostanze su tutte; importa per una sola società.") }]
     : []
 
 // ==== substances =====================================================================================================
@@ -165,7 +166,7 @@ export const substancesImportAdapter = Object.freeze({
     const next = substanceFromRow(row.values, before)
     const svhcListVersionId = typeof added === 'string' ? (versionId ?? null) : current.svhcListVersionId
     const problems = substanceProblems({ ...next, svhcListVersionId })
-    if (current.ecNumber !== null && next.ecNumber !== current.ecNumber) problems.push({ path: 'ecNumber', message: 'the EC number is given once' })
+    if (current.ecNumber !== null && next.ecNumber !== current.ecNumber) problems.push({ path: 'ecNumber', ...inWords('the EC number is given once', 'Il numero CE si scrive una volta sola.') })
     if (problems.length > 0) throw new ImportRowRefused(what, problems.map((issue) => issue.message).join(' '))
     await tx.restrictedSubstance.update({
       where: { id: recordId },

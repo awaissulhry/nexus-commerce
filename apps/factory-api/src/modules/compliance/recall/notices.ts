@@ -6,7 +6,7 @@ import { holdsCustomerWords, withoutCustomerWords } from '@nexus/factory-domain/
 import { RECALL_MANAGE, RECALL_SEND } from '@nexus/factory-domain/compliance/recall/permissions'
 import { defaultDecision, metOnProblems, noticeSendProblems, RECALL_LAW, RECALL_LIMITS, wordsProblems, type AuthorityChannel, type NoticeDecision, type NoticeStatus } from '@nexus/factory-domain/compliance/recall/rules'
 import { paperLanguageOf } from '@nexus/factory-domain/compliance/techfiles/paper'
-import { ConflictError, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, businessDayStart } from '@nexus/factory-domain/core/time'
 import { runCommand, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -216,7 +216,7 @@ export async function draftFactsOf(db: Reader, entry: EntryRecord, scope?: { rea
 async function marketOf(db: Reader, code: string, companyId: string): Promise<{ code: string; languages: string[] }> {
   const rows = await db.marketProfile.findMany({ where: { code, OR: [{ companyId: null }, { companyId }] }, select: { code: true, docLanguages: true, companyId: true } })
   const row = rows.find((entry) => entry.companyId === companyId) ?? rows[0]
-  if (!row) throw new ValidationError('The market is not one of the tenant.', [{ path: 'body/marketCode', message: `${code} is not a market in Rules & markets: add it there first.` }])
+  if (!row) throw new ValidationError('The market is not one of the tenant.', [{ path: 'body/marketCode', ...inWords(`${code} is not a market in Rules & markets: add it there first.`, `${code} non è tra i mercati: prima aggiungilo in Regole e mercati.`) }], 'Non è un nostro mercato.')
   return { code: row.code, languages: [...row.docLanguages] }
 }
 
@@ -234,7 +234,7 @@ export async function draftAuthorityNotice(caller: CommandCaller, entryId: strin
   const context = officeOf(caller)
   const entry = await caller.withClient((db) => visibleEntry(db, context, entryId))
   assertMay(context, RECALL_MANAGE, entryScope(entry), 'Drafting an authority notice')
-  if (entry.status !== 'OPEN') throw new ConflictError(`Register entry ${entry.reference} is closed: a notice is drafted while it is open.`)
+  if (entry.status !== 'OPEN') throw new ConflictError(`Register entry ${entry.reference} is closed: a notice is drafted while it is open.`, `La voce ${entry.reference} è chiusa: un avviso si prepara finché è aperta.`)
   const decision = body.decision ?? defaultDecision(entry.risk)
   const { words, market } = await caller.withClient(async (db) => {
     const market = await marketOf(db, body.marketCode, entry.companyId)
@@ -242,7 +242,7 @@ export async function draftAuthorityNotice(caller: CommandCaller, entryId: strin
     return { words, market }
   })
   const problems: Issue[] = wordsProblems(words, RECALL_LIMITS.noticeWords, 'body/words')
-  if (problems.length > 0) throw new ValidationError('The notice is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The notice is not valid.', problems, "L'avviso non è valido.")
   const { result } = await guarded(() =>
     runCommand(
       caller,
@@ -278,10 +278,10 @@ export async function editAuthorityNotice(caller: CommandCaller, noticeId: strin
   const context = officeOf(caller)
   const before = await caller.withClient((db) => readNotice(db, context, noticeId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId, partyId: before.registerEntry.partyId }, 'Editing an authority notice')
-  if (before.status !== 'DRAFT') throw new ConflictError(before.status === 'SENT' ? 'This notice was sent: it stays as it was sent (add its reference or copy, or a note).' : 'This notice was cancelled: draft a new one.')
+  if (before.status !== 'DRAFT') throw new ConflictError(before.status === 'SENT' ? 'This notice was sent: it stays as it was sent (add its reference or copy, or a note).' : 'This notice was cancelled: draft a new one.', before.status === 'SENT' ? 'Questo avviso è stato mandato e resta com’è (aggiungi il suo riferimento, la copia o una nota).' : 'Questo avviso è annullato: preparane uno nuovo.')
   if (body.words) {
     const problems = wordsProblems(body.words, RECALL_LIMITS.noticeWords, 'body/words')
-    if (problems.length > 0) throw new ValidationError('The notice is not valid.', problems)
+    if (problems.length > 0) throw new ValidationError('The notice is not valid.', problems, "L'avviso non è valido.")
   }
   await guarded(() =>
     runCommand(
@@ -320,9 +320,9 @@ export async function editAuthorityNotice(caller: CommandCaller, noticeId: strin
 async function checkCopy(db: Reader, noticeId: string, fileId: string): Promise<void> {
   const file = await db.storedFile.findUnique({ where: { id: fileId }, select: { recordType: true, recordId: true, status: true } })
   if (!file || file.recordType !== 'AuthorityNotice' || file.recordId !== noticeId) {
-    throw new ValidationError('The copy is not a file of this notice.', [{ path: 'body/fileId', message: 'Upload the copy as sent to this notice first (POST /files with recordType AuthorityNotice and this notice), then name it.' }])
+    throw new ValidationError('The copy is not a file of this notice.', [{ path: 'body/fileId', ...inWords('Upload the copy as sent to this notice first (POST /files with recordType AuthorityNotice and this notice), then name it.', 'Prima carica su questo avviso la copia mandata, poi indicala.') }], 'La copia non è un file di questo avviso.')
   }
-  if (file.status !== 'AVAILABLE') throw new ValidationError('The copy is not stored yet.', [{ path: 'body/fileId', message: 'Finish the upload of the copy first.' }])
+  if (file.status !== 'AVAILABLE') throw new ValidationError('The copy is not stored yet.', [{ path: 'body/fileId', ...inWords('Finish the upload of the copy first.', 'Prima finisci di caricare la copia.') }], 'La copia non è ancora salvata.')
 }
 
 /**
@@ -373,7 +373,7 @@ export async function markNoticeSent(caller: CommandCaller, noticeId: string, bo
         if (refused.length > 0) throw new DomainError('conflict', refused[0]!.message, refused)
         const sentAt = body.sentAt ? new Date(body.sentAt) : now
         const problems = metOnProblems(sentAt, entry.reportedAt, now, 'body/sentAt', await companyZone(tx, entry.companyId))
-        if (problems.length > 0) throw new ValidationError('The date is not valid.', problems)
+        if (problems.length > 0) throw new ValidationError('The date is not valid.', problems, 'La data non è valida.')
         const reference = body.reference?.trim() || null
         const row = await tx.authorityNotice.update({
           where: { id: noticeId },
@@ -396,11 +396,11 @@ export async function recordNoticeReference(caller: CommandCaller, noticeId: str
   const context = officeOf(caller)
   const before = await caller.withClient((db) => readNotice(db, context, noticeId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId, partyId: before.registerEntry.partyId }, "Recording the authority's reference")
-  if (before.status !== 'SENT') throw new ConflictError('The reference and the copy are recorded once the notice was sent.')
-  if (body.reference === undefined && body.fileId === undefined) throw new ValidationError('Nothing to record.', [{ path: 'body/reference', message: "Give the authority's reference or the copy sent." }])
+  if (before.status !== 'SENT') throw new ConflictError('The reference and the copy are recorded once the notice was sent.', "Il riferimento e la copia si registrano dopo l'invio.")
+  if (body.reference === undefined && body.fileId === undefined) throw new ValidationError('Nothing to record.', [{ path: 'body/reference', ...inWords("Give the authority's reference or the copy sent.", "Indica il riferimento dell'autorità o la copia mandata.") }], 'Niente da registrare.')
   const issues: Issue[] = []
-  if (body.reference !== undefined && before.reference !== null) issues.push({ path: 'body/reference', message: `The reference is recorded already (${before.reference}).` })
-  if (body.fileId !== undefined && before.fileId !== null) issues.push({ path: 'body/fileId', message: 'The copy is recorded already.' })
+  if (body.reference !== undefined && before.reference !== null) issues.push({ path: 'body/reference', ...inWords(`The reference is recorded already (${before.reference}).`, `Il riferimento è già registrato (${before.reference}).`) })
+  if (body.fileId !== undefined && before.fileId !== null) issues.push({ path: 'body/fileId', ...inWords('The copy is recorded already.', 'La copia è già registrata.') })
   if (issues.length > 0) throw new DomainError('conflict', issues[0]!.message, issues)
   if (body.fileId) await caller.withClient((db) => checkCopy(db, noticeId, body.fileId!))
   await guarded(() =>
@@ -431,7 +431,7 @@ export async function cancelAuthorityNotice(caller: CommandCaller, noticeId: str
   const context = officeOf(caller)
   const before = await caller.withClient((db) => readNotice(db, context, noticeId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId, partyId: before.registerEntry.partyId }, 'Cancelling an authority notice')
-  if (before.status !== 'DRAFT') throw new ConflictError(before.status === 'SENT' ? 'A notice that was sent is never cancelled: it stays as sent.' : 'This notice is cancelled already.')
+  if (before.status !== 'DRAFT') throw new ConflictError(before.status === 'SENT' ? 'A notice that was sent is never cancelled: it stays as sent.' : 'This notice is cancelled already.', before.status === 'SENT' ? 'Un avviso mandato non si annulla.' : 'Questo avviso è già annullato.')
   await guarded(() =>
     runCommand(
       caller,
@@ -459,7 +459,7 @@ export async function noticePdf(caller: CommandCaller, noticeId: string, languag
   const words = wordsOf(row.words)
   const chosen = language ?? Object.keys(words)[0]
   if (!chosen || words[chosen] === undefined) {
-    throw new ValidationError('The notice has no words in this language.', [{ path: 'querystring/language', message: `Choose one of: ${Object.keys(words).join(', ')}.` }])
+    throw new ValidationError('The notice has no words in this language.', [{ path: 'querystring/language', ...inWords(`Choose one of: ${Object.keys(words).join(', ')}.`, 'Scegli una delle voci proposte.') }])
   }
   const company = await companyLegalOf(caller, row.companyId)
   const paperLanguage = paperLanguageOf(chosen.slice(0, 2))

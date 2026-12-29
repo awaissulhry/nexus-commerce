@@ -12,7 +12,7 @@ import {
   type CertificateFields,
   type CertificateStatus,
 } from '@nexus/factory-domain/compliance/certificates/rules'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords as said, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, reachesEveryParty, scopeWhere, type Actor, type Permission, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
 import { businessDayRange, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -225,7 +225,7 @@ export async function certificateFacts(tx: CommandTx, certificateId: string, now
 /** The certificate with its coverage, as SCR-051 shows it to this person (`coverageWall`; `coverageCount` counts every active one, as the list does). */
 export async function certificateDetail(client: FactoryClient | CommandTx, actor: Actor, certificateId: string, now: Date = clock.now()): Promise<CertificateDetail> {
   const row = await client.certificate.findUnique({ where: { id: certificateId }, select: CERTIFICATE_SELECT })
-  if (!row) throw new NotFoundError('Certificate not found.')
+  if (!row) throw new NotFoundError('Certificate not found.', 'Certificato non trovato.')
   const covered = await client.certificateCoverage.count({ where: { certificateId, status: 'ACTIVE' } })
   const coverage = await client.certificateCoverage.findMany({ where: { AND: [{ certificateId }, coverageWall(actor)] }, select: COVERAGE_SELECT, orderBy: [{ status: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }] })
   return {
@@ -238,9 +238,9 @@ export async function certificateDetail(client: FactoryClient | CommandTx, actor
 /** A certificate the caller may view, or not found. */
 export async function readCertificate(caller: CommandCaller, certificateId: string): Promise<CertificateRow> {
   const context = officeOf(caller)
-  if (!isUuid(certificateId)) throw new NotFoundError('Certificate not found.')
+  if (!isUuid(certificateId)) throw new NotFoundError('Certificate not found.', 'Certificato non trovato.')
   const row = await caller.withClient((client) => client.certificate.findUnique({ where: { id: certificateId }, select: CERTIFICATE_SELECT }))
-  if (!row || !can(actorOf(context), CERTIFICATES_VIEW, scopeOf(row))) throw new NotFoundError('Certificate not found.')
+  if (!row || !can(actorOf(context), CERTIFICATES_VIEW, scopeOf(row))) throw new NotFoundError('Certificate not found.', 'Certificato non trovato.')
   return row
 }
 
@@ -303,19 +303,19 @@ export interface CertificateInput {
 const atBody = (issues: readonly Issue[]): Issue[] => issues.map((issue) => ({ path: `body/${issue.path}`, message: issue.message }))
 const isUniqueViolation = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'P2002'
 const duplicate = (fields: { notifiedBodyNumber: string; number: string }) =>
-  new ConflictError(`Notified body ${fields.notifiedBodyNumber} already has a certificate ${fields.number} in the register.`)
+  new ConflictError(`Notified body ${fields.notifiedBodyNumber} already has a certificate ${fields.number} in the register.`, `L'organismo ${fields.notifiedBodyNumber} ha già un certificato ${fields.number} nel registro.`)
 
 /** The holder company and party exist in the tenant; the number is not in the register yet (but for `except`). */
 async function checkReferences(caller: CommandCaller, fields: CertificateFields, except?: string): Promise<void> {
   const problems: Issue[] = []
   await caller.withClient(async (client) => {
     if (fields.companyId && !(await client.company.findUnique({ where: { id: fields.companyId }, select: { id: true } }))) {
-      problems.push({ path: 'body/companyId', message: 'Not a company of the tenant.' })
+      problems.push({ path: 'body/companyId', ...said('Not a company of the tenant.', 'Non è una nostra società.') })
     }
     if (fields.holderPartyId && !(await client.party.findUnique({ where: { id: fields.holderPartyId }, select: { id: true } }))) {
-      problems.push({ path: 'body/holderPartyId', message: 'Not a party of the tenant.' })
+      problems.push({ path: 'body/holderPartyId', ...said('Not a party of the tenant.', 'Non è un nostro contatto.') })
     }
-    if (problems.length > 0) throw new ValidationError('The certificate is not valid.', problems)
+    if (problems.length > 0) throw new ValidationError('The certificate is not valid.', problems, 'Il certificato non è valido.')
     const taken = await client.certificate.findFirst({
       where: { notifiedBodyNumber: fields.notifiedBodyNumber, number: fields.number, ...(except ? { id: { not: except } } : {}) },
       select: { id: true },
@@ -362,7 +362,7 @@ export async function createCertificate(caller: CommandCaller, input: Certificat
   const fields = fieldsFrom(input)
   const note = input.note?.trim() || null
   const problems = certificateProblems(fields)
-  if (problems.length > 0) throw new ValidationError('The certificate is not valid.', atBody(problems))
+  if (problems.length > 0) throw new ValidationError('The certificate is not valid.', atBody(problems), 'Il certificato non è valido.')
   mayManage(caller, fields)
   await checkReferences(caller, fields)
   try {
@@ -388,7 +388,7 @@ export interface UpdateInput extends Partial<CertificateInput> {
 }
 
 const draftOnly = (row: { status: string; number: string }) =>
-  new InvalidStateError(`Certificate ${row.number} is ${row.status}: only a draft is edited. A registered certificate changes only its status; a new or extended certificate is a new one.`)
+  new InvalidStateError(`Certificate ${row.number} is ${row.status}: only a draft is edited. A registered certificate changes only its status; a new or extended certificate is a new one.`, `Il certificato ${row.number} non è una bozza: cambia solo il suo stato. Per un certificato nuovo o esteso aggiungine un altro.`)
 
 /** compliance.certificates.update: edits a DRAFT (version-guarded). */
 export async function updateCertificate(caller: CommandCaller, certificateId: string, input: UpdateInput, idempotencyKey?: string): Promise<CertificateDetail> {
@@ -403,7 +403,7 @@ export async function updateCertificate(caller: CommandCaller, certificateId: st
   const fields = keepsModelBack(actorOf(officeOf(caller)), before) && typed.modelReference === null && typed.holderPartyId === null ? { ...typed, modelReference: before.modelReference } : typed
   const note = newNote === undefined ? before.note : newNote?.trim() || null
   const problems = certificateProblems(fields)
-  if (problems.length > 0) throw new ValidationError('The certificate is not valid.', atBody(problems))
+  if (problems.length > 0) throw new ValidationError('The certificate is not valid.', atBody(problems), 'Il certificato non è valido.')
   // Moving it to another company or holder needs manage over the new one too.
   mayManage(caller, fields)
   await checkReferences(caller, fields, certificateId)
@@ -458,8 +458,8 @@ export async function moveCertificate(caller: CommandCaller, certificateId: stri
   const before = await readCertificate(caller, certificateId)
   mayManage(caller, before)
   const to = MOVES[move]
-  if (move === 'issue' && before.status !== 'DRAFT') throw new InvalidStateError(`Certificate ${before.number} is ${before.status}: only a draft is registered.`)
-  if (move === 'reinstate' && before.status !== 'SUSPENDED') throw new InvalidStateError(`Certificate ${before.number} is ${before.status}: only a suspended certificate is reinstated.`)
+  if (move === 'issue' && before.status !== 'DRAFT') throw new InvalidStateError(`Certificate ${before.number} is ${before.status}: only a draft is registered.`, `Il certificato ${before.number} non è una bozza: si registra solo una bozza.`)
+  if (move === 'reinstate' && before.status !== 'SUSPENDED') throw new InvalidStateError(`Certificate ${before.number} is ${before.status}: only a suspended certificate is reinstated.`, `Il certificato ${before.number} non è sospeso: si riattiva solo un certificato sospeso.`)
   const reason = input.reason?.trim() || null
   const { result } = await certificateCommand(
     caller,

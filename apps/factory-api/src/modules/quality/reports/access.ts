@@ -98,11 +98,11 @@ export async function placeOf(db: Reader, caller: CommandCaller, query: { readon
   let site: ReportSite | undefined
   if (query.siteId) {
     const found = isUuid(query.siteId) ? await db.site.findUnique({ where: { id: query.siteId }, select: SITE_SELECT }) : null
-    if (!found || (context.companyId && found.companyId !== context.companyId) || !can(actor, QUALITY_REPORTS_VIEW, { companyId: found.companyId, siteId: found.id })) throw new NotFoundError('Site not found.')
+    if (!found || (context.companyId && found.companyId !== context.companyId) || !can(actor, QUALITY_REPORTS_VIEW, { companyId: found.companyId, siteId: found.id })) throw new NotFoundError('Site not found.', 'Stabilimento non trovato.')
     site = found
   } else {
     site = sites[0]
-    if (!site) throw new NotFoundError('No site of this company has quality reports you may read.')
+    if (!site) throw new NotFoundError('No site of this company has quality reports you may read.', 'Nessuno stabilimento di questa società ha rapporti di qualità che puoi leggere.')
   }
   // B-PR-06 (the brand wall): a quality report counts every customer's work at the site: it needs every customer (403 in words
   // that name none).

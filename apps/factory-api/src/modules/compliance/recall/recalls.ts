@@ -22,7 +22,7 @@ import {
   type RecallScope,
   type RecallStatus,
 } from '@nexus/factory-domain/compliance/recall/rules'
-import { ConflictError, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { unholdableWords, type HoldSubjectType } from '@nexus/factory-domain/quality/holds/rules'
@@ -353,13 +353,13 @@ async function checkScope(db: Reader, companyId: string, styleId: string, scope:
   const problems: Issue[] = scopeProblems(scope)
   if (scope.workOrderIds.length) {
     const found = new Set((await db.workOrder.findMany({ where: { id: { in: [...scope.workOrderIds] }, companyId, styleId }, select: { id: true } })).map((row) => row.id))
-    scope.workOrderIds.forEach((id, index) => found.has(id) || problems.push({ path: `body/workOrderIds/${index}`, message: "Not a work order of this company and the entry's style." }))
+    scope.workOrderIds.forEach((id, index) => found.has(id) || problems.push({ path: `body/workOrderIds/${index}`, ...inWords("Not a work order of this company and the entry's style.", 'Non è un ordine di lavoro di questa società e del modello della voce.') }))
   }
   if (scope.shipmentIds.length) {
     const found = new Set((await db.shipment.findMany({ where: { id: { in: [...scope.shipmentIds] }, companyId }, select: { id: true } })).map((row) => row.id))
-    scope.shipmentIds.forEach((id, index) => found.has(id) || problems.push({ path: `body/shipmentIds/${index}`, message: 'Not a shipment of this company.' }))
+    scope.shipmentIds.forEach((id, index) => found.has(id) || problems.push({ path: `body/shipmentIds/${index}`, ...inWords('Not a shipment of this company.', 'Non è una spedizione di questa società.') }))
   }
-  if (problems.length > 0) throw new ValidationError('The scope is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The scope is not valid.', problems, 'Quello che si richiama non è indicato bene.')
 }
 
 interface ScopeInput {
@@ -416,7 +416,7 @@ export async function draftRecall(caller: CommandCaller, entryId: string, body: 
   const context = officeOf(caller)
   const entry = await caller.withClient((db) => visibleEntry(db, context, entryId))
   assertMay(context, RECALL_MANAGE, entryScope(entry), 'Drafting a recall or withdrawal')
-  if (entry.status !== 'OPEN') throw new ConflictError(`Register entry ${entry.reference} is closed: a recall or withdrawal is drafted while it is open.`)
+  if (entry.status !== 'OPEN') throw new ConflictError(`Register entry ${entry.reference} is closed: a recall or withdrawal is drafted while it is open.`, `La voce ${entry.reference} è chiusa: un richiamo o un ritiro si prepara finché è aperta.`)
   const { scope, notice } = await caller.withClient(async (db) => {
     const scope = scopeGiven(body) ? widenScope(scopeFrom(body), { workOrderIds: await lotWorkOrders(db, entry, body.lotIds ?? []) }) : await scopeOfEntry(db, entry, body.lotIds ?? [])
     await checkScope(db, entry.companyId, entry.styleId, scope)
@@ -424,7 +424,7 @@ export async function draftRecall(caller: CommandCaller, entryId: string, body: 
     return { scope, notice }
   })
   const problems = body.publicNotice ? publicNoticeProblems(notice, 'body/publicNotice') : []
-  if (problems.length > 0) throw new ValidationError('The public notice is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The public notice is not valid.', problems, "L'avviso pubblico non è valido.")
   const { result } = await guarded(() =>
     runCommand(
       caller,
@@ -478,20 +478,20 @@ export async function editRecall(caller: CommandCaller, recallId: string, body: 
   const before = await caller.withClient((db) => readRecall(db, context, recallId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId, partyId: before.registerEntry.partyId }, 'Editing a recall or withdrawal')
   const finished = before.status === 'CLOSED' || before.status === 'CANCELLED'
-  if (finished && (scopeGiven(body) || body.publicNotice !== undefined)) throw new ConflictError(`${before.number} is ${before.status}: only its note changes.`)
+  if (finished && (scopeGiven(body) || body.publicNotice !== undefined)) throw new ConflictError(`${before.number} is ${before.status}: only its note changes.`, `${before.number} è finito: cambia solo la nota.`)
   const old = scopeOfRecall(before)
   const scope = !scopeGiven(body) ? old : before.status === 'DRAFT' ? scopeFrom({ ...old, ...body }) : widenScope(old, scopeFrom(body))
-  if (before.status === 'ACTIVE' && !scopeWidensOnly(old, scope)) throw new ConflictError('A started recall only widens its scope.')
+  if (before.status === 'ACTIVE' && !scopeWidensOnly(old, scope)) throw new ConflictError('A started recall only widens its scope.', 'Un richiamo avviato si può solo allargare.')
   if (scopeGiven(body)) await caller.withClient((db) => checkScope(db, before.companyId, before.styleId, scope))
   const oldNotice = noticeOf(before.publicNotice)
   let notice: PublicNotice | null = oldNotice
   if (body.publicNotice !== undefined) {
     notice = before.noticePublishedAt !== null ? { ...(oldNotice ?? {}), ...body.publicNotice } : body.publicNotice
     if (before.noticePublishedAt !== null && oldNotice && !noticeOnlyGrows(oldNotice, notice)) {
-      throw new ConflictError('The public notice was published: its words stay as they are; a language may be added.')
+      throw new ConflictError('The public notice was published: its words stay as they are; a language may be added.', "L'avviso è già pubblico: le parole restano; puoi aggiungere una lingua.")
     }
     const problems = publicNoticeProblems(notice, 'body/publicNotice')
-    if (problems.length > 0) throw new ValidationError('The public notice is not valid.', problems)
+    if (problems.length > 0) throw new ValidationError('The public notice is not valid.', problems, "L'avviso pubblico non è valido.")
   }
   const widened = before.status === 'ACTIVE' && JSON.stringify(scope) !== JSON.stringify(old)
   await guarded(() =>
@@ -533,8 +533,8 @@ export async function startRecall(caller: CommandCaller, recallId: string, body:
   const context = officeOf(caller)
   const before = await caller.withClient((db) => readRecall(db, context, recallId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId, partyId: before.registerEntry.partyId }, 'Starting a recall or withdrawal')
-  if (before.status !== 'DRAFT') throw new ConflictError(`${before.number} is ${before.status}: only a draft starts.`)
-  if (before.registerEntry.status !== 'OPEN') throw new ConflictError(`Register entry ${before.registerEntry.reference} is closed: a recall starts while it is open.`)
+  if (before.status !== 'DRAFT') throw new ConflictError(`${before.number} is ${before.status}: only a draft starts.`, `${before.number} non è una bozza: si avvia solo una bozza.`)
+  if (before.registerEntry.status !== 'OPEN') throw new ConflictError(`Register entry ${before.registerEntry.reference} is closed: a recall starts while it is open.`, `La voce ${before.registerEntry.reference} è chiusa: un richiamo si avvia finché è aperta.`)
   await guarded(() =>
     runCommand(
       caller,
@@ -578,7 +578,7 @@ export async function holdRecall(caller: CommandCaller, recallId: string, body: 
   const context = officeOf(caller)
   const before = await caller.withClient((db) => readRecall(db, context, recallId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId, partyId: before.registerEntry.partyId }, 'Holding what a recall calls back')
-  if (before.status !== 'DRAFT' && before.status !== 'ACTIVE') throw new ConflictError(`${before.number} is ${before.status}: its holds are kept as they are.`)
+  if (before.status !== 'DRAFT' && before.status !== 'ACTIVE') throw new ConflictError(`${before.number} is ${before.status}: its holds are kept as they are.`, `${before.number} è finito: i suoi blocchi restano come sono.`)
   const { result } = await guarded(() =>
     runCommand(
       caller,
@@ -587,7 +587,7 @@ export async function holdRecall(caller: CommandCaller, recallId: string, body: 
         const { tx, audit } = tools
         const trace = await traceOfRecall(tx, before)
         const { picks, alreadyHeld } = await holdPlan(tx, before, trace)
-        if (picks.length === 0) throw new DomainError('conflict', alreadyHeld > 0 ? 'Everything of it still here is on hold already.' : 'Nothing it calls back is still here to hold: what left is followed per customer.', [{ path: 'problem/NOTHING_TO_HOLD', message: 'Nothing to hold.' }])
+        if (picks.length === 0) throw new DomainError('conflict', alreadyHeld > 0 ? 'Everything of it still here is on hold already.' : 'Nothing it calls back is still here to hold: what left is followed per customer.', [{ path: 'problem/NOTHING_TO_HOLD', ...inWords('Nothing to hold.', 'Niente da bloccare.') }], { en: alreadyHeld > 0 ? 'Everything of it still here is on hold already.' : 'Nothing it calls back is still here to hold: what left is followed per customer.', it: alreadyHeld > 0 ? 'Tutto quello che è ancora qui è già bloccato.' : 'Niente di quello richiamato è ancora qui: quello che è partito si segue cliente per cliente.' })
         const groups = new Map<string, HoldPick[]>()
         for (const pick of picks) groups.set(`${pick.subjectType}:${pick.siteId}`, [...(groups.get(`${pick.subjectType}:${pick.siteId}`) ?? []), pick])
         const placed: { id: string; number: string | null; subjectType: HoldSubjectType; subjects: number; siteId: string }[] = []
@@ -625,11 +625,11 @@ export async function publishNotice(caller: CommandCaller, recallId: string, bod
   const before = await caller.withClient((db) => readRecall(db, context, recallId))
   assertMay(context, RECALL_SEND, { companyId: before.companyId, partyId: before.registerEntry.partyId }, "Publishing a recall's public notice")
   options.stepUp()
-  if (before.status !== 'ACTIVE') throw new ConflictError(before.status === 'DRAFT' ? `Start ${before.number} first: its notice is published while it runs.` : `${before.number} is ${before.status}: its notice is not published any more.`)
-  if (before.noticePublishedAt !== null) throw new ConflictError(`The notice of ${before.number} was published on ${toUtcIso(before.noticePublishedAt)}.`)
+  if (before.status !== 'ACTIVE') throw new ConflictError(before.status === 'DRAFT' ? `Start ${before.number} first: its notice is published while it runs.` : `${before.number} is ${before.status}: its notice is not published any more.`, before.status === 'DRAFT' ? `Prima avvia ${before.number}: l'avviso si pubblica mentre è in corso.` : `${before.number} è finito: il suo avviso non si pubblica più.`)
+  if (before.noticePublishedAt !== null) throw new ConflictError(`The notice of ${before.number} was published on ${toUtcIso(before.noticePublishedAt)}.`, `L'avviso di ${before.number} è stato pubblicato il ${toUtcIso(before.noticePublishedAt)}.`)
   const notice = body.publicNotice ?? noticeOf(before.publicNotice)
   const problems = publicNoticeProblems(notice, 'body/publicNotice')
-  if (problems.length > 0) throw new ValidationError('The public notice is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The public notice is not valid.', problems, "L'avviso pubblico non è valido.")
   await guarded(() =>
     runCommand(
       caller,
@@ -652,8 +652,8 @@ export async function withdrawNotice(caller: CommandCaller, recallId: string, bo
   const context = officeOf(caller)
   const before = await caller.withClient((db) => readRecall(db, context, recallId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId, partyId: before.registerEntry.partyId }, "Taking down a recall's public notice")
-  if (before.noticePublishedAt === null) throw new ConflictError(`The notice of ${before.number} was never published.`)
-  if (before.noticeWithdrawnAt !== null) throw new ConflictError(`The notice of ${before.number} was taken down already.`)
+  if (before.noticePublishedAt === null) throw new ConflictError(`The notice of ${before.number} was never published.`, `L'avviso di ${before.number} non è mai stato pubblicato.`)
+  if (before.noticeWithdrawnAt !== null) throw new ConflictError(`The notice of ${before.number} was taken down already.`, `L'avviso di ${before.number} è già stato tolto.`)
   await guarded(() =>
     runCommand(
       caller,
@@ -688,21 +688,21 @@ export async function addProgress(caller: CommandCaller, recallId: string, body:
   const context = officeOf(caller)
   const before = await caller.withClient((db) => readRecall(db, context, recallId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId, partyId: before.registerEntry.partyId }, 'Following a recall per customer')
-  if (before.status !== 'DRAFT' && before.status !== 'ACTIVE') throw new ConflictError(`${before.number} is ${before.status}: its progress stays as it ended.`)
+  if (before.status !== 'DRAFT' && before.status !== 'ACTIVE') throw new ConflictError(`${before.number} is ${before.status}: its progress stays as it ended.`, `${before.number} è finito: il suo andamento resta com'è.`)
   const counts = { unitsSent: body.unitsSent, unitsReturned: body.unitsReturned ?? 0, unitsRepaired: body.unitsRepaired ?? 0, unitsDestroyed: body.unitsDestroyed ?? 0 }
   const problems = progressProblems(counts)
-  if (problems.length > 0) throw new ValidationError('The counts are not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The counts are not valid.', problems, 'I conteggi non sono validi.')
   const sameCustomer = before.progress.filter((entry) => entry.partyId === body.partyId)
-  if (sameCustomer.some((entry) => (entry.shipmentId ?? null) === (body.shipmentId ?? null))) throw new ConflictError('This customer (and shipment) has its row already: record its counts there.')
+  if (sameCustomer.some((entry) => (entry.shipmentId ?? null) === (body.shipmentId ?? null))) throw new ConflictError('This customer (and shipment) has its row already: record its counts there.', 'Questo cliente (e questa spedizione) ha già la sua riga: scrivi lì i numeri.')
   if (body.shipmentId === undefined ? sameCustomer.length > 0 : sameCustomer.some((entry) => entry.shipmentId === null)) {
-    throw new ConflictError('A customer is followed either as a whole or per shipment, not both: record the counts on its rows.')
+    throw new ConflictError('A customer is followed either as a whole or per shipment, not both: record the counts on its rows.', 'Un cliente si segue tutto insieme o spedizione per spedizione, non in tutti e due i modi: usa le sue righe.')
   }
   await caller.withClient(async (db) => {
     const party = await db.party.findUnique({ where: { id: body.partyId }, select: { companyId: true } })
-    if (!party || (party.companyId !== null && party.companyId !== before.companyId)) throw new ValidationError('The customer is not a party of this company.', [{ path: 'body/partyId', message: 'Choose a party of this company (or of every company).' }])
+    if (!party || (party.companyId !== null && party.companyId !== before.companyId)) throw new ValidationError('The customer is not a party of this company.', [{ path: 'body/partyId', ...inWords('Choose a party of this company (or of every company).', 'Scegli un contatto di questa società (o di tutte).') }], 'Il cliente non è di questa società.')
     if (body.shipmentId) {
       const shipment = await db.shipment.findUnique({ where: { id: body.shipmentId }, select: { companyId: true, partyId: true } })
-      if (!shipment || shipment.companyId !== before.companyId || shipment.partyId !== body.partyId) throw new ValidationError('The shipment is not one of this company to this customer.', [{ path: 'body/shipmentId', message: 'Choose a shipment of this company to this customer.' }])
+      if (!shipment || shipment.companyId !== before.companyId || shipment.partyId !== body.partyId) throw new ValidationError('The shipment is not one of this company to this customer.', [{ path: 'body/shipmentId', ...inWords('Choose a shipment of this company to this customer.', 'Scegli una spedizione di questa società a questo cliente.') }], 'La spedizione non è di questa società a questo cliente.')
     }
   })
   await guarded(
@@ -741,8 +741,8 @@ export async function recordProgress(caller: CommandCaller, recallId: string, pr
   const before = await caller.withClient((db) => readRecall(db, context, recallId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId, partyId: before.registerEntry.partyId }, 'Following a recall per customer')
   const row = before.progress.find((entry) => entry.id === progressId)
-  if (!row) throw new NotFoundError('Progress row not found.')
-  if (before.status !== 'DRAFT' && before.status !== 'ACTIVE') throw new ConflictError(`${before.number} is ${before.status}: its progress stays as it ended.`)
+  if (!row) throw new NotFoundError('Progress row not found.', 'Riga non trovata.')
+  if (before.status !== 'DRAFT' && before.status !== 'ACTIVE') throw new ConflictError(`${before.number} is ${before.status}: its progress stays as it ended.`, `${before.number} è finito: il suo andamento resta com'è.`)
   const counts = {
     unitsSent: body.unitsSent ?? row.unitsSent,
     unitsReturned: body.unitsReturned ?? row.unitsReturned,
@@ -750,7 +750,7 @@ export async function recordProgress(caller: CommandCaller, recallId: string, pr
     unitsDestroyed: body.unitsDestroyed ?? row.unitsDestroyed,
   }
   const problems = progressProblems(counts)
-  if (problems.length > 0) throw new ValidationError('The counts are not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The counts are not valid.', problems, 'I conteggi non sono validi.')
   await guarded(() =>
     runCommand(
       caller,
@@ -782,7 +782,7 @@ export async function closeRecall(caller: CommandCaller, recallId: string, body:
   const context = officeOf(caller)
   const before = await caller.withClient((db) => readRecall(db, context, recallId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId, partyId: before.registerEntry.partyId }, 'Closing a recall or withdrawal')
-  if (before.status !== 'ACTIVE') throw new ConflictError(before.status === 'DRAFT' ? `${before.number} never started: cancel it instead.` : `${before.number} is ${before.status} already.`)
+  if (before.status !== 'ACTIVE') throw new ConflictError(before.status === 'DRAFT' ? `${before.number} never started: cancel it instead.` : `${before.number} is ${before.status} already.`, before.status === 'DRAFT' ? `${before.number} non è mai partito: annullalo.` : `${before.number} è già finito.`)
   await guarded(() =>
     runCommand(
       caller,
@@ -807,7 +807,7 @@ export async function cancelRecall(caller: CommandCaller, recallId: string, body
   const context = officeOf(caller)
   const before = await caller.withClient((db) => readRecall(db, context, recallId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId, partyId: before.registerEntry.partyId }, 'Cancelling a recall or withdrawal')
-  if (before.status !== 'DRAFT') throw new ConflictError(before.status === 'ACTIVE' ? `${before.number} started: close it with how it ended.` : `${before.number} is ${before.status} already.`)
+  if (before.status !== 'DRAFT') throw new ConflictError(before.status === 'ACTIVE' ? `${before.number} started: close it with how it ended.` : `${before.number} is ${before.status} already.`, before.status === 'ACTIVE' ? `${before.number} è avviato: chiudilo e scrivi com'è finito.` : `${before.number} è già finito.`)
   await guarded(() =>
     runCommand(
       caller,

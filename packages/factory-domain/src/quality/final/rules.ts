@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue, type BothWords } from '../../core/errors'
 import { inBoth, type CheckResult } from '../../core/overrides'
 import { Dec } from '../../tax/decimal'
 import { GARMENT_ZONES } from '../defects/rules'
@@ -363,11 +363,11 @@ export const INSPECTION_DUE_MAX_DAYS = 366
  * By when an open inspection is due (Inspection.dueAt, W2b schema wave 2; the office sets and moves it while it is OPEN,
  * the floor never does): a time after now and at most a year ahead. Null clears it.
  */
-export function dueProblem(dueAt: Date | null, now: Date): { readonly path: string; readonly message: string } | null {
+export function dueProblem(dueAt: Date | null, now: Date): { readonly path: string; readonly message: string; readonly words?: BothWords } | null {
   if (dueAt === null) return null
-  if (Number.isNaN(dueAt.getTime())) return { path: 'dueAt', message: 'A date and time.' }
-  if (dueAt.getTime() <= now.getTime()) return { path: 'dueAt', message: 'The inspection is due later than now.' }
-  if (dueAt.getTime() > now.getTime() + INSPECTION_DUE_MAX_DAYS * 86_400_000) return { path: 'dueAt', message: 'At most a year ahead.' }
+  if (Number.isNaN(dueAt.getTime())) return { path: 'dueAt', ...inWords('A date and time.', "Una data e un'ora.") }
+  if (dueAt.getTime() <= now.getTime()) return { path: 'dueAt', ...inWords('The inspection is due later than now.', "L'ispezione deve scadere più tardi di adesso.") }
+  if (dueAt.getTime() > now.getTime() + INSPECTION_DUE_MAX_DAYS * 86_400_000) return { path: 'dueAt', ...inWords('At most a year ahead.', 'Al massimo tra un anno.') }
   return null
 }
 

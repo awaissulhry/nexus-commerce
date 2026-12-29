@@ -1,4 +1,4 @@
-import { ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { QUALITY_CAPA_MANAGE } from '@nexus/factory-domain/quality/capa/permissions'
@@ -52,10 +52,10 @@ function emitAction(tools: Pick<CommandTools, 'emit'>, capa: Pick<CapaRow, 'id' 
 
 /** Inside the command: the action's row locked, of this CAPA, OPEN, at the version the caller read. */
 async function lockAction(tools: CommandTools, capaId: string, actionId: string, version: number): Promise<ActionRow> {
-  if (!isUuid(actionId)) throw new NotFoundError('Action not found.')
+  if (!isUuid(actionId)) throw new NotFoundError('Action not found.', 'Azione non trovata.')
   await tools.tx.$queryRaw`SELECT "id" FROM "CapaAction" WHERE "id" = ${actionId}::uuid FOR UPDATE`
   const row = await tools.tx.capaAction.findUnique({ where: { id: actionId }, select: ACTION_COLUMNS })
-  if (!row || row.capaId !== capaId) throw new NotFoundError('Action not found.')
+  if (!row || row.capaId !== capaId) throw new NotFoundError('Action not found.', 'Azione non trovata.')
   if (row.status !== 'OPEN') throw held('ACTION_ENDED', `Action ${row.seq} is ${row.status === 'DONE' ? 'done' : 'cancelled'}: it never changes.`)
   if (row.version !== version) throw new StaleVersionError('CapaAction', actionId, row.version, version)
   return row
@@ -82,8 +82,8 @@ export async function addAction(caller: CommandCaller, capaId: string, body: Add
       ...actionDraftProblems(body, true, today),
       ...(await peopleProblems(tx, context, scopeOf(row), [{ path: 'ownerId', userId: body.ownerId }, { path: 'escalateToId', userId: body.escalateToId }], now)),
     ]
-    if (count >= CAPA_LIMITS.actions) problems.push({ path: 'description', message: `A CAPA has at most ${CAPA_LIMITS.actions} actions.` })
-    if (problems.length > 0) refuse(problems, 'The action is not complete.')
+    if (count >= CAPA_LIMITS.actions) problems.push({ path: 'description', ...inWords(`A CAPA has at most ${CAPA_LIMITS.actions} actions.`, `Una CAPA ha al massimo ${CAPA_LIMITS.actions} azioni.`) })
+    if (problems.length > 0) refuse(problems, 'The action is not complete.', "L'azione non è completa.")
     const last = await tx.capaAction.findFirst({ where: { capaId }, select: { seq: true }, orderBy: { seq: 'desc' } })
     const action = await tx.capaAction.create({
       data: { id: newId(), capaId, seq: (last?.seq ?? 0) + 1, kind: body.kind, description: body.description.trim(), ownerId: body.ownerId ?? context.actorId, dueOn: asDay(body.dueOn), escalateToId: body.escalateToId ?? null, createdAt: now, updatedAt: now, createdById: context.actorId },
@@ -110,7 +110,7 @@ export async function editAction(caller: CommandCaller, capaId: string, actionId
     const today = await companyDay(tx, row.companyId, now)
     const problems: Issue[] = [
       ...actionDraftProblems({ description: body.description }, false, today),
-      ...(dueMoved && body.dueOn! < today ? [{ path: 'dueOn', message: 'A due day moves to today or later.' }] : []),
+      ...(dueMoved && body.dueOn! < today ? [{ path: 'dueOn', ...inWords('A due day moves to today or later.', 'La scadenza si può spostare a oggi o più avanti.') }] : []),
       ...(await peopleProblems(
         tx,
         context,
@@ -119,7 +119,7 @@ export async function editAction(caller: CommandCaller, capaId: string, actionId
         now,
       )),
     ]
-    if (problems.length > 0) refuse(problems, 'The change is not valid.')
+    if (problems.length > 0) refuse(problems, 'The change is not valid.', 'La modifica non è valida.')
     const data = {
       ...(body.kind !== undefined ? { kind: body.kind } : {}),
       ...(body.description !== undefined ? { description: body.description.trim() } : {}),
@@ -147,11 +147,11 @@ export async function doneAction(caller: CommandCaller, capaId: string, actionId
     const { tx, now } = tools
     const row = await lockCapaRow(tools, capaId, { bump: false })
     const before = await lockAction(tools, capaId, actionId, body.version)
-    if (!mayRecordDone(context, row, before)) throw new ForbiddenError('Only its owner, or quality, records an action done.')
+    if (!mayRecordDone(context, row, before)) throw new ForbiddenError('Only its owner, or quality, records an action done.', "Solo chi ne è responsabile, o la qualità, segna un'azione come fatta.")
     const note = body.evidenceNote?.trim() || null
-    if (note && note.length > CAPA_LIMITS.evidence) refuse([{ path: 'evidenceNote', message: `At most ${CAPA_LIMITS.evidence} characters.` }], 'The evidence is too long.')
+    if (note && note.length > CAPA_LIMITS.evidence) refuse([{ path: 'evidenceNote', ...inWords(`At most ${CAPA_LIMITS.evidence} characters.`, `Al massimo ${CAPA_LIMITS.evidence} caratteri.`) }], 'The evidence is too long.', 'La prova scritta è troppo lunga.')
     const files = await tx.storedFile.count({ where: { recordType: 'CapaAction', recordId: actionId, status: 'AVAILABLE' } })
-    if (!note && files === 0) refuse([{ path: 'evidenceNote', message: 'Say what was done, or add a file of it first.' }], 'The evidence is missing.')
+    if (!note && files === 0) refuse([{ path: 'evidenceNote', ...inWords('Say what was done, or add a file of it first.', 'Scrivi che cosa è stato fatto, oppure aggiungi prima un file.') }], 'The evidence is missing.', 'Manca la prova.')
     const action = await tx.capaAction.update({ where: { id: actionId }, data: { status: 'DONE', doneAt: now, doneById: context.actorId, evidenceNote: note, version: { increment: 1 }, updatedAt: now }, select: ACTION_COLUMNS })
     const closed = await closeReminderTasks(tools, row, before, 'DONE', context.actorId)
     tools.audit({ action: 'quality.doneCapaAction', recordType: CAPA_RECORD, recordId: capaId, companyId: row.companyId, before: { actionId, status: 'OPEN' }, after: { actionId, seq: action.seq, status: 'DONE', doneAt: now.toISOString(), doneById: context.actorId, evidenceNote: note, files, tasksClosed: closed } })
@@ -165,7 +165,7 @@ export async function doneAction(caller: CommandCaller, capaId: string, actionId
 export async function cancelAction(caller: CommandCaller, capaId: string, actionId: string, body: { readonly version: number; readonly reason: string }, idempotencyKey?: string) {
   const { capa } = await officeCapa(caller, capaId, QUALITY_CAPA_MANAGE)
   assertOpen(capa)
-  if (!body.reason.trim()) refuse([{ path: 'reason', message: 'Say why the action is cancelled.' }], 'Say why it is cancelled.')
+  if (!body.reason.trim()) refuse([{ path: 'reason', ...inWords('Say why the action is cancelled.', "Scrivi perché annulli l'azione.") }], 'Say why it is cancelled.', 'Scrivi perché la annulli.')
   const { result } = await command(caller, { name: 'quality.cancelCapaAction', idempotencyKey, input: { capaId, actionId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const context = contextOf(tools)

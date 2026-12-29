@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { CERTIFICATES_MANAGE, CERTIFICATES_VIEW } from '@nexus/factory-domain/compliance/certificates/permissions'
 import { bodyProblems, certificateKindOf, cleanScopes, scopeCheck, type CertificateKind } from '@nexus/factory-domain/compliance/certificates-depth/bodies'
-import { ConflictError, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords as said, ConflictError, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -128,7 +128,7 @@ export async function listBodies(caller: CommandCaller, query: { readonly status
 
 async function readBody(db: Reader, bodyId: string): Promise<BodyRow> {
   const row = isUuid(bodyId) ? await db.notifiedBody.findUnique({ where: { id: bodyId }, select: BODY_SELECT }) : null
-  if (!row) throw new NotFoundError('Notified body not found.')
+  if (!row) throw new NotFoundError('Notified body not found.', 'Organismo notificato non trovato.')
   return row
 }
 
@@ -156,7 +156,7 @@ export interface BodyBody {
 
 const atBody = (issues: readonly Issue[]): Issue[] => issues.map((issue) => ({ path: `body/${issue.path}`, message: issue.message }))
 function check(problems: readonly Issue[]): void {
-  if (problems.length > 0) throw new ValidationError('The notified body is not valid.', atBody(problems))
+  if (problems.length > 0) throw new ValidationError('The notified body is not valid.', atBody(problems), "L'organismo notificato non è valido.")
 }
 const blankToNull = (value: string | null | undefined): string | null | undefined => (value === undefined ? undefined : value === null || value.trim() === '' ? null : value.trim())
 const takenWords = (number: string, name: string) => `Notified body ${number} is in the directory already (${name}): edit that entry, or archive it first.`
@@ -226,7 +226,7 @@ export async function editBody(caller: CommandCaller, bodyId: string, body: Edit
         const number = fields.number ?? before.number
         const nextStatus = body.status ?? before.status
         if (number !== before.number && (await tx.certificate.count({ where: { notifiedBodyId: before.id } })) > 0) {
-          throw new DomainError('conflict', `Certificates name notified body ${before.number} from the directory: its number never changes. A body with another number is another entry.`, [{ path: 'body/number', message: 'Fixed while certificates name the body.' }])
+          throw new DomainError('conflict', `Certificates name notified body ${before.number} from the directory: its number never changes. A body with another number is another entry.`, [{ path: 'body/number', ...said('Fixed while certificates name the body.', 'È fisso finché un certificato usa questo organismo.') }], { en: `Certificates name notified body ${before.number} from the directory: its number never changes. A body with another number is another entry.`, it: `Dei certificati usano l'organismo ${before.number}: il suo numero non cambia mai. Un organismo con un altro numero è un'altra voce.` })
         }
         if (nextStatus === 'ACTIVE' && (number !== before.number || before.status !== 'ACTIVE')) {
           const twin = await tx.notifiedBody.findFirst({ where: { number, status: 'ACTIVE', id: { not: before.id } }, select: { name: true } })

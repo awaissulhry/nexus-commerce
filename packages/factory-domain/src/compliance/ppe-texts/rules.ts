@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { LANGUAGE_CODE } from '../markets/rules'
 import { TEMPLATE_ID as DOC_TEMPLATE_ID } from '../declarations/template'
 import { TEMPLATE_ID as LEAFLET_TEMPLATE_ID } from '../user-information/template'
@@ -142,24 +142,24 @@ export const normaliseCheckedBy = (text: string): string => text.trim()
 export function recordProblems(draft: ApprovalDraft): Issue[] {
   const problems: Issue[] = []
   const kind = draft.templateKind ?? null
-  if (!kind || !(PPE_TEXT_KINDS as readonly string[]).includes(kind)) problems.push({ path: 'body/templateKind', message: 'Which texts: the declaration of conformity, the user information or a label’s class warnings.' })
+  if (!kind || !(PPE_TEXT_KINDS as readonly string[]).includes(kind)) problems.push({ path: 'body/templateKind', ...inWords('Which texts: the declaration of conformity, the user information or a label’s class warnings.', "Quali testi: la dichiarazione di conformità, la nota informativa o le avvertenze di classe di un'etichetta.") })
   const key = (draft.templateKey ?? '').trim()
   const version = draft.templateVersion ?? null
-  if (key === '' || key.length > PPE_TEXT_LIMITS.key || /[\s\p{Cc}]/u.test(key)) problems.push({ path: 'body/templateKey', message: `The template: 1 to ${PPE_TEXT_LIMITS.key} characters without spaces.` })
-  if (version === null || !Number.isInteger(version) || version < 1 || version > PPE_TEXT_LIMITS.version) problems.push({ path: 'body/templateVersion', message: `The template’s version: a whole number from 1 to ${PPE_TEXT_LIMITS.version}.` })
+  if (key === '' || key.length > PPE_TEXT_LIMITS.key || /[\s\p{Cc}]/u.test(key)) problems.push({ path: 'body/templateKey', ...inWords(`The template: 1 to ${PPE_TEXT_LIMITS.key} characters without spaces.`, `L'etichetta: da 1 a ${PPE_TEXT_LIMITS.key} caratteri, senza spazi.`) })
+  if (version === null || !Number.isInteger(version) || version < 1 || version > PPE_TEXT_LIMITS.version) problems.push({ path: 'body/templateVersion', ...inWords(`The template’s version: a whole number from 1 to ${PPE_TEXT_LIMITS.version}.`, `La versione: un numero intero da 1 a ${PPE_TEXT_LIMITS.version}.`) })
   if (kind === 'DOC' || kind === 'USER_INFORMATION') {
     const own = GENERATOR_TEMPLATES[kind]
-    if (key !== '' && version !== null && templateIdOf(key, version) !== own.id) problems.push({ path: 'body/templateKey', message: `The ${kind === 'DOC' ? 'declaration' : 'user information'} generator writes template ${own.key} version ${own.version}: that is the one a consultant checks.` })
+    if (key !== '' && version !== null && templateIdOf(key, version) !== own.id) problems.push({ path: 'body/templateKey', ...inWords(`The ${kind === 'DOC' ? 'declaration' : 'user information'} generator writes template ${own.key} version ${own.version}: that is the one a consultant checks.`, `Nexus scrive ${kind === 'DOC' ? 'la dichiarazione' : 'la nota informativa'} con la versione ${own.version}: è quella che controlla un consulente.`) })
   }
   const languages = draft.languages ?? []
   const normal = normaliseLanguages(languages)
-  if (normal.length === 0 || normal.length > PPE_TEXT_LIMITS.languages) problems.push({ path: 'body/languages', message: `The languages the consultant checked: 1 to ${PPE_TEXT_LIMITS.languages}.` })
-  else if (normal.length !== languages.length) problems.push({ path: 'body/languages', message: 'Each language once.' })
+  if (normal.length === 0 || normal.length > PPE_TEXT_LIMITS.languages) problems.push({ path: 'body/languages', ...inWords(`The languages the consultant checked: 1 to ${PPE_TEXT_LIMITS.languages}.`, `Le lingue che il consulente ha controllato: da 1 a ${PPE_TEXT_LIMITS.languages}.`) })
+  else if (normal.length !== languages.length) problems.push({ path: 'body/languages', ...inWords('Each language once.', 'Ogni lingua una volta sola.') })
   normal.forEach((language, index) => {
-    if (!LANGUAGE_CODE.test(language)) problems.push({ path: `body/languages/${index}`, message: `"${language}" is not a language code (ISO 639: "it", "en", "de").` })
+    if (!LANGUAGE_CODE.test(language)) problems.push({ path: `body/languages/${index}`, ...inWords(`"${language}" is not a language code (ISO 639: "it", "en", "de").`, `"${language}" non è un codice di lingua (ISO 639: "it", "en", "de").`) })
   })
   const checkedBy = normaliseCheckedBy(draft.checkedBy ?? '')
-  if (checkedBy === '' || checkedBy.length > PPE_TEXT_LIMITS.checkedBy || /[\r\n\p{Cc}]/u.test(checkedBy)) problems.push({ path: 'body/checkedBy', message: `Who checked the texts (the consultant’s name and firm): 1 to ${PPE_TEXT_LIMITS.checkedBy} characters on one line.` })
+  if (checkedBy === '' || checkedBy.length > PPE_TEXT_LIMITS.checkedBy || /[\r\n\p{Cc}]/u.test(checkedBy)) problems.push({ path: 'body/checkedBy', ...inWords(`Who checked the texts (the consultant’s name and firm): 1 to ${PPE_TEXT_LIMITS.checkedBy} characters on one line.`, `Chi ha controllato i testi (nome e studio del consulente): da 1 a ${PPE_TEXT_LIMITS.checkedBy} caratteri, su una riga.`) })
   return problems
 }
 
@@ -169,7 +169,7 @@ export const labelFitsApproval = (labelCompanyId: string | null, approvalCompany
 /** Why a withdrawal is refused, in words (paths `body/reason`), or none. */
 export function withdrawProblems(reason: string | null | undefined): Issue[] {
   const words = (reason ?? '').trim()
-  if (words.length < PPE_TEXT_LIMITS.reasonMin || words.length > PPE_TEXT_LIMITS.reason) return [{ path: 'body/reason', message: `Say why it is withdrawn: ${PPE_TEXT_LIMITS.reasonMin} to ${PPE_TEXT_LIMITS.reason} characters.` }]
+  if (words.length < PPE_TEXT_LIMITS.reasonMin || words.length > PPE_TEXT_LIMITS.reason) return [{ path: 'body/reason', ...inWords(`Say why it is withdrawn: ${PPE_TEXT_LIMITS.reasonMin} to ${PPE_TEXT_LIMITS.reason} characters.`, `Scrivi perché la ritiri: da ${PPE_TEXT_LIMITS.reasonMin} a ${PPE_TEXT_LIMITS.reason} caratteri.`) }]
   return []
 }
 

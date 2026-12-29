@@ -19,7 +19,7 @@ import {
   type Section,
   type SectionEdit,
 } from '@nexus/factory-domain/compliance/user-information/rules'
-import { InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { CommandCaller, CommandTools } from '../../../core/command'
@@ -80,7 +80,7 @@ export interface PreviewQuery {
 /** GET /compliance/user-information/preview: the leaflet a style revision would get, without writing it. */
 export async function previewLeaflet(caller: CommandCaller, query: PreviewQuery) {
   const context = officeOf(caller)
-  if (!LANGUAGE.test(query.language)) throw new ValidationError('The language is not valid.', [{ path: 'querystring/language', message: 'A language as an ISO 639 code ("it").' }])
+  if (!LANGUAGE.test(query.language)) throw new ValidationError('The language is not valid.', [{ path: 'querystring/language', ...inWords('A language as an ISO 639 code ("it").', 'Una lingua come codice ISO 639 ("it").') }], 'La lingua non è valida.')
   return caller.withClient(async (db) => {
     const style = await readVisibleStyle(db, context, query.styleId)
     const companyId = await companyOf(db, context, style, query.companyId, 'querystring/companyId')
@@ -203,7 +203,7 @@ export async function wantedTranslations(db: Reader, input: { readonly companyId
     const markets = await packMarkets(db, input.companyId)
     const known = new Set(markets.map((market) => market.code))
     const unknown = input.packs.filter((code) => !known.has(code))
-    if (unknown.length > 0) throw new ValidationError('The markets are not valid.', unknown.map((code) => ({ path: `body/packs/${input.packs.indexOf(code)}`, message: `There is no market ${code} for this company.` })))
+    if (unknown.length > 0) throw new ValidationError('The markets are not valid.', unknown.map((code) => ({ path: `body/packs/${input.packs.indexOf(code)}`, ...inWords(`There is no market ${code} for this company.`, `Questa società non ha il mercato ${code}.`) })), 'I mercati non sono validi.')
     for (const entry of packTranslations(markets, input.packs, input.originalLanguage, [...input.taken, ...out.map((item) => item.language)])) out.push(entry)
   }
   return out
@@ -213,8 +213,8 @@ export async function wantedTranslations(db: Reader, input: { readonly companyId
 export async function createLeaflet(caller: CommandCaller, body: CreateBody, idempotencyKey: string | undefined) {
   const context = officeOf(caller)
   const problems = languageProblems(body.languages, 'body/languages')
-  if (body.languages.length < 1 || body.languages.length > LANGUAGES_MAX) problems.push({ path: 'body/languages', message: `1 to ${LANGUAGES_MAX} languages: the original's first.` })
-  if (problems.length > 0) throw new ValidationError('The user information is not valid.', problems)
+  if (body.languages.length < 1 || body.languages.length > LANGUAGES_MAX) problems.push({ path: 'body/languages', ...inWords(`1 to ${LANGUAGES_MAX} languages: the original's first.`, `Da 1 a ${LANGUAGES_MAX} lingue: prima quella dell'originale.`) })
+  if (problems.length > 0) throw new ValidationError('The user information is not valid.', problems, 'La nota informativa non è valida.')
   const [originalLanguage, ...others] = body.languages as [string, ...string[]]
 
   const prepared = await caller.withClient(async (db) => {
@@ -228,7 +228,7 @@ export async function createLeaflet(caller: CommandCaller, body: CreateBody, ide
     const original = composeUserInformation(fresh.facts, originalLanguage, fresh.book)
     if (original.blocking.length > 0) throw compositionRefusal(original.blocking)
     const wanted = await wantedTranslations(db, { companyId, originalLanguage, languages: others, packs: body.packs ?? [], taken: [] })
-    if (wanted.length + 1 > LANGUAGES_MAX) throw new ValidationError('The user information is not valid.', [{ path: 'body/packs', message: `At most ${LANGUAGES_MAX} languages in one go: start the other packs from the leaflet.` }])
+    if (wanted.length + 1 > LANGUAGES_MAX) throw new ValidationError('The user information is not valid.', [{ path: 'body/packs', ...inWords(`At most ${LANGUAGES_MAX} languages in one go: start the other packs from the leaflet.`, `Al massimo ${LANGUAGES_MAX} lingue alla volta: aggiungi le altre dalla nota informativa.`) }], 'La nota informativa non è valida.')
     const { plans, reads } = await planTranslations(db, { style, revision: revision!, companyId, day }, wanted, original.content.sections)
     return { style, companyId, revision: revision!, read: fresh.read, original, plans, reads }
   })
@@ -246,10 +246,9 @@ export async function createLeaflet(caller: CommandCaller, body: CreateBody, ide
       if (takenOriginal) {
         throw refused('conflict', {
           code: takenOriginal.status === 'WITHDRAWN' ? 'WITHDRAWN' : 'EXISTS',
-          message:
-            takenOriginal.status === 'WITHDRAWN'
+          ...inWords(takenOriginal.status === 'WITHDRAWN'
               ? `The generated user information of ${style.code} version ${revision.revision} in ${originalLanguage} was withdrawn: the next version gets a new one.`
-              : `${style.code} version ${revision.revision} has generated user information in ${originalLanguage} already: open it and refresh it from the records.`,
+              : `${style.code} version ${revision.revision} has generated user information in ${originalLanguage} already: open it and refresh it from the records.`, takenOriginal.status === 'WITHDRAWN' ? `La nota informativa di ${style.code} versione ${revision.revision} (${originalLanguage}) è stata ritirata: ne avrà una nuova la prossima versione.` : `${style.code} versione ${revision.revision} ha già una nota informativa (${originalLanguage}): aprila e aggiornala.`),
         })
       }
       for (const plan of plans) {
@@ -312,7 +311,7 @@ export async function createLeaflet(caller: CommandCaller, body: CreateBody, ide
 /** The composition of a leaflet draft from today's records: an original's, or a translation's on its original's sections. */
 export async function recompose(db: Reader, row: Pick<LeafletRow, 'styleId' | 'revision' | 'translationOfId' | 'companyId' | 'marketCode' | 'certificateId' | 'language'>, day: BusinessDate) {
   const style = await db.style.findUnique({ where: { id: row.styleId }, select: STYLE_SELECT })
-  if (!style) throw new NotFoundError('The style is gone.')
+  if (!style) throw new NotFoundError('The style is gone.', "Il modello non c'è più.")
   const revision: RevisionRow = await readRevision(db, row.styleId, row.revision)
   const original = row.translationOfId ? await db.complianceDocument.findUnique({ where: { id: row.translationOfId }, select: LEAFLET_SELECT }) : null
   const read = await readLeafletComposition(db, { style, revision, companyId: row.companyId, marketCode: row.marketCode, day, citedCertificateId: row.certificateId }, [row.language])
@@ -325,7 +324,7 @@ export async function refreshLeaflet(caller: CommandCaller, documentId: string, 
   const context = officeOf(caller)
   const prepared = await caller.withClient(async (db) => {
     const row = await writableLeaflet(db, context, documentId)
-    if (row.translationStatus === 'CHECKED') throw refused('invalid_state', { code: 'CHECKED', message: 'This translation is checked: undo the check before its words change.' })
+    if (row.translationStatus === 'CHECKED') throw refused('invalid_state', { code: 'CHECKED', ...inWords('This translation is checked: undo the check before its words change.', 'Questa traduzione è controllata: annulla il controllo prima di cambiare le parole.') })
     const fresh = await recompose(db, row, await declarationDay(db, row.companyId))
     if (fresh.composition.blocking.length > 0) throw compositionRefusal(fresh.composition.blocking)
     return { row, ...fresh }
@@ -372,11 +371,11 @@ export interface EditBody {
 export async function editLeaflet(caller: CommandCaller, documentId: string, body: EditBody, idempotencyKey: string | undefined) {
   const context = officeOf(caller)
   const problems = sectionEditProblems(body.sections ?? [])
-  if (body.number !== undefined && body.number !== null && (body.number.trim() === '' || body.number.length > 60)) problems.push({ path: 'body/number', message: 'The number: 1 to 60 characters, or none.' })
-  if (problems.length > 0) throw new ValidationError('The user information is not valid.', problems)
+  if (body.number !== undefined && body.number !== null && (body.number.trim() === '' || body.number.length > 60)) problems.push({ path: 'body/number', ...inWords('The number: 1 to 60 characters, or none.', 'Il numero: da 1 a 60 caratteri, o niente.') })
+  if (problems.length > 0) throw new ValidationError('The user information is not valid.', problems, 'La nota informativa non è valida.')
   const row = await caller.withClient(async (db) => {
     const found = await writableLeaflet(db, context, documentId)
-    if (found.translationStatus === 'CHECKED') throw refused('invalid_state', { code: 'CHECKED', message: 'This translation is checked: undo the check before its words change.' })
+    if (found.translationStatus === 'CHECKED') throw refused('invalid_state', { code: 'CHECKED', ...inWords('This translation is checked: undo the check before its words change.', 'Questa traduzione è controllata: annulla il controllo prima di cambiare le parole.') })
     if (body.marketCode) await readMarket(db, body.marketCode, 'body/marketCode')
     return found
   })
@@ -415,7 +414,7 @@ export async function withdrawLeaflet(caller: CommandCaller, documentId: string,
   const context = officeOf(caller)
   const row = await caller.withClient((db) => writableLeaflet(db, context, documentId))
   const refusal = withdrawRefusal({ status: row.status, reason: body.reason })
-  if (refusal) throw refusal.code === 'REASON' ? new ValidationError('The withdrawal is not valid.', [{ path: 'body/reason', message: refusal.message }]) : new InvalidStateError(refusal.message)
+  if (refusal) throw refusal.code === 'REASON' ? new ValidationError('The withdrawal is not valid.', [{ path: 'body/reason', message: refusal.message }], 'Il ritiro non è valido.') : new InvalidStateError(refusal.message)
   await declarationsCommand(
     caller,
     { name: 'compliance.userInformation.withdraw', idempotencyKey, input: { documentId, ...body }, record: { type: 'ComplianceDocument', id: documentId, expectedVersion: body.version } },

@@ -18,7 +18,7 @@ import {
 } from '@nexus/factory-domain/compliance/declarations-asked/rules'
 import { SUPPLIER_DECLARATIONS_VIEW } from '@nexus/factory-domain/compliance/declarations-asked/permissions'
 import type { DeclarationKind } from '@nexus/factory-domain/compliance/substances/rules'
-import { InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -79,10 +79,10 @@ async function planOf(db: Reader, actor: Actor, context: OfficeContext, body: As
   const byId = new Map(items.map((item) => [item.id, item]))
   body.materials.forEach((entry, index) => {
     const item = byId.get(entry.itemId)
-    if (!item || !can(actor, SUPPLIER_DECLARATIONS_VIEW, { companyId: item.companyId })) issues.push({ path: `body/materials/${index}/itemId`, message: 'Not a material you can see.' })
-    else if (item.kind === 'FINISHED') issues.push({ path: `body/materials/${index}/itemId`, message: `${item.code} is a finished garment: a declaration is asked about a material.` })
+    if (!item || !can(actor, SUPPLIER_DECLARATIONS_VIEW, { companyId: item.companyId })) issues.push({ path: `body/materials/${index}/itemId`, ...inWords('Not a material you can see.', 'Non è un materiale che puoi vedere.') })
+    else if (item.kind === 'FINISHED') issues.push({ path: `body/materials/${index}/itemId`, ...inWords(`${item.code} is a finished garment: a declaration is asked about a material.`, `${item.code} è un capo finito: si chiede una dichiarazione solo per un materiale.`) })
   })
-  if (issues.length > 0) throw new ValidationError('A material asked about is not valid.', issues)
+  if (issues.length > 0) throw new ValidationError('A material asked about is not valid.', issues, 'Un materiale indicato non è valido.')
   const sources = await db.supplierItem.findMany({ where: { itemId: { in: ids }, status: 'ACTIVE' }, select: { itemId: true, partyId: true, supplierArticleCode: true, companyId: true } })
   const wanted = new Map<string, { partyId: string; articleCode: string | null }[]>()
   body.materials.forEach((entry, index) => {
@@ -97,11 +97,11 @@ async function planOf(db: Reader, actor: Actor, context: OfficeContext, body: As
     else {
       if (item.defaultSupplierId) add(item.defaultSupplierId)
       for (const source of sources.filter((row) => row.itemId === item.id)) add(source.partyId)
-      if (list.length === 0) issues.push({ path: `body/materials/${index}/partyId`, message: `${item.code} has no supplier: name the supplier to ask.` })
+      if (list.length === 0) issues.push({ path: `body/materials/${index}/partyId`, ...inWords(`${item.code} has no supplier: name the supplier to ask.`, `${item.code} non ha un fornitore: indica a chi chiedere.`) })
     }
     wanted.set(item.id, list)
   })
-  if (issues.length > 0) throw new ValidationError('A material has no supplier to ask.', issues)
+  if (issues.length > 0) throw new ValidationError('A material has no supplier to ask.', issues, 'Un materiale non ha un fornitore a cui chiedere.')
   const partyIds = [...new Set([...wanted.values()].flat().map((supplier) => supplier.partyId))]
   const partyRows = await db.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, code: true, legalName: true, companyId: true, status: true, roles: true } })
   const portals = new Map((partyIds.length === 0 ? [] : await db.portalSettings.findMany({ where: { partyId: { in: partyIds } }, select: { partyId: true, portalOn: true } })).map((row) => [row.partyId, row.portalOn]))
@@ -109,14 +109,14 @@ async function planOf(db: Reader, actor: Actor, context: OfficeContext, body: As
   // The company that asks: the one named, else the materials' (one), else the suppliers' (one), else the screen's.
   const companies = (values: readonly (string | null)[]) => [...new Set(values.filter((value): value is string => value !== null))]
   const itemCompanies = companies(items.map((item) => item.companyId))
-  if (itemCompanies.length > 1 && !body.companyId) throw new ValidationError('The materials belong to more than one company.', [{ path: 'body/companyId', message: 'Ask for the materials of one company at a time, or name the company that asks.' }])
+  if (itemCompanies.length > 1 && !body.companyId) throw new ValidationError('The materials belong to more than one company.', [{ path: 'body/companyId', ...inWords('Ask for the materials of one company at a time, or name the company that asks.', 'Chiedi per una società alla volta, oppure indica quale chiede.') }], 'I materiali sono di più società.')
   const companyId = body.companyId ?? itemCompanies[0] ?? (companies(partyRows.map((party) => party.companyId)).length === 1 ? companies(partyRows.map((party) => party.companyId))[0]! : null) ?? context.companyId ?? null
-  if (!companyId) throw new ValidationError('Name the company that asks.', [{ path: 'body/companyId', message: 'Every material and supplier is for every company: name the company that asks.' }])
+  if (!companyId) throw new ValidationError('Name the company that asks.', [{ path: 'body/companyId', ...inWords('Every material and supplier is for every company: name the company that asks.', 'Ogni materiale e fornitore vale per tutte le società: indica quale chiede.') }], 'Indica la società che chiede.')
   assertMayManage(actor, companyId)
   items.forEach((item) => {
-    if (item.companyId !== null && item.companyId !== companyId) issues.push({ path: 'body/materials', message: `${item.code} is another company's material.` })
+    if (item.companyId !== null && item.companyId !== companyId) issues.push({ path: 'body/materials', ...inWords(`${item.code} is another company's material.`, `${item.code} è un materiale di un'altra società.`) })
   })
-  if (issues.length > 0) throw new ValidationError('A material is of another company.', issues)
+  if (issues.length > 0) throw new ValidationError('A material is of another company.', issues, "Un materiale è di un'altra società.")
 
   const parties = new Map<string, AskParty>()
   for (const party of partyRows) {
@@ -244,9 +244,9 @@ export async function askDeclarations(caller: CommandCaller & Pick<FastifyReques
   const actor = actorOf(context)
   const now = substancesClock().now()
   const today = await caller.withClient((db) => ownDay(db, body.companyId, now))
-  if (body.materials.length === 0 || body.materials.length > DECLARATION_LIMITS.materials) throw new ValidationError('Ask about 1 to 100 materials.', [{ path: 'body/materials', message: `1 to ${DECLARATION_LIMITS.materials} materials.` }])
+  if (body.materials.length === 0 || body.materials.length > DECLARATION_LIMITS.materials) throw new ValidationError('Ask about 1 to 100 materials.', [{ path: 'body/materials', ...inWords(`1 to ${DECLARATION_LIMITS.materials} materials.`, `Da 1 a ${DECLARATION_LIMITS.materials} materiali.`) }], 'Chiedi per 1-100 materiali.')
   const problems = askProblems(body, today)
-  if (problems.length > 0) throw new ValidationError('The request is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The request is not valid.', problems, 'La richiesta non è valida.')
   const answer = (plan: Plan, done: ReadonlyMap<AskGroup, { requestId: string; number: string }>, sent: boolean) => ({
     sent,
     companyId: plan.companyId,
@@ -269,7 +269,7 @@ export async function askDeclarations(caller: CommandCaller & Pick<FastifyReques
       async (tools) => {
         const plan = await planOf(tools.tx, actor, context, body)
         if (!plan.groups.some((group) => group.outcome !== 'SKIP')) {
-          throw new InvalidStateError(`Nothing to ask: ${plan.groups.map((group) => group.why).filter(Boolean).join(' ') || 'no supplier to ask.'}`)
+          throw new InvalidStateError(`Nothing to ask: ${plan.groups.map((group) => group.why).filter(Boolean).join(' ') || 'no supplier to ask.'}`, "Non c'è niente da chiedere: le richieste sono già in corso, o manca un fornitore.")
         }
         const asker = { id: context.actorId, name: await personName(tools.tx, context.actorId) }
         const done = new Map<AskGroup, { requestId: string; number: string }>()
@@ -326,7 +326,7 @@ export async function askAgain(caller: CommandCaller & Pick<FastifyRequest, 'wit
   const today = await caller.withClient((db) => companyDay(db, first.companyId, now))
   assertMayManage(actor, first.companyId)
   const problems = askProblems({ kinds: [first.kind], dueOn: body.dueOn, reminderEveryDays: body.reminderEveryDays ?? null, message: body.message ?? null, channel: body.channel ?? null }, today)
-  if (problems.length > 0) throw new ValidationError('The request is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The request is not valid.', problems, 'La richiesta non è valida.')
   const { result } = await substancesGuarded(() =>
     runCommand(
       caller,
@@ -334,14 +334,14 @@ export async function askAgain(caller: CommandCaller & Pick<FastifyRequest, 'wit
       async (tools) => {
         const old = await readRequest(tools.tx, actor, requestId)
         const status = old.status as DeclarationStatus
-        if (status === 'ANSWERED') throw new InvalidStateError(`${old.number} is answered: accept or refuse it before asking again.`)
+        if (status === 'ANSWERED') throw new InvalidStateError(`${old.number} is answered: accept or refuse it before asking again.`, `${old.number} ha già una risposta: accettala o rifiutala prima di chiedere di nuovo.`)
         const lines = (await linesOf(tools.tx, [old.id])).get(old.id) ?? []
         const once = [...new Map(lines.map((line) => [line.itemId, line])).values()]
         const portal = (await tools.tx.portalSettings.findFirst({ where: { partyId: old.partyId }, select: { portalOn: true } }))?.portalOn === true
         const channel: AskChannel = (body.channel as AskChannel | null | undefined) ?? (portal ? 'PORTAL' : 'OFFICE')
-        if (channel === 'PORTAL' && !portal) throw new InvalidStateError("The supplier's portal is off: ask by e-mail (OFFICE), or switch its portal on first.")
+        if (channel === 'PORTAL' && !portal) throw new InvalidStateError("The supplier's portal is off: ask by e-mail (OFFICE), or switch its portal on first.", 'Il portale del fornitore è spento: chiedi per e-mail, o prima accendi il portale.')
         const newest = await newestListVersion(tools.tx)
-        if (old.kind === 'REACH_SVHC' && !newest) throw new InvalidStateError('No Candidate List version is recorded.')
+        if (old.kind === 'REACH_SVHC' && !newest) throw new InvalidStateError('No Candidate List version is recorded.', "Nessuna versione dell'elenco SVHC è registrata.")
         const asker = { id: context.actorId, name: await personName(tools.tx, context.actorId) }
         // One still waiting is withdrawn first (a request asks again only one that was decided or withdrawn).
         if (WAITING.has(status)) {
@@ -384,7 +384,7 @@ export async function cancelRequest(caller: CommandCaller & Pick<FastifyRequest,
   const first = await caller.withClient((db) => readRequest(db, actor, requestId))
   assertMayManage(actor, first.companyId)
   const problem = cancelProblem(body.reason)
-  if (problem) throw new ValidationError('The cancellation is not valid.', [{ path: 'body/reason', message: problem }])
+  if (problem) throw new ValidationError('The cancellation is not valid.', [{ path: 'body/reason', message: problem }], "L'annullamento non è valido.")
   const { result } = await substancesGuarded(() =>
     runCommand(
       caller,
@@ -392,7 +392,7 @@ export async function cancelRequest(caller: CommandCaller & Pick<FastifyRequest,
       async (tools) => {
         const row = await readRequest(tools.tx, actor, requestId)
         const status = row.status as DeclarationStatus
-        if (!WAITING.has(status)) throw new InvalidStateError(status === 'ANSWERED' ? `${row.number} is answered: accept or refuse it instead.` : `${row.number} is ${status.toLowerCase()} already.`)
+        if (!WAITING.has(status)) throw new InvalidStateError(status === 'ANSWERED' ? `${row.number} is answered: accept or refuse it instead.` : `${row.number} is ${status.toLowerCase()} already.`, status === 'ANSWERED' ? `${row.number} ha una risposta: accettala o rifiutala.` : `${row.number} è già finita.`)
         await tools.tx.supplierDeclarationRequest.update({ where: { id: row.id }, data: { status: 'CANCELLED', cancelledAt: tools.now, cancelReason: body.reason.trim(), updatedAt: tools.now }, select: { id: true } })
         if (row.partnerTaskId) await closeTasksInCommand(tools, { recordType: 'SupplierDeclarationRequest', recordId: row.id, kinds: ['UPLOAD_DOCUMENT'], status: 'CANCELLED', doneById: null })
         tools.audit({ action: 'compliance.supplierDeclarations.cancel', recordType: 'SupplierDeclarationRequest', recordId: row.id, companyId: row.companyId, reason: body.reason.trim(), before: { status }, after: { status: 'CANCELLED' } })

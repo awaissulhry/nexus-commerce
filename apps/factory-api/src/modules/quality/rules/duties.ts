@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -83,7 +83,7 @@ const dutiesNow = (companyId: string | null, rows: { company: Row | null; tenant
 async function assertCompany(caller: CommandCaller, companyId: string): Promise<{ id: string; code: string; name: string }> {
   const context = officeOf(caller)
   const row = isUuid(companyId) ? await caller.withClient((client) => client.company.findUnique({ where: { id: companyId }, select: { id: true, code: true, legalName: true } })) : null
-  if (!row || !(can(actorOf(context), QUALITY_RULES_VIEW, { companyId }) || can(actorOf(context), QUALITY_SETTINGS_MANAGE, { companyId }))) throw new NotFoundError('Company not found.')
+  if (!row || !(can(actorOf(context), QUALITY_RULES_VIEW, { companyId }) || can(actorOf(context), QUALITY_SETTINGS_MANAGE, { companyId }))) throw new NotFoundError('Company not found.', 'Società non trovata.')
   return { id: row.id, code: row.code, name: row.legalName }
 }
 
@@ -146,7 +146,7 @@ export async function getRules(caller: CommandCaller, query: { readonly companyI
 function assertMayChange(caller: CommandCaller, companyId: string | null): OfficeContext {
   const context = officeOf(caller)
   if (!mayWrite(actorOf(context), QUALITY_SETTINGS_MANAGE, companyId)) {
-    throw new ForbiddenError(companyId === null ? 'The quality rules of every company are changed only by a role over every company.' : 'Changing the quality rules needs the right to change the quality settings for the company.')
+    throw new ForbiddenError(companyId === null ? 'The quality rules of every company are changed only by a role over every company.' : 'Changing the quality rules needs the right to change the quality settings for the company.', companyId === null ? 'Le regole di qualità di tutte le società le cambia solo chi ha un ruolo su tutte.' : 'Per cambiare le regole di qualità serve il permesso di cambiare le impostazioni di qualità della società.')
   }
   return context
 }
@@ -171,7 +171,7 @@ async function writeRow(tools: CommandTools, context: OfficeContext, companyId: 
   await tx.qualitySettings
     .create({ data: { id, companyId, crViEvidenceRule: crVi.rule, ...data, createdAt: now, updatedAt: now, createdById: context.actorId }, select: { id: true } })
     .catch((error: unknown) => {
-      if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('These quality rules were just saved by someone else: read them again.')
+      if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('These quality rules were just saved by someone else: read them again.', 'Qualcun altro ha appena salvato queste regole di qualità: ricaricale.')
       throw error
     })
 }
@@ -193,10 +193,10 @@ export async function saveDuties(caller: CommandCaller, body: SaveDutiesBody, op
   const company = companyId === null ? null : await assertCompany(caller, companyId)
   const conditions = [...new Set(body.fourEyesConditions)].sort()
   const partyIds = [...body.secondPersonPartyIds]
-  if (new Set(partyIds).size !== partyIds.length) throw new ValidationError('List each customer once.', [{ path: 'body/secondPersonPartyIds', message: 'Each customer once.' }])
+  if (new Set(partyIds).size !== partyIds.length) throw new ValidationError('List each customer once.', [{ path: 'body/secondPersonPartyIds', ...inWords('Each customer once.', 'Ogni cliente una volta sola.') }], 'Indica ogni cliente una volta sola.')
   const found = partyIds.length ? await caller.withClient((db) => db.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, roles: true } })) : []
   const unknown = partyIds.filter((partyId) => !found.some((party) => party.id === partyId && (party.roles.includes('CUSTOMER') || party.roles.includes('BRAND'))))
-  if (unknown.length > 0) throw new ValidationError('Only customers are listed.', unknown.map((partyId) => ({ path: 'body/secondPersonPartyIds', message: `${partyId} is not a customer.` })))
+  if (unknown.length > 0) throw new ValidationError('Only customers are listed.', unknown.map((partyId) => ({ path: 'body/secondPersonPartyIds', ...inWords(`${partyId} is not a customer.`, `${partyId} non è un cliente.`) })), 'Si indicano solo clienti.')
   const after: DutiesRow = { releaseFourEyes: body.releaseFourEyes, fourEyesConditions: conditions, secondPersonPartyIds: partyIds, placerMayRelease: body.placerMayRelease }
   const plan = (rows: { company: Row | null; tenant: Row | null }) => {
     const before = dutiesNow(companyId, rows)
@@ -206,14 +206,14 @@ export async function saveDuties(caller: CommandCaller, body: SaveDutiesBody, op
   const loosened = plan(await caller.withClient((db) => rowsOf(db, context.tenantId, companyId)))
   if (loosened.length > 0) {
     const problem = reasonProblem(body.reason)
-    if (problem) throw new ValidationError('A looser rule needs the reason.', [{ ...problem, path: 'body/reason' }])
+    if (problem) throw new ValidationError('A looser rule needs the reason.', [{ ...problem, path: 'body/reason' }], 'Per allentare una regola serve il motivo.')
     await options.stepUp()
   }
   await command(caller, { name: 'quality.rules.saveDuties', idempotencyKey: options.idempotencyKey, input: body }, async (tools) => {
     const { id, exists, rows } = await lockRow(tools, context, companyId, body.version)
     const now = plan(rows)
     if (now.some((code) => !loosened.includes(code))) {
-      throw new ValidationError('The rules in force changed meanwhile: read them again, then loosen them with the reason and a fresh code.', [{ path: 'body/version', message: 'Read the rules again.' }])
+      throw new ValidationError('The rules in force changed meanwhile: read them again, then loosen them with the reason and a fresh code.', [{ path: 'body/version', ...inWords('Read the rules again.', 'Ricarica le regole.') }], 'Intanto le regole in vigore sono cambiate: ricaricale, poi allentale con il motivo e un codice nuovo.')
     }
     const ownBefore = dutiesOf(companyId === null ? rows.tenant : rows.company) ?? { releaseFourEyes: null, fourEyesConditions: [], secondPersonPartyIds: [], placerMayRelease: null }
     const fields = dutiesChanged(ownBefore, after)

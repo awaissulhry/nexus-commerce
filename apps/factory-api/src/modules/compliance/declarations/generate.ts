@@ -22,7 +22,7 @@ import {
   type Problem,
   type TranslationState,
 } from '@nexus/factory-domain/compliance/declarations/rules'
-import { DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { CommandCaller, CommandTools } from '../../../core/command'
@@ -71,21 +71,21 @@ function compositionRefusal(blocking: readonly Problem[]): DomainError {
 /** The company whose declaration it is: the style's, or (a style of every company) the one named. */
 async function companyOf(db: Reader, context: OfficeContext, style: StyleRow, asked: string | null | undefined, path: string): Promise<string | null> {
   if (style.companyId !== null) {
-    if (asked && asked !== style.companyId) throw new ValidationError('The company is not valid.', [{ path, message: `Style ${style.code} is company ${style.companyId}'s: its declaration is that company's.` }])
+    if (asked && asked !== style.companyId) throw new ValidationError('The company is not valid.', [{ path, ...inWords(`Style ${style.code} is company ${style.companyId}'s: its declaration is that company's.`, `Il modello ${style.code} è di un'altra società: la dichiarazione è la sua.`) }], 'La società non è valida.')
     return style.companyId
   }
   if (!asked) return null
   const company = await db.company.findUnique({ where: { id: asked }, select: { id: true } })
-  if (!company || !mayRead(context, company.id)) throw new ValidationError('The company is not valid.', [{ path, message: 'Not a company you reach.' }])
+  if (!company || !mayRead(context, company.id)) throw new ValidationError('The company is not valid.', [{ path, ...inWords('Not a company you reach.', 'Non è una società che puoi raggiungere.') }], 'La società non è valida.')
   return company.id
 }
 
 const languagesProblems = (languages: readonly string[]) => {
   const problems: { path: string; message: string }[] = []
-  if (languages.length < 1 || languages.length > LANGUAGES_MAX) problems.push({ path: 'body/languages', message: `1 to ${LANGUAGES_MAX} languages: the original's first.` })
+  if (languages.length < 1 || languages.length > LANGUAGES_MAX) problems.push({ path: 'body/languages', ...inWords(`1 to ${LANGUAGES_MAX} languages: the original's first.`, `Da 1 a ${LANGUAGES_MAX} lingue: prima quella dell'originale.`) })
   languages.forEach((language, index) => {
-    if (!LANGUAGE.test(language)) problems.push({ path: `body/languages/${index}`, message: 'A language as an ISO 639 code ("it").' })
-    else if (languages.indexOf(language) !== index) problems.push({ path: `body/languages/${index}`, message: `${language} is given twice.` })
+    if (!LANGUAGE.test(language)) problems.push({ path: `body/languages/${index}`, ...inWords('A language as an ISO 639 code ("it").', 'Una lingua come codice ISO 639 ("it").') })
+    else if (languages.indexOf(language) !== index) problems.push({ path: `body/languages/${index}`, ...inWords(`${language} is given twice.`, `${language} è scritta due volte.`) })
   })
   return problems
 }
@@ -125,7 +125,7 @@ export interface PreviewQuery {
 /** GET /compliance/declarations/preview: the draft a style revision would get, without writing it. */
 export async function previewDeclaration(caller: CommandCaller, query: PreviewQuery) {
   const context = officeOf(caller)
-  if (!LANGUAGE.test(query.language)) throw new ValidationError('The language is not valid.', [{ path: 'querystring/language', message: 'A language as an ISO 639 code ("it").' }])
+  if (!LANGUAGE.test(query.language)) throw new ValidationError('The language is not valid.', [{ path: 'querystring/language', ...inWords('A language as an ISO 639 code ("it").', 'Una lingua come codice ISO 639 ("it").') }], 'La lingua non è valida.')
   return caller.withClient(async (db) => {
     const style = await readVisibleStyle(db, context, query.styleId)
     const companyId = await companyOf(db, context, style, query.companyId, 'querystring/companyId')
@@ -221,7 +221,7 @@ export async function insertTranslation(tools: CommandTools, original: DocumentR
 export async function createDeclaration(caller: CommandCaller, body: CreateBody, idempotencyKey: string | undefined) {
   const context = officeOf(caller)
   const problems = [...languagesProblems(body.languages), ...draftFieldProblems({ marketCode: body.marketCode })]
-  if (problems.length > 0) throw new ValidationError('The declaration is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The declaration is not valid.', problems, 'La dichiarazione non è valida.')
   const [originalLanguage, ...others] = body.languages as [string, ...string[]]
 
   const prepared = await caller.withClient(async (db) => {
@@ -249,10 +249,9 @@ export async function createDeclaration(caller: CommandCaller, body: CreateBody,
       if (takenOriginal) {
         throw refused('conflict', {
           code: takenOriginal.status === 'WITHDRAWN' ? 'WITHDRAWN' : 'EXISTS',
-          message:
-            takenOriginal.status === 'WITHDRAWN'
+          ...inWords(takenOriginal.status === 'WITHDRAWN'
               ? `The generated DoC of ${style.code} version ${revision.revision} in ${originalLanguage} was withdrawn: the next version gets a new one.`
-              : `${style.code} version ${revision.revision} has a generated DoC in ${originalLanguage} already: open it and refresh it from the records.`,
+              : `${style.code} version ${revision.revision} has a generated DoC in ${originalLanguage} already: open it and refresh it from the records.`, takenOriginal.status === 'WITHDRAWN' ? `La dichiarazione di conformità di ${style.code} versione ${revision.revision} (${originalLanguage}) è stata ritirata: ne avrà una nuova la prossima versione.` : `${style.code} versione ${revision.revision} ha già una dichiarazione di conformità (${originalLanguage}): aprila e aggiornala.`),
         })
       }
       for (const plan of plans) {
@@ -309,7 +308,7 @@ export async function createDeclaration(caller: CommandCaller, body: CreateBody,
 
 async function assertMarket(caller: CommandCaller, code: string): Promise<void> {
   const market = await caller.withClient((db) => db.marketProfile.findFirst({ where: { code }, select: { code: true } }))
-  if (!market) throw new ValidationError('The market is not valid.', [{ path: 'body/marketCode', message: `There is no market ${code}.` }])
+  if (!market) throw new ValidationError('The market is not valid.', [{ path: 'body/marketCode', ...inWords(`There is no market ${code}.`, `Il mercato ${code} non esiste.`) }], 'Il mercato non è valido.')
 }
 
 // ---- refresh -----------------------------------------------------------------------------------------------------------------
@@ -317,9 +316,9 @@ async function assertMarket(caller: CommandCaller, code: string): Promise<void> 
 /** A generated draft of this caller, writable: the document, its style and revision. */
 export async function writableDraft(db: Reader, context: OfficeContext, documentId: string) {
   const row = await readVisibleDocument(db, context, documentId)
-  if (row.origin !== 'GENERATED') throw refused('invalid_state', { code: 'SIGNED', message: 'This is a signed document (W1): its data and PDF are uploaded, never generated or edited here.' })
-  if (row.kind !== KIND) throw refused('invalid_state', { code: 'USER_INFORMATION', message: 'This is user information: its builder is the leaflet step (B-W2b-258).' })
-  if (row.status !== 'DRAFT') throw refused('invalid_state', { code: 'NOT_DRAFT', message: `This declaration is ${row.status}: it changes no more.` })
+  if (row.origin !== 'GENERATED') throw refused('invalid_state', { code: 'SIGNED', ...inWords('This is a signed document (W1): its data and PDF are uploaded, never generated or edited here.', 'Questo è un documento firmato: i dati e il PDF si caricano, non si creano e non si cambiano qui.') })
+  if (row.kind !== KIND) throw refused('invalid_state', { code: 'USER_INFORMATION', ...inWords('This is user information: its builder is the leaflet step (B-W2b-258).', 'Questa è una nota informativa: si prepara nella sua pagina.') })
+  if (row.status !== 'DRAFT') throw refused('invalid_state', { code: 'NOT_DRAFT', ...inWords(`This declaration is ${row.status}: it changes no more.`, 'Questa dichiarazione non cambia più.') })
   assertMayWriteDocument(context, DECLARATIONS_GENERATE, row.companyId)
   return row
 }
@@ -327,7 +326,7 @@ export async function writableDraft(db: Reader, context: OfficeContext, document
 /** The composition of a draft from today's records: an original's, or a translation's on its original's points. */
 export async function recompose(db: Reader, row: DocumentRow, day: BusinessDate, signatoryFrom?: DocumentRow | null) {
   const style = await db.style.findUnique({ where: { id: row.styleId }, select: STYLE_SELECT })
-  if (!style) throw new NotFoundError('The style is gone.')
+  if (!style) throw new NotFoundError('The style is gone.', "Il modello non c'è più.")
   const revision: RevisionRow = await readRevision(db, row.styleId, row.revision)
   const original = row.translationOfId ? await db.complianceDocument.findUnique({ where: { id: row.translationOfId }, select: DOCUMENT_SELECT }) : null
   const signatory = signatoryOf(signatoryFrom ?? original ?? row)
@@ -341,7 +340,7 @@ export async function refreshDeclaration(caller: CommandCaller, documentId: stri
   const context = officeOf(caller)
   const prepared = await caller.withClient(async (db) => {
     const row = await writableDraft(db, context, documentId)
-    if (row.translationStatus === 'CHECKED') throw refused('invalid_state', { code: 'CHECKED', message: 'This translation is checked: undo the check before its words change.' })
+    if (row.translationStatus === 'CHECKED') throw refused('invalid_state', { code: 'CHECKED', ...inWords('This translation is checked: undo the check before its words change.', 'Questa traduzione è controllata: annulla il controllo prima di cambiare le parole.') })
     const fresh = await recompose(db, row, await declarationDay(db, row.companyId))
     if (fresh.composition.blocking.length > 0) throw compositionRefusal(fresh.composition.blocking)
     return { row, ...fresh }
@@ -393,12 +392,12 @@ const SIGNATORY_FIELDS = ['signedByName', 'signedByFunction', 'signedPlace', 'si
 export async function editDeclaration(caller: CommandCaller, documentId: string, body: EditBody, idempotencyKey: string | undefined) {
   const context = officeOf(caller)
   const problems = [...pointEditProblems(body.points ?? []), ...draftFieldProblems(body)]
-  if (problems.length > 0) throw new ValidationError('The declaration is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The declaration is not valid.', problems, 'La dichiarazione non è valida.')
   const signatoryChanged = SIGNATORY_FIELDS.some((field) => body[field] !== undefined)
   const prepared = await caller.withClient(async (db) => {
     const row = await writableDraft(db, context, documentId)
-    if (row.translationStatus === 'CHECKED') throw refused('invalid_state', { code: 'CHECKED', message: 'This translation is checked: undo the check before its words change.' })
-    if (signatoryChanged && row.translationOfId) throw refused('invalid_state', { code: 'TRANSLATION_SIGNATORY', message: "A translation takes the original's signatory: type it on the original, then refresh the translation." })
+    if (row.translationStatus === 'CHECKED') throw refused('invalid_state', { code: 'CHECKED', ...inWords('This translation is checked: undo the check before its words change.', 'Questa traduzione è controllata: annulla il controllo prima di cambiare le parole.') })
+    if (signatoryChanged && row.translationOfId) throw refused('invalid_state', { code: 'TRANSLATION_SIGNATORY', ...inWords("A translation takes the original's signatory: type it on the original, then refresh the translation.", "Chi firma si scrive sull'originale: poi aggiorna la traduzione.") })
     // The signatory's line of point 9 follows the typed fields (unless a person typed point 9 itself).
     let point9: AnnexPoint | null = null
     if (signatoryChanged) {
@@ -449,7 +448,7 @@ export async function withdrawDeclaration(caller: CommandCaller, documentId: str
   const context = officeOf(caller)
   const row = await caller.withClient((db) => writableDraft(db, context, documentId))
   const refusal = withdrawRefusal({ status: row.status, reason: body.reason })
-  if (refusal) throw refusal.code === 'REASON' ? new ValidationError('The withdrawal is not valid.', [{ path: 'body/reason', message: refusal.message }]) : new InvalidStateError(refusal.message)
+  if (refusal) throw refusal.code === 'REASON' ? new ValidationError('The withdrawal is not valid.', [{ path: 'body/reason', message: refusal.message }], 'Il ritiro non è valido.') : new InvalidStateError(refusal.message)
   await declarationsCommand(
     caller,
     { name: 'compliance.declarations.withdraw', idempotencyKey, input: { documentId, ...body }, record: { type: 'ComplianceDocument', id: documentId, expectedVersion: body.version } },

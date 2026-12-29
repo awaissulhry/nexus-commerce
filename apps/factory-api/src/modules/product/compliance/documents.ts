@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -68,7 +68,7 @@ import {
  */
 
 const WITHDRAWN = (kind: DocumentKind, language: string, revision: number) =>
-  new InvalidStateError(`The ${DOCUMENT_WORDS[kind]} in ${language} for version ${revision} was withdrawn; a withdrawn document takes no new version.`)
+  new InvalidStateError(`The ${DOCUMENT_WORDS[kind]} in ${language} for version ${revision} was withdrawn; a withdrawn document takes no new version.`, `Questo documento (${language}, versione ${revision}) è stato ritirato: non prende una versione nuova.`)
 
 function mayUpload(context: RequestContext, companyId: string | null): void {
   assertMayWrite(context, DECLARATIONS_MANAGE, companyId)
@@ -79,10 +79,10 @@ function mayUpload(context: RequestContext, companyId: string | null): void {
 /** The document of this style as the caller may see it (its style's view; the tab's reads pass both reader rights, owb-b-f1d), or not found. */
 async function readVisibleDocument(client: Reader, context: RequestContext, styleId: string, documentId: string, readers: readonly Permission[] = [STYLE_COMPLIANCE_VIEW]): Promise<DocumentRow> {
   await readVisibleStyle(client, context, styleId, readers)
-  if (!isUuid(documentId)) throw new NotFoundError('Document not found.')
+  if (!isUuid(documentId)) throw new NotFoundError('Document not found.', 'Documento non trovato.')
   // B-W2b-257: W1's routes see the signed documents only (a generated draft is the DoC generator's).
   const row = await client.complianceDocument.findFirst({ where: { id: documentId, styleId, origin: 'SIGNED' }, select: DOCUMENT_SELECT })
-  if (!row) throw new NotFoundError('Document not found.')
+  if (!row) throw new NotFoundError('Document not found.', 'Documento non trovato.')
   return row
 }
 
@@ -134,7 +134,7 @@ export async function listDocuments(
     let revision: number | undefined
     if (query.revisionId !== undefined) {
       const found = await client.styleRevision.findFirst({ where: { id: query.revisionId, styleId }, select: { revision: true } })
-      if (!found) throw new ValidationError('The version is not valid.', [{ path: 'querystring/revisionId', message: 'Not a version of the style.' }])
+      if (!found) throw new ValidationError('The version is not valid.', [{ path: 'querystring/revisionId', ...inWords('Not a version of the style.', 'Non è una versione del modello.') }], 'La versione non è valida.')
       revision = found.revision
     }
     const { facts } = await readDocuments(client, styleId, { kind: query.kind, language: query.language })
@@ -156,11 +156,11 @@ export async function getDocument(caller: CommandCaller, styleId: string, docume
 export async function uploadDocument(caller: CommandCaller, styleId: string, body: UploadDocumentBody, idempotencyKey?: string) {
   const context = officeOf(caller)
   const problems = documentUploadProblems(body)
-  if (problems.length > 0) throw new ValidationError('The upload is not valid.', problems.map((problem) => ({ path: `body/${problem.path}`, message: problem.message })))
+  if (problems.length > 0) throw new ValidationError('The upload is not valid.', problems.map((problem) => ({ path: `body/${problem.path}`, message: problem.message })), 'Il caricamento non è valido.')
   const style = await caller.withClient((client) => readVisibleStyle(client, context, styleId))
   mayUpload(context, style.companyId)
   if (!classificationOf(styleFactsOf(style)).documentsRequired) {
-    throw new InvalidStateError(`Style ${style.code} is not PPE: it has no Declaration of Conformity or user information leaflet.`)
+    throw new InvalidStateError(`Style ${style.code} is not PPE: it has no Declaration of Conformity or user information leaflet.`, `Il modello ${style.code} non è un DPI: non ha una dichiarazione di conformità né una nota informativa.`)
   }
 
   const { result: documentId } = await complianceCommand(
@@ -171,7 +171,7 @@ export async function uploadDocument(caller: CommandCaller, styleId: string, bod
       await lockStyle(tx, styleId)
       const current = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: STYLE_SELECT })
       const revision = await tx.styleRevision.findFirst({ where: { id: body.revisionId, styleId }, select: { id: true, revision: true, labelTemplateId: true } })
-      if (!revision) throw new ValidationError('The upload is not valid.', [{ path: 'body/revisionId', message: 'Not a version of the style.' }])
+      if (!revision) throw new ValidationError('The upload is not valid.', [{ path: 'body/revisionId', ...inWords('Not a version of the style.', 'Non è una versione del modello.') }], 'Il caricamento non è valido.')
       const announced = { revisionId: revision.id, originalName: body.originalName, sizeBytes: body.sizeBytes, sha256: body.sha256, ...(body.holdsBoth ? { holdsBothPapers: true } : {}) }
       // One file is one paper: the declaration given twice would open what waits for the other one. A PDF that really holds both papers passes
       // with somebody's word for it, kept in the history.
@@ -179,7 +179,7 @@ export async function uploadDocument(caller: CommandCaller, styleId: string, bod
       const twin = other.length === 0 ? null : await tx.storedFile.findFirst({ where: { recordType: 'ComplianceDocument', recordId: { in: other.map((entry) => entry.id) }, sha256: body.sha256, status: 'AVAILABLE' }, select: { recordId: true } })
       if (twin && !body.holdsBoth) {
         const as = DOCUMENT_WORDS[other.find((entry) => entry.id === twin.recordId)!.kind as DocumentKind]
-        throw new ValidationError('The upload is not valid.', [{ path: 'body/sha256', message: `This very file is here already as the ${as}: choose the signed ${DOCUMENT_WORDS[body.kind]}, or say that this PDF holds both papers.` }, { path: `refusal/${SAME_FILE_OTHER_PAPER}`, message: 'The same file is the other paper already.' }])
+        throw new ValidationError('The upload is not valid.', [{ path: 'body/sha256', ...inWords(`This very file is here already as the ${as}: choose the signed ${DOCUMENT_WORDS[body.kind]}, or say that this PDF holds both papers.`, "Questo stesso file è già qui come l'altro documento: scegli quello giusto, o indica che questo PDF contiene tutti e due.") }, { path: `refusal/${SAME_FILE_OTHER_PAPER}`, ...inWords('The same file is the other paper already.', "Lo stesso file è già l'altro documento.") }], 'Il caricamento non è valido.')
       }
 
       const existing = await tx.complianceDocument.findFirst({
@@ -193,8 +193,8 @@ export async function uploadDocument(caller: CommandCaller, styleId: string, bod
         if (number !== undefined && number !== existing.number) {
           if (existing.status !== 'DRAFT') {
             throw new ValidationError('The upload is not valid.', [
-              { path: 'body/number', message: `This document is ${existing.status} with number ${existing.number ?? '(none)'}; an issued document's number never changes.` },
-            ])
+              { path: 'body/number', ...inWords(`This document is ${existing.status} with number ${existing.number ?? '(none)'}; an issued document's number never changes.`, `Questo documento è già emesso con il numero ${existing.number ?? '(nessuno)'}: il numero non cambia mai.`) },
+            ], 'Il caricamento non è valido.')
           }
           await tx.complianceDocument.update({ where: { id: existing.id }, data: { number }, select: { id: true } })
         }
@@ -213,7 +213,7 @@ export async function uploadDocument(caller: CommandCaller, styleId: string, bod
       const maker = await readMaker(tx, current, label)
       if (!maker) {
         throw new InvalidStateError(
-          `The maker the document names is not known: set a garment label template on version ${revision.revision}, or give the ${current.brandPartyId ? 'brand' : 'company'} its registered address (Reg. (EU) 2016/425 Annex IX 2).`,
+          `The maker the document names is not known: set a garment label template on version ${revision.revision}, or give the ${current.brandPartyId ? 'brand' : 'company'} its registered address (Reg. (EU) 2016/425 Annex IX 2).`, `Non si sa chi è il fabbricante da scrivere: imposta l'etichetta del capo sulla versione ${revision.revision}, o dai ${current.brandPartyId ? 'al marchio' : 'alla società'} la sua sede legale.`,
         )
       }
       const id = newId()
@@ -291,7 +291,7 @@ export async function completeDocumentFile(
   const { row, before } = await caller.withClient(async (client) => {
     const found = await readVisibleDocument(client, context, styleId, documentId)
     const file = isUuid(fileId) ? await client.storedFile.findFirst({ where: { id: fileId, recordType: 'ComplianceDocument', recordId: documentId, kind: 'DOCUMENT' }, select: { ...FILE_SELECT, storeAccountId: true, storageKey: true } }) : null
-    if (!file) throw new NotFoundError('File not found.')
+    if (!file) throw new NotFoundError('File not found.', 'File non trovato.')
     return { row: found, before: file }
   })
   mayUpload(context, row.companyId)
@@ -304,7 +304,7 @@ export async function completeDocumentFile(
   const answer = async (wentOut: WentOut | null = null) => ({ document: await caller.withClient((client) => detailWith(client, documentId)), file, wentOut })
   if (file.status !== 'AVAILABLE') return answer()
   if (before.status === 'AVAILABLE' && row.status !== 'DRAFT') return answer() // confirmed before: nothing to do again
-  if (file.contentType !== DOCUMENT_CONTENT_TYPE) throw new ConflictError('Only a PDF is the signed document.')
+  if (file.contentType !== DOCUMENT_CONTENT_TYPE) throw new ConflictError('Only a PDF is the signed document.', 'Il documento firmato è solo un PDF.')
 
   const { result } = await complianceCommand(
     caller,
@@ -383,8 +383,8 @@ export async function takeBackDocumentFile(caller: CommandCaller, styleId: strin
       const { tx, audit, emit, now } = tools
       const files = await readDocumentFiles(tx, [documentId])
       const file = files.find((entry) => entry.id === fileId)
-      if (!file) throw new NotFoundError('File not found.')
-      if (file.status !== (back ? 'REMOVED' : 'AVAILABLE')) throw new InvalidStateError(back ? 'This file is not taken back.' : 'This file is no signed paper in force or before it.')
+      if (!file) throw new NotFoundError('File not found.', 'File non trovato.')
+      if (file.status !== (back ? 'REMOVED' : 'AVAILABLE')) throw new InvalidStateError(back ? 'This file is not taken back.' : 'This file is no signed paper in force or before it.', back ? 'Questo file non è stato ripreso.' : 'Questo file non è un documento firmato in vigore, né lo è stato.')
       const style = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: { code: true } })
       const before = currentFileOf(files)
       await tx.storedFile.update({ where: { id: fileId }, data: { status: back ? 'AVAILABLE' : 'REMOVED', updatedAt: now, version: { increment: 1 } }, select: { id: true } })
@@ -434,7 +434,7 @@ export async function downloadDocumentFile(request: FastifyRequest, styleId: str
   await request.withClient(async (client) => {
     await readVisibleDocument(client, context, styleId, documentId, STYLE_COMPLIANCE_READERS)
     const file = isUuid(fileId) ? await client.storedFile.findFirst({ where: { id: fileId, recordType: 'ComplianceDocument', recordId: documentId, kind: 'DOCUMENT' }, select: { id: true } }) : null
-    if (!file) throw new NotFoundError('File not found.')
+    if (!file) throw new NotFoundError('File not found.', 'File non trovato.')
   })
   return downloadFile(processFiles(), { caller: request, system: systemCallerOf(request) }, fileId, { takenBack: true })
 }

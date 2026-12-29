@@ -2,7 +2,7 @@ import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
 import { TECHFILES_MANAGE, TECHFILES_SIGN, TECHFILES_VIEW } from '@nexus/factory-domain/compliance/techfiles/permissions'
 import { RISK_ROWS_MAX, riskRowProblems, signProblems, type AssessmentStatus, type Hazard, type ResidualRisk, type RiskRowInput } from '@nexus/factory-domain/compliance/techfiles/rules'
-import { ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -136,11 +136,11 @@ async function fileAndAssessment(tx: CommandTx, context: OfficeContext, fileId: 
   assertMay(context, permission, file.companyId, permission === TECHFILES_SIGN ? 'Signing a risk assessment' : 'Keeping a risk assessment')
   if (assessmentId === null) return { file, assessment: null }
   const assessment = await tx.productRiskAssessment.findUnique({ where: { id: assessmentId }, select: ASSESSMENT_SELECT })
-  if (!assessment || assessment.technicalFileId !== fileId) throw new NotFoundError('Risk assessment not found.')
+  if (!assessment || assessment.technicalFileId !== fileId) throw new NotFoundError('Risk assessment not found.', 'Valutazione dei rischi non trovata.')
   return { file, assessment }
 }
 
-const draftOnly = (assessment: AssessmentRow) => new ConflictError(`Risk assessment revision ${assessment.revision} is ${assessment.status}: it changes no more (a change is the next revision).`)
+const draftOnly = (assessment: AssessmentRow) => new ConflictError(`Risk assessment revision ${assessment.revision} is ${assessment.status}: it changes no more (a change is the next revision).`, `La valutazione dei rischi ${assessment.revision} non cambia più: per cambiarla fai la revisione successiva.`)
 
 export interface NewRevisionBody {
   readonly classReasoning?: string | null | undefined
@@ -160,10 +160,10 @@ export async function newRevision(caller: CommandCaller, fileId: string, body: N
         const { tx, now, audit } = tools
         await tx.$queryRaw`SELECT id FROM "TechnicalFile" WHERE id = ${fileId}::uuid FOR UPDATE`
         const { file } = await fileAndAssessment(tx, context, fileId, null)
-        if (file.status === 'ARCHIVED') throw new ConflictError(`Technical file ${file.number} is archived: its risk assessment is kept as it is.`)
+        if (file.status === 'ARCHIVED') throw new ConflictError(`Technical file ${file.number} is archived: its risk assessment is kept as it is.`, `Il fascicolo ${file.number} è archiviato: la sua valutazione dei rischi resta com'è.`)
         const existing = await tx.productRiskAssessment.findMany({ where: { technicalFileId: fileId }, select: { id: true, revision: true, status: true, classReasoning: true }, orderBy: [{ revision: 'desc' }] })
         const draft = existing.find((row) => row.status === 'DRAFT')
-        if (draft) throw new ConflictError(`Revision ${draft.revision} is a draft already: edit that one.`)
+        if (draft) throw new ConflictError(`Revision ${draft.revision} is a draft already: edit that one.`, `La revisione ${draft.revision} è già una bozza: cambia quella.`)
         const newest = existing[0] ?? null
         const id = newId()
         const revision = (newest?.revision ?? 0) + 1
@@ -227,7 +227,7 @@ export async function removeRevision(caller: CommandCaller, fileId: string, asse
       async (tools) => {
         const { tx, audit } = tools
         const { file, assessment } = await fileAndAssessment(tx, context, fileId, assessmentId)
-        if (assessment!.status !== 'DRAFT') throw new ConflictError(`Risk assessment revision ${assessment!.revision} is ${assessment!.status}: it is kept, never removed.`)
+        if (assessment!.status !== 'DRAFT') throw new ConflictError(`Risk assessment revision ${assessment!.revision} is ${assessment!.status}: it is kept, never removed.`, `La valutazione dei rischi ${assessment!.revision} si conserva: non si elimina.`)
         const rows = await tx.productRiskRow.deleteMany({ where: { assessmentId } })
         await tx.productRiskAssessment.delete({ where: { id: assessmentId } })
         audit({ recordType: 'ProductRiskAssessment', recordId: assessmentId, companyId: file.companyId, before: { technicalFileId: fileId, revision: assessment!.revision, status: 'DRAFT', rows: rows.count } })
@@ -247,7 +247,7 @@ export interface RowBody extends RiskRowInput {
 async function checkStandard(tx: Reader, standardId: string | null | undefined): Promise<void> {
   if (!standardId) return
   if (!(await tx.regulationOrStandard.findUnique({ where: { id: standardId }, select: { id: true } }))) {
-    throw new ValidationError('The standard is not in the register.', [{ path: 'body/standardId', message: 'Name an entry of the register of laws and standards (or only type the clause).' }])
+    throw new ValidationError('The standard is not in the register.', [{ path: 'body/standardId', ...inWords('Name an entry of the register of laws and standards (or only type the clause).', 'Indica una voce del registro delle leggi e delle norme (o scrivi solo il punto).') }], 'La norma non è nel registro.')
   }
 }
 
@@ -266,7 +266,7 @@ const rowData = (body: RowBody) => ({
 
 function checkRow(row: RiskRowInput): void {
   const problems = riskRowProblems(row)
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The hazard row is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The hazard row is not valid.', problems, problems.length === 1 ? undefined : 'La riga del pericolo non è valida.')
 }
 
 /** POST /compliance/techfiles/:fileId/risk/:assessmentId/rows */
@@ -284,7 +284,7 @@ export async function addRow(caller: CommandCaller, fileId: string, assessmentId
         if (assessment!.status !== 'DRAFT') throw draftOnly(assessment!)
         await checkStandard(tx, body.standardId)
         const seqs = await tx.productRiskRow.findMany({ where: { assessmentId }, select: { seq: true } })
-        if (seqs.length >= RISK_ROWS_MAX) throw new ConflictError(`A risk assessment holds at most ${RISK_ROWS_MAX} hazards.`)
+        if (seqs.length >= RISK_ROWS_MAX) throw new ConflictError(`A risk assessment holds at most ${RISK_ROWS_MAX} hazards.`, `Una valutazione tiene al massimo ${RISK_ROWS_MAX} pericoli.`)
         const id = newId()
         await tx.productRiskRow.create({ data: { id, assessmentId, seq: Math.max(0, ...seqs.map((row) => row.seq)) + 1, ...rowData(body), createdAt: now, updatedAt: now, createdById: context.actorId }, select: { id: true } })
         audit({ recordType: 'ProductRiskRow', recordId: id, companyId: file.companyId, after: { assessmentId, ...rowData(body) } })
@@ -308,7 +308,7 @@ export async function editRow(caller: CommandCaller, fileId: string, assessmentI
         const { tx, now, audit } = tools
         const { file, assessment } = await fileAndAssessment(tx, context, fileId, assessmentId)
         const before = await tx.productRiskRow.findUnique({ where: { id: rowId }, select: ROW_SELECT })
-        if (!before || before.assessmentId !== assessmentId) throw new NotFoundError('Hazard row not found.')
+        if (!before || before.assessmentId !== assessmentId) throw new NotFoundError('Hazard row not found.', 'Riga del pericolo non trovata.')
         if (assessment!.status !== 'DRAFT') throw draftOnly(assessment!)
         const merged: RowBody = {
           hazard: body.hazard ?? before.hazard,
@@ -346,7 +346,7 @@ export async function removeRow(caller: CommandCaller, fileId: string, assessmen
         const { tx, audit } = tools
         const { file, assessment } = await fileAndAssessment(tx, context, fileId, assessmentId)
         const before = await tx.productRiskRow.findUnique({ where: { id: rowId }, select: ROW_SELECT })
-        if (!before || before.assessmentId !== assessmentId) throw new NotFoundError('Hazard row not found.')
+        if (!before || before.assessmentId !== assessmentId) throw new NotFoundError('Hazard row not found.', 'Riga del pericolo non trovata.')
         if (assessment!.status !== 'DRAFT') throw draftOnly(assessment!)
         await tx.productRiskRow.delete({ where: { id: rowId } })
         audit({ recordType: 'ProductRiskRow', recordId: rowId, companyId: file.companyId, before: { assessmentId, seq: before.seq, hazard: before.hazard } })
@@ -385,7 +385,7 @@ export async function signRevision(caller: CommandCaller, fileId: string, assess
         const { tx, now, audit } = tools
         await tx.$queryRaw`SELECT id FROM "TechnicalFile" WHERE id = ${fileId}::uuid FOR UPDATE`
         let { file, assessment } = await fileAndAssessment(tx, context, fileId, assessmentId, TECHFILES_SIGN)
-        if (file.status === 'ARCHIVED') throw new ConflictError(`Technical file ${file.number} is archived: its risk assessment is kept as it is.`)
+        if (file.status === 'ARCHIVED') throw new ConflictError(`Technical file ${file.number} is archived: its risk assessment is kept as it is.`, `Il fascicolo ${file.number} è archiviato: la sua valutazione dei rischi resta com'è.`)
         const rows = await tx.productRiskRow.count({ where: { assessmentId } })
         const problems = signProblems({ status: assessment!.status, rows, name: body.name, function: body.function })
         if (problems.length > 0) throw new DomainError(problems.some((issue) => issue.path.startsWith('body/')) ? 'validation_failed' : 'conflict', problems[0]!.message, problems)

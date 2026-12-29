@@ -291,10 +291,10 @@ export async function statusCell(request: FastifyRequest, query: { readonly styl
   const actor = actorOf(context)
   return request.withClient(async (db) => {
     const style = await readGateStyle(db, query.styleId)
-    if (!style || !(style.row.companyId === null || can(actor, CERTIFICATES_VIEW, { companyId: style.row.companyId }))) throw new NotFoundError('Style not found.')
-    if (!(await styleReached(db, actor, CERTIFICATES_VIEW, style.row.id))) throw new NotFoundError('Style not found.') // fix-pr-8: the brand wall
+    if (!style || !(style.row.companyId === null || can(actor, CERTIFICATES_VIEW, { companyId: style.row.companyId }))) throw new NotFoundError('Style not found.', 'Modello non trovato.')
+    if (!(await styleReached(db, actor, CERTIFICATES_VIEW, style.row.id))) throw new NotFoundError('Style not found.', 'Modello non trovato.') // fix-pr-8: the brand wall
     const market = (await readMarkets(db)).get(query.market)
-    if (!market) throw new NotFoundError(`There is no market ${query.market}.`)
+    if (!market) throw new NotFoundError(`There is no market ${query.market}.`, `Il mercato ${query.market} non esiste.`)
     const now = rulesClock().now()
     const day = await ownDay(db, style.row.companyId, now)
     // B-W2b-288 (FU2:02): a market the style is not sold in asks nothing ("Not sold there"); the pop-up says where it is sold.

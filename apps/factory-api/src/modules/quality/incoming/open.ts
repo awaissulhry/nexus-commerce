@@ -1,5 +1,5 @@
 import type { Uom } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { InspectionLevel } from '@nexus/factory-domain/quality/aql/iso2859'
 import { reasonProblem } from '@nexus/factory-domain/quality/aql/profiles'
@@ -189,7 +189,7 @@ export interface OpenBody {
   readonly note?: string | null | undefined
 }
 
-export const invalid = (problems: readonly Issue[], words: string) => new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: problem.path.startsWith('body/') ? problem.path : `body/${problem.path}` })))
+export const invalid = (problems: readonly Issue[], words: string, it?: string) => new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: problem.path.startsWith('body/') ? problem.path : `body/${problem.path}` })), problems.length === 1 ? undefined : it)
 
 /** The inspection's number from the company's series, in words when the company has none (409). */
 export async function numberOf(tools: CommandTools, companyId: string, id: string): Promise<string> {
@@ -198,14 +198,14 @@ export async function numberOf(tools: CommandTools, companyId: string, id: strin
     await assertNumberUniqueInTenant(tools, issued)
     return issued.formatted
   } catch (error) {
-    if (error instanceof NotFoundError) throw new InvalidStateError(`${error.message} (incoming inspections are numbered from it).`)
+    if (error instanceof NotFoundError) throw new InvalidStateError(`${error.message} (incoming inspections are numbered from it).`, 'Manca la numerazione dei controlli in entrata: aggiungila in Impostazioni.')
     throw error
   }
 }
 
 /** POST /quality/incoming */
 export async function openIncoming(caller: CommandCaller, body: OpenBody, idempotencyKey: string | undefined) {
-  if (Boolean(body.lotId) === Boolean(body.subcontractReceiptId)) throw invalid([{ path: 'lotId', message: "Name what is inspected: a lot, or a workshop's receipt (goods back), not both." }], 'Name what is inspected.')
+  if (Boolean(body.lotId) === Boolean(body.subcontractReceiptId)) throw invalid([{ path: 'lotId', ...inWords("Name what is inspected: a lot, or a workshop's receipt (goods back), not both.", 'Indica che cosa si controlla: un lotto, oppure la merce tornata da un terzista, non tutti e due.') }], 'Name what is inspected.', 'Indica che cosa si controlla.')
   // B-W2b-111 (receipt.ts): goods back from a workshop.
   if (body.subcontractReceiptId) return openReceipt(caller, { ...body, subcontractReceiptId: body.subcontractReceiptId }, idempotencyKey)
   return openLot(caller, { ...body, lotId: body.lotId! }, idempotencyKey)
@@ -216,8 +216,8 @@ async function openLot(caller: CommandCaller, body: OpenBody & { readonly lotId:
   const { lot, context } = await lotFor(caller, body.lotId, QUALITY_INCOMING_RECORD)
   if (context.audience === 'floor') await assertFloorReady(caller, lot.siteId)
   const note = body.note?.trim() || null
-  if (note && note.length > INCOMING_LIMITS.note) throw invalid([{ path: 'note', message: `At most ${INCOMING_LIMITS.note} characters.` }], 'The inspection is not valid.')
-  if (body.planId && !isUuid(body.planId)) throw invalid([{ path: 'planId', message: "Not an incoming inspection plan of the lot's company." }], 'The plan is not found.')
+  if (note && note.length > INCOMING_LIMITS.note) throw invalid([{ path: 'note', ...inWords(`At most ${INCOMING_LIMITS.note} characters.`, `Al massimo ${INCOMING_LIMITS.note} caratteri.`) }], 'The inspection is not valid.', "L'ispezione non è valida.")
+  if (body.planId && !isUuid(body.planId)) throw invalid([{ path: 'planId', ...inWords("Not an incoming inspection plan of the lot's company.", 'Non è un piano di controllo in entrata della società del lotto.') }], 'The plan is not found.', 'Il piano non si trova.')
   const { result } = await command(caller, { name: 'quality.incoming.open', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     // One opener of a lot at a time (a person or a rule): the OPEN count read under the lock is the truth.
@@ -225,9 +225,9 @@ async function openLot(caller: CommandCaller, body: OpenBody & { readonly lotId:
     const open = await tx.incomingInspection.findFirst({ where: { lotId: lot.id, status: 'OPEN' }, select: { number: true }, orderBy: { id: 'asc' } })
     if (open) throw new ConflictError(secondOpenWords(lot.code, open.number))
     const current = (await tx.lot.findUnique({ where: { id: lot.id }, select: { qualityStatus: true } }))!
-    if (current.qualityStatus === 'REJECTED') throw new InvalidStateError(`Lot ${lot.code} is rejected: there is nothing left to inspect.`)
+    if (current.qualityStatus === 'REJECTED') throw new InvalidStateError(`Lot ${lot.code} is rejected: there is nothing left to inspect.`, `Il lotto ${lot.code} è rifiutato: non c'è più niente da controllare.`)
     const size = await sizeOf(tx, lot)
-    if (!size) throw new InvalidStateError(`Lot ${lot.code} has nothing received to inspect.`)
+    if (!size) throw new InvalidStateError(`Lot ${lot.code} has nothing received to inspect.`, `Del lotto ${lot.code} non è arrivato ancora niente da controllare.`)
     const chosen = await choosePlan(tx, lot, body.planId)
     if ('refusal' in chosen) {
       if (chosen.path) throw invalid([{ path: chosen.path, message: chosen.refusal }], chosen.refusal)
@@ -239,8 +239,8 @@ async function openLot(caller: CommandCaller, body: OpenBody & { readonly lotId:
     if (sampling.named) {
       const issue = reasonProblem(body.reason)
       if (issue) problems.push({ ...issue, message: `${sampling.profileCode} is not the profile that applies: say why. ${issue.message}` })
-    } else if (body.reason?.trim()) problems.push({ path: 'reason', message: 'This is the sample the plan gives: no reason is needed.' })
-    if (problems.length > 0) throw invalid(problems, 'The inspection cannot open.')
+    } else if (body.reason?.trim()) problems.push({ path: 'reason', ...inWords('This is the sample the plan gives: no reason is needed.', 'È già il campione del piano: non serve un motivo.') })
+    if (problems.length > 0) throw invalid(problems, 'The inspection cannot open.', 'Il controllo non si può aprire.')
     const id = newId()
     const number = await numberOf(tools, lot.companyId, id)
     const signer = signerOf(context)

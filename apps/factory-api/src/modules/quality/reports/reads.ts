@@ -211,7 +211,7 @@ export async function trendAnswer(caller: CommandCaller, query: TrendQuery) {
     const { site, sight, minimum } = place
     const places = await sitePlaces(db, site.id)
     const lineId = query.lineId ?? null
-    if (lineId && !places.lines.some((line) => line.id === lineId)) throw new NotFoundError('Line not found.')
+    if (lineId && !places.lines.some((line) => line.id === lineId)) throw new NotFoundError('Line not found.', 'Linea non trovata.')
     const weeks = weekSpans(place.period, site.timezone)
 
     const checks = sight.inprocess ? await endOfLineChecks(db, site.id, place.span, lineId) : []

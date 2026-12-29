@@ -15,7 +15,7 @@ import {
   type RegisterStatus,
 } from '@nexus/factory-domain/compliance/register/rules'
 import { leftShipmentNumbers, type TraceView } from '@nexus/factory-domain/compliance/register/trace'
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, everyPartyCompanies, reachesEveryParty, scopeWhere, type Actor, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayRange, businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -70,9 +70,10 @@ export class RegisterRefusedError extends InvalidStateError {
   constructor(
     message: string,
     readonly problems: readonly RegisterProblem[],
+    it: string,
   ) {
-    super(`${message} ${problems.map((problem) => problem.message).join(' ')}`)
-    this.issues = problems.map((problem) => ({ path: `problem/${problem.code}`, message: problem.message }))
+    super(`${message} ${problems.map((problem) => problem.message).join(' ')}`, `${it} ${problems.map((problem) => problem.words?.it ?? problem.message).join(' ')}`)
+    this.issues = problems.map((problem) => ({ path: `problem/${problem.code}`, message: problem.message, ...(problem.words && { words: problem.words }) }))
   }
 }
 
@@ -93,9 +94,9 @@ function mayManage(caller: CommandCaller, row: { companyId: string; partyId: str
 /** An entry the caller may view, or not found. */
 async function visibleEntry(caller: CommandCaller, entryId: string): Promise<EntryRecord> {
   const context = officeOf(caller)
-  if (!isUuid(entryId)) throw new NotFoundError('Register entry not found.')
+  if (!isUuid(entryId)) throw new NotFoundError('Register entry not found.', 'Voce del registro non trovata.')
   const record = await caller.withClient((client) => readEntry(client, entryId))
-  if (!record || !can(actorOf(context), REGISTER_VIEW, scopeOf(record)) || !reachesRegisterAt(actorOf(context), record.companyId)) throw new NotFoundError('Register entry not found.')
+  if (!record || !can(actorOf(context), REGISTER_VIEW, scopeOf(record)) || !reachesRegisterAt(actorOf(context), record.companyId)) throw new NotFoundError('Register entry not found.', 'Voce del registro non trovata.')
   return record
 }
 
@@ -189,9 +190,9 @@ function toCloseOf(record: EntryRecord, trace: TraceView): RegisterProblem[] {
 /** The entry as its record page shows it to `actor`: the view, the trace, the duties and what still stops it from closing. */
 export async function entryDetail(client: FactoryClient | CommandTx, entryId: string, actor: Actor): Promise<EntryDetail> {
   const read = await readEntry(client, entryId)
-  if (!read) throw new NotFoundError('Register entry not found.')
+  if (!read) throw new NotFoundError('Register entry not found.', 'Voce del registro non trovata.')
   const [record] = await asSeen(client, actor, [read]) // FR-1i (review F-H2)
-  if (!record) throw new NotFoundError('Register entry not found.')
+  if (!record) throw new NotFoundError('Register entry not found.', 'Voce del registro non trovata.')
   const trace = await traceOf(client, record.companyId, record)
   return { ...viewOf(record, await namesOf(client, [record])), trace, duties: dutiesOf(record, trace.shippedGoods), toClose: toCloseOf(record, trace) }
 }
@@ -251,7 +252,7 @@ function barWhere(actor: Actor, f: string | undefined, /** Each entry on the clo
 /** SCR-113's register: the entries the caller may view, newest report first; the period is days of each entry's company. */
 export async function listEntries(caller: CommandCaller, query: ListQuery): Promise<{ entries: EntryView[] }> {
   const context = officeOf(caller)
-  if (query.from && query.to && query.from > query.to) throw new ValidationError('The period is not valid.', [{ path: 'querystring/to', message: 'The period ends before it starts.' }])
+  if (query.from && query.to && query.from > query.to) throw new ValidationError('The period is not valid.', [{ path: 'querystring/to', ...inWords('The period ends before it starts.', 'Il periodo finisce prima di iniziare.') }], 'Il periodo non è valido.')
   return caller.withClient(async (client) => {
     const days = await groupToday(client, clock.now())
     const period = query.from || query.to ? onItsClock<Where>(days, (_day, zone) => ({ reportedAt: { ...(query.from ? { gte: businessDayStart(query.from, zone) } : {}), ...(query.to ? { lt: businessDayRange(query.to, zone).end } : {}) } })) : {}
@@ -336,33 +337,33 @@ export async function previewTrace(caller: CommandCaller, body: ConcernInput & {
 async function checkConcern(client: FactoryClient | CommandTx, companyId: string, concern: TraceConcern & { styleRevisionId: string | null }, at: string): Promise<void> {
   const problems: Issue[] = []
   if (!(await client.company.findUnique({ where: { id: companyId }, select: { id: true } }))) {
-    throw new ValidationError('The register entry is not valid.', [{ path: `${at}/companyId`, message: 'Not a company of the tenant.' }])
+    throw new ValidationError('The register entry is not valid.', [{ path: `${at}/companyId`, ...inWords('Not a company of the tenant.', 'Non è una nostra società.') }], 'La voce del registro non è valida.')
   }
   const style = await client.style.findUnique({ where: { id: concern.styleId }, select: { companyId: true } })
-  if (!style || (style.companyId !== null && style.companyId !== companyId)) problems.push({ path: `${at}/styleId`, message: 'Not a style of this company.' })
+  if (!style || (style.companyId !== null && style.companyId !== companyId)) problems.push({ path: `${at}/styleId`, ...inWords('Not a style of this company.', 'Non è un modello di questa società.') })
   if (concern.styleRevisionId && !(await client.styleRevision.findFirst({ where: { id: concern.styleRevisionId, styleId: concern.styleId }, select: { id: true } }))) {
-    problems.push({ path: `${at}/styleRevisionId`, message: 'Not a version of this style.' })
+    problems.push({ path: `${at}/styleRevisionId`, ...inWords('Not a version of this style.', 'Non è una versione di questo modello.') })
   }
   if (concern.lotIds.length) {
     const found = new Set((await client.lot.findMany({ where: { id: { in: [...concern.lotIds] }, companyId }, select: { id: true } })).map((lot) => lot.id))
-    concern.lotIds.forEach((lotId, index) => found.has(lotId) || problems.push({ path: `${at}/lotIds/${index}`, message: 'Not a material lot of this company.' }))
+    concern.lotIds.forEach((lotId, index) => found.has(lotId) || problems.push({ path: `${at}/lotIds/${index}`, ...inWords('Not a material lot of this company.', 'Non è un lotto di materiale di questa società.') }))
   }
   if (concern.workOrderIds.length) {
     const found = new Set((await client.workOrder.findMany({ where: { id: { in: [...concern.workOrderIds] }, companyId, styleId: concern.styleId }, select: { id: true } })).map((row) => row.id))
-    concern.workOrderIds.forEach((workOrderId, index) => found.has(workOrderId) || problems.push({ path: `${at}/workOrderIds/${index}`, message: "Not a work order of this company and this entry's style." }))
+    concern.workOrderIds.forEach((workOrderId, index) => found.has(workOrderId) || problems.push({ path: `${at}/workOrderIds/${index}`, ...inWords("Not a work order of this company and this entry's style.", 'Non è un ordine di lavoro di questa società e del modello di questa voce.') }))
   }
   if (concern.shipmentIds.length) {
     const found = new Set((await client.shipment.findMany({ where: { id: { in: [...concern.shipmentIds] }, companyId }, select: { id: true } })).map((row) => row.id))
-    concern.shipmentIds.forEach((shipmentId, index) => found.has(shipmentId) || problems.push({ path: `${at}/shipmentIds/${index}`, message: 'Not a shipment of this company.' }))
+    concern.shipmentIds.forEach((shipmentId, index) => found.has(shipmentId) || problems.push({ path: `${at}/shipmentIds/${index}`, ...inWords('Not a shipment of this company.', 'Non è una spedizione di questa società.') }))
   }
-  if (problems.length > 0) throw new ValidationError('The register entry is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The register entry is not valid.', problems, 'La voce del registro non è valida.')
 }
 
 async function checkPeople(client: FactoryClient | CommandTx, partyId: string | null, ownerId: string | null): Promise<void> {
   const problems: Issue[] = []
-  if (partyId && !(await client.party.findUnique({ where: { id: partyId }, select: { id: true } }))) problems.push({ path: 'body/partyId', message: 'Not a party of the tenant.' })
-  if (ownerId && !(await client.user.findFirst({ where: { id: ownerId, status: 'ACTIVE' }, select: { id: true } }))) problems.push({ path: 'body/ownerId', message: 'Not an active person of the tenant.' })
-  if (problems.length > 0) throw new ValidationError('The register entry is not valid.', problems)
+  if (partyId && !(await client.party.findUnique({ where: { id: partyId }, select: { id: true } }))) problems.push({ path: 'body/partyId', ...inWords('Not a party of the tenant.', 'Non è un nostro contatto.') })
+  if (ownerId && !(await client.user.findFirst({ where: { id: ownerId, status: 'ACTIVE' }, select: { id: true } }))) problems.push({ path: 'body/ownerId', ...inWords('Not an active person of the tenant.', 'Non è una persona attiva.') })
+  if (problems.length > 0) throw new ValidationError('The register entry is not valid.', problems, 'La voce del registro non è valida.')
 }
 
 const textOrNull = (value: string | null | undefined): string | null => (value === null || value === undefined ? null : value.trim() || null)
@@ -395,7 +396,7 @@ export async function createEntry(caller: CommandCaller, input: CreateInput, ide
     ...concern,
   }
   const problems = entryProblems(entry, now)
-  if (problems.length > 0) throw new ValidationError('The register entry is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The register entry is not valid.', problems, 'La voce del registro non è valida.')
   const partyId = input.partyId ?? null
   const ownerId = input.ownerId ?? null
   mayManage(caller, { companyId: input.companyId, partyId })
@@ -443,7 +444,7 @@ export function changed(tools: Pick<CommandTools, 'emit'>, before: EntryRecord, 
 /** The entry's row, locked, still OPEN. */
 async function lockOpen(tx: CommandTx, entryId: string, version: number): Promise<EntryRecord> {
   const locked = await lockEntry(tx, entryId, version)
-  if (locked.status !== 'OPEN') throw new RegisterRefusedError(`Register entry ${locked.reference} is closed.`, [{ code: 'CLOSED', message: 'A closed register entry never changes; add a note to its thread instead.' }])
+  if (locked.status !== 'OPEN') throw new RegisterRefusedError(`Register entry ${locked.reference} is closed.`, [{ code: 'CLOSED', ...inWords('A closed register entry never changes; add a note to its thread instead.', 'Una voce chiusa non cambia più; aggiungi una nota alla sua conversazione.') }], `La voce ${locked.reference} è chiusa.`)
   return locked
 }
 
@@ -490,9 +491,9 @@ export async function editEntry(caller: CommandCaller, entryId: string, input: U
     const locked = await lockOpen(tools.tx, entryId, input.version)
     const after: EntryRecord = { ...locked, ...changes }
     const refused = editProblems(locked, after)
-    if (refused.length > 0) throw new RegisterRefusedError(`Register entry ${locked.reference} cannot change like this.`, refused)
+    if (refused.length > 0) throw new RegisterRefusedError(`Register entry ${locked.reference} cannot change like this.`, refused, `La voce ${locked.reference} non si può cambiare così.`)
     const problems = entryProblems(after, tools.now)
-    if (problems.length > 0) throw new ValidationError('The register entry is not valid.', problems)
+    if (problems.length > 0) throw new ValidationError('The register entry is not valid.', problems, 'La voce del registro non è valida.')
     const written = await updateEntry(tools, locked, changes)
     changed(tools, locked, written, 'EDITED')
     return { entryId }
@@ -508,9 +509,9 @@ const dateLine = (at: Date, zone: string): string => `${businessDate(at, zone)} 
 /** An internal note on the entry's thread (made with its first note), written by the command's office user. */
 async function threadNote(tools: CommandTools, record: EntryRecord, body: string, mentions: readonly string[] = []): Promise<{ messageId: string; threadId: string }> {
   const { thread } = await ensureThread(tools, { type: 'PpeRegisterEntry', id: record.id }, tools.context.audience === 'office' ? tools.context.actorId : null)
-  if (thread.status !== 'OPEN') throw new InvalidStateError("This entry's thread is closed; reopen it to write a note.")
+  if (thread.status !== 'OPEN') throw new InvalidStateError("This entry's thread is closed; reopen it to write a note.", 'La conversazione di questa voce è chiusa; riaprila per scrivere una nota.')
   const issues = await mentionProblems(tools.tx, tools.context, thread, mentions, tools.now)
-  if (issues.length > 0) throw new ValidationError('The note is not valid.', issues)
+  if (issues.length > 0) throw new ValidationError('The note is not valid.', issues, 'La nota non è valida.')
   const authorId = tools.context.audience === 'office' ? tools.context.actorId : null
   const author = authorId ? await tools.tx.user.findUnique({ where: { id: authorId }, select: { displayName: true } }) : null
   const message = await writeMessage(tools, thread, {
@@ -531,10 +532,10 @@ export async function completeAction(caller: CommandCaller, entryId: string, inp
     const locked = await lockOpen(tools.tx, entryId, input.version)
     const actionTaken = input.actionTaken !== undefined && locked.actionCompletedAt === null ? textOrNull(input.actionTaken) : locked.actionTaken
     const refused = completeActionProblems({ ...locked, actionTaken })
-    if (refused.length > 0) throw new RegisterRefusedError(`Register entry ${locked.reference}:`, refused)
+    if (refused.length > 0) throw new RegisterRefusedError(`Register entry ${locked.reference}:`, refused, `La voce ${locked.reference}:`)
     const completedAt = instantOr(input.completedAt, tools.now)
     const problems = dutyDateProblems(completedAt, locked.reportedAt, tools.now, 'body/completedAt', await companyZone(tools.tx, locked.companyId))
-    if (problems.length > 0) throw new ValidationError('The date is not valid.', problems)
+    if (problems.length > 0) throw new ValidationError('The date is not valid.', problems, 'La data non è valida.')
     const written = await updateEntry(tools, locked, { actionTaken, actionCompletedAt: completedAt })
     changed(tools, locked, written, 'ACTION_COMPLETED')
     return { entryId }
@@ -554,7 +555,7 @@ export async function informDistributors(caller: CommandCaller, entryId: string,
     const locked = await lockOpen(tools.tx, entryId, input.version)
     const informedAt = instantOr(input.informedAt, tools.now)
     const problems = dutyDateProblems(informedAt, locked.reportedAt, tools.now, 'body/informedAt', await companyZone(tools.tx, locked.companyId))
-    if (problems.length > 0) throw new ValidationError('The date is not valid.', problems)
+    if (problems.length > 0) throw new ValidationError('The date is not valid.', problems, 'La data non è valida.')
     const written = await updateEntry(tools, locked, { distributorsInformedAt: informedAt })
     await threadNote(tools, written, `Distributors informed on ${dateLine(informedAt, await companyZone(tools.tx, written.companyId))}.\n${input.note}`)
     changed(tools, locked, written, 'DISTRIBUTORS_INFORMED')
@@ -575,7 +576,7 @@ export async function notifyAuthority(caller: CommandCaller, entryId: string, in
     const locked = await lockOpen(tools.tx, entryId, input.version)
     const notifiedAt = instantOr(input.notifiedAt, tools.now)
     const problems = dutyDateProblems(notifiedAt, locked.reportedAt, tools.now, 'body/notifiedAt', await companyZone(tools.tx, locked.companyId))
-    if (problems.length > 0) throw new ValidationError('The date is not valid.', problems)
+    if (problems.length > 0) throw new ValidationError('The date is not valid.', problems, 'La data non è valida.')
     const reference = input.reference.trim()
     const written = await updateEntry(tools, locked, { authorityNotifiedAt: notifiedAt, authorityReference: reference })
     await threadNote(tools, written, `Authority notified on ${dateLine(notifiedAt, await companyZone(tools.tx, written.companyId))}, reference ${reference}.\n${input.note}`)
@@ -599,7 +600,7 @@ export async function closeEntry(caller: CommandCaller, entryId: string, input: 
     const reason = input.reason.trim() || null
     const facts = { entry: locked, reason, shippedGoods: trace.shippedGoods, shipmentNumbers: leftShipmentNumbers(trace) }
     const problems = closeProblems(facts)
-    if (problems.length > 0) throw new RegisterRefusedError(`Register entry ${locked.reference} cannot close yet.`, problems)
+    if (problems.length > 0) throw new RegisterRefusedError(`Register entry ${locked.reference} cannot close yet.`, problems, `La voce ${locked.reference} non si può ancora chiudere.`)
     assertTransition(registerEntryMachine, locked.status, 'CLOSED', facts)
     const written = await updateEntry(tools, locked, { status: 'CLOSED', closedAt: tools.now, closedById: context.actorId, closeReason: reason }, { ...(reason ? { reason } : {}) })
     tools.emit({ type: 'compliance.register_entry_closed', subject: written.id, companyId: written.companyId, payload: { ...about(written), shippedGoods: trace.shippedGoods } })

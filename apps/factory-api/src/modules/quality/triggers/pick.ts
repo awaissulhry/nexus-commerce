@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
 import { chipsMatch, STAGE_WORDS, type Chip, type ChipFacts, type PlanStage } from '@nexus/factory-domain/quality/plans/rules'
@@ -47,7 +47,7 @@ async function subjectOf(db: Db, query: PickQuery): Promise<PickSubject | null> 
     if (query.workOrderOperationId && !operation) return null
     return { companyId: work.companyId, siteId: work.siteId, facts: { STYLE: [work.styleId], CATEGORY: work.productType ? [work.productType] : [], CUSTOMER: [...work.customerIds], ...(operation ? { OPERATION: libraryOperationsOf([operation]) } : {}) } }
   }
-  throw new ValidationError("Name what is inspected: a lot, a workshop's receipt or a work order.", [{ path: 'query/lotId', message: "Name what is inspected: a lot, a workshop's receipt or a work order." }])
+  throw new ValidationError("Name what is inspected: a lot, a workshop's receipt or a work order.", [{ path: 'query/lotId', ...inWords("Name what is inspected: a lot, a workshop's receipt or a work order.", 'Indica che cosa si controlla: un lotto, un arrivo dal terzista o un ordine di lavoro.') }])
 }
 
 export interface Pick {
@@ -82,11 +82,11 @@ export async function pickRoute(caller: CommandCaller, query: PickQuery) {
   return caller.withClient(async (client) => {
     const db = client as unknown as Db
     const subject = await subjectOf(db, query)
-    if (!subject || !can(actorOf(context), QUALITY_INSPECTIONS_VIEW, { companyId: subject.companyId, siteId: subject.siteId })) throw new NotFoundError('What is inspected was not found.')
+    if (!subject || !can(actorOf(context), QUALITY_INSPECTIONS_VIEW, { companyId: subject.companyId, siteId: subject.siteId })) throw new NotFoundError('What is inspected was not found.', 'Quello che si controlla non si trova.')
     // B-PR-10 (the brand wall): goods of another customer's work order (its own, or a workshop's receipt of it) answer as unknown.
     const workOrderId = query.lotId ? null : query.subcontractReceiptId ? ((await client.subcontractReceipt.findUnique({ where: { id: query.subcontractReceiptId }, select: { workOrderId: true } }))?.workOrderId ?? null) : (query.workOrderId ?? null)
     const work = workOrderId ? await client.workOrder.findUnique({ where: { id: workOrderId }, select: { companyId: true, siteId: true, partyId: true } }) : null
-    if (workOrderId && (!work || !reachesWorkOrder(actorOf(context), QUALITY_INSPECTIONS_VIEW, work))) throw new NotFoundError('What is inspected was not found.')
+    if (workOrderId && (!work || !reachesWorkOrder(actorOf(context), QUALITY_INSPECTIONS_VIEW, work))) throw new NotFoundError('What is inspected was not found.', 'Quello che si controlla non si trova.')
     const pick = await pickFor(db, subject.companyId, query.stage, subject.facts)
     if (!pick) {
       const stage = STAGE_WORDS[query.stage]

@@ -48,7 +48,7 @@ export async function checkBoughtIn(caller: CommandCaller, query: BoughtInQuery)
   return caller.withClient(async (db) => {
     const on = query.on ?? dayToSay(await groupToday(db, certificatesClock().now()))
     const item = await db.item.findFirst({ where: { AND: [{ id: query.itemId }, itemBrandWhere(actorOf(context), CERTIFICATES_VIEW)] }, select: { id: true, code: true, name: true } })
-    if (!item) throw new NotFoundError('Part not found.')
+    if (!item) throw new NotFoundError('Part not found.', 'Parte non trovata.')
     const rows = await db.certificateCoverage.findMany({
       where: { itemId: item.id, status: 'ACTIVE', certificate: visibleCertificates(context) },
       select: { id: true, status: true, supplierPartyId: true, supplierArticleCode: true, certificate: { select: SUMMARY_SELECT } },

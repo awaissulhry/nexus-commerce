@@ -2,7 +2,7 @@ import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
 import { PHRASES_APPROVE, PHRASES_MANAGE } from '@nexus/factory-domain/compliance/phrases/permissions'
 import { approveRefusal, nextRevision, phraseProblems, proposeRefusal, type PhraseKind, type TranslationStatus } from '@nexus/factory-domain/compliance/phrases/rules'
-import { ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, NotFoundError, ValidationError, type BothWords } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -29,8 +29,8 @@ import { approvedTexts, factsOf, PHRASE_SELECT, phraseViews, readPhrases, TRANSL
  */
 
 const settings = () => ({ ...COMMAND_SETTINGS, clock: rulesClock() })
-const refused = (refusal: { code: string; message: string }, status: 'conflict' | 'validation_failed' = 'conflict') =>
-  new DomainError(status, refusal.message, [{ path: status === 'conflict' ? `refusal/${refusal.code}` : 'body', message: refusal.message }])
+const refused = (refusal: { code: string; message: string; words?: BothWords }, status: 'conflict' | 'validation_failed' = 'conflict') =>
+  new DomainError(status, refusal.message, [{ path: status === 'conflict' ? `refusal/${refusal.code}` : 'body', message: refusal.message, ...(refusal.words && { words: refusal.words }) }])
 
 /** The languages the switched-on markets need (label, DoC, user information), sorted. */
 async function marketLanguagesOf(db: Reader, context: OfficeContext): Promise<string[]> {
@@ -56,7 +56,7 @@ export async function listPhrases(request: FastifyRequest, query: { readonly kin
 
 async function readPhrase(db: Reader, context: OfficeContext, key: string): Promise<PhraseRow> {
   const row = await db.phrase.findFirst({ where: { key }, select: PHRASE_SELECT })
-  if (!row || !mayReadCompany(actorOf(context), row.companyId)) throw new NotFoundError(`There is no phrase ${key}.`)
+  if (!row || !mayReadCompany(actorOf(context), row.companyId)) throw new NotFoundError(`There is no phrase ${key}.`, `La frase ${key} non esiste.`)
   return row
 }
 
@@ -117,7 +117,7 @@ export async function createPhrase(caller: CommandCaller, body: CreateBody, key:
   const companyId = body.companyId ?? null
   assertMayKeep(context, PHRASES_MANAGE, companyId, 'A phrase')
   const problems = phraseProblems(body)
-  if (problems.length > 0) throw new ValidationError('The phrase is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The phrase is not valid.', problems, 'La frase non è valida.')
   const { result } = await rulesGuarded(
     () =>
       runCommand(
@@ -126,7 +126,7 @@ export async function createPhrase(caller: CommandCaller, body: CreateBody, key:
         async (tools) => {
           const { tx, now, audit, emit } = tools
           if (await tx.phrase.findFirst({ where: { key: body.key }, select: { id: true } })) throw new ConflictError(takenWords(body.key))
-          if (companyId && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
+          if (companyId && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.', 'Società non trovata.')
           const id = newId()
           const row = await tx.phrase.create({
             data: { id, key: body.key, kind: body.kind, companyId, sourceLanguage: body.sourceLanguage ?? 'it', sourceText: body.sourceText, note: body.note ?? null, createdAt: now, updatedAt: now, createdById: context.actorId },
@@ -158,7 +158,7 @@ export async function editPhrase(caller: CommandCaller, phraseKey: string, body:
   const known = await caller.withClient((db) => readPhrase(db, context, phraseKey))
   assertMayKeep(context, PHRASES_MANAGE, known.companyId, 'A phrase')
   const problems = phraseProblems(body)
-  if (problems.length > 0) throw new ValidationError('The phrase is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The phrase is not valid.', problems, 'La frase non è valida.')
   const { result } = await rulesGuarded(() =>
     runCommand(
       caller,
@@ -172,7 +172,7 @@ export async function editPhrase(caller: CommandCaller, phraseKey: string, body:
         const revised = sourceText !== before.sourceText || sourceLanguage !== before.sourceLanguage
         if (revised && sourceLanguage !== before.sourceLanguage) {
           const clash = await tx.phraseTranslation.findFirst({ where: { phraseId: known.id, language: sourceLanguage, status: { in: ['DRAFT', 'APPROVED'] } }, select: { id: true } })
-          if (clash) throw refused({ code: 'SOURCE_LANGUAGE_TRANSLATED', message: `The phrase has a translation in ${sourceLanguage}: withdraw it, or keep the source language.` })
+          if (clash) throw refused({ code: 'SOURCE_LANGUAGE_TRANSLATED', ...inWords(`The phrase has a translation in ${sourceLanguage}: withdraw it, or keep the source language.`, `La frase ha già una traduzione in ${sourceLanguage}: ritirala, o tieni la lingua di partenza.`) })
         }
         const row = await tx.phrase.update({
           where: { id: known.id },
@@ -224,8 +224,8 @@ export async function proposeTranslation(caller: CommandCaller, phraseKey: strin
         const draft = rows.find((row) => row.status === 'DRAFT')
         let saved
         if (draft) {
-          if (body.version === undefined) throw refused({ code: 'DRAFT_WAITING', message: `A proposed ${body.language} translation waits already: send its version to replace its words, or withdraw it.` })
-          if (draft.version !== body.version) throw new ConflictError(`The waiting ${body.language} translation changed since it was read (version ${body.version}); it is now at version ${draft.version}. Reload it.`)
+          if (body.version === undefined) throw refused({ code: 'DRAFT_WAITING', ...inWords(`A proposed ${body.language} translation waits already: send its version to replace its words, or withdraw it.`, `Una traduzione (${body.language}) aspetta già: cambia quella, o ritirala.`) })
+          if (draft.version !== body.version) throw new ConflictError(`The waiting ${body.language} translation changed since it was read (version ${body.version}); it is now at version ${draft.version}. Reload it.`, `La traduzione in attesa (${body.language}) è cambiata da quando l'hai letta: ricarica la pagina.`)
           saved = await tx.phraseTranslation.update({
             where: { id: draft.id },
             data: { text: body.text, sourceRevision: phrase.revision, translatedById: context.actorId, version: draft.version + 1, updatedAt: now },
@@ -274,7 +274,7 @@ export async function approveTranslation(caller: CommandCaller, phraseKey: strin
         await lockPhrase(tools, known.id)
         const phrase = await tx.phrase.findUniqueOrThrow({ where: { id: known.id }, select: PHRASE_SELECT })
         const draft = await tx.phraseTranslation.findUnique({ where: { id: translationId }, select: TRANSLATION_SELECT })
-        if (!draft || draft.phraseId !== phrase.id) throw new NotFoundError('There is no such translation of this phrase.')
+        if (!draft || draft.phraseId !== phrase.id) throw new NotFoundError('There is no such translation of this phrase.', 'Questa frase non ha questa traduzione.')
         const refusal = approveRefusal({ status: draft.status as TranslationStatus, sourceRevision: draft.sourceRevision, phraseRevision: phrase.revision, authorId: draft.translatedById ?? draft.createdById, approverId: context.actorId })
         if (refusal) throw refused(refusal)
         const before = await tx.phraseTranslation.findFirst({ where: { phraseId: phrase.id, language: draft.language, status: 'APPROVED' }, select: TRANSLATION_SELECT })
@@ -307,9 +307,9 @@ export async function withdrawTranslation(caller: CommandCaller, phraseKey: stri
         await lockPhrase(tools, known.id)
         const phrase = await tx.phrase.findUniqueOrThrow({ where: { id: known.id }, select: PHRASE_SELECT })
         const draft = await tx.phraseTranslation.findUnique({ where: { id: translationId }, select: TRANSLATION_SELECT })
-        if (!draft || draft.phraseId !== phrase.id) throw new NotFoundError('There is no such translation of this phrase.')
-        if (draft.status !== 'DRAFT') throw refused({ code: 'NOT_DRAFT', message: `This translation is ${draft.status}: it is kept (only a proposed one is withdrawn).` })
-        if (draft.version !== version) throw new ConflictError(`This translation changed since it was read (version ${version}); it is now at version ${draft.version}. Reload it.`)
+        if (!draft || draft.phraseId !== phrase.id) throw new NotFoundError('There is no such translation of this phrase.', 'Questa frase non ha questa traduzione.')
+        if (draft.status !== 'DRAFT') throw refused({ code: 'NOT_DRAFT', ...inWords(`This translation is ${draft.status}: it is kept (only a proposed one is withdrawn).`, 'Questa traduzione resta: si ritira solo una traduzione proposta.') })
+        if (draft.version !== version) throw new ConflictError(`This translation changed since it was read (version ${version}); it is now at version ${draft.version}. Reload it.`, "Questa traduzione è cambiata da quando l'hai letta: ricarica la pagina.")
         await tx.phraseTranslation.delete({ where: { id: draft.id } })
         audit({ recordType: 'PhraseTranslation', recordId: draft.id, companyId: phrase.companyId, before: { phraseId: phrase.id, language: draft.language, revision: draft.revision, status: 'DRAFT' } })
         translationChanged(tools, phrase, draft, 'WITHDRAWN')

@@ -1,4 +1,4 @@
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { LEGAL_CR_VI_LIMIT } from '@nexus/factory-domain/inventory/receipts/rules'
@@ -41,7 +41,7 @@ const view = (companyId: string | null, inForce: { rule: EvidenceRule; source: S
 async function assertCompany(caller: CommandCaller, companyId: string): Promise<void> {
   const context = officeOf(caller)
   const row = isUuid(companyId) ? await caller.withClient((client) => client.company.findUnique({ where: { id: companyId }, select: { id: true } })) : null
-  if (!row || !(can(actorOf(context), QUALITY_LOTS_VIEW, { companyId }) || can(actorOf(context), QUALITY_SETTINGS_MANAGE, { companyId }))) throw new NotFoundError('Company not found.')
+  if (!row || !(can(actorOf(context), QUALITY_LOTS_VIEW, { companyId }) || can(actorOf(context), QUALITY_SETTINGS_MANAGE, { companyId }))) throw new NotFoundError('Company not found.', 'Società non trovata.')
 }
 
 /** GET /quality/settings. */
@@ -68,14 +68,14 @@ export async function saveQualitySettings(caller: CommandCaller, body: SaveQuali
   const context = officeOf(caller)
   const companyId = body.companyId ?? null
   if (!mayWrite(actorOf(context), QUALITY_SETTINGS_MANAGE, companyId)) {
-    throw new ForbiddenError(companyId === null ? 'The tenant-wide Cr VI evidence rule is changed only by a role over every company.' : undefined)
+    throw new ForbiddenError(companyId === null ? 'The tenant-wide Cr VI evidence rule is changed only by a role over every company.' : undefined, companyId === null ? 'La regola sulle prove del cromo VI per tutto il gruppo la cambia solo chi ha un ruolo su tutte le società.' : undefined)
   }
   if (companyId !== null) await assertCompany(caller, companyId)
   const before = await caller.withClient((client) => ruleFor(client, context.tenantId, companyId))
   const loosens = isLoosening(before.rule, body.crViEvidenceRule)
   if (loosens) {
     const problem = reasonProblem(body.reason)
-    if (problem) throw new ValidationError('Accepting a supplier report as chromium VI evidence again needs the reason.', [{ ...problem, path: `body/${problem.path}` }])
+    if (problem) throw new ValidationError('Accepting a supplier report as chromium VI evidence again needs the reason.', [{ ...problem, path: `body/${problem.path}` }], 'Per accettare di nuovo un rapporto del fornitore come prova del cromo VI serve il motivo.')
     await options.stepUp()
   }
   const id = companyId ?? context.tenantId
@@ -85,7 +85,7 @@ export async function saveQualitySettings(caller: CommandCaller, body: SaveQuali
     const previous = (await ruleFor(tools.tx, context.tenantId, companyId)).rule
     if (isLoosening(previous, body.crViEvidenceRule) && !loosens) {
       // It became a loosening while the request was on its way: ask again (the step-up and the reason).
-      throw new ValidationError('The rule in force changed: reload it, then loosen it with the reason and a fresh code.', [{ path: 'body/version', message: 'Reload the settings.' }])
+      throw new ValidationError('The rule in force changed: reload it, then loosen it with the reason and a fresh code.', [{ path: 'body/version', ...inWords('Reload the settings.', 'Ricarica le impostazioni.') }], 'La regola in vigore è cambiata: ricaricala, poi allentala con il motivo e un codice nuovo.')
     }
     const saved = await processQualitySettings().save(tools, { id, companyId, crViEvidenceRule: body.crViEvidenceRule, expectedVersion: body.version, byId: context.actorId, reason: body.reason?.trim() || null })
     if (previous !== body.crViEvidenceRule) {

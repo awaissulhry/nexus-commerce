@@ -3,7 +3,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { hashPassword } from '@nexus/factory-domain/auth/password/password'
 import { TECHFILES_MANAGE, TECHFILES_SHARE, TECHFILES_VIEW } from '@nexus/factory-domain/compliance/techfiles/permissions'
 import { PACK_CONTENTS, PACK_LINK_DAYS_MAX, packRequestProblems, retentionState, type PackContent, type PackPurpose, type PackScope, type PackStatus } from '@nexus/factory-domain/compliance/techfiles/rules'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { BUSINESS_TIME_ZONE, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -249,7 +249,7 @@ export async function requestPack(caller: CommandCaller, fileId: string, body: R
   const actor = actorOf(context)
   const include = body.include ?? [...PACK_CONTENTS]
   const problems = packRequestProblems({ ...body, include })
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The evidence pack request is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The evidence pack request is not valid.', problems, problems.length === 1 ? undefined : 'La richiesta del pacchetto di prove non è valida.')
   const file = await caller.withClient((db) => readFile(db, actor, fileId))
   assertMay(context, TECHFILES_MANAGE, file.companyId, 'Building an evidence pack')
   // FR-1o (review of #3382, N-N1): a pack for an authority only by who would open it — refused before anything is written.
@@ -258,21 +258,21 @@ export async function requestPack(caller: CommandCaller, fileId: string, body: R
   await caller.withClient(async (db) => {
     if (body.recipientPartyId) {
       const party = await db.party.findUnique({ where: { id: body.recipientPartyId }, select: { companyId: true } })
-      if (!party || (party.companyId !== null && party.companyId !== file.companyId)) throw new ValidationError('The recipient is not a party of this company.', [{ path: 'body/recipientPartyId', message: 'Choose a party of this company (or of every company), or only name the recipient in words.' }])
+      if (!party || (party.companyId !== null && party.companyId !== file.companyId)) throw new ValidationError('The recipient is not a party of this company.', [{ path: 'body/recipientPartyId', ...inWords('Choose a party of this company (or of every company), or only name the recipient in words.', 'Scegli un contatto di questa società (o di tutte), oppure scrivi solo il nome del destinatario.') }])
     }
     if (body.scope.kind === 'SHIPMENT') {
       const shipment = isUuid(body.scope.shipmentId ?? '') ? await db.shipment.findUnique({ where: { id: body.scope.shipmentId! }, select: { companyId: true } }) : null
-      if (!shipment || shipment.companyId !== file.companyId) throw new ValidationError('The shipment is not one of this company.', [{ path: 'body/scope/shipmentId', message: 'Choose a shipment of this company.' }])
+      if (!shipment || shipment.companyId !== file.companyId) throw new ValidationError('The shipment is not one of this company.', [{ path: 'body/scope/shipmentId', ...inWords('Choose a shipment of this company.', 'Scegli una spedizione di questa società.') }], 'La spedizione non è di questa società.')
     }
     if (body.scope.kind === 'SERIALS' && !(await ofOnePrint(db, body.scope))) {
-      throw new ValidationError('The serials come from more than one print of labels.', [{ path: 'body/scope/serialTo', message: 'Each print of labels has its own serials: give the first and the last serial of one print, or choose the batches.' }])
+      throw new ValidationError('The serials come from more than one print of labels.', [{ path: 'body/scope/serialTo', ...inWords('Each print of labels has its own serials: give the first and the last serial of one print, or choose the batches.', "Ogni stampa ha le sue matricole: indica la prima e l'ultima di una sola stampa, o scegli i lotti.") }], 'Le matricole vengono da più stampe di etichette.')
     }
     if (body.scope.kind !== 'STYLE') {
       const { orders, typed } = await scopeOrders(db, file.styleId, body.scope)
       const style = await readStyle(db, file.styleId)
-      if (orders.length === 0 && typed.length === 0) throw new ValidationError('The scope names no batch of this style.', [{ path: 'body/scope', message: `No batch of style ${style.code} is in this scope.` }])
+      if (orders.length === 0 && typed.length === 0) throw new ValidationError('The scope names no batch of this style.', [{ path: 'body/scope', ...inWords(`No batch of style ${style.code} is in this scope.`, `Nessun lotto del modello ${style.code} è compreso.`) }], "Non c'è nessun lotto di questo modello.")
       if (body.scope.kind === 'BATCHES' && typed.length > 0 && orders.length === 0 && !(await db.productionControlTest.findFirst({ where: { styleId: file.styleId, batchNumber: { in: [...typed] } }, select: { id: true } }))) {
-        throw new ValidationError('The scope names no batch of this style.', [{ path: 'body/scope/batchNumbers', message: `No batch ${typed.join(', ')} of style ${style.code}.` }])
+        throw new ValidationError('The scope names no batch of this style.', [{ path: 'body/scope/batchNumbers', ...inWords(`No batch ${typed.join(', ')} of style ${style.code}.`, `Il modello ${style.code} non ha il lotto ${typed.join(', ')}.`) }], "Non c'è nessun lotto di questo modello.")
       }
     }
   })
@@ -310,7 +310,7 @@ export async function downloadPack(request: FastifyRequest, packId: string, whic
   const actor = actorOf(officeOf(request))
   const pack = await request.withClient((db) => readPack(db, actor, packId))
   const fileId = which === 'PDF' ? pack.fileId : pack.zipFileId
-  if (pack.status !== 'BUILT' || fileId === null) throw new InvalidStateError(pack.status === 'BUILT' ? `Evidence pack ${pack.number} has no ${which}.` : `Evidence pack ${pack.number} is ${pack.status}: only a built pack is downloaded.`)
+  if (pack.status !== 'BUILT' || fileId === null) throw new InvalidStateError(pack.status === 'BUILT' ? `Evidence pack ${pack.number} has no ${which}.` : `Evidence pack ${pack.number} is ${pack.status}: only a built pack is downloaded.`, pack.status === 'BUILT' ? `Nel pacchetto ${pack.number} questo non c'è.` : `Il pacchetto ${pack.number} non è pronto: si scarica solo quando è fatto.`)
   return { download: await downloadFile(processFiles(), { caller: request, system: systemCallerOf(request) }, fileId), fileName: which === 'PDF' ? (pack.file?.originalName ?? `${pack.number}.pdf`) : (pack.zipFile?.originalName ?? `${pack.number}.zip`) }
 }
 
@@ -327,10 +327,10 @@ export async function removePack(caller: CommandCaller, packId: string, version:
         await tx.$queryRaw`SELECT id FROM "EvidencePack" WHERE id = ${packId}::uuid FOR UPDATE`
         const row = await readPack(tx, actor, packId)
         assertMay(context, TECHFILES_MANAGE, row.companyId, 'Removing an evidence pack')
-        if (row.version !== version) throw new ConflictError(`This pack changed since it was read (version ${version}); it is now at version ${row.version}. Reload it.`)
+        if (row.version !== version) throw new ConflictError(`This pack changed since it was read (version ${version}); it is now at version ${row.version}. Reload it.`, "Questo pacchetto è cambiato da quando l'hai letto: ricarica la pagina.")
         const stuck = row.status === 'BUILDING' && now.getTime() - row.createdAt.getTime() > STUCK_MS
         if (row.status !== 'FAILED' && !stuck) {
-          throw new ConflictError(row.status === 'BUILT' ? `Evidence pack ${row.number} was built and is kept until ${dayOf(row.retainUntil)} (PPE Reg. art. 8(3)): it is not removed.` : `Evidence pack ${row.number} is still building: wait for it.`)
+          throw new ConflictError(row.status === 'BUILT' ? `Evidence pack ${row.number} was built and is kept until ${dayOf(row.retainUntil)} (PPE Reg. art. 8(3)): it is not removed.` : `Evidence pack ${row.number} is still building: wait for it.`, row.status === 'BUILT' ? `Il pacchetto ${row.number} è fatto e si conserva fino al ${dayOf(row.retainUntil)}: non si elimina.` : `Il pacchetto ${row.number} è ancora in preparazione: aspetta.`)
         }
         await tx.evidencePack.delete({ where: { id: packId } })
         audit({ recordType: 'EvidencePack', recordId: packId, companyId: row.companyId, before: { number: row.number, status: row.status, failureReason: row.failureReason } })
@@ -369,31 +369,31 @@ export async function sharePack(request: FastifyRequest, packId: string, body: S
   const auth = officeAuthOf(request.server)
   const pack = await request.withClient((db) => readPack(db, actor, packId))
   assertMay(context, TECHFILES_SHARE, pack.companyId, 'Sending an evidence pack')
-  if (pack.status !== 'BUILT' || pack.fileId === null) throw new InvalidStateError(`Evidence pack ${pack.number} is ${pack.status}: only a built pack is sent.`)
+  if (pack.status !== 'BUILT' || pack.fileId === null) throw new InvalidStateError(`Evidence pack ${pack.number} is ${pack.status}: only a built pack is sent.`, `Il pacchetto ${pack.number} non è pronto: si manda solo quando è fatto.`)
   const partyId = body.partyId ?? pack.recipientPartyId
-  if (!partyId) throw new ValidationError('Choose the party the link goes to.', [{ path: 'body/partyId', message: 'A link names a party: choose the authority or the customer (add the authority as a party first).' }])
+  if (!partyId) throw new ValidationError('Choose the party the link goes to.', [{ path: 'body/partyId', ...inWords('A link names a party: choose the authority or the customer (add the authority as a party first).', "Un link ha un destinatario: scegli l'autorità o il cliente (prima aggiungi l'autorità ai contatti).") }], 'Scegli a chi va il link.')
   const problem = linkPasswordProblem(body.password)
   if (problem) throw new ValidationError(problem, [{ path: 'body/password', message: problem }])
   const now = auth.clock.now()
   const today = await request.withClient((db) => fileDay(db, pack.companyId, now))
   const expiresAt = lastMomentOf(body.expiresOn, await request.withClient((db) => companyZone(db, pack.companyId)))
   const latest = new Date(now.getTime() + PACK_LINK_DAYS_MAX * 24 * 60 * 60 * 1000)
-  if (body.expiresOn < today || expiresAt.getTime() > latest.getTime()) throw new ValidationError('The end date is not valid.', [{ path: 'body/expiresOn', message: `Give a day from today (${today}) to a year ahead.` }])
+  if (body.expiresOn < today || expiresAt.getTime() > latest.getTime()) throw new ValidationError('The end date is not valid.', [{ path: 'body/expiresOn', ...inWords(`Give a day from today (${today}) to a year ahead.`, `Indica un giorno da oggi (${today}) fino a un anno.`) }], "L'ultimo giorno non è valido.")
   const rule = PURPOSE_RULES.DOCUMENT_VIEW
   const maxUses = body.maxUses ?? rule.uses.default
-  if (!Number.isSafeInteger(maxUses) || maxUses < 1 || maxUses > rule.uses.max) throw new ValidationError('The opens are not valid.', [{ path: 'body/maxUses', message: `A pack link opens 1 to ${rule.uses.max} times.` }])
+  if (!Number.isSafeInteger(maxUses) || maxUses < 1 || maxUses > rule.uses.max) throw new ValidationError('The opens are not valid.', [{ path: 'body/maxUses', ...inWords(`A pack link opens 1 to ${rule.uses.max} times.`, `Il link di un pacchetto si apre da 1 a ${rule.uses.max} volte.`) }], 'Il numero di aperture non è valido.')
   const typed = body.email === undefined ? null : emailOrThrow(body.email)
-  if (!body.contactId && typed === null) throw new ValidationError('Choose the contact, or type the address.', [{ path: 'body/contactId', message: 'Choose the contact the link goes to.' }])
+  if (!body.contactId && typed === null) throw new ValidationError('Choose the contact, or type the address.', [{ path: 'body/contactId', ...inWords('Choose the contact the link goes to.', 'Scegli la persona a cui va il link.') }], "Scegli la persona, o scrivi l'indirizzo.")
   const facts = await request.withClient(async (db) => ({
     party: await db.party.findUnique({ where: { id: partyId }, select: { id: true, companyId: true, language: true } }),
     contact: body.contactId ? await db.partyContact.findUnique({ where: { id: body.contactId }, select: { partyId: true, email: true, status: true, language: true } }) : null,
     company: await db.company.findUnique({ where: { id: pack.companyId }, select: { legalName: true, tradeName: true, timezone: true } }),
     user: await db.user.findUnique({ where: { id: context.actorId }, select: { displayName: true, email: true } }),
   }))
-  if (!facts.party || (facts.party.companyId !== null && facts.party.companyId !== pack.companyId)) throw new ValidationError('The party is not one of this company.', [{ path: 'body/partyId', message: 'Choose a party of this company (or of every company).' }])
+  if (!facts.party || (facts.party.companyId !== null && facts.party.companyId !== pack.companyId)) throw new ValidationError('The party is not one of this company.', [{ path: 'body/partyId', ...inWords('Choose a party of this company (or of every company).', 'Scegli un contatto di questa società (o di tutte).') }], 'Il contatto non è di questa società.')
   if (body.contactId) {
-    if (!facts.contact || facts.contact.partyId !== partyId) throw new ValidationError('Not a contact of this party.', [{ path: 'body/contactId', message: 'Not a contact of this party.' }])
-    if (facts.contact.status !== 'ACTIVE' || !facts.contact.email) throw new ValidationError('This contact has no address to send to.', [{ path: 'body/contactId', message: 'This contact is archived or has no e-mail address.' }])
+    if (!facts.contact || facts.contact.partyId !== partyId) throw new ValidationError('Not a contact of this party.', [{ path: 'body/contactId', ...inWords('Not a contact of this party.', 'Non è una persona di questo contatto.') }])
+    if (facts.contact.status !== 'ACTIVE' || !facts.contact.email) throw new ValidationError('This contact has no address to send to.', [{ path: 'body/contactId', ...inWords('This contact is archived or has no e-mail address.', "Questa persona è archiviata o non ha un'e-mail.") }], 'Questa persona non ha un indirizzo.')
   }
   const to = body.contactId ? facts.contact!.email!.trim().toLowerCase() : typed!
   options.stepUp()
@@ -412,7 +412,7 @@ export async function sharePack(request: FastifyRequest, packId: string, body: S
       { name: 'compliance.techfiles.sharePack', idempotencyKey: options.idempotencyKey, input: { packId, ...body, password: 'set' } },
       async (tools) => {
         const { tx, audit } = tools
-        if (body.send && (await suppressedAmong(tx, [to])).size > 0) throw new ConflictError('This address bounced or complained: correct it first.')
+        if (body.send && (await suppressedAmong(tx, [to])).size > 0) throw new ConflictError('This address bounced or complained: correct it first.', 'A questo indirizzo le e-mail non arrivano: prima correggilo.')
         await tx.oneOffLink.createMany({
           data: [{ id: linkId, companyId: pack.companyId, partyId, purpose: 'DOCUMENT_VIEW', recordType: 'StoredFile', recordId: fileIds[0]!, tokenHash: linkTokenHash(token.value), email: to, note: `Evidence pack ${pack.number}`, expiresAt, maxUses, passwordHash, contactId: body.contactId ?? null, createdAt: now, updatedAt: now, createdById: context.actorId }],
         })
@@ -449,9 +449,9 @@ export async function withdrawLink(caller: CommandCaller, packId: string, linkId
         const pack = await readPack(tx, actor, packId)
         assertMay(context, TECHFILES_SHARE, pack.companyId, 'Withdrawing an evidence pack link')
         const own = isUuid(linkId) ? await tx.linkFile.findFirst({ where: { linkId, fileId: { in: [pack.fileId, pack.zipFileId].filter((value): value is string => value !== null) } }, select: { id: true } }) : null
-        if (!own) throw new NotFoundError('Link not found.')
+        if (!own) throw new NotFoundError('Link not found.', 'Collegamento non trovato.')
         const { count } = await tx.oneOffLink.updateMany({ where: { id: linkId, revokedAt: null }, data: { revokedAt: now, revokedById: context.actorId, updatedAt: now, version: { increment: 1 } } })
-        if (count === 0) throw new InvalidStateError('This link is withdrawn already.')
+        if (count === 0) throw new InvalidStateError('This link is withdrawn already.', 'Questo link è già ritirato.')
         audit({ action: 'links.revoke', recordType: 'OneOffLink', recordId: linkId, companyId: pack.companyId, after: { revokedAt: toUtcIso(now), evidencePackId: packId }, ...(body.reason ? { reason: body.reason } : {}) })
         packEvent(tools, { id: pack.id, number: pack.number, technicalFileId: pack.technicalFileId!, companyId: pack.companyId, status: pack.status as PackStatus }, 'LINK_WITHDRAWN', null)
         return { withdrawn: linkId }

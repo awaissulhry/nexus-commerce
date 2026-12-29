@@ -1,4 +1,4 @@
-import type { Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { ConflictError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant } from '@nexus/factory-domain/core/time'
@@ -33,8 +33,8 @@ import { CONCESSION_COLUMNS, lockNcr, NCR_RECORD, readConcessions, readNcr, sees
 /** Inside the command: the NCR's row FOR UPDATE (no version bump); `open`: neither closed nor cancelled. */
 async function lockForConcession(tools: CommandTools, ncrId: string, open: boolean): Promise<NcrRow> {
   const locked = await lockNcr(tools.tx, ncrId)
-  if (!locked) throw new NotFoundError('NCR not found.')
-  if (open && (locked.stage === 'CLOSED' || locked.stage === 'CANCELLED')) throw new InvalidStateError(`The NCR is ${locked.stage === 'CLOSED' ? 'closed' : 'cancelled'}: its concessions change no more (an answer may still be recorded).`)
+  if (!locked) throw new NotFoundError('NCR not found.', 'NC non trovata.')
+  if (open && (locked.stage === 'CLOSED' || locked.stage === 'CANCELLED')) throw new InvalidStateError(`The NCR is ${locked.stage === 'CLOSED' ? 'closed' : 'cancelled'}: its concessions change no more (an answer may still be recorded).`, `La NC è ${locked.stage === 'CLOSED' ? 'chiusa' : 'annullata'}: le sue deroghe non cambiano più (una risposta si può ancora registrare).`)
   return (await readNcr(tools.tx, ncrId))!
 }
 
@@ -42,18 +42,18 @@ async function lockForConcession(tools: CommandTools, ncrId: string, open: boole
 async function partyProblems(tools: CommandTools, context: OfficeContext, ncr: NcrRow, partyId: string, contactId: string | null | undefined): Promise<Issue[]> {
   const problems: Issue[] = []
   const party = isUuid(partyId) ? await tools.tx.party.findUnique({ where: { id: partyId }, select: { companyId: true, roles: true, status: true } }) : null
-  if (!party || (party.companyId !== null && party.companyId !== ncr.companyId) || !seesConcession(context, ncr, partyId)) problems.push({ path: 'partyId', message: "Not a customer of the NCR's company." })
-  else if (!party.roles.includes('CUSTOMER') && !party.roles.includes('BRAND')) problems.push({ path: 'partyId', message: 'A concession is asked of a customer or a brand.' })
+  if (!party || (party.companyId !== null && party.companyId !== ncr.companyId) || !seesConcession(context, ncr, partyId)) problems.push({ path: 'partyId', ...inWords("Not a customer of the NCR's company.", 'Non è un cliente della società della NC.') })
+  else if (!party.roles.includes('CUSTOMER') && !party.roles.includes('BRAND')) problems.push({ path: 'partyId', ...inWords('A concession is asked of a customer or a brand.', 'Una deroga si chiede a un cliente o a un marchio.') })
   if (contactId) {
     const contact = isUuid(contactId) ? await tools.tx.partyContact.findUnique({ where: { id: contactId }, select: { partyId: true, status: true } }) : null
-    if (!contact || contact.partyId !== partyId || contact.status !== 'ACTIVE') problems.push({ path: 'contactId', message: 'An active contact of the customer asked.' })
+    if (!contact || contact.partyId !== partyId || contact.status !== 'ACTIVE') problems.push({ path: 'contactId', ...inWords('An active contact of the customer asked.', 'Un contatto attivo del cliente.') })
   }
   return problems
 }
 
 async function concessionAt(tools: CommandTools, context: OfficeContext, ncr: NcrRow, concessionId: string, expectedVersion: number): Promise<ConcessionRow> {
   const row = isUuid(concessionId) ? await tools.tx.ncrConcession.findUnique({ where: { id: concessionId }, select: CONCESSION_COLUMNS }) : null
-  if (!row || row.ncrId !== ncr.id || !seesConcession(context, ncr, row.partyId)) throw new NotFoundError('Concession not found.')
+  if (!row || row.ncrId !== ncr.id || !seesConcession(context, ncr, row.partyId)) throw new NotFoundError('Concession not found.', 'Deroga non trovata.')
   if (row.version !== expectedVersion) throw new StaleVersionError(CONCESSION_RECORD, concessionId, row.version, expectedVersion)
   return row
 }
@@ -76,9 +76,9 @@ export async function askConcession(caller: CommandCaller, ncrId: string, body: 
     const held = askHeld({ stage: ncr.stage, severity: ncr.severity as DefectClass })
     if (held) throw new ConflictError(held)
     const problems = [...askProblems(body, true), ...(await partyProblems(tools, context, ncr, body.partyId, body.contactId))]
-    if (problems.length > 0) refuse(problems, 'The concession is not complete.')
+    if (problems.length > 0) refuse(problems, 'The concession is not complete.', 'La deroga non è completa.')
     const existing = await readConcessions(tx, ncrId)
-    if (existing.length >= CONCESSION_LIMITS.perNcr) throw new ConflictError(`An NCR asks at most ${CONCESSION_LIMITS.perNcr} concessions.`)
+    if (existing.length >= CONCESSION_LIMITS.perNcr) throw new ConflictError(`An NCR asks at most ${CONCESSION_LIMITS.perNcr} concessions.`, `Una NC chiede al massimo ${CONCESSION_LIMITS.perNcr} deroghe.`)
     const id = newId()
     const seq = Math.max(0, ...existing.map((entry) => entry.seq)) + 1
     await tx.ncrConcession.create({
@@ -103,7 +103,7 @@ export async function editConcession(caller: CommandCaller, ncrId: string, conce
     const held = answerHeld(concession.status as 'ASKED' | 'ACCEPTED' | 'REFUSED')
     if (held) throw new InvalidStateError(held.replace('an answer is recorded once', 'it changes no more'))
     const problems = [...askProblems(body, false), ...(body.contactId !== undefined ? await partyProblems(tools, context, ncr, concession.partyId, body.contactId) : [])]
-    if (problems.length > 0) refuse(problems, 'The change is not valid.')
+    if (problems.length > 0) refuse(problems, 'The change is not valid.', 'La modifica non è valida.')
     const data = {
       ...(body.ask !== undefined && body.ask.trim() !== concession.ask ? { ask: body.ask.trim() } : {}),
       ...(body.proposal !== undefined && body.proposal.trim() !== concession.proposal ? { proposal: body.proposal.trim() } : {}),
@@ -141,13 +141,13 @@ export async function answerConcession(caller: CommandCaller, ncrId: string, con
     const held = answerHeld(concession.status as 'ASKED' | 'ACCEPTED' | 'REFUSED')
     if (held) throw new ConflictError(held)
     const answeredAt = parseInstant(body.answeredAt)
-    const problems = answeredAt ? answerProblems({ status: body.status, answer: body.answer, answeredBy: body.answeredBy, answeredAt }, concession.askedAt, now) : [{ path: 'answeredAt', message: 'When the customer answered.' }]
+    const problems = answeredAt ? answerProblems({ status: body.status, answer: body.answer, answeredBy: body.answeredBy, answeredAt }, concession.askedAt, now) : [{ path: 'answeredAt', ...inWords('When the customer answered.', 'Quando ha risposto il cliente.') }]
     if (body.answerFileId) {
       const file = isUuid(body.answerFileId) ? await tx.storedFile.findUnique({ where: { id: body.answerFileId }, select: { recordType: true, recordId: true, status: true } }) : null
-      if (!file || file.recordType !== CONCESSION_RECORD || file.recordId !== concessionId) problems.push({ path: 'answerFileId', message: 'Their written answer is a file of this concession: upload it to the concession first.' })
-      else if (file.status !== 'AVAILABLE') problems.push({ path: 'answerFileId', message: `The file is ${file.status.toLowerCase()}: wait until it is available.` })
+      if (!file || file.recordType !== CONCESSION_RECORD || file.recordId !== concessionId) problems.push({ path: 'answerFileId', ...inWords('Their written answer is a file of this concession: upload it to the concession first.', 'La risposta scritta è un file di questa deroga: prima caricala qui.') })
+      else if (file.status !== 'AVAILABLE') problems.push({ path: 'answerFileId', ...inWords(`The file is ${file.status.toLowerCase()}: wait until it is available.`, 'Il file non è ancora pronto: aspetta un momento.') })
     }
-    if (problems.length > 0) refuse(problems, 'The answer is not complete.')
+    if (problems.length > 0) refuse(problems, 'The answer is not complete.', 'La risposta non è completa.')
     await tx.ncrConcession.update({
       where: { id: concessionId },
       data: { status: body.status, answer: body.answer?.trim() || null, answeredAt, answeredBy: body.answeredBy.trim(), answerFileId: body.answerFileId ?? null, recordedById: context.actorId, version: { increment: 1 }, updatedAt: now },

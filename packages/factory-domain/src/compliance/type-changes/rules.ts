@@ -1,3 +1,4 @@
+import { inWords, type BothWords } from '../../core/errors'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { defineMachine } from '../../state/machine'
 import { daysBetween } from '../certificates/rules'
@@ -278,26 +279,27 @@ export type DecisionRefusalCode = (typeof DECISION_REFUSALS)[number]
 export interface DecisionRefusal {
   readonly code: DecisionRefusalCode
   readonly message: string
+  readonly words?: BothWords
 }
 
 /** Told the notified body / not needed: only an OPEN review. */
 export function openRefusal(status: string): DecisionRefusal | null {
-  return status === 'OPEN' ? null : { code: 'NOT_OPEN', message: `The review is ${status}: only an open review is sent to the notified body or decided as not needed.` }
+  return status === 'OPEN' ? null : { code: 'NOT_OPEN', ...inWords(`The review is ${status}: only an open review is sent to the notified body or decided as not needed.`, "Il riesame non è aperto: solo un riesame aperto si manda all'organismo notificato o si chiude come non necessario.") }
 }
 
 /** Not needed: the reason is required (the database holds it too). */
 export function reasonRefusal(reason: string | null | undefined): DecisionRefusal | null {
   const text = (reason ?? '').trim()
-  if (text === '') return { code: 'REASON', message: 'Say why the change does not touch the approved type: the reason is kept with the technical file.' }
-  if (text.length > NOTE_MAX) return { code: 'REASON', message: `A reason has at most ${NOTE_MAX} characters.` }
+  if (text === '') return { code: 'REASON', ...inWords('Say why the change does not touch the approved type: the reason is kept with the technical file.', 'Scrivi perché la modifica non tocca il tipo approvato: il motivo resta nel fascicolo tecnico.') }
+  if (text.length > NOTE_MAX) return { code: 'REASON', ...inWords(`A reason has at most ${NOTE_MAX} characters.`, `Un motivo ha al massimo ${NOTE_MAX} caratteri.`) }
   return null
 }
 
 /** The notified body's answer: a NOTIFIED review, its letter on file, answered on a day between the telling and today. */
 export function answerRefusal(input: { readonly status: string; readonly hasAnswerFile: boolean; readonly answeredOn: BusinessDate; readonly notifiedOn: BusinessDate | null; readonly today: BusinessDate }): DecisionRefusal | null {
-  if (input.status !== 'NOTIFIED') return { code: 'NOT_NOTIFIED', message: `The review is ${input.status}: an answer is recorded once the notified body was told.` }
-  if (!isBusinessDate(input.answeredOn) || daysBetween(input.today, input.answeredOn) > 0) return { code: 'ANSWER_DAY', message: `The answer's day is a day that has come (today is ${input.today}).` }
-  if (input.notifiedOn !== null && daysBetween(input.notifiedOn, input.answeredOn) < 0) return { code: 'ANSWER_DAY', message: `The answer cannot come before the notified body was told (${input.notifiedOn}).` }
-  if (!input.hasAnswerFile) return { code: 'ANSWER_FILE', message: "Upload the notified body's answer (its letter or the addition) on the review first." }
+  if (input.status !== 'NOTIFIED') return { code: 'NOT_NOTIFIED', ...inWords(`The review is ${input.status}: an answer is recorded once the notified body was told.`, "La risposta si registra dopo aver avvisato l'organismo notificato.") }
+  if (!isBusinessDate(input.answeredOn) || daysBetween(input.today, input.answeredOn) > 0) return { code: 'ANSWER_DAY', ...inWords(`The answer's day is a day that has come (today is ${input.today}).`, `Il giorno della risposta non può essere nel futuro (oggi è il ${input.today}).`) }
+  if (input.notifiedOn !== null && daysBetween(input.notifiedOn, input.answeredOn) < 0) return { code: 'ANSWER_DAY', ...inWords(`The answer cannot come before the notified body was told (${input.notifiedOn}).`, `La risposta non può venire prima dell'avviso all'organismo notificato (${input.notifiedOn}).`) }
+  if (!input.hasAnswerFile) return { code: 'ANSWER_FILE', ...inWords("Upload the notified body's answer (its letter or the addition) on the review first.", "Prima carica sul riesame la risposta dell'organismo notificato (la lettera o l'estensione).") }
   return null
 }

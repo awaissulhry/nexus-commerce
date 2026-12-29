@@ -142,10 +142,10 @@ export async function problemFacts(caller: CommandCaller, problemId: string) {
   const context = officeOf(caller)
   // Its number, then the list's own walls on it: one the reader may not see is not found, as a made-up id is.
   const row = isUuid(problemId) ? await caller.withClient((client) => client.nonconformance.findUnique({ where: { id: problemId }, select: { siteId: true, number: true } })) : null
-  if (!row) throw new NotFoundError('Problem not found.')
+  if (!row) throw new NotFoundError('Problem not found.', 'Problema non trovato.')
   const list = await listNcrs(caller, { siteId: row.siteId, q: row.number, stage: 'OPEN,CONTAINED,DECIDED,CLOSED,CANCELLED' } as Parameters<typeof listNcrs>[1])
   const item = list.items.find((one) => one.id === problemId)
-  if (!item) throw new NotFoundError('Problem not found.')
+  if (!item) throw new NotFoundError('Problem not found.', 'Problema non trovato.')
   return caller.withClient(async (client) => {
     const facts = (await factsOf(client as Reader, [item]))!
     const problem = rowOf(item, facts, context.actorId)

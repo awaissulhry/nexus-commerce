@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { aqlResult, type ChecksNow } from '@nexus/factory-domain/quality/aql/result'
@@ -112,7 +112,7 @@ function isOwn(context: Inspector, row: InspectionRow): boolean {
 async function inspectionFor(caller: CommandCaller, inspectionId: string, permission: typeof QUALITY_INSPECTIONS_VIEW | typeof QUALITY_INSPECTIONS_RECORD): Promise<{ row: InspectionRow; header: LabelHeader; context: Inspector }> {
   const context = inspectorOf(caller)
   const row = isUuid(inspectionId) ? await caller.withClient((client) => readInspection(client, inspectionId)) : null
-  if (!row || !(mayOn(context, QUALITY_INSPECTIONS_VIEW, row) || mayOn(context, permission, row))) throw new NotFoundError('Inspection not found.')
+  if (!row || !(mayOn(context, QUALITY_INSPECTIONS_VIEW, row) || mayOn(context, permission, row))) throw new NotFoundError('Inspection not found.', 'Ispezione non trovata.')
   const header = await finalWorkOrder(caller, row.workOrderId, permission, 'Inspection not found.') // B-PR-10: an unknown inspection's words
   return { row, header, context }
 }
@@ -197,30 +197,30 @@ export interface ApplyBody {
   readonly override?: OverrideInput | undefined
 }
 
-const invalid = (message: string, problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : message, problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })))
+const invalid = (message: string, it: string | undefined, problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : message, problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })), problems.length === 1 ? undefined : it)
 
 /** POST /quality/aql/inspections/:inspectionId/profile */
 export async function applyProfile(caller: CommandCaller, inspectionId: string, body: ApplyBody, idempotencyKey?: string) {
   const { row: seen, header, context } = await inspectionFor(caller, inspectionId, QUALITY_INSPECTIONS_RECORD)
-  if (!isOwn(context, seen)) throw new ForbiddenError(isAssigned(assigneeOf(seen)) ? 'This inspection is assigned to another inspector: they record its sampling plan.' : 'This inspection is recorded by the inspector who opened it.')
+  if (!isOwn(context, seen)) throw new ForbiddenError(isAssigned(assigneeOf(seen)) ? 'This inspection is assigned to another inspector: they record its sampling plan.' : 'This inspection is recorded by the inspector who opened it.', isAssigned(assigneeOf(seen)) ? 'Questa ispezione è di un altro ispettore: il piano di campionamento lo registra chi l’ha avuta.' : 'Il piano di campionamento lo registra chi ha aperto questa ispezione.')
   const { result } = await command(caller, { name: 'quality.aql.applyProfile', idempotencyKey, input: { inspectionId, ...body } }, async (tools) => {
     const { tx, now } = tools
     await tx.$queryRaw`SELECT "id" FROM "Inspection" WHERE "id" = ${seen.id}::uuid FOR UPDATE`
     const row = (await readInspection(tx, seen.id))!
     if (row.version !== body.version) throw new StaleVersionError('Inspection', row.id, row.version, body.version)
-    if (row.status !== 'OPEN') throw new InvalidStateError(`This inspection is ${row.status}; a signed or cancelled inspection never changes (a correction is an amendment).`)
+    if (row.status !== 'OPEN') throw new InvalidStateError(`This inspection is ${row.status}; a signed or cancelled inspection never changes (a correction is an amendment).`, 'Questa ispezione è firmata o annullata e non cambia più: per correggerla chiedi una correzione.')
     const counting = await countingStarted(tx, row.id)
     if (counting.started) throw new ConflictError(counting.words!)
     const facts = await factsOf(tx, row.id)
     const lotSize = body.lotSize ?? row.lotSize
     const lotChanged = lotSize !== row.lotSize
     const answer = await aqlPlanFor(tx, { companyId: row.companyId, planVersionId: facts.planVersionId, styleId: header.styleId, customerIds: await customersOf(tx, header.id), lotSize, profileId: body.profileId ?? null, at: 'body/profileId' })
-    if (answer.chain.fixedSample) throw new InvalidStateError('The plan version samples a fixed number of units: no AQL profile applies to this inspection.')
-    if (!answer.profile || !answer.plan) throw new InvalidStateError('No AQL profile applies (the company has no default and no assignment answers): name a profile, with the reason.')
+    if (answer.chain.fixedSample) throw new InvalidStateError('The plan version samples a fixed number of units: no AQL profile applies to this inspection.', 'La versione del piano controlla un numero fisso di unità: qui non serve un profilo AQL.')
+    if (!answer.profile || !answer.plan) throw new InvalidStateError('No AQL profile applies (the company has no default and no assignment answers): name a profile, with the reason.', 'Nessun profilo AQL vale qui (la società non ne ha uno predefinito e nessuna assegnazione risponde): indica un profilo e il motivo.')
     const problems: Issue[] = []
     const reasonIssue = answer.named ? reasonProblem(body.reason) : null
     if (reasonIssue) problems.push({ ...reasonIssue, message: `${answer.profile.code} is not the profile the chain gives (${answer.chain.answer.words}): say why. ${reasonIssue.message}` })
-    if (!answer.named && body.reason?.trim()) problems.push({ path: 'reason', message: 'This is the profile the chain gives: no reason is needed.' })
+    if (!answer.named && body.reason?.trim()) problems.push({ path: 'reason', ...inWords('This is the profile the chain gives: no reason is needed.', 'È già il profilo previsto: non serve un motivo.') })
     const plan = answer.plan
     const accept = acceptanceOf(plan)
     // W1's limits on a new lot (at most the work order's pieces; owr-ov-d1/d2 (BLOCKS D1 + D2): above the garments scanned as
@@ -233,7 +233,7 @@ export async function applyProfile(caller: CommandCaller, inspectionId: string, 
         { pieces },
       ).filter((problem) => problem.path === 'lotSize'),
     )
-    if (problems.length > 0) throw invalid('The sampling plan cannot be taken from the profile.', problems)
+    if (problems.length > 0) throw invalid('The sampling plan cannot be taken from the profile.', 'Il piano di campionamento non si può ricavare dal profilo.', problems)
     await passChecks(tools, lotCheck ? [lotCheck] : [], body.override)
     const before = { lotSize: row.lotSize, sampleSize: row.sampleSize, inspectionLevel: row.inspectionLevel, aqlMajor: row.aqlMajor.toString(), aqlMinor: row.aqlMinor.toString(), acceptMajor: row.acceptMajor, acceptMinor: row.acceptMinor, aqlProfileId: facts.aqlProfileId, codeLetter: facts.codeLetter }
     const after = {

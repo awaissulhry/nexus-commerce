@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import type { DeclarationFacts, LibraryWords, PhraseBook, PpeCategoryCode, Source, StandardFact } from '@nexus/factory-domain/compliance/declarations/rules'
 import { TEMPLATE_KEYS } from '@nexus/factory-domain/compliance/declarations/template'
 import { namesEntry, standardLabel } from '@nexus/factory-domain/compliance/register-of-rules/rules'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { type BusinessDate, businessDate } from '@nexus/factory-domain/core/time'
 import { certificateFor, certificateValidOn, type CertificateFacts } from '@nexus/factory-domain/sales/portal-documents/conformity'
 import { operatorsFor } from '../operators/operators'
@@ -36,7 +36,7 @@ export type RevisionRow = Prisma.StyleRevisionGetPayload<{ select: typeof REVISI
 export async function chosenRevision(db: Reader, styleId: string, revisionId: string | undefined | null): Promise<RevisionRow | null> {
   if (revisionId) {
     const asked = await db.styleRevision.findFirst({ where: { id: revisionId, styleId }, select: REVISION_SELECT })
-    if (!asked) throw new ValidationError('The version is not valid.', [{ path: 'body/revisionId', message: 'Not a version of the style.' }])
+    if (!asked) throw new ValidationError('The version is not valid.', [{ path: 'body/revisionId', ...inWords('Not a version of the style.', 'Non è una versione del modello.') }], 'La versione non è valida.')
     return asked
   }
   const revisions = await db.styleRevision.findMany({ where: { styleId }, select: REVISION_SELECT, orderBy: { revision: 'desc' } })
@@ -263,6 +263,6 @@ export async function readComposition(db: Reader, input: FactsInput, languages: 
 /** The style's revision by id, of this style. */
 export async function readRevision(db: Reader, styleId: string, revision: number): Promise<RevisionRow> {
   const row = await db.styleRevision.findFirst({ where: { styleId, revision }, select: REVISION_SELECT })
-  if (!row) throw new NotFoundError(`Version ${revision} of the style is gone.`)
+  if (!row) throw new NotFoundError(`Version ${revision} of the style is gone.`, `La versione ${revision} del modello non c'è più.`)
   return row
 }

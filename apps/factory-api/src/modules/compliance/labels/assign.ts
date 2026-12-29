@@ -1,6 +1,6 @@
 import { LABELS_VIEW } from '@nexus/factory-domain/compliance/labels/permissions'
 import { styleWarnings, type LabelTemplateStatus } from '@nexus/factory-domain/compliance/labels/rules'
-import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { CommandCaller } from '../../../core/command'
@@ -28,15 +28,15 @@ export async function assignLabel(caller: CommandCaller, styleId: string, revisi
   const context = officeOf(caller)
   const style = await caller.withClient((client) => readVisibleStyle(client, context, styleId))
   assertMayManage(context, style.companyId)
-  if (!isUuid(revisionId)) throw new NotFoundError('Version not found.')
+  if (!isUuid(revisionId)) throw new NotFoundError('Version not found.', 'Versione non trovata.')
 
   const { result } = await labelCommand(caller, { name: 'compliance.labels.assign', idempotencyKey, input: { styleId, revisionId, ...input } }, async ({ tx, audit, emit, now }) => {
     const locked = await lockStyleRow(tx, styleId)
     const before = await findRevision(tx, styleId, revisionId)
     if (before.status !== 'DRAFT') {
-      throw new InvalidStateError(`Version ${before.revision} of style ${locked.code} is ${before.status.toLowerCase()}: its label is frozen with it. Start a new version to name another label.`)
+      throw new InvalidStateError(`Version ${before.revision} of style ${locked.code} is ${before.status.toLowerCase()}: its label is frozen with it. Start a new version to name another label.`, `La versione ${before.revision} del modello ${locked.code} non è una bozza: la sua etichetta è fissa. Per usarne un'altra fai una versione nuova.`)
     }
-    if (locked.status === 'ARCHIVED') throw new InvalidStateError(`Style ${locked.code} is archived: reactivate it before changing a version.`)
+    if (locked.status === 'ARCHIVED') throw new InvalidStateError(`Style ${locked.code} is archived: reactivate it before changing a version.`, `Il modello ${locked.code} è archiviato: riattivalo prima di cambiare una versione.`)
 
     let template: TemplateView | null = null
     let warnings: Issue[] = []
@@ -44,23 +44,23 @@ export async function assignLabel(caller: CommandCaller, styleId: string, revisi
       await tx.$queryRaw`SELECT "id" FROM "LabelTemplate" WHERE "id" = ${input.labelTemplateId}::uuid FOR SHARE`
       const row = await tx.labelTemplate.findUnique({ where: { id: input.labelTemplateId }, select: TEMPLATE_SELECT })
       if (!row || !can(actorOf(context), LABELS_VIEW, { companyId: row.companyId })) {
-        throw new ValidationError('The label is not valid.', [{ path: 'body/labelTemplateId', message: 'No such label.' }])
+        throw new ValidationError('The label is not valid.', [{ path: 'body/labelTemplateId', ...inWords('No such label.', 'Questa etichetta non esiste.') }], "L'etichetta non è valida.")
       }
       const fresh = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: STYLE_SELECT })
       const refusals: Issue[] = []
-      if (row.styleId !== null && row.styleId !== styleId) refusals.push({ path: 'body/labelTemplateId', message: `Label ${row.code} r${row.revision} is another style's label.` })
+      if (row.styleId !== null && row.styleId !== styleId) refusals.push({ path: 'body/labelTemplateId', ...inWords(`Label ${row.code} r${row.revision} is another style's label.`, `L'etichetta ${row.code} r${row.revision} è di un altro modello.`) })
       if (row.companyId !== null && row.companyId !== fresh.companyId) {
-        refusals.push({ path: 'body/labelTemplateId', message: `Label ${row.code} r${row.revision} belongs to another company than style ${fresh.code}.` })
+        refusals.push({ path: 'body/labelTemplateId', ...inWords(`Label ${row.code} r${row.revision} belongs to another company than style ${fresh.code}.`, `L'etichetta ${row.code} r${row.revision} è di una società diversa da quella del modello ${fresh.code}.`) })
       }
-      if (refusals.length > 0) throw new ValidationError('The label is not valid for this style.', refusals)
-      if (row.status === 'RETIRED') throw new InvalidStateError(`Label ${row.code} r${row.revision} is retired: name an active label, or a new version of it.`)
+      if (refusals.length > 0) throw new ValidationError('The label is not valid for this style.', refusals, "L'etichetta non va bene per questo modello.")
+      if (row.status === 'RETIRED') throw new InvalidStateError(`Label ${row.code} r${row.revision} is retired: name an active label, or a new version of it.`, `L'etichetta ${row.code} r${row.revision} è ritirata: indicane una attiva, o una sua versione nuova.`)
       const problems = markingProblems(row, fresh)
       if (problems.length > 0) {
-        throw new DomainError('invalid_state', `Label ${row.code} r${row.revision} cannot mark style ${fresh.code}: ${problems.length} problem(s) to fix first.`, problems)
+        throw new DomainError('invalid_state', `Label ${row.code} r${row.revision} cannot mark style ${fresh.code}: ${problems.length} problem(s) to fix first.`, problems, { en: `Label ${row.code} r${row.revision} cannot mark style ${fresh.code}: ${problems.length} problem(s) to fix first.`, it: `L'etichetta ${row.code} r${row.revision} non può andare sul modello ${fresh.code}: prima correggi ${problems.length} ${problems.length === 1 ? 'problema' : 'problemi'}.` })
       }
       warnings = [
         ...styleWarnings(factsOf(row), labelStyleOf(fresh)),
-        ...(row.status !== 'ACTIVE' ? [{ path: 'body/labelTemplateId', message: `Label ${row.code} r${row.revision} is ${(row.status as LabelTemplateStatus).toLowerCase()}: the version is released only once it is active.` }] : []),
+        ...(row.status !== 'ACTIVE' ? [{ path: 'body/labelTemplateId', ...inWords(`Label ${row.code} r${row.revision} is ${(row.status as LabelTemplateStatus).toLowerCase()}: the version is released only once it is active.`, `L'etichetta ${row.code} r${row.revision} non è attiva: la versione si rilascia solo quando lo è.`) }] : []),
       ]
       template = templateView(row, fresh, await labelDay(tx, row.companyId ?? fresh.companyId, now))
     }

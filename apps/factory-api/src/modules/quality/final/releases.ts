@@ -1,6 +1,6 @@
 import { papersInItalian } from '@nexus/factory-domain/quality/release/checks-it'
 import type { Prisma, FactoryClient } from '@nexus/factory-db'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { OverrideNeededError, overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { GATES_OVERRIDE } from '@nexus/factory-domain/compliance/requirements/permissions'
@@ -120,11 +120,11 @@ export interface ReleaseBody {
 export async function releaseGarments(caller: CommandCaller, body: ReleaseBody, options: { readonly sign: () => void | Promise<void>; readonly idempotencyKey?: string | undefined }) {
   const context = inspectorOf(caller)
   const inspection = await caller.withClient((client) => readInspection(client, body.inspectionId))
-  if (!inspection || !(mayOn(context, QUALITY_INSPECTIONS_VIEW, inspection) || mayOn(context, QUALITY_GARMENTS_RELEASE, inspection))) throw new NotFoundError('Inspection not found.')
+  if (!inspection || !(mayOn(context, QUALITY_INSPECTIONS_VIEW, inspection) || mayOn(context, QUALITY_GARMENTS_RELEASE, inspection))) throw new NotFoundError('Inspection not found.', 'Ispezione non trovata.')
   const header = await finalWorkOrder(caller, inspection.workOrderId, QUALITY_GARMENTS_RELEASE, 'Inspection not found.') // B-PR-06
   if (context.audience === 'floor') await assertFloorReady(caller, header.siteId)
   const serialIds = [...new Set(body.serialIds ?? [])]
-  if (serialIds.length !== (body.serialIds ?? []).length) throw new ValidationError('Name each serial once.', [{ path: 'body/serialIds', message: 'Each serial once.' }])
+  if (serialIds.length !== (body.serialIds ?? []).length) throw new ValidationError('Name each serial once.', [{ path: 'body/serialIds', ...inWords('Each serial once.', 'Ogni matricola una volta sola.') }], 'Indica ogni matricola una volta sola.')
   const pre = await preRead(caller, header, inspection)
   // Every check before the signature: a release the gate refuses never asks for the code or the PIN.
   const before = await caller.withClient(async (db) =>
@@ -142,7 +142,7 @@ export async function releaseGarments(caller: CommandCaller, body: ReleaseBody, 
       today: await gateDay(db, header),
     }),
   ).catch((error: unknown) => {
-    if (error instanceof Error && error.message === 'Not a cell of this work order.') throw new ValidationError('Not a cell of this work order.', [{ path: 'body/workOrderSizeId', message: 'Not a cell of this work order.' }])
+    if (error instanceof Error && error.message === 'Not a cell of this work order.') throw new ValidationError('Not a cell of this work order.', [{ path: 'body/workOrderSizeId', ...inWords('Not a cell of this work order.', "Questo colore e taglia non è nell'ordine di lavoro.") }])
     throw error
   })
   // B-W2b-254: W1's checks keep their words; a certificate refusal is recorded as CERT-COVERAGE's GateEvent, the gate adds the other requirements.
@@ -217,7 +217,7 @@ export async function releaseInCommand(tools: CommandTools, work: ReleaseWork, b
   if (held) throw new ReleaseRefusedError([{ code: held.subjectType === 'GarmentSerial' ? 'SERIALS' : 'WORK_ORDER', state: 'OPEN', message: held.message, fix: 'Quality releases the hold in the office (Quality › Holds); then release the garments.' }])
   const current = (await readInspection(tx, body.inspectionId))!
   const basket = current.bundleId ? await tx.bundle.findUnique({ where: { id: current.bundleId }, select: { code: true, workOrderSizeId: true } }) : null
-  if (basket && basket.workOrderSizeId !== body.workOrderSizeId) throw new ValidationError(`This check judged basket ${basket.code}: release its own colour and size.`, [{ path: 'body/workOrderSizeId', message: `Basket ${basket.code} is of another colour and size.` }])
+  if (basket && basket.workOrderSizeId !== body.workOrderSizeId) throw new ValidationError(`This check judged basket ${basket.code}: release its own colour and size.`, [{ path: 'body/workOrderSizeId', ...inWords(`Basket ${basket.code} is of another colour and size.`, `Il cesto ${basket.code} è di un altro colore e taglia.`) }], `Questo controllo riguarda il cesto ${basket.code}: rilascia il suo colore e la sua taglia.`)
   const gate = await cellGate(tx, {
     tenantId: context.tenantId,
     header,
@@ -350,7 +350,7 @@ export async function releaseView(db: Reader, row: ReleaseRow, number: string) {
 export async function getRelease(caller: CommandCaller, releaseId: string) {
   const context = officeOf(caller)
   const row = await caller.withClient((db) => readRelease(db, releaseId))
-  if (!row || !mayOn(context, QUALITY_INSPECTIONS_VIEW, row)) throw new NotFoundError('Release not found.')
+  if (!row || !mayOn(context, QUALITY_INSPECTIONS_VIEW, row)) throw new NotFoundError('Release not found.', 'Rilascio non trovato.')
   const header = await finalWorkOrder(caller, row.workOrderId, QUALITY_INSPECTIONS_VIEW, 'Release not found.') // B-PR-06
   return caller.withClient(async (db) => {
     const view = await releaseView(db, row, header.number)
@@ -473,7 +473,7 @@ export async function workOrderFinal(caller: CommandCaller, workOrderId: string,
   }
   const inspectionsRows = await caller.withClient((db) => readWorkOrderInspections(db, header.id))
   const asked = query.inspectionId === undefined ? null : (inspectionsRows.find((row) => row.id === query.inspectionId) ?? null)
-  if (query.inspectionId !== undefined && !asked) throw new NotFoundError('Inspection not found.')
+  if (query.inspectionId !== undefined && !asked) throw new NotFoundError('Inspection not found.', 'Ispezione non trovata.')
   const passed = [...inspectionsRows].reverse().filter((row) => row.status === 'PASSED')
   // The newest that passed; once its garments are all released, an older one whose own baskets still wait for their release.
   const left = passed.length < 2 ? new Map<string, number>() : await caller.withClient(async (db) => new Map(await Promise.all(passed.map(async (row) => [row.id, row.lotSize - (await releasedFrom(db, row.id))] as const))))

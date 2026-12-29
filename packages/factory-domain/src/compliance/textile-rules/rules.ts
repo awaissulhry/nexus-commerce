@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import { animalOriginText, type CareEntry, type CompositionPart, type LabelLayout } from '../labels/rules'
 import { careWordsOf, CARE_GROUP_WORDS, missingCareGroups, type CareGroup, type CareWordsOfEntry } from './care'
 import {
@@ -236,15 +237,15 @@ export function textileChecks(facts: TextileFacts, switches: Switches): TextileR
     const seen = new Set<string>()
     const check = (typed: string, path: string): void => {
       const reading = readFibre(typed)
-      if (reading.kind === 'UNKNOWN') findings.push({ path, severity: 'WARN', message: `"${typed}" is not a fibre name of this list of Reg. (EU) 1007/2011 Annex I: check it (art. 5: only the Annex's names).` })
-      else if (reading.kind === 'NOT_TEXTILE') findings.push({ path, severity: 'WARN', message: `"${typed}" is no textile fibre: leather and fur are said by the animal-origin phrase (art. 12), not in the fibres.` })
+      if (reading.kind === 'UNKNOWN') findings.push({ path, severity: 'WARN', ...inWords(`"${typed}" is not a fibre name of this list of Reg. (EU) 1007/2011 Annex I: check it (art. 5: only the Annex's names).`, `"${typed}" non è tra i nomi di fibra ammessi dalla legge: controllalo.`) })
+      else if (reading.kind === 'NOT_TEXTILE') findings.push({ path, severity: 'WARN', ...inWords(`"${typed}" is no textile fibre: leather and fur are said by the animal-origin phrase (art. 12), not in the fibres.`, `"${typed}" non è una fibra tessile: pelle e pelliccia le dice la frase sull'origine animale.`) })
       else {
-        if (reading.brand) findings.push({ path, severity: 'WARN', message: `"${typed}" is a trade mark: the label prints the official name "${reading.fibre.key}" (art. 5); the mark may follow it.` })
+        if (reading.brand) findings.push({ path, severity: 'WARN', ...inWords(`"${typed}" is a trade mark: the label prints the official name "${reading.fibre.key}" (art. 5); the mark may follow it.`, `"${typed}" è un marchio: l'etichetta stampa il nome ufficiale "${reading.fibre.key}"; il marchio può venire dopo.`) })
         for (const language of languages) {
           const key = `${reading.fibre.key}|${language}`
           if (officialName(reading.fibre, language) === null && !seen.has(key)) {
             seen.add(key)
-            findings.push({ path: `languages/${language}`, severity: 'WARN', message: `The label prints ${language}, and the official ${language} name of ${reading.fibre.key} is not on file here: check the label's wording in ${language} (art. 16(3)).` })
+            findings.push({ path: `languages/${language}`, severity: 'WARN', ...inWords(`The label prints ${language}, and the official ${language} name of ${reading.fibre.key} is not on file here: check the label's wording in ${language} (art. 16(3)).`, `L'etichetta stampa in ${language}, e qui manca il nome ufficiale di ${reading.fibre.key} in quella lingua: controlla le parole.`) })
           }
         }
       }
@@ -269,7 +270,7 @@ export function textileChecks(facts: TextileFacts, switches: Switches): TextileR
     const applies = textileShare.some((group) => group.value.applies === true)
     if (unknown) result('textileShare', 'UNKNOWN', `Textile share ${words}: weights are missing.`, findings, switches.textileShare)
     else if (applies) {
-      if (label && label.composition.length === 0) findings.push({ path: 'label/composition', severity: 'FAIL', message: 'Textile labelling applies, and the label gives no fibre composition.' })
+      if (label && label.composition.length === 0) findings.push({ path: 'label/composition', severity: 'FAIL', ...inWords('Textile labelling applies, and the label gives no fibre composition.', "Serve la composizione tessile, e l'etichetta non la indica.") })
       result('textileShare', outcomeOf(findings), `Textile share ${words}: textile labelling applies.`, findings, switches.textileShare)
     } else result('textileShare', outcomeOf(findings), `Textile share ${words}: not a textile product under art. 2(2)(a); its label need not give the fibres.`, findings, switches.textileShare)
   }
@@ -288,12 +289,12 @@ export function textileChecks(facts: TextileFacts, switches: Switches): TextileR
     } else if (!label) {
       result('animalOrigin', 'UNKNOWN', needed ? `${noLabel(facts.revision)}: its label must say "Contains non-textile parts of animal origin" (the BOM has ${names}).` : `${noLabel(facts.revision)}: the BOM has no non-textile part of animal origin.`, [])
     } else if (needed && !label.animalOriginPhrase) {
-      result('animalOrigin', 'FAIL', `The BOM has ${names}: the label must say "Contains non-textile parts of animal origin".`, [{ path: 'label/animalOriginPhrase', severity: 'FAIL', message: `Label ${label.code} r${label.revision} leaves the animal-origin phrase out, and the BOM has ${names} (Reg. (EU) 1007/2011 art. 12).` }])
+      result('animalOrigin', 'FAIL', `The BOM has ${names}: the label must say "Contains non-textile parts of animal origin".`, [{ path: 'label/animalOriginPhrase', severity: 'FAIL', ...inWords(`Label ${label.code} r${label.revision} leaves the animal-origin phrase out, and the BOM has ${names} (Reg. (EU) 1007/2011 art. 12).`, `Sull'etichetta ${label.code} r${label.revision} manca la frase sull'origine animale, e la distinta base ha ${names}.`) }])
     } else if (!needed && label.animalOriginPhrase) {
-      result('animalOrigin', 'WARN', 'The label carries the animal-origin phrase, and no material of the BOM is a non-textile part of animal origin.', [{ path: 'label/animalOriginPhrase', severity: 'WARN', message: `Label ${label.code} r${label.revision} says "Contains non-textile parts of animal origin", and the BOM has no leather or fur: check the BOM or remove the phrase.` }])
+      result('animalOrigin', 'WARN', 'The label carries the animal-origin phrase, and no material of the BOM is a non-textile part of animal origin.', [{ path: 'label/animalOriginPhrase', severity: 'WARN', ...inWords(`Label ${label.code} r${label.revision} says "Contains non-textile parts of animal origin", and the BOM has no leather or fur: check the BOM or remove the phrase.`, `L'etichetta ${label.code} r${label.revision} dice che ci sono parti di origine animale, ma nella distinta base non c'è pelle o pelliccia: controlla la distinta base o togli la frase.`) }])
     } else {
       const missing = phrases.filter((phrase) => phrase.text === null)
-      const findings: Finding[] = needed ? missing.map((phrase) => ({ path: `label/layout/texts/animalOrigin/${phrase.language}`, severity: 'FAIL' as const, message: `Type the animal-origin phrase in ${phrase.language}: no official text is on file for it.` })) : []
+      const findings: Finding[] = needed ? missing.map((phrase) => ({ path: `label/layout/texts/animalOrigin/${phrase.language}`, severity: 'FAIL' as const, ...inWords(`Type the animal-origin phrase in ${phrase.language}: no official text is on file for it.`, `Scrivi la frase sull'origine animale in ${phrase.language}: qui manca il testo ufficiale.`) })) : []
       result('animalOrigin', outcomeOf(findings), needed ? `Added because the BOM has ${names}: the label carries the phrase.` : 'No non-textile part of animal origin, and the label carries no phrase.', findings)
     }
   }
@@ -304,10 +305,10 @@ export function textileChecks(facts: TextileFacts, switches: Switches): TextileR
   {
     const findings: Finding[] = []
     if (label) {
-      if (label.care.length === 0) findings.push({ path: 'label/care', severity: 'FAIL', message: `Label ${label.code} r${label.revision} shows no care symbol.` })
-      else if (missingGroups.length > 0) findings.push({ path: 'label/care', severity: 'WARN', message: `The label shows no symbol for ${missingGroups.map((group) => CARE_GROUP_WORDS[group]).join(', ')} (ISO 3758: washing, bleaching, drying, ironing, professional care).` })
+      if (label.care.length === 0) findings.push({ path: 'label/care', severity: 'FAIL', ...inWords(`Label ${label.code} r${label.revision} shows no care symbol.`, `L'etichetta ${label.code} r${label.revision} non mostra nessun simbolo di manutenzione.`) })
+      else if (missingGroups.length > 0) findings.push({ path: 'label/care', severity: 'WARN', ...inWords(`The label shows no symbol for ${missingGroups.map((group) => CARE_GROUP_WORDS[group]).join(', ')} (ISO 3758: washing, bleaching, drying, ironing, professional care).`, "All'etichetta mancano dei simboli di manutenzione: servono lavaggio, candeggio, asciugatura, stiratura e pulitura professionale.") })
       careEntries.forEach((entry, index) => {
-        for (const words of entry.words) if (words.text === null) findings.push({ path: `label/care/${index}/text/${words.language}`, severity: 'WARN', message: `The care symbol ${entry.symbol} has no ${words.language} words: type them on the label.` })
+        for (const words of entry.words) if (words.text === null) findings.push({ path: `label/care/${index}/text/${words.language}`, severity: 'WARN', ...inWords(`The care symbol ${entry.symbol} has no ${words.language} words: type them on the label.`, `Il simbolo ${entry.symbol} non ha parole in ${words.language}: scrivile sull'etichetta.`) })
       })
     }
     if (!label) result('careLabel', 'UNKNOWN', `${noLabel(facts.revision)}: its care symbols cannot be checked.`, [], switches.careLabel)

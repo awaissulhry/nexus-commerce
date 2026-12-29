@@ -1,3 +1,4 @@
+import { inWords } from '@nexus/factory-domain/core/errors'
 import type { CheckResult, GateTarget } from '@nexus/factory-domain/compliance/gates/gate'
 import { labelRulesFor, type LabelRulesAnswer } from '../label-rules/gate'
 import { plugGateCheck } from './plugs'
@@ -14,7 +15,7 @@ import { plugGateCheck } from './plugs'
 
 export const LABEL_RULE_CHECK_KEYS = ['label.ceMarking', 'label.classWarnings', 'label.gloveMarking', 'label.qrCode', 'gpsr.contact'] as const
 
-const NO_LABEL: CheckResult = { state: 'MISSING', message: 'No garment label template is set, so its marking is not known.', fix: 'set one on the style version (Products › Labels).', facts: { code: 'label.none' }, evidence: null }
+const NO_LABEL: CheckResult = { state: 'MISSING', ...inWords('No garment label template is set, so its marking is not known.', "Non è impostata un'etichetta per il capo: la marcatura non è nota."), fix: 'set one on the style version (Products › Labels).', facts: { code: 'label.none' }, evidence: null }
 
 plugGateCheck(LABEL_RULE_CHECK_KEYS, { kinds: ['LABEL', 'DECLARATION'], market: false, who: 'COMPLIANCE', fix: 'labels' }, async (context) => {
   const labelTemplateId = context.labelTemplateId
@@ -46,7 +47,7 @@ plugGateCheck(LABEL_RULE_CHECK_KEYS, { kinds: ['LABEL', 'DECLARATION'], market: 
   }
   return (_requirement, key, target) => {
     const check = answers.get(keyOf(target))?.byCheckKey.get(key)
-    if (!check) return { state: 'MANUAL', message: 'The label rules do not check this here.', fix: null, facts: { code: 'label.notChecked', check: key }, evidence: null }
+    if (!check) return { state: 'MANUAL', ...inWords('The label rules do not check this here.', 'Le regole delle etichette qui non lo controllano.'), fix: null, facts: { code: 'label.notChecked', check: key }, evidence: null }
     const facts = { code: `label.${check.key}`, outcome: check.outcome, findings: check.findings.map((finding) => finding.path) }
     const evidence = { recordType: 'LabelTemplate', recordId: labelTemplateId, label: check.title }
     if (check.blocks) return { state: 'MISSING', message: check.words, fix: 'correct the label (Compliance › Labels & marking › Rule checks).', facts, evidence: null }

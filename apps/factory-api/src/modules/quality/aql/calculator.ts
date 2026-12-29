@@ -31,12 +31,12 @@ export interface CalculateQuery {
 export async function calculate(caller: CommandCaller, query: CalculateQuery) {
   const context = officeOf(caller)
   const profile = query.profileId ? await caller.withClient((client) => readProfile(client, query.profileId!)) : null
-  if (query.profileId && (!profile || !mayView(context, profile.companyId))) throw new NotFoundError('AQL profile not found.')
+  if (query.profileId && (!profile || !mayView(context, profile.companyId))) throw new NotFoundError('AQL profile not found.', 'Profilo AQL non trovato.')
   const level = query.level !== undefined ? (levelOf(query.level) ?? query.level) : (profile?.inspectionLevel ?? '')
   const aqlMajor = query.aqlMajor ?? (profile ? aqlWords(profile.aqlMajor.toString()) : '')
   const aqlMinor = query.aqlMinor ?? (profile ? aqlWords(profile.aqlMinor.toString()) : '')
   const problems = samplingProblems({ lotSize: query.lotSize, level, aqlMajor, aqlMinor }).map((problem) => ({ path: `query/${problem.path}`, message: problem.message }))
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The calculator needs a lot size, a level and two AQLs of ISO 2859-1 (or a profile).', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The calculator needs a lot size, a level and two AQLs of ISO 2859-1 (or a profile).', problems, problems.length === 1 ? undefined : 'Per il calcolo servono la quantità del lotto, un livello e due AQL della ISO 2859-1 (o un profilo).')
   const plan = samplingPlan({ lotSize: query.lotSize, level: level as InspectionLevel, aqlMajor, aqlMinor })
   const counted = [query.critical, query.major, query.minor, query.inspected].some((value) => value !== undefined)
   const found = { CRITICAL: query.critical ?? 0, MAJOR: query.major ?? 0, MINOR: query.minor ?? 0 }

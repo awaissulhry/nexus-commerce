@@ -197,7 +197,7 @@ describe('a preview of the seed jacket (PRD-331)', () => {
 
   it("names the buyer's missing language, a size outside the range, and a cell no certificate covers that day", async () => {
     const german = await ok('viewer', 'GET', `/compliance/labels/${seedLabel}/preview?colourwayId=${BLK}&size=50&languages=de,it`)
-    expect(german.label.problems).toEqual([{ path: 'languages', message: "The buyer's market needs de; the label prints it, en: add it (Reg. (EU) 1007/2011 art. 16(3); Reg. (EU) 2016/425 art. 8(7))." }])
+    expect(german.label.problems).toMatchObject([{ path: 'languages', message: "The buyer's market needs de; the label prints it, en: add it (Reg. (EU) 1007/2011 art. 16(3); Reg. (EU) 2016/425 art. 8(7))." }])
     const outside = await refused('viewer', 'GET', `/compliance/labels/${seedLabel}/preview?size=56`, undefined, 400)
     expect(outside.issues).toMatchObject([{ path: 'querystring/size', message: 'Size 56 is not in the size range of style SEED-JKT-01 (50, 52, 54).' }])
     // The seed certificate's last valid day is 2031-01-14.

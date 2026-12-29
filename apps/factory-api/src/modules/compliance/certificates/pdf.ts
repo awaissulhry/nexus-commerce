@@ -1,5 +1,5 @@
 import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -39,7 +39,7 @@ async function writable(caller: CommandCaller, certificateId: string) {
   const row = await readCertificate(caller, certificateId)
   mayManage(caller, row)
   if (!can(actorOf(officeOf(caller)), FILES_UPLOAD, { companyId: row.companyId })) throw new ForbiddenError()
-  if (row.status === 'WITHDRAWN' || row.status === 'EXPIRED') throw new InvalidStateError(`Certificate ${row.number} is ${row.status}: it takes no new PDF.`)
+  if (row.status === 'WITHDRAWN' || row.status === 'EXPIRED') throw new InvalidStateError(`Certificate ${row.number} is ${row.status}: it takes no new PDF.`, `Il certificato ${row.number} non prende più un PDF nuovo.`)
   return row
 }
 
@@ -47,7 +47,7 @@ async function writable(caller: CommandCaller, certificateId: string) {
 export async function announcePdf(caller: CommandCaller, certificateId: string, body: PdfUpload, idempotencyKey?: string) {
   const row = await writable(caller, certificateId)
   if (normaliseContentType(body.contentType) !== PDF) {
-    throw new ValidationError('The upload is not valid.', [{ path: 'body/contentType', message: "The certificate's file from the notified body is a PDF (application/pdf)." }])
+    throw new ValidationError('The upload is not valid.', [{ path: 'body/contentType', ...inWords("The certificate's file from the notified body is a PDF (application/pdf).", "Il file dell'organismo notificato è un PDF.") }], 'Il caricamento non è valido.')
   }
   return requestUpload(
     processFiles(),
@@ -64,13 +64,13 @@ export async function completePdf(caller: CommandCaller, certificateId: string, 
   const before = isUuid(fileId)
     ? await caller.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: 'Certificate', recordId: certificateId, kind: 'CERTIFICATE' }, select: { status: true } }))
     : null
-  if (!before) throw new NotFoundError('File not found.')
+  if (!before) throw new NotFoundError('File not found.', 'File non trovato.')
   const file = await completeUpload(processFiles(), caller, fileId, idempotencyKey, { viaModule: true })
   if (file.status === 'AVAILABLE' && before.status !== 'AVAILABLE' && file.contentType === PDF) {
     await certificateCommand(caller, { name: 'compliance.certificates.attachPdf', idempotencyKey, input: { certificateId, fileId } }, async (tools) => {
       const [locked] = await tools.tx.$queryRaw<{ status: string; validTo: Date; companyId: string | null }[]>`
         SELECT "status"::text AS "status", "validTo", "companyId"::text AS "companyId" FROM "Certificate" WHERE "id" = ${certificateId}::uuid FOR SHARE`
-      if (!locked) throw new NotFoundError('Certificate not found.')
+      if (!locked) throw new NotFoundError('Certificate not found.', 'Certificato non trovato.')
       const registered = locked.status === 'VALID' || locked.status === 'SUSPENDED'
       const retainUntil = registered ? pdfRetainUntil(dayOf(locked.validTo)) : null
       if (retainUntil) {

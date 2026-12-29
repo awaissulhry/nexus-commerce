@@ -1,3 +1,4 @@
+import { inWords, type BothWords } from '../../core/errors'
 import { Dec } from '../../tax/decimal'
 import { SAFETY_LAW, SAFETY_RULE } from '../defects/severity'
 import {
@@ -150,16 +151,17 @@ export interface SamplingPlanResult {
 export interface SamplingProblem {
   readonly path: string
   readonly message: string
+  readonly words?: BothWords
 }
 
 /** What is wrong with an ask, every problem at once (paths: lotSize, level, aqlMajor, aqlMinor). */
 export function samplingProblems(ask: { readonly lotSize: number; readonly level: string; readonly aqlMajor: string; readonly aqlMinor: string }): SamplingProblem[] {
   const problems: SamplingProblem[] = []
-  if (!Number.isInteger(ask.lotSize) || ask.lotSize < 1) problems.push({ path: 'lotSize', message: 'The lot is at least one unit.' })
-  else if (ask.lotSize > LOT_SIZE_MAX) problems.push({ path: 'lotSize', message: `At most ${LOT_SIZE_MAX} units in one lot.` })
-  if (!isInspectionLevel(ask.level)) problems.push({ path: 'level', message: `An ISO 2859-1 inspection level: ${INSPECTION_LEVELS.join(', ')}.` })
+  if (!Number.isInteger(ask.lotSize) || ask.lotSize < 1) problems.push({ path: 'lotSize', ...inWords('The lot is at least one unit.', "Il lotto è di almeno un'unità.") })
+  else if (ask.lotSize > LOT_SIZE_MAX) problems.push({ path: 'lotSize', ...inWords(`At most ${LOT_SIZE_MAX} units in one lot.`, `Al massimo ${LOT_SIZE_MAX} unità in un lotto.`) })
+  if (!isInspectionLevel(ask.level)) problems.push({ path: 'level', ...inWords(`An ISO 2859-1 inspection level: ${INSPECTION_LEVELS.join(', ')}.`, `Un livello di ispezione della ISO 2859-1: ${INSPECTION_LEVELS.join(', ')}.`) })
   for (const key of ['aqlMajor', 'aqlMinor'] as const) {
-    if (!isAqlValue(ask[key])) problems.push({ path: key, message: `An AQL of ISO 2859-1 Table 2-A (percent of units with a defect): ${AQL_VALUES_WORDS}. "${ask[key]}" is not one.` })
+    if (!isAqlValue(ask[key])) problems.push({ path: key, ...inWords(`An AQL of ISO 2859-1 Table 2-A (percent of units with a defect): ${AQL_VALUES_WORDS}. "${ask[key]}" is not one.`, `Un AQL della ISO 2859-1, tabella 2-A (percentuale di unità con un difetto): ${AQL_VALUES_WORDS}. "${ask[key]}" non lo è.`) })
   }
   return problems
 }

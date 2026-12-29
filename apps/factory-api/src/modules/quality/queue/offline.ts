@@ -16,7 +16,7 @@ import { queueRows } from './queue'
  *   GET /quality/queue/offline
  */
 export async function offlinePack(caller: CommandCaller) {
-  if (caller.factoryContext?.audience !== 'floor') throw new ForbiddenError('The offline pack is a floor tablet’s.')
+  if (caller.factoryContext?.audience !== 'floor') throw new ForbiddenError('The offline pack is a floor tablet’s.', 'Il pacchetto senza rete è per un tablet di reparto.')
   const { rows, now } = await queueRows(caller, { scope: 'mine', limit: OFFLINE_LIMITS.rows })
   const recordable = rows.filter((row) => row.recordType !== null && row.id !== null && row.may.record)
   const kept = recordable.slice(0, OFFLINE_LIMITS.records)

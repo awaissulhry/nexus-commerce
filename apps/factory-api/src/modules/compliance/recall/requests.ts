@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { REGISTER_MANAGE, REGISTER_VIEW } from '@nexus/factory-domain/compliance/register/permissions'
 import { RECALL_MANAGE } from '@nexus/factory-domain/compliance/recall/permissions'
 import { cleanCodes, metOnProblems, RECALL_LAW, requestDue, requestProblems, type AuthorityChannel, type RequestStatus } from '@nexus/factory-domain/compliance/recall/rules'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -219,13 +219,13 @@ export async function requestsOfEntry(db: Reader, context: OfficeContext, entryI
 async function checkFacts(db: Reader, companyId: string, facts: { readonly marketCode?: string | undefined; readonly styleId?: string | null | undefined }): Promise<void> {
   const problems: Issue[] = []
   if (facts.marketCode !== undefined && !(await db.marketProfile.findFirst({ where: { code: facts.marketCode, OR: [{ companyId: null }, { companyId }] }, select: { id: true } }))) {
-    problems.push({ path: 'body/marketCode', message: `${facts.marketCode} is not a market in Rules & markets: add it there first.` })
+    problems.push({ path: 'body/marketCode', ...inWords(`${facts.marketCode} is not a market in Rules & markets: add it there first.`, `${facts.marketCode} non è tra i mercati: prima aggiungilo in Regole e mercati.`) })
   }
   if (facts.styleId) {
     const style = await db.style.findUnique({ where: { id: facts.styleId }, select: { companyId: true } })
-    if (!style || (style.companyId !== null && style.companyId !== companyId)) problems.push({ path: 'body/styleId', message: 'Not a style of this company.' })
+    if (!style || (style.companyId !== null && style.companyId !== companyId)) problems.push({ path: 'body/styleId', ...inWords('Not a style of this company.', 'Non è un modello di questa società.') })
   }
-  if (problems.length > 0) throw new ValidationError('The request is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The request is not valid.', problems, 'La richiesta non è valida.')
 }
 
 // ---- log and edit ------------------------------------------------------------------------------------------------------------
@@ -250,13 +250,13 @@ export async function logRequest(caller: CommandCaller, body: LogRequestBody, ke
   const context = officeOf(caller)
   assertMay(context, RECALL_MANAGE, { companyId: body.companyId }, 'Logging an authority request')
   // FR-1k (review F-I1): the company's every customer, as requestReach; FR-1l (review N-K3): in words that fit a write.
-  if (!reachesRegisterAt(actorOf(context), body.companyId)) throw new ForbiddenError('Logging a request here needs access to every customer of this company.')
+  if (!reachesRegisterAt(actorOf(context), body.companyId)) throw new ForbiddenError('Logging a request here needs access to every customer of this company.', 'Per registrare qui una richiesta devi poter vedere tutti i clienti di questa società.')
   const receivedAt = new Date(body.receivedAt)
   const batchNumbers = cleanCodes(body.batchNumbers)
   const problems = requestProblems({ receivedAt, dueOn: body.dueOn, batchNumbers, styleId: body.styleId ?? null }, recallClock().now(), await caller.withClient((db) => companyZone(db, body.companyId)))
-  if (problems.length > 0) throw new ValidationError('The request is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The request is not valid.', problems, 'La richiesta non è valida.')
   await caller.withClient(async (db) => {
-    if (!(await db.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))) throw new ValidationError('The request is not valid.', [{ path: 'body/companyId', message: 'Not a company of the tenant.' }])
+    if (!(await db.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))) throw new ValidationError('The request is not valid.', [{ path: 'body/companyId', ...inWords('Not a company of the tenant.', 'Non è una nostra società.') }], 'La richiesta non è valida.')
     await checkFacts(db, body.companyId, body)
     if (body.registerEntryId) await checkEntry(db, context, body.companyId, body.styleId ?? null, body.registerEntryId)
   })
@@ -320,7 +320,7 @@ export async function editRequest(caller: CommandCaller, requestId: string, body
   const before = await caller.withClient((db) => readRequest(db, context, requestId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId }, 'Correcting an authority request')
   const factsGiven = Object.keys(body).some((field) => field !== 'version' && field !== 'note')
-  if (before.status !== 'OPEN' && factsGiven) throw new ConflictError(`Request ${before.number} is ${before.status}: only its note changes; log a new request.`)
+  if (before.status !== 'OPEN' && factsGiven) throw new ConflictError(`Request ${before.number} is ${before.status}: only its note changes; log a new request.`, `La richiesta ${before.number} è finita: cambia solo la nota; registrane una nuova.`)
   const after = {
     receivedAt: body.receivedAt ? new Date(body.receivedAt) : before.receivedAt,
     dueOn: body.dueOn ?? dayOf(before.dueOn)!,
@@ -328,10 +328,10 @@ export async function editRequest(caller: CommandCaller, requestId: string, body
     styleId: body.styleId !== undefined ? body.styleId : before.styleId,
   }
   if (before.registerEntryId !== null && body.styleId !== undefined && body.styleId !== before.styleId) {
-    throw new ConflictError(`Request ${before.number} names register entry ${before.registerEntry?.reference ?? ''}: its style stays the entry's.`)
+    throw new ConflictError(`Request ${before.number} names register entry ${before.registerEntry?.reference ?? ''}: its style stays the entry's.`, `La richiesta ${before.number} indica la voce ${before.registerEntry?.reference ?? ''}: il modello resta il suo.`)
   }
   const problems = requestProblems(after, recallClock().now(), await caller.withClient((db) => companyZone(db, before.companyId)))
-  if (problems.length > 0) throw new ValidationError('The request is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The request is not valid.', problems, 'La richiesta non è valida.')
   await caller.withClient((db) => checkFacts(db, before.companyId, { marketCode: body.marketCode, styleId: body.styleId }))
   await guarded(() =>
     runCommand(
@@ -375,10 +375,10 @@ export async function editRequest(caller: CommandCaller, requestId: string, body
 async function checkEntry(db: Reader, context: OfficeContext, companyId: string, styleId: string | null, entryId: string): Promise<void> {
   const entry = await readEntry(db, entryId)
   if (!entry || !can(actorOf(context), REGISTER_VIEW, { companyId: entry.companyId, partyId: entry.partyId }) || !reachesRegisterAt(actorOf(context), entry.companyId)) {
-    throw new ValidationError('The register entry is not found.', [{ path: 'body/registerEntryId', message: 'Not a register entry you can see.' }])
+    throw new ValidationError('The register entry is not found.', [{ path: 'body/registerEntryId', ...inWords('Not a register entry you can see.', 'Non è una voce del registro che puoi vedere.') }], 'La voce del registro non si trova.')
   }
-  if (entry.companyId !== companyId) throw new ValidationError('The register entry is of another company.', [{ path: 'body/registerEntryId', message: "Choose an entry of the request's company." }])
-  if (styleId !== null && entry.styleId !== styleId) throw new ValidationError('The register entry is about another style.', [{ path: 'body/registerEntryId', message: 'Choose an entry about the style the request is about.' }])
+  if (entry.companyId !== companyId) throw new ValidationError('The register entry is of another company.', [{ path: 'body/registerEntryId', ...inWords("Choose an entry of the request's company.", 'Scegli una voce della società della richiesta.') }], "La voce del registro è di un'altra società.")
+  if (styleId !== null && entry.styleId !== styleId) throw new ValidationError('The register entry is about another style.', [{ path: 'body/registerEntryId', ...inWords('Choose an entry about the style the request is about.', 'Scegli una voce del modello della richiesta.') }], 'La voce del registro è di un altro modello.')
 }
 
 /**
@@ -392,12 +392,12 @@ export async function linkRequestEntry(caller: CommandCaller, requestId: string,
   // new entry is opened, and a named one checked (checkEntry), only there.
   const before = await caller.withClient((db) => readRequest(db, context, requestId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId }, "Naming an authority request's register entry")
-  if (before.status !== 'OPEN') throw new ConflictError(`Request ${before.number} is ${before.status}: it stays as it ended.`)
-  if (before.registerEntryId !== null) throw new ConflictError(`Request ${before.number} names register entry ${before.registerEntry?.reference ?? ''} already (set once).`)
+  if (before.status !== 'OPEN') throw new ConflictError(`Request ${before.number} is ${before.status}: it stays as it ended.`, `La richiesta ${before.number} è finita e resta com'è.`)
+  if (before.registerEntryId !== null) throw new ConflictError(`Request ${before.number} names register entry ${before.registerEntry?.reference ?? ''} already (set once).`, `La richiesta ${before.number} indica già la voce ${before.registerEntry?.reference ?? ''} (si sceglie una volta sola).`)
   if (body.registerEntryId) await caller.withClient((db) => checkEntry(db, context, before.companyId, before.styleId, body.registerEntryId!))
   else {
-    if (before.styleId === null) throw new ConflictError(`Name the style request ${before.number} is about first: a register entry is about one style.`)
-    if (!can(actorOf(context), REGISTER_MANAGE, { companyId: before.companyId })) throw new ForbiddenError('Opening a register entry needs the right to keep the PPE register over this company.')
+    if (before.styleId === null) throw new ConflictError(`Name the style request ${before.number} is about first: a register entry is about one style.`, `Prima indica il modello della richiesta ${before.number}: una voce del registro è di un solo modello.`)
+    if (!can(actorOf(context), REGISTER_MANAGE, { companyId: before.companyId })) throw new ForbiddenError('Opening a register entry needs the right to keep the PPE register over this company.', 'Per aprire una voce serve il permesso di tenere il registro DPI di questa società.')
   }
   await guarded(() =>
     runCommand(
@@ -433,7 +433,7 @@ export async function linkRequestEntry(caller: CommandCaller, requestId: string,
 
 async function checkPack(db: Reader, companyId: string, packId: string): Promise<void> {
   const pack = await db.evidencePack.findUnique({ where: { id: packId }, select: { companyId: true } })
-  if (!pack || pack.companyId !== companyId) throw new ValidationError('The evidence pack is not one of this company.', [{ path: 'body/packId', message: "Choose an evidence pack of the request's company (Technical files › Evidence pack)." }])
+  if (!pack || pack.companyId !== companyId) throw new ValidationError('The evidence pack is not one of this company.', [{ path: 'body/packId', ...inWords("Choose an evidence pack of the request's company (Technical files › Evidence pack).", 'Scegli un pacchetto di prove della società della richiesta (Fascicoli tecnici › Pacchetto di prove).') }], 'Il pacchetto di prove non è di questa società.')
 }
 
 /**
@@ -445,13 +445,13 @@ export async function requestEvidence(caller: CommandCaller, requestId: string, 
   const context = officeOf(caller)
   const before = await caller.withClient((db) => readRequest(db, context, requestId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId }, "Naming an authority request's evidence")
-  if (before.status !== 'OPEN') throw new ConflictError(`Request ${before.number} is ${before.status}: it stays as it ended.`)
+  if (before.status !== 'OPEN') throw new ConflictError(`Request ${before.number} is ${before.status}: it stays as it ended.`, `La richiesta ${before.number} è finita e resta com'è.`)
   let packId = body.packId ?? null
   if (packId) await caller.withClient((db) => checkPack(db, before.companyId, packId!))
   else {
-    if (before.styleId === null) throw new ConflictError(`Name the style request ${before.number} is about first: an evidence pack is built from its technical file.`)
+    if (before.styleId === null) throw new ConflictError(`Name the style request ${before.number} is about first: an evidence pack is built from its technical file.`, `Prima indica il modello della richiesta ${before.number}: il pacchetto di prove nasce dal suo fascicolo tecnico.`)
     const file = await caller.withClient((db) => db.technicalFile.findFirst({ where: { styleId: before.styleId!, companyId: before.companyId, status: { not: 'ARCHIVED' } }, select: { id: true }, orderBy: [{ createdAt: 'desc' }] }))
-    if (!file) throw new ConflictError(`Style ${before.style?.code ?? ''} has no live technical file: open it in Technical files first, then build the pack.`)
+    if (!file) throw new ConflictError(`Style ${before.style?.code ?? ''} has no live technical file: open it in Technical files first, then build the pack.`, `Il modello ${before.style?.code ?? ''} non ha un fascicolo tecnico in uso: prima aprilo in Fascicoli tecnici, poi fai il pacchetto.`)
     const language = body.language ?? (await caller.withClient((db) => db.marketProfile.findFirst({ where: { code: before.marketCode }, select: { docLanguages: true } })))?.docLanguages[0] ?? 'en'
     const { pack } = await requestPack(
       caller,
@@ -491,7 +491,7 @@ export async function answerRequest(caller: CommandCaller, requestId: string, bo
   const context = officeOf(caller)
   const before = await caller.withClient((db) => readRequest(db, context, requestId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId }, 'Answering an authority request')
-  if (before.status !== 'OPEN') throw new ConflictError(`Request ${before.number} is ${before.status} already.`)
+  if (before.status !== 'OPEN') throw new ConflictError(`Request ${before.number} is ${before.status} already.`, `La richiesta ${before.number} è già finita.`)
   if (body.packId) await caller.withClient((db) => checkPack(db, before.companyId, body.packId!))
   await guarded(() =>
     runCommand(
@@ -501,8 +501,8 @@ export async function answerRequest(caller: CommandCaller, requestId: string, bo
         const { tx, now, audit } = tools
         const answeredAt = body.answeredAt ? new Date(body.answeredAt) : now
         const problems = metOnProblems(answeredAt, before.receivedAt, now, 'body/answeredAt', await companyZone(tx, before.companyId))
-        if (problems.length > 0) throw new ValidationError('The date is not valid.', problems)
-        if (answeredAt.getTime() < before.receivedAt.getTime()) throw new ValidationError('The date is not valid.', [{ path: 'body/answeredAt', message: 'The answer is after the request came.' }])
+        if (problems.length > 0) throw new ValidationError('The date is not valid.', problems, 'La data non è valida.')
+        if (answeredAt.getTime() < before.receivedAt.getTime()) throw new ValidationError('The date is not valid.', [{ path: 'body/answeredAt', ...inWords('The answer is after the request came.', 'La risposta viene dopo la richiesta.') }], 'La data non è valida.')
         const summary = body.answerSummary.trim()
         const row = await tx.authorityRequest.update({
           where: { id: requestId },
@@ -524,7 +524,7 @@ export async function cancelRequest(caller: CommandCaller, requestId: string, bo
   const context = officeOf(caller)
   const before = await caller.withClient((db) => readRequest(db, context, requestId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId }, 'Cancelling an authority request')
-  if (before.status !== 'OPEN') throw new ConflictError(`Request ${before.number} is ${before.status} already.`)
+  if (before.status !== 'OPEN') throw new ConflictError(`Request ${before.number} is ${before.status} already.`, `La richiesta ${before.number} è già finita.`)
   await guarded(() =>
     runCommand(
       caller,

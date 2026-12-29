@@ -1,4 +1,4 @@
-import { ConflictError, InvalidStateError, isDomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, InvalidStateError, isDomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { QUALITY_LOTS_TEST } from '@nexus/factory-domain/quality/lab/permissions'
@@ -80,8 +80,8 @@ export const LAB_COST_MAX = 100_000_000
 function labCostProblems(cost: LabCost | null | undefined): { path: string; message: string }[] {
   if (!cost) return []
   const problems: { path: string; message: string }[] = []
-  if (!Number.isInteger(cost.cents) || cost.cents < 0 || cost.cents > LAB_COST_MAX) problems.push({ path: 'body/cost/cents', message: `The lab's price in cents, a whole number from 0 to ${LAB_COST_MAX}.` })
-  if (!/^[A-Z]{3}$/.test(cost.currency)) problems.push({ path: 'body/cost/currency', message: 'The currency as its three capital letters ("EUR").' })
+  if (!Number.isInteger(cost.cents) || cost.cents < 0 || cost.cents > LAB_COST_MAX) problems.push({ path: 'body/cost/cents', ...inWords(`The lab's price in cents, a whole number from 0 to ${LAB_COST_MAX}.`, `Il prezzo del laboratorio in centesimi, un numero intero da 0 a ${LAB_COST_MAX}.`) })
+  if (!/^[A-Z]{3}$/.test(cost.currency)) problems.push({ path: 'body/cost/currency', ...inWords('The currency as its three capital letters ("EUR").', 'La valuta con le sue tre lettere maiuscole ("EUR").') })
   return problems
 }
 
@@ -92,10 +92,10 @@ async function reportFile(caller: CommandCaller, lot: LotRow, body: RecordResult
   const file = isUuid(body.fileId)
     ? await caller.withClient((client) => client.storedFile.findFirst({ where: { id: body.fileId, kind: 'CERTIFICATE', status: { not: 'DELETED' } }, select: { id: true, recordType: true, recordId: true, status: true, contentType: true } }))
     : null
-  if (!file) throw new NotFoundError('Report file not found.')
+  if (!file) throw new NotFoundError('Report file not found.', 'File del rapporto non trovato.')
   if (file.recordType === 'Lot' && file.recordId === lot.id) {
     const confirmed = await completeUpload(processFiles(), caller, file.id, idempotencyKey, { viaModule: true })
-    if (confirmed.status !== 'AVAILABLE') throw new ConflictError(`The report did not arrive as announced (${confirmed.quarantineReason ?? confirmed.status}): announce it again and send the file.`)
+    if (confirmed.status !== 'AVAILABLE') throw new ConflictError(`The report did not arrive as announced (${confirmed.quarantineReason ?? confirmed.status}): announce it again and send the file.`, 'Il rapporto non è arrivato intero o è stato trattenuto: mandalo di nuovo.')
     return { id: file.id, reused: false }
   }
   // Another lot's supplier report: the same article (item) and supplier, the report already recorded as one, available.
@@ -107,8 +107,8 @@ async function reportFile(caller: CommandCaller, lot: LotRow, body: RecordResult
   })
   if (!reused) {
     throw new ValidationError('The result is not valid.', [
-      { path: 'body/fileId', message: "Not a report of this lot: upload the lab's report here, or name a supplier report already recorded for a lot of the same article and supplier." },
-    ])
+      { path: 'body/fileId', ...inWords("Not a report of this lot: upload the lab's report here, or name a supplier report already recorded for a lot of the same article and supplier.", 'Non è un rapporto di questo lotto: carica qui il rapporto del laboratorio, o indica un rapporto del fornitore già registrato per lo stesso articolo e lo stesso fornitore.') },
+    ], 'Il risultato non è valido.')
   }
   return { id: file.id, reused: true }
 }
@@ -120,13 +120,13 @@ export async function recordResult(caller: CommandCaller, lotId: string, body: R
   // Only what never changes on the lot is checked before the command (its limit, its receipt day): a repeat of the same
   // Idempotency-Key must reach command()'s stored answer. The lot's state is judged inside, under its row lock.
   const facts = factsOf(lot)
-  if (!lot.requiresCrViTest || facts.crViLimitMgKg === null) throw new InvalidStateError(`Lot ${lot.code} needs no chromium VI test: its material does not ask for one.`)
+  if (!lot.requiresCrViTest || facts.crViLimitMgKg === null) throw new InvalidStateError(`Lot ${lot.code} needs no chromium VI test: its material does not ask for one.`, `Il lotto ${lot.code} non ha bisogno della prova del cromo VI: il suo materiale non la chiede.`)
   const { rule } = await caller.withClient((client) => ruleFor(client, context.tenantId, lot.companyId))
   const zone = await caller.withClient((client) => siteZone(client, lot.siteId))
   const checked = resultProblems(body, { limitMgKg: facts.crViLimitMgKg, rule, lotCode: lot.code, receivedDay: lot.receivedAt ? businessDate(lot.receivedAt, zone) : null, today: businessDate(serverClock.now(), zone) })
   // B-W2b-288 (FU2:03): the lab's price, checked with the rest.
   const costProblems = labCostProblems(body.cost)
-  if (checked.problems.length > 0 || costProblems.length > 0) throw new ValidationError('The result is not valid.', [...checked.problems.map((problem) => ({ path: `body/${problem.path}`, message: problem.message })), ...costProblems])
+  if (checked.problems.length > 0 || costProblems.length > 0) throw new ValidationError('The result is not valid.', [...checked.problems.map((problem) => ({ path: `body/${problem.path}`, message: problem.message })), ...costProblems], 'Il risultato non è valido.')
   const file = await reportFile(caller, lot, body, idempotencyKey)
 
   const { result } = await command(
@@ -139,7 +139,7 @@ export async function recordResult(caller: CommandCaller, lotId: string, body: R
       // The rule and the lot again, in the transaction: what the result is judged against.
       const { rule: ruleNow } = await ruleFor(tx, context.tenantId, current.companyId)
       const again = resultProblems(body, { limitMgKg: inside.crViLimitMgKg!, rule: ruleNow, lotCode: current.code, receivedDay: current.receivedAt ? businessDate(current.receivedAt, zone) : null, today: businessDate(now, zone) })
-      if (again.problems.length > 0) throw new ValidationError('The result is not valid.', again.problems.map((problem) => ({ path: `body/${problem.path}`, message: problem.message })))
+      if (again.problems.length > 0) throw new ValidationError('The result is not valid.', again.problems.map((problem) => ({ path: `body/${problem.path}`, message: problem.message })), 'Il risultato non è valido.')
       const verdict = again.verdict!
       const change = resultEffect(inside, verdict.verdict)
       if (typeof change === 'string') throw new InvalidStateError(change)

@@ -60,8 +60,8 @@ export async function workOrderReachFor(db: Reader, workOrderId: string | null |
  * (`workOrder`): another customer's is not found, as an unknown one.
  */
 export function assertOn(context: Checker, view: Permission, permission: Permission, record: { readonly companyId: string; readonly siteId: string }, what: string, workOrder: WorkOrderReach | null | undefined = null): void {
-  if (!mayOnWork(context, view, record, workOrder) && !mayOnWork(context, permission, record, workOrder)) throw new NotFoundError(`${what} not found.`)
-  if (!mayOnWork(context, permission, record, workOrder)) throw new ForbiddenError(`This needs a right your role does not hold over the ${what.toLowerCase()}'s company and site.`)
+  if (!mayOnWork(context, view, record, workOrder) && !mayOnWork(context, permission, record, workOrder)) throw new NotFoundError(`${what} not found.`, 'Non trovato.')
+  if (!mayOnWork(context, permission, record, workOrder)) throw new ForbiddenError(`This needs a right your role does not hold over the ${what.toLowerCase()}'s company and site.`, 'Per questo serve un permesso che il tuo ruolo non ha per questa società e questo stabilimento.')
 }
 
 /** Who records and signs: the floor's signed-in worker, or the office user. */

@@ -21,12 +21,12 @@ import { REQUEST_SELECT, type RequestRow } from './store'
 export async function readRequest(db: Reader, actor: Actor, requestId: string): Promise<RequestRow> {
   const row = isUuid(requestId) ? await db.supplierDeclarationRequest.findUnique({ where: { id: requestId }, select: REQUEST_SELECT }) : null
   // fix-pr-8 (the brand wall): a request to a party the person is not given (a customer that also supplies) is not found.
-  if (!row || !can(actor, SUPPLIER_DECLARATIONS_VIEW, { companyId: row.companyId, partyId: row.partyId })) throw new NotFoundError('Declaration request not found.')
+  if (!row || !can(actor, SUPPLIER_DECLARATIONS_VIEW, { companyId: row.companyId, partyId: row.partyId })) throw new NotFoundError('Declaration request not found.', 'Richiesta di dichiarazione non trovata.')
   return row
 }
 
 export function assertMayManage(actor: Actor, companyId: string, what = 'declarations of this company'): void {
-  if (!mayWrite(actor, SUPPLIER_DECLARATIONS_MANAGE, companyId)) throw new ForbiddenError(`You may not ask or decide ${what}: it needs the right to keep supplier declarations.`)
+  if (!mayWrite(actor, SUPPLIER_DECLARATIONS_MANAGE, companyId)) throw new ForbiddenError(`You may not ask or decide ${what}: it needs the right to keep supplier declarations.`, 'Per chiedere o decidere qui serve il permesso di tenere le dichiarazioni dei fornitori.')
 }
 
 export const mayManage = (actor: Actor, companyId: string): boolean => mayWrite(actor, SUPPLIER_DECLARATIONS_MANAGE, companyId)

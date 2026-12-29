@@ -14,7 +14,7 @@ import {
 } from '@nexus/factory-domain/compliance/cert-gate/gate'
 import type { LabelBodyMeasures } from '@nexus/factory-domain/compliance/labels/render'
 import { CERTIFICATES_VIEW } from '@nexus/factory-domain/compliance/certificates/permissions'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { BodyMeasures as SizeMeasures } from '@nexus/factory-domain/product/sizes/rules'
@@ -119,20 +119,20 @@ export function measurementsOf(value: unknown): Measurements {
   return measurements
 }
 
-const invalid = (path: string, message: string) => new ValidationError('The gate question is not valid.', [{ path: `body/${path}`, message }])
+const invalid = (path: string, message: string, it?: string) => new ValidationError('The gate question is not valid.', [{ path: `body/${path}`, ...(it === undefined ? { message } : inWords(message, it)) }], 'La domanda del controllo non è valida.')
 
 /** The gate's request, read with this client (a request's, or a command's transaction). */
 export async function gateRequestFor(client: Reader, question: GateQuestion, date: BusinessDate): Promise<{ request: GateRequest; companyId: string | null }> {
   if ((question.size === undefined) === (question.measurementProfileId === undefined)) {
-    throw invalid('size', 'Ask about a standard size or a made-to-measure profile: exactly one of size and measurementProfileId.')
+    throw invalid('size', 'Ask about a standard size or a made-to-measure profile: exactly one of size and measurementProfileId.', 'Indica una taglia standard oppure un profilo su misura, uno dei due.')
   }
   const style = await client.style.findUnique({
     where: { id: question.styleId },
     select: { id: true, code: true, companyId: true, ppeCategory: true, sizes: true, mtmAllowed: true, sizeScaleId: true },
   })
-  if (!style) throw new NotFoundError('Style not found.')
+  if (!style) throw new NotFoundError('Style not found.', 'Modello non trovato.')
   const colourway = await client.colourway.findFirst({ where: { id: question.colourwayId, styleId: style.id }, select: { id: true } })
-  if (!colourway) throw invalid('colourwayId', 'Not a colourway of the style.')
+  if (!colourway) throw invalid('colourwayId', 'Not a colourway of the style.', 'Non è un colore del modello.')
 
   const coverages = await client.certificateCoverage.findMany({
     where: { styleId: style.id, status: 'ACTIVE' },
@@ -180,7 +180,7 @@ export async function gateRequestFor(client: Reader, question: GateQuestion, dat
   if (question.size !== undefined) return { request: { ...base, size: question.size }, companyId: style.companyId }
 
   const measures = (await measuresFor(client, style.id, [question.measurementProfileId!])).get(question.measurementProfileId!)
-  if (!measures) throw new NotFoundError('Measurement profile not found.')
+  if (!measures) throw new NotFoundError('Measurement profile not found.', 'Profilo di misure non trovato.')
   return { request: { ...base, madeToMeasure: measures }, companyId: style.companyId }
 }
 

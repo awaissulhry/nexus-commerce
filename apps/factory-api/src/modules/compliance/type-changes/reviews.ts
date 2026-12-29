@@ -17,7 +17,7 @@ import {
   type ReviewStatus,
   type TypeChange,
 } from '@nexus/factory-domain/compliance/type-changes/rules'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -158,7 +158,7 @@ export async function listReviews(caller: CommandCaller, query: ListQuery) {
 /** A review the person may see, or not found. */
 async function readReview(db: Reader, actor: Actor, reviewId: string): Promise<ReviewRow> {
   const row = isUuid(reviewId) ? await db.typeChangeReview.findUnique({ where: { id: reviewId }, select: REVIEW_SELECT }) : null
-  if (!row || !can(actor, CERTIFICATES_VIEW, certificateScope(row.certificate))) throw new NotFoundError('Review not found.')
+  if (!row || !can(actor, CERTIFICATES_VIEW, certificateScope(row.certificate))) throw new NotFoundError('Review not found.', 'Riesame non trovato.')
   return row
 }
 
@@ -258,14 +258,14 @@ export interface AnswerUpload {
 async function uploadable(caller: CommandCaller, reviewId: string): Promise<ReviewRow> {
   const row = await decidable(caller, reviewId)
   if (!can(actorOf(officeOf(caller)), FILES_UPLOAD, { companyId: row.certificate.companyId })) throw new ForbiddenError()
-  if (row.status !== 'NOTIFIED') throw new DecisionRefusedError({ code: 'NOT_NOTIFIED', message: `The review is ${row.status}: the notified body's answer is filed once it was told, before the answer is recorded.` })
+  if (row.status !== 'NOTIFIED') throw new DecisionRefusedError({ code: 'NOT_NOTIFIED', ...inWords(`The review is ${row.status}: the notified body's answer is filed once it was told, before the answer is recorded.`, "La risposta dell'organismo notificato si aggiunge dopo averlo avvisato e prima di registrarla.") })
   return row
 }
 
 /** POST …/answer-file: announce the notified body's answer (a PDF) on the review. */
 export async function announceAnswer(caller: CommandCaller, reviewId: string, body: AnswerUpload, idempotencyKey?: string) {
   const row = await uploadable(caller, reviewId)
-  if (normaliseContentType(body.contentType) !== PDF) throw new ValidationError('The upload is not valid.', [{ path: 'body/contentType', message: "The notified body's answer is filed as a PDF (application/pdf)." }])
+  if (normaliseContentType(body.contentType) !== PDF) throw new ValidationError('The upload is not valid.', [{ path: 'body/contentType', ...inWords("The notified body's answer is filed as a PDF (application/pdf).", "La risposta dell'organismo notificato è un PDF.") }], 'Il caricamento non è valido.')
   return requestUpload(processFiles(), caller, { companyId: row.certificate.companyId, recordType: 'TypeChangeReview', recordId: reviewId, kind: 'DOCUMENT', originalName: body.originalName, contentType: body.contentType, sizeBytes: body.sizeBytes, sha256: body.sha256 }, idempotencyKey, { viaModule: true })
 }
 
@@ -273,7 +273,7 @@ export async function announceAnswer(caller: CommandCaller, reviewId: string, bo
 export async function completeAnswer(caller: CommandCaller, reviewId: string, fileId: string, idempotencyKey?: string) {
   await uploadable(caller, reviewId)
   const known = isUuid(fileId) ? await caller.withClient((db) => db.storedFile.findFirst({ where: { id: fileId, recordType: 'TypeChangeReview', recordId: reviewId }, select: { id: true } })) : null
-  if (!known) throw new NotFoundError('File not found.')
+  if (!known) throw new NotFoundError('File not found.', 'File non trovato.')
   await completeUpload(processFiles(), caller, fileId, idempotencyKey, { viaModule: true })
   return getReview(caller, reviewId)
 }
@@ -285,10 +285,10 @@ export async function styleChanges(caller: CommandCaller, styleId: string, revis
   const actor = actorOf(officeOf(caller))
   return caller.withClient(async (db) => {
     const style = isUuid(styleId) ? await db.style.findUnique({ where: { id: styleId }, select: { id: true, companyId: true, brandPartyId: true } }) : null
-    if (!style || !can(actor, CERTIFICATES_VIEW, { companyId: style.companyId }) || !can(actor, CERTIFICATES_VIEW, { partyId: style.brandPartyId })) throw new NotFoundError('Style not found.') // fix-pr-8: by brand too
+    if (!style || !can(actor, CERTIFICATES_VIEW, { companyId: style.companyId }) || !can(actor, CERTIFICATES_VIEW, { partyId: style.brandPartyId })) throw new NotFoundError('Style not found.', 'Modello non trovato.') // fix-pr-8: by brand too
     const revisions = await db.styleRevision.findMany({ where: { styleId }, orderBy: { revision: 'desc' }, select: REVISION_REF })
     const inView = revisionId ? revisions.find((entry) => entry.id === revisionId) : (revisions.find((entry) => entry.status === 'DRAFT') ?? revisions.find((entry) => entry.status === 'RELEASED') ?? revisions[0])
-    if (revisionId && !inView) throw new ValidationError('Not a version of the style.', [{ path: 'querystring/revisionId', message: 'Pick a version of this style.' }])
+    if (revisionId && !inView) throw new ValidationError('Not a version of the style.', [{ path: 'querystring/revisionId', ...inWords('Pick a version of this style.', 'Scegli una versione di questo modello.') }], 'Non è una versione del modello.')
     if (!inView) return { changes: { styleId, revision: null, certificates: [] } }
     const released = revisions.find((entry) => entry.status === 'RELEASED' && entry.id !== inView.id) ?? null
     const certificates = (await coveringCertificates(db, styleId)).filter((certificate) => can(actor, CERTIFICATES_VIEW, certificateScope(certificate)))

@@ -41,7 +41,7 @@ import { lockNcr, NCR_RECORD, readActions, readDecisions, readNcr, type NcrRow, 
 
 export const NCR_REPORT_KIND = 'NCR_REPORT' as const
 
-const refusal = (issues: readonly Issue[]) => new DomainError('conflict', issues.length === 1 ? issues[0]!.message : 'The NCR report cannot be made as the company stands.', [...issues])
+const refusal = (issues: readonly Issue[]) => new DomainError('conflict', issues.length === 1 ? issues[0]!.message : 'The NCR report cannot be made as the company stands.', [...issues], issues.length === 1 ? undefined : { en: 'The NCR report cannot be made as the company stands.', it: 'Il rapporto della NC non si può fare: mancano dati della società.' })
 
 /** The report's language: asked, else the NCR's supplier's (Italian or English), else Italian. */
 async function languageOf(db: Reader, row: NcrRow, asked: DocumentLanguage | undefined): Promise<DocumentLanguage> {
@@ -180,7 +180,7 @@ async function prepareReport(files: FilesRuntime, caller: CommandCaller, row: Nc
 async function keepReportInCommand(tools: CommandTools, ncrId: string, prepared: PreparedReport): Promise<{ id: string; version: number; fileId: string; made: boolean }> {
   const { tx, now } = tools
   if (prepared.current) return { ...prepared.current, made: false }
-  if (!(await lockNcr(tx, ncrId))) throw new NotFoundError('NCR not found.')
+  if (!(await lockNcr(tx, ncrId))) throw new NotFoundError('NCR not found.', 'NC non trovata.')
   const row = (await readNcr(tx, ncrId))!
   const last = await tx.generatedDocument.findFirst({ where: { recordType: NCR_RECORD, recordId: ncrId, kind: NCR_REPORT_KIND }, select: { id: true, version: true, fingerprint: true, language: true, fileId: true }, orderBy: { version: 'desc' } })
   // Made meanwhile with the same contents: that one.

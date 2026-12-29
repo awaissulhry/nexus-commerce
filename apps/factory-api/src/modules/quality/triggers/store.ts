@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -79,7 +79,7 @@ export const mayManage = (context: OfficeContext, companyId: string): boolean =>
 export const viewWhere = (context: OfficeContext) => scopeWhere(actorOf(context), QUALITY_TRIGGERS_VIEW, TRIGGER_SCOPE)
 
 export function assertManage(context: OfficeContext, companyId: string): void {
-  if (!mayManage(context, companyId)) throw new ForbiddenError('You keep the inspection rules only for the companies your role reaches.')
+  if (!mayManage(context, companyId)) throw new ForbiddenError('You keep the inspection rules only for the companies your role reaches.', 'Puoi tenere le regole delle ispezioni solo per le società del tuo ruolo.')
 }
 
 /** A refusal in words with its code (`refusal/<CODE>`), answered 409. */
@@ -101,7 +101,7 @@ export class TriggerRefusedError extends ConflictError {
 /** The rule, when the caller may see it (else 404: another company's rule is not said to exist). */
 export async function readRule(db: Pick<Db, 'inspectionTrigger'>, context: OfficeContext, triggerId: string): Promise<TriggerRow> {
   const row = isUuid(triggerId) ? await db.inspectionTrigger.findUnique({ where: { id: triggerId }, select: TRIGGER_COLUMNS }) : null
-  if (!row || !mayView(context, row.companyId)) throw new NotFoundError('Inspection rule not found.')
+  if (!row || !mayView(context, row.companyId)) throw new NotFoundError('Inspection rule not found.', 'Regola delle ispezioni non trovata.')
   return row
 }
 
@@ -152,14 +152,14 @@ export async function chipRefsProblems(db: Pick<Db, 'style' | 'item' | 'party' |
   for (const [index, chip] of chips.entries()) {
     const at = `appliesTo/${index}/value`
     if (chip.kind === 'CATEGORY' || !isUuid(chip.value)) continue
-    if (chip.kind === 'STYLE' && !ours(await db.style.findUnique({ where: { id: chip.value }, select: { companyId: true } }))) problems.push({ path: at, message: 'Not a style of this company.' })
-    if (chip.kind === 'MATERIAL' && !ours(await db.item.findUnique({ where: { id: chip.value }, select: { companyId: true } }))) problems.push({ path: at, message: 'Not a material of this company.' })
-    if (chip.kind === 'OPERATION' && !ours(await db.operation.findUnique({ where: { id: chip.value }, select: { companyId: true } }))) problems.push({ path: at, message: 'Not an operation of this company.' })
+    if (chip.kind === 'STYLE' && !ours(await db.style.findUnique({ where: { id: chip.value }, select: { companyId: true } }))) problems.push({ path: at, ...inWords('Not a style of this company.', 'Non è un modello di questa società.') })
+    if (chip.kind === 'MATERIAL' && !ours(await db.item.findUnique({ where: { id: chip.value }, select: { companyId: true } }))) problems.push({ path: at, ...inWords('Not a material of this company.', 'Non è un materiale di questa società.') })
+    if (chip.kind === 'OPERATION' && !ours(await db.operation.findUnique({ where: { id: chip.value }, select: { companyId: true } }))) problems.push({ path: at, ...inWords('Not an operation of this company.', 'Non è una lavorazione di questa società.') })
     if (chip.kind === 'SUPPLIER' || chip.kind === 'CUSTOMER') {
       const party = await db.party.findUnique({ where: { id: chip.value }, select: { roles: true } })
       const roles: readonly string[] = party?.roles ?? []
-      if (chip.kind === 'SUPPLIER' && !roles.includes('SUPPLIER') && !roles.includes('SUBCONTRACTOR')) problems.push({ path: at, message: 'Not a supplier or a workshop.' })
-      if (chip.kind === 'CUSTOMER' && !roles.includes('CUSTOMER') && !roles.includes('BRAND')) problems.push({ path: at, message: 'Not a customer or a brand.' })
+      if (chip.kind === 'SUPPLIER' && !roles.includes('SUPPLIER') && !roles.includes('SUBCONTRACTOR')) problems.push({ path: at, ...inWords('Not a supplier or a workshop.', 'Non è un fornitore o un terzista.') })
+      if (chip.kind === 'CUSTOMER' && !roles.includes('CUSTOMER') && !roles.includes('BRAND')) problems.push({ path: at, ...inWords('Not a customer or a brand.', 'Non è un cliente o un marchio.') })
     }
   }
   return problems

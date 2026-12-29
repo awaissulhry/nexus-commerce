@@ -1,3 +1,4 @@
+import { inWords, type BothWords } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { customerOrderRefOf } from '../../sales/customer-numbers'
 import { deliveryNumber } from '../../shipping/delivery-name'
@@ -85,13 +86,14 @@ export interface PackFacts {
 export interface PackProblem {
   readonly code: string
   readonly message: string
+  readonly words?: BothWords
 }
 
 /** Why no pack can be built, in words (empty: it can). */
 export function packRefusals(facts: PackFacts, blockers: readonly string[]): PackProblem[] {
   const out: PackProblem[] = []
-  if (facts.shipment.status === 'CANCELLED') out.push({ code: 'CANCELLED', message: `Shipment ${facts.shipment.number} is cancelled.` })
-  if (facts.styles.length === 0) out.push({ code: 'NO_PPE', message: `Shipment ${facts.shipment.number} carries no PPE garment: there is nothing to declare.` })
+  if (facts.shipment.status === 'CANCELLED') out.push({ code: 'CANCELLED', ...inWords(`Shipment ${facts.shipment.number} is cancelled.`, `La spedizione ${facts.shipment.number} è annullata.`) })
+  if (facts.styles.length === 0) out.push({ code: 'NO_PPE', ...inWords(`Shipment ${facts.shipment.number} carries no PPE garment: there is nothing to declare.`, `La spedizione ${facts.shipment.number} non ha capi DPI: non c'è niente da dichiarare.`) })
   for (const blocker of blockers) out.push({ code: 'DOCUMENT_MISSING', message: blocker })
   return out
 }
@@ -101,11 +103,11 @@ export function packWarnings(facts: PackFacts): PackProblem[] {
   const out: PackProblem[] = []
   for (const style of facts.styles) {
     for (const document of style.documents.filter((entry) => entry.fallback)) {
-      out.push({ code: 'FALLBACK_LANGUAGE', message: `${style.code}: the ${document.kind === 'DECLARATION_OF_CONFORMITY' ? 'DoC' : 'user information'} travels in ${document.language}, not in ${facts.wantedLanguage ?? 'the buyer’s language'}.` })
+      out.push({ code: 'FALLBACK_LANGUAGE', ...inWords(`${style.code}: the ${document.kind === 'DECLARATION_OF_CONFORMITY' ? 'DoC' : 'user information'} travels in ${document.language}, not in ${facts.wantedLanguage ?? 'the buyer’s language'}.`, `${style.code}: ${document.kind === 'DECLARATION_OF_CONFORMITY' ? 'la dichiarazione di conformità' : 'la nota informativa'} viaggia in ${document.language}, non in ${facts.wantedLanguage ?? 'quella del cliente'}.`) })
     }
-    if (style.category !== 'CATEGORY_I' && !style.certificate) out.push({ code: 'NO_CERTIFICATE', message: `${style.code}: no certificate on record.` })
-    else if (style.certificate && !style.certificate.validOnDay) out.push({ code: 'CERTIFICATE_NOT_VALID', message: `${style.code}: certificate ${style.certificate.number} was not valid on ${facts.day}.` })
-    if (style.batches.length === 0) out.push({ code: 'NO_BATCH', message: `${style.code}: no batch number on its work orders yet.` })
+    if (style.category !== 'CATEGORY_I' && !style.certificate) out.push({ code: 'NO_CERTIFICATE', ...inWords(`${style.code}: no certificate on record.`, `${style.code}: nessun certificato registrato.`) })
+    else if (style.certificate && !style.certificate.validOnDay) out.push({ code: 'CERTIFICATE_NOT_VALID', ...inWords(`${style.code}: certificate ${style.certificate.number} was not valid on ${facts.day}.`, `${style.code}: il certificato ${style.certificate.number} non era valido il ${facts.day}.`) })
+    if (style.batches.length === 0) out.push({ code: 'NO_BATCH', ...inWords(`${style.code}: no batch number on its work orders yet.`, `${style.code}: i suoi ordini di lavoro non hanno ancora un numero di lotto.`) })
   }
   return out
 }

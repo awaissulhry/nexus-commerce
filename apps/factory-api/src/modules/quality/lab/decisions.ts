@@ -1,4 +1,4 @@
-import { DomainError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { QUALITY_LOTS_REJECT, QUALITY_LOTS_RELEASE } from '@nexus/factory-domain/quality/lab/permissions'
 import { blockProblem, checklistRefusal, clearHoldProblem, codeMatches, reasonProblem, rejectProblem, releaseChecklist, releaseOverrides, type ChecklistMode } from '@nexus/factory-domain/quality/lab/rules'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
@@ -31,7 +31,7 @@ import { traceShownTo, workOrdersOf } from './trace'
 const issuesAt = (issues: readonly (Issue | null)[]): Issue[] => issues.filter((issue): issue is Issue => issue !== null).map((issue) => ({ ...issue, path: `body/${issue.path}` }))
 
 function assertCode(lot: LotRow, typed: string): void {
-  if (!codeMatches(typed, lot.code)) throw new ValidationError(`Type the lot's code, ${lot.code}, to confirm.`, [{ path: 'body/confirmCode', message: `Type the lot's code, ${lot.code}, to confirm.` }])
+  if (!codeMatches(typed, lot.code)) throw new ValidationError(`Type the lot's code, ${lot.code}, to confirm.`, [{ path: 'body/confirmCode', ...inWords(`Type the lot's code, ${lot.code}, to confirm.`, `Scrivi il codice del lotto, ${lot.code}, per confermare.`) }])
 }
 
 async function afterDecision(tools: CommandTools, context: OfficeContext, lotId: string) {
@@ -64,7 +64,7 @@ export async function releaseLot(caller: CommandCaller, lotId: string, body: { r
   const lot = await lotFor(caller, lotId, QUALITY_LOTS_RELEASE)
   assertCode(lot, body.confirmCode)
   const note = body.note?.trim() || null
-  if (note && note.length > 500) throw new ValidationError('The release is not valid.', [{ path: 'body/note', message: 'At most 500 characters.' }])
+  if (note && note.length > 500) throw new ValidationError('The release is not valid.', [{ path: 'body/note', ...inWords('At most 500 characters.', 'Al massimo 500 caratteri.') }], 'Il rilascio non è valido.')
   const { result } = await command(caller, { name: 'quality.lots.release', idempotencyKey, input: { lotId, ...body }, record: { type: 'Lot', id: lot.id, expectedVersion: body.version } }, async (tools) => {
     const current = (await readLot(tools.tx, lot.id))!
     const { list, concession } = await checkedRelease(tools, context, current, 'RELEASE', body.override)
@@ -89,7 +89,7 @@ export async function unblockLot(caller: CommandCaller, lotId: string, body: { r
   const context = officeOf(caller)
   const lot = await lotFor(caller, lotId, QUALITY_LOTS_RELEASE)
   const problems = issuesAt([reasonProblem(body.reason)])
-  if (problems.length > 0) throw new ValidationError('The release is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The release is not valid.', problems, 'Il rilascio non è valido.')
   const reason = body.reason.trim()
   const { result } = await command(caller, { name: 'quality.lots.unblock', idempotencyKey, input: { lotId, ...body }, record: { type: 'Lot', id: lot.id, expectedVersion: body.version } }, async (tools) => {
     const current = (await readLot(tools.tx, lot.id))!
@@ -115,7 +115,7 @@ export async function rejectLot(caller: CommandCaller, lotId: string, body: { re
   const context = officeOf(caller)
   const lot = await lotFor(caller, lotId, QUALITY_LOTS_REJECT)
   const problems = issuesAt([reasonProblem(body.reason)])
-  if (problems.length > 0) throw new ValidationError('The rejection is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The rejection is not valid.', problems, 'Il rifiuto non è valido.')
   assertCode(lot, body.confirmCode)
   const reason = body.reason.trim()
   const { result } = await command(caller, { name: 'quality.lots.reject', idempotencyKey, input: { lotId, ...body }, record: { type: 'Lot', id: lot.id, expectedVersion: body.version } }, async (tools) => {
@@ -135,7 +135,7 @@ export async function blockLot(caller: CommandCaller, lotId: string, body: { rea
   const context = officeOf(caller)
   const lot = await lotFor(caller, lotId, QUALITY_LOTS_REJECT)
   const problems = issuesAt([reasonProblem(body.reason)])
-  if (problems.length > 0) throw new ValidationError('The block is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The block is not valid.', problems, 'Il blocco non è valido.')
   const reason = body.reason.trim()
   const { result } = await command(caller, { name: 'quality.lots.block', idempotencyKey, input: { lotId, ...body }, record: { type: 'Lot', id: lot.id, expectedVersion: body.version } }, async (tools) => {
     const current = (await readLot(tools.tx, lot.id))!
@@ -167,7 +167,7 @@ export async function clearHold(caller: CommandCaller, lotId: string, body: { re
   const context = officeOf(caller)
   const lot = await lotFor(caller, lotId, QUALITY_LOTS_RELEASE)
   const problems = issuesAt([reasonProblem(body.reason)])
-  if (problems.length > 0) throw new ValidationError('The hold is not cleared.', problems)
+  if (problems.length > 0) throw new ValidationError('The hold is not cleared.', problems, 'Il blocco non è risolto.')
   const reason = body.reason.trim()
   const { result } = await command(caller, { name: 'quality.lots.clearHold', idempotencyKey, input: { lotId, ...body }, record: { type: 'Lot', id: lot.id, expectedVersion: body.version } }, async (tools) => {
     const current = (await readLot(tools.tx, lot.id))!

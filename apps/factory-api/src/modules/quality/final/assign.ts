@@ -1,5 +1,5 @@
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
@@ -94,9 +94,9 @@ export async function listInspectors(caller: CommandCaller, query: { readonly si
   const ids = (query.workOrderIds ?? '').split(',').map((id) => id.trim()).filter(isUuid).slice(0, 50)
   return caller.withClient(async (db) => {
     const site = isUuid(query.siteId) ? await db.site.findUnique({ where: { id: query.siteId }, select: { id: true, companyId: true } }) : null
-    if (!site || !can(actor, 'quality.inspections.view', { companyId: site.companyId, siteId: site.id })) throw new NotFoundError('Site not found.')
+    if (!site || !can(actor, 'quality.inspections.view', { companyId: site.companyId, siteId: site.id })) throw new NotFoundError('Site not found.', 'Stabilimento non trovato.')
     const scope = { companyId: site.companyId, siteId: site.id }
-    if (!can(actor, QUALITY_INSPECTIONS_RECORD, scope)) throw new ForbiddenError('Assigning an inspector needs the right to record inspections at its site.')
+    if (!can(actor, QUALITY_INSPECTIONS_RECORD, scope)) throw new ForbiddenError('Assigning an inspector needs the right to record inspections at its site.', 'Per assegnare un ispettore serve il permesso di registrare ispezioni nel suo stabilimento.')
     const orders = ids.length ? await db.workOrder.findMany({ where: { id: { in: ids }, siteId: site.id }, select: { id: true, number: true } }) : []
     const makers = await Promise.all(orders.map(async (order) => ({ number: order.number, makers: await makersOf(db, order.id) })))
     const madeBy = async (signer: Signer): Promise<string[]> => {
@@ -135,7 +135,7 @@ export interface AssignBody {
 export async function assignInspections(caller: CommandCaller, body: AssignBody, idempotencyKey: string | undefined) {
   const context = officeOf(caller)
   const assignee: Assignee = { userId: body.assigneeId ?? null, workerId: body.assigneeWorkerId ?? null }
-  if (new Set(body.inspections.map((entry) => entry.id)).size !== body.inspections.length) throw new ValidationError('Name each inspection once.', [{ path: 'body/inspections', message: 'Name each inspection once.' }])
+  if (new Set(body.inspections.map((entry) => entry.id)).size !== body.inspections.length) throw new ValidationError('Name each inspection once.', [{ path: 'body/inspections', ...inWords('Name each inspection once.', 'Indica ogni ispezione una volta sola.') }])
   const answer = async (ids: readonly string[]) =>
     caller.withClient(async (db) => {
       const rows = (await Promise.all(ids.map((id) => readInspection(db, id)))).filter((row): row is InspectionRow => row !== null)
@@ -162,13 +162,13 @@ export async function assignInspections(caller: CommandCaller, body: AssignBody,
       await tx.$queryRaw`SELECT "id" FROM "Inspection" WHERE "id" = ${entry.id}::uuid FOR UPDATE`
       const row = await readInspection(tx, entry.id)
       // B-PR-06: the brand wall too (another customer's inspection is not found, as an unknown one).
-      if (!row || !can(actorOf(context), 'quality.inspections.view', { companyId: row.companyId, siteId: row.siteId }) || !(await reachesInspectionWork(tx, context, 'quality.inspections.view', row))) throw new NotFoundError('Inspection not found.')
-      if (!can(actorOf(context), QUALITY_INSPECTIONS_RECORD, { companyId: row.companyId, siteId: row.siteId }) || !(await reachesInspectionWork(tx, context, QUALITY_INSPECTIONS_RECORD, row))) throw new ForbiddenError("Assigning an inspector needs the right to record inspections over the inspection's company and site.")
+      if (!row || !can(actorOf(context), 'quality.inspections.view', { companyId: row.companyId, siteId: row.siteId }) || !(await reachesInspectionWork(tx, context, 'quality.inspections.view', row))) throw new NotFoundError('Inspection not found.', 'Ispezione non trovata.')
+      if (!can(actorOf(context), QUALITY_INSPECTIONS_RECORD, { companyId: row.companyId, siteId: row.siteId }) || !(await reachesInspectionWork(tx, context, QUALITY_INSPECTIONS_RECORD, row))) throw new ForbiddenError("Assigning an inspector needs the right to record inspections over the inspection's company and site.", "Per assegnare un ispettore serve il permesso di registrare ispezioni per la società e lo stabilimento dell'ispezione.")
       if (row.version !== entry.version) throw new StaleVersionError('Inspection', row.id, row.version, entry.version)
       const order = await tx.workOrder.findUnique({ where: { id: row.workOrderId }, select: { number: true, /* B-PR-09 */ partyId: true } })
       const label = row.number ?? order?.number ?? row.id
       if (row.status !== 'OPEN') {
-        problems.push({ path: `inspections/${index}`, message: `${label} is ${row.status.toLowerCase()}: only an open inspection is assigned.` })
+        problems.push({ path: `inspections/${index}`, ...inWords(`${label} is ${row.status.toLowerCase()}: only an open inspection is assigned.`, `${label} è già finita: si assegna solo un'ispezione aperta.`) })
         continue
       }
       const problem = await assigneeProblem(tx, context, assignee, row, order?.number ?? '', now)
@@ -195,7 +195,7 @@ export async function assignInspections(caller: CommandCaller, body: AssignBody,
     }
     if (problems.length > 0) throw new AssignRefusedError(problems)
     // Read as changed before the command, unchanged now: another person assigned the same meanwhile.
-    if (!wrote) throw new ConflictError('These inspections changed while you assigned them: read them again.')
+    if (!wrote) throw new ConflictError('These inspections changed while you assigned them: read them again.', 'Queste ispezioni sono cambiate mentre le assegnavi: ricaricale.')
     return changed
   })
   return answer(result.map((entry) => entry.id))

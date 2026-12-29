@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -100,7 +100,7 @@ export async function listCapas(caller: CommandCaller, query: ListQuery) {
   const filters: Prisma.CapaWhereInput[] = [scopeOfCaller(caller)]
   if (query.status) {
     const statuses = query.status.split(',').map((value) => value.trim()).filter((value) => value !== '')
-    if (statuses.some((value) => !(CAPA_STATUSES as readonly string[]).includes(value))) refuse([{ path: 'query/status', message: `Statuses among ${CAPA_STATUSES.join(', ')}.` }], 'Unknown status.')
+    if (statuses.some((value) => !(CAPA_STATUSES as readonly string[]).includes(value))) refuse([{ path: 'query/status', ...inWords(`Statuses among ${CAPA_STATUSES.join(', ')}.`, `Gli stati possibili: ${CAPA_STATUSES.join(', ')}.`) }], 'Unknown status.', 'Stato sconosciuto.')
     filters.push({ status: { in: statuses as CapaStatus[] } })
   } else filters.push(viewWhere(query.view ?? 'open', context.actorId, clock))
   if (query.type) filters.push({ type: query.type })
@@ -108,18 +108,18 @@ export async function listCapas(caller: CommandCaller, query: ListQuery) {
   if (query.customerId) filters.push({ customerId: query.customerId })
   if (query.owner) {
     const owner = query.owner === 'me' ? context.actorId : query.owner
-    if (!isUuid(owner)) refuse([{ path: 'query/owner', message: 'me, or a person by id.' }], 'Unknown owner.')
+    if (!isUuid(owner)) refuse([{ path: 'query/owner', ...inWords('me, or a person by id.', 'Scrivi "me", oppure il codice di una persona.') }], 'Unknown owner.', 'Responsabile sconosciuto.')
     filters.push({ ownerId: owner })
   }
   if (query.sourceType || query.sourceId) {
-    if (!query.sourceType || !query.sourceId || !isUuid(query.sourceId)) refuse([{ path: 'query/sourceId', message: 'Name the record by its type and id together.' }], 'Name the record.')
+    if (!query.sourceType || !query.sourceId || !isUuid(query.sourceId)) refuse([{ path: 'query/sourceId', ...inWords('Name the record by its type and id together.', 'Indica il documento con il tipo e il codice insieme.') }], 'Name the record.', 'Indica il documento.')
     filters.push({ sources: { some: { recordType: query.sourceType, recordId: query.sourceId } } })
   }
   filters.push(searchWhere(query.q), capaBar(actor, query.f, clock))
   if (query.cursor) {
     const [at, id] = query.cursor.split('|')
     const when = at ? new Date(at) : null
-    if (!when || Number.isNaN(when.getTime()) || !id || !isUuid(id)) refuse([{ path: 'query/cursor', message: 'Not a cursor of this list.' }], 'Not a cursor of this list.')
+    if (!when || Number.isNaN(when.getTime()) || !id || !isUuid(id)) refuse([{ path: 'query/cursor', ...inWords('Not a cursor of this list.', "Questa pagina dell'elenco non esiste più: riapri l'elenco.") }], 'Not a cursor of this list.', "Questa pagina dell'elenco non esiste più: riapri l'elenco.")
     filters.push({ OR: [{ createdAt: { lt: when! } }, { createdAt: when!, id: { lt: id } }] })
   }
   return caller.withClient(async (client) => {
@@ -165,10 +165,10 @@ export async function capaCounts(caller: CommandCaller, query: Pick<ListQuery, '
 export async function capaPeople(caller: CommandCaller, query: { readonly companyId: string; readonly customerId?: string | undefined }) {
   const context = officeOf(caller)
   const scope = { companyId: query.companyId, ...(query.customerId ? { partyId: query.customerId } : {}) }
-  if (!can(actorOf(context), QUALITY_CAPA_VIEW, scope)) throw new NotFoundError('Company not found.')
+  if (!can(actorOf(context), QUALITY_CAPA_VIEW, scope)) throw new NotFoundError('Company not found.', 'Società non trovata.')
   const now = serverClock.now()
   return caller.withClient(async (client) => {
-    if (!(await client.company.findUnique({ where: { id: query.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
+    if (!(await client.company.findUnique({ where: { id: query.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.', 'Società non trovata.')
     const people = await officePeople(client, context.tenantId, now)
     return {
       people: people

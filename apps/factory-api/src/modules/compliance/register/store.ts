@@ -203,10 +203,10 @@ export async function readEntries(client: Client, filter: EntryFilter & { readon
 /** Locks the entry's row (FOR UPDATE) and reads it, checking the version the caller read. */
 export async function lockEntry(tx: CommandTx, entryId: string, expectedVersion?: number): Promise<EntryRecord> {
   const locked = await tx.$queryRaw<{ version: number }[]>`SELECT version FROM "PpeRegisterEntry" WHERE id = ${entryId}::uuid FOR UPDATE`
-  if (!locked[0]) throw new NotFoundError('Register entry not found.')
+  if (!locked[0]) throw new NotFoundError('Register entry not found.', 'Voce del registro non trovata.')
   if (expectedVersion !== undefined && expectedVersion !== locked[0].version) throw new StaleVersionError('PpeRegisterEntry', entryId, locked[0].version, expectedVersion)
   const entry = await readEntry(tx, entryId)
-  if (!entry) throw new NotFoundError('Register entry not found.')
+  if (!entry) throw new NotFoundError('Register entry not found.', 'Voce del registro non trovata.')
   return entry
 }
 

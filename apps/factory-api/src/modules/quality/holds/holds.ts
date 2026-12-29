@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { Prisma, WorkOrderStatus as DbWorkOrderStatus } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -88,8 +88,8 @@ const tenantOf = (tools: Pick<CommandTools, 'context'>): string => {
 }
 
 const sortedIds = (ids: readonly string[]): string[] => [...new Set(ids)].sort()
-export const refuse = (problems: readonly Issue[], words: string): never => {
-  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: problem.path.startsWith('body/') ? problem.path : `body/${problem.path}` })))
+export const refuse = (problems: readonly Issue[], words: string, it?: string): never => {
+  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: problem.path.startsWith('body/') ? problem.path : `body/${problem.path}` })), problems.length === 1 ? undefined : it)
 }
 
 /** A hold the caller may see with the permission (another site's or company's: not found). */
@@ -97,7 +97,7 @@ export async function visibleHold(caller: CommandCaller, holdId: string, permiss
   const context = officeOf(caller)
   const row = await caller.withClient((client) => readHold(client, holdId))
   // B-PR-06 (the brand wall): and every customer of the goods it holds (another customer's hold is not found, as an unknown one).
-  if (!row || !(await caller.withClient((client) => reachesHold(client, actorOf(context), QUALITY_HOLDS_VIEW, row)))) throw new NotFoundError('Hold not found.')
+  if (!row || !(await caller.withClient((client) => reachesHold(client, actorOf(context), QUALITY_HOLDS_VIEW, row)))) throw new NotFoundError('Hold not found.', 'Blocco non trovato.')
   if (!(await caller.withClient((client) => reachesHold(client, actorOf(context), permission, row)))) throw new ForbiddenError()
   return row
 }
@@ -119,7 +119,7 @@ interface WorkOrderMove {
 /** command()'s record guard by hand on a work order (after its locks): bump its version. */
 async function bumpWorkOrder(tools: CommandTools, workOrderId: string): Promise<void> {
   const row = await tools.tx.workOrder.findUnique({ where: { id: workOrderId }, select: { version: true } })
-  if (!row) throw new NotFoundError('Work order not found.')
+  if (!row) throw new NotFoundError('Work order not found.', 'Ordine di lavoro non trovato.')
   const { count } = await tools.tx.workOrder.updateMany({ where: { id: workOrderId, version: row.version }, data: { version: row.version + 1 } })
   if (count !== 1) throw new StaleVersionError('WorkOrder', workOrderId, row.version + 1, row.version)
 }
@@ -141,7 +141,7 @@ async function holdWorkOrders(tools: CommandTools, ids: readonly string[], hold:
   const moved: WorkOrderMove[] = []
   for (const id of order) {
     const row = await tx.workOrder.findUnique({ where: { id }, select: { id: true, number: true, status: true, companyId: true, siteId: true, /* B-PR-09 */ partyId: true } })
-    if (!row) throw new NotFoundError('Work order not found.')
+    if (!row) throw new NotFoundError('Work order not found.', 'Ordine di lavoro non trovato.')
     const move = workOrderHoldMove(row.status as WorkOrderStatus)
     if (move === 'REFUSED') throw new InvalidStateError(unholdableWords('WorkOrder', { label: row.number, state: row.status })!)
     if (move !== 'HOLD') continue
@@ -248,14 +248,14 @@ const SOURCE_SITES: Partial<Record<HoldSourceType, (tx: Reader, id: string) => P
  */
 export async function placeHoldInCommand(tools: CommandTools, input: PlaceHoldInput): Promise<PlacedHold> {
   const { tx, now, context } = tools
-  if (context.audience !== 'office' && context.audience !== 'system') throw new ForbiddenError('Holds are placed in the office (or by the system).')
+  if (context.audience !== 'office' && context.audience !== 'system') throw new ForbiddenError('Holds are placed in the office (or by the system).', "I blocchi li mette l'ufficio (o il sistema).")
   const placedById = context.audience === 'office' ? context.actorId : null
   const placedByWorkerId = context.audience === 'system' ? (input.placedByWorkerId ?? null) : null
   // What it holds: rows of one site, each holdable now.
   const read = await readSubjects(tx, input.subjectType, input.subjectIds)
   // The day it is expected to be free counts on the clock of the goods' plant.
   const problems: Issue[] = placeProblems(input, await siteDay(tx, read[0]?.siteId, now))
-  if (problems.length > 0) refuse(problems, 'The hold is not valid.')
+  if (problems.length > 0) refuse(problems, 'The hold is not valid.', 'Il blocco non è valido.')
 
   // B-PR-06 (the brand wall): goods of a customer the office person does not reach (where they place holds) are as unknown
   // ones, never named; another company's or site's goods keep their own refusal below.
@@ -268,32 +268,32 @@ export async function placeHoldInCommand(tools: CommandTools, input: PlaceHoldIn
   const subjects = read.filter((subject) => !walled(subject))
   const byId = new Map(subjects.map((subject) => [subject.id, subject]))
   const missing = input.subjectIds.map((id, index) => ({ id, index })).filter((entry) => !byId.has(entry.id))
-  if (missing.length > 0) refuse(missing.map((entry) => ({ path: `body/subjectIds/${entry.index}`, message: `Not a ${input.subjectType === 'GarmentSerial' ? 'garment serial' : input.subjectType.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()} of the factory.` })), 'Some of these records are not found.')
+  if (missing.length > 0) refuse(missing.map((entry) => ({ path: `body/subjectIds/${entry.index}`, ...inWords(`Not a ${input.subjectType === 'GarmentSerial' ? 'garment serial' : input.subjectType.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()} of the factory.`, 'Non si trova in questa fabbrica.') })), 'Some of these records are not found.', 'Alcuni di questi non si trovano.')
   const sites = new Set(subjects.map((subject) => subject.siteId))
-  if (sites.size > 1) refuse([{ path: 'body/subjectIds', message: 'A hold holds the goods of one site: place one hold per site.' }], 'The goods are at several sites.')
+  if (sites.size > 1) refuse([{ path: 'body/subjectIds', ...inWords('A hold holds the goods of one site: place one hold per site.', 'Un blocco vale per la merce di uno stabilimento: fanne uno per ciascuno.') }], 'The goods are at several sites.', 'La merce è in più stabilimenti.')
   const unholdable = input.subjectIds.flatMap((id, index) => {
     const words = unholdableWords(input.subjectType, byId.get(id)!)
     return words ? [{ path: `body/subjectIds/${index}`, message: words }] : []
   })
-  if (unholdable.length > 0) refuse(unholdable, 'Some of these records cannot be held now.')
+  if (unholdable.length > 0) refuse(unholdable, 'Some of these records cannot be held now.', 'Alcuni di questi ora non si possono bloccare.')
   const siteId = subjects[0]!.siteId
   const companyId = subjects[0]!.companyId
-  if (context.audience === 'office' && !can(actorOf(context), QUALITY_HOLDS_PLACE, { companyId, siteId })) throw new ForbiddenError('You place holds only at the sites your role reaches.')
+  if (context.audience === 'office' && !can(actorOf(context), QUALITY_HOLDS_PLACE, { companyId, siteId })) throw new ForbiddenError('You place holds only at the sites your role reaches.', 'Puoi bloccare solo negli stabilimenti del tuo ruolo.')
 
   // Why: a code of the HOLD reason list.
   const reason = await reasonFor(tx, 'HOLD', input.reasonCode)
-  if (!reason || !reason.active) refuse([{ path: 'body/reasonCode', message: 'Pick an active reason of the hold list.' }], 'The reason is not an active hold reason.')
+  if (!reason || !reason.active) refuse([{ path: 'body/reasonCode', ...inWords('Pick an active reason of the hold list.', "Scegli un motivo attivo dell'elenco.") }], 'The reason is not an active hold reason.', 'Il motivo non è tra quelli attivi per i blocchi.')
   const reasonNote = input.reasonNote?.trim() || null
-  if (reason!.needsDetail && !reasonNote) refuse([{ path: 'body/reasonNote', message: `${reason!.labelEn} needs a note: say what is wrong.` }], 'The reason needs a note.')
+  if (reason!.needsDetail && !reasonNote) refuse([{ path: 'body/reasonNote', ...inWords(`${reason!.labelEn} needs a note: say what is wrong.`, 'Con questo motivo serve una nota: scrivi che cosa non va.') }], 'The reason needs a note.', 'Questo motivo vuole una nota.')
   // Where it came from.
   if (input.sourceType && input.sourceId) {
     const source = isUuid(input.sourceId) ? await SOURCE_SITES[input.sourceType]?.(tx, input.sourceId) : null
-    if (!source || (source.siteId !== null && source.siteId !== siteId)) refuse([{ path: 'body/sourceId', message: `Not a ${input.sourceType} of this site.` }], 'The record behind the hold is not found.')
+    if (!source || (source.siteId !== null && source.siteId !== siteId)) refuse([{ path: 'body/sourceId', ...inWords(`Not a ${input.sourceType} of this site.`, 'Non è un documento di questo stabilimento.') }], 'The record behind the hold is not found.', "Il documento all'origine del blocco non si trova.")
   }
   // Who follows it up.
   if (input.ownerId) {
     const owner = isUuid(input.ownerId) ? await tx.user.findUnique({ where: { id: input.ownerId }, select: { status: true } }) : null
-    if (!owner || owner.status !== 'ACTIVE') refuse([{ path: 'body/ownerId', message: 'The owner is an active person of the office.' }], 'The owner is not an active person.')
+    if (!owner || owner.status !== 'ACTIVE') refuse([{ path: 'body/ownerId', ...inWords('The owner is an active person of the office.', "Il responsabile è una persona attiva dell'ufficio.") }], 'The owner is not an active person.', 'Il responsabile non è una persona attiva.')
   }
   // The move to quarantine: a QUARANTINE place of the site (B-W2b-289: the site's default quality place, else the site's
   // one, when none is named).
@@ -302,7 +302,7 @@ export async function placeHoldInCommand(tools: CommandTools, input: PlaceHoldIn
     const places = await tx.location.findMany({ where: { siteId, kind: 'QUARANTINE', status: 'ACTIVE' }, select: { id: true } })
     quarantineLocationId = input.quarantineLocationId ?? (await defaultPlaceFor(tx, { siteId, purpose: 'QUALITY' }))?.id ?? (places.length === 1 ? places[0]!.id : null)
     if (!quarantineLocationId || !places.some((place) => place.id === quarantineLocationId)) {
-      refuse([{ path: 'body/quarantineLocationId', message: places.length === 0 ? 'The site has no quarantine place: add one in the warehouse first, or do not ask for the move.' : 'Pick a quarantine place of the site.' }], 'The quarantine place is not one of the site.')
+      refuse([{ path: 'body/quarantineLocationId', ...inWords(places.length === 0 ? 'The site has no quarantine place: add one in the warehouse first, or do not ask for the move.' : 'Pick a quarantine place of the site.', places.length === 0 ? 'Lo stabilimento non ha un posto di quarantena: prima aggiungine uno in magazzino, oppure non chiedere lo spostamento.' : 'Scegli un posto di quarantena dello stabilimento.') }], 'The quarantine place is not one of the site.', 'Il posto di quarantena non è di questo stabilimento.')
     }
   }
 
@@ -385,8 +385,8 @@ export async function placeHold(caller: CommandCaller, body: PlaceHoldInput, ide
  */
 export async function lockActiveHold(tools: CommandTools, holdId: string, expectedVersion: number): Promise<HoldRow> {
   const [locked] = await tools.tx.$queryRaw<{ version: number; status: string }[]>`SELECT "version", "status"::text AS "status" FROM "QualityHold" WHERE "id" = ${holdId}::uuid FOR UPDATE`
-  if (!locked) throw new NotFoundError('Hold not found.')
-  if (locked.status !== 'ACTIVE') throw new InvalidStateError(`This hold is ${locked.status.toLowerCase()}: a released or closed hold never changes.`)
+  if (!locked) throw new NotFoundError('Hold not found.', 'Blocco non trovato.')
+  if (locked.status !== 'ACTIVE') throw new InvalidStateError(`This hold is ${locked.status.toLowerCase()}: a released or closed hold never changes.`, 'Questo blocco è già tolto o chiuso e non cambia più.')
   if (locked.version !== expectedVersion) throw new StaleVersionError('QualityHold', holdId, locked.version, expectedVersion)
   return (await readHold(tools.tx, holdId))!
 }
@@ -423,17 +423,17 @@ export interface EditHoldBody {
 export async function editHold(caller: CommandCaller, holdId: string, body: EditHoldBody, idempotencyKey?: string) {
   const row = await visibleHold(caller, holdId, QUALITY_HOLDS_PLACE)
   const problems: Issue[] = []
-  if ((body.note ?? '').length > HOLD_LIMITS.note) problems.push({ path: 'body/note', message: `At most ${HOLD_LIMITS.note} characters.` })
-  if ((body.reasonNote ?? '').length > HOLD_LIMITS.reasonNote) problems.push({ path: 'body/reasonNote', message: `At most ${HOLD_LIMITS.reasonNote} characters.` })
-  if (problems.length > 0) refuse(problems, 'The change is not valid.')
-  if (row.status !== 'ACTIVE') throw new InvalidStateError(`This hold is ${row.status.toLowerCase()}: a released or closed hold never changes.`)
+  if ((body.note ?? '').length > HOLD_LIMITS.note) problems.push({ path: 'body/note', ...inWords(`At most ${HOLD_LIMITS.note} characters.`, `Al massimo ${HOLD_LIMITS.note} caratteri.`) })
+  if ((body.reasonNote ?? '').length > HOLD_LIMITS.reasonNote) problems.push({ path: 'body/reasonNote', ...inWords(`At most ${HOLD_LIMITS.reasonNote} characters.`, `Al massimo ${HOLD_LIMITS.reasonNote} caratteri.`) })
+  if (problems.length > 0) refuse(problems, 'The change is not valid.', 'La modifica non è valida.')
+  if (row.status !== 'ACTIVE') throw new InvalidStateError(`This hold is ${row.status.toLowerCase()}: a released or closed hold never changes.`, 'Questo blocco è già tolto o chiuso e non cambia più.')
   const { result } = await command(caller, { name: 'quality.editHold', idempotencyKey, input: { holdId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const current = await lockActiveHold(tools, row.id, body.version)
-    if (body.expectedReleaseOn && body.expectedReleaseOn < (await siteDay(tx, current.siteId, now))) refuse([{ path: 'body/expectedReleaseOn', message: 'The expected release is today or later.' }], 'The expected release is in the past.')
+    if (body.expectedReleaseOn && body.expectedReleaseOn < (await siteDay(tx, current.siteId, now))) refuse([{ path: 'body/expectedReleaseOn', ...inWords('The expected release is today or later.', 'La data prevista è oggi o più avanti.') }], 'The expected release is in the past.', 'La data prevista per togliere il blocco è passata.')
     if (body.ownerId) {
       const owner = await tx.user.findUnique({ where: { id: body.ownerId }, select: { status: true } })
-      if (!owner || owner.status !== 'ACTIVE') refuse([{ path: 'body/ownerId', message: 'The owner is an active person of the office.' }], 'The owner is not an active person.')
+      if (!owner || owner.status !== 'ACTIVE') refuse([{ path: 'body/ownerId', ...inWords('The owner is an active person of the office.', "Il responsabile è una persona attiva dell'ufficio.") }], 'The owner is not an active person.', 'Il responsabile non è una persona attiva.')
     }
     const data: Prisma.QualityHoldUpdateInput = { updatedAt: now, version: { increment: 1 } }
     const fields: ('ownerId' | 'expectedReleaseOn' | 'note' | 'reasonNote')[] = []
@@ -516,8 +516,8 @@ export interface ReleaseHoldBody {
 export async function releaseHold(caller: CommandCaller, holdId: string, body: ReleaseHoldBody, idempotencyKey?: string) {
   const context = officeOf(caller)
   const row = await visibleHold(caller, holdId, QUALITY_HOLDS_RELEASE)
-  if ((body.note ?? '').length > HOLD_LIMITS.note) refuse([{ path: 'body/note', message: `At most ${HOLD_LIMITS.note} characters.` }], 'The note is too long.')
-  if (row.status !== 'ACTIVE') throw new InvalidStateError(`This hold is ${row.status.toLowerCase()} already.`)
+  if ((body.note ?? '').length > HOLD_LIMITS.note) refuse([{ path: 'body/note', ...inWords(`At most ${HOLD_LIMITS.note} characters.`, `Al massimo ${HOLD_LIMITS.note} caratteri.`) }], 'The note is too long.', 'La nota è troppo lunga.')
+  if (row.status !== 'ACTIVE') throw new InvalidStateError(`This hold is ${row.status.toLowerCase()} already.`, 'Questo blocco è già tolto o chiuso.')
   const { result } = await command(caller, { name: 'quality.releaseHold', idempotencyKey, input: { holdId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const current = await lockActiveHold(tools, row.id, body.version)
@@ -553,10 +553,10 @@ export async function releaseHold(caller: CommandCaller, holdId: string, body: R
 export async function closeHoldInCommand(tools: CommandTools, input: { readonly holdId: string; readonly ncrId: string; readonly note: string; readonly closedById: string | null }) {
   const { tx, now } = tools
   const current = await readHold(tx, input.holdId)
-  if (!current) throw new NotFoundError('Hold not found.')
-  if (current.status !== 'ACTIVE') throw new InvalidStateError(`This hold is ${current.status.toLowerCase()} already.`)
-  if (current.ncrId !== null && current.ncrId !== input.ncrId) throw new ConflictError('This hold is decided in another NCR.')
-  if (!input.note.trim()) throw new ValidationError('Say how the NCR decided the goods.', [{ path: 'body/note', message: 'The closing note.' }])
+  if (!current) throw new NotFoundError('Hold not found.', 'Blocco non trovato.')
+  if (current.status !== 'ACTIVE') throw new InvalidStateError(`This hold is ${current.status.toLowerCase()} already.`, 'Questo blocco è già tolto o chiuso.')
+  if (current.ncrId !== null && current.ncrId !== input.ncrId) throw new ConflictError('This hold is decided in another NCR.', "Di questo blocco decide un'altra NC.")
+  if (!input.note.trim()) throw new ValidationError('Say how the NCR decided the goods.', [{ path: 'body/note', ...inWords('The closing note.', 'La nota di chiusura.') }], 'Scrivi che cosa ha deciso la NC per la merce.')
   await lockActiveHold(tools, current.id, current.version)
   const after = await tx.qualityHold.update({
     where: { id: current.id },

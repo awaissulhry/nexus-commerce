@@ -36,7 +36,7 @@ export function viewerOf(caller: Pick<CommandCaller, 'factoryContext'>): Viewer 
   const actor = actorOf(context)
   const views = { final: holds(actor, QUALITY_INSPECTIONS_VIEW), incoming: holds(actor, QUALITY_INCOMING_VIEW), inprocess: holds(actor, QUALITY_INPROCESS_VIEW) }
   if (!views.final && !views.incoming && !views.inprocess) {
-    throw new ForbiddenError('The inspector queue needs the right to see final, incoming or in-process inspections.')
+    throw new ForbiddenError('The inspector queue needs the right to see final, incoming or in-process inspections.', 'Per vedere la coda delle ispezioni serve il permesso di vedere i controlli finali, in entrata o in linea.')
   }
   return { context, person: signerOf(context), views }
 }

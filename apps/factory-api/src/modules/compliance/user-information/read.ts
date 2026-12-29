@@ -4,7 +4,7 @@ import { batchLeaflets, languagePacks, type PackDocument } from '@nexus/factory-
 import { USER_INFORMATION_CHECK, USER_INFORMATION_GENERATE, USER_INFORMATION_VIEW } from '@nexus/factory-domain/compliance/user-information/permissions'
 import { differences, listsChanged, sectionsOf, sectionsToType, sourceWords, type Section } from '@nexus/factory-domain/compliance/user-information/rules'
 import { DRAFT_BANNER, SECTION_LAW, type SectionKey } from '@nexus/factory-domain/compliance/user-information/template'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -203,7 +203,7 @@ export async function leafletPacks(caller: CommandCaller, query: { readonly styl
   return caller.withClient(async (db) => {
     const style = await readVisibleStyle(db, context, query.styleId)
     const revision = await chosenRevision(db, style.id, query.revisionId)
-    if (!revision) throw new NotFoundError(`Style ${style.code} has no version.`)
+    if (!revision) throw new NotFoundError(`Style ${style.code} has no version.`, `Il modello ${style.code} non ha una versione.`)
     const original = await db.complianceDocument.findFirst({ where: { styleId: style.id, kind: KIND, revision: revision.revision, origin: 'GENERATED', translationOfId: null }, select: { id: true, language: true, status: true } })
     return {
       style: { id: style.id, code: style.code, name: style.name },
@@ -221,7 +221,7 @@ export async function leafletPacks(caller: CommandCaller, query: { readonly styl
 /** GET /compliance/user-information/batches?workOrderId | styleId&batchNumber: which leaflet goes (or went) with a batch. */
 export async function leafletBatches(caller: CommandCaller, query: { readonly workOrderId?: string | undefined; readonly styleId?: string | undefined; readonly batchNumber?: string | undefined }) {
   const context = officeOf(caller)
-  if (!query.workOrderId && !(query.styleId && query.batchNumber)) throw new ValidationError('Name the batch.', [{ path: 'querystring/workOrderId', message: 'A work order, or a style and a batch number.' }])
+  if (!query.workOrderId && !(query.styleId && query.batchNumber)) throw new ValidationError('Name the batch.', [{ path: 'querystring/workOrderId', ...inWords('A work order, or a style and a batch number.', 'Un ordine di lavoro, oppure un modello e un numero di lotto.') }], 'Indica il lotto.')
   return caller.withClient(async (db) => {
     // B-PR-37 (the brand wall): B-PR-03's workOrderWhere — another customer's work order is as an unknown one.
     const reach = workOrderWhere(actorOf(context), USER_INFORMATION_VIEW)
@@ -230,7 +230,7 @@ export async function leafletBatches(caller: CommandCaller, query: { readonly wo
         ? await db.workOrder.findFirst({ where: { AND: [reach, { id: query.workOrderId }] }, select: { id: true, number: true, batchNumber: true, styleId: true, styleRevisionId: true } })
         : null
       : null
-    if (query.workOrderId && !order) throw new NotFoundError('There is no such work order.')
+    if (query.workOrderId && !order) throw new NotFoundError('There is no such work order.', 'Questo ordine di lavoro non esiste.')
     const style = await readVisibleStyle(db, context, order?.styleId ?? query.styleId!)
     const revision = order?.styleRevisionId ? await db.styleRevision.findUnique({ where: { id: order.styleRevisionId }, select: { revision: true } }) : null
     const batchNumber = order ? order.batchNumber : query.batchNumber!.trim()
@@ -265,7 +265,7 @@ export async function leafletPdf(caller: CommandCaller, documentId: string): Pro
   const row = await caller.withClient(async (db) => {
     const found = await readVisibleLeaflet(db, context, documentId)
     if (found.origin !== 'GENERATED') {
-      throw refused('invalid_state', { code: 'SIGNED', message: "A signed leaflet's PDF is the file uploaded with it: GET /product/styles/:styleId/compliance/documents/:documentId/files/:fileId/download." })
+      throw refused('invalid_state', { code: 'SIGNED', ...inWords("A signed leaflet's PDF is the file uploaded with it: GET /product/styles/:styleId/compliance/documents/:documentId/files/:fileId/download.", 'Il PDF di una nota informativa firmata è il file caricato con lei: scaricalo dal modello.') })
     }
     return found
   })

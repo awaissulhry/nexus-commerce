@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { anyOf } from '@nexus/factory-domain/core/permissions'
 import { QUALITY_AQL_MANAGE, QUALITY_AQL_VIEW } from '@nexus/factory-domain/quality/aql/permissions'
@@ -132,8 +132,8 @@ export async function aqlPlanFor(db: Reader, ask: AqlPlanAsk): Promise<AqlPlanAn
   if (ask.profileId) {
     const path = ask.at ?? 'profileId'
     const asked = isUuid(ask.profileId) ? (chain.profiles.get(ask.profileId) ?? null) : null
-    if (!asked) throw new ValidationError("Not an AQL profile of the work's company.", [{ path, message: "Not an AQL profile of the work's company." }])
-    if (!asked.active) throw new ValidationError(`${asked.code} is retired: name a profile in use.`, [{ path, message: `${asked.code} is retired: name a profile in use.` }])
+    if (!asked) throw new ValidationError("Not an AQL profile of the work's company.", [{ path, ...inWords("Not an AQL profile of the work's company.", 'Non è un profilo AQL della società di questo lavoro.') }])
+    if (!asked.active) throw new ValidationError(`${asked.code} is retired: name a profile in use.`, [{ path, ...inWords(`${asked.code} is retired: name a profile in use.`, `${asked.code} è ritirato: indica un profilo in uso.`) }])
     named = asked.id !== profile?.id
     profile = asked
   }
@@ -145,7 +145,7 @@ export async function aqlPlanFor(db: Reader, ask: AqlPlanAsk): Promise<AqlPlanAn
 /** GET /quality/aql/resolve */
 export async function resolveRoute(caller: CommandCaller, query: { readonly companyId: string; readonly customerId?: string | undefined; readonly styleId?: string | undefined }): Promise<{ chain: ChainView }> {
   const context = officeOf(caller)
-  if (!mayView(context, query.companyId)) throw new NotFoundError('Company not found.')
+  if (!mayView(context, query.companyId)) throw new NotFoundError('Company not found.', 'Società non trovata.')
   // op-fx9 (the brand wall): another customer's assignments, or those of its private-label style, are no rows here — the answer of
   // an unknown customer or style. Viewers and keepers alike, as mayView.
   const wall = anyOf([assignmentWall(context, QUALITY_AQL_VIEW), assignmentWall(context, QUALITY_AQL_MANAGE)]) as Prisma.AqlProfileAssignmentWhereInput

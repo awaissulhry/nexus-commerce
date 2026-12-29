@@ -1,5 +1,5 @@
 import { allocateSpoil, inForceAt, reconcile, reconciliationWords, spoilProblems, type Reconciliation, type SpoilKind } from '@nexus/factory-domain/compliance/label-artwork/rules'
-import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_SERIALS } from '@nexus/factory-domain/production/serials/permissions'
@@ -99,7 +99,7 @@ export async function logSpoiledLabels(caller: CommandCaller, workOrderId: strin
   if (context.audience === 'floor') await assertFloorReady(caller, header.siteId)
   const reason = body.reason?.trim() || null
   const problems = spoilProblems({ cellId: body.workOrderSizeId, kind: body.kind, quantity: body.quantity, reason })
-  if (problems.length > 0) throw new ValidationError('The spoiled labels are not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The spoiled labels are not valid.', problems, 'Le etichette rovinate non sono valide.')
   const holds = await readHolds(caller, context)
 
   return guarded(async () => {
@@ -107,11 +107,11 @@ export async function logSpoiledLabels(caller: CommandCaller, workOrderId: strin
       const { tx } = tools
       await scanWorkOrderLock(tx, context.tenantId, workOrderId)
       const current = await readHeader(tx, workOrderId)
-      if (!current || !mayLabel(context, PRODUCTION_SERIALS, current)) throw new NotFoundError('Work order not found.')
+      if (!current || !mayLabel(context, PRODUCTION_SERIALS, current)) throw new NotFoundError('Work order not found.', 'Ordine di lavoro non trovato.')
       await lockLabelCells(tx, context.tenantId, current.siteId, [body.workOrderSizeId])
       const facts = await labelFacts(tx, current)
       const cell = facts.cells.find((row) => row.cellId === body.workOrderSizeId)
-      if (!cell) throw new ValidationError('Not a size of this work order.', [{ path: 'body/workOrderSizeId', message: 'Pick a size of this work order.' }])
+      if (!cell) throw new ValidationError('Not a size of this work order.', [{ path: 'body/workOrderSizeId', ...inWords('Pick a size of this work order.', 'Scegli una taglia di questo ordine di lavoro.') }], 'Non è una taglia di questo ordine di lavoro.')
       const spoils = await readLabelSpoils(tx, current.id)
       const prints = facts.log.map((entry) => ({ id: entry.id, cellId: entry.cellId, kind: entry.kind, quantity: entry.quantity, at: entry.at }))
       const what = `${cell.colourwayCode} ${sizeShown(cell.size)}`
@@ -124,6 +124,7 @@ export async function logSpoiledLabels(caller: CommandCaller, workOrderId: strin
             : plan.room === 0
               ? `${what}: all ${printed} labels printed are logged as spoiled or returned already; no more can be logged.`
               : `${what}: ${printed} labels were printed and only ${plan.room} are not logged as spoiled or returned yet; ${body.quantity} cannot be logged.`,
+          printed === 0 ? `Di ${what} non è stata stampata nessuna etichetta: niente da segnare come rovinato o reso.` : plan.room === 0 ? `${what}: tutte le ${printed} etichette stampate sono già segnate come rovinate o rese.` : `${what}: stampate ${printed}, da segnare ne restano ${plan.room}: non puoi segnarne ${body.quantity}.`,
         )
       }
       const createdById = await namedBy(tools, current.siteId)

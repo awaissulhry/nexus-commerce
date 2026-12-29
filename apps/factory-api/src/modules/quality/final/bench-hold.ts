@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
@@ -81,16 +81,16 @@ export async function benchHolds(db: Reader, workOrderId: string) {
 /** POST /quality/final/work-orders/:workOrderId/hold (floor). */
 export async function holdAtBench(caller: CommandCaller, workOrderId: string, body: BenchHoldBody, idempotencyKey?: string) {
   const context = inspectorOf(caller)
-  if (context.audience !== 'floor') throw new ForbiddenError('Hold lot is the bench’s: the office places holds on Quality › Holds.')
+  if (context.audience !== 'floor') throw new ForbiddenError('Hold lot is the bench’s: the office places holds on Quality › Holds.', "Blocca lotto è per il banco: l'ufficio mette i blocchi in Qualità › Blocchi.")
   const floor: FloorContext = context
-  if (!idempotencyKey) throw new ValidationError('An Idempotency-Key is required for floor writes.', [{ path: 'headers/idempotency-key', message: 'Required.' }])
+  if (!idempotencyKey) throw new ValidationError('An Idempotency-Key is required for floor writes.', [{ path: 'headers/idempotency-key', message: 'Required.' }], 'Manca il numero della richiesta: riprova.')
   const header = await finalWorkOrder(caller, workOrderId, QUALITY_INSPECTIONS_RECORD)
   await assertFloorReady(caller, header.siteId)
   const reasonNote = body.reasonNote?.trim() || null
-  if ((reasonNote ?? '').length > HOLD_LIMITS.reasonNote) throw new ValidationError(`At most ${HOLD_LIMITS.reasonNote} characters.`, [{ path: 'body/reasonNote', message: `At most ${HOLD_LIMITS.reasonNote} characters.` }])
+  if ((reasonNote ?? '').length > HOLD_LIMITS.reasonNote) throw new ValidationError(`At most ${HOLD_LIMITS.reasonNote} characters.`, [{ path: 'body/reasonNote', ...inWords(`At most ${HOLD_LIMITS.reasonNote} characters.`, `Al massimo ${HOLD_LIMITS.reasonNote} caratteri.`) }])
   if (body.inspectionId) {
     const inspection = isUuid(body.inspectionId) ? await caller.withClient((db) => db.inspection.findUnique({ where: { id: body.inspectionId! }, select: { workOrderId: true } })) : null
-    if (!inspection || inspection.workOrderId !== header.id) throw new NotFoundError('Inspection not found.')
+    if (!inspection || inspection.workOrderId !== header.id) throw new NotFoundError('Inspection not found.', 'Ispezione non trovata.')
   }
   const unholdable = unholdableWords('WorkOrder', { label: header.number, state: header.status })
   if (unholdable) throw new ConflictError(unholdable)

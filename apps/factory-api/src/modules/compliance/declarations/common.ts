@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { DECLARATIONS_VIEW } from '@nexus/factory-domain/compliance/declarations/permissions'
-import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { DomainError, NotFoundError, type BothWords } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
@@ -56,7 +56,7 @@ export async function guarded<T>(work: () => Promise<T>, words: { readonly taken
       throw new DomainError('conflict', sentence.endsWith('.') ? sentence : `${sentence}.`, [{ path: 'refusal/DATABASE', message: sentence }])
     }
     if (code === 'P2002' || cause?.originalCode === '23505') throw new DomainError('conflict', words.taken ?? 'This clashes with a row that exists already.')
-    if (code === 'P2003' || cause?.originalCode === '23503') throw new DomainError('conflict', 'Another record still names this one.')
+    if (code === 'P2003' || cause?.originalCode === '23503') throw new DomainError('conflict', 'Another record still names this one.', undefined, { en: 'Another record still names this one.', it: 'Un altro documento usa ancora questo.' })
     throw error
   }
 }
@@ -67,8 +67,8 @@ export function declarationsCommand<Result>(caller: CommandCaller, spec: Command
 }
 
 /** A refusal in words, with its code (`refusal/<CODE>`), as the other compliance modules answer it. */
-export const refused = (kind: 'conflict' | 'invalid_state', refusal: { readonly code: string; readonly message: string }): DomainError =>
-  new DomainError(kind, refusal.message, [{ path: `refusal/${refusal.code}`, message: refusal.message }])
+export const refused = (kind: 'conflict' | 'invalid_state', refusal: { readonly code: string; readonly message: string; readonly words?: BothWords }): DomainError =>
+  new DomainError(kind, refusal.message, [{ path: `refusal/${refusal.code}`, message: refusal.message, ...(refusal.words && { words: refusal.words }) }])
 
 export const assertMayWriteDocument = (context: OfficeContext, permission: Permission, companyId: string | null): void => assertMayKeep(context, permission, companyId, 'A declaration')
 export const mayWriteDocument = (context: OfficeContext, permission: Permission, companyId: string | null): boolean => mayWrite(actorOf(context), permission, companyId)
@@ -131,17 +131,17 @@ export type StyleRow = Prisma.StyleGetPayload<{ select: typeof STYLE_SELECT }>
 export async function readVisibleStyle(db: Reader, context: OfficeContext, styleId: string): Promise<StyleRow> {
   const style = isUuid(styleId) ? await db.style.findUnique({ where: { id: styleId }, select: STYLE_SELECT }) : null
   // B-PR-10: another customer's private-label style is not found (as an unknown id).
-  if (!style || !mayRead(context, style.companyId) || !reachesBrand(actorOf(context), DECLARATIONS_VIEW, style.brandPartyId)) throw new NotFoundError('There is no such style.')
+  if (!style || !mayRead(context, style.companyId) || !reachesBrand(actorOf(context), DECLARATIONS_VIEW, style.brandPartyId)) throw new NotFoundError('There is no such style.', 'Questo modello non esiste.')
   return style
 }
 
 /** The document as the caller may see it (its company, and its style's), or not found. */
 export async function readVisibleDocument(db: Reader, context: OfficeContext, documentId: string): Promise<DocumentRow> {
   const row = isUuid(documentId) ? await db.complianceDocument.findUnique({ where: { id: documentId }, select: DOCUMENT_SELECT }) : null
-  if (!row || !mayRead(context, row.companyId)) throw new NotFoundError('There is no such declaration.')
+  if (!row || !mayRead(context, row.companyId)) throw new NotFoundError('There is no such declaration.', 'Questa dichiarazione non esiste.')
   const style = await db.style.findUnique({ where: { id: row.styleId }, select: { companyId: true, brandPartyId: true } })
   // B-PR-10: a declaration of another customer's private-label style is not found.
-  if (!style || !mayRead(context, style.companyId) || !reachesBrand(actorOf(context), DECLARATIONS_VIEW, style.brandPartyId)) throw new NotFoundError('There is no such declaration.')
+  if (!style || !mayRead(context, style.companyId) || !reachesBrand(actorOf(context), DECLARATIONS_VIEW, style.brandPartyId)) throw new NotFoundError('There is no such declaration.', 'Questa dichiarazione non esiste.')
   return row
 }
 

@@ -247,10 +247,10 @@ export async function overrideRefusalOf(caller: CommandCaller, eventId: string, 
   const known = await caller.withClient((db) => db.gateEvent.findUnique({ where: { id: eventId }, select: EVENT_SELECT }))
   // B-PR-10: an event about another customer's work order or shipment is not found (as an unknown id).
   const reached = known ? await caller.withClient((db) => reachedSubjects(db, actor, CERTIFICATES_VIEW)) : null
-  if (!known || !can(actor, CERTIFICATES_VIEW, { companyId: known.companyId }) || !subjectReached(reached, known.subjectType, known.subjectId)) throw new NotFoundError('Gate event not found.')
+  if (!known || !can(actor, CERTIFICATES_VIEW, { companyId: known.companyId }) || !subjectReached(reached, known.subjectType, known.subjectId)) throw new NotFoundError('Gate event not found.', 'Controllo non trovato.')
   if (!can(actor, GATES_OVERRIDE, { companyId: known.companyId })) throw new ForbiddenError()
   const until = new Date(body.until)
-  if (Number.isNaN(until.getTime())) throw new DomainError('validation_failed', 'The override ends at a time (ISO 8601).', [{ path: 'body/until', message: 'A time.' }])
+  if (Number.isNaN(until.getTime())) throw new DomainError('validation_failed', 'The override ends at a time (ISO 8601).', [{ path: 'body/until', message: 'A time.' }], { en: 'The override ends at a time (ISO 8601).', it: 'Indica quando finisce la deroga.' })
   const now = rulesClock().now()
   const check = await caller.withClient(async (db) => {
     const requirement = await db.complianceRequirement.findUnique({ where: { id: known.requirementId }, select: { code: true, blocks: true, lockedBlocks: true, overrideRoleKeys: true, overrideMaxDays: true, status: true, switchedOn: true } })
@@ -258,7 +258,7 @@ export async function overrideRefusalOf(caller: CommandCaller, eventId: string, 
     const inForce = (await overridesFor(db, known.gate as ComplianceGate, known.subjectType, known.subjectId, now)).find((entry) => entry.requirementId === known.requirementId) ?? null
     return { requirement, roles, inForce }
   })
-  if (!check.requirement) throw new NotFoundError('Requirement not found.')
+  if (!check.requirement) throw new NotFoundError('Requirement not found.', 'Requisito non trovato.')
   const ask = (at: Date, inForceUntil: Date | null) =>
     overrideRefusal({
       requirement: { ...check.requirement!, blocks: check.requirement!.blocks as ComplianceGate[], lockedBlocks: check.requirement!.lockedBlocks as ComplianceGate[], status: check.requirement!.status as 'ACTIVE' | 'ARCHIVED' },
@@ -273,7 +273,7 @@ export async function overrideRefusalOf(caller: CommandCaller, eventId: string, 
   if (first) throw new DomainError(first.code === 'REASON' || first.code === 'UNTIL' ? 'validation_failed' : first.code === 'NOT_YOUR_ROLE' ? 'forbidden' : 'conflict', first.message, first.issues)
   options.stepUp()
   const stepUpAt = options.stepUpAt()
-  if (!stepUpAt) throw new DomainError('forbidden', 'Confirm with a fresh code from your authenticator app first (step-up).', [{ path: 'stepUp', message: 'Required.' }])
+  if (!stepUpAt) throw new DomainError('forbidden', 'Confirm with a fresh code from your authenticator app first (step-up).', [{ path: 'stepUp', message: 'Required.' }], { en: 'Confirm with a fresh code from your authenticator app first (step-up).', it: 'Prima conferma con un codice nuovo della tua app.' })
   const { result } = await rulesGuarded(() =>
     runCommand(
       caller,
@@ -340,13 +340,13 @@ export async function checkGateNow(request: FastifyRequest, query: { readonly ga
     if (query.subjectType === 'WorkOrder') {
       const workOrder = await db.workOrder.findUnique({ where: { id: query.subjectId }, select: { id: true, number: true, companyId: true, siteId: true, partyId: true, styleId: true, labelTemplateId: true, styleRevisionId: true } })
       // B-PR-10: another customer's work order is not found (its company, site AND customer).
-      if (!workOrder || !can(actor, CERTIFICATES_VIEW, { companyId: workOrder.companyId }) || !reachesWorkOrder(actor, CERTIFICATES_VIEW, workOrder)) throw new NotFoundError('Work order not found.')
+      if (!workOrder || !can(actor, CERTIFICATES_VIEW, { companyId: workOrder.companyId }) || !reachesWorkOrder(actor, CERTIFICATES_VIEW, workOrder)) throw new NotFoundError('Work order not found.', 'Ordine di lavoro non trovato.')
       const labelTemplateId = workOrder.labelTemplateId ?? (workOrder.styleRevisionId ? ((await db.styleRevision.findUnique({ where: { id: workOrder.styleRevisionId }, select: { labelTemplateId: true } }))?.labelTemplateId ?? null) : null) ?? (await ownLabelOf(db, workOrder.styleId, workOrder.styleRevisionId))?.id ?? null
       answers.push(await workOrderGate(db, query.gate, { ...workOrder, labelTemplateId }, now))
     } else {
       const facts = await shipmentTargets(db, query.subjectId)
       // B-PR-10: another customer's shipment is not found.
-      if (!facts || !can(actor, CERTIFICATES_VIEW, { companyId: facts.companyId }) || !subjectReached(await reachedSubjects(db, actor, CERTIFICATES_VIEW), 'Shipment', query.subjectId)) throw new NotFoundError('Shipment not found.')
+      if (!facts || !can(actor, CERTIFICATES_VIEW, { companyId: facts.companyId }) || !subjectReached(await reachedSubjects(db, actor, CERTIFICATES_VIEW), 'Shipment', query.subjectId)) throw new NotFoundError('Shipment not found.', 'Spedizione non trovata.')
       for (const [styleId, targets] of facts.styles) {
         answers.push(await decideGate(db, { gate: query.gate, subjectType: 'Shipment', subjectId: query.subjectId, subjectWords: `Shipment ${facts.number}`, companyId: facts.companyId, siteId: facts.siteId, styleId, targets, day: await companyDay(db, facts.companyId, now), now }))
       }
