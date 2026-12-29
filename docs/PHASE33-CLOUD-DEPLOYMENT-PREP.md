@@ -15,11 +15,11 @@ Updated with production credentials:
   ```
 - **REDIS_URL**: Upstash Redis with TLS/SSL support
   ```
-  rediss://default:gQAAAAAAAaVtAAIgcDE1N2EyNWI3NTU2Yzk0ODdhYjJkYTBhOTFmYWQ4ZmIwYw@active-gannet-107885.upstash.io:6379
+  rediss://default:<password>@<host>:6379
   ```
 - **Cloudinary Credentials**:
-  - `CLOUDINARY_API_KEY`: 152657239996775
-  - `CLOUDINARY_API_SECRET`: 4jyp-k4V5WtIif4u0k0C6OkA6S8
+  - `CLOUDINARY_API_KEY`: <set in the settings of the server, never here>
+  - `CLOUDINARY_API_SECRET`: <set in the settings of the server, never here>
   - `CLOUDINARY_CLOUD_NAME`: **⚠️ USER ACTION REQUIRED** - Replace "YOUR_CLOUD_NAME_HERE" with your actual Cloudinary cloud name
 
 **Security:** `.gitignore` created to protect sensitive environment variables from version control.
@@ -217,8 +217,8 @@ Added production startup scripts:
 |----------|-------|---------|
 | `DATABASE_URL` | Neon.tech PostgreSQL | Primary database |
 | `REDIS_URL` | Upstash Redis (rediss://) | Job queue & caching |
-| `CLOUDINARY_API_KEY` | 152657239996775 | Image upload auth |
-| `CLOUDINARY_API_SECRET` | 4jyp-k4V5WtIif4u0k0C6OkA6S8 | Image upload auth |
+| `CLOUDINARY_API_KEY` | <set in the settings of the server> | Image upload auth |
+| `CLOUDINARY_API_SECRET` | <set in the settings of the server> | Image upload auth |
 | `CLOUDINARY_CLOUD_NAME` | **USER_INPUT_REQUIRED** | Cloudinary account identifier |
 | `ENCRYPTION_KEY` | (existing) | Data encryption |
 | `GEMINI_API_KEY` | (existing) | AI services |
@@ -251,7 +251,7 @@ psql "postgresql://<user>:<password>@<host>/<db>?sslmode=require"
 ### 2. Redis Connection
 ```bash
 # Test Upstash connection
-redis-cli -u "rediss://default:gQAAAAAAAaVtAAIgcDE1N2EyNWI3NTU2Yzk0ODdhYjJkYTBhOTFmYWQ4ZmIwYw@active-gannet-107885.upstash.io:6379" ping
+redis-cli -u "rediss://default:<password>@<host>:6379" ping
 ```
 
 ### 3. Image Upload
