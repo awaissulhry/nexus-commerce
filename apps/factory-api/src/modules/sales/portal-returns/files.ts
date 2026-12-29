@@ -17,7 +17,7 @@ import { requireContext, SYSTEM_ACTOR_ID, type SystemContext } from '../../../co
 import { companyLegalOf } from '../../../platform/documents/documents'
 import { completeUpload, presignedView, requestUpload, storeCall, systemCallerOf } from '../../../platform/files/files'
 import { assertOutsideUploadsOpen } from '../../../platform/files/multipart/outside'
-import { LIVE_FILE_STATUS } from '../../../platform/files/live'
+import { takesAPlace } from '../../../platform/files/live'
 import { normaliseContentType } from '../../../platform/files/rules'
 import type { FilesRuntime } from '../../../platform/files/service'
 import { keyShownTo } from '../../../platform/files/thumbs/outside'
@@ -91,7 +91,7 @@ export async function announcePhoto(files: FilesRuntime, request: FastifyRequest
   assertOutsideUploadsOpen()
   photoProblems(body)
   const uploader = partyUploader(request, tenantId, place)
-  const held = await uploader.withClient((client) => client.storedFile.count({ where: { recordType: target.type, recordId: target.id, partyId: place.partyId, kind: 'PHOTO', status: LIVE_FILE_STATUS /* s4 (N30): not the ones taken out */ } }))
+  const held = await uploader.withClient((client) => client.storedFile.count({ where: { recordType: target.type, recordId: target.id, partyId: place.partyId, kind: 'PHOTO', ...takesAPlace(files.clock.now(), body) } }))
   if (held >= CASE_LIMITS.photos) throw new InvalidStateError(`It holds ${CASE_LIMITS.photos} of your photos already: write to us in the messages.`)
   const answer = await requestUpload(
     files,

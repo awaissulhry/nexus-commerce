@@ -3,6 +3,7 @@ import { InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/err
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { SAFETY_REPORT_RECORD, statusWords, type AccidentOutcome, type ReportStatus } from '@nexus/factory-domain/sales/safety-reports/rules'
 import { StaleVersionError, type CommandTools, type CommandTx } from '../../../core/command'
+import { takesAPlace } from '../../../platform/files/live'
 
 /**
  * The reads and the one row write of a product-safety report (B-W2b-351): its row (never an injury: ProductSafetyInjury is read
@@ -138,8 +139,8 @@ export async function photosOf(db: Pick<CommandTx, 'storedFile'>, reportId: stri
 }
 
 /** The photos that count toward the limit (waiting for the upload, available, or held by the scanner). */
-export async function photosHeld(db: Pick<CommandTx, 'storedFile'>, reportId: string): Promise<number> {
-  return db.storedFile.count({ where: { recordType: SAFETY_REPORT_RECORD, recordId: reportId, kind: 'PHOTO', status: { in: ['PENDING_UPLOAD', 'AVAILABLE', 'QUARANTINED'] } } })
+export async function photosHeld(db: Pick<CommandTx, 'storedFile'>, reportId: string, now: Date, again?: { readonly sha256: string }): Promise<number> {
+  return db.storedFile.count({ where: { recordType: SAFETY_REPORT_RECORD, recordId: reportId, kind: 'PHOTO', ...takesAPlace(now, again) } })
 }
 
 export async function peopleOf(db: Reader, ids: readonly (string | null | undefined)[]): Promise<{ id: string; name: string }[]> {

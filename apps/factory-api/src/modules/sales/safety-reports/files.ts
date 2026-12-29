@@ -58,7 +58,7 @@ export function companyCaller(request: FastifyRequest, tenantId: string, company
 export async function announceReportPhoto(request: FastifyRequest, tenantId: string, report: { readonly id: string; readonly number: string; readonly companyId: string }, body: PhotoBody, idempotencyKey?: string) {
   photoProblems(body)
   const uploader = companyCaller(request, tenantId, report.companyId, [FILES_UPLOAD])
-  if ((await uploader.withClient((db) => photosHeld(db, report.id))) >= SAFETY_LIMITS.photos) throw held('NO_PHOTOS_LEFT', report.number)
+  if ((await uploader.withClient((db) => photosHeld(db, report.id, processFiles().clock.now(), body))) >= SAFETY_LIMITS.photos) throw held('NO_PHOTOS_LEFT', report.number)
   const answer = await requestUpload(
     processFiles(),
     uploader,

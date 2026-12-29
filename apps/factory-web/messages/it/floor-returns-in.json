@@ -37,11 +37,19 @@
     "parcelHint": "Fotografa solo il collo e i prodotti: niente persone nella foto.",
     "lineHint": "Fotografa solo il capo; segna il danno con una freccia o un cerchio.",
     "full": "Al massimo {count} foto qui",
-    "failed_one": "{count} foto non è arrivata in ufficio. È ancora su questo tablet: mandala di nuovo.",
-    "failed_other": "{count} foto non sono arrivate in ufficio. Sono ancora su questo tablet: mandale di nuovo.",
+    "failed_one": "{count} foto non è arrivata in ufficio. Aspetta su questa pagina: mandala prima di andare.",
+    "failed_other": "{count} foto non sono arrivate in ufficio. Aspettano su questa pagina: mandale prima di andare.",
     "again_one": "Manda di nuovo la foto",
     "again_other": "Manda di nuovo le foto",
-    "sending": "Le sto mandando…"
+    "sending": "Invio in corso…",
+    "no": {
+      "open_one": "{count} foto non si può aprire. Scattala di nuovo.",
+      "open_other": "{count} foto non si possono aprire. Scattale di nuovo.",
+      "other_one": "L'ufficio non prende più {count} foto: il reso è chiuso, o ha già abbastanza foto.",
+      "other_other": "L'ufficio non prende più {count} foto: il reso è chiuso, o ha già abbastanza foto."
+    },
+    "remove_one": "Toglila",
+    "remove_other": "Toglile"
   },
   "offline": {
     "short": "Serve la rete",

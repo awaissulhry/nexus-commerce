@@ -22,8 +22,14 @@ describe('a photo that did not reach the office', () => {
       expect(drawn(id, { photosFailed: 1 }), id).toContain('Send the photo again')
       expect(drawn(id), id).not.toContain('Send the photo')
     }
-    expect(drawn('scan-photos')).toContain('2 photos have not reached the office. They are kept on this tablet: send them again.')
+    expect(drawn('scan-photos')).toContain('2 photos have not reached the office. They wait on this page: send them before you go.')
     expect(drawn('scan-photos', {}, 'it')).toContain('Manda di nuovo le foto')
+  })
+
+  it('that will never go says why, and one press removes it', () => {
+    const page = drawn('photos-refused')
+    for (const said of ['1 photo cannot be opened. Take it again.', 'does not take 2 photos any more', 'Remove it', 'Remove them']) expect(page, said).toContain(said)
+    expect(page).not.toContain('Send the photo')
   })
 
   it('waits for the network, and says so', () => {

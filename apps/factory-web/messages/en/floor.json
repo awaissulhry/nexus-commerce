@@ -59,9 +59,9 @@
         "leave": "Leave without the photo"
       },
       "returnPhoto": {
-        "title": "A photo is not sent yet",
-        "body": "If you leave this page now, the photo is lost. The return itself is recorded.",
-        "leave": "Leave without the photo"
+        "title": "Not all photos are sent yet",
+        "body": "If you leave this page now, what is not sent is lost. The return itself is recorded.",
+        "leave": "Leave all the same"
       }
     },
     "leftHere": {

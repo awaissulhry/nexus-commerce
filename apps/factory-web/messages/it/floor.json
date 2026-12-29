@@ -59,9 +59,9 @@
         "leave": "Esci senza la foto"
       },
       "returnPhoto": {
-        "title": "Una foto non è ancora partita",
-        "body": "Se lasci adesso questa pagina, la foto si perde. Il reso è già registrato.",
-        "leave": "Esci senza la foto"
+        "title": "Non tutte le foto sono partite",
+        "body": "Se lasci adesso questa pagina, quelle non partite si perdono. Il reso è già registrato.",
+        "leave": "Esci lo stesso"
       }
     },
     "leftHere": {

@@ -4,6 +4,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { RepairStage } from '@nexus/factory-domain/sales/repairs/rules'
 import { DEPTH_LIMITS, photosHeld } from '@nexus/factory-domain/sales/repairs-depth/rules'
 import { systemCallerOf, completeUpload, requestUpload } from '../../../platform/files/files'
+import { takesAPlace } from '../../../platform/files/live'
 import { assertOutsideUploadsOpen } from '../../../platform/files/multipart/outside'
 import { normaliseContentType } from '../../../platform/files/rules'
 import type { FilesRuntime } from '../../../platform/files/service'
@@ -30,7 +31,7 @@ export async function announceRepairPhoto(files: FilesRuntime, request: FastifyR
   const held = photosHeld(repair.number, repair.stage as RepairStage)
   if (held) throw new InvalidStateError(held)
   const uploader = partyUploader(request, tenantId, place)
-  const theirs = await uploader.withClient((client) => client.storedFile.count({ where: { recordType: 'RepairOrder', recordId: repair.id, partyId: place.partyId, category: 'DAMAGE_PHOTO', status: { not: 'DELETED' } } }))
+  const theirs = await uploader.withClient((client) => client.storedFile.count({ where: { recordType: 'RepairOrder', recordId: repair.id, partyId: place.partyId, category: 'DAMAGE_PHOTO', ...takesAPlace(files.clock.now(), body) } }))
   if (theirs >= DEPTH_LIMITS.photos) throw new InvalidStateError(`It holds ${DEPTH_LIMITS.photos} of your photos already: write to us in the messages.`)
   const answer = await requestUpload(
     files,

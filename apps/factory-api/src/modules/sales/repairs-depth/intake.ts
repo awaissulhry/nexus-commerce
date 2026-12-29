@@ -9,6 +9,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { completeUpload, requestUpload } from '../../../platform/files/files'
+import { takesAPlace } from '../../../platform/files/live'
 import type { FilesRuntime } from '../../../platform/files/service'
 import { certificateGateFor } from '../../compliance/certificates/gate'
 import { photoProblems, type PhotoUpload } from '../portal-returns/files'
@@ -93,7 +94,7 @@ export async function announceOfficePhoto(files: FilesRuntime, caller: CommandCa
   photoProblems(body)
   const held = photosHeld(repair.number, repair.stage as RepairStage)
   if (held) throw new InvalidStateError(held)
-  const count = await caller.withClient((client) => client.storedFile.count({ where: { recordType: 'RepairOrder', recordId: repair.id, category: 'DAMAGE_PHOTO', status: { not: 'DELETED' } } }))
+  const count = await caller.withClient((client) => client.storedFile.count({ where: { recordType: 'RepairOrder', recordId: repair.id, category: 'DAMAGE_PHOTO', ...takesAPlace(files.clock.now(), body) } }))
   if (count >= DEPTH_LIMITS.photos * 2) throw new InvalidStateError(`Repair ${repair.number} holds ${count} damage photos already.`)
   const answer = await requestUpload(
     files,

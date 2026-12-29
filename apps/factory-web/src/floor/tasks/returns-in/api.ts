@@ -104,13 +104,13 @@ const announced = z.object({ file: z.object({ id: z.string() }), upload: presign
 /**
  * A photo onto the receipt (`receipts/:receiptId`) or onto a garment's line (`lines/:lineId`): announced (its size and
  * SHA-256), its bytes PUT straight to the store, then confirmed. Each step's failure stops it; the receipt or the grade
- * it belongs to stands.
+ * it belongs to stands. Sent again with its `key` it is the same file with a fresh address: nothing stands there twice.
  */
-export async function uploadPhoto(api: ApiClient, returnId: string, target: { kind: 'receipt' | 'line'; id: string }, photo: Blob, name: string): Promise<TaskOutcome<{ fileId: string }>> {
+export async function uploadPhoto(api: ApiClient, returnId: string, target: { kind: 'receipt' | 'line'; id: string }, photo: Blob, name: string, key: string): Promise<TaskOutcome<{ fileId: string }>> {
   const base = `/sales/returns/${seg(returnId)}/${target.kind === 'receipt' ? 'receipts' : 'lines'}/${seg(target.id)}/photos`
   const bytes = await photo.arrayBuffer()
   const sha256 = await sha256Hex(bytes)
-  const first = await floorWrite(api, 'POST', base, { body: { originalName: name, contentType: photo.type || 'image/jpeg', sizeBytes: bytes.byteLength, sha256 }, schema: announced })
+  const first = await floorWrite(api, 'POST', base, { body: { originalName: name, contentType: photo.type || 'image/jpeg', sizeBytes: bytes.byteLength, sha256 }, schema: announced, idempotencyKey: key })
   if (!first.ok) return first
   try {
     await putToStore(first.value.upload, bytes)

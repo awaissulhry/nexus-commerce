@@ -37,11 +37,19 @@
     "parcelHint": "Photograph the parcel and the products only: keep people out of the picture.",
     "lineHint": "Photograph the garment only; mark the damage with an arrow or a circle.",
     "full": "{count} photos is the most here",
-    "failed_one": "{count} photo has not reached the office. It is kept on this tablet: send it again.",
-    "failed_other": "{count} photos have not reached the office. They are kept on this tablet: send them again.",
+    "failed_one": "{count} photo has not reached the office. It waits on this page: send it before you go.",
+    "failed_other": "{count} photos have not reached the office. They wait on this page: send them before you go.",
     "again_one": "Send the photo again",
     "again_other": "Send the photos again",
-    "sending": "Sending…"
+    "sending": "Sending…",
+    "no": {
+      "open_one": "{count} photo cannot be opened. Take it again.",
+      "open_other": "{count} photos cannot be opened. Take them again.",
+      "other_one": "The office does not take {count} photo any more: the return is closed, or it has enough photos.",
+      "other_other": "The office does not take {count} photos any more: the return is closed, or it has enough photos."
+    },
+    "remove_one": "Remove it",
+    "remove_other": "Remove them"
   },
   "offline": {
     "short": "Needs the network",

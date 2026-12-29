@@ -12,6 +12,7 @@ import { idempotencyKeyFrom, type CommandCaller } from '../../../core/command'
 import { SYSTEM_ACTOR_ID, type RequestContext, type SystemContext } from '../../../core/context'
 import type { EmailRuntime } from '../../../platform/email-out/service'
 import { completeUpload, MissingFileError, presignedView, requestUpload, storeCall, systemCallerOf } from '../../../platform/files/files'
+import { takesAPlace } from '../../../platform/files/live'
 import { removeContent } from '../../../platform/files/gone'
 import { assertOutsideUploadsOpen } from '../../../platform/files/multipart/outside'
 import { attachmentDisposition, DOWNLOAD_URL_SECONDS, normaliseContentType } from '../../../platform/files/rules'
@@ -173,7 +174,7 @@ export async function announceMeasurePhoto(files: FilesRuntime, request: Fastify
   if (problems.length > 0) throw new ValidationError('The photo cannot be sent as it stands.', problems)
   const uploader = photoUploader(request, link)
   const revisionId = revisionIdFor(link.id)
-  const held = await uploader.withClient((client) => client.storedFile.count({ where: { recordType: PROFILE_RECORD, recordId: revisionId, partyId: link.partyId, category: 'BODY_PHOTO' } }))
+  const held = await uploader.withClient((client) => client.storedFile.count({ where: { recordType: PROFILE_RECORD, recordId: revisionId, partyId: link.partyId, category: 'BODY_PHOTO', OR: takesAPlace(files.clock.now()).OR! } }))
   if (held >= LINK_PHOTOS_MAX) throw new LinkRefusedError('PHOTOS_FULL', `This link took ${LINK_PHOTOS_MAX} photos already: send the form with the ones you have, or ask the sender for a new link.`)
   const extension = contentType === 'image/png' ? 'png' : 'jpg'
   const answer = await requestUpload(

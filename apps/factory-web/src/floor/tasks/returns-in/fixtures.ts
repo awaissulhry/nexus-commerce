@@ -133,6 +133,7 @@ export const designScreen = defineDesignScreen<ReturnsInViewModel>({
     { id: 'done', label: 'Done', model: base({ stage: 'done', dock: received, done: { pieces: 3, graded: 2 } }) },
     { id: 'done-photos', label: 'Done, a photo did not go', model: base({ stage: 'done', dock: received, done: { pieces: 3, graded: 1 }, photosFailed: 1 }), note: 'The receipt stands; the photo waits on the tablet and is offered again.' },
     { id: 'scan-photos', label: 'The next return, two photos still wait', model: { frame: frame(), online: true, stage: 'scan', mayGrade: true, photosFailed: 2 } },
+    { id: 'photos-refused', label: 'Photos that the office does not take', model: { frame: frame(), online: true, stage: 'scan', mayGrade: true, photosRefused: { open: 1, other: 2 } }, note: 'Each says why, with one press to remove it.' },
     { id: 'error', label: 'Server not answering', model: { frame: frame(), online: true, stage: 'scan', mayGrade: true, problem: { problem: { kind: 'unavailable' }, code: null } } },
     { id: 'no-permission', label: 'No permission', model: { frame: frame(), online: true, stage: 'noPermission' }, note: 'Without sales.returns.receive the tile is not shown either: fail closed.' },
     { id: 'notice-held', label: 'Scans held by the worker notice', model: { frame: frame(), online: true, stage: 'scan', mayGrade: true, held: 'tile.held.notice' } },
