@@ -251,6 +251,22 @@ export function mappedLineNote(number: string | null, line: AcceptLineFacts, as:
   return withChoicesWords(parts.join(' · '), line.choices ?? null, ACCEPT_MAP_LIMITS.note)!
 }
 
+/**
+ * The note of an offer's line, which stands on the paper the customer reads: their own words, colour and note and what is still open, in their
+ * language. Not our number of the request, nor how the program calls the line: the offer's page says what it was made from. null: nothing to say.
+ */
+export function offerLineNote(line: AcceptLineFacts, language: 'it' | 'en'): string | null {
+  const it = language === 'it'
+  const people = line.peopleSizes.length
+  const parts = [
+    line.ownWords,
+    line.colourText ? `${it ? 'Colore' : 'Colour'}: ${line.colourText}` : null,
+    line.byPerson ? (people > 0 ? (it ? `Per ${people} ${people === 1 ? 'persona' : 'persone'}` : `For ${people} ${people === 1 ? 'person' : 'people'}`) : it ? 'Persone: nella vostra scheda misure' : 'People: in your measurement sheet') : null,
+    trimmedOrNull(line.note),
+  ].filter((part): part is string => part !== null && part.trim() !== '')
+  return withChoicesWords(parts.length > 0 ? parts.join(' · ') : null, line.choices ?? null, ACCEPT_MAP_LIMITS.note, language)
+}
+
 /** od-s s.4: a catalogue line's own note on the line made from it, with its open choices as words (null: neither); s2-lines-tabs: an ORDER line's without the customer's note (customerNote). */
 export const catalogueLineNote = (line: Pick<AcceptLineFacts, 'note' | 'choices'>, as: AcceptAs = 'QUOTE'): string | null => withChoicesWords(as === 'QUOTE' ? line.note : null, line.choices ?? null, ACCEPT_MAP_LIMITS.note)
 /** s2-lines-tabs: the customer's note of a line made an order line (1000 characters, as a draft line's). */
@@ -311,7 +327,11 @@ export function acceptPlanOf(input: {
    * total's none) and its count (`pieces`). Else such a row is held, or refused, as before. Never a QUOTE.
    */
   readonly sizesToFollow?: boolean | undefined
+  /** A QUOTE: the language of the customer's papers, for what its lines say (`offerLineNote`). */
+  readonly language?: 'it' | 'en' | undefined
 }): AcceptPlan {
+  const noteOf = (line: AcceptLineFacts): string | null =>
+    input.as === 'QUOTE' && input.language ? offerLineNote(line, input.language) : line.kind !== 'CATALOGUE' ? mappedLineNote(input.number, line, input.as) : catalogueLineNote(line, input.as)
   const issues: Issue[] = []
   const byId = new Map(input.lines.map((line) => [line.id, line]))
   const isCustom = (line: AcceptLineFacts): boolean => line.kind !== 'CATALOGUE'
@@ -377,7 +397,7 @@ export function acceptPlanOf(input: {
       const sizes = line.sizes.length > 0 ? line.sizes : sizesOfPeople(line.peopleSizes)
       // owr-s2-ov2b: a counted row taken as it is keeps its count (the sizes known so far are its size rows).
       const pieces = completeLine(line) ? undefined : (countOfRow(line) ?? undefined)
-      planned.push({ requestLineId: line.id, requestSeq: line.seq, kind: line.kind, styleId: line.styleId!, colourwayId: line.colourwayId!, sizes, unitPrice: prices.get(line.id), description: null, note: isCustom(line) ? mappedLineNote(input.number, line, input.as) : catalogueLineNote(line, input.as), at: `request/lines/${line.seq}`, ...(pieces !== undefined ? { pieces } : {}), ...customerNoteOf(line, input.as) })
+      planned.push({ requestLineId: line.id, requestSeq: line.seq, kind: line.kind, styleId: line.styleId!, colourwayId: line.colourwayId!, sizes, unitPrice: prices.get(line.id), description: null, note: noteOf(line), at: `request/lines/${line.seq}`, ...(pieces !== undefined ? { pieces } : {}), ...customerNoteOf(line, input.as) })
       continue
     }
     const { entry, index } = mapped.get(line.id)!
@@ -414,7 +434,7 @@ export function acceptPlanOf(input: {
         sizes,
         unitPrice: into.unitPrice,
         description: trimmedOrNull(into.description),
-        note: trimmedOrNull(into.note) ?? (isCustom(line) ? mappedLineNote(input.number, line, input.as) : catalogueLineNote(line, input.as)),
+        note: trimmedOrNull(into.note) ?? noteOf(line),
         at,
         ...(pieces !== undefined ? { pieces } : {}), // owr-s2-ov2b
         ...customerNoteOf(line, input.as), // s2-lines-tabs

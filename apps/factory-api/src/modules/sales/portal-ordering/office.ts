@@ -69,6 +69,7 @@ import { ownPriceView } from './people'
 import type { ConfirmTyped, StillOpen } from '@nexus/factory-domain/sales/portal-ordering/still-open'
 import { confirmHeldWords } from '@nexus/factory-domain/sales/portal-ordering/still-open'
 import { agreedOrListPrices } from '../../pricing/agreed-or-list'
+import { languageOfParty } from '../../../platform/portal/product-name'
 import { choicesOf } from '@nexus/factory-domain/sales/portal-ordering/choices'
 import { materialOf } from '@nexus/factory-domain/sales/portal-ordering/line-moves'
 import { choiceLeatherOf, requestLineLeathersOf } from './choice-leather' // owr-b-78: an older line's leather from its material choice; owr-b-83 (F16, S7): its name
@@ -836,7 +837,7 @@ async function acceptPlanIn(db: Reader, current: RequestRow, body: AcceptBody, a
   const sizesToFollow = asking || sizesToFollowPassed(body) // owr-s2-ov2b
   const hand = handPricesOf(read, facts, body, body.as === 'ORDER' && sizesToFollow) // our typed prices: an order takes them, and so does an offer
   const mtm = body.as === 'ORDER' ? mtmAsOrderCheck(facts) : null
-  const planned = planOf({ number: current.number, as: body.as, lines: facts, map: hand.map, prices: [...(body.lines ?? []), ...hand.lines], madeToMeasureOrder: mtm !== null && (asking || mtmAsOrderPassed(body)), sizesToFollow })
+  const planned = planOf({ number: current.number, as: body.as, lines: facts, map: hand.map, prices: [...(body.lines ?? []), ...hand.lines], madeToMeasureOrder: mtm !== null && (asking || mtmAsOrderPassed(body)), sizesToFollow, ...(body.as === 'QUOTE' ? { language: await languageOfParty(db, current.partyId) } : {}) })
   return { read, hand, ...(await onItsScale(db, planned, body.as, body.sizePicks ?? [])), mtm }
 }
 

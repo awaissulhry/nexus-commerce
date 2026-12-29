@@ -51,7 +51,7 @@ import { abilitiesOf, cellsLeft, grainsOf, gridValueOf, laidOver, lineWrites, pa
 import { readProblem, writeProblem } from '../problems'
 import type { ComposerState, Loaded, QuoteDialog, QuoteNotice, QuoteRecordViewModel, SaveState } from './record-model'
 import { useNoOrder } from './NoOrder'
-import { sendItems, type SendWays } from './send-model'
+import { pdfNeedsKey, sendItems, type SendWays } from './send-model'
 import { nothingToChoose } from './missing/model'
 import { useMissingData } from './missing/use-missing-data'
 import { QUOTE_ACTS } from './acts' // F-CQ-204: the quote's own acts, one place (the lists open the same windows)
@@ -162,7 +162,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
     setSend((model) => (model ? { ...model, preview: { ...model.preview, src: null, problem: null, openHref: previewHref(current.id, language) } } : model))
     previewBytes(api, current.id, language)
       .then((bytes) => live && setSend((model) => (model ? { ...model, preview: { ...model.preview, src: bytes } } : model)))
-      .catch((error: unknown) => live && setSend((model) => (model ? { ...model, preview: { ...model.preview, problem: t(isApiError(error) && error.kind === 'conflict' ? 'docs.problem.needs' : readProblem(error)) } } : model)))
+      .catch((error: unknown) => live && setSend((model) => (model ? { ...model, preview: { ...model.preview, problem: t(isApiError(error) && error.kind === 'conflict' ? pdfNeedsKey(error.issues.map(issuePath)) : readProblem(error)) } } : model)))
     return () => {
       live = false
     }
@@ -269,7 +269,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
     } else {
       previewBytes(api, value.id, previewLanguage)
         .then((bytes) => !gone && setDoc({ src: bytes, openHref: previewHref(value.id, previewLanguage), problem: null, frozen: false }))
-        .catch((error: unknown) => !gone && setDoc({ src: null, openHref: null, problem: isApiError(error) && error.kind === 'conflict' ? 'docs.problem.needs' : readProblem(error), frozen: false }))
+        .catch((error: unknown) => !gone && setDoc({ src: null, openHref: null, problem: isApiError(error) && error.kind === 'conflict' ? pdfNeedsKey(error.issues.map(issuePath)) : readProblem(error), frozen: false }))
     }
     return () => {
       gone = true
@@ -479,7 +479,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
     void readSendChecks()
     previewBytes(api, current.id, language)
       .then((bytes) => setSend((model) => (model ? { ...model, preview: { ...model.preview, src: bytes } } : model)))
-      .catch((error: unknown) => setSend((model) => (model ? { ...model, preview: { ...model.preview, problem: t(isApiError(error) && error.kind === 'conflict' ? 'docs.problem.needs' : readProblem(error)) } } : model)))
+      .catch((error: unknown) => setSend((model) => (model ? { ...model, preview: { ...model.preview, problem: t(isApiError(error) && error.kind === 'conflict' ? pdfNeedsKey(error.issues.map(issuePath)) : readProblem(error)) } } : model)))
   }
   // An address or an e-mail the customer does not have yet is added over the quote, and what waited for it is read again; a window that was
   // open to send stays as it was typed.

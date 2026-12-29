@@ -615,6 +615,7 @@
     "loading": "Creazione del PDF…",
     "problem": {
       "needs": "Per il PDF servono gli indirizzi di fatturazione e consegna e una validità: compilali in Condizioni e consegna.",
+      "company": "Per il PDF mancano i dati di intestazione della tua società: completali in Sistema › Società e stabilimenti.",
       "frozen": "Impossibile aprire il PDF inviato. Riprova, o scaricalo da Versioni."
     },
     "link": {

@@ -394,7 +394,7 @@ describe('B-CP-075: every kind of draft line and the people on it', { timeout: S
       [confirmed.made.quoteId],
     )
     expect(quoteLines.map((line) => line.pieces)).toEqual([2])
-    expect(quoteLines[0]!.note).toContain('People: 2 on the request (their names stay there)')
+    expect(quoteLines[0]!.note).toMatch(/Per 2 persone|For 2 people/)
     const quote = await admin('SELECT "internalNote" FROM "Quote" WHERE id = $1', [confirmed.made.quoteId])
     expect(JSON.stringify([quoteLines, quote, confirmed.made])).not.toMatch(/Esempio/)
     // The roster stays on the request, which the quote links: the office reads it there.

@@ -292,9 +292,10 @@ describe('B-CP-077: accept a described or made-to-measure request by its line ma
     ])
     const sizes = await admin<{ size: string; quantity: number }>('SELECT size, quantity FROM "QuoteLineSize" WHERE "lineId" = $1 ORDER BY size', [quoteLines[3]!.id])
     expect(sizes).toEqual([{ size: '50', quantity: 1 }, { size: '52', quantity: 2 }])
-    // A mapped line names where it came from: the request, the line, the customer's words, how many people — never their names.
-    expect(quoteLines[1]!.note).toContain(`Request ${request.number}, line 2 (described): Made-up team jackets with our logo on the back`)
-    expect(quoteLines[3]!.note).toContain('People: 3 on the request (their names stay there)')
+    // The offer is the customer's paper: their own words, how many people (never their names), and nothing of our request's number.
+    expect(quoteLines[1]!.note).toContain('Made-up team jackets with our logo on the back')
+    expect(quoteLines[3]!.note).toMatch(/Per 3 persone|For 3 people/)
+    expect(JSON.stringify(quoteLines)).not.toContain(request.number)
     expect(JSON.stringify(quoteLines)).not.toMatch(/Rider (Uno|Due|Tre)/)
     // The accept's audit keeps the map (ids and places only).
     const [audit] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'PortalOrderRequest' AND "recordId" = $1 AND action = 'portalOrdering.accept'`, [request.id])

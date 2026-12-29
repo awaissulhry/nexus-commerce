@@ -17,7 +17,7 @@ import { DRAFT_FILE_CATEGORY, DRAFT_FILES_MAX, draftFilePartOf, draftFilesByPart
 import { MEASURE_BY, MEASURE_BY_WORDS, PEOPLE_IN_SHEET, personRow, personShapeProblems } from './people'
 import { customLineProblems, customLineShapeProblems, draftStaleWords, lineHasPieces, linePieces, MTM_CLOSED_WORDS, PROBLEM_CODES, type CustomLineFacts } from './rules'
 import { problemPartOf } from './office'
-import { ACCEPT_MAP_LIMITS, ACCEPT_WORDS, acceptPlanOf, lineMapOf, mappedLineNote, type AcceptLineFacts } from './office' // B-CP-077
+import { ACCEPT_MAP_LIMITS, ACCEPT_WORDS, acceptPlanOf, lineMapOf, mappedLineNote, offerLineNote, type AcceptLineFacts } from './office' // B-CP-077
 import { brandPricesOfAccept, draftValueOf } from './office' // B-CP-076
 import { CONFIRM_WORDS, confirmSendChecks, dateClearedWords, MTM_AS_ORDER, mtmAsOrderCheck } from './office' // owr-s2-ov2a
 // od-s s.4: Send holds only on an invalid value; Still open; a row's choices; a complete row at Confirm.
@@ -405,6 +405,10 @@ describe('B-CP-077: accept a described or made-to-measure request by its line ma
     expect(planned.lines[3]!.note).toBe('Request RQ-0001, line 3 (made to measure): JACKET · People: 3 on the request (their names stay there)')
     expect(planned.warnings).toEqual([ACCEPT_WORDS.pieces(2, 6, 5, 'QUOTE')])
     expect(planned.warnings[0]).toEqual({ it: 'La riga 2 chiedeva 6 pezzi; l’offerta ne fa 5.', en: 'Line 2 asked 6 pieces; the quote makes 5.' })
+    // An offer is a paper of the customer: their own words in their language, never our number or the program's name for the line.
+    const asked = line({ id: 'o', seq: 4, kind: 'DESCRIBED', ownWords: 'Made-up team jackets', colourText: 'Nero', choices: [{ topic: 'Zip', options: ['YKK', 'Riri'], picked: null }] } as never)
+    expect(offerLineNote(asked, 'it')).toBe('Made-up team jackets · Colore: Nero · Zip: YKK o Riri — non ancora deciso')
+    expect(offerLineNote(line({ id: 'p', seq: 5, kind: 'DESCRIBED', ownWords: null, colourText: null } as never), 'it')).toBeNull()
     expect(mappedLineNote(null, line({ id: 'z', seq: 9, kind: 'DESCRIBED', ownWords: 'x'.repeat(2000) })).length).toBe(ACCEPT_MAP_LIMITS.note)
   })
 
