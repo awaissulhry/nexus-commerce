@@ -392,7 +392,7 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     }
     if (part.count > 0) return point('product', said('done', 'detail.product.done', { count: part.count }), door)
     if (!part.may) return point('product', said('open', 'detail.product.notMine'), door)
-    return point('product', { ...said('open', 'detail.product.none'), ...act('add', link('/products/styles')) }, door)
+    return point('product', { ...said('open', 'detail.product.none'), ...act('add', link('/products/styles?new=1')) }, door)
   }
 
   const price = (): Point => {

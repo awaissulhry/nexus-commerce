@@ -64,6 +64,11 @@ describe('the start and the draft, drawn (it, en)', () => {
     expect(at(null)).toContain('draft=')
     expect(at(null)).not.toContain('tab=lines')
     expect(src('./OfficeDraftPage.tsx')).toContain('&tab=lines`, { scroll: false })\n        return next')
+    // What is typed while the draft is being made is never written over by its answer, and is saved as soon as it is there.
+    expect(src('./OfficeDraftPage.tsx')).toContain("headerRef.current = headerOnDraft(headerRef.current, next.request, 'made')")
+    expect(src('./OfficeDraftPage.tsx')).toContain('return saveHeaderNow.current()')
+    // A line made the draft: a reference that was typed before it is saved too.
+    expect(src('./OfficeDraftPage.tsx')).toContain('if (first.subject === undefined && first.note === undefined) void saveHeaderNow.current()')
   })
 
   it('a reader without orders.manage reads only: Confirm and Make style draft held with why', () => {

@@ -145,5 +145,15 @@ export const SAID_BY_CODE: Readonly<Record<ErrorCode, BothWords>> = Object.freez
 /** The answer of a busy database. */
 export const BUSY_WORDS: BothWords = Object.freeze({ en: 'The factory is busy. Try again in a moment.', it: 'La fabbrica è occupata. Riprova tra un momento.' })
 
+/**
+ * The program asked what was done (apps/factory-api core/only-tell.ts): the press arrived, and its answer can not be given again. The page says these words.
+ * Not "it is done": of two steps the second may have been refused, and that answer was lost.
+ */
+export const ARRIVED_PATH = 'request/arrived'
+export const ARRIVED_WORDS: BothWords = Object.freeze({
+  en: 'Your press arrived. Only the answer was lost on the way: open the page again and see how it stands.',
+  it: 'Il tuo clic è arrivato. Si è persa solo la risposta: riapri la pagina e guarda a che punto è.',
+})
+
 /** The sentence of an answer in both languages: its own, else that of the issue which says the same; undefined: English only. */
 export const wordsOfRefusal = (message: string, words: BothWords | undefined, issues: readonly Issue[] | undefined): BothWords | undefined => words ?? issues?.find((issue) => issue.words?.en === message)?.words

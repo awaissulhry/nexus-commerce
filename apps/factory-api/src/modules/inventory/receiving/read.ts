@@ -16,6 +16,7 @@ import { stockContextOf } from '../ledger/access'
 import { byId, dec, HIDE_COLUMNS, ids, LOT_COLUMNS, readColours, readEarlierLots, readItems, readOrderLines, RECEIPT_COLUMNS, RECEIPT_LINE_COLUMNS, type Reader, expectedOf, type OrderLineCame } from '../receipts/store'
 // B-W2b-GF5 (G140): the tablet shows the tolerance the receipt decides with (the line's own, else the delivery tolerance).
 import { differenceTolerance, lineTolerancesOf, receivingOrderWhere, toleranceShown, underShown } from '../../purchasing/receiving'
+import { leatherToleranceFor } from '../hides/tolerance'
 
 /**
  * What a goods-in tablet reads (B-W1-33; A2 SCR-092): the orders its site expects goods against, one order with what is
@@ -33,6 +34,12 @@ export function receiverOf(caller: CommandCaller): FloorContext {
   if (context.audience !== 'floor') throw new ForbiddenError()
   if (!can(actorOf(context), INVENTORY_RECEIVE, { siteId: context.siteId })) throw new ForbiddenError('Receiving goods needs the right to receive goods at this site.')
   return context
+}
+
+/** The company's leather tolerance at this site, in percent: from the tenant's system scope too (a tablet reads no setting). */
+async function leatherAt(caller: CommandCaller, siteId: string): Promise<string> {
+  const site = await caller.withClient((client) => client.site.findUnique({ where: { id: siteId }, select: { companyId: true } }))
+  return site ? (await leatherToleranceFor(caller, site.companyId)).percent : '0'
 }
 
 /** The supplier's names, from the tenant's system scope (the floor role reads no party). */
@@ -55,6 +62,7 @@ function openOf(line: OrderLineCame, received: Decimal, tolerance: { readonly to
 export async function listExpected(caller: CommandCaller, query: { readonly code?: string | undefined; readonly limit?: number | undefined }) {
   const context = receiverOf(caller)
   const code = query.code?.trim() ?? null
+  const leather = await leatherAt(caller, context.siteId)
   const read = await caller.withClient(async (client) => {
     const found = code ? await client.purchaseOrder.findFirst({ where: { number: { equals: code, mode: 'insensitive' } }, select: { id: true, number: true, status: true } }) : null
     // A scanned number names one order (or none); without it, every order of the site that takes goods.
@@ -71,7 +79,7 @@ export async function listExpected(caller: CommandCaller, query: { readonly code
     // B-W2b-GF5 (G140): every order's lines first, then their tolerances in one read of the rules.
     const read = []
     for (const order of orders) read.push({ order, ...(await readOrderLines(client, order.id)) })
-    const tolerances = await lineTolerancesOf(client, read.flatMap(({ order, lines }) => lines.map((line) => ({ ...line, order }))))
+    const tolerances = await lineTolerancesOf(client, read.flatMap(({ order, lines }) => lines.map((line) => ({ ...line, order }))), leather)
     const rows = []
     for (const { order, lines, received } of read) {
       const open = lines.filter((line) => !openOf(line, received.get(line.id) ?? ZERO, differenceTolerance(tolerances.get(line.id), line.areaTolerancePct)).complete && !expectedBaseOf({ quantity: line.quantity.toString(), baseQuantity: line.baseQuantity.toString(), confirmedQuantity: line.confirmedQuantity?.toString() ?? null }).isZero())
@@ -111,6 +119,7 @@ export async function tagPrinterOf(client: FactoryClient, context: FloorContext)
 /** GET /inventory/receiving/orders/:orderId: the order without prices, each line's open quantity, where the goods go. */
 export async function expectedOrder(caller: CommandCaller, orderId: string) {
   const context = receiverOf(caller)
+  const leather = await leatherAt(caller, context.siteId)
   const read = await caller.withClient(async (client) => {
     const order = isUuid(orderId)
       ? await client.purchaseOrder.findUnique({ where: { id: orderId }, select: { id: true, companyId: true, siteId: true, number: true, status: true, version: true, revision: true, partyId: true, requestedDate: true } })
@@ -121,7 +130,7 @@ export async function expectedOrder(caller: CommandCaller, orderId: string) {
     const colours = await readColours(client, lines.map((line) => line.itemColourId))
     const earlier = await readEarlierLots(client, lines.map((line) => line.id))
     // B-W2b-GF5 (G140): each line's tolerance as the receipt decides it.
-    const tolerances = await lineTolerancesOf(client, lines.map((line) => ({ ...line, order })))
+    const tolerances = await lineTolerancesOf(client, lines.map((line) => ({ ...line, order })), leather)
     return { order, lines, received, items, colours, earlier, tolerances, dock: await onlyPlace(client, order.siteId, 'RECEIVING'), hold: await onlyPlace(client, order.siteId, 'QUARANTINE'), printer: await tagPrinterOf(client, context) }
   })
   if (!read || !can(actorOf(context), INVENTORY_RECEIVE, { companyId: read.order.companyId, siteId: read.order.siteId })) throw new NotFoundError('Purchase order not found.')
@@ -179,6 +188,7 @@ export async function floorReceipt(
   receiptId: string,
   printing: { readonly printer?: { readonly id: string; readonly code: string; readonly name: string } | null; readonly problems?: ReadonlyMap<string, string> } = {},
 ) {
+  const leather = await leatherAt(caller, context.siteId)
   const read = await caller.withClient(async (client) => {
     const receipt = isUuid(receiptId) ? await client.goodsReceipt.findUnique({ where: { id: receiptId }, select: RECEIPT_COLUMNS }) : null
     if (!receipt) return null
@@ -190,7 +200,7 @@ export async function floorReceipt(
       : null
     const orderLines = order ? await readOrderLines(client, order.id) : null
     // B-W2b-GF5 (G140): the difference with the tolerance the receipt decided on.
-    const tolerances = order && orderLines ? await lineTolerancesOf(client, orderLines.lines.map((line) => ({ ...line, order }))) : new Map()
+    const tolerances = order && orderLines ? await lineTolerancesOf(client, orderLines.lines.map((line) => ({ ...line, order })), leather) : new Map()
     const lots = await client.lot.findMany({ where: { receiptLineId: { in: lines.map((line) => line.id) } }, select: LOT_COLUMNS, orderBy: { code: 'asc' } })
     const hides = await client.hide.findMany({ where: { lotId: { in: lots.map((lot) => lot.id) } }, select: HIDE_COLUMNS, orderBy: { code: 'asc' } })
     const moves = await client.stockMove.findMany({ where: { reason: 'RECEIPT', reversalOfId: null, receiptLineId: { in: lines.map((line) => line.id) } }, select: { lotId: true, toLocationId: true, baseQuantity: true } })

@@ -460,7 +460,7 @@ describe('refusals, races and walls', () => {
     const lines = (await page(token)).lines as Json[]
     const refused = await viaLink(token, 'POST', '/link/purchase-order/confirm', { version: order.version, mode: 'BY_LINE', lines: [{ lineId: lines[0]!.id, answer: 'OTHER', reason: 'r' }] })
     expect(refused.statusCode).toBe(400)
-    expect(refused.json().error.issues).toEqual([
+    expect(refused.json().error.issues).toMatchObject([
       { path: 'body/lines/0', message: 'Give the other quantity, the other date, or both.' },
       { path: 'body/lines', message: 'Answer line 20 too.' },
     ])

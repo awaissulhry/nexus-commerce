@@ -62,7 +62,7 @@ export type OrderWindowState = {
   readonly facts: Loaded<OrderWindowFacts>
   readonly draft: OrderDraft
   /** Picking the supplier and the site first (a new order by hand); null: they are known. */
-  readonly pick: { readonly sites: readonly SiteOption[]; readonly siteId: string; readonly q: string; readonly found: readonly SupplierOption[]; /** The thing it is for. */ readonly thing: string | null } | null
+  readonly pick: { /** The plants were read: none then means that there is none yet. */ readonly read?: boolean; readonly sites: readonly SiteOption[]; readonly siteId: string; readonly q: string; readonly found: readonly SupplierOption[]; /** The thing it is for. */ readonly thing: string | null } | null
   /** "+ Another thing": what was typed and what the supplier sells that matches; null: closed. */
   readonly adding: { readonly q: string; readonly found: readonly OrderThing[] | null } | null
   readonly busy: OrderHow | 'LATER' | null
@@ -81,6 +81,7 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
   const { permissions } = useOfficeSession()
   const mayAddSupplier = permissions.includes('parties.manage')
   const mayWriteCompany = permissions.includes('companies.manage')
+  const mayAddSite = permissions.includes('sites.manage')
   const [state, setState] = useState<OrderWindowState | null>(null)
   const [stops, setStops] = useState<{ readonly how: OrderHow | 'LATER'; readonly warnings: readonly OverrideWarning[]; readonly problem: string | null; /** What was said yes to already in this press. */ readonly passed: OverrideInput | undefined } | null>(null)
   /** Orders pressed a moment ago: the list says "goes now" for them until the server has sent them. */
@@ -129,7 +130,7 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
     setState({ kind: 'NEW', draftOrder: null, facts: { status: 'loading' }, draft: EMPTY, pick: { sites: [], siteId: wanted?.siteId ?? '', q: '', found: [], thing: wanted?.name ?? null }, adding: null, busy: null, problem: null })
     try {
       const [sites, found] = await Promise.all([listSites(api, companyId), findSuppliers(api, '')])
-      change((current) => (current.pick ? { ...current, pick: { ...current.pick, sites, siteId: current.pick.siteId || (firstPlant(sites, chosen)?.id ?? ''), found: current.pick.q ? current.pick.found : found } } : current))
+      change((current) => (current.pick ? { ...current, pick: { ...current.pick, read: true, sites, siteId: current.pick.siteId || (firstPlant(sites, chosen)?.id ?? ''), found: current.pick.q ? current.pick.found : found } } : current))
     } catch (error) {
       change((current) => ({ ...current, facts: { status: 'error', problem: readProblem(error) } }))
     }
@@ -324,7 +325,7 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
   const element: ReactNode = state ? (
     <>
       <OrderWindow
-        model={{ ...state, today, prefix, seesCost, maySend, mayAddSupplier, mayWriteCompany }}
+        model={{ ...state, today, prefix, seesCost, maySend, mayAddSupplier, mayWriteCompany, mayAddSite, companyId }}
         actions={{
           onDraft: setDraft,
           onAdd: addThing,
