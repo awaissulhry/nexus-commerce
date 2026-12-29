@@ -544,7 +544,8 @@
     "source": {
       "LINE": "The line’s own",
       "RULE": "A delivery tolerance",
-      "NONE": "No tolerance"
+      "NONE": "No tolerance",
+      "LEATHER": "The company's leather tolerance"
     },
     "kind": {
       "EXACT": "As expected",

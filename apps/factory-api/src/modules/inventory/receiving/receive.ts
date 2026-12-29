@@ -9,6 +9,7 @@ import { recordReceiptInCommand, type LineBody } from '../receipts/record'
 import { moveOrderAfterFloorReceipt } from './progress'
 import { floorReceipt, receiverOf } from './read'
 import { queueTags, reprintTags, type ReprintReason } from './tags'
+import { leatherToleranceFor } from '../hides/tolerance'
 
 /**
  * A goods-in tablet receives a delivery against a purchase order (B-W1-33; SCM-113, SCM-116, SCM-117, SCM-233, SCM-247;
@@ -52,12 +53,14 @@ export async function receiveOnFloor(caller: CommandCaller & Logger, orderId: st
     return rows.length === 1 ? rows[0]! : null
   })
 
+  const leather = (await leatherToleranceFor(caller, order.companyId)).percent
+
   const { result } = await command(caller, { name: 'inventory.receive', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
     const recorded = await recordReceiptInCommand(
       tools,
       { purchaseOrderId: orderId, supplierDdtNumber: body.supplierDdtNumber, supplierDdtDate: body.supplierDdtDate, receivedAt: body.receivedAt, note: body.note, lines: body.lines },
       `inventory.receive:${idempotencyKey}`,
-      { expectedVersion: body.version, heldLocation: hold },
+      { expectedVersion: body.version, heldLocation: hold, leather },
     )
     return { receiptId: recorded.receiptId, number: recorded.number, notes: recorded.notes }
   })

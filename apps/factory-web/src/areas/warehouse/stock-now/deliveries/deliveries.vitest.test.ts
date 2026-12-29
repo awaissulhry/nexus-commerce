@@ -127,6 +127,16 @@ describe('"It came…"', () => {
   })
 })
 
+it('leather ordered by its area is complete within what the company lets differ, and the window says why', () => {
+  const line = leatherLine({ uom: 'FT2', ordered: '150.0000', open: '150.0000', hides: 3, overPct: '2', underPct: '2', toleranceFrom: 'LEATHER' })
+  const facts = deliveryFacts({ lines: [line] })
+  const state = (area: string) => stateOf(line, { ...draftOf(facts, false).lines[0]!, way: 'SUM', sum: { area, hides: '3' } })
+  expect(state('149.25')).toMatchObject({ within: '0.75', missing: null, more: null })
+  expect(state('145')).toMatchObject({ within: null, missing: '5' })
+  expect(state('150')).toMatchObject({ within: null, missing: null })
+  expect(state('155')).toMatchObject({ within: null, more: '5' })
+})
+
 describe('leather an order counts by the hide', () => {
   // Twenty hides, thought to be 50 ft² each.
   const line = leatherLine({ uom: 'FT2', ordered: '1000.0000', open: '1000.0000', hides: 20, countsHides: true })

@@ -222,6 +222,8 @@ export interface RecordedReceipt {
 }
 
 export interface RecordOptions {
+  /** The company's leather tolerance in percent, for a session that may not read the settings (a tablet's). */
+  readonly leather?: string | undefined
   /** The floor: the order's version as the screen read it (a newer one is a 409: the buyer or another receipt changed it). */
   readonly expectedVersion?: number
   /** The floor: where lots that start in quarantine go (the site's quality-hold place), instead of the dock. */
@@ -349,7 +351,7 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
   const heldLines = new Map<number, string>()
   const earlier = await readEarlierLots(tx, planned.map((line) => line.orderLine.id))
   // B-W2b-296 (SCM-061): each line's tolerance over and under (its own, else the delivery tolerance, else none).
-  const tolerances = await receiptTolerancesOf(tx, order, orderLines)
+  const tolerances = await receiptTolerancesOf(tx, order, orderLines, options.leather)
   for (const line of planned) {
     const cameBefore = received.get(line.orderLine.id) ?? ZERO
     const expected = expectedOf(line.orderLine, cameBefore, { area: line.baseQuantity, hides: hidesOf(line) })

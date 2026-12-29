@@ -165,7 +165,9 @@
       "tooMuch": "È arrivato più di quanto possiamo prendere da questo fornitore. Metti a magazzino ciò che era ordinato e rimanda il resto.",
       "contact": "Questa persona non ha più un indirizzo e-mail. Di’ che li hai avvisati tu, oppure avvisali più tardi.",
       "other": "Non è stato possibile mettere a magazzino. Controlla i numeri e riprova."
-    }
+    },
+    "within": "{quantity} {uom} in meno: entro il {pct} %, quindi è completo.",
+    "withinChange": "Cambia quanto può differire"
   },
   "leather": {
     "EACH": "Sì, pelle per pelle",

@@ -77,6 +77,7 @@ export async function deliveryWindow(caller: CommandCaller, query: { readonly pu
           cameBefore: inUnit(before),
           hides: item.tracking !== 'HIDE' || number === null ? null : Math.max(0, number - (earlier.get(line.id)?.hides ?? 0)),
           countsHides: countsHides(line, before),
+          toleranceFrom: tolerances.get(line.id)?.source ?? ('NONE' as const),
           overPct: toleranceShown(tolerances.get(line.id), line.areaTolerancePct),
           underPct: underShown(tolerances.get(line.id), line.areaTolerancePct),
           waitsTest: line.requiresCrViTest || item.requiresCrViTest || item.isPpeComponent,

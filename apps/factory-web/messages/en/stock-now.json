@@ -165,7 +165,9 @@
       "tooMuch": "More came than we may take from this supplier. Put in stock what was ordered and send the rest back.",
       "contact": "This person has no e-mail address any more. Say that you told them yourself, or tell them later.",
       "other": "It could not be put in stock. Look at the numbers and try again."
-    }
+    },
+    "within": "{quantity} {uom} less: within {pct} %, so it is complete.",
+    "withinChange": "Change what may differ"
   },
   "leather": {
     "EACH": "Yes, hide by hide",

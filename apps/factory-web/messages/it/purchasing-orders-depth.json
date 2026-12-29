@@ -544,7 +544,8 @@
     "source": {
       "LINE": "Della riga",
       "RULE": "Una tolleranza di consegna",
-      "NONE": "Nessuna tolleranza"
+      "NONE": "Nessuna tolleranza",
+      "LEATHER": "La tolleranza della pelle dell’azienda"
     },
     "kind": {
       "EXACT": "Come previsto",

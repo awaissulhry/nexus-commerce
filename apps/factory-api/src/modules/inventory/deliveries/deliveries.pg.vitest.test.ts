@@ -520,6 +520,18 @@ describe('leather', () => {
     await bare(`DELETE FROM "StandardCost" WHERE "itemId" = $1 AND "validFrom" = '2020-01-01'`, [A.leather])
   })
 
+  it('leather ordered by its area: what the company lets differ is no difference; less than that still waits, more asks why', async () => {
+    // Nothing is agreed on the line nor with the supplier: the company's own two percent.
+    const order = await makeOrder([leather('150', 3)])
+    expect((await windowOf(order)).lines).toEqual([expect.objectContaining({ toleranceFrom: 'LEATHER', overPct: '2', underPct: '2' })])
+    const came = (area: string, extra = {}) => ({ lines: [{ purchaseOrderLineId: order.lines[0], sum: { area, hides: 3 }, ...extra }] })
+    expect(await press(order, came('149.25'))).toMatchObject({ missing: [] })
+    expect(await statusOf(order.id)).toBe('RECEIVED')
+    const short = await makeOrder([leather('150', 3)])
+    expect(await press(short, { lines: [{ purchaseOrderLineId: short.lines[0], sum: { area: '145', hides: 3 } }] })).toMatchObject({ missing: [{ quantity: '5.0000', uom: 'FT2' }] })
+    expect(await statusOf(short.id)).toBe('PARTLY_RECEIVED')
+  })
+
   it('only the sum: as many hides as came, together exactly the sum, each saying it was not measured', async () => {
     const order = await makeOrder([leather('100', 3)])
     const done = await press(order, { lines: [{ purchaseOrderLineId: order.lines[0], sum: { area: '100', hides: 3 } }] })

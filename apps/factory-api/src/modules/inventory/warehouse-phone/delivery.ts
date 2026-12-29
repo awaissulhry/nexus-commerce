@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { Uom } from '@nexus/factory-db'
+import { lineDifference } from '@nexus/factory-domain/inventory/receipts/rules'
 import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -27,6 +28,8 @@ import { moveOrderAfterFloorReceipt } from '../receiving/progress'
 import { expectedOrder, receiverOf } from '../receiving/read'
 import { queueLotLabels, queueTags } from '../receiving/tags'
 import { withUndoLeft } from './undo-left'
+import { leatherToleranceFor } from '../hides/tolerance'
+import { differenceTolerance, receiptTolerancesOf } from '../../purchasing/receiving'
 
 /** "3 pcs", "2,5 m": a quantity as people write it, in the paper's language. */
 const amountWords = (quantity: string, uom: Uom, locale: 'it' | 'en'): string =>
@@ -96,7 +99,7 @@ export const keyFor = (name: string, key: string): string => `${name}.${createHa
 export async function takeIn(caller: CommandCaller & { readonly log?: { warn(details: object, message: string): void } }, orderId: string, body: TakeInBody, idempotencyKey: string | undefined) {
   const context = receiverOf(caller)
   const facts = await caller.withClient(async (db) => {
-    const order = isUuid(orderId) ? await db.purchaseOrder.findUnique({ where: { id: orderId }, select: { id: true, companyId: true, siteId: true } }) : null
+    const order = isUuid(orderId) ? await db.purchaseOrder.findUnique({ where: { id: orderId }, select: { id: true, companyId: true, siteId: true, partyId: true } }) : null
     const company = order ? await db.company.findUnique({ where: { id: order.companyId }, select: { locale: true } }) : null
     return { order, locale: company?.locale === 'en' ? ('en' as const) : ('it' as const), hold: order ? await holdPlaceOf(db, order.siteId) : null }
   })
@@ -109,6 +112,8 @@ export async function takeIn(caller: CommandCaller & { readonly log?: { warn(det
     tools.audit({ action: 'inventory.usualPlaces', recordType: 'Location', recordId: place.id, companyId: order.companyId, siteId: order.siteId, after: { code: place.code, workerId: context.actorId } })
     return place
   })).result : null)
+
+  const leather = (await leatherToleranceFor(caller, order.companyId)).percent
 
   const { result } = await command(caller, { name: 'inventory.takeIn', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
     const { tx } = tools
@@ -134,7 +139,7 @@ export async function takeIn(caller: CommandCaller & { readonly log?: { warn(det
       const part = planned.badQuantity.has(line.purchaseOrderLineId) ? planned.bad.find((entry) => entry.line.id === line.purchaseOrderLineId) : undefined
       return part ? { ...line, note: `${notGoodWords(locale, part.fault, part.word)} (${amountWords(part.quantity, part.uom as Uom, locale)})` } : line
     })
-    const recorded = await recordReceiptInCommand(tools, { purchaseOrderId: order.id, lines: noted }, `inventory.takeIn:${idempotencyKey}`, { expectedVersion: body.version, heldLocation: hold, places }).catch((error: unknown) => {
+    const recorded = await recordReceiptInCommand(tools, { purchaseOrderId: order.id, lines: noted }, `inventory.takeIn:${idempotencyKey}`, { expectedVersion: body.version, heldLocation: hold, places, leather }).catch((error: unknown) => {
       // More than the order allows: the door never decides that, and the phone says so in its own words.
       if (error instanceof DomainError && error.code === 'conflict' && (error.issues ?? []).length > 0 && error.issues!.every((issue) => /^body\/lines\/\d+\/(quantity|differenceReason)$/.test(issue.path))) throw deliveryRefused('MORE', error.message)
       throw error
@@ -160,12 +165,14 @@ export async function takeIn(caller: CommandCaller & { readonly log?: { warn(det
     const bad = new Set(planned.bad.map((part) => part.line.id))
     const waiting = new Set(lying.filter((move) => hold !== null && move.toLocationId === hold.id && !bad.has(move.receiptLine!.purchaseOrderLineId!)).map((move) => move.receiptLine!.purchaseOrderLineId)).size
     const after = await readOrderLines(tx, order.id)
-    // Missing: of the things of this delivery only, in the order's own unit.
+    const tolerances = await receiptTolerancesOf(tx, order, after.lines, leather)
+    // Missing: of the things of this delivery only, in the order's own unit; what is within the tolerance is not missing.
     const missing = orderLines.flatMap((line) => {
       if (!body.lines.some((entry) => entry.purchaseOrderLineId === line.id)) return []
       const came = after.received.get(line.id) ?? received.get(line.id) ?? ZERO
       const now = after.lines.find((entry) => entry.id === line.id) ?? line
-      const open = expectedOf(now, came).minus(came)
+      const expected = expectedOf(now, came)
+      const open = lineDifference({ expected, receivedBefore: came, receiving: '0', ...differenceTolerance(tolerances.get(line.id), now.areaTolerancePct) }).complete ? ZERO : expected.minus(came)
       const base = new Dec(line.baseQuantity.toString())
       // Hides an order counts are missing by the hide; else leather is missing by its area.
       const hide = items.get(line.itemId)!.tracking === 'HIDE' && !countsHides(now, came)

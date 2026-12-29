@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useRef, type KeyboardEvent } from 'react'
 import { Check, ListPlus, MapPin, PackageCheck, Plus, X } from 'lucide-react'
 import { Banner, Disclosure, Field } from '@nexus/ui/components'
@@ -30,6 +31,8 @@ export interface CameWindowModel {
   readonly paperPhotos: readonly File[]
   readonly busy: boolean
   readonly problem: Phrase | null
+  /** Where the company says how far a measure of leather may differ; null: this person may not open it. */
+  readonly settingsHref?: string | null
 }
 export interface CameWindowActions {
   readonly onDraft: (next: Partial<CameDraft>) => void
@@ -87,7 +90,7 @@ export function CameWindow({ model, actions }: { readonly model: CameWindowModel
         <div className="fw-bn-stack">
           {model.problem ? <Banner tone="danger" title={t(model.problem.key, model.problem.params)} /> : null}
           <p className="fw-bn-hint">{t('came.filled')}</p>
-          <Things facts={facts} draft={draft} actions={actions} />
+          <Things settingsHref={model.settingsHref ?? null} facts={facts} draft={draft} actions={actions} />
           <div className="fw-bn-two">
             <Field label={t('came.paper')} hint={t('came.paperHint')}>
               <Input value={draft.paper} maxLength={60} placeholder={t('came.paperExample')} onChange={(event) => actions.onDraft({ paper: event.target.value })} />
@@ -106,7 +109,7 @@ export function CameWindow({ model, actions }: { readonly model: CameWindowModel
 }
 
 // ---- the things ----
-function Things({ facts, draft, actions }: { readonly facts: DeliveryFacts; readonly draft: CameDraft; readonly actions: CameWindowActions }) {
+function Things({ settingsHref, facts, draft, actions }: { readonly settingsHref: string | null; readonly facts: DeliveryFacts; readonly draft: CameDraft; readonly actions: CameWindowActions }) {
   const t = useStockWords()
   const locale = useLocale()
   return (
@@ -165,6 +168,12 @@ function Things({ facts, draft, actions }: { readonly facts: DeliveryFacts; read
                 </td>
                 <td className="fw-bn-end">
                   {state.missing ? <Tag tone="warning">{t('came.missing', { quantity: quantity(state.missing, locale), uom: wordFor(quantity(state.missing, locale), t(`uom.${state.missingUom}`)) })}</Tag> : null}
+                  {state.within ? (
+                    <span className="fw-bn-hint">
+                      {t('came.within', { quantity: quantity(state.within, locale), uom: wordFor(quantity(state.within, locale), t(`uom.${line.uom}`)), pct: quantity(line.underPct ?? '0', locale) })}{' '}
+                      {line.toleranceFrom === 'LEATHER' && settingsHref ? <Link href={settingsHref}>{t('came.withinChange')}</Link> : null}
+                    </span>
+                  ) : null}
                   {leather ? null : own.notGood ? (
                     <Button size="sm" onClick={() => actions.onNotGood(own.id, null)}>
                       {t('came.badCount', { quantity: state.bad ? quantity(state.bad, locale) : '?' })}

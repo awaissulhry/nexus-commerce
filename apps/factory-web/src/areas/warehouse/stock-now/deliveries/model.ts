@@ -129,6 +129,8 @@ export interface LineState {
   /** Less than is still to come, beyond what is no difference; `missingUom`: in this unit (hides an order counts are missing by the hide). */
   readonly missing: string | null
   readonly missingUom: string
+  /** Less than was ordered, but within what may differ: the line is complete all the same, and the window says why. */
+  readonly within: string | null
   /** More than was ordered, beyond what is no difference: the person says why it is kept. */
   readonly more: string | null
   /** How much is not good. */
@@ -136,7 +138,7 @@ export interface LineState {
 }
 export function stateOf(line: DueLine, draft: CameLineDraft): LineState {
   const came = cameOf(line, draft)
-  if (came === null) return { came: null, missing: null, missingUom: line.uom, more: null, bad: null }
+  if (came === null) return { came: null, missing: null, missingUom: line.uom, within: null, more: null, bad: null }
   const open = asDecimal(line.open)
   const all = sumDecimals([open, asDecimal(line.cameBefore)])
   const share = (pct: string | null) => multiplyDecimals(all, pct ?? '0', 100)
@@ -150,12 +152,13 @@ export function stateOf(line: DueLine, draft: CameLineDraft): LineState {
     const left = line.hides - hidesCame(draft)
     const expected = Number(came) + Number(line.cameBefore) + left * each
     const beyond = (pct: string | null): boolean => Math.abs(left) * each > (expected * Number(pct ?? '0')) / 100
-    return { came, missing: left > 0 && beyond(line.underPct) ? String(left) : null, missingUom: 'HIDE', more: left < 0 && beyond(line.overPct) ? String(-left) : null, bad: notGood }
+    return { came, missing: left > 0 && beyond(line.underPct) ? String(left) : null, missingUom: 'HIDE', within: null, more: left < 0 && beyond(line.overPct) ? String(-left) : null, bad: notGood }
   }
   return {
     came,
     missing: compareDecimals(came, under) < 0 ? subtractDecimals(open, came) : null,
     missingUom: line.uom,
+    within: compareDecimals(came, '0') > 0 && compareDecimals(came, open) < 0 && compareDecimals(came, under) >= 0 ? subtractDecimals(open, came) : null,
     more: compareDecimals(came, over) > 0 ? subtractDecimals(came, open) : null,
     bad: notGood,
   }

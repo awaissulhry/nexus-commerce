@@ -312,7 +312,7 @@ describe('the words', () => {
       for (const source of SOURCES) has(`date.sourceOf.${source}`)
       for (const state of ['HOLDS', 'NOT_VALID', 'OTHER_SUPPLIER', 'NOT_COVERING']) has(`kind.certificateState.${state}`)
       for (const kind of ['EXACT', 'WITHIN_TOLERANCE', 'OVER', 'SHORT']) has(`tolerance.kind.${kind}`)
-      for (const source of ['LINE', 'RULE', 'NONE']) has(`tolerance.source.${source}`)
+      for (const source of ['LINE', 'RULE', 'LEATHER', 'NONE']) has(`tolerance.source.${source}`)
       for (const key of ['failed', 'wrong', 'locked', 'noAuthenticator', 'tooMany']) has(`stepUp.problem.${key}`)
       has('later.days', 2)
     }

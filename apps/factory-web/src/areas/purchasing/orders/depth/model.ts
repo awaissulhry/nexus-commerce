@@ -576,7 +576,7 @@ export interface ReceiptLine {
   received: string
   /** null: nothing came yet. */
   difference: LineDifference | null
-  tolerance: { over: string; under: string; source: 'LINE' | 'RULE' | 'NONE' }
+  tolerance: { over: string; under: string; source: 'LINE' | 'RULE' | 'LEATHER' | 'NONE' }
   ended: boolean
 }
 
