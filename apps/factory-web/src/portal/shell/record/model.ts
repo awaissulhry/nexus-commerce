@@ -188,10 +188,11 @@ export function accountConversationHref(prefix: string, partyId: string): string
   return `${prefix}/open/Party/${encodeURIComponent(partyId)}`
 }
 
-/** Where the answer to news of a record with no page in the portal is written: the account conversation, which says so (`?answer=here`). */
+/** Where the answer to news of a record with no page in the portal is written: the account conversation, which says so (`?answer=here`). Its anchor
+ * is no part of the page: at `#messages` the browser would scroll that word away, and with none it keeps the news' own. */
 export const ANSWER_HERE = 'here'
 export function answerHref(prefix: string, partyId: string): string {
-  return `${accountConversationHref(prefix, partyId)}?answer=${ANSWER_HERE}#messages`
+  return `${accountConversationHref(prefix, partyId)}?answer=${ANSWER_HERE}#answer`
 }
 
 /** The route's rule: a record whose own page is built opens it, unless the address asks for its conversation page. */

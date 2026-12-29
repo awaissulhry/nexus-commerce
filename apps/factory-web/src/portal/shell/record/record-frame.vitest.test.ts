@@ -297,7 +297,7 @@ describe('B-TH-274 — the portal’s generic page: a record’s conversation as
 
   it('news of a kind that has no page here opens the conversation with us, and that says why; every other kind stays where it was', () => {
     const to = (type: string, page: string | null = null, view: string | null = null) => sentOnTo({ type, page, view, prefix: PREFIX, partyId: 'p-1' })
-    for (const type of ['ServiceCase', 'PaymentReminder', 'Certificate', 'MeasurementProfile']) expect(to(type), type).toBe(`${PREFIX}/open/Party/p-1?answer=here#messages`)
+    for (const type of ['ServiceCase', 'PaymentReminder', 'Certificate', 'MeasurementProfile']) expect(to(type), type).toBe(`${PREFIX}/open/Party/p-1?answer=here#answer`)
     expect(answerHref(PREFIX, 'p-1')).toBe(to('ServiceCase'))
     // A page of its own; the conversation asked for as a page; a kind we open here with no page of its own; the account itself (no circle).
     expect([to('Invoice', '/documents?invoice=i-1'), to('Invoice', '/documents?invoice=i-1', 'conversation'), to('Shipment'), to('Party')]).toEqual([`${PREFIX}/documents?invoice=i-1`, null, null, null])
@@ -306,6 +306,8 @@ describe('B-TH-274 — the portal’s generic page: a record’s conversation as
     for (const [locale, words] of [['en', 'has no page of its own here'], ['it', 'non ha una pagina propria qui']] as const) expect(createTranslator(locale, CATALOGUE[locale].portal!)('record.answerHere')).toContain(words)
     const here = page({ missing: false, subtitle: 'Write your answer in this conversation', homeHref: PREFIX, account: true, summary: null })
     expect(textOf(here)).toContain('Write your answer in this conversation')
+    // The page opens at its top, where the line stands: the anchor is no part of it.
+    expect(here).not.toContain('id="answer"')
   })
 
   it('a record that is not theirs reads like one that does not exist, with the way Home', () => {
