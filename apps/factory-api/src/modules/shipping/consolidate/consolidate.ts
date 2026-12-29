@@ -29,7 +29,8 @@ import { syncSystemHoldsInCommand } from '../holds/system'
 import { takeOverMarkValuesInCommand } from '../mark-values/store'
 import { chargeOnceOf } from '../packages/settle'
 import { joinOrderOf, joinOrdersOf, joinShipmentFacts, orderRefsOfShipments, ordersChanged, ordersOfShipment } from '../shipments/orders-of'
-import { officeShipment, packingChanged, shipmentDetail, shipmentToPlan, unpackSerialsOf } from '../shipments/shipments'
+import { ordersTakeShipTo } from '../../sales/orders/takes-ship-to'
+import { customersPlaceOf, followingOf, officeShipment, packingChanged, shipmentDetail, shipmentToPlan, unpackSerialsOf } from '../shipments/shipments'
 import { readSplitLines, type SplitLineFacts } from '../split/split'
 import { readShipment, type ShipmentHeader } from '../store'
 
@@ -246,6 +247,8 @@ async function moveInCommand(tools: CommandTools, sourceId: string, targetId: st
       const problem = row && facts ? joinProblems(facts, joinOrderOf(row))[0] : { code: 'CUSTOMER' as const, message: 'Sales order not found.' }
       if (problem) throw new DomainError('conflict', problem.message, [{ path: moveRefusalPath(`JOIN_${problem.code}`), message: problem.message }])
     }
+    // As when its goods are put on it one by one: an order whose address is still to follow takes this one; one that goes straight stays by itself.
+    await ordersTakeShipTo(tools, target.companyId, await followingOf(tx, joining, await customersPlaceOf(tx, target)))
   }
   // Goods on a quality hold (their work order, or the target) wait where they are (the database's ShipmentLine_awaits_quality_hold).
   const held = await holdOnPacking(tx, tools.context, { shipmentId: target.id, workOrderIds: [...new Set(moved.map((move) => move.line.workOrderId))] })

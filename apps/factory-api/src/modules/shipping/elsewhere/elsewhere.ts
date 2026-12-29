@@ -149,7 +149,7 @@ async function planOf(caller: CommandCaller, body: ElsewhereBody, permission: Pe
     // B-OP-040 (N6): the other orders asked, each checked against the first (B-OP-047: the real join rules only).
     const join = await joinShipmentFacts(client, { number: null, status: 'DRAFT', siteId, salesOrderId: order.id, shipTo })
     const others = await otherOrdersOf(client, context, { salesOrderId: order.id, salesOrderIds: body.salesOrderIds }, order.id, join)
-    const following = await followingOf(client, [order.id, ...others], { shipTo, addressId: body.shipToAddressId ?? null })
+    const following = await followingOf(client, [order.id, ...others], { shipTo, addressId: body.shipToAddressId ?? null }, order.id)
     const cells = await cellsFor(client, { siteId, partyId: order.partyId, salesOrderId: order.id, status: 'DRAFT', salesOrderIds: [order.id, ...others], join }, byCell, 'body/lines')
     // Each cell: what it can still ship, the release that covers these garments, whether its style is serial-tracked.
     const ids = [...byCell.keys()]

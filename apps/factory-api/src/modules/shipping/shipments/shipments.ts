@@ -540,11 +540,19 @@ async function otherOrdersOf(db: CommandTx, context: ReturnType<typeof officeCon
  * Of these orders, those whose delivery address is still to follow take `theirs`: where the customer wants the goods. Null: nobody can say it (the goods go
  * straight to somebody the customer named for another order, or a package has an address of its own): then such an order goes by itself.
  */
-export async function followingOf(db: CommandTx, orderIds: readonly string[], theirs: Omit<FollowingOrders, 'orderIds'> | null): Promise<FollowingOrders | null> {
-  const following = [...(await joinOrdersOf(db, orderIds)).values()].filter((row) => row.shipTo === null)
+export async function followingOf(db: CommandTx, orderIds: readonly string[], theirs: Omit<FollowingOrders, 'orderIds'> | null, first?: string): Promise<FollowingOrders | null> {
+  const orders = [...(await joinOrdersOf(db, orderIds)).values()]
+  // One that goes straight to somebody the customer named has its address already, and it is nobody else's: it travels with no other order. Only of
+  // the `first` one of a shipment may the office name another address.
+  for (const { id, number } of orders) if (id !== first && (await openDeliveryOfOrder(db, id))) throw new InvalidStateError(GOES_STRAIGHT.en(number), GOES_STRAIGHT.it(number))
+  const following = orders.filter((row) => row.shipTo === null)
   if (following.length === 0) return null
   if (theirs === null) throw new InvalidStateError(ADDRESS_FOLLOWS.en(following[0]!.number), ADDRESS_FOLLOWS.it(following[0]!.number))
   return { ...theirs, orderIds: following.map((row) => row.id) }
+}
+const GOES_STRAIGHT = {
+  en: (number: string) => `${number} goes straight to the person the customer named: send it by itself.`,
+  it: (number: string) => `${number} va direttamente alla persona indicata dal cliente: spediscilo da solo.`,
 }
 const ADDRESS_FOLLOWS = {
   en: (number: string) => `${number} has no delivery address yet: send it by itself, and say where it goes.`,
@@ -635,7 +643,7 @@ export async function planNewShipment(caller: CommandCaller, body: CreateShipmen
     // see, or another customer's, as an unknown one).
     const join = await joinShipmentFacts(client, { number: null, status: 'DRAFT', siteId, salesOrderId: order.id, shipTo })
     const others = await otherOrdersOf(client, context, body, order.id, join)
-    const following = await followingOf(client, direct ? others : [order.id, ...others], direct ? null : { shipTo: given ?? (order.shipTo as Prisma.InputJsonValue), addressId: body.shipToAddressId ?? null })
+    const following = await followingOf(client, direct ? others : [order.id, ...others], direct ? null : { shipTo: given ?? (order.shipTo as Prisma.InputJsonValue), addressId: body.shipToAddressId ?? null }, order.id)
     const shipment = { siteId, partyId: order.partyId, salesOrderId: order.id, status: 'DRAFT' as const, salesOrderIds: [order.id, ...others], join }
     const cells = byCell.size > 0 ? await cellsFor(client, shipment, byCell, 'body/lines') : new Map<string, ShippableCell>()
     const settings = await client.shippingSettings.findUnique({ where: { id: siteId }, select: { defaultTransportBy: true, defaultCarrierCode: true, defaultServiceCode: true, integrationAccountId: true } })
@@ -746,13 +754,13 @@ export async function draftInCommand(tools: CommandTools, draft: DraftInput, byC
 }
 
 /** Where the customer wants the goods of a shipment, as an address its orders may take; null: it is not theirs (see followingOf). */
-async function customersPlaceOf(db: CommandTx, shipment: ShipmentHeader): Promise<Omit<FollowingOrders, 'orderIds'> | null> {
+export async function customersPlaceOf(db: CommandTx, shipment: ShipmentHeader): Promise<Omit<FollowingOrders, 'orderIds'> | null> {
   if (shipment.packageId) return null
+  if (shipment.shipToAddressId === null && (await openDeliveryOfOrder(db, shipment.salesOrderId))) return null
   if (await legOf(db, shipment.id)) {
     const order = await db.salesOrder.findUniqueOrThrow({ where: { id: shipment.salesOrderId }, select: { shipTo: true } })
     return order.shipTo === null ? null : { shipTo: order.shipTo as Prisma.InputJsonValue, addressId: null }
   }
-  if (shipment.shipToAddressId === null && (await openDeliveryOfOrder(db, shipment.salesOrderId))) return null
   return { shipTo: shipment.shipTo as Prisma.InputJsonValue, addressId: shipment.shipToAddressId }
 }
 

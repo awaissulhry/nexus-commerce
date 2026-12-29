@@ -165,4 +165,45 @@ describe('an order whose delivery address is still to follow', () => {
     expect(early.customs).toMatchObject({ from: 'IT', to: 'CH', destination: 'EXPORT' })
     expect(await through(true)).toEqual(early)
   })
+
+  it('an order that goes straight to somebody the customer named travels with no other, and never takes another address', async () => {
+    const straight = (order: string) =>
+      w.force(
+        `INSERT INTO "OrderDeliverTo" (id, "tenantId", "partyId", "recordType", "recordId", name, lines, postcode, city, country, "createdById") SELECT $1, "tenantId", "partyId", 'SalesOrder', id, 'Made-up Rider', 'Via Privata 77', '00100', 'Roma', 'IT', $1 FROM "SalesOrder" WHERE id = $2`,
+        [newId(), order],
+      )
+    const says = (answer: Json) => [answer.status, answer.body.error?.message]
+    const no = [409, expect.stringContaining('goes straight to the person the customer named')]
+    const both = async () => ({ salesOrderId: w.orders.alpha2, salesOrderIds: [w.orders.alpha2, w.orders.so2], lines: await linesOf([w.lines.alpha2.BLK, 1], [w.lines.so2.BLK, 1]) })
+    const alone = async (order = w.orders.alpha2, line = w.lines.alpha2.BLK) => ({ salesOrderId: order, lines: await linesOf([line, 1]) })
+    const more = async (shipment: Json) => post(`/shipping/shipments/${shipment.body.shipment.id}/lines`, { lines: await linesOf([w.lines.so2.BLK, 1]) })
+    const offered = async () => ((await w.office('warehouse', 'GET', `/shipping/ready?salesOrderId=${w.orders.alpha2}&together=1`)).body.orders as Json[]).find((order) => order.salesOrderId === w.orders.so2)?.shipsWith
+    await linesOf([w.lines.alpha2.BLK, 1], [w.lines.so2.BLK, 1])
+    expect(await offered()).toMatchObject({ allowed: true })
+    await straight(w.orders.so2)
+    // The list does not offer it; and nobody puts it on a new shipment, or on one that is there already.
+    expect(await offered()).toMatchObject({ allowed: false, code: 'SHIP_TO' })
+    expect(says(await post('/shipping/shipments', { ...(await both()), shipToAddressId: await typed('Via Prima 1') }))).toEqual(no)
+    const made = await post('/shipping/shipments', { ...(await alone()), shipToAddressId: await typed('Via Prima 1') })
+    expect(made.status, made.text).toBe(201)
+    expect(says(await more(made))).toEqual(no)
+    // Nor by moving its goods over from a shipment of its own.
+    const own = await post('/shipping/shipments', await alone(w.orders.so2, w.lines.so2.BLK))
+    expect(own.status, own.text).toBe(201)
+    expect(own.body.shipment.shipTo).toMatchObject({ line1: 'Via Privata 77' })
+    const moved = await post(`/shipping/shipments/${own.body.shipment.id}/merge`, { version: own.body.shipment.version, intoShipmentId: made.body.shipment.id, intoVersion: made.body.shipment.version })
+    expect(says(moved)).toEqual(no)
+    // Also when it has the very address of the other one: its goods are for somebody else.
+    await w.force(`UPDATE "SalesOrder" SET "shipTo" = (SELECT "shipTo" FROM "SalesOrder" WHERE id = $1) WHERE id = $2`, [w.orders.alpha2, w.orders.so2])
+    expect(says(await post('/shipping/shipments', await both()))).toEqual(no)
+    // The other way round: nobody goes along with it, by our warehouse either.
+    await w.force(`UPDATE "OrderDeliverTo" SET "recordId" = $1 WHERE "recordId" = $2`, [w.orders.alpha2, w.orders.so2])
+    await w.force(`UPDATE "SalesOrder" SET "shipTo" = 'null'::jsonb WHERE id = $1`, [w.orders.so2])
+    for (const destination of [{ kind: 'CUSTOMER' }, { kind: 'OUR_WAREHOUSE', siteId: WAREHOUSE }]) {
+      const first = await post('/shipping/shipments', { ...(await alone()), destination })
+      expect(first.status, first.text).toBe(201)
+      expect(says(await more(first))).toEqual([409, expect.stringContaining('has no delivery address yet: send it by itself')])
+    }
+    expect(await places()).toEqual(['Via Prima 1', null])
+  })
 })
