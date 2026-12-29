@@ -377,7 +377,7 @@ describe('the checks before issue, in plain words', () => {
     const blocked = issueProblems(facts({ party: { status: 'BLOCKED', legalName: 'Beispiel GmbH' } }))
     expect(issueStops(blocked)).toEqual({
       stops: [],
-      warnings: [{ code: 'PARTY_BLOCKED', words: 'Beispiel GmbH is blocked: the invoice is issued to it only with your reason (or unblock it first, if that is right).', overridable: true }],
+      warnings: [{ code: 'PARTY_BLOCKED', words: 'Beispiel GmbH is blocked: the invoice is issued to it only with your reason (or unblock it first, if that is right).', said: { en: expect.stringContaining('is blocked'), it: 'Beispiel GmbH è bloccato: la fattura si emette solo con un tuo motivo (oppure prima sbloccalo, se è giusto).' }, overridable: true }],
     })
     const archived = issueProblems(facts({ party: { status: 'ARCHIVED', legalName: 'Beispiel GmbH' } }))
     expect(issueStops(archived).stops.map((problem) => problem.code)).toEqual(['PARTY_ARCHIVED'])

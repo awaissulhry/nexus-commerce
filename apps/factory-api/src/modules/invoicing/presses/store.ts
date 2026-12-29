@@ -23,12 +23,14 @@ export interface PressProblem {
   readonly code: string
   readonly path: string
   readonly message: string
+  /** In both languages, where the check has it in both. */
+  readonly said?: { readonly en: string; readonly it: string }
 }
 export const outcomeOf = (row: Pick<PressRow, 'outcome'>): PressOutcome => (row.outcome && typeof row.outcome === 'object' && !Array.isArray(row.outcome) ? (row.outcome as PressOutcome) : {})
 export const problemsOf = (row: Pick<PressRow, 'problem'>): PressProblem[] => (Array.isArray(row.problem) ? (row.problem as unknown as PressProblem[]) : [])
 /** A refusal's issues as the screen words them: by their code, the last part of the path when none is given. */
 export const problemRows = (issues: readonly Issue[], fallback: string, code = 'OTHER'): PressProblem[] =>
-  issues.length === 0 ? [{ code, path: '', message: fallback }] : issues.map((issue) => ({ code: (issue as { code?: string }).code ?? issue.path.split('/').at(-1) ?? code, path: issue.path, message: issue.message }))
+  issues.length === 0 ? [{ code, path: '', message: fallback }] : issues.map((issue) => ({ code: (issue as { code?: string }).code ?? issue.path.split('/').at(-1) ?? code, path: issue.path, message: issue.message, ...(issue.words ? { said: issue.words } : {}) }))
 
 export const readPress = (db: Reader, pressId: string): Promise<PressRow | null> => (isUuid(pressId) ? db.moneyPress.findUnique({ where: { id: pressId }, select: PRESS_COLUMNS }) : Promise.resolve(null))
 

@@ -2,6 +2,7 @@ import { ISSUE_WARNING_CODES } from '@nexus/factory-domain/invoicing/checks'
 import { onePerCustomer } from '@nexus/factory-domain/invoicing/presses/rules'
 import { HOLDS_WITH_REASON } from '@nexus/factory-domain/receivables/reminders'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
+import type { OverrideWarning } from '../../../../lib/window-shell/override'
 import { checkOf, DEPOSIT_FIRST, type FinanceAbilities, type Phrase } from '../../_shared/model'
 import type { Reminder } from '../../receivables/api'
 import type { Asked, DraftRow, Found, Goods, GoodsRow, LateRow, Look, MailState, NotSentRow, PaperFrame, Press, PressProblem, RefusedRow, SaidRow, Work } from './api'
@@ -176,9 +177,9 @@ export function pressProblemOf(problem: PressProblem): { readonly from: 'finance
 export const UNDO_REFUSALS = ['ACTED', 'TAKEN_BACK', 'REFUSED'] as const
 
 /** The warnings a person may pass with a reason ("Do it anyway"); null: one of them is a stop. */
-export function warningsOf(problems: readonly PressProblem[]): { code: string; words: string }[] | null {
+export function warningsOf(problems: readonly PressProblem[]): OverrideWarning[] | null {
   if (problems.length === 0 || problems.some((problem) => !problem.path.startsWith('override/'))) return null
-  return problems.map((problem) => ({ code: problem.path.slice('override/'.length), words: problem.message }))
+  return problems.map((problem) => ({ code: problem.path.slice('override/'.length), words: problem.message, ...(problem.said ? { said: problem.said } : {}) }))
 }
 
 /** What a press answered: what is on its way (its presses are taken back together), and the rows that could not go. */
