@@ -3,6 +3,7 @@
 import { useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalBand, usePortalFrame } from '../../shell/frame'
+import { closedHere } from '../../shell/model'
 import { AccountClosedView } from '../account/view/AccountClosedView'
 import { PeoplePage } from './PeoplePage'
 
@@ -28,5 +29,5 @@ function Closed() {
   const t = useT('portal-account')
   const frame = usePortalFrame()
   usePortalBand({ title: t('people.title'), back: { href: frame.prefix, label: t('closed.home') } })
-  return <AccountClosedView model={{ homeHref: frame.prefix, admins: (frame.access?.admins ?? []).map((admin) => admin.displayName), title: t('people.closed') }} />
+  return <AccountClosedView model={{ ...closedHere(frame), title: t('people.closed') }} />
 }

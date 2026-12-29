@@ -26,6 +26,7 @@
     "title": "This page is not part of your access",
     "ask": "To see your orders, ask your admin: {names}.",
     "askAdmin": "To see your orders, ask the admin of your organisation.",
+    "askUs": "Your company does not have this page. If you need it, write to us in the chat.",
     "home": "Go to Home"
   },
   "band": {

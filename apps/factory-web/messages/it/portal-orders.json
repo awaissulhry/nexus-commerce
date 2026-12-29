@@ -26,6 +26,7 @@
     "title": "Questa pagina non fa parte del vostro accesso",
     "ask": "Per vedere i vostri ordini chiedete al vostro amministratore: {names}.",
     "askAdmin": "Per vedere i vostri ordini chiedete all’amministratore della vostra organizzazione.",
+    "askUs": "La vostra azienda non ha questa pagina. Se vi serve, scriveteci nella chat.",
     "home": "Vai alla Home"
   },
   "band": {
