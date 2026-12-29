@@ -74,6 +74,8 @@
       "bodyEmpty": "Il messaggio non può essere vuoto.",
       "oneLine": "L'oggetto è una sola riga.",
       "stale": "Nel frattempo qualcun altro ha cambiato questo modello: è stato riletto.",
+      "staleSame": "Nel frattempo qualcun altro ha cambiato le stesse parole, quindi nulla è stato salvato. Quello che vedi è tuo: se salvi, sostituisce il suo.",
+      "staleClosed": "Nel frattempo qualcun altro ha messo in uso questa versione, quindi non si può più cambiare. Quello che hai scritto non è stato salvato.",
       "noRight": "Non puoi cambiare i modelli di questa società.",
       "invalid": "Le parole sono state rifiutate così come sono: controlla ogni campo."
     },

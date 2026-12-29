@@ -6,7 +6,6 @@ import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
-import { rebased } from '../../../lib/typed-cell/form'
 import { downloadText, liveMatches, useLive } from '../_shared/hooks'
 import { problemKey } from '../_shared/model'
 import {
@@ -24,6 +23,7 @@ import {
   type ComplaintRow,
   type SafetyAlert,
   type StyleOption,
+  type Complaint,
 } from './api'
 import {
   COMPLAINT_BAR,
@@ -41,9 +41,11 @@ import {
   recordHref,
   refusalKey,
   todayHere,
+  triageAfter,
   triageDraftOf,
   triageProblems,
   type ComplaintsAddress,
+  type TriageDraft,
 } from './model'
 import type { ComplaintsRows, Notice, TriageModel } from './view-model'
 import { useLogComplaint } from './use-log-complaint' // F-OS-303
@@ -220,8 +222,9 @@ function ComplaintsContainer() {
     },
     [api],
   )
+  /** `kept`: read again after a save that was not taken, with what one typed over what the complaint said then. */
   const loadTriage = useCallback(
-    async (id: string) => {
+    async (id: string, kept: { readonly over: Complaint; readonly draft: TriageDraft } | null = null) => {
       const read = ++triageRead.current
       triageKey.current = null
       setTriage((current) => ({
@@ -243,7 +246,7 @@ function ComplaintsContainer() {
       try {
         const complaint = await getComplaint(api, id)
         if (read !== triageRead.current) return
-        setTriage((current) => (current && current.id === id ? { ...current, loaded: { status: 'ready', value: complaint }, draft: triageDraftOf(complaint, me, null) } : current))
+        setTriage((current) => (current && current.id === id ? { ...current, loaded: { status: 'ready', value: complaint }, ...triageAfter(complaint, me, kept) } : current))
         if (can.filesRead) await loadTriagePhotos(id, read)
       } catch (error) {
         if (read !== triageRead.current) return
@@ -354,15 +357,13 @@ function ComplaintsContainer() {
       } catch (error) {
         triageKey.current = null
         if (isStale(error)) {
-          await loadTriage(complaint.id)
-          // What one typed stays; what somebody else set meanwhile is never sent back as it was.
-          setTriage((current) => (current ? { ...current, problem: 'refusal.conflict', draft: rebased(triageDraftOf(complaint, me, null), draft, current.draft) } : current))
+          await loadTriage(complaint.id, { over: complaint, draft })
           return
         }
         setTriage((current) => (current ? { ...current, busy: false, confirmSafety: false, problem: refusalKey(error) } : current))
       }
     },
-    [api, triage, queue, go, load, loadCounts, loadTriage, me],
+    [api, triage, queue, go, load, loadCounts, loadTriage],
   )
 
   // ---- live ---------------------------------------------------------------------------------------------------------------------

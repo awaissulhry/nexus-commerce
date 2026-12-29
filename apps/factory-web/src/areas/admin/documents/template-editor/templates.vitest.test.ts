@@ -20,7 +20,7 @@ import { createSavedReply, deleteSavedReply, listSavedReplies, updateSavedReply 
 import { REPLIES, repliesAnswer } from '../mail-templates/replies/fixtures'
 import { deleteReach, draftBody, draftOf, draftProblems, mailPartOf, newDraft, NO_FILTER, replyPreview, replyRowHeld, replyRowsOf, saveHeld as replySaveHeld } from '../mail-templates/replies/model'
 import { designScreen as mailEditorScreen } from './mail/fixtures'
-import { insertAt, mailProblems, newVersionHeld, publishHeld, refusalOf, refusalReloads, saveHeld, wordProblems } from './model'
+import { insertAt, mailProblems, newVersionHeld, publishHeld, readAgainSays, refusalOf, refusalReloads, saveHeld, wordProblems } from './model'
 
 /**
  * B-W2b-432 — Admin › Documents' mails: the words' problems in this web's words, the draft and what a save sends, what each
@@ -310,3 +310,15 @@ describe('B-TH-279 saved replies: the rows, the draft, what a save sends, what e
 
 // The design cases (with the editor drawn in place) are drawn in mail-templates/replies/replies.vitest.test.ts.
 // ---- end B-TH-279
+
+describe('a mail template read again after somebody was faster', () => {
+  const before = { subject: 'Your order', body: 'Dear {{name}}' }
+  const typed = { ...before, body: 'Hello {{name}}' }
+  it('says that one\'s own words would replace the other\'s, or that the version is no draft any more; else only that somebody was faster', () => {
+    expect(readAgainSays(before, typed, { ...before, body: 'Hi {{name}}', status: 'DRAFT' })).toBe('tpl.problem.staleSame')
+    expect(readAgainSays(before, typed, { ...before, subject: 'Your new order', status: 'DRAFT' })).toBeNull()
+    expect(readAgainSays(before, typed, { ...before, status: 'ACTIVE' })).toBe('tpl.problem.staleClosed')
+    expect(readAgainSays(before, before, { ...before, status: 'ACTIVE' })).toBeNull()
+    for (const locale of ['en', 'it'] as const) for (const key of ['staleSame', 'staleClosed'] as const) expect(CATALOGUE[locale]['admin-templates'][`tpl.problem.${key}`]).toBeTruthy()
+  })
+})

@@ -24,7 +24,7 @@ import {
 // th-backend-g step 3 (B-TH-098's web half): a version keeps its own language (any of the five), never turned into Italian.
 import { isMessageLanguage, type MessageLanguage } from '@nexus/factory-domain/templates/message-languages'
 const messageLanguageOf = (language: string): MessageLanguage => (isMessageLanguage(language) ? language : 'it')
-import { mailChanges, mailDraftOf, mailProblems, refusalOf, refusalReloads, type MailDraft } from './model'
+import { mailChanges, mailDraftOf, mailProblems, readAgainSays, refusalOf, refusalReloads, type MailDraft } from './model'
 import type { EditorConfirm, EditorNotice, EditorRead } from './view/shared'
 import { mailEditorHref, MailTemplateEditorView, type MailEditorModel } from './view/MailTemplateEditorView'
 
@@ -90,6 +90,9 @@ export function MailTemplateEditorPage({ templateId }: { templateId: string }) {
   const load = useCallback(async (keep = false) => {
     try {
       const answer = await getEmailTemplate(api, templateId)
+      const before = current.current
+      const said = keep && before.template && before.draft ? readAgainSays(before.template, before.draft, answer.template) : null
+      if (said) setNotice({ key: said, tone: 'danger' })
       setRead({ status: 'ready', template: answer.template, mayManage: answer.mayManage })
       setDraft(follow(mailDraftOf(answer.template), keep && answer.template.status === 'DRAFT'))
       setChangedElsewhere(false)
