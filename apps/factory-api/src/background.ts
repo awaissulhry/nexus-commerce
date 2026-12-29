@@ -125,7 +125,7 @@ import { routingCheckpointHandlers } from './modules/product/routing-depth/check
 import { escalationCron } from './modules/plant/requests/escalation'
 import { callEscalationCron } from './modules/production/calls/escalation'
 // A call for help on the phones that sleep: the first ring (worker), and again until somebody comes (scheduler).
-import { callRingHandler } from './modules/production/calls/phone-ring/handler'
+import { callerRingHandler, callRingHandler } from './modules/production/calls/phone-ring/handler'
 import { ringAgainClock } from './modules/production/calls/phone-ring/again'
 import { forgetRingsCron } from './modules/production/calls/phone-ring/forget'
 import { watchPushKeys } from './platform/notifications/push/key-print'
@@ -370,7 +370,7 @@ const W2B_394_HANDLERS: readonly EventHandler[] = [mailRouteHandler(), inquiryFr
 const W2B_398_HANDLERS: readonly EventHandler[] = [customerNoticeHandler(), takenBackNoticeHandler(), trackingProblemsHandler(), carrierPodHandler(), returnLabelsUsedHandler(), paperCameHandler(), fullBoxHandler()]
 /** A customer's packages: a piece that quality released joins, a shipment that left or was cancelled is followed. */
 const PACKAGE_HANDLERS: readonly EventHandler[] = packageHandlers()
-const CALL_RING_HANDLERS: readonly EventHandler[] = [callRingHandler()]
+const CALL_RING_HANDLERS: readonly EventHandler[] = [callRingHandler(), callerRingHandler()]
 // B-W2b-407: a receipt posted or reversed, a supplier invoice approved or voided → its purchase price variances; a shipment left or came back from the carrier → its cost of goods sold (GATE-ACCOUNTANT: only while the company's switch is on).
 const W2B_407_HANDLERS: readonly EventHandler[] = [...ppvHandlers(), ...costOfSalesHandlers()]
 // B-W2b-428: an order, a shipment, a scan, a cost entry or a receipt → that company's facts of the day rebuilt (quiet 5 minutes).
