@@ -84,6 +84,12 @@ export async function letGo(request: FastifyRequest, shipmentId: string, holdId:
   const standing = await standingYesFor(request, context, shipment)
   if (standing.view.seen !== body.seen) throw changed(shipment)
   if (!standing.view.may) {
+    // Two people in the same moment: the other's yes stands already, and only its hold is not lifted yet. They go, and that is what was asked for.
+    const said = await saidYes(request, context, shipment)
+    if (said) {
+      await syncSystemHolds(system, [shipment.id])
+      return { context, shipment, said }
+    }
     const others = standing.view.people
     throw refused('NOT_YOUR_YES', others.length > 0 ? `${others.join(', ')} can say yes to shipment ${shipment.number}.` : `Nobody else may say yes to shipment ${shipment.number}: an administrator names somebody in the approval rules, the customer pays, or the limit is raised.`)
   }
