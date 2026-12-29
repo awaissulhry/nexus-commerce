@@ -111,14 +111,14 @@
   gap: var(--nds-density-gap);
   font-weight: var(--nds-font-weight-bold);
 }
-.fw-cut-anyway-sign {
+.fw-floor-dialog-body.fw-cut-anyway-sign {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--nds-density-gap);
   align-items: start;
 }
 @media (max-width: 640px) {
-  .fw-cut-anyway-sign {
+  .fw-floor-dialog-body.fw-cut-anyway-sign {
     grid-template-columns: minmax(0, 1fr);
   }
 }

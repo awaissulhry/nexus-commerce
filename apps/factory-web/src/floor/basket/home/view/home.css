@@ -5,7 +5,7 @@
  * (Urdu reads right to left). Nothing to tap under 48 px; 360 / 390 / 430 px: every row may shrink, nothing scrolls sideways.
  */
 
-.fw-home {
+.fw-bk-stack.fw-home {
   gap: var(--nds-space-16);
 }
 .fw-hsec {
@@ -497,7 +497,7 @@ button.fw-fy {
 }
 /* ── a phone: a lower Scan button, smaller numbers ────────────────────────────────────────────────────────────────────── */
 @container nds-floor-frame (max-width: 759.98px) {
-  .fw-home {
+  .fw-bk-stack.fw-home {
     gap: var(--nds-space-12);
   }
   .nds-floor-btn.fw-scanbtn {
