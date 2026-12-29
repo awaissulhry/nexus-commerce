@@ -5,7 +5,7 @@ const AT = '2026-12-01T10:00:00.000Z'
 const LATER = '2026-12-01T11:00:00.000Z'
 const YES = { by: 'fiona', checkId: 'check-1' }
 /** Ten shirts and two coats that Anna planned, with Fiona's yes. */
-const said = (pieces = { shirt: 10, coat: 2 }): Covers => saidYes({ ...NOTHING_COVERED, since: ['anna'], putAt: AT }, pieces, YES)
+const said = (pieces: Covers['pieces'] = { shirt: 10, coat: 2 }): Covers => saidYes({ ...NOTHING_COVERED, since: ['anna'], putAt: AT }, pieces, YES)
 
 describe('what a yes to held goods covers', () => {
   it('counts pieces by order line and size', () => {
