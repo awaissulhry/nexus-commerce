@@ -197,7 +197,8 @@ export const BUSY_WORDS: BothWords = Object.freeze({ en: 'The factory is busy. T
 export const ARRIVED_PATH = 'request/arrived'
 export const ARRIVED_WORDS: BothWords = Object.freeze({
   en: 'Your press arrived. Only the answer was lost on the way: open the page again and see how it stands.',
-  it: 'Il tuo clic è arrivato. Si è persa solo la risposta: riapri la pagina e guarda a che punto è.',
+  // Neither "tu" nor "voi": the office reads it, and so do the portal and whoever holds a link.
+  it: 'Il clic è arrivato. Si è persa solo la risposta: la pagina riaperta mostra a che punto\u00a0è.',
 })
 
 /** A sentence that may hide a record has one Italian, whatever the place that refused gave: that of the list; "Not found." alone has none of its own. */

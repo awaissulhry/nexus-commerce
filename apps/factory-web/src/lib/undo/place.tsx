@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react'
 import { ToastProvider, useToast } from '@nexus/ui/components'
+import { Button } from '@nexus/ui/primitives'
 import { pageLanguage } from '../api/shape-sentence'
 import { onArrived } from '../api/ask-done'
 import { onSamePress } from '../api/same-press'
@@ -12,6 +13,7 @@ import { useLocale } from '../i18n/provider'
 import { doneAtFoot } from './done-at-foot'
 import { keepClear } from './foot'
 import { watchReach } from './reach'
+import { InTopWindow } from './view/InTopWindow'
 import { useUndoWords } from './words'
 
 /**
@@ -30,6 +32,8 @@ export interface ToastPlaceValue {
 
 /** Two sentences are read in this time. */
 const READ_MS = 12_000
+/** Two sentences and a button. */
+const PRESS_MS = 30_000
 
 const Place = createContext<ToastPlaceValue | null>(null)
 
@@ -41,9 +45,27 @@ export function ToastPlace({ hrefOf, children }: { readonly hrefOf: ToastPlaceVa
   useEffect(() => doneAtFoot(), [])
   const { toast } = useToast()
   useEffect(() => onFileRefused((words) => toast(words[pageLanguage()], 'danger', { duration: READ_MS })), [toast])
-  useEffect(() => onArrived((words) => toast(words[pageLanguage()], 'info', { duration: READ_MS })), [toast])
   const locale = useLocale()
   const t = useUndoWords()
+  useEffect(
+    () =>
+      onArrived((words) =>
+        // In the open window, if there is one: the button can be pressed there.
+        toast(
+          <InTopWindow tone="info" text="arrived">
+            <span className="fw-undo">
+              <span>{words[pageLanguage()]}</span>
+              <Button size="sm" variant="secondary" onClick={() => window.location.reload()}>
+                {t('openAgain')}
+              </Button>
+            </span>
+          </InTopWindow>,
+          'info',
+          { duration: PRESS_MS },
+        ),
+      ),
+    [toast, t],
+  )
   useEffect(() => onSamePress((since) => toast(t('samePress', { time: formatTime(since, { locale }) }), 'info', { duration: READ_MS })), [toast, t, locale])
   return <Place.Provider value={value}>{children}</Place.Provider>
 }

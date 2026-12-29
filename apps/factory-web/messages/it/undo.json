@@ -6,5 +6,6 @@
   "leave": "Lascia com'è",
   "changed": "Nel frattempo è cambiato. Guarda com'è ora prima di continuare.",
   "refused": "Non si può annullare qui. Non è cambiato nulla.",
-  "samePress": "Alle {time} hai premuto e non è arrivata una risposta chiara. Quella volta e questa valgono come una sola. La vuoi una seconda volta? Rifallo."
+  "samePress": "Alle {time} hai premuto e non è arrivata una risposta chiara. Quella volta e questa valgono come una sola. La vuoi una seconda volta? Rifallo.",
+  "openAgain": "Riapri la pagina"
 }

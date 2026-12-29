@@ -6,5 +6,6 @@
   "leave": "Leave it as it is",
   "changed": "It changed since. Look at it now before you do more.",
   "refused": "It cannot be undone here. Nothing changed.",
-  "samePress": "At {time} you pressed and no clear answer came. That press and this one count as one. Do you want it a second time? Do it again."
+  "samePress": "At {time} you pressed and no clear answer came. That press and this one count as one. Do you want it a second time? Do it again.",
+  "openAgain": "Open the page again"
 }
