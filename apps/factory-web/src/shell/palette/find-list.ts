@@ -2,6 +2,7 @@ import type { Part } from '@nexus/factory-domain/org/parts'
 import { FACTORY_RULES, type FactoryRule, type RuleId } from '@nexus/factory-domain/org/rules'
 import { cardOf } from '../../areas/admin/rules/cards'
 import { navAddresses, OFFICE_NAV, officeNavFor } from '../nav/office-nav'
+import { ruleHref } from '../../lib/rule-address/rule-address'
 
 /**
  * What a person looks for by plain words: a SETTING ("holiday", "vat", "customer login") and an ACT ("new customer"). One list for the
@@ -91,7 +92,7 @@ export const SETTINGS: readonly FindSetting[] = Object.freeze([
   { id: 'audit', place: 'app', page: '/admin/audit' },
   // ---- every rule by its question: its window on the page Rules, only with the right its own page asks to read it
   { id: 'rules', place: 'rules', page: '/admin/rules', listed: false },
-  ...FACTORY_RULES.map(({ id, part }: FactoryRule & { readonly id: RuleId }): FindSetting => ({ id, place: 'rules', page: '/admin/rules', href: `/admin/rules?rule=${id}`, needs: cardOf(id).needs, ...(part ? { part } : {}), listed: false })),
+  ...FACTORY_RULES.map(({ id, part }: FactoryRule & { readonly id: RuleId }): FindSetting => ({ id, place: 'rules', page: '/admin/rules', href: ruleHref(id), needs: cardOf(id).needs, ...(part ? { part } : {}), listed: false })),
 ])
 
 /** The settings page a rule stands on, for who wants the whole of it. */
