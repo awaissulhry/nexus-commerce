@@ -1,3 +1,7 @@
+import { periodOfMonth } from '@nexus/factory-domain/accounting/periods'
+import { readPeriodFacts } from '../../accounting/facts'
+import { companyFor } from '../../accounting/store'
+import { vatRegisterSheets } from '../../accounting/vat-registers/files'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
@@ -504,6 +508,61 @@ describe('self-invoices TD17-TD19 (FIN-095): listed with their deadline, issued 
     expect(await barred(`status:ISSUED;kind:TD17;supplier:${ids.supplierDe}`)).toEqual(['ISSUED'])
     expect(await barred('due:late')).toEqual([])
     expect((await as('GET', `/invoicing/self-invoices/candidates?companyId=${c1()}`)).candidates.map((row: Json) => row.supplierInvoiceId)).toEqual([S.us.id])
+  })
+})
+
+describe('a bill from abroad without its Italian document is said where people look (needs)', () => {
+  const month = () => TODAY().slice(0, 7)
+  const need = async (billId: string): Promise<Json> => as('GET', `/invoicing/self-invoices/needs/${billId}`)
+  const check = async (): Promise<Json> => (await as('GET', `/accounting/periods/${month()}?companyId=${c1()}&packages=PURCHASES_JOURNAL,VAT_REGISTERS`)).checks.find((entry: Json) => entry.code === 'SELF_INVOICES_MADE')
+  const today = async (): Promise<Json[]> => (await as('GET', '/home/today?limit=200&kind=SELF_INVOICE_DUE')).items
+  const say = (by: string) => as('POST', '/invoicing/self-invoices/made-by', { companyId: c1(), by })
+  const S: Json = {}
+
+  it('leather from Germany: the bill, the month and Today say it', async () => {
+    const bill = async (number: string): Promise<Json> => {
+      const made = await as('POST', '/payables/invoices', { companyId: c1(), partyId: ids.supplierDe, source: 'MANUAL', number, issueDate: TODAY(), currency: 'EUR', lines: [{ kind: 'GOODS', description: 'Leder, erfunden', netAmount: 200000, vatRatePct: '0.00' }] }, 201)
+      return made.invoice ?? made
+    }
+    S.bill = await bill('L-2026-001')
+    expect(await need(S.bill.id)).toMatchObject({ need: { kind: 'TD18', stands: 'NONE', invoiceId: null }, madeBy: null, may: { make: true, say: true } })
+    // Beside it: the services from the USA have none, and those from Germany have theirs, with a number, and it is not at the tax office.
+    expect(await check()).toMatchObject({ passed: false, count: 3 })
+    expect((await check()).fixes.map((fix: Json) => fix.number)).toContain('L-2026-001')
+    // Today only once the day of the law is near.
+    await admin(`UPDATE "SupplierInvoice" SET "receivedOn" = $2::date - 45 WHERE id = $1`, [S.bill.id, TODAY()])
+    expect(await today()).toEqual([expect.objectContaining({ record: expect.objectContaining({ type: 'SupplierInvoice', id: S.bill.id }) })])
+    await admin(`UPDATE "SupplierInvoice" SET "receivedOn" = $2::date WHERE id = $1`, [S.bill.id, TODAY()])
+  })
+
+  it('"our accountant makes them": said once, kept, nobody is asked again; and the way back', async () => {
+    await say('ACCOUNTANT')
+    expect(await need(S.bill.id)).toMatchObject({ need: { stands: 'NONE' }, madeBy: 'ACCOUNTANT' })
+    expect(await check()).toMatchObject({ passed: true, count: 0 })
+    expect(await today()).toEqual([])
+    expect((await wall('reader', 'POST' as 'GET', '/invoicing/self-invoices/made-by', { companyId: c1(), by: 'US' })).status).toBe(403)
+    await say('US')
+    expect(await check()).toMatchObject({ passed: false, count: 3 })
+  })
+
+  it('made, issued and sent: the bill says nothing any more, and the VAT stands in both registers, in the month the bill came', async () => {
+    const made = (await as('POST', '/invoicing/self-invoices', { supplierInvoiceId: S.bill.id, kind: 'TD18' }, 201)).selfInvoice
+    expect((await need(S.bill.id)).need).toMatchObject({ kind: 'TD18', stands: 'DRAFT', invoiceId: made.invoice.id })
+    await stepped()
+    const issued = (await as('POST', `/invoicing/invoices/${made.invoice.id}/issue`, {})).invoice
+    expect((await need(S.bill.id)).need).toMatchObject({ stands: 'NOT_SENT' })
+    await sendIt(issued.id)
+    expect((await need(S.bill.id)).need).toBeNull()
+    const reader = callerFor(h.database, { audience: 'office', tenantId: tenant.id, actorId: newId(), requestId: newId(), grants: [grant(['accounting.view' as Permission])] })
+    const company = await companyFor(reader, c1(), 'accounting.view' as Permission)
+    const sheets = await system().withClient(async (db) => {
+      return vatRegisterSheets(await readPeriodFacts(db, company, periodOfMonth(month() as never), ['VAT_REGISTERS']), 'en')
+    })
+    const rowsOf = (suffix: string) => sheets.find((sheet) => sheet.suffix === suffix)!.rows
+    const vat = { minor: 44000, currency: 'EUR' }
+    expect(rowsOf('_sales').filter((row) => row[2] === 'TD18')).toEqual([expect.arrayContaining([issued.number, vat, month()])])
+    // The bill's own row, once, with the VAT we wrote.
+    expect(rowsOf('_purchases').filter((row) => row[1] === 'L-2026-001')).toEqual([expect.arrayContaining(['TD18', { minor: 200000, currency: 'EUR' }, vat])])
   })
 })
 

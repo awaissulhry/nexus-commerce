@@ -388,6 +388,7 @@ describe('navigation, pages, words and the design fixtures', () => {
     used.add('today.kind.SUPPLIER_INVOICE_YES')
     used.add('today.kind.CUSTOMER_LATE')
     used.add('today.kind.SUPPLIER_INVOICES')
+    used.add('today.kind.SELF_INVOICE_DUE')
     // B-W2b-386: shipments at risk of missing their promise.
     used.add('today.kind.SHIPMENT_AT_RISK')
     for (const severity of ['HIGH', 'MEDIUM', 'LOW']) used.add(`today.severity.${severity}`)

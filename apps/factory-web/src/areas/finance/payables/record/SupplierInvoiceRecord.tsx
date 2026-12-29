@@ -1,5 +1,6 @@
 'use client'
 
+import { BillNeed } from '../self-invoices/BillNeed'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../lib/api/client'
@@ -257,6 +258,7 @@ export function SupplierInvoiceRecord({ invoiceId }: { invoiceId: string }) {
       depth={
         value
           ? {
+              need: value.status === 'VOIDED' ? null : <BillNeed supplierInvoiceId={value.id} companyId={value.company.id} version={value.version} prefix={prefix} />,
               goods: <GoodsBesideInvoice invoice={value} onWritten={() => void load()} />,
               claims: value.status === 'VOIDED' ? null : <InvoiceClaimsBeside invoice={value} prefix={prefix} onSettled={() => void load()} />,
               area: tab === 'match' ? <AreaCheck invoiceId={value.id} prefix={prefix} version={value.version} /> : null,

@@ -21,6 +21,8 @@ import type { YearEndCountFacts } from './year-end'
  *   INVOICES_AT_TAX_OFFICE      every invoice of the month went to the tax office (from here, or another way: a person or the accountant said so)
  *   INVOICE_NUMBERS_WHOLE       no number is missing between one invoice of ours and the next (the law counts 1, 2, 3 without a hole)
  *   SUPPLIER_INVOICES_LOOKED_AT (purchases journal) somebody said yes or no to every supplier invoice of the month
+ *   SELF_INVOICES_MADE          (purchases journal, VAT registers) every bill of the month from abroad without VAT has our own document with the
+ *                               Italian VAT, and it went to the tax office; not asked while the accountant makes them
  *   PAYMENTS_PLACED             every payment received in the month is placed on what it pays (or refunded)
  *   PLACEMENTS_WITHIN_PAYMENTS  no payment is placed (or refunded) beyond its amount
  *   TOTALS_EQUAL_ROWS           every invoice's totals are the sums of its VAT summary
@@ -42,6 +44,7 @@ export const CHECK_CODES = [
   'INVOICES_AT_TAX_OFFICE',
   'INVOICE_NUMBERS_WHOLE',
   'SUPPLIER_INVOICES_LOOKED_AT',
+  'SELF_INVOICES_MADE',
   'PAYMENTS_PLACED',
   'PLACEMENTS_WITHIN_PAYMENTS',
   'TOTALS_EQUAL_ROWS',
@@ -62,6 +65,7 @@ export const CHECK_TITLES: Readonly<Record<CheckCode, { readonly en: string; rea
   INVOICES_AT_TAX_OFFICE: { en: 'Every invoice went to the tax office', it: 'Ogni fattura inviata all’Agenzia delle Entrate' },
   INVOICE_NUMBERS_WHOLE: { en: 'No invoice number is missing', it: 'Nessun numero di fattura manca' },
   SUPPLIER_INVOICES_LOOKED_AT: { en: 'Every supplier invoice was looked at', it: 'Ogni fattura dei fornitori è stata guardata' },
+  SELF_INVOICES_MADE: { en: 'Every bill from abroad has its Italian document', it: 'Ogni fattura dall’estero ha la sua integrazione' },
   PAYMENTS_PLACED: { en: 'Payments placed', it: 'Incassi abbinati' },
   PLACEMENTS_WITHIN_PAYMENTS: { en: 'Placements never exceed payments', it: 'Abbinamenti entro gli incassi' },
   TOTALS_EQUAL_ROWS: { en: 'Totals equal row sums', it: 'Totali uguali alla somma delle righe' },
@@ -101,6 +105,7 @@ export function checksFor(packages: readonly AccountingPackage[], journalsOn = f
   return CHECK_CODES.filter((code) => {
     if (code === 'INTRASTAT_COMPLETE') return wanted.has('INTRASTAT')
     if (code === 'SUPPLIER_INVOICES_LOOKED_AT') return wanted.has('PURCHASES_JOURNAL')
+    if (code === 'SELF_INVOICES_MADE') return wanted.has('PURCHASES_JOURNAL') || wanted.has('VAT_REGISTERS')
     if (code === 'YEAR_END_SIGNED_OFF' || code === 'STOCK_VALUED') return wanted.has('YEAR_END_STOCK')
     if (code === 'WORK_ORDERS_CLOSED') return wanted.has('COST_OF_SALES')
     if (code === 'MAPPING_COMPLETE' || code === 'ENTRIES_BALANCE') return journalsOn && ENTRY_PACKAGES.some((pkg) => wanted.has(pkg))
@@ -198,6 +203,16 @@ export function supplierInvoicesLookedAtCheck(waiting: readonly { readonly id: s
     waiting.map((invoice) => ({ recordType: 'SupplierInvoice', recordId: invoice.id, number: invoice.number, field: null })),
     'Somebody said yes or no to every supplier invoice of the month.',
     (count, names) => `${count} supplier invoice(s) of the month wait for a yes or a no: ${names}.`,
+  )
+}
+
+/** Bills from abroad without VAT: until our own document (TD16 to TD19) is at the tax office, the VAT of the month is not whole. */
+export function selfInvoicesMadeCheck(missing: readonly { readonly supplierInvoiceId: string; readonly number: string }[]): CheckResult {
+  return result(
+    'SELF_INVOICES_MADE',
+    missing.map((bill) => ({ recordType: 'SupplierInvoice', recordId: bill.supplierInvoiceId, number: bill.number, field: null })),
+    'Every bill of the month from abroad has its Italian document, or the accountant makes them.',
+    (count, names) => `${count} bill(s) of the month from abroad have no Italian document (TD16 to TD19) at the tax office yet: ${names}.`,
   )
 }
 

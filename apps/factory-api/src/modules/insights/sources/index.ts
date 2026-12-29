@@ -56,6 +56,7 @@ import { finalInspections } from './final-inspections'
 import { supplierInvoiceYes } from '../../payables/to-pay/yes-notices'
 import { customersLate } from '../../receivables/late-on-today'
 import { supplierInvoices } from './supplier-invoices'
+import { selfInvoicesDue } from './self-invoices-due'
 
 /** One source per kind of Today (factory-domain insights/attention ATTENTION_KINDS). */
 export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
@@ -148,4 +149,5 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   // Products nobody said yet if they protect their rider: one row with the number.
   PRODUCT_PROTECTION: productProtection,
   SUPPLIER_INVOICES: supplierInvoices,
+  SELF_INVOICE_DUE: selfInvoicesDue,
 })

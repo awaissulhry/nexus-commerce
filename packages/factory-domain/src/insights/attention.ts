@@ -189,6 +189,9 @@ export const ATTENTION_KINDS = [
   // Supplier invoices that need work before anybody can say yes (no order named, a difference nobody answered): one row for each company with
   // how many; opened on We must pay. The ones that are ready stand one by one above (SUPPLIER_INVOICE_YES), so no invoice is told twice.
   'SUPPLIER_INVOICES',
+  // Bills from abroad without VAT whose Italian document (TD16 to TD19) is not at the tax office and whose day of the law is near: one row for
+  // each company, opened on the bill with the soonest day. Not while the accountant makes them.
+  'SELF_INVOICE_DUE',
   // Products about which nobody said yet if they protect their rider: one row with the number, for who edits products.
   'PRODUCT_PROTECTION',
   // People asked for their own data, a correction or to be forgotten, and the time the law gives runs out: for whoever answers them, until
@@ -772,6 +775,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [PAYABLES_APPROVE],
     decide: 'OPEN',
     live: ['supplier_invoice.received', 'supplier_invoice.changed', 'supplier_invoice.matched', 'supplier_invoice.difference_accepted', 'supplier_invoice.first_approved', 'supplier_invoice.approved', 'supplier_invoice.approval_withdrawn', 'supplier_invoice.disputed', 'supplier_invoice.reopened', 'supplier_invoice.voided'],
+  }),
+  // Bills from abroad that need our own Italian document (modules/insights/sources/self-invoices-due.ts), opened on the bill.
+  SELF_INVOICE_DUE: rule({
+    kind: 'SELF_INVOICE_DUE',
+    category: 'ALERT',
+    label: 'Bills from abroad: their Italian document',
+    view: PAYABLES_VIEW,
+    act: [INVOICES_MANAGE],
+    decide: 'OPEN',
+    live: ['supplier_invoice.received', 'supplier_invoice.changed', 'self_invoice.changed', 'e_invoicing.settings_changed', 'invoice.issued', 'invoice.sdi_status_changed'],
   }),
   // B-W2b-307: an SMV change proposed by someone else, waiting for a second person (never its proposer).
   SMV_CHANGE: rule({

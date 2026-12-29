@@ -356,7 +356,8 @@ describe('the owner: everything that waits, from every area and company, ranked'
     // + RECEIPT_STOPPED (goods that have their yes and could not be posted).
     // + NOTE_MISSING (packed goods without their delivery note).
     // + PRODUCT_PROTECTION (products nobody said yet if they protect their rider, one row for each company).
-    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(54)
+    // + SELF_INVOICE_DUE (bills from abroad without their Italian document, one row for each company).
+    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(55)
     expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toContain('WORK_ORDER_CHANGE')
     for (const entry of answer.counts.byKind as Json[]) {
       const pressed = await ok('owner', `/home/today?limit=200&kind=${entry.kind}`)
