@@ -3,6 +3,7 @@ import { PERIOD_LOCK_ISSUES } from '@nexus/factory-domain/accounting/periods'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { isEveryCustomerRefusal } from '../../production/_shared/customer/model'
 import type { CountLine, CountQuery, CountRecord, CountRow, CountStatus, CountTiles } from './api'
+import type { CellSave } from './view-model'
 // N33: the filter bar above the list.
 import { COUNT_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
 import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
@@ -435,6 +436,18 @@ export function readProblem(error: unknown): string {
   if (error.kind === 'not_found') return 'problem.gone'
   return 'problem.read'
 }
+
+/** A number whose answer was lost and that the count shows now was saved: "no connection, try again" is not true any more. */
+export function settledCells(cells: Readonly<Record<string, CellSave>>, lines: readonly CountLine[] | null): Readonly<Record<string, CellSave>> {
+  const settled = (lines ?? []).filter((line) => {
+    const cell = cells[line.id]
+    return cell?.state === 'failed' && cell.sent !== undefined && sameQuantity(cell.sent, typedValue(line))
+  })
+  return settled.length === 0 ? cells : { ...cells, ...Object.fromEntries(settled.map((line) => [line.id, { state: 'saved' as const }])) }
+}
+
+/** A step whose answer was lost, taken when the count stood at `from`: it stands elsewhere now, so somebody took it. */
+export const goneOn = (from: CountStatus | null, now: CountStatus | null): boolean => from !== null && now !== null && from !== now
 
 /** Live: a count's own events and the stock moves its apply posts. */
 export const COUNT_EVENTS = ['inventory.count_changed', 'inventory.count_recorded', 'inventory.count_applied', 'inventory.count_signed_off'] as const

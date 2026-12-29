@@ -544,6 +544,7 @@
     "found": "La merce trovata è una riga dell'inventario.",
     "removed": "Riga {seq} rimossa.",
     "back": "L'inventario {number} è annullato: la giacenza è come prima.",
+    "goneOn": "La risposta si è persa per strada, ma l'inventario è andato avanti: il suo stato è in alto.",
     "backAsked": "Per annullarlo serve il sì di una seconda persona: lo chiede l'inventario {number}."
   },
   "problem": {

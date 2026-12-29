@@ -38,9 +38,10 @@ import {
   type CountPlace,
   type CountReason,
   type CountRecord as CountRecordValue,
+  type CountStatus,
   type LineEntry,
 } from '../api'
-import { countProblem, countsCan, isCountEvent, readCount, readProblem, recordTabOf, firstTabOf, sameQuantity, softLockedOf, typedField, typedValue, type Phrase } from '../model'
+import { countProblem, countsCan, isCountEvent, readCount, readProblem, recordTabOf, firstTabOf, goneOn, sameQuantity, settledCells, softLockedOf, typedField, typedValue, type Phrase } from '../model'
 import { openPdf, openStored, saveXlsx } from '../papers'
 import { CountsMessages } from '../parts'
 import type { CellSave, CountRecordModel, FoundDraft, FoundModel, LinesPart, Loaded, Notice, PlaceChoice, RecordDialog } from '../view-model'
@@ -105,7 +106,7 @@ function CountRecordContainer({ countId }: { countId: string }) {
   const [diffs, setDiffs] = useState<CountRecordModel['diffs']>({ items: null, more: false, problem: null })
   const [diffsCursor, setDiffsCursor] = useState<number | null>(null)
   const [reasons, setReasons] = useState<CountReason[] | null>(null)
-  const [cells, setCells] = useState<Record<string, CellSave>>({})
+  const [cells, setCells] = useState<Readonly<Record<string, CellSave>>>({})
   const [typed, setTyped] = useState<Typed[]>([])
   const [asOf, setAsOf] = useState<string | null>(null)
   const [dialog, setDialog] = useState<RecordDialog | null>(null)
@@ -262,7 +263,8 @@ function CountRecordContainer({ countId }: { countId: string }) {
         return true
       } catch (error) {
         const words = countProblem(error)
-        setCell(line.id, { state: 'failed', words })
+        const lost = isApiError(error) && error.kind === 'unavailable'
+        setCell(line.id, { state: 'failed', words, ...(lost && 'recount' in entry ? { sent: entry.recount } : lost && 'counted' in entry ? { sent: entry.counted } : {}) })
         // A newer version of the line (someone typed it meanwhile): read the lines again, the person types again.
         if (isApiError(error) && error.kind === 'conflict' && error.code !== 'invalid_state') reread()
         return false
@@ -326,11 +328,27 @@ function CountRecordContainer({ countId }: { countId: string }) {
 
   // ---- the steps -------------------------------------------------------------------------------------------------------------
 
+  // A step whose answer was lost, and the count goes on all the same: the window that says "try again" closes, and the page says what is true.
+  const [lost, setLost] = useState<{ readonly from: CountStatus | null; readonly window: RecordDialog['kind'] | null } | null>(null)
+  useEffect(() => {
+    if (!lost || !goneOn(lost.from, countStatus)) return
+    setLost(null)
+    // Another window that was opened since keeps what is typed in it.
+    if (dialog?.kind === lost.window) {
+      setDialog(null)
+      setProblem(null)
+    }
+    setNotice({ tone: 'info', words: { key: 'done.goneOn' } })
+  }, [lost, countStatus, dialog])
+  useEffect(() => setCells((now) => settledCells(now, lines.items)), [cells, lines.items])
+
   const step = useCallback(
     async (run: () => Promise<CountRecordValue | null>, done: Notice | null, then?: () => void) => {
       if (busy) return
+      const from = current.current?.status ?? null
       setBusy(true)
       setProblem(null)
+      setLost(null)
       try {
         const next = await run()
         if (next) setRecord({ status: 'ready', value: next })
@@ -342,6 +360,7 @@ function CountRecordContainer({ countId }: { countId: string }) {
         const words = countProblem(error)
         if (dialog) setProblem(words)
         else setNotice({ tone: 'danger', words })
+        if (isApiError(error) && error.kind === 'unavailable') setLost({ from, window: dialog?.kind ?? null })
         if (isApiError(error) && error.kind === 'conflict' && error.code !== 'invalid_state') void load()
       } finally {
         setBusy(false)
