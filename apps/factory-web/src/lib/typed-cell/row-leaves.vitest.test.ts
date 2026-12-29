@@ -14,6 +14,7 @@ describe('a row that leaves its sheet while somebody types in it', () => {
     expect(rule).toContain("if (typed) say(t('left'))")
     // One figure pressed on the cell opens it with that figure in it: no `input` tells of it.
     expect(rule).toContain('typed: typedBy(by)')
+    expect(rule).toContain("event.target.matches('[type=checkbox], [type=radio]')")
     for (const locale of ['en', 'it']) expect((JSON.parse(read(`../../../messages/${locale}/typed-cell.json`)) as Record<string, string>).left, locale).toBeTruthy()
   })
 })

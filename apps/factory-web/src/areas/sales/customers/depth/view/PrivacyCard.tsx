@@ -126,9 +126,10 @@ function PrivacyDialogView({ model, actions }: { model: PrivacyModel; actions?: 
     )
   }
   const problem = dialog.tried ? wordsProblem(dialog.words) : null
-  const words = (label: string, hint: string) => (
+  /** `first`: the cursor stands here as the window opens; not where the window first says what can not be undone. */
+  const words = (label: string, hint: string, first: boolean) => (
     <Field label={label} required hint={hint} error={problem ? say(problem) : undefined}>
-      <Textarea rows={3} value={dialog.words} data-autofocus onChange={(event) => actions?.onDraft?.({ ...dialog, words: event.target.value })} />
+      <Textarea rows={3} value={dialog.words} data-autofocus={first || undefined} onChange={(event) => actions?.onDraft?.({ ...dialog, words: event.target.value })} />
     </Field>
   )
   const failed = dialog.failed ? (
@@ -161,7 +162,7 @@ function PrivacyDialogView({ model, actions }: { model: PrivacyModel; actions?: 
           <Field label={cp('privacy.objectionDay')} hint={cp('privacy.objectionDayHint')}>
             <DateField value={dialog.day ?? model.today} max={model.today} onChange={(value) => actions?.onDraft?.({ ...dialog, day: value })} />
           </Field>
-          {words(t('objection.words'), t('objection.wordsHint'))}
+          {words(t('objection.words'), t('objection.wordsHint'), true)}
           {failed}
         </div>
       </Modal>
@@ -218,7 +219,7 @@ function PrivacyDialogView({ model, actions }: { model: PrivacyModel; actions?: 
         ) : (
           <div className="fw-cdp-stack">
             <p className="fw-cdp-hint">{t('copy.body')}</p>
-            {words(t('copy.words'), t('copy.wordsHint'))}
+            {words(t('copy.words'), t('copy.wordsHint'), true)}
             {failed}
           </div>
         )}
@@ -269,7 +270,7 @@ function PrivacyDialogView({ model, actions }: { model: PrivacyModel; actions?: 
             <p className="fw-cdp-hint">{t('erase.blanks')}</p>
           </Banner>
           <p className="fw-cdp-hint">{t('erase.keeps')}</p>
-          {words(t('erase.words'), t('erase.wordsHint'))}
+          {words(t('erase.words'), t('erase.wordsHint'), false)}
           <p className="fw-cdp-hint">{t('erase.code')}</p>
           {failed}
         </div>

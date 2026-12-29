@@ -33,7 +33,8 @@ export function useRowLeaves(has: (row: string) => boolean, say: (words: string)
     () => ({
       began: (row, by) => void (open.current = { row, typed: typedBy(by) }),
       typing: (event) => {
-        if (!(event.target instanceof Element)) return
+        // A row that is ticked is not typed in: a tick gives `input` too.
+        if (!(event.target instanceof Element) || event.target.matches('[type=checkbox], [type=radio]')) return
         const row = event.target.closest('.ag-row')?.getAttribute('row-id')
         if (row) typedRow.current = row
         else if (open.current && event.target.closest('.ag-popup')) open.current.typed = true
