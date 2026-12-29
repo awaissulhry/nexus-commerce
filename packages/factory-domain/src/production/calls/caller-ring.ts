@@ -1,6 +1,6 @@
 import type { ReaderLocale } from './place'
 import { RING, ringState, testWordsOf, type LockWords, type Quiet } from './phone-ring'
-import { comingSince, hereSince, hurtNow, isOldCall, nobodyCameFrom, RING_EVERY_MS, type Comer, type HurtCall } from './ring'
+import { comingSince, hereSince, hurtNow, isOldCall, leftAtOf, nobodyCameFrom, RING_EVERY_MS, type Comer, type HurtCall } from './ring'
 import { isOpenCall } from './rules'
 
 /**
@@ -79,8 +79,7 @@ export function callerRings(call: HurtCall, comers: readonly Comer[], left: read
   const moment = callerMomentOf(call, comers, left)
   if (moment === null || now.getTime() < moment.at.getTime()) return null
   // Who was there for an hour and went a moment ago: the call is not old (./ring signOf).
-  const leftAt = left.length === 0 ? null : new Date(Math.max(...left.map((one) => one.endedAt.getTime())))
-  if (isOldCall({ ...call, leftAt }, comers, now)) return null
+  if (isOldCall({ ...call, leftAt: leftAtOf(call, left) }, comers, now)) return null
   if (line === null || line.triedAt.getTime() < moment.at.getTime()) return moment.says
   // It was told since. (Taken for the moment before this one it says nothing of now.)
   if (line.lastSentAt !== null && line.lastSentAt.getTime() >= moment.at.getTime()) return null

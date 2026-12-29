@@ -91,7 +91,7 @@ export type Tended = 'rang' | 'silenced' | 'nothing'
 export const readCall = (caller: CommandCaller, callId: string): Promise<RingCall | null> =>
   caller.withClient(async (db: Reader) => {
     const call: RingCall | null = await db.helpCall.findUnique({ where: { id: callId }, select: RING_CALL })
-    return call && (await withLeft(db, [call], new Date()))[0]!
+    return call && (await withLeft(db, [call]))[0]!
   })
 const readAlarm = (caller: CommandCaller, call: Pick<RingCall, 'id' | 'siteId'>) => caller.withClient((db) => db.callAlarm.findFirst({ where: { siteId: call.siteId, callId: call.id }, select: ALARM }))
 const tenantOf = (caller: CommandCaller): string => (caller.factoryContext as { readonly tenantId: string }).tenantId
