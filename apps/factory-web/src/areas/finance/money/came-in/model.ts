@@ -2,7 +2,7 @@ import { bankReferenceProblem } from '@nexus/factory-domain/payments/payments'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
 import { numberInText } from '@nexus/factory-domain/payments/matching/match'
 import type { AheadOrder, OpenItem } from '../../_shared/api'
-import { allocationsOf, amountText, leftToPlace, parseAmount, placementProblems, placingOrder, suggestPlacement } from '../../_shared/model'
+import { allocationsOf, amountText, leftToPlace, parseAmount, placementProblems, placingOrder, suggestPlacement, takesAhead } from '../../_shared/model'
 import { planOf } from '../../_shared/placement'
 
 /**
@@ -91,9 +91,6 @@ function namedOrder(draft: CameInDraft, items: readonly OpenItem[], orders: read
   const named = orders.filter((order) => numberInText(order.number, words) || numberInText(order.reference, words))
   return named.length === 1 ? named[0]! : null
 }
-/** The orders that can take so much. */
-export const takesAhead = (orders: readonly AheadOrder[], amount: number): AheadOrder[] => (amount <= 0 ? [] : orders.filter((order) => (order.upTo ?? 0) >= amount))
-
 /**
  * The money split: what goes on the papers (`papers`, the draft with that amount) and what was paid ahead for an order. An order the bank's words
  * name, or a person found by its number, takes the money before the papers of other things; one picked afterwards takes what has no place.

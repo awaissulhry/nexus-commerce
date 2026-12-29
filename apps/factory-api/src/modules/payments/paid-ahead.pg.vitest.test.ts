@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -6,6 +6,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 // The factory-db seeds are no package export: a test reads them where they live.
+import { seed as seedBank, type BankSeed } from '../../../../../packages/factory-db/seed/bank'
 import { seed as seedCore } from '../../../../../packages/factory-db/seed/_core'
 import { seed as seedReceivables } from '../../../../../packages/factory-db/seed/receivables'
 import { seedUuid } from '../../../../../packages/factory-db/src/seeding'
@@ -22,6 +23,7 @@ import { startHarness, type Harness } from '../../platform/auth/sessions/testing
 
 let h: Harness
 let app: FastifyInstance
+let bank: BankSeed
 
 const NS = 'money-paid-ahead'
 const id = (name: string) => seedUuid(NS, name)
@@ -29,7 +31,7 @@ const A = { tenant: id('tenant'), company: id('company:A'), P1: id('party:P1'), 
 const TODAY = businessDate(new Date())
 const grant = (permissions: Permission[]): Grant => ({ permissions, companies: 'all', sites: 'all', parties: 'all' })
 const office = (permissions: Permission[]): SessionContext => ({ audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grant(permissions)] })
-const FINANCE: Permission[] = ['payments.view', 'payments.record', 'payments.void', 'invoices.view', 'orders.view', 'orders.moneyPlan', 'money.price']
+const FINANCE: Permission[] = ['payments.view', 'payments.record', 'payments.void', 'invoices.view', 'orders.view', 'orders.moneyPlan', 'payments.bank.view', 'payments.bank.import', 'payments.bank.match', 'files.upload', 'files.read', 'money.price']
 const SESSIONS: Record<string, SessionContext> = {
   finance: office(FINANCE),
   /** Writes money down, and may not change what an order asks. */
@@ -66,6 +68,7 @@ beforeAll(async () => {
   h = await startHarness('money_paid_ahead')
   await seedCore({ db: h.database, namespace: NS })
   await seedReceivables({ db: h.database, namespace: NS })
+  bank = await seedBank({ db: h.database, namespace: NS })
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     { database: h.database, routesRoot: fileURLToPath(new URL('../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null), logger: false },
@@ -153,5 +156,57 @@ describe('money paid ahead for an order that asked for no deposit', () => {
     await takeBack(payment)
     expect([await plan(), (await requests()).at(-1)]).toEqual([['DEPOSIT OPEN 30000'], 'OPEN 30000'])
     expect((await papers()).items.filter((item: Json) => item.orderId === orderId)).toMatchObject([{ target: 'DEPOSIT_REQUEST', openAmount: 30_000 }])
+  })
+})
+
+describe('a line of the bank for an order nobody asked a deposit for', () => {
+  let serial = 0
+  /** The bank's file with one movement in; answers its line, read again whenever it is asked. */
+  const cameIn = async (cents: number, words: string) => {
+    const reference = `T-AHEAD-${++serial}`
+    const day = `${TODAY.slice(8, 10)}/${TODAY.slice(5, 7)}/${TODAY.slice(0, 4)}`
+    const body = Buffer.from(['Data contabile;Data valuta;Importo;Causale;Ordinante;IBAN ordinante;Riferimento banca', `${day};${day};${Math.floor(cents / 100)},${String(cents % 100).padStart(2, '0')};${words};Made-up payer;;${reference}`].join('\n'), 'utf8')
+    const announced = await ok('finance', 'POST', '/payments/bank/statements/uploads', { companyId: A.company, originalName: `${reference}.csv`, sizeBytes: body.length, sha256: createHash('sha256').update(body).digest('hex') }, 201)
+    expect((await app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: body })).statusCode).toBe(200)
+    await ok('finance', 'POST', `/files/${announced.file.id}/complete`)
+    await ok('finance', 'POST', '/payments/bank/statements', { fileId: announced.file.id, bankAccountId: bank.bankAccountIds.companyA }, 201)
+    const [line] = await admin<{ id: string }>('SELECT id FROM "BankLine" WHERE "bankReference" = $1', [reference])
+    return { id: line!.id, reference, read: async (session = 'finance') => (await ok(session, 'GET', `/payments/bank/lines/${line!.id}`)).line as Json }
+  }
+  let orderNumber = ''
+
+  beforeAll(async () => {
+    // The plan somebody left as they wanted it (the last case) is over: the order stands with nothing asked again.
+    await h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM "SalesOrderMilestone" WHERE "orderId" = '${orderId}'; UPDATE "DepositRequest" SET status = 'CANCELLED', "statusNote" = 'Made-up: over' WHERE "orderId" = '${orderId}'; COMMIT`)
+    orderNumber = (await admin<{ number: string }>('SELECT number FROM "SalesOrder" WHERE id = $1', [orderId]))[0]!.number
+  })
+
+  it('its words name the order: the line says so, to who may do it', async () => {
+    const line = await cameIn(30_000, `Acconto ordine ${orderNumber}`)
+    expect((await line.read()).paidAhead).toMatchObject({ orderId, number: orderNumber, partyId: A.P1 })
+    expect((await line.read('clerk')).paidAhead).toBeNull()
+    // More than the order asks, and words that name nothing: no offer.
+    expect((await (await cameIn(gross + 1, `Acconto ordine ${orderNumber}`)).read()).paidAhead).toBeNull()
+    expect((await (await cameIn(30_100, 'Acconto')).read()).paidAhead).toBeNull()
+
+    const said = await ok('finance', 'POST', `/payments/bank/lines/${line.id}/match`, { partyId: A.P1, forOrder: { orderId, amount: 30_000 } }, 201)
+    expect(said).toMatchObject({ recorded: true, paymentId: expect.any(String) })
+    expect([await plan(), (await requests()).at(-1)]).toEqual([['DEPOSIT PAID 30000', `ON_INVOICE OPEN ${gross - 30_000}`], 'PAID 30000'])
+    const after = await line.read()
+    expect([after.state, after.paidAhead, after.accepted.items.length]).toEqual(['MATCHED', null, 1])
+
+    // Taken back in Bank: the line is to match again and names the order again, and nobody asks for a deposit.
+    await ok('finance', 'POST', `/payments/bank/matches/${after.accepted.id}/reverse`, { version: after.accepted.version, reason: 'Made-up: not this one' })
+    expect([await plan(), (await requests()).at(-1), (await line.read()).paidAhead?.orderId]).toEqual([[`ON_INVOICE OPEN ${gross}`], 'CANCELLED 30000', orderId])
+  })
+
+  it('from Money it goes the same way back; the clerk is told no; money out is no deposit', async () => {
+    const line = await cameIn(12_345, `Deposit ${orderNumber}`)
+    const said = await ok('finance', 'POST', `/payments/bank/lines/${line.id}/match`, { partyId: A.P1, forOrder: { orderId, amount: 12_345 } }, 201)
+    await takeBack({ id: said.paymentId })
+    expect([await plan(), (await line.read()).state]).toEqual([[`ON_INVOICE OPEN ${gross}`], 'TO_MATCH'])
+    expect((await refused('clerk', `/payments/bank/lines/${line.id}/match`, { partyId: A.P1, forOrder: { orderId, amount: 12_345 } }, 404)).code).toBe('not_found')
+    const [out] = await admin<{ id: string }>('SELECT id FROM "BankLine" WHERE amount < 0 AND "companyId" = $1 LIMIT 1', [A.company])
+    await refused('finance', `/payments/bank/lines/${out!.id}/match`, { partyId: A.P1, forOrder: { orderId, amount: 1_000 } }, 400)
   })
 })

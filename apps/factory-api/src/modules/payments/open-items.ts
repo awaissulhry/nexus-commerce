@@ -5,7 +5,7 @@ import { PAYMENTS_VIEW } from '@nexus/factory-domain/payments/permissions'
 import { openOnDeposit, openOnInvoice } from '@nexus/factory-domain/payments/payments'
 import { PAYMENTS_WRITE_OFF } from '@nexus/factory-domain/payments/write-offs/permissions'
 import { suggestOldestFirst, unplacedOf } from '@nexus/factory-domain/payments/refunds'
-import { asMoney } from '@nexus/factory-domain/money/marked'
+import { asMoney, type Money } from '@nexus/factory-domain/money/marked'
 import { depositCode } from '@nexus/factory-domain/sales/deposits/deposits'
 import type { CommandCaller } from '../../core/command'
 import { paymentTermsOf } from '../invoicing/facts'
@@ -157,8 +157,8 @@ export async function openItems(caller: CommandCaller, query: { companyId: strin
 
     const takes = await aheadOrdersOf(client, actorOf(context), { companyId: query.companyId, partyId: query.partyId }, now)
     const noneAhead = takes.length > 0 && (noneNow || (await noDepositInvoiceNow(client, query, now)))
-    const ahead: ((typeof takes)[number] & { ownInvoice: 'BY_ITSELF' | 'NOT_NEEDED' | 'VAT_FIRST' })[] = []
-    for (const order of takes) ahead.push({ ...order, ownInvoice: noneAhead ? 'NOT_NEEDED' : (await orderVatOf(client, order.id, now))?.words ? 'VAT_FIRST' : 'BY_ITSELF' })
+    const ahead: (Omit<(typeof takes)[number], 'upTo'> & { upTo: Money<'price', number>; ownInvoice: 'BY_ITSELF' | 'NOT_NEEDED' | 'VAT_FIRST' })[] = []
+    for (const order of takes) ahead.push({ ...order, upTo: asMoney('price', order.upTo), ownInvoice: noneAhead ? 'NOT_NEEDED' : (await orderVatOf(client, order.id, now))?.words ? 'VAT_FIRST' : 'BY_ITSELF' })
 
     return {
       items: items.map(({ open, amount, noInvoiceDeposit, depositToCarry, carriedDeposit, ...item }) => ({
