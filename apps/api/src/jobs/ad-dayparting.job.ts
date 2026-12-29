@@ -33,6 +33,7 @@ import { isGoalMode } from './ad-rank-defend.job.js'
 import { allowChange, engineGuardNote, nothingHeld, openEngineGuard, readEnginePosture, type EngineGuard, type EngineGuardReport } from '../services/advertising/ads-engine-guard.js'
 import { isRankOwnedFloor } from '../services/advertising/rank-release.service.js'
 import { isHeldLow, isLifting, isStopped } from '../services/advertising/normal-bid.js'
+import { STOP_SOURCE_SELECT, noLowBidsWhy } from '../services/advertising/stop-truth.js'
 import { brainOwnedCampaignIds } from '../services/advertising/bid-brain/live.js'
 import { leverHeldNote, readLeverHolds, type LeverHeld } from '../services/advertising/brain/engine-skips.js'
 
@@ -332,7 +333,7 @@ export async function multiplierWaitWhy(s: { campaignId: string; originalBids: u
 // BB-6 — `brainOwned`: classic schedules on a campaign the bid brain owns, left to the brain (one writer per campaign).
 // ONE BRAIN AB-6 — `leverHeld`: schedules left because a product's brain owns (or the Owner holds) the campaign's ad-group
 // default bids, per lever; `leverHoldsUnread`: who holds them could not be read (the write gate decided).
-export interface DaypartingSummary { evaluated: number; changed: number; bidsAdjusted: number; guard?: EngineGuardReport; brainOwned?: number; leverHeld?: LeverHeld; leverHoldsUnread?: boolean }
+export interface DaypartingSummary { evaluated: number; changed: number; bidsAdjusted: number; /** Closed windows of campaigns that very low bids do not stop (stop-truth.ts). */ notStopped?: number; guard?: EngineGuardReport; brainOwned?: number; leverHeld?: LeverHeld; leverHoldsUnread?: boolean }
 
 export async function runDaypartingOnce(): Promise<DaypartingSummary> {
   // Goal-mode schedules (a baseline/window rank target) are owned by the
@@ -380,6 +381,7 @@ export async function runDaypartingOnce(): Promise<DaypartingSummary> {
   const clockNow = await dbNow()
   let changed = 0
   let bidsAdjusted = 0
+  let notStopped = 0 // a closed window of a campaign whose bids cannot go low (stop-truth.ts): its ads go on
   // 1c — the account dial and this engine's caps, read once per run. Each schedule's campaign asks for its permit
   // once, before its first write, so a campaign is never split.
   const guard = schedules.length || parked.length ? await openEngineGuard('dayparting') : null
@@ -387,7 +389,7 @@ export async function runDaypartingOnce(): Promise<DaypartingSummary> {
     const inWindow = shouldDeliver((s.windows as Window[]) ?? [], s.timezone, clockNow)
     const desired = inWindow ? 'ENABLED' : 'PAUSED'
     const multiplier = activeMultiplier((s.windows as Window[]) ?? [], s.timezone, clockNow)
-    const campaign = await prisma.campaign.findUnique({ where: { id: s.campaignId }, select: { status: true, bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedBy: true, marketplace: true } })
+    const campaign = await prisma.campaign.findUnique({ where: { id: s.campaignId }, select: { status: true, bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedBy: true, marketplace: true, ...STOP_SOURCE_SELECT } })
     if (!campaign) continue
     // W1-6 — the campaign's market: that market's own "most actions per run" (the ads strategy) counts its changes too.
     const permit = guard!.permit({ market: campaign.marketplace })
@@ -492,7 +494,8 @@ export async function runDaypartingOnce(): Promise<DaypartingSummary> {
     if (!inWindow && isStopped(campaign) && isRankOwnedFloor(campaign.bidsSuppressedBy) && (await stopsLeftOpen([s.campaignId]).catch(() => new Set<string>())).has(s.campaignId) && allow('floor')) {
       try { writes += await finishStop(s.campaignId, { actor: `automation:dayparting-${s.id}` as AdsActor, reason: 'dayparting: window closed, a bid was still above the stop' }) } catch (e) { logger.warn('[dayparting] a stop could not be finished', { scheduleId: s.id, error: (e as Error).message }) }
     }
-    if (!inWindow && !isStopped(campaign) && allow('floor')) {
+    if (!inWindow && !isStopped(campaign) && noLowBidsWhy(campaign)) notStopped++
+    else if (!inWindow && !isStopped(campaign) && allow('floor')) {
       try { writes += await suppressCampaignBids(s.campaignId, { actor: `automation:dayparting-${s.id}` as AdsActor, reason: 'dayparting: window closed → bids floored (no-pause)' }); changed++ } catch (e) { logger.warn('[dayparting] suppress failed', { scheduleId: s.id, error: (e as Error).message }) }
     }
     guard!.settle(permit, writes, held)
@@ -509,16 +512,16 @@ export async function runDaypartingOnce(): Promise<DaypartingSummary> {
     const r = await giveBackMultiplier(s, 'bid multiplier given back — its schedule is switched off', guard!)
     if (r.restored) { changed++; bidsAdjusted += r.restored }
   }
-  logger.info('[dayparting] tick', { evaluated: schedules.length, changed, bidsAdjusted })
+  logger.info('[dayparting] tick', { evaluated: schedules.length, changed, bidsAdjusted, ...(notStopped ? { notStopped } : {}) })
   return {
-    evaluated: schedules.length, changed, bidsAdjusted, ...(guard ? { guard: guard.report() } : {}), ...(brainOwned.size ? { brainOwned: brainOwned.size } : {}),
+    evaluated: schedules.length, changed, bidsAdjusted, ...(notStopped ? { notStopped } : {}), ...(guard ? { guard: guard.report() } : {}), ...(brainOwned.size ? { brainOwned: brainOwned.size } : {}),
     ...(leverHolds.total() ? { leverHeld: leverHolds.counts() } : {}), ...(leverHolds.unread ? { leverHoldsUnread: true } : {}),
   }
 }
 
 /** 1c — the run's summary line: the counts, plus what the dial or the caps held back (nothing extra on a normal run). */
 export function daypartingSummaryLine(r: DaypartingSummary): string {
-  return `evaluated=${r.evaluated} changed=${r.changed}${engineGuardNote(r.guard)}${r.brainOwned ? ` brain-owned=${r.brainOwned} (the bid brain runs them)` : ''}${leverHeldNote(r.leverHeld, r.leverHoldsUnread)}`
+  return `evaluated=${r.evaluated} changed=${r.changed}${r.notStopped ? ` not-stopped=${r.notStopped} (Brands and Display: very low bids do not stop them)` : ''}${engineGuardNote(r.guard)}${r.brainOwned ? ` brain-owned=${r.brainOwned} (the bid brain runs them)` : ''}${leverHeldNote(r.leverHeld, r.leverHoldsUnread)}`
 }
 
 export async function runDaypartingCron(): Promise<void> {

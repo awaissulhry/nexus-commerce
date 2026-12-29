@@ -1,0 +1,102 @@
+/**
+ * What a stop can stop. A stop is very low bids (ads-bid-suppression.service.ts), so it works where Nexus can take a bid that low, and nowhere else:
+ *
+ *   Sponsored Products             a bid of 2 cents: stopped
+ *   Display that pays for clicks   2 cents too, but only by a writer that sends there (`allowSbSd`, a request a person approved); the engines do not
+ *   Display that pays for views    Amazon's lowest is a whole amount for 1,000 views, which still buys views
+ *   Sponsored Brands               Amazon's lowest is 10 to 15 cents for a click, and an ad group's own bid is not sent at all
+ *
+ * There a stop sets no mark: it used to, no bid moved, and the campaign read "very low bids" for ever while its ads ran at full bids. The writer hears why.
+ * `clearFalseStops` takes the marks of before away.
+ */
+import { SPONSORED_BRANDS, SPONSORED_DISPLAY, SPONSORED_PRODUCTS, adProductLabel, adProductOf, type AdProductSource } from '@nexus/shared/ads-ad-product'
+import { bidCostType } from '@nexus/shared/ads-market-limits'
+import type { Prisma } from '@prisma/client'
+import prisma from '../../db.js'
+import { logger } from '../../utils/logger.js'
+import { STOP_HOLD_KIND } from './bid-brain/facts.js'
+import { NO_MARK } from './low-bid-memory.js'
+
+export type StopSource = AdProductSource & { costType?: string | null }
+/** The columns `noLowBidsWhy` reads, for a select. */
+export const STOP_SOURCE_SELECT = { type: true, adProduct: true, costType: true } as const
+
+/** Why very low bids cannot stop this campaign; null: they can. `allowSbSd`: the writer sends to the endpoints of Brands and Display. Pure. */
+export function noLowBidsWhy(campaign: StopSource | null | undefined, allowSbSd = false): string | null {
+  const product = adProductOf(campaign)
+  if (product == null || product === SPONSORED_PRODUCTS) return null
+  if (product === SPONSORED_BRANDS) return 'it is a Sponsored Brands campaign, and its lowest bid at Amazon is too high for a stop'
+  if (product !== SPONSORED_DISPLAY) return `it is a ${adProductLabel(product)} campaign, and Nexus only reads it`
+  const pays = bidCostType(campaign?.costType)
+  if (pays === 'VCPM') return 'it is a Sponsored Display campaign that pays for views, and its lowest bid at Amazon still buys views'
+  return allowSbSd && pays === 'CPC' ? null : 'it is a Sponsored Display campaign, and Nexus does not lower its bids by itself'
+}
+
+const ENGINE = 'automation:'
+/** The actor of the clean-up, in the log of changes. */
+export const FALSE_STOP_ACTOR = 'automation:low-bid-watch'
+export const FALSE_STOP_NOTE = 'It read "very low bids", but it was never stopped: no bid had been lowered. The wrong sign is gone. Nothing was sent to Amazon'
+type Row = { cents: number; suppressedFromBidCents: number | null }
+export interface FalseStops { cleared: Array<{ campaignId: string; adGroupId: string | null; by: string }>; left: Array<{ campaignId: string; adGroupId: string | null; why: 'a person' | 'no owner' | 'low bid' | 'remembered bid' }> }
+
+/** What a mark holds. Nothing: every bid is over the bid of the stop, and remembers itself at most. (0: no bid of its own, as an ad group of Brands.) */
+const holds = (rows: readonly Row[], floorCents: number | null): 'low bid' | 'remembered bid' | null =>
+  rows.some((r) => r.cents > 0 && r.cents <= (floorCents ?? 2)) ? 'low bid' : rows.some((r) => r.suppressedFromBidCents != null && r.suppressedFromBidCents !== r.cents) ? 'remembered bid' : null
+
+/**
+ * The marks that a stop of before left on a campaign, or on an ad group, whose bids it never lowered. Only a mark of an engine goes, only where no bid stands
+ * at the low bid of the stop and none remembers another bid than its own; a mark of a person stays, and so does one with a person's stop beside it. Nexus only:
+ * nothing is sent. Each one that goes is a line in the changes of its campaign. New ones cannot come, so a second run finds nothing.
+ */
+export async function clearFalseStops(): Promise<FalseStops> {
+  const out: FalseStops = { cleared: [], left: [] }
+  const notProducts = { OR: [{ adProduct: { in: [SPONSORED_BRANDS, SPONSORED_DISPLAY] } }, { adProduct: null, type: { in: ['SB', 'SD'] } }] } as Prisma.CampaignWhereInput
+  const group = { id: true, defaultBidCents: true, suppressedFromBidCents: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true, targets: { where: { isNegative: false }, select: { bidCents: true, suppressedFromBidCents: true } } } as const
+  const campaigns = await prisma.campaign.findMany({
+    where: { AND: [notProducts, { OR: [{ bidsSuppressedAt: { not: null } }, { adGroups: { some: { bidsSuppressedAt: { not: null } } } }] }] },
+    select: { id: true, ...STOP_SOURCE_SELECT, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true, adGroups: { select: group } }, orderBy: { id: 'asc' },
+  })
+  if (!campaigns.length) return out
+  const beside = await prisma.bidHold.findMany({ where: { campaignId: { in: campaigns.map((c) => c.id) }, targetId: null, kind: STOP_HOLD_KIND, endedAt: null }, select: { campaignId: true, by: true } })
+  const rowsOf = (g: (typeof campaigns)[number]['adGroups'][number]): Row[] => [{ cents: g.defaultBidCents, suppressedFromBidCents: g.suppressedFromBidCents }, ...g.targets.map((t) => ({ cents: t.bidCents, suppressedFromBidCents: t.suppressedFromBidCents }))]
+  for (const c of campaigns) {
+    if (!noLowBidsWhy(c)) continue
+    // A writer that sends to Display really lowers there: such a stop is no wrong mark, whoever made it.
+    const sent = !noLowBidsWhy(c, true), real = (rows: readonly Row[], floorCents: number | null) => sent && rows.some((r) => r.cents <= (floorCents ?? 2) && r.suppressedFromBidCents != null && r.cents < r.suppressedFromBidCents)
+    const marks = [...(c.bidsSuppressedAt ? [{ adGroupId: null as string | null, m: c, rows: c.adGroups.flatMap(rowsOf) }] : []), ...c.adGroups.filter((g) => g.bidsSuppressedAt).map((g) => ({ adGroupId: g.id as string | null, m: g, rows: rowsOf(g) }))]
+    for (const { adGroupId, m, rows } of marks) {
+      if (real(rows, m.bidsSuppressedFloorCents)) continue
+      const why = m.bidsSuppressedBy == null ? 'no owner' as const : !m.bidsSuppressedBy.startsWith(ENGINE) || (!adGroupId && beside.some((h) => h.campaignId === c.id && !h.by.startsWith(ENGINE))) ? 'a person' as const : holds(rows, m.bidsSuppressedFloorCents)
+      if (why) { out.left.push({ campaignId: c.id, adGroupId, why }); continue }
+      if (await clear(c.id, adGroupId, m)) out.cleared.push({ campaignId: c.id, adGroupId, by: m.bidsSuppressedBy! })
+    }
+  }
+  if (out.cleared.length || out.left.length) logger.info('[stop-truth] marks of a stop on campaigns that no stop can lower', { cleared: out.cleared, left: out.left })
+  return out
+}
+
+/** One mark, as it was read: a stop that came since keeps its own. With it go the memories that name the very bid of their row. */
+async function clear(campaignId: string, adGroupId: string | null, m: { bidsSuppressedAt: Date | null; bidsSuppressedBy: string | null; bidsSuppressedFloorCents: number | null }): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    const as = { bidsSuppressedAt: m.bidsSuppressedAt, bidsSuppressedBy: m.bidsSuppressedBy }
+    const { count } = adGroupId ? await tx.adGroup.updateMany({ where: { id: adGroupId, ...as }, data: NO_MARK }) : await tx.campaign.updateMany({ where: { id: campaignId, ...as }, data: NO_MARK })
+    if (!count) return false
+    // An ad group that is stopped alone keeps its own memories.
+    const groups = await tx.adGroup.findMany({ where: { campaignId, ...(adGroupId ? { id: adGroupId } : { bidsSuppressedAt: null }) }, select: { id: true, defaultBidCents: true, suppressedFromBidCents: true, targets: { where: { suppressedFromBidCents: { not: null } }, select: { id: true, bidCents: true, suppressedFromBidCents: true } } } })
+    for (const g of groups) {
+      if (g.suppressedFromBidCents === g.defaultBidCents) await tx.adGroup.updateMany({ where: { id: g.id, defaultBidCents: g.defaultBidCents, suppressedFromBidCents: g.defaultBidCents }, data: { suppressedFromBidCents: null } })
+      for (const t of g.targets) if (t.suppressedFromBidCents === t.bidCents) await tx.adTarget.updateMany({ where: { id: t.id, bidCents: t.bidCents, suppressedFromBidCents: t.bidCents }, data: { suppressedFromBidCents: null } })
+    }
+    if (!adGroupId) await tx.bidHold.updateMany({ where: { campaignId, targetId: null, kind: STOP_HOLD_KIND, endedAt: null, by: { startsWith: ENGINE } }, data: { endedAt: new Date(), endedBy: FALSE_STOP_ACTOR } })
+    await tx.advertisingActionLog.create({
+      data: {
+        actionType: 'custom_event', entityType: 'CAMPAIGN', entityId: campaignId, userId: FALSE_STOP_ACTOR, amazonResponseStatus: 'SUCCESS',
+        payloadBefore: { stoppedBy: m.bidsSuppressedBy, since: m.bidsSuppressedAt?.toISOString() ?? null, floorCents: m.bidsSuppressedFloorCents, ...(adGroupId ? { adGroupId } : {}) }, payloadAfter: { note: FALSE_STOP_NOTE },
+      },
+    })
+    return true
+  })
+}
+
+/** For the line of the job; '' when there was none. */
+export const falseStopsLine = (r: FalseStops): string => [r.cleared.length && `false stops cleared: ${r.cleared.length}`, r.left.length && `false stops left: ${r.left.length} (${[...new Set(r.left.map((l) => l.why))].join(', ')})`].filter(Boolean).join('; ')
