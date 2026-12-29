@@ -273,6 +273,8 @@ export const recordContract = defineContract({
         design: z.enum(['WAITING_YOU', 'HELP', 'ASKED']).nullable().optional(),
         /** The customer said yes to its design (also in the seconds of Undo): nobody works on it, and no help with it is offered. */
         designApproved: z.boolean().optional(),
+        /** What they said yes to, for each line that it is about: shown where a line has no design of its own (./approved-designs.ts). */
+        approvedDesigns: z.array(output({ lineId: id(), fileId: id(), name: z.string() })).optional(),
         /**
          * The factory makes one piece first and waits for the customer's word before it makes the rest (./first-piece.ts): it is made (MAKING),
          * it is there and their word is asked (WAITS), or what they said (YES; CHANGED: yes, but the product was changed since; CHANGE), while the rest is not started; `whole`: of every line of

@@ -59,8 +59,11 @@ export const TAKE_BACK_NAMES = 200
 
 const named = output({ id: id(), code: z.string(), name: z.string() })
 
-/** Why something cannot come back: another record has its code, an SKU or a barcode now; the product it was added to is in use now, or is away itself. */
-export const LOST_BECAUSE = ['CODE_TAKEN', 'IN_USE', 'PRODUCT_AWAY'] as const
+/**
+ * Why something does not come back now: another record has its code, an SKU or a barcode; the product it was added to is in use, or is away itself; or
+ * (PART_AWAY) the colour or the size of a cell is away with another import. It stays known, and comes when it can.
+ */
+export const LOST_BECAUSE = ['CODE_TAKEN', 'IN_USE', 'PRODUCT_AWAY', 'PART_AWAY'] as const
 export type LostBecause = (typeof LOST_BECAUSE)[number]
 
 /** READY: something goes with a press. NOTHING: nobody can take anything of it back (all of it is used, or gone). TAKEN: it was taken back. */
@@ -77,6 +80,8 @@ export const takeBackView = output({
   lists: z.number().int().min(0),
   /** SKUs that were added to products which were there before: only these go of them. */
   skus: z.number().int().min(0),
+  /** Colours and sizes that were added to such products. */
+  options: z.number().int().min(0),
   names: z.array(named),
   /** Of what goes: products somebody changed by hand since; that work comes back only with them. */
   changed: z.array(named),
@@ -85,8 +90,8 @@ export const takeBackView = output({
   stays: z.array(output({ kind: z.enum(['PRODUCT', 'PART', 'LIST']), id: id(), code: z.string(), name: z.string(), count: z.number().int().min(0).optional(), why: z.enum([...STAYS_BECAUSE, ...LIST_STAYS_BECAUSE]) })),
   staysCount: z.number().int().min(0),
   /** The other way, for a part of it. TAKEN: what stayed then and can go now, for nobody uses it any more. Else: what could not come back then, and can now. */
-  rest: output({ products: z.number().int().min(0), lists: z.number().int().min(0), skus: z.number().int().min(0) }).nullable(),
-  /** What is away and cannot come back, each with why. While one waits for its own product (PRODUCT_AWAY), nothing is brought back. */
+  rest: output({ products: z.number().int().min(0), lists: z.number().int().min(0), skus: z.number().int().min(0), options: z.number().int().min(0) }).nullable(),
+  /** What is away and cannot come back now, each with why. */
   lost: z.array(named.extend({ why: z.enum(LOST_BECAUSE) })),
 })
 export type TakeBackView = z.infer<typeof takeBackView>

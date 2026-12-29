@@ -494,7 +494,7 @@ function Today({ model, actions }: { model: TodayViewModel; actions?: TodayActio
                       <li key={row.id}>
                         <a className="fw-today-panel-row" href={row.href}>
                           <span className="fw-today-panel-label">{row.label}</span>
-                          {row.sub && <span className="fw-today-muted fw-today-ellipsis">{row.sub}</span>}
+                          {row.sub && <span className="fw-today-muted fw-today-panel-sub">{row.sub}</span>}
                           {row.word && <Tag tone="neutral">{t(row.word.key, row.word.params)}</Tag>}
                           {row.date && <span className="fw-today-muted">{formatDate(row.date, { locale })}</span>}
                         </a>

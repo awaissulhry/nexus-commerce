@@ -11,6 +11,10 @@ import { CHANGES, CONFIRMATION_SENT, depthModel, FREEZE_CUT } from '../../depth/
 import { abilitiesOf } from '../../model'
 import { amendmentsFor, AMENDMENTS, canOf, inShell, LINE_BLK, LINE_RED, NO_AMENDMENTS, ORDER_ID, order, STYLE, STYLE_ID, VERSIONS, WORK_ORDERS, type Role } from '../../_demo/fixtures'
 import { amended, base, orderDesignThread, RQ_AGREED, RQ_ASK, RQ_ASKED, RQ_BLOCKERS, RQ_COUNTERED, RQ_READ, RQ_STILL } from '../fixtures'
+import { DESIGN_YES, DESIGN_YES_BACK } from '../../../../_shared/customer-override/fixtures'
+import { TakeBackCase, type TakeBackCaseModel } from '../../../../_shared/customer-override/OverrideCase'
+import { CustomerOverrideContext } from '../../../../_shared/customer-override/slot'
+import type { DesignAnswer } from '../band/model'
 import type { Headline, StillRow } from '../overview/api'
 import { ready } from '../overview/fixtures'
 import type { OrderRecordModel } from '../record-model'
@@ -28,13 +32,17 @@ import { OrderRecordView } from '../view/OrderRecordView'
 interface ChangesCase {
   role: Role
   record: OrderRecordModel
+  /** What the page's own part draws beside each yes to a design, by its question. */
+  answers?: Readonly<Record<string, TakeBackCaseModel>>
 }
 
 const production = amended(order('IN_PRODUCTION'))
 const view = (role: Role, over: Partial<OrderRecordModel> = {}): ChangesCase => base(role, production, { tab: 'changes', amendments: { value: amendmentsFor(role), problem: null }, changeStyles: { [STYLE_ID]: STYLE }, ...over })
 
 function ChangesDesign({ model }: { model: ChangesCase }) {
-  return inShell(`/sales/orders/${production.id}`, createElement(OrderRecordView, { model: model.record, thread: orderDesignThread() /* B-TH-214 */ }), model.role)
+  const { answers } = model
+  const page = createElement(OrderRecordView, { model: model.record, thread: orderDesignThread() /* B-TH-214 */ })
+  return inShell(`/sales/orders/${production.id}`, answers ? createElement(CustomerOverrideContext.Provider, { value: { render: ({ layout, source }) => (layout === 'beside' && 'requestId' in source && answers[source.requestId] ? createElement(TakeBackCase, { model: answers[source.requestId]! }) : null) } }, page) : page, model.role)
 }
 
 // ---- F-OC T.1 (order CHANGES tab, 15-steps T.1; P0 §1, P0-B12): the states the seed lacks, on SO-2026-0088 as of 18/11/2026 09:42 ----
@@ -259,7 +267,35 @@ function ocCase(reader: Reader, value: Order, world: OcWorld = {}): ChangesCase 
 const changed = production // amended: it waits for the customer's yes
 const answered: Order = { ...production, reapprovalNeededAt: null }
 
+// ---- Their yes to the design in the Customer's agreement: "Take back…" beside it; taken back: by whom, when, why, and "Undo".
+const designFlow = (answers: readonly DesignAnswer[]): NonNullable<OrderRecordModel['flow']> => ({
+  legs: null,
+  picture: { read: null, save: null, fileId: null, choices: [] },
+  restrict: { may: false, now: null, busy: false, problem: null },
+  subject: null,
+  departments: null,
+  baskets: null,
+  log: null,
+  notices: { rows: [], busy: null, problem: null, may: false },
+  zip: { busy: false, leftOut: null, problem: null },
+  design: { state: answers.some((answer) => answer.back) ? 'BACK' : 'APPROVED', approved: answers[0]?.back ? null : { name: 'Anna Alfa', at: '2026-11-17T10:12:00Z', ours: false }, answers, may: true, held: null, busy: false, problem: null, reads: true },
+})
+const DESIGN_ANSWER: DesignAnswer = { requestId: DESIGN_YES.id, version: 3, name: 'Anna Alfa', at: '2026-11-17T10:12:00Z', ours: false, products: null, back: null }
+const DESIGN_BACK: DesignAnswer = { ...DESIGN_ANSWER, requestId: DESIGN_YES_BACK.id, back: { at: DESIGN_YES_BACK.reversed!.at, name: DESIGN_YES_BACK.reversed!.byName, reason: DESIGN_YES_BACK.reversed!.reason } }
+function designCase(...answers: DesignAnswer[]): ChangesCase {
+  const made = ocCase('owner', answered, { decision: 'ACCEPTED', over: { flow: designFlow(answers) } })
+  return {
+    ...made,
+    // Who may decide for a customer: the made-up roles do not carry that right.
+    record: { ...made.record, can: { ...made.record.can, decideForCustomer: true } },
+    answers: Object.fromEntries(answers.map((answer) => [answer.requestId, { request: answer.back ? DESIGN_YES_BACK : DESIGN_YES, customer: 'Moto Demo', outlook: { status: 'ready', value: { possible: true, words: null, twoPeople: false, made: { printedAt: null, papers: [], cut: [] } } }, reason: '', open: false } satisfies TakeBackCaseModel])),
+  }
+}
+
 const F_OC_T1: DesignCase<ChangesCase>[] = [
+  { id: 'design-yes', label: 'Owner · Their yes to the design: "Take back…" beside it', model: designCase(DESIGN_ANSWER) },
+  { id: 'design-yes-back', label: 'Owner · Their yes to the design was taken back: by whom, when, why, and "Undo"', model: designCase(DESIGN_BACK) },
+  { id: 'design-yes-each', label: 'Owner · A drawing for each product: each yes has its own row and its own button; one of them was taken back', model: designCase({ ...DESIGN_ANSWER, products: [{ line: 10, name: 'Race suit Made-up One' }] }, { ...DESIGN_BACK, products: [{ line: 20, name: 'Leather jacket Made-up Two' }, { line: 30, name: 'Leather trousers Made-up Three' }, { line: 40, name: 'Gloves Made-up Four' }, { line: 50, name: 'Boots Made-up Five' }] }) },
   // Waiting (10-design §3)
   { id: 'oc-waiting-sales', label: 'F-OC T.1 · Sales · Waiting: on us (the request, the agreed counter-offer, the problem → Production); on Moto Demo the revised order asked (by 16/11, 2 d late), the counter-offer that lapses 20/11, a portal task; Still to do under Version 4 — the work-order change waits for a planner (the workshop told with it), a new date (Production ›), scrap, Mark done, the style', model: ocCase('sales', changed) },
   { id: 'oc-waiting-planner', label: 'F-OC T.1 · Planner · Waiting: Decide… on the work-order change (their turn), the others in words', model: ocCase('planner', changed) },

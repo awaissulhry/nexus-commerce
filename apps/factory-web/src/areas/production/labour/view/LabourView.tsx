@@ -10,6 +10,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { OfficeScope } from '../../../../shell/scope/scope-model'
 import type { LiveState } from '../../_shared/hooks'
+import { useReadFirst } from '../../../home/approvals/read-first'
 import type { BlockCounts, DailySheet, FigureAccess, InboxItem, LabourCounts, LabourEdit, LineDay, OffStandardCode, PersonHit, Place } from '../api'
 import { decidesOneCorrection, findHeld, itemKey, LABOUR_NAMESPACES, narrowsBlocks, normalHeld, normalTargets, openOf, rowApproveHeld, rowRejectHeld, tileAddress, TILES, type AnswerDraft, type DayTarget, type ItemRecord, type LabourAddress, type LabourCan, type LegalRow, type OpenReason, type Phrase } from '../model'
 import { DaysList } from './DaysList'
@@ -128,8 +129,10 @@ function Page({ model, actions }: { model: LabourModel; actions?: LabourActions 
   useEffect(() => setSelected((current) => current.filter((key) => shownKey.split('|').includes(key))), [shownKey])
 
   // A / R on the focused row of the queue (the same verbs as its buttons; never while typing or inside a dialog or menu).
-  const latest = useRef({ filtered, model, actions })
-  latest.current = { filtered, model, actions }
+  // A key counts once, when it goes down: held, it never goes on with the row that comes next.
+  const { counts } = useReadFirst('')
+  const latest = useRef({ filtered, model, actions, counts })
+  latest.current = { filtered, model, actions, counts }
   const frame = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -143,6 +146,7 @@ function Page({ model, actions }: { model: LabourModel; actions?: LabourActions 
       const now = latest.current
       const item = now.filtered?.find((entry) => itemKey(entry) === row.getAttribute('row-id'))
       if (!item) return
+      if (!now.counts(event)) return event.preventDefault()
       const held = key === 'a' ? rowApproveHeld(item, now.model.can, now.model.busy) : rowRejectHeld(item, now.model.can, now.model.busy)
       if (held) return
       event.preventDefault()

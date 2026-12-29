@@ -21,6 +21,7 @@ import { quietText } from '@nexus/factory-domain/threads/quiet-lines' // owr-s2-
 import { writeZip, type ZipEntry } from '../../accounting/guest/zip'
 import { ORDER_ZIP_LIMITS, ZIP_EMPTY_WORDS, ZIP_TOO_BIG_WORDS } from '../orders/files-zip'
 import { printedOpenOrder } from '../file-acts/acts'
+import { ORDER_FILE_ADDED_ACTION } from '../file-acts/after-print'
 import { familyPlaceOf } from '../file-acts/family'
 import { partnerOrder, portalReader } from './access'
 import { portalOrderFiles } from './files'
@@ -215,27 +216,34 @@ export async function completeOrderFile(files: FilesRuntime, app: FastifyInstanc
   // A new design on a line of an order that is printed: its papers do not show it, so the office and the floor hear of it as of a replaced
   // one (../file-acts: "Check before you cut"). One that did not arrive whole changed nothing.
   const stands = arrived.status === 'AVAILABLE' || (arrived.status === 'QUARANTINED' && arrived.quarantineReason === SCAN_REASONS.pending)
+  // A confirm that comes again (its first answer was lost, or it is an old file) says nothing twice: not to the office and the floor, not in the chat.
+  const system = systemCallerOf(request)(reader.session.tenantId)
+  const added = await system.withClient((client) => client.auditLog.count({ where: { recordType: 'SalesOrder', recordId: order.id, action: ORDER_FILE_ADDED_ACTION, after: { path: ['fileId'], equals: fileId } } }))
+  const told = await system.withClient((client) => client.message.count({ where: { thread: { recordType: 'SalesOrder', recordId: order.id }, eventKey: 'quiet.fileShared', eventArgs: { path: ['fileId'], equals: fileId } } }))
   const printed =
-    stands && lineId !== null && before.category === 'ARTWORK'
-      ? await systemCallerOf(request)(reader.session.tenantId).withClient(async (client) => {
+    added === 0 && stands && lineId !== null && before.category === 'ARTWORK'
+      ? await system.withClient(async (client) => {
           const place = await familyPlaceOf(client, before)
           return place ? printedOpenOrder(client, place) : null
         })
       : null
-  await commandOn(app, request, { name: 'portalOrders.addFile', idempotencyKey: idempotencyKey ? `${idempotencyKey}:order` : undefined, input: { orderId: order.id, fileId, lineId } }, async ({ audit, emit }) => {
-    audit({ action: 'portalOrders.addFile', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { fileId, lineId, byPartner: true, ...(printed !== null ? { afterPrint: true, act: 'ADDED' } : {}) } })
-    if (printed !== null) emit({ type: 'sales_order.customer_file_changed', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, fileId, act: 'ADDED', lineId, partyId: reader.session.partyId } })
-    return null
-  })
+  if (added === 0) {
+    await commandOn(app, request, { name: ORDER_FILE_ADDED_ACTION, idempotencyKey: idempotencyKey ? `${idempotencyKey}:order` : undefined, input: { orderId: order.id, fileId, lineId } }, async ({ audit, emit }) => {
+      audit({ action: ORDER_FILE_ADDED_ACTION, recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { fileId, lineId, byPartner: true, ...(printed !== null ? { afterPrint: true, act: 'ADDED' } : {}) } })
+      if (printed !== null) emit({ type: 'sales_order.customer_file_changed', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, fileId, act: 'ADDED', lineId, partyId: reader.session.partyId } })
+      return null
+    })
+  }
   // A file both sides open speaks in the order's chat (a quiet line, as the tenant's system right after).
-  await writeQuietLineAfter(request, reader.session.tenantId, { record: { type: 'SalesOrder', id: order.id }, by: 'CUSTOMER', eventKey: 'quiet.fileShared', eventArgs: { fileId, fileName: quietText(before.originalName) } })
+  if (told === 0) await writeQuietLineAfter(request, reader.session.tenantId, { record: { type: 'SalesOrder', id: order.id }, by: 'CUSTOMER', eventKey: 'quiet.fileShared', eventArgs: { fileId, fileName: quietText(before.originalName) } })
   const done = await uploader.withClient((client) => client.storedFile.findUniqueOrThrow({ where: { id: fileId }, select: FILE_COLUMNS }))
-  return { file: fileView(done) }
+  // Still looked at by the virus check (it shows when that is done), or it did not arrive whole, or it is not safe: only the first one waits.
+  return { file: { ...fileView(done), held: arrived.status === 'QUARANTINED' && arrived.quarantineReason === SCAN_REASONS.pending } }
 }
 
 // ---- contracts ------------------------------------------------------------------------------------------------------------
 const orderParams = input({ orderId: id() })
-const orderFile = output({ id: id(), lineId: id().nullable(), originalName: z.string(), kind: z.string(), contentType: z.string(), sizeBytes: z.number().int(), status: z.string(), version: z.number().int(), createdAt: instant() })
+const orderFile = output({ id: id(), lineId: id().nullable(), originalName: z.string(), kind: z.string(), contentType: z.string(), sizeBytes: z.number().int(), status: z.string(), version: z.number().int(), createdAt: instant(), /** After its confirm: the virus check still looks at it. */ held: z.boolean().optional() })
 
 export const portalOrderFilesZipContract = defineContract({ params: orderParams, response: {} })
 export const announceOrderFileContract = defineContract({

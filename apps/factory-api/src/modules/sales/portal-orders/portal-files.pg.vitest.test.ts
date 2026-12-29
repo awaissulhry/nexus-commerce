@@ -60,7 +60,7 @@ const lit = (value: string): string => {
   return `'${value}'`
 }
 
-const people = { alpha: 'anna.buyer@sa037-alpha.example.com', beta: 'bruno.buyer@sa037-beta.example.com' }
+const people = { alpha: 'anna.buyer@sa037-alpha.example.com', beta: 'bruno.buyer@sa037-beta.example.com', /** Of Alpha, without the price right. */ viewer: 'vera.viewer@sa037-alpha.example.com' }
 const browsers = {} as Record<keyof typeof people, Browser>
 const seenByB: { url: string; body: unknown }[] = []
 let aMarkers: Marker[] = []
@@ -188,6 +188,7 @@ beforeAll(async () => {
   // owb-po-lms1: both may upload ("Add a file…"), so Beta's try on Alpha's order meets the brand wall (404), not the right (403).
   await partnerPerson(people.alpha, ids.a, ['customer-buyer', 'partner-upload'])
   await partnerPerson(people.beta, ids.b, ['customer-buyer', 'partner-upload'])
+  await partnerPerson(people.viewer, ids.a, ['customer-viewer'])
   for (const person of Object.keys(people) as (keyof typeof people)[]) browsers[person] = await signedIn(people[person])
 
   aMarkers = [
@@ -365,6 +366,84 @@ describe('owb-po-lms1: the Files tab — asks, may, Add a file, Download all (th
     expect(await onLine()).toEqual(before)
     expect((await post('alpha', `/portal/files/${announced.body.file.id}/put-back`, {})).status).toBe(200)
     expect(await onLine()).toMatchObject({ fileId: announced.body.file.id })
+  })
+
+  // What we sent as the design and the customer said yes to belongs to its question: the order shows it all the same.
+  it('the design they said yes to is a file of the order and is on its page, with the day of the yes; never after the office put the yes back, never to who reads no questions, never another customer’s', async () => {
+    const ask = newId()
+    const at = new Date(h.clock.now().getTime() - 60_000)
+    await admin(
+      `INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", status, version, "createdAt", "updatedAt") VALUES ($1, $2, $3, 'SalesOrder', $4, $5, 'ARTWORK', 'Made-up: is this the design?', $6, 'OPEN', 1, $7, $7)`,
+      [ask, T, companyA, w.a.salesOrderId, ids.a, new Date(at.getTime() + 86_400_000), at],
+    )
+    const seen = await fileOn('ApprovalRequest', ask, 'T-SAID our design.pdf', { sharedWith: ids.a })
+    const mine = async () => everyFile(await get('alpha', filesOf(w.a.salesOrderId))).find((file) => file.id === seen) ?? null
+    const onPage = async () => (await get('alpha', `/portal/sales-orders/${w.a.salesOrderId}`)).order.approvedDesigns
+    // While it waits it is in its own window, not on the order.
+    expect([await mine(), await onPage()]).toEqual([null, []])
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "ApprovalRequest" SET status = 'APPROVED', "answeredAt" = '${at.toISOString()}' WHERE id = '${ask}'; COMMIT;`)
+    expect(await mine()).toMatchObject({ name: 'T-SAID our design.pdf', documentKind: null, documentWords: null, said: { en: 'The design you said yes to', it: 'Il disegno a cui avete detto di sì' }, at: at.toISOString(), canChange: { rename: false, replace: false, remove: false } })
+    // It comes from no line, so it stands for every line that was there (this order has one).
+    expect(await onPage()).toEqual([{ lineId: w.a.salesOrderLineId, fileId: seen, name: 'T-SAID our design.pdf' }])
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "ApprovalRequest" SET status = 'APPROVED_WITH_CHANGES' WHERE id = '${ask}'; COMMIT;`)
+    expect((await mine())!.said).toEqual({ en: 'The design you said yes to, with changes', it: 'Il disegno a cui avete detto di sì, con modifiche' })
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "ApprovalRequest" SET status = 'APPROVED' WHERE id = '${ask}'; COMMIT;`)
+    // A priced one is named only to who sees prices: not on the page, not in Files, not in the question (the buyer sees prices; the reader does not).
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET priced = true WHERE id = '${seen}'; COMMIT;`)
+    expect((await onPage())).toHaveLength(1)
+    for (const url of [`/portal/sales-orders/${w.a.salesOrderId}`, filesOf(w.a.salesOrderId), `/portal/approvals/${ask}`, '/portal/approvals?state=DONE']) {
+      const answer = await get('viewer', url)
+      expect(JSON.stringify(answer), url).not.toContain('T-SAID')
+      expect(JSON.stringify(answer), url).not.toContain(seen)
+    }
+    expect(JSON.stringify(await get('alpha', `/portal/approvals/${ask}`))).toContain('T-SAID our design.pdf')
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET priced = false WHERE id = '${seen}'; COMMIT;`)
+    const beta = await browsers.beta.get(filesOf(w.a.salesOrderId))
+    expect(beta.status).toBe(404)
+    // The office put the yes back: it is no design of theirs any more.
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "ApprovalRequest" SET "reversedAt" = now() WHERE id = '${ask}'; COMMIT;`)
+    expect([await mine(), await onPage()]).toEqual([null, []])
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "ApprovalRequest" SET "reversedAt" = NULL WHERE id = '${ask}'; COMMIT;`)
+    // The very same picture lies on a line already: it is listed once, where it is.
+    const twin = await fileOn('SalesOrderLine', w.a.salesOrderLineId, 'T-SAID our design.pdf', { category: 'ARTWORK', sharedWith: ids.a })
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET sha256 = (SELECT sha256 FROM "StoredFile" WHERE id = '${seen}') WHERE id = '${twin}'; COMMIT;`)
+    const names = everyFile(await get('alpha', filesOf(w.a.salesOrderId))).filter((file) => file.name === 'T-SAID our design.pdf')
+    expect(names.map((file) => file.id)).toEqual([twin])
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET status = 'REMOVED' WHERE id = '${twin}'; COMMIT;`)
+  })
+
+  // "Send the design" asks about the whole order with a copy of every line's design: each copy is about its own line, and about no other product.
+  it('a jacket with its design and a shirt without, asked together: the shirt never shows the jacket’s design', async () => {
+    const shirt = newId()
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO "SalesOrderLine" SELECT (jsonb_populate_record(NULL::"SalesOrderLine", to_jsonb(l) || jsonb_build_object('id', '${shirt}', 'seq', l.seq + 5))).* FROM "SalesOrderLine" l WHERE l.id = '${w.a.salesOrderLineId}'; COMMIT;`)
+    const jacket = await fileOn('SalesOrderLine', w.a.salesOrderLineId, 'T-PAIR jacket.pdf', { category: 'ARTWORK' }) // the office's own, not shared
+    const ask = newId()
+    const at = new Date(h.clock.now().getTime() - 30_000)
+    await admin(
+      `INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", status, version, "createdAt", "updatedAt") VALUES ($1, $2, $3, 'SalesOrder', $4, $5, 'ARTWORK', 'Made-up: are these the designs?', $6, 'OPEN', 1, $7, $7)`,
+      [ask, T, companyA, w.a.salesOrderId, ids.a, new Date(at.getTime() + 86_400_000), at],
+    )
+    const copy = await fileOn('ApprovalRequest', ask, 'T-PAIR design 1.pdf', { sharedWith: ids.a })
+    const plain = (sql: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; ${sql}; COMMIT;`)
+    await plain(`UPDATE "ApprovalRequest" SET status = 'APPROVED', "answeredAt" = '${new Date(at.getTime() + 10_000).toISOString()}' WHERE id = '${ask}'; UPDATE "StoredFile" SET "sourceFileId" = '${jacket}' WHERE id = '${copy}'`)
+    const stands = async () => new Map(((await get('alpha', `/portal/sales-orders/${w.a.salesOrderId}`)).order.approvedDesigns as { lineId: string; name: string }[]).map((one) => [one.lineId, one.name]))
+    expect((await stands()).get(w.a.salesOrderLineId)).toBe('T-PAIR design 1.pdf')
+    expect((await stands()).get(shirt)).not.toBe('T-PAIR design 1.pdf')
+    // The order's picture is often the very design of one line, with no word of where it came from: the content says it.
+    await plain(`UPDATE "StoredFile" SET "sourceFileId" = NULL, sha256 = (SELECT sha256 FROM "StoredFile" WHERE id = '${jacket}') WHERE id = '${copy}'`)
+    expect((await stands()).get(w.a.salesOrderLineId)).toBe('T-PAIR design 1.pdf')
+    expect((await stands()).get(shirt)).not.toBe('T-PAIR design 1.pdf')
+    // The shirt's own design in the same question: each shows its own.
+    const second = await fileOn('SalesOrderLine', shirt, 'T-PAIR shirt.pdf', { category: 'ARTWORK' })
+    const copyTwo = await fileOn('ApprovalRequest', ask, 'T-PAIR design 2.pdf', { sharedWith: ids.a })
+    await plain(`UPDATE "StoredFile" SET "sourceFileId" = '${second}' WHERE id = '${copyTwo}'`)
+    expect([(await stands()).get(w.a.salesOrderLineId), (await stands()).get(shirt)]).toEqual(['T-PAIR design 1.pdf', 'T-PAIR design 2.pdf'])
+    // A design that is no line's stands for the lines that were there, not for one that came after the yes.
+    await plain(`UPDATE "StoredFile" SET status = 'REMOVED' WHERE id IN ('${copyTwo}', '${jacket}', '${second}'); UPDATE "StoredFile" SET "sourceFileId" = NULL, sha256 = repeat('7', 64) WHERE id = '${copy}'`)
+    expect((await stands()).get(shirt)).toBe('T-PAIR design 1.pdf')
+    await plain(`UPDATE "SalesOrderLine" SET "createdAt" = now() + interval '1 day' WHERE id = '${shirt}'`)
+    expect((await stands()).get(shirt)).toBeUndefined()
+    await plain(`DELETE FROM "SalesOrderLine" WHERE id = '${shirt}'; UPDATE "ApprovalRequest" SET status = 'WITHDRAWN' WHERE id = '${ask}'`)
   })
 
   it('Download all: ONE zip of what the tab lists (x-files + x-missing = the listed files), its audit row; Beta: 404', async () => {

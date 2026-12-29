@@ -13,7 +13,7 @@ import { deliverMail, mailReadyFor, queueMail } from './mail'
 import { adapterOf } from './records'
 import { COUNTER_OFFER_RECORD } from '@nexus/factory-domain/approvals-out/kinds' // fix-pr-10
 import { partnerMailWords, partnerRecordWords, partnerRefsOf } from '../portal/tasks/partner-label' // fix-pr-10
-import { localeOf, readPartner, RECORD, refOf } from './store'
+import { localeOf, readPartner, RECORD, refOf, type PartnerRow } from './store'
 import { companyZone } from '../../core/zones'
 import { BUSINESS_TIME_ZONE } from '@nexus/factory-domain/core/time'
 
@@ -83,14 +83,14 @@ export async function settleInCommand(tools: CommandTools, requestId: string, an
   const marked = row.markupFileId ? await tx.storedFile.findUnique({ where: { id: row.markupFileId }, select: { originalName: true } }) : null
   // B-PR-30a: decided by us for the party — the party's language, our words, never who of us.
   const forParty = row.decidedForPartyReason
-  const locale = answeredIn ?? localeOf(forParty !== null ? await partyLocaleOf(tx, row) : await answererLocale(tx, row))
+  const locale = answeredIn ?? localeOf(await theirLocaleOf(tx, row))
   const shared = thread.partyId === row.partyId
   // What the party reads names the picture as its page does, never by the name it was uploaded with; a note of the office keeps that one.
   const file = marked && shared ? { originalName: (await shownNamesIn(tx, [row.markupFileId!], { partyId: row.partyId, locale })).get(row.markupFileId!)?.shown ?? marked.originalName } : marked
   // ---- fix-pr-10 (B-TH-303: the portal never shows the office's series): what the party reads — the receipt mail, and the answer
   // on a thread it shares — names its own references ("#12 · revision 2"; a concession without our NCR number), as its approval
   // page (page.ts) does; only this request's party's rows are read. An internal note keeps the office's label.
-  const refs = record ? await partnerRefsOf(tx, row.partyId, [{ type: row.recordType, id: row.recordId }], row.recordType === COUNTER_OFFER_RECORD ? [row.recordId] : []) : null
+  const refs = record ? await refsOf(tx, row) : null
   const theirs = record && refs ? partnerRecordWords(refs, { type: row.recordType, id: row.recordId }, record.label) : null
   // ---- end fix-pr-10
   const text = [
@@ -130,8 +130,17 @@ export async function settleInCommand(tools: CommandTools, requestId: string, an
   return { settled: true, outboundId, body }
 }
 
+type Named = Pick<PartnerRow, 'partyId' | 'recordType' | 'recordId'>
+const refsOf = (tx: CommandTx, row: Named) => partnerRefsOf(tx, row.partyId, [{ type: row.recordType, id: row.recordId }], row.recordType === COUNTER_OFFER_RECORD ? [row.recordId] : [])
+/** The record of a request under the party's OWN number ("#12"): what stands in every message it reads. The office's series is never in one. */
+export const theirRecordWords = async (tx: CommandTx, row: Named, label: { readonly it: string; readonly en: string }) => partnerRecordWords(await refsOf(tx, row), { type: row.recordType, id: row.recordId }, label)
+
+/** The language of every message about one request: of whoever of theirs answered it; when we decided it for them, or nobody answered, the party's own. */
+export const theirLocaleOf = async (tx: CommandTx, row: { readonly answeredByUserId: string | null; readonly contactId: string | null; readonly partyId: string; readonly decidedForPartyReason: string | null }): Promise<string | null> =>
+  row.decidedForPartyReason !== null ? partyLocaleOf(tx, row) : answererLocale(tx, row)
+
 /** B-PR-30a: the party's own language (its contact's, else the party's): the words of what we decided for it. */
-export async function partyLocaleOf(tx: CommandTx, row: { readonly contactId: string | null; readonly partyId: string }): Promise<string | null> {
+async function partyLocaleOf(tx: CommandTx, row: { readonly contactId: string | null; readonly partyId: string }): Promise<string | null> {
   if (row.contactId) {
     const contact = await tx.partyContact.findFirst({ where: { id: row.contactId }, select: { language: true } })
     if (contact?.language) return contact.language

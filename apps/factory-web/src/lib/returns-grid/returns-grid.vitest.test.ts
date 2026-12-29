@@ -491,6 +491,7 @@ describe('s4 N28 — the page and its states', () => {
 // field inside kept its own width (about 20 letters). The DS search slot makes the field fill it (grid.css `.nds-grid-search .nds-field`).
 describe('PR-5 E4 — the search field fills the DS search slot', () => {
   const SLOT = /<span class="nds-grid-search"><span class="nds-field[^"]*"><span class="lead"><svg[^]*?<\/svg><\/span><input [^>]*aria-label="([^"]+)"/
+    // The hint in the field is short ("Cerca una pratica"); the whole sentence is its name and its hover words.
   it('the toolbar\u2019s search is the DS GridSearchSlot on both doors, in Italian and English; the whole Italian words are its label', () => {
     for (const read of [PORTAL_READ, OFFICE_READ]) {
       for (const locale of ['it', 'en'] as const) {

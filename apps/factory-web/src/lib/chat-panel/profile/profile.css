@@ -57,7 +57,16 @@
   margin: 0;
   font-size: 1.05em;
   font-weight: var(--nds-font-weight-bold);
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* On a phone there is no hover: the whole name stands there. */
+@media (max-width: 719px) {
+  .fw-cpp-head-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 .fw-cpp-ibtn {
   flex: none;
@@ -219,7 +228,6 @@
 }
 .fw-cpp-sec-h {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;

@@ -33,7 +33,7 @@ export function linesHostOf(record: OrderRecord, over: Partial<PortalLinesHost> 
     onTakeOutLines: () => undefined,
     onFiles: () => undefined,
     onWaiting: () => undefined,
-    design: { takes: () => true, put: async () => null },
+    design: { takes: () => true, goes: () => false, put: async () => null },
     onMockup: () => undefined,
     ...over,
   }

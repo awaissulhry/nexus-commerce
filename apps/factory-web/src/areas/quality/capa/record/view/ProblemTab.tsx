@@ -15,6 +15,7 @@ import type { CapaPriority, CapaRecord, CapaStatus } from '../../api'
 import { editHeld, problemChangesOf, problemDraftOf, problemDraftProblems, removeSourceHeld, sourceStateKey, sourceTypeKey, type ProblemDraft } from '../../model'
 import { personWords, useCapaWords } from '../../parts'
 import type { CapaRecordActions, CapaRecordModel } from '../view-model'
+import { GrowingTitle } from '../../../_shared/GrowingTitle'
 
 /**
  * Problem (design rec CAPA › problem, capa-d123 "Team, problem and containment"): ONE form with an explicit save (the DS
@@ -57,7 +58,7 @@ export function ProblemTab({ model, record, actions }: { model: CapaRecordModel;
             {editable ? (
               <div className="fw-capa-form">
                 <Field label={t('new.fieldTitle')} required className="is-wide" error={problems.title ? say(problems.title) : undefined}>
-                  <Input value={draft.title} maxLength={CAPA_LIMITS.title} onChange={(event) => set({ title: event.target.value })} />
+                  <GrowingTitle value={draft.title} limit={CAPA_LIMITS.title} onChange={(title) => set({ title })} />
                 </Field>
                 {/* owr-b-22b (B3): the type (fixed once made) left the band — read here beside the fields that change. */}
                 <Field label={t('new.type')}>

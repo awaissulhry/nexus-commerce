@@ -53,6 +53,8 @@ export const events = [
       // B-SA-052: the office people a notice of the SAME act already told (B-PR-32 tells the supervisor and the backup of the
       // customer's own withdrawal): the change note's bell leaves them out, so one act is one bell item per person.
       alreadyTold: z.array(z.uuid()).max(50).optional(),
+      // Nobody is on the record and the goods are printed or being cut: who is told instead (platform/notifications/never-nobody.ts).
+      alsoTell: z.array(z.uuid()).max(50).optional(),
       // ---- end B-SA-051
       // owr-s3-asks (N14 item 8): the approval request this message is the partner's answer to (written by its settle): the followers'
       // bell leaves out whoever the answer's own notice told, so one answer is one bell item per person. Set by the API only.

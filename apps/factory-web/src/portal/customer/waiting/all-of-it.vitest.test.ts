@@ -36,9 +36,14 @@ describe('what the factory asks, all of it', () => {
     expect(asked.map((query) => [query.state, query.order])).toEqual([['OPEN', 'order-1'], ['OPEN', 'order-1']])
   })
 
-  it('never reads for ever', async () => {
+  it('has no end of its own: more than a thousand are read too', async () => {
+    const pages = Array.from({ length: 13 }, (_, n) => [`q${n}`])
+    expect((await fetchWaiting(server(pages).api)).items).toHaveLength(13)
+  })
+
+  it('never reads for ever: a server that sends the same again ends it', async () => {
     const { api, asked } = server([['a']], true)
     await fetchWaiting(api)
-    expect(asked).toHaveLength(10)
+    expect(asked).toHaveLength(2)
   })
 })

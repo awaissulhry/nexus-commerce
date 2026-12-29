@@ -125,6 +125,37 @@ export function reverseVerdict(facts: ReverseFacts): ReverseVerdict {
   return possible(['MARK_ONLY'])
 }
 
+// ---- the taking back is taken back ------------------------------------------------------------------------------------------
+
+/** Why an answer that was taken back stays taken back. */
+export const UNDO_REVERSE_WORDS = Object.freeze({
+  NOT_REVERSED: { it: 'Questa risposta vale: non c’è niente da annullare.', en: 'This answer counts: there is nothing to undo.' },
+  NO_UNDO: { it: 'Qui la revoca non si annulla: chiedi di nuovo al cliente.', en: 'This one stays taken back: ask the customer again.' },
+  TWO_PEOPLE: { it: 'Per questo cliente decidono due persone: chiedi di nuovo al cliente.', en: 'Two people decide for this customer: ask the customer again.' },
+  ASKED_SINCE: { it: 'Da allora la grafica è stata chiesta di nuovo al cliente: vale la sua nuova risposta.', en: 'The customer was asked about the design again since: their new answer counts.' },
+} satisfies Record<string, Words>)
+export type UndoReverseRefusal = keyof typeof UNDO_REVERSE_WORDS
+
+export interface UndoReverseFacts {
+  readonly kind: ApprovalKind
+  readonly recordType: string
+  readonly reversedAt: Date | null
+  /** The customer wants two people for what we do for them. */
+  readonly twoPeople: boolean
+  /** They were asked about a design of this order since. */
+  readonly askedSince: boolean
+}
+
+/**
+ * An answer about the design of an order can count again after it was taken back, exactly as it was: every page reads the answer itself, and the taking back
+ * changed nothing else. While nobody asked the customer anew: then their new answer is the last word. Null: it may.
+ */
+export function undoReverseRefusal(facts: UndoReverseFacts): UndoReverseRefusal | null {
+  if (facts.reversedAt === null) return 'NOT_REVERSED'
+  if (!isOrderDesign(facts.kind, facts.recordType)) return 'NO_UNDO'
+  return facts.twoPeople ? 'TWO_PEOPLE' : facts.askedSince ? 'ASKED_SINCE' : null
+}
+
 // ---- B-PR-30a / B-PR-30b (production plan §3 "Decide for a brand, undo — … a second person when the brand's switch is on";
 // 07-control §6.5; review fix R-06): the act a second person grants, and who may grant it ------------------------------------
 

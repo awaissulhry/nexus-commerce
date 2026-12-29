@@ -172,6 +172,7 @@ services:
       # engine, and a few MB at most for each database scope that asks (each customer, supplier and floor site; the office of
       # each company). Node's own limit, ~2096 MB, is too low for that. apps/factory-api's
       # core/memory-budget.vitest.test.ts reads the three limits of this file and fails when a process no longer fits.
+      # Since 2026-12-29 the start is 0.9 GB (core/light-schemas): the rest is room, and enough if that is ever off.
       NODE_OPTIONS: '--max-old-space-size=3584'
     healthcheck:
       # /ready: 200 when the database and Redis both answer (apps/factory-api/src/core/app.ts), else 503.

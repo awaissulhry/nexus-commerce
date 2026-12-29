@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { maySayBack, sayPlan, type SayRow } from './say-protection'
+import { sureOfNo } from './protection'
+import { beforeAgain, maySayBack, sayPlan, type SayRow } from './say-protection'
 
 const row = (name: string, over: Partial<SayRow> = {}): SayRow => ({ id: name, name, productType: 'OTHER', ppeCategory: 'CATEGORY_II', protectionSaid: false, open: true, mayEdit: true, mayDeclare: false, outThere: false, ...over })
 
@@ -55,5 +56,24 @@ describe('"does it protect the rider?" for many in one press', () => {
     expect(maySayBack({ ppeCategory: 'CATEGORY_II', ...plain }, 'CATEGORY_II')).toBe(true)
     expect(maySayBack({ ppeCategory: 'CATEGORY_II', ...plain }, 'NOT_PPE')).toBe(false)
     expect(maySayBack({ ppeCategory: 'CATEGORY_II', ppeStandard: 'EN 17092-4:2020', ppeClass: 'A' }, 'CATEGORY_II')).toBe(false)
+  })
+
+  it('a "no" from before the rule, without a reason, is answered once more: a "no" with its reason, a "yes" with none', () => {
+    const old = row('Race Boots', { protectionSaid: true, ppeCategory: 'NOT_PPE', unsureNo: true, mayDeclare: true })
+    expect(sayPlan([old], false)).toMatchObject({ say: [{ name: 'Race Boots' }], left: [], check: { overridable: true, said: { en: expect.stringContaining('These usually protect the rider: Race Boots.') } } })
+    expect(sayPlan([old], true)).toMatchObject({ say: [{ name: 'Race Boots' }], check: null })
+    expect(sayPlan([{ ...old, mayDeclare: false }], false)).toMatchObject({ say: [], left: [{ because: 'DECLARATIONS' }], check: { overridable: false } })
+    // With its reason it is the end of it.
+    expect(sayPlan([{ ...old, unsureNo: false }], false).left).toMatchObject([{ because: 'SAID' }])
+    // Undo: the first "no" stands again; a "yes" never goes back to "not protective" by itself.
+    expect([beforeAgain('NOT_PPE'), beforeAgain('CATEGORY_II')]).toEqual([{ ppeCategory: 'NOT_PPE', protectionSaid: true }, { ppeCategory: 'CATEGORY_II', protectionSaid: false }])
+  })
+
+  it('which "no" is looked at once more', () => {
+    const no = { name: 'Race Boots', productType: 'OTHER', ppeCategory: 'NOT_PPE' as const, protectionSaid: true }
+    expect(sureOfNo(no, false)).toBe(false)
+    expect([sureOfNo(no, true), sureOfNo({ ...no, name: 'Mug' }, false), sureOfNo({ ...no, ppeCategory: 'CATEGORY_II' }, false), sureOfNo({ ...no, protectionSaid: false }, false)]).toEqual([true, true, true, true])
+    // What nobody can tell from its name, but for the factory's own kind it is one of.
+    expect([sureOfNo({ ...no, name: 'Estate' }, false), sureOfNo({ ...no, name: 'Estate' }, false, 'T-shirt')]).toEqual([false, true])
   })
 })

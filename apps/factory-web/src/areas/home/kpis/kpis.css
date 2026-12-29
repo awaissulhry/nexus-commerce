@@ -226,9 +226,10 @@ span.fw-kpilib-muted[role='status'] {
   }
 }
 
-.nds-cardlist-card .fw-kpilib-tags .nds-tag {
+/* The state of a KPI is read to its last word ("not in force"): it takes the lines it needs. */
+.fw-kpilib-tags .nds-tag {
   max-width: 100%;
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   border-radius: var(--nds-radius-lg);
 }

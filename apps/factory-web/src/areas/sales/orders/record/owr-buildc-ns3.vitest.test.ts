@@ -62,7 +62,8 @@ describe('owr-buildc-ns3: a yes the office recorded reads as ours, never as the 
 
   it('the agreement card, the Changes history and the change window say "recorded for them by …"; the history adds our reason', () => {
     const agreement = read('./changes/view/AgreementSection.tsx')
-    expect(agreement).toContain("flow.design.approved.ours ? f('owr.agree.recordedBy', { name: flow.design.approved.name, date: formatDayTime(flow.design.approved.at, { locale }) })")
+    expect(agreement).toContain("ownWord.ours ? f('owr.agree.recordedBy', { name: ownWord.name, date: formatDayTime(ownWord.at, { locale }) })")
+    expect(read('./view/DesignAnswerDoor.tsx')).toContain("answer.ours\n      ? f('owr.agree.recordedBy', { name: answer.name")
     expect(agreement).toContain("accepted.ours ? f('owr.agree.recordedBy', { name: accepted.name, date: formatDayTime(accepted.at, { locale }) })")
     const history = read('./changes/view/HistorySection.tsx')
     expect(history).toContain("ours ? t('changesTab.history.via.OFFICE', { name: change.customer.by ?? '' }) : (change.customer.by ?? null)")
