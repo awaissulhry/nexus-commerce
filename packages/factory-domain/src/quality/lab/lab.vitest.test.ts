@@ -215,7 +215,7 @@ describe('the release checklist (QHS-030; design W3: the quality role, not the r
     const stillOpen = { status: 'OPEN' as const, step: null, accepted: null, rejected: null, toSort: null }
     const open = releaseOverrides(releaseChecklist(facts({ incoming: inspection(stillOpen) }, passed)))
     expect(open.hard).toEqual([])
-    expect(open.warnings).toEqual([{ code: LOT_INCOMING_OPEN, words: expect.stringMatching(/^Incoming inspection IIN-2026-0002 is still open: .* Released under concession/), overridable: true }])
+    expect(open.warnings).toEqual([{ code: LOT_INCOMING_OPEN, words: expect.stringMatching(/^Incoming inspection IIN-2026-0002 is still open: .* Released under concession/), said: { en: 'Incoming inspection IIN-2026-0002 is still open: the lot waits for its decision. Released under concession, it is usable at once; the inspection stays open and its finding stays on the lot.', it: 'L’ispezione in ingresso IIN-2026-0002 è ancora aperta: il lotto aspetta la sua decisione. Rilasciato in concessione, si può usare subito; l’ispezione resta aperta e ciò che ha trovato resta sul lotto.' }, overridable: true }])
     // Rejected whole, or what it did not accept still in the lot: hard.
     expect(releaseOverrides(releaseChecklist(facts({ incoming: inspection({ step: 'REJECT', accepted: '0', rejected: '12' }) }, passed))).warnings).toEqual([])
     expect(releaseOverrides(releaseChecklist(facts({ incoming: inspection({ step: 'SORT', accepted: '4', rejected: '1', toSort: '7', unheldHides: ['H02'] }) }, passed))).hard.map((check) => check.code)).toEqual(['INCOMING'])

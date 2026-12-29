@@ -51,4 +51,4 @@ const OWN_WORDS: ReadonlySet<string> = new Set(['NOT_QUALIFIED', 'WRONG_WORK_CEN
 
 /** The window's lines in the board's own words, else the API's. */
 export const dispatchAnywayWords = (warnings: readonly OverrideWarning[], say: (key: string) => string): OverrideWarning[] =>
-  warnings.map((warning) => ({ code: warning.code, words: OWN_WORDS.has(warning.code) ? say(`refusal.${warning.code}`) : warning.words }))
+  warnings.map((warning) => (OWN_WORDS.has(warning.code) ? { code: warning.code, words: say(`refusal.${warning.code}`) } : warning))

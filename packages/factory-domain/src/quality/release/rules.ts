@@ -1,5 +1,5 @@
 import type { Issue } from '../../core/errors'
-import type { CheckResult } from '../../core/overrides'
+import { inBoth, type CheckResult } from '../../core/overrides'
 
 /**
  * The quality release of finished garments, four eyes as a setting, the reversal and goods on hold (B-W1-45; QHS-051,
@@ -469,7 +469,7 @@ export function releaseStops(
   const passed = open.filter((check) => codeOf(check) !== null)
   return {
     stops: open.filter((check) => !passed.includes(check)),
-    warnings: passed.map((check) => ({ code: codeOf(check)!, words: check.message, overridable: true })),
+    warnings: passed.map((check) => ({ code: codeOf(check)!, ...(check.messageIt ? inBoth(check.message, check.messageIt) : { words: check.message }), overridable: true })),
   }
 }
 

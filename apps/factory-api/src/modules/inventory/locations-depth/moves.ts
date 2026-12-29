@@ -3,9 +3,9 @@ import { DomainError, ValidationError, type Issue } from '@nexus/factory-domain/
 import { blockHolds } from '@nexus/factory-domain/inventory/locations-depth/blocks'
 import type { PlaceArea } from '@nexus/factory-domain/inventory/locations-depth/areas'
 import { holdRefusal } from '@nexus/factory-domain/inventory/locations-depth/kinds'
-import { databaseWarehouseRefusal, WAREHOUSE_REFUSAL_ISSUES } from '@nexus/factory-domain/inventory/warehouse/refusals'
-import type { CheckResult } from '@nexus/factory-domain/core/overrides'
-import { GOOD_GARMENTS, goodGarmentsAloneWords, goodGarmentsWords, HOLD_PLACE, holdPlaceAloneWords, holdPlaceWords, LOCATION_BLOCKED } from '@nexus/factory-domain/inventory/issue/overrides'
+import { databaseWarehouseRefusal, placeBlockedIt, WAREHOUSE_REFUSAL_ISSUES } from '@nexus/factory-domain/inventory/warehouse/refusals'
+import { type CheckResult, inBoth } from '@nexus/factory-domain/core/overrides'
+import { GOOD_GARMENTS, goodGarmentsAloneWords, goodGarmentsWords, goodGarmentsWordsIt, HOLD_PLACE, holdPlaceAloneWords, holdPlaceWords, holdPlaceWordsIt, LOCATION_BLOCKED } from '@nexus/factory-domain/inventory/issue/overrides'
 import { blockToday, dayOf, type PlaceClock } from './places'
 
 /**
@@ -94,7 +94,7 @@ export function placeRefusals(moves: readonly MovePlaces[], facts: PlaceFacts, a
     if (off && said(index)) continue
     const words = off ? holdPlaceAloneWords(from.code) : holdPlaceWords(from.code)
     if (!off && move.reason === 'TRANSFER' && good(index)) {
-      warnings.push({ code: HOLD_PLACE, words, overridable: true })
+      warnings.push({ code: HOLD_PLACE, ...inBoth(words, holdPlaceWordsIt(from.code)), overridable: true })
       continue
     }
     throw new DomainError('conflict', words, [{ path: `warehouse/${HOLD_PLACE}`, message: words }])
@@ -107,7 +107,7 @@ export function placeRefusals(moves: readonly MovePlaces[], facts: PlaceFacts, a
     if (!into?.finished || from?.finished || (from?.hold && (move.lotId ?? null) === null) || clean(index)) continue
     const plain = !move.reversalOfId && move.reason === 'TRANSFER'
     if (plain && good(index)) {
-      warnings.push({ code: GOOD_GARMENTS, words: goodGarmentsWords(into.code), overridable: true })
+      warnings.push({ code: GOOD_GARMENTS, ...inBoth(goodGarmentsWords(into.code), goodGarmentsWordsIt(into.code)), overridable: true })
       continue
     }
     if (!plain && said(index)) continue
@@ -123,7 +123,7 @@ export function placeRefusals(moves: readonly MovePlaces[], facts: PlaceFacts, a
       // The database's words, so the screens show one sentence whichever said it first.
       const words = databaseWarehouseRefusal(`inventory: location ${place.code} is blocked (${place.blockReason})`)!
       if (place.blockReason !== 'COUNT' && passable(index)) {
-        warnings.push({ code: LOCATION_BLOCKED, words: words.message, overridable: true })
+        warnings.push({ code: LOCATION_BLOCKED, ...inBoth(words.message, placeBlockedIt(place.code, place.blockReason)), overridable: true })
         continue
       }
       throw new DomainError('conflict', words.message, [{ path: WAREHOUSE_REFUSAL_ISSUES.blocked, message: words.message }])

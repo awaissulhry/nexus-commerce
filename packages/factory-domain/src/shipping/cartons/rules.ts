@@ -450,7 +450,7 @@ export function openCarton(parcels: readonly CartonParcel[]): CartonParcel | nul
  */
 export const PACK_MARKS_NOT_CURRENT = 'PACK_MARKS_NOT_CURRENT'
 
-export function marksCheck(parcels: readonly { readonly cartonNumber: number | null; readonly cartonCount: number | null }[]): { readonly code: string; readonly words: string; readonly overridable: true } | null {
+export function marksCheck(parcels: readonly { readonly cartonNumber: number | null; readonly cartonCount: number | null }[]): { readonly code: string; readonly words: string; readonly said: { readonly en: string; readonly it: string }; readonly overridable: true } | null {
   const numbered = parcels.filter((parcel) => parcel.cartonNumber !== null)
   const numbers = new Set(numbered.map((parcel) => parcel.cartonNumber)).size
   const miscounted = parcels.filter((parcel) => parcel.cartonCount !== null && parcel.cartonCount !== parcels.length).length
@@ -458,6 +458,7 @@ export function marksCheck(parcels: readonly { readonly cartonNumber: number | n
   return {
     code: PACK_MARKS_NOT_CURRENT,
     words: `The carton marks are not current: their "n of N" no longer matches the shipment's ${parcels.length} carton(s). Reprint the marks, or pack anyway when the customer needs no marks.`,
+    said: { en: `The carton marks are not current: their "n of N" no longer matches the shipment's ${parcels.length} carton(s). Reprint the marks, or pack anyway when the customer needs no marks.`, it: `I segni sui cartoni non sono più giusti: il loro «n di N» non corrisponde più ai ${parcels.length} cartoni della spedizione. Ristampali, oppure imballa comunque se il cliente non li vuole.` },
     overridable: true,
   }
 }

@@ -1,8 +1,8 @@
-import type { CheckResult } from '../../core/overrides'
+import { inBoth, type CheckResult } from '../../core/overrides'
 import { standingTicks, stepMet, type ChecklistOutcome, type ChecklistStep, type StepTickFact } from '../../production/checklists/rules'
 import { effectiveMoves, type MoveFact } from '../../production/baskets/place'
 import { checkedOperationOf, scannedOperations, type ScanOperation } from '../../production/scans/rules'
-import { CHECKLIST_ITEMS, checklistOf, CHECK_ITEMS, NOTE_MAX, PACK_POINTS_NOT_TICKED, PACKING_ITEMS, SOFT_CHECKLIST_CODES, type ChecklistAnswer, type ChecklistCode } from './rules'
+import { CHECKLIST_ITEMS, CHECKLIST_WORDS_IT, checklistOf, CHECK_ITEMS, NOTE_MAX, PACK_POINTS_NOT_TICKED, PACKING_ITEMS, SOFT_CHECKLIST_CODES, type ChecklistAnswer, type ChecklistCode } from './rules'
 
 /**
  * The final check on the basket's own page: the tiles that ask the points of the checklist, and the answers the ticks give (pure).
@@ -210,9 +210,10 @@ export function checkAnswers(answered: PointAnswers, faults: readonly PointFault
  * What of the garment nobody looked at when somebody says that the quality step is done, whoever ticked (the release asks for a signature of its own).
  * A label is asked when it is on the garment (production/serials/owed), so it stops nobody here. Null: every point is answered.
  */
-export function firstLookOpen(tiles: readonly TileStep[], ticks: readonly TileTick[]): { readonly message: string; readonly fix: string } | null {
+export function firstLookOpen(tiles: readonly TileStep[], ticks: readonly TileTick[]): { readonly message: string; readonly messageIt: string; readonly fix: string } | null {
   const answers = checkAnswers(labelStillToCome(pointsTicked(tiles, ticks, null)), [])
-  return answers.ok ? null : { message: answers.message, fix: answers.fix }
+  // Nothing is named as a fault here, so what stops it is a point nobody looked at.
+  return answers.ok ? null : { message: answers.message, messageIt: `Non ancora guardato: ${answers.open.map((code) => CHECKLIST_WORDS_IT[code as ChecklistCode] ?? code).join(', ')}.`, fix: answers.fix }
 }
 
 /** A tile of the first look as a screen draws it: its points, and whether somebody answered them all. */
@@ -230,12 +231,19 @@ export function firstLookTiles(tiles: readonly TileStep[], ticks: readonly TileT
 
 /** The code of a Done at the quality step entered for a person, over points nobody ticked: a warning, passed with a reason. */
 export const CHECK_POINTS_NOT_TICKED = 'CHECK_POINTS_NOT_TICKED'
-export const firstLookCheck = (open: string): CheckResult => ({ code: CHECK_POINTS_NOT_TICKED, words: `${open} Look at the garment, or say why it goes on without.`, overridable: true })
+export const firstLookCheck = (open: { readonly message: string; readonly messageIt: string }): CheckResult => ({
+  code: CHECK_POINTS_NOT_TICKED,
+  ...inBoth(`${open.message} Look at the garment, or say why it goes on without.`, `${open.messageIt} Guarda il capo, oppure di’ perché va avanti senza.`),
+  overridable: true,
+})
 
 /** The packing points nobody ticked, when a team leader or the office enters the Done for someone: a warning, passed with a reason. */
 export const packPointsCheck = (open: readonly Pick<ChecklistStep, 'words'>[]): CheckResult => ({
   code: PACK_POINTS_NOT_TICKED,
-  words: `Nobody ticked: ${open.map((step) => step.words).join(', ')}. Look at the garment, or say why it is packed without.`,
+  ...inBoth(
+    `Nobody ticked: ${open.map((step) => step.words).join(', ')}. Look at the garment, or say why it is packed without.`,
+    `Nessuno ha spuntato: ${open.map((step) => step.words).join(', ')}. Guarda il capo, oppure di’ perché si imballa senza.`,
+  ),
   overridable: true,
 })
 

@@ -37,7 +37,7 @@ import { dayOf, decimal, ITEM_COLUMNS, quantityText, unitsOf, type Reader } from
 import { activeSourcesOf } from '../supplier-items/store'
 import { ASKED_COLUMNS, namesOf, type AskedRow } from '../ask-to-buy/store'
 import { productionOrderWhere } from '../sample-orders/store'
-import { newOrderProblem } from '@nexus/factory-domain/purchasing/suppliers-depth/rules'
+import { newOrderProblem, newOrderProblemIt } from '@nexus/factory-domain/purchasing/suppliers-depth/rules'
 import { standingOf } from '../suppliers-depth/store'
 import { companyZones } from '../../../core/zones'
 import { type GroupToday } from '../../../core/today'
@@ -637,7 +637,7 @@ export async function buildRequests(db: Reader, raws: readonly Raw[], options: B
       needed: reorder === null ? !nothingLeft(raw) : reorder.need.triggered,
       planned: raw.kind === 'PLAN',
       material: { code: item.code, active: item.status === 'ACTIVE' },
-      supplier: party ? { name: party.tradeName ?? party.legalName, roles: party.roles as PartyRole[], status: party.status as PartyStatus, newOrderProblem: newOrderProblem(standingOf(party, zone)) } : null,
+      supplier: party ? { name: party.tradeName ?? party.legalName, roles: party.roles as PartyRole[], status: party.status as PartyStatus, newOrderProblem: newOrderProblem(standingOf(party, zone)), newOrderProblemIt: newOrderProblemIt(standingOf(party, zone)) } : null,
       approved,
     })
     // What the buyer should know before drafting: only for what is still to buy.

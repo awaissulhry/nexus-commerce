@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { canonicalJson } from '../../accounting/manifest'
 import type { Issue } from '../../core/errors'
-import type { CheckResult } from '../../core/overrides'
+import { inBoth, type CheckResult } from '../../core/overrides'
 import type { PlanStage } from '../plans/rules'
 
 /**
@@ -439,6 +439,6 @@ export function firstPieceMakerRefusal(workOrderNumber: string): { readonly code
 export const CRITICAL_FAILED = 'CRITICAL_FAILED'
 export const criticalFailedCheck = (check: { readonly code: string; readonly label: string }): CheckResult => ({
   code: CRITICAL_FAILED,
-  words: `Critical check ${check.code} (${check.label}) failed: the check passes only with concession. Say why.`,
+  ...inBoth(`Critical check ${check.code} (${check.label}) failed: the check passes only with concession. Say why.`, `Il controllo critico ${check.code} (${check.label}) non è superato: passa solo in concessione. Di’ perché.`),
   overridable: true,
 })

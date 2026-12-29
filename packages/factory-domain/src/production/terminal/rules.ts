@@ -1,4 +1,4 @@
-import type { CheckResult } from '../../core/overrides'
+import { inBoth, type CheckResult } from '../../core/overrides'
 import { believedTime } from '../offstandard/rules'
 import { CLIENT_SCAN_ID, operationLabel, type ScanOperation } from '../scans/rules'
 import type { ScanSubject } from '../settings/monitoring'
@@ -326,6 +326,7 @@ export interface WorkPlace {
 }
 
 const where = (place: WorkPlace) => `bundle ${place.bundleCode} at ${operationLabel(place.operation)}`
+const whereIt = (place: WorkPlace) => `il pacco ${place.bundleCode} all’operazione ${place.operation.seq} ${place.operation.name}`
 const whereShort = (place: WorkPlace) => `${place.bundleCode} at Op ${place.operation.seq}`
 
 // ---- the team leader's take over (owr-s5-41) --------------------------------------------------------------------------------------
@@ -424,8 +425,8 @@ export function takeOverAnywayOf(facts: { readonly rows: readonly TimingRow[]; r
   const open = openStretchOf(stretchesOf(facts.rows))
   if (!open || open.workerId === null || sameSubject(open, facts.subject)) return null
   const checks: CheckResult[] = []
-  if (!own) checks.push({ code: TAKE_OVER_OTHER_TEAM, words: `${where(facts.place)} is not your team's basket: you take it over from its own team leader.`, overridable: true })
-  if (open.open === 'RUNNING') checks.push({ code: TAKE_OVER_RUNNING, words: `Another person works on ${where(facts.place)}: it runs. Pause it for them and take it over?`, overridable: true })
+  if (!own) checks.push({ code: TAKE_OVER_OTHER_TEAM, ...inBoth(`${where(facts.place)} is not your team's basket: you take it over from its own team leader.`, `${whereIt(facts.place)} non è della tua squadra: lo prendi dal suo capo squadra.`), overridable: true })
+  if (open.open === 'RUNNING') checks.push({ code: TAKE_OVER_RUNNING, ...inBoth(`Another person works on ${where(facts.place)}: it runs. Pause it for them and take it over?`, `Un’altra persona lavora su ${whereIt(facts.place)}: è in corso. Lo metti in pausa per lei e lo prendi tu?`), overridable: true })
   return { stretch: open, checks }
 }
 
@@ -497,7 +498,7 @@ export const OTHER_RUNNING = 'OTHER_RUNNING'
  */
 export const otherRunningCheck = (running: WorkPlace, scanSubject: ScanSubject): CheckResult => ({
   code: OTHER_RUNNING,
-  words: `${scanSubject === 'STATION' ? 'This station' : 'You'} ${scanSubject === 'STATION' ? 'runs' : 'run'} ${where(running)}: pause it and start this?`,
+  ...inBoth(`${scanSubject === 'STATION' ? 'This station' : 'You'} ${scanSubject === 'STATION' ? 'runs' : 'run'} ${where(running)}: pause it and start this?`, `${scanSubject === 'STATION' ? 'Questa postazione ha' : 'Hai'} in corso ${whereIt(running)}: lo metti in pausa e inizi questo?`),
   overridable: true,
 })
 

@@ -19,7 +19,7 @@ describe('recording a proof of delivery', () => {
     expect(podProblems({ signedBy: 'Another', signedAt: null, fileId: null }, facts({ kept: { signedBy: 'M. Demo', signedAt: null, fileId: null } }), NOW)).toEqual([])
     expect(podReplaceCheck({ signedBy: ' Another ', signedAt: new Date('2026-11-13T11:00:00.000Z'), fileId: null }, facts({ kept: { signedBy: 'M. Demo', signedAt: new Date('2026-11-13T10:00:00.000Z'), fileId: 'f1' } }))).toEqual({
       code: 'POD_REPLACE',
-      words: 'The proof of delivery is kept as it was first recorded: replacing who signed, when.',
+      words: 'The proof of delivery is kept as it was first recorded: replacing who signed, when.', said: { en: 'The proof of delivery is kept as it was first recorded: replacing who signed, when.', it: 'La prova di consegna resta come fu registrata la prima volta. Ora cambi: chi ha firmato, quando.' },
       overridable: true,
     })
     expect(podReplaceCheck({ signedBy: 'M. Demo', signedAt: null, fileId: 'f2' }, facts({ kept: { signedBy: 'M. Demo', signedAt: null, fileId: null } }))).toBeNull()

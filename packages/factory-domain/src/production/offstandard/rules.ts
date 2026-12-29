@@ -1,5 +1,5 @@
 import type { Issue } from '../../core/errors'
-import type { CheckResult } from '../../core/overrides'
+import { inBoth, type CheckResult } from '../../core/overrides'
 import { LANGUAGE_CODE, REASON_COLOURS, REASON_ICONS, REASON_LIMITS } from '../../reasons/rules'
 import { REASON_CODE } from '../scans/reasons'
 
@@ -261,7 +261,7 @@ export const CODE_INACTIVE: OffStandardRefusal = Object.freeze({ code: 'CODE_INA
  * (floor.work): the API pauses the bundle (the subject's own PAUSE) and starts the block in one command; the database's rule "no open
  * block while a stretch runs" stays (the PAUSE comes first).
  */
-export const bundleRunningCheck = (running: string): CheckResult => ({ code: 'BUNDLE_RUNNING', words: `${running} runs: pause it and start this?`, overridable: true })
+export const bundleRunningCheck = (running: string): CheckResult => ({ code: 'BUNDLE_RUNNING', ...inBoth(`${running} runs: pause it and start this?`, `${running.replace(/ at Op /, ' all’operazione ')} è in corso: lo metti in pausa e inizi questo?`), overridable: true })
 export const NO_STATION: OffStandardRefusal = Object.freeze({ code: 'NO_STATION', message: 'This site records the station, and this tablet is not placed at one.', fix: 'Ask the office to place the tablet at a station.' })
 export const KIND_FIXED: OffStandardRefusal = Object.freeze({ code: 'KIND_FIXED', message: "A code's kind never changes: blocks already booked to it keep what they were.", fix: 'Make a new code of the other kind, and set this one inactive.' })
 

@@ -3,7 +3,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 // owr-s5-c15-fold (BLOCKS.md C12, C13): a hold passed for one basket (factory-db HoldPass).
 import { passedStops, type PassRow, type StandingStop } from '@nexus/factory-domain/production/baskets/pass'
 import { plainHoldWordsOf } from '@nexus/factory-domain/production-brand/accept'
-import { blockedWords, workOrderOnHoldWords, type BlockingHold, type HoldSubjectType } from '@nexus/factory-domain/quality/holds/rules'
+import { blockedWords, blockedWordsIt, workOrderOnHoldWords, type BlockingHold, type HoldSubjectType } from '@nexus/factory-domain/quality/holds/rules'
 import { heldByQuality } from '@nexus/factory-domain/inventory/issue/overrides'
 import type { CommandTx } from '../../../core/command'
 import type { RequestContext } from '../../../core/context'
@@ -77,13 +77,10 @@ export async function activeHoldsOf(tx: Pick<Tx, 'qualityHold'>, subjectType: Ho
   return tx.qualityHold.findMany({ where: { status: 'ACTIVE', subjectType, subjectIds: { hasSome: wanted } }, select: HOLD_SELECT, orderBy: [{ placedAt: 'asc' }, { id: 'asc' }] })
 }
 
-/** The words of a HOLD reason (else its code). */
-async function reasonOf(tx: Tx, code: string): Promise<string> {
-  return (await reasonWords(tx, 'HOLD')).get(code)?.labelEn ?? code
-}
-
+/** A hold as a refusal names it; its reason in both languages, else its code. */
 async function blocking(tx: Tx, hold: ActiveHold, subjectType: HoldSubjectType, label: string): Promise<BlockingHold> {
-  return { holdId: hold.id, subjectType, label, reason: await reasonOf(tx, hold.reasonCode), placedAt: toUtcIso(hold.placedAt) }
+  const reason = (await reasonWords(tx, 'HOLD')).get(hold.reasonCode)
+  return { holdId: hold.id, subjectType, label, reason: reason?.labelEn ?? hold.reasonCode, reasonIt: reason?.labelIt ?? null, placedAt: toUtcIso(hold.placedAt) }
 }
 
 /** A refusal of the scans' shape (factory-domain production/scans/rules ScanRefusal's words and fix). */
@@ -182,7 +179,7 @@ export async function issueHoldOf(
   tx: Tx,
   context: RequestContext,
   subject: { readonly lotId: string | null; readonly hideId: string | null; readonly workOrderId: string | null },
-): Promise<{ readonly words: string; readonly passable: boolean } | null> {
+): Promise<{ readonly words: string; readonly it: string; readonly passable: boolean } | null> {
   const tenantId = tenantOf(context)
   await waitForHolds(tx, tenantId, [subject.lotId, subject.hideId, subject.workOrderId])
   const workOrder = subject.workOrderId
@@ -193,17 +190,22 @@ export async function issueHoldOf(
   const lotHold = (await activeHoldsOf(tx, 'Lot', [subject.lotId]))[0]
   if (lotHold) {
     const lot = await tx.lot.findUnique({ where: { id: subject.lotId! }, select: { code: true } })
-    return { words: blockedWords(await blocking(tx, lotHold, 'Lot', lot?.code ?? ''), 'its stock is not issued'), passable: orderPassable }
+    const hold = await blocking(tx, lotHold, 'Lot', lot?.code ?? '')
+    return { words: blockedWords(hold, 'its stock is not issued'), it: blockedWordsIt(hold, 'la sua merce non si preleva'), passable: orderPassable }
   }
   const hideHold = (await activeHoldsOf(tx, 'Hide', [subject.hideId]))[0]
   if (hideHold) {
     const hide = await tx.hide.findUnique({ where: { id: subject.hideId! }, select: { code: true } })
-    return { words: blockedWords(await blocking(tx, hideHold, 'Hide', hide?.code ?? ''), 'it is not issued'), passable: orderPassable }
+    const hold = await blocking(tx, hideHold, 'Hide', hide?.code ?? '')
+    return { words: blockedWords(hold, 'it is not issued'), it: blockedWordsIt(hold, 'non si preleva'), passable: orderPassable }
   }
   if (!subject.workOrderId) return null
   const orderHold = (await activeHoldsOf(tx, 'WorkOrder', [subject.workOrderId]))[0]
-  if (orderHold) return { words: blockedWords(await blocking(tx, orderHold, 'WorkOrder', workOrder?.number ?? ''), 'nothing is issued to it'), passable: orderPassable }
-  if (workOrder?.status === 'ON_HOLD') return { words: workOrderOnHoldWords(workOrder.number, workOrder.holdReason, 'nothing is issued to it'), passable: heldByQuality(workOrder) }
+  if (orderHold) {
+    const hold = await blocking(tx, orderHold, 'WorkOrder', workOrder?.number ?? '')
+    return { words: blockedWords(hold, 'nothing is issued to it'), it: blockedWordsIt(hold, 'non si preleva niente per lui'), passable: orderPassable }
+  }
+  if (workOrder?.status === 'ON_HOLD') return { words: workOrderOnHoldWords(workOrder.number, workOrder.holdReason, 'nothing is issued to it'), it: `L’ordine di lavoro ${workOrder.number} è fermo${workOrder.holdReason ? ` (${workOrder.holdReason})` : ''}: non si preleva niente per lui finché il fermo non si toglie.`, passable: heldByQuality(workOrder) }
   return null
 }
 

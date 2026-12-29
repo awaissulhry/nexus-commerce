@@ -208,7 +208,10 @@ export async function invoiceOrderFees(caller: CommandCaller, orderId: string, i
   // design or sampling fee can still be due — are a warning (409 override/ORDER_CANCELLED_FEES until the person says why).
   const cancelled: CheckResult[] =
     order!.status === 'CANCELLED'
-      ? [{ code: ORDER_CANCELLED_FEES, words: `Order ${order!.number} is cancelled: its fees are invoiced only with your reason (a design or sampling fee can still be due; a fee already invoiced is corrected with a credit note).`, overridable: true }]
+      ? [{ code: ORDER_CANCELLED_FEES, words: `Order ${order!.number} is cancelled: its fees are invoiced only with your reason (a design or sampling fee can still be due; a fee already invoiced is corrected with a credit note).`, said: {
+          en: `Order ${order!.number} is cancelled: its fees are invoiced only with your reason (a design or sampling fee can still be due; a fee already invoiced is corrected with a credit note).`,
+          it: `L’ordine ${order!.number} è annullato: i suoi costi si fatturano solo con il tuo motivo (un costo di disegno o di campione può essere ancora dovuto; uno già fatturato si corregge con una nota di credito).`,
+        }, overridable: true }]
       : []
   const { result } = await command(caller, { name: 'invoices.fromOrderFees', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
     const { tx } = tools

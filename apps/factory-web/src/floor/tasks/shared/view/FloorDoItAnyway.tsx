@@ -11,7 +11,7 @@ import { useReasonWords } from '../../../../lib/ds-words/reason-grid'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
-import { reasonReady, type OverrideWarning } from '../../../../lib/window-shell/override'
+import { reasonReady, warningWordsIn, type OverrideWarning } from '../../../../lib/window-shell/override'
 import { overrideTiles, readyReasonsOf, type ReadyReason } from '../override-reasons'
 import { TaskLine } from './TaskParts'
 import { useDataLanguage } from '../../../../lib/floor-words/data-words'
@@ -76,7 +76,7 @@ export function FloorDoItAnyway({ open, onClose, warnings, act, title, problem }
         <p className="fw-floor-subtitle">{t('override.lead')}</p>
         {warnings.map((warning) => (
           <TaskLine key={warning.code} tone="warning" icon={<AlertTriangle />}>
-            {warning.words}
+            {warningWordsIn(warning, locale)}
           </TaskLine>
         ))}
         <ReasonGrid label={t('override.reason')} reasons={overrideTiles(reasons, lang)} value={code} onChange={(picked) => setCode(picked)} words={reasonWords} locale={INTL_LOCALE[locale]} />

@@ -281,6 +281,6 @@ describe('owr-ov-c5b: a critical failure passed with concession (C54)', () => {
   })
 
   it('is the kit\'s passable CRITICAL_FAILED, naming the check that failed', () => {
-    expect(criticalFailedCheck({ code: 'SEAM', label: 'Safety seam' })).toEqual({ code: CRITICAL_FAILED, words: 'Critical check SEAM (Safety seam) failed: the check passes only with concession. Say why.', overridable: true })
+    expect(criticalFailedCheck({ code: 'SEAM', label: 'Safety seam' })).toEqual({ code: CRITICAL_FAILED, words: 'Critical check SEAM (Safety seam) failed: the check passes only with concession. Say why.', said: { en: 'Critical check SEAM (Safety seam) failed: the check passes only with concession. Say why.', it: 'Il controllo critico SEAM (Safety seam) non è superato: passa solo in concessione. Di’ perché.' }, overridable: true })
   })
 })

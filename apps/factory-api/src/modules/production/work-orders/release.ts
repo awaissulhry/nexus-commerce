@@ -118,7 +118,7 @@ function releaseStopPasser(tools: CommandTools, companyId: string): (code: strin
 const stopsOf = (error: OverrideNeededError, mayPass: (code: string) => boolean): CheckResult[] =>
   (error.issues ?? []).map((issue) => {
     const code = issue.path.replace(/^(override|check)\//, '')
-    return { code, words: issue.message, overridable: issue.path.startsWith('override/') && mayPass(code) }
+    return { code, words: issue.message, ...(issue.words ? { said: issue.words } : {}), overridable: issue.path.startsWith('override/') && mayPass(code) }
   })
 
 /**

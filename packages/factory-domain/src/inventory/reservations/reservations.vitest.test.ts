@@ -224,7 +224,7 @@ describe('owr-ov-ffloor (BLOCKS F31): held stock earmarked with a reason', () =>
   })
 
   it('the warning says it is issued once released', () => {
-    expect(heldLotWarning('LOT-2')).toEqual({ code: 'LOT_HELD', words: 'Lot LOT-2 is not released: it is earmarked now and issued once it is released.', overridable: true })
+    expect(heldLotWarning('LOT-2')).toEqual({ code: 'LOT_HELD', words: 'Lot LOT-2 is not released: it is earmarked now and issued once it is released.', said: { en: 'Lot LOT-2 is not released: it is earmarked now and issued once it is released.', it: 'Il lotto LOT-2 non è rilasciato: si mette da parte adesso e si preleva quando è rilasciato.' }, overridable: true })
   })
 })
 

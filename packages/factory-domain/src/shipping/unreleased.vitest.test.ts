@@ -14,7 +14,7 @@ describe('the release cap of a cell (owr-ov-d D22, D45)', () => {
   it("a batch style's garments beyond their releases: a warning for who may ship them unreleased, in today's words", () => {
     expect(unreleasedCheck({ ...cell, tracking: 'BATCH' }, 5, true)).toEqual({
       code: SHIP_UNRELEASED,
-      words: 'Only released garments ship: WO-0003 BLK 52 has 4 released (less reversals) and 2 on shipments, so 2 can still ship; 5 asked.',
+      words: 'Only released garments ship: WO-0003 BLK 52 has 4 released (less reversals) and 2 on shipments, so 2 can still ship; 5 asked.', said: { en: 'Only released garments ship: WO-0003 BLK 52 has 4 released (less reversals) and 2 on shipments, so 2 can still ship; 5 asked.', it: 'Partono solo i capi rilasciati dalla Qualità: WO-0003 BLK 52 ne ha 4 rilasciati (meno gli storni) e 2 già in spedizione. Ne possono ancora partire 2, ne chiedi 5.' },
       overridable: true,
     })
     expect(beyondReleased(cell, 5)).toBe(3)

@@ -202,6 +202,8 @@ export type RequestHoldCode = (typeof REQUEST_HOLDS)[number]
 export interface RequestHold {
   readonly code: RequestHoldCode
   readonly message: string
+  /** The same in Italian, of a hold somebody may pass. */
+  readonly it?: string
 }
 
 export interface HoldFacts {
@@ -219,6 +221,7 @@ export interface HoldFacts {
     readonly status: PartyStatus
     /** W2b (B-W2b-311, SCM-008): why no new order goes to it as its supplier status stands (on hold, blocked, inactive). */
     readonly newOrderProblem?: string | null | undefined
+    readonly newOrderProblemIt?: string | null | undefined
   } | null
   /** The supplier is one of the material's approved sources for the need (or the material has none). */
   readonly approved: boolean
@@ -226,6 +229,8 @@ export interface HoldFacts {
 
 /** The words of a supplier that is not an approved source of the material (BLOCKS F1). */
 export const notApprovedWords = (supplierName: string, materialCode: string): string => `${supplierName} is not an approved source of ${materialCode}: pick one of its sources, or add this supplier to them first.`
+
+export const notApprovedWordsIt = (supplierName: string, materialCode: string): string => `${supplierName} non è una fonte approvata di ${materialCode}: scegli una delle sue fonti, oppure prima aggiungi questo fornitore.`
 
 /** Why the request cannot be drafted into a purchase order now; null when it can. */
 export function holdOf(facts: HoldFacts): RequestHold | null {
@@ -239,10 +244,10 @@ export function holdOf(facts: HoldFacts): RequestHold | null {
   const supplier = facts.supplier
   if (!supplier) return { code: 'NO_SUPPLIER', message: `Pick a supplier first: ${facts.material.code} has no approved source or default supplier.` }
   if (!isPurchaseParty(supplier.roles)) return { code: 'NOT_A_SUPPLIER', message: `${supplier.name} is not a supplier: pick an approved source.` }
-  if (supplier.status === 'BLOCKED') return { code: 'SUPPLIER_BLOCKED', message: `${supplier.name} is blocked: pick another approved source.` }
+  if (supplier.status === 'BLOCKED') return { code: 'SUPPLIER_BLOCKED', message: `${supplier.name} is blocked: pick another approved source.`, it: `${supplier.name} è bloccato: scegli un’altra fonte approvata.` }
   if (supplier.status === 'ARCHIVED') return { code: 'SUPPLIER_ARCHIVED', message: `${supplier.name} is archived: pick another approved source.` }
-  if (supplier.newOrderProblem) return { code: 'SUPPLIER_BLOCKED', message: supplier.newOrderProblem }
-  if (!facts.approved) return { code: 'NOT_APPROVED', message: notApprovedWords(supplier.name, facts.material.code) }
+  if (supplier.newOrderProblem) return { code: 'SUPPLIER_BLOCKED', message: supplier.newOrderProblem, ...(supplier.newOrderProblemIt ? { it: supplier.newOrderProblemIt } : {}) }
+  if (!facts.approved) return { code: 'NOT_APPROVED', message: notApprovedWords(supplier.name, facts.material.code), it: notApprovedWordsIt(supplier.name, facts.material.code) }
   return null
 }
 

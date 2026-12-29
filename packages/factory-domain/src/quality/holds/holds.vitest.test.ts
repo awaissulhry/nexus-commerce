@@ -66,7 +66,7 @@ describe('placing a hold (QHS-074)', () => {
 describe('owr-ov-d2 (BLOCKS D10): an inspection hold released without the re-inspection', () => {
   it('the re-inspection is a warning passed with a reason; four eyes, the maker and Cr VI stay stops', () => {
     const open = holdReleaseStops(releaseChecks({ ...base, reinspectionOpen: ['WO-0142'] }))
-    expect(open).toEqual({ stops: [], warnings: [{ code: 'HOLD_REINSPECTION_OPEN', words: 'Re-inspection signed (now: missing for WO-0142).', overridable: true }] })
+    expect(open).toEqual({ stops: [], warnings: [{ code: 'HOLD_REINSPECTION_OPEN', words: 'Re-inspection signed (now: missing for WO-0142).', said: { en: 'Re-inspection signed (now: missing for WO-0142).', it: 'Serve una nuova ispezione firmata (adesso manca per WO-0142).' }, overridable: true }] })
     expect(holdReleaseStops(releaseChecks({ ...base, reinspectionOpen: ['WO-0142'], placedByReleaser: true })).stops.map((check) => check.key)).toEqual(['NOT_PLACER'])
     expect(holdReleaseStops(releaseChecks({ ...base, crViOpen: ['LEA-01 PENDING'] })).stops.map((check) => check.key)).toEqual(['CR_VI'])
     expect(holdReleaseStops(releaseChecks(base))).toEqual({ stops: [], warnings: [] })

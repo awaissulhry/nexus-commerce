@@ -82,7 +82,7 @@ describe('approval requests to partners (B-W2b-184)', () => {
   })
 
   it('owr-ov-a7 (BLOCKS A47): another request while one waits is a warning passed with a reason', () => {
-    expect(replacesWaitingCheck('ARTWORK', 1)).toEqual({ code: REPLACES_WAITING, words: expect.stringMatching(/waits on this record already: sending this one withdraws it\./), overridable: true })
+    expect(replacesWaitingCheck('ARTWORK', 1)).toEqual({ code: REPLACES_WAITING, words: expect.stringMatching(/waits on this record already: sending this one withdraws it\./), said: { en: 'An open artwork request waits on this record already: sending this one withdraws it.', it: 'Qui aspetta già una richiesta aperta (grafica): se mandi questa, quella si ritira.' }, overridable: true })
     expect(replacesWaitingCheck('ARTWORK', 2).words).toMatch(/^2 open .* withdraws them\.$/)
   })
 

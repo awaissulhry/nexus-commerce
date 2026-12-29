@@ -209,7 +209,7 @@ describe('permissions, templates and events', () => {
 // owr-ov-c5 (BLOCKS.md C52): a call for another station is a warning anyone passes with a reason (no longer the team leader's only).
 describe('owr-ov-c5: a call for another station (C52)', () => {
   it('is the kit\'s passable OTHER_STATION, no longer a refusal', () => {
-    expect(otherStationCheck()).toEqual({ code: 'OTHER_STATION', words: 'This call goes to another station than yours. Say why.', overridable: true })
+    expect(otherStationCheck()).toEqual({ code: 'OTHER_STATION', words: 'This call goes to another station than yours. Say why.', said: { en: 'This call goes to another station than yours. Say why.', it: 'Questa chiamata va a un’altra postazione, non alla tua. Di’ perché.' }, overridable: true })
     expect(Object.keys(CALL_REFUSALS)).not.toContain('OTHER_STATION')
   })
 })

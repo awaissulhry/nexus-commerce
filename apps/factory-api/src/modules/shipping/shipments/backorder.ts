@@ -1,5 +1,5 @@
 import { InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
-import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { joinedCheck, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { grantsFor, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -321,7 +321,7 @@ export async function assertOrderCaps(tools: Pick<CommandTools, 'tx' | 'overridd
     const ordered = orderedSizes(line).find((entry) => entry.size === size)?.quantity ?? 0
     checks.push(
       ...orderCapChecks(
-        { label: `Order line ${line.seq} (${line.style.code} ${line.colourway.code}), size ${sizeShown(size)}`, ordered, closedShort: line.closedShortQuantity !== null, closeShortReason: line.closeShortReason, onShipments: heldOf.get(at) ?? 0 },
+        { label: `Order line ${line.seq} (${line.style.code} ${line.colourway.code}), size ${sizeShown(size)}`, labelIt: `La riga ${line.seq} dell’ordine (${line.style.code} ${line.colourway.code}), taglia ${sizeShown(size)}`, ordered, closedShort: line.closedShortQuantity !== null, closeShortReason: line.closeShortReason, onShipments: heldOf.get(at) ?? 0 },
         garments,
       ),
     )
@@ -334,7 +334,7 @@ function oneCheckPerCode(checks: readonly CheckResult[]): CheckResult[] {
   const byCode = new Map<string, CheckResult>()
   for (const check of checks) {
     const seen = byCode.get(check.code)
-    byCode.set(check.code, seen ? { ...seen, words: `${seen.words} ${check.words}`, overridable: seen.overridable && check.overridable } : check)
+    byCode.set(check.code, seen ? joinedCheck(seen, check) : check)
   }
   return [...byCode.values()]
 }

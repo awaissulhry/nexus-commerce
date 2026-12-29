@@ -77,12 +77,19 @@ export const SHIP_UNRELEASED = 'SHIP_UNRELEASED'
 /** The garments of `more` beyond what the cell can still ship (0: none). */
 export const beyondReleased = (cell: CellCount, more: number): number => Math.max(0, Math.min(more, more - shippable(cell)))
 
+const unreleasedIt = (cell: CellCount & { readonly label: string }, more: number): string => {
+  const scrapped = cell.scrapped ?? 0
+  const waits = (cell.onHold ?? 0) - scrapped
+  const back = `${waits > 0 ? `, ${waits} ${waits === 1 ? 'è tornato e aspetta' : 'sono tornati e aspettano'} la Qualità` : ''}${scrapped > 0 ? `, ${scrapped} ${scrapped === 1 ? 'è tornato ed è stato scartato' : 'sono tornati e sono stati scartati'}` : ''}`
+  return `Partono solo i capi rilasciati dalla Qualità: ${cell.label} ne ha ${netReleased(cell)} rilasciati (meno gli storni)${back} e ${cell.onShipments} già in spedizione. Ne possono ancora partire ${shippable(cell)}, ne chiedi ${more}.`
+}
+
 /** The release cap of one cell as a check of the kit (null: within its releases). */
 export function unreleasedCheck(cell: CellCount & { readonly label: string; readonly tracking: 'BATCH' | 'SERIAL' }, more: number, may: boolean): CheckResult | null {
   const problems = shippableProblems(cell, more)
   if (problems.length === 0) return null
   // What came back opened waits for Quality: no reason sends it out before their word.
-  return { code: SHIP_UNRELEASED, words: problems.join(' '), overridable: may && cell.tracking === 'BATCH' && !cell.onHold }
+  return { code: SHIP_UNRELEASED, words: problems.join(' '), said: { en: problems.join(' '), it: unreleasedIt(cell, more) }, overridable: may && cell.tracking === 'BATCH' && !cell.onHold }
 }
 
 // ---- lines ------------------------------------------------------------------------------------------------------

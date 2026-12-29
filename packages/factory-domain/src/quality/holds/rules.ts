@@ -1,4 +1,4 @@
-import type { CheckResult } from '../../core/overrides'
+import { inBoth, type CheckResult } from '../../core/overrides'
 import type { Issue } from '../../core/errors'
 import type { WorkOrderStatus } from '../../production/work-orders/machine'
 
@@ -168,6 +168,8 @@ export interface BlockingHold {
   readonly label: string
   /** The reason's words (else its code). */
   readonly reason: string
+  /** The reason in Italian, where its list has it. */
+  readonly reasonIt?: string | null
   readonly placedAt: string
 }
 
@@ -175,6 +177,21 @@ export interface BlockingHold {
 export function blockedWords(hold: BlockingHold, what: string): string {
   const noun = subjectNoun(hold.subjectType, 1)
   return `${noun.charAt(0).toUpperCase()}${noun.slice(1)} ${hold.label} is on hold (${hold.reason}, since ${dayOf(hold.placedAt)}): ${what} until quality releases the hold.`
+}
+
+const HELD_IT: Readonly<Record<HoldSubjectType, readonly [string, string]>> = Object.freeze({
+  Lot: ['Il lotto', 'fermo'],
+  Hide: ['La pelle', 'ferma'],
+  WorkOrder: ['L’ordine di lavoro', 'fermo'],
+  Bundle: ['Il pacco', 'fermo'],
+  GarmentSerial: ['Il capo', 'fermo'],
+  Shipment: ['La spedizione', 'ferma'],
+  Parcel: ['Il collo', 'fermo'],
+})
+/** The same in Italian: "Il lotto LEA-01 è fermo (…, dal 21/11/2026): non si preleva finché la Qualità non lo rilascia." */
+export function blockedWordsIt(hold: BlockingHold, what: string): string {
+  const [noun, held] = HELD_IT[hold.subjectType]
+  return `${noun} ${hold.label} è ${held} (${hold.reasonIt ?? hold.reason}, dal ${hold.placedAt.slice(0, 10).split('-').reverse().join('/')}): ${what} finché la Qualità non toglie il fermo.`
 }
 
 /** A work order ON_HOLD (wave 5's columns): "Work order WO-0142 is on hold (Quality check: …): …". */
@@ -192,6 +209,8 @@ export interface ReleaseCheck {
   readonly key: ReleaseCheckKey
   readonly ok: boolean
   readonly words: string
+  /** The same in Italian, of a check somebody may pass. */
+  readonly wordsIt?: string
 }
 
 export interface ReleaseFacts {
@@ -254,6 +273,7 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
       key: 'REINSPECTION',
       ok: facts.reinspectionOpen.length === 0,
       words: facts.reinspectionOpen.length === 0 ? 'Re-inspection signed (passed after the hold).' : `Re-inspection signed (now: missing for ${facts.reinspectionOpen.join(', ')}).`,
+      ...(facts.reinspectionOpen.length === 0 ? {} : { wordsIt: `Serve una nuova ispezione firmata (adesso manca per ${facts.reinspectionOpen.join(', ')}).` }),
     })
   }
   return checks
@@ -273,7 +293,7 @@ export function holdReleaseStops(checks: readonly ReleaseCheck[]): { readonly st
   const open = checks.filter((check) => !check.ok)
   return {
     stops: open.filter((check) => check.key !== 'REINSPECTION'),
-    warnings: open.filter((check) => check.key === 'REINSPECTION').map((check) => ({ code: REINSPECTION_OPEN, words: check.words, overridable: true })),
+    warnings: open.filter((check) => check.key === 'REINSPECTION').map((check) => ({ code: REINSPECTION_OPEN, ...inBoth(check.words, check.wordsIt ?? check.words), overridable: true })),
   }
 }
 

@@ -91,6 +91,6 @@ describe('owr-ov-c5: "No photo possible" on a photo step (C33)', () => {
   })
 
   it('is a warning the team leader passes with a reason (the kit: code NO_PHOTO, the step in its words)', () => {
-    expect(noPhotoCheck(steps[1]!)).toEqual({ code: NO_PHOTO, words: 'Photo of the front: this step is proved by a photo. No photo possible? Say why; the team leader signs it.', overridable: true })
+    expect(noPhotoCheck(steps[1]!)).toEqual({ code: NO_PHOTO, words: 'Photo of the front: this step is proved by a photo. No photo possible? Say why; the team leader signs it.', said: { en: 'Photo of the front: this step is proved by a photo. No photo possible? Say why; the team leader signs it.', it: 'Photo of the front: questo passo si prova con una foto. La foto non è possibile? Di’ perché; firma il capo squadra.' }, overridable: true })
   })
 })
