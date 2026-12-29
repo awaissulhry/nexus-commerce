@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ACTION_FACES, ACTION_ICONS, actionFaceOf, CUSTOMER_ALLOWED_ACTIONS, CUSTOMER_OWN_ROWS_ONLY, customerMayRead, DESIGNERS_SHARE_ACTION, DESIGNERS_STOP_ACTION, floorFaceOf, ORDER_LOG_ACTIONS, PICTURE_SET_ACTION, SENT_HEADER_CHANGED_ACTION, SENT_LINE_ADDED_ACTION, SENT_LINE_CHANGED_ACTION, SENT_LINE_PUT_BACK_ACTION, SENT_LINE_REMOVED_ACTION, SENT_PEOPLE_CHANGED_ACTION, whoFaceOf, type LogActorRow } from './faces'
+import { ACTION_FACES, ACTION_ICONS, actionFaceOf, CUSTOMER_ALLOWED_ACTIONS, CUSTOMER_OWN_ROWS_ONLY, customerMayRead, DESIGNERS_SHARE_ACTION, DESIGNERS_STOP_ACTION, floorFaceOf, ORDER_LOG_ACTIONS, PICTURE_SET_ACTION, SENT_HEADER_CHANGED_ACTION, SILENT_ACTIONS, SENT_LINE_ADDED_ACTION, SENT_LINE_CHANGED_ACTION, SENT_LINE_PUT_BACK_ACTION, SENT_LINE_REMOVED_ACTION, SENT_PEOPLE_CHANGED_ACTION, whoFaceOf, type LogActorRow } from './faces'
 
 /** owb- (order workflow, b2.4): who each door sees on a log row, and the customer's ALLOW-list. Made-up names only. */
 const ALPHA = 'party-brand-alpha'
@@ -45,6 +45,11 @@ describe('whoFaceOf: one log, three faces', () => {
 })
 
 describe('the actions: one word and one icon each', () => {
+  it('an end that was taken back says so: our no, a cancel, a close; a step of the machine has no word and is not asked for', () => {
+    expect(['portalOrdering.refuseBack', 'orders.cancelBack', 'orders.closeBack'].map((action) => actionFaceOf(action).key)).toEqual(['NO_TAKEN_BACK', 'CANCEL_TAKEN_BACK', 'CLOSE_TAKEN_BACK'])
+    for (const action of SILENT_ACTIONS) expect(actionFaceOf(action).key, action).toBe('OTHER')
+  })
+
   it('every word key has one icon; every mapped action names a known key; an unknown action is OTHER', () => {
     expect(Object.keys(ACTION_ICONS).sort()).toEqual([...ORDER_LOG_ACTIONS].sort())
     for (const [action, faceOf] of Object.entries(ACTION_FACES)) {

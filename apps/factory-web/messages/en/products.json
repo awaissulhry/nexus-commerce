@@ -56,6 +56,7 @@
     },
     "short": {
       "NOT_SAID": "Not said yet",
+      "NO_CAN_PROTECT": "Said no, but it can protect",
       "NOT_PPE": "Not PPE",
       "CATEGORY_I": "Cat. I",
       "CATEGORY_II": "Cat. II",
@@ -632,6 +633,7 @@
     "mtm": "Made to measure",
     "protection": {
       "ce": "CE {class}",
+      "unsureNo": "“No” without a reason",
       "noClass": "No class",
       "notSaid": "Not said"
     },

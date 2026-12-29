@@ -12,9 +12,10 @@ import { useCellWords } from '../../order-cells/words' // owr-b-35 (35.b6)
 import type { ReadPictures } from '../../record-picture/cache'
 import type { PictureSource } from '../../record-picture/model'
 import { RecordPicture } from '../../record-picture/view/RecordPicture'
+import { TabLink } from '../../tab-link/TabLink'
 import { Avatar } from '../../record-thread/parts/Avatar' // owr-b-35 (35.b7): Who as the design's face (prototype rec.js:575 `avatar(f2, 22)`)
 import { logIconOf } from '../icons'
-import { CHANGE_KINDS, partLabelOf, rowKindOf, subjectKeyOf, whatKeyOfRow, whoViewOf, type ChangeKind, type ChangeLogState, type LogRow, type LogValue } from '../model'
+import { actionKeyOf, CHANGE_KINDS, partLabelOf, rowKindOf, subjectKeyOf, whatKeyOfRow, whoViewOf, type ChangeKind, type ChangeLogState, type LogRow, type LogValue } from '../model'
 import { useChangeLogWords, type ChangeLogWords } from '../words'
 import '../change-log.css'
 
@@ -29,6 +30,8 @@ export interface ChangeLogModel {
   readonly picture?: { readonly source: PictureSource; readonly recordId: string; readonly number: string; readonly read?: ReadPictures | null } | null
   /** owr-s2-17 (look M-7; P/rec.js storiesTable): the design's chips All · Asks · Lines · Dates · Design · Status over the rows read; absent: none. */
   readonly kinds?: boolean
+  /** Where the thing that a row is about stands on the host's page; absent or null: its words are no link. */
+  readonly doorOf?: ((row: LogRow) => string | null) | undefined
 }
 
 export interface ChangeLogActions {
@@ -138,7 +141,7 @@ export function ChangeLog({ model: given, actions }: { model: ChangeLogModel; ac
                   </time>
                 </td>
                 <td>
-                  <What row={row} words={words} mark />
+                  <What row={row} words={words} door={model.doorOf?.(row) ?? null} mark />
                 </td>
                 <td>
                   <BeforeAfter row={row} model={model} words={words} />
@@ -161,8 +164,9 @@ export function ChangeLog({ model: given, actions }: { model: ChangeLogModel; ac
               <ActionMark icon={row.icon} />
             </span>
             <div className="fw-clog-item-body">
-              <What row={row} words={words} why />
-              <BeforeAfter row={row} model={model} words={words} />
+              <What row={row} words={words} door={model.doorOf?.(row) ?? null} why />
+              {/* No column to fill here: a row with nothing before and nothing after says no "—". */}
+              {row.from || row.to ? <BeforeAfter row={row} model={model} words={words} /> : null}
               <div className="fw-clog-meta">
                 <Who row={row} model={model} words={words} />
                 <span aria-hidden>·</span>
@@ -206,7 +210,7 @@ function Who({ row, model, words }: { row: LogRow; model: ChangeLogModel; words:
  * is about (never the order's own number: partLabelOf). `why` (the list, a phone): the ask's answer and the reason under it too — the
  * table gives them their own column (Why).
  */
-function What({ row, words, mark = false, why = false }: { row: LogRow; words: ChangeLogWords; mark?: boolean; why?: boolean }) {
+function What({ row, words, door, mark = false, why = false }: { row: LogRow; words: ChangeLogWords; door: string | null; mark?: boolean; why?: boolean }) {
   const subject = subjectKeyOf(row.subject)
   const part = partLabelOf(row.subject)
   return (
@@ -217,6 +221,13 @@ function What({ row, words, mark = false, why = false }: { row: LogRow; words: C
         <b>{row.story ? row.story.what : words.t(whatKeyOfRow(row))}</b>
         {why && row.story?.answer ? <Tag tone={row.story.answer.tone}>{row.story.answer.words}</Tag> : null}
       </span>
+      {row.question ? (
+        <span className="fw-clog-subject">
+          {door ? <TabLink className="fw-clog-door" href={door}>{askedOf(row.question, words)}</TabLink> : askedOf(row.question, words)}
+          {/* Its words where it was asked; what became of it says what it is about, not the whole question once more. */}
+          {row.question.words && actionKeyOf(row.action) === 'CUSTOMER_ASKED' ? <span className="fw-clog-asked">{row.question.words}</span> : null}
+        </span>
+      ) : null}
       {part ? (
         <span className="fw-clog-subject">
           {subject ? `${words.t(subject)} ` : ''}
@@ -226,6 +237,12 @@ function What({ row, words, mark = false, why = false }: { row: LogRow; words: C
       {why && whyOf(row, words) ? <span className="fw-clog-reason">{whyOf(row, words)}</span> : null}
     </span>
   )
+}
+
+/** What a question to the customer is about: "Design · line 2". */
+const askedOf = (question: NonNullable<LogRow['question']>, { t }: ChangeLogWords): string => {
+  const what = t(`asked.${question.kind}`)
+  return question.line === null ? what : t('asked.ofLine', { what, line: question.line })
 }
 
 /** Why, in the reader's words: the reason somebody wrote, then what they went past with a press. */

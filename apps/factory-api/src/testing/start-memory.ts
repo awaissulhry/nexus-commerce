@@ -1,3 +1,4 @@
+import '../core/light-schemas'
 import { fileURLToPath } from 'node:url'
 import { getHeapStatistics } from 'node:v8'
 
@@ -9,7 +10,8 @@ import { getHeapStatistics } from 'node:v8'
  *   background  every module of the worker and the scheduler (src/background.ts, which refuses to run without a mode: it has
  *               loaded everything by then and opened nothing)
  *
- * Measured beside the compiled program on 2026-12-22: api 1,666 MB here, 1,635 MB for `node dist/index.js`.
+ * Measured beside the compiled program on 2026-12-22: api 1,666 MB here, 1,635 MB for `node dist/index.js`. On 2026-12-29: api 1,851 MB, and 885 MB since
+ * core/light-schemas is loaded first (here as in the programs).
  */
 const report = (): void => {
   globalThis.gc?.()

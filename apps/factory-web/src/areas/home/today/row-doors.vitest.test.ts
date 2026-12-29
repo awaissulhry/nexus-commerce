@@ -25,6 +25,11 @@ const rowOf = (kind: AttentionKind, right: string, record = RECORD[kind]!): Toda
 const hrefOf = (row: TodayItem) => queueItem(row, '/w/A').href.replace('/w/A', '')
 
 describe('a row of Today opens where its person can do it', () => {
+  it('products that wait for an answer open their own list: nobody spoke about them, or somebody said no without a reason', () => {
+    const at = (state: string) => decodeURIComponent(hrefOf({ ...rowOf('PRODUCT_PROTECTION', 'product.styles.manage'), state }))
+    expect([at('OPEN'), at('OF_COMPANY'), at('SAID_NO'), at('SAID_NO_OF_COMPANY')]).toEqual(['/products/styles?f=ppe:NOT_SAID', '/products/styles?f=ppe:NOT_SAID;company:r1', '/products/styles?f=ppe:NO_CAN_PROTECT', '/products/styles?f=ppe:NO_CAN_PROTECT;company:r1'])
+  })
+
   it('each kind is either about one kind of record or about any', () => {
     expect(ATTENTION_KINDS.filter((kind) => !RECORD[kind] && !ANY.includes(kind))).toEqual([])
   })

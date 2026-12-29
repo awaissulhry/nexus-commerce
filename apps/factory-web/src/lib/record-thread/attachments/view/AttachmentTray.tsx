@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { FileText, Camera, ImageIcon, Layers, Lock, Plus, RotateCw, Ruler, Upload, X } from 'lucide-react'
 import { Menu, ProgressBar, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Input } from '@nexus/ui/primitives'
@@ -102,8 +102,13 @@ function PictureInBox({ file, onRemove, onRetry }: { file: DraftFile; onRemove: 
   const small = useThumbnailRead(file.preview ? null : (file.fileId ?? null))
   const [broken, setBroken] = useState(false)
   const src = broken ? null : (file.preview ?? small.url)
-  // Its name takes the place only when there is nothing to show: while the small picture is read, the place keeps a picture's size and nothing jumps.
-  const named = !src && !small.reading
+  // Its name takes the place only when there is nothing to show: while the small picture is read, the place keeps a picture's size and nothing jumps. A name
+  // that stood there while the file went up stays until there is a picture.
+  const stoodNamed = useRef(false)
+  const named = !src && (stoodNamed.current || !small.reading)
+  useEffect(() => {
+    stoodNamed.current = named
+  }, [named])
   const failed = file.phase === 'failed'
   return (
     <li className={`fw-rt-look${named ? ' is-named' : ''}${failed ? ' is-failed' : ''}`} title={failed ? t('tray.failed', { reason: t(file.problem?.key ?? 'failed.failed') }) : file.name}>

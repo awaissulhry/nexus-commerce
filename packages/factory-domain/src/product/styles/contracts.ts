@@ -413,6 +413,8 @@ export const styleRow = output({
   typeName: z.string().nullable(),
   /** What it is called beside its name, where only that says that it protects its rider (the shop's "boots"); else absent. */
   alsoCalled: z.string().optional(),
+  /** "It does not protect" was said without a reason, and it can: who keeps the declarations answers once more (left out: no). */
+  unsureNo: z.literal(true).optional(),
   family: z.enum(STYLE_FAMILIES),
   /**
    * owr-s5-f5a (PRODUCTS row 7; prototype prod.js:34 + :52): every order with this product the person may see (orders.view, or

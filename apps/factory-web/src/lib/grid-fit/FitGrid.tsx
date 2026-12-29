@@ -19,6 +19,8 @@ const TURNS = 5
 const SELECTION_COLUMN = 'ag-Grid-SelectionColumn'
 /** The least a column may be set to while a list is tight; how narrow it really gets is `fitWidths`. */
 const LOOSE = 40
+/** Less room than this is no room to share: the columns are as wide as with this much, and the list slides. */
+const LEAST_ROOM = 120
 const loosened = <T,>(defs: readonly Def<T>[]): Def<T>[] =>
   defs.map((def) => (isGroup(def) ? { ...def, children: loosened(def.children) } : isFixed(def) ? { ...def, resizable: false, maxWidth: undefined } : !def.minWidth || def.minWidth <= LOOSE ? def : { ...def, minWidth: LOOSE }))
 
@@ -69,8 +71,10 @@ export function FitGrid<T>(props: NexusGridProps<T>) {
     const middle = shown.filter((column) => !column.getPinned())
     const pinned = shown.filter((column) => column.getPinned()).reduce((total, column) => total + column.getActualWidth(), 0)
     const bar = Number.parseFloat(getComputedStyle(box.closest('.ag-root') ?? wrap).getPropertyValue('--ag-internal-pinned-right-sticky-offset')) || 0
-    const room = Math.floor(box.clientWidth - pinned - bar)
-    if (room < 120 || middle.length === 0) return
+    // A pinned column may leave next to nothing on a phone. The others take their widths all the same and slide beside it: left as they are they would
+    // stand at the least width of a tight list, and "2.50" read "2.".
+    const room = Math.max(LEAST_ROOM, Math.floor(box.clientWidth - pinned - bar))
+    if (middle.length === 0) return
     const measured = measureColumns(wrap, middle.map((column) => column.getColId()), stiff.current)
     const columns = middle.map((column) => {
       const id = column.getColId()

@@ -67,17 +67,19 @@ export function TakeBackSection({ model, actions }: { model: TakeBackModel; acti
   )
   if (!look) return <section className="fw-adm-imp-section" aria-label={t('imp.back.title')}>{said || <p className="fw-adm-hint" role="status">{t('imp.back.reading')}</p>}</section>
   const taken = look.state === 'TAKEN'
-  const goes = look.products + look.lists + look.skus > 0
-  const counted = (counts: { readonly products: number; readonly lists: number; readonly skus: number }) =>
+  const goes = look.products + look.lists + look.skus + look.options > 0
+  const counted = (counts: { readonly products: number; readonly lists: number; readonly skus: number; readonly options: number }) =>
     [
       ...(counts.products > 0 ? [t('imp.back.products', { count: counts.products })] : []),
       ...(counts.lists > 0 ? [t('imp.back.lists', { count: counts.lists })] : []),
       ...(counts.skus > 0 ? [t('imp.back.skus', { count: counts.skus })] : []),
+      // Said of what has no SKU of its own any more: with SKUs, their colours and sizes go with them.
+      ...(counts.options > 0 && counts.skus === 0 ? [t('imp.back.options', { count: counts.options })] : []),
     ].join(', ')
   const what = counted(look)
-  // The product it added to is away itself: that one comes first, then this.
-  const first = taken && look.lost.some((entry) => entry.why === 'PRODUCT_AWAY')
-  const held = busy ? t('imp.held.busy') : !look.may ? t('imp.held.noApplyRight') : first ? t('imp.back.first') : null
+  // What it added to is away with another import: that one comes first, then the rest of this.
+  const first = taken && look.lost.some((entry) => entry.why === 'PRODUCT_AWAY' || entry.why === 'PART_AWAY')
+  const held = busy ? t('imp.held.busy') : !look.may ? t('imp.held.noApplyRight') : null
   const stayWords = (entry: TakeBackView['stays'][number]) => `${entry.kind === 'LIST' ? t('imp.back.list', { name: entry.name }) : entry.kind === 'PART' ? `${named(entry)}, ${t('imp.back.part', { count: entry.count ?? 0 })}` : named(entry)}: ${t(`imp.back.why.${entry.why}`)}`
   const named = (entry: { readonly code: string; readonly name: string }) => `${entry.code} · ${entry.name}`
   return (

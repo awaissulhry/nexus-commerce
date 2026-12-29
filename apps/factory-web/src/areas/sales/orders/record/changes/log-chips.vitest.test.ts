@@ -54,8 +54,10 @@ describe('owb-of6 step 2: What changed = the ONE order log, with its chips', () 
   it('the section IS the log where the page gives its port (Restore as before… its one door); a design case keeps the revision rows', () => {
     const history = read('./view/HistorySection.tsx')
     expect(history).toContain('if (model.flow?.log) {')
-    expect(history).toContain('<WhatChangedLog read={model.flow.log} again={model.flow.logAgain} />') // gh-s1-reread (B4): read again as the order moves
-    expect(read('./view/WhatChangedLog.tsx')).toContain('<ChangeLog model={{ rows, status: state.status, more: state.more, departments, picture: null }}')
+    // Read again as the order moves, and as the customer's yes to the design comes or is taken back (that moves no version of the order).
+    expect(history).toMatch(/<WhatChangedLog\s+read=\{model\.flow\.log\}[\s\S]*again=\{`\$\{model\.flow\.logAgain \?\? ''\}:\$\{JSON\.stringify\(\[model\.flow\.design\?\.state, model\.flow\.design\?\.approved\]\)\}`\}/)
+    expect(history).toContain('doorOf={(row) => questionDoorOf(row, (tab) => tabHref(')
+    expect(read('./view/WhatChangedLog.tsx')).toContain('<ChangeLog model={{ rows, status: state.status, more: state.more, departments, picture: null, doorOf }}')
   })
   it('a money row has no amount for sales: the log has no money value kind at all (words, days, counts, states, departments, pictures)', () => {
     const model = read('../../../../../lib/change-log/model.ts')
