@@ -54,17 +54,17 @@ export const newPieces = (now: Pieces, covers: Covers): Pieces => (covers.yes ? 
 
 /**
  * How pieces come onto it. HAND: a person puts them there. WAITED: the app does, for a package that waits for them. SAME: the same goods in the place of
- * covered ones that just came off (`takenOff` says how many).
+ * covered ones that just came off (`takenOff` says how many). SWAP: in the place of ones that no yes covered: nothing new where no yes is, new to one.
  */
-export type Comes = 'HAND' | 'WAITED' | 'SAME'
+export type Comes = 'HAND' | 'WAITED' | 'SAME' | 'SWAP'
 
 /** Pieces put on it, by `by`. What the package was waiting for when the yes was said goes along, each once; the rest is new to the yes. */
-export function putOn(covers: Covers, added: Pieces, by: readonly (string | null)[], at: string, comes: Comes = 'HAND'): Covers {
+export function putOn(covers: Covers, added: Pieces, by: readonly (string | null)[], at: string, comes: Comes = 'HAND', /** The no that stood on them where they came from. */ no: string | null = null): Covers {
   if (countOf(added) === 0 || (!covers.yes && comes !== 'HAND')) return covers
   if (comes === 'SAME') return { ...covers, pieces: plus(covers.pieces, added) }
   const along = covers.yes ? each(added, (quantity, key) => Math.min(quantity, covers.waits[key] ?? 0)) : {}
   const next = countOf(along) === 0 ? covers : { ...covers, pieces: plus(covers.pieces, along), waits: minus(covers.waits, along) }
-  return countOf(minus(added, along)) === 0 ? next : { ...next, since: people(next.since, by), putAt: at }
+  return countOf(minus(added, along)) === 0 ? next : { ...next, since: people(next.since, by), putAt: at, no: no ?? next.no }
 }
 
 /** What went along on another shipment of the package is waited for no more. */

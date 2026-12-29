@@ -1301,6 +1301,26 @@ describe('goods that the app holds for the customer’s credit', () => {
       await w.force(`UPDATE "User" SET status = 'DEACTIVATED' WHERE id = $1`, [rosaId])
     })
 
+    it('a no that came along with goods is past when the credit lets them go: over the limit again, nobody has said no', async () => {
+      const at = await plan()
+      await post(`/shipping/shipments/${at.id}/ask-credit`)
+      await w.force(`UPDATE "ApprovalTask" SET status = 'REJECTED', "decidedAt" = now(), "decidedById" = $2, "rejectReasonCode" = 'OVER_BUDGET', "rejectReason" = 'Made-up.' WHERE "recordId" IN (SELECT id FROM "CreditCheck" WHERE "recordId" = $1)`, [at.id, financeId])
+      const [line] = await pieces(at.id)
+      await post(`/shipping/shipments/${at.id}/split`, { version: await version(at.id), reason: 'OTHER', lines: [{ lineId: line!.id, quantity: 1 }] })
+      const [part] = await w.admin<Json>(`SELECT id::text AS id FROM "Shipment" WHERE "splitFromId" = $1`, [at.id])
+      expect((await live(part!.id))?.yes.no).toMatchObject({ en: expect.stringContaining('Seed Fiona said no') })
+      try {
+        await credit.limit(2_000_000_00)
+        await syncSystemHolds(system(), [at.id, part!.id])
+        expect(await live(part!.id)).toBeUndefined()
+      } finally {
+        await credit.limit(1)
+      }
+      await syncSystemHolds(system(), [at.id, part!.id])
+      for (const id of [at.id, part!.id]) expect((await live(id))?.yes, id).toMatchObject({ no: null, may: true })
+      expect((await post(`/shipping/shipments/${part!.id}/ask-credit`)).body).toEqual({ answer: 'ASKED' })
+    })
+
     it('Undo counts on a server whose clock is behind: the yes is gone, and the goods stay', async () => {
       const at = await said()
       const now = w.h.clock.now()
@@ -1540,6 +1560,23 @@ describe('goods that the app holds for the customer’s credit', () => {
       await joins.handle({ eventId: newId(), type: 'quality.garments_released', version: 1, tenantId: w.tenantId, payload: { workOrderSizeId: await w.release(coat, '50', 2) } } as never, { caller: system(), attempt: 1 } as never)
       expect((await pieces(box.id)).reduce((sum, row) => sum + row.quantity, 0)).toBe(5)
       expect((await live(box.id))?.yes).toMatchObject({ added: 2, may: true, askFirst: false })
+
+      // One package, two shipments: a yes to the shirts, a no to the coats. The same coats of another order take their place, on the only draft that
+      // is left: they bring the no along, and never go on the yes to the shirts.
+      const both = await make([{ salesOrderLineId: shirt, quantity: 3 }, { salesOrderLineId: coat, quantity: 2 }])
+      const shirts = await boxOf(both.id)
+      const [coats] = await w.admin<Json>(`SELECT id::text AS id FROM "ShipmentLine" WHERE "shipmentId" = $1 AND "salesOrderLineId" = $2`, [shirts.id, coat])
+      expect([200, 201]).toContain((await post(`/shipping/shipments/${shirts.id}/split`, { version: await version(shirts.id), reason: 'OTHER', lines: [{ lineId: coats!.id, quantity: 2 }] })).status)
+      const [other] = await w.admin<Json>(`SELECT id::text AS id FROM "Shipment" WHERE "splitFromId" = $1`, [shirts.id])
+      await syncSystemHolds(system(), [shirts.id, other!.id])
+      expect((await letGo(finance, shirts)).body.holds.held).toBe(false)
+      await post(`/shipping/shipments/${other!.id}/ask-credit`)
+      await w.force(`UPDATE "ApprovalTask" SET status = 'REJECTED', "decidedAt" = now(), "decidedById" = $2, "rejectReasonCode" = 'OVER_BUDGET', "rejectReason" = 'Made-up.' WHERE "recordId" IN (SELECT id FROM "CreditCheck" WHERE "recordId" = $1)`, [other!.id, financeId])
+      await office('POST', `/shipping/packages/${both.id}/change`, { lines: [line(both.lineOf(coat), 'SAME_PIECE', 0, { salesOrderLineId: sameCoat, size: '50', quantity: 2 })] })
+      expect((await w.admin<Json>(`SELECT status::text FROM "Shipment" WHERE id = $1`, [other!.id]))[0]!.status).toBe('CANCELLED')
+      expect((await pieces(shirts.id)).reduce((sum, row) => sum + row.quantity, 0)).toBe(5)
+      expect((await live(shirts.id))?.yes).toMatchObject({ added: 2, may: true, no: { en: expect.stringContaining('Seed Fiona said no') } })
+      expect((await finish(shirts.id, { boxes: [{ grossWeightKg: '3' }], print: false })).status).toBe(409)
 
       // A question waits; the customer takes a coat for one of the shirts: asked anew, in the name of who had asked.
       const third = await make([{ salesOrderLineId: shirt, quantity: 3 }])

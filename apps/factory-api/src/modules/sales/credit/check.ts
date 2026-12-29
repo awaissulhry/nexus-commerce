@@ -24,7 +24,7 @@ import type { RequestContext } from '../../../core/context'
 import { countOf, newPieces } from '@nexus/factory-domain/shipping/holds/covers'
 import { askApproval, recheck, taskInCommand, withdrawPending } from '../../../platform/approvals/engine'
 import { decidersOf } from '../../../platform/approvals/store'
-import { piecesOn, readCovers, yesEndsInCommand } from './covers'
+import { noIsPastInCommand, piecesOn, readCovers, yesEndsInCommand } from './covers'
 import { readCredit, type Reader } from './reading'
 import { seesPrices } from './access'
 
@@ -351,9 +351,9 @@ async function planGate(tools: CommandTools, input: GateInput, partyId: string, 
   return others.length > 0 ? plan : { ...plan, approver: null }
 }
 
-/** What a refusal names. How a customer pays is not for everybody who packs or sends: they read the credit alone, as on the hold itself. */
-const toldOf = (tools: CommandTools, input: GateInput, plan: CreditPlan): readonly CreditFinding[] =>
-  input.recordType !== 'Shipment' || (tools.context.audience === 'office' && seesPrices(tools.context)) ? plan.findings : []
+/** What a refusal names. How a customer pays is not for everybody who packs or sends: they read that it is held for credit. */
+const toldOf = (tools: CommandTools, input: GateInput, plan: CreditPlan): readonly CreditFinding[] | null =>
+  input.recordType !== 'Shipment' || (tools.context.audience === 'office' && seesPrices(tools.context)) ? plan.findings : null
 
 /** The gate of a release or a shipment, inside its command (see the file's head). */
 export async function creditGateInCommand(tools: CommandTools, input: GateInput): Promise<void> {
@@ -492,11 +492,14 @@ export async function holdCreditAgainInCommand(tools: CommandTools, input: GateI
 export async function creditAllowsInCommand(tools: CommandTools, input: GateInput, /** Also over a yes: what was added after it goes by the credit alone, and the yes is past. */ anew = false): Promise<void> {
   for (const partyId of [...new Set(input.partyIds)].sort()) {
     const last = await newestCheck(tools.tx, { step: input.step, recordType: input.recordType, recordId: input.recordId, partyId })
-    if (!last?.held && !anew) continue
+    const past = last?.held === true || anew
+    if (!past && input.recordType !== 'Shipment') continue
     const plan = await planCredit(tools.tx, { step: input.step, partyId, companyId: input.companyId, now: tools.now, askers: [] })
     if (plan?.result === 'HOLD') continue
+    // Also a no that came along with goods which were never checked here.
+    if (input.recordType === 'Shipment') await (past ? yesEndsInCommand : noIsPastInCommand)(tools, input.recordId)
+    if (!past) continue
     if (plan) await writeCheck(tools, plan, { recordType: input.recordType, recordId: input.recordId })
-    if (input.recordType === 'Shipment') await yesEndsInCommand(tools, input.recordId)
     if (last?.pendingTaskId) await withdrawPending(tools, { kind: 'CREDIT_OVERRIDE', recordId: last.id, byId: null, words: 'Checked again: within what the company lets through.' })
   }
 }

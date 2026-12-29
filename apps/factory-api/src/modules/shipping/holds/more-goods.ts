@@ -24,29 +24,37 @@ import { lockShipmentRow, placeHoldInCommand, readHolds, releaseHoldInCommand, t
 const actorIdOf = (tools: CommandTools): string | null => (tools.context.audience === 'office' ? tools.context.actorId : null)
 const aboutOf = (shipment: LockedShipment) => ({ step: 'SHIPMENT', recordType: 'Shipment', recordId: shipment.id, partyId: shipment.partyId }) as const
 
-/** `by`: who sends them, when it is not who acts. Answers what of the package's waiting went along. */
-export async function putOnInCommand(tools: CommandTools, shipmentId: string, added: Pieces, comes: Comes = 'HAND', by: string | null = actorIdOf(tools)): Promise<Pieces> {
+/** Who stands behind pieces that come from somewhere, and the no that stood on them there. */
+export interface CameFrom {
+  readonly people: readonly (string | null)[]
+  readonly no: string | null
+}
+
+/** `from`: who sends them, beside who acts. Answers what of the package's waiting went along. */
+export async function putOnInCommand(tools: CommandTools, shipmentId: string, added: Pieces, comes: Comes = 'HAND', from: CameFrom = { people: [], no: null }): Promise<Pieces> {
   if (countOf(added) === 0) return {}
   const shipment = await lockShipmentRow(tools.tx, shipmentId)
   const covers = await readCovers(tools.tx, shipment.id, { on: added })
   // A question that waits was asked about fewer pieces: it is asked anew about all of them, by who put these there; and who asked before still asks.
   const waiting = comes === 'HAND' || covers.yes ? await askersOf(tools, shipment) : null
-  const next = putOn(covers, added, [...(waiting ?? []), by], toUtcIso(tools.now), comes)
+  const by = actorIdOf(tools)
+  const next = putOn(covers, added, [...(waiting ?? []), ...from.people, by], toUtcIso(tools.now), comes, from.no)
   if (next !== covers) await writeCovers(tools, shipment, next)
   await settleYesInCommand(tools, shipment.id)
   if (waiting && next.putAt !== covers.putAt) await askedAnew(tools, shipment, waiting, by)
   return minus(covers.waits, next.waits)
 }
 
-/** Answers what of them a yes covered (all of them without a yes): the same goods in their place are nothing new. */
-export async function takenOffInCommand(tools: CommandTools, shipmentId: string, removed: Pieces, forget = false): Promise<Pieces> {
-  if (countOf(removed) === 0) return {}
+/** Answers what of them a yes covered: the same goods in their place are nothing new to a yes. And who stood behind the others. */
+export async function takenOffInCommand(tools: CommandTools, shipmentId: string, removed: Pieces, forget = false): Promise<{ readonly covered: Pieces } & CameFrom> {
+  if (countOf(removed) === 0) return { covered: {}, people: [], no: null }
   const shipment = await lockShipmentRow(tools.tx, shipmentId)
   const covers = await readCovers(tools.tx, shipment.id, { off: removed })
+  const { before, since, no } = await coversWithAskers(tools.tx, shipment.id, { off: removed })
   const next = takenOff(covers, await piecesOn(tools.tx, shipment.id), removed, forget)
   if (next !== covers) await writeCovers(tools, shipment, next)
   await settleYesInCommand(tools, shipment.id)
-  return covers.yes ? minus(covers.pieces, next.pieces) : removed
+  return { covered: minus(covers.pieces, next.pieces), people: people(before, since), no }
 }
 
 /** What its package waited for came on another of its shipments. */

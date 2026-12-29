@@ -74,6 +74,14 @@ export async function yesEndsInCommand(tools: CommandTools, shipmentId: string):
   if (!place.here) return
   const covers = await readCovers(tools.tx, shipmentId)
   if (covers.yes) await writeCovers(tools, place, yesEnds(covers, toUtcIso(tools.now)))
+  else await noIsPastInCommand(tools, shipmentId)
+}
+
+/** The credit let the goods go by itself: a no that came along with them is past. */
+export async function noIsPastInCommand(tools: CommandTools, shipmentId: string): Promise<void> {
+  const place = await lockedPlaceOf(tools, shipmentId)
+  const covers = await readCovers(tools.tx, shipmentId)
+  if (place.here && covers.no) await writeCovers(tools, place, { ...covers, no: null })
 }
 
 /**
