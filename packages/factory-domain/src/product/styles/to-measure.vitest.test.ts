@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { bomIssues } from '../bom/rules'
-import { openThings } from '../new-product/open'
+import { openThings, papersOpen } from '../new-product/open'
 import { scopeProblems } from '../release/scope'
 import { amendmentProblems, type AmendableLine } from '../../sales/amendments/amendments'
 import { sizeInWords } from '../../documents/abroad'
@@ -48,6 +48,13 @@ describe('what is still open names its place', () => {
     expect(open[0]).toMatchObject({ stops: 'LAW', solver: 'DRAFT' })
     expect(openThings({ ...facts, released: true, protectionSaid: false, blockers: [] }).map((thing) => thing.code)).toEqual(['PROTECTION'])
     expect(openThings({ ...facts, released: true, blockers: [] })).toEqual([])
+  })
+
+  it('the papers a finished garment waits for are said while the product is set up, after what stops the print and before what stops nothing', () => {
+    expect(papersOpen(['CERTIFICATE', 'USER_INFORMATION', 'DECLARATION_OF_CONFORMITY'])).toEqual(['DECLARATION', 'LEAFLET'])
+    const open = openThings({ ...facts, released: true, label: false, pictures: 0, blockers: [], papers: ['DECLARATION', 'LEAFLET'] })
+    expect(open.map((thing) => thing.code)).toEqual(['LABEL', 'DECLARATION', 'LEAFLET', 'PICTURE'])
+    expect(open.find((thing) => thing.code === 'LEAFLET')).toMatchObject({ stops: 'LEAVES', solver: 'PAPER' })
   })
 })
 

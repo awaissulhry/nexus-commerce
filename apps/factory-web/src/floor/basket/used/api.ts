@@ -13,7 +13,7 @@ const went = z.object({ ...name, quantity: z.string(), hides: z.number(), hideCo
 export type UsedGone = z.infer<typeof went>
 const left = z.object({ ...name })
 export type UsedLeft = z.infer<typeof left>
-const askSchema = z.object({ bundleId: z.string(), code: z.string(), asks: z.array(asked) })
+const askSchema = z.object({ bundleId: z.string(), code: z.string(), asks: z.array(asked), /** Somebody answered for this basket, and the answer stands. */ answered: z.boolean() })
 const saidSchema = z.object({ actId: z.string().nullable(), given: z.array(went), leftOut: z.array(left), before: z.boolean() })
 export type UsedSaid = z.infer<typeof saidSchema>
 

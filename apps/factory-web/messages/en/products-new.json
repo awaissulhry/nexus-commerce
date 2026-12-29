@@ -165,6 +165,8 @@
       "CERTIFICATE": "Certificate",
       "RELEASE": "Put into use",
       "LABEL": "Label",
+      "DECLARATION": "Declaration of conformity",
+      "LEAFLET": "Leaflet for the user",
       "PICTURE": "Picture and design page",
       "PRICE": "Price",
       "MATERIALS": "Materials",
@@ -182,6 +184,8 @@
       "CERTIFICATE": "Protective clothing: no print without it",
       "RELEASE": "It is a draft. Somebody looks at it and puts it into use",
       "LABEL": "It has no garment label yet",
+      "DECLARATION": "Each garment that protects leaves with its EU declaration.",
+      "LEAFLET": "The sheet that goes in the box, in the buyer’s language.",
       "PICTURE": "The basket’s card has no picture yet",
       "PRICE": "Nobody typed a price yet",
       "MATERIALS": "The app cannot say what to buy or what it costs",
@@ -196,7 +200,8 @@
       "NOTHING": "stops nothing",
       "ASKS": "the print asks first",
       "RELEASE": "stays a draft until then",
-      "LAW": "stops the first print (law)"
+      "LAW": "stops the first print (law)",
+      "LEAVES": "it is made, but does not leave without it"
     },
     "act": {
       "CLASS": "Choose…",
@@ -205,6 +210,8 @@
       "CERTIFICATE": "Put it under one…",
       "RELEASE": "Put it into use…",
       "LABEL": "Make it…",
+      "DECLARATION": "Add it…",
+      "LEAFLET": "Add it…",
       "PICTURE": "Add…",
       "PRICE": "Type it…",
       "MATERIALS": "Add…",

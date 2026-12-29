@@ -74,6 +74,8 @@ export const manifest = defineManifest({
   'POST /production/baskets/:bundleId/measures': { audiences: ['floor'], permission: 'floor.work', scope: 'record' },
   'GET /production/baskets/:bundleId/design': { audiences: ['floor'], permission: 'production.scan', scope: 'record' },
   // "All used?" where the basket was cut: asked once, after its Done; who reports the basket says it (./used.ts).
+  // Before the first cut: which material, how much, from which lot, where it lies.
+  'GET /production/baskets/:bundleId/cut-from': { audiences: ['floor'], permission: 'production.scan', scope: 'record' },
   'GET /production/baskets/:bundleId/used': { audiences: ['floor'], permission: 'production.scan', scope: 'record' },
   'POST /production/baskets/:bundleId/used': { audiences: ['floor'], permission: 'production.scan', scope: 'record' },
   // ---- end owr-s5-20 ----

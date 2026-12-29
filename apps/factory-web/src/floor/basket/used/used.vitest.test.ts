@@ -25,7 +25,7 @@ const GONE = [
   { itemId: 'i-1', itemColourId: 'c-1', name: 'Cowhide 1.2 mm', colour: 'Black', uom: 'FT2', quantity: '63.5000', hides: 2, hideCodes: ['HIDE-0001', 'HIDE-0002'], short: '0.0000' },
   { itemId: 'i-2', itemColourId: null, name: 'Mesh lining', colour: null, uom: 'M', quantity: '3.0000', hides: 0, hideCodes: [], short: '2.0000' },
 ]
-const ASK = { bundleId: 'b-1', code: 'BN-0405', asks: [LEATHER, LINING] }
+const ASK = { bundleId: 'b-1', code: 'BN-0405', asks: [LEATHER, LINING], answered: false }
 const SAID = { actId: 'act-1', given: GONE, leftOut: [], before: false }
 
 type Call = { readonly method: HttpMethod; readonly path: string; readonly body: unknown; readonly key: string | undefined }
@@ -58,7 +58,7 @@ describe('when it is asked', () => {
     expect(asksUsed({ ...DONE, repair: true })).toBe(false)
   })
   it('nothing to ask, or no answer from the office: no question and no word about it', async () => {
-    expect((await asked(office(() => ({ ...ASK, asks: [] })))).store.getSnapshot()).toBeNull()
+    expect((await asked(office(() => ({ ...ASK, asks: [], answered: false })))).store.getSnapshot()).toBeNull()
     expect((await asked(office(() => networkError(null)))).store.getSnapshot()).toBeNull()
   })
   it('the next basket takes its place; another person, or a Done taken back, ends it', async () => {
@@ -84,8 +84,7 @@ describe('the answer', () => {
     store.unasked()
     expect(store.getSnapshot()?.step).toBe('said')
     await store.undo(api)
-    expect(calls.at(-1)).toMatchObject({ path: '/inventory/now/acts/act-1/back' })
-    expect(store.getSnapshot()).toBeNull()
+    expect(calls.some((call) => call.path === '/inventory/now/acts/act-1/back')).toBe(true)
   })
   it('what was said goes with the next Done, or when its way back is over; an open question stays', async () => {
     const STITCHED: DoneEntry = { ...DONE, from: deptOf(STITCHING, 'en') }
@@ -122,10 +121,38 @@ describe('the answer', () => {
     await store.say(api, null)
     expect(store.getSnapshot()).toMatchObject({ step: 'ask', failed: 'changed', materials: [{ hideIds: ['h-3'] }] })
   })
-  it('answered on another tablet: it closes without a word', async () => {
+  it('answered on another tablet, or by a press whose answer was lost: the first one stands, and it is said', async () => {
     const { store, api } = await asked(office((method) => (method === 'GET' ? ASK : { actId: null, given: [], leftOut: [], before: true })))
     await store.say(api, null)
-    expect(store.getSnapshot()).toBeNull()
+    expect(store.getSnapshot()).toMatchObject({ step: 'before', actId: null })
+    const words = drawn(store.getSnapshot()!, 'it')
+    expect(words).toContain('ha già la sua risposta')
+    expect(words).not.toContain('Sì')
+    // Another hide said since: the office refuses it, for the basket has its answer.
+    let answered = false
+    const late = await asked(office((method) => (method === 'POST' ? ((answered = true), refusedByOffice()) : answered ? { ...ASK, asks: [], answered: true } : ASK)))
+    await late.store.say(late.api, [{ itemId: 'i-1', itemColourId: 'c-1', hideIds: ['h-3'] }])
+    expect(late.store.getSnapshot()?.step).toBe('before')
+    await late.store.ask(late.api, 'me', { ...DONE, from: deptOf(STITCHING, 'en') })
+    expect(late.store.getSnapshot()).toBeNull()
+  })
+  it('put back: the question comes again, for who said yes to the wrong hide', async () => {
+    const { store, api } = await asked()
+    await store.say(api, null)
+    await store.undo(api)
+    expect(store.getSnapshot()).toMatchObject({ step: 'ask', materials: [LEATHER, LINING], gone: [], actId: null, failed: null })
+  })
+  it('put back, and the answer is lost: the same press again, never "tell the warehouse"', async () => {
+    let lost = true
+    const { store, api, calls } = await asked(office((method, path) => (path.endsWith('/back') && lost ? networkError(null) : answers(method, path))))
+    await store.say(api, null)
+    await store.undo(api)
+    expect(store.getSnapshot()).toMatchObject({ step: 'said', busy: false, failed: 'say' })
+    lost = false
+    await store.undo(api)
+    const [first, second] = calls.filter((call) => call.path.endsWith('/back'))
+    expect(second!.key).toBe(first!.key)
+    expect(store.getSnapshot()?.step).toBe('ask')
   })
 })
 

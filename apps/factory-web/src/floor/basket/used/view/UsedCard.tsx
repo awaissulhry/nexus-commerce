@@ -61,10 +61,11 @@ export function UsedCard({ used, locale, onAct }: { readonly used: UsedState; re
   const t = useT(BASKET_NS)
   const tu = useT('floor-issue')
   const say: Say = { t, tu, locale }
-  const said = used.step === 'said'
+  const before = used.step === 'before'
+  const said = used.step === 'said' || before
   const which = used.materials.some(asksWhich)
   const waits = used.busy ? t('homePage.loading') : null
-  const title = said ? (used.gone.length > 0 ? 'used.said' : 'used.saidNone') : 'used.ask'
+  const title = before ? 'used.before' : said ? (used.gone.length > 0 ? 'used.said' : 'used.saidNone') : 'used.ask'
   return (
     <>
       <section className="fw-bk-used" role="status" aria-label={t(title)} data-said={said || undefined}>
@@ -86,6 +87,7 @@ export function UsedCard({ used, locale, onAct }: { readonly used: UsedState; re
                     <span>{own(nameOf(row), locale)}</span> <b>{usedWords(row, say)}</b>
                   </li>
                 ))}
+            {before ? <li>{t('used.beforeHow')}</li> : null}
             {said ? used.left.map((row) => <li key={keyOf(row)}>{t('used.left', { name: own(nameOf(row), locale) })}</li>) : null}
           </ul>
           {used.failed ? <p className="fw-bk-used-failed">{t(`used.failed.${used.failed}`)}</p> : null}
