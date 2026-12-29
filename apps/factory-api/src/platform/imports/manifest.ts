@@ -14,6 +14,10 @@ export const manifest = defineManifest({
   'GET /imports/:importId/errors': { audiences: ['office'], permission: 'imports.view', scope: 'record' },
   'POST /imports/:importId/apply': { audiences: ['office'], permission: 'imports.apply', scope: 'record' },
   'POST /imports/:importId/cancel': { audiences: ['office'], permission: 'imports.run', scope: 'record' },
+  // What an import made and nobody uses goes again, and comes back: who may apply it (the importer's own right in the handler) looks and presses.
+  'GET /imports/:importId/take-back': { audiences: ['office'], permission: 'imports.view', scope: 'record' },
+  'POST /imports/:importId/take-back': { audiences: ['office'], permission: 'imports.apply', scope: 'record' },
+  'POST /imports/:importId/bring-back': { audiences: ['office'], permission: 'imports.apply', scope: 'record' },
   // B-W2a-41: templates (the importer's own permissions checked like GET /imports/importers) and the guided first load.
   'GET /imports/importers/:importerKey/template': { audiences: ['office'], permission: 'imports.view', scope: 'tenant' },
   'GET /imports/first-load': { audiences: ['office'], permission: 'imports.view', scope: 'record' },

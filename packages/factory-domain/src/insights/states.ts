@@ -73,9 +73,9 @@ export function registerSeverity(open: readonly RegisterDuty['code'][]): Severit
   return open.includes('AUTHORITY') ? 'HIGH' : 'MEDIUM'
 }
 
-/** Urgent when a missing duty keeps the floor off (the worker notice, the DPIA). */
-export function privacySeverity(open: readonly string[]): Severity {
-  return open.some((duty) => FLOOR_PRIVACY_DUTIES.includes(duty)) ? 'HIGH' : 'MEDIUM'
+/** Urgent when a missing duty keeps the floor off (the worker notice, the DPIA) and somebody works there. */
+export function privacySeverity(open: readonly string[], workers = true): Severity {
+  return workers && open.some((duty) => FLOOR_PRIVACY_DUTIES.includes(duty)) ? 'HIGH' : 'MEDIUM'
 }
 
 /** Mail to sort: a customer or supplier waits on what reached no record or was held; unreadable mail matters less. */

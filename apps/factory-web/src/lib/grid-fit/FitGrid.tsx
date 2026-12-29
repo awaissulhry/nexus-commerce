@@ -127,6 +127,7 @@ export function FitGrid<T>(props: NexusGridProps<T>) {
     if (seenRows.current === rows) return
     seenRows.current = rows
     turns.current = 0
+    if (api.current && !api.current.isDestroyed()) letRowsStand(api.current.getGridId())
     soon(true)
   }, [rows, soon])
   useEffect(() => {
@@ -134,6 +135,7 @@ export function FitGrid<T>(props: NexusGridProps<T>) {
     void document.fonts?.ready.then(() => soon())
     return () => {
       cancelAnimationFrame(frame.current)
+      frame.current = 0
       clearTimeout(drawn.current)
     }
   }, [soon])

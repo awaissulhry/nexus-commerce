@@ -321,7 +321,7 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
       size="sm"
       type="search"
       leadingIcon={<Search size={13} aria-hidden />}
-      aria-label={t('mv.search')}
+      aria-label={t('mv.searchAll')} title={t('mv.searchAll')}
       placeholder={t('mv.search')}
       value={query}
       onChange={(event) => {

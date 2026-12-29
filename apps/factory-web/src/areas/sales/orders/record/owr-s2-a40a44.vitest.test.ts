@@ -89,21 +89,15 @@ describe('owr-s2-a40a44 A44: only its draft work orders stop the cancel → it g
 })
 
 describe('the Cancel window says before the press whether there is a way back', () => {
-  const row = { kind: 'LOWER_TO_ORDER' as const, workOrderId: 'wo-1', number: 'WO-00021', status: 'RELEASED', route: 'LOWER_RELEASED' as const, cells: [], extra: 0, held: null, reprint: false, appliesNow: true }
-  const said = (plan: readonly object[], locale: 'en' | 'it') => {
-    const value = order('READY')
-    const check = { ...CANCEL_CHECK, workOrders: { extra: [], needsOutcome: false, words: null, outcomes: [], plan } } as unknown as typeof CANCEL_CHECK
-    return textOf(render(createElement(CancelDialog, { order: value, model: { ...base('sales', value).record, cancelCheck: { value: check, problem: null } } }), locale))
-  }
   it.each([
-    ['pieces come off a released work order in this press: none', [row], 'cancel.forGood', 'cancel.reversal'],
-    ['the change waits for production: until production makes it', [{ ...row, appliesNow: false }], 'cancel.reversal', 'cancel.forGood'],
-    ['only a draft work order: the order can still go on', [{ ...row, status: 'DRAFT' }], 'cancel.reversal', 'cancel.forGood'],
-    ['no work order', [], 'cancel.reversal', 'cancel.forGood'],
-  ] as const)('%s', (_words, plan, yes, no) => {
-    for (const locale of ['en', 'it'] as const) {
-      expect(said(plan, locale), locale).toContain(words(locale)(yes))
-      expect(said(plan, locale), locale).not.toContain(words(locale)(no))
+    ['the server says none: pieces come off a work order that is out, in this press', true, 'cancel.forGood', 'cancel.reversal'],
+    ['the server says there is one', false, 'cancel.reversal', 'cancel.forGood'],
+  ] as const)('%s', (_words, forGood, yes, no) => {
+    const value = order('READY')
+    for (const locale of LOCALES) {
+      const said = textOf(render(createElement(CancelDialog, { order: value, model: { ...base('sales', value).record, cancelCheck: { value: { ...CANCEL_CHECK, forGood }, problem: null } } }), locale))
+      expect(said, locale).toContain(words(locale)(yes))
+      expect(said, locale).not.toContain(words(locale)(no))
     }
   })
 })
@@ -170,8 +164,8 @@ describe('owr-s2-a40a44 A44: both doors send the SAME cancel again with the over
     const door = read('../list/commands/use-order-command-door.ts')
     expect(door).toContain('const warnings = anyway ? overrideWarningsOf(error) : null')
     expect(door).toContain('cancelAnyway: { warnings }')
-    expect(door).toContain(".order, 'cancel', true)")
-    expect(door).toContain('...(asked.extraOutcome ? { extraOutcome: asked.extraOutcome } : {}), override })).order')
+    expect(door).toContain("=> cancelled(await cancelOrder(api, order.id, { version: order.version, reason, confirmNumber: typed")
+    expect(door).toContain('...(asked.extraOutcome ? { extraOutcome: asked.extraOutcome } : {}), override })), \'cancel\')')
     // The refusal is still said in the dialog, what was typed kept (F-CP-108's pin).
     expect(door).toContain('update(mine, (m) => ({ ...m, busy: false, dialogProblem: words }))')
     const view = read('../list/commands/view/OrderCommandWindow.tsx')

@@ -17,7 +17,7 @@ import { FLOOR_NAMESPACES } from '../tasks/routes'
 import { BUSY, call, CUTTING, give, NOTHING, phoneFrame } from './fixtures'
 import { GiveView, type GiveViewModel } from './give/GiveView'
 import { callsInOrder, doneOf, giveLines, giveScan, linesInOrder, leftHere, refusedWords, shownFirst, todoOf, worksToHold } from './model'
-import { amount, unitAlone } from './view/parts'
+import { amount, dotted, own, unitAlone } from './view/parts'
 import { DepartmentTiles } from '../basket/home/view/DepartmentPick'
 import { warehouseOpen } from './scan-open'
 import { WarehouseHomeView, type WarehouseHomeModel } from './view/WarehouseHomeView'
@@ -27,7 +27,7 @@ const draw = (locale: 'en' | 'it' | 'ur', node: ReturnType<typeof createElement>
   renderToStaticMarkup(createElement(I18nProvider, { locale: locale === 'it' ? 'it' : 'en', messages: messagesFor(locale, [...FLOOR_NAMESPACES]) } as never, createElement(FloorWordsProvider, { locale } as never, node)))
 const nothing = () => undefined
 const home = (extra: Partial<WarehouseHomeModel> = {}, locale: 'en' | 'it' | 'ur' = 'en') => draw(locale, createElement(WarehouseHomeView, { model: { frame: phoneFrame({ locale }), state: 'ready', home: BUSY, all: true, ...extra }, onAction: nothing }))
-const text = (html: string) => html.replaceAll('\u2060', '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+const text = (html: string) => html.replaceAll(/[\u2060\u2068\u2069]/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 
 describe('one list, the most urgent first', () => {
   it('material that waits, a delivery, goods on the floor, boxes, a shelf; work of which nothing is here stands last', () => {
@@ -296,6 +296,16 @@ describe('"I am at the warehouse", the office\'s word after a new start of the a
     phoneHead.noteWarehouse('worker-1', true)
     expect(phoneHead.get()).toMatchObject({ warehouse: true, warehouseAsks: false })
     phoneHead.reset()
+  })
+
+  it('from the right: a Latin name keeps to itself, so the number and the bracket after it stay with their own words', () => {
+    const [name, only] = ['Zip lampo nera O-FULL', 'سیٹ']
+    expect(own(name, 'ur')).toBe(`\u2068${name}\u2069`)
+    expect(dotted([name, null, `7 ${only}`], 'ur')).toBe(`\u2068${name}\u2069 · \u20687 ${only}\u2069`)
+    expect([own(name, 'it'), dotted([name, '', '7 pz'], 'it')]).toEqual([name, `${name} · 7 pz`])
+    const words = home({}, 'ur')
+    expect(words).toContain('\u2068Zip 60 cm red\u2069 (')
+    expect(words).toContain('\u2068Demo Leather\u2069 · ')
   })
 
   it('one pair, one set; two pairs', () => {

@@ -2,17 +2,16 @@ import { can, type Actor, type Permission } from '@nexus/factory-domain/core/per
 import { PRODUCT_BOM_RELEASE } from '@nexus/factory-domain/product/bom/permissions'
 import { PRODUCT_STYLES_MANAGE, PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 import type { MissingThing } from '@nexus/factory-domain/sales/portal-ordering/missing'
-import { PRICE_LISTS_MANAGE, PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { holderNamed } from '../../../platform/tasks/ask-holder'
-import { foundBy } from '../pricelists/first-price'
+import { foundBy, pricesFor } from '../pricelists/first-price'
 import type { CustomerCatalogue } from './catalogue'
 
-const SOLVERS: Readonly<Record<MissingThing, { readonly permission: Permission; readonly roleFirst: string; /** What the press on the page asks beside it. */ readonly also: readonly Permission[] }>> = {
-  NOT_IN_USE: { permission: PRODUCT_BOM_RELEASE, roleFirst: 'production_manager', also: [PRODUCT_STYLES_VIEW] },
-  NO_SIZES: { permission: PRODUCT_STYLES_MANAGE, roleFirst: 'production_manager', also: [PRODUCT_STYLES_VIEW] },
-  NO_PRICE: { permission: PRICE_LISTS_MANAGE, roleFirst: 'finance', also: [PRICE_LISTS_VIEW] },
-}
+/**
+ * Who changes a product of our whole range: the server asks the right over the company, so somebody held to some customers may too. They are named
+ * last, and only for an order of a customer of theirs: nobody reads the name of another customer's person here.
+ */
+const SOLVERS: Readonly<Record<Exclude<MissingThing, 'NO_PRICE'>, Permission>> = { NOT_IN_USE: PRODUCT_BOM_RELEASE, NO_SIZES: PRODUCT_STYLES_MANAGE }
 
 export interface MissingOnLine {
   readonly style: { readonly id: string; readonly code: string; readonly name: string }
@@ -38,7 +37,6 @@ export async function missingOf(
 ): Promise<MissingOnLine[]> {
   const named = [...new Set(lines.flatMap((line) => (line.styleId && catalogue.factoryRange?.has(line.styleId) ? [line.styleId] : [])))]
   if (named.length === 0) return []
-  const holdsPrices = actor.grants.some((grant) => grant.permissions.includes('money.price'))
   const found = await caller.withClient(async (db) => {
     const styles = await db.style.findMany({ where: { id: { in: named } }, select: { id: true, code: true, name: true, status: true, sizes: true, brandPartyId: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
     const out: { readonly style: MissingOnLine['style']; readonly what: MissingThing }[] = []
@@ -51,9 +49,14 @@ export async function missingOf(
   })
   const who = new Map<MissingThing, { readonly may: boolean; readonly who: string | null }>()
   for (const what of new Set(found.map((entry) => entry.what))) {
-    const { permission, roleFirst, also } = SOLVERS[what]
-    const may = [permission, ...also].every((right) => can(actor, right, { companyId: row.companyId, partyId: row.partyId })) && (what !== 'NO_PRICE' || holdsPrices)
-    who.set(what, { may, who: may ? null : await holderNamed(caller, { permission, roleFirst, companyId: row.companyId, partyId: null }) })
+    if (what === 'NO_PRICE') {
+      who.set(what, await pricesFor(caller, actor, row))
+      continue
+    }
+    const { companyId, partyId } = row
+    const rights: readonly Permission[] = [SOLVERS[what], PRODUCT_STYLES_VIEW]
+    const may = rights.every((right) => can(actor, right, { companyId }))
+    who.set(what, { may, who: may ? null : await holderNamed(caller, { permission: SOLVERS[what], also: [PRODUCT_STYLES_VIEW], roleFirst: 'production_manager', companyId, partyId, everyCustomerFirst: true }) })
   }
   return found.map(({ style, what }) => ({ style, lineIds: lines.flatMap((line) => (line.styleId === style.id ? [line.id] : [])), what, ...who.get(what)! }))
 }

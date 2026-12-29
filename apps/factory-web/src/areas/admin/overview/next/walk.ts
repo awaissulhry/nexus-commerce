@@ -40,6 +40,17 @@ export function keptPoint(memory: Memory, prefix: string): Kept | null {
   }
 }
 
+/**
+ * The page this person stands on is the one the next step opens: no press leads there. The page of a new order is one page, with a draft in its
+ * address or not yet; the other pages are another place when their address asks for another part (`?tab=`).
+ */
+export const isHere = (step: { readonly id: PointId; readonly href: string }, here: { readonly pathname: string; readonly search: string }): boolean => {
+  const [path, query = ''] = step.href.split('#')[0]!.split('?')
+  if (path !== here.pathname) return false
+  const now = new URLSearchParams(here.search)
+  return step.id === 'firstOrder' || [...new URLSearchParams(query)].every(([key, value]) => now.get(key) === value)
+}
+
 /** Where it goes on: the page of the next point, the list (the next one is answered there, or somebody else does it), or nothing is left. */
 export type NextStep = { readonly kind: 'point' | 'more'; readonly id: PointId; readonly href: string; readonly press?: PointAction } | { readonly kind: 'list' } | { readonly kind: 'all'; /** What stands on Later: not everything is done. */ readonly later: number }
 

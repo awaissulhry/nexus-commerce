@@ -11,7 +11,7 @@ import { floorDate, floorNumber } from '../../format'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
 import { FloorState } from '../../frame/view/FloorState'
 import { digitsOf } from '../model'
-import { amount, Shelf, unitAlone, WAREHOUSE_NS } from '../view/parts'
+import { amount, dotted, own, Shelf, unitAlone, WAREHOUSE_NS } from '../view/parts'
 import type { Pallet, PalletCame, PalletLine } from './api'
 import { cameOf, hidesOf, nothingCame, palletRows, type Less, type PalletRow } from './model'
 
@@ -279,8 +279,8 @@ function DonePart({ model, plant, locale }: { readonly model: PalletViewModel; r
           <Check />
         </span>
         <span className="fw-wh-words">
-          <strong>{came ? t('delivery.in', { count: came.things }) : t('pallet.onItsWay', { plant })}</strong>
-          <span className="fw-wh-sub">{[model.page?.transfer.number, came?.labels ? t('delivery.labels', { count: came.labels }) : null].filter(Boolean).join(' · ')}</span>
+          <strong>{came ? t('delivery.in', { count: came.things }) : t('pallet.onItsWay', { plant: own(plant, locale) })}</strong>
+          <span className="fw-wh-sub">{dotted([model.page?.transfer.number, came?.labels ? t('delivery.labels', { count: came.labels }) : null], locale)}</span>
         </span>
       </section>
       {came && came.missing.length > 0 ? (
@@ -288,7 +288,7 @@ function DonePart({ model, plant, locale }: { readonly model: PalletViewModel; r
           {came.missing.map((part, index) => (
             <p key={index} className="fw-wh-trouble">
               <CircleAlert aria-hidden="true" />
-              {t('delivery.missing', { thing: part.name, quantity: amount(tu, part.quantity, part.uom, locale) })}
+              {t('delivery.missing', { thing: own(part.name, locale), quantity: amount(tu, part.quantity, part.uom, locale) })}
             </p>
           ))}
           {told ? (

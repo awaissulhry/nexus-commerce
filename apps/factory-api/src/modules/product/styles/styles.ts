@@ -22,6 +22,7 @@ import {
   type StyleInput,
   type StylePatch,
 } from '@nexus/factory-domain/product/styles/rules'
+import { namesAgain } from '../commerce-import/take-back'
 import { labelRoomOf } from '../../compliance/labels/room'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -533,6 +534,7 @@ export async function moveStyle(caller: CommandCaller, styleId: string, directio
       // Archived, it is for every customer no more: brought back, somebody ticks it again and sees whom it reaches.
       const ticked = direction === 'archive' && (await tools.tx.style.updateMany({ where: { id: styleId, forEveryCustomer: true }, data: { forEveryCustomer: false } })).count > 0
       tools.audit({ recordType: 'Style', recordId: styleId, companyId: seen.companyId, before: { status: record!.from, ...(ticked ? { forEveryCustomer: true } : {}) }, after: { status: to, ...(ticked ? { forEveryCustomer: false } : {}) }, ...(body.reason ? { reason: body.reason } : {}) })
+      if (direction === 'reactivate') await namesAgain(tools, styleId)
       tools.emit({ type: 'style.status_changed', subject: styleId, companyId: seen.companyId, payload: { styleId, code: seen.code, status: to } })
       return styleViewInTx(tools, styleId)
     },

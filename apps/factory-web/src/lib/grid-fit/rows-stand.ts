@@ -1,15 +1,15 @@
 /**
  * Rows that grow with their words (`autoHeight` columns). The design system keeps such words away until their row is high enough, so that rows never
  * lie on each other. It looks once, when the first rows are drawn. A column that comes later (switched on in Customise, or back when the window
- * beside the list is closed) was never looked at again, and its cells stayed empty. Here a list of ours looks again each time its columns change:
+ * beside the list is closed) was never looked at again, and its cells stayed empty. Here a list of ours looks again each time its columns or its rows change:
  * `data-rows-stand` on the grid (shell/grid-edges.css) says that the words may show.
  */
 
 /** What the design system says while it still waits. */
 const WAITS = 'data-rows-measured'
 const STAND = 'data-rows-stand'
-/** Whatever the rows do: after this long the words are there. */
-const AT_MOST_MS = 1500
+/** Whatever the rows do: after this long the words are there. As long as the design system itself waits at the first opening. */
+const AT_MOST_MS = 6000
 
 /** Every drawn row is as high as the words in it. Rows that hold no such words yet say nothing. */
 export function rowsAreHighEnough(grid: ParentNode): boolean {
@@ -25,7 +25,7 @@ export function rowsAreHighEnough(grid: ParentNode): boolean {
 
 const looking = new WeakSet<Element>()
 
-/** The columns of this grid changed: when it waits, look until its rows stand. One look at a time for one grid. */
+/** The columns or the rows of this grid changed: when it waits, look until its rows stand. One look at a time for one grid. */
 export function letRowsStand(gridId: string): void {
   const wrap = document.querySelector(`[grid-id="${gridId}"]`)?.closest<HTMLElement>('.nds-ag-wrap')
   if (!wrap || looking.has(wrap) || wrap.hasAttribute(STAND)) return

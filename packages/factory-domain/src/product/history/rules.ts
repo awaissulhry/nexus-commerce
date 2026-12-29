@@ -177,6 +177,11 @@ export function productLinesOf(row: HistoryRow, revisionOf: (revisionId: string)
     const before = record(row.before)
     return [line(row, 'STATUS', { from: text(before?.['status']), to: text(after?.['status']) ?? (action === 'product.styles.archive' ? 'ARCHIVED' : null) })]
   }
+  // An import was taken back, or brought back: put away and there again is its status; else only colours and sizes went or came.
+  if (action === 'imports.takeBack' || action === 'imports.bringBack') {
+    const to = text(after?.['status'])
+    return [to === null ? line(row, 'COLOURWAYS') : line(row, 'STATUS', { from: text(record(row.before)?.['status']), to })]
+  }
   if (action === 'product.styles.createRevision' || action === 'product.bom.copyRevision') return [line(row, 'REVISION_STARTED', { subject: revisionText })]
   if (action === 'product.bom.release' || action.startsWith('product.release.')) return [line(row, 'REVISION_RELEASED', { subject: revisionText })]
   if (action === 'product.bom.obsolete') return [line(row, 'DRAFT_DROPPED', { subject: revisionText })]

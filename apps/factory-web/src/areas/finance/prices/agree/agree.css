@@ -133,6 +133,7 @@
 .fw-pra-act,
 .fw-pra-go {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--nds-space-8);
 }
@@ -140,7 +141,8 @@
 /* The foot never leaves the screen while a line is picked. */
 .fw-pra-bar {
   position: sticky;
-  bottom: 0;
+  /* On a phone it stands over the menu at the foot, never behind it. */
+  bottom: calc(var(--fw-foot-bar, 0px) + env(safe-area-inset-bottom));
   z-index: 2;
   display: flex;
   flex-wrap: wrap;

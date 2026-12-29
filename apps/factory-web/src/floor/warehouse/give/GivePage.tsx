@@ -20,7 +20,7 @@ import type { CameraSaid } from '../../tasks/pack/phone/view/PackCamera'
 import { keptHome, takeBack, tellOffice } from '../api'
 import { officeLanguage } from '../office-words'
 import { doneOf, giveLines, giveScan, GIVE_UNDO_MS, linesInOrder, refusedWords, shownFirst, leftHere, type GiveLine } from '../model'
-import { amount, WAREHOUSE_NS } from '../view/parts'
+import { amount, dotted, WAREHOUSE_NS } from '../view/parts'
 import { GiveView, type GiveAction, type GiveViewModel } from './GiveView'
 import { heldByNotice } from '../../model'
 
@@ -146,7 +146,7 @@ export function GivePage() {
     going.current.add(key)
     const bounds = stopBounds(stop)
     const body = stopBody(stop, takesWhole(stop) ? undefined : { value: quantity ?? bounds.suggested, decimals: 4 })
-    const words = `${stop.itemName} · ${amount(tu, quantity ?? stop.quantity, stop.baseUom, locale)}`
+    const words = dotted([stop.itemName, amount(tu, quantity ?? stop.quantity, stop.baseUom, locale)], locale)
     try {
       const outcome = await (stop.substitutionId ? substituteOrKeep(api, queue, online, deviceId, stop.substitutionId, body) : pickOrKeep(api, queue, online, deviceId, work, body))
       setOpen(null)

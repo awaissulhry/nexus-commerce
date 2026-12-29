@@ -10,9 +10,12 @@ import {
   importersContract,
   listImportsContract,
   listRowsContract,
+  takeBackContract,
+  takeBackLookContract,
 } from './contract'
 import { applyImport, cancelImport, errorsFile, getImport, listImporters, listImports, listRows, startImport } from './jobs'
 import { manifest } from './manifest'
+import { bringImportBack, lookTakeBack, takeImportBack } from './take-back'
 // B-W2a-41: every importer's template (templates/) and the guided first load (guided/).
 import { templateContract } from './templates/contract'
 import { templateFile, templateFor } from './templates/template'
@@ -61,6 +64,10 @@ export default defineRoutes('imports', manifest, async (app) => {
   app.post('/imports/:importId/cancel', { schema: cancelImportContract }, async (request) => {
     return { job: await cancelImport(request, request.params.importId, request.body, idempotencyKeyFrom(request)) }
   })
+
+  app.get('/imports/:importId/take-back', { schema: takeBackLookContract }, async (request) => ({ takeBack: await lookTakeBack(request, request.params.importId) }))
+  app.post('/imports/:importId/take-back', { schema: takeBackContract }, async (request) => takeImportBack(request, request.params.importId, request.body, idempotencyKeyFrom(request)))
+  app.post('/imports/:importId/bring-back', { schema: takeBackContract }, async (request) => bringImportBack(request, request.params.importId, request.body, idempotencyKeyFrom(request)))
 
   // B-W2a-41 (PLT-177): the template of any importer the caller may use, as CSV or Excel.
   app.get('/imports/importers/:importerKey/template', { schema: templateContract }, async (request, reply) => {

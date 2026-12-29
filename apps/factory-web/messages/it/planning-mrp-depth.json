@@ -107,7 +107,8 @@
     "table": "Ordini di lavoro e di terzista pianificati",
     "count_one": "{count} ordine pianificato",
     "count_other": "{count} ordini pianificati",
-    "search": "Cerca modello, colore, ordine, linea o terzista",
+    "search": "Cerca modello, ordine, linea o terzista",
+    "searchAll": "Cerca modello, colore, ordine, linea o terzista",
     "failed": "Impossibile caricare il da produrre",
     "noMatch": "Nessun ordine pianificato corrisponde alla ricerca",
     "empty": {

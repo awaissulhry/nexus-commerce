@@ -13,7 +13,8 @@
     "importOpening": "Importa la giacenza iniziale",
     "exportView": "Esporta questa vista (CSV)",
     "shortcuts": "Scorciatoie da tastiera",
-    "search": "Cerca o scansiona materiale, lotto, pelle o ubicazione",
+    "search": "Cerca o scansiona materiale, lotto, pelle",
+    "searchAll": "Cerca o scansiona materiale, lotto, pelle o ubicazione",
     "viewLabel": "Righe",
     "view": {
       "material": "Per materiale",
@@ -337,7 +338,8 @@
       "value": "Valore",
       "currency": "Valuta"
     },
-    "search": "Cerca nel registro: materiale, lotto, pelle, posto, documento, nota",
+    "search": "Cerca materiale, lotto, pelle o posto",
+    "searchAll": "Cerca nel registro: materiale, lotto, pelle, posto, documento, nota",
     "countOf_one": "{loaded} di {count} movimento caricati · altri scorrendo",
     "countOf_other": "{loaded} di {count} movimenti caricati · altri scorrendo",
     "writeOff": "Perdita · {reason}",

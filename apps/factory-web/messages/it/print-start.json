@@ -9,6 +9,8 @@
     "own": "{name}: ha già un suo disegno.",
     "page": "Pagina {number}",
     "noPage": "Nessuna pagina",
+    "noPageRest_one": "Nessuna pagina per {count} prodotto",
+    "noPageRest_other": "Nessuna pagina per i {count} prodotti ancora da dire",
     "without_one": "{names} non ha una pagina: parte senza averla sulla carta.",
     "without_other": "{count} prodotti non hanno una pagina: {names}. Partono senza averla sulla carta.",
     "open": "Scegli le pagine…",

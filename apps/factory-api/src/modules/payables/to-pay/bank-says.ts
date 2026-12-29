@@ -1,10 +1,9 @@
 import type { Prisma } from '@nexus/factory-db'
-import { payableOf } from '@nexus/factory-domain/payables/proposal/rules'
 import { asksTogether, bankFits } from '@nexus/factory-domain/payables/to-pay/rules'
 import { serverClock } from '../../../core/time'
-import { openCreditsOf, transferOf } from '../pay-with'
-import type { Reader } from '../store'
-import { wentOutFor } from './claims'
+import type { openCreditsOf } from '../pay-with'
+import type { InvoiceRow, Reader } from '../store'
+import { askedOf } from './claims'
 import { groupToday } from '../../../core/today'
 
 /**
@@ -38,7 +37,7 @@ export const invoicesOfMatch = (match: { readonly supplierInvoiceId: string | nu
 
 const dayOf = (value: Date): string => value.toISOString().slice(0, 10)
 
-export async function bankSaysOf(db: Reader, invoices: readonly { readonly id: string; readonly grossTotal: number; readonly withholdingAmount: number | null }[], credits?: Awaited<ReturnType<typeof openCreditsOf>>): Promise<Map<string, BankSays>> {
+export async function bankSaysOf(db: Reader, invoices: readonly Pick<InvoiceRow, 'id' | 'companyId' | 'partyId' | 'status' | 'paidOn' | 'paymentRef' | 'grossTotal' | 'withholdingAmount'>[], credits?: Awaited<ReturnType<typeof openCreditsOf>>): Promise<Map<string, BankSays>> {
   const said = new Map<string, BankSays>()
   const ids = invoices.map((invoice) => invoice.id)
   if (ids.length === 0) return said
@@ -51,13 +50,8 @@ export async function bankSaysOf(db: Reader, invoices: readonly { readonly id: s
   const days = await groupToday(db, serverClock.now())
   const all = [...new Set(matches.flatMap(invoicesOfMatch))]
   const strangers = all.filter((id) => !invoices.some((invoice) => invoice.id === id))
-  const own = await openCreditsOf(db, all.filter((id) => credits === undefined || !credits.has(id)))
-  const off = new Map([...own, ...(credits ?? [])])
-  const others = strangers.length === 0 ? [] : await db.supplierInvoice.findMany({ where: { id: { in: strangers } }, select: { id: true, number: true, companyId: true, partyId: true, status: true, paidOn: true, paymentRef: true, grossTotal: true, withholdingAmount: true } })
-  const asksOf = new Map<string, { transfer: number; whole: number }>()
-  for (const invoice of invoices) asksOf.set(invoice.id, { transfer: transferOf(invoice, off.get(invoice.id) ?? []), whole: payableOf(invoice) })
-  // One of them is paid already: what left the bank for it then, its credit notes and what was kept back taken off, is its part of the transfer.
-  for (const other of others) asksOf.set(other.id, { transfer: other.status === 'PAID' ? await wentOutFor(db, other) : transferOf(other, off.get(other.id) ?? []), whole: payableOf(other) })
+  const others = strangers.length === 0 ? [] : await db.supplierInvoice.findMany({ where: { id: { in: strangers } }, select: { id: true, companyId: true, partyId: true, status: true, paidOn: true, paymentRef: true, grossTotal: true, withholdingAmount: true } })
+  const asksOf = await askedOf(db, [...invoices, ...others], credits)
   const numbers = new Map((await db.supplierInvoice.findMany({ where: { id: { in: matches.flatMap((match) => (match.moreSupplierInvoiceIds.length > 0 ? invoicesOfMatch(match) : [])) } }, select: { id: true, number: true } })).map((row) => [row.id, row.number]))
   // One a person accepted first, then the surest, then the latest.
   const rank = (match: (typeof matches)[number]): string => `${match.acceptedAt ? 0 : match.confidence === 'HIGH' ? 1 : 2}`
@@ -77,7 +71,7 @@ export async function bankSaysOf(db: Reader, invoices: readonly { readonly id: s
         accepted: match.acceptedAt !== null,
         together: named.filter((id) => id !== invoice.id).map((id) => ({ id, number: numbers.get(id) ?? '—' })),
         fits: bankFits(amount, asks),
-        whole: amount === asks.whole,
+        whole: amount === asks.whole || amount === asks.rest,
         reference: match.bankLine.bankReference,
       })
     }

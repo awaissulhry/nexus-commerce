@@ -159,6 +159,7 @@ export function EnrolView({ model, onAction, onFrame, camera }: EnrolViewProps) 
       body = (
         <Section title={t('enrol.binding.title')} icon={<MonitorSmartphone />}>
           <BindingFacts binding={step.binding} />
+          <NextLanguage binding={step.binding} spoken={model.frame.locale} />
           <p className="fw-floor-muted">{step.binding.deviceMode === 'PHONE' ? t('enrol.done.phone') : needsStation(step.binding) ? t('enrol.binding.noStation', { device: step.binding.device }) : t('enrol.binding.office')}</p>
         </Section>
       )
@@ -190,6 +191,7 @@ export function EnrolView({ model, onAction, onFrame, camera }: EnrolViewProps) 
       body = (
         <FloorState tone="success" icon={<CircleCheck />} title={t('enrol.done.title')} text={words}>
           <BindingFacts binding={binding} />
+          <NextLanguage binding={binding} spoken={model.frame.locale} />
           {needsStation(binding) ? <p className="fw-floor-muted">{t('enrol.binding.noStation', { device: binding.device })}</p> : null}
         </FloorState>
       )
@@ -255,6 +257,13 @@ function ScanStep({ step, camera, onCode }: { step: Extract<EnrolStep, { kind: '
 
 /** A station's tablet that the office gave no station: it is said, with what to press. One that the office said stands at the warehouse needs none. */
 const needsStation = (binding: Binding): boolean => binding.deviceMode === 'STATION' && binding.station === null && !binding.atWarehouse
+
+/** The set-up was read in one language, and the next person meets another: said before it happens, with how to keep this one. An own phone speaks its person's. */
+function NextLanguage({ binding, spoken }: { binding: Binding; spoken: FloorLocale | undefined }) {
+  const t = useT('floor')
+  if (binding.deviceMode === 'PHONE' || spoken === undefined || spoken === binding.language) return null
+  return <p className="fw-floor-muted">{t('enrol.binding.speaks', { language: FLOOR_LOCALE_NAMES[binding.language] })}</p>
+}
 
 function BindingFacts({ binding }: { binding: Binding }) {
   const t = useT('floor')

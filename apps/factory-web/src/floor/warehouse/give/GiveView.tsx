@@ -16,7 +16,7 @@ import { FloorState } from '../../frame/view/FloorState'
 import { stopBounds, stopHeld, takesWhole, type WalkStop } from '../../tasks/issue/picklist/model'
 import type { CameraSaid } from '../../tasks/pack/phone/view/PackCamera'
 import type { GiveLine } from '../model'
-import { amount, Shelf, WAREHOUSE_NS } from '../view/parts'
+import { amount, dotted, own, Shelf, WAREHOUSE_NS } from '../view/parts'
 import { PhoneScan } from '../view/PhoneScan'
 import { type NoticeHeld } from '../../model'
 
@@ -120,7 +120,7 @@ export function GiveView({ model, onAction, onFrame, camera }: { readonly model:
                   {t('give.bring')} <DeptChip dept={to} />
                 </p>
               ) : null}
-              <p className="fw-wh-sub">{[model.head.product, model.head.pieces !== null ? t('pieces', { count: model.head.pieces }) : null].filter(Boolean).join(' · ')}</p>
+              <p className="fw-wh-sub">{dotted([model.head.product, model.head.pieces !== null ? t('pieces', { count: model.head.pieces }) : null], locale)}</p>
               {all > 1 && all <= 12 ? (
                 <span className="fw-wh-bars" aria-hidden="true">
                   {Array.from({ length: all }, (_, at) => (
@@ -139,7 +139,7 @@ export function GiveView({ model, onAction, onFrame, camera }: { readonly model:
                   <ScanInput label={t('give.hint')} hint={model.scanHeld ? tf(model.scanHeld) : undefined} disabled={model.scanHeld !== null} scannedLabel={(code) => t('type.read', { code })} onScan={(code) => onAction({ type: 'code', code })} />
                   {model.said ? (
                     <p role="status" className="fw-floor-notice" data-tone={model.said.tone === 'bad' ? 'danger' : 'success'}>
-                      {[model.said.title, model.said.body].filter(Boolean).join(' · ')}
+                      {dotted([model.said.title, model.said.body], locale)}
                     </p>
                   ) : null}
                 </>
@@ -177,7 +177,7 @@ function Line({ line, model, locale: at, onAction }: { readonly line: GiveLine; 
         <strong>
           <bdi>{[line.name, line.colour].filter(Boolean).join(' · ')}</bdi>
         </strong>
-        {line.done ? <span className="fw-wh-sub">{[line.insteadOf ? t('give.instead', { thing: line.insteadOf }) : null, t('give.given')].filter(Boolean).join(' · ')}</span> : <span className="fw-wh-sub">{[line.insteadOf ? t('give.instead', { thing: line.insteadOf }) : null, amount(tu, line.quantity, line.uom, at), line.stops.length > 1 ? t('give.parts', { count: line.stops.length }) : null].filter(Boolean).join(' · ')}</span>}
+        {line.done ? <span className="fw-wh-sub">{dotted([line.insteadOf ? t('give.instead', { thing: own(line.insteadOf, at) }) : null, t('give.given')], at)}</span> : <span className="fw-wh-sub">{dotted([line.insteadOf ? t('give.instead', { thing: own(line.insteadOf, at) }) : null, amount(tu, line.quantity, line.uom, at), line.stops.length > 1 ? t('give.parts', { count: line.stops.length }) : null], at)}</span>}
       </span>
       {next && !line.done ? <Shelf code={next.location.code} /> : null}
       <span className="fw-wh-tick" data-on={line.done ? 'true' : undefined} aria-hidden="true">
@@ -202,7 +202,7 @@ function Line({ line, model, locale: at, onAction }: { readonly line: GiveLine; 
               {t('short.line', { quantity: amount(tu, line.short, line.uom, at) })}
               {held ? ` ${t(`held.${held}`)}` : ''}
               {!held && line.waiting > 0 ? ` ${t('short.waiting', { quantity: amount(tu, line.waiting, line.uom, at) })}` : ''}
-              {line.awayAt.length > 0 ? ` ${t('short.away', { place: line.awayAt.join(', ') })}` : ''}
+              {line.awayAt.length > 0 ? ` ${t('short.away', { place: own(line.awayAt.join(', '), at) })}` : ''}
             </span>
           </p>
           {model.other === line.key ? <p className="fw-wh-sub">{t('short.scanOther')}</p> : null}

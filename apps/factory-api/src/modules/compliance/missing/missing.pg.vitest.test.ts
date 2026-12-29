@@ -80,6 +80,9 @@ async function uploadSigned(styleId: string, revisionId: string, kind: string, l
 let quinn: { id: string }
 let jacket: { style: string; revision: string }
 let beforeAny: Json
+/** The day the seed's order waits for its goods (the seed counts from this week), and one a month and a half later. */
+let day: string
+let later: string
 
 beforeAll(async () => {
   h = await startHarness('papers_missing')
@@ -95,6 +98,11 @@ beforeAll(async () => {
   const asker = await addUser(h, TENANT, { email: `paul-${run}@example.test`, role: 'planner' })
   SESSIONS.planner = { ...SESSIONS.planner!, actorId: asker.id } as SessionContext
   SESSIONS.quality = { audience: 'office', tenantId: T, actorId: quinn.id, grants: [grant(roleOf('quality_inspector'))] } as SessionContext
+  day = (await one(
+    `SELECT min(coalesce(l."promiseDate", o."promiseDate", l."requestedDate", o."requestedDate"))::date::text AS day FROM "SalesOrderLine" l JOIN "SalesOrder" o ON o.id = l."orderId" JOIN "Style" s ON s.id = l."styleId" WHERE o."tenantId" = $1 AND o.number = 'SEED-SO-0002' AND s.code = 'SEED-JKT-02'`,
+    [T],
+  )).day
+  later = new Date(Date.parse(`${day}T12:00:00Z`) + 45 * 86_400_000).toISOString().slice(0, 10)
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     { database: h.database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null), logger: false },
@@ -117,7 +125,7 @@ describe('the papers that are missing', () => {
     // Who adds no paper gets no button to add one, only the question to who does.
     for (const product of beforeAny.products as Json[]) for (const paper of product.papers as Json[]) expect(paper, product.style.code).toMatchObject({ acts: ['ASK'], who: [{ id: quinn.id, name: 'Quinn Quality' }], asked: null })
     // The product whose goods are needed first stands first, with the order that waits.
-    expect(beforeAny.products[0]).toMatchObject({ style: { code: 'SEED-JKT-02' }, day: '2027-01-15', orders: [{ number: 'SEED-SO-0002' }], ordersCount: 1 })
+    expect(beforeAny.products[0]).toMatchObject({ style: { code: 'SEED-JKT-02' }, day, orders: [{ number: 'SEED-SO-0002' }], ordersCount: 1 })
     jacket = { style: beforeAny.products[0].style.id, revision: beforeAny.products[0].revision.id }
     expect(paperOf(beforeAny, jacket.style, 'DECLARATION_OF_CONFORMITY')).toMatchObject({ stops: ['SHIPPING'], endsBefore: false, made: null })
     // Exactly the languages the shipment waits for: a paper made in one more would be one more it waits for.
@@ -129,7 +137,7 @@ describe('the papers that are missing', () => {
   it('answers for one order, and for goods that nobody ordered yet, in the same shape', async () => {
     const orderId = beforeAny.products[0].orders[0].id
     const one = await ok('planner', 'GET', `/compliance/missing?salesOrderId=${orderId}`)
-    expect(productOf(one, jacket.style)).toMatchObject({ day: '2027-01-15', orders: [{ id: orderId }], ordersCount: 1, workOrdersCount: 0 })
+    expect(productOf(one, jacket.style)).toMatchObject({ day, orders: [{ id: orderId }], ordersCount: 1, workOrdersCount: 0 })
     expect(paperOf(one, jacket.style, 'DECLARATION_OF_CONFORMITY')).toMatchObject({ who: [{ name: 'Quinn Quality' }], acts: ['ASK'] })
     // Every product of the answer is of this order.
     for (const product of one.products as Json[]) expect(product.orders).toHaveLength(1)
@@ -137,9 +145,9 @@ describe('the papers that are missing', () => {
     // Who does not reach the customer learns nothing of the order, also not that it is there.
     await no('walled', 'GET', `/compliance/missing?salesOrderId=${orderId}`, undefined, 404)
 
-    const early = await ok('planner', 'GET', `/compliance/missing?styleIds=${jacket.style}&neededBy=2027-03-01`)
+    const early = await ok('planner', 'GET', `/compliance/missing?styleIds=${jacket.style}&neededBy=${later}`)
     expect(early.products).toHaveLength(1)
-    expect(early.products[0]).toMatchObject({ style: { code: 'SEED-JKT-02' }, day: '2027-03-01', orders: [], ordersCount: 0, workOrdersCount: 0 })
+    expect(early.products[0]).toMatchObject({ style: { code: 'SEED-JKT-02' }, day: later, orders: [], ordersCount: 0, workOrdersCount: 0 })
     expect(paperOf(early, jacket.style, 'DECLARATION_OF_CONFORMITY')).toMatchObject({ stops: ['SHIPPING'], who: [{ name: 'Quinn Quality' }] })
     await no('planner', 'GET', '/compliance/missing?styleIds=not-an-id', undefined, 400)
     await no('sales', 'GET', `/compliance/missing?salesOrderId=${orderId}`, undefined, 403)
@@ -150,12 +158,12 @@ describe('the papers that are missing', () => {
     const orderId = beforeAny.products[0].orders[0].id
     const facts = await papersOfOrder(sales, { salesOrderId: orderId })
     const declaration = facts.find((fact) => fact.styleId === jacket.style && fact.paper === 'DECLARATION_OF_CONFORMITY')
-    expect(declaration).toEqual({ styleId: jacket.style, paper: 'DECLARATION_OF_CONFORMITY', urgency: expect.stringMatching(/^(NOW|SOON|LATER)$/), stops: ['SHIPPING'], day: '2027-01-15', who: ['Quinn Quality'] })
+    expect(declaration).toEqual({ styleId: jacket.style, paper: 'DECLARATION_OF_CONFORMITY', urgency: expect.stringMatching(/^(NOW|SOON|LATER)$/), stops: ['SHIPPING'], day, who: ['Quinn Quality'] })
     // The same papers the route names for this order, no more and no less.
     const route = (await ok('planner', 'GET', `/compliance/missing?salesOrderId=${orderId}`)).products as Json[]
     expect(facts.map((fact) => `${fact.styleId}|${fact.paper}`).sort()).toEqual(route.flatMap((product) => product.papers.map((paper: Json) => `${product.style.id}|${paper.paper}`)).sort())
     // An order still being written: its products and its day.
-    expect(await papersOfOrder(sales, { styleIds: [jacket.style], neededBy: '2027-03-01' })).toContainEqual({ ...declaration, day: '2027-03-01', urgency: 'LATER' })
+    expect(await papersOfOrder(sales, { styleIds: [jacket.style], neededBy: later })).toContainEqual({ ...declaration, day: later, urgency: 'LATER' })
     expect(await papersOfOrder(sales, { styleIds: [] })).toEqual([])
     // The person's own rights did not change with the question.
     await no('sales', 'GET', '/compliance/missing', undefined, 403)
@@ -204,11 +212,11 @@ describe('"Ask Quality…"', () => {
   })
 
   it('makes one task for the person who adds the paper, in their language, with the day; a second press answers the first', async () => {
-    const asked = await ok('planner', 'POST', '/compliance/missing/ask', { styleId: jacket.style, paper: 'DECLARATION_OF_CONFORMITY', day: '2027-01-15' })
+    const asked = await ok('planner', 'POST', '/compliance/missing/ask', { styleId: jacket.style, paper: 'DECLARATION_OF_CONFORMITY', day })
     expect(asked).toMatchObject({ who: 'Quinn Quality', already: false })
     taskId = asked.taskId
     const task = await one('SELECT title, description, "assigneeId", "recordType", "recordId", "dueDate"::text AS due, status::text AS status FROM "Task" WHERE id = $1', [taskId])
-    expect(task).toMatchObject({ title: 'Manca la dichiarazione UE firmata: SEED-JKT-02', assigneeId: quinn.id, recordType: 'Style', recordId: jacket.style, due: '2027-01-15', status: 'OPEN' })
+    expect(task).toMatchObject({ title: 'Manca la dichiarazione UE firmata: SEED-JKT-02', assigneeId: quinn.id, recordType: 'Style', recordId: jacket.style, due: day, status: 'OPEN' })
     expect(await ok('planner', 'POST', '/compliance/missing/ask', { styleId: jacket.style, paper: 'DECLARATION_OF_CONFORMITY' })).toEqual({ taskId, who: 'Quinn Quality', already: true })
     const list = await ok('planner', 'GET', `/compliance/missing?styleId=${jacket.style}`)
     expect(list.products).toHaveLength(1)

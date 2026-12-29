@@ -25,7 +25,8 @@
   },
   "list": {
     "tableLabel": "Ordini di lavoro",
-    "search": "Cerca numero, lotto, modello, cliente, numero d’ordine nostro o del cliente",
+    "search": "Cerca numero, lotto, modello o cliente",
+    "searchAll": "Cerca numero, lotto, modello, cliente, numero d’ordine nostro o del cliente",
     "searchShort": "Numero, lotto, modello, cliente, ordine",
     "viewLabel": "Righe",
     "new": "Nuovo ordine di lavoro",

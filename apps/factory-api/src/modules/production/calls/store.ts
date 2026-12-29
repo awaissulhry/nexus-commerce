@@ -511,7 +511,7 @@ export async function callRecord(db: Reader, row: CallRow, context: CallContext,
     caller: row.workerId && health ? personOf(row.workerId) : null,
     timeline,
     /** A person hurt: everybody who comes, since when, and who is there. `me`: the reader. */
-    comers: row.comers.map((comer) => ({ by: personOf(comer.personId), me: comer.personId === context.actorId, at: toUtcIso(comingSince(row, comer)), here: iso(hereSince(row, comer)) })),
+    comers: row.comers.map((comer) => ({ by: personOf(comer.personId), me: comer.personId === context.actorId, at: toUtcIso(comingSince(row, row.comers, comer)), here: iso(hereSince(row, comer)) })),
     coming: isOpenCall(row.status) && (way.at || row.seenAt) ? { step: way.at ? ('ON_THE_WAY' as const) : ('SEEN' as const), by: personOf(comingId), team: view!.responderTeam } : null,
     resolutionNote: health ? row.resolutionNote : null,
     /** The accident's report that was made of it (the office: the floor reads no report). */

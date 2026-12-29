@@ -47,11 +47,24 @@
   max-width: 100%;
 }
 
-.fw-reasons-words {
+/* The words of a reason are what a person chooses by: in a narrow column they take a second line, and only then "…". */
+.fw-reasons-words,
+.fw-reasons-cell > .fw-reasons-sub,
+.ag-cell .fw-reasons-code > span {
+  display: -webkit-box;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+  white-space: normal;
+}
+/* The dense rows have room for one line. */
+.nds-ag-wrap[data-density='compact'] :is(.fw-reasons-words, .fw-reasons-cell > .fw-reasons-sub, .fw-reasons-code > span) {
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
 }
 
 .fw-reasons-code {
@@ -164,7 +177,7 @@
   max-width: 100%;
   min-width: 0;
 }
-.fw-reasons-cell .fw-reasons-sub {
+.fw-reasons-look .fw-reasons-sub {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

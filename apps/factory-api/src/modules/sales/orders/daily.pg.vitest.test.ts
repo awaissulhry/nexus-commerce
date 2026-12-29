@@ -696,7 +696,10 @@ describe('B-OP-013: the previews say what the work orders will do — and the ap
       ['CANCEL_WORK_ORDER', true, null],
       ['CANCEL_WORK_ORDER', false, null],
     ])
+    // What applies now for them is the draft alone, which they may not see: the cancel can be taken back.
+    expect(sales.forGood).toBe(false)
     const owner = await ok('owner', 'GET', `${orderUrl(order.id)}/cancel-check`)
+    expect(owner.forGood).toBe(true)
     expect((owner.workOrders.plan as Json[]).map((row) => [row.workOrderId, row.appliesNow]).sort((a, b) => String(a[0]).localeCompare(String(b[0])))).toEqual(
       [
         [order.draft, true],
@@ -893,6 +896,7 @@ describe('the cancel with its impact check (SAL-211)', () => {
     // B-CP-011: the amounts it touches are the Owner's read.
     const check = await ok('owner', 'GET', `${orderUrl(second.id)}/cancel-check`)
     expect(check.impact).toMatchObject({ cancellable: true, blocks: [], leavesBehind: [] })
+    expect(check.forGood).toBe(false)
     // B-W2a-F2: the deposit and the balance's own request, both open, are cancelled with it.
     expect(check.impact.touches.map((item: Json) => [item.code, item.amount, item.message])).toEqual([
       ['DEPOSITS_CANCELLED', 204_960, 'The deposit and the balance before shipping not paid yet are cancelled with the order: the customer is no longer asked for them.'],

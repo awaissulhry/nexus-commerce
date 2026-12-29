@@ -115,7 +115,7 @@ describe('owb-of-lm2: the Overview in the design\'s order, the band, the tabs', 
     // The band has the order's one menu on every tab, and its Chat (`chatInBand`, W12: the design draws Chat on the order band only).
     // owr-s2-30 (pin moved; BASE's final look B-4, prototype rec.js:80 `custOf(o).name`): the customer's short name, else its legal name.
     // owr-s2-37a (pin moved): the same short name through the ONE rule customerNameOf (lib/order-cells).
-    expect(view).toContain('...(model.flow ? { design: true, chatInBand: true, ref: order.party ? customerNameOf(order.party) : undefined /* owr-s2-37a: the ONE rule */ } : {})')
+    expect(view).toMatch(/design: true,\s+chatInBand: true,\s+ref: order\.party \? customerNameOf\(order\.party\) : undefined/)
     // owr-s2-41 step 3 (pin moved, lead 04's decision (a)): the band's own People faces are the order chat's members once read (S1's ONE
     // people read, as BandPeopleFaces and the Overview card), the order read's names only before it.
     expect(view).toContain('faces={model.flow ? bandPeople.map((person) => person.name) : undefined')
