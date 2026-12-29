@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { legalFooter, legalLines, legalName } from '@nexus/factory-domain/documents/legal'
+import { letterCompany } from '@nexus/factory-domain/documents/legal'
 import { draftNotice, type DraftFacts } from '@nexus/factory-domain/compliance/recall/drafts'
 import { noticePaper } from '@nexus/factory-domain/compliance/recall/paper'
 import { holdsCustomerWords, withoutCustomerWords } from '@nexus/factory-domain/compliance/recall/register-words'
@@ -468,7 +468,7 @@ export async function noticePdf(caller: CommandCaller, noticeId: string, languag
   const zone = await caller.withClient((db) => companyZone(db, row.companyId))
   const paper = noticePaper({
     language: chosen,
-    company: { name: legalName(company, paperLanguage), lines: legalLines(company, paperLanguage), legal: legalFooter(company, paperLanguage) },
+    company: letterCompany(company, paperLanguage),
     authorityName: row.authorityName,
     market: markets.has(row.marketCode) ? `${markets.get(row.marketCode)} (${row.marketCode})` : row.marketCode,
     channel: row.channel,

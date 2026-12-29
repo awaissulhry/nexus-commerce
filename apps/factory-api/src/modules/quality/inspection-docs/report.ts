@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { ConflictError, DomainError, type Issue } from '@nexus/factory-domain/core/errors'
 import { businessDate } from '@nexus/factory-domain/core/time'
-import { legalFooter, legalLines, legalName, legalProblems } from '@nexus/factory-domain/documents/legal'
+import { legalProblems, letterCompany } from '@nexus/factory-domain/documents/legal'
 import { isDocumentLanguage, type DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { fieldRuleOf, fieldWords, targetKey, valueWords, currentValue, standing, storedValue, correctionsOf, type AmendedRow } from '@nexus/factory-domain/quality/amendments/rules'
 import { QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
@@ -246,7 +246,7 @@ async function reportInputOf(db: Reader, inspection: InspectionRow, header: { re
     date: businessDate(serverClock.now(), zone),
     company: options.company,
     inspection: {
-      number: inspection.number ?? `${header.number} · inspection`,
+      number: inspection.number,
       status: inspection.status as 'PASSED' | 'FAILED',
       computedResult: (inspection.computedResult as 'PASS' | 'FAIL' | null) ?? null,
       overrideReason: inspection.overrideReason,
@@ -255,7 +255,7 @@ async function reportInputOf(db: Reader, inspection: InspectionRow, header: { re
       note: value(inspection.note, 'note', null),
       noteAmended: amendedRefs(noteRef),
     },
-    workOrder: { number: header.number, batchNumber: header.batchNumber, style: { code: style?.code ?? '-', name: style?.name ?? '-', revision } },
+    workOrder: { batchNumber: header.batchNumber, style: { code: style?.code ?? '-', name: style?.name ?? '-', revision } },
     sampling: {
       lotSize: inspection.lotSize,
       sampleSize: inspection.sampleSize,
@@ -278,7 +278,6 @@ async function reportInputOf(db: Reader, inspection: InspectionRow, header: { re
       .slice()
       .sort((a, b) => a.releasedAt.getTime() - b.releasedAt.getTime() || (a.number ?? '').localeCompare(b.number ?? ''))
       .map((release) => ({
-        number: release.number ?? '-',
         garments: release.quantity,
         reversed: reversals.filter((reversal) => reversal.releaseId === release.id).reduce((sum, reversal) => sum + reversal.quantity, 0),
         releasedOn: businessDate(release.releasedAt, zone),
@@ -298,7 +297,7 @@ async function composeReport(files: FilesRuntime | null, caller: CommandCaller, 
   if (problems.length > 0) throw refused(problems, 'The inspection report cannot be made as the company stands.')
   const { language, input, photoFacts } = await caller.withClient(async (db) => {
     const language = await languageOf(db, header.id, options.language)
-    const company = { name: legalName(legal, language), lines: legalLines(legal, language), legal: legalFooter(legal, language) }
+    const company = letterCompany(legal, language)
     return { language, ...(await reportInputOf(db, inspection, header, { language, sample: options.sample, company })) }
   })
   const document = inspectionReport({ ...input, photos: photoFacts.photos, photosLeftOut: photoFacts.leftOut })

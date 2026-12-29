@@ -1,6 +1,6 @@
 import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
 import { businessDate } from '@nexus/factory-domain/core/time'
-import { legalFooter, legalLines, legalName, legalProblems } from '@nexus/factory-domain/documents/legal'
+import { legalProblems, letterCompany } from '@nexus/factory-domain/documents/legal'
 import { isDocumentLanguage, type DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { QUALITY_DOCUMENTS_MAKE } from '@nexus/factory-domain/quality/inspection-docs/permissions'
 import { certificateFingerprintText, certificateProblems, conformityCertificate, type CellCover, type CertificateInput, type CertificateLine } from '@nexus/factory-domain/quality/inspection-docs/documents'
@@ -43,6 +43,16 @@ export const CERTIFICATE_KIND = 'CERTIFICATE_OF_CONFORMITY' as const
 
 const refused = (issues: readonly Issue[], message: string) => new DomainError('conflict', issues.length === 1 ? issues[0]!.message : message, [...issues])
 
+/** A line as the office's page shows it: with the numbers of the work order and the releases, which the customer's paper does not say. */
+interface OfficeLine extends CertificateLine {
+  readonly workOrder: string
+  readonly releases: readonly string[]
+}
+
+/** The delivery note that travels with the goods: the number a customer finds them by. */
+export const liveDdtOf = (db: Reader, shipmentId: string) =>
+  db.ddt.findFirst({ where: { shipmentId, cancellations: { none: {} } }, select: { number: true, documentDate: true }, orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }] })
+
 export const certificateRecordOf = (shipment: ShipmentHeader): DocumentRecord => ({ recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, number: shipment.number })
 
 async function languageOf(db: Reader, shipment: ShipmentHeader, asked: DocumentLanguage | undefined): Promise<DocumentLanguage> {
@@ -68,7 +78,7 @@ export async function certificateFacts(db: Reader, shipment: ShipmentHeader) {
   const inspections = new Map((releases.length === 0 ? [] : await db.inspection.findMany({ where: { id: { in: [...new Set(releases.map((release) => release.inspectionId))] } }, select: { id: true, number: true } })).map((row) => [row.id, row.number]))
   const standing = (releaseId: string, quantity: number) => quantity - reversals.filter((reversal) => reversal.releaseId === releaseId).reduce((sum, reversal) => sum + reversal.quantity, 0)
 
-  const certified: CertificateLine[] = []
+  const certified: OfficeLine[] = []
   const covers: CellCover[] = []
   for (const cell of [...cells].sort((a, b) => (orders.get(a.workOrderId)?.number ?? '').localeCompare(orders.get(b.workOrderId)?.number ?? '') || a.size.localeCompare(b.size, undefined, { numeric: true }))) {
     const order = orders.get(cell.workOrderId)!
@@ -106,7 +116,7 @@ async function composeCertificate(caller: CommandCaller, shipmentId: string, opt
     const party = await db.party.findUnique({ where: { id: shipment.partyId }, select: { legalName: true } })
     // B-OP-042 (order page N6, lines-derived): the certificate names every order the shipment carries, as the customer does.
     const order = orderWordsOf(await orderRefsOfShipment(db, shipment))
-    const ddt = await db.ddt.findFirst({ where: { shipmentId: shipment.id, cancellations: { none: {} } }, select: { number: true, documentDate: true }, orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }] })
+    const ddt = await liveDdtOf(db, shipment.id)
     const declarations = (await readDocuments(db, shipment)).documents.documents
       // Every PPE style's DoC: its number and language, or (number null) "not on file", never left out in silence.
       .filter((document) => document.kind === 'DECLARATION_OF_CONFORMITY' && document.state !== 'NOT_REQUIRED' && document.style !== null)
@@ -116,8 +126,8 @@ async function composeCertificate(caller: CommandCaller, shipmentId: string, opt
     const input: CertificateInput = {
       language,
       date: businessDate(serverClock.now(), zone),
-      company: { name: legalName(legal, language), lines: legalLines(legal, language), legal: legalFooter(legal, language) },
-      shipment: { number: shipment.number, shippedOn: shipment.shippedAt ? businessDate(shipment.shippedAt, zone) : null },
+      company: letterCompany(legal, language),
+      shipment: { shippedOn: shipment.shippedAt ? businessDate(shipment.shippedAt, zone) : null },
       customer: { name: party?.legalName ?? '-', vatNumber: null },
       order,
       ddt: ddt ? { number: ddt.number, date: ddt.documentDate.toISOString().slice(0, 10) } : null,

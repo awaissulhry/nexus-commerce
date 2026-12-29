@@ -22,7 +22,7 @@ import { namesOf } from '../amendments/records'
 import { mayOn as inspectionMay } from '../final/access'
 import { inspectionFor } from '../final/inspections'
 import type { Reader } from '../final/store'
-import { certificateFacts, certificateRecordOf, CERTIFICATE_KIND } from './certificate'
+import { certificateFacts, certificateRecordOf, CERTIFICATE_KIND, liveDdtOf } from './certificate'
 import { REPORT_KIND, reportRecordOf, sharedProductionProblem, signedInspection, workOrderPartiesOf } from './report'
 import { readVersions, versionView, type DocumentKind, type DocumentRecord } from './versions'
 
@@ -61,6 +61,8 @@ class NothingToShare extends Error {}
 /** A step the record's state does not take now: 409 with `held/<CODE>` and the words. */
 const held = (code: string, message: string) => new DomainError('invalid_state', message, [{ path: `held/${code}`, message }])
 
+const COPY_WORDS = { REPORT: { it: 'rapporto di ispezione', en: 'inspection report' }, CERTIFICATE: { it: 'certificato di conformità', en: 'certificate of conformity' } } as const
+
 interface ShareRequest {
   readonly files: FilesRuntime
   readonly email: EmailRuntime
@@ -68,6 +70,8 @@ interface ShareRequest {
   readonly record: DocumentRecord
   readonly kind: DocumentKind
   readonly shipment: ShipmentHeader
+  /** The number the customer knows the paper by: the inspection's, the delivery note's; null: none. */
+  readonly known: string | null
   readonly body: ShareBody
   readonly idempotencyKey: string | undefined
   readonly event: (tools: CommandTools, shared: { readonly fileId: string; readonly version: number; readonly withdrawn: number }) => void
@@ -97,7 +101,9 @@ async function shareVersion(input: ShareRequest) {
   const chosen = body.version === undefined ? versions[0] : versions.find((version) => version.version === body.version)
   if (!chosen) throw body.version === undefined ? held('NO_VERSION', 'No version is kept yet: keep one first, then share it.') : held('NO_SUCH_VERSION', `Version ${body.version} is not kept.`)
   const before = await request.withClient((db) => copiesOf(db, [shipment.id], versions))
-  const copyName = `${chosen.number ?? record.number} ${kind === REPORT_KIND ? 'inspection report' : 'certificate of conformity'} v${chosen.version} (${chosen.language}).pdf`.replace(/[\\/]/g, '-')
+  // The customer reads this name: the paper in its own language and a number they know, never the office's of the shipment or the work order.
+  const kindWords = COPY_WORDS[kind === REPORT_KIND ? 'REPORT' : 'CERTIFICATE'][chosen.language === 'it' ? 'it' : 'en']
+  const copyName = `${[input.known, kindWords].filter(Boolean).join(' ')} v${chosen.version} (${chosen.language}).pdf`.replace(/[\\/]/g, '-')
   const prepared = before.some((copy) => copy.live && copy.documentVersion === chosen.version)
     ? null
     : await prepareFileCopy(files, request, chosen.fileId, { companyId: shipment.companyId, recordType: 'Shipment', recordId: shipment.id, kind: 'DOCUMENT', originalName: copyName, visibility: ['PARTNER', 'LINK'], partyId: shipment.partyId })
@@ -164,6 +170,7 @@ export async function shareReport(files: FilesRuntime, email: EmailRuntime, requ
     record,
     kind: REPORT_KIND,
     shipment,
+    known: inspection.number,
     body,
     idempotencyKey,
     event: (tools, shared) => tools.emit({ type: 'inspection_report.shared', subject: inspection.id, companyId: shipment.companyId, siteId: shipment.siteId, payload: { inspectionId: inspection.id, number: record.number, shipmentId: shipment.id, ...shared } }),
@@ -177,6 +184,7 @@ export async function shareCertificate(files: FilesRuntime, email: EmailRuntime,
   const facts = await request.withClient((db) => certificateFacts(db, shipment))
   const blocking = facts.problems.filter((message) => !message.startsWith('The shipment is'))
   if (blocking.length > 0) throw held('NOT_CERTIFIABLE', blocking[0]!)
+  const ddt = await request.withClient((db) => liveDdtOf(db, shipment.id))
   const record = certificateRecordOf(shipment)
   return shareVersion({
     files,
@@ -185,6 +193,7 @@ export async function shareCertificate(files: FilesRuntime, email: EmailRuntime,
     record,
     kind: CERTIFICATE_KIND,
     shipment,
+    known: ddt?.number ?? null,
     body: { ...body, shipmentId },
     idempotencyKey,
     event: (tools, shared) => tools.emit({ type: 'conformity_certificate.shared', subject: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, payload: { number: record.number, shipmentId: shipment.id, ...shared } }),

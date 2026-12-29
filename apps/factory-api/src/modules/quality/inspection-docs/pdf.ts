@@ -4,6 +4,7 @@ import { picturesForPdf } from '../../../platform/branding/pictures'
 import { PDF_CREATOR } from '../../../platform/documents/pdf'
 // B-W2b-GF2 (G076): embedded fonts, so every European letter prints (the standard fonts printed "?").
 import { FONT, printableText, useFonts } from '../../../platform/documents/fonts'
+import { letterLogo, paintLetterLogo } from '../../../platform/documents/letter-logo'
 
 /**
  * A quality document on A4 (B-W2b-123; the inspection report, the certificate of conformity), painted from factory-domain
@@ -42,14 +43,14 @@ export async function renderQualityDocument(document: QualityDocument, photos: R
     pdf.on('end', () => resolve())
     pdf.on('error', reject)
   })
-  paint(pdf, document, photos, await picturesForPdf(photos))
+  paint(pdf, document, photos, await picturesForPdf(photos), await letterLogo(document.company))
   pdf.end()
   await ended
   return Buffer.concat(chunks)
 }
 
 /** `ready`: the photos that open; one that does not keeps its place and its caption. */
-function paint(pdf: PDFKit.PDFDocument, document: QualityDocument, photos: ReadonlyMap<string, Buffer>, ready: ReadonlyMap<string, Buffer>): void {
+function paint(pdf: PDFKit.PDFDocument, document: QualityDocument, photos: ReadonlyMap<string, Buffer>, ready: ReadonlyMap<string, Buffer>, logo: Buffer | null): void {
   const left = MARGIN.left
   const right = pdf.page.width - MARGIN.right
   const width = right - left
@@ -67,7 +68,7 @@ function paint(pdf: PDFKit.PDFDocument, document: QualityDocument, photos: Reado
 
   // Our company and its lines on the left, the title and the date on the right.
   const companyWidth = Math.round(width * 0.55)
-  let y: number = MARGIN.top
+  let y: number = paintLetterLogo(pdf, logo, left, MARGIN.top)
   y = text(document.company.name, left, y, { font: BOLD, size: 12, width: companyWidth })
   for (const line of document.company.lines) y = text(line, left, y + 0.5, { size: 7.5, color: MUTED, width: companyWidth })
   const titleLeft = left + companyWidth + 12

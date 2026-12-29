@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { Prisma } from '@nexus/factory-db'
-import { legalFooter, legalLines, legalName } from '@nexus/factory-domain/documents/legal'
+import { letterCompany } from '@nexus/factory-domain/documents/legal'
 import { packPaper, paperLanguageOf, type PackPaperInput } from '@nexus/factory-domain/compliance/techfiles/paper'
 import {
   manifestText,
@@ -357,7 +357,7 @@ export async function buildPack(caller: CommandCaller, packId: string, work: Bui
       recipient: pack.recipient,
       builtAt: toUtcIso(now),
       builtAtWords: builtWords(now, clockOf(company)),
-      company: { name: legalName(company, language), lines: legalLines(company, language), legal: legalFooter(company, language) },
+      company: letterCompany(company, language),
       technicalFile: { number: technicalFile.number, styleCode: material.style.code, styleName: material.style.name, certificate: material.named ? material.named.number : null },
       scopeWords: scopeWords(pack.scope, material.orders, language),
       fingerprint,

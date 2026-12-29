@@ -8,7 +8,7 @@ const report = (changes: Partial<ReportInput> = {}): ReportInput => ({
   date: '2026-11-03',
   company,
   inspection: { number: 'INS-A-2026-0004', status: 'PASSED', computedResult: 'PASS', overrideReason: null, decidedOn: '2026-11-02', signatureSha256: 'c'.repeat(64), note: 'Checked under daylight.', noteAmended: [1] },
-  workOrder: { number: 'WO-0001', batchNumber: 'B-0001', style: { code: 'JKT-02', name: 'Touring jacket', revision: 2 } },
+  workOrder: { batchNumber: 'B-0001', style: { code: 'JKT-02', name: 'Touring jacket', revision: 2 } },
   sampling: { lotSize: 48, sampleSize: 8, inspectionLevel: 'II', codeLetter: 'C', aqlMajor: '2.500', aqlMinor: '4.000', acceptMajor: 0, acceptMinor: 1, plan: 'FIN-JACKET v1' },
   counts: { critical: 0, major: 0, minor: 1 },
   inspector: 'Example Inspector',
@@ -22,7 +22,7 @@ const report = (changes: Partial<ReportInput> = {}): ReportInput => ({
   defects: [{ defectClass: 'MINOR', code: 'STITCH-SKIP', zone: 'ELBOW_L', quantity: 1, description: null, note: 'One skipped stitch.', cause: null, amended: [], zoneAmended: [] }],
   photos: [{ fileId: 'f1', sha256: 'd'.repeat(64), caption: 'FRONT · unit 1' }],
   photosLeftOut: 1,
-  releases: [{ number: 'REL-A-2026-0002', garments: 40, reversed: 2, releasedOn: '2026-11-02', by: null }],
+  releases: [{ garments: 40, reversed: 2, releasedOn: '2026-11-02', by: null }],
   amendments: [{ ref: 1, field: 'Measured value', from: '58.4', to: '58.6', reason: 'Typed 58.4 for 58.6.', askedBy: 'Example Inspector', signedBy: 'Example Manager', signedOn: '2026-11-03' }],
   sample: false,
   ...changes,
@@ -51,7 +51,7 @@ describe('inspectionReport', () => {
     expect(document.sections[6]!.lines).toEqual(['Checked under daylight. [A1]'])
     expect(document.sections[7]!.lines[0]).toMatch(/^Result signed by Example Inspector on .* · e-signature cccccccccccccccc…$/)
     // A floor releaser is the bench, never a name.
-    expect(document.sections[7]!.lines[1]).toBe('REL-A-2026-0002: 40 garments released on 2 Nov 2026 at the bench (PIN) · 2 taken back')
+    expect(document.sections[7]!.lines[1]).toBe('40 garments released on 2 Nov 2026 at the bench (PIN) · 2 taken back')
     expect(document.sections[8]!.lines).toEqual(['A1 · Measured value: from 58.4 to 58.6', 'Reason: Typed 58.4 for 58.6. · asked by Example Inspector, countersigned by Example Manager on 3 Nov 2026'])
     expect(document.fileName).toBe('Inspection-report-INS-A-2026-0004-en.pdf')
   })
@@ -61,7 +61,26 @@ describe('inspectionReport', () => {
     expect(document.facts.find((fact) => fact.label === 'Esito')!.value).toBe("CONFORME (decisione dell'ispettore sul risultato calcolato (NON CONFORME))")
     expect(document.sections.find((section) => section.heading === 'Firme')!.lines[0]).toMatch(/^Esito firmato dall'ispettore al banco \(PIN\)/)
     expect(document.sections[0]!.lines).toContain("Minors within the customer's limit.")
-    expect(document.sections.find((section) => section.heading === 'Misure')!.table!.rows[1]![5]).toBe('Non conforme: oltre di 0.8 cm')
+    expect(document.sections.find((section) => section.heading === 'Misure')!.table!.rows[1]![5]).toBe('Non conforme: oltre di 0,8 cm')
+  })
+
+  it('the only numbers are those a customer knows; an inspection of before the numbers is known by its batch', () => {
+    const document = inspectionReport(report())
+    expect(document.facts.map((fact) => fact.label)).toEqual(['Inspection', 'Result', 'Style', 'Production batch', 'Inspection lot', 'Sample', 'Inspection plan', 'Signed on'])
+    expect(document.meta).toMatchObject({ title: 'Final inspection report INS-A-2026-0004', subject: 'JKT-02' })
+    const old = inspectionReport(report({ inspection: { ...report().inspection, number: null } }))
+    expect(old.facts.map((fact) => fact.label)).not.toContain('Inspection')
+    expect([old.meta.title, old.fileName]).toEqual(['Final inspection report', 'Inspection-report-B-0001-en.pdf'])
+  })
+
+  it('in Italian the batch check and the numbers are Italian too', () => {
+    const paper = (words: string) => inspectionReport(report({ language: 'it', identity: { mode: 'BATCH', ok: true, words } })).sections.find((section) => section.heading === 'Verifica di matricole e lotto')!.lines[0]
+    expect(paper('Batch BA-1: checked.')).toBe('Lotto: superata · Lotto BA-1: controllato.')
+    expect(paper('Batch BA-1: not checked yet · 2 other number(s) read (BA-7, BA-8) · 1 garment(s) without a readable number.')).toBe('Lotto: superata · Lotto BA-1: non ancora controllato · altri numeri letti: 2 (BA-7, BA-8) · capi senza un numero leggibile: 1.')
+    expect(paper('Expected 48 · scanned 47 · missing 1 (SN-31) · unknown 0 · no number 2.')).toBe('Lotto: superata · Attesi 48 · letti 47 · mancanti 1 (SN-31) · sconosciuti 0 · senza numero 2.')
+    expect(paper('Something typed.')).toBe('Lotto: superata · Something typed.')
+    const measures = inspectionReport(report({ language: 'it' })).sections.find((section) => section.heading === 'Misure')!.table!.rows
+    expect([measures[0]![3], measures[0]![4]]).toEqual(['58 ± 1 cm', '58,6 [A1]'])
   })
 
   it('the fingerprint leaves out the date and the banner, not the contents', () => {
@@ -79,11 +98,11 @@ const certificate = (changes: Partial<CertificateInput> = {}): CertificateInput 
   language: 'en',
   date: '2026-11-03',
   company,
-  shipment: { number: 'SH-0001', shippedOn: '2026-11-03' },
+  shipment: { shippedOn: '2026-11-03' },
   customer: { name: 'Example Moto S.p.A.', vatNumber: null },
   order: 'PO-77',
   ddt: { number: '144/2026', date: '2026-10-30' },
-  lines: [{ style: { code: 'JKT-02', name: 'Touring jacket', revision: 2 }, colourway: 'BLK Black', size: '50', garments: 1, workOrder: 'WO-0001', batchNumber: 'B-0001', inspections: ['INS-1'], releases: ['REL-1'] }],
+  lines: [{ style: { code: 'JKT-02', name: 'Touring jacket', revision: 2 }, colourway: 'BLK Black', size: '50', garments: 1, batchNumber: 'B-0001', inspections: ['INS-1'] }],
   declarations: [{ style: 'JKT-02 v2', number: 'DOC-JKT-02-2', language: 'en' }],
   issuer: 'Example Inspector',
   sample: false,
@@ -97,12 +116,25 @@ describe('conformityCertificate', () => {
     // The order as the customer names it (or no order at all).
     expect(document.facts).toContainEqual({ label: 'Your order', value: 'PO-77' })
     expect(conformityCertificate(certificate({ order: null })).facts.map((fact) => fact.label)).not.toContain('Your order')
-    expect(document.sections[0]!.lines[0]).toMatch(/^Example Factory S\.r\.l\. declares that the 1 garments of this shipment/)
-    expect(document.sections[1]!.table!.rows[0]).toEqual(['JKT-02 Touring jacket · version 2', 'BLK Black 50', '1', 'WO-0001 · B-0001', 'INS-1', 'REL-1'])
+    expect(document.sections[0]!.lines[0]).toMatch(/^Example Factory S\.r\.l\. declares that the garment of this shipment was made /)
+    expect(document.sections[1]!.table!.rows[0]).toEqual(['JKT-02 Touring jacket · version 2', 'BLK Black 50', '1', 'B-0001', 'INS-1'])
     expect(document.sections[2]!.lines).toEqual(['JKT-02 v2: DOC-JKT-02-2 (en)'])
     expect(conformityCertificate(certificate({ declarations: [{ style: 'JKT-02 v2', number: null, language: '-' }] })).sections[2]!.lines).toEqual(['JKT-02 v2: EU declaration of conformity not on file'])
     expect(document.sections[3]!.lines[0]).toBe('Example Inspector, quality · 3 Nov 2026')
     expect(JSON.stringify(document)).not.toMatch(/cost|price|margin|wage|amount/i)
+  })
+
+  it('a customer finds the goods by the delivery note, their order and the batch: no number of the shipment is on it, nor in the name of the file', () => {
+    const document = conformityCertificate(certificate())
+    expect(document.facts.map((fact) => fact.label)).toEqual(['Customer', 'Your order', 'Delivery note (DDT)', 'Shipped on'])
+    expect(document.sections[1]!.table!.columns.map((column) => column.label)).toEqual(['Style', 'Colour and size', 'Garments', 'Batch', 'Final inspection'])
+    expect(document.sections[1]!.table!.columns.reduce((sum, column) => sum + column.width, 0)).toBeCloseTo(1)
+    expect([document.meta.title, document.fileName]).toEqual(['Certificate of conformity 144/2026', 'Certificate-of-conformity-144-2026-en.pdf'])
+    expect(conformityCertificate(certificate({ language: 'it', ddt: null })).fileName).toBe('Certificato-conformita-it.pdf')
+    const two = conformityCertificate(certificate({ language: 'it', lines: [certificate().lines[0]!, { ...certificate().lines[0]!, batchNumber: null }] }))
+    expect(two.sections[0]!.lines[0]).toMatch(/dichiara che i 2 capi di questa spedizione sono stati prodotti/)
+    expect(two.sections[1]!.table!.rows[1]![3]).toBe('-')
+    expect(conformityCertificate(certificate({ language: 'it' })).sections[0]!.lines[0]).toMatch(/dichiara che il capo di questa spedizione è stato prodotto/)
   })
 
   it('the same goods give the same fingerprint whoever issues it', () => {
