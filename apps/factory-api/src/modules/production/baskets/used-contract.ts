@@ -14,6 +14,8 @@ export const usedAskContract = defineContract({
     200: output({
       bundleId: id(),
       code: z.string(),
+      /** Somebody answered for this basket, and the answer stands. */
+      answered: z.boolean(),
       /** Nothing to ask: it was answered, all of it was given before, or nothing of it is cut. */
       asks: z.array(output({ itemId: id(), itemColourId: id().nullable(), name: z.string(), colour: z.string().nullable(), uom: z.enum(UOMS), /** By the plan of the work, for this basket. */ planned: decimal, /** What leaves the stock with a yes: a hide goes whole. */ quantity: decimal,
         /** Kept hide by hide. The hides a yes takes (none: the person says which), and what one may choose from. */

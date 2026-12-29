@@ -339,6 +339,8 @@
     "ask": "All used?",
     "said": "used, taken off the stock",
     "saidNone": "not taken off the stock",
+    "before": "was answered already",
+    "beforeHow": "Was it another hide, or another number? Tell the warehouse.",
     "undo": "Put back in stock",
     "yes": "Yes",
     "other": "Other…",

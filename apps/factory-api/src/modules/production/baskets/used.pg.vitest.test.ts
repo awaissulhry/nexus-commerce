@@ -249,6 +249,7 @@ describe('all used? asked where the basket was cut', { timeout: 120_000 }, () =>
     expect(await used(A.bundle1, {}, 'cutter', key)).toEqual(answer)
     expect(await asks()).toEqual([])
     expect(await asks(A.bundle1, 'other')).toEqual([])
+    expect(await ok('other', 'GET', `/production/baskets/${A.bundle1}/used`)).toMatchObject({ answered: true })
     // Two tablets: the first answer stands.
     expect(await used(A.bundle1, {}, 'other')).toEqual({ actId: null, given: [], leftOut: [], before: true })
     expect((await back('other', answer.actId)).statusCode).toBe(403)

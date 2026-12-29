@@ -132,7 +132,7 @@ export async function askUsed(caller: CommandCaller, bundleId: string) {
         })
       }
     }
-    return { bundleId: bundle.id, code: bundle.code, asks }
+    return { bundleId: bundle.id, code: bundle.code, asks, answered: facts?.answered ?? false }
   })
 }
 

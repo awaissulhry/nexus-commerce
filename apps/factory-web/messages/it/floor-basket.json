@@ -339,6 +339,8 @@
     "ask": "Tutto usato?",
     "said": "usato, tolto dal magazzino",
     "saidNone": "non tolto dal magazzino",
+    "before": "ha già la sua risposta",
+    "beforeHow": "Era un’altra pelle, o un altro numero? Dillo al magazzino.",
     "undo": "Rimetti in magazzino",
     "yes": "Sì",
     "other": "Altro…",
