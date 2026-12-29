@@ -1,7 +1,7 @@
 -- "Written at the door" (prisma/schema/door-notes.prisma): the rules Prisma does not model.
 --
 --   DoorNote   starts WAITING; what was written, by whom and when never changes; WAITING → USED | SENT_BACK | TAKEN_BACK, and USED → WAITING
---              (the goods taken out of stock again). USED exactly with its receipt; not waiting exactly with when it ended. Never deleted.
+--              (the goods taken out of stock again); how it ended is written once. USED exactly with its receipt; not waiting exactly with when it ended. Never deleted.
 CREATE FUNCTION "factory_door_note_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF TG_OP = 'DELETE' THEN
@@ -18,6 +18,10 @@ BEGIN
        IS DISTINCT FROM
        (OLD."id", OLD."tenantId", OLD."companyId", OLD."siteId", OLD."supplierName", OLD."supplierId", OLD."lines", OLD."paper", OLD."word", OLD."writtenAt", OLD."writtenById", OLD."onFloor", OLD."createdAt") THEN
       RAISE EXCEPTION 'inventory: what was written at the door (note %) never changes', OLD."id"
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF NEW."status" = OLD."status" AND (NEW."receiptId", NEW."endedAt", NEW."endedById", NEW."endedWord") IS DISTINCT FROM (OLD."receiptId", OLD."endedAt", OLD."endedById", OLD."endedWord") THEN
+      RAISE EXCEPTION 'inventory: how note % at the door ended is written once', OLD."id"
         USING ERRCODE = 'check_violation';
     END IF;
     IF NEW."status" <> OLD."status" AND NOT (OLD."status" = 'WAITING' OR (OLD."status" = 'USED' AND NEW."status" = 'WAITING')) THEN

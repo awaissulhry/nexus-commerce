@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { can, reachesEveryParty, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { NOTE_LIMITS, noteLinesOf, type NoteLine } from '@nexus/factory-domain/inventory/deliveries/note'
 import { INVENTORY_RECEIVE } from '@nexus/factory-domain/inventory/permissions'
@@ -32,7 +32,7 @@ import { askInCommand, endTaskInCommand } from './ask'
  * A worker's name follows the plant's privacy gate (people/privacy/worker-gate): where it is not open the note says only that the warehouse
  * wrote it.
  */
-const SELECT = { id: true, version: true, status: true, companyId: true, siteId: true, supplierId: true, supplierName: true, lines: true, paper: true, word: true, writtenAt: true, writtenById: true, onFloor: true, taskId: true, receiptId: true, endedAt: true, endedWord: true, site: { select: { id: true, code: true, name: true } }, receipt: { select: { id: true, number: true } } } as const satisfies Prisma.DoorNoteSelect
+const SELECT = { id: true, version: true, status: true, companyId: true, siteId: true, supplierId: true, supplierName: true, lines: true, paper: true, word: true, writtenAt: true, writtenById: true, onFloor: true, taskId: true, receiptId: true, endedAt: true, endedById: true, endedWord: true, site: { select: { id: true, code: true, name: true } }, receipt: { select: { id: true, number: true } } } as const satisfies Prisma.DoorNoteSelect
 type NoteRow = Prisma.DoorNoteGetPayload<{ select: typeof SELECT }>
 type Person = OfficeContext | FloorContext
 
@@ -44,11 +44,25 @@ function personOf(caller: CommandCaller): Person {
 /** The phone's notes are read and written by the tenant's system, always with the phone's own plant beside every question. */
 const callerOf = (caller: CommandCaller, person: Person): CommandCaller => (person.audience === 'floor' ? asTenantSystem(caller, person) : caller)
 const at = (note: Pick<NoteRow, 'companyId' | 'siteId'>) => ({ companyId: note.companyId, siteId: note.siteId })
-const mayRead = (person: Person, note: Pick<NoteRow, 'companyId' | 'siteId'>): boolean => (person.audience !== 'floor' || person.siteId === note.siteId) && can(actorOf(person), INVENTORY_RECEIVE, at(note))
+type Walled = Pick<NoteRow, 'companyId' | 'siteId' | 'supplierId' | 'writtenById' | 'onFloor'>
+/**
+ * A right over the note's plant AND over who brought the goods, as a receipt asks it. A name that is only typed may be anybody's: it needs
+ * a right that reaches every supplier (`can` alone lets a record without a party through a limited one).
+ */
+export const reachesNote = (actor: Actor, permission: Permission, note: Pick<NoteRow, 'companyId' | 'siteId' | 'supplierId'>): boolean =>
+  note.supplierId ? can(actor, permission, { ...at(note), partyId: note.supplierId }) : reachesEveryParty(actor, permission, at(note))
+/** The floor: every note of its own plant. The office: one's own, else those of the suppliers this person reaches. */
+const mayRead = (person: Person, note: Walled): boolean => {
+  if (person.audience === 'floor') return person.siteId === note.siteId && can(actorOf(person), INVENTORY_RECEIVE, at(note))
+  return can(actorOf(person), INVENTORY_RECEIVE, at(note)) && (isMine(person, note) || reachesNote(actorOf(person), INVENTORY_RECEIVE, note))
+}
+const mayUse = (person: Person, note: Walled): boolean => {
+  const actor = actorOf(person)
+  return person.audience === 'office' && mayRead(person, note) && reachesNote(actor, INVENTORY_UNPLANNED_DECIDE, note) && mayMakeSupplier(actor, note.companyId) && mayMakeMaterial(actor, note.companyId)
+}
 const isMine = (person: Person, note: Pick<NoteRow, 'writtenById' | 'onFloor'>): boolean => note.writtenById !== null && note.writtenById === person.actorId && note.onFloor === (person.audience === 'floor')
 
 async function viewOf(db: Reader, person: Person, note: NoteRow) {
-  const actor = actorOf(person)
   const office = person.audience === 'office'
   let by: string | null = null
   if (note.writtenById && !note.onFloor) by = (await db.user.findUnique({ where: { id: note.writtenById }, select: { displayName: true } }))?.displayName ?? null
@@ -71,9 +85,11 @@ async function viewOf(db: Reader, person: Person, note: NoteRow) {
     receipt: office && note.receipt ? note.receipt : null,
     endedAt: note.endedAt ? toUtcIso(note.endedAt) : null,
     endedWord: note.endedWord,
+    /** Who used or closed it, for the office; a worker who took their own back is not named. */
+    endedBy: office && note.endedById && !(note.onFloor && note.status === 'TAKEN_BACK') ? ((await db.user.findUnique({ where: { id: note.endedById }, select: { displayName: true } }))?.displayName ?? null) : null,
     may: {
-      use: waits && office && can(actor, INVENTORY_UNPLANNED_DECIDE, at(note)) && mayMakeSupplier(actor, note.companyId) && mayMakeMaterial(actor, note.companyId),
-      close: waits && office && can(actor, INVENTORY_UNPLANNED_DECIDE, at(note)),
+      use: waits && mayUse(person, note),
+      close: waits && office && reachesNote(actorOf(person), INVENTORY_UNPLANNED_DECIDE, note),
     },
   }
 }
@@ -128,7 +144,7 @@ const rowOf = (tx: Reader, id: string): Promise<NoteRow> => tx.doorNote.findUniq
 /** What waits at the plants this person receives at, the newest first; `all`: with what became of the older ones. */
 export async function listNotes(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly all?: 'true' | 'false' | undefined }) {
   const person = personOf(caller)
-  const site: Prisma.DoorNoteWhereInput = person.audience === 'floor' ? { siteId: person.siteId } : { AND: [scopeWhere(actorOf(person), INVENTORY_RECEIVE, { company: 'companyId', site: 'siteId' }) as Prisma.DoorNoteWhereInput, query.siteId ? { siteId: query.siteId } : person.companyId ? { companyId: person.companyId } : {}] }
+  const site: Prisma.DoorNoteWhereInput = person.audience === 'floor' ? { siteId: person.siteId } : { AND: [{ OR: [scopeWhere(actorOf(person), INVENTORY_RECEIVE, { company: 'companyId', site: 'siteId', party: 'supplierId' }) as Prisma.DoorNoteWhereInput, { writtenById: person.actorId, onFloor: false }] }, query.siteId ? { siteId: query.siteId } : person.companyId ? { companyId: person.companyId } : {}] }
   return callerOf(caller, person).withClient(async (client) => {
     const rows = await client.doorNote.findMany({ where: { AND: [site, query.all === 'true' ? {} : { status: 'WAITING' }] }, orderBy: [{ writtenAt: 'desc' }, { id: 'desc' }], take: NOTE_LIMITS.list, select: SELECT })
     const notes = []
@@ -148,12 +164,13 @@ export async function oneNote(caller: CommandCaller, noteId: string) {
   return callerOf(caller, person).withClient(async (client) => ({ note: await viewOf(client, person, note) }))
 }
 
+const ENDED = (note: Pick<NoteRow, 'status'>): string => `This note was ${note.status === 'USED' ? 'used' : note.status === 'SENT_BACK' ? 'closed' : 'taken back'} already.`
 /** The note locked, waiting, at the version that was looked at. */
 async function lockWaiting(tools: CommandTools, noteId: string, version: number | null): Promise<NoteRow> {
   await tools.tx.$queryRaw`SELECT id FROM "DoorNote" WHERE id = ${noteId}::uuid FOR UPDATE`
   const note = await tools.tx.doorNote.findUnique({ where: { id: noteId }, select: SELECT })
   if (!note) throw new NotFoundError('Note not found.')
-  if (note.status !== 'WAITING') throw new InvalidStateError(`This note was ${note.status === 'USED' ? 'used' : note.status === 'SENT_BACK' ? 'closed' : 'taken back'} already.`)
+  if (note.status !== 'WAITING') throw new InvalidStateError(ENDED(note))
   if (version !== null && note.version !== version) throw new StaleVersionError('DoorNote', note.id, note.version, version)
   return note
 }
@@ -174,7 +191,7 @@ export async function ownNoteOf(caller: CommandCaller, noteId: string) {
 export async function closeNote(caller: CommandCaller, noteId: string, body: { readonly version: number; readonly word: string }, idempotencyKey?: string) {
   const person = personOf(caller)
   const seen = await seenBy(caller, person, noteId)
-  if (!can(actorOf(person), INVENTORY_UNPLANNED_DECIDE, at(seen))) throw new ForbiddenError('Saying that goods are not ours needs the right to decide on them.')
+  if (!reachesNote(actorOf(person), INVENTORY_UNPLANNED_DECIDE, seen)) throw new ForbiddenError('Saying that goods are not ours needs the right to decide on them.')
   const { result } = await command(caller, { name: 'inventory.closeDoorNote', idempotencyKey, input: { noteId, ...body } }, async (tools) => {
     await end(tools, await lockWaiting(tools, noteId, body.version), 'SENT_BACK', person.actorId, { word: body.word.trim() })
     return { note: await viewOf(tools.tx, person, await rowOf(tools.tx, noteId)) }
@@ -193,11 +210,16 @@ export async function takeNoteBack(caller: CommandCaller, noteId: string, body: 
   return result
 }
 
-/** Inside the press that takes the goods in: the note is of this plant, still waits, and names the receipt from now on. */
-export async function useNoteInCommand(tools: CommandTools, noteId: string, receipt: { readonly id: string; readonly siteId: string }, by: string | null): Promise<void> {
-  const note = await lockWaiting(tools, noteId, null)
-  if (note.siteId !== receipt.siteId) throw new NotFoundError('Note not found.')
-  await end(tools, note, 'USED', by, { receiptId: receipt.id })
+/**
+ * Inside the press that takes the goods in: the note is of this plant, still waits, and names the receipt from now on. By who may use it, as
+ * its window asks: else anybody who receives could end a note with other goods, and nobody would be asked any more.
+ */
+export async function useNoteInCommand(tools: CommandTools, noteId: string, receipt: { readonly id: string; readonly siteId: string }, person: OfficeContext): Promise<void> {
+  const seen = await tools.tx.doorNote.findUnique({ where: { id: noteId }, select: SELECT })
+  if (!seen || seen.siteId !== receipt.siteId || !mayRead(person, seen)) throw new NotFoundError('Note not found.')
+  if (!mayUse(person, seen)) throw new ForbiddenError('Taking the goods of a note in needs the right to add its supplier and its materials.')
+  if (seen.status !== 'WAITING') throw new InvalidStateError(ENDED(seen))
+  await end(tools, await lockWaiting(tools, noteId, null), 'USED', person.actorId, { receiptId: receipt.id })
 }
 
 /** Inside the command that takes the goods out of stock again: what was written at the door waits again, and somebody is asked again. */

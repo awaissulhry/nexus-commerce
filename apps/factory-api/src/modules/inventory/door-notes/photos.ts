@@ -25,6 +25,8 @@ async function noteFor(request: FastifyRequest, noteId: string) {
 
 export async function announceNotePhoto(request: FastifyRequest, noteId: string, body: PhotoUpload, idempotencyKey?: string) {
   const { note, floor, uploader } = await noteFor(request, noteId)
+  // Taken in already is no hindrance: the photo may come after the press. A note that was closed or taken back takes none.
+  if (note.status === 'SENT_BACK' || note.status === 'TAKEN_BACK') throw new InvalidStateError('This note is closed: it takes no photo.')
   if ((await uploader.withClient((client) => client.storedFile.count({ where: NOTE_PHOTO(note.id) }))) >= DISCREPANCY_LIMITS.photos) throw new InvalidStateError(`A note holds at most ${DISCREPANCY_LIMITS.photos} photos.`)
   return requestUpload(
     processFiles(),

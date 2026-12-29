@@ -26,6 +26,8 @@ const A = { tenant: idOf('tenant'), companyA: idOf('company:A'), siteA1: idOf('s
 let otherSite = ''
 let worker = ''
 let secondWorker = ''
+let mine = ''
+let theirs = ''
 const RECEIVE: Permission[] = ['inventory.receive', 'inventory.stock.view', 'inventory.locations.view']
 const PEOPLE: Record<string, readonly Permission[]> = {
   owner: [...RECEIVE, 'inventory.reverse', 'inventory.unplanned.decide', 'parties.view', 'parties.manage', 'product.materials.view', 'product.materials.manage', 'home.view', 'tasks.manage', 'threads.read'],
@@ -33,6 +35,8 @@ const PEOPLE: Record<string, readonly Permission[]> = {
   warehouse: [...RECEIVE, 'inventory.reverse', 'inventory.unplanned.decide', 'home.view', 'tasks.manage'],
   operator: RECEIVE,
   viewer: ['inventory.stock.view'],
+  /** Everything the owner has, for one supplier only. */
+  oneSupplier: [...RECEIVE, 'inventory.unplanned.decide', 'parties.view', 'parties.manage', 'product.materials.view', 'product.materials.manage', 'home.view', 'tasks.manage'],
 }
 const IDS: Record<string, string> = Object.fromEntries(Object.keys(PEOPLE).map((key) => [key, newId()]))
 const SESSIONS: Record<string, SessionContext> = {}
@@ -53,7 +57,9 @@ async function refused(session: string, method: 'GET' | 'POST', url: string, pay
 }
 const NOTES = '/inventory/door-notes'
 const WORDS = { supplierName: '  Conceria   del Lago ', lines: [{ name: 'Pelle rossa', kind: 'LEATHER', uom: 'FT2', quantity: '90', hides: 2 }, { name: 'Cosa strana', quantity: '4' }], paper: '12' }
+const PHOTO = { originalName: 'paper.jpg', contentType: 'image/jpeg', sizeBytes: 4, sha256: 'a'.repeat(64) }
 const taskOf = async (noteId: string) => (await admin(`SELECT t.status::text AS status, t."assigneeId", t.title, t.description FROM "Task" t JOIN "DoorNote" n ON n."taskId" = t.id WHERE n.id = $1`, [noteId]))[0]!
+const anItem = async () => (await admin(`SELECT id FROM "Item" WHERE "tenantId" = $1 AND tracking = 'NONE' AND kind <> 'FINISHED' AND status = 'ACTIVE' AND NOT EXISTS (SELECT 1 FROM "ItemColour" c WHERE c."itemId" = "Item".id) LIMIT 1`, [A.tenant]))[0]!.id as string
 const count = async (table: 'Party' | 'Item' | 'GoodsReceipt' | 'StockMove') => Number((await admin(`SELECT count(*) AS n FROM "${table}" WHERE "tenantId" = $1`, [A.tenant]))[0]!.n)
 
 beforeAll(async () => {
@@ -72,6 +78,13 @@ beforeAll(async () => {
   otherSite = (await admin(`SELECT id FROM "Site" WHERE "tenantId" = $1 AND id <> $2 ORDER BY code LIMIT 1`, [A.tenant, A.siteA1]))[0]!.id
   ;[worker, secondWorker] = (await admin(`SELECT id FROM "Worker" WHERE "tenantId" = $1 ORDER BY id LIMIT 2`, [A.tenant])).map((row) => row.id as string) as [string, string]
   const phone = (actorId: string, siteId: string): SessionContext => ({ audience: 'floor', tenantId: A.tenant, siteId, actorId, deviceId: newId(), grants: [{ permissions: ['inventory.receive'], companies: 'all', sites: [siteId], parties: 'all' }] }) as SessionContext
+  ;[mine, theirs] = (await admin(`SELECT id FROM "Party" WHERE "tenantId" = $1 AND 'SUPPLIER' = ANY(roles) AND status = 'ACTIVE' AND ("companyId" IS NULL OR "companyId" = $2) ORDER BY id LIMIT 2`, [A.tenant, A.companyA])).map((row) => row.id as string) as [string, string]
+  if (!theirs) {
+    theirs = newId()
+    await admin(`INSERT INTO "Party" SELECT (jsonb_populate_record(p, jsonb_build_object('id', $1::text, 'code', $2::text, 'legalName', 'Seed other supplier'))).* FROM "Party" p WHERE id = $3`, [theirs, `OTHER-${run}`, mine])
+  }
+  SESSIONS.oneSupplier = { ...SESSIONS.oneSupplier!, grants: [{ permissions: [...PEOPLE.oneSupplier!], companies: 'all', sites: 'all', parties: [mine] }] } as SessionContext
+  await admin(`UPDATE "RoleAssignment" SET "partyIds" = ARRAY[$2]::uuid[] WHERE "userId" = $1`, [IDS.oneSupplier, mine])
   Object.assign(SESSIONS, { phone: phone(worker, A.siteA1), colleague: phone(secondWorker, A.siteA1), elsewhere: phone(worker, otherSite) })
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
@@ -119,7 +132,8 @@ describe('written at the door', () => {
     await refused('operator', 'POST', `${NOTES}/${noteId}/close`, { version, word: 'x' }, 403)
     await refused('warehouse', 'POST', `${NOTES}/${noteId}/close`, { version: version + 5, word: 'x' }, 409)
     const closed = await ok('warehouse', 'POST', `${NOTES}/${noteId}/close`, { version, word: 'For the neighbour (made-up).' })
-    expect(closed.note).toMatchObject({ status: 'SENT_BACK', endedWord: 'For the neighbour (made-up).', endedAt: expect.any(String), by: 'Seed operator' })
+    expect(closed.note).toMatchObject({ status: 'SENT_BACK', endedWord: 'For the neighbour (made-up).', endedAt: expect.any(String), endedBy: 'Seed warehouse', by: 'Seed operator' })
+    await refused('operator', 'POST', `${NOTES}/${noteId}/photos`, PHOTO, 403)
     expect((await taskOf(noteId)).status).toBe('DONE')
     expect((await ok('operator', 'GET', NOTES)).notes.map((note: Json) => note.id)).not.toContain(noteId)
     expect((await ok('operator', 'GET', `${NOTES}?all=true`)).notes.map((note: Json) => note.id)).toContain(noteId)
@@ -149,7 +163,7 @@ describe('the walls', () => {
 
   it('a photo of the paper: from who wrote it alone; the office sees it on the note', async () => {
     const { note } = await ok('phone', 'POST', NOTES, WORDS, 201)
-    const photo = { originalName: 'paper.jpg', contentType: 'image/jpeg', sizeBytes: 4, sha256: 'a'.repeat(64) }
+    const photo = PHOTO
     await refused('colleague', 'POST', `${NOTES}/${note.id}/photos`, photo, 404)
     await refused('elsewhere', 'POST', `${NOTES}/${note.id}/photos`, photo, 404)
     const { file } = await ok('phone', 'POST', `${NOTES}/${note.id}/photos`, photo, 201)
@@ -158,6 +172,40 @@ describe('the walls', () => {
     await admin(`UPDATE "StoredFile" SET status = 'AVAILABLE', "availableAt" = now() WHERE id = $1`, [file.id]).catch(() => admin(`UPDATE "StoredFile" SET status = 'AVAILABLE' WHERE id = $1`, [file.id]))
     expect((await ok('owner', 'GET', `${NOTES}/${note.id}`)).note.photos).toEqual([file.id])
     expect((await ok('phone', 'GET', `${NOTES}/${note.id}`)).note.photos).toEqual([])
+    // Taken in from the note, the paper is on the delivery's own page. A note taken back takes no more photos.
+    const done = await ok('owner', 'POST', '/inventory/deliveries/without-order', { siteId: A.siteA1, doorNoteId: note.id, keep: true, newSupplier: { name: 'Conceria della foto' }, lines: [{ newItem: { name: 'Filo della foto', kind: 'THREAD', uom: 'PCS' }, quantity: '1' }] }, 201)
+    expect((await ok('owner', 'GET', `/inventory/receipts/${done.receipt.id}`)).receipt.ddtPhotos.map((row: Json) => row.id)).toEqual([file.id])
+    const again = (await ok('phone', 'POST', NOTES, WORDS, 201)).note
+    await ok('phone', 'POST', `${NOTES}/${again.id}/back`, { version: again.version })
+    await refused('phone', 'POST', `${NOTES}/${again.id}/photos`, photo, 409)
+  })
+
+  it('who sees one supplier only reads no note about another one, nor one whose name is only typed; their own they read', async () => {
+    const lines = [{ name: 'Cosa', quantity: '1' }]
+    const named = async (supplierId: string | null) => (await ok('operator', 'POST', NOTES, { siteId: A.siteA1, supplierName: 'Seed name', supplierId, lines }, 201)).note
+    const [ofMine, ofTheirs, typed] = [await named(mine), await named(theirs), await named(null)]
+    const own = (await ok('oneSupplier', 'POST', NOTES, { siteId: A.siteA1, supplierName: 'Typed by them', lines }, 201)).note
+    const list = (await ok('oneSupplier', 'GET', NOTES)).notes.map((row: Json) => row.id)
+    expect([ofMine, ofTheirs, typed, own].map((note) => list.includes(note.id))).toEqual([true, false, false, true])
+    for (const note of [ofTheirs, typed]) {
+      await refused('oneSupplier', 'GET', `${NOTES}/${note.id}`, undefined, 404)
+      await refused('oneSupplier', 'POST', `${NOTES}/${note.id}/close`, { version: note.version, word: 'x' }, 404)
+      await refused('oneSupplier', 'POST', '/inventory/deliveries/without-order', { siteId: A.siteA1, doorNoteId: note.id, keep: false, supplierId: mine, lines: [{ itemId: await anItem(), quantity: '1' }] }, 404)
+    }
+    // A person limited to some suppliers adds no new one: they may say "not ours", not take in.
+    expect((await ok('oneSupplier', 'GET', `${NOTES}/${ofMine.id}`)).note.may).toEqual({ use: false, close: true })
+    expect((await ok('oneSupplier', 'GET', `${NOTES}/${own.id}`)).note.may).toEqual({ use: false, close: false })
+    expect((await admin(`SELECT "partyId" FROM "Task" WHERE "recordId" = $1`, [ofTheirs.id]))[0]!.partyId).toBe(theirs)
+    expect((await taskOf(typed.id)).assigneeId).not.toBe(IDS.oneSupplier)
+  })
+
+  it('who only receives does not end a note with other goods: nothing of that press stays', async () => {
+    const { note } = await ok('phone', 'POST', NOTES, WORDS, 201)
+    const receipts = await count('GoodsReceipt')
+    await refused('operator', 'POST', '/inventory/deliveries/without-order', { siteId: A.siteA1, doorNoteId: note.id, keep: false, supplierId: mine, lines: [{ itemId: await anItem(), quantity: '1' }] }, 403)
+    expect(await count('GoodsReceipt')).toBe(receipts)
+    expect((await ok('owner', 'GET', `${NOTES}/${note.id}`)).note.status).toBe('WAITING')
+    expect((await taskOf(note.id)).status).toBe('OPEN')
   })
 
   it('a worker’s name is told to nobody while the plant’s gate is closed: not in the note, not in the task', async () => {
@@ -185,6 +233,7 @@ describe('the walls', () => {
       await admin('ROLLBACK')
     }
     await expect(admin(`UPDATE "DoorNote" SET "supplierName" = 'Somebody else'`)).rejects.toThrow(/never changes/)
+    await expect(admin(`UPDATE "DoorNote" SET "endedWord" = 'Another word' WHERE status = 'SENT_BACK'`)).rejects.toThrow(/written once/)
     await expect(admin(`DELETE FROM "DoorNote"`)).rejects.toThrow(/never deleted/)
   })
 })

@@ -1,6 +1,6 @@
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { can } from '@nexus/factory-domain/core/permissions'
+import { can, reachesEveryParty, type Permission } from '@nexus/factory-domain/core/permissions'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { noteTaskWords, type NoteLine } from '@nexus/factory-domain/inventory/deliveries/note'
 import { INVENTORY_RECEIVE } from '@nexus/factory-domain/inventory/permissions'
@@ -23,6 +23,7 @@ interface Asked {
   readonly id: string
   readonly companyId: string
   readonly siteId: string
+  readonly supplierId: string | null
   readonly supplierName: string
   readonly lines: readonly NoteLine[]
   readonly writtenById: string | null
@@ -37,7 +38,9 @@ export async function askInCommand(tools: Tools, note: Asked): Promise<string | 
   let person: { readonly id: string; readonly displayName: string; readonly locale: string | null } | null = null
   for (const row of await tx.user.findMany({ where: { status: 'ACTIVE', audience: 'OFFICE' }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }], take: 200, select: { id: true, displayName: true, locale: true } })) {
     const actor = { audience: 'office' as const, tenantId, grants: sessionGrants({ requireMfa: false }, await heldRoles(tx, row.id, now), true) }
-    if (!can(actor, INVENTORY_RECEIVE, scope) || !can(actor, INVENTORY_UNPLANNED_DECIDE, scope) || !mayMakeSupplier(actor, note.companyId) || !mayMakeMaterial(actor, note.companyId)) continue
+    // Who is asked must be able to open it: a right over this supplier, or over every one while it is only a typed name.
+    const reaches = (permission: Permission) => (note.supplierId ? can(actor, permission, { ...scope, partyId: note.supplierId }) : reachesEveryParty(actor, permission, scope))
+    if (!reaches(INVENTORY_RECEIVE) || !reaches(INVENTORY_UNPLANNED_DECIDE) || !mayMakeSupplier(actor, note.companyId) || !mayMakeMaterial(actor, note.companyId)) continue
     if (!(await mayBeAssigned(tx, tenantId, row.id, scope, false, now))) continue
     person = row
     break
@@ -49,7 +52,7 @@ export async function askInCommand(tools: Tools, note: Asked): Promise<string | 
   const taskId = newId()
   const author = note.onFloor ? null : note.writtenById
   await tx.task.create({
-    data: { id: taskId, companyId: note.companyId, siteId: note.siteId, title: words.title.slice(0, 200), description: words.description, recordType: 'DoorNote', recordId: note.id, recordLabel: note.supplierName.slice(0, 80), assigneeId: person?.id ?? null, assignedById: person ? (author ?? person.id) : null, assignedAt: person ? now : null, dueDate: new Date(`${await companyDay(tx, note.companyId, now)}T00:00:00.000Z`), checklist: [], createdAt: now, updatedAt: now, createdById: author },
+    data: { id: taskId, companyId: note.companyId, siteId: note.siteId, partyId: note.supplierId, title: words.title.slice(0, 200), description: words.description, recordType: 'DoorNote', recordId: note.id, recordLabel: note.supplierName.slice(0, 80), assigneeId: person?.id ?? null, assignedById: person ? (author ?? person.id) : null, assignedAt: person ? now : null, dueDate: new Date(`${await companyDay(tx, note.companyId, now)}T00:00:00.000Z`), checklist: [], createdAt: now, updatedAt: now, createdById: author },
     select: { id: true },
   })
   await tx.doorNote.update({ where: { id: note.id }, data: { taskId }, select: { id: true } })
