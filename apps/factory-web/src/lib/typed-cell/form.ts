@@ -64,7 +64,7 @@ export function formHand<T extends object>(says: T, seed?: T | null, same: SameF
         if (!same(field, known, draft) && !same(field, fresh, draft)) {
           next[field] = draft[field]
           // Their own save comes back while they already type on: no news.
-          if (sent && same(field, sent.draft, fresh)) known = { ...known, [field]: fresh[field] }
+          if ([sent?.draft, taken].some((own) => own && same(field, own, fresh))) known = { ...known, [field]: fresh[field] }
         } else known = { ...known, [field]: fresh[field] }
       }
       draft = next
