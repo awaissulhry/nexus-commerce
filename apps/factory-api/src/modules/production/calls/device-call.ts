@@ -153,7 +153,7 @@ export async function deviceHurt(auth: OfficeAuth, request: FastifyRequest) {
       minutes: minutesOpen(call.sentAt, now),
       /** Somebody has it on a screen: signed in on the floor, or a phone in a pocket that said it shows it. */
       heard: await heardWords(system, call).then((heard) => heard !== null && (heard.now || (heard.phones?.shown ?? 0) > 0)),
-      comers: call.comers.map((comer) => ({ minutes: minutesOpen(comingSince(call, comer), now), here: hereSince(call, comer) !== null })),
+      comers: call.comers.map((comer) => ({ minutes: minutesOpen(comingSince(call, call.comers, comer), now), here: hereSince(call, comer) !== null })),
       place: call.place,
       /** Sent from no station, and nobody knows where: asked now. */
       asksPlace: call.standsElsewhere && call.place === null,

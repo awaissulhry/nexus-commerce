@@ -682,7 +682,10 @@ function ReadyRecord({ order, model, actions, thread, customFields, mailState }:
           // shell's Live stands in Where it is now, the acts on the facts alone under "Change…" in Order facts (BandDoors); no Print, no Keyboard
           // line. `chatInBand` — the design draws Chat in the order's band.
           // owr-s2-30 (BASE's final look B-4; prototype rec.js:80 `ref: custOf(o).name`): the customer's SHORT name (its trade name), else its legal name.
-          ...(model.flow ? { design: true, chatInBand: true, ref: order.party ? customerNameOf(order.party) : undefined /* owr-s2-37a: the ONE rule */ } : {}),
+          // The one head of an order: the made-up cases draw it too.
+          design: true,
+          chatInBand: true,
+          ref: order.party ? customerNameOf(order.party) : undefined /* owr-s2-37a: the ONE rule */,
         }}
       >
         <BandDoorsContext.Provider value={model.flow ? { live: shellSlot.status, more: factsMenu, moreLabel: f('tb.factsMenu'), label: f('tb.change') } : null}>

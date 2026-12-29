@@ -8,7 +8,7 @@ import { nearestSize, SIZE_ON_LINE_ONLY, sizeOnLineOnlyWords, withCustomSizes, t
 import type { CommandTools } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { passChecks } from '../../../platform/overrides/overrides'
-import { applyMatrixPlan, emitSkus } from '../../product/styles/skus'
+import { applyMatrixPlan, emitSkus, skusAtFirstOrder } from '../../product/styles/skus'
 import type { Reader } from '../quotes/store'
 
 /**
@@ -112,6 +112,21 @@ function stopsOf(facts: TargetFacts): CheckResult[] {
 }
 
 /**
+ * Inside a command, before a line is planned: a product that nobody ordered yet and nobody made a SKU of gets those of its own sizes and colours, so
+ * "this colour does not have this size yet" is never said of a size it was made with. Only for who manages the styles, and only for what the
+ * product says itself: a size outside its range, a colour that is off, a SKU that somebody switched off, is asked as before.
+ */
+export async function readyForFirstOrder(tools: CommandTools, companyId: string, lines: readonly TargetWanted[]): Promise<void> {
+  if (!mayManageStyles(tools.context, companyId)) return
+  for (const wanted of lines) {
+    if (wanted.sizes.length === 0) continue
+    const facts = await factsOf(tools.tx, companyId, wanted)
+    if (!facts || facts.style.status === 'ARCHIVED' || facts.colourway.status !== 'ACTIVE' || facts.variants.size > 0 || !wanted.sizes.some((size) => facts.style.sizes.includes(size))) continue
+    await skusAtFirstOrder(tools, { id: facts.style.id, code: facts.style.code, companyId: facts.style.companyId })
+  }
+}
+
+/**
  * A plan's problems for these lines (S2's office order plan through orders/pricing.ts newLineDraft): each stop not passed is
  * `override/<CODE>` in its words; a passed one is no problem (the command fixed the product before the plan: addToStyleAnyway).
  * `managesStyles` false: an order line of a person who may not manage the styles (orderStopsOf).
@@ -194,6 +209,7 @@ export async function customSizesFor<Row extends CustomSizeRow>(
   // FR-2 (R2 #14): a made-to-measure line asks no size of its product (its archived style or colourway still asks who manages the styles).
   const wantedOf = (line: OrderLineSizes<Row>): TargetWanted => ({ styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.madeToMeasure === true ? [] : line.sizes.filter((row) => row.quantity > 0).map((row) => row.size) })
   if (mayManageStyles(tools.context, companyId)) {
+    await readyForFirstOrder(tools, companyId, lines.flatMap((line) => (line ? [wantedOf(line)] : [])))
     await addToStyleAnyway(tools, companyId, lines.flatMap((line) => (line ? [wantedOf(line)] : [])), override)
     return out
   }

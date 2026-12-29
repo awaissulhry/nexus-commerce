@@ -158,6 +158,8 @@ export const designScreen = defineDesignScreen<DeskCase>({
   view: DeskDesign,
   cases: [
     { id: 'todo', label: 'Finance · A morning: goods picked, the paper beside, "Invoice and send"', model: base() },
+    { id: 'list', label: 'Finance · What waits, nothing opened: on a phone the list stands alone', model: base({ show: null }) },
+    { id: 'list-ticked', label: 'Finance · The same with two goods ticked', model: base({ show: null, ticked: [WORK.goods!.rows[0]!.key, WORK.goods!.rows[1]!.key] }) },
     { id: 'todo-owner', label: 'Owner · The same page', model: base({ role: 'owner' }) },
     { id: 'todo-sales', label: 'Sales · What waits, nothing to press: who does it', model: base({ role: 'sales', work: { ...WORK, late: null, said: null } }) },
     { id: 'deposit-first', label: 'Finance · Nobody sent the deposit’s invoice to the tax office yet: it goes there first', model: base({ look: { depositsUnsent: ['FT-2026-00044'] } }) },

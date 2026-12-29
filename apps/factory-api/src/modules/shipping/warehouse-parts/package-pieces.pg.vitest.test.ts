@@ -4,6 +4,7 @@ import { partnerFanOut } from '../../../platform/portal/notifications/fan-out'
 import type { Json } from '../packages/testing/world'
 import { freshGuard } from '../../../platform/auth/portal/testing/portal'
 import { warehouseWorld, type WarehouseWorld } from './testing/world'
+import { readableText } from '../../../testing/readable'
 
 /**
  * Single pieces of a box in our warehouse, inside a customer's package: the customer asks for one suit of a box of three, the office says
@@ -252,7 +253,7 @@ describe('the whole box beside packages', () => {
     expect(gone.status, gone.text).toBe(200)
     const [row] = await w.admin<Json>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'shipping.warehouseLeg.forwarded'`, [id])
     expect(row!.after).toMatchObject({ collectedByName: true, vehiclePlate: true })
-    expect(JSON.stringify(row!.after)).not.toMatch(/Driver|123/)
+    expect(readableText(row!.after)).not.toMatch(/Driver|123/)
     const { legs } = (await w.office('warehouse', 'GET', `/shipping/warehouse-legs?salesOrderId=${w.orders.alpha2}`)).body
     expect(legs.find((leg: Json) => leg.shipmentId === id).takenBy).toEqual({ name: 'Made-up Driver', plate: 'AB 123 CD' })
     // Written with the press that sent it on: nobody writes another one over it.

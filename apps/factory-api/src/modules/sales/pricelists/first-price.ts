@@ -1,7 +1,7 @@
 import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, EVERY_PARTY_WORDS, holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
 import { PRICE_LISTS_MANAGE, PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
@@ -22,7 +22,7 @@ import { closedByFirstList } from '../portal-ordering/no-list'
 import { officeContextOf, type Reader } from '../quotes/store'
 import { givePriceListInCommand } from './assignments'
 import { listCodesOf, listProblemFor, lockBase } from './lists'
-import { assertMayChangeList, changeHeldOf, dayValue, keepsEveryList, LIST_COLUMNS, lockList, priceChainOf, priceListWall, versionFactsOf, versionsOf, type ListRow } from './store'
+import { assertMayChangeList, changeHeldOf, dayOfPrices, dayValue, keepsEveryList, LIST_COLUMNS, lockList, priceChainOf, priceListWall, versionFactsOf, versionsOf, type ListRow } from './store'
 import { targetIssues } from './targets'
 
 /**
@@ -56,8 +56,6 @@ const NO_WORDS: Readonly<Record<FirstPriceNo, string>> = Object.freeze({
   TOO_LATE: 'The time to take it back is over: change it on the price list.',
   MOVED_ON: 'A new version of the price list was made since: change the price there.',
 })
-/** The day on which an order looks for its price: one day for every company, as everywhere the price lists are read. */
-const dayOfPrices = (at: Date): BusinessDate => businessDate(at, BUSINESS_TIME_ZONE)
 
 const refused = (code: FirstPriceNo): DomainError => new DomainError('conflict', NO_WORDS[code], [{ path: `refusal/${code}`, message: NO_WORDS[code] }])
 

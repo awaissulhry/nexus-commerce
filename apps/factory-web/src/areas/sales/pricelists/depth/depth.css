@@ -83,6 +83,7 @@
 }
 
 .fw-pld-mark {
+  flex: none;
   font-size: var(--nds-font-size-xs);
   color: var(--nds-text-muted);
 }
@@ -118,6 +119,11 @@
 .fw-pld-print-note {
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-sm);
+}
+
+/* On a phone's card "Saving…" goes on below the field: beside it, it stood letter by letter. */
+.nds-cardlist-card .fw-pld-edit {
+  flex-wrap: wrap;
 }
 
 /* On a phone's card the field takes the room there is: its example was cut. */

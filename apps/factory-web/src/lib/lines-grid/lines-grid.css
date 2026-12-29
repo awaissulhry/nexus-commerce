@@ -102,6 +102,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* In a card there is room below, and nothing to press that shows the rest: a rider's name goes on there, its size with it. */
+.fw-lg-card :is(.fw-lg-celltext, .fw-lg-cellsub) {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
 .fw-lg-cellsub {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-xs);
@@ -135,10 +141,25 @@
 .fw-lg-celltext.is-nothing {
   color: var(--nds-text-2);
 }
+/* The state, and under it what to do with it where both do not fit side by side ("Modifica · in attesa", "Rispondi…"): the row has room for two lines,
+   and neither is ever cut. A long state takes the two lines itself. */
 .fw-lg-state {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--nds-space-4);
+  max-width: 100%;
+  line-height: 1.2;
+}
+.fw-lg-state > .nds-tag {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-4);
+  max-width: 100%;
+  white-space: normal;
+}
+.fw-lg-state > .nds-tag > svg {
+  flex: none;
 }
 
 /* the list in the cell (design 1: 330 wide; New… and Other under a line, in the link's colour) */
@@ -437,16 +458,21 @@ button.fw-lg-chipsline {
   color: var(--nds-danger-text);
   font-size: var(--nds-font-size-sm);
 }
-/* the reason stands under the name and the menu, never beside them: there it squeezed the name */
-.fw-lg-cardhead:has(> .fw-lg-cardreason) {
+/* the state and the reason stand under the name and the menu, never beside them: there they squeezed the name into six short lines */
+.fw-lg-cardhead:has(> :is(.fw-lg-cardreason, .fw-lg-cardchip)) {
   flex-wrap: wrap;
 }
-.fw-lg-cardhead:has(> .fw-lg-cardreason) > :first-child:not(.fw-lg-cardtick),
-.fw-lg-cardhead:has(> .fw-lg-cardreason) > .fw-lg-cardtick + * {
+.fw-lg-cardhead:has(> :is(.fw-lg-cardreason, .fw-lg-cardchip)) > :first-child:not(.fw-lg-cardtick),
+.fw-lg-cardhead:has(> :is(.fw-lg-cardreason, .fw-lg-cardchip)) > .fw-lg-cardtick + * {
   flex-basis: 0;
 }
-.fw-lg-cardreason {
+.fw-lg-cardchip {
+  flex: 1 1 100%;
+  min-width: 0;
   order: 1;
+}
+.fw-lg-cardreason {
+  order: 2;
 }
 
 /* PR 4 (design 3 and 4) — what is not the line's yet. Amber: the customer asks for it; blue: typed here and not saved. The whole row has a

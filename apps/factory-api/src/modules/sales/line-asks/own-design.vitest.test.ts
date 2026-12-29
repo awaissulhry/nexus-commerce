@@ -15,6 +15,7 @@ const catalogue: CustomerCatalogue = {
   currency: 'EUR',
   chain: { levels: [] } as unknown as CustomerCatalogue['chain'],
   styles: new Map(),
+  priced: new Set(),
   own: new Map([[OWN, { id: OWN, code: 'ST-0011', range: [], colourways: [{ id: RED, code: 'RED', name: 'Red', available: true }] }]]),
   codes: new Map([[OWN, { code: 'ST-0011', name: 'Race suit No. 27' }], [OTHER, { code: 'ST-0099', name: 'Another customer’s suit' }]]),
   colourways: new Map([[RED, { styleId: OWN, code: 'RED', name: 'Red' }]]),

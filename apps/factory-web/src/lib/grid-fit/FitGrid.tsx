@@ -134,6 +134,7 @@ export function FitGrid<T>(props: NexusGridProps<T>) {
     void document.fonts?.ready.then(() => soon())
     return () => {
       cancelAnimationFrame(frame.current)
+      frame.current = 0
       clearTimeout(drawn.current)
     }
   }, [soon])

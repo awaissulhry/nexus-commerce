@@ -164,13 +164,15 @@ export interface CheckItem {
 export function CheckList({ items, label }: { items: readonly CheckItem[]; label: string }) {
   const ds = useDsWords()
   return (
-    <DsCheckList
-      label={label}
-      summary={false}
-      labels={ds.checkList}
-      // The DS draws the name as given: our words may carry their own marks (a node), as before.
-      checks={items.map((item) => ({ id: item.id, state: item.ok ? 'pass' : 'fail', name: item.words as string, ...(item.fix ? { fix: item.fix } : {}) }))}
-    />
+    <div className="fw-fin-checks">
+      <DsCheckList
+        label={label}
+        summary={false}
+        labels={ds.checkList}
+        // The DS draws the name as given: our words may carry their own marks (a node), as before.
+        checks={items.map((item) => ({ id: item.id, state: item.ok ? 'pass' : 'fail', name: item.words as string, ...(item.fix ? { fix: item.fix } : {}) }))}
+      />
+    </div>
   )
 }
 

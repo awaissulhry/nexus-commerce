@@ -47,6 +47,7 @@
 .fw-ivd-list {
   position: relative;
   min-width: 0;
+  container: fw-ivd-list / inline-size;
 }
 
 .fw-ivd-group {
@@ -263,6 +264,35 @@
   border-bottom: 1px solid var(--nds-border);
 }
 
+/* A narrow list, on a phone or beside an open side: the name has a line of its own, the sum and the day stand under it. Beside them it stood letter
+   by letter. */
+@container fw-ivd-list (max-width: 620px) {
+  .fw-ivd-row > .nds-prow {
+    flex-wrap: wrap;
+    row-gap: var(--nds-space-4);
+  }
+
+  .fw-ivd-row .nds-prow-action {
+    flex: 1 0 100%;
+  }
+
+  .fw-ivd-row .nds-prow-body {
+    flex: 1;
+    flex-wrap: wrap;
+    gap: var(--nds-space-4) var(--nds-space-12);
+  }
+
+  .fw-ivd-row .fw-ivd-sum {
+    min-width: 0;
+    text-align: start;
+  }
+
+  .fw-ivd-row .fw-ivd-until {
+    width: auto;
+    overflow-wrap: anywhere;
+  }
+}
+
 @media (max-width: 1023px) {
   .fw-ivd-body .fw-split.is-open {
     grid-template-columns: minmax(0, 1fr);
@@ -283,18 +313,6 @@
 }
 
 @media (max-width: 639px) {
-  .fw-ivd-row .fw-ivd-until {
-    width: auto;
-  }
-
-  .fw-ivd-row .fw-ivd-sum {
-    min-width: 0;
-  }
-
-  .fw-ivd-row .nds-prow {
-    flex-wrap: wrap;
-  }
-
   .fw-ivd-tools,
   .fw-ivd-tools form {
     width: 100%;

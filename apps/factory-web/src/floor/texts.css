@@ -126,13 +126,18 @@
 }
 /* 320 px: a window's title stands under its Help and its cross, not between them; a field's hint has the room of its gaps */
 @media (max-width: 339.98px) {
+  /* two buttons of the foot stand beside each other: a third row would take the words above out of sight */
+  [data-density='floor'] .nds-floor-actionbar .nds-floor-actionbar-actions > .nds-floor-btn {
+    gap: var(--nds-space-6);
+    padding-inline: var(--nds-space-8);
+  }
   /* the letters of the person are smaller, so no name is broken in the middle of a word */
   [data-density='floor'] .nds-floor-frame .nds-floor-operator-avatar {
     width: 34px;
     height: 34px;
   }
   [data-density='floor'] .nds-floor-scan .nds-floor-scan-field {
-    gap: var(--nds-space-6);
+    column-gap: var(--nds-space-6);
     padding-inline-start: var(--nds-space-10);
   }
   [data-density='floor'] .nds-floor-scan-input::placeholder {

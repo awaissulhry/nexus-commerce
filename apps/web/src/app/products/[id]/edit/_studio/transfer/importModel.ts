@@ -2,13 +2,13 @@ import type { SheetImportChange, SheetImportFormat, SheetImportStatus } from '@n
 
 /** PSIE — the Import dialog's words, as pure functions: one place for every sentence the user reads. */
 
-export const IMPORT_ACCEPT = '.xlsx,.xlsm,.csv,.zip'
+export const IMPORT_ACCEPT = '.xlsx,.xlsm,.csv,.txt,.tsv,.zip'
 /** The server's own limit for one upload (`PRODUCT_TRANSFER_MAX_BYTES`). */
 export const IMPORT_MAX_BYTES = 50 * 1024 * 1024
 
 /**
  * Step 4 (D4) — the dialog names every file type it takes, from the same list the picker accepts, so the sentence can
- * never drift from the picker: "Accepted: .xlsx, .xlsm, .csv or .zip, up to 50 MB."
+ * never drift from the picker: "Accepted: .xlsx, .xlsm, .csv, .txt, .tsv or .zip, up to 50 MB."
  */
 export function acceptedFilesSentence(accept: string, maxBytes: number): string {
   const types = accept.split(',').map(t => t.trim()).filter(Boolean)

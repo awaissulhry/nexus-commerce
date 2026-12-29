@@ -485,7 +485,11 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         // owb-of-lm20 (LOOK MATCH; prototype bandHTML): on the real page the design band — the customer in plain words after the title.
         // owr-b-3 (F1, D12, W12): `doorsOnPage` — Live sits in Where it is now (BandDoors; owr-s2-25: no Print, no Keyboard line);
         // `chatInBand` — the design draws Chat in the Draft/Sent band.
-        ...(model.picture ? { design: true, doorsOnPage: true, chatInBand: true, ref: model.customer?.name, ...(bandTags.length > 0 ? { meta: <BandTags tags={bandTags} /> } : {}) } : { meta: model.customer ? <span className="fw-od-quiet">{model.customer.name}</span> : undefined }),
+        design: true,
+        doorsOnPage: true,
+        chatInBand: true,
+        ref: model.customer?.name,
+        ...(bandTags.length > 0 ? { meta: <BandTags tags={bandTags} /> } : {}),
         // owb-of5 (L9): ONE state chip — the order's life (Draft · Sent …) through the base's orderLifeOf and StateChip.
         status: <StateChip life={life.life} note={life.note} />,
         ...(pictureTile && !(tab === 'lines' && record.request.status === 'DRAFT') ? { picture: pictureTile } : {}),

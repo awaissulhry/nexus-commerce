@@ -10,7 +10,7 @@ import { workspaceIdForQuery } from '../../lib/workspace-context.js'
 import { logger } from '../../utils/logger.js'
 import { resolveBusinessIdentity } from '../business-identity.service.js'
 import { languageName } from '../content/content-ai.js'
-import { sendEmail } from '../email/transport.js'
+import { mailsLeave, sendEmail } from '../email/transport.js'
 import { fileStoreProblem, getFile, putFile, removeFiles } from '../messages/file-store.js'
 import type { Actor } from '../pim/family-moves.service.js'
 import { buyerFileProblem, buyerLinks, buyerPapers, type BuyerPaper } from './buyer-paper.js'
@@ -33,7 +33,8 @@ export interface PapersPage {
   /** Products a paper can be for too: the same kind first. */
   others: Array<{ id: string; name: string; sku: string; same: boolean; hasPaper: boolean }>
   all: { ending: Array<{ id: string; name: string; until: string; days: number }>; endingBefore: string; without: Array<{ id: string; name: string; unfinished: boolean }> }
-  warn: { days: number; mail: boolean; people: Array<{ id: string; name: string; on: boolean }> }
+  /** `mailsOn`: a mail can leave this server now; without it the bell alone tells them. */
+  warn: { days: number; mail: boolean; mailsOn: boolean; people: Array<{ id: string; name: string; on: boolean }> }
   /** Why no file can be kept on this server; null = files are kept. */
   noFiles: string | null
   /** The paper for the buyer: one link for each language, for the whole business; and why no file can be taken for it. */
@@ -91,7 +92,7 @@ export async function papersPage(id: string): Promise<PapersPage> {
   return {
     id: unit.id, name: unit.name.trim(), rows, open: openRows(rows), papers: need.certificates.map((c) => view(c, sameKey(c))), colours: need.colours, sizes: [...new Set(unit.sizes.map((s) => sizeWord(s.size)))], hsCode: need.product.hsCode,
     others: units.filter((u) => u.id !== unit.id && u.name.trim()).map((u) => ({ id: u.id, name: u.name.trim(), sku: u.sku, same: !!unit.type && u.type === unit.type && firstWord(u.name) === firstWord(unit.name), hasPaper: (byUnit.get(u.id) ?? []).some(isTestPaper) })).sort((a, b) => Number(b.same) - Number(a.same) || Number(a.hasPaper) - Number(b.hasPaper) || a.name.localeCompare(b.name)),
-    all: { ending, endingBefore: fullDay(before), without }, warn: { days: need.input.warnDays, mail: need.brand?.paperWarnMail ?? true, people: people.map((p) => ({ id: p.id, name: p.name, on: chosen.size ? chosen.has(p.id) : p.owner })) }, noFiles: fileStoreProblem(), buyer: { papers: buyerPapers(need.brand?.userManualUrls, need.input.buyerLanguages), noFiles: buyerFileProblem() },
+    all: { ending, endingBefore: fullDay(before), without }, warn: { days: need.input.warnDays, mail: need.brand?.paperWarnMail ?? true, mailsOn: mailsLeave(), people: people.map((p) => ({ id: p.id, name: p.name, on: chosen.size ? chosen.has(p.id) : p.owner })) }, noFiles: fileStoreProblem(), buyer: { papers: buyerPapers(need.brand?.userManualUrls, need.input.buyerLanguages), noFiles: buyerFileProblem() },
   }
 }
 async function team(): Promise<Array<{ id: string; name: string; email: string; owner: boolean }>> {
