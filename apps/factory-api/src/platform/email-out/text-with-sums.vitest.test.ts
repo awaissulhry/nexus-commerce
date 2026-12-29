@@ -9,8 +9,8 @@ import { describe, expect, it } from 'vitest'
 const SRC = fileURLToPath(new URL('../../', import.meta.url))
 const FILES = (readdirSync(SRC, { recursive: true }) as string[]).filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts')).map((file) => ({ file, text: readFileSync(`${SRC}${file}`, 'utf8') }))
 
-/** Who writes it, sends it, sends it again, and asks whether the same words went already (it answers yes or no, never the words). */
-const THE_SENDING = ['modules/receivables/notices/customer.ts', 'platform/email-out/delivery/again.ts', 'platform/email-out/mailbox/still-true.ts', 'platform/email-out/outbound.ts']
+/** Who writes it, sends it, sends it again, asks whether the same words went already (it answers yes or no, never the words), and leaves its figures out of an answer that quotes it. */
+const THE_SENDING = ['modules/receivables/notices/customer.ts', 'platform/email-in/sort.ts', 'platform/email-out/delivery/again.ts', 'platform/email-out/mailbox/still-true.ts', 'platform/email-out/outbound.ts']
 
 /** The arguments of a call, from its opening bracket to the one that closes it. */
 function argumentsAt(text: string, open: number): string {
