@@ -668,6 +668,21 @@ body {
   gap: var(--nds-space-8);
 }
 
+/* Rows are ticked and one line is too short for what to do with them (a tablet, a narrow page): the acts keep their words and take a second line. The
+   design system leaves only their pictures then: two acts with the same picture said the same, and one without a picture was an empty button. */
+.nds-grid-selbar.nds-grid-selbar[data-fit~='icons'] {
+  flex-wrap: wrap;
+  row-gap: var(--nds-space-6);
+  min-width: 0;
+  max-width: 100%;
+}
+.nds-grid-card > .nds-toolbar > .nds-grid-selbar.nds-grid-selbar[data-fit~='icons'] {
+  flex: 1 1 100%;
+}
+.nds-grid-selbar.nds-grid-selbar[data-fit~='icons'] .nds-grid-selbar-lbl {
+  display: inline;
+}
+
 /* In a table's cell nothing leaves its column: a field shrinks to it, and a state's words go onto a second line. */
 .nds-summary-table td :is(.nds-field, .nds-select, .nds-pill, .nds-tag) {
   max-width: 100%;
