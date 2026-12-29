@@ -163,7 +163,7 @@ describe('decline, words for people', () => {
       'Conceria Esempio ha confermato PO-2026-0001 dal suo link (Mario Rossi, loro riferimento OC-1): tutto come richiesto.\nLa loro nota: Grazie',
     )
     expect(buyerNote({ documentNumber: 'PO-2026-0001', outcome: 'CONFIRMED', supplier: 'Conceria Esempio', byName: null, supplierRef: null, note: null, summary: 'all 2 lines as asked', via: 'PORTAL' })).toBe('Conceria Esempio confirmed PO-2026-0001 in the portal: all 2 lines as asked.')
-    for (const [kept, said] of [['No capacity for this order.', 'Nessuna capacità per questo ordine.'], ['Another reason: ferie', 'Un altro motivo: ferie'], ['Cannot deliver any line of the order.\nLine 10: …', "Non può consegnare nessuna riga dell'ordine."]] as const)
+    for (const [kept, said] of [['No capacity for this order.', 'Nessuna capacità per questo ordine.'], ['Another reason: ferie', 'Un altro motivo: ferie'], ['Cannot deliver any line of the order.\nLine 10: …\nNote: Fermo produzione', `Non può consegnare nessuna riga dell'ordine: i motivi sono nell'ordine, sotto "Risposta del fornitore".\nLa loro nota: Fermo produzione`]] as const)
       expect(buyerNote({ documentNumber: 'PO-2026-0001', outcome: 'DECLINED', supplier: null, byName: null, supplierRef: null, note: null, summary: null, declineReason: kept }, 'it')).toBe(`Il fornitore non accetta PO-2026-0001 dal suo link.\n${said}\nCambia l'ordine e invialo di nuovo, oppure annullalo.`)
     expect(buyerNote({ documentNumber: 'PO-2026-0001', outcome: 'PROPOSED', byName: null, supplierRef: null, note: null, summary: '1 later date', lines: ['Line 10: …'] })).toMatch(/^The supplier proposed changes to PO-2026-0001 through its link: 1 later date\.\nLine 10: …\nAccept or refuse them/)
   })

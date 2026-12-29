@@ -189,9 +189,9 @@ export async function readHiddenNew(api: ApiClient, record: RecordKey, query: { 
 // ---- end B-TH-255
 
 // ---- B-TH-229 (B-TH-027 / B-TH-028): the person's own read mark; who answers the thread ---------------------------------------
-/** POST …/read: the person read the thread up to this message (the mark only moves forward); their reading after it. */
-export async function markThreadRead(api: ApiClient, record: RecordKey, messageId: string): Promise<Reading> {
-  const answer = await api.post(`${threadPath(record)}/read`, { body: { messageId }, schema: z.object({ reading: readingSchema }), idempotencyKey: globalThis.crypto.randomUUID() })
+/** POST …/read: the person read the thread up to this message (the mark only moves forward); their reading after it. `onScreen`: messages that name them and stood on their screen: what told them of these is done. */
+export async function markThreadRead(api: ApiClient, record: RecordKey, messageId: string, onScreen: readonly string[] = []): Promise<Reading> {
+  const answer = await api.post(`${threadPath(record)}/read`, { body: { messageId, ...(onScreen.length > 0 ? { onScreen: [...onScreen] } : {}) }, schema: z.object({ reading: readingSchema }), idempotencyKey: globalThis.crypto.randomUUID() })
   return answer.reading
 }
 

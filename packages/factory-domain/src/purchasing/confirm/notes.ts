@@ -51,7 +51,10 @@ const DECLINE_WORDS_IT: Readonly<Record<DeclineReason, string>> = Object.freeze(
 })
 /** The reason as it is kept (English words first, then the supplier's own), with its first words in Italian. */
 function reasonIt(kept: string): string {
-  if (kept.startsWith('Cannot deliver any line of the order.')) return "Non può consegnare nessuna riga dell'ordine."
+  if (kept.startsWith('Cannot deliver any line of the order.')) {
+    const note = /\nNote: ([\s\S]+)$/.exec(kept)?.[1]
+    return [`Non può consegnare nessuna riga dell'ordine: i motivi sono nell'ordine, sotto "Risposta del fornitore".`, ...(note ? [`La loro nota: ${note}`] : [])].join('\n')
+  }
   const reason = (Object.keys(DECLINE_WORDS) as DeclineReason[]).find((key) => kept.startsWith(DECLINE_WORDS[key]))
   return reason ? `${DECLINE_WORDS_IT[reason]}${kept.slice(DECLINE_WORDS[reason].length)}` : kept
 }

@@ -382,7 +382,12 @@ export const readThreadContract = defineContract({
 // ---- B-TH-027: mark read, mark unread, the counts of a page of records -----------------------------------------------------
 export const markReadContract = defineContract({
   params: recordParams,
-  body: input({ /** Read up to this message (default: the newest the reader may read); the mark only moves forward. */ messageId: id().optional() }),
+  body: input({
+    /** Read up to this message (default: the newest the reader may read); the mark only moves forward. */
+    messageId: id().optional(),
+    /** Office: the messages that name the reader and stood on their screen; what told them of these is done. */
+    onScreen: z.array(id()).max(50).optional(),
+  }),
   response: { 200: output({ reading: readingView }) },
 })
 export const markUnreadContract = defineContract({

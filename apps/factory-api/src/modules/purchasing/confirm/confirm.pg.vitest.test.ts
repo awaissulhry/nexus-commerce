@@ -113,9 +113,10 @@ const tokenOf = (outboundId: string): string => {
 /** The bell, as the worker rings it for the last event of this type: how many it told or settled. */
 async function ring(orderId: string, type: string): Promise<number> {
   const row = await one(`SELECT * FROM "OutboxEvent" WHERE subject = $1 AND type = $2 ORDER BY "occurredAt" DESC, id DESC LIMIT 1`, [orderId, type])
-  const envelope = { eventId: row.id, type: row.type, version: row.version, context: row.context, tenantId: row.tenantId, companyId: row.companyId, siteId: row.siteId, subject: row.subject, correlationId: row.correlationId, causationId: row.causationId, source: row.source, occurredAt: new Date(row.occurredAt).toISOString(), payload: row.payload }
-  return fanOut(system(), envelope as Parameters<typeof fanOut>[1])
+  return fanOut(system(), envelopeOf(row))
 }
+const envelopeOf = (row: Json) =>
+  ({ eventId: row.id, type: row.type, version: row.version, context: row.context, tenantId: row.tenantId, companyId: row.companyId, siteId: row.siteId, subject: row.subject, correlationId: row.correlationId, causationId: row.causationId, source: row.source, occurredAt: new Date(row.occurredAt).toISOString(), payload: row.payload }) as Parameters<typeof fanOut>[1]
 const bells = (orderId: string) => admin(`SELECT "userId", category, "messageKey", anchor, params, "doneAt" IS NOT NULL AS done FROM "Notification" WHERE "recordId" = $1 ORDER BY "createdAt", id`, [orderId])
 /** What the order says on the buyer's Today. */
 const onToday = async (orderId: string) => ((await as('GET', '/home/today?include=MENTIONS&limit=200')).items as Json[]).filter((item) => item.record.id === orderId).map((item) => [item.kind, item.sentence])
@@ -295,10 +296,14 @@ describe('the link page and "confirm all as asked" (SCM-085; no price on the lin
         mentionedUserIds: [],
       },
     ])
+    // They follow the order (whoever was named on it once does): still told once, by this and not as one more change of an order they follow.
+    await admin(`INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason) VALUES ($1, $2, 'PurchaseOrder', $3, $4, 'MENTIONED') ON CONFLICT DO NOTHING`, [newId(), tenant, order.id, buyerId])
     // Who sent it is told once, by the supplier's name; it opens at the answer and asks for nothing: Today does not know it.
     expect(await ring(order.id, 'purchase_order.confirmed')).toBe(1)
     expect(await bells(order.id)).toEqual([{ userId: buyerId, category: 'APPROVAL', messageKey: 'notifications.purchasing.confirmed', anchor: `answer:${order.id}`, params: { supplier: SUPPLIER }, done: false }])
     expect(await onToday(order.id)).toEqual([])
+    const [posted] = await admin(`SELECT * FROM "OutboxEvent" WHERE type = 'thread.message_posted' AND payload->>'recordId' = $1 ORDER BY "occurredAt" DESC LIMIT 1`, [order.id])
+    expect(await fanOut(system(), envelopeOf(posted!))).toBe(0)
   })
 
   it('a cancel decided before the answer finds the order confirmed: 409; read again (B-W2a-52) the confirmed order is cancelled, the supplier told', async () => {

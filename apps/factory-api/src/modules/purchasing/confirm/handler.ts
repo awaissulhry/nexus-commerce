@@ -30,11 +30,12 @@ export const TELL_BUYER_HANDLER = 'purchasing.tellBuyer'
 const payloadOf = (type: string) => purchasingEvents.find((event) => event.type === type)!.payload
 
 /** The note's facts from the order as it is kept, or null when there is nothing to tell. */
-async function noteFacts(db: Reader, type: string, orderId: string, linkId: string | null, via: 'LINK' | 'PORTAL' = 'LINK'): Promise<(BuyerNoteFacts & { readonly companyId: string }) | null> {
+async function noteFacts(db: Reader, type: string, orderId: string, linkId: string | null, via: 'LINK' | 'PORTAL' = 'LINK'): Promise<(BuyerNoteFacts & { readonly companyId: string; readonly sentById: string | null }) | null> {
   const order = await readOrder(db, orderId)
   if (!order) return null
   const party = await db.party.findUnique({ where: { id: order.partyId }, select: { legalName: true, tradeName: true } })
-  const known = { companyId: order.companyId, supplier: party ? (party.tradeName ?? party.legalName) : null, via }
+  const { sentById } = await db.purchaseOrder.findUniqueOrThrow({ where: { id: orderId }, select: { sentById: true } })
+  const known = { companyId: order.companyId, sentById, supplier: party ? (party.tradeName ?? party.legalName) : null, via }
   const documentNumber = purchaseOrderDocumentNumber(order.number, order.revision)
   if (type === 'purchase_order.confirmed') {
     if (!order.confirmedAt) return null
@@ -67,10 +68,10 @@ async function noteFacts(db: Reader, type: string, orderId: string, linkId: stri
 }
 
 /** Inside the command: the internal note on the order's thread, in the company's language. */
-export async function writeBuyerNote(tools: CommandTools, order: { readonly id: string; readonly companyId: string }, text: (language: NoteLanguage) => string): Promise<{ messageId: string }> {
+export async function writeBuyerNote(tools: CommandTools, order: { readonly id: string; readonly companyId: string; /** Who hears it from the notice of the answer: not once more as a follower of the order. */ readonly toldId?: string | null }, text: (language: NoteLanguage) => string): Promise<{ messageId: string }> {
   const { thread } = await ensureThread(tools, { type: 'PurchaseOrder', id: order.id }, null)
   const company = await tools.tx.company.findUnique({ where: { id: order.companyId }, select: { locale: true } })
-  const message = await writeMessage(tools, thread, { direction: 'INTERNAL_NOTE', channel: 'APP', author: { kind: 'SYSTEM', id: null, name: null }, bodyText: cleanBody(text(company?.locale === 'en' ? 'en' : 'it')), mentions: [] })
+  const message = await writeMessage(tools, thread, { direction: 'INTERNAL_NOTE', channel: 'APP', author: { kind: 'SYSTEM', id: null, name: null }, bodyText: cleanBody(text(company?.locale === 'en' ? 'en' : 'it')), alreadyTold: order.toldId ? [order.toldId] : [] })
   return { messageId: message.id }
 }
 
@@ -82,7 +83,7 @@ export async function tellBuyer(caller: CommandCaller, event: { readonly eventId
   const via = payload.channel === 'PORTAL' || (event.source !== undefined && PORTAL_ANSWER_COMMANDS.includes(event.source)) ? 'PORTAL' : 'LINK'
   const facts = await caller.withClient((client) => noteFacts(client, event.type, payload.purchaseOrderId, payload.linkId ?? null, via))
   if (!facts) return
-  await command(caller, { name: 'purchasing.tellBuyer', idempotencyKey: `tell-buyer-${event.eventId}`, input: { eventId: event.eventId, purchaseOrderId: payload.purchaseOrderId } }, (tools) => writeBuyerNote(tools, { id: payload.purchaseOrderId, companyId: facts.companyId }, (language) => buyerNote(facts, language)))
+  await command(caller, { name: 'purchasing.tellBuyer', idempotencyKey: `tell-buyer-${event.eventId}`, input: { eventId: event.eventId, purchaseOrderId: payload.purchaseOrderId } }, (tools) => writeBuyerNote(tools, { id: payload.purchaseOrderId, companyId: facts.companyId, toldId: facts.sentById }, (language) => buyerNote(facts, language)))
 }
 
 export function tellBuyerHandler(): EventHandler {

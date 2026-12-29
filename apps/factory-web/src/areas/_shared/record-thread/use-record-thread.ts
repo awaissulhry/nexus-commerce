@@ -1242,13 +1242,28 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     const message = id ? server.messages.find((item) => item.id === id) : undefined
     marker.known(message ? { id: message.id, at: message.at } : null)
   }, [marker, server.reading?.lastReadMessageId, server.messages])
+  // What names this person and stood on their screen is done in their bell and on Today: told once for each, whether the mark moves with it or not (they
+  // may have scrolled up to it), and told again when the call failed.
+  const toldNamed = useRef(new Set<string>())
+  const me = session.user.id
   const onSeen = useCallback(
-    (messageId: string) => {
-      const message = server.messages.find((item) => item.id === messageId)
+    (messageId: string, onScreen: readonly string[] = []) => {
+      if (!can.read) return
       // owr-s1-c2 (S5's look18 N10): a work order's floor note shown in the order chat is on ANOTHER thread — never this thread's read mark.
-      if (message && can.read && ownThreadMessage(message, server.thread?.id)) marker.seen({ id: message.id, at: message.at })
+      const own = (id: string) => server.messages.find((item) => item.id === id && ownThreadMessage(item, server.thread?.id))
+      const newest = own(messageId)
+      const named = onScreen.filter((id) => !toldNamed.current.has(id) && own(id)?.mentions?.includes(me))
+      if (named.length > 0) {
+        for (const id of named) toldNamed.current.add(id)
+        const upTo = newest ?? own(named.at(-1)!)!
+        void markThreadRead(api, key, upTo.id, named)
+          .then((reading) => setServer((current) => (current.status === 'ready' ? { ...current, reading } : current)))
+          .catch(() => {
+            for (const id of named) toldNamed.current.delete(id)
+          })
+      } else if (newest) marker.seen({ id: newest.id, at: newest.at })
     },
-    [server.messages, server.thread?.id, marker, can.read],
+    [server.messages, server.thread?.id, marker, can.read, me, api, key],
   )
 
   // ---- B-TH-286 (B-TH-091): pin for everyone, unpin — the answer is the conversation's pins again; a refusal in words.

@@ -61,6 +61,7 @@ import { MONEY_RULES } from './money'
 import { SUPPLIER_INVOICE_YES_NOTICES } from '../../../modules/payables/to-pay/yes-notices'
 import { CLAIM_SETTLED_NOTICES } from '../../../modules/payables/to-pay/claim-notices'
 import { SUPPLIER_ANSWER_NOTICES } from '../../../modules/purchasing/confirm/notices'
+import { ORDER_HELD_NOTICES } from '../../../modules/purchasing/order-now/notices'
 // B-W2b-GB29 (G217): a schedule published to the floor, to the leaders of the lines it covers.
 import { SCHEDULE_PUBLISH_RULES } from '../../../modules/planning/schedule/notices'
 // B-W2b-GB29 (G221): a pre-production gate marked done or started before, to its owner.
@@ -130,6 +131,11 @@ export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RUL
   // B-W2b-307: approval.requested (APPROVAL to its deciders), approval.decided (APPROVAL to who asked), an SMV change proposed (APPROVAL to its approvers).
   ...APPROVAL_TASK_NOTICES,
   ...SMV_CHANGE_NOTICES,
+  // purchase_order.confirmed, .changes_proposed, .declined: what the supplier answered, to who sent the order; the order's next step settles it. Before
+  // the followers' own rule, which hears the same events: a person is told once for an event, by the first rule that names them.
+  ...SUPPLIER_ANSWER_NOTICES,
+  // purchase_order.sent, .cancelled, .link_sent: an order that could not go has gone, or goes no more: what told somebody of it is done.
+  ...ORDER_HELD_NOTICES,
   // B-W2b-385: notification.view_changed and the records' status moves (FOLLOWING to their followers); a request to buy answered
   // (to who asked), an inquiry given to a person, a product-safety report (ALERT to who assesses them).
   ...FOLLOWING_RULES,
@@ -170,8 +176,6 @@ export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RUL
   ...CUSTOMER_ANSWER_RULES,
   // portal_order_request.sent (a customer's new order, or one without a price to who sets it), return_request.sent: one bell each.
   ...ARRIVAL_RULES,
-  // purchase_order.confirmed, .changes_proposed, .declined: what the supplier answered, to who sent the order; the order's next step settles it.
-  ...SUPPLIER_ANSWER_NOTICES,
   ...DESIGNER_RULES,
   // B-SA-041: work_order_change.proposed (ASSIGNMENT to the work order's supervisor and followers with workorders.manage),
   // work_order_change.applied / declined (SYSTEM to the proposer).

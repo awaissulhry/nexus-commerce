@@ -176,7 +176,7 @@ describe('a mention that was read where it stands', () => {
   const open = async () => ((await notifications('reader')).items as Json[]).flatMap((item) => (item.group.ids.length > 0 ? item.group.ids : [item.id]))
   const asks = async () => ((await ok('reader', 'GET', '/home/today?include=MENTIONS&category=MENTION')).items as Json[]).map((item) => item.anchor)
 
-  it('stands on Today with its message, and is done everywhere once the chat was read up to it; a later one still waits', async () => {
+  it('stands on Today with its message, and is done everywhere once it stood on the screen; one that nobody saw still waits, however far the mark went', async () => {
     mark = new Date()
     const first = (await note('sales', 'Is the address right?', ['reader'])).message.id as string
     const second = (await note('sales', 'And the bank?', ['reader'])).message.id as string
@@ -186,10 +186,19 @@ describe('a mention that was read where it stands', () => {
     // Somebody else reads the same chat: the reader's own mentions wait on.
     await ok('sales', 'POST', `/threads/Company/${companyOne}/read`, {})
     expect(await open()).toHaveLength(2)
-    await ok('reader', 'POST', `/threads/Company/${companyOne}/read`, { messageId: first })
-    expect(await open()).toHaveLength(1)
-    expect(await asks()).toEqual([`message:${second}`])
-    await ok('reader', 'POST', `/threads/Company/${companyOne}/read`, {})
+    await ok('sales', 'POST', `/threads/Company/${companyOne}/read`, { onScreen: [first, second] })
+    expect(await open()).toHaveLength(2)
+    // The mark alone says nothing of a message above the screen: the reader went straight to the newest.
+    await ok('reader', 'POST', `/threads/Company/${companyOne}/read`, { messageId: second, onScreen: [second] })
+    expect(await asks()).toEqual([`message:${first}`])
+    // Put off by the person: it comes back when they said, whatever they look at meanwhile.
+    const [waiting] = await open()
+    await ok('reader', 'POST', '/notifications/snooze', { ids: [waiting], until: new Date(Date.now() + 3_600_000).toISOString() })
+    await ok('reader', 'POST', `/threads/Company/${companyOne}/read`, { onScreen: [first] })
+    expect(((await notifications('reader', '?state=SNOOZED')).items as Json[]).map((item) => item.id)).toEqual([waiting])
+    await admin(`UPDATE "Notification" SET "snoozedAt" = NULL, "snoozedUntil" = NULL WHERE id = $1`, [waiting])
+    // Seen at last, though the mark stands further on.
+    await ok('reader', 'POST', `/threads/Company/${companyOne}/read`, { onScreen: [first] })
     expect(await open()).toEqual([])
     expect(await asks()).toEqual([])
     expect(await ok('reader', 'GET', '/notifications/counts')).toMatchObject({ unread: 0 })

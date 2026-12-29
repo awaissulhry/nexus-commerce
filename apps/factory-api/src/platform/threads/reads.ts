@@ -93,11 +93,10 @@ async function markOf(client: Reader, threadId: string, userId: string): Promise
   return { ...mark, lastReadMessage: message }
 }
 
-/** Whether an office person's mark stands at this message already, or after it. */
-export async function hasRead(client: Reader, threadId: string, userId: string, message: Place): Promise<boolean> {
+/** Whether an office person's mark stands at this very message: it was the newest on their screen. (A mark further on says nothing of it.) */
+export async function standsAt(client: Reader, threadId: string, userId: string, messageId: string): Promise<boolean> {
   const mark = await markOf(client, threadId, userId)
-  if (!mark?.lastReadMessage) return false
-  return mark.lastReadMessage.at > message.at || (mark.lastReadMessage.at.getTime() === message.at.getTime() && mark.lastReadMessageId >= message.id)
+  return mark !== null && !mark.nothing && mark.lastReadMessageId === messageId
 }
 
 /** What is new to the person after a message (at, id), in the feed's order; the office leaves out its own. No message read yet: what came since `after.since`, and what waits for our answer (./first-day.ts; no `waits`: nobody does). */
@@ -190,18 +189,35 @@ export async function readOwnMessage(
 // ---- end pg-s1 S1.4
 
 /**
- * A mention of the person that they read where it stands waits for them no more: it leaves their bell and their Today, as their own "done" would take
- * it. "Read" is the mark, which moves when the chat was seen, never the opening of a page. Their other screens read their bell again.
+ * A person's words that name me are done once they stood on my screen: they leave my bell and my Today, as my own "done" would take them. The page
+ * says which ones stood there (`onScreen`), for the mark alone does not: it jumps to the newest, over what nobody saw. Never a note of the system or
+ * a customer's ask for the designer (their own sentences, factory-domain threads/system-says): they ask for a step, and stand until it is done. What
+ * the person put off comes back when they said. Their other screens read their bell again.
  */
-async function mentionsRead(tools: Pick<CommandTools, 'tx' | 'now' | 'audit' | 'emit'>, thread: { readonly id: string; readonly companyId: string | null; readonly siteId: string | null; readonly recordType: string; readonly recordId: string }, userId: string, upTo: Place): Promise<void> {
-  const open = await tools.tx.notification.findMany({ where: { userId, partyId: null, category: 'MENTION', doneAt: null, recordType: thread.recordType, recordId: thread.recordId }, select: { id: true, params: true }, take: 1000 })
-  const noticeOf = new Map(open.flatMap((row) => { const id = (row.params as { messageId?: unknown } | null)?.messageId; return typeof id === 'string' ? [[id, row.id] as const] : [] }))
-  if (noticeOf.size === 0) return
-  const read = await tools.tx.message.findMany({ where: { id: { in: [...noticeOf.keys()] }, threadId: thread.id, OR: [{ at: { lt: upTo.at } }, { at: upTo.at, id: { lte: upTo.id } }] }, select: { id: true } })
-  const settled = await settleNotifications(tools.tx, read.map((message) => noticeOf.get(message.id)!), tools.now)
-  if (settled === 0) return
-  tools.audit({ action: 'notifications.readInChat', recordType: 'Thread', recordId: thread.id, companyId: thread.companyId, siteId: thread.siteId, after: { settled } })
-  tools.emit(eventFor(notificationCreated, { subject: thread.id, companyId: thread.companyId, siteId: thread.siteId, payload: { sourceEventId: thread.id, sourceType: 'threads.markRead', count: settled } }))
+const namedNotices = (tx: Reader, thread: { readonly recordType: string; readonly recordId: string }, userId: string, now: Date) =>
+  tx.notification.findMany({
+    where: { userId, partyId: null, category: 'MENTION', messageKey: 'notifications.mentioned', doneAt: null, recordType: thread.recordType, recordId: thread.recordId, OR: [{ snoozedAt: null }, { snoozedUntil: { lte: now } }] },
+    select: { id: true, params: true },
+    take: 1000,
+  })
+
+const messageOf = (params: Prisma.JsonValue): string | null => {
+  const id = (params as { messageId?: unknown } | null)?.messageId
+  return typeof id === 'string' ? id : null
+}
+
+async function mentionsSeen(tools: Pick<CommandTools, 'tx' | 'now' | 'audit' | 'emit'>, thread: { readonly id: string; readonly companyId: string | null; readonly siteId: string | null; readonly recordType: string; readonly recordId: string }, userId: string, onScreen: readonly string[]): Promise<number> {
+  const open = await namedNotices(tools.tx, thread, userId, tools.now)
+  const seen = open.filter((row) => onScreen.includes(messageOf(row.params) ?? ''))
+  // The message is of this very conversation (a work order's floor note shown in the order's chat is another one's).
+  const here = new Set(seen.length === 0 ? [] : (await tools.tx.message.findMany({ where: { id: { in: seen.map((row) => messageOf(row.params)!) }, threadId: thread.id }, select: { id: true } })).map((message) => message.id))
+  const settled = await settleNotifications(tools.tx, seen.filter((row) => here.has(messageOf(row.params)!)).map((row) => row.id), tools.now)
+  if (settled === 0) return 0
+  tools.audit({ action: 'notifications.seenInChat', recordType: 'Thread', recordId: thread.id, companyId: thread.companyId, siteId: thread.siteId, after: { settled } })
+  // It names nobody and no conversation: every screen reads its own bell again.
+  const nobody = newId()
+  tools.emit(eventFor(notificationCreated, { subject: nobody, companyId: thread.companyId, siteId: thread.siteId, payload: { sourceEventId: nobody, sourceType: 'notifications.settled', count: settled } }))
+  return settled
 }
 
 const THREAD_SCOPE = { id: true, companyId: true, siteId: true, partyId: true, recordType: true, recordId: true } as const satisfies Prisma.ThreadSelect
@@ -265,10 +281,11 @@ async function targetOf(client: Reader, threadId: string, who: Who, words: Prism
  * POST /threads/<type>/<id>/read and /portal/threads/<type>/<id>/read: the person read the thread up to a message (default the
  * newest they may read). Their reading after it. A thread they may not read is not found; a portal preview writes nothing.
  */
-export async function markThreadRead(caller: CommandCaller, record: RecordRef, body: { readonly messageId?: string | undefined }, idempotencyKey?: string, options: { readonly preview?: boolean } = {}): Promise<{ reading: Reading }> {
+export async function markThreadRead(caller: CommandCaller, record: RecordRef, body: { readonly messageId?: string | undefined; /** Messages that name the reader and stood on their screen. */ readonly onScreen?: readonly string[] | undefined }, idempotencyKey?: string, options: { readonly preview?: boolean } = {}): Promise<{ reading: Reading }> {
   const context = contextOf(caller)
   const who = whoOf(context)
   if (!who) throw new ForbiddenError()
+  const onScreen = who.office ? (body.onScreen ?? []) : []
   const found = await caller.withClient(async (client) => {
     const thread = await readableThread(client, context, record)
     if (!thread) throw new NotFoundError('Record not found.')
@@ -280,15 +297,16 @@ export async function markThreadRead(caller: CommandCaller, record: RecordRef, b
     const target = found.target
     const mark = await caller.withClient((client) => markOf(client, found.thread.id, who.userId))
     const ahead = !mark?.lastReadMessage || mark.lastReadMessage.at < target.at || (mark.lastReadMessage.at.getTime() === target.at.getTime() && mark.lastReadMessageId < target.id)
-    const move = () => command(caller, { name: 'threads.markRead', idempotencyKey, input: { recordType: record.type, recordId: record.id, messageId: target.id } }, async (tools) => {
+    const move = () => command(caller, { name: 'threads.markRead', idempotencyKey, input: { recordType: record.type, recordId: record.id, messageId: target.id, onScreen: [...onScreen] } }, async (tools) => {
       const moved = await moveMark(tools, found.thread, who, target, true)
-      if (who.office) await mentionsRead(tools, found.thread, who.userId, target)
+      if (onScreen.length > 0) await mentionsSeen(tools, found.thread, who.userId, onScreen)
       // The person's other page was a moment earlier: the mark stands there already, which is no error of this one.
       if (!moved) tools.audit({ action: 'threads.markRead', recordType: 'Thread', recordId: found.thread.id, companyId: found.thread.companyId, siteId: found.thread.siteId, after: { moved: 'ALREADY' } })
       return { moved }
     })
     // Two pages that make the person's first mark in one moment: the second finds the first's and moves it, or lets it stand.
-    if (ahead) await move().catch((error: unknown) => ((error as { code?: unknown } | null)?.code === 'P2002' ? move() : Promise.reject(error)))
+    const named = onScreen.length > 0 && !ahead && (await caller.withClient((client) => namedNotices(client, found.thread, who.userId, new Date()))).some((row) => onScreen.includes(messageOf(row.params) ?? ''))
+    if (ahead || named) await move().catch((error: unknown) => ((error as { code?: unknown } | null)?.code === 'P2002' ? move() : Promise.reject(error)))
   }
   return { reading: await caller.withClient((client) => readingOf(client, found.thread.id, who, found.thread.words)) }
 }
