@@ -128,7 +128,8 @@
 .fw-ivd-bar,
 .fw-ivd-side-foot {
   position: sticky;
-  bottom: 0;
+  /* On a phone it stands over the menu at the foot, never behind it. */
+  bottom: calc(var(--fw-foot-bar, 0px) + env(safe-area-inset-bottom));
   z-index: 2;
   background: var(--nds-surface);
   border-top: 1px solid var(--nds-border);

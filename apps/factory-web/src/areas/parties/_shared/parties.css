@@ -315,7 +315,8 @@ a.fw-pty-name:focus-visible {
 
 .fw-pty-bar {
   position: sticky;
-  bottom: 0;
+  /* On a phone it stands over the menu at the foot, never behind it. */
+  bottom: calc(var(--fw-foot-bar, 0px) + env(safe-area-inset-bottom));
   z-index: 3;
 }
 
