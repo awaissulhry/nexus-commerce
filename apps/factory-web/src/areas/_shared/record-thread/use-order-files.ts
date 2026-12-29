@@ -252,7 +252,7 @@ export function useOrderFiles(
   const fileActs = useFileActs(api, {
     record: { type: 'SalesOrder', id: orderId ?? '' },
     files: ownFiles.map((file) => ({ id: file.id, name: file.name, version: file.version!, visibility: visibilityOf(file), versions: file.versions ?? 1, versionNo: file.versionNo })),
-    threadFiles: ownFiles.map((file) => ({ id: file.id, name: file.name, status: 'AVAILABLE' as const, locked: cardKindOf(file) === 'LOCKED' ? 'MEASUREMENTS' : undefined })),
+    threadFiles: ownFiles.map((file) => ({ id: file.id, name: file.name, status: 'AVAILABLE' as const, recordType: file.from.type, kind: file.kind, locked: cardKindOf(file) === 'LOCKED' ? 'MEASUREMENTS' : undefined })),
     partyId,
     party: partyId && input.partyName ? { name: input.partyName } : null,
     canShare: shareRight,

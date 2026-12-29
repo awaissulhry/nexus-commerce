@@ -62,7 +62,7 @@ export function targetLabel(target: Pick<UseOnTarget, 'number' | 'title'>): stri
 }
 
 /** The files a carry may take: available ones the reader opens (a locked sheet or a held file never), and none that is money by its record: it stays there. */
-export const carriable = <T extends Pick<ThreadFile, 'status' | 'recordType' | 'kind'> & { readonly locked?: string | undefined }>(files: readonly T[]): T[] => files.filter((file) => file.status === 'AVAILABLE' && !file.locked && !isMoneyPaper(file))
+export const carriable = <T extends Pick<ThreadFile, 'status' | 'recordType'> & { readonly kind: string; readonly locked?: string | undefined }>(files: readonly T[]): T[] => files.filter((file) => file.status === 'AVAILABLE' && !file.locked && !isMoneyPaper(file))
 
 /** The query is long enough to search (the API's own rule: three characters, spaces aside). */
 export const queryReady = (query: string): boolean => query.replace(/\s/g, '').length >= 3
