@@ -10,7 +10,7 @@ import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { DRAWING_PAGES_ACTION } from '@nexus/factory-domain/production/print-start/pages'
 import { buildOrderLog, decodeLogCursor, encodeLogCursor, type LogAuditRow, type LogContext, type OrderLogRow } from '@nexus/factory-domain/sales/order-log/build'
 import type { OrderLogAnswerView } from '@nexus/factory-domain/sales/order-log/contract'
-import { ORDER_OF_QUOTE_ACTION, type FaceGate, type LogAudience, type LogDoor } from '@nexus/factory-domain/sales/order-log/faces'
+import { ORDER_OF_QUOTE_ACTION, SILENT_ACTIONS, type FaceGate, type LogAudience, type LogDoor } from '@nexus/factory-domain/sales/order-log/faces'
 import { PAYMENT_ACT_STARTS, reasonOfMoney } from '@nexus/factory-domain/sales/order-log/payments'
 import { QUESTION_ACTIONS, QUESTION_RECORD, questionIdOf, questionReason, questionSaid, signedBy, TAKEN_BACK_PATH, type QuestionRead } from '@nexus/factory-domain/sales/order-log/questions'
 import type { CommandCaller, CommandTx } from '../../../core/command'
@@ -196,8 +196,8 @@ export async function readLogPage(db: Reader, records: LogRecords, query: { read
     AND: [
       { OR: which },
       ...(priced.length > 0 ? [{ id: { notIn: priced } }] : []),
-      // The order of a quote named on the sent order it answered: the order's own first row says it already.
-      filter.actions ? { action: { in: [...filter.actions] } } : { action: { not: ORDER_OF_QUOTE_ACTION } },
+      // The order of a quote named on the sent order it answered: the order's own first row says it already. And no step of the machine alone.
+      filter.actions ? { action: { in: [...filter.actions] } } : { action: { notIn: [ORDER_OF_QUOTE_ACTION, ...SILENT_ACTIONS] } },
       // The window of the pages writes one row on the order, and one on each file for the print itself: a person reads the first.
       { NOT: { action: DRAWING_PAGES_ACTION, recordType: 'StoredFile' } },
       ...(filter.noPayments ? [{ NOT: { OR: PAYMENT_ACT_STARTS.map((start) => ({ action: { startsWith: start } })) } }] : []),

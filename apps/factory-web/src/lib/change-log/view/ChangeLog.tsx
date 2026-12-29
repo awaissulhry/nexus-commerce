@@ -15,7 +15,7 @@ import { RecordPicture } from '../../record-picture/view/RecordPicture'
 import { TabLink } from '../../tab-link/TabLink'
 import { Avatar } from '../../record-thread/parts/Avatar' // owr-b-35 (35.b7): Who as the design's face (prototype rec.js:575 `avatar(f2, 22)`)
 import { logIconOf } from '../icons'
-import { CHANGE_KINDS, partLabelOf, rowKindOf, subjectKeyOf, whatKeyOfRow, whoViewOf, type ChangeKind, type ChangeLogState, type LogRow, type LogValue } from '../model'
+import { actionKeyOf, CHANGE_KINDS, partLabelOf, rowKindOf, subjectKeyOf, whatKeyOfRow, whoViewOf, type ChangeKind, type ChangeLogState, type LogRow, type LogValue } from '../model'
 import { useChangeLogWords, type ChangeLogWords } from '../words'
 import '../change-log.css'
 
@@ -165,7 +165,8 @@ export function ChangeLog({ model: given, actions }: { model: ChangeLogModel; ac
             </span>
             <div className="fw-clog-item-body">
               <What row={row} words={words} door={model.doorOf?.(row) ?? null} why />
-              <BeforeAfter row={row} model={model} words={words} />
+              {/* No column to fill here: a row with nothing before and nothing after says no "—". */}
+              {row.from || row.to ? <BeforeAfter row={row} model={model} words={words} /> : null}
               <div className="fw-clog-meta">
                 <Who row={row} model={model} words={words} />
                 <span aria-hidden>·</span>
@@ -223,7 +224,8 @@ function What({ row, words, door, mark = false, why = false }: { row: LogRow; wo
       {row.question ? (
         <span className="fw-clog-subject">
           {door ? <TabLink className="fw-clog-door" href={door}>{askedOf(row.question, words)}</TabLink> : askedOf(row.question, words)}
-          {row.question.words ? <span className="fw-clog-asked">{row.question.words}</span> : null}
+          {/* Its words where it was asked; what became of it says what it is about, not the whole question once more. */}
+          {row.question.words && actionKeyOf(row.action) === 'CUSTOMER_ASKED' ? <span className="fw-clog-asked">{row.question.words}</span> : null}
         </span>
       ) : null}
       {part ? (

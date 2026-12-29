@@ -1,6 +1,7 @@
 import { DRAWING_PAGES_ACTION } from '../../production/print-start/pages'
 import { isDesignerShareWhat, type DesignerShareWhat } from '../../brand-privacy/rules'
 import { orderLifeOf, type OrderLife } from '../order-life'
+import { REFUSE_BACK_ACTION } from '../orders/end-back'
 import type { SalesOrderStatus } from '../orders/orders'
 import type { RequestStatus } from '../portal-ordering/rules'
 import { ACTION_ICONS, actionFaceOf, customerMayRead, PICTURE_SET_ACTION, STEP_ACTIONS, whoFaceOf, type FaceGate, type LogAudience, type LogDoor, type OrderLogAction, type WhoOfRow } from './faces'
@@ -283,7 +284,7 @@ export function valuesOf(row: Pick<LogAuditRow, 'action' | 'recordType' | 'befor
   // N16: the step shown, set by hand — `step`, never `status` (the facts did not move).
   if (STEP_ACTIONS.has(row.action)) return { from: lifeValue(row.recordType, before.step), to: lifeValue(row.recordType, after.step) }
   if (isOfferRow(row)) return { from: null, to: null } // the order is still "Sent"
-  if (row.action === 'portalOrdering.refuse') return { from: null, to: null } // its own words: "Withdrawn" is what the customer does
+  if (row.action === 'portalOrdering.refuse' || row.action === REFUSE_BACK_ACTION) return { from: null, to: null } // its own words: "Withdrawn" is what the customer does
   const from = lifeValue(row.recordType, before.status)
   const to = lifeValue(row.recordType, after.status)
   return { from, to }

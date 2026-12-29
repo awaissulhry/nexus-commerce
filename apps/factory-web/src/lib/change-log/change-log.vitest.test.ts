@@ -169,6 +169,7 @@ describe('owr-b-35 — the design\'s Changes table: nouns, "26/11 07:30", no ord
   it('a question to the customer says what was done, what it is about and its words, why, and leads to where it stands', () => {
     const rows = [
       one({ id: 'q1', action: 'CUSTOMER_ANSWER_TAKEN_BACK', who: { face: 'PERSON', name: 'Sam Sales', departmentNo: null }, subject: { kind: 'QUESTION', label: null }, reason: 'It was not the right drawing.', question: { kind: 'ARTWORK', line: 2, words: 'Is this drawing right?', open: false } }),
+      one({ id: 'q0', action: 'CUSTOMER_ASKED', subject: { kind: 'QUESTION', label: null }, question: { kind: 'ARTWORK', line: 2, words: 'Is this drawing right?', open: false } }),
       one({ id: 'q2', action: 'CUSTOMER_SAID_NO', subject: { kind: 'QUESTION', label: null }, question: { kind: 'ORDER_PRICE', line: null, words: null, open: false } }),
     ]
     const html = draw(model(rows, { doorOf: (row) => (row.id === 'q1' ? '/orders/1?tab=changes#confirmation' : null) }))
@@ -177,9 +178,11 @@ describe('owr-b-35 — the design\'s Changes table: nouns, "26/11 07:30", no ord
     // No door: its words alone. The words that hold an amount never came: nothing stands for them.
     expect(html).toMatch(/<span class="fw-clog-subject">Price<\/span>/)
     const it = changeLogWordsFor('it')
-    expect([it.t('action.CUSTOMER_ANSWER_TAKEN_BACK'), it.t('asked.ofLine', { what: it.t('asked.ARTWORK'), line: 2 })]).toEqual(['Risposta del cliente annullata', 'Design · riga 2'])
+    expect([it.t('action.CUSTOMER_ANSWER_TAKEN_BACK'), it.t('asked.ofLine', { what: it.t('asked.ARTWORK'), line: 2 })]).toEqual(['Risposta del cliente ritirata', 'Grafica · riga 2'])
     for (const locale of LOCALES) for (const kind of APPROVAL_KINDS) expect(CATALOGUE[locale]['change-log']?.[`asked.${kind}`], `${locale} ${kind}`).toBeTruthy()
-    expect(rows.map(rowKindOf)).toEqual(['asks', 'asks'])
+    expect(rows.map(rowKindOf)).toEqual(['asks', 'asks', 'asks'])
+    // The question's own words stand where it was asked, once (in the table, and in the list that a phone shows).
+    expect(html.split('Is this drawing right?')).toHaveLength(3)
   })
 
   it('what a print went past stands in Why beside a reason, in the reader\'s language', () => {
