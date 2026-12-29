@@ -77,8 +77,6 @@ export interface BasketHomeViewModel {
   readonly badgeRefused?: boolean
   /** Nothing can be recorded on this phone: said first on the page. */
   readonly recordsNothing?: boolean
-  /** The site writes the station, never a person: news of this place, not "yours". */
-  readonly ofThePlace?: boolean
   /** The worker notice holds the scans: why, in words (the scan field says so, as Home's does); null: nothing holds them. */
   readonly scanHeld?: string | null
   /**
@@ -171,7 +169,6 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
         {lists ? (
           <ForYouList
             items={lists.forYou}
-            ofThePlace={model.ofThePlace ?? false}
             rtl={rtl}
             locale={model.locale}
             onOpen={(item) => onAction({ type: 'open', code: item.code!, item })}

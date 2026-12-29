@@ -45,7 +45,7 @@ describe('nobody chose this person\'s job yet', () => {
   }
 })
 
-describe('a site that writes the station, never a person', () => {
+describe('where a record names no person', () => {
   const device = { id: 'd', name: 'Made-up', station: null, mode: 'PHONE' as const }
 
   it('the own phone records nothing there; it does where people are named, and a tablet has its station', () => {
@@ -57,12 +57,14 @@ describe('a site that writes the station, never a person', () => {
   })
 
   it('a solved problem and an answer are of the place there: whoever stands at the tablet now may not have called', () => {
-    const line = (kind: 'SOLVED' | 'ANSWER') => ({ kind, bundleId: `bnd-${kind}`, code: 'B-0405', words: '', at: '2026-11-30T09:00:00.000Z', picture: null, call: null })
-    const list = (ofThePlace: boolean) => draw(createElement(ForYouList, { items: [line('SOLVED'), line('ANSWER')], onOpen: () => undefined, ofThePlace }), 'it', ['floor', 'floor-basket', 'floor-help2', 'ds-words'])
+    const line = (kind: 'SOLVED' | 'ANSWER', named: boolean | undefined) => ({ kind, bundleId: `bnd-${kind}`, code: 'B-0405', words: '', at: '2026-11-30T09:00:00.000Z', picture: null, call: { callId: `call-${kind}`, typeCode: 'MACHINE', state: 'SOLVED', minutes: 0, escalated: false, ...(named === undefined ? {} : { named }) } })
+    const list = (named: boolean | undefined) => draw(createElement(ForYouList, { items: [line('SOLVED', named), line('ANSWER', named)], onOpen: () => undefined }), 'it', ['floor', 'floor-basket', 'floor-help2', 'ds-words'])
     for (const kind of ['SOLVED', 'ANSWER']) {
-      expect(list(true)).toContain(said('it', 'floor-basket', `itemHere.${kind}`))
-      expect(list(true)).not.toContain(said('it', 'floor-basket', `item.${kind}`))
-      expect(list(false)).toContain(said('it', 'floor-basket', `item.${kind}`))
+      expect(list(false)).toContain(said('it', 'floor-basket', `itemHere.${kind}`))
+      expect(list(false)).not.toContain(said('it', 'floor-basket', `item.${kind}`))
+      expect(list(true)).toContain(said('it', 'floor-basket', `item.${kind}`))
+      // an older server does not say it
+      expect(list(undefined)).toContain(said('it', 'floor-basket', `item.${kind}`))
     }
   })
 })

@@ -892,7 +892,9 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   const minutesNow = useRef<(minutes: number) => void>(() => undefined)
   minutesNow.current = (minutes: number) => setMinutesSaid(sessionKey === null ? null : { key: sessionKey, minutes })
   // The office chose this person's job, or another one, while they stand here: the screen follows.
-  const rightsHeard = useRightsNow({ me, api, online, take: setMe })
+  // Only what is known of them changes: a window that stands open (Help) stays under the finger.
+  const newsOfMe = useCallback((next: FloorMe) => setLoad((current) => (current.status === 'ready' && current.me?.worker.id === next.worker.id ? { ...current, me: next } : current)), [])
+  const rightsHeard = useRightsNow({ me, api, online, take: newsOfMe, ended: () => void endedNow.current() })
   const heartbeat = useMemo(
     () =>
       new SessionHeartbeat({

@@ -86,12 +86,13 @@ type Item = HomeView['forYou'][number]
  * owr-s5-14 (look/S5.md W-83, W-19, W-118): a For-you line's help call — its code (the phone says the reason's words), its state and
  * minutes (the leader answers on the line). No person here (`by` null): the worker's home names nobody.
  */
-export const forYouCallOf = (call: Pick<CallRow, 'id' | 'typeCode' | 'status' | 'sentAt' | 'escalatedAt'>, now: Date): ForYouCallView => ({
+export const forYouCallOf = (call: Pick<CallRow, 'id' | 'typeCode' | 'status' | 'sentAt' | 'escalatedAt' | 'workerId'>, now: Date): ForYouCallView => ({
   callId: call.id,
   typeCode: call.typeCode,
   state: call.status,
   minutes: minutesOpen(call.sentAt, now),
   escalated: call.escalatedAt !== null,
+  named: call.workerId !== null,
   by: null,
 })
 

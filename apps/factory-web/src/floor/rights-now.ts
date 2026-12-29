@@ -27,9 +27,9 @@ export const isNews = (said: Pick<FloorMe, 'permissions' | 'workNames'>, here: P
 
 export const JOB_ASK_MS = 10_000
 
-export function useRightsNow({ me, api, online, take }: { readonly me: FloorMe | null; readonly api: ApiClient; readonly online: boolean; readonly take: (me: FloorMe) => void }) {
-  const now = useRef({ me, take })
-  now.current = { me, take }
+export function useRightsNow({ me, api, online, take, ended }: { readonly me: FloorMe | null; readonly api: ApiClient; readonly online: boolean; readonly take: (me: FloorMe) => void; /** The server knows nobody signed in here any more. */ readonly ended: () => void }) {
+  const now = useRef({ me, take, ended })
+  now.current = { me, take, ended }
   /** Takes what the server says of the same person, when their job, or what a record of work names, is another one now. */
   const heard = useRef((answer: unknown) => {
     const said = floorMeSchema.safeParse(answer)
@@ -39,8 +39,19 @@ export function useRightsNow({ me, api, online, take }: { readonly me: FloorMe |
   const waits = hasNoJob(me) ? me!.worker.id : null
   useEffect(() => {
     if (waits === null || !online) return
-    const timer = setInterval(() => void fetchMe(api).then((answer) => (answer.ok && answer.value ? heard.current(answer.value) : undefined)), JOB_ASK_MS)
-    return () => clearInterval(timer)
+    let live = true
+    const ask = async () => {
+      const answer = await fetchMe(api)
+      if (!live || !answer.ok) return
+      if (answer.value) return heard.current(answer.value)
+      clearInterval(timer)
+      now.current.ended()
+    }
+    const timer = setInterval(() => void ask(), JOB_ASK_MS)
+    return () => {
+      live = false
+      clearInterval(timer)
+    }
   }, [api, online, waits])
   return heard.current
 }

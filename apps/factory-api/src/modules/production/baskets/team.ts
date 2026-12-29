@@ -265,6 +265,7 @@ export async function teamHome(caller: CommandCaller) {
           state: call.status,
           minutes: minutesOpen(call.sentAt, now),
           escalated: call.escalatedAt !== null,
+          named: call.workerId !== null,
           by: call.workerId ? (askers.get(call.workerId) ?? null) : null,
         },
       })),
