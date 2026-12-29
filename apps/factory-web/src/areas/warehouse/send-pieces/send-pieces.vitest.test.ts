@@ -142,6 +142,9 @@ describe('somebody was faster, and the window reads again under what one chose',
     const numbered = (serials: string[]) => facts({ goods: [{ ...facts().goods[0]!, left: serials.length, serials }, facts().goods[1]!] })
     const then = ready({ pieces: { a: 1, b: 1 }, serials: ['S1'] })
     expect(readAgain(numbered(['S1', 'S2']), then, numbered(['S2']), 'en')).toMatchObject({ pieces: { b: 1 }, serials: [] })
+    // Both went, so nobody was asked which: one left, and another came back in its place.
+    expect(readAgain(numbered(['S1', 'S2']), ready({ pieces: { a: 2, b: 1 } }), numbered(['S2', 'S3']), 'en')).toMatchObject({ pieces: { b: 1 } })
+    expect(readAgain(numbered(['S1', 'S2']), ready({ pieces: { a: 2 } }), numbered(['S1', 'S2', 'S3']), 'en')).toMatchObject({ pieces: { a: 2 }, serials: ['S1', 'S2'] })
     expect(readAgain(numbered(['S1', 'S2', 'S3']), then, numbered(['S1', 'S3']), 'en')).toMatchObject({ pieces: { a: 1, b: 1 }, serials: ['S1'] })
   })
 
@@ -151,6 +154,16 @@ describe('somebody was faster, and the window reads again under what one chose',
     expect(readAgain(due, ready({ unpaid: true }), more, 'en').unpaid).toBe(false)
     expect(piecesHeld(more, readAgain(due, ready({ unpaid: true }), more, 'en'))).toBe('held.unpaid')
     expect(readAgain(due, ready({ unpaid: true }), due, 'en').unpaid).toBe(true)
+  })
+
+  it('a package that names no address (they fetch it): the one chosen by hand is looked for in the new list too', () => {
+    const pack = { id: 'p', to: { ...shop, name: '', line1: '', city: '' }, pieces: [{ shipmentLineId: 'a', quantity: 1 }], carrierName: null } as unknown as NonNullable<Pieces['packages']>[number]
+    const waits = facts({ addresses: [shop, rome], packages: [pack] })
+    const then = { ...withPackage(waits, draftOf(waits, 'en'), pack, 'en'), to: 1 }
+    const grew = facts({ addresses: [{ ...shop, name: 'Seed new' }, shop, rome], packages: [pack] })
+    expect(bodyOf(grew, readAgain(waits, then, grew, 'en'), null).to).toEqual(rome)
+    const gone = facts({ addresses: [shop], packages: [pack] })
+    expect(piecesHeld(gone, readAgain(waits, then, gone, 'en'))).toBe('held.address')
   })
 
   it('a package that still waits is taken as it is now; one that is gone says so', () => {

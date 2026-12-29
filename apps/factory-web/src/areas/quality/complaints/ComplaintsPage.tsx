@@ -6,6 +6,7 @@ import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
+import { rebased } from '../../../lib/typed-cell/form'
 import { downloadText, liveMatches, useLive } from '../_shared/hooks'
 import { problemKey } from '../_shared/model'
 import {
@@ -354,13 +355,14 @@ function ComplaintsContainer() {
         triageKey.current = null
         if (isStale(error)) {
           await loadTriage(complaint.id)
-          setTriage((current) => (current ? { ...current, problem: 'refusal.conflict', draft } : current))
+          // What one typed stays; what somebody else set meanwhile is never sent back as it was.
+          setTriage((current) => (current ? { ...current, problem: 'refusal.conflict', draft: rebased(triageDraftOf(complaint, me, null), draft, current.draft) } : current))
           return
         }
         setTriage((current) => (current ? { ...current, busy: false, confirmSafety: false, problem: refusalKey(error) } : current))
       }
     },
-    [api, triage, queue, go, load, loadCounts, loadTriage],
+    [api, triage, queue, go, load, loadCounts, loadTriage, me],
   )
 
   // ---- live ---------------------------------------------------------------------------------------------------------------------

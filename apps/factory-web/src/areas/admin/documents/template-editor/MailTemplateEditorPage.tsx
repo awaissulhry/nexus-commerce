@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import { useFollow } from '../../../../lib/typed-cell/use-follow'
 import { useLiveBus } from '../../../../shell/live/use-live'
 import { adminHref, problemKey } from '../../shared/model'
 import {
@@ -84,18 +85,20 @@ export function MailTemplateEditorPage({ templateId }: { templateId: string }) {
     [api, officeCompany],
   )
 
-  const load = useCallback(async () => {
+  const { follow } = useFollow<MailDraft>()
+  /** `keep`: read again after a save that was not taken; what is typed stays while it is still a draft. */
+  const load = useCallback(async (keep = false) => {
     try {
       const answer = await getEmailTemplate(api, templateId)
       setRead({ status: 'ready', template: answer.template, mayManage: answer.mayManage })
-      setDraft(mailDraftOf(answer.template))
+      setDraft(follow(mailDraftOf(answer.template), keep && answer.template.status === 'DRAFT'))
       setChangedElsewhere(false)
       void loadVersions(answer.template)
       void loadPreview(answer.template)
     } catch (error) {
       setRead({ status: 'failed', problem: problemKey(error) })
     }
-  }, [api, templateId, loadPreview, loadVersions])
+  }, [api, templateId, loadPreview, loadVersions, follow])
 
   useEffect(() => {
     setRead({ status: 'loading' })
@@ -141,7 +144,7 @@ export function MailTemplateEditorPage({ templateId }: { templateId: string }) {
       await work()
     } catch (error) {
       setNotice({ ...refusalOf(error), tone: 'danger' })
-      if (refusalReloads(error)) void load()
+      if (refusalReloads(error)) void load(true)
     } finally {
       lastWrite.current = Date.now()
       setBusy(false)
@@ -179,7 +182,7 @@ export function MailTemplateEditorPage({ templateId }: { templateId: string }) {
           void write(async () => {
             const saved = await saveEmailTemplate(api, template, Object.fromEntries(changed.map((field) => [field, draft[field]])))
             setRead({ status: 'ready', template: saved, mayManage: read.mayManage })
-            setDraft(mailDraftOf(saved))
+            setDraft(follow(mailDraftOf(saved), false))
             setNotice({ key: 'tpl.done.saved', tone: 'success', params: { revision: saved.revision } })
             void loadPreview(saved)
             void loadVersions(saved)
@@ -191,7 +194,7 @@ export function MailTemplateEditorPage({ templateId }: { templateId: string }) {
           void write(async () => {
             const answer = await publishEmailTemplate(api, template)
             setRead({ status: 'ready', template: answer.template, mayManage: read.mayManage })
-            setDraft(mailDraftOf(answer.template))
+            setDraft(follow(mailDraftOf(answer.template), false))
             setNotice(answer.retired ? { key: 'tpl.done.publishedRetired', tone: 'success', params: { revision: answer.template.revision, retired: answer.retired.revision } } : { key: 'tpl.done.published', tone: 'success', params: { revision: answer.template.revision } })
             void loadVersions(answer.template)
           })

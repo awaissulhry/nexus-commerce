@@ -38,13 +38,15 @@ import {
   type SiteChoice,
 } from '../api'
 import { useCloseFlow } from '../close'
-import { assignRefusals, checkSay, containmentDraftOf, containmentHoursOf, csvText, factsOfSummary, nameOf, NCR_BAR, ncrAddressOf, ncrAddressText, ncrCan, ncrCountsQuery, ncrQueryOf, quantityText, readProblem, refusalOf, type NcrAddress } from '../model'
+import { type ContainmentTimeDraft, assignRefusals, checkSay, containmentDraftOf, containmentHoursOf, csvText, factsOfSummary, nameOf, NCR_BAR, ncrAddressOf, ncrAddressText, ncrCan, ncrCountsQuery, ncrQueryOf, quantityText, readProblem, refusalOf, type NcrAddress } from '../model'
 import { NCR_NAMESPACE, NcrMessages, sayWith, type NcrNotice } from '../parts'
 import { useEscalate } from '../escalate'
 import { costCsv, draftOf, EMPTY_DRAFT, type ListDialog, type NcrListModel } from './view-model'
 import { NcrListView } from './view/NcrListView'
 import { pageDayOf } from '../../../../lib/i18n/clock'
 import { sizedCsv } from '../../../../lib/size'
+import { oneAnswer } from '../../../../lib/typed-cell/form'
+import { useFollow } from '../../../../lib/typed-cell/use-follow'
 
 /**
  * `/w/<company>/quality/ncr` (SCR-144): the saved row (`?view=`), the search (`?q=`), the filters (`?f=`, one site `?site=`), list or board
@@ -311,12 +313,17 @@ function Container() {
   }, [dialog, rows.items, api, load])
 
   // ---- the containment time (B-W2b-17: page ⋯ "Containment time…") -----------------------------------------------------------
-  const readContainmentTime = useCallback(() => {
+  const { follow: followContainment } = useFollow<ContainmentTimeDraft>(oneAnswer())
+  /** `keep`: read again after a save that was not taken; what is typed stays, and what holds now stands above it. */
+  const readContainmentTime = useCallback((keep = false) => {
     setDialog((current) => (current?.kind === 'containmentTime' ? { ...current, answer: null, problem: null } : current))
     getNcrSettings(api, companyId)
-      .then((answer) => setDialog((current) => (current?.kind === 'containmentTime' ? { ...current, answer, problem: null, draft: containmentDraftOf(answer.settings) } : current)))
+      .then((answer) => {
+        const merge = followContainment(containmentDraftOf(answer.settings), keep)
+        setDialog((current) => (current?.kind === 'containmentTime' ? { ...current, answer, problem: null, draft: merge(current.draft) } : current))
+      })
       .catch((error: unknown) => setDialog((current) => (current?.kind === 'containmentTime' ? { ...current, problem: readProblem(error) } : current)))
-  }, [api, companyId])
+  }, [api, companyId, followContainment])
   const openContainmentTime = useCallback(() => {
     setDialog({ kind: 'containmentTime', answer: null, problem: null, draft: { follow: true, hours: '24' }, busy: false, notice: null })
     readContainmentTime()
@@ -333,7 +340,7 @@ function Container() {
     } catch (error) {
       const refusal = refusalOf(error)
       setDialog((current) => (current?.kind === 'containmentTime' ? { ...current, busy: false, notice: { say: refusal.say, tone: 'danger', detail: refusal.detail } } : current))
-      if (refusal.stale) readContainmentTime()
+      if (refusal.stale) readContainmentTime(true)
     }
   }, [dialog, api, readContainmentTime])
 
@@ -428,7 +435,7 @@ function Container() {
         onContainmentTime: openContainmentTime,
         onContainmentDraft: (patch) => setDialog((current) => (current?.kind === 'containmentTime' ? { ...current, draft: { ...current.draft, ...patch } } : current)),
         onSubmitContainmentTime: () => void submitContainmentTime(),
-        onRetryContainmentTime: readContainmentTime,
+        onRetryContainmentTime: () => readContainmentTime(),
         onDialogClose: () => {
           if (dialog?.kind === 'new') go({ isNew: false, from: null })
           setDialog(null)
