@@ -3,7 +3,7 @@ import PDFDocument from 'pdfkit'
 import type { FactoryClient } from '@nexus/factory-db'
 import { fromMinorUnits, minorPlaces } from '@nexus/factory-domain/core/money'
 import { pageLabel } from '@nexus/factory-domain/documents/compose'
-import { legalFooter, legalLines, legalName } from '@nexus/factory-domain/documents/legal'
+import { letterCompany } from '@nexus/factory-domain/documents/legal'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import {
   COUNT_PAPER_WORDS,
@@ -21,6 +21,7 @@ import { finalCount } from '@nexus/factory-domain/inventory/counts/rules'
 import type { ValuationMethod } from '@nexus/factory-domain/inventory/ledger/valuation'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { companyLegalOf } from '../../../platform/documents/documents'
+import { letterLogo, paintLetterLogo } from '../../../platform/documents/letter-logo'
 import { PDF_CREATOR } from '../../../platform/documents/pdf'
 // B-W2b-GF2 (G076): embedded fonts, so every European letter prints (the standard fonts printed "?").
 import { FONT, printableText, useFonts } from '../../../platform/documents/fonts'
@@ -66,13 +67,13 @@ export async function renderCountPaper(paper: CountPaper): Promise<Buffer> {
     pdf.on('end', () => resolve())
     pdf.on('error', reject)
   })
-  paint(pdf, paper)
+  paint(pdf, paper, await letterLogo(paper.issuer))
   pdf.end()
   await ended
   return Buffer.concat(chunks)
 }
 
-function paint(pdf: PDFKit.PDFDocument, paper: CountPaper): void {
+function paint(pdf: PDFKit.PDFDocument, paper: CountPaper, logo: Buffer | null): void {
   const left = MARGIN.left
   const right = pdf.page.width - MARGIN.right
   const width = right - left
@@ -85,7 +86,7 @@ function paint(pdf: PDFKit.PDFDocument, paper: CountPaper): void {
   const heightOf = (value: string, w: number, font = REGULAR, size = 8.5): number => pdf.font(font).fontSize(size).heightOfString(printableText(value), { width: w, lineGap: 1 })
 
   const companyWidth = Math.round(width * 0.55)
-  let y: number = MARGIN.top
+  let y: number = paintLetterLogo(pdf, logo, left, MARGIN.top)
   y = text(paper.issuer.name, left, y, { font: BOLD, size: 12, width: companyWidth })
   for (const line of paper.issuer.lines) y = text(line, left, y + 0.5, { size: 7.5, color: MUTED, width: companyWidth })
   const identityLeft = left + companyWidth + 12
@@ -193,7 +194,8 @@ function paint(pdf: PDFKit.PDFDocument, paper: CountPaper): void {
 
 async function companyOf(caller: CommandCaller, companyId: string, language: DocumentLanguage): Promise<PaperCompany & { currency: string }> {
   const legal = await companyLegalOf(caller, companyId)
-  return { name: legalName(legal, language), lines: legalLines(legal, language), legal: legalFooter(legal, language), currency: legal.currency, timeZone: clockOf(legal) }
+  // The same object goes on, for the logo is on it unseen.
+  return Object.assign(letterCompany(legal, language), { currency: legal.currency, timeZone: clockOf(legal) })
 }
 
 /** The count's header in the paper's words: its site and its scope. */

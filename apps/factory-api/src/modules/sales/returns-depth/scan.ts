@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { DomainError, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { businessDate } from '@nexus/factory-domain/core/time'
-import { addressLine, legalFooter, legalLines, legalName } from '@nexus/factory-domain/documents/legal'
+import { addressLine, legalName, letterCompany } from '@nexus/factory-domain/documents/legal'
 import type { DocumentLanguage, PostalAddress } from '@nexus/factory-domain/documents/model'
 import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers'
 import { rmaPapers } from '@nexus/factory-domain/sales/returns-depth/papers'
@@ -91,7 +91,7 @@ export async function rmaPapersPdf(caller: CommandCaller, returnId: string, quer
   const papers = rmaPapers({
     language,
     date: businessDate(serverClock.now(), facts.zone),
-    company: { name: legalName(company, language), lines: legalLines(company, language), legal: legalFooter(company, language) },
+    company: letterCompany(company, language),
     number: customerRefOrDash('RETURN', rma.customerSeq),
     scanCode: rma.scanCode,
     customer: { name: facts.party?.legalName ?? '', reference: rma.customerRef },

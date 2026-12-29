@@ -2,7 +2,7 @@ import type { BusinessDate } from '../../core/time'
 import { formatDate } from '../../documents/format'
 import type { DocumentLanguage } from '../../documents/model'
 import { GARMENT_ZONES } from '../defects/rules'
-import { decimalWords } from '../final/plan'
+import { decimalWords, identityWordsIt, identityWordsOutside } from '../final/plan'
 import type { Uom } from '../../product/units/units'
 import { Dec } from '../../tax/decimal'
 import { sizeShown } from '../../product/sizes/shown'
@@ -13,6 +13,9 @@ import { sizeShown } from '../../product/sizes/shown'
  * document to print or attach: result, AQL table, defects with photos, measurements, signatures"), pure: every word of
  * the PDF in Italian or English, laid out as facts, sections with lines, a table and photos. apps/factory-api's
  * modules/quality/inspection-docs reads the facts and paints it on A4 (pdfkit, the documents platform's WinAnsi rule).
+ *
+ * Its numbers are those a customer knows: the batch (on every garment label), the delivery note, their own order, and the number of the
+ * inspection, which names the report itself. The office's numbers of the shipment, the work order and the release stay in the office.
  *
  * What a document never carries: a price, a cost, a margin, a pay figure (the Owner: pay figures never go by link); a
  * worker's name (a floor inspector or releaser is "the bench", the e-signature's SHA-256 stays); a rider's name or profile.
@@ -84,7 +87,8 @@ export interface ReportInput {
   readonly date: BusinessDate
   readonly company: DocumentCompany
   readonly inspection: {
-    readonly number: string
+    /** Its own number; null: it was made before inspections had one. */
+    readonly number: string | null
     readonly status: 'PASSED' | 'FAILED'
     readonly computedResult: 'PASS' | 'FAIL' | null
     readonly overrideReason: string | null
@@ -93,7 +97,7 @@ export interface ReportInput {
     readonly note: string | null
     readonly noteAmended: readonly number[]
   }
-  readonly workOrder: { readonly number: string; readonly batchNumber: string | null; readonly style: { readonly code: string; readonly name: string; readonly revision: number | null } }
+  readonly workOrder: { readonly batchNumber: string | null; readonly style: { readonly code: string; readonly name: string; readonly revision: number | null } }
   readonly sampling: {
     readonly lotSize: number
     readonly sampleSize: number
@@ -117,7 +121,15 @@ export interface ReportInput {
   readonly photos: readonly DocumentPhoto[]
   /** Photos of the results that could not be printed (not a JPEG or PNG, too large, or not available). */
   readonly photosLeftOut: number
-  readonly releases: readonly { readonly number: string; readonly garments: number; readonly reversed: number; readonly releasedOn: BusinessDate; readonly by: string | null }[]
+  /** Each release of one size and colour (`cell`), at its moment, less what its own releaser undid at once; `back`: what was taken back of it later. */
+  readonly releases: readonly {
+    readonly cell: string
+    readonly at: number
+    readonly garments: number
+    readonly back: readonly { readonly at: number; readonly garments: number }[]
+    readonly releasedOn: BusinessDate
+    readonly by: string | null
+  }[]
   readonly amendments: readonly { readonly ref: number; readonly field: string; readonly from: string; readonly to: string; readonly reason: string; readonly askedBy: string; readonly signedBy: string; readonly signedOn: BusinessDate }[]
   readonly sample: boolean
 }
@@ -127,7 +139,6 @@ const REPORT_WORDS = {
     title: 'Rapporto di ispezione finale',
     sample: 'ANTEPRIMA - versione non conservata',
     number: 'Ispezione',
-    workOrder: 'Ordine di lavoro',
     style: 'Modello',
     revision: 'versione',
     batch: 'Lotto di produzione',
@@ -169,8 +180,8 @@ const REPORT_WORDS = {
     signatures: 'Firme',
     signedBy: (who: string | null, on: string, sha: string) => `Esito firmato ${who ? `da ${who}` : "dall'ispettore al banco (PIN)"} il ${on} · firma elettronica ${sha}`,
     releases: 'Rilasci',
-    releaseLine: (number: string, n: number, on: string, by: string | null, reversed: number) =>
-      `${number}: ${n} ${n === 1 ? 'capo rilasciato' : 'capi rilasciati'} il ${on} ${by ? `da ${by}` : 'al banco (PIN)'}${reversed > 0 ? ` · ${reversed} ${reversed === 1 ? 'ritirato' : 'ritirati'}` : ''}`,
+    releaseLine: (n: number, on: string, by: string | null) =>
+      `${n} ${n === 1 ? 'capo rilasciato' : 'capi rilasciati'} il ${on} ${by ? `da ${by}` : 'al banco (PIN)'}`,
     noReleases: 'Nessun rilascio.',
     amendments: 'Correzioni dopo la firma',
     amendmentLine: (ref: number, field: string, from: string, to: string) => `A${ref} · ${field}: da ${from} a ${to}`,
@@ -185,7 +196,6 @@ const REPORT_WORDS = {
     title: 'Final inspection report',
     sample: 'PREVIEW - version not kept',
     number: 'Inspection',
-    workOrder: 'Work order',
     style: 'Style',
     revision: 'version',
     batch: 'Production batch',
@@ -227,8 +237,8 @@ const REPORT_WORDS = {
     signatures: 'Signatures',
     signedBy: (who: string | null, on: string, sha: string) => `Result signed by ${who ?? 'the inspector at the bench (PIN)'} on ${on} · e-signature ${sha}`,
     releases: 'Releases',
-    releaseLine: (number: string, n: number, on: string, by: string | null, reversed: number) =>
-      `${number}: ${n} ${n === 1 ? 'garment' : 'garments'} released on ${on} ${by ? `by ${by}` : 'at the bench (PIN)'}${reversed > 0 ? ` · ${reversed} taken back` : ''}`,
+    releaseLine: (n: number, on: string, by: string | null) =>
+      `${n} ${n === 1 ? 'garment' : 'garments'} released on ${on} ${by ? `by ${by}` : 'at the bench (PIN)'}`,
     noReleases: 'No release.',
     amendments: 'Corrections after signing',
     amendmentLine: (ref: number, field: string, from: string, to: string) => `A${ref} · ${field}: from ${from} to ${to}`,
@@ -241,18 +251,43 @@ const REPORT_WORDS = {
   },
 } as const
 
+/** A number as the reader's language writes it: "0,8" in Italian. */
+const numberWords = (value: string, language: DocumentLanguage): string => (language === 'it' ? decimalWords(value).replace('.', ',') : decimalWords(value))
+
+/** The file's name, as a customer gets it: the kind of paper, the number they know it by, its language. */
+const qualityFileName = (kind: string, number: string | null, language: DocumentLanguage): string => [kind, number, language].filter(Boolean).join('-').replace(/[^\p{L}\p{N}._-]+/gu, '-') + '.pdf'
+
 /** A value out of its spec in words, in the document's language: "over by 0.8 cm", "sotto di 0.5 cm". */
 function deviation(measured: string, nominal: string, tolerance: string, uom: Uom, language: DocumentLanguage): string {
   const value = new Dec(measured)
   const high = new Dec(nominal).plus(new Dec(tolerance))
   const low = new Dec(nominal).minus(new Dec(tolerance))
   const unit = uom.toLowerCase()
-  if (value.greaterThan(high)) return `${language === 'it' ? 'oltre di' : 'over by'} ${decimalWords(value.minus(high).toFixed(3))} ${unit}`
-  if (value.lessThan(low)) return `${language === 'it' ? 'sotto di' : 'under by'} ${decimalWords(low.minus(value).toFixed(3))} ${unit}`
+  if (value.greaterThan(high)) return `${language === 'it' ? 'oltre di' : 'over by'} ${numberWords(value.minus(high).toFixed(3), language)} ${unit}`
+  if (value.lessThan(low)) return `${language === 'it' ? 'sotto di' : 'under by'} ${numberWords(low.minus(value).toFixed(3), language)} ${unit}`
   return language === 'it' ? 'entro tolleranza' : 'within tolerance'
 }
 
 const zoneWords = (zone: string | null, language: DocumentLanguage): string => (zone ? (GARMENT_ZONES.find((entry) => entry.id === zone)?.[language] ?? zone) : '-')
+
+/**
+ * What was let go, as the customer reads it on the portal (production-brand/board mostAtOnce): what goes back to be looked at again stays let go for
+ * them, and is not told. So each release says the garments that it let go for the first time: of its size and colour, never more than the most that were let go
+ * at one time. All the lines together are the number of the portal.
+ */
+function letGo(releases: ReportInput['releases']): { readonly garments: number; readonly releasedOn: BusinessDate; readonly by: string | null }[] {
+  const first = releases.map(() => 0)
+  const cells = new Map<string, { now: number; most: number }>()
+  const moves = releases.flatMap((release, index) => [{ index, at: release.at, garments: release.garments }, ...release.back.map((back) => ({ index, at: back.at, garments: -back.garments }))])
+  for (const move of moves.sort((a, b) => a.at - b.at || b.garments - a.garments)) {
+    const cell = cells.get(releases[move.index]!.cell) ?? { now: 0, most: 0 }
+    cell.now += move.garments
+    first[move.index]! += Math.max(0, cell.now - cell.most)
+    cell.most = Math.max(cell.most, cell.now)
+    cells.set(releases[move.index]!.cell, cell)
+  }
+  return releases.flatMap(({ releasedOn, by }, index) => (first[index]! > 0 ? [{ garments: first[index]!, releasedOn, by }] : []))
+}
 
 /** The inspection report as the PDF prints it: every word decided here. */
 export function inspectionReport(input: ReportInput): QualityDocument {
@@ -264,9 +299,8 @@ export function inspectionReport(input: ReportInput): QualityDocument {
   const resultText = inspection.overrideReason && computed ? `${result} (${w.overridden(computed)})` : result
   const style = `${workOrder.style.code} ${workOrder.style.name}${workOrder.style.revision === null ? '' : ` · ${w.revision} ${workOrder.style.revision}`}`
   const facts = [
-    { label: w.number, value: inspection.number },
+    ...(inspection.number ? [{ label: w.number, value: inspection.number }] : []),
     { label: w.result, value: resultText },
-    { label: w.workOrder, value: workOrder.number },
     { label: w.style, value: style },
     ...(workOrder.batchNumber ? [{ label: w.batch, value: workOrder.batchNumber }] : []),
     { label: w.lot, value: w.garments(sampling.lotSize) },
@@ -288,8 +322,8 @@ export function inspectionReport(input: ReportInput): QualityDocument {
     ],
     rows: [
       [w.classes.CRITICAL, '0', '0', '1', String(counts.critical), verdict(counts.critical, 0)],
-      [w.classes.MAJOR, decimalWords(sampling.aqlMajor), String(sampling.acceptMajor), re(sampling.acceptMajor), String(counts.major), verdict(counts.major, sampling.acceptMajor)],
-      [w.classes.MINOR, decimalWords(sampling.aqlMinor), String(sampling.acceptMinor), re(sampling.acceptMinor), String(counts.minor), verdict(counts.minor, sampling.acceptMinor)],
+      [w.classes.MAJOR, numberWords(sampling.aqlMajor, input.language), String(sampling.acceptMajor), re(sampling.acceptMajor), String(counts.major), verdict(counts.major, sampling.acceptMajor)],
+      [w.classes.MINOR, numberWords(sampling.aqlMinor, input.language), String(sampling.acceptMinor), re(sampling.acceptMinor), String(counts.minor), verdict(counts.minor, sampling.acceptMinor)],
     ],
   }
 
@@ -335,8 +369,8 @@ export function inspectionReport(input: ReportInput): QualityDocument {
             entry.pointCode,
             sizeShown(entry.size, input.language) || '-',
             String(entry.unit),
-            `${decimalWords(entry.nominal)} ± ${decimalWords(entry.tolerance)} ${entry.uom.toLowerCase()}`,
-            `${decimalWords(entry.measured)}${marks(entry.amended)}`,
+            `${numberWords(entry.nominal, input.language)} ± ${numberWords(entry.tolerance, input.language)} ${entry.uom.toLowerCase()}`,
+            `${numberWords(entry.measured, input.language)}${marks(entry.amended)}`,
             entry.pass ? w.within : `${w.outcomes.FAIL}: ${deviation(entry.measured, entry.nominal, entry.tolerance, entry.uom, input.language)}`,
           ]),
         }
@@ -362,7 +396,7 @@ export function inspectionReport(input: ReportInput): QualityDocument {
         }
 
   const signature = w.signedBy(input.inspector, day(inspection.decidedOn), short(inspection.signatureSha256))
-  const releases = input.releases.map((release) => w.releaseLine(release.number, release.garments, day(release.releasedOn), release.by, release.reversed))
+  const releases = letGo(input.releases).map((release) => w.releaseLine(release.garments, day(release.releasedOn), release.by))
   const amendments = input.amendments.flatMap((entry) => [w.amendmentLine(entry.ref, entry.field, entry.from, entry.to), w.amendmentWhy(entry.reason, entry.askedBy, entry.signedBy, day(entry.signedOn))])
   const note = paragraphs(inspection.note)
   const overrideLines = inspection.overrideReason ? paragraphs(inspection.overrideReason) : []
@@ -371,7 +405,7 @@ export function inspectionReport(input: ReportInput): QualityDocument {
     section(w.sampling, [w.samplingLine(sampling.inspectionLevel, sampling.codeLetter, sampling.sampleSize, sampling.lotSize), ...overrideLines], aqlTable),
     section(w.checks, checksTable ? [] : [w.noChecks], checksTable),
     section(w.measurements, measureTable ? [] : [w.noMeasurements], measureTable),
-    ...(input.identity ? [section(w.identity, [input.identity.later ? w.identityLater : `${w.identityMode[input.identity.mode]}: ${w.identityOk(input.identity.ok)} · ${input.identity.words}`])] : []),
+    ...(input.identity ? [section(w.identity, [input.identity.later ? w.identityLater : `${w.identityMode[input.identity.mode]}: ${w.identityOk(input.identity.ok)} · ${input.language === 'it' ? identityWordsIt(identityWordsOutside(input.identity.words)) : identityWordsOutside(input.identity.words)}`])] : []),
     section(w.defects, defectTable ? [] : [w.noDefects], defectTable),
     section(w.photos, [...(input.photos.length === 0 && input.photosLeftOut === 0 ? [w.noPhotos] : []), ...(input.photosLeftOut > 0 ? [w.photosLeftOut(input.photosLeftOut)] : [])], null, input.photos),
     ...(note.length > 0 ? [section(w.note, note.map((line, index) => (index === note.length - 1 ? `${line}${marks(inspection.noteAmended)}` : line)))] : []),
@@ -381,7 +415,7 @@ export function inspectionReport(input: ReportInput): QualityDocument {
 
   return {
     language: input.language,
-    meta: { title: `${w.title} ${inspection.number}`, subject: `${workOrder.number} · ${workOrder.style.code}`, createdAt: `${input.date}T00:00:00.000Z` },
+    meta: { title: [w.title, inspection.number].filter(Boolean).join(' '), subject: workOrder.style.code, createdAt: `${input.date}T00:00:00.000Z` },
     title: w.title,
     sample: input.sample ? w.sample : null,
     company: input.company,
@@ -389,7 +423,7 @@ export function inspectionReport(input: ReportInput): QualityDocument {
     dated: `${w.dated} ${day(input.date)}`,
     sections,
     page: w.page,
-    fileName: `${w.file}-${inspection.number}-${input.language}.pdf`,
+    fileName: qualityFileName(w.file, inspection.number ?? workOrder.batchNumber, input.language),
   }
 }
 
@@ -400,25 +434,23 @@ export interface CertificateLine {
   readonly colourway: string
   readonly size: string
   readonly garments: number
-  readonly workOrder: string
   readonly batchNumber: string | null
-  /** The final inspections and releases that cleared these garments (their numbers). */
+  /** The final inspections that cleared these garments (the numbers of their reports). */
   readonly inspections: readonly string[]
-  readonly releases: readonly string[]
 }
 
 export interface CertificateInput {
   readonly language: DocumentLanguage
   readonly date: BusinessDate
   readonly company: DocumentCompany
-  readonly shipment: { readonly number: string; readonly shippedOn: BusinessDate | null }
+  readonly shipment: { readonly shippedOn: BusinessDate | null }
   readonly customer: { readonly name: string; readonly vatNumber: string | null }
   /** The order as the customer names it (its PO, its own number); null: it is not named. Never the office's number. */
   readonly order: string | null
   readonly ddt: { readonly number: string; readonly date: BusinessDate } | null
   readonly lines: readonly CertificateLine[]
-  /** The EU declarations of conformity of the PPE styles on it: their number and language; number null: not on file. */
-  readonly declarations: readonly { readonly style: string; readonly number: string | null; readonly language: string }[]
+  /** The EU declarations of conformity of the PPE styles on it: their number and language; no number: only whether one is on file, never the name of its file. */
+  readonly declarations: readonly { readonly style: string; readonly number: string | null; readonly onFile: boolean; readonly language: string }[]
   /** Who issues it: the office person keeping the version (null on a preview: the line says who will). */
   readonly issuer: string | null
   readonly sample: boolean
@@ -428,7 +460,6 @@ const CERTIFICATE_WORDS = {
   it: {
     title: 'Certificato di conformità',
     sample: 'ANTEPRIMA - versione non conservata',
-    shipment: 'Spedizione',
     customer: 'Cliente',
     vat: 'Partita IVA',
     order: 'Vs. ordine',
@@ -437,11 +468,13 @@ const CERTIFICATE_WORDS = {
     dated: 'Data del certificato',
     statementHeading: 'Dichiarazione',
     statement: (company: string, n: number) =>
-      `${company} dichiara che i ${n} capi di questa spedizione sono stati prodotti secondo l'ordine e le specifiche del modello indicati, hanno superato l'ispezione finale e sono stati rilasciati prima della spedizione, come riportato di seguito.`,
+      n === 1
+        ? `${company} dichiara che il capo di questa spedizione è stato prodotto secondo l'ordine e le specifiche del modello indicati, ha superato l'ispezione finale ed è stato rilasciato prima della spedizione, come riportato di seguito.`
+        : `${company} dichiara che i ${n} capi di questa spedizione sono stati prodotti secondo l'ordine e le specifiche del modello indicati, hanno superato l'ispezione finale e sono stati rilasciati prima della spedizione, come riportato di seguito.`,
     goods: 'Merce',
-    columns: { style: 'Modello', variant: 'Colore e taglia', qty: 'Capi', wo: 'Ordine di lavoro', inspections: 'Ispezione finale', releases: 'Rilascio' },
+    columns: { style: 'Modello', variant: 'Colore e taglia', qty: 'Capi', batch: 'Lotto', inspections: 'Ispezione finale' },
     declarations: 'Dichiarazioni UE di conformità (DPI)',
-    declarationLine: (style: string, number: string | null, language: string) => (number ? `${style}: ${number} (${language})` : `${style}: dichiarazione UE di conformità non in archivio`),
+    declarationLine: (style: string, number: string | null, onFile: boolean, language: string) => (onFile ? `${style}: ${number ?? 'in archivio'} (${language})` : `${style}: dichiarazione UE di conformità non in archivio`),
     noDeclarations: 'Nessun DPI in questa spedizione.',
     issued: 'Emesso da',
     issuedBy: (who: string, on: string) => `${who}, qualità · ${on}`,
@@ -453,7 +486,6 @@ const CERTIFICATE_WORDS = {
   en: {
     title: 'Certificate of conformity',
     sample: 'PREVIEW - version not kept',
-    shipment: 'Shipment',
     customer: 'Customer',
     vat: 'VAT number',
     order: 'Your order',
@@ -462,11 +494,11 @@ const CERTIFICATE_WORDS = {
     dated: 'Certificate date',
     statementHeading: 'Statement',
     statement: (company: string, n: number) =>
-      `${company} declares that the ${n} garments of this shipment were made to the order and to the style specifications named, passed final inspection and were released before shipping, as listed below.`,
+      `${company} declares that the ${n === 1 ? 'garment of this shipment was' : `${n} garments of this shipment were`} made to the order and to the style specifications named, passed final inspection and ${n === 1 ? 'was' : 'were'} released before shipping, as listed below.`,
     goods: 'Goods',
-    columns: { style: 'Style', variant: 'Colour and size', qty: 'Garments', wo: 'Work order', inspections: 'Final inspection', releases: 'Release' },
+    columns: { style: 'Style', variant: 'Colour and size', qty: 'Garments', batch: 'Batch', inspections: 'Final inspection' },
     declarations: 'EU declarations of conformity (PPE)',
-    declarationLine: (style: string, number: string | null, language: string) => (number ? `${style}: ${number} (${language})` : `${style}: EU declaration of conformity not on file`),
+    declarationLine: (style: string, number: string | null, onFile: boolean, language: string) => (onFile ? `${style}: ${number ?? 'on file'} (${language})` : `${style}: EU declaration of conformity not on file`),
     noDeclarations: 'No PPE on this shipment.',
     issued: 'Issued by',
     issuedBy: (who: string, on: string) => `${who}, quality · ${on}`,
@@ -483,7 +515,6 @@ export function conformityCertificate(input: CertificateInput): QualityDocument 
   const day = (date: BusinessDate) => formatDate(date, input.language)
   const garments = input.lines.reduce((sum, line) => sum + line.garments, 0)
   const facts = [
-    { label: w.shipment, value: input.shipment.number },
     { label: w.customer, value: input.customer.name },
     ...(input.customer.vatNumber ? [{ label: w.vat, value: input.customer.vatNumber }] : []),
     ...(input.order ? [{ label: w.order, value: input.order }] : []),
@@ -492,31 +523,29 @@ export function conformityCertificate(input: CertificateInput): QualityDocument 
   ]
   const goods: DocumentTable = {
     columns: [
-      { label: w.columns.style, width: 0.25, align: 'left' },
-      { label: w.columns.variant, width: 0.15, align: 'left' },
+      { label: w.columns.style, width: 0.34, align: 'left' },
+      { label: w.columns.variant, width: 0.22, align: 'left' },
       { label: w.columns.qty, width: 0.08, align: 'right' },
-      { label: w.columns.wo, width: 0.16, align: 'left' },
-      { label: w.columns.inspections, width: 0.18, align: 'left' },
-      { label: w.columns.releases, width: 0.18, align: 'left' },
+      { label: w.columns.batch, width: 0.16, align: 'left' },
+      { label: w.columns.inspections, width: 0.2, align: 'left' },
     ],
     rows: input.lines.map((line) => [
       `${line.style.code} ${line.style.name}${line.style.revision === null ? '' : ` · ${w.revision} ${line.style.revision}`}`,
       `${line.colourway} ${sizeShown(line.size)}`,
       String(line.garments),
-      `${line.workOrder}${line.batchNumber ? ` · ${line.batchNumber}` : ''}`,
+      line.batchNumber ?? '-',
       line.inspections.join(', ') || '-',
-      line.releases.join(', ') || '-',
     ]),
   }
   const sections: DocumentSection[] = [
     section(w.statementHeading, [w.statement(input.company.name, garments)]),
     section(w.goods, [], goods),
-    section(w.declarations, input.declarations.length === 0 ? [w.noDeclarations] : input.declarations.map((entry) => w.declarationLine(entry.style, entry.number, entry.language))),
+    section(w.declarations, input.declarations.length === 0 ? [w.noDeclarations] : input.declarations.map((entry) => w.declarationLine(entry.style, entry.number, entry.onFile, entry.language))),
     section(w.issued, [input.issuer ? w.issuedBy(input.issuer, day(input.date)) : w.previewIssuer]),
   ]
   return {
     language: input.language,
-    meta: { title: `${w.title} ${input.shipment.number}`, subject: input.customer.name, createdAt: `${input.date}T00:00:00.000Z` },
+    meta: { title: [w.title, input.ddt?.number].filter(Boolean).join(' '), subject: input.customer.name, createdAt: `${input.date}T00:00:00.000Z` },
     title: w.title,
     sample: input.sample ? w.sample : null,
     company: input.company,
@@ -524,7 +553,7 @@ export function conformityCertificate(input: CertificateInput): QualityDocument 
     dated: `${w.dated} ${day(input.date)}`,
     sections,
     page: w.page,
-    fileName: `${w.file}-${input.shipment.number}-${input.language}.pdf`,
+    fileName: qualityFileName(w.file, input.ddt?.number ?? null, input.language),
   }
 }
 

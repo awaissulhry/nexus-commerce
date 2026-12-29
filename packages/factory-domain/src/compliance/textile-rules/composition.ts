@@ -313,6 +313,14 @@ export const partText = (part: string, fibres: readonly { readonly fibre: string
 /** The tolerance between a label's share and a share computed by weight: art. 20's manufacturing tolerance, 3 points. */
 export const WEIGHT_TOLERANCE = new Decimal(3)
 
+/**
+ * The part that these words name, and nothing more: "Lining" and "fodera", never "Sleeve lining" or "outer fabric and lining", which say which
+ * lining it is, or two parts. For whoever says the part in other words; `partMatches` asks only whether a part is meant at all.
+ */
+export const partNamed = (typed: string): Component | undefined => {
+  const words = normalisedWords(typed)
+  return COMPONENTS.find((component) => COMPONENT_WORDS[component].typed.includes(words))
+}
 const partMatches = (typed: string, component: Component): boolean => {
   const words = normalisedWords(typed)
   return COMPONENT_WORDS[component].typed.some((word) => words === word || words.includes(word))

@@ -394,8 +394,14 @@ p.fw-pl-hint[role='status'] {
     display: none;
   }
 
+  /* Two beside each other: the machine's number stands on one line, once (beside the code, not under it again). */
   .fw-pl-tags {
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  }
+
+  .fw-pl-tag .nds-qr-text,
+  .fw-pl-sheet .nds-qr-text {
+    display: none;
   }
 
   .fw-pl-tag,

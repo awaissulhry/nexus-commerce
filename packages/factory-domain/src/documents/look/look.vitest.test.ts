@@ -87,6 +87,18 @@ describe('a paper without a look', () => {
   })
 })
 
+describe('a text of several lines', () => {
+  it('is parted at each line end, however the program that wrote it ends its lines; none of them reaches the paper', () => {
+    const said = (terms: string) => {
+      const arranged = arrangePaper({ ...composeDocument(lookSample('QUOTE', 'en', { ...COMPANY }, DAY)), terms })
+      return [...arranged.top, ...arranged.after, ...arranged.foot].flatMap((row) => row.cells).filter((cell) => cell.kind === 'terms').flatMap((cell) => wordsOf(cell.content))
+    }
+    expect(said('One\nTwo\n\nThree')).toEqual(['One', 'Two', ' ', 'Three'])
+    expect(said('One\r\nTwo\r\n\r\nThree')).toEqual(['One', 'Two', ' ', 'Three'])
+    expect(said('One\rTwo')).toEqual(['One', 'Two'])
+  })
+})
+
 describe('the ready looks', () => {
   it.each(READY_LOOKS)('%s has the right shape, no problem, and everything the law wants on each paper', (style) => {
     const design = readyDesign(style)

@@ -104,7 +104,7 @@ export function quantitiesText(rows: readonly UnitQuantity[], unitWord: (uom: Uo
 /** A share as "41,7 %"; unknown "—". */
 export function shareText(share: string | null | undefined, locale: Locale): string {
   const value = decimalValue(share)
-  return value === null ? '—' : `${formatNumber(value, locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`
+  return value === null ? '—' : `${formatNumber(value, locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}\u00a0%`
 }
 
 /** Days with one decimal ("203,2"); unknown "—". */

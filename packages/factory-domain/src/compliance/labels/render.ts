@@ -23,6 +23,7 @@ import {
   type LabelTemplateStatus,
   type LayoutPreset,
 } from './rules'
+import { endOnLabel, fibresOnLabel, pointOnLabel } from './words'
 import { sizeShown } from '../../product/sizes/shown'
 
 /**
@@ -124,6 +125,8 @@ export interface RenderedLabel {
   readonly printable: boolean
   /** The languages the buyer needs and the label does not print. */
   readonly missingLanguages?: readonly string[]
+  /** A label in use that is too short for its languages says its fibres and the body once, as before; the height (mm) a new version needs. */
+  readonly saysOnce?: { readonly neededMm: string } | null
   /** The body measures of the size that say one end only. */
   readonly openMeasures?: readonly { readonly point: string; readonly missing: 'min' | 'max' }[]
   /** Made to measure: the person was measured again, when, and which measures differ (codes, never a number). */
@@ -271,11 +274,11 @@ export function manufactureText(date: BusinessDate, format: 'QUARTER' | 'MONTH')
 }
 
 /** The body measures as printed: "chest 100-104 cm, height 176-182 cm" of a size, "chest 102 cm, height 179 cm" of one person. */
-export function bodyMeasuresText(measures: LabelBodyMeasures | null): string | null {
+export function bodyMeasuresText(measures: LabelBodyMeasures | null, languages: readonly string[] | null = null): string | null {
   const entries = Object.entries(measures ?? {}).filter(([, range]) => range.min !== null || range.max !== null)
   const rangeText = (range: LabelBodyMeasures[string]): string =>
-    range.min !== null && range.min === range.max ? range.min : range.min !== null && range.max !== null ? `${range.min}-${range.max}` : range.min !== null ? `from ${range.min}` : `up to ${range.max}`
-  return entries.length === 0 ? null : entries.map(([point, range]) => `${point} ${rangeText(range)} ${range.unit}`).join(', ')
+    range.min !== null && range.min === range.max ? range.min : range.min !== null && range.max !== null ? `${range.min}-${range.max}` : range.min !== null ? `${endOnLabel('from', languages ?? ['en'])} ${range.min}` : `${endOnLabel('upTo', languages ?? ['en'])} ${range.max}`
+  return entries.length === 0 ? null : entries.map(([point, range]) => `${languages === null ? point : pointOnLabel(point, languages)} ${rangeText(range)} ${range.unit}`).join(', ')
 }
 
 /** A label can say which body the size is for: at least one measure says from where to where. */
@@ -307,8 +310,12 @@ interface Built {
   readonly warnings: Issue[]
 }
 
-/** The blocks this template prints for these values, with the problems the values themselves raise. */
-export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): Built {
+/**
+ * The blocks this template prints for these values, with the problems the values themselves raise. `asTyped`: the fibres and the measures of the
+ * body once, as they are on file (`builtFor` says when).
+ */
+export function buildBlocks(template: LabelTemplateFacts, values: LabelValues, asTyped = false): Built {
+  const said = asTyped ? null : template.languages
   const { style } = values
   const classification = classificationOf(style)
   const preset = LAYOUT_PRESETS[template.layout.preset]
@@ -426,12 +433,12 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): 
                   : 'The garment is made to measure, and the record of measures lacks one that the PPE label shows: the height and the chest or waist, of gloves the hand, of boots the foot (EN ISO 13688 size designation).', person.profileId === null ? 'Il capo è su misura, e l’ordine non indica le misure: l’etichetta DPI mostra il corpo per cui è fatto.' : 'Il capo è su misura, e manca una misura per l’etichetta DPI: l’altezza e il torace o la vita, per i guanti la mano, per gli stivali il piede.'),
             })
           }
-          const text = person.state === 'READY' ? bodyMeasuresText(person.measures) : null
-          const blank = designationOf(classification.standardCode).needs.map((points) => `${points[0]} --- cm`)
+          const text = person.state === 'READY' ? bodyMeasuresText(person.measures, said) : null
+          const blank = designationOf(classification.standardCode).needs.map((points) => `${said === null ? points[0] : pointOnLabel(points[0]!, said)} --- cm`)
           add({ value: text, lines: wrap(text ?? blank.join(', ')), graphic: null, placeholder: text === null, source: { kind: 'MEASUREMENTS', words: 'From the record of measures the garment is made to.', recordType: 'MeasurementProfile', recordId: person.profileId }, height: 0 })
           break
         }
-        const text = size ? bodyMeasuresText(size.bodyMeasures) : null
+        const text = size ? bodyMeasuresText(size.bodyMeasures, said) : null
         const open = openMeasures(size?.bodyMeasures ?? null)
         if (size && classification.isPpe && size.waitsForALook) {
           problems.push({ path: 'bodyMeasuresToCheck', ...inWords(`The body measures of size ${sizeShown(size.code)} in size scale ${size.scaleCode} are the usual ones for men, and nobody of the maker said yet that they are right: the label waits (EN ISO 13688 size designation).`, `Le misure del corpo della taglia ${sizeShown(size.code)} (scala ${size.scaleCode}) sono quelle usuali da uomo, e nessuno ha ancora detto che sono giuste: l’etichetta aspetta.`) })
@@ -527,7 +534,19 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): 
         })
         break
       case 'composition': {
-        const parts = template.composition.map((part) => `${part.part}: ${part.fibres.map((fibre) => `${percentText(fibre.percent)}% ${fibre.fibre}`).join(', ')}`)
+        const { lines: parts, unnamed, byHand } = fibresOnLabel(template.composition, said, percentText)
+        for (const { language, fibres } of unnamed) {
+          warnings.push({
+            path: `composition/${language}`,
+            ...inWords(`The fibres are not on the label in ${language.toUpperCase()}: the official name of ${fibres.join(', ')} in that language is not on file here. A country asks for its own language (Reg. (EU) 1007/2011 art. 16(3)): type the part and its fibres by hand in it too${byHand.length > 0 ? ', if no part typed by hand says it already' : ''}.`, `Le fibre non sono sull’etichetta in ${language.toUpperCase()}: qui manca il nome ufficiale di ${fibres.join(', ')} in quella lingua. Un paese chiede la sua lingua (Reg. (UE) 1007/2011 art. 16(3)): scrivi a mano la parte e le sue fibre anche in quella lingua${byHand.length > 0 ? ', se nessuna parte scritta a mano la dice già' : ''}.`),
+          })
+        }
+        if (byHand.length > 0) {
+          warnings.push({
+            path: 'composition',
+            ...inWords(`These parts stand on the label as they were typed: ${byHand.join(', ')}. Look yourself that they say their fibres in ${template.languages.map((language) => language.toUpperCase()).join(', ')} (Reg. (EU) 1007/2011 art. 16(3)).`, `Queste parti stanno sull’etichetta come sono state scritte: ${byHand.join(', ')}. Controlla tu che dicano le fibre in ${template.languages.map((language) => language.toUpperCase()).join(', ')} (Reg. (UE) 1007/2011 art. 16(3)).`),
+          })
+        }
         add({
           value: parts.join('; '),
           lines: parts.flatMap((part) => wrap(part)),
@@ -693,10 +712,32 @@ export function fitOf(template: Pick<LabelContent, 'widthMm' | 'heightMm' | 'lay
   return { fit: { widthMm: mmText(width), heightMm: mmText(height), neededMm: mmText(needed), availableMm: mmText(available), charsPerLine: chars, fits: problems.length === 0 }, problems }
 }
 
-/** The label of one cell: the blocks, where each value came from, and every problem that stops a garment label. */
-export function renderLabel(template: LabelTemplateFacts, values: LabelValues): RenderedLabel {
+/** The height a label needs for these blocks, its margins too. */
+const heightFor = (template: LabelTemplateFacts, fit: ReturnType<typeof fitOf>): string => mmText(hundredthsOf(fit.fit!.neededMm)! + 2 * LAYOUT_PRESETS[template.layout.preset].margin)
+const tooShort = (template: LabelTemplateFacts, neededMm: string): Issue => ({
+  path: 'heightMm',
+  ...inWords(`This label is too short to say its fibres and the measures of the body in each language (${template.languages.join(', ')}): it says them once, as before. A country asks for its own language (Reg. (EU) 1007/2011 art. 16(3)): make a new version, at least ${neededMm} mm high.`, `Questa etichetta è troppo bassa per dire le fibre e le misure del corpo in ogni lingua (${template.languages.join(', ')}): le dice una volta sola, come prima. Un paese chiede la sua lingua (Reg. (UE) 1007/2011 art. 16(3)): fai una nuova versione, alta almeno ${neededMm} mm.`),
+})
+
+/**
+ * The blocks and how they fit. A label that is in use since before each language said its fibres may be too short for the longer lines: it keeps
+ * printing as it did, so that no work stops, and says what is to be done. A new one, or a new version, is only taken into use when all of it fits.
+ */
+function builtFor(template: LabelTemplateFacts, values: LabelValues): { readonly built: Built; readonly fit: ReturnType<typeof fitOf>; readonly saysOnce: { readonly neededMm: string } | null } {
   const built = buildBlocks(template, values)
   const fit = fitOf(template, built.blocks)
+  const short = ({ problems }: ReturnType<typeof fitOf>): boolean => problems.some(({ path }) => path === 'heightMm')
+  if (template.status !== 'ACTIVE' || !short(fit)) return { built, fit, saysOnce: null }
+  const before = buildBlocks(template, values, true)
+  const fits = fitOf(template, before.blocks)
+  if (short(fits)) return { built, fit, saysOnce: null }
+  const neededMm = heightFor(template, fit)
+  return { built: { ...before, warnings: [...before.warnings, tooShort(template, neededMm)] }, fit: fits, saysOnce: { neededMm } }
+}
+
+/** The label of one cell: the blocks, where each value came from, and every problem that stops a garment label. */
+export function renderLabel(template: LabelTemplateFacts, values: LabelValues): RenderedLabel {
+  const { built, fit, saysOnce } = builtFor(template, values)
   const problems: Issue[] = [...template.storedProblems, ...contentProblems(template), ...styleProblems(template, values.style)]
   const warnings: Issue[] = [...styleWarnings(template, values.style), ...built.warnings]
   if (template.styleId !== null && template.styleId !== values.style.id) {
@@ -738,6 +779,7 @@ export function renderLabel(template: LabelTemplateFacts, values: LabelValues): 
     warnings,
     printable: problems.length === 0,
     missingLanguages: missing,
+    saysOnce,
     openMeasures: openMeasures(values.size?.bodyMeasures ?? null),
     lacksFibres: bare,
     ...(({ again, lacks }) => ({ measuredAgain: again, lacksMeasures: lacks }))(values.size?.toMeasure ? personOnLabel(classificationOf(values.style).standardCode, values.size.person ?? []) : { again: null, lacks: [] }),
@@ -759,12 +801,19 @@ const PROBE_STYLE = (template: LabelTemplateFacts): LabelStyle => ({
   companyId: template.companyId,
 })
 
+/** All that a size says of the body on a garment label: a label with room for these has room for every size. */
+export const EVERY_MEASURE: LabelBodyMeasures = Object.freeze({
+  chest: { min: '100', max: '104', unit: 'cm' },
+  height: { min: '176', max: '182', unit: 'cm' },
+  waist: { min: '100', max: '104', unit: 'cm' },
+})
+
 /** Values of typical length for the fit check when no cell is given: what a garment label of the style would print. */
 export function probeValues(style: LabelStyle, date: BusinessDate): LabelValues {
   return {
     style,
     colourway: { id: style.id, code: 'XXX', name: 'Xxxxxxxxxx' },
-    size: { code: '52', label: '52 (L)', scaleId: style.id, scaleCode: 'XXXXXXXX', bodyMeasures: { chest: { min: '100', max: '104', unit: 'cm' }, height: { min: '176', max: '182', unit: 'cm' } } },
+    size: { code: '52', label: '52 (L)', scaleId: style.id, scaleCode: 'XXXXXXXX', bodyMeasures: EVERY_MEASURE },
     certificate: null,
     identification: { kind: style.tracking ?? 'BATCH', value: usualNumber(style), recordType: null, recordId: null, reference: null },
     manufactured: { date, recordType: 'WorkOrder', recordId: style.id, reference: 'XX-00000' },
@@ -781,9 +830,26 @@ export function probeValues(style: LabelStyle, date: BusinessDate): LabelValues 
  * of a shared template, whose style nobody knows yet).
  */
 export function activationProblems(template: LabelTemplateFacts, style: LabelStyle | null, date: BusinessDate, numberLike?: string): Issue[] {
-  const values = probeValues(style ?? { ...PROBE_STYLE(template), ...(numberLike === undefined ? {} : { numberLike }) }, date)
+  const { fit } = builtFor(template, usualLabel(template, style, date, numberLike))
+  return [...template.storedProblems, ...contentProblems(template), ...(style ? styleProblems(template, style) : []), ...fit.problems]
+}
+
+/**
+ * A label in use that has no room for all it should say in each of its languages, whatever garment it is printed for: said on its own page and in
+ * the list, so that the office hears it whoever prints. Null: it has room, or it is not in use (then activation asks).
+ */
+export function roomWarning(template: LabelTemplateFacts, style: LabelStyle | null, date: BusinessDate): Issue | null {
+  if (template.status !== 'ACTIVE') return null
+  const draft = { ...template, status: 'DRAFT' as const }
+  const { fit } = builtFor(draft, usualLabel(draft, style, date))
+  return fit.problems.some(({ path }) => path === 'heightMm') ? tooShort(template, heightFor(template, fit)) : null
+}
+
+/** What a label usually prints for this style: values of typical length. */
+function usualLabel(template: LabelTemplateFacts, style: LabelStyle | null, date: BusinessDate, numberLike?: string): LabelValues {
+  const usual = probeValues(style ?? { ...PROBE_STYLE(template), ...(numberLike === undefined ? {} : { numberLike }) }, date)
+  // A label in use was taken into use when only two were asked: it is not called broken today for the third (`roomWarning` says it).
+  const values: LabelValues = template.status === 'ACTIVE' && usual.size ? { ...usual, size: { ...usual.size, bodyMeasures: { chest: EVERY_MEASURE.chest!, height: EVERY_MEASURE.height! } } } : usual
   // B-W2b-GF2: an origin claim of typical length ("Made in Italy" and a translation) takes its room in the fit check.
-  const probe: LabelValues = template.originClaimKey ? { ...values, originClaim: { key: template.originClaimKey, texts: template.languages.slice(0, 2).map((language, index) => ({ language, text: index === 0 ? 'Xxxx xx Xxxxx' : 'Xxxxxxxxx xx Xxxxxx' })) } } : values
-  const built = buildBlocks(template, probe)
-  return [...template.storedProblems, ...contentProblems(template), ...(style ? styleProblems(template, style) : []), ...fitOf(template, built.blocks).problems]
+  return template.originClaimKey ? { ...values, originClaim: { key: template.originClaimKey, texts: template.languages.slice(0, 2).map((language, index) => ({ language, text: index === 0 ? 'Xxxx xx Xxxxx' : 'Xxxxxxxxx xx Xxxxxx' })) } } : values
 }

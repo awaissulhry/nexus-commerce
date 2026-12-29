@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { LABELS_MANAGE, LABELS_VIEW } from '@nexus/factory-domain/compliance/labels/permissions'
-import { activationProblems, type LabelTemplateFacts } from '@nexus/factory-domain/compliance/labels/render'
+import { activationProblems, roomWarning, type LabelTemplateFacts } from '@nexus/factory-domain/compliance/labels/render'
 import {
   careOf,
   compositionOf,
@@ -240,7 +240,8 @@ export async function usageOf(client: Reader, context: RequestContext, templateI
 
 /** The template's problems and warnings, as activation would see them now: its own, and its style's. */
 export function checksOf(facts: LabelTemplateFacts, style: LabelStyle | null, today: BusinessDate): { problems: Issue[]; warnings: Issue[] } {
-  return { problems: activationProblems(facts, style, today), warnings: style ? styleWarnings(facts, style) : [] }
+  const room = roomWarning(facts, style, today)
+  return { problems: activationProblems(facts, style, today), warnings: [...(style ? styleWarnings(facts, style) : []), ...(room ? [room] : [])] }
 }
 
 export function templateView(row: TemplateRow, style: StyleRow | null, today: BusinessDate): TemplateView {

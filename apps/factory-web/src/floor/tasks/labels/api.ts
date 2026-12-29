@@ -122,6 +122,8 @@ const printedLine = z.object({
   serials: z.array(z.object({ id: z.string(), serial: z.string(), job: printJobSchema.nullable(), problem: z.string().nullable() })),
   job: printJobSchema.nullable(),
   problem: z.string().nullable(),
+  /** The label has no room for all its languages: the office makes a taller one. */
+  saysOnce: z.boolean().optional(),
 })
 export type PrintedLine = z.infer<typeof printedLine>
 
