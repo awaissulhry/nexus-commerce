@@ -318,12 +318,12 @@ export interface CreateReportTaskSpec {
   metricKeys: string[]
 }
 
-/** POST /ad_report_task → returns the eBay task id (Location header). */
 /** eBay read the question and said no (a day it no longer has, a campaign it does not know). To ask the same again gives the same. */
 export class EbayReportRefusedError extends Error {}
 /** These say something about the call or the account, not about the report. */
 const NOT_THE_REPORT = [401, 403, 408, 429]
 
+/** POST /ad_report_task → returns the eBay task id (Location header). */
 export async function createReportTask(token: string, spec: CreateReportTaskSpec): Promise<string> {
   const body = {
     reportType: spec.reportType,
