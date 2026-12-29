@@ -455,6 +455,31 @@ describe('a batch-tracked style (Q31 (a)): the batch number on N labels, never m
     expect(viewer.cells.every((cell: Json) => cell.jobs === null)).toBe(true)
     expect(keysOf(answer).filter((name) => MONEY.test(name) || /name$/i.test(name))).toEqual(['colourwayName', 'colourwayName'])
   })
+
+  it('a label in use that has no room for all its languages prints what it printed before, and the answer says so; a label with room says nothing', async () => {
+    const [template] = await admin<{ id: string; h: string; composition: unknown }>(`SELECT l.id::text AS id, l."heightMm"::text AS h, l.composition FROM "LabelTemplate" l JOIN "WorkOrder" o ON o."labelTemplateId" = l.id WHERE o.id = $1`, [WO.batch.id])
+    // Active from before: a label is not changed any more in the app.
+    const is = (composition: unknown, heightMm: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "LabelTemplate" SET composition = '${JSON.stringify(composition)}', "heightMm" = ${heightMm} WHERE id = '${template!.id}'; COMMIT;`)
+    const again = async () => (await ok('pack', 'POST', `/production/serials/work-orders/${WO.batch.id}/reprint`, { workOrderSizeId: cellOf(WO.batch), count: 1, reason: 'Smudged once more' }, 201, freshKey())).reprinted
+    const paper = async (job: string) => (await admin<{ zpl: string }>('SELECT zpl FROM "PrintJob" WHERE id = $1', [job]))[0]!.zpl
+    const three = [
+      { part: 'outer fabric', fibres: [{ fibre: 'polyamide', percent: '60' }, { fibre: 'polyester', percent: '28' }, { fibre: 'elastane', percent: '12' }] },
+      { part: 'lining', fibres: [{ fibre: 'polyester', percent: '80' }, { fibre: 'cotton', percent: '20' }] },
+      { part: 'padding', fibres: [{ fibre: 'polyester', percent: '100' }] },
+    ]
+    try {
+      await is(three, '80')
+      const short = await again()
+      expect(short).toMatchObject({ problem: null, saysOnce: true })
+      expect(await paper(short.job.id)).toContain('^FDpadding: 100% polyester^FS')
+    } finally {
+      await is(template!.composition, template!.h)
+    }
+    const whole = await again()
+    expect(whole.problem).toBeNull()
+    expect('saysOnce' in whole).toBe(false)
+    expect(await paper(whole.job.id)).toContain('petto / chest')
+  })
 })
 
 describe('two benches at once: the cap holds under concurrency', () => {
