@@ -697,7 +697,7 @@ describe('B-SA-089 golden flow sales page: one change of Alpha’s order told to
     // Accept stays held until the extra pieces' outcome is picked (Round 4: they start unpicked); nothing is written meanwhile.
     const held = await call(bea, 'POST', `/sales/change-requests/${request.id}/accept`, { version: request.version, answer: ACCEPT_ANSWER })
     expect(held.status).toBe(409)
-    expect(held.body.error.issues).toEqual([{ path: 'refusal/EXTRA_OUTCOME', message: 'Choose what happens to the 2 extra pieces' }])
+    expect(held.body.error.issues).toEqual([{ path: 'refusal/EXTRA_OUTCOME', message: 'Choose what happens to the 2 extra pieces', words: { en: 'Choose what happens to the 2 extra pieces', it: 'Scegli cosa fare dei 2 pezzi in più' } }])
     expect(await requestRow(request.id as string)).toMatchObject({ status: 'OPEN', version: request.version })
     expect(await lineSize(G.X.lineId, '52')).toBe(4)
     expect(await admin('SELECT id FROM "WorkOrderChange" WHERE "salesOrderId" = $1', [G.X.orderId])).toEqual([])

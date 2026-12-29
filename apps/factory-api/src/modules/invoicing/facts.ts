@@ -297,13 +297,16 @@ export async function depositInvoicedGross(db: Reader, depositRequestId: string,
   return invoices.reduce((sum, row) => sum + row.grossTotal, 0) - (credits._sum.grossTotal ?? 0)
 }
 
+/** The code of a change's fee or a sample round's charge is our own number: it keeps them billed once (./from-shipment/fees), and no customer reads it. */
+const ownKey = (line: Pick<LineRow, 'kind' | 'chargeKind' | 'itemCode'>): boolean => line.kind === 'CHARGE' && (line.chargeKind === 'SAMPLES' || (line.chargeKind === 'FEE' && /\/R\d+$/.test(line.itemCode ?? '')))
+
 /** A line row as the document mapping reads it. */
 export function storedLineOf(line: LineRow) {
   return {
     seq: line.seq,
     kind: line.kind,
     description: line.description,
-    itemCode: line.itemCode,
+    itemCode: ownKey(line) ? null : line.itemCode,
     quantity: line.quantity.toFixed(4),
     uom: line.uom,
     unitPrice: line.unitPrice.toFixed(6),

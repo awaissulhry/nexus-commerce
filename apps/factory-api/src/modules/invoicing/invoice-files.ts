@@ -1,3 +1,4 @@
+import { customerOrderRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { fromMinorUnits } from '@nexus/factory-domain/core/money'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
@@ -57,7 +58,8 @@ export async function issuedInvoiceOf(db: Reader, invoiceId: string, shown: { re
   const ddts = ddtIds.length > 0 ? await db.ddt.findMany({ where: { id: { in: ddtIds } }, select: { id: true, number: true, documentDate: true }, orderBy: [{ documentDate: 'asc' }, { number: 'asc' }] }) : []
   const depositIds = [...new Set(lines.flatMap((line) => (line.depositInvoiceId ? [line.depositInvoiceId] : [])))]
   const deposits = depositIds.length > 0 ? await db.invoice.findMany({ where: { id: { in: depositIds } }, select: { id: true, number: true, issueDate: true } }) : []
-  const order = invoice.salesOrderId ? await db.salesOrder.findUnique({ where: { id: invoice.salesOrderId }, select: { number: true, orderDate: true } }) : null
+  const order = invoice.salesOrderId ? await db.salesOrder.findUnique({ where: { id: invoice.salesOrderId }, select: { customerRef: true, customerSeq: true, orderDate: true } }) : null
+  const orderRef = order ? customerOrderRefOf(order) : null
   const credits = invoice.creditOfId ? await db.invoice.findUnique({ where: { id: invoice.creditOfId }, select: { number: true, issueDate: true } }) : null
   // B-W2b-396 (FIN-063): the invoice's language (its own; an older invoice's is its customer's), its rate kept at the issue.
   const printed = (await languageAndRateOf(db, invoice.id))!
@@ -115,7 +117,7 @@ export async function issuedInvoiceOf(db: Reader, invoiceId: string, shown: { re
     // B-OP-033 (order page N5): beside its lines' Nexus DDTs, the paper DDTs it cites (goods recorded as made elsewhere).
     ddts: citedDdts(ddts.map((ddt) => ({ number: ddt.number, date: day(ddt.documentDate) })), invoice.documentRefs),
     credits: credits && credits.number && credits.issueDate ? { number: credits.number, issueDate: day(credits.issueDate) } : await depthRelatedOf(db, invoice),
-    salesOrder: order ? { number: order.number, date: day(order.orderDate) } : null,
+    salesOrder: order && orderRef ? { number: orderRef, date: day(order.orderDate) } : null,
     paymentTerms: paymentTermsOf(invoice.paymentTerms),
     // B-W2b-392: the declaration of intent printed on its N3.5 lines.
     declarationOfIntent: await printedDeclarationOf(db, invoice.id),

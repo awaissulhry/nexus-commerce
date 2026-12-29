@@ -1,4 +1,5 @@
 import type { RepairTurn } from '../sales/repairs/turn'
+import type { ReceiptStop } from '../inventory/receipts/released'
 import type { DepositWaitsFor } from '../invoicing/deposit-waits'
 import { oneDay } from '../alerts/one-day'
 import type { BusinessDate } from '../core/time'
@@ -363,6 +364,15 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'REPAIR_TURN.FAILED': '{number} failed its safety check: back into repair, or scrap it ({garment}, {customer}).',
   'REPAIR_TURN.SEND': '{number} is ready: send the garment back ({garment}, {customer}).',
   'REPAIR_TURN.blocks': 'The customer waits for this garment.',
+  'RECEIPT_STOPPED.MONTH': '{supplier}: the goods of receipt {number} are here and not in stock: the month is closed.',
+  'RECEIPT_STOPPED.RIGHT': '{supplier}: the goods of receipt {number} are here and not in stock: who recorded them may not receive goods any more.',
+  'RECEIPT_STOPPED.PLACE': '{supplier}: the goods of receipt {number} are here and not in stock: their place takes no goods.',
+  'RECEIPT_STOPPED.COUNT': '{supplier}: the goods of receipt {number} are here and not in stock: their place is being counted.',
+  'RECEIPT_STOPPED.MORE_CAME': '{supplier}: the goods of receipt {number} are here and not in stock: more of the same came since. Look if it is the same delivery.',
+  'RECEIPT_STOPPED.LATE': '{supplier}: the goods of receipt {number} are here and not in stock yet.',
+  'RECEIPT_STOPPED.ORDER': '{supplier}: the goods of receipt {number} are here and not in stock: their order takes no goods any more.',
+  'RECEIPT_STOPPED.OTHER': '{supplier}: the goods of receipt {number} are here and not in stock.',
+  'RECEIPT_STOPPED.blocks': 'Until it is posted nobody can use these goods.',
   'FINAL_INSPECTION.NOT_STARTED_one': '{number}: {count} piece waits for its final inspection ({style}).',
   'FINAL_INSPECTION.NOT_STARTED_other': '{number}: {count} pieces wait for their final inspection ({style}).',
   'FINAL_INSPECTION.OPEN_one': '{number}: the final inspection is open for {count} piece ({style}).',
@@ -465,6 +475,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.REPAIR_TURN.workorders_manage': 'You make work orders at this site.',
   'why.REPAIR_TURN.workorders_release': 'You release work orders at this site.',
   'why.REPAIR_TURN.sales_repairs_ship': 'You send repaired garments back.',
+  'why.RECEIPT_STOPPED.inventory_receive': 'You receive goods at this site.',
   'why.FINAL_INSPECTION.quality_inspections_record': 'You check garments at this site, for this customer.',
   'why.REPAIR_TO_CHECK.sales_repairs_check': 'You sign the safety check of repaired garments.',
   'why.DESIGNER_WAITS.threads_groups_manage': 'You look after what goes to this customer.',
@@ -918,6 +929,9 @@ export const noteMissingWords = (facts: { readonly number: string; readonly cust
 
 /** The next act of ours on a repair. */
 export const repairTurnWords = (turn: Exclude<RepairTurn, 'CHECK'>, facts: { readonly number: string; readonly garment: string; readonly customer: string }): RowWords => ({ sentence: phrase(`REPAIR_TURN.${turn}`, facts), blocks: phrase('REPAIR_TURN.blocks') })
+
+/** Goods that came, have every yes and could not be posted (inventory/receipts/released). */
+export const receiptStoppedWords = (stop: ReceiptStop, facts: { readonly number: string; readonly supplier: string }): RowWords => ({ sentence: phrase(`RECEIPT_STOPPED.${stop}`, facts), blocks: phrase('RECEIPT_STOPPED.blocks') })
 
 /** Finished garments whose order has its final inspection still to come (`open`: it was started). */
 export function finalInspectionWords(facts: { readonly number: string; readonly style: string; readonly count: number; readonly open: boolean }): RowWords {

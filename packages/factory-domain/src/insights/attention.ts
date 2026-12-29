@@ -29,7 +29,7 @@ import { DECLARATIONS_MANAGE } from '../product/compliance/permissions'
 import { PRODUCTION_SCAN_CORRECT } from '../production/scans/permissions'
 import { WORKORDERS_MANAGE, WORKORDERS_RELEASE, WORKORDERS_VIEW } from '../production/work-orders/permissions'
 import { PURCHASING_SEND, PURCHASING_VIEW } from '../purchasing/permissions'
-import { INVENTORY_STOCK_VIEW } from '../inventory/permissions'
+import { INVENTORY_RECEIVE, INVENTORY_STOCK_VIEW } from '../inventory/permissions'
 import { QUALITY_LOTS_REJECT, QUALITY_LOTS_RELEASE, QUALITY_LOTS_VIEW } from '../quality/lab/permissions'
 import { QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIONS_VIEW } from '../quality/final/permissions'
 import { QUALITY_NCR_APPROVE, QUALITY_NCR_VIEW } from '../quality/ncr/permissions'
@@ -180,6 +180,8 @@ export const ATTENTION_KINDS = [
   'NOTE_MISSING',
   'RETURN_TURN',
   'REPAIR_TURN',
+  // Goods that came, have their yes and could not be posted: they stand there and are in no stock.
+  'RECEIPT_STOPPED',
   // An invoice of a supplier waits for one more person's yes: for whoever may say it, until they do (or say no).
   'SUPPLIER_INVOICE_YES',
   // A customer is late with an invoice, and no reminder is written: for whoever may write one, until it is paid, reminded or stopped.
@@ -658,6 +660,17 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [SALES_REPAIRS_MANAGE, WORKORDERS_MANAGE, WORKORDERS_RELEASE, SALES_REPAIRS_RECEIVE, SALES_REPAIRS_SHIP],
     decide: 'OPEN',
     live: ['repair.created', 'repair.changed', 'repair.stage_changed', 'repair.safety_checked', 'repair_estimate.sent', 'repair_estimate.answered', 'repair_estimate.withdrawn', 'workorder.created', 'workorder.released', 'workorder.status_changed', 'production.scan_recorded'],
+  }),
+  // A goods receipt with every yes that could not be posted (inventory/receipts/released): for whoever receives goods there.
+  RECEIPT_STOPPED: rule({
+    kind: 'RECEIPT_STOPPED',
+    // One person's own act, not news for everybody: a row of theirs on Today.
+    category: 'APPROVAL',
+    label: 'Goods that could not be posted',
+    view: INVENTORY_STOCK_VIEW,
+    act: [INVENTORY_RECEIVE],
+    decide: 'OPEN',
+    live: ['inventory.receipt_released', 'inventory.receipt_posted'],
   }),
   // An invoice of a supplier that waits for one more person's yes; a customer late with their money whom nobody reminds.
   SUPPLIER_INVOICE_YES: rule({

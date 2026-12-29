@@ -218,6 +218,8 @@ function Settings({ model, actions, currencies, depth }: { model: FinanceSetting
 }
 
 const missingKey = (path: string): string => {
+  if (path.endsWith('vatNumber/WRONG')) return 'settings.missing.vatWrong'
+  if (path.endsWith('fiscalCode/WRONG')) return 'settings.missing.fiscalWrong'
   if (path.endsWith('vatNumber') || path.endsWith('taxNumber')) return 'settings.missing.vatNumber'
   if (path.endsWith('regimeFiscale')) return 'settings.missing.regime'
   if (path.endsWith('address')) return 'settings.missing.address'
