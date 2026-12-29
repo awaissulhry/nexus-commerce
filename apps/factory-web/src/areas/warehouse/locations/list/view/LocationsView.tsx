@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Download, FolderInput, Lock, MapPin, MoreHorizontal, Plus, Printer, Search, Unlock } from 'lucide-react'
+import { USUAL_PLACES } from '@nexus/factory-domain/inventory/locations/usual'
+import { Download, FolderInput, Lock, MapPin, MoreHorizontal, Plus, Printer, Search, Unlock, Warehouse } from 'lucide-react'
 import { Banner, EmptyState, EntityPath, Menu } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Toggle } from '@nexus/ui/primitives'
@@ -15,7 +16,7 @@ import type { LiveState } from '../../../../_shared/buying/hooks'
 import type { LocationView, SiteLocations, StockOverview, Uom } from '../../../../_shared/stock/api'
 import { movesHref, unitTotals } from '../../../../_shared/stock/model'
 import { NoAccess, ReadFailed, StockMessages } from '../../../../_shared/stock/parts'
-import { archivedSwitched, barRows, LOCATIONS_NAMESPACES, placeRows, searchRows, showsArchived, type ListAddress, type LocationsCan, type PlaceRow } from '../../model'
+import { archivedSwitched, barRows, LOCATIONS_NAMESPACES, placeRows, searchRows, showsArchived, type ListAddress, type LocationsCan, type PlaceRow, type locationWriteProblem } from '../../model'
 import { LocationDialogs, type DialogActions, type LocationDialog } from '../../view/LocationDialogs'
 import '../../locations.css'
 // B-W2b-327: Status (blocked), Default for, the label code, Block / Unblock, Print labels and the bin labels PDF.
@@ -73,7 +74,10 @@ export interface LocationsListActions extends DialogActions, DepthDialogActions 
   onOpen?: (location: LocationView) => void
   onExport?: (rows: readonly PlaceRow[]) => void
   onDismissNotice?: () => void
+  /** The usual places a site lacks, in one press; why it did not go, or null. */
+  onStart?: () => Promise<StartProblem | null>
 }
+type StartProblem = ReturnType<typeof locationWriteProblem>
 
 /**
  * SCR-065 — Warehouse › Settings › Locations (design warehouse.locations, lc-tree): the site's places as a tree on the
@@ -114,6 +118,9 @@ function LocationsList({ model, actions, printActions }: { model: LocationsListM
   }, [query])
   const [selected, setSelected] = useState<readonly string[]>(model.selected ?? [])
   const [dialog, setDialog] = useState<LocationDialog | null>(model.dialog ?? null)
+  /** The press of the usual places at a site without any: it runs, and why it did not go. */
+  const [starting, setStarting] = useState(false)
+  const [startProblem, setStartProblem] = useState<StartProblem | null>(null)
   useEffect(() => setDialog(model.dialog ?? null), [model.dialog])
   const [help, setHelp] = useState(!!model.helpOpen)
 
@@ -301,11 +308,25 @@ function LocationsList({ model, actions, printActions }: { model: LocationsListM
       <EmptyState
         icon={<MapPin size={22} aria-hidden />}
         title={t('lc.empty.title')}
-        description={model.can.manage ? t('lc.empty.body') : t('lc.empty.bodyView')}
+        description={model.can.manage ? t('lc.empty.body', { places: USUAL_PLACES.map((place) => place.name[locale]).join(', ') }) : t('lc.empty.bodyView')}
         action={
           model.can.manage ? (
             <span className="fw-stock-actions">
-              <Button size="sm" variant="primary" onClick={() => setDialog({ kind: 'new', parentId: null })}>
+              <Button
+                size="sm"
+                variant="primary"
+                heldReason={starting ? t('lc.empty.starting') : null}
+                onClick={() => {
+                  setStarting(true)
+                  void Promise.resolve(actions?.onStart?.()).then((problem) => {
+                    setStarting(false)
+                    setStartProblem(problem ?? null)
+                  })
+                }}
+              >
+                <Warehouse size={13} aria-hidden /> {t('lc.empty.start')}
+              </Button>
+              <Button size="sm" onClick={() => setDialog({ kind: 'new', parentId: null })}>
                 <Plus size={13} aria-hidden /> {t('lc.new.button')}
               </Button>
               {model.can.importer && (
@@ -399,6 +420,7 @@ function LocationsList({ model, actions, printActions }: { model: LocationsListM
           }
         />
       )}
+      {startProblem && <Banner tone="danger" title={t(startProblem.key)} />}
       {model.can.stock && model.stock.problem && <ReadFailed problem={model.stock.problem} onRetry={actions?.onRetry} />}
       {model.can.stock && model.stock.value?.truncated && <Banner tone="warning" title={t('lc.stock.truncated')} /> /* gh-s4 (glitch hunt SK-6) */}
 

@@ -1,6 +1,8 @@
 import { newId } from '@nexus/factory-domain/core/ids'
 import { freePlaceCode, missingPlaces, type UsualPlace } from '@nexus/factory-domain/inventory/locations/usual'
-import type { CommandTools, CommandTx } from '../../../core/command'
+import { INVENTORY_LOCATIONS_MANAGE } from '@nexus/factory-domain/inventory/permissions'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
+import { assertWholeAnywhere, assertWholeWarehouse, officeContextOf, placeOf, siteFor } from '../ledger/access'
 import { locationChanged } from './locations'
 
 /**
@@ -47,4 +49,18 @@ export async function usualPlacesInCommand(tools: CommandTools, site: { readonly
     }
   }
   return missing.length
+}
+
+/** The places a site starts with, those it lacks, in one press (locations/usual). None missing: nothing is made, and it says so. */
+export async function startPlaces(caller: CommandCaller, siteId: string, idempotencyKey?: string): Promise<{ readonly made: readonly { readonly id: string; readonly code: string; readonly name: string }[] }> {
+  const context = officeContextOf(caller)
+  assertWholeAnywhere(context, INVENTORY_LOCATIONS_MANAGE)
+  const site = await siteFor(caller, siteId, INVENTORY_LOCATIONS_MANAGE, 'body/siteId')
+  assertWholeWarehouse(context, INVENTORY_LOCATIONS_MANAGE, placeOf(site))
+  const { result } = await command(caller, { name: 'inventory.locations.start', idempotencyKey, input: { siteId } }, async (tools) => {
+    const before = (await tools.tx.location.findMany({ where: { siteId: site.id }, select: { id: true } })).map((row) => row.id)
+    if ((await usualPlacesInCommand(tools, site)) === 0) tools.audit({ recordType: 'Site', recordId: site.id, companyId: site.companyId, siteId: site.id, after: { unchanged: true } })
+    return { made: await tools.tx.location.findMany({ where: { siteId: site.id, id: { notIn: before } }, orderBy: { code: 'asc' }, select: { id: true, code: true, name: true } }) }
+  })
+  return result
 }
