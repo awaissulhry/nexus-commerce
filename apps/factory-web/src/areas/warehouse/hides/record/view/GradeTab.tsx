@@ -3,7 +3,7 @@
 import { useMemo } from 'react'
 import { Ruler, Scale } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue } from '@nexus/ui/components'
-import { type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Checkbox, Input, Pill, Select, Spinner } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { EditModeBar, Modal, Textarea, Timeline } from '../../../../../lib/i18n/ds-parts'
