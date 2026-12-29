@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { FILES_MANAGE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Grant } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -39,9 +39,9 @@ import type { Room } from '../../../platform/files/room'
 
 type Capability = 'approve' | 'comment' | 'upload'
 const CAPABILITY_WORDS: Readonly<Record<Capability, string>> = {
-  approve: 'Your access lets you read our jobs, not answer them: ask your admin for the right to approve.',
-  comment: 'Your access lets you read our jobs, not report on them: ask your admin for the right to comment.',
-  upload: 'Your access lets you read our jobs, not send files: ask your admin for the right to upload.',
+  approve: saidAlways('Your access lets you read our jobs, not answer them: ask your admin for the right to approve.', 'Potete leggere le nostre lavorazioni, ma non rispondere: chiedete al vostro amministratore il permesso di approvare.'),
+  comment: saidAlways('Your access lets you read our jobs, not report on them: ask your admin for the right to comment.', 'Potete leggere le nostre lavorazioni, ma non scrivere: chiedete al vostro amministratore il permesso di scrivere.'),
+  upload: saidAlways('Your access lets you read our jobs, not send files: ask your admin for the right to upload.', 'Potete leggere le nostre lavorazioni, ma non mandare file: chiedete al vostro amministratore il permesso di mandare file.'),
 }
 
 interface Prepared {

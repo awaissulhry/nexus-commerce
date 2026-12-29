@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import type { Grant, Permission } from '../../core/permissions'
 import { isGrain, type Grain } from '../grains/grains'
 import { grantOf } from '../roles/roles'
@@ -59,17 +60,17 @@ export interface PortalAccessWordsInput {
 export function portalAccessWords(problem: PortalAccessProblem, input: PortalAccessWordsInput): string {
   switch (problem) {
     case 'PAUSED':
-      return `Your access to the ${input.company} portal is paused. Contact ${input.contact}.`
+      return said(`Your access to the ${input.company} portal is paused. Contact ${input.contact}.`, `Il vostro accesso al portale di ${input.company} è in pausa. Scrivete a ${input.contact}.`)
     case 'ENDED':
       return input.accessUntil
-        ? `Your access to the ${input.company} portal ended on ${input.accessUntil}. Contact ${input.contact} if you still need it.`
-        : `Your access to the ${input.company} portal has ended. Contact ${input.contact} if you still need it.`
+        ? said(`Your access to the ${input.company} portal ended on ${input.accessUntil}. Contact ${input.contact} if you still need it.`, `Il vostro accesso al portale di ${input.company} è finito il ${input.accessUntil}. Se vi serve ancora, scrivete a ${input.contact}.`)
+        : said(`Your access to the ${input.company} portal has ended. Contact ${input.contact} if you still need it.`, `Il vostro accesso al portale di ${input.company} è finito. Se vi serve ancora, scrivete a ${input.contact}.`)
     case 'INVITATION_ENDED':
-      return `Your invitation to the ${input.company} portal is no longer valid. Ask ${input.contact} for a new one.`
+      return said(`Your invitation to the ${input.company} portal is no longer valid. Ask ${input.contact} for a new one.`, `Il vostro invito al portale di ${input.company} non vale più. Chiedetene uno nuovo a ${input.contact}.`)
     case 'PORTAL_OFF':
-      return `The ${input.company} portal is not switched on for your organisation yet. Contact ${input.contact}.`
+      return said(`The ${input.company} portal is not switched on for your organisation yet. Contact ${input.contact}.`, `Il portale di ${input.company} non è ancora aperto per la vostra azienda. Scrivete a ${input.contact}.`)
     case 'TERMS_NOT_PUBLISHED':
-      return `The ${input.company} portal is not open yet: its portal terms are not published. Contact ${input.contact}.`
+      return said(`The ${input.company} portal is not open yet: its portal terms are not published. Contact ${input.contact}.`, `Il portale di ${input.company} non è ancora aperto: mancano le sue regole. Scrivete a ${input.contact}.`)
   }
 }
 

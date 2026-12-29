@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { CompanyLegal } from '@nexus/factory-domain/documents/model'
@@ -119,7 +119,7 @@ export async function returnGoodsInCommand(
       // FR-1f (review R1; the brand wall): the holder is named to a person who reaches every customer at the site; a person limited
       // to some parties (the supplier's buyer) reads neutral words, the path kept.
       const neutral = await otherWorkFor(tx, context, PURCHASING_CLAIMS_RETURN, { companyId: claim.companyId, siteId: claim.siteId })
-      const issues = holding.map((row) => ({ path: `body/lines/${going.findIndex((line) => line.hideId === row.hideId)}`, message: neutral ? neutral('HIDE', hides.get(row.hideId!) ?? null) : `Hide ${hides.get(row.hideId!)} is reserved for ${demandWords(row, demands)}: release that reservation first.` }))
+      const issues = holding.map((row) => ({ path: `body/lines/${going.findIndex((line) => line.hideId === row.hideId)}`, message: neutral ? neutral('HIDE', hides.get(row.hideId!) ?? null) : said(`Hide ${hides.get(row.hideId!)} is reserved for ${demandWords(row, demands)}: release that reservation first.`, `La pelle ${hides.get(row.hideId!)} è riservata per ${demandWords(row, demands)}: prima libera quella riserva.`) }))
       throw new ReservationRefusedError(issues.length === 1 ? issues[0]!.message : `${issues.length} hides are reserved: release their reservations first.`, issues)
     }
   }

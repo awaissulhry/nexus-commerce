@@ -1,7 +1,7 @@
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { gainsCustomer, passKnownContent } from '../../../platform/files/known-content'
 import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
@@ -78,15 +78,15 @@ export async function customerAsksOf(caller: CommandCaller, query: { readonly re
   })
 }
 
-export const FILE_NOT_OF_ORDER = 'Upload the file on this order first: it answers the ask on this order.'
-export const FILE_NOT_SHARED = 'Share the file with the customer: it answers the customer\'s ask.'
+export const FILE_NOT_OF_ORDER = saidAlways('Upload the file on this order first: it answers the ask on this order.', 'Prima carica il file su questo ordine: risponde alla richiesta di questo ordine.')
+export const FILE_NOT_SHARED = saidAlways('Share the file with the customer: it answers the customer\'s ask.', 'Condividi il file con il cliente: è la risposta alla sua richiesta.')
 /** owr-s2-9b: a file already shared with another customer never answers this one's ask. */
-export const FILE_OTHER_CUSTOMER = 'This file is shared with another customer: upload the file for this ask on this order.'
+export const FILE_OTHER_CUSTOMER = saidAlways('This file is shared with another customer: upload the file for this ask on this order.', 'Questo file è condiviso con un altro cliente: carica su questo ordine il file per questa richiesta.')
 /** owr-s2-9b: an earlier version is never shared more widely (the platform's rule). */
-export const FILE_EARLIER_VERSION = 'This is an earlier version of a file: answer with the current version.'
-export const FILE_NOT_READY = 'The file is still being checked. Answer the ask when it is ready.'
+export const FILE_EARLIER_VERSION = saidAlways('This is an earlier version of a file: answer with the current version.', 'Questa è una versione vecchia del file: rispondi con quella di adesso.')
+export const FILE_NOT_READY = saidAlways('The file is still being checked. Answer the ask when it is ready.', 'Il file è ancora in controllo. Rispondi quando è pronto.')
 /** owr-s3-asks: a file taken out of the order (s3-files, N11) answers no ask. */
-export const FILE_REMOVED = 'This file is removed: put it back first, or send another one.'
+export const FILE_REMOVED = saidAlways('This file is removed: put it back first, or send another one.', 'Questo file è stato tolto: prima rimettilo, oppure mandane un altro.')
 
 /** POST /sales/customer-file-asks/:askId/answer { fileId, version } (see the file's head). */
 export async function answerCustomerAsk(caller: CommandCaller, askId: string, body: { readonly fileId: string; readonly version: number; readonly override?: OverrideInput | undefined }, idempotencyKey?: string): Promise<{ ask: OfficeFileAskView }> {

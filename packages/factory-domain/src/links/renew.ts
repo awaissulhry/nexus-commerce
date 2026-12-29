@@ -1,3 +1,4 @@
+import { said, saidAlways } from '../core/errors'
 import { linkTerms, PURPOSE_RULES, type LinkPurpose, type LinkState } from './purposes'
 
 /**
@@ -42,7 +43,7 @@ import { linkTerms, PURPOSE_RULES, type LinkPurpose, type LinkState } from './pu
  */
 
 /** The one answer, whatever the token (links.frame). */
-export const LINK_RENEW_ANSWER = 'We passed this on. If the link was ours, the sender will write to the address it was sent to.'
+export const LINK_RENEW_ANSWER = saidAlways('We passed this on. If the link was ours, the sender will write to the address it was sent to.', 'Abbiamo passato la richiesta. Se il link era nostro, chi l’ha mandato scrive all’indirizzo di prima.')
 
 /** Two requests within this window make one new link. */
 export const LINK_RENEW_COALESCE_MS = 10 * 60 * 1000
@@ -137,7 +138,7 @@ export function makerToldRefusal(facts: MakerToldFacts): MakerToldRefusal | null
 /** A second ask inside ten minutes, in words (the log's line; the page keeps its one answer). */
 export function askedRecentlyWords(lastToldAt: Date, now: Date): string {
   const minutes = Math.max(1, Math.ceil((lastToldAt.getTime() + LINK_RENEW_COALESCE_MS - now.getTime()) / 60_000))
-  return `The person who made this link was told about it already; it is passed on again in ${minutes} minute${minutes === 1 ? '' : 's'} at the earliest.`
+  return said(`The person who made this link was told about it already; it is passed on again in ${minutes} minute${minutes === 1 ? '' : 's'} at the earliest.`, `Chi ha fatto questo link lo sa già. Potete chiederlo di nuovo tra ${minutes === 1 ? '1 minuto' : `${minutes} minuti`}.`)
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000

@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { saidAlways, type Issue } from '../../core/errors'
 import { PURPOSE_RULES } from '../../links/purposes'
 import type { TrackingStatus } from '../labels/tracking'
 import type { ShipmentStatus } from '../shipments'
@@ -97,10 +97,10 @@ export function makeHeld(shipment: EndFacts & { readonly status: ShipmentStatus 
 }
 
 export const MAKE_HELD_WORDS: Readonly<Record<MakeHeld, string>> = Object.freeze({
-  NOT_PACKED: 'The shipment is not packed yet: a tracking link is made once it is packed.',
-  CANCELLED: 'The shipment was cancelled: there is nothing to track.',
-  RETURNED: 'The goods came back to us: no new tracking link is made.',
-  ENDED: 'The goods arrived more than 60 days ago: the tracking page has ended.',
+  NOT_PACKED: saidAlways('The shipment is not packed yet: a tracking link is made once it is packed.', 'La spedizione non è ancora imballata: il link per seguirla si fa dopo.'),
+  CANCELLED: saidAlways('The shipment was cancelled: there is nothing to track.', 'La spedizione è stata annullata: non c’è niente da seguire.'),
+  RETURNED: saidAlways('The goods came back to us: no new tracking link is made.', 'La merce è tornata da noi: non si fa un nuovo link.'),
+  ENDED: saidAlways('The goods arrived more than 60 days ago: the tracking page has ended.', 'La merce è arrivata più di 60 giorni fa: la pagina per seguirla è chiusa.'),
 })
 
 // ---- where it is ------------------------------------------------------------------------------------------------------
@@ -260,4 +260,4 @@ export const postcodeMatches = (shipTo: unknown, typed: string): boolean => {
 }
 
 /** The one answer of a search that found nothing, whatever was wrong. */
-export const SEARCH_MISS = 'No shipment found for these details.'
+export const SEARCH_MISS = saidAlways('No shipment found for these details.', 'Con questi dati non troviamo una spedizione.')

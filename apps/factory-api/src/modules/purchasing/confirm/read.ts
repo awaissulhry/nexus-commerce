@@ -1,3 +1,4 @@
+import { saidAlways } from '@nexus/factory-domain/core/errors'
 import type { FastifyRequest } from 'fastify'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { evidenceNeeds } from '@nexus/factory-domain/links/evidence'
@@ -23,7 +24,7 @@ import { siteAddressOf } from '../views'
  */
 
 /** The PDF is not on the link (it prints the prices): the page says where it is. */
-export const PDF_WORDS = 'The PDF of this order is in the e-mail we sent you.'
+export const PDF_WORDS = saidAlways('The PDF of this order is in the e-mail we sent you.', 'Il PDF di questo ordine è nell’e-mail che vi abbiamo mandato.')
 
 /** The link session of a purchase order's confirm link; any other link is the one 404 of every dead link. */
 export function confirmLinkOf(request: FastifyRequest): LinkSession {
