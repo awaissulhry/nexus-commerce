@@ -12,7 +12,7 @@ import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-
  * N33 — the filter bar of the machines register, for its list and every tile of it (the status tiles, Checks overdue, No CE). A tile
  * that speaks about a field itself (`without`) does not ask it: pressing it sets that field of the bar.
  */
-export async function machineBar(db: Pick<CommandTx, 'storedFile'>, context: OfficeContext, term: string | undefined, without?: 'nextCheck' | 'ce'): Promise<Prisma.MachineWhereInput> {
+export async function machineBar(db: Pick<CommandTx, 'storedFile' | 'site'>, context: OfficeContext, term: string | undefined, without?: 'nextCheck' | 'ce'): Promise<Prisma.MachineWhereInput> {
   const asks = new Map([...asksOf(actorOf(context), MACHINE_FILTERS, term)].filter(([key]) => key !== without))
   const ce = choiceOf(asks, 'ce')
   // A file names its record by its id, without a relation: the machines with a declaration on file are read first (a register of hundreds).
