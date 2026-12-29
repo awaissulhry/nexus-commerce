@@ -96,7 +96,7 @@ export function PackWindowView({ model, actions }: { readonly model: PackWindowM
         {model.problem ? (
           <div ref={said}>
             <Banner tone={taken ? 'warning' : 'danger'} title={t(model.problem.key)}>
-              {taken ? t('problem.takenHow') : model.problem.detail}
+              {!taken ? model.problem.detail : model.problem.detail ? t('problem.takenOne', { number: model.problem.detail }) : t('problem.takenHow')}
             </Banner>
           </div>
         ) : null}

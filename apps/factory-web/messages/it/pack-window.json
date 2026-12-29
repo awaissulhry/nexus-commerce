@@ -112,6 +112,7 @@
     "forbidden": "Il tuo ruolo non lo fa. Chiedi al magazzino.",
     "TAKEN": "Questi capi non sono più liberi.",
     "takenHow": "Qualcun altro li ha messi in una spedizione, oppure la Qualità li ha ripresi. Chiudi questa finestra: l'elenco è aggiornato.",
+    "takenOne": "{number}: qualcun altro ha messo i suoi capi in una spedizione, oppure la Qualità li ha ripresi. Chiudi questa finestra e scegli di nuovo gli altri ordini: sono ancora liberi.",
     "said": "Non è ancora imballata.",
     "PACKED_BY_OTHER": "Ora la prepara qualcun altro.",
     "WEIGHT_NEEDED": "Scrivi il peso di ogni scatola.",
