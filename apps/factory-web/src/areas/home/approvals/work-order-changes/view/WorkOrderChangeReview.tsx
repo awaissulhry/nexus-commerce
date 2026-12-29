@@ -140,7 +140,7 @@ function Review({ review, prefix, offline, busy = false, nav, actions }: WorkOrd
       >
         {change && (
           <div className="fw-apv-review">
-            <Banner tone="info" title={change.reason === null ? t(`${WOC}.whyHeld`) : t(`${WOC}.why`, { reason: change.reason })} />
+            <Banner tone="info" title={t(`${WOC}.why`, { reason: change.reason })} />
             {review.problem && (
               <Banner
                 tone="danger"

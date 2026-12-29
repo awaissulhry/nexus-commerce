@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { amendmentDiff, amendmentProblems, amendStateProblem, amountMoves, changeOfMoney, customerAsked, leftOutOf, nextRevision, snapshotOf, totalGoesUp, type AmendableLine, type SnapshotHeader, type SnapshotLine } from './amendments' // B-OL-005: + amountMoves, customerAsked, totalGoesUp
 import { AUTOMATIC_REASONS, isAutomaticReason, reasonOr } from './reasons' // B-OL-004
 import { putBackReasonWords, requestReasonWords, serverReasonOf, SERVER_REASON_CODES } from './reasons' // B-OC-012
-import { PRICE_REASONS, reasonForCustomer, reasonWithoutTyped, splitReasonWords } from './reasons'
+import { PRICE_REASONS, reasonForCustomer, reasonHandedOn, reasonWithoutTyped, splitReasonWords } from './reasons'
 
 const header: SnapshotHeader = { customerRef: 'PO-1', requestedDate: null, promiseDate: '2026-12-20', paymentTerms: 'Bonifico', currency: 'EUR', taxMode: 'IT_B2B', netAmount: 624_000, vatAmount: 137_280, grossAmount: 761_280 }
 const blk: SnapshotLine = {
@@ -291,5 +291,8 @@ describe('a change about money, and why it was made', () => {
     const asked = { kind: 'CHANGE', reasonCode: null, askedOn: '2026-12-01' }
     expect(reasonWithoutTyped(requestReasonWords({ ...asked, reason: 'Please: 430 each,\nas agreed.' }))).toBe(requestReasonWords({ ...asked, reason: null }))
     expect(reasonWithoutTyped(requestReasonWords({ ...asked, reason: null }))).toBe(requestReasonWords({ ...asked, reason: null }))
+    // What goes on to the lines and the work orders: never empty, never typed.
+    expect(reasonHandedOn('We take 20 off each.')).toBe(AUTOMATIC_REASONS.amend)
+    expect(reasonHandedOn(PRICE_REASONS.typed)).toBe(PRICE_REASONS.typed)
   })
 })

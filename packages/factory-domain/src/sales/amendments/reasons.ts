@@ -104,3 +104,9 @@ export function reasonForCustomer(reason: string): string {
   const ours = code === 'AUTOMATIC' || code === 'PUT_BACK' || (Object.values(PRICE_REASONS) as string[]).includes(reason) || reason.startsWith(SPLIT_REASON)
   return ours ? '' : reason
 }
+
+/**
+ * The reason that a change about money hands on to what it changes with it (a line taken out, an address, a work order that follows, now or later): never
+ * what a person typed, for those pages, papers and logs are read by people who read no prices. The change itself keeps it, for who does.
+ */
+export const reasonHandedOn = (reason: string): string => reasonWithoutTyped(reason) ?? AUTOMATIC_REASONS.amend

@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase, type Prisma } from '@nexus/factory-db'
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
+import { AUTOMATIC_REASONS } from '@nexus/factory-domain/sales/amendments/reasons'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Actor, Grant, Permission } from '@nexus/factory-domain/core/permissions'
 // B-SA-004c: the office's live wall (what each person's live screen is sent of a work order change).
@@ -77,7 +78,7 @@ const SESSIONS: Record<string, SessionContext> = {
   // Reads the orders, the work and the log, and no prices; the same with prices; and who sets a price.
   maker: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grant(['orders.view', 'workorders.view', 'audit.read'])] },
   makerPrices: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grant(['orders.view', 'workorders.view', 'audit.read', 'money.price' as Permission])] },
-  pricer: { audience: 'office', tenantId: A.tenant, actorId: A.actor, grants: [grant([...WORK, 'money.price' as Permission])] },
+  pricerOnly: { audience: 'office', tenantId: A.tenant, actorId: A.member, grants: [grant(['orders.view', 'orders.manage', 'workorders.view', 'money.price' as Permission])] },
   partner: { audience: 'partner', tenantId: A.tenant, actorId: newId(), partyId: A.brand, grants: [grant(WORK)] },
 }
 
@@ -432,29 +433,31 @@ describe('B-OP-012: the work orders follow an office change in its command (R-4)
     expect((await call('sales', 'POST', `/production/work-order-changes/${waiting.id}/apply`, { version: waiting.version })).statusCode).toBe(403)
   })
 
-  it('why the order was changed goes with it to the work order: about money it is for who reads prices, on the change and in the log; about pieces for everybody', async () => {
-    const [MONEY, PIECES] = ['Made-up: five off each, and one jacket fewer.', 'Made-up: one jacket fewer.']
+  it('why the order was changed goes on to the work orders, now or later; of a change about money never the words that were typed: not on a line, a work order or a row of the log', async () => {
+    const [MONEY, PIECES] = ['Made-up: five off each, and the 50s out.', 'Made-up: one jacket fewer.']
     const order = await salesOrder({ '50': 2, '52': 4 })
-    const draft = await workOrderFor(order, { '50': 2, '52': 4 })
-    const read = async (session: string, changeId: string) => {
-      const { change } = await ok(session, 'GET', `/production/work-order-changes/${changeId}`)
-      const [list, log] = [await ok(session, 'GET', `/production/work-order-changes?workOrderId=${draft.id}`), await ok(session, 'GET', '/audit?limit=200')]
-      return { reason: change.reason, held: change.reasonHeld, says: JSON.stringify([list, log]) }
-    }
-    const pieces = await amend('pricer', order, { '50': 2, '52': 3 }, { reason: PIECES })
-    expect(await read('maker', pieces.workOrders.applied[0].changeId)).toMatchObject({ reason: PIECES, held: false, says: expect.stringContaining(PIECES) })
-    const line = { id: order.lineId, sizes: [{ size: '50', quantity: 1 }, { size: '52', quantity: 3 }], unitPrice: '395' }
-    const money = (await amend('pricer', order, {}, { reason: MONEY, lines: [line] })).workOrders.applied[0].changeId as string
-    const [without, withPrices] = [await read('maker', money), await read('makerPrices', money)]
-    expect([without.reason, without.held]).toEqual([null, true])
-    expect(without.says).not.toContain(MONEY)
-    expect(without.says).toContain(PIECES)
-    expect([withPrices.reason, withPrices.held]).toEqual([MONEY, false])
-    expect(withPrices.says).toContain(MONEY)
-    // The log holds these words on more than the order's own row: each of them is held.
-    expect((await admin<{ type: string }>(`SELECT DISTINCT "recordType" AS type FROM "AuditLog" WHERE reason = $1`, [MONEY])).map((row) => row.type).sort()).toContain('SalesOrder')
+    const released = await workOrderFor(order, { '50': 2 }, true)
+    const draft = await workOrderFor(order, { '52': 4 })
+    const reasonOn = async (changeId: string) => (await ok('maker', 'GET', `/production/work-order-changes/${changeId}`)).change.reason
+    const pieces = await amend('sales', order, { '50': 2, '52': 3 }, { reason: PIECES })
+    expect(await reasonOn(pieces.workOrders.applied[0].changeId)).toBe(PIECES)
+    // A price and pieces in one change: the DRAFT follows at once; the released one waits, and is carried out in another press, by another person.
+    const line = { id: order.lineId, sizes: [{ size: '50', quantity: 0 }, { size: '52', quantity: 2 }].filter((size) => size.quantity > 0), unitPrice: '395' }
+    const money = await amend('pricerOnly', order, {}, { reason: MONEY, lines: [line] })
+    expect(await reasonOn(money.workOrders.applied[0].changeId)).toBe(AUTOMATIC_REASONS.amend)
+    const waits = (await ok('planner', 'GET', `/production/work-order-changes/${money.workOrders.waiting[0].changeId}`)).change
+    await ok('planner', 'POST', `/production/work-order-changes/${waits.id}/apply`, { version: waits.version })
+    const cancelled = await admin<{ status: string; reason: string | null }>(`SELECT status::text AS status, "cancelReason" AS reason FROM "WorkOrder" WHERE id = $1`, [released.id])
+    expect(cancelled).toEqual([{ status: 'CANCELLED', reason: AUTOMATIC_REASONS.amend }])
+    // The typed words stand on the change itself and its own row of the log, and nowhere else.
+    const holds = await admin<{ where: string }>(`SELECT DISTINCT action AS where FROM "AuditLog" WHERE reason LIKE '%five off each%' OR after::text LIKE '%five off each%' OR before::text LIKE '%five off each%'`)
+    expect(holds.map((row) => row.where)).toEqual(['orders.amend'])
+    const log = async (session: string) => JSON.stringify(await ok(session, 'GET', '/audit?limit=200'))
+    expect(await log('maker')).not.toContain(MONEY)
+    expect(await log('maker')).toContain(PIECES)
+    expect(await log('makerPrices')).toContain(MONEY)
+    expect(draft.id).toEqual(expect.any(String))
   })
-
   it('the Owner (orders.manage and workorders.manage): both follow — the released one lowered with the reprint mark, the floor told by the applied event', async () => {
     const order = await salesOrder({ '50': 2, '52': 4 })
     const released = await workOrderFor(order, { '50': 2 }, true)
