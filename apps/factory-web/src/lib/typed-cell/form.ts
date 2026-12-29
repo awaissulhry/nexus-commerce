@@ -12,6 +12,12 @@ export function sameField<T extends object>(field: keyof T & string, one: T, oth
   return word(one[field]) === word(other[field])
 }
 
+/** One press of Save: what was sent, and what the server said then. */
+interface Save<T> {
+  readonly draft: T
+  readonly over: T
+}
+
 export interface FormHand<T extends object> {
   draft(): T
   /** The person changes it. */
@@ -35,9 +41,11 @@ export function formHand<T extends object>(says: T, seed?: T | null, same: SameF
   /** What the person knows of each field: what the server said when they began, or what they were told. */
   let known = says
   let draft = seed ?? says
-  let sent: { readonly draft: T; readonly over: T } | null = null
+  let sent: Save<T> | null = null
   /** A save that was taken: its fields are not "typed" any more, the next read brings them as the server wrote them. */
-  let taken: { readonly draft: T; readonly over: T } | null = null
+  let taken: Save<T> | null = null
+  /** A save that was not taken: it may have arrived all the same, when only its answer was lost. */
+  let unsure: Save<T> | null = null
   /** What was told and not answered yet. */
   let told: readonly (keyof T & string)[] = []
   /** Of the server's and of the person's: in a list by name (words by language) one adds a name or takes one away. */
@@ -48,15 +56,14 @@ export function formHand<T extends object>(says: T, seed?: T | null, same: SameF
   }
   /** The own save comes back, and the person typed on in this field since: also when they typed back what it said before. */
   const typedOn = (field: keyof T & string, fresh: T) => {
-    const own = sent ?? taken
-    return own !== null && !same(field, own.draft, own.over) && same(field, own.draft, fresh) && !same(field, own.draft, draft)
+    return [sent, taken, unsure].some((own) => own !== null && !same(field, own.draft, own.over) && same(field, own.draft, fresh) && !same(field, own.draft, draft))
   }
   const both = () => fields().filter((field) => !same(field, known, draft) && !same(field, known, server) && !same(field, server, draft))
-  /** The fields that are still what was sent. */
-  const settles = (from: T) => {
+  /** The fields that this save changed and that are still what was sent. */
+  const settles = (save: Save<T>) => {
     const out = { ...draft }
     for (const field of fields())
-      if (same(field, from, draft)) {
+      if (!same(field, save.draft, save.over) && same(field, save.draft, draft)) {
         put(out, field, server)
         known = { ...known, [field]: server[field] }
       }
@@ -76,15 +83,24 @@ export function formHand<T extends object>(says: T, seed?: T | null, same: SameF
         if ((!same(field, known, draft) || typedOn(field, fresh)) && !same(field, fresh, draft)) {
           put(next, field, draft)
           // Their own save comes back while they already type on: no news.
-          if ([sent?.draft, taken?.draft].some((own) => own && same(field, own, fresh))) known = { ...known, [field]: fresh[field] }
+          if ([sent, taken, unsure].some((own) => own !== null && same(field, own.draft, fresh))) known = { ...known, [field]: fresh[field] }
         } else known = { ...known, [field]: fresh[field] }
       }
       draft = next
-      if (taken) settles(taken.draft)
+      if (taken) settles(taken)
       taken = null
     },
     both,
     presses: (only = () => true) => {
+      // Typed there and back to what they knew, while somebody else changed it: nothing was meant, so the other one's stands. Not at the key: it would come under
+      // the typing hand.
+      for (const field of fields())
+        if (only(field) && same(field, known, draft) && !same(field, known, server)) {
+          const next = { ...draft }
+          put(next, field, server)
+          draft = next
+          known = { ...known, [field]: server[field] }
+        }
       told = both().filter(only)
       if (told.length > 0) {
         const next = { ...known }
@@ -97,9 +113,11 @@ export function formHand<T extends object>(says: T, seed?: T | null, same: SameF
     },
     answers: (ok) => {
       if (ok === true && sent) {
-        if (sent.over !== server) settles(sent.draft)
+        if (sent.over !== server) settles(sent)
         else taken = sent
+        unsure = null
       }
+      if (ok === false) unsure = sent ?? unsure
       if (ok !== undefined) sent = null
     },
     takesTheirs: () => {
@@ -111,7 +129,7 @@ export function formHand<T extends object>(says: T, seed?: T | null, same: SameF
     discards: () => {
       known = server
       draft = server
-      taken = null
+      taken = unsure = null
       told = []
     },
   }

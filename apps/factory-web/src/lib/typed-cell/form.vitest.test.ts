@@ -171,6 +171,86 @@ describe('a form over a record that others change too', () => {
     expect(form.draft()).toEqual({ ...READ, name: 'Alfa srl' })
   })
 
+  it('typed there and back while somebody else changed it: theirs stands at Save, and never comes under the typing hand', () => {
+    const form = page()
+    form.types({ ...READ, name: 'Alfa srl' })
+    form.reads({ ...READ, name: 'Alfa spa' })
+    form.types({ ...form.draft(), name: READ.name })
+    expect(form.draft().name).toBe(READ.name)
+    form.types({ ...form.draft(), city: 'Lucca' })
+    expect([form.presses(), form.draft()]).toEqual(['write', { ...READ, name: 'Alfa spa', city: 'Lucca' }])
+  })
+
+  it('many rounds by chance: alone, the form always ends with what one typed last; with somebody else, nothing of theirs is written over unasked', () => {
+    let seed = 7
+    const dice = (n: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n
+    interface Two { readonly a: string; readonly b: string }
+    const wrong: string[] = []
+    for (let round = 0; round < 4000; round++) {
+      const others = round % 2 === 1
+      let server: Two = { a: 'x', b: 'x' }
+      const form = formHand<Two>(server)
+      const meant: { a: string; b: string } = { ...server }
+      const story: string[] = []
+      /** What stands on the server by somebody else, and the person was not asked about. */
+      const theirs = new Map<keyof Two, string>()
+      let way: { arrives: boolean; answer: boolean; draft: Two } | null = null
+      const arrive = () => {
+        if (!way || way.arrives) return
+        for (const field of ['a', 'b'] as const) if (theirs.has(field) && way.draft[field] !== theirs.get(field)) wrong.push(`${round}: over ${field}: ${story.join(' ')}`)
+        server = way.draft
+        theirs.clear()
+        way.arrives = true
+      }
+      const read = () => {
+        form.reads({ ...server })
+        story.push(`read ${server.a}${server.b}`)
+      }
+      const answer = () => {
+        if (!way) return
+        arrive()
+        form.answers(true)
+        story.push('yes')
+        way = null
+      }
+      const press = () => {
+        if (way) return
+        const said = form.presses()
+        story.push(said)
+        if (said === 'told') return theirs.clear()
+        way = { arrives: false, answer: true, draft: form.draft() }
+      }
+      for (let step = 0; step < 12; step++) {
+        const what = dice(others ? 6 : 5)
+        const field = dice(2) === 0 ? 'a' : 'b'
+        if (what <= 1) {
+          const word = 'xyz'[dice(3)]!
+          form.types({ ...form.draft(), [field]: word })
+          meant[field] = word
+          story.push(`${field}=${word}`)
+        } else if (what === 2) press()
+        else if (what === 3) {
+          arrive()
+          if (!others || way === null) read()
+        } else if (what === 4) answer()
+        else if (way === null) {
+          server = { ...server, [field]: 'W' }
+          theirs.set(field, 'W')
+          story.push(`they ${field}=W`)
+          read()
+        }
+      }
+      if (others) continue
+      answer()
+      read()
+      press()
+      answer()
+      read()
+      if (form.draft().a !== meant.a || form.draft().b !== meant.b || server.a !== meant.a || server.b !== meant.b) wrong.push(`${round}: ${meant.a}${meant.b}, shows ${form.draft().a}${form.draft().b}: ${story.join(' ')}`)
+    }
+    expect(wrong.slice(0, 5)).toEqual([])
+  })
+
   it('discarded: all as the server says it now', () => {
     const form = page()
     form.types({ ...READ, name: 'x' })
