@@ -136,6 +136,30 @@ export default defineStage({
       await expect(needs.getByText('Reading…')).toHaveCount(0, { timeout: 30_000 })
       await expect(needs.locator(`a[href*="${po.id}"]`)).toHaveCount(0)
     })
+
+    await flow.step('a colleague names the buyer in a note on the order: Today leads to that very message, and read there it is gone from Today and the bell', async () => {
+      const buyer = await flow.desk('buyer')
+      const manager = await flow.desk('manager')
+      const { page } = buyer
+      const words = 'Made-up note: please ask them for the thickness of every hide.'
+      await flow.write(manager.page, 'POST', `/threads/PurchaseOrder/${po.id}/notes`, { body: words, mentions: [buyer.person.id], attachments: [] }, 201)
+      await flow.settle()
+      const needs = page.getByRole('region', { name: 'Needs you' })
+      const ofIt = needs.locator(`a[href*="${po.id}"]`)
+      await buyer.go('/home/today')
+      await expect(needs.getByText(new RegExp(`^Marta Manager mentioned you in a note on ${po.number}`)).first()).toBeVisible({ timeout: 60_000 })
+      await flow.shot(page, 'buyer-named')
+      await press(ofIt.last())
+      await expect(page).toHaveURL(new RegExp(`/purchasing/orders/${po.id}\\?message=`))
+      await expect(page.locator('[data-message-id]').getByText(words).filter({ visible: true }).first()).toBeVisible({ timeout: 60_000 })
+      await flow.shot(page, 'buyer-reads-note')
+      // It is read when it stood there for a second, not when the page opened.
+      await expect.poll(async () => ((await flow.read(page, '/notifications?limit=50')).items as { record: { id: string } }[]).filter((item) => item.record.id === po.id && JSON.stringify(item).includes('mentioned')).length, { timeout: 30_000 }).toBe(0)
+      await buyer.go('/home/today')
+      await expect(needs).toBeVisible()
+      await expect(needs.getByText('Reading…')).toHaveCount(0, { timeout: 30_000 })
+      await expect(ofIt).toHaveCount(0)
+    })
     await flow.settle()
   },
 })
