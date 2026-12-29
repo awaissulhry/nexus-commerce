@@ -759,6 +759,24 @@ const row = (amount: string, words: string, reference: string) => `${dmy(YESTERD
     expect(await counts()).toBe(before)
   })
 
+  it('money of a customer who owes nothing is taken as their credit in one press; taken back on the line or on the payment, both go', async () => {
+    const take = (body: Json, status = 201) => (status === 201 ? ok('finance', 'POST', `/payments/bank/lines/${moneyIn}/match`, body, 201) : refused('finance', 'POST', `/payments/bank/lines/${moneyIn}/match`, body, status))
+    const statusOf = async (paymentId: string) => (await admin<{ status: string }>(`SELECT status::text AS status FROM "Payment" WHERE id = $1`, [paymentId]))[0]!.status
+    await take({ partyId: A.P1, credit: true, items: [{ invoiceId: invoice2.id }] }, 400)
+    const first = await take({ partyId: A.P1, credit: true })
+    expect(first.recorded).toBe(true)
+    const payment = (await ok('finance', 'GET', `/payments/${first.paymentId}`)).payment
+    expect(payment).toMatchObject({ status: 'RECEIVED', allocated: 0, unallocated: payment.amount })
+    // The line's own way back: the money it had recorded goes with it.
+    expect(await ok('finance', 'POST', `/payments/bank/matches/${first.matchId}/reverse`, { version: first.version, reason: 'Of somebody else' })).toMatchObject({ voided: true })
+    expect(await statusOf(first.paymentId)).toBe('VOIDED')
+    // The payment's own way back: the line is to match again.
+    const second = await take({ partyId: A.P1, credit: true })
+    expect((await ok('finance', 'POST', `/payments/${second.paymentId}/take-back`, { reason: 'Of somebody else' })).takenBack).toMatchObject({ bankLine: true })
+    expect(await statusOf(second.paymentId)).toBe('VOIDED')
+    expect((await ok('finance', 'GET', `/payments/bank/lines/${moneyIn}`)).line.accepted).toBeNull()
+  })
+
   it('is for who may match; what the bank said itself never changes', async () => {
     await refused('viewer', 'POST', URL, say([costs[0]!], 'BANK_COST'), 403)
     await refused('kept', 'POST', URL, say([costs[0]!], 'BANK_COST'), 403)

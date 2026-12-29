@@ -116,6 +116,7 @@ export const chooseScreen = defineDesignScreen<Case>({
   cases: [
     { id: 'search', label: 'The customer searched (the payer’s name)', model: open(L_TWO, { choose: chooseModel({ customer: null, customers: CUSTOMERS }) }) },
     { id: 'items', label: 'Racing Team Prova: its open invoices, nothing ticked (held)', model: open(L_TWO, { choose: chooseModel() }) },
+    { id: 'credit', label: 'Racing Team Prova owes nothing now: one press takes it as their credit', model: open(L_TWO, { choose: chooseModel({ items: [] }) }) },
     { id: 'split', label: 'Split over two invoices: 800,00 + 420,00', model: open(L_TWO, { choose: chooseModel({ typed: { [OPEN_ITEMS[0]!.id]: '800,00', [OPEN_ITEMS[1]!.id]: '420,00' } }) }) },
     { id: 'ahead-rest', label: 'An invoice, and the rest paid ahead for an order', model: open(L_TWO, { choose: chooseModel({ typed: { [OPEN_ITEMS[0]!.id]: '800,00' }, orders: [{ id: uid('0c', 1), number: 'SO-DEMO-0112', reference: 'PO 4711', currency: 'EUR', upTo: 960_000, ownInvoice: 'BY_ITSELF' }], order: uid('0c', 1) }) }) },
     { id: 'too-much', label: 'The amounts pass the line: held until fixed', model: open(L_TWO, { choose: chooseModel({ typed: { [OPEN_ITEMS[0]!.id]: '800,00', [OPEN_ITEMS[1]!.id]: '500,00' } }) }) },
