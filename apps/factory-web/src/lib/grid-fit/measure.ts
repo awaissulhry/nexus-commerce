@@ -143,8 +143,9 @@ export function measureColumns(grid: HTMLElement, ids: readonly string[], stiff:
   root.append(bench)
   try {
     const back = new Map(parts.filter(({ id }) => wraps.has(id)).map(({ id, twins }) => [id, twins.map(stack)]))
-    // Too many lines for the row (three tags): they are measured side by side, and the column goes no narrower than its page asks.
-    const high = new Set(parts.filter(({ id, cells, twins }) => wraps.has(id) && twins.some((twin, at) => (twin.querySelector('.ag-cell-value') ?? twin).getBoundingClientRect().height > cells[at]!.clientHeight + 1)).map(({ id }) => id))
+    // Too many lines for the row (three tags): they are measured side by side, and the column goes no narrower than its page asks. A row that grows
+    // with its words has room for all of them; its height of this moment says nothing (the list came to rest in two ways, by chance).
+    const high = new Set(parts.filter(({ id, cells, twins }) => wraps.has(id) && twins.some((twin, at) => !cells[at]!.classList.contains('ag-cell-auto-height') && (twin.querySelector('.ag-cell-value') ?? twin).getBoundingClientRect().height > cells[at]!.clientHeight + 1)).map(({ id }) => id))
     for (const id of high) for (const unstack of back.get(id) ?? []) unstack()
     const wide = (element: Element | null): number => (element ? Math.ceil(element.getBoundingClientRect().width) : 0)
     let first = true

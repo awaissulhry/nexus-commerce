@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { gridGeometry, NexusGrid, type ColDef, type ColGroupDef, type GridApi, type NexusGridProps } from '@nexus/ui/grid'
 import { fitWidths } from './fit'
 import { measureColumns } from './measure'
+import { letRowsStand } from './rows-stand'
 import './grid-fit.css'
 
 type Def<T> = ColDef<T> | ColGroupDef<T>
@@ -161,6 +162,7 @@ export function FitGrid<T>(props: NexusGridProps<T>) {
       },
       onDisplayedColumnsChanged: (event) => {
         given.current.onDisplayedColumnsChanged?.(event)
+        letRowsStand(event.api.getGridId())
         soon()
       },
       onColumnResized: (event) => {
