@@ -198,7 +198,7 @@ export function StructureView({ model, actions }: { model: StructureViewModel; a
           </Button>
         </span>
         <span className="fw-fs-find">
-          <Input size="sm" leadingIcon={<Search size={14} aria-hidden />} value={model.query} onChange={(event) => actions?.onQuery(event.target.value)} placeholder={t('tools.find')} aria-label={t('tools.find')} />
+          <Input size="sm" leadingIcon={<Search size={14} aria-hidden />} value={model.query} onChange={(event) => actions?.onQuery(event.target.value)} placeholder={t('tools.find')} aria-label={t('tools.findAll')} title={t('tools.findAll')} />
         </span>
         {finding ? (
           <>

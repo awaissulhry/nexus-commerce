@@ -77,8 +77,10 @@
     "differ_one": "Importi: {count} diverso",
     "differ_other": "Importi: {count} diversi",
     "find": {
-      "office": "Cerca una pratica o un cliente",
-      "portal": "Cercate una pratica o un articolo"
+      "office": "Cerca una pratica",
+      "officeAll": "Cerca una pratica o un cliente",
+      "portal": "Cercate una pratica",
+      "portalAll": "Cercate una pratica o un articolo"
     },
     "customise": "Personalizza",
     "export": "Esporta",
