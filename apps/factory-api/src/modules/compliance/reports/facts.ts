@@ -6,7 +6,7 @@ import { coverageCellOf, type CoverageCell, type CrViResult, type MissingLine, t
 import type { ComplianceGate } from '@nexus/factory-domain/compliance/requirements/rules'
 import { expiryMonths, windowEnd, type ExpiryItem } from '@nexus/factory-domain/compliance/status/board'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
-import type { BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { QUALITY_LOTS_VIEW } from '@nexus/factory-domain/quality/lab/permissions'
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { CERTIFICATE_SCOPE } from '../certificates/certificates'
@@ -18,7 +18,7 @@ import { registerWall } from '../register/register'
 import type { Reader } from '../register-of-rules/common'
 import { readMatrix } from '../status/board'
 import { companyWhere, partyRef, type Place, type Ref } from './access'
-import { ownDay } from '../../../core/today'
+import { companyZones } from '../../../core/zones'
 
 /**
  * The records the compliance reports count (B-W2b-272), read one query after another, each the narrowest select it needs and
@@ -252,10 +252,11 @@ export async function expiriesOf(db: Reader, place: Pick<Place, 'actor' | 'compa
       orderBy: [{ validTo: 'asc' }, { number: 'asc' }],
       take: 500,
     })
+    const zoneOf = await companyZones(db)
     for (const row of declarations) {
       if (!row.validTo) continue
       const from = row.decidedAt ?? row.answeredAt
-      items.push({ recordType: 'SupplierDeclarationRequest', recordId: row.id, label: row.number, validFrom: from ? await ownDay(db, row.companyId, from) : null, validTo: dayText(row.validTo), status: row.status, detail: row.kind, party: row.party.tradeName ?? row.party.legalName, endsWithBase: false })
+      items.push({ recordType: 'SupplierDeclarationRequest', recordId: row.id, label: row.number, validFrom: from ? businessDate(from, zoneOf(row.companyId)) : null, validTo: dayText(row.validTo), status: row.status, detail: row.kind, party: row.party.tradeName ?? row.party.legalName, endsWithBase: false })
     }
   }
   return { end, months: expiryMonths(items, place.today, months) as { month: string; count: number; items: Expiry[] }[], count: items.length }

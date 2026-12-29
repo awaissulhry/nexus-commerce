@@ -181,7 +181,7 @@ export const gateContract = defineContract({
     size: z.string().trim().min(1).max(20).optional(),
     /** … or a made-to-measure unit for this rider's measurement profile. */
     measurementProfileId: id().optional(),
-    /** The business date asked about; default today (Europe/Rome). */
+    /** The day asked about; default today at the company of the style. */
     date: businessDate().optional(),
   }),
   response: {

@@ -9,7 +9,6 @@
   "apps/factory-api/src/modules/payables/inbox.ts": 1,
   "apps/factory-api/src/modules/payables/sdi.ts": 1,
   "apps/factory-api/src/modules/payables/to-pay/new-suppliers.ts": 1,
-  "apps/factory-api/src/modules/people/close/store.ts": 1,
   "apps/factory-api/src/modules/people/employees/access.ts": 1,
   "apps/factory-api/src/modules/plant/dies/dies.ts": 1,
   "apps/factory-api/src/modules/plant/floor/progress.ts": 1,
