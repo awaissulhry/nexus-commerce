@@ -38,6 +38,11 @@
   display: none;
 }
 
+/* A view named by its chip stands under the filter bar, with the room of a row between them. */
+.fw-rgr-filterslot > .fw-q-chips {
+  margin-block-start: var(--nds-space-8);
+}
+
 /* ---- the case column: the P row's main photo at the C row's size (42 x 30, the photo whole) ---- */
 .fw-rgr-id > .nds-thumb > :is(.nds-thumb-img, .nds-thumb-skel, .nds-thumb-empty) {
   width: 42px !important;
