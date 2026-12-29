@@ -313,7 +313,10 @@ describe('owb-po3: the New order window', () => {
     const answer = { ...record.request, subject: 'Made-up: team jac' }
     expect(headerOnDraft(typed, answer, 'made').subject).toBe(TYPED)
     expect(headerOnDraft(typed, answer, 'opened').subject).toBe('Made-up: team jac')
-    expect(source('../../portal/customer/neworder/NewOrderPage.tsx')).toContain("if (existing) startFrom(next)\n        else setHeader((typed) => headerOnDraft(typed, next.request, 'made'))")
+    const page = source('../../portal/customer/neworder/NewOrderPage.tsx')
+    expect(page).toContain("if (existing) startFrom(next)\n        else {\n          setHeader((typed) => headerOnDraft(typed, next.request, 'made'))\n          headerRef.current = headerOnDraft(headerRef.current, next.request, 'made')")
+    // A day or an address chosen before the first word waits for the draft, and is saved as soon as it is there.
+    expect(page).toContain('return saveHeaderNow.current()')
   })
 
   it('owr-s1-r5-fix: a MADE draft shows the Ship to the server chose (none picked) — nothing to save, no "changed elsewhere"; a picked one stays', () => {

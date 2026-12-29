@@ -18,14 +18,16 @@ import type { StyleCard } from './api'
 export function useOrderAgain(): { readonly busy: string | null; readonly order: (style: Pick<StyleCard, 'id' | 'last' | 'worksOnIt'>) => void } {
   const t = useT('portal-product')
   const api = usePortalApi()
-  const { prefix } = usePortalFrame()
+  const { prefix, me } = usePortalFrame()
+  // Only who may order copies an order; who fills drafts starts one with the product, and a colleague sends it.
+  const mayCopy = me.permissions.includes('portal.orderRequests.manage')
   const router = useRouter()
   const { toast } = useToast()
   const [busy, setBusy] = useState<string | null>(null)
   const running = useRef(false)
   const order = (style: Pick<StyleCard, 'id' | 'last' | 'worksOnIt'>): void => {
     const onLine = () => router.push(`${prefix}/orders/new?product=${encodeURIComponent(style.id)}`)
-    if (style.worksOnIt) return onLine()
+    if (style.worksOnIt || !mayCopy) return onLine()
     const last = style.last
     if (!last || last.lineIds.length === 0) return router.push(newOrderHref(prefix, { way: 'pick', styles: [style.id] }))
     if (running.current) return
