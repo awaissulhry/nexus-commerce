@@ -223,7 +223,7 @@ export function PortalCell({ ctx, row, cell, wide = false }: Omit<CellProps, 'st
   const asking = ctx.asking === key
   return (
     <span className="fw-agr-two">
-      <span className="fw-agr-pcell">
+      <span className="fw-agr-pcell is-theirs">
         {/* While a price is typed in a cell of the table, the field has the cell: the state's word stood under it. */}
         {asking && !wide ? null : (
           <span className="fw-agr-pmeta">

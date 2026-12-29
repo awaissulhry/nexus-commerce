@@ -17,6 +17,7 @@ import { DrillDialog } from './DrillDialog'
 import { LatePanel } from './LatePanel'
 import { SpendPanel } from './SpendPanel'
 import type { ReportsActions, ReportsModel } from './types'
+import { KeyText } from '../../../../lib/keys/keys'
 import '../../../quality/reports/reports.css'
 import '../reports.css'
 
@@ -173,7 +174,7 @@ function Reports({ model, actions }: { model: ReportsModel; actions?: ReportsAct
             ).map(([key, does]) => (
               <div key={key}>
                 <dt>
-                  <kbd>{key}</kbd>
+                  <kbd><KeyText>{key}</KeyText></kbd>
                 </dt>
                 <dd>{does}</dd>
               </div>

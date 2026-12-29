@@ -17,6 +17,7 @@ import { MaterialTestsPage } from './substances/frame/MaterialTestsPage'
 import { DepthMessages } from './substances/frame/parts'
 import { useLotsDepth } from './substances/frame/use-depth'
 import { depthViewOf } from './substances/frame/views'
+import { pageDayOf } from '../../../lib/i18n/clock'
 
 /**
  * The Tests & substances container (`/w/<company>/compliance/tests`, SCR-054): reads the lots of the address (`GET /quality/lots`:
@@ -193,7 +194,7 @@ function LotsContainer() {
       crVi: (lot) => t(`crVi.${crViWord(lot)}`),
       evidence: (lot) => (lot.crVi.evidence ? t(`evidence.${lot.crVi.evidence}`) : ''),
     }).map(csvLine)
-    downloadText(`lots-${new Date().toISOString().slice(0, 10)}.csv`, lines.join('\r\n'))
+    downloadText(`lots-${pageDayOf(new Date())}.csv`, lines.join('\r\n'))
     setNotice({ key: 'done.exported', params: { count: lots.length }, tone: 'success' })
   }
 

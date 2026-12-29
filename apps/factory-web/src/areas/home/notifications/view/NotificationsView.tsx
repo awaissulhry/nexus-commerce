@@ -41,6 +41,7 @@ import '../notifications.css'
 // B-W2b-388 (PLT-140, PLT-141): the preferences matrix and push on this device (each loads itself).
 import { Preferences } from '../preferences/Preferences'
 import { Push } from '../push/Push'
+import { KeyText } from '../../../../lib/keys/keys'
 
 export type { NotificationsViewModel } from '../model'
 
@@ -413,7 +414,7 @@ function Page({ model, actions }: { model: NotificationsViewModel; actions?: Not
           <ul className="fw-ntf-keys">
             {listKeys(notificationKeys(t), true).map((entry) => (
               <li key={entry.keys.join('+')}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

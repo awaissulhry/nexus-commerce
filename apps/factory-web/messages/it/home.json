@@ -1302,7 +1302,8 @@
       "signedOut": "La sessione è scaduta. Accedi di nuovo per continuare.",
       "rateLimited": "Troppi tentativi in poco tempo. Aspetta un minuto e riprova.",
       "unavailable": "Il server della fabbrica non ha risposto. Non è cambiato nulla; riprova.",
-      "failed": "Non ha funzionato. Non è cambiato nulla; riprova."
+      "failed": "Non ha funzionato. Non è cambiato nulla; riprova.",
+      "passed": "Passata. Chi segue questo cliente la vede tutta."
     },
     "problem": {
       "read": "Non è stato possibile leggere le email. Riprova tra un momento.",

@@ -58,7 +58,8 @@ export function contentOwnerOf(found: FileRecordScope): ContentOwner {
     case 'unknown':
       return UNKNOWN
     default:
-      return { kind: 'party', partyId: null }
+      // A record nobody has placed says nothing of whose it is.
+      return found.untyped ? UNKNOWN : { kind: 'party', partyId: null }
   }
 }
 

@@ -129,6 +129,8 @@ export function PalletPage() {
     // The same press after an error is the same one still; other numbers are another.
     if (!press.current?.open) press.current = { side, body, key: press.current && JSON.stringify(press.current.body) === JSON.stringify(body) ? press.current.key : newIdempotencyKey(), open: true }
     const sent = press.current
+    const kept = { key: sent.key, person: person ?? '', what: 'pallet', id, path: `/floor/pallet?id=${encodeURIComponent(id)}`, name: page.transfer.number, body: sent.body, typed: { less, side: sent.side }, at: new Date().toISOString() } as const
+    if (person !== null) presses.keep({ ...kept, onItsWay: true }, () => void again.current())
     const answer = sent.side === 'COMES' ? await itCame(api, id, sent.body, sent.key) : await itLeft(api, id, sent.body.version, sent.key)
     going.current = false
     setBusy(null)
@@ -138,21 +140,28 @@ export function PalletPage() {
       setWaits(sent.open)
       // Said once: it is held, and it goes by itself, whatever page is open then.
       if (sent.open) {
-        if (person !== null) presses.keep({ key: sent.key, person, what: 'pallet', id, path: `/floor/pallet?id=${encodeURIComponent(id)}`, name: page.transfer.number, body: sent.body, typed: { less, side: sent.side }, at: new Date().toISOString() }, () => void again.current())
+        const mine = person === null || presses.keep(kept, () => void again.current())
         if (answer.problem.kind === 'signedOut') return void sessionEnded()
+        if (!mine) {
+          // As in ../delivery: another page of this press heard the yes.
+          press.current = null
+          setWaits(false)
+          return void read()
+        }
         return waits ? undefined : void feedback('warning')
       }
       return presses.refused(sent.key, stands.current, failed(answer.problem) ?? '')
     }
     press.current = null
-    presses.done(sent.key, stands.current)
+    // As in ../delivery: only the first one that hears of it tells the office.
+    const first = presses.done(sent.key, stands.current) || person === null
     setWaits(false)
     undoKey.current = null
     feedback('success')
     setNow(Date.now())
     const came = 'things' in answer.value ? answer.value : null
     setDone({ came, undoUntil: answer.value.undoUntil })
-    if (came && came.missing.length > 0) void tell('tell.pallet', page, came.missing)
+    if (first && came && came.missing.length > 0) void tell('tell.pallet', page, came.missing)
     else setTold(null)
   }
 

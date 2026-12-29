@@ -1,5 +1,6 @@
 'use client'
 
+import { Fragment } from 'react'
 import { Printer } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { QrCode } from '@nexus/ui/components/QrCode/index'
@@ -74,7 +75,15 @@ function Tags({ model }: { model: HoldTagsModel }) {
                 <p className="fw-hd-tag-what">
                   {hold.subjects.length} {t(nounKey(hold.subjectType), { count: hold.subjects.length })}
                 </p>
-                <p className="fw-hd-tag-codes fw-q-code">{hold.subjects.map((subject) => subject.label ?? '—').join(' · ')}</p>
+                <p className="fw-hd-tag-codes fw-q-code">
+                  {/* Each number stands whole, on paper too: a line ends between two of them. */}
+                  {hold.subjects.map((subject, at) => (
+                    <Fragment key={subject.id}>
+                      {at > 0 ? ' · ' : null}
+                      <span>{subject.label ?? '—'}</span>
+                    </Fragment>
+                  ))}
+                </p>
                 <dl className="fw-q-facts">
                   {/* B-W2b-17: the hold's number, as on its record (HOLD series). */}
                   <div className="fw-q-fact">

@@ -16,6 +16,7 @@ import { DialogFrame } from '../../../_shared/parts'
 import { DEPTH, DEPTH_NAMESPACES, type DepthProblem } from '../../../invoices/test-mode/depth'
 import type { CompanyTax, TaxCode, TaxCodes } from '../api'
 import { CODE_ROWS, codeProblems, codesShown, codeVerbs, FORM_FIELDS, NATURA_CHOICES, RULE_CHOICES, rowSelectable, STATE_TONE, SWITCHES, switchHeld, switchOn, type AnySwitch, type CodeDraft, type CodeForm, type CodeRows, type TaxDialog, type TaxSetUpAbilities } from '../model'
+import { KeyText } from '../../../../../lib/keys/keys'
 import '../../../_shared/finance.css'
 
 export interface TaxSetUpModel {
@@ -283,7 +284,7 @@ function TaxCard({ model, actions }: { model: TaxSetUpModel; actions?: TaxSetUpA
           <ul className="fw-fin-list">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

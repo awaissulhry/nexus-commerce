@@ -4,6 +4,7 @@ import { isApiError, issuePath } from '../../../../lib/api/errors'
 import { addressBar, termOfAddress } from '../../../../list-frame/filters/model'
 import { costMinorOf, minorText, type Tone } from '../../_shared/model'
 import type { DieCondition, DieFields, Die, StyleChoice } from './api'
+import { sizedCsv } from '../../../../lib/size'
 
 /**
  * The clicking-die register's pure rules (B-W2b-136; QHS-173; design plant.machines "Clicking dies"): what a person may
@@ -214,7 +215,7 @@ export function csvRows(dies: readonly Die[], words: { everySize: string; condit
     die.code,
     die.siteCode,
     die.style.code,
-    die.size ?? words.everySize,
+    sizedCsv(die.size) ?? words.everySize,
     die.piece,
     die.patternPiece?.name ?? '',
     die.rackLocation ?? '',

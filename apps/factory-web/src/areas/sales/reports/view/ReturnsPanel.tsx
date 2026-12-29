@@ -103,7 +103,7 @@ export function ReturnsPanel({ model, actions }: Props) {
             labels={ds.barList}
             label={t(`returns.alsoTitle.${also}`)}
             format={(value) => pieces(value)}
-            items={groupsOf(answer, also).map((group) => ({ id: group.key, label: also === 'size' ? (group.key === 'none' ? t('returns.noSize') : group.key) : also === 'group' ? (group.key === 'none' ? t('returns.noGroup') : group.key) : groupName(group, words), value: group.figures.pieces, sub: t('returns.barSub', { returns: group.figures.returns, lines: group.figures.lines }) }))}
+            items={groupsOf(answer, also).map((group) => ({ id: group.key, label: also === 'size' ? (group.key === 'none' ? t('returns.noSize') : sized(group.key)) : also === 'group' ? (group.key === 'none' ? t('returns.noGroup') : group.key) : groupName(group, words), value: group.figures.pieces, sub: t('returns.barSub', { returns: group.figures.returns, lines: group.figures.lines }) }))}
             onPick={(key) => actions?.onDrill?.({ section: 'returns', by: also, key })}
           />
         </div>

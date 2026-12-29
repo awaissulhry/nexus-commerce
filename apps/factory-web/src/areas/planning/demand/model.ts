@@ -8,7 +8,7 @@ import { recordAddress } from '../../../lib/records/record-links'
 import { termOfAddress } from '../../../list-frame/filters/model'
 import { csvOf } from '../../_shared/buying/model'
 import type { Demand, DemandCell, DemandHorizon, DemandRow, DemandTile, DemandTotals, KindCount, RowsFilter, SourceRow } from './api'
-import { sized } from '../../../lib/size'
+import { sized, sizedCsv } from '../../../lib/size'
 
 /**
  * Planning › Demand & forecast (SCR-374; design planning.demand, a workspace list), pure: the address (site, Week / Month, the
@@ -352,7 +352,7 @@ export function csvOfGrid(demand: Demand, lines: readonly GridLine[], layers: re
   const rows = lines.map((line) => [
     `${line.row.style.code} ${line.row.style.name}`,
     line.row.colourway ? `${line.row.colourway.code} ${line.row.colourway.name}` : t('grid.anyColour'),
-    line.kind === 'size' ? (line.size === null ? t('grid.mtm') : line.size) : '',
+    line.kind === 'size' ? (line.size === null ? t('grid.mtm') : sizedCsv(line.size ?? '')) : '',
     line.kind === 'row' ? t(`strategy.${line.row.strategy}`) : '',
     shown(line.totals, layers),
     ...buckets.map((key) => shown(cellOf(line, key), layers)),

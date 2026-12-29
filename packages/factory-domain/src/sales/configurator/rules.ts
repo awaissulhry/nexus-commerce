@@ -166,7 +166,7 @@ export function optionsPriced(steps: readonly WaterfallStep[] | null, sources: R
 export const optionSourceIds = (steps: readonly WaterfallStep[] | null): string[] => (steps ?? []).flatMap((step) => (step.kind === 'OPTION' && step.source ? [step.source.id] : []))
 
 /** Why a quote line is not priced again after its picks (null: it is). */
-export const REPRICE_HELD = ['NO_START', 'NOT_SIZE_GRID', 'FEE'] as const
+export const REPRICE_HELD = ['NO_START', 'FEE'] as const
 export type RepriceHeld = (typeof REPRICE_HELD)[number]
 
 /**

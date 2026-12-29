@@ -48,7 +48,7 @@ import { customerNameFor, faceChannel, inOwnLanguage, writtenFor } from './reade
 import { assertTellsCustomer, contactOf, onlyOffice, wordsWhere } from './designer-wall' // the designer's wall
 import { designsSomewhere, type ContactStep } from '@nexus/factory-domain/threads/designer/contact'
 // B-CP-023 (customer page plan, the money wall D6, L1; review B1): a priced file on a message, and as an attachment.
-import { mayOpenPriced, PRICED_LOCK, seesPrices } from '@nexus/factory-domain/files/priced'
+import { mayOpenPriced, opensMoneyPaper, PRICED_LOCK, seesPrices } from '@nexus/factory-domain/files/priced'
 // ---- end B-TH-027 / B-TH-028
 // ---- B-TH-049: a typed amount on an office note (price grain), and the price check of a note for the floor.
 import { DomainError } from '@nexus/factory-domain/core/errors'
@@ -640,7 +640,7 @@ async function visibleAttachments(client: FactoryClient | CommandTx, context: Re
     if (!isOffice(context) && row.status !== 'AVAILABLE') continue
     if (!can(actor, FILES_READ, scope)) continue
     // B-CP-023: a priced file the reader may not open is shown locked — counted, "Priced document — you cannot open it", never named.
-    if (!mayOpenPriced(row, sees)) {
+    if (!mayOpenPriced(row, sees) || !opensMoneyPaper(actor, row)) {
       seen.set(row.id, { id: row.id, kind: row.kind, originalName: '', contentType: row.contentType, sizeBytes: row.sizeBytes, status: row.status, locked: PRICED_LOCK })
       continue
     }
@@ -1185,7 +1185,7 @@ export async function writeMessage(tools: ThreadTools, thread: ThreadRow, input:
  */
 export async function attachmentProblems(tx: CommandTx, context: RequestContext, thread: Pick<ThreadRow, 'recordType' | 'recordId' | 'companyId' | 'siteId' | 'partyId'>, fileIds: readonly string[], audience: 'OFFICE' | 'PARTNER'): Promise<Issue[]> {
   if (fileIds.length === 0) return []
-  const rows = await tx.storedFile.findMany({ where: { id: { in: [...fileIds] } }, select: { id: true, companyId: true, recordType: true, recordId: true, status: true, partyId: true, category: true, priced: true /* B-CP-023 */ } })
+  const rows = await tx.storedFile.findMany({ where: { id: { in: [...fileIds] } }, select: { id: true, companyId: true, recordType: true, recordId: true, kind: true, createdById: true, status: true, partyId: true, category: true, priced: true /* B-CP-023 */ } })
   const byId = new Map(rows.map((row) => [row.id, row]))
   const actor = actorOf(context)
   const problems: Issue[] = []
@@ -1200,7 +1200,7 @@ export async function attachmentProblems(tx: CommandTx, context: RequestContext,
   fileIds.forEach((fileId, index) => {
     const path = `body/attachments/${index}`
     const row = byId.get(fileId)
-    if (!row || (isOffice(context) && !can(actor, FILES_READ, { companyId: row.companyId })) || (isMeasurementSheet(row) && !opensSheets) || !mayOpenPriced(row, sees)) problems.push({ path, message: 'File not found.' })
+    if (!row || (isOffice(context) && !can(actor, FILES_READ, { companyId: row.companyId })) || (isMeasurementSheet(row) && !opensSheets) || !mayOpenPriced(row, sees) || !opensMoneyPaper(actor, row)) problems.push({ path, message: 'File not found.' })
     else if (row.recordType !== thread.recordType || row.recordId !== thread.recordId) problems.push({ path, message: 'Only a file of this record can be attached.' })
     else if (row.status !== 'AVAILABLE') problems.push({ path, message: `This file is ${row.status}; only an available file can be attached.` })
     else if (audience === 'PARTNER' && row.partyId !== thread.partyId) problems.push({ path, message: "Share the file with the record's party first." })

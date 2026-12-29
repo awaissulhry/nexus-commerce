@@ -23,6 +23,7 @@ import { rightRef } from '../../../../../lib/i18n/rights'
 // N33: the filter bar.
 import { CREDIT_LIMIT_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { listFilter } from '../../../../../list-frame/filters/model'
+import { KeyText } from '../../../../../lib/keys/keys'
 
 /** SCR-151 sec:credit — Credit limits' view model (the view draws it and fetches nothing). */
 export interface CreditLimitsModel {
@@ -342,7 +343,7 @@ function CreditSection({ model, actions }: { model: CreditLimitsModel; actions?:
           <ul className="fw-frv-muted">
             {listKeys(keys, true).map((entry) => (
               <li key={`${entry.keys.join('+')}-${entry.does}`}>
-                <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

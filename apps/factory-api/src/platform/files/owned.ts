@@ -148,6 +148,8 @@ export interface UploadPath {
    * (files.ts withRecordParty). A module's own upload names its record's party itself.
    */
   readonly generic?: boolean
+  /** The page of this file asked its own right and its own figures already, more finely than MONEY_PAPERS does (a hand-over: each package's). */
+  readonly askedByPage?: boolean
 }
 
 /** The module that owns this record type's files of this kind, or null. */

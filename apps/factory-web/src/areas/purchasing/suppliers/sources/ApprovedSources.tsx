@@ -35,6 +35,7 @@ import {
 } from './model'
 import { SupplierImport } from '../list/SupplierImport'
 import { ApprovedSourcesView } from './view/ApprovedSourcesView'
+import { pageDayOf } from '../../../../lib/i18n/clock'
 
 const SAVED_SHOWN_MS = 2500
 
@@ -235,7 +236,7 @@ function Container({ party }: { party: Party }) {
   const exportRows = (ids: string[]) => {
     if (read.status !== 'ready') return
     const picked = read.rows.filter((row) => ids.includes(row.id))
-    downloadText(`approved-sources-${party.code}-${new Date().toISOString().slice(0, 10)}.csv`, sourcesCsv(picked, can.cost, (key, params) => t(key, params)))
+    downloadText(`approved-sources-${party.code}-${pageDayOf(new Date())}.csv`, sourcesCsv(picked, can.cost, (key, params) => t(key, params)))
   }
 
   const company = session.company ? { id: session.company.id, code: session.company.code } : null

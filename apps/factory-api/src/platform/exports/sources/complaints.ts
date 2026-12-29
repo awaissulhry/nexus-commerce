@@ -60,6 +60,8 @@ export const complaints = defineExportSource<Query, Row>({
       value: (row, words) => {
         const style = row.style ? `${row.style.code}${row.size ? ` · ${sizeShown(row.size)}` : ''}` : sizeShown(row.size)
         const garment = row.serial ? fill(words('garment.serial'), { serial: row.serial }) : row.batchNumber ? fill(words('garment.batch'), { batch: row.batchNumber }) : null
+        // A size that stands alone in its cell is said to be one: no spreadsheet makes a date of it.
+        if (!row.style && !garment && row.size) return { size: row.size }
         return [style, garment].filter(Boolean).join(' · ') || null
       },
     },

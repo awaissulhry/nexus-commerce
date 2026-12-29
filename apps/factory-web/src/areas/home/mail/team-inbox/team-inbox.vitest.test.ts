@@ -3,7 +3,7 @@ import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { QUEUE_VIEWS as DOMAIN_VIEWS, WORK_STATES } from '@nexus/factory-domain/mail-depth/rules'
-import type { ApiClient } from '../../../../lib/api/client'
+import { createApiClient, type ApiClient } from '../../../../lib/api/client'
 import { ApiError } from '../../../../lib/api/errors'
 import type { DesignScreen } from '../../../../lib/design/design-screen'
 import { LOCALES } from '../../../../lib/i18n/locales'
@@ -15,7 +15,7 @@ import { captureSetupHref, copyHeld } from '../capture/model'
 import { inquiryHeld, inquiryHref } from '../create-inquiry/model'
 import { listQueue, workOn } from './api'
 import { designScreen } from './fixtures'
-import { bulkReach, moveTargets, queueAddressOf, QUEUE_VIEWS, stateWords, TEAM_INBOX_BAR, untilHeld, verbHeld, viewCount, workProblem, type QueueMail, type TeamInbox } from './model'
+import { bulkReach, moveTargets, NOT_THEIRS, passOnTo, queueAddressOf, QUEUE_VIEWS, stateWords, TEAM_INBOX_BAR, untilHeld, verbHeld, viewCount, workProblem, type QueueMail, type TeamInbox } from './model'
 
 /**
  * Home › Mail's team inboxes, "Create an inquiry", "Copy capture address" (SCR-438) and Admin › Connections' capture address
@@ -116,6 +116,54 @@ describe('the queue’s rules', () => {
   })
 })
 
+describe('a mail of a customer the person does not look after', () => {
+  const people = (...ids: string[]) => ids.map((entry) => ({ id: entry, name: entry }))
+  const orders = inbox('orders', { members: people('me', 'bruno', 'fiona') })
+  const quotes = inbox('quotes', { members: people('me', 'fiona') })
+  const read = { inboxes: [orders, quotes, inbox('repairs', { member: false })], mayManage: false, me: 'me' }
+  const theirs = (extra: Partial<QueueMail> = {}) => row('x', { closed: true, may: { passOn: true }, ...extra })
+
+  it('is only passed on: every other verb is held and says so, and a bulk leaves it out', () => {
+    const context = { busy: false, targets: 1 }
+    for (const verb of ['take', 'close', 'reopen', 'snooze', 'wake', 'followUp', 'clearFollowUp'] as const) expect(verbHeld(verb, theirs(), context), verb).toBe('passOn.only')
+    expect(verbHeld('assign', theirs(), context)).toBeNull()
+    expect(verbHeld('move', theirs(), context)).toBeNull()
+    expect(verbHeld('giveBack', theirs({ assignee: { id: 'me', name: 'me' } }), context)).toBeNull()
+    const rows = [row('a'), theirs()]
+    expect((['take', 'close', 'assign'] as const).map((verb) => bulkReach(rows, ['a', 'x'], verb).map((entry) => entry.id))).toEqual([['a'], ['a'], ['a', 'x']])
+  })
+
+  it('goes to a colleague of its inbox (not the person, not who has it) or to another inbox the person works', () => {
+    const ids = (to: ReturnType<typeof passOnTo>) => [to.people.map((entry) => entry.id), to.inboxes.map((entry) => entry.id), to.none]
+    expect(ids(passOnTo(theirs(), read))).toEqual([['bruno', 'fiona'], ['quotes'], null])
+    expect(ids(passOnTo(theirs({ assignee: { id: 'bruno', name: 'bruno' } }), read))).toEqual([['fiona'], ['quotes'], null])
+    // In no inbox yet (or the API does not say): one of the inboxes, and no people of an inbox it is not in.
+    expect(ids(passOnTo({ status: 'TRIAGE', teamInboxId: null }, read))).toEqual([[], ['orders', 'quotes'], null])
+    expect(ids(passOnTo({ status: 'TRIAGE' }, read))).toEqual([[], ['orders', 'quotes'], null])
+  })
+
+  it('says why there is nobody to choose', () => {
+    expect(passOnTo(theirs({ teamInboxId: 'repairs' }), read).none).toBe('passOn.none.elsewhere')
+    expect(passOnTo(theirs({ teamInboxId: 'repairs' }), { ...read, mayManage: true }).none).toBeNull()
+    expect(passOnTo(theirs({ status: 'REJECTED' }), read).none).toBe('passOn.none.gone')
+    expect(passOnTo(theirs({ may: { passOn: false } }), read).none).toBe('passOn.none.gone')
+    expect(passOnTo(theirs(), { ...read, inboxes: [inbox('orders', { members: people('me') })] }).none).toBe('passOn.none.alone')
+    expect(passOnTo({ status: 'HELD', teamInboxId: null }, { ...read, inboxes: [] }).none).toBe('passOn.none.nobody')
+  })
+
+  it('given to somebody who does not look after its customer: that is said, not "not accepted"', () => {
+    const refused = (path: string) => workProblem(new ApiError('invalid', 400, 'validation_failed', 'x', null, [{ path, message: 'x' }])).key
+    expect([refused('body/assigneeId'), refused('assigneeId'), refused('body/teamInboxId')]).toEqual([NOT_THEIRS, NOT_THEIRS, 'inbox.notice.invalid'])
+  })
+
+  it('an answer that does not say it (an older server) is a mail like any other', async () => {
+    const { closed: _closed, may: _may, ...plain } = theirs()
+    const answers = (mails: unknown[]) => createApiClient({ baseUrl: '/api', fetch: (async () => new Response(JSON.stringify({ mails, nextCursor: null }), { status: 200, headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch, company: 'DEMO', csrfToken: () => null })
+    const page = await listQueue(answers([plain, theirs()]), 'orders', 'OPEN')
+    expect(page.mails.map((mail) => [mail.closed, mail.may])).toEqual([[false, { passOn: true }], [true, { passOn: true }]])
+  })
+})
+
 describe('N33 — the filter bar of a team inbox', () => {
   it('a view says its state or its assignee: the bar and the view never ask the same thing twice', () => {
     const closed = { view: 'CLOSED', f: 'received:today' } as const
@@ -151,7 +199,7 @@ describe('Create an inquiry and the capture address', () => {
   })
 })
 
-const LEFT_KEY = /\b(?:misSend|tiles|inbox|verb|col|keys|bulk|assign|move|followUp|dialog|inquiry|capture|captureAdmin|mailToSort)\.[a-zA-Z_]+(?:\.[a-zA-Z_]+)*/
+const LEFT_KEY = /\b(?:passOn|misSend|tiles|inbox|verb|col|keys|bulk|assign|move|followUp|dialog|inquiry|capture|captureAdmin|mailToSort)\.[a-zA-Z_]+(?:\.[a-zA-Z_]+)*/
 const render = (screen: DesignScreen<unknown>, model: unknown, locale: (typeof LOCALES)[number]) =>
   renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(screen.view as ComponentType<{ model: unknown }>, { model })))
 
@@ -167,6 +215,19 @@ describe('every design case draws in both languages with no key left on screen',
       })
     }
   }
+
+  it('a mail of a customer they do not look after is one line and the way to pass it on, in the queue and in Mail to sort', () => {
+    const draw = (id: string, locale: (typeof LOCALES)[number]) => render(designScreen as unknown as DesignScreen<unknown>, designScreen.cases.find((entry) => entry.id === id)!.model, locale)
+    const mine = 'Preventivo 200 giacche in pelle'
+    const list = draw('sort-not-theirs', 'en')
+    expect(list.match(/A mail of a customer you do not look after/g)?.length).toBeGreaterThanOrEqual(2)
+    expect(list).toContain(mine)
+    expect(list).toContain('2 of customers you do not look after')
+    expect(list).toContain('In Ordini')
+    // Never the words of a mail that merely has no subject or no sender: those are a mail the person reads.
+    for (const id of ['sort-not-theirs', 'not-theirs']) expect(draw(id, 'en'), id).not.toMatch(/no subject|Unknown sender/i)
+    expect(draw('sort-not-theirs', 'it')).toContain('un cliente che non segui')
+  })
 
   it('the states the design names, made-up data only', () => {
     const ids = designScreen.cases.map((entry) => entry.id)

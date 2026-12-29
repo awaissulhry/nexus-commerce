@@ -31,11 +31,9 @@ export function openerAgain(opener: Opener | null, page: Pick<ParentNode, 'query
   return same[opener.place] ?? same[0] ?? null
 }
 
-/** Put on the button that opens the page's own window, for the time the window opens by itself (an address, a press on the page before). */
-export const WINDOW_DOOR = { 'data-window-door': '' } as const
-/** Where a window leaves the person that nobody opened here: at the button that opens it, else at the page itself, never at nothing. */
-export const doorHere = (page: Pick<ParentNode, 'querySelector'> = document): HTMLElement | null =>
-  page.querySelector<HTMLElement>('[data-window-door]:not(:disabled)') ?? page.querySelector<HTMLElement>('#main-content[tabindex]')
+/** Where a window leaves the person that nobody opened here (an address did, or a press on the page before): at the page itself, never at nothing. A page
+ * that has the button which opens it says so itself (`returnFocusTo`). */
+export const pageHere = (page: Pick<ParentNode, 'querySelector'> = document): HTMLElement | null => page.querySelector<HTMLElement>('#main-content[tabindex]')
 
 /**
  * The page itself takes the focus where it stands: nothing moves. On a phone the head of the portal moves along with the page, and the browser
@@ -58,5 +56,5 @@ export function useWayBack(open: boolean | undefined): () => HTMLElement | null 
     alone.current = !document.activeElement || document.activeElement === document.body
   }
   was.current = !!open
-  return useCallback(() => (alone.current ? onThePage(doorHere()) : openerAgain(opener.current)), [])
+  return useCallback(() => (alone.current ? onThePage(pageHere()) : openerAgain(opener.current)), [])
 }

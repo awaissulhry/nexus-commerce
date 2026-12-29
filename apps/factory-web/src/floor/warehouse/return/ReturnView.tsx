@@ -130,12 +130,12 @@ export function ReturnView({ model, camera, onAction, onFrame }: { readonly mode
                 {dock.goodsDueBy ? t('delivery.due', { day: floorDate(`${dock.goodsDueBy}T12:00:00.000Z`, { locale }) }) : ''}
               </p>
             </section>
-            <ul className="fw-wh-lines" aria-label={t('returns.lines')} inert={model.waits}>
+            <ul className="fw-wh-lines" aria-label={t('returns.lines')} inert={model.waits || model.busy === 'here'}>
               {rows.map((row) => (
                 <PieceRow key={row.id} row={row} said={saidOf(row, rows, locale)} counts={model.counts} locale={locale} onAction={onAction} />
               ))}
             </ul>
-            <section className="fw-wh-head" inert={model.waits}>
+            <section className="fw-wh-head" inert={model.waits || model.busy === 'here'}>
               <span className="fw-wh-count" role="group" aria-label={t('returns.boxesLabel')}>
                 <FloorButton size="md" variant="secondary" icon={<Minus />} aria-label={t('one.less')} heldReason={model.boxes <= 1 ? t('one.least') : null} onClick={() => onAction({ type: 'boxes', by: -1 })} />
                 <output aria-live="polite">{t('returns.boxes', { count: model.boxes })}</output>

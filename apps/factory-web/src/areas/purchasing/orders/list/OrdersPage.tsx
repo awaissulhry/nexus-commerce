@@ -29,6 +29,7 @@ import { useChase } from '../depth/use-chase'
 import { REPLIES_PAGES, REPLIES_VIEW, repliesByOrder, showsReplies, type RepliesPart } from './supplier-replies'
 import { readUnreadWith } from '../../../../lib/last-message-cell/api'
 import { useUnread } from '../../../../lib/last-message-cell/use-unread'
+import { pageDayOf } from '../../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/purchasing/orders` (SCR-058): the orders of the saved view (`?view=`, or the API's own `?status=` and
@@ -322,7 +323,7 @@ function OrdersContainer() {
         ...(can.cost ? [row.netAmount === undefined ? '' : (row.netAmount / 100).toFixed(2), row.currency] : []),
         sites.find((site) => site.id === row.siteId)?.code ?? '',
       ])
-      downloadText(`purchase-orders-${new Date().toISOString().slice(0, 10)}.csv`, csvOf(header, csvRows))
+      downloadText(`purchase-orders-${pageDayOf(new Date())}.csv`, csvOf(header, csvRows))
     },
     [rows.items, can.cost, sites, t],
   )
@@ -379,7 +380,7 @@ function OrdersContainer() {
         row.confirmedLaterBy,
         row.blocks.entries.filter((entry) => entry.lateBy > 0).map((entry) => entry.salesOrder?.number ?? entry.workOrder?.number ?? '').filter(Boolean).join(' '),
       ])
-      downloadText(`confirmed-later-${new Date().toISOString().slice(0, 10)}.csv`, csvOf(header, csvRows))
+      downloadText(`confirmed-later-${pageDayOf(new Date())}.csv`, csvOf(header, csvRows))
     },
     [tw],
   )

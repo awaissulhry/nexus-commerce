@@ -225,15 +225,14 @@ export function frozenProblems(changes: readonly FrozenChange[], priced: boolean
     if (change.verdict.state === 'OPEN') continue
     if (change.verdict.state === 'CHANGE_REQUEST' && priced) continue
     const where = change.lineId === null ? 'The order' : change.size !== null ? `Line ${change.seq}, size ${sizeShown(change.size)}` : `Line ${change.seq}`
+    const dove = change.lineId === null ? 'L’ordine' : change.size !== null ? `Riga ${change.seq}, taglia ${sizeShown(change.size)}` : `Riga ${change.seq}`
     const path = change.lineId === null ? `body/${change.field}` : `body/lines/${change.seq}/${change.field}`
-    const what =
+    const { en, it } = change.verdict.words
+    const words =
       change.verdict.state === 'BLOCKED'
-        ? `${where}: ${change.verdict.words.en}.`
-        : `${where}: ${change.verdict.words.en} — send it as a priced change (POST …/priced-changes), not as a plain amendment.`
-    const whereIt = change.lineId === null ? 'L’ordine' : change.size !== null ? `Riga ${change.seq}, taglia ${sizeShown(change.size)}` : `Riga ${change.seq}`
-    const priceFirst = change.verdict.state === 'BLOCKED' ? null : { en: 'It goes with its price, as a change the customer pays for', it: 'Va con il suo prezzo, come modifica che il cliente paga' }
-    const words = { en: `${where}: ${change.verdict.words.en}.${priceFirst ? ` ${priceFirst.en}.` : ''}`, it: `${whereIt}: ${change.verdict.words.it}.${priceFirst ? ` ${priceFirst.it}.` : ''}` }
-    issues.push({ path, message: what, words })
+        ? { en: `${where}: ${en}.`, it: `${dove}: ${it}.` }
+        : { en: `${where}: ${en} — send it as a priced change: change it on the order, in Lines.`, it: `${dove}: ${it} — mandala come modifica con prezzo: cambiala nell’ordine, in Righe.` }
+    issues.push({ path, message: words.en, words })
   }
   return issues
 }

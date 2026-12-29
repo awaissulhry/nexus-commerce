@@ -68,7 +68,11 @@
     "oneWas": "{piece}: il nostro prezzo ora è {price}. Era {was}.",
     "many_one": "Il loro prezzo ora è il nostro su {count} riga.",
     "many_other": "Il loro prezzo ora è il nostro su {count} righe.",
-    "part": "Cambiate {done} righe su {all}. Le altre no: guardale di nuovo."
+    "wasFree": "Era gratis prima: rimesso com’era.",
+    "part_one": "Cambiata {count} riga su {all}. Il resto no. {why}",
+    "part_other": "Cambiate {count} righe su {all}. Il resto no. {why}",
+    "more_one": "E un’altra ({count}).",
+    "more_other": "E altre {count}."
   },
   "empty": {
     "none": "Ancora nessuna riga d’ordine.",

@@ -18,6 +18,7 @@ import { testAuthenticator, type SessionContext } from '../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../env'
 import { EVERY_CUSTOMER_RECORDS } from '../audit/history-scope'
 import { startHarness, type Harness } from '../auth/sessions/testing/harness'
+import { MONEY_PAPERS } from '@nexus/factory-domain/files/priced'
 import { readsThroughModule } from './owned'
 
 /**
@@ -47,10 +48,16 @@ let counter = 0
 const office = (permissions: Permission[], parties: Grant['parties'] = 'all'): SessionContext => ({ audience: 'office', tenantId: T, actorId: newId(), grants: [{ permissions, companies: 'all', sites: 'all', parties }] })
 // Session 6 (N22): + quotes.view, the right of a quote's own files (../threads/records THREAD_GATES); the customer limit is what is tested here.
 const WORK: Permission[] = ['files.read', 'files.upload', 'files.manage', 'files.delete', 'quotes.view']
+/** The rights of the pages whose records are money (files/priced MONEY_PAPERS). */
+const PAGES = [...new Set(Object.values(MONEY_PAPERS).flatMap((paper) => (paper.right ? [paper.right] : [])))]
 const SESSIONS: Record<string, () => SessionContext> = {
   everyBrand: () => office(WORK),
   alphaOnly: () => office(WORK, [P1]),
   betaOnly: () => office(WORK, [second.partyId]),
+  // Every customer, every page and every figure.
+  everything: () => office([...WORK, ...PAGES, 'money.price', 'money.cost']),
+  onlyPages: () => office([...WORK, ...PAGES]),
+  onlyFigures: () => office([...WORK, 'money.price', 'money.cost']),
   // Session 6 (N22): reads files, never quotes (the designer's and production's rights here).
   noQuotes: () => office(['files.read']),
 }
@@ -73,13 +80,13 @@ const ORDER_LINE_FILE = 'Brand Alpha order line artwork (made up).pdf'
 // No priced stem in the name ("quote" makes an office upload priced: priced-name.ts): this file is read without the price grain.
 const QUOTE_LINE_FILE = 'Brand Alpha line logo (made up).pdf'
 /** An AVAILABLE office file of a record, written straight into the table (a version's proofs have their own upload route). */
-async function plantedFile(name: string, recordType: string, recordId: string): Promise<string> {
+async function plantedFile(name: string, recordType: string, recordId: string, kind = 'DOCUMENT', createdById: string | null = null): Promise<string> {
   const id = newId()
   const store = (await admin<{ id: string }>(`SELECT id::text FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2' ORDER BY id LIMIT 1`, [T]))[0]!.id
   await admin(
-    `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "availableAt")
-     VALUES ($1, $2, $3, $4, $5, 'DOCUMENT', $6, 'application/pdf', 100, $7, $8, $9, 'AVAILABLE', ARRAY['OFFICE']::"FileAudience"[], now())`,
-    [id, T, companyA, recordType, recordId, name, createHash('sha256').update(id).digest('hex'), store, `t/${T}/c/${companyA}/2026/${newId()}`],
+    `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "availableAt", "createdById", "retainUntil")
+     VALUES ($1, $2, $3, $4, $5, $10::"FileKind", $6, 'application/pdf', 100, $7, $8, $9, 'AVAILABLE', ARRAY['OFFICE']::"FileAudience"[], now(), $11, CASE WHEN $10 = 'FISCAL_ARCHIVE' THEN now() + interval '11 years' END)`,
+    [id, T, companyA, recordType, recordId, name, createHash('sha256').update(id).digest('hex'), store, `${kind === 'FISCAL_ARCHIVE' ? 'legal/' : ''}t/${T}/c/${companyA}/2026/${newId()}`, kind, createdById],
   )
   return id
 }
@@ -227,13 +234,13 @@ describe('a file that stands on a record of several customers, or on one nobody 
   const SHUT = [404, 404, 404, 404, 0]
 
   it('opens for who works for every customer of the company, for nobody who works for some', async () => {
-    const kinds = [...EVERY_CUSTOMER_RECORDS].filter((type) => !readsThroughModule(type))
-    expect(kinds).toEqual(expect.arrayContaining(['BankStatement', 'RibaBatch', 'PaymentProposal', 'InvoiceRun', 'AccountingExport', 'ReportRun', 'ImportJob', 'ExportJob', 'TransferOrder', 'DispatchManifest']))
+    const kinds = [...EVERY_CUSTOMER_RECORDS].filter((type) => !readsThroughModule(type) && type !== 'ExportJob')
+    expect(kinds).toEqual(expect.arrayContaining(['BankStatement', 'RibaBatch', 'PaymentProposal', 'InvoiceRun', 'AccountingExport', 'ReportRun', 'ImportJob', 'StockCount', 'TransferOrder', 'DispatchManifest']))
     for (const recordType of [...kinds, 'SomethingNew']) {
       const recordId = newId()
       const file = await plantedFile(`Made-up list ${recordType}.pdf`, recordType, recordId)
       expect(await doors('alphaOnly', file, recordType, recordId), recordType).toEqual(SHUT)
-      expect(await doors('everyBrand', file, recordType, recordId), recordType).toEqual(OPEN)
+      expect(await doors('everything', file, recordType, recordId), recordType).toEqual(OPEN)
     }
   }, 120_000)
 
@@ -263,6 +270,40 @@ describe('a file that stands on a record of several customers, or on one nobody 
     const file = await plantedFile('Made-up export.csv', 'ExportJob', recordId)
     SESSIONS['asked'] = () => ({ ...office(WORK, [P1]), actorId: user.id }) as SessionContext
     expect(await doors('asked', file, 'ExportJob', recordId)).toEqual(OPEN)
-    expect(await doors('alphaOnly', file, 'ExportJob', recordId)).toEqual(SHUT)
+    // Nobody else's at all: it holds what the asker may see.
+    for (const session of ['alphaOnly', 'everything']) expect(await doors(session, file, 'ExportJob', recordId), session).toEqual(SHUT)
+  })
+})
+
+describe('the files of a record that is money ask what its page asks', () => {
+  const seen = async (session: string, file: string, recordType: string, recordId: string) => {
+    const by = await Promise.all(['', '/download', '/versions', '/history'].map(async (end) => (await call(session, 'GET', `/files/${file}${end}`)).status))
+    const list = (await call(session, 'GET', `/files?recordType=${recordType}&recordId=${recordId}`)).body.files as Json[]
+    return [...by, ...list.map((entry) => [entry.locked ?? 'open', entry.originalName === '' ? 'no name' : 'named'].join())]
+  }
+
+  it('the right of the page and its figures, both; else it is not found, and a list says there is one', async () => {
+    for (const [recordType, paper] of Object.entries(MONEY_PAPERS)) {
+      const recordId = newId()
+      const kind = paper.kinds?.[0] ?? 'DOCUMENT'
+      const file = await plantedFile(`Made-up ${recordType}.pdf`, recordType, recordId, kind)
+      const [open, shut] = [[200, 200, 200, 200, 'open,named'], [404, 404, 404, 404, 'PRICED,no name']]
+      expect(await seen('everything', file, recordType, recordId), recordType).toEqual(open)
+      expect(await seen('onlyPages', file, recordType, recordId), recordType).toEqual(shut)
+      expect(await seen('onlyFigures', file, recordType, recordId), recordType).toEqual(paper.right ? shut : open)
+      expect((await call('onlyPages', 'DELETE', `/files/${file}?version=1`)).status, recordType).toBe(404)
+    }
+  }, 120_000)
+
+  it('a drawing somebody added to an order to a supplier, and what a person put there themselves, stay open', async () => {
+    const recordId = newId()
+    const drawing = await plantedFile('Made-up drawing.pdf', 'PurchaseOrder', recordId)
+    expect((await call('onlyPages', 'GET', `/files/${drawing}`)).status).toBe(200)
+    const me = newId()
+    await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, $3, 'Made-up person', 'ACTIVE')`, [me, T, `mine-${me}@example.test`])
+    const mine = await plantedFile('Made-up statement.pdf', 'BankStatement', recordId, 'DOCUMENT', me)
+    SESSIONS['mine'] = () => ({ ...office(WORK), actorId: me }) as SessionContext
+    expect((await call('mine', 'GET', `/files/${mine}`)).status).toBe(200)
+    expect((await call('everyBrand', 'GET', `/files/${mine}`)).status).toBe(404)
   })
 })

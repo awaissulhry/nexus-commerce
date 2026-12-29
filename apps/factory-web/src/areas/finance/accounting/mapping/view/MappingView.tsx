@@ -22,6 +22,7 @@ import type { MappingActions, MappingPageModel } from '../view-model'
 import { BulkDialog } from './BulkDialog'
 import { JournalsCard, SwitchDialog } from './JournalsCard'
 import { KeyDialog } from './KeyDialog'
+import { KeyText } from '../../../../../lib/keys/keys'
 import '../../../_shared/finance.css'
 import '../../accounting.css'
 import '../mapping.css'
@@ -300,7 +301,7 @@ function Mapping({ model, actions }: { model: MappingPageModel; actions?: Mappin
           <ul className="fw-fac-list">
             {listKeys([], true).map((entry) => (
               <li key={`${entry.keys.join('+')}-${entry.does}`}>
-                <b>{entry.keys.map((key) => (key === 'click' ? t('lists:keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? t(`lists:${entry.does}`) : entry.does}
+                <b><KeyText>{entry.keys.map((key) => (key === 'click' ? t('lists:keys.click') : key)).join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? t(`lists:${entry.does}`) : entry.does}
               </li>
             ))}
           </ul>

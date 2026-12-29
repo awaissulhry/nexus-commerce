@@ -90,7 +90,7 @@ describe('the start and the draft, drawn (it, en)', () => {
     const one = flowWordsFor('en', 'office')('act.confirm')
     for (const id of ['draft-owner', 'draft-order']) {
       const html = draw(id)
-      expect(html.match(/<button [^>]*class="nds-btn primary[^"]*"[^>]*>/g), id).toEqual(['<button type="button" class="nds-btn primary sm" aria-keyshortcuts="Meta+Enter Control+Enter" data-window-door="">'])
+      expect(html.match(/<button [^>]*class="nds-btn primary[^"]*"[^>]*>/g), id).toEqual(['<button type="button" class="nds-btn primary sm" aria-keyshortcuts="Meta+Enter Control+Enter">'])
       expect(html.split(one).length - 1, id).toBe(1)
       expect(html, id).not.toContain(td('en')('cf.go'))
       expect(html, id).not.toContain('fw-od-actionbar')

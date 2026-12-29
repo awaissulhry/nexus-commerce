@@ -40,12 +40,12 @@ export const mayManage = (actor: Actor, companyId: string): boolean => can(actor
 export const mayWork = (context: OfficeContext, inbox: Pick<InboxRow, 'companyId' | 'memberIds'>): boolean =>
   can(actorOf(context), EMAIL_TRIAGE, { companyId: inbox.companyId }) && (inbox.memberIds.includes(context.actorId) || mayManage(actorOf(context), inbox.companyId))
 
-/** May this person (by their live roles now) work a company's mail: ACTIVE, an office user, email.triage over it. */
-export async function maySortMail(db: Reader, tenantId: string, userId: string, companyId: string, now: Date): Promise<boolean> {
+/** May this person (by their live roles now) work a company's mail: ACTIVE, an office user, email.triage over it (`partyId`: and over the customer a mail is of). */
+export async function maySortMail(db: Reader, tenantId: string, userId: string, companyId: string, now: Date, partyId: string | null = null): Promise<boolean> {
   const user = isUuid(userId) ? await db.user.findUnique({ where: { id: userId }, select: { status: true, audience: true } }) : null
   if (!user || user.status !== 'ACTIVE' || user.audience !== 'OFFICE') return false
   const grants = sessionGrants({ requireMfa: false }, await heldRoles(db, userId, now), true)
-  return can({ audience: 'office', tenantId, grants }, EMAIL_TRIAGE, { companyId })
+  return can({ audience: 'office', tenantId, grants }, EMAIL_TRIAGE, { companyId, partyId })
 }
 
 /** The names of some people (display name, else their address's local part). */

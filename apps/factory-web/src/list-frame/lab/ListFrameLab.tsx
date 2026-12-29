@@ -12,6 +12,7 @@ import { WithMessages } from '../../record-panels/i18n'
 import { ListFrame } from '../ListFrame'
 import { listKeys, type ListKey } from '../model'
 import { toggleGroup, type ListGroups } from '../groups/model' // B-TH-241
+import { KeyText } from '../../lib/keys/keys'
 
 /**
  * The list frame's design lab (`/design/list-frame`): made-up records in the frame, live in the browser — tick rows,
@@ -246,7 +247,7 @@ function Lab({ model }: { model: ListFrameLabModel }) {
         <ul className="fw-list-lab-help">
           {listKeys(own, !model.readOnly).map((entry) => (
             <li key={entry.does}>
-              <b>{entry.keys.join(' ')}</b> — {t(entry.does) === entry.does ? entry.does : t(entry.does)}
+              <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {t(entry.does) === entry.does ? entry.does : t(entry.does)}
             </li>
           ))}
         </ul>

@@ -326,3 +326,10 @@
   color: var(--nds-text-muted);
   border-style: dashed;
 }
+
+/* On a phone the three dots stand beside the button before them (as on every page: shell/base.css). */
+@media (max-width: 480px) {
+  .fw-pc-actions:has(> .nds-btn + .nds-menu-wrap:last-child) > :nth-last-child(2) {
+    flex: 1 1 calc(100% - 64px);
+  }
+}

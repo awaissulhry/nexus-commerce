@@ -11,6 +11,7 @@ import type { ChangeInput, LineInput, OfficeAddress, OfficeFull, OfficeLine, Off
 import { goingOf, linesOf, mainOf, missingLines, NO_PLACE, packName, pieceName, placeReady, waysOf, type Choices } from '../model'
 import { placeWords, wayWords, type OfficeWords } from '../words'
 import { PiecePicture } from './PackageCard'
+import { pageDayOf } from '../../../../lib/i18n/clock'
 
 /** The windows of the card: "Change…", "Another piece…", "No…" and "Take back the yes…". Each names the package, does one thing and closes. */
 
@@ -215,7 +216,7 @@ export function ChangeWindow({
         )}
         <div className="fw-opk-two">
           <Field label={t('change.leaves')}>
-            <DateField value={day ?? ''} min={new Date().toISOString().slice(0, 10)} placeholder={t('change.leavesAny')} ariaLabel={t('change.leaves')} clearable onChange={(value) => setDay(value === '' ? null : value)} />
+            <DateField value={day ?? ''} min={pageDayOf(new Date())} placeholder={t('change.leavesAny')} ariaLabel={t('change.leaves')} clearable onChange={(value) => setDay(value === '' ? null : value)} />
           </Field>
           {seesPrice && pack.transport.payer === 'CUSTOMER' ? (
             <Field label={`${t('change.transport')} (${pack.transport.currency})`} hint={t('change.transportHint')}>

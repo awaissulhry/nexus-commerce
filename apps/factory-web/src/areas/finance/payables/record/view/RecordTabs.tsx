@@ -24,6 +24,8 @@ export interface SupplierInvoiceDepth {
   readonly payment?: ReactNode
   /** Broken goods: the open claims of its order, or the claim a credit note is for. Above every tab: read before a yes. */
   readonly claims?: ReactNode
+  /** Goods of this supplier that wait for their price: said above every tab, with the window that writes it. */
+  readonly goods?: ReactNode
 }
 
 interface TabProps {
@@ -154,7 +156,7 @@ export function LinesTab({ invoice, model, actions }: TabProps) {
       ...(can.cost ? [{ colId: 'price', headerName: t('lines.col.price'), minWidth: 120, flex: 0.7, type: 'rightAligned', cellRenderer: PriceCell } satisfies ColDef<InvoiceLine>] : []),
       { colId: 'vat', headerName: t('lines.col.vat'), minWidth: 80, flex: 0.5, type: 'rightAligned', cellRenderer: VatCell },
       ...(can.cost ? [{ colId: 'net', headerName: t('lines.col.net'), minWidth: 120, flex: 0.7, type: 'rightAligned', cellRenderer: NetCell } satisfies ColDef<InvoiceLine>] : []),
-      { colId: 'map', headerName: t('lines.col.map'), minWidth: 280, flex: 1.8, cellRenderer: MapCell, autoHeight: true },
+      { colId: 'map', headerName: t('lines.col.map'), minWidth: 280, flex: 1.8, cellRenderer: MapCell, autoHeight: true, context: { says: true } },
       ...(typed ? [actionsColumn<InvoiceLine>({ items: rowMenu, menuLabel: (data) => t('lines.menu', { seq: data.seq }) })] : []),
     ]
   }, [t, locale, invoice, can, typed, mapHeld, editHeld, options, model.prefix, model.savingLine, model.lineProblem, model.candidates])

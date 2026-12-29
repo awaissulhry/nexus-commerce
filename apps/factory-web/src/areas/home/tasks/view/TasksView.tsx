@@ -25,6 +25,7 @@ import '../tasks.css'
 import type { ListMode } from '../../../../list-frame/w2b/model'
 import { taskModes } from '../board/modes'
 import { Reminders } from '../reminders/Reminders'
+import { KeyText } from '../../../../lib/keys/keys'
 
 export type { TasksViewModel } from '../model'
 
@@ -403,7 +404,7 @@ function Tasks({ model, actions }: { model: TasksViewModel; actions?: TasksActio
           <ul className="fw-tasks-keys">
             {[...listKeys(tasksKeys(t), model.canManage), { keys: ['J', 'K'], does: t('keys.walk') }, { keys: ['Esc'], does: t('keys.close') }].map((entry) => (
               <li key={entry.keys.join('+')}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? <ListWords id={entry.does} /> : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? <ListWords id={entry.does} /> : entry.does}
               </li>
             ))}
           </ul>

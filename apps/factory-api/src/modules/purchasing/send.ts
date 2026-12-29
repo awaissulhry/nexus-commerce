@@ -50,6 +50,7 @@ import { sampleOrderDocument } from '@nexus/factory-domain/purchasing/sample-ord
 import { developmentOf } from './sample-orders/store'
 // B-W2b-305 (SCM-078, SCM-080): the approval gate of every send (po-approvals/gate.ts).
 import { approvedWaiting, gateInCommand, sendGate, sendOptionsFrom } from './po-approvals/gate'
+import { refuseAsNewOrder } from './price-after/goods'
 import { PO_APPROVAL_WORDS } from '@nexus/factory-domain/purchasing/po-approvals/approvals'
 // owr-ov-f1 (BLOCKS F6–F9; the override kit): the stops a person passes with a reason, and "Mark as sent (outside the app)".
 import { sendOverrides, type SendOverrides } from '@nexus/factory-domain/purchasing/send-overrides'
@@ -346,6 +347,8 @@ export async function sendAs(host: SendHost, orderId: string, body: SendBody, id
   const zone = await caller.withClient((client) => companyZone(client, order.companyId))
   const today = businessDate(now, zone)
   const outside = body.outside === true
+  // Goods that are here already are no new order for the supplier.
+  if (!outside) await caller.withClient((client) => refuseAsNewOrder(client, order))
   // B-W2b-315 (SCM-022): held at Send without a valid document (409 in words), before anything is made.
   if (order.version === body.version) await caller.withClient((client) => assertCompliant(client, order, today))
 
@@ -493,12 +496,14 @@ export async function sendAs(host: SendHost, orderId: string, body: SendBody, id
           approvalTaskId: passed.approvedTaskId,
         },
       })
+      // Written afterwards for goods that came without an order: its first send finds them received already.
+      const goodsAreHere = current.revision === 1 && (await tx.goodsReceipt.findFirst({ where: { purchaseOrderId: current.id, status: 'POSTED' }, select: { id: true } })) !== null
       tools.emit({
         type: 'purchase_order.sent',
         subject: current.id,
         companyId: current.companyId,
         siteId: current.siteId,
-        payload: { purchaseOrderId: current.id, number: current.number, revision: current.revision, partyId: current.partyId, documentFileId: file.id, linkId: link?.linkId ?? null, outboundId: mail?.outbound.id ?? null, ...(mailPlan === null ? { outside: true } : {}) },
+        payload: { purchaseOrderId: current.id, number: current.number, revision: current.revision, partyId: current.partyId, documentFileId: file.id, linkId: link?.linkId ?? null, outboundId: mail?.outbound.id ?? null, ...(mailPlan === null ? { outside: true } : {}), ...(goodsAreHere ? { goodsAreHere: true } : {}) },
       })
       await tellAskers(tools, current)
       // owr-ov-fmig (BLOCKS F12, F13): goods received while this revision was changed — the order's progress again, from its receipts

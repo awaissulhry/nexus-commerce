@@ -12,7 +12,7 @@ import { LOCALES } from '../../../lib/i18n/locales'
 import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { designScreen, ORDERS } from './agree/demo/fixtures'
-import { allEqual, countsOf, fromOf, mayTake, noOf, partsOf, putBack, rowsOf, setPrice, shownRows, showOf, wasOf } from './agree/model'
+import { allEqual, countsOf, fromOf, mayTake, noOf, partsOf, putAllBack, putBack, rowsOf, setPrice, shownRows, showOf, wasOf } from './agree/model'
 
 /** Finance › Prices: do we agree, our price and its way back, what counts while a new agreed price waits. Everything is made up. */
 const rows = rowsOf({ orders: ORDERS })
@@ -54,8 +54,26 @@ describe('"Do we agree?"', () => {
     const calls: unknown[] = []
     const answer = { line: { ...rowOf('l5').line, factory: { ...rowOf('l5').line.factory, version: 4 } } }
     const api = { request: async (method: string, path: string, options: { body: unknown }) => (calls.push([method, path, options.body]), answer), post: async (path: string, options: { body: unknown }) => (calls.push(['POST', path, options.body]), answer) } as unknown as ApiClient
-    await putBack(api, await setPrice(api, rowOf('l5'), '550'))
-    expect(calls).toEqual([['PUT', '/pricing/prices/lines/l5', { orderId: 'o2', price: '550', version: 3 }], ['POST', '/pricing/prices/lines/l5/back', { orderId: 'o2', version: 4 }]])
+    await putBack(api, await setPrice(api, rowOf('l5'), '550'), 'free before')
+    expect(calls).toEqual([['PUT', '/pricing/prices/lines/l5', { orderId: 'o2', price: '550', version: 3 }], ['POST', '/pricing/prices/lines/l5/back', { orderId: 'o2', version: 4, undo: true }]])
+  })
+  it('a line that was free comes back free, with its words; one that is refused never stops the others, and is tried again alone', async () => {
+    const calls: [string, unknown][] = []
+    let refuse = 'b'
+    const api = { request: async (_: string, path: string, { body }: { body: { price: string; freeReason?: string } }) => {
+      const id = path.split('/').at(-1)!
+      if (id === refuse) throw new ApiError('conflict', 409, 'conflict', 'Made-up: not now.')
+      calls.push([id, body.freeReason === undefined ? body.price : [body.price, body.freeReason]])
+      return { line: rowOf('l5').line }
+    } } as unknown as ApiClient
+    const was = (lineId: string, price: string) => ({ was: { orderId: 'o', lineId, back: { kind: 'price' as const, price } }, version: 2 })
+    const left = [was('a', '0'), was('b', '20'), was('c', '30')]
+    await expect(putAllBack(api, left, 'It was free before.')).rejects.toThrow('Made-up: not now.')
+    expect([calls, left.map((set) => set.was.lineId)]).toEqual([[['a', ['0', 'It was free before.']], ['c', '30']], ['b']])
+    refuse = ''
+    await putAllBack(api, left, 'It was free before.')
+    expect([calls.at(-1), left]).toEqual([['b', '20'], []])
+    for (const locale of LOCALES) expect((messagesFor(locale, ['finance-prices'])['finance-prices'] as Record<string, string>)['done.wasFree'], locale).toBeTruthy()
   })
   it('the page: a field and "Take" where it may change, neither past ready nor for a reader; honest when nothing waits', () => {
     const page = drawn('lines')

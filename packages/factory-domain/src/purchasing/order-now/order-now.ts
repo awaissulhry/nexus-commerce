@@ -4,6 +4,7 @@ import { formatDate, formatQuantity } from '../../documents/format'
 import type { DocumentLanguage } from '../../documents/model'
 import { UNDO_NOTICE_WAIT_MS } from '../../portal/notifications/undo-wait'
 import { purchaseOrderOpening, uomText } from '../document'
+import { GOODS_ARE_HERE, GOODS_ARE_HERE_REASON } from '../price-after/price-after'
 
 /**
  * ORDERING IN ONE PRESS: the things to buy from one supplier become one purchase order, and the same press sends it. Three equal ways:
@@ -24,8 +25,12 @@ import { purchaseOrderOpening, uomText } from '../document'
 export const ORDER_HOWS = ['MAIL', 'WHATSAPP', 'PHONE'] as const
 export type OrderHow = (typeof ORDER_HOWS)[number]
 
+/** Every way an order leaves the drafts by one press: the three above, and an order written for goods that are here already (../price-after). */
+export const GOING_HOWS = [...ORDER_HOWS, GOODS_ARE_HERE] as const
+export type GoingHow = (typeof GOING_HOWS)[number]
+
 /** How an order that the app did not mail was placed: kept as the reason of "sent outside the app". */
-export const OUTSIDE_REASON: Readonly<Record<Exclude<OrderHow, 'MAIL'>, string>> = Object.freeze({ WHATSAPP: 'Ordered by WhatsApp.', PHONE: 'Ordered by phone.' })
+export const OUTSIDE_REASON: Readonly<Record<Exclude<GoingHow, 'MAIL'>, string>> = Object.freeze({ WHATSAPP: 'Ordered by WhatsApp.', PHONE: 'Ordered by phone.', HERE: GOODS_ARE_HERE_REASON })
 
 /** What an Undo leaves: LIST the things are to buy again and the order is taken back; DRAFT the order waits as a draft. */
 export const ORDER_BACK = ['LIST', 'DRAFT'] as const

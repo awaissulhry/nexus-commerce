@@ -2,10 +2,11 @@ import type { FastifyRequest } from 'fastify'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import { isMeasurementSheet, MEASUREMENT_SHEET_CATEGORY, MEASUREMENT_SHEET_PERMISSION } from '@nexus/factory-domain/files/measurements'
-import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced'
+import { MONEY_PAPERS, mayOpenPriced, opensMoneyPaper, seesPrices } from '@nexus/factory-domain/files/priced'
 import { QUIET_FILE_KEYS, quietFileOf, type FeedRow } from '@nexus/factory-domain/threads/quiet-lines'
 import type { CommandCaller, CommandTx } from '../../core/command'
 import { systemCallerOf } from '../files/files'
+import { FILE_KINDS, type FileKind } from '../files/rules'
 import { mayOnThread, resolveRecord } from './records'
 
 /**
@@ -14,6 +15,7 @@ import { mayOnThread, resolveRecord } from './records'
  * append-only). A line is left out for whoever may not open its file:
  *
  *   a file that shows prices   whoever does not see prices (factory-domain files/priced, THE rule)
+ *   a file of a record that is money   whoever its page does not show the money to (the same file's MONEY_PAPERS)
  *   a measurement sheet        an office person without sales.measurements.view over the file's record (files/measurements; a portal or a
  *                              link reads its own party's sheets)
  *   a file that is not found, or a line that keeps no file id   whoever lacks one of the two rights: nothing says what it was
@@ -58,12 +60,12 @@ export async function quietLinesHeld(client: Reader, who: FileReader, rows: read
   const opensSheet = sheetOpenerOf(client, who)
   const ids = [...new Set(lines.flatMap((line) => (line.fileId ? [line.fileId] : [])))]
   const files = new Map(
-    (ids.length > 0 ? await client.storedFile.findMany({ where: { id: { in: ids } }, select: { id: true, priced: true, category: true, recordType: true, recordId: true, companyId: true } }) : []).map((file) => [file.id, file] as const),
+    (ids.length > 0 ? await client.storedFile.findMany({ where: { id: { in: ids } }, select: { id: true, priced: true, category: true, recordType: true, recordId: true, kind: true, createdById: true, companyId: true } }) : []).map((file) => [file.id, file] as const),
   )
   const held = new Set<string>()
   for (const line of lines) {
     const file = line.fileId ? files.get(line.fileId) : undefined
-    const reads = file ? mayOpenPriced(file, sees) && (!isMeasurementSheet(file) || (await opensSheet(file))) : sees && (!who.office || holds(who.actor, MEASUREMENT_SHEET_PERMISSION))
+    const reads = file ? mayOpenPriced(file, sees) && opensMoneyPaper(who.actor, file) && (!isMeasurementSheet(file) || (await opensSheet(file))) : sees && (!who.office || holds(who.actor, MEASUREMENT_SHEET_PERMISSION))
     if (!reads) held.add(line.id)
   }
   return held
@@ -72,9 +74,12 @@ export async function quietLinesHeld(client: Reader, who: FileReader, rows: read
 /** The files of ONE record whose name this office reader reads: a part of a file list's own `where` (the record's timeline). */
 export async function namedFilesOn(client: Reader, actor: Actor, record: { readonly type: string; readonly id: string; readonly companyId: string | null }): Promise<Prisma.StoredFileWhereInput> {
   const opensSheets = await sheetOpenerOf(client, { actor, office: true })({ recordType: record.type, recordId: record.id, companyId: record.companyId })
+  const paper = Object.hasOwn(MONEY_PAPERS, record.type) ? MONEY_PAPERS[record.type]! : null
+  const shut = paper !== null && !opensMoneyPaper(actor, { recordType: record.type, kind: paper.kinds?.[0] ?? '', companyId: record.companyId })
   return {
     AND: [
       ...(seesPrices(actor) ? [] : [{ priced: false }]),
+      ...(shut ? [{ OR: [{ kind: { notIn: (paper.kinds ?? FILE_KINDS) as FileKind[] } }, ...(actor.userId ? [{ createdById: actor.userId }] : [])] }] : []),
       ...(opensSheets ? [] : [{ OR: [{ category: null }, { category: { not: MEASUREMENT_SHEET_CATEGORY } }] }]),
     ],
   }

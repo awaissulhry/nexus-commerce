@@ -14,6 +14,7 @@ import { olderRead } from '../../../../lib/records/older-read' // fx-11: a read 
 import { takeBackPaid } from '../../money/to-pay/api'
 import { AreaCheck } from '../area-check/AreaCheck'
 import { InvoiceClaimsBeside } from '../claims/InvoiceClaimsBeside'
+import { GoodsBesideInvoice } from '../goods/GoodsBesideInvoice'
 import { DualApproval } from '../dual-approval/DualApproval'
 import { PaymentBatch } from '../payment/PaymentBatch'
 import {
@@ -256,6 +257,7 @@ export function SupplierInvoiceRecord({ invoiceId }: { invoiceId: string }) {
       depth={
         value
           ? {
+              goods: <GoodsBesideInvoice invoice={value} onWritten={() => void load()} />,
               claims: value.status === 'VOIDED' ? null : <InvoiceClaimsBeside invoice={value} prefix={prefix} onSettled={() => void load()} />,
               area: tab === 'match' ? <AreaCheck invoiceId={value.id} prefix={prefix} version={value.version} /> : null,
               dual: tab === 'approval' ? <DualApproval invoiceId={value.id} version={value.version} /> : null,

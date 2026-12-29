@@ -41,7 +41,7 @@ export const gradeRules = defineExportSource<Query, Row>({
   columns: {
     rule: { value: (row) => `${row.code} · ${row.name}` },
     scale: { value: (row) => row.scale.code },
-    base: { value: (row) => sizeShown(row.baseSize) },
+    base: { value: (row) => (row.baseSize ? { size: sizeShown(row.baseSize) } : null) },
     points: { value: (row) => row.points },
     format: { value: (row, words) => words(`format.${row.format}`) },
     specs: { value: (row) => row.specs },

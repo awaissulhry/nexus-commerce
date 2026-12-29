@@ -28,6 +28,8 @@ export function MarginStrip({ detail, can }: { detail: OrderMargin; can: Pick<Ma
   const t = useT(MARGINS_NAMESPACE)
   const locale = useLocale()
   const points = pointsBetween(detail.quotedMarginPct, detail.estimateMarginPct)
+  // Material left that has no price yet: what it cost so far is not all, so no margin is said.
+  const noPrice = detail.workOrderShares.some((share) => share.noPrice === true)
   const metrics: Metric[] = [
     { label: t('strip.quoted'), value: pctText(detail.quotedMarginPct ?? null, locale), hint: detail.quotedCost === null ? t('strip.noQuotedCost') : t('strip.quotedHint') },
     {
@@ -35,7 +37,7 @@ export function MarginStrip({ detail, can }: { detail: OrderMargin; can: Pick<Ma
       value: pctText(detail.estimateMarginPct ?? null, locale),
       hint: points === null ? t('strip.estimateHint') : t('strip.points', { points: pctText(String(points), locale, true).replace(' %', '') }),
     },
-    { label: t('strip.actual'), value: detail.started ? pctText(detail.actualMarginPct ?? null, locale) : '—', hint: detail.final ? t('strip.actualFinal') : detail.started ? t('strip.actualOpen') : t('strip.actualNone') },
+    { label: t('strip.actual'), value: detail.started ? pctText(detail.actualMarginPct ?? null, locale) : '—', hint: noPrice ? t('strip.noPrice') : detail.final ? t('strip.actualFinal') : detail.started ? t('strip.actualOpen') : t('strip.actualNone') },
     ...(can.margin && can.cost
       ? [{ label: t('strip.difference'), value: <span className={`fw-fmg-tone is-${changeTone(detail.marginChange)}`}>{signed(detail.marginChange ?? null, detail.currency, locale)}</span>, hint: t('strip.differenceHint') } satisfies Metric]
       : []),

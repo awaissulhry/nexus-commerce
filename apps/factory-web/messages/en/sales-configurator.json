@@ -27,7 +27,6 @@
     "notHeld": "The saved price does not hold the saved options: save them again to price the line with them.",
     "held": {
       "NO_START": "The line was priced by hand, without a waterfall: give it a start (from the list or the cost) in the price waterfall above, then the options join it. Their surcharges are kept on the line meanwhile.",
-      "NOT_SIZE_GRID": "A made-to-measure unit is priced on its own: the options' surcharges are kept on the line, its price does not move by itself.",
       "FEE": "A fee takes no options."
     },
     "order": {
