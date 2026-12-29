@@ -76,6 +76,7 @@ import { PriceCards } from './view/PriceCards'
 import { PriceKpis } from './view/PriceKpis'
 import { PricesNote } from './view/PricesNote'
 import { IdentityCell, OrderPicture, ValueCell, actColumnOf, type GridRow, type PricesContext } from './view/PriceCells'
+import { sums } from '../testing/sums'
 
 /**
  * owr-s4-4 step 4.1 — THE PRICES SHEET (one part, two doors): a typed price in Decimal and its three refusals, the factory price's tag per
@@ -134,7 +135,7 @@ describe('owr-s4-4 4.1 — the factory price’s tag and the equal states', () =
     expect(listTipOf(equalLine!)).toBeNull()
     expect(listTipOf({ ...list, factory: { ...list.factory, price: null } })).toBeNull()
     const hand = factoryTagOf(byHand.lines[0]!, 'office')!
-    expect(en(hand.tip, { price: '€ 300' })).toBe('Typed by hand. The agreed price is € 300.')
+    expect(en(hand.tip, { price: sums('€ 300') })).toBe(sums('Typed by hand. The agreed price is € 300.'))
   })
 
   it('a line: "✓ Equal", "≠ € 40" (yours is lower) or nothing; an order: "≠ 1 of 2", "✓ Equal" or nothing', () => {
@@ -352,7 +353,7 @@ describe('owr-s4-4 — the cells and the phone cards', () => {
 
   it('the office’s hand price: the undo arrow "Back to the agreed price (€ 300)", the tag "by hand" (P9)', () => {
     const html = cell(ctx('office'), rowOf(lineKey(byHand, byHand.lines[0]!)), 'factoryPrice')
-    expect(html).toContain('aria-label="Back to the agreed price (€ 300)"')
+    expect(html).toContain(sums('aria-label="Back to the agreed price (€ 300)"'))
     expect(textOf(html)).toBe('by hand € 280')
   })
 

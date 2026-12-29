@@ -14,6 +14,7 @@ import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { designScreen, ORDERS } from './agree/demo/fixtures'
 import { allEqual, countsOf, fromOf, mayTake, noOf, partsOf, putAllBack, putBack, rowsOf, setPrice, shownRows, showOf, wasOf } from './agree/model'
+import { sums } from '../../../lib/testing/sums'
 
 /** Finance › Prices: do we agree, our price and its way back, what counts while a new agreed price waits. Everything is made up. */
 const rows = rowsOf({ orders: ORDERS })
@@ -87,9 +88,9 @@ describe('"Do we agree?"', () => {
   })
   it('the page: a field and "Take" where it may change, neither past ready nor for a reader; honest when nothing waits', () => {
     const page = drawn('lines')
-    expect(page).toContain('Take € 190')
-    expect(page).not.toContain('Take € 27')
-    expect(page).toContain('agreed price: € 520')
+    expect(page).toContain(sums('Take € 190'))
+    expect(page).not.toContain(sums('Take € 27'))
+    expect(page).toContain(sums('agreed price: € 520'))
     expect(drawn('picked')).toContain('Take their price on 2 lines')
     expect(drawn('going')).toContain('Line 2 of 3 …')
     expect(drawn('going')).not.toContain('Take their price on')
