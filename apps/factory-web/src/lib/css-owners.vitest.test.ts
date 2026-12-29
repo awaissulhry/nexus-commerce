@@ -14,8 +14,9 @@ import { describe, expect, it } from 'vitest'
  *      itself: `.fw-mine .nds-btn`, `.fw-mine .fw-other`. A rule with no class of ours at all fits every page.
  *   3. An animation (`@keyframes`) has one file too.
  *
- * Free are the FRAME files: those that every page of each of their doors loads (the root's, the office's, the floor's and the portal's layout
- * reach them), so nothing comes or goes with a visit. The test finds them by the imports; there is no list to keep.
+ * Free are the FRAME files: those that every page of each of their doors loads from the start (the root's, the office's, the floor's and the
+ * portal's layout import them), so nothing comes or goes with a visit. A part that a layout loads LATER (`import('…')`: a window that opens on
+ * every page) brings its stylesheet when it opens: that one comes and goes. The test finds them by the imports; there is no list to keep.
  */
 const SRC = fileURLToPath(new URL('..', import.meta.url))
 const DOORS = ['app/(office)/w/[company]/', 'app/(floor)/', 'app/(portal)/p/[party]/'] as const
@@ -50,7 +51,7 @@ function rulesOf(css: string): { selectors: string[]; animations: string[] } {
     if (mark === '{') {
       const animation = /^@(?:-webkit-)?keyframes\s+([\w-]+)/.exec(before)?.[1]
       if (animation) animations.push(animation)
-      else if (!before.startsWith('@') && !open.some((outer) => outer.includes('keyframes'))) selectors.push(...splitted(before))
+      else if (!before.startsWith('@') && !open.some((outer) => outer.includes('keyframes'))) selectors.push(...splitted(before).flatMap((one) => branches(one)))
       open.push(before)
     } else if (mark === '}') open.pop()
     from = index + 1
@@ -71,17 +72,43 @@ function splitted(selector: string): string[] {
   return parts.map((part) => part.trim().replace(/\s+/g, ' '))
 }
 
-/** The classes of ours in a selector, `[class*='fw-x-']` too. */
-const namesIn = (selector: string): string[] => [...new Set([...selector.matchAll(/(?:\.|\[class[*^~|$]?=['"]?)(fw-[\w-]+)/g)].map((match) => match[1]!))]
+/** `:is(.a, .b) .c` → `.a .c` and `.b .c`: each branch fits by itself, so each is a rule. (`:has(…)` asks for more and stays.) */
+function branches(selector: string): string[] {
+  const open = /:(?:is|where)\(/.exec(selector)
+  if (!open) return [selector]
+  const from = open.index + open[0].length
+  let to = from
+  for (let depth = 1; to < selector.length; to++) {
+    if (selector[to] === '(') depth += 1
+    if (selector[to] === ')' && --depth === 0) break
+  }
+  return splitted(selector.slice(from, to)).flatMap((inner) => branches(`${selector.slice(0, open.index)}${inner}${selector.slice(to + 1)}`))
+}
 
-function stylesheetsBelow(files: Files) {
+/** Without what it leaves out: `.nds-btn:not(.fw-x)` fits every other button of the app. */
+function withoutNots(selector: string): string {
+  const open = selector.indexOf(':not(')
+  if (open === -1) return selector
+  let to = open + 5
+  for (let depth = 1; to < selector.length; to++) {
+    if (selector[to] === '(') depth += 1
+    if (selector[to] === ')' && --depth === 0) break
+  }
+  return withoutNots(selector.slice(0, open) + selector.slice(to + 1))
+}
+
+/** The classes of ours in a selector, `[class*='fw-x-']` too. */
+const namesIn = (selector: string): string[] => [...new Set([...withoutNots(selector).matchAll(/(?:\.|\[class[*^~|$]?=['"]?)(fw-[\w-]+)/g)].map((match) => match[1]!))]
+
+/** The stylesheets that a file brings along: `later` with those of the parts it loads when they open. */
+function stylesheetsBelow(files: Files, later: boolean) {
   const importsOf = new Map<string, string[]>()
   const reached = new Map<string, ReadonlySet<string>>()
   const imports = (file: string): string[] => {
     const known = importsOf.get(file)
     if (known) return known
     const text = (files.get(file) ?? '').replace(/^(?:import|export)\s+type\s+(?:\{[^}]*\}|\*(?:\s+as\s+\w+)?|\w+)\s+from\s*(['"])[^'"\n]*\1/gm, '')
-    const found = [...text.matchAll(/(?:\bfrom|\bimport|\bimport\s*\()\s*(['"])(\.[^'"\n]*)\1/g)].flatMap(([, , name]) => {
+    const found = [...text.matchAll(later ? /(?:\bfrom|\bimport|\bimport\s*\()\s*(['"])(\.[^'"\n]*)\1/g : /(?:\bfrom|\bimport)\s*(['"])(\.[^'"\n]*)\1/g)].flatMap(([, , name]) => {
       const base = posix.join(posix.dirname(file), name!)
       const target = [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`].find((path) => files.has(path))
       return target ? [target] : []
@@ -102,10 +129,11 @@ function stylesheetsBelow(files: Files) {
 }
 
 function faultsOf(files: Files): string[] {
-  const below = stylesheetsBelow(files)
-  const everywhere = below('app/layout.tsx')
+  const fromTheStart = stylesheetsBelow(files, false)
+  const sometime = stylesheetsBelow(files, true)
+  const everywhere = fromTheStart('app/layout.tsx')
   const pages = [...files.keys()].filter((file) => /^app\/.*page\.tsx$/.test(file) && !file.startsWith('app/design'))
-  const layouts = DOORS.map((door) => ({ always: below(`${door}layout.tsx`), some: new Set(pages.filter((page) => page.startsWith(door)).flatMap((page) => [...below(page)])) }))
+  const layouts = DOORS.map((door) => ({ always: fromTheStart(`${door}layout.tsx`), some: new Set([`${door}layout.tsx`, ...pages.filter((page) => page.startsWith(door))].flatMap((file) => [...sometime(file)])) }))
   const isFrame = (file: string): boolean => everywhere.has(file) || (layouts.some(({ always }) => always.has(file)) && layouts.every(({ always, some }) => !some.has(file) || always.has(file)))
 
   const sheets = [...files].filter(([file]) => file.endsWith('.css')).map(([file, css]) => ({ file, ...rulesOf(css) }))
@@ -190,6 +218,11 @@ describe('every name has one stylesheet, and every rule stays at home', () => {
     ['its own family by a part of the name', "[class*='fw-desk-tone-'] { gap: 3px; }\n.fw-desk-tone-red { gap: 3px; }"],
   ])('leaves alone: %s', (_label, css) => {
     expect(b(css)).toEqual([])
+  })
+  it('a window that the shell loads when it opens is no frame: its stylesheet comes and goes', () => {
+    const shell = { 'app/(office)/w/[company]/layout.tsx': "import '../../../../shell/shell.css'\nimport '../../../../shell/menu.css'\nconst Ask = lazy(() => import('../../../../areas/ask/Ask'))\n", 'areas/ask/Ask.tsx': "import './ask.css'\n" }
+    expect(faultsOf(web({ ...shell, 'areas/ask/ask.css': '.fw-ask { gap: 1px; }\n.nds-table td .nds-btn { gap: 1px; }\n' }))).toEqual(['areas/ask/ask.css: .nds-table td .nds-btn — names no class of ours: it fits every page'])
+    expect(faultsOf(web({ ...shell, 'areas/ask/ask.css': '.fw-ask .nds-btn { gap: 1px; }\n' }))).toEqual([])
   })
   it('finds an animation with two files', () => {
     expect(faultsOf(web({ 'areas/a/a.css': '@keyframes fw-in { }\n.fw-plate { }', 'areas/b/b.css': '@keyframes fw-in { }\n.fw-desk { }' }))).toEqual(['@keyframes fw-in has two files: areas/a/a.css and areas/b/b.css'])

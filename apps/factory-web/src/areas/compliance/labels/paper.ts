@@ -1,5 +1,6 @@
 import { LAYOUT_PRESETS } from '@nexus/factory-domain/compliance/labels/rules'
-import { barHeight, blockPositions, graphicHeight } from '@nexus/factory-domain/compliance/labels/zpl'
+import { barsInPdf, careSpots, CE_NUMBER, graphicHeight, graphicWidth } from '@nexus/factory-domain/compliance/labels/geometry'
+import { barHeight, blockPositions } from '@nexus/factory-domain/compliance/labels/zpl'
 import { code128Bars } from '@nexus/factory-domain/labels/code128'
 import type { Rendered } from './api'
 
@@ -39,8 +40,10 @@ export interface PaperBar {
 }
 export interface LabelPaper {
   readonly width: number
-  /** The width of what is drawn: the label's own, or more when something goes over its side. */
+  /** The width of what is drawn: the label's own, or more when something is wider than its room. */
   readonly wide: number
+  /** The right end of the room of the paper, when something is wider; null: all of it has room. */
+  readonly side: number | null
   /** The label's own height, and the height of what is drawn: the same, or more when the text is too long. */
   readonly height: number
   readonly drawn: number
@@ -62,27 +65,12 @@ export interface PaperWords {
   readonly qr: (address: string | null) => string
 }
 
-type Preset = (typeof LAYOUT_PRESETS)[keyof typeof LAYOUT_PRESETS]
-/** How wide the drawn element of a block is, 0 without one. The bars take the width there is. */
-function graphicWidth(block: Rendered['blocks'][number], preset: Preset): number {
-  if (block.field === 'qr') return preset.qr
-  const { graphic } = block
-  if (graphic?.kind === 'CE') return graphic.notifiedBodyNumber ? Math.round(preset.ce * 1.5) + Math.ceil(graphic.notifiedBodyNumber.length * preset.ce * 0.55 * 0.6) : preset.ce
-  if (graphic?.kind === 'PICTOGRAM') return preset.pictogram
-  return graphic?.kind === 'CARE' ? Math.max(0, graphic.symbols.length * (preset.care + 80) - 80) : 0
-}
-
-/** Something goes over the side of the paper (a row of care symbols on a narrow label): the printer cuts it there. */
-export function overTheSide(label: Rendered, widthMm: number): boolean {
-  const preset = LAYOUT_PRESETS[label.preset]
-  return label.blocks.some((block) => preset.margin + graphicWidth(block, preset) > Math.round(widthMm * 100))
-}
-
 export function paperOf(label: Rendered, widthMm: number, heightMm: number, words: PaperWords): LabelPaper {
   const preset = LAYOUT_PRESETS[label.preset]
   const width = Math.round(widthMm * 100)
   const height = Math.round(heightMm * 100)
-  const inner = width - 2 * preset.margin
+  const x0 = preset.margin
+  const inner = width - 2 * x0
   const marks: PaperMark[] = []
   const lines: PaperLine[] = []
   const codes: { value: string; bars: PaperBar[] }[] = []
@@ -94,28 +82,29 @@ export function paperOf(label: Rendered, widthMm: number, heightMm: number, word
     const graphic = block.graphic
     if (graphic?.kind === 'CE') {
       marks.push({ kind: 'ce', x, y, side: preset.ce, text: '', words: words.ce })
-      if (graphic.notifiedBodyNumber) lines.push({ x: x + Math.round(preset.ce * 1.5), y: y + Math.round(preset.ce * 0.4), size: Math.round(preset.ce * 0.55), text: graphic.notifiedBodyNumber, bold: true })
+      if (graphic.notifiedBodyNumber) lines.push({ x: x + Math.round(preset.ce * CE_NUMBER.after), y: y + Math.round(preset.ce * 0.4), size: Math.round(preset.ce * CE_NUMBER.size), text: graphic.notifiedBodyNumber, bold: true })
     } else if (graphic?.kind === 'PICTOGRAM') {
       marks.push({ kind: 'pictogram', x, y, side: preset.pictogram, text: [graphic.standardCode, graphic.ppeClass].filter(Boolean).join(' '), words: words.pictogram(graphic.standardCode ?? '', graphic.ppeClass ?? '') })
     } else if (graphic?.kind === 'CARE') {
-      graphic.symbols.forEach((symbol, at) => marks.push({ kind: 'care', x: x + at * (preset.care + 80), y, side: preset.care, text: symbol.mark, words: words.care(symbol.words) }))
+      const spots = careSpots(graphic.symbols.length, inner, preset)
+      graphic.symbols.forEach((symbol, at) => marks.push({ kind: 'care', x: x + spots[at]!.x, y: y + spots[at]!.y, side: preset.care, text: symbol.mark, words: words.care(symbol.words) }))
     } else if (graphic?.kind === 'BARCODE' && graphic.value) {
       const symbol = code128Bars(graphic.value)
-      const module = Math.min(25, inner / symbol.modules)
-      codes.push({ value: graphic.value, bars: symbol.bars.map((bar) => ({ x: x + bar.x * module, y, width: bar.width * module, height: barHeight(preset) })) })
+      const place = barsInPdf(graphic.value, width, preset.margin) ?? { x, bar: inner / symbol.modules }
+      codes.push({ value: graphic.value, bars: symbol.bars.map((bar) => ({ x: place.x + bar.x * place.bar, y, width: bar.width * place.bar, height: barHeight(preset) })) })
     } else if (block.field === 'qr') {
       marks.push({ kind: 'qr', x, y, side: preset.qr, text: 'QR', words: words.qr(block.value) })
     }
-    const top = y + graphicHeight(block, preset)
+    const top = y + graphicHeight(block, preset, inner)
     block.lines.forEach((line, at) => lines.push({ x, y: top + at * preset.line, size: preset.text, text: line.text, bold: block.field === 'model' || block.field === 'size' }))
     bottom = top + block.lines.length * preset.line
-    right = Math.max(right, x + graphicWidth(block, preset))
+    right = Math.max(right, x + graphicWidth(block, preset, inner))
   })
   const room = height - preset.margin
   // Each thing with the height at which a line above it goes between it and what stands before it.
   const things = [...marks.map((mark) => ({ bottom: mark.y + mark.side, above: mark.y - 30 })), ...lines.map((line) => ({ bottom: line.y + preset.line, above: line.y + 14 })), ...codes.flatMap((code) => code.bars.map((bar) => ({ bottom: bar.y + bar.height, above: bar.y - 30 })))]
   const outside = things.filter((thing) => thing.bottom > room).map((thing) => thing.above)
-  return { width, wide: right > width ? right + preset.margin : width, height, drawn: Math.max(height, bottom + preset.margin), inner, textSize: preset.text, end: outside.length > 0 ? Math.min(...outside) : null, marks, lines, codes }
+  return { width, wide: Math.max(width, right + preset.margin), side: right > x0 + inner ? x0 + inner : null, height, drawn: Math.max(height, bottom + preset.margin), inner, textSize: preset.text, end: outside.length > 0 ? Math.min(...outside) : null, marks, lines, codes }
 }
 
 /** Pixels a millimetre: the label's small print can be read (11 px and more), where there is room for it. */

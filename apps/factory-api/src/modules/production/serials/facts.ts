@@ -3,10 +3,11 @@ import { PRINT_LABELS } from '@nexus/factory-domain/auth/permissions/catalogue'
 import type { PersonMeasures } from '@nexus/factory-domain/compliance/labels/person'
 import type { Identification, RenderedLabel } from '@nexus/factory-domain/compliance/labels/render'
 import { hundredthsOf, mmText } from '@nexus/factory-domain/compliance/labels/rules'
+import { onPrinter } from '@nexus/factory-domain/compliance/labels/zpl'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { MAX_SCAN_REF, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
+import { MAX_SHORT_SCAN_REF, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
 import { checkedOperationOf } from '@nexus/factory-domain/production/scans/rules'
 import {
   finishedBundles,
@@ -237,10 +238,10 @@ export const serialIdentification = (header: Pick<LabelHeader, 'number'>, serial
   reference: header.number,
 })
 
-/** Before a serial is taken, the cell's label is checked with the longest serial text (the label's fit holds for every serial). */
+/** Before a serial is taken, the cell's label is checked with a serial text as long as the garments get them (the first thousand million of them; each is asked again when it prints). */
 export const probeIdentification = (header: Pick<LabelHeader, 'number'>, tenantId: string): Identification => ({
   kind: 'SERIAL',
-  value: serialText(tenantTag(tenantId), MAX_SCAN_REF),
+  value: serialText(tenantTag(tenantId), MAX_SHORT_SCAN_REF),
   recordType: 'GarmentSerial',
   recordId: null,
   reference: header.number,
@@ -315,16 +316,16 @@ export async function forWhomOf(caller: CommandCaller, header: Pick<LabelHeader,
 
 /**
  * Why the label of this cell could not print now, rendered exactly as the print renders it: a size without body measures, a language of the
- * buyer, words that do not fit. Asked BEFORE anybody signs, so that no press ends in a refusal the screen never spoke of. null: it prints.
+ * buyer, something that does not fit, also on the printer it goes to (`dpi`). Asked BEFORE anybody signs, so that no press ends in a refusal the screen never spoke of. null: it prints.
  */
-export async function cellLabelRefusal(caller: CommandCaller, header: LabelHeader, cellId: string, tracking: GarmentTracking, forWhom?: ForWhom): Promise<LabelRefusal | null> {
+export async function cellLabelRefusal(caller: CommandCaller, header: LabelHeader, cellId: string, tracking: GarmentTracking, forWhom?: ForWhom, dpi: number | null = null): Promise<LabelRefusal | null> {
   const cell = (await caller.withClient((client) => readCells(client, header.id))).find((row) => row.id === cellId)
   if (!cell) return null
   const needed = forWhom ?? (await forWhomOf(caller, header, [cell]))
   if (!header.labelTemplateId) return caller.withClient((client) => typeChangeStop(client, header, cell, needed))
   const identification = tracking === 'BATCH' ? batchIdentification(header) : probeIdentification(header, tenantOf(caller))
   const label = await caller.withClient((client) => renderCell(client, header, cell, identification, printDay(serverClock.now()), needed))
-  return gateRefusal({ cellId: cell.id, colourwayCode: cell.colourwayCode, size: cell.size }, label)
+  return gateRefusal({ cellId: cell.id, colourwayCode: cell.colourwayCode, size: cell.size }, onPrinter(label, dpi))
 }
 const tenantOf = (caller: CommandCaller): string => workerOf(caller).tenantId
 
@@ -355,6 +356,8 @@ const NO_PRINTER: LabelRefusal = {
 export const AS_PDF = Object.freeze({ id: null, pdf: true as const })
 export type LabelTarget = LabelPrinterRow | typeof AS_PDF
 export const isPdf = (target: LabelTarget): target is typeof AS_PDF => target.id === null
+/** The resolution of the printer a label goes to: its bars and QR are made of its dots; null: a PDF, or no printer. */
+export const dpiOf = (printer: LabelTarget | null | undefined): number | null => (printer && !isPdf(printer) ? printer.dpi : null)
 const pdfFor = (caller: CommandCaller, header: LabelHeader, printers: readonly LabelPrinterRow[], size: ReturnType<typeof labelSize>): typeof AS_PDF | null => {
   if (printers.length > 0 || size === null || printersCanBeAdded()) return null
   if (!can(actorOf(workerOf(caller)), PRINT_LABELS, { companyId: header.companyId, siteId: header.siteId })) throw new ForbiddenError()
@@ -374,6 +377,21 @@ export const stockHolds = (printer: { readonly labelWidthMm: number | null; read
   printer.labelWidthMm !== null && printer.labelHeightMm !== null && printer.labelWidthMm * 100 >= size.width && printer.labelHeightMm * 100 >= size.height
 
 /**
+ * Of several printers that hold the label, those whose dots can print its bars and its QR, asked with the label of one of its garments. None can:
+ * all of them, and the label itself says what stops it (`cellLabelRefusal`).
+ */
+async function printersWithDots(caller: CommandCaller, header: LabelHeader, printers: readonly LabelPrinterRow[]): Promise<readonly LabelPrinterRow[]> {
+  if (!header.labelTemplateId || new Set(printers.map((printer) => printer.dpi)).size < 2) return printers
+  const [cell] = await caller.withClient((client) => readCells(client, header.id))
+  if (!cell) return printers
+  const tracking = (await caller.withClient((client) => readStyle(client, header.styleId)))?.tracking
+  const needed = await forWhomOf(caller, header, [cell])
+  const label = await caller.withClient((client) => renderCell(client, header, cell, tracking === 'SERIAL' ? probeIdentification(header, tenantOf(caller)) : batchIdentification(header), printDay(serverClock.now()), needed))
+  const able = printers.filter((printer) => onPrinter(label, printer.dpi).problems.length === label.problems.length)
+  return able.length > 0 ? able : printers
+}
+
+/**
  * The label printer the garment labels go to, checked BEFORE anything is written: the one asked (an ACTIVE label printer
  * of the work order's site whose stock holds the label, where the caller prints labels), or, when none is named, the
  * site's only ACTIVE label printer whose stock holds the label (several: the caller chooses). No printer: 409 NO_PRINTER; one that is
@@ -390,7 +408,7 @@ export async function labelPrinter(caller: CommandCaller, header: LabelHeader, p
     const pdf = pdfFor(caller, header, printers, size)
     if (pdf) return pdf
     if (printers.length === 0) refuse(NO_PRINTER)
-    const fitting = size ? printers.filter((row) => stockHolds(row, size)) : []
+    const fitting = size ? await printersWithDots(caller, header, printers.filter((row) => stockHolds(row, size))) : []
     if (fitting.length === 1) printer = fitting[0]
     else if (fitting.length === 0) return refuse(size ? printerTooSmall(printers, sizeText(size)) : NO_PRINTER)
     else throw new ValidationError(`This site has ${fitting.length} label printers that hold the garment label: choose one.`, [{ path: 'body/printerId', message: 'Name the label printer.' }])
@@ -411,7 +429,7 @@ export async function labelPrinter(caller: CommandCaller, header: LabelHeader, p
 
 /**
  * The label printer of a press that prints as part of something else (the release of one basket): nobody is asked to choose — the named
- * one; else, of the printers that hold the label, the one that printed this site's garment labels last. None: the refusal's words.
+ * one; else, of the printers that hold the label and whose dots can print it, the one that printed this site's garment labels last. None: the refusal's words.
  */
 export async function pressPrinter(caller: CommandCaller, header: LabelHeader, printerId: string | undefined): Promise<{ readonly printer: LabelTarget; readonly refusal: null } | { readonly printer: null; readonly refusal: LabelRefusal }> {
   if (!header.labelTemplateId) return { printer: null, refusal: { code: 'LABEL_NOT_PRINTABLE', message: noLabelWords(header.number), fix: "Tell the office: Make the standard label (Quality check), or make the product's label in Compliance › Labels & marking.", cellId: null } }
@@ -421,7 +439,7 @@ export async function pressPrinter(caller: CommandCaller, header: LabelHeader, p
   const printers = await caller.withClient((client) => readLabelPrinters(client, header.siteId))
   const pdf = pdfFor(caller, header, printers, size)
   if (pdf) return { printer: pdf, refusal: null }
-  const fitting = size ? printers.filter((row) => stockHolds(row, size)) : []
+  const fitting = size ? await printersWithDots(caller, header, printers.filter((row) => stockHolds(row, size))) : []
   if (fitting.length === 0) return { printer: null, refusal: size && printers.length > 0 ? printerTooSmall(printers, sizeText(size)) : NO_PRINTER }
   const last = fitting.length === 1 ? null : await caller.withClient((client) => client.garmentLabelPrint.findFirst({ where: { siteId: header.siteId, printerId: { in: fitting.map((row) => row.id) } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { printerId: true } }))
   return { printer: await labelPrinter(caller, header, (fitting.find((row) => row.id === last?.printerId) ?? fitting[0]!).id), refusal: null }

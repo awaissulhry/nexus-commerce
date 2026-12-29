@@ -22,7 +22,7 @@ vi.mock('../../lib/queue.js', () => {
     queueEvents: { on: vi.fn() }, channelSyncQueueEvents: { on: vi.fn() }, redis: { connection: null },
   }
 })
-vi.mock('../email/transport.js', () => ({ sendEmail: vi.fn(async () => ({ ok: true, provider: 'resend', dryRun: false, messageId: 'm-1' })), defaultFrom: () => 'Test <test@example.test>' }))
+vi.mock('../email/transport.js', async (original) => ({ ...(await original<object>()), sendEmail: vi.fn(async () => ({ ok: true, provider: 'resend', dryRun: false, messageId: 'm-1' })), defaultFrom: () => 'Test <test@example.test>' }))
 vi.mock('../supply/factory-po-document.service.js', () => ({ buildFactoryPoPdf: vi.fn(async () => ({ buffer: Buffer.from('%PDF-test'), filename: 'order.pdf' })) }))
 vi.mock('../amazon-real-fees.service.js', async (original) => ({ ...(await original<object>()), getRealCombinedRateByMarketplace: vi.fn(async () => ({ byMarketplace: [], blendedPct: 15, blended: 0.15, map: new Map() })) }))
 const store = vi.hoisted(() => ({ files: new Map<string, Buffer>(), problem: null as string | null }))
@@ -49,12 +49,12 @@ const good = async (...args: Parameters<typeof call>): Promise<Json> => { const 
 const ids: Record<string, string> = {}
 const day = (offset: number) => new Date(Date.now() + offset * 86_400_000)
 beforeAll(async () => {
-  vi.stubEnv('NEXUS_ENABLE_SUPPLIER_ORDER_MAIL', '1'); vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', 'true'); vi.stubEnv('NEXUS_PUBLIC_WEB_URL', 'https://shop.test')
+  vi.stubEnv('NEXUS_ENABLE_SUPPLIER_ORDER_MAIL', '1'); vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', 'true'); vi.stubEnv('RESEND_API_KEY', 're_test_key_0000'); vi.stubEnv('NEXUS_PUBLIC_WEB_URL', 'https://shop.test')
   vi.stubEnv('NEXUS_RBAC_MODE', 'enforce'); vi.stubEnv('NEXUS_DEFAULT_IVA_RATE_BP', '2200')
   database = await formulaDatabase()
   await inside(async () => {
     ids.main = (await db().warehouse.create({ data: { code: 'TST', name: 'Main', city: 'Testville', country: 'IT', isDefault: true } as never })).id
-    await db().brandSettings.create({ data: { companyName: 'Test Racing', poApprovalThresholdCents: 500_000, poApprovalApproverEmail: 'boss@racing.test' } as never })
+    await db().brandSettings.create({ data: { companyName: 'Test Racing', contactEmail: 'office@racing.test', poApprovalThresholdCents: 500_000, poApprovalApproverEmail: 'boss@racing.test' } as never })
     await db().fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: 'USD', rate: 1.25, asOf: new Date('2026-12-20') } })
     ids.usd = (await db().supplier.create({ data: { name: 'Test factory dollar', contactName: 'Marta', email: 'orders@dollar.test', country: 'PK', defaultCurrency: 'USD', productionTimeDays: 20, shippingTimeDays: 10, minOrderCents: 100_000 } as never })).id
     ids.eur = (await db().supplier.create({ data: { name: 'Test factory euro', email: 'orders@euro.test', country: 'PT' } as never })).id

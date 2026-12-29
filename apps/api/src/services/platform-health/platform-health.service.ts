@@ -84,7 +84,7 @@ type HealthRule = SettleableRule & { enabled: boolean }
 async function channelsForNewRules(): Promise<string[]> {
   const critical = await prisma.alertRule.findFirst({ where: { name: 'Critical cron stopped' }, select: { notificationChannels: true } })
   const theirs = critical?.notificationChannels
-  return Array.isArray(theirs) && theirs.length && theirs.every((c) => typeof c === 'string') ? (theirs as string[]) : defaultAlertChannels().channels
+  return Array.isArray(theirs) && theirs.length && theirs.every((c) => typeof c === 'string') ? (theirs as string[]) : (await defaultAlertChannels()).channels
 }
 
 /** One alert rule per check, created on the first run; the oldest wins if two runs ever made two. */

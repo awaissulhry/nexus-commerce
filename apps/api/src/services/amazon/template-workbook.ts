@@ -37,7 +37,7 @@ import JSZip from 'jszip'
 import { MARKETPLACE_ID_TO_CODE } from '../../utils/marketplace-code.js'
 import { AMAZON_FLAT_FILE_KEYS } from '../channel-mapping/defaults.js'
 
-const SCAN_ROWS = 8
+export const SCAN_ROWS = 8
 const MIN_ATTR_CELLS = 20
 /** CFI — separates a repeated attribute key from its occurrence number (`<key>␟2`). */
 export const DUPLICATE_MARK = '\u241F'
@@ -78,6 +78,8 @@ export interface AmazonTemplateMeta {
   orphanCells?: { row: number; column: string; value: string }[]
   /** CFI — non-empty rows between the key row and the template's first data row (Amazon's example row). */
   skippedRows?: { row: number; reason: string; cells: Record<string, string> }[]
+  /** A tab file: what a person must know about how it was read (its letters). Said in the review. */
+  notes?: string[]
   /** CFI — a key that appears in more than one column: the later columns are keyed `<key>␟<n>`. */
   duplicateHeaders?: string[]
   /** CHMAP — Amazon's own template version (`2026.0713`; old flat files carry it in their own row-1 cell). */
@@ -411,7 +413,7 @@ function isAttrPathCell(v: string): boolean {
   return v.startsWith('::') || /#\d+\./.test(v)
 }
 
-function findAttrRow(rows: SheetRow[]): { attrRow: SheetRow; grammar: 'v2' | 'legacy' } | null {
+export function findAttrRow(rows: SheetRow[]): { attrRow: SheetRow; grammar: 'v2' | 'legacy' } | null {
   for (const row of rows) {
     let attrLike = 0
     let hasItemSku = false
@@ -568,8 +570,13 @@ export async function detectAmazonTemplate(bytes: Uint8Array, opts: { strict?: b
     }
   }
   if (!chosen) return null
-
   const { c, attrRow, grammar } = chosen
+  return parseTemplateRows({ name: c.name, head: c.head, eachRow: onRow => walkSheetRows(c.xml, sst, onRow) }, { attrRow, grammar }, opts)
+}
+
+/** The product sheet of a template, wherever its rows come from: a workbook, or a tab file (`template-tab-file.ts`). */
+export interface TemplateRows { name: string; /** Its first rows (`SCAN_ROWS`). */ head: SheetRow[]; eachRow(onRow: (row: SheetRow) => boolean | void): void }
+export function parseTemplateRows(c: TemplateRows, { attrRow, grammar }: { attrRow: SheetRow; grammar: 'v2' | 'legacy' }, opts: { strict?: boolean } = {}): AmazonTemplateParse {
   const attrCols = [...attrRow.cells.entries()].sort((a, b) => a[0] - b[0])
   // CFI — a key in two columns no longer refuses the workbook: the later column is keyed
   // `<key>␟<n>` and the importer decides per cell (same value → kept once; different → refused).
@@ -654,7 +661,7 @@ export async function detectAmazonTemplate(bytes: Uint8Array, opts: { strict?: b
   let skippedEmptyRows = 0
   let dataStartRow: number | null = null
 
-  walkSheetRows(c.xml, sst, (row) => {
+  c.eachRow((row) => {
     if (row.rowNum <= attrRow.rowNum) return
     if (opts.strict && settings.dataRow && row.rowNum < Number(settings.dataRow)) {
       // CFI — Amazon ships its example row (`ABC123`, "Sony"…) between the key row and the data

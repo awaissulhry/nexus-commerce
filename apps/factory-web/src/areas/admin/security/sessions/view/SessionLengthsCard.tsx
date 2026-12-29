@@ -2,9 +2,10 @@
 
 import Link from 'next/link'
 import { Banner, Card, EmptyState, Field, KeyValue, SummaryTable } from '@nexus/ui/components'
-import { Button, Checkbox, NumberStepper, Skeleton } from '@nexus/ui/primitives'
+import { Button, Checkbox, Skeleton } from '@nexus/ui/primitives'
 import { EditModeBar } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
+import { NumberStepper } from '../../../../../lib/number-field/NumberField'
 import { adminHref } from '../../../shared/model'
 import type { Read } from '../../model'
 import type { SecuritySettings } from '../api'

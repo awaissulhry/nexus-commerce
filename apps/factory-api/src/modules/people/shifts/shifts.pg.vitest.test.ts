@@ -19,6 +19,7 @@ import { callerFor } from '../../../core/command'
 import { testAuthenticator, type FloorContext, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { answerOnFloor } from './floor'
+import { readableText } from '../../../testing/readable'
 
 /**
  * People › Shifts (B-W2b-32; MES-218, MES-222; D.Lgs. 66/2003 arts. 4, 5, 7, 8) on the local stack with the app's real
@@ -458,7 +459,7 @@ describe('the weekly rest, night work and the yearly cap with the overtime worke
     expect(forHr.values).toMatchObject({ workedMinutes: 420, plannedMinutes: 60, limitMinutes: 400 })
     const forManager = capOf(await ok('manager', 'POST', '/people/overtime-requests/check', body))
     expect(forManager.words).toBe(`Planned overtime in ${W.slice(0, 4)} would pass the yearly cap together with the overtime already worked — at most 6 h 40 min a year (CCNL example art. 5)`)
-    expect(JSON.stringify(forManager)).not.toMatch(/workedMinutes|420|7 h worked/)
+    expect(readableText(forManager)).not.toMatch(/workedMinutes|420|7 h worked/)
     await admin(`UPDATE "WorkingTimeRule" SET status = 'ARCHIVED' WHERE id = $1`, [capId])
   })
 })

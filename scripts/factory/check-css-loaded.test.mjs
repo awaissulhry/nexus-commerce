@@ -64,6 +64,13 @@ describe('check-css-loaded', () => {
     assert.equal(guard({ 'orders/Orders.tsx': "import { Bill } from '../bills/parts'\nexport const Orders = () => <Bill />\n", 'bills/parts.tsx': `import './bills.css'\n${WEB['bills/parts.tsx']}` }).status, 0)
     assert.equal(guard({ 'orders/Orders.tsx': 'export const Orders = () => <b className="fw-shell" />\n' }).status, 0)
   })
+  it('a window that comes when it opens brings its stylesheet for itself, not for the page under it', () => {
+    const window = { 'bills/parts.tsx': `import './bills.css'\n${WEB['bills/parts.tsx']}` }
+    assert.equal(guard({ ...window, 'orders/Orders.tsx': "const Late = lazy(() => import('../bills/parts'))\nexport const Orders = () => <Late />\n" }).status, 0)
+    const run = guard({ ...window, 'orders/Orders.tsx': "const Late = lazy(() => import('../bills/parts'))\nexport const Orders = () => <i className=\"fw-bill\"><Late /></i>\n" })
+    assert.equal(run.status, 1)
+    assert.match(run.said, /orders\/Orders\.tsx:2 {2}fw-bill: bills\/bills\.css/)
+  })
   it('leaves alone: a mark with no rule of its own, a selector text, an id, a type, a longer word', () => {
     const run = orders(`import type { Bill } from '../bills/parts'
 export function Orders({ bill }: { bill?: 'fw-bill' }) {

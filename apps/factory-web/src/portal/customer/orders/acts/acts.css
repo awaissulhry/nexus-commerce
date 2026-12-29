@@ -50,3 +50,11 @@
   height: auto;
   white-space: normal;
 }
+/* …and a word is never broken in its middle: the state is as wide as its longest word */
+.fw-osh-card:has(> .fw-oact) .fw-osh-card-facts > .nds-pill {
+  min-width: min-content;
+}
+.fw-osh-card:has(> .fw-oact) .fw-osh-card-facts > .nds-pill > .nds-pill-text {
+  min-width: min-content;
+  overflow-wrap: break-word;
+}

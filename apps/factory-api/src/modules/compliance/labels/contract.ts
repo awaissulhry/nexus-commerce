@@ -153,6 +153,9 @@ const valuesView = output({
     ppeStandard: z.string().nullable(),
     ppeClass: z.string().nullable(),
     brandPartyId: id().nullable(),
+    /** What its garments carry as bars, and a number as they get it (the room of the bars). */
+    tracking: z.enum(['BATCH', 'SERIAL']).optional(),
+    numberLike: z.string().optional(),
   }),
   colourway: output({ id: id(), code: z.string(), name: z.string() }).nullable(),
   size: output({ code: z.string(), label: z.string().nullable(), scaleId: id(), scaleCode: z.string(), bodyMeasures: z.record(z.string(), measureView).nullable(), /** No size: made to one person's measures. */ toMeasure: z.boolean().optional() }).nullable(),

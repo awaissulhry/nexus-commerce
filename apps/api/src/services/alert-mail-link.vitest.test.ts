@@ -7,7 +7,7 @@ vi.mock('../db.js', () => ({ default: {
   alertEvent: { findFirst: async () => null, create: async () => ({ id: 'e1' }), updateMany: async () => ({ count: 0 }), update: async () => ({}) },
   syncLogErrorGroup: { count: async () => 9 },
 } }))
-vi.mock('./email/transport.js', () => ({ sendEmail: async (m: { text: string; html: string }) => { h.mails.push(m); return { ok: true } } }))
+vi.mock('./email/transport.js', async (original) => ({ ...(await original<object>()), sendEmail: async (m: { text: string; html: string }) => { h.mails.push(m); return { ok: true } } }))
 
 import { withWorkspace } from '../lib/workspace-context.js'
 import { runAlertEvaluator } from './alert-evaluator.service.js'

@@ -11,6 +11,7 @@ import { countPlanMove, previewPlanMove, runPlanMove, undoPlanMove } from '../..
 import { MEDIA_LANGUAGE } from '../../services/images/media-plan.service.js'
 import { listPhotoPublishes, readPhotoPublish, retryPhotoPublish, startPhotoPublish, stopPhotoPublish } from '../../services/images/media-publish.service.js'
 import { closeUploads, openUploads, receiveUpload } from '../../services/images/media-upload.service.js'
+import { listPhotosMany, MANY_AT_ONCE, planPhotosMany, readPhotosMany, retryPhotosMany, startPhotosMany, stopPhotosMany } from '../../services/images/photos-many.service.js'
 import { PHOTO_MAX_BYTES } from '../../services/images/photo-file.js'
 import { photoUse } from '../../services/images/photo-use.service.js'
 import { WorkspaceScopeError } from '../../services/pim/workspace-destination.js'
@@ -26,6 +27,9 @@ const address = z.object({ layer: z.enum(MEDIA_LAYERS), channel: z.string().max(
 const target = z.object({ address: address.nullish(), set: setRefSchema.nullish(), position: z.number().int().min(1).max(250).nullish(), language: z.string().regex(MEDIA_LANGUAGE).nullish(), swatch: z.boolean().optional() }).strict()
 const layerUndo = z.object({ layer: z.enum(MEDIA_LAYERS), channel: z.string().max(40), marketplace: z.string().max(40), accountId: z.string().max(256), aliasKey: z.string().max(256), ops: z.array(mediaOpSchema).max(400) }).strict()
 const press = z.object({ requestKey: z.string().min(8).max(100), places: z.array(z.object({ key, seen: z.string().max(100).nullish(), takeOff: z.boolean().optional() }).strict()).min(1).max(100) }).strict()
+
+const ids = z.array(id).min(1).max(MANY_AT_ONCE), manyId = z.string().uuid()
+const manyPress = z.object({ press: manyId, families: z.array(z.object({ id, places: z.array(z.object({ key, seen: z.string().min(1).max(100) }).strict()).min(1).max(100) }).strict()).min(1).max(MANY_AT_ONCE) }).strict()
 
 type Request = FastifyRequest<{ Params: { productId: string; id: string }; Querystring: Record<string, string | undefined>; Body: unknown }>
 /** One route: never cached, its refusals in words, everything else logged and said plainly. */
@@ -85,6 +89,14 @@ export const mediaPhotosRoutes: FastifyPluginAsync = async app => {
   route(app, 'GET', '/products/:productId/media/publish/:id', RELOAD, 'This send could not be loaded. Try again.', r => readPhotoPublish(r.params.productId, r.params.id))
   route(app, 'POST', '/products/:productId/media/publish/:id/stop', RELOAD, 'The stop could not be saved. Try again.', r => stopPhotoPublish(r.params.productId, r.params.id))
   route(app, 'POST', '/products/:productId/media/publish/:id/retry', RELOAD, 'The second try could not be started. Nothing was sent.', async (r, reply) => reply.code(202).send(await retryPhotoPublish(r.params.productId, r.params.id, z.object({ lineIds: z.array(id).max(500).optional() }).strict().parse(r.body ?? {}))))
+
+  // ── Only the photos of many products ── (one plan, one press; each family is a run of "Publish photos")
+  route(app, 'POST', '/media/photos-many/plan', 'Tick products first.', 'The plan could not be made. Nothing was sent.', r => planPhotosMany(z.object({ ids }).strict().parse(r.body).ids))
+  route(app, 'GET', '/media/photos-many', RELOAD, 'The last sends could not be loaded. Try again.', async () => ({ sends: await listPhotosMany() }))
+  route(app, 'POST', '/media/photos-many', 'Choose the places to send.', 'The send could not be started. What was handed over goes on; press again for the rest.', async (r, reply) => reply.code(202).send(await startPhotosMany(manyPress.parse(r.body), actor(r))))
+  route(app, 'GET', '/media/photos-many/:id', RELOAD, 'This send could not be loaded. Try again.', r => readPhotosMany(manyId.parse(r.params.id)))
+  route(app, 'POST', '/media/photos-many/:id/stop', RELOAD, 'The stop could not be saved. Try again.', r => stopPhotosMany(manyId.parse(r.params.id)))
+  route(app, 'POST', '/media/photos-many/:id/retry', RELOAD, 'The second try could not be started. Try again.', async (r, reply) => reply.code(202).send(await retryPhotosMany(manyId.parse(r.params.id), z.object({ what: z.enum(['FAILED', 'STOPPED']), ids }).strict().parse(r.body))))
 
   // ── All products to the photo plan ── (sends nothing to a channel)
   route(app, 'GET', '/media/plan-move', RELOAD, 'The count could not be read. Try again.', () => countPlanMove())

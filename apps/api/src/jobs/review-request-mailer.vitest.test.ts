@@ -44,7 +44,7 @@ vi.mock('../services/reviews/review-pipeline-health.service.js', () => ({
   computeReviewPipelineFreshness: vi.fn(async () => ({ deliveryStale: false, schedulingStalled: false, warnings: [] })),
 }))
 
-import { runReviewMailerOnce } from './review-request-mailer.job.js'
+import { runReviewMailerCron, runReviewMailerOnce } from './review-request-mailer.job.js'
 
 const DAY = 86_400_000
 const due = (id: string, channel: string, marketplace: string | null, deliveredDaysAgo: number, over: Record<string, unknown> = {}) => ({
@@ -322,6 +322,24 @@ describe('runReviewMailerOnce', () => {
     await runReviewMailerOnce({ onlyIds: ['n1'] })
     expect(spies.sendReviewRequestEmail.mock.calls[0][0].channelOrderId).toBe('#1499')
     db.$queryRaw.mockResolvedValue([])
+  })
+
+  it('🔴 the hourly job alone writes to no buyer until the switch for it is on; Amazon asks as before; a press sends at once', async () => {
+    const both = () => [due('a1', 'AMAZON', 'IT', 8), due('s1', 'SHOPIFY', null, 12), due('s2', 'SHOPIFY', null, 12, { sentimentCheck: { id: 'c1', token: 't', response: 'NONE', sentimentEmailSentAt: null } })]
+    db.reviewRequest.findMany.mockImplementation(async () => both())
+    spies.sendAmazonSolicitation.mockResolvedValue({ ok: true, errorCode: 'OK' })
+    spies.sendReviewRequestEmail.mockResolvedValue({ ok: true, dryRun: false }); spies.sendSentimentCheckEmail.mockResolvedValue({ ok: true, dryRun: false })
+    const mails = () => [spies.sendAmazonSolicitation, spies.sendReviewRequestEmail, spies.sendSentimentCheckEmail].map((spy) => spy.mock.calls.length)
+    vi.stubEnv('NEXUS_ENABLE_AUTO_BUYER_MAILS', '')
+    await runReviewMailerCron()
+    expect(mails()).toEqual([1, 0, 0])
+    expect(db.reviewRequest.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 's1' }, data: expect.objectContaining({ status: 'SKIPPED', providerResponseCode: 'EMAIL_OFF' }) }))
+    await runReviewMailerOnce()
+    expect(mails()).toEqual([2, 1, 1])
+    vi.stubEnv('NEXUS_ENABLE_AUTO_BUYER_MAILS', '1')
+    await runReviewMailerCron()
+    expect(mails()).toEqual([3, 2, 2])
+    vi.unstubAllEnvs()
   })
 
   it('paused: nothing is read or sent, also with onlyIds', async () => {

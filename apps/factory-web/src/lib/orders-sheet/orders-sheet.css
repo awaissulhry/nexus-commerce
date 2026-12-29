@@ -371,13 +371,13 @@ button.fw-osh-placeholder {
 }
 /* N15 (owner round 2026-12-17, Session 3 PR 2; pictures 10–12): an order with something new since this person last opened it — its own row on
    the primary's soft tint (the same in dark, by the token), its words bold, a dot before its number; its pieces stay as they are. */
-.ag-row:is(.fw-osh-row, .fw-osl-row, .fw-pol-row).is-unread {
+.ag-row.fw-osh-row.is-unread {
   background: var(--nds-primary-soft);
 }
 .ag-row.fw-osh-row.is-unread .ag-cell {
   font-weight: var(--nds-font-weight-semibold);
 }
-.ag-row:is(.fw-osh-row, .fw-osl-row, .fw-pol-row).is-unread :is(.fw-osh-strong, .fw-osh-subject) {
+.ag-row.fw-osh-row.is-unread :is(.fw-osh-strong, .fw-osh-subject) {
   color: var(--nds-text);
   font-weight: var(--nds-font-weight-bold);
 }
@@ -385,7 +385,7 @@ button.fw-osh-placeholder {
   font-weight: var(--nds-font-weight-normal);
 }
 /* pictures 10, 12: a row already read is quiet, so the bold one stands out */
-.ag-row:is(.fw-osh-row.is-p, .fw-osl-row, .fw-pol-row):not(.is-unread) .fw-osh-number {
+.ag-row.fw-osh-row.is-p:not(.is-unread) .fw-osh-number {
   font-weight: var(--nds-font-weight-medium);
 }
 .ag-row.fw-osh-row.is-p:not(.is-unread) .ag-cell[col-id='what'] .fw-osh-strong {

@@ -15,6 +15,7 @@ describe('Product media permissions', () => {
       ['GET', `${at}/photos/:id/use`, 'products.view'], ['PATCH', `${at}/photos/:id/alt`, 'products.images.edit'], ['POST', `${at}/photos/replace`, 'products.images.edit'], ['POST', `${at}/photos/remove`, 'products.images.edit'], ['POST', `${at}/photos/restore`, 'products.images.edit'], ['POST', `${at}/photos/bring-in`, 'products.images.edit'],
       ['POST', `${at}/amazon-archive/prepare`, 'products.images.edit'], ['GET', `${at}/amazon-archive/file`, 'products.view'], ['POST', `${at}/ops`, 'products.images.edit'],
       ['GET', '/api/media/plan-move', 'products.view'], ['GET', '/api/media/plan-move/preview', 'products.view'], ['POST', '/api/media/plan-move', 'products.publish'], ['POST', '/api/media/plan-move/:id/undo', 'products.publish'],
+      ['POST', '/api/media/photos-many/plan', 'products.view'], ['GET', '/api/media/photos-many', 'products.view'], ['GET', '/api/media/photos-many/:id', 'products.view'], ['POST', '/api/media/photos-many', 'products.publish'], ['POST', '/api/media/photos-many/:id/stop', 'products.publish'], ['POST', '/api/media/photos-many/:id/retry', 'products.publish'],
     ] as const) expect(permissionForRoute(method, url), `${method} ${url}`).toBe(permission)
   })
 })

@@ -9991,6 +9991,68 @@ model ScheduledWizardPublish {
   @@index([workspaceId])
 }
 
+/// Publish on a day (20261228m) — a publish that a person reviewed in the publish window and planned for a later hour.
+/// One row for one product family; the families planned in one press of the window of Products share `groupId`. At `goesAt`
+/// the job `jobs/planned-publish.job.ts` makes the review again and sends only when nothing changed since the plan
+/// (`services/publish-plan/run.service.ts`); in every other case the plan is ASKED and nothing was sent.
+///
+/// status: WAITING (its hour did not come) | CHECKING (one server holds it, `checkToken` until `checkUntil`; nothing is sent)
+/// | SENT (handed to a publication batch: this step and the batch are ONE transaction, so a plan is sent once or not at all)
+/// | ASKED (not sent, `askWhy` says why) | TAKEN_BACK (by a person).
+model PlannedPublish {
+  // Business ownership comes from verified database context.
+  workspaceId  String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id           String    @id @default(cuid())
+  /// Scalars (no FK): the family's main product. A plan of a product that was deleted since stays, so that a person is told.
+  familyId     String
+  familySku    String
+  familyName   String?
+  groupId      String?
+  /// What goes: the places with their ticked fields, and the ticked status changes (PlanRequest, services/publish-plan/types.ts).
+  request      Json
+  /// What the person saw when they planned it (SeenPlan): the check at `goesAt` is measured against it. Emptied when the plan ends.
+  seen         Json
+  /// One key for each place ("EBAY|IT|<account>|<alias>"): no place of a family stands in two open plans.
+  places       String[]  @default([])
+  /// The one line of the window: "18 partial updates (41 fields)".
+  summary      String
+  goesAt       DateTime
+  /// The day and the hour as the person chose them, in the time zone the business had then.
+  day          String
+  time         String
+  timeZone     String
+  status       String    @default("WAITING")
+  /// Goes up with every step: a page that is hours old is refused (409).
+  version      Int       @default(0)
+  /// The person in whose name it goes: who planned it, or who moved it last.
+  personId     String
+  createdById  String
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  checkToken   String?
+  checkUntil   DateTime?
+  /// Checks that ended without an answer (the channel could not be read, or a server stopped in the middle).
+  tries        Int       @default(0)
+  nextTryAt    DateTime?
+  askedAt      DateTime?
+  /// late | off | clock | right | gone | signin | unread | stopped | changed | red | refused
+  askKind      String?
+  askWhy       Json?
+  sentAt       DateTime?
+  /// The publication batch that took it (BulkOperation.id).
+  batchId      String?
+  /// What became of it: OK | PART | NOT | UNSURE. Null: no result yet.
+  result       String?
+  resultWords  String?
+  resultAt     DateTime?
+  endedAt      DateTime?
+  endedById    String?
+
+  @@index([workspaceId])
+  @@index([workspaceId, status, goesAt])
+  @@index([workspaceId, familyId])
+}
+
 // C.0 — append-only step-level telemetry for the listing wizard.
 // Distinct from AuditLog (which captures mutations on the wizard
 // row); this captures UX events (entered, exited, validation_failed,

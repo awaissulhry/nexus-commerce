@@ -2,9 +2,10 @@
 
 import { Plus, Send, Trash2 } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, NumberStepper, Select, Spinner } from '@nexus/ui/primitives'
+import { Button, Select, Spinner } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useLocale, useScopedT, useT } from '../../../../../lib/i18n/provider'
+import { NumberStepper } from '../../../../../lib/number-field/NumberField'
 import { BUNDLES_NAMESPACE } from '../../model'
 import { ASK_WHY, askProblem, newLine, reasonsOf, reasonWords, type AskDraft, type AskKind, type AskLine, type AskState } from '../ask-model'
 

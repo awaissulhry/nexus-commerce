@@ -14,6 +14,7 @@ import { officeRequest } from '../../approvals-out/office'
 import { startHarness, type Browser, type Harness } from '../../auth/sessions/testing/harness'
 import { partnerCallers } from '../../outbox/dispatch'
 import { systemContext } from '../../outbox/system'
+import { messageOf } from '../../local/mailbox'
 import { partnerFanOut } from '../../portal/notifications/fan-out'
 import { unsubscribeKeyOf } from '../../portal/notifications/mail'
 import { deleteFile, requestUpload, setVisibility, storeGeneratedFile } from '../../files/files'
@@ -23,6 +24,7 @@ import { requestNewVersion } from '../../files/versions/versions'
 import { inTenant } from '../../search/partner/testing/world'
 import { readThread } from '../threads'
 import { adminOf, everywhere, idOf, officeAs, OWNER, planted, portalAs, s3World, type S3World } from './testing/s3-world'
+import { readableText } from '../../../testing/readable'
 
 /**
  * The cards of the customer's chat: what the factory asked, answered where it stands. The money wall first: a person of the customer who sees no prices
@@ -226,7 +228,7 @@ describe('the cards of the customer’s chat', { timeout: SLOW_TEST_TIMEOUT_MS }
     expect(refused.rows.filter((row) => row.held)).toEqual([])
     expect((await adminOf(h)<{ n: number }>(`SELECT count(*)::int AS n FROM "ApprovalAnswerHold" WHERE "requestId" = $1`, [priced]))[0]!.n).toBe(0)
     expect((await statusOf(priced)).status).toBe('OPEN')
-    expect(JSON.stringify(refused.body) + JSON.stringify(cards)).not.toMatch(/480|48[.,]?000|four hundred/)
+    expect(readableText([refused.body, cards])).not.toMatch(/480|48[.,]?000|four hundred/)
   })
 
   it('nor anywhere else around the chat: its page, its list line, its search, the bell, the mail', async () => {
@@ -248,7 +250,11 @@ describe('the cards of the customer’s chat', { timeout: SLOW_TEST_TIMEOUT_MS }
     ]
     for (const text of all) expect(text).not.toMatch(/48000|480[.,]00|€ ?480/)
     const designerMail = h.ses.mails.slice(before).filter((mail) => mail.to.includes(world.p1Designer.email))
-    for (const mail of designerMail) expect(mail.raw).not.toMatch(/480/)
+    // The words of the mail, unpacked: in the raw one a text is base64, and its ids hold any figure by chance.
+    for (const mail of designerMail) {
+      const { subject, text } = messageOf(mail, h.clock.now())
+      expect(readableText([subject, text])).not.toMatch(/480|48[.,]?000|four hundred/)
+    }
   })
 
   it('one tap: checked now, ten seconds with Undo, nothing answered before; taken back, the card is still there', async () => {

@@ -15,15 +15,18 @@ import { send } from '../../../../_tabs/api'
 import { plural } from '../../../../_tabs/places'
 import { SteadyWords } from '../../../../../_shared/steady-words/SteadyWords'
 import { UndoMessage } from '../../../../next/UndoMessage'
-import { canTake, forWhom, keptTicks, placeName, readyKeys, stopOf, toAsk, valueOf, writesOf, type CopyItem, type CopyPlan } from './model'
+import { canTake, forWhom, keptTicks, keptWords, placeName, readyKeys, stopOf, toAsk, valueOf, withWords, writesOf, type CopyItem, type CopyPlan, type Typed } from './model'
+import { pressOnce } from './pressOnce'
 import s from './copy.module.css'
 
 export interface CopyTarget { productId: string; from: string; /** The account the sheet shows. */ account?: string; productIds: string[] }
 
-export function CopyMarkets({ target, held, onClose, onSaved }: { target: CopyTarget; held: string | null; onClose: () => void; onSaved: () => void }) {
+export function CopyMarkets({ target: asked, held, onClose, onSaved }: { target: CopyTarget; held: string | null; onClose: () => void; onSaved: () => void }) {
+  // The sheet behind the window draws itself again and again: only other rows or another place are another target. Else the choice would start anew.
+  const target = useMemo((): CopyTarget => ({ productId: asked.productId, from: asked.from, account: asked.account, productIds: asked.productIds }), [asked.productId, asked.from, asked.account, asked.productIds])
   const narrow = useNarrow(), size = narrow ? 'md' as const : 'sm' as const, { toast } = useToast()
   const [plan, setPlan] = useState<CopyPlan | null>(null), [problem, setProblem] = useState<string | null>(null), [to, setTo] = useState<string[] | null>(null), [facts, setFacts] = useState<string[] | null>(null), [onlyEmpty, setOnlyEmpty] = useState(true)
-  const [ticks, setTicks] = useState<ReadonlySet<string>>(new Set()), [typed, setTyped] = useState<Record<string, string>>({}), [ai, setAi] = useState<ReadonlySet<string>>(new Set()), [busy, setBusy] = useState<string | null>(null), run = useRef(0), seen = useRef<readonly CopyItem[]>([])
+  const [ticks, setTicks] = useState<ReadonlySet<string>>(new Set()), [typed, setTyped] = useState<Typed>({}), [ai, setAi] = useState<ReadonlySet<string>>(new Set()), [busy, setBusy] = useState<string | null>(null), run = useRef(0), seen = useRef<readonly CopyItem[]>([]), said = useRef<Typed>({})
   const load = useCallback(async (places: string[] | null, chosen: string[] | null, empty: boolean) => {
     const mine = ++run.current
     setBusy('Nexus reads the other places…')
@@ -41,24 +44,24 @@ export function CopyMarkets({ target, held, onClose, onSaved }: { target: CopyTa
 
   const items = useMemo(() => plan?.items ?? [], [plan]), writes = useMemo(() => writesOf(items, ticks, typed), [items, ticks, typed]), asks = useMemo(() => toAsk(items, typed), [items, typed])
   const flip = (list: readonly string[], key: string) => (list.includes(key) ? list.filter((x) => x !== key) : [...list, key])
-  const put = (i: CopyItem, value: string) => { setTyped((t) => ({ ...t, [i.key]: value })); setAi((a) => { const n = new Set(a); n.delete(i.key); return n }); setTicks((t) => { const n = new Set(t); if (stopOf(i, { [i.key]: value })) n.delete(i.key); else n.add(i.key); return n }) }
+  const put = (i: CopyItem, value: string) => { said.current = { ...said.current, [i.key]: value }; setTyped(said.current); setAi((a) => { const n = new Set(a); n.delete(i.key); return n }); setTicks((t) => { const n = new Set(t); if (stopOf(i, { [i.key]: value })) n.delete(i.key); else n.add(i.key); return n }) }
   const propose = async () => {
     setBusy('The AI looks for the words…')
     const a = await send<{ words: Record<string, string> }>(`/products-tabs/copy/${target.productId}/words`, { items: asks.map(({ key, label, from, spot, options, open, max }) => ({ key, label, value: from, spot, options: open ? null : options, max })) })
     setBusy(null)
     if (a.data === null) { setProblem(a.error); return }
-    const words = a.data.words, n = Object.keys(words).length
-    setTyped((t) => ({ ...t, ...words })); setAi((x) => new Set([...x, ...Object.keys(words)]))
+    const next = withWords(said.current, a.data.words), n = next.taken.length
+    said.current = next.typed; setTyped(next.typed); setAi((x) => new Set([...x, ...next.taken]))
     toast(n ? `${plural(n, 'proposal')} to look at. Tick what is right.` : 'The AI found no word that means the same.', n ? 'success' : 'info')
   }
   const tickAll = (keys: readonly string[], on: boolean) => setTicks((t) => { const n = new Set(t); for (const k of keys) if (on) n.add(k); else n.delete(k); return n })
   const save = async () => {
     setBusy('Saving…')
-    const a = await send<{ saved: number; undo: unknown; problems: Array<{ spot: string; words: string }> }>(`/products-tabs/copy/${target.productId}/do`, { writes })
+    const a = await pressOnce<{ saved: number; undo: unknown; problems: Array<{ spot: string; words: string }> }>(`/products-tabs/copy/${target.productId}/do`, { writes })
     setBusy(null)
     if (a.data === null) { setProblem(a.error); return }
     const { saved, undo, problems } = a.data, name = (spot: string) => { const p = plan?.places.find((x) => x.spot === spot); return p ? placeName(p) : spot }
-    if (saved) { onSaved(); toast(<UndoMessage words={`${plural(saved, 'value')} copied. Nothing was sent.`} onUndo={async () => { const b = await send('/products-tabs/copy/undo', { undo }); onSaved(); return b.error }} />, 'success', { duration: 12_000 }) }
+    if (saved) { onSaved(); toast(<UndoMessage words={`${plural(saved, 'value')} copied. Nothing was sent.`} onUndo={async () => { const b = await pressOnce<{ kept: number }>('/products-tabs/copy/undo', { undo }); onSaved(); return b.data ? keptWords(b.data.kept) : b.error }} />, 'success', { duration: 12_000 }) }
     if (problems.length) { setProblem(problems.map((p) => `${name(p.spot)}: ${p.words}`).join(' ')); void load(to, facts, onlyEmpty) } else onClose()
   }
   const wait = busy && (!plan || to === null || busy.startsWith('Nexus reads'))

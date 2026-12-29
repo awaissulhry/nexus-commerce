@@ -4,9 +4,10 @@ import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { CircleAlert, CircleCheck, CircleMinus, FileText, ListMinus, ListPlus, PackagePlus, Plus, Scale, Trash2, TriangleAlert } from 'lucide-react'
 import { Card, EmptyState, SummaryTable } from '@nexus/ui/components'
-import { Button, NumberStepper, Pill, Select, Tag } from '@nexus/ui/primitives'
+import { Button, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { NumberStepper } from '../../../../../lib/number-field/NumberField'
 import type { Parcel, Shipment, ShipmentLine } from '../../api'
 import { kilos, packingNeeds, type ReadyCheck } from '../../model'
 import type { ShipmentRecordActions, ShipmentRecordModel } from '../record-model'
@@ -111,6 +112,7 @@ export function LinesTab({ shipment, checks, model, actions, depth }: { shipment
                   </span>,
                   editLines ? (
                     <NumberStepper
+                      tells="left"
                       key="q"
                       size="sm"
                       min={Math.max(1, line.serials.length)}

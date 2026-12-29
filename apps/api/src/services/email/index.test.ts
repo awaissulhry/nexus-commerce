@@ -25,7 +25,7 @@ const ctx: ShipmentEmailContext = {
   carrier: 'BRT',
   estimatedDelivery: '2026-05-10T00:00:00Z',
   destinationCity: 'Riccione',
-  brandedTrackingUrl: 'https://xavia.it/track/BRT123456789012',
+  brandedTrackingUrl: 'https://track.example.test/BRT123456789012',
   locale: 'it',
 }
 

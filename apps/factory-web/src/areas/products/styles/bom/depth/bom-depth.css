@@ -255,3 +255,24 @@ ul.fw-pd-mat-rows { list-style: none; padding-left: 0; }
   .fw-pd-mt-in, .fw-pd-mt-in input { text-align: left; }
   .fw-pd-mt-q > .fw-pd-mt-val { flex: 0 1 auto; text-align: left; }
 }
+
+/* On a phone there is no hover: the whole of it stands there. */
+@media (max-width: 719px) {
+  .fw-bmd-cell > *,
+  .nds-cardlist-card .fw-bmd-sub,
+  .nds-cardlist-card .fw-bmd-sizecell {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .nds-cardlist-card .fw-bmd-sizecell {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+  .fw-bmd-sizecell {
+    white-space: normal;
+    line-height: 1.2;
+    text-align: end;
+    font-size: var(--nds-font-size-xs);
+  }
+}
