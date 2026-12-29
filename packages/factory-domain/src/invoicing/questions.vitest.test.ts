@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { overrideIssues } from '../core/overrides'
+import { VIES_STATES } from '../parties/vies'
 import { ISSUE_WARNING_CODES, issueStops } from './checks'
 import { ISSUE_QUESTIONS, ISSUE_STOPS, problemSaid, type Said } from './questions'
 
@@ -18,7 +19,7 @@ const SAID: readonly Said[] = [
   ISSUE_QUESTIONS.bankMissing,
   ISSUE_QUESTIONS.noTaxNumber,
   ISSUE_STOPS.partyArchived('Demo Moto'),
-  ISSUE_STOPS.noViesProof('Not checked.'),
+  ...VIES_STATES.map((state) => ISSUE_STOPS.noViesProof({ state, message: 'Not checked.' })),
   ISSUE_STOPS.vatChanged('Demo Moto'),
   ISSUE_STOPS.noLines('TD04'),
   ISSUE_STOPS.totals('TD01', 10_000, 9_999, 'EUR'),
@@ -45,6 +46,12 @@ describe('what an invoice asks is said in both languages', () => {
     expect(ISSUE_QUESTIONS.depositWaits(124_050, 'EUR')).toEqual({ en: expect.stringContaining('1240.50 EUR'), it: expect.stringContaining('1240,50 EUR') })
     expect(ISSUE_QUESTIONS.termsDiffer(['T-30', null])).toEqual({ en: expect.stringContaining('(T-30, none)'), it: expect.stringContaining('(T-30, nessuno)') })
     expect(ISSUE_QUESTIONS.depositNotOff(['T-A1', 'T-A2']).it).toContain('Le fatture di acconto T-A1, T-A2 non sono tolte')
+  })
+  it('a VAT number nobody checked and one that is not valid are told apart, each with its own act', () => {
+    const it_ = (state: (typeof VIES_STATES)[number]) => ISSUE_STOPS.noViesProof({ state, message: '' }).it
+    expect(it_('UNCHECKED')).toMatch(/mai stata controllata: fai il controllo VIES/)
+    expect(it_('INVALID')).toMatch(/non è valida: chiedi al cliente il numero giusto/)
+    expect(new Set(VIES_STATES.map(it_)).size).toBe(VIES_STATES.length)
   })
   it('they reach the window with the refusal; a check that has only English goes on as before', () => {
     const { warnings, stops } = issueStops([problemSaid('NO_TAX_NUMBER', 'party/taxIdentity/vatNumber', ISSUE_QUESTIONS.noTaxNumber), { code: 'PRICE_ZERO', path: 'lines', message: 'only English' }])

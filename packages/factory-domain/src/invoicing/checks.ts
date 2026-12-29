@@ -101,7 +101,7 @@ export function issueProblems(facts: IssueFacts): IssueProblem[] {
   for (const warning of facts.warnings.filter((entry) => entry.blocksInvoice)) add('PARTY_WARNING', `party/${warning.code}`, warning.message)
 
   if (facts.taxMode === 'EU_B2B' && facts.lineNatures.some((nature) => nature !== null && VIES_NATURES.has(nature)) && facts.vies.state !== 'VALID') {
-    say('NO_VIES_PROOF', 'party/vies', ISSUE_STOPS.noViesProof(facts.vies.message))
+    say('NO_VIES_PROOF', 'party/vies', ISSUE_STOPS.noViesProof(facts.vies))
   }
 
   // The tax details changed after the draft was made. (A credit note repeats the VAT of its invoice.)

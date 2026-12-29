@@ -1,4 +1,5 @@
 import type { MinorUnits } from '../core/money'
+import type { ViesState } from '../parties/vies'
 import { ORDER_STOP_WORDS } from '../sales/orders/order-stops'
 import { amountText, DOC_TYPE_WORDS, type InvoiceDocType } from './invoices'
 
@@ -32,6 +33,16 @@ const capital = (text: string): string => `${text.charAt(0).toUpperCase()}${text
 const amountIt = (amount: MinorUnits, currency: string): string => amountText(amount, currency).replace('.', ',')
 const AGAIN: Said = { en: 'Delete this draft and make it again from the goods: the deposit comes off by itself.', it: "Elimina questa bozza e rifalla dalla merce: l'acconto si toglie da solo." }
 
+/** What the customer's VIES check says, and what to do then: a number never checked and one that is not valid need different acts. */
+const VIES_IT: Readonly<Record<ViesState, string>> = Object.freeze({
+  UNCHECKED: "La partita IVA del cliente non è mai stata controllata: fai il controllo VIES, oppure metti l'IVA italiana sulle righe.",
+  INVALID: "Il VIES dice che la partita IVA del cliente non è valida: chiedi al cliente il numero giusto, oppure metti l'IVA italiana sulle righe.",
+  EXPIRED: "L'ultimo controllo valido è troppo vecchio: rifai il controllo VIES, oppure metti l'IVA italiana sulle righe.",
+  HELD: "Il VIES non ha dato una risposta: rifai il controllo, oppure metti l'IVA italiana sulle righe.",
+  NOT_APPLICABLE: "Per i dati fiscali di questo cliente il VIES non vale: guarda i suoi dati, oppure metti l'IVA italiana sulle righe.",
+  VALID: "Rifai il controllo VIES, oppure metti l'IVA italiana sulle righe.",
+})
+
 /** The questions a person may answer with "Do it anyway" (./checks ISSUE_WARNING_CODES); the one on the VAT of the order is ./order-vat. */
 export const ISSUE_QUESTIONS = Object.freeze({
   partyBlocked: (party: string, docType: InvoiceDocType): Said => ({
@@ -49,7 +60,7 @@ export const ISSUE_QUESTIONS = Object.freeze({
       : { en: `${zero.count} lines are invoiced at 0.00: a gift, or a price nobody typed?`, it: `${zero.count} righe sono fatturate a 0,00: un omaggio, o un prezzo che nessuno ha scritto?` },
   depositTwice: {
     en: "The goods left or were invoiced before this money: their invoice asks for the whole price, and this one would ask for the same money again. Delete this draft: the money goes onto the goods' invoice.",
-    it: "La merce è partita o è stata fatturata prima di questi soldi: la sua fattura chiede il prezzo intero, e questa chiederebbe gli stessi soldi un'altra volta. Elimina questa bozza: i soldi vanno sulla fattura della merce.",
+    it: "La merce è partita o è stata fatturata prima che arrivassero questi soldi: la sua fattura chiede il prezzo intero, e questa chiederebbe gli stessi soldi un'altra volta. Elimina questa bozza: i soldi vanno sulla fattura della merce.",
   } satisfies Said,
   vatZeroHome: (ddts: readonly string[]): Said => ({
     en: `The goods of ${ddts.join(', ')} were delivered in Italy, and this invoice has VAT 0 on them: ask the adviser, or say why it is right.`,
@@ -81,10 +92,10 @@ export const ISSUE_QUESTIONS = Object.freeze({
 /** What stops an invoice for good until it is repaired, where the sentence is this module's own. */
 export const ISSUE_STOPS = Object.freeze({
   partyArchived: (party: string): Said => ({ en: `${party} is archived: reactivate the customer before invoicing it.`, it: `${party} è archiviato: riattiva il cliente prima di fatturare.` }),
-  /** `state`: where the customer stands with VIES, in English (parties/vies). */
-  noViesProof: (state: string): Said => ({
-    en: `A sale to a business in another EU state is zero-rated only with a current VIES proof (art. 41 DL 331/1993). ${state} Run the VIES check, or charge Italian VAT on the lines.`,
-    it: "Una vendita a un'azienda di un altro Stato UE è senza IVA solo con una prova VIES valida oggi (art. 41 DL 331/1993). Fai il controllo VIES, oppure metti l'IVA italiana sulle righe.",
+  /** Where the customer stands with VIES (parties/vies): its state, and its English sentence. */
+  noViesProof: (vies: { readonly state: ViesState; readonly message: string }): Said => ({
+    en: `A sale to a business in another EU state is zero-rated only with a current VIES proof (art. 41 DL 331/1993). ${vies.message} Run the VIES check, or charge Italian VAT on the lines.`,
+    it: `Una vendita a un'azienda di un altro Stato UE è senza IVA solo con una prova VIES valida oggi (art. 41 DL 331/1993). ${VIES_IT[vies.state]}`,
   }),
   vatChanged: (party: string): Said => ({
     en: `These lines have VAT 0 as for a business in another EU state, and ${party} is none by its tax details of today: make the draft again from the goods, or give the lines their VAT.`,
