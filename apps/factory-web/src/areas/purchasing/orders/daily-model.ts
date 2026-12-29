@@ -1,3 +1,4 @@
+import { receivedInFull } from '@nexus/factory-domain/purchasing/orders/changes'
 import { decimalValue, phrase, type BuyingCan, type Loaded, type Phrase } from '../../_shared/buying/model'
 import type { OrderReach, OrderReminders, OrderRevision, OrderRevisions, PoLine, PurchaseOrder, ReachAction, SendCard, SendOutcome } from './api'
 import { cancelHeld } from './model'
@@ -90,14 +91,18 @@ export function cancelLineHeld(order: Pick<PurchaseOrder, 'status' | 'revision'>
   return null
 }
 
-/** Why one line may not be closed short now (null: it may): part of it came, the rest is still expected. */
-export function closeShortHeld(order: Pick<PurchaseOrder, 'status'>, line: PoLine, can: DailyCan): Phrase | null {
+/**
+ * Why one line may not be closed short now (null: it may): part of it came, the rest is still expected. `underPct`: how much less than ordered is all of it
+ * (the line's, its supplier's or the company's own for leather, as the receipt decides); null: not read yet, so only what came in full is.
+ */
+export function closeShortHeld(order: Pick<PurchaseOrder, 'status'>, line: PoLine, can: DailyCan, underPct: string | null = null): Phrase | null {
   if (!can.poManage) return phrase('buying:held.noManage')
   if (!can.poSend) return phrase('buying:held.noSend')
   if (line.ended) return phrase(line.ended.kind === 'CANCELLED' ? 'line.held.cancelled' : 'line.held.closedShort')
   if (order.status !== 'PARTLY_RECEIVED') return order.status === 'RECEIVED' ? phrase('line.held.allCame') : phrase('line.held.nothingCame')
   if (received(line) <= 0) return phrase('line.held.nothingCameLine')
   if (received(line) >= ordered(line)) return phrase('line.held.allCameLine')
+  if (receivedInFull({ expectedBase: line.expectedBaseQuantity ?? line.baseQuantity, receivedBase: line.receivedBaseQuantity, tolerancePct: underPct })) return phrase('line.held.allCameLine')
   return null
 }
 

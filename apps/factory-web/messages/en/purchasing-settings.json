@@ -161,7 +161,7 @@
     },
     "precedence": "The most specific rule wins: a material over its kind over every material, then a supplier over every supplier, then the company over every company.",
     "leatherLine": "A leather line that carries its own area tolerance, agreed on its order, keeps it: over it the receiver says why the extra is taken.",
-    "short": "A short delivery is never refused: within the tolerance under, the line counts as received in full.",
+    "short": "A short delivery is never refused: within the tolerance under, the line counts as received in full. An order that is complete by it is received within a quarter of an hour; with the old number back, it waits again.",
     "failed": "Couldn’t load delivery tolerances"
   },
   "itemKind": {

@@ -555,11 +555,17 @@ describe('leather', () => {
     expect([await statusOf(near.id), await statusOf(short.id)]).toEqual(['RECEIVED', 'PARTLY_RECEIVED'])
     const said = await admin<{ after: unknown }>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'purchasing.received' AND after->>'fromReceipts' = 'true'`, [near.id])
     expect(said).toHaveLength(1)
-    // Once is enough, and a smaller tolerance never opens it again.
+    // It was a wrong number, put right: what the job closed waits again; what a receipt closed stays.
+    const byReceipt = await makeOrder([leather('150', 3)])
+    await press(byReceipt, { lines: [{ purchaseOrderLineId: byReceipt.lines[0], sum: { area: '149.25', hides: 3 } }] })
+    expect(await statusOf(byReceipt.id)).toBe('RECEIVED')
     await admin(`UPDATE "DeliveryTolerance" SET status = 'ACTIVE' WHERE id = $1`, [rule])
+    expect(await sweep()).toMatchObject({ completed: 0, opened: 1 })
+    expect([await statusOf(near.id), await statusOf(byReceipt.id)]).toEqual(['PARTLY_RECEIVED', 'RECEIVED'])
+    expect(await sweep()).toEqual({ completed: 0, opened: 0 })
+    await admin(`UPDATE "DeliveryTolerance" SET status = 'ARCHIVED' WHERE id = $1`, [rule])
     await sweep()
     expect(await statusOf(near.id)).toBe('RECEIVED')
-    await admin(`UPDATE "DeliveryTolerance" SET status = 'ARCHIVED' WHERE id = $1`, [rule])
   })
 
   it('only the sum: as many hides as came, together exactly the sum, each saying it was not measured', async () => {

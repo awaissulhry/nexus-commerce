@@ -134,11 +134,14 @@ export interface HoldDoor {
   readonly key: 'result' | 'release' | 'open' | 'openAll'
   readonly href: string
 }
-export function holdDoorOf(why: Hold['why'], lot: { readonly id: string } | null, prefix: string, permissions: readonly string[]): HoldDoor | null {
-  if (!permissions.includes('quality.lots.view')) return null
+/** The list of lots that waits for the same thing. */
+const HOLD_LISTS: Readonly<Record<Hold['why'], string>> = { TEST_FAILED: 'failed', TEST_WAITS: 'waiting', REJECTED: 'rejected', HOLD: 'all', NOT_GOOD: 'blocked', CHECK: 'quarantine' }
+/** `lots`: how many of them lie there; none: a thing kept without lots has no page of its own. */
+export function holdDoorOf(why: Hold['why'], lot: { readonly id: string } | null, lots: number, prefix: string, permissions: readonly string[]): HoldDoor | null {
+  if (!permissions.includes('quality.lots.view') || lots === 0) return null
   const tests = `${prefix}/compliance/tests`
   // Several lots: the list of what waits, one line each.
-  if (!lot) return { key: 'openAll', href: `${tests}?view=quarantine` }
+  if (!lot) return { key: 'openAll', href: `${tests}?view=${HOLD_LISTS[why]}` }
   const page = `${tests}/${encodeURIComponent(lot.id)}`
   if (why === 'TEST_WAITS' && permissions.includes('quality.lots.test')) return { key: 'result', href: `${page}?act=result` }
   if (why === 'CHECK' && permissions.includes('quality.lots.release')) return { key: 'release', href: `${page}?act=release` }

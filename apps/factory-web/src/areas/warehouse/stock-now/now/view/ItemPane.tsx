@@ -181,7 +181,7 @@ function ShortNote({ item, say, prefix, orders }: { readonly item: StockItem; re
 /** The next step for what is on hold: the result of its test, or its release. */
 function HoldAnswer({ why, lot, model }: { readonly why: Hold['why']; readonly lot: { readonly id: string }; readonly model: Pick<NowModel, 'prefix' | 'permissions'> }) {
   const t = useStockWords()
-  const door = holdDoorOf(why, lot, model.prefix, model.permissions)
+  const door = holdDoorOf(why, lot, 1, model.prefix, model.permissions)
   // The lot itself stands beside it already.
   if (!door || (door.key !== 'result' && door.key !== 'release')) return null
   return (

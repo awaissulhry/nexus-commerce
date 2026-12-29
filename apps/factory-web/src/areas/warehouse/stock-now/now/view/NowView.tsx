@@ -236,7 +236,7 @@ function Row({ row, model, say, onAction }: { readonly row: NowRow; readonly mod
     ...(!finished && !row.owner && model.rights.buy ? [{ id: 'buy', label: t(`now.buy.${model.rights.buy}`), onSelect: () => onAction({ type: 'buy', ref }) }] : []),
     ...(!finished && !row.owner && model.rights.always ? [{ id: 'always', label: t('now.always'), onSelect: () => onAction({ type: 'always', ref }) }] : []),
   ]
-  const door = row.hold ? holdDoorOf(row.hold.why, row.lot, model.prefix, model.permissions) : null
+  const door = row.hold ? holdDoorOf(row.hold.why, row.lot, row.lots, model.prefix, model.permissions) : null
   return (
     <tr id={row.hold || row.owner ? undefined : rowId(ref)} data-chosen={chosen ? '' : undefined}>
       <td>

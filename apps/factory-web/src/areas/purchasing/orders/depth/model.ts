@@ -567,6 +567,9 @@ export function withdrawHeld(approval: OrderApproval | null, can: Pick<DepthCan,
 
 // ---- receipts against the tolerance (SCM-061) ------------------------------------------------------------------------------
 
+/** How much less than ordered is all of a line, in percent, as its receipt decides it; null: not read. */
+export const underPctOf = (model: OrderDepthModel | null | undefined, lineId: string): string | null => model?.depth.value?.lines.find((line) => line.id === lineId)?.tolerance.underPct ?? null
+
 export interface ReceiptLine {
   id: string
   seq: number

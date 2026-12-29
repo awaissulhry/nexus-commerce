@@ -33,15 +33,27 @@ export async function needDaysOf(db: Reader, siteId: string, needs: readonly { r
   if (pegs.length === 0) return found
   const madeOf = (peg: (typeof pegs)[number]) => peg.workOrder ?? peg.salesOrderLine!
   const ways = await waysOf(db, pegs.map(madeOf))
+  const known = new Map<string, BusinessDate>()
+  /** The days outside by the calendar, those here in the plant's working days. */
+  const backFrom = async (promised: BusinessDate, way: ReturnType<typeof wayDays>): Promise<BusinessDate> => {
+    const key = `${promised}|${way.work}|${way.outside}`
+    if (!known.has(key)) {
+      const away = plusDays(promised, -way.outside)
+      known.set(key, way.work === 0 ? away : ((await addWorkingDaysFor(db as CommandTx, { scope: 'SITE', id: siteId }, away, -way.work)).date ?? away))
+    }
+    return known.get(key)!
+  }
   for (const need of needs) {
-    // The garments of the first day it is still needed for; of several, the longest way.
-    const own = pegs.filter((peg) => peg.requirementId === need.requirementId && dayOf(peg.demandDate)! >= need.day)
-    const first = own.filter((peg) => peg.demandDate.getTime() === own[0]!.demandDate.getTime())
-    const way = first.map((peg) => ways.get(keyOf(madeOf(peg))) ?? { work: 0, outside: 0 }).sort((a, b) => b.work + b.outside - (a.work + a.outside))[0]
-    if (!way || way.work + way.outside === 0) continue
-    const away = plusDays(need.day, -way.outside)
-    const day = way.work === 0 ? away : ((await addWorkingDaysFor(db as CommandTx, { scope: 'SITE', id: siteId }, away, -way.work)).date ?? away)
-    found.set(need.requirementId, { day, promised: need.day, days: way.work + way.outside })
+    // One line of the plan is for all garments that miss it: each one's own day less its own way, and the earliest of those. A garment that leaves later
+    // and is long outside may need it first.
+    for (const peg of pegs.filter((row) => row.requirementId === need.requirementId && dayOf(row.demandDate)! >= need.day)) {
+      const way = ways.get(keyOf(madeOf(peg)))
+      if (!way || way.work + way.outside === 0) continue
+      const promised = dayOf(peg.demandDate)!
+      const day = await backFrom(promised, way)
+      const first = found.get(need.requirementId)
+      if (day < need.day && (!first || day < first.day)) found.set(need.requirementId, { day, promised, days: way.work + way.outside })
+    }
   }
   return found
 }

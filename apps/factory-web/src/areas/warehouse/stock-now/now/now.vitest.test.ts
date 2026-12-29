@@ -125,13 +125,15 @@ describe('the list', () => {
     const italian = shown(lab)
     for (const text of ['Aspetta la prova del cromo VI', 'Scrivi il risultato…', '/compliance/tests/lot-32?act=result']) expect(italian, text).toContain(text)
     // Who may look and not write opens the test; who sees no test at all reads only what it waits for.
-    expect(shown(['quality.lots.view'])).toContain('Apri la prova')
+    expect(shown(['quality.lots.view'])).toContain('Apri il lotto')
     expect(shown([])).toContain('Aspetta la prova del cromo VI')
     expect(shown([])).not.toContain('/compliance/tests')
-    expect([holdDoorOf('CHECK', { id: 'l-1' }, '/w/SCA', lab), holdDoorOf('TEST_WAITS', null, '/w/SCA', lab), holdDoorOf('TEST_FAILED', { id: 'l-1' }, '/w/SCA', lab)]).toEqual([
+    expect([holdDoorOf('CHECK', { id: 'l-1' }, 1, '/w/SCA', lab), holdDoorOf('TEST_WAITS', null, 2, '/w/SCA', lab), holdDoorOf('TEST_FAILED', { id: 'l-1' }, 1, '/w/SCA', lab), holdDoorOf('NOT_GOOD', null, 0, '/w/SCA', lab)]).toEqual([
       { key: 'release', href: '/w/SCA/compliance/tests/l-1?act=release' },
-      { key: 'openAll', href: '/w/SCA/compliance/tests?view=quarantine' },
+      { key: 'openAll', href: '/w/SCA/compliance/tests?view=waiting' },
       { key: 'open', href: '/w/SCA/compliance/tests/l-1' },
+      // On the shelf for bad goods, kept without lots: there is no page to open.
+      null,
     ])
   })
   it('a person who only looks has no act; who may not order asks', () => {
