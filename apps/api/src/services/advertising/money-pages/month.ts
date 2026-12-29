@@ -14,7 +14,7 @@
  * same days and the same rows as the numbers of the places (../places/), so a month and a page of 30 days never disagree.
  */
 import {
-  adsMonthDays, adsMonthDone, adsMonthKind, adsMonthOf, adsMonthPlus,
+  adsMonthDays, adsMonthDone, adsMonthKind, adsMonthOf, adsMonthPlus, adsMonthStopAt,
   type AdsMonthAnswer, type AdsMonthDay, type AdsMonthEngine, type AdsMonthLimits, type AdsMonthPlan, type AdsMonthRow, type AdsNextLook, type AdsNextLookLine,
 } from '@nexus/shared/ads-month'
 import { budgetDayStart } from '@nexus/shared/ads-budget-day'
@@ -168,6 +168,12 @@ async function amazonRows(month: string, done: number, kind: AdsMonthAnswer['kin
 
 /** This month on Amazon, for whoever has to know how it goes without the rest of the page. */
 export const amazonMonth = (now: Date = new Date()): Promise<AdsMonthRow[]> => amazonRows(adsMonthOf(now), adsMonthDone(adsMonthOf(now), now), 'now', now)
+
+/** Is this market at the limit where the budget guard stops it, and does the guard work? */
+export async function atMonthLimit(marketplace: string | null, now: Date = new Date()): Promise<boolean> {
+  const market = adsMarketCode(marketplace), row = market && (await budgetEnforceMode()).live ? (await amazonMonth(now)).find((r) => r.market === market && !r.tag) : null, at = row ? adsMonthStopAt(row) : null
+  return at != null && row!.spendCents != null && row!.spendCents >= at
+}
 
 async function ebayRows(month: string, done: number, kind: AdsMonthAnswer['kind']): Promise<AdsMonthRow[]> {
   const before = adsMonthPlus(month, -1)
