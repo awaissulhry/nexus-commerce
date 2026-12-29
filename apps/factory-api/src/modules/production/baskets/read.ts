@@ -2,6 +2,7 @@ import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { REF_MIN_SYMBOLS } from '@nexus/factory-domain/numbering/scan-id'
 import { PRODUCTION_BASKETS_MOVE, PRODUCTION_BASKETS_ROUTE } from '@nexus/factory-domain/production/baskets/permissions'
 import { basketPlace, effectiveMoves, lastMove, sentBackOf, standingForStart, type BasketPlace, type MoveFact } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute, ownRoute, type RouteMarks } from '@nexus/factory-domain/production/baskets/route'
@@ -139,6 +140,11 @@ const LONGEST_REF = 8
 
 /** The running part a basket's name names ("B-0001J2" → "0001J2"), or null: no name (a code, an id, anything else). */
 export const nameRefOf = (value: string): string | null => BASKET_NAME.exec(value.trim().toUpperCase())?.[1] ?? null
+/**
+ * Where a number can stand in a code: in the middle of a ticket's, which writes 6 signs or more, or at the end of a 3-part code. One sign at the
+ * end is a ticket's check sign, and a short middle part is the factory's own tag: both stand in very many codes, and name no basket.
+ */
+const partInCode = (part: string) => [...(part.length >= REF_MIN_SYMBOLS ? [{ code: { contains: `-${part}-` } }] : []), ...(part.length > 1 ? [{ code: { endsWith: `-${part}` } }] : [])]
 /** What a person typed for a basket: its name, or its number alone; null: something else (a code). */
 const typedRefOf = (value: string): string | null => nameRefOf(value) ?? NUMBER_ALONE.exec(value.trim())?.[0] ?? null
 
@@ -156,7 +162,7 @@ export async function codeOf(caller: CommandCaller, value: string, siteId: strin
     // (`SEED-BN-0002`, whose name the floor shows as "B-0002" too) — so a short ref ("B-1") cannot fill the take with codes that only
     // contain it. refOfCode below keeps only the codes whose THIRD part it is. Nobody types the zeros in front: "1" is B-000001.
     const parts = Array.from({ length: LONGEST_REF - ref.length + 1 }, (_, zeros) => '0'.repeat(zeros) + ref)
-    const rows = await caller.withClient((db) => db.bundle.findMany({ where: { ...(siteId ? { siteId } : {}), OR: parts.flatMap((part) => [{ code: { contains: `-${part}-` } }, { code: { endsWith: `-${part}` } }]) }, select: { code: true }, take: 20 }))
+    const rows = await caller.withClient((db) => db.bundle.findMany({ where: { ...(siteId ? { siteId } : {}), OR: parts.flatMap(partInCode) }, select: { code: true }, take: 20 }))
     const codes = [...new Set(rows.map((row) => row.code))]
     // The very number first; then the same one with zeros in front.
     const exact = codes.filter((code) => refOfCode(code) === ref)

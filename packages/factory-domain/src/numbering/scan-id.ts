@@ -48,7 +48,7 @@ const VALUE_OF: ReadonlyMap<string, number> = new Map([...ALPHABET].map((symbol,
 /** The symbols people mistake for others, read as Crockford intends. */
 const SAME_AS: Readonly<Record<string, string>> = { O: '0', I: '1', L: '1' }
 
-const REF_MIN_SYMBOLS = 6
+export const REF_MIN_SYMBOLS = 6
 const REF_MAX_SYMBOLS = 8
 /** The largest reference: 8 symbols. */
 export const MAX_SCAN_REF = 32 ** REF_MAX_SYMBOLS - 1

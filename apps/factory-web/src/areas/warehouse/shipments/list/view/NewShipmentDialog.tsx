@@ -279,7 +279,8 @@ function QuantitiesStep({ orders, model, actions }: { orders: readonly ReadyOrde
   // What does not go with the rest starts at 0, and says why beside its number.
   const apart = apartOf(orders.flatMap((order) => order.cells), model.join?.siteId)
   const placeOf = (to: { readonly name?: string | null | undefined; readonly city?: string | null | undefined } | null | undefined): string => [to?.name, to?.city].filter(Boolean).join(', ')
-  const here = placeOf(orders[0]?.goesTo)
+  // Put with a shipment that is there already, the garments go where that one goes, which this list does not know.
+  const here = model.join ? '' : placeOf(orders[0]?.goesTo)
   const apartWords = (cell: ReadyCell): string | null => {
     const why = apart.get(cell.workOrderSizeId)
     return why === undefined ? null : why === 'SITE' ? t('new.apart.SITE') : [t('new.apart.ADDRESS', { place: placeOf(cell.lineShipTo) }), here === '' ? null : t('new.apart.here', { place: here })].filter(Boolean).join(' ')

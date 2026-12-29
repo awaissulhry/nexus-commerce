@@ -46,10 +46,15 @@ export interface BasketSteps {
 
 /** The points of the check that the garments of a work order have not. */
 async function notOnItOf(db: Reader, workOrder: BasketStepsPlace['workOrder']): Promise<ChecklistCode[]> {
-  const style = await db.style.findUnique({ where: { id: workOrder.styleId }, select: { ppeCategory: true, protectionSaid: true } })
+  const style = await db.style.findUnique({ where: { id: workOrder.styleId }, select: { ppeCategory: true, protectionSaid: true, productType: true } })
   const made = await db.workOrder.findUnique({ where: { id: workOrder.id }, select: { styleRevisionId: true } })
-  const lines = made?.styleRevisionId ? await db.bomLine.findMany({ where: { revisionId: made.styleRevisionId }, select: { item: { select: { kind: true } } } }) : []
-  return pointsNotOnIt({ protects: style === null || protects(style), kinds: lines.length === 0 ? null : new Set(lines.map((line) => line.item.kind)) })
+  const lines = made?.styleRevisionId ? await db.bomLine.findMany({ where: { revisionId: made.styleRevisionId }, select: { item: { select: { kind: true, isPpeComponent: true } } } }) : []
+  return pointsNotOnIt({
+    protects: style === null || protects(style),
+    kinds: lines.length === 0 ? null : new Set(lines.map((line) => line.item.kind)),
+    protectivePart: lines.some((line) => line.item.isPpeComponent),
+    productType: style?.productType ?? 'JACKET',
+  })
 }
 
 async function tilesAt(db: Reader, place: BasketStepsPlace): Promise<Pick<BasketSteps, 'tiles' | 'way' | 'notOnIt'>> {

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { pointsNotOnIt, PROTECTIVE_POINTS, tilesOnIt, withNotOnIt } from './on-garment'
+import { NO_ZIPS_NOTE, NOT_ASKED_NOTE, notAsked, pointsNotOnIt as notOnItOf, PROTECTIVE_POINTS, tilesOnIt, withNotOnIt, type GarmentFacts } from './on-garment'
 import { checkAnswers, CHECK_TILES, firstLookOpen, LABEL_POINTS, pointsTicked } from './tiles'
 import { CHECK_ITEMS } from './rules'
 
 const kinds = (...names: string[]) => new Set(names)
+/** A T-shirt, unless the case says another garment. */
+const pointsNotOnIt = (facts: Omit<GarmentFacts, 'productType'> & { readonly productType?: string }) => notOnItOf({ productType: 'OTHER', ...facts })
 
 describe('what a garment can have', () => {
   it('a protective garment, or one that nobody said anything of, is asked everything', () => {
@@ -26,6 +28,31 @@ describe('what a garment can have', () => {
   it('zips are left out only when its materials are written and none of them can be one', () => {
     expect(pointsNotOnIt({ protects: false, kinds: kinds('TEXTILE', 'THREAD') })).toEqual([...PROTECTIVE_POINTS, 'ZIPS'])
     for (const kind of ['TRIM', 'HARDWARE', 'COMPONENT']) expect(pointsNotOnIt({ protects: false, kinds: kinds('TEXTILE', kind) }), kind).toEqual(PROTECTIVE_POINTS)
+  })
+
+  it('a part that protects on its list, by its kind or by its own mark: everything is asked, whatever was said of the garment', () => {
+    expect(pointsNotOnIt({ protects: false, kinds: kinds('LEATHER', 'LINING', 'PROTECTOR', 'TRIM'), productType: 'JACKET' })).toEqual([])
+    expect(pointsNotOnIt({ protects: false, kinds: kinds('TEXTILE', 'COMPONENT'), protectivePart: true })).toEqual([])
+  })
+
+  it('a garment that opens is asked for its zips, also when nobody typed one: its list may be half written', () => {
+    for (const productType of ['JACKET', 'TROUSERS', 'SUIT', 'VEST', 'GLOVES']) expect(pointsNotOnIt({ protects: false, kinds: kinds('LEATHER', 'LINING', 'THREAD'), productType }), productType).toEqual(PROTECTIVE_POINTS)
+  })
+
+  it('the record says why: nobody was asked, which is not that somebody looked; a label still to come keeps its own reason', () => {
+    const none = pointsNotOnIt({ protects: false, kinds: kinds('TEXTILE') })
+    const answers = checkAnswers(new Map(), [], [...notAsked(none), { codes: LABEL_POINTS, note: 'No label yet' }])
+    expect(answers.ok && Object.fromEntries(answers.answers.filter((one) => one.ok === null).map((one) => [one.code, one.note]))).toEqual({
+      EN17092_CLASS_LABEL: NOT_ASKED_NOTE,
+      CE_MARK: NOT_ASKED_NOTE,
+      REFLECTIVES: NOT_ASKED_NOTE,
+      ARMOUR_FITTED: NOT_ASKED_NOTE,
+      ZIPS: NO_ZIPS_NOTE,
+      SIZE_LABEL: 'No label yet',
+      CARE_LABEL: 'No label yet',
+      FIBRE_COMPOSITION: 'No label yet',
+      ANIMAL_ORIGIN_PHRASE: 'No label yet',
+    })
   })
 
   it('the record says that they are not on it, never that they are good; what was asked is still asked', () => {
