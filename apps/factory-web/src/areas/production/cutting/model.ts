@@ -9,7 +9,7 @@ import { rightRef } from '../../../lib/i18n/rights'
 // N33: the filter bar above the list.
 import { CUTTING_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
 import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
-import { pageDayOf, pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageDayOf, pageTimeZone } from '../../../lib/i18n/clock'
 import { sized } from '../../../lib/size'
 
 /**

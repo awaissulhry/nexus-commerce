@@ -42,7 +42,7 @@ import type { ApiIssue } from '../../../lib/api/errors'
 import type { SplitBody } from './api'
 import { directShippedOf, lifeOfOrder, orderActOf, type LegFacts, type OrderAct } from './record/band/model' // owb-of5: the band's ONE act
 import { printedOnceOf } from './record/print/model' // owr-s2-39a: "Print and start the work…" only before the first print
-import { pageDayOf, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageDayOf } from '../../../lib/i18n/clock'
 import { sized } from '../../../lib/size'
 
 /**

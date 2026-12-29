@@ -28,7 +28,7 @@ import { ENDS_SOON_DAYS, QUOTE_GROUP_TERMS, type QuoteGroupTerm } from '@nexus/f
 import { addDays } from '@nexus/factory-domain/sales/quotes/quotes'
 import { QUOTE_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
 import { addressBar, olderWindow, valuesIn, withoutField } from '../../../list-frame/filters/model'
-import { pageDayOf, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageDayOf } from '../../../lib/i18n/clock'
 import { sized } from '../../../lib/size'
 
 /**

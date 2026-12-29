@@ -21,7 +21,7 @@ import {
 } from '@nexus/factory-domain/sales/service/rules'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { CaseAction, CaseRecord, CaseRow, CaseStatus, ChangeBody, MoveBody, Moved, OpenBody, Person, RepairBody, WarrantyCheck } from './api'
-import { pageDayOf, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageDayOf } from '../../../lib/i18n/clock'
 import { sizeKept } from '@nexus/factory-domain/product/sizes/read'
 
 /**

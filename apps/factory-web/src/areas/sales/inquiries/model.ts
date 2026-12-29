@@ -47,7 +47,7 @@ import type { MakeCustomerBody } from '@nexus/factory-domain/sales/inquiries/con
 import { formatMoney } from '../../../lib/i18n/format'
 import { DEFAULT_LOCALE, localeOf } from '../../../lib/i18n/locales'
 import { parsePrice } from '../../../lib/typed-price'
-import { pageDayOf, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageDayOf } from '../../../lib/i18n/clock'
 import { sized } from '../../../lib/size'
 import { sizeKept } from '@nexus/factory-domain/product/sizes/read'
 

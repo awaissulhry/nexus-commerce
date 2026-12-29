@@ -17,7 +17,7 @@ import { agreePrice, readPrice, setPrice, takeAgreedBack, takePriceBack, type Pr
 import { askStartsOn, bodyOf, fieldOf, fieldProblem, goesFree, heldOf, keepable, lineTotal, mayAgree, priceStays, problemOf, REASON_MIN, someFixed, sumOf, type Problem, type TypedPrices } from './model'
 import { usePriceWords } from './words'
 import './set-price.css'
-import { pageYear, serverYear } from '../../../../lib/i18n/clock'
+import { pageYear } from '../../../../lib/i18n/clock'
 import { sized } from '../../../../lib/size'
 
 /**

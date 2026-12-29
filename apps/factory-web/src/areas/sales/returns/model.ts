@@ -34,7 +34,7 @@ import type {
   ReturnStatus,
   Rma,
 } from './api'
-import { pageDayOf, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageDayOf } from '../../../lib/i18n/clock'
 import { sized } from '../../../lib/size'
 
 /**

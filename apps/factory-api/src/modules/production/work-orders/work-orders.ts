@@ -75,7 +75,6 @@ import { WORK_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/pr
 import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { workDepartmentsOf } from './departments'
 import { onItsDay, sitesToday, type GroupToday } from '../../../core/today'
-import { siteZone } from '../../../core/zones'
 import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
