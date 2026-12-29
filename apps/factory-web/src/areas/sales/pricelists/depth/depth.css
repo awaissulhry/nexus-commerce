@@ -41,6 +41,18 @@
   white-space: nowrap;
 }
 
+/* Beside the sizes the product keeps its narrow column: its name and what the row is take the lines they need, and the row grows. */
+.fw-pld-cell.is-whole {
+  padding-block: var(--nds-space-6);
+}
+
+.ag-cell .fw-pld-cell.is-whole > strong,
+.ag-cell .fw-pld-cell.is-whole > .fw-pld-sub {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 /* On a phone the product is the name of its card: all of it stands there. */
 .nds-cardlist-card .fw-pld-cell > strong {
   overflow: visible;
