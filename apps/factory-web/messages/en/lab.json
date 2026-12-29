@@ -369,7 +369,10 @@
     },
     "decidedTitle": "The last decision",
     "decidedAt": "Decided",
-    "who": "Always a person: a quality person who did not receive the lot types its code to release it."
+    "who": "Always a person: a quality person who did not receive the lot types its code to release it.",
+    "openPassable_one": "{count} check is still open. Finish it first, or release the lot now and say why.",
+    "openPassable_other": "{count} checks are still open. Finish them first, or release the lot now and say why.",
+    "openInspection": "Open {number}"
   },
   "check": {
     "STATE": "Lot state",
@@ -389,13 +392,15 @@
       "title": "Release lot {code}",
       "menu": "Release lot…",
       "confirm": "Release lot {code}",
-      "reason": "Note"
+      "reason": "Note",
+      "anyway": "Release lot {code} anyway…"
     },
     "unblock": {
       "title": "Release lot {code} again",
       "menu": "Release again…",
       "confirm": "Release lot {code} again",
-      "reason": "Why the finding is cleared"
+      "reason": "Why the finding is cleared",
+      "anyway": "Release lot {code} again anyway…"
     },
     "reject": {
       "title": "Reject lot {code}",

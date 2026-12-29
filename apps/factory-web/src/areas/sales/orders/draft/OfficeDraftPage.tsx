@@ -13,7 +13,7 @@ import { useT } from '../../../../lib/i18n/provider'
 import { COMPOSE_NS } from '../../../../lib/request-compose/model'
 import { sendDraftFiles } from '../../../../lib/order-draft/send-files'
 import { StoreError } from '../../../../record-panels/store'
-import { TYPING_PAUSE_MS, changedByOf, choicesTyped, customLinesOf, draftFilesOf, draftMailName, draftTitleOf, filesClosedWords, headerChanges, headerDirty, headerDraftOf, headerProblem, HEADER_FIELDS, filesAddHeld, officeLineWarningsOf, optionHeld, personBody, personChanges, personDraftOf, personProblems, productRowsOf, sizesBody, shipToOptions, todayIn, uploadsOpenOf, type HeaderDraft, type HeaderField, type PersonDraft, saysNothing } from '../../../../lib/order-draft/model'
+import { TYPING_PAUSE_MS, changedByOf, choicesTyped, customLinesOf, draftFilesOf, draftMailName, draftTitleOf, filesClosedWords, headerChanges, headerDirty, headerDraftOf, headerOnDraft, headerProblem, HEADER_FIELDS, filesAddHeld, officeLineWarningsOf, optionHeld, personBody, personChanges, personDraftOf, personProblems, productRowsOf, sizesBody, shipToOptions, todayIn, uploadsOpenOf, type HeaderDraft, type HeaderField, type PersonDraft, saysNothing } from '../../../../lib/order-draft/model'
 import type { CustomLineFields, DraftChoice, DraftFile, DraftFilePart, DraftRecord, RowVerdict, SavedBy } from '../../../../lib/order-draft/schema'
 import type { ModelStyle } from '../../../../lib/order-lines/model'
 import type { SaveFactoryPrice, SaveGridRows } from '../../../../lib/lines-grid/draft/model'
@@ -350,6 +350,7 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
 
   // ── the first input makes the draft (for the picked customer) ─────────────────────────────────────────────────────────
   const making = useRef<Promise<DraftRecord> | null>(null)
+  const saveHeaderNow = useRef<(field?: HeaderField) => Promise<boolean>>(() => Promise.resolve(true))
   const ensureDraft = useCallback(
     (first: { subject?: string; note?: string } = {}): Promise<DraftRecord> => {
       const current = recordRef.current
@@ -359,7 +360,13 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
       const made = (async () => {
         const next = await createOfficeDraft(api, { companyId, partyId, ...first }, keyFor('create', { partyId, first }))
         apply(next)
-        startFrom(next)
+        // What was typed while it was being made stays, as on the customer's page: the answer holds the words of the moment it was asked with.
+        setHeader((typed) => headerOnDraft(typed, next.request, 'made'))
+        headerRef.current = headerOnDraft(headerRef.current, next.request, 'made')
+        setHeaderErrors({})
+        setStale(false)
+        setStaleBy(null)
+        setUploads([])
         setLoad('ready')
         readOffice(next.request.id)
         onMade(next.request.id)
@@ -368,9 +375,15 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
         return next
       })()
       making.current = made
-      made.catch(() => undefined).finally(() => {
-        making.current = null
-      })
+      made
+        .then(() => {
+          // A line made it: a reference or a day typed before or meanwhile is saved now. (Made by the head, the head saves the rest itself.)
+          if (first.subject === undefined && first.note === undefined) void saveHeaderNow.current()
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          making.current = null
+        })
       return made
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -459,12 +472,13 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
       if (!current) {
         const subject = typed.subject.trim()
         const note = typed.note.trim()
-        if ((subject === '' && note === '') || held || !partyId) return Promise.resolve(true)
+        // A reference or a day makes no draft by itself; while one is being made it waits for it, and is saved then.
+        if ((subject === '' && note === '' && making.current === null) || held || !partyId) return Promise.resolve(true)
         setSave({ kind: 'saving' })
         return ensureDraft({ ...(subject ? { subject } : {}), ...(note ? { note } : {}) })
           .then((next) => {
             setSave({ kind: 'saved', at: next.request.updatedAt })
-            return true
+            return saveHeaderNow.current()
           })
           .catch((error: unknown) => {
             setSave({ kind: 'failed', reason: refusalWords(error) })
@@ -489,11 +503,17 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
       for (const name of Object.keys(errors) as HeaderField[]) delete body[name]
       if (Object.keys(body).length === 0) return Promise.resolve(Object.keys(errors).length === 0)
       setSave({ kind: 'saving' })
-      return write(`head:${JSON.stringify(body)}`, (version, key) => port.header(current.request.id, { version, ...body }, key)).then((next) => next !== null)
+      return write(`head:${JSON.stringify(body)}`, (version, key) => {
+        // Its turn may come after another save of the same words: what is there already is not sent again.
+        const now = recordRef.current!
+        const left = headerChanges(headerDraftOf(now.request), typed, field)
+        return Object.keys(body).some((name) => name in left) ? port.header(current.request.id, { version, ...body }, key) : Promise.resolve(now)
+      }).then((next) => next !== null)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [held, partyId, ensureDraft, write, port, today],
   )
+  saveHeaderNow.current = saveHeader
 
   // Session 2 PR 2: the draft holds 50 files at most (the grid's files window says so).
   const fileCap = record ? filesAddHeld(record.request, { preview: false, offline: false, busy: false }) : null

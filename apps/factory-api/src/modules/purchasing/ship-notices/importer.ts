@@ -1,4 +1,4 @@
-import { saidOf, inWords } from '@nexus/factory-domain/core/errors'
+import { inWords } from '@nexus/factory-domain/core/errors'
 import type { Uom } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -72,7 +72,7 @@ export const packingListImportAdapter: ImportAdapter = Object.freeze({
   importer: packingListImporter,
   permission: INVENTORY_RECEIVE,
   viewPermission: INVENTORY_STOCK_VIEW,
-  authorize: (_actor, job) => (job.companyId === null ? [{ path: 'companyId', ...inWords("A packing list goes on a ship notice of one company: import it as the notice's company.", 'Una lista colli va su un avviso di spedizione di una società: importala con la società dell’avviso.') }] : []),
+  authorize: (_actor, job) => (job.companyId === null ? [{ path: 'companyId', ...inWords("A packing list goes on a ship notice of one company: import it as the notice's company.", 'Una distinta va su un avviso di una sola società: importala come la società dell’avviso.') }] : []),
   async load(client, keys, scope) {
     const notices = await noticesByNumber(client, keys.map((key) => String(key.notice)), scope)
     if (notices.size === 0) return []
@@ -91,11 +91,11 @@ export const packingListImportAdapter: ImportAdapter = Object.freeze({
     return rows.map((row): RowIssue[] => {
       const notice = notices.get(String(row.key.notice).toUpperCase())
       if (!notice) return [{ column: 'notice', ...inWords(`Ship notice ${String(row.key.notice)} is not a notice of this company.`, `L’avviso di spedizione ${String(row.key.notice)} non è di questa società.`) }]
-      if (notice.status !== 'SENT') return [{ column: 'notice', ...inWords(`Ship notice ${notice.number} is ${notice.status.toLowerCase()}: only a sent notice takes the tannery's list here.`, `L’avviso di spedizione ${notice.number} non è (o non è più) in arrivo: la lista della conceria si aggiunge solo a un avviso inviato.`) }]
-      if (!can(actor, INVENTORY_RECEIVE, { companyId: notice.companyId, siteId: notice.siteId })) return [{ column: 'notice', ...inWords(`Receiving goods at the notice's site needs the right to receive goods there.`, 'Per ricevere la merce nella sede dell’avviso ti serve il diritto di ricevere merce lì.') }]
+      if (notice.status !== 'SENT') return [{ column: 'notice', ...inWords(`Ship notice ${notice.number} is ${notice.status.toLowerCase()}: only a sent notice takes the tannery's list here.`, `L’avviso ${notice.number} non è tra quelli inviati: qui la distinta della conceria va solo su un avviso inviato.`) }]
+      if (!can(actor, INVENTORY_RECEIVE, { companyId: notice.companyId, siteId: notice.siteId })) return [{ column: 'notice', ...inWords(`Receiving goods at the notice's site needs the right to receive goods there.`, 'Per ricevere la merce in questo stabilimento serve il permesso di riceverla lì.') }]
       const leather = notice.lines.filter((line) => line.leather).map((line) => ({ id: line.id, orderSeq: line.orderSeq, uom: line.uom }))
       const placed = placeHides([{ line: typeof row.values.line === 'number' ? row.values.line : null, hideNumber: String(row.key.hideNumber), area: String(row.values.area ?? '1'), unit: (row.values.unit as Uom | undefined) ?? null }], leather, 'row')
-      return placed.issues.map((issue) => ({ column: issue.path.split('/').at(-1), ...saidOf(issue) }))
+      return placed.issues.map((issue) => ({ column: issue.path.split('/').at(-1), message: issue.message }))
     })
   },
   async write(tools, row, scope) {

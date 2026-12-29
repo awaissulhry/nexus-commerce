@@ -1,4 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
+import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { pricedRatioOf } from '@nexus/factory-domain/inventory/receipts/rules'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -67,6 +68,22 @@ async function takenOf(db: Reader, where: Prisma.PurchasePriceVarianceWhereInput
     if (!line) continue
     const seen = out.get(line) ?? { count: 0, live: false }
     out.set(line, { count: seen.count + 1, live: seen.live || !reversed.has(row.id) })
+  }
+  return out
+}
+
+/** Of these order lines, what earlier bills took already for the hides they billed (their live variances): how many hides, and how much area. */
+async function billedHidesOf(db: Reader, orderLineIds: readonly string[], except: string): Promise<Map<string, { hides: Decimal; area: Decimal }>> {
+  const out = new Map<string, { hides: Decimal; area: Decimal }>()
+  if (orderLineIds.length === 0) return out
+  const rows = await db.purchasePriceVariance.findMany({
+    where: { at: 'INVOICE', reversalOfId: null, reversals: { none: {} }, supplierInvoiceLine: { is: { purchaseOrderLineId: { in: [...orderLineIds] }, invoiceId: { not: except } } } },
+    select: { quantity: true, supplierInvoiceLine: { select: { purchaseOrderLineId: true, quantity: true } } },
+  })
+  for (const row of rows) {
+    const line = row.supplierInvoiceLine!
+    const before = out.get(line.purchaseOrderLineId!) ?? { hides: new Dec(0), area: new Dec(0) }
+    out.set(line.purchaseOrderLineId!, { hides: before.hides.plus(line.quantity?.toString() ?? '0'), area: before.area.plus(row.quantity.toString()) })
   }
   return out
 }
@@ -163,6 +180,7 @@ export async function planInvoice(db: Reader, supplierInvoiceId: string, ids: ()
   )
   const currency = costingCurrency((await db.company.findUnique({ where: { id: invoice.companyId }, select: { currency: true } }))?.currency ?? null)
   const brought = await broughtHidesOf(db, [...orderLines.values()])
+  const billed = await billedHidesOf(db, [...brought.keys()], invoice.id)
   const standards = await frozenStandards(db, [invoice.companyId], unique([...orderLines.values()].map((row) => row.itemId)))
   const drafts: PpvDraft[] = []
   const skipped: PpvSkipView[] = []
@@ -181,8 +199,12 @@ export async function planInvoice(db: Reader, supplierInvoiceId: string, ids: ()
       skipped.push(skip(line.id, line.seq, 'NO_ORDER_LINE'))
       continue
     }
-    // Hides that are billed by the hide measure what the hides that came did, as the stock was given its worth.
-    const ratio = pricedRatioOf(orderLine, brought.get(orderLine.id) ?? null)
+    // Hides that are billed by the hide measure what the hides that came did, as the stock was given its worth: the area no earlier bill took over
+    // the hides none billed. So the last bill of a line closes it, however it was billed in parts.
+    const came = brought.get(orderLine.id) ?? null
+    const before = billed.get(orderLine.id) ?? { hides: new Dec(0), area: new Dec(0) }
+    const left = came === null ? null : { hideCount: before.hides.negated().plus(came.hideCount).toNumber(), baseQuantity: new Dec(came.baseQuantity).minus(before.area) }
+    const ratio = pricedRatioOf(orderLine, left !== null && left.hideCount > 0 && left.baseQuantity.greaterThan(0) ? left : came)
     const base = line.quantity ? invoicedBaseQuantity(line.quantity.toString(), ratio.quantity, ratio.baseQuantity) : null
     const invoiced = base === null ? null : paidPerBase(line.netAmount, invoice.currency, base)
     if (base === null || invoiced === null || line.netAmount < 0) {
@@ -199,6 +221,7 @@ export async function planInvoice(db: Reader, supplierInvoiceId: string, ids: ()
       skipped.push(skip(line.id, line.seq, 'NO_RATE'))
       continue
     }
+    if (came !== null) billed.set(orderLine.id, { hides: before.hides.plus(line.quantity!.toString()), area: before.area.plus(base) })
     drafts.push({
       id: ids(),
       companyId: invoice.companyId,
