@@ -48,6 +48,7 @@ import { engineForActor } from './ads-engine-actors.js'
 import { lastWishes, NO_MARK, STILL_THERE, bidFieldOf, closeGiveBack, giveBackStep, liftedBy, markOf, recentBidWrites, waitBeforeRetry, type BidEntity, type BidWrite } from './low-bid-memory.js'
 import { gateSaysNo, wishesRefused, wishesRefusedBefore } from './refused-wish.js'
 import { isHeldLow, isLifting, isStopped } from './normal-bid.js'
+import { STOP_SOURCE_SELECT, noLowBidsWhy } from './stop-truth.js'
 import { NO_LIMITS, bidSideWords, clampBid, clampToStrategy, limitWords, strategyBidReader, strategyWords, type BidHoldLog, type StrategyBidLimits } from './ads-strategy/bids.js'
 import { brainOwnedCampaignIds } from './bid-brain/live.js'
 // BID BRAIN pre-go-live — STOP_HOLD_KIND: a stop declared while another owner's stop holds the campaign's mark is kept as
@@ -500,10 +501,13 @@ export async function suppressCampaignBids(
   // his other edits (isPersonEdit). Absent for every existing caller.
   // P2b — `allowSbSd` (optional): suppress-campaign on a Sponsored Display campaign: its ad group default bids and target
   // bids go to SD's own endpoints (ads-mutation.service.ts adProductRefused). Absent: Sponsored Products only, as before.
-  opts: { actor: AdsActor; reason?: string; applyImmediately?: boolean; floorCents?: number | null; changeSetId?: string | null; evidence?: AdWriteEvidence | null; manual?: boolean; allowSbSd?: boolean },
+  // `said`: hears why nothing was stopped (stop-truth.ts: a campaign whose bids cannot go that low gets no mark).
+  opts: { actor: AdsActor; reason?: string; applyImmediately?: boolean; floorCents?: number | null; changeSetId?: string | null; evidence?: AdWriteEvidence | null; manual?: boolean; allowSbSd?: boolean; said?: { notStopped?: string } },
 ): Promise<number> {
-  const camp = await prisma.campaign.findUnique({ where: { id: campaignId }, select: STOP_COLUMNS })
+  const camp = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { ...STOP_COLUMNS, ...STOP_SOURCE_SELECT } })
   if (!camp) return 0
+  const no = noLowBidsWhy(camp, opts.allowSbSd)
+  if (no) return notStopped({ campaignId }, no, opts)
   const floor = normaliseFloorCents(opts.floorCents)
   // BB-8 — the bid brain owns it: the stop is declared, and the brain floors the bids (see ownedByBrain). Pre-go-live —
   // asked before the "already floored" no-op: a stop declared over the brain's own floor must land (declareOwnedStop).
@@ -544,6 +548,13 @@ export async function suppressCampaignBids(
   if (liftedGroups.size) await prisma.adGroup.updateMany({ where: { id: { in: [...liftedGroups] }, bidsSuppressedAt: null }, data: { bidsGiveBackAt: null, bidsGiveBackBy: null } })
   logger.info('[no-pause] suppressed campaign bids', { campaignId, floor, bids: due.length, touched: moved + more, ...(isLifting(camp) ? { overLiftBy: camp.bidsGiveBackBy } : {}) })
   return moved + more
+}
+
+/** No bid can go low there: nothing is marked and nothing is sent. The writer of the stop hears why. */
+function notStopped(at: { campaignId: string } | { adGroupId: string }, why: string, opts: { actor: AdsActor; said?: { notStopped?: string } }): 0 {
+  if (opts.said) opts.said.notStopped = why
+  logger.info('[no-pause] not stopped: its bids cannot go low', { ...at, by: opts.actor, why })
+  return 0
 }
 
 const STOP_COLUMNS = { id: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true, bidsGiveBackAt: true, bidsGiveBackBy: true } as const
@@ -875,10 +886,12 @@ export async function restoreCampaignBids(
  */
 export async function suppressAdGroupBids(
   adGroupId: string,
-  opts: { actor: AdsActor; reason?: string; applyImmediately?: boolean; floorCents?: number | null },
+  opts: { actor: AdsActor; reason?: string; applyImmediately?: boolean; floorCents?: number | null; said?: { notStopped?: string } },
 ): Promise<number> {
-  const group = await prisma.adGroup.findUnique({ where: { id: adGroupId }, select: { id: true, campaignId: true, defaultBidCents: true, suppressedFromBidCents: true, bidsSuppressedAt: true, bidsGiveBackAt: true, campaign: { select: { bidsSuppressedAt: true, bidsGiveBackAt: true } } } })
+  const group = await prisma.adGroup.findUnique({ where: { id: adGroupId }, select: { id: true, campaignId: true, defaultBidCents: true, suppressedFromBidCents: true, bidsSuppressedAt: true, bidsGiveBackAt: true, campaign: { select: { bidsSuppressedAt: true, bidsGiveBackAt: true, ...STOP_SOURCE_SELECT } } } })
   if (!group || isStopped(group)) return 0
+  const no = noLowBidsWhy(group.campaign)
+  if (no) return notStopped({ adGroupId }, no, opts)
   const floor = normaliseFloorCents(opts.floorCents)
   // BB-8 — the bid brain owns its campaign: the ad group's stop is declared, and the brain floors its bids.
   if (await ownedByBrain(group.campaignId)) {
@@ -1020,12 +1033,14 @@ export async function rememberPlannedBid(adTargetId: string, plannedCents: numbe
 export async function lowerAdGroupBids(
   adGroupId: string,
   opts: { actor: AdsActor; reason: string; floorCents: number; changeSetId?: string | null; manual?: boolean; applyImmediately?: boolean },
-): Promise<{ moved: number; failed: number }> {
+): Promise<{ moved: number; failed: number; /** Why its bids cannot go low (stop-truth.ts): nothing was marked. */ notStopped?: string }> {
   const group = await prisma.adGroup.findUnique({
     where: { id: adGroupId },
-    select: { id: true, campaignId: true, defaultBidCents: true, suppressedFromBidCents: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsGiveBackAt: true, campaign: { select: { bidsSuppressedAt: true, bidsGiveBackAt: true } } },
+    select: { id: true, campaignId: true, defaultBidCents: true, suppressedFromBidCents: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsGiveBackAt: true, campaign: { select: { bidsSuppressedAt: true, bidsGiveBackAt: true, ...STOP_SOURCE_SELECT } } },
   })
   if (!group || (group.campaign && isStopped(group.campaign))) return { moved: 0, failed: 0 }
+  const no = noLowBidsWhy(group.campaign)
+  if (no) return { moved: notStopped({ adGroupId }, no, opts), failed: 0, notStopped: no }
   if (isStopped(group) && group.bidsSuppressedBy !== opts.actor && !group.bidsSuppressedBy?.startsWith('user:')) return { moved: 0, failed: 0 }
   const floor = normaliseFloorCents(opts.floorCents)
   // The floor's owner stays the one who first floored it; a further floor only moves its stamp. One being lifted is in force

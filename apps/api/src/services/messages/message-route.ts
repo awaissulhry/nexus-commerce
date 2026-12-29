@@ -13,6 +13,7 @@ import { ROUTE_RULES } from '@nexus/shared/message-check'
 import { languageName, languageOfPlace } from '@nexus/shared/message-language'
 import { ROUTE_WORDS, type ComposerState, type MessageRoute } from '@nexus/shared/messages'
 import { envEnabled } from '../../utils/env-flag.js'
+import { mailsLeave } from '../email/transport.js'
 import { isAmazonFulfilledOrder } from '../fulfillment/amazon-fulfilled-order.js'
 import { shipToCountryOf } from '../orders/ship-to.js'
 import { fileStoreProblem } from './file-store.js'
@@ -30,6 +31,7 @@ export function liveRoutes(): Set<string> {
 /** Do both locks (and the processes) let this route reach a buyer? */
 export function routeIsLive(route: MessageRoute): boolean {
   const old = OLD_SWITCH[route]
+  if ((route === 'EMAIL' || route === 'AMAZON_MAIL') && !mailsLeave()) return false
   return !!old && process.env[old] === 'true' && liveRoutes().has(route) && envEnabled('NEXUS_ENABLE_MESSAGES')
 }
 

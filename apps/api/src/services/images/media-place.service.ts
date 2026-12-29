@@ -27,8 +27,8 @@ export interface LiveSlot { slot: string; url: string | null; width: number | nu
    *  slot my plan leaves empty; in a gallery (eBay, Shopify) a photo that is none of the family's own. */
   extra?: true }
 
-const LINE = { placeKey: true, marketplace: true, status: true, sku: true, message: true, updatedAt: true, lineKey: true } as const
-type LastLine = { placeKey: string; marketplace: string; status: string; sku: string; message: string | null; updatedAt: Date; lineKey: string }
+const LINE = { placeKey: true, marketplace: true, status: true, sku: true, message: true, updatedAt: true, sentAt: true, lineKey: true } as const
+type LastLine = { placeKey: string; marketplace: string; status: string; sku: string; message: string | null; updatedAt: Date; sentAt: Date | null; lineKey: string }
 
 /** Each listing's newest line: a failed SKU that went out later is no failure any more. */
 async function lastLines(rootId: string): Promise<LastLine[]> {
@@ -80,8 +80,9 @@ function photoState(input: { d: Destination; market: string | null; own: boolean
   return unknown ? { tone: 'unknown', words: `${unknown} not known`, changed: 0 } : { tone: 'live', words: more ? `Live, and ${more} more there` : 'Live', changed: 0 }
 }
 
-interface Loaded { ctx: MediaContext; lines: LastLine[]; reads: Array<{ placeKey: string; market: string; live: LiveRead }>; prints: Record<string, string>; onChannel(d: Destination, market?: string | null): boolean }
-async function load(productId: string): Promise<Loaded> {
+export interface Loaded { ctx: MediaContext; lines: LastLine[]; reads: Array<{ placeKey: string; market: string; live: LiveRead }>; prints: Record<string, string>; onChannel(d: Destination, market?: string | null): boolean }
+/** What every place of a family needs, read once (also for many products in one press: `photos-many.service.ts`). */
+export async function load(productId: string): Promise<Loaded> {
   const rootId = await familyRoot(productId)
   const [ctx, lines, reads, prints, listings] = await Promise.all([loadMediaContext(rootId, { pictures: false }), lastLines(rootId), prisma.mediaLiveRead.findMany({ where: { productId: rootId } }), familyPrints(rootId),
     prisma.channelListing.findMany({ where: { product: { OR: [{ id: rootId }, { parentId: rootId }], deletedAt: null }, OR: [{ externalListingId: { not: null } }, { platformProductId: { not: null } }, { channel: 'SHOPIFY' }] }, select: { channel: true, marketplace: true, channelConnectionId: true, aliasKey: true, externalListingId: true, platformProductId: true } })])
@@ -93,7 +94,7 @@ async function load(productId: string): Promise<Loaded> {
 /** An Amazon market, as its buyers see it: its own photos below the account's, in its language. */
 async function marketView(d: Destination, market: string) { return { market, languages: await marketLanguages('AMAZON', market).catch(() => d.languages) } }
 
-async function summary(at: Loaded, d: Destination, market: string | null): Promise<{ place: PlaceSummary; rows: PlaceRow[]; layout: ReturnType<typeof projectDestination>; live: LiveRead | null; compared: ReturnType<typeof compareRows> }> {
+export async function summary(at: Loaded, d: Destination, market: string | null): Promise<{ place: PlaceSummary; rows: PlaceRow[]; layout: ReturnType<typeof projectDestination>; live: LiveRead | null; compared: ReturnType<typeof compareRows> }> {
   const own = market ? at.ctx.byKey.has(amazonMarketKey(d.accountId, market)) : at.ctx.byKey.has(d.key)
   const layout = projectDestination(at.ctx, d, {}, market && own ? await marketView(d, market) : undefined), rows = placeRows(at.ctx, d, layout)
   const live = at.reads.find(r => r.placeKey === d.key && r.market === (d.channel === 'AMAZON' ? market ?? d.markets[0] ?? '' : ''))?.live ?? null, compared = compareRows(at.ctx, rows, live, at.prints, { bySlot: d.channel === 'AMAZON', ...(d.channel === 'SHOPIFY' && live?.readAt ? { known: await knownShopifyMedia(at.ctx, d) } : {}) })

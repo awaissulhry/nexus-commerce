@@ -19,7 +19,7 @@ vi.mock('../../../../lib/queue.js', () => ({
   outboundSyncQueue: null, channelSyncQueue: null, bulkJobQueue: null, redis: null, searchIndexQueue: null, readCacheQueue: null, readinessQueue: null, buyerMessageSendQueue: {}, addJobSafely: vi.fn(async () => ({ enqueued: false })),
 }))
 vi.mock('../../../message-events.service.js', () => ({ publishMessageEvent: vi.fn(), threadChanged: vi.fn() }))
-vi.mock('../../../email/transport.js', () => ({ sendEmail: vi.fn(), defaultFrom: () => 'Test shop <answers@shop.example.test>' }))
+vi.mock('../../../email/transport.js', async (original) => ({ ...(await original<object>()), sendEmail: vi.fn() }))
 const logs = vi.hoisted(() => [] as unknown[])
 vi.mock('../../../../utils/logger.js', () => { const log = (...args: unknown[]) => { logs.push(args) }; return { logger: { info: log, warn: log, error: log, debug: log } } })
 
@@ -84,7 +84,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   box.clear(); asked.length = 0; logs.length = 0
   vi.stubGlobal('fetch', wire)
-  vi.stubEnv('NEXUS_RBAC_MODE', 'enforce'); vi.stubEnv('RESEND_WEBHOOK_SECRET', SECRET); vi.stubEnv('RESEND_API_KEY', 'test-key'); vi.stubEnv('NEXUS_ENABLE_INBOUND_MAIL', '1'); vi.stubEnv('NEXUS_MESSAGES_MAIL_DOMAIN', 'in.example.test')
+  vi.stubEnv('NEXUS_RBAC_MODE', 'enforce'); vi.stubEnv('RESEND_WEBHOOK_SECRET', SECRET); vi.stubEnv('RESEND_API_KEY', 'test-key'); vi.stubEnv('NEXUS_EMAIL_FROM', 'Test shop <answers@shop.example.test>'); vi.stubEnv('NEXUS_ENABLE_INBOUND_MAIL', '1'); vi.stubEnv('NEXUS_MESSAGES_MAIL_DOMAIN', 'in.example.test')
   for (const workspaceId of [LEGACY_WORKSPACE_ID, SECOND]) await inside(async () => {
     await db().buyerThread.deleteMany(); await db().messageSource.deleteMany(); await db().order.deleteMany(); await db().channelConnection.deleteMany(); await db().marketplace.deleteMany()
     // The ledger is never emptied, also not here: old rows only stop being due.
@@ -360,6 +360,7 @@ describe('Messages › Settings: the accounts', () => {
   const connect = (id: string, channelType: string) => inside(async () => { await db().channelConnection.create({ data: { id, channelType, managedBy: 'oauth', isActive: true, authStatus: 'connected', displayName: 'Main', externalAccountId: id } as never }) })
 
   it('a connected account without an address is a row with one button; the press makes one address nobody can guess', async () => {
+    await inside(async () => { await db().brandSettings.create({ data: { contactEmail: 'desk@free.example' } }) })
     await inside(async () => { await db().messageSource.deleteMany(); for (const code of ['IT', 'DE', 'GB']) await db().marketplace.create({ data: { channel: 'AMAZON', code, name: `Amazon ${code}`, region: 'EU', currency: 'EUR', language: 'it' } }) })
     await connect('acc-amazon', 'AMAZON'); await connect('acc-shop', 'SHOPIFY')
     const before = (await call('GET', '')).body

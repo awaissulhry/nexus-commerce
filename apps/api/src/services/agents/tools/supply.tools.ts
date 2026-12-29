@@ -43,6 +43,7 @@ import { masterCurrency } from '../../fx-rate.service.js'
 import { dismissRecommendation, restoreRecommendations } from '../../replenishment-recommendation.service.js'
 import { setPreferredSupplier } from '../../supplier-comparison.service.js'
 import { createSubstitution } from '../../substitution.service.js'
+import { mailsLeave } from '../../email/transport.js'
 
 const PREVIEW_LINES = 20
 const NOT_YET = 'Nothing changes until a person approves this in Nexus.'
@@ -56,13 +57,12 @@ type Refusal = { error: string }
 const refused = (r: unknown): r is Refusal => !!r && typeof r === 'object' && 'error' in r
 
 /** Whether a supplier e-mail really goes out from this process (services/email/transport.ts: otherwise a dry run that only logs it). */
-const emailLive = () => process.env.NEXUS_ENABLE_OUTBOUND_EMAILS === 'true'
+const emailLive = () => mailsLeave()
 /** An order's mail has its own switch on top (buying/send-order.ts). */
 const orderMailLive = () => supplierMailOn()
 const emailWhat = (to: string | null) =>
   !to ? 'The supplier has no e-mail address: the PO is marked sent and nothing is e-mailed — send it to the supplier yourself.'
     : !orderMailLive() ? 'Order mail is off here: the PO is marked sent and nothing is e-mailed — send the supplier the link or the PDF yourself.'
-      : !process.env.RESEND_API_KEY ? 'Outbound e-mail is on but no e-mail provider key is set: the PO is marked sent and the e-mail fails — send it yourself.'
         : 'The PO is e-mailed to the supplier with an acknowledgement link. This cannot be taken back.'
 
 // ── upsert-supplier ───────────────────────────────────────────────────────────────────────────────────
@@ -1617,9 +1617,9 @@ async function planSupplierEmail(args: Record<string, unknown>) {
   const { resolveBusinessIdentity } = await import('../../business-identity.service.js')
   const identity = await resolveBusinessIdentity()
   if (identity.ok === false) return { error: identity.reason } as Refusal
-  const { defaultFrom } = await import('../../email/transport.js')
+  const { sendsAs } = await import('../../email/transport.js')
   const subject = (typeof args.subject === 'string' && args.subject.trim()) || (po ? `${identity.identity.brandName} — purchase order ${po.poNumber}` : `Message from ${identity.identity.brandName}`)
-  return { supplier: { id: supplier.id, name: supplier.name }, po, to, from: identity.identity.emailFrom, shownFrom: identity.identity.emailFrom ?? defaultFrom(), subject, text: String(args.message).trim() }
+  return { supplier: { id: supplier.id, name: supplier.name }, po, to, from: identity.identity.emailFrom, shownFrom: sendsAs(identity.identity.emailFrom).from, subject, text: String(args.message).trim() }
 }
 
 const emailSupplier: AgentTool = {
@@ -1648,7 +1648,7 @@ const emailSupplier: AgentTool = {
   async handler(args): Promise<ToolResult> {
     const plan = await planSupplierEmail(args)
     if (refused(plan)) return { ok: false, error: plan.error }
-    const live = emailLive() && !!process.env.RESEND_API_KEY
+    const live = emailLive()
     return {
       ok: true,
       preview: {

@@ -109,3 +109,8 @@
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-sm);
 }
+
+/* On a phone's card the field takes the room there is: its example was cut. */
+.nds-cardlist-card .fw-pld-edit-input {
+  max-width: 100%;
+}

@@ -291,3 +291,18 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* On a phone "2 of 5" and its arrows stand under the window's title: beside them the title had room for half a word. */
+@media (max-width: 719px) {
+  .nds-modal-h:has(.fw-psmp-nav) {
+    flex-wrap: wrap;
+  }
+  .nds-modal-h:has(.fw-psmp-nav) > .nds-modal-hl {
+    flex-basis: 60%;
+  }
+  .nds-modal-h:has(.fw-psmp-nav) > .nds-modal-h-actions {
+    order: 1;
+    flex-basis: 100%;
+    justify-content: flex-end;
+  }
+}

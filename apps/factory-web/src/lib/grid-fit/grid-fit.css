@@ -41,7 +41,7 @@
  * A line of words in a cell ends in dots, also where a page stacks two lines or sets words beside a chip and gave them no dots: "Reported on
  * 28/10/202" was cut through a figure. Only elements that hold nothing but words; chips and buttons keep their own shape.
  */
-.fw-fit .ag-cell-value :is(span, a, b, strong, small, em, code, time, p, div):not(:has(*), .nds-vh, .nds-pill, .nds-tag, .nds-btn, :is(.nds-pill, .nds-tag, .nds-btn, button) *) {
+.fw-fit .ag-cell-value :is(span, a, b, strong, small, em, code, time, p, div):where([data-nds-plain]):not(.nds-vh, .nds-pill, .nds-tag, .nds-btn, :is(.nds-pill, .nds-tag, .nds-btn, button) *) {
   min-width: 0;
   max-width: 100%;
   overflow: hidden;

@@ -14,11 +14,12 @@
  * same days and the same rows as the numbers of the places (../places/), so a month and a page of 30 days never disagree.
  */
 import {
-  adsMonthDays, adsMonthDone, adsMonthKind, adsMonthOf, adsMonthPlus,
+  adsMonthDays, adsMonthDone, adsMonthKind, adsMonthOf, adsMonthPlus, adsMonthStopAt,
   type AdsMonthAnswer, type AdsMonthDay, type AdsMonthEngine, type AdsMonthLimits, type AdsMonthPlan, type AdsMonthRow, type AdsNextLook, type AdsNextLookLine,
 } from '@nexus/shared/ads-month'
 import { budgetDayStart } from '@nexus/shared/ads-budget-day'
 import { adsMarketName, adsPlaceId, isAdsMarketCode } from '@nexus/shared/ads-places'
+import { SPONSORED_PRODUCTS } from '@nexus/shared/ads-ad-product'
 import prisma from '../../../db.js'
 import { NOT_STOPPED } from '../../ads-core/ad-mutation-state.js'
 import { EXCLUDE_AMS_DAILY } from '../../ads-core/ams-daily.js'
@@ -34,6 +35,7 @@ import { loadMarketRows, loadStrategyRows, strategyMarkets } from '../ads-strate
 import { productSpendThisMonth, scopeCapsThisMonth } from '../ads-strategy/spend.js'
 import { readLeverHolds } from '../brain/engine-skips.js'
 import { isStopped } from '../normal-bid.js'
+import { STOP_SOURCE_SELECT, noLowBidsWhy } from '../stop-truth.js'
 import { amazonPlaces } from '../places/amazon.js'
 import { ebayMarketCode, ebayPlaces } from '../places/ebay.js'
 import type { AdsPlaceSource } from '../places/source.js'
@@ -107,7 +109,24 @@ async function stoppedNow(): Promise<Map<string, { since: Date; campaigns: Set<s
   return out
 }
 
-async function amazonRows(month: string, done: number, kind: AdsMonthAnswer['kind']): Promise<AdsMonthRow[]> {
+/** The days that say what a campaign costs a day now. */
+const LATELY = 7
+/** The campaigns that go on at the limit, by market (stop-truth.ts), and what they cost in the last finished days: `days`, those that were read there. */
+async function goingOn(now: Date, places: readonly PlaceRow[], readOf: (market: string, day: string) => boolean): Promise<Map<string, NonNullable<AdsMonthRow['goesOn']>>> {
+  const out = new Map<string, NonNullable<AdsMonthRow['goesOn']>>()
+  const all = (await prisma.campaign.findMany({ where: { status: 'ENABLED', OR: [{ adProduct: { not: SPONSORED_PRODUCTS } }, { type: { not: 'SP' } }] }, select: { id: true, marketplace: true, ...STOP_SOURCE_SELECT } })).filter((c) => noLowBidsWhy(c))
+  if (!all.length) return out
+  const today = budgetDayStart(now), days = Array.from({ length: LATELY }, (_, i) => new Date(today.getTime() - (i + 1) * 86_400_000).toISOString().slice(0, 10))
+  const cost = new Map((await prisma.amazonAdsDailyPerformance.groupBy({ by: ['localEntityId'], where: { entityType: 'CAMPAIGN', localEntityId: { in: all.map((c) => c.id) }, date: { gte: new Date(`${days.at(-1)}T00:00:00Z`), lt: today }, ...EXCLUDE_AMS_DAILY }, _sum: { costMicros: true } })).map((r) => [r.localEntityId, Number(r._sum.costMicros ?? 0) / 10_000]))
+  for (const market of new Set(all.map((c) => adsMarketCode(c.marketplace)))) {
+    if (!market) continue
+    const mine = all.filter((c) => adsMarketCode(c.marketplace) === market), read = days.filter((d) => readOf(market, d)).length
+    out.set(market, { campaigns: mine.length, dayCents: read ? hundredthsToMinor(mine.reduce((n, c) => n + (cost.get(c.id) ?? 0), 0) / read, places.find((p) => p.market === market)?.currency ?? 'EUR') : null })
+  }
+  return out
+}
+
+async function amazonRows(month: string, done: number, kind: AdsMonthAnswer['kind'], now: Date): Promise<AdsMonthRow[]> {
   const before = adsMonthPlus(month, -1), after = adsMonthPlus(month, 1)
   const [places, plans, strategy, counts, limits, closed, mayWrite, stopped] = await Promise.all([
     amazonPlaces.places(),
@@ -115,7 +134,8 @@ async function amazonRows(month: string, done: number, kind: AdsMonthAnswer['kin
     loadMarketRows(['monthlySpendCapCents']),
     prisma.campaign.groupBy({ by: ['marketplace'], where: { status: { not: 'ARCHIVED' } }, _count: { _all: true } }),
     prisma.campaign.groupBy({ by: ['marketplace'], where: { status: { not: 'ARCHIVED' }, OR: [{ minBudgetCents: { not: null } }, { maxBudgetCents: { not: null } }] }, _count: { _all: true } }),
-    prisma.campaign.groupBy({ by: ['marketplace'], where: { status: { not: 'ARCHIVED' }, liveBidWritesEnabled: false }, _count: { _all: true } }),
+    // Of these the page says "they go on": so only those that are on, and not Brands and Display, which `goesOn` counts.
+    prisma.campaign.groupBy({ by: ['marketplace'], where: { status: 'ENABLED', liveBidWritesEnabled: false, OR: [{ adProduct: SPONSORED_PRODUCTS }, { adProduct: null, type: 'SP' }] }, _count: { _all: true } }),
     writeRule(), kind === 'now' ? stoppedNow() : Promise.resolve(new Map<string, { since: Date; campaigns: Set<string> }>()),
   ])
   // A market with a plan and no campaign any more keeps its line: its plan would else be hidden and still count.
@@ -123,6 +143,7 @@ async function amazonRows(month: string, done: number, kind: AdsMonthAnswer['kin
   for (const p of plans) { const m = adsMarketCode(p.marketplace); if (m && !have.has(m)) { have.add(m); places.push({ id: adsPlaceId('AMAZON', m), channel: 'AMAZON', market: m, currency: null, hasAds: false }) } }
   const last = kind === 'next' ? firstOf(month) : dayIn(month, Math.max(1, done))
   const spend = await spendOf(amazonPlaces, places, firstOf(before), done ? last : dayIn(before, adsMonthDays(before)))
+  const on = kind === 'now' ? await goingOn(now, places, (m, day) => spend(adsPlaceId('AMAZON', m), day) != null) : new Map<string, NonNullable<AdsMonthRow['goesOn']>>()
   const count = (rows: typeof counts, m: string) => rows.filter((r) => adsMarketCode(r.marketplace) === m).reduce((n, r) => n + r._count._all, 0)
   const plan = (m: string, at: string, tag: string | null = null) => plans.find((p) => adsMarketCode(p.marketplace) === m && p.month === at && (p.tag ?? null) === tag)
   return places.flatMap((p): AdsMonthRow[] => {
@@ -136,14 +157,23 @@ async function amazonRows(month: string, done: number, kind: AdsMonthAnswer['kin
       last: { spendCents: added(daysOf(firstOf(before), dayIn(before, adsMonthDays(before))).map((d) => spend(p.id, d))), budgetCents: planOf(was).budgetCents },
       settingsLimitCents: limitOf(strategy.find((s) => adsMarketCode(s.market) === m)),
       spendCents: added(daily), dailySpendCents: daily, campaigns: count(counts, m), withBudget: count(counts, m), withLimit: count(limits, m), closed: noWrite ? 0 : count(closed, m), noWrite,
-      stopped: hold ? { since: hold.since.toISOString(), campaigns: hold.campaigns.size } : null,
+      stopped: hold ? { since: hold.since.toISOString(), campaigns: hold.campaigns.size } : null, goesOn: on.get(m) ?? null,
     }
     const tags = plans.filter((x) => x.month === month && x.tag && adsMarketCode(x.marketplace) === m)
     return [row, ...tags.map((t): AdsMonthRow => ({
       ...row, id: `${p.id}#${t.tag}`, tag: t.tag, plan: planOf(t), next: kind === 'now' ? planOf(plan(m, after, t.tag)) : null,
-      last: { spendCents: null, budgetCents: planOf(plan(m, before, t.tag)).budgetCents }, settingsLimitCents: null, spendCents: null, dailySpendCents: [], withBudget: 0, withLimit: 0, stopped: null,
+      last: { spendCents: null, budgetCents: planOf(plan(m, before, t.tag)).budgetCents }, settingsLimitCents: null, spendCents: null, dailySpendCents: [], withBudget: 0, withLimit: 0, stopped: null, goesOn: null,
     }))]
   })
+}
+
+/** This month on Amazon, for whoever has to know how it goes without the rest of the page. */
+export const amazonMonth = (now: Date = new Date()): Promise<AdsMonthRow[]> => amazonRows(adsMonthOf(now), adsMonthDone(adsMonthOf(now), now), 'now', now)
+
+/** Is this market at the limit where the budget guard stops it, and does the guard work? */
+export async function atMonthLimit(marketplace: string | null, now: Date = new Date()): Promise<boolean> {
+  const market = adsMarketCode(marketplace), row = market && (await budgetEnforceMode()).live ? (await amazonMonth(now)).find((r) => r.market === market && !r.tag) : null, at = row ? adsMonthStopAt(row) : null
+  return at != null && row!.spendCents != null && row!.spendCents >= at
 }
 
 async function ebayRows(month: string, done: number, kind: AdsMonthAnswer['kind']): Promise<AdsMonthRow[]> {
@@ -172,7 +202,7 @@ async function ebayRows(month: string, done: number, kind: AdsMonthAnswer['kind'
       settingsLimitCents: null, spendCents: added(daily), dailySpendCents: daily,
       campaigns: count(counts, p.market), withBudget: count(paid, p.market), withLimit: 0, closed: 0,
       // The limit is a number in Nexus: it can be set while changes to eBay are switched off, but not without an account.
-      noWrite: who?.whyReadOnly && !/switched off/.test(who.whyReadOnly) ? who.whyReadOnly : null, stopped: null,
+      noWrite: who?.whyReadOnly && !/switched off/.test(who.whyReadOnly) ? who.whyReadOnly : null, stopped: null, goesOn: null,
     }
   })
 }
@@ -189,7 +219,7 @@ async function firstMonth(now: Date): Promise<string> {
 
 export async function monthBoard(q: { month?: string }, now: Date = new Date()): Promise<AdsMonthAnswer> {
   const month = q.month ?? adsMonthOf(now), kind = adsMonthKind(month, now), days = adsMonthDays(month), done = adsMonthDone(month, now)
-  const [amazon, ebay, engine, first] = await Promise.all([amazonRows(month, done, kind), ebayRows(month, done, kind), engineNow(now), firstMonth(now)])
+  const [amazon, ebay, engine, first] = await Promise.all([amazonRows(month, done, kind, now), ebayRows(month, done, kind), engineNow(now), firstMonth(now)])
   // The market that costs most stands first, and a second budget of a market right under it.
   const size = new Map([...amazon, ...ebay].filter((r) => !r.tag).map((r) => [r.place, r.spendCents ?? r.last.spendCents ?? -1])), of = (r: AdsMonthRow) => size.get(r.place) ?? -1
   const rows = [...amazon, ...ebay].sort((a, b) => a.channel.localeCompare(b.channel) || of(b) - of(a) || a.name.localeCompare(b.name) || Number(!!a.tag) - Number(!!b.tag))

@@ -103,6 +103,11 @@ export interface BidRow {
   /** The stop is over and the old bid is on its way back: still low, and no new stop holds it (normal-bid.ts isLifting). */
   goingBack: boolean
   /**
+   * Low, and no stop says so. `left`: nobody brings the old bid back by himself (its way back did not arrive, or whoever lowered it is gone); `brain`: the
+   * Brain had put it low and gives it back when the reason is over, `brain_stopped`: also while a person has stopped it. Null: any other bid.
+   */
+  lowWhy: 'left' | 'brain' | 'brain_stopped' | null
+  /**
    * A bid a person sets now is saved and goes when the stop ends, as the writer decides it (ads-mutation.service.ts goesToMemory): also when the bid is as low
    * as the stop's by itself. Only a lower one for a bid that the stop could not get down goes at once,
    * and one of Sponsored Brands or Display that no stop lowered.
@@ -283,6 +288,7 @@ export async function readBidRows(q: BidRowsQuery, now: Date = new Date()): Prom
       bidNormal: normalBidCents(t) !== t.bidCents ? normalBidCents(t) : null,
       heldLow: isHeldLow(t),
       goingBack: isHeldLow(t) && !isStopped(c) && !isStopped(g) && (isLifting(c) || isLifting(g)),
+      lowWhy: !isHeldLow(t) || nightFloor || isStopped(c) || isStopped(g) || isLifting(c) || isLifting(g) ? null : !facts.of(t).brain ? 'left' : facts.of(t).brain!.stopped ? 'brain_stopped' : 'brain',
       bidWaits: (isHeldLow(t) || (c.adProduct ?? 'SPONSORED_PRODUCTS') === 'SPONSORED_PRODUCTS') && (isStopped(c) || isStopped(g)) && !facts.of(t).brain,
       nightFloor,
       maxCpc: effectiveMaxCpc(t.bidCents, c.dynamicBidding).cents ?? t.bidCents,

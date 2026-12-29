@@ -30,6 +30,10 @@
  * click waits for a request still being built, then sends. Each tab opens with the "Nexus wins" line and its "Keep
  * Amazon's values" switch (`DiffersSummary`); the exact request sits in a closed fold.
  *
+ * "Now" or "On a day" (28 December 2026, `../plans`): on a day the very request that "Now" would send is kept with a day and an
+ * hour on the clock of the business. At its hour the server makes the reviews again and sends only when nothing changed; what is
+ * planned for the product stands in this window, where it can be moved or taken back.
+ *
  * Aliases (Owner 2026-10-05): each listing alias of a market is a destination of its own — its own tab, review, ticks,
  * exact request and send — keyed by the alias id. A listed alias starts chosen like a listed main listing; the tabs,
  * banners and hints name it with the sheet band's mark ("IT ① Racing edition"), and the counts say "listings".
@@ -68,6 +72,10 @@ import { ReviewBody } from './ReviewBody'
 import { ReviewTable, type ReviewTableMarketProps } from './ReviewTable'
 import { marketStateRow } from './reviewRows'
 import { ManyPublishDialog, type ManyPublishDialogProps } from './ManyPublishDialog'
+import { dayHeld, NO_DELETE, NOW, planButton, PROMISE, type PlannedAnswer, type WhenChoice } from '../plans/plannedModel'
+import { PlannedNotice } from '../plans/PlannedNotice'
+import { WhenPicker } from '../plans/WhenPicker'
+import { usePlans } from '../plans/usePlans'
 import styles from './publication.module.css'
 
 export { publicationDestinationParts } from './ReviewBody'
@@ -161,7 +169,9 @@ export function PublishDialog(props: PublishDialogProps) {
   return props.mode === 'many' ? <ManyPublishDialog {...props} /> : <FamilyPublishDialog {...props} />
 }
 
-type Busy = 'publish' | 'status' | 'batch' | 'undo' | null
+type Busy = 'publish' | 'status' | 'batch' | 'undo' | 'plan' | null
+/** Refusals of planning that say nothing about the reviews: the window keeps them, only the answer is shown. */
+const PLAN_ONLY = new Set(['planned_already', 'zone', 'off', 'unread'])
 /** A one-off message above the review: the plan was read again (a value changed, or Undo set Active). */
 type Notice = { tone: Tone; title: string; body: string }
 const BATCH_READ_MS = 4_000
@@ -233,11 +243,15 @@ function FamilyPublishDialog({ productIds, productLabel, destinations, initialDe
   const [batchStartedAt, setBatchStartedAt] = useState<number | null>(null)
   const [eu, setEu] = useState<{ title: string; lines: string[] } | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
+  // ── on a day: the same reviews and the same request, kept for later (plans/plannedModel.ts) ─────────────────────
+  const plans = usePlans(productId)
+  const [when, setWhen] = useState<WhenChoice>(NOW)
+  const [planned, setPlanned] = useState<PlannedAnswer | null>(null)
 
   const blockedSave = save.state.kind === 'saving' || save.state.kind === 'error'
   const saveNotice = saveFirstNotice(save.state as Parameters<typeof saveFirstNotice>[0], 'The review loads')
   const saveRevision = save.state.kind === 'saved' ? String(save.state.at) : save.state.kind
-  const locked = !!batch || !!result || uncertain || busy === 'publish' || busy === 'batch'
+  const locked = !!batch || !!result || !!planned || uncertain || busy === 'publish' || busy === 'batch' || busy === 'plan'
 
   // ── plans: every chosen market is reviewed once, one at a time per account, the sheet's market first ───────────
   const controllers = useRef(new Map<string, AbortController>())
@@ -472,8 +486,25 @@ function FamilyPublishDialog({ productIds, productLabel, destinations, initialDe
       if (refusal) setEu(refusal); else setError({ kind: 'start', message: message(e) })
     } finally { setBusy(null) }
   }
+  /** On a day: the request that "Now" would send is kept with its day and hour. Nothing is sent. */
+  const planIt = async () => {
+    if (busy || locked || plan.needsRequest.length || plan.pending.length || !action.send.length || !canPublish || blockedSave || dayStop) return
+    const saveBlocker = save.blocker()
+    if (saveBlocker) { setError({ kind: 'plan', message: saveBlocker }); return }
+    setBusy('plan'); setError(null); setNotice(null)
+    try {
+      setPlanned(await request<PlannedAnswer>('/api/publish-plans', 'POST', { day: when.day, time: when.time, zone: plans.answer?.timeZone, plan: planSubmit(productId, action, entryOf, scopeOf) }))
+    } catch (e) {
+      const { status, code } = requestFailure(e)
+      // A value changed since the review: read it again, as for "Now". Everything else leaves the reviews as they are.
+      if (status === 409 && !PLAN_ONLY.has(code ?? '')) reloadPlans({ tone: 'warning', title: code === 'changed' ? PLAN_CHANGED : PLAN_OUT_OF_DATE, body: message(e).replace(/\s*(Review|Check) again\.?\s*$/, '') })
+      else if (!status || status >= 500) setError({ kind: 'planUnsure', message: 'When it is planned, it stands in this window now. Look before you try again.' })
+      else setError({ kind: 'plan', message: message(e) })
+    } finally { setBusy(null); void plans.reload() }
+  }
   /** The one button: send now — through today's single publish when one market sends content only, else the batch. */
   const sendNow = () => {
+    if (when.on) { void planIt(); return }
     if (tickedKeys.length <= 1 && !action.batch) { if (singleKey) void sendSingle(singleKey); return }
     if (!action.batch) { if (plan.send[0]) void sendSingle(plan.send[0]); return }
     void sendPlan()
@@ -594,12 +625,16 @@ function FamilyPublishDialog({ productIds, productLabel, destinations, initialDe
   }
 
   // ── what the footer offers: ONE button ─────────────────────────────────────────────────────────────────────────
-  const pending = busy === 'publish' || busy === 'status' || busy === 'batch'
+  const pending = busy === 'publish' || busy === 'status' || busy === 'batch' || busy === 'plan'
   const singleState = singleKey ? stateOf(singleKey) : null
   const singleSparse = !!singleReview && isSparse(singleReview)
   const ready = !busy && !sendWaiting && !blockedSave && canPublish && !locked
   const singleCanSend = !!singleKey && singleState?.kind === 'ready' && ready
   const multiReady = ready && plan.pending.length === 0 && action.send.length > 0
+  // On a day: what it cannot take (a delete is never sent without a person), and the words of the button.
+  const dayStop = !when.on ? null : tally.delete || action.moving.length ? NO_DELETE : !when.time ? 'Choose an hour.' : null
+  const doing = when.on ? 'Planning…' : 'Publishing…'
+  const words = (publish: string) => ({ now: busy === 'publish' || busy === 'batch' || busy === 'plan' ? doing : when.on ? planButton(publish) : publish, all: [publish, planButton(publish), 'Publishing…', 'Planning…'] })
   // "Checking 3 of 7 markets…" while a review (or its first exact request) is still to come.
   const checkingNow = checking.checking > 0 && canPublish && !discoveryFailed && !locked && save.state.kind !== 'error'
   const singleButtonText = () => {
@@ -619,6 +654,7 @@ function FamilyPublishDialog({ productIds, productLabel, destinations, initialDe
   const footReason = (() => {
     if (batch || result || checkNowFirst || locked || busy || sendWaiting || checkingNow || blockedSave || !canPublish || discoveryFailed) return null
     if (listed?.loading && !choice.keys.length) return null
+    if (when.on && action.send.length && !waitingHint) return dayStop ?? [removesLine, PROMISE].filter(Boolean).join(' ')
     if (tickedKeys.length > 1 || action.batch) return waitingHint ?? removesLine
     if (!singleKey || !singleState) return options.length ? 'Choose a market above.' : null
     if (singleState.kind === 'ready') return removesLine
@@ -627,7 +663,7 @@ function FamilyPublishDialog({ productIds, productLabel, destinations, initialDe
     return stateLine(destinationStateLabel(singleState))
   })()
   const primary = (() => {
-    if (batch) return null
+    if (batch || planned) return null
     if (checkNowFirst) return <Button size="sm" disabled={!!busy} onClick={checkStatus}><SteadyWords now={busy === 'status' ? 'Checking…' : 'Check now'} all={['Check now', 'Checking…']} /></Button>
     // A stale review, or products the channel refused: a new review of the market (the result stays above until then).
     if (staleReview || (result && isRefusedResult(result.status))) return <Button size="sm" variant="primary" disabled={!!busy || blockedSave} onClick={reviewAgain}>Review again</Button>
@@ -639,18 +675,18 @@ function FamilyPublishDialog({ productIds, productLabel, destinations, initialDe
     if (sendWaiting) return <Button {...one} variant="primary" disabled>{tickedKeys.length > 1 ? 'Preparing the requests…' : 'Preparing the request…'}</Button>
     // One market with content only: today's single publish.
     if (tickedKeys.length <= 1 && !action.batch) {
-      return <Button {...one} variant="primary" disabled={!singleCanSend} onClick={publish}><SteadyWords now={busy === 'publish' ? 'Publishing…' : singleButtonText()} all={[singleButtonText(), 'Publishing…']} /></Button>
+      return <Button {...one} variant="primary" disabled={!singleCanSend || !!dayStop} onClick={publish}><SteadyWords {...words(singleButtonText())} /></Button>
     }
     // ONE unit on every button: changes (`planButtonText`, the window's one count). "skip N with problems": the markets
     // that send nothing at all (a market whose content has problems but whose status changes go is published, not skipped).
     const text = planButtonText(tally, action.send, word, plan.skipped, action.wholeProducts)
     // Several markets with content only, of which one is ready: that one goes through today's single publish.
     if (!action.batch) {
-      return <Button {...one} variant="primary" disabled={!multiReady || !plan.send[0]} onClick={publish}>
-        <SteadyWords now={busy === 'publish' ? 'Publishing…' : text} all={[text, 'Publishing…']} /></Button>
+      return <Button {...one} variant="primary" disabled={!multiReady || !plan.send[0] || !!dayStop} onClick={publish}>
+        <SteadyWords {...words(text)} /></Button>
     }
-    return <Button {...one} variant={action.removes ? 'danger' : 'primary'} disabled={!multiReady}
-      onClick={publish}><SteadyWords now={busy === 'batch' ? 'Publishing…' : text} all={[text, 'Publishing…']} /></Button>
+    return <Button {...one} variant={action.removes ? 'danger' : 'primary'} disabled={!multiReady || !!dayStop}
+      onClick={publish}><SteadyWords {...words(text)} /></Button>
   })()
   // Markets with nothing to send stay as quiet tabs: they are not counted in the line above the tabs.
   const quiet = plan.nothing.filter(key => !action.send.includes(key))
@@ -752,12 +788,12 @@ function FamilyPublishDialog({ productIds, productLabel, destinations, initialDe
   // The size of the Import window (grid audit D1: a 660 px box left 300 px for the review); a full-screen sheet on a phone.
   // While a publish starts (or its status is read), the window cannot close: the X says why instead of doing nothing.
   const closeHeld = !pending ? null : busy === 'status' ? 'This window can close once the status is read.'
-    : busy === 'batch' ? 'This window can close once the publish has started.' : 'This window can close once the publish is sent.'
+    : busy === 'batch' ? 'This window can close once the publish has started.' : busy === 'plan' ? 'This window can close once the plan is kept.' : 'This window can close once the publish is sent.'
   return <Modal open onClose={() => { if (!pending) onClose() }} closeHeld={closeHeld} size="xxl" title="Publish product"
     subtitle={`${productLabel} · ${publishSendsWords(tally, action.wholeProducts)}`}
     footer={<>
       {footReason && <span id={reasonId} className={`grow ${styles.footReason}`}>{footReason}</span>}
-      <Button size="sm" disabled={pending} onClick={onClose}>{result || batch ? 'Done' : 'Cancel'}</Button>
+      <Button size="sm" disabled={pending} onClick={onClose}>{result || batch || planned ? 'Done' : 'Cancel'}</Button>
       {batch && !batch.done && <Button size="sm" disabled={!!busy} onClick={() => void readBatch(batch.batchId)}>Check now</Button>}
       {batchCancellable(batch) && <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => void cancelBatch()}>Stop sending the rest</Button>}
       {undoText && <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => void runUndo()}><SteadyWords now={busy === 'undo' ? 'Setting Active…' : undoText} all={[undoText, 'Setting Active…']} /></Button>}
@@ -766,6 +802,7 @@ function FamilyPublishDialog({ productIds, productLabel, destinations, initialDe
     <div className={`${styles.body} ${styles.steadyWindow}`} aria-busy={!!busy}>
       {options.length > 0 && <div className={styles.top}>
         <DestinationPicker options={options} choice={choice} onChange={pick} locked={locked} />
+        {!result && !batch && !planned && !uncertain && canPublish && <WhenPicker clock={plans.answer} choice={when} onChange={setWhen} held={dayHeld({ state: plans.state, on: !!plans.answer?.on })} disabled={locked || sendWaiting} />}
         {tabs.length > 0 && <Tabs ariaLabel={`Chosen ${word.many}`} size="sm" overflow="scroll" idBase={tabBase} tabs={tabs} active={shownTab ?? ''} onChange={setActive} />}
       </div>}
       {!canPublish && <Banner tone="warning" title="Publishing permission required">Your role needs product publishing access.</Banner>}
@@ -777,10 +814,11 @@ function FamilyPublishDialog({ productIds, productLabel, destinations, initialDe
       </Banner>}
       {notice && !locked && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}>{notice.body}</Banner>}
       {!options.length && !discoveryFailed && <Banner tone="neutral" title="No connected destinations">Connect a sales channel to publish this product.</Banner>}
-      {pending && <JobProgress label={busy === 'status' ? 'Checking publication status' : busy === 'batch' ? 'Starting the publish' : 'Publishing'}
-        detail={busy === 'status' ? 'Asking the channel for the result…' : busy === 'batch' ? 'Starting the publish to every ready destination…' : 'Submitting the reviewed changes. Waiting for the channel’s response…'}
+      {pending && <JobProgress label={busy === 'status' ? 'Checking publication status' : busy === 'plan' ? 'Keeping the plan' : busy === 'batch' ? 'Starting the publish' : 'Publishing'}
+        detail={busy === 'status' ? 'Asking the channel for the result…' : busy === 'plan' ? 'Nothing is sent now.' : busy === 'batch' ? 'Starting the publish to every ready destination…' : 'Submitting the reviewed changes. Waiting for the channel’s response…'}
         startedAt={busySince ?? undefined} />}
       {error && <Banner tone="danger" title={publishErrorTitle(error.kind, uncertain)}>{error.message}</Banner>}
+      <PlannedNotice plans={plans} made={planned?.plans} />
       {eu && <Banner tone="danger" title={eu.title}><ul className={styles.issues}>{eu.lines.map(line => <li key={line}>{line}</li>)}</ul></Banner>}
       {/* An earlier publish to this destination has no answer yet: say so first, not only inside the review's issues. */}
       {earlierWaiting && singleReview && <Banner tone="info" title={`Waiting for ${placeOf(singleKey, singleReview.scope)}`}>
@@ -817,7 +855,7 @@ function FamilyPublishDialog({ productIds, productLabel, destinations, initialDe
       {options.length > 0 && !choice.keys.length && !locked && <p className={styles.muted}>{listed?.loading
         ? 'Finding the markets where this product is listed…' : 'Choose one or more markets above. Each market gets its own review, in its own tab.'}</p>}
       {listed?.failed && !touched.current && !locked && <p className={styles.muted}>Where this product is listed could not be read, so only the markets shown are chosen. Add others above.</p>}
-      {choice.keys.length > 1 && !batch && !result && <p className={styles.summary}>{counted > 0 || checkingNow
+      {choice.keys.length > 1 && !batch && !result && !planned && <p className={styles.summary}>{counted > 0 || checkingNow
         ? planFamilySummary(counted, { ...plan, nothing: [] }, tally, action.wholeProducts, action.send, created, word)
         : `Nothing to send: these ${word.many} already have the saved values.`}</p>}
       {shownTab === ALL_MARKETS ? renderAll() : shownTab && renderPanel(shownTab)}

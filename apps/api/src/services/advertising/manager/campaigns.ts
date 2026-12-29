@@ -235,9 +235,10 @@ export async function campaignLines(rows: SqlLine[], scope: ManagerScope, sets: 
   const has = (s: AdsManagerSet) => sets.includes(s)
   const [amazonList, ebayList, products, setBy] = await Promise.all([aIds.length ? amazonRows(aIds) : [], eIds.length ? ebayRows(eIds) : [], productsIn(aIds, eIds), setByOfCampaigns({ amazon: aIds, ebay: eIds })])
   const [amazon, ebay] = [by(amazonList, (c) => c.id), by(ebayList, (c) => c.id)]
+  const isLow = new Set(rows.filter((r) => r.low).map((r) => r.id))
   const [names, low, delivery, rules, ebayRules, budgets] = await Promise.all([
     portfolioNames(amazonList.map((c) => c.portfolioId)),
-    lowOf(amazonList.flatMap((c) => stopOf(c.id, null, c))),
+    lowOf(amazonList.filter((c) => isLow.has(c.id)).flatMap((c) => stopOf(c.id, null, c))),
     has('delivery') ? deliveries(rows, amazon, ebay, scope) : null,
     has('auto') ? rulesOf(amazonList) : null, has('auto') ? ebayRulesOf(eIds) : null, has('auto') ? budgetSetters(amazonList) : null,
   ])

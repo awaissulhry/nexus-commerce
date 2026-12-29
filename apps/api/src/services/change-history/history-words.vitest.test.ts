@@ -22,6 +22,7 @@ it('🔴 a step reads as a person says it, never as the word or the counter of t
   expect(line('PriceSale', 'end', { failed: 0 })).toBe('Sale ended')
   expect(line('PriceSale', 'make', { name: 'Week of the sale', first: '2026-12-26', last: '2027-01-08', prices: 6 })).toEqual([['Sale made', '26 Dec 2026 – 8 Jan 2027']])
   expect(line('Product', 'create', { sku: 'JACKET-1', name: 'Jacket', status: 'DRAFT' })).toEqual([['Made', 'JACKET-1']])
+  expect(line('WizardTemplate', 'create', { name: 'Boots', places: ['AMAZON IT', 'EBAY IT'], kindOfVariants: 'SIZE/COLOR' })).toEqual([['Preset saved for', 'AMAZON IT, EBAY IT']])
   expect(line('Return', 'check', { pieces: [{}] })).toBe('Goods checked')
   // Steps with a value of their own keep it.
   expect(line('PriceSale', 'change', { last: '2027-02-17' }, { last: '2027-02-10' })).toEqual([['Last day', '17 Feb 2027']])

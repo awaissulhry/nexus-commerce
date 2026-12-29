@@ -1754,6 +1754,8 @@ export interface PlacementBiddingInput {
   // console resolves that prefix back to the schedule's name, so a change reads
   // "IT AIREON raised Top-of-Search bias" rather than showing an unattributed row.
   actor?: string
+  /** The bid brain only gives a stop's saved places back (ads-write-gate.ts GateContext.endsFloor). */
+  endsFloor?: boolean
   reason?: string
   // ADX A2 — the RankTarget key this write was serving ('own-top', 'defend-top', …),
   // recorded as structured evidence so a placement move can be traced back to the
@@ -1934,7 +1936,7 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
       // Without this the placement pin would be the one pin that never bound anything —
       // and placement bias is the rank engine's primary actuator, running to +900%.
       // BB-6 — and who writes it, so the bid brain's one-writer check can judge a placement change (ads-write-gate.ts).
-      const gate = await checkAdsWriteGate({ marketplace: c.marketplace, campaignId: input.campaignId, payloadValueCents: 0, dimension: 'placement', manual: isPersonEdit(input.manual, input.actor), actor: input.actor ?? input.userId ?? null })
+      const gate = await checkAdsWriteGate({ marketplace: c.marketplace, campaignId: input.campaignId, payloadValueCents: 0, dimension: 'placement', manual: isPersonEdit(input.manual, input.actor), actor: input.actor ?? input.userId ?? null, ...(input.endsFloor ? { endsFloor: true } : {}) })
       if (!gate.allowed) {
         gateDenial = (gate as { reason?: string }).reason ?? 'write gate denied'
         gateDeniedAt = (gate as { deniedAt?: string }).deniedAt ?? null

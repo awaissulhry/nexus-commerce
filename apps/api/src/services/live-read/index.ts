@@ -7,6 +7,7 @@
  */
 import type { LiveRead, LiveReadChannel } from '@nexus/shared/live-read'
 import prisma from '../../db.js'
+import { workspaceIdForQuery } from '../../lib/workspace-context.js'
 import { resolveWorkspaceDestination } from '../pim/workspace-destination.js'
 import { configuredAmazonMarketplaceId } from '../categories/marketplace-ids.js'
 import { languageTag, marketLanguages } from '../pim/market-languages.js'
@@ -95,7 +96,8 @@ async function readNow(productId: string, scope: LiveReadScope): Promise<ServerL
 
 /** Server side (publish review): the read with its raw provider documents. */
 export async function readLiveListing(productId: string, scope: LiveReadScope, now = Date.now): Promise<ServerLiveRead<unknown> & { cached: boolean }> {
-  const key = JSON.stringify([productId, scope.channel, scope.marketplace, scope.accountId, scope.aliasKey ?? ''])
+  // The business stands in the key: the check that a product is its own runs only in `readNow`, so a kept answer must never cross.
+  const key = JSON.stringify([workspaceIdForQuery(), productId, scope.channel, scope.marketplace, scope.accountId, scope.aliasKey ?? ''])
   const last = recent.get(key)
   if (last && now() - last.at < WINDOW_MS) return { ...last.read, cached: true }
   let pending = inFlight.get(key)

@@ -11,15 +11,17 @@
  *   · the message's own extra headers (raw mail header lines, ASCII by law) are RFC 2047 encoded, and decode back whole.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { mailRefusedWords, sendEmail, mailHeaderValue, __test } from './transport.js'
+import { autoBuyerMailsOn, isStandInAddress, mailRefusedWords, mailsHeldWords, mailsLeave, sendEmail, sendsAs, mailHeaderValue, __test } from './transport.js'
 
-const saved = { enable: process.env.NEXUS_ENABLE_OUTBOUND_EMAILS, key: process.env.RESEND_API_KEY, fetch: globalThis.fetch }
+const saved = { enable: process.env.NEXUS_ENABLE_OUTBOUND_EMAILS, key: process.env.RESEND_API_KEY, from: process.env.NEXUS_EMAIL_FROM, more: process.env.NEXUS_EMAIL_DOMAINS, fetch: globalThis.fetch }
 let calls: Array<{ headers: Headers; body: Record<string, unknown> }> = []
 
 beforeEach(() => {
   calls = []
   process.env.NEXUS_ENABLE_OUTBOUND_EMAILS = 'true'
   process.env.RESEND_API_KEY = 're_Test1234567890abcdef'
+  process.env.NEXUS_EMAIL_FROM = 'Nexus <mail@example.com>'
+  process.env.NEXUS_EMAIL_DOMAINS = 'example.test'
   globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
     // Exactly what fetch does with a header value: a character above 255 throws "Cannot convert argument to a ByteString".
     const headers = new Headers(init?.headers)
@@ -29,7 +31,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   globalThis.fetch = saved.fetch
-  for (const [k, v] of [['NEXUS_ENABLE_OUTBOUND_EMAILS', saved.enable], ['RESEND_API_KEY', saved.key]] as const) {
+  for (const [k, v] of [['NEXUS_ENABLE_OUTBOUND_EMAILS', saved.enable], ['RESEND_API_KEY', saved.key], ['NEXUS_EMAIL_FROM', saved.from], ['NEXUS_EMAIL_DOMAINS', saved.more]] as const) {
     if (v === undefined) delete process.env[k]
     else process.env[k] = v
   }
@@ -150,17 +152,71 @@ describe('answers to buyers (Messages)', () => {
 describe('why a mail did not go, in words for the person who pressed', () => {
   const no = (error: string, more: object = {}) => ({ ok: false, provider: 'resend' as const, dryRun: false, error, ...more })
   it('🔴 a sender the service does not know: it names the domain, not the address that was typed', () => {
+    delete process.env.NEXUS_EMAIL_FROM
     const words = mailRefusedWords(no('The shop.example domain is not verified. Please, add and verify your domain'), '"Shop" <hello@shop.example>')
     expect(words).toBe('The mail service does not send for “shop.example” yet. This domain must be set up at the mail service first. No mail went out.')
   })
   it('without a sender of its own it names the one of the server', () => {
     process.env.NEXUS_EMAIL_FROM = 'House <ship@house.example>'
     expect(mailRefusedWords(no('You can only send testing emails. To send to others, please verify a domain'))).toContain('“house.example”')
-    delete process.env.NEXUS_EMAIL_FROM
+    // A business with a mailbox elsewhere goes out from the server's address: that is the domain to set up.
+    expect(mailRefusedWords(no('The house.example domain is not verified'), '"Shop" <hello@free.example>')).toContain('“house.example”')
   })
   it('🔴 a key it does not take, no answer, and anything else: three different words, never those of the service', () => {
     expect(mailRefusedWords(no('API key is invalid'))).toContain('did not take our key')
     expect(mailRefusedWords(no('fetch failed', { noAnswer: true }))).toContain('may have arrived')
     expect(mailRefusedWords(no('Invalid `to` field'))).toBe('The mail service did not take the mail. Look at the address, then try again.')
+  })
+})
+
+describe('who a mail comes from: one address the mail service knows, the business in front of it', () => {
+  beforeEach(() => { process.env.NEXUS_EMAIL_FROM = 'Nexus <mail@house.example>'; delete process.env.NEXUS_EMAIL_DOMAINS })
+
+  it('🔴 a business with a mailbox at a free provider: its name, our address, and the answer goes to its own one', async () => {
+    expect(sendsAs('"Moss & Co." <moss@free.example>')).toEqual({ from: '"Moss & Co." <mail@house.example>', replyTo: 'moss@free.example' })
+    await sendEmail({ to: 'a@buyer.example', subject: 's', text: 't', from: '"Moss & Co." <moss@free.example>' })
+    expect([calls[0].body.from, calls[0].body.reply_to]).toEqual(['"Moss & Co." <mail@house.example>', 'moss@free.example'])
+  })
+  it('an answer address that was chosen stays; a domain the service knows keeps its own sender', () => {
+    expect(sendsAs('Moss <moss@free.example>', 'desk@moss.example')).toEqual({ from: '"Moss" <mail@house.example>', replyTo: 'desk@moss.example' })
+    process.env.NEXUS_EMAIL_DOMAINS = 'other.example, moss.example'
+    expect(sendsAs('Moss <hello@moss.example>')).toEqual({ from: 'Moss <hello@moss.example>' })
+    expect(sendsAs('Moss <hello@house.example>')).toEqual({ from: 'Moss <hello@house.example>' })
+    expect(sendsAs()).toEqual({ from: 'Nexus <mail@house.example>' })
+    process.env.NEXUS_EMAIL_FROM = 'mail@house.example'
+    expect(sendsAs()).toEqual({ from: 'Nexus <mail@house.example>' })
+    expect(sendsAs('"Moss" <moss@free.example>').from).toBe('"Moss" <mail@house.example>')
+    expect(sendsAs('moss@free.example')).toEqual({ from: '"Nexus" <mail@house.example>', replyTo: 'moss@free.example' })
+  })
+  it('without an address of the server the wish stands, and a mail without any sender does not go', async () => {
+    delete process.env.NEXUS_EMAIL_FROM
+    expect(sendsAs('Moss <moss@free.example>')).toEqual({ from: 'Moss <moss@free.example>' })
+    const none = await sendEmail({ to: 'a@buyer.example', subject: 's', text: 't' })
+    expect([none.ok, mailRefusedWords(none), calls.length]).toEqual([false, expect.stringContaining('no sender address'), 0])
+  })
+  it('🔴 no mail ever goes to the example addresses of the first version: that domain belongs to a stranger', async () => {
+    expect((await sendEmail({ to: 'support@xavia.it', subject: 's', text: 't' })).ok).toBe(false)
+    await sendEmail({ to: ['Ops <ops@Shop.xavia.it>', 'own@house.example'], subject: 's', text: 't' })
+    expect(calls.map((c) => c.body.to)).toEqual([['own@house.example']])
+    expect([isStandInAddress('a@notxavia.it'), isStandInAddress('a@xavia.it.example')]).toEqual([false, false])
+  })
+})
+
+describe('may a mail leave at all', () => {
+  it('🔴 the switch alone is not enough: with a stand-in for a key no page promises a mail', () => {
+    expect([mailsLeave(), mailsHeldWords()]).toEqual([true, null])
+    for (const key of ['re_…', '', 're_1', undefined]) {
+      if (key === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = key
+      expect([mailsLeave(), mailsHeldWords()]).toEqual([false, 'The mail service is not set up on this server yet, so no mail can leave.'])
+    }
+    process.env.NEXUS_ENABLE_OUTBOUND_EMAILS = 'false'
+    expect(mailsHeldWords()).toBe('Sending mails is switched off on this server.')
+  })
+  it('🔴 a mail to a buyer goes by itself only with a switch of its own', () => {
+    const was = process.env.NEXUS_ENABLE_AUTO_BUYER_MAILS
+    delete process.env.NEXUS_ENABLE_AUTO_BUYER_MAILS
+    expect(autoBuyerMailsOn()).toBe(false)
+    for (const [value, on] of [['1', true], ['true', true], ['0', false], ['', false], ['false', false]] as const) { process.env.NEXUS_ENABLE_AUTO_BUYER_MAILS = value; expect(autoBuyerMailsOn()).toBe(on) }
+    if (was === undefined) delete process.env.NEXUS_ENABLE_AUTO_BUYER_MAILS; else process.env.NEXUS_ENABLE_AUTO_BUYER_MAILS = was
   })
 })

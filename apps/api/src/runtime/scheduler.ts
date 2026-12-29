@@ -44,6 +44,7 @@ import { startAmazonReturnsPollCron } from "../jobs/amazon-returns-poll.job.js";
 import { startFlatFileFeedPollCron } from "../jobs/amazon-flat-file-feed-poll.job.js";
 import { startPublicationSettleCron } from "../jobs/studio-publication-settle.job.js";
 import { startPublicationBatchResumeCron } from "../jobs/publication-batch-resume.job.js";
+import { startPlannedPublishCron } from "../jobs/planned-publish.job.js";
 import { startSuppressionIssueCron } from '../jobs/listing-issue-suppression.job.js'
 import { startChannelAlertsCron } from '../jobs/channel-alerts.job.js'
 import { startMyMailsCron } from '../jobs/my-mails.job.js'
@@ -369,6 +370,8 @@ export async function startScheduler(): Promise<void> {
   // Only publications sent after this step are swept. Off with NEXUS_PUBLICATION_SETTLE=0.
   startPublicationSettleCron();
   startPublicationBatchResumeCron();
+  // Publish on a day: a person's own plan goes out at its hour, only when nothing changed since. NEXUS_ENABLE_PLANNED_PUBLISH=0 sends none.
+  startPlannedPublishCron();
 
   // P3.2 — mirror Amazon suppression onto each listing's issue list, and RESOLVE
   // the listings that came off suppression. Hourly; self-guards on Amazon creds.

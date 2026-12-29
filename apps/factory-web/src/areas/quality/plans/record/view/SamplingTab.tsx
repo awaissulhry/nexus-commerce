@@ -2,10 +2,11 @@
 
 import { Banner, Field } from '@nexus/ui/components'
 import { Builder } from '@nexus/ui/patterns'
-import { NumberStepper, RadioCard, Select } from '@nexus/ui/primitives'
+import { RadioCard, Select } from '@nexus/ui/primitives'
 import { samplingPlan, samplingProblems as aqlAskProblems } from '@nexus/factory-domain/quality/aql/sampling'
 import { EditModeBar } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
+import { NumberStepper } from '../../../../../lib/number-field/NumberField'
 import { AqlSummary } from '../../../_shared/aql/AqlSummary'
 import type { PlanRecord, Profile } from '../../api'
 import { FREQUENCIES, FREQUENCY_TAKES_VALUE, PLAN_LIMITS, type Frequency } from '../../constants'

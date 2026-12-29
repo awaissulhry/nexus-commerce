@@ -5,7 +5,7 @@ export interface PaperView { id: string; kind: string; number: string | null; ru
 export interface PapersPage {
   id: string; name: string; rows: PaperRow[]; open: number; papers: PaperView[]; colours: string[]; sizes: string[]; hsCode: string | null; others: Array<{ id: string; name: string; sku: string; same: boolean; hasPaper: boolean }>
   all: { ending: Array<{ id: string; name: string; until: string; days: number }>; endingBefore: string; without: Array<{ id: string; name: string; unfinished: boolean }> }
-  warn: { days: number; mail: boolean; people: Array<{ id: string; name: string; on: boolean }> }; noFiles: string | null
+  warn: { days: number; mail: boolean; mailsOn?: boolean; people: Array<{ id: string; name: string; on: boolean }> }; noFiles: string | null
   buyer: BuyerPapers
 }
 /** "Paper for the buyer": one link for each language, for the whole business. */

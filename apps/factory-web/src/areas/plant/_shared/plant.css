@@ -370,7 +370,7 @@ p.fw-pl-hint[role='status'] {
     grid-template-columns: minmax(0, 1fr);
   }
   /* Nor for a long state in a small table: it goes on a second line in its own column. */
-  :is(.fw-pl-stack, .fw-md-stack) .nds-summary-table td :is(.nds-pill, .nds-tag) {
+  .fw-pl-stack .nds-summary-table td :is(.nds-pill, .nds-tag) {
     justify-self: start;
     max-width: 100%;
     white-space: normal;

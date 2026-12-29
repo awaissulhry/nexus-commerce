@@ -17,7 +17,7 @@ vi.mock('../../lib/queue.js', () => {
   }
 })
 const post = vi.hoisted(() => ({ out: [] as Array<{ to: string; tag?: string }>, dryRun: false }))
-vi.mock('../email/transport.js', () => ({ sendEmail: vi.fn(async (m: { to: string }) => { if (!post.dryRun) post.out.push(m); return { ok: true, provider: 'resend', dryRun: post.dryRun } }), defaultFrom: () => 'Test <test@example.test>' }))
+vi.mock('../email/transport.js', async (original) => ({ ...(await original<object>()), sendEmail: vi.fn(async (m: { to: string }) => { if (!post.dryRun) post.out.push(m); return { ok: true, provider: 'resend', dryRun: post.dryRun } }), defaultFrom: () => 'Test <test@example.test>' }))
 
 const BUSINESS = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
 const inside = <T>(work: () => Promise<T>) => withWorkspace(BUSINESS, work)
@@ -103,7 +103,7 @@ describe('small presses', () => {
   it('"Remind": the approver is asked again, only while the order waits', async () => {
     const po = await order({ poNumber: 'PO-R-1', status: 'REVIEW' })
     expect(await call('POST', `/purchase-orders/${po.id}/remind`)).toMatchObject({ status: 409, body: { code: 'NO_APPROVER' } })
-    await inside(() => db().brandSettings.create({ data: { companyName: 'Test Racing', poApprovalApproverEmail: 'boss@racing.test' } as never }))
+    await inside(() => db().brandSettings.create({ data: { companyName: 'Test Racing', contactEmail: 'office@racing.test', poApprovalApproverEmail: 'boss@racing.test' } as never }))
     expect((await call('POST', `/purchase-orders/${po.id}/remind`)).body).toEqual({ to: 'boss@racing.test', sent: true, words: 'boss@racing.test was asked again.' })
     expect(post.out.at(-1)).toMatchObject({ to: 'boss@racing.test' })
     const draft = await order({ poNumber: 'PO-R-2', status: 'DRAFT' })

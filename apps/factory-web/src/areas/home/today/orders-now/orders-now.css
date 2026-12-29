@@ -27,6 +27,10 @@
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
+/* Under the cards or a fold of the same list the quiet line keeps their distance. */
+:is(.fw-oc-rows, .fw-oc-empty, .fw-onow-later) + .fw-onow-quiet {
+  margin-top: var(--nds-space-10);
+}
 .fw-onow-red {
   color: var(--nds-danger-text);
 }

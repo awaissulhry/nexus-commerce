@@ -1,7 +1,8 @@
 /** Read live — reader choice, the 30-second window, shared in-flight reads, raw kept server-side (all stubbed). */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const s = vi.hoisted(() => ({ listings: [] as any[], inventory: vi.fn(), trading: vi.fn(), amazon: vi.fn(), etsy: vi.fn(), etsyReads: vi.fn(() => ({ etsyReads: true })) }))
+const s = vi.hoisted(() => ({ business: 'business-a', listings: [] as any[], inventory: vi.fn(), trading: vi.fn(), amazon: vi.fn(), etsy: vi.fn(), etsyReads: vi.fn(() => ({ etsyReads: true })) }))
+vi.mock('../../lib/workspace-context.js', async (original) => ({ ...(await original<object>()), workspaceIdForQuery: () => s.business }))
 vi.mock('../../db.js', () => ({ default: {
   product: { findMany: async () => [{ id: 'family', sku: 'FAM', parentId: null }, { id: 'm', sku: 'FAM-M', parentId: 'family' }, { id: 'l', sku: 'FAM-L', parentId: 'family' }] },
   channelListing: { findMany: async () => s.listings },
@@ -25,7 +26,7 @@ const etsy = { channel: 'ETSY', marketplace: 'GLOBAL', accountId: 'account' }
 const row = (productId: string, extra: object = {}) => ({ productId, externalListingId: '9000000003', platformAttributes: {}, offers: [], ...extra })
 
 beforeEach(() => {
-  resetLiveReadWindow(); vi.clearAllMocks()
+  resetLiveReadWindow(); vi.clearAllMocks(); s.business = 'business-a'
   s.inventory.mockResolvedValue(read('ebay-inventory-group')); s.trading.mockResolvedValue(read('ebay-trading-item')); s.amazon.mockResolvedValue(read('amazon-listings-item'))
   s.etsy.mockResolvedValue(read('etsy-listing'))
   s.listings = [row('family'), row('m'), row('l')]
@@ -62,6 +63,17 @@ describe('readLiveListing', () => {
     await readLiveListing('family', ebay, () => t)
     expect([first.cached, second.cached]).toEqual([false, true])
     expect(s.trading).toHaveBeenCalledTimes(2)
+  })
+
+  it('🔴 a kept answer and a read under way never go to another business', async () => {
+    await readLiveListing('family', ebay)
+    s.business = 'business-b'
+    const [other, again] = [readLiveListing('family', ebay), readLiveListing('family', ebay)]
+    expect((await other).cached).toBe(false)
+    await again
+    expect(s.trading).toHaveBeenCalledTimes(2)
+    s.business = 'business-a'
+    expect((await readLiveListing('family', ebay)).cached).toBe(true)
   })
 
   it('concurrent requests share one channel read', async () => {

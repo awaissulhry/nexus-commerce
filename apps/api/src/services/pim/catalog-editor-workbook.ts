@@ -12,6 +12,7 @@ import { resolveAmazonCatalogWorkbook } from './catalog-amazon-workbook.js'
 import { sniffCsv, shopifyInventoryDoor } from './channel-file-sniff.js'
 import { resolveShopifyCsv } from './catalog-shopify-csv.js'
 import { openWorkbookParser, type ParseSession } from './workbook-parse.js'
+import { isTabFile } from '../amazon/template-tab-file.js'
 import type { SourceExclusion } from './catalog-source-mapping.js'
 
 const EXPORT_KIND = 'product-editing-export-v3'
@@ -258,7 +259,8 @@ export async function readCatalogTransferUpload(buffer: Buffer, filename: string
   // here exactly as before (no worker, no ExcelJS).
   const csv = /\.csv$/i.test(filename) ? sniffCsv(buffer) : null
   if (csv?.kind === 'shopify-inventory-csv') throw new Error(shopifyInventoryDoor(filename))
-  if (!/\.xls[xm]$/i.test(filename) && csv?.kind !== 'shopify-product-csv') { const market = requireMarket(); return { ...await readTransferFile(buffer, filename, { blankPolicy: input.blankPolicy }), market } }
+  // A tab file goes to the parse worker: Amazon's template saved as text is as large as its workbook.
+  if (!/\.xls[xm]$/i.test(filename) && !isTabFile(filename) && csv?.kind !== 'shopify-product-csv') { const market = requireMarket(); return { ...await readTransferFile(buffer, filename, { blankPolicy: input.blankPolicy }), market } }
   const session = openWorkbookParser({
     log: (event, detail) => log?.(event, detail),
     // An editing workbook belongs to the product it was exported from; the catalog page has no baseline for it.
@@ -272,6 +274,8 @@ export async function readCatalogTransferUpload(buffer: Buffer, filename: string
       const meta = outcome.parsed.meta
       // No chosen marketplace = the template's own (a chosen one that contradicts the file is refused by the reader).
       const market = input.market || meta.marketplace || ''
+      // An older template and many tab files name no marketplace. It is asked, never taken from another field of the page.
+      if (!market) throw new Error(`${filename} does not say for which Amazon marketplace it is. Choose it in "Amazon marketplace" (File type: Amazon template), then check the file again.`)
       const parsed = { ...await resolveAmazonCatalogWorkbook(outcome.parsed, { accountId: input.accountId || undefined, marketplace: input.market || undefined, familyId: input.familyId || undefined, mode: input.mode, ...decisions }) as ParsedInput, market }
       return input.format === 'amazon' ? parsed : withWarning(parsed, `${filename} is an Amazon template (${meta.marketplace ?? 'unknown marketplace'}, ${meta.contentLanguageTag ?? 'unknown language'}); it was read as one, not as the File type chosen.`)
     }
