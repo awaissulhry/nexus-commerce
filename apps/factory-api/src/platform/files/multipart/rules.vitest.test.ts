@@ -53,7 +53,7 @@ describe('uploads from outside need the scanner (FV1:02)', () => {
   // Glitch hunt C5–C8 (2026-12-07): a portal screen says the gate in the person's language, and knows a refused upload by its issue.
   it('says it in Italian for an Italian reader, and a refused upload carries the issue refusal/UPLOADS_CLOSED (503 not_ready)', () => {
     expect(outsideUploadsRefusal('own-server', null, 'it')).toBe('Per ora qui non si possono aggiungere foto o file. Mandateli al vostro contatto in fabbrica.')
-    expect(outsideUploadsRefusal('own-server', null, 'en')).toContain('Please send the file to your contact by e-mail.')
+    expect(outsideUploadsRefusal('own-server', null, 'en')).toContain('Please send them to your contact at the factory.')
     expect(outsideUploadsRefusal('own-server', 'clamav', 'it')).toBeNull()
     let thrown: unknown = null
     try {
