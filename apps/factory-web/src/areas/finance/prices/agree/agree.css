@@ -207,6 +207,7 @@
     height: auto;
     overflow: visible;
     clip-path: none;
+    white-space: normal;
     color: var(--nds-text-muted);
     margin-bottom: var(--nds-space-2);
     font-size: var(--nds-font-size-xs);

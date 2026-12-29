@@ -128,7 +128,7 @@ function OfficeDraftCase({ model: build }: { model: Builder }) {
   return createElement(
     WithMessages,
     { namespaces: [DRAFT_NS, 'ds-words', 'lists', 'records', 'orders', 'sales-inquiries', 'request-compose'] },
-    createElement(DraftDoorProvider, { door: 'office' as const }, createElement(OfficeDraftView, { model: build(locale) })),
+    createElement(DraftDoorProvider, { door: 'office' as const }, createElement(OfficeDraftView, { model: build(locale), actions: { onPriceOf: () => undefined } })),
   )
 }
 
