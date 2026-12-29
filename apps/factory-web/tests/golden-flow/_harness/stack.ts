@@ -194,7 +194,9 @@ const CHANGES_TAB_HANDLERS = [brandKeeperHandler()]
 // ── end F-OC T.2 ──
 // A customer's yes waits ten seconds on the server (its Undo); background.ts's `approvalsOut.heldAnswer` (W2B_184_HANDLERS) gives it then.
 const { heldAnswerHandler } = await imp<typeof import('../../../../factory-api/src/platform/approvals-out/hold-give')>('platform/approvals-out/hold-give.ts')
-const WAITED_ANSWER_HANDLERS = [heldAnswerHandler()]
+// A yes that the office takes back is told to the customer when its own time for Undo is over (the same list there): design-yes-back walks it.
+const { tellReversalHandler } = await imp<typeof import('../../../../factory-api/src/platform/approvals-out/tell-reversal')>('platform/approvals-out/tell-reversal.ts')
+const WAITED_ANSWER_HANDLERS = [heldAnswerHandler(), tellReversalHandler()]
 // What the office and the floor read of a change on an order (its line on the order's thread, a note on the work): background.ts's
 // `sales.orderChangeNotes` (W2B_SA52_HANDLERS). line-design walks it: a new design after the print reaches the floor.
 const { orderChangeNotesHandler } = await imp<typeof import('../../../../factory-api/src/modules/sales/orders/change-notes')>('modules/sales/orders/change-notes.ts')
