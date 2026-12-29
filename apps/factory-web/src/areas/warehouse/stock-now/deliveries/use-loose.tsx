@@ -70,7 +70,7 @@ export function useLooseWindow({ api, companyId, onChanged }: { readonly api: Ap
         {t('done.inStock', { count: things })} {done.tags.printing > 0 ? t('done.tags', { count: done.tags.printing }) : null}
         {done.tags.printing === 0 && done.hides > 0 ? (
           <>
-            {t('loose.noPrinter', { count: done.hides })} <Link href={`${prefix}/warehouse/receipts/${done.receipt.id}/tags`}>{t('loose.onPaper')}</Link>
+            {t('loose.noPrinter', { count: done.hides })} <Link className="fw-undo-link" href={`${prefix}/warehouse/receipts/${done.receipt.id}/tags`}>{t('loose.onPaper')}</Link>
           </>
         ) : null}
       </>

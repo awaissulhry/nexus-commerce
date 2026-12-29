@@ -307,7 +307,7 @@
     "unitOf": "Unit of {thing}",
     "remove": "Take {thing} off",
     "note": "A word for the buyer, if you want",
-    "waits": "It waits at {place}. Nobody can use it before the buyer said what it is.",
+    "waits": "It waits aside, at this place: {place}. Nobody can use it before the buyer said what it is.",
     "held": {
       "who": "Say who brought it.",
       "what": "Say what it is.",

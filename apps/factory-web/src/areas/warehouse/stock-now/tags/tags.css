@@ -62,7 +62,8 @@
 
 @media print {
   .fw-ht-print,
-  .fw-ht-tags button {
+  .fw-ht-tags button,
+  body:has(.fw-ht) .nds-toasts {
     display: none;
   }
 

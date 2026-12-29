@@ -32,3 +32,15 @@
   padding-top: 0;
   border-top: 0;
 }
+
+.fw-mq-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  align-items: start;
+  gap: var(--nds-space-12);
+}
+
+.fw-mq-hint {
+  margin: 0;
+  color: var(--nds-text-2);
+}

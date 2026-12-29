@@ -307,7 +307,7 @@
     "unitOf": "Unità di {thing}",
     "remove": "Togli {thing}",
     "note": "Una parola per chi compra, se vuoi",
-    "waits": "Attende in {place}. Nessuno può usarla prima che chi compra dica che cos’è.",
+    "waits": "Resta da parte, in questo posto: {place}. Nessuno può usarla prima che chi compra dica che cos’è.",
     "held": {
       "who": "Di’ chi l’ha portata.",
       "what": "Di’ che cos’è.",

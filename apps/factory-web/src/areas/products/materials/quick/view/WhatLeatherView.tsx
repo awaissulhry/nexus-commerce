@@ -28,7 +28,7 @@ export function WhatLeatherView(props: {
     <Card padded>
       <section className="fw-mq fw-mq-alone" aria-label={t('leather.what.title')}>
         <b>{t('leather.what.title')}</b>
-        <p className="fw-st-hint">{t('leather.what.why', { name })}</p>
+        <p className="fw-mq-hint">{t('leather.what.why', { name })}</p>
         {problem ? <Banner tone="danger" title={t(problem)} /> : null}
         <LeatherPicks answers={answers} facts={facts} onAnswers={props.onAnswers} />
         <div className="fw-mq-act">
