@@ -48,12 +48,15 @@ import { BUSINESS_TIME_ZONE } from '@nexus/factory-domain/core/time'
  * After it, in the mails' own queue (`partnerInstantMailHandler`, from that event: a bell never waits behind a mail): every row whose topic
  * the person gets AS IT HAPPENS (a transactional topic always) is mailed at once,
  * one mail per notification (./mail.ts), unless a mail about the same record already went to the same address in the last 10
- * minutes (the record's own mail: a sent PO, an invoice's courtesy copy, the link's mail of an ask for approval); its delivery is
+ * minutes (the record's own mail: a sent PO, an invoice's courtesy copy, the link's mail of an ask for approval, a parcel's page and papers, which are
+ * given a minute to go first); its delivery is
  * logged (EMAIL: SENT, SKIPPED or FAILED). Rows of a DAILY or WEEKLY topic wait for the summary (./digest.ts); OFF stays in the bell only.
  */
 
 export const PARTNER_FAN_OUT_HANDLER = 'portalNotifications.fanOut'
 const ALREADY_MAILED_MS = 10 * 60_000
+/** The papers of a parcel are attached and mailed in some seconds after it left. */
+const PARCEL_MAIL_FIRST_MS = 60_000
 
 export const partnerFanOutEvents = (): string[] => [...new Set(PARTNER_RULES.flatMap((rule) => rule.events))].sort()
 
@@ -214,6 +217,8 @@ export function partnerInstantMailHandler(options: Omit<PartnerFanOutOptions, 'u
     name: PARTNER_INSTANT_MAIL_HANDLER,
     queue: 'mail-sends', // it visits the mail service itself
     events: ['partner_notification.created'],
+    // Goods that left: the one mail with the parcel's page and the papers goes first, to who is to have it. They get no second mail about the same parcel.
+    delayMs: (event) => ((event.payload as { readonly sourceType?: string }).sourceType === 'shipment.status_changed' ? PARCEL_MAIL_FIRST_MS : 0),
     async handle(event, tools) {
       const { partyId, sourceEventId } = noticesMade.parse(event.payload)
       await mailPartnerNotices(tools.caller, { partyId, eventId: sourceEventId }, { ...rest, unsubscribeKey: unsubscribeKeyFor(cookieSecret()) })
@@ -237,6 +242,7 @@ export function paperMailNotGoneHandler(options: Omit<PartnerFanOutOptions, 'uns
     },
   })
 }
+const LEAVING_PACKAGE_KEYS: readonly string[] = ['portal.package.left', 'portal.package.box_left']
 const SEND_BACK_KEYS: readonly string[] = ['portal.return.authorised', 'portal.return.now_send', 'portal.return.new_day']
 
 /** The instant mails of what the fan-out made (see the module comment). A failure is logged as FAILED, never thrown. */
@@ -251,7 +257,9 @@ async function mailInstant(caller: CommandCaller, made: readonly Made[], options
     const already = !afterAll && !saidByNoOtherMail({ messageKey: row.messageKey, recordLabel: row.record.label, params: row.params }) && (await caller.withClient(async (client) => {
       // The mail of an ask for approval is about the link it carries: it is the request's own mail all the same (see the status below).
       const links = row.record.type === 'ApprovalRequest' ? await client.oneOffLink.findMany({ where: { recordType: row.record.type, recordId: row.record.id, purpose: 'APPROVAL' }, select: { id: true } }) : []
-      return client.emailOutbound.findFirst({ where: { recordId: { in: [row.record.id, ...links.map((link) => link.id)] }, status: { notIn: ['FAILED', 'WITHDRAWN'] } /* one that failed, or was taken back, told them nothing */, to: { has: row.email.toLowerCase() }, createdAt: { gte: since } }, select: { id: true } })
+      // A package leaves as its shipments: each one's mail has the parcel's page and the papers.
+      const parcels = LEAVING_PACKAGE_KEYS.includes(row.messageKey) ? await client.shipment.findMany({ where: { packageId: row.record.id }, select: { id: true } }) : []
+      return client.emailOutbound.findFirst({ where: { recordId: { in: [row.record.id, ...[...links, ...parcels].map((other) => other.id)] }, status: { notIn: ['FAILED', 'BOUNCED', 'WITHDRAWN'] } /* one that failed, came back or was taken back told them nothing */, to: { has: row.email.toLowerCase() }, createdAt: { gte: since } }, select: { id: true } })
     }))
     // "Invoice and send": the paper's own mail, with its PDF, is on its way to this very address.
     const ownPaper = !afterAll && PAPER_KEYS.includes(row.messageKey) && (await caller.withClient((client) => ownMailGoesTo(client, row.record.id))) === row.email.toLowerCase()
