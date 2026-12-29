@@ -4,7 +4,7 @@ import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { Translate } from '../../../lib/i18n/messages'
 import type { AlertRule, RuleBody, RuleChoices, RuleKindInfo, Threshold } from './api'
-import { saysRole } from '../../../lib/role-name/role-name'
+import { roleName, saysRole } from '../../../lib/role-name/role-name'
 
 /**
  * The exception rules as the screens edit them (B-W2a-78; design home.alerts "Rules" + popup rule, admin.automation
@@ -258,8 +258,8 @@ export function numbersWords(kind: RuleKind, threshold: Threshold, t: Translate)
 }
 
 /** Whom a rule tells, and where: "Quality inspector at Plant 1", "Planner, everywhere", "nobody by role". */
-export function goesToWords(rule: Pick<AlertRule, 'recipient' | 'place'> & { readonly routes?: number | undefined }, t: Translate): string {
-  const role = rule.recipient ? rule.recipient.name : t('recipient.none')
+export function goesToWords(rule: Pick<AlertRule, 'recipient' | 'place'> & { readonly routes?: number | undefined }, t: Translate, locale: Locale): string {
+  const role = rule.recipient ? roleName({ name: rule.recipient.name }, locale) : t('recipient.none')
   const text = rule.place.companyId === null ? t('goesTo.everywhere', { role }) : t('goesTo.at', { role, place: rule.place.label ?? '…' })
   // B-W2b-435 (ANA-041): the rule's routes by place come first where they cover an alert.
   return rule.routes ? t('goesTo.routes', { text, count: rule.routes }) : text

@@ -44,6 +44,7 @@ export function RoutesPanel({ model, actions }: { model: RoutesModel; actions?: 
 
 function Panel({ model, actions }: { model: RoutesModel; actions?: RoutesActions }) {
   const t = useT('home-digest')
+  const locale = useLocale()
   const read = model.read
   return (
     <section className="fw-route" aria-labelledby="fw-route-h">
@@ -68,7 +69,7 @@ function Panel({ model, actions }: { model: RoutesModel; actions?: RoutesActions
                   <span>{route.place.code ? `${route.place.code} · ${route.place.label}` : route.place.label}</span>
                   <span className="fw-route-muted">→</span>
                   <span className="fw-route-who">
-                    {route.who.kind === 'ROLE' ? <Users size={13} aria-hidden /> : <UserRound size={13} aria-hidden />} {route.who.kind === 'ROLE' ? t('routes.whoRole', { role: route.who.name }) : route.who.name}
+                    {route.who.kind === 'ROLE' ? <Users size={13} aria-hidden /> : <UserRound size={13} aria-hidden />} {route.who.kind === 'ROLE' ? t('routes.whoRole', { role: roleName({ name: route.who.name }, locale) }) : route.who.name}
                   </span>
                   {read.data.canChange && (
                     <Button size="sm" variant="quiet" tone="danger" onClick={() => actions?.onRemove?.(route.id)} heldReason={model.offline ? t('routes.held.offline') : model.busy ? t('routes.held.busy') : null} aria-label={t('routes.remove', { place: route.place.label })}>

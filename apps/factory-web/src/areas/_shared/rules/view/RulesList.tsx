@@ -156,7 +156,7 @@ export function RulesList(props: RulesListProps) {
         },
         suppressKeyboardEvent: cellKeys(),
       },
-      { colId: 'goesTo', headerName: t('list.col.goesTo'), flex: 1.2, minWidth: 160, ...WRAP, valueGetter: (params) => (params.data ? goesToWords(params.data, t) : '') },
+      { colId: 'goesTo', headerName: t('list.col.goesTo'), flex: 1.2, minWidth: 160, ...WRAP, valueGetter: (params) => (params.data ? goesToWords(params.data, t, locale) : '') },
       { colId: 'cooldown', headerName: t('list.col.cooldown'), flex: 1.2, minWidth: 150, ...WRAP, valueGetter: (params) => (params.data ? howOften(params.data.cooldownMinutes, locale) : '') },
       ...timerColumns,
       { colId: 'lastFired', headerName: t('list.col.lastFired'), width: 150, minWidth: 150, valueGetter: (params) => (params.data ? (params.data.lastFiredAt ? formatDateTime(params.data.lastFiredAt, { locale }) : t('list.never')) : '') },

@@ -127,8 +127,8 @@ describe('the words are the domain’s, in both languages', () => {
     expect(numbersWords('HOLD_TOO_LONG', { hours: 24 }, en)).toBe('24 h')
     expect(numbersWords('CERTIFICATE_EXPIRING', { daysBefore: 30, workingDays: true }, it_)).toBe('30 giorni lavorativi')
     expect(numbersWords('MATERIAL_SHORT', {}, en)).toBe('—')
-    expect(goesToWords(demoRule(1, 'HOLD_TOO_LONG', { place: { companyId: 'c', siteId: 's', label: 'Demo plant A1' } }), en)).toBe('Quality inspector at Demo plant A1')
-    expect(goesToWords(demoRule(1, 'ORDER_LATE_RISK'), it_)).toBe('Planner, ovunque')
+    expect(goesToWords(demoRule(1, 'HOLD_TOO_LONG', { place: { companyId: 'c', siteId: 's', label: 'Demo plant A1' } }), en, 'en')).toBe('Quality inspector at Demo plant A1')
+    expect(goesToWords(demoRule(1, 'ORDER_LATE_RISK'), it_, 'it')).toBe('Pianificatore, ovunque')
   })
 
   it('the same keys and placeholders in both languages, no empty text', () => {

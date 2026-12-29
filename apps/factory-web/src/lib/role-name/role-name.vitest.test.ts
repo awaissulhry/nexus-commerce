@@ -12,6 +12,7 @@ describe("a role's name", () => {
   it('is found by its kept English name where the answer has no key', () => {
     expect([roleName({ name: 'Quality inspector' }, 'it'), roleName({ name: 'production manager' }, 'it'), roleName({ name: 'Quality inspector' }, 'en')]).toEqual(['Ispettore qualità', 'Responsabile di produzione', 'Quality inspector'])
     expect(roleNames('Administrator, Sales', 'it')).toBe('Amministratore, Commerciale')
+    expect(roleNames('Sales · Seed night shift', 'it')).toBe('Commerciale · Seed night shift')
   })
   it('that somebody made stays as they wrote it, also when it is called like one of ours', () => {
     expect([roleName({ key: 'custom.42', name: 'Sales' }, 'it'), roleName({ name: 'Seed night shift' }, 'it')]).toEqual(['Sales', 'Seed night shift'])

@@ -45,12 +45,12 @@ export function roleName(role: NamedRole, locale: string): string {
   return system ? NAMES[system][locale === 'it' ? 'it' : 'en'] : role.name
 }
 
-/** Several of them in one text, as the server joins them ("Administrator, Sales"). */
+/** Several of them in one text, as the server joins them ("Administrator, Sales"; "Sales · Night shift lead"). */
 export const roleNames = (names: string, locale: string): string =>
   names
-    .split(', ')
-    .map((name) => roleName({ name }, locale))
-    .join(', ')
+    .split(/(, | · )/)
+    .map((part) => (/^(, | · )$/.test(part) ? part : roleName({ name: part }, locale)))
+    .join('')
 
 /** A sentence that the server wrote with a role's kept name in it. */
 export const saysRole = (sentence: string, role: NamedRole | null, locale: string): string => (role ? sentence.replace(role.name, () => roleName(role, locale)) : sentence)
