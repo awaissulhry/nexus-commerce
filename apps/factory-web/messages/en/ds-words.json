@@ -1269,6 +1269,7 @@
     "show": "Show password"
   },
   "lightbox": {
+    "notShown": "This picture cannot be shown here.",
     "title": "Photo {place} of {total}",
     "counter": "{place} of {total}",
     "previous": "Previous photo",

@@ -1,3 +1,4 @@
+import { throwAway } from '../../draft/thrown-away'
 import { z } from 'zod'
 import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
 import { SALES_ORDER_STATUSES } from '@nexus/factory-domain/sales/orders/orders' // N16
@@ -170,8 +171,8 @@ export function readSheet(api: ApiClient, query: SheetQuery, signal?: AbortSigna
 }
 
 /** Restrict on the floor (L6: `orders.manage`): only named workers see the order; `restricted: false` lifts it. */
-export function restrictOrder(api: ApiClient, orderId: string, body: { readonly version: number; readonly restricted: boolean }, idempotencyKey: string = newIdempotencyKey()): Promise<unknown> {
-  return api.post(`/sales/orders/${encodeURIComponent(orderId)}/restrict`, { body, schema: z.unknown(), idempotencyKey })
+export function restrictOrder(api: ApiClient, orderId: string, body: { readonly version: number; readonly restricted: boolean }, idempotencyKey: string = newIdempotencyKey()): Promise<{ readonly order: { readonly version: number }; readonly changed?: boolean | undefined }> {
+  return api.post(`/sales/orders/${encodeURIComponent(orderId)}/restrict`, { body, schema: z.object({ order: z.object({ version: z.number().int() }), changed: z.boolean().optional() }), idempotencyKey })
 }
 
 /**
@@ -179,7 +180,9 @@ export function restrictOrder(api: ApiClient, orderId: string, body: { readonly 
  * so a draft the customer started can be deleted with a reason (`override`; without one the server answers 409 override/CUSTOMER_DRAFT).
  */
 export function discardDraft(api: ApiClient, requestId: string, version: number, override?: OverrideInput, idempotencyKey: string = newIdempotencyKey()): Promise<{ discarded: true }> {
-  return api.post(`/sales/order-requests/${encodeURIComponent(requestId)}/discard`, { body: { version, ...(override ? { override } : {}) }, schema: z.object({ discarded: z.literal(true) }), idempotencyKey })
+  return throwAway(requestId, () =>
+    api.post(`/sales/order-requests/${encodeURIComponent(requestId)}/discard`, { body: { version, ...(override ? { override } : {}) }, schema: z.object({ discarded: z.literal(true) }), idempotencyKey }),
+  )
 }
 
 /** The most orders one "Give to the designer" takes (the route's own limit). */

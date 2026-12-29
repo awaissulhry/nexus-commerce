@@ -681,11 +681,11 @@ describe('owr-s2-fl4: Restrict on the floor of a Draft / Sent order, carried at 
     const row = await ok('aBuyer', 'POST', `${base(id)}/custom-lines`, { version: made.request.version, line: { description: 'Made-up secret jackets in leather', quantity: 2, choices: leather } })
     const lineId = row.request.customLines[0].id as string
     const v = row.request.version as number
-    await officeRestrictRequest(h.app, office() as never, id, { version: v, restricted: true })
+    expect((await officeRestrictRequest(h.app, office() as never, id, { version: v, restricted: true })).changed).toBe(true)
     const restrictedRow = async () => (await admin(`SELECT "floorRestricted", "floorRestrictedById", "floorRestrictedAt" IS NOT NULL AS "at", version, status::text AS status FROM "PortalOrderRequest" WHERE id = $1`, [id]))[0]
     expect(await restrictedRow()).toEqual({ floorRestricted: true, floorRestrictedById: ADA, at: true, version: v + 1, status: 'DRAFT' })
     // Asked as it already is: nothing written (no version, no second audit row).
-    await officeRestrictRequest(h.app, office() as never, id, { version: v + 1, restricted: true })
+    expect((await officeRestrictRequest(h.app, office() as never, id, { version: v + 1, restricted: true })).changed).toBe(false)
     expect((await restrictedRow())?.version).toBe(v + 1)
     const audits = await admin(`SELECT before, after FROM "AuditLog" WHERE action = 'orders.restrict' AND "recordType" = 'PortalOrderRequest' AND "recordId" = $1`, [id])
     expect(audits).toEqual([{ before: { floorRestricted: false }, after: expect.objectContaining({ floorRestricted: true }) }])

@@ -192,6 +192,8 @@ export interface DiscussAsk {
 export interface ShowInThreadAsk {
   readonly record: { readonly type: string; readonly id: string }
   readonly at: string
+  /** What the row says is a message (a question, an answer): the message itself, never the step nearest its time. */
+  readonly messageId?: string | null
 }
 
 /**

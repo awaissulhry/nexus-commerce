@@ -99,10 +99,11 @@
 .fw-of-det-row + .fw-of-det-row { border-top: 1px solid var(--nds-border-subtle); }
 .fw-of-det-tile { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: var(--nds-radius-md); background: var(--nds-surface); border: 1px solid var(--nds-border-subtle); color: var(--nds-text-2); }
 .fw-of-det-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-.fw-of-det-hold { display: flex; align-items: flex-end; gap: var(--nds-space-10); min-width: 0; }
-.fw-of-det-hold > .nds-field-w { flex: 1 1 auto; min-width: 0; }
+.fw-of-det-hold { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--nds-space-10); min-width: 0; }
+.fw-of-det-hold > .nds-field-w { flex: 1 1 340px; min-width: 0; /* the name of a file is read whole; its button takes the next line when there is no room for both */ }
 @container fwroom (max-width: 420px) {
-  .fw-of-det-hold { flex-direction: column; align-items: stretch; }
+  .fw-of-det-hold { flex-flow: column; align-items: stretch; }
+  .fw-of-det-hold > .nds-field-w { flex: none; }
 }
 
 /* ── F-OF-302 / F-OF-303: the card's ⋯ acts and the file windows (Who can see…, Rename…, Delete…, New version…, Mark as priced?) ── */

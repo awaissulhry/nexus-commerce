@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { DESIGNER_SHARE_WHATS } from '@nexus/factory-domain/brand-privacy/rules'
 import { APPROVAL_KINDS } from '@nexus/factory-domain/approvals-out/kinds'
 import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
+import { FLOOR_READERS } from '@nexus/factory-domain/sales/order-log/faces'
 import type { ApiClient } from '../api/client'
 import type { LatestChange, LogPage, LogRow, LogValue } from './model'
 
@@ -21,6 +22,7 @@ const valueSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('COUNT'), n: z.number() }),
   z.object({ kind: z.literal('PICTURE'), fileId: z.string().nullable() }),
   z.object({ kind: z.literal('PRIVATE'), what: z.enum(DESIGNER_SHARE_WHATS) }), // N22
+  z.object({ kind: z.literal('FLOOR'), who: z.enum(FLOOR_READERS) }),
 ])
 /** A value, or null: absent, null, or a kind this web does not know. */
 const maybeValue = valueSchema.nullable().optional().catch(null).transform((value): LogValue | null => value ?? null)

@@ -608,9 +608,17 @@ function Docked({ host, model, actions, base, reminder, wall, talk }: { host: Do
   }, [discussAsk, clearDiscuss, key])
   const showAsk = frame?.showAsk ?? null
   const clearShow = frame?.clearShow
+  // The panel may open with this very press: until its feed is read nothing is near, and the ask waits.
+  const feedRead = model.feed.state === 'ready'
+  const showMessage = useRef(jumpInView)
+  showMessage.current = jumpInView
   useEffect(() => {
-    if (!showAsk || showAsk.record.type !== key.type || showAsk.record.id !== key.id) return
+    if (!showAsk || !feedRead || showAsk.record.type !== key.type || showAsk.record.id !== key.id) return
     clearShow?.()
+    if (showAsk.messageId) {
+      void showMessage.current(showAsk.messageId)
+      return
+    }
     setView('all')
     const step = stepNearest(latestBox.current.events, showAsk.at)
     if (!step) {
@@ -622,7 +630,7 @@ function Docked({ host, model, actions, base, reminder, wall, talk }: { host: Do
       centreInList(target) // tw- fx2 (G-3): the list scrolls, never the page
       target?.focus({ preventScroll: true })
     })
-  }, [showAsk, clearShow, key, notify])
+  }, [showAsk, clearShow, feedRead, key, notify])
   const followersAsked = doorAsked === 'followers' // F-OP-212: this thread's own door only
   const clearDoor = frame?.clearDoor
   useEffect(() => {

@@ -3,10 +3,10 @@ import type { Prisma } from '@nexus/factory-db'
 import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { reachesEveryParty, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions' // B-SA-042
-import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { customerAsked, stillToAccept, type AmendLineInput } from '@nexus/factory-domain/sales/amendments/amendments'
+import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { customerAsked, stillToAccept, type AmendLineInput, amendStateProblem } from '@nexus/factory-domain/sales/amendments/amendments'
 import { cancelFeeFor, type CancelFee } from '@nexus/factory-domain/sales/change-requests/fee'
-import { amendmentLinesOf, answerProblems, ORDER_REQUEST_KIND_WORDS, rulesOf, type AskedCell, type OrderRequestKind, type Words } from '@nexus/factory-domain/sales/change-requests/rules'
+import { amendmentLinesOf, answerProblems, linesFixedWords, ORDER_REQUEST_KIND_WORDS, rulesOf, type AskedCell, type OrderRequestKind, type Words } from '@nexus/factory-domain/sales/change-requests/rules'
 // B-PR-27a: a line in another colourway (a new line, the old one closed short).
 import { colourCutWords, colourKeepsTotal, colourLinesOf } from '@nexus/factory-domain/sales/change-requests/rules'
 // owr-ov-b4 (BLOCKS B49; the override kit): a colour already cut, accepted anyway with a reason.
@@ -523,7 +523,12 @@ export async function acceptPreviewOf(db: Reader, tenantId: string, row: OfficeR
     if (body) {
       const facts = await readOrderFacts(db, order)
       const plan = await planAmendment(db, order, order.status, facts, body, now)
-      if (isIssueList(plan)) problems.push(...plan)
+      // The order's state speaks alone, before any line: the office reads it in its own language, not as a code in English.
+      const fixed = amendStateProblem(order.status) === null ? null : linesFixedWords(order.status)
+      if (fixed) {
+        problems.push({ path: 'request/LINES_FIXED', message: fixed.en })
+        known.set('request/LINES_FIXED', fixed)
+      } else if (isIssueList(plan)) problems.push(...plan)
       else {
         // owr-s3-asks (D3): the preview says what Accept does — the same rule as Accept's amendInCommand: a colour that keeps the total
         // asks nobody; else asked only when what the customer pays goes up, and not when the customer said yes already (the person who

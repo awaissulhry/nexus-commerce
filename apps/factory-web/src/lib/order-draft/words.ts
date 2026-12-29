@@ -28,6 +28,7 @@ export const OFFICE_VOICE: ReadonlySet<string> = new Set([
   'cell.productPh',
   'cf.quoteNext',
   'draftPage.measure.LATER', // od-fx8 W-22: "They send the measures later."
+  'draftPage.roster.attachClosed', // the office asks the customer for the sheets; it does not send them to itself
   'draftPage.roster.privacy', // od-fx10 W-31: "the customer's riders and team"
   // od-fx2: a reordered row's origin, in the office's voice (the customer's order)
   'lines.fromDay',
