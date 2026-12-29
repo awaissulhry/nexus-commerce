@@ -11,6 +11,9 @@
 }
 
 .fw-many-note {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: normal;
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }

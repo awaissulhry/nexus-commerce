@@ -216,6 +216,12 @@
   padding-bottom: var(--nds-space-8);
   background: var(--nds-bg);
 }
+/* The customer's name can be in an act: a long one goes on below, inside its button. */
+.fw-list-cards > .nds-cardlist-bulk .nds-btn {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+}
 .fw-rcf .fw-list-cards > .nds-cardlist-bulk {
   top: calc(var(--fw-rcf-top, 16px) - 16px + 28px + var(--nds-space-8));
 }
@@ -278,6 +284,17 @@
   width: 100%;
 }
 
+/* Rows are ticked and one line is too short for what to do with them (a tablet, a narrow page): the acts keep their words and take a second line. The
+   design system leaves only their pictures then, and an act without one stood there as an empty button. */
+.nds-grid-card > .nds-toolbar > .nds-grid-selbar[data-fit~='icons'] {
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  row-gap: var(--nds-space-6);
+  min-width: 0;
+}
+.nds-grid-card > .nds-toolbar > .nds-grid-selbar[data-fit~='icons'] .nds-grid-selbar-lbl {
+  display: inline;
+}
 /* The filler at the end of the bar has nothing to push. When the bar goes on in a second line it stood there alone, an empty line. */
 .fw-list .nds-toolbar > .grow:last-child {
   display: none;
