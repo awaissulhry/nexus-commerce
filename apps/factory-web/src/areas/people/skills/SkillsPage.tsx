@@ -132,7 +132,7 @@ export function SkillsPage() {
   )
   const named = (narrowed ? everyone : null) ?? value?.rows ?? null
   const people = useMemo<PersonOption[]>(() => (named ? named.map((row) => ({ employeeId: row.employeeId, name: row.name, companyId: row.companyId, siteId: row.siteId })) : duePeople), [named, duePeople])
-  const localToday = useMemo(() => plantDayOf(), [])
+  const localToday = plantDayOf()
   const trainingToday = value?.today ?? localToday
   const training = useTraining(api, trainingRights, trainingAddress, { companyId: session.company?.id ?? null, siteId, today: trainingToday, people }, goTraining, (key, words) => {
     ownUntil.current = Date.now() + OWN_MS

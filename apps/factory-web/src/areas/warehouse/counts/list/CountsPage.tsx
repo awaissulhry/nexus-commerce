@@ -16,8 +16,7 @@ import { openPdf } from '../papers'
 import { CountsListView } from './view/CountsListView'
 // B-W2b-320: the count schedules (Due counts, the tile, Count schedule, Start count), the freeze and class of New count.
 import { useCountSchedules } from '../depth/use-count-schedules'
-import { todayIn } from '../../lots/depth/model'
-import { pageTimeZone, pageDayOf } from '../../../../lib/i18n/clock'
+import { pageTimeZone, pageDayOf, plantDayOf } from '../../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/warehouse/counts` (SCR-132): the saved row (`?view=`), the search (`?q=`) and the site (`?site=`) in the
@@ -123,7 +122,7 @@ function CountsContainer() {
     onlySiteId: sites.length === 1 ? sites[0]!.id : null,
     can,
     locations: can.locations,
-    today: todayIn(pageTimeZone()),
+    today: plantDayOf(),
     onStarted: (countId) => router.push(`${prefix}/warehouse/counts/${encodeURIComponent(countId)}`),
     onChanged: () => void load(),
   })

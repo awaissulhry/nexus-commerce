@@ -98,7 +98,7 @@ const body = (over: Json = {}): Json => {
     transportBy: 'CARRIER',
     carrierName: 'Demo Corriere',
     trackingNumber: 'DEMO-TRK-1',
-    externalDdt: { number: `PAPER-${++counter}/2026`, date: leftOn(shippedAt) },
+    externalDdt: { number: `PAPER-${++counter}/2026`, date: leftOn(shippedAt, 'Europe/Rome') },
     ddtRequired: true,
     shippedAt,
     ...over,
