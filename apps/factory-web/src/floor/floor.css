@@ -843,3 +843,12 @@ span.nds-floor-card-icon {
 div.nds-camscan-view {
   border-radius: var(--nds-radius-xl);
 }
+/* The finger is on it (frame/press-look.ts): a thick line inside and a darker ground, on every button of the floor, before the page has worked out
+   anything. No movement, so it is the same where less movement is asked for. */
+html[data-density='floor'] :is(button, a, [role='button'], [role='radio'], [role='tab'])[data-pressed='true'] {
+  box-shadow: inset 0 0 0 3px currentcolor;
+  filter: brightness(0.92);
+}
+:root.dark[data-density='floor'] :is(button, a, [role='button'], [role='radio'], [role='tab'])[data-pressed='true'] {
+  filter: brightness(1.18);
+}

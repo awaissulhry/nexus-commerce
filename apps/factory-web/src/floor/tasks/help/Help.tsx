@@ -28,6 +28,7 @@ import { addDetails, HURT_TILE, hurtFirst, readHelpStation, type HelpCall, type 
 import { askOf, CALL_ANSWER, CALL_SEND, callOfPress, callWords, closePayload, detailsHeld, detailsOf, freeIn, heldBy, looseCalls, newlyOnTheWay, ownQueued, queuedCalls, reasonPicked, sendPayload, tilePress } from './model'
 import { callToFollow, followTaken, SEEN_CALLS } from './follow'
 import { keepHelp, keptHelp, numberHere } from './kept'
+import { afterLook } from '../../frame/press-look'
 import { siteNumberOf } from '../../frame/site-number'
 import { hurtWaiting, pressHurt } from './hurt'
 import { asksVoice, helpOffer } from './six'
@@ -372,7 +373,8 @@ export function FloorHelp() {
         if (action.tile.picture === 'machine' && machines.length > 0) return setStep({ kind: 'machines' })
         // With no network a voice note cannot go: the call goes all the same.
         sayNext.current = asksVoice(action.tile.picture) && online
-        return action.tile.type ? void press(action.tile.type.id) : undefined
+        // The picture shows the finger first, then its call is worked out.
+        return action.tile.type ? afterLook(() => void press(action.tile.type!.id)) : undefined
       case 'stopped':
         return void reportStopped(action.machineId)
       case 'scanTag':
