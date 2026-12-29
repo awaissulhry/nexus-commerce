@@ -1,5 +1,6 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import { useToast } from '@nexus/ui/components'
+import { seenOnly } from './seen-only'
 
 /** Long enough for two short sentences: the line where it stands is out of sight. */
 export const SAID_MS = 8_000
@@ -33,7 +34,7 @@ export function useSaidInSight<E extends HTMLElement>(words: string | null, turn
   const { toast } = useToast()
   useEffect(() => {
     const part = line.current
-    if (words && part && !inSight(part.getBoundingClientRect(), seenAround(part))) toast(words, 'info', { duration: SAID_MS })
+    if (words && part && !inSight(part.getBoundingClientRect(), seenAround(part))) toast(seenOnly(words), 'info', { duration: SAID_MS })
   }, [words, turn, toast])
   return line
 }
