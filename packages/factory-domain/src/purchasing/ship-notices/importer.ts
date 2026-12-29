@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import { cell } from '../../imports/cells'
 import { defineImporter, type Importer, type RowIssue, type RowValues } from '../../imports/importer'
 import { QUANTITY_SCALE } from '../../inventory/ledger/moves'
@@ -48,9 +49,9 @@ export const packingListImporter = defineImporter({
   batchSize: SHIP_NOTICE_LIMITS.hides,
   validateRow: (values: RowValues): RowIssue[] => {
     const issues: RowIssue[] = []
-    if (values.area !== undefined && new Dec(String(values.area)).lessThanOrEqualTo(0)) issues.push({ column: 'area', message: 'A hide has an area above 0.' })
-    if (values.thicknessMm !== undefined && new Dec(String(values.thicknessMm)).greaterThan(MAX_THICKNESS_MM)) issues.push({ column: 'thicknessMm', message: `At most ${MAX_THICKNESS_MM} mm.` })
-    if (values.thicknessMm !== undefined && new Dec(String(values.thicknessMm)).lessThanOrEqualTo(0)) issues.push({ column: 'thicknessMm', message: 'Above 0.' })
+    if (values.area !== undefined && new Dec(String(values.area)).lessThanOrEqualTo(0)) issues.push({ column: 'area', ...inWords('A hide has an area above 0.', 'Una pelle ha un’area sopra lo zero.') })
+    if (values.thicknessMm !== undefined && new Dec(String(values.thicknessMm)).greaterThan(MAX_THICKNESS_MM)) issues.push({ column: 'thicknessMm', ...inWords(`At most ${MAX_THICKNESS_MM} mm.`, `Al massimo ${MAX_THICKNESS_MM} mm.`) })
+    if (values.thicknessMm !== undefined && new Dec(String(values.thicknessMm)).lessThanOrEqualTo(0)) issues.push({ column: 'thicknessMm', ...inWords('Above 0.', 'Sopra lo zero.') })
     return issues
   },
 })

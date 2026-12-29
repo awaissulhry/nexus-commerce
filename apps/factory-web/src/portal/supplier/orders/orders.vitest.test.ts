@@ -123,6 +123,8 @@ describe('the answer', () => {
     expect(windowAfter(null, { canAnswer: true, state: 'TO_CONFIRM' })).toEqual({ again: false, over: null, problem: null })
     expect(windowAfter('forbidden', { canAnswer: true, state: 'TO_CONFIRM' }).problem).toBe('forbidden')
     for (const file of ['./OrdersPage.tsx', './OrderPage.tsx', '../home/SupplierHome.tsx']) expect(readFileSync(new URL(file, import.meta.url), 'utf8'), file).toMatch(/windowAfter\(/)
+    // Home keeps the page it has when the second reading fails: those lines are old, so nobody is asked to say yes to them as new ones.
+    expect(readFileSync(new URL('../home/SupplierHome.tsx', import.meta.url), 'utf8')).toMatch(/windowAfter\(dialog\.problem, dialog\.old \? null :/)
   })
 
   it('comes to what the API says: a decline only when no line was confirmed before', () => {
