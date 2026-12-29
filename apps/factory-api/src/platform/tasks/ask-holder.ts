@@ -51,7 +51,7 @@ interface HolderSought {
  * Everybody who holds a right over the company (and the customer), in the order they are asked. Who is held to some customers alone is asked for
  * those, and for nothing that belongs to no customer: they cannot do it, and their name says whose person they are.
  */
-async function holdersOf(db: FactoryClient, ask: HolderSought, now: Date): Promise<string[]> {
+export async function holdersOf(db: FactoryClient, ask: HolderSought, now: Date): Promise<string[]> {
   const reaches = {
     ...liveAssignment(now),
     AND: [{ OR: [{ allCompanies: true }, ...(ask.companyId ? [{ companyIds: { has: ask.companyId } }] : [])] }, { OR: [{ partyIds: { isEmpty: true } }, ...(ask.partyId ? [{ partyIds: { has: ask.partyId } }] : [])] }],

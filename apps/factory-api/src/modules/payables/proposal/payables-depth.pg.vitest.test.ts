@@ -26,6 +26,7 @@ import { createGateway } from '../../../platform/gateway/gateway'
 import { ruleContext, type Draft } from '../../../platform/notifications/fan-out'
 import { MONEY_RULES } from '../../../platform/notifications/rules/money'
 import { systemContext } from '../../../platform/outbox/system'
+import { remittancesAgain } from './remittance'
 import { createPayablesSdi, usePayablesSdi } from '../sdi'
 
 /**
@@ -311,6 +312,30 @@ describe('the weekly payment proposal (FIN-140, FIN-142; PQ1:01, PQ1:02)', () =>
     expect(mail!.subject + mail!.bodyText).not.toMatch(/\d{4}-\d{2}-\d{2}/)
     expect(mail!.bodyText).toContain('CRO 0000-TEST-404')
     expect(mail!.bodyText).not.toMatch(/IT\d\d[A-Z]\d/)
+  })
+
+  it('nobody to tell that we paid: a task for who recorded it, no amount in it; once the supplier has a contact the mail goes by itself and the task is done', async () => {
+    const told = () => admin<Json>(`SELECT status::text AS status, title, description, "assigneeId" FROM "Task" WHERE "recordType" = 'Party' AND "recordId" = $1`, [A.P2])
+    const contact = (email: string | null) => admin(`UPDATE "PartyContact" SET email = $2 WHERE "partyId" = $1 AND name = 'Test Accounts P2'`, [A.P2, email])
+    const system = callerFor(h.database, systemContext(A.tenant, newId()))
+    await contact(null)
+    await admin(`UPDATE "PartyContact" SET email = NULL WHERE "partyId" = $1`, [A.P2])
+    const invoice = (await ok(approve('approverA', await sdiInvoice('T403-0946', [{ description: 'Campioni ter', quantity: '1', unitPrice: '51.00' }])))).invoice
+    let next = (await ok(call('clerk', 'POST', '/payables/proposals', { companyId: A.company, lines: [{ invoiceId: invoice.id }] }), 201)).proposal
+    await stepUp(h, owner.browser, owner.secret)
+    next = (await as(owner, 'POST', `/payables/proposals/${next.id}/approve`, { version: next.version })).body.proposal
+    const paid = await as(owner, 'POST', `/payables/proposals/${next.id}/paid`, { version: next.version, paidOn: TODAY, paymentRef: 'CRO 0000-TEST-405' })
+    expect([paid.status, paid.body.remittances]).toEqual([200, [expect.objectContaining({ partyId: A.P2, sent: false, held: 'NO_CONTACT' })]])
+    const [task, ...more] = await told()
+    expect(more).toEqual([])
+    expect(task).toMatchObject({ status: 'OPEN', assigneeId: owner.id, description: expect.stringContaining('T403-0946') })
+    expect(task!.title + task!.description).not.toMatch(/51|62[.,]22/)
+    expect(await remittancesAgain(system, A.P2)).toBe(0)
+    expect(await told()).toHaveLength(1)
+    await contact('accounts.t403@example.com')
+    expect(await remittancesAgain(system, A.P2)).toBe(1)
+    expect((await told()).map((row) => row.status)).toEqual(['DONE'])
+    expect(await remittancesAgain(system, A.P2)).toBe(0)
   })
 })
 
