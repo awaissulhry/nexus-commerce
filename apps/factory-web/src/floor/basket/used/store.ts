@@ -1,5 +1,6 @@
 import { OWN_UNDO_MINUTES } from '@nexus/factory-domain/inventory/stock-now/acts'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
+import type { TaskProblem } from '../../tasks/shared/task-api'
 import type { DoneEntry } from '../undo/store'
 import { readUsed, sayUsed, unsayUsed, type UsedGone, type UsedLeft, type UsedMaterial, type UsedNumber } from './api'
 
@@ -34,6 +35,15 @@ export interface UsedState {
 
 /** Only a Done of the cutting step that the office wrote asks (kept on the phone, or a repair: nothing to ask yet). */
 export const asksUsed = (entry: DoneEntry): boolean => entry.from?.no === CUTTING && entry.scanId !== null && Boolean(entry.bundleId) && !entry.repair
+
+/** The office answered, and it is no: the same press again would say the same. Everything else may be a lost answer. */
+const SAID_NO: ReadonlySet<TaskProblem['kind']> = new Set(['refused', 'conflict', 'invalid', 'notFound'])
+
+/** The hides the question named, for a plain yes; null: nothing of it is kept hide by hide. */
+const namedOf = (materials: readonly UsedMaterial[]): readonly UsedNumber[] | null => {
+  const named = materials.flatMap((row) => (row.byHide && row.hideIds.length > 0 ? [{ itemId: row.itemId, itemColourId: row.itemColourId, hideIds: row.hideIds }] : []))
+  return named.length > 0 ? named : null
+}
 
 export class UsedStore {
   private state: UsedState | null = null
@@ -79,17 +89,19 @@ export class UsedStore {
   /** Another person on the device, or nobody. */
   readonly forget = (personId: string | null): void => (this.state && this.state.personId !== personId ? this.close() : undefined)
 
-  /** Yes (`numbers` null: as planned), or the numbers. The same key goes again after an answer that was lost. */
+  /**
+   * Yes (`numbers` null: as it stands here), or the numbers. A yes names the hides that stood in the question: when one of them is gone the
+   * office says so, and never writes another one as cut. The same key goes again after an answer that was lost.
+   */
   readonly say = async (api: ApiClient, numbers: readonly UsedNumber[] | null, sure = false): Promise<void> => {
     const now = this.state
     if (!now || now.busy || now.step === 'said') return
     const { turn } = this
     this.set({ ...now, busy: true, failed: null })
-    const answer = await sayUsed(api, now.bundleId, numbers, sure, (this.key ??= newIdempotencyKey()))
+    const answer = await sayUsed(api, now.bundleId, numbers ?? namedOf(now.materials), sure, (this.key ??= newIdempotencyKey()))
     if (turn !== this.turn) return
     if (!answer.ok) {
-      const { kind } = answer.problem
-      if (kind !== 'refused' && kind !== 'invalid') return this.set({ ...now, busy: false, failed: 'say' })
+      if (!SAID_NO.has(answer.problem.kind)) return this.set({ ...now, busy: false, failed: 'say' })
       // The office said no: what stands here is old. The question is read again.
       this.key = null
       const fresh = await readUsed(api, now.bundleId)

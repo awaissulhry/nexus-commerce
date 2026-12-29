@@ -123,12 +123,12 @@ export function UsedCard({ used, locale, onAct }: { readonly used: UsedState; re
 type Values = Readonly<Record<string, number | null | readonly string[]>>
 const isHides = (value: Values[string] | undefined): value is readonly string[] => Array.isArray(value)
 
-/** What the window sends: only what is not as planned; what nobody touched goes to the last digit. */
+/** What the window sends: every leather by its hides, as they stand here; of what is measured only what is not as planned, for that goes to the last digit. */
 export function numbersOf(materials: readonly UsedMaterial[], values: Values): UsedNumber[] {
   return materials.flatMap((row): UsedNumber[] => {
     const value = values[keyOf(row)]
     const of = { itemId: row.itemId, itemColourId: row.itemColourId }
-    if (isHides(value)) return value.length === row.hideIds.length && value.every((id) => row.hideIds.includes(id)) ? [] : [{ ...of, hideIds: value }]
+    if (isHides(value)) return [{ ...of, hideIds: value }]
     return value === toHundredth(row.quantity) ? [] : [{ ...of, quantity: String(value ?? 0) }]
   })
 }

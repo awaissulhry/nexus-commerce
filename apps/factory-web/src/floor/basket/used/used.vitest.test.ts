@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { ApiClient, HttpMethod, RequestOptions } from '../../../lib/api/client'
-import { networkError } from '../../../lib/api/errors'
+import { apiErrorFrom, networkError } from '../../../lib/api/errors'
 import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { CUTTING, STITCHING } from '../fixtures'
@@ -41,6 +41,7 @@ function office(answer: (method: HttpMethod, path: string) => unknown) {
   const api = { request, get: (path: string, options: never) => request('GET', path, options), post: (path: string, options: never) => request('POST', path, options), bytes: async () => new Uint8Array() } as unknown as ApiClient
   return { api, calls }
 }
+const refusedByOffice = () => apiErrorFrom(409, { error: { code: 'conflict', message: 'This hide is not free here any more. Look again.', issues: [] } })
 const answers = (method: HttpMethod, path: string) => (method === 'GET' ? ASK : path.endsWith('/back') ? { actId: 'act-1', kind: 'GIVEN', moves: 2 } : SAID)
 async function asked(from = office(answers)) {
   const store = new UsedStore()
@@ -74,10 +75,10 @@ describe('when it is asked', () => {
 })
 
 describe('the answer', () => {
-  it('yes sends no number; what left the stock is said, and goes back in one press', async () => {
+  it('yes sends the hides it named, and no number; what left the stock is said, and goes back in one press', async () => {
     const { store, api, calls } = await asked()
     await store.say(api, null)
-    expect(calls.at(-1)).toMatchObject({ method: 'POST', path: '/production/baskets/b-1/used', body: {} })
+    expect(calls.at(-1)).toMatchObject({ method: 'POST', path: '/production/baskets/b-1/used', body: { materials: [{ itemId: 'i-1', itemColourId: 'c-1', hideIds: ['h-1', 'h-2'] }] } })
     expect(store.getSnapshot()).toMatchObject({ step: 'said', actId: 'act-1', gone: GONE, left: [] })
     // A Done taken back after it: what was answered stands, with its own way back.
     store.unasked()
@@ -113,6 +114,13 @@ describe('the answer', () => {
     const [first, second] = calls.filter((call) => call.method === 'POST')
     expect(second!.key).toBe(first!.key)
     expect(store.getSnapshot()?.step).toBe('said')
+  })
+  it('the hide it named is gone: nothing is written, the question is read again and says so', async () => {
+    const FRESH = { ...ASK, asks: [{ ...LEATHER, hideIds: ['h-3'], quantity: '40.0000' }] }
+    let gone = false
+    const { store, api } = await asked(office((method) => (method === 'POST' ? ((gone = true), refusedByOffice()) : gone ? FRESH : ASK)))
+    await store.say(api, null)
+    expect(store.getSnapshot()).toMatchObject({ step: 'ask', failed: 'changed', materials: [{ hideIds: ['h-3'] }] })
   })
   it('answered on another tablet: it closes without a word', async () => {
     const { store, api } = await asked(office((method) => (method === 'GET' ? ASK : { actId: null, given: [], leftOut: [], before: true })))
@@ -168,8 +176,8 @@ describe('which hide', () => {
     expect(hideOfScan(HIDES, 'HIDE-0009')).toBeNull()
     expect(hideOfScan(HIDES, '  ')).toBeNull()
   })
-  it('only what is not as planned is sent: the hides by their number, a length as a number', () => {
-    expect(numbersOf([LEATHER, LINING], { 'i-1|c-1': ['h-2', 'h-1'], 'i-2|': 5 })).toEqual([])
+  it('a leather is always sent by its hides, a length only when it is not as planned', () => {
+    expect(numbersOf([LEATHER, LINING], { 'i-1|c-1': ['h-2', 'h-1'], 'i-2|': 5 })).toEqual([{ itemId: 'i-1', itemColourId: 'c-1', hideIds: ['h-2', 'h-1'] }])
     expect(numbersOf([LEATHER, LINING], { 'i-1|c-1': ['h-3'], 'i-2|': 4.5 })).toEqual([
       { itemId: 'i-1', itemColourId: 'c-1', hideIds: ['h-3'] },
       { itemId: 'i-2', itemColourId: null, quantity: '4.5' },
