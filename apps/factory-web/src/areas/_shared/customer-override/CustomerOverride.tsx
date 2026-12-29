@@ -385,7 +385,7 @@ function Part({ source, customer, version, layout = 'block', about = null, host 
   const say = (phrase: Phrase | null): string | null => (phrase ? t(phrase.key, { customer, ...phrase.params }) : null)
   const held = act ? overrideHeld(request, act, { can: host.can, offline: live === 'offline', busy, locale }) : null
   const button = act ? (
-    <Button size="sm" variant={act === 'decide' ? 'secondary' : 'quiet'} heldReason={say(held)} aria-haspopup="dialog" onClick={() => openAct(act)}>
+    <Button size="sm" variant={act === 'decide' || layout === 'beside' ? 'secondary' : 'quiet'} heldReason={say(held)} aria-haspopup="dialog" onClick={() => openAct(act)}>
       {act === 'decide' ? <Gavel size={13} aria-hidden /> : <Undo2 size={13} aria-hidden />} {t(act === 'decide' ? 'act.decide' : isDesignYes(request) ? 'takeBack.act' : 'act.reverse', { customer })}
     </Button>
   ) : undo ? (

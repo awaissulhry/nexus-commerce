@@ -27,15 +27,20 @@ export async function designMade(db: Reader, orderId: string, requestId: string)
   const { timezone } = (await db.salesOrder.findUniqueOrThrow({ where: { id: orderId }, select: { company: { select: { timezone: true } } } })).company
   return {
     printedAt: print ? new Date(print.at) : null,
-    papers: print ? await papersOf(db, read, requestId, print.lines) : [],
+    papers: print ? await papersOf(db, read, orderId, requestId, print.lines) : [],
     cut: products.map(({ id, line, name }) => ({ line, name, on: businessDate(new Date(cut.find((one) => one.line === id)!.since), timezone) })),
   }
 }
 
-async function papersOf(db: Reader, { facts, files }: DesignRead, requestId: string, lineIds: readonly string[]): Promise<string[]> {
-  if (lineIds.length === 0) return (facts.questions.find((question) => question.id === requestId)?.files ?? []).flatMap((file) => files.get(file.id)?.originalName ?? [])
+/** Never none: a paper that has no name of its own goes by the order's. */
+async function papersOf(db: Reader, { facts, files }: DesignRead, orderId: string, requestId: string, lineIds: readonly string[]): Promise<string[]> {
+  const order = async () => [(await db.salesOrder.findUniqueOrThrow({ where: { id: orderId }, select: { number: true } })).number]
+  if (lineIds.length === 0) {
+    const names = (facts.questions.find((question) => question.id === requestId)?.files ?? []).flatMap((file) => files.get(file.id)?.originalName ?? [])
+    return names.length > 0 ? names : order()
+  }
   const cells = await db.workOrderSize.findMany({ where: { salesOrderLineId: { in: [...lineIds] }, workOrder: { status: { not: 'CANCELLED' } } }, select: { workOrder: { select: { number: true } } } })
-  return [...new Set(cells.map((cell) => cell.workOrder.number))].sort()
+  return cells.length > 0 ? [...new Set(cells.map((cell) => cell.workOrder.number))].sort() : order()
 }
 
 /** These lines of the order as a person names them: the line and the product, in the order's own order. */

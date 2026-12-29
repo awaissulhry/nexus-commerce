@@ -205,7 +205,7 @@ function DesignAgreement({ order, model, actions, state, title, info, askButton,
   const flow = model.flow!
   const designWaits = flow.design.state === 'WAITS'
   // Each with its own way back; a proof on paper is their own word and has none.
-  const designYeses = flow.design.answers ?? []
+  const designYeses = [...(flow.design.answers ?? [])].sort((a, b) => (a.products?.[0]?.line ?? 0) - (b.products?.[0]?.line ?? 0))
   const { approved } = flow.design
   const ownWord = approved && !designYeses.some((yes) => yes.at === approved.at) ? approved : null
   const confirmed = order.status !== 'PENDING_APPROVAL' && order.status !== 'CANCELLED'
