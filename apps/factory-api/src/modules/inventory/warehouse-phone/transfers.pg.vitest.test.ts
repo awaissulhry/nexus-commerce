@@ -1,3 +1,4 @@
+import { businessDate } from '@nexus/factory-domain/core/time'
 import { randomBytes } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -34,7 +35,7 @@ let connection: Redis
 let localRoot = ''
 let serial = 0
 const idem = () => `pallet-${Date.now()}-${++serial}`
-const YEAR = String(new Date().getUTCFullYear())
+const YEAR = businessDate(new Date()).slice(0, 4)
 const extra = { transit: newId(), user: newId(), door: newId(), ana: newId(), luca: newId(), eva: newId(), phoneA: newId(), phoneA2: newId(), phoneC: newId(), phoneC2: newId() }
 
 const grant = (permissions: readonly Permission[], companies: Grant['companies'] = 'all', sites: Grant['sites'] = 'all'): Grant => ({ permissions, companies, sites, parties: 'all' })
