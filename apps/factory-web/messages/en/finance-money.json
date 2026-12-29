@@ -153,6 +153,7 @@
       "SAME_TWICE": "The same number is in it twice: ask the supplier for a right file.",
       "OTHER_SUM": "This number is here already, but with another sum. A file can be changed: ask the supplier which one is right.",
       "OTHER_ACCOUNT": "This invoice is here already, but with another bank account. Call the supplier before you pay.",
+      "OURS_NOT_YOU": "{who} is a supplier of every company: their tax number is written by who may change them for every company.",
       "MAYBE_OURS": "{who} may be a supplier of ours already: bring the file again, and answer the question.",
       "NOT_YOURS": "A colleague looks after this supplier: give it to them.",
       "TWO_SUPPLIERS": "{who} is twice among the suppliers: keep one, then try again.",
@@ -359,6 +360,7 @@
     "ORDER": "The file names our order {order}.",
     "NAME": "The name is the same, and here it has no tax number yet.",
     "LIKE": "The name is nearly the same, and here it has no tax number yet.",
+    "notYou": "They are a supplier of every company: who may change them for every company says yes.",
     "need": "First say if it is our supplier, or somebody else",
     "thenForGood": "With yes the tax number {number} is written there, and the invoice comes in. That is not undone later.",
     "yes": "Yes, it is them",
@@ -391,6 +393,7 @@
     "emptyNext": "The next one is on {day}.",
     "emptyNone": "No invoice of a supplier is open.",
     "no": {
+      "NEW_OURS_NOT_YOU": "is a supplier of every company: who may change them for every company says yes",
       "NEW_MAYBE_OURS": "may be a supplier of ours already. Look at the line again, and answer",
       "NEW_NOT_WAITING": "somebody added them already",
       "NEW_CONFLICT": "it changed meanwhile: look again",

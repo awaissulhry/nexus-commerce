@@ -41,7 +41,7 @@ export const senderOf = (row: Pick<FileRow, 'sender' | 'key'>): string => row.se
 export type OursAnswers = Readonly<Record<string, 'YES' | 'NO'>>
 /** "Is it ours?" stands once for a sender, on their first file. Yes stands there already only when the file names our order; a name alone waits for a person. */
 export const asksOurs = (rows: readonly FileRow[], row: FileRow): boolean => row.state === 'NEW' && !!row.maybe && rows.find((one) => one.state === 'NEW' && senderOf(one) === senderOf(row)) === row
-export const oursOf = (row: FileRow, answers: OursAnswers): 'YES' | 'NO' | null => (row.state !== 'NEW' || !row.maybe ? null : (answers[senderOf(row)] ?? (row.maybe.by === 'ORDER' ? 'YES' : null)))
+export const oursOf = (row: FileRow, answers: OursAnswers): 'YES' | 'NO' | null => (row.state !== 'NEW' || !row.maybe ? null : (answers[senderOf(row)] ?? (row.maybe.by === 'ORDER' && row.maybe.may ? 'YES' : null)))
 export const oursWaits = (rows: readonly FileRow[], answers: OursAnswers): boolean => rows.some((row) => asksOurs(rows, row) && oursOf(row, answers) === null)
 export const oursSaid = (rows: readonly FileRow[], answers: OursAnswers): { key: string; partyId: string | null }[] => rows.filter((row) => asksOurs(rows, row)).map((row) => ({ key: row.key, partyId: oursOf(row, answers) === 'YES' ? row.maybe!.id : null }))
 /** Their names, each once: they become suppliers with the same press. Who is ours already, or may be, is none of them. */

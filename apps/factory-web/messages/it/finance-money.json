@@ -153,6 +153,7 @@
       "SAME_TWICE": "Dentro c’è due volte lo stesso numero: chiedi al fornitore un file giusto.",
       "OTHER_SUM": "Questo numero è già qui, ma con un’altra somma. Un file si può cambiare: chiedi al fornitore qual è giusta.",
       "OTHER_ACCOUNT": "Questa fattura è già qui, ma con un altro conto bancario. Chiama il fornitore prima di pagare.",
+      "OURS_NOT_YOU": "{who} è un fornitore di tutte le società: la sua partita IVA la scrive chi lo può cambiare per tutte.",
       "MAYBE_OURS": "{who} è forse già tra i nostri fornitori: porta di nuovo il file, e rispondi alla domanda.",
       "NOT_YOURS": "Questo fornitore lo segue un collega: dalla a chi lo segue.",
       "TWO_SUPPLIERS": "{who} c’è due volte tra i fornitori: tienine uno, poi riprova.",
@@ -359,6 +360,7 @@
     "ORDER": "Nel file c’è il nostro ordine {order}.",
     "NAME": "Ha lo stesso nome, e da noi è ancora senza partita IVA.",
     "LIKE": "Il nome è quasi lo stesso, e da noi è ancora senza partita IVA.",
+    "notYou": "È un fornitore di tutte le società: il sì lo dice chi lo può cambiare per tutte.",
     "need": "Prima di’ se è il nostro fornitore, o un altro",
     "thenForGood": "Con il sì la partita IVA {number} viene scritta lì, e la fattura entra. Poi non si annulla.",
     "yes": "Sì, è lui",
@@ -391,6 +393,7 @@
     "emptyNext": "La prossima è il {day}.",
     "emptyNone": "Nessuna fattura di un fornitore è aperta.",
     "no": {
+      "NEW_OURS_NOT_YOU": "è un fornitore di tutte le società: il sì lo dice chi lo può cambiare per tutte",
       "NEW_MAYBE_OURS": "è forse già tra i nostri fornitori. Guarda di nuovo la riga, e rispondi",
       "NEW_NOT_WAITING": "qualcuno l’ha già aggiunto",
       "NEW_CONFLICT": "è cambiata nel frattempo: guarda di nuovo",

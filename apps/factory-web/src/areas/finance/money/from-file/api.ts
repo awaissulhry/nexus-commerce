@@ -6,7 +6,7 @@ import type { ApiClient } from '../../../../lib/api/client'
 /** Suppliers' e-invoices from their files (`/payables/invoice-files`): looked at, taken with one press, brought back with one. */
 
 /** A supplier of ours without a tax number who may be the sender, and why we think so: the page asks. */
-export const maybeSchema = z.object({ id: z.string(), code: z.string(), name: z.string(), by: z.enum(OURS_BY), order: z.string().nullable() }).nullable().optional()
+export const maybeSchema = z.object({ id: z.string(), code: z.string(), name: z.string(), by: z.enum(OURS_BY), order: z.string().nullable(), may: z.boolean() }).nullable().optional()
 
 const givenSchema = z.object({ partyId: z.string(), taxIdentityId: z.string(), version: z.number().int(), addressId: z.string().nullable() })
 export type Given = z.infer<typeof givenSchema>
