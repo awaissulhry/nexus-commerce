@@ -9,7 +9,7 @@ import { PACK_NS } from './model'
 import type { PackWindowActions, PackWindowModel } from './view/PackWindowView'
 
 /**
- * "Pack…" is read again while it is open: the yes to the credit comes from somebody else. What is typed meanwhile stays. The window
+ * "Pack…" is read again while it is open: the yes to the credit comes from somebody else, or the line was cut. What is typed meanwhile stays. The window
  * runs in React's client renderer (a bare "DOM"); the server and what is drawn are probes. Made-up goods only.
  */
 const h = vi.hoisted(() => {
@@ -20,7 +20,8 @@ const h = vi.hoisted(() => {
   return {
     reads: [] as ((answer: unknown) => void)[],
     drawn: null as unknown,
-    live: null as null | ((change: { type: string; fields: Record<string, unknown> }) => void),
+    live: null as null | { change: (change: { type: string; fields: Record<string, unknown> }) => void; back: () => void },
+    done: 0,
     container: () => ({ nodeType: 1, nodeName: 'DIV', tagName: 'DIV', namespaceURI: 'http://www.w3.org/1999/xhtml', ownerDocument: doc, childNodes: [], textContent: '', addEventListener() {}, removeEventListener() {} }),
   }
 })
@@ -30,7 +31,7 @@ vi.mock('../../../lib/session/context', () => ({ useOfficeApi: () => api, useOff
 vi.mock('../../../lib/undo/use-undo', () => ({ useUndo: () => ({ doneWithUndo: () => ({ end() {} }) }) }))
 vi.mock('../../../record-panels/i18n', () => ({ WithMessages: ({ children }: { children: ReactNode }) => children }))
 vi.mock('@nexus/ui/components', async (original) => ({ ...(await original<object>()), useToast: () => ({ toast: () => undefined }) }))
-vi.mock('../shipments/hooks', () => ({ useLive: (change: never) => void (h.live = change) }))
+vi.mock('../shipments/hooks', () => ({ useLive: (change: never, back: never) => void (h.live = { change, back }) }))
 vi.mock('../shipments/holds/use-holds', () => ({ useShipmentHolds: () => ({ holds: null, actions: {}, model: {} }) }))
 vi.mock('../shipments/holds/use-credit-yes', () => ({ useCreditYes: () => ({ state: {}, actions: {}, windows: null }) }))
 vi.mock('../papers-needed/use-ask', () => ({ useAskForPaper: () => ({ busy: false, ask: () => undefined }) }))
@@ -48,8 +49,9 @@ describe('read again while somebody types', () => {
   const answer = (next: PackFacts) => act(async () => h.reads.shift()!(next))
   beforeEach(async () => {
     h.reads = []
+    h.done = 0
     root = createRoot(h.container() as never)
-    await act(async () => root!.render(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [PACK_NS]) }, createElement(PackWindow, { target: PACKAGE, onClose: () => undefined }))))
+    await act(async () => root!.render(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [PACK_NS]) }, createElement(PackWindow, { target: PACKAGE, onClose: () => undefined, onDone: () => void (h.done += 1) }))))
     await answer(facts({ hold: 'CREDIT' }))
   })
   afterEach(async () => {
@@ -58,9 +60,20 @@ describe('read again while somebody types', () => {
 
   it('the yes comes from somebody else: the hold goes, and the weight typed while it was read stays', async () => {
     await type('1')
-    await act(async () => h.live!({ type: 'shipment.hold_released', fields: { shipmentId: 'shipment-3' } }))
+    await act(async () => h.live!.change({ type: 'shipment.hold_released', fields: { shipmentId: 'shipment-3' } }))
     await type('12.5')
     await answer(facts({ hold: null }))
     expect([shown().model.facts!.hold, weight()]).toEqual([null, '12.5'])
+    // The list behind it hears it by itself: nothing chosen there is lost.
+    expect(h.done).toBe(0)
+  })
+
+  it('after the line was cut it is read again; another shipment\'s hold is none of its business', async () => {
+    await type('3')
+    await act(async () => h.live!.change({ type: 'shipment.hold_released', fields: { shipmentId: 'shipment-4' } }))
+    expect(h.reads).toHaveLength(0)
+    await act(async () => h.live!.back())
+    await answer(facts({ hold: null }))
+    expect([shown().model.facts!.hold, weight()]).toEqual([null, '3'])
   })
 })
