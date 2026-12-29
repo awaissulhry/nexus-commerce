@@ -28,6 +28,7 @@ import { maskedIban } from '@nexus/factory-domain/purchasing/bank/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { aloneSays, isAloneFor } from '../../../platform/approvals/alone'
 import { historyLine } from '../../../platform/approvals/engine'
 import { honourPeriodLocks } from '../../accounting/period-guard'
 import { payableAccountOf } from '../../purchasing/bank/store'
@@ -75,6 +76,7 @@ const PROPOSAL_COLUMNS = {
   status: true,
   approvedAt: true,
   approvedById: true,
+  approvedAlone: true,
   paidAt: true,
   cancelledAt: true,
   cancelReason: true,
@@ -224,9 +226,12 @@ export async function proposalView(db: Reader, context: OfficeContext, proposal:
   const held = views.filter((line) => line.held).length
   const actor = context.actorId
   const status = proposal.status as ProposalStatus
+  // Their own list, or one that asks two yeses above the amount: alone there is one, and the record says so.
+  const ownYes = proposal.createdById === actor || needed
+  const alone = status === 'DRAFT' && ownYes && mayAt(context, PAYABLES_PROPOSALS_APPROVE, proposal.companyId) ? await aloneSays(db, context, { companyId: proposal.companyId, permission: PAYABLES_PROPOSALS_APPROVE }) : null
   const approveHeld: Held | null = !mayAt(context, PAYABLES_PROPOSALS_APPROVE, proposal.companyId)
     ? 'NO_PERMISSION'
-    : (approvalProblems({ status, createdById: proposal.createdById, lines: views.map((line) => ({ held: line.held, problems: line.problems })) }, actor)[0] ?? (standing && first?.byId === actor ? 'SECOND_APPROVER' : null))
+    : (approvalProblems({ status, createdById: proposal.createdById, lines: views.map((line) => ({ held: line.held, problems: line.problems })) }, actor).filter((code) => !(alone === 'MAY' && code === 'OWN_PROPOSAL'))[0] ?? (standing && first?.byId === actor && alone !== 'MAY' ? 'SECOND_APPROVER' : null))
   const manages = mayAt(context, PAYABLES_PROPOSALS_MANAGE, proposal.companyId)
   return {
     id: proposal.id,
@@ -249,6 +254,8 @@ export async function proposalView(db: Reader, context: OfficeContext, proposal:
     totals: { amount: asMoney('cost', total), discount: asMoney('cost', discount), lines: views.length, held, suppliers: new Set(lines.map((line) => line.partyId)).size },
     approval: {
       fourEyes: PROPOSAL_WORDS.OWN_PROPOSAL,
+      alone,
+      saidAlone: proposal.approvedAlone,
       dual: {
         needed,
         threshold: asMoney('cost', dualThresholdMinor(proposal.currency)),
@@ -485,7 +492,8 @@ async function linesForApproval(tools: CommandTools, proposal: ProposalRow): Pro
 export async function approveProposal(caller: CommandCaller, proposalId: string, input: { readonly version: number; readonly note?: string | null | undefined; /** The invoices are paid as they are although a credit note has no yes yet: it stays open. */ readonly whole?: boolean | undefined; /** The bank has a payment for one already, and this is another one. */ readonly bankOther?: boolean | undefined }, stepUp: () => void, idempotencyKey?: string) {
   const { context, proposal: seen } = await officeProposal(caller, proposalId, PAYABLES_PROPOSALS_APPROVE)
   // The maker never approves (in words before the fresh code is asked).
-  if (seen.createdById === context.actorId) throw refuse(['OWN_PROPOSAL'])
+  const aloneNow = (db: Reader) => isAloneFor(db, { companyId: seen.companyId, personId: context.actorId, permission: PAYABLES_PROPOSALS_APPROVE })
+  if (seen.createdById === context.actorId && !(await caller.withClient(aloneNow))) throw refuse(['OWN_PROPOSAL'])
   if (seen.status !== 'DRAFT') throw refuse(['NOT_DRAFT'])
   stepUp()
   const { result } = await command(caller, { name: 'payables.proposals.approve', idempotencyKey, input: { proposalId, ...input }, record: { type: 'PaymentProposal', id: proposalId, expectedVersion: input.version } }, async (tools) => {
@@ -499,13 +507,16 @@ export async function approveProposal(caller: CommandCaller, proposalId: string,
       held: line.supplierBankAccountId === null,
       problems: line.invoice ? [...creditProblem(line.invoice, line, credits.get(line.supplierInvoiceId)), ...(input.whole !== true && credits.get(line.supplierInvoiceId)?.some((credit) => !credit.hasYes) ? (['CREDIT_NOTE_WAITS'] as const) : []), ...(bank.has(line.supplierInvoiceId) ? (['BANK_SAYS_PAID'] as const) : []), ...lineProblems({ companyId: line.invoice.companyId, kind: line.invoice.kind, status: line.invoice.status, currency: line.invoice.currency, inOtherProposal: elsewhere.has(line.invoice.id) }, proposal, { forApproval: true })] : (['INVOICE_PAID'] as ProposalRefusal[]),
     }))
-    const problems = approvalProblems({ status: proposal.status as ProposalStatus, createdById: proposal.createdById, lines: facts }, context.actorId)
+    // Alone in the company (approvals/alone), asked again under the lock: their own list, and one yes is all there can be. The record says so.
+    const total = lines.reduce((sum, line) => sum + line.amount, 0)
+    const two = needsSecondApproval(total, proposal.currency)
+    const alone = (proposal.createdById === context.actorId || two) && (await aloneNow(tools.tx))
+    const problems = approvalProblems({ status: proposal.status as ProposalStatus, createdById: proposal.createdById, lines: facts }, context.actorId).filter((code) => !(alone && code === 'OWN_PROPOSAL'))
     if (problems.length > 0) throw refuse(problems)
     if (lines.some((line) => line.invoice && !mayAt(context, PAYABLES_VIEW, line.invoice.companyId, line.invoice.partyId))) throw new ForbiddenError('You do not see every invoice of this proposal: someone who sees them all approves it.')
-    const total = lines.reduce((sum, line) => sum + line.amount, 0)
     const counts = { lines: lines.length, held: 0 }
     const note = input.note?.trim() || null
-    if (needsSecondApproval(total, proposal.currency)) {
+    if (two && !alone) {
       const { first, standing } = await firstYesOf(tools.tx, proposal, tools.record?.previousVersion ?? proposal.version)
       // A line whose account was read again (above) lapses a first yes: the approver saw another account.
       if (first && standing && refreshed === 0) {
@@ -518,10 +529,10 @@ export async function approveProposal(caller: CommandCaller, proposalId: string,
         return { step: 'FIRST' as const }
       }
     }
-    await tools.tx.paymentProposal.update({ where: { id: proposalId }, data: { status: 'APPROVED', approvedAt: tools.now, approvedById: context.actorId }, select: { id: true } })
-    tools.audit({ action: 'payables.proposals.approve', recordType: PROPOSAL_RECORD, recordId: proposalId, companyId: proposal.companyId, before: { status: 'DRAFT' }, after: { status: 'APPROVED', lines: counts.lines, note, accountsReadAgain: refreshed } })
+    await tools.tx.paymentProposal.update({ where: { id: proposalId }, data: { status: 'APPROVED', approvedAt: tools.now, approvedById: context.actorId, approvedAlone: alone }, select: { id: true } })
+    tools.audit({ action: 'payables.proposals.approve', recordType: PROPOSAL_RECORD, recordId: proposalId, companyId: proposal.companyId, before: { status: 'DRAFT' }, after: { status: 'APPROVED', ...(alone ? { alone: true } : {}), lines: counts.lines, note, accountsReadAgain: refreshed } })
     proposalChanged(tools, proposal, 'APPROVED', 'APPROVED', counts)
-    return { step: needsSecondApproval(total, proposal.currency) ? ('SECOND' as const) : ('SINGLE' as const) }
+    return { step: two && !alone ? ('SECOND' as const) : ('SINGLE' as const) }
   })
   // Read after the commit: the first yes is read from its audit row, written with the command.
   return { proposal: await caller.withClient(async (client) => proposalView(client, context, (await readProposal(client, proposalId))!)), step: result.step }
@@ -534,7 +545,7 @@ export async function sendBackProposal(caller: CommandCaller, proposalId: string
   const { result } = await command(caller, { name: 'payables.proposals.sendBack', idempotencyKey, input: { proposalId, ...input }, record: { type: 'PaymentProposal', id: proposalId, expectedVersion: input.version } }, async (tools) => {
     const proposal = (await readProposal(tools.tx, proposalId))!
     if (proposal.status !== 'APPROVED') throw refuse(['NOT_APPROVED'])
-    await tools.tx.paymentProposal.update({ where: { id: proposalId }, data: { status: 'DRAFT', approvedAt: null, approvedById: null }, select: { id: true } })
+    await tools.tx.paymentProposal.update({ where: { id: proposalId }, data: { status: 'DRAFT', approvedAt: null, approvedById: null, approvedAlone: false }, select: { id: true } })
     const lines = await tools.tx.paymentProposalLine.count({ where: { proposalId } })
     tools.audit({ action: 'payables.proposals.sendBack', recordType: PROPOSAL_RECORD, recordId: proposalId, companyId: proposal.companyId, reason: input.reason.trim(), before: { status: 'APPROVED', approvedById: proposal.approvedById }, after: { status: 'DRAFT' } })
     proposalChanged(tools, proposal, 'DRAFT', 'SENT_BACK', { lines, held: 0 })

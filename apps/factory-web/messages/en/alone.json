@@ -1,0 +1,36 @@
+{
+  "rule": "While you are the only person who may say yes, you may say yes to your own ask. It stops by itself when a second person can.",
+  "may": {
+    "title": "You are alone here: this yes is yours",
+    "line": "The history says that one person did it alone, because nobody else in the company could."
+  },
+  "switch": {
+    "title": "Nobody else can say yes here",
+    "always": "For protective clothing a second person is always needed.",
+    "on": "Switch on"
+  },
+  "protects": {
+    "title": "A second person is needed here, also when you are alone",
+    "line": "It protects its rider, or nobody said yet that it does not. Who worked on it never says that it is good."
+  },
+  "code": {
+    "title": "Your code",
+    "sentence": "From now on you may say yes to your own ask while you are alone.",
+    "wrong": "This code is wrong or was used already. Type the new one.",
+    "locked": "Too many tries. Wait a few minutes.",
+    "lost": "No answer came. Press again."
+  },
+  "problem": {
+    "forbidden": "Only the Owner switches it on.",
+    "lost": "No answer came. Press again: nothing is done twice."
+  },
+  "company": {
+    "title": "When you are alone",
+    "onSince": "On since {date}, by {name}.",
+    "onSinceNobody": "On since {date}.",
+    "others": "A second person can say yes now, so it does nothing at the moment.",
+    "off": "Off: nobody says yes to their own ask.",
+    "offSince": "Off since {date}: nobody says yes to their own ask.",
+    "switchOff": "Switch off"
+  }
+}

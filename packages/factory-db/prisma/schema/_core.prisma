@@ -97,6 +97,12 @@ model Company {
   /// W2b-6 (schema wave 51/57, B-W2b-372; LOG-095): the company's EORI for customs documents (the country's two capitals,
   /// then 1 to 15 capitals or digits); null: none yet. Office only.
   eori                 String?
+  /// "While you are the only person who may say yes, you may say yes to your own ask": when somebody who keeps the company's settings
+  /// switched it on, and who (null: off, nobody approves their own ask). It stops by itself while a second person holds the right.
+  aloneYesAt           DateTime?    @db.Timestamptz(3)
+  aloneYesById         String?      @db.Uuid
+  /// When it was last switched off again; null: never on, or on now.
+  aloneYesOffAt        DateTime?    @db.Timestamptz(3)
   status               MasterStatus @default(ACTIVE)
   version              Int          @default(1)
   createdAt            DateTime     @default(now()) @db.Timestamptz(3)

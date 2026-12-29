@@ -438,6 +438,7 @@
       "DRAFT": "Draft",
       "PAID": "Paid"
     },
+    "saidAlone": "One person did it alone: nobody else in the company could.",
     "stepUpSaid": "Approving asks a fresh authenticator code.",
     "title": "Payment proposal",
     "titleWeek": "Payment proposal — week {week}",

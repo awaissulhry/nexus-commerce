@@ -1,0 +1,36 @@
+{
+  "rule": "Finché sei l’unica persona che può dire sì, puoi dire sì alla tua stessa richiesta. Finisce da solo quando può farlo una seconda persona.",
+  "may": {
+    "title": "Qui ci sei solo tu: questo sì è tuo",
+    "line": "Lo storico dice che una sola persona ha fatto tutto, perché nell’azienda nessun altro poteva."
+  },
+  "switch": {
+    "title": "Qui nessun altro può dire sì",
+    "always": "Per l’abbigliamento protettivo serve sempre una seconda persona.",
+    "on": "Attiva"
+  },
+  "protects": {
+    "title": "Qui serve una seconda persona, anche se ci sei solo tu",
+    "line": "Protegge chi la indossa, o nessuno ha ancora detto che non protegge. Chi ci ha lavorato non può dire che va bene."
+  },
+  "code": {
+    "title": "Il tuo codice",
+    "sentence": "Da ora puoi dire sì alla tua stessa richiesta, finché ci sei solo tu.",
+    "wrong": "Il codice è sbagliato o già usato. Scrivi quello nuovo.",
+    "locked": "Troppi tentativi. Aspetta qualche minuto.",
+    "lost": "Non è arrivata risposta. Premi di nuovo."
+  },
+  "problem": {
+    "forbidden": "Lo attiva solo il titolare.",
+    "lost": "Non è arrivata risposta. Premi di nuovo: nulla si fa due volte."
+  },
+  "company": {
+    "title": "Quando ci sei solo tu",
+    "onSince": "Attivo dal {date}, da {name}.",
+    "onSinceNobody": "Attivo dal {date}.",
+    "others": "Ora può dire sì una seconda persona: per il momento non fa nulla.",
+    "off": "Spento: nessuno dice sì alla propria richiesta.",
+    "offSince": "Spento dal {date}: nessuno dice sì alla propria richiesta.",
+    "switchOff": "Spegni"
+  }
+}

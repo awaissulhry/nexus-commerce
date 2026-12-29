@@ -346,6 +346,8 @@
     "notYet": "Not approved yet",
     "note": "Note",
     "registered": "Registered",
+    "alone": "One person did it alone",
+    "aloneSaid": "Entered or checked, and approved, by one person: nobody else in the company could.",
     "registeredBy": "Typed by {name}",
     "registeredSdi": "Delivered by SDI (nobody of the office typed it)",
     "ready": "Ready for approval: matched, nothing left to accept.",

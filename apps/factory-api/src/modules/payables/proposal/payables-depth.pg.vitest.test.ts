@@ -28,6 +28,7 @@ import { MONEY_RULES } from '../../../platform/notifications/rules/money'
 import { systemContext } from '../../../platform/outbox/system'
 import { remittancesAgain } from './remittance'
 import { createPayablesSdi, usePayablesSdi } from '../sdi'
+import { companyOfOne } from '../../../platform/approvals/testing/alone'
 
 /**
  * B-W2b-403 — payables in depth on the local stack, through the app's real routes: a throwaway PostgreSQL 17 database from
@@ -496,5 +497,78 @@ describe('approvals and notifications of money (FIN-167, FIN-169)', () => {
     expect(told.map((draft) => draft.userId)).toContain(owner.id)
     expect(told.find((draft) => draft.userId === owner.id)).toMatchObject({ category: 'ALERT', messageKey: 'notifications.money.reconciliationDifference', record: { type: 'Company', id: A.company }, params: { count: 1 } })
     expect(await drafts(['LEDGER_BALANCES'])).toEqual([])
+  })
+})
+
+describe('one person alone', () => {
+  let world: Awaited<ReturnType<typeof companyOfOne>>
+  const paths = (answer: { body: Json }) => (answer.body.error?.issues ?? []).map((issue: Json) => issue.path)
+  /** A foreign supplier's invoice that the owner entered, and marked as without an order. */
+  async function ownInvoice(number: string, net: number): Promise<Json> {
+    const made = await as(owner, 'POST', '/payables/invoices', { companyId: A.company, partyId: FOREIGN, source: 'MANUAL', number, issueDate: TODAY, dueDate: TODAY, lines: [{ description: 'Prova di laboratorio', quantity: '1', unitPrice: (net / 100).toFixed(2), netAmount: net, vatRatePct: '0', vatNature: 'N2.1' }] })
+    expect(made.status, JSON.stringify(made.body)).toBe(201)
+    const marked = await as(owner, 'POST', `/payables/invoices/${made.body.invoice.id}/without-order`, { version: made.body.invoice.version })
+    expect(marked.status, JSON.stringify(marked.body)).toBe(200)
+    return marked.body.invoice as Json
+  }
+  const yes = (invoice: Json) => as(owner, 'POST', `/payables/invoices/${invoice.id}/approve`, { version: invoice.version })
+  const saidAlone = (table: string, id: string) => admin<{ approvedAlone: boolean }>(`SELECT "approvedAlone" FROM "${table}" WHERE id = $1`, [id])
+
+  beforeAll(async () => {
+    world = await companyOfOne(admin, { tenantId: A.tenant, companyId: A.company, personId: owner.id })
+  })
+  afterAll(async () => world.back())
+
+  it('off: their own invoice waits for somebody else, and the page offers the switch', async () => {
+    const invoice = await ownInvoice('T403-ALONE-1', 50_000)
+    expect(invoice.approval).toMatchObject({ ready: false, alone: 'SWITCH', saidAlone: false })
+    const refused = await yes(invoice)
+    expect([refused.status, paths(refused)]).toEqual([409, ['refusal/OWN_INVOICE']])
+    await expect(admin(`UPDATE "SupplierInvoice" SET status = 'APPROVED', "approvedAt" = now(), "approvedById" = $2, "approvedAlone" = true WHERE id = $1`, [invoice.id, owner.id])).rejects.toThrow(/approved alone only while/)
+  })
+
+  it('on: the yes is theirs, also above the amount that asks two; the invoice says that one person did it', async () => {
+    await stepUp(h, owner.browser, owner.secret)
+    expect((await as(owner, 'PUT', `/org/companies/${A.company}/alone`, { on: true })).status).toBe(200)
+    for (const [number, net] of [['T403-ALONE-2', 50_000], ['T403-ALONE-3', 1_300_000]] as const) {
+      const invoice = await ownInvoice(number, net)
+      expect(invoice.approval).toMatchObject({ ready: true, problems: [], alone: 'MAY' })
+      const approved = await yes(invoice)
+      expect(approved.status, JSON.stringify(approved.body)).toBe(200)
+      expect(approved.body.invoice).toMatchObject({ status: 'APPROVED', approval: { saidAlone: true, approvedBy: { id: owner.id } } })
+      expect(await saidAlone('SupplierInvoice', invoice.id)).toEqual([{ approvedAlone: true }])
+    }
+  })
+
+  it('their own payment list too, still with a fresh code; what somebody else entered is not said to be alone', async () => {
+    const theirs = await sdiInvoice('T403-ALONE-4', [{ description: 'Campioni', quantity: '1', unitPrice: '80.00' }])
+    const approved = await yes(theirs)
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200)
+    expect(await saidAlone('SupplierInvoice', theirs.id)).toEqual([{ approvedAlone: false }])
+    const made = await as(owner, 'POST', '/payables/proposals', { companyId: A.company, lines: [{ invoiceId: theirs.id }] })
+    expect(made.status, JSON.stringify(made.body)).toBe(201)
+    expect(made.body.proposal).toMatchObject({ approval: { alone: 'MAY' }, may: { approve: null } })
+    h.clock.advance(10 * 60_000)
+    const noCode = await as(owner, 'POST', `/payables/proposals/${made.body.proposal.id}/approve`, { version: made.body.proposal.version, whole: true })
+    expect([noCode.status, paths(noCode)]).toEqual([403, ['stepUp']])
+    await stepUp(h, owner.browser, owner.secret)
+    const list = await as(owner, 'POST', `/payables/proposals/${made.body.proposal.id}/approve`, { version: made.body.proposal.version, whole: true })
+    expect(list.status, JSON.stringify(list.body)).toBe(200)
+    expect(list.body).toMatchObject({ step: 'SINGLE', proposal: { status: 'APPROVED', approval: { saidAlone: true } } })
+    expect(await saidAlone('PaymentProposal', made.body.proposal.id)).toEqual([{ approvedAlone: true }])
+  })
+
+  it('a second person who may approve ends it, for the API and for the database', async () => {
+    const invoice = await ownInvoice('T403-ALONE-5', 50_000)
+    await world.othersBack()
+    const read = await as(owner, 'GET', `/payables/invoices/${invoice.id}`)
+    expect(read.body.invoice.approval).toMatchObject({ ready: false, alone: null })
+    const refused = await yes(invoice)
+    expect([refused.status, paths(refused)]).toEqual([409, ['refusal/OWN_INVOICE']])
+    await expect(admin(`UPDATE "SupplierInvoice" SET status = 'APPROVED', "approvedAt" = now(), "approvedById" = $2, "approvedAlone" = true WHERE id = $1`, [invoice.id, owner.id])).rejects.toThrow(/approved alone only while/)
+    const other = await as(finance2, 'POST', `/payables/invoices/${invoice.id}/approve`, { version: invoice.version })
+    expect(other.status, JSON.stringify(other.body)).toBe(200)
+    expect(await saidAlone('SupplierInvoice', invoice.id)).toEqual([{ approvedAlone: false }])
+    await world.othersGone()
   })
 })

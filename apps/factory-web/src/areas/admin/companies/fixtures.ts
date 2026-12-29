@@ -10,6 +10,7 @@ import { CompanyCalendarsView } from './calendars/view/CompanyCalendarsView'
 import { companyDraft, type CompaniesViewModel, type CompanyRecordModel } from './model'
 import { CompaniesView } from './view/CompaniesView'
 import { CompanyRecordView } from './view/CompanyRecordView'
+import { designAloneSetting } from '../../../lib/alone/fixtures'
 
 /**
  * SCR-008 Companies & sites (the tree) and the Company record, with made-up companies ("Demo", "Esempio"), invented
@@ -17,7 +18,7 @@ import { CompanyRecordView } from './view/CompanyRecordView'
  */
 
 // B-TH-269: `noThread` — a person without threads.read (no dock, no Thread button).
-type Case = { page: 'list'; model: CompaniesViewModel } | { page: 'company'; model: CompanyRecordModel; noThread?: boolean; calendars?: CompanyCalendarsModel }
+type Case = { page: 'list'; model: CompaniesViewModel } | { page: 'company'; model: CompanyRecordModel; noThread?: boolean; calendars?: CompanyCalendarsModel; alone?: Parameters<typeof designAloneSetting>[0] }
 
 const CAN = { manageCompanies: true, viewSites: true, manageSites: true, viewCalendars: true, manageCalendars: true }
 const list = (over: Partial<CompaniesViewModel> = {}): Case => ({
@@ -101,13 +102,15 @@ const calendars = (over: Partial<CompanyCalendarsModel> = {}): CompanyCalendarsM
 })
 const onCalendars = (over: Partial<CompanyCalendarsModel> = {}, can: Partial<typeof CAN> = {}): Case => ({ ...record({ tab: 'calendars', can: { ...CAN, ...can } }), calendars: calendars(over) } as Case)
 
+const onAlone = (alone: Parameters<typeof designAloneSetting>[0]): Case => ({ ...record({ tab: 'defaults' }), alone }) as Case
+
 function CompaniesDesign({ model }: { model: Case }) {
   if (model.page === 'list') return inShell('/admin/companies', createElement(CompaniesView, { model: model.model }))
   const company = model.model.company
   // B-TH-269: the company's thread docked beside every tab (notes only), with threads.read; none without it.
   const thread = company && !model.noThread ? designDockedThread({ recordType: 'Company', record: company.code, party: null }) : null
   const tab = model.calendars ? createElement(CompanyCalendarsView, { model: model.calendars }) : null
-  return inShell(`/admin/companies/${company?.id ?? 'x'}`, createElement(CompanyRecordView, { model: model.model, thread, calendars: tab }))
+  return inShell(`/admin/companies/${company?.id ?? 'x'}`, createElement(CompanyRecordView, { model: model.model, thread, calendars: tab, alone: model.alone ? designAloneSetting(model.alone) : null }))
 }
 
 export const designScreen = defineDesignScreen<Case>({
@@ -149,6 +152,8 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'record-sites', label: 'Company: Sites', model: record({ tab: 'sites' }) },
     { id: 'record-sites-empty', label: 'Company: no site yet', model: record({ tab: 'sites', company: esempio, sites: loaded([]) }) },
     { id: 'record-defaults', label: 'Company: Defaults', model: record({ tab: 'defaults' }) },
+    { id: 'record-alone', label: 'Company: a person who is alone may switch it on', model: onAlone({}) },
+    { id: 'record-alone-on', label: 'Company: switched on; a second person is there now', model: onAlone({ on: { since: '29 Dec 2026', by: 'Lucia Prova' }, others: true }) },
     {
       id: 'record-calendars',
       label: 'Company: Calendars — working days and holidays (2027)',

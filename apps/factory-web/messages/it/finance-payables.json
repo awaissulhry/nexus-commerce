@@ -346,6 +346,8 @@
     "notYet": "Non ancora approvata",
     "note": "Nota",
     "registered": "Registrata",
+    "alone": "Una sola persona",
+    "aloneSaid": "Inserita o controllata, e approvata, da una sola persona: nell’azienda nessun altro poteva.",
     "registeredBy": "Digitata da {name}",
     "registeredSdi": "Consegnata dallo SDI (nessuno dell'ufficio l'ha digitata)",
     "ready": "Pronta per l'approvazione: abbinata, nulla da accettare.",
