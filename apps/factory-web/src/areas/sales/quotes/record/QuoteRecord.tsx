@@ -369,6 +369,8 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
           const settled = ({ [styleId]: _done, ...rest }: typeof draftsRef.current) => (left ? { ...rest, [styleId]: left } : rest)
           draftsRef.current = settled(draftsRef.current)
           setDrafts(settled)
+          // Typed and put back, or a colleague saved the same number: nothing is left to save.
+          if (writes.length === 0 && !left) setSave((state) => ({ state: 'saved', at: state.at ?? new Date().toISOString() }))
         }
       }),
     [api, enqueue, runWrite, grains /* F-CP-146 */],
