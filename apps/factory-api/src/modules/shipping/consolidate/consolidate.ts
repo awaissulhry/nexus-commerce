@@ -22,8 +22,9 @@ import { mayOn, officeContextOf } from '../access'
 import { draftLabelsDue } from '../cartons/store'
 import { lockCells, tenantOf } from '../cells'
 import { carryHoldsOntoInCommand, lockShipmentRow, readHolds, releaseHoldInCommand } from '../holds/store'
-import { standingYes, withdrawCreditAsk } from '../../sales/credit/check'
-import { fewerAfterYesInCommand, moreAfterYesInCommand } from '../holds/more-goods'
+import { withdrawCreditAsk } from '../../sales/credit/check'
+import { piecesOf } from '@nexus/factory-domain/shipping/holds/covers'
+import { moveCoversInCommand, takenOffInCommand } from '../holds/more-goods'
 import { syncSystemHoldsInCommand } from '../holds/system'
 import { takeOverMarkValuesInCommand } from '../mark-values/store'
 import { chargeOnceOf } from '../packages/settle'
@@ -119,7 +120,7 @@ export async function takeOrderOff(caller: CommandCaller, shipmentId: string, sa
       packingChanged(tools, current, current.status, 'lines')
       // The order leaves with its last line (REMOVED); the system's holds settle (another order's payment hold no longer applies).
       ordersChanged(tools, current, before, await ordersOfShipment(tools.tx, current))
-      await fewerAfterYesInCommand(tools, current.id, garments)
+      await takenOffInCommand(tools, current.id, piecesOf(lines))
       await syncSystemHoldsInCommand(tools, [current.id])
       return { shipment: await shipmentDetail(tools.tx, (await readShipment(tools.tx, current.id))!), takenOff: { salesOrderId: order.id, lines: lines.length, garments } }
     },
@@ -290,9 +291,7 @@ async function moveInCommand(tools: CommandTools, sourceId: string, targetId: st
   const from = await lockShipmentRow(tx, source.id)
   const to = await lockShipmentRow(tx, target.id)
   // Pieces that no yes covered are new to a yes said about the target: it waits for another one, whatever was answered about them before.
-  const covered = await standingYes(tx, { step: 'SHIPMENT', recordType: 'Shipment', recordId: source.id, partyId: source.partyId })
-  if (!covered) await moreAfterYesInCommand(tools, target.id, garments)
-  if (!merged) await fewerAfterYesInCommand(tools, source.id, garments)
+  await moveCoversInCommand(tools, source.id, target.id, piecesOf(moved.map((move) => ({ ...move.line, quantity: move.quantity }))), merged)
   await carryHoldsOntoInCommand(tools, from, to)
   // Box labels (2026-12-22): the target keeps the values typed on it; one it does not have comes along with the garments.
   await takeOverMarkValuesInCommand(tools, source.id, target)

@@ -46,6 +46,12 @@ const holdSchema = output({
     askFirst: z.boolean(),
     /** So many pieces were added after a yes: they need a new one. */
     added: z.number().int().nullable(),
+    /** The reader is the only one who may say it, and nobody says yes to their own ask. */
+    alone: z.boolean(),
+    /** The customer, when the reader may change what they may owe: a higher limit lets the goods go by itself. */
+    raiseLimitOf: id().nullable(),
+    /** The pieces this answer shows: the press sends it back (`CHANGED` when they are others by then). */
+    seen: z.string(),
     people: z.array(z.string()),
     /** What is open and since when (minor units of `currency`): null for who may not see prices. */
     money: output({
@@ -91,7 +97,8 @@ export const releaseHoldContract = defineContract({
 
 export const letGoContract = defineContract({
   params: input({ shipmentId: id(), holdId: id() }),
-  body: input({ note: words.nullish() }),
+  /** `seen`: the pieces the page showed, as its read said them. */
+  body: input({ note: words.nullish(), seen: z.string().max(200_000) }),
   /** `said`: whose yes lets them go now (somebody else's, pressed in the same moment); null: the credit lets them go by itself. */
   response: { 200: output({ holds: holdsSchema, said: output({ by: z.string().nullable(), mine: z.boolean() }).nullable() }) },
 })
@@ -99,7 +106,8 @@ export const letGoContract = defineContract({
 export const undoLetGoContract = defineContract({
   params: input({ shipmentId: id(), holdId: id() }),
   body: input({}).nullish(),
-  response: { 200: output({ holds: holdsSchema }) },
+  /** `left`: so many parts that were split off under this yes are not here any more. */
+  response: { 200: output({ holds: holdsSchema, left: z.number().int() }) },
 })
 
 export const placeHoldsContract = defineContract({

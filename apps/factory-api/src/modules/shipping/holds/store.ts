@@ -161,7 +161,7 @@ export function holdView(row: HoldRow, names: ReadonlyMap<string, string>) {
 }
 export type HoldView = ReturnType<typeof holdView>
 
-/** What was added after a yes is counted on the shipment it was added to; the words of any other hold go along as they are. */
+/** What was added after a yes is counted on each shipment anew (./more-goods.ts); the words of any other hold go along as they are. */
 const carriedWords = (row: Pick<HoldRow, 'words'>): string | null => (addedAfterYes(row.words) === null ? storedWords(row.words) : null)
 
 /**

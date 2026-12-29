@@ -26,6 +26,7 @@ const h = vi.hoisted(() => {
   Object.assign(globalThis, { window: win, document: doc, IS_REACT_ACT_ENVIRONMENT: true })
   return {
     sent: [] as unknown[],
+    rights: ['users.invite'] as string[],
     said: [] as string[],
     bar: null as null | { message: string; undone: string; undo: (key: string) => Promise<unknown>; onAnswer: () => void },
     asks: [] as unknown[],
@@ -34,7 +35,7 @@ const h = vi.hoisted(() => {
   }
 })
 const api = { post: async (path: string, options: { body: unknown }) => (h.sent.push([path, options.body]), h.answer!(path)) }
-vi.mock('../../../../lib/session/context', () => ({ useOfficeApi: () => api }))
+vi.mock('../../../../lib/session/context', () => ({ useOfficeApi: () => api, useOfficeSession: () => ({ company: { id: 'c1', code: 'SCA' }, permissions: h.rights }) }))
 vi.mock('../../../../lib/undo/use-undo', () => ({ useUndo: () => ({ doneWithUndo: (ask: never) => ((h.bar = ask), { end() {} }) }) }))
 vi.mock('@nexus/ui/components', async (original) => ({ ...(await original<object>()), useToast: () => ({ toast: (words: string) => h.said.push(words) }) }))
 vi.mock('../../leaving/ask-again', () => ({ useAskAgain: () => ({ ask: (rows: unknown) => h.asks.push(rows), window: null }) }))
@@ -87,6 +88,18 @@ describe('what stands beside the hold', () => {
     expect(buttons(draw(CREDIT_YES.askFirst))).toEqual([])
   })
 
+  it('one person alone reads that they are the only one, and the ways that are open; never that somebody was asked', () => {
+    const html = draw(CREDIT_YES.alone)
+    expect(textOf(html)).toContain('You are the only one who may say yes, and nobody says yes to their own ask.')
+    expect(textOf(html)).toContain('Nobody was asked yet.')
+    expect(html).toMatch(/href="\/w\/SCA\/sales\/customers\/party-1\?tab=money"[^>]*>Change the limit…/)
+    expect(html).toMatch(/href="\/w\/SCA\/admin\/users\?new=invite"[^>]*>Add a second person…/)
+    expect(buttons(html)).toEqual([])
+    // Without a right to either: the words alone, and no dead button.
+    expect(draw(CREDIT_YES.alone, { ways: { limit: null, second: null } })).not.toContain('<a')
+    expect(textOf(draw(CREDIT_YES.alone, {}, 'it'))).toContain('Solo tu puoi dire di sì')
+  })
+
   it('a hold that ended says how in the reader’s language; any other hold keeps its own words', () => {
     const ended = { reason: 'CREDIT', bySystem: true, releasedBySystem: true } as const
     expect(creditEndOf({ ...ended, releaseWords: yesWords('Fiona Finanza') })).toEqual({ yes: 'Fiona Finanza' })
@@ -119,7 +132,7 @@ describe('one press', () => {
   }
   beforeEach(() => {
     vi.useFakeTimers()
-    Object.assign(h, { sent: [], said: [], bar: null, asks: [], answer: () => ({ held: false }) })
+    Object.assign(h, { sent: [], said: [], bar: null, asks: [], answer: () => ({ held: false }), rights: ['users.invite'] })
     reads = 0
     root = createRoot(h.container() as unknown as Element)
   })
@@ -149,13 +162,52 @@ describe('one press', () => {
   })
 
   it('somebody else pressed in the same moment: it says whose yes it is, and offers no Undo of it; the credit alone is said too', async () => {
-    h.answer = () => ({ holds: { held: false }, said: { by: 'Otto Demo', mine: false } }) as never
+    h.answer = () => ({ holds: { held: false, holds: [] }, said: { by: 'Otto Demo', mine: false } }) as never
     await show(CREDIT_YES.may)
     await act(async () => press.actions.onYes!())
     expect([h.said, h.bar, press.state.problem]).toEqual([['Otto Demo said yes already: SH-1 may go.'], null, null])
-    h.answer = () => ({ holds: { held: false }, said: null }) as never
+    h.answer = () => ({ holds: { held: false, holds: [] }, said: null }) as never
     await act(async () => press.actions.onYes!())
     expect(h.said.at(-1)).toBe('SH-1 may go: the credit is fine again.')
+  })
+
+  it('goods that still wait are never said to go: another hold keeps them, or more pieces came on in this moment', async () => {
+    await show(CREDIT_YES.may)
+    h.answer = () => ({ holds: { held: true, holds: [{ inForce: true, yes: null }] }, said: { by: 'Otto Demo', mine: false } }) as never
+    await act(async () => press.actions.onYes!())
+    expect(h.said.at(-1)).toBe('Otto Demo said yes already, but SH-1 is on hold for another reason too.')
+    h.answer = () => ({ holds: { held: true, holds: [{ inForce: true, yes: null }] }, said: null }) as never
+    await act(async () => press.actions.onYes!())
+    expect(h.said.at(-1)).toBe('The credit is fine again, but SH-1 is on hold for another reason too.')
+    h.answer = () => ({ holds: { held: true, holds: [{ inForce: true, yes: { added: 5 } }] }, said: null }) as never
+    await act(async () => press.actions.onYes!())
+    expect(h.said.at(-1)).toBe('5 pieces were added after the yes: they need a new one.')
+    expect(h.bar).toBeNull()
+  })
+
+  it('the press sends the pieces the page shows; others by then: it says so, and the page reads again', async () => {
+    h.answer = refused('refusal/CHANGED')
+    await show(CREDIT_YES.may)
+    await act(async () => press.actions.onYes!())
+    expect(h.sent).toEqual([['/shipping/shipments/s1/holds/h1/let-go', { seen: 'line-1|M=6' }]])
+    expect(press.state.problem).toBe('Pieces came or went since you read this. Here is how it stands now.')
+    expect(reads).toBe(1)
+  })
+
+  it('Undo says how many parts had left already', async () => {
+    h.answer = (path) => (path.endsWith('/undo') ? { holds: { held: true }, left: 1 } : { holds: { held: false }, said: { by: 'Fiona Finanza', mine: true } })
+    await show(CREDIT_YES.may)
+    await act(async () => press.actions.onYes!())
+    await act(async () => void (await h.bar!.undo('key-1')))
+    expect(h.said).toEqual(['1 part of it had left already: it does not come back.'])
+  })
+
+  it('the ways that are open to one person alone hang on their own rights', async () => {
+    await show(CREDIT_YES.alone)
+    expect(press.state.ways).toEqual({ limit: '/w/SCA/sales/customers/p1?tab=money', second: '/w/SCA/admin/users?new=invite' })
+    h.rights = []
+    await show({ ...CREDIT_YES.alone, raiseLimitOf: null })
+    expect(press.state.ways).toEqual({ limit: null, second: null })
   })
 
   it('a refusal is said beside the button in the reader’s words, and who can say yes is read again', async () => {

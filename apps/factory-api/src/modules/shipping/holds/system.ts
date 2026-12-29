@@ -127,10 +127,8 @@ export async function syncSystemHoldsInCommand(tools: CommandTools, shipmentIds:
 /** Why the hold for credit goes, in words: somebody said yes, or the credit allows it. Then a yes that is still asked is needed no more. */
 async function creditLetsGoInCommand(tools: CommandTools, shipment: LockedShipment, words: string | null): Promise<string> {
   const yes = await standingYes(tools.tx, { step: 'SHIPMENT', recordType: 'Shipment', recordId: shipment.id, partyId: shipment.partyId })
-  if (yes?.checkId) {
-    const check = await tools.tx.creditCheck.findUnique({ where: { id: yes.checkId }, select: { overrideTaskId: true } })
-    const task = check?.overrideTaskId ? await tools.tx.approvalTask.findUnique({ where: { id: check.overrideTaskId }, select: { decidedById: true } }) : null
-    const by = task?.decidedById ? await tools.tx.user.findUnique({ where: { id: task.decidedById }, select: { displayName: true } }) : null
+  if (yes) {
+    const by = yes.byId ? await tools.tx.user.findUnique({ where: { id: yes.byId }, select: { displayName: true } }) : null
     return by ? yesWords(by.displayName) : LIFT_WORDS.CREDIT
   }
   await creditAllowsInCommand(tools, creditOf(shipment), addedAfterYes(words) !== null)

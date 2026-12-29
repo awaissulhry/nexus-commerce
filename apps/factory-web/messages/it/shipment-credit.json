@@ -16,9 +16,12 @@
   "asked": "{name} ha chiesto il sì, {when}.",
   "askedSome": "Il sì è stato chiesto, {when}.",
   "who": "Può dire di sì: {people}.",
-  "own": "Hai pianificato o chiesto tu questa merce, quindi il sì lo dice un’altra persona: {people}.",
+  "own": "Hai messo o chiesto tu questa merce, quindi il sì lo dice un’altra persona: {people}.",
   "askFirst": "Prima lo chiede chi spedisce la merce; poi puoi dire di sì.",
   "noOther": "Nessun altro può dire di sì. La merce parte quando il cliente paga, quando il fido viene alzato, o quando un amministratore indica chi decide.",
+  "alone": "Solo tu puoi dire di sì, e nessuno dice di sì a una richiesta propria. La merce parte da sola quando il cliente paga o quando il fido viene alzato.",
+  "raise": "Cambia il fido…",
+  "second": "Aggiungi una seconda persona…",
   "yes": "Sì, lasciala partire",
   "ask": "Chiedi il sì",
   "again": "Chiedi di nuovo…",
@@ -34,11 +37,15 @@
   "done": {
     "yes": "{number} può partire.",
     "already": "{name} ha già detto di sì: {number} può partire.",
+    "alreadyStill": "{name} ha già detto di sì, ma {number} è bloccata anche per un altro motivo.",
     "yesStill": "Il tuo sì c’è, ma {number} è bloccata anche per un altro motivo.",
     "undone": "Annullato: {number} è di nuovo bloccata.",
+    "left_one": "{count} parte era già partita: non torna indietro.",
+    "left_other": "{count} parti erano già partite: non tornano indietro.",
     "ASKED": "Il sì per {number} è stato chiesto.",
     "WAITS": "Il sì per {number} era già stato chiesto.",
-    "FREE": "{number} può partire: il fido è di nuovo a posto."
+    "FREE": "{number} può partire: il fido è di nuovo a posto.",
+    "freeStill": "Il fido è di nuovo a posto, ma {number} è bloccata anche per un altro motivo."
   },
   "refusal": {
     "NOT_OPEN": "La merce è già partita.",
@@ -46,6 +53,7 @@
     "NOT_FOR_A_YES": "Questa merce l’ha bloccata una persona: sblocca quel blocco.",
     "NOT_YOUR_YES": "Non puoi dire di sì a questa merce. Ecco chi può.",
     "NO_YES_TO_TAKE_BACK": "Non è più il tuo sì a lasciar partire la merce. Bloccala per tenerla qui.",
+    "CHANGED": "Nel frattempo dei capi sono stati aggiunti o tolti. Ecco com’è adesso.",
     "NOBODY": "Nessun altro può ancora dire di sì: un amministratore indica chi decide nelle regole di approvazione.",
     "failed": "Non è andata. Niente è cambiato. Riprova."
   },

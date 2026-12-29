@@ -27,7 +27,8 @@ import { assertMay, assertMayPlan, mayPlanShipments, officeContextOf } from '../
 import { draftLabelsDue } from '../cartons/store'
 import { lockCells, tenantOf } from '../cells'
 import { carryHoldsInCommand, lockShipmentRow } from '../holds/store'
-import { fewerAfterYesInCommand, yesRowOf } from '../holds/more-goods'
+import { piecesOf } from '@nexus/factory-domain/shipping/holds/covers'
+import { splitCoversInCommand, yesRowOf } from '../holds/more-goods'
 import { syncSystemHoldsInCommand } from '../holds/system'
 import { takeOverMarkValuesInCommand } from '../mark-values/store'
 import { shipByLookup } from '../queue/promise'
@@ -199,7 +200,7 @@ async function splitInCommand(tools: CommandTools, parent: ShipmentHeader, group
   // owb- (order workflow, S3 ss1 step 1.2): a parent going to our warehouse first — a child that keeps its address goes there too.
   const parentLeg = await legOf(tx, parent.id)
   const made: string[] = []
-  // The yes to the credit covers the pieces wherever they go; what was added after it is taken off here first.
+  // The yes to the credit covers its pieces wherever they go; the new ones stay new.
   const yes = await yesRowOf(tools, parent)
   // B-OS-010: what each old line still holds as the new shipments take from it (a line may give to several).
   const left = new Map(lines.map((line) => [line.id, line.quantity]))
@@ -299,7 +300,7 @@ async function splitInCommand(tools: CommandTools, parent: ShipmentHeader, group
   ordersChanged(tools, parent, parentOrdersBefore, await ordersOfShipment(tx, parent))
   tools.emit({ type: 'shipment.packing_changed', subject: parent.id, companyId: parent.companyId, siteId: parent.siteId, payload: { shipmentId: parent.id, number: parent.number, status: 'DRAFT', change: 'lines', partyId: parent.partyId /* B-SA-004 */ } })
   // The system's holds of the new shipments settle as their causes stand (most were carried over already).
-  await fewerAfterYesInCommand(tools, parent.id, groups.flatMap((group) => group.moves).reduce((sum, move) => sum + move.quantity, 0))
+  await splitCoversInCommand(tools, parent.id, groups.map((group, index) => ({ id: made[index]!, goes: piecesOf(group.moves.map((move) => ({ ...byId.get(move.lineId)!, quantity: move.quantity }))) })))
   await syncSystemHoldsInCommand(tools, made)
   return made
 }

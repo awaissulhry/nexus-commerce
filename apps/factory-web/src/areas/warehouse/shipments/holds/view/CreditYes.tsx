@@ -1,6 +1,7 @@
 'use client'
 
 import type { ReactElement } from 'react'
+import Link from 'next/link'
 import { Check, Send } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
@@ -22,6 +23,8 @@ export interface CreditYesState {
   readonly problem: string | null
   /** Whoever sends goods may ask for the yes. */
   readonly mayAsk: boolean
+  /** What is open to somebody who is alone, each only with its right: the customer's limit, and the window for one more person. */
+  readonly ways: { readonly limit: string | null; readonly second: string | null }
 }
 export interface CreditYesActions {
   readonly onYes?: () => void
@@ -46,7 +49,7 @@ export function useCreditLines(yes: CreditYes | null): string[] {
         m.notPaid > 0 && m.since ? t(m.late ? 'money.late' : 'money.notPaid', { amount: sum(m.notPaid), day: formatDate(m.since, { locale }) }) : null,
       ].filter((line) => line !== null)
     : []
-  const who = yes.may ? null : yes.askFirst ? t('askFirst') : yes.people.length === 0 ? t('noOther') : t(yes.own ? 'own' : 'who', { people })
+  const who = yes.may ? null : yes.alone ? t('alone') : yes.askFirst ? t('askFirst') : yes.people.length === 0 ? t('noOther') : t(yes.own ? 'own' : 'who', { people })
   const added = yes.added === null ? [] : [t('added', { count: yes.added })]
   return [...added, ...amounts, first, ...(yes.asked?.note ? [`“${yes.asked.note}”`] : []), ...(who ? [who] : [])]
 }
@@ -59,6 +62,21 @@ export function CreditYesPress({ yes, state, actions }: { readonly yes: CreditYe
       <Button size="sm" variant="primary" disabled={state.busy} heldReason={state.waits ? t('reading') : null} onClick={() => actions?.onYes?.()}>
         <Check size={14} aria-hidden /> {t('yes')}
       </Button>
+    )
+  if (yes.alone && (state.ways.limit || state.ways.second))
+    return (
+      <span className="fw-cy-ways">
+        {state.ways.limit ? (
+          <Link className="nds-btn sm" href={state.ways.limit}>
+            {t('raise')}
+          </Link>
+        ) : null}
+        {state.ways.second ? (
+          <Link className="nds-btn quiet sm" href={state.ways.second}>
+            {t('second')}
+          </Link>
+        ) : null}
+      </span>
     )
   if (yes.asked || yes.askFirst || !state.mayAsk || yes.people.length === 0) return null
   return (

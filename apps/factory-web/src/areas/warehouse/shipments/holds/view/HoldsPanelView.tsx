@@ -118,7 +118,7 @@ function HoldRow({ hold, model, actions }: { hold: Hold; model: HoldsPanelModel;
       {(hold.words || credit) && <span className="fw-shd-hold-words">{credit ? c('words') : hold.words}</span>}
       <span className="fw-sh-cell-sub">{t('holds.since', { when: formatDateTime(hold.placedAt, { locale }) })}</span>
       {hold.yes ? (
-        <CreditYesPart yes={hold.yes} state={model.credit ?? { busy: model.busy, waits: false, problem: null, mayAsk: false }} actions={actions?.credit} />
+        <CreditYesPart yes={hold.yes} state={model.credit ?? { busy: model.busy, waits: false, problem: null, mayAsk: false, ways: { limit: null, second: null } }} actions={actions?.credit} />
       ) : hold.inForce ? (
         <span className="fw-shd-hold-foot">
           <span className="fw-sh-cell-sub">{say(releasedByWords(hold))}</span>

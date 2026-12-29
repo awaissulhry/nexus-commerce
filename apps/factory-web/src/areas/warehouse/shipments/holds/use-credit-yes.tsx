@@ -7,7 +7,8 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { StepUpModal } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
-import { useOfficeApi } from '../../../../lib/session/context'
+import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import { companyPrefix } from '../../../../lib/session/session'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { useReadFirst } from '../../../../lib/read-first/read-first'
 import { isStepUpCancelled, useStepUp } from '../../../quality/_shared/hooks'
@@ -37,6 +38,8 @@ export function creditProblem(error: unknown): string {
 
 export function useCreditYes(goods: CreditGoods | null, hold: Pick<Hold, 'id' | 'yes'> | null, mayAsk: boolean, onChanged: () => void): { readonly state: CreditYesState; readonly actions: CreditYesActions; readonly windows: ReactElement } {
   const api = useOfficeApi()
+  const session = useOfficeSession()
+  const prefix = session.company ? companyPrefix(session.company.code) : null
   const t = useT(CREDIT_NS)
   const { toast } = useToast()
   const { doneWithUndo } = useUndo()
@@ -62,19 +65,34 @@ export function useCreditYes(goods: CreditGoods | null, hold: Pick<Hold, 'id' | 
   }
 
   return {
-    state: { busy, waits, problem, mayAsk },
+    state: {
+      busy,
+      waits,
+      problem,
+      mayAsk,
+      ways: {
+        limit: prefix && hold?.yes?.raiseLimitOf ? `${prefix}/sales/customers/${encodeURIComponent(hold.yes.raiseLimitOf)}?tab=money` : null,
+        second: prefix && session.permissions.includes('users.invite') ? `${prefix}/admin/users?new=invite` : null,
+      },
+    },
     actions: {
       onYes: () =>
         void run(async () => {
           if (!goods || !hold || waits) return
           const key = newIdempotencyKey()
-          const { holds, said } = await guard('stepUp.title', () => letGo(api, goods.id, hold.id, key))
+          const { holds, said } = await guard('stepUp.title', () => letGo(api, goods.id, hold.id, hold.yes!.seen, key))
           // Not by this press: somebody else said it in the same moment, or the credit is fine again. There is nothing of theirs to take back.
-          if (!said?.mine) return void toast(said?.by ? t('done.already', { name: said.by, number: goods.number }) : t('done.FREE', { number: goods.number }), 'success')
+          if (!said?.mine) {
+            // Pieces came on in this very moment: a yes was said, and they are new to it.
+            const added = holds.holds.find((entry) => entry.inForce && entry.yes?.added)?.yes?.added
+            if (added) return void toast(t('added', { count: added }), 'warning')
+            const word = said?.by ? (holds.held ? 'alreadyStill' : 'already') : holds.held ? 'freeStill' : 'FREE'
+            return void toast(t(`done.${word}`, { name: said?.by ?? '', number: goods.number }), holds.held ? 'warning' : 'success')
+          }
           doneWithUndo({
             message: t(holds.held ? 'done.yesStill' : 'done.yes', { number: goods.number }),
             undone: t('done.undone', { number: goods.number }),
-            undo: (undoKey) => takeYesBack(api, goods.id, hold.id, undoKey).then(() => undefined),
+            undo: (undoKey) => takeYesBack(api, goods.id, hold.id, undoKey).then(({ left }) => void (left > 0 && toast(t('done.left', { count: left }), 'warning'))),
             refusal: (error) => t(creditProblem(error)),
             onAnswer: onChanged,
           })

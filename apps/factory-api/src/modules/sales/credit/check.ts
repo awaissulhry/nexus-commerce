@@ -21,8 +21,10 @@ import {
 } from '@nexus/factory-domain/sales/credit/credit'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import type { RequestContext } from '../../../core/context'
-import { addedAfterYes, OFF_AGAIN_WORDS, whoSaidYes } from '@nexus/factory-domain/shipping/holds/system'
+import { countOf, newPieces } from '@nexus/factory-domain/shipping/holds/covers'
 import { askApproval, recheck, taskInCommand, withdrawPending } from '../../../platform/approvals/engine'
+import { decidersOf } from '../../../platform/approvals/store'
+import { piecesOn, readCovers, yesEndsInCommand } from './covers'
 import { readCredit, type Reader } from './reading'
 import { seesPrices } from './access'
 
@@ -293,24 +295,18 @@ export async function newestCheck(db: Reader, input: { readonly step: CreditStep
 }
 
 /**
- * The yes that lets a record through now, or null: the newest check when it is an override. Of a shipment also what its holds say (../../shipping/holds/
- * more-goods.ts): not while pieces wait that a person added after it; again once they are off; and the yes of the shipment it was split from.
- * `checkId`: its override check (null: it came with a split); `by`: who said it, when the hold's words name them.
+ * The yes that lets a record through now, or null: the newest check when it is an override. Of a shipment the yes counts for the pieces it was said
+ * to (./covers.ts): not while others wait that somebody added since, and again once they are off; and it goes along to a part that is split off.
+ * `checkId`: the override check; `byId`: who said it.
  */
-export async function standingYes(db: Reader, input: { readonly step: CreditStep; readonly recordType: string; readonly recordId: string; readonly partyId?: string }): Promise<{ readonly checkId: string | null; readonly by: string | null } | null> {
-  const last = await newestCheck(db, input)
-  const own = last?.overridesCheckId ? { checkId: last.id, by: null } : null
-  if (input.recordType !== 'Shipment') return own
-  const holds = await db.shipmentHold.findMany({ where: { shipmentId: input.recordId, reason: 'CREDIT', placedById: null }, orderBy: [{ placedAt: 'desc' }, { id: 'desc' }], select: { words: true, placedAt: true, releasedAt: true, releaseWords: true } })
-  const newest = holds[0]
-  if (newest && newest.releasedAt === null && addedAfterYes(newest.words) !== null && (!last?.overridesCheckId || last.checkedAt < newest.placedAt)) return null
-  if (own) return own
-  const said = holds.find((hold) => whoSaidYes(hold.releaseWords) !== null)
-  if (newest?.releaseWords === OFF_AGAIN_WORDS && newest.releasedAt !== null && (!last || last.checkedAt <= newest.releasedAt)) {
-    const before = await db.creditCheck.findFirst({ where: { step: input.step, recordType: input.recordType, recordId: input.recordId, overridesCheckId: { not: null } }, orderBy: [{ checkedAt: 'desc' }, { id: 'desc' }], select: { id: true } })
-    if (before || said) return { checkId: before?.id ?? null, by: whoSaidYes(said?.releaseWords ?? null) }
+export async function standingYes(db: Reader, input: { readonly step: CreditStep; readonly recordType: string; readonly recordId: string; readonly partyId?: string }): Promise<{ readonly checkId: string | null; readonly byId: string | null } | null> {
+  if (input.recordType !== 'Shipment') {
+    const last = await newestCheck(db, input)
+    return last?.overridesCheckId ? { checkId: last.id, byId: null } : null
   }
-  return !last && newest && said === newest ? { checkId: null, by: whoSaidYes(newest.releaseWords) } : null
+  const covers = await readCovers(db, input.recordId)
+  if (!covers.yes || countOf(newPieces(await piecesOn(db, input.recordId), covers)) > 0) return null
+  return { checkId: covers.yes.checkId, byId: covers.yes.by }
 }
 
 // ── B-OO-003 (order overview N3): the order's standing credit hold, here beside newestCheck (moved from orders-depth/approval.ts, which
@@ -335,6 +331,19 @@ export interface GateInput {
   readonly partyIds: readonly string[]
 }
 
+/**
+ * The plan of a release or a shipment. Of a shipment nobody is named as who decides when nobody could: the only one who may say yes put the goods
+ * there, or asks for them. So no question is written down that nobody can answer, and the page never says that one is asked.
+ */
+async function planGate(tools: CommandTools, input: GateInput, partyId: string, askers: readonly string[]): Promise<CreditPlan | null> {
+  const plan = await planCredit(tools.tx, { step: input.step, partyId, companyId: input.companyId, now: tools.now, askers })
+  if (input.recordType !== 'Shipment' || plan?.result !== 'HOLD' || !plan.approver || !('tenantId' in tools.context)) return plan
+  const place = await tools.tx.shipment.findUniqueOrThrow({ where: { id: input.recordId }, select: { siteId: true } })
+  const { since } = await readCovers(tools.tx, input.recordId)
+  const others = await decidersOf(tools.tx, tools.context.tenantId, { approverRoleId: plan.approver.roleId, approverUserId: plan.approver.userId }, { companyId: input.companyId, siteId: place.siteId }, [...askers, ...since], tools.now, { partyId })
+  return others.length > 0 ? plan : { ...plan, approver: null }
+}
+
 /** The gate of a release or a shipment, inside its command (see the file's head). */
 export async function creditGateInCommand(tools: CommandTools, input: GateInput): Promise<void> {
   const actor = actorOf(tools)
@@ -342,7 +351,7 @@ export async function creditGateInCommand(tools: CommandTools, input: GateInput)
   const waiting: string[] = []
   let no: CreditNo | null = null
   for (const partyId of [...new Set(input.partyIds)].sort()) {
-    const plan = await planCredit(tools.tx, { step: input.step, partyId, companyId: input.companyId, now: tools.now, askers: actor ? [actor] : [] })
+    const plan = await planGate(tools, input, partyId, actor ? [actor] : [])
     // No limit (any more): no check, as before.
     if (!plan) continue
     const last = await newestCheck(tools.tx, { step: input.step, recordType: input.recordType, recordId: input.recordId, partyId })
@@ -383,7 +392,7 @@ export async function creditWaitInCommand(tools: CommandTools, input: GateInput)
   const actor = actorOf(tools)
   const held: { readonly asked: boolean; readonly words: string; readonly no: CreditNo | null }[] = []
   for (const partyId of [...new Set(input.partyIds)].sort()) {
-    const plan = await planCredit(tools.tx, { step: input.step, partyId, companyId: input.companyId, now: tools.now, askers: actor ? [actor] : [] })
+    const plan = await planGate(tools, input, partyId, actor ? [actor] : [])
     if (!plan || plan.result !== 'HOLD') continue
     const last = await newestCheck(tools.tx, { step: input.step, recordType: input.recordType, recordId: input.recordId, partyId })
     if (await standingYes(tools.tx, { step: input.step, recordType: input.recordType, recordId: input.recordId, partyId })) continue
@@ -409,7 +418,7 @@ export async function askCreditAgainInCommand(tools: CommandTools, input: GateIn
   const actor = actorOf(tools)
   let answer: AskedAgain = 'FREE'
   for (const partyId of [...new Set(input.partyIds)].sort()) {
-    const plan = await planCredit(tools.tx, { step: input.step, partyId, companyId: input.companyId, now: tools.now, askers: actor ? [actor] : [] })
+    const plan = await planGate(tools, input, partyId, actor ? [actor] : [])
     if (!plan || plan.result !== 'HOLD') continue
     const last = await newestCheck(tools.tx, { step: input.step, recordType: input.recordType, recordId: input.recordId, partyId })
     if (await standingYes(tools.tx, { step: input.step, recordType: input.recordType, recordId: input.recordId, partyId })) continue
@@ -435,7 +444,7 @@ export async function askCreditAgainInCommand(tools: CommandTools, input: GateIn
  */
 export async function askCreditForInCommand(tools: CommandTools, input: GateInput, requesterId: string, note: string): Promise<string | null> {
   const partyId = input.partyIds[0]!
-  const plan = await planCredit(tools.tx, { step: input.step, partyId, companyId: input.companyId, now: tools.now, askers: [requesterId] })
+  const plan = await planGate(tools, input, partyId, [requesterId])
   if (plan?.result !== 'HOLD') return null
   const last = await newestCheck(tools.tx, { step: input.step, recordType: input.recordType, recordId: input.recordId, partyId })
   if (await standingYes(tools.tx, { step: input.step, recordType: input.recordType, recordId: input.recordId, partyId })) return null
@@ -448,11 +457,24 @@ export async function askCreditForInCommand(tools: CommandTools, input: GateInpu
   return outcome.asked ? outcome.taskId : null
 }
 
+/** More goods were put to a question that waits: the same question about all of them, by who put them there. Nobody else to answer it: none waits. */
+export async function askAnewInCommand(tools: CommandTools, input: GateInput, requesterId: string): Promise<void> {
+  const partyId = input.partyIds[0]!
+  const last = await newestCheck(tools.tx, { step: input.step, recordType: input.recordType, recordId: input.recordId, partyId })
+  if (!last?.pendingTaskId) return
+  const word = await tools.tx.approvalEvent.findFirst({ where: { taskId: last.pendingTaskId, action: 'REQUESTED' }, select: { words: true } })
+  await withdrawPending(tools, { kind: 'CREDIT_OVERRIDE', recordId: last.id, byId: null, words: 'More goods were put on it since: asked anew.' })
+  const plan = await planGate(tools, input, partyId, [requesterId])
+  if (plan?.result !== 'HOLD') return
+  await askOverride(tools, await writeCheck(tools, plan, { recordType: input.recordType, recordId: input.recordId }), requesterId, plan, word?.words ?? null)
+}
+
 /** A yes is taken back: the credit is checked anew, so that the yes is not the last word any more. false: it lets the goods go by itself now. */
 export async function holdCreditAgainInCommand(tools: CommandTools, input: GateInput): Promise<boolean> {
   const plan = await planCredit(tools.tx, { step: input.step, partyId: input.partyIds[0]!, companyId: input.companyId, now: tools.now, askers: [] })
   if (plan?.result !== 'HOLD') return false
   await writeCheck(tools, plan, { recordType: input.recordType, recordId: input.recordId })
+  if (input.recordType === 'Shipment') await yesEndsInCommand(tools, input.recordId)
   return true
 }
 
@@ -464,6 +486,7 @@ export async function creditAllowsInCommand(tools: CommandTools, input: GateInpu
     const plan = await planCredit(tools.tx, { step: input.step, partyId, companyId: input.companyId, now: tools.now, askers: [] })
     if (plan?.result === 'HOLD') continue
     if (plan) await writeCheck(tools, plan, { recordType: input.recordType, recordId: input.recordId })
+    if (input.recordType === 'Shipment') await yesEndsInCommand(tools, input.recordId)
     if (last?.pendingTaskId) await withdrawPending(tools, { kind: 'CREDIT_OVERRIDE', recordId: last.id, byId: null, words: 'Checked again: within what the company lets through.' })
   }
 }

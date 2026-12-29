@@ -628,7 +628,7 @@ export async function joinReleased(tools: CommandTools, packageId: string, by: A
   const { pack } = await standOf(tools, packageId)
   if (pack.state !== 'CONFIRMED') return 0
   const before = lyingOn((await boxesOfPackages(tools.tx, [pack])).get(pack.id) ?? [])
-  await settleShipments(tools, pack.id, { strict: false })
+  await settleShipments(tools, pack.id, { strict: false, goesAlong: true })
   const joined = lyingOn((await boxesOfPackages(tools.tx, [(await readPackage(tools.tx, pack.id))!])).get(pack.id) ?? []) - before
   if (joined > 0) await recordStep(tools, pack.id, { kind: 'JOINED', by, from: 'CONFIRMED' })
   return joined

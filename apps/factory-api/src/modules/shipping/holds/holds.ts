@@ -19,7 +19,6 @@ import {
   type HoldRefusalCode,
   type ShipmentHoldReason,
 } from '@nexus/factory-domain/shipping/holds/holds'
-import { addedAfterYes } from '@nexus/factory-domain/shipping/holds/system'
 import { SHIPPING_HOLDS_MANAGE } from '@nexus/factory-domain/shipping/holds/permissions'
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import type { ShipmentStatus } from '@nexus/factory-domain/shipping/shipments'
@@ -27,7 +26,8 @@ import { command, type CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { assertMay, mayOn, officeContextOf } from '../access'
 import { readShipment } from '../store'
-import { isHere, letGo, standingYesFor, takeYesBack, type SaidYes } from './let-go'
+import { isHere, letGo, standingYesFor, takeYesBack, type LetGoBody, type SaidYes } from './let-go'
+import { settleYesInCommand } from './more-goods'
 import { factsOf, holdView, lockShipmentRow, namesOf, placeHoldInCommand, readHolds, releaseHoldInCommand, type HoldRow, type LockedShipment } from './store'
 // B-OP-041 (order page N6, lines-derived): the orders a shipment carries.
 import { orderRefsOfShipments } from '../shipments/orders-of'
@@ -68,7 +68,7 @@ async function holdsView(caller: CommandCaller, context: OfficeContext, shipment
     const views = rows.map((row) => {
       const live = row.releasedAt === null
       const needsYes = goesWithAYes({ reason: row.reason, bySystem: row.placedById === null })
-      return { ...holdView(row, names), mayRelease: live && !needsYes && allowed(releasePermissionFor(row.reason as ShipmentHoldReason, row.placedById === null)), yes: live && needsYes && yes ? { ...yes, added: addedAfterYes(row.words) } : null }
+      return { ...holdView(row, names), mayRelease: live && !needsYes && allowed(releasePermissionFor(row.reason as ShipmentHoldReason, row.placedById === null)), yes: live && needsYes && yes ? yes : null }
     })
     const inForce = views.filter((view) => view.inForce)
     return {
@@ -144,21 +144,23 @@ export async function releaseHold(caller: CommandCaller, shipmentId: string, hol
     const refusal = releaseRefusal(shipment.number, factsOf(row), may(context, shipment))
     if (refusal) refused(refusal.code, refusal.message)
     await releaseHoldInCommand(tools, shipment, row, { words: body.words, bySystem: false })
+    // What was put on it meanwhile and no yes covers waits for one now.
+    if (row.reason === 'CREDIT') await settleYesInCommand(tools, shipment.id)
     return { shipment }
   })
   return { holds: await holdsView(caller, context, result.shipment) }
 }
 
 /** POST …/holds/:holdId/let-go: "Yes, let it go" to goods the app holds for the customer's credit (./let-go.ts). */
-export async function sayLetGo(request: FastifyRequest, shipmentId: string, holdId: string, body: { readonly note?: string | null | undefined }, stepUp: () => Date, idempotencyKey?: string): Promise<{ holds: ShipmentHoldsView; said: SaidYes | null }> {
+export async function sayLetGo(request: FastifyRequest, shipmentId: string, holdId: string, body: LetGoBody, stepUp: () => Date, idempotencyKey?: string): Promise<{ holds: ShipmentHoldsView; said: SaidYes | null }> {
   const { context, shipment, said } = await letGo(request, shipmentId, holdId, body, stepUp, idempotencyKey)
   return { holds: await holdsView(request, context, shipment), said }
 }
 
 /** POST …/holds/:holdId/let-go/undo: the yes taken back by who said it (./let-go.ts). */
-export async function undoLetGo(request: FastifyRequest, shipmentId: string, holdId: string, idempotencyKey?: string): Promise<{ holds: ShipmentHoldsView }> {
-  const { context, shipment } = await takeYesBack(request, shipmentId, holdId, idempotencyKey)
-  return { holds: await holdsView(request, context, shipment) }
+export async function undoLetGo(request: FastifyRequest, shipmentId: string, holdId: string, idempotencyKey?: string): Promise<{ holds: ShipmentHoldsView; left: number }> {
+  const { context, shipment, left } = await takeYesBack(request, shipmentId, holdId, idempotencyKey)
+  return { holds: await holdsView(request, context, shipment), left }
 }
 
 export interface PlaceManyBody extends PlaceBody {

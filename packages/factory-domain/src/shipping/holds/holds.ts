@@ -46,7 +46,7 @@ export const goesWithAYes = (hold: { readonly reason: string; readonly bySystem:
 export const HOLDABLE_STATUSES = ['DRAFT', 'PACKED'] as const
 
 /** Why a hold write is refused (409 with the issue path `refusal/<CODE>`; the screens word the code). */
-export const HOLD_REFUSALS = ['NOT_OPEN', 'ALREADY_HELD', 'NOT_IN_FORCE', 'MAY_NOT_RELEASE', 'NEEDS_A_YES', 'NOT_FOR_A_YES', 'NOT_YOUR_YES', 'NO_YES_TO_TAKE_BACK'] as const
+export const HOLD_REFUSALS = ['NOT_OPEN', 'ALREADY_HELD', 'NOT_IN_FORCE', 'MAY_NOT_RELEASE', 'NEEDS_A_YES', 'NOT_FOR_A_YES', 'NOT_YOUR_YES', 'NO_YES_TO_TAKE_BACK', 'CHANGED'] as const
 export type HoldRefusalCode = (typeof HOLD_REFUSALS)[number]
 
 export const holdRefusalPath = (code: HoldRefusalCode): string => `refusal/${code}`

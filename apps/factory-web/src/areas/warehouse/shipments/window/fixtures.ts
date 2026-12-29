@@ -84,6 +84,7 @@ export const designScreen = defineDesignScreen<ShipmentWindowModel>({
       ['held-credit-no', 'Held for credit: somebody said no, and why', 'no', {}],
       ['held-credit-own', 'Held for credit: goods they planned alone; somebody else says yes', 'own', {}],
       ['held-credit-added', 'Held for credit: pieces were added after the yes', 'added', {}],
+      ['held-credit-alone', 'Held for credit: one person alone, with the ways that are open', 'alone', {}],
       ['held-credit-ask-first', 'Held for credit: nobody known planned the goods; somebody asks first', 'askFirst', {}],
       ['held-credit-nobody', 'Held for credit: nobody else may say yes', 'nobody', {}],
       ['held-credit-refused', 'Held for credit: the yes was refused, in words', 'may', { problem: 'You cannot say yes to these goods. Here is who can.' }],
