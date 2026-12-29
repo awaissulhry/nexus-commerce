@@ -170,7 +170,7 @@ export function DispositionsTable({
             can ? (
               <span className="fw-df-cell-row">
                 <span className="fw-df-sub">{t('disp.amountFrom')}</span>
-                <AmountField row={data} locale={locale} label={t('disp.amountOf', { code: data.code })} onSave={(text) => latest.current.actions?.onCell?.(data, 'approvalAmount', text)} />
+                <AmountField key={amountText(data.approvalAmount, locale) /* another amount in the row: the field says it */} row={data} locale={locale} label={t('disp.amountOf', { code: data.code })} onSave={(text) => latest.current.actions?.onCell?.(data, 'approvalAmount', text)} />
                 <SaveMark mark={mark(data.id, 'approvalAmount')} />
               </span>
             ) : data.approvalAmount !== null ? (

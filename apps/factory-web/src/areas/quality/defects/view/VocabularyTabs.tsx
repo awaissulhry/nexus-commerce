@@ -335,7 +335,7 @@ export function GradesTab({ read, marks, selected, busy, updates, notes, prefix,
         cellRenderer: ({ data }: ICellRendererParams<Grade>) =>
           data ? (
             <span className="fw-df-cell-row">
-              {can ? <ShareField row={data} label={t('grades.shareOf', { code: data.code })} onSave={(text) => latest.current.onCell?.(data, 'usableShare', text)} /> : <span>{data.usableShare}</span>}
+              {can ? <ShareField key={data.usableShare /* another share in the row: the field says it */} row={data} label={t('grades.shareOf', { code: data.code })} onSave={(text) => latest.current.onCell?.(data, 'usableShare', text)} /> : <span>{data.usableShare}</span>}
               <span className="fw-df-sub">%</span>
               <VocabMark mark={latest.current.marks[markKey(data.id, 'usableShare')]} />
             </span>
