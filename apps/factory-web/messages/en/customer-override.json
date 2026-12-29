@@ -131,7 +131,7 @@
     "unread": "What was printed or cut could not be read.",
     "nothing": "Nothing was printed or cut with it yet.",
     "made": "Already made with this design",
-    "printed": "Printed on {when}",
+    "printed": "Printed on {when}: {papers}",
     "cut": "Cut since {day}: line {line} · {name}",
     "stays": "This stays as it is. Nobody on the floor is stopped by it.",
     "why": "Why? {customer} reads it.",
@@ -144,7 +144,10 @@
     "next": "From now on the print asks first, and they can be asked again. A mistake? You can undo it.",
     "nextTwo": "Two people decide for this customer: a colleague says yes first, in Home › Approvals. After that it cannot be undone, only asked again.",
     "done": "Their yes is taken back. No notice goes to {customer} in the first 10 seconds.",
-    "undone": "Their yes counts again."
+    "meanwhilePrinted": "Meanwhile it was printed: {papers}.",
+    "meanwhileCut": "Meanwhile it was cut: {products}.",
+    "undone": "Their yes counts again.",
+    "undoneAnswer": "Their answer counts again."
   },
   "status": {
     "OPEN": "waiting",

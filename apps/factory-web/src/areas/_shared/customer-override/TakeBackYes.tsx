@@ -17,9 +17,11 @@ export type OutlookRead = { readonly status: 'loading' } | { readonly status: 'f
  * "Take back…" beside the customer's yes to the design of an order: what was made with it already (it stays as it is), why (one press, or own words: the
  * customer reads it), and the press. One mistake later it can be undone, so nothing here frightens.
  */
-export function TakeBackYesWindow({ request, customer, outlook, reason, problem, reasonProblem, busy, onReason, onRetry, onSend, onClose }: {
+export function TakeBackYesWindow({ request, customer, about = null, outlook, reason, problem, reasonProblem, busy, onReason, onRetry, onSend, onClose }: {
   readonly request: OverrideRequest
   readonly customer: string
+  /** The products it is about, where the order has several designs. */
+  readonly about?: string | null
   readonly outlook: OutlookRead
   readonly reason: string
   readonly problem: Phrase | null
@@ -48,7 +50,7 @@ export function TakeBackYesWindow({ request, customer, outlook, reason, problem,
       onClose={onClose}
       title={t('takeBack.title')}
       icon={Undo2}
-      subtitle={request.record.words[locale]}
+      subtitle={[request.record.words[locale], about].filter(Boolean).join(' · ')}
       size="md"
       footer={
         <>
@@ -103,7 +105,7 @@ function Made({ outlook, onRetry }: { readonly outlook: OutlookRead; readonly on
       <ul className="fw-cov-made">
         {made.printedAt !== null && (
           <li>
-            <Printer size={13} aria-hidden /> <span>{t('takeBack.printed', { when: formatDateTime(made.printedAt, { locale }) })}</span>
+            <Printer size={13} aria-hidden /> <span>{t('takeBack.printed', { when: formatDateTime(made.printedAt, { locale }), papers: made.papers.join(', ') })}</span>
           </li>
         )}
         {made.cut.map((line) => (

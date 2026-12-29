@@ -2,7 +2,7 @@ import { APPROVAL_DECISIONS, isAnswered, KIND_RULES, type ApprovalDecision, type
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-a39a48 (BLOCKS A48)
-import type { DecideForAnswer, DecideForBody, OverrideRequest, ReverseAnswer } from './api'
+import type { DecideForAnswer, DecideForBody, DesignMade, OverrideRequest, ReverseAnswer } from './api'
 import { approvalsOpenHref } from '../../../lib/approvals/open-kind' // FR-6 (R2 #11)
 
 /**
@@ -55,6 +55,14 @@ export type OverrideAct = 'decide' | 'reverse'
 /** The records an order's design is asked on (mirror of production-brand/override isOrderDesign): its answer is taken back in a window of its own, and that can be undone. */
 const ORDER_DESIGNS: readonly string[] = ['SalesOrder', 'PortalOrderRequest', 'SalesOrderLine']
 export const isOrderDesign = (request: Pick<OverrideRequest, 'kind' | 'record'>): boolean => request.kind === 'ARTWORK' && ORDER_DESIGNS.includes(request.record.type)
+/** The customer's yes to it: only a yes has the window that says what was made with it. */
+export const isDesignYes = (request: Pick<OverrideRequest, 'kind' | 'record' | 'status'>): boolean => isOrderDesign(request) && request.status === 'APPROVED'
+
+/** What was made with the design since the window looked: a colleague printed or cut meanwhile. `before` null: the window could not read it, so all of it is news. */
+export function madeSince(before: DesignMade | null, now: DesignMade | null): { readonly papers: readonly string[]; readonly cut: readonly string[] } {
+  if (!now) return { papers: [], cut: [] }
+  return { papers: now.printedAt !== null && now.printedAt !== before?.printedAt ? now.papers : [], cut: now.cut.filter((line) => !before?.cut.some((known) => known.line === line.line)).map((line) => line.name) }
+}
 /** Why a yes is taken back, ready to press (`takeBack.reasons.*`): the customer reads the words. */
 export const TAKE_BACK_REASONS = ['wrong', 'change', 'phone'] as const
 

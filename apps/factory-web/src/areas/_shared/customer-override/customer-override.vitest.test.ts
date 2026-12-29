@@ -12,6 +12,7 @@ import { CATALOGUE } from '../../../lib/i18n/messages'
 import { scanText } from '../../../lib/testing/brand-scan'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
 import { decideForParty, readOverrideRequest, readRecordRequests, readReverseOutlook, reverseAnswer, undoReverse, type OverrideRequest } from './api'
+import { TAKE_BACK_REASONS as READY } from '@nexus/factory-domain/approvals-out/rules'
 import { priceQuestion } from '@nexus/factory-domain/sales/order-price/rules'
 import {
   actOf,
@@ -22,7 +23,9 @@ import {
   effectKey,
   emptyDecideDraft,
   factsOf,
+  isDesignYes,
   isOrderDesign,
+  madeSince,
   KNOWN_EFFECTS,
   KNOWN_REFUSALS,
   NS,
@@ -396,7 +399,7 @@ describe("the customer's yes to the design of an order: taken back beside it, an
   })
 
   it('before the press it reads what was made already; Undo sends the version it saw, once', async () => {
-    const outlook = { possible: true, words: null, twoPeople: false, made: { printedAt: '2026-11-17T14:05:00Z', cut: [{ line: 10, name: 'Race suit', on: '2026-11-18' }] } }
+    const outlook = { possible: true, words: null, twoPeople: false, made: { printedAt: '2026-11-17T14:05:00Z', papers: ['WO-2026-0101'], cut: [{ line: 10, name: 'Race suit', on: '2026-11-18' }] } }
     const { api, sent } = client(() => json(200, outlook), () => json(200, { request: YES, told: false }))
     expect(await readReverseOutlook(api, YES.id)).toEqual(outlook)
     expect(sent(0)).toMatchObject({ url: `/api/approvals-out/${YES.id}/reverse`, method: 'GET' })
@@ -408,6 +411,23 @@ describe("the customer's yes to the design of an order: taken back beside it, an
   it('beside the answer: "Take back…", and once it was taken back "Undo"; the row says the rest', () => {
     const draw = (id: string, locale: 'it' | 'en') => textOf(renderView(designScreen.view as ComponentType<{ model: unknown }>, designScreen.cases.find((item) => item.id === id)!.model, locale))
     expect([draw('take-back-row', 'en'), draw('take-back-row', 'it'), draw('take-back-undo', 'en'), draw('take-back-undo', 'it')].map((text) => text.trim())).toEqual(['Take back…', 'Riprendi il sì…', 'Undo', 'Annulla'])
+  })
+
+  it('only a yes has the window that says what was made with it; what a colleague printed or cut since the look is said after the press', () => {
+    expect([isDesignYes(YES), isDesignYes({ ...YES, status: 'REFUSED' }), isDesignYes({ ...YES, kind: 'PROOF' })]).toEqual([true, false, false])
+    const made = (printedAt: string | null, papers: string[], ...lines: number[]) => ({ printedAt, papers, cut: lines.map((line) => ({ line, name: `Product ${line}`, on: '2026-11-18' })) })
+    const nothing = made(null, [])
+    expect(madeSince(nothing, nothing)).toEqual({ papers: [], cut: [] })
+    expect(madeSince(nothing, made('2026-11-18T09:03:00Z', ['WO-2026-0101'], 10))).toEqual({ papers: ['WO-2026-0101'], cut: ['Product 10'] })
+    const before = made('2026-11-17T14:05:00Z', ['WO-2026-0101'], 10)
+    expect(madeSince(before, before)).toEqual({ papers: [], cut: [] })
+    expect(madeSince(before, made('2026-11-18T09:03:00Z', ['WO-2026-0102'], 10, 20))).toEqual({ papers: ['WO-2026-0102'], cut: ['Product 20'] })
+    // The window could not read it: all of it is news. An older answer of the API says nothing.
+    expect([madeSince(null, before), madeSince(before, null)]).toEqual([{ papers: ['WO-2026-0101'], cut: ['Product 10'] }, { papers: [], cut: [] }])
+  })
+
+  it('the ready reasons are the sentences that the customer reads in their own language', () => {
+    for (const locale of LOCALES) if (locale === 'it' || locale === 'en') for (const key of TAKE_BACK_REASONS) expect(words(locale)[`takeBack.reasons.${key}`]).toBe(READY[key][locale])
   })
 
   it('every no of the two new routes has its words; every ready reason is long enough to send', () => {
@@ -423,7 +443,7 @@ describe("the customer's yes to the design of an order: taken back beside it, an
     expect(source.indexOf('<Made outlook={outlook}')).toBeLessThan(source.indexOf("t('takeBack.why'"))
     const part = readFileSync(new URL('./CustomerOverride.tsx', import.meta.url), 'utf8')
     // The message with Undo stands only while the server says it can be undone; Undo in the row ends it.
-    expect(part).toContain("if (!taken.may.undoReverse) return void toast(t('takeBack.done', { customer }), 'success')")
+    expect(part).toContain("if (!taken.may.undoReverse) return void toast(message, 'success')")
     expect(part).toContain("endMessage('DESIGN_BACK', request.id)")
   })
 })

@@ -104,6 +104,10 @@ export function decideForParty(api: ApiClient, requestId: string, body: DecideFo
   return api.post(`/approvals-out/${enc(requestId)}/decide-for-party`, { body, schema: decideForAnswerSchema, idempotencyKey })
 }
 
+/** What was made with the drawing of a question: its last print by the name of the paper (work orders, or the drawing itself), and the products whose cutting has started. */
+const designMadeSchema = z.object({ printedAt: z.string().nullable(), papers: z.array(z.string()), cut: z.array(z.object({ line: z.number(), name: z.string(), on: z.string() })) })
+export type DesignMade = z.infer<typeof designMadeSchema>
+
 export const reverseAnswerSchema = z.object({
   request: overrideRequestSchema,
   override: outcomeSchema,
@@ -111,6 +115,8 @@ export const reverseAnswerSchema = z.object({
   effects: z.array(z.string()),
   /** A new date asked again: the new request, its link ONCE for a customer without a portal. */
   asked: z.object({ requestId: z.string(), url: z.string().nullable() }).nullable(),
+  /** The design of an order: what was made with it by now, also since the look before the press (absent: an older answer of the API). */
+  made: designMadeSchema.nullable().optional(),
 })
 export type ReverseAnswer = z.infer<typeof reverseAnswerSchema>
 
@@ -124,7 +130,7 @@ export const reverseOutlookSchema = z.object({
   words: words.nullable(),
   /** A second person says yes first; what they granted is not undone. */
   twoPeople: z.boolean(),
-  made: z.object({ printedAt: z.string().nullable(), cut: z.array(z.object({ line: z.number(), name: z.string(), on: z.string() })) }).nullable(),
+  made: designMadeSchema.nullable(),
 })
 export type ReverseOutlook = z.infer<typeof reverseOutlookSchema>
 

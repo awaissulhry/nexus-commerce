@@ -131,7 +131,7 @@
     "unread": "Non si è potuto leggere che cosa è stampato o tagliato.",
     "nothing": "Finora non è stato stampato né tagliato niente.",
     "made": "Già fatto con questa grafica",
-    "printed": "Stampato il {when}",
+    "printed": "Stampato il {when}: {papers}",
     "cut": "In taglio dal {day}: riga {line} · {name}",
     "stays": "Questo resta com’è. In reparto non si ferma nessuno.",
     "why": "Perché? {customer} lo legge.",
@@ -144,7 +144,10 @@
     "next": "D’ora in poi la stampa chiede prima, e al cliente si può chiedere di nuovo. Uno sbaglio? Lo puoi annullare.",
     "nextTwo": "Per questo cliente decidono due persone: prima dice di sì un collega, in Home › Approvazioni. Poi non si annulla più: si chiede di nuovo.",
     "done": "Il loro sì non vale più. Nei primi 10 secondi a {customer} non parte nessun avviso.",
-    "undone": "Il loro sì vale di nuovo."
+    "meanwhilePrinted": "Intanto è stato stampato: {papers}.",
+    "meanwhileCut": "Intanto è stato tagliato: {products}.",
+    "undone": "Il loro sì vale di nuovo.",
+    "undoneAnswer": "La loro risposta vale di nuovo."
   },
   "status": {
     "OPEN": "in attesa",

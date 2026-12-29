@@ -59,12 +59,12 @@ export const DESIGN_YES_BACK = request({
 const takeBack = (over: Partial<TakeBackCaseModel> = {}): TakeBackCaseModel => ({
   request: DESIGN_YES,
   customer: BRAND_BETA.tradeName,
-  outlook: { status: 'ready', value: { possible: true, words: null, twoPeople: false, made: { printedAt: null, cut: [] } } },
+  outlook: { status: 'ready', value: { possible: true, words: null, twoPeople: false, made: { printedAt: null, papers: [], cut: [] } } },
   reason: '',
   open: true,
   ...over,
 })
-const MADE = { printedAt: '2026-11-17T14:05:00Z', cut: [{ line: 10, name: 'Race suit Made-up One', on: '2026-11-18' }, { line: 20, name: 'Leather jacket Made-up Two', on: '2026-11-18' }] }
+const MADE = { printedAt: '2026-11-17T14:05:00Z', papers: ['WO-2026-0101', 'WO-2026-0102'], cut: [{ line: 10, name: 'Race suit Made-up One', on: '2026-11-18' }, { line: 20, name: 'Leather jacket Made-up Two', on: '2026-11-18' }] }
 
 function Case({ model }: { readonly model: OverrideCaseModel | TakeBackCaseModel }) {
   return 'outlook' in model ? createElement(TakeBackCase, { model }) : createElement(OverrideCase, { model })

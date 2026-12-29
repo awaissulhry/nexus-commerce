@@ -31,7 +31,8 @@ import {
   effectKey,
   emptyDecideDraft,
   factsOf,
-  isOrderDesign,
+  isDesignYes,
+  madeSince,
   NAMESPACES,
   NS,
   outcomeKey,
@@ -142,7 +143,7 @@ const STEP_UP_CLOSED: StepUpState = Object.freeze({ open: false, busy: false, pr
 
 const subtitleOf = (request: OverrideRequest, locale: Locale): string => `${KIND_RULES[request.kind].name[locale]} · ${request.record.words[locale]}`
 
-function Part({ source, customer, version, layout = 'block', host }: CustomerOverrideProps & { readonly host: Host }) {
+function Part({ source, customer, version, layout = 'block', about = null, host }: CustomerOverrideProps & { readonly host: Host }) {
   const t = useT(NS)
   const locale = useLocale()
   const { api } = host
@@ -301,9 +302,9 @@ function Part({ source, customer, version, layout = 'block', host }: CustomerOve
       const answer = await runWithStepUp(() => reverseAnswer(api, request.id, { version: request.version, reason: current.reason.trim() }, key), askForCode)
       const outcome = outcomeOfReverse(answer)
       finish(outcome, answer.request)
-      if (isOrderDesign(request) && !outcome.secondPerson) {
+      if (isDesignYes(request) && !outcome.secondPerson) {
         setOutcome(null)
-        sayTakenBack(answer.request)
+        sayTakenBack(answer.request, madeSince(outlook.status === 'ready' ? outlook.value.made : null, answer.made ?? null))
       }
     } catch (error) {
       refused(error)
@@ -320,9 +321,10 @@ function Part({ source, customer, version, layout = 'block', host }: CustomerOve
     void load()
     host.onDone()
   }
-  const sayTakenBack = (taken: OverrideRequest) => {
-    if (!taken.may.undoReverse) return void toast(t('takeBack.done', { customer }), 'success')
-    const bar = doneWithUndo({ message: t('takeBack.done', { customer }), undo: (key) => undoReverse(api, taken.id, taken.version, key).then(() => undefined), undone: t('takeBack.undone'), refusal: refusalWords, onAnswer: readAgain })
+  const sayTakenBack = (taken: OverrideRequest, since: ReturnType<typeof madeSince>) => {
+    const message = [t('takeBack.done', { customer }), ...(since.papers.length > 0 ? [t('takeBack.meanwhilePrinted', { papers: since.papers.join(', ') })] : []), ...(since.cut.length > 0 ? [t('takeBack.meanwhileCut', { products: since.cut.join(', ') })] : [])].join(' ')
+    if (!taken.may.undoReverse) return void toast(message, 'success')
+    const bar = doneWithUndo({ message, undo: (key) => undoReverse(api, taken.id, taken.version, key).then(() => undefined), undone: t('takeBack.undone'), refusal: refusalWords, onAnswer: readAgain })
     messageStands('DESIGN_BACK', taken.id, bar)
   }
   const sendUndo = async (request: OverrideRequest) => {
@@ -333,7 +335,7 @@ function Part({ source, customer, version, layout = 'block', host }: CustomerOve
       await runWithStepUp(() => undoReverse(api, request.id, request.version, key), askForCode)
       // The message of the taking back is not true any more.
       endMessage('DESIGN_BACK', request.id)
-      toast(t('takeBack.undone'), 'success')
+      toast(t(isDesignYes(request) ? 'takeBack.undone' : 'takeBack.undoneAnswer'), 'success')
     } catch (error) {
       if (!isStepUpCancelled(error)) toast(refusalWords(error) ?? t(overrideProblem(error).phrase.key, { customer }), 'danger')
     } finally {
@@ -352,7 +354,7 @@ function Part({ source, customer, version, layout = 'block', host }: CustomerOve
   const openAct = (act: OverrideAct) => {
     setOutcome(null)
     setAnyway(null)
-    if (act === 'reverse' && shown && isOrderDesign(shown)) readOutlook(shown)
+    if (act === 'reverse' && shown && isDesignYes(shown)) readOutlook(shown)
     setDialog(act === 'decide' ? { act: 'decide', draft: emptyDecideDraft(host.typedName), problem: null, fields: {} } : { act: 'reverse', reason: '', problem: null, fields: {} })
   }
   const copyLink = (link: string) => {
@@ -384,7 +386,7 @@ function Part({ source, customer, version, layout = 'block', host }: CustomerOve
   const held = act ? overrideHeld(request, act, { can: host.can, offline: live === 'offline', busy, locale }) : null
   const button = act ? (
     <Button size="sm" variant={act === 'decide' ? 'secondary' : 'quiet'} heldReason={say(held)} aria-haspopup="dialog" onClick={() => openAct(act)}>
-      {act === 'decide' ? <Gavel size={13} aria-hidden /> : <Undo2 size={13} aria-hidden />} {t(act === 'decide' ? 'act.decide' : isOrderDesign(request) ? 'takeBack.act' : 'act.reverse', { customer })}
+      {act === 'decide' ? <Gavel size={13} aria-hidden /> : <Undo2 size={13} aria-hidden />} {t(act === 'decide' ? 'act.decide' : isDesignYes(request) ? 'takeBack.act' : 'act.reverse', { customer })}
     </Button>
   ) : undo ? (
     <Button size="sm" variant="secondary" heldReason={live === 'offline' ? t('held.offline') : null} disabled={busy} onClick={() => void sendUndo(request)}>
@@ -414,10 +416,11 @@ function Part({ source, customer, version, layout = 'block', host }: CustomerOve
       {dialog?.act === 'decide' && anyway !== null && (
         <DoItAnywayWindow open onClose={() => setAnyway(null)} warnings={anywayWarnings} act={{ words: t('decide.go', { customer }), run: (override) => void sendDecide(override), busy }} />
       )}
-      {dialog?.act === 'reverse' && isOrderDesign(request) && (
+      {dialog?.act === 'reverse' && isDesignYes(request) && (
         <TakeBackYesWindow
           request={request}
           customer={customer}
+          about={about}
           outlook={outlook}
           reason={dialog.reason}
           problem={dialog.problem}
@@ -429,7 +432,7 @@ function Part({ source, customer, version, layout = 'block', host }: CustomerOve
           onClose={() => setDialog(null)}
         />
       )}
-      {dialog?.act === 'reverse' && !isOrderDesign(request) && (
+      {dialog?.act === 'reverse' && !isDesignYes(request) && (
         <ReverseDialog
           request={request}
           customer={customer}

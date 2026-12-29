@@ -23,7 +23,7 @@ import { SendDesignDoor } from '../../view/overview/FlowParts' // owb-of7 step 2
 import { askAcceptanceDoorOf } from '../ask-acceptance' // owr-s2-9w G2: Ask <customer> to accept
 import { useFlowWords } from '../../flow-words' // owr-s2-9w G2
 import { LinkOnce } from '../../../../../../lib/link-once/LinkOnce' // gh-s1-ask-links
-import { DesignAnswerDoor } from '../../view/DesignAnswerDoor'
+import { DesignYes } from '../../view/DesignAnswerDoor'
 
 /**
  * F-OC-203 (order CHANGES tab, 10-design §6; 18-lead-settles L5, L9, L10) — section 4, Customer's agreement (#confirmation: the band's,
@@ -204,6 +204,10 @@ function DesignAgreement({ order, model, actions, state, title, info, askButton,
   const accepted = acceptedChangeOf(model.depth?.changes?.value ?? null) // owr-s4-f9 (row 31): the customer's yes to the changed order
   const flow = model.flow!
   const designWaits = flow.design.state === 'WAITS'
+  // Each with its own way back; a proof on paper is their own word and has none.
+  const designYeses = flow.design.answers ?? []
+  const { approved } = flow.design
+  const ownWord = approved && !designYeses.some((yes) => yes.at === approved.at) ? approved : null
   const confirmed = order.status !== 'PENDING_APPROVAL' && order.status !== 'CANCELLED'
   const face: { tag: string; tone: 'success' | 'warning' | 'neutral' | 'info'; sentence: string } | null =
     state.kind === 'waiting'
@@ -269,18 +273,21 @@ function DesignAgreement({ order, model, actions, state, title, info, askButton,
         </div>
         {/* owr-s4-f9 (OFFICE-ORDERS row 31; design rec.js:583): their approval of the design and their yes to the changed order — who · when,
             each only when it happened. */}
-        {flow.design.approved ? (
+        {ownWord ? (
           <div>
             <dt>{f('owr.agree.design')}</dt>
             {/* owr-buildc-ns3 (no-stops S3): their yes the office recorded for them names us, never as theirs. */}
-            <dd><DesignAnswerDoor order={order} model={model}>{flow.design.approved.ours ? f('owr.agree.recordedBy', { name: flow.design.approved.name, date: formatDayTime(flow.design.approved.at, { locale }) }) : `${flow.design.approved.name} · ${formatDayTime(flow.design.approved.at, { locale })}`}</DesignAnswerDoor></dd>
-          </div>
-        ) : flow.design.answer?.back ? (
-          <div>
-            <dt>{f('owr.agree.design')}</dt>
-            <dd><DesignAnswerDoor order={order} model={model}>{f(flow.design.answer.back.name ? 'owr.agree.takenBack' : 'owr.agree.takenBackUs', { name: flow.design.answer.back.name ?? '', date: formatDayTime(flow.design.answer.back.at, { locale }), reason: flow.design.answer.back.reason })}</DesignAnswerDoor></dd>
+            <dd>{ownWord.ours ? f('owr.agree.recordedBy', { name: ownWord.name, date: formatDayTime(ownWord.at, { locale }) }) : `${ownWord.name} · ${formatDayTime(ownWord.at, { locale })}`}</dd>
           </div>
         ) : null}
+        {designYeses.map((yes) => (
+          <div key={yes.requestId}>
+            <dt>{f('owr.agree.design')}</dt>
+            <dd>
+              <DesignYes order={order} model={model} answer={yes} />
+            </dd>
+          </div>
+        ))}
         {accepted ? (
           <div>
             <dt>{f('owr.agree.accepted')}</dt>

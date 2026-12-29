@@ -91,9 +91,12 @@ export function MakeToSection({ order, model, actions }: { order: Order; model: 
   // owr-s2-f1: HELP (the designer helps) is not sent for approval yet — P rec.js dstate draws it as "Not sent for approval".
   const designState = model.flow?.design.state ?? null
   const designKey = designState === null || designState === 'HELP' ? 'NONE' : designState
+  // One yes is taken back here too; one for each product stands with its product in the agreement.
+  const yeses = model.flow?.design.answers ?? []
+  const onlyYes = yeses.length === 1 ? yeses[0]! : null
   const designAnswer = model.flow ? (
     <>
-      {f('owr.make.design')} <Tag tone={DESIGN_TONE[designKey]}>{f(`owr.make.state.${designKey}`)}</Tag> <DesignAnswerDoor order={order} model={model} />
+      {f('owr.make.design')} <Tag tone={DESIGN_TONE[designKey]}>{f(`owr.make.state.${designKey}`)}</Tag> {onlyYes ? <DesignAnswerDoor order={order} model={model} answer={onlyYes} /> : null}
       {mayAsk ? (
         <>
           {' '}
