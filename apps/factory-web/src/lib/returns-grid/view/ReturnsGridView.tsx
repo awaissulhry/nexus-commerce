@@ -34,6 +34,7 @@ import type { Locale } from '../../i18n/locales'
 import type { Translate } from '../../i18n/messages'
 import { Note } from '../../note/Note'
 import { useRoomWidth } from '../../order-cells/use-room-width'
+import { flashRows } from '../../typed-cell/flash-rows'
 import { OfficeTiles, type OfficeTile } from '../../orders-sheet'
 import '../../prices-sheet/prices-sheet.css'
 import { ScrollHint } from '../../scroll-hint/ScrollHint'
@@ -540,8 +541,7 @@ function Sheet(props: ReturnsGridViewProps) {
     flashRef.current = new Set(flashKeys)
     const api = apiRef.current
     if (!api || api.isDestroyed() || flashKeys.length === 0) return
-    const nodes = flashKeys.flatMap((key) => api.getRowNode(key) ?? [])
-    if (nodes.length > 0) api.redrawRows({ rowNodes: nodes })
+    flashRows(api, flashKeys)
   }, [flashKeys])
   const rowClassRules = useMemo(() => ({ 'fw-prs-flash': (params: { data?: SheetRow }) => !!params.data && flashRef.current.has(params.data.key) }), [])
   const getRowId = useCallback((params: { data: SheetRow }) => params.data.key, [])
