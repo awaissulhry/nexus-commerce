@@ -121,40 +121,42 @@ export function AmendmentsSection({ state, can, causes, actions }: { state: Amen
           {value.corrections.length === 0 ? (
             <p className="fw-q-hint">{td('amend.none')}</p>
           ) : (
-            <SummaryTable
-              label={td('amend.heading')}
-              columns={[td('amend.col.ref'), td('amend.col.field'), td('amend.col.change'), td('amend.col.reason'), td('amend.col.asked'), td('amend.col.second'), td('amend.col.state')]}
-              rows={value.corrections.map((correction) => ({
-                id: correction.id,
-                cells: [
-                  <span key="r" className="fw-q-code">
-                    {correctionRef(correction) ?? '—'}
-                  </span>,
-                  <span key="f" className="fw-q-cell">
-                    <span>{correction.fieldWords}</span>
-                    {correction.row && <span className="fw-q-hint">{correction.row.label}</span>}
-                  </span>,
-                  <Change key="c" correction={correction} />,
-                  correction.reason,
-                  <span key="a" className="fw-q-cell">
-                    <span>{correction.askedBy.name ?? td('amend.someone')}</span>
-                    <span className="fw-q-hint">{when(correction.askedAt)}</span>
-                  </span>,
-                  correction.answer ? (
-                    <span key="s" className="fw-q-cell">
-                      <span>{correction.answer.by.name ?? td('amend.someone')}</span>
-                      <span className="fw-q-hint">{when(correction.answer.at)}</span>
-                    </span>
-                  ) : (
-                    '—'
-                  ),
-                  <Tag key="t" tone={STATE_TONE[correction.state]}>
-                    {td(`amend.state.${correction.state}`)}
-                  </Tag>,
-                ],
-              }))}
-              stackOnPhone
-            />
+            <div className="fw-q-words-table">
+              <SummaryTable
+                label={td('amend.heading')}
+                columns={[td('amend.col.ref'), td('amend.col.field'), td('amend.col.change'), td('amend.col.reason'), td('amend.col.asked'), td('amend.col.second'), td('amend.col.state')]}
+                rows={value.corrections.map((correction) => ({
+                  id: correction.id,
+                  cells: [
+                    <span key="r" className="fw-q-code">
+                      {correctionRef(correction) ?? '—'}
+                    </span>,
+                    <span key="f" className="fw-q-cell">
+                      <span>{correction.fieldWords}</span>
+                      {correction.row && <span className="fw-q-hint">{correction.row.label}</span>}
+                    </span>,
+                    <Change key="c" correction={correction} />,
+                    correction.reason,
+                    <span key="a" className="fw-q-cell">
+                      <span>{correction.askedBy.name ?? td('amend.someone')}</span>
+                      <span className="fw-q-hint">{when(correction.askedAt)}</span>
+                    </span>,
+                    correction.answer ? (
+                      <span key="s" className="fw-q-cell">
+                        <span>{correction.answer.by.name ?? td('amend.someone')}</span>
+                        <span className="fw-q-hint">{when(correction.answer.at)}</span>
+                      </span>
+                    ) : (
+                      '—'
+                    ),
+                    <Tag key="t" tone={STATE_TONE[correction.state]}>
+                      {td(`amend.state.${correction.state}`)}
+                    </Tag>,
+                  ],
+                }))}
+                stackOnPhone
+              />
+            </div>
           )}
           {waiting.map((correction) => {
             const refuseHeld = answerHeld(correction, value.may)

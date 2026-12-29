@@ -61,8 +61,8 @@ describe('the widths of a list', () => {
   })
 
   it('words may end in dots; a number, a date, a code and a short word may not', () => {
-    for (const text of ['Demo Leather Works S.r.l.', 'Reported on 28/10/2026', 'DEMO-01 · Soft leather']) expect(mayGive(text), text).toBe(true)
-    for (const text of ['28/10/2026', '12.600,00 €', 'WO-DEMO-000102', 'REG-DEMO-2026-0008', 'Confirmed', '—', '']) expect(mayGive(text), text).toBe(false)
+    for (const text of ['Demo Leather Works S.r.l.', 'Reported on 28/10/2026', '337 minutes of work', '12 pieces are late', 'DEMO-01 · Soft leather']) expect(mayGive(text), text).toBe(true)
+    for (const text of ['337,8 / 2400 min', '1.250,5 / 12.000 pairs', '28/10/2026', '12.600,00 €', 'WO-DEMO-000102', 'REG-DEMO-2026-0008', 'Confirmed', '—', '']) expect(mayGive(text), text).toBe(false)
   })
 
   it('looks again when a list is put away and shown again', () => {

@@ -73,7 +73,7 @@ export function ConcessionPanel({ model, record, words, actions }: { model: NcrR
     }
   })
   return (
-    <Card padded>
+    <Card padded className="fw-q-words-table">
       <section className="fw-q-stack" aria-labelledby="ncr-concession">
         <div className="fw-ncr-head">
           <div className="fw-q-stack">

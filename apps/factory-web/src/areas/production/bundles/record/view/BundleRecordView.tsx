@@ -297,7 +297,7 @@ function ScansTab({ model, actions, record }: { model: BundleRecordModel; action
   const askWait = askHeld(record.workOrder.status)
   const asking = model.asking ?? null
   return (
-    <Card padded className="fw-pr-card">
+    <Card padded className="fw-pr-card fw-pr-words-table">
       <div className="fw-pr-card-head">
         <h2 className="fw-pr-h2">{t('scans.title')}</h2>
         <span className="fw-pr-hint">

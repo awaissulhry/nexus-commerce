@@ -182,7 +182,7 @@ export function LotYieldCard({ prefix, workOrder, hides, plannedPct, log, claims
   const sums = log ? areaBalance(log, { hides }, units.length === 1 ? (units[0] ?? '') : '') : []
   if (lots.length === 0 && sums.length === 0) return null
   return (
-    <Card padded className="fw-pr-card">
+    <Card padded className="fw-pr-card fw-pr-words-table">
       <h2 className="fw-pr-h2">{t('yield.byLot')}</h2>
       {lots.length > 0 && (
         <SummaryTable

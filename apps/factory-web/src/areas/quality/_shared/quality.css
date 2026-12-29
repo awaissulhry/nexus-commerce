@@ -417,7 +417,19 @@ ul.fw-q-chips {
 :is(.fw-q, .fw-q-stack) :is(.nds-summary-table, .nds-kv, dl) :is(.nds-tag, .nds-pill):not(.is-truncated) {
   max-width: 100%;
   white-space: normal;
-  overflow-wrap: anywhere;
+  /* Between two words, never in the middle of one: only a word that is longer than its place breaks. */
+  overflow-wrap: break-word;
+}
+
+/* A table with a button in a column: each column takes the room its words need. */
+@media (min-width: 761px) {
+  .fw-q-words-table .nds-summary-table {
+    table-layout: auto;
+  }
+
+  .fw-q-words-table .nds-summary-table :is(th, td) {
+    overflow-wrap: break-word;
+  }
 }
 
 :is(.fw-q-stack, .fw-q-cell, .fw-q-cell-row, .fw-q-tags) > .nds-tag:not(.is-truncated) {
