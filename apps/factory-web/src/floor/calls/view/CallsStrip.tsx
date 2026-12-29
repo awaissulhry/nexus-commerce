@@ -108,6 +108,7 @@ function CallCard({ call, others, now, sent, card, onPress, onDrawn, onBasket, n
   const minutes = minutesSince(call.sentAt, now)
   const ago = agoOf(minutes)
   const place = placeName(call)
+  const since = <span className="fw-call-since">{minutes === 0 ? fw('now') : t(ago.key, { count: ago.count })}</span>
   const Icon = call.hurt ? Ambulance : BellRing
   const waits = sent !== undefined && sent.ticks !== 'refused' && sent.ticks !== 'recorded'
   const buttons = buttonsOf(call, sent, card?.stage ?? null)
@@ -131,20 +132,22 @@ function CallCard({ call, others, now, sent, card, onPress, onDrawn, onBasket, n
             <MapPin aria-hidden />
             {t(placeKey(call), { name: place })}
           </span>
-          <span className="fw-call-since">{minutes === 0 ? fw('now') : t(ago.key, { count: ago.count })}</span>
+          {call.hurt ? null : since}
         </p>
-        {call.device ? <p className="fw-call-state">{t('from', { name: call.device })}</p> : null}
-        {call.hurt ? <NumberLine number={call.emergency ?? number} /> : null}
-        {call.note ? <p className="fw-call-note">{call.note}</p> : null}
+        {/* A person hurt: what brings somebody to them stands first, and whether there is a second one; the button at the foot of the box may lie on what follows. */}
         {call.place.maybe ? <p className="fw-call-state">{call.place.maybe}</p> : null}
         {others.map((one) => {
-          const since = agoOf(minutesSince(one.sentAt, now))
+          const rang = agoOf(minutesSince(one.sentAt, now))
           return (
             <p key={one.id} className="fw-call-state">
-              {t('otherCall', { place: placeName(one) || t('place.UNKNOWN'), ago: since.count === 0 ? t('now') : t(since.key, { count: since.count }) })}
+              {t('otherCall', { place: placeName(one) || t('place.UNKNOWN'), ago: rang.count === 0 ? t('now') : t(rang.key, { count: rang.count }) })}
             </p>
           )
         })}
+        {call.hurt ? <p>{since}</p> : null}
+        {call.device ? <p className="fw-call-state">{t('from', { name: call.device })}</p> : null}
+        {call.hurt ? <NumberLine number={call.emergency ?? number} /> : null}
+        {call.note ? <p className="fw-call-note">{call.note}</p> : null}
         {call.before ? <p className="fw-call-state">{t('moved', { name: call.before })}</p> : null}
         {asks ? (
           <p className="fw-call-state" role="alert">
