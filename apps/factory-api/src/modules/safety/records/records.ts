@@ -22,9 +22,10 @@ import {
 } from '@nexus/factory-domain/safety/records/rules'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { dayAt, placeDay, safetyClock } from '../clock'
 import { companyLegalOf } from '../../../platform/documents/documents'
 import { renderDocumentPdf } from '../../../platform/documents/pdf'
-import { actorIdOf, assertMayAt, assertMayWriteAt, bodyIssue, dateOf, dayOf, dayOrNull, officeOf, problemsError, refuse, todayOf } from '../organisation/access'
+import { actorIdOf, assertMayAt, assertMayWriteAt, bodyIssue, dateOf, dayOf, dayOrNull, officeOf, problemsError, refuse } from '../organisation/access'
 import { trainingNeedsOf, trainingPeopleOf } from '../training/needs'
 import { courseRefs } from '../training/store'
 import { recordFactsOf } from './holdings'
@@ -60,7 +61,6 @@ const LAW = { training: RECORDS_LAW, language: LANGUAGE_LAW }
 /** GET /safety/training/people/:employeeId. */
 export async function personTraining(caller: CommandCaller, employeeId: string, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
   return caller.withClient(async (client) => {
     const employee = isUuid(employeeId)
       ? await client.employee.findUnique({ where: { id: employeeId }, select: { id: true, companyId: true, siteId: true, firstName: true, lastName: true, employeeCode: true, locale: true, status: true, roleSheetId: true, startDate: true, roleSheet: { select: { id: true, code: true, name: true } } } })
@@ -68,8 +68,10 @@ export async function personTraining(caller: CommandCaller, employeeId: string, 
     if (!employee) throw new NotFoundError('Employee not found.')
     const place = { companyId: employee.companyId, siteId: employee.siteId }
     assertMayAt(context, SAFETY_VIEW, place, 'Employee')
+    const clock = await safetyClock(client, now)
+    const today = dayAt(clock, place)
     const people = await trainingPeopleOf(client, { id: employee.id })
-    const { needs } = await trainingNeedsOf(client, people, today)
+    const { needs } = await trainingNeedsOf(client, people, clock.sites)
     const facts = await recordFactsOf(client, [employee.id])
     const cells = dueCellsOf({ needs, records: facts, today })
     const rows = (await client.trainingRecord.findMany({ where: { employeeId: employee.id }, orderBy: [{ completedOn: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }], take: 500, select: RECORD_SELECT })) as RecordRow[]
@@ -130,7 +132,7 @@ export async function recordTraining(caller: CommandCaller, body: RecordBody, id
   })
   const { result, replayed } = await command(caller, { name: 'safety.recordTraining', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
-    const today = todayOf(now)
+    const clock = await safetyClock(tx, now)
     const people = []
     for (const [index, entry] of body.people.entries()) {
       const person = isUuid(entry.employeeId) ? await tx.employee.findUnique({ where: { id: entry.employeeId }, select: { id: true, companyId: true, siteId: true } }) : null
@@ -142,11 +144,11 @@ export async function recordTraining(caller: CommandCaller, body: RecordBody, id
     const companies = [...new Set(people.map((row) => row.person.companyId))]
     if (companies.length > 1) throw bodyIssue('people', 'One course is recorded for the people of one company at a time.')
     const course = await availableCourse(tx, body.courseId, companies[0]!)
-    const problems = people.flatMap(({ index, entry }) =>
+    const problems = people.flatMap(({ index, entry, person }) =>
       recordProblems(
         { completedOn: body.completedOn, hours: body.hours, trainerName: body.trainerName, language: body.language, result: entry.result, validUntil: entry.validUntil, validUntilReason: entry.validUntilReason, note: entry.note },
         course.refresherMonths,
-        today,
+        dayAt(clock, person),
       ).map((problem) => (['completedOn', 'hours', 'trainerName', 'language'].includes(problem.path) ? problem : { ...problem, path: `people/${index}/${problem.path}` })),
     )
     const unique = [...new Map(problems.map((problem) => [`${problem.path}|${problem.message}`, problem])).values()]
@@ -185,7 +187,7 @@ export async function recordTraining(caller: CommandCaller, body: RecordBody, id
     }
     tools.emit({ type: 'training.recorded', subject: course.id, companyId: companies[0]!, payload: { courseId: course.id, recordIds: ids, employeeIds: people.map((row) => row.person.id), way: 'OFFICE', sessionId: null, correctsId: null } })
     const rows = (await tx.trainingRecord.findMany({ where: { id: { in: ids } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: RECORD_SELECT })) as RecordRow[]
-    return { records: rows.map((row) => recordView(row, today)), certificate: { recordType: RECORD_TRAINING, kind: 'CERTIFICATE' as const, companyId: companies[0]!, recordIds: ids } }
+    return { records: rows.map((row) => recordView(row, clock.sites.of(row.employee.siteId))), certificate: { recordType: RECORD_TRAINING, kind: 'CERTIFICATE' as const, companyId: companies[0]!, recordIds: ids } }
   })
   return { ...result, replayed }
 }
@@ -219,7 +221,7 @@ export async function correctRecord(caller: CommandCaller, recordId: string, bod
   assertMayWriteAt(context, SAFETY_TRAINING_RECORD, { companyId: read.companyId, siteId: read.employee.siteId }, RECORD_WORDS)
   const { result } = await command(caller, { name: 'safety.correctTrainingRecord', idempotencyKey, input: { recordId, ...body } }, async (tools) => {
     const { tx, now } = tools
-    const today = todayOf(now)
+    const today = await placeDay(tx, { companyId: read.companyId, siteId: read.employee.siteId }, now)
     // One correction at a time per record: the person's row is the lock (records themselves are never updated).
     await tx.$queryRaw`SELECT "id" FROM "Employee" WHERE "id" = ${read.employeeId}::uuid FOR UPDATE`
     const row = (await readRecord(tx, recordId))!

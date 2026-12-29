@@ -218,24 +218,31 @@ describe('a call for help never waits for a question', () => {
 
 describe('the ambulance stands on every page of Help', () => {
   const View = designScreen.view as ComponentType<{ model: unknown }>
-  const drawn = (id: string, number: string | null = '1122', locale: 'en' | 'it' | 'ur' = 'en') =>
-    renderToString(createElement(I18nProvider, { locale: locale === 'ur' ? 'en' : locale, messages: messagesFor(locale, ['shell', 'floor', 'floor-help', 'floor-tasks', 'floor-incident', 'floor-calls']) }, createElement(EmergencyNumber, { number, children: createElement(View, { model: { ...(designScreen.cases.find((entry) => entry.id === id)!.model as object), number } }) })))
+  // The design's cases stand on a tablet; a phone is asked for by name.
+  const caseOf = (id: string, device: 'tablet' | 'phone') => {
+    const model = designScreen.cases.find((entry) => entry.id === id)!.model as { readonly frame: object }
+    return { ...model, frame: { ...model.frame, device } }
+  }
+  const drawn = (id: string, number: string | null = '1122', locale: 'en' | 'it' | 'ur' = 'en', device: 'tablet' | 'phone' = 'tablet') =>
+    renderToString(createElement(I18nProvider, { locale: locale === 'ur' ? 'en' : locale, messages: messagesFor(locale, ['shell', 'floor', 'floor-help', 'floor-tasks', 'floor-incident', 'floor-calls']) }, createElement(EmergencyNumber, { number, children: createElement(View, { model: { ...caseOf(id, device), number } }) })))
   const LINE = 'class="fw-emergency-line"'
 
-  it('the number of the site, one press rings it: the pictures, a call that is out, one that waits here, one that was refused, no network', () => {
+  it('the number of the site, read on a tablet and one press on a phone: the pictures, a call that is out, one that waits here, one that was refused, no network', () => {
     for (const id of ['tiles', 'tiles-offline', 'call-sent', 'call-safety', 'saved', 'saved-offline', 'refused', 'no-network', 'problem', 'solved']) {
       const html = drawn(id)
       expect(html.split(LINE).length - 1, id).toBe(1)
-      expect(html, id).toContain('href="tel:1122"')
+      expect(html, id).toContain('1122')
+      expect(html, id).not.toContain('tel:')
+      expect(drawn(id, '1122', 'en', 'phone'), id).toContain('href="tel:1122"')
     }
-    expect(drawn('tiles', '1122', 'ur')).toContain('کوئی بری طرح زخمی ہے؟ پہلے 1122 پر فون کریں۔')
+    expect(drawn('tiles', '1122', 'ur', 'phone')).toContain('کوئی بری طرح زخمی ہے؟ پہلے 1122 پر فون کریں۔')
   })
 
   it('stands first where somebody is hurt or nobody can be called (after the red button only), else after what the page is for', () => {
     const first = (id: string, words: string) => drawn(id).indexOf(LINE) < drawn(id).indexOf(words)
     expect([first('call-safety', 'By mistake'), first('no-network', 'No network now'), first('no-answer', 'The office does not answer now'), first('saved-offline', 'line lamp')]).toEqual([true, true, true, true])
     // Nobody can be called: the red button keeps the call and sends it by itself, so it stands above the number, and nothing between them.
-    for (const id of ['no-network', 'no-answer']) expect(drawn(id).split('data-hurt-button="true"')[1]!.split(LINE)[0], id).not.toMatch(/<(button|h1|p)\b/)
+    for (const id of ['no-network', 'no-answer']) expect(drawn(id).split('data-hurt-button="true"')[1]!.split(/<[ap] class="fw-emergency-line"/)[0], id).not.toMatch(/<(button|h1|p)\b/)
     expect(first('tiles', 'Someone is hurt')).toBe(false)
   })
 

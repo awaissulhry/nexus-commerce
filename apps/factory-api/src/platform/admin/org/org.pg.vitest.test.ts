@@ -82,9 +82,9 @@ describe('the companies and sites tree (SCR-008)', () => {
     expect(companies.map((company: Json) => company.code)).toEqual(['ORGA', 'ORGA2'])
     const a = companies.find((company: Json) => company.code === 'ORGA')
     expect(a.sites.map((site: Json) => [site.code, site.counts])).toEqual([['PA1', { lines: 0, stations: 0, workCentres: 0, devices: 0, printers: 0 }]])
-    // Not ready to invoice: no VAT number, tax regime, address, PEC or SDI code.
+    // Not ready to invoice: no VAT number, tax regime, address, codice fiscale, register entry, PEC or SDI code.
     expect(a.invoicing.ready).toBe(false)
-    expect(a.invoicing.issues.map((issue: Json) => issue.path).sort()).toEqual(['company/address', 'company/pec', 'company/regimeFiscale', 'company/vatNumber'])
+    expect(a.invoicing.issues.map((issue: Json) => issue.path).sort()).toEqual(['company/address', 'company/fiscalCode', 'company/pec', 'company/rea', 'company/regimeFiscale', 'company/vatNumber'])
     const other = await ok('admin-b', 'GET', '/org/companies')
     expect(other.companies.map((company: Json) => company.code)).toEqual(['ORGB'])
   })
@@ -134,6 +134,9 @@ describe('a company record: legal & tax, e-invoicing, defaults (SCR-008)', () =>
     const body = {
       version: company.version,
       vatNumber: 'IT12345670009',
+      fiscalCode: '12345670009',
+      reaOffice: 'MI',
+      reaNumber: '0000001',
       regimeFiscale: 'RF01',
       address: { line1: 'Via Prova 1', postalCode: '20121', city: 'Milano', province: 'MI', country: 'it' },
       sdiReceiverCode: 'abc1234',
@@ -143,9 +146,13 @@ describe('a company record: legal & tax, e-invoicing, defaults (SCR-008)', () =>
     }
     const edited = (await ok('admin', 'PATCH', `/org/companies/${companyA}`, body)).company
     expect(edited.invoicing).toEqual({ ready: true, issues: [] })
+    // "Ready" is what the issue asks: without the register entry no invoice's paper can be made.
+    const without = (await ok('admin', 'PATCH', `/org/companies/${companyA}`, { version: edited.version, reaNumber: null })).company
+    expect(without.invoicing).toMatchObject({ ready: false, issues: [{ path: 'company/rea' }] })
+    const again = (await ok('admin', 'PATCH', `/org/companies/${companyA}`, { version: without.version, reaNumber: '0000001' })).company
     expect([edited.sdiReceiverCode, edited.address.country, edited.shareCapital, edited.fiscalYearStartMonth, edited.version]).toEqual(['ABC1234', 'IT', '10000.00', 4, company.version + 1])
     expect((await call('admin', 'PATCH', `/org/companies/${companyA}`, { version: company.version, tradeName: 'Vecchia' })).statusCode).toBe(409)
-    const cleared = (await ok('admin', 'PATCH', `/org/companies/${companyA}`, { version: edited.version, address: null })).company
+    const cleared = (await ok('admin', 'PATCH', `/org/companies/${companyA}`, { version: again.version, address: null })).company
     expect(cleared.address).toBeNull()
     expect(cleared.invoicing.issues.map((issue: Json) => issue.path)).toEqual(['company/address'])
     const [audit] = await admin(`SELECT before, after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'org.editCompany' ORDER BY at ASC LIMIT 1`, [companyA])

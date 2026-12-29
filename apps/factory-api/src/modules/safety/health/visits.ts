@@ -6,7 +6,9 @@ import { SAFETY_HEALTH_MANAGE, SAFETY_HEALTH_VIEW } from '@nexus/factory-domain/
 import { HEALTH_LIMITS, healthRefusalOf, visitProblems, type VisitCancelReason, type VisitStatus, type VisitType } from '@nexus/factory-domain/safety/health/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
-import { askedPeople, assertMay, assertMayWrite, assertVersion, bodyIssue, dateOf, HealthRefusedError, MANAGE_WORDS, may, officeOf, peopleScope, refuse, todayOf } from './access'
+import { sitesToday } from '../../../core/today'
+import { dayAt, placeDay, safetyClock } from '../clock'
+import { askedPeople, assertMay, assertMayWrite, assertVersion, bodyIssue, dateOf, HealthRefusedError, MANAGE_WORDS, may, officeOf, peopleScope, refuse } from './access'
 import { healthFactsOf, proposalsOf } from './facts'
 import { recordViews } from './protected'
 import { OPEN_STATUSES, personOut, plansOfRoles, planVisitInCommand, readPerson, visitChanged } from './store'
@@ -30,19 +32,19 @@ import { OPEN_STATUSES, personOut, plansOfRoles, planVisitInCommand, readPerson,
 /** POST /safety/health/visits/proposals. */
 export async function proposeVisits(caller: CommandCaller, body: { readonly companyId?: string | undefined; readonly siteId?: string | undefined; readonly employeeIds?: readonly string[] | undefined; readonly horizonDays?: number | undefined }, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
   const where: Prisma.EmployeeWhereInput = { AND: [peopleScope(context, SAFETY_HEALTH_VIEW), askedPeople(body), body.employeeIds ? { id: { in: [...body.employeeIds] } } : {}] }
   const computed = await caller.withClient(async (client) => {
-    const facts = await healthFactsOf(client, where)
-    const proposals = proposalsOf(facts, today, body.horizonDays ?? HEALTH_LIMITS.horizonDays)
+    const clock = await safetyClock(client, now)
+    const facts = await healthFactsOf(client, where, clock.sites)
+    const proposals = proposalsOf(facts, body.horizonDays ?? HEALTH_LIMITS.horizonDays)
     const sheets = await client.roleSheet.findMany({ where: { id: { in: [...new Set(proposals.map((row) => row.roleSheetId))] } }, select: { id: true, code: true, name: true } })
-    return { facts, proposals, sheets }
+    return { facts, proposals, sheets, today: dayAt(clock, body) }
   })
   const people = new Map(computed.facts.people.map((row) => [row.id, row]))
   // Names beside "needs a visit" are protected: the view first (one per company), then the answer.
   await recordViews(caller, context, 'safety.proposeHealthVisits', [...new Set(computed.proposals.map((row) => people.get(row.employeeId)!.companyId))].map((companyId) => ({ recordType: 'HEALTH_VISIT_LIST', recordId: null, employeeId: null, companyId, what: 'LIST' })))
   return {
-    today,
+    today: computed.today,
     proposals: computed.proposals.map((row) => ({ employee: personOut(people.get(row.employeeId)!), role: computed.sheets.find((sheet) => sheet.id === row.roleSheetId)!, planId: row.planId, type: row.type, dueOn: row.dueOn, why: row.why, doctorSet: row.doctorSet })),
     recorded: computed.proposals.length > 0,
   }
@@ -124,8 +126,11 @@ const isOpen = (status: string): boolean => status === 'DUE' || status === 'BOOK
 /** POST /safety/health/visits/book. */
 export async function bookVisits(caller: CommandCaller, body: { readonly visits: readonly { readonly id: string; readonly version: number }[]; readonly bookedOn: BusinessDate; readonly bookedPlace?: string | undefined }, idempotencyKey?: string, now: Date = new Date()) {
   const context = officeOf(caller)
-  if (body.bookedOn < todayOf(now)) refuse(healthRefusalOf('BOOKED_IN_PAST', 'bookedOn'))
-  for (const visit of body.visits) await writableVisit(caller, context, visit.id)
+  const sites = await caller.withClient((client) => sitesToday(client, now))
+  for (const visit of body.visits) {
+    const known = await writableVisit(caller, context, visit.id)
+    if (body.bookedOn < sites.of(known.employee.siteId)) refuse(healthRefusalOf('BOOKED_IN_PAST', 'bookedOn'))
+  }
   const { result, replayed } = await command(caller, { name: 'safety.bookHealthVisits', idempotencyKey, input: body }, async (tools) => {
     const visits = []
     for (const asked of body.visits) {
@@ -147,8 +152,8 @@ const MOVE_NAME = { unbook: 'safety.unbookHealthVisit', move: 'safety.moveHealth
 /** POST …/unbook, PATCH …, POST …/cancel, POST …/done. */
 export async function moveVisit(caller: CommandCaller, visitId: string, body: { readonly version: number }, move: Move, idempotencyKey?: string, now: Date = new Date()) {
   const context = officeOf(caller)
-  if (move.kind === 'done' && move.doneOn > todayOf(now)) throw bodyIssue('doneOn', 'The visit took place today at the latest.')
-  await writableVisit(caller, context, visitId)
+  const known = await writableVisit(caller, context, visitId)
+  if (move.kind === 'done' && move.doneOn > (await caller.withClient((client) => placeDay(client, known.employee, now)))) throw bodyIssue('doneOn', 'The visit took place today at the latest.')
   const name = MOVE_NAME[move.kind]
   const { result, replayed } = await command(caller, { name, idempotencyKey, input: { visitId, ...body, ...move } }, async (tools) => {
     const row = await lockVisit(tools, visitId, body.version)

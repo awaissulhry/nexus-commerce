@@ -11,6 +11,7 @@ import { percent, unitPrice } from '../../../quotes/model'
 import type { Minimum } from '../../depth/api'
 import type { Phrase, PriceListAbilities } from '../../model'
 import { minimumEditHeld, surchargeHeld, surchargeTyped, type MinimumEditState, type MinimumField } from '../model'
+import { notTaken } from '../../../../../lib/typed-cell/not-taken'
 
 export interface MinimumColumnsInput {
   /** The Breaks & surcharges tab's own words (`sales-prices-depth`): the column heads, the subjects, the actions. */
@@ -65,7 +66,7 @@ export function useMinimumColumns(input: MinimumColumnsInput): ColDef<Minimum>[]
         return (
           <span className="fw-pld-edit">
             <Input
-              key={`${data.id}-${field}-${data.version}`}
+              key={`${data.id}-${field}-${data.version}${notTaken(latest.current.edit.cells[`${data.id}:${field}`])}`}
               size="sm"
               fieldClassName={field === 'minQuantity' ? 'fw-pld-edit-input' : `fw-pld-edit-input is-words${field === 'note' ? ' is-start' : ''}`}
               inputMode={field === 'note' ? 'text' : field === 'minQuantity' ? 'numeric' : 'decimal'}

@@ -4,7 +4,8 @@ import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { PEOPLE_AUTHORISATIONS_MANAGE } from '@nexus/factory-domain/people/skills/permissions'
 import { currentJudgement, fitYesNo, type JudgementFacts } from '@nexus/factory-domain/safety/health/rules'
 import { command, type CommandCaller } from '../../../core/command'
-import { assertMay, officeOf, todayOf } from './access'
+import { placeDay } from '../clock'
+import { assertMay, officeOf } from './access'
 import { judgementFactsOf } from './facts'
 import { readPerson, type Client } from './store'
 
@@ -36,10 +37,10 @@ export async function fitnessYesNoOf(client: Client, employeeIds: readonly strin
 /** POST /safety/health/people/:employeeId/fitness. */
 export async function checkFitness(caller: CommandCaller, employeeId: string, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
   const person = isUuid(employeeId) ? await caller.withClient((client) => readPerson(client, employeeId)) : null
   if (!person) throw new NotFoundError('Employee not found.')
   assertMay(context, PEOPLE_AUTHORISATIONS_MANAGE, person, 'Employee')
+  const today = await caller.withClient((client) => placeDay(client, person, now))
   // The check first (who asked whose fitness), its answer never in it: the receipt keeps a command's answer.
   await command(caller, { name: FITNESS_CHECK_ACTION, input: { employeeId, today } }, async (tools) => {
     tools.audit({ action: FITNESS_CHECK_ACTION, recordType: 'Employee', recordId: person.id, companyId: person.companyId, siteId: person.siteId, after: { asked: 'FIT_YES_NO' } })

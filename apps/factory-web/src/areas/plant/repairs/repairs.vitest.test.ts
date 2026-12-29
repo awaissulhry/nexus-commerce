@@ -81,13 +81,13 @@ describe('a check', () => {
   })
 
   it('is written down with its day, its checker and, unless it was good, what was found', () => {
-    expect(ready(dialog(), '2026-12-22', true)).toBe(true)
-    expect(ready(dialog({ performedOn: '2026-12-23' }), '2026-12-22', true)).toBe(false)
-    expect(ready(dialog({ performedBy: ' ' }), '2026-12-22', true)).toBe(false)
-    expect(ready(dialog({ outcome: 'PASSED_WITH_REMARKS' }), '2026-12-22', true)).toBe(false)
-    expect(ready(dialog({ outcome: 'FAILED', remarks: 'The guard is loose' }), '2026-12-22', true)).toBe(true)
+    expect(ready(dialog(), true)).toBe(true)
+    expect(ready(dialog({ performedOn: '2026-12-23' }), true)).toBe(false)
+    expect(ready(dialog({ performedBy: ' ' }), true)).toBe(false)
+    expect(ready(dialog({ outcome: 'PASSED_WITH_REMARKS' }), true)).toBe(false)
+    expect(ready(dialog({ outcome: 'FAILED', remarks: 'The guard is loose' }), true)).toBe(true)
     // Not good locks the machine and makes its repair: only who may do both.
-    expect(ready(dialog({ outcome: 'FAILED', remarks: 'The guard is loose' }), '2026-12-22', false)).toBe(false)
+    expect(ready(dialog({ outcome: 'FAILED', remarks: 'The guard is loose' }), false)).toBe(false)
   })
 })
 

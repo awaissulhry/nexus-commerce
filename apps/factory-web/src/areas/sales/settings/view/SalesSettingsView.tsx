@@ -72,7 +72,7 @@ export interface SalesSettingsActions {
 
 export function SalesSettingsView({ model, actions, reasons, depth }: { model: SalesSettingsModel; actions?: SalesSettingsActions; reasons?: ReactNode; /** B-W2b-316: Quote templates and Size curves (settings/{templates,curves}). */ depth?: { templates?: ReactNode; curves?: ReactNode; /** B-W2b-343: Margin floor % per role. */ floors?: ReactNode } }) {
   return (
-    <QualityMessages namespaces={['sales-settings']}>
+    <QualityMessages namespaces={['sales-settings', 'ds-words']}>
       <Settings model={model} actions={actions} reasons={reasons} depth={depth} />
     </QualityMessages>
   )

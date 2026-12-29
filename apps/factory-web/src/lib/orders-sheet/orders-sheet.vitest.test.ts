@@ -43,6 +43,7 @@ import {
   sideActOf,
   placeWords,
   saysOf,
+  withOnTheWay,
   sumOf,
   targetOf,
   totalsOf,
@@ -175,6 +176,29 @@ describe('a text that was not taken, and what its cell says in rows read again',
     expect(named({ number: null, subject: 'Race kit' })).toBe('“Race kit”, Subject')
     expect(named({ number: null, subject: null, customer: { id: 'c', code: 'ALPHA', name: 'Brand Alpha' } })).toBe('Brand Alpha, Subject')
     expect(named({ number: null, subject: null, customer: null })).toBe('Subject')
+  })
+  it('what is on its way stands in its cell at once, and the value that stood there first is a change then', () => {
+    const cell = { orderKey: DRAFT.key, lineKey: 'REQUEST:r1/L1', column: 'pieces' } as const
+    expect(withOnTheWay([DRAFT], [])).toEqual([DRAFT])
+    const now = withOnTheWay([DRAFT], [{ ...cell, value: '120' }, { orderKey: DRAFT.key, lineKey: null, column: 'what', value: 'Race kit' }])
+    expect(saysOf(now, cell)).toBe('120')
+    expect(saysOf(now, { ...cell, lineKey: null, column: 'what' })).toBe('Race kit')
+    expect(saysOf([DRAFT], cell)).toBe('5')
+    const typed = (orders: readonly OrdersSheetOrder[]) => commitOf(rowOf(sheetRowsOf(orders, new Set(), false), 'REQUEST:r1/L1'), 'pieces', '5', 'office', true).kind
+    expect(typed([DRAFT])).toBe('none')
+    expect(typed(now)).toBe('commit')
+  })
+  it('each cell takes what is on its way; an emptied one is empty; a leather of the list is picked, other words are written', () => {
+    const put = (column: 'what' | 'sizes' | 'material' | 'wanted', value: string, lineKey: string | null = 'REQUEST:r1/L1') => saysOf(withOnTheWay([DRAFT], [{ orderKey: DRAFT.key, lineKey, column, value }]), { orderKey: DRAFT.key, lineKey, column })
+    expect(put('sizes', '48:2 50:3')).toBe('48:2 50:3')
+    expect(put('sizes', '')).toBe('')
+    expect(put('what', 'A coat')).toBe('A coat')
+    expect(put('wanted', '2027-01-31', null)).toBe('2027-01-31')
+    expect(put('wanted', '', null)).toBe('')
+    const line = { ...DRAFT.lines[0]!, kind: 'DESCRIBED' as const, leather: { options: ['Black cow'], picked: null } }
+    const leather = (value: string) => saysOf(withOnTheWay([{ ...DRAFT, lines: [line] }], [{ orderKey: DRAFT.key, lineKey: line.key, column: 'material', value }]), { orderKey: DRAFT.key, lineKey: line.key, column: 'material' })
+    expect(leather('Black cow')).toBe('Black cow')
+    expect(leather('some red goat')).toBe('some red goat')
   })
   it('the cell of a commit in fresh rows, or null when its order or its line is gone', () => {
     const commit = { orderKey: DRAFT.key, lineKey: 'REQUEST:r1/L1', column: 'pieces', value: '6' } as const

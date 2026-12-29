@@ -7,9 +7,10 @@ import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { cabinetCodeOf, chemicalProblems, replaceRefusal, sheetProblems, statementsOf, type ChemicalInput, type ChemicalRefusal, type ChemicalUse, type QuantityUnit, type SignalWord } from '@nexus/factory-domain/safety/chemicals/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { SYSTEM_ACTOR_ID, type OfficeContext, type SystemContext } from '../../../core/context'
+import { placeDay } from '../clock'
 import { completeUpload, requestUpload } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
-import { actorIdOf, officeOf, problemsError, refuse, todayOf } from '../../people/employees/access'
+import { actorIdOf, officeOf, problemsError, refuse } from '../../people/employees/access'
 import { readChemical } from './reads'
 import { CHEMICAL_SELECT, chemicalViews, mayManage, newestFirst, SHEET_SELECT, sheetViews, type ChemicalRow, type SheetRow } from './store'
 
@@ -262,7 +263,7 @@ export async function addSheet(caller: CommandCaller, chemicalId: string, body: 
   const sheetId = newId()
   const { result, replayed } = await command(caller, { name: 'safety.addDataSheet', idempotencyKey, input: body, record: { type: 'Chemical', id: before.id } }, async (tools: CommandTools) => {
     const { tx, now } = tools
-    const problems = sheetProblems(input, todayOf(now))
+    const problems = sheetProblems(input, await placeDay(tx, before, now))
     if (problems.length > 0) throw problemsError(problems, 'The data sheet is not complete: see each field.')
     const chemical = await tx.chemical.findUniqueOrThrow({ where: { id: before.id }, select: { status: true, companyId: true, siteId: true } })
     if (chemical.status !== 'ACTIVE') refuse('ARCHIVED', 'This chemical is archived: put it back in use first, then add its data sheet.')

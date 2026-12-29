@@ -495,8 +495,15 @@ button.fw-fy {
     grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
   }
 }
-/* very little room ("Large words" on a small phone): the picture is smaller, so the state of a basket stands inside its flag */
+/* very little room ("Large words" on a small phone): the picture is smaller, and the arrow gives its place to the words (the whole card is the button):
+   it lay on the state of the basket */
 @container nds-floor-frame (max-width: 319.98px) {
+  .fw-bkc:has(> .fw-bkc-go) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .fw-bkc > .fw-bkc-go {
+    display: none;
+  }
   .fw-bkc .fw-bkc-pic .fw-rpic {
     --fw-rpic-size: 48px;
   }

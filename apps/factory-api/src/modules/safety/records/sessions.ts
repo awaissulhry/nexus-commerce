@@ -21,7 +21,8 @@ import {
 } from '@nexus/factory-domain/safety/records/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
-import { actorIdOf, assertMayAt, assertMayWriteAt, assertVersion, bodyIssue, dateOf, dayOf, officeOf, problemsError, refuse, siteScope, todayOf } from '../organisation/access'
+import { placeDay } from '../clock'
+import { actorIdOf, assertMayAt, assertMayWriteAt, assertVersion, bodyIssue, dateOf, dayOf, officeOf, problemsError, refuse, siteScope } from '../organisation/access'
 import {
   ATTENDANCE_SELECT,
   attendanceViews,
@@ -114,7 +115,7 @@ export async function listSessions(caller: CommandCaller, query: ListQuery, now:
       sessions: shown.map((row) => sessionView(context, row, counts.get(row.id))),
       complete: rows.length <= RECORD_LIMITS.list,
       canOpen: canRecordAnywhere(context),
-      today: todayOf(now),
+      today: await placeDay(client, query, now),
     }
   })
 }
@@ -143,7 +144,7 @@ export async function sessionRecord(caller: CommandCaller, sessionId: string, no
       statements: { attendance: { ...ATTENDANCE_STATEMENT }, countersign: { ...COUNTERSIGN_STATEMENT } },
       scan: { recordType: RECORD_SESSION, recordId: row.id, companyId: row.companyId },
       law: LAW,
-      today: todayOf(now),
+      today: await placeDay(client, placeOf(row), now),
     }
   })
 }
@@ -429,7 +430,7 @@ export async function closeSession(caller: CommandCaller, sessionId: string, bod
     const row = await lockSession(tx, context.tenantId, sessionId)
     assertVersion('session', row.version, body.version)
     assertOpen(row)
-    const today = todayOf(now)
+    const today = await placeDay(tx, placeOf(row), now)
     if (dayOf(row.heldOn) > today) refuse('SESSION_NOT_HELD', RECORDS_REFUSALS.SESSION_NOT_HELD)
     const attendances = await tx.trainingAttendance.findMany({ where: { sessionId: row.id }, orderBy: [{ signedAt: 'asc' }, { id: 'asc' }], select: { id: true, employeeId: true, countersignedAt: true, voidedAt: true, languageUnderstood: true } })
     const plan = closePlan(

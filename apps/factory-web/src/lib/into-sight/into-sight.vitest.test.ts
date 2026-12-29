@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { inSight } from './use-said-in-sight'
 
 const SRC = fileURLToPath(new URL('../..', import.meta.url))
 function* files(dir = ''): Generator<{ readonly path: string; readonly text: string }> {
@@ -21,20 +22,33 @@ describe('what a press opens in another part of the page', () => {
     expect(wrong).toEqual([])
   })
 
-  it('a part that says the words of the design system is given their list: else a person reads "barList.empty"', () => {
+  it('a part that says words of the design system is given their list: else a person reads "barList.empty" or "photo.startCamera"', () => {
     const all = [...files()]
-    const given = all.flatMap(({ path, text }) => [...text.matchAll(/<WithMessages\s+namespaces=\{([^}]*)\}/g)].map(([, lists]) => ({ dir: posix.dirname(path), lists: lists! })))
-    const wrong = all
-      .filter(({ path, text }) => /useDsLabels\(/.test(text) && !path.startsWith('lib/i18n/'))
-      .filter(({ path }) => {
-        for (let dir = posix.dirname(path); dir !== '.'; dir = posix.dirname(dir)) {
-          const near = given.filter((one) => one.dir === dir || one.dir === `${dir}/view`)
+    // `WithMessages`, and the wrappers of the areas that hand their lists on to it (`QualityMessages namespaces={…}`).
+    const given = all.flatMap(({ path, text }) => [...text.matchAll(/<\w*Messages\s+(?:namespaces|extra)=\{([^}]*)\}/g)].map(([, lists]) => ({ dir: posix.dirname(path), lists: lists! })))
+    const asked = [
+      { hook: /\buseDsLabels\(/, list: /'ds-words'/ },
+      { hook: /\busePhotoWords\(/, list: /'photo-kit'|PHOTO_KIT_NAMESPACE/ },
+    ]
+    const wrong = asked.flatMap(({ hook, list }) =>
+      all
+        .filter(({ path, text }) => hook.test(text) && !path.startsWith('lib/i18n/') && !path.startsWith('lib/ds-words/'))
+        .filter(({ path }) => {
+          // Everybody above it, up to its area: the lists of an outer part reach the inner ones.
+          const above: string[] = []
+          for (let dir = posix.dirname(path); dir.split('/').length > 1; dir = posix.dirname(dir)) above.push(...given.filter((one) => one.dir === dir || one.dir === `${dir}/view`).map(({ lists }) => lists))
           // A name in place of the words (`LISTS`, `[...]`) is not followed.
-          if (near.length > 0) return !near.some(({ lists }) => lists.includes("'ds-words'") || lists.includes('...') || /^\s*[A-Z_]+\s*$/.test(lists))
-        }
-        return false
-      })
-      .map(({ path }) => path)
+          return above.length > 0 && !above.some((lists) => list.test(lists) || lists.includes('...') || /^\s*[A-Z_]+\s*$/.test(lists))
+        })
+        .map(({ path }) => `${path} ${list.source}`),
+    )
     expect(wrong).toEqual([])
+  })
+
+  it('what a page says in a line at its top is also said at the foot, when that line is out of sight', () => {
+    expect(inSight({ top: 60, bottom: 80 }, 900)).toBe(true)
+    expect(inSight({ top: -1844, bottom: -1824 }, 900)).toBe(false)
+    expect(inSight({ top: 901, bottom: 930 }, 900)).toBe(false)
+    expect(readFileSync(join(SRC, 'areas/planning/board/view/BoardView.tsx'), 'utf8')).toContain('useSaidInSight<HTMLSpanElement>(model.notice)')
   })
 })

@@ -82,7 +82,7 @@ const slotOf = async (number: string, code: string) =>
   )[0]
 const changes = async () => admin<{ kind: string; slotId: string; whatIfScenarioId: string | null; fromStartAt: Date | null; toStartAt: Date | null }>('SELECT kind, "slotId", "whatIfScenarioId", "fromStartAt", "toStartAt" FROM "ScheduleChange" WHERE "tenantId" = $1 ORDER BY "changedAt", id', [T])
 const changeKinds = async () => (await admin<{ change: string }>(`SELECT payload->>'change' AS change FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = 'planning.schedule_changed' ORDER BY "occurredAt", id`, [T])).map((row) => row.change)
-const audits = async (action: string) => admin<{ recordType: string; after: Json }>('SELECT "recordType", after FROM "AuditLog" WHERE "tenantId" = $1 AND action = $2 ORDER BY at, id', [T, action])
+const audits = async (action: string) => admin<{ recordType: string; recordId: string; before: Json; after: Json }>('SELECT "recordType", "recordId", before, after FROM "AuditLog" WHERE "tenantId" = $1 AND action = $2 ORDER BY at, id', [T, action])
 
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: NOW })
@@ -312,6 +312,8 @@ describe('what-if (design planning.board sec:whatif)', () => {
     expect(codeOf(await refused('planner', 'POST', `${path}/apply`, { version: 2 }, 409))).toBe('NOTHING_TO_RESCHEDULE')
     const again = await ok('planner', 'PUT', `${path}/moves`, { version: 2, moves: [{ kind: 'MOVE', slotId: sew.id, startAt: '2026-11-20T08:00:00.000Z' }] })
     expect(again.scenario).toMatchObject({ version: 3, unread: 0, moves: [{ kind: 'MOVE', slotId: sew.id }] })
+    // The log keeps that one was there.
+    expect((await audits('planning.whatif.try')).find((row) => row.recordId === made.scenario.id)).toMatchObject({ before: { version: 2, moves: 0, unread: 1 }, after: { version: 3, moves: 1 } })
     await ok('planner', 'POST', `${path}/discard`, { version: 3 })
   })
 

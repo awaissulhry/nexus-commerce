@@ -177,6 +177,9 @@ export function draftOf(kind: EditKind, line: SheetLine, door: Door): string {
 /** A row's reason with its words: both are one answer, and either may be changed by somebody else. */
 export const reasonSays = (code: string, note: string | null): string => `${code}\n${(note ?? '').trim()}`
 
+/** What a cell says, to know whether somebody else changed it: a reason with its words. */
+export const cellSays = (kind: EditKind, line: SheetLine, door: Door): string => (kind === 'reason' ? reasonSays(line.reason.code, line.reasonNote) : draftOf(kind, line, door))
+
 /** The same in words, for the sentence that says what somebody else wrote there. */
 export function draftWords(kind: EditKind, line: SheetLine, { door, t, locale }: Say): string {
   if (kind === 'reason') return [say(line.reason.words, locale), ...(line.reasonNote ? [line.reasonNote] : [])].join(': ')

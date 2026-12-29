@@ -57,10 +57,12 @@ describe('a cell somebody else writes while it is open here', () => {
     const saved: Record<string, string> = { pieces: '5' }
     const waiting = waitingCells()
     const sent: RowWrite[] = []
-    const state = { unsaved: new Map() as Unsaved, refuse: false }
+    const state = { unsaved: new Map() as Unsaved, refuse: false, slow: Promise.resolve() as Promise<void>, lands: (_: readonly RowWrite[]): void => undefined }
     const door: GridWriterDoor = {
       write: () => async (rows) => {
+        await state.slow
         sent.push(...rows)
+        if (!state.refuse) state.lands(rows)
         return rows.map((row): RowResult => (state.refuse ? { key: row.key, ok: false, cell: null, words: 'Made-up no.' } : { key: row.key, ok: true }))
       },
       isLine: () => true,
@@ -69,14 +71,14 @@ describe('a cell somebody else writes while it is open here', () => {
       onSaving: vi.fn(),
       onAnswers: vi.fn(),
       again: (key, id, input) => {
-        if (!waiting.again(cellKey(key, id), saved[id] ?? '', typedOf(input))) return null
-        waiting.holds(cellKey(key, id), input, saved[id] ?? '')
-        return heldBack(typedOf(input), saved[id] ?? '', 'enter')
+        return waiting.again(cellKey(key, id), saved[id] ?? '', typedOf(input)) ? heldBack(typedOf(input), saved[id] ?? '', 'enter') : null
       },
+      onHeld: (key, id, input) => waiting.holds(cellKey(key, id), input, saved[id] ?? ''),
     }
     const writer = createGridWriter(door)
     const type = (id: string, input: CellInput) => {
-      waiting.goes(cellKey('l1', id), [saved[id] ?? ''])
+      const before = state.unsaved.get('l1')?.cells[id]
+      waiting.goes(cellKey('l1', id), [saved[id] ?? '', ...(before ? [typedOf(before)] : [])])
       writer.queue('l1', id, input)
     }
     return { saved, sent, state, writer, type }
@@ -128,11 +130,63 @@ describe('a cell somebody else writes while it is open here', () => {
     expect([sent.length, state.unsaved.size]).toEqual([2, 0])
   })
 
+  it('a value typed while another save runs is asked again as its turn comes; one\'s own quick typing is never asked', async () => {
+    const { saved, sent, state, writer, type } = desk()
+    let go = () => {}
+    const slowly = () => void (state.slow = new Promise((resolve) => (go = resolve)))
+    slowly()
+    type('note', { kind: 'words', text: 'Made-up note' })
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    type('pieces', number(6))
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    saved.pieces = '8' // a colleague's, read with the answer of the first save
+    go()
+    await writer.settle()
+    expect(sent).toEqual([{ key: 'l1', cells: { note: { kind: 'words', text: 'Made-up note' } } }])
+    expect(state.unsaved.get('l1')?.refusal).toMatchObject({ cell: 'pieces', words: 'save.meanwhile.written.enter' })
+    // The same cell twice, fast, and nobody else: both go, the second over one's own first.
+    const quick = desk()
+    let on = () => {}
+    quick.state.slow = new Promise((resolve) => (on = resolve))
+    quick.type('pieces', number(6))
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    quick.type('pieces', number(7))
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    quick.saved.pieces = '6'
+    on()
+    await quick.writer.settle()
+    expect(quick.sent.map((row) => typedOf(row.cells.pieces!))).toEqual(['6', '7'])
+    expect(quick.state.unsaved.size).toBe(0)
+  })
+
+  it('many quick values of one person alone, on a slow line: nobody is asked, the last one is on the server, and no empty row is sent', async () => {
+    // Made-up gaps between the keys and slow answers, always the same ones.
+    let seed = 7
+    const next = (most: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % most
+    const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+    const rounds = Array.from({ length: 40 }, async () => {
+      const { saved, sent, state, writer, type } = desk()
+      state.lands = (rows) => rows.forEach((row) => Object.entries(row.cells).forEach(([id, input]) => (saved[id] = typedOf(input))))
+      const values = Array.from({ length: 2 + next(3) }, (_, at) => 6 + at)
+      const gaps = values.map(() => next(40))
+      state.slow = pause(20 + next(60))
+      for (const [at, value] of values.entries()) {
+        type('pieces', number(value))
+        await pause(gaps[at]!)
+      }
+      await writer.settle()
+      return { values, saved: saved.pieces, left: state.unsaved.size, empty: sent.filter((row) => Object.keys(row.cells).length === 0).length }
+    })
+    for (const round of await Promise.all(rounds)) expect(round).toEqual({ values: round.values, saved: String(round.values.at(-1)), left: 0, empty: 0 })
+  })
+
   it('every typed value of the grid and of the phone\'s cards goes through the one door that asks', () => {
     const grid = read('./view/LinesGrid.tsx')
     expect(grid).toContain('onCellEditingStarted={onCellEditingStarted}')
     expect(grid).toContain('onCellEditingStopped={onCellEditingStopped}')
     expect(grid).toContain('putFromCard(row, columnId, input)')
+    // A paste over one's own value that is on its way knows that value too.
+    expect(grid.match(/waiting\.goes\([^\n]*knownIn\(/g)).toHaveLength(2)
     expect(grid).toContain('if (opened.current === start) opened.current = null')
     // A key of the cell before says nothing about this one: opened only to look, and left with a click, a cell writes nothing and lets nothing go.
     expect(grid).toMatch(/lastKey\.current = null[^\n]*\n\s*opened\.current = row && colId \? opens\(row, colId\) : null/)

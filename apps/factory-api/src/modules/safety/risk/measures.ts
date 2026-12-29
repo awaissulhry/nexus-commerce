@@ -11,8 +11,10 @@ import { farRefusal, isFinal, measureProblems, moveRefusal, OPEN_MEASURE_STATUSE
 import { RISK_MEASURE_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { onItsDay } from '../../../core/today'
+import { dayAt, placeDay, type SafetyClock, safetyClock } from '../clock'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
-import { assertMayAt, assertMayWriteAt, assertVersion, bodyIssue, dateOf, dayOrNull, mayAt, officeOf, problemsError, refuse, siteScope, todayOf } from '../organisation/access'
+import { assertMayAt, assertMayWriteAt, assertVersion, bodyIssue, dateOf, dayOrNull, mayAt, officeOf, problemsError, refuse, siteScope } from '../organisation/access'
 import { MEASURE_SELECT, measureViews, ownersAt, readAssessment, readMeasure, type AssessmentRow, type MeasureRow } from './store'
 
 /**
@@ -64,13 +66,13 @@ function viewWhere(view: MeasuresView, context: OfficeContext, today: BusinessDa
 }
 
 /** N33 — the improvement plan's filter bar; `without` = the fields a tile sets itself. Never its owner (a person). */
-export function measureBar(context: OfficeContext, term: string | undefined, today: BusinessDate, ...without: readonly string[]): Prisma.RiskMeasureWhereInput {
+export function measureBar(context: OfficeContext, term: string | undefined, clock: SafetyClock, ...without: readonly string[]): Prisma.RiskMeasureWhereInput {
   const asks = new Map([...asksOf(actorOf(context), RISK_MEASURE_FILTERS, term)].filter(([key]) => !without.includes(key)))
   return filterWhere<typeof RISK_MEASURE_FILTERS, Prisma.RiskMeasureWhereInput>(RISK_MEASURE_FILTERS, asks, {
     status: (ask) => ({ status: { in: ask.values as MeasureStatus[] } }),
     source: (ask) => ({ source: { in: ask.values as MeasureSource[] } }),
     role: (ask) => ({ roleSheetIds: { hasSome: [...ask.values] } }),
-    due: (ask) => dayWhere<Prisma.RiskMeasureWhereInput>(ask, { today, open: { status: { in: [...OPEN_MEASURE_STATUSES] } }, column: (value) => ({ dueOn: value }) }),
+    due: (ask) => onItsDay<Prisma.RiskMeasureWhereInput>(clock.sites, (today) => dayWhere<Prisma.RiskMeasureWhereInput>(ask, { today, open: { status: { in: [...OPEN_MEASURE_STATUSES] } }, column: (value) => ({ dueOn: value }) })),
     site: (ask) => ({ siteId: { in: [...ask.values] } }),
   })
 }
@@ -78,16 +80,16 @@ export function measureBar(context: OfficeContext, term: string | undefined, tod
 /** GET /safety/risk/measures. */
 export async function listMeasures(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly siteId?: string | undefined; readonly assessmentId?: string | undefined; readonly view?: MeasuresView | undefined; readonly f?: string | undefined; readonly limit?: number | undefined }, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
   const limit = query.limit ?? RISK_LIMITS.list
-  const bar = measureBar(context, query.f, today)
   return caller.withClient(async (client) => {
+    const clock = await safetyClock(client, now)
+    const bar = measureBar(context, query.f, clock)
     const rows = (await client.riskMeasure.findMany({
       where: {
         AND: [
           siteScope(context, SAFETY_VIEW) as Prisma.RiskMeasureWhereInput,
           { ...(query.companyId ? { companyId: query.companyId } : {}), ...(query.siteId ? { siteId: query.siteId } : {}), ...(query.assessmentId ? { assessmentId: query.assessmentId } : {}) },
-          viewWhere(query.view ?? 'open', context, today),
+          onItsDay<Prisma.RiskMeasureWhereInput>(clock.sites, (today) => viewWhere(query.view ?? 'open', context, today)),
           bar,
         ],
       },
@@ -95,7 +97,7 @@ export async function listMeasures(caller: CommandCaller, query: { readonly comp
       take: limit + 1,
       select: MEASURE_SELECT,
     })) as MeasureRow[]
-    return { measures: await measureViews(client, context, rows.slice(0, limit), today), complete: rows.length <= limit, law: PLAN_LAW, today }
+    return { measures: await measureViews(client, context, rows.slice(0, limit), clock), complete: rows.length <= limit, law: PLAN_LAW, today: dayAt(clock, query) }
   })
 }
 
@@ -106,7 +108,8 @@ export async function measureRecord(caller: CommandCaller, measureId: string, no
     const row = isUuid(measureId) ? await readMeasure(client, measureId) : null
     if (!row) throw new NotFoundError('Measure not found.')
     assertMayAt(context, SAFETY_VIEW, row, 'Measure')
-    return { measure: (await measureViews(client, context, [row], todayOf(now)))[0]!, canUpload: mayAt(context, FILES_UPLOAD, { companyId: row.companyId, siteId: null }), today: todayOf(now) }
+    const clock = await safetyClock(client, now)
+    return { measure: (await measureViews(client, context, [row], clock))[0]!, canUpload: mayAt(context, FILES_UPLOAD, { companyId: row.companyId, siteId: null }), today: dayAt(clock, row) }
   })
 }
 
@@ -157,7 +160,7 @@ export async function addMeasureInCommand(tools: CommandTools, assessment: Pick<
   const { tx, now } = tools
   const problems = measureProblems(body)
   if (problems.length > 0) throw problemsError(problems, 'The measure is not complete.')
-  refuseWith(farRefusal(body.dueOn, todayOf(now), 'dueOn'))
+  refuseWith(farRefusal(body.dueOn, await placeDay(tx, assessment, now), 'dueOn'))
   const roleSheetIds = [...(body.roleSheetIds ?? [])]
   await checkRoleSheets(tools, assessment.siteId, roleSheetIds)
   if (body.ownerId) await checkOwner(tools, assessment.companyId, body.ownerId)
@@ -222,7 +225,7 @@ export async function addMeasureInCommand(tools: CommandTools, assessment: Pick<
 }
 
 async function viewOf(tools: Pick<CommandTools, 'tx' | 'context' | 'now'>, id: string) {
-  return (await measureViews(tools.tx, tools.context as OfficeContext, [(await readMeasure(tools.tx, id))!], todayOf(tools.now)))[0]!
+  return (await measureViews(tools.tx, tools.context as OfficeContext, [(await readMeasure(tools.tx, id))!], await safetyClock(tools.tx, tools.now)))[0]!
 }
 
 /** POST /safety/risk/measures. */
@@ -277,7 +280,7 @@ export async function editMeasure(caller: CommandCaller, measureId: string, body
     const row = await lockMeasure(tools, measureId, body.version)
     const fields = (['title', 'risk', 'roleSheetIds', 'ownerId', 'dueOn', 'cost'] as const).filter((field) => body[field] !== undefined)
     if (fields.length > 0 && isFinal(row.status as MeasureStatus)) refuse('MEASURE_FINAL', `This measure is ${row.status === 'VERIFIED' ? 'verified' : 'cancelled'}: only its note changes.`)
-    if (body.dueOn !== undefined) refuseWith(farRefusal(body.dueOn, todayOf(now), 'dueOn'))
+    if (body.dueOn !== undefined) refuseWith(farRefusal(body.dueOn, await placeDay(tx, row, now), 'dueOn'))
     if (body.roleSheetIds !== undefined) await checkRoleSheets(tools, row.siteId, body.roleSheetIds)
     if (body.ownerId) await checkOwner(tools, row.companyId, body.ownerId)
     const data: Prisma.RiskMeasureUncheckedUpdateInput = {

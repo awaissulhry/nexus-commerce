@@ -41,10 +41,10 @@ export class ChangeRefusedError extends ConflictError {
     // S7 end check: the refusal's code is `refusal` (as the other …RefusedError), never `code` — that one is DomainError's
     // 'conflict', which mapError turns into the 409.
     readonly refusal: ChangeRefusal,
-    readonly words: Words,
+    override readonly words: Words,
   ) {
-    super(words.en)
-    this.issues = [{ path: `refusal/${refusal}`, message: words.en }]
+    super(words.en, words.it)
+    this.issues = [{ path: `refusal/${refusal}`, message: words.en, words }]
   }
 }
 

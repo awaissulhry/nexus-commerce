@@ -8,6 +8,7 @@ import { buttonsKeepTheirKeys } from '../grid-keys/own-keys'
 import { plainCellsPress } from '../../list-frame/w2b/cell-keys'
 import { oneStop } from '../one-stop/one-stop'
 import { letRowsStand } from './rows-stand'
+import { useStillCells } from './still-cells'
 import './grid-fit.css'
 
 type Def<T> = ColDef<T> | ColGroupDef<T>
@@ -54,7 +55,8 @@ export function FitGrid<T>({
   /** Tab walks the fields of one row and then leaves (lib/one-stop `inRow`). */
   tabInRow?: boolean
 }) {
-  const { columnDefs, defaultColDef } = props
+  const { defaultColDef } = props
+  const columnDefs = useStillCells(props.columnDefs)
   const everyColumn = useMemo(() => (defaultColDef?.suppressKeyboardEvent ? defaultColDef : { ...defaultColDef, suppressKeyboardEvent: buttonsKeepTheirKeys }), [defaultColDef])
   const given = useRef(props)
   given.current = props

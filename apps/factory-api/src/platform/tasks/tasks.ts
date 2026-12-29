@@ -47,6 +47,8 @@ import { heldRoles } from '../auth/roles/access'
 import { asksOf, dayWhere, filterWhere } from '../list-filters/where' // N33
 import { followInCommand } from '../threads/followers'
 import { recordLabelOf } from '../threads/labels'
+import { EVERY_PARTY_MARKER } from '../../modules/quality/wall'
+import { EVERY_CUSTOMER_RECORDS } from '../audit/history-scope'
 import { mayOnThread, resolveRecord } from '../threads/records'
 import { ownOrderHolds, ownOrdersFilter } from '../threads/order-wall' // the designer's wall: a task on an order they are not on
 // B-SA-071: "Each order's supervisor" — the production supervisor of a sales order or a work order (the one resolver), else the
@@ -135,7 +137,9 @@ const reachedBy = (client: Client | CommandTx, context: OfficeContext, row: Pick
 /** What the person may do with a task: see it (and why), and change it. */
 export function accessOf(actor: Actor, personId: string, row: Pick<TaskRow, 'createdById' | 'assigneeId' | 'recordType' | 'companyId' | 'siteId' | 'partyId'>, /* the order wall */ reached = true): { readonly relation: TaskRelation; readonly canChange: boolean } {
   const scope = scopeOf(row)
-  const relation = relationOf(row, personId, row.recordType !== null && reached && mayOnThread(actor, THREADS_READ, row.recordType, scope))
+  // A record that may be anybody's and names no customer: by the record, only for who reaches everybody.
+  const place = scope.partyId === null && row.recordType !== null && EVERY_CUSTOMER_RECORDS.has(row.recordType) ? { ...scope, partyId: EVERY_PARTY_MARKER } : scope
+  const relation = relationOf(row, personId, row.recordType !== null && reached && mayOnThread(actor, THREADS_READ, row.recordType, place))
   if (relation === null) return { relation, canChange: false }
   const manages = can(actor, TASKS_MANAGE, scope) || (row.recordType === null && holds(actor, TASKS_MANAGE))
   const canChange = manages && (relation !== 'RECORD' || mayOnThread(actor, THREADS_POST, row.recordType, scope))
