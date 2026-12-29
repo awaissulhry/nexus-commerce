@@ -387,8 +387,8 @@ function Sheet(props: PricesSheetProps) {
       // Refused for any reason: what was typed stays in the cell (Esc lets it go), it never falls back to the old price by itself. It opens again, unless the
       // person already does something else: a cell that opens under their hand ends that typing and sends half of it.
       const keep = () => {
-        // Something newer was typed in this cell meanwhile, and goes after it: nothing of this one stays.
-        if (mine && onTheWay.current.get(cell) !== mine) return
+        // Something newer was typed in this cell meanwhile, and goes after it or waits there itself: nothing of this one stays.
+        if (mine && (onTheWay.current.get(cell) !== mine || typedRef.current.has(cell))) return
         typedRef.current.set(cell, raw)
         if (still()) return reopen(row.key, column)
         redraw(row.key, column)
