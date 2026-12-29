@@ -18,7 +18,7 @@
  */
 import type { FastifyPluginAsync, FastifyReply } from 'fastify'
 import type { AdsActor } from '../services/advertising/ads-mutation.service.js'
-import { earnsOf } from '../services/advertising/goal-limit-read.js'
+import { earnsOf } from '../services/advertising/makers/earns.js'
 import { finishStart } from '../services/advertising/makers/launch.js'
 import { makersMoney } from '../services/advertising/makers/money.js'
 import { DRAFT_BODY, forgetDraft, keepDraft, listDrafts, oneDraft } from '../services/advertising/makers/drafts.js'
@@ -47,7 +47,7 @@ const advertisingMakersRoutes: FastifyPluginAsync = async (app) => {
   }))
   app.delete<{ Params: { id: string } }>('/advertising/makers/drafts/:id', (request, reply) => answer(reply, async () => { await forgetDraft(savedViewOwner(request), request.params.id); return { ok: true } }))
 
-  // The same rule as the target of a rule or a plan reads (ads-target-acos.service.ts), for all picked products in one read. A goal is counted from the number without the tax beside it (goal-limit.ts).
+  // The same rule as the target of a rule or a plan reads (ads-target-acos.service.ts), for all picked products in one read.
   app.get<{ Querystring: { market?: string; products?: string } }>('/advertising/makers/earns', money, (request, reply) => answer(reply, async () => {
     const market = request.query.market?.trim().toUpperCase(), ids = (request.query.products ?? '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 300)
     if (!market || !ids.length) return reply.code(400).send({ error: 'market and products are needed' })

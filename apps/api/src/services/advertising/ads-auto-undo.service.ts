@@ -53,6 +53,8 @@
 import { Prisma } from '@nexus/database'
 import { workspaceKey } from '@nexus/database/workspace-context'
 import prisma from '../../db.js'
+import { NOT_SAVED_STOPPED } from '../ads-core/ad-mutation-state.js'
+import { isStopOn } from './normal-bid.js'
 import { ARCHIVED_ADS_DOMAIN } from './bid-rules/pure.js'
 import { logger } from '../../utils/logger.js'
 import { normalizeMarketplaceCode } from '../../utils/marketplace-code.js'
@@ -506,7 +508,7 @@ async function newestWrites(rows: Candidate[], since: Date): Promise<Map<string,
       actionType: { notIn: [...NON_CHANGE_ACTION_TYPES] },
       AND: [
         { OR: [...byType].map(([entityType, ids]) => ({ entityType, entityId: { in: [...new Set(ids)] } })) },
-        { OR: [{ amazonResponseStatus: null }, { amazonResponseStatus: { notIn: ['FAILED', 'CANCELLED'] } }] }, // never made
+        { OR: [{ amazonResponseStatus: null }, { amazonResponseStatus: { notIn: ['FAILED', 'CANCELLED'] } }] }, NOT_SAVED_STOPPED, // never made
       ],
     },
     _max: { createdAt: true },
@@ -736,7 +738,7 @@ export async function runAutoUndo(opts: { now?: Date; dryRun?: boolean } = {}): 
       origin: { kind: d.origin.origin, by: d.origin.label, approvalId: d.origin.approvalId },
     }
     const final = action === 'proposed' || action === 'undone' || !!longest?.complete
-    let judgementId = prior?.id ?? null
+    let judgementId = prior?.id ?? null, stopIsOn = false
     if (!dryRun) {
       const data = {
         actor: d.userId ?? 'unknown', origin: d.origin.origin, originLabel: d.origin.label, approvalId: d.origin.approvalId,
@@ -756,7 +758,7 @@ export async function runAutoUndo(opts: { now?: Date; dryRun?: boolean } = {}): 
         else { action = 'held'; reason = `the request to undo it could not be queued: ${asked.error}` }
       } else if (!acted && action === 'undone') {
         const done = await undoNow(d.id, row.id, judged.why)
-        if ('reason' in done) { action = 'held'; reason = done.reason }
+        if ('reason' in done) { action = 'held'; reason = done.reason; stopIsOn = isStopOn({ error: done.reason }) }
         else {
           undoActionLogId = done.actionLogId
           // BB-10 — a bid brain change put back: its keyword pinned and its campaign held for a week.
@@ -764,7 +766,7 @@ export async function runAutoUndo(opts: { now?: Date; dryRun?: boolean } = {}): 
         }
       }
       if (!acted && (undoApprovalId !== (prior?.undoApprovalId ?? null) || undoActionLogId !== (prior?.undoActionLogId ?? null) || action !== data.action)) {
-        await prisma.adsAutoUndoJudgement.update({ where: { id: row.id }, data: { action, actionReason: reason, undoApprovalId, undoActionLogId, final: action === 'held' ? !!longest?.complete : final } })
+        await prisma.adsAutoUndoJudgement.update({ where: { id: row.id }, data: { action, actionReason: reason, undoApprovalId, undoActionLogId, final: action === 'held' ? !!longest?.complete && !stopIsOn : final } }) // held back by a stop only: asked again at the next run
       }
     }
     if (action === 'would_undo') counts.wouldUndo++

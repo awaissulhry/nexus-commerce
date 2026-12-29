@@ -4,13 +4,15 @@
  * back is not the bid's to say: `low.goingBack` on the line does (below.ts, campaigns.ts).
  */
 import type { AdsManagerBid } from '@nexus/shared/ads-manager'
-import { normalBidSql, shownBid } from '../normal-bid.js'
+import { isStopped, normalBidSql, shownBid, type StopMark } from '../normal-bid.js'
 
-/** A keyword or target. */
-export const keywordBid = (t: { bidCents: number; suppressedFromBidCents: number | null; baseBidFromCents: number | null }): AdsManagerBid => shownBid(t)
+/** A person's higher bid waits for the end of these stops (ads-mutation.service.ts goesToMemory); a bid that is held low says so already. */
+const withStops = (bid: AdsManagerBid, stops: readonly StopMark[]): AdsManagerBid => (bid.lowNowCents == null && stops.some(isStopped) ? { ...bid, waits: true } : bid)
+/** A keyword or target. `stops`: the marks above it; none for a campaign that the Brain runs. */
+export const keywordBid = (t: { bidCents: number; suppressedFromBidCents: number | null; baseBidFromCents: number | null }, stops: readonly StopMark[] = []): AdsManagerBid => withStops(shownBid(t), stops)
 /** The bid a new keyword of the ad group starts with. */
-export const groupBid = (g: { defaultBidCents: number; suppressedFromBidCents: number | null; baseBidFromCents: number | null }): AdsManagerBid =>
-  shownBid({ bidCents: g.defaultBidCents, suppressedFromBidCents: g.suppressedFromBidCents, baseBidFromCents: g.baseBidFromCents })
+export const groupBid = (g: { defaultBidCents: number; suppressedFromBidCents: number | null; baseBidFromCents: number | null }, stops: readonly StopMark[] = []): AdsManagerBid =>
+  withStops(shownBid({ bidCents: g.defaultBidCents, suppressedFromBidCents: g.suppressedFromBidCents, baseBidFromCents: g.baseBidFromCents }), stops)
 
 export const keywordBidSql = (alias: string): string => normalBidSql(alias)
 export const groupBidSql = (alias: string): string => normalBidSql(alias).replace('"bidCents"', '"defaultBidCents"')

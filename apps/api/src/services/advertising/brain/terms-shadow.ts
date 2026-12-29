@@ -34,7 +34,7 @@ import { sourceLabel } from '../ads-strategy/terms.js'
 import { settledBounds } from '../ads-settled-window.js'
 import { isAsin, loadProtectedTerms, type ProtectedTerm } from '../ads-negation-policy.js'
 import { readOwnerTargets } from '../ads-target-acos-resolver.js'
-import { breakevenByProduct } from '../ads-target-acos.service.js'
+import { breakevenByProduct, togetherOf, type ProductBreakeven } from '../ads-target-acos.service.js'
 import { HV_DEST_GRAINS, roleOf } from '../harvest-destination.service.js'
 import { resolveCampaignOwnership } from './ownership.js'
 import { CYCLE_RUNS_IT, cycleKey, withoutOrchestrated } from './cycle-switch.js'
@@ -236,7 +236,7 @@ export async function loadTermsMarket(market: string, due: readonly DueProduct[]
     prisma.adsHarvestDestination.findMany({ where: { matchType: { in: ['EXACT', 'PRODUCT'] } }, select: { scopeGrain: true, scopeId: true, matchType: true, adGroupId: true } }),
     openStrategy(market),
     readOwnerTargets([]),
-    memberIds.length ? breakevenByProduct(memberIds, [...new Set([market, ...campaigns.map((c) => c.marketplace).filter((m): m is string => !!m)])]) : Promise.resolve(new Map()),
+    memberIds.length ? breakevenByProduct(memberIds, [...new Set([market, ...campaigns.map((c) => c.marketplace).filter((m): m is string => !!m)])]) : Promise.resolve(new Map<string, ProductBreakeven>()),
   ])
   const category = new Map<string, string | null>()
   for (const root of roots) {
@@ -266,12 +266,8 @@ export async function loadTermsMarket(market: string, due: readonly DueProduct[]
   }
   const accountPct = typeof ownerTargets.accountDefaultPct === 'number' && ownerTargets.accountDefaultPct > 0 ? ownerTargets.accountDefaultPct : null
   const marginOf = (root: string): { value: number; revenue: number } | null => {
-    let revenue = 0, weighted = 0
-    for (const id of membersOf.get(root) ?? [root]) {
-      const m = margins.get(id) as { breakevenAcos: number; grossRevenueCents: number } | undefined
-      if (m && m.grossRevenueCents > 0) { revenue += m.grossRevenueCents; weighted += m.breakevenAcos * m.grossRevenueCents }
-    }
-    return revenue > 0 ? { value: weighted / revenue, revenue } : null
+    const known = (membersOf.get(root) ?? [root]).flatMap((id) => margins.get(id) ?? []), limit = togetherOf(known)
+    return limit && { value: limit.inForce, revenue: known.reduce((n, x) => n + x.grossRevenueCents, 0) }
   }
   const settingsOf = new Map(due.map((d) => [d.productId, d.settings]))
   const contexts = new Map<string, ProductContext>()

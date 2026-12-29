@@ -9,7 +9,7 @@ import {
   type AdsChange, type AdsChannelCard, type AdsChannelPart, type AdsCompare, type AdsCost, type AdsNumbers, type AdsPart, type AdsPlaceSplit,
   type AdsPlace, type AdsPlacesDay, type AdsPlacesShop, type AdsPlacesSummary, type AdsRead, type AdsShopGap,
 } from '@nexus/shared/ads-places'
-import { goalTogether, onePct, pairPct, type SoldPart } from '../goal-limit.js'
+import { goalTogether, moneyTogether, onePct, taxPair, type AdSalesCount, type SoldPart } from '../../ads-core/left-for-ads.js'
 import { currencyExponent, microsToMinor } from '../../marketing/meta-ads/money.js'
 
 /** A place as the sums need it. */
@@ -39,8 +39,14 @@ export interface ShopFact { channel: string; place: string | null; date: string;
 /** What the sales with a known product cost left on one day, before ads. */
 export interface ProfitFact {
   place: string; date: string; profitBeforeAdsCents: number; knownSalesCents: number; estimatedSalesCents: number
-  /** The sales tax inside `knownSalesCents`; null: the rate of the market is not known. */
+  /** The sales tax inside `knownSalesCents`, still counted in `profitBeforeAdsCents`; null when the rate is not known. */
   taxCents?: number | null
+  /** The switch: the profit is said without that tax. */
+  taxOut?: boolean
+  /** The press showed this market, so the limit counts without the tax too. */
+  limitOut?: boolean
+  /** What the shop's ad sales count there; null: not proven. */
+  counts?: AdSalesCount
 }
 
 export interface PlaceFacts {
@@ -341,7 +347,7 @@ function shopOf(places: readonly PlaceRow[], every: readonly PlaceRow[], cards: 
   // Profit: the same places and days, only where fees and product cost are known.
   const profitGaps: AdsPlacesShop['profit']['leftOut'] = [...leftOut]
   const profitPlaces: PlaceRow[] = []
-  const byCurrency = new Map<string, { before: number; known: number; estimated: number; sales: number; spend: bigint; parts: SoldPart[] }>()
+  const byCurrency = new Map<string, { before: number; known: number; estimated: number; sales: number; spend: bigint; money: Array<{ leftCents: number; taxCents: number | null; on: boolean }>; parts: SoldPart[] }>()
   const profitRows = new Map(data.profit.map((r) => [`${r.place}|${r.date}`, r]))
   for (const p of inShop) {
     const counted = days.filter((day) => counts(p, day))
@@ -351,29 +357,39 @@ function shopOf(places: readonly PlaceRow[], every: readonly PlaceRow[], cards: 
     if (!data.profitChannels.has(p.channel)) { profitGaps.push({ place: p.id, why: 'fees_not_known' }); continue }
     if (!currency || !rows.some((r) => r.knownSalesCents > 0)) { profitGaps.push({ place: p.id, why: 'cost_not_known' }); continue }
     profitPlaces.push(p)
-    const at = byCurrency.get(currency) ?? { before: 0, known: 0, estimated: 0, sales: 0, spend: 0n, parts: [] }
-    for (const r of rows) { at.before += r.profitBeforeAdsCents; at.known += r.knownSalesCents; at.estimated += r.estimatedSalesCents }
-    const all = (of: (r: ProfitFact) => number) => rows.reduce((n, r) => n + of(r), 0)
-    at.parts.push({ id: p.id, grossCents: all((r) => r.knownSalesCents), leftCents: all((r) => r.profitBeforeAdsCents), taxCents: rows.some((r) => r.taxCents == null) ? null : all((r) => r.taxCents!) })
+    const at = byCurrency.get(currency) ?? { before: 0, known: 0, estimated: 0, sales: 0, spend: 0n, money: [], parts: [] }
+    for (const r of rows) {
+      at.before += r.profitBeforeAdsCents; at.known += r.knownSalesCents; at.estimated += r.estimatedSalesCents
+      at.money.push({ leftCents: r.profitBeforeAdsCents, taxCents: r.taxCents ?? null, on: r.taxOut === true })
+    }
+    // Each market has its own tax, and its own answer to what Amazon counts there.
+    const all = (of: (r: ProfitFact) => number) => rows.reduce((n, r) => n + of(r), 0), part: SoldPart = { id: p.id, grossCents: all((r) => r.knownSalesCents), leftCents: all((r) => r.profitBeforeAdsCents), taxCents: rows.some((r) => r.taxCents == null) ? null : all((r) => r.taxCents!), counts: rows[0]?.counts ?? null, on: rows.every((r) => r.limitOut === true), shopOn: rows.every((r) => r.taxOut === true) }
+    at.parts.push(part)
     for (const r of sales) at.sales += r.grossRevenueCents
     for (const day of counted) for (const r of facts.rows(p.id, day)) if (r.currency === currency) at.spend += r.costMicros
     byCurrency.set(currency, at)
   }
+  // The tax still counts as ours in at least one of the sums.
+  let taxStillIn = !byCurrency.size
   const profitSums = [...byCurrency].map(([currency, x]) => {
     const spendCents = microsToMinor(x.spend, currencyExponent(currency))
     // The known sales are counted without postage, all sales with it: never more than the whole.
     const known = Math.min(100, share(x.known, Math.max(x.sales, x.known)) ?? 0)
-    const said = known >= ADS_PROFIT_MIN_KNOWN_PCT ? goalTogether(x.parts) : null, leaves = said?.limit ?? null, leavesTax = pairPct(leaves)
+    const left = moneyTogether(x.money), said = known >= ADS_PROFIT_MIN_KNOWN_PCT
+    const tax = said ? taxPair(left, (n) => Math.round(n) - spendCents) : undefined
+    if (left.held) taxStillIn = true
+    const { limit: leaves, losing } = said ? goalTogether(x.parts) : { limit: null, losing: [] }, leavesTax = taxPair(leaves, onePct)
     return {
       currency,
       shopSalesCents: Math.max(x.sales, x.known),
       knownSalesCents: x.known,
-      profitBeforeAdsCents: x.before,
+      profitBeforeAdsCents: Math.round(left.inForce),
       spendCents,
-      profitAfterAdsCents: known >= ADS_PROFIT_MIN_KNOWN_PCT ? x.before - spendCents : null,
+      profitAfterAdsCents: said ? Math.round(left.inForce) - spendCents : null,
+      ...(tax ? { profitAfterAdsTax: tax } : {}),
       leavesPct: leaves ? onePct(leaves.inForce) : null,
       ...(leavesTax ? { leavesTax } : {}),
-      ...(said?.losing.length ? { losing: said.losing } : {}),
+      ...(losing.length ? { losing } : {}),
       costKnownPct: known,
       costEstimatedPct: Math.min(known, share(x.estimated, Math.max(x.sales, x.known)) ?? 0),
     }
@@ -387,7 +403,7 @@ function shopOf(places: readonly PlaceRow[], every: readonly PlaceRow[], cards: 
     byPlace,
     compare,
     withoutMarket: [...lost.values()].sort((a, b) => b.grossRevenueCents - a.grossRevenueCents),
-    profit: { places: profitPlaces.map((p) => p.id), leftOut: profitGaps, sums: profitSums, notTakenOff: ['vat', 'returns'] },
+    profit: { places: profitPlaces.map((p) => p.id), leftOut: profitGaps, sums: profitSums, notTakenOff: [...(taxStillIn ? ['vat' as const] : []), 'returns'] },
   }
   return { shop, byDay: now.byDay }
 }

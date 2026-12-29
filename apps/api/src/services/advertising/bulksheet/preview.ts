@@ -24,6 +24,7 @@ import type { PrismaClient } from '@prisma/client'
 import { parseRowKey, rowKeyMatchesEntity, isAdTargetEntity } from '@nexus/shared/ads-bulksheet'
 import { computeBaseline, baselineDrift, parseMoney, parseVocabulary } from '@nexus/shared/ads-bulksheet'
 import { FIELDS_BY_KIND, CREATE_COLUMNS } from './field-map.js'
+import { startsOf } from '../start-under-stop.js'
 import { BID_MEMORY_SELECT, normalBidCents, normalDefaultBidCents } from '../normal-bid.js'
 import { neverSent } from '../press-record.js'
 
@@ -54,6 +55,8 @@ export interface PreviewRow {
   status: 'CREATE' | 'UPDATE' | 'ARCHIVE' | 'UNCHANGED' | 'CONFLICT' | 'UNRESOLVED' | 'UNSUPPORTED'
   diffs: FieldDiff[]
   note?: string
+  /** A new bid that goes into a place that a stop holds: it starts at `nowCents`, and `bidCents` comes when the stop ends (start-under-stop.ts). */
+  keptForAfterStop?: { bidCents: number; nowCents: number }
 }
 
 export interface BlastRadius {
@@ -514,6 +517,9 @@ export async function buildPreview(prisma: PrismaClient, jobId: string): Promise
     rows.push({ ...base, status: op === 'Create' ? 'CREATE' : 'UPDATE', diffs, note: driftNote })
     blast.byEntity[entity] = (blast.byEntity[entity] ?? 0) + 1
   }
+
+  const fresh = rows.flatMap((r) => { const bid = Number(r.diffs.find((x) => x.field === 'Bid' || x.field === 'Ad Group Default Bid')?.next); return r.status === 'CREATE' && r.parentId && bid > 0 ? [{ r, into: r.entity === 'Ad group' ? { campaignId: r.parentId } : { adGroupId: r.parentId }, cents: Math.round(bid * 100) }] : [] })
+  if (fresh.length) (await startsOf(prisma, fresh.map((x) => x.into), fresh.map((x) => x.cents))).forEach((kept, i) => { if (kept) fresh[i]!.r.keptForAfterStop = kept })
 
   const d = blast.dailyBudget
   d.deltaEur = Number((d.nextEur - d.currentEur).toFixed(2))

@@ -38,7 +38,7 @@ export function rateWayPlan(l: Line, now: RateWay, want: RateWay, loses: number 
   if (JSON.stringify(now) === JSON.stringify(want)) return { state: 'same', now: words(now) }
   const req = (w: RateWay) => ebay(l, 'rate-strategy', w.by === 'shop' ? { adRateStrategy: 'DYNAMIC', capPct: w.cap } : { adRateStrategy: 'FIXED', ratePct: w.pct })
   const top = want.by === 'shop' ? want.cap : want.pct
-  return step(l, 'rate', 'way', words(now), words(want), req(want), { what: 'How the rate is set', back: req(now), ...(loses != null && top > loses ? { past: `${percent(top, 1)} can cost more than a sale earns, ${percent(loses, 0)}` } : {}) })
+  return step(l, 'rate', 'way', words(now), words(want), req(want), { what: 'How the rate is set', back: req(now), ...(loses != null && top > loses && !(top < (now.by === 'shop' ? now.cap : now.pct)) ? { past: `${percent(top, 1)} can cost more than a sale earns, ${percent(loses, 0)}` } : {}) })
 }
 /** The lowest and highest rate a rule may set; they stay in Nexus. */
 export function rateLimitsPlan(l: Line, was: { min: number | null; max: number | null }, want: { min: number | null; max: number | null }): Plan {

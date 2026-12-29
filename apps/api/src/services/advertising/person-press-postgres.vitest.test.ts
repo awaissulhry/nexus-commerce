@@ -38,6 +38,29 @@ describe.skipIf(!concurrentDatabaseUrl())('a press, many hands at once', () => {
   afterAll(closeWorld, 60_000)
   beforeEach(resetWorld)
 
+  it('a person sets the number that the hour has made, "Stop" comes 0 to 100 ms later, somebody else sets it too, and the hourly job looks: all of it stands or nothing of it', async () => {
+    const { applyBaseBidDelta } = await import('./ads-bid-suppression.service.js'), WHO = { id: 'u-1', may: () => true }, LEE = 'user:u-2' as const, wait = (ms: number) => new Promise((done) => setTimeout(done, ms)), seen = { back: 0, early: 0, second: 0, late: 0, longest: 0 }
+    const deadlocks = async () => Number((await inside(() => db().$queryRawUnsafe<Array<{ n: bigint | number }>>('SELECT deadlocks AS n FROM pg_stat_database WHERE datname = current_database()')))[0]!.n), before = await deadlocks()
+    const job = () => inside(() => applyBaseBidDelta('c', 20, { actor: 'automation:rank-defend-s1' }))
+    for (let round = 0; round < 40; round++) {
+      await resetWorld(); await job(); await drain(); const at = () => inside(() => db().adTarget.findUniqueOrThrow({ where: { id: 't1' }, select: { bidCents: true, baseBidFromCents: true } })); expect(await at()).toEqual({ bidCents: 42, baseBidFromCents: 35 })
+      let id = '', begins = () => {}; const begun = new Promise<void>((done) => { begins = done }), from = Date.now()
+      const kim = inside(() => inPress({ stopWindow: 'person' }, PERSON, () => { id = personsWindow()!.press.id; begins(); return bulkUpdateAdTargetBids({ entries: [{ adTargetId: 't1', bidCents: 42 }, { adTargetId: 't2', bidCents: 80 }], actor: PERSON, manual: true, stopWindow: 'person' }) })); await begun
+      const [mine, stopped, theirs] = await Promise.all([kim, wait(Math.round(round * 2.56)).then(() => inside(() => stopPress(id, WHO))), wait(round % 7).then(() => inside(() => updateAdTargetWithSync({ adTargetId: 't1', patch: { bidCents: 42 }, actor: LEE, manual: true, stopWindow: 'person' }))), wait((round * 5) % 60).then(job)])
+      seen.longest = Math.max(seen.longest, Date.now() - from); expect(stopped.ok, stopped.message).toBe(true); for (const o of [...mine.outcomes, theirs]) expect(o.error ?? '').not.toMatch(/could not save|deadlock/i)
+      // Nothing of Kim's press stands. What Nexus only saved stands together with its line, or neither does.
+      const lines = (await inside(() => db().advertisingActionLog.findMany({ where: { entityId: 't1', userId: { startsWith: 'user:' }, rolledBackAt: null, OR: [{ amazonResponseStatus: null }, { amazonResponseStatus: { notIn: ['CANCELLED', 'FAILED'] } }] }, select: { userId: true, outboundQueueId: true, evidence: true } })))
+        // No plan runs in this small world, so what goes back sends the old normal bid itself: that line is the way back, not a bid that stands.
+        .filter((l) => !(l.evidence as { takesBack?: unknown } | null)?.takesBack), now = await at()
+      // A line of the queue is written a moment before its line in the log: a stop between the two leaves that one without the word "stopped". The queue knows it.
+      const gone = new Set((await inside(() => db().outboundSyncQueue.findMany({ where: { syncStatus: 'CANCELLED' }, select: { id: true } }))).map((q) => q.id)), stands = lines.filter((l) => !gone.has(l.outboundQueueId ?? '')); seen.late += lines.length - stands.length
+      expect(stands.filter((l) => l.userId === PERSON)).toEqual([]); expect((await inside(() => db().outboundSyncQueue.findMany({ where: { syncStatus: 'PENDING' }, select: { payload: true } }))).map((q) => q.payload as { actor: string; reason: string | null }).filter((q) => q.actor === PERSON && !q.reason?.startsWith('rollback: '))).toEqual([])
+      expect([35, 42]).toContain(now.baseBidFromCents); if (now.baseBidFromCents === 42) expect(stands.length).toBeGreaterThan(0); else expect(stands.filter((l) => !l.outboundQueueId)).toEqual([])
+      if (stopped.tookBack?.length) seen.back++; if (mine.outcomes[0] && !mine.outcomes[0].ok) seen.early++; if (theirs.alreadyNormal || mine.outcomes[0]?.alreadyNormal) seen.second++
+    }
+    console.log(`[person-press] the hour's own number: taken back ${seen.back}, stopped before it was saved ${seen.early}, the second one heard "already" ${seen.second}, a queued line whose log came after the stop ${seen.late}, the longest round ${seen.longest} ms`)
+    expect(await deadlocks()).toBe(before); expect(seen.longest).toBeLessThan(5_000); expect(seen.back).toBeGreaterThan(0)
+  })
   it('the stop and two workers at the last moment: all of it was stopped, or all of it is sent; never half, never twice', async () => {
     let stopped = 0, sent = 0
     for (let round = 0; round < 30; round++) {

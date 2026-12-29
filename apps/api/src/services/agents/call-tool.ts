@@ -26,6 +26,7 @@ import { FEATURES } from '@nexus/shared/permissions'
 import { ensureLoaded } from '../../lib/auth/guards.js'
 import { resolvePermissions, type ResolvedPermissions } from '../../lib/auth/rbac.js'
 import { financialPayloadCopy } from '../../lib/auth/field-filter.js'
+import { answerWithoutLimit, seesLimit } from '../../lib/auth/limit-words.js'
 import { withAuthenticatedUser } from '../../lib/auth/identity-context.js'
 import {
   withWorkspace,
@@ -245,7 +246,8 @@ function asPrincipal<T>(principal: ToolPrincipal, work: () => Promise<T>): Promi
 /** What the principal may see of a tool's output. Owners and money-cleared users get it as it is. */
 export function visibleTo<T>(principal: ToolPrincipal, tool: Pick<AgentTool, 'restrictedFields'>, value: T): T {
   if (principal.kind === 'system') return value
-  return financialPayloadCopy(withoutPlanFacts(value), principal.permissions, tool.restrictedFields)
+  const left = financialPayloadCopy(withoutPlanFacts(value), principal.permissions, tool.restrictedFields)
+  return seesLimit(principal.permissions) ? left : answerWithoutLimit(left)
 }
 
 /**

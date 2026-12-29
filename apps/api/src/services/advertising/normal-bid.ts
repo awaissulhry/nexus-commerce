@@ -67,7 +67,7 @@ export const heldLowSql = (alias: string) =>
 export const BID_MEMORY_SELECT = { suppressedFromBidCents: true, baseBidFromCents: true } as const
 
 /** The stop's columns on a campaign (or an ad group): in force since when, or being lifted since when. */
-export interface StopMark { bidsSuppressedAt?: Date | null; bidsGiveBackAt?: Date | null }
+export interface StopMark { bidsSuppressedAt?: Date | null; bidsSuppressedBy?: string | null; bidsGiveBackAt?: Date | null }
 
 /**
  * Two questions, and no reader needs a third:
@@ -78,5 +78,16 @@ export interface StopMark { bidsSuppressedAt?: Date | null; bidsGiveBackAt?: Dat
  * to ask Amazon for those bids. A mark always wins over it: a stop set since, by any release, is in force.
  */
 export const isStopped = (m: StopMark): boolean => m.bidsSuppressedAt != null
+/** What the writer of a higher bid hears while a stop is on (ads-mutation.service.ts raisesInAStop), and whether that was the answer. */
+export const STOP_IS_ON_WORDS = 'not sent: a stop is on, and a higher bid goes out only when it has ended'
+export const isStopOn = (answer: { error?: string | null }): boolean => answer.error === STOP_IS_ON_WORDS
 /** The last stop was lifted, and not every bid is back at Amazon yet (low-bid-memory.ts). */
 export const isLifting = (m: StopMark): boolean => m.bidsSuppressedAt == null && m.bidsGiveBackAt != null
+
+/** The bid that the bid brain had lowered and gives back (a queue row's `backTo`, written by bid-brain/live-writer.ts): the bid from before. Null: the row does not say. */
+export const backToOf = (payload: unknown): number | null => {
+  const to = (payload as { backTo?: unknown } | null | undefined)?.backTo
+  return typeof to === 'number' && to > 0 ? to : null
+}
+/** The bid brain ends what it began: this write only gives a bid back that it had lowered itself, and to no more than the bid from before. */
+export const endsBrainFloor = (payload: unknown, cents: number | null | undefined): boolean => { const to = backToOf(payload); return to != null && cents != null && cents <= to }

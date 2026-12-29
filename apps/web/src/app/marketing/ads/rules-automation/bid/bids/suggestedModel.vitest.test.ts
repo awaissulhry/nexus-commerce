@@ -98,6 +98,10 @@ describe('the bulk send\'s answer', () => {
     expect(out.waits.map((w) => w.adTargetId)).toEqual(['b', 'c'])
   })
 
+  it('a bid that was in force already: saved, with its words and its line, and nothing waits', () => {
+    const [one] = readBulkBid([{ targetId: 'a' }], 200, { ok: true, outcomes: [{ ok: true, outboundQueueId: null, actionLogId: 'l1', becameNormal: { bidCents: 60 } }] }).results
+    expect(one).toMatchObject({ ok: true, words: 'It is your normal bid now', actionLogId: 'l1', queued: false, normal: { bidCents: 60 } }); expect(one!.kept).toBeUndefined()
+  })
   it('says the server\'s refusal on every row', () => {
     const out = readBulkBid(list, 400, { ok: false, error: 'entries_required' })
     expect(out.results.every((r) => !r.ok && r.words === 'entries_required')).toBe(true)

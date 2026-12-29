@@ -22,6 +22,16 @@ const read = (body: unknown): Waits | null => {
   const w = (body as { normalBack?: Partial<Record<keyof Waits, unknown>> } | null)?.normalBack, n = (v: unknown) => (typeof v === 'number' && v > 0 ? v : 0)
   return w ? { plan: n(w.plan), fixed: n(w.fixed), schedule: n(w.schedule), stop: n(w.stop), normalBidCents: typeof w.normalBidCents === 'number' ? w.normalBidCents : null, currency: typeof w.currency === 'string' ? w.currency : null } : null
 }
+/** A person set the number that was in force already: nothing was sent, and it is their normal bid from now on. Null: that is not what the answer says. */
+export function normalNowWords(answer: unknown, currency: string | null | undefined): string | null {
+  const n = (answer as { becameNormal?: { bidCents?: unknown } | null } | null)?.becameNormal
+  return !n ? null : typeof n.bidCents === 'number' && currency ? `Your normal bid is ${formatMoney(n.bidCents / 100, currency, 2)} now` : 'It is your normal bid now'
+}
+/** In an hour with bids of its own it is their normal bid already: who set it, when that is known. Null: the answer does not say so. */
+export function alreadyWords(answer: unknown, currency: string | null | undefined): string | null {
+  const n = (answer as { alreadyNormal?: { bidCents?: unknown; by?: unknown } | null } | null)?.alreadyNormal
+  return !n ? null : `It is ${typeof n.bidCents === 'number' && currency ? formatMoney(n.bidCents / 100, currency, 2) : 'like this'} already${typeof n.by === 'string' && n.by ? `, set by ${n.by}` : ''}`
+}
 const KINDS = ['plan', 'fixed', 'schedule', 'stop'] as const, count = (w: Waits) => KINDS.reduce((n, k) => n + w[k], 0)
 /** `more`: others went back too, and those are on their way. */
 function say(w: Waits, more: boolean): string {

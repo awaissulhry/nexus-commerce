@@ -15,6 +15,8 @@
  * financials.adspend.view. Another business's rule id reads as not found (the workspace-scoped client).
  */
 import prisma from '../../../db.js'
+import { STILL_THERE } from '../low-bid-memory.js'
+import { BID_MEMORY_SELECT, isHeldLow } from '../normal-bid.js'
 import { FIELDS } from '@nexus/shared/permissions'
 import { settledLagDays } from '@nexus/shared/data-vintage'
 import { microsToCents } from '../../ads-core/metrics-math.js'
@@ -105,6 +107,8 @@ export interface BidRuleRow {
    * stops could not be read (the page then holds Stop and Start again: it cannot say which).
    */
   stop?: BrainStop | null
+  /** The Brain's row only: how many bids of the campaigns it runs here are low now. Stopped or not, it gives them back when the reason is over. */
+  low?: number
 }
 
 export interface BidRulesTotals {
@@ -704,7 +708,17 @@ async function brainRow(a: { market: string | null; now: Date; posture: AccountP
     effect: a.effect,
     archived: false,
     ...(stop !== undefined ? { stop } : {}),
+    ...(ownedHere.length ? { low: await lowNow(ownedHere) } : {}),
   }
+}
+/** The keywords and ad groups of these campaigns whose bid is held low now. */
+async function lowNow(campaignIds: readonly string[]): Promise<number> {
+  const held = { suppressedFromBidCents: { not: null }, ...STILL_THERE } as const
+  const [targets, groups] = await Promise.all([
+    prisma.adTarget.findMany({ where: { adGroup: { campaignId: { in: [...campaignIds] } }, isNegative: false, ...held }, select: { bidCents: true, ...BID_MEMORY_SELECT } }),
+    prisma.adGroup.findMany({ where: { campaignId: { in: [...campaignIds] }, ...held }, select: { defaultBidCents: true, ...BID_MEMORY_SELECT } }),
+  ])
+  return [...targets, ...groups.map((g) => ({ ...g, bidCents: g.defaultBidCents }))].filter(isHeldLow).length
 }
 
 // ── history ─────────────────────────────────────────────────────────────────────────────────────────────────────────

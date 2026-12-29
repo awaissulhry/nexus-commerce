@@ -261,7 +261,8 @@ export function exploreOption(f: TargetFacts, d: Pick<Decision, 'layer' | 'actio
   const g = d.goalBidCents!
   const node = ctx.est.node
   const c0 = Math.max(MIN_CLICKS_PER_DAY, (activity?.clicks14 ?? 0) / REVIVE_QUIET_DAYS)
-  const be = f.goal.breakEvenAcos != null && f.goal.breakEvenAcos > 0 ? f.goal.breakEvenAcos : null
+  // 0 is a ceiling (nothing is left for ads), not a break-even that nobody knows.
+  const be = f.goal.breakEvenAcos ?? null
   const beBid = be != null ? bidForAcos(be, node.cr, ctx.aov, ctx.ratio) * ctx.factor : Number.POSITIVE_INFINITY
 
   // ── Revive first: a keyword that sold and went silent, or one cut to the floor long ago and silent. ──

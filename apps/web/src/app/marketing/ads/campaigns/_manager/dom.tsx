@@ -6,6 +6,8 @@
 import { browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
 import { useLayoutEffect, useRef } from 'react'
 import { stamp, type IconName, type Tone } from './stamps'
+import { besideWords, type Limits } from '../../_shared/leaves'
+import { percent } from './format'
 
 export type Drawn = Node | string | null
 export type Draw<R> = (row: R) => Drawn
@@ -40,6 +42,8 @@ export const nameWords = (words: string, cls = '') => attrs(h('b', cls, words), 
 export const link = (href: string, words: string, cls = 'am-name') => attrs(h('a', cls, words), { href: workspaceHref(browserWorkspaceId(), href), title: words })
 /** Two lines: the value, and a small word under it. */
 export const twoLines = (first: Child, second: Child, end = true) => h('span', `am-two${end ? ' am-end' : ''}`, first, second && attrs(h('em', '', second), { title: typeof second === 'string' ? second : null }))
+/** What a sale leaves for ads: the number Nexus works with, and under it the other one with its name. `first` draws the number, for a cell that can be pressed. */
+export const losesCell = (l: Limits | null, first: (words: string) => Child = (w) => h('span', 'am-num', w)) => (!l ? muted('–') : besideWords(l) ? twoLines(first(percent(l.first, 0)), besideWords(l)) : first(percent(l.first, 0)) as HTMLElement)
 export const muted = (words: string, title?: string) => attrs(h('span', 'am-muted', words), { title })
 
 const nodeOf = (x: Drawn): Node => (x == null ? document.createTextNode('') : typeof x === 'string' ? document.createTextNode(x) : x)
