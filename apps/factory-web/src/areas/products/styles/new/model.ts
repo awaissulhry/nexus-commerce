@@ -23,6 +23,8 @@ export interface NewForm {
   readonly name: string
   /** For one customer only; null: every customer. */
   readonly brandPartyId: string | null
+  /** The customer the window was opened for (from their order or quote): a product picked to be like does not change for whom it is. */
+  readonly them?: { readonly id: string; readonly name: string }
   /** The factory's own kind; null: the kind of the product it is like (LIKE), or none named yet (EMPTY). */
   readonly kindId: string | null
   /** EMPTY: "does it protect the rider?"; null: not answered. No answer is chosen for the person. */
@@ -39,12 +41,20 @@ export interface NewForm {
   readonly askCertificate: boolean
 }
 
-export const newForm = (start: { readonly way?: Way | undefined; readonly designId?: string | null | undefined } = {}): NewForm => ({
+/** What the window starts with: a way, a design, and from an order or a quote what was typed there and its customer. */
+export interface NewStart {
+  readonly way?: Way | undefined
+  readonly designId?: string | null | undefined
+  readonly name?: string | undefined
+  readonly customer?: { readonly id: string; readonly name: string } | null | undefined
+}
+export const newForm = (start: NewStart = {}): NewForm => ({
   way: start.way ?? (start.designId ? 'DESIGN' : 'LIKE'),
   fromId: null,
   designId: start.designId ?? null,
-  name: '',
-  brandPartyId: null,
+  name: (start.name ?? '').slice(0, 200),
+  brandPartyId: start.customer?.id ?? null,
+  ...(start.customer ? { them: start.customer } : {}),
   kindId: null,
   protects: null,
   sizing: null,
@@ -55,7 +65,7 @@ export const newForm = (start: { readonly way?: Way | undefined; readonly design
 })
 
 /** A product is picked: for whom and which kind follow it, until the person says otherwise. */
-export const withProduct = (form: NewForm, product: LikeProduct): NewForm => ({ ...form, fromId: product.id, brandPartyId: form.way === 'LIKE' ? (product.customer?.id ?? null) : form.brandPartyId, kindId: form.way === 'LIKE' ? product.kindId : form.kindId, certificate: false })
+export const withProduct = (form: NewForm, product: LikeProduct): NewForm => ({ ...form, fromId: product.id, brandPartyId: form.way === 'LIKE' && !form.them ? (product.customer?.id ?? null) : form.brandPartyId, kindId: form.way === 'LIKE' ? product.kindId : form.kindId, certificate: false })
 export const withPart = (form: NewForm, part: NewProductPart, on: boolean): NewForm => {
   const parts = new Set(form.parts)
   if (on) parts.add(part)
@@ -92,6 +102,9 @@ export function declarationStopOf(error: unknown): 'STOP' | 'ASK' | null {
   const paths = error.issues.map((issue) => issuePath(issue))
   return paths.includes(`check/${PROTECTION_GOES}`) ? 'STOP' : paths.includes(`override/${PROTECTION_GOES}`) ? 'ASK' : null
 }
+
+/** For the customer whose order or quote asks for it: also a plain one (a shop, a club, a rider), whom nobody picks as a brand. */
+export const ownCustomerOf = (form: NewForm): { readonly ownCustomer?: true } => (form.them && form.brandPartyId === form.them.id ? { ownCustomer: true } : {})
 
 /** The choice "made to measure" beside the size lists. */
 export const TO_MEASURE = 'TO_MEASURE'
@@ -181,7 +194,7 @@ export function likeBodyOf(form: NewForm, offer: Offer | null, t: Translate): Li
   if (!product) return null
   const name = form.name.trim()
   const asks = asksOf(form, offer, name, t)
-  return { fromStyleId: product.id, name, brandPartyId: form.brandPartyId, ...(form.kindId && form.kindId !== product.kindId ? { kindId: form.kindId } : {}), parts: partsOf(form, product), ...(form.certificate ? { certificate: true } : {}), ...(asks.length > 0 ? { asks } : {}) }
+  return { fromStyleId: product.id, name, brandPartyId: form.brandPartyId, ...ownCustomerOf(form), ...(form.kindId && form.kindId !== product.kindId ? { kindId: form.kindId } : {}), parts: partsOf(form, product), ...(form.certificate ? { certificate: true } : {}), ...(asks.length > 0 ? { asks } : {}) }
 }
 /** A customer's design keeps its own sizes, colours and pictures: only how it is made comes along. */
 export function fillBodyOf(form: NewForm, offer: Offer | null, t: Translate): FillBody | null {

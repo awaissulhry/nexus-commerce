@@ -62,6 +62,8 @@ export interface QuoteRecordViewModel {
   prices: Readonly<Record<string, string>>
   save: SaveState
   composer: ComposerState
+  /** The product that was added just now: the cursor goes to its first size. */
+  justAdded?: { readonly styleId: string } | null
   versions: { items: QuoteVersionRow[] | null; people: Readonly<Record<string, string>>; problem: string | null }
   approvals: { items: ApprovalRow[] | null; problem: string | null }
   party: { value: PartyDetail | null; problem: string | null }
@@ -110,6 +112,8 @@ export interface QuoteRecordActions extends DuplicateActions {
   onRetrySave?: () => void
   onComposerQuery?: (query: string) => void
   onComposerPick?: (styleId: string) => void
+  /** The product is not there yet: the window "A new product", with what was typed. */
+  onNewProduct?: (name: string) => void
   onComposerToggle?: (colourwayId: string) => void
   onComposerAdd?: () => void
   onComposerClear?: () => void

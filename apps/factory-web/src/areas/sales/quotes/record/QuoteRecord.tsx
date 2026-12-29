@@ -57,6 +57,8 @@ import { QuoteRecordView } from './view/QuoteRecordView'
 import { QuoteProofs } from './proofs/QuoteProofs'
 // ---- B-TH-257: the docked thread on the quote (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
+import { NEW_NS } from '../../../products/styles/new/model'
+import { useNewProduct } from '../../../products/styles/new/use-new-product'
 // B-W2b-316: the quote record's W2b parts (warnings, table view, paste, fill by curve, line drawer, target price, terms in
 // depth, compare versions, the deposit's pay-online page) fill the view's slots.
 import { useQuoteDepth } from './lines-depth/use-depth'
@@ -76,7 +78,7 @@ const NO_COMPOSER: ComposerState = { query: '', results: null, problem: null, ch
  */
 export function QuoteRecord({ quoteId }: { quoteId: string }) {
   return (
-    <WithMessages namespaces={['sales', 'send', 'records', /* B-W2b-368 */ MTM_FIX_NAMESPACE]}>
+    <WithMessages namespaces={['sales', 'send', 'records', /* B-W2b-368 */ MTM_FIX_NAMESPACE, 'products', NEW_NS]}>
       <QuoteRecordContainer quoteId={quoteId} />
     </WithMessages>
   )
@@ -419,18 +421,26 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
     getStyle(api, styleId)
       .then((style) => {
         setStyles((current) => ({ ...current, [style.id]: style }))
-        setComposer((current) => ({ ...current, chosen: style, picked: style.colourways.filter((colourway) => colourway.status === 'ACTIVE').map((colourway) => colourway.id) }))
+        const colours = style.colourways.filter((colourway) => colourway.status === 'ACTIVE').map((colourway) => colourway.id)
+        // One colour asks nothing: the product is added, and its sizes wait for the numbers.
+        if (colours.length === 1) return addStyle(style, colours)
+        setComposer((current) => ({ ...current, chosen: style, picked: colours }))
       })
       .catch((error: unknown) => setComposer((current) => ({ ...current, problem: readProblem(error) })))
   }
-  const onComposerAdd = () => {
-    const chosen = composer.chosen
-    if (!chosen) return
-    const existing = new Set(quoteRef.current?.lines.filter((line) => line.styleId === chosen.id).map((line) => line.colourwayId) ?? [])
-    setPending((all) => ({ ...all, [chosen.id]: [...new Set([...(all[chosen.id] ?? []), ...composer.picked.filter((id) => !existing.has(id))])] }))
+  const [justAdded, setJustAdded] = useState<{ readonly styleId: string } | null>(null)
+  const addStyle = (style: StyleDetail, picked: readonly string[]) => {
+    const existing = new Set(quoteRef.current?.lines.filter((line) => line.styleId === style.id).map((line) => line.colourwayId) ?? [])
+    setPending((all) => ({ ...all, [style.id]: [...new Set([...(all[style.id] ?? []), ...picked.filter((id) => !existing.has(id))])] }))
     setComposer(NO_COMPOSER)
-    setNotice({ key: 'composer.added', tone: 'info', params: { style: chosen.code } })
+    setNotice({ key: 'composer.added', tone: 'info', params: { style: style.name } })
+    setJustAdded({ styleId: style.id })
   }
+  const onComposerAdd = () => {
+    if (composer.chosen) addStyle(composer.chosen, composer.picked)
+  }
+  // A product that is not there yet: made in the products' own window, for this customer, and then picked as any other.
+  const newProduct = useNewProduct({ companyId: value?.companyId ?? companyId, brands: session.permissions.includes('parties.view'), onChanged: () => undefined, onMade: (styleId) => onComposerPick(styleId) })
 
   // ---- the send dialog (SCR-037) --------------------------------------------------------------------------------------
   const openSend = () => {
@@ -592,6 +602,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
     prices,
     save,
     composer,
+    justAdded,
     versions,
     approvals,
     party,
@@ -647,6 +658,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
         },
         onComposerQuery,
         onComposerPick,
+        ...(can.products ? { onNewProduct: (name: string) => newProduct.open({ name, customer: value ? { id: value.partyId, name: value.party.legalName } : null }) } : {}),
         onComposerToggle: (colourwayId) => setComposer((current) => ({ ...current, picked: current.picked.includes(colourwayId) ? current.picked.filter((id) => id !== colourwayId) : [...current.picked, colourwayId] })),
         onComposerAdd,
         onComposerClear: () => setComposer((current) => ({ ...current, chosen: null, picked: [] })),
@@ -734,6 +746,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
       anyway={
         <>
           {noOrder.window}
+          {newProduct.window}
           <DoItAnywayWindow open={sendAnyway !== null} onClose={() => setSendAnyway(null)} warnings={sendAnyway ?? []} act={{ words: t('send.anyway'), run: (override) => doSend(override), busy: send?.sending === true }} />
           <DoItAnywayWindow open={lineAnyway !== null} onClose={() => setLineAnyway(null)} warnings={lineAnyway?.warnings ?? []} act={{ words: t('lines.anyway'), run: (override) => void lineAnyway?.run(override) }} />
           <DoItAnywayWindow open={makeAnyway !== null} onClose={() => setMakeAnyway(null)} warnings={makeAnyway ?? []} act={{ words: t('record.makeOrder'), run: (override) => makeOrder(override), busy }} instead={{ code: 'PO_NUMBER_REQUIRED', label: t('record.theirNumber'), max: 100, run: (number, override) => makeOrder(override, number) }} />

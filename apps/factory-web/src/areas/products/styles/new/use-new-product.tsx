@@ -14,18 +14,19 @@ import { createStyle, listBrands, listScales, startRevision, type BrandRow, type
 import { CODE_TRIES, codeFromName, codeTry, isOwnKind, kindsOffered, type TypeChip } from '../list/list-model'
 import { writeProblem } from '../problems'
 import { fillDesign, makeLike, readOffer, undoMade, type Offer } from './api'
-import { declarationStopOf, coloursOf, fillBodyOf, heldOf, likeBodyOf, madeWords, NEW_NS, newForm, productOf, sizingOf, withProduct, withWay, type NewForm, type Way, answerOf } from './model'
+import { declarationStopOf, coloursOf, fillBodyOf, heldOf, likeBodyOf, madeWords, NEW_NS, newForm, ownCustomerOf, productOf, sizingOf, withProduct, withWay, type NewForm, type NewStart, answerOf } from './model'
 import { NewProductWindow } from './view/NewProductWindow'
 
 /**
  * "A new product": reads what it offers, makes it in one press, says it with its Undo and opens its page. Used by the product list (New
- * product…), and by the card "What is still open" of a product that came with an order (the design named).
+ * product…), by the card "What is still open" of a product that came with an order (the design named), and by a line of an order or a quote that needs
+ * a product which is not there yet (its name and its customer named).
  *
  *   one key for one try   pressed again after a lost answer, a product is never made twice
  *   the guess             a design picked brings the product the app thinks it is like; the person's own pick stays
  */
 export interface NewProduct {
-  readonly open: (start?: { readonly way?: Way; readonly designId?: string | null }) => void
+  readonly open: (start?: NewStart) => void
   readonly window: ReactNode
 }
 
@@ -36,10 +37,12 @@ export function useNewProduct(host: {
   /** The person may list the customers (parties.view). */
   readonly brands: boolean
   /** A product is made or filled: open its page. */
-  readonly onMade: (styleId: string) => void
+  readonly onMade: (styleId: string, name: string) => void
   /** Something changed that the page behind reads. */
   readonly onChanged: () => void
   readonly onClosed?: () => void
+  /** Closed without a product: nothing was made. */
+  readonly onCancel?: () => void
 }): NewProduct {
   const api = useOfficeApi()
   const t = useT(NEW_NS)
@@ -131,7 +134,7 @@ export function useNewProduct(host: {
     }
   }, [again, api, form?.way, host.companyId, scales])
 
-  const open = useCallback((start: { readonly way?: Way; readonly designId?: string | null } = {}) => {
+  const open = useCallback((start: NewStart = {}) => {
     picked.current = start.way !== undefined
     setForm(newForm(start))
     setOffer(null)
@@ -164,7 +167,7 @@ export function useNewProduct(host: {
     const sizing = sizingOf(now, scales ?? [])!
     const make = async (attempt: number): Promise<{ id: string }> => {
       try {
-        return await withAnyway((override) => createStyle(api, { ...(override ? { override } : {}), companyId: host.companyId, code: codeTry(codeFromName(now.name), attempt), name: now.name.trim(), productType: kind?.productType ?? 'JACKET', productTypeProfileId: kind && isOwnKind(kind) ? kind.id : null, season: null, brandPartyId: now.brandPartyId, ...sizing, ...answerOf(now.protects === true, kind, later), colourways: coloursOf(now.colours) }))
+        return await withAnyway((override) => createStyle(api, { ...(override ? { override } : {}), companyId: host.companyId, code: codeTry(codeFromName(now.name), attempt), name: now.name.trim(), productType: kind?.productType ?? 'JACKET', productTypeProfileId: kind && isOwnKind(kind) ? kind.id : null, season: null, brandPartyId: now.brandPartyId, ...ownCustomerOf(now), ...sizing, ...answerOf(now.protects === true, kind, later), colourways: coloursOf(now.colours) }))
       } catch (error) {
         if (attempt < CODE_TRIES && writeProblem(error).key === 'problem.write.codeTaken') return make(attempt + 1)
         throw error
@@ -174,7 +177,7 @@ export function useNewProduct(host: {
     await startRevision(api, style.id).catch(() => undefined)
     close()
     host.onChanged()
-    host.onMade(style.id)
+    host.onMade(style.id, now.name.trim())
   }
 
   const make = async (later = false): Promise<void> => {
@@ -212,7 +215,7 @@ export function useNewProduct(host: {
         })
       else toast(said, 'success')
       host.onChanged()
-      host.onMade(made.product.id)
+      host.onMade(made.product.id, made.product.name)
     } catch (error) {
       const status = error instanceof ApiError ? error.status : null
       const stopped = form.way === 'EMPTY' ? declarationStopOf(error) : null
@@ -238,6 +241,8 @@ export function useNewProduct(host: {
         model={{ later, form, offer, find, choosing, kinds: form.way === 'EMPTY' ? kinds : kinds.filter(isOwnKind), customers, lists: scales, reading: listsMissing && !unread, busy, held: held ? t(held) : null, heldAt: held === 'held.kind' ? 'KIND' : held === 'held.protects' ? 'PROTECTS' : 'NAME', tried, problem: problem ?? (listsMissing && unread ? t('problem.lists') : null) }}
         actions={{
           onLater: () => void make(true),
+          // The usual size lists were made: they are read, and the field shows the first.
+          onLists: () => setScales(null),
           onForm: (next) => {
             setForm(next)
             setProblem(null)
@@ -255,7 +260,10 @@ export function useNewProduct(host: {
             setFind('')
           },
           onMake: () => void make(),
-          onClose: close,
+          onClose: () => {
+            close()
+            host.onCancel?.()
+          },
         }}
       />
     ) : null,

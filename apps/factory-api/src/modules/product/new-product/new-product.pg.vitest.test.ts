@@ -124,6 +124,14 @@ describe('like one we make', () => {
     expect(await styleRow(jacket)).toEqual(source)
   })
 
+  it('for the plain customer whose order or quote asks for it: theirs alone; without that word a brand has to be picked', async () => {
+    const plain = newId()
+    await admin(`INSERT INTO "Party" (id, "tenantId", code, kind, "legalName", roles, status, country) VALUES ($1, $2, $3, 'ORGANISATION', 'Made-up club', '{CUSTOMER}', 'ACTIVE', 'IT')`, [plain, A.tenant, `CLUB-${run}`])
+    const made = await ok('manager', 'POST', URL_NEW, like('Club jacket', { brandPartyId: plain, ownCustomer: true }), 201)
+    expect(await styleRow(made.product.id)).toMatchObject({ brand: plain, name: 'Club jacket' })
+    expect((await call('manager', 'POST', URL_NEW, like('Club jacket two', { brandPartyId: plain }))).statusCode).toBe(400)
+  })
+
   it('in use without a label of its own (the other product’s is that one’s): the standard one, made after, closes the point', async () => {
     const made = (await ok('manager', 'POST', URL_NEW, like('Jacket to label', { brandPartyId: A.p1 }), 201)).product.id as string
     expect(await styleRow(made)).toMatchObject({ status: 'ACTIVE' })

@@ -108,7 +108,7 @@ describe('the next step of a quote, held with its reason (design "Next step by s
 
   it('reads grains and abilities from the session permissions', () => {
     expect(grainsOf(['money.price', 'money.margin'])).toEqual({ price: true, cost: false, margin: true })
-    expect(abilitiesOf(['quotes.view', 'quotes.send'])).toEqual({ view: true, manage: false, approve: false, send: true, costs: false })
+    expect(abilitiesOf(['quotes.view', 'quotes.send'])).toEqual({ view: true, manage: false, approve: false, send: true, costs: false, products: false })
     expect(abilitiesOf(['costing.rates.manage']).costs).toBe(true)
     expect(marginTone('18.9', '20')).toBe('warning')
     expect(marginTone('-2', '20')).toBe('danger')

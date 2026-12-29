@@ -72,6 +72,8 @@ export interface LikeBody {
   readonly fromStyleId: string
   readonly name: string
   readonly brandPartyId: string | null
+  /** The customer whose order or quote asks for it. */
+  readonly ownCustomer?: true
   readonly kindId?: string
   readonly parts: readonly NewProductPart[]
   readonly certificate?: boolean

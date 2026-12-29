@@ -89,11 +89,13 @@ export interface QuoteAbilities {
   send: boolean
   /** Sets what things cost (the standard costs): writes by hand what a product of a quote costs. */
   costs?: boolean
+  /** Makes products: a quote's line may ask for one that is not there yet. */
+  products?: boolean
 }
 
 export function abilitiesOf(permissions: readonly string[]): QuoteAbilities {
   const held = new Set(permissions)
-  return { view: held.has('quotes.view'), manage: held.has('quotes.manage'), approve: held.has('quotes.approve'), send: held.has('quotes.send'), costs: held.has('costing.rates.manage') }
+  return { view: held.has('quotes.view'), manage: held.has('quotes.manage'), approve: held.has('quotes.approve'), send: held.has('quotes.send'), costs: held.has('costing.rates.manage'), products: held.has('product.styles.manage') }
 }
 
 // ---- words and tones ----------------------------------------------------------------------------------------------------

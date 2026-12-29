@@ -227,5 +227,12 @@
   "sizeList": "{from} to {to}",
   "toMeasure": "Made to measure",
   "colours": "Colours",
-  "coloursPlaceholder": "For example: Black, Red"
+  "coloursPlaceholder": "For example: Black, Red",
+  "usual": {
+    "none": "There is no size list yet",
+    "note": "The usual two: 44 to 60, and S to XXL. They can be changed afterwards, in Products › Sizes.",
+    "make": "Add the usual sizes",
+    "who": "A person who manages the products of every company adds them, in Products › Sizes.",
+    "failed": "The sizes are not there yet. Try again."
+  }
 }

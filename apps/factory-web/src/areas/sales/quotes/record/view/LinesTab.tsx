@@ -155,6 +155,13 @@ function Composer({ model, actions, extra }: { model: QuoteRecordViewModel; acti
           ))}
         </fieldset>
       ) : null}
+      {!chosen && actions?.onNewProduct && (query.trim() !== '' ? composer.results !== null : true) ? (
+        <div>
+          <Button size="sm" variant={composer.results?.length === 0 ? 'primary' : 'quiet'} onClick={() => actions.onNewProduct?.(query.trim())}>
+            <Plus size={14} aria-hidden /> {query.trim() === '' ? t('composer.new') : t('composer.newNamed', { name: query.trim() })}
+          </Button>
+        </div>
+      ) : null}
       {chosen && (
         <div className="fw-quo-chosen">
           <div className="fw-quo-chosen-head">
@@ -206,6 +213,12 @@ function StyleBlockCard({ block, quote, model, actions, editable, depthItems = [
   const value = model.drafts[block.styleId] ?? gridValueOf(block.lines)
   const copy = useMemo(() => sizeGridWords(t), [t])
   const [confirmRemove, setConfirmRemove] = useState(false)
+  // Added a moment ago: the pieces are typed next.
+  const grid = useRef<HTMLDivElement>(null)
+  const now = model.justAdded?.styleId === block.styleId ? model.justAdded : null
+  useEffect(() => {
+    if (now) grid.current?.querySelector('input')?.focus()
+  }, [now])
   const refused = certificateIssues(block.lines)
   const issues: SizeGridIssue[] = refused.map((item) => ({ colour: item.colour, size: item.size, tone: 'warning', message: t('lines.certificate', { size: item.size }) }))
   const currency = quote.current.currency
@@ -299,7 +312,7 @@ function StyleBlockCard({ block, quote, model, actions, editable, depthItems = [
           />
         )}
       </div>
-      <div className="fw-quo-gridbox">
+      <div className="fw-quo-gridbox" ref={grid}>
       {editable ? (
         <SizeGridEditor colours={shape.colours} sizes={shape.sizes} value={value} onChange={(next) => actions?.onCells?.(block.styleId, next)} issues={issues} caption={t('grid.captionOf', { style: block.code })} locale={INTL_LOCALE[locale]} copy={copy} />
       ) : (

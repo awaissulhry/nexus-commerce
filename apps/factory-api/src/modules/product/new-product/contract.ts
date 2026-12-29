@@ -85,6 +85,8 @@ export const likeContract = defineContract({
     name,
     /** For one customer only; null: every customer. */
     brandPartyId: id().nullable(),
+    /** The customer whose order or quote asks for it: any customer then, also a plain one. */
+    ownCustomer: z.literal(true).optional(),
     /** The factory's own kind; absent: the kind of the product it is copied from. */
     kindId: id().optional(),
     parts: z.array(z.enum(NEW_PRODUCT_PARTS)).max(NEW_PRODUCT_PARTS.length),
