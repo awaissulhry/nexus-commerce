@@ -16,6 +16,7 @@ import type { PpeItem } from '../api'
 import { CATALOGUE_BAR, categoryMark, ITEM_STATUSES, itemName, type ItemStatus } from '../model'
 import type { PpePageActions, PpePageModel } from '../view-model'
 import { moneyOf, PAGE_KEYS, failedIn, SectionHead, useWords } from './parts'
+import { sized } from '../../../../lib/size'
 
 /**
  * Catalogue (design sec catalogue; QHS-259; D.Lgs. 81/2008 art. 77 c.1): the company's PPE items — Item · category (I / II /
@@ -50,7 +51,7 @@ export function CatalogueLens({ model, actions, onHelp }: { model: PpePageModel;
       { colId: 'name', headerName: t('catalogue.col.item'), minWidth: 200, flex: 1.5, valueGetter: (params) => (params.data ? itemName(params.data, locale) : ''), cellRenderer: NameCell },
       { colId: 'category', headerName: t('catalogue.col.category'), minWidth: 110, flex: 0.5, valueGetter: (params) => (params.data ? categoryMark(params.data.category) : ''), headerTooltip: t('catalogue.categoryHint') },
       { colId: 'standard', headerName: t('catalogue.col.standard'), minWidth: 150, flex: 0.9, valueGetter: (params) => (params.data ? (params.data.standard ?? '—') : '') },
-      { colId: 'sizes', headerName: t('catalogue.col.sizes'), minWidth: 150, flex: 0.9, valueGetter: (params) => (params.data ? (params.data.sizes.join(', ') || t('catalogue.oneSize')) : '') },
+      { colId: 'sizes', headerName: t('catalogue.col.sizes'), minWidth: 150, flex: 0.9, valueGetter: (params) => (params.data ? (sized(params.data.sizes.join(', ')) || t('catalogue.oneSize')) : '') },
       { colId: 'life', headerName: t('catalogue.col.life'), minWidth: 110, flex: 0.5, valueGetter: (params) => (params.data ? (params.data.lifeMonths === null ? t('catalogue.whenWorn') : t('catalogue.months', { count: params.data.lifeMonths })) : '') },
       { colId: 'supplier', headerName: t('catalogue.col.supplier'), minWidth: 160, flex: 0.9, valueGetter: (params) => (params.data ? (params.data.supplier?.name ?? '—') : '') },
       ...(can.cost ? [{ colId: 'unitCost', headerName: t('catalogue.col.unitCost'), minWidth: 130, flex: 0.5, type: 'numericColumn', valueGetter: (params: { data?: PpeItem }) => (params.data ? moneyOf(params.data.unitCost, locale) : '') } as ColDef<PpeItem>] : []),

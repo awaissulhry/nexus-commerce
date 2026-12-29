@@ -19,6 +19,7 @@ import { UOMS } from '../../product/units/units'
 import { Dec, parseDecimal } from '../../tax/decimal'
 import { DDT_START_GRACE_MINUTES, DDT_START_MAX_DAYS, postalAddressOf, type DdtCarrier, type DdtDestination, type DdtPartySnapshot } from '../ddt'
 import { TRANSPORT_BY, type TransportBy } from '../shipments'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * A DDT for another reason (B-W2a-17; LOG-056; DPR 472/1996 art. 1 c. 3 with DPR 627/1978): goods that travel without a
@@ -274,7 +275,7 @@ export function garmentDescription(
   const words = WORDS[language]
   const roman = garment.ppe ? (PPE_ROMAN[garment.ppe.category] ?? null) : null
   const ppe = roman ? [words.ppe(roman), ...(filled(garment.ppe?.standard) ? [garment.ppe!.standard!.trim()] : []), ...(filled(garment.ppe?.class) ? [`${words.class} ${garment.ppe!.class!.trim()}`] : [])].join(', ') : null
-  const head = [filled(garment.styleName) ? garment.styleName.trim() : words.garment, ...(filled(garment.colourway) ? [garment.colourway.trim()] : []), ...(filled(garment.size) ? [`${words.size} ${garment.size.trim()}`] : [])].join(', ')
+  const head = [filled(garment.styleName) ? garment.styleName.trim() : words.garment, ...(filled(garment.colourway) ? [garment.colourway.trim()] : []), ...(filled(garment.size) ? [`${words.size} ${sizeShown(garment.size.trim(), language)}`] : [])].join(', ')
   return [
     `${head}${ppe ? ` (${ppe})` : ''}`,
     ...(filled(garment.batchNumber) ? [`${words.batch} ${garment.batchNumber.trim()}`] : []),

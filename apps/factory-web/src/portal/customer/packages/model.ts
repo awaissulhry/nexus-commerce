@@ -5,6 +5,7 @@ import type { Locale } from '../../../lib/i18n/locales'
 import type { BookCustomer } from '../book/api'
 import type { DeliveryAddress } from '../account/api'
 import type { Address, AskBody, Courier, Pack, PackLine, PackageOrder, Piece, PieceRow, PiecesRead, Place, Sent, Share, WarehouseRow, WarehouseShare } from './api'
+import { sized } from '../../../lib/size'
 
 /**
  * The rules of the customer's Packages page, without a page: which tab and which ask an address names, what is ticked, where it goes, what
@@ -64,7 +65,7 @@ type NamedPiece = Pick<Piece, 'name' | 'colour' | 'size' | 'person'>
 /** Made to measure: for whom, when the customer said it. */
 const madeWords = (t: Translate, piece: Pick<Piece, 'person'>): string => (piece.person ? t('madeFor', { person: piece.person }) : t('made'))
 /** One piece in one line, "Seed jacket · Red · 54": two pieces that differ in the colour alone, or in their person, never read the same. */
-export const pieceName = (t: Translate, piece: NamedPiece): string => [piece.name, piece.colour, piece.size ?? madeWords(t, piece)].filter((part) => part !== '').join(' · ')
+export const pieceName = (t: Translate, piece: NamedPiece): string => [piece.name, piece.colour, sized(piece.size) ?? madeWords(t, piece)].filter((part) => part !== '').join(' · ')
 export const pieceUnder = (t: Translate, piece: Omit<NamedPiece, 'name'>): string => [piece.colour, piece.size ? t('size', { size: piece.size }) : madeWords(t, piece)].filter((part) => part !== '').join(' · ')
 
 /** The sentence of a refusal this page knows, in the reader's language; null: another one. */
@@ -164,7 +165,7 @@ export interface ShownList {
 const finds = (query: string, piece: Piece, forWhom: string | null): boolean => {
   const wanted = query.trim().toLowerCase()
   if (wanted === '') return true
-  return [piece.name, piece.colour, piece.size ?? '', piece.order.ref ?? '', piece.order.seq === null ? '' : String(piece.order.seq), forWhom ?? ''].some((part) => part.toLowerCase().includes(wanted))
+  return [piece.name, piece.colour, piece.size ?? '', sized(piece.size) ?? '', piece.order.ref ?? '', piece.order.seq === null ? '' : String(piece.order.seq), forWhom ?? ''].some((part) => part.toLowerCase().includes(wanted))
 }
 
 /** The pieces of a box that may be picked one by one: none of a box with a single piece in it (the box is the piece), and only the asked order's. */

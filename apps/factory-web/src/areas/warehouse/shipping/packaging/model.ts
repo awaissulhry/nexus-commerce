@@ -2,6 +2,7 @@ import { PACKAGING_KINDS, PACKAGING_NAME_MAX, PALLET_KINDS, packagingTypeProblem
 import { words, type Read, type Words } from '../../shipments/queue/shared/depth'
 import type { DispatchAbilities } from '../../shipments/pickup/dispatch'
 import type { PackagingDefault, PackagingType, PickItem, TypeBody, TypedBoxSize } from './api'
+import { sized } from '../../../../lib/size'
 
 /**
  * Packaging, pure (SCR-657; design warehouse.shipping sec sp-packaging "Carton and pallet types (LOG-008)": "name · inner size
@@ -101,9 +102,9 @@ export function innerSize(type: Pick<PackagingType, 'innerLengthCm' | 'innerWidt
 
 /** A default's scope in words: the style, the size scale and its run. */
 export function scopeOf(row: PackagingDefault): Words {
-  if (row.style && row.sizeScale && row.fromSize) return words('packaging.scope.styleRun', { style: row.style.code, scale: row.sizeScale.code, from: row.fromSize, to: row.toSize ?? '' })
+  if (row.style && row.sizeScale && row.fromSize) return words('packaging.scope.styleRun', { style: row.style.code, scale: row.sizeScale.code, from: sized(row.fromSize), to: sized(row.toSize) ?? '' })
   if (row.style) return words('packaging.scope.style', { style: row.style.code, name: row.style.name })
-  if (row.sizeScale && row.fromSize) return words('packaging.scope.run', { scale: row.sizeScale.code, from: row.fromSize, to: row.toSize ?? '' })
+  if (row.sizeScale && row.fromSize) return words('packaging.scope.run', { scale: row.sizeScale.code, from: sized(row.fromSize), to: sized(row.toSize) ?? '' })
   return words('packaging.scope.scale', { scale: row.sizeScale?.code ?? '—' })
 }
 

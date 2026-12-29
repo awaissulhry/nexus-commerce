@@ -121,7 +121,7 @@
   font-weight: var(--nds-font-weight-bold);
   text-align: center;
 }
-.nds-floor-btn.fw-px-go {
+.nds-floor-btn.nds-floor-btn.fw-px-go {
   width: 100%;
   border-color: transparent;
   background: var(--fw-dept-solid, var(--fw-dept-fg, var(--nds-primary)));

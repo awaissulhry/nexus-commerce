@@ -16,6 +16,7 @@ import {
   type SubAssemblyTarget,
 } from './rules'
 import { unitShort, withUnit } from '../units/words'
+import { sizeShown } from '../sizes/shown'
 
 /**
  * THE BOM check (B-W2b-223; PRD-087, PRD-106; design style.bom.check "What stops this BOM from being released, live"),
@@ -273,7 +274,7 @@ export function structureIssues(facts: StructureFacts): BomCheck {
     }
     for (const size of sizesUsed(line, facts.style.sizes)) {
       if (subAssemblySize(size, target) === null) {
-        block('SUB_ASSEMBLY_SIZE_MISSING', `${name}: ${target.code} has no size ${size} (its range: ${target.sizes.join(', ') || 'none'}). Add size ${size} to ${target.code}, or give line ${line.seq} 0 in size ${size}.`, { lineId, column: 'sizes', size })
+        block('SUB_ASSEMBLY_SIZE_MISSING', `${name}: ${target.code} has no size ${sizeShown(size)} (its range: ${sizeShown(target.sizes.join(', ')) || 'none'}). Add size ${sizeShown(size)} to ${target.code}, or give line ${line.seq} 0 in size ${sizeShown(size)}.`, { lineId, column: 'sizes', size })
       }
     }
     for (const colourway of activeColourways) {

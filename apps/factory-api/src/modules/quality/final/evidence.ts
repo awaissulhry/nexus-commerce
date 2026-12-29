@@ -15,6 +15,7 @@ import { certificateOf, gateWords } from './facts'
 import { checklistAnswers, inspectionView } from './inspections'
 import { releaseView } from './releases'
 import { lotsOfWorkOrder, readDefects, readRelease, readReleases, readWorkOrderInspections, type Reader } from './store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The evidence trail of one garment serial or one batch (Owner answer Q2 (a); design compliance.techfiles evidence
@@ -75,7 +76,7 @@ export async function evidenceTrail(caller: CommandCaller, query: EvidenceQuery)
 
     const today = businessDate(serverClock.now())
     const gateToday = []
-    for (const cell of cells) gateToday.push({ workOrderSizeId: cell.id, cell: `${cell.colourwayCode} ${cell.size}`, words: gateWords(await certificateOf(db, header, cell, today), cell) })
+    for (const cell of cells) gateToday.push({ workOrderSizeId: cell.id, cell: `${cell.colourwayCode} ${sizeShown(cell.size)}`, words: gateWords(await certificateOf(db, header, cell, today), cell) })
 
     // The material lots, their results, documents, and the value issued to the work order (cost).
     const lots = []

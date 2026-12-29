@@ -12,6 +12,7 @@ import { floorRecordSubjectFor } from '../../production/settings/subject'
 import { gateRequirements } from '../requirements/store'
 import type { ReconciliationView } from './contract'
 import { guarded, readArtwork, type Reader } from './store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The label reconciliation of a work order (B-W2b-259; MES-140 controlled issue of certified labels; design floor.labels
@@ -113,7 +114,7 @@ export async function logSpoiledLabels(caller: CommandCaller, workOrderId: strin
       if (!cell) throw new ValidationError('Not a size of this work order.', [{ path: 'body/workOrderSizeId', message: 'Pick a size of this work order.' }])
       const spoils = await readLabelSpoils(tx, current.id)
       const prints = facts.log.map((entry) => ({ id: entry.id, cellId: entry.cellId, kind: entry.kind, quantity: entry.quantity, at: entry.at }))
-      const what = `${cell.colourwayCode} ${cell.size}`
+      const what = `${cell.colourwayCode} ${sizeShown(cell.size)}`
       const plan = allocateSpoil(prints, spoils, cell.cellId, body.quantity)
       if (plan.rows === null) {
         const printed = prints.filter((print) => print.cellId === cell.cellId).reduce((total, print) => total + print.quantity, 0)

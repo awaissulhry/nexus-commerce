@@ -5,6 +5,7 @@ import type { StyleStatus } from '../styles/rules'
 import type { RevisionStatus } from '../styles/revisions'
 import { baseFactor, convertibleUnits, decimalOf, decimalText, type ItemUnits, type Uom } from '../units/units'
 import { unitList, unitShort } from '../units/words'
+import { sizeShown } from '../sizes/shown'
 
 /**
  * A style revision's BOM (plan A1 §2.4 B, §2.5; features PRD-043, PRD-076, PRD-079, PRD-082, PRD-100), pure. One BOM per
@@ -204,7 +205,7 @@ export function planLine(current: BomLineFields | null, change: LineChange, mate
     for (const entry of change.sizes ?? []) {
       const at = `sizes/${entry.size}`
       if (seen.has(entry.size)) {
-        issues.push({ path: at, message: `Size ${entry.size} is sent twice.` })
+        issues.push({ path: at, message: `Size ${sizeShown(entry.size)} is sent twice.` })
         continue
       }
       seen.add(entry.size)
@@ -212,7 +213,7 @@ export function planLine(current: BomLineFields | null, change: LineChange, mate
         of.delete(entry.size)
         continue
       }
-      if (!style.sizes.includes(entry.size)) issues.push({ path: at, message: `Size ${entry.size} is not in the style's range (${style.sizes.join(', ') || 'none yet'}).` })
+      if (!style.sizes.includes(entry.size)) issues.push({ path: at, message: `Size ${sizeShown(entry.size)} is not in the style's range (${sizeShown(style.sizes.join(', ')) || 'none yet'}).` })
       else if (decimalOf(entry.qty, at).isNegative()) issues.push({ path: at, message: 'A quantity is 0 (the size does not use the line) or more.' })
       else of.set(entry.size, quantityText(entry.qty))
     }
@@ -401,8 +402,8 @@ export function bomIssues(lines: readonly BomLineData[], style: BomStyle, materi
 
     if (line.sizeDependent) {
       const of = new Map(line.sizes.map((row) => [row.size, row.qty]))
-      for (const size of style.sizes) if (!of.has(size)) block('SIZE_QUANTITY_MISSING', `${name}: no quantity for size ${size} (0 if the size does not use it).`, { lineId, size })
-      for (const row of line.sizes) if (!style.sizes.includes(row.size)) block('SIZE_OUTSIDE_RANGE', `${name}: size ${row.size} is no longer in the range; clear its quantity.`, { lineId, size: row.size })
+      for (const size of style.sizes) if (!of.has(size)) block('SIZE_QUANTITY_MISSING', `${name}: no quantity for size ${sizeShown(size)} (0 if the size does not use it).`, { lineId, size })
+      for (const row of line.sizes) if (!style.sizes.includes(row.size)) block('SIZE_OUTSIDE_RANGE', `${name}: size ${sizeShown(row.size)} is no longer in the range; clear its quantity.`, { lineId, size: row.size })
       const inRange = line.sizes.filter((row) => style.sizes.includes(row.size))
       if (inRange.length > 0 && inRange.every((row) => isZero(row.qty))) block('SIZE_QUANTITIES_ALL_ZERO', `${name}: no size uses it (every quantity is 0).`, { lineId })
     } else if (!decimalOf(line.qty).gt(ZERO)) {

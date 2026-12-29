@@ -1,4 +1,5 @@
 import type { Reconciliation, SpoilKind } from './api'
+import { sized } from '../../../lib/size'
 
 /**
  * The label reconciliation on the floor (B-W2b-259; MES-140; design floor.labels sec:print "printed vs used vs spoiled, 'Log
@@ -46,7 +47,7 @@ export function reconcileModel(answer: Reconciliation | null, picked: string | n
   const room = row ? Math.max(0, row.printed - row.spoiled - row.returned) : 0
   const held: SpoilHeld = !state.online ? 'offline' : state.busy ? 'busy' : !row || row.printed === 0 ? 'nothingPrinted' : room === 0 ? 'noneLeft' : null
   return {
-    size: row ? { label: `${row.colourwayCode} ${row.size}`, printed: row.printed, used: row.used, spoiled: row.spoiled, returned: row.returned, difference: row.difference } : null,
+    size: row ? { label: `${row.colourwayCode} ${sized(row.size)}`, printed: row.printed, used: row.used, spoiled: row.spoiled, returned: row.returned, difference: row.difference } : null,
     total: answer.total,
     balanced: answer.balanced,
     holdsRelease: answer.holdsRelease,

@@ -144,6 +144,11 @@
   min-width: 0;
 }
 
+/* A state keeps its words whole; what stands beside it gives way. */
+.fw-pdoc-line > .nds-pill {
+  flex: none;
+}
+
 .fw-pdoc-ellipsis {
   display: block;
   max-width: 100%;

@@ -1,6 +1,7 @@
 import { decimalText } from '../../product/units/units'
 import { Dec } from '../../tax/decimal'
 import { MAX_TEXT } from '../quotes/quotes'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * Two versions of a quote compared (B-W2b-302; SAL-158 "Version difference view helps renegotiation"; design sales.quotes
@@ -223,7 +224,7 @@ const termsFields = (version: QuoteVersionFacts): Record<string, Written> => ({
 
 const lineKey = (line: QuoteLineFacts) => `${line.kind}:${line.styleId}:${line.colourwayId}:${line.feeKind ?? ''}`
 const sizesText = (sizes: Readonly<Record<string, number>>): Record<string, string> => Object.fromEntries(Object.entries(sizes).map(([size, pieces]) => [size, String(pieces)]))
-const sizePricesText = (prices: Readonly<Record<string, string>>): Written => joined(Object.entries(prices).map(([size, price]) => `${size} ${decimalText(price)}`), ', ')
+const sizePricesText = (prices: Readonly<Record<string, string>>): Written => joined(Object.entries(prices).map(([size, price]) => `${sizeShown(size)} ${decimalText(price)}`), ', ')
 const pieces = (lines: readonly QuoteLineFacts[]) => String(lines.reduce((total, line) => total + (line.kind === 'FEE' ? 0 : Object.values(line.sizes).reduce((a, b) => a + b, 0)), 0))
 
 /** The sizes of the lines in the order they come (each line's own sizes in its style's order), each once. */
@@ -331,7 +332,7 @@ export function changeNoteOf(sections: readonly CompareSection[]): string {
         .filter((field) => !sameValue(line.before!.fields[field.id] ?? null, line.after!.fields[field.id] ?? null))
         .map((field) => `${field.label.toLowerCase()} ${line.before!.fields[field.id] ?? '—'} → ${line.after!.fields[field.id] ?? '—'}`)
       const sizeIds = [...new Set([...Object.keys(line.before!.sizes ?? {}), ...Object.keys(line.after!.sizes ?? {})])]
-      const sizes = sizeIds.filter((size) => !sameValue(line.before!.sizes?.[size] ?? null, line.after!.sizes?.[size] ?? null)).map((size) => `${size} ${line.before!.sizes?.[size] ?? '—'} → ${line.after!.sizes?.[size] ?? '—'}`)
+      const sizes = sizeIds.filter((size) => !sameValue(line.before!.sizes?.[size] ?? null, line.after!.sizes?.[size] ?? null)).map((size) => `${sizeShown(size)} ${line.before!.sizes?.[size] ?? '—'} → ${line.after!.sizes?.[size] ?? '—'}`)
       const what = [...fields, ...sizes]
       if (what.length > 0) changes.push(entry.id === 'terms' ? what.join(', ') : `${line.label}: ${what.join(', ')}`)
     }

@@ -1,6 +1,7 @@
 import { saysMeasured } from '@nexus/factory-domain/sales/other-products/planned-sizes'
 import { AGAIN_REASONS, type AgainBody, type AgainReason, type PrintPreview, type PrintProblem, type SheetCard } from './api'
 import { regionOf, usualPlaceOf, clampPlace, type PageMm, type Place, type Region } from './place/model'
+import { sized } from '../../../../../lib/size'
 
 /**
  * owb-ss4 (design plan word table "Print and start the work…", § 1 row 1, § 4.1, § 5f, § 5zj B; core.js `printCards`, reprint.js
@@ -169,7 +170,7 @@ export function problemPhraseOf(problem: Pick<PrintProblem, 'code' | 'params'>):
   if (isMeasured(problem) && params.line !== undefined) return { key: 'start.problem.SIZE_MEASURED', params }
   // vid PR-17: a size out of the range with its line, size and range — those words; none sent: the warning's general words.
   if (problem.code === 'SIZE_RANGE' && params.line !== undefined && params.size !== undefined && params.range !== undefined) {
-    return { key: params.range === '' ? 'start.problem.SIZE_RANGE_NONE' : 'start.problem.SIZE_RANGE_LINE', params }
+    return { key: params.range === '' ? 'start.problem.SIZE_RANGE_NONE' : 'start.problem.SIZE_RANGE_LINE', params: { ...params, range: sized(String(params.range)) } }
   }
   return { key: `start.problem.${problem.code}`, params }
 }

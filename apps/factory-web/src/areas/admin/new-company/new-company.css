@@ -23,7 +23,8 @@
 .fw-nc-ready > li {
   flex-wrap: wrap;
 }
-.fw-nc-ready .nds-btn {
+.fw-nc-ready .nds-btn,
+.fw-nc-ready > .fw-set-row > .nds-btn {
   flex: 0 1 auto;
   max-width: 100%;
   height: auto;

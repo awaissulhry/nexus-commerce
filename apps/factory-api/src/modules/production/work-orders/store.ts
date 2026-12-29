@@ -16,6 +16,7 @@ import { piecesWithRest } from '../one-first/store'
 import { STANDING_PRINT } from '../print-start/store'
 // B-W2b-368 (XF1:01): a made-to-measure unit reads as one piece of its base size.
 import { unitSizes } from './mtm-cells'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The work orders' reads (factory-db `WorkOrder`, `WorkOrderSize`, `WorkOrderOperation`, `WorkOrderMaterial`, and what
@@ -159,7 +160,7 @@ export async function readCells(db: Reader, workOrderId: string, styleSizes: rea
     .sort((a, b) => a.colourwayCode.localeCompare(b.colourwayCode) || place(a.size) - place(b.size) || a.size.localeCompare(b.size, undefined, { numeric: true }))
 }
 
-export const cellLabel = (cell: Pick<CellRow, 'colourwayCode' | 'size'>): string => `${cell.colourwayCode} ${cell.size}`
+export const cellLabel = (cell: Pick<CellRow, 'colourwayCode' | 'size'>): string => `${cell.colourwayCode} ${sizeShown(cell.size)}`
 
 // ---- sales orders and their lines ------------------------------------------------------------------------------------
 

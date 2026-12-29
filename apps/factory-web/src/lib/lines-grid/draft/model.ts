@@ -12,6 +12,7 @@ import { PRODUCT_TYPES, type ProductFace, type ProductType } from '../../product
 import type { Locale } from '../../i18n/locales'
 import type { CellInput, CellMark, RowResult, RowWrite } from '../model'
 import type { GridLayout } from '../labels'
+import { sized } from '../../size'
 
 /**
  * Session 2 PR 2 — the draft's lines in the ONE grid (both doors: the portal's New order window, the office's draft page). One grid row
@@ -604,7 +605,7 @@ export interface SizeOut {
   readonly row: GridRowInput
 }
 export const sizesOutOf = (picked: readonly DraftGridLine[], saved: readonly string[], mint: () => string, context: { readonly door: 'portal' | 'office'; readonly priceOf: (line: DraftGridLine) => string | null }): SizeOut[] =>
-  picked.flatMap((line) => (saved.includes(line.id) ? [{ lineId: line.lineId, words: [line.product?.name ?? line.words, line.size].filter(Boolean).join(' · '), row: copyOfRow(line, mint(), { door: context.door, price: context.priceOf(line) }) }] : []))
+  picked.flatMap((line) => (saved.includes(line.id) ? [{ lineId: line.lineId, words: [line.product?.name ?? line.words, sized(line.size)].filter(Boolean).join(' · '), row: copyOfRow(line, mint(), { door: context.door, price: context.priceOf(line) }) }] : []))
 
 // ---- the columns' layout, kept on the draft (D4) ------------------------------------------------------------------------------------------
 /** The server's column keys are plain words: the four price columns' ids there. */

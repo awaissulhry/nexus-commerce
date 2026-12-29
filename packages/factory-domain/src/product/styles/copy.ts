@@ -2,6 +2,7 @@ import type { BomLineData } from '../bom/rules'
 import type { StepData } from '../routing/rules'
 import type { Subcontract } from '../routing/subcontract'
 import type { ScaleSizes, StyleFields } from './rules'
+import { sizeShown } from '../sizes/shown'
 
 /**
  * Copying a style (feature PRD-011; design products.styles pop:styles.duplicate "Duplicate style"), pure. A copy is a
@@ -146,7 +147,7 @@ export const leftOutNote = (code: CopyNoteCode, facts: Partial<Omit<CopyNote, 'c
 export function copyNoteWords(note: CopyNote): string {
   switch (note.code) {
     case 'SIZES_ARCHIVED':
-      return `Size(s) ${note.sizes.join(', ')} are archived in the scale: the copy's range leaves them out.`
+      return `Size(s) ${sizeShown(note.sizes.join(', '))} are archived in the scale: the copy's range leaves them out.`
     case 'COLOURWAYS_ARCHIVED':
       return `${note.count} archived colourway(s) are not copied.`
     case 'COLOURWAYS_CUSTOMER':

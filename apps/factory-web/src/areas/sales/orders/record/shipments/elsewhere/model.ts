@@ -7,6 +7,7 @@ import { newShipmentCap, zonedInstant, zonedToday } from '../../../../../warehou
 import type { Order, OrderStatus } from '../../../api'
 import type { Phrase } from '../../../model'
 import type { ElsewhereBody, ElsewherePreview } from './api'
+import { sized } from '../../../../../../lib/size'
 
 /**
  * F-OP-123 (order page N5; 10-order-page §8.5; review R-9, R-10, R-23) — "Record a shipment made elsewhere…", pure: the door (held
@@ -119,7 +120,7 @@ export function liveProblems(form: ElsewhereForm, cells: readonly ReadyCell[], p
     const read = preview?.lines.find((entry) => entry.workOrderSizeId === line.workOrderSizeId)
     return {
       workOrderSizeId: line.workOrderSizeId,
-      label: `${cell.styleCode} · ${cell.colourwayName} · ${cell.size}`,
+      label: `${cell.styleCode} · ${cell.colourwayName} · ${sized(cell.size)}`,
       quantity: line.quantity,
       shippable: read?.shippable ?? cell.shippable,
       // Until the preview read this line, its release is not known: no rule on it yet (the API decides at Record).

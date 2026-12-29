@@ -674,6 +674,11 @@ describe('tw- T.0 — All of loads older messages on scroll, as the record threa
     const failed = render(createElement(AllOfCustomerFeed, { model: model({ ...state, older: 'failed' }) }))
     expect(failed).toContain('class="fw-rt-older-failed" role="alert"')
     expect(textOf(failed)).toContain("Couldn't read older messages · Try again")
+    // On a phone its words take a second line: "Try again" is never cut off.
+    expect(failed).toMatch(/<button[^>]*class="nds-btn[^"]*\bwrap\b[^"]*"[^>]*>Couldn/)
+    // In a narrow panel "New · Show" stands over the top of the list; this line begins below it. It lies in the list, not straight in `.fw-aoc`.
+    expect(failed).toMatch(/class="fw-aoc-list"[\s\S]*class="fw-rt-older-failed"/)
+    expect(readFileSync(new URL('./all-of-customer.css', import.meta.url), 'utf8')).toMatch(/\.fw-cp \.fw-aoc \.fw-rt-older-failed \{\s*margin-block-start: 40px;/)
     expect(textOf(render(createElement(AllOfCustomerFeed, { model: model(state) })))).not.toMatch(/Show older|Reading older/)
   })
 })

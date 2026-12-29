@@ -1,5 +1,6 @@
 import { fewMarks, isAddress, type CartonMarks, type MarkRow } from '@nexus/factory-domain/shipping/cartons/marks'
 import type { LogoArt, MarkLogoArt } from './shipping-marks-logos'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Where everything of a box label goes (design 2, approved 2026-12-22): one placement for the ZPL and the PDF, which differ
@@ -249,7 +250,8 @@ function bodyBlocks(pen: Pen, marks: CartonMarks, inner: number, cut: Cut): Bloc
       // The cells side by side, a new strip when the line is full.
       const strips: { size: string; quantity: string; width: number }[][] = []
       let used = inner
-      for (const entry of group.sizes) {
+      for (const row of group.sizes) {
+        const entry = { ...row, size: sizeShown(row.size) }
         const quantity = String(entry.quantity)
         const width = Math.min(inner, Math.max(46 * c, 17 * c + Math.max(pen.measure(entry.size, 11 * c, true), pen.measure(quantity, 17 * c, true))))
         if (used + width > inner) {

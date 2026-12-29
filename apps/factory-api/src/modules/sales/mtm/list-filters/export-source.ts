@@ -4,6 +4,7 @@ import type { ProfilesQuery } from '@nexus/factory-domain/sales/mtm/contracts'
 import { barTerm, defineExportSource, dayOfRow, type FileClock } from '../../../../platform/exports/source'
 import { RIDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales' // N33
 import { listProfiles } from '../profiles'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Sales › Special orders › Made-to-measure (`/sales/made-to-measure`, the mtm.grid; B-W2b-371, XF2:03): the export of the rider list
@@ -63,7 +64,7 @@ export const mtmProfiles = defineExportSource<Query, Row>({
     revision: { value: (row) => row.revision },
     takenOn: { value: (row, _words, clock) => day(row.takenAt, row, clock) },
     takenBy: { value: (row) => (row.measuredPlace ? `${row.takenBy} · ${row.measuredPlace}` : row.takenBy) },
-    baseSize: { value: (row) => row.baseSize },
+    baseSize: { value: (row) => sizeShown(row.baseSize) },
     range: { value: (row, words) => (row.range.inside === null ? words('range.unknown') : row.range.inside ? words('range.inside') : `${words('range.outside')}${row.range.points.length > 0 ? `: ${row.range.points.join(', ')}` : ''}`) },
     review: { value: (row, words) => words(`review.${row.review.status}`) },
     openUnits: { value: (row) => row.openUnits },

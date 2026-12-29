@@ -40,6 +40,8 @@ export interface Ask {
   readonly about: string
   readonly question: string
   readonly files: readonly AskFile[]
+  /** So many more files of it show prices: this person does not see them, and reads that they are there. */
+  readonly moreFiles?: number
   readonly order: { readonly kind: 'order' | 'request'; readonly id: string } | null
   readonly withChanges: boolean
 }
@@ -54,7 +56,7 @@ export const waitsForFacts = (asks: readonly Ask[], facts: FactsState): 'window.
 export function asksOf(approvals: readonly WaitingApproval[], locale: Locale): Ask[] {
   return approvals.flatMap((row): Ask[] =>
     row.status === 'OPEN' && row.may?.answer === true && !row.held && row.version !== undefined
-      ? [{ id: row.id, version: row.version, kind: row.kind, name: row.name ?? null, about: row.words[locale], question: row.question, files: row.files, order: row.order ?? null, withChanges: row.may.withChanges }]
+      ? [{ id: row.id, version: row.version, kind: row.kind, name: row.name ?? null, about: row.words[locale], question: row.question, files: row.files, ...(row.moreFiles ? { moreFiles: row.moreFiles } : {}), order: row.order ?? null, withChanges: row.may.withChanges }]
       : [],
   )
 }

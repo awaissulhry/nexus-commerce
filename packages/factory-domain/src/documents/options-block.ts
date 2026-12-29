@@ -1,6 +1,7 @@
 import type { DocumentLanguage } from './model'
 import { formatDecimal } from './format'
 import type { TravellerTable } from '../production/work-orders/traveller'
+import { sizeShown } from '../product/sizes/shown'
 
 /**
  * The options a garment was sold with, as paper prints them (B-W2b-374; XF3:03): the quote, the order confirmation and the
@@ -70,7 +71,7 @@ export function travellerOptionsTable(rows: readonly TravellerOptionRow[], langu
     ],
     rows: [...made]
       .sort((a, b) => a.colourway.localeCompare(b.colourway) || (a.sizes[0] ?? '').localeCompare(b.sizes[0] ?? '', undefined, { numeric: true }))
-      .map((row) => [row.colourway, row.sizes.join(', '), formatDecimal(String(row.pieces), language), row.options.map(optionWords).join('; ')]),
+      .map((row) => [row.colourway, sizeShown(row.sizes.join(', '), language), formatDecimal(String(row.pieces), language), row.options.map(optionWords).join('; ')]),
     total: null,
     empty: words.empty,
   }

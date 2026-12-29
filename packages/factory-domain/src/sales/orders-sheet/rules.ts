@@ -1,6 +1,7 @@
 import type { SalesOrderStatus } from '../orders/orders'
 import { isMaterialTopic } from '../portal-ordering/line-moves' // owr-s5-f1011 (row 38): a line's leather is its material-topic pick
 import type { RequestStatus } from '../portal-ordering/rules'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * owb-of1 (order workflow, plan.md § 5b "the orders sheet", § 5c "no loophole"; design prototype sheet.js sheetRows, newsChips,
@@ -66,7 +67,7 @@ export function sheetLineKindOf(kind: string): SheetLineKind | null {
 /** The sizes of a line in the sheet's few words — "48×2 · 50×1" in the stored order; none: null (a total or people say pieces). */
 export function sizesWords(sizes: readonly { readonly size: string; readonly quantity: number }[]): string | null {
   const shown = sizes.filter((entry) => entry.quantity > 0)
-  return shown.length === 0 ? null : shown.map((entry) => `${entry.size}×${entry.quantity}`).join(' · ')
+  return shown.length === 0 ? null : shown.map((entry) => `${sizeShown(entry.size)}×${entry.quantity}`).join(' · ')
 }
 
 /** A line's material in words: its colour (ours by name, else the customer's words), then each picked choice "Topic: picked". */
@@ -208,7 +209,7 @@ export function asksOfLines(lines: readonly AskedLine[], changes: readonly OpenC
       if (entry.styleId !== null && entry.styleId !== line.styleId) add(line.id, { requestId: change.id, column: 'product', from: line.styleCode, to: entry.styleCode ?? '' })
       if (entry.colourwayId !== null && entry.colourwayId !== line.colourwayId) add(line.id, { requestId: change.id, column: 'material', from: line.colourName, to: entry.colourName ?? '' })
       if (entry.quantity !== entry.quantityBefore) {
-        if (entry.size !== null) add(line.id, { requestId: change.id, column: 'sizes', from: `${entry.size}×${entry.quantityBefore}`, to: `${entry.size}×${entry.quantity}` })
+        if (entry.size !== null) add(line.id, { requestId: change.id, column: 'sizes', from: `${sizeShown(entry.size)}×${entry.quantityBefore}`, to: `${sizeShown(entry.size)}×${entry.quantity}` })
         else add(line.id, { requestId: change.id, column: 'pieces', from: String(entry.quantityBefore), to: String(entry.quantity) })
       }
     }

@@ -94,7 +94,8 @@
   line-height: 1.3;
 }
 
-.fw-stock-link {
+/* Twice its own name: a page's hint that is also a link, or a warning, keeps this colour in whatever order the stylesheets come. */
+.fw-stock-link.fw-stock-link {
   color: var(--nds-text-link);
   text-decoration: none;
 }
@@ -104,7 +105,7 @@
   text-decoration: underline;
 }
 
-.fw-stock-warning {
+.fw-stock-warning.fw-stock-warning {
   color: var(--nds-warning-text);
 }
 

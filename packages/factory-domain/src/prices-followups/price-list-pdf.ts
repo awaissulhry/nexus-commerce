@@ -4,6 +4,7 @@ import type { BusinessDate } from '../core/time'
 import { formatDate, formatPercent, formatUnitPrice } from '../documents/format'
 import type { DocumentLanguage } from '../documents/model'
 import type { EightDCompany, EightDReport, EightDSection, EightDTable } from '../quality/capa/report'
+import { sizeShown } from '../product/sizes/shown'
 
 /**
  * The price list PDF kept for mail (B-W2b-380, XF6:01; design sales.pricelists tab pricelists.pdf "Sent to a customer or
@@ -184,7 +185,7 @@ export function priceListReport(input: PriceListPdfInput): EightDReport {
     ],
     rows: [...input.surcharges]
       .sort((a, b) => (a.style === b.style ? bySize(a.size, b.size) : a.style === null ? -1 : b.style === null ? 1 : a.style.localeCompare(b.style)))
-      .map((row) => [row.style ?? w.everyStyle, row.size, `+ ${row.amount !== null ? money(row.amount) : formatPercent(row.pct ?? '0', input.language)}`]),
+      .map((row) => [row.style ?? w.everyStyle, sizeShown(row.size, input.language), `+ ${row.amount !== null ? money(row.amount) : formatPercent(row.pct ?? '0', input.language)}`]),
   }
   const sections: EightDSection[] = [
     { heading: w.prices, lines: input.prices.length === 0 ? [w.noPrices] : [w.netNote], table: input.prices.length === 0 ? null : prices },

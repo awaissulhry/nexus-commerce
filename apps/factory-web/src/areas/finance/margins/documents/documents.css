@@ -2,7 +2,7 @@
  * pop:order "Documents" (B-W2b-416; FIN-053) LAYOUT on SCR-155's profitability DetailModal: the groups side by side where
  * the modal is wide, one under the other on a phone. The controls are the design system's; semantic tokens only.
  */
-.fw-fmd {
+.fw-fmg-card.fw-fmd {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-10);

@@ -3,6 +3,7 @@ import type { StyleView } from '../api'
 import type { StyleTab } from '../model'
 import type { StylePdf, TechPackView } from './api'
 import { isOneSize, lacksLeather } from '@nexus/factory-domain/product/sheet/paper'
+import { sized } from '../../../../lib/size'
 
 /**
  * owr-s4-7 (round 38, prototype techpack.js techFacts / prodTechTab) — the Tech pack tab's facts, pure: what ONE reader's copy says, part by
@@ -171,7 +172,7 @@ export function techFacts(view: TechPackView, style: StyleFacts): TechFacts {
         if (lines.length === 0) miss.push({ words: { key: 'techpack.face.gap.bomEmpty' }, go: { tab: 'bom' } })
         // owr-s4-15b (look SP-7 / TP-5, ONE rule): the gap is the release gate's leather check (factory-domain sheet/paper lacksLeather).
         if (lacksLeather(style, leathersOf(view))) miss.push({ words: { key: 'techpack.face.gap.noMaterial' }, go: { tab: 'bom' } })
-        const answer: Words = lines.length === 0 ? { key: 'techpack.face.mats.empty' } : style.baseSize && !isOneSize(style.baseSize) /* owr-s4-f11 (walk W10): a one-size product has no "base size ONE" */ ? { key: 'techpack.face.mats.answer', params: { count: lines.length, base: style.baseSize } } : { key: 'techpack.face.mats.answerNoBase', params: { count: lines.length } }
+        const answer: Words = lines.length === 0 ? { key: 'techpack.face.mats.empty' } : style.baseSize && !isOneSize(style.baseSize) /* owr-s4-f11 (walk W10): a one-size product has no "base size ONE" */ ? { key: 'techpack.face.mats.answer', params: { count: lines.length, base: sized(style.baseSize) } } : { key: 'techpack.face.mats.answerNoBase', params: { count: lines.length } }
         return { ...base, count: lines.length || null, answer, miss }
       }
       case 'COLOURWAYS': {
@@ -188,7 +189,7 @@ export function techFacts(view: TechPackView, style: StyleFacts): TechFacts {
         if (mtm) return { ...base, count: view.sizeSpec?.points.length || null, answer: { key: 'techpack.face.sizes.mtm' }, miss: noTable }
         const sizes = style.sizes
         if (sizes.length === 0) return { ...base, answer: { key: 'techpack.face.sizes.none' }, miss: [{ words: { key: 'techpack.face.gap.noSize' }, go: { tab: 'sizes' } }] }
-        const params = { count: sizes.length, from: sizes[0]!, to: sizes[sizes.length - 1]!, base: style.baseSize ?? '' }
+        const params = { count: sizes.length, from: sized(sizes[0]!), to: sized(sizes[sizes.length - 1]!), base: sized(style.baseSize) ?? '' }
         return { ...base, count: sizes.length, answer: { key: sizes.length === 1 ? (style.baseSize ? 'techpack.face.sizes.one' : 'techpack.face.sizes.oneNoBase') : style.baseSize ? 'techpack.face.sizes.many' : 'techpack.face.sizes.manyNoBase', params }, miss: noTable }
       }
       case 'CONSTRUCTION': {

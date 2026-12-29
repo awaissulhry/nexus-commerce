@@ -46,6 +46,7 @@ import {
   type MeasureDraft,
   type SectionState,
 } from '../model'
+import { sized } from '../../../../../lib/size'
 import '../plan.css'
 
 /**
@@ -522,7 +523,7 @@ function MeasureStep({ point, words, draft, sizes, sample, send, t, locale }: { 
         <div className="fw-fp-choices" role="group" aria-label={t('measure.whichSize')}>
           {sizes.map((size) => (
             <FloorButton key={size} size="md" variant={size === draft.size ? 'primary' : 'secondary'} aria-pressed={size === draft.size} onClick={() => send({ type: 'measureSize', size })}>
-              {size}
+              {sized(size)}
             </FloorButton>
           ))}
         </div>

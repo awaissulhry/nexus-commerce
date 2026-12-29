@@ -22,6 +22,7 @@ import { askedOptions, quoteLineOptionsOf } from './steps'
 import { plusDays } from '@nexus/factory-domain/calendars/dates'
 import { addWorkingDaysFor } from '../../../platform/calendars/service'
 import { assertEveryParty } from '../../production/work-orders/scope' // B-PR-10
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Reading promise dates (B-W2b-301; design planning.promise › atp, the Promise calculator, Sales › Quote "Suggest date"):
@@ -136,7 +137,7 @@ export async function calculatePromise(caller: CommandCaller, body: CalculateBod
   const twice = body.sizes.flatMap((entry, index) => {
     const repeated = seen.has(entry.size)
     seen.add(entry.size)
-    return repeated ? [{ path: `body/sizes/${index}/size`, message: `Size ${entry.size} is named twice.` }] : []
+    return repeated ? [{ path: `body/sizes/${index}/size`, message: `Size ${sizeShown(entry.size)} is named twice.` }] : []
   })
   if (twice.length > 0) throw new ValidationError('Each size once.', twice)
   return caller.withClient(async (db) => {

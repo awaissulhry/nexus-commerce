@@ -4,6 +4,7 @@ import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Translate } from '../../../lib/i18n/messages'
 import { termOfAddress, withOlder } from '../../../list-frame/filters/model'
 import type { StrategyBulk, StrategyItem, StrategyRow, StrategySet } from './api'
+import { sized } from '../../../lib/size'
 
 /**
  * Planning › Long range › Master schedule & S&OP (SCR-202; design planning.mps, a workspace list), its W2b part, pure: the
@@ -156,6 +157,6 @@ export const itemWords = (item: Pick<StrategyItem, 'item'>): string => `${item.i
 
 /** What the item is: "SEED-JKT-02 · Black · 52", or "Component". */
 export function itemSub(item: Pick<StrategyItem, 'sku' | 'item'>, t: Translate): string {
-  if (item.sku) return `${item.sku.style.code} · ${item.sku.colourway.name} · ${item.sku.size}`
+  if (item.sku) return `${item.sku.style.code} · ${item.sku.colourway.name} · ${sized(item.sku.size)}`
   return t(`kind.${item.item.kind}`)
 }

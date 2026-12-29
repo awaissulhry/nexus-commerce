@@ -8,6 +8,7 @@ import { isApiError } from '../../../lib/api/errors'
 import { addUnit, checkMeasures, createQuote, getStyle, listMtmStyles, sendMeasureLink, type ProfileRow, type QuoteRef } from './api'
 import { linkDraftFor, linkHeld, linkProblem, quoteHeld, quoteHref, readProblem, writeProblem, type MtmCan } from './model'
 import type { LinkDialogActions, LinkDialogModel, QuoteDialogActions, QuoteDialogModel } from './view-model'
+import { sizeKept } from '@nexus/factory-domain/product/sizes/read'
 
 export interface LinkTarget {
   readonly profileId: string
@@ -188,7 +189,7 @@ export function useQuoteDialog({ api, can, companyId, prefix, offline, onCreated
       // owr-s4-ov6a: the unit sent again with the reason is another request (its own key).
       if (override) keys.current.unit = newIdempotencyKey()
       keys.current.unit ??= newIdempotencyKey()
-      const quote = await addUnit(api, made.current, { styleId: now.draft.styleId, colourwayId: now.draft.colourwayId, measurementProfileId: to.profileId, baseSize: now.draft.baseSize.trim() || now.check?.baseSize.size || null, ...(override ? { override } : {}) }, keys.current.unit)
+      const quote = await addUnit(api, made.current, { styleId: now.draft.styleId, colourwayId: now.draft.colourwayId, measurementProfileId: to.profileId, baseSize: sizeKept(now.draft.baseSize) || now.check?.baseSize.size || null, ...(override ? { override } : {}) }, keys.current.unit)
       setModel(null)
       onCreated(quote)
     } catch (error) {

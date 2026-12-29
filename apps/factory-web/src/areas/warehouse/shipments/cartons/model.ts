@@ -1,5 +1,6 @@
 import { words, type Read, type Words } from '../queue/shared/depth'
 import type { Bench, Carton, CartonContent } from './api'
+import { sized } from '../../../../lib/size'
 
 /**
  * A shipment's cartons, pure (SCR-594; design warehouse.shipments sh-cartons "carton 'n of N' · package type (carton master)
@@ -49,7 +50,7 @@ export function contentsBySize(contents: readonly CartonContent[]): { key: strin
     group.serials += line.serials.length
     groups.set(key, group)
   }
-  return [...groups.entries()].map(([key, group]) => ({ key, style: group.style, sizes: [...group.sizes.entries()].map(([size, quantity]) => `${size}×${quantity}`).join(', '), serials: group.serials }))
+  return [...groups.entries()].map(([key, group]) => ({ key, style: group.style, sizes: [...group.sizes.entries()].map(([size, quantity]) => `${sized(size)}×${quantity}`).join(', '), serials: group.serials }))
 }
 
 /** The carton's marks: printed and current, printed but out of date (renumbered), not printed, or not yet (open). */

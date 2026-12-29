@@ -39,6 +39,12 @@ const ADAM7 = [
   [0, 1, 1, 2],
 ] as const
 
+/** The length of a picture's rows, each with its filter byte before it; an interlaced one has the rows of its seven small pictures. */
+function rowsLength(width: number, height: number, bitsPerPixel: number, interlaced: boolean): number {
+  const passes = interlaced ? ADAM7.map(([startX, startY, stepX, stepY]) => [Math.ceil((width - startX) / stepX), Math.ceil((height - startY) / stepY)] as const) : [[width, height] as const]
+  return passes.reduce((sum, [across, down]) => (across <= 0 || down <= 0 ? sum : sum + down * (Math.ceil((across * bitsPerPixel) / 8) + 1)), 0)
+}
+
 function paeth(a: number, b: number, c: number): number {
   const p = a + b - c
   const pa = Math.abs(p - a)
@@ -113,7 +119,8 @@ export function decodePng(data: Uint8Array): Picture {
   if (colourType === 3 && !palette) throw new CodecError('The PNG has no palette.')
   let inflated: Uint8Array
   try {
-    inflated = inflateSync(Buffer.concat(idat.map((part) => Buffer.from(part.buffer, part.byteOffset, part.byteLength))))
+    // The head says how large the picture is: it is unpacked to that size and no further.
+    inflated = inflateSync(Buffer.concat(idat.map((part) => Buffer.from(part.buffer, part.byteOffset, part.byteLength))), { maxOutputLength: rowsLength(width, height, CHANNELS[colourType]! * depth, interlace !== 0) })
   } catch {
     throw new CodecError('The PNG picture data is damaged.')
   }

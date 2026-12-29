@@ -4,14 +4,15 @@ import { seen, type Desk, type Flow } from './_harness/flow'
 import { linesGrid } from './_harness/lines-grid'
 import { defineStage } from './_harness/stages'
 import { ensureBrand, signInToPortal } from './_harness/two-brands'
-import { byApi, day, pdf, press } from './_harness/ui'
+import { byApi, day, dialog, pdf, press } from './_harness/ui'
 import { words } from './_harness/words'
 
 /**
  * A CUSTOMER PUTS A DESIGN ON ONE PRODUCT OF A CONFIRMED ORDER. The brand's buyer opens the order, the menu of a product's row, one file, and
  * the page says it is on that product, with Undo; Undo takes it off again. A file that is no design is refused in words before it is sent.
  * The factory prints the order. Now a new design is news: the order's page in the office says who added which file after the print, "Check the
- * papers.", until somebody presses "Seen"; and the people of the floor read a note on the order's work. The server is asked at each point.
+ * papers.", until somebody presses "Seen"; and the people of the floor read a note on the order's work. Under Files the same with a window: the
+ * file and the product are chosen, and it stays a design. The server is asked at each point.
  */
 type Json = Record<string, any>
 
@@ -19,6 +20,7 @@ const PAGE = words('portal-order-page')
 const LG = words('lines-grid')
 const AFTER = words('record-thread-files-view')
 const FIRST = pdf('Made-up design of one product L-1')
+const UNDER_FILES = pdf('Made-up design of one product L-3')
 const LATER = pdf('Made-up design of one product L-2')
 
 /** The office says if the brand's buyer may send files (Access walks it: th7-files). */
@@ -37,14 +39,14 @@ export default defineStage({
     const sales = await flow.desk('sales')
     const manager = await flow.desk('manager')
     const alphaId = await flow.seedId('party:P1')
-    const set = await flow.step('set-up: P1 as Brand Alpha; a confirmed order of one jacket in two sizes', async () => {
+    const set = await flow.step('set-up: P1 as Brand Alpha; a confirmed order of a black jacket in two sizes and a red one', async () => {
       await ensureBrand(flow, sales, BRAND_ALPHA, alphaId)
       byApi('the order (07-order walks the order’s way)')
       const { order } = (await flow.write(
         sales.page,
         'POST',
         '/sales/orders/manual',
-        { companyId: flow.companyId, partyId: alphaId, customerRef: 'PO-DESIGN-1', promiseDate: day(40), depositPct: null, lines: [{ styleId: await flow.seedId('product:style:JKT-01'), colourwayId: await flow.seedId('product:colourway:JKT-01:BLK'), sizes: [{ size: '50', quantity: 1 }, { size: '52', quantity: 2 }] }] },
+        { companyId: flow.companyId, partyId: alphaId, customerRef: 'PO-DESIGN-1', promiseDate: day(40), depositPct: null, lines: [{ styleId: await flow.seedId('product:style:JKT-01'), colourwayId: await flow.seedId('product:colourway:JKT-01:BLK'), sizes: [{ size: '50', quantity: 1 }, { size: '52', quantity: 2 }] }, { styleId: await flow.seedId('product:style:JKT-01'), colourwayId: await flow.seedId('product:colourway:JKT-01:RED'), sizes: [{ size: '50', quantity: 1 }] }] },
         201,
       )) as Json
       await flow.settle()
@@ -52,8 +54,9 @@ export default defineStage({
     })
     const buyer = await signInToPortal(flow, BRAND_ALPHA, alphaId)
     const { page } = buyer
-    /** The design of the order's one line, as the customer's own read has it. */
-    const line = async (): Promise<Json> => ((await flow.read(page, `/portal/sales-orders/${set.id}`)).lines as Json[])[0]!
+    /** A line of the order with its design, as the customer's own read has it. */
+    const line = async (at = 0): Promise<Json> => ((await flow.read(page, `/portal/sales-orders/${set.id}`)).lines as Json[])[at]!
+    const nameOf = ({ style, colourway }: Json): string => [style.name, colourway?.name].filter(Boolean).join(' · ')
     const said = (key: 'on' | 'off', name: string): Locator => page.getByText(PAGE(`filesTab.design.${key}`, { name }), { exact: true }).first()
     const door = page.getByRole('menuitem', { name: PAGE('filesTab.design.row'), exact: true })
     const rowMenu = async () => {
@@ -80,8 +83,7 @@ export default defineStage({
 
     const name = await flow.step('the row’s menu, one file: the page says that the design is on this product, and Undo takes it off again', async () => {
       await buyer.go(`/orders/${set.id}?tab=lines`)
-      const { style, colourway } = await line()
-      const product = [style.name, colourway?.name].filter(Boolean).join(' · ')
+      const product = nameOf(await line())
       await put(FIRST)
       await seen(said('on', product), 60_000)
       await flow.shot(page, 'line-design-on')
@@ -100,6 +102,24 @@ export default defineStage({
       await seen(page.getByText(PAGE('filesTab.design.type'), { exact: true }).first(), 30_000)
       page.off('request', watch)
       expect(sent).toEqual([])
+    })
+
+    await flow.step('under Files: "A design for one product…", the file, the product: it is a design of that product, no plain file', async () => {
+      await buyer.go(`/orders/${set.id}?tab=files`)
+      await press(page.getByRole('button', { name: PAGE('filesTab.design.one'), exact: true }).first(), 60_000)
+      const win = dialog(page)
+      await seen(win.getByText(PAGE('filesTab.design.title'), { exact: true }).first(), 30_000)
+      const red = nameOf(await line(1))
+      await win.locator('input[type="file"]').setInputFiles(UNDER_FILES)
+      await win.getByRole('combobox').selectOption({ label: red })
+      await seen(win.getByText(PAGE('filesTab.design.noteFor', { name: red }), { exact: true }), 30_000)
+      await seen(win.getByText(PAGE('filesTab.design.title'), { exact: true }).first())
+      await flow.shot(page, 'line-design-window')
+      await press(win.getByRole('button', { name: PAGE('filesTab.design.act'), exact: true }))
+      await seen(said('on', red), 60_000)
+      expect((await line(1)).mockup?.name ?? null, 'the server: the design of the red one').toBe(UNDER_FILES.name)
+      expect((await line()).mockup?.name ?? null, 'and of no other').toBeNull()
+      await buyer.go(`/orders/${set.id}?tab=lines`)
     })
 
     await flow.step('the factory prints the order; now a new design is news to the office until "Seen"', async () => {
@@ -128,6 +148,10 @@ export default defineStage({
       await flow.shot(sales.page, 'line-design-after-print')
       // The floor: a note for its people on the order's own work, without the file's name.
       await flow.settle()
+      const office = ((await flow.read(sales.page, `/threads/SalesOrder/${set.id}`)) as Json).messages as Json[]
+      const told = office.map((message) => String(message.body)).filter((text) => /controlla le carte|check the papers/.test(text))
+      expect(told, 'one note for the office').toHaveLength(1)
+      expect(told[0], 'nobody is on this order: it is told to somebody all the same').not.toMatch(/(^|\D)0 (persone|people)/)
       const { workOrders } = (await flow.read(manager.page, `/production/work-orders?q=${encodeURIComponent(set.number)}`)) as { workOrders: Json[] }
       expect(workOrders.length, 'the print made the work').toBeGreaterThan(0)
       const thread = (await flow.read(manager.page, `/threads/WorkOrder/${workOrders[0]!.id}`)) as Json

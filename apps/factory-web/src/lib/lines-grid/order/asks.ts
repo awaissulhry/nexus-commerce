@@ -5,6 +5,7 @@ import { AS_ORDER, MTM_VALUE, TYPED_ADDRESS, inputOfWrite, type LocalRefusal, ty
 import type { CellInput, RowCells, RowWrite } from '../model'
 import { isOrderLine, type OrderGridLine, type Words } from './model'
 import { isNewKey, type TypedCells, type TypedLine } from './typed'
+import { sized } from '../../size'
 
 /**
  * Session 2 PR 4 (N10, O1; design 3) — the customer's "Review and ask…", pure. What is typed on a line of the order is a CHANGE ASK (one
@@ -153,17 +154,20 @@ export interface ReviewRow {
 }
 
 /** What is typed, a row per change, the lines' own first; `say`: a row's cell in words (the grid's own: what it shows now). */
+/** A typed cell in words; a size as the shop writes it. */
+const saidOf = (cell: string, words: string): string => (cell === 'size' ? sized(words) : words)
+
 export function reviewRowsOf(rows: readonly TypedLine[], say: (row: TypedLine, cell: string) => string, typedWords: (input: CellInput) => string): ReviewRow[] {
   const seen = new Set<string>()
   return rows.flatMap((row): ReviewRow[] => {
     const name = row.product?.name ?? row.words ?? ''
-    if (isNewKey(row.id)) return [{ id: row.id, seq: null, name, cell: null, before: '', after: ['size', 'pieces', 'colour', 'material', 'note', 'deliver'].map((cell) => (row.typed[cell] ? typedWords(row.typed[cell]!) : '')).filter(Boolean).join(' · ') }]
+    if (isNewKey(row.id)) return [{ id: row.id, seq: null, name, cell: null, before: '', after: ['size', 'pieces', 'colour', 'material', 'note', 'deliver'].map((cell) => (row.typed[cell] ? saidOf(cell, typedWords(row.typed[cell]!)) : '')).filter(Boolean).join(' · ') }]
     return Object.entries(row.typed).flatMap(([cell, input]) => {
       // A line's note, colour, material or address is typed once, whatever sizes the line has.
       const id = row.lineId && row.rowsOfLine > 1 && cell !== 'size' && cell !== 'pieces' ? `${row.lineId}:${cell}` : `${row.id}:${cell}`
       if (seen.has(id)) return []
       seen.add(id)
-      return [{ id, seq: row.seq, name: row.lineSize && (cell === 'size' || cell === 'pieces') ? `${name} · ${row.lineSize}` : name, cell, before: say(row, cell), after: typedWords(input) }]
+      return [{ id, seq: row.seq, name: row.lineSize && (cell === 'size' || cell === 'pieces') ? `${name} · ${sized(row.lineSize)}` : name, cell, before: saidOf(cell, say(row, cell)), after: saidOf(cell, typedWords(input)) }]
     })
   })
 }

@@ -24,6 +24,7 @@ import { recordBundlesSentInCommand } from './receive-back'
 // B-W2b-176: the workshop's requests on its job, and its kit check (../portal-jobs).
 import { assertNotReceivedInCommand } from '../portal-jobs/acts'
 import { openJobTasksInCommand, settleJobInCommand } from '../portal-jobs/tasks'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Kit out (B-W2a-25; SCM-140; design purchasing.subcontracting "Kit sent", floor.kits "Send a kit"): our material goes
@@ -249,7 +250,7 @@ export async function sendKitAs(
           const cell = cellOf.get(bundle.workOrderSizeId)
           return {
             code: bundle.code,
-            description: `${style?.style.code ?? ''} ${style?.style.name ?? ''} ${cell?.colourway.code ?? ''} ${cell?.size ?? ''}: cut pieces${bundle.part ? ` (${bundle.part})` : ''} of work order ${style?.number ?? ''}`.replace(/\s+/g, ' ').trim(),
+            description: `${style?.style.code ?? ''} ${style?.style.name ?? ''} ${cell?.colourway.code ?? ''} ${sizeShown(cell?.size) ?? ''}: cut pieces${bundle.part ? ` (${bundle.part})` : ''} of work order ${style?.number ?? ''}`.replace(/\s+/g, ' ').trim(),
             quantity: String(bundle.quantity),
             uom: 'PCS' as const,
           }

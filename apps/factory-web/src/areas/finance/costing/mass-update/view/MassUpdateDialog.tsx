@@ -11,6 +11,7 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import type { MassApplyView, MassPreviewView, MaterialRow } from '../api'
 import '../mass-update.css'
 import { applyHeld, decimalMoney, MASS_NS, minorMoney, percent, plainMoney, previewHeld, rowProblem, styleOfKey, type MassAbilities, type PriceRow } from '../model'
+import { sized } from '../../../../../lib/size'
 
 export type MassStep = 'prices' | 'effect' | 'done'
 
@@ -280,7 +281,7 @@ function EffectStep({ model, preview, actions }: { model: MassUpdateModel; previ
                 <span className="nds-summary-sub">{series.style.name}</span>
               </span>,
               t('mass.versionOf', { version: series.sheet.sheetVersion, state: t(`mass.sheetState.${series.sheet.state}`) }),
-              `${plainMoney(series.baseSize.before, locale)} → ${plainMoney(series.baseSize.after, locale)} (${series.sheet.baseSize})`,
+              `${plainMoney(series.baseSize.before, locale)} → ${plainMoney(series.baseSize.after, locale)} (${sized(series.sheet.baseSize)})`,
               `${plainMoney(series.weighted.before, locale)} → ${plainMoney(series.weighted.after, locale)}`,
               <Pill key="w" tone={series.state === 'RECOMPUTED' ? 'info' : series.state === 'INCOMPLETE' ? 'warning' : 'neutral'}>
                 {t(`massSeries.${series.state}`)}

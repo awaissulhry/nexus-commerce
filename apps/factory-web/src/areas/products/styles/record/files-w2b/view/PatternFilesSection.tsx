@@ -13,6 +13,7 @@ import { ListFrame } from '../../../../../../list-frame/ListFrame'
 import { WithMessages } from '../../../../../../record-panels/i18n'
 import type { PatternFilesView, PatternFileView } from '../api'
 import { FORMAT_CHOICES, kindsOpen, NO_PATTERNS, noteToSend, PATTERN_NOTE_MAX, patternsHeld, rowHeld, rowOf, sizesWords, type PatternFields, type PatternsActions, type PatternsModel } from '../patterns-model'
+import { sized } from '../../../../../../lib/size'
 import '../../gallery/gallery.css'
 
 const NS = 'products-gallery'
@@ -204,7 +205,7 @@ function SizesField({ range, sizes, onChange }: { range: readonly string[]; size
     <Field label={t('patterns.field.sizes')} hint={t(sizes.length === 0 ? 'patterns.field.sizesAll' : 'patterns.field.sizesSome', { count: sizes.length })}>
       <div className="fw-gal-tags" role="group" aria-label={t('patterns.field.sizes')}>
         {range.map((size) => (
-          <Checkbox key={size} label={size} checked={sizes.includes(size)} onChange={(event) => onChange(event.target.checked ? [...sizes, size] : sizes.filter((entry) => entry !== size))} />
+          <Checkbox key={size} label={sized(size)} checked={sizes.includes(size)} onChange={(event) => onChange(event.target.checked ? [...sizes, size] : sizes.filter((entry) => entry !== size))} />
         ))}
       </div>
     </Field>

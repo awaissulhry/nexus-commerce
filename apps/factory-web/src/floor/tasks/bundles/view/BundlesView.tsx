@@ -17,6 +17,7 @@ import { fromFixedReason } from '../../reasons/model'
 import { ReasonPickerBody, useDoneHeld, type ReasonPickerModel } from '../../reasons/view/ReasonPicker'
 import { MAX_BUNDLE_SIZE, MAX_BUNDLES_PER_TAP, MIN_BUNDLE_SIZE, REPRINT_REASONS, SPLIT_REASONS, splitMax, ticketLayout, VOID_REASONS, type ReprintReason, type SplitReason, type TicketContent, type TicketPrint, type VoidReason } from '../model'
 import { TicketQr } from './TicketQr'
+import { sized } from '../../../../lib/size'
 import '../bundles.css'
 
 /**
@@ -503,7 +504,7 @@ export function BundlesView({ model, onAction, onFrame, camera }: BundlesViewPro
                       { label: t('fact.style'), value: card.workOrder.style },
                       { label: t('fact.colour'), value: card.colourway },
                     ]),
-                { label: t('fact.size'), value: card.size },
+                { label: t('fact.size'), value: sized(card.size) },
                 { label: t('fact.scans'), value: number(card.scans) },
                 ...(card.live !== null && card.live !== undefined && card.live < card.quantity ? [{ label: t('fact.live'), value: t('fact.liveValue', { live: number(card.live), quantity: number(card.quantity) }) }] : []),
                 ...(card.replacedCodes.length > 0 ? [{ label: t('fact.replaced'), value: card.replacedCodes.join(', ') }] : []),
@@ -757,7 +758,7 @@ function TicketList({ tickets, online, t, onRetry }: { tickets: readonly TicketM
             <div className="fw-bundles-ticket-head">
               <span className="fw-floor-code fw-bundles-ticket-code">{ticket.content.code ?? t('tickets.codePending')}</span>
               <span className="fw-floor-muted">
-                {ticket.content.colourway} {ticket.content.size} · {t('tickets.garments', { count: ticket.content.quantity })}
+                {ticket.content.colourway} {sized(ticket.content.size)} · {t('tickets.garments', { count: ticket.content.quantity })}
               </span>
               <Ticks state={ticket.ticks} />
             </div>

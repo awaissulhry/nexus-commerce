@@ -4,7 +4,6 @@ import { useMemo, useRef } from 'react'
 import { Copy, Filter } from 'lucide-react'
 import { Banner, Card, type MenuItemDef } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { sizeColumns } from '@nexus/ui/grid/size-columns/index'
 import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { CellSaveMark, useDsWords } from '../../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../../lib/i18n/format'
@@ -16,7 +15,9 @@ import type { ListKey } from '../../../../../../list-frame/model'
 import { minutesText } from '../../../model'
 import { copyLibraryHeld, depthHeld, extraOf, NO_DEPTH, rowsOf, runWords, type CellMark, type DepthRow, type RoutingDepthActions, type RoutingDepthModel } from '../model'
 import { DepthDialogs } from './DepthDialogs'
+import { sized } from '../../../../../../lib/size'
 import '../routing-depth.css'
+import { sizeColumns } from '../../../../../../lib/size-columns'
 
 /**
  * SCR-043 — the Routing tab in depth (B-W2b-235; design products.styles › Operations (routing): "Quality checkpoint (W2b)",
@@ -212,7 +213,7 @@ function Ready({ model, actions }: { model: RoutingDepthModel; actions?: Routing
             <span>{t('depth.perGarment', { minutes: minutesText(times?.perGarment ?? '0', locale) })}</span>
             {totals.length > 0 && (
               <span className="fw-rtd-sub">
-                {t('depth.bySize')} {totals.map((entry) => `${sizes.find((size) => size.code === entry.size)?.label ?? entry.size} ${minutesText(entry.minutes, locale)}`).join(' · ')}
+                {t('depth.bySize')} {totals.map((entry) => `${sizes.find((size) => size.code === entry.size)?.label ?? sized(entry.size)} ${minutesText(entry.minutes, locale)}`).join(' · ')}
               </span>
             )}
           </p>

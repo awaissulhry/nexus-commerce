@@ -21,6 +21,7 @@ import { withdrawPriceQuestions } from './ask-revised'
 import { askedForWords, reasonForCustomer } from '@nexus/factory-domain/sales/amendments/reasons' // B-OL-004
 import { acceptedAndNow, asksItself } from '@nexus/factory-domain/sales/amendments/waiting' // s2-lines-tabs
 import { ASKED_FOR_ACTION, namedByAsk, openRevisedAsks, waitingChangesOf, type ChangeRow } from './waiting-changes'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The customer's re-acceptance of a revised order (B-W2b-184; SAL-222; W2a's SalesOrderAmendment, B-W2a-30: an amendment
@@ -90,7 +91,7 @@ async function pricesOf(client: Client, lines: readonly SnapshotLine[], nameOf: 
     const value = none.includes(line.id) && !free.has(line.id) && !bySize
       ? `${pieces} × ${words(locale, 'prezzo da definire', 'price to come')}`
       : bySize && line.closedShortQuantity !== null
-        ? `${pieces}: ${sizes.map((size) => `${shown.money(new Dec(size.price))} (${size.size})`).join(' · ')}`
+        ? `${pieces}: ${sizes.map((size) => `${shown.money(new Dec(size.price))} (${sizeShown(size.size)})`).join(' · ')}`
         : shown.line(pieces, line.unitPrice, bySize ? sizes : null)
     return { label: nameOf(line), value }
   })

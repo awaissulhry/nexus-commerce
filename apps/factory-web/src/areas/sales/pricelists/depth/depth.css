@@ -82,7 +82,7 @@
 /* The number stays whole while it saves: in a narrow column the mark goes under the field. */
 .fw-pld-edit-input {
   min-width: 72px;
-  max-width: 120px;
+  max-width: 150px;
   text-align: right;
 }
 

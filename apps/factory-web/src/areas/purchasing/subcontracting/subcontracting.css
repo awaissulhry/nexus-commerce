@@ -10,7 +10,8 @@
   gap: var(--nds-space-8);
 }
 
-.fw-sc-late {
+.fw-sc-late,
+.fw-by-cell-sub.fw-sc-late {
   color: var(--nds-danger);
   font-weight: var(--nds-font-weight-medium);
 }

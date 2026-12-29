@@ -7,6 +7,7 @@ import { NO_DPIA_NOTE, NO_WORKER_NOTICE_NOTE, type FloorReadiness } from '../../
 import { Dec, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
 import type { WorkOrderStatus } from '../work-orders/machine'
 import { withUnit } from '../../product/units/words'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * The cutting log per hide (B-W1-40; MES-051, MES-056, MES-058, SCM-194, SCM-253, PRD-030; PLAN §4.7 stage 11b-cut; A2
@@ -94,7 +95,7 @@ const text = quantityText
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
 
 /** "BLK 52": a cell in the sentences. */
-export const cellLabel = (colourwayCode: string, size: string): string => `${colourwayCode} ${size}`
+export const cellLabel = (colourwayCode: string, size: string): string => `${colourwayCode} ${sizeShown(size)}`
 
 /** A garment part as the BOM names it: the line's placement, else the material's code. */
 export const partOf = (placement: string | null | undefined, itemCode: string): string => placement?.trim() || itemCode

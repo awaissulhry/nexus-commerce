@@ -32,6 +32,7 @@ import { SizesGrid } from '../depth/view/SizesGrid'
 import { TreeSection } from '../depth/view/TreeSection'
 import '../depth/bom-depth.css'
 import { isProtective, lacksLeather } from '@nexus/factory-domain/product/sheet/paper'
+import { sized } from '../../../../../lib/size'
 
 const VIEWS: BomViewMode[] = ['lines', 'sizes', 'colours', 'tree']
 
@@ -1015,7 +1016,7 @@ function OrderNeedSection({ bom, facts, costs }: { bom: BomView; facts: readonly
             <Select value={size} onChange={(event) => setSize(event.target.value)}>
               {bom.sizes.map((entry) => (
                 <option key={entry.code} value={entry.code}>
-                  {entry.code === bom.style.baseSize ? td('mat.need.baseSize', { size: entry.code }) : entry.code}
+                  {entry.code === bom.style.baseSize ? td('mat.need.baseSize', { size: entry.code }) : sized(entry.code)}
                 </option>
               ))}
             </Select>

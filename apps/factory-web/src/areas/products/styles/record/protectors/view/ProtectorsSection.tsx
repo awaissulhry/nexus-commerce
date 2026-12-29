@@ -13,6 +13,7 @@ import { mayEditDraftParts } from '../../../model'
 import type { StyleRecordViewModel } from '../../record-model'
 import type { PlacementView, ProtectorPlacementView } from '../api'
 import { choiceLabel, draftOf, draftProblems, findingWords, markKey, NO_PROTECTORS, protectorsHeld, shownValue, withProtector, type PlacementDraft, type ProtectorsActions, type ProtectorsModel } from '../protectors-model'
+import { sized } from '../../../../../../lib/size'
 import '../protectors.css'
 
 /**
@@ -326,7 +327,7 @@ function SizesPicker({ range, sizes, only, disabled, name, onOnly, onChange }: {
       {only && (
         <div className="fw-ptc-sizes" role="group" aria-label={t('protectors.sizes.only')}>
           {range.map((size) => (
-            <Checkbox key={size} label={size} disabled={disabled} checked={sizes.includes(size)} onChange={() => onChange(range.filter((code) => (code === size ? !sizes.includes(size) : sizes.includes(code))))} />
+            <Checkbox key={size} label={sized(size)} disabled={disabled} checked={sizes.includes(size)} onChange={() => onChange(range.filter((code) => (code === size ? !sizes.includes(size) : sizes.includes(code))))} />
           ))}
         </div>
       )}

@@ -3,7 +3,7 @@
  * and the area's Swatch. No page max-width (Owner 2026-10-29): every block fills the shell's main area; wide screens get
  * two columns in the forms and the branding set's file groups.
  */
-.fw-col {
+.fw-lib.fw-col {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-16);

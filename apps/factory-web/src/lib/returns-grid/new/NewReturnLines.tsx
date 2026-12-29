@@ -19,6 +19,7 @@ import { wishWordsOf } from '../view/ReturnsGridCells'
 import { itemOptions, itemWords, noteMissing, reasonOptions, reasonWords, sizeOptions, wishOptions, writtenRows, type CellHost, type LineColumn } from './cells'
 import { NEW_LIMITS, PHOTO_ACCEPT, photoRefusal, photoTypeOf, withCopy, withoutRow, type DraftRow } from './model'
 import type { NewLinesHost } from './NewReturnFrame'
+import { sized } from '../../size'
 
 /**
  * s4 (N29, design `s4-new-window`) — the rows of "New return or claim" on session 2's lines grid: WHAT (Item, Size, Reason, You want, Note) ·
@@ -88,7 +89,7 @@ function Lines({ host, layout, onLayout }: NewReturnLinesProps): ReactElement {
         label: t('new.cell.size'),
         width: 84,
         cardAt: 1,
-        text: (row) => (row?.item?.kind === 'SOLD' ? (row.item.item.size ?? '') : ''),
+        text: (row) => (row?.item?.kind === 'SOLD' ? (sized(row.item.item.size) ?? '') : ''),
         nothing: '—',
         // One size was delivered, or the words of a free row say it: nothing to choose here.
         editable: (row) => sizeOptions(row, items).length > 1,

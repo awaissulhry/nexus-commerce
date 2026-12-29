@@ -1,4 +1,5 @@
 import type { PpeCategory, ProductType } from '../styles/rules'
+import { sizeShown } from '../sizes/shown'
 
 /**
  * owr-s4-5 step 3 (S4; brief owr-s4-server-B.md § 3 = C4; design prototype prod.js:140-143 `prodSheetSvg`, :180 the file name) —
@@ -165,7 +166,7 @@ export function sheetFactsOf(facts: SheetFacts, door: SheetDoor): SheetFact[] {
     : facts.sizes.length === 1 && isOneSize(facts.sizes[0]!)
       ? { word: 'oneSize' }
       : facts.sizes.length > 0
-        ? { text: facts.sizes.join(' · ') }
+        ? { text: sizeShown(facts.sizes.join(' · ')) }
         : { word: 'noSizes' }
   const material: SheetPart = facts.materials.length > 0 ? { text: facts.materials.join(' · ') } : { word: 'noMaterial' }
   const ppeClass = facts.ppeClass?.trim() ?? ''

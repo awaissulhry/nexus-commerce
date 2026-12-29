@@ -7,6 +7,7 @@ import { useDsWords } from '../../i18n/ds-parts'
 import { formatNumber } from '../../i18n/format'
 import { nothingCut, PIECE_STAGES, pieceCell, piecesTotal, stageFigures, type PiecesColourway, type PieceStage } from '../model'
 import { useProductionWords } from '../words'
+import { sized } from '../../size'
 import '../production-parts.css'
 
 export interface PiecesGridProps {
@@ -66,7 +67,7 @@ export function PiecesGrid({ colourways, loading, problem, onRetry }: PiecesGrid
             <div className="fw-prp-grid-wide">
               <SummaryTable
                 label={w.t('parts.pieces.bySize', { name: colourway.label })}
-                columns={[w.t('parts.pieces.stage'), ...colourway.sizes.map((size) => size.size), w.t('parts.pieces.total')]}
+                columns={[w.t('parts.pieces.stage'), ...colourway.sizes.map((size) => sized(size.size)), w.t('parts.pieces.total')]}
                 align={[undefined, ...colourway.sizes.map(() => 'right' as const), 'right']}
                 rows={rowsByStage.map((stage) => ({ id: stage, cells: [stageName(stage), ...colourway.sizes.map((size) => pieceCell(size, stage)), pieceCell(total, stage)] }))}
               />
@@ -77,7 +78,7 @@ export function PiecesGrid({ colourways, loading, problem, onRetry }: PiecesGrid
                 columns={[w.t('parts.pieces.size'), ...rowsByStage.map(stageName)]}
                 align={[undefined, ...rowsByStage.map(() => 'right' as const)]}
                 stackOnPhone
-                rows={[...colourway.sizes.map((size) => ({ id: size.size, cells: [size.size, ...rowsByStage.map((stage) => pieceCell(size, stage))] })), { id: 'total', cells: [w.t('parts.pieces.total'), ...rowsByStage.map((stage) => pieceCell(total, stage))] }]}
+                rows={[...colourway.sizes.map((size) => ({ id: size.size, cells: [sized(size.size), ...rowsByStage.map((stage) => pieceCell(size, stage))] })), { id: 'total', cells: [w.t('parts.pieces.total'), ...rowsByStage.map((stage) => pieceCell(total, stage))] }]}
               />
             </div>
           </section>

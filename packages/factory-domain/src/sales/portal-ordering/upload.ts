@@ -2,6 +2,8 @@ import { cell } from '../../imports/cells'
 import { defineImporter, type RowIssue, type RowValues } from '../../imports/importer'
 import type { TemplateExample } from '../../imports/templates'
 import { ORDERING_LIMITS, type SizeAsk, type Words } from './rules'
+import { sizeShown } from '../../product/sizes/shown'
+import { sizeRead } from '../../product/sizes/read'
 
 /**
  * Order upload from a spreadsheet (B-W2b-190, SAL-073; design portal.customer.neworder upload "Template (style, colour,
@@ -86,12 +88,13 @@ export function uploadVerdicts(rows: readonly UploadRow[], catalogue: ReadonlyMa
     const wanted = colour === null ? '' : fold(colour)
     const colourway = entry.colourways.find((item) => fold(item.code) === wanted) ?? entry.colourways.find((item) => fold(item.name) === wanted)
     if (!colourway) return refused([{ it: `${entry.styleCode} non ha il colore ${colour ?? ''}.`, en: `${entry.styleCode} has no colour ${colour ?? ''}.` }])
-    if (size === null || !colourway.offered.includes(size)) return refused([{ it: `Taglia ${size ?? ''} non offerta per ${entry.styleCode} ${colourway.code}.`, en: `Size ${size ?? ''} not offered for ${entry.styleCode} ${colourway.code}.` }])
-    const key = `${entry.styleId}|${colourway.id}|${size}`
+    const offered = size === null ? null : sizeRead(size, colourway.offered)
+    if (offered === null) return refused([{ it: `Taglia ${sizeShown(size, 'it') ?? ''} non offerta per ${entry.styleCode} ${colourway.code}.`, en: `Size ${sizeShown(size, 'en') ?? ''} not offered for ${entry.styleCode} ${colourway.code}.` }])
+    const key = `${entry.styleId}|${colourway.id}|${offered}`
     const first = seen.get(key)
     if (first !== undefined) return refused([{ it: `Ripete la riga ${first} (stesso stile, colore e taglia).`, en: `Repeats row ${first} (same style, colour and size).` }])
     seen.set(key, row.rowNumber)
-    return { ...base, status: 'READY', styleId: entry.styleId, colourwayId: colourway.id, reasons: [] }
+    return { ...base, size: offered, status: 'READY', styleId: entry.styleId, colourwayId: colourway.id, reasons: [] }
   })
 }
 

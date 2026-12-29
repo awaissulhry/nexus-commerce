@@ -3,6 +3,7 @@ import type { Materials } from '../../depth/api'
 import type { ShortageLine } from '../../../../purchasing/requests/ask/model'
 import type { Order } from '../../api' // owr-s2-42 item 5
 import { baseSizesOf } from '../lines-draft' // owr-s2-42 item 5: a line's sizes, the Lines tab's own rule
+import { sized } from '../../../../../lib/size'
 
 /**
  * F-PT-303 (order PRODUCTION tab, 10-design §8; S9; bugs B40–B43; lead settle L4) — Materials, without a screen: do we have everything
@@ -173,7 +174,7 @@ export function flowMaterialsOf(order: Pick<Order, 'lines'>): { readonly rows: r
     .map((line): FlowMaterialRow => {
       const sizes = Object.entries(baseSizesOf(line))
         .filter(([, count]) => count > 0)
-        .map(([size, count]) => `${size}: ${count}`)
+        .map(([size, count]) => `${sized(size)}: ${count}`)
         .join(' · ')
       return {
         id: line.id,

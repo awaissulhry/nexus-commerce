@@ -3,6 +3,7 @@ import type { StepData } from '../../product/routing/rules'
 import type { WorkCentreKind } from '../../product/routing/operations'
 import type { ReleaseCheck, ReleaseCheckCode } from './release'
 import { planOperations, type PlannedOperation, type SiteWorkCentre } from './spec'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * A repair work order (B-W2a-12; MES-019 "Repair work order from a return"; design sales.returns "Repair order" › Work ›
@@ -123,7 +124,7 @@ export function repairLineProblems(repair: RepairFacts, line: SoldLineFacts, siz
   if (repair.colourwayId && repair.colourwayId !== line.colourwayId) problems.push({ path, message: `${what} is another colourway than repair ${repair.number} names.` })
   if (!size) problems.push({ path: `${path}/size`, message: `Name the garment's size (${what}).` })
   else if (line.kind !== 'MADE_TO_MEASURE' && !line.sizes.some((entry) => entry.size === size && entry.quantity > 0)) {
-    problems.push({ path: `${path}/size`, message: `${what} sold no size ${size}.` })
+    problems.push({ path: `${path}/size`, message: `${what} sold no size ${sizeShown(size)}.` })
   }
   return problems
 }

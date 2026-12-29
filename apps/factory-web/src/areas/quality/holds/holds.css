@@ -18,7 +18,7 @@
 }
 
 .fw-hd-refused,
-.fw-hd-danger {
+.fw-q-hint.fw-hd-danger {
   color: var(--nds-danger-text);
 }
 

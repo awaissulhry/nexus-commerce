@@ -34,6 +34,7 @@ import { whereOf } from './read'
 import { PROMISABLE_ORDER_STATUSES, mayPromiseAt, readPromiseRows } from './store'
 // B-W2b-365: the options chosen on the line (a step only for some options counts when one of them is chosen).
 import { lineOptionsOf } from '../planned-orders/steps'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * An order line's promise per size (B-W2b-301; PLN-171, PLN-179; design planning.promise "Per size when sizes differ (S–L
@@ -212,7 +213,7 @@ async function lineView(db: Reader, context: OfficeContext, line: LineRow, site:
     const state: SizeState = notCertified ? 'NOT_CERTIFIED' : proposed === null ? 'NO_DATE' : entry.uncovered === 0 && entry.workOrders.length === 0 && entry.plannedOrders.length === 0 ? 'FROM_STOCK' : 'MAKE'
     const current = currentPromiseOf(entry.size, stored, typed)
     const date = state === 'NOT_CERTIFIED' ? null : proposed
-    const label = entry.size === null ? 'The unit' : `Size ${entry.size}`
+    const label = entry.size === null ? 'The unit' : `Size ${sizeShown(entry.size)}`
     const words =
       entry.open === 0
         ? `${label} has shipped.`

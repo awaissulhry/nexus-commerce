@@ -2,7 +2,7 @@
  * Roles in depth (B-W2b-413): New role's cards and the editable permissions of a custom role. Layout only, with semantic
  * design-system tokens; the cards, toggles, ticks and tables are the DS's own.
  */
-.fw-rol-new {
+.fw-adm-modal-body.fw-rol-new {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-16);

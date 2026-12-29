@@ -186,8 +186,8 @@ describe('step 3 — Will be late and Handover at the prototype\'s px (W-90 (h5)
   })
 
   it('Handover: Save\'s words 24 px from 720 px wide (with its 88); a phone keeps the big button\'s 21 (P\'s phone)', () => {
-    expect(hand).toMatch(/@media \(min-width: 720px\) \{\s*\.fw-bk-big\.nds-floor-btn\.fw-hand-save \{\s*min-height: 5\.5rem;\s*font-size: 1\.5rem;\s*\}\s*\}/)
-    expect(ruleOf(basket, '.fw-bk-big.nds-floor-btn')).toContain('font-size: 1.3125rem;')
+    expect(hand).toMatch(/@media \(min-width: 720px\) \{\s*\.nds-floor-btn\.nds-floor-btn\.fw-bk-big\.fw-hand-save \{\s*min-height: 5\.5rem;\s*font-size: 1\.5rem;\s*\}\s*\}/)
+    expect(ruleOf(basket, '.nds-floor-btn.nds-floor-btn.fw-bk-big')).toContain('font-size: 1.3125rem;')
   })
 })
 

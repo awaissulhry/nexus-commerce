@@ -10,6 +10,7 @@ import { lockReservations } from '../../inventory/reservations/store'
 import { tenantOf } from '../cells'
 import type { ShipmentHeader } from '../store'
 import { heldMovesOf } from './held-back'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Shipping from finished-goods stock (B-W2a-48 with B-W2a-12; GAP-003, LOG-004; design warehouse.shipments "Mark handed
@@ -204,7 +205,7 @@ export async function shippedCells(tx: Reader, shipmentId: string): Promise<Ship
       styleId: workOrder.styleId,
       colourwayId: line.workOrderSize.colourwayId,
       size: line.size,
-      label: `${workOrder.number} ${line.workOrderSize.colourway.code} ${line.size}`,
+      label: `${workOrder.number} ${line.workOrderSize.colourway.code} ${sizeShown(line.size)}`,
       garments: line.quantity,
       lines: [{ lineId: line.id, garments: line.quantity }],
       repair: workOrder.kind === 'REPAIR',

@@ -10,6 +10,7 @@ import { OPEN_ORDER, usedReach } from './order-reach'
 import { usedOrdersOf } from './used' // owr-s5-f5a (row 7)
 import { refFor, typedFor } from '../../brand-privacy/mask'
 import { orderSubjects } from '../../sales/portal-orders/store' // owr-s4-f11 (walk W6): S2's ONE subject rule
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * GET /product/styles/:styleId/orders (owb-pd1 1.1; design § 5q "Where it is used", § 5r "Riders' measurement sheets", § 5zc
@@ -48,7 +49,7 @@ export function sizesInWords(range: readonly string[], sizes: readonly { readonl
   }
   return [...sizes]
     .sort((a, b) => place(a.size) - place(b.size) || (a.size < b.size ? -1 : a.size > b.size ? 1 : 0))
-    .map((entry) => `${entry.size} × ${entry.quantity}`)
+    .map((entry) => `${sizeShown(entry.size)} × ${entry.quantity}`)
     .join(' · ')
 }
 
