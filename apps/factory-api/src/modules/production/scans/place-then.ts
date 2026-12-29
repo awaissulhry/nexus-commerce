@@ -27,7 +27,7 @@ export const placeThen = (deviceId: string): PlaceThen | null => {
 export async function placeThenOf(caller: CommandCaller, context: FloorContext, done: { readonly workerId: string | undefined; readonly at: Date | null }): Promise<PlaceThen | null> {
   const { workerId, at } = done
   if (workerId === undefined || at === null) return null
-  const session = await caller.withClient((db) => signedInThen(db, { siteId: context.siteId, deviceId: context.deviceId, workerId, at }))
+  const session = await caller.withClient((db) => signedInThen(db, { siteId: context.siteId, deviceId: context.deviceId, workerId, at, pastShift: true }))
   return session && session.endedAt !== null ? { deviceId: context.deviceId, stationId: session.stationId } : null
 }
 

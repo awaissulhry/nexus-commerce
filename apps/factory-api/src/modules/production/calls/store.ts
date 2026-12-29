@@ -212,7 +212,14 @@ export const wasSignedIn = async (db: Reader, who: Parameters<typeof signedInThe
 /** The sign-in a person had on a device at a moment (the newest that fits), with the station of the department they picked in it. */
 export async function signedInThen(
   db: Reader,
-  who: { readonly siteId: string; readonly deviceId: string; readonly workerId: string; readonly at: Date },
+  who: {
+    readonly siteId: string
+    readonly deviceId: string
+    readonly workerId: string
+    readonly at: Date
+    /** Where they stood is asked: who works on past the end of the shift stands where they stood, until the sign-in is ended. */
+    readonly pastShift?: boolean
+  },
 ): Promise<{ readonly stationId: string | null; readonly endedAt: Date | null } | null> {
   const near = await db.floorSession.findMany({
     where: {
@@ -220,7 +227,7 @@ export async function signedInThen(
       deviceId: who.deviceId,
       workerId: who.workerId,
       startedAt: { lte: new Date(who.at.getTime() + SIGN_IN_SLACK_MS) },
-      endsAt: { gte: new Date(who.at.getTime() - SIGN_IN_SLACK_MS) },
+      ...(who.pastShift ? {} : { endsAt: { gte: new Date(who.at.getTime() - SIGN_IN_SLACK_MS) } }),
       OR: [{ endedAt: null }, { endedAt: { gte: new Date(who.at.getTime() - SIGN_IN_SLACK_MS) } }],
     },
     orderBy: { startedAt: 'desc' },

@@ -346,13 +346,14 @@ describe('a refused action is kept with its reason in words and one fix (PLT-239
 
   it('work kept without a network is written where the person stood then: the department picked in the sign-in of that moment, not in the one of now', async () => {
     // Yesterday they signed in at the cutting table and picked Sewing; the network went, and the tablet signed them out.
-    const yesterday = async (picked: string | null, from: string, to: string) =>
+    // The shift was over at half past eight; they worked on, and the sign-in was ended later.
+    const yesterday = async (picked: string | null, from: string, to: string, shiftEnds = to) =>
       admin(
         `INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt", "endedAt", "endReason", "stationId")
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $8, $8, 'IDLE', $9)`,
-        [newId(), A.tenant, A.siteA1, A.cut2, A.operatorA1, randomBytes(16).toString('hex'), from, to, picked],
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $10, $10, $8, 'IDLE', $9)`,
+        [newId(), A.tenant, A.siteA1, A.cut2, A.operatorA1, randomBytes(16).toString('hex'), from, to, picked, shiftEnds],
       )
-    await yesterday(A.sew1Station, '2026-11-01T08:00:00Z', '2026-11-01T10:00:00Z')
+    await yesterday(A.sew1Station, '2026-11-01T08:00:00Z', '2026-11-01T10:00:00Z', '2026-11-01T08:30:00Z')
     await yesterday(null, '2026-11-01T12:00:00Z', '2026-11-01T14:00:00Z')
     // Bundle 2 is cut already (above).
     expect((await send('cut2', [report(bundles[4]!, 2, opOf(WO.scans, 10))]))[0]!.status).toBe('accepted')
