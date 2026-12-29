@@ -28,7 +28,7 @@ import {
   updateTransfer,
   type TransferView,
 } from '../api'
-import { decimalText, fieldOfPath, readProblem, receiveBodyOf, recordTabOf, shipBodyOf, todayOf, transfersCan, writeProblem, type Notice, type Phrase } from '../model'
+import { decimalText, quantityHeld, fieldOfPath, readProblem, receiveBodyOf, recordTabOf, shipBodyOf, todayOf, transfersCan, writeProblem, type Notice, type Phrase } from '../model'
 import { TransfersMessages } from '../parts'
 import { pickedBodies } from './view/PickerDialog'
 import { TransferRecordView } from './view/TransferRecordView'
@@ -168,7 +168,7 @@ function Container({ transferId }: { transferId: string }) {
       if (!now || !line) return
       const quantity = decimalText(text)
       if (quantity === null) {
-        setCells((all) => ({ ...all, [lineId]: { state: 'failed', words: { key: 'held.quantityCell' } } }))
+        setCells((all) => ({ ...all, [lineId]: { state: 'failed', words: quantityHeld(text, { key: 'held.quantityCell' }) } }))
         return
       }
       setCells((all) => ({ ...all, [lineId]: { state: 'saving' } }))

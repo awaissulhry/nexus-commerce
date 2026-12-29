@@ -236,7 +236,8 @@
     "resolution": "Scegli come sistemarla.",
     "scanFirst": "Prima scansiona o scrivi il cartellino di una pelle.",
     "trackingUrl": "La pagina di tracciamento è un indirizzo https.",
-    "weight": "Il peso lordo in kg, sopra 0."
+    "weight": "Il peso lordo in kg, sopra 0.",
+    "twoWays": "Potrebbero essere due numeri. Scrivi {small} oppure {large}."
   },
   "new": {
     "title": "Nuovo trasferimento",
