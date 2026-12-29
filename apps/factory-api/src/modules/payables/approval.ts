@@ -1,3 +1,4 @@
+import { claimsLeftOff } from '@nexus/factory-domain/payables/to-pay/claims'
 import { payableOf } from '@nexus/factory-domain/payables/proposal/rules'
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
 import { isDomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
@@ -19,7 +20,7 @@ import { rematchInCommand } from './matching'
 import { receiverRefusals } from './matching'
 import { keptByApprovedList, openCreditsOf, outOfDraftLists, takeCreditsOff, transferOf, refreshDraftLines, lockCredits } from './pay-with'
 import { tieByItself } from './to-pay/claim-tie'
-import { lockClaims, settleWithKept, takeClaimsOff } from './to-pay/claims'
+import { askedOf, claimsBeside, lockClaims, settleWithKept, takeClaimsOff } from './to-pay/claims'
 import { sdiRuleRefusals } from './settings'
 // B-W2b-403 (FIN-142): above the amount, two people approve.
 import { dualApprovalInCommand, type DualOutcome } from './approve'
@@ -169,12 +170,18 @@ async function notPaidByBank(tools: Pick<CommandTools, 'tx'>, invoice: InvoiceRo
   if (says && !(says.accepted && says.day === paidOn)) throw new RefusedError([{ code: 'BANK_SAYS_PAID', message: `The bank has a payment for invoice ${invoice.number} already, of ${dayWords(says.day)}: say that it is this one, or that you paid another one.` }])
 }
 
+/** The claims that make the bank's amount right: what goes out for the invoice less exactly their sum. */
+async function leftOffBy(tools: Pick<CommandTools, 'tx'>, invoice: InvoiceRow, amount: number): Promise<string[]> {
+  const asks = (await askedOf(tools.tx, [invoice])).get(invoice.id)!
+  return claimsLeftOff(asks.transfer - amount, (await claimsBeside(tools.tx, [invoice])).get(invoice.id) ?? []).sort()
+}
+
 /**
  * payables.pay and payments.bank.match (POST /payables/invoices/:invoiceId/pay-from-bank): "Yes, it is this one". The movement out of the bank
  * and the invoice it paid, in one press: the day and the words are the bank's, never today's. A movement before the invoice's own day (paid
  * ahead) is written on that day. Its way back takes both back (./to-pay/pay.ts with `bankLine`).
  */
-export async function payFromBank(caller: CommandCaller, invoiceId: string, input: { readonly version: number; readonly matchId: string; readonly periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey?: string): Promise<{ invoice: DetailView }> {
+export async function payFromBank(caller: CommandCaller, invoiceId: string, input: { readonly version: number; readonly matchId: string; /** The bank paid it less these claims, to the cent. */ readonly lessClaims?: readonly string[] | undefined; readonly periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey?: string): Promise<{ invoice: DetailView }> {
   const { context } = await officeInvoice(caller, invoiceId, PAYABLES_PAY)
   const { result } = await command(caller, { name: 'payables.payFromBank', idempotencyKey, input: { invoiceId, ...input }, record: invoiceRecord(invoiceId, input.version) }, async (tools) => {
     const invoice = await invoiceInCommand(tools.tx, invoiceId)
@@ -188,9 +195,12 @@ export async function payFromBank(caller: CommandCaller, invoiceId: string, inpu
     await lockSupplierInvoices(tools, others)
     for (const id of [invoiceId, ...others].sort()) await lockCredits(tools, id)
     const says = await read()
-    if (says.fits === null) throw new RefusedError([{ code: 'BANK_AMOUNT', message: `The bank paid another amount than invoice ${invoice.number} asks: look at the two in Bank.` }])
+    // Another amount: right only when it is exactly less the claims this person says it is less.
+    const lessClaims = [...new Set(input.lessClaims ?? [])].sort()
+    const left = says.fits === null && says.together.length === 0 && lessClaims.length > 0 ? await leftOffBy(tools, invoice, says.amount) : []
+    if (says.fits === null ? left.length === 0 || left.join() !== lessClaims.join() : lessClaims.length > 0) throw new RefusedError([{ code: 'BANK_AMOUNT', message: `The bank paid another amount than invoice ${invoice.number} asks: look at the two in Bank.` }])
     const line = await acceptMoneyOut(tools, context, says.matchId)
-    await paidInCommand(tools, invoice, { ...paidWithLine(invoice, says), whole: says.whole, periodLockOverride: input.periodLockOverride }, says.lineId)
+    await paidInCommand(tools, invoice, { ...paidWithLine(invoice, says), whole: says.whole, lessClaims, periodLockOverride: input.periodLockOverride }, says.lineId)
     // One transfer for several: the others are paid with it, those that can be.
     await payWithLines(tools, context, others, line, input.periodLockOverride)
     return { invoice: await detailInCommand(tools, invoiceId) }
