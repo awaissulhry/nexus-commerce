@@ -112,6 +112,7 @@ export function LinesTab({ shipment, checks, model, actions, depth }: { shipment
                   </span>,
                   editLines ? (
                     <NumberStepper
+                      tells="left"
                       key="q"
                       size="sm"
                       min={Math.max(1, line.serials.length)}

@@ -424,7 +424,7 @@ function CellSteppers({ cells, quantities, problems, onChange }: { cells: readon
     <div className="fw-sh-size-grid">
       {cells.map((cell) => (
         <Field key={cell.workOrderSizeId} label={`${cell.styleCode} · ${cell.colourwayName} · ${cell.size}`} hint={t('new.cap', { count: cell.shippable, batch: cell.batchNumber ?? cell.workOrderNumber })} error={problems.find((entry) => entry.cellId === cell.workOrderSizeId) ? t('new.problem.range', { max: cell.shippable }) : undefined}>
-          <NumberStepper size="sm" min={0} max={cell.shippable} value={quantities[cell.workOrderSizeId] ?? 0} onChange={(next) => onChange(cell.workOrderSizeId, next)} decrementLabel={t('new.minus', { size: cell.size })} incrementLabel={t('new.plus', { size: cell.size })} />
+          <NumberStepper emptied="zero" size="sm" min={0} max={cell.shippable} value={quantities[cell.workOrderSizeId] ?? 0} onChange={(next) => onChange(cell.workOrderSizeId, next)} decrementLabel={t('new.minus', { size: cell.size })} incrementLabel={t('new.plus', { size: cell.size })} />
         </Field>
       ))}
     </div>
