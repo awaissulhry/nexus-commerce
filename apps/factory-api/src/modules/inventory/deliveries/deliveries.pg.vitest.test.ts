@@ -24,7 +24,9 @@ import { systemContext } from '../../../platform/outbox/system'
 import { readPurchases } from '../../planning/store'
 import { goodsFacts } from '../../payables/matching'
 import { planInvoice, planReceipt } from '../../costing/ppv/post'
+import { runCompleteOrders } from '../../purchasing/complete-orders'
 import { valueGoodsOf } from '../../purchasing/price-after/value'
+import { endLineFactsOf, reachOf } from '../../purchasing/revisions/reach'
 import { deliveryTells } from './tell'
 
 /**
@@ -530,6 +532,34 @@ describe('leather', () => {
     const short = await makeOrder([leather('150', 3)])
     expect(await press(short, { lines: [{ purchaseOrderLineId: short.lines[0], sum: { area: '145', hides: 3 } }] })).toMatchObject({ missing: [{ quantity: '5.0000', uom: 'FT2' }] })
     expect(await statusOf(short.id)).toBe('PARTLY_RECEIVED')
+  })
+
+  it('an order that is complete once less may be missing is received without another receipt; one that still waits is left alone', async () => {
+    // The supplier's rule says: exactly as ordered.
+    const rule = newId()
+    await admin(`INSERT INTO "DeliveryTolerance" (id, "tenantId", "companyId", "supplierId", "overPct", "underPct", "whenBeyond") VALUES ($1, $2, $3, $4, 0, 0, 'APPROVAL')`, [rule, A.tenant, A.companyA, A.supplier])
+    const [near, short] = [await makeOrder([leather('150', 3)]), await makeOrder([leather('150', 3)])]
+    await press(near, { lines: [{ purchaseOrderLineId: near.lines[0], sum: { area: '149.25', hides: 3 } }] })
+    await press(short, { lines: [{ purchaseOrderLineId: short.lines[0], sum: { area: '145', hides: 3 } }] })
+    const rest = async (id: string) => h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, async (client) => {
+      const order = await client.purchaseOrder.findUniqueOrThrow({ where: { id }, select: { id: true, siteId: true, revision: true, companyId: true, partyId: true } })
+      return (await reachOf(client, order, await endLineFactsOf(client, order))).lines.map((line) => line.outstandingBase)
+    })
+    const sweep = () => runCompleteOrders({ database: h.database, log: { info() {}, error(facts) { throw new Error(String((facts as { err?: unknown }).err)) } } })
+    await sweep()
+    expect([await statusOf(near.id), await statusOf(short.id), await rest(near.id)]).toEqual(['PARTLY_RECEIVED', 'PARTLY_RECEIVED', ['0.7500']])
+    // The rule goes; the company's own two percent count again, and no receipt comes to say so.
+    await admin(`UPDATE "DeliveryTolerance" SET status = 'ARCHIVED' WHERE id = $1`, [rule])
+    expect([await rest(near.id), await rest(short.id)]).toEqual([['0.0000'], ['5.0000']])
+    await sweep()
+    expect([await statusOf(near.id), await statusOf(short.id)]).toEqual(['RECEIVED', 'PARTLY_RECEIVED'])
+    const said = await admin<{ after: unknown }>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'purchasing.received' AND after->>'fromReceipts' = 'true'`, [near.id])
+    expect(said).toHaveLength(1)
+    // Once is enough, and a smaller tolerance never opens it again.
+    await admin(`UPDATE "DeliveryTolerance" SET status = 'ACTIVE' WHERE id = $1`, [rule])
+    await sweep()
+    expect(await statusOf(near.id)).toBe('RECEIVED')
+    await admin(`UPDATE "DeliveryTolerance" SET status = 'ARCHIVED' WHERE id = $1`, [rule])
   })
 
   it('only the sum: as many hides as came, together exactly the sum, each saying it was not measured', async () => {

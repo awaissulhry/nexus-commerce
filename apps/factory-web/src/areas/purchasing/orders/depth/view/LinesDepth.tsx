@@ -12,7 +12,6 @@ import { money } from '../../../../_shared/buying/model'
 import type { PoLine, PurchaseOrder } from '../../api'
 import type { KindLine, Requirement } from '../api'
 import {
-  countedSince,
   approvalPhrase,
   DEPTH,
   heldRequirements,
@@ -139,12 +138,11 @@ export function KindWords({ line }: { line: KindLine | undefined }) {
 }
 
 /** "For orders (what it blocks if late)": the work and customer orders the line supplies, each a link; late ones say by how much. */
-/** `since`: when the order was made; the plan counted before that knows nothing of it yet, so it does not say that nobody waits. */
-export function BlocksWords({ model, line, prefix, since }: { model: OrderDepthModel; line: PoLine; prefix: string; since: string }) {
+export function BlocksWords({ model, line, prefix }: { model: OrderDepthModel; line: PoLine; prefix: string }) {
   const t = useT(DEPTH)
   if (!model.demand.value) return <span className="fw-by-cell-sub">{model.demand.problem ? t('blocks.failed') : '—'}</span>
   const blocks = lineBlocks(model.demand.value, line.id)
-  if (!blocks || (blocks.workOrders.length === 0 && blocks.salesOrders.length === 0)) return <span className="fw-by-cell-sub">{blocks && blocks.other > 0 ? t('blocks.stock') : t(countedSince(model.demand.value.plan.finishedAt, since) ? 'blocks.none' : 'blocks.notCounted')}</span>
+  if (!blocks || (blocks.workOrders.length === 0 && blocks.salesOrders.length === 0)) return <span className="fw-by-cell-sub">{blocks && blocks.other > 0 ? t('blocks.stock') : t(model.demand.value.lines.find((entry) => entry.lineId === line.id)?.counted === false ? 'blocks.notCounted' : 'blocks.none')}</span>
   const late = [...blocks.salesOrders, ...blocks.workOrders].filter((entry) => entry.lateBy > 0)
   const shown = [...blocks.salesOrders.map((entry) => ({ ...entry, href: `${prefix}/sales/orders/${entry.id}` })), ...blocks.workOrders.map((entry) => ({ ...entry, href: `${prefix}/production/work-orders/${entry.id}` }))]
   return (

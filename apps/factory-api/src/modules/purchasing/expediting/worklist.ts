@@ -128,6 +128,7 @@ export async function expeditingWorklist(caller: CommandCaller, query: WorklistQ
 /** Every line of one order with the demand the plan pegs on it (also a draft's or a received one's). */
 export async function demandOf(db: Reader, order: { readonly id: string; readonly siteId: string; readonly partyId: string }, today: GroupToday, now: Date) {
   const lines = await readLines(db, order.id)
+  const written = new Map((await db.purchaseOrderLine.findMany({ where: { purchaseOrderId: order.id }, select: { id: true, createdAt: true } })).map((line) => [line.id, line.createdAt]))
   const open = await workLinesOf(db, [{ id: order.id }], today, now)
   const openById = new Map(open.lines.map((line) => [line.lineId, line]))
   const expectedOf = (line: (typeof lines)[number]) => openById.get(line.id)?.expectedDate ?? dayOf(line.confirmedDate) ?? dayOf(line.needDate)!
@@ -151,6 +152,8 @@ export async function demandOf(db: Reader, order: { readonly id: string; readonl
         ended: line.cancelledAt !== null ? ('CANCELLED' as const) : line.closedShortAt !== null ? ('CLOSED_SHORT' as const) : null,
         expectedDate: expectedOf(line),
         outstandingBase: live ? live.outstandingBase : new Decimal(0).toFixed(4),
+        // A count that began before the line was written knows nothing of it: its silence says nothing.
+        counted: run !== null && run.startedAt >= written.get(line.id)!,
         demands: entries,
         salesOrdersAtRisk: risk.salesOrders,
         workOrdersAtRisk: risk.workOrders,
