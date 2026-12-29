@@ -148,7 +148,8 @@ const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
   [/Priority is not available on eBay Spain/, 'eBay has no Priority ads in Spain'],
   // ── taking back ──
   // "Undo would overwrite …": who, and what stands there now. A normal bid stays named so: the bid of an hour can be another one.
-  [/Changed since(?:: now (.+?))?(?:, set by (.+?))?\. Undo would overwrite/, (m) => `${(m[2] ?? 'somebody').replace(/^[a-z]/, (x) => x.toUpperCase())} changed it meanwhile${standsNow(m[1])}`],
+  [/Changed since(?:: now (.+?))?(?:, set by (.+?))?\. Undo would overwrite/, (m) => `${m[2] ? `${m[2].replace(/^[a-z]/, (x) => x.toUpperCase())} changed it` : 'It was changed'} meanwhile${standsNow(m[1])}`],
+  [/^Not put back: this press changed it more than once, and only its last step could go back, to (.+?), not to (.+?) from before it\./, (m) => `This press changed it more than once. Only its last step could go back${m[1]!.includes('…') ? '' : `, to ${m[1]!.replace(/^(?:default |daily )?(?:bid|budget) /, '')}`}, and not the value from before the press. Set the value you want`],
   [/^Not put back: this change is older than Nexus' note.*?the normal bid would stay (.+?)\. Set the bid/, (m) => `Nexus does not know the normal bid from before this change. Only the bid of this hour would go back, and your normal bid would stay ${m[1] === '…' ? 'as it is' : m[1]}. Set the bid you want by hand: then both change`],
   [/^Not put back: a stop is on, and the Brain runs the bids/, 'A stop is on, and the Brain runs the bids of this campaign: it gives them back itself. Set the bid you want: the Brain keeps that one'],
   [/Already undone|undone already/, 'It is taken back already'],
