@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Ambulance, BellRing, Check, ChevronDown, ChevronUp, Footprints, MapPin, MapPinCheck, Package, Undo2, X, type LucideIcon } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { useDataLanguage } from '../../../lib/floor-words/data-words'
@@ -47,6 +47,12 @@ export function CallsStrip({ calls, among = calls, sent, cards, onPress, onDrawn
   const shown = shownCalls(calls, sent, cards)
   const hurt = shownCalls(among, sent, cards).filter((call) => call.hurt && !call.closed)
   const any = shown.length > 0
+  const strip = useRef<HTMLElement>(null)
+  const firstBehind = useRef(1)
+  // "1 more call" was pressed: the words of the first card that came stand in the box at once, not under its edge.
+  useLayoutEffect(() => {
+    if (all) showCard(strip.current, firstBehind.current)
+  }, [all])
   useEffect(() => {
     if (!any) return
     setNow(Date.now())
@@ -56,10 +62,11 @@ export function CallsStrip({ calls, among = calls, sent, cards, onPress, onDrawn
   if (!any && unsent === null) return null
   // Every person hurt is always on the screen, never behind the press.
   const first = Math.max(1, shown.filter((call) => call.hurt).length)
+  firstBehind.current = first
   const open = all ? shown : shown.slice(0, first)
   const more = shown.length - first
   return (
-    <section className="fw-calls" aria-label={t('label')} aria-live={shown.some((call) => call.hurt) ? 'assertive' : 'polite'}>
+    <section ref={strip} className="fw-calls" aria-label={t('label')} aria-live={shown.some((call) => call.hurt) ? 'assertive' : 'polite'}>
       {unsent === null ? null : <NotSentYet number={number} ticks={unsent} />}
       {open.map((call) => (
         <CallCard key={call.id} call={call} others={call.hurt && !call.closed ? hurt.filter((one) => one.id !== call.id) : NO_OTHERS} now={now} sent={sent[call.id]} card={cards[call.id]} onPress={onPress} onDrawn={onDrawn} onBasket={onBasket} number={number} onceMore={onceMore === call.id} />
@@ -71,6 +78,16 @@ export function CallsStrip({ calls, among = calls, sent, cards, onPress, onDrawn
       ) : null}
     </section>
   )
+}
+
+/** The box of the cards scrolls by itself (../../frame/calls-over.css): a card that does not end inside of it is brought to its top. */
+function showCard(strip: HTMLElement | null, index: number): void {
+  const box = strip?.parentElement
+  const card = strip?.querySelectorAll('.fw-call')[index]
+  if (!box || !card) return
+  const at = card.getBoundingClientRect()
+  const edge = box.getBoundingClientRect()
+  if (at.bottom > edge.bottom) box.scrollTop += at.top - edge.top
 }
 
 const NO_OTHERS: readonly CallForMe[] = []
@@ -166,7 +183,7 @@ function CallCard({ call, others, now, sent, card, onPress, onDrawn, onBasket, n
           )
         })}
         {call.basket && onBasket ? (
-          <FloorButton size="lg" variant="secondary" block icon={<Package />} onClick={() => onBasket(call.basket!.code)}>
+          <FloorButton size="lg" variant="secondary" block className="fw-call-basket" icon={<Package />} onClick={() => onBasket(call.basket!.code)}>
             {call.basket.name}
           </FloorButton>
         ) : null}
