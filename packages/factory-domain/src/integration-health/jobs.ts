@@ -252,9 +252,12 @@ export type JobIllness = 'failing' | 'late' | 'stuck'
 export const ILL_AFTER_MS = 10 * MINUTE
 /** A job of every minute is not late before this. */
 export const LATE_AT_LEAST_MS = 30 * MINUTE
+/** Two ticks further is about a day or more: the job runs twice a day at most, and one failure is enough (an hour of slack for the change of the clocks). */
+const SELDOM_MS = 23 * 60 * MINUTE
 
 /**
- * Whether the Owner must hear of a job: it failed `fails` times one after the other (and for ILL_AFTER_MS), it did not run for twice its time (the second
+ * Whether the Owner must hear of a job: it failed `fails` times one after the other (and for ILL_AFTER_MS), or ONCE when it runs twice a day or less (three
+ * nights without a reminder are three days nobody was told), it did not run for twice its time (the second
  * tick after its last run passed too), or its run hangs. Null: it works, or it has not been seen running yet.
  */
 export function illnessOf(input: {
@@ -269,12 +272,14 @@ export function illnessOf(input: {
 }): JobIllness | null {
   const now = input.now.getTime()
   if (input.last?.status === 'RUNNING' && now - input.last.startedAt.getTime() > STUCK_AFTER_MS) return 'stuck'
+  const from = input.lastScheduledAt ?? input.now
+  const first = nextRunOf(input.schedule, input.timeZone, from)
+  const second = first ? nextRunOf(input.schedule, input.timeZone, first) : null
   if (input.lastScheduledAt) {
-    const first = nextRunOf(input.schedule, input.timeZone, input.lastScheduledAt)
-    const second = first ? nextRunOf(input.schedule, input.timeZone, first) : null
     if (second && now > Math.max(second.getTime() + MISSED_AFTER_MS, input.lastScheduledAt.getTime() + LATE_AT_LEAST_MS)) return 'late'
   }
-  if (input.failsInRow >= input.fails && input.failingSince && now - input.failingSince.getTime() >= ILL_AFTER_MS) return 'failing'
+  const enough = !second || second.getTime() - from.getTime() >= SELDOM_MS ? 1 : input.fails
+  if (input.failsInRow >= enough && input.failingSince && now - input.failingSince.getTime() >= ILL_AFTER_MS) return 'failing'
   return null
 }
 
@@ -309,6 +314,12 @@ const TOPIC_OF_AREA: Readonly<Record<string, JobTopic>> = Object.freeze({
   sales: 'CUSTOMERS', approvalsOut: 'CUSTOMERS', portal: 'CUSTOMERS',
 })
 export const topicOfJob = (jobKey: string): JobTopic => TOPIC_OF_JOB[jobKey] ?? TOPIC_OF_AREA[jobKey.split('.')[0]!] ?? 'UPKEEP'
+
+/**
+ * The error of a job that stopped while it worked for several businesses. Each of them reads its own run, and the message may be about one of the others: so
+ * the error's name and code alone. The whole message stands in the server's log.
+ */
+export const sharedErrorOf = (error: unknown): string => `${nameOf(error)}: it stopped before its end. The server's log says more.`
 
 /** A run's error as the database keeps it: one message, 1 to 4000 characters (never empty). */
 export function runErrorOf(error: unknown): string {

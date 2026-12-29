@@ -211,7 +211,7 @@ describe('words', () => {
     expect(oneDay('nei prossimi {days} giorni', 1)).toBe('nei prossimi {days} giorni')
     expect(oneDay('{days} days late', 2)).toBe('{days} days late')
     // B-W2b-24: a connection failing, and one that never worked.
-    expect(phraseText(alertPhrase('JOB_FAILING', 'Nexus', { topic: 'MAIL' }), 'Nexus')).toBe('Mails and reminders that go by themselves: something has stopped. The list of jobs says what and since when.')
+    expect(phraseText(alertPhrase('JOB_FAILING', 'Nexus', { topic: 'MAIL' }), 'Nexus')).toBe('Mails and reminders that go by themselves: something was not done, or not all of it. The list of jobs says what and since when.')
     expect(phraseText(alertPhrase('JOB_FAILING', 'Nexus', { topic: 'no such' }), 'Nexus', 'it')).toMatch(/^La manutenzione notturna/)
     expect(phraseText(alertPhrase('INTEGRATION_FAILING', 'SES main', { hours: 3 }), 'SES main')).toBe('Connection SES main has not worked for 3 hours: its last call failed.')
     // B-W2b-GB02 (G146): a stamp duty quarter near its due day, and past it.

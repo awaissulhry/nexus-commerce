@@ -8,13 +8,13 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
-import { defineCron } from '../../../core/cron'
+import { defineCron, runTick } from '../../../core/cron'
 import { heard, recordedCron, runNowCron, runNowListKey, runRequested, type CronRunSettings, type RunNowRequest } from '../../../core/cron-runs'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { activeTenants } from '../../outbox/system'
 import { testRedis, type TestRedis } from '../../outbox/testing'
 import { useHealthRedis } from './redis'
-import { watchJobs } from './watch'
+import { jobsWatchClock, watchJobs } from './watch'
 import { ensureBuiltInRules } from '../../alerts/built-in'
 import { callerFor, COMMAND_SETTINGS } from '../../../core/command'
 import { systemContext } from '../../outbox/system'
@@ -110,7 +110,7 @@ describe('every cron writes its run', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     )
     await expect(job.run({ name: 'invoicing.sdiPoll', scheduledAt: new Date(Date.now() - 30_000) })).rejects.toThrow('did not answer')
     const [row] = await admin(`SELECT id, status, error FROM "CronRun" WHERE "jobKey" = 'invoicing.sdiPoll' AND "tenantId" = $1`, [tenantA])
-    expect(row).toMatchObject({ status: 'FAILED', error: 'Error: the database did not answer in time (made up)' })
+    expect(row).toMatchObject({ status: 'FAILED', error: "Error: it stopped before its end. The server's log says more." })
     const [audit] = await admin(`SELECT action FROM "AuditLog" WHERE "recordId" = $1`, [row!.id])
     expect(audit!.action).toBe('jobs.runFailed')
     const [emitted] = await admin(`SELECT payload FROM "OutboxEvent" WHERE type = 'jobs.run_finished' AND subject = $1`, [row!.id])
@@ -125,7 +125,7 @@ describe('GET /admin/jobs', () => {
     expect(answer.waitingKnown).toBe(true)
     expect(answer.jobs.length).toBeGreaterThan(40)
     expect(answer.jobs.find((job) => job.key === 'outbox.lag')).toMatchObject({ state: 'ok', runs7d: 1, failures7d: 0, lastRun: { status: 'SUCCEEDED' } })
-    expect(answer.jobs.find((job) => job.key === 'invoicing.sdiPoll')).toMatchObject({ state: 'failing', failures7d: 1, lastRun: { status: 'FAILED', error: 'Error: the database did not answer in time (made up)' } })
+    expect(answer.jobs.find((job) => job.key === 'invoicing.sdiPoll')).toMatchObject({ state: 'failing', failures7d: 1, lastRun: { status: 'FAILED', error: "Error: it stopped before its end. The server's log says more." } })
     expect(answer.jobs.find((job) => job.key === 'compliance.certificateExpiry')).toMatchObject({ state: 'never', lastRun: null, runNow: { held: null } })
     expect(answer.jobs.find((job) => job.key === 'notifications.digest')?.runNow.held).toBe('SCHEDULE_ONLY')
     expect(answer.jobs.find((job) => job.key === 'currency.ecbDaily')?.runNow.held).toBe('SWITCHED_OFF')
@@ -248,13 +248,12 @@ describe('a job that goes on past what it could not do', { timeout: SLOW_TEST_TI
     expect(shown).toMatchObject({ state: 'failing', lastGoodAt: null, failsInRow: 1, lastFailure: { whole: false, count: 1, cause: 'AWAY' } })
   })
 
-  it('the third time one after the other tells the Owner once; a failure that goes on is one turn for the log', async () => {
+  it('one bad night of a job of the night tells the Owner, once; a failure that goes on is one turn for the log', async () => {
+    expect(await watchJobs({ database, log: LOG })).toEqual({ raised: 1, cleared: 0 })
     await tick(30)
-    expect(await watchJobs({ database, log: LOG })).toEqual({ raised: 0, cleared: 0 })
     await tick(20)
     expect(await statuses(tenantA)).toEqual(['FAILED', 'FAILED', 'FAILED'])
     expect(await events()).toBe(1)
-    expect(await watchJobs({ database, log: LOG })).toEqual({ raised: 1, cleared: 0 })
     expect(await watchJobs({ database, log: LOG })).toEqual({ raised: 0, cleared: 0 })
     const [alert] = await alerts()
     expect(alert).toMatchObject({ tenantId: tenantA, state: 'OPEN', dedupeKey: `JOB_FAILING:${tenantA}:MAIL`, recordLabel: 'Nexus', facts: { topic: 'MAIL', jobs: KEY, late: 0 } })
@@ -285,5 +284,12 @@ describe('a job that goes on past what it could not do', { timeout: SLOW_TEST_TI
     broken = true
     const outcome = await runRequested([defineCron({ name: KEY, schedule: '30 9 * * *', run: async () => log.error({ err: new Error('x'), tenantId: tenantA }, 'a chase reminder could not be sent') })], { tenantId: tenantA, jobKey: KEY, requestId: newId(), requestedById: user, askedAt: new Date().toISOString() }, settings)
     expect(outcome).toBe('failed')
+  })
+
+  it('the watch runs when Redis stands still: it asks for no claim, and the other jobs run no tick then', async () => {
+    const silent = { set: () => Promise.reject(new Error('Connection is closed.')) } as unknown as Redis
+    const settings = { redis: silent, prefix: 'made-up', log: LOG }
+    expect(await runTick(jobsWatchClock({ database, log: LOG }), new Date(), settings)).toBe('ran')
+    expect(await runTick(defineCron({ name: 'made.up', schedule: '* * * * *', run: async () => {} }), new Date(), settings)).toBe('no_lock')
   })
 })

@@ -252,8 +252,8 @@ export const KINDS: Readonly<Record<RuleKind, KindSpec>> = Object.freeze({
     // This many failures one after the other; a job that did not run for twice its time, or hangs, needs no number.
     threshold: z.strictObject({ fails: whole(2, 20).default(3) }),
     // An hour, not a day: work that stops again after it ran must be told again.
-    builtIn: { name: { en: 'Work that runs by itself has stopped', it: 'Un lavoro automatico si è fermato' }, threshold: { fails: 3 }, severity: 'CRITICAL', cooldownMinutes: 60, recipientRole: 'owner' },
-    label: { en: 'Work that runs by itself has stopped', it: 'Lavori automatici fermi' },
+    builtIn: { name: { en: 'Work that runs by itself went wrong', it: 'Un lavoro automatico non è riuscito' }, threshold: { fails: 3 }, severity: 'CRITICAL', cooldownMinutes: 60, recipientRole: 'owner' },
+    label: { en: 'Work that runs by itself went wrong', it: 'Lavori automatici non riusciti' },
     recheck: [],
   }),
   WORKING_TIME_LIMIT: spec({

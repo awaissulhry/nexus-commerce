@@ -3,7 +3,7 @@ import { FACTORY_PERMISSIONS } from '../auth/permissions/catalogue'
 import { EVENT_CATALOGUE } from '../events/catalogue'
 import { dismissReasonProblem, errorKeyOf, fixPlaceOf, reasonCodeOf, reasonTextOf, retryHeldOf } from './errors'
 import { events } from './events'
-import { CronScheduleError, faultOf, illnessOf, jobStateOf, missedTickOf, nextRunOf, parseCron, partErrorOf, runErrorOf, runNowHeldOf, runNowKeyOf, tickKeyOf, topicOfJob, STUCK_AFTER_MS } from './jobs'
+import { CronScheduleError, faultOf, illnessOf, jobStateOf, missedTickOf, nextRunOf, parseCron, partErrorOf, runErrorOf, runNowHeldOf, runNowKeyOf, sharedErrorOf, tickKeyOf, topicOfJob, STUCK_AFTER_MS } from './jobs'
 import { INTEGRATION_HEALTH_PERMISSIONS } from './permissions'
 
 const ROME = 'Europe/Rome'
@@ -142,6 +142,20 @@ describe('when the Owner must hear of a job', () => {
     expect(ask({ failsInRow: 2, failingSince: ago(60) })).toBeNull()
     expect(ask({ failsInRow: 3, failingSince: ago(11) })).toBe('failing')
     expect(ask({ schedule: '* * * * *', failsInRow: 4, failingSince: ago(4) })).toBeNull()
+  })
+
+  it('one failure of a job that runs twice a day or less: three nights are three days nobody was told', () => {
+    const failed = { failsInRow: 1, failingSince: ago(60) }
+    expect(ask({ ...failed, schedule: '20 3 * * *', lastScheduledAt: new Date('2026-11-15T02:20:00Z') })).toBe('failing')
+    expect(ask({ ...failed, schedule: '0 6,18 * * *', lastScheduledAt: new Date('2026-11-16T05:00:00Z') })).toBe('failing')
+    expect(ask({ ...failed, schedule: '0 */8 * * *', lastScheduledAt: new Date('2026-11-16T07:00:00Z') })).toBeNull()
+    expect(ask({ ...failed, schedule: '20 3 * * *', failingSince: ago(5), lastScheduledAt: new Date('2026-11-15T02:20:00Z') })).toBeNull()
+  })
+
+  it('a job that stopped while it worked for several businesses: the name and the code, never the message', () => {
+    const error = Object.assign(new Error('Made-up Customer owes 120.00'), { code: 'ECONNREFUSED' })
+    expect(sharedErrorOf(error)).toBe("Error ECONNREFUSED: it stopped before its end. The server's log says more.")
+    expect(faultOf(sharedErrorOf(error))).toEqual({ whole: true, count: 1, cause: 'AWAY' })
   })
 
   it('no run for twice its time: a job of the night after two nights, one of every minute after half an hour', () => {

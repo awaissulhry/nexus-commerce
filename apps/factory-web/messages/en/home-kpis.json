@@ -342,7 +342,7 @@
       "STAMP_DUTY_DUE": "Stamp duty due soon",
       "REQUEST_NUMBERING_MISSING": "Requests have no numbering",
       "PROJECT_STALE": "Project past its target date and quiet",
-      "JOB_FAILING": "Work that runs by itself has stopped"
+      "JOB_FAILING": "Work that runs by itself went wrong"
     }
   },
   "history": {

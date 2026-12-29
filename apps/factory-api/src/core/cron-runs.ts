@@ -3,7 +3,7 @@ import { hostname } from 'node:os'
 import type { Redis } from 'ioredis'
 import type { FactoryDatabase } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { partErrorOf, runErrorOf, runNowKeyOf, tickKeyOf, type JobFault } from '@nexus/factory-domain/integration-health/jobs'
+import { partErrorOf, runErrorOf, runNowKeyOf, sharedErrorOf, tickKeyOf, type JobFault } from '@nexus/factory-domain/integration-health/jobs'
 import { activeTenants, asSystem, systemContext } from '../platform/outbox/system'
 import { callerFor, command } from './command'
 import { defineCron, runTick, type CronJob, type CronTick } from './cron'
@@ -162,7 +162,7 @@ export async function recordTick(job: CronJob, tick: CronTick, settings: CronRun
   try {
     await ear.run(said, () => job.run(tick))
   } catch (error) {
-    const message = runErrorOf(error)
+    const message = written.length > 1 ? sharedErrorOf(error) : runErrorOf(error)
     for (const run of written) await finish(run, message)
     throw error
   }

@@ -548,7 +548,7 @@ describe('B-W2b-24: a connection failing (INTEGRATION_FAILING) and the restore d
     const owners = await admin(`SELECT DISTINCT a."userId" FROM "RoleAssignment" a JOIN "Role" r ON r.id = a."roleId" WHERE r."tenantId" = $1 AND r.key = 'owner'`, [T])
     expect(told.map((row) => row.userId).sort()).toEqual(owners.map((row) => row.userId).sort())
     expect(told.map((row) => row.userId)).toContain(PEOPLE.owner)
-    const words = 'Mails and reminders that go by themselves: something has stopped. The list of jobs says what and since when.'
+    const words = 'Mails and reminders that go by themselves: something was not done, or not all of it. The list of jobs says what and since when.'
     const today = await ok('owner', 'GET', '/home/today?limit=200&include=ALERTS')
     expect(JSON.stringify(today)).toContain(words)
     expect(JSON.stringify(today)).not.toContain('ada@example.com')

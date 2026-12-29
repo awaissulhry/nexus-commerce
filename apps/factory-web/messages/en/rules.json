@@ -18,7 +18,7 @@
     "STAMP_DUTY_DUE": "Stamp duty quarters near their due day",
     "REQUEST_NUMBERING_MISSING": "Companies whose requests have no numbering",
     "PROJECT_STALE": "Projects past their target date and quiet for 14 days",
-    "JOB_FAILING": "Work that runs by itself has stopped"
+    "JOB_FAILING": "Work that runs by itself went wrong"
   },
   "when": {
     "ORDER_LATE_RISK": "When an order is promised within {daysBeforePromise} and is not ready, is late, or the floor says it will be",
@@ -39,7 +39,7 @@
     "STAMP_DUTY_DUE": "{daysBefore} before a quarter's stamp duty is due and not paid yet",
     "REQUEST_NUMBERING_MISSING": "When a company receives requests (a portal or inquiry addresses) without an active request numbering",
     "PROJECT_STALE": "When an open project is past its target date and has had no message for 14 days (its lead is told)",
-    "JOB_FAILING": "When work that runs by itself fails {fails} in a row, or does not run for twice its time"
+    "JOB_FAILING": "When work that runs by itself fails {fails} in a row (work of once a day: the first time), or does not run for twice its time"
   },
   "sentence": {
     "full": "{when} {place}, tell {recipient} by {channels} {cooldown}.",
