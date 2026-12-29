@@ -86,7 +86,9 @@ function ReadyPack({ shipment, model, actions }: { shipment: Shipment; model: Pa
   const included = (documents ?? []).filter((entry) => model.included.includes(entry.key))
   const weight = shipment.parcels.every((parcel) => parcel.grossWeightKg !== null) ? kilos(String(shipment.parcels.reduce((sum, parcel) => sum + Number(parcel.grossWeightKg), 0)), locale) : null
   const docName = (entry: PackDocument) => `${t(`docKind.${entry.kind}`)}${entry.label ? ` ${entry.label}` : ''}`
-  const printHeld = !documents ? t('pack.held.reading') : included.some((entry) => entry.fileId && model.readFiles && !model.files[entry.key]) ? t('pack.held.files') : null
+  // A ticked paper that could not be read is not on the paper: the driver would leave without it and nobody would hear of it.
+  const unread = included.filter((entry) => entry.fileId && model.readFiles && model.files[entry.key]?.problem)
+  const printHeld = !documents ? t('pack.held.reading') : unread.length > 0 ? t('pack.unread', { documents: unread.map(docName).join(', ') }) : included.some((entry) => entry.fileId && model.readFiles && !model.files[entry.key]) ? t('pack.held.files') : null
   return (
     <article className="fw-sh-pack">
       <header className="fw-sh-pack-head fw-sh-pack-screen">
@@ -103,6 +105,17 @@ function ReadyPack({ shipment, model, actions }: { shipment: Shipment; model: Pa
             <Printer size={14} aria-hidden /> {t('pack.print', { count: included.length })}
           </Button>
         </span>
+        {unread.length > 0 && (
+          <Banner
+            tone="danger"
+            title={t('pack.unread', { documents: unread.map(docName).join(', ') })}
+            action={
+              <Button size="sm" onClick={() => actions?.onRetry?.()}>
+                {t('common.retry')}
+              </Button>
+            }
+          />
+        )}
         {!model.readFiles && <Banner tone="info" title={t('pack.noFiles')} />}
         {shipment.status === 'CANCELLED' && <Banner tone="danger" title={t('pack.cancelled')} />}
       </header>
