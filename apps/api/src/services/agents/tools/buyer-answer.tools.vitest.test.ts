@@ -382,6 +382,8 @@ describe('save-answer-draft', () => {
     const one = await chat(), other = await chat()
     expect((await draft(one, { text: 'Guten Tag, schreiben Sie an https://shop.example.test bitte.' })).preview.warnings[0]).toContain('It cannot go out like this: eBay refuses links')
     expect((await draft(one, { text: `Bestellung ${other.order.channelOrderId}` })).error).toContain('not an order of this buyer')
+    // Two short signs that are also words of Italian ("e") do not make an English text a strange one.
+    expect((await draft(one, { english: 'Model D5E55 E: it leaves today.' })).preview?.english).toBe('Model D5E55 E: it leaves today.')
   })
 })
 

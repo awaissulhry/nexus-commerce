@@ -6,7 +6,7 @@
  * No word, name or address of a buyer goes into a preview, an error or a result: ids, order numbers, OUR words and counts only.
  */
 import type { CheckIssue } from '@nexus/shared/message-check'
-import { guessLanguage, languageName, MESSAGE_LANGUAGES } from '@nexus/shared/message-language'
+import { languageName, MESSAGE_LANGUAGES, sentenceLanguage } from '@nexus/shared/message-language'
 import { withoutPerson } from '@nexus/shared/message-privacy'
 import { channelName, ROUTE_WORDS, type MessageRoute, type ThreadDetail } from '@nexus/shared/messages'
 import { templateBox } from '@nexus/shared/saved-answer'
@@ -87,7 +87,8 @@ export async function readWords(args: WordArgs, chat: Chat): Promise<Words | { r
   }
   if (language === 'en') english = null
   else if (!english) return { refusal: `The buyer reads ${languageName(language)}. Give the same words in English too (english): the person who reads your request needs them` }
-  else if (['it', 'de', 'fr', 'es'].includes(guessLanguage(english) ?? '')) return { refusal: '“english” holds words of another language. Give the English of your text' }
+  // By the whole sentence: two short words ("e", "a") must not refuse a good text.
+  else if (['it', 'de', 'fr', 'es'].includes(sentenceLanguage(english) ?? '')) return { refusal: '“english” holds words of another language. Give the English of your text' }
   return { text, english, language, savedAnswer }
 }
 /** "[size]", "Fill in …": what stops the text, in one line; null = nothing. The wrong language stops Claude, it only warns a person. */

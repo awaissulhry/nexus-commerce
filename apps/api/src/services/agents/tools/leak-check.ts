@@ -163,7 +163,8 @@ async function ownOf(who: { orderId?: string | null; threadId?: string | null })
     for (const number of numbers) if (typeof number === 'string' || typeof number === 'number') own.numbers.add(plainNumber(String(number)))
     for (const number of [...one.shipments, ...one.mcfShipments].map((s) => s.trackingNumber).concat(one.returns.map((r) => r.returnTrackingNumber))) if (number) own.parcels.add(plainParcel(number))
     addMail(one.customerEmail)
-    for (const to of [shipToOf(one), shipToOf({ ...one, shippingAddressOverride: null })]) {
+    // The address we typed, and the one the channel sent.
+    for (const to of [shipToOf(one), shipToOf({ shippingAddress: one.shippingAddress })]) {
       addPhone(to.phone)
       for (const line of [to.line1, to.line2]) if (line) own.lines.add(plainLine(line))
     }
