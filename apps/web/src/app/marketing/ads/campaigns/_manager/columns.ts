@@ -14,6 +14,7 @@ import { COLUMN, PORTFOLIO_COLS, columnsOf, type SetId } from './columnSets'
 import { goalWords, heldWhy, isEbay, isTest, placesWords, rateWords, shopHeldWhy, span, typeWords } from './changes'
 import { DASH, count, dayWords, money, ordersWords, percent, ratio, whenWords } from './format'
 import { act, attrs, button, domCell, h, icon, link, losesCell, mark, muted, nameButton, nameWords, reactCell, tag, twoLines, type Draw, type Drawn } from './dom'
+import { NO_RATE } from './ebayListings'
 import { KIND_WORDS, MATCH_WORDS, SETTER_WORDS, SHOP_WORDS, STATUS_WORDS, isGoingBack, keywordWords, lowShort, matchOf, shopTone } from './levels'
 import { insideName, isLine, type Row } from './rows'
 import { searchUse } from './searchUse'
@@ -49,7 +50,6 @@ const numbersOf = (r: Row): { n: AdsManagerNumbers; cur: string | null } | null 
   r.kind === 'total' ? { n: r.numbers, cur: r.currency } : isLine(r) && r.line.level !== 'products' ? { n: r.line.numbers, cur: r.line.currency } : null
 const NOT_READ: Record<string, string> = { not_in_window: 'No day of this window was read', no_report: 'The shop gives no such number here', two_currencies: 'Its rows name two currencies, so its money cannot be added' }
 /** The server took the number out: this person may not see it. That is not "none" and not "no sale". */
-const NO_RATE = 'Nexus has no exchange rate for the money of this listing, so it cannot take the cost off its price'
 const notForYou = (why = NEEDS_MONEY): HTMLElement => muted(DASH, why) as HTMLElement
 const notRead = (r: Row): string | null => (isLine(r) && r.line.level !== 'products' && r.line.notRead ? NOT_READ[r.line.notRead] ?? 'Not read' : null)
 

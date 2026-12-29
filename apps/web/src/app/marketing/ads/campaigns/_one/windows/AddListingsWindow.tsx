@@ -21,8 +21,8 @@ import { DoneFoot, Results, outcomeWords, useFlow } from '../../_manager/windows
 import { marketplaceOf } from '../listings'
 import { BoxesOf, useBoxes } from '../../../_parts/boxes'
 
-interface Pick_ { id: string; name: string; imageUrl: string | null; losesOver: number | null | undefined; losesOverTax?: AdsTaxPair; priceCents: number | null; currency: string }
-const pickOf = (l: EbayListing): Pick_ => ({ id: l.itemId, name: l.title, imageUrl: l.imageUrl, losesOver: l.losesOver, losesOverTax: l.losesOverTax, priceCents: l.priceCents, currency: l.currency })
+interface Pick_ { id: string; name: string; imageUrl: string | null; losesOver: number | null | undefined; losesOverTax?: AdsTaxPair; noRate?: true; priceCents: number | null; currency: string }
+const pickOf = (l: EbayListing): Pick_ => ({ id: l.itemId, name: l.title, imageUrl: l.imageUrl, losesOver: l.losesOver, losesOverTax: l.losesOverTax, noRate: l.noRate, priceCents: l.priceCents, currency: l.currency })
 const MOST = 60
 
 export function AddListingsWindow({ line, onClose, onChanged }: { line: AdsManagerCampaignLine; onClose: () => void; onChanged: (o: readonly Outcome[]) => void }) {
@@ -51,7 +51,7 @@ export function AddListingsWindow({ line, onClose, onChanged }: { line: AdsManag
             </div>
             <div className="am-pick-r">
               <div className="am-pick-head"><b>{list.length} picked</b><Button size="xs" variant="quiet" heldReason={list.length ? undefined : 'Nothing is picked'} onClick={() => setList([])}><Trash2 size={12} aria-hidden /> Remove all</Button></div>
-              <ul className="am-pick-list">{list.map((l) => <li key={l.id} className="am-pick-row"><span className="am-pick-name am-two"><b title={l.name}>{l.name}</b><em>{l.losesOver != null ? <span className={over.includes(l) ? 'am-over' : ''}>{losesWords(limitsFrom(l.losesOver, l.losesOverTax)!, 'loses over')}</span> : l.losesOver === undefined ? '' : 'Cost not known'}</em>{general && !shopRate && l.losesOver == null && <Unknown losesOver={l.losesOver} />}</span><ToolbarButton icon={<X size={13} />} label={`Remove ${l.name}`} onClick={() => setList((x) => x.filter((y) => y !== l))} /></li>)}{!list.length && <li className="am-pick-row"><span className="am-sub">Nothing picked yet. Press “Add” at the left.</span></li>}</ul>
+              <ul className="am-pick-list">{list.map((l) => <li key={l.id} className="am-pick-row"><span className="am-pick-name am-two"><b title={l.name}>{l.name}</b><em>{l.losesOver != null ? <span className={over.includes(l) ? 'am-over' : ''}>{losesWords(limitsFrom(l.losesOver, l.losesOverTax)!, 'loses over')}</span> : l.losesOver === undefined ? '' : l.noRate ? 'Not known' : 'Cost not known'}</em>{general && !shopRate && l.losesOver == null && <Unknown losesOver={l.losesOver} noRate={l.noRate} />}</span><ToolbarButton icon={<X size={13} />} label={`Remove ${l.name}`} onClick={() => setList((x) => x.filter((y) => y !== l))} /></li>)}{!list.length && <li className="am-pick-row"><span className="am-sub">Nothing picked yet. Press “Add” at the left.</span></li>}</ul>
             </div>
           </div>
         </div>

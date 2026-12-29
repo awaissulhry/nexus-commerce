@@ -24,11 +24,15 @@ export interface EbayListing {
   /** The ads may take this part of a sale before it loses money. null: the cost is not known. undefined: this person may not see margins. */
   losesOver: number | null | undefined
   losesOverTax?: AdsTaxPair
+  /** It has its cost, but Nexus has no exchange rate for the money of the listing: to add a cost would not help. */
+  noRate?: true
   runs: Array<{ id: string; name: string; general: boolean; hidden: boolean; ratePct: number | null }>
   views: number; clicks: number; orders: number; /** null: not read, or not for this person. */ feesCents: number | null; salesCents: number | null; acos: number | null
 }
 export interface ListingGroup { key: string; name: string; market: string; imageUrl: string | null; stock: number | null; listings: EbayListing[]; /** The one with the most orders, when there is more than one to compare. */ best: EbayListing | null }
 
+/** Why nobody can say what a sale of it leaves, though its cost is known. */
+export const NO_RATE = 'Nexus has no exchange rate for the money of this listing, so it cannot take the cost off its price'
 export const marketOf = (marketplace: string): string => marketplace.replace(/^EBAY_/, '').replace(/^GB$/, 'UK')
 
 /** Rates stand with the ads of a campaign, by the listing's number. */
@@ -41,7 +45,7 @@ export function ratesOf(ads: readonly AdsManagerAdLine[]): Map<string, number> {
 export function listingGroups(wire: WireListings, rates: ReadonlyMap<string, number>): ListingGroup[] {
   const one = (l: WireListing, p: WireListings['products'][number] | null): EbayListing => ({
     key: `${l.marketplace}:${l.itemId}`, itemId: l.itemId, marketplace: l.marketplace, market: marketOf(l.marketplace), title: l.title ?? l.itemId, label: l.listing?.label ?? 'Listing', main: !l.listing?.aliasId && !!l.listing?.linked,
-    priceCents: l.priceCents, currency: l.currency, stock: l.quantity, imageUrl: l.imageUrl, matched: !!p, productId: l.listing?.productId ?? p?.productId ?? null, hasCost: !!p?.hasCost, costCents: p ? p.costPriceCents : null, losesOver: l.breakEvenAdRatePct, losesOverTax: l.breakEvenTax,
+    priceCents: l.priceCents, currency: l.currency, stock: l.quantity, imageUrl: l.imageUrl, matched: !!p, productId: l.listing?.productId ?? p?.productId ?? null, hasCost: !!p?.hasCost, costCents: p ? p.costPriceCents : null, losesOver: l.breakEvenAdRatePct, losesOverTax: l.breakEvenTax, ...(l.economicsStatus === 'MISSING_RATE' ? { noRate: true as const } : {}),
     runs: l.campaigns.map((c) => ({ id: c.id, name: c.name, general: c.fundingModel === 'COST_PER_SALE', hidden: c.adHidden, ratePct: rates.get(`${c.id}:${l.itemId}`) ?? null })),
     views: l.metrics.impressions, clicks: l.metrics.clicks, orders: l.metrics.soldQty, feesCents: l.metrics.adFeesCents ?? null, salesCents: l.metrics.salesCents ?? null, acos: l.metrics.acosPct ?? null,
   })
