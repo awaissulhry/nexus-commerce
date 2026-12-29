@@ -35,7 +35,7 @@ export async function garmentLabelsPdf(caller: CommandCaller, entryIds: readonly
     const header = await caller.withClient((db) => readHeader(db, workOrderId))
     if (!header || !mayPrint(context, header)) throw new NotFoundError('Work order not found.')
     const own = rows.filter((row) => row.workOrderId === workOrderId)
-    if (own.some((row) => now.getTime() - row.createdAt.getTime() > PDF_MINUTES * 60_000)) throw new InvalidStateError('These labels were printed a while ago. Print them again, with the reason.')
+    if (own.some((row) => now.getTime() - row.createdAt.getTime() > PDF_MINUTES * 60_000)) throw new InvalidStateError('These labels were printed a while ago. Print them again, with the reason.', 'Queste etichette sono state stampate un po’ di tempo fa. Ristampale e scrivi il motivo.')
     numbers.push(header.number)
     const cells = await caller.withClient((db) => readCells(db, header.id))
     const forWhom = await forWhomOf(caller, header, cells)
@@ -53,8 +53,8 @@ export async function garmentLabelsPdf(caller: CommandCaller, entryIds: readonly
     }
   }
   const count = pages.reduce((sum, page) => sum + page.copies, 0)
-  if (count === 0) throw new InvalidStateError('None of these garments takes a label any more.')
-  if (count > MAX_BATCH_LABELS * 10) throw new InvalidStateError(`${count} labels are too many for one file: print size by size.`)
+  if (count === 0) throw new InvalidStateError('None of these garments takes a label any more.', 'Nessuno di questi capi prende più un’etichetta.')
+  if (count > MAX_BATCH_LABELS * 10) throw new InvalidStateError(`${count} labels are too many for one file: print size by size.`, `${count} etichette sono troppe per un solo file: stampa una taglia alla volta.`)
   await command(caller, { name: 'production.garmentLabelsPdf', idempotencyKey, input: { entryIds: ids } }, async (tools) => {
     for (const workOrderId of new Set(rows.map((row) => row.workOrderId))) {
       const held = await holdOnLabels(tools.tx, tools.context, { workOrderId })

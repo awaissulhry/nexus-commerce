@@ -1,5 +1,5 @@
 import type { Uom } from '@nexus/factory-db'
-import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -136,10 +136,10 @@ export async function receiveUnplanned(caller: CommandCaller & Logger, body: Unp
   const context = receiverOf(caller)
   const site = await siteOf(caller, context)
   if (!can(actorOf(context), INVENTORY_RECEIVE, { companyId: site.companyId, siteId: site.id })) throw new NotFoundError('Site not found.')
-  if (Boolean(body.holdingLocationId) === Boolean(body.placeCode)) throw new ValidationError('Name the holding place once: the one suggested, or the label you scanned.', [{ path: 'body/placeCode', message: 'Scan the holding place.' }])
+  if (Boolean(body.holdingLocationId) === Boolean(body.placeCode)) throw new ValidationError('Name the holding place once: the one suggested, or the label you scanned.', [{ path: 'body/placeCode', ...inWords('Scan the holding place.', 'Scansiona il posto di attesa.') }], 'Indica il posto di attesa una volta sola: quello proposto, o l’etichetta che hai scansionato.')
   // The supplier, from the tenant's system scope (the floor role reads no party): a supplier of ours, active.
   const supplier = isUuid(body.supplierId) ? await asTenantSystem(caller, context).withClient((client) => client.party.findUnique({ where: { id: body.supplierId }, select: { id: true, roles: true, status: true, code: true } })) : null
-  if (!supplier || !supplier.roles.includes('SUPPLIER') || supplier.status !== 'ACTIVE') throw new ValidationError('Pick one of our active suppliers.', [{ path: 'body/supplierId', message: 'An active supplier.' }])
+  if (!supplier || !supplier.roles.includes('SUPPLIER') || supplier.status !== 'ACTIVE') throw new ValidationError('Pick one of our active suppliers.', [{ path: 'body/supplierId', ...inWords('An active supplier.', 'Un fornitore attivo.') }], 'Scegli uno dei nostri fornitori attivi.')
 
   const { result } = await command(caller, { name: 'inventory.receiveUnplanned', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
@@ -194,10 +194,10 @@ export async function receiveUnplannedInCommand(
   const planned = body.lines.flatMap((line, index) => {
     const at = `body/lines/${index}`
     const item = items.get(line.itemId)
-    if (!item || (item.status !== 'ACTIVE' && !input.again) || item.tracking === 'SERIAL') return refuse({ path: `${at}/itemId`, message: 'Not one of our materials.' })
+    if (!item || (item.status !== 'ACTIVE' && !input.again) || item.tracking === 'SERIAL') return refuse({ path: `${at}/itemId`, ...inWords('Not one of our materials.', 'Non è uno dei nostri materiali.') })
     const colour = line.itemColourId ? colours.get(line.itemColourId) : undefined
-    if (line.itemColourId && (!colour || colour.itemId !== item.id)) return refuse({ path: `${at}/itemColourId`, message: `Not a colour of ${item.code}.` })
-    if (!line.itemColourId && coloured.has(item.id) && !input.again) return refuse({ path: `${at}/itemColourId`, message: `${item.code} comes in colours: pick the colour that came.` })
+    if (line.itemColourId && (!colour || colour.itemId !== item.id)) return refuse({ path: `${at}/itemColourId`, ...inWords(`Not a colour of ${item.code}.`, `Non è un colore di ${item.code}.`) })
+    if (!line.itemColourId && coloured.has(item.id) && !input.again) return refuse({ path: `${at}/itemColourId`, ...inWords(`${item.code} comes in colours: pick the colour that came.`, `${item.code} c’è in più colori: scegli il colore arrivato.`) })
     const shape = unplannedLineProblems(line, { code: item.code, tracking: item.tracking as 'NONE' | 'LOT' | 'HIDE' })
     if (shape.length > 0) return refuse(...shape.map((issue) => ({ path: `${at}/${issue.path}`, message: issue.message })))
     const uom = line.uom ?? item.baseUom
@@ -205,9 +205,9 @@ export async function receiveUnplannedInCommand(
     if (base.problem) return refuse({ path: `${at}/${base.problem.path}`, message: base.problem.message })
     return [{ seq: (index + 1) * 10, item, colour: colour ?? null, quantity: quantityOf(line.quantity)!, uom, baseQuantity: quantityText(base.baseQuantity), hideCount: item.tracking === 'HIDE' ? (line.hideCount ?? null) : null, note: blank(line.note) }]
   })
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The lines cannot be taken in as they are.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The lines cannot be taken in as they are.', problems, problems.length === 1 ? undefined : 'Così le righe non si possono ricevere.')
   const receivedAt = body.receivedAt ? parseInstant(body.receivedAt)! : now
-  if (receivedAt.getTime() > now.getTime() + CLOCK_SLACK_MS) throw new ValidationError('The goods cannot arrive in the future.', [{ path: 'body/receivedAt', message: 'Now or earlier.' }])
+  if (receivedAt.getTime() > now.getTime() + CLOCK_SLACK_MS) throw new ValidationError('The goods cannot arrive in the future.', [{ path: 'body/receivedAt', ...inWords('Now or earlier.', 'Adesso o prima.') }], 'La merce non può arrivare nel futuro.')
 
   // 2. The receipt (OPEN, no order, in the holding place) and its lines: no move.
   const receiptId = newId()

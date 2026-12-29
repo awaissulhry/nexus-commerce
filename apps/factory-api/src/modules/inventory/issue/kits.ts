@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -335,7 +335,7 @@ export async function pickListSheets(caller: CommandCaller, query: { readonly wo
   const context = stockContextOf(caller)
   const ids = [...new Set(query.workOrderIds.split(',').map((value) => value.trim()).filter((value) => value !== ''))]
   if (ids.length === 0 || ids.length > MAX_SHEETS || ids.some((value) => !isUuid(value))) {
-    throw new ValidationError(`Name 1 to ${MAX_SHEETS} work orders by their ids.`, [{ path: 'querystring/workOrderIds', message: `Comma-separated work order ids, 1 to ${MAX_SHEETS}.` }])
+    throw new ValidationError(`Name 1 to ${MAX_SHEETS} work orders by their ids.`, [{ path: 'querystring/workOrderIds', ...inWords(`Comma-separated work order ids, 1 to ${MAX_SHEETS}.`, `Da 1 a ${MAX_SHEETS} ordini di lavoro, separati da una virgola.`) }], `Indica da 1 a ${MAX_SHEETS} ordini di lavoro.`)
   }
   return caller.withClient(async (db) => {
     const headers: PickHeader[] = []
@@ -422,14 +422,14 @@ const databaseRefusalOf = (caller: CommandCaller, error: unknown, audience: stri
 export async function createPickLists(caller: CommandCaller, body: CreatePickListsInput, idempotencyKey?: string): Promise<{ results: CreateResult[]; created: number }> {
   const context = officeContextOf(caller) // the route is the office's (manifest)
   const ids = [...new Set(body.workOrderIds)]
-  if (ids.length === 0 || ids.length > MAX_PICK_LISTS) throw new ValidationError(`Create 1 to ${MAX_PICK_LISTS} pick lists at once.`, [{ path: 'body/workOrderIds', message: `1 to ${MAX_PICK_LISTS} work orders.` }])
+  if (ids.length === 0 || ids.length > MAX_PICK_LISTS) throw new ValidationError(`Create 1 to ${MAX_PICK_LISTS} pick lists at once.`, [{ path: 'body/workOrderIds', ...inWords(`1 to ${MAX_PICK_LISTS} work orders.`, `Da 1 a ${MAX_PICK_LISTS} ordini di lavoro.`) }], `Crea da 1 a ${MAX_PICK_LISTS} liste di prelievo alla volta.`)
   const site = await caller.withClient((db) => db.site.findUnique({ where: { id: body.siteId }, select: SITE_COLUMNS }))
   if (!site || !mayAt(context, INVENTORY_RESERVE, { companyId: site.companyId, siteId: site.id })) throw new NotFoundError('Site not found.')
   const results: CreateResult[] = []
   for (const [index, workOrderId] of ids.entries()) {
     const header = await caller.withClient((db) => readPickHeader(db, workOrderId))
     if (!header || header.siteId !== site.id || !mayPick(context, INVENTORY_RESERVE, header)) {
-      results.push({ workOrderId, number: null, outcome: 'REFUSED', reserved: [], short: [], refusal: { code: 'NOT_FOUND', message: 'Not a work order of this site.' } })
+      results.push({ workOrderId, number: null, outcome: 'REFUSED', reserved: [], short: [], refusal: { code: 'NOT_FOUND', ...inWords('Not a work order of this site.', 'Non è un ordine di lavoro di questo stabilimento.') } })
       continue
     }
     if (!(PICKABLE as readonly string[]).includes(header.status)) {

@@ -47,6 +47,6 @@ export function queueBinLabel(caller: CommandCaller, input: { readonly printerId
 /** The labels as one PDF of the stock's size (each label's copies, then the next). */
 export async function binLabelsPdf(labels: readonly BinLabel[], stock: { readonly widthMm: number; readonly heightMm: number }, copies: number): Promise<Buffer> {
   const problems = stockProblems({ widthMm: stock.widthMm, heightMm: stock.heightMm, dpi: 203 })
-  if (problems.length > 0) throw new ValidationError('The label stock is not valid.', problems.map((issue) => ({ path: `body/${issue.path.replace(/^printer\//, '')}`, message: issue.message })))
+  if (problems.length > 0) throw new ValidationError('The label stock is not valid.', problems.map((issue) => ({ path: `body/${issue.path.replace(/^printer\//, '')}`, message: issue.message })), 'Il formato dell’etichetta non è valido.')
   return renderLabelPdf(labels, stock, copies)
 }

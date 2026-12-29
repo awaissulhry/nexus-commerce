@@ -41,7 +41,7 @@ import { finalReleaseGate, labelPrintGate, type LabelGate } from '../../complian
 import { recordRefusals, type PendingRefusal } from '../../compliance/gates/gate'
 import { inspectorOf, mayOn, signerOf, finalWorkOrder, type FinalHeader, type Inspector } from '../../quality/final/access'
 import { checkWayOf, netReleasedOf, releasedBaskets, standingChecksOf, type StandingCheck } from '../../quality/final/basket-check'
-import { cellGate, documentBlockers, makerCheck, MakerRefusedError, ReleaseRefusedError, type Identity } from '../../quality/final/facts'
+import { cellGate, documentBlockers, madeInItalian, makerCheck, MakerRefusedError, ReleaseRefusedError, type Identity } from '../../quality/final/facts'
 import { decideInCommand, openInCommand } from '../../quality/final/inspections'
 import { preRead, releaseInCommand, type PreRead, type ReleaseMay } from '../../quality/final/releases'
 import { lockRelease, makersOf, readInspection, type Makers } from '../../quality/final/store'
@@ -182,7 +182,7 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
   const pre = await preRead(caller, header, inspection)
   const identity = pre.releaser
   const maker = makerCheck(identity, facts.makers, header.number)
-  if (maker.made) throw new MakerRefusedError(maker.words)
+  if (maker.made) throw new MakerRefusedError(maker.words, madeInItalian(header.number))
 
   /** The stage, once it is known whether the garments have their label. */
   let stageOf: (labelToCome: boolean) => Looked['stage']

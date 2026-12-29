@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, said, bothOf } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { markMoney } from '@nexus/factory-domain/money/marked'
@@ -249,7 +249,7 @@ export async function setItemStatus(caller: CommandCaller, itemId: string, statu
     if (current.status === status) refuse(status === 'ARCHIVED' ? 'ARCHIVED' : 'NOT_ARCHIVED', status === 'ARCHIVED' ? 'This PPE item is archived already.' : PPE_REFUSALS.NOT_ARCHIVED)
     if (status === 'ARCHIVED') {
       const kits = await tx.ppeKitLine.findMany({ where: { ppeItemId: itemId, roleSheet: { status: 'ACTIVE' } }, select: { roleSheet: { select: { code: true } } }, take: 10 })
-      if (kits.length > 0) refuse('IN_KIT', `${PPE_REFUSALS.IN_KIT} (${[...new Set(kits.map((line) => line.roleSheet.code))].join(', ')})`)
+      if (kits.length > 0) refuse('IN_KIT', said(`${PPE_REFUSALS.IN_KIT} (${[...new Set(kits.map((line) => line.roleSheet.code))].join(', ')})`, `${bothOf(PPE_REFUSALS.IN_KIT)?.it ?? PPE_REFUSALS.IN_KIT} (${[...new Set(kits.map((line) => line.roleSheet.code))].join(', ')})`))
     }
     await tx.ppeItem.update({ where: { id: itemId }, data: { status, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     tools.audit({ action: name, recordType: 'PpeItem', recordId: itemId, companyId: current.companyId, before: { status: current.status }, after: { status } })
@@ -267,7 +267,7 @@ export async function addCommonItems(caller: CommandCaller, body: { readonly com
   assertMayWriteAt(context, SAFETY_PPE_MANAGE, { companyId: company.id, siteId: null }, MANAGE_WORDS)
   const wanted = body.codes ? new Set(body.codes.map(normalPpeCode)) : null
   const unknown = wanted ? [...wanted].filter((code) => !COMMON_PPE.some((item) => item.code === code)) : []
-  if (unknown.length > 0) throw problemsError([{ path: 'body/codes', message: `Not a common item: ${unknown.join(', ')}.` }], 'Pick common items by their code.')
+  if (unknown.length > 0) throw problemsError([{ path: 'body/codes', ...inWords(`Not a common item: ${unknown.join(', ')}.`, `Non è un articolo comune: ${unknown.join(', ')}.`) }], 'Pick common items by their code.')
   const { result } = await command(caller, { name: 'safety.addCommonPpeItems', idempotencyKey, input: body }, async (tools) => {
     const ids: string[] = []
     const skipped: string[] = []

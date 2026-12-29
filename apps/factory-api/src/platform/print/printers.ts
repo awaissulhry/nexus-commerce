@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { PRINT_MANAGE, PRINT_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -117,7 +117,7 @@ function mayManage(caller: CommandCaller, scope: { companyId: string; siteId: st
 
 /** A FAKE printer only where the fake relay exists (local and test): production has no relay until the Owner picks one. */
 function relayProblems(relay: PrintRelayKind): Issue[] {
-  return processPrintRelays().relayFor(relay) ? [] : [{ path: 'body/relay', message: `No ${relay} print relay serves this environment.` }]
+  return processPrintRelays().relayFor(relay) ? [] : [{ path: 'body/relay', ...inWords(`No ${relay} print relay serves this environment.`, `Qui nessun sistema di stampa ${relay} è collegato.`) }]
 }
 
 export interface CreatePrinter {
@@ -139,9 +139,9 @@ export async function createPrinter(caller: CommandCaller, input: CreatePrinter,
   mayManage(caller, { companyId: site.companyId, siteId: site.id })
   const shape = { kind: input.kind, relayTarget: input.relayTarget, dpi: input.dpi ?? null, labelWidthMm: input.labelWidthMm ?? null, labelHeightMm: input.labelHeightMm ?? null }
   const problems = [...printerProblems(shape), ...relayProblems(input.relay)]
-  if (problems.length > 0) throw new ValidationError('The printer is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The printer is not valid.', problems, 'La stampante non è valida.')
   const taken = await caller.withClient((client) => client.printer.findFirst({ where: { siteId: site.id, code: input.code }, select: { id: true } }))
-  if (taken) throw new ConflictError(`The site already has a printer ${input.code}.`)
+  if (taken) throw new ConflictError(`The site already has a printer ${input.code}.`, `Lo stabilimento ha già una stampante ${input.code}.`)
 
   const { result } = await command(caller, { name: 'print.createPrinter', idempotencyKey, input }, async ({ tx, audit, now, context }) => {
     const id = newId()
@@ -179,7 +179,7 @@ export async function updatePrinter(caller: CommandCaller, printerId: string, in
     ...(input.status === undefined ? {} : { status: input.status }),
   }
   const problems = printerProblems({ ...before, ...changes })
-  if (problems.length > 0) throw new ValidationError('The printer is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The printer is not valid.', problems, 'La stampante non è valida.')
   // B-W2b-391: a printer the station prints to straight keeps an address its browser reaches.
   const direct = before.mode === 'DIRECT' ? modeProblem({ kind: before.kind, relayTarget: changes.relayTarget ?? before.relayTarget }, 'DIRECT') : null
   if (direct) throw new ConflictError(direct)

@@ -28,7 +28,7 @@ export async function printWithoutFibres(caller: CommandCaller, workOrderId: str
   const header = await caller.withClient((db) => readHeader(db, workOrderId))
   if (!header || !mayPrint(context, header)) throw new NotFoundError('Work order not found.')
   const labelTemplateId = header.labelTemplateId
-  if (!labelTemplateId) throw new InvalidStateError(`Work order ${header.number} has no garment label yet.`)
+  if (!labelTemplateId) throw new InvalidStateError(`Work order ${header.number} has no garment label yet.`, `L’ordine di lavoro ${header.number} non ha ancora un’etichetta del capo.`)
   const reason = body.reason.trim()
   // What is missing now, in every colour: a yes is for something, and it is kept for what. Something new asks again.
   const reader = context.audience === 'office' ? caller : asTenantSystem(caller)
@@ -37,7 +37,7 @@ export async function printWithoutFibres(caller: CommandCaller, workOrderId: str
     const label = await db.labelTemplate.findUnique({ where: { id: labelTemplateId }, select: { composition: true } })
     return fibres && label ? lackingIn(compositionOf(label.composition).composition, [...fibres.lines.values()]) : []
   })
-  if (lacks.length === 0) throw new InvalidStateError('The label names the fibres of every textile part now: print it.')
+  if (lacks.length === 0) throw new InvalidStateError('The label names the fibres of every textile part now: print it.', 'Adesso l’etichetta dice le fibre di ogni parte in tessuto: stampala.')
   const { result } = await command(caller, { name: 'production.labelWithoutFibres', idempotencyKey, input: { workOrderId, ...body } }, async (tools) => {
     const { tx, now } = tools
     await scanWorkOrderLock(tx, context.tenantId, header.id)

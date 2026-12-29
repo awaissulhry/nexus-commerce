@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { depthRefusal, type DepthRefusal } from './refusals'
 
 /**
@@ -61,20 +61,20 @@ const minutesOk = (value: number) => Number.isInteger(value) && value >= ROUTING
 /** A rule as it will stand after a change (the API merges the change onto the row first); paths without `body/`. */
 export function ruleProblems(rule: RuleDraft): Issue[] {
   const problems: Issue[] = []
-  if (rule.seq !== undefined && (!Number.isInteger(rule.seq) || rule.seq < 0 || rule.seq > ROUTING_LIMITS.seq)) problems.push({ path: 'seq', message: `A place in the list from 0 to ${ROUTING_LIMITS.seq}.` })
+  if (rule.seq !== undefined && (!Number.isInteger(rule.seq) || rule.seq < 0 || rule.seq > ROUTING_LIMITS.seq)) problems.push({ path: 'seq', ...inWords(`A place in the list from 0 to ${ROUTING_LIMITS.seq}.`, `Un posto nell’elenco da 0 a ${ROUTING_LIMITS.seq}.`) })
   const team = rule.teamId ?? null
   const technician = rule.technicianId ?? null
-  if ((team === null) === (technician === null)) problems.push({ path: team === null ? 'teamId' : 'technicianId', message: 'A rule sends requests to one team of the site or one technician: name exactly one.' })
+  if ((team === null) === (technician === null)) problems.push({ path: team === null ? 'teamId' : 'technicianId', ...inWords('A rule sends requests to one team of the site or one technician: name exactly one.', 'Una regola manda le richieste a una squadra dello stabilimento o a un tecnico: indicane uno solo.') })
   const after = rule.escalateAfterMinutes ?? null
   const to = rule.escalateToId ?? null
   const again = rule.escalateAgainAfterMinutes ?? null
   const againTo = rule.escalateAgainToId ?? null
-  if ((after === null) !== (to === null)) problems.push({ path: after === null ? 'escalateAfterMinutes' : 'escalateToId', message: 'An escalation names both the minutes and the person, or neither.' })
-  if (after !== null && !minutesOk(after)) problems.push({ path: 'escalateAfterMinutes', message: `From ${ROUTING_LIMITS.minMinutes} to ${ROUTING_LIMITS.maxMinutes} minutes.` })
-  if ((again === null) !== (againTo === null)) problems.push({ path: again === null ? 'escalateAgainAfterMinutes' : 'escalateAgainToId', message: 'A second escalation names both the minutes and the person, or neither.' })
-  if (again !== null && !minutesOk(again)) problems.push({ path: 'escalateAgainAfterMinutes', message: `From ${ROUTING_LIMITS.minMinutes} to ${ROUTING_LIMITS.maxMinutes} minutes.` })
-  if (again !== null && after === null) problems.push({ path: 'escalateAgainAfterMinutes', message: 'A second escalation comes only after a first one.' })
-  if (again !== null && after !== null && again <= after) problems.push({ path: 'escalateAgainAfterMinutes', message: 'The second escalation comes later than the first.' })
+  if ((after === null) !== (to === null)) problems.push({ path: after === null ? 'escalateAfterMinutes' : 'escalateToId', ...inWords('An escalation names both the minutes and the person, or neither.', 'Per avvisare un’altra persona indica sia i minuti sia la persona, o nessuno dei due.') })
+  if (after !== null && !minutesOk(after)) problems.push({ path: 'escalateAfterMinutes', ...inWords(`From ${ROUTING_LIMITS.minMinutes} to ${ROUTING_LIMITS.maxMinutes} minutes.`, `Da ${ROUTING_LIMITS.minMinutes} a ${ROUTING_LIMITS.maxMinutes} minuti.`) })
+  if ((again === null) !== (againTo === null)) problems.push({ path: again === null ? 'escalateAgainAfterMinutes' : 'escalateAgainToId', ...inWords('A second escalation names both the minutes and the person, or neither.', 'Per il secondo avviso indica sia i minuti sia la persona, o nessuno dei due.') })
+  if (again !== null && !minutesOk(again)) problems.push({ path: 'escalateAgainAfterMinutes', ...inWords(`From ${ROUTING_LIMITS.minMinutes} to ${ROUTING_LIMITS.maxMinutes} minutes.`, `Da ${ROUTING_LIMITS.minMinutes} a ${ROUTING_LIMITS.maxMinutes} minuti.`) })
+  if (again !== null && after === null) problems.push({ path: 'escalateAgainAfterMinutes', ...inWords('A second escalation comes only after a first one.', 'Il secondo avviso viene solo dopo un primo.') })
+  if (again !== null && after !== null && again <= after) problems.push({ path: 'escalateAgainAfterMinutes', ...inWords('The second escalation comes later than the first.', 'Il secondo avviso viene più tardi del primo.') })
   return problems
 }
 

@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
-import { ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_DOWNGRADE } from '@nexus/factory-domain/production/repair/permissions'
@@ -36,7 +36,7 @@ import { viaCell, workOrderWhere } from '../work-orders/scope' // B-PR-05
 import { DOWNGRADE_COLUMNS, downgradesOfSource, lockDowngrade, readDowngrade, readOrder, type DowngradeRow, type Reader } from './store'
 // B-W2b-219: the second-quality move by the row's moveId.
 import { movesOfDowngrades, originalAmong, originalMoveOf } from './downgrade-move'
-import { inWords } from '../settings/cutting-rules'
+import { inWords as ruleInWords } from '../settings/cutting-rules'
 import { customerOfRow, workOrderCustomers } from '../work-orders/customers' // F-PR-02
 import { onItsClock, sitesToday } from '../../../core/today'
 import { companyDay } from '../../../core/zones'
@@ -192,7 +192,7 @@ export async function downgrade(caller: CommandCaller, body: DowngradeBody, idem
   if (!known?.order || !may(context, PRODUCTION_SCRAP_VIEW, known.order)) throw new NotFoundError('Scrap not found.')
   assertMay(context, PRODUCTION_DOWNGRADE, known.order, 'Scrap')
   if (body.target === 'ITEM' && !body.itemId) throw bodyIssue('itemId', 'Name the second-quality item the garments are kept as.')
-  const { result, replayed } = await inWords(() => command(caller, { name: 'production.downgrade', idempotencyKey, input: body }, async (tools) => {
+  const { result, replayed } = await ruleInWords(() => command(caller, { name: 'production.downgrade', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
     // The work order's issue lock (a scan takes it shared): its scrap does not change under the downgrade.
     await lockWorkOrderIssues(tx, context.tenantId, known.order!.id)
@@ -305,7 +305,7 @@ async function postMovesOrRefuse(tools: CommandTools, drafts: MoveDraft[], optio
     return await postMoves(tools, drafts, options)
   } catch (error) {
     if (error instanceof InsufficientStockError) {
-      return refuse({ code: 'GARMENTS_MOVED', message: `The garments of this downgrade are no longer all in their place: ${error.message}`, fix: 'Move them back to that place first, or correct the stock there.' })
+      return refuse({ code: 'GARMENTS_MOVED', ...inWords(`The garments of this downgrade are no longer all in their place: ${error.message}`, `I capi di questo passaggio a seconda scelta non sono più tutti al loro posto: ${error.words?.it ?? error.message}`), fix: 'Move them back to that place first, or correct the stock there.' })
     }
     throw error
   }
@@ -317,10 +317,10 @@ export async function withdrawDowngrade(caller: CommandCaller, downgradeId: stri
   const known = await caller.withClient((db) => readDowngrade(db, downgradeId))
   if (!known || !may(context, PRODUCTION_SCRAP_VIEW, downgradeReach(known))) throw new NotFoundError('Downgrade not found.')
   assertMay(context, PRODUCTION_DOWNGRADE, downgradeReach(known), 'Downgrade')
-  const { result, replayed } = await inWords(() => command(caller, { name: 'production.withdrawDowngrade', idempotencyKey, input: { downgradeId, ...body } }, async (tools) => {
+  const { result, replayed } = await ruleInWords(() => command(caller, { name: 'production.withdrawDowngrade', idempotencyKey, input: { downgradeId, ...body } }, async (tools) => {
     const { tx } = tools
     const row = (await lockDowngrade(tx, downgradeId))!
-    if (row.version !== body.version) throw new ConflictError(`This downgrade changed since you read it (version ${row.version}, not ${body.version}): read it again.`)
+    if (row.version !== body.version) throw new ConflictError(`This downgrade changed since you read it (version ${row.version}, not ${body.version}): read it again.`, `Questo passaggio a seconda scelta è cambiato da quando lo hai letto (versione ${row.version}, non ${body.version}): rileggilo.`)
     const refusal = withdrawRefusal(row)
     if (refusal) refuse(refusal)
     const order = (await readOrder(tx, row.workOrderId))!

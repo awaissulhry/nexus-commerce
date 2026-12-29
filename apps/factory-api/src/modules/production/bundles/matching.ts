@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { PRODUCTION_BUNDLES } from '@nexus/factory-domain/production/bundles/permissions'
 import { cellSets, pairRefusal, shadeOf, type SetBundle } from '@nexus/factory-domain/production/bundles/sets'
@@ -73,12 +73,12 @@ export async function workOrderSets(caller: CommandCaller, workOrderId: string) 
 export async function checkSet(caller: CommandCaller, query: { readonly bundleIds: readonly string[] }) {
   const context = workerOf(caller)
   const ids = [...new Set(query.bundleIds)]
-  if (ids.length < 2) throw new ValidationError('Name at least two bundles to pair.', [{ path: 'querystring/bundleIds', message: 'At least two bundle ids.' }])
+  if (ids.length < 2) throw new ValidationError('Name at least two bundles to pair.', [{ path: 'querystring/bundleIds', ...inWords('At least two bundle ids.', 'Almeno due fasci.') }], 'Per abbinare servono almeno due fasci.')
   return caller.withClient(async (db) => {
     const rows = ids.every(isUuid) ? await db.bundle.findMany({ where: { id: { in: ids } }, select: BUNDLE_COLUMNS }) : []
     const headers = await Promise.all([...new Set(rows.map((row) => row.workOrderId))].map((id) => readHeader(db, id)))
     const reachable = rows.length === ids.length && headers.every((header) => header && mayBundle(context, PRODUCTION_BUNDLES, header))
-    if (!reachable) throw new NotFoundError('Not bundles of this site: scan the bundles’ tickets.')
+    if (!reachable) throw new NotFoundError('Not bundles of this site: scan the bundles’ tickets.', 'Non sono fasci di questo stabilimento: scansiona i cartellini dei fasci.')
     const bundles = await setBundlesOf(db, rows)
     const refusal = pairRefusal(bundles)
     const shades = [...new Set(bundles.flatMap((bundle) => bundle.shades))].sort()

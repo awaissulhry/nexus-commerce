@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -159,7 +159,7 @@ export async function setCustomerSupervisor(caller: CommandCaller, partyId: stri
   const actor = actorOf(context)
   const { party, scopes } = await caller.withClient((db) => reachedCustomer(db, actor, partyId))
   // The default moves the customer's orders at every one of its companies: set by who manages it at all of them.
-  if (!reachesEvery(actor, PRODUCTION_BRAND_MANAGE, scopes)) throw new ForbiddenError("Your role does not set this customer's production supervisor at every company it works with.")
+  if (!reachesEvery(actor, PRODUCTION_BRAND_MANAGE, scopes)) throw new ForbiddenError("Your role does not set this customer's production supervisor at every company it works with.", 'Il tuo ruolo non può scegliere il responsabile di produzione di questo cliente in tutte le aziende con cui lavora.')
   if (!isCustomer(party)) {
     const message = 'A production supervisor is set only for a customer or a brand.'
     throw new DomainError('conflict', message, [{ path: 'params/partyId', message }])
@@ -172,7 +172,7 @@ export async function setCustomerSupervisor(caller: CommandCaller, partyId: stri
     if (body.version !== before.version) throw new StaleVersionError('PortalSettings', party.id, before.version, body.version)
     const supervisorMoved = body.supervisorId !== before.productionSupervisorId
     const backupMoved = body.backupId !== before.productionBackupId
-    if (!supervisorMoved && !backupMoved) throw new InvalidStateError('Nothing changes: these are the supervisor and the backup already.')
+    if (!supervisorMoved && !backupMoved) throw new InvalidStateError('Nothing changes: these are the supervisor and the backup already.', 'Non cambia niente: il responsabile e il sostituto sono già questi.')
     // A person newly named in a slot is checked (one named already stays, even if made inactive since).
     const problems: Issue[] = []
     if (supervisorMoved && body.supervisorId !== null) problems.push(...(await personProblems(tools.tx, context.tenantId, body.supervisorId, scopes, tools.now, 'body/supervisorId')))
@@ -230,7 +230,7 @@ export async function setOrderSupervisors(caller: CommandCaller, body: OrderSupe
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   const ids = [...new Set(body.orderIds)]
-  if (ids.some((orderId) => !isUuid(orderId))) throw new ValidationError('Sales order ids only.', [{ path: 'body/orderIds', message: 'Sales order ids only.' }])
+  if (ids.some((orderId) => !isUuid(orderId))) throw new ValidationError('Sales order ids only.', [{ path: 'body/orderIds', ...inWords('Sales order ids only.', 'Solo ordini di vendita.') }])
   const rows: OrderRow[] = await caller.withClient((db) =>
     db.salesOrder.findMany({ where: { id: { in: ids } }, select: { id: true, number: true, companyId: true, partyId: true }, orderBy: [{ number: 'asc' }, { id: 'asc' }] }),
   ).then((found) => found.map((row) => ({ orderId: row.id, number: row.number, companyId: row.companyId, partyId: row.partyId })))

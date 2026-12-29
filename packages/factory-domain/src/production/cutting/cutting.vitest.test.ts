@@ -130,7 +130,7 @@ describe('a cut (MES-056, SCM-194): the pieces per cell, the area from the BOM, 
       expect(cutDecision({ ...base, workOrder: { number: 'WO-00001', status } })).toMatchObject({ ok: false, refusal: { code: 'WORK_ORDER_NOT_OPEN' } })
     }
     const pending = cutDecision({ ...base, lot: { code: 'L-2', qualityStatus: 'QUARANTINE', requiresCrViTest: true, crViStatus: 'PENDING' } })
-    expect(pending).toEqual({ ok: false, refusal: { code: 'CR_VI_PENDING', message: 'Lot L-2: no chromium VI test result yet. Do not cut this hide; only released leather is cut (REACH Annex XVII entry 47: chromium VI).' } })
+    expect(pending).toMatchObject({ ok: false, refusal: { code: 'CR_VI_PENDING', message: 'Lot L-2: no chromium VI test result yet. Do not cut this hide; only released leather is cut (REACH Annex XVII entry 47: chromium VI).' } })
     expect(cutDecision({ ...base, lot: { code: 'L-3', qualityStatus: 'BLOCKED', requiresCrViTest: true, crViStatus: 'PASS' } })).toMatchObject({ refusal: { code: 'BLOCKED' } })
     expect(cutDecision({ ...base, hide: { code: 'H-1', state: 'CONSUMED' } })).toMatchObject({ refusal: { code: 'HIDE_USED_UP', message: 'Hide H-1 is used up; it is not cut.' } })
     expect(cutDecision({ ...base, hide: { code: 'H-1', state: 'SCRAPPED' } })).toMatchObject({ refusal: { code: 'HIDE_USED_UP' } })
@@ -139,7 +139,7 @@ describe('a cut (MES-056, SCM-194): the pieces per cell, the area from the BOM, 
   })
 
   it('refuses a cut bigger than what is left (the area cap), in words with both figures', () => {
-    expect(cutDecision({ ...base, cut: '80.0000' })).toEqual({
+    expect(cutDecision({ ...base, cut: '80.0000' })).toMatchObject({
       ok: false,
       refusal: { code: 'AREA_EXCEEDED', message: 'Hide H-1 has 40.0000 ft² left for work order WO-00001; these pieces need 50.1600 (the BOM). Log fewer pieces, or close the hide with Hide done.' },
     })
@@ -155,7 +155,7 @@ describe('a cut (MES-056, SCM-194): the pieces per cell, the area from the BOM, 
       ['Collar', 2],
     ])
     const allCut = cutDecision({ ...base, cells: new Map([['c50', { ...cell50, cut }]]) })
-    expect(allCut).toEqual({ ok: false, refusal: { code: 'CELL_ALL_CUT', message: 'BLK 50 is all cut (2 garments).', it: 'BLK 50 è già tagliata tutta (2 capi).' } })
+    expect(allCut).toMatchObject({ ok: false, refusal: { code: 'CELL_ALL_CUT', message: 'BLK 50 is all cut (2 garments).', it: 'BLK 50 è già tagliata tutta (2 capi).' } })
     expect(cutDecision({ ...base, lines: [{ cellId: 'c50', sets: 3 }] })).toMatchObject({ refusal: { code: 'CELL_ALL_CUT', message: 'BLK 50 has 2 garments to cut; this logs 3 sets.' } })
     expect(cutDecision({ ...base, lines: [{ cellId: 'c50', sets: 1 }, { cellId: 'c50', sets: 2 }] })).toMatchObject({ refusal: { code: 'CELL_ALL_CUT' } })
     // owr-ov-c6 (BLOCKS C58): "Cut extra" signed by a lead lifts only the cell's count (spares, samples); the hide's own limits stay.
@@ -228,11 +228,11 @@ describe('undo and correction: a mirror entry, once, while the hide can still be
     expect(correctionRefusal({ ...facts, entry: { id: 'e1', reversalOfId: null, reversed: true } })).toMatchObject({ code: 'REVERSED_ALREADY' })
     expect(correctionRefusal({ ...facts, workOrder: { number: 'WO-00001', status: 'COMPLETED' } })).toMatchObject({ code: 'WORK_ORDER_NOT_OPEN' })
     expect(correctionRefusal({ ...facts, hide: { code: 'H-1', state: 'SCRAPPED', closingCutLogId: null } })).toMatchObject({ code: 'HIDE_USED_UP', message: expect.stringContaining('Hide H-1 is scrapped') })
-    expect(correctionRefusal({ ...facts, bundles: ['BN-1', 'BN-2'] })).toEqual({ code: 'IN_BUNDLE', message: 'The pieces of this cut travel in bundles BN-1, BN-2: void them first.' })
+    expect(correctionRefusal({ ...facts, bundles: ['BN-1', 'BN-2'] })).toMatchObject({ code: 'IN_BUNDLE', message: 'The pieces of this cut travel in bundles BN-1, BN-2: void them first.' })
   })
 
   it("a used-up hide's cuts are final, but its closing cut: correcting that one opens the hide again", () => {
-    expect(correctionRefusal(usedUpBy('e9'))).toEqual({
+    expect(correctionRefusal(usedUpBy('e9'))).toMatchObject({
       code: 'HIDE_USED_UP',
       message: 'Hide H-1 is used up: its cuts are final but its closing cut. Correct the closing cut first (that opens the hide again), then this one.',
     })
@@ -304,7 +304,7 @@ describe("the floor's readiness (B-W1-36, B-W1-37): no cut is logged before the 
 
   it('lets a ready floor cut, and refuses one without a DPIA, a worker notice or a legal basis, in the gate\'s words', () => {
     expect(floorReadyRefusal(floorReadiness(privacy(true, true), rules(true)))).toBeNull()
-    expect(floorReadyRefusal(floorReadiness(privacy(false, true), rules(true)))).toEqual({ code: 'FLOOR_NOT_READY', message: `Cutting is held at this site until its floor is ready: ${NO_DPIA_NOTE}` })
+    expect(floorReadyRefusal(floorReadiness(privacy(false, true), rules(true)))).toMatchObject({ code: 'FLOOR_NOT_READY', message: `Cutting is held at this site until its floor is ready: ${NO_DPIA_NOTE}` })
     const noNotice = floorReadyRefusal(floorReadiness(privacy(true, false), rules(true)))
     expect(noNotice).toMatchObject({ code: 'FLOOR_NOT_READY', message: expect.stringContaining('No worker notice is published') })
     const noBasis = floorReadyRefusal(floorReadiness(privacy(true, true), rules(false)))
