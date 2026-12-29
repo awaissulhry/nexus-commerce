@@ -33,7 +33,7 @@ describe('partial shipments and the backorder (LOG-004)', () => {
     expect(orderCapProblems({ ...facts, closedShort: true, closeShortReason: 'customer cancelled the rest' }, 1)[0]).toMatch(/closed short \(customer cancelled the rest\): what is left of it will not ship/)
     expect(orderCapProblems({ ...facts, closedShort: true }, 0)).toEqual([])
     // owr-ov-d2 (BLOCKS D23): overs are a warning passed with a reason; a line closed short stays a stop.
-    expect(orderCapChecks(facts, 2)).toEqual([{ code: 'SHIP_OVER_ORDERED', words: expect.stringContaining('so 1 more can ship; 2 asked'), said: { en: expect.stringContaining('so 1 more can ship; 2 asked'), it: 'Order line 10 (JKT BLK), size 52: 2 ordinati e 1 già in spedizione. Ne possono ancora partire 1, ne chiedi 2.' }, overridable: true }])
+    expect(orderCapChecks(facts, 2)).toEqual([{ code: 'SHIP_OVER_ORDERED', words: expect.stringContaining('so 1 more can ship; 2 asked'), said: { en: expect.stringContaining('so 1 more can ship; 2 asked'), it: 'Order line 10 (JKT BLK), size 52: ordinati 2, già in spedizione 1. Possono ancora partire: 1; ne chiedi 2.' }, overridable: true }])
     expect(orderCapChecks({ ...facts, closedShort: true }, 1)).toEqual([{ code: 'ORDER_LINE_CLOSED_SHORT', words: expect.stringContaining('closed short'), said: { en: expect.stringContaining('closed short'), it: 'Order line 10 (JKT BLK), size 52 è chiusa prima della fine: il resto non parte. Prima riapri la riga nell’ordine.' }, overridable: false }])
   })
 

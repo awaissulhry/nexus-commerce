@@ -304,15 +304,17 @@ export async function holdOnRelease(tx: Tx, context: RequestContext, subject: { 
   return null
 }
 
+const blockedInBoth = (hold: BlockingHold, en: string, it: string) => ({ en: blockedWords(hold, en), it: blockedWordsIt(hold, it) })
+
 /**
  * Packing (garments into a parcel, a serial packed, the shipment PACKED): a hold of a work order of the lines, of the
- * shipment, of the parcel, or of a serial.
+ * shipment, of the parcel, or of a serial. In both languages.
  */
-export async function holdOnPacking(
+export async function packingHoldOf(
   tx: Tx,
   context: RequestContext,
   subject: { readonly shipmentId: string; readonly parcelIds?: readonly (string | null)[]; readonly workOrderIds?: readonly string[]; readonly serialIds?: readonly string[] },
-): Promise<string | null> {
+): Promise<{ readonly en: string; readonly it: string } | null> {
   const tenantId = tenantOf(context)
   const parcels = sorted(subject.parcelIds ?? [])
   const orders = sorted(subject.workOrderIds ?? [])
@@ -321,27 +323,38 @@ export async function holdOnPacking(
   const shipmentHold = (await activeHoldsOf(tx, 'Shipment', [subject.shipmentId]))[0]
   if (shipmentHold) {
     const shipment = await tx.shipment.findUnique({ where: { id: subject.shipmentId }, select: { number: true } })
-    return blockedWords(await blocking(tx, shipmentHold, 'Shipment', shipment?.number ?? ''), 'it is neither packed nor shipped')
+    return blockedInBoth(await blocking(tx, shipmentHold, 'Shipment', shipment?.number ?? ''), 'it is neither packed nor shipped', 'non si imballa e non parte')
   }
   const parcelHold = (await activeHoldsOf(tx, 'Parcel', parcels))[0]
   if (parcelHold) {
     const parcel = await tx.parcel.findFirst({ where: { id: { in: parcelHold.subjectIds.filter((id) => parcels.includes(id)) } }, select: { seq: true, shipment: { select: { number: true } } } })
-    return blockedWords(await blocking(tx, parcelHold, 'Parcel', parcel ? `${parcel.shipment.number}/${parcel.seq}` : ''), 'nothing is packed into it')
+    return blockedInBoth(await blocking(tx, parcelHold, 'Parcel', parcel ? `${parcel.shipment.number}/${parcel.seq}` : ''), 'nothing is packed into it', 'niente si imballa lì dentro')
   }
   const orderHold = (await activeHoldsOf(tx, 'WorkOrder', orders))[0]
   if (orderHold) {
     const order = await tx.workOrder.findFirst({ where: { id: { in: orderHold.subjectIds.filter((id) => orders.includes(id)) } }, select: { number: true } })
-    return blockedWords(await blocking(tx, orderHold, 'WorkOrder', order?.number ?? ''), 'its garments are not packed')
+    return blockedInBoth(await blocking(tx, orderHold, 'WorkOrder', order?.number ?? ''), 'its garments are not packed', 'i suoi capi non si imballano')
   }
   const serialHold = (await activeHoldsOf(tx, 'GarmentSerial', serials))[0]
   if (serialHold) {
     const serial = await tx.garmentSerial.findFirst({ where: { id: { in: serialHold.subjectIds.filter((id) => serials.includes(id)) } }, select: { serial: true } })
-    return blockedWords(await blocking(tx, serialHold, 'GarmentSerial', serial?.serial ?? ''), 'it is not packed')
+    return blockedInBoth(await blocking(tx, serialHold, 'GarmentSerial', serial?.serial ?? ''), 'it is not packed', 'non si imballa')
   }
   // Taken back as ours from a customer's parcel: it lies in quarantine, and Quality has not said yet that it is good.
   const waits = serials.length > 0 ? (await waitingNumbers(tx, { id: { in: [...serials] } }))[0] : undefined
-  if (waits) return `Garment ${waits.serial} came back from a customer, and it or one like it still waits for Quality in quarantine: it is not packed before Quality is done with them.`
+  if (waits)
+    return {
+      en: `Garment ${waits.serial} came back from a customer, and it or one like it still waits for Quality in quarantine: it is not packed before Quality is done with them.`,
+      it: `Il capo ${waits.serial} è tornato da un cliente, e questo o uno uguale aspetta ancora la Qualità in quarantena: non si imballa finché la Qualità non ha finito.`,
+    }
   const [scrapped] = serials.length > 0 ? await scrappedNumbers(tx, { id: { in: [...serials] } }) : []
-  if (scrapped !== undefined) return `Garment ${scrapped} came back and was written off: it is not packed. Was that a mistake? Take the write-off back first.`
+  if (scrapped !== undefined)
+    return {
+      en: `Garment ${scrapped} came back and was written off: it is not packed. Was that a mistake? Take the write-off back first.`,
+      it: `Il capo ${scrapped} è tornato ed è stato scartato: non si imballa. È stato un errore? Prima annulla lo scarto.`,
+    }
   return null
 }
+
+/** The same refusal as one sentence, as the record and today's answers say it. */
+export const holdOnPacking = async (...asked: Parameters<typeof packingHoldOf>): Promise<string | null> => (await packingHoldOf(...asked))?.en ?? null

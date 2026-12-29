@@ -128,7 +128,7 @@ export function orderCapChecks(facts: OrderCapFacts, more: number): CheckResult[
   }
   const left = max0(facts.ordered - facts.onShipments)
   if (more <= left) return []
-  return [{ code: OVER_ORDERED, words: `${facts.label}: ${facts.ordered} ordered and ${facts.onShipments} on shipments already, so ${left} more can ship; ${more} asked.`, said: { en: `${facts.label}: ${facts.ordered} ordered and ${facts.onShipments} on shipments already, so ${left} more can ship; ${more} asked.`, it: `${facts.labelIt ?? facts.label}: ${facts.ordered} ordinati e ${facts.onShipments} già in spedizione. Ne possono ancora partire ${left}, ne chiedi ${more}.` }, overridable: true }]
+  return [{ code: OVER_ORDERED, words: `${facts.label}: ${facts.ordered} ordered and ${facts.onShipments} on shipments already, so ${left} more can ship; ${more} asked.`, said: { en: `${facts.label}: ${facts.ordered} ordered and ${facts.onShipments} on shipments already, so ${left} more can ship; ${more} asked.`, it: `${facts.labelIt ?? facts.label}: ordinati ${facts.ordered}, già in spedizione ${facts.onShipments}. Possono ancora partire: ${left}; ne chiedi ${more}.` }, overridable: true }]
 }
 
 /** The same in words (empty: they can). */

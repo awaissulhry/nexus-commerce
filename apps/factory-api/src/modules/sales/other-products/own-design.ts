@@ -96,7 +96,7 @@ export async function completeDesignsInCommand(tools: CommandTools, customer: Ma
   const colours = new Map<number, string>()
   for (const design of designs) for (const [place, id] of await completeDesign(tools, customer, design, rows)) colours.set(place, id)
   const added = designs.map((design) => ({ code: design.code, colours: [...new Set(design.colourOf.values())], sizes: design.sizes }))
-  return { colours, checks: added.length === 0 ? [] : [{ code: OWN_DESIGN_COMPLETED, words: ownDesignWords(added).en, overridable: true }] }
+  return { colours, checks: added.length === 0 ? [] : [{ code: OWN_DESIGN_COMPLETED, words: ownDesignWords(added).en, said: ownDesignWords(added), overridable: true }] }
 }
 
 async function completeDesign(tools: CommandTools, customer: MadeFor, design: DesignToComplete, rows: readonly DesignRow[]): Promise<Map<number, string>> {

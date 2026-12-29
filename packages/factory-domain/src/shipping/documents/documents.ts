@@ -268,7 +268,7 @@ function travelCheck(kind: DocumentKind, styles: readonly StyleOnShipment[], doc
   if (missing.length > 0) {
     const which = missing.map((document) => (document.style!.revision === null ? document.style!.code : `${document.style!.code} version ${document.style!.revision}`)).join(', ')
     const whichIt = missing.map((document) => (document.style!.revision === null ? document.style!.code : `${document.style!.code} versione ${document.style!.revision}`)).join(', ')
-    const paperIt = kind === 'DECLARATION_OF_CONFORMITY' ? 'La dichiarazione di conformità UE non c’è' : 'Le istruzioni per chi lo usa non ci sono'
+    const paperIt = kind === 'DECLARATION_OF_CONFORMITY' ? 'La dichiarazione di conformità UE non c’è' : 'La nota informativa non c’è'
     const stop = done(
       'BLOCKED',
       `The ${words} is not on file for ${which} (${TRAVEL_LAW[kind]}): PPE is shipped only with it.`,

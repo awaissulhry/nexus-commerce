@@ -48,4 +48,12 @@ describe('owr-ov-f: what a lot not released, a held work order and the words say
       { code: 'LOT_QUARANTINE', words: 'Quarantine.', overridable: true },
     ])
   })
+  it('stays a hard stop when one of the two is hard: in both orders, and when both say the same words', () => {
+    const soft = { code: 'QUALITY_HOLD', words: 'Held.', overridable: true }
+    const hard = { code: 'QUALITY_HOLD', words: 'Order held.', overridable: false }
+    expect(oneCheckPerCode([soft, hard]).map((check) => check.overridable)).toEqual([false])
+    expect(oneCheckPerCode([hard, soft]).map((check) => check.overridable)).toEqual([false])
+    expect(oneCheckPerCode([soft, { ...hard, words: soft.words }])).toEqual([{ ...soft, overridable: false }])
+    expect(oneCheckPerCode([{ ...hard, words: soft.words }, soft])).toEqual([{ ...soft, overridable: false }])
+  })
 })

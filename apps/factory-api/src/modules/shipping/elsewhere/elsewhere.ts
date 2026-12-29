@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 // owr-ov-d (BLOCKS D45): the override kit — goods on a quality hold, a batch style's garments beyond their releases.
-import { joinedCheck, OverrideNeededError, overrideOutcome, type CheckResult } from '@nexus/factory-domain/core/overrides'
+import { inBoth, joinedCheck, OverrideNeededError, overrideOutcome, type CheckResult } from '@nexus/factory-domain/core/overrides'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { ORDER_STOP_WORDS } from '@nexus/factory-domain/sales/orders/order-stops' // owr-s2-ov3 (BLOCKS A18)
 import {
@@ -33,7 +33,7 @@ import { serverClock } from '../../../core/time'
 import { companyZone } from '../../../core/zones'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { ensureThread, writeMessage } from '../../../platform/threads/threads'
-import { activeHoldsOf, holdOnPacking } from '../../quality/holds/checks'
+import { activeHoldsOf, holdOnPacking, packingHoldOf } from '../../quality/holds/checks'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { planCredit } from '../../sales/credit/check'
 import { mayOn, officeContextOf, assertMay } from '../access'
@@ -323,8 +323,9 @@ export async function recordElsewhere(caller: CommandCaller, body: ElsewhereBody
     const made = { id, number: number.formatted, companyId: plan.order.companyId, siteId: plan.siteId, partyId: plan.order.partyId }
     // owr-ov-d (BLOCKS D45): goods of a work order on a quality hold left already: recorded over the hold with the reason (the
     // database's hold checks read the same override, for a shipment made ELSEWHERE only); the hold stays open.
-    const heldGoods = await holdOnPacking(tools.tx, tools.context, { shipmentId: id, workOrderIds: [...new Set([...plan.cells.values()].map((cell) => cell.workOrder.id))] })
-    if (heldGoods) await passChecks(tools, [{ code: ELSEWHERE_HELD_GOODS, words: heldGoods, overridable: true }], body.override)
+    const held = await packingHoldOf(tools.tx, tools.context, { shipmentId: id, workOrderIds: [...new Set([...plan.cells.values()].map((cell) => cell.workOrder.id))] })
+    if (held) await passChecks(tools, [{ code: ELSEWHERE_HELD_GOODS, ...inBoth(held.en, held.it), overridable: true }], body.override)
+    const heldGoods = held?.en ?? null
     // owr-ov-d (BLOCKS D45): a batch style's garments beyond their releases pass with the same reason (the release cap, D22).
     const added = await addGarments(tools, made, plan.byCell, plan.cells, body.override)
     const serialIds = await placeSerials(tools, made, added, plan.serials, plan)

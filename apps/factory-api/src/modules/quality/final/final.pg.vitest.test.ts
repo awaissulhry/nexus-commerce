@@ -448,7 +448,7 @@ describe('the release gate (QHS-051, QHS-058, PLT-097)', () => {
     // three characters is no reason (the kit's contract: 400).
     const warned = await inspector1.browser.post('/quality/releases', body)
     expect(warned.status, JSON.stringify(warned.body)).toBe(409)
-    expect(warned.body.error.issues).toEqual([{ path: `override/${papers}`, message: expect.stringMatching(/Declaration of Conformity/), words: { en: 'The EU Declaration of Conformity for version 1 is not on file in it, en (Reg. (EU) 2016/425 art. 8(8), art. 15): 2 of 2 language(s). The user information leaflet for version 1 is not on file in it, en (Reg. (EU) 2016/425 art. 8(7), Annex II 1.4): 2 of 2 language(s).', it: 'Un DPI parte solo con le sue carte. Manca: la dichiarazione di conformità UE firmata (it, en); le istruzioni per chi lo usa (it, en).' } }])
+    expect(warned.body.error.issues).toEqual([{ path: `override/${papers}`, message: expect.stringMatching(/Declaration of Conformity/), words: { en: 'The EU Declaration of Conformity for version 1 is not on file in it, en (Reg. (EU) 2016/425 art. 8(8), art. 15): 2 of 2 language(s). The user information leaflet for version 1 is not on file in it, en (Reg. (EU) 2016/425 art. 8(7), Annex II 1.4): 2 of 2 language(s).', it: 'Un DPI parte solo con le sue carte. Manca: la dichiarazione di conformità UE firmata (it, en); la nota informativa (it, en).' } }])
     const short = await inspector1.browser.post('/quality/releases', { ...body, override: { reason: 'ok', codes: [papers] } })
     expect([short.status, short.body.error.issues[0].path]).toEqual([400, 'body/override/reason'])
     // With the reason the papers stop nothing more: it goes on to the signature (a fresh code: none here, so nothing is written).

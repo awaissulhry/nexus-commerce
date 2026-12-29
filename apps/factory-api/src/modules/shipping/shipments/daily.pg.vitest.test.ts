@@ -566,7 +566,7 @@ describe('what a shipment may take of its order (tenant B: LOG-004 with SAL-210)
     const over = await refused('warehouseB', 'POST', `/shipping/shipments/${returnsB.money.shipping.draftShipmentId}/lines`, { lines: [{ workOrderSizeId: qb().serialCellId, quantity: 1 }] }, 409)
     expect(over.message).toBe('Order line 10 (SEED-JKT-03 BLK), size 52: 1 ordered and 1 on shipments already, so 0 more can ship; 1 asked.')
     // owr-ov-d2 (BLOCKS D23): overs are a warning of the override kit — with a reason the line takes one more; the audit keeps it.
-    expect(over.issues).toEqual([{ path: 'override/SHIP_OVER_ORDERED', message: over.message, words: { en: 'Order line 10 (SEED-JKT-03 BLK), size 52: 1 ordered and 1 on shipments already, so 0 more can ship; 1 asked.', it: 'La riga 10 dell’ordine (SEED-JKT-03 BLK), taglia 52: 1 ordinati e 1 già in spedizione. Ne possono ancora partire 0, ne chiedi 1.' } }])
+    expect(over.issues).toEqual([{ path: 'override/SHIP_OVER_ORDERED', message: over.message, words: { en: 'Order line 10 (SEED-JKT-03 BLK), size 52: 1 ordered and 1 on shipments already, so 0 more can ship; 1 asked.', it: 'La riga 10 dell’ordine (SEED-JKT-03 BLK), taglia 52: ordinati 1, già in spedizione 1. Possono ancora partire: 0; ne chiedi 1.' } }])
     const linesUrl = `/shipping/shipments/${returnsB.money.shipping.draftShipmentId}/lines`
     const reason = 'The customer takes the one over, agreed by mail (made-up).'
     const unpackedOf = (shipment: Json) => (shipment.lines as Json[]).find((entry) => entry.workOrderSizeId === qb().serialCellId && entry.parcelId === null)

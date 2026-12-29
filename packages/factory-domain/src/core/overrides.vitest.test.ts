@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { overrideField } from './contracts'
-import { CONFIRM_TICK_CODES, PRINT_TICK_CODES, mergeOverridden, onlyOverridable, OVERRIDE_TICK_CODES, OverrideNeededError, overriddenNoteOf, overrideInputIssues, overrideIssues, overrideNeededOf, overrideOutcome, planStopIssues, TICKED_WORDS, tickPasses, type CheckResult } from './overrides'
+import { CONFIRM_TICK_CODES, inBoth, joinedCheck, PRINT_TICK_CODES, mergeOverridden, onlyOverridable, OVERRIDE_TICK_CODES, OverrideNeededError, overriddenNoteOf, overrideInputIssues, overrideIssues, overrideNeededOf, overrideOutcome, planStopIssues, TICKED_WORDS, tickPasses, type CheckResult } from './overrides'
 
 /** owr-b-61 — the override kit's rules (pure). */
 const WARN: CheckResult = { code: 'ORDER_NO_PRICE', words: 'No price for this colour (made-up).', overridable: true }
@@ -115,5 +115,20 @@ describe('owr-s4-ov4a — a plan\'s stops (shared with S2\'s ov3 / ov5)', () => 
     // The second language goes with it.
     const words = { en: 'Below the minimum.', it: 'Sotto il minimo.' }
     expect(overrideNeededOf([{ path: 'override/BELOW_MINIMUM', message: words.en, words }]).issues).toEqual([{ path: 'override/BELOW_MINIMUM', message: words.en, words }])
+  })
+})
+
+describe('two checks of one code as one', () => {
+  const soft: CheckResult = { code: 'HELD', ...inBoth('The lot is held.', 'Il lotto è fermo.'), overridable: true }
+  const hard: CheckResult = { code: 'HELD', words: 'The order is held.', overridable: false }
+
+  it('may be passed only when both may, whichever comes first', () => {
+    expect(joinedCheck(soft, hard).overridable).toBe(false)
+    expect(joinedCheck(hard, soft).overridable).toBe(false)
+    expect(joinedCheck(soft, soft).overridable).toBe(true)
+  })
+  it('says both in each language; one that has no second language is said as it is', () => {
+    expect(joinedCheck(soft, hard)).toMatchObject({ code: 'HELD', words: 'The lot is held. The order is held.', said: { en: 'The lot is held. The order is held.', it: 'Il lotto è fermo. The order is held.' } })
+    expect(joinedCheck(hard, hard)).toEqual({ code: 'HELD', words: 'The order is held. The order is held.', overridable: false })
   })
 })

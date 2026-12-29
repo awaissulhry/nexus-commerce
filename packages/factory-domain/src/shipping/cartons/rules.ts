@@ -458,7 +458,7 @@ export function marksCheck(parcels: readonly { readonly cartonNumber: number | n
   return {
     code: PACK_MARKS_NOT_CURRENT,
     words: `The carton marks are not current: their "n of N" no longer matches the shipment's ${parcels.length} carton(s). Reprint the marks, or pack anyway when the customer needs no marks.`,
-    said: { en: `The carton marks are not current: their "n of N" no longer matches the shipment's ${parcels.length} carton(s). Reprint the marks, or pack anyway when the customer needs no marks.`, it: `I segni sui cartoni non sono più giusti: il loro «n di N» non corrisponde più ai ${parcels.length} cartoni della spedizione. Ristampali, oppure imballa comunque se il cliente non li vuole.` },
+    said: { en: `The carton marks are not current: their "n of N" no longer matches the shipment's ${parcels.length} carton(s). Reprint the marks, or pack anyway when the customer needs no marks.`, it: `I segni sui cartoni non sono più giusti: il loro «n di N» non corrisponde più ai ${parcels.length} cartoni della spedizione. Ristampali, oppure imballa comunque se al cliente non servono.` },
     overridable: true,
   }
 }

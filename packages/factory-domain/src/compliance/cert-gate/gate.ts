@@ -3,7 +3,7 @@ import { isToMeasureOnly } from '../../product/styles/to-measure'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import type { CertificateStatus } from '../certificates/rules'
 import { isExpiredOn } from '../certificates/rules'
-import { baseGateWords, baseStanding } from '../certificates-depth/own-brand'
+import { baseGateWords, baseGateWordsIt, baseStanding } from '../certificates-depth/own-brand'
 import { comparable, MAIN_POINTS, measureOf, pointCodeOf, pointWords } from './points'
 import { sizeShown } from '../../product/sizes/shown'
 
@@ -292,8 +292,9 @@ function coverReasons(cover: GateCover, request: GateRequest): GateReason[] {
     reasons.push({ code: 'certificate_not_yet_valid', certificateId, message: `${named} is valid from ${certificate.validFrom}.`, it: `${namedIt} vale dal ${day(certificate.validFrom)}.` })
   } else if (certificate.base) {
     // B-W2b-255: the brand's own certificate holds only while the factory's base certificate does.
-    const words = baseGateWords(named, baseStanding(certificate.base, request.date))
-    if (words) reasons.push({ code: 'certificate_not_valid', certificateId, message: words })
+    const standing = baseStanding(certificate.base, request.date)
+    const words = baseGateWords(named, standing)
+    if (words) reasons.push({ code: 'certificate_not_valid', certificateId, message: words, it: baseGateWordsIt(namedIt, standing) ?? words })
   }
   if (cover.colourwayIds.length > 0 && !cover.colourwayIds.includes(request.colourwayId)) {
     reasons.push({ code: 'colourway_not_covered', certificateId, message: `${named} does not cover this colourway of style ${request.style.code}.`, it: `${namedIt} non copre questo colore del modello ${request.style.code}.` })
