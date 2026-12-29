@@ -12,7 +12,7 @@ import { formatDate } from '../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { QuoteDetail, QuoteLine, StyleDetail } from '../../api'
-import { certificateIssues, customerSeesOf, customerSeesWords, gridShapeOf, gridValueOf, isEditable, listPriceState, marginTone, mayWriteCost, money, offListPct, onlyCostAsks, percent, ruleWord, styleBlocks, styleTags, unitPrice, unitsOf, type NextStepView, type StyleBlock } from '../../model'
+import { certificateIssues, customerSeesOf, customerSeesWords, gridShapeOf, gridValueOf, isEditable, laidOver, listPriceState, marginTone, mayWriteCost, money, offListPct, onlyCostAsks, percent, ruleWord, styleBlocks, styleTags, unitPrice, unitsOf, type NextStepView, type StyleBlock } from '../../model'
 import type { QuoteRecordActions, QuoteRecordViewModel } from '../record-model'
 import { sizeGridWords } from './grid-copy'
 import { lineOfColour } from '../lines/key'
@@ -210,7 +210,7 @@ function StyleBlockCard({ block, quote, model, actions, editable, depthItems = [
   const style: StyleDetail | null = model.styles[block.styleId] ?? null
   const pending = model.pendingColourways[block.styleId] ?? []
   const shape = gridShapeOf(block.lines, style, pending)
-  const value = model.drafts[block.styleId] ?? gridValueOf(block.lines)
+  const value = laidOver(gridValueOf(block.lines), model.drafts[block.styleId])
   const copy = useMemo(() => sizeGridWords(t), [t])
   const [confirmRemove, setConfirmRemove] = useState(false)
   // Added a moment ago: the pieces are typed next.
@@ -314,7 +314,7 @@ function StyleBlockCard({ block, quote, model, actions, editable, depthItems = [
       </div>
       <div className="fw-quo-gridbox" ref={grid}>
       {editable ? (
-        <SizeGridEditor colours={shape.colours} sizes={shape.sizes} value={value} onChange={(next) => actions?.onCells?.(block.styleId, next)} issues={issues} caption={t('grid.captionOf', { style: block.code })} locale={INTL_LOCALE[locale]} copy={copy} />
+        <SizeGridEditor colours={shape.colours} sizes={shape.sizes} value={value} onChange={(next) => actions?.onCells?.(block.styleId, next, value)} issues={issues} caption={t('grid.captionOf', { style: block.code })} locale={INTL_LOCALE[locale]} copy={copy} />
       ) : (
         <SizeGridView colours={shape.colours} sizes={shape.sizes} value={value} caption={t('grid.captionOf', { style: block.code })} locale={INTL_LOCALE[locale]} copy={copy} />
       )}

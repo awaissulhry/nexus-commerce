@@ -47,7 +47,7 @@ import {
 } from '../api'
 import { listPaymentTerms, type PaymentTermsRow } from '../../customers/terms/api'
 import { useDuplicate } from '../duplicate/use-duplicate'
-import { abilitiesOf, grainsOf, lineWrites, parsePrice, companyToday, tabOf, type QuoteTab } from '../model'
+import { abilitiesOf, cellsLeft, grainsOf, gridValueOf, laidOver, lineWrites, parsePrice, companyToday, tabOf, typedCells, type QuoteTab } from '../model'
 import { readProblem, writeProblem } from '../problems'
 import type { ComposerState, Loaded, QuoteDialog, QuoteNotice, QuoteRecordViewModel, SaveState } from './record-model'
 import { useNoOrder } from './NoOrder'
@@ -340,7 +340,8 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
         const typed = draftsRef.current[styleId]
         const current = quoteRef.current
         if (!typed || !current) return
-        const writes = lineWrites(current.lines.filter((line) => line.styleId === styleId), typed)
+        const lines = current.lines.filter((line) => line.styleId === styleId)
+        const writes = lineWrites(lines, laidOver(gridValueOf(lines), typed))
         let ok = true
         for (const write of writes) {
           const key = `${styleId}:${write.colourwayId}`
@@ -363,16 +364,22 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
           }
           if (!ok) break
         }
-        if (ok && draftsRef.current[styleId] === typed) setDrafts(({ [styleId]: _done, ...rest }) => rest)
+        if (ok) {
+          const left = cellsLeft(draftsRef.current[styleId], typed)
+          const settled = ({ [styleId]: _done, ...rest }: typeof draftsRef.current) => (left ? { ...rest, [styleId]: left } : rest)
+          draftsRef.current = settled(draftsRef.current)
+          setDrafts(settled)
+        }
       }),
     [api, enqueue, runWrite, grains /* F-CP-146 */],
   )
 
   flushRef.current = flush // owr-s4-ov4b (A20): "Do it anyway…" writes the line, then the block's other writes go on
 
-  const onCells = (styleId: string, next: Record<string, Record<string, number>>) => {
-    setDrafts((all) => ({ ...all, [styleId]: next }))
-    draftsRef.current = { ...draftsRef.current, [styleId]: next }
+  const onCells = (styleId: string, next: Record<string, Record<string, number>>, shown: Record<string, Record<string, number>>) => {
+    const typed = typedCells(draftsRef.current[styleId], shown, next)
+    draftsRef.current = { ...draftsRef.current, [styleId]: typed }
+    setDrafts((all) => ({ ...all, [styleId]: typed }))
     setSave((state) => ({ state: 'saving', at: state.at }))
     const timer = timers.current.get(styleId)
     if (timer) clearTimeout(timer)

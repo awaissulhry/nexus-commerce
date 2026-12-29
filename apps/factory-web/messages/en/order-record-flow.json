@@ -292,6 +292,7 @@
       "toast": "{number} is confirmed. The customer hears it in 10 seconds.",
       "undone": "{number} waits for our yes again. The customer heard nothing.",
       "toastQuiet": "{number} is confirmed. Nobody of the customer reads the portal: tell them yourself.",
+      "sendIt": "Send the confirmation…",
       "told": "The customer knows it already. Open the order: the menu, Take back…"
     },
     "waits": {

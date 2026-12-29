@@ -511,7 +511,11 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
         const now = recordRef.current!
         const left = headerChanges(headerDraftOf(now.request), typed, field)
         return Object.keys(body).some((name) => name in left) ? port.header(current.request.id, { version, ...body }, key) : Promise.resolve(now)
-      }).then((next) => next !== null)
+      }).then((next) => {
+        // One field went: what the server refused before is sent again with the rest, so a good save never hides it.
+        if (next && field) void saveHeaderNow.current()
+        return next !== null
+      })
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [held, partyId, ensureDraft, write, port, today],
@@ -854,21 +858,25 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
 
   // ── live: the customer and colleagues write this draft too ───────────────────────────────────────────────────────────
   const dirty = headerDirty(headerDraftOf(recordRef.current?.request ?? null), header) || piecesWin?.typed === true || person?.typed === true || uploads.some((row) => row.state === 'uploading')
+  const dirtyRef = useRef(dirty)
+  dirtyRef.current = dirty
   const recheck = useCallback(() => {
     const current = recordRef.current
     if (!current || current.request.status !== 'DRAFT' || isThrownAway(current.request.id)) return
     port
       .read(current.request.id)
       .then((next) => {
-        if (next.request.version === recordRef.current?.request.version) return
-        if (dirty) setStale(true)
+        const now = recordRef.current
+        if (next.request.version === now?.request.version) return
+        // Asked when the answer is here: who began to type meanwhile keeps their letters.
+        if (dirtyRef.current || headerDirty(headerDraftOf(now?.request ?? null), headerRef.current)) setStale(true)
         else {
           apply(next)
           startFrom(next)
         }
       })
       .catch(() => undefined)
-  }, [port, apply, startFrom, dirty])
+  }, [port, apply, startFrom])
   const answeredMeanwhile = useRef(false)
   const confirmOpen = confirm !== null
   useEffect(() => {

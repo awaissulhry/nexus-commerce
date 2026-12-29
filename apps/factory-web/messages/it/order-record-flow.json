@@ -292,6 +292,7 @@
       "toast": "{number} è confermato. Il cliente lo saprà tra 10 secondi.",
       "undone": "{number} aspetta di nuovo il nostro sì. Il cliente non ha saputo niente.",
       "toastQuiet": "{number} è confermato. Nessuno del cliente legge il portale: avvisali tu.",
+      "sendIt": "Invia la conferma…",
       "told": "Il cliente lo sa già. Apri l’ordine: menu, Annulla un passo…"
     },
     "waits": {

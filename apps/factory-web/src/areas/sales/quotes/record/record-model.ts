@@ -106,7 +106,8 @@ export interface QuoteRecordActions extends DuplicateActions {
   onUseListPrice?: (lineId: string) => void
   onRetry?: () => void
   onReload?: () => void
-  onCells?: (styleId: string, value: Record<string, Record<string, number>>) => void
+  /** `shown`: what the grid showed when it was typed in (the difference is what was typed). */
+  onCells?: (styleId: string, value: Record<string, Record<string, number>>, shown: Record<string, Record<string, number>>) => void
   onPrice?: (styleId: string, colourwayId: string, text: string) => Promise<boolean>
   onRemoveBlock?: (styleId: string) => void
   onAddColourway?: (styleId: string, colourwayId: string) => void

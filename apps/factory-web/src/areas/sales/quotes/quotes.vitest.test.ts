@@ -31,7 +31,10 @@ import {
   gridShapeOf,
   grainsOf,
   isExpiring,
+  cellsLeft,
+  laidOver,
   lineWrites,
+  typedCells,
   linkSummary,
   marginAt,
   marginTone,
@@ -134,6 +137,21 @@ describe('a typed size grid becomes line writes (a line has at least one piece)'
     ])
     expect(lineWrites(lines, { [blk!.colourwayId]: { '50': 3, '52': 4, '54': 2 } })).toEqual([{ kind: 'edit', lineId: blk!.id, colourwayId: blk!.colourwayId, sizes: [{ size: '50', quantity: 3 }, { size: '52', quantity: 4 }, { size: '54', quantity: 2 }] }])
     expect(lineWrites(lines, { EMPTY: { '50': 0 } })).toEqual([])
+  })
+
+  it('keeps only the cells that were typed: a number a colleague saved meanwhile stays, on the screen and after Retry', () => {
+    // It stood at 50:305 52:43. I type 7 in 52; a colleague saved 303 in 50 meanwhile, and took a colour in.
+    const before = { BLK: { '50': 305, '52': 43 } }
+    const typed = typedCells(undefined, before, { BLK: { '50': 305, '52': 7 } })
+    expect(typed).toEqual({ BLK: { '52': 7 } })
+    const now = { BLK: { '50': 303, '52': 43 }, RED: { '50': 1 } }
+    expect(laidOver(now, typed)).toEqual({ BLK: { '50': 303, '52': 7 }, RED: { '50': 1 } })
+    // Typed on, a cell emptied: 0 is typed too. Nothing typed: nothing kept.
+    expect(typedCells(typed, laidOver(now, typed), { BLK: { '50': 303, '52': 7 }, RED: {} })).toEqual({ BLK: { '52': 7 }, RED: { '50': 0 } })
+    expect(typedCells(undefined, before, before)).toEqual({})
+    // After a save only what was typed since is left.
+    expect(cellsLeft({ BLK: { '52': 9 }, RED: { '50': 0 } }, { BLK: { '52': 7 }, RED: { '50': 0 } })).toEqual({ BLK: { '52': 9 } })
+    expect(cellsLeft(typed, typed)).toBeNull()
   })
 
   it('groups lines by style and draws the style\'s sizes and offered cells', () => {

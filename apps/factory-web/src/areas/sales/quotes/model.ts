@@ -704,6 +704,36 @@ const sameSizes = (a: readonly { size: string; quantity: number }[], b: readonly
 }
 
 /**
+ * What a person typed of a grid: the cells they changed, never the whole grid. `shown` is what stood there when they typed. The others
+ * stay what the quote says, so a number a colleague saved meanwhile is neither hidden nor written over.
+ */
+export function typedCells(typed: SizeGridValue | undefined, shown: SizeGridValue, next: SizeGridValue): Record<string, Record<string, number>> {
+  const out = Object.fromEntries(Object.entries(typed ?? {}).map(([colour, row]) => [colour, { ...row }]))
+  for (const colour of new Set([...Object.keys(shown), ...Object.keys(next)])) {
+    for (const size of new Set([...Object.keys(shown[colour] ?? {}), ...Object.keys(next[colour] ?? {})])) {
+      const quantity = next[colour]?.[size] ?? 0
+      if (quantity !== (shown[colour]?.[size] ?? 0)) out[colour] = { ...out[colour], [size]: quantity }
+    }
+  }
+  return out
+}
+
+/** What is still to save after `written` was: the cells typed since. Null: nothing is left. */
+export function cellsLeft(typed: SizeGridValue | undefined, written: SizeGridValue): Record<string, Record<string, number>> | null {
+  const left = Object.entries(typed ?? {})
+    .map(([colour, row]) => [colour, Object.fromEntries(Object.entries(row).filter(([size, quantity]) => written[colour]?.[size] !== quantity))] as const)
+    .filter(([, row]) => Object.keys(row).length > 0)
+  return left.length > 0 ? Object.fromEntries(left) : null
+}
+
+/** The typed cells over what the quote says now: what the grid shows, and what is saved. */
+export function laidOver(saved: SizeGridValue, typed: SizeGridValue | undefined): Record<string, Record<string, number>> {
+  const out = Object.fromEntries(Object.entries(saved).map(([colour, row]) => [colour, { ...row }]))
+  for (const [colour, row] of Object.entries(typed ?? {})) out[colour] = { ...out[colour], ...row }
+  return out
+}
+
+/**
  * What a typed grid asks of the API, colourway by colourway: a colourway with pieces and no line is added, a line whose
  * pieces changed is edited, a line left with no piece is removed (a size-grid line has at least one piece). Unchanged
  * rows ask nothing.
