@@ -303,3 +303,8 @@ p.fw-frv-muted[role='status'] {
     display: none;
   }
 }
+
+/* Why nobody gets the statement, before the statement itself. */
+.fw-frv-why {
+  margin-bottom: var(--nds-space-12);
+}

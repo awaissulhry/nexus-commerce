@@ -94,3 +94,9 @@ export function goesInCircles(turns: readonly Turn[]): boolean {
   const same = (a: Turn, b: Turn): boolean => Math.abs(a.width - b.width) < 0.5
   return same(first, third) && same(second, fourth) && fourth.width > third.width
 }
+
+/**
+ * The words that may be too long for a room of this width. A browser goes on in the next line after a stroke or a slash, but never when a number
+ * follows: `privacy/0190f0e2-1111` is one word.
+ */
+export const longWords = (room: number): RegExp => new RegExp(`(?:[^\\s/\\u2010-\\u2014-]|[/\\u2010-\\u2014-](?=\\d)){${Math.max(5, Math.floor(room / 12))},}`, 'gu')
