@@ -45,6 +45,17 @@ async function stands(id = 'P1', day = dayBefore(1)) {
 const state = () => db().marketingAutomationState.findFirstOrThrow({ where: { channel: 'EBAY' } }), stopped = async () => (await state()).halted
 const limit = async () => (await (await import('./ebay-ads-automation.service.js')).readSpendCeilings())[0]!
 
+/** What the code before left of a day: the rows of its listings, and the campaign as the keywords wrote it last. */
+async function left(n: number, campaigns: Record<string, { words: [clicks: number, cents: number]; listings: Record<string, [clicks: number, cents: number]> }>, by?: (id: string) => object) {
+  const day = dayBefore(n), of = { marketplace: 'EBAY_IT', fundingModel: CLICK, date: day, currency: 'EUR', reportedAt: dayBefore(n - 1) }
+  const task = async (type: string) => (await db().ebayAdsReportTask.create({ data: { reportType: type, fundingModel: CLICK, marketplaces: ['EBAY_IT'], campaignIds: [], dateFrom: day, dateTo: day, dimensions: [], metrics: [], externalTaskId: `old-${++made}`, status: 'INGESTED', rowsIngested: 1, createdAt: dayBefore(n - 1), ingestedAt: dayBefore(n - 1) } as never })).id, l = await task(LISTINGS), k = await task(KEYWORDS)
+  for (const [id, c] of Object.entries(campaigns)) {
+    for (const [item, [clicks, adFeesCents]] of Object.entries(c.listings)) await db().ebayAdsDailyPerformance.create({ data: { ...of, entityType: 'LISTING', entityId: item, clicks, impressions: clicks * 10, adFeesCents, reportTaskId: l, extra: by?.(item) ?? { campaign_id: id, ad_group_id: 'g' } } as never })
+    await db().ebayAdsDailyPerformance.create({ data: { ...of, entityType: 'CAMPAIGN', entityId: id, clicks: c.words[0], impressions: c.words[0] * 10, adFeesCents: c.words[1], salesCents: 900, reportTaskId: k } })
+    await db().campaignMetric.create({ data: { channel: 'EBAY', entityType: 'CAMPAIGN', entityId: id, date: day, marketplace: 'EBAY_IT', clicks: c.words[0], impressions: c.words[0] * 10, costMicros: BigInt(c.words[1]) * 10_000n, costEurCents: BigInt(c.words[1]), sales7dCents: 900, currencyCode: 'EUR', reportedAt: dayBefore(n - 1) } as never })
+  }
+}
+
 const WHOLE: Line[] = [['P1', 'LAMP', 70, 21, 150, 3], ['P1', 'VASE', 30, 9, 50, 1]]
 const WORDS: Line[] = [['P1', 'K1', 60, 18, 150, 3], ['P1', '', 40, 12, 50, 1]]
 
@@ -100,10 +111,14 @@ describe('the nights after', { timeout: 60_000 }, () => {
     await comes(KEYWORDS, WORDS); await look(); aNight(); await comes(KEYWORDS, [['P1', 'K1', 61, 18.3]]); await look()
     expect([await stands(), (await limit()).mtdCents, await stopped()]).toEqual([[1830, 61], 1830, false])
   }))
-  it.each([['more', WHOLE, [3000, 100], 1200], ['less, as eBay took clicks back', [['P1', 'LAMP', 58, 17.4]] as Line[], [1740, 58], 0]] as const)('🔴 a report on listings that comes a day late takes the place of the keywords: %s', (_name, lines, now, isNew) => inside(async () => {
+  it.each([['more', WHOLE, [3000, 100]], ['less, as eBay took clicks back', [['P1', 'LAMP', 58, 17.4]] as Line[], [1740, 58]]] as const)('🔴 a report on listings that comes a day late takes the place of the keywords: %s; late is not new', (_name, lines, now) => inside(async () => {
     await comes(KEYWORDS, WORDS); await look(); aNight(); await comes(LISTINGS, [...lines]); await look()
-    expect([await stands(), (await limit()).newCents]).toEqual([now, isNew])
+    expect([await stands(), (await limit()).newCents]).toEqual([now, 0])
     await comes(KEYWORDS, WORDS); await look(); expect(await stands()).toEqual(now)
+  }))
+  it('🔴 the listings come 8 hours after the keywords, night after night: no fee is called new', () => inside(async () => {
+    for (const n of [1, 2, 3]) { const day = dayBefore(2 - n); await comes(KEYWORDS, WORDS, day); await look(); later(8 * 3_600_000); await comes(LISTINGS, WHOLE, day); await look(); expect([n, await stands('P1', day), (await limit()).newCents]).toEqual([n, [3000, 100], 0]); later(16 * 3_600_000) }
+    expect((await state()).haltReason).toBe('spend ceiling breached for EBAY_IT')
   }))
   it('a campaign that is not in the report on listings keeps what the keywords said', () => inside(async () => {
     await comes(KEYWORDS, [...WORDS, ['P2', 'K2', 10, 2]]); await look(); aNight(); await comes(LISTINGS, WHOLE); await look()
@@ -112,16 +127,6 @@ describe('the nights after', { timeout: 60_000 }, () => {
 })
 
 describe('the days before this rule', { timeout: 60_000 }, () => {
-  /** What the code before left of a day: the rows of its listings, and the campaign as the keywords wrote it last. */
-  async function left(n: number, campaigns: Record<string, { words: [clicks: number, cents: number]; listings: Record<string, [clicks: number, cents: number]> }>, by?: (id: string) => object) {
-    const day = dayBefore(n), of = { marketplace: 'EBAY_IT', fundingModel: CLICK, date: day, currency: 'EUR', reportedAt: dayBefore(n - 1) }
-    const task = async (type: string) => (await db().ebayAdsReportTask.create({ data: { reportType: type, fundingModel: CLICK, marketplaces: ['EBAY_IT'], campaignIds: [], dateFrom: day, dateTo: day, dimensions: [], metrics: [], externalTaskId: `old-${++made}`, status: 'INGESTED', rowsIngested: 1, createdAt: dayBefore(n - 1), ingestedAt: dayBefore(n - 1) } as never })).id, l = await task(LISTINGS), k = await task(KEYWORDS)
-    for (const [id, c] of Object.entries(campaigns)) {
-      for (const [item, [clicks, adFeesCents]] of Object.entries(c.listings)) await db().ebayAdsDailyPerformance.create({ data: { ...of, entityType: 'LISTING', entityId: item, clicks, impressions: clicks * 10, adFeesCents, reportTaskId: l, extra: by?.(item) ?? { campaign_id: id, ad_group_id: 'g' } } as never })
-      await db().ebayAdsDailyPerformance.create({ data: { ...of, entityType: 'CAMPAIGN', entityId: id, clicks: c.words[0], impressions: c.words[0] * 10, adFeesCents: c.words[1], salesCents: 900, reportTaskId: k } })
-      await db().campaignMetric.create({ data: { channel: 'EBAY', entityType: 'CAMPAIGN', entityId: id, date: day, marketplace: 'EBAY_IT', clicks: c.words[0], impressions: c.words[0] * 10, costMicros: BigInt(c.words[1]) * 10_000n, costEurCents: BigInt(c.words[1]), sales7dCents: 900, currencyCode: 'EUR', reportedAt: dayBefore(n - 1) } as never })
-    }
-  }
   const month = async () => (await limit()).mtdCents
   /** Any report of the night: after it, the old days are looked at. */
   const night = async () => { await comes(LISTINGS, [['P2', 'HAT', 1, 0.01]]); await look() }
@@ -155,7 +160,8 @@ describe('the days before this rule', { timeout: 60_000 }, () => {
 })
 
 describe('the number rose, and Nexus says why', { timeout: 60_000 }, () => {
-  const rose = async () => { await comes(KEYWORDS, WORDS); await look(); expect(await stopped()).toBe(false); aNight(); await comes(LISTINGS, WHOLE); await look() }
+  /** Yesterday, as the code before left it: the keywords over the listings. LAMP kept the row of another campaign, so its rows alone do not explain the number. */
+  const rose = async () => { await left(1, { P1: { words: [60, 1800], listings: { VASE: [30, 900] } } }); await comes(KEYWORDS, [['P2', 'K2', 0, 0]], dayBefore(3)); await look(); expect(await stopped()).toBe(false); aNight(); await comes(LISTINGS, WHOLE); await look() }
   it('🔴 the stop, the notice and the page say it, and that it is Priority', () => inside(async () => {
     await rose(); const { haltReason, halted } = await state(); expect([halted, haltReason]).toEqual([true, 'spend ceiling breached for EBAY_IT: all fees of Priority count now'])
     expect(ebayStoppedWords(haltReason)).toBe('eBay ads automation stopped itself: the money of the month for eBay Italy is used up. Nexus now counts all fees of Priority, so the sum rose. Raise its limit in the eBay rules, then start it there')
@@ -164,7 +170,7 @@ describe('the number rose, and Nexus says why', { timeout: 60_000 }, () => {
     expect((await app.inject({ method: 'GET', url: '/api/ebay-ads/automation/state' })).json()).toMatchObject({ ceilings: [{ mtdCents: 3000, newCents: 1200, pct: 120, halted: true }] })
   }))
   it('the limit was used up without them: the stop does not blame them', () => inside(async () => {
-    await db().marketingSpendCeiling.updateMany({ data: { monthlyCapCents: 1_700 } }); await comes(KEYWORDS, WORDS); await look(); aNight(); await comes(LISTINGS, WHOLE); await look()
+    await db().marketingSpendCeiling.updateMany({ data: { monthlyCapCents: 1_700 } }); await left(1, { P1: { words: [60, 1800], listings: { LAMP: [70, 2100], VASE: [30, 900] } } }); await comes(LISTINGS, WHOLE); await look(); expect((await limit()).newCents).toBe(1200)
     expect((await state()).haltReason).toBe('spend ceiling breached for EBAY_IT')
   }))
   it('the month after counts from its first day: nothing is new in it', () => inside(async () => {
