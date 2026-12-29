@@ -220,6 +220,9 @@
 .fw-list-cards > .nds-cardlist-bulk .nds-btn {
   max-width: 100%;
   height: auto;
+  /* …and it is never lower than a thumb: without this a button was as high as its letters (17 px). */
+  min-height: 44px;
+  padding-block: var(--nds-space-6);
   white-space: normal;
 }
 .fw-rcf .fw-list-cards > .nds-cardlist-bulk {

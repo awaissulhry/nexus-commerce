@@ -347,12 +347,12 @@ describe('owr-s3-2 — words (en + it, voi) and the acceptance screen', () => {
     const it_ = JSON.parse(readFileSync(join(HERE, '../../../../messages/it/portal-book.json'), 'utf8'))
     const keys = (value: unknown, at = ''): string[] => (value && typeof value === 'object' ? Object.entries(value).flatMap(([key, inner]) => keys(inner, at ? `${at}.${key}` : key)) : [at])
     expect(keys(it_).sort()).toEqual(keys(en).sort())
-    expect(en.grid.newRow).toBe('Type a name to add a customer')
+    expect(en.grid.newRow).toBe('New customer: the name')
     expect(en.own.lead).toBe('This is your own book.')
     expect(en.pay.lock).toBe('Your own money. The factory does not see it. It is not the factory price.')
     expect(en.win.full).toBe('Full payment · {amount}')
     expect(en.win.warn).toBe('This is {more} more than the {open} that is open. Save it only if your customer really paid it.')
-    expect(it_.grid.search).toMatch(/Cercate/)
+    expect(it_.grid.search).toMatch(/^Nome/)
   })
 })
 
@@ -445,8 +445,8 @@ describe('L1 row 8 — Your customers: the search is the DS search slot, with th
   }
 
   it('the toolbar’s search is the DS GridSearchSlot in Italian and English, its whole hint the placeholder; no fixed width of its own', () => {
-    expect(draw('it').match(SLOT)?.[1]).toBe('Cercate un nome, un telefono, una città…')
-    expect(draw('en').match(SLOT)?.[1]).toBe('Find a name, a phone, a city…')
+    expect(draw('it').match(SLOT)?.[1]).toBe('Nome, telefono, città…')
+    expect(draw('en').match(SLOT)?.[1]).toBe('Name, phone, city…')
     for (const locale of ['it', 'en'] as const) expect(draw(locale)).not.toContain('fw-bk-search')
     expect(readFileSync(join(HERE, 'view/CustomersGrid.tsx'), 'utf8')).not.toContain('fw-bk-search')
   })

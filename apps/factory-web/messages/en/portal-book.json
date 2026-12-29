@@ -41,7 +41,7 @@
   "grid": {
     "count_one": "{count} customer",
     "count_other": "{count} customers",
-    "search": "Find a name, a phone, a city…",
+    "search": "Name, phone, city…",
     "searchLabel": "Find a customer",
     "filters": "Show customers of one kind",
     "archive": "Archive",
@@ -63,7 +63,7 @@
       "address": "Address",
       "orders": "Its orders"
     },
-    "newRow": "Type a name to add a customer",
+    "newRow": "New customer: the name",
     "newRowLabel": "New customer: type a name",
     "newHint": "A typed name is a new customer. Fill the rest when you have it.",
     "open": "Open {name}",
@@ -240,7 +240,7 @@
   },
   "accept": {
     "title": "Before you open Your customers",
-    "lead": "Your customers is your own book: your company is the controller of these personal data, and the factory runs the software for you (it is the processor).",
+    "lead": "This is your own book of customers: your company is the controller of these personal data, and the factory runs the software for you (it is the processor).",
     "body": "So your company accepts the processing agreement once. Then the book opens for every person of your company who may use it.",
     "text": "The text of the processing agreement",
     "placeholder": "The text comes from the factory's privacy adviser. Until it is here, the book stays closed.",
@@ -249,7 +249,7 @@
     "goShort": "Accept the agreement",
     "notYou": "Your admin accepts it for your company. Ask {admins}.",
     "notYouNobody": "Your admin accepts it for your company.",
-    "done": "Accepted. Your customers is open.",
+    "done": "Accepted. The book is open.",
     "changed": "The text changed. Read it again, then accept."
   },
   "refused": {

@@ -23,7 +23,7 @@ export interface OrderPictureWindowModel {
   readonly record: { readonly source: PictureSource; readonly recordId: string; readonly read?: ReadPictures | null; readonly demo?: string }
   readonly view: OrderPictureView
   /** N9 (picture 20): "Changed by <name>" and the day with its time; null: nobody chose one, or not said. */
-  readonly changed?: { readonly name: string; readonly when: string } | null
+  readonly changed?: { readonly name: string; readonly when: string; readonly factory?: true } | null
   /** The host gave an upload port: "A picture from your computer or phone" shows. */
   readonly canUpload: boolean
 }
@@ -83,7 +83,13 @@ export function OrderPictureWindowBody({ model, actions }: { model: OrderPicture
             <span className="fw-opic-changed">
               <Pencil size={14} aria-hidden />
               <span>
-                {t('window.changedBy')} <b>{model.changed.name}</b>
+                {model.changed.factory ? (
+                  t('window.changedByFactory')
+                ) : (
+                  <>
+                    {t('window.changedBy')} <b>{model.changed.name}</b>
+                  </>
+                )}
                 <small>{model.changed.when}</small>
               </span>
             </span>

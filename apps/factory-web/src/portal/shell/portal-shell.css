@@ -8,7 +8,9 @@
   display: flex;
   flex-direction: column;
   height: 100dvh;
+  /* `clip`: the frame itself never rolls. With `hidden` the focus could push it up, and the top bar left the screen. */
   overflow: hidden;
+  overflow: clip;
   background: var(--nds-bg);
   color: var(--nds-text);
   font-size: var(--nds-density-font-body, var(--nds-font-size-base));
