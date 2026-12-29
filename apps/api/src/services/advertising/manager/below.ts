@@ -6,7 +6,9 @@ import { FACE_IMAGE_ORDER_BY, FACE_IMAGE_SELECT, pickFaceImage } from '../../pro
 import { adsMarketCode } from '../ads-markets.service.js'
 import { EBAY_MARKETPLACE_SHORT } from '../../ads-core/ebay-marketplace.js'
 import { ebayListingLinks } from '../../marketing/ebay-ad-listing-links.service.js'
+import { brainOwnedCampaignIds } from '../bid-brain/live.js'
 import { labelFor } from '../bid-grid.service.js'
+import { isStopped, type StopMark } from '../normal-bid.js'
 import { readProductStock } from '../ads-stock-risk.service.js'
 import { dateOf } from '../places/source.js'
 import { groupBid, keywordBid } from './bid-shown.js'
@@ -25,6 +27,11 @@ const below = (r: SqlLine) => ({
 })
 /** The bid limits of the campaign above; a line without them says nothing. */
 const limitsOf = (c: { minBidCents: number | null; maxBidCents: number | null } | undefined) => (c && (c.minBidCents != null || c.maxBidCents != null) ? { bidLimits: { minBidCents: c.minBidCents, maxBidCents: c.maxBidCents } } : {})
+/** The stops above each line whose end a person's new bid waits for. On a campaign that the Brain runs it goes at once: the Brain keeps it; for Sponsored Brands and Display too: a stop does not lower those. */
+async function stopsAbove(lines: ReadonlyArray<{ id: string; campaignId: string; marks: StopMark[]; kind: string | null }>): Promise<Map<string, StopMark[]>> {
+  const on = lines.filter((l) => l.kind?.startsWith('sp') && l.marks.some(isStopped)), brain = on.length ? await brainOwnedCampaignIds([...new Set(on.map((l) => l.campaignId))]) : new Set<string>()
+  return new Map(on.filter((l) => !brain.has(l.campaignId)).map((l) => [l.id, l.marks]))
+}
 /** Keywords held low with no stop above them, in force or over (one the brain stopped, one Amazon refuses for good): since the write that set the bid it has now. */
 async function lowAlone(targets: ReadonlyArray<{ id: string; bidCents: number; updatedAt: Date }>): Promise<LowMark[]> {
   if (!targets.length) return []
@@ -39,7 +46,7 @@ async function lowAlone(targets: ReadonlyArray<{ id: string; bidCents: number; u
 export async function groupLines(rows: SqlLine[], scope: ManagerScope): Promise<AdsManagerGroupLine[]> {
   const [a, e] = [ids(rows, 'AMAZON'), ids(rows, 'EBAY')]
   const [groups, targets, ads, ebayWords, ebayAds, setBy, ebaySetBy] = await Promise.all([
-    a.length ? prisma.adGroup.findMany({ where: { id: { in: a } }, select: { id: true, externalAdGroupId: true, defaultBidCents: true, suppressedFromBidCents: true, baseBidFromCents: true, ...STOP, campaign: { select: { ...STOP, minBidCents: true, maxBidCents: true } } } }) : [],
+    a.length ? prisma.adGroup.findMany({ where: { id: { in: a } }, select: { id: true, externalAdGroupId: true, defaultBidCents: true, suppressedFromBidCents: true, baseBidFromCents: true, ...STOP, campaign: { select: { ...STOP, id: true, minBidCents: true, maxBidCents: true } } } }) : [],
     a.length ? prisma.adTarget.groupBy({ by: ['adGroupId'], where: { adGroupId: { in: a }, isNegative: false, status: { not: 'ARCHIVED' } }, _count: { _all: true } }) : [],
     a.length ? prisma.adProductAd.groupBy({ by: ['adGroupId'], where: { adGroupId: { in: a }, status: { not: 'ARCHIVED' } }, _count: { _all: true } }) : [],
     e.length ? prisma.ebayKeyword.groupBy({ by: ['adGroupId'], where: { adGroupId: { in: e }, status: { notIn: ['ARCHIVED', 'DELETED', 'STALE'] } }, _count: { _all: true } }) : [],
@@ -51,11 +58,12 @@ export async function groupLines(rows: SqlLine[], scope: ManagerScope): Promise<
   const [words, products] = [count([...targets, ...ebayWords]), count([...ads, ...ebayAds])]
   const isLow = new Set(rows.filter((r) => r.low).map((r) => r.id))
   const low = await lowOf(groups.filter((g) => isLow.has(g.id)).flatMap((g) => stopOf(g.id, groupBid(g).lowNowCents ?? null, g, g.campaign)))
+  const kindOf = new Map(rows.map((r) => [r.id, r.kind])), waits = await stopsAbove(groups.flatMap((g) => (g.campaign ? [{ id: g.id, campaignId: g.campaign.id, marks: [g, g.campaign], kind: kindOf.get(g.id) ?? null }] : [])))
   return rows.map((r) => {
     const g = group.get(r.id)
     return {
       level: 'groups', ...lineOf(r, scope), ...below(r), setBy: setBy.get(r.id) ?? ebaySetBy.get(r.cid!) ?? null, low: low.get(r.id) ?? null,
-      shopId: g?.externalAdGroupId ?? null, startBid: g ? groupBid(g) : r.bid == null ? null : { bidCents: r.bid }, ...limitsOf(g?.campaign), keywords: words.get(r.id) ?? 0, products: products.get(r.id) ?? 0, made: r.made as AdsManagerGroupLine['made'],
+      shopId: g?.externalAdGroupId ?? null, startBid: g ? groupBid(g, waits.get(g.id)) : r.bid == null ? null : { bidCents: r.bid }, ...limitsOf(g?.campaign), keywords: words.get(r.id) ?? 0, products: products.get(r.id) ?? 0, made: r.made as AdsManagerGroupLine['made'],
     }
   })
 }
@@ -67,7 +75,7 @@ export async function keywordLines(rows: SqlLine[], scope: ManagerScope, sets: r
       where: { id: { in: a } },
       select: {
         id: true, kind: true, expressionType: true, expressionValue: true, bidCents: true, suppressedFromBidCents: true, baseBidFromCents: true, updatedAt: true, keptPausedAt: true, keptPausedUntil: true, keptPausedReason: true,
-        adGroup: { select: { ...STOP, campaign: { select: { ...STOP, dynamicBidding: true, minBidCents: true, maxBidCents: true } } } },
+        adGroup: { select: { ...STOP, campaign: { select: { ...STOP, id: true, dynamicBidding: true, minBidCents: true, maxBidCents: true } } } },
       },
     }) : [],
     setByOfKeywords(a), setByOfCampaigns({ amazon: [], ebay: campaignsOf(rows, 'EBAY') }),
@@ -76,14 +84,14 @@ export async function keywordLines(rows: SqlLine[], scope: ManagerScope, sets: r
   const isLow = new Set(rows.filter((r) => r.low).map((r) => r.id))
   const held = targets.filter((t) => isLow.has(t.id)).map((t) => ({ t, marks: stopOf(t.id, t.bidCents, t.adGroup, t.adGroup.campaign) }))
   const low = await lowOf([...held.flatMap((h) => h.marks), ...(await lowAlone(held.filter((h) => !h.marks.length).map((h) => h.t)))])
-  const now = new Date()
+  const now = new Date(), kindOf = new Map(rows.map((r) => [r.id, r.kind])), waits = await stopsAbove(targets.map((t) => ({ id: t.id, campaignId: t.adGroup.campaign.id, marks: [t.adGroup, t.adGroup.campaign], kind: kindOf.get(t.id) ?? null })))
   return rows.map((r) => {
     const t = target.get(r.id)
     const goal = (t?.adGroup.campaign.dynamicBidding as { targetAcos?: unknown } | null)?.targetAcos
     const held = t?.keptPausedAt && (!t.keptPausedUntil || t.keptPausedUntil > now) ? { since: t.keptPausedAt.toISOString(), until: t.keptPausedUntil?.toISOString() ?? null, why: t.keptPausedReason } : null
     return {
       level: 'keywords', ...lineOf(r, scope), ...below(r), name: t ? labelFor(t.expressionValue, t.kind, t.expressionType).label : r.name ?? r.id, group: { id: r.gid!, name: r.gname ?? r.gid! },
-      setBy: setBy.get(r.id) ?? ebaySetBy.get(r.cid!) ?? null, low: low.get(r.id) ?? null, match: r.match ?? 'other', bid: t ? keywordBid(t) : r.bid == null ? null : { bidCents: r.bid }, ...limitsOf(t?.adGroup.campaign),
+      setBy: setBy.get(r.id) ?? ebaySetBy.get(r.cid!) ?? null, low: low.get(r.id) ?? null, match: r.match ?? 'other', bid: t ? keywordBid(t, waits.get(t.id)) : r.bid == null ? null : { bidCents: r.bid }, ...limitsOf(t?.adGroup.campaign),
       keptOff: held, targetAcosPct: typeof goal === 'number' ? round2(goal * 100) : null, ...(sets.includes('orders') ? { orders: ordersOf(r) } : {}),
     }
   })

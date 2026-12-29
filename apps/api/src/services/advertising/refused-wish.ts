@@ -79,10 +79,10 @@ export function typedLine(l: TypedRow): BidLine | null {
   const before = l.said ? normalOf(l.said) : l.remembered?.baseBidFromCents?.was ?? l.remembered?.suppressedFromBidCents?.was ?? was
   return { at: l.at, id: l.id, queued: true, what, cents, before: Number.isFinite(before) ? before : null, end: endOf(l.state, l.lastError, own), ended: IN_FLIGHT_STATES.some((s) => s === l.state) ? Infinity : l.ended ?? null }
 }
-/** A stop's low bid is never the bid from before it: the numbers its lines had set, and all that only a stop writes. */
+/** A stop's low bid is never the bid from before it: the numbers its lines had set, and all that only a stop writes. But a person's own bid can be as low (`own`). */
 export function withoutTheStops<L extends BidLine>(lines: readonly L[]): L[] {
   const low = new Set(lines.filter((l) => l.what === 'stop').map((l) => l.cents))
-  return lines.map((l) => (l.before != null && (l.before < ONLY_A_STOP_BIDS_THIS_LOW || low.has(l.before)) ? { ...l, before: null } : l))
+  return lines.map((l) => (l.before != null && !l.own && (l.before < ONLY_A_STOP_BIDS_THIS_LOW || low.has(l.before)) ? { ...l, before: null } : l))
 }
 
 interface Told { by: string | null; why: string | null }
@@ -121,9 +121,9 @@ async function withAWish(entity: BidEntity, ids: readonly string[], now: Date): 
 async function linesBetween(entity: BidEntity, ids: readonly string[], from: Date, to: Date | null): Promise<Map<string, Read>> {
   const out = new Map<string, Read>(ids.map((id) => [id, []])), until = to ? utc(to) : 'infinity', at = `extract(epoch FROM x."createdAt")::float8 * 1000 AS at`
   // The log of a queued line is written a moment after it: read a little further, or a line at the edge would miss its own.
-  const logs = await prisma.$queryRawUnsafe<Array<{ id: string; entityId: string; by: string | null; at: number; queue: string | null; status: string; within: boolean; low: number | null; base: number | null; low2: number | null; base2: number | null; refused: number | null }>>(`
+  const logs = await prisma.$queryRawUnsafe<Array<{ id: string; entityId: string; by: string | null; at: number; queue: string | null; status: string; within: boolean; now: number | null; low: number | null; base: number | null; low2: number | null; base2: number | null; refused: number | null }>>(`
     SELECT x.id, x."entityId", x."userId" AS by, ${at}, x."outboundQueueId" AS queue, x."amazonResponseStatus" AS status, x."createdAt" < $4::timestamp AS within,
-           ${num('x."payloadBefore"', 'suppressedFromBidCents')} AS low, ${num('x."payloadBefore"', 'baseBidFromCents')} AS base,
+           ${num('x."payloadBefore"', column(entity))} AS now, ${num('x."payloadBefore"', 'suppressedFromBidCents')} AS low, ${num('x."payloadBefore"', 'baseBidFromCents')} AS base,
            ${num('x."payloadAfter"', 'suppressedFromBidCents')} AS low2, ${num('x."payloadAfter"', 'baseBidFromCents')} AS base2, ${num(`(x.evidence->'wayBackRefused')`, 'cents')} AS refused
       FROM "AdvertisingActionLog" x
      WHERE x."entityType" = $1 AND x."entityId" = ANY($2::text[]) AND x."actionType" = 'AD_BID_UPDATE' AND x."rolledBackAt" IS NULL AND x."createdAt" >= $3::timestamp AND x."createdAt" < $4::timestamp + interval '10 minutes'
@@ -137,7 +137,7 @@ async function linesBetween(entity: BidEntity, ids: readonly string[], from: Dat
     const line = { at: Math.round(k.at), id: k.id, queued: false, by: k.by, why: null }
     if (k.refused != null) out.get(k.entityId)!.push({ ...line, what: 'back', cents: k.refused, before: null, end: 'limited' })
     // Also the same number once more: set again after it had fallen away (ads-mutation.service.ts keepForAfterStop).
-    else if (k.status === 'SKIPPED' && before && after) out.get(k.entityId)!.push({ ...line, what: 'wish', cents: normalOf(after), before: normalOf(before), end: 'waits' })
+    else if (k.status === 'SKIPPED' && before && after) out.get(k.entityId)!.push({ ...line, what: 'wish', cents: normalOf(after), before: normalOf(before), end: 'waits', ...(k.low === k.now ? { own: true as const } : {}) })
   }
   // Only what the walk needs, and the words only where somebody reads them.
   const typed = await prisma.$queryRawUnsafe<Array<Omit<TypedRow, 'said'> & { entityId: string; queue: string | null }>>(`

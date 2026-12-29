@@ -292,6 +292,9 @@ describe('the normal bid', () => {
       // Stopped again before every bid was back: the new stop counts.
       await mark({ bidsSuppressedAt: new Date(NOW), bidsGiveBackAt: new Date(NOW) })
       expect(await row()).toMatchObject({ heldLow: true, goingBack: false, lowWhy: null, bidWaits: true })
+      // 🔴 The keyword's own bid is as low as the stop's: nothing is held low, and a new bid waits all the same.
+      await db((c) => c.adTarget.update({ where: { id: 't-rule' }, data: { bidCents: 2, suppressedFromBidCents: null } }))
+      expect(await row()).toMatchObject({ bidNow: 2, bidNormal: null, heldLow: false, goingBack: false, lowWhy: null, bidWaits: true })
     } finally {
       await mark({ bidsSuppressedAt: null, bidsGiveBackAt: null })
       await db((c) => c.adTarget.update({ where: { id: 't-rule' }, data: { bidCents: target.bidCents, suppressedFromBidCents: null } }))
