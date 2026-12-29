@@ -1,5 +1,4 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { ConflictError } from '@nexus/factory-domain/core/errors'
 import { awayCode, holdsParts, isAwayCode, staysBecause, TAKE_BACK_NAMES, type ListStaysBecause, type LostBecause, type StaysBecause } from '@nexus/factory-domain/imports/take-back'
 import type { CommandTools, CommandTx } from '../../../core/command'
 import { namedByType, namedInLists, referencesTo, sizesNamed } from '../../../platform/imports/duplicates/references'
@@ -243,6 +242,7 @@ const lookOf = (plan: Plan): TakeBackLook => ({
   products: plan.products.length,
   lists: plan.lists.length,
   skus: plan.parts.reduce((sum, part) => sum + part.skus.length, 0),
+  options: plan.parts.reduce((sum, part) => sum + part.colours.length + part.sizes.length, 0),
   names: namesOf(plan.products),
   changed: namesOf(plan.changed),
   changedCount: plan.changed.length,
@@ -375,7 +375,7 @@ interface ListAway {
 }
 interface Back {
   readonly products: readonly { readonly style: StyleRow; readonly before: NamesBefore }[]
-  readonly parts: readonly { readonly style: StyleRow; readonly before: NamesBefore; readonly skus: NonNullable<NamesBefore['skus']>; readonly colours: NonNullable<NamesBefore['colourways']> }[]
+  readonly parts: readonly { readonly style: StyleRow; readonly before: NamesBefore; readonly skus: NonNullable<NamesBefore['skus']>; readonly colours: NonNullable<NamesBefore['colourways']>; readonly sizes: readonly string[] }[]
   readonly lists: readonly ListAway[]
   readonly lost: readonly (Named & { readonly why: LostBecause })[]
 }
@@ -418,10 +418,11 @@ async function backOf(client: Client, jobId: string, taken: TakenBack): Promise<
   const parts: Back['parts'][number][] = []
   for (const style of styles.filter((row) => kept.parts.includes(row.id))) {
     const before = names.get(style.id) ?? {}
-    const colourways = await client.colourway.findMany({ where: { styleId: style.id }, select: { id: true, code: true } })
+    const colourways = await client.colourway.findMany({ where: { styleId: style.id }, select: { id: true, code: true, status: true } })
+    const sizes = (before.gone ?? []).filter((size) => !style.sizes.includes(size))
     const awaySkus = (before.skus ?? []).filter(stillAway)
     const awayColours = (before.colourways ?? []).filter((colour) => colourways.some((row) => row.id === colour.id && isAwayCode(row.code, row.id)))
-    if (awaySkus.length + awayColours.length === 0) continue
+    if (awaySkus.length + awayColours.length + sizes.length === 0) continue
     if (style.status !== 'DRAFT') {
       // The product itself is away (its own import was taken back, or it was archived): it comes first. In use, its cells are switched on there.
       const own = isAwayCode(style.code, style.id) ? ((await namesBefore(client, 'Style', [style.id], null)).get(style.id)?.code ?? style.code) : style.code
@@ -430,9 +431,15 @@ async function backOf(client: Client, jobId: string, taken: TakenBack): Promise<
     }
     const colours = awayColours.filter((colour) => !colourways.some((row) => row.code === colour.code))
     const shut = new Set(awayColours.filter((colour) => !colours.includes(colour)).map((colour) => colour.id))
-    const own = awaySkus.filter((entry) => !shut.has(now.get(entry.id)!.colourwayId) && free(entry))
-    if (own.length + colours.length > 0) parts.push({ style, before, skus: own, colours })
-    if (own.length < awaySkus.length || colours.length < awayColours.length) lost.push(named(style, style.code, 'CODE_TAKEN'))
+    // A cell needs its colour and its size: one that another import took is away still, and the cell waits for it.
+    const here = new Set([...colourways.filter((row) => row.status === 'ACTIVE').map((row) => row.id), ...colours.map((colour) => colour.id)])
+    const range = new Set([...style.sizes, ...sizes])
+    const complete = (entry: { readonly id: string }): boolean => here.has(now.get(entry.id)!.colourwayId) && range.has(now.get(entry.id)!.size)
+    const nameable = awaySkus.filter((entry) => !shut.has(now.get(entry.id)!.colourwayId) && free(entry))
+    const own = nameable.filter(complete)
+    if (own.length + colours.length + sizes.length > 0) parts.push({ style, before, skus: own, colours, sizes })
+    if (nameable.length < awaySkus.length || colours.length < awayColours.length) lost.push(named(style, style.code, 'CODE_TAKEN'))
+    else if (own.length < nameable.length) lost.push(named(style, style.code, 'PART_AWAY'))
   }
   return { products, parts, lists: await listsAwayOf(client, products.map(({ style }) => style.sizeScaleId)), lost }
 }
@@ -441,6 +448,7 @@ const backLook = (back: Back, stays: Pick<TakeBackLook, 'stays' | 'staysCount'>,
   products: back.products.length,
   lists: back.lists.length,
   skus: back.parts.reduce((sum, part) => sum + part.skus.length, 0),
+  options: back.parts.reduce((sum, part) => sum + part.colours.length + part.sizes.length, 0),
   names: namesOf(back.products.map(({ style, before }) => ({ id: style.id, code: before.code!, name: style.name }))),
   changed: namesOf(changed),
   changedCount: changed.length,
@@ -453,7 +461,6 @@ async function bring(tools: CommandTools, job: WrittenImport, taken: TakenBack):
   const kept = keptOf(taken.kept)
   await lockAll(tx, [...kept.styles, ...kept.parts])
   const back = await backOf(tx, job.id, taken)
-  if (back.lost.some((entry) => entry.why === 'PRODUCT_AWAY')) throw new ConflictError('The products it added to are away themselves: bring those back first.')
   await lockLists(tx, back.lists.map((list) => list.id))
   for (const list of back.lists) await listAgain(tools, list)
   await nameSkus(tx, now, back.products.flatMap(({ before }) => before.skus ?? []), null)
@@ -464,12 +471,12 @@ async function bring(tools: CommandTools, job: WrittenImport, taken: TakenBack):
     tools.audit({ recordType: 'Style', recordId: style.id, companyId: style.companyId, before: { status: 'ARCHIVED', code: style.code }, after: { status, code: before.code } })
     tools.emit({ type: 'style.status_changed', subject: style.id, companyId: style.companyId, payload: { styleId: style.id, code: before.code!, status } })
   }
-  for (const { style, before, skus, colours } of back.parts) {
+  for (const { style, skus, colours, sizes: came } of back.parts) {
     await nameSkus(tx, now, skus, 'ACTIVE')
     for (const colour of colours) await tx.colourway.update({ where: { id: colour.id }, data: { status: 'ACTIVE', code: colour.code, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     // The sizes that went with it, each in its place in the list.
     const order = new Map((await tx.size.findMany({ where: { scaleId: style.sizeScaleId }, select: { code: true, seq: true } })).map((size) => [size.code, size.seq]))
-    const sizes = [...new Set([...style.sizes, ...(before.gone ?? [])])].sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0))
+    const sizes = [...new Set([...style.sizes, ...came])].sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0))
     await tx.style.update({ where: { id: style.id }, data: { sizes, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     tools.audit({ recordType: 'Style', recordId: style.id, companyId: style.companyId, before: { sizes: style.sizes }, after: { sizes, colourways: colours.map((colour) => colour.code), skus: skus.map((entry) => entry.sku) } })
     changedParts(tools, style, { colours: colours.map((colour) => colour.id), archived: 0, restored: skus.length, sizes: sizes.length !== style.sizes.length })

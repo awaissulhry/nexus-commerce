@@ -63,10 +63,13 @@ describe('"Take this import back"', () => {
     expect(html('taken-no-way')).not.toContain('Bring it back</button>')
     // Which products carry work of a person, by name, before the press.
     expect(said('stays')).toContain('Changed by hand after the import DEMO-001')
-    // The product that it added to is away itself: that one first, and the press waits.
-    expect(html('taken-first')).toMatch(/<button[^>]*aria-disabled="true"[^>]*>(?:(?!<\/button>).)*Bring it back/)
-    expect(said('taken-first')).toContain('Bring those back first')
+    // What it added to is away with another import: said, and the rest comes meanwhile.
+    expect(html('taken-first')).toMatch(/<button(?![^>]*aria-disabled="true")[^>]*>Bring it back<\/button>/)
+    expect(said('taken-first')).toContain('Bring that one back first')
     expect(said('taken-first')).not.toContain('cannot come back.')
+    expect(html('taken-waits')).not.toContain('Bring it back</button>')
+    expect(said('taken-waits')).toContain('its colour or its size is away')
+    expect(said('options')).toContain('these go: 2 colours or sizes that it added.')
     // In place again: what is still away is named, but not as a consequence of the press.
     expect(said('ready-lost')).toContain('What cannot come back, and why DEMO-021')
     expect(said('ready-lost')).not.toContain('1 cannot come back.')
