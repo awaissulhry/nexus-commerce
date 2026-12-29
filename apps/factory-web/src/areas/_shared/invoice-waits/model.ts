@@ -1,3 +1,4 @@
+import { monthClosed as stoppedByMonth } from '@nexus/factory-domain/invoicing/deposit-waits'
 import { checkOf, fixLink, type FinanceAbilities, type Phrase } from '../../finance/_shared/model'
 import type { DepositWait } from './api'
 
@@ -15,8 +16,7 @@ export interface WaitSaid {
 }
 
 /** A closed month has a sentence of its own: nothing is missing, a person says on which day it goes. */
-const CLOSED: readonly string[] = ['PERIOD_LOCKED', 'SOFT_LOCKED', 'HARD_LOCKED']
-export const monthClosed = (wait: Pick<DepositWait, 'problems'>): boolean => wait.problems.some((problem) => CLOSED.includes(problem.code))
+export const monthClosed = (wait: Pick<DepositWait, 'problems'>): boolean => stoppedByMonth(wait.problems)
 
 export function waitSaid(wait: DepositWait, to: { readonly prefix: string; readonly can: Pick<FinanceAbilities, 'viewParties' | 'manageCompanies'> }): WaitSaid {
   const first = wait.problems[0]

@@ -606,3 +606,25 @@ describe('a deposit request paid by any other command gets its TD02 by the worke
     expect(await admin(`SELECT id FROM "AuditLog" WHERE action LIKE 'payments.allocatedDepositInvoice%' AND "recordId" = ANY($1::uuid[])`, [Object.values(requests).filter((id) => id !== requests.twoParts && id !== requests.held)])).toEqual([])
   })
 })
+
+// (Last: the month of today is closed for good from here on.)
+describe('a month closed for good stops the invoice of a deposit', () => {
+  it('said once, as a person’s: it is not asked again, so it never goes by itself on another day', async () => {
+    const [orderId, requestId] = [newId(), newId()]
+    await admin(`INSERT INTO "SalesOrder" (id, "tenantId", "companyId", "partyId", number, "orderDate", "taxMode", "billTo", "shipTo") VALUES ($1, $2, $3, $4, 'OV-LOCK-1', '2026-10-01', 'IT_B2B', '{}', '{}')`, [orderId, tenant.id, company(), ids.customer])
+    await admin(`INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, "depositPct", currency, amount, "dueDate", "fiscalDocument", "fiscalRule") VALUES ($1, $2, $3, $4, $5, 'ACCONTO', 30, 'EUR', 12200, '2026-12-31', 'TD02', 'DEPOSIT_INVOICE_IT')`, [requestId, tenant.id, company(), ids.customer, orderId])
+    await ok('POST', '/payments', { companyId: company(), partyId: ids.customer, amount: 12200, receivedOn: TODAY, externalRef: 'CRO-LOCK-1', allocations: [{ depositRequestId: requestId, amount: 12200 }] }, 201)
+    const end = new Date(Date.UTC(Number(TODAY.slice(0, 4)), Number(TODAY.slice(5, 7)), 0)).toISOString().slice(0, 10)
+    await admin(`INSERT INTO "PeriodLock" (id, "tenantId", "companyId", "periodStart", "periodEnd", level, "lockedAt", "lockedById", note) VALUES ($1, $2, $3, $4, $5, 'HARD', now(), $6, 'Closed for the test.')`, [newId(), tenant.id, company(), `${TODAY.slice(0, 7)}-01`, end, newId()])
+    const sweep = (days: number) => runMoneySweep({ database: h.database, log: { info() {}, error(facts) { throw new Error(JSON.stringify(facts)) } }, runtime: () => ({ files: undefined as never, sdi: undefined as never, clock: { now: () => new Date(Date.now() + 16 * 60_000 + days * 86_400_000) } }) })
+    for (const days of [0, 1, 35]) await sweep(days)
+    expect(await td02sOf(requestId)).toEqual([])
+    expect(await admin(`SELECT id FROM "AuditLog" WHERE action LIKE 'payments.%DepositInvoiceHeld' AND "recordId" = $1`, [requestId])).toHaveLength(1)
+    const { rows } = await ok('GET', `/invoicing/orders/${orderId}/waits`)
+    expect(rows).toEqual([expect.objectContaining({ byItself: false, vatFirst: false })])
+    // Its month opened again: still a person's.
+    await admin(`UPDATE "PeriodLock" SET status = 'UNLOCKED', "unlockedAt" = now(), "unlockedById" = "lockedById", "unlockReason" = 'Opened for the test.', version = version + 1 WHERE "tenantId" = $1`, [tenant.id])
+    await sweep(36)
+    expect(await td02sOf(requestId)).toEqual([])
+  })
+})

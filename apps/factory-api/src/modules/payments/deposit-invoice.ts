@@ -128,17 +128,27 @@ async function owedFor(db: CommandTx, paid: DepositPaid): Promise<Owed | null> {
 
 /** The money of a deposit that belongs on the issued invoice of its goods, put there; what could not go is in the deposit's history. */
 export async function depositOntoGoodsInvoice(caller: CommandCaller, depositRequestId: string, causationId: string): Promise<'moved' | 'held'> {
-  const { result } = await command(caller, { name: 'payments.depositOntoInvoice', input: { depositRequestId }, causationId }, async (tools) => {
-    const outcome = await carryInCommand(tools, depositRequestId, {})
-    if (!carryRefused(outcome)) return { moved: true }
-    tools.audit({ action: 'payments.depositOntoInvoiceHeld', recordType: 'DepositRequest', recordId: depositRequestId, after: { problem: outcome.problem } })
-    return { moved: false }
-  })
-  return result.moved ? 'moved' : 'held'
+  try {
+    const { result } = await command(caller, { name: 'payments.depositOntoInvoice', input: { depositRequestId }, causationId }, async (tools) => {
+      const outcome = await carryInCommand(tools, depositRequestId, {})
+      if (!carryRefused(outcome)) return { moved: true }
+      // Asked again and stopped by the same thing: the history has said it.
+      const before = await tools.tx.auditLog.findFirst({ where: { recordType: 'DepositRequest', recordId: depositRequestId, action: 'payments.depositOntoInvoiceHeld' }, select: { after: true }, orderBy: [{ at: 'desc' }, { id: 'desc' }] })
+      if (before && JSON.stringify((before.after as { problem?: unknown } | null)?.problem) === JSON.stringify(outcome.problem)) throw new SaidAlready()
+      tools.audit({ action: 'payments.depositOntoInvoiceHeld', recordType: 'DepositRequest', recordId: depositRequestId, after: { problem: outcome.problem } })
+      return { moved: false }
+    })
+    return result.moved ? 'moved' : 'held'
+  } catch (error) {
+    if (error instanceof SaidAlready) return 'held'
+    throw error
+  }
 }
 
 /** Nothing is owed any more under the lock: nothing is written. */
 class NothingOwed extends Error {}
+/** The history says this refusal already: nothing is written. */
+class SaidAlready extends Error {}
 
 /** The TD02 of a deposit paid online or through an accepted bank line (see the file's comment). */
 export async function depositInvoiceAfterPayment(caller: CommandCaller, paid: DepositPaid, causationId: string): Promise<DepositInvoiceOutcome | null> {

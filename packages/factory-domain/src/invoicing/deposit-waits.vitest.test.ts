@@ -18,6 +18,7 @@ it('who is asked for it', () => {
 it('a closed month is a person’s: a new try would only pick another day', () => {
   expect(askedAgain([problem('PARTY_WARNING', '')])).toBe(true)
   expect(askedAgain([problem('PARTY_WARNING', ''), problem('PERIOD_LOCKED', 'issueDate')])).toBe(false)
+  expect(askedAgain([problem('issueDate', 'issueDate')])).toBe(false)
   expect(askedAgain([problem('SOFT_LOCKED', 'period/SOFT_LOCKED')])).toBe(false)
 })
 it('the same stop, and another one', () => {

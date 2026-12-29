@@ -23,18 +23,21 @@ export interface HeldProblem {
 export const sameProblems = (before: readonly HeldProblem[], now: readonly HeldProblem[]): boolean =>
   before.length === now.length && before.every((problem, index) => problem.code === now[index]!.code && problem.path === now[index]!.path && problem.message === now[index]!.message)
 
+const CLOSED: readonly string[] = ['PERIOD_LOCKED', 'SOFT_LOCKED', 'HARD_LOCKED']
+/** A closed month stopped it: by its code, or by the place it names (the issue says it on the day of the invoice, and nothing else does). */
+export const monthClosed = (problems: readonly HeldProblem[]): boolean => problems.some((problem) => CLOSED.includes(problem.code) || problem.path === 'issueDate')
+
 /**
  * Whether the worker asks again by itself. Not when a closed month stopped it: which day the invoice has is a person's word then, and a new try
  * would only find another day.
  */
-const CLOSED: readonly string[] = ['PERIOD_LOCKED', 'SOFT_LOCKED', 'HARD_LOCKED']
-export const askedAgain = (problems: readonly HeldProblem[]): boolean => !problems.some((problem) => CLOSED.includes(problem.code))
+export const askedAgain = (problems: readonly HeldProblem[]): boolean => !monthClosed(problems)
 
 /** What a waiting deposit invoice needs, in one word: who is asked for it. */
 export const DEPOSIT_WAITS_FOR = ['CUSTOMER_TAX', 'CUSTOMER', 'COMPANY', 'VAT', 'OTHER'] as const
 export type DepositWaitsFor = (typeof DEPOSIT_WAITS_FOR)[number]
 export function depositWaitsFor(problems: readonly HeldProblem[], vatFirst = false): DepositWaitsFor {
-  if (vatFirst || problems.some((problem) => problem.code === 'VAT_DIFFERS')) return 'VAT'
+  if (vatFirst || problems.some((problem) => problem.code === 'VAT_DIFFERS' || problem.path.endsWith('/VAT_DIFFERS'))) return 'VAT'
   const [first] = problems
   if (!first) return 'OTHER'
   if (first.path === 'party/taxIdentity') return 'CUSTOMER_TAX'
