@@ -41,7 +41,7 @@ import {
   type ReturnDraft,
 } from '../model'
 import { ClaimsListView } from './view/ClaimsListView'
-import { pageTimeZone } from '../../../../lib/i18n/clock'
+import { pageTimeZone, pageDayOf } from '../../../../lib/i18n/clock'
 
 
 /**
@@ -322,7 +322,7 @@ function Container() {
           row.ageDays,
         ]
       })
-      downloadText(`claims-${new Date().toISOString().slice(0, 10)}.csv`, csvOf(header, lines))
+      downloadText(`claims-${pageDayOf(new Date())}.csv`, csvOf(header, lines))
     },
     [rows.items, can.cost, t, locale],
   )

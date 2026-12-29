@@ -3,7 +3,7 @@ import { businessDate, defineContract, id, input, instant, output, overrideField
 import { money } from '@nexus/factory-domain/money/marked'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { MAX_LINES, PURCHASE_ORDER_STATUSES } from '@nexus/factory-domain/purchasing/orders'
-import { MAX_ORDER_WORD, ORDER_BACK, ORDER_HOWS } from '@nexus/factory-domain/purchasing/order-now/order-now'
+import { GOING_HOWS, MAX_ORDER_WORD, ORDER_BACK, ORDER_HOWS } from '@nexus/factory-domain/purchasing/order-now/order-now'
 import { REQUEST_KINDS } from '@nexus/factory-domain/purchasing/requests/requests'
 import { WHO_ACTS } from './who'
 
@@ -93,7 +93,7 @@ const line = input({
 const pressed = output({
   order: output({ id: id(), number: z.string(), status: z.enum(PURCHASE_ORDER_STATUSES), version: z.number().int() }),
   /** When it goes, unless it is taken back; null: saved for later. */
-  going: output({ how: z.enum(ORDER_HOWS), goesAt: instant() }).nullable(),
+  going: output({ how: z.enum(GOING_HOWS), goesAt: instant() }).nullable(),
   /** A rule asks somebody's yes before it goes: whose. */
   waitsForYes: output({ approver: z.string().nullable() }).nullable(),
   /** WHATSAPP: the chat to open (null digits: the person picks it) and the text. */
@@ -115,10 +115,13 @@ export const orderNowContract = defineContract({
   response: { 201: pressed },
 })
 
+/** The chat of an order that was sent by WhatsApp: the tab was closed, or the browser did not open it. Nothing is written. */
+export const orderChatContract = defineContract({ params: input({ purchaseOrderId: id() }), response: { 200: output({ digits: z.string().nullable(), text: z.string() }) } })
+
 /** A draft that waits under "Ordered" goes with the same wait and the same Undo. */
 export const goNowContract = defineContract({
   params: input({ purchaseOrderId: id() }),
-  body: input({ version, how: z.enum(ORDER_HOWS), override: overrideField().optional() }),
+  body: input({ version, how: z.enum(GOING_HOWS), override: overrideField().optional() }),
   response: { 200: pressed },
 })
 
@@ -149,6 +152,8 @@ export const orderedContract = defineContract({
           version: z.number().int(),
           status: z.enum(PURCHASE_ORDER_STATUSES),
           state: z.enum(ORDERED_STATES),
+          /** Written for goods that are here already: it never goes to the supplier, its price is written or it is taken back. */
+          goodsHere: z.boolean(),
           companyId: id(),
           site: named,
           supplier: output({ id: id(), name: z.string() }),
@@ -157,6 +162,8 @@ export const orderedContract = defineContract({
           sentAt: instant().nullable(),
           /** The app mailed it; false: it was ordered by WhatsApp, by phone or on paper. */
           mailed: z.boolean(),
+          /** It was ordered in a chat, and the supplier has not answered: the chat and its text can be opened once more (GET …/chat). */
+          chat: z.boolean(),
           answerBy: instant().nullable(),
           /** The first day something of it comes; THEY_SAID it or we WANTED it. Null: nothing more is expected. */
           comes: output({ day: z.string(), from: z.enum(['THEY_SAID', 'WANTED']) }).nullable(),

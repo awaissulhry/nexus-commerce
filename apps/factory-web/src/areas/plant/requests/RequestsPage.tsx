@@ -33,7 +33,7 @@ import type { RequestDetailModel, RequestDialog, RequestRows, RequestsListModel,
 import { RequestsView } from './view/RequestsView'
 // ---- B-TH-271 (PL6): the request's own thread docked in its detail window (office notes only) ----
 import { OfficeRecordThread } from '../../_shared/record-thread/OfficeRecordThread'
-import { pageTimeZone } from '../../../lib/i18n/clock'
+import { pageTimeZone, pageDayOf } from '../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/plant/requests` (SCR-148): the queue of the address (`?view=` a saved row, `?tile=` a tile pressed,
@@ -548,7 +548,7 @@ function RequestsContainer() {
           row.job?.number ?? '',
         ]
       })
-      downloadText(`machine-requests-${new Date().toISOString().slice(0, 10)}.csv`, csvText(header, lines))
+      downloadText(`machine-requests-${pageDayOf(new Date())}.csv`, csvText(header, lines))
     },
     [rows.items, sites, locale, t],
   )

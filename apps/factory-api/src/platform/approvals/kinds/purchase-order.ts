@@ -1,10 +1,12 @@
 import { fromMinorUnits } from '@nexus/factory-domain/core/money'
+import { lineAmount } from '@nexus/factory-domain/purchasing/orders'
 import { PURCHASING_MANAGE, PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import { valueIncreaseOf } from '@nexus/factory-domain/purchasing/po-approvals/approvals'
 import type { CommandTools, CommandTx } from '../../../core/command'
 import type { ApprovalField } from '@nexus/factory-domain/approvals/rules'
 // B-W2b-305: what the order does with the decision (sent with the yes; a draft again after a no).
 import { afterApproved, backToDraft, previousSentValue } from '../../../modules/purchasing/po-approvals/hooks'
+import { openPress, type TypedPrice } from '../../../modules/purchasing/price-after/press'
 import type { ApprovalKindDefinition, ApprovalSubject, Reader, TaskRef } from './kind'
 
 /**
@@ -23,6 +25,9 @@ import type { ApprovalKindDefinition, ApprovalSubject, Reader, TaskRef } from '.
  * worker's send as the person who asked); a no, a withdrawal or a change makes it a draft again. A request asked from
  * the generic route (POST /approvals/requests) leaves the draft as it is: approved and still current, the next Send
  * sends it without asking again.
+ *
+ * An order that went "price as agreed" and whose goods are here (modules/purchasing/price-after): the prices typed afterwards ask the same rules, with
+ * the order's value as it will be. While they wait, the subject IS those prices: its value counts them, and goods that still come change nothing of it.
  */
 
 const HELD_SENT = 'This purchase order is not a draft any more: a yes is asked before it is sent.'
@@ -86,16 +91,22 @@ const LINE_SELECT = {
 /** "Not sent yet" for a draft and the same order waiting for its yes; any other status as it is. */
 const stageOf = (status: string): string => (status === 'DRAFT' || status === 'PENDING_APPROVAL' ? 'UNSENT' : status)
 
-async function readSubject(client: Reader, recordId: string): Promise<ApprovalSubject | null> {
+/** A line as it will be once its price is written. */
+const pricedLine = <L extends { readonly quantity: { toString(): string } }>(line: L, price: TypedPrice | undefined, currency: string): L =>
+  price ? { ...line, unitPrice: price.unitPrice, netAmount: lineAmount(line.quantity.toString(), price.unitPrice, currency) } : line
+
+/** The order as it stands, or as it will be with the prices typed for it (left out: those that wait, if any do). */
+export async function readOrderSubject(client: Reader, recordId: string, prices?: readonly TypedPrice[]): Promise<ApprovalSubject | null> {
   const order = await client.purchaseOrder.findUnique({ where: { id: recordId }, select: ORDER_SELECT })
   if (!order) return null
+  const typed = prices ?? (stageOf(order.status) === 'UNSENT' ? null : ((await openPress(client, recordId))?.typed ?? null))
   const rows = await client.purchaseOrderLine.findMany({ where: { purchaseOrderId: recordId }, orderBy: [{ seq: 'asc' }, { id: 'asc' }], select: LINE_SELECT })
   const deliveries =
     rows.length === 0
       ? []
       : await client.purchaseOrderLineDelivery.findMany({ where: { purchaseOrderLineId: { in: rows.map((row) => row.id) } }, orderBy: [{ seq: 'asc' }, { id: 'asc' }], select: { purchaseOrderLineId: true, seq: true, quantity: true, needDate: true, note: true } })
   const lines = rows.map(({ cancelledAt, ...line }) => ({
-    ...line,
+    ...pricedLine(line, typed?.find((row) => row.lineId === line.id), order.currency),
     cancelled: cancelledAt !== null,
     deliveries: deliveries.filter((delivery) => delivery.purchaseOrderLineId === line.id).map((delivery) => ({ seq: delivery.seq, quantity: delivery.quantity, needDate: delivery.needDate, note: delivery.note })),
   }))
@@ -110,7 +121,7 @@ async function readSubject(client: Reader, recordId: string): Promise<ApprovalSu
     companyId: order.companyId,
     siteId: order.siteId,
     label: `${order.number} · ${supplier}`,
-    summary: `${order.number} to ${supplier}: ${which}${count === 1 ? '1 line' : `${count} lines`}, to be sent${order.revision > 1 ? ' again' : ''}`.slice(0, 500),
+    summary: (typed ? `${order.number} to ${supplier}: the price of goods that are here` : `${order.number} to ${supplier}: ${which}${count === 1 ? '1 line' : `${count} lines`}, to be sent${order.revision > 1 ? ' again' : ''}`).slice(0, 500),
     facts: {
       orderValue: value,
       currency: order.currency,
@@ -123,7 +134,7 @@ async function readSubject(client: Reader, recordId: string): Promise<ApprovalSu
     },
     snapshot: {
       number: order.number,
-      stage: stageOf(order.status),
+      stage: typed ? 'GOODS_ARE_HERE' : stageOf(order.status),
       revision: order.revision,
       partyId: order.partyId,
       contactId: order.contactId,
@@ -176,7 +187,7 @@ export const PURCHASE_ORDER_KIND: ApprovalKindDefinition = Object.freeze({
     { id: 'revision', label: { en: 'version', it: 'versione' }, kind: 'number', unit: null, min: 1 },
     { id: 'valueIncrease', label: { en: 'value added since the last send', it: "valore aggiunto dall'ultimo invio" }, kind: 'number', grain: 'cost' },
   ]),
-  read: readSubject,
+  read: (client: Reader, recordId: string) => readOrderSubject(client, recordId),
   async lock(tx: CommandTx, recordId: string) {
     await tx.$queryRaw`SELECT 1 FROM "PurchaseOrder" WHERE id = ${recordId}::uuid FOR UPDATE`
   },

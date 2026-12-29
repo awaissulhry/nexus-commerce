@@ -17,7 +17,7 @@ import { CountsListView } from './view/CountsListView'
 // B-W2b-320: the count schedules (Due counts, the tile, Count schedule, Start count), the freeze and class of New count.
 import { useCountSchedules } from '../depth/use-count-schedules'
 import { todayIn } from '../../lots/depth/model'
-import { pageTimeZone } from '../../../../lib/i18n/clock'
+import { pageTimeZone, pageDayOf } from '../../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/warehouse/counts` (SCR-132): the saved row (`?view=`), the search (`?q=`) and the site (`?site=`) in the
@@ -256,7 +256,7 @@ function CountsContainer() {
         row.appliedAt ?? '',
         row.signedOffAt ?? '',
       ])
-      downloadText(`counts-${new Date().toISOString().slice(0, 10)}.csv`, csvOf(header, lines))
+      downloadText(`counts-${pageDayOf(new Date())}.csv`, csvOf(header, lines))
     },
     [rows.items, t, can.cost],
   )

@@ -129,7 +129,7 @@ export function marginOf(input: { readonly detail: OrderMargin; readonly order: 
       id: 'actual',
       label: word('moneyTab.margin.tile.actual'),
       value: detail.started ? pctWord(detail.actualMarginPct) : word('moneyTab.margin.value.notYet'),
-      hint: word(detail.final ? 'moneyTab.margin.tile.actualFinal' : detail.started ? 'moneyTab.margin.tile.actualOpen' : 'moneyTab.margin.tile.actualNone'),
+      hint: word(detail.workOrderShares?.some((share) => share.noPrice === true) ? 'moneyTab.margin.tile.noPrice' : detail.final ? 'moneyTab.margin.tile.actualFinal' : detail.started ? 'moneyTab.margin.tile.actualOpen' : 'moneyTab.margin.tile.actualNone'),
     },
   ]
   if (marginCan.cost && marginCan.margin && typeof detail.marginChange === 'number') {

@@ -30,6 +30,7 @@ import { RefusedError } from './invoices'
 import { actorOf } from '../../core/context'
 import { asSystem, dayDate, lockInvoiceRow, officeOf, RECORD, type Reader } from './store'
 import { assertEveryPartyInbox } from './inbox' // gh-c WS-PY-1
+import { invoicesFindGoods } from './goods-first'
 
 /**
  * Supplier invoices from SDI (B-W2a-62; FIN-136; design finance.payables: the tile "New from SDI", the band's "Last SDI
@@ -641,10 +642,12 @@ export function payablesHandlers(runtime: () => PayablesSdi = processPayablesSdi
     }),
     defineHandler({
       name: 'payables.rematch',
-      events: ['inventory.receipt_posted', 'inventory.receipt_reversed', 'subcontract_order.received'],
+      events: ['inventory.receipt_posted', 'inventory.receipt_reversed', 'inventory.receipt_priced', 'subcontract_order.received'],
       attempts: 5,
       async handle(event, { caller }) {
         const payload = event.payload as { receiptId?: string; subcontractOrderId?: string }
+        // The goods have an order now: an invoice that was here first finds them.
+        if (event.type === 'inventory.receipt_priced') await invoicesFindGoods(caller, payload.receiptId!, event.eventId)
         const invoiceIds = await caller.withClient(async (client) => {
           if (event.type === 'subcontract_order.received') return payload.subcontractOrderId ? invoicesBilling(client, { subcontractOrderIds: [payload.subcontractOrderId] }) : []
           const lines = payload.receiptId ? await client.goodsReceiptLine.findMany({ where: { receiptId: payload.receiptId, purchaseOrderLineId: { not: null } }, select: { purchaseOrderLineId: true } }) : []

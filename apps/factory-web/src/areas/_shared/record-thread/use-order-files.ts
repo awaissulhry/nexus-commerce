@@ -34,6 +34,7 @@ import type { ThreadFile } from '../../../lib/record-thread/files/model' // F-OP
 import { FILE_KINDS, type FileKind } from '../../../record-panels/model' // F-OP-215
 import type { FileAudience } from '../../../record-panels/model' // F-OF-102
 import { sharedWithCustomer } from '../../../lib/record-thread/files-view/model' // F-OF-102
+import { pageDayOf } from '../../../lib/i18n/clock'
 
 /**
  * F-SA-237 (sales page plan N9, P14) — a sales order's files, the container part the order's Files tab AND the thread's Files window
@@ -235,7 +236,7 @@ export function useOrderFiles(
     lines: input.lines ?? [],
     workOrders: input.workOrders ?? [],
     can: askCan,
-    today: input.today ?? new Date().toISOString().slice(0, 10),
+    today: input.today ?? pageDayOf(new Date()),
     focus: input.focusAsk ?? null,
     reload: load,
     openForAsk: upload.openForAsk,

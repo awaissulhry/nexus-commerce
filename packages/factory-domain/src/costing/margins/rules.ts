@@ -165,17 +165,20 @@ export function estimateNowOf(plan: Parts, actual: Parts, done: boolean): Parts 
 export const BOOKED_PARTS = ['material', 'labour', 'subcontract', 'overhead'] as const
 export type BookedPart = (typeof BOOKED_PARTS)[number]
 
-/** The parts of a finished work order that were planned and on which nothing is booked: their cost is not known, it is not nothing. */
-export const notBookedOf = (workOrder: { readonly done: boolean; readonly cancelled: boolean }, plan: Parts | null, actual: Parts): BookedPart[] =>
-  workOrder.done && !workOrder.cancelled && plan !== null ? BOOKED_PARTS.filter((part) => plan[part] > 0 && actual[part] === 0) : []
+/**
+ * The parts of a finished work order that were planned and on which nothing is booked: their cost is not known, it is not nothing. `noPrice`:
+ * material left for it that has no price yet (purchasing/price-after): then its material is not known, finished or not, also when some of it is booked.
+ */
+export const notBookedOf = (workOrder: { readonly done: boolean; readonly cancelled: boolean; readonly noPrice?: boolean }, plan: Parts | null, actual: Parts): BookedPart[] =>
+  BOOKED_PARTS.filter((part) => (part === 'material' && workOrder.noPrice === true) || (workOrder.done && !workOrder.cancelled && plan !== null && plan[part] > 0 && actual[part] === 0))
 
 /**
  * What a work order costs as it stands now, or null: not known. A finished one on which no cost was ever posted is not known, which is not
  * the same as nothing, and so is one with a planned part on which nothing is booked (`notBookedOf` names it); an open one without a plan
  * neither. A cancelled one with no cost did cost nothing.
  */
-export function costNowOf(workOrder: { readonly done: boolean; readonly cancelled: boolean; readonly entries: number }, plan: Parts | null, actual: Parts): Parts | null {
-  if (workOrder.done) return !workOrder.cancelled && (workOrder.entries === 0 || notBookedOf(workOrder, plan, actual).length > 0) ? null : actual
+export function costNowOf(workOrder: { readonly done: boolean; readonly cancelled: boolean; readonly noPrice?: boolean; readonly entries: number }, plan: Parts | null, actual: Parts): Parts | null {
+  if (workOrder.done) return (!workOrder.cancelled && workOrder.entries === 0) || notBookedOf(workOrder, plan, actual).length > 0 ? null : actual
   return plan === null ? null : estimateNowOf(plan, actual, false)
 }
 

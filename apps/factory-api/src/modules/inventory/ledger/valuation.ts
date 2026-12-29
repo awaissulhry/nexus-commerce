@@ -1,6 +1,7 @@
 import { valuationKey } from '@nexus/factory-domain/inventory/ledger/valuation'
 import { unitCostPerBase } from '@nexus/factory-domain/inventory/receipts/rules'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
+import { priceIsKnown } from '@nexus/factory-domain/purchasing/price-after/price-after'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { stockContextOf, assertWholeWarehouse } from './access'
@@ -31,8 +32,11 @@ export function floorMoveValuationHandler(): EventHandler {
   })
 }
 
-/** Values one move that has no value yet (system callers only). Answers whether it is valued now. */
-export async function valueMove(caller: CommandCaller, moveId: string, causationId?: string): Promise<boolean> {
+/**
+ * Values one move that has no value yet (system callers only). Answers whether it is valued now. `again`: what gives it a cost now that did not when
+ * it was asked before (the order written afterwards, the material's first cost): a new question, not the old answer.
+ */
+export async function valueMove(caller: CommandCaller, moveId: string, causationId?: string, again?: string): Promise<boolean> {
   const context = stockContextOf(caller)
   assertWholeWarehouse(context, INVENTORY_STOCK_VIEW) // B-PR-10: the warehouse needs every customer
   if (context.audience !== 'system') throw new Error('valueMove runs as the system (the worker)')
@@ -44,7 +48,7 @@ export async function valueMove(caller: CommandCaller, moveId: string, causation
   if (before.valued) return true
   const { result } = await command(
     caller,
-    { name: 'inventory.valueMove', idempotencyKey: `inventory-value:${moveId}`, input: { moveId }, ...(causationId ? { causationId } : {}) },
+    { name: 'inventory.valueMove', idempotencyKey: again ? `inventory-value:${moveId}:${again}` : `inventory-value:${moveId}`, input: { moveId }, ...(causationId ? { causationId } : {}) },
     async (tools) => {
       const move = before.move!
       // A floor receipt's move is valued as the office's: at its order line's price per base unit (B-W1-33).
@@ -72,7 +76,8 @@ async function receiptCostOf(tx: CommandTx, move: { readonly reason: string; rea
   const line = await tx.goodsReceiptLine.findUnique({ where: { id: move.receiptLineId }, select: { purchaseOrderLineId: true } })
   if (!line?.purchaseOrderLineId) return null
   const orderLine = await tx.purchaseOrderLine.findUnique({ where: { id: line.purchaseOrderLineId }, select: { unitPrice: true, quantity: true, baseQuantity: true, purchaseOrderId: true } })
-  if (!orderLine || !orderLine.baseQuantity.greaterThan(0)) return null
+  // "Price as agreed" (0) is no price: the goods wait for one, they are never worth 0.
+  if (!orderLine || !orderLine.baseQuantity.greaterThan(0) || !priceIsKnown(orderLine.unitPrice)) return null
   const order = await tx.purchaseOrder.findUnique({ where: { id: orderLine.purchaseOrderId }, select: { currency: true } })
   const item = await tx.item.findUnique({ where: { id: move.itemId }, select: { currency: true } })
   if (!order || !item || order.currency !== item.currency) return null

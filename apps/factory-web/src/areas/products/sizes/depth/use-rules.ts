@@ -8,6 +8,7 @@ import { createRule, getRule, listPoms, listRules, saveRuleSteps, setRuleStatus,
 import { csvOf, depthProblem, readProblemOf, ruleQuery, stepsOf, type DepthFilters, type RuleDraft, type StepRow } from './model'
 import type { RuleFields } from './view/GradeRuleDialog'
 import type { OpenRule, RuleDialog, RulesActions, RulesViewModel } from './view/RulesView'
+import { pageDayOf } from '../../../../lib/i18n/clock'
 import { sizedCsv } from '../../../../lib/size'
 import { downloadText } from '../../../_shared/buying/hooks'
 
@@ -216,7 +217,7 @@ export function useRules({
     onExport: (ids) => {
       const picked = items.current.filter((row) => ids.includes(row.id))
       const csv = csvOf([words.csvHeader, ...picked.map((row) => [row.code, row.name, row.scale.code, sizedCsv(row.baseSize), row.points, row.steps, words.format(row.format), row.specs, words.status(row.status)])])
-      downloadText(`grade-rules-${new Date().toISOString().slice(0, 10)}.csv`, csv)
+      downloadText(`grade-rules-${pageDayOf(new Date())}.csv`, csv)
     },
     onDismissNotice: () => setNotice(null),
   }
