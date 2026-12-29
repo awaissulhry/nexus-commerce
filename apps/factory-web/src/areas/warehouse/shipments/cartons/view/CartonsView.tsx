@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react'
 import { ChevronDown, ChevronUp, FileText, PackagePlus, Scale, Trash2 } from 'lucide-react'
 import { Card, Drawer, EmptyState, KeyValue, SummaryTable } from '@nexus/ui/components'
-import { Button, Kbd, Pill, Tag } from '@nexus/ui/primitives'
+import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
@@ -12,6 +12,7 @@ import { PartRead, useDepthWords } from '../../queue/shared/DepthDialog'
 import type { Bench, Carton } from '../api'
 import { addHeld, cartonName, contentsBySize, dimensions, kilos, MARKS_TONE, marksState, packedTotals, removeHeld, serialsOf, trackingOf, weighHeld, type CartonsActions, type CartonsModel } from '../model'
 import { sized } from '../../../../../lib/size'
+import { Kbd } from '../../../../../lib/keys/keys'
 import '../../shipments.css'
 import '../../queue/shared/depth.css'
 
@@ -254,7 +255,7 @@ function CartonDrawer({ bench, carton, model, actions }: { bench: Bench; carton:
           <Button size="sm" variant="quiet" heldReason={index >= bench.cartons.length - 1 ? t('cartons.drawer.last') : null} onClick={() => actions?.onStep?.(1)} aria-keyshortcuts="Meta+ArrowDown Control+ArrowDown">
             <ChevronDown size={14} aria-hidden /> {t('cartons.drawer.next')}
           </Button>
-          <span className="fw-sh-hint" aria-hidden>
+          <span className="fw-sh-hint fw-keyhint" aria-hidden>
             <Kbd>⌘</Kbd>
             <Kbd>↑</Kbd>
             <Kbd>↓</Kbd>

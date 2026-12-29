@@ -3,7 +3,7 @@
 import { useEffect } from 'react'
 import { ScanLine } from 'lucide-react'
 import { Banner, Field, KeyValue } from '@nexus/ui/components'
-import { Button, Input, Kbd, Radio, Select } from '@nexus/ui/primitives'
+import { Button, Input, Radio, Select } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { Qty } from '../../../../_shared/stock/parts'
 import {
@@ -27,6 +27,7 @@ import {
 import { NoticeLine, useWords } from '../../parts'
 import type { RecordDialog, TransferRecordActions, TransferRecordModel } from '../view-model'
 import { PickerDialog } from './PickerDialog'
+import { Kbd } from '../../../../../lib/keys/keys'
 
 /** ⌘↵ submits a dialog when it is not held (as every dialog of the Office). */
 function useSubmitKey(held: boolean, onSubmit?: () => void) {

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react'
 import { Check, Lock, LockOpen, UserRound, X } from 'lucide-react'
 import { Banner, KeyValue, SummaryTable, type TimelineStep } from '@nexus/ui/components'
-import { Button, Kbd, Pill, Tag } from '@nexus/ui/primitives'
+import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { DetailModal, Timeline } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime, formatTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
@@ -12,6 +12,7 @@ import type { AroundScan, BlockRecord, Change, CorrectionRequest, DayRecord, Dis
 import { approveHeld, blockDecision, blockerPhrase, closeDayHeld, codedPhrase, codeWords, dayOpenHeld, dayTarget, minutesText, reopenDayHeld, rejectHeld, type ItemRecord, type OpenItem } from '../model'
 import type { LabourActions, LabourModel } from './LabourView'
 import { ChangeList, dayText, DayPill, KindPill, say, useLabourT, useValueWords, WhoNote, type Words } from './parts'
+import { Kbd } from '../../../../lib/keys/keys'
 
 const STATUS_TONE: Readonly<Record<string, 'neutral' | 'info' | 'success' | 'warning' | 'danger'>> = { PENDING: 'warning', OPEN: 'warning', APPROVED: 'success', UPHELD: 'success', REJECTED: 'danger', REFUSED: 'danger', WITHDRAWN: 'neutral' }
 

@@ -266,6 +266,8 @@ export function counterAnswererHeld(input: { readonly priced: boolean; readonly 
 export interface CounterFact {
   readonly label: string
   readonly value: string
+  /** Typed by a person: it can hold an amount. */
+  readonly typed?: true
 }
 
 /**
@@ -282,7 +284,7 @@ export function counterFactsOf(input: { readonly kind: OrderRequestKind; readonl
   if (input.requestedDate !== null) facts.push({ label: it ? 'La data che avete chiesto' : 'The date you asked', value: dayWords(input.requestedDate, locale) })
   if (counter.date !== null) facts.push({ label: it ? 'La data che proponiamo' : 'The date we offer', value: dayWords(counter.date, locale) })
   if (counter.fee !== null) facts.push({ label: it ? 'Costo' : 'Price', value: counterPriced(counter) ? (it ? 'È previsto un costo: lo vede il vostro buyer' : 'A price applies: your buyer sees it') : it ? 'Nessun costo' : 'No price' })
-  if (counter.note !== null) facts.push({ label: it ? 'Le nostre parole' : 'Our words', value: counter.note })
+  if (counter.note !== null) facts.push({ label: it ? 'Le nostre parole' : 'Our words', value: counter.note, typed: true })
   return facts
 }
 // ---- end B-PR-26

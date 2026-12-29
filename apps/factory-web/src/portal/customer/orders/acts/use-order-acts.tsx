@@ -9,7 +9,7 @@ import { useT } from '../../../../lib/i18n/provider'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { usePortalApi, usePortalFrame } from '../../../shell/frame'
 import { bringBack, draftAgain, holdDiscards } from '../../neworder/api'
-import { orderAgain } from './order-again'
+import { CannotOrderAgain, orderAgain } from './order-again'
 import { markUrgency, undoUrgency, type ProductionList, type ProductionRow } from '../../production/api'
 import { markReviewOf, reviewAsks, undoLineOf } from '../../production/bulk/model'
 import { withdrawAskBatch } from '../../production/bulk/api'
@@ -161,13 +161,15 @@ export function useOrderActs(host: {
   const openDraft = (id: string, from?: string) => router.push(`${frame.prefix}/orders/new?draft=${encodeURIComponent(id)}${from ? `&again=${encodeURIComponent(from)}` : ''}`)
   const again = (orderId: string) =>
     once(`again:${orderId}`, async () => {
-      toast(t('said.making'), 'neutral')
+      // Said only when it takes a while: else it still stood there, over "it is ready".
+      const slow = setTimeout(() => toast(t('said.making'), 'neutral', { duration: 2500 }), 900)
       try {
-        const { draftId, left } = await orderAgain(api, { orderId })
+        const { draftId, left } = await orderAgain(api, { orderId }).finally(() => clearTimeout(slow))
         toast(left > 0 ? t('said.againLeft', { count: left }) : t('said.again'), left > 0 ? 'warning' : 'success')
         openDraft(draftId)
       } catch (error) {
-        failed(error)
+        if (error instanceof CannotOrderAgain) toast(t(`said.cannot.${error.why}`), 'warning', { duration: 9000 })
+        else failed(error)
       }
     })
   const sendAgain = (requestId: string) =>

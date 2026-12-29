@@ -214,6 +214,8 @@ const changeView = output({
     answer: z.string().nullable(),
     /** owr-buildc-ns3: OFFICE only — why we recorded it for them (the customer reads it), with partners.approvals.view; else null. */
     ourReason: z.string().nullable(),
+    /** There are such words, and they are for who reads prices. */
+    wordsHeld: z.boolean(),
     // ── end B-OC-011 ──
   }),
   /**

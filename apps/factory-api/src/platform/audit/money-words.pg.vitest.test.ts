@@ -35,6 +35,12 @@ const questionMoney = newId()
 const questionSample = newId()
 const forMoney = newId()
 const forSample = newId()
+/** The same for the changed order, still waiting: for a person who reads no prices, and for one who does. */
+const waitsBlind = newId()
+const waitsReader = newId()
+const questionBlind = newId()
+const questionReader = newId()
+const priceReader = newId()
 const decider = newId()
 const asker = newId()
 /** Typed about money: in no answer for who may not read it, whichever field holds it. */
@@ -73,6 +79,7 @@ const ROWS = {
   sampleBack: { action: 'approvalsOut.withdraw', type: 'ApprovalRequest', id: questionSample, before: { status: 'OPEN' }, after: { status: 'WITHDRAWN' }, reason: OTHER },
   forMoneyNo: { action: 'approvals.reject', type: 'ApprovalTask', id: forMoney, before: { status: 'PENDING' }, after: { status: 'REJECTED' }, reason: ASKED },
   forSampleNo: { action: 'approvals.reject', type: 'ApprovalTask', id: forSample, before: { status: 'PENDING' }, after: { status: 'REJECTED' }, reason: OTHER },
+  offer: { action: 'orders.changeRequestCountered', type: 'SalesOrder', id: orderP1, before: null, after: { kind: 'CHANGE', date: '2026-12-10', note: TYPED, priced: true }, reason: null },
   bankAccount: { action: 'payments.bank.addAccount', type: 'BankAccount', id: newId(), before: null, after: { note: TYPED }, reason: null },
 } as const
 type Name = keyof typeof ROWS
@@ -99,6 +106,8 @@ const SESSIONS: Record<string, SessionContext> = {
   'hand-b': session(grant(READS), grant(['orders.manage'], [companyB])),
   'who-asked': by(asker, grant(READS)),
   'who-decided': by(decider, grant(READS)),
+  'waits-blind': by(decider, grant([...READS, 'approvals.decide'])),
+  'waits-reader': by(priceReader, grant([...READS, 'approvals.decide', 'orders.manage'])),
   // Customer P1 alone, the order in hand.
   'rep-p1': session(grant([...READS, 'orders.manage'], 'all', [P1])),
 }
@@ -154,6 +163,18 @@ beforeAll(async () => {
         `INSERT INTO "ApprovalTask" (id, "tenantId", kind, "recordType", "recordId", "companyId", summary, preview, fingerprint, "requestedById", "approverUserId", status, "decidedAt", "decidedById", "rejectReasonCode", "rejectReason")
          VALUES ($1, $2, 'BRAND_OVERRIDE', 'ApprovalRequest', $3, $4, 'Made-up request', $5, repeat('a', 64), $6, $7, 'REJECTED', now(), $7, 'OTHER', $8)`,
         [id, tenant, question, companyA, JSON.stringify({ changes: [{ field: 'act', from: null, to: 'DECIDE_FOR' }, { field: 'status', from: 'OPEN', to: 'REFUSED' }, ...['answer', 'reason', 'overrideReason'].map((field) => ({ field, from: null, to: words }))] }), asker, decider, words],
+      )
+    }
+    for (const [task, question, approver] of [[waitsBlind, questionBlind, decider], [waitsReader, questionReader, priceReader]]) {
+      await db.admin.query(
+        `INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", status, version, "createdAt", "updatedAt", "createdById")
+         VALUES ($1, $2, $3, 'SalesOrderAmendment', $4, $5, 'REVISED_ORDER', $6, now() + interval '3 days', 'OPEN', 1, now(), now(), $7)`,
+        [question, tenant, companyA, newId(), P1, ASKED, person],
+      )
+      await db.admin.query(
+        `INSERT INTO "ApprovalTask" (id, "tenantId", kind, "recordType", "recordId", "companyId", summary, preview, fingerprint, "requestedById", "approverUserId", status)
+         VALUES ($1, $2, 'BRAND_OVERRIDE', 'ApprovalRequest', $3, $4, 'Made-up request', $5, repeat('a', 64), $6, $7, 'PENDING')`,
+        [task, tenant, question, companyA, JSON.stringify({ changes: [{ field: 'act', from: null, to: 'DECIDE_FOR' }, { field: 'reason', from: null, to: ASKED }] }), asker, approver],
       )
     }
     await db.admin.query('COMMIT')
@@ -237,6 +258,7 @@ describe('payments and typed words of money, at every door of the log', () => {
     expect(of('datePassed')).toMatchObject({ reason: OTHER, after: { overridden: { codes: ['DATE_TOO_EARLY'], reason: OTHER } } })
     expect(of('stockAsk')).toMatchObject({ reason: OTHER })
     expect(of('changeNo').after).toEqual({ taskId: askPrice, putBack: 'POST /made-up' })
+    expect(of('offer').after).toEqual({ kind: 'CHANGE', date: '2026-12-10' })
     expect(of('quoteBack')).toMatchObject({ reason: null, after: { status: 'DRAFT' } })
     for (const name of ['quoteAway', 'quoteAwayRow'] as const) expect([of(name).reason, of(name).after], name).toEqual([null, { key: `QUOTE_ORDER_WAITS:${quote}`, verb: 'RESOLVED' }])
     expect(of('otherAway')).toMatchObject({ reason: OTHER, after: { note: OTHER } })
@@ -248,7 +270,7 @@ describe('payments and typed words of money, at every door of the log', () => {
   })
 
   it("one order's history and its timeline: by the customer of the order", async () => {
-    const all: Name[] = without(['payment', 'priceNo', 'creditPassed', 'creditAgain', 'datePassed', 'changeNo', 'margin'], [])
+    const all: Name[] = without(['payment', 'priceNo', 'creditPassed', 'creditAgain', 'datePassed', 'changeNo', 'margin', 'offer'], [])
     const held = without(all, PAYMENTS)
     for (const read of [order, timeline]) {
       expect(await read('log-only', orderP1), read.name).toEqual({ rows: held, typed: false })
@@ -321,7 +343,29 @@ describe('payments and typed words of money, at every door of the log', () => {
       return response.body.includes(id === forMoney ? ASKED : OTHER)
     }
     for (const who of ['log-only', 'print-right', 'hand-b']) expect([await page(who, forMoney), await page(who, forSample)], who).toEqual([false, true])
-    for (const who of ['order-in-hand', 'hand-p1', 'rep-p1', 'who-asked', 'who-decided']) expect(await page(who, forMoney), who).toBe(true)
+    for (const who of ['order-in-hand', 'hand-p1', 'rep-p1', 'who-asked']) expect(await page(who, forMoney), who).toBe(true)
+    // Who said no without prices reads their own no, and nothing else that was typed.
+    const { task } = (await get('who-decided', `/approvals/tasks/${forMoney}`)).json() as { task: { changes: { field: string }[]; decided: { reason: string | null }; asked: unknown } }
+    expect(task).toMatchObject({ decided: { reason: ASKED }, asked: { question: null } })
+    expect(task.changes.map((change) => change.field)).toEqual(['act', 'status'])
+  })
+
+  it('who the second yes waits for: who reads prices reads the question and says yes; another reads that it speaks of money, says no if they like, and never yes', async () => {
+    type Task = { task: { version: number; approve: { allowed: boolean; why: string | null }; reject: { allowed: boolean }; approveHeld: { it: string; en: string } | null; asked: { question: string | null } | null } }
+    const blind = await get('waits-blind', `/approvals/tasks/${waitsBlind}`)
+    expect(blind.statusCode, blind.body).toBe(200)
+    expect(blind.body).not.toContain(ASKED)
+    const { task } = blind.json() as Task
+    expect(task.asked).toEqual({ question: null })
+    expect(task.approveHeld?.en).toMatch(/^This question speaks of money\. Who reads prices/)
+    expect(task.approveHeld?.it).toMatch(/^Questa domanda parla di soldi\. Risponde chi legge i prezzi/)
+    expect([task.approve.allowed, task.reject.allowed]).toEqual([false, true])
+    const yes = await app.inject({ method: 'POST', url: `/approvals/tasks/${waitsBlind}/approve`, headers: { 'x-test-session': 'waits-blind', 'idempotency-key': newId() }, payload: { version: task.version, comment: null } })
+    expect([yes.statusCode, (yes.json() as { error: { issues: { path: string }[] } }).error.issues[0]?.path], yes.body).toEqual([403, 'refusal/MONEY'])
+
+    const reader = await get('waits-reader', `/approvals/tasks/${waitsReader}`)
+    expect(reader.statusCode, reader.body).toBe(200)
+    expect(reader.json() as Task).toMatchObject({ task: { asked: { question: ASKED }, approveHeld: null, reject: { allowed: true } } })
   })
 
   it('the two lists of rights are those of the order (sales/orders/money-waits)', () => {

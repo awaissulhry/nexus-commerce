@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Banner, Field, KeyValue, SummaryTable } from '@nexus/ui/components'
-import { Button, Kbd, SegmentedControl, Skeleton, Spinner, Tag, Toggle } from '@nexus/ui/primitives' // B-W2b-GB29 (G217): + Toggle
+import { Button, SegmentedControl, Skeleton, Spinner, Tag, Toggle } from '@nexus/ui/primitives' // B-W2b-GB29 (G217): + Toggle
 import { DateField, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
 import type { Board, PlaceByDueDate, PublishPreview } from '../api'
@@ -24,6 +24,7 @@ import { floorSentence, materialWords } from '../depth/model'
 // board's bars draw text only, and the design system is frozen: a picture ON the bar needs a DS slot). Office only.
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { sized } from '../../../../lib/size'
+import { Kbd } from '../../../../lib/keys/keys'
 
 /**
  * The planning board's pop-ups (design planning.board): the bar's detail (pop:bar), the drop warning (pop:drop-warning),

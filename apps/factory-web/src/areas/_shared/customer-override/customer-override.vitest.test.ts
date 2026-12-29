@@ -155,6 +155,13 @@ describe('F-PR-09 — which act a request offers, and why it is held', () => {
     // a concession or a signature never; no own-word answer is reversed.
     expect(overrideHeld({ ...OPEN, kind: 'PROOF' }, 'decide', CAN)).toBeNull()
     expect(overrideHeld({ ...OPEN, kind: 'REVISED_ORDER' }, 'decide', CAN)).toBeNull()
+    // A question about money, for who reads no prices: by name who answers it; many names are counted; nobody is said too.
+    const held = (answers: string[] | null) => ({ ...OPEN, kind: 'REVISED_ORDER' as const, question: null, moneyHeld: { answers }, may: { ...OPEN.may, decideForParty: false } })
+    expect(overrideHeld(held(['Lucia Conti', 'Marta Verdi']), 'decide', CAN)).toEqual({ key: 'held.money', params: { names: 'Lucia Conti, Marta Verdi' } })
+    expect(overrideHeld(held(['A', 'B', 'C', 'D', 'E', 'F', 'G']), 'decide', CAN)).toEqual({ key: 'held.moneyMore', params: { names: 'A, B, C, D, E', count: 2 } })
+    expect(overrideHeld(held([]), 'decide', CAN)).toEqual({ key: 'held.moneyNobody' })
+    expect(overrideHeld(held(null), 'decide', CAN)).toEqual({ key: 'held.notYours' })
+    expect(overrideHeld({ ...ANSWERED, kind: 'COUNTER_OFFER', moneyHeld: { answers: ['Lucia Conti'] } }, 'reverse', CAN)).toEqual({ key: 'held.money', params: { names: 'Lucia Conti' } })
     expect(overrideHeld({ ...ANSWERED, kind: 'PROOF' }, 'reverse', CAN)).toEqual({ key: 'held.ownWordReverse', params: { kind: 'Design proof' } })
     expect(overrideHeld({ ...ANSWERED, kind: 'REVISED_ORDER' }, 'reverse', { ...CAN, locale: 'it' })).toEqual({ key: 'held.ownWordReverse', params: { kind: 'Ordine modificato' } })
     expect(overrideHeld({ ...OPEN, kind: 'SIGNATURE' }, 'decide', CAN)).toEqual({ key: 'held.ownWord', params: { kind: 'Signature' } })

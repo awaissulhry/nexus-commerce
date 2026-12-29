@@ -10,6 +10,7 @@ import { NS as DEPTH_NS } from '../../../depth/model'
 import { CP, said } from '../../people/model'
 import type { PeopleNotice, PeopleNotices as Notices } from '../../people/tab'
 import { usePeopleSay } from './say'
+import { ActNotice, onlyDone } from '../../../../../../lib/undo/notice-place'
 
 /**
  * F-CA-114 (customer page › PEOPLE & ADDRESSES tab, lane ca-; 13-backend §5.4; 18-lead-settles Z15) — the tab's notices INSIDE the
@@ -42,25 +43,27 @@ export function PeopleNotices({ notices }: { notices: Notices }) {
 function OwnNotice({ notice, onDismiss }: { notice: PeopleNotice; onDismiss?: (() => void) | undefined }) {
   const say = usePeopleSay()
   return (
-    <Banner
-      tone={notice.tone}
-      title={say(notice.words)}
-      action={
-        notice.link || onDismiss ? (
-          <span className="fw-ca-acts">
-            {notice.link ? (
-              <Button size="sm" asChild>
-                <Link href={notice.link.href}>{say(notice.link.label)}</Link>
-              </Button>
-            ) : null}
-            {onDismiss ? (
-              <Button size="sm" variant="quiet" onClick={onDismiss}>
-                {say(said('parties:common.dismiss'))}
-              </Button>
-            ) : null}
-          </span>
-        ) : undefined
-      }
-    />
+    <ActNotice words={say(notice.words)} done={onlyDone(notice)} onSaid={onDismiss}>
+      <Banner
+        tone={notice.tone}
+        title={say(notice.words)}
+        action={
+          notice.link || onDismiss ? (
+            <span className="fw-ca-acts">
+              {notice.link ? (
+                <Button size="sm" asChild>
+                  <Link href={notice.link.href}>{say(notice.link.label)}</Link>
+                </Button>
+              ) : null}
+              {onDismiss ? (
+                <Button size="sm" variant="quiet" onClick={onDismiss}>
+                  {say(said('parties:common.dismiss'))}
+                </Button>
+              ) : null}
+            </span>
+          ) : undefined
+        }
+      />
+    </ActNotice>
   )
 }

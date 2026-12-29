@@ -324,6 +324,9 @@ describe('dated prices (SAL-167)', () => {
     expect(shown.list).toMatchObject({ showDiscount: true, version: list.version + 1 })
     await refused('owner', 'PUT', `/sales/price-lists/${P1_LIST}/discount-display`, { version: list.version, showDiscount: false }, 409)
     await ok('owner', 'PUT', `/sales/price-lists/${P1_LIST}/discount-display`, { version: list.version + 1, showDiscount: false })
+    // The choice that stands already, pressed again: the list as it is, no new version, nothing written down.
+    const again = await ok('owner', 'PUT', `/sales/price-lists/${P1_LIST}/discount-display`, { version: list.version + 2, showDiscount: false })
+    expect(again.list).toMatchObject({ showDiscount: false, version: list.version + 2 })
     expect((await eventsOf(P1_LIST)).filter((event) => event.type === 'price_list.changed').map((event) => event.payload.fields)).toEqual([['showDiscount'], ['showDiscount']])
   })
 })

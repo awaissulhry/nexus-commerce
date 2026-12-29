@@ -67,6 +67,8 @@ const officeRequestView = output({
   }).nullable(),
   reversed: output({ at: instant(), byName: z.string().nullable(), reason: z.string().nullable() }).nullable(),
   override: output({ taskId: id(), act: z.enum(['DECIDE_FOR', 'REVERSE']) }).nullable(),
+  /** Its words can hold an amount and this person reads none: they are left out above, and the page says so. `answers`: who answers it in the customer's name, by name, where this person else could. Null: nothing is held. */
+  moneyHeld: output({ answers: z.array(z.string()).nullable() }).nullable(),
   askedBy: z.string().nullable(),
   createdAt: instant(),
   /** A design: the order has another picture since it was asked; nobody can say yes to it any more, or the yes was for the picture before ("Ask again"). */

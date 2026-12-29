@@ -632,7 +632,7 @@ describe('B-PR-26: what the office may answer, the counter-offer as the customer
       { label: 'The date you asked', value: '20 Dec' },
       { label: 'The date we offer', value: '10 Dec' },
       { label: 'Price', value: 'A price applies: your buyer sees it' },
-      { label: 'Our words', value: 'Only lines 10 and 20.' },
+      { label: 'Our words', value: 'Only lines 10 and 20.', typed: true },
     ])
     for (const locale of ['it', 'en'] as const) expect(JSON.stringify(counterFactsOf({ kind: 'RUSH', orderNumber: 'SO-1', askedOn: '2026-11-05', requestedDate: null, counter: COUNTER_B26 }, locale))).not.toMatch(/2500|25[.,]00|€/)
     expect(counterFactsOf({ kind: 'HOLD', orderNumber: 'SO-1', askedOn: '2026-11-05', requestedDate: null, counter: { date: null, fee: 0, note: null } }, 'it')).toContainEqual({ label: 'Costo', value: 'Nessun costo' })

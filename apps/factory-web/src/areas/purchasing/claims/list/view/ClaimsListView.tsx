@@ -24,6 +24,7 @@ import '../../claims.css'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../../lib/i18n/rights'
 import { ActLine } from '../../../../../lib/undo/ActLine'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 export type { ClaimsListActions, ClaimsListModel } from '../../model'
 
@@ -147,7 +148,7 @@ function Page({ model, actions }: { model: ClaimsListModel; actions?: ClaimsList
     const QuantityCell = ({ data }: ICellRendererParams<ClaimRow>) =>
       data ? (
         <span className="fw-by-cell">
-          <span className="fw-by-num">{data.quantity ? `${quantity(data.quantity.quantity, locale)} ${t(`uom.${data.quantity.uom}`)}` : t('list.lines', { count: data.lines })}</span>
+          <span className="fw-by-num">{data.quantity ? `${counted(quantity(data.quantity.quantity, locale), t(`uom.${data.quantity.uom}`))}` : t('list.lines', { count: data.lines })}</span>
           {data.kind === 'RETURN' && data.lines > 0 && <span className="fw-by-cell-sub">{t('list.returned', { returned: data.returned, count: data.lines })}</span>}
         </span>
       ) : null

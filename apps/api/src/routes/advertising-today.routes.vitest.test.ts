@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { AdsTodayAlerts, AdsTodayAsks, AdsTodayHealth, AdsTodayLimit, AdsTodayLog, AdsTodayLogHead, AdsTodayRun, AdsTodayWeek } from '@nexus/shared/ads-today'
 import { ADS_TODAY_FATE } from '@nexus/shared/ads-today'
 import { formulaDatabase } from '../test-support/formula-database.js'
+import { withoutTimes } from '../test-support/without-times.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
 import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
 
@@ -203,9 +204,9 @@ describe('the change log', () => {
     })
     const there = async () => (await ask<AdsTodayLog>('GET', 'log?maker=shop')).items.map((x) => [x.what, x.before, x.after]).sort()
     const file = async () => (await app.inject({ method: 'GET', url: '/api/advertising/today/log.csv?maker=shop' })).body
-    expect(await there()).toEqual([['budget', '725', '600'], ['listings_out', 'ad', 'gone'], ['rate', '7.5', '5.5']]); expect(await file()).toContain('7.25,6.00')
+    expect(await there()).toEqual([['budget', '725', '600'], ['listings_out', 'ad', 'gone'], ['rate', '7.5', '5.5']]); expect(withoutTimes(await file())).toContain('7.25,6.00')
     sees = ['ads.view']
-    expect(await there()).toEqual([['budget', null, null], ['listings_out', 'ad', 'gone'], ['rate', null, null]]); expect(await file()).not.toMatch(/7\.25|6\.00|7\.5|5\.5/)
+    expect(await there()).toEqual([['budget', null, null], ['listings_out', 'ad', 'gone'], ['rate', null, null]]); expect(withoutTimes(await file())).not.toMatch(/7\.25|6\.00|7\.5|5\.5/)
     await inside(async () => { await db().ebayCampaign.deleteMany({}); await db().channelConnection.deleteMany({}) })
   })
   it('🔴 a question about an ad rate of eBay: who may not see money reads that a rule asks, no rate', async () => {

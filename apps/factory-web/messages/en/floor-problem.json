@@ -1,6 +1,8 @@
 {
   "broken": "Something went wrong.",
   "nowhere": "This page does not open here.",
+  "away": "No network now.",
+  "awayBack": "This page comes back by itself. Nothing saved on this device is lost.",
   "saved": "What is saved on this device is not lost.",
   "goOn": "Go on",
   "again": "Try again",

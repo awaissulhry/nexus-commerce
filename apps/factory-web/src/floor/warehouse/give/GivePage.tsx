@@ -9,6 +9,7 @@ import { useT } from '../../../lib/i18n/provider'
 import { useLiveChanges } from '../../../record-panels/live'
 import { zxingCamera } from '../../camera'
 import { useFloor, useFloorRouter } from '../../FloorApp'
+import { useWhenGone } from '../../queue/when-gone'
 import { undoStore } from '../../basket/undo/store'
 import { PHONE_PATHS } from '../../frame/phone-nav'
 import { readScan } from '../../scan/scan-model'
@@ -67,6 +68,14 @@ export function GivePage() {
   const [open, setOpen] = useState<WalkStop | null>(null)
   const [other, setOther] = useState<string | null>(null)
   const [told, setTold] = useState<Readonly<Record<string, 'sending' | 'told' | 'saved' | 'failed'>>>({})
+  /** What was told to the office and waits on this phone, by its line. */
+  const [toldIds, setToldIds] = useState<Readonly<Record<string, string>>>({})
+  const settled = (how: 'told' | 'failed') => () => {
+    const gone = Object.keys(toldIds)
+    setToldIds({})
+    setTold((before) => ({ ...before, ...Object.fromEntries(gone.map((key) => [key, how])) }))
+  }
+  useWhenGone(queueSnapshot.items, Object.values(toldIds), settled('told'), settled('failed'))
   const [now, setNow] = useState(() => Date.now())
   /** The things on their way: a second scan of the same one before the answer is no second give. */
   const going = useRef(new Set<string>())
@@ -255,6 +264,7 @@ export function GivePage() {
     const outcome = await tellOffice(api, queue, online, words).catch(() => null)
     const state = outcome === null ? 'failed' : outcome.kept ? 'saved' : outcome.answer.ok ? 'told' : 'failed'
     feedback(state === 'failed' ? 'error' : 'success')
+    if (outcome?.kept) setToldIds((before) => ({ ...before, [line.key]: outcome.kept.clientEventId }))
     setTold((before) => ({ ...before, [line.key]: state }))
   }
 

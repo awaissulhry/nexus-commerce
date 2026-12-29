@@ -2950,6 +2950,7 @@
       "whyPutBack": "Ripristina com'era la versione {revision}",
       "whyPutBackAny": "Ripristina com'era una versione precedente",
       "saidYes": "Il cliente ha detto sì · {when}",
+      "wordsHeld": "Ci sono delle parole scritte: le legge chi vede i prezzi.",
       "saidNo": "Il cliente ha detto no · {when}",
       "via": {
         "LINK": "dal link del cliente",

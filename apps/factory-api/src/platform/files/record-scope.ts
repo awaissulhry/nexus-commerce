@@ -4,6 +4,7 @@ import { can, grantsFor, type Actor, type Permission } from '@nexus/factory-doma
 import type { CommandTx } from '../../core/command'
 import { customersOf, partyOfCustomers } from '../../modules/quality/wall'
 import { EVERY_PARTY_MARKER } from '../../modules/quality/wall' // B-SA-002
+import { EVERY_CUSTOMER_RECORDS, NO_CUSTOMER_RECORDS } from '../audit/history-scope'
 import { mayOnThread, resolveRecord, wallPartyOf, type WallScope } from '../threads/records'
 import { MAX_RECORD_HOPS, RECORD_PARENTS } from './record-parents' // PR-1 (the audit wall)
 
@@ -27,8 +28,12 @@ import { MAX_RECORD_HOPS, RECORD_PARENTS } from './record-parents' // PR-1 (the 
  *   unknown    a type that carries a customer but this record's could not be read (gone): only a person who reaches every
  *              customer and every site opens its files (fail closed for a limited person)
  *   none       a type that names no customer (a hide, a chemical, a payroll export …): the file's company decides, as before
- *              (PR-1: `untyped` when nothing here knows the type at all — a record's audit history then fails closed for a person
- *              limited to some customers unless the type is listed as naming no customer, platform/audit/history-scope.ts)
+ *              (`untyped` when nothing here knows the type, and it is not on the list of types that name no customer,
+ *              platform/audit/history-scope.ts: then only a person who reaches every customer reads it, its files and its history)
+ *
+ * A record of SEVERAL customers (the same file's list EVERY_CUSTOMER_RECORDS: a bank statement, a bank's collection file, a hand-over
+ * to the accountant, a day's list for the carrier …) is read by one rule: its files hold rows of all of them, so they open only for a
+ * person who reaches every customer at the file's company. Some of them say themselves whose they are (OWNERS_OF_MIXED).
  *
  * PR-1 (next round 2026-12-18, the audit wall): a child record of a customer's record that no map above knew (a style's BOM line,
  * variant, artwork or pattern piece, a work order's cut log …) is read through the record it hangs on (./record-parents.ts).
@@ -43,7 +48,7 @@ export type FileRecordScope =
   | { readonly kind: 'record'; readonly recordType: string; readonly scope: WallScope }
   | { readonly kind: 'customer'; readonly partyId: string }
   | { readonly kind: 'unknown' }
-  | { readonly kind: 'none'; /* PR-1: the type is known nowhere here (no resolver, no map, no party column) */ readonly untyped?: true }
+  | { readonly kind: 'none'; /* the type is known nowhere here and is on no list of what names no customer: closed */ readonly untyped?: true }
 
 const ref = (type: string, id: string | null | undefined): Ref | null => (id ? { type, id } : null)
 
@@ -145,6 +150,32 @@ export const partyColumnOf = (recordType: string): string => (Object.hasOwn(PART
  */
 export const EVERY_PARTY_RECORDS: readonly string[] = Object.freeze(['SdiInboxItem'])
 
+/** Of a record that may hold several customers': whose it is, read from the record itself (none: it names nobody). */
+type Owners = { readonly found: boolean; readonly partyIds: readonly string[]; /** Read as a record of no customer when it names nobody. */ readonly nobodyIsOpen?: true }
+const OWNERS_OF_MIXED: Readonly<Record<string, (client: Reader, id: string) => Promise<Owners>>> = Object.freeze({
+  /** A collection sent to the bank: the customers it collects from. One alone: who works for that customer made it and sends it. */
+  RibaBatch: async (client, id) => {
+    const items = await client.ribaItem.findMany({ where: { batchId: id }, select: { partyId: true }, distinct: ['partyId'] })
+    return { found: items.length > 0, partyIds: items.map((item) => item.partyId) }
+  },
+  /** A mail: the customer of the conversation it was put into, else of the request made from it, else its sender's. A stranger's: nobody's. */
+  InboundEmail: async (client, id) => {
+    const mail = await client.inboundEmail.findUnique({ where: { id }, select: { senderPartyId: true, thread: { select: { partyId: true } } } })
+    if (!mail) return { found: false, partyIds: [] }
+    const party = mail.thread?.partyId ?? (await client.inquiry.findFirst({ where: { sourceEmailId: id }, select: { partyId: true } }))?.partyId ?? mail.senderPartyId
+    return { found: true, partyIds: party ? [party] : [], nobodyIsOpen: true }
+  },
+})
+
+/** The scope of a record on the list of several customers': the one it names, or every customer. */
+async function mixedScope(client: Reader, record: { readonly recordType: string; readonly recordId: string }): Promise<FileRecordScope> {
+  const every: FileRecordScope = { kind: 'customer', partyId: EVERY_PARTY_MARKER }
+  if (!isUuid(record.recordId) || !Object.hasOwn(OWNERS_OF_MIXED, record.recordType)) return every
+  const { found, partyIds, nobodyIsOpen } = await OWNERS_OF_MIXED[record.recordType]!(client, record.recordId)
+  if (partyIds.length === 1) return { kind: 'customer', partyId: partyIds[0]! }
+  return found && partyIds.length === 0 && nobodyIsOpen ? { kind: 'none' } : every
+}
+
 // ── FR-1l (fix round 2026-12-21; review N-K4, the register's per-company wall) ──────────────────────────────────────────────────
 /**
  * Records of the PPE register's own wall (modules/compliance/register registerWall; recall/requests requestReach): an authority
@@ -183,6 +214,7 @@ export const authorityPackRecord = (companyId: string): FileRecordScope => ({ ki
 export async function fileRecordScope(client: Reader, tenantId: string, record: { readonly recordType: string; readonly recordId: string }, /* PR-1 */ hops = 0, /* PR-1c */ through = true): Promise<FileRecordScope> {
   const own = await resolveRecord(client, record.recordType, record.recordId, through)
   if (own) return { kind: 'record', recordType: record.recordType, scope: own }
+  if (EVERY_CUSTOMER_RECORDS.has(record.recordType)) return mixedScope(client, record)
   if (!isUuid(record.recordId)) return { kind: 'none' }
   if (EVERY_PARTY_RECORDS.includes(record.recordType)) return { kind: 'unknown' } // gh-c WS-PY-1
   // FR-1l (review N-K4): a record of the register's wall: every customer at its own company.
@@ -207,6 +239,11 @@ export async function fileRecordScope(client: Reader, tenantId: string, record: 
     const parent = await parentOf(client, record.recordId)
     const scope = parent ? await resolveRecord(client, parent.type, parent.id, through) : null
     if (!scope || !parent) return { kind: 'unknown' }
+    // A yes asked of a customer for goods of nobody: that customer's own word.
+    if (record.recordType === 'NcrConcession' && wallPartyOf(scope) === null) {
+      const asked = await client.ncrConcession.findUnique({ where: { id: record.recordId }, select: { partyId: true } })
+      return asked ? { kind: 'record', recordType: parent.type, scope: { ...scope, wallPartyId: asked.partyId } } : { kind: 'unknown' }
+    }
     const taken = Object.hasOwn(TAKEN_BY_ORDER, record.recordType) && (await TAKEN_BY_ORDER[record.recordType]!(client, record.recordId)) // session 6 (N22)
     return { kind: 'record', recordType: taken ? 'SalesOrder' : parent.type, scope }
   }
@@ -232,7 +269,8 @@ export async function fileRecordScope(client: Reader, tenantId: string, record: 
                       AND a.attname = ${partyColumnOf(record.recordType)}) AS carries
       FROM "factory_file_record_party"(${tenantId}::uuid, ${record.recordType}, ${record.recordId}::uuid) r`
   if (row?.known) return row.party ? { kind: 'customer', partyId: row.party } : { kind: 'none' }
-  return row?.carries ? { kind: 'unknown' } : { kind: 'none', untyped: true } // PR-1: no map and no party column knows the type
+  if (row?.carries) return { kind: 'unknown' }
+  return NO_CUSTOMER_RECORDS.has(record.recordType) ? { kind: 'none' } : { kind: 'none', untyped: true } // PR-1: no map and no party column knows the type
 }
 
 /** Every grant of the permission at this company reaches every customer and every site: the production unit. */
@@ -245,7 +283,8 @@ function reachesEverything(actor: Actor, permission: Permission, companyId: stri
 /**
  * May the office person hold `permission` over the file's record (`companyId`: the file's, for a record read at its company)?
  * A record: as threads read it (mayOnThread: its gate and wall party; a parent's type for a child). A customer: that customer at
- * the file's company. Unknown: every customer and site only. None: the file's company (already asked by the caller's can()).
+ * the file's company (several: who reaches every customer there). Unknown: every customer and site only. None: the file's company
+ * (already asked by the caller's can()); a type nobody placed: who reaches every customer there.
  */
 export function reachesFileRecord(actor: Actor, permission: Permission, found: FileRecordScope, companyId: string | null): boolean {
   switch (found.kind) {
@@ -256,7 +295,8 @@ export function reachesFileRecord(actor: Actor, permission: Permission, found: F
     case 'unknown':
       return reachesEverything(actor, permission, companyId)
     default:
-      return can(actor, permission, { companyId })
+      // Nobody has placed this type of record: nothing says that it names no customer.
+      return can(actor, permission, found.untyped ? { companyId, partyId: EVERY_PARTY_MARKER } : { companyId })
   }
 }
 

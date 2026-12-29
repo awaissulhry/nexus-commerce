@@ -204,6 +204,8 @@ describe('B-PR-26: the factory answers its customers’ requests', { timeout: SL
     // The Production role (no price grain): reads the counter-offer and that a price applies; no fee anywhere; cannot answer.
     const page = await ok(productionA, `/portal/approvals/${approvalId}`)
     expect(page.may).toMatchObject({ answer: false, held: 'A price may apply: your buyer answers this counter-offer.' })
+    expect(page.request.question).toMatch(/^This question speaks of money/)
+    expect(JSON.stringify(page)).not.toContain('overtime') // our words with an offer that has a price
     expect(readableText(page)).not.toMatch(/2500|25[.,]00/) // cw-fx9: the figure is looked for in what a person reads — never in a generated id or a time (testing/readable).
     const refusedAnswer = await send(productionA, 'POST', `/portal/approvals/${approvalId}/answer`, { decision: 'APPROVED', typedName: 'Paolo Production', version: page.request.version })
     expect(refusedAnswer.status).toBe(403)
@@ -215,6 +217,8 @@ describe('B-PR-26: the factory answers its customers’ requests', { timeout: SL
     const productionView = ((await ok(productionA, `/portal/sales-orders/${orders.so1.orderId}/change-requests`)).items as Json[]).find((item) => item.id === change.id)!
     expect(productionView.counter).toMatchObject({ priced: true, state: 'WAITING', date: offered })
     expect('fee' in productionView.counter).toBe(false)
+    expect(productionView.counter.note).toBeNull()
+    expect((await ok(buyerA, `/portal/approvals/${approvalId}`)).content.facts).toContainEqual({ label: 'Our words', value: 'Made-up: the earlier date needs overtime.' })
     // The buyer reads the fee (prices) and may answer; the order page does not withdraw a countered request.
     const buyerView = ((await ok(buyerA, `/portal/sales-orders/${orders.so1.orderId}/change-requests`)).items as Json[]).find((item) => item.id === change.id)!
     expect(buyerView.counter).toMatchObject({ fee: 2500, priced: true, words: { en: 'Our counter-offer waits for your answer' } })
@@ -257,6 +261,7 @@ describe('B-PR-26: the factory answers its customers’ requests', { timeout: SL
     const approvalId = countered.body.approvalRequestId as string
     const page = await ok(productionA, `/portal/approvals/${approvalId}`)
     expect(page.may.answer).toBe(true)
+    expect(JSON.stringify(page)).toContain('we can cancel the second half only') // they answer it: they read it
     // F-PR-14: an unpriced counter waits for nobody in particular: the Production role answers it from Waiting for you.
     expect(((await ok(productionA, '/portal/approvals')).items as Json[]).find((item) => item.id === approvalId)).toMatchObject({ kind: 'COUNTER_OFFER', waitingForBuyer: false })
     const no = await send(productionA, 'POST', `/portal/approvals/${approvalId}/answer`, { decision: 'REFUSED', answer: 'Made-up: we need the whole order cancelled.', typedName: 'Paolo Production', version: page.request.version })
@@ -266,6 +271,12 @@ describe('B-PR-26: the factory answers its customers’ requests', { timeout: SL
     const seen = ((await ok(buyerA, `/portal/sales-orders/${orders.a3.orderId}/change-requests`)).items as Json[]).find((item) => item.id === cancel.id)!
     expect(seen).toMatchObject({ status: 'WITHDRAWN', counter: { state: 'REFUSED' } })
     expect((await admin<{ answer: string }>('SELECT answer FROM "ApprovalRequest" WHERE id = $1', [approvalId]))[0]!.answer).toBe('Made-up: we need the whole order cancelled.')
+    // Their words with the no: at the request for who reads prices, and not in the order's chat.
+    expect((await ok(owner, `/production/brand-requests/${cancel.id}`)).counterApproval).toMatchObject({ answer: 'Made-up: we need the whole order cancelled.', wordsHeld: false })
+    expect((await ok(planner, `/production/brand-requests/${cancel.id}`)).counterApproval).toMatchObject({ typedName: 'Paolo Production', answer: null, wordsHeld: true })
+    const chat = (await admin<{ text: string }>(`SELECT m."bodyText" AS text FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordType" = 'SalesOrder' AND t."recordId" = $1`, [orders.a3.orderId])).map((message) => message.text).join('\n')
+    expect(chat).toMatch(/The words are at the question\.|Le parole sono nella domanda\./)
+    expect(chat).not.toContain('we need the whole order cancelled')
     // The order was not cancelled.
     expect((await admin<{ status: string }>('SELECT status::text AS status FROM "SalesOrder" WHERE id = $1', [orders.a3.orderId]))[0]!.status).toBe('CONFIRMED')
   })
@@ -336,18 +347,24 @@ describe('B-PR-26: the factory answers its customers’ requests', { timeout: SL
     const versionOf = async (approvalId: string) => (await admin<{ version: number }>('SELECT version FROM "ApprovalRequest" WHERE id = $1', [approvalId]))[0]!.version
     // Decided by us for the customer (production.brand.override, a fresh code): the settle takes it as the customer's yes.
     const decideFor = async (approvalId: string) => {
-      await manager.stepUp()
-      const decided = await send(manager, 'POST', `/approvals-out/${approvalId}/decide-for-party`, { version: await versionOf(approvalId), decision: 'APPROVED', typedName: 'Marco Manager', reason: 'Made-up: agreed with the customer on the phone.' })
+      await owner.stepUp()
+      const decided = await send(owner, 'POST', `/approvals-out/${approvalId}/decide-for-party`, { version: await versionOf(approvalId), decision: 'APPROVED', typedName: 'Olga Owner', reason: 'Made-up: agreed with the customer on the phone.' })
       expect(decided.status, JSON.stringify(decided.body)).toBe(200)
     }
     const first = await counterOn(orders.a8.orderId)
+    // Its words can hold an amount: who reads no prices answers it for nobody, and reads neither our words nor theirs.
+    await manager.stepUp()
+    const blind = await send(manager, 'POST', `/approvals-out/${first.approvalId}/decide-for-party`, { version: await versionOf(first.approvalId), decision: 'APPROVED', typedName: 'Marco Manager', reason: 'Made-up: agreed with the customer on the phone.' })
+    expect([blind.status, blind.body.error.issues.at(-1).path]).toEqual([403, 'refusal/MONEY'])
+    expect((await ok(manager, `/production/brand-requests/${first.cancel.id}`)).request.counter).toMatchObject({ priced: false, note: null, state: 'WAITING' })
+    expect((await ok(owner, `/production/brand-requests/${first.cancel.id}`)).request.counter).toMatchObject({ note: 'Made-up: we cancel it now, the fabric goes back to stock.' })
     await decideFor(first.approvalId)
     expect((await requestRow(first.cancel.id)).status).toBe('COUNTERED')
     expect((await outbox('order_change_request.counter_answered')).map((row) => row.payload).find((payload) => payload.requestId === first.cancel.id)).toMatchObject({ answer: 'ACCEPTED' })
     expect((await ok(sales, `/production/brand-requests/${first.cancel.id}`)).request).toMatchObject({ counter: { state: 'AGREED' }, may: { accept: true, refuse: false } })
     // B-PR-40: the yes is put back while the request waits for our accept (only marked: nothing was carried out).
-    await manager.stepUp()
-    const putBack = await send(manager, 'POST', `/approvals-out/${first.approvalId}/reverse`, { version: await versionOf(first.approvalId), reason: 'Made-up: put back.' })
+    await owner.stepUp()
+    const putBack = await send(owner, 'POST', `/approvals-out/${first.approvalId}/reverse`, { version: await versionOf(first.approvalId), reason: 'Made-up: put back.' })
     expect(putBack.status, JSON.stringify(putBack.body)).toBe(200)
     expect(putBack.body).toMatchObject({ override: { outcome: 'DONE' }, effects: ['MARK_ONLY'] })
     // A yes put back is no yes: the counter lapsed, the request is ours to refuse in words and never to accept (the database too).
@@ -361,16 +378,16 @@ describe('B-PR-26: the factory answers its customers’ requests', { timeout: SL
     expect(refused.status, JSON.stringify(refused.body)).toBe(200)
     expect(await requestRow(first.cancel.id)).toMatchObject({ status: 'REFUSED', answer: 'Made-up: we keep the order as it is.' })
     // Put back once.
-    await manager.stepUp()
-    expect((await send(manager, 'POST', `/approvals-out/${first.approvalId}/reverse`, { version: await versionOf(first.approvalId), reason: 'Made-up: again.' })).body.error.issues.at(-1).path).toBe('refusal/REVERSED')
+    await owner.stepUp()
+    expect((await send(owner, 'POST', `/approvals-out/${first.approvalId}/reverse`, { version: await versionOf(first.approvalId), reason: 'Made-up: again.' })).body.error.issues.at(-1).path).toBe('refusal/REVERSED')
 
     // Carried out by Sales' accept: the yes can no longer be put back (APPLIED, B-PR-30b's rule).
     const second = await counterOn(orders.a9.orderId)
     await decideFor(second.approvalId)
     const accepted = await send(sales, 'POST', `/sales/change-requests/${second.cancel.id}/accept`, { version: (await requestRow(second.cancel.id)).version })
     expect(accepted.status, JSON.stringify(accepted.body)).toBe(200)
-    await manager.stepUp()
-    const applied = await send(manager, 'POST', `/approvals-out/${second.approvalId}/reverse`, { version: await versionOf(second.approvalId), reason: 'Made-up: put back.' })
+    await owner.stepUp()
+    const applied = await send(owner, 'POST', `/approvals-out/${second.approvalId}/reverse`, { version: await versionOf(second.approvalId), reason: 'Made-up: put back.' })
     expect(applied.status).toBe(409)
     expect(applied.body.error.issues.at(-1).path).toBe('refusal/APPLIED')
   })

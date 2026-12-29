@@ -14,6 +14,7 @@ import type { Claim, ClaimLine } from '../../api'
 import type { ClaimRecordActions, ClaimRecordModel } from '../../model'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../../lib/i18n/rights'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 /** The stock move reasons a line's move may carry, in our words (factory-db StockMoveReason), else "other". */
 const MOVE_REASONS = ['SUPPLIER_RETURN', 'ADJUSTMENT', 'SCRAP', 'COUNT', 'ISSUE', 'RETURN', 'TRANSFER', 'RECEIPT', 'OPENING'] as const
@@ -59,7 +60,7 @@ export function GoodsTab({ claim, model, actions }: { claim: Claim; model: Claim
     const QuantityCell = ({ data }: ICellRendererParams<ClaimLine>) =>
       data?.move ? (
         <span className="fw-by-num">
-          {quantity(data.move.quantity, locale, 4)} {t(`uom.${data.move.uom}`)}
+          {counted(quantity(data.move.quantity, locale, 4), t(`uom.${data.move.uom}`))}
         </span>
       ) : null
     const MoveCell = ({ data }: ICellRendererParams<ClaimLine>) =>

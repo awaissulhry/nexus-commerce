@@ -11,6 +11,8 @@ import { doorStopsOf, EMPTY_DRAFT } from '../leaving/door'
 import { packVersion } from './version-now'
 import type { ApiClient } from '../../../lib/api/client'
 import { bodyWith, notMade, packRound, type PackWork } from './round'
+import { CREDIT_YES } from '../shipments/holds/fixtures'
+import { CREDIT_NS } from '../shipments/holds/view/CreditYes'
 import type { FinishInput } from './api'
 
 // The window's frame opens over the page in a browser only: here its parts stand in a row.
@@ -159,7 +161,7 @@ describe('the window, drawn', () => {
   const none = () => undefined
   const draw = (model: Partial<Parameters<typeof PackWindowView>[0]['model']>, locale: 'en' | 'it' = 'en') =>
     renderToStaticMarkup(
-      createElement(I18nProvider, { locale, messages: messagesFor(locale, [PACK_NS, 'ds-words', 'window-shell', 'record-sections']) }, createElement(PackWindowView, { model: { target: PACKAGE, facts: FACTS, readFailed: false, draft: weighed(), other: null, held: null, busy: false, problem: null, file: null, ...model }, actions: { onClose: none, onRetry: none, onDraft: none, onTakeOver: none, onFile: none, onPack: none, onDraftOnly: none } })),
+      createElement(I18nProvider, { locale, messages: messagesFor(locale, [PACK_NS, CREDIT_NS, 'ds-words', 'window-shell', 'record-sections']) }, createElement(PackWindowView, { model: { target: PACKAGE, facts: FACTS, readFailed: false, draft: weighed(), other: null, held: null, busy: false, problem: null, file: null, ...model }, actions: { onClose: none, onRetry: none, onDraft: none, onTakeOver: none, onFile: none, onPack: none, onDraftOnly: none } })),
     )
   it('boxes that the phone packed show what is in them, and nothing is moved here', () => {
     const says = (of: typeof FACTS) => ((html) => ['Box 3', 'Another box', 'Take box', 'One more', 'what is left'].map((words) => html.includes(words)))(draw({ facts: of, draft: draftOf(of, 'en') }))
@@ -173,6 +175,20 @@ describe('the window, drawn', () => {
     for (const words of ['Prepara Package 3', 'Peso', 'Il nostro autista', 'Fai documento ed etichetta']) expect(it, words).toContain(words)
     // No key shows as words.
     expect(en + it).not.toMatch(/\b(boxes|who|where|held|act|foot)\.[a-zA-Z]+/)
+  })
+  it('on hold: why, and the way out in this window; a hold of a person leads to the shipment', () => {
+    const state = { busy: false, waits: false, problem: null, mayAsk: true, ways: { limit: null, second: null } }
+    const held = { facts: facts({ hold: 'CREDIT' }), prefix: '/w/SEED' }
+    const toAsk = draw({ ...held, hold: { yes: { of: CREDIT_YES.toAsk, state } } })
+    for (const words of ['On hold', 'Ask for a yes']) expect(toAsk, words).toContain(words)
+    expect(toAsk).not.toContain('This shipment is on hold')
+    for (const [locale, words, open] of [['en', 'This shipment is on hold.', 'Open SH-0003'], ['it', 'Questa spedizione è bloccata.', 'Apri SH-0003']] as const) {
+      const html = draw({ ...held, hold: { by: 'Quinn Quality', why: 'Made-up: look at the zip.' } }, locale)
+      for (const part of [words, 'Quinn Quality: Made-up: look at the zip.', `href="/w/SEED/warehouse/shipments/shipment-3"`, open]) expect(html, part).toContain(part)
+    }
+    // Why is not read yet, or could not be: the way to the shipment stands all the same.
+    expect(draw({ ...held, hold: null })).toContain('Open SH-0003')
+    expect(draw({})).not.toContain('on hold')
   })
   it('pieces that somebody else took meanwhile: one sentence with the way out, and nothing to read again', () => {
     const taken = { facts: null, draft: null, readFailed: true, problem: { key: 'problem.TAKEN', detail: null, reload: false } }

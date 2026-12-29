@@ -3,7 +3,7 @@
 import { Fragment, useRef, type ReactNode } from 'react'
 import { ClipboardCheck, Paperclip, Tag as TagIcon, Truck } from 'lucide-react'
 import { Banner, Disclosure } from '@nexus/ui/components'
-import { Button, Kbd, Pill, Tag } from '@nexus/ui/primitives'
+import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -11,6 +11,7 @@ import { QualityMessages } from '../../../quality/_shared/parts'
 import { chipClassOf } from '../../../_shared/record-frame/band-chip'
 import type { CertificateStatus, GateResult } from '../api'
 import { fiveYearsAfter, GATE_STOPS, leftOf, STATUS_TONE, type FieldProblem, type Left } from '../model'
+import { Kbd } from '../../../../lib/keys/keys'
 import '../certificates.css'
 
 /**

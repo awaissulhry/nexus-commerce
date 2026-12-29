@@ -15,6 +15,12 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { openPdfWhenMade } from '../box-labels/open-pdf'
 import { createShipment } from '../shipments/api'
 import { useLive } from '../shipments/hooks'
+import { creditHoldOf, inForce } from '../shipments/holds/model'
+import { useCreditYes } from '../shipments/holds/use-credit-yes'
+import { useShipmentHolds } from '../shipments/holds/use-holds'
+import { CREDIT_NS } from '../shipments/holds/view/CreditYes'
+import { depthAbilitiesOf } from '../shipments/queue/shared/depth'
+import { LEAVING_NS } from '../leaving/model'
 import { PAPERS_NS } from '../papers-needed/model'
 import { useAskForPaper } from '../papers-needed/use-ask'
 import { doorStopsOf, nameOf, takerOf, type DoorDraft, type Passed } from '../leaving/door'
@@ -31,6 +37,7 @@ import { PackWindowView } from './view/PackWindowView'
  * "Pack…": one window from "ready" to the paper and the label. Mounted only while open, by any page (Shipping, the order, the shipment).
  *
  *   it is read      what the app knows; a shipment that is there is opened for me (one packer for one box: "Pia packs it now")
+ *   it is held      why, and the way out in the same window: the yes to the credit, or the question for it; a person's hold leads to the shipment
  *   one press       packed, the delivery note with its number, the box labels, or all of it with "It leaves now"
  *   the papers      print on the site's printers, else open as one PDF (the tab opens on the press itself)
  *   the message     carries "Print" while a paper still has to be printed, and Undo: the note is annulled and the boxes are open again; a shipment the press made goes too
@@ -47,7 +54,7 @@ const MISSING_PAPER: readonly string[] = ['done.noteNotPrinted', 'done.labelNotP
 
 export function PackWindow(props: PackWindowProps): ReactElement {
   return (
-    <WithMessages namespaces={[PACK_NS, PAPERS_NS]}>
+    <WithMessages namespaces={[PACK_NS, PAPERS_NS, LEAVING_NS, CREDIT_NS]}>
       <Container {...props} />
     </WithMessages>
   )
@@ -104,7 +111,9 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
         if (mine !== turn.current) return
         moved.current = null
         setFacts(next)
-        setDraft(keep ? { ...draftKept(keep, seen.current, next, locale), way, warehouseId } : { ...draftOf(next, locale), way })
+        // What is typed NOW stays, not what was there when the reading began: somebody may type while it is on its way.
+        const before = seen.current
+        setDraft((now) => (keep ? { ...draftKept(now ?? keep, before, next, locale), way, warehouseId } : { ...draftOf(next, locale), way }))
         seen.current = next
         setOther(next.packer && !next.packer.mine ? { name: next.packer.name } : null)
       } catch (error) {
@@ -126,9 +135,25 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
   const whoPacks = () => {
     if (shipmentId) readPack(api, shipmentId).then((next) => setOther(next.packer && !next.packer.mine ? { name: next.packer.name } : null), () => undefined)
   }
+  /** Read again, with what is typed. */
+  const again = () => void (draft && read(draft.way, draft.warehouseId, draft))
   useLive((change) => {
-    if (shipmentId && change.type === 'shipment.packer_changed' && Object.values(change.fields).includes(shipmentId)) whoPacks()
+    if (!shipmentId || !Object.values(change.fields).includes(shipmentId)) return
+    if (change.type === 'shipment.packer_changed') whoPacks()
+    else if (change.type === 'shipment.hold_placed' || change.type === 'shipment.hold_released') again()
   }, whoPacks)
+
+  // ── it is on hold: why, and the way out ──
+  const can = useMemo(() => depthAbilitiesOf(session.permissions), [session.permissions])
+  const heldId = facts?.hold ? shipmentId : null
+  const { holds, actions: holdActs } = useShipmentHolds(heldId ?? '', facts?.shipment?.version ?? 0, can)
+  const forCredit = heldId ? creditHoldOf(holds) : null
+  const credit = useCreditYes(facts?.shipment ? { id: facts.shipment.id, number: facts.shipment.number, customer: facts.customer.name } : null, forCredit, can.manage, () => {
+    holdActs.onRetry?.()
+    again()
+    onDone?.()
+  })
+  const byHand = heldId && holds ? inForce(holds)[0] : undefined
 
   // ── one packer: the box is mine while this window is open ──
   const takeBox = useCallback(
@@ -285,16 +310,12 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     const print = () => void papersOf(api, ids, { labels: paperLabels(done) }).then(printPdf).catch(() => toast(t('done.printFailed'), 'danger'))
     const next = printsNext(papers)
     doneWithUndo({
-      message: next ? (
-        <>
-          {words}{' '}
-          <Button size="sm" onClick={print}>
-            <Printer size={14} aria-hidden /> {t('done.print')}
-          </Button>
-        </>
-      ) : (
-        words
-      ),
+      message: words,
+      act: next ? (
+        <Button size="sm" onClick={print}>
+          <Printer size={14} aria-hidden /> {t('done.print')}
+        </Button>
+      ) : null,
       // Who has to print has a moment more.
       ...(next || forLabel.length > 0 ? { seconds: 20 } : {}),
       undo: async (undoKey) => {
@@ -329,7 +350,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
   return (
     <>
       <PackWindowView
-        model={{ target, facts, readFailed, draft, other, held, busy, problem, file: file?.name ?? null, prefix: session.company ? companyPrefix(session.company.code) : '', asking: asking.busy }}
+        model={{ target, facts, readFailed, draft, other, held, busy, problem, file: file?.name ?? null, prefix: session.company ? companyPrefix(session.company.code) : '', asking: asking.busy, hold: forCredit?.yes ? { yes: { of: forCredit.yes, state: credit.state } } : byHand ? { by: byHand.placedBy, why: byHand.words } : null }}
         actions={{
           onClose: () => (busy ? undefined : onClose()),
           onRetry: () => void read(draft?.way ?? 'TOGETHER', draft?.warehouseId ?? null, draft),
@@ -339,9 +360,11 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
           onPack: () => void press(),
           onAsk: asking.ask,
           onDraftOnly: () => void draftOnly(),
+          credit: credit.actions,
         }}
       />
       {door.window}
+      {credit.windows}
     </>
   )
 }

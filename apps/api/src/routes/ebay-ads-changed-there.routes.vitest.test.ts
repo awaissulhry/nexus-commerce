@@ -5,6 +5,7 @@
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../test-support/formula-database.js'
+import { withoutTimes } from '../test-support/without-times.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
@@ -40,6 +41,6 @@ describe.each(['/reconciliation', '/campaigns/e/automation'])('%s', (url) => {
     sees = ['ads.view']
     const { body, rows } = await drifts(url)
     expect(rows.map((d) => [d.kind, d.campaignName, 'nexusValue' in d, d.ebayValue])).toEqual([['ad_rate', 'Lamps', false, undefined], ['ad_removed', 'Lamps', false, null], ['budget', 'Lamps', false, undefined]])
-    expect(body).not.toMatch(/7530|6190|75\.3|61\.9|17\.9|19\.3|13\.7/)
+    expect(withoutTimes(body)).not.toMatch(/7530|6190|75\.3|61\.9|17\.9|19\.3|13\.7/)
   })
 })

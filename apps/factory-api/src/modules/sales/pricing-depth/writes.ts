@@ -328,18 +328,23 @@ export async function setDatedPrices(caller: CommandCaller, listId: string, vers
 /** PUT /sales/price-lists/:listId/discount-display: the list's documents show the list price and discount, or net only. */
 export async function setDiscountDisplay(caller: CommandCaller, listId: string, body: { readonly version: number; readonly showDiscount: boolean }, idempotencyKey?: string) {
   await writableList(caller, listId)
-  const { result } = await command(caller, { name: 'priceLists.discountDisplay', idempotencyKey, input: { listId, ...body } }, async (tools) => {
-    const { tx, now } = tools
-    const list = await lockList(tx, listId)
-    assertListActive(list)
-    if (list.version !== body.version) throw new StaleVersionError('PriceList', listId, list.version, body.version)
-    if (list.showDiscount !== body.showDiscount) {
+  const shown = { id: true, code: true, showDiscount: true, version: true } as const
+  try {
+    const { result } = await command(caller, { name: 'priceLists.discountDisplay', idempotencyKey, input: { listId, ...body } }, async (tools) => {
+      const { tx, now } = tools
+      const list = await lockList(tx, listId)
+      assertListActive(list)
+      if (list.version !== body.version) throw new StaleVersionError('PriceList', listId, list.version, body.version)
+      // The choice that stands already, pressed again: nothing changes and nothing is written down.
+      if (list.showDiscount === body.showDiscount) throw new Unchanged()
       await tx.priceList.update({ where: { id: listId }, data: { showDiscount: body.showDiscount, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
       tools.audit({ action: 'priceLists.discountDisplay', recordType: 'PriceList', recordId: listId, companyId: list.companyId, before: { showDiscount: list.showDiscount }, after: { showDiscount: body.showDiscount } })
       tools.emit({ type: 'price_list.changed', subject: listId, companyId: list.companyId, payload: { listId, code: list.code, change: 'UPDATED', fields: ['showDiscount'], partyIds: [] } })
-    }
-    const row = await tx.priceList.findUniqueOrThrow({ where: { id: listId }, select: { id: true, code: true, showDiscount: true, version: true } })
-    return { list: row }
-  })
-  return result
+      return { list: await tx.priceList.findUniqueOrThrow({ where: { id: listId }, select: shown }) }
+    })
+    return result
+  } catch (error) {
+    if (error instanceof Unchanged) return await caller.withClient(async (client) => ({ list: await client.priceList.findUniqueOrThrow({ where: { id: listId }, select: shown }) }))
+    throw error
+  }
 }

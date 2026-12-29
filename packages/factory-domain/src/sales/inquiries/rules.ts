@@ -217,9 +217,11 @@ export function reopenRefusal(facts: InquiryFacts): InquiryRefusal | null {
 
 /** owr-s2-ov1b: the warning of a reopen (`override/REOPEN_DECLINED` | `override/REOPEN_LOST`), passed with a reason. */
 export const reopenCodeOf = (status: 'DECLINED' | 'LOST'): string => `REOPEN_${status}`
-export function reopenCheck(facts: InquiryFacts): { readonly code: string; readonly words: string; readonly overridable: true } {
+export function reopenCheck(facts: InquiryFacts): { readonly code: string; readonly words: string; readonly said: { readonly en: string; readonly it: string }; readonly overridable: true } {
   const status = facts.status === 'LOST' ? 'LOST' : 'DECLINED'
-  return { code: reopenCodeOf(status), words: `${facts.number} was ${status === 'LOST' ? 'marked lost' : 'declined'}: reopening it puts it back with the open requests.`, overridable: true }
+  const words = `${facts.number} was ${status === 'LOST' ? 'marked lost' : 'declined'}: reopening it puts it back with the open requests.`
+  const it = `${facts.number} era ${status === 'LOST' ? 'segnata come persa' : 'rifiutata'}: se la riapri torna fra le richieste aperte.`
+  return { code: reopenCodeOf(status), words, said: { en: words, it }, overridable: true }
 }
 
 // ---- B-TH-043 (threads plan G6, N13): Decline with one message, and Not an order ------------------------------------------

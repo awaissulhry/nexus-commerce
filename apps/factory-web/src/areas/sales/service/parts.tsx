@@ -10,6 +10,7 @@ import { QualityMessages } from '../../quality/_shared/parts'
 import { chipClassOf } from '../../_shared/record-frame/band-chip' // owr-b-5b: the design's flag (the band's chips)
 import type { CasePriority, CaseRow, CaseStatus, CaseKind } from './api'
 import { NS, type Notice, type Phrase } from './model'
+import { ActNotice, onlyDone } from '../../../lib/undo/notice-place'
 import './service.css'
 
 /** The page's catalogues: `sales-service`, the shared `quality` (the record frame's words), `lists`, `records` and `search` (a linked record's status). */
@@ -95,10 +96,10 @@ export function CoverTag({ cover }: { cover: CaseRow['cover'] }) {
 }
 
 /** One notice (a receipt, a refusal, a page notice) with its link and the lines under it. */
-export function NoticeLine({ notice, onDismiss }: { notice: Notice | null | undefined; onDismiss?: () => void }) {
+export function NoticeLine({ notice, onDismiss, after = false }: { notice: Notice | null | undefined; onDismiss?: () => void; /** It answers an act of the person, on the page itself (never a standing line, never in a window). */ after?: boolean }) {
   const { t, say } = useWords()
   if (!notice) return null
-  return (
+  const line = (
     <Banner
       tone={notice.tone}
       title={say(notice)}
@@ -125,6 +126,13 @@ export function NoticeLine({ notice, onDismiss }: { notice: Notice | null | unde
         </ul>
       ) : null}
     </Banner>
+  )
+  return after ? (
+    <ActNotice words={say(notice) ?? ''} done={onlyDone(notice)} onSaid={onDismiss}>
+      {line}
+    </ActNotice>
+  ) : (
+    line
   )
 }
 

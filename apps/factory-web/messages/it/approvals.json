@@ -191,6 +191,7 @@
       "priced": "si applica un costo",
       "notPriced": "nessun costo",
       "theirWords": "Le loro parole: «{words}»",
+      "wordsHeld": "Hanno scritto delle parole: le legge chi vede i prezzi.",
       "held": {
         "empty": "Prima indica una data, un costo o delle parole.",
         "past": "La data è passata: da oggi in poi.",

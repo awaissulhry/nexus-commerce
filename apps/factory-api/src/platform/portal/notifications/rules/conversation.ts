@@ -14,7 +14,7 @@ import type { PartnerReader } from '../../tasks/people'
  * Who of a party reads one of its conversations: asked when its news is made (./records.ts) and again before a mail or a summary says it
  * (../still-theirs.ts). The walls of the record's kind:
  *
- *   every one         portal.home.view, threads.read, and what the kind asks (a quote's or an invoice's: who sees prices)
+ *   every one         portal.home.view, threads.read, and what the kind asks (a quote's, an invoice's or a reminder's: who sees prices)
  *   a project's       its MEMBERS only: the people the office added one by one, and who did not mute it
  *   a chat group's    its people and the customer's buyer, by the group's own wall; a group that is gone: nobody
  *   a draft order's   who keeps the party's drafts

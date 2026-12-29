@@ -71,7 +71,7 @@ function Reader({ model, onFrame, onAction }: { model: SdsModel; onFrame?: ((act
     return (
       <FloorFrameView frame={model.frame} onFrame={onFrame} actions={<FloorActionBar label={t('actions')} actions={[{ id: 'back', label: t('back'), icon: <ArrowLeft size={22} aria-hidden />, onPress: () => onAction?.({ type: 'close' }) }]} />}>
         <div className="fw-sds">
-          <h1 className="fw-sds-title">{open.title}</h1>
+          <h2 className="fw-sds-title">{open.title}</h2>
           {open.bytes ? (
             <div className="fw-sds-pdf">
               <PdfViewer src={open.bytes} title={open.title} fileName={`${open.title}.pdf`} labels={pdfViewerLabels(shell)} height="72vh" />
@@ -95,7 +95,7 @@ function Reader({ model, onFrame, onAction }: { model: SdsModel; onFrame?: ((act
       <div className="fw-sds">
         <header className="fw-sds-head">
           <span className="fw-sds-row">
-            <h1 className="fw-sds-title">{model.cabinet ? t('cabinetTitle', { cabinet: model.cabinet }) : t('allTitle')}</h1>
+            <h2 className="fw-sds-title">{model.cabinet ? t('cabinetTitle', { cabinet: model.cabinet }) : t('allTitle')}</h2>
             {group && <span className="fw-sds-muted">{group.places.join(' · ')}</span>}
           </span>
           {pack && (

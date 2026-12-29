@@ -98,6 +98,7 @@
   min-height: 2.4em;
   line-height: 1.2;
   overflow-wrap: anywhere;
+  hyphens: auto;
 }
 .fw-bb-n {
   margin-inline-start: auto;
@@ -177,9 +178,12 @@
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
+/* The row is as wide as its card, never as its longest pill: a long word stands on two lines inside the pill. */
 .fw-bb-chips {
   display: flex;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
   align-items: center;
   gap: var(--nds-space-4) var(--nds-space-6);
   margin-block-start: var(--nds-space-4);
@@ -197,7 +201,7 @@
   box-shadow: inset 0 0 0 1px var(--fw-dept-rule);
   font-size: var(--nds-font-size-xs);
   font-weight: var(--nds-font-weight-semibold);
-  white-space: nowrap;
+  white-space: normal;
 }
 .fw-bb-flag svg {
   width: 0.85rem;

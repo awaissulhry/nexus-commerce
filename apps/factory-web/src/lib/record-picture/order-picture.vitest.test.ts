@@ -165,6 +165,11 @@ describe('the window drawn', () => {
     const body = (changed: OrderPictureWindowModel['changed']) => textOf(render(createElement(OrderPictureWindowBody, { model: { ...model(), changed }, actions: { onUse: noop, onFiles: noop } })))
     const who = changedWords({ name: 'Bianca Brand', at: '2026-12-16T09:42:00Z' }, 'en')
     expect(body(who)).toMatch(/Changed by Bianca Brand ?16 Dec 2026/)
+    // The customer's side reads no name of ours: in the reader's language, never the server's English word.
+    const ours = changedWords({ name: 'The factory', at: '2026-12-16T09:42:00Z' }, 'en')
+    expect(body(ours)).toMatch(/Changed by the factory ?16 Dec 2026/)
+    expect(ours).toMatchObject({ factory: true })
+    for (const [locale, words] of [['en', 'Changed by the factory'], ['it', 'Cambiata dalla fabbrica']] as const) expect(pictureWordsFor(locale)('window.changedByFactory')).toBe(words)
     expect(body(changedWords(null, 'en'))).not.toContain('Changed by')
     expect(body(undefined)).not.toContain('Changed by')
     // the two live events name the order or the Draft / Sent order; any other event: none

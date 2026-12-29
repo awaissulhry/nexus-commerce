@@ -214,12 +214,12 @@ export function EnrolView({ model, onAction, onFrame, camera }: EnrolViewProps) 
 function Section({ title, icon, children }: { title: string; icon: ReactNode; children: ReactNode }) {
   return (
     <section className="fw-floor-section" aria-labelledby="fw-floor-section-title">
-      <h1 id="fw-floor-section-title" className="fw-floor-section-title">
+      <h2 id="fw-floor-section-title" className="fw-floor-section-title">
         <span className="fw-floor-inline-icon" aria-hidden="true">
           {icon}
         </span>
         {title}
-      </h1>
+      </h2>
       {children}
     </section>
   )

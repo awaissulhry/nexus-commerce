@@ -1,11 +1,12 @@
 'use client'
 
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Input, Kbd, SegmentedControl, Select, Spinner } from '@nexus/ui/primitives'
+import { Button, Input, SegmentedControl, Select, Spinner } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { nameIn, newTemplateHeld, PRODUCT_TYPES, type NewTemplateDraft, type ProductType, type TemplateCan } from '../model'
 import { useWords } from '../parts'
 import type { NewTemplateModel, TemplatesListActions } from './TemplatesListView'
+import { Kbd } from '../../../../../lib/keys/keys'
 
 /**
  * New measurement template (design pop:sizes.newTemplate): the garment type code (fixed once a rider is measured for it), its

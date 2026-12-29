@@ -220,8 +220,8 @@ describe('step 2b — the basket page (P/floor.js:48 floorBasket): its words, it
 
   it('a lock\'s and another department\'s title, the facts\' words and Try again go through the two-line words (source)', () => {
     const page = src('./basket/page/view/BasketPageView.tsx')
-    expect(page).toContain('<h1 className="fw-bk-lock-title">{fw(`lock.${restricted}`)}</h1>')
-    expect(page).toContain(": fw('elsewhere.offRouteNoNext')) : fw('elsewhere.title')}</h1>")
+    expect(page).toContain('<h2 className="fw-bk-lock-title">{fw(`lock.${restricted}`)}</h2>')
+    expect(page).toContain(": fw('elsewhere.offRouteNoNext')) : fw('elsewhere.title')}</h2>")
     for (const words of ["{fw('facts.notDecided')}", "{fw('facts.photos')} <bdi>{basket.photos}</bdi>", "<b>{fw('facts.says')}</b>", "{fw('page.retry')}", "{fw(`needs.hold.${view.hold.kind}`)}"]) expect(page, words).toContain(words)
     // a sentence with a value in it stays one (its value is never written twice)
     expect(page).toContain("tb('elsewhere.offRoute', { step: stepWord(step) })")

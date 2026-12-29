@@ -42,6 +42,7 @@ import {
   type CellMark,
   type LinePart,
 } from '../model'
+import { counted, wordFor } from '@nexus/factory-domain/product/units/words'
 
 interface Shared {
   bom: BomView
@@ -275,7 +276,7 @@ function StructurePart({ model, actions, prefix, styleId, line, deep, editable }
               </span>
               <span className="fw-bmd-sub">
                 {t('tree.revision', { revision: line.subAssembly.revision.revision, status: t(`revisionStatus.${line.subAssembly.revision.status}`) })} ·{' '}
-                {t('tree.makes', { qty: line.subAssembly.outputQuantity, unit: tp(`uom.${line.subAssembly.outputUom}`) })}
+                {t('tree.makes', { qty: line.subAssembly.outputQuantity, unit: wordFor(line.subAssembly.outputQuantity, tp(`uom.${line.subAssembly.outputUom}`)) })}
               </span>
             </span>
             <span className="fw-bmd-inline">
@@ -527,7 +528,7 @@ function AlternatesPart({ bom, model, actions, recordActions, materials, line, d
           last={index === deep.alternates.length - 1}
           editable={editable}
           material={materials[alternate.item.id] ?? null}
-          lineQty={w1 ? `${decimalText(w1.qty, locale)} ${tp(`uom.${w1.uom}`)}` : '—'}
+          lineQty={w1 ? `${counted(decimalText(w1.qty, locale), tp(`uom.${w1.uom}`))}` : '—'}
           unit={w1 ? tp(`uom.${w1.uom}`) : ''}
         />
       ))}

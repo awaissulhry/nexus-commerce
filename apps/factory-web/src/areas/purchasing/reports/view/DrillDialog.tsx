@@ -11,6 +11,7 @@ import { money, quantity } from '../../../_shared/stock/model'
 import { amountText, groupHref, groupLabel, neighbourOf, orderHref } from '../model'
 import { Failed, Shape } from './SpendPanel'
 import type { ReportsActions, ReportsModel } from './types'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 /**
  * POs behind this bar (design purchasing.reports pop drill, a detail modal from a bar: "The PO lines that make the number"; keys
@@ -119,7 +120,7 @@ export function DrillDialog({ model, actions }: { model: ReportsModel; actions?:
                       {line.colour ? <span className="fw-purep-muted">{line.colour.name}</span> : null}
                     </span>,
                     <span key="q" className="fw-purep-cell">
-                      <span>{`${quantity(line.quantity, locale)} ${stock(`uom.${line.uom}`)}`}</span>
+                      <span>{`${counted(quantity(line.quantity, locale), stock(`uom.${line.uom}`))}`}</span>
                       {line.ended === 'CLOSED_SHORT' ? <span className="fw-purep-muted">{t('drill.closedShort')}</span> : null}
                     </span>,
                     ...(cost ? [money(line.spend ?? null, line.currency, locale)] : []),

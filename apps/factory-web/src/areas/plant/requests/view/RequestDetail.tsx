@@ -4,7 +4,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, Check, CircleCheck, ExternalLink, Footprints, GitMerge, Lock, ShieldCheck, Wrench, X } from 'lucide-react'
 import { Banner, Card, KeyValue, type TimelineStep } from '@nexus/ui/components'
-import { Button, Kbd, Tag } from '@nexus/ui/primitives'
+import { Button, Tag } from '@nexus/ui/primitives'
 import { DetailModal, Timeline } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
@@ -18,6 +18,7 @@ import { Lightbox } from '../../../../lib/i18n/ds-parts' // B-W2b-F41: the DS pa
 // ---- B-TH-271 (PL6): the request's thread docked in the window (an empty one folds to "Add a note") ----
 import { ReviewWindow } from '../../../_shared/review-window/ReviewWindow'
 import { inWindowThread } from '../../../_shared/review-window/model'
+import { Kbd } from '../../../../lib/keys/keys'
 import { useReadFirst } from '../../../../lib/read-first/read-first'
 
 /** The keys that decide about the open request. */

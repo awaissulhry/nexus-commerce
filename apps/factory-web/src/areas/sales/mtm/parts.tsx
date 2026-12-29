@@ -10,6 +10,7 @@ import { useLocale, useT } from '../../../lib/i18n/provider'
 import { QualityMessages } from '../../quality/_shared/parts'
 import { chipClassOf } from '../../_shared/record-frame/band-chip' // owr-b-5b: the design's flag (the band's chips)
 import { NS, REVIEW_TONE, type Notice, type Phrase } from './model'
+import { ActNotice, onlyDone } from '../../../lib/undo/notice-place'
 import './mtm.css'
 
 /** The page's catalogues: `sales-mtm`, the shared `quality` (the record frame's words), `lists`, `records` and `ds-words`. */
@@ -63,10 +64,10 @@ export function StartedTag({ on }: { on: boolean }) {
 }
 
 /** One notice (a receipt, a refusal, the off state) with its link and the lines under it. */
-export function NoticeLine({ notice, onDismiss }: { notice: Notice | null | undefined; onDismiss?: () => void }) {
+export function NoticeLine({ notice, onDismiss, after = false }: { notice: Notice | null | undefined; onDismiss?: () => void; /** It answers an act of the person, on the page itself (never a standing line, never in a window). */ after?: boolean }) {
   const { t, say } = useWords()
   if (!notice) return null
-  return (
+  const line = (
     <Banner
       tone={notice.tone}
       title={say(notice)}
@@ -95,6 +96,14 @@ export function NoticeLine({ notice, onDismiss }: { notice: Notice | null | unde
         </ul>
       ) : null}
     </Banner>
+  )
+  // News of somebody else (a rider answered the link) is no answer of a press: it never moves the page under a hand.
+  return after && !notice.key.startsWith('live.') ? (
+    <ActNotice words={say(notice) ?? ''} done={onlyDone(notice)} onSaid={onDismiss}>
+      {line}
+    </ActNotice>
+  ) : (
+    line
   )
 }
 

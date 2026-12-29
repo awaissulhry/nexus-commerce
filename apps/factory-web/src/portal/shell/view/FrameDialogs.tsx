@@ -2,12 +2,13 @@
 
 import { AlertCircle } from 'lucide-react'
 import { KeyValue } from '@nexus/ui/components'
-import { Button, Kbd, SegmentedControl, Skeleton } from '@nexus/ui/primitives'
+import { Button, SegmentedControl, Skeleton } from '@nexus/ui/primitives'
 import { Countdown, Modal } from '../../../lib/i18n/ds-parts'
 import { LOCALES, LOCALE_NAMES, type Locale } from '../../../lib/i18n/locales'
 import { useT } from '../../../lib/i18n/provider'
 import type { ThemeMode } from '../../../lib/theme/theme'
 import type { AccessAdminPage } from '../model'
+import { Kbd } from '../../../lib/keys/keys'
 
 /**
  * The frame's small pop-ups (design portal.frame): Still there? (two minutes before the idle sign-out), Keyboard shortcuts

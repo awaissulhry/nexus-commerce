@@ -6,7 +6,7 @@ import { Check, CheckCheck, Eye, Footprints, MapPinCheck, Undo2, Wrench, X } fro
 import { isPerPersonCode } from '@nexus/factory-domain/production/calls/place'
 import { HURT_RESOLUTIONS } from '@nexus/factory-domain/production/calls/rules'
 import { Banner, KeyValue, type TimelineStep } from '@nexus/ui/components'
-import { Button, Kbd } from '@nexus/ui/primitives'
+import { Button } from '@nexus/ui/primitives'
 import { DetailModal, Timeline } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime, formatTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
@@ -17,6 +17,7 @@ import { callAskWords } from '../../../../lib/line-board/model'
 import { ackHeld, callTitleParts, closeHeld, comeHeld, isMoved, jobHeld, offersJob, personPhrase, RESOLUTIONS, type StepState } from '../model'
 import type { CallsActions, CallsModel } from './CallsView'
 import { Duration, say, StatusPill, TypeCell, useCallsT, WaitingTag } from './parts'
+import { Kbd } from '../../../../lib/keys/keys'
 
 const STEP_TONE = { SENT: 'neutral', SEEN: 'info', ON_THE_WAY: 'info', SOLVED: 'success', CANCELLED: 'neutral' } as const
 

@@ -2,7 +2,7 @@
 
 import { Fragment, type ReactNode } from 'react'
 import { SummaryTable } from '@nexus/ui/components'
-import { Button, Kbd, Pill, Tag } from '@nexus/ui/primitives'
+import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -11,6 +11,7 @@ import { chipClassOf } from '../../../_shared/record-frame/band-chip'
 import type { Entry, Trace } from '../api'
 import { RISK_TONE, STATUS_TONE } from '../model'
 import { sized } from '../../../../lib/size'
+import { Kbd } from '../../../../lib/keys/keys'
 import '../register.css'
 
 /**

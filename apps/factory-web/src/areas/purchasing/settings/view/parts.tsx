@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { History } from 'lucide-react'
 import { Card, EmptyState } from '@nexus/ui/components'
-import { Button, Kbd, Pill } from '@nexus/ui/primitives'
+import { Button, Pill } from '@nexus/ui/primitives'
 import { Modal, StepUpModal } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -11,6 +11,7 @@ import type { LiveState } from '../../../_shared/buying/hooks'
 import type { StepUpState } from '../../../quality/_shared/hooks'
 import type { ChangedBy } from '../model'
 import { ActLine } from '../../../../lib/undo/ActLine'
+import { Kbd } from '../../../../lib/keys/keys'
 
 export const NS = 'purchasing-settings'
 

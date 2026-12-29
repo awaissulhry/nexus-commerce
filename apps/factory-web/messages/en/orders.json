@@ -2950,6 +2950,7 @@
       "whyPutBack": "Restores version {revision} as before",
       "whyPutBackAny": "Restores an earlier version as before",
       "saidYes": "Customer said yes · {when}",
+      "wordsHeld": "Words were written with it: who reads prices can read them.",
       "saidNo": "Customer said no · {when}",
       "via": {
         "LINK": "on the customer's link",

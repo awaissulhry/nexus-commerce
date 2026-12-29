@@ -5,7 +5,7 @@ import { Fragment, useEffect, useId, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { X } from 'lucide-react'
 import { Banner, Field, useNarrow } from '@nexus/ui/components'
-import { Button, Checkbox, Input, Kbd, RadioCard, Select, Tag } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, RadioCard, Select, Tag } from '@nexus/ui/primitives'
 import { DateTimeField, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { REVERSAL_REASONS } from '@nexus/factory-domain/quality/release/rules'
 import { RETURN_CAUSES, RETURN_GRADES } from '@nexus/factory-domain/sales/returns/rules'
@@ -49,6 +49,7 @@ import {
   type ReverseDraft,
   type RuleDraft, withTick } from '../model'
 import { Listbox } from '../../../../lib/i18n/ds-parts' // B-W2b-F41: the DS parts in the page's language
+import { Kbd } from '../../../../lib/keys/keys'
 
 /** ⌘↵ submits a dialog's form (when its primary is not held). */
 function useSubmitKey(open: boolean, onSubmit: () => void) {
@@ -191,7 +192,7 @@ export function NewInspectionModal({
       size="lg"
       footer={
         <>
-          <span className="fw-q-hint">
+          <span className="fw-q-hint fw-keyhint">
             <Kbd>⌘</Kbd>
             <Kbd>↵</Kbd> {t('new.keyHint')}
           </span>

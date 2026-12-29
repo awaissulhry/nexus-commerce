@@ -9,6 +9,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { dayAt, quantity, unitPrice } from '../../../../_shared/buying/model'
 import { leadTimeSay, materialSources, PREFERENCE_TONE, type SupplierPricesModel } from '../model'
+import { counted } from '@nexus/factory-domain/product/units/words'
 import '../sources.css'
 
 export type { SupplierPricesModel } from '../model'
@@ -101,8 +102,8 @@ function Section({ model, onRetry }: { model: SupplierPricesModel; onRetry?: () 
     { header: t('col.article'), align: 'left', cell: (row) => row.supplierArticleCode ?? '—' },
     // Money by grain: without the cost grain the price column is not drawn (the API sends no price either).
     ...(model.can.cost ? [{ header: t('col.price'), align: 'right' as const, cell: (row: (typeof rows)[number]) => (row.unitPrice ? `${unitPrice(row.unitPrice, row.currency, locale)} / ${t(`uom.${row.purchaseUom}`)}` : t('price.none')) }] : []),
-    { header: t('col.moq'), align: 'right', cell: (row) => (row.minOrderQty ? `${quantity(row.minOrderQty, locale, 4)} ${t(`uom.${row.purchaseUom}`)}` : '—') },
-    { header: t('col.pack'), align: 'right', cell: (row) => (row.orderMultiple ? `${quantity(row.orderMultiple, locale, 4)} ${t(`uom.${row.purchaseUom}`)}` : '—') },
+    { header: t('col.moq'), align: 'right', cell: (row) => (row.minOrderQty ? `${counted(quantity(row.minOrderQty, locale, 4), t(`uom.${row.purchaseUom}`))}` : '—') },
+    { header: t('col.pack'), align: 'right', cell: (row) => (row.orderMultiple ? `${counted(quantity(row.orderMultiple, locale, 4), t(`uom.${row.purchaseUom}`))}` : '—') },
     {
       header: t('col.lead'),
       align: 'right',

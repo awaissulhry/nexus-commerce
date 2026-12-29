@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FLOOR_PAGES, FloorMoves, HELD_SHOWN_MS, MOVE_WAIT_MS, PAGE_STALE_SECONDS } from './moves'
+import { FLOOR_PAGES, FloorMoves, HELD_SHOWN_MS, MOVE_WAIT_MS, PAGE_STALE_SECONDS, serverAnswers } from './moves'
 import { TILE_RULES } from './model'
 import { TASK_ROUTES, taskOfTile } from './tasks/routes'
 import { NO_COUNTS, type Counts } from './tasks/scans/model'
@@ -25,6 +25,32 @@ function setUp(answers: () => boolean | Promise<boolean>) {
   })
   return { moves, calls, held, pages, land: (path: string) => ((at = path), moves.arrived()), /** The address changed, and nobody says so. */ stand: (path: string) => void (at = path) }
 }
+
+describe('the server is known to be away', () => {
+  it('a page that is not on this device opens nothing: the screen stays, and says it at once; one that is here opens', () => {
+    const calls: string[] = []
+    const held: (string | undefined)[] = []
+    let away = true
+    const moves = new FloorMoves({ push: (path) => calls.push(path), replace: (path) => calls.push(`replace ${path}`), at: () => '/floor', reachable: async () => false, away: () => away, holds: (path) => path === '/floor/me', held: (value, to) => (value ? held.push(to) : undefined) })
+    moves.push('/floor/basket/BN-1')
+    expect([calls, held]).toEqual([[], ['/floor/basket/BN-1']])
+    moves.push('/floor/me')
+    expect(calls).toEqual(['/floor/me'])
+    away = false
+    moves.push('/floor/basket/BN-1')
+    expect(calls).toEqual(['/floor/me', '/floor/basket/BN-1'])
+    moves.arrived()
+  })
+
+  it('the page of the way there is no answer of the server', async () => {
+    vi.stubGlobal('navigator', { onLine: true })
+    for (const [status, answers] of [[200, true], [404, true], [502, false], [530, false]] as const) {
+      vi.stubGlobal('fetch', async () => ({ status }))
+      expect(await serverAnswers(), String(status)).toBe(answers)
+    }
+    vi.unstubAllGlobals()
+  })
+})
 
 describe('a floor move with the network gone', () => {
   beforeEach(() => vi.useFakeTimers())

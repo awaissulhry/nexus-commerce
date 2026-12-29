@@ -18,6 +18,7 @@ import { ReceiptsListView } from './view/ReceiptsListView'
 import { InboundBoard, useInboundOn } from '../inbound/InboundBoard'
 import { InboundMenu } from '../inbound/view/InboundBoardView'
 import { pageTimeZone } from '../../../../lib/i18n/clock'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 
 /**
@@ -172,7 +173,7 @@ function ReceiptsContainer() {
         row.lots,
         row.lotsReleased,
         row.hides,
-        row.quantities.map((entry) => `${entry.baseQuantity} ${t(`uom.${entry.uom}`)}`).join(' + '),
+        row.quantities.map((entry) => `${counted(entry.baseQuantity, t(`uom.${entry.uom}`))}`).join(' + '),
         ...(can.cost ? [row.value ? (row.value.valueAmount / 100).toFixed(2) : '', row.value?.currency ?? ''] : []),
       ])
       downloadText(`receipts-${new Date().toISOString().slice(0, 10)}.csv`, csvOf(header, csvRows))

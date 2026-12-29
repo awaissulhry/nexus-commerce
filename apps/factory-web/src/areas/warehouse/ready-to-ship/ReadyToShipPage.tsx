@@ -246,6 +246,7 @@ function Container({ tab: usual }: { readonly tab?: ShippingTab }): ReactElement
   // Packages customers ask for: one part, with its own windows.
   const company = session.company?.id ?? ''
   const customers = hasGoods(groups.map((group) => ({ partyId: group.partyId, name: group.name, companyId: rows.find((row) => row.partyId === group.partyId)?.companyId ?? company })), inOurs, company)
+  const onHold = new Set((pages.state === 'ready' ? (pages.value.send?.rows ?? []) : []).filter((row) => row.held).map((row) => row.id))
   const top = (
     <PackagesOnTop
       customers={customers}
@@ -254,6 +255,7 @@ function Container({ tab: usual }: { readonly tab?: ShippingTab }): ReactElement
         setAsked(packs.length)
       }}
       onMoved={readAgain}
+      onHold={onHold}
       {...(mayPack ? { onPack: (shipmentId: string, name: string) => setPacking({ kind: 'shipment', shipmentId, name }) } : {})}
     />
   )

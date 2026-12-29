@@ -30,6 +30,7 @@ import {
 } from '../model'
 import { RequirementLaw } from './LinesDepth'
 import { useDay, useDepthSay } from './words'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 const dateLocale = (locale: string) => (locale === 'it' ? 'it-IT' : 'en-GB')
 
@@ -467,7 +468,7 @@ function DuplicateDialog({ order, model, actions, dialog }: DialogProps<'duplica
               key={line.id}
               checked={draft.lineIds.includes(line.id)}
               onChange={(event) => set({ lineIds: event.target.checked ? [...new Set([...draft.lineIds, line.id])] : draft.lineIds.filter((id) => id !== line.id) })}
-              label={`${line.seq} · ${line.item.code} ${line.item.name} · ${quantity(line.quantity, locale)} ${tb(`uom.${line.uom}`)}`}
+              label={`${line.seq} · ${line.item.code} ${line.item.name} · ${counted(quantity(line.quantity, locale), tb(`uom.${line.uom}`))}`}
             />
           ))}
         </div>

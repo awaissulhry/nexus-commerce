@@ -63,3 +63,22 @@ export const withUnit = (quantity: { toString(): string } | string | number, uom
 }
 /** The units a message lists: "pcs, ft², m²". */
 export const unitList = (uoms: readonly string[], locale: string): string => uoms.map((uom) => unitShort(uom, locale)).join(', ')
+
+/** Each unit's word for one and for more, from either: "paio" and "paia", "roll" and "rolls". */
+const FORMS: ReadonlyMap<string, { readonly one: string; readonly more: string }> = new Map(
+  Object.entries(ONE).flatMap(([uom, one]) =>
+    (['it', 'en'] as const).flatMap((language) => {
+      const forms = { one: one[language], more: UNIT_SHORT[uom as Uom][language] }
+      return [[forms.one, forms], [forms.more, forms]] as const
+    }),
+  ),
+)
+/** "1", "1.0", "1.0000"; three zeros are a thousand on an Italian (1.000) and on an English page (1,000). */
+const ONE_OF_THEM = /^[-+−]?1(?:[.,](?:0{1,2}|0{4,}))?$/
+/** The unit's word that fits the number before it, where a page has the word already: 1 "paia" is "paio", 0 "paio" is "paia". Any other word stays. */
+export function wordFor(quantity: string | number, word: string): string {
+  const forms = FORMS.get(word)
+  return !forms ? word : ONE_OF_THEM.test(String(quantity).trim()) ? forms.one : forms.more
+}
+/** A number and its unit as they stand on a page: "1 paio", "12 paia". */
+export const counted = (quantity: string | number, word: string): string => `${quantity} ${wordFor(quantity, word)}`

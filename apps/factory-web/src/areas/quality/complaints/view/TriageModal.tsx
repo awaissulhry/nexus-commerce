@@ -5,7 +5,7 @@ import { useEffect, useId, useRef } from 'react'
 import Link from 'next/link'
 import { ChevronDown, ChevronUp, ExternalLink, ShieldAlert } from 'lucide-react'
 import { Banner, Field, KeyValue } from '@nexus/ui/components'
-import { Button, Kbd, RadioCard, Select, Spinner } from '@nexus/ui/primitives'
+import { Button, RadioCard, Select, Spinner } from '@nexus/ui/primitives'
 import { DateField, DetailModal, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
@@ -14,6 +14,7 @@ import { COMPLAINT_CATEGORIES, COMPLAINT_SEVERITIES, type Complaint, type Compla
 import { dayAt, evidenceHref, garmentWords, recordHref, triageProblems, type TriageField } from '../model'
 import type { TriageActions, TriageModel } from '../view-model'
 import { CategoryTag, InstantText, say, StatusPill, useWords } from './parts'
+import { Kbd } from '../../../../lib/keys/keys'
 
 /**
  * Triage complaint (design quality.complaints/pop:cmp-triage, a DetailModal: `?open=<id>` on the list, or the record's

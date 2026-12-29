@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Check, ExternalLink, Inbox, X } from 'lucide-react'
 import { Banner, EmptyState, Field, KeyValue, MetricStrip, SummaryTable } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Kbd, Pill, Tag } from '@nexus/ui/primitives'
+import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { DetailModal, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listKeys } from '../../../../list-frame/model'
@@ -18,6 +18,7 @@ import { APPROVAL_TONE, linesWithoutPrice, marginTone, money, percent, unitPrice
 import { APPROVAL_VIEWS, heldKey, recheck, type ApprovalsActions, type ApprovalsViewModel } from '../model'
 import { useReadFirst } from '../read-first'
 import { sized } from '../../../../lib/size'
+import { Kbd } from '../../../../lib/keys/keys'
 import '../approvals.css'
 
 export type { ApprovalsViewModel, ApprovalsActions } from '../model'
@@ -93,7 +94,7 @@ function Approvals({ model, actions, mailSwitch }: { model: ApprovalsViewModel; 
         </Link>
       ) : null
     return [
-      { colId: 'request', headerName: t('col.request'), field: 'number', flex: 3, minWidth: 280, cellRenderer: RequestCell },
+      { colId: 'request', headerName: t('col.request'), field: 'number', flex: 3, minWidth: 280, context: { says: true }, cellRenderer: RequestCell },
       { colId: 'askedBy', headerName: t('col.askedBy'), flex: 1, minWidth: 140, valueGetter: (params) => (params.data ? who(params.data.askedBy) : '') },
       ...(model.grains.price ? ([{ colId: 'amount', headerName: t('col.amount'), field: 'netAmount', flex: 1, minWidth: 120, type: 'rightAligned', valueFormatter: (params) => (params.data ? money(params.data.netAmount, params.data.currency, locale) : '') }] satisfies ColDef<ApprovalRow>[]) : []),
       { colId: 'since', headerName: t('col.since'), field: 'askedAt', flex: 1, minWidth: 150, valueFormatter: (params) => (params.value ? formatDateTime(params.value as string, { locale }) : '') },

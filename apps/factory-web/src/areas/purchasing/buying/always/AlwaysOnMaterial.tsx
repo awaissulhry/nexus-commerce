@@ -9,6 +9,7 @@ import { readAlways, type AlwaysNumbers } from '../api'
 import { AlwaysCard } from '../view/AlwaysCard'
 import { useBuyingWords } from '../words'
 import { useAlways } from './use-always'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 /** "You want 20 always" on the material itself: its number at each plant this person plans, with the button that sets it. */
 export function AlwaysOnMaterial({ itemId }: { readonly itemId: string }) {
@@ -33,7 +34,7 @@ export function AlwaysOnMaterial({ itemId }: { readonly itemId: string }) {
     <>
       <AlwaysCard
         rows={sites.map((numbers) => {
-          const said = numbers.numbers.flatMap((entry) => (entry.always ? [`${quantity(entry.always, locale, 4)} ${t(`uom.${numbers.item.baseUom}`)}${entry.colour ? ` (${entry.colour.name})` : ''}`] : []))
+          const said = numbers.numbers.flatMap((entry) => (entry.always ? [`${counted(quantity(entry.always, locale, 4), t(`uom.${numbers.item.baseUom}`))}${entry.colour ? ` (${entry.colour.name})` : ''}`] : []))
           return { siteId: numbers.site.id, site: numbers.site.name, said: said.join(', '), may: numbers.may }
         })}
         onSet={(siteId) => always.open({ siteId, itemId, itemColourId: null })}

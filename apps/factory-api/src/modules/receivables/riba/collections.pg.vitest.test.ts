@@ -60,6 +60,9 @@ const SESSIONS: Record<string, SessionContext> = {
   /** Works Ri.Ba. batches, but may not record payments. */
   batcher: office([grant(['receivables.view', 'receivables.riba.manage', 'money.price'])]),
   viewer: office([grant(['receivables.view'])]),
+  /** The same rights over one customer alone: another one, and the one of this batch. */
+  other: office([{ ...grant(['receivables.view', 'receivables.riba.manage', 'files.read', 'money.price']), parties: [newId()] }]),
+  theirs: office([{ ...grant(['receivables.view', 'receivables.riba.manage', 'files.read', 'money.price']), parties: [ids.P9] }]),
 }
 
 let h: Harness
@@ -201,6 +204,17 @@ describe('Ri.Ba. collections (FIN-126)', () => {
     batch = issued
     // An issued batch never changes.
     expect(await refusal(call('finance', 'POST', `/receivables/riba/batches/${batch.id}/cancel`, { version: batch.version, reason: 'Test' }), 409)).toEqual(['riba/NOT_DRAFT'])
+  })
+
+  it('the file for the bank stands with the rows it holds: who reads all of them gets it, by the batch and by its id', async () => {
+    const reads = async (session: string) => {
+      const seen = (await ok(call(session, 'GET', `/receivables/riba/batches/${batch.id}`))).batch
+      const row = (await ok(call(session, 'GET', `/receivables/riba/batches?companyId=${ids.companyA}`))).batches.find((entry: Json) => entry.id === batch.id)
+      const doors = await Promise.all([`/files/${batch.file.id}`, `/files/${batch.file.id}/download`].map(async (url) => (await call(session, 'GET', url)).statusCode))
+      return [seen.items.length, seen.file?.id ?? null, row.count, row.fileId, ...doors]
+    }
+    for (const session of ['finance', 'theirs']) expect(await reads(session), session).toEqual([2, batch.file.id, 2, batch.file.id, 200, 200])
+    expect(await reads('other')).toEqual([0, null, 0, null, 404, 404])
   })
 
   it('holds a reminder of an instalment the bank is collecting', async () => {

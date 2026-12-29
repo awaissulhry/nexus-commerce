@@ -259,7 +259,10 @@
     "heldNotice_one": "{count} riga è in mancanza anche se esiste scorta che il piano non può usare",
     "heldNotice_other": "{count} righe sono in mancanza anche se esiste scorta che il piano non può usare",
     "heldShow": "Mostrale",
+    "heldFailed": "Quale scorta è, qui non si legge.",
     "heldReason": {
+      "HOLD_PLACE_one": "{count} materiale senza lotti è nel posto di blocco",
+      "HOLD_PLACE_other": "{count} materiali senza lotti sono nel posto di blocco",
       "CR_VI_PENDING_one": "{count} lotto attende il risultato del cromo VI",
       "CR_VI_PENDING_other": "{count} lotti attendono il risultato del cromo VI",
       "CR_VI_FAILED_one": "{count} lotto non ha superato il test del cromo VI",

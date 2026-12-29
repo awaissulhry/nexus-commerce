@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { calledAgainSince, type Comer, comingSince, hereSince, type HurtCall, hurtNow, hurtStatus, isOldCall, lifeOf, nobodyCameFrom, pressRings, ringDue, ringsBeside } from './ring'
+import { calledAgainSince, type Comer, comingSince, hereSince, type HurtCall, hurtNow, hurtStatus, isOldCall, leftAtOf, lifeOf, nobodyCameFrom, pressRings, ringDue, ringsBeside } from './ring'
 import { nobodyComes } from './rules'
 
 const at = (minutes: number, seconds = 0) => new Date(Date.UTC(2026, 0, 5, 8, minutes, seconds))
@@ -144,4 +144,22 @@ describe('"Solved" and "By mistake" end only what they were said of', () => {
     expect(calledAgainSince(again, {})).toBe(false)
     expect(calledAgainSince({ pressedAgainAt: null }, { at: at(1), sawPressAt: at(0) })).toBe(false)
   })
+})
+
+it('who was there for long and goes is a sign of life: the call is no old one in that second, and half an hour later it is', () => {
+  const alone = call()
+  expect(isOldCall(alone, [], at(45))).toBe(true)
+  expect(isOldCall({ ...alone, leftAt: at(44) }, [], at(45))).toBe(false)
+  expect(isOldCall({ ...alone, leftAt: at(44) }, [], at(75))).toBe(true)
+  expect(ringDue({ ...alone, leftAt: at(44), rungAt: at(44) }, [], at(46))).toBe(ringDue({ ...alone, sentAt: at(44), createdAt: at(44), rungAt: at(44) }, [], at(46)))
+})
+
+it('a word taken back counts if it was said within a shift of the last press: a helper of today, hours later too; never somebody who only looked at a call of yesterday', () => {
+  const back = (coming: number, ended: number) => ({ comingAt: at(coming), endedAt: at(ended) })
+  expect(leftAtOf(call(), [])).toBeNull()
+  expect(leftAtOf(call(), [back(5, 45), back(6, 20)])).toEqual(at(45))
+  expect(leftAtOf(call(), [back(4 * 60, 4 * 60 + 30)])).toEqual(at(4 * 60 + 30))
+  expect(leftAtOf(call(), [back(8 * 60, 8 * 60 + 1)])).toEqual(at(8 * 60 + 1))
+  expect(leftAtOf(call(), [back(8 * 60 + 1, 8 * 60 + 2)])).toBeNull()
+  expect(leftAtOf(call({ pressedAgainAt: at(20 * 60) }), [back(19 * 60, 20 * 60 + 5)])).toEqual(at(20 * 60 + 5))
 })

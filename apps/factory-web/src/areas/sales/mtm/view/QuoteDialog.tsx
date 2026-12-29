@@ -4,12 +4,13 @@ import { useId } from 'react'
 import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow' // owr-s4-ov6a
 import { FilePlus2 } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Input, Kbd, Select, Spinner } from '@nexus/ui/primitives'
+import { Button, Input, Select, Spinner } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { brokenRules, quoteHeld, ruleWords, type MtmCan } from '../model'
 import { MtmMessages, NoticeLine, useSubmitKey, useWords } from '../parts'
 import type { QuoteDialogActions, QuoteDialogModel } from '../view-model'
 import { sized } from '../../../../lib/size'
+import { Kbd } from '../../../../lib/keys/keys'
 
 /**
  * Use in a new quote (design mtm.grid#2 row verb, the Orders tab's empty state): a made-to-measure unit of a style flagged made

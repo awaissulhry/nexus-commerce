@@ -9,7 +9,8 @@
   "pieces_other": "{count} pieces",
   "readFailed": "This could not be read.",
   "retry": "Try again",
-  "hold": "This shipment is on hold. Open it to see why.",
+  "hold": "This shipment is on hold.",
+  "openIt": "Open {number}",
   "other": {
     "named": "{name} packs it now",
     "somebody": "Somebody else packs it now",
