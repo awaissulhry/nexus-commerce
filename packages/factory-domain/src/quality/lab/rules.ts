@@ -367,6 +367,8 @@ export interface Check {
    * results stay hard.
    */
   readonly overridable?: boolean | undefined
+  /** The incoming inspection it speaks of, while it is still open: the page opens it. */
+  readonly inspection?: { readonly id: string; readonly number: string } | undefined
 }
 
 export interface ReleaseFacts {
@@ -396,6 +398,7 @@ export interface ReleaseFacts {
  * before the rest of the lot is released (hides one by one; a lot counted in units by what is still in it).
  */
 export interface IncomingReleaseFacts {
+  readonly id?: string | undefined
   readonly number: string
   readonly status: 'OPEN' | 'DECIDED'
   /** DECIDED: what it said for the lot (factory-domain quality/incoming nextStepOf); null while OPEN. */
@@ -422,7 +425,7 @@ function incomingCheck(incoming: IncomingReleaseFacts | null, mode: ChecklistMod
   if (incoming === null) return notNeeded('INCOMING', 'No incoming inspection is recorded for this lot.')
   const n = incoming.number
   // owr-ov-f2 (BLOCKS F25): passed with a reason ("release under concession"); the inspection stays open.
-  if (incoming.status === 'OPEN') return { ...open('INCOMING', `Incoming inspection ${n} is still open: the lot waits for its decision.`, 'Finish and sign the incoming inspection first (Quality › Inspections).'), wordsIt: `L’ispezione in ingresso ${n} è ancora aperta: il lotto aspetta la sua decisione.`, overridable: true }
+  if (incoming.status === 'OPEN') return { ...open('INCOMING', `Incoming inspection ${n} is still open: the lot waits for its decision.`, 'Finish and sign the incoming inspection first (Quality › Inspections).'), wordsIt: `L’ispezione in ingresso ${n} è ancora aperta: il lotto aspetta la sua decisione.`, overridable: true, ...(incoming.id ? { inspection: { id: incoming.id, number: n } } : {}) }
   switch (incoming.step) {
     case 'REJECT':
       return open('INCOMING', `Incoming inspection ${n} rejected the whole lot: it is never released.`, mode === 'RELEASE' ? 'Reject the lot: it goes back to the supplier.' : 'Reject the lot.')

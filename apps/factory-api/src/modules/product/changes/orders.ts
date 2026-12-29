@@ -1,4 +1,4 @@
-import type { Prisma } from '@nexus/factory-db'
+import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { inBoth } from '@nexus/factory-domain/core/overrides'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
@@ -564,12 +564,15 @@ export async function sendBackOrder(caller: CommandCaller, changeOrderId: string
   return readOrder(caller, changeOrderId)
 }
 
+/** The day the change's new version would begin on: the product's own, as the release itself asks it, never the day of the company that wrote the change. */
+const productDay = async (db: Pick<FactoryClient, 'style' | 'company'>, styleId: string) => ownDay(db, (await db.style.findUniqueOrThrow({ where: { id: styleId }, select: { companyId: true } })).companyId, new Date())
+
 /** POST /product/change-orders/:id/release: W1's release of the proposed revision, the change order released with it. */
 export async function releaseOrder(caller: CommandCaller, changeOrderId: string, body: ReleaseOrderBody, idempotencyKey?: string): Promise<OrderView> {
   const { row } = await readOrderFor(caller, changeOrderId, PRODUCT_CHANGES_MANAGE)
   // owr-s4-eb (BLOCKS.md E10): a live change order with its draft goes on to the release, whose ONE pass holds "not approved" and
   // "not yet in effect" ("Release now" with a reason); one decided for good, or with no draft yet, refuses here as before.
-  const stop = releaseRefusal({ number: row.number, status: row.status, effect: row.effect as ChangeEffect, effectiveDate: dayOf(row.effectiveDate) }, await caller.withClient((db) => ownDay(db, row.companyId, new Date())))
+  const stop = releaseRefusal({ number: row.number, status: row.status, effect: row.effect as ChangeEffect, effectiveDate: dayOf(row.effectiveDate) }, await caller.withClient((db) => productDay(db, row.styleId)))
   if (stop && (!isLiveOrder(row.status) || row.toRevisionId === null)) refuse(stop)
   if (row.version !== body.version) throw new StaleVersionError('ChangeOrder', row.id, row.version, body.version)
   const revision = await caller.withClient((db) => db.styleRevision.findUniqueOrThrow({ where: { id: row.toRevisionId! }, select: { version: true } }))
@@ -624,7 +627,7 @@ const notYours = (what: string): ChangeRefusal => ({ code: 'ORDER_MOVE', message
 export async function readOrder(caller: CommandCaller, changeOrderId: string): Promise<OrderView> {
   const { context, row } = await readOrderFor(caller, changeOrderId)
   return caller.withClient(async (db) => {
-    const today = await ownDay(db, row.companyId, new Date())
+    const today = await productDay(db, row.styleId)
     const [base] = await orderRowsOf(db, [row])
     const requests = await db.changeRequest.findMany({ where: { changeOrderId }, select: REQUEST_COLUMNS, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
     const items = await db.changeOrderItem.findMany({ where: { changeOrderId }, orderBy: { seq: 'asc' }, select: { id: true, seq: true, kind: true, recordType: true, recordId: true, field: true, before: true, after: true, workOrderId: true, disposition: true, note: true } })
