@@ -206,6 +206,23 @@ export function purchaseEntry(invoice: PurchaseEntryFacts): JournalEntry {
   }
 }
 
+/** Our own document about a supplier's bill (TD16 to TD19): the VAT we wrote is owed and taken back at once. The bill's own entry has the cost. */
+export function ownDocumentEntry(own: Pick<SalesEntryFacts, 'id' | 'number' | 'version' | 'currency' | 'summary'> & { readonly receivedOn: BusinessDate; readonly supplierCode: string; readonly supplierName: string }, codes: readonly TaxCodeFacts[]): JournalEntry {
+  const owed = grouped(own.summary.filter((entry) => entry.vat !== 0).map((entry) => ({ key: salesTaxKey(codes, entry, own.receivedOn), amount: entry.vat })))
+  return {
+    package: 'PURCHASES_JOURNAL',
+    recordType: 'Invoice',
+    recordId: own.id,
+    number: own.number,
+    version: own.version,
+    day: own.receivedOn,
+    currency: own.currency,
+    partyCode: own.supplierCode,
+    partyName: own.supplierName,
+    lines: linesOf([{ side: 'DEBIT', kind: 'TAX_CODE', key: 'VAT_INPUT', amount: owed.reduce((sum, entry) => sum + entry.amount, 0) }, ...owed.map((entry) => ({ side: 'CREDIT' as const, kind: 'TAX_CODE' as const, key: entry.key, amount: entry.amount }))]),
+  }
+}
+
 // ---- payments -----------------------------------------------------------------------------------------------------------
 
 export interface MoneyEntryFacts {
