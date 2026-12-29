@@ -342,8 +342,8 @@
       "NOT_OPEN": "L’ordine non è più in produzione.",
       "URGENCY_OFF": "Gli ordini urgenti del cliente sono spenti: accendili nella sua scheda dei limiti, o rifiuta.",
       "LOCKED": "Abbiamo bloccato questo ordine come normale: prima sbloccalo sull’ordine di lavoro, o rifiuta.",
-      "SECOND_PERSON": "Le risposte di questo cliente le cambia solo una seconda persona: prima chiedi a un collega in Home › Approvazioni.",
-      "PENDING": "Un collega sta già decidendo su questa risposta del cliente: aspettalo in Home › Approvazioni.",
+      "SECOND_PERSON": "Le risposte di questo cliente le cambia solo una seconda persona: prima chiedi a un collega in Oggi › Approvazioni.",
+      "PENDING": "Un collega sta già decidendo su questa risposta del cliente: aspettalo in Oggi › Approvazioni.",
       "other": "È stata rifiutata così com’è: apri l’ordine per vedere perché.",
       "moved": "È cambiata da quando l’hai letta: è stata riletta.",
       "gone": "Questa richiesta non c’è più."

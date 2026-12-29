@@ -485,6 +485,6 @@
       "approvers": "Approverebbe: {names}.",
       "noApprovers": "Nessuno ha ancora quel ruolo lì: nessuno potrebbe approvarla."
     },
-    "retiredBody": "Rimasta da prima: le modifiche dell'ufficio a un ordine si applicano subito, quindi questa regola non chiede mai. Una richiesta fatta prima si decide ancora in Home › Approvazioni o sull'ordine. Spegnila per riordinare l'elenco."
+    "retiredBody": "Rimasta da prima: le modifiche dell'ufficio a un ordine si applicano subito, quindi questa regola non chiede mai. Una richiesta fatta prima si decide ancora in Oggi › Approvazioni o sull'ordine. Spegnila per riordinare l'elenco."
   }
 }

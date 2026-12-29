@@ -189,7 +189,7 @@
       "supervisor": "Each quote’s customer’s production supervisor",
       "noSupervisor_one": "{count} quote has no production supervisor for its customer: pick a person, or its task is left out.",
       "noSupervisor_other": "{count} quotes have no production supervisor for their customer: pick a person, or their tasks are left out.",
-      "where": "Each task is on its own quote: in its thread and in the assignee’s Home › My tasks.",
+      "where": "Each task is on its own quote: in its thread and in the assignee’s Today › My tasks.",
       "held": {
         "none": "Tick the quotes first.",
         "tooMany": "At most {max} quotes at once."
@@ -204,7 +204,7 @@
       "supervisor": "Each request’s customer’s production supervisor",
       "noSupervisor_one": "{count} request has no production supervisor for its customer: pick a person, or its task is left out.",
       "noSupervisor_other": "{count} requests have no production supervisor for their customer: pick a person, or their tasks are left out.",
-      "where": "Each task is on its own request: in its thread and in the assignee’s Home › My tasks.",
+      "where": "Each task is on its own request: in its thread and in the assignee’s Today › My tasks.",
       "held": {
         "none": "Tick the requests first.",
         "tooMany": "At most {max} requests at once."
@@ -219,7 +219,7 @@
       "supervisor": "Each portal order’s customer’s production supervisor",
       "noSupervisor_one": "{count} portal order has no production supervisor for its customer: pick a person, or its task is left out.",
       "noSupervisor_other": "{count} portal orders have no production supervisor for their customer: pick a person, or their tasks are left out.",
-      "where": "Each task is on its own portal order: in its thread and in the assignee’s Home › My tasks.",
+      "where": "Each task is on its own portal order: in its thread and in the assignee’s Today › My tasks.",
       "held": {
         "none": "Tick the portal orders first.",
         "tooMany": "At most {max} portal orders at once."
@@ -234,7 +234,7 @@
       "supervisor": "Each record’s customer’s production supervisor",
       "noSupervisor_one": "{count} request or portal order has no production supervisor for its customer: pick a person, or its task is left out.",
       "noSupervisor_other": "{count} requests and portal orders have no production supervisor for their customer: pick a person, or their tasks are left out.",
-      "where": "Each task is on its own request or portal order: in its thread and in the assignee’s Home › My tasks.",
+      "where": "Each task is on its own request or portal order: in its thread and in the assignee’s Today › My tasks.",
       "held": {
         "none": "Tick the requests and portal orders first.",
         "tooMany": "At most {max} requests and portal orders at once."

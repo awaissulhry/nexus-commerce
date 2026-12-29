@@ -162,7 +162,7 @@
       "approvals": {
         "officeMail": {
           "name": "Approvazioni via e-mail",
-          "what": "Ogni 5 minuti: Home › Approvazioni parte via e-mail a chi l'ha chiesta."
+          "what": "Ogni 5 minuti: Oggi › Approvazioni parte via e-mail a chi l'ha chiesta."
         }
       },
       "approvalsOut": {

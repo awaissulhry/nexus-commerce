@@ -26,8 +26,8 @@ export const INSTANT_TEMPLATE_KEY = 'notifications.instant'
 const IDENTITY = { id: true, companyId: true, domain: true, fromAddress: true, displayName: true, displayNamePolicy: true, status: true, verificationStatus: true, dkimStatus: true } as const
 
 const WORDS = {
-  en: { hello: (name: string) => `Hello ${name},`, open: 'Open in the factory', why: 'You get this mail as it happens because of your notification choices (Home › Notifications › Preferences).' },
-  it: { hello: (name: string) => `Ciao ${name},`, open: 'Apri nella fabbrica', why: 'Ricevi questa e-mail subito per le tue scelte sulle notifiche (Home › Notifiche › Preferenze).' },
+  en: { hello: (name: string) => `Hello ${name},`, open: 'Open in the factory', why: 'You get this mail as it happens because of your notification choices (Today › Notifications › Preferences).' },
+  it: { hello: (name: string) => `Ciao ${name},`, open: 'Apri nella fabbrica', why: 'Ricevi questa e-mail subito per le tue scelte sulle notifiche (Oggi › Notifiche › Preferenze).' },
 } as const
 
 /** The mail of the news nobody can switch off (factory-domain preferences isAlwaysTold): the accounts the factory is paid to. */

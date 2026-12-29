@@ -85,7 +85,7 @@
     "facts": "A rule may check: {facts}.",
     "firstDecides": "Several rules may hold for one order: the first one whose approver is not the person asking decides.",
     "inbox": "The orders waiting for a yes are in",
-    "inboxLink": "Home › Approvals",
+    "inboxLink": "Today › Approvals",
     "failed": "Couldn’t load PO approval"
   },
   "meaning": {
@@ -287,13 +287,13 @@
   },
   "alert": {
     "title": "Buyer alert",
-    "hint": "The buyer is told when an order is still not confirmed after its confirm-by time (Home › Alerts).",
+    "hint": "The buyer is told when an order is still not confirmed after its confirm-by time (Today › Alerts).",
     "none": "No alert rule for orders not confirmed: the buyer is not told.",
     "add": "New alert rule",
     "tells": "Tells: {role}",
     "tellsNobody": "Tells nobody yet",
     "everywhere": "Every company and site",
-    "open": "Open in Home › Alerts",
+    "open": "Open in Today › Alerts",
     "on": "On",
     "off": "Off"
   },
