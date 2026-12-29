@@ -28,6 +28,11 @@ export function amount(tu: Translate, value: number | string, uom: string, local
   return locale === 'ur' ? `\u2068${words}\u2069` : words
 }
 
+/** A name inside a sentence: in a line written from the right a Latin name keeps to itself, so the number or the bracket after it stays with its own words. */
+export const own = (words: string, locale: string): string => (locale === 'ur' ? `\u2068${words}\u2069` : words)
+/** Several facts in one line, each kept to itself in the same way. */
+export const dotted = (parts: readonly (string | null | undefined | false)[], locale: string): string => parts.flatMap((part) => (part ? [own(part, locale)] : [])).join(' · ')
+
 /** The unit alone, as `amount` says it beside this number. */
 export const unitAlone = (tu: Translate, value: number, uom: string, locale: string): string => amount(tu, value, uom, locale).replace(/[\u2068\u2069]/g, '').replace(/^[\d.,\s]+/, '')
 

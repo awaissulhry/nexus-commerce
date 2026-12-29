@@ -12,7 +12,7 @@ import { putLater } from '../later/api'
 import { readyLists, ROAD_IDS, type PointId } from '../model'
 import { readOverviewFacts } from '../reads'
 import { NextLine } from './view/NextLine'
-import { forgetPoint, keepPoint, keptPoint, nextAfter, walkMemory, type Kept, type NextStep } from './walk'
+import { forgetPoint, isHere, keepPoint, keptPoint, nextAfter, walkMemory, type Kept, type NextStep } from './walk'
 
 /**
  * On the page a person came to from "Get the factory ready": nothing, while they work there; once the point is done, one line with the press
@@ -80,7 +80,7 @@ function Watch({ point, prefix, loaded, onGo, onClose }: { point: Kept; prefix: 
         setMayWait(facts.later.state === 'ok' && facts.later.value.may)
         const step = nextAfter(readyLists(facts, 0, prefix, OFFICE_PAGES, locale), point)
         // The next one is done on this very page (the confirmed order is printed where it stands): no press leads there, and its own "done" is waited for.
-        if (step && 'href' in step && step.href === window.location.pathname) onGo(step)
+        if (step && 'href' in step && isHere(step, window.location)) onGo(step)
         else setNext(step)
       })
     }, SOON_MS)

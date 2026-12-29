@@ -3,14 +3,14 @@
 import { Files, FileWarning } from 'lucide-react'
 import { useId, type ReactElement } from 'react'
 import { Banner } from '@nexus/ui/components'
-import { Checkbox } from '@nexus/ui/primitives'
+import { Button, Checkbox } from '@nexus/ui/primitives'
 import { formatDayTime } from '../../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../../lib/i18n/provider'
 import { PartReading } from '../../../../../../../lib/record-sections/Kit'
 import { WindowShell } from '../../../../../../../lib/window-shell/view/WindowShell'
 import type { DrawingPages } from '../../api'
 import type { Said } from '../../model'
-import { alsoFor, keepsOf, linesToSay, olderChosen, pageKeyOf, pagesFor, samePage, savesHeldOf, withoutPage, type Chosen, type DrawingPage, type PageChoice } from '../model'
+import { alsoFor, keepsOf, linesToSay, olderChosen, openForNone, pageKeyOf, pagesFor, samePage, savesHeldOf, withoutPage, type Chosen, type DrawingPage, type PageChoice } from '../model'
 import type { PrintRefusal } from '../../refused'
 import { RefusalNote } from '../../view/RefusalNote'
 import '../../print.css'
@@ -81,9 +81,17 @@ export function BeforeSave({ model, read, actions = NO_ACTIONS }: { readonly mod
   const t = useT('print-start')
   const open = model.state === 'ready' ? savesHeldOf(read, model.choice, true) : { key: 'held.reading' }
   const older = olderChosen(read, model.choice)
+  const rest = model.state === 'ready' ? openForNone(read, model.choice) : []
   return (
     <>
       {open ? <p className="fw-pages-open" role="status">{t(open.key, open.params)}</p> : null}
+      {rest.length > 0 ? (
+        <div>
+          <Button size="sm" disabled={model.busy} onClick={() => rest.forEach((line) => actions.onChoose?.(line.salesOrderLineId, 'NONE'))}>
+            {t('pages.noPageRest', { count: rest.length })}
+          </Button>
+        </div>
+      ) : null}
       {older.length > 0 ? (
         <Checkbox
           checked={model.olderSaid}

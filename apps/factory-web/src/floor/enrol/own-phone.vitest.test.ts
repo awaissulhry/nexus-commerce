@@ -29,6 +29,14 @@ describe('setting up an own phone', () => {
     expect(enrol({ kind: 'binding', binding, app: 'available' })).toContain('Install as an app')
   })
 
+  it('a tablet set up in English for a site that reads Italian says so before it changes, and how to keep English', () => {
+    const shown = (language: 'en' | 'it', deviceMode: Binding['deviceMode'] = 'STATION') => words('en', EnrolView as never, { model: { step: { kind: 'binding', binding: { ...binding, language, deviceMode } }, frame: { ...frame, locale: 'en' } } })
+    expect(shown('it')).toContain('After this set-up it speaks Italiano until somebody signs in.')
+    expect(shown('en')).not.toContain('After this set-up')
+    // An own phone speaks the language of its person.
+    expect(shown('it', 'PHONE')).not.toContain('After this set-up')
+  })
+
   it('a tablet keeps its checks', () => {
     const html = enrol({ kind: 'binding', binding: { ...binding, deviceMode: 'STATION', kiosk: true } })
     expect(html).toContain('Continue')

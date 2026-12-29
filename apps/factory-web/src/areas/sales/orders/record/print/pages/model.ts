@@ -87,6 +87,12 @@ export function savesHeldOf(read: DrawingPages, choice: PageChoice, olderSaid = 
 /** The products with no page: they start without one on paper. Only the ones a person said it of. */
 export const withoutPage = (read: DrawingPages, choice: PageChoice): readonly Line[] => linesToSay(read).filter((line) => choice[line.salesOrderLineId] === 'NONE')
 
+/** The products nobody spoke for yet that may go without a page: "No page here" for all of them is one press. One of them alone has its own press. */
+export const openForNone = (read: DrawingPages, choice: PageChoice): readonly Line[] => {
+  const open = linesToSay(read).filter((line) => choice[line.salesOrderLineId] === undefined && !line.own && !line.which)
+  return open.length > 1 ? open : []
+}
+
 /** The other products this page is chosen for: seen on its picture, so that two products do not get one page by mistake. */
 export const alsoFor = (read: DrawingPages, choice: PageChoice, page: PageOf, lineId: string): readonly Line[] =>
   linesToSay(read).filter((line) => line.salesOrderLineId !== lineId && samePage(choice[line.salesOrderLineId], page))

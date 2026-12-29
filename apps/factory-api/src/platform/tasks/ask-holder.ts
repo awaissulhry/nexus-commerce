@@ -1,4 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
+import { GRAINS, grainPermission } from '@nexus/factory-domain/auth/grains/grains'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import type { CommandCaller } from '../../core/command'
@@ -28,14 +29,33 @@ export interface HolderAsk {
 
 const OWNER = 'owner'
 
-/** Everybody who holds a right over the company (and the customer), in the order they are asked. */
-async function holdersOf(db: FactoryClient, ask: { readonly permission: Permission; readonly roleFirst: string | null; readonly companyId: string | null; readonly partyId: string | null }, now: Date): Promise<string[]> {
+/** How a role holds a right: in its list, or (to see an amount) as one of its grains. */
+const heldBy = (right: Permission) => {
+  const grain = GRAINS.find((each) => grainPermission(each) === right)
+  return grain ? { grains: { has: grain } } : { permissions: { has: right } }
+}
+
+/** What somebody is looked for: a right over the company, and over one customer (`partyId`) or over what belongs to no customer (null). */
+interface HolderSought {
+  readonly permission: Permission
+  /** Rights the same person needs beside it, by this role or another one. */
+  readonly also?: readonly Permission[]
+  readonly roleFirst: string | null
+  readonly companyId: string | null
+  readonly partyId: string | null
+}
+
+/**
+ * Everybody who holds a right over the company (and the customer), in the order they are asked. Who is held to some customers alone is asked for
+ * those, and for nothing that belongs to no customer: they cannot do it, and their name says whose person they are.
+ */
+async function holdersOf(db: FactoryClient, ask: HolderSought, now: Date): Promise<string[]> {
   const holders = await db.roleAssignment.findMany({
     where: {
       ...liveAssignment(now),
-      user: { status: 'ACTIVE' },
+      user: { status: 'ACTIVE', AND: (ask.also ?? []).map((right) => ({ roleAssignments: { some: { ...liveAssignment(now), role: { audience: 'OFFICE' as const, ...heldBy(right) } } } })) },
       role: { audience: 'OFFICE', permissions: { has: ask.permission } },
-      AND: [{ OR: [{ allCompanies: true }, ...(ask.companyId ? [{ companyIds: { has: ask.companyId } }] : [])] }, ...(ask.partyId ? [{ OR: [{ partyIds: { isEmpty: true } }, { partyIds: { has: ask.partyId } }] }] : [])],
+      AND: [{ OR: [{ allCompanies: true }, ...(ask.companyId ? [{ companyIds: { has: ask.companyId } }] : [])] }, { OR: [{ partyIds: { isEmpty: true } }, ...(ask.partyId ? [{ partyIds: { has: ask.partyId } }] : [])] }],
     },
     orderBy: [{ userId: 'asc' }],
     select: { userId: true, role: { select: { key: true } } },
@@ -46,7 +66,7 @@ async function holdersOf(db: FactoryClient, ask: { readonly permission: Permissi
 }
 
 /** The name of the first person who holds a right ("Otto fills it in"); null: nobody does. Never the person who reads. */
-export async function holderNamed(caller: CommandCaller, ask: { readonly permission: Permission; readonly roleFirst: string | null; readonly companyId: string | null; readonly partyId: string | null }): Promise<string | null> {
+export async function holderNamed(caller: CommandCaller, ask: HolderSought): Promise<string | null> {
   const context = officeOf(caller)
   return caller.withClient(async (db) => {
     const first = (await holdersOf(db, ask, serverClock.now())).find((userId) => userId !== context.actorId)

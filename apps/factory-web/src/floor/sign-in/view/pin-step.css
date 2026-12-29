@@ -37,6 +37,8 @@
   .fw-pinstep-say { flex: none; gap: var(--nds-space-4); }
   .fw-pinstep-pad { display: flex; flex: 0 1 auto; min-height: 0; }
   .fw-pinstep-pad > .nds-floor-pin { min-height: 0; gap: var(--nds-space-12); }
+  /* The ring of the keys stands free between them and the dots above (elsewhere it has 12 px: ../../floor.css). */
+  html[data-density='floor'] .fw-pinstep-pad .nds-floor-pin-keys:focus-visible { outline-offset: 5px; }
   .fw-pinstep-pad :is(.nds-floor-pin-dots, .nds-floor-pin-message, .nds-floor-pin-label) { flex: none; }
   .fw-pinstep-pad .nds-floor-pin-keys { flex: 0 1 auto; grid-template-rows: repeat(4, minmax(48px, calc(var(--nds-density-control-h-primary) * 1.25))); min-height: 0; row-gap: var(--nds-space-8); }
   .fw-pinstep-pad .nds-floor-pin-key { height: 100%; min-height: 0; aspect-ratio: auto; line-height: 1; }

@@ -19,7 +19,7 @@ import { setListAtCompanyInCommand } from '../../parties/company-terms/company-t
 import { mayWrite } from '../../product/materials/store'
 import { officeContextOf, type Reader } from '../quotes/store'
 import { assignmentStartsOf, givePriceListInCommand } from './assignments'
-import { assertMayChange, assertMayChangeList, byTermsOf, changeHeldOf, otherListsAt, dayValue, giveHeldOf, keepsEveryList, LIST_COLUMNS, listRowsOf, lockList, priceListWall, readListFor, seenPrices, versionsOf, versionViewOf, whyNotGive, type ListRow, type ListRowView } from './store'
+import { assertMayChange, assertMayChangeList, byTermsOf, changeHeldOf, dayOfPrices, otherListsAt, dayValue, giveHeldOf, keepsEveryList, LIST_COLUMNS, listRowsOf, lockList, priceListWall, readListFor, seenPrices, versionsOf, versionViewOf, whyNotGive, type ListRow, type ListRowView } from './store'
 
 /**
  * Price lists (B-W2a-19; SAL-165; design sales.pricelists: the list with its tiles, "New price list", the record's
@@ -338,7 +338,7 @@ export async function setCustomers(caller: CommandCaller, listId: string, action
       } else if (party.priceListId !== listId && !terms.some((row) => row.partyId === party.id)) issues.push({ path: at, message: `${party.code} is not priced from ${list.code}.` })
     }
     if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'Some customers cannot be changed.', issues)
-    const today = businessDate(now)
+    const today = dayOfPrices(now)
     if (action === 'add' && body.validFrom !== undefined && body.validFrom > today) throw new ValidationError(noLaterDay(today), [{ path: 'body/validFrom', message: noLaterDay(today) }])
     // A customer whose own list is another company's keeps it there: with the company of this one, it goes into their terms. So it does on a day
     // that had a list already, given and taken away: their history keeps one a day.

@@ -239,7 +239,7 @@ describe('F-CW-202: the view draws the rule — on every host of the sheet (sour
   it('the promoted acts are buttons whose words stay at every width; More ▾ sits in the frame\'s trailing slot, last before Clear', () => {
     expect(view).toContain('actions: barActs, // F-CW-202: at most three acts with words')
     expect(view).toContain('trailing: barMore, // F-CW-202')
-    expect(view).toContain("<Button key={act.id} size=\"sm\" variant={act.id === 'ship' ? 'primary' : undefined /* F-CW-301: the leading act */} heldReason={sayBar(act.held)} onClick={barRun[act.id]}>")
+    expect(view).toContain("<Button key={act.id} size=\"sm\" wrap variant={act.id === 'ship' ? 'primary' : undefined /* F-CW-301: the leading act */} heldReason={sayBar(act.held)} onClick={barRun[act.id]}>")
     // The DS hides a SelectionLabel when the bar is short of room: the sheet's own acts do not use one (the frame's Edit N, Export N
     // and Clear give way first).
     expect(view).not.toContain('<SelectionLabel>')

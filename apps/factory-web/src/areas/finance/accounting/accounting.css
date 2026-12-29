@@ -239,6 +239,10 @@ span.fw-fac-muted[role='status'] {
   white-space: normal;
 }
 
+.fw-fin-checks .fw-fac-check-fix {
+  padding-left: 0;
+}
+
 .fw-fac-fixes {
   margin: 0;
   padding: 0;

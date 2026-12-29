@@ -53,11 +53,11 @@ export const hereSince = (call: Pick<HurtCall, 'pressedAgainAt'>, comer: Pick<Co
   comer.hereAt !== null && (call.pressedAgainAt === null || comer.hereAt >= call.pressedAgainAt) ? comer.hereAt : null
 
 /**
- * Since when a person who is not there is waited for: since they said that they come; or since the last press, when they had said "I am here" before it
- * (their word counts no more, but they may well stand there: nobody has waited for them all that time).
+ * Since when a person who is not there is waited for: since they said that they come. Somebody was there before the last press ("I am here" of before it
+ * counts no more): then since that press, for each of them. While somebody was there nobody waited, neither for them nor for the others.
  */
-export const comingSince = (call: Pick<HurtCall, 'pressedAgainAt'>, comer: Pick<Comer, 'comingAt' | 'hereAt'>): Date =>
-  comer.hereAt !== null && hereSince(call, comer) === null ? call.pressedAgainAt! : comer.comingAt
+export const comingSince = (call: Pick<HurtCall, 'pressedAgainAt'>, comers: readonly Pick<Comer, 'comingAt' | 'hereAt'>[], comer: Pick<Comer, 'comingAt'>): Date =>
+  comers.some((one) => one.hereAt !== null && hereSince(call, one) === null) && comer.comingAt < call.pressedAgainAt! ? call.pressedAgainAt! : comer.comingAt
 
 /** The last sign of life: of the person who called, or of somebody who saw it or comes. A ring of the clock is none. */
 const signOf = (call: HurtCall, comers: readonly Comer[]): number => latest(call.sentAt, call.createdAt, call.seenAt, call.pressedAgainAt, ...comers.flatMap((comer) => [comer.comingAt, comer.hereAt]))
