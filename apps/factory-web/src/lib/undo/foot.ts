@@ -1,7 +1,7 @@
 /**
  * Where the messages stand on the page, measured when one comes. At the foot in the middle there may be a bar (a phone's main bar, the page's own
  * act, what to do with the ticked rows), the box of a chat, or a window's buttons, and a message must lie on none of them. The bars are found by
- * what they are (fixed or sticky at the foot), not by name, so a new one needs no word here. Nothing is looked at while no message is drawn, and
+ * what they are (fixed or sticky at the foot; the foot of a drawer), not by name, so a new one needs no word here. Nothing is looked at while no message is drawn, and
  * no rule of a stylesheet asks what the page has inside (that styles the whole page again with each part that comes or goes).
  *
  * A message with a button is IN an open window, above its buttons (./windows.ts). One of words alone is drawn over the page: here it is kept off
@@ -75,7 +75,8 @@ function barsBegin(page: Document, left: number, right: number, height: number):
           if (element.closest('.nds-toasts, [data-done]')) continue
           const { position, bottom } = view.getComputedStyle(element)
           // Sticky at the foot has a `bottom`; the first column of a table, or its head, has none.
-          if (position !== 'fixed' && (position !== 'sticky' || bottom === 'auto')) continue
+          // The foot of a drawer beside the page (on a phone: over it) stands in the drawer, which is no bar itself: it is as high as the page.
+          if (!element.matches('.nds-drawer-f') && position !== 'fixed' && (position !== 'sticky' || bottom === 'auto')) continue
           const box = element.getBoundingClientRect()
           if (box.height <= height * 0.4) found = Math.min(found, box.top)
         }
