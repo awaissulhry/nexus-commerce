@@ -9,7 +9,7 @@ import { readBundle, readBundleByCode } from '../bundles/store'
 import { ownTeamChecks } from '../dispatch/own-team'
 import { floorOrOffice, mayScan, refuse, systemView } from '../scans/access'
 import type { OnBehalf } from '../scans/hooks/onbehalf'
-import { deviceStationOf, readHeader, readScanByClient, type Reader } from '../scans/store'
+import { workStationOf, readHeader, readScanByClient, type Reader } from '../scans/store'
 import { hasAcknowledgedNotice, scanSubjectFor } from '../settings/subject'
 
 /**
@@ -73,7 +73,7 @@ export async function handEntry(caller: CommandCaller, input: HandEntryInput, op
   const deviceId = context.audience === 'floor' ? context.deviceId : null
   const facts = await reader.withClient(async (db: Reader) => {
     const picked = input.stationId ? await db.station.findFirst({ where: { id: input.stationId, siteId, status: 'ACTIVE' }, select: { id: true } }) : null
-    const own = !input.stationId && deviceId ? await deviceStationOf(db, deviceId) : null
+    const own = !input.stationId && deviceId ? await workStationOf(db, deviceId) : null
     const station: HandStation = input.stationId ? (picked ? 'HERE' : 'UNKNOWN') : own ? 'HERE' : 'NONE'
     const worker = person ? await db.worker.findFirst({ where: { id: person, siteId, status: 'ACTIVE' }, select: { id: true } }) : null
     const self = office ? ((await db.worker.findFirst({ where: { siteId, userId: context.actorId }, select: { id: true } }))?.id ?? null) : context.actorId

@@ -36,10 +36,10 @@ import { reachesWorkOrder, type WorkOrderReach } from '../work-orders/scope' // 
 // W2b B-W2b-41: a voided bundle's coupons go with it.
 import { voidCouponsOf } from './coupons'
 import { asTenantSystem, withTicketCodes, type TicketCodes } from './codes'
+import { workStationOf } from '../scans/store'
 import {
   BUNDLE_COLUMNS,
   countScans,
-  deviceStationOf,
   lockBundle,
   lockCells,
   readBundle,
@@ -335,7 +335,7 @@ async function makeInCommand(tools: CommandTools, workOrderId: string, body: Mak
   const asks: BundleAsk[] | null = body.cells ? body.cells.map((cell) => ({ cellId: cell.workOrderSizeId, part: cell.part, quantity: cell.quantity, quantities: cell.quantities, bundleSize: cell.bundleSize })) : null
   await lockCells(tx, context.tenantId, workOrder.siteId, asks ? asks.map((ask) => ask.cellId).filter((id) => labels.has(id)) : [...labels.keys()])
   // Who it names: the site's floor rules (409 in words; at a station site nobody).
-  const subject = await floorRecordSubjectFor(tx, { siteId: workOrder.siteId, workerId: context.actorId, stationId: await deviceStationOf(tx, context.deviceId) })
+  const subject = await floorRecordSubjectFor(tx, { siteId: workOrder.siteId, workerId: context.actorId, stationId: await workStationOf(tx, context.deviceId) })
   const createdById = subject.workerId ? context.actorId : null
 
   const before = activeCounts(await readBundles(tx, workOrder.id))
@@ -552,7 +552,7 @@ async function reprintInCommand(tools: CommandTools, bundleId: string, body: Rep
   // Who the reprint names: on the floor the site's rules (409 in words; at a station site nobody); the office user.
   const createdById =
     context.audience === 'floor'
-      ? (await floorRecordSubjectFor(tx, { siteId: workOrder.siteId, workerId: context.actorId, stationId: await deviceStationOf(tx, context.deviceId) })).workerId
+      ? (await floorRecordSubjectFor(tx, { siteId: workOrder.siteId, workerId: context.actorId, stationId: await workStationOf(tx, context.deviceId) })).workerId
         ? context.actorId
         : null
       : context.actorId

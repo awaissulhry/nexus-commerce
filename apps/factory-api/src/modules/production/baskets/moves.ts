@@ -27,7 +27,7 @@ import { basketNameOfCode } from './name'
 import { declarePasses } from './pass-declare'
 import { lockBundleForScan } from '../bundles/store'
 import { floorOrOffice, refuse, scanWorkOrder, systemView } from '../scans/access'
-import { deviceStationOf, lockBundleScans, readBundleScans, readOperations, scanWorkOrderLock, type OperationRow, type Reader, type ScanHeader } from '../scans/store'
+import { workStationOf, lockBundleScans, readBundleScans, readOperations, scanWorkOrderLock, type OperationRow, type Reader, type ScanHeader } from '../scans/store'
 import { floorRecordSubjectFor } from '../settings/subject'
 import { employeesOf } from '../terminal/store'
 import { newCountWaits } from './new-count-waits'
@@ -134,7 +134,7 @@ async function ordersOf(caller: CommandCaller, cellIds: readonly string[]): Prom
 /** Who a move names: the worker where the site names workers (and their employee), else the station; the office user. */
 export async function moverOf(tools: CommandTools, context: FloorContext | OfficeContext, siteId: string) {
   if (context.audience === 'office') return { workerId: null, employeeId: null, userId: context.actorId, deviceId: null }
-  const stationId = await deviceStationOf(tools.tx, context.deviceId)
+  const stationId = await workStationOf(tools.tx, context.deviceId)
   const subject = await floorRecordSubjectFor(tools.tx, { siteId, workerId: context.actorId, stationId })
   const employees = subject.workerId ? await employeesOf(tools.tx, [subject.workerId]) : new Map<string, string | null>()
   return { workerId: subject.workerId, employeeId: subject.workerId ? (employees.get(subject.workerId) ?? null) : null, userId: null, deviceId: context.deviceId }

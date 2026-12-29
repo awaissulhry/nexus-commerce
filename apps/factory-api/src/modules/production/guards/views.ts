@@ -25,7 +25,7 @@ import { bundleFlowOf } from '../bundles/flow'
 import { readBundleByCode } from '../bundles/store'
 import { floorOrOffice, mayScan, maySite, officeOf, scanWorkOrder } from '../scans/access'
 import { workOrderWhere } from '../work-orders/scope' // B-PR-04a
-import { deviceStationOf, readBundleScans, readHeader, readOperations, readScan, readStations, workerNames } from '../scans/store'
+import { workStationOf, readBundleScans, readHeader, readOperations, readScan, readStations, workerNames } from '../scans/store'
 // owb-fl2 (S5): the check reads the basket's own route and place, as the report does.
 import { basketInCommand } from '../baskets/second-done'
 import { componentFacts, FLAGGED_ACTION, guardRows, guardRowsOfScan, guardSettingsFor, lineFacts, OVERRIDDEN_ACTION, scannedLots, tracedOfLot, tracedOfWorkOrder, TRACED_ACTION, type GuardAuditRow } from './store'
@@ -68,7 +68,7 @@ export async function checkBundle(caller: CommandCaller, query: { readonly code:
     const basket = await basketInCommand(db, bundle.id, workOrderOperations, flow.standing)
     const operations = basket.route
     const movedHere = basket.place.how === 'MOVE' ? basket.place.operationId : null
-    const stationId = context.audience === 'floor' ? await deviceStationOf(db, context.deviceId) : null
+    const stationId = context.audience === 'floor' ? await workStationOf(db, context.deviceId) : null
     const station = stationId ? ((await readStations(db, [stationId])).get(stationId) ?? null) : null
     const settings = await guardSettingsFor(db, workOrder.siteId)
     const base = { bundle: { id: bundle.id, code: bundle.code, quantity: flow.quantity }, modes: settings, overrideReasons: OVERRIDE_REASONS.map((reason) => ({ code: reason.code, label: { ...reason.label }, needsNote: reason.needsNote })) }

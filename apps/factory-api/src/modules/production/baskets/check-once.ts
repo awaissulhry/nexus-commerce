@@ -51,7 +51,7 @@ import { readTicks } from '../checklists/store'
 import { basketStepsAt, ticksThatCount, type BasketStep } from '../checklists/tiles'
 import { mayScan, refuse, ScanRefusedError, systemView } from '../scans/access'
 import { floorSender, officeSender, reportInCommand, startsWorkOrder } from '../scans/scans'
-import { deviceStationOf, lockBundleScans, readBundleScans, readHeader, readOperations, scanWorkOrderLock, siteTimeZone, type Reader } from '../scans/store'
+import { workStationOf, lockBundleScans, readBundleScans, readHeader, readOperations, scanWorkOrderLock, siteTimeZone, type Reader } from '../scans/store'
 import { gatedLabel, labelBasketInCommand, pdfOf, printLines, type PrintedLine } from '../serials/labels'
 import { AS_PDF, assertFloorReady, dpiOf, forWhomOf, isPdf, pressPrinter, type LabelTarget } from '../serials/facts'
 import { labelStopOf, labelWhyOf, type LabelStop } from '../serials/stop'
@@ -172,7 +172,7 @@ async function whyNoLabel(db: Reader, workOrderId: string): Promise<string | nul
 async function look(caller: CommandCaller, context: Inspector, bundleId: string, body: PassAndReleaseBody): Promise<Looked> {
   const { bundle, header } = await reached(caller, context, bundleId)
   const facts = await caller.withClient(async (db: Reader) => {
-    return { ...(await basketNow(db, header, bundle)), makers: await makersOf(db, header.id), stationId: context.audience === 'floor' ? await deviceStationOf(db, context.deviceId) : null, timeZone: await siteTimeZone(db, header.siteId) }
+    return { ...(await basketNow(db, header, bundle)), makers: await makersOf(db, header.id), stationId: context.audience === 'floor' ? await workStationOf(db, context.deviceId) : null, timeZone: await siteTimeZone(db, header.siteId) }
   })
   if (facts.check?.release) refuse(releasedAlreadyRefusal(bundle.code))
   if (facts.released) refuse(releasedBasketRefusal(bundle.code))

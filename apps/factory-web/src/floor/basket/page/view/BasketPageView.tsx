@@ -401,7 +401,7 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         {view.basket.toMeasure ? <MeasureLine toMeasure={view.basket.toMeasure} base={view.basket.words.size} bundleId={view.basket.id} leftOut={view.basket.toMeasure.nameLeftOut === true && !(view.basket.ownColumns ?? []).some((fact) => fact.nameLeftOut)} /> : null}
         {/* owr-s5-19 step 2: the step bar's hint "Change the step of B-0001J2" names the basket, never its card code */}
         {bar ? <StepBar bar={bar} code={name} {...(view.basket.repair ? { readyWords: tb('flag.repairDone') } : {})} onChange={model.stepsReady ? () => onAction({ type: 'dock', action: 'changeStep' }) : null} /> : null}
-        {model.elsewhere && model.scanned && bar ? <ElsewhereLine view={view} now={bar.now} next={bar.next} /> : null}
+        {model.elsewhere && model.scanned && model.dock.dock.kind !== 'workThere' && bar ? <ElsewhereLine view={view} now={bar.now} next={bar.next} /> : null}
         <Facts view={view} timeZone={model.timeZone} />
         {/* owr-s5-f4 (look18 N8; P fplus.js:94 fHold): a work order on hold is the head's ONE "On hold" chip (and the dock's held acts with
             the floor's words) — no card; a quality hold or a first piece says its kind in the floor's words. Never the server's English

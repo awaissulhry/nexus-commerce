@@ -111,7 +111,13 @@ export interface NewSiteDraft {
   province: string
   /** Where the site stands: its company's country until another one is chosen. */
   country: string
+  /** The company has no address yet, and it is this one (its papers ask for it: the garment label, the transport paper, the invoice). */
+  companyToo: boolean
 }
+
+/** The address of the site is also the company's: asked only while the company has none, in its own country. */
+export const asksCompanyToo = (draft: Pick<NewSiteDraft, 'line1' | 'postalCode' | 'city' | 'province' | 'country'>, company: SiteCompany | undefined): boolean =>
+  company !== undefined && company.address === null && companyCountry(company) === draft.country && siteAddress(draft) !== null
 
 /** Field → message key of what is wrong (empty: ready). */
 /** `company`: the one it is made for; a site in another country than its company needs the address that says so. */
@@ -147,7 +153,7 @@ function clockIn(country: string, now: string, company: SiteCompany | undefined)
 
 /** A blank site of this company: in its country, with the clock of that country. */
 export const blankSite = (company: SiteCompany | undefined): NewSiteDraft =>
-  siteAtCompany({ companyId: '', name: '', kind: 'PLANT', code: '', timezone: '', line1: '', postalCode: '', city: '', province: '', country: '' }, company)
+  siteAtCompany({ companyId: '', name: '', kind: 'PLANT', code: '', timezone: '', line1: '', postalCode: '', city: '', province: '', country: '', companyToo: true }, company)
 
 /** A short code no site has yet (S1, S2, …): it stands in the window, so that nobody has to think of one; it may be typed over. */
 export function readySiteCode(taken: readonly string[]): string {

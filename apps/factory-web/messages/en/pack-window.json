@@ -105,6 +105,18 @@
     "unpaid": "Tick that it goes without the payment.",
     "open": "Tick that it leaves all the same."
   },
+  "company": {
+    "write": "Write it now…",
+    "then": "It opens in another tab. You type it once, for every paper. Then press here again.",
+    "ask": "Whoever looks after the company’s data types it. Then press here again.",
+    "legalName": "the legal name",
+    "address": "the address",
+    "vatNumber": "the VAT number (outside Italy: the tax number)",
+    "fiscalCode": "the fiscal code",
+    "rea": "the company register number (REA)",
+    "shareCapital": "the share capital",
+    "currency": "the currency"
+  },
   "problem": {
     "lost": "No answer came. Press again: nothing is made twice.",
     "moved": "Somebody changed it meanwhile. It is read again.",
@@ -113,6 +125,7 @@
     "TAKEN": "These pieces are not free any more.",
     "takenHow": "Somebody else put them on a shipment, or Quality took them back. Close this window: the list is new.",
     "takenOne": "{number}: somebody else put its pieces on a shipment, or Quality took them back. Close this window. You can try the other orders again.",
+    "company": "The transport paper still needs {what}: of your own company.",
     "said": "It is not packed yet.",
     "PACKED_BY_OTHER": "Somebody else packs it now.",
     "WEIGHT_NEEDED": "Type the weight of every box.",

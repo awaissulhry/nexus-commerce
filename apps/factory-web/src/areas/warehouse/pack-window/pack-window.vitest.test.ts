@@ -6,7 +6,7 @@ import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { FACTS, facts, NEW_FACTS, ORDERS, PACKAGE } from './fixtures'
 import { papersOf } from './api'
-import { anotherBox, bodyOf, contentsOf, createsOf, draftKept, draftOf, eachBody, labelsCame, labelWaits, noSaid, paperLabels, leavesWith, packHeld, packProblem, PACK_NS, papersSaid, printsItself, printsNext, putIn, waitsSaid, waysFor, weightOf, weightText, withoutBox, type PackDraft, overSaid } from './model'
+import { anotherBox, bodyOf, companyNeedHref, contentsOf, createsOf, draftKept, draftOf, eachBody, labelsCame, labelWaits, noSaid, paperLabels, leavesWith, packHeld, packProblem, PACK_NS, papersSaid, printsItself, printsNext, putIn, waitsSaid, waysFor, weightOf, weightText, withoutBox, type PackDraft, overSaid } from './model'
 import { doorStopsOf, EMPTY_DRAFT } from '../leaving/door'
 import { packVersion } from './version-now'
 import type { ApiClient } from '../../../lib/api/client'
@@ -152,6 +152,12 @@ describe('what the server says no to', () => {
     expect([packProblem(noNote).detail, packProblem(noNote, 'it').detail]).toEqual(['This shipment has no delivery note.', 'Questa spedizione non ha un DDT.'])
     for (const path of ['override/SHIP_UNRELEASED', 'check/SHIP_UNRELEASED']) expect(packProblem(refusal(path, 'Only released garments ship: …')), path).toEqual({ key: 'problem.TAKEN', detail: null, reload: false })
     expect(packProblem(new Error('offline')).key).toBe('problem.lost')
+  })
+  it('names what the company still lacks for its papers, and leads to where it is typed', () => {
+    const bare = new ApiError('invalid', 400, 'validation_failed', 'The DDT cannot be issued as it stands.', null, [{ path: 'company/rea', message: 'x' }, { path: 'company/address', message: 'x' }])
+    expect(packProblem(bare)).toEqual({ key: 'problem.company', detail: null, reload: false, company: ['address', 'rea'] })
+    expect(companyNeedHref('/w/OS', 'c-1', ['address', 'rea'])).toBe('/w/OS/admin/companies/c-1?tab=legal&field=address')
+    expect(companyNeedHref('/w/OS', 'c-1', ['rea'])).toBe('/w/OS/admin/companies/c-1?tab=legal&field=reaNumber')
   })
 })
 

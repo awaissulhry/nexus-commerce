@@ -20,7 +20,7 @@ import { basketNameOfCode } from '../baskets/name'
 import { departmentLooks, stepDepartments } from '../baskets/store'
 import { asTenantSystem } from '../bundles/codes'
 import { floorOf, refuse, scanWorkOrder } from '../scans/access'
-import { deviceStationOf, readOperations, readStations, workerNames, type ScanHeader } from '../scans/store'
+import { workStationOf, readOperations, readStations, workerNames, type ScanHeader } from '../scans/store'
 import { hasAcknowledgedNotice, scanSubjectFor } from '../settings/subject'
 // B-OF-034 (order files tab): a photo that answers an office ask for a file.
 import { serverClock } from '../../../core/time'
@@ -150,7 +150,7 @@ export async function postFloorNote(caller: CommandCaller, workOrderId: string, 
   // ---- end B-OF-034
   const place = await caller.withClient(async (db) => {
     const scanSubject = await scanSubjectFor(db, workOrder.siteId)
-    const stationId = await deviceStationOf(db, context.deviceId)
+    const stationId = await workStationOf(db, context.deviceId)
     const bundle = input.bundleId ? await db.bundle.findFirst({ where: { id: input.bundleId, workOrderId: workOrder.id }, select: { id: true, code: true } }) : null
     const operations = input.workOrderOperationId ? await readOperations(db, workOrder.id) : []
     const operation = input.workOrderOperationId ? (operations.find((entry) => entry.id === input.workOrderOperationId) ?? null) : null

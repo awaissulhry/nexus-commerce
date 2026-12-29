@@ -33,6 +33,16 @@ describe('a new site stands where its company does', () => {
     expect(model.blankSite({ ...FAR, address: { ...FAR.address!, country: 'AE' } })).toMatchObject({ country: 'AE', timezone: 'Asia/Dubai' })
   })
 
+  it('is also the address of a company that has none, in its own country; a company with an address keeps it', () => {
+    const bare = { ...FAR, address: null }
+    const draft = { ...model.blankSite(bare), ...typed }
+    expect(draft.companyToo).toBe(true)
+    expect(model.asksCompanyToo(draft, bare)).toBe(true)
+    expect(model.asksCompanyToo({ ...draft, line1: '', postalCode: '', city: '' }, bare)).toBe(false)
+    expect(model.asksCompanyToo({ ...draft, country: 'IT' }, bare)).toBe(false)
+    expect(model.asksCompanyToo(draft, FAR)).toBe(false)
+  })
+
   it('has a short code ready that no site has', () => {
     expect([model.readySiteCode([]), model.readySiteCode(['S1', 's2', 'DN1'])]).toEqual(['S1', 'S3'])
   })
