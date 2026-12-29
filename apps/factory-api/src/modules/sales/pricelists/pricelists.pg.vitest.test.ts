@@ -46,7 +46,8 @@ const BLK = seedId('product:colourway:JKT-01:BLK')
 const RED = seedId('product:colourway:JKT-01:RED')
 const TODAY = businessDate(new Date())
 const YESTERDAY = addDays(TODAY, -1)
-const YEAR = TODAY.slice(0, 4)
+// The year its first versions start in: they are in force already today, on 1 January too.
+const YEAR = addDays(TODAY, -2).slice(0, 4)
 
 const grainsOf = (grains: readonly string[]): Permission[] => grains.map((grain) => `money.${grain}` as Permission)
 interface Person {
