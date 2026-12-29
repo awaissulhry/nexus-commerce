@@ -460,6 +460,8 @@ describe('the virus scanner looks at every attachment before it is kept', () => 
     scanner.down()
     const row = await mail(2, [good(2), file('late.txt', 'text/plain', Buffer.from(`late ${EICAR}`))])
     expect(kept(row)).toEqual([['good-2.pdf', true, null], ['late.txt', true, null]])
+    // After the first silence the rest of the mail is not asked for.
+    expect(scanner.scans).toBe(1)
     const states = () => admin(`SELECT "originalName", status::text, "scanStatus"::text FROM "StoredFile" WHERE id = ANY((SELECT "attachmentFileIds" FROM "Message" WHERE id = $1)::uuid[]) ORDER BY "originalName"`, [row.messageId])
     expect(await states()).toEqual([{ originalName: 'good-2.pdf', status: 'AVAILABLE', scanStatus: 'PENDING' }, { originalName: 'late.txt', status: 'AVAILABLE', scanStatus: 'PENDING' }])
     scanner.up()

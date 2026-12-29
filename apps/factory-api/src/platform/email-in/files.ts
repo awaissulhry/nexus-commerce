@@ -57,18 +57,34 @@ export async function storeAccountFor(client: FactoryClient | CommandTx, company
   return chosen[0]!.id
 }
 
-/** What the virus scanner says of an attachment that has just been read: why it is not kept, or who found nothing in it (null: nobody looked). */
-export async function lookAt(body: Buffer): Promise<{ readonly keep: false; readonly reason: SkipReason } | { readonly keep: true; readonly scannedBy: string | null }> {
+export type Looked =
+  | { readonly keep: false; readonly reason: SkipReason }
+  /** `scannedBy`: who found nothing in it; null: nobody looked. `silent`: the scanner does not answer now, so the rest of this mail need not be asked. */
+  | { readonly keep: true; readonly scannedBy: string | null; readonly silent: boolean }
+
+const NOBODY_LOOKED: Looked = { keep: true, scannedBy: null, silent: true }
+/** The scanner may only have been stopped: that long until it is asked about the same file once more. */
+const ONCE_MORE_MS = 5_000
+
+/**
+ * What the virus scanner says of an attachment that has just been read. A mail is read once, and nobody can send its file again with a press: so a file is
+ * only left out for what the file is, never because the scanner was stopped at that moment. When it ends with the file in its hands it is asked once more;
+ * only a second end is the file's own doing. When it is not there any more, the file is kept and the sweep looks at it.
+ */
+export async function lookAt(body: Buffer, onceMoreMs: number = ONCE_MORE_MS): Promise<Looked> {
   const scanner = processScanner()
-  if (!scanner || !scannerWorks()) return { keep: true, scannedBy: null }
-  try {
-    const { verdict, engine } = await scanner.scan(body)
-    return verdict === 'CLEAN' ? { keep: true, scannedBy: engine } : { keep: false, reason: verdict === 'INFECTED' ? 'virus' : 'not_checked' }
-  } catch (error) {
-    // The scanner ended with this very file in its hands: a file that does that is not let in.
-    if (error instanceof ScannerBrokeError) return { keep: false, reason: 'not_checked' }
-    if (error instanceof ScannerUnavailableError || error instanceof ScanNotFinishedError) return { keep: true, scannedBy: null }
-    throw error
+  if (!scanner || !scannerWorks()) return NOBODY_LOOKED
+  for (let ends = 0; ; ) {
+    try {
+      const { verdict, engine } = await scanner.scan(body)
+      return verdict === 'CLEAN' ? { keep: true, scannedBy: engine, silent: false } : { keep: false, reason: verdict === 'INFECTED' ? 'virus' : 'not_checked' }
+    } catch (error) {
+      if (error instanceof ScannerBrokeError) {
+        if (++ends > 1) return { keep: false, reason: 'not_checked' }
+        await new Promise((done) => setTimeout(done, onceMoreMs))
+      } else if (error instanceof ScannerUnavailableError || error instanceof ScanNotFinishedError) return NOBODY_LOOKED
+      else throw error
+    }
   }
 }
 

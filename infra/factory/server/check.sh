@@ -79,7 +79,7 @@ else
   answer=$(docker exec "$api" node dist/platform/files/scan/cli.js 2>/dev/null)
   case "$answer" in
     'works, but'*)
-      if [ "$(docker inspect -f '{{ .State.Health.Status }}' "$(service scanner-signatures)" 2>/dev/null)" = starting ]; then ok "it $answer; it fetches the newest now"
+      if [ "$(docker inspect -f '{{ .State.Health.Status }}' "$(service scanner-signatures)" 2>/dev/null)" = starting ]; then ok "it $answer; it fetches a new one by itself, look again in ten minutes"
       else look "it $answer. So nobody outside can send files until it has a new one. Look: docker logs $PROJECT-scanner-signatures-1"; fi ;;
     works:*) ok "it finds the test virus and passes a good file (${answer#works: })" ;;
     *) look "it does not work, so the doors for files from outside close by themselves: ${answer:-the program could not be asked}" ;;

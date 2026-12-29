@@ -263,8 +263,12 @@ scanner_step() { # scanner_step LOG. Called so that nothing in it can end the up
     if [ "$(date +%s)" -ge "$end" ]; then scanner_off "$1" "it does not answer as it should (${said:-the program could not be asked})"; return 0; fi
     sleep 5
   done
-  say "the virus scanner ${said:-works}. Every file that people send is looked at now"
-  case "$said" in 'works, but'*) say "While its list is old, nobody outside can send files. It fetches the newest now, and again every ten minutes: then that ends by itself" ;; esac
+  case "$said" in
+    'works, but'*) # so it is on every first start: the list that comes with the program is weeks old
+      say "the virus scanner works. Every file that people send is looked at now"
+      say "But ${said#works, but }. It fetches a new one by itself: look again in ten minutes (bash check.sh). Until then nobody outside can send files" ;;
+    *) say "the virus scanner ${said:-works}. Every file that people send is looked at now" ;;
+  esac
   say "Customers and suppliers can send files when the Owner has allowed it: in the app, Settings, one press (\"Allow\")"
 }
 if [ "${1:-}" = scanner ]; then

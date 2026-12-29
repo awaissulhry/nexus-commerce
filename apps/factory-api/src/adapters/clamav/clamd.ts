@@ -123,8 +123,8 @@ export function instreamFrames(bytes: Uint8Array): Buffer[] {
 export function clamdScanner(options: ClamdOptions): VirusScanner {
   const now = options.now ?? Date.now
   let version: { engine: string; list: Date | null; at: number } | null = null
-  const said = async (patienceMs?: number): Promise<{ engine: string; list: Date | null }> => {
-    if (version && now() - version.at < VERSION_TTL_MS) return version
+  const said = async (patienceMs?: number, afresh = false): Promise<{ engine: string; list: Date | null }> => {
+    if (!afresh && version && now() - version.at < VERSION_TTL_MS) return version
     try {
       const reply = await exchange(options, (socket) => socket.write('zVERSION\0'), patienceMs)
       version = { engine: engineOf(reply), list: listOf(reply), at: now() }
@@ -136,7 +136,8 @@ export function clamdScanner(options: ClamdOptions): VirusScanner {
   }
   return {
     kind: 'clamav',
-    listMadeAt: async (patienceMs) => (await said(patienceMs)).list,
+    // Asked afresh each time: the doors for files from outside wait for a new list (platform/files/scan/watch.ts).
+    listMadeAt: async (patienceMs) => (await said(patienceMs, true)).list,
     async scan(bytes, patienceMs) {
       const { engine: name } = await said(patienceMs)
       if ((largestInside(bytes) ?? 0) > MOST_INSIDE) return { verdict: 'FAILED', engine: name, finding: TOO_MUCH_INSIDE }

@@ -57,10 +57,10 @@ test('it starts when the machine has the memory, and says so only when it finds 
 
 test('with an old list of viruses it stays on, and the update says what that means', () => {
   const old = step({ says: 'works, but its list of viruses is 16 days old: ClamAV 1' })
-  assert.match(old.words, /works, but its list of viruses is 16 days old: ClamAV 1\. Every file/)
-  assert.match(old.words, /While its list is old, nobody outside can send files/)
+  assert.match(old.words, /the virus scanner works\. Every file/)
+  assert.match(old.words, /But its list of viruses is 16 days old: ClamAV 1\. It fetches a new one by itself: look again in ten minutes/)
   assert.equal(old.line, 'FACTORY_SCANNER=1')
-  assert.doesNotMatch(step({}).words, /While its list is old/)
+  assert.doesNotMatch(step({}).words, /its list of viruses/)
 })
 
 test('without the memory, or when it cannot be started, it is off, in words, and the update goes on', () => {

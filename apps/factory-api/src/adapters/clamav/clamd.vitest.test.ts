@@ -105,12 +105,12 @@ describe('clamd INSTREAM', () => {
     const scanner = clamdScanner({ host: '127.0.0.1', port: clamd.port, now: () => now })
     await scanner.scan(Buffer.from('a'))
     await scanner.scan(Buffer.from('b'))
-    // When its list was made stands in the same answer.
-    expect(await scanner.listMadeAt!()).toEqual(new Date('2026-10-29T08:00:00Z'))
-    expect(clamd.versions).toBe(1)
     now += 10 * 60_000
     await scanner.scan(Buffer.from('c'))
     expect(clamd.versions).toBe(2)
+    // When its list was made is asked afresh: a new one may be there.
+    expect(await scanner.listMadeAt!()).toEqual(new Date('2026-10-29T08:00:00Z'))
+    expect(clamd.versions).toBe(3)
   })
 
   it('a scanner that is not there is unavailable, never clean', async () => {
