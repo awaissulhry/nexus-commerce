@@ -4,7 +4,8 @@
  *
  *   asks      the person's own "Sign out", and the end of a crew. Nothing else asks: no page takes a report away any more, and the sign-out of a tablet that
  *             nobody touched says it in its warning
- *   went      it reached the office while the question stood there: nothing is left behind, and the sign-out goes on
+ *   went      it reached the office while the question stood there: the question goes, and they stay signed in. A report without a name and the sign-out of its
+ *             person in the same second would say who it was
  */
 export type LostByLeaving = 'report' | 'photo'
 
@@ -24,18 +25,10 @@ export class LeavePage {
   }
   readonly getSnapshot = (): LeaveSnapshot | null => this.asked
 
-  /** What a sign-out would leave behind now; null: nothing. */
+  /** What a sign-out would leave behind now; null: nothing, or somebody else is signed in: then the question was not theirs. */
   readonly holds = (lost: LostByLeaving | null): void => {
     this.lost = lost
-    const go = lost === null ? this.asked?.go : undefined
     if (lost === null) this.say(null)
-    go?.()
-  }
-
-  /** Somebody else is signed in, or nobody: the question was not theirs. */
-  readonly release = (): void => {
-    this.lost = null
-    this.say(null)
   }
 
   /** The person's own tap would sign them out. True: they are asked, and `go` waits for the answer. */
@@ -48,7 +41,7 @@ export class LeavePage {
   readonly stay = (): void => this.say(null)
   readonly leave = (): void => {
     const go = this.asked?.go
-    this.release()
+    this.holds(null)
     go?.()
   }
 

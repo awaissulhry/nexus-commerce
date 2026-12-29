@@ -14,6 +14,7 @@ import { isKnownRefusal, nextUpload, photoName, type IncidentDraft, type PhotoUp
  *   the page is left     they go by themselves, once (the key stays the same), and the photos after them; every page says that one waits (view/UnsentLines.tsx)
  *   nobody is signed in  they wait for their own person. Never in the time of the next one: a report without a name that comes in the first second of
  *                        somebody's work would point at them, or at who was there before
+ *   they sign in again   it still waits for a while, by chance: in the first second of their own work it would point at them just the same
  *   the app is closed    a report without a name is lost: it is written nowhere on the device, where others could read it. The browser asks before that
  *
  * A report with a name is safe in the device's queue; only its photos are here.
@@ -70,6 +71,8 @@ export const AGAIN_MS = 15_000
 /** So long without an answer it is said to wait. */
 export const HANGS_MS = 5_000
 export const ARRIVED_MS = 10_000
+/** After its person signed in again, one without a name waits so long: at least, and at most. */
+export const QUIET_MS = { least: 20_000, most: 90_000 } as const
 /** A new version of the app would lose them: it waits, a day at most. */
 export const KEEPS_VERSION_MS = 24 * 60 * 60_000
 
@@ -88,10 +91,15 @@ export class UnsentReports {
   private readonly photos = new Map<string, { readonly blob: Blob; readonly way: PhotoWay }>()
   private readonly working = new Set<string>()
   private readonly resting = new Map<string, ReturnType<typeof setTimeout>>()
+  /** Without a name, and its person has just signed in again: it goes from this moment on. */
+  private readonly quietUntil = new Map<string, number>()
   private readonly listeners = new Set<() => void>()
   private leave: ReturnType<typeof setTimeout> | null = null
 
-  constructor(private readonly deps: UnsentDeps) {}
+  constructor(
+    private readonly deps: UnsentDeps,
+    private readonly chance: () => number = Math.random,
+  ) {}
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -103,6 +111,7 @@ export class UnsentReports {
   /** Who is signed in, and whether the server answers. */
   readonly setContext = (person: string | null, online: boolean): void => {
     if (person === this.person && online === this.online) return
+    if (person !== this.person) for (const report of this.snapshot.reports) if (report.unnamed && report.person === person) this.waitQuietly(report.id)
     this.person = person
     this.online = online
     for (const timer of this.resting.values()) clearTimeout(timer)
@@ -180,6 +189,7 @@ export class UnsentReports {
 
   /** The person's own "Try again": of the report, or of one photo. */
   readonly again = (id: string, photoId?: string): void => {
+    this.quietUntil.delete(id)
     clearTimeout(this.resting.get(id))
     this.resting.delete(id)
     if (photoId !== undefined) this.changePhoto(id, photoId, { state: 'waiting', refusal: null })
@@ -215,10 +225,16 @@ export class UnsentReports {
     if (!quiet(answer.problem)) this.change(id, { uploads: this.of(id)?.uploads.map((photo) => (photo.state === 'added' ? photo : { ...photo, state: 'failed' as const, refusal: 'NOT_OPEN' })) ?? [], unread: true })
   }
 
+  private waitQuietly(id: string): void {
+    const wait = Math.round(QUIET_MS.least + this.chance() * (QUIET_MS.most - QUIET_MS.least))
+    this.quietUntil.set(id, Date.now() + wait)
+    setTimeout(() => this.run(), wait)
+  }
+
   private run(): void {
     if (this.person === null || !this.online) return
     for (const report of this.snapshot.reports) {
-      if (report.person !== this.person || this.working.has(report.id) || this.resting.has(report.id)) continue
+      if (report.person !== this.person || this.working.has(report.id) || this.resting.has(report.id) || (this.quietUntil.get(report.id) ?? 0) > Date.now()) continue
       const step = this.next(report)
       if (!step) continue
       this.working.add(report.id)

@@ -516,9 +516,12 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   // A report of an accident goes on by itself too, while its person is signed in (tasks/incident/unsent.ts).
   useEffect(() => unsent.setContext(pressesOf, online), [unsent, pressesOf, online])
   useEffect(() => unsent.queueSays(queueSnapshot), [unsent, queueSnapshot])
-  const leaves = leftBehind(unsentNow, me?.worker.id ?? null)
-  useEffect(() => leavePage.release, [leavePage, me?.worker.id]) // the question was theirs alone
-  useEffect(() => leavePage.holds(leaves), [leavePage, leaves])
+  const personHere = me?.worker.id ?? null
+  const leaves = leftBehind(unsentNow, personHere)
+  useEffect(() => {
+    leavePage.holds(leaves)
+    return () => leavePage.holds(null)
+  }, [leavePage, leaves, personHere])
   // The browser's own question, before the app is loaded anew or closed: nothing of these is written on the device.
   const lostByLoad = lostByLoading(unsentNow).length > 0
   useEffect(() => {
@@ -927,7 +930,8 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
         undo: me && undoShownOn(pathname) && ((undo.entry && undo.entry.personId === me.worker.id) || undo.said) ? { entry: undo.entry, busy: undo.busy, said: undo.said, at: undo.entry?.at ?? null, asks: undo.asks } : null,
         leftHere: leftHere > 0 ? { count: leftHere, own: device?.device.mode === 'PHONE', opens: pressesNow.waiting.some((press) => press.refused === undefined && press.needsPage) } : null,
         presses: me ? { waiting: pressesNow.waiting.filter((press) => press.person === me.worker.id && !press.onItsWay && !isHere(press.path, pathname)), arrived: pressesNow.arrived?.person === me.worker.id ? pressesNow.arrived : null } : null,
-        unsent: me ? { line: unsentLine(unsentNow, me.worker.id), arrived: unsentNow.arrived?.person === me.worker.id ? unsentNow.arrived.number : null, opens: true } : null,
+        helpFirst: ABOUT_HELP.has(pathname),
+        unsent: me ? { line: unsentLine(unsentNow, personHere), arrived: unsentNow.arrived?.person === me.worker.id ? unsentNow.arrived.number : null, opens: true } : null,
         aloneNotice: aloneNotice ? { notice: aloneNotice, number: deviceHurt.state?.emergency ?? siteNumber } : null,
         deviceHurt: alone ? { hurt: deviceHurt, number: deviceHurt.state?.emergency ?? siteNumber } : null,
         calls: { list: callsForMe.calls, own: callsForMe.own, ownClosed: SAYS_UNSENT.has(pathname) ? null : callsForMe.ownClosed, sent: callsForMe.sent, cards: callsForMe.cards, number: siteNumber, unsent: SAYS_UNSENT.has(pathname) || redHere ? null : (hurtWaits?.ticks ?? null), onceMore: callsForMe.onceMore, opened: callsForMe.opened, closeOpened: callsForMe.closeOpened },

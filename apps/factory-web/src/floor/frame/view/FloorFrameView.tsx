@@ -131,6 +131,8 @@ export interface FrameModel {
   presses?: PressesSnapshot | null
   /** The report of an accident that the office has not got whole (tasks/incident/unsent.ts). */
   unsent?: UnsentShown | null
+  /** A page about help: nothing that waits stands above "Someone is hurt", the lines come after the page. */
+  helpFirst?: boolean
   aloneNotice?: { readonly notice: AloneNotice; readonly number: string } | null
   /** Nobody is signed in: the red button of the device alone, and how its call stands (floor/calls). */
   deviceHurt?: { readonly hurt: DeviceHurt; readonly number: string | null } | null
@@ -308,6 +310,12 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
       <FloorHelpButton label={t('frame.help')} hasPopup="dialog" expanded={Boolean(frame.helpOpen)} onPress={() => send({ type: 'help', open: true })} />
     )
   // Nobody is signed in: the languages stand open on the screen, so a person who cannot read this one needs one tap.
+  const waits = frame.pad ? null : (
+    <>
+      {frame.presses ? <WaitingLines waiting={frame.presses.waiting} arrived={frame.presses.arrived} onOpen={(path) => send({ type: 'open-press', path })} /> : null}
+      {frame.unsent ? <UnsentLines shown={frame.unsent} onOpen={(id) => send({ type: 'open-unsent', id })} /> : null}
+    </>
+  )
   const languages = frame.showLanguage ? (
     <LocalePicker
       label={t('frame.languageDialog.title')}
@@ -412,8 +420,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
         {frame.pad ? null : languages}
         <CallsHere strip={strip} notice={strip === null && frame.aloneNotice ? <AloneNoticeCard notice={frame.aloneNotice.notice} number={frame.aloneNotice.number} /> : null} covered={frame.idle?.warning ?? false} onStay={() => send({ type: 'stay' })} />
         {calls && !frame.pad ? <OwnHurtLines own={own} closed={ownClosed} number={calls.number} onOpen={(callId) => send({ type: 'call-own', callId })} onHelp={() => send({ type: 'help', open: true })} /> : null}
-        {frame.presses && !frame.pad ? <WaitingLines waiting={frame.presses.waiting} arrived={frame.presses.arrived} onOpen={(path) => send({ type: 'open-press', path })} /> : null}
-        {frame.unsent && !frame.pad ? <UnsentLines shown={frame.unsent} onOpen={(id) => send({ type: 'open-unsent', id })} /> : null}
+        {frame.helpFirst ? null : waits}
         {frame.leftHere ? (
           <p role="status" className="fw-floor-notice" data-tone="warning">
             <span className="fw-floor-inline-icon" aria-hidden="true">
@@ -435,6 +442,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
         {frame.asksAlarm ? <AskCard onAnswer={(yes) => send({ type: 'alarm-ask', yes })} /> : null}
         {frame.hurtHere ? <HurtHere model={frame.hurtHere} onPress={(another) => send({ type: 'hurt-here', another })} /> : null}
         {children}
+        {frame.helpFirst ? waits : null}
         {frame.pad ? crew : null}
         {frame.pad ? languages : null}
       </div>

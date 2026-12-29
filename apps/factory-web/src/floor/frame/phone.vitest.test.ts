@@ -95,6 +95,22 @@ describe('the head and the bar drawn', () => {
   const draw = (locale: (typeof LOCALES)[number], model = frame('/floor')) =>
     renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['floor', 'floor-basket']) }, createElement(FloorFrameView, { frame: model }, 'job')))
 
+  it('a report or a press that waits stands above the page, but on the pages about help below it: nothing pushes "Someone is hurt" down', () => {
+    const words = { locale: 'en' as const, messages: messagesFor('en', ['floor', 'floor-incident', 'floor-warehouse']) }
+    const at = (helpFirst: boolean) => {
+      const press = { key: 'k', person: 'w-1', what: 'delivery' as const, id: 'd', path: '/floor/receive', name: 'PO-1', body: {}, typed: {}, at: '2030-01-01T00:00:00Z' }
+      const model = { ...signedInFrame('tile.help'), helpFirst, presses: { waiting: [press], arrived: null }, unsent: { line: { what: 'report' as const, count: 1, id: 'key-1' }, arrived: null, opens: true } }
+      const drawn = renderToString(createElement(I18nProvider, words, createElement(FloorFrameView, { frame: model }, 'the page itself')))
+      return ['the page itself', 'PO-1', 'Your report is not sent yet'].map((said) => drawn.indexOf(said))
+    }
+    for (const helpFirst of [true, false]) {
+      const [page, press, report] = at(helpFirst)
+      expect(Math.min(page!, press!, report!)).toBeGreaterThan(-1)
+      expect([page! < press!, page! < report!], String(helpFirst)).toEqual([helpFirst, helpFirst])
+    }
+    expect(readFileSync(new URL('../FloorApp.tsx', import.meta.url), 'utf8')).toContain('helpFirst: ABOUT_HELP.has(pathname)')
+  })
+
   it('their own call for a person hurt is on every page until it is closed: who has it, who comes, who is there; one tap opens it', () => {
     const app = readFileSync(new URL('../FloorApp.tsx', import.meta.url), 'utf8')
     expect(app).toMatch(/case 'call-own':\s*followCall\(action\.callId\)\s*return router\.push\(HELP\)/)

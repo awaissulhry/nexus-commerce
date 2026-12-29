@@ -9,7 +9,7 @@ import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { uploadPhoto, type PhotoWay, type ReportAnswer } from './api'
 import { EMPTY_DRAFT, type IncidentDraft, type ReportBody } from './model'
-import { AGAIN_MS, ARRIVED_MS, HANGS_MS, keepsVersion, KEEPS_VERSION_MS, leftBehind, lostByLoading, unsentLine, UnsentReports, type UnsentDeps } from './unsent'
+import { AGAIN_MS, ARRIVED_MS, HANGS_MS, keepsVersion, KEEPS_VERSION_MS, leftBehind, lostByLoading, QUIET_MS, unsentLine, UnsentReports, type UnsentDeps } from './unsent'
 import { UnsentLines, type UnsentShown } from './view/UnsentLines'
 
 /** A report that somebody sent is never gone with its page, and never told to the office in the time of somebody else. Made-up data. */
@@ -23,7 +23,7 @@ const recorded = (number = 'INC-1') => ({ ok: true as const, value: { incident: 
 const silent = (kind: 'offline' | 'unavailable' = 'unavailable') => ({ ok: false as const, problem: { kind } })
 const no = (code: string) => ({ ok: false as const, problem: { kind: 'refused' as const, code, message: `No: ${code}`, fix: null } })
 
-const book = (how: Partial<{ [K in keyof UnsentDeps]: ReturnType<typeof vi.fn> }> = {}) => {
+const book = (how: Partial<{ [K in keyof UnsentDeps]: ReturnType<typeof vi.fn> }> = {}, chance?: () => number) => {
   const deps = {
     send: vi.fn(async () => recorded()),
     read: vi.fn(async () => ({ ok: true, value: { id: 'id-INC-1', number: 'INC-1', kind: 'HAZARD', seenAt: null, closed: false } })),
@@ -31,7 +31,7 @@ const book = (how: Partial<{ [K in keyof UnsentDeps]: ReturnType<typeof vi.fn> }
     signedOut: vi.fn(),
     ...how,
   }
-  return { deps, reports: new UnsentReports(deps as unknown as UnsentDeps) }
+  return { deps, reports: new UnsentReports(deps as unknown as UnsentDeps, chance) }
 }
 const settle = () => vi.advanceTimersByTimeAsync(0)
 
@@ -72,7 +72,32 @@ describe('a report without a name', () => {
     reports.ask('key-1')
     expect(reports.takeAsked()).toBeNull()
     reports.setContext(ANA, true)
-    await settle()
+    await vi.advanceTimersByTimeAsync(QUIET_MS.most)
+    expect(deps.send).toHaveBeenCalledTimes(1)
+  })
+
+  it('its person signs in again: it does not go in the first second, which would point at them, but after a while that nobody can reckon; "Try again" is their own choice', async () => {
+    const waits: number[] = []
+    for (const chance of [0, 0.5, 1]) {
+      const { deps, reports } = book({}, () => chance)
+      reports.setContext(ANA, false)
+      reports.add({ id: 'key-1', person: ANA, draft: draft(), body }, true)
+      reports.show(null)
+      reports.setContext(null, true)
+      reports.setContext(ANA, false)
+      // The network comes and goes meanwhile: that ends no wait.
+      reports.setContext(ANA, true)
+      const from = Date.now()
+      while (deps.send.mock.calls.length === 0 && Date.now() - from < 200_000) await vi.advanceTimersByTimeAsync(1_000)
+      waits.push(Date.now() - from)
+    }
+    expect(waits).toEqual([QUIET_MS.least, (QUIET_MS.least + QUIET_MS.most) / 2, QUIET_MS.most])
+    const { deps, reports } = book()
+    reports.setContext(ANA, false)
+    reports.add({ id: 'key-1', person: ANA, draft: draft(), body }, true)
+    reports.setContext(null, true)
+    reports.setContext(ANA, true)
+    reports.again('key-1')
     expect(deps.send).toHaveBeenCalledTimes(1)
   })
 
@@ -251,7 +276,7 @@ describe('what would lose them', () => {
       'leavePage.holds(leaves)',
       '+ keepsVersion(unsentNow)',
       'secondsLeft: idle.secondsLeft, leaves }',
-      'line: unsentLine(unsentNow, me.worker.id)',
+      'line: unsentLine(unsentNow, personHere)',
     ])
       expect(app, wired).toContain(wired)
     // On a shared tablet the page of the PIN says nothing: the next one would read that somebody reported.

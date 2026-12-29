@@ -31,27 +31,24 @@ describe('what a sign-out leaves behind', () => {
     expect(page.asks(go)).toBe(false)
   })
 
-  it('it reaches the office while the question stands there: nothing is lost any more, and they go; the page is gone: nobody goes anywhere', () => {
+  it('it reaches the office while the question stands there: the question goes, and nobody is signed out in that second, which would say who it was', () => {
     const page = new LeavePage()
     const go = vi.fn()
     page.holds('photo')
     page.asks(go)
     page.holds('photo')
-    expect(go).not.toHaveBeenCalled()
+    expect(page.getSnapshot()?.lost).toBe('photo')
     page.holds(null)
-    expect([page.getSnapshot(), go.mock.calls.length]).toEqual([null, 1])
-    page.holds('photo')
-    page.asks(go)
-    page.release()
-    page.holds(null)
-    expect([page.getSnapshot(), go.mock.calls.length]).toEqual([null, 1])
+    expect([page.getSnapshot(), go.mock.calls.length]).toEqual([null, 0])
+    // Now it asks nothing any more.
+    expect(page.asks(go)).toBe(false)
   })
 })
 
 it('only signing out asks, and the end of a crew: never a page, never the badge of somebody else; who the question was for is gone, and so is the question', () => {
   const app = readFileSync(new URL('./FloorApp.tsx', import.meta.url), 'utf8')
   expect(app.match(/leavePage\.asks\([^\n]*/g)).toEqual(["leavePage.asks(() => void signOut('self'))) return setUi((current) => ({ ...current, menu: false }))", 'leavePage.asks(() => void endTheCrew())) return setUi((current) => ({ ...current, menu: false }))'])
-  expect(app).toContain('useEffect(() => leavePage.release, [leavePage, me?.worker.id])')
+  expect(app).toMatch(/leavePage\.holds\(leaves\)\s+return \(\) => leavePage\.holds\(null\)\s+\}, \[leavePage, leaves, personHere\]\)/)
   // The warning before the idle sign-out has said it: its "Sign out now" asks nothing more.
   expect(app).toContain("if (!idle.warning && leavePage.asks(")
 })
