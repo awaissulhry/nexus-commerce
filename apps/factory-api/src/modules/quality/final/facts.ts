@@ -3,7 +3,7 @@ import type { GateAnswer } from '../../compliance/certificates/gate'
 import { certificateOfCell, certificatesOfCells } from '../../compliance/certificates/of-cell'
 import { certificateWaits, type CertificateWait } from '../../compliance/type-changes/waiting'
 import { notComparedWords } from '@nexus/factory-domain/product/mtm-rules/rules'
-import { ConflictError, inWords, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, inWords, type Issue, bothOf, said } from '@nexus/factory-domain/core/errors'
 import { classificationOf, complianceChecks, documentLanguages, documentStatus, type ComplianceCheck, type DocumentKind } from '@nexus/factory-domain/product/compliance/rules'
 import { inspectionLabel } from '@nexus/factory-domain/quality/final/rules'
 import {
@@ -75,10 +75,10 @@ export const madeAny = (identity: Identity, makers: Makers): boolean => meets(id
 export function makerCheck(identity: Identity, makers: Makers, workOrderNumber: string): { made: boolean; words: string } {
   const people = makers.workerIds.size + makers.userIds.size
   if (madeAny(identity, makers)) {
-    return { made: true, words: `You made garments of work order ${workOrderNumber} (its cut log, bundles or scans name you): another inspector, who made none of them, signs it.` }
+    return { made: true, words: said(`You made garments of work order ${workOrderNumber} (its cut log, bundles or scans name you): another inspector, who made none of them, signs it.`, madeInItalian(workOrderNumber)) }
   }
   const station = makers.unnamed ? '; some records name the station only' : ''
-  return { made: false, words: `Made by (from the floor's records): ${people} ${people === 1 ? 'person' : 'people'}${station}. You are not among them.` }
+  return { made: false, words: said(`Made by (from the floor's records): ${people} ${people === 1 ? 'person' : 'people'}${station}. You are not among them.`, `Fatti da (secondo le registrazioni del reparto): ${people} ${people === 1 ? 'persona' : 'persone'}${makers.unnamed ? '; a volte è segnata solo la postazione' : ''}. Tu non ci sei.`) }
 }
 
 /** The words of `made` in Italian. */
@@ -137,10 +137,11 @@ export function gateWords(answer: GateAnswer, cell: Pick<CellRow, 'colourwayCode
     const c = answer.certificate
     // Made to measure: who releases it reads what the print asked about, the places on the body and never a number.
     const notCompared = notComparedWords(answer.compared)
-    return `Covered: certificate ${c.number} (${c.standard}${c.ppeClass ? `, ${c.ppeClass}` : ''}) covers ${cellText(cell)} today; valid until ${c.validTo}.${notCompared ? ` ${notCompared}` : ''}`
+    return said(`Covered: certificate ${c.number} (${c.standard}${c.ppeClass ? `, ${c.ppeClass}` : ''}) covers ${cellText(cell)} today; valid until ${c.validTo}.${notCompared ? ` ${notCompared}` : ''}`, `Coperto: il certificato ${c.number} (${c.standard}${c.ppeClass ? `, ${c.ppeClass}` : ''}) copre ${cellText(cell)} oggi; valido fino al ${c.validTo}.${notCompared ? ` ${bothOf(notCompared)?.it ?? notCompared}` : ''}`)
   }
-  if (answer.outcome === 'not_required') return answer.message ?? 'No certificate is needed.'
-  return answer.reasons.map((reason) => reason.message).join(' ') || `No valid certificate covers ${cellText(cell)} today.`
+  if (answer.outcome === 'not_required') return answer.message ?? said('No certificate is needed.', 'Non serve nessun certificato.')
+  if (answer.reasons.length === 0) return said(`No valid certificate covers ${cellText(cell)} today.`, `Oggi nessun certificato valido copre ${cellText(cell)}.`)
+  return said(answer.reasons.map((reason) => reason.message).join(' '), answer.reasons.map((reason) => reason.it ?? bothOf(reason.message)?.it ?? reason.message).join(' '))
 }
 
 /** What the work order's version changes of the certificate that covers its garment, and nobody answered yet: no label is printed before (compliance/type-changes). */

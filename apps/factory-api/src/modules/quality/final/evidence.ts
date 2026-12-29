@@ -1,3 +1,4 @@
+import { italianOf } from '@nexus/factory-domain/core/words-it'
 import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -77,7 +78,10 @@ export async function evidenceTrail(caller: CommandCaller, query: EvidenceQuery)
 
     const today = await companyDay(db, header.companyId, serverClock.now())
     const gateToday = []
-    for (const cell of cells) gateToday.push({ workOrderSizeId: cell.id, cell: `${cell.colourwayCode} ${sizeShown(cell.size)}`, words: gateWords(await certificateOf(db, header, cell, today), cell) })
+    for (const cell of cells) {
+      const words = gateWords(await certificateOf(db, header, cell, today), cell)
+      gateToday.push({ workOrderSizeId: cell.id, cell: `${cell.colourwayCode} ${sizeShown(cell.size)}`, words, ...italianOf(words) })
+    }
 
     // The material lots, their results, documents, and the value issued to the work order (cost).
     const lots = []
