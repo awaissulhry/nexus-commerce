@@ -649,6 +649,15 @@ describe('the own phone of who called: nobody comes, and it lies there with a da
     toCaller()
   })
 
+  it('who answers no call may turn it on too, and the test ring says what it rings for', async () => {
+    expect(await ok('caller', 'GET', '/production/calls/phone')).toMatchObject({ own: true, called: false, alarm: { state: 'ON' } })
+    await ok('caller', 'POST', '/production/calls/phone/test', {})
+    expect(toCaller().map((one) => one.message.body)).toEqual(['It will ring like this when you called for help and nobody comes.'])
+    // In no list of who is rung for help.
+    const { sites } = await ok('manager', 'GET', '/production/calls/phones')
+    expect(sites.flatMap((site: Json) => site.phones).find((phone: Json) => phone.deviceId === P.caller.phone)).toMatchObject({ called: false })
+  })
+
   it('two minutes after the first "I am coming" with nobody there it rings, loudly and once; a touch opens the page of the accident', async () => {
     const id = await called()
     await later(id, 60)

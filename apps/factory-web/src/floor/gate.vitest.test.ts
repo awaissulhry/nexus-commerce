@@ -83,7 +83,7 @@ describe('a touched notice opens the page of the accident, and its person was si
 
   it('the app asks it before it sends anybody to the PIN, and forgets it once they are there', () => {
     const app = readFileSync(new URL('./FloorApp.tsx', import.meta.url), 'utf8')
-    expect(app).toMatch(/if \(!me\) \{\s*accident\.current \?\?= askedPage\([^\n]*TASK_ROUTES\.incident \}, Date\.now\(\)\)\s*if \(pathname !== SIGN_IN/)
+    expect(app).toMatch(/if \(!me\) \{\s*const touched = accident\.current === null \? askedPage\([^\n]*TASK_ROUTES\.incident \}, Date\.now\(\)\) : null\s*if \(touched\) \{[^}]*\}\s*if \(pathname !== SIGN_IN/)
     expect(app).toContain('arrivalTo: arrivalTo.current ?? stillAsked(accident.current, Date.now())')
     expect(app).toContain('if (next !== null && next === accident.current?.path) accident.current = null')
   })

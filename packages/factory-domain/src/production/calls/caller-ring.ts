@@ -1,5 +1,5 @@
 import type { ReaderLocale } from './place'
-import { RING, ringState, type LockWords, type Quiet } from './phone-ring'
+import { RING, ringState, testWordsOf, type LockWords, type Quiet } from './phone-ring'
 import { comingSince, hereSince, hurtNow, isOldCall, nobodyCameFrom, RING_EVERY_MS, type Comer, type HurtCall } from './ring'
 import { isOpenCall } from './rules'
 
@@ -97,3 +97,11 @@ const WORDS: Readonly<Record<ReaderLocale, { readonly title: Readonly<Record<Cal
 
 /** The words of their page (messages floor-calls heard.unanswered and heard.nobodyCame), as a title and what to do. No name and no place: a lock screen is read by whoever sees it. `number`: of the site. */
 export const callerWordsOf = (says: CallerSays, number: string, locale: ReaderLocale): LockWords => ({ title: WORDS[locale].title[says], body: WORDS[locale].body(number) })
+
+const TEST: Readonly<Record<ReaderLocale, string>> = Object.freeze({
+  en: 'It will ring like this when you called for help and nobody comes.',
+  it: 'Suonerà così quando hai chiamato aiuto e non arriva nessuno.',
+  ur: 'جب آپ نے مدد کے لیے کال کی ہو اور کوئی نہ آئے تو یہ ایسے بجے گا۔',
+})
+/** The test ring on the phone of who answers no call: it rings for their own call only. */
+export const callerTestWordsOf = (locale: ReaderLocale): LockWords => ({ ...testWordsOf(locale), body: TEST[locale] })

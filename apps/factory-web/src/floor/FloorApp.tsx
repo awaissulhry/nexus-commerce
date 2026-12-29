@@ -50,6 +50,7 @@ import { useCallsForMe } from './calls/use-calls' // somebody calls the person s
 import { keepSiteNumber, siteNumberOf } from './frame/site-number'
 import { NUMBER, SPEAKS } from './problem/here'
 import { AlarmKeeper } from './alarm/AlarmKeeper' // their own phone rings for a call, also when it sleeps
+import { useAlarmAsk } from './alarm/use-ask' // who answers no call is asked once, on Home
 import { useAloneNotice } from './alarm/use-alone' // a touched notice while nobody is signed in
 import { numberHere } from './tasks/help/kept'
 import { useNoNetworkPage } from './no-network/use-no-network-page'
@@ -145,6 +146,8 @@ export interface FloorStore {
   switchTo: (badgeCode: string) => Promise<FloorProblem | null>
   /** The session ended on the server (a 401 on a call): read the device again; sign-in says why. */
   sessionEnded: () => Promise<void>
+  /** The sign-in found that this phone does not ring, and that its person, who answers no call, was never asked (alarm/use-ask.tsx). */
+  askAlarm: () => void
   /** The badge of a switch waiting for its PIN (the sign-in screen asks it). */
   pendingSwitch: string | null
   /** The switch is dropped: the person on the tablet stays (Home). */
@@ -339,6 +342,8 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   const loadLook = useRef(true)
   // The page of the accident, asked for by a touched notice while its person was signed out (gate.ts askedPage).
   const accident = useRef<AskedPage | null>(null)
+  // Until the PIN is typed, the number stands over the keys: the notice that said it is gone with the touch.
+  const [afterTouch, setAfterTouch] = useState(false)
   const queue = useMemo(() => new FloorQueue(browserStorage(), api), [api])
   const queueSnapshot = useSyncExternalStore(queue.subscribe, queue.getSnapshot, queue.getSnapshot)
   const kept = useMemo(() => new KeptClocks(browserKeptStorage(), keptSender(api)), [api])
@@ -658,7 +663,11 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
       return
     }
     if (!me) {
-      accident.current ??= askedPage({ firstLook: loadLook.current, ownPhone: device.device.mode === 'PHONE', pathname, incident: TASK_ROUTES.incident }, Date.now())
+      const touched = accident.current === null ? askedPage({ firstLook: loadLook.current, ownPhone: device.device.mode === 'PHONE', pathname, incident: TASK_ROUTES.incident }, Date.now()) : null
+      if (touched) {
+        accident.current = touched
+        setAfterTouch(true)
+      }
       if (pathname !== SIGN_IN && pathname !== ENROL && pathname !== CLOCK) router.replace(SIGN_IN)
       return
     }
@@ -776,6 +785,9 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   const reportsWait = queuedCount(queueSnapshot.items.filter((item) => !isHurt(item))) + keptSnapshot.waiting > 0
   useNoNetworkPage({ ready: starts && deviceKey !== null, online, waits: reportsWait, locale: spoken, number: siteNumber, messages })
   const aloneNotice = useAloneNotice({ api, active: alone, online })
+  // Who answers no call, once after a sign-in: may this phone ring when they called for help and nobody comes. Only on a Home where nothing about a call stands.
+  const alarmAsk = useAlarmAsk({ api, sessionEnded }, me !== null && pathname === HOME && online && !arriving && !me.notice.due && !redHere && hurtWaits === null && callsForMe.calls.length + callsForMe.own.length === 0 && callsForMe.ownClosed === null)
+  const { shown: asksAlarm, yes: alarmYes, later: alarmLater } = alarmAsk
   const calledIds = useMemo<ReadonlySet<string>>(() => new Set(callsForMe.calls.map((call) => call.id)), [callsForMe.calls])
   const frame = useCallback(
     (titleKey: string, options: { showHome?: boolean; queue?: boolean; crew?: boolean } = {}) => {
@@ -792,6 +804,8 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
         unreachable: online && queueSnapshot.problem === 'unavailable',
         // Of Help it never says "later": the number and the red button stand here instead.
         moveHeld: moveHeld && hurtHere === null,
+        asksAlarm,
+        numberFirst: !me && afterTouch ? { number: deviceHurt.state?.emergency ?? siteNumber } : null,
         hurtHere: redHere ? { number: siteNumber, waits: hurtWaits, failed: hurtHere?.failed ?? false } : null,
         pending: shellQueue.pending,
         // fix round 21 Dec (FR-4, R3 #11): the no-network line's "this phone" / "this tablet" from the device's own mode and kind.
@@ -885,6 +899,8 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
             return undoStore.leaveAsk()
           case 'call':
             return callsForMe.press(action.callId, action.word)
+          case 'alarm-ask':
+            return action.yes ? alarmYes() : alarmLater()
           case 'call-drawn':
             return callsForMe.drawn(action.callId)
           case 'call-basket':
@@ -900,7 +916,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
       }
       return { frame: model, onFrame }
     },
-    [device, me, known, siteNumber, online, queue, queueSnapshot.problem, callsForMe, hurtWaits, hurtHere, redHere, api, alone, aloneNotice, deviceHurt, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
+    [device, me, known, siteNumber, afterTouch, asksAlarm, alarmYes, alarmLater, online, queue, queueSnapshot.problem, callsForMe, hurtWaits, hurtHere, redHere, api, alone, aloneNotice, deviceHurt, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
   )
 
   const store: FloorStore = {
@@ -940,6 +956,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
     },
     switchTo,
     sessionEnded,
+    askAlarm: alarmAsk.ask,
     pendingSwitch,
     cancelSwitch: () => {
       setPendingSwitch(null)
@@ -1009,6 +1026,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
             <EmergencyNumber number={siteNumber}>
               {starts ? children : <Starting status={load.status === 'ready' ? 'loading' : load.status} onRetry={() => void reload()} frame={frame('start.title')} />}
               <AlarmKeeper />
+              {alarmAsk.window}
               <PhoneHeadHost api={api} person={workingPersonOf(me)} on={phoneOn} online={online} locale={spoken} sessionEnded={sessionEnded} warehouse={mayBeAtWarehouse(me)} leader={Boolean(me?.permissions.includes('floor.lead'))} sessionKey={sessionKey} />
               <LeaveAsk />
               <PinAskHost gate={pinGate} api={api} sessionEnded={sessionEnded} />

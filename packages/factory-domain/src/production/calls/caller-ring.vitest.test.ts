@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { callerCalm, callerMomentOf, callerRings as rings, callerWordsOf, type CallerLine, type Left } from './caller-ring'
+import { callerCalm, callerMomentOf, callerRings as rings, callerTestWordsOf, callerWordsOf, type CallerLine, type Left } from './caller-ring'
 import { nobodyCameFrom, type Comer, type HurtCall } from './ring'
 
 /** The own phone of who called for a person hurt, when nobody comes. Every name is made up. */
@@ -121,4 +121,5 @@ it('the lock screen says it in the language of its person, with the number of th
   expect(callerWordsOf('UNANSWERED', '118', 'it')).toEqual({ title: 'Nessuno ha ancora risposto', body: 'Chiama aiuto a voce adesso e chiama il 118.' })
   expect(callerWordsOf('NOBODY_CAME', '118', 'it')).toEqual({ title: 'Non è ancora arrivato nessuno', body: 'Chiama aiuto a voce adesso e chiama il 118.' })
   expect(callerWordsOf('NOBODY_CAME', '1122', 'ur').body).toContain('1122')
+  expect(callerTestWordsOf('en')).toEqual({ title: 'This phone rings', body: 'It will ring like this when you called for help and nobody comes.' })
 })
