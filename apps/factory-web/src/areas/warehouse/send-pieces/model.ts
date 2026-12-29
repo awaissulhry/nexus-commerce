@@ -72,6 +72,39 @@ export function withWeight(facts: Pick<Pieces, 'boxGrams' | 'shipment' | 'boxes'
   return { ...draft, weight: kg === null ? '' : locale === 'it' ? kg.replace('.', ',') : kg }
 }
 
+/**
+ * Somebody was faster, and what is there is read again under what one chose. It stays, but never so that the next press sends something nobody chose:
+ * - the address by what it says, never by its place in the list; not there any more, or written another way: none is chosen, and the button waits;
+ * - never more of a row than is there; a garment chosen by its number that is gone takes the choice of its row away;
+ * - the weight and the number of boxes follow the pieces; typed by hand they stay only while the pieces are the same;
+ * - the tick for what is open goes when something else is open now: it was given for what the window said then;
+ * - a package that still waits is taken as it is now: its pieces, its address, its courier.
+ */
+export function readAgain(before: Pieces, chosenThen: PiecesDraft, next: Pieces, locale: string): PiecesDraft {
+  const unpaid = chosenThen.unpaid && asksOf(before).join() === asksOf(next).join()
+  const goods = (of: Readonly<Record<string, number>>) => JSON.stringify(Object.entries(of).filter(([, count]) => count > 0).sort())
+  /** What was typed by hand was about these pieces. */
+  const about = (now: Readonly<Record<string, number>>) => (goods(now) === goods(chosenThen.pieces) ? {} : { weighed: false, counted: false })
+  if (chosenThen.forPackage !== null) {
+    const pack = packageOf(next, chosenThen)
+    if (!pack) return { ...chosenThen, unpaid }
+    return withPackage(next, { ...chosenThen, unpaid, ...about(Object.fromEntries(pack.pieces.map((piece) => [piece.shipmentLineId, piece.quantity]))) }, pack, locale)
+  }
+  const pieces: Record<string, number> = {}
+  const serials: string[] = []
+  for (const row of next.goods) {
+    const wanted = chosenThen.pieces[row.shipmentLineId] ?? 0
+    const was = before.goods.find((entry) => entry.shipmentLineId === row.shipmentLineId)
+    const named = was ? namedOf(was, chosenThen) : []
+    if (wanted === 0 || named.some((serial) => !row.serials.includes(serial))) continue
+    pieces[row.shipmentLineId] = Math.min(freeOf(row), wanted)
+    serials.push(...named)
+  }
+  const address = chosenThen.to === 'typed' ? null : JSON.stringify(before.addresses[chosenThen.to] ?? null)
+  const to = address === null ? 'typed' : next.addresses.findIndex((entry) => JSON.stringify(entry) === address)
+  return withWeight(next, { ...chosenThen, ...about(pieces), pieces, serials, to, unpaid }, locale)
+}
+
 /** All that is still there and that no package asks for. */
 export const everything = (facts: Pick<Pieces, 'goods'>): Record<string, number> => Object.fromEntries(facts.goods.map((row) => [row.shipmentLineId, freeOf(row)]))
 

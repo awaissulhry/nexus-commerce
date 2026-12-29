@@ -290,7 +290,7 @@ const LEFT_KEY = new RegExp(`\\b(?:${PREFIXES.join('|')})\\.[a-zA-Z]+(?:\\.[a-zA
 
 function render(model: unknown, locale: (typeof LOCALES)[number]): string {
   const View = (designScreen as DesignScreen<unknown>).view as ComponentType<{ model: unknown }>
-  return renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(View, { model })))
+  return renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'typed-cell']) }, createElement(View, { model })))
 }
 
 describe('every design case draws in both languages with no key left on screen', () => {
@@ -320,6 +320,10 @@ describe('honest states (Owner answers 11-10)', () => {
   // B-W2b-377: the receipt beyond the tolerance waits for the buyer's yes (RECEIPT_OVER_TOLERANCE).
   it('APPROVAL beyond a tolerance says the receipt waits for a yes before it is posted', () => {
     expect(html('owner')).toContain('The receipt waits for a yes from the buyer before it is posted')
+  })
+  it('somebody else changed the same answers: the page names each with what it is now', () => {
+    expect(html('both-changed')).toMatch(/it is [^<]*4 %[^<]* · [^<]* now\. If you save, yours counts\./)
+    expect(html('stale')).not.toContain('yours counts')
   })
   it('no money anywhere on the page', () => {
     for (const item of designScreen.cases) expect(render(item.model, 'en'), item.id).not.toMatch(/€|EUR\b/)

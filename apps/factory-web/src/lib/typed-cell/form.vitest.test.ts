@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formHand, rebased, type SameField } from './form'
+import { bothChanged, formHand, oneAnswer, rebased, type SameField } from './form'
 
 interface Record_ {
   readonly name: string
@@ -141,8 +141,8 @@ describe('a form over a record that others change too', () => {
   })
 
   it('a page that holds its draft itself: after a refused save the typed field stays, and the others never go back to what they said', () => {
-    expect(rebased(READ, { ...READ, name: 'Alfa srl' }, { ...READ, city: 'Lucca', name: 'Alfa spa' }, same)).toEqual({ ...READ, name: 'Alfa srl', city: 'Lucca' })
-    expect(rebased(READ, READ, { ...READ, city: 'Lucca' }, same)).toEqual({ ...READ, city: 'Lucca' })
+    expect(rebased(READ, { ...READ, name: 'Alfa srl' }, { ...READ, city: 'Lucca', name: 'Alfa spa' })).toEqual({ ...READ, name: 'Alfa srl', city: 'Lucca' })
+    expect(rebased(READ, READ, { ...READ, city: 'Lucca' })).toEqual({ ...READ, city: 'Lucca' })
   })
 
   it('discarded: all as the server says it now', () => {
@@ -151,5 +151,24 @@ describe('a form over a record that others change too', () => {
     form.reads({ ...READ, name: 'Alfa spa' })
     form.discards()
     expect([form.draft().name, form.both()]).toEqual(['Alfa spa', []])
+  })
+})
+
+describe('answers that belong together', () => {
+  interface Limit { readonly mode: 'OWN' | 'FOLLOW'; readonly amount: number | '' }
+  const limit = (mode: Limit['mode'], amount: Limit['amount']): Limit => ({ mode, amount })
+
+  it('"own" and how much are one answer: my 150 never stands under somebody else\'s "as every company"', () => {
+    const mine = rebased(limit('OWN', 100), limit('OWN', 150), limit('FOLLOW', ''), oneAnswer<Limit>())
+    expect(mine).toEqual(limit('OWN', 150))
+    expect(bothChanged(limit('OWN', 100), mine, limit('FOLLOW', ''), oneAnswer<Limit>())).toEqual(['all'])
+    expect(rebased(limit('OWN', 100), limit('OWN', 100), limit('FOLLOW', ''), oneAnswer<Limit>())).toEqual(limit('FOLLOW', ''))
+  })
+
+  it('only what both changed to something else is named', () => {
+    const [then, mine, now] = [{ over: 5, under: 5, how: 'WARN' }, { over: 8, under: 5, how: 'STOP' }, { over: 6, under: 4, how: 'STOP' }]
+    expect(rebased(then, mine, now)).toEqual({ over: 8, under: 4, how: 'STOP' })
+    expect(bothChanged(then, rebased(then, mine, now), now)).toEqual(['over'])
+    expect(bothChanged(now, { ...now, over: 9 }, now)).toEqual([])
   })
 })

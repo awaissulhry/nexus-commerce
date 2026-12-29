@@ -309,7 +309,7 @@ const LEFT_KEY = new RegExp(`\\b(?:${PREFIXES.join('|')})\\.[a-zA-Z]+(?:\\.[a-zA
 
 function render(model: unknown, locale: (typeof LOCALES)[number]): string {
   const View = (designScreen as DesignScreen<unknown>).view as ComponentType<{ model: unknown }>
-  return renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(View, { model })))
+  return renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'typed-cell']) }, createElement(View, { model })))
 }
 
 describe('every design case draws in both languages with no key left on screen', () => {
@@ -337,6 +337,14 @@ describe('honest states (Owner answers 11-10)', () => {
     expect(html('sod-turning-off')).toContain('Save asks why, then a fresh code')
     expect(html('posting-loosened')).toContain('Save (asks for a code)')
     expect(html('posting-tighter')).not.toContain('Save (asks for a code)')
+  })
+  it('somebody else changed the same answer: the page says what it is now, under the field, and what one typed stays', () => {
+    const [en, italian] = [html('both-changed'), html('both-changed', 'it')]
+    expect(en).toContain('it is 5 days')
+    expect(en).toContain('it is € 250 now. If you save, yours counts.')
+    expect(en).toContain('value="150"')
+    expect(italian).toContain('Se salvi, vale il tuo.')
+    expect(html('stale')).not.toContain('yours counts')
   })
   it('the Cr VI rule is shown with a link to where it lives, never edited here', () => {
     expect(html('owner')).toContain('A supplier report covering the article and period')

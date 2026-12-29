@@ -90,7 +90,7 @@ export function PeopleSettingsPage() {
   const limitEntries = limitsRead.status === 'ready' ? limitsRead.value.limits : []
   const limitsDirty = limitsChanged(limitEntries, limitDrafts).length > 0
   const siteScope = useMemo(() => ({ companyId, siteId: limitsSite }), [companyId, limitsSite])
-  const followLimits = useFollow<Record<string, LimitDraft>>()
+  const { follow: followLimits } = useFollow<Record<string, LimitDraft>>()
   /** `keep`: read again after a save that was not taken; the limits typed stay, the rest follows. */
   const readLimits = useCallback(async (keep = false) => {
     if (!can.limits) return

@@ -133,7 +133,7 @@ export function PurchasingSettingsPage() {
     }
   }, [api, can.approvals])
 
-  const [followDefault, followTiming] = [useFollow<DefaultDraft>(), useFollow<TimingDraft>()]
+  const [{ follow: followDefault, theirs: theirDefault }, { follow: followTiming }] = [useFollow<DefaultDraft>(), useFollow<TimingDraft>()]
   /** `keep`: read again after a save that was not taken; what is typed stays, the rest follows. */
   const loadTolerances = useCallback(async (keep = false): Promise<Tolerance[] | null> => {
     if (!can.view) return null
@@ -430,6 +430,7 @@ export function PurchasingSettingsPage() {
     kinds,
     tolerances,
     defaultDraft,
+    theirDefault: theirDefault(defaultDraft),
     selected,
     dialog,
     suppliers,

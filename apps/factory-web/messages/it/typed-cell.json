@@ -7,5 +7,6 @@
   "empty": "vuoto",
   "yes": "sì",
   "no": "no",
-  "other": "{what}: non ancora scritto. Qualcun altro l'ha appena cambiato."
+  "other": "{what}: non ancora scritto. Qualcun altro l'ha appena cambiato.",
+  "beside": "Qualcun altro l'ha cambiato nel frattempo: ora è {now}. Se salvi, vale il tuo."
 }

@@ -7,5 +7,6 @@
   "empty": "empty",
   "yes": "yes",
   "no": "no",
-  "other": "{what}: not written yet. Somebody else changed it just now."
+  "other": "{what}: not written yet. Somebody else changed it just now.",
+  "beside": "Somebody else changed this meanwhile: it is {now} now. If you save, yours counts."
 }

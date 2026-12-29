@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import type { SaveStatusState } from '@nexus/ui/components/SaveStatus/index'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import { oneAnswer } from '../../../lib/typed-cell/form'
 import { useFollow } from '../../../lib/typed-cell/use-follow'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
@@ -144,7 +145,7 @@ export function WarehouseSettingsPage() {
   const writeAddress = useCallback((next: Address) => router.replace(`${pathname}${queryOf(next)}`, { scroll: false }), [pathname, router])
 
   // ---- reads ----
-  const [followDays, followAmount, followSeparation] = [useFollow<DaysDraft>(), useFollow<AmountDraft>(), useFollow<SeparationDraft>()]
+  const [{ follow: followDays, theirs: theirDays }, { follow: followAmount, theirs: theirAmount }, { follow: followSeparation }] = [useFollow<DaysDraft>(oneAnswer()), useFollow<AmountDraft>(oneAnswer()), useFollow<SeparationDraft>()]
   /** The scope's rules (and, for a company, every company's); `keep`: what is typed stays (a refused save), every other field follows. */
   const loadRules = useCallback(
     async (keep = false) => {
@@ -478,6 +479,7 @@ export function WarehouseSettingsPage() {
     separationDraft,
     daysDraft,
     amountDraft,
+    theirs: { days: theirDays(daysDraft)?.now ?? null, amount: theirAmount(amountDraft)?.now ?? null },
     alertsDraft,
     reasons,
     reasonAsked,

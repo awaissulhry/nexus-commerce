@@ -91,7 +91,7 @@ export function RulesPage() {
   const writeAddress = useCallback((next: Address) => router.replace(`${pathname}${queryOf(next)}`, { scroll: false }), [pathname, router])
 
   // ---- reads ----
-  const [followDuties, followResults] = [useFollow<DutiesDraft>(), useFollow<ResultsDraft>()]
+  const [{ follow: followDuties }, { follow: followResults }] = [useFollow<DutiesDraft>(), useFollow<ResultsDraft>()]
   /** `keep`: read again after a save that was not taken; what is typed in both cards stays, the rest follows. */
   const loadRules = useCallback(async (keep = false) => {
     if (!canView) return

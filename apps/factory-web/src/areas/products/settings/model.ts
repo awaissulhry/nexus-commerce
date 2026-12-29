@@ -6,6 +6,7 @@ import { PPE_CATEGORIES, PRODUCT_TYPES, type PpeCategory, type ProductType as Ga
 import type { CreateTypeBody, UpdateTypeBody } from '@nexus/factory-domain/product/types/contracts'
 import { REQUIRABLE_ATTRIBUTES, TYPE_CODE, TYPE_LIMITS, type RequirableAttribute } from '@nexus/factory-domain/product/types/rules'
 import { isApiError, issuePath } from '../../../lib/api/errors'
+import type { Answers } from '../../../lib/typed-cell/form'
 import type { AuditEntry, ProductSettings, ProductType } from './api'
 
 /**
@@ -196,6 +197,12 @@ export interface ToleranceDraft {
   /** The percent as typed (with WARN_ABOVE). */
   readonly percent: string
   readonly byKind: Readonly<Record<ItemKind, { readonly rule: KindChoice; readonly percent: string }>>
+}
+
+/** The rule and its percent are one answer; so is each kind: a colleague's rule for another kind is never sent back as it was. */
+export const TOLERANCE_ANSWERS: Answers<ToleranceDraft> = {
+  apart: ({ rule, percent, byKind }) => ({ general: { rule, percent }, ...byKind }),
+  together: ({ general, ...byKind }) => ({ ...(general as Pick<ToleranceDraft, 'rule' | 'percent'>), byKind: byKind as ToleranceDraft['byKind'] }),
 }
 
 /** A percent as the person reads it: "2.5" → "2,5" in Italian. */

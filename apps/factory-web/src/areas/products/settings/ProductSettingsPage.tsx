@@ -44,6 +44,7 @@ import {
   rulesChanged,
   rulesDraftOf,
   rulesLoosenings,
+  TOLERANCE_ANSWERS,
   toleranceBody,
   toleranceChanges,
   toleranceDraftOf,
@@ -155,7 +156,7 @@ export function ProductSettingsPage() {
     [api, can.audit, rowId],
   )
 
-  const [followRules, followTolerance] = [useFollow<RulesDraft>(), useFollow<ToleranceDraft>()]
+  const [{ follow: followRules }, { follow: followTolerance }] = [useFollow<RulesDraft>(), useFollow<ToleranceDraft>(TOLERANCE_ANSWERS)]
   /** `keep`: read again after a save that was not taken; what is typed in both cards stays, the rest follows. */
   const loadSettings = useCallback(async (keep = false): Promise<ProductSettings | null> => {
     if (!can.view) return null

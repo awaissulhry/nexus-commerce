@@ -112,12 +112,27 @@ export function formHand<T extends object>(says: T, seed?: T | null, same: SameF
   }
 }
 
+/** A draft as its answers: what belongs together (own, and how much) is one answer; a list by kind is one answer for each kind. */
+export interface Answers<T> {
+  readonly apart: (draft: T) => Record<string, unknown>
+  readonly together: (answers: Record<string, unknown>) => T
+}
+export const byField = <T extends object>(): Answers<T> => ({ apart: (draft) => ({ ...draft }) as Record<string, unknown>, together: (answers) => answers as T })
+/** The whole draft is one answer: "own" with its number, or "as every company". */
+export const oneAnswer = <T extends object>(): Answers<T> => ({ apart: (draft) => ({ all: draft }), together: (answers) => answers.all as T })
+
 /**
- * For a page that holds its draft itself: read again after a save that was not taken, what one typed stays and every field nobody here touched follows. Kept
+ * For a page that holds its draft itself: read again after a save that was not taken, what one typed stays and every answer nobody here touched follows. Kept
  * whole, the next Save would send the others' old values back with the newest version; taken anew, what was typed would be gone.
  */
-export function rebased<T extends object>(began: T, typed: T, fresh: T, same: SameField<T> = sameField): T {
-  const hand = formHand(began, typed, same)
-  hand.reads(fresh)
-  return hand.draft()
+export function rebased<T extends object>(began: T, typed: T, fresh: T, answers: Answers<T> = byField<T>()): T {
+  const hand = formHand(answers.apart(began), answers.apart(typed))
+  hand.reads(answers.apart(fresh))
+  return answers.together(hand.draft())
+}
+
+/** The answers both changed, each to something else: the person's stands, and the page says what the other one is. */
+export function bothChanged<T extends object>(began: T, typed: T, fresh: T, answers: Answers<T> = byField<T>()): string[] {
+  const [then, mine, now] = [answers.apart(began), answers.apart(typed), answers.apart(fresh)]
+  return Object.keys({ ...now, ...mine }).filter((key) => !sameField(key, then, now) && !sameField(key, mine, now) && !sameField(key, mine, then))
 }
