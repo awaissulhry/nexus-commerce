@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { canonicalJson } from '../../accounting/manifest'
-import { inWords, type Issue } from '../../core/errors'
+import { inWords, type BothWords, type Issue } from '../../core/errors'
 import { inBoth, type CheckResult } from '../../core/overrides'
 import type { PlanStage } from '../plans/rules'
 

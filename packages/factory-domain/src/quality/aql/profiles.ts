@@ -48,7 +48,6 @@ export interface ProfileProblem {
   readonly words?: BothWords | undefined
   readonly path: string
   readonly message: string
-  readonly words?: BothWords
 }
 
 /** Critical is locked at 0, in words with its law (QHS-002). */
