@@ -37,7 +37,7 @@ export function formHand<T extends object>(says: T, seed?: T | null, same: SameF
   let draft = seed ?? says
   let sent: { readonly draft: T; readonly over: T } | null = null
   /** A save that was taken: its fields are not "typed" any more, the next read brings them as the server wrote them. */
-  let taken: T | null = null
+  let taken: { readonly draft: T; readonly over: T } | null = null
   /** What was told and not answered yet. */
   let told: readonly (keyof T & string)[] = []
   /** Of the server's and of the person's: in a list by name (words by language) one adds a name or takes one away. */
@@ -45,6 +45,11 @@ export function formHand<T extends object>(says: T, seed?: T | null, same: SameF
   const put = (into: T, field: keyof T & string, from: T) => {
     if (field in from) into[field] = from[field]
     else delete into[field]
+  }
+  /** The own save comes back, and the person typed on in this field since: also when they typed back what it said before. */
+  const typedOn = (field: keyof T & string, fresh: T) => {
+    const own = sent ?? taken
+    return own !== null && !same(field, own.draft, own.over) && same(field, own.draft, fresh) && !same(field, own.draft, draft)
   }
   const both = () => fields().filter((field) => !same(field, known, draft) && !same(field, known, server) && !same(field, server, draft))
   /** The fields that are still what was sent. */
@@ -68,14 +73,14 @@ export function formHand<T extends object>(says: T, seed?: T | null, same: SameF
       server = fresh
       const next = { ...fresh }
       for (const field of fields()) {
-        if (!same(field, known, draft) && !same(field, fresh, draft)) {
+        if ((!same(field, known, draft) || typedOn(field, fresh)) && !same(field, fresh, draft)) {
           put(next, field, draft)
           // Their own save comes back while they already type on: no news.
-          if ([sent?.draft, taken].some((own) => own && same(field, own, fresh))) known = { ...known, [field]: fresh[field] }
+          if ([sent?.draft, taken?.draft].some((own) => own && same(field, own, fresh))) known = { ...known, [field]: fresh[field] }
         } else known = { ...known, [field]: fresh[field] }
       }
       draft = next
-      if (taken) settles(taken)
+      if (taken) settles(taken.draft)
       taken = null
     },
     both,
@@ -93,7 +98,7 @@ export function formHand<T extends object>(says: T, seed?: T | null, same: SameF
     answers: (ok) => {
       if (ok === true && sent) {
         if (sent.over !== server) settles(sent.draft)
-        else taken = sent.draft
+        else taken = sent
       }
       if (ok !== undefined) sent = null
     },

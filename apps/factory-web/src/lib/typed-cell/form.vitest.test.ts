@@ -145,6 +145,32 @@ describe('a form over a record that others change too', () => {
     expect(rebased(READ, READ, { ...READ, city: 'Lucca' })).toEqual({ ...READ, city: 'Lucca' })
   })
 
+  it('saved, and typed back to what it said before: that stands and is written next, whichever comes first, the answer or the read', () => {
+    for (const first of ['answer', 'read'] as const) {
+      const form = page()
+      form.types({ ...READ, name: 'Alfa srl' })
+      expect(form.presses()).toBe('write')
+      form.types({ ...form.draft(), name: READ.name })
+      if (first === 'answer') form.answers(true)
+      form.reads({ ...READ, name: 'Alfa srl' })
+      if (first === 'read') form.answers(true)
+      expect([first, form.draft().name, form.both(), form.presses()]).toEqual([first, READ.name, [], 'write'])
+      form.answers(true)
+      form.reads(READ)
+      expect(form.draft()).toEqual(READ)
+    }
+  })
+
+  it('a field nobody typed in still follows the others while the own save is on its way', () => {
+    const form = page()
+    form.types({ ...READ, name: 'Alfa srl' })
+    form.presses()
+    form.reads({ ...READ, name: 'Alfa srl', city: 'Lucca' })
+    form.answers(true)
+    form.reads({ ...READ, name: 'Alfa srl' })
+    expect(form.draft()).toEqual({ ...READ, name: 'Alfa srl' })
+  })
+
   it('discarded: all as the server says it now', () => {
     const form = page()
     form.types({ ...READ, name: 'x' })
