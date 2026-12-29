@@ -15,8 +15,9 @@ import type { SpwLaunchBody } from '../ads-sp-wizard-launch.service.js'
 import type { SingleLaunchBody } from '../ads-single-launch.service.js'
 import type { LaunchResult } from '../launch-outcome.js'
 import prisma from '../../../db.js'
+import { logger } from '../../../utils/logger.js'
 import { CannotLook, whatStands, type Standing } from './goes-on.js'
-import { beginStart, cutStart, endStart, keptStart, letGo, START_PARTS, type CutStart } from './starts.js'
+import { beginStart, brokenOff, cutStart, endStart, keptStart, letGo, START_PARTS, type CutStart } from './starts.js'
 
 /** What a page adds to a launch body. A body without `startAt` starts at its planned bids, as every launch of a screen did. */
 export interface MakerPress { maker?: unknown; startAt?: unknown; key?: string | null }
@@ -180,21 +181,35 @@ async function firstPartLook(input: NewCampaign, creative: unknown) {
  * "Finish it", goes on with what is missing.
  */
 export async function launchGoal(goalId: string, userId: string | undefined, startAt?: unknown, open?: CutStart) {
+  let runs = false
+  try { return await startGoal(goalId, userId, startAt, open, () => { runs = true }) } catch (e) {
+    const { MaterializeError } = await import('../ai-goal-materialize.service.js')
+    if (runs || e instanceof MaterializeError) throw e
+    // It broke off while Nexus only looked at what is there: this press made nothing, whatever stands from before.
+    logger.error('[AIAD] a goal could not be read for its start', { goalId, error: (e as Error).message })
+    throw new MaterializeError('Nexus could not read this goal, so this press built nothing. Try again in a minute.', 500)
+  }
+}
+/** `runs`: from here it is made, so an error can leave something behind. */
+async function startGoal(goalId: string, userId: string | undefined, startAt: unknown, open: CutStart | undefined, runs: () => void) {
   const { materializeProductGoal, goalCampaignNames, MaterializeError } = await import('../ai-goal-materialize.service.js')
   const by = (userId ?? 'user:anonymous') as AdsActor, unknown = startRefusal(startAt, true)
   if (unknown) throw new MaterializeError(unknown, 400)
   const goal = await prisma.adProductGoal.findUnique({ where: { id: goalId } })
   if (!goal || goal.status === 'ARCHIVED') return materializeProductGoal(goalId, userId) // says why not
   const names = goalCampaignNames(goal), market = goal.marketplace ?? ''
-  const cut = open ?? (goal.materializedAt && !goal.planId ? await cutStart({ key: null, market, names, kind: 'goal' }, true) ?? leftGoal(goal, names, market) : null)
+  const cut = open ?? (goal.materializedAt && !goal.planId ? await cutStart({ key: null, market, names, kind: 'goal' }, true) ?? await leftGoal(goal, names, market) : null)
   if (cut === 'runs') throw Object.assign(new MaterializeError('This goal is being started right now. Wait for it: “Started before” says how far it is.', 409), { sure: false })
+  // A goal without an open record was taken over by its mark (leftGoal). When it cannot go on now, the mark of before comes back, or the next press would wait for half an hour.
+  const asBefore = () => prisma.adProductGoal.updateMany({ where: { id: goalId, planId: null }, data: { materializedAt: goal.materializedAt } })
   let stands: Standing | undefined
   if (cut) {
-    try { stands = await whatStands({ market, names, ids: cut.ids, since: cut.since, making: cut.making }) } catch (e) { if (cut.id) await letGo(cut.id); if (e instanceof CannotLook) throw Object.assign(new MaterializeError(e.message, 502), { sure: false }); throw e }
+    try { stands = await whatStands({ market, names, ids: cut.ids, since: cut.since, making: cut.making }) } catch (e) { await (cut.id ? letGo(cut.id) : asBefore()); if (e instanceof CannotLook) throw Object.assign(new MaterializeError(e.message, 502), { sure: false }); throw e }
     // Nothing of it was made: its claim goes, and it starts as new.
     if (!stands.byName.size && !stands.atShop.size) { await prisma.adProductGoal.updateMany({ where: { id: goalId, planId: null }, data: { materializedAt: null } }); stands = undefined }
   }
   const at = cut?.id ? cut.startAt : startAt === 'low' ? 'low' : 'full'
+  runs()
   const out = await keptStart<Answer & { result?: Awaited<ReturnType<typeof materializeProductGoal>>; refused?: Error }>(
     { maker: 'ai-goal', name: goal.name, market, startAt: at, actor: by, asked: names.length, launch: { kind: 'goal', names, goalId } },
     async (moved) => {
@@ -208,12 +223,18 @@ export async function launchGoal(goalId: string, userId: string | undefined, sta
       }
     }, cut?.id || undefined,
   )
-  if (!out.result) throw out.refused
+  if (!out.result) { if (stands && cut && !cut.id) await asBefore(); throw out.refused }
   return typeof out.body.startId === 'string' ? { ...out.result, startId: out.body.startId } : out.result
 }
-/** A goal that was cut off before a start was written down for it, or by another caller: after half an hour nobody makes it any more. */
-function leftGoal(goal: { id: string; materializedAt: Date | null; campaignIds: unknown }, names: string[], market: string): CutStart | null {
-  if (!goal.materializedAt || Date.now() - goal.materializedAt.getTime() < 30 * 60_000) return null
+/**
+ * A goal whose start broke off with an error: it goes on at once. One that was cut off before a start was written down for it, or by another caller: after
+ * half an hour nobody makes it any more. Of two presses at the same moment one goes on with it, and the other hears that it runs.
+ */
+async function leftGoal(goal: { id: string; materializedAt: Date | null; campaignIds: unknown }, names: string[], market: string): Promise<CutStart | 'runs' | null> {
+  if (!goal.materializedAt) return null
+  const first = await brokenOff(goal.id, market, goal.materializedAt)
+  if (!first && Date.now() - goal.materializedAt.getTime() < 30 * 60_000) return null
+  if ((await prisma.adProductGoal.updateMany({ where: { id: goal.id, planId: null, materializedAt: goal.materializedAt }, data: { materializedAt: new Date() } })).count !== 1) return 'runs'
   const ids = (Array.isArray(goal.campaignIds) ? goal.campaignIds : []).flatMap((c) => (typeof (c as { id?: unknown })?.id === 'string' ? [(c as { id: string }).id] : []))
-  return { id: '', since: goal.materializedAt, market, startAt: 'low', ids, making: names[ids.length] ?? null, launch: { kind: 'goal', names, goalId: goal.id } }
+  return { id: '', since: first ?? goal.materializedAt, market, startAt: 'low', ids, making: names[ids.length] ?? null, launch: { kind: 'goal', names, goalId: goal.id } }
 }

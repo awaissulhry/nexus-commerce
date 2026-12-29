@@ -273,30 +273,37 @@ export interface GoalLaunchOptions {
 export const goalCampaignNames = (goal: GoalLike | GoalRow): string[] => planGoalScaffold({ ...goal, products: (Array.isArray(goal.products) ? goal.products : []) as GoalProduct[] }).campaigns.map((c) => c.name)
 
 export async function materializeProductGoal(goalId: string, userId?: string, opts: GoalLaunchOptions = {}) {
-  const goal = await prisma.adProductGoal.findUnique({ where: { id: goalId } })
-  if (!goal) throw new MaterializeError('goal not found', 404)
-  if (goal.status === 'ARCHIVED') throw new MaterializeError('goal is archived', 400)
-  if (opts.stands) return materializeClaimed(goal, userId, opts) // its own claim, from before its server ended (makers/launch.ts)
-  if (goal.materializedAt) throw new MaterializeError('goal is already materialized', 409)
   // CC-24 — claim the goal BEFORE anything is sent. `materializedAt` used to be set only at the end, so a retry during a
   // run (a timeout, a second tab, the dashboard's Launch) or after one that stopped part-way built a second scaffold.
   // The claim is the same column, set atomically; it is let go only when nothing was created.
-  const claimed = await prisma.adProductGoal.updateMany({ where: { id: goal.id, materializedAt: null, status: { not: 'ARCHIVED' } }, data: { materializedAt: new Date() } })
-  if (claimed.count !== 1) throw new MaterializeError('this goal is already being launched or was launched: its campaigns are not built twice', 409)
-  const release = () => prisma.adProductGoal.updateMany({ where: { id: goal.id }, data: { materializedAt: null } }).catch((e: unknown) => {
-    logger.error('[AIAD] goal claim not released', { goalId: goal.id, error: (e as Error).message })
+  const mark = new Date()
+  let ours = false, begun = false
+  const release = () => prisma.adProductGoal.updateMany({ where: { id: goalId, materializedAt: mark }, data: { materializedAt: null } }).catch((e: unknown) => {
+    logger.error('[AIAD] goal claim not released', { goalId, error: (e as Error).message })
   })
   try {
-    return await materializeClaimed(goal, userId, opts)
+    const goal = await prisma.adProductGoal.findUnique({ where: { id: goalId } })
+    if (!goal) throw new MaterializeError('goal not found', 404)
+    if (goal.status === 'ARCHIVED') throw new MaterializeError('goal is archived', 400)
+    if (opts.stands) return await materializeClaimed(goal, userId, opts, () => { begun = true }) // its own claim, from before its server ended (makers/launch.ts)
+    if (goal.materializedAt) throw new MaterializeError('goal is already materialized', 409)
+    ours = true
+    const claimed = await prisma.adProductGoal.updateMany({ where: { id: goalId, materializedAt: null, status: { not: 'ARCHIVED' } }, data: { materializedAt: mark } })
+    if (claimed.count !== 1) { ours = false; throw new MaterializeError('this goal is already being launched or was launched: its campaigns are not built twice', 409) }
+    return await materializeClaimed(goal, userId, opts, () => { begun = true })
   } catch (e) {
-    if (e instanceof MaterializeError && e.releaseClaim) await release()
-    throw e
+    // Whatever broke off before the first campaign was asked for: nothing is made, so the goal is let go and the next press builds it as new.
+    if (ours && (!begun || (e instanceof MaterializeError && e.releaseClaim))) await release()
+    if (begun || e instanceof MaterializeError) throw e
+    logger.error('[AIAD] a start broke off before anything was made', { goalId, error: (e as Error).message })
+    throw new MaterializeError(opts.stands ? 'Nexus could not read all that this start needs, so this press built nothing. Try again in a minute.' : 'Nexus could not read all that this start needs, so nothing was built. Try again in a minute.', 500, true)
   }
 }
 
 type GoalRow = NonNullable<Awaited<ReturnType<typeof prisma.adProductGoal.findUnique>>>
 
-async function materializeClaimed(goal: GoalRow, userId: string | undefined, opts: GoalLaunchOptions) {
+/** `begins`: the first campaign is asked for now, so from here something of the goal can be there. */
+async function materializeClaimed(goal: GoalRow, userId: string | undefined, opts: GoalLaunchOptions, begins: () => void = () => undefined) {
   const goalId = goal.id
 
   // Same bid evidence the preview showed — resolveGoalBids at both ends, so they cannot differ. B-2: Claude's preview
@@ -346,6 +353,7 @@ async function materializeClaimed(goal: GoalRow, userId: string | undefined, opt
   for (const [i, pc] of scaffold.campaigns.entries()) {
     await opts.onCampaign?.({ done: i, total: scaffold.campaigns.length, campaign: pc.name, campaignIds: refs.map((r) => r.id) })
     const rec = new CampaignLaunch(pc.name), startBidEur = pc.startBidCents / 100
+    begins()
     try {
       const camp = await createCampaignLocal({
         name: pc.name, type: 'SP', marketplace: scaffold.marketplace,
@@ -498,24 +506,28 @@ async function finishMaterialize(
   } catch { /* non-fatal */ }
 
   // ── The AutopilotPlan the ad-autopilot cron drives (SUGGEST: propose-only until graduated) ──
-  const plan = await prisma.autopilotPlan.create({ data: {
-    name: goal.name, marketplace: scaffold.marketplace, productGroupName: goal.name,
-    campaignIds: createdIds as never,
-    goal: scaffold.planGoal, autonomy: scaffold.autonomy,
-    guardrails: scaffold.guardrails as never,
-    modules: {
-      bid: { on: true }, budget: { on: true }, placement: { on: true },
-      rank: { on: false }, dayparting: { on: false },
-      harvest: { on: true }, negate: { on: true },
-    } as never,
-    linkedRuleIds: linkedRuleIds as never,
-    ...(off ? { enabled: false } : {}),
-    createdBy: userId ?? 'ai-goal',
-  } })
+  // Together with the goal's own line: a plan that the goal does not know would be made a second time when the start goes on.
+  const { plan, updated } = await prisma.$transaction(async (tx) => {
+    const plan = await tx.autopilotPlan.create({ data: {
+      name: goal.name, marketplace: scaffold.marketplace, productGroupName: goal.name,
+      campaignIds: createdIds as never,
+      goal: scaffold.planGoal, autonomy: scaffold.autonomy,
+      guardrails: scaffold.guardrails as never,
+      modules: {
+        bid: { on: true }, budget: { on: true }, placement: { on: true },
+        rank: { on: false }, dayparting: { on: false },
+        harvest: { on: true }, negate: { on: true },
+      } as never,
+      linkedRuleIds: linkedRuleIds as never,
+      ...(off ? { enabled: false } : {}),
+      createdBy: userId ?? 'ai-goal',
+    } })
 
-  const updated = await prisma.adProductGoal.update({
-    where: { id: goal.id },
-    data: { campaignIds: refs as never, planId: plan.id, materializedAt: new Date() },
+    const updated = await tx.adProductGoal.update({
+      where: { id: goal.id },
+      data: { campaignIds: refs as never, planId: plan.id, materializedAt: new Date() },
+    })
+    return { plan, updated }
   })
   logger.info('[AIAD] goal materialized', { goalId: goal.id, planId: plan.id, campaigns: refs.length, rules: linkedRuleIds.length, errors: errors.length })
   return { goal: updated, planId: plan.id, campaigns: refs, rules: linkedRuleIds, portfolioCheck, verification, errors, launch }

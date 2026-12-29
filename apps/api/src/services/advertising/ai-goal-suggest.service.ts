@@ -13,7 +13,7 @@
  */
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
-import { goalSets } from './ai-goal-materialize.service.js'
+import { goalSets, MaterializeError } from './ai-goal-materialize.service.js'
 import { goalStartBands, type StartBand } from './ai-goal-start-band.js'
 import type { GoalProduct } from './ai-product-goal.service.js'
 
@@ -173,7 +173,13 @@ export async function resolveGoalBids(seedKeywords: string[], marketplace?: stri
   // and no goal starts past a limit nobody saw.
   if (place) {
     const sets = goalSets({ budgetMode: place.budgetMode, products: (Array.isArray(place.products) ? place.products : []) as GoalProduct[] })
-    out.bands = await goalStartBands({ marketplace, portfolioId: place.portfolioId, sets: sets.map((s) => s.products.map((p) => (typeof p?.productId === 'string' && p.productId ? p.productId : null))) })
+    try {
+      out.bands = await goalStartBands({ marketplace, portfolioId: place.portfolioId, sets: sets.map((s) => s.products.map((p) => (typeof p?.productId === 'string' && p.productId ? p.productId : null))) })
+    } catch (e) {
+      // In words for a person, and the claim of the goal is let go: nothing was made, so the next press builds it.
+      logger.error('[AIAD] the own bid limits could not be read', { marketplace, error: (e as Error).message })
+      throw new MaterializeError('Nexus could not read your own bid limits, so it builds nothing yet. Try again in a minute.', 500, true)
+    }
   }
   try {
     const { suggestBids } = await import('./ads-bid-suggest.service.js')

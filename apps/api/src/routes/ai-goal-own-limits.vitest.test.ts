@@ -30,6 +30,17 @@ vi.mock('../services/advertising/ads-cache.js', () => ({ cached: async (_key: st
 vi.mock('../services/advertising/ads-write-gate.js', async (importOriginal) => ({
   ...(await importOriginal<object>()), checkAdsWriteGate: async () => ({ allowed: true, mode: 'sandbox', profileId: 'P-TEST' }), logGateDeny: () => undefined,
 }))
+/** Where a start breaks off with an error of the program, as when the database does not answer: '' nowhere. */
+const broken = vi.hoisted(() => ({ at: '' }))
+const RAW = "Invalid `prisma.adBidPolicy.findMany()` invocation: can't reach database server"
+vi.mock('../services/advertising/ai-goal-start-band.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../services/advertising/ai-goal-start-band.js')>()
+  return { ...real, goalStartBands: async (...a: Parameters<typeof real.goalStartBands>) => { if (broken.at === 'limits') throw new Error(RAW); return real.goalStartBands(...a) } }
+})
+vi.mock('../services/advertising/ads-launch-checks.service.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../services/advertising/ads-launch-checks.service.js')>()
+  return { ...real, launchChecks: async (...a: Parameters<typeof real.launchChecks>) => { if (broken.at === 'checks') throw new Error(RAW); return real.launchChecks(...a) } }
+})
 // Every word is planned at €0.40, and so is the start of the automatic groups.
 vi.mock('../services/advertising/ads-bid-suggest.service.js', () => ({ suggestBids: async (q: { keywords: string[] }) => ({ suggestions: q.keywords.map((keyword) => ({ keyword, suggestedBidCents: 40 })), accountMedianCpcCents: 40 }) }))
 
@@ -131,6 +142,43 @@ describe('each product its own budget: its own campaigns, its own limits', () =>
       const shown = c.role === 'PAT' ? [c.startBidCents] : c.seeds.map((s) => s.bidCents)
       if (c.role !== 'AUTO') expect([c.name, g.targets.map((t) => t.bidCents)]).toEqual([c.name, shown])
     }
+  })
+})
+
+describe('🔴 a start that breaks off: nothing made = the goal is let go; something made = the next press goes on with it, and nothing is made twice', () => {
+  const free = () => database.db.exec('ALTER TABLE "AutopilotPlan" DROP CONSTRAINT IF EXISTS "test_plan"; ALTER TABLE "AdProductGoal" DROP CONSTRAINT IF EXISTS "test_goal"')
+  afterEach(async () => { broken.at = ''; await free() })
+  const WORDS = 'Nexus could not read your own bid limits, so it builds nothing yet. Try again in a minute.'
+  const kept = async (name: string) => { const { aiTarget, budgetMode, products, seedKeywords, marketplace } = goal(); return (await inside(() => database.client.adProductGoal.create({ data: { name, aiTarget, budgetMode, products: products as never, seedKeywords, marketplace } }))).id }
+  const press = async (id: string) => { const r = await app.inject({ method: 'POST', url: `/api/advertising/ai-goals/${id}/materialize`, payload: { startAt: 'low' } }); return { status: r.statusCode, body: r.json() as { ok: boolean; error?: string; sure?: boolean } } }
+  const stands = (name: string) => inside(async () => ({
+    campaigns: await database.client.campaign.count({ where: { name: { startsWith: `[AI] ${name}` } } }), plans: await database.client.autopilotPlan.count({ where: { name } }),
+    rules: await database.client.automationRule.count({ where: { name: { startsWith: `[AI] ${name}` } } }), started: (await database.client.adProductGoal.findFirst({ where: { name } }))!.materializedAt !== null,
+  }))
+  const NOTHING = { campaigns: 0, plans: 0, rules: 0, started: false }, ALL = { campaigns: 6, plans: 1, rules: 4, started: true }
+  it('the look says in words for a person that the limits cannot be read, and shows no plan without them', async () => {
+    broken.at = 'limits'; const r = await app.inject({ method: 'POST', url: '/api/advertising/ai-goals/preview', payload: goal() })
+    expect([r.statusCode, r.json()]).toEqual([500, { ok: false, error: WORDS }])
+  })
+  it.each([['limits', WORDS], ['checks', 'Nexus could not read all that this start needs, so nothing was built. Try again in a minute.']])('it breaks off at the %s, before anything is made: it says so, and the next press builds all of it once', async (at, words) => {
+    const name = `Lamps ${at}`, id = await kept(name)
+    broken.at = at; expect(await press(id)).toEqual({ status: 500, body: { ok: false, error: words } }); expect(await stands(name)).toEqual(NOTHING)
+    broken.at = ''; expect(await press(id)).toMatchObject({ status: 200 }); expect(await stands(name)).toEqual(ALL)
+  })
+  it.each([['plan', 'ALTER TABLE "AutopilotPlan" ADD CONSTRAINT "test_plan" CHECK ("name" <> \'Lamps plan\')'], ['goal', 'ALTER TABLE "AdProductGoal" ADD CONSTRAINT "test_goal" CHECK ("planId" IS NULL OR "name" <> \'Lamps goal\')']])('its campaigns are made, and its %s cannot be written: the next press goes on at once, and nothing is there twice', async (what, no) => {
+    const name = `Lamps ${what}`, id = await kept(name); await database.db.exec(no)
+    const out = await press(id); expect(out).toMatchObject({ status: 500, body: { ok: false, sure: false } }); expect(out.body.error).toMatch(/goes on from there/); expect(out.body.error).not.toMatch(/prisma|constraint|invocation/i)
+    expect(await stands(name)).toEqual({ ...ALL, plans: 0 })
+    await free()
+    // Two tabs at once: one goes on, the other hears that it runs.
+    const both = await Promise.all([press(id), press(id)]); expect(both.map((x) => x.status).sort()).toEqual([200, 409]); expect(await stands(name)).toEqual(ALL)
+    expect((await press(id)).status).toBe(409); expect(await stands(name)).toEqual(ALL)
+  })
+  it.each(['limits', 'checks'])('a press that goes on and breaks off at the %s keeps what stands, and the press after it goes on too', async (at) => {
+    const name = `Lamps on ${at}`, id = await kept(name); await database.db.exec(`ALTER TABLE "AutopilotPlan" ADD CONSTRAINT "test_plan" CHECK ("name" <> '${name}')`); await press(id); await free()
+    const before = await stands(name); expect(before).toMatchObject({ campaigns: 6, plans: 0, started: true })
+    broken.at = at; expect(await press(id)).toMatchObject({ status: 500, body: { ok: false, error: expect.stringMatching(/builds nothing yet|this press built nothing/) } }); expect(await stands(name)).toEqual(before)
+    broken.at = ''; expect((await press(id)).status).toBe(200); expect(await stands(name)).toEqual(ALL)
   })
 })
 

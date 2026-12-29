@@ -100,6 +100,14 @@ export async function cutStart(q: { id: string } | { key: string | null; market:
   if (claim && !(await prisma.$executeRaw`UPDATE "AdBlueprintApplication" SET "progress" = jsonb_set("progress", '{at}', to_jsonb(${new Date().toISOString()}::text)) WHERE "id" = ${row.id} AND "status" = ${STARTING} AND "progress"->>'at' IS NOT DISTINCT FROM ${p.at ?? null}`)) return 'runs'
   return { id: row.id, since: row.startedAt ?? row.createdAt, market: row.marketplace, startAt: AT_OF[row.launchMode ?? ''] ?? 'low', ids: row.createdCampaignIds, making: p.campaign ?? null, launch: keptOf(row.options).launch! }
 }
+/**
+ * A start of this goal broke off with an error after the goal was marked as started: its record says that it ended, so nobody makes it any more. The answer
+ * is when its first start was, because what stands of it can be from an earlier press. Null: no start of it ended since then.
+ */
+export async function brokenOff(goalId: string, market: string, marked: Date): Promise<Date | null> {
+  const rows = await prisma.adBlueprintApplication.findMany({ where: { marketplace: market, options: { path: ['launch', 'goalId'], equals: goalId } }, orderBy: { createdAt: 'asc' }, select: { status: true, createdAt: true, startedAt: true, appliedAt: true } })
+  return rows.some((r) => r.status === 'FAILED' && r.appliedAt != null && r.appliedAt >= marked) ? rows[0]!.startedAt ?? rows[0]!.createdAt : null
+}
 /** It could not go on now (Amazon does not answer): it is open again at once. */
 export const letGo = (id: string): Promise<unknown> => quietly('a start could not be opened again', () => prisma.$executeRaw`UPDATE "AdBlueprintApplication" SET "progress" = jsonb_set("progress", '{at}', to_jsonb('2000-01-01T00:00:00.000Z'::text)) WHERE "id" = ${id} AND "status" = ${STARTING}`)
 

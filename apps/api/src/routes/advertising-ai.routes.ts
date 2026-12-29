@@ -75,7 +75,8 @@ const advertisingAiRoutes: FastifyPluginAsync = async (fastify) => {
       return { ok: true, scaffold, checks }
     } catch (e) {
       if (e instanceof MaterializeError) { reply.status(e.statusCode); return { ok: false, error: e.message } }
-      reply.status(500); return { ok: false, error: (e as Error)?.message }
+      request.log.error({ err: e }, '[AIAD] a goal could not be planned')
+      reply.status(500); return { ok: false, error: 'Nexus could not plan this goal now. Try again in a minute.' }
     }
   })
 
@@ -119,7 +120,9 @@ const advertisingAiRoutes: FastifyPluginAsync = async (fastify) => {
       return { ...result, ok: result.launch.ok, ...(result.launch.ok ? {} : { error: describeLaunch(result.launch) }) }
     } catch (e) {
       if (e instanceof MaterializeError) { reply.status(e.statusCode); return { ok: false, error: e.message, ...('sure' in e ? { sure: false } : {}), ...(e.launch ? { launch: e.launch } : {}) } }
-      reply.status(500); return { ok: false, error: (e as Error)?.message }
+      // Its campaigns, or some of them, are there: what is said is never "nothing was built", and the next press goes on (makers/launch.ts).
+      request.log.error({ err: e, goalId: id }, '[AIAD] a start of a goal broke off')
+      reply.status(500); return { ok: false, sure: false, error: 'Nexus broke off while it built this goal. What is made stands. Press again: it goes on from there, and nothing is made twice.' }
     }
   })
 
