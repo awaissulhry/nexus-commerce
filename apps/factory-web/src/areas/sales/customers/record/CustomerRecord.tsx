@@ -7,7 +7,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import type { PanelRead } from '../../../../record-panels/model'
 import { createTask, listAssignees, setTaskStatus, taskMakeProblem, taskReadProblem } from '../../../../record-panels/tasks/api'
-import { createBody, type Assignable, type TaskDraft } from '../../../../record-panels/tasks/model'
+import { createBody, type Assignable, type TaskDraft, type TaskMade } from '../../../../record-panels/tasks/model'
 import { TaskNewDialog } from '../../../../record-panels/tasks/view/TaskNewDialog'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { usePartyRecord } from '../../../parties/_shared/PartyRecord'
@@ -76,7 +76,6 @@ import { tileOf } from './use-customer-work' // owr-b-5a: the band's need chips 
 import { takesOrders, type CustomerNeeds } from './band-status'
 import Link from 'next/link'
 import { useUndo } from '../../../../lib/undo/use-undo'
-import { useToast } from '@nexus/ui/components'
 
 /**
  * `/w/<company>/sales/customers/<id>` (SCR-033): the customer's record. F-SA-270: its own view (./view/CustomerRecordView), split
@@ -330,9 +329,7 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
 function useCustomerTask(partyId: string, label: string | null, customer: string, prefix: string) {
   const api = useOfficeApi()
   const t = useT('parties')
-  const r = useT('records')
   const { doneWithUndo } = useUndo()
-  const { toast } = useToast()
   const session = useOfficeSession()
   const record = { type: 'Party', id: partyId } as const
   const [state, setState] = useState<{ people: PanelRead<readonly Assignable[]>; busy: boolean } | null>(null)
@@ -349,7 +346,7 @@ function useCustomerTask(partyId: string, label: string | null, customer: string
     setState({ people: { status: 'loading' }, busy: false })
     void readPeople()
   }
-  const onCreate = async (draft: TaskDraft, key: string): Promise<boolean> => {
+  const onCreate = async (draft: TaskDraft, key: string): Promise<TaskMade> => {
     setState((now) => (now ? { ...now, busy: true } : now))
     try {
       const made = await createTask(api, createBody(draft, record), key)
@@ -368,9 +365,8 @@ function useCustomerTask(partyId: string, label: string | null, customer: string
       })
       return true
     } catch (error) {
-      toast(r(taskMakeProblem(error).key), 'danger')
       setState((now) => (now ? { ...now, busy: false } : now))
-      return false
+      return taskMakeProblem(error)
     }
   }
   const dialog = state ? <TaskNewDialog recordLabel={label} people={state.people} me={session.user.id} busy={state.busy} onRetryPeople={() => void readPeople()} onCreate={onCreate} onClose={() => setState(null)} /> : null

@@ -221,8 +221,8 @@ export function Tasks() {
 
   // ---- writes --------------------------------------------------------------------------------------------------------
   const taskOf = (id: string): TaskItem | null => items.find((item) => item.id === id) ?? (shownOpen?.id === id ? shownOpen : null)
-  const failed = (error: unknown, read = taskWriteProblem) => {
-    const problem = read(error)
+  const failed = (error: unknown) => {
+    const problem = taskWriteProblem(error)
     setNotice({ key: problem.key, tone: problem.tone })
     if (problem.reload) {
       void load()
@@ -230,7 +230,7 @@ export function Tasks() {
     }
   }
   /** One change: busy, the API, the answer kept for the popup, the list read again. */
-  const change = async (run: () => Promise<TaskItem | TaskItem[]>, done: TasksNotice | null, read = taskWriteProblem): Promise<boolean> => {
+  const change = async (run: () => Promise<TaskItem | TaskItem[]>, done: TasksNotice | null): Promise<boolean> => {
     setBusy(true)
     setNotice(null)
     try {
@@ -241,7 +241,7 @@ export function Tasks() {
       await load()
       return true
     } catch (error) {
-      failed(error, read)
+      failed(error)
       return false
     } finally {
       setBusy(false)
@@ -372,9 +372,18 @@ export function Tasks() {
           void change(() => setTaskStatus(api, task, 'OPEN'), { key: 'notice.undone', tone: 'success', params: { title: task.title } })
         },
         onCreate: async (draft, key) => {
-          const ok = await change(() => createTask(api, createBody(draft, null), key), { key: 'notice.created', tone: 'success', params: { title: draft.title.trim() } }, taskMakeProblem)
-          if (ok) setDialog(null)
-          return ok
+          setBusy(true)
+          try {
+            await createTask(api, createBody(draft, null), key)
+          } catch (error) {
+            return taskMakeProblem(error)
+          } finally {
+            setBusy(false)
+          }
+          setDialog(null)
+          setNotice({ key: 'notice.created', tone: 'success', params: { title: draft.title.trim() } })
+          await load()
+          return true
         },
         onBulkDone: () => void bulk('DONE', {}, (count) => ({ key: 'notice.bulkDone', tone: 'success', params: { count } })),
         onReassign: async (assigneeId) => {

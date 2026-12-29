@@ -1077,8 +1077,7 @@ function Docked({ host, model, actions, base, reminder, wall, talk }: { host: Do
               void loadFollowers()
               return true
             } catch (error) {
-              base.notify({ ns: 'records', key: taskMakeProblem(error).key, tone: 'danger' })
-              return false
+              return taskMakeProblem(error)
             } finally {
               setTaskBusy(false)
             }
