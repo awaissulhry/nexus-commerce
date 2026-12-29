@@ -74,7 +74,7 @@
   gap: var(--nds-space-12);
 }
 /* A place's name is long ("Bulk rack, linings, by the north dock"): it has the whole row. */
-.fw-lc-form > .fw-lc-pair > :first-child {
+.fw-lc-pair > .fw-lc-whole {
   grid-column: 1 / -1;
 }
 

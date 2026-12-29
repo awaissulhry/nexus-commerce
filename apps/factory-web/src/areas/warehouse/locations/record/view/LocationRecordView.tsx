@@ -456,7 +456,7 @@ function PlaceCard({ model, actions, location, parent, editable, parentHref, sit
           >
             {refusal && !refusal.field && <Banner tone="danger" title={t(refusal.key)} />}
             <div className="fw-lc-pair">
-              <Field label={t('lc.field.name')} required error={problem ? t(problem) : refusal?.field === 'name' ? t(refusal.key) : undefined}>
+              <Field className="fw-lc-whole" label={t('lc.field.name')} required error={problem ? t(problem) : refusal?.field === 'name' ? t(refusal.key) : undefined}>
                 <Input value={draft.name} maxLength={120} onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))} />
               </Field>
               <Field label={t('lc.field.kind')} hint={kindFixed(location.kind) ? w('wd.loc.record.kindFixed') : undefined}>

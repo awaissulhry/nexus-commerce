@@ -147,6 +147,9 @@ describe('what the server says no to', () => {
     expect(packProblem(refusal('refusal/PACKED_BY_OTHER'))).toEqual({ key: 'problem.PACKED_BY_OTHER', detail: null, reload: false })
     expect(packProblem(refusal('refusal/NOT_IN_A_BOX', '2 pieces are in no box yet.'))).toMatchObject({ detail: '2 pieces are in no box yet.' })
     expect(packProblem(refusal('version')).reload).toBe(true)
+    // Any other refusal: the server's sentence, in the reader's language where it has one.
+    const noNote = new ApiError('conflict', 409, 'conflict', 'This shipment has no delivery note.', null, [{ path: 'papers', message: 'x', words: { en: 'This shipment has no delivery note.', it: 'Questa spedizione non ha un DDT.' } }])
+    expect([packProblem(noNote).detail, packProblem(noNote, 'it').detail]).toEqual(['This shipment has no delivery note.', 'Questa spedizione non ha un DDT.'])
     expect(packProblem(refusal('override/SHIP_UNRELEASED', 'Only released garments ship: …'))).toEqual({ key: 'problem.TAKEN', detail: null, reload: false })
     expect(packProblem(new Error('offline')).key).toBe('problem.lost')
   })

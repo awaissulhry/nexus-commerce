@@ -442,7 +442,7 @@
       "waitsYes": "{quantity} sono su {order}, che aspetta un sì"
     },
     "openOrder": "Apri {order}",
-    "findShort": "Materiale, posto, tuta"
+    "findShort": "Scansiona o scrivi…"
   },
   "pane": {
     "from": "comprato da {name}",
@@ -729,6 +729,5 @@
     "tooMany": "Lì non ce ne sono così tanti: al massimo {count}.",
     "upTo": "fino a {count} capi",
     "all": "Tutti e {count}"
-  },
-  "chosen": "Selezionata"
+  }
 }

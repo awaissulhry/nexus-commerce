@@ -126,7 +126,7 @@
     },
     "reservedYes": "Reserved",
     "reservedNo": "Nothing reserved",
-    "searchShort": "Material, lot, hide, place"
+    "searchShort": "Scan or type: material"
   },
   "adj": {
     "title": "Adjust stock",

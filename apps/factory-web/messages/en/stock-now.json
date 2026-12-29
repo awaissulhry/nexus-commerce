@@ -442,7 +442,7 @@
       "waitsYes": "{quantity} are on {order}, which waits for a yes"
     },
     "openOrder": "Open {order}",
-    "findShort": "Material, place, suit"
+    "findShort": "Scan or type: material"
   },
   "pane": {
     "from": "bought from {name}",
@@ -729,6 +729,5 @@
     "tooMany": "So many do not lie there: at most {count}.",
     "upTo": "up to {count} pieces",
     "all": "All {count}"
-  },
-  "chosen": "Selected"
+  }
 }

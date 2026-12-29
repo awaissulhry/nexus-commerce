@@ -92,33 +92,39 @@ async function notePages(files: FilesRuntime, caller: CommandCaller, note: { rea
 }
 
 /** The papers of one shipment, in their order: the courier's own label, then the ones that are ours. */
-async function partsOf(files: FilesRuntime, callers: PackCallers, shipmentId: string, withLabels: boolean | readonly string[], idempotencyKey?: string): Promise<{ readonly number: string; readonly theirs: Uint8Array[]; readonly ours: Uint8Array[] }> {
+async function partsOf(files: FilesRuntime, callers: PackCallers, shipmentId: string, withLabels: boolean | readonly string[], idempotencyKey?: string): Promise<{ readonly number: string; readonly labelled: boolean; readonly theirs: Uint8Array[]; readonly ours: Uint8Array[] }> {
   const { caller } = callers
   const context = officeContextOf(caller)
   const shipment = await caller.withClient((client) => readShipment(client, shipmentId))
   assertMay(context, SHIPPING_PACK, SHIPPING_PACK, shipment)
   const read = (file: Parameters<typeof fileAsPdf>[2]) => fileAsPdf(files, caller, file)
+  // Where the goods arrived, or came back, no box needs a label: not ours, and never the courier's used one. The delivery note prints alone.
+  const labelled = marksPrintable({ status: shipment!.status, office: true })
   const theirs: Uint8Array[] = []
-  for (const label of await courierLabelFilesOf(caller, shipment!)) theirs.push(...(await read(label)))
+  for (const label of labelled ? await courierLabelFilesOf(caller, shipment!) : []) theirs.push(...(await read(label)))
   const ours: Uint8Array[] = []
   const bench = await caller.withClient((client) => readBench(client, shipment!.id))
   const filled = bench.parcels.filter((parcel) => bench.lines.some((line) => line.parcelId === parcel.id) && (typeof withLabels === 'boolean' ? withLabels : withLabels.includes(parcel.id)))
-  // Where the goods arrived, or came back, a box needs no label: the delivery note prints alone.
-  if (filled.length > 0 && marksPrintable({ status: shipment!.status, office: true })) ours.push((await marksPdfOf(callers, shipment!.id, { parcelIds: filled.map((parcel) => parcel.id) }, idempotencyKey ? `${idempotencyKey}.labels` : undefined)).pdf)
+  if (labelled && filled.length > 0) ours.push((await marksPdfOf(callers, shipment!.id, { parcelIds: filled.map((parcel) => parcel.id) }, idempotencyKey ? `${idempotencyKey}.labels` : undefined)).pdf)
   const live = await caller.withClient((client) => liveDdtOf(client, shipment!.id))
   if (live) {
     ours.push(...(await notePages(files, caller, live)))
     await noteOpened(caller, shipment!, serverClock.now(), idempotencyKey ? `${idempotencyKey}.note` : undefined)
   }
-  return { number: shipment!.number, theirs, ours }
+  return { number: shipment!.number, labelled, theirs, ours }
 }
 
 /** `labels: false`: the label printer took the box labels already; a list: only these boxes still need theirs. A box never gets a second one from this PDF. */
 export async function papersPdf(files: FilesRuntime, callers: PackCallers, shipmentIds: readonly string[], { labels = true }: { readonly labels?: boolean | readonly string[] | undefined } = {}, idempotencyKey?: string): Promise<{ pdf: Buffer; fileName: string }> {
   const all: Awaited<ReturnType<typeof partsOf>>[] = []
   for (const [index, shipmentId] of [...new Set(shipmentIds)].entries()) all.push(await partsOf(files, callers, shipmentId, labels, idempotencyKey ? `${idempotencyKey}.${index}` : undefined))
-  const words = 'There is no paper of this shipment yet: pack it first.'
-  if (all.every((entry) => entry.theirs.length + entry.ours.length === 0)) throw new DomainError('invalid_state', words, [{ path: 'papers', message: words }])
+  if (all.every((entry) => entry.theirs.length + entry.ours.length === 0)) {
+    // Goods that arrived were packed: what is missing is the note (their invoice travelled in its place).
+    const words = all.some((entry) => entry.labelled)
+      ? { en: 'There is no paper of this shipment yet: pack it first.', it: 'Questa spedizione non ha ancora documenti: prima va imballata.' }
+      : { en: 'This shipment has no delivery note.', it: 'Questa spedizione non ha un DDT.' }
+    throw new DomainError('invalid_state', words.en, [{ path: 'papers', message: words.en, words }])
+  }
   const title = `${all.map((entry) => entry.number).join(', ')} label and note`
   const inOrder = all.flatMap((entry) => [...entry.theirs, ...entry.ours])
   // Several shipments: each one's label before its own papers; when a courier's file can not be joined, ours alone.
