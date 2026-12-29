@@ -3,7 +3,8 @@ import { join, posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { FIRST_ROWS, wayTo } from './rows-in-sight'
-import { lineOf, toneOf, wordsOf } from './said-above'
+import { lineOf, saysTheSame, toneOf, wordsOf } from './said-above'
+import { seenOnly } from './seen-only'
 import { inSight } from './use-said-in-sight'
 
 const SRC = fileURLToPath(new URL('../..', import.meta.url))
@@ -89,6 +90,14 @@ describe('what a page says at its top is also said at the foot', () => {
     expect(wordsOf(line({ desc: 'It did not go.', button: 'Dismiss' }))).toBe('It did not go.')
     expect(toneOf(line({ classes: 'nds-banner danger' }))).toBe('danger')
     expect(toneOf(line({ classes: 'nds-banner neutral' }))).toBe('info')
+  })
+  it('a line that counts is said once for a press; two answers are said both', () => {
+    expect(saysTheSame('Sent 5 s ago', 'Sent 16 s ago')).toBe(true)
+    expect(saysTheSame('Saving…', 'Saved.')).toBe(false)
+  })
+  it('at the foot the words are for the eyes only, for the line is read aloud by itself; the same words are the same message', () => {
+    expect(seenOnly('Saved.').props).toMatchObject({ 'aria-hidden': true, children: 'Saved.' })
+    expect(seenOnly('Saved.')).toBe(seenOnly('Saved.'))
   })
   it('stands in the place of every shell; the bars of Scrap bring their rows into sight', () => {
     expect(readFileSync(join(SRC, 'lib/undo/place.tsx'), 'utf8')).toContain('  useSaidAbove()\n')

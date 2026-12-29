@@ -43,8 +43,8 @@ export function RulesListPage() {
   const asked = wanted ?? changedWord(params?.get('show') === 'changed', params?.get('by') === 'me', params?.get('when') === 'month')
   const [address] = useState(() => addressAsks(asked))
   const [open, setOpen] = useState<RuleId | null>(isRuleId(wanted) ? wanted : null)
-  /** Asked for while the window of another rule is open: it opens when that one is closed. */
-  const [next, setNext] = useState<RuleId | null>(null)
+  /** Asked for while the window of a rule is open: another rule, or what was changed. It is shown when that window is closed. */
+  const [next, setNext] = useState<RuleId | { readonly mine: boolean; readonly month: boolean } | null>(null)
   const [tab, setTab] = useState<RuleTab>(() => (isRuleId(wanted) ? tabOfRule(wanted) : isTab(params?.get('in')) ? (params!.get('in') as RuleTab) : 'selling'))
   const [show, setShow] = useState<Show>(params?.get('show') === 'changed' ? 'changed' : 'all')
   const [only, setOnly] = useState({ mine: params?.get('by') === 'me', month: params?.get('when') === 'month' })
@@ -132,20 +132,27 @@ export function RulesListPage() {
     setTab(tabOfRule(rule))
     write({ tab: tabOfRule(rule), show, rule })
   }
+  const showChanged = (changed: { readonly mine: boolean; readonly month: boolean }) => {
+    setNext(null)
+    setOpen(null)
+    setShow('changed')
+    setOnly({ mine: changed.mine, month: changed.month })
+  }
+  /** The open window closes first, and says what is not saved. The page in it goes on reading its own terms. */
+  const after = (what: NonNullable<typeof next>) => {
+    setNext(what)
+    if (open) write({ tab, show, rule: open })
+  }
   // Asked for while the list stands open already (the search, the bell): the rule's window opens, or what was changed is shown.
   useEffect(() => {
     if (!address.asks(asked)) return
     if (isRuleId(wanted)) {
-      if (open && open !== wanted) {
-        setNext(wanted)
-        // The page in the open window goes on reading its own terms.
-        return write({ tab, show, rule: open })
-      }
+      if (open && open !== wanted) return after(wanted)
       openRule(wanted)
     } else if (params?.get('show') === 'changed') {
-      setOpen(null)
-      setShow('changed')
-      setOnly({ mine: params.get('by') === 'me', month: params.get('when') === 'month' })
+      const changed = { mine: params.get('by') === 'me', month: params.get('when') === 'month' }
+      if (open) return after(changed)
+      showChanged(changed)
       read()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the address asks for something else
@@ -208,7 +215,7 @@ export function RulesListPage() {
           onClose={() => {
             if (next) {
               read()
-              return openRule(next)
+              return typeof next === 'string' ? openRule(next) : showChanged(next)
             }
             setOpen(null)
             write({ tab, show, rule: null })

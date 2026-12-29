@@ -227,6 +227,6 @@ describe('the address of a question', () => {
     expect(readFileSync(new URL('./RulesListPage.tsx', import.meta.url), 'utf8')).toContain('leaving={next !== null}')
     expect(readFileSync(new URL('./RuleWindow.tsx', import.meta.url), 'utf8')).toMatch(/if \(!leaving\) return\s+if \(unsaved\(\)\) setWarned\(true\)/)
     // The bell's "what was changed", with the page open already.
-    expect(readFileSync(new URL('./RulesListPage.tsx', import.meta.url), 'utf8')).toMatch(/address\.asks\(asked\)[\s\S]*setShow\('changed'\)/)
+    expect(readFileSync(new URL('./RulesListPage.tsx', import.meta.url), 'utf8')).toMatch(/if \(open\) return after\(changed\)\s+showChanged\(changed\)/)
   })
 })

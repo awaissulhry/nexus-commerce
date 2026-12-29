@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useToast } from '@nexus/ui/components'
+import { seenOnly } from './seen-only'
 import { seenAround, SAID_MS } from './use-said-in-sight'
 
 /**
@@ -23,6 +24,9 @@ const flat = (text: string | null | undefined): string => (text ?? '').replace(/
 /** The words of a line: its title, else what stands under it; never the words of its buttons. */
 export const wordsOf = (line: ParentNode): string => flat(line.querySelector('.nds-banner-title')?.textContent) || flat(line.querySelector('.nds-banner-desc')?.textContent)
 
+/** A line that counts ("sent 5 s ago") says the same each second: it is said once for a press; "Saving…" and "Saved." are two. */
+export const saysTheSame = (one: string, other: string): boolean => one.replace(/\d+/g, '') === other.replace(/\d+/g, '')
+
 /** The line that came with this change, when it came alone. */
 export function lineOf(change: Pick<MutationRecord, 'type' | 'target' | 'addedNodes'>): Element[] {
   const around = (change.target.nodeType === 1 ? (change.target as Element) : change.target.parentElement)?.closest(LINE)
@@ -42,6 +46,7 @@ export function useSaidAbove(): void {
     let at = 0
     let where = ''
     const waiting = new Map<Element, ReturnType<typeof setTimeout>>()
+    let last = { words: '', press: 0 }
     const press = () => {
       at = Date.now()
       where = window.location.pathname
@@ -54,7 +59,10 @@ export function useSaidAbove(): void {
       waiting.delete(line)
       if (!line.isConnected || line.getClientRects().length === 0 || where !== window.location.pathname) return
       const words = wordsOf(line)
-      if (words && line.getBoundingClientRect().bottom <= seenAround(line).top) toast(words, toneOf(line), { duration: SAID_MS })
+      if (!words || line.getBoundingClientRect().bottom > seenAround(line).top) return
+      if (last.press === at && saysTheSame(last.words, words)) return
+      last = { words, press: at }
+      toast(seenOnly(words), toneOf(line), { duration: SAID_MS })
     }
     const watch = new MutationObserver((changes) => {
       if (!recent()) return

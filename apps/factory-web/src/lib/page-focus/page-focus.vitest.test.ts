@@ -4,13 +4,18 @@ import { describe, expect, it } from 'vitest'
 import { focusBack, isAnew, pressedNow } from './page-focus'
 
 const FIELD = /^(INPUT|SELECT|TEXTAREA)$/
-interface Look { name?: string; tag?: string; there?: boolean; off?: boolean; row?: string; col?: string }
-const part = ({ name = '', tag = 'BUTTON', there = true, off = false, row, col }: Look, parent: HTMLElement | null = null) =>
+interface Look { name?: string; tag?: string; there?: boolean; off?: boolean; row?: string; col?: string; item?: string; heading?: string }
+const part = ({ name = '', tag = 'BUTTON', there = true, off = false, row, col, item, heading }: Look, parent: HTMLElement | null = null) =>
   ({
     tagName: tag, isConnected: there, tabIndex: 0, textContent: name, parentElement: parent,
     getAttribute: () => null,
     matches: (asked: string) => (asked === ':disabled' ? off : FIELD.test(tag)),
-    closest: (css: string) => (row && css === '.ag-row' ? { getAttribute: () => row } : row && css === '.ag-cell' ? { getAttribute: () => col } : null),
+    closest: (css: string) => {
+      const line = { textContent: item, getAttribute: () => row, querySelector: () => (heading ? { textContent: heading } : null) }
+      if (css === '.ag-row') return row ? line : null
+      if (css === '.ag-cell') return row ? { getAttribute: () => col } : null
+      return css.startsWith('li,') && item ? line : null
+    },
     getClientRects: () => [1],
   }) as unknown as HTMLElement
 const place = (parts: () => HTMLElement[], there = true) =>
@@ -59,6 +64,39 @@ describe('the focus stays on the page', () => {
     const third = part({ name: 'Change limit · One' })
     draw([third])
     expect(focusBack(again, page, false)).toBe(third)
+  })
+  it('one card "Record A · Approve" goes and card B comes with its own "Approve": it does not get the focus', () => {
+    for (const [a, b] of [
+      [{ item: 'Record A 3 pieces Approve' }, { item: 'Record B 3 pieces Approve' }],
+      [{ item: 'Waits Record A', heading: 'Record A' }, { item: 'Waits Record B', heading: 'Record B' }],
+      // A list that only counts its rows.
+      [{ row: '0', item: 'Record A Approve' }, { row: '0', item: 'Record B Approve' }],
+    ] as const) {
+      const first = part({ name: 'Approve', ...a })
+      const { page, draw } = pageOf([first])
+      const pressed = pressedNow(first, page)
+      Object.assign(first, { isConnected: false })
+      const [next, same] = [part({ name: 'Approve', ...b }), part({ name: 'Approve', ...a })]
+      draw([next])
+      expect(focusBack(pressed, page, false)).toBeNull()
+      expect(isAnew(pressed, next)).toBe(false)
+      draw([next, same])
+      expect(focusBack(pressed, page, false)).toBe(same)
+    }
+    // Cards that are only boxes: how what is around the button begins.
+    const box = (words: string) => ({ textContent: words, parentElement: null, isConnected: true, querySelectorAll: () => [] }) as unknown as HTMLElement
+    const first = part({ name: 'Approve' }, box('Record A Cancel Approve'))
+    const { page, draw } = pageOf([first])
+    const pressed = pressedNow(first, page)
+    Object.assign(first, { isConnected: false })
+    draw([part({ name: 'Approve' }, box('Record B Cancel Approve'))])
+    expect(focusBack(pressed, page, false)).toBeNull()
+  })
+  it('who turned the wheel, pressed another key, or let half a minute pass is not taken back', () => {
+    const code = readFileSync(join(import.meta.dirname, 'page-focus.ts'), 'utf8')
+    expect(code).toMatch(/const wheel = \(\) => \{\s+if \(nowhere\(\)\) forget\(\)/)
+    expect(code).toContain('if (!event.repeat) forget()')
+    expect(code).toContain('if (Date.now() - lastKey > FORGET_MS) return forget()')
   })
   it('forty lines say "Remove" and one goes: the focus is on none of the others', () => {
     const lines = [part({ name: 'Remove' }), part({ name: 'Remove' })]
@@ -113,9 +151,9 @@ describe('the focus stays on the page', () => {
     draw([search])
     expect(focusBack(pressed, page, true)).toBeNull()
   })
-  it('the office has it on every page, and the heads of a grid show the ring', () => {
+  it('the office and the portal have it on every page, and the heads of a grid show the ring', () => {
     const src = join(import.meta.dirname, '../..')
-    expect(readFileSync(join(src, 'shell/office/OfficeShell.tsx'), 'utf8')).toContain('  usePageFocusStays()\n')
+    for (const shell of ['shell/office/OfficeShell.tsx', 'portal/shell/PortalShell.tsx']) expect(readFileSync(join(src, shell), 'utf8')).toContain('  usePageFocusStays()\n')
     expect(readFileSync(join(src, 'shell/grid-edges.css'), 'utf8')).toContain(':is(.ag-header-cell, .ag-header-group-cell):focus-visible {\n  outline: 2px solid')
   })
 })
