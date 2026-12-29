@@ -1,7 +1,7 @@
 import { test } from '@playwright/test'
 import { endChecks } from './golden-flow/_harness/checks'
 import { Flow } from './golden-flow/_harness/flow'
-import { loadStage, PLAN_STAGES, stageNames } from './golden-flow/_harness/stages'
+import { inPart, loadStage, PLAN_STAGES, stageNames } from './golden-flow/_harness/stages'
 
 /**
  * The one end-to-end W1 test (PLAN §4.7, B-W1-06): one brand size-run order, from a new customer to a paid invoice and a
@@ -15,6 +15,8 @@ import { loadStage, PLAN_STAGES, stageNames } from './golden-flow/_harness/stage
  * Run it with `node scripts/factory/browser-golden-flow.mjs` (it starts the stack and the web on a fresh database).
  */
 
+/** One part of three (`--part 2/3`): the other parts' stages are not of this run, so none is counted as skipped. */
+const part = process.env.FACTORY_BGF_PART || undefined
 const only = new Set((process.env.FACTORY_BGF_STAGES ?? '').split(',').map((name) => name.trim()).filter(Boolean))
 let flow: Flow
 
@@ -29,7 +31,7 @@ test.afterAll(async () => {
   await flow?.close()
 })
 
-for (const name of stageNames()) {
+for (const name of stageNames().filter((stage) => inPart(part, stage))) {
   test(name, async () => {
     test.skip(only.size > 0 && !only.has(name), 'not in --stages')
     const loaded = await loadStage(name)
@@ -51,7 +53,7 @@ for (const name of stageNames()) {
 }
 
 // ── B-TH-302 (threads plan TH-1a): the Orders sheet of two customers and the brand wall's DOM scan, on the W1 world ──
-test('th1a-sheet', async () => {
+if (inPart(part, 'th1a-sheet')) test('th1a-sheet', async () => {
   test.skip(only.size > 0 && !only.has('th1a-sheet'), 'not in --stages')
   const { default: stage } = (await import('./golden-flow/th1a-sheet')) as { default: { proves: string; run: (flow: Flow) => Promise<void> } }
   test.info().annotations.push({ type: 'extra', description: 'TH-1a: not a stage of PLAN §4.7' }, { type: 'proves', description: stage.proves })
@@ -65,7 +67,7 @@ test('th1a-sheet', async () => {
 // ── end B-TH-302 ──
 
 // ── B-TH-227 (threads plan TH-1b): a request like an e-mail from customer A's portal to a quote draft, behind the brand wall ──
-test('th1b-request', async () => {
+if (inPart(part, 'th1b-request')) test('th1b-request', async () => {
   test.skip(only.size > 0 && !only.has('th1b-request'), 'not in --stages')
   const { default: stage } = (await import('./golden-flow/th1b-request')) as { default: { proves: string; run: (flow: Flow) => Promise<void> } }
   test.info().annotations.push({ type: 'extra', description: 'TH-1b: not a stage of PLAN §4.7' }, { type: 'proves', description: stage.proves })
@@ -102,7 +104,7 @@ const THREADS_STAGES: readonly (readonly [string, string, () => Promise<ThreadsS
   // Somebody is hurt and who said "I am coming" does not arrive: the last of the floor, for a call stands on every page of it.
   ['floor-hurt', 'nobody arrives', () => import('./golden-flow/floor-hurt') as Promise<ThreadsStage>],
 ]
-for (const [name, slice, load] of THREADS_STAGES) {
+for (const [name, slice, load] of THREADS_STAGES.filter(([stage]) => inPart(part, stage))) {
   test(name, async () => {
     test.skip(only.size > 0 && !only.has(name), 'not in --stages')
     const { default: stage } = await load()

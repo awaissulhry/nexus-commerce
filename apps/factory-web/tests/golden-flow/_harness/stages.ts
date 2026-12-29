@@ -58,6 +58,20 @@ const FILE = /^(\d{2}[a-z]?-[a-z0-9-]+)\.ts$/
 // Sent order, its Buyer says yes in the portal's design window, Sales confirms and the order reads it approved; alone on a fresh stack too.
 export const AFTER_STAGES: Readonly<Record<string, readonly string[]>> = Object.freeze({ '07-order': ['th8-dock'], '16-close': ['th9-order-page', 'cp-portal-draft', 'cp-design-yes', 'th10-serial'] })
 
+/**
+ * GitHub runs the flow in three parts beside each other (`--part 2/3`), each on a fresh stack of its own and with the end checks at its end:
+ *   1  the plan's road, where a stage needs the one before it, with the order page's dock on it;
+ *   2  the stages after that road (AFTER_STAGES of 16-close): the order page's end stage alone takes a quarter of the whole time;
+ *   3  every other stage. A new one is here by itself, so none is ever left out.
+ * A stage outside part 1 runs alone on a fresh stack (above): it makes the world it needs. Without `--part` all run one after the other.
+ */
+export function partOf(name: string): 1 | 2 | 3 {
+  if ((PLAN_STAGES as readonly string[]).includes(name) || AFTER_STAGES['07-order']!.includes(name)) return 1
+  return AFTER_STAGES['16-close']!.includes(name) ? 2 : 3
+}
+/** Of `--part n/3`: does this run hold the stage? No part asked: every stage. */
+export const inPart = (part: string | undefined, name: string): boolean => !part || Number(part.split('/')[0]) === partOf(name)
+
 /** The plan's stages and any other stage file of the folder, in name order; a stage of AFTER_STAGES right after its own. */
 export function stageNames(): string[] {
   const files = readdirSync(DIR).map((name) => FILE.exec(name)?.[1]).filter((name): name is string => Boolean(name))
