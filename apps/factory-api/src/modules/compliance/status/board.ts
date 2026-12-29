@@ -4,6 +4,7 @@ import { CERTIFICATES_VIEW } from '@nexus/factory-domain/compliance/certificates
 import { linesOf, type GateLine, type GateMarket, type GateTarget } from '@nexus/factory-domain/compliance/gates/gate'
 import { checkOf, notApplying, byGateOrder, ownerOf, type RequirementRow } from '@nexus/factory-domain/compliance/requirements/rules'
 import { boardRowMeets, cellOf, cellWords, expiryMonths, needsAction, windowEnd, type ActionInput, type BoardStatus, type CellSummary } from '@nexus/factory-domain/compliance/status/board'
+import { checkInBoth, notApplyingInBoth } from '@nexus/factory-domain/compliance/gates/in-italian'
 import { gapTypeOf, type GapType } from '@nexus/factory-domain/compliance/reports/rules'
 import { QUALITY_LOTS_VIEW } from '@nexus/factory-domain/quality/lab/permissions'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
@@ -330,6 +331,7 @@ export async function statusCell(request: FastifyRequest, query: { readonly styl
           state: line.state,
           message: line.message,
           fix: line.fix,
+          said: checkInBoth(line),
           evidence: line.evidence,
           who: line.who,
           fixPlace: line.fixPlace,
@@ -340,6 +342,7 @@ export async function statusCell(request: FastifyRequest, query: { readonly styl
           state: 'NOT_NEEDED' as const,
           message: why,
           fix: null,
+          said: { message: notApplyingInBoth(why, requirement), fix: null },
           evidence: null,
           who: owner(requirement).who,
           fixPlace: owner(requirement).fix,

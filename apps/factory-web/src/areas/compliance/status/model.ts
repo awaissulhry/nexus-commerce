@@ -363,11 +363,16 @@ export function boardCsvRows(rows: readonly BoardRow[], markets: readonly string
   })])
 }
 
-/** The refusals as rows of a file (no person on a refusal; an override's office person stays out of the file too). */
-export const feedCsvRows = (events: readonly GateEvent[], words: { gate: (gate: Gate) => string; state: (state: FeedState) => string }): (string | number | null)[][] =>
-  events.map((event) => [event.at, words.gate(event.gate), event.subject.number ?? event.subject.id, event.style?.code ?? null, event.colourway, event.size, event.marketCode, event.requirement.code, words.state(event.state), event.reason])
+/** A sentence the server has for both readers, in the reader's own. */
+export const inOwn = (words: { readonly en: string; readonly it: string }, locale: string | undefined): string => (locale === 'it' ? words.it : words.en)
+/** Why, in the reader's language; what a person wrote stays as written. */
+export const reasonOf = (event: Pick<GateEvent, 'reason' | 'said'>, locale: string | undefined): string => (event.said ? inOwn(event.said, locale) : event.reason)
 
-export const actionsCsvRows = (lines: readonly ActionLine[]): (string | number | null)[][] => lines.map((line) => [line.severity, line.styleCode, line.marketCode, line.requirementCode, line.who, line.words])
+/** The refusals as rows of a file (no person on a refusal; an override's office person stays out of the file too). */
+export const feedCsvRows = (events: readonly GateEvent[], words: { gate: (gate: Gate) => string; state: (state: FeedState) => string; locale?: string }): (string | number | null)[][] =>
+  events.map((event) => [event.at, words.gate(event.gate), event.subject.number ?? event.subject.id, event.style?.code ?? null, event.colourway, event.size, event.marketCode, event.requirement.code, words.state(event.state), reasonOf(event, words.locale)])
+
+export const actionsCsvRows = (lines: readonly ActionLine[], words: (line: ActionLine) => string = (line) => line.words): (string | number | null)[][] => lines.map((line) => [line.severity, line.styleCode, line.marketCode, line.requirementCode, line.who, words(line)])
 
 /** The print window's address (a new tab; the filters of the board go with it). */
 export const printAddress = (prefix: string, address: StatusAddress): string => `${prefix}/compliance/status/print${statusAddressText({ ...address, f2: '', days: 7 })}`

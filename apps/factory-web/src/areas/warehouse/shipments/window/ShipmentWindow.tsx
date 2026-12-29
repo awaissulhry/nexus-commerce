@@ -253,7 +253,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
       if (atDoor) return false
       if (passable && again) setLeaving({ warnings: passable, ...again })
       else {
-        const said = writeProblem(error)
+        const said = writeProblem(error, locale)
         setProblem({ key: said.key, detail: said.detail ?? null })
         if (said.reload) void load()
       }
@@ -342,7 +342,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
         setLeaving({ warnings: passable, words: t('foot.delivered'), run: (next) => void deliver(next).then(delivered) })
         return 'asked'
       }
-      const said = writeProblem(error)
+      const said = writeProblem(error, locale)
       setProblem({ key: said.key, detail: said.detail ?? null })
       void load()
       return 'refused'
@@ -534,7 +534,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
           onOpenDdt: () => {
             if (!shipment) return
             void signedDdtLink(api, shipment.id).then(openPresigned, (error: unknown) => {
-              const said = writeProblem(error)
+              const said = writeProblem(error, locale)
               setProblem({ key: said.key, detail: said.detail ?? null })
             })
           },

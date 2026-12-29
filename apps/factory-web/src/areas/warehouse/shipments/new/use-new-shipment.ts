@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useMemo, useRef, useState } from 'react'
+import { useLocale } from '../../../../lib/i18n/provider'
 import type { ApiClient } from '../../../../lib/api/client'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { addLines, createShipment, getShipment, readyToShip, type Shipment, type TransportBy } from '../api'
@@ -57,6 +58,7 @@ export type NewShipmentDone = { readonly kind: 'created' | 'joined'; readonly ga
 export function useNewShipment(input: { readonly api: ApiClient; readonly defaults: () => NewShipmentDefaults; readonly onCreated: (shipment: Shipment, done: NewShipmentDone) => void; readonly onClosed?: () => void; readonly unreleased?: boolean }) {
   const { api, defaults, onCreated, onClosed } = input
   const unreleased = input.unreleased === true
+  const locale = useLocale()
   const [model, setModel] = useState<NewShipmentModel | null>(null)
   const key = useRef<string | null>(null)
   // F-CW-301: the reads of a selection belong to the window that asked them (a window closed or opened again drops the earlier ones).
@@ -178,7 +180,7 @@ export function useNewShipment(input: { readonly api: ApiClient; readonly defaul
         setModel((current) => (current ? { ...current, busy: false, anyway } : current))
         return
       }
-      const problem = writeProblem(error)
+      const problem = writeProblem(error, locale)
       setModel((current) => (current ? { ...current, busy: false, anyway: null, refused: { words: { key: problem.key }, detail: problem.detail ?? null } } : current))
     }
   }, [api, model, onCreated])
