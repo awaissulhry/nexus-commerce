@@ -10,6 +10,7 @@ import type { WorkOrderStatus } from '@nexus/factory-domain/production/work-orde
 import type { PlannedOperation } from '@nexus/factory-domain/production/work-orders/spec'
 import { isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
+import { canNumber } from '../../../platform/numbering/first-use'
 import type { CommandTx } from '../../../core/command'
 import { madeToMeasureOf } from '../../compliance/certificates/of-cell'
 import { piecesWithRest } from '../one-first/store'
@@ -503,7 +504,5 @@ export async function draftHeld(tx: CommandTx, workOrder: Pick<Header, 'id' | 'n
   }
 }
 
-/** The company has an ACTIVE number series of this kind. */
-export async function hasSeries(db: Reader, companyId: string, kind: 'WORK_ORDER' | 'BATCH'): Promise<boolean> {
-  return (await db.numberSeries.count({ where: { companyId, kind, status: 'ACTIVE' } })) > 0
-}
+/** The company numbers this kind: an active series, or the one its first use makes. */
+export const hasSeries = (db: Reader, companyId: string, kind: 'WORK_ORDER' | 'BATCH'): Promise<boolean> => canNumber(db, companyId, kind)

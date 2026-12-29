@@ -5,13 +5,15 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { previewNumber as printedNext } from '@nexus/factory-domain/numbering/format'
-import { isFiscalKind, MAX_NUMBER, scopeKeyFor, yearOfScope, type DocumentKind } from '@nexus/factory-domain/numbering/kinds'
+import { DEFAULT_SERIES_CODE, isFiscalKind, MAX_NUMBER, scopeKeyFor, yearOfScope, type DocumentKind } from '@nexus/factory-domain/numbering/kinds'
 import { OVERRIDE_REFUSALS, PREVIEW_PERMISSIONS, seriesWouldIssue, typedNumberOf, typedNumberProblems, type OverridableKind, type OverrideRefusal } from '@nexus/factory-domain/numbering/override'
 import { NUMBERING_OVERRIDE, NUMBERING_VIEW } from '@nexus/factory-domain/numbering/permissions'
+import { usualReset } from '@nexus/factory-domain/numbering/start'
 import type { CommandTools, CommandTx } from '../../core/command'
 import { actorOf, requireContext } from '../../core/context'
 import { serverClock } from '../../core/time'
 import type { NumberPreview, OverrideCheck } from './contract'
+import { firstNumberShown } from './first-use'
 import { companyDay } from '../../core/zones'
 
 /**
@@ -126,7 +128,11 @@ export async function previewOf(db: Reader, input: { readonly companyId: string;
   let code = input.code ?? null
   if (code === null) {
     const codes = await db.numberSeries.findMany({ where: { companyId: input.companyId, kind: input.kind, status: 'ACTIVE' }, select: { code: true }, distinct: ['code'], orderBy: { code: 'asc' } })
-    if (codes.length === 0) return none('noSeries')
+    if (codes.length === 0) {
+      // The first paper of this kind makes the series (./first-use): its number is said as any other.
+      const first = await firstNumberShown(db, input.companyId, input.kind, input.date)
+      return first === null ? none('noSeries') : { ...base, code: DEFAULT_SERIES_CODE, scopeKey: scopeKeyFor(usualReset(input.kind), input.date), number: first, newPeriod: true, held: null }
+    }
     if (codes.length > 1) return none('several')
     code = codes[0]!.code
   }

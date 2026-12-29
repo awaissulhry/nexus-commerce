@@ -185,7 +185,7 @@ export interface NewSeriesRow {
 }
 
 /** One series written and audited in the caller's command (also ./start: the missing ones). */
-export async function insertSeries({ tx, audit, now, context }: CommandTools, row: NewSeriesRow): Promise<SeriesView> {
+export async function insertSeries({ tx, audit, now, context }: Pick<CommandTools, 'tx' | 'audit' | 'now' | 'context'>, row: NewSeriesRow): Promise<SeriesView> {
   const id = newId()
   const made = await tx.numberSeries.create({
     data: { id, ...row, fiscal: isFiscalKind(row.kind), nextValue: row.startValue, createdAt: now, updatedAt: now, createdById: context.audience === 'office' ? context.actorId : null },
