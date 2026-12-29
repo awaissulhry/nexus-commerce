@@ -78,6 +78,7 @@ import { assertReadPrices, whoMayReadPrices, withoutPrices } from '../portal/tas
 import { isNoAnswerProblem, isNotTakenProblem, isSignInProblem, type EmailFailureCode, type EmailWaitReason, type MailboxProblem } from '@nexus/factory-domain/email/mailbox'
 import { MAILBOX_ROW, settingsOf, type Mailbox } from './mailbox/account'
 import type { SentMail } from './port'
+import { aboutForCustomer } from './about'
 import { assertMaySendAs, assertOwnPapers, goesOnIn, mailNamesOf, noNames } from './in-whose-name'
 import { answersAgain, heldWords, holdOf, LAPSED_WORDS, recordStop, sayFull, tooManyAsked } from './mailbox/queue'
 import { saidOf } from './mailbox/said'
@@ -550,11 +551,12 @@ export async function listThreadEmails(caller: CommandCaller, record: RecordRef,
     const { thread, scope } = await officeRecord(client, record)
     if (!(await mayOnConversation(client, context, THREADS_READ, record, scope))) throw new NotFoundError('Record not found.')
     // The designer's wall: a mail names addresses, and its words are the customer's conversation: none of it for a factory designer, at any step.
-    if (designerStepOf(actorOf(context), record.type, scope) !== null) return { emails: [], nextCursor: null, ...noNames() }
+    if (designerStepOf(actorOf(context), record.type, scope) !== null) return { emails: [], nextCursor: null, about: null, ...noNames() }
     const now = new Date()
     // A customer all companies share: in whose name the next mail goes, and who may write it.
     const names = scope.companyId === null ? await mailNamesOf(client, context, { threadId: thread?.id ?? null, partyId: scope.partyId ?? null }, now) : noNames()
-    if (!thread) return { emails: [], nextCursor: null, ...names }
+    const about = await aboutForCustomer(client, record, scope.partyId ?? null)
+    if (!thread) return { emails: [], nextCursor: null, about, ...names }
     const rows = await client.emailOutbound.findMany({
       where: { AND: [{ threadId: thread.id }, afterCursor(cursor, 'queuedAt') as Prisma.EmailOutboundWhereInput] },
       orderBy: [{ queuedAt: 'desc' }, { id: 'desc' }],
@@ -563,7 +565,7 @@ export async function listThreadEmails(caller: CommandCaller, record: RecordRef,
     })
     const shown = rows.slice(0, page.limit)
     const last = shown.at(-1)
-    return { emails: shown.map((row) => emailViewOf(row, now)), nextCursor: rows.length > page.limit && last ? encodeCursor({ at: last.queuedAt, id: last.id }) : null, ...names }
+    return { emails: shown.map((row) => emailViewOf(row, now)), nextCursor: rows.length > page.limit && last ? encodeCursor({ at: last.queuedAt, id: last.id }) : null, about, ...names }
   })
 }
 

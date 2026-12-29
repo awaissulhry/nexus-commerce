@@ -295,8 +295,8 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   }, [api, key, server.cursor])
   const loadEmails = useCallback(async () => {
     try {
-      const { emails: list, goesOn, companies } = await listEmails(api, key)
-      setMailNames({ goesOn, companies })
+      const { emails: list, goesOn, companies, about } = await listEmails(api, key)
+      setMailNames({ goesOn, companies, about })
       setEmails(new Map(list.flatMap((email) => (email.messageId ? [[email.messageId, email] as const] : []))))
     } catch {
       // The mail states are a detail of the cards: without them the messages still show.
@@ -817,7 +817,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       canPick: can.readFiles,
       to: work.to,
       cc: work.cc,
-      subject: work.subject || defaultSubject(lastSubject, host.recordLabel),
+      subject: work.subject || defaultSubject(lastSubject, mailNames.about, host.recordLabel),
       contacts,
       // B-TH-289 (B-TH-096; T8-F05): on a message to the customer — reminders are Home's (home.view), held offline.
       followUp: !passesOn && followUpOffered(work.draft.mode, { remind: true })

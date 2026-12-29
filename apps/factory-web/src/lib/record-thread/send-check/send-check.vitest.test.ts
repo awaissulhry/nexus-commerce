@@ -84,9 +84,14 @@ describe('each chip with its organisation', () => {
   it('a reply opens with the record’s contact in To and a subject', () => {
     expect(defaultTo(alpha, BRAND_ALPHA.tradeName)).toEqual([{ address: BRAND_ALPHA.contact.email, name: BRAND_ALPHA.contact.name, kind: 'PARTY', organisation: BRAND_ALPHA.tradeName }])
     expect(defaultTo([], 'x')).toEqual([])
-    expect(defaultSubject('Label position', 'SO-1')).toBe('Re: Label position')
-    expect(defaultSubject('Re: Label position', 'SO-1')).toBe('Re: Label position')
-    expect(defaultSubject(null, 'SO-1')).toBe('SO-1')
+    expect(defaultSubject('Label position', 'Your order 1', 'SO-1')).toBe('Re: Label position')
+    expect(defaultSubject('Re: Label position', 'Your order 1', 'SO-1')).toBe('Re: Label position')
+    // The first mail: the customer's own words, never our number, also before the server said them.
+    expect(defaultSubject(null, 'Your order 1 (PO-77)', 'SO-1')).toBe('Your order 1 (PO-77)')
+    expect(defaultSubject(null, '', 'SO-1')).toBe('')
+    expect(defaultSubject(null, undefined, 'SO-1')).toBe('')
+    expect(defaultSubject(null, undefined, 'Made-up brand')).toBe('Made-up brand')
+    expect(defaultSubject(null, null, 'PO-1')).toBe('PO-1')
   })
 
   it('a reply needs a recipient, at most 50 addresses and a subject under 200 characters', () => {
