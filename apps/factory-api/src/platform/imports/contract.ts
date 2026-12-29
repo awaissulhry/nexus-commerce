@@ -19,7 +19,7 @@ import { presignedView } from '../files/contract'
 
 const issue = z.object({ path: z.string(), message: z.string() })
 // owr-b-67 (BLOCKS.md A7): a warning carries its code and `overridable: true` (factory-domain imports/importer.ts RowIssue).
-const rowIssue = z.object({ column: z.string().optional(), message: z.string(), code: z.string().optional(), overridable: z.boolean().optional() })
+const rowIssue = z.object({ column: z.string().optional(), message: z.string(), words: z.object({ en: z.string(), it: z.string() }).optional(), code: z.string().optional(), overridable: z.boolean().optional() })
 const mapping = z.record(z.string().min(1).max(200), z.string().max(64).nullable())
 
 export const jobView = output({

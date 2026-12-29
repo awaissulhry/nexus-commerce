@@ -29,7 +29,7 @@ export type NumberFormat = (typeof NUMBER_FORMATS)[number]
 
 const issue = z.object({ path: z.string(), message: z.string() })
 // owr-b-67 (BLOCKS.md A7): a warning carries its code and `overridable: true` (platform/imports contract rowIssue).
-const rowIssue = z.object({ column: z.string().optional(), message: z.string(), code: z.string().optional(), overridable: z.boolean().optional() })
+const rowIssue = z.object({ column: z.string().optional(), message: z.string(), words: z.object({ en: z.string(), it: z.string() }).optional(), code: z.string().optional(), overridable: z.boolean().optional() })
 
 /** platform/imports/contract.ts jobView. */
 export const importJobSchema = z.object({

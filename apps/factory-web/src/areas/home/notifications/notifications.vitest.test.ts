@@ -240,7 +240,7 @@ describe('a notification in the person’s language (PLT-152)', () => {
     expect(sentenceWords(softer, en, 'en')).toBe('Ada changed a rule at Seed A: who counts the stock may also say yes to the count')
     expect(sentenceWords({ ...softer, messageKey: 'notifications.rules.softerMany', params: { actorId: 'u1', count: 2 } }, it_, 'it')).toBe('Ada ha reso meno severe 2 regole di Seed A: guarda in Impostazioni › Regole')
     const built = new Set(['/admin/rules'])
-    expect(openAddress({ anchor: 'rule:countYes', record: softer.record, companyId: 'c1' }, built)).toBe('/admin/rules?rule=countYes')
+    expect(openAddress({ anchor: 'rule:countYes', record: softer.record, companyId: 'c1' }, built)).toBe('/admin/rules?question=countYes')
     expect(openAddress({ anchor: 'rule:changed', record: softer.record, companyId: 'c1' }, built)).toBe('/admin/rules?show=changed&when=month')
   })
 

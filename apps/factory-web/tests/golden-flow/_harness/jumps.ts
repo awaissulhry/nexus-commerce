@@ -10,6 +10,8 @@ export interface Jump {
   readonly moved: ReadonlyArray<{ readonly name: string; readonly right: number; readonly down: number }>
   /** All of them moved, the pressed one too: the whole part of the page slipped. */
   readonly all: boolean
+  /** What came, went, grew or shrank in front of it, with how many pixels: the reason. */
+  readonly because: readonly string[]
 }
 
 /** Runs in the page, before its own scripts. `window.__jumped` is the walk's own door. */
@@ -27,6 +29,27 @@ export function watchJumps(): void {
     for (let up: Element | null = one; up; up = up.parentElement) sum += up.scrollTop + up.scrollLeft
     return sum
   }
+  /** Everything that stands in front of a part, from its own neighbours up to the page, with its size. */
+  const inFront = (one: Element): Map<Element, { readonly high: number; readonly wide: number }> => {
+    const found = new Map<Element, { readonly high: number; readonly wide: number }>()
+    for (let up: Element | null = one; up && up !== document.body; up = up.parentElement)
+      for (let before = up.previousElementSibling; before; before = before.previousElementSibling) {
+        const box = before.getBoundingClientRect()
+        if (box.width > 0 && box.height > 0) found.set(before, { high: Math.round(box.height), wide: Math.round(box.width) })
+      }
+    return found
+  }
+  const since = (was: ReturnType<typeof inFront>, is: ReturnType<typeof inFront>): string[] => {
+    const words = (one: Element) => `“${((one as HTMLElement).innerText || String(one.className) || one.tagName).trim().replace(/\s+/g, ' ').slice(0, 70)}”`
+    const reasons: string[] = []
+    for (const [one, size] of is) {
+      const old = was.get(one)
+      if (!old) reasons.push(`came: ${words(one)} (${size.wide} × ${size.high})`)
+      else if (Math.abs(old.high - size.high) > LEAST_PX || Math.abs(old.wide - size.wide) > LEAST_PX) reasons.push(`grew ${size.wide - old.wide} × ${size.high - old.high}: ${words(one)}`)
+    }
+    for (const [one, size] of was) if (!is.has(one)) reasons.push(`went: ${one.isConnected ? words(one) : String(one.className).slice(0, 60)} (${size.wide} × ${size.high})`)
+    return reasons.slice(0, 5)
+  }
   window.addEventListener(
     'pointerdown',
     (event) => {
@@ -39,6 +62,7 @@ export function watchJumps(): void {
         const box = boxOf(one)
         return box ? [{ one, box, name: nameOf(one) }] : []
       })
+      const front = inFront(part)
       const { pathname } = location
       const before = scrolled(part)
       const name = nameOf(pressed)
@@ -51,7 +75,7 @@ export function watchJumps(): void {
         })
         const moved = now.filter((one) => Math.abs(one.right) > LEAST_PX || Math.abs(one.down) > LEAST_PX)
         if (moved.length === 0) return
-        ;(window as unknown as { __jumped?: (jump: unknown) => void }).__jumped?.({ page: pathname, pressed: name, moved: moved.slice(0, 8), all: moved.length === now.length })
+        ;(window as unknown as { __jumped?: (jump: unknown) => void }).__jumped?.({ page: pathname, pressed: name, moved: moved.slice(0, 8), all: moved.length === now.length, because: since(front, inFront(around)) })
       }, LATER_MS)
     },
     true,

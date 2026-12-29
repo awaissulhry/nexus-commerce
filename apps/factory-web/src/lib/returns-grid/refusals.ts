@@ -204,7 +204,7 @@ export function refusalWordsOf(error: unknown, door: Door, kind: WriteKind = 'ro
     case 'not_found':
       return error.kind === 'not_found' && kind === 'photos' ? PHOTOS_CHANGED[door] : KIND_WORDS[error.kind][door]
     case 'forbidden':
-      if (error.message === NOT_A_PRICE_HOLDER.portal.en) return NOT_A_PRICE_HOLDER[door]
+      if (error.english === NOT_A_PRICE_HOLDER.portal.en) return NOT_A_PRICE_HOLDER[door]
       return door === 'office' && kind !== 'row' ? (kind === 'amount' ? HELD.decide : HELD.inspect) : KIND_WORDS.forbidden[door]
     case 'conflict':
     case 'invalid': {
