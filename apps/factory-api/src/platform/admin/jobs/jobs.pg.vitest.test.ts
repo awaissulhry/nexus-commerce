@@ -8,12 +8,16 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
-import { defineCron } from '../../../core/cron'
-import { recordedCron, runNowCron, runNowListKey, runRequested, type CronRunSettings, type RunNowRequest } from '../../../core/cron-runs'
+import { defineCron, runTick } from '../../../core/cron'
+import { heard, recordedCron, runNowCron, runNowListKey, runRequested, type CronRunSettings, type RunNowRequest } from '../../../core/cron-runs'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { activeTenants } from '../../outbox/system'
 import { testRedis, type TestRedis } from '../../outbox/testing'
 import { useHealthRedis } from './redis'
+import { jobsWatchClock, watchJobs } from './watch'
+import { ensureBuiltInRules } from '../../alerts/built-in'
+import { callerFor, COMMAND_SETTINGS } from '../../../core/command'
+import { systemContext } from '../../outbox/system'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts' // fx-7
 
 /**
@@ -106,7 +110,7 @@ describe('every cron writes its run', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     )
     await expect(job.run({ name: 'invoicing.sdiPoll', scheduledAt: new Date(Date.now() - 30_000) })).rejects.toThrow('did not answer')
     const [row] = await admin(`SELECT id, status, error FROM "CronRun" WHERE "jobKey" = 'invoicing.sdiPoll' AND "tenantId" = $1`, [tenantA])
-    expect(row).toMatchObject({ status: 'FAILED', error: 'Error: the database did not answer in time (made up)' })
+    expect(row).toMatchObject({ status: 'FAILED', error: "Error: it stopped before its end. The server's log says more." })
     const [audit] = await admin(`SELECT action FROM "AuditLog" WHERE "recordId" = $1`, [row!.id])
     expect(audit!.action).toBe('jobs.runFailed')
     const [emitted] = await admin(`SELECT payload FROM "OutboxEvent" WHERE type = 'jobs.run_finished' AND subject = $1`, [row!.id])
@@ -121,7 +125,7 @@ describe('GET /admin/jobs', () => {
     expect(answer.waitingKnown).toBe(true)
     expect(answer.jobs.length).toBeGreaterThan(40)
     expect(answer.jobs.find((job) => job.key === 'outbox.lag')).toMatchObject({ state: 'ok', runs7d: 1, failures7d: 0, lastRun: { status: 'SUCCEEDED' } })
-    expect(answer.jobs.find((job) => job.key === 'invoicing.sdiPoll')).toMatchObject({ state: 'failing', failures7d: 1, lastRun: { status: 'FAILED', error: 'Error: the database did not answer in time (made up)' } })
+    expect(answer.jobs.find((job) => job.key === 'invoicing.sdiPoll')).toMatchObject({ state: 'failing', failures7d: 1, lastRun: { status: 'FAILED', error: "Error: it stopped before its end. The server's log says more." } })
     expect(answer.jobs.find((job) => job.key === 'compliance.certificateExpiry')).toMatchObject({ state: 'never', lastRun: null, runNow: { held: null } })
     expect(answer.jobs.find((job) => job.key === 'notifications.digest')?.runNow.held).toBe('SCHEDULE_ONLY')
     expect(answer.jobs.find((job) => job.key === 'currency.ecbDaily')?.runNow.held).toBe('SWITCHED_OFF')
@@ -196,5 +200,96 @@ describe('Run now', () => {
     } finally {
       useHealthRedis({ redis: connection, prefix: redis.prefix })
     }
+  })
+})
+
+describe('a job that goes on past what it could not do', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const KEY = 'purchasing.chaseReminders'
+  const log = heard(LOG)
+  let broken = true
+  const job = () =>
+    recordedCron(
+      defineCron({
+        name: KEY,
+        schedule: '30 9 * * *',
+        run: async () => {
+          if (broken) log.error({ err: Object.assign(new Error('no such address ada@example.com'), { name: 'SmtpError' }), tenantId: tenantA }, 'a chase reminder could not be sent')
+        },
+      }),
+      settings,
+    )
+  /** One tick, so many minutes ago; the run's own times are set back too (the clock of a test does not wait). */
+  const tick = async (minutesAgo: number) => {
+    const at = new Date(Math.floor(Date.now() / 1000) * 1000 - minutesAgo * 60_000)
+    await job().run({ name: KEY, scheduledAt: at })
+    await db.admin.query('ALTER TABLE "CronRun" DISABLE TRIGGER USER')
+    await admin(`UPDATE "CronRun" SET "startedAt" = $1, "finishedAt" = $1 WHERE key = $2`, [at, `${KEY}@${at.getTime() / 1000}`])
+    await db.admin.query('ALTER TABLE "CronRun" ENABLE TRIGGER USER')
+  }
+  const statuses = async (tenant: string) => (await admin(`SELECT status FROM "CronRun" WHERE "jobKey" = $1 AND "tenantId" = $2 ORDER BY "scheduledAt"`, [KEY, tenant])).map((row) => row.status)
+  const alerts = () => admin(`SELECT "tenantId", state::text AS state, "dedupeKey", "recordLabel", facts FROM "Alert" WHERE "ruleKind" = 'JOB_FAILING' ORDER BY "raisedAt"`)
+  const events = async () => Number((await admin(`SELECT count(*) AS n FROM "OutboxEvent" WHERE type = 'jobs.run_finished' AND payload->>'jobKey' = $1`, [KEY]))[0]!.n)
+
+  beforeAll(async () => {
+    // The jobs of the tests above are no matter here.
+    await db.admin.query('ALTER TABLE "CronRun" DISABLE TRIGGER USER')
+    await db.admin.query('DELETE FROM "CronRun"')
+    await db.admin.query('ALTER TABLE "CronRun" ENABLE TRIGGER USER')
+    for (const tenantId of [tenantA, tenantB]) await ensureBuiltInRules(callerFor(database, systemContext(tenantId, 'test')), COMMAND_SETTINGS)
+  })
+
+  it('is a failed run of the business it names, and of no other, in words that name nobody', async () => {
+    await tick(40)
+    expect(await statuses(tenantA)).toEqual(['FAILED'])
+    expect(await statuses(tenantB)).toEqual(['SUCCEEDED'])
+    const [row] = await admin(`SELECT error FROM "CronRun" WHERE "jobKey" = $1 AND status = 'FAILED'`, [KEY])
+    expect(row!.error).toBe('Not done: 1\n1× a chase reminder could not be sent · SmtpError')
+    const shown = (await jobOf(KEY)) as unknown as Record<string, unknown>
+    expect(shown).toMatchObject({ state: 'failing', lastGoodAt: null, failsInRow: 1, lastFailure: { whole: false, count: 1, cause: 'AWAY' } })
+  })
+
+  it('one bad night of a job of the night tells the Owner, once; a failure that goes on is one turn for the log', async () => {
+    expect(await watchJobs({ database, log: LOG })).toEqual({ raised: 1, cleared: 0 })
+    await tick(30)
+    await tick(20)
+    expect(await statuses(tenantA)).toEqual(['FAILED', 'FAILED', 'FAILED'])
+    expect(await events()).toBe(1)
+    expect(await watchJobs({ database, log: LOG })).toEqual({ raised: 0, cleared: 0 })
+    const [alert] = await alerts()
+    expect(alert).toMatchObject({ tenantId: tenantA, state: 'OPEN', dedupeKey: `JOB_FAILING:${tenantA}:MAIL`, recordLabel: 'Nexus', facts: { topic: 'MAIL', jobs: KEY, late: 0 } })
+    const [rule] = await admin(`SELECT r."recipientRoleId", r.enabled FROM "AlertRule" r WHERE r."ruleKind" = 'JOB_FAILING' AND r."tenantId" = $1`, [tenantA])
+    expect(rule!.enabled).toBe(true)
+  })
+
+  it('goes by itself when the job runs again, and the page is told that it turned', async () => {
+    broken = false
+    await tick(10)
+    expect(await events()).toBe(2)
+    expect(await watchJobs({ database, log: LOG })).toEqual({ raised: 0, cleared: 1 })
+    expect((await alerts()).map((row) => row.state)).toEqual(['RESOLVED'])
+    const shown = (await jobOf(KEY)) as unknown as Record<string, unknown>
+    expect(shown).toMatchObject({ state: 'ok', failsInRow: 0, lastFailure: { cause: 'AWAY' } })
+    expect(shown.lastGoodAt).not.toBeNull()
+  })
+
+  it('a scheduler that stands still is noticed from outside: a job late by twice its time', async () => {
+    await db.admin.query('ALTER TABLE "CronRun" DISABLE TRIGGER USER')
+    await admin(`UPDATE "CronRun" SET "scheduledAt" = "scheduledAt" - interval '3 days', "startedAt" = "startedAt" - interval '3 days', "finishedAt" = "finishedAt" - interval '3 days' WHERE "jobKey" = $1 AND "tenantId" = $2`, [KEY, tenantB])
+    await db.admin.query('ALTER TABLE "CronRun" ENABLE TRIGGER USER')
+    expect(await watchJobs({ database, log: LOG })).toEqual({ raised: 1, cleared: 0 })
+    expect((await alerts()).filter((row) => row.tenantId === tenantB)).toEqual([expect.objectContaining({ state: 'OPEN', facts: expect.objectContaining({ late: 1 }) })])
+  })
+
+  it('a Run now that could not do all of its work says so too', async () => {
+    broken = true
+    const outcome = await runRequested([defineCron({ name: KEY, schedule: '30 9 * * *', run: async () => log.error({ err: new Error('x'), tenantId: tenantA }, 'a chase reminder could not be sent') })], { tenantId: tenantA, jobKey: KEY, requestId: newId(), requestedById: user, askedAt: new Date().toISOString() }, settings)
+    expect(outcome).toBe('failed')
+  })
+
+  it('the watch runs when Redis stands still: it asks for no claim, and the other jobs run no tick then', async () => {
+    const silent = { set: () => Promise.reject(new Error('Connection is closed.')) } as unknown as Redis
+    const settings = { redis: silent, prefix: 'made-up', log: LOG }
+    expect(await runTick(jobsWatchClock({ database, log: LOG }), new Date(), settings)).toBe('ran')
+    expect(await runTick(defineCron({ name: 'made.up', schedule: '* * * * *', run: async () => {} }), new Date(), settings)).toBe('no_lock')
   })
 })

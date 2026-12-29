@@ -15,6 +15,7 @@ import { FACTS, unfinishedPage, type FactId } from '../services/products-tabs/fa
 import { FactError, saveFact, undoFact, type FactUndo } from '../services/products-tabs/facts-write.js'
 import { TEXT_KINDS, type TextKind } from '../services/products-tabs/places.js'
 import { tabCounts } from '../services/products-tabs/counts.js'
+import { aiFactsAsk, aiFactsLook, aiFactsSave, aiFactsUndo, aiKindSave } from '../services/products-tabs/ai-facts.js'
 import { copyManyPlan, copyManyStart } from '../services/products-tabs/copy-many.js'
 import { copyDo, CopyError, copyPlan, copyUndo, proposeWords, type CopyUndo, type CopyWrite, type WordAsk } from '../services/products-tabs/copy-markets.js'
 import { REPAIR_KINDS, repairDo, RepairError, repairPlan, repairUndo, type RepairKind } from '../services/products-tabs/ebay-repairs.js'
@@ -169,6 +170,16 @@ export default async function productsTabsRoutes(fastify: FastifyInstance) {
   fastify.post<{ Params: { id: string } }>('/products-tabs/copy/:id/words', async (request, reply) => { try { return { words: await proposeWords(request.params.id, (Array.isArray(body(request).items) ? body(request).items : []) as WordAsk[]) } } catch (error) { return answer(reply, error) } })
   fastify.post<{ Params: { id: string } }>('/products-tabs/copy/:id/do', async (request, reply) => { try { return await copyDo(request.params.id, ((Array.isArray(body(request).writes) ? body(request).writes : []) as CopyWrite[]).map((w) => ({ spot: text(w?.spot), fact: text(w?.fact), productIds: texts(w?.productIds), value: typeof w?.value === 'string' ? w.value : '', was: typeof w?.was === 'string' ? w.was : '' })), person(request), runOf(body(request).run)) } catch (error) { return answer(reply, error) } })
   fastify.post('/products-tabs/copy/undo', async (request, reply) => { const { undo } = body(request); try { return { ok: true, ...(await copyUndo(Array.isArray(undo) ? texts(undo, 200) : (undo as CopyUndo), person(request))) } } catch (error) { return answer(reply, error) } })
+
+  // ── AI fills the facts (Make ready and the sheet of the studio): asking spends money, saving changes the product ──────────────
+  type Facts = { Params: { id: string }; Querystring: { place?: string } }
+  /** `EBAY:IT`, or `EBAY:IT@<account>` for another account of the shop. */
+  const placeOf = (value: unknown) => { const [spot, account] = text(value).split('@'); return `${spot.toUpperCase()}${account ? `@${account}` : ''}` }
+  fastify.get<Facts>('/products-tabs/ai-facts/:id', async (request, reply) => { try { return await aiFactsLook(request.params.id, placeOf(request.query.place)) } catch (error) { return answer(reply, error) } })
+  fastify.post<Facts>('/products-tabs/ai-facts/:id/ask', async (request, reply) => { const b = body(request); try { return await aiFactsAsk(request.params.id, placeOf(b.place), { which: b.which === 'ALL' ? 'ALL' : 'MUST', filled: b.filled === true }) } catch (error) { return answer(reply, error) } })
+  fastify.post<Facts>('/products-tabs/ai-facts/:id/kind', async (request, reply) => { try { return await aiKindSave(request.params.id, placeOf(body(request).place), text(body(request).kind).slice(0, 200), person(request)) } catch (error) { return answer(reply, error) } })
+  fastify.post<Facts>('/products-tabs/ai-facts/:id/save', async (request, reply) => { try { return await aiFactsSave(request.params.id, placeOf(body(request).place), ((Array.isArray(body(request).writes) ? body(request).writes : []) as Array<Record<string, unknown> | null>).map((w) => ({ fact: text(w?.fact), value: typeof w?.value === 'string' ? w.value.trim().slice(0, 4_000) : '', was: typeof w?.was === 'string' ? w.was : '' })), person(request)) } catch (error) { return answer(reply, error) } })
+  fastify.post('/products-tabs/ai-facts/undo', async (request, reply) => { try { return await aiFactsUndo(texts(body(request).undo, 20), person(request)) } catch (error) { return answer(reply, error) } })
 
   // ── The eBay item: three repairs (the window of one listing). Looking reads eBay; sending is off behind a switch ──
   const kindOf = (value: unknown): RepairKind => { const kind = REPAIR_KINDS.find((k) => k === value); if (!kind) throw new RepairError('Nexus does not know this repair.', 400); return kind }

@@ -1,8 +1,9 @@
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
-import { archiveLocationContract, createLocationContract, listLocationsContract, moveLocationContract, updateLocationContract } from './contract'
+import { archiveLocationContract, createLocationContract, listLocationsContract, moveLocationContract, startPlacesContract, updateLocationContract } from './contract'
 import { archiveLocation, createLocation, listLocations, moveLocation, updateLocation } from './locations'
 import { manifest } from './manifest'
+import { startPlaces } from './usual'
 
 /**
  * The locations of each site (B-W1-22; SCM-176, SCM-177, SCM-178): the tree per site, and create, rename, move and
@@ -14,6 +15,8 @@ export default defineRoutes('inventory.locations', manifest, async (app) => {
   app.post('/inventory/locations', { schema: createLocationContract }, async (request, reply) =>
     reply.code(201).send({ location: await createLocation(request, request.body, idempotencyKeyFrom(request)) }),
   )
+
+  app.post('/inventory/locations/usual', { schema: startPlacesContract }, async (request) => startPlaces(request, request.body.siteId, idempotencyKeyFrom(request)))
 
   app.patch('/inventory/locations/:locationId', { schema: updateLocationContract }, async (request) => ({
     location: await updateLocation(request, request.params.locationId, request.body, idempotencyKeyFrom(request)),

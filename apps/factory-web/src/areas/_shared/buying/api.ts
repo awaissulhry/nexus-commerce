@@ -18,6 +18,10 @@ export async function listSites(api: ApiClient, companyId: string | null, signal
   return answer.sites.filter((site) => !companyId || site.companyId === companyId).sort((a, b) => a.code.localeCompare(b.code))
 }
 
+/** The plant a window begins with: the one that is chosen, else the first that has a place (a new one is empty yet, and its people wait for nothing), else the first. */
+export const firstPlant = <Site extends Pick<SiteOption, 'id' | 'locations'>>(sites: readonly Site[], chosen: string | null | undefined): Site | null =>
+  sites.find((site) => site.id === chosen) ?? sites.find((site) => site.locations.length > 0) ?? sites[0] ?? null
+
 const partyRowSchema = z.object({
   id: z.string(),
   companyId: z.string().nullable(),

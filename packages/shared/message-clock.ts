@@ -3,8 +3,9 @@
  *
  *   Amazon    24 hours from the first message nobody answered, weekends too: it counts for the shop's score.
  *   Etsy      24 hours for the FIRST message of a chat only (Star Seller); later ones have our own goal.
- *   Instagram, Messenger   a wall, not a score: after 24 hours from the buyer's last message nobody may answer freely.
- *   eBay, Shopify and the others   no rule: our own goal (Messages › Settings, 24 hours when nobody set one).
+ *   Instagram, Messenger   a wall, not a score: 24 hours from the buyer's last message every answer may go. Then, until 7 days,
+ *             only one that a person writes by hand (Meta calls it "human agent"). Then none.
+ *   eBay, Shopify, WhatsApp and the others   no rule for us: our own goal (Messages › Settings, 24 hours when nobody set one).
  *
  * Our own goal may be shorter than a channel's rule, never longer: "Amazon 20 h" ends the clock at 20 hours. For Instagram
  * and Messenger a shorter goal is shown as a goal, never as a closed window: the channel still lets us answer until 24 hours.
@@ -59,12 +60,19 @@ export function deadlineOf(input: Omit<ClockInput, 'now' | 'redBeforeHours'>): {
   return after(since, goal ?? DEFAULT_GOAL_HOURS, 'GOAL')
 }
 
+/** Meta takes an answer that a person wrote by hand until 7 days after the buyer's last message: 6 days more than the free window. */
+export const BY_HAND_MORE_HOURS = 6 * 24
+
 /** The words and the colour of a deadline now. */
 export function clockWords(deadline: { answerBy: Date; kind: ClockKind }, now: Date, redBeforeHours: number | null = DEFAULT_RED_BEFORE_HOURS): Clock {
   const left = deadline.answerBy.getTime() - now.getTime()
   const red = (redBeforeHours && redBeforeHours > 0 ? redBeforeHours : DEFAULT_RED_BEFORE_HOURS) * HOUR
   const near = left <= red * 2
-  if (deadline.kind === 'WINDOW') return { ...deadline, tone: left > 0 && near ? 'warning' : 'neutral', words: left > 0 ? `Window closes in ${durationWords(left)}` : 'Window closed' }
+  if (deadline.kind === 'WINDOW') {
+    const byHand = left + BY_HAND_MORE_HOURS * HOUR
+    if (left <= 0 && byHand > 0) return { ...deadline, tone: 'warning', words: `Only by hand, ${durationWords(byHand)} left` }
+    return { ...deadline, tone: left > 0 && near ? 'warning' : 'neutral', words: left > 0 ? `Window closes in ${durationWords(left)}` : 'Window closed' }
+  }
   const words = left > 0 ? `${durationWords(left)} left` : `Late by ${durationWords(-left)}`
   const tone: Tone = deadline.kind === 'SCORE' && left <= red ? 'danger' : near ? 'warning' : 'neutral'
   return { ...deadline, tone, words }

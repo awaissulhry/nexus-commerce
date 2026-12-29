@@ -27,6 +27,7 @@ function page(says: string, half?: Parameters<typeof fieldHand>[1]) {
       }
     },
     server: (value: string) => {
+      if (value !== field.server) hand.hears(value)
       field.server = value
       follow()
     },
@@ -179,5 +180,211 @@ describe('a field that shows what the server says and saves itself', () => {
     one.server('540')
     one.enter()
     expect(one.field.ends.at(-1)).toBe('told')
+  })
+
+  describe('there and back: 6, then 8, then 6 again is meant', () => {
+    it('the cursor stays in the last line after Enter: the old number typed again is written', () => {
+      const one = page('6')
+      one.enters()
+      for (const [text, all] of [['8', ['8']], ['6', ['8', '6']], ['8', ['8', '6', '8']]] as const) {
+        one.keys(`<${text}`)
+        one.enter()
+        one.server(text)
+        expect([one.field.written, one.field.text]).toEqual([all, text])
+      }
+      // The same again is nothing meant, as ever.
+      one.keys('<8')
+      one.enter()
+      expect([one.field.ends.at(-1), one.field.written.length]).toEqual(['same', 3])
+    })
+
+    it('on a slow line, the first save still on its way: the number the server still says is written after it, also when the cursor left and came back', () => {
+      for (const how of ['enter', 'leave'] as const) {
+        const one = page('6')
+        one.enters()
+        one.keys('<8')
+        one[how]()
+        if (how === 'leave') one.enters()
+        one.keys('<6')
+        one[how]()
+        expect([one.field.written, one.field.text], how).toEqual([['8', '6'], '6'])
+        one.server('8')
+        one.server('6')
+        expect(one.field.text, how).toBe('6')
+      }
+    })
+
+    it('the answer was lost and the save had arrived: the old number is written, and somebody else’s that came instead is told', () => {
+      const one = page('6')
+      one.enters()
+      one.keys('<8')
+      one.enter()
+      one.refused()
+      one.server('8')
+      one.keys('<6')
+      one.enter()
+      expect([one.field.written, one.field.text]).toEqual([['8', '6'], '6'])
+      const two = page('6')
+      two.enters()
+      two.keys('<8')
+      two.enter()
+      two.refused()
+      two.server('7')
+      two.keys('<6')
+      two.enter()
+      expect([two.field.ends.at(-1), two.field.written, two.field.text]).toEqual(['told', ['8'], '6'])
+    })
+
+    it('refused, or nobody knows: Enter writes it again, and back to what the server still says is meant too, for the first may have arrived', () => {
+      const one = page('6')
+      one.enters()
+      one.keys('<8')
+      one.enter()
+      one.refused()
+      one.enter()
+      expect(one.field.written).toEqual(['8', '8'])
+      one.refused()
+      one.keys('<6')
+      one.enter()
+      expect(one.field.written).toEqual(['8', '8', '6'])
+    })
+
+    it('the cursor stays for minutes after the own save: it is no change of somebody else', () => {
+      const one = page('6')
+      one.enters()
+      one.keys('<8')
+      one.enter()
+      one.server('8')
+      one.wait(5 * 60_000)
+      one.keys('<9')
+      one.enter()
+      expect([one.field.ends, one.field.written]).toEqual([['write', 'write'], ['8', '9']])
+    })
+
+    it('left and come back while the save is on its way, and somebody else’s arrives: the old number typed again is told, not dropped', () => {
+      const one = page('6')
+      one.enters()
+      one.keys('<8')
+      one.leave()
+      one.enters()
+      one.keys('<6')
+      one.server('9')
+      one.enter()
+      expect([one.field.ends.at(-1), one.field.text]).toEqual(['told', '6'])
+    })
+
+    it('left, and somebody else changed it since: the own number typed again is meant', () => {
+      const one = page('6')
+      one.enters()
+      one.keys('<8')
+      one.enter()
+      one.server('8')
+      one.leave()
+      one.server('9')
+      one.enters()
+      one.keys('<8')
+      one.enter()
+      expect(one.field.written).toEqual(['8', '8'])
+    })
+
+    it('told that it is theirs now, the number of before is typed: it is an answer, and written', () => {
+      const one = page('6')
+      one.enters()
+      one.keys('<7')
+      one.server('9')
+      one.enter()
+      expect(one.field.ends).toEqual(['told'])
+      one.keys('<6')
+      one.enter()
+      expect(one.field.written).toEqual(['6'])
+    })
+
+    it('8, 6, 8 on a slow line, the last typed after the first has arrived: the last one is written, and no own number is called somebody else’s', () => {
+      const one = page('5')
+      one.enters()
+      for (const text of ['8', '6']) {
+        one.keys(`<${text}`)
+        one.enter()
+      }
+      one.server('8')
+      one.keys('<8')
+      one.enter()
+      expect([one.field.written, one.field.ends]).toEqual([['8', '6', '8'], ['write', 'write', 'write']])
+      one.server('6')
+      one.keys('<7')
+      one.enter()
+      expect(one.field.ends.at(-1)).toBe('write')
+    })
+
+    it('the own save arrived, and somebody else puts back the number of before, under the cursor: it is told', () => {
+      const one = page('6')
+      one.enters()
+      one.keys('<8')
+      one.enter()
+      one.server('8')
+      one.server('6')
+      one.keys('<7')
+      one.enter()
+      expect([one.field.ends.at(-1), one.field.written]).toEqual(['told', ['8']])
+    })
+
+    it('what is on its way excuses nobody for ever: after half a minute the number of before is somebody else’s again', () => {
+      const one = page('6')
+      one.enters()
+      one.keys('<8')
+      one.enter()
+      one.wait(60_000)
+      one.keys('<6')
+      one.enter()
+      expect(one.field.ends.at(-1)).toBe('same')
+    })
+
+    it('somebody else’s came so fast that the own number was never read: the number of before typed again is told, not dropped', () => {
+      const one = page('6')
+      one.enters()
+      one.keys('<8')
+      one.enter()
+      one.server('9')
+      one.keys('<6')
+      one.enter()
+      expect([one.field.ends.at(-1), one.field.text]).toEqual(['told', '6'])
+    })
+
+    it('refused, and nobody knows for minutes: back to what the server still says is meant, once', () => {
+      const one = page('6')
+      one.enters()
+      one.keys('<8')
+      one.enter()
+      one.refused()
+      one.wait(5 * 60_000)
+      one.keys('<6')
+      one.enter()
+      expect(one.field.written).toEqual(['8', '6'])
+      one.wait(5 * 60_000)
+      one.keys('<6')
+      one.enter()
+      expect([one.field.ends.at(-1), one.field.written.length]).toEqual(['same', 2])
+    })
+
+    it('somebody else writes after the own save, under the cursor: what the field shows typed again gives way to theirs, anything else is told', () => {
+      const own = () => {
+        const one = page('6')
+        one.enters()
+        one.keys('<8')
+        one.enter()
+        one.server('8')
+        one.server('9')
+        expect(one.field.text).toBe('8')
+        return one
+      }
+      const same = own()
+      same.keys('<8')
+      same.enter()
+      expect([same.field.ends.at(-1), same.field.text]).toEqual(['same', '9'])
+      const back = own()
+      back.keys('<6')
+      back.enter()
+      expect([back.field.ends.at(-1), back.field.text, back.field.written]).toEqual(['told', '6', ['8']])
+    })
   })
 })

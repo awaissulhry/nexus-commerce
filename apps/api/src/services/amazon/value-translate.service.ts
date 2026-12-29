@@ -105,7 +105,7 @@ export async function translateEnumValues(
 
       if (!schema) {
         result.errors[mp] =
-          `No schema cached for ${mp}/${productType} — open the flat file for that marketplace and click "Refresh schema" first`
+          `No schema cached for ${mp}/${productType} — get the rules of that market first (Channels, Field mapping)`
         return
       }
 

@@ -10,9 +10,9 @@
  *   · a refused save marks nothing; a failed rebuild leaves the marks for the drain; a listing-only save and any other
  *     writer still rebuild inside the write, as before.
  */
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({ db: null as any, sheets: [] as Array<{ scope?: string; channel?: string }>, failSheets: false }))
+const state = vi.hoisted(() => ({ db: null as any, sheets: [] as Array<{ scope?: string; channel?: string }>, failSheets: false, gate: null as Promise<void> | null }))
 vi.mock('@nexus/database', async () => {
   const { formulaDatabase } = await import('../../test-support/formula-database.js')
   state.db = await formulaDatabase()
@@ -30,6 +30,12 @@ vi.mock('../pim/studio-sheet.service.js', async importOriginal => {
     return actual.getStudioSheet(input)
   } }
 })
+// The rebuild after the answer starts 100 ms after the save committed. On a slow machine it was done before the test had looked at the
+// rows it leaves pending, so a test that looks holds it (`hold`). Only that rebuild waits: one inside the save goes on and is counted.
+vi.mock('../pim/readiness-after-response.js', async importOriginal => {
+  const actual = await importOriginal<typeof import('../pim/readiness-after-response.js')>()
+  return { ...actual, rebuildAfterResponse: (rootId: string, rebuild: () => Promise<unknown>) => actual.rebuildAfterResponse(rootId, async () => { await state.gate; return rebuild() }) }
+})
 vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('provider calls are forbidden in this fixture') }))
 
 import { sheetCellStamp } from '@nexus/shared/sheet-stamp'
@@ -45,6 +51,14 @@ import { applyProductBulkSave } from './bulk-save.service.js'
 import { applySheetBulkEdits } from './sheet-stamp-door.js'
 
 vi.setConfig({ testTimeout: 120_000 })
+/** Holds every rebuild after an answer until the test has looked; the answer: let it go. */
+function hold(): () => void {
+  let go = () => {}
+  state.gate = new Promise<void>(resolve => { go = () => { state.gate = null; resolve() } })
+  // A red test does not leave the next one waiting.
+  onTestFinished(() => go())
+  return go
+}
 const scoped = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, work)
 const context = { formulaCascade: false, contentPerRow: true, logger: { warn: vi.fn(), error: vi.fn() } }
 const SHARED_IT = [{ marketplace: 'IT', locale: 'it' }]
@@ -87,6 +101,7 @@ beforeAll(() => scoped(async () => {
 
 beforeEach(() => scoped(async () => {
   state.failSheets = false
+  state.gate = null
   for (const root of FAMILIES) await reconcileFamilyReadiness(root)
   state.sheets.length = 0
   queue.addJobSafely.mockClear()
@@ -104,6 +119,7 @@ it('a stamped Shared save builds no sheet before it answers; its family is rebui
   // The product's title: its readiness rows carry it (`sortTitle`), so a rebuild that read the old values is visible.
   const edit = await stampedEdit(child('sr-a'), 'name', 'Renamed child')
   state.sheets.length = 0
+  const letGo = hold()
 
   const answer = await sheetSave(edit)
   expect(answer.status, JSON.stringify(answer.body)).toBe(200)
@@ -119,6 +135,7 @@ it('a stamped Shared save builds no sheet before it answers; its family is rebui
   expect(familiesRebuildingAfterResponse()).toEqual(['sr-a'])
   // The fast lane is this process, not the worker queue (the drain stays the backstop).
   expect(queue.addJobSafely).not.toHaveBeenCalled()
+  letGo()
 
   // The page reads readiness after the save: the answer waits for the rebuild and carries no pending row.
   const read = await scoped(() => getProductReadiness({ productId: child('sr-a'), market: 'IT' }))
@@ -143,11 +160,13 @@ it('a Shared text save in another language (its own translation row) also answer
   const edit = await stampedEdit('sr-b', 'name', 'Neuer Name', 'de')
   expect((edit.changes[0] as { contentAddress?: { tier?: string } }).contentAddress?.tier).toBe('language')
   state.sheets.length = 0
+  const letGo = hold()
   const answer = await sheetSave(edit)
   expect(answer.status, JSON.stringify(answer.body)).toBe(200)
   expect(answer.body).toMatchObject({ updated: 1, readinessPendingFamilies: 1 })
   expect(state.sheets).toHaveLength(0)
   expect(await pendingRows(['sr-b'])).toBeGreaterThan(0)
+  letGo()
   await familyReadinessSettled('sr-b')
   expect(await pendingRows(['sr-b'])).toBe(0)
 })
@@ -158,11 +177,13 @@ it('an operation of several rows of one family marks the family once and rebuild
     { key: 'child', ...await stampedEdit(child('sr-a'), 'brand', 'Operation Co') },
   ]
   state.sheets.length = 0
+  const letGo = hold()
   const result = await scoped(() => applyProductBulkSave({ operationId: 'op-speed', units }, { ...context, readinessAfterResponse: true }))
   expect(result).toMatchObject({ saved: 2, failed: 0 })
   for (const unit of result.units) expect(unit.body).toMatchObject({ readinessPendingFamilies: 1 })
   expect(state.sheets).toHaveLength(0)
   expect(familiesRebuildingAfterResponse()).toEqual(['sr-a'])
+  letGo()
   await familyReadinessSettled('sr-a')
   const oneRebuild = state.sheets.length
   expect(oneRebuild).toBeGreaterThan(0)
@@ -171,6 +192,19 @@ it('an operation of several rows of one family marks the family once and rebuild
   state.sheets.length = 0
   await scoped(() => reconcileFamilyReadiness('sr-a'))
   expect(state.sheets).toHaveLength(oneRebuild)
+})
+
+it('the rebuild lets the answer leave first: it begins 100 ms after the save, not at once', async () => {
+  const actual = await vi.importActual<typeof import('../pim/readiness-after-response.js')>('../pim/readiness-after-response.js')
+  vi.useFakeTimers()
+  try {
+    const rebuild = vi.fn(async () => undefined)
+    actual.rebuildAfterResponse('sr-timer', rebuild)
+    await vi.advanceTimersByTimeAsync(99)
+    expect(rebuild).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(rebuild).toHaveBeenCalledTimes(1)
+  } finally { vi.useRealTimers() }
 })
 
 it('a refused save marks nothing and starts no rebuild', async () => {

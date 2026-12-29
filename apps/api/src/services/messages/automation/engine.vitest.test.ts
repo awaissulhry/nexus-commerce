@@ -24,7 +24,7 @@ import { releaseForBuyer } from '../../fulfillment/ship-queue-actions.service.js
 import { upsertIncoming } from '../thread-store.js'
 import { planAutomatic } from './planner.js'
 import { runDue } from './runner.js'
-import { createRule, goBack, pauseAll, readRules, resumeAll, saveRule, setMode } from './rule-store.js'
+import { createRule, goBack, pauseAll, readRules, readState, resumeAll, saveRule, setMode } from './rule-store.js'
 import { settleRuns } from './run-store.js'
 import { saveTexts } from './text-store.js'
 
@@ -377,12 +377,30 @@ describe('the rules', () => {
     expect(await refused(inside(() => createRule({ kind: 'SIZE_CHECK', name: 'Size check' }, USER)))).toBe('NAME')
     expect(await refused(inside(() => createRule({ kind: 'SIZE_CHECK', name: 'No products', isOn: true, twoSizes: false }, USER)))).toBe('CHECK')
   })
-  it('🔴 "Sends by itself" asks first, and stays shut after the yes', async () => {
-    const ask = await inside(() => setMode({ mode: 'SEND' }, USER)).catch((e) => e)
-    expect(ask).toMatchObject({ code: 'HELD', extra: { ask: [expect.stringContaining('1 kind of message'), expect.any(String), expect.any(String), expect.any(String)] } })
-    expect(await refused(inside(() => setMode({ mode: 'SEND', yes: true }, USER)))).toBe('SWITCH_OFF')
-    vi.stubEnv('NEXUS_ENABLE_MESSAGE_AUTOMATION_SEND', '1')
-    expect(await refused(inside(() => setMode({ mode: 'SEND', yes: true }, USER)))).toMatch(/SWITCH_OFF|NOT_READY/)
+  it('🔴 "Sends by itself" is no press on this switch: it needs an owner’s yes (send-alone.vitest.test.ts)', async () => {
+    expect(await refused(inside(() => setMode({ mode: 'SEND' }, USER)))).toBe('BAD_INPUT')
+    expect(await refused(inside(() => setMode({ mode: 'SEND', yes: true }, USER)))).toBe('BAD_INPUT')
+    const rule = await size()
+    expect(await refused(inside(() => saveRule(rule.id, { version: rule.version, mode: 'SEND' }, USER)))).toBe('BAD_INPUT')
     expect(await inside(() => db().messageSettings.findFirstOrThrow({}))).toMatchObject({ automation: 'DRAFT', sendYesAt: null, sendYesBy: null })
+  })
+  it('🔴 a choice from before this release never ran: no order is looked at, no parcel waits, no draft is written, until somebody chooses again', async () => {
+    for (const automation of ['DRAFT', 'SEND']) {
+      // As the old page left it: the choice, a message that is on, an order that would fit. The server had no line for the engine.
+      await inside(async () => { await db().messageSettings.updateMany({ data: { automation, automationSetAt: null, sendYesAt: at(-24), sendYesBy: USER } }); await db().messageRule.updateMany({ data: { sendYesAt: at(-24) } }) })
+      const id = await order()
+      expect(await inside(() => readState())).toMatchObject({ automation: 'OFF', asleep: automation, sendYesAt: null })
+      expect([await tick(NOW), await tick(at(0.3))].map((t) => [t.plan.on, t.plan.looked, t.run.drafts, t.run.alone])).toEqual([[false, 0, 0, 0], [false, 0, 0, 0]])
+      expect([await run(id), await waits(id)]).toEqual([null, null])
+    }
+    // With the server's old line on, drafts were written before: they still are, and only drafts.
+    vi.stubEnv('NEXUS_ENABLE_MESSAGE_AUTOMATION', '1')
+    const id = await order()
+    await tick(NOW); await tick(at(0.3))
+    expect(await run(id)).toMatchObject({ state: 'DRAFT', messages: [{ status: 'DRAFT' }] })
+    vi.stubEnv('NEXUS_ENABLE_MESSAGE_AUTOMATION', '')
+    await inside(() => setMode({ mode: 'DRAFT' }, USER))
+    expect(await inside(() => readState())).toMatchObject({ automation: 'DRAFT', asleep: null })
+    expect(net).not.toHaveBeenCalled()
   })
 })

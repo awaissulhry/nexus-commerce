@@ -55,7 +55,8 @@ describe('the kinds of rule', () => {
     // B-W2b-GB02 (G146): + STAMP_DUTY_DUE (a stamp duty quarter near its due day).
     // B-TH-012: + REQUEST_NUMBERING_MISSING (a company that receives requests with no request numbering).
     // B-TH-071: + PROJECT_STALE (an open project past its target date and quiet for 14 days, to its lead).
-    expect(RULE_KINDS).toHaveLength(18)
+    // + JOB_FAILING (work that runs by itself has stopped, to the Owner).
+    expect(RULE_KINDS).toHaveLength(19)
     expect(kindsOf('DATE')).toEqual(['CERTIFICATE_EXPIRING', 'INVOICE_DEADLINE'])
     for (const kind of RULE_KINDS) {
       const read = readThreshold(kind, KINDS[kind].builtIn.threshold)
@@ -210,6 +211,8 @@ describe('words', () => {
     expect(oneDay('nei prossimi {days} giorni', 1)).toBe('nei prossimi {days} giorni')
     expect(oneDay('{days} days late', 2)).toBe('{days} days late')
     // B-W2b-24: a connection failing, and one that never worked.
+    expect(phraseText(alertPhrase('JOB_FAILING', 'Nexus', { topic: 'MAIL' }), 'Nexus')).toBe('Mails and reminders that go by themselves: something was not done, or not all of it. The list of jobs says what and since when.')
+    expect(phraseText(alertPhrase('JOB_FAILING', 'Nexus', { topic: 'no such' }), 'Nexus', 'it')).toMatch(/^La manutenzione notturna/)
     expect(phraseText(alertPhrase('INTEGRATION_FAILING', 'SES main', { hours: 3 }), 'SES main')).toBe('Connection SES main has not worked for 3 hours: its last call failed.')
     // B-W2b-GB02 (G146): a stamp duty quarter near its due day, and past it.
     expect(phraseText(alertPhrase('STAMP_DUTY_DUE', 'Q3 2026', { dueOn: '2026-11-30', daysLeft: 6, f24Code: '2523' }), 'Q3 2026')).toBe('The stamp duty of Q3 2026 is due by 2026-11-30 (6 days left): pay it by F24 (tax code 2523) and record the payment.')

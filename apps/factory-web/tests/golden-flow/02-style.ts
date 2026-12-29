@@ -62,7 +62,13 @@ export default defineStage({
       }
       const base = page.getByRole('group', { name: 'Base size', exact: true }).getByRole('button', { name: '52', exact: true })
       if ((await base.getAttribute('aria-pressed')) !== 'true') await base.click()
+      const stood = (await base.boundingBox())!
       const saved = await answerOf(page, 'PATCH', new RegExp(`^/product/styles/${style.id}$`), () => press(page.getByRole('button', { name: 'Apply' }).first()))
+      // "The size range is saved" stands at the foot, over the page: what the person presses next is where it was.
+      const done = page.locator('.nds-banner.success').filter({ hasText: 'The size range is saved' })
+      await expect(done).toBeVisible()
+      await expect(done).toHaveAttribute('data-stands', 'foot')
+      await expect.poll(async () => Math.round((await base.boundingBox())!.y), 'nothing is pushed').toBe(Math.round(stood.y))
       expect(saved.style).toMatchObject({ sizes: [...STYLE.sizes], baseSize: '52' })
     })
 

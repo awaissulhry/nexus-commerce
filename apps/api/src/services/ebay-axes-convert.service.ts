@@ -146,7 +146,7 @@ export async function convertListingAxesToItalian(
   } catch (e) {
     const msg = (e as Error).message
     if (/inventory|magazzino|non consentita/i.test(msg)) {
-      return { itemId, outcome: 'inventory-managed', renames, before, message: 'Inventory-managed listing — convert by re-publishing via the flat-file/images push (now emits Italian).' }
+      return { itemId, outcome: 'inventory-managed', renames, before, message: 'Inventory-managed listing — publish the product again from its studio, then the names are Italian.' }
     }
     return { itemId, outcome: 'failed', renames, before, message: msg }
   }

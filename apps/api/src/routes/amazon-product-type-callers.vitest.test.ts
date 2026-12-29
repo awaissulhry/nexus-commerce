@@ -36,7 +36,6 @@ vi.mock('../services/listing-wizard/schema-parser.service.js', () => ({ SchemaPa
 vi.mock('../services/listing-wizard/telemetry.service.js', () => ({ WIZARD_EVENT_TYPES: [], writeStepTransition: vi.fn(), writeWizardEvent: vi.fn() }))
 vi.mock('../services/ebay-category.service.js', () => ({ EbayCategoryService: class { getCategoryAspectsRich = s.aspects; getItemConditionPolicies = async () => [] } }))
 vi.mock('../services/listing-wizard/channel-publish.service.js', () => ({ ChannelPublishService: class {} }))
-vi.mock('../services/listing-images/image-resolution.service.js', () => ({ ImageResolutionService: class {} }))
 vi.mock('../services/ai/listing-content.service.js', () => ({ ListingContentService: class {}, BudgetExceededError: class extends Error {} }))
 vi.mock('../services/ai/budget.service.js', () => ({ readBudgetLimits: vi.fn() }))
 vi.mock('../services/ai/usage-logger.service.js', () => ({ logUsage: vi.fn() }))

@@ -27,7 +27,7 @@ export const AI_FEATURES: AiFeature[] = [
   {
     key: 'listing-content',
     label: 'Listing content',
-    description: 'Titles, bullets, and descriptions (List Wizard + product copy).',
+    description: 'Titles, bullets and descriptions (AI texts), and the facts and the category of a listing (AI fills the facts).',
   },
   {
     key: 'translate',
@@ -99,12 +99,6 @@ export const AI_FEATURES: AiFeature[] = [
     key: 'ebay-cockpit',
     label: 'eBay cockpit assistant',
     description: 'AI improvements inside the eBay listing cockpit.',
-  },
-  {
-    key: 'wizard-product-types',
-    label: 'Product-type ranking',
-    description: 'AI ranking of candidate product types in the List Wizard (Gemini).',
-    lockedProvider: 'gemini',
   },
   // Messages with buyers (services/messages/message-ai.service.ts). Every prompt is written without the person
   // (@nexus/shared/message-privacy); an AI only writes a draft, a person sends.

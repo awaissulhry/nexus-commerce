@@ -315,7 +315,7 @@ export async function collectErrors(options: CollectOptions): Promise<{ opened: 
     try {
       letters = await options.jobs.deadLetters()
     } catch (error) {
-      options.log.warn({ err: error }, 'the dead-letter queue could not be read; jobs out of tries wait for the next minute')
+      options.log.error({ err: error }, 'the dead-letter queue could not be read; jobs out of tries wait for the next minute')
     }
   }
   for (const tenantId of await activeTenants(options.database)) {

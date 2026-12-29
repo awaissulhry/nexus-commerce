@@ -20,7 +20,7 @@ import type { ReturnWho } from '../return-actions.service.js'
 import { addressList, readAddress, storedAddresses } from './address.js'
 import { RETURN_SWITCH, returnActionsOn } from './channel-steps.js'
 import { labelsAreReal, no, type Answer } from './decide.js'
-import { returnLabelsHeld } from '../return-label.service.js'
+import { euros, returnLabelsHeld, ruleAwake, SELF_LABEL_MAX_CENTS } from '../label-lock.js'
 import { START_TEXTS, TEXT_FIELDS, type NoteLanguage } from './note.js'
 import { isKnownWord, reasonKey, reasonOf, reasonWord } from './reasons.js'
 import { returnTabs } from './read.js'
@@ -78,7 +78,7 @@ function cellOf(line: RuleLine, column: RuleColumn, book: RuleBook): RuleCell {
   const choices = CHOICES[line]
   const held = book.off.some((p) => p.channel === CHANNEL_OF[column]) ? OFF_WORDS : heldCell(line, column)
   // A value of before that is in no list stays, and can be seen.
-  return { value, ...(choices ? { choices: choices.some((c) => c.value === value) ? choices : [option(value as number, line === 'days' || line === 'moneyBack' ? `${value} days` : line === 'fee' ? `${value} %` : `${line === 'lookFirst' ? 'from' : 'up to'} ${cash({ cents: Number(value), currency: 'EUR' })}`), ...choices] } : {}), ...(held ? { held } : {}) }
+  return { value, ...(choices ? { choices: choices.some((c) => c.value === value) ? choices : [option(value as number, line === 'days' || line === 'moneyBack' ? `${value} days` : line === 'fee' ? `${value} %` : `${line === 'lookFirst' ? 'from' : 'up to'} ${cash({ cents: Number(value), currency: 'EUR' })}`), ...choices] } : {}), ...(held ? { held } : {}), ...(line === 'autoLabel' && !held ? { note: book.sleeping.includes(CHANNEL_OF[column]) ? 'It was on before. It sleeps until an owner switches it on again.' : undefined, asks: `Nexus then buys a label each time it says yes by itself. You pay each label, at most ${euros(SELF_LABEL_MAX_CENTS)}. A dearer one waits for you.` } : {}) }
 }
 
 /** The usual words of the channels, only to read (seen in the channels' lists on 24 December 2026; not all of them). */
@@ -166,7 +166,7 @@ const audit = (tx: Prisma.TransactionClient, who: ReturnWho, entityId: string, a
 const changed = (): Answer => no('CHANGED', 'Somebody changed the rules a moment ago. Look again. Nothing was saved.')
 
 /** PUT /rules/cell { column, line, value }. `value: null` = the rule Nexus starts with. */
-export async function saveCell(body: { column?: string; line?: string; value?: unknown }, who: ReturnWho): Promise<Answer> {
+export async function saveCell(body: { column?: string; line?: string; value?: unknown }, who: ReturnWho, viewer: { isOwner?: boolean } = {}): Promise<Answer> {
   const column = COLUMNS.find((c) => c === body.column)
   const line = LINES.find((l) => l === body.line)
   if (!column || !line) return no('BAD_INPUT', 'This rule is not here.', 400)
@@ -178,6 +178,8 @@ export async function saveCell(body: { column?: string; line?: string; value?: u
   const turnsOn = (line === 'autoYes' || line === 'autoLabel') && value === true
   const held = turnsOn ? heldCell(line, column) : undefined
   if (held) return no('HELD', held)
+  // It buys labels without a press: only an owner lets that begin.
+  if (turnsOn && line === 'autoLabel' && !viewer.isOwner) return no('OWNER_ONLY', 'Only an owner can switch this on: each label costs money.', 403)
   const channel = CHANNEL_OF[column]
   // Days and fee have a start of their own in the table: 14 days, no fee.
   const stored = value === null && (field === 'windowDays' || field === 'refundDeadlineDays') ? LAW_DAYS : value
@@ -188,10 +190,10 @@ export async function saveCell(body: { column?: string; line?: string; value?: u
     if (found && !found.isActive) return no('SWITCHED_OFF', `Your rules for ${canOf(channel).page} are switched off (${policyWords(found)}). Switch it on first, then change it.`)
     const row = found ?? await tx.returnPolicy.create({ data: { channel, windowDays: LAW_DAYS } })
     const before = (row as unknown as Record<string, unknown>)[field]
-    await tx.returnPolicy.update({ where: { id: row.id }, data: { [field]: stored } })
+    await tx.returnPolicy.update({ where: { id: row.id }, data: { [field]: stored, ...(line === 'autoLabel' ? { autoLabelAt: value === true ? new Date() : null } : {}) } })
     await audit(tx, who, row.id, 'rule', { channel, line, value: before === null || before === undefined ? null : typeof before === 'object' ? Number(before) : before }, { channel, line, value: stored })
     const old = before === null || before === undefined ? null : typeof before === 'object' ? Number(before) : before
-    return { ok: true, body: { undo: { column, line, value: field === 'swapFree' && typeof old === 'boolean' ? (old ? 1 : 0) : old } } } as Answer
+    return { ok: true, body: { undo: { column, line, value: line === 'autoLabel' && !ruleAwake(row) ? false : field === 'swapFree' && typeof old === 'boolean' ? (old ? 1 : 0) : old } } } as Answer
   })
   return saved
 }

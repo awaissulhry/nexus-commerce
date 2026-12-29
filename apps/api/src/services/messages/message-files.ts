@@ -17,6 +17,7 @@ import { threadChanged } from '../message-events.service.js'
 import { fileStoreProblem, getFile, putFile, removeFiles } from './file-store.js'
 import { loadPanelOrder } from './order-panel.js'
 import { refuse } from './refusal.js'
+import { openMetaFile } from './sources/meta-file.js'
 import { fileHeaders, openBuyerFile } from './sources/open-file.js'
 import { COPIED, composerFor, readThreadRow } from './thread-read.js'
 import { recount } from './thread-store.js'
@@ -131,6 +132,9 @@ export async function detachFile(fileId: string): Promise<{ draftId: string | nu
 
 /** A file of a chat, whoever sent it, with the headers it must be answered with. */
 export async function openFile(id: string): Promise<{ body: Buffer; headers: Record<string, string> }> {
+  // Instagram and Messenger, whoever sent it: the file stands with Meta.
+  const atMeta = await openMetaFile(id)
+  if (atMeta) return atMeta
   // Ours, or a photo a buyer gave us on our own page (services/outside/buyer-answer.service.ts): both lie in our store.
   const ours = await prisma.buyerMessageFile.findFirst({ where: { id, deletedAt: null, OR: [{ origin: 'US' }, { storageKey: { not: null } }] }, select: { name: true, storageKey: true } })
   if (!ours) return openBuyerFile(id)

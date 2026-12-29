@@ -63,6 +63,19 @@ describe('a look ahead waits for its turn', () => {
     await vi.advanceTimersByTimeAsync(1_000)
     expect(again.came).toBe(false)
   })
+  it('… and takes that back by itself: the looks ahead of the next page wait, though nobody asked in the quiet moment', async () => {
+    const turns = make()
+    let answer = () => undefined as void
+    turns.asked(new Promise<void>((done) => (answer = done)))
+    void turns.comes()
+    await vi.advanceTimersByTimeAsync(AT_MOST_MS + 200)
+    answer()
+    await vi.advanceTimersByTimeAsync(60_000)
+    turns.asked(new Promise(() => undefined))
+    const next = heard(turns.comes())
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(next.came).toBe(false)
+  })
   it('the two pages for a person who is hurt never wait', () => {
     expect(['/floor/help', '/floor/help?from=B-1', '/floor/incident', '/floor/incident/new'].map(waitsForItsTurn)).toEqual([false, false, false, false])
     expect(['/floor', '/floor/helper', '/w/SCA/floor/help', '/floor/board'].map(waitsForItsTurn)).toEqual([true, true, true, true])
@@ -73,6 +86,11 @@ describe('a look ahead waits for its turn', () => {
     const look = heard(turns.comes())
     await vi.advanceTimersByTimeAsync(0)
     expect(look.came).toBe(true)
+    // And the looks ahead of the next page wait all the same.
+    turns.asked(new Promise(() => undefined))
+    const next = heard(turns.comes())
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(next.came).toBe(false)
   })
   it('an answer is here when all of it is, and who asked still reads it; live news count until they begin', async () => {
     let more: ReadableStreamDefaultController<Uint8Array>

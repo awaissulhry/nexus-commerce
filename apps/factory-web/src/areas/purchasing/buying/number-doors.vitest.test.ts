@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest'
 import { LOCALES } from '../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../lib/i18n/messages'
 import { I18nProvider, useT } from '../../../lib/i18n/provider'
+import { readTwoWays } from '../../../lib/typed-quantity'
+import { withStock } from '../claims/model'
 import { cellChange } from '../suppliers/sources/model'
 import { confirmationBodyOf, confirmationHeld } from '../orders/model'
 import { splitEvenly, scheduleHeld, scheduleTotal } from '../orders/depth/model'
@@ -43,5 +45,12 @@ describe('a typed number of buying', () => {
     const row = { unitPrice: '1.125000', minOrderQty: '10.0000' } as never
     expect([cellChange(row, 'unitPrice', '1.125000'), cellChange(row, 'unitPrice', '1,250'), cellChange(row, 'minOrderQty', '1.250')]).toEqual([{ nothing: true }, { problem: DOUBT }, { problem: { key: DOUBT.key, params: { small: '1.2500', large: '1250' } } }])
     expect([plainPrice('7.000000'), plainPrice('7.125000'), typedPrice(plainPrice('7.125000'))]).toEqual(['7.00', '7.1250', '7.1250'])
+  })
+
+  it('goods that go back: what lies there stands in the field, and the window does not ask about its own number', () => {
+    const stock = { value: [{ location: { id: 'a' }, onHand: '12.3450' }, { location: { id: 'b' }, onHand: '1250.0000' }], problem: null }
+    const { quantities } = withStock({ quantities: {} } as never, stock as never)
+    expect(Object.values(quantities).map((text) => Number(typedQuantity(text)))).toEqual([12.345, 1250])
+    expect(readTwoWays('-1,250')).toEqual({ small: '-1,2500', large: '-1250' })
   })
 })

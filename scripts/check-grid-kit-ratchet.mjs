@@ -23,8 +23,7 @@ import { stripComments } from './lib/strip-comments.mjs'
 const BASELINE = 'scripts/grid-kit-baseline.json'
 const ROOT = 'apps/web/src/'
 const EXEMPT_TABLE_FILES = new Set([
-  // not grids: key-value, form rows, print/email, the untouchable flat-file editor, two heatmap charts
-  'apps/web/src/components/flat-file/FlatFileGrid.tsx',
+  // not grids: key-value, form rows, print/email, two heatmap charts
   'apps/web/src/components/insights/charts/HeatmapGrid.tsx',
   'apps/web/src/app/dashboard/overview/_components/HeatmapPanel.tsx',
   'apps/web/src/app/marketing/reviews/heatmap/HeatmapGrid.tsx',

@@ -75,7 +75,9 @@
  *   Access: decryptCredentials / reencryptCredentials are called only by
  *   the CX token service (channel tokens), services/cx/apps.service.ts
  *   (an app's client secret and signing key), services/cx/ingress/
- *   ebay-quarantine-crypto.ts (quarantined eBay payloads), the rotate job
+ *   ebay-quarantine-crypto.ts (quarantined eBay payloads), services/email/
+ *   mail-service.ts and services/messages/sources/mail/own-box.ts (the key and
+ *   the webhook secret of a business's mail service), the rotate job
  *   (jobs/cx-credentials-rotate.job.ts) and services/agents/secret-args.ts
  *   (a stored request's secret tool arguments, opened only in the agent
  *   tools' door). Routes and other jobs get tokens from the token service,

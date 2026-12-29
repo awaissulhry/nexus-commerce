@@ -20,7 +20,7 @@ export interface MyRuleNotice { ruleNotice?: { mail: boolean; forMe: boolean }; 
 export function noticeWords(mine: MyRuleNotice | null, error: string | null): { sub: string; held: string | null } {
   if (!mine?.ruleNotice) return { sub: error ? 'Your own switch could not be read.' : 'Reading your own switch…', held: error ? 'It could not be read' : 'Reading…' }
   if (!mine.ruleNotice.forMe) return { sub: 'Notices of rules are for people who may run Replenishment.', held: 'You need the right to run Replenishment' }
-  return { sub: mine.mailsLeave ? 'Once a day for each rule that did something. Only you get it; the others choose for themselves.' : 'Mails are switched off on this server: your choice is kept, and nothing is sent until they are on.', held: null }
+  return { sub: mine.mailsLeave ? 'Once a day for each rule that did something. Only you get it; the others choose for themselves.' : 'No mail can leave yet: your choice is kept, and the mails begin when an owner sets them up in Settings, Mail.', held: null }
 }
 
 export function RuleNotices() {

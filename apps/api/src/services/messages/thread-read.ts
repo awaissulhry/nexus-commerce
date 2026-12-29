@@ -26,11 +26,12 @@ import { sizeOfVariant } from '../reviews/review-fit.js'
 import { lineProducts, productOf } from '../supply/inbound-line-product.js'
 import { aiProblem } from './ai-state.js'
 import { composerOf } from './message-route.js'
+import { readSwitches } from './message-ways.js'
 import { sizeCard, storedSize } from './size-card.js'
 import { amazonShips, loadPanelOrder, orderPanel, orderStatusWords, type PanelOrder } from './order-panel.js'
 import { colourOfVariant } from './size-stock.js'
 import { readSettings } from './settings-store.js'
-import { messageTime, NOTICE } from './thread-facts.js'
+import { COPIED, messageTime, NOTICE } from './thread-facts.js'
 import { marketOf, placeOf, shownName } from './thread-rules.js'
 import { adoptOldMessages, usableEmail } from './thread-store.js'
 
@@ -231,8 +232,7 @@ const MESSAGE_SELECT = {
   run: { select: { kind: true, rule: { select: { name: true } } } }, files: { select: { id: true, name: true, mime: true, bytes: true, origin: true, deletedAt: true, sourceRef: true, storageKey: true } },
 } satisfies Prisma.BuyerMessageSelect
 export type MessageSource = Prisma.BuyerMessageGetPayload<{ select: typeof MESSAGE_SELECT }>
-/** A draft whose words a person copied to send them on the channel's own page: they still have to say "I sent it". */
-export const COPIED = 'COPIED'
+export { COPIED }
 
 const byOf = (m: MessageSource): MessageView['by'] => m.via === 'rule' || m.run ? { kind: 'RULE', name: m.run?.rule?.name ?? RULE_KIND_WORDS[m.run?.kind as RuleKind] ?? 'Automatic' } : ['claude', 'fleet'].includes(m.via) ? { kind: 'CLAUDE', name: 'Claude' } : { kind: 'PERSON', name: null }
 
@@ -275,14 +275,15 @@ function draftOf(messages: readonly DraftSource[]): ComposerDraft | null {
 /** Whether, how and in which language an answer can go out of this chat now. */
 export async function composerFor(row: RowSource, order: PanelOrder | null, now: Date): Promise<Omit<ComposerState, 'draft' | 'seenMessageId'>> {
   const connectionId = row.connectionId
-  const [source, connection] = await Promise.all([
+  const [source, connection, switches] = await Promise.all([
     row.sourceId ? prisma.messageSource.findUnique({ where: { id: row.sourceId }, select: { sendingAddress: true, address: true, kind: true } }) : null,
     connectionId ? prisma.channelConnection.findUnique({ where: { id: connectionId }, select: { grantedScopes: true, authStatus: true } }) : null,
+    readSwitches(),
   ])
   const email = usableEmail(row.replyTo) ?? usableEmail(order?.customerEmail)
-  const mail = !['AMAZON', 'EBAY', 'ETSY', 'INSTAGRAM', 'MESSENGER'].includes(row.channel)
+  const mail = !['AMAZON', 'EBAY', 'ETSY', 'INSTAGRAM', 'MESSENGER', 'WHATSAPP'].includes(row.channel)
   const optedOut = mail && email ? (await isEmailSuppressed(email, SUPPRESSION_CHANNEL)).suppressed : false
-  const composer = composerOf({ thread: row, order: order ? { ...order, activeMcf: order.mcfShipments.length } : null, source, connection, optedOut, now, market: marketOf(row.marketplace) ?? marketOf(order?.marketplace) })
+  const composer = composerOf({ thread: row, order: order ? { ...order, activeMcf: order.mcfShipments.length } : null, source, connection, optedOut, now, switches, market: marketOf(row.marketplace) ?? marketOf(order?.marketplace) })
   return { ...composer, keep: [order?.channelOrderId, row.externalListingId, ...(order?.shipments ?? []).map((s) => s.trackingNumber)].filter((number): number is string => !!number) }
 }
 

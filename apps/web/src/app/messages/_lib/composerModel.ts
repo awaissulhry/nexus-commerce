@@ -38,7 +38,7 @@ export function checkLine(box: Box, composer: ComposerState, proactive: boolean,
   const warn = issues[0]
   if (warn) return { tone: 'warn', words: warn.words, short: warn.words, block: null }
   const parts = [seen ? languageName(seen) : null, length].filter(Boolean).join(' · ')
-  return { tone: 'ok', words: `${parts} · ${ROUTE_RULES[composer.route].rule}`, short: `${parts} · rules OK`, block: null }
+  return { tone: 'ok', words: `${parts} · ${composer.rule}`, short: `${parts} · rules OK`, block: null }
 }
 
 export interface SendButton {
@@ -47,12 +47,12 @@ export interface SendButton {
   held: string | null
   /** The line above the buttons: sending is off, no address, no right … with "Copy" beside it. */
   reason: string | null
-  /** Etsy: the press copies the text and opens the channel. */
+  /** Etsy, WhatsApp: the press copies the text and opens the channel. */
   copies: boolean
 }
 export function sendButton(composer: ComposerState, line: CheckLine, step: { send: string } | null, canSend: boolean): SendButton {
   const right = canSend ? null : 'You can read. Ask an owner for the right to send.'
-  if (composer.copyOnly) return { words: 'Copy and open Etsy', held: right ?? line.block, reason: right, copies: true }
+  if (composer.copyOnly) return { words: `Copy and open ${ROUTE_RULES[composer.route].name}`, held: right ?? line.block, reason: right, copies: true }
   const reason = right ?? composer.held
   return { words: step?.send ?? 'Send', held: reason ?? line.block, reason, copies: false }
 }

@@ -88,8 +88,8 @@ export function runHeadline(run: HistoryRun, checkedByName: string | null = run.
 /** "Product sheet", "Old Amazon flat file", … — where the run was started. */
 export const SOURCE_LABEL: Record<HistoryRun['source'], string> = {
   studio: 'Product sheet',
-  'amazon-flat-file': 'Amazon flat file (old page)',
-  'ebay-flat-file': 'eBay flat file (old page)',
+  'amazon-flat-file': 'Amazon flat file (closed page)',
+  'ebay-flat-file': 'eBay flat file (closed page)',
   photos: 'Photos',
   'listing-action': 'Selling change',
 }

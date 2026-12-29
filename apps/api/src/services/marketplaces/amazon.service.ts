@@ -1,6 +1,6 @@
 import { amazonCredsConfigured } from '../../lib/amazon-sp-client.js'
 import { getAmazonSellerId } from '../../lib/amazon-sp-client.js'
-import { amazonSpClient } from '../../lib/amazon-sp-client.js'
+import { amazonSpClient, getAmazonSpClient } from '../../lib/amazon-sp-client.js'
 import { sendWithRateRetry } from "../sp-api-rate-retry.js";
 import { SellingPartner } from "amazon-sp-api";
 import { parse } from "csv-parse/sync";
@@ -1759,8 +1759,9 @@ export class AmazonService {
    * Returns the raw FinancialEvents payload. Handles NextToken pagination.
    * Rate limit: 0.5 req/s — caller must sleep between chunks.
    */
-  async fetchFinancialEvents(postedAfter: Date, postedBefore: Date): Promise<FinancialEventsPayload> {
-    const sp = await this.getClient()
+  /** `once`: "too many calls" is an error at once, not a wait and another try (a read that has time until tomorrow must not stand in the way). */
+  async fetchFinancialEvents(postedAfter: Date, postedBefore: Date, options: { accountId?: string; once?: boolean } = {}): Promise<FinancialEventsPayload> {
+    const sp = options.once ? await getAmazonSpClient(options.accountId, { auto_request_throttled: false }) : await this.getClient(options.accountId)
     const allOrderEvents: AmazonOrderFinancialEvent[] = []
     const allRefundEvents: AmazonRefundEvent[] = []
     const allServiceFeeEvents: AmazonServiceFeeEvent[] = []

@@ -141,6 +141,14 @@ describe('a typed size grid becomes line writes (a line has at least one piece)'
     expect(gridShapeOf(lines, null).sizes.map((size) => size.key)).toEqual(['50', '52', '54'])
   })
 
+  it('a new product that nobody made a SKU of is offered in every size it was made with; a colour whose SKUs are all off is not', () => {
+    const none = STYLE.colourways.map((colourway) => ({ ...colourway, offeredSizes: [] }))
+    const offered = (generated: boolean | undefined) => gridShapeOf([], { ...STYLE, colourways: none, matrix: { ...STYLE.matrix, generated } }, [STYLE.colourways[0]!.id]).colours[0]!.offered
+    expect(offered(false)).toEqual(STYLE.sizes)
+    expect(offered(true)).toEqual([])
+    expect(offered(undefined)).toEqual([])
+  })
+
   it('reads prices and percentages typed either way', () => {
     expect(parsePrice('450')).toBe('450')
     expect(parsePrice('1.250,50')).toBe('1250.50')

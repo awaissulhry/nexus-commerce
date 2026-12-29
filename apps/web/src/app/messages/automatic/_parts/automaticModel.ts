@@ -3,7 +3,7 @@
  * words a product window shows. Pure; the numbers and states come from the server.
  */
 import { languageName, MESSAGE_LANGUAGES, type MessageLanguage } from '@nexus/shared/message-language'
-import { RULE_CHANNELS, RULE_FORBIDS, channelName, type AutomationMode, type AutomationView, type MessageChannel, type RuleInput, type RuleKind, type RuleView, type RunView, type SavedTexts, type TextLevel, type TextsRow, type TextWindowView } from '@nexus/shared/messages'
+import { RULE_CHANNELS, RULE_FORBIDS, channelName, type AutomationMode, type AutomationView, type MessageChannel, type RuleInput, type RuleKind, type RuleView, type RunView, type SavedTexts, type SendAsk, type TextLevel, type TextsRow, type TextWindowView } from '@nexus/shared/messages'
 import { clockAt, momentWords, rowTime } from '../../_lib/timeWords'
 
 export const LANGUAGES = MESSAGE_LANGUAGES
@@ -13,10 +13,47 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocal
 
 export function stateWords(state: AutomationView['state']): { title: string; words: string; look: 'off' | 'paused' | 'on' } {
   if (state.mode === 'OFF') return { title: 'Off', words: 'Nothing goes to buyers. No parcel waits.', look: 'off' }
+  if (state.pausedAt && state.pausedWhy) return { title: 'Nexus paused itself', words: `${state.pausedWhy} Look at the red lines below.`, look: 'paused' }
   if (state.pausedAt) return { title: 'Paused', words: `Nothing is written. Waiting parcels ship as ordered.${state.pausedBy ? ` By ${state.pausedBy}.` : ''}`, look: 'paused' }
-  return state.mode === 'DRAFT' ? { title: 'On · writes drafts first', words: 'A message goes out only after your yes.', look: 'on' } : { title: 'On · sends by itself', words: 'You see every message in the list below.', look: 'on' }
+  if (state.mode === 'DRAFT') return { title: 'On · writes drafts first', words: 'A message goes out only after your yes.', look: 'on' }
+  return { title: 'On · sends by itself', words: state.today ? `Today ${state.today.sent} of at most ${state.today.most}. You see each one in the list below.` : 'You see every message in the list below.', look: 'on' }
 }
+/** What stands under the bar when something keeps the messages here; null = nothing does. */
+export function holdWords(state: AutomationView['state']): { title: string; words: string; settings: boolean } | null {
+  if (state.mode === 'OFF') return state.asleep ? { title: 'Automatic messages are off.', words: `Somebody chose “${MODE_WORDS[state.asleep]}” before, but it never ran. Choose it again to start.`, settings: false } : null
+  if (state.pausedAt) return null
+  if (state.engineHeld) return { title: 'Nothing is planned now.', words: state.engineHeld, settings: false }
+  const shut = state.shut ?? []
+  if (!shut.length) return null
+  const names = shut.length === 1 ? shut[0] : `${shut.slice(0, -1).join(', ')} and ${shut[shut.length - 1]}`
+  return { title: `Answers from Nexus are off for ${names}.`, words: `Nexus writes drafts there, but they cannot go to the buyer. Switch ${shut.length === 1 ? 'it' : 'them'} on first.`, settings: true }
+}
+/** Why this person cannot choose "Sends by itself"; null = the window opens. */
+export const ownerHeld = (state: AutomationView['state']): string | null => state.sendHeld ?? (state.isOwner === false ? 'Only an owner can let messages go by themselves.' : null)
 export const MODE_WORDS: Record<AutomationMode, string> = { OFF: 'Off', DRAFT: 'Drafts first', SEND: 'Sends by itself' }
+
+// ── Before "Sends by itself" ────────────────────────────────────────
+
+/** Ticked when the window opens: only what goes by itself already. A new one is a person's own tick. */
+export const startTicks = (ask: SendAsk): Set<string> => new Set(ask.kinds.filter((kind) => kind.yes && !kind.held).map((kind) => kind.id))
+/** Why the yes cannot be pressed; null = it can. */
+export function yesHeld(ask: SendAsk | null, ticked: ReadonlySet<string>): string | null {
+  if (!ask) return 'The messages are being read.'
+  if (ask.held) return ask.held
+  return ask.kinds.some((kind) => ticked.has(kind.id) && !kind.held) ? null : 'Tick at least one message first.'
+}
+export const mostChoices = (now: number, mostEver: number): { value: string; label: string }[] => [...new Set([1, 5, 10, 20, 50, 100, mostEver, now])].filter((n) => n <= mostEver).sort((a, b) => a - b).map((n) => ({ value: String(n), label: String(n) }))
+/** What Nexus keeps to, whatever is ticked. Each line stands in the code of the server (services/messages/automation: locks, send-alone, gate). */
+export const promises = (ask: Pick<SendAsk, 'waiting' | 'refusals'>): string[] => [
+  `Only for orders that come in after your yes.${ask.waiting ? ` The ${ask.waiting === 1 ? 'draft of today stays a draft' : `${ask.waiting} drafts of today stay drafts`}: you send ${ask.waiting === 1 ? 'it' : 'them'}.` : ''}`,
+  'One order gets one message by itself, never two.',
+  'Never at night: nothing goes between 22:00 and 7:00 on the buyer’s clock.',
+  'Nothing goes to a buyer who wrote to you, or who wants no messages. There you answer.',
+  'An Amazon order that Amazon ships never gets a question.',
+  'Each message waits 10 seconds. “Pause all” stops at once what has not left yet.',
+  `When ${ask.refusals} messages of one day do not go, Nexus stops by itself and rings the bell.`,
+  'When somebody changes a message or its words, it writes drafts again, until an owner says yes once more.',
+]
 
 const percent = (part: number, whole: number): string | null => (whole > 0 ? `${Math.round((part / whole) * 100)} %` : null)
 export interface PageNumber { label: string; value: string; more: string | null; before?: string | null }
@@ -68,7 +105,7 @@ export function ruleCells(rule: RuleView): RuleCells {
   const before = rule.returns?.before
   const after = rule.returns?.after
   return {
-    what: ABOUT[rule.kind],
+    what: rule.alone ? (rule.alone.yes ? 'Goes by itself' : rule.alone.words) : ABOUT[rule.kind],
     when: rule.kind === 'ADDRESS_CHECK' ? { a: 'Address not complete', b: 'house number or phone' } : delivered ? { a: rule.delayMinutes ? `${delayWords(rule.delayMinutes).replace(' later', '')} after delivery` : 'Parcel is delivered', b: 'not if a problem is open' } : { a: 'Order is paid', b: two ? 'also 2 sizes of 1 product' : delayWords(rule.delayMinutes) },
     products: covers.length ? { a: covers.join(', '), b: plural(count, 'product') } : two ? { a: 'Only orders with 2 sizes', b: 'No product is picked' } : { a: 'No product is picked', b: 'Press Edit to pick some' },
     channels: channelsOf(rule),
@@ -93,10 +130,12 @@ export type RunPress = 'send' | 'again' | 'stop' | 'open' | null
 /** What the button of the line does. A message that is on its way has none: it cannot be taken back here. */
 export function runPress(run: RunView): RunPress {
   if (run.state === 'PLANNED') return 'stop'
+  // One that goes by itself can be stopped in its 10 seconds.
+  if (run.state === 'DRAFT' && run.words === 'Goes out now' && run.alone) return 'stop'
   if (run.state === 'DRAFT') return run.words === 'Waits for you' ? 'send' : run.words === 'Goes out now' || run.words === 'Not sure it went out' ? 'open' : 'again'
   return run.threadId ? 'open' : null
 }
-export const runLine = (run: RunView): string => (run.state === 'SKIPPED' || run.state === 'REFUSED' ? run.reason ?? run.rule : [run.rule, run.product].filter(Boolean).join(' · '))
+export const runLine = (run: RunView): string => (run.state === 'SKIPPED' || run.state === 'REFUSED' ? run.reason ?? run.rule : `${[run.rule, run.product, run.alone ? 'by itself' : null].filter(Boolean).join(' · ')}${run.state === 'DRAFT' && run.reason ? `. ${run.reason}` : ''}`)
 
 // ── The rule window ─────────────────────────────────────────────────
 

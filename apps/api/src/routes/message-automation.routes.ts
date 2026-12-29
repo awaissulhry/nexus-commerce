@@ -3,7 +3,9 @@
  * services/messages/automation (no database call here).
  *
  *   GET    /api/messages/automation?all=1             the big switch, the rules, the log
- *   POST   …/mode {mode, yes?}  …/pause  …/resume     Off · Drafts first · Sends by itself (asks once more; shut today)
+ *   GET    …/send-ask                                 the last drafts an owner reads before "Sends by itself"
+ *   POST   …/mode {mode}  …/pause  …/resume           Off · Drafts first; Resume always goes on with drafts
+ *   POST   …/mode {mode: SEND, yes, kinds, most, readAt}   an OWNER's yes, for the messages that are ticked, as they were read
  *   POST   …/rules · PATCH, DELETE …/rules/:id        a message; `version` guards it
  *   POST   …/rules/:id/back                           the values before the last change
  *   POST   …/rules/:id/test                           who would be asked now; writes nothing
@@ -14,15 +16,17 @@
  *   POST   …/preview                                  what the buyer reads · …/test-mail to the signed-in person only
  *   POST   …/runs/:id/send|stop                       one line of the log
  *
- * Nothing here sends by itself: the engine (jobs/messages-automation.job.ts) writes drafts, behind its own switches.
+ * Nothing here sends: the engine does (jobs/messages-automation.job.ts), and by itself only behind the locks of automation/locks.ts.
  */
-import type { FastifyPluginAsync } from 'fastify'
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { MESSAGE_LANGUAGES, type MessageLanguage } from '@nexus/shared/message-language'
+import { resolvePermissions } from '../lib/auth/rbac.js'
 import { requestUserId } from '../lib/auth/request-permission.js'
 import { preview, testMail, testRun } from '../services/messages/automation/preview.js'
 import { readAutomation } from '../services/messages/automation/read.js'
 import { createRule, deleteRule, goBack, pauseAll, resumeAll, saveRule, setMode } from '../services/messages/automation/rule-store.js'
 import { sendRun, stopOne } from '../services/messages/automation/run-actions.js'
+import { letGo, readSendAsk } from '../services/messages/automation/send-yes.js'
 import { readTextsTable, readTextWindow, saveTexts, translateGaps, translateText, writeText } from '../services/messages/automation/text-store.js'
 import { refuse } from '../services/messages/refusal.js'
 import { answering, bodyOf, pressKey } from '../services/messages/route-answer.js'
@@ -30,13 +34,27 @@ import { answering, bodyOf, pressKey } from '../services/messages/route-answer.j
 type Id = { Params: { id: string } }
 const language = (value: unknown): MessageLanguage => MESSAGE_LANGUAGES.find((l) => l === value) ?? refuse('BAD_INPUT', 'Choose a language.')
 
+/** An owner of this business; nobody signed in = no. */
+const isOwner = async (request: FastifyRequest): Promise<boolean> => !!request.authUser && (request.__rbacResolved ?? await resolvePermissions(request.authUser)).isOwner
+/** The page as it stands, for the person who asks. */
+async function pageFor(request: FastifyRequest, options: { all?: boolean } = {}) {
+  const [view, owner] = await Promise.all([readAutomation(options), isOwner(request)])
+  return { ...view, state: { ...view.state, isOwner: owner } }
+}
+
 const messageAutomationRoutes: FastifyPluginAsync = async (app) => {
   const at = '/messages/automation'
-  app.get<{ Querystring: { all?: string } }>(at, async (request, reply) => answering(reply, 'the automatic messages', () => readAutomation({ all: request.query.all === '1' })))
+  app.get<{ Querystring: { all?: string } }>(at, async (request, reply) => answering(reply, 'the automatic messages', () => pageFor(request, { all: request.query.all === '1' })))
 
-  app.post(`${at}/mode`, async (request, reply) => answering(reply, 'the switch of the automatic messages', async () => { await setMode(bodyOf(request), requestUserId(request)); return readAutomation() }))
-  app.post(`${at}/pause`, async (request, reply) => answering(reply, 'pausing the automatic messages', async () => { const { stopped } = await pauseAll(requestUserId(request)); return { ...(await readAutomation()), stopped } }))
-  app.post(`${at}/resume`, async (request, reply) => answering(reply, 'resuming the automatic messages', async () => { await resumeAll(requestUserId(request)); return readAutomation() }))
+  app.post(`${at}/mode`, async (request, reply) => answering(reply, 'the switch of the automatic messages', async () => {
+    const body = bodyOf(request)
+    if (body.mode === 'SEND') await letGo(body, { actor: requestUserId(request), isOwner: await isOwner(request) })
+    else await setMode(body, requestUserId(request))
+    return pageFor(request)
+  }))
+  app.get(`${at}/send-ask`, async (_request, reply) => answering(reply, 'the last drafts', () => readSendAsk()))
+  app.post(`${at}/pause`, async (request, reply) => answering(reply, 'pausing the automatic messages', async () => { const { stopped } = await pauseAll(requestUserId(request)); return { ...(await pageFor(request)), stopped } }))
+  app.post(`${at}/resume`, async (request, reply) => answering(reply, 'resuming the automatic messages', async () => { await resumeAll(requestUserId(request)); return pageFor(request) }))
 
   app.post(`${at}/rules`, async (request, reply) => answering(reply, 'a new automatic message', async () => ({ id: await createRule(bodyOf(request), requestUserId(request)) })))
   app.patch<Id>(`${at}/rules/:id`, async (request, reply) => answering(reply, 'saving an automatic message', async () => ({ id: await saveRule(request.params.id, bodyOf(request), requestUserId(request)) })))

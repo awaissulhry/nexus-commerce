@@ -43,7 +43,7 @@ import { shipsWithoutLabel, takesStockAtShip } from '../../fulfillment/ship-ship
 import { unclearLabelPurchases } from '../../fulfillment/label-unclear.js'
 import { money as priceWords, sameService, type PickedRate } from '../../fulfillment/picked-rate.js'
 import { voidUnconfirmedIds } from '../../fulfillment/void-unconfirmed.js'
-import { generateReturnLabel } from '../../returns/return-label.service.js'
+import { generateReturnLabel, quoteReturnLabels } from '../../returns/return-label.service.js'
 import { cancelPickup, checkSendcloudPickup, normalisePhone, schedulePickup } from '../../fulfillment/pickup.service.js'
 import { TRACKING_UPLOAD_CHANNELS, trackingUploadMode } from '../../fulfillment/tracking-upload.service.js'
 import { RouteAnswer } from '../../../lib/route-answer.js'
@@ -634,17 +634,19 @@ async function previewBuy(a: BuyArgs, ctx: ToolContext): Promise<ToolResult> {
     : []
   const missingReturns = returnIds.filter((id) => !returns.some((r) => r.id === id))
   if (missingReturns.length) return { ok: false, error: `Return not found: ${missingReturns.join(', ')}. Nothing was queued.` }
-  const returnLabels = []
+  const returnLabels = [], quotes = returnIds.length ? await quoteReturnLabels(returnIds) : null
   for (const id of returnIds) {
     const ret = returns.find((r) => r.id === id)!
     if (ret.returnLabelUrl) return { ok: false, error: `Return ${ret.rmaNumber ?? id} already has a label. Nothing was queued.` }
     if (ret.isFbaReturn) return { ok: false, error: `Return ${ret.rmaNumber ?? id} goes back to Amazon (FBA): Nexus buys no label for it. Nothing was queued.` }
     if (!ret.orderId) return { ok: false, error: `Return ${ret.rmaNumber ?? id} has no order. Nothing was queued.` }
-    // Sendcloud bills a return parcel when it is scanned; its price is not known before.
-    returnLabels.push({ returnId: id, rmaNumber: ret.rmaNumber, carrier: 'SENDCLOUD', estimatedEur: null as number | null })
+    // The carrier's price now. The purchase asks again, and buys nothing when it became dearer (returns/label-lock.ts).
+    const quote = quotes!.get(id)!
+    if (quote.no) return { ok: false, error: `Return ${ret.rmaNumber ?? id}: ${quote.no} Nothing was queued.` }
+    returnLabels.push({ returnId: id, rmaNumber: ret.rmaNumber, carrier: 'SENDCLOUD', estimatedEur: quote.cents === null ? null : quote.cents / 100 })
   }
   if (!labels.length && !returnLabels.length) return { ok: false, error: `No label to buy. ${asks.refusal()} Nothing was queued.` }
-  const known = labels.map((l) => l.estimatedEur).filter((v): v is number => v != null)
+  const known = [...labels, ...returnLabels].map((l) => l.estimatedEur).filter((v): v is number => v != null)
   return {
     ok: true,
     preview: {
@@ -654,7 +656,7 @@ async function previewBuy(a: BuyArgs, ctx: ToolContext): Promise<ToolResult> {
       ...asks.fields(),
       count: labels.length + returnLabels.length,
       totalEur: Math.round(known.reduce((a, b) => a + b, 0) * 100) / 100,
-      unknownPrices: labels.length - known.length + returnLabels.length,
+      unknownPrices: labels.length + returnLabels.length - known.length,
       modes: carrierModes(),
       note: 'Buys carrier labels: in live mode money leaves your carrier account, and a label can only be voided while the carrier allows it. Each shipment gets the service in its rate at that price, or no label.',
     },
@@ -667,7 +669,7 @@ export function buyLabelWithinLimits(preview: unknown, limits: Record<string, un
   if (p.labels.some((l) => l.notPaid)) return 'an order in it is not paid yet'
   if (Number(p.count) > Number(limits.maxLabels)) return `it buys ${p.count} labels, more than the ${limits.maxLabels} allowed without a person in Nexus`
   if (Number(p.unknownPrices) > 0) return `${p.unknownPrices} label price${Number(p.unknownPrices) > 1 ? 's are' : ' is'} not known before buying`
-  const dear = p.labels.find((l) => (l.estimatedEur ?? 0) > Number(limits.maxEurPerLabel))
+  const dear = [...p.labels, ...((p.returnLabels ?? []) as { estimatedEur?: number | null }[])].find((l) => (l.estimatedEur ?? 0) > Number(limits.maxEurPerLabel))
   if (dear) return `a label costs about €${dear.estimatedEur}, more than the €${limits.maxEurPerLabel} allowed per label without a person in Nexus`
   if (Number(p.totalEur) > Number(limits.maxEurTotal)) return `the labels cost about €${p.totalEur}, more than the €${limits.maxEurTotal} allowed in total without a person in Nexus`
   return null
@@ -740,7 +742,7 @@ const buyShippingLabel: AgentTool = {
     'Buy carrier labels for shipments of this business that have none yet (Sendcloud, Amazon Buy Shipping; MANUAL makes '
     + 'none), or a prepaid Sendcloud return label for a return. Costs money in live mode: the preview gives each label\'s '
     + 'service and price, the total and whether each carrier is live or a dry run. picked: the rate the person chose from '
-    + 'shipping-rates. A label is bought with that service at that price, or not at all; a return label has no price before. '
+    + 'shipping-rates. A label is bought with that service at that price, or not at all; a return label too: at the price of the preview or below. '
     + `Refused while an earlier purchase for the shipment has no clear answer. Never for an order Amazon ships. ${ASK_FIRST_WORDS} Always `
     + 'waits for a person: approved in Nexus, or confirmed in Claude inside the business\'s limits. Undo voids the '
     + 'Sendcloud labels while the carrier allows it.',
@@ -773,8 +775,9 @@ const buyShippingLabel: AgentTool = {
       before.push({ shipmentId: id, status: prior?.status ?? 'DRAFT' })
       bought.push({ shipmentId: id, status: answer.body.status, carrier: answer.body.carrierCode, trackingNumber: answer.body.trackingNumber ?? null, parcel: answer.body.sendcloudParcelId ?? null })
     }
-    for (const id of a.returnIds ?? []) {
-      const answer = await asked(generateReturnLabel(id, toolLog))
+    // At the price that was approved, or not at all.
+    for (const { returnId: id, estimatedEur } of (checked.fresh.preview as { returnLabels: Array<{ returnId: string; estimatedEur: number | null }> }).returnLabels) {
+      const answer = await asked(generateReturnLabel(id, toolLog, undefined, { cents: estimatedEur === null ? null : Math.round(estimatedEur * 100) }))
       // No answer, or a 5xx of Sendcloud: the return parcel may be made. Only its 4xx is a clear no.
       if (!answer.ok && !(answer.status >= 400 && answer.status < 500)) { unclear.push({ id, error: answer.body?.error ?? String(answer.status) }); continue }
       if (!answer.ok) { failed.push({ id, error: answer.body?.error ?? String(answer.status) }); continue }

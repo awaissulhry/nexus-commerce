@@ -142,7 +142,7 @@ function Container({ scaleId }: { scaleId: string }) {
         onUsual: (act) =>
           void write((value) => updateScale(api, value, { usualMeasures: act })).then((done) => {
             if (!done) return
-            if (act === 'FILL_IN') return setNotice({ key: 'scale.usual.filled', tone: 'success' })
+            if (act === 'FILL_IN') return setNotice({ key: 'scale.usual.filled', tone: 'info' /* it asks for a look: it stays until it is closed */ })
             doneWithUndo({
               message: t('scale.usual.said'),
               undo: async () => {

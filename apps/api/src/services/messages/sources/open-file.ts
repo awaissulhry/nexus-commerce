@@ -8,6 +8,7 @@
  */
 import prisma from '../../../db.js'
 import { refuse } from '../refusal.js'
+import { readingKeys } from './mail/own-box.js'
 
 const MAX_BYTES = 25 * 1024 * 1024
 const TIMEOUT_MS = 20_000
@@ -15,7 +16,7 @@ const EBAY_FILES = /^(?:[a-z0-9-]+\.)*(?:ebayimg\.com|ebaystatic\.com|ebayuserco
 const SHOWN: Record<string, RegExp> = { 'image/jpeg': /^\xff\xd8\xff/, 'image/png': /^\x89PNG/, 'image/gif': /^GIF8/, 'image/webp': /^RIFF[\s\S]{4}WEBP/, 'application/pdf': /^%PDF-/ }
 const GONE = 'This file is not there any more. Open the chat on the channel.'
 
-async function bytesOf(url: URL, headers: Record<string, string> = {}): Promise<Buffer> {
+export async function bytesOf(url: URL, headers: Record<string, string> = {}): Promise<Buffer> {
   let answer: Response
   try {
     answer = await fetch(url, { headers, redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS) })
@@ -33,9 +34,11 @@ async function bytesOf(url: URL, headers: Record<string, string> = {}): Promise<
 
 /** The mail service gives a short-lived address for a file; only that answer decides it, never the mail. */
 async function mailFile(emailId: string, fileId: string): Promise<Buffer> {
-  const key = process.env.RESEND_API_KEY?.trim()
-  if (!key) return refuse('STORAGE_OFF', 'The mail service has no key on this server.')
-  const answer = await bytesOf(new URL(`https://api.resend.com/emails/receiving/${encodeURIComponent(emailId)}/attachments/${encodeURIComponent(fileId)}`), { Authorization: `Bearer ${key}`, Accept: 'application/json' })
+  const keys = await readingKeys()
+  if (!keys.length) return refuse('STORAGE_OFF', 'The mail service has no key yet. An owner sets it up in Settings › Mail.')
+  const ask = (key: string) => bytesOf(new URL(`https://api.resend.com/emails/receiving/${encodeURIComponent(emailId)}/attachments/${encodeURIComponent(fileId)}`), { Authorization: `Bearer ${key}`, Accept: 'application/json' })
+  // A mail that came in by the mailbox of the server is not known to the account of the business: then the server's key is asked.
+  const answer = await ask(keys[0]).catch((error) => (keys[1] ? ask(keys[1]) : Promise.reject(error)))
   let url: URL
   try { url = new URL(String((JSON.parse(answer.toString('utf8')) as { download_url?: unknown }).download_url)) } catch { return refuse('NOT_FOUND', GONE) }
   if (url.protocol !== 'https:') return refuse('NOT_FOUND', GONE)
