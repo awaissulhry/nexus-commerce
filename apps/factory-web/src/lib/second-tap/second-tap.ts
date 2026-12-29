@@ -3,12 +3,12 @@
  * changed in between, another button lies there by then: "Someone is hurt" where "I need my leader" was, a button of the page where the window had its
  * "Close". Nobody read that button, nobody aimed at it. So, on every page:
  *
- *   a press does not count when the press before it was at the same place within the last second, and what lies there now came there less than AIM_MS ago.
+ *   a press does not count when the press before it was at the same place within the last LOOK_MS, and what lies there now came there less than AIM_MS ago.
  *
+ * LOOK_MS is long: on a slow line a window comes seconds after its press, and just then the person taps again. Nobody waits longer for it.
  * Nobody reads a new button and presses it in less than AIM_MS; a quick hand that opens a menu and takes a line it knows needs more. Who goes on tapping
- * after such a press is still in the same tapping, each time faster than TAPPING_MS; after HAMMER_MS it counts all the same: they mean it. A
- * button of the same kind counts as soon as it could be read: who
- * takes one line after the other out of a list presses the same place again and again, and each time the next line lies there.
+ * after such a press is still in the same tapping, each time faster than TAPPING_MS; HAMMER_MS after this tapping began it counts all the same: they mean it.
+ * A button of the same kind counts as soon as it could be read: who takes one line after the other out of a list presses the same place again and again, and each time the next line lies there.
  *
  * What always counts, at once:
  *   what helps a person who is hurt   the red button and the number to call: they have a rule of their own (floor/frame), for who hammers in fear
@@ -25,7 +25,7 @@ export const AIM_MS = 300
 export const TAPPING_MS = 400
 export const HAMMER_MS = 1_500
 /** So long after a press the place is looked at; a press after that is a new one. */
-export const LOOK_MS = 1_000
+export const LOOK_MS = 5_000
 /** A finger that taps twice does not hit one and the same point. */
 export const SAME_PLACE_PX = 32
 
@@ -45,22 +45,22 @@ export interface Press<Part> {
   readonly kind?: string
 }
 
-/** The last press that counted, and the last one at its place that did not. */
+/** The last press that counted, and those at its place that did not: since when they tap like this, and the last one. */
 export interface Tapping<Part> {
   readonly first: Press<Part>
-  readonly eatenAt: number | null
+  readonly eaten: { readonly from: number; readonly at: number } | null
 }
 
 export function tap<Part>(before: Tapping<Part> | null, now: Press<Part>): { readonly counts: boolean; readonly next: Tapping<Part> } {
-  const anew = { counts: true, next: { first: now, eatenAt: null } }
+  const anew = { counts: true, next: { first: now, eaten: null } }
   if (before === null || now.part === null || now.part === before.first.part || now.since === null) return anew
-  const { first, eatenAt } = before
+  const { first, eaten } = before
   if (Math.hypot(now.x - first.x, now.y - first.y) > SAME_PLACE_PX) return anew
   const sameWindow = (now.within ?? null) === (first.within ?? null)
   if (sameWindow && now.name !== '' && now.name === first.name) return anew
-  if (now.at - first.at >= HAMMER_MS) return anew
+  if (eaten && now.at - eaten.from >= HAMMER_MS) return anew
   const unread = now.at - first.at < LOOK_MS && now.at - now.since < AIM_MS
   const alike = sameWindow && now.kind !== undefined && now.kind === first.kind
-  const goesOn = !alike && eatenAt !== null && now.at - eatenAt < TAPPING_MS
-  return unread || goesOn ? { counts: false, next: { first, eatenAt: now.at } } : anew
+  const goesOn = !alike && eaten !== null && now.at - eaten.at < TAPPING_MS
+  return unread || goesOn ? { counts: false, next: { first, eaten: { from: eaten?.from ?? (now.at - first.at < TAPPING_MS ? first.at : now.at), at: now.at } } } : anew
 }
