@@ -49,7 +49,7 @@ export async function endLineFactsOf(db: Reader, order: { readonly id: string; r
       orderedBase: quantityText(line.baseQuantity),
       expectedBase: quantityText(expectedOf({ ...line, cameHides: hides.get(line.id) ?? null }, received.get(line.id) ?? ZERO)),
       receivedBase: (received.get(line.id) ?? ZERO).toFixed(4),
-      tolerancePct: line.areaTolerancePct?.toString() ?? null,
+      tolerancePct: line.uom === 'HIDE' ? null : (line.areaTolerancePct?.toString() ?? null),
       atDock: atDock.has(line.id),
       // Without the previous revision's row (an order sent before revisions were kept), a draft of revision 2+ trusts the line.
       sentBefore: sentIds === null ? order.revision > 1 : sentIds.has(line.id),

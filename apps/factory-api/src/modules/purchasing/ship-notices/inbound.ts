@@ -93,7 +93,7 @@ export async function inboundBoard(caller: CommandCaller, query: InboundQuery, n
     const parties = new Map((await client.party.findMany({ where: { id: { in: [...new Set([...orders.values()].map((order) => order.partyId))] } }, select: { id: true, legalName: true } })).map((party) => [party.id, party.legalName]))
     const poLines = await client.purchaseOrderLine.findMany({
       where: { id: { in: [...new Set([...notices.flatMap((notice) => notice.lines.map((line) => line.purchaseOrderLineId)), ...orderLines.map((line) => line.lineId)])] } },
-      select: { id: true, seq: true, uom: true, grade: true, thicknessMinMm: true, thicknessMaxMm: true, oneDyeBatch: true, areaTolerancePct: true, estimatedHides: true, quantity: true, confirmedQuantity: true, item: { select: { code: true, name: true, tracking: true } } },
+      select: { id: true, seq: true, uom: true, grade: true, thicknessMinMm: true, thicknessMaxMm: true, oneDyeBatch: true, areaTolerancePct: true, estimatedHides: true, quantity: true, baseQuantity: true, confirmedQuantity: true, item: { select: { code: true, name: true, tracking: true } } },
     })
     const lineOf = new Map(poLines.map((line) => [line.id, line]))
 
@@ -176,7 +176,7 @@ export async function inboundBoard(caller: CommandCaller, query: InboundQuery, n
         items: lines.slice(0, ITEMS_ON_CARD).map((line) => {
           const po = lineOf.get(line.lineId)
           // What is still to come, in the order line's own unit.
-          const rest = po && !new Dec(line.expectedBase).isZero() ? new Dec(line.outstandingBase).times(po.confirmedQuantity ?? po.quantity).dividedBy(line.expectedBase) : new Dec(line.outstandingBase)
+          const rest = po && !new Dec(po.baseQuantity).isZero() ? new Dec(line.outstandingBase).times(po.quantity).dividedBy(po.baseQuantity) : new Dec(line.outstandingBase)
           return { code: po?.item.code ?? '', name: po?.item.name ?? '', quantity: rest.toFixed(4), uom: (po?.uom ?? line.uom) as Uom }
         }),
         dockNote: null,

@@ -56,8 +56,8 @@ export interface NewProblem {
   readonly photo: File | null
 }
 export const NEW_PROBLEM: NewProblem = { siteId: null, title: '', words: '', code: '', quantity: '', critical: false, stop: false, photo: null }
-/** `plants`: how many the window asks about (0: it does not ask). */
-export const raiseHeld = (draft: NewProblem, plants = 0): string | null => (plants > 1 && draft.siteId === null ? 'raise.heldPlant' : draft.title.trim().length < 3 ? 'raise.heldTitle' : draft.stop && draft.code.trim() === '' ? 'raise.heldCode' : draft.quantity.trim() !== '' && !/^[1-9]\d{0,4}$/.test(draft.quantity.trim()) ? 'raise.heldQuantity' : null)
+/** `plants`: how many the window asks about (0: it does not ask). What has a code is at the plant where it is. */
+export const raiseHeld = (draft: NewProblem, plants = 0): string | null => (plants > 1 && draft.siteId === null && draft.code.trim() === '' ? 'raise.heldPlant' : draft.title.trim().length < 3 ? 'raise.heldTitle' : draft.stop && draft.code.trim() === '' ? 'raise.heldCode' : draft.quantity.trim() !== '' && !/^[1-9]\d{0,4}$/.test(draft.quantity.trim()) ? 'raise.heldQuantity' : null)
 
 export interface ProblemsModel {
   readonly tab: OwnTab

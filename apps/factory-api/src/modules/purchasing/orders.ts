@@ -353,7 +353,8 @@ export async function expectedLinesOf(client: Prisma.TransactionClient, filters:
     take: EXPECTED_LINES_READ + 1,
     select: { id: true, purchaseOrderId: true, seq: true, itemId: true, itemColourId: true, uom: true, quantity: true, baseQuantity: true, confirmedQuantity: true, needDate: true, confirmedDate: true, areaTolerancePct: true, purchaseOrder: { select: { companyId: true, partyId: true } } },
   })
-  const page = rows.slice(0, EXPECTED_LINES_READ)
+  // No tolerance of area where the order counts hides (inventory/receipts/store readOrderLines).
+  const page = rows.slice(0, EXPECTED_LINES_READ).map((row) => (row.uom === 'HIDE' ? { ...row, areaTolerancePct: null } : row))
   // B-W2b-GF5 (G140): a line received within its delivery tolerance under is no longer expected (as the receipt decides).
   const tolerances = await lineTolerancesOf(client, page.map((row) => ({ id: row.id, itemId: row.itemId, areaTolerancePct: row.areaTolerancePct, order: row.purchaseOrder })))
   const sums = page.length === 0 ? [] : await client.goodsReceiptLine.groupBy({ by: ['purchaseOrderLineId'], where: { purchaseOrderLineId: { in: page.map((row) => row.id) }, receipt: { status: 'POSTED' } }, _sum: { baseQuantity: true } })
