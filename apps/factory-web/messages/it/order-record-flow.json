@@ -411,7 +411,7 @@
     "price": "Prezzo fabbrica",
     "priceHint": "Vuoto: il prezzo concordato, altrimenti quello di listino.",
     "priceHintNew": "Vuoto: il prezzo segue.",
-    "priceNow": "Ora {price}",
+    "priceNow": "Vuoto: resta {price}.",
     "files_one": "{count} file: {names}",
     "files_other": "{count} file: {names}",
     "goesTo": "Va a {address}",

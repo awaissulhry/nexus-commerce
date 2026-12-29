@@ -81,7 +81,7 @@ describe('what the line brings with it', () => {
   it('the money wall: no price, no word of it and no empty place without the price right', () => {
     const priced = draw([line(ask('1'), { priceNow: '€ 1.20' })], { seesPrices: true })
     expect(priced).toContain('Factory price')
-    expect(priced).toContain('Now € 1.20')
+    expect(priced).toContain('Empty: € 1.20 stays.')
     expect(draw([line(ask('1'))])).not.toMatch(/price|€/i)
   })
   it('a whole line asks nothing: not drawn, but for its price, its files, or why it was refused', () => {

@@ -107,6 +107,9 @@ describe('FR-11 — no POST until the press', () => {
     const hook = read('./use-office-sheet.ts')
     expect(hook).toContain('useState<OfficeWindowState | null>(() => newOrderWindowOf(params, manage))')
     expect(read('./OfficeSheetPage.tsx')).toContain('party={shown.party ?? null}')
+    // Started from the button, the person goes on in the order's lines; who typed the first words in a row of the sheet stays in the sheet.
+    expect(read('./OfficeSheetPage.tsx')).toContain("&tab=lines${shown.product ? '' : '&add=1'}")
+    expect(read('./windows/PickCustomerWindow.tsx')).toContain("if (onStarted && (product || seed.value.trim() === '')) return onStarted(id)")
   })
 })
 

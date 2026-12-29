@@ -411,7 +411,7 @@
     "price": "Factory price",
     "priceHint": "Empty: the agreed price, else the list’s.",
     "priceHintNew": "Empty: the price follows.",
-    "priceNow": "Now {price}",
+    "priceNow": "Empty: {price} stays.",
     "files_one": "{count} file: {names}",
     "files_other": "{count} files: {names}",
     "goesTo": "Goes to {address}",
