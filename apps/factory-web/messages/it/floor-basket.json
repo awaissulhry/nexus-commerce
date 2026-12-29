@@ -383,6 +383,7 @@
     "hide_one": "Pelle {code}",
     "hide_other": "Pelli {code}",
     "given": "Già data a questo lavoro",
+    "instead": "Al suo posto si taglia: {name}",
     "why": {
       "NONE_HERE": "Qui non ce n’è. Dillo al magazzino.",
       "SHORT": "Qui non basta. Dillo al magazzino.",

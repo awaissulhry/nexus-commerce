@@ -383,6 +383,7 @@
     "hide_one": "Hide {code}",
     "hide_other": "Hides {code}",
     "given": "Already given to this work",
+    "instead": "Cut in its place: {name}",
     "why": {
       "NONE_HERE": "None is here. Tell the warehouse.",
       "SHORT": "Not enough is here. Tell the warehouse.",

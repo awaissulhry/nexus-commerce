@@ -204,6 +204,8 @@ describe('give all to this work', { timeout: 120_000 }, () => {
     expect(line(answer, 'given', A.lining, A.grey)).toBeUndefined()
     expect(line(answer, 'leftOut', A.lining, A.grey)).toBeUndefined()
     expect((await back('warehouse', answer.actId)).statusCode).toBe(200)
+    const cut = (await ok('cutter', 'GET', `/production/baskets/${A.bundle1}/cut-from`)).materials as Json[]
+    expect(cut.find((row) => row.itemId === A.lining)).toMatchObject({ given: false, lots: [], places: [], why: null, instead: [expect.any(String)] })
     await past('DELETE FROM "MaterialSubstitution" WHERE id = $1', [substitute])
     const again = await giveAll()
     expect(line(again, 'given', A.lining, A.grey)).toMatchObject({ quantity: '13.2300' })
