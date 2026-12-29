@@ -68,6 +68,7 @@ import { ownPriceView } from './people'
 // od-s s.4 (order start): Still open on the office's drafts; Confirm = send (if still a draft) + the accept, in ONE command.
 import type { ConfirmTyped, StillOpen } from '@nexus/factory-domain/sales/portal-ordering/still-open'
 import { confirmHeldWords } from '@nexus/factory-domain/sales/portal-ordering/still-open'
+import { agreedOrListPrices } from '../../pricing/agreed-or-list'
 import { choicesOf } from '@nexus/factory-domain/sales/portal-ordering/choices'
 import { materialOf } from '@nexus/factory-domain/sales/portal-ordering/line-moves'
 import { choiceLeatherOf, requestLineLeathersOf } from './choice-leather' // owr-b-78: an older line's leather from its material choice; owr-b-83 (F16, S7): its name
@@ -793,7 +794,7 @@ function acceptMapOf(lines: readonly LineRow[], people: readonly PersonRow[]): {
 /**
  * owb-of-wf4 (walk fix, the Owner 2026-11-30 "Follow the design"): OUR price typed by hand on a request line (`handUnitPrice`, the
  * office's Prices sheet, before Confirm) is the price the office typed for it — an ORDER takes it as the order line's price (the
- * manual order prices a typed price HAND, with the agreed price it knows): a row made as it is takes it unless the body types its
+ * manual order prices a typed price HAND, with the agreed price it knows), and an offer as its line's price: a row made as it is takes it unless the body types its
  * own (`body.lines`); a row mapped into ONE style line takes it there unless that line has its own; a row made into several lines
  * keeps the body's (one typed price per made line is the window's). `carried`: what it took (the accept's audit, the price grain).
  */
@@ -833,7 +834,7 @@ async function acceptPlanIn(db: Reader, current: RequestRow, body: AcceptBody, a
   const read = await readLines(db, [current.id])
   const facts = acceptFactsOf(read, await readPeople(db, [current.id]), body.madeColours)
   const sizesToFollow = asking || sizesToFollowPassed(body) // owr-s2-ov2b
-  const hand = body.as === 'ORDER' ? handPricesOf(read, facts, body, sizesToFollow) : { lines: [], map: body.map ?? [], carried: [] } // owb-of-wf4: an order takes our typed prices
+  const hand = handPricesOf(read, facts, body, body.as === 'ORDER' && sizesToFollow) // our typed prices: an order takes them, and so does an offer
   const mtm = body.as === 'ORDER' ? mtmAsOrderCheck(facts) : null
   const planned = planOf({ number: current.number, as: body.as, lines: facts, map: hand.map, prices: [...(body.lines ?? []), ...hand.lines], madeToMeasureOrder: mtm !== null && (asking || mtmAsOrderPassed(body)), sizesToFollow })
   return { read, hand, ...(await onItsScale(db, planned, body.as, body.sizePicks ?? [])), mtm }
@@ -992,6 +993,14 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
     const party = await tx.party.findUniqueOrThrow({ where: { id: current.partyId }, select: { language: true, paymentTermsId: true, paymentTerms: true, defaultDepositPct: true } })
     // S4-B2 (od-s s.4): the quote keeps the customer's note and the date they want in its internal note (the office promises).
     const quoteNote = [customerNote ?? `Order request ${current.number}.`, ...(requested !== null ? [`Wanted by ${requested}`] : [])].join(' · ').slice(0, 4000)
+    const leathers = await leathersOf(tx, plan, read)
+    const agreed = await agreedOrListPrices(tx, {
+      companyId: current.companyId,
+      partyId: current.partyId,
+      day: await companyDay(tx, current.companyId, now),
+      chain: [], // the list is the quote's own
+      lines: plan.lines.map((line, place) => ({ id: String(place), styleId: line.styleId, colourwayId: line.colourwayId, materialValueId: leathers[place] ?? null, pieces: line.sizes.reduce((sum, size) => sum + size.quantity, 0) })),
+    })
     const outcome = await duplicateInto(
       tools,
       {
@@ -1011,12 +1020,14 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
         termsVersion: null,
         depositPct: party.defaultDepositPct === null ? null : party.defaultDepositPct.toString(),
         depositKind: null,
-        // A line priced at the list (the price shown) takes the customer's list price today; one with no price shown is 0
-        // until the office types it on the quote. B-CP-077: a mapped line has no price shown; each planned line goes by its
-        // place in the plan (1, 2, …), and what the copy leaves out is said by the request's own line number below.
+        // The price the office typed for a line, else the one agreed with this customer. A line priced at the list (the price shown)
+        // takes the customer's list price today; one with no price at all is 0 until the office types it on the quote. B-CP-077: a
+        // mapped line has no price shown; each planned line goes by its place in the plan (1, 2, …), and what the copy leaves out is
+        // said by the request's own line number below.
         lines: plan.lines.map((line, place) => {
+          const own = line.unitPrice ?? agreed.get(String(place))?.unitPrice
           const shown = priceText((line.kind === 'CATALOGUE' ? priceOrNull(byId.get(line.requestLineId)!.unitPriceShown) : null) ?? '0')
-          return { seq: place + 1, kind: 'SIZE_GRID' as const, styleId: line.styleId, colourwayId: line.colourwayId, description: line.description, note: line.note, unitPrice: shown, listUnitPrice: shown, sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity, unitPrice: null })) }
+          return { seq: place + 1, kind: 'SIZE_GRID' as const, styleId: line.styleId, colourwayId: line.colourwayId, description: line.description, note: line.note, ...(own === undefined ? { unitPrice: shown, listUnitPrice: shown } : { unitPrice: priceText(own), listUnitPrice: null }), sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity, unitPrice: null })) }
         }),
       },
       { customerRef: current.customerRef, internalNote: quoteNote },

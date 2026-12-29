@@ -490,11 +490,15 @@ describe('od-ts: the office confirms a customer’s draft — send and accept in
       expect(made.request.shipToAddressId).toBeNull()
       const row = await ok('aBuyer', 'POST', `${base(made.request.id)}/custom-lines`, { version: made.request.version, line: {} })
       const map = [{ lineId: row.request.customLines[0].id, into: [{ styleId: G.style, colourwayId: G.black, sizes: grid([['50', 2]]) }] }]
+      await admin(`UPDATE "PortalOrderRequestLine" SET "handUnitPrice" = 450 WHERE id = $1`, [map[0]!.lineId])
       const look = await lookAtConfirm(office(), made.request.id, { version: row.request.version, as: 'QUOTE', map })
       expect(look).toMatchObject({ held: null, heldIt: null })
       const confirmed = await confirmRequest(office(), made.request.id, { version: row.request.version, as: 'QUOTE', map })
       expect(confirmed.made).toMatchObject({ as: 'QUOTE', quoteId: expect.any(String) })
       expect(await admin(`SELECT "shipToAddressId" FROM "QuoteVersion" WHERE "quoteId" = $1`, [confirmed.made.quoteId])).toEqual([{ shipToAddressId: null }])
+      // The price typed on the draft is the price of the offer's line.
+      const priceOf = async (quoteId: string) => (await admin<{ price: string }>(`SELECT l."unitPrice"::text AS price FROM "QuoteLine" l JOIN "QuoteVersion" v ON v.id = l."versionId" WHERE v."quoteId" = $1`, [quoteId])).map((line) => Number(line.price))
+      expect(await priceOf(confirmed.made.quoteId!)).toEqual([450])
     } finally {
       for (const address of before) await admin(`UPDATE "PartyAddress" SET "isDefaultShipTo" = true WHERE id = $1`, [address.id])
     }
