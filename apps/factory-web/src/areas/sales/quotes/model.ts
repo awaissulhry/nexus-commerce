@@ -3,6 +3,7 @@ import type { SizeGridColour, SizeGridSize, SizeGridValue } from '@nexus/ui/grid
 import { formatLegalMoney, formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import type {
+  DepositKind,
   ApprovalReason,
   ApprovalRow,
   ApprovalStatus,
@@ -744,7 +745,7 @@ export interface TermsDraft {
   /** B-W2a-49: the library's terms ('' = none: the typed text is printed). */
   paymentTermsId: string
   depositPct: string
-  depositKind: 'ACCONTO' | 'CAPARRA' | 'CAPARRA_PENITENZIALE'
+  depositKind: DepositKind
   changeNote: string
 }
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { englishOnly, withItalian } from './check-refusals-both.mjs'
+import { englishOnly, notThere, plainOnly, toldApart, withItalian, withPlainItalian } from './check-refusals-both.mjs'
 
 const FILE = 'apps/factory-api/src/modules/made-up/act.ts'
 const kinds = (text) => englishOnly(FILE, text).map((one) => one.kind)
@@ -11,6 +11,8 @@ test('finds a refusal with one language, in each of its forms', () => {
   assert.deepEqual(kinds("throw new ValidationError('It is closed.', [{ path: 'body/day', message: 'Not a day.' }])"), ['error', 'issue'])
   assert.deepEqual(kinds("throw new MadeUpRefusedError('CLOSED', 'It is closed.')"), ['own'])
   assert.deepEqual(kinds("refuse('It is closed.')"), ['helper'])
+  assert.deepEqual(kinds("throw new ForbiddenError(all ? 'Only for all.' : undefined)"), ['error'])
+  assert.deepEqual(kinds("const row = { column: 'size', message: 'No such size.' }"), ['issue'])
   assert.deepEqual(kinds("const stop = { code: 'CLOSED', message: open ? 'It is open.' : 'It is closed.' }"), ['issue'])
 })
 
@@ -19,10 +21,33 @@ test('leaves alone what has both, a word for a programmer, and an issue without 
   assert.deepEqual(kinds("throw new ValidationError('It is closed.', [{ path: 'x', ...inWords('It is closed.', 'È chiuso.') }])"), [])
   assert.deepEqual(kinds("throw new Error('Never happens here.')"), [])
   assert.deepEqual(kinds("const issue = { path: 'x', message: 'Required.' }"), [])
+  assert.deepEqual(kinds("throw invalid('option effect', problems)"), [])
+  assert.deepEqual(kinds("const issue = { path: 'x', message: refusal.message }"), [])
+})
+
+test('a hidden thing is answered as one that is not there', () => {
+  const apart = (...texts) => toldApart(texts.flatMap((text, index) => notThere(`apps/factory-api/src/modules/made-up/folder/act${index}.ts`, text))).length
+  const one = "throw new NotFoundError('Order not found.', 'L’ordine non si trova.')"
+  assert.equal(apart(one, one, "const issue = { path: 'x', ...inWords('Order not found.', 'L’ordine non si trova.') }"), 0)
+  assert.equal(apart(one, "throw new NotFoundError('Order not found.')"), 1)
+  assert.equal(apart(one, "throw new NotFoundError('Order not found.', 'Questo ordine non c’è.')"), 1)
+  assert.equal(apart(one, "const issue = { path: 'x', message: 'Order not found.' }"), 1)
+  assert.equal(apart(one, "throw new NotFoundError('Line not found.')", "throw new DomainError('not_found', 'Order not found.', undefined, { en: 'Order not found.', it: 'L’ordine non si trova.' })"), 0)
+})
+
+test('the plain sentence of a function or a constant', () => {
+  const plain = (text) => plainOnly(FILE, text).map((one) => `${one.call} ${one.name}`)
+  assert.deepEqual(plain("function closedProblem(open) { return open ? null : 'It is closed now.' }"), ['said closedProblem'])
+  assert.deepEqual(plain("const CLOSED = 'It is closed now.'"), ['saidAlways CLOSED'])
+  assert.deepEqual(plain("add('body/day', 'That day is over.')"), ['saidAlways '])
+  assert.deepEqual(plain("const a = () => said('It is closed now.', 'Ora è chiuso.'); throw new ConflictError('It is closed now.', 'Ora è chiuso.'); log.info({}, 'It is closed now.')"), [])
+  const put = withPlainItalian(FILE, "import type { Issue } from '@nexus/factory-domain/core/errors'\nconst why = (open) => (open ? null : 'It is closed now.')", new Map([["'It is closed now.'", 'Ora è chiuso.']]))
+  assert.equal(put.text, "import { said, type Issue } from '@nexus/factory-domain/core/errors'\nconst why = (open) => (open ? null : said('It is closed now.', 'Ora è chiuso.'))")
 })
 
 test('puts the Italian in where it belongs, and asks for inWords once', () => {
   assert.equal(put("throw new ConflictError('It is closed.')", "'It is closed.'", 'È chiuso.'), "throw new ConflictError('It is closed.', 'È chiuso.')")
+  assert.equal(put("throw new ForbiddenError(all ? 'Only for all.' : undefined)", "all ? 'Only for all.' : undefined", "=all ? 'Solo per tutti.' : undefined"), "throw new ForbiddenError(all ? 'Only for all.' : undefined, all ? 'Solo per tutti.' : undefined)")
   assert.equal(put("throw new ValidationError('It is closed.')", "'It is closed.'", 'È chiuso.'), "throw new ValidationError('It is closed.', [], 'È chiuso.')")
   assert.equal(put("throw new DomainError('conflict', 'It is closed.')", "'It is closed.'", 'È chiuso.'), "throw new DomainError('conflict', 'It is closed.', undefined, { en: 'It is closed.', it: 'È chiuso.' })")
   assert.equal(put("throw new ValidationError(one ? list[0].message : 'Not like this.', list)", "'Not like this.'", 'Così no.'), "throw new ValidationError(one ? list[0].message : 'Not like this.', list, one ? undefined : 'Così no.')")

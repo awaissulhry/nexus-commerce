@@ -219,7 +219,6 @@
   "GET /sales/orders/:orderId/price-check · areas/sales/orders/price-check/api.ts readPriceCheck · .total.row.version is left out: wants number",
   "GET /sales/orders/summary · areas/sales/orders/api.ts getOrderSummary · .all.net[].amount is left out: wants number",
   "GET /sales/orders/summary · areas/sales/orders/api.ts getOrderSummary · .groups[].figures.net[].amount is left out: wants number",
-  "GET /sales/quotes/:quoteId/versions · areas/sales/quotes/api.ts listVersions · .versions[].deposit.kind is CAPARRA_PENITENZIALE: does not know that word",
   "GET /sales/quotes/:quoteId/versions/compare · areas/sales/quotes/record/versions-depth/api.ts compareVersions · .margin.totals is left out: wants array",
   "GET /sales/quotes/:quoteId/versions/compare · areas/sales/quotes/record/versions-depth/api.ts compareVersions · .prices.totals is left out: wants array",
   "GET /shipping/ddts/:ddtId · areas/warehouse/shipments/api.ts getDdt · .ddt.lines[].size is null: wants string",

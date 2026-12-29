@@ -24,7 +24,8 @@ export const APPROVAL_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN'
 export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number]
 export const APPROVAL_REASONS = ['MARGIN_FLOOR', 'DISCOUNT_LIMIT', 'AMOUNT_LIMIT', 'SPECIAL_ITEM'] as const
 export type ApprovalReason = (typeof APPROVAL_REASONS)[number]
-export const DEPOSIT_KINDS = ['ACCONTO', 'CAPARRA'] as const
+// Every kind that the database keeps: a quote or a deposit with the third one is read too (it is not offered as a choice here).
+export const DEPOSIT_KINDS = ['ACCONTO', 'CAPARRA', 'CAPARRA_PENITENZIALE'] as const
 export type DepositKind = (typeof DEPOSIT_KINDS)[number]
 /** What the database can keep: a quote never chooses the third kind here, but one that has it is read. */
 export const STORED_DEPOSIT_KINDS = [...DEPOSIT_KINDS, 'CAPARRA_PENITENZIALE'] as const
