@@ -1,13 +1,14 @@
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PROJECTS_MANAGE } from '@nexus/factory-domain/projects/permissions'
 import { closeProblems, lineOf, moveTarget, namesAlike, PROJECT_LIMITS, PROJECT_LINES, projectProblems, type ProjectMove, type ProjectOutcome, type ProjectStatus } from '@nexus/factory-domain/projects/rules'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { groupToday } from '../../../core/today'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { followInCommand, personReads } from '../../../platform/threads/followers'
 import { ensureThread, writeMessage } from '../../../platform/threads/threads'
@@ -40,12 +41,10 @@ import { projectViewsOf, type ProjectView } from './views'
  * …_projects_th_guards hold every rule again for every login; a refusal they make is a 409 in their words.
  */
 
-const today = (): string => businessDate(serverClock.now())
-
 /** The project's view for this reader (after a write: read again). */
 export async function projectView(caller: CommandCaller, projectId: string): Promise<{ project: ProjectView }> {
   const { actor, row } = await readableProject(caller, projectId)
-  const [project] = await caller.withClient((db) => projectViewsOf(db, actor, [row], today()))
+  const [project] = await caller.withClient(async (db) => projectViewsOf(db, actor, [row], await groupToday(db, serverClock.now())))
   return { project: project! }
 }
 

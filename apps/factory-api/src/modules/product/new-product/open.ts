@@ -2,7 +2,6 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { CERTIFICATES_MANAGE } from '@nexus/factory-domain/compliance/certificates/permissions'
 import { LABELS_MANAGE } from '@nexus/factory-domain/compliance/labels/permissions'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { PRODUCT_BOM_RELEASE } from '@nexus/factory-domain/product/bom/permissions'
 import { emptyParts, openThings, type OpenSolver } from '@nexus/factory-domain/product/new-product/open'
 import { releaseGate } from '@nexus/factory-domain/product/release/gate'
@@ -11,6 +10,7 @@ import { PRICE_LISTS_MANAGE } from '@nexus/factory-domain/sales/pricelists/permi
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { ownDay } from '../../../core/today'
 import { holderNamed } from '../../../platform/tasks/ask-holder'
 import { ownLabelOf } from '../../compliance/labels/own-label'
 import { REVISION_COLUMNS, STYLE_COLUMNS } from '../bom/store'
@@ -47,10 +47,11 @@ export async function stillOpen(caller: CommandCaller, styleId: string) {
     const released = revisions.find((row) => row.status === 'RELEASED') ?? null
     // What the next print takes: the version in use, else the draft.
     const revision = released ?? revisions[0] ?? null
-    const loaded = revision ? await loadGate(db, style, revision, { today: businessDate(serverClock.now()), actor: null }) : null
+    const today = await ownDay(db, style.companyId, serverClock.now())
+    const loaded = revision ? await loadGate(db, style, revision, { today, actor: null }) : null
     const gate = loaded ? releaseGate(loaded.facts) : null
     // What a version in use has empty: read as if it went into use now (the check of a released one looks at nothing of it any more).
-    const now = released ? releaseGate((await loadGate(db, style, { ...released, status: 'DRAFT' }, { today: businessDate(serverClock.now()), actor: null })).facts) : gate
+    const now = released ? releaseGate((await loadGate(db, style, { ...released, status: 'DRAFT' }, { today, actor: null })).facts) : gate
     const certificate = loaded?.facts.certificate ?? null
     const more = await db.style.findUniqueOrThrow({ where: { id: styleId }, select: { protectionSaid: true, copiedFrom: { select: { id: true, code: true, name: true, companyId: true, brandPartyId: true } } } })
     // The product it was made like may be another customer's: its name is for who sees that one.

@@ -4,7 +4,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { sheetPaper, sheetPicturesOf, type SheetDoor, type SheetFacts } from '@nexus/factory-domain/product/sheet/paper'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
@@ -21,6 +21,7 @@ import { readStyle } from '../styles/store'
 import { pictureBytes } from '../techpack/documents'
 import { renderSheet } from './pdf'
 import type { SheetQuery } from './contract'
+import { portalDay } from '../../../platform/portal/clock'
 
 /**
  * owr-s4-5 step 3 (S4; brief owr-s4-server-B.md § 3 = C4, S4 lead answer 6; design prod.js:140-143, :180) — the product sheet as a
@@ -195,7 +196,7 @@ export async function portalSheetFor(db: FactoryClient, input: { readonly compan
 export async function portalSheet(app: FastifyInstance, request: FastifyRequest, styleId: string): Promise<SheetFile> {
   const reader = portalReader(app, request)
   if (!isUuid(styleId)) throw new NotFoundError('Style not found.')
-  const day = businessDate(appClock(app).now())
+  const day = await portalDay(request, appClock(app).now())
   const read = await reader.inTenant((db) => portalSheetFor(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, day, styleId, locale: reader.session.person.locale }))
   // Not in the customer's catalogue: the same answer as a style that does not exist.
   if (!read) throw new NotFoundError('Style not found.')

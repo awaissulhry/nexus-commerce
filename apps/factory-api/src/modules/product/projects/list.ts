@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PROJECT_LIMITS, STATUS_WORDS, targetStateOf, targetWords, type ProjectStatus } from '@nexus/factory-domain/projects/rules'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { PROJECT_FILTERS, yesNo } from '@nexus/factory-domain/views/filters/lists/products'
@@ -8,6 +8,7 @@ import type { Ask } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { groupToday, type GroupToday, onItsDay } from '../../../core/today'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { linkedViewsOf } from './links'
 import { peopleOf } from './members'
@@ -58,15 +59,13 @@ export interface ProjectListQuery {
   readonly limit?: number | undefined
 }
 
-const today = (): string => businessDate(serverClock.now())
-
 function monthEnd(day: string): string {
   const [year, month] = day.split('-').map(Number) as [number, number]
   return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10)
 }
 
 /** The list's own filter (beside the reader's scope). */
-function filterOf(actor: Actor, query: ProjectListQuery, now: string): Prisma.ProjectWhereInput {
+function filterOf(actor: Actor, query: ProjectListQuery, today: GroupToday): Prisma.ProjectWhereInput {
   const asks = asksOf(actor, PROJECT_FILTERS, query.f)
   const view = query.view ?? 'MINE'
   const clauses: Prisma.ProjectWhereInput[] = []
@@ -78,21 +77,21 @@ function filterOf(actor: Actor, query: ProjectListQuery, now: string): Prisma.Pr
   else if (query.partyId && isUuid(query.partyId)) clauses.push({ partyId: query.partyId })
   if (query.leadId && isUuid(query.leadId)) clauses.push({ leadId: query.leadId })
   if (query.seasonCode) clauses.push({ seasonCode: query.seasonCode })
-  if (query.target === 'OVERDUE') clauses.push({ status: { not: 'CLOSED' }, targetDate: { lt: new Date(`${now}T00:00:00.000Z`) } })
-  if (query.target === 'THIS_MONTH') clauses.push({ targetDate: { gte: new Date(`${now.slice(0, 8)}01T00:00:00.000Z`), lte: new Date(`${monthEnd(now)}T00:00:00.000Z`) } })
+  if (query.target === 'OVERDUE') clauses.push(onItsDay<Prisma.ProjectWhereInput>(today, (now) => ({ status: { not: 'CLOSED' }, targetDate: { lt: new Date(`${now}T00:00:00.000Z`) } })))
+  if (query.target === 'THIS_MONTH') clauses.push(onItsDay<Prisma.ProjectWhereInput>(today, (now) => ({ targetDate: { gte: new Date(`${now.slice(0, 8)}01T00:00:00.000Z`), lte: new Date(`${monthEnd(now)}T00:00:00.000Z`) } })))
   const q = query.q?.trim()
   if (q) clauses.push({ OR: [{ number: { contains: q, mode: 'insensitive' } }, { name: { contains: q, mode: 'insensitive' } }] })
-  clauses.push(barWhere(asks, now))
+  clauses.push(barWhere(asks, today))
   return { AND: clauses }
 }
 
-const barWhere = (asks: ReadonlyMap<string, Ask>, now: string): Prisma.ProjectWhereInput =>
+const barWhere = (asks: ReadonlyMap<string, Ask>, today: GroupToday): Prisma.ProjectWhereInput =>
   filterWhere<typeof PROJECT_FILTERS, Prisma.ProjectWhereInput>(PROJECT_FILTERS, asks, {
     customer: ({ values }) => ({ partyId: { in: [...values] } }),
     internal: ({ values }) => (yesNo(values) === undefined ? {} : { partyId: yesNo(values) ? null : { not: null } }),
     status: ({ values }) => ({ status: { in: [...values] as ProjectStatus[] } }),
     lead: ({ values }) => ({ leadId: { in: [...values] } }),
-    due: (ask) => dayWhere<Prisma.ProjectWhereInput>(ask, { today: now, column: (targetDate) => (targetDate ? { targetDate } : { id: { in: [] } }), open: { status: { not: 'CLOSED' } } }),
+    due: (ask) => onItsDay<Prisma.ProjectWhereInput>(today, (now) => dayWhere<Prisma.ProjectWhereInput>(ask, { today: now, column: (targetDate) => (targetDate ? { targetDate } : { id: { in: [] } }), open: { status: { not: 'CLOSED' } } })),
     season: ({ values }) => ({ seasonCode: { in: [...values] } }),
     linked: ({ values }) => ({ links: { some: { recordType: { in: [...values] } } } }),
   })
@@ -120,7 +119,7 @@ export interface ProjectListRow {
 }
 
 /** The rows of these projects for this reader (one read per kind). */
-export async function listRowsOf(db: Reader, meId: string, rows: readonly ProjectRow[], now: string): Promise<ProjectListRow[]> {
+export async function listRowsOf(db: Reader, meId: string, rows: readonly ProjectRow[], today: GroupToday): Promise<ProjectListRow[]> {
   if (rows.length === 0) return []
   const ids = rows.map((row) => row.id)
   const names = new Map((await db.user.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.leadId))] } }, select: { id: true, displayName: true } })).map((user) => [user.id, user.displayName]))
@@ -133,7 +132,7 @@ export async function listRowsOf(db: Reader, meId: string, rows: readonly Projec
   return rows.map((row) => {
     const status = row.status as ProjectStatus
     const targetDate = dayOf(row.targetDate)
-    const target = targetStateOf(status, targetDate, now)
+    const target = targetStateOf(status, targetDate, today.of(row.companyId))
     const muted = follows.get(row.id) ?? false
     const last = threads.get(row.id) ?? null
     return {
@@ -162,12 +161,12 @@ export async function listRowsOf(db: Reader, meId: string, rows: readonly Projec
 export async function listProjects(caller: CommandCaller, query: ProjectListQuery, most: number = PROJECT_LIMITS.list): Promise<{ rows: ProjectListRow[]; count: number; next: string | null; complete: boolean }> {
   const context = officeOf(caller)
   const actor = actorOf(context)
-  const now = today()
   const limit = Math.min(Math.max(query.limit ?? 50, 1), 200)
   const offset = query.cursor && /^\d{1,5}$/.test(query.cursor) ? Number(query.cursor) : 0
   return caller.withClient(async (db) => {
     const scope = readableWhere(actor)
-    const own = filterOf(actor, query, now)
+    const today = await groupToday(db, serverClock.now())
+    const own = filterOf(actor, query, today)
     // MINE: the projects I am in (any reason; muted ones too: the row says so).
     const mineIds = (query.view ?? 'MINE') === 'MINE' ? (await db.recordFollower.findMany({ where: { recordType: 'Project', userId: context.actorId }, select: { recordId: true } })).map((row) => row.recordId) : null
     const where: Prisma.ProjectWhereInput = { AND: [scope, own, ...(mineIds ? [{ id: { in: mineIds } }] : [])] }
@@ -179,14 +178,14 @@ export async function listProjects(caller: CommandCaller, query: ProjectListQuer
     let rows: ProjectListRow[]
     if (query.sort === 'PARTY' || query.sort === 'RECENT') {
       // Sorted by what only the rows know (the outside company's name, the thread's last message): every row read, then paged.
-      const all = await listRowsOf(db, context.actorId, ordered, now)
+      const all = await listRowsOf(db, context.actorId, ordered, today)
       const sorted =
         query.sort === 'PARTY'
           ? all.sort((a, b) => (a.party?.name ?? '\uffff').localeCompare(b.party?.name ?? '\uffff') || a.targetDate.localeCompare(b.targetDate) || a.id.localeCompare(b.id))
           : all.sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? '') || a.id.localeCompare(b.id))
       rows = sorted.slice(offset, offset + limit)
     } else {
-      rows = await listRowsOf(db, context.actorId, ordered.slice(offset, offset + limit), now)
+      rows = await listRowsOf(db, context.actorId, ordered.slice(offset, offset + limit), today)
     }
     const next = offset + limit < ordered.length ? String(offset + limit) : null
     return { rows, count: ordered.length, next, complete }
@@ -198,12 +197,13 @@ export async function projectPage(caller: CommandCaller, projectId: string) {
   const { context, actor, row } = await readableProject(caller, projectId)
   const now = new Date()
   return caller.withClient(async (db) => {
-    const [project] = await projectViewsOf(db, actor, [row], today())
+    const today = await groupToday(db, serverClock.now())
+    const [project] = await projectViewsOf(db, actor, [row], today)
     const people = await peopleOf(db, row, context.actorId, now)
     const links = await linkedViewsOf(db, actor, row.id)
     const taskWhere = { recordType: 'Project', recordId: row.id }
     const open = await db.task.count({ where: { ...taskWhere, status: 'OPEN' } })
-    const overdue = await db.task.count({ where: { ...taskWhere, status: 'OPEN', dueDate: { lt: new Date(`${today()}T00:00:00.000Z`) } } })
+    const overdue = await db.task.count({ where: { ...taskWhere, status: 'OPEN', dueDate: { lt: new Date(`${today.of(row.companyId)}T00:00:00.000Z`) } } })
     const files = await db.storedFile.count({ where: { recordType: 'Project', recordId: row.id, status: 'AVAILABLE' } })
     const mine = await db.recordFollower.findFirst({ where: { recordType: 'Project', recordId: row.id, userId: context.actorId }, select: { muted: true, reason: true } })
     return { project: project!, people, links, tasks: { open, overdue }, files: { count: files }, me: { following: mine !== null, muted: mine?.muted ?? false, reason: mine?.reason ?? null } }

@@ -1,10 +1,10 @@
-import type { FactoryClient } from '@nexus/factory-db'
+import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import type { Finding, RulePlace } from '@nexus/factory-domain/alerts/rules'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { isStale, PROJECT_LIMITS, type ProjectStatus } from '@nexus/factory-domain/projects/rules'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { groupToday, onItsDay } from '../../../core/today'
 import { listRowsOf } from './list'
 import { dayOf, mayRead, officeOf, PROJECT_COLUMNS, readableWhere } from './store'
 
@@ -25,8 +25,8 @@ import { dayOf, mayRead, officeOf, PROJECT_COLUMNS, readableWhere } from './stor
 export async function myProjects(caller: CommandCaller) {
   const context = officeOf(caller)
   const actor = actorOf(context)
-  const today = businessDate(serverClock.now())
   return caller.withClient(async (db) => {
+    const today = await groupToday(db, serverClock.now())
     const mine = await db.recordFollower.findMany({ where: { recordType: 'Project', userId: context.actorId }, select: { recordId: true }, take: PROJECT_LIMITS.list })
     const rows = await db.project.findMany({
       where: { AND: [readableWhere(actor), { status: { not: 'CLOSED' } }, { OR: [{ leadId: context.actorId }, { id: { in: mine.map((row) => row.recordId) } }] }] },
@@ -50,11 +50,11 @@ const DAY_MS = 86_400_000
  * the target date and the quiet days, never a person.
  */
 export async function projectsStaleFindings(tx: FactoryClient | CommandTx, rule: RulePlace, now: Date, only?: readonly string[]): Promise<Finding[]> {
-  const today = businessDate(now)
+  const today = await groupToday(tx, now)
   const rows = await tx.project.findMany({
     where: {
       status: { not: 'CLOSED' },
-      targetDate: { lt: new Date(`${today}T00:00:00.000Z`) },
+      AND: [onItsDay<Prisma.ProjectWhereInput>(today, (day) => ({ targetDate: { lt: new Date(`${day}T00:00:00.000Z`) } }))],
       ...(rule.companyId ? { companyId: rule.companyId } : {}),
       ...(only ? { id: { in: [...only] } } : {}),
     },
@@ -67,7 +67,7 @@ export async function projectsStaleFindings(tx: FactoryClient | CommandTx, rule:
   const findings: Finding[] = []
   for (const row of rows) {
     const lastMessageAt = last.get(row.id) ?? null
-    if (!isStale({ status: row.status as ProjectStatus, targetDate: dayOf(row.targetDate), lastMessageAt, createdAt: row.createdAt }, today, now)) continue
+    if (!isStale({ status: row.status as ProjectStatus, targetDate: dayOf(row.targetDate), lastMessageAt, createdAt: row.createdAt }, today.of(row.companyId), now)) continue
     findings.push({
       recordType: 'Project',
       recordId: row.id,
