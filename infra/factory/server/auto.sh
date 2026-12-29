@@ -55,6 +55,15 @@ files=${FACTORY_UPDATE_SOURCE:-https://raw.githubusercontent.com/$project}
 github=${FACTORY_AUTO_API:-https://api.github.com}/repos/$project
 place="$home/auto" # its own folder: the tools, the state (on or off), the log, what failed
 running() { setting FACTORY_IMAGE_TAG "$settings"; }
+# The line that starts the build the settings name: with the compose file from before an update, when that update's folder has one, else with the
+# one the factory runs with: update.sh's own, or (before the first update) the one Docker remembers. Only a file that is there is named.
+start_line() { # start_line [FOLDER]
+  local file
+  for file in "${1:+$1/compose.before.yml}" "$home/compose.running.yml" "$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project.config_files" }}' "$db" 2>/dev/null)"; do
+    if [ -n "$file" ] && [ -f "$file" ]; then echo "docker compose --env-file $settings -f $file up -d"; return 0; fi
+  done
+  echo "(no compose file is here any more: somebody who knows the factory has to start it)"
+}
 # An update needs minutes. A lock that stands for more than half an hour belongs to one that was cut.
 cut_words() { # what to do depends on how far it came: only a build that was changed goes back
   local folder old start
@@ -62,12 +71,12 @@ cut_words() { # what to do depends on how far it came: only a build that was cha
   # A folder from before the cut update is another update's: this one had not begun yet.
   [ -n "$(find "${folder:-/nothing}" -maxdepth 0 -newer "$home/.update.lock" 2>/dev/null)" ] || folder=''
   old=$(setting FACTORY_IMAGE_TAG "$folder/settings.before" 2>/dev/null)
-  start="docker compose --env-file $settings -f $home/compose.running.yml up -d"
+  start=$(start_line)
   echo "ASK FOR HELP: an update was cut in the middle. If the factory runs: rmdir '$home/.update.lock'."
   if [ -n "$(find "$home"/update-2*/back.log -newer "$home/.update.lock" 2>/dev/null)" ]; then
     echo "      It was the way back itself that was cut: the data is safe in PostgreSQL, perhaps under the name factory_until_…. Start nothing before somebody has looked"
   elif [ -z "$old" ] || [ "$(running)" = "$old" ]; then
-    [ ! -f "$folder/compose.before.yml" ] || start="docker compose --env-file $settings -f $folder/compose.before.yml up -d"
+    start=$(start_line "$folder")
     echo "      If it stands still: nothing of your data was changed, so nothing goes back. This starts it: $start"
   elif [ -f "$folder/open" ]; then
     echo "      If it stands still: the new build was open already, and somebody can have typed something. Do not go back. This starts it: $start"
@@ -175,7 +184,7 @@ look() {
   if [ "$(running)" = "$old" ]; then
     echo "$tag" >>"$place/tried"
     if [ "$(grep -cx "$tag" "$place/tried")" -ge 3 ]; then echo "$tag" >>"$place/failed"; say "$tag did not go in, three times. Nothing live was changed. It is not tried again"; fi
-    api_runs || say "ASK FOR HELP: the build $old is there, but its API does not run. To start it: docker compose --env-file $settings -f $(ls -1d "$home"/update-*-"${commit:0:10}" 2>/dev/null | tail -1)/compose.before.yml up -d"
+    api_runs || say "ASK FOR HELP: the build $old is there, but its API does not run. To start it: $(start_line "$(ls -1d "$home"/update-*-"${commit:0:10}" 2>/dev/null | tail -1)")"
     return 1
   fi
   echo "$tag" >>"$place/failed"
