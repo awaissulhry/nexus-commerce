@@ -164,6 +164,38 @@ describe('a sign-out that the server did not hear', () => {
     expect(state.who).toBe('ben')
   })
 
+  it('the app is closed in the moment of the tap, before any answer: it is owed from the tap on', async () => {
+    for (const [leave, what] of [['signOut', 'sign-out'], ['leaveCrew', 'leave'], ['endCrew', 'end']] as const) {
+      const { state, api } = server('ana')
+      state.hangs = true
+      vi.useFakeTimers()
+      // A program of its own, which goes away with the request.
+      vi.resetModules()
+      const closed = await import('./api')
+      void closed[leave](api)
+      expect(owed()).toBe(what)
+      vi.clearAllTimers()
+      vi.useRealTimers()
+      owe(null)
+    }
+  })
+
+  it('another tab says it while this one still hangs, and the next person is in: this one gives up and owes nothing anew', async () => {
+    vi.useFakeTimers()
+    for (const leave of [signOut, leaveCrew]) {
+      const { state, api } = server('ana')
+      const hangs = server('ana')
+      hangs.state.hangs = true
+      const out = leave(hangs.api)
+      vi.resetModules()
+      const other = await import('./api')
+      expect((await other.signIn(api, { badgeCode: 'ben' })).ok).toBe(true)
+      await vi.advanceTimersByTimeAsync(SIGN_OUT_GIVE_UP_MS)
+      await out
+      expect([owed(), state.who]).toEqual([null, 'ben'])
+    }
+  })
+
   it('heard, or nobody was in any more: nothing is owed; also of a crew', async () => {
     for (const [leave, what] of [[signOut, null], [leaveCrew, 'leave'], [endCrew, 'end']] as const) {
       const good = server('ana')

@@ -6,7 +6,7 @@ import { DEVICE_MODES } from '@nexus/factory-domain/auth/floor/modes'
 import type { KioskReport } from '@nexus/factory-domain/auth/floor/kiosk'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { WORK_CENTRE_KINDS } from './model'
-import { owe, owed, owedAfter, settleSignOut, type OwedSignOut } from './owed-sign-out'
+import { answered, owe, owed, settleSignOut, type OwedSignOut } from './owed-sign-out'
 import type { SessionPing } from './session-heartbeat'
 import type { HideCard, LocationCard, WorkOrderCard } from './scan/scan-model'
 
@@ -132,7 +132,7 @@ const settle = (api: ApiClient): Promise<void> =>
   )
 const notOwed = <T>(answer: T): T => (owe(null), answer)
 const stillOwed = (what: OwedSignOut) => (error: unknown): never => {
-  owe(owedAfter(what, error))
+  answered(what, error)
   throw error
 }
 /** True: nothing is owed any more. */
