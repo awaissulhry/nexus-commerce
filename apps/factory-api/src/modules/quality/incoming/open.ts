@@ -198,7 +198,7 @@ export async function numberOf(tools: CommandTools, companyId: string, id: strin
     await assertNumberUniqueInTenant(tools, issued)
     return issued.formatted
   } catch (error) {
-    if (error instanceof NotFoundError) throw new InvalidStateError(`${error.message} (incoming inspections are numbered from it).`, `${error.words?.it ?? error.message} (da lì prendono il numero le ispezioni in arrivo).`)
+    if (error instanceof NotFoundError) throw new InvalidStateError(`${error.message} (incoming inspections are numbered from it).`, `${error.words?.it ?? error.message} (le ispezioni in arrivo prendono il numero da questa serie).`)
     throw error
   }
 }

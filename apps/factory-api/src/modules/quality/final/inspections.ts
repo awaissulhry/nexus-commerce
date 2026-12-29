@@ -349,7 +349,7 @@ export async function qualityNumber(tools: CommandTools, kind: 'INSPECTION' | 'R
     await assertNumberUniqueInTenant(tools, issued)
     return issued.formatted
   } catch (error) {
-    if (error instanceof NotFoundError) throw new InvalidStateError(`${error.message} (${kind === 'INSPECTION' ? 'final inspections' : 'quality releases'} are numbered from it).`, `${error.words?.it ?? error.message} (da lì prendono il numero ${kind === 'INSPECTION' ? 'i collaudi finali' : 'i rilasci'}).`)
+    if (error instanceof NotFoundError) throw new InvalidStateError(`${error.message} (${kind === 'INSPECTION' ? 'final inspections' : 'quality releases'} are numbered from it).`, `${error.words?.it ?? error.message} (${kind === 'INSPECTION' ? 'i collaudi finali' : 'i rilasci'} prendono il numero da questa serie).`)
     throw error
   }
 }

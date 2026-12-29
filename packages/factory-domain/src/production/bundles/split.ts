@@ -51,7 +51,7 @@ export interface SplitFacts {
 export function splitRefusal(facts: SplitFacts): BundleRefusal | null {
   if (facts.bundle.status === 'VOID') return { code: 'VOIDED', ...inWords(`Bundle ${facts.bundle.code} is voided: nothing is split off it.`, `Il fascio ${facts.bundle.code} è annullato: non si divide.`) }
   if (facts.workOrder.status === 'ON_HOLD') {
-    return { code: 'WORK_ORDER_ON_HOLD', ...inWords(`Work order ${facts.workOrder.number} is on hold${facts.workOrder.holdReason ? ` (${facts.workOrder.holdReason})` : ''}: its bundles are split once the hold is lifted.`, `L’ordine di lavoro ${facts.workOrder.number} è fermo${facts.workOrder.holdReason ? ` (${facts.workOrder.holdReason})` : ''}: i suoi fasci si dividono quando il fermo è tolto.`) }
+    return { code: 'WORK_ORDER_ON_HOLD', ...inWords(`Work order ${facts.workOrder.number} is on hold${facts.workOrder.holdReason ? ` (${facts.workOrder.holdReason})` : ''}: its bundles are split once the hold is lifted.`, `L’ordine di lavoro ${facts.workOrder.number} è in sospeso${facts.workOrder.holdReason ? ` (${facts.workOrder.holdReason})` : ''}: i suoi fasci si dividono quando torna attivo.`) }
   }
   if (!CUTTABLE_STATUSES.includes(facts.workOrder.status)) {
     return { code: 'WORK_ORDER_NOT_OPEN', ...inWords(`Work order ${facts.workOrder.number} is ${facts.workOrder.status}; its bundles change only while it is RELEASED or IN_PROGRESS.`, `L’ordine di lavoro ${facts.workOrder.number} non è in lavorazione adesso: i suoi fasci cambiano solo mentre è avviato.`) }

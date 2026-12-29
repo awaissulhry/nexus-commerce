@@ -15,7 +15,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { command, StaleVersionError, type CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
-import { assertMayAt, everyPartySiteFor, officeContextOf } from '../access'
+import { assertMayAt, everyPartySiteFor, mayAt, officeContextOf } from '../access'
 import { capacityAnswer, type CapacityWorld } from '../capacity/service'
 import { SITE_COLUMNS, type Reader, type SiteRow } from '../store'
 import { gateHoldsOf } from '../schedule/gates'
@@ -79,7 +79,7 @@ async function scenarioFor(caller: CommandCaller, scenarioId: string, permission
   assertEveryParty(actorOf(context), PLANNING_VIEW) // B-PR-10: every customer, before the scenario is read
   const row = (await caller.withClient((db) => (isUuid(scenarioId) ? db.whatIfScenario.findUnique({ where: { id: scenarioId }, select: SCENARIO_COLUMNS }) : Promise.resolve(null)))) as ScenarioRow | null
   // Another planner's scenario does not exist for the caller: it is private.
-  if (!row || row.ownerId !== context.actorId) throw new NotFoundError('What-if not found: a what-if is its planner\'s own.')
+  if (!row || row.ownerId !== context.actorId || !mayAt(context, PLANNING_VIEW, row)) throw new NotFoundError('What-if not found: a what-if is its planner\'s own.')
   assertMayAt(context, permission, { companyId: row.companyId, siteId: row.siteId }, 'What-if')
   return row
 }

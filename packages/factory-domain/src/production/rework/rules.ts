@@ -70,7 +70,7 @@ interface Order {
 const notOpen = (workOrder: Order, what: string): ReworkRefusal => ({ code: 'WORK_ORDER_NOT_OPEN', ...inWords(`Work order ${workOrder.number} is ${workOrder.status}; ${what}.`, `L’ordine di lavoro ${workOrder.number} non è in lavorazione adesso: si può solo mentre è avviato.`) })
 const onHold = (workOrder: Order): ReworkRefusal => ({
   code: 'WORK_ORDER_ON_HOLD',
-  ...inWords(`Work order ${workOrder.number} is on hold${workOrder.holdReason ? ` (${workOrder.holdReason})` : ''}: its rework moves on once the hold is lifted.`, `L’ordine di lavoro ${workOrder.number} è fermo${workOrder.holdReason ? ` (${workOrder.holdReason})` : ''}: la sua rilavorazione va avanti quando il fermo è tolto.`),
+  ...inWords(`Work order ${workOrder.number} is on hold${workOrder.holdReason ? ` (${workOrder.holdReason})` : ''}: its rework moves on once the hold is lifted.`, `L’ordine di lavoro ${workOrder.number} è in sospeso${workOrder.holdReason ? ` (${workOrder.holdReason})` : ''}: la sua rilavorazione va avanti quando torna attivo.`),
 })
 
 export interface OpenFacts {

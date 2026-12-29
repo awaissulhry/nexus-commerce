@@ -18,9 +18,6 @@ import type { Reader } from './store'
 
 export { floorOf, invalid, may, officeOf, workerOf } from '../cutorders/access'
 
-/** What is not found, in Italian. */
-const NOT_FOUND_IT: Readonly<Record<string, string>> = Object.freeze({ Bundle: 'Fascio non trovato.', 'Secondary process': 'Lavorazione non trovata.', Trolley: 'Carrello non trovato.' })
-
 /** A refusal of these rules, or the floor's readiness (FLOOR_NOT_READY). */
 export type Refusal = RecutRefusal | SecondaryRefusal | TrolleyRefusal | { readonly code: 'FLOOR_NOT_READY'; readonly message: string }
 
@@ -43,7 +40,7 @@ export const refuse = (refusal: Refusal): never => {
  * (`ofWorkOrder`), a trolley's bundles' (`issueParties`).
  */
 export function seen<T extends { readonly companyId: string; readonly siteId: string }>(context: OfficeContext | FloorContext, permission: Permission, record: T | null | undefined, what: string, parties: (record: T) => readonly (string | null)[]): T {
-  if (!record || !may(context, permission, record, parties(record))) throw new NotFoundError(`${what} not found.`, NOT_FOUND_IT[what] ?? 'Non si trova più: rileggi la pagina.')
+  if (!record || !may(context, permission, record, parties(record))) throw new NotFoundError(`${what} not found.`)
   return record
 }
 

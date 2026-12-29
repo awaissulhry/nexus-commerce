@@ -202,7 +202,7 @@ export async function addProcesses(caller: CommandCaller, body: AddBody, idempot
       const bundle = await findBundle(db, by)
       const order = bundle ? await readOrder(db, bundle.workOrderId) : null
       // One sentence for a bundle that is not there and for another customer's: with its line, so that the person finds it in their list.
-      if (!bundle || !order || !may(context, PRODUCTION_SECONDARY, order, ofWorkOrder(order))) throw new NotFoundError(`Bundle ${by.code ?? by.bundleId ?? ''} not found (line ${index + 1}).`)
+      if (!bundle || !order || !may(context, PRODUCTION_SECONDARY, order, ofWorkOrder(order))) throw new NotFoundError(`Bundle ${by.code ?? by.bundleId ?? ''} not found (line ${index + 1}).`, `Fascio ${by.code ?? by.bundleId ?? ''} non trovato (riga ${index + 1}).`)
       rows.push(bundle)
     }
     return rows

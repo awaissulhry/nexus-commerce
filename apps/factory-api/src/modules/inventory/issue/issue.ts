@@ -319,7 +319,7 @@ export async function issueInCommand(
   if (!mayPick(contextOf(tools), options.permission ?? INVENTORY_ISSUE, workOrder)) throw new NotFoundError('Work order not found.')
   const { tx } = tools
   const reason = body.overIssueReason?.trim() || null
-  if (reason && !mayOverIssue(context, workOrder)) throw new ForbiddenError("An over-issue is the office's, with the right to issue more than a work order needs.", 'Un prelievo in più lo fa solo chi ha il diritto di prelevare più di quanto serve a un ordine di lavoro.')
+  if (reason && !mayOverIssue(context, workOrder)) throw new ForbiddenError("An over-issue is the office's, with the right to issue more than a work order needs.", 'Un prelievo in più lo fa l’ufficio, con il diritto di prelevare più di quanto serve a un ordine di lavoro.')
   const stock = await resolveStock(tx, workOrder, body, path, 'SHELF')
   const { item, itemColourId, lot, hide } = stock
   // owr-ov-f: what this person may pass with a reason (the issue route, each with its right), as warnings. owr-ov-ffloor: the

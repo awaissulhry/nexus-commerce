@@ -530,7 +530,7 @@ async function lockRecut(tx: CommandTx, ticketId: string): Promise<RecutRow> {
 /** A work order held by quality (an active hold): nothing is recut for it. */
 async function qualityHold(tx: CommandTx, order: OrderRow) {
   const holds = await activeHoldsOf(tx, 'WorkOrder', [order.id])
-  return holds.length > 0 ? { code: 'WORK_ORDER_ON_HOLD' as const, ...inWords(`Work order ${order.number} is on hold by quality: no panel is recut for it until the hold is lifted.`, `L’ordine di lavoro ${order.number} è fermo per la qualità: nessun pezzo si ritaglia finché il fermo resta.`) } : null
+  return holds.length > 0 ? { code: 'WORK_ORDER_ON_HOLD' as const, ...inWords(`Work order ${order.number} is on hold by quality: no panel is recut for it until the hold is lifted.`, `L’ordine di lavoro ${order.number} è in sospeso per la qualità: nessun pezzo si ritaglia finché il fermo resta.`) } : null
 }
 
 async function scanned(caller: CommandCaller, code: string) {

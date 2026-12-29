@@ -55,15 +55,12 @@ export async function workOrderReachFor(db: Reader, workOrderId: string | null |
   return (await workOrderReachOf(db, [workOrderId])).get(workOrderId)
 }
 
-/** What is not found, in Italian. */
-const NOT_FOUND_IT: Readonly<Record<string, string>> = Object.freeze({ Check: 'Controllo non trovato.', Line: 'Linea non trovata.', Site: 'Stabilimento non trovato.', 'Work order': 'Ordine di lavoro non trovato.' })
-
 /**
  * Seen with `view` (else not found), acted on with `permission` (else forbidden). B-PR-06: a record on a work order names it
  * (`workOrder`): another customer's is not found, as an unknown one.
  */
 export function assertOn(context: Checker, view: Permission, permission: Permission, record: { readonly companyId: string; readonly siteId: string }, what: string, workOrder: WorkOrderReach | null | undefined = null): void {
-  if (!mayOnWork(context, view, record, workOrder) && !mayOnWork(context, permission, record, workOrder)) throw new NotFoundError(`${what} not found.`, `${NOT_FOUND_IT[what] ?? 'Non si trova più: rileggi la pagina.'}`)
+  if (!mayOnWork(context, view, record, workOrder) && !mayOnWork(context, permission, record, workOrder)) throw new NotFoundError(`${what} not found.`)
   if (!mayOnWork(context, permission, record, workOrder)) throw new ForbiddenError(`This needs a right your role does not hold over the ${what.toLowerCase()}'s company and site.`, 'Il tuo ruolo non ha questo diritto per l’azienda e lo stabilimento.')
 }
 

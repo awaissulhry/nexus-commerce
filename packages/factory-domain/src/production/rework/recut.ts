@@ -85,7 +85,7 @@ export interface RecutWorkOrder {
  * sentence for each case ("no panel is recut for it until the hold is lifted").
  */
 export function orderStop(workOrder: RecutWorkOrder, words: { readonly held: string; readonly closed: string }): { readonly code: 'WORK_ORDER_ON_HOLD' | 'WORK_ORDER_NOT_OPEN'; readonly message: string } | null {
-  if (workOrder.status === 'ON_HOLD') return { code: 'WORK_ORDER_ON_HOLD', ...inWords(`Work order ${workOrder.number} is on hold${workOrder.holdReason ? ` (${workOrder.holdReason})` : ''}: ${words.held}.`, `L’ordine di lavoro ${workOrder.number} è fermo${workOrder.holdReason ? ` (${workOrder.holdReason})` : ''}: aspetta che il fermo sia tolto.`) }
+  if (workOrder.status === 'ON_HOLD') return { code: 'WORK_ORDER_ON_HOLD', ...inWords(`Work order ${workOrder.number} is on hold${workOrder.holdReason ? ` (${workOrder.holdReason})` : ''}: ${words.held}.`, `L’ordine di lavoro ${workOrder.number} è in sospeso${workOrder.holdReason ? ` (${workOrder.holdReason})` : ''}: aspetta che torni attivo.`) }
   if (!(RECUT_OPEN_STATUSES as readonly string[]).includes(workOrder.status)) {
     return { code: 'WORK_ORDER_NOT_OPEN', ...inWords(`Work order ${workOrder.number} is ${String(workOrder.status).toLowerCase().replace('_', ' ')}: ${words.closed}.`, `L’ordine di lavoro ${workOrder.number} non è in lavorazione adesso: si può solo mentre è avviato.`) }
   }

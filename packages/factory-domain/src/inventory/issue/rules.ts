@@ -151,7 +151,7 @@ export function issueDecision(facts: IssueFacts): IssueDecision {
     // owr-ov-f: F26 a late issue to a COMPLETED one; F23 one a quality hold put ON_HOLD. Every other state stays a stop.
     const code =
       workOrder.status === 'COMPLETED' && passable.lateIssue ? LATE_ISSUE : workOrder.status === 'ON_HOLD' && workOrder.heldByQuality && passable.qualityHold ? QUALITY_HOLD : null
-    const state = workOrder.status === 'COMPLETED' ? 'già finito' : workOrder.heldByQuality && workOrder.status === 'ON_HOLD' ? 'fermo per la Qualità' : workOrderIs(workOrder.status)
+    const state = workOrder.status === 'COMPLETED' ? 'già finito' : workOrder.heldByQuality && workOrder.status === 'ON_HOLD' ? 'in sospeso per la Qualità' : workOrderIs(workOrder.status)
     const wordsIt = `L’ordine di lavoro ${workOrder.number} è ${state}; il materiale si preleva solo per un ordine rilasciato o in lavorazione.`
     if (!code) return refuse('WORK_ORDER_NOT_OPEN', words, wordsIt)
     warnings.push({ code, ...inBoth(words, wordsIt), overridable: true })

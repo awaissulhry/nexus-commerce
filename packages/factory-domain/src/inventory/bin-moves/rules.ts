@@ -56,7 +56,7 @@ const QUALITY_WORDS_IT: typeof QUALITY_WORDS = Object.freeze({
   QUARANTINE: 'è in quarantena (aspetta la qualità)',
   BLOCKED: 'è bloccato dalla qualità',
   REJECTED: 'è stato respinto dalla qualità',
-  ON_HOLD: 'è fermo per un blocco della qualità',
+  ON_HOLD: 'è bloccato in attesa della qualità',
 })
 
 export interface PlaceFacts {
