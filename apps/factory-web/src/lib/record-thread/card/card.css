@@ -315,14 +315,16 @@ button.fw-rt-corrected:hover {
 }
 
 /* ── a message's own buttons (Reply, the bin, the arrow of its menu), on hover AND on keyboard focus: BESIDE the bubble, in the middle of its height; after
-   somebody else's, before mine. So they never lie on its words, its time or "Undo". The bubble leaves them that room in the row (86 px: 24 + 24 + 26 and the
-   gaps), and nothing is cut at the edge. ── */
-.fw-rt-msg.is-others .fw-rt-bub {
-  max-width: min(var(--L, 100%) - 106px, max(var(--L, 100%) * 0.65, 340px));
-}
+   somebody else's, before mine. So they never lie on its words, its time or "Undo". With a mouse the bubble leaves them that room in the row (86 px: 24 + 24
+   + 26 and the gaps), and nothing is cut at the edge; from 446 px of room on it is as wide as without them. ── */
+@media (hover: hover) {
+  .fw-rt-msg.is-others .fw-rt-bub {
+    max-width: min(var(--L, 100%) - 106px, max(var(--L, 100%) * 0.65, 340px));
+  }
 
-.fw-rt-msg.is-mine .fw-rt-bub {
-  max-width: min(var(--L, 100%) - 70px, max(var(--L, 100%) * 0.65, 340px));
+  .fw-rt-msg.is-mine .fw-rt-bub {
+    max-width: min(var(--L, 100%) - 70px, max(var(--L, 100%) * 0.65, 340px));
+  }
 }
 
 .fw-rt-tools {
@@ -375,13 +377,13 @@ button.fw-rt-corrected:hover {
   }
 }
 
-/* No tools beside it on a touch screen: the bubble takes the room, and still ends before the edge. */
+/* No tools beside it on a touch screen: in the panel the bubble takes their room, and still ends before the edge. */
 @media (hover: none) {
-  .fw-rt-msg.is-others .fw-rt-bub {
+  .fw-cp .fw-rt-msg.is-others .fw-rt-bub {
     max-width: min(100%, max(var(--L, 100%) * 0.65, 340px));
   }
 
-  .fw-rt-msg.is-mine .fw-rt-bub {
+  .fw-cp .fw-rt-msg.is-mine .fw-rt-bub {
     max-width: min(100% - 28px, max(var(--L, 100%) * 0.65, 340px));
   }
 }
