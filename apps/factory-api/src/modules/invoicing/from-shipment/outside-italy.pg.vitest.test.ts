@@ -559,7 +559,7 @@ describe('one press', () => {
     const wrong = await draft()
     const [seller] = await admin(`SELECT seller FROM "Invoice" WHERE id = $1`, [issued.id])
     await admin(`UPDATE "Company" SET "regimeFiscale" = 'RF01' WHERE id = $1`, [A.companyA])
-    expect(await refusedBy(`UPDATE "Invoice" SET status = 'ISSUED', number = 'INV-SEED-8', year = 2026, "issueDate" = now(), "issuedAt" = now(), "partyId" = "buyerPartyId", seller = $2, "numberSeriesId" = (SELECT "numberSeriesId" FROM "Invoice" WHERE id = $3) WHERE id = $1`, [wrong.id, seller!.seller, issued.id])).toMatch(/Italian tax regime/)
+    expect(await refusedBy(`UPDATE "Invoice" SET status = 'ISSUED', number = 'INV-SEED-8', year = extract(year FROM now()), "issueDate" = now(), "issuedAt" = now(), "partyId" = "buyerPartyId", seller = $2, "numberSeriesId" = (SELECT "numberSeriesId" FROM "Invoice" WHERE id = $3) WHERE id = $1`, [wrong.id, seller!.seller, issued.id])).toMatch(/Italian tax regime/)
     await admin(`UPDATE "Company" SET "regimeFiscale" = NULL WHERE id = $1`, [A.companyA])
     expect(await refusedBy(`UPDATE "Invoice" SET status = 'ERROR' WHERE id = $1`, [issued.id])).toMatch(/outside Italy|XML/)
     const other = await draft()
