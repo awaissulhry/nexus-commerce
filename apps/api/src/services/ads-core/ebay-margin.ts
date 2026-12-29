@@ -45,7 +45,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { businessPlace, dayOf } from '../numbers/period.js'
-import { inSaleMoney, openCostMoney } from './cost-money.js'
+import { inSaleMoney, openCostMoney, type CostMoney } from './cost-money.js'
 import type { AdsTaxPair } from '@nexus/shared/ads-places'
 import { limitForAds, moneyLeft, taxInside, type LimitForAds } from './left-for-ads.js'
 import { openTax, TAX_ON_EBAY_FEES, type TaxView } from './market-tax.js'
@@ -145,7 +145,7 @@ export function limitFields(row: StoredLimit | null | undefined, view: TaxView):
 /** The limit under the tax rate that counted before the last change, in percent; null: it never changed, or the switch is off there. For the steps of a rule. */
 export function limitBefore(row: StoredLimit | null | undefined, tax: TaxView): number | null {
   const was = tax.before(row?.marketplace)
-  if (was === null || !row?.marketplace || !row.priceCents || row.cogsCents == null) return null
+  if (was === null || !row?.marketplace || !row.priceCents || !row.cogsCents) return null
   const l = listingLimit({ marketplace: row.marketplace, grossCents: row.priceCents, costsCents: row.cogsCents + (row.ebayFeesCents ?? 0) + (row.shippingCostCents ?? 0) }, { ...tax, rate: () => was })
   return l && pctOf(l.inForce)
 }
@@ -173,6 +173,38 @@ export function listingLimit(l: { marketplace: string; grossCents: number; costs
 export function knownCostCents(p: { costPrice: { toString(): string } | null; weightedAvgCostCents: number | null } | null): number | null {
   const own = p?.costPrice == null ? 0 : Math.round(Number(p.costPrice.toString()) * 100)
   return own > 0 ? own : (p?.weightedAvgCostCents ?? 0) > 0 ? p!.weightedAvgCostCents! : null
+}
+
+/** The money of today: what the rebuild and the rules put the costs into. */
+export interface MoneyToday { money: CostMoney; day: string }
+export async function moneyToday(): Promise<MoneyToday> {
+  const [money, place] = await Promise.all([openCostMoney(), businessPlace()])
+  return { money, day: dayOf(new Date(), place.timeZone) }
+}
+export const RULE_COLUMNS = { ...LIMIT_COLUMNS, currency: true, dataStatus: true } as const
+/** What a rule that works alone goes by. `held`: it may lower a rate and never raise it. */
+export interface RuleLimit { be: number | null; withTax: number | null; before: number | null; held: boolean }
+/**
+ * The limit of a listing for a rule, which can set a rate with nobody looking.
+ *
+ *   held     nobody knows what a sale leaves: the product costs 0, or its cost cannot be put into the money of the listing. It counts as
+ *            before, as if the product cost nothing, so a rule that lowers a rate or takes an ad out goes on; the highest rate is the one of
+ *            now. The same for a listing in other money until the first rebuild has counted its cost in that money.
+ *   before   for the steps up (`stepForTax`): the limit under the tax rate of before, or with the cost taken off as if it were the money of
+ *            the listing, as Nexus counted until its costs were put into other money. The lower one.
+ *
+ * A listing whose cost was never typed has no limit at all (`be` null), and a rule leaves its rate alone, as ever.
+ */
+export function limitForRules(row: StoredLimit & { currency?: string | null; dataStatus?: string | null }, tax: TaxView, { money, day }: MoneyToday): RuleLimit {
+  const l = storedLimit(row, null), currency = money.moneyOf('EBAY', row.marketplace ?? '', row.currency), other = currency !== null && currency !== money.master
+  if (row.cogsCents === 0 || row.dataStatus === 'MISSING_RATE') {
+    const price = row.priceCents ?? null, top = l.pct ?? computeEconomics({ priceCents: price, cogsCents: 0, ebayFeesCents: row.ebayFeesCents ?? (price === null ? null : Math.round(price * FVF_PCT)), shippingCostCents: 0 }).breakEvenAdRatePct
+    return { be: top, withTax: top, before: null, held: true }
+  }
+  const rate = other ? money.rate(currency, day) : null, cost = row.cogsCents
+  const asOne = other && rate && cost && row.priceCents ? computeEconomics({ priceCents: row.priceCents, cogsCents: Math.round(cost / rate), ebayFeesCents: estimateEbayFeesCents(row.priceCents), shippingCostCents: 0 }).breakEvenAdRatePct : null
+  const were = [limitBefore(row, tax), asOne].filter((x): x is number => x !== null)
+  return { be: l.pct, withTax: l.todayPct, before: were.length ? Math.min(...were) : null, held: other && row.breakEvenTodayPct == null }
 }
 
 // ── Materializer ─────────────────────────────────────────────────────────────
@@ -215,7 +247,7 @@ async function againWhenMade<T>(write: () => Promise<T>): Promise<T> {
 
 async function writeLimits(tax: TaxView): Promise<EconomicsRebuildReport> {
   const report: EconomicsRebuildReport = { listings: 0, ok: 0, estimated: 0, missingCogs: 0, missingPrice: 0, missingRate: 0 }
-  const [money, place] = await Promise.all([openCostMoney(), businessPlace()]), today = dayOf(new Date(), place.timeZone)
+  const { money, day: today } = await moneyToday()
   const live = await prisma.ebayListingIndex.findMany({
     where: { endedAt: null },
     select: { marketplace: true, itemId: true, price: true, currency: true, productIds: true },
@@ -239,7 +271,7 @@ async function writeLimits(tax: TaxView): Promise<EconomicsRebuildReport> {
     report.listings++
     const priceCents = l.price != null ? Math.round(Number(l.price.toString()) * 100) : null
     const currency = money.moneyOf('EBAY', l.marketplace, l.currency), rate = money.rate(currency, today)
-    let costCents: number | null = null
+    let costCents: number | null = null, free = false
     const productId = l.productIds[0] ?? null
     if (productId) {
       // Cost sources in precedence order: explicit costPrice, then the WAC
@@ -248,9 +280,11 @@ async function writeLimits(tax: TaxView): Promise<EconomicsRebuildReport> {
       const p = await prisma.product.findUnique({ where: { id: productId }, select: { costPrice: true, weightedAvgCostCents: true } })
       // A cost of 0 is a missing cost, not a free product (as profit-coverage.ts judges it on Amazon): counted as a cost, it
       // left about 88 % of the price for ads.
-      costCents = knownCostCents(p)
+      costCents = knownCostCents(p); free = costCents === null && p?.costPrice != null
     }
     const cogsCents = inSaleMoney(costCents, rate)
+    // A cost that somebody typed as 0 stays in the row as 0: a rule may not raise the rate of such a listing (`limitForRules`).
+    const storedCost = free ? 0 : cogsCents
     // Buyer-paid shipping is not yet captured per listing (no shipping column
     // on EbayListingIndex), so S = 0 and A == price for now. When it lands,
     // feed it here and both the fee estimate and the break-even tighten.
@@ -286,7 +320,7 @@ async function writeLimits(tax: TaxView): Promise<EconomicsRebuildReport> {
         productId,
         priceCents,
         currency: currency ?? 'EUR',
-        cogsCents,
+        cogsCents: storedCost,
         ebayFeesCents: fees,
         feesSource: fees != null ? 'CATEGORY_ESTIMATE' : null,
         shippingCostCents: 0,
@@ -299,7 +333,7 @@ async function writeLimits(tax: TaxView): Promise<EconomicsRebuildReport> {
         productId,
         priceCents,
         currency: currency ?? 'EUR',
-        cogsCents,
+        cogsCents: storedCost,
         ebayFeesCents: fees,
         feesSource: fees != null ? 'CATEGORY_ESTIMATE' : null,
         ...numbers,

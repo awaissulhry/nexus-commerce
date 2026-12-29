@@ -189,7 +189,7 @@ async function ebayFound(tax: TaxView, markets: readonly AdsTaxMarket[], to: To,
     prisma.marketingAutomationState.findFirst({ where: { channel: 'EBAY' }, select: { globalMode: true, halted: true } }),
     prisma.ebayAdsRule.findMany({ where: { enabled: true }, select: { id: true, name: true, mode: true, action: true }, orderBy: { name: 'asc' } }),
     prisma.ebayRateDiscoveryPlan.findMany({ where: { status: 'ACTIVE' }, select: { id: true, campaign: { select: { name: true } } } }),
-    prisma.ebayListingEconomics.findMany({ where: { priceCents: { gt: 0 }, cogsCents: { not: null } }, select: { itemId: true, marketplace: true, priceCents: true, cogsCents: true, ebayFeesCents: true, shippingCostCents: true } }),
+    prisma.ebayListingEconomics.findMany({ where: { priceCents: { gt: 0 }, cogsCents: { gt: 0 } }, select: { itemId: true, marketplace: true, priceCents: true, cogsCents: true, ebayFeesCents: true, shippingCostCents: true } }),
     prisma.ebayAd.findMany({ where: { listingId: { not: null }, status: 'ACTIVE', campaign: { fundingModel: 'COST_PER_SALE', status: { in: [...EBAY_MANAGED_STATUSES] } } }, select: { listingId: true, bidPercentage: true, campaign: { select: { marketplace: true, bidPercentage: true } } } }),
     since ? loweredSince(since) : null,
   ])

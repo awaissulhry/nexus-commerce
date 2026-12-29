@@ -38,7 +38,7 @@ describe('the cost of a product', () => {
     await product('free', { costPrice: '0.00' }); await product('stocked', { costPrice: '0.00', weightedAvgCostCents: 4_000 }); await product('known', { costPrice: '40.00' })
     await listing('l-free', 'free'); await listing('l-stocked', 'stocked'); await listing('l-known', 'known')
     await rebuildEbayListingEconomics()
-    expect(await row('l-free')).toMatchObject({ dataStatus: 'MISSING_COGS', cogsCents: null, breakEvenAdRatePct: null })
+    expect(await row('l-free')).toMatchObject({ dataStatus: 'MISSING_COGS', cogsCents: 0, breakEvenAdRatePct: null, breakEvenTodayPct: null, breakEvenWithoutTaxPct: null })
     for (const item of ['l-stocked', 'l-known']) expect(Number((await row(item)).breakEvenAdRatePct)).toBeCloseTo(55.43, 2)
   })
 })
