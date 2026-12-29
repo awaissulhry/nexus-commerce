@@ -202,7 +202,7 @@ export async function officeAddress(caller: CommandCaller, query: { readonly sty
       return addressViewOf('BATCH', order.id, order.batchNumber !== null && order.releasedAt !== null)
     }
     const style = await client.style.findFirst({ where: { AND: [{ id: query.styleId! }, styleBrandWhere(actor, STYLE_COMPLIANCE_VIEW)] }, select: { id: true, companyId: true } })
-    if (!style || !can(actor, STYLE_COMPLIANCE_VIEW, { companyId: style.companyId })) throw new NotFoundError('Style not found.', 'Modello non trovato.')
+    if (!style || !can(actor, STYLE_COMPLIANCE_VIEW, { companyId: style.companyId })) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
     const code = publicDocCodeOf(style.id)
     const read = await readMatchFacts(client, { tenantId: 'office', kind: 'STYLE', id: style.id }, code, clock.now())
     const live = read !== null && publicDocPage(read.facts, PLACEHOLDER_SENDER, { email: null }).declaration !== null

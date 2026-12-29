@@ -291,8 +291,8 @@ export async function statusCell(request: FastifyRequest, query: { readonly styl
   const actor = actorOf(context)
   return request.withClient(async (db) => {
     const style = await readGateStyle(db, query.styleId)
-    if (!style || !(style.row.companyId === null || can(actor, CERTIFICATES_VIEW, { companyId: style.row.companyId }))) throw new NotFoundError('Style not found.', 'Modello non trovato.')
-    if (!(await styleReached(db, actor, CERTIFICATES_VIEW, style.row.id))) throw new NotFoundError('Style not found.', 'Modello non trovato.') // fix-pr-8: the brand wall
+    if (!style || !(style.row.companyId === null || can(actor, CERTIFICATES_VIEW, { companyId: style.row.companyId }))) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
+    if (!(await styleReached(db, actor, CERTIFICATES_VIEW, style.row.id))) throw new NotFoundError('Style not found.', 'Il modello non si trova.') // fix-pr-8: the brand wall
     const market = (await readMarkets(db)).get(query.market)
     if (!market) throw new NotFoundError(`There is no market ${query.market}.`, `Il mercato ${query.market} non esiste.`)
     const now = rulesClock().now()

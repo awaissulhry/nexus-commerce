@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { bothWords, businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { DOCUMENT_LANGUAGES } from '@nexus/factory-domain/documents/model'
 import {
   ACTION_KINDS,
@@ -30,7 +30,7 @@ const words = (max: number) => text(max).nullable()
 const capaParams = input({ capaId: id() })
 const actionParams = input({ capaId: id(), actionId: id() })
 const person = output({ id: id(), name: z.string() })
-const issue = output({ path: z.string(), message: z.string() })
+const issue = output({ path: z.string(), message: z.string(), words: bothWords().optional() })
 const teamMember = input({ userId: id(), role: text(CAPA_LIMITS.teamRole) })
 const sourceInput = input({ recordType: z.enum(SOURCE_TYPES), recordId: id(), note: words(CAPA_LIMITS.note).optional() })
 const customer = output({ id: id(), code: z.string(), name: z.string() })

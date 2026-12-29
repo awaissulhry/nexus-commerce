@@ -261,7 +261,7 @@ export async function createOperator(caller: CommandCaller, body: CreateBody, ke
           throw new ValidationError('The economic operator is not valid.', [{ path: 'body/marketCode', ...inWords(`There is no market ${body.marketCode} (add it under Markets first).`, `Il mercato ${body.marketCode} non esiste: prima aggiungilo in Mercati.`) }], 'L’operatore economico non è valido.')
         }
         if (body.partyId && !(await tx.party.findUnique({ where: { id: body.partyId }, select: { id: true } }))) throw new NotFoundError('There is no such party.', 'Questo contatto non esiste.')
-        if (scope.companyId && !(await tx.company.findUnique({ where: { id: scope.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.', 'Società non trovata.')
+        if (scope.companyId && !(await tx.company.findUnique({ where: { id: scope.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.', 'La società non si trova.')
         const id = newId()
         const candidate: OperatorRow = {
           id,

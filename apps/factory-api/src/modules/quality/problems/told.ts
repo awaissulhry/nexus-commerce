@@ -64,7 +64,7 @@ export async function listTold(caller: CommandCaller, query: { readonly siteId?:
 export async function markTold(caller: CommandCaller, toldId: string, away: boolean, key?: string) {
   const context = officeOf(caller)
   const row = isUuid(toldId) ? await caller.withClient((client) => client.floorSuggestion.findUnique({ where: { id: toldId }, select: { id: true, companyId: true, siteId: true } })) : null
-  if (!row || !mayAt(context, row)(CALLS_ANSWER)) throw new NotFoundError('Not found.', 'Non trovato.')
+  if (!row || !mayAt(context, row)(CALLS_ANSWER)) throw new NotFoundError('Not found.', 'Non si trova.')
   const { result } = await command(caller, { name: away ? PUT_AWAY : BROUGHT_BACK, idempotencyKey: key, input: { toldId } }, async (tools) => {
     await tools.tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`factory.told|${row.id}`}, 0))::text`
     const last = await tools.tx.auditLog.findFirst({ where: { recordType: RECORD, recordId: row.id, action: { in: [PUT_AWAY, BROUGHT_BACK] } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { action: true } })

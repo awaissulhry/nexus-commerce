@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import type { Problem } from '@nexus/factory-domain/compliance/declarations/rules'
 import { USER_INFORMATION_GENERATE } from '@nexus/factory-domain/compliance/user-information/permissions'
-import { inWords, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ValidationError, saidOf, saidTogether } from '@nexus/factory-domain/core/errors'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import type { OfficeContext } from '../../../core/context'
 import { assertMayWriteDocument, DOCUMENT_SELECT, mayRead, readVisibleDocument, refused, type Reader, type StyleRow } from '../declarations/common'
@@ -55,7 +55,8 @@ export const compositionRefusal = (blocking: readonly Problem[]): DomainError =>
   new DomainError(
     'conflict',
     blocking.map((problem) => problem.message).join(' '),
-    blocking.map((problem) => ({ path: `refusal/${problem.code}`, message: problem.message })),
+    blocking.map((problem) => ({ path: `refusal/${problem.code}`, ...saidOf(problem) })),
+    saidTogether(blocking).words,
   )
 
 /** The market by its code (one row per code in the tenant), or a 400 at `path`. */

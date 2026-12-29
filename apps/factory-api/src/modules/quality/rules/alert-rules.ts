@@ -115,7 +115,7 @@ export async function listAlertRules(caller: CommandCaller, query: { readonly co
   const context = officeOf(caller)
   const actor = actorOf(context)
   const companyId = query.companyId ?? null
-  if (companyId !== null && (!isUuid(companyId) || !can(actor, QUALITY_RULES_VIEW, { companyId }))) throw new NotFoundError('Company not found.', 'Società non trovata.')
+  if (companyId !== null && (!isUuid(companyId) || !can(actor, QUALITY_RULES_VIEW, { companyId }))) throw new NotFoundError('Company not found.', 'La società non si trova.')
   return caller.withClient(async (db) => {
     const now = new Date()
     const all = (await db.qualityAlertRule.findMany({ select: RULE_COLUMNS, take: 1000 })) as unknown as RuleRow[]

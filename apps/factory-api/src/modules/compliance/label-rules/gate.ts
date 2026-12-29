@@ -91,7 +91,7 @@ export async function labelRulesFor(db: Reader, question: LabelRulesQuestion): P
   const template = await db.labelTemplate.findUnique({ where: { id: question.labelTemplateId }, select: TEMPLATE_SELECT })
   if (!template) throw new NotFoundError('Label not found.', 'Etichetta non trovata.')
   const style = await db.style.findUnique({ where: { id: question.styleId }, select: RULE_STYLE_SELECT })
-  if (!style) throw new NotFoundError('Style not found.', 'Modello non trovato.')
+  if (!style) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   const order = question.workOrderId ? await db.workOrder.findUnique({ where: { id: question.workOrderId }, select: { id: true, number: true, companyId: true, batchNumber: true, releasedAt: true } }) : null
   const market = question.marketCode ? await db.marketProfile.findFirst({ where: { code: question.marketCode }, select: MARKET_SELECT }) : null
   if (question.marketCode && !market) throw new NotFoundError(`There is no market ${question.marketCode}.`, `Il mercato ${question.marketCode} non esiste.`)

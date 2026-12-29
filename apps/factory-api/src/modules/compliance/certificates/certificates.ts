@@ -300,7 +300,7 @@ export interface CertificateInput {
   readonly note?: string | null | undefined
 }
 
-const atBody = (issues: readonly Issue[]): Issue[] => issues.map((issue) => ({ path: `body/${issue.path}`, message: issue.message }))
+const atBody = (issues: readonly Issue[]): Issue[] => issues.map((issue) => ({ ...issue, path: `body/${issue.path}` }))
 const isUniqueViolation = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'P2002'
 const duplicate = (fields: { notifiedBodyNumber: string; number: string }) =>
   new ConflictError(`Notified body ${fields.notifiedBodyNumber} already has a certificate ${fields.number} in the register.`, `L’organismo ${fields.notifiedBodyNumber} ha già un certificato ${fields.number} nel registro.`)

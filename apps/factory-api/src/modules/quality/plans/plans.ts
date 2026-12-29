@@ -113,7 +113,7 @@ export async function listPlans(caller: CommandCaller, query: ListQuery): Promis
 
 export async function readStarter(caller: CommandCaller, query: { readonly companyId: string }) {
   const context = officeOf(caller)
-  if (!mayView(context, query.companyId)) throw new NotFoundError('Company not found.', 'Società non trovata.')
+  if (!mayView(context, query.companyId)) throw new NotFoundError('Company not found.', 'La società non si trova.')
   return caller.withClient(async (client) => {
     const taken = new Set((await client.inspectionPlan.findMany({ where: { companyId: query.companyId }, select: { code: true } })).map((row) => row.code))
     const missing = new Set(missingStarterPlans(taken).map((plan) => plan.code))

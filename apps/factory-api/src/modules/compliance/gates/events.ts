@@ -346,7 +346,7 @@ export async function checkGateNow(request: FastifyRequest, query: { readonly ga
     } else {
       const facts = await shipmentTargets(db, query.subjectId)
       // B-PR-10: another customer's shipment is not found.
-      if (!facts || !can(actor, CERTIFICATES_VIEW, { companyId: facts.companyId }) || !subjectReached(await reachedSubjects(db, actor, CERTIFICATES_VIEW), 'Shipment', query.subjectId)) throw new NotFoundError('Shipment not found.', 'Spedizione non trovata.')
+      if (!facts || !can(actor, CERTIFICATES_VIEW, { companyId: facts.companyId }) || !subjectReached(await reachedSubjects(db, actor, CERTIFICATES_VIEW), 'Shipment', query.subjectId)) throw new NotFoundError('Shipment not found.', 'La spedizione non si trova.')
       for (const [styleId, targets] of facts.styles) {
         answers.push(await decideGate(db, { gate: query.gate, subjectType: 'Shipment', subjectId: query.subjectId, subjectWords: `Shipment ${facts.number}`, companyId: facts.companyId, siteId: facts.siteId, styleId, targets, day: await companyDay(db, facts.companyId, now), now }))
       }

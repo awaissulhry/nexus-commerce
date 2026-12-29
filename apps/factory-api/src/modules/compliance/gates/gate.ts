@@ -50,7 +50,7 @@ export interface GateAnswer {
 /** The gate's answer with this reader (a request's client, or a command's transaction). */
 export async function decideGate(db: Reader, ask: GateAsk): Promise<GateAnswer> {
   const style = await readGateStyle(db, ask.styleId)
-  if (!style) throw new DomainError('not_found', 'Style not found.', undefined, { en: 'Style not found.', it: 'Modello non trovato.' })
+  if (!style) throw new DomainError('not_found', 'Style not found.', undefined, { en: 'Style not found.', it: 'Il modello non si trova.' })
   // Work that begins asks first, and by itself, if its product protects its rider; what runs already goes on as it began.
   const asksProtection = ask.gate === 'WORK_ORDER_RELEASE' && !style.row.protectionSaid
   const requirements = asksProtection ? [PROTECTION_SAID_REQUIREMENT] : await gateRequirements(db)

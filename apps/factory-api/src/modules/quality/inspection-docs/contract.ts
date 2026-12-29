@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { bothWords, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { DOCUMENT_LANGUAGES } from '@nexus/factory-domain/documents/model'
 import { sendLinkBody, sentLinkView } from '@nexus/factory-domain/shipping/documents/contracts'
 
@@ -11,7 +11,7 @@ import { sendLinkBody, sentLinkView } from '@nexus/factory-domain/shipping/docum
  */
 
 const person = output({ id: id(), name: z.string().nullable() })
-const issue = output({ path: z.string(), message: z.string() })
+const issue = output({ path: z.string(), message: z.string(), words: bothWords().optional() })
 const language = input({ language: z.enum(DOCUMENT_LANGUAGES).optional() })
 const inspectionParams = input({ inspectionId: id() })
 const shipmentParams = input({ shipmentId: id() })

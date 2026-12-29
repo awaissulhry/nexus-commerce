@@ -126,7 +126,7 @@ export async function createPhrase(caller: CommandCaller, body: CreateBody, key:
         async (tools) => {
           const { tx, now, audit, emit } = tools
           if (await tx.phrase.findFirst({ where: { key: body.key }, select: { id: true } })) throw new ConflictError(takenWords(body.key))
-          if (companyId && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.', 'Società non trovata.')
+          if (companyId && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.', 'La società non si trova.')
           const id = newId()
           const row = await tx.phrase.create({
             data: { id, key: body.key, kind: body.kind, companyId, sourceLanguage: body.sourceLanguage ?? 'it', sourceText: body.sourceText, note: body.note ?? null, createdAt: now, updatedAt: now, createdById: context.actorId },

@@ -64,7 +64,7 @@ export async function completePdf(caller: CommandCaller, certificateId: string, 
   const before = isUuid(fileId)
     ? await caller.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: 'Certificate', recordId: certificateId, kind: 'CERTIFICATE' }, select: { status: true } }))
     : null
-  if (!before) throw new NotFoundError('File not found.', 'File non trovato.')
+  if (!before) throw new NotFoundError('File not found.', 'Il file non si trova.')
   const file = await completeUpload(processFiles(), caller, fileId, idempotencyKey, { viaModule: true })
   if (file.status === 'AVAILABLE' && before.status !== 'AVAILABLE' && file.contentType === PDF) {
     await certificateCommand(caller, { name: 'compliance.certificates.attachPdf', idempotencyKey, input: { certificateId, fileId } }, async (tools) => {

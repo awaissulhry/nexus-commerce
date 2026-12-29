@@ -55,7 +55,7 @@ export async function attachDocument(caller: CommandCaller, lotId: string, body:
   const file = isUuid(body.fileId)
     ? await caller.withClient((client) => client.storedFile.findFirst({ where: { id: body.fileId, recordType: 'Lot', recordId: lot.id, kind: 'CERTIFICATE', status: { not: 'DELETED' } }, select: { id: true } }))
     : null
-  if (!file) throw new NotFoundError('File not found.', 'File non trovato.')
+  if (!file) throw new NotFoundError('File not found.', 'Il file non si trova.')
   const confirmed = await completeUpload(processFiles(), caller, file.id, idempotencyKey, { viaModule: true })
   if (confirmed.status !== 'AVAILABLE') throw new ConflictError(`The document did not arrive as announced (${confirmed.quarantineReason ?? confirmed.status}): announce it again and send the file.`, 'Il documento non è arrivato intero o è stato trattenuto: mandalo di nuovo.')
 

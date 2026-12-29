@@ -103,7 +103,7 @@ export async function readComplaint(db: Reader, complaintId: string): Promise<Co
 /** command()'s record guard by hand: the complaint's row FOR UPDATE, not closed, at the version the caller read. */
 export async function lockComplaint(tools: Pick<CommandTools, 'tx'>, complaintId: string, expectedVersion: number | undefined): Promise<ComplaintRow> {
   const [locked] = await tools.tx.$queryRaw<{ version: number; status: ComplaintStatus; number: string }[]>`SELECT "version", "status"::text AS "status", "number" FROM "Complaint" WHERE "id" = ${complaintId}::uuid FOR UPDATE`
-  if (!locked) throw new NotFoundError('Complaint not found.', 'Reclamo non trovato.')
+  if (!locked) throw new NotFoundError('Complaint not found.', 'Il reclamo non si trova.')
   if (isFinal(locked.status)) throw new InvalidStateError(`Complaint ${locked.number} is ${statusWords(locked.status)}: it changes no more.`, `Il reclamo ${locked.number} è finito e non cambia più.`)
   if (expectedVersion !== undefined && locked.version !== expectedVersion) throw new StaleVersionError(COMPLAINT_RECORD, complaintId, locked.version, expectedVersion)
   return (await readComplaint(tools.tx, complaintId))!

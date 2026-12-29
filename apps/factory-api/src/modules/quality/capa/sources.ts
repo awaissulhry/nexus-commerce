@@ -218,7 +218,7 @@ export async function escalationPreview(caller: CommandCaller, query: { readonly
         records.push({ recordType: 'Nonconformance', recordId: id, number: ncr.number, title: ncr.title, companyId: ncr.companyId, state: ncr.stage, reasons: ncrReasons({ severity: ncr.severity, source: ncr.source, repeats: await repeatsOf(client, ncr) }), escalatedTo, problem })
       } else {
         const complaint = await client.complaint.findUnique({ where: { id }, select: COMPLAINT_SELECT })
-        if (!complaint || !can(actor, QUALITY_COMPLAINTS_VIEW, { companyId: complaint.companyId, partyId: complaint.partyId })) throw new NotFoundError('Complaint not found.', 'Reclamo non trovato.')
+        if (!complaint || !can(actor, QUALITY_COMPLAINTS_VIEW, { companyId: complaint.companyId, partyId: complaint.partyId })) throw new NotFoundError('Complaint not found.', 'Il reclamo non si trova.')
         records.push({
           recordType: 'Complaint',
           recordId: id,

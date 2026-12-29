@@ -87,7 +87,7 @@ export async function placeOf(db: Reader, caller: CommandCaller, query: { readon
   if (options.everyCustomer !== false) assertEveryParty(actor, COMPLIANCE_REPORTS_VIEW, companyId ? { companyId } : {})
   if (companyId) {
     const row = await db.company.findUnique({ where: { id: companyId }, select: { id: true, code: true, legalName: true, tradeName: true } })
-    if (!row) throw new NotFoundError('Company not found.', 'Società non trovata.')
+    if (!row) throw new NotFoundError('Company not found.', 'La società non si trova.')
     company = partyRef(row)
   }
   let brand: Ref | null = null

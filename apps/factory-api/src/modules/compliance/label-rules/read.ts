@@ -71,7 +71,7 @@ export async function templateChecks(request: FastifyRequest, templateId: string
     styleId ??= template.styleId
     if (styleId === null) throw invalid('querystring/styleId', 'A shared label is checked on a style: name the style, one of its versions or a work order.', 'Un’etichetta comune si controlla su un modello: indica il modello, una versione o un ordine di lavoro.')
     const style = isUuid(styleId) ? await db.style.findUnique({ where: { id: styleId }, select: RULE_STYLE_SELECT }) : null
-    if (!style || !can(actor, LABEL_RULES_VIEW, { companyId: style.companyId }) || !reachesBrand(actor, LABEL_RULES_VIEW, style.brandPartyId)) throw new NotFoundError('Style not found.', 'Modello non trovato.')
+    if (!style || !can(actor, LABEL_RULES_VIEW, { companyId: style.companyId }) || !reachesBrand(actor, LABEL_RULES_VIEW, style.brandPartyId)) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
     if (template.styleId !== null && template.styleId !== style.id) throw invalid('querystring/styleId', `Label ${template.code} r${template.revision} is another style's label, not style ${style.code}'s.`, `L’etichetta ${template.code} r${template.revision} è di un altro modello, non di ${style.code}.`)
     if (revisionId === null) {
       const revisions = await db.styleRevision.findMany({ where: { styleId: style.id }, select: { id: true, status: true, labelTemplateId: true }, orderBy: { revision: 'desc' } })

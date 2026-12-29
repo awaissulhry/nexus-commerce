@@ -191,7 +191,7 @@ describe('a preview of the seed jacket (PRD-331)', () => {
       sample: true,
     })
     expect(again.blocks).toEqual(label.blocks)
-    expect(again.problems).toEqual(label.problems)
+    expect(again.problems).toMatchObject(label.problems)
     expect(again.fit).toEqual(label.fit)
   })
 

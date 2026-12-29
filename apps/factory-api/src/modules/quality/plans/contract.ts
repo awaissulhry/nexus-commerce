@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { bothWords, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { DEFECT_CLASSES } from '@nexus/factory-domain/quality/defects/rules'
 import { CHECK_TYPES, CHIP_KINDS, FREQUENCIES, PLAN_LIMITS, PLAN_STAGES, SAMPLING_METHODS, VERSION_STATUSES } from '@nexus/factory-domain/quality/plans/rules'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
@@ -19,7 +19,7 @@ const text = (max: number) => z.string().max(max * 2)
 const person = output({ id: id(), name: z.string() }).nullable()
 const chipIn = input({ kind: z.enum(CHIP_KINDS), value: z.string().max(80) })
 const chipsIn = z.array(chipIn).max(PLAN_LIMITS.chips * 2)
-const issue = output({ path: z.string(), message: z.string() })
+const issue = output({ path: z.string(), message: z.string(), words: bothWords().optional() })
 
 // ---- shared views ------------------------------------------------------------------------------------------------------
 

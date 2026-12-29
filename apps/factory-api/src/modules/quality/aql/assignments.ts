@@ -43,7 +43,7 @@ export async function readAssignments(
   query: { readonly companyId?: string | undefined; readonly profileId?: string | undefined; readonly customerId?: string | undefined; readonly styleId?: string | undefined; readonly active?: 'true' | 'false' | undefined },
 ): Promise<{ assignments: AssignmentView[] }> {
   const context = officeOf(caller)
-  if (query.companyId && !mayView(context, query.companyId)) throw new NotFoundError('Company not found.', 'Società non trovata.')
+  if (query.companyId && !mayView(context, query.companyId)) throw new NotFoundError('Company not found.', 'La società non si trova.')
   return caller.withClient(async (client) => {
     const rows = await client.aqlProfileAssignment.findMany({
       where: {

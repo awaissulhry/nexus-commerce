@@ -130,7 +130,7 @@ export async function gateRequestFor(client: Reader, question: GateQuestion, dat
     where: { id: question.styleId },
     select: { id: true, code: true, companyId: true, ppeCategory: true, sizes: true, mtmAllowed: true, sizeScaleId: true },
   })
-  if (!style) throw new NotFoundError('Style not found.', 'Modello non trovato.')
+  if (!style) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   const colourway = await client.colourway.findFirst({ where: { id: question.colourwayId, styleId: style.id }, select: { id: true } })
   if (!colourway) throw invalid('colourwayId', 'Not a colourway of the style.', 'Non è un colore del modello.')
 
@@ -180,7 +180,7 @@ export async function gateRequestFor(client: Reader, question: GateQuestion, dat
   if (question.size !== undefined) return { request: { ...base, size: question.size }, companyId: style.companyId }
 
   const measures = (await measuresFor(client, style.id, [question.measurementProfileId!])).get(question.measurementProfileId!)
-  if (!measures) throw new NotFoundError('Measurement profile not found.', 'Profilo di misure non trovato.')
+  if (!measures) throw new NotFoundError('Measurement profile not found.', 'Il profilo delle misure non si trova.')
   return { request: { ...base, madeToMeasure: measures }, companyId: style.companyId }
 }
 

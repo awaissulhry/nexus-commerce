@@ -113,7 +113,7 @@ async function whereOf(caller: CommandCaller, context: Checker, body: OpenBody):
     if (body.bundleId && !bundle) throw invalid('Not a bundle of this site.', 'Non è un cesto di questo stabilimento.', [{ path: 'bundleId', ...inWords('Not a bundle of this site.', 'Non è un cesto di questo stabilimento.') }])
     if (!bundle && body.bundleCode) {
       bundle = await readBundleByCode(db, body.bundleCode.trim().toUpperCase())
-      if (!bundle) throw invalid('Not a bundle ticket of this site.', 'Non è il cartellino di un cesto di questo stabilimento.', [{ path: 'bundleCode', ...inWords('Not a bundle ticket of this site.', 'Non è il cartellino di un cesto di questo stabilimento.') }])
+      if (!bundle) throw invalid('Not a bundle ticket of this site.', 'Non è un cartellino di questo stabilimento.', [{ path: 'bundleCode', ...inWords('Not a bundle ticket of this site.', 'Non è un cartellino di questo stabilimento.') }])
     }
     const workOrderId = body.workOrderId ?? bundle?.workOrderId
     if (bundle && body.workOrderId && bundle.workOrderId !== body.workOrderId) throw invalid('The bundle is of another work order.', 'Il cesto è di un altro ordine di lavoro.', [{ path: 'bundleId', ...inWords('The bundle is of another work order.', 'Il cesto è di un altro ordine di lavoro.') }])

@@ -168,7 +168,7 @@ async function assertNamed(db: Reader, input: { readonly marketCode?: string | n
   if (input.marketCode && !(await db.marketProfile.findFirst({ where: { code: input.marketCode }, select: { id: true } }))) problems.push({ path: 'body/marketCode', ...inWords(`There is no market ${input.marketCode}: add it in Rules & markets first.`, `Il mercato ${input.marketCode} non esiste: prima aggiungilo in Regole e mercati.`) })
   if (input.productTypeProfileId && !(await db.productTypeProfile.findUnique({ where: { id: input.productTypeProfileId }, select: { id: true } }))) problems.push({ path: 'body/productTypeProfileId', ...inWords('There is no such product type.', 'Questo tipo di prodotto non esiste.') })
   if (input.regulationId && !(await db.regulationOrStandard.findUnique({ where: { id: input.regulationId }, select: { id: true } }))) problems.push({ path: 'body/regulationId', ...inWords('There is no such entry in the register.', 'Questa voce non è nel registro.') })
-  if (input.companyId && !(await db.company.findUnique({ where: { id: input.companyId }, select: { id: true } }))) problems.push({ path: 'body/companyId', ...inWords('Company not found.', 'Società non trovata.') })
+  if (input.companyId && !(await db.company.findUnique({ where: { id: input.companyId }, select: { id: true } }))) problems.push({ path: 'body/companyId', ...inWords('Company not found.', 'La società non si trova.') })
   if (problems.length > 0) throw new ValidationError('The requirement is not valid.', problems, 'Il requisito non è valido.')
 }
 

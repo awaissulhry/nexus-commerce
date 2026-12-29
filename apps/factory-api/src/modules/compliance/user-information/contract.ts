@@ -3,7 +3,7 @@ import { TRANSLATION_STATES } from '@nexus/factory-domain/compliance/declaration
 import { PACK_STATES } from '@nexus/factory-domain/compliance/user-information/packs'
 import { WORDS_MAX } from '@nexus/factory-domain/compliance/user-information/rules'
 import { SECTION_KEYS } from '@nexus/factory-domain/compliance/user-information/template'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { bothWords, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { declarationRow } from '../declarations/contract'
 import { ppeGateView } from '../ppe-texts/contract'
 
@@ -20,7 +20,7 @@ const person = output({ id: id(), name: z.string() })
 const status = z.enum(['DRAFT', 'ISSUED', 'SUPERSEDED', 'WITHDRAWN'])
 const origin = z.enum(['SIGNED', 'GENERATED'])
 const source = output({ kind: z.string(), recordType: z.string().optional(), recordId: z.string().optional() })
-const problem = output({ code: z.string(), point: z.string().nullable(), message: z.string() })
+const problem = output({ code: z.string(), point: z.string().nullable(), message: z.string(), words: bothWords().optional() })
 const wording = output({ key: z.string(), kind: z.enum(['PHRASE', 'TEMPLATE']), phraseId: z.string().optional(), revision: z.number().int().optional() })
 const value = output({ field: z.string(), value: z.string(), source, sourceWords: z.string() })
 const gate = output({ name: z.literal('GATE-PPE-TEXTS'), words: z.string() })

@@ -22,7 +22,7 @@ import {
   type Problem,
   type TranslationState,
 } from '@nexus/factory-domain/compliance/declarations/rules'
-import { inWords, DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, InvalidStateError, NotFoundError, ValidationError, saidOf, saidTogether } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { CommandCaller, CommandTools } from '../../../core/command'
@@ -64,7 +64,8 @@ function compositionRefusal(blocking: readonly Problem[]): DomainError {
   return new DomainError(
     'conflict',
     blocking.map((problem) => problem.message).join(' '),
-    blocking.map((problem) => ({ path: `refusal/${problem.code}`, message: problem.message })),
+    blocking.map((problem) => ({ path: `refusal/${problem.code}`, ...saidOf(problem) })),
+    saidTogether(blocking).words,
   )
 }
 

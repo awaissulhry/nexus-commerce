@@ -105,10 +105,10 @@ export function assertTabReader(context: RequestContext): void {
  * STYLE_COMPLIANCE_READERS: either right, owb-b-f1d); otherwise not found.
  */
 export async function readVisibleStyle(client: Reader, context: RequestContext, styleId: string, readers: readonly Permission[] = [STYLE_COMPLIANCE_VIEW]): Promise<StyleRow> {
-  if (!isUuid(styleId)) throw new NotFoundError('Style not found.', 'Modello non trovato.')
+  if (!isUuid(styleId)) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   const style = await client.style.findUnique({ where: { id: styleId }, select: STYLE_SELECT })
   const actor = actorOf(context)
-  if (!style || !readers.some((permission) => can(actor, permission, styleScope(style)))) throw new NotFoundError('Style not found.', 'Modello non trovato.') // B-PR-10: its brand too
+  if (!style || !readers.some((permission) => can(actor, permission, styleScope(style)))) throw new NotFoundError('Style not found.', 'Il modello non si trova.') // B-PR-10: its brand too
   return style
 }
 

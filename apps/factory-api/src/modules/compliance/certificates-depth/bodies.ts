@@ -154,7 +154,7 @@ export interface BodyBody {
   readonly note?: string | null | undefined
 }
 
-const atBody = (issues: readonly Issue[]): Issue[] => issues.map((issue) => ({ path: `body/${issue.path}`, message: issue.message }))
+const atBody = (issues: readonly Issue[]): Issue[] => issues.map((issue) => ({ ...issue, path: `body/${issue.path}` }))
 function check(problems: readonly Issue[]): void {
   if (problems.length > 0) throw new ValidationError('The notified body is not valid.', atBody(problems), 'L’organismo notificato non è valido.')
 }

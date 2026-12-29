@@ -396,7 +396,7 @@ export async function createFile(caller: CommandCaller, body: CreateBody, key: s
   const context = officeOf(caller)
   const actor = actorOf(context)
   const style = await caller.withClient((db) => readStyle(db, body.styleId).catch(() => null))
-  if (!style || !can(actor, TECHFILES_VIEW, { companyId: style.companyId }) || !reachesBrand(actor, TECHFILES_VIEW, style.brandPartyId)) throw new NotFoundError('Style not found.', 'Modello non trovato.') // B-PR-10
+  if (!style || !can(actor, TECHFILES_VIEW, { companyId: style.companyId }) || !reachesBrand(actor, TECHFILES_VIEW, style.brandPartyId)) throw new NotFoundError('Style not found.', 'Il modello non si trova.') // B-PR-10
   // One live file per style: said first, before anything else is asked of the person.
   const live = await caller.withClient((db) => db.technicalFile.findFirst({ where: { styleId: style.id, status: { not: 'ARCHIVED' } }, select: { number: true, status: true } }))
   if (live) throw new ConflictError(`Style ${style.code} has technical file ${live.number} (${live.status}): one live file per style. Open that one.`, `Il modello ${style.code} ha già il fascicolo tecnico ${live.number}: ne ha uno solo in uso. Apri quello.`)

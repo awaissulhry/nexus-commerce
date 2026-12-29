@@ -31,7 +31,7 @@ export interface AddCoverageInput {
   readonly note?: string | null | undefined
 }
 
-const atBody = (issues: readonly Issue[]): Issue[] => issues.map((issue) => ({ path: `body/${issue.path}`, message: issue.message }))
+const atBody = (issues: readonly Issue[]): Issue[] => issues.map((issue) => ({ ...issue, path: `body/${issue.path}` }))
 const noLongerCovering = (number: string, status: string) =>
   new InvalidStateError(`Certificate ${number} is ${status}: a withdrawn or expired certificate covers nothing more.`, `Il certificato ${number} è ritirato o scaduto: non copre altro.`)
 

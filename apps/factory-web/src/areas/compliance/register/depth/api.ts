@@ -1,3 +1,4 @@
+import { bothWords, readersOwn } from '../../../../lib/api/readers-own'
 import { z } from 'zod'
 import {
   AUTHORITY_CHANNELS,
@@ -213,7 +214,7 @@ export const recallDetailSchema = recallRowSchema.extend({
   trace: z.object({
     counts: z.object({ workOrders: z.number(), concerned: z.number(), released: z.number(), packed: z.number(), shipped: z.number(), returned: z.number(), customers: z.number() }),
     customers: z.array(z.object({ partyId: z.string(), code: z.string(), name: z.string(), garments: z.number(), shipmentNumbers: z.array(z.string()) })),
-    problems: z.array(z.object({ path: z.string(), code: z.string(), message: z.string() })),
+    problems: z.array(z.object({ path: z.string(), code: z.string(), message: z.string(), words: bothWords.optional() }).transform(readersOwn)),
   }),
   holds: z.array(z.object({ id: z.string(), number: z.string().nullable(), status: z.string(), subjectType: z.string(), subjects: z.number(), siteId: z.string() })),
   holdable: z.object({ workOrders: z.number(), serials: z.number(), shipments: z.number() }),

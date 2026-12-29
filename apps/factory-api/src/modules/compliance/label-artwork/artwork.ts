@@ -132,11 +132,11 @@ export async function addArtwork(caller: CommandCaller, templateId: string, body
 
 /** The artwork row named and its label (the reader's: else not found). */
 async function namedArtwork(caller: CommandCaller, artworkId: string): Promise<{ row: ArtworkRow; template: TemplateRow }> {
-  if (!isUuid(artworkId)) throw new NotFoundError('Artwork not found.', 'Grafica non trovata.')
+  if (!isUuid(artworkId)) throw new NotFoundError('Artwork not found.', 'La grafica non si trova.')
   const row = await caller.withClient((db) => db.labelArtworkVersion.findUnique({ where: { id: artworkId }, select: ARTWORK_SELECT }))
-  if (!row) throw new NotFoundError('Artwork not found.', 'Grafica non trovata.')
+  if (!row) throw new NotFoundError('Artwork not found.', 'La grafica non si trova.')
   const template = await readTemplate(caller, row.templateId).catch(() => {
-    throw new NotFoundError('Artwork not found.', 'Grafica non trovata.')
+    throw new NotFoundError('Artwork not found.', 'La grafica non si trova.')
   })
   return { row: row as ArtworkRow, template }
 }

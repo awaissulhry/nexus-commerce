@@ -83,7 +83,7 @@ const dutiesNow = (companyId: string | null, rows: { company: Row | null; tenant
 async function assertCompany(caller: CommandCaller, companyId: string): Promise<{ id: string; code: string; name: string }> {
   const context = officeOf(caller)
   const row = isUuid(companyId) ? await caller.withClient((client) => client.company.findUnique({ where: { id: companyId }, select: { id: true, code: true, legalName: true } })) : null
-  if (!row || !(can(actorOf(context), QUALITY_RULES_VIEW, { companyId }) || can(actorOf(context), QUALITY_SETTINGS_MANAGE, { companyId }))) throw new NotFoundError('Company not found.', 'Società non trovata.')
+  if (!row || !(can(actorOf(context), QUALITY_RULES_VIEW, { companyId }) || can(actorOf(context), QUALITY_SETTINGS_MANAGE, { companyId }))) throw new NotFoundError('Company not found.', 'La società non si trova.')
   return { id: row.id, code: row.code, name: row.legalName }
 }
 

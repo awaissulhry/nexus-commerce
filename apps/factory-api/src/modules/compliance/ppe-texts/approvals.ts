@@ -216,7 +216,7 @@ export async function recordApproval(caller: CommandCaller, body: RecordBody, id
         { name: 'compliance.ppeTexts.record', idempotencyKey, input: { ...body, languages, templateKey } },
         async (tools) => {
           const { tx, now, audit, emit } = tools
-          if (companyId && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.', 'Società non trovata.')
+          if (companyId && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.', 'La società non si trova.')
           const row = await tx.ppeTextApproval.create({
             data: {
               id: body.approvalId,

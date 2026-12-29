@@ -120,9 +120,9 @@ function mayStart(context: OfficeContext, body: LogBody): boolean {
 
 async function checkParty(db: Reader, companyId: string, partyId: string, problems: Issue[]): Promise<void> {
   const company = isUuid(companyId) ? await db.company.findUnique({ where: { id: companyId }, select: { id: true } }) : null
-  if (!company) throw new NotFoundError('Company not found.', 'Società non trovata.')
+  if (!company) throw new NotFoundError('Company not found.', 'La società non si trova.')
   const party = isUuid(partyId) ? await db.party.findUnique({ where: { id: partyId }, select: { companyId: true, roles: true, status: true, legalName: true } }) : null
-  if (!party || (party.companyId !== null && party.companyId !== companyId)) throw new NotFoundError('Customer not found.', 'Cliente non trovato.')
+  if (!party || (party.companyId !== null && party.companyId !== companyId)) throw new NotFoundError('Customer not found.', 'Il cliente non si trova.')
   if (!party.roles.includes('CUSTOMER') && !party.roles.includes('BRAND')) problems.push({ path: 'body/partyId', ...inWords('Not a customer: a complaint is made by a customer.', 'Non è un cliente: un reclamo lo fa un cliente.') })
   if (party.status === 'ARCHIVED') problems.push({ path: 'body/partyId', ...inWords(`${party.legalName} is archived.`, `${party.legalName} è archiviato.`) })
 }
@@ -143,7 +143,7 @@ const aboutOf = (body: LogBody, companyId: string, partyId: string): AboutFacts 
 /** POST /quality/complaints/preview: what the dialog has so far, filled from a scanned serial. Writes nothing. */
 export async function previewComplaint(caller: CommandCaller, body: LogBody) {
   const context = officeOf(caller)
-  if (!mayStart(context, body)) throw new NotFoundError('Customer not found.', 'Cliente non trovato.')
+  if (!mayStart(context, body)) throw new NotFoundError('Customer not found.', 'Il cliente non si trova.')
   const now = serverClock.now()
   return caller.withClient(async (client) => {
     const problems: Issue[] = []
@@ -191,7 +191,7 @@ export async function previewComplaint(caller: CommandCaller, body: LogBody) {
 /** POST /quality/complaints: the complaint, numbered, NEW. */
 export async function logComplaint(caller: CommandCaller, body: LogBody & { companyId: string; partyId: string; channel: ComplaintChannel; description: string }, idempotencyKey?: string): Promise<{ complaint: ComplaintView; warnings: Issue[] }> {
   const context = officeOf(caller)
-  if (!mayStart(context, body)) throw new NotFoundError('Customer not found.', 'Cliente non trovato.')
+  if (!mayStart(context, body)) throw new NotFoundError('Customer not found.', 'Il cliente non si trova.')
   const { result } = await command(caller, { name: 'complaints.log', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     const problems: Issue[] = []
@@ -269,7 +269,7 @@ export async function recordOf(caller: CommandCaller, complaintId: string): Prom
   const context = officeOf(caller)
   return caller.withClient(async (client) => {
     const complaint = await readComplaint(client, complaintId)
-    if (!complaint) throw new NotFoundError('Complaint not found.', 'Reclamo non trovato.')
+    if (!complaint) throw new NotFoundError('Complaint not found.', 'Il reclamo non si trova.')
     return complaintView(client, complaint, context)
   })
 }
