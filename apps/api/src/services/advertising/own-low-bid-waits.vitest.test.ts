@@ -87,6 +87,11 @@ describe.each(BOTH)('%s: its own bid is as low as the stop\'s, and a person sets
     const r = await inside(() => rollbackByActionLogId({ actionLogId: actionLogId!, actor: 'user:kim', reason: 'test', manual: true, onlyIfStillStands: true })); await drain()
     expect(r).toMatchObject({ ok: true, reversed: 1, normalBack: { stop: 1, normalBidCents: old } }); expect(sentFor(id)).toEqual([]); expect(await row(id)).toEqual([2, old]); await KINDS[kind].end(); expect(sentFor(id)).toEqual([old])
   })
+  it('🔴 "Take back" of the own 2 cents in an hour with another bid, during a stop: the bid of that hour waits too', async () => {
+    await plan('plus'); world.amazon.set(`X-${id}`, 23); await inside(() => (id === 'g' ? db().adGroup.update({ where: { id }, data: { defaultBidCents: 23, baseBidFromCents: 2 } }) : db().adTarget.update({ where: { id }, data: { bidCents: 23, baseBidFromCents: 2 } })))
+    const { actionLogId } = await set(id, 2); await drain(); await HAND.begin(); world.sent = []; const r = await inside(() => rollbackByActionLogId({ actionLogId: actionLogId!, actor: 'user:kim', reason: 'test', manual: true, onlyIfStillStands: true })); await drain()
+    expect(r).toMatchObject({ ok: true, reversed: 1, normalBack: { stop: 1, plan: 0 } }); expect(sentFor(id)).toEqual([]); expect(await row(id)).toEqual([2, 23]); await HAND.end(); expect(sentFor(id)).toEqual([23])
+  })
   it('"Take back" after the stop: the same answer as for a bid that the stop had lowered', async () => {
     const after = async (own: number) => { await normal(id, own); await HAND.begin(); const { actionLogId } = await set(id, 45); await HAND.end(); expect(atAmazon(id)).toBe(45); return inside(() => rollbackByActionLogId({ actionLogId: actionLogId!, actor: 'user:kim', reason: 'test', manual: true, onlyIfStillStands: true, ownLimits: 'yes' })) }
     const lowered = await after(35), own = await after(2); expect({ ok: own.ok, reversed: own.reversed, reason: own.reason }).toEqual({ ok: lowered.ok, reversed: lowered.reversed, reason: lowered.reason })

@@ -38,13 +38,15 @@ export interface Holders { stop: boolean; /** Whose hour it is: a plan's, looked
 /** No hour with bids of its own is on, and no stop holds the bid: the bid in force is the normal one. */
 export const nothingHolds = (now: BidNow): boolean => now.base == null && !isHeldLow({ bidCents: now.bid, suppressedFromBidCents: now.low, baseBidFromCents: null })
 
+/** The most that a way back can send: the old normal bid, or the bid of its hour. */
+export const higherBack = (c: HourChange): number => Math.max(c.was, c.hour ? c.from ?? 0 : 0)
 /** Pure. */
 export function wayBackInHour(c: HourChange, now: BidNow, who: Holders): WayBack {
   if (normalNow(now) !== c.set) return { do: 'moved' }
   const low = isHeldLow({ bidCents: now.bid, suppressedFromBidCents: now.low, baseBidFromCents: now.base }), hour = now.base != null && who.hour != null
   // What the stop gives back: this change's bid becomes the hour's from before it. Another hour's was made from the new normal bid: not above the old one.
   // The same when this change had set a bid as low as the stop's: the stop left it as it was, but the higher old one waits like every bid of a person.
-  if ((low || c.was > now.bid) && who.stop) return hour ? { do: 'remember', base: c.was, low: now.low === c.to && c.from != null ? c.from : Math.min(now.low ?? c.was, c.was) } : { do: 'remember', base: null, low: c.was }
+  if ((low || higherBack(c) > now.bid) && who.stop) return hour ? { do: 'remember', base: c.was, low: (now.low ?? now.bid) === c.to && c.from != null ? c.from : Math.min(now.low ?? c.was, c.was) } : { do: 'remember', base: null, low: c.was }
   // Low without a stop: its way back was refused. The bid that is asked for from now on is the old normal one; a plan starts from it at its next look.
   const rest = low ? c.was : null
   if (now.base == null) return { do: 'send', bid: c.was, base: null, low: rest, over: false }
