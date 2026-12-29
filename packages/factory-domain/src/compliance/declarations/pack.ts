@@ -1,4 +1,6 @@
 import type { BusinessDate } from '../../core/time'
+import { customerOrderRefOf } from '../../sales/customer-numbers'
+import { deliveryNumber } from '../../shipping/delivery-name'
 import { dayWords } from './rules'
 
 /**
@@ -67,7 +69,10 @@ export interface PackStyle {
 export interface PackFacts {
   readonly shipment: { readonly id: string; readonly number: string; readonly status: string; readonly shippedOn: BusinessDate | null }
   readonly customer: { readonly name: string } | null
-  readonly order: { readonly number: string; readonly customerRef: string | null } | null
+  /** `number`: the office's own, for the office's window only; the paper names the order as the customer does. */
+  readonly order: { readonly number: string; readonly customerRef: string | null; readonly customerSeq: number | null } | null
+  /** The delivery note that travels with the goods: how the paper names the delivery. */
+  readonly noteNumber: string | null
   /** The buyer's language (the order's). */
   readonly wantedLanguage: string | null
   /** The day the certificates are judged on: the shipping day, or today before it leaves. */
@@ -151,7 +156,8 @@ export function packFingerprintText(facts: PackFacts, locale: PackLocale): strin
     locale,
     shipment: facts.shipment.number,
     customer: facts.customer?.name ?? null,
-    order: facts.order,
+    // As it always was: a pack that was made is not made again for the names on its paper alone.
+    order: facts.order ? { number: facts.order.number, customerRef: facts.order.customerRef } : null,
     day: facts.day,
     sender: facts.sender,
     styles: facts.styles.map((style) => ({
@@ -195,12 +201,13 @@ const WORDS = {
   it: {
     title: 'Pacchetto di conformità della spedizione',
     subtitle: 'Dichiarazioni di conformità UE, note informative e certificati delle merci DPI di questa spedizione (Reg. (UE) 2016/425, art. 8, par. 8).',
-    shipment: 'Spedizione',
+    shipment: 'Consegna',
+    note: 'DDT',
+    version: 'Versione',
     shippedOn: 'Spedita il',
     notShipped: 'non ancora spedita',
     customer: 'Cliente',
     order: 'Ordine',
-    yourRef: 'vostro rif.',
     sender: 'Mittente',
     contents: 'Contenuto (impronta SHA-256 di ogni file)',
     revision: 'versione',
@@ -224,12 +231,13 @@ const WORDS = {
   en: {
     title: 'Shipment compliance pack',
     subtitle: 'EU declarations of conformity, user information and certificates of the PPE goods on this shipment (Reg. (EU) 2016/425, art. 8(8)).',
-    shipment: 'Shipment',
+    shipment: 'Delivery',
+    note: 'delivery note',
+    version: 'Version',
     shippedOn: 'Shipped on',
     notShipped: 'not shipped yet',
     customer: 'Customer',
     order: 'Order',
-    yourRef: 'your ref.',
     sender: 'Sender',
     contents: 'Contents (SHA-256 fingerprint of each file)',
     revision: 'version',
@@ -255,15 +263,17 @@ const WORDS = {
 /** The pack's summary as it prints, in the pack's locale. */
 export function packPaper(facts: PackFacts, locale: PackLocale, contents: readonly ContentsEntry[], fingerprint: string, version: number): PackPaper {
   const words = WORDS[locale]
+  // Never the office's number: the paper goes to the customer.
+  const orderRef = facts.order ? customerOrderRefOf(facts.order) : null
   const day = (value: BusinessDate) => dayWords(value, locale)
   return {
     title: words.title,
     subtitle: words.subtitle,
     facts: [
-      { label: words.shipment, value: `${facts.shipment.number} · v${version}` },
+      facts.noteNumber ? { label: words.shipment, value: `${words.note} ${facts.noteNumber} · v${version}` } : { label: words.version, value: `v${version}` },
       { label: words.shippedOn, value: facts.shipment.shippedOn ? day(facts.shipment.shippedOn) : words.notShipped },
       ...(facts.customer ? [{ label: words.customer, value: facts.customer.name }] : []),
-      ...(facts.order ? [{ label: words.order, value: `${facts.order.number}${facts.order.customerRef ? ` (${words.yourRef} ${facts.order.customerRef})` : ''}` }] : []),
+      ...(orderRef ? [{ label: words.order, value: orderRef }] : []),
       { label: words.sender, value: facts.sender },
     ],
     contentsHeading: words.contents,
@@ -288,6 +298,8 @@ export function packPaper(facts: PackFacts, locale: PackLocale, contents: readon
   }
 }
 
-/** The pack's file name: "<shipment> compliance pack v<n>". */
-export const packFileName = (shipmentNumber: string, version: number, locale: PackLocale): string =>
-  `${safeName(shipmentNumber)} ${locale === 'it' ? 'pacchetto conformita' : 'compliance pack'} v${version}`
+/** The pack's file name: "<delivery note, else the customer's order> compliance pack v<n>"; the customer keeps the file. */
+export function packFileName(facts: Pick<PackFacts, 'noteNumber' | 'order'>, version: number, locale: PackLocale): string {
+  const number = deliveryNumber({ noteNumber: facts.noteNumber, orderRef: facts.order ? customerOrderRefOf(facts.order) : null })
+  return `${number ? `${safeName(number)} ` : ''}${locale === 'it' ? 'pacchetto conformita' : 'compliance pack'} v${version}`
+}

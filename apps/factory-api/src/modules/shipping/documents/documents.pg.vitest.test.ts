@@ -8,6 +8,7 @@ import type { Redis } from 'ioredis'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
+import { ourSeriesIn } from '@nexus/factory-domain/shipping/delivery-name'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -438,7 +439,9 @@ describe('the party opens its link (SCR-101)', () => {
     expect(listed.statusCode, listed.body).toBe(200)
     const body = listed.json()
     expect(body.link.usesLeft).toBe(98)
-    expect(body.shipment).toMatchObject({ number: expect.any(String), status: 'SHIPPED', shippedAt: expect.any(String) })
+    // The delivery by its note and by the order as the customer counts it; nothing of our own series on the page.
+    expect(body.shipment).toMatchObject({ name: { noteNumber: expect.stringMatching(/^\d+\/\d{4}$/), orderRef: expect.any(String) }, status: 'SHIPPED', shippedAt: expect.any(String) })
+    expect(ourSeriesIn(JSON.stringify({ shipment: body.shipment, titles: body.documents.map((document: Json) => document.title) }))).toBeNull()
     expect(body.documents.map((document: Json) => [document.kind, document.title])).toEqual([
       ['DDT', expect.stringMatching(/^Delivery note \d+\/\d{4}$/)],
       ['DECLARATION_OF_CONFORMITY', 'EU Declaration of Conformity, SEED-JKT-03 version 1 (it)'],

@@ -45,7 +45,7 @@ const INFO_EN = document(4, { kind: 'USER_INFORMATION', title: 'User information
 const OLD_IT = document(5, { kind: 'DECLARATION_OF_CONFORMITY', title: 'EU Declaration of Conformity, DEMO-JKT-01 version 3 (it)', style: STYLE, language: 'it', originalName: 'Dichiarazione vecchia.pdf', replacedOn: '2026-11-20' })
 
 const linkDocuments = (over: Partial<LinkDocuments> = {}): LinkDocuments => ({
-  shipment: { number: 'SH-26-0042', status: 'SHIPPED', shippedAt: '2026-11-12T15:05:00.000Z', deliveredAt: null },
+  shipment: { name: { noteNumber: '2026/0153', orderRef: '4500-1234' }, status: 'SHIPPED', shippedAt: '2026-11-12T15:05:00.000Z', deliveredAt: null },
   link: { expiresAt: '2027-11-12T15:05:00.000Z', usesLeft: 98 },
   documents: [DDT, DOC_IT, DOC_EN, INFO_EN],
   ...over,
@@ -79,7 +79,7 @@ export const designScreen = defineDesignScreen<DocumentLinkViewModel>({
     { id: 'doc-replaced', label: 'A paper that was wrong and was replaced: last in the list, marked; the right one stands before it', model: base({ documents: linkDocuments({ documents: [DDT, OLD_IT, DOC_IT, DOC_EN, INFO_EN] }), chosen: OLD_IT.fileId, pdf: { fileId: OLD_IT.fileId, state: 'ready', data: DOC_PDF } }) },
     { id: 'info-fallback', label: 'The user information: available in English only (the buyer reads Italian)', model: base({ chosen: INFO_EN.fileId, pdf: { fileId: INFO_EN.fileId, state: 'ready', data: DOC_PDF } }) },
     { id: 'one-document', label: 'One document only (the DDT)', model: base({ documents: linkDocuments({ documents: [DDT] }) }) },
-    { id: 'delivered', label: 'Delivered: the shipment says when', model: base({ documents: linkDocuments({ shipment: { number: 'SH-26-0042', status: 'DELIVERED', shippedAt: '2026-11-12T15:05:00.000Z', deliveredAt: '2026-11-14T09:40:00.000Z' } }) }) },
+    { id: 'delivered', label: 'Delivered: the shipment says when', model: base({ documents: linkDocuments({ shipment: { name: { noteNumber: '2026/0153', orderRef: '4500-1234' }, status: 'DELIVERED', shippedAt: '2026-11-12T15:05:00.000Z', deliveredAt: '2026-11-14T09:40:00.000Z' } }) }) },
     { id: 'pdf-reading', label: 'The chosen document is being read (opening the PDF)', model: docChosen({ pdf: { fileId: DOC_IT.fileId, state: 'loading', data: null } }) },
     { id: 'pdf-failed', label: 'The PDF could not be read: in words, with Try again', model: docChosen({ pdf: { fileId: DOC_IT.fileId, state: 'failed', data: null } }) },
     { id: 'last-open', label: 'The last open: 1 open left (the pill warns)', model: base({ documents: linkDocuments({ link: { expiresAt: '2026-11-30T17:00:00.000Z', usesLeft: 1 } }) }) },

@@ -30,6 +30,7 @@ import { writeZip } from '../../accounting/guest/zip'
 import { readDocuments } from '../../shipping/documents/read'
 import { officeShipment } from '../../shipping/shipments/shipments'
 import type { ShipmentHeader } from '../../shipping/store'
+import { liveNoteNumberOf } from '../../shipping/shipments/orders-of'
 import { insertRecords, lockShipmentRecords, travelledRecords } from './batches'
 import { declarationsClock, declarationsCommand, namesFor, officeOf, refused, todayOf, type Reader } from './common'
 import { certificateFactsOf, coveringCertificates } from './facts'
@@ -126,7 +127,8 @@ export async function readPackFacts(db: Reader, shipment: ShipmentHeader): Promi
   const facts: PackFacts = {
     shipment: { id: shipment.id, number: shipment.number, status: shipment.status, shippedOn: shipment.shippedAt ? businessDate(shipment.shippedAt) : null },
     customer: party ? { name: party.tradeName ?? party.legalName } : null,
-    order: order ? { number: order.number, customerRef: order.customerRef } : null,
+    order: order ? { number: order.number, customerRef: order.customerRef, customerSeq: (await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { customerSeq: true } }))?.customerSeq ?? null } : null,
+    noteNumber: await liveNoteNumberOf(db, shipment.id),
     wantedLanguage: order?.language ?? null,
     day,
     styles,
@@ -173,7 +175,7 @@ async function versionViews(db: Reader, shipmentId: string, rows: readonly Versi
 const viewOfFacts = (facts: PackFacts) => ({
   shipment: { ...facts.shipment },
   customer: facts.customer,
-  order: facts.order,
+  order: facts.order ? { number: facts.order.number, customerRef: facts.order.customerRef } : null,
   wantedLanguage: facts.wantedLanguage,
   day: facts.day,
   styles: facts.styles.map((style) => ({ ...style, documents: style.documents.map((document) => ({ ...document, file: { ...document.file } })), certificate: style.certificate ? { ...style.certificate } : null, batches: style.batches.map((batch) => ({ ...batch })) })),
@@ -263,7 +265,7 @@ export async function makePack(caller: CommandCaller, shipmentId: string, body: 
     recordType: RECORD,
     recordId: shipment.id,
     kind: 'DOCUMENT',
-    originalName: `${packFileName(shipment.number, version, locale)}.pdf`,
+    originalName: `${packFileName(facts, version, locale)}.pdf`,
     contentType: 'application/pdf',
     body: pdf,
     visibility: share ? ['OFFICE', 'PARTNER', 'LINK'] : ['OFFICE'],
