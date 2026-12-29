@@ -5,6 +5,7 @@ import { AlertCircle, ClipboardList, Download, PackageSearch } from 'lucide-reac
 import { Banner, Card, EmptyState, Field, Stepper } from '@nexus/ui/components'
 import { EndState } from '@nexus/ui/components/EndState/index'
 import { Button, Checkbox, Input, Pill, Skeleton, Spinner } from '@nexus/ui/primitives'
+import { pageDayOf } from '../../../../lib/i18n/clock'
 import { DateField, FileDropzone, Textarea, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { SHEET_MAX_BYTES, templateHref, type NoticePage, type SheetRead, type ShippableOrder } from '../api'
 import {
@@ -110,7 +111,7 @@ export function primaryHeld(model: AnnounceViewModel, locale: DeliveryWords['loc
     case 'transport':
       return termsHeld(model.terms, model.facts)
     default:
-      return model.changing || !model.page ? null : sendHeld(model.page, model.sendNote, model.facts)
+      return model.changing || !model.page ? null : sendHeld(model.page, model.sendNote, model.facts, model.terms)
   }
 }
 
@@ -531,16 +532,18 @@ function TransportStep({ model, actions, words }: { model: AnnounceViewModel; ac
 }
 
 // ── 4 · Review and send ──────────────────────────────────────────────────────────────────────────────────────────────
-const STEP_OF_REASON: Readonly<Record<string, Step>> = { 'send.noLines': 'lines', 'send.noShipDate': 'transport', 'send.noExpected': 'transport' }
+/** Where a reason is put right when it is not on this step (the two days stand on it). */
+const STEP_OF_REASON: Readonly<Record<string, Step>> = { 'send.noLines': 'lines' }
 
 function ReviewStep({ model, page, actions, words }: { model: AnnounceViewModel; page: NoticePage; actions?: AnnounceActions; words: DeliveryWords }) {
   const { t, say } = words
   const notice = page.notice
   const draft = notice.status === 'DRAFT'
-  const reasons = draft ? sendReasonsOf(page, model.sendNote) : []
+  const reasons = draft ? sendReasonsOf(page, model.sendNote, model.terms) : []
   const stored = hidesOfNotice(notice)
   const counts = hideCounts(stored)
   const disabled = writeHeld(model.facts) !== null && !model.facts.busy
+  const problems = termsProblemsOf(model.terms)
   return (
     <div className="fw-psn-stack">
       <Card padded className="fw-psn-card">
@@ -568,7 +571,23 @@ function ReviewStep({ model, page, actions, words }: { model: AnnounceViewModel;
             {t('review.edit')}
           </Button>
         </div>
-        <TermsFacts notice={notice} site={page.site} prefix={model.prefix} />
+        {draft ? (
+          <>
+            <p className="fw-psn-hint">{t('review.days')}</p>
+            <div className="fw-psn-fields">
+              <Field label={t('terms.shipDate')} required error={problems.shipDate ? t(problems.shipDate) : null} hint={model.terms.shipDate && model.terms.shipDate < pageDayOf(new Date()) ? t('review.dayOver') : undefined}>
+                <DateField value={model.terms.shipDate} disabled={disabled} onChange={(value) => actions?.onTerm?.('shipDate', value)} />
+              </Field>
+              <Field label={t('terms.expectedDate')} required error={problems.expectedDate ? t(problems.expectedDate) : null} hint={page.site ? t('review.arrivesAt', { site: page.site.name }) : undefined}>
+                <DateField value={model.terms.expectedDate} min={model.terms.shipDate || undefined} disabled={disabled} onChange={(value) => actions?.onTerm?.('expectedDate', value)} />
+              </Field>
+              <Field label={t('terms.ddtNumber')} error={(problems.ddtNumber ?? problems.ddtDate) ? t((problems.ddtNumber ?? problems.ddtDate)!) : null} hint={t('review.ddtHelps')}>
+                <Input value={model.terms.ddtNumber} maxLength={60} disabled={disabled} onChange={(event) => actions?.onTerm?.('ddtNumber', event.target.value)} />
+              </Field>
+            </div>
+          </>
+        ) : null}
+        <TermsFacts notice={notice} site={page.site} prefix={model.prefix} typed={draft} />
       </Card>
       {page.warnings.length > 0 ? <Banner tone="info" title={t('review.documents', { count: page.warnings.length })} /> : null}
       {draft && notice.verdict === 'NOT_AS_ORDERED' ? (

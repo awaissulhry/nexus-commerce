@@ -3,8 +3,7 @@ import { DEFAULT_SERIES_CODE, isFiscalKind, NO_RESET_SCOPE } from '@nexus/factor
 import { missingStartKinds, usualPattern, usualReset } from '@nexus/factory-domain/numbering/start'
 import { command, type CommandCaller, type CommandTools } from '../../core/command'
 import type { SeriesView } from './contract'
-import { waitForTheOther } from './first-use'
-import { insertSeries, mayManage } from './series'
+import { insertSeries, mayManage, waitForTheOther } from './series'
 import { companyDay } from '../../core/zones'
 
 /**

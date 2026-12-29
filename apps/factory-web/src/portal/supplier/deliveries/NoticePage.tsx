@@ -246,7 +246,7 @@ function NoticeContainer({ id }: { id: string | null }) {
         return false
       }
     }
-    if (step === 'transport') {
+    if (step === 'transport' || (step === 'review' && draft)) {
       if (!notice || termsHeld(terms, facts)) return false
       if (!termsChanged(terms, notice)) return true
       setBusy(true)
@@ -266,10 +266,18 @@ function NoticeContainer({ id }: { id: string | null }) {
     if (busy) return
     if (step === 'review') {
       if (!page || !notice || changing) return
-      if (sendHeld(page, sendNote, facts)) return
+      if (sendHeld(page, sendNote, facts, terms)) return
       setBusy(true)
-      const values = { version: notice.version, note: blank(sendNote) }
       try {
+        // The days and the paper's number as they stand on this step go in first; the send is for what was saved.
+        let version = notice.version
+        if (termsChanged(terms, notice)) {
+          const typed = termsBody(terms)
+          const saved = await updateNotice(api, notice.id, { version, ...typed }, keyFor('terms', { version, values: typed }))
+          setPage(saved)
+          version = saved.notice.version
+        }
+        const values = { version, note: blank(sendNote) }
         const sent = await sendNotice(api, notice.id, values, keyFor('send', values))
         wrote(sent)
         setDone({ id: sent.notice.id, number: sent.notice.number ?? '', expectedDate: sent.notice.expectedDate, site: sent.site?.name ?? null })
@@ -295,8 +303,10 @@ function NoticeContainer({ id }: { id: string | null }) {
   /** Another step (the stepper, ← →, Back, a "Fix" link): the step's typed work is saved first when it may go. */
   const moveTo = async (target: Step) => {
     if (busy || target === step || !notice) return
-    const typed = (step === 'lines' && linesDirty) || (step === 'transport' && termsDirty)
-    const held = step === 'lines' ? linesHeld(linesDraft, locale, facts) : step === 'transport' ? termsHeld(terms, facts) : null
+    // On a draft's last step the days and the paper's number are typed too.
+    const onTerms = step === 'transport' || (step === 'review' && draft)
+    const typed = (step === 'lines' && linesDirty) || (onTerms && termsDirty)
+    const held = step === 'lines' ? linesHeld(linesDraft, locale, facts) : onTerms ? termsHeld(terms, facts) : null
     if (typed && held === null) {
       if (!(await saveStep())) return
     }
