@@ -344,3 +344,11 @@
 .fw-bn-bar[hidden] {
   display: none;
 }
+
+/* The link holds the supplier's whole name: a long one goes on below, inside the window. */
+.fw-bn-another {
+  min-width: 0;
+  height: auto;
+  white-space: normal;
+  text-align: left;
+}

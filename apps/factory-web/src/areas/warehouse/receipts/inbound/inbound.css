@@ -69,8 +69,3 @@
   flex-wrap: wrap;
   gap: var(--nds-space-4);
 }
-
-/* Words that only a screen reader hears stand in the last lanes: they stay inside the board, else the whole page could be pushed sideways. */
-.fw-ib .nds-bv-scroll {
-  position: relative;
-}

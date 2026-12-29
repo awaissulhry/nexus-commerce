@@ -206,7 +206,7 @@ function Lines({ model, currency, actions }: { readonly model: OrderWindowModel;
             placeholder={t('window.typeThing')}
           />
         ) : (
-          <Button size="sm" variant="link" onClick={() => actions.onFind('')}>
+          <Button size="sm" variant="link" className="fw-bn-another" onClick={() => actions.onFind('')}>
             <Plus size={14} aria-hidden /> {t('window.another', { supplier: model.facts.status === 'ready' ? model.facts.value.supplier.name : '' })}
           </Button>
         )}
