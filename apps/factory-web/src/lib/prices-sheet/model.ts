@@ -1,6 +1,6 @@
 import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import { isStalePrice } from '@nexus/factory-domain/pricing/write-words'
-import { isApiError, issuePath } from '../api/errors'
+import { isApiError, issuePath, type ApiError } from '../api/errors'
 import type { Locale } from '../i18n/locales'
 import type { SheetDepartmentStep } from '../orders-sheet/model'
 import { ADD_TERM } from '../order-draft/add-door' // owr-s4-35: S2's add=1 door of the request pages
@@ -408,13 +408,16 @@ export function typedRefusalOf(typed: PriceTyped): RefusalWhy | null {
 /** Somebody else changed the order or the line since it was read; every other 409 has its own reason. */
 export const changedSince = (error: unknown): boolean => isApiError(error) && error.kind === 'conflict' && (isStalePrice(error.message) || error.issues.some((issue) => issuePath(issue) === 'version'))
 
+/** The rule of the order that said no to this line; null: what was typed is no price. */
+const ruleOf = (error: ApiError): string | null => error.issues.find((issue) => /^body[/.]lines/.test(issuePath(issue)))?.message ?? null
+
 /** An error of the door's call, as the reason the person reads (never a 500 page). */
 export function refusalWhyOf(error: unknown): RefusalWhy {
   if (!isApiError(error)) return 'failed'
   if (error.kind === 'forbidden' || error.kind === 'signed_out') return 'forbidden'
   if (error.kind === 'conflict') return changedSince(error) ? 'stale' : 'held'
   if (error.kind === 'not_found') return 'gone'
-  if (error.kind === 'invalid') return 'price'
+  if (error.kind === 'invalid') return ruleOf(error) ? 'held' : 'price'
   if (error.kind === 'unavailable' || error.kind === 'rate_limited') return 'offline'
   return 'failed'
 }
@@ -422,7 +425,7 @@ export function refusalWhyOf(error: unknown): RefusalWhy {
 /** An error as the sheet's answer: the server's own reason goes with it. */
 export function refusedAnswerOf(error: unknown): PricesAnswer {
   const why = refusalWhyOf(error)
-  return { ok: false, why, ...(why === 'held' && isApiError(error) ? { words: error.message } : {}) }
+  return { ok: false, why, ...(why === 'held' && isApiError(error) ? { words: ruleOf(error) ?? error.message } : {}) }
 }
 
 export type ToastTone = 'success' | 'info' | 'warning' | 'danger'

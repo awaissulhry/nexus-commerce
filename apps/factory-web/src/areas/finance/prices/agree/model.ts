@@ -1,6 +1,7 @@
+import { priceRefusalWords } from '@nexus/factory-domain/pricing/write-words'
 import type { ApiClient } from '../../../../lib/api/client'
 import { sameAmount } from '../../../../lib/prices-sheet/decimal-sum'
-import { orderKey, type PriceTab } from '../../../../lib/prices-sheet/model'
+import { orderKey, refusalToastOf, refusedAnswerOf, type PriceTab } from '../../../../lib/prices-sheet/model'
 import type { PriceLine, PriceOrder, PricesRead } from '../../../../lib/prices-sheet/schema'
 import { backToAgreed, setOurPrice } from '../../prices-by-customer/api'
 
@@ -87,4 +88,15 @@ export async function putBack(api: ApiClient, set: Set): Promise<void> {
   if (!was.back) return
   if (was.back.kind === 'agreed') await backToAgreed(api, was.lineId, { orderId: was.orderId, version })
   else await setOurPrice(api, was.lineId, { orderId: was.orderId, price: was.back.price, version })
+}
+
+/** Why a price did not go: the server's own reason in the reader's language, or a key of this page (`key`) or of the prices sheet (`sheet`). */
+export function noOf(error: unknown, locale: string): { readonly words?: string; readonly key?: 'no.moved' | 'no.failed' | 'no.order'; readonly sheet?: string } {
+  const answer = refusedAnswerOf(error)
+  if (answer.ok || answer.why === 'stale') return { key: 'no.moved' }
+  // "Try again" only where another try can help.
+  if (answer.why === 'failed') return { key: 'no.failed' }
+  if (!answer.words) return { sheet: refusalToastOf(answer.why, 'office').key }
+  const words = priceRefusalWords(answer.words, locale)
+  return locale !== 'en' && words === answer.words ? { key: 'no.order' } : { words }
 }

@@ -86,6 +86,7 @@
   "again": "Try again",
   "cut": "Only the newest {count} drafts and sent orders and the newest {count} confirmed orders are here. Use the filters to find an older one.",
   "no": {
+    "order": "The price stays as it was: this order asks for something first. Open the order and change it there.",
     "moved": "Somebody changed this line just now. Look at it again.",
     "frozen": "This order takes no new price any more. Correct it on the invoice.",
     "failed": "It did not go. Try again."

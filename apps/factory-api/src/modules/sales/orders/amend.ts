@@ -157,7 +157,8 @@ function gapLinesAfter(after: OrderSnapshot, stored: readonly LineRecord[], clos
     const unit = line.kind === 'MADE_TO_MEASURE'
     const shipped = closing.get(line.id)
     if (shipped) return [{ id: line.id, styleId: line.styleId, siteId: own?.siteId ?? null, madeToMeasure: unit, sizes: new Map(line.sizes.map((size) => [size.size, shipped.find((entry) => entry.size === size.size)?.quantity ?? 0])) }]
-    const sizes = new Map<string, number>(unit ? (own?.baseSize ? [[own.baseSize, 1]] : []) : line.sizes.map((size) => [size.size, size.quantity]))
+    if (unit && !own?.baseSize) return [] // its one piece stays, whatever its size is called (production/work-order-changes)
+    const sizes = new Map<string, number>(unit ? [[own!.baseSize!, 1]] : line.sizes.map((size) => [size.size, size.quantity]))
     return [{ id: line.id, styleId: line.styleId, siteId: own?.siteId ?? null, madeToMeasure: unit, sizes }]
   })
 }
@@ -497,7 +498,8 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
     }
     let sizes: SizeRow[] = line.sizes.map((size) => ({ size: size.size, quantity: size.quantity, unitPrice: priceOf(size.unitPrice) }))
     let counted = body.keptCounts?.[line.id]?.pieces
-    if (input.sizes !== undefined) {
+    // One made to measure has no sizes to write: the rules above held that none is changed.
+    if (input.sizes !== undefined && line.kind !== 'MADE_TO_MEASURE') {
       const style = await db.style.findUnique({ where: { id: line.styleId }, select: { sizes: true, mtmAllowed: true } })
       const variants = await db.variant.findMany({ where: { styleId: line.styleId, colourwayId: line.colourwayId, status: 'ACTIVE' }, select: { size: true } })
       // The sizes it already has stay valid even if their SKU was archived since (the customer bought them).
