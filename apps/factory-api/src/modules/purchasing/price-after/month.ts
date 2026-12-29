@@ -12,16 +12,18 @@ import { officeContextOf, seesCost } from '../store'
  * number: a closed month says how much was priced after its close, and before it is closed the page says what waits for a price.
  */
 
-/** Deliveries of our own goods of this company that came up to the end of a day and whose price is not known: no order yet, or an order whose line says none. */
+/** A line of a delivery that came into stock then: by the day of the move, for goods that waited aside are no stock before somebody keeps them. */
+export const cameIn = (moved: Prisma.StockMoveWhereInput) => ({ moves: { some: { AND: [{ reason: 'RECEIPT', reversalOfId: null }, moved] } } }) satisfies Prisma.GoodsReceiptLineWhereInput
+
+/** Deliveries of our own goods of this company that were in stock at the end of a day and whose price is not known: no order yet, or an order whose line says none. */
 export const withoutPriceWhere = (until: Date): Prisma.GoodsReceiptWhereInput => ({
   status: 'POSTED',
   kind: { not: 'CUSTOMER_SUPPLIED' },
-  receivedAt: { lt: until },
   OR: [
-    { purchaseOrderId: null },
+    { purchaseOrderId: null, lines: { some: cameIn({ occurredAt: { lt: until } }) } },
     // Written, and on its way: the seconds of the Undo, or somebody's yes.
-    { purchaseOrder: { is: { revision: 1, status: { in: ['DRAFT', 'PENDING_APPROVAL'] } } } },
-    { lines: { some: { purchaseOrderLine: { is: { unitPrice: 0, cancelledAt: null } } } } },
+    { purchaseOrder: { is: { revision: 1, status: { in: ['DRAFT', 'PENDING_APPROVAL'] } } }, lines: { some: cameIn({ occurredAt: { lt: until } }) } },
+    { lines: { some: { ...cameIn({ occurredAt: { lt: until } }), purchaseOrderLine: { is: { unitPrice: 0, cancelledAt: null } } } } },
   ],
 })
 
