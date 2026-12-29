@@ -102,6 +102,9 @@ describe('a new bid waits for the end of a stop', () => {
     await campaign({ bidsSuppressedAt: AT, bidsSuppressedBy: 'user:u-1', bidsSuppressedFloorCents: 2 })
     expect(await bids('keywords')).toEqual({ 'kw t1': { bidCents: 2, waits: true }, 'kw t2': { bidCents: 60, lowNowCents: 2 }, 'kw t9': { bidCents: 45, waits: true } }); expect(await bids('groups')).toMatchObject({ 'Test ad group': { waits: true } })
   })
+  it('Sponsored Brands: a stop does not lower it, and a new bid does not wait', async () => {
+    await campaign({ adProduct: 'SPONSORED_BRANDS', type: 'SB', bidsSuppressedAt: AT, bidsSuppressedBy: 'automation:budget-manager' }); expect(JSON.stringify([await bids('keywords'), await bids('groups')])).not.toContain('waits')
+  })
   it('🔴 the stop of one ad group: only what is in it waits', async () => {
     await target('t1', { bidCents: 2 }); await inside(() => db().adGroup.update({ where: { id: 'g' }, data: { bidsSuppressedAt: AT, bidsSuppressedBy: 'automation:budget-manager' } }))
     expect(await bids('groups')).toEqual({ 'Test ad group': { bidCents: 40, waits: true }, 'Second ad group': { bidCents: 30 } }); expect(await bids('keywords')).toMatchObject({ 'kw t1': { bidCents: 2, waits: true }, 'kw t9': { bidCents: 45 } }); expect((await bids('keywords'))['kw t9']).toEqual({ bidCents: 45 })

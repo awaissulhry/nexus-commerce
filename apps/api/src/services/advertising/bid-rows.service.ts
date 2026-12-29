@@ -104,7 +104,8 @@ export interface BidRow {
   goingBack: boolean
   /**
    * A bid a person sets now is saved and goes when the stop ends, as the writer decides it (ads-mutation.service.ts goesToMemory): also when the bid is as low
-   * as the stop's by itself. Only a lower one for a bid that the stop could not get down goes at once.
+   * as the stop's by itself. Only a lower one for a bid that the stop could not get down goes at once,
+   * and one of Sponsored Brands or Display that no stop lowered.
    */
   bidWaits: boolean
   /** The bid sits at the night floor now (an hourly plan's Min-bid hour, the brain's included). */
@@ -282,7 +283,7 @@ export async function readBidRows(q: BidRowsQuery, now: Date = new Date()): Prom
       bidNormal: normalBidCents(t) !== t.bidCents ? normalBidCents(t) : null,
       heldLow: isHeldLow(t),
       goingBack: isHeldLow(t) && !isStopped(c) && !isStopped(g) && (isLifting(c) || isLifting(g)),
-      bidWaits: (isStopped(c) || isStopped(g)) && !facts.of(t).brain,
+      bidWaits: (isHeldLow(t) || (c.adProduct ?? 'SPONSORED_PRODUCTS') === 'SPONSORED_PRODUCTS') && (isStopped(c) || isStopped(g)) && !facts.of(t).brain,
       nightFloor,
       maxCpc: effectiveMaxCpc(t.bidCents, c.dynamicBidding).cents ?? t.bidCents,
       brainAim: decision?.goalBidCents ?? null,

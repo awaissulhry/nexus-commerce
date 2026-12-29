@@ -286,13 +286,14 @@ export interface BidMemoryToSave { suppressedFromBidCents?: number; baseBidFromC
  * 20 % is 3¢) reached Amazon and became the bid that came back.
  * Whatever the normal bid is: one no higher than the stop's (2¢ of the person's) was not lowered and nothing was remembered, and a new bid for it went out
  * in the middle of the stop. Only a bid that the stop could not get down (Amazon refused it) may go lower at once.
+ * Sponsored Brands and Display: only a bid that is held low. A stop marks such a campaign but mostly does not lower it, and would not bring a new bid out.
  * Only while a stop is in force, and not on a campaign the bid brain runs: there
  * the brain reads the person's bid as its hold. `asNormalBid`: an engine's one-off change that must not be lost.
  */
-async function goesToMemory(args: { person: boolean; reversal?: boolean; force?: boolean; asNormalBid?: boolean; stop?: boolean }, row: { bidCents: number; suppressedFromBidCents: number | null }, want: number | null | undefined, stops: ReadonlyArray<StopMark | null | undefined>, campaignId: string | undefined): Promise<boolean> {
+async function goesToMemory(args: { person: boolean; reversal?: boolean; force?: boolean; asNormalBid?: boolean; stop?: boolean }, row: { bidCents: number; suppressedFromBidCents: number | null }, want: number | null | undefined, stops: ReadonlyArray<StopMark | null | undefined>, campaign: { id: string; adProduct?: string | null; type?: string | null } | null | undefined): Promise<boolean> {
   if (want == null || args.reversal || args.force || args.stop || !(args.person || args.asNormalBid)) return false
-  if (!(isHeldLow(row) || want > row.bidCents) || !stops.some((m) => m?.bidsSuppressedAt != null)) return false
-  return !campaignId || !(await brainOwnedCampaignIds([campaignId])).has(campaignId)
+  if (!(isHeldLow(row) || (want > row.bidCents && !isSbSdCampaign(campaign))) || !stops.some((m) => m?.bidsSuppressedAt != null)) return false
+  return !campaign || !(await brainOwnedCampaignIds([campaign.id])).has(campaign.id)
 }
 
 /** The other half of `goesToMemory`: no stop was on when it was read, so it goes now. It is written only while none has begun; else it is looked at once more. */
@@ -2084,7 +2085,7 @@ export async function updateAdGroupWithSync(args: {
   }
   if (givesBack(args.lowBid) && [existing, existing.campaign].some((m) => m?.bidsSuppressedAt != null)) return STOPPED_AGAIN
   // A stop holds it low: the bid is the normal bid, for when the stop ends (goesToMemory).
-  const kept = (await goesToMemory({ ...args, person }, { bidCents: existing.defaultBidCents, suppressedFromBidCents: existing.suppressedFromBidCents }, args.patch.defaultBidCents, [existing, existing.campaign], existing.campaign?.id)) ? args.patch.defaultBidCents! : null
+  const kept = (await goesToMemory({ ...args, person }, { bidCents: existing.defaultBidCents, suppressedFromBidCents: existing.suppressedFromBidCents }, args.patch.defaultBidCents, [existing, existing.campaign], existing.campaign)) ? args.patch.defaultBidCents! : null
   const now: BidRow = { id: existing.id, status: existing.status, bidCents: existing.defaultBidCents, suppressedFromBidCents: existing.suppressedFromBidCents, baseBidFromCents: existing.baseBidFromCents }
   const onlyNormal = kept == null && becomesNormal(args, person, now, args.patch.defaultBidCents)
   const changes: FieldChange[] = []
@@ -2539,7 +2540,7 @@ export async function updateAdTargetWithSync(args: {
 
   if (givesBack(args.lowBid) && [existing.adGroup, campaignOfTarget].some((m) => m?.bidsSuppressedAt != null)) return STOPPED_AGAIN
   // A stop holds it low: the bid is the normal bid, for when the stop ends (goesToMemory).
-  const keeps = await goesToMemory({ ...args, person }, existing, args.patch.bidCents, [existing.adGroup, campaignOfTarget], campaignOfTarget?.id)
+  const keeps = await goesToMemory({ ...args, person }, existing, args.patch.bidCents, [existing.adGroup, campaignOfTarget], campaignOfTarget)
   // What a step is measured from. A bid that is the normal bid from now on is a step of the NORMAL bid: measured from the
   // stop's 2¢, 42¢ was cut to 5¢, went into the memory and stayed (stepFrom).
   const from = stepFrom(args, person, existing)
