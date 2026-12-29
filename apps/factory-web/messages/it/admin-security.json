@@ -92,7 +92,7 @@
       },
       "space": {
         "ok": "{free} GB liberi su {total}.",
-        "filling": "Solo {free} GB liberi su {total}: il disco del server si sta riempiendo. Chiedete più spazio a chi segue il server.",
+        "filling": "Solo {free} GB liberi su {total}: il disco del server si sta riempiendo. Chiedi più spazio a chi segue il server.",
         "full": "Il disco del server è quasi pieno: {free} GB liberi su {total}. Clienti e fornitori non possono mandare file finché non c’è più spazio."
       }
     },
