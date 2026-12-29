@@ -121,7 +121,7 @@ export function ReturnView({ model, camera, onAction, onFrame }: { readonly mode
           <>
             <section className="fw-wh-head">
               <div className="fw-wh-head-line">
-                <h1>{t('returns.one', { number: inOrder(dock.customerNumber ?? dock.number, locale) })}</h1>
+                <h2>{t('returns.one', { number: inOrder(dock.customerNumber ?? dock.number, locale) })}</h2>
                 <PackageOpen aria-hidden="true" />
               </div>
               <p className="fw-wh-sub">

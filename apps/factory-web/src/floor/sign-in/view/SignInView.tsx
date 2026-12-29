@@ -121,7 +121,7 @@ export function SignInView({ model, onAction, onFrame, camera }: SignInViewProps
           <div className="fw-floor-hero" aria-hidden="true">
             <IdCard />
           </div>
-          <h1 className="fw-floor-section-title fw-floor-center-text">{model.crewStep === 'join' ? t('signIn.crew.title') : t('signIn.badge.title')}</h1>
+          <h2 className="fw-floor-section-title fw-floor-center-text">{model.crewStep === 'join' ? t('signIn.crew.title') : t('signIn.badge.title')}</h2>
           <p className="fw-floor-lead fw-floor-center-text">{model.crewStep === 'join' ? t('signIn.crew.body') : model.phoneFirst ? t('signIn.badge.phoneFirst') : model.badgeOnly ? t('signIn.badge.alone') : t('signIn.badge.withPin')}</p>
           <ScanInput
             label={t('signIn.badge.label')}
@@ -172,7 +172,7 @@ export function SignInView({ model, onAction, onFrame, camera }: SignInViewProps
           </div>
         ) : (
           <div className="fw-floor-stack">
-            <h1 className="fw-floor-section-title">{t('signIn.names.title')}</h1>
+            <h2 className="fw-floor-section-title">{t('signIn.names.title')}</h2>
             <p className="fw-floor-muted">{t('signIn.names.pinAfter')}</p>
             {letters.length > 1 ? (
               <div role="group" aria-label={t('signIn.names.letters')} className="fw-floor-letters">
@@ -205,7 +205,7 @@ export function SignInView({ model, onAction, onFrame, camera }: SignInViewProps
                   <span className="fw-floor-initials">{operatorInitials(own)}</span>
                 </span>
               ) : null}
-              <h1 className={own ? 'fw-pinstep-name fw-floor-center-text' : 'fw-floor-section-title fw-floor-center-text'}>{own ? phone('hello.title', { name: own }) : model.switchingFrom ? t('signIn.switch.title') : t('signIn.pin.title')}</h1>
+              <h2 className={own ? 'fw-pinstep-name fw-floor-center-text' : 'fw-floor-section-title fw-floor-center-text'}>{own ? phone('hello.title', { name: own }) : model.switchingFrom ? t('signIn.switch.title') : t('signIn.pin.title')}</h2>
               <p className="fw-floor-lead fw-floor-center-text">
                 {own ? phone('hello.body') : model.switchingFrom ? t('signIn.switch.body', { name: model.switchingFrom }) : model.crewStep === 'switch' && step.forName ? t('signIn.crew.switchBody', { name: step.forName }) : step.forName ? t('signIn.pin.forName', { name: step.forName }) : t('signIn.pin.forBadge')}
               </p>
@@ -257,7 +257,7 @@ export function SignInView({ model, onAction, onFrame, camera }: SignInViewProps
           <div className="fw-pinstep-first">
             <div className="fw-pinstep-say">
               {step.first?.name ? <p className="fw-pinstep-name" dir="auto">{step.first.name}</p> : null}
-              <h1 className="fw-floor-section-title fw-floor-center-text">{t(step.first ? 'signIn.first.title' : 'signIn.change.title')}</h1>
+              <h2 className="fw-floor-section-title fw-floor-center-text">{t(step.first ? 'signIn.first.title' : 'signIn.change.title')}</h2>
               <p className="fw-floor-lead fw-floor-center-text">{t(step.first && step.stage === 'new' ? 'signIn.first.new' : `signIn.change.${step.stage}`)}</p>
             </div>
             <div className="fw-pinstep-pad">

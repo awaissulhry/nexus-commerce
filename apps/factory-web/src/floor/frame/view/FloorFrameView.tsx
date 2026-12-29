@@ -343,6 +343,9 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
       className={[device.large ? 'fw-floor-large' : '', frame.pad ? 'fw-floor-pad' : '', phone ? 'fw-floor-phone' : '', phone && warehouse ? departmentToneClass('slate') : phone && department ? departmentToneClass(department.tone) : ''].filter(Boolean).join(' ') || undefined}
       header={
         phone ? (
+          <>
+          {/* The page's name, for who listens: a phone's bar shows the way, not the name. Every page has this one main heading. */}
+          <h1 className="sr-only">{title}</h1>
           <PhoneHead
             nav={phone.nav}
             department={department}
@@ -355,14 +358,15 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
             onDepartment={() => phoneHead.openPick()}
             onHelp={() => send({ type: 'help', open: true })}
           />
+          </>
         ) : (
           <FloorHeader
             start={start}
             title={
-              <span className="fw-floor-title">
-                <span className="fw-floor-title-main">{title}</span>
+              <div className="fw-floor-title">
+                <h1 className="fw-floor-title-main">{title}</h1>
                 {where ? <span className="fw-floor-title-where">{where}</span> : null}
-              </span>
+              </div>
             }
             end={end}
           />
