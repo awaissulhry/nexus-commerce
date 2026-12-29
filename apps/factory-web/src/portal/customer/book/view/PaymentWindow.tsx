@@ -103,7 +103,7 @@ export function PaymentWindow({ customer, payment, money, onCancel, onSave }: Pa
       }
     >
       <div className="fw-book-winbody">
-        <div className="fw-book-money is-three">
+        <div className="fw-book-money">
           <div>
             <div className="fw-book-money-k">{t('win.sold')}</div>
             <div className="fw-book-money-v">{money(sums.sold)}</div>

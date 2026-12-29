@@ -62,7 +62,7 @@ export function PayOffWindow({ name, payment, money: sums, words, onCancel, onTa
       }
     >
       <div className="fw-book-winbody">
-        <div className="fw-book-money is-three">
+        <div className="fw-book-money">
           <div>
             <div className="fw-book-money-k">{t('off.payment')}</div>
             <div className="fw-book-money-v">{words.money(payment.amount)}</div>
