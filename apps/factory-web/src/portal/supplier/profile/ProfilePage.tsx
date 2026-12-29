@@ -150,7 +150,8 @@ function ProfileContainer() {
 
   const editAddress = (row: AddressLine | null) => {
     if (held || (row && row.editHeld)) return
-    const draft = row ? row.draft : EMPTY_ADDRESS
+    // A new address is most often in the supplier's own country.
+    const draft = row ? row.draft : { ...EMPTY_ADDRESS, country: value?.company.country ?? EMPTY_ADDRESS.country }
     setDialog({ kind: 'address', id: row?.id ?? null, draft, adding: row === null || row.saved === null, problems: addressProblems(draft, row === null || row.saved === null), showProblems: false })
   }
   const keepAddress = () => {
