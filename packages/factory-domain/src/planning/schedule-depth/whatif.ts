@@ -56,9 +56,9 @@ const isPlace = (value: unknown): value is WhatIfPlace =>
 /** A stored entry the board can draw and apply: its bar (or, a placement, its operation) and every place it names. */
 function isMove(value: unknown): value is WhatIfMove {
   if (!isStored(value) || typeof value.workOrderId !== 'string' || !(value.operationId === null || typeof value.operationId === 'string')) return false
-  if (value.kind === 'PLACE') return typeof value.operationId === 'string' && isPlace(value.to)
+  if (value.kind === 'PLACE') return typeof value.operationId === 'string' && value.from === null && isPlace(value.to)
   if (typeof value.slotId !== 'string' || typeof value.slotVersion !== 'number' || !isPlace(value.from)) return false
-  return value.kind === 'REMOVE' || (value.kind === 'MOVE' && isPlace(value.to))
+  return value.kind === 'REMOVE' ? value.to === null : value.kind === 'MOVE' && isPlace(value.to)
 }
 
 /**
