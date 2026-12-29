@@ -567,17 +567,20 @@
       "changedTitle": "Cambiati a mano dopo l’importazione",
       "part_one": "{count} SKU aggiunto dall’importazione",
       "part_other": "{count} SKU aggiunti dall’importazione",
-      "first": "Anche i prodotti a cui ha aggiunto qualcosa sono fuori. Riporta dentro prima quelli: con l’importazione che li ha creati, o dalla pagina del prodotto.",
+      "first": "Una parte aspetta: ciò a cui è stata aggiunta è fuori con un’altra importazione. Riporta dentro prima quella, poi torna anche il resto.",
       "thereAgain": "È già tutto di nuovo dentro.",
       "lostWhy": {
         "CODE_TAKEN": "ora un altro prodotto ha il suo codice, uno SKU o un codice a barre",
         "IN_USE": "ora è in uso; attiva lì i colori e le taglie",
-        "PRODUCT_AWAY": "è fuori anche lui"
+        "PRODUCT_AWAY": "è fuori anche lui",
+        "PART_AWAY": "il suo colore o la sua taglia sono fuori con un’altra importazione"
       },
       "rest": "Questi erano rimasti, e ora non li usa più nessuno: {what}.",
       "takeRest": "Ritira anche questi",
       "restComes": "Questi allora non potevano tornare, e ora possono: {what}.",
       "bringRest": "Riporta dentro anche questi",
+      "options_one": "{count} colore o taglia che ha aggiunto",
+      "options_other": "{count} colori o taglie che ha aggiunto",
       "why": {
         "IN_USE": "è in uso",
         "ORDER": "è in un ordine, un’offerta o una richiesta",
