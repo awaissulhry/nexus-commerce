@@ -9,7 +9,7 @@ import { WithMessages } from '../../../record-panels/i18n'
 import type { LiveState } from '../../../shell/live/use-live'
 import { DECISION_TONE, NAMESPACES, NS, STAGE_TONE, type Notice, type Phrase, type SampleDecision, type SampleKind, type SampleStage } from './model'
 import { chipClassOf } from '../../_shared/record-frame/band-chip' // owr-b-5c: `flag` — the record band's chip as the design's flag
-import { ActNotice, onlyDone } from '../../../lib/undo/notice-place'
+import { ActLine } from '../../../lib/undo/ActLine'
 import './samples.css'
 
 /** The page's catalogues (`products-samples`, the list frame's `lists`) around a view. */
@@ -72,33 +72,27 @@ export function KindTag({ kind }: { kind: SampleKind }) {
 export function NoticeLine({ notice, lines, onDismiss, after = false }: { notice: Notice | null | undefined; lines?: readonly Phrase[]; onDismiss?: () => void; /** It answers an act of the person, on the page itself (never a standing line, never in a window). */ after?: boolean }) {
   const { t, say } = useWords()
   if (!notice) return null
-  const line = (
-    <Banner
-      tone={notice.tone}
-      title={say(notice)}
-      action={
-        onDismiss ? (
-          <Button size="sm" variant="quiet" onClick={onDismiss}>
-            {t('common.dismiss')}
-          </Button>
-        ) : undefined
-      }
-    >
-      {lines && lines.length > 0 ? (
-        <ul className="fw-smp-lines">
-          {lines.map((line, index) => (
-            <li key={index}>{say(line)}</li>
-          ))}
-        </ul>
-      ) : null}
-    </Banner>
-  )
+  const action = onDismiss ? (
+      <Button size="sm" variant="quiet" onClick={onDismiss}>
+        {t('common.dismiss')}
+      </Button>
+    ) : undefined
+  const under = lines && lines.length > 0 ? (
+      <ul className="fw-smp-lines">
+        {lines.map((line, index) => (
+          <li key={index}>{say(line)}</li>
+        ))}
+      </ul>
+    ) : null
+  // The answer of a press, on the page itself: done, it is said at the foot; all else stays there until it is closed, and comes into sight.
   return after ? (
-    <ActNotice words={say(notice) ?? ''} done={onlyDone({ tone: notice.tone, lines })} onSaid={onDismiss}>
-      {line}
-    </ActNotice>
+    <ActLine tone={notice.tone} title={say(notice) ?? ''} onSaid={onDismiss} action={action}>
+      {under}
+    </ActLine>
   ) : (
-    line
+    <Banner tone={notice.tone} title={say(notice)} action={action}>
+      {under}
+    </Banner>
   )
 }
 

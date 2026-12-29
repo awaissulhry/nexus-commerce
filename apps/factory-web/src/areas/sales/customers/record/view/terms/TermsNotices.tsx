@@ -1,13 +1,12 @@
 'use client'
 
-import { Banner } from '@nexus/ui/components'
 import { WithMessages } from '../../../../../../record-panels/i18n'
 import { NS as DEPTH_NS } from '../../../depth/model'
 import { NoticeLine as DepthNoticeLine } from '../../../depth/view/parts'
 import { CT } from '../../terms/model'
 import type { TermsNotice } from '../../terms/tab'
 import { useTermsSay } from './say'
-import { ActNotice, onlyDone } from '../../../../../../lib/undo/notice-place'
+import { ActLine } from '../../../../../../lib/undo/ActLine'
 
 /**
  * F-CT-308 (customer page › TERMS & REQUIREMENTS tab, lane ct-; 10-design §1, §7 row 0b; 18-lead-settles Z5) — the tab's notices INSIDE
@@ -45,8 +44,6 @@ function OwnNotice({ notice, onDismiss }: { notice: TermsNotice; onDismiss?: (()
   const say = useTermsSay()
   const words = say(notice.words)
   return (
-    <ActNotice words={words} done={onlyDone(notice)} onSaid={onDismiss}>
-      <Banner tone={notice.tone} title={words} onDismiss={onDismiss} />
-    </ActNotice>
+    <ActLine tone={notice.tone} title={words} onSaid={onDismiss} onDismiss={onDismiss} />
   )
 }

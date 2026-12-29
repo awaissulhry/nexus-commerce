@@ -55,8 +55,9 @@ import { GoodsPlace } from './GoodsPlace'
 import { RmaDialogs } from './RmaDialogs'
 import { RestockWhy, WhichGarment, WhichGarments } from './WhichGarment'
 import { sized } from '../../../../../lib/size'
-import { ActNotice, onlyDone } from '../../../../../lib/undo/notice-place'
-import { NAMES_WORK } from '../../stays'
+import { ActLine } from '../../../../../lib/undo/ActLine'
+import { staysOpen } from '../../../../../lib/undo/stays'
+import { STAYS } from '../../stays'
 
 /**
  * A return's record (SCR-112, design sales.returns › Return (RMA), `?tab=lines|inspection|credit|shipments`; B-TH-259: on RecordFrame,
@@ -210,24 +211,23 @@ function RmaRecord({ model, actions, thread, returnLabels }: { model: RmaModel; 
             />
           )}
           {model.receipt && (
-            <ActNotice words={say(t, model.receipt.words) ?? ''} done={onlyDone(model.receipt) && !NAMES_WORK.has(model.receipt.words.key)} onSaid={actions?.onDismissReceipt}>
-              <Banner
-                tone={model.receipt.tone}
-                title={say(t, model.receipt.words)}
-                action={
-                  <span className="fw-q-actions">
-                    {model.receipt.href && (
-                      <Link className="fw-q-link" href={model.receipt.href}>
-                        {t('record.openIt')}
-                      </Link>
-                    )}
-                    <Button size="sm" variant="quiet" onClick={() => actions?.onDismissReceipt?.()}>
-                      {t('quality:common.dismiss')}
-                    </Button>
-                  </span>
-                }
-              />
-            </ActNotice>
+            <ActLine
+              tone={model.receipt.tone}
+              title={say(t, model.receipt.words) ?? ''}
+              onSaid={model.receipt.href || staysOpen(STAYS, model.receipt.words) ? undefined : actions?.onDismissReceipt}
+              action={
+                <span className="fw-q-actions">
+                  {model.receipt.href && (
+                    <Link className="fw-q-link" href={model.receipt.href}>
+                      {t('record.openIt')}
+                    </Link>
+                  )}
+                  <Button size="sm" variant="quiet" onClick={() => actions?.onDismissReceipt?.()}>
+                    {t('quality:common.dismiss')}
+                  </Button>
+                </span>
+              }
+            />
           )}
           {model.depth && <DepthNotices model={model} depthModel={model.depth} />}
           {(rma.status === 'CANCELLED' || rma.status === 'REJECTED' || rma.status === 'CLOSED') && (

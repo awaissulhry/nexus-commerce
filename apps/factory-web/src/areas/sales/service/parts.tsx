@@ -10,7 +10,7 @@ import { QualityMessages } from '../../quality/_shared/parts'
 import { chipClassOf } from '../../_shared/record-frame/band-chip' // owr-b-5b: the design's flag (the band's chips)
 import type { CasePriority, CaseRow, CaseStatus, CaseKind } from './api'
 import { NS, type Notice, type Phrase } from './model'
-import { ActNotice, onlyDone } from '../../../lib/undo/notice-place'
+import { ActLine } from '../../../lib/undo/ActLine'
 import './service.css'
 
 /** The page's catalogues: `sales-service`, the shared `quality` (the record frame's words), `lists`, `records` and `search` (a linked record's status). */
@@ -99,40 +99,36 @@ export function CoverTag({ cover }: { cover: CaseRow['cover'] }) {
 export function NoticeLine({ notice, onDismiss, after = false }: { notice: Notice | null | undefined; onDismiss?: () => void; /** It answers an act of the person, on the page itself (never a standing line, never in a window). */ after?: boolean }) {
   const { t, say } = useWords()
   if (!notice) return null
-  const line = (
-    <Banner
-      tone={notice.tone}
-      title={say(notice)}
-      action={
-        <span className="fw-svc-actions">
-          {notice.link && (
-            <Button size="sm" variant="quiet" asChild>
-              <Link href={notice.link.href}>{say(notice.link.label)}</Link>
-            </Button>
-          )}
-          {onDismiss && (
-            <Button size="sm" variant="quiet" onClick={onDismiss}>
-              {t('common.dismiss')}
-            </Button>
-          )}
-        </span>
-      }
-    >
-      {notice.lines && notice.lines.length > 0 ? (
-        <ul className="fw-svc-lines">
-          {notice.lines.map((line, index) => (
-            <li key={index}>{say(line)}</li>
-          ))}
-        </ul>
-      ) : null}
-    </Banner>
+  const action = (
+    <span className="fw-svc-actions">
+      {notice.link && (
+        <Button size="sm" variant="quiet" asChild>
+          <Link href={notice.link.href}>{say(notice.link.label)}</Link>
+        </Button>
+      )}
+      {onDismiss && (
+        <Button size="sm" variant="quiet" onClick={onDismiss}>
+          {t('common.dismiss')}
+        </Button>
+      )}
+    </span>
   )
+  const under = notice.lines && notice.lines.length > 0 ? (
+      <ul className="fw-svc-lines">
+        {notice.lines.map((line, index) => (
+          <li key={index}>{say(line)}</li>
+        ))}
+      </ul>
+    ) : null
+  // The answer of a press, on the page itself: done, it is said at the foot; all else stays there until it is closed, and comes into sight.
   return after ? (
-    <ActNotice words={say(notice) ?? ''} done={onlyDone(notice)} onSaid={onDismiss}>
-      {line}
-    </ActNotice>
+    <ActLine tone={notice.tone} title={say(notice) ?? ''} onSaid={notice.link ? undefined : onDismiss} action={action}>
+      {under}
+    </ActLine>
   ) : (
-    line
+    <Banner tone={notice.tone} title={say(notice)} action={action}>
+      {under}
+    </Banner>
   )
 }
 

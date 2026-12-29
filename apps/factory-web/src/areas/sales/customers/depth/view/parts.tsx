@@ -1,11 +1,10 @@
 'use client'
 
-import { Banner } from '@nexus/ui/components'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { money } from '../../../../parties/_shared/model'
 import { NS, type Notice, type Words } from '../model'
-import { ActNotice, onlyDone } from '../../../../../lib/undo/notice-place'
+import { ActLine } from '../../../../../lib/undo/ActLine'
 
 /** The page's translate, a `Words` said with it, and the page's dates and amounts. */
 export function useSay() {
@@ -26,8 +25,6 @@ export function NoticeLine({ notice, onDismiss }: { notice: Notice; onDismiss?: 
   if (!notice) return null
   const words = say(notice.words)
   return (
-    <ActNotice words={words} done={onlyDone(notice)} onSaid={onDismiss}>
-      <Banner tone={notice.tone} title={words} onDismiss={onDismiss} />
-    </ActNotice>
+    <ActLine tone={notice.tone} title={words} onSaid={onDismiss} onDismiss={onDismiss} />
   )
 }

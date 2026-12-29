@@ -31,10 +31,11 @@ import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import '../../quotes.css'
 // owr-b-5b (plan § 3 D12; owr-b-12's rule): every band chip is the design's flag in its tone — the ONE flag part (prototype v2.css:78 `.flag`).
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
-import { ActNotice, onlyDone } from '../../../../../lib/undo/notice-place'
+import { ActLine } from '../../../../../lib/undo/ActLine'
+import { staysOpen } from '../../../../../lib/undo/stays'
 
 /** Done, but the words say what comes next (the lines are frozen, change the new version and send it, the order's number): they stay until they are closed. */
-const NAMES_WORK: ReadonlySet<string> = new Set(['notice.asked', 'notice.revised', 'notice.orderMade'])
+const STAYS = ['notice.asked', 'notice.revised', 'notice.orderMade']
 
 export type { QuoteRecordViewModel, QuoteRecordActions } from '../record-model'
 
@@ -327,22 +328,21 @@ function ReadyRecord({ quote, model, actions, thread, mailState, fields, sendAct
         {/* B-TH-257: ONE notice in the body column, the most serious first; the rest behind "N more notices". */}
         <RecordNotices>
           {model.notice && (
-            <ActNotice words={t(model.notice.key, model.notice.params)} done={onlyDone(model.notice) && !model.notice.linkOnce && !NAMES_WORK.has(model.notice.key)} onSaid={actions?.onDismissNotice}>
-              <Banner
-                tone={model.notice.tone}
-                title={t(model.notice.key, model.notice.params)}
-                action={
-                  actions?.onDismissNotice ? (
-                    <Button size="sm" variant="quiet" onClick={actions.onDismissNotice}>
-                      {t('common.dismiss')}
-                    </Button>
-                  ) : undefined
-                }
-              >
-                {/* gh-s1-mail-links: a link made while no mail could go, once, with Copy. */}
-                {model.notice.linkOnce ? <LinkOnce url={model.notice.linkOnce} /> : null}
-              </Banner>
-            </ActNotice>
+            <ActLine
+              tone={model.notice.tone}
+              title={t(model.notice.key, model.notice.params)}
+              onSaid={model.notice.linkOnce || staysOpen(STAYS, model.notice) ? undefined : actions?.onDismissNotice}
+              action={
+                actions?.onDismissNotice ? (
+                  <Button size="sm" variant="quiet" onClick={actions.onDismissNotice}>
+                    {t('common.dismiss')}
+                  </Button>
+                ) : undefined
+              }
+            >
+              {/* gh-s1-mail-links: a link made while no mail could go, once, with Copy. */}
+              {model.notice.linkOnce ? <LinkOnce url={model.notice.linkOnce} /> : null}
+            </ActLine>
           )}
           {mailState}
           {/* B-W2b-316: a W2b part's notice. */}
