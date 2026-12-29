@@ -309,7 +309,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   const api = useMemo(
     () =>
       withPinGate(
-        watchSignedOut(watchServer(browserApi(), server), (why) => {
+        watchSignedOut(watchServer(browserApi({ handedOn: true }), server), (why) => {
           lastEnd.current = why
         }),
         pinGate,
