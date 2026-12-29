@@ -124,6 +124,10 @@ describe('the nights after', { timeout: 60_000 }, () => {
     await comes(LISTINGS, first); await look(); later(180_000); await comes(KEYWORDS, WORDS); await look(); expect(await stands()).toEqual([1800, 60]); aNight()
     await comes(KEYWORDS, WORDS); await look(); await comes(LISTINGS, WHOLE); await look(); expect([await stands(), (await limit()).newCents, (await state()).haltReason]).toEqual([[3000, 100], 0, 'spend ceiling breached for EBAY_IT'])
   }))
+  it('the first report on listings has less than the keywords: the listings stand, and the next night they are whole', () => inside(async () => {
+    await comes(LISTINGS, [['P1', 'LAMP', 10, 3]]); await comes(KEYWORDS, WORDS); await look(); expect(await stands()).toEqual([300, 10]); aNight()
+    await comes(LISTINGS, WHOLE); await comes(KEYWORDS, WORDS); await look(); expect([await stands(), (await limit()).newCents]).toEqual([[3000, 100], 0])
+  }))
   it('a campaign that is not in the report on listings keeps what the keywords said', () => inside(async () => {
     await comes(KEYWORDS, [...WORDS, ['P2', 'K2', 10, 2]]); await look(); aNight(); await comes(LISTINGS, WHOLE); await look()
     expect([await stands('P1'), await stands('P2')]).toEqual([[3000, 100], [200, 10]])

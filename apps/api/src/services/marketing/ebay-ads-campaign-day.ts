@@ -12,6 +12,10 @@
  * say why its sum is higher than yesterday (newlyCounted). A day that this code lets the keywords write has a sign (`extra.keywordsAlone`):
  * when its report on listings comes at last, or has the campaign at last, that is late and not new.
  *
+ * The first report on listings of a day can have less than the keywords, when eBay was not ready: then the day is too low until the next
+ * night, when the listings are read again. The higher of the two would not be right: Nexus asks for the listings by the day of UTC, and
+ * eBay may cut the days of the keywords by the clock of its site, so a day of the keywords can be higher for good, and the month too.
+ *
  * Who wrote a day is read from its report (`reportTaskId`). Who ever cleans up old reports must keep the ones of the last days: a day
  * whose report is gone may be written by the keywords again. (`ebay-ads-campaign-day.vitest.test.ts`)
  */
