@@ -175,7 +175,7 @@
   align-content: start;
   min-width: 0;
 }
-.nds-floor-btn.fw-fcut-field-btn {
+.nds-floor-btn.nds-floor-btn.fw-fcut-field-btn {
   height: auto;
   min-height: calc(var(--nds-density-control-h-primary) * 1.25);
   padding-block: var(--nds-space-8);

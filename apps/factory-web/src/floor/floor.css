@@ -112,6 +112,10 @@
   .nds-floor-frame :is(.nds-floor-tile, .nds-floor-reason) {
     padding: var(--nds-space-12);
   }
+  /* The room under a reason's words is for its minus button: the smaller padding of a phone never takes it. */
+  .nds-floor-frame .nds-floor-reason-cell > .nds-floor-reason {
+    padding-block-end: calc(var(--nds-density-control-h-sm) + var(--nds-space-8));
+  }
   .nds-floor-frame :is(.nds-floor-tile-label, .nds-floor-reason-label) {
     font-size: var(--nds-density-font-body);
   }
@@ -807,11 +811,11 @@
 /* VS23 — at desktop width a bottom-bar button had a fixed 240 px basis: "Chiedi una correzione" wrapped with the bar empty beside it.
    Each takes its own width, never under the old basis. */
 @container nds-floor-frame (min-width: 760px) {
-  .nds-floor-frame .nds-floor-actionbar-actions > .nds-floor-btn {
+  .nds-floor-frame .nds-floor-actionbar-actions > .nds-floor-btn.nds-floor-btn {
     flex: 0 1 auto;
     min-inline-size: 10rem;
   }
-  .nds-floor-frame .nds-floor-actionbar-actions > .nds-floor-btn.is-main {
+  .nds-floor-frame .nds-floor-actionbar-actions > .nds-floor-btn.nds-floor-btn.is-main {
     min-inline-size: 15rem;
   }
 }
@@ -820,7 +824,8 @@ html[data-density='floor'] .nds-floor-pin-keys:focus-visible {
   outline-offset: var(--nds-space-12);
 }
 /* Two parts of the design system say two sizes for one element, equally strong: which one came last changed from build to build. The part that is
-   meant, with its element’s name (or the button’s): stronger than both, and a page still has the last word. */
+   meant, with its element’s name (or the button’s): stronger than both, and a page still has the last word. The same for a page’s own button
+   elsewhere: `.nds-floor-btn.nds-floor-btn.fw-x` is twice the button’s name, so no size or colour of the design system comes back over it. */
 span.nds-floor-reason-icon {
   width: calc(var(--nds-density-icon) * 2);
   height: calc(var(--nds-density-icon) * 2);
@@ -831,6 +836,9 @@ span.nds-floor-card-icon {
 }
 .nds-floor-btn.nds-floor-reason-minus {
   min-width: var(--nds-density-control-h-sm);
+}
+.nds-floor-btn.nds-floor-btn.nds-floor-qty-step {
+  min-height: calc(var(--nds-density-control-h-primary) * 1.25);
 }
 div.nds-camscan-view {
   border-radius: var(--nds-radius-xl);

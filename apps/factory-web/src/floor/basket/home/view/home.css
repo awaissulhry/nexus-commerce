@@ -38,7 +38,7 @@
 }
 
 /* ── Scan a basket: ONE big button in the department's colour ─────────────────────────────────────────────────────────── */
-.nds-floor-btn.fw-scanbtn {
+.nds-floor-btn.nds-floor-btn.fw-scanbtn {
   width: 100%;
   min-height: 112px;
   gap: var(--nds-space-16);
@@ -500,7 +500,7 @@ button.fw-fy {
   .fw-bk-stack.fw-home {
     gap: var(--nds-space-12);
   }
-  .nds-floor-btn.fw-scanbtn {
+  .nds-floor-btn.nds-floor-btn.fw-scanbtn {
     min-height: 96px;
     font-size: 22px;
   }

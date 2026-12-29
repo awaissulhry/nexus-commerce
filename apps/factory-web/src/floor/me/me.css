@@ -197,7 +197,7 @@
   grid-auto-rows: 1fr;
   gap: var(--nds-space-10);
 }
-.nds-floor-btn.fw-me-tile {
+.nds-floor-btn.nds-floor-btn.fw-me-tile {
   flex-direction: column;
   gap: var(--nds-space-4);
   min-width: 0;

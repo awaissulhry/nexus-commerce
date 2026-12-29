@@ -660,19 +660,19 @@ button.fw-bk-stepbar:focus-visible {
 }
 
 /* ── a button in a department's colour (Start, Take it here; P `.bigbtn.t-<tone>`) and the purple ask (P `.bigbtn.t-purple`) ── */
-.fw-bk-dept-fill.nds-floor-btn {
+.nds-floor-btn.nds-floor-btn.fw-bk-dept-fill {
   /* owb-fl-lm6 G1: the department's solid step with white words in the phone's frame (lib/dept-solid `--fw-dept-solid`) */
   border-color: var(--fw-dept-solid, var(--fw-dept-fg));
   background: var(--fw-dept-solid, var(--fw-dept-fg));
   color: var(--fw-dept-on, var(--nds-surface));
 }
-.fw-bk-warn-fill.nds-floor-btn {
+.nds-floor-btn.nds-floor-btn.fw-bk-warn-fill {
   border-color: var(--nds-warning-text);
   background: var(--nds-warning-text);
   color: var(--nds-surface);
 }
 /* owb-fl-lm10 G1: the button carries the purple tone class, so the phone's frame gives it purple's solid step (P `.bigbtn.t-purple`) */
-.fw-bk-ask.nds-floor-btn {
+.nds-floor-btn.nds-floor-btn.fw-bk-ask {
   border-color: var(--fw-dept-solid, var(--nds-grid-tone-purple-fg));
   background: var(--fw-dept-solid, var(--nds-grid-tone-purple-fg));
   color: var(--fw-dept-on, var(--nds-surface));
@@ -687,7 +687,7 @@ button.fw-bk-stepbar:focus-visible {
   }
 }
 /* the big button of a card (P `.bigbtn`: 80 px on a phone) */
-.fw-bk-big.nds-floor-btn {
+.nds-floor-btn.nds-floor-btn.fw-bk-big {
   width: 100%;
   min-height: 5rem;
   padding: var(--nds-space-8) var(--nds-space-12);
@@ -1055,7 +1055,7 @@ button.fw-bk-stepbar:focus-visible {
     gap: var(--nds-space-8);
     font-size: var(--nds-density-font-label);
   }
-  .fw-bk-big.nds-floor-btn {
+  .nds-floor-btn.nds-floor-btn.fw-bk-big {
     min-height: 5.5rem;
     font-size: 1.5rem;
   }
