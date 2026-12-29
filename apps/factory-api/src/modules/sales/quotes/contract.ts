@@ -170,7 +170,7 @@ const ruleView = output({
   message: z.string(),
   lines: z.array(z.number().int()),
   /** The margin is good, and rests on a cost written by hand: another person who may approve a margin looks first. */
-  ownCost: z.boolean().optional(),
+  ownCost: notMoney(z.boolean().optional()),
   /** And the margin is under the floor as well. */
   alsoUnder: z.boolean().optional(),
 })
@@ -188,7 +188,7 @@ export const approvalView = output({
   decidedAt: instant().nullable(),
   decisionNote: z.string().nullable(),
   /** The reader wrote the cost it asks about: another approver decides. */
-  yourCost: z.boolean(),
+  yourCost: notMoney(z.boolean()),
 })
 
 const issueView = output({
@@ -847,7 +847,7 @@ export const approvalsContract = defineContract({
           current: z.boolean(),
           status: z.enum(APPROVAL_STATUSES),
           reasons: z.array(z.enum(APPROVAL_REASONS)),
-          ownCost: z.boolean(),
+          ownCost: notMoney(z.boolean()),
           requestNote: z.string().nullable(),
           askedBy: personRef.nullable(),
           askedAt: instant(),
