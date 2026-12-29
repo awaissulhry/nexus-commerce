@@ -10,13 +10,13 @@ import { putToStore, sha256Hex } from '../../../record-panels/store'
  * messages) is never drawn: the page says its own words from the codes, counts and dates.
  */
 
-export const STATUS_PARTS = ['api', 'database', 'jobs', 'scheduled', 'files', 'backups', 'drill'] as const
+export const STATUS_PARTS = ['api', 'database', 'jobs', 'scheduled', 'files', 'space', 'backups', 'drill'] as const
 export const STATUS_STATES = ['ok', 'warning', 'failing', 'needs', 'unknown'] as const
 export const PROTECTION_FACTS = ['inTransit', 'atRest', 'secrets', 'bank', 'headers', 'virusScan'] as const
 export const PROTECTION_STATES = ['on', 'off', 'provider', 'partly'] as const
 export const DRILL_STATES = ['none', 'failed', 'overdue', 'due_soon', 'ok'] as const
 export const REFUSAL_CODES = ['floor', 'money', 'template', 'already', 'notAsked', 'held', 'stale', 'lockOut'] as const
-export const ATTENTION_KINDS = ['integrationFailing', 'mailDomain', 'tabletUnseen', 'drill', 'jobsFailed', 'twoFactorMissing', 'moneyFurther'] as const
+export const ATTENTION_KINDS = ['integrationFailing', 'mailDomain', 'tabletUnseen', 'drill', 'jobsFailed', 'diskFull', 'twoFactorMissing', 'moneyFurther'] as const
 
 const statusLine = z.object({
   part: z.enum(STATUS_PARTS),
@@ -25,6 +25,8 @@ const statusLine = z.object({
   minutes: z.number().nullable(),
   at: z.string().nullable(),
   days: z.number().nullable(),
+  /** The whole of which `count` is a part (the disk's GB). */
+  of: z.number().nullable().optional(),
   mode: z.string().nullable(),
 })
 export type StatusLine = z.infer<typeof statusLine>

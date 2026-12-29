@@ -1245,7 +1245,9 @@
       "too_large": "Not kept: too large",
       "empty": "Not kept: empty",
       "inline": "Picture inside the text",
-      "too_many": "Not kept: too many files"
+      "too_many": "Not kept: too many files",
+      "virus": "Not kept: a virus was found in it",
+      "not_checked": "Not kept: it could not be checked for viruses"
     },
     "cancel": "Cancel",
     "recordKind": {

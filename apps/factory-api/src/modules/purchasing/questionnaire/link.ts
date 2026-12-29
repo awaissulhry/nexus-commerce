@@ -198,7 +198,7 @@ export interface DocumentUpload {
 /** POST /link/supplier-questionnaire/documents. */
 export async function linkAnnounceDocument(request: FastifyRequest, body: DocumentUpload) {
   // B-W2b-160 (FV1:02): an upload from outside waits for the virus scanner in a live environment (GATE-SPEND).
-  assertOutsideUploadsOpen()
+  await assertOutsideUploadsOpen(request)
   const link = questionnaireLinkOf(request)
   const version = await systemOf(request, link).withClient((client) => currentVersion(client, link.companyId))
   if (!version) throw linkUnavailable()

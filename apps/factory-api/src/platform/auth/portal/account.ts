@@ -74,8 +74,9 @@ async function frameFacts(app: FastifyInstance, session: ReturnType<typeof porta
     // Packages are open to customers only where the company switched them on: the frame draws their menu row by it.
     const packages = kinds.includes('CUSTOMER') && (await packagesOn(client, session.company.id))
     const mailGoes = await mailCanLeave(client)
+    const filesOpen = (await outsideUploadsWords(client)) === null
     const block = (language: 'it' | 'en') => (legal ? { name: legalName(legal, language), lines: legalLines(legal, language) } : { name: session.company.name, lines: [] })
-    return { code: party?.code ?? session.partyId, kinds, packages, mailGoes, timeZone: company?.timezone ?? BUSINESS_TIME_ZONE, legal: { it: block('it'), en: block('en') } }
+    return { code: party?.code ?? session.partyId, kinds, packages, mailGoes, filesOpen, timeZone: company?.timezone ?? BUSINESS_TIME_ZONE, legal: { it: block('it'), en: block('en') } }
   })
 }
 
@@ -103,7 +104,7 @@ export async function me(app: FastifyInstance, request: FastifyRequest) {
     termsDue: session.terms !== null && !session.terms.acknowledged,
     permissions: [...new Set(context.grants.flatMap((grant) => grant.permissions))].sort(),
     packages: facts.packages,
-    filesOpen: outsideUploadsWords() === null,
+    filesOpen: facts.filesOpen,
     mailGoes: facts.mailGoes,
   }
 }

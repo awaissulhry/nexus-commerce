@@ -6,6 +6,7 @@ import { actorOf, requireContext } from '../../../core/context'
 import { liveAssignment } from '../../auth/roles/access'
 import { peopleWithMoneyFurther } from '../../auth/roles/money-reach'
 import type { OfficeAuth } from '../../auth/sessions/office-auth'
+import { storeSpace } from '../../files/space'
 import { ATTENTION_KINDS } from './contract'
 import { drillsOf } from './drills'
 
@@ -19,6 +20,7 @@ import { drillsOf } from './drills'
  *   tabletUnseen        devices.view       an enrolled tablet not seen for 3 days or more
  *   drill               security.view      no restore drill yet (to do, nothing failed), the last one failed, or one is due within 14 days
  *   jobsFailed          security.view      background events that failed for good (the outbox's DEAD)
+ *   diskFull            security.view      the server's own disk fills up (files/space.ts): at nine tenths no file from outside is taken any more
  *   twoFactorMissing    roles.view         people whose role asks for two-factor and who have not set it up
  *   moneyFurther        roles.view         a person whose two roles together show money further than it was given (auth/roles/money-reach.ts);
  *                                          named, so only to who reaches every customer, as a person's roles are
@@ -33,6 +35,7 @@ const RIGHT: Readonly<Record<Kind, string>> = {
   tabletUnseen: 'devices.view',
   drill: 'security.view',
   jobsFailed: 'security.view',
+  diskFull: 'security.view',
   twoFactorMissing: 'roles.view',
   moneyFurther: 'roles.view',
 }
@@ -108,6 +111,10 @@ export async function attentionList(auth: OfficeAuth, request: FastifyRequest) {
     if (may('jobsFailed')) {
       const dead = await client.outboxEvent.count({ where: { status: 'DEAD' } })
       if (dead > 0) items.push(item('jobsFailed', '/admin/security#status', { count: dead, severity: 'critical' }))
+    }
+    if (may('diskFull')) {
+      const space = await storeSpace()
+      if (space && space.state !== 'ok') items.push(item('diskFull', '/admin/security#status', { count: space.freeGb, severity: space.state === 'full' ? 'critical' : 'warning' }))
     }
     if (may('twoFactorMissing')) {
       const people = await client.roleAssignment.findMany({

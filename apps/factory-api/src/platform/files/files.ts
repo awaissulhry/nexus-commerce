@@ -55,9 +55,9 @@ import {
 import { assertGenericPath, readsThroughModule, type UploadPath } from './owned'
 import type { FilesRuntime } from './service'
 import { RetainedFileError, type StoreReadOptions } from './store'
-import { heldForScan, waitsForScan } from './scan/rules'
+import { heldForScan, SCANNED_LATER, waitsForScan } from './scan/rules'
 import { scanFile } from './scan/scan'
-import { processScanner } from './scan/service'
+import { processScanner, scannerForUpload } from './scan/service'
 // B-W2b-160 (COL-046, COL-052, COL-058): versions, large uploads in parts, the stripped copy outside the office.
 import { refuseLargeUploadConfirm } from './multipart/guard'
 import { keyShownTo } from './thumbs/outside'
@@ -1002,8 +1002,8 @@ export async function completeUpload(runtime: FilesRuntime, caller: CommandCalle
   const { room } = path
   if (before.status === 'DELETED' && room && (await caller.withClient((client) => isFull(client, room, fileId)))) throw room.full()
   // B-W2a-42 (PLT-245): a file held for its virus scan is scanned again (the person's Try again).
-  const scanner = processScanner()
-  if (scanner && waitsForScan(before)) return (await scanFile(runtime, scanner, caller, fileId)).file
+  const again = processScanner()
+  if (again && waitsForScan(before)) return (await scanFile(runtime, again, caller, fileId)).file
   if (before.status !== 'PENDING_UPLOAD') throw new InvalidStateError(`This file is ${before.status}; only a pending upload is confirmed.`)
   // B-W2b-160 (COL-052): a large upload in parts is completed through its own session (the store joins the parts first).
   await refuseLargeUploadConfirm(caller, fileId)
@@ -1014,6 +1014,7 @@ export async function completeUpload(runtime: FilesRuntime, caller: CommandCalle
     await refuseUpload(runtime, caller, fileId, doesNotOpenWords(before.contentType)!.en, path)
     throw doesNotOpen(before.contentType)
   }
+  const scanner = scannerForUpload(before)
 
   const { result } = await command(
     caller,
@@ -1025,11 +1026,12 @@ export async function completeUpload(runtime: FilesRuntime, caller: CommandCalle
       // With a scanner, a matching upload waits QUARANTINED (`scan_pending`) until its scan says CLEAN (B-W2a-42).
       const to = reason === null && !scanner ? 'AVAILABLE' : 'QUARANTINED'
       assertTransition(fileMachine, current.status, to, { legalHold: current.legalHold, retainUntil: current.retainUntil, now })
-      const row = await tx.storedFile.update({
+      const change = await tx.storedFile.update({
         where: { id: fileId },
         data: reason !== null ? { status: to, quarantineReason: reason } : scanner ? heldForScan() : { status: to, availableAt: now },
         select: SELECT_FOR.office,
       })
+      const row = again && !scanner && reason === null ? await tx.storedFile.update({ where: { id: fileId }, data: SCANNED_LATER, select: SELECT_FOR.office }) : change
       audit({ recordType: 'StoredFile', recordId: fileId, companyId: row.companyId, before: { status: current.status }, after: { status: row.status, quarantineReason: row.quarantineReason, ...(scanner ? { scanStatus: row.scanStatus } : {}) } })
       if (row.status === 'AVAILABLE') {
         emit({ type: 'file.available', subject: fileId, companyId: row.companyId, payload: { fileId, recordType: row.recordType, recordId: row.recordId, kind: row.kind, partyId: await fileLivePartyId(tx, tenantOf(inside), row) /* B-SA-002 */ } })
