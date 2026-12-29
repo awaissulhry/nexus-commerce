@@ -40,6 +40,7 @@ import { unclearIn } from '../../lines-grid/numbers'
 import { euroWords, plainAmount, sameAmount } from '../decimal-sum'
 import { flashRows } from '../../typed-cell/flash-rows'
 import { begunCells, inTurns } from '../../typed-cell/model'
+import { useRowLeaves } from '../../typed-cell/use-row-leaves'
 import { useHand } from '../../typed-cell/use-hand'
 import {
   COLUMN_GROUP,
@@ -460,19 +461,25 @@ function Sheet(props: PricesSheetProps) {
     },
     [begun, hand, turns, nextRead, redraw, t, locale, numberWords, reopen, run, say, toast],
   )
+  const leaves = useRowLeaves(
+    useCallback((key: string) => rows.some((row) => row.key === key), [rows]),
+    useCallback((words: string) => void toast(words, 'warning'), [toast]),
+  )
   const onCellEditingStarted = useCallback(
-    (event: { data?: GridRow; column?: { getColId(): string } }) => {
+    (event: { data?: GridRow; column?: { getColId(): string }; event?: Event | null }) => {
       const id = event.column?.getColId()
+      if (event.data) leaves.began(event.data.key, event.event)
       if (!event.data || (id !== 'ownPrice' && id !== 'factoryPrice')) return
       const cell = `${event.data.key}|${id}`
       begun.began(cell, saysOf(event.data, id))
       waitedRef.current = typedRef.current.get(cell)
     },
-    [begun],
+    [begun, leaves],
   )
   // Enter on a price that stayed in the cell: the grid sees no change in it and asks nothing, so it is sent from here.
   const onCellEditingStopped = useCallback(
     (event: { data?: GridRow; column?: { getColId(): string }; event?: Event | null; valueChanged?: boolean }) => {
+      leaves.closed()
       const id = event.column?.getColId()
       if (!event.data || (id !== 'ownPrice' && id !== 'factoryPrice') || event.valueChanged) return
       const cell = `${event.data.key}|${id}`
@@ -480,7 +487,7 @@ function Sheet(props: PricesSheetProps) {
       if (text !== undefined) void commit(event.data, id, text)
       else begun.closed(cell)
     },
-    [begun, commit],
+    [begun, commit, leaves],
   )
   const onCellEditRequest = useCallback(
     (event: { data?: GridRow; column?: { getColId(): string }; newValue?: unknown }) => {
@@ -818,7 +825,7 @@ function Sheet(props: PricesSheetProps) {
   )
 
   return (
-    <div className="fw-prs" ref={ref}>
+    <div className="fw-prs" ref={ref} onInput={leaves.typing}>
       {/* owr-s4-13 (look S4 K3): the design's KPI tiles (lib/kpi-tile; prototype js/sheet.js:233-234) — owr-s4-15a: only from a read */}
       {read && <PriceKpis kpis={read.kpis} door={door} tab={tab} onTab={onKpiTab} t={t} locale={locale} />}
       {props.note}

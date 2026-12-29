@@ -37,7 +37,7 @@ export const heldBack = (typed: string, savedNow: string, keep: 'enter' | 'again
 export interface WaitingCells {
   /** The cell as its editor, or a phone's field, opens. */
   readonly opens: (cell: string, savedNow: string, state: CellState) => OpenedCell
-  /** A typed value goes; the cell was known to say this. */
+  /** A typed value goes; the cell was known to say this: what is saved, and this person's own value that was in it and not saved yet. */
   readonly goes: (cell: string, knows: readonly string[]) => void
   /** A value is held back, and its person was told what stands there now. */
   readonly holds: (cell: string, value: CellInput, savedNow: string) => void
@@ -53,7 +53,8 @@ export function waitingCells(): WaitingCells {
     opens: (cell, savedNow, state) => ({ cell, knows: (state === 'waits' ? known.get(cell) : null) ?? [savedNow], mine: state === 'going', held: state === 'waits' ? held.get(cell) : undefined }),
     goes: (cell, knows) => {
       held.delete(cell)
-      known.set(cell, knows)
+      // While a value of one's own is in the cell the knowledge grows: of three quick values the first may be saved when the third has its turn.
+      known.set(cell, knows.length > 1 ? [...(known.get(cell) ?? []), ...knows] : knows)
     },
     holds: (cell, value, savedNow) => {
       held.set(cell, value)

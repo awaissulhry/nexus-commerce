@@ -30,6 +30,7 @@ import { onOwnControl, type ListKey } from '../../../list-frame/model'
 import { letRowsStand } from '../../grid-fit/rows-stand'
 import { useOneStop } from '../../one-stop/one-stop'
 import { flashRows } from '../../typed-cell/flash-rows'
+import { useRowLeaves } from '../../typed-cell/use-row-leaves'
 import { begunCells } from '../../typed-cell/model'
 import { useHand } from '../../typed-cell/use-hand'
 import { useRoomWidth } from '../../order-cells/use-room-width'
@@ -367,19 +368,25 @@ function Sheet(props: OrdersSheetProps) {
     },
     [t, locale, typeWords, begun, hand, isPicked, keepTyped, redraw, refuse, settle, calm, offTheWay, rowSays],
   )
+  const leaves = useRowLeaves(
+    useCallback((key: string) => rows.some((row) => row.key === key), [rows]),
+    refuse,
+  )
   const onCellEditingStarted = useCallback(
-    (event: { data?: SheetRow; column?: { getColId(): string } }) => {
+    (event: { data?: SheetRow; column?: { getColId(): string }; event?: Event | null }) => {
       const id = event.column?.getColId() as SheetColumnId | undefined
+      if (event.data) leaves.began(event.data.key, event.event)
       if (!event.data || !id || !(id in COLUMN_GROUP)) return
       const cell = `${event.data.key}|${id}`
       begun.began(cell, rowSays(event.data, id))
       waitedRef.current = typedRef.current.get(cell)
     },
-    [begun, rowSays],
+    [begun, leaves, rowSays],
   )
   // Enter on a text that stayed in the cell: the grid sees no change in it and asks nothing, so it is sent from here.
   const onCellEditingStopped = useCallback(
     (event: { data?: SheetRow; column?: { getColId(): string }; event?: Event | null; valueChanged?: boolean }) => {
+      leaves.closed()
       const id = event.column?.getColId() as SheetColumnId | undefined
       if (!event.data || !id || event.valueChanged) return
       const cell = `${event.data.key}|${id}`
@@ -387,7 +394,7 @@ function Sheet(props: OrdersSheetProps) {
       if (text !== undefined) void commit(event.data, id, text)
       else begun.closed(cell)
     },
-    [begun, commit],
+    [begun, commit, leaves],
   )
   const onCellEditRequest = useCallback(
     (event: { data?: SheetRow; column?: { getColId(): string }; newValue?: unknown }) => {
@@ -642,7 +649,7 @@ function Sheet(props: OrdersSheetProps) {
   const tabRow = <SheetFilterTabs filters={props.filters} filtersEnd={props.filtersEnd} />
 
   return (
-    <div className="fw-osh" ref={ref}>
+    <div className="fw-osh" ref={ref} onInput={leaves.typing}>
       {props.tiles && props.tiles.length > 0 && (
         <MetricStrip
           size="sm"
