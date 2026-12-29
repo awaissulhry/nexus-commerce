@@ -29,6 +29,10 @@
   max-height: max(160px, calc(100dvh - 400px));
   overflow-y: auto;
 }
+/* In the window it has the window's width: narrow is only one that stands beside it. */
+.fw-undo-window .nds-toast.nds-toast {
+  max-width: min(100%, 560px);
+}
 @media print {
   .fw-undo-window {
     display: none;

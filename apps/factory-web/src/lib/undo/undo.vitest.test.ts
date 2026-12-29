@@ -184,9 +184,14 @@ describe('what it draws', () => {
   })
   it('a long name never pushes the message off the screen, and several in a window leave the window its own', () => {
     const css = readFileSync(new URL('../../shell/base.css', import.meta.url), 'utf8')
-    const rule = (start: string) => css.slice(css.indexOf(start)).split('}')[0]!
-    expect(rule('.nds-toasts.nds-toasts {')).toMatch(/max-width: min\(720px, calc\(100vw - /)
-    expect(rule('.nds-toast > span:not(.dot) {')).toContain('overflow-wrap: anywhere;')
+    const ds = readFileSync(new URL('../../../../../packages/ui/src/styles/components.css', import.meta.url), 'utf8')
+    const rule = (sheet: string, start: string) => sheet.slice(sheet.indexOf(`\n${start}`)).split('}')[0]!
+    // The design system's part: from edge to edge, in the middle, a long word broken. Ours moves only the end edge; a middle or a width of our own
+    // would stand against it (the messages once stood in the right half of the page).
+    expect(rule(ds, '.nds-toasts {')).toMatch(/inset-inline: 12px;\s*margin-inline: auto;/)
+    expect(rule(ds, '.nds-toast {')).toMatch(/max-width: min\(100%, 560px\);\s*overflow-wrap: anywhere;/)
+    expect(rule(css, '.nds-toasts.nds-toasts {')).toContain('inset-inline-end: calc(')
+    expect(rule(css, '.nds-toasts.nds-toasts {')).not.toMatch(/(?:left|width|transform):/)
     expect(readFileSync(new URL('./undo.css', import.meta.url), 'utf8')).toMatch(/\.fw-undo-window \{[^}]*max-height:[^}]*overflow-y: auto;/)
   })
   it('the message goes with its bar, and a bar with no answer is no "done"', () => {

@@ -625,19 +625,11 @@ body {
   }
 }
 
-/* The message after an act, on every page. It may take the width of the screen and never more: a long name (of a product, a file, a brand) goes on
-   below, so its Undo is always there. On a phone it stands above the bars at the foot: it lies on none of their words and covers no button. */
+/* The message after an act, on every page. The design system draws it from edge to edge, in the middle, and a long name (of a product, a file, a brand)
+   goes on below, so its Undo is always there. Here: the middle of what an open chat leaves free. On a phone it stands above the bars at the foot: it lies
+   on none of their words and covers no button. */
 .nds-toasts.nds-toasts {
-  left: calc((100% - var(--fw-msg-side, 0px)) / 2);
-  width: max-content;
-  max-width: min(720px, calc(100vw - var(--fw-msg-side, 0px) - 2 * var(--nds-space-12)));
-}
-.nds-toast {
-  max-width: 100%;
-}
-.nds-toast > span:not(.dot) {
-  min-width: 0;
-  overflow-wrap: anywhere;
+  inset-inline-end: calc(var(--nds-space-12) + var(--fw-msg-side, 0px));
 }
 @media (max-width: 719px) {
   /* The bars stand on every page of a door, so its mark says how high they are: the bottom bar, and in the portal the bar of the page's own act. */
