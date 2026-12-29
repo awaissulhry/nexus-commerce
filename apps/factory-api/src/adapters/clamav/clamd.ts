@@ -144,16 +144,22 @@ export function clamdScanner(options: ClamdOptions): VirusScanner {
     listMadeAt: async (patienceMs) => (await said(patienceMs, true)).list,
     async scan(bytes, patienceMs) {
       const { engine: name } = await said(patienceMs)
-      const read = unreadForm(bytes) ? ordinaryForm(bytes) : bytes
-      if (!read || unreadForm(read)) return { verdict: 'FAILED', engine: name, finding: NOT_READ }
-      const reply = await exchange(
-        options,
-        (socket) => {
-          for (const frame of instreamFrames(read)) socket.write(frame)
-        },
-        patienceMs,
-      )
-      return verdictOf(reply, name)
+      const ordinary = unreadForm(bytes) ? ordinaryForm(bytes) : null
+      if (unreadForm(ordinary ?? bytes)) return { verdict: 'FAILED', engine: name, finding: NOT_READ }
+      const ask = async (what: Uint8Array): Promise<ScanVerdict> =>
+        verdictOf(
+          await exchange(
+            options,
+            (socket) => {
+              for (const frame of instreamFrames(what)) socket.write(frame)
+            },
+            patienceMs,
+          ),
+          name,
+        )
+      // In the ordinary form what is packed is seen; as it came, everything around it.
+      const asItCame = await ask(bytes)
+      return ordinary && asItCame.verdict === 'CLEAN' ? ask(ordinary) : asItCame
     },
   }
 }

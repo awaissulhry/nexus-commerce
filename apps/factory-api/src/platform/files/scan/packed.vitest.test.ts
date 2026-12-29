@@ -53,6 +53,42 @@ describe('a packed file in the long form, written in the ordinary form for the s
     for (const odd of [Buffer.concat([extra, file]), Buffer.concat([file, extra]), zip(SHEET, { long: true, gap: extra }), zip(SHEET, { long: true, after: true, gap: extra }), zip(SHEET, { long: true, nameInside: 'other.xml' })]) expect(ordinaryForm(odd)).toBeNull()
   })
 
+  it('is not told when two places do not say the same, or when something unknown stands beside a part', () => {
+    const file = zip(SHEET, { long: true })
+    const end = file.length - 22
+    const longEnd = end - 76
+    const list = Number(file.readBigUInt64LE(longEnd + 48))
+    const turned = (write: (bytes: Buffer) => void) => {
+      const bytes = Buffer.from(file)
+      write(bytes)
+      return ordinaryForm(bytes)
+    }
+    // The short end may leave its numbers to the long one.
+    expect(turned((bytes) => bytes.writeUInt32LE(0xffffffff, end + 16))).toEqual(ordinaryForm(file))
+    // Another place, size or count of the list in the short end; a longer long end; a piece of a set.
+    for (const [at, value] of [
+      [end + 16, 30],
+      [end + 12, 46],
+      [end + 8, 0x00010001],
+      [longEnd + 4, 45],
+      [longEnd + 16, 1],
+      [end + 4, 1],
+    ] as const)
+      expect(turned((bytes) => bytes.writeUInt32LE(value, at)), String(at - end)).toBeNull()
+    // The part's own sizes and sum, against the list; a sign that nobody knows; a line with words of its own.
+    const beside = 30 + file.readUInt16LE(26)
+    for (const [at, value] of [
+      [beside + 4, 1],
+      [beside + 12, 1],
+      [14, 1],
+    ] as const)
+      expect(turned((bytes) => bytes.writeUInt32LE(value, at)), String(at)).toBeNull()
+    for (const at of [6, list + 8]) expect(turned((bytes) => bytes.writeUInt16LE(0x40, at)), String(at)).toBeNull()
+    expect(turned((bytes) => bytes.writeUInt16LE(1, list + 32))).toBeNull()
+    // Beside a part: only the long sizes, when it was changed and whose it is.
+    for (const kind of [0xcafe, 0x7075]) expect(turned((bytes) => bytes.writeUInt16LE(kind, beside)), String(kind)).toBeNull()
+  })
+
   it('is not told when it is cut, or when a number points outside it', () => {
     const file = zip(SHEET, { long: true })
     for (let length = 0; length < file.length; length += 7) expect(ordinaryForm(file.subarray(0, length))).toBeNull()

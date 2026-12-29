@@ -7,7 +7,7 @@
  * Looked for in the whole file, not by its list.
  *
  * Some programs write small files in the long form, too. Such a one is not refused: the scanner gets it in the ordinary form (`ordinaryForm`), with the same
- * packed bytes under short headings.
+ * packed bytes under short headings, and as it came.
  */
 
 const PART = Buffer.from('PK\u0003\u0004', 'latin1')
@@ -19,7 +19,7 @@ const LONG = 0xffffffff
 /** Stored, deflate and bzip2 (tried with ClamAV 1.4), and deflate64 (its own list says so). */
 const READS = new Set([0, 8, 9, 12])
 /** The other ways that have a number (PKWARE's list), so that chance bytes in a photo are not taken for one. */
-const OTHERS = new Set([1, 2, 3, 4, 5, 6, 10, 14, 16, 18, 19, 20, 93, 94, 95, 96, 97, 98])
+const OTHERS = new Set([1, 2, 3, 4, 5, 6, 10, 14, 16, 18, 19, 20, 93, 94, 95, 96, 97, 98, 99])
 
 export function unreadForm(bytes: Uint8Array): boolean {
   const view = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
@@ -50,9 +50,19 @@ const AFTERWARDS = 8
 /** What may stand after a part whose sizes are said afterwards: its sum and two sizes, short or long, with or without a mark before them. */
 const SAID_AFTER = [12, 16, 20, 24]
 
+/** Packed harder or softer (1, 2), sizes afterwards (3), names in UTF-8 (11), and the lock (0). A part with any other sign is not told. */
+const KNOWN_FLAGS = 0b1000_0000_1111
+/** What may be said beside a part and is left out: when it was changed and whose it is. */
+const SAID_BESIDE = new Map([
+  [0x5455, 13],
+  [0x7875, 15],
+  [0x000a, 32],
+])
+
 /**
- * The same packed file in the ordinary form; null when it cannot be told without a doubt. Every byte must have its place: part after part from the first
- * byte on, then the list, then the end, and each part must be called the same in both places. So nothing stays behind that the scanner would not see.
+ * The same packed file in the ordinary form; null when it cannot be told without a doubt. Every byte must have its place and its meaning: part after part
+ * from the first byte on, then the list, then the end; and every place that says where the list is, or what a part is, must say the same. So whoever opens
+ * the file, from the front or by its list, opens what stands in this form.
  */
 export function ordinaryForm(bytes: Uint8Array): Uint8Array | null {
   const view = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
@@ -60,12 +70,21 @@ export function ordinaryForm(bytes: Uint8Array): Uint8Array | null {
   try {
     const end = view.length - 22
     if (!is(END, end) || view.readUInt16LE(end + 20) !== 0) return null
-    let [count, size, list, after] = [view.readUInt16LE(end + 10), view.readUInt32LE(end + 12), view.readUInt32LE(end + 16), end]
+    const short = [view.readUInt16LE(end + 8), view.readUInt16LE(end + 10), view.readUInt32LE(end + 12), view.readUInt32LE(end + 16)] as const
+    let [, count, size, list]: readonly number[] = short
+    let after = end
     if (is(LONG_WHERE, end - 20)) {
-      after = long(view, end - 12)
-      if (!is(LONG_END, after) || after + 12 + long(view, after + 4) !== end - 20) return null
-      ;[count, size, list] = [long(view, after + 32), long(view, after + 40), long(view, after + 48)]
+      after = end - 76
+      if (!is(LONG_END, after) || long(view, end - 12) !== after || long(view, after + 4) !== 44) return null
+      const said = [24, 32, 40, 48].map((field) => long(view, after + field))
+      // The short end may leave a number to the long one, never say another.
+      if (short.some((value, index) => value !== said[index] && value !== (index < 2 ? 0xffff : LONG))) return null
+      ;[, count, size, list] = said as [number, number, number, number]
     }
+    // One file, not a piece of a set.
+    const pieces = [view.readUInt16LE(end + 4), view.readUInt16LE(end + 6)]
+    if (pieces.some((piece) => piece !== 0 && (after === end || piece !== 0xffff)) || (after !== end && (view.readUInt32LE(after + 16) !== 0 || view.readUInt32LE(after + 20) !== 0))) return null
+    if (short[0] !== short[1]) return null
     if (list + size !== after) return null
 
     const parts: Part[] = []
@@ -75,7 +94,7 @@ export function ordinaryForm(bytes: Uint8Array): Uint8Array | null {
       const [nameLength, extraLength, wordsLength] = [view.readUInt16LE(at + 28), view.readUInt16LE(at + 30), view.readUInt16LE(at + 32)]
       const extra = at + 46 + nameLength
       const next = extra + extraLength + wordsLength
-      if (next > after) return null
+      if (next > after || wordsLength !== 0) return null
       const longOnes = longSizes(view.subarray(extra, extra + extraLength))
       const said = (field: number) => (view.readUInt32LE(at + field) === LONG ? longOnes() : view.readUInt32LE(at + field))
       const [whole, packed, place] = [said(24), said(20), said(42)]
@@ -92,9 +111,15 @@ export function ordinaryForm(bytes: Uint8Array): Uint8Array | null {
       if (part.at !== here || !is(PART, here) || view.readUInt16LE(here + 8) !== part.method || part.whole >= LONG) return null
       // Locked in one place and open in the other, or stored as it is but of two sizes: somebody plays with it.
       const flags = view.readUInt16LE(here + 6)
-      if ((flags ^ part.flags) & 1 || (part.method === 0 && part.packed !== part.whole)) return null
+      if ((flags ^ part.flags) & (1 | AFTERWARDS) || (flags | part.flags) & ~KNOWN_FLAGS || (part.method === 0 && part.packed !== part.whole)) return null
       const name = here + 30
-      const data = name + view.readUInt16LE(here + 26) + view.readUInt16LE(here + 28)
+      const extra = name + view.readUInt16LE(here + 26)
+      const data = extra + view.readUInt16LE(here + 28)
+      const longOnes = longSizes(view.subarray(extra, data))
+      const said = (field: number) => (view.readUInt32LE(here + field) === LONG ? longOnes() : view.readUInt32LE(here + field))
+      const [whole, packed] = [said(22), said(18)]
+      const same = (value: number, listed: number) => value === listed || (value === 0 && (flags & AFTERWARDS) !== 0)
+      if (!same(whole, part.whole) || !same(packed, part.packed) || !same(view.readUInt32LE(here + 14), part.crc)) return null
       if (!view.subarray(name, name + view.readUInt16LE(here + 26)).equals(part.name)) return null
       const dataEnd = data + part.packed
       const next = parts[index + 1]?.at ?? list
@@ -137,15 +162,17 @@ function long(view: Buffer, at: number): number {
   return Number(value)
 }
 
-/** The long sizes of one line of the list, in the order in which it leaves them out. */
+/** The long sizes beside a part, in the order in which it leaves them out. Whatever else stands there must be known (SAID_BESIDE), else the file is not told. */
 function longSizes(extra: Buffer): () => number {
   let [at, until] = [0, 0]
-  for (let here = 0; here + 4 <= extra.length; here += 4 + extra.readUInt16LE(here + 2)) {
-    if (extra.readUInt16LE(here) === 1) {
-      at = here + 4
-      until = at + extra.readUInt16LE(here + 2)
-      break
-    }
+  const seen = new Set<number>()
+  for (let here = 0; here < extra.length; ) {
+    const [kind, length] = [extra.readUInt16LE(here), extra.readUInt16LE(here + 2)]
+    const next = here + 4 + length
+    if (next > extra.length || seen.has(kind) || length > (kind === 1 ? 28 : (SAID_BESIDE.get(kind) ?? -1))) throw new RangeError('not known')
+    seen.add(kind)
+    if (kind === 1) [at, until] = [here + 4, next]
+    here = next
   }
   return () => {
     if (at + 8 > until) throw new RangeError('not said')
