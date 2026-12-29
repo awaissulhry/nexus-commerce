@@ -27,19 +27,25 @@ import {
   abilitiesOf,
   decideHeld,
   filtersOfTile,
+  costsTyped,
   gridShapeOf,
   grainsOf,
   isExpiring,
   lineWrites,
   linkSummary,
+  marginAt,
   marginTone,
+  mayWriteCost,
   nextAfter,
   nextStep,
+  onlyCostAsks,
   parsePercent,
   parsePrice,
+  productsWithoutCost,
   QUOTE_TABS,
   QUOTE_TILES,
   MERGED_TABS,
+  ruleWord,
   tabOf,
   styleBlocks,
   termsDraftOf,
@@ -102,7 +108,8 @@ describe('the next step of a quote, held with its reason (design "Next step by s
 
   it('reads grains and abilities from the session permissions', () => {
     expect(grainsOf(['money.price', 'money.margin'])).toEqual({ price: true, cost: false, margin: true })
-    expect(abilitiesOf(['quotes.view', 'quotes.send'])).toEqual({ view: true, manage: false, approve: false, send: true })
+    expect(abilitiesOf(['quotes.view', 'quotes.send'])).toEqual({ view: true, manage: false, approve: false, send: true, costs: false })
+    expect(abilitiesOf(['costing.rates.manage']).costs).toBe(true)
     expect(marginTone('18.9', '20')).toBe('warning')
     expect(marginTone('-2', '20')).toBe('danger')
     expect(marginTone('34.5', '20')).toBe('success')
@@ -147,6 +154,35 @@ describe('a typed size grid becomes line writes (a line has at least one piece)'
     expect(offered(false)).toEqual(STYLE.sizes)
     expect(offered(true)).toEqual([])
     expect(offered(undefined)).toEqual([])
+  })
+
+  it('a margin nobody can count is no margin under the floor: what it costs is not written, and who sets the costs writes it', () => {
+    const [first, second] = quote().lines
+    const open = { ...first!, costComplete: false, unitCost: null, costAmount: null }
+    const other = { ...open, id: 'other', colourwayId: 'other', quantity: 2, netAmount: 100_00 }
+    const rules = [{ reason: 'MARGIN_FLOOR' as const, known: false, broken: true, message: '', lines: [] }]
+    const now = quote({ lines: [open, other], approval: { ...quote().approval, needed: true, rules } })
+    expect(ruleWord(rules[0]!)).toBe('reason.COST_UNKNOWN')
+    expect(ruleWord({ reason: 'MARGIN_FLOOR', known: true })).toBe('reason.MARGIN_FLOOR')
+    expect(onlyCostAsks(now)).toBe(true)
+    expect(onlyCostAsks({ approval: { ...now.approval, rules: [...rules, { reason: 'DISCOUNT_LIMIT', known: true, broken: true, message: '', lines: [10] }] } })).toBe(false)
+    // One product, all its colours together: the price of one piece is what they all bring.
+    const products = productsWithoutCost(now)
+    expect(products).toEqual([{ styleId: open.styleId, code: open.style.code, name: open.style.name, netUnit: String((open.netAmount! + 100_00) / (open.quantity + 2) / 100), unitCost: null }])
+    expect(productsWithoutCost({ lines: [second!] })).toEqual([])
+    const can = { manage: true, costs: true }
+    expect(mayWriteCost(now, can, { cost: true })).toBe(true)
+    for (const [may, grains] of [[{ manage: true, costs: false }, { cost: true }], [{ manage: false, costs: true }, { cost: true }], [can, { cost: false }]] as const) expect(mayWriteCost(now, may, grains)).toBe(false)
+    const id = open.styleId
+    expect(costsTyped(products, { [id]: '279,50' })).toEqual({ byStyle: { [id]: '279.50' }, wrong: false, changes: [{ styleId: id, unitCost: '279.50' }] })
+    for (const text of ['0', 'abc', '1.240', '-3']) expect(costsTyped(products, { [id]: text }), text).toMatchObject({ wrong: true, changes: [] })
+    expect(costsTyped(products, {})).toMatchObject({ wrong: false, changes: [] })
+    // Written before: the same number again changes nothing, an emptied field takes it back.
+    const written = [{ ...products[0]!, unitCost: '280' }]
+    expect(costsTyped(written, { [id]: '280,00' }).changes).toEqual([])
+    expect(costsTyped(written, { [id]: '' }).changes).toEqual([{ styleId: id, unitCost: null }])
+    expect(marginAt('450', '300')).toBe(String((150 / 450) * 100))
+    expect(marginAt(null, '300')).toBeNull()
   })
 
   it('reads prices and percentages typed either way', () => {

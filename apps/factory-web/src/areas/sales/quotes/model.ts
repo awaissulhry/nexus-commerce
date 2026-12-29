@@ -1,3 +1,4 @@
+import { parsePrice } from '../../../lib/typed-price'
 import type { SizeGridColour, SizeGridSize, SizeGridValue } from '@nexus/ui/grid/size-grid/index'
 import { formatLegalMoney, formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
@@ -86,11 +87,13 @@ export interface QuoteAbilities {
   manage: boolean
   approve: boolean
   send: boolean
+  /** Sets what things cost (the standard costs): writes by hand what a product of a quote costs. */
+  costs?: boolean
 }
 
 export function abilitiesOf(permissions: readonly string[]): QuoteAbilities {
   const held = new Set(permissions)
-  return { view: held.has('quotes.view'), manage: held.has('quotes.manage'), approve: held.has('quotes.approve'), send: held.has('quotes.send') }
+  return { view: held.has('quotes.view'), manage: held.has('quotes.manage'), approve: held.has('quotes.approve'), send: held.has('quotes.send'), costs: held.has('costing.rates.manage') }
 }
 
 // ---- words and tones ----------------------------------------------------------------------------------------------------
@@ -138,7 +141,7 @@ export function percent(value: string | null | undefined, locale: Locale): strin
 }
 
 /** A typed price in either language's way, as the API takes it (gh-s1-price-parse: one rule for every screen, lib/typed-price.ts). */
-export { parsePrice } from '../../../lib/typed-price'
+export { parsePrice }
 
 /** A typed percentage 0–100 ("30", "12,5") as the API takes it; null when it is not one. */
 export function parsePercent(text: string): string | null {
@@ -522,6 +525,64 @@ export function nextStep(quote: QuoteDetail, me: string, can: QuoteAbilities, gr
 export const linesWithoutPrice = (quote: Pick<QuoteDetail, 'issues' | 'lines'>): number[] => {
   const without = new Set(quote.issues.filter((issue) => issue.code === 'NOT_PRICED').map((issue) => issue.lineId))
   return quote.lines.filter((line) => without.has(line.id)).map((line) => line.seq)
+}
+
+/** The word of a rule that asks an approver. A margin that nobody can count yet is no margin under the floor: what it costs is not written. */
+export const ruleWord = (rule: { readonly reason: ApprovalReason; readonly known: boolean }): string => (rule.reason === 'MARGIN_FLOOR' && !rule.known ? 'reason.COST_UNKNOWN' : `reason.${rule.reason}`)
+
+/** The words of a request, by the rules as they stand (its lines are frozen, so they are the ones it was asked for). */
+export const requestWords = (reasons: readonly ApprovalReason[], rules: QuoteDetail['approval']['rules']): string[] =>
+  reasons.map((reason) => ruleWord({ reason, known: rules.find((rule) => rule.reason === reason)?.known ?? true }))
+
+export interface ProductWithoutCost {
+  readonly styleId: string
+  readonly code: string
+  readonly name: string
+  /** The net price of one piece, all its lines together; null: not seen, or no price. */
+  readonly netUnit: string | null
+  /** What a person wrote by hand; null: nothing yet. */
+  readonly unitCost: string | null
+}
+
+/** The products of a quote whose cost nobody knows, or somebody wrote by hand. */
+export function productsWithoutCost(quote: Pick<QuoteDetail, 'lines'>): ProductWithoutCost[] {
+  const open = quote.lines.filter((line) => line.kind !== 'FEE' && (!line.costComplete || line.costByHand === true))
+  return [...new Set(open.map((line) => line.styleId))].map((styleId) => {
+    const lines = open.filter((line) => line.styleId === styleId)
+    const pieces = lines.reduce((sum, line) => sum + line.quantity, 0)
+    const net = lines.every((line) => typeof line.netAmount === 'number') ? lines.reduce((sum, line) => sum + line.netAmount!, 0) : null
+    return { styleId, code: lines[0]!.style.code, name: lines[0]!.style.name, netUnit: net === null || net <= 0 || pieces <= 0 ? null : String(net / pieces / 100), unitCost: lines.find((line) => line.costByHand === true)?.unitCost ?? null }
+  })
+}
+
+/** This person may write what a product of this quote costs (the server asks the same). */
+export const mayWriteCost = (quote: Pick<QuoteDetail, 'current'>, can: Pick<QuoteAbilities, 'manage' | 'costs'>, grains: Pick<Grains, 'cost'>): boolean => quote.current.status === 'DRAFT' && can.manage && can.costs === true && grains.cost
+
+/** Nothing but an unknown cost asks an approver: written, the quote may go by itself. */
+export const onlyCostAsks = (quote: Pick<QuoteDetail, 'approval'>): boolean => {
+  const broken = quote.approval.rules.filter((rule) => rule.broken)
+  return broken.length > 0 && broken.every((rule) => ruleWord(rule) === 'reason.COST_UNKNOWN')
+}
+
+/** The margin in percent at a price and a cost of one piece. */
+export const marginAt = (netUnit: string | null, cost: string): string | null => (netUnit === null || Number(netUnit) <= 0 ? null : String(((Number(netUnit) - Number(cost)) / Number(netUnit)) * 100))
+
+/** The costs as typed: each as the server takes it, whether one is no number above 0, and what changes. */
+export function costsTyped(products: readonly ProductWithoutCost[], typed: Readonly<Record<string, string>>): { byStyle: Record<string, string | null>; wrong: boolean; changes: { styleId: string; unitCost: string | null }[] } {
+  const byStyle: Record<string, string | null> = {}
+  let wrong = false
+  const changes: { styleId: string; unitCost: string | null }[] = []
+  for (const product of products) {
+    const text = (typed[product.styleId] ?? '').trim()
+    const cost = text === '' ? null : parsePrice(text)
+    if (text !== '' && (cost === null || Number(cost) <= 0)) {
+      wrong = true
+      continue
+    }
+    byStyle[product.styleId] = cost
+    if (cost === null ? product.unitCost !== null : product.unitCost === null || Number(cost) !== Number(product.unitCost)) changes.push({ styleId: product.styleId, unitCost: cost })
+  }
+  return { byStyle, wrong, changes }
 }
 
 /** The first issue that stops the approval request (BLOCKS), as a held reason. */

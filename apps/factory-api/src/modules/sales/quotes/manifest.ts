@@ -23,6 +23,8 @@ export const manifest = defineManifest({
   'PATCH /sales/quotes/:quoteId/lines/:lineId/made-to-measure': { audiences: ['office'], permission: 'quotes.manage', scope: 'record' },
   'POST /sales/quotes/:quoteId/lines/:lineId/out-of-chart': { audiences: ['office'], permission: 'quotes.manage', scope: 'record' },
   'GET /sales/quotes/:quoteId/made-to-measure': { audiences: ['office'], permission: 'quotes.view', scope: 'record' },
+  // The handler also checks costing.rates.manage over the quote's company and the cost grain.
+  'PUT /sales/quotes/:quoteId/costs/:styleId': { audiences: ['office'], permission: 'quotes.manage', scope: 'record' },
   'POST /sales/quotes/:quoteId/recompute': { audiences: ['office'], permission: 'quotes.manage', scope: 'record' },
   'POST /sales/quotes/:quoteId/approval': { audiences: ['office'], permission: 'quotes.manage', scope: 'record' },
   'POST /sales/quotes/:quoteId/approval/approve': { audiences: ['office'], permission: 'quotes.approve', scope: 'record' },
