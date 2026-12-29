@@ -79,6 +79,8 @@
     "reading": "Reading…",
     "priced_one": "A file with prices is not shown here. Your buyer sees it.",
     "priced_other": "{count} files with prices are not shown here. Your buyer sees them.",
+    "pricedOnly_one": "A file with prices is not shown here.",
+    "pricedOnly_other": "{count} files with prices are not shown here.",
     "readFailed": "It could not be read.",
     "left_one": "Then {count} more.",
     "left_other": "Then {count} more.",

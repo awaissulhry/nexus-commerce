@@ -39,6 +39,14 @@ export async function kindOf(file: Blob): Promise<string | null> {
   return String.fromCharCode(...head).includes('%PDF-') ? 'application/pdf' : null
 }
 
+/** The file's name with the ending of what it really is: "front.pdf" that is a photo goes as "front.jpg", so it opens where its name sends it. */
+export function trueName(name: string, type: string): string {
+  const ending = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? ''
+  if (TYPE_OF[ending] === type) return name
+  const right = type === 'application/pdf' ? 'pdf' : type === 'image/png' ? 'png' : 'jpg'
+  return `${ending in TYPE_OF ? name.slice(0, -ending.length - 1) : name}.${right}`
+}
+
 /** How the customer names the line: its product and colour, as on its rows. */
 export const designNameOf = (line: Pick<OrderLine, 'style' | 'colourway' | 'description'> | undefined): string =>
   [line?.style ? line.style.name.trim() || line.style.code : (line?.description?.trim() ?? ''), line?.colourway?.name ?? ''].filter(Boolean).join(' · ')
@@ -59,9 +67,9 @@ export async function sendDesign(file: File, lineId: string, add: (file: File, p
   const type = designTypeOf(file) === null ? null : await kindOf(file)
   if (type === null) return { state: 'no', why: { key: 'type' } }
   try {
-    const typed = file.type === type ? file : new File([file], file.name, { type })
+    const typed = file.type === type ? file : new File([file], trueName(file.name, type), { type })
     await refusePassword(typed)
-    const done = await add(typed, { group: 'LINES', lineId, mockup: true }, name)
+    const done = await add(typed, { group: 'LINES', lineId, mockup: true }, trueName(name, type))
     if (done.status !== 'AVAILABLE' && done.held === false) return { state: 'no', why: { key: 'bad' } }
     return { state: done.status === 'AVAILABLE' ? 'on' : 'held', fileId: done.id ?? null }
   } catch (error) {

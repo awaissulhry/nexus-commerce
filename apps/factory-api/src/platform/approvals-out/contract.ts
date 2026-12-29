@@ -261,8 +261,9 @@ const pageView = {
     }).nullable(),
   }),
   files: z.array(fileView),
-  /** So many more files show prices, and this reader sees none: a colleague who does sees them. */
+  /** So many more files show prices, and this reader sees none; `moreFilesSeen`: somebody of their own customer does. */
   moreFiles: z.number().int().optional(),
+  moreFilesSeen: z.boolean().optional(),
   may: output({ answer: z.boolean(), withChanges: z.boolean(), held: z.string().nullable() }),
   /** The order has another design since it was asked: a new question comes. */
   changed: z.boolean(),
@@ -331,6 +332,7 @@ export const portalListContract = defineContract({
           /** Its pictures and papers, shared with the customer. */
           files: z.array(fileView),
           moreFiles: z.number().int().optional(),
+          moreFilesSeen: z.boolean().optional(),
           /** Whether THIS person may answer it now. */
           may: output({ answer: z.boolean(), withChanges: z.boolean() }),
           /** The order has another design since it was asked: nobody answers it, a new question comes. */
