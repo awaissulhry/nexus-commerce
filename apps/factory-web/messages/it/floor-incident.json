@@ -94,7 +94,7 @@
     "add": "Aggiungi una foto",
     "addMore": "Aggiungi una foto",
     "afterSend": "Le foto partono quando l’ufficio ha la segnalazione.",
-    "waitReport": "Tieni aperta questa schermata finché le foto sono aggiunte.",
+    "waitReport": "Partono da sole, su qualsiasi pagina. Prima non chiudere l’app.",
     "dropped": "Le foto scattate con la segnalazione non sono state mandate.",
     "window": "Fino a {count} foto, entro {minutes} minuti dalla segnalazione. Dopo le aggiunge l’ufficio."
   },
@@ -153,7 +153,7 @@
     "title": "Non ancora mandata",
     "offlineBody": "Non c’è rete. Una segnalazione senza il tuo nome parte solo online.",
     "unavailableBody": "L’ufficio non risponde. Il tablet riprova da solo.",
-    "neverKept": "Aspetta su questa schermata, mai sul tablet, e parte da sola appena può. Tieni aperta questa schermata.",
+    "neverKept": "Parte da sola appena può, e tu puoi continuare a lavorare su qualsiasi pagina. Sul tablet non resta scritta da nessuna parte. Se prima esci, parte quando accedi di nuovo qui. Se l’app viene chiusa, si perde.",
     "withName": "Mandala invece con il mio nome",
     "withNameHint": "Con il tuo nome resta subito su questo dispositivo e parte quando torna la rete.",
     "network": "Aspetta la rete"
@@ -206,5 +206,20 @@
     "retry": "Riprova",
     "discard": "Non mandare",
     "another": "Segnala un altro"
+  },
+  "unsent": {
+    "report_one": "La tua segnalazione non è ancora partita",
+    "report_other": "{count} tue segnalazioni non sono ancora partite",
+    "photo": "Le foto della tua segnalazione non sono ancora partite tutte",
+    "refused": "L’ufficio non ha preso la tua segnalazione",
+    "photoRefused": "L’ufficio non ha preso una foto della tua segnalazione",
+    "text": {
+      "report": "Parte da sola appena c’è la rete, finché non esci.",
+      "photo": "Partono da sole appena c’è la rete, finché non esci.",
+      "refused": "Aprila: c’è scritto perché, e puoi mandarla di nuovo.",
+      "photoRefused": "La segnalazione è arrivata."
+    },
+    "open": "Apri",
+    "arrived": "La tua segnalazione è partita: {number}"
   }
 }

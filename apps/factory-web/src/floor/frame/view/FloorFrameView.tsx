@@ -27,6 +27,7 @@ import { AskCard } from '../../alarm/view/AskCard'
 import { NumberLine } from '../../calls/view/NumberLine'
 import type { PressesSnapshot } from '../../warehouse/waiting-press'
 import { WaitingLines } from '../../warehouse/view/WaitingLines'
+import { UnsentLines, type UnsentShown } from '../../tasks/incident/view/UnsentLines'
 import { OpenedLine } from '../../alarm/view/OpenedLine'
 import type { CallForMe, OwnClosed, OwnHurt } from '../../calls/api'
 import { waitingOf, type Cards, type CardWord, type SentAnswers } from '../../calls/model'
@@ -119,7 +120,8 @@ export interface FrameModel {
   crewLead?: boolean
   /** B-W2b-67: the operator menu's own lines: Clock in & out, Add a person, Everyone signs out. */
   menu?: { clock: boolean; /** B-W2b-68: My day, for every home it has no tile on. */ myday?: boolean; addPerson: boolean; crew: boolean; /** The crew's limit when it is full: Add a person waits, and says why. */ full?: number | null }
-  idle?: { warning: boolean; secondsLeft: number }
+  /** `leaves`: what the sign-out leaves behind until this person signs in here again (tasks/incident/unsent.ts). */
+  idle?: { warning: boolean; secondsLeft: number; leaves?: 'report' | 'photo' | null }
   /** owb-fl-lm1: the phone's floor frame (a PHONE of the basket world): its pages, and whose head it is (the worker's id). */
   phone?: { readonly nav: PhoneNav; readonly person: string } | null
   /** Nobody is signed in, and the notice of a call was touched on this phone: the call, before the PIN (floor/alarm). */
@@ -127,6 +129,8 @@ export interface FrameModel {
   leftHere?: { readonly count: number; readonly own: boolean; /** One of them goes only when its page is opened (warehouse/waiting-press.ts). */ readonly opens?: boolean } | null
   /** The presses of the warehouse that nobody answered yet, on every page but their own (warehouse/waiting-press.ts). */
   presses?: PressesSnapshot | null
+  /** The report of an accident that the office has not got whole (tasks/incident/unsent.ts). */
+  unsent?: UnsentShown | null
   aloneNotice?: { readonly notice: AloneNotice; readonly number: string } | null
   /** Nobody is signed in: the red button of the device alone, and how its call stands (floor/calls). */
   deviceHurt?: { readonly hurt: DeviceHurt; readonly number: string | null } | null
@@ -168,6 +172,7 @@ export type FrameAction =
   | { type: 'call-own'; callId: string }
   /** owb-fl-lm1: a page of the phone's bar or tab row; the head's Back. */
   | { type: 'open-press'; path: string }
+  | { type: 'open-unsent'; id: string }
   | { type: 'nav'; page: PhonePage }
   | { type: 'back' }
 
@@ -389,7 +394,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
             open={frame.idle.warning}
             secondsLeft={frame.idle.secondsLeft}
             title={t('frame.idle.title')}
-            message={t('frame.idle.message')}
+            message={[t('frame.idle.message'), frame.idle.leaves ? t(`frame.idle.leaves.${frame.idle.leaves}`) : null].filter(Boolean).join(' ')}
             secondsLabel={(count) => t('frame.idle.seconds', { count })}
             stayLabel={t('frame.idle.stay')}
             onStay={() => send({ type: 'stay' })}
@@ -408,6 +413,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
         <CallsHere strip={strip} notice={strip === null && frame.aloneNotice ? <AloneNoticeCard notice={frame.aloneNotice.notice} number={frame.aloneNotice.number} /> : null} covered={frame.idle?.warning ?? false} onStay={() => send({ type: 'stay' })} />
         {calls && !frame.pad ? <OwnHurtLines own={own} closed={ownClosed} number={calls.number} onOpen={(callId) => send({ type: 'call-own', callId })} onHelp={() => send({ type: 'help', open: true })} /> : null}
         {frame.presses && !frame.pad ? <WaitingLines waiting={frame.presses.waiting} arrived={frame.presses.arrived} onOpen={(path) => send({ type: 'open-press', path })} /> : null}
+        {frame.unsent && !frame.pad ? <UnsentLines shown={frame.unsent} onOpen={(id) => send({ type: 'open-unsent', id })} /> : null}
         {frame.leftHere ? (
           <p role="status" className="fw-floor-notice" data-tone="warning">
             <span className="fw-floor-inline-icon" aria-hidden="true">
