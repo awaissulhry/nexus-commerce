@@ -11,11 +11,13 @@ import './cut-from.css'
 
 /**
  * Before the first cut: which material, how much of it for this basket, from which lot, and the shelf it lies on. Where the app cannot name
- * one lot it says why and who knows; who cuts never guesses. Read beside the page: without it the basket is worked as before.
+ * one lot it says why and who knows; who cuts never guesses. The worst of it stands above Start too, for this card lies under the big button on
+ * a phone. Read beside the page: without it the basket is worked as before.
  */
-export function CutFromHere({ api, bundleId, locale, version }: { readonly api: ApiClient; readonly bundleId: string; readonly locale: string; readonly version: number }) {
+export function useCutFrom(api: ApiClient, bundleId: string | null, version: number): readonly CutFromLine[] {
   const [rows, setRows] = useState<{ readonly of: string; readonly materials: readonly CutFromLine[] } | null>(null)
   useEffect(() => {
+    if (bundleId === null) return
     let here = true
     void readCutFrom(api, bundleId).then((answer) => {
       if (here && answer.ok) setRows({ of: bundleId, materials: answer.value.materials })
@@ -24,7 +26,28 @@ export function CutFromHere({ api, bundleId, locale, version }: { readonly api: 
       here = false
     }
   }, [api, bundleId, version])
-  return rows?.of === bundleId ? <CutFrom materials={rows.materials} locale={locale} /> : null
+  return rows !== null && rows.of === bundleId ? rows.materials : NONE
+}
+const NONE: readonly CutFromLine[] = []
+
+/** What stops the cutter first: what must not be cut, then what is not here, then what somebody has to choose. */
+const WORST: readonly NonNullable<CutFromLine['why']>[] = ['ON_HOLD', 'NONE_HERE', 'FOR_OTHERS', 'SHORT', 'SHADES', 'SEVERAL_LOTS', 'IN_ROLLS']
+
+/** One line above Start: the material and what to do about it; the others are counted, the card says them. */
+export function CutStop({ materials, locale }: { readonly materials: readonly CutFromLine[]; readonly locale: string }) {
+  const t = useT(BASKET_NS)
+  const stopped = materials.filter((row) => row.why !== null).sort((a, b) => WORST.indexOf(a.why!) - WORST.indexOf(b.why!))
+  const [first, ...others] = stopped
+  if (!first) return null
+  return (
+    <p className="fw-bk-dock-note fw-bk-cut-stop" data-tone="warning" role="status">
+      <TriangleAlert aria-hidden="true" />
+      <span>
+        {dotted([first.name, t(`cutFrom.why.${first.why!}`)], locale)}
+        {others.length > 0 ? <> {t('cutFrom.more', { count: others.length })}</> : null}
+      </span>
+    </p>
+  )
 }
 
 export function CutFrom({ materials, locale }: { readonly materials: readonly CutFromLine[]; readonly locale: string }) {

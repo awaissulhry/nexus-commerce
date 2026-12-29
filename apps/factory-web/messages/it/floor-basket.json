@@ -383,6 +383,8 @@
     "hide_one": "Pelle {code}",
     "hide_other": "Pelli {code}",
     "given": "Già data a questo lavoro",
+    "more_one": "Più giù ce n’è un altro.",
+    "more_other": "Più giù ce ne sono altri {count}.",
     "why": {
       "NONE_HERE": "Qui non ce n’è. Dillo al magazzino.",
       "SHORT": "Qui non basta. Dillo al magazzino.",
