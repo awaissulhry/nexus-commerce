@@ -53,6 +53,7 @@ import {
   viewOf,
   viewRows,
   afterRead,
+  shortForLanguages,
 } from './model'
 import { paperOf, paperScale } from './paper'
 import { designScreen as recordScreen } from './record/fixtures'
@@ -158,6 +159,14 @@ describe('the browser renders the draft as typed, with the rules the server uses
     const fixed = { ...draftOf(JACKET_R2), composition: JACKET_R1.composition.map((part) => ({ part: part.part, fibres: part.fibres.map((fibre) => ({ ...fibre })) })), animalOriginTexts: { nl: 'Bevat niet-textieldelen van dierlijke oorsprong' } }
     expect(localActivation(JACKET_R2, fixed, values, '2026-10-29')).toEqual([])
     expect(localRender(JACKET_R2, fixed, null)).toBeNull()
+  })
+
+  it('the list marks a label in use that has no room for its languages; a taller one, a draft and a retired one not', () => {
+    const short = { path: 'heightMm', message: 'Too short.' }
+    expect(shortForLanguages({ status: 'ACTIVE', warnings: [short] })).toBe(true)
+    expect(shortForLanguages({ status: 'ACTIVE', warnings: [{ path: 'composition', message: 'Typed by hand.' }] })).toBe(false)
+    expect(shortForLanguages({ status: 'DRAFT', warnings: [short] })).toBe(false)
+    expect(shortForLanguages({ status: 'RETIRED', warnings: [short] })).toBe(false)
   })
 
   it('the fixtures’ checks are the domain’s: the gloves ready, the vest needs its notified body, the t-shirt is not PPE', () => {

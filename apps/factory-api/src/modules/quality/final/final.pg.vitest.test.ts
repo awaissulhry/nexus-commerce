@@ -1198,6 +1198,12 @@ describe('owr-ov-d (BLOCKS D8, D9, D11): a PASS over soft checks, a release befo
     const answer = await release(inspector1, { ...body, override: { reason, codes: [code] } })
     expect(answer.release).toMatchObject({ quantity: 1, secondPerson: { reasons: ['OVERRIDE'] } })
     expect(await auditOf('QualityRelease', answer.release.id)).toMatchObject({ reason, after: { overridden: { codes: [code], reason } } })
+    // The second goes too: the lot of the open inspection is never made smaller than what left it, and may stay as it is.
+    await release(inspector1, { ...body, override: { reason, codes: [code] } })
+    const now = (await inspector2.browser.get(`/quality/inspections/${open.id}`)).body.inspection
+    const less = await inspector2.browser.send('PATCH' as 'POST', `/quality/inspections/${open.id}`, { version: now.version, lotSize: 1, sampleSize: 1 })
+    expect([less.status, less.body.error.issues]).toMatchObject([400, [{ path: 'body/lotSize', words: { en: '2 garments of this lot were released already: the lot is at least that.', it: '2 capi di questo lotto sono già stati rilasciati: il lotto è almeno di 2.' } }]])
+    expect((await inspector2.browser.send('PATCH' as 'POST', `/quality/inspections/${open.id}`, { version: now.version, lotSize: 2, sampleSize: 2 })).status).toBe(200)
   })
 
   it('D11: overs above the cell\'s pieces, within the lot, for who holds quality.garments.overs.override; never above the lot', async () => {

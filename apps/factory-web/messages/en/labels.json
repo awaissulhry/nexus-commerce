@@ -53,6 +53,7 @@
     "problems_one": "{count} thing to fix",
     "problems_other": "{count} things to fix",
     "frozen": "Frozen",
+    "tooShort": "Too short for its languages",
     "retiredHint": "Kept as it was",
     "failedTitle": "The labels could not be read",
     "noMatch": "No label matches these filters",
