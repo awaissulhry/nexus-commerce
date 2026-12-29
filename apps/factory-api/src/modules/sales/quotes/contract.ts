@@ -171,6 +171,8 @@ const ruleView = output({
   lines: z.array(z.number().int()),
   /** The margin is good, and rests on a cost written by hand: another person who may approve a margin looks first. */
   ownCost: z.boolean().optional(),
+  /** And the margin is under the floor as well. */
+  alsoUnder: z.boolean().optional(),
 })
 
 export const approvalView = output({

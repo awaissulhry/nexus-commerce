@@ -22,7 +22,8 @@
     "AMOUNT_LIMIT": "importo oltre il limite",
     "SPECIAL_ITEM": "una riga senza prezzo",
     "COST_UNKNOWN": "il costo non è ancora scritto",
-    "OWN_COST": "il costo è scritto a mano"
+    "OWN_COST": "il costo è scritto a mano",
+    "FLOOR_OWN_COST": "margine sotto la soglia, e il costo è scritto a mano"
   },
   "ruleName": {
     "MARGIN_FLOOR": "Margine rispetto alla soglia",
@@ -588,7 +589,8 @@
       "marginNumbers": "Margine {pct}, soglia {floor}.",
       "discountLimit": "Limite {limit}.",
       "lines": "Sulle righe {lines}.",
-      "ownCost": "il costo è scritto a mano: prima la guarda un’altra persona che approva i margini"
+      "ownCost": "il costo è scritto a mano: prima la guarda un’altra persona che approva i margini",
+      "floorOwnCost": "sotto la soglia, e il costo è scritto a mano: decide un’altra persona che approva i margini"
     },
     "who": "Chi decide: un approvatore (Amministrazione o Titolare); una richiesta sul margine va a un approvatore che vede i margini. Chi ha chiesto non decide mai.",
     "requests": {

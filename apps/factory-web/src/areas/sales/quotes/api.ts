@@ -181,7 +181,7 @@ export const quoteSchema = z.object({
     marginFloorPct: z.string().optional(),
     another: z.boolean().optional(),
     discountLimitPct: z.string(),
-    rules: z.array(z.object({ reason: z.enum(APPROVAL_REASONS), known: z.boolean(), broken: z.boolean(), message: z.string(), lines: z.array(z.number()), ownCost: z.boolean().optional() })),
+    rules: z.array(z.object({ reason: z.enum(APPROVAL_REASONS), known: z.boolean(), broken: z.boolean(), message: z.string(), lines: z.array(z.number()), ownCost: z.boolean().optional(), alsoUnder: z.boolean().optional() })),
     requests: z.array(approvalRequestSchema),
   }),
   issues: z.array(issueSchema),

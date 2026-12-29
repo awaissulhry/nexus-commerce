@@ -534,19 +534,19 @@ export const linesWithoutPrice = (quote: Pick<QuoteDetail, 'issues' | 'lines'>):
  * The word of a rule that asks an approver. A margin that nobody can count yet is no margin under the floor: what it costs is not written; nor is one
  * that rests on a cost by hand, which another person has to look at.
  */
-export const ruleWord = (rule: { readonly reason: ApprovalReason; readonly known: boolean; readonly ownCost?: boolean | undefined }): string =>
-  rule.reason !== 'MARGIN_FLOOR' ? `reason.${rule.reason}` : !rule.known ? 'reason.COST_UNKNOWN' : rule.ownCost ? 'reason.OWN_COST' : 'reason.MARGIN_FLOOR'
+export const ruleWord = (rule: { readonly reason: ApprovalReason; readonly known: boolean; readonly ownCost?: boolean | undefined; readonly alsoUnder?: boolean | undefined }): string =>
+  rule.reason !== 'MARGIN_FLOOR' ? `reason.${rule.reason}` : !rule.known ? 'reason.COST_UNKNOWN' : rule.ownCost ? (rule.alsoUnder ? 'reason.FLOOR_OWN_COST' : 'reason.OWN_COST') : 'reason.MARGIN_FLOOR'
 
 /** The words of a request, by the rules as they stand (its lines are frozen, so they are the ones it was asked for). */
 export const requestWords = (reasons: readonly ApprovalReason[], rules: QuoteDetail['approval']['rules']): string[] =>
   reasons.map((reason) => {
     const rule = rules.find((one) => one.reason === reason)
-    return ruleWord({ reason, known: rule?.known ?? true, ownCost: rule?.ownCost })
+    return ruleWord({ reason, known: rule?.known ?? true, ownCost: rule?.ownCost, alsoUnder: rule?.alsoUnder })
   })
 
 /** The word of a request in the list of approvals: it keeps what it was asked for. */
-export const askedWord = (row: { readonly ownCost?: boolean | undefined; readonly marginPct?: string | null | undefined }, reason: ApprovalReason): string =>
-  ruleWord({ reason, known: row.marginPct !== null, ownCost: row.ownCost })
+export const askedWord = (row: { readonly ownCost?: boolean | undefined; readonly marginPct?: string | null | undefined; readonly marginFloorPct?: string | null | undefined }, reason: ApprovalReason): string =>
+  ruleWord({ reason, known: row.marginPct !== null, ownCost: row.ownCost, alsoUnder: row.marginPct != null && row.marginFloorPct != null && Number(row.marginPct) < Number(row.marginFloorPct) })
 
 export interface ProductWithoutCost {
   readonly styleId: string

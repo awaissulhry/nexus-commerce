@@ -45,6 +45,7 @@ import {
   QUOTE_TABS,
   QUOTE_TILES,
   MERGED_TABS,
+  askedWord,
   ruleWord,
   tabOf,
   styleBlocks,
@@ -164,6 +165,11 @@ describe('a typed size grid becomes line writes (a line has at least one piece)'
     const now = quote({ lines: [open, other], approval: { ...quote().approval, needed: true, rules } })
     expect(ruleWord(rules[0]!)).toBe('reason.COST_UNKNOWN')
     expect(ruleWord({ reason: 'MARGIN_FLOOR', known: true })).toBe('reason.MARGIN_FLOOR')
+    // A cost by hand is said for what it is; with a margin under the floor as well, both.
+    expect(ruleWord({ reason: 'MARGIN_FLOOR', known: true, ownCost: true })).toBe('reason.OWN_COST')
+    expect(askedWord({ ownCost: true, marginPct: '12', marginFloorPct: '35' }, 'MARGIN_FLOOR')).toBe('reason.FLOOR_OWN_COST')
+    expect(askedWord({ ownCost: true, marginPct: '44', marginFloorPct: '35' }, 'MARGIN_FLOOR')).toBe('reason.OWN_COST')
+    expect(askedWord({ marginPct: null, marginFloorPct: '35' }, 'MARGIN_FLOOR')).toBe('reason.COST_UNKNOWN')
     expect(onlyCostAsks(now)).toBe(true)
     expect(onlyCostAsks({ approval: { ...now.approval, rules: [...rules, { reason: 'DISCOUNT_LIMIT', known: true, broken: true, message: '', lines: [10] }] } })).toBe(false)
     // One product, all its colours together: the price of one piece is what they all bring.

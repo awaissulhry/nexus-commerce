@@ -38,7 +38,7 @@ export function ApprovalTab({ quote, model, actions }: { quote: QuoteDetail; mod
             <li key={rule.reason} className="fw-quo-rule">
               {!rule.known ? <CircleDashed size={16} aria-hidden className="fw-quo-ico" /> : rule.broken ? <XCircle size={16} aria-hidden className="fw-quo-ico is-warning" /> : <CheckCircle2 size={16} aria-hidden className="fw-quo-ico is-passes" />}
               <span>
-                <strong>{t(`ruleName.${rule.reason}`)}</strong> — {t(!rule.known ? 'approval.rules.unknown' : rule.ownCost ? 'approval.rules.ownCost' : rule.broken ? 'approval.rules.broken' : 'approval.rules.passes')}
+                <strong>{t(`ruleName.${rule.reason}`)}</strong> — {t(!rule.known ? 'approval.rules.unknown' : rule.ownCost ? (rule.alsoUnder ? 'approval.rules.floorOwnCost' : 'approval.rules.ownCost') : rule.broken ? 'approval.rules.broken' : 'approval.rules.passes')}
                 {rule.reason === 'MARGIN_FLOOR' && model.grains.margin && quote.current.marginPct !== undefined && (
                   <span className="fw-quo-hint"> {t('approval.rules.marginNumbers', { pct: percent(quote.current.marginPct, locale), floor: percent(quote.current.marginFloorPct ?? quote.approval.marginFloorPct, locale) })}</span>
                 )}

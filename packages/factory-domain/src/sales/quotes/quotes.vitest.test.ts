@@ -246,7 +246,13 @@ describe('a margin that rests on a cost the reader wrote by hand', () => {
     expect(approvalDetails(asked, [], 'x').rules).toMatchObject([{ reason: 'MARGIN_FLOOR', ownCost: true }])
     expect(askedByOwnCost(good, [])).toBe(good)
     const under = net([line(10, '450', BLK, 350000)])
-    expect(askedByOwnCost(under, [10]).rules).toEqual(under.rules)
+    // Under the floor as well: both are said, and it is asked for once.
+    const both = askedByOwnCost(under, [10])
+    expect(both.rules[0]).toMatchObject({ broken: true, ownCost: true, alsoUnder: true, lines: under.rules[0]!.lines })
+    expect(brokenReasons(both.rules)).toEqual(brokenReasons(under.rules))
+    // A cost nobody knows keeps its own words.
+    const unknown = net([line(10, '450', BLK, null)])
+    expect(askedByOwnCost(unknown, [10]).rules).toEqual(unknown.rules)
   })
 })
 

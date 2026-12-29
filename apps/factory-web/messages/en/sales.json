@@ -22,7 +22,8 @@
     "AMOUNT_LIMIT": "amount over the limit",
     "SPECIAL_ITEM": "a line without a price",
     "COST_UNKNOWN": "the cost is not written yet",
-    "OWN_COST": "the cost was written by hand"
+    "OWN_COST": "the cost was written by hand",
+    "FLOOR_OWN_COST": "margin under the floor, and the cost was written by hand"
   },
   "ruleName": {
     "MARGIN_FLOOR": "Margin against the floor",
@@ -588,7 +589,8 @@
       "marginNumbers": "Margin {pct}, floor {floor}.",
       "discountLimit": "Limit {limit}.",
       "lines": "On lines {lines}.",
-      "ownCost": "the cost was written by hand: another person who approves margins looks first"
+      "ownCost": "the cost was written by hand: another person who approves margins looks first",
+      "floorOwnCost": "under the floor, and the cost was written by hand: another person who approves margins decides"
     },
     "who": "Who decides: an approver (Finance or the Owner); a margin request goes to an approver who sees margins. The person who asked never decides.",
     "requests": {
