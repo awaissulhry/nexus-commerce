@@ -4,7 +4,7 @@ import { isApiError, type ApiError } from '../../../lib/api/errors'
 import { fetchOfficeMe, type OfficeMe } from '../../../lib/api/office'
 import { pickLocale, type Locale } from '../../../lib/i18n/locales'
 import { AUTHENTICATOR_SETUP_HREF } from '../../../lib/session/authenticator-door'
-import { companyPrefix } from '../../../lib/session/session'
+import { companyPrefix, sessionFromMe } from '../../../lib/session/session'
 import { landingCompany } from '../../../lib/session/scope-memory'
 import { invitationReadProblem, newPasswordProblem, signInProblem, type AuthProblem, tooMany } from './auth-model'
 
@@ -35,6 +35,8 @@ export interface OpenSession {
   authenticator: string
   /** Where it opens: the set-up while the person's role needs two-factor they have not set up, else the entry. */
   to: string
+  /** The person's first page in the session's company: the entry would send them there, one way there and back later. */
+  start?: string
   mfaRequired: boolean
   /**
    * owr-b-14 (14.3; BASE look B-1): the person's own language, picked as the office layout picks it (`app/(office)/layout.tsx`:
@@ -64,8 +66,16 @@ export function sessionPlaces(me: MeWithCompanies, scopeCookie: string | null | 
   return { kind: 'open', tenantSlug: me.tenant.slug, entry, authenticator, to: setupFirst ? authenticator : entry, mfaRequired: me.mfa.required, locale: pickLocale({ person: me.user.locale }) }
 }
 
+/** Which page is a person's first (shell/office/office-start.ts). Its program comes while they type; without it the entry's redirect finds the page. */
+export const firstPageRule = () => import('../../../shell/office/office-start').then(({ officeStart }) => officeStart)
+
 async function openSession(api: ApiClient, scopeCookie: string | null | undefined): Promise<OpenSession | Refused> {
-  return sessionPlaces(await fetchOfficeMe(api), scopeCookie)
+  const me = await fetchOfficeMe(api)
+  const places = sessionPlaces(me, scopeCookie)
+  // Its rights are those of the session's own company: into another one the entry's redirect finds the page (office-entry.ts).
+  if (places.kind !== 'open' || !me.company || places.entry !== companyPrefix(me.company.code)) return places
+  const start = await firstPageRule().then((rule) => rule(sessionFromMe(me), scopeCookie, me.company!.code), () => undefined)
+  return { ...places, ...(start ? { start } : {}) }
 }
 
 /** Rethrows anything that is not an API answer (a bug), so it is seen. */
@@ -83,9 +93,11 @@ export async function signIn(
   api: ApiClient,
   input: { company: string; email: string; password: string; code?: string },
   scopeCookie?: string | null,
+  /** `/auth/csrf`, asked already while the person typed. */
+  ready?: Promise<unknown> | null,
 ): Promise<SignInOutcome> {
   try {
-    await api.get('/auth/csrf')
+    if (!(await ready?.then(() => true, () => false))) await api.get('/auth/csrf')
     const body = { tenant: input.company.trim(), email: input.email.trim(), password: input.password, ...(input.code === undefined ? {} : { code: input.code }) }
     const answer = await api.post('/auth/office/sign-in', { body, schema: signInAnswer })
     if (answer.status === 'totp_required') return { kind: 'code' }
