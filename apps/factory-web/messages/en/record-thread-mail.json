@@ -17,6 +17,9 @@
   "from": "From {who}",
   "priced": "This file shows prices",
   "pricedOf": "{name} shows prices",
+  "invoice_one": "An e-invoice came with it: {files}",
+  "invoice_other": "{count} e-invoices came with it: {files}",
+  "readIn": "Read it in…",
   "cut": "It is longer than a message can be: its end is left out.",
   "files": "Files of the mail",
   "other": "Take it away",
@@ -25,6 +28,7 @@
   "cancel": "Cancel",
   "held": {
     "busy": "It is going in…",
+    "invoiceOnly": "There is only the invoice in this mail: read that one in",
     "reading": "The mail is being read",
     "refused": "This mail cannot stand here",
     "empty": "Drop the mail or paste its words first",

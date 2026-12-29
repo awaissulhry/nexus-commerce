@@ -25,6 +25,8 @@ export interface MailLook {
   readonly files: readonly { readonly key: string; readonly name: string; readonly sizeBytes: number }[]
   readonly leftOut: readonly { readonly name: string; readonly reason: SkipReason }[]
   readonly asks: readonly BroughtMailAsk[]
+  /** The e-invoices it brings, for who may read them in. */
+  readonly invoices: readonly string[]
 }
 
 export type MailFile =
@@ -78,6 +80,7 @@ export function heldBy(work: BroughtWork, now: Date): { readonly key: string } |
   if (work.file?.state === 'reading') return { key: 'held.reading' }
   if (work.file?.state === 'refused') return { key: 'held.refused' }
   if (work.file === null && work.text.trim() === '') return { key: 'held.empty' }
+  if (work.file?.state === 'read' && work.file.look.body === '' && work.file.look.files.length === 0) return { key: 'held.invoiceOnly' }
   if (asksWho(work) && work.contactId === '') return { refusal: 'NO_CONTACT' }
   const time = asksWhen(work) ? broughtTimeProblem(new Date(work.at), now) : null
   if (time) return { refusal: time }
@@ -120,5 +123,5 @@ export const cutBy = (work: BroughtWork): boolean => (work.file?.state === 'read
 export const SHOWN_LETTERS = 600
 export const beginningOf = (body: string): string => (body.length > SHOWN_LETTERS ? `${body.slice(0, SHOWN_LETTERS).trimEnd()}…` : body)
 
-/** What of it is not kept, without the little pictures of a signature. */
-export const notKept = (look: Pick<MailLook, 'leftOut'>): MailLook['leftOut'] => look.leftOut.filter((part) => part.reason !== 'inline')
+/** What of it is not kept, without the little pictures of a signature, and without an e-invoice that has a door of its own. */
+export const notKept = (look: Pick<MailLook, 'leftOut'> & Partial<Pick<MailLook, 'invoices'>>): MailLook['leftOut'] => look.leftOut.filter((part) => part.reason !== 'inline' && !look.invoices?.includes(part.name))

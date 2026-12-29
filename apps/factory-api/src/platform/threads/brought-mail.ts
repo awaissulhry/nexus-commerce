@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { FactoryClient } from '@nexus/factory-db'
+import { can } from '@nexus/factory-domain/core/permissions'
+import { PAYABLES_MANAGE } from '@nexus/factory-domain/payables/permissions'
 import { FILES_UPLOAD, THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ConflictError, DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -33,6 +35,7 @@ import { contextOf, ensureThread, officeRecord, writeMessage, type RecordRef } f
  *   POST /threads/<type>/<id>/mails/read   the dropped file, only read: who wrote it, when, its words and files, and why one of them cannot be kept. Nothing
  *                                          is kept, nobody is asked for the scanner
  *   POST /threads/<type>/<id>/mails/file   the same file, put in
+ *   POST /threads/<type>/<id>/mails/invoices   the e-invoices in it, for the window of Finance that reads them in
  *   POST /threads/<type>/<id>/mails        pasted words, with who wrote them and when
  *
  * Who may: whoever may answer the customer here (threads.post, the order's wall, the designer's wall), and add files where it has some. Then:
@@ -147,6 +150,11 @@ const leftOutOf = (parts: readonly InboundAttachment[]): LeftOut[] => parts.flat
 const namesOf = (parts: ParsedMail['parts']): string[] => parts.flatMap((entry) => (entry.kept ? [entry.part.name] : []))
 const contentsOf = (parts: ParsedMail['parts']): string[] => [...new Set(parts.flatMap((entry) => (entry.kept ? [entry.part.sha256] : [])))]
 
+/** An Italian e-invoice as it is saved or sent (.xml, or signed .p7m): no file of a chat, and Finance reads it in from its file (modules/payables/from-file). */
+const isInvoice = (part: { readonly name: string; readonly contentType: string }): boolean => /\.(xml|p7m)$/i.test(part.name) || /^(application|text)\/xml$|pkcs7-mime$/i.test(part.contentType)
+const invoicesOf = (parts: ParsedMail['parts']) => parts.flatMap((entry) => (!entry.kept && isInvoice(entry.part) && entry.body.length > 0 ? [{ name: entry.part.name, body: entry.body }] : []))
+const readsInvoices = (place: Place): boolean => place.scope.companyId !== null && can(actorOf(place.context), PAYABLES_MANAGE, { companyId: place.scope.companyId })
+
 export interface MailLook {
   readonly from: { readonly address: string; readonly name: string | null }
   readonly contactId: string | null
@@ -158,6 +166,8 @@ export interface MailLook {
   /** `key`: how the person says which of them shows prices. */
   readonly files: { readonly key: string; readonly name: string; readonly sizeBytes: number }[]
   readonly leftOut: LeftOut[]
+  /** The e-invoices it brings, for who may read them in (../../modules/payables/from-file); they are among `leftOut` too. */
+  readonly invoices: string[]
   /** What the person has to look at before it goes in ("It is the right mail"). */
   readonly asks: BroughtMailAsk[]
 }
@@ -170,10 +180,13 @@ export async function lookAtMail(caller: CommandCaller, asked: RecordRef, raw: B
   const body = broughtBodyOf(mail)
   const problem = at && broughtTimeProblem(at, serverClock.now())
   if (problem) throw refusal(problem)
-  if (body === '' && !mail.parts.some((entry) => entry.kept)) throw refusal('EMPTY')
+  const invoices = readsInvoices(place) ? invoicesOf(mail.parts).map((one) => one.name) : []
+  // One that brings an e-invoice and nothing else has nothing for the chat; Finance reads it in all the same.
+  if (body === '' && invoices.length === 0 && !mail.parts.some((entry) => entry.kept)) throw refusal('EMPTY')
   const asks = contactId ? (await caller.withClient((client) => askAgainst(client, place, { contactId, at, body, mailId, contents: contentsOf(mail.parts), names: namesOf(mail.parts) }))).asks : []
   return {
     asks: [...asks],
+    invoices,
     from: mail.from,
     contactId: mail.contactId,
     at: mail.at ? toUtcIso(mail.at) : null,
@@ -186,6 +199,13 @@ export async function lookAtMail(caller: CommandCaller, asked: RecordRef, raw: B
 
 /** Its subject without "Re:" and "Fwd:", and its words alone: an order's draft takes them into its own fields. */
 const saidOf = (mail: Pick<ReadMail, 'subject' | 'text'>): PutIn['said'] => ({ subject: plainSubject(mail.subject) || null, text: cleanBody(mail.text) })
+
+/** POST …/mails/invoices: the e-invoices of a dropped mail as files, for the window that reads them in. Nothing is kept, and the mail is not put in by it. */
+export async function invoicesOfMail(caller: CommandCaller, asked: RecordRef, raw: Buffer): Promise<{ files: { readonly name: string; readonly content: string }[] }> {
+  const place = await openPlace(caller, asked)
+  if (!readsInvoices(place)) throw new ForbiddenError()
+  return { files: invoicesOf((await readRaw(caller, place, raw)).parts).map((one) => ({ name: one.name, content: one.body.toString('base64') })) }
+}
 
 export interface PutIn {
   readonly contactId: string

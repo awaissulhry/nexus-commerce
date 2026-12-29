@@ -182,5 +182,5 @@ export function useFromFile({ api, companyId, today, may, onTaken }: { readonly 
       ) : null}
     </>
   ) : null
-  return { element, pick: () => input.current?.click(), open, drop, over }
+  return { element, pick: () => input.current?.click(), open, /** Files that were chosen somewhere else (the e-invoice of a mail). */ read, drop, over }
 }

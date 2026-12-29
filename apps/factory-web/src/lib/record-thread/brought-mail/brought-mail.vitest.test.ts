@@ -13,7 +13,7 @@ const NOW = '2026-12-29T12:00:00.000Z'
 const now = new Date(NOW)
 const ANNA = { id: 'c1', name: 'Anna Esempio' }
 const PAOLO = { id: 'c2', name: 'Paolo Esempio' }
-const LOOK: MailLook = { from: { address: 'anna@buyer-one.example.com', name: 'Anna Esempio' }, contactId: 'c1', at: '2026-12-28T09:00:00.000Z', body: 'Please make 15 jackets.', cut: false, files: [], leftOut: [], asks: [] }
+const LOOK: MailLook = { from: { address: 'anna@buyer-one.example.com', name: 'Anna Esempio' }, contactId: 'c1', at: '2026-12-28T09:00:00.000Z', body: 'Please make 15 jackets.', cut: false, files: [], leftOut: [], asks: [], invoices: [] }
 const read = (look: Partial<MailLook> = {}, more: Partial<BroughtWork> = {}): BroughtWork => ({ ...emptyWork(NOW), file: { state: 'read', name: 'order.eml', look: { ...LOOK, ...look } }, ...more })
 
 describe('what the one button waits for', () => {
@@ -74,6 +74,17 @@ describe('on an order’s draft', () => {
     expect(emptiedAgain({ ...before, ...filled }, filled, before)).toEqual({ subject: 'Spring jackets', note: ' ' })
     expect(emptiedAgain({ ...before, subject: filled.subject, note: 'Please make 15 jackets. In black.' }, filled, before).note).toBe('Please make 15 jackets. In black.')
     expect(filledFrom({ subject: '', note: '' }, { subject: 'x'.repeat(300), text: 'y'.repeat(5000) }, most)).toMatchObject({ subject: 'x'.repeat(200), note: 'y'.repeat(4000) })
+  })
+})
+
+describe('an e-invoice in the mail', () => {
+  it('has a door of its own and is no file that was lost; a mail with nothing else waits for that door', () => {
+    const leftOut = [{ name: 'IT01.xml.p7m', reason: 'type_not_allowed' as const }, { name: 'setup.exe', reason: 'type_not_allowed' as const }]
+    expect(notKept({ leftOut, invoices: ['IT01.xml.p7m'] })).toEqual([leftOut[1]])
+    // Who may not read it in is told that it was not kept.
+    expect(notKept({ leftOut, invoices: [] })).toEqual(leftOut)
+    expect(heldBy(read({ body: '', invoices: ['IT01.xml.p7m'] }), now)).toEqual({ key: 'held.invoiceOnly' })
+    expect(heldBy(read({ invoices: ['IT01.xml.p7m'] }), now)).toBeNull()
   })
 })
 

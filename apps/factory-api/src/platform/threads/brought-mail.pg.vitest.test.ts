@@ -21,6 +21,7 @@ let sara: Browser
 let saraId: string
 let colleague: Browser
 let reader: Browser
+let owner: Browser
 const one = newId()
 const two = newId()
 const quoteOne = newId()
@@ -91,6 +92,7 @@ beforeAll(async () => {
   ;({ browser: sara, id: saraId } = await person('sara', 'sales'))
   ;({ browser: colleague } = await person('carla', 'sales'))
   ;({ browser: reader } = await person('rita'))
+  ;({ browser: owner } = await person('olga', 'owner'))
 }, 180_000)
 afterEach(() => useScanner(undefined))
 afterAll(async () => {
@@ -300,6 +302,27 @@ describe('its files go the way of every file from outside', () => {
     ])
     expect((await sara.post(`/chat/messages/${(back.body as Json).messageId}/delete`, { for: 'EVERYONE' })).status).toBe(200)
     expect((await state()).map((row) => row.status)).toEqual(['DELETED', 'DELETED'])
+  })
+
+  it('an e-invoice is no file of the chat: who may read invoices in is offered it, and gets it as it lay in the mail; nobody else', async () => {
+    const xml = Buffer.from('<?xml version="1.0"?><p:FatturaElettronica>made-up</p:FatturaElettronica>')
+    const raw = mail({ subject: 'Invoice', text: 'Here is our invoice.', attachments: [{ filename: 'IT00000000000_00001.xml', contentType: 'text/xml', content: xml }] })
+    const invoices = (who: Browser, of = raw) => who.send('POST', `/threads/Quote/${quoteOne}/mails/invoices`, of, bytes)
+    expect((await look(raw)).body).toMatchObject({ files: [], invoices: [], leftOut: [{ name: 'IT00000000000_00001.xml', reason: 'type_not_allowed' }] })
+    expect((await invoices(sara)).status).toBe(403)
+    const seen = await look(raw, quoteOne, owner)
+    expect(seen.status, JSON.stringify(seen.body)).toBe(200)
+    expect(seen.body).toMatchObject({ invoices: ['IT00000000000_00001.xml'] })
+    const given = await invoices(owner)
+    expect(given.status, JSON.stringify(given.body)).toBe(200)
+    expect(given.body).toEqual({ files: [{ name: 'IT00000000000_00001.xml', content: xml.toString('base64') }] })
+    // The mail is not put in by it, and one of another customer's gives nothing away.
+    expect((await messages(quoteOne)).filter((row) => row.bodyText.includes('Here is our invoice.'))).toEqual([])
+    expect(codeOf(await invoices(owner, mail({ from: 'Luca <luca@buyer-two.example.com>', attachments: [{ filename: 'a.xml', contentType: 'text/xml', content: xml }] })))).toBe('OTHER_PARTY')
+    // Only the invoice and not a word: nothing for the chat, and the door all the same.
+    const only = mail({ subject: 'Re: invoice', text: '', attachments: [{ filename: 'b.xml.p7m', contentType: 'application/pkcs7-mime', content: xml }] })
+    expect((await look(only, quoteOne, owner)).body).toMatchObject({ body: '', invoices: ['b.xml.p7m'] })
+    expect(codeOf(await look(only))).toBe('EMPTY')
   })
 
   it('"This file shows prices": said of one file, only that one is closed for who sees no prices', async () => {

@@ -8,7 +8,8 @@
 .fw-brm-body { margin: 0; max-height: 220px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--nds-text-strong); }
 .fw-brm-files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--nds-space-4); overflow-wrap: anywhere; }
 .fw-brm-files > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-4) var(--nds-space-12); }
-.fw-brm-files svg { vertical-align: -2px; }
+.fw-brm-files svg, .fw-brm-invoice svg { vertical-align: -2px; }
+.fw-brm-invoice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8); overflow-wrap: anywhere; }
 .fw-brm-two { display: flex; flex-wrap: wrap; gap: var(--nds-space-12); }
 .fw-brm-two > * { flex: 1 1 220px; min-width: 0; }
 .fw-brm-ask { margin: 0 0 var(--nds-space-8); }
