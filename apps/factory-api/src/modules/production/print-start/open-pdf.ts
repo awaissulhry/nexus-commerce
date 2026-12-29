@@ -10,8 +10,8 @@ import decodeStream from 'pdf-lib/cjs/core/streams/DecodeStream.js'
 const MOST_UNPACKED = 16 * 1_048_576
 /** The lines of a file's own list of its objects: a drawing has some thousands. */
 const MOST_LISTED = 500_000
-/** An honest drawing of 100 MB opens in some seconds. */
-const MOST_MS = 10_000
+/** The steps of the reader: a paper of three hundred pages takes some forty thousand, whatever else the machine does. */
+const MOST_STEPS = 8_000_000
 
 /** It is no drawing of ours to open: it stays closed. */
 export class PdfTooBig extends Error {}
@@ -52,14 +52,13 @@ lists.parseEntries = function parseEntries() {
   return readList.call(this)
 }
 
-// The time it takes to open is looked at on the way.
-const LOOKS_APART = 4_096
-let until = Number.POSITIVE_INFINITY
-let looks = 0
+// Each step of the reader looks for a word: they are counted.
+let steps = Number.POSITIVE_INFINITY
 const words = ((baseParser as unknown as { readonly default?: typeof baseParser }).default ?? baseParser).prototype as unknown as { matchKeyword(this: unknown, keyword: readonly number[]): boolean }
 const matches = words.matchKeyword
 words.matchKeyword = function matchKeyword(keyword) {
-  if (++looks % LOOKS_APART === 0 && performance.now() > until) {
+  steps -= 1
+  if (steps < 0) {
     over = true
     throw new PdfTooBig('This PDF takes too long to open.')
   }
@@ -68,12 +67,12 @@ words.matchKeyword = function matchKeyword(keyword) {
 
 let turn: Promise<unknown> = Promise.resolve()
 
-/** Opens one PDF after the other: what is left to unpack is counted for the one that is open. `most` and `mostMs`: a test's own. */
-export function openPdf(bytes: Uint8Array, options: LoadOptions = {}, most = MOST_UNPACKED, mostMs = MOST_MS): Promise<PDFDocument> {
+/** Opens one PDF after the other: what is left to unpack is counted for the one that is open. `most` and `mostSteps`: a test's own. */
+export function openPdf(bytes: Uint8Array, options: LoadOptions = {}, most = MOST_UNPACKED, mostSteps = MOST_STEPS): Promise<PDFDocument> {
   const mine = turn.then(async () => {
     left = most
     over = false
-    until = performance.now() + mostMs
+    steps = mostSteps
     try {
       const pdf = await PDFDocument.load(bytes, { updateMetadata: false, ...options })
       // An object that cannot be read is passed over by the reader: then the file is not the one that was sent.
@@ -81,7 +80,7 @@ export function openPdf(bytes: Uint8Array, options: LoadOptions = {}, most = MOS
       return pdf
     } finally {
       left = Number.POSITIVE_INFINITY
-      until = Number.POSITIVE_INFINITY
+      steps = Number.POSITIVE_INFINITY
     }
   })
   turn = mine.catch(() => undefined)

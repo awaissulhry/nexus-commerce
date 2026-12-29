@@ -166,16 +166,33 @@ describe('a mail is read once, whatever is in it', () => {
     expect(cleanInboundText(`a${spaces}b`)).toBe('a …')
     expect(cleanInboundText(`a \t${' '.repeat(50)}\nb`)).toBe('a\nb')
     expect(textOfHtml(`<p>a${spaces}</p><p>b</p>`)).toBe('a\nb\n')
-    expect(textOfHtml(`<p>first</p>${'<b><i>'.repeat(300_000)}last`)).toBe('first\n')
-    expect(sanitiseMailHtml(`<p>first</p>${'<b>'.repeat(300_000)}last`)).toMatch(/^<p>first<\/p>/)
-    expect(sanitiseMailHtml(`<p>first</p>${'<b>'.repeat(1_000)}${'</q>'.repeat(300_000)}`)).toMatch(/^<p>first<\/p>/)
-    expect(performance.now() - from).toBeLessThan(2_000)
+    // What is not read is said. Where a comment or a word element ends, the reader alone knows.
+    for (const before of ['', '<!-->', '<a title="<style ">', '<svg><title/>', '<textarea/>', '<!doctype <script >', '<!--<b></b>-->', '<a title="</b>">']) {
+      const html = `<p>first</p>${before}${'<b>'.repeat(100_000)}last`
+      expect(sanitiseMailHtml(html), before).toBeNull()
+      expect(textOfHtml(html), before).toMatch(/^first\n+The rest of this mail could not be shown\./)
+    }
+    const stray = `<p>first</p>${'<b>'.repeat(900)}${'</q>'.repeat(3_000_000)}<p>last</p>`
+    expect(sanitiseMailHtml(stray)).toMatch(/^<p>first<\/p>.*could not be shown/s)
+    expect(performance.now() - from).toBeLessThan(6_000)
   })
 
-  it('an honest long mail is read to its end: lines, breaks and rows that a program did not close', () => {
-    const html = `<table>${'<tr><td>row</td></tr>'.repeat(5_000)}</table>${'words<br>'.repeat(5_000)}${'<p>line'.repeat(1_500)}<p>the end</p>`
-    expect(sanitiseMailHtml(html)).toMatch(/the end<\/p>/)
-    expect(textOfHtml(html)).toMatch(/the end\n$/)
+  it('an honest long mail is read to its end, also where its ends are left out, as HTML allows', () => {
+    const honest = {
+      'breaks and rows': `<table>${'<tr><td>row</td></tr>'.repeat(5_000)}</table>${'words<br>'.repeat(5_000)}`,
+      'lines without an end': '<p>line'.repeat(5_000),
+      'lines, each in a box of its own': '<div>line</div>'.repeat(5_000) + '<h2>head</h2><blockquote>words</blockquote>'.repeat(2_000),
+      'points without an end': `<ul>${'<li>point'.repeat(5_000)}</ul>`,
+      'a table without the ends of its cells and rows': `<table><tbody>${'<tr><td>pieces<td>12'.repeat(3_000)}</table>`,
+      'drawings of a mail program in their cells': `<table>${'<tr><td><v:rect><v:fill/></td></tr>'.repeat(3_000)}</table>`,
+      'elements in comments and in the style sheet': `<!--[if mso]>${'<v:fill><b>'.repeat(3_000)}<![endif]--><style>${'<b>'.repeat(3_000)}</style>`,
+    }
+    const picture = `<img alt="Seed" src="data:image/png;base64,${'iVBORw0KGgo'.repeat(400_000)}">`
+    for (const [name, html] of Object.entries({ ...honest, 'a large picture written into it': picture, 'both': picture + honest['lines without an end'] })) {
+      const mail = `${html}<p>Please deliver by Friday.</p>`
+      expect(sanitiseMailHtml(mail), name).toMatch(/Please deliver by Friday\.<\/p>/)
+      expect(textOfHtml(mail), name).toMatch(/Please deliver by Friday\.\n$/)
+    }
   })
 })
 

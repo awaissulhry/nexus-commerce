@@ -1,4 +1,4 @@
-import { deflateSync } from 'node:zlib'
+import { crc32, deflateSync } from 'node:zlib'
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import { pdfPages } from '../shipment-pack/pdf-merge'
@@ -54,6 +54,35 @@ describe('a courier’s own label among the papers', () => {
     }
     // What only a label printer reads was never a page here.
     expect(await given('application/zpl', Buffer.from('^XA^XZ'))).toEqual([])
+  })
+
+  it('prints the points as they are, also where a colour is see-through or a list of colours comes along', async () => {
+    // A bar in black beside white, in four ways to write it.
+    const made = async (colour: number, row: readonly number[], parts: readonly (readonly [string, readonly number[]])[]) => {
+      const chunk = (type: string, data: Buffer) => {
+        const out = Buffer.alloc(data.length + 12)
+        out.writeUInt32BE(data.length)
+        out.write(type, 4, 'latin1')
+        data.copy(out, 8)
+        out.writeUInt32BE(crc32(out.subarray(4, data.length + 8)), data.length + 8)
+        return out
+      }
+      const head = Buffer.from([0, 0, 0, 2, 0, 0, 0, 1, 8, colour, 0, 0, 0])
+      const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), ...parts.map(([type, data]) => chunk(type, Buffer.from(data))), chunk('IDAT', deflateSync(Buffer.from([0, ...row]))), chunk('IEND', Buffer.alloc(0))])
+      return Buffer.from((await given('image/png', png))[0]!).toString('latin1')
+    }
+    const list = Array.from({ length: 256 }, (_, index) => [255 - index, 255 - index, 255 - index]).flat()
+    const grey = await made(0, [0, 255], [['tRNS', [0, 255]]])
+    const listed = await made(3, [255, 0], [['PLTE', list], ['tRNS', [0]]])
+    const colours = await made(2, [0, 0, 0, 255, 255, 255], [['PLTE', list]])
+    const colour = await made(2, [0, 0, 0, 255, 255, 255], [['tRNS', [0, 255, 0, 255, 0, 255]]])
+    for (const [name, pdf] of Object.entries({ grey, listed, colours, colour })) {
+      expect(pdf, name).toMatch(/\/Subtype \/Image/)
+      // No colour is left out by its number, and no point is read as a place in a list.
+      expect(pdf, name).not.toMatch(/\/Mask \[|\/Indexed/)
+    }
+    // A plain list of colours stays one.
+    expect(await made(3, [255, 0], [['PLTE', list]])).toMatch(/\/Indexed/)
   })
 
   it('a paper of theirs that cannot be read never keeps ours from printing', async () => {
