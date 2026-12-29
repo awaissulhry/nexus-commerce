@@ -7,6 +7,7 @@ import { ACCEPT } from '../api'
 import { atField, filingHeld, noticeToConfirm } from '../model'
 import type { CalendarPageActions, CalendarPageModel, FilingState } from '../view-model'
 import { problemText, useDay, useWords } from './parts'
+import { dayAtPlant } from '../../../../lib/i18n/clock'
 
 /**
  * Record RLS notice (design pop:rls-filing; from the RLS panel): the day it was filed on the INAIL portal (today or
@@ -105,7 +106,7 @@ export function FilingDialog({ model, state, actions }: { model: CalendarPageMod
               {pending && (
                 <div className="fw-hs-form-row">
                   <Field label={t('filing.filedOn')} required hint={t('filing.filedHint')} error={error('filedOn')}>
-                    <DateField value={state.draft.filedOn} onChange={(filedOn) => actions?.onFilingDraft?.({ ...state.draft, filedOn })} max={model.today} ariaLabel={t('filing.filedOn')} />
+                    <DateField value={state.draft.filedOn} onChange={(filedOn) => actions?.onFilingDraft?.({ ...state.draft, filedOn })} max={dayAtPlant(notice?.siteId, model.today)} ariaLabel={t('filing.filedOn')} />
                   </Field>
                   <Field label={t('filing.reference')} required hint={t('filing.referenceHint')} error={error('reference')}>
                     <Input value={state.draft.reference} maxLength={100} onChange={(event) => actions?.onFilingDraft?.({ ...state.draft, reference: event.target.value })} />

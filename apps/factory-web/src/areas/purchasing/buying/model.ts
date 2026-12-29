@@ -10,6 +10,7 @@ import { decimalValue, phrase, type Phrase } from '../../_shared/buying/model'
 import type { BuyRequest } from '../requests/api'
 import type { CameRow, OrderedRow, OrderNowBody, OrderWindowFacts, RequestRef, Uom } from './api'
 import { pageTimeZone } from '../../../lib/i18n/clock'
+import { quantityInField, readQuantity, twoWaysPhrase } from '../../../lib/typed-quantity'
 
 /**
  * Buying's rules, without a page: the tabs, what a row says (why it is to buy, what is left, by when), the groups one press orders, the
@@ -162,16 +163,11 @@ export function alsoCounted(row: BuyRequest, rows: readonly BuyRequest[]): BuyRe
 // ---- numbers typed by a person ----
 /** A quantity as typed ("12,5") in the way the server takes it; null: not a number above 0. */
 export function typedQuantity(text: string): string | null {
-  const plain = text.trim().replace(/\s/g, '').replace(',', '.')
-  return /^\d{1,12}(\.\d{1,4})?$/.test(plain) && Number(plain) > 0 ? plain : null
+  const read = readQuantity(text)
+  return read !== null && Number(read) > 0 ? read : null
 }
 /** A stored decimal as a person types it: no zeros behind, the language's mark. */
-export const asTyped = (text: string | null | undefined, comma: boolean): string => {
-  const value = decimalValue(text)
-  if (value === null) return ''
-  const plain = String(text).includes('.') ? String(text).replace(/0+$/, '').replace(/\.$/, '') : String(text)
-  return comma ? plain.replace('.', ',') : plain
-}
+export const asTyped = (text: string | null | undefined, comma: boolean): string => (decimalValue(text) === null ? '' : quantityInField(text, comma ? 'it' : 'en'))
 /** A price as typed, at least two decimals ("1,20"). */
 export const priceAsTyped = (text: string | null | undefined, comma: boolean): string => {
   const plain = asTyped(text, false)
@@ -283,7 +279,7 @@ export interface OrderDraft {
 export function orderHeld(draft: OrderDraft, today: string, seesCost: boolean): Phrase | null {
   if (draft.lines.length === 0) return phrase('window.held.empty')
   const wrong = draft.lines.find((line) => typedQuantity(line.quantity) === null)
-  if (wrong) return phrase('window.held.quantity', { thing: wrong.item.name })
+  if (wrong) return twoWaysPhrase(wrong.quantity) ?? phrase('window.held.quantity', { thing: wrong.item.name })
   const priced = seesCost ? draft.lines.find(badPrice) : undefined
   if (priced) return phrase('window.held.price', { thing: priced.item.name })
   if (!draft.needDate) return phrase('window.held.day')

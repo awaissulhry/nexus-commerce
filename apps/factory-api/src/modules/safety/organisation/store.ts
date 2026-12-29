@@ -155,6 +155,7 @@ export async function noticeViews(client: Client, context: OfficeContext, rows: 
     appointmentId: row.appointmentId,
     role: row.appointment.role as SafetyRole,
     appointee: appointeeName({ employee: row.appointment.employee as AppointmentRow['employee'], outsideName: row.appointment.outsideName }),
+    siteId: row.appointment.siteId,
     site: row.appointment.site ? { code: row.appointment.site.code, name: row.appointment.site.name } : null,
     appointedFrom: dayOf(row.appointment.fromDate),
     dueOn: dayOf(row.dueOn),

@@ -2,6 +2,7 @@ import { quantityOf } from '@nexus/factory-domain/purchasing/ask-to-buy/ask-to-b
 import { isApiError, issuePath } from '../../../../lib/api/errors'
 import { phrase, type Loaded, type Phrase } from '../../../_shared/buying/model'
 import type { AskAnswer, AskBody, AskedRequest, AskMaterial, AskOptions, ShortageAnswer, ShortageBody, Uom } from './api'
+import { readQuantity, twoWaysPhrase } from '../../../../lib/typed-quantity'
 
 /**
  * Ask to buy (B-W2b-332; design purchasing.requests pop:ask "Material, quantity, date, reason, work order — Send request";
@@ -141,12 +142,12 @@ export function sendHeld(model: Pick<AskModel, 'can' | 'draft' | 'options' | 'bu
     const material = materialOf(model.options.value, draft.itemId)
     if (draft.notInList) {
       if (draft.description.trim() === '') return phrase('held.say')
-      if (quantityOf(draft.quantity) === null) return phrase('held.quantity')
+      if (quantityOf(readQuantity(draft.quantity) ?? '') === null) return twoWaysPhrase(draft.quantity) ?? phrase('held.quantity')
       if (!draft.uom) return phrase('held.unit')
     } else {
       if (!material) return phrase('held.material')
       if (material.colours.length > 1 && !draft.itemColourId) return phrase('held.colour')
-      if (quantityOf(draft.quantity) === null) return phrase('held.quantity')
+      if (quantityOf(readQuantity(draft.quantity) ?? '') === null) return twoWaysPhrase(draft.quantity) ?? phrase('held.quantity')
       if (!draft.uom || !material.units.includes(draft.uom)) return phrase('held.unit')
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.needDate) || draft.needDate < today) return phrase('held.needDate')
@@ -162,7 +163,7 @@ export function askBodyOf(draft: AskDraft): AskBody {
     itemId: draft.notInList ? null : draft.itemId!,
     itemColourId: draft.notInList ? null : draft.itemColourId,
     description: draft.description.trim() || null,
-    quantity: draft.quantity.trim().replace(',', '.'),
+    quantity: readQuantity(draft.quantity) ?? '',
     uom: draft.uom!,
     needDate: draft.needDate,
     reason: draft.reason.trim(),

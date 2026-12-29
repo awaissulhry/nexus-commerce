@@ -31,6 +31,7 @@ import type {
 } from './api'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../lib/i18n/rights'
+import { readQuantity, twoWaysPhrase } from '../../../lib/typed-quantity'
 
 /**
  * Purchasing › Returns & claims (SCR-131; design purchasing.claims), the pure rules every part of the page shares: what
@@ -293,15 +294,16 @@ export interface DdtDraft {
 }
 export const NO_DDT: DdtDraft = Object.freeze({ transportBy: 'SENDER', carrier: '', packages: '1', grossWeightKg: '', appearance: '', remarks: '' }) as DdtDraft
 
-const decimal = (text: string) => text.trim().replace(',', '.')
-export const isPositive = (text: string, places = 4) => new RegExp(`^\\d+(\\.\\d{1,${places}})?$`).test(decimal(text)) && Number(decimal(text)) > 0
+/** A typed quantity as the API reads it; '': none, or one that could be two. */
+const decimal = (text: string) => readQuantity(text) ?? ''
+export const isPositive = (text: string, places = 4) => Number(readQuantity(text, places)) > 0
 const isWhole = (text: string) => /^\d+$/.test(text.trim())
 
 /** Why the DDT block is not complete, or null (who carries, the carrier's name, packages, gross weight). */
 export function ddtHeld(draft: DdtDraft): Words | null {
   if (draft.transportBy === 'CARRIER' && draft.carrier.trim() === '') return words('ddt.held.carrier')
   if (!isWhole(draft.packages) || Number(draft.packages) < 1) return words('ddt.held.packages')
-  if (!isPositive(draft.grossWeightKg, 3)) return words('ddt.held.weight')
+  if (!isPositive(draft.grossWeightKg, 3)) return twoWaysPhrase(draft.grossWeightKg) ?? words('ddt.held.weight')
   return null
 }
 
@@ -438,7 +440,7 @@ function goodsAndReasonHeld(draft: ReturnDraft): Words | null {
     const typed = places.filter((row) => (draft.quantities[row.location.id] ?? '').trim() !== '')
     for (const row of typed) {
       const text = draft.quantities[row.location.id]!
-      if (!/^\d+([.,]\d{1,4})?$/.test(text.trim())) return words('ret.held.quantity', { place: row.location.code })
+      if (decimal(text) === '') return twoWaysPhrase(text) ?? words('ret.held.quantity', { place: row.location.code })
       if (Number(decimal(text)) > Number(row.onHand)) return words('ret.held.tooMuch', { place: row.location.code, onHand: plain(row.onHand) })
     }
     if (!typed.some((row) => Number(decimal(draft.quantities[row.location.id]!)) > 0)) return words('ret.held.nothing')

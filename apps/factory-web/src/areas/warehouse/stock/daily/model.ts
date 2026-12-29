@@ -3,9 +3,9 @@ import type { Demand, ReservedKey, Uom } from '../../../_shared/stock/api'
 import { decimalValue, phrase, writeProblem, type Phrase } from '../../../_shared/stock/model'
 import type { PickerReason } from '../../../_shared/reasons/api'
 import type { CapturedPhoto } from '@nexus/ui/components/PhotoCapture/index'
-import { typedDecimal } from '../adjust/model'
 import type { HoldPreview, HoldRow, WriteOffLine } from './api'
 import { whichBody, type WhichPicks } from '../../stock-now/now/which'
+import { readQuantity, readTwoWays } from '../../../../lib/typed-quantity'
 
 /**
  * The warehouse's every-day rules (B-W2a-64), pure, shared by Stock (SCR-060), Movements (SCR-064), Hides (SCR-200) and
@@ -291,7 +291,7 @@ export const blankWriteOff = (): WriteOffDraft => ({ reasonCode: '', note: '', r
 
 /** A typed quantity ("1,5", "1.5", "1 234,5") → a number; null when it is not one. */
 export function typedNumber(text: string): number | null {
-  const plain = typedDecimal(text)
+  const plain = readQuantity(text)
   return plain === null ? null : Number(plain)
 }
 
@@ -313,7 +313,10 @@ export function writeOffHeld(target: WriteOffTarget, draft: WriteOffDraft, reaso
   } else {
     if (target.hold) return phrase('wo.held.lotOnHold', { code: target.lot?.code ?? '' })
     const value = typedNumber(draft.quantity)
-    if (value === null || value <= 0) return phrase('wo.held.quantity')
+    if (value === null || value <= 0) {
+      const two = readTwoWays(draft.quantity)
+      return two ? phrase('wo.held.twoWays', two) : phrase('wo.held.quantity')
+    }
     if (value > (decimalValue(target.onHand) ?? 0) + 0.00005) return phrase('wo.held.tooMuch', { quantity: target.onHand })
   }
   if (!draft.reasonCode) return phrase('wo.held.reason')

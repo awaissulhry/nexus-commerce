@@ -127,7 +127,8 @@
         "note": "La nota è di 500 caratteri al massimo.",
         "pastDate": "La giacenza a una data passata non si modifica.",
         "noRight": "Il tuo ruolo non può spostare giacenza.",
-        "pickRows": "Seleziona prima le righe da spostare."
+        "pickRows": "Seleziona prima le righe da spostare.",
+        "twoWays": "Potrebbero essere due numeri. Scrivi {small} oppure {large}."
       },
       "problem": {
         "blocked": "L'ubicazione è bloccata (un inventario, un danno o una pulizia): non entra né esce nulla.",

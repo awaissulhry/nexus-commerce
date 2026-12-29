@@ -3,6 +3,7 @@ import { decimalValue, type Phrase } from '../../../_shared/stock/model'
 // B-W2b-327: the warehouse rules an adjustment meets (the value above which it waits for a yes) and its posting date.
 import type { DepthAdjustInput, PostingCheck } from '../depth/api'
 import { postingHeldOf, type ApprovalNotice, type Loaded } from '../depth/model'
+import { readQuantity } from '../../../../lib/typed-quantity'
 
 /**
  * Adjust stock (design st-adjust / mv-adjust: ONE dialog for Stock and Movements), pure: what it adjusts (one stock key
@@ -66,35 +67,26 @@ export interface AdjustActions {
 
 export const blankDraft = (target: AdjustTarget): AdjustDraft => ({ direction: 'OUT', locationId: target.location.id, quantity: '', note: '', reference: '', unitCost: '' })
 
-/** A typed decimal ("1,5", "1.5", "1 234,5") → "1.5", or null when it is not one (at most `scale` decimals). */
-export function typedDecimal(text: string, scale = 4): string | null {
-  const plain = text.trim().replace(/\s/g, '')
-  if (!plain) return null
-  const normal = plain.includes(',') && plain.includes('.') ? plain.replace(/\./g, '').replace(',', '.') : plain.replace(',', '.')
-  if (!new RegExp(`^\\d{1,12}(\\.\\d{1,${scale}})?$`).test(normal)) return null
-  return normal
-}
-
 export type AdjustCheck = 'quantity' | 'tooMuch' | 'note' | 'unitCost' | 'location' | 'posting'
 
 /** What still holds the post, in order (the first one names the held button's reason). */
 export function adjustChecks(model: Pick<AdjustDialogModel, 'target' | 'draft' | 'withCost'> & Partial<Pick<AdjustDialogModel, 'postingCheck'>>): AdjustCheck[] {
   const { draft, target } = model
   const checks: AdjustCheck[] = []
-  const quantity = typedDecimal(draft.quantity)
+  const quantity = readQuantity(draft.quantity)
   if (quantity === null || Number(quantity) <= 0) checks.push('quantity')
   else if (draft.direction === 'OUT' && Number(quantity) > (decimalValue(target.onHand) ?? 0)) checks.push('tooMuch')
   if (!draft.locationId) checks.push('location')
   const note = draft.note.trim()
   if (note.length === 0 || note.length > 500) checks.push('note')
-  if (model.withCost && draft.unitCost.trim() && typedDecimal(draft.unitCost, 6) === null) checks.push('unitCost')
+  if (model.withCost && draft.unitCost.trim() && readQuantity(draft.unitCost, 6) === null) checks.push('unitCost')
   if (postingHeldOf({ day: draft.postingDay ?? '', check: model.postingCheck ?? null, lockReason: draft.lockReason ?? '' })) checks.push('posting')
   return checks
 }
 
 /** On hand before and after at the place it changes; `after` null for an increase at another place (unknown there). */
 export function adjustPreview(model: Pick<AdjustDialogModel, 'target' | 'draft'>): { before: number | null; after: number | null; delta: number | null; place: 'row' | 'other' } {
-  const quantity = typedDecimal(model.draft.quantity)
+  const quantity = readQuantity(model.draft.quantity)
   const delta = quantity === null ? null : (model.draft.direction === 'IN' ? 1 : -1) * Number(quantity)
   const atRow = model.draft.direction === 'OUT' || model.draft.locationId === model.target.location.id
   const before = atRow ? (decimalValue(model.target.onHand) ?? 0) : null
@@ -105,7 +97,7 @@ export function adjustPreview(model: Pick<AdjustDialogModel, 'target' | 'draft'>
 export function adjustBody(model: Pick<AdjustDialogModel, 'target' | 'draft' | 'withCost'> & Partial<Pick<AdjustDialogModel, 'postingCheck'>>): DepthAdjustInput {
   const { target, draft } = model
   const reference = draft.reference.trim()
-  const unitCost = model.withCost && draft.unitCost.trim() ? typedDecimal(draft.unitCost, 6) : null
+  const unitCost = model.withCost && draft.unitCost.trim() ? readQuantity(draft.unitCost, 6) : null
   return {
     siteId: target.siteId,
     itemId: target.item.id,
@@ -114,7 +106,7 @@ export function adjustBody(model: Pick<AdjustDialogModel, 'target' | 'draft' | '
     ...(target.hide ? { hideId: target.hide.id } : {}),
     locationId: draft.direction === 'OUT' ? target.location.id : draft.locationId,
     direction: draft.direction,
-    quantity: typedDecimal(draft.quantity) ?? '0',
+    quantity: readQuantity(draft.quantity) ?? '0',
     note: draft.note.trim(),
     ...(reference ? { reference } : {}),
     ...(unitCost ? { unitCost: Number(unitCost).toFixed(6) } : {}),

@@ -12,7 +12,7 @@ import { canFor, COLOURS, ITEMS, ledgerRow, LOCATIONS, LOTS, named, SITE, stockR
 import { isWorkOrderMove, reverseHeldKey } from '../../_shared/stock/model'
 import { designScreen as movesScreen } from '../moves/fixtures'
 import { adjustKeyOf, explainsFigure, ledgerQueryOf, mirrorOf, movesAddressOf, movesQueryString, MOVE_BAR, MOVE_TILES, PERIODS, reverseProblemKey, runningBalances, tileActive, tileCount, tileFilter, writeOffHeldKey } from '../moves/model'
-import { adjustBody, adjustChecks, adjustPreview, adjustProblemKey, blankDraft, typedDecimal, type AdjustTarget } from './adjust/model'
+import { adjustBody, adjustChecks, adjustPreview, adjustProblemKey, blankDraft, type AdjustTarget } from './adjust/model'
 import { designScreen as stockScreen, ROWS } from './fixtures'
 import { adjustHeldKey, asOfParam, dailyCan, holdHeldKey, holdSubjectsOf, movesAsGarment, onHandPerUnit, overReservedKeys, reservedPerUnit, scanTarget, STOCK_BAR, STOCK_TILES, STOCK_VIEWS, stockAddressOf, stockLines, stockNotices, stockQueryString, tileLots, underTiles, visibleLines } from './model'
 import { holdOf } from './demo/fixtures'
@@ -171,14 +171,6 @@ describe('Stock every day (B-W2a-64): reservations per row, holds, as of a date,
 describe('Adjust stock (one dialog for Stock and Movements)', () => {
   const target: AdjustTarget = { siteId: SITE.id, siteCode: SITE.code, item: ITEMS.leather, colour: COLOURS.black, lot: LOTS.nappa, hide: { id: 'h1', code: 'HD-1' }, location: named(LOCATIONS.cutting), onHand: '31.2000' }
 
-  it('reads a typed decimal in either language', () => {
-    expect(typedDecimal('1,5')).toBe('1.5')
-    expect(typedDecimal('1.234,5')).toBe('1234.5')
-    expect(typedDecimal(' 12 ')).toBe('12')
-    expect(typedDecimal('1,23456')).toBeNull()
-    expect(typedDecimal('abc')).toBeNull()
-  })
-
   it('holds the post with the missing field named, and previews the change', () => {
     const draft = blankDraft(target)
     expect(adjustChecks({ target, draft, withCost: false })).toEqual(['quantity', 'note'])
@@ -186,6 +178,14 @@ describe('Adjust stock (one dialog for Stock and Movements)', () => {
     expect(adjustChecks({ target, draft: { ...draft, quantity: '1', note: 'x', unitCost: 'abc' }, withCost: true })).toEqual(['unitCost'])
     expect(adjustPreview({ target, draft: { ...draft, quantity: '1,5' } })).toMatchObject({ before: 31.2, after: 29.7, place: 'row' })
     expect(adjustPreview({ target, draft: { ...draft, direction: 'IN', locationId: 'other', quantity: '2' } })).toMatchObject({ before: null, after: null, delta: 2, place: 'other' })
+  })
+
+  it('asks how a number is meant that could be two, before anything is posted', () => {
+    const says = (quantity: string, unitCost = '') => adjustChecks({ target, withCost: true, draft: { ...blankDraft(target), note: 'Counted again', quantity, unitCost } })
+    expect(says('1,250')).toEqual(['quantity'])
+    expect([says('1,5'), says('1.5000')]).toEqual([[], []])
+    // A cost has up to six decimals, and the same doubt.
+    expect([says('1', '0,123456'), says('1', '1.250'), says('1', '1,1234567')]).toEqual([[], ['unitCost'], ['unitCost']])
   })
 
   it('the request: the row’s key, a decrease at the row’s place, a cost only with the grain', () => {
