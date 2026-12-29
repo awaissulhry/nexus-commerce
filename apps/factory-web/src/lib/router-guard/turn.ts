@@ -27,6 +27,8 @@ export function takeTurns({ now, reads, later }: { readonly now: () => number; /
   const end = (): void => {
     open -= 1
     endedAt = now()
+    // The next page's looks ahead wait again, also when nobody asked in between.
+    if (free) later(() => (free = free && !quiet()), QUIET_MS)
   }
   const wait = (): Promise<void> =>
     new Promise((go) => {
@@ -39,7 +41,7 @@ export function takeTurns({ now, reads, later }: { readonly now: () => number; /
           go()
         } else later(look, LOOK_MS)
       }
-      look()
+      later(look, LOOK_MS)
     })
   return {
     asked: (answer) => {
@@ -51,7 +53,7 @@ export function takeTurns({ now, reads, later }: { readonly now: () => number; /
         free = !quiet()
         return Promise.resolve()
       }
-      return (waiting ??= wait())
+      return quiet() ? Promise.resolve() : (waiting ??= wait())
     },
   }
 }
