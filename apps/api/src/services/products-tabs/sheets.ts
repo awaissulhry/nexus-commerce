@@ -7,7 +7,7 @@ import { workspaceIdForQuery } from '../../lib/workspace-context.js'
 import { envEnabled } from '../../utils/env-flag.js'
 import { logger } from '../../utils/logger.js'
 import { resolveBusinessIdentity } from '../business-identity.service.js'
-import { mailRefusedWords, mailsHeldWords, mailsLeave, sendEmail } from '../email/transport.js'
+import { mailRefusedWords, mailsHeldWords, pressedMailsLeave, sendEmail } from '../email/transport.js'
 import type { Actor } from '../pim/family-moves.service.js'
 import { SHEET_LANGS, sheetProducts, type SheetLang } from './sheet-data.js'
 import { measure, qrOf, sheetPdf } from './sheet-pdf.js'
@@ -44,14 +44,14 @@ async function make(ids: readonly string[], ask: SheetAsk) {
   if (!products.length) throw new SheetError('These products are not here any more.', 404)
   return { products, house: from, pages: sheetPages(products, ask, from, measure, qrOf, new Date()).map((p) => ({ ...p, marks: p.marks.map(rounded) })) }
 }
-/** Off by default: a mail to a shop is a message to a person outside. */
-const lands = () => envEnabled('NEXUS_ENABLE_SHEET_MAIL') && mailsLeave()
-const heldMail = () => `${mailsHeldWords() ?? 'Sending is switched off on this server.'} Download the PDF and send it yourself.`
+/** A mail to a shop is a message to a person outside: it goes only after a press, and only when mails may leave (transport.ts). */
+const lands = () => pressedMailsLeave('NEXUS_ENABLE_SHEET_MAIL')
+const heldMail = async () => `${(await mailsHeldWords()) ?? 'Sending is switched off on this server.'} Download the PDF and send it yourself.`
 export async function sheetsView(ids: readonly string[], ask: SheetAsk): Promise<SheetsView> {
-  const { products, pages } = await make(ids, ask), langs = ask.lang === 'both' ? (['it', 'en'] as const) : [ask.lang]
+  const { products, pages } = await make(ids, ask), on = await lands(), langs = ask.lang === 'both' ? (['it', 'en'] as const) : [ask.lang]
   return {
     pages, products: products.map((p) => ({ id: p.id, name: p.name[firstLang(ask.lang)] })), lacks: langs.map((lang) => ({ lang, ids: products.filter((p) => p.lacks.includes(lang)).map((p) => p.id) })).filter((l) => l.ids.length),
-    noCode: ask.codes ? products.reduce((n, p) => n + p.colours.reduce((k, c) => k + c.sizes.filter((z) => !z.code).length, 0), 0) : 0, title: titleFor(ask.who, firstLang(ask.lang)), mail: { on: lands(), words: lands() ? null : heldMail() },
+    noCode: ask.codes ? products.reduce((n, p) => n + p.colours.reduce((k, c) => k + c.sizes.filter((z) => !z.code).length, 0), 0) : 0, title: titleFor(ask.who, firstLang(ask.lang)), mail: { on, words: on ? null : await heldMail() },
   }
 }
 const WHO = { SHOPS: 'shops', INSIDE: 'ONLY-FOR-US', PUBLIC: 'everybody' } as const
@@ -67,7 +67,7 @@ export async function mailSheets(ids: readonly string[], ask: SheetAsk, mail: { 
   const to = mail.to.trim().toLowerCase()
   if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]{2,}$/.test(to)) throw new SheetError('This is not an e-mail address.', 400)
   if (ask.who === 'INSIDE') { const inTeam = await prisma.workspaceMembership.count({ where: { workspaceId: workspaceIdForQuery(), status: 'active', user: { status: 'active', email: { equals: to, mode: 'insensitive' } } } }); if (!inTeam) throw new SheetError('“Inside” sheets show your cost. They go only to people of your team.', 403) }
-  if (!lands()) throw new SheetError(heldMail())
+  if (!(await lands())) throw new SheetError(await heldMail())
   const found = await resolveBusinessIdentity()
   if (!found.ok) throw new SheetError('Settings › Company needs a name and an e-mail first: the shop must see who writes.')
   const pdf = await sheetsPdf(ids, ask)
@@ -77,7 +77,7 @@ export async function mailSheets(ids: readonly string[], ask: SheetAsk, mail: { 
   const sent = await sendEmail({ to, ...(found.identity.emailFrom ? { from: found.identity.emailFrom } : {}), replyTo: actor.email || found.identity.supportEmail, subject, text: `${text}\n\n${found.identity.brandName}`, tag: 'print-sheets', attachments: [{ filename: pdf.name, content: pdf.bytes, contentType: 'application/pdf' }] })
   if (!sent.ok) {
     logger.warn('print sheets: the mail did not go out', { error: sent.error })
-    throw new SheetError(mailRefusedWords(sent, found.identity.emailFrom), 502)
+    throw new SheetError(await mailRefusedWords(sent, found.identity.emailFrom), 502)
   }
   await prisma.auditLog.create({ data: { entityType: 'Product', entityId: ids[0], action: 'export', userId: actor.id, before: {}, after: { to, pages: pdf.pages } as never, metadata: { reason: 'print-sheets', who: ask.who, products: ids.length, mail: sent.messageId ?? null } } })
   return { to, pages: pdf.pages }

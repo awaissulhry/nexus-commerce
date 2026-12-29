@@ -6,7 +6,7 @@ import { linkedDraftSignature, definitionAddress, fieldAddress, mergeImportedLin
 import { Banner, Card, Disclosure, EmptyState, Field, Modal, OrderedList } from '@/design-system/components'
 import { Button, Checkbox, Input, Select, Pill, SegmentedControl, Skeleton, TooltipPortalProvider } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
-import { usePresentationNavigationGuard } from '@/app/products/ebay-flat-file/Presentation/usePresentationNavigationGuard'
+import { usePresentationNavigationGuard } from '@/app/products/[id]/edit/_studio/ebay-look/Presentation/usePresentationNavigationGuard'
 import { useSaveReporter, useStudioScope } from '../contracts'
 import { linkedEndpoint, linkedRequest } from './api'
 import { LinkedFieldEditor } from './LinkedFieldEditor'

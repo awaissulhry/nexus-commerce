@@ -1,0 +1,36 @@
+/* Messages › Settings: "Answers from Nexus go out", one line and one switch per channel, and the window before "On". */
+.list { margin: 0; padding: 0; list-style: none; }
+.list li { display: grid; grid-template-columns: 76px minmax(0, 1.5fr) minmax(0, 1fr) 40px; gap: var(--nds-space-12); align-items: center; min-height: 58px; padding: var(--nds-space-8) var(--nds-space-14); border-bottom: 1px solid var(--nds-border-subtle); }
+.list li:last-child { border-bottom: 0; }
+.list li[data-tone='on'] { background: color-mix(in srgb, var(--nds-success-soft) 40%, transparent); }
+.list li[data-tone='stopped'] { background: color-mix(in srgb, var(--nds-pill-warning-bg) 32%, transparent); }
+.words { display: flex; flex-direction: column; min-width: 0; font-size: var(--nds-font-size-sm-plus); line-height: 17px; color: var(--nds-text-2); overflow-wrap: anywhere; }
+.words b { font-size: var(--nds-font-size-base); line-height: 19px; color: var(--nds-text); }
+.held { color: var(--nds-warning-text); }
+.held a { color: var(--nds-text-link); }
+.state { display: flex; align-items: center; gap: var(--nds-space-6); min-width: 0; font-size: var(--nds-font-size-sm-plus); font-weight: var(--nds-font-weight-semibold); line-height: 17px; color: var(--nds-text-2); }
+.state svg { flex: none; }
+li[data-tone='on'] .state { color: var(--nds-success-text); }
+li[data-tone='stopped'] .state { color: var(--nds-warning-text); }
+.press { display: flex; justify-content: flex-end; cursor: pointer; }
+.none { margin: 0; padding: var(--nds-space-14); font-size: var(--nds-font-size-base); color: var(--nds-text-2); }
+
+.ask { display: flex; flex-direction: column; gap: var(--nds-space-10); font-size: var(--nds-font-size-base); line-height: 20px; color: var(--nds-text); }
+.ask h3 { display: flex; align-items: center; gap: var(--nds-space-6); margin: var(--nds-space-4) 0 0; font-size: var(--nds-font-size-base-plus); font-weight: var(--nds-font-weight-bold); }
+.ask h3 svg { color: var(--nds-text-3); }
+.ask ul { display: flex; flex-direction: column; gap: var(--nds-space-8); margin: 0; padding: 0; list-style: none; }
+.ask li { display: flex; align-items: flex-start; gap: var(--nds-space-8); }
+.ask li svg { flex: none; margin-top: 3px; color: var(--nds-text-3); }
+.ask li[data-tone='plain'] svg { color: var(--nds-success-text); }
+.ask li[data-tone='warning'] { padding: var(--nds-space-8) var(--nds-space-10); border-radius: var(--nds-radius-lg); background: var(--nds-pill-warning-bg); color: var(--nds-text); }
+.ask li[data-tone='warning'] svg { color: var(--nds-warning-text); }
+.ask p { margin: 0; color: var(--nds-text-2); }
+
+@media (max-width: 760px) {
+  .list li { grid-template-columns: minmax(0, 1fr) 52px; gap: var(--nds-space-6) var(--nds-space-10); }
+  .mark { grid-column: 1; }
+  .press { grid-column: 2; grid-row: 1; align-items: center; min-height: 44px; }
+  .words, .state { grid-column: 1 / -1; }
+  /* Two lines, also when the words are short: the rows below stay where they are after a press. */
+  .state { min-height: 34px; }
+}

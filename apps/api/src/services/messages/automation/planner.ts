@@ -11,6 +11,7 @@ import prisma from '../../../db.js'
 import { setOrderWait, type WaitKind } from '../../fulfillment/order-wait.js'
 import { decide, type Decision, type NoReason } from './decide.js'
 import { baseFacts, candidateWhere, ORDER_FACTS_SELECT, orderFacts, type FactOrder } from './facts.js'
+import { engineHeld } from './locks.js'
 import { readRules, readState, type EngineRule } from './rule-store.js'
 import { ENGINE, WAIT_REASON } from './run-store.js'
 
@@ -64,7 +65,7 @@ async function write(order: FactOrder, rule: EngineRule, decision: Extract<Decis
 export async function planAutomatic(now = new Date()): Promise<{ on: boolean; looked: number; planned: number; no: number }> {
   const answer = { on: false, looked: 0, planned: 0, no: 0 }
   const state = await readState()
-  if (state.automation === 'OFF' || state.pausedAt) return answer
+  if (state.automation === 'OFF' || state.pausedAt || engineHeld()) return answer
   const rules = (await readRules()).filter((rule) => rule.isOn)
   answer.on = true
   for (const kind of ORDER_OF_KINDS) {

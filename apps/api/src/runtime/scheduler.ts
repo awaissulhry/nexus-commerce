@@ -48,6 +48,7 @@ import { startPlannedPublishCron } from "../jobs/planned-publish.job.js";
 import { startSuppressionIssueCron } from '../jobs/listing-issue-suppression.job.js'
 import { startChannelAlertsCron } from '../jobs/channel-alerts.job.js'
 import { startMyMailsCron } from '../jobs/my-mails.job.js'
+import { startMailSetupCron } from '../jobs/mail-setup.job.js'
 import { startEbayFeedPollCron } from "../jobs/ebay-feed-poll.job.js";
 import { startAttrHydrateCron } from "../jobs/amazon-attr-hydrate.job.js";
 import { startRefundRetryCron } from "../jobs/refund-retry.job.js";
@@ -64,6 +65,7 @@ import { startEbayLabelGuardCron } from "../jobs/ebay-label-guard.job.js";
 import { startEbayImageReadbackCron } from "../jobs/ebay-image-readback.job.js";
 import { startImageReadbackSweepCron } from "../jobs/image-readback-sweep.job.js";
 import { startAmazonFinancialSyncCron } from "../jobs/amazon-financial-sync.job.js";
+import { amazonMoneyAgainOn, startAmazonMoneyAgainCron } from "../jobs/amazon-money-again.job.js";
 import { startEbayFinancialSyncCron } from "../jobs/ebay-financial-sync.job.js";
 import { startAmazonInventoryCron } from "../jobs/amazon-inventory-sync.job.js";
 import { startReservationSweepCron } from "../jobs/reservation-sweep.job.js";
@@ -90,6 +92,7 @@ import { startCarrierServiceSyncCron } from "../jobs/carrier-service-sync.job.js
 import { startPickupDispatchCron } from "../jobs/pickup-dispatch.job.js";
 import { startCarrierMetricsCron } from "../jobs/carrier-metrics.job.js";
 import { startOutboundLateRiskCron } from "../jobs/outbound-late-risk.job.js";
+import { startShipByFillCron } from "../jobs/ship-by-fill.job.js";
 import { startLabelPurchaseReconcileCron } from "../jobs/label-purchase-reconcile.job.js";
 import { startSavedViewAlertsCron } from "../jobs/saved-view-alerts.job.js";
 import { startSyncDriftDetectionCron } from "../jobs/sync-drift-detection.job.js";
@@ -140,6 +143,8 @@ import { startMessagesTickCron } from "../jobs/messages-tick.job.js";
 import { startMessagesRetentionCron } from "../jobs/messages-retention.job.js";
 import { startAiTextsRetentionCron } from "../jobs/ai-texts-retention.job.js";
 import { startMessagesEbayReadCron } from "../jobs/messages-ebay-read.job.js";
+import { startMessagesMetaReadCron } from "../jobs/messages-meta-read.job.js";
+import { metaReadOn } from "../services/messages/sources/meta-read.js";
 import { startMessagesAutomationCron } from "../jobs/messages-automation.job.js";
 import { envEnabled } from "../utils/env-flag.js";
 import { cronStartupState, markCronStep } from "../jobs/cron-startup-state.js";
@@ -391,6 +396,10 @@ export async function startScheduler(): Promise<void> {
   markCronStep('my-mails')
   startMyMailsCron();
 
+  // Settings › Mail: looks if the lines of a mail domain are there yet. It sends nothing.
+  markCronStep('mail-setup')
+  startMailSetupCron();
+
   // H.5 — eBay feed-mode push poller. Resolves SUBMITTED EbayPushJob rows
   // by checking eBay Sell Feed API every 2 min. Fires ebay_push.status_changed SSE.
   markCronStep('ebay-feed-poll')
@@ -549,6 +558,9 @@ export async function startScheduler(): Promise<void> {
   if (process.env.NEXUS_ENABLE_AMAZON_FINANCIAL_CRON === '1') {
     startAmazonFinancialSyncCron();
   }
+  // The 180 days before it are read again once, 30 a night at 04:20 UTC (records that older code threw away). Only reads at
+  // Amazon. Off with NEXUS_ENABLE_AMAZON_MONEY_AGAIN=0.
+  if (amazonMoneyAgainOn()) startAmazonMoneyAgainCron();
 
   // eBay financial events — daily 03:30 UTC, pulls the last three days of
   // Sell Finances transactions → FinancialTransaction rows.
@@ -593,14 +605,21 @@ export async function startScheduler(): Promise<void> {
   // The answers of cancels that a channel has not given yet. Always on: it looks only at orders somebody cancelled while the
   // channel's switch (NEXUS_ENABLE_<CHANNEL>_ORDER_CANCEL) was on, and reads only; without one it asks no channel.
   startChannelCancelLookCron();
-  // Messages with buyers (default OFF, each on its own): the minute tick and the nightly clean of personal data, reading
-  // eBay's chats, planning automatic messages. None of them can reach a buyer while NEXUS_MESSAGES_LIVE_ROUTES is empty.
-  if (envEnabled('NEXUS_ENABLE_MESSAGES')) {
+  // Messages with buyers: the minute tick and the nightly clean of personal data, reading eBay's chats (its own line), automatic
+  // messages. Without a line on the server they run, and =0 stops them; what they may DO stands on the pages, per business, born Off:
+  // "Answers from Nexus go out" (Messages › Settings) and Off / Drafts first / Sends by itself (Messages › Automatic).
+  if (envEnabled('NEXUS_ENABLE_MESSAGES', true)) {
     startMessagesTickCron();
     startMessagesRetentionCron();
   }
   if (envEnabled('NEXUS_ENABLE_EBAY_MESSAGES_READ')) startMessagesEbayReadCron();
-  if (envEnabled('NEXUS_ENABLE_MESSAGE_AUTOMATION')) startMessagesAutomationCron();
+  // The chats of the Facebook Page and the Instagram account a business chose: on by itself (NEXUS_ENABLE_META_MESSAGES_READ=0 stops
+  // it), it only reads. The nightly clean goes with it: what comes in by itself must also be forgotten in time.
+  if (metaReadOn()) {
+    startMessagesMetaReadCron();
+    startMessagesRetentionCron();
+  }
+  if (envEnabled('NEXUS_ENABLE_MESSAGE_AUTOMATION', true)) startMessagesAutomationCron();
   // Drafts of AI texts are kept 30 days. It touches no channel and no product.
   startAiTextsRetentionCron();
   startReservationReconcileCron();
@@ -709,6 +728,8 @@ export async function startScheduler(): Promise<void> {
   // pager hooks. Default-ON; opt out via
   // NEXUS_ENABLE_OUTBOUND_LATE_RISK_CRON=0.
   startOutboundLateRiskCron();
+  // Open orders of our own shop without a ship-by day get one, each hour. No channel call. Off with NEXUS_ENABLE_SHIP_BY_FILL=0.
+  startShipByFillCron();
 
   // Outbound T11 (G12) — label purchase reconcile. Every 10 minutes, a label
   // claim older than 15 minutes with no label (a lost carrier answer) is checked
@@ -1212,9 +1233,8 @@ export async function startScheduler(): Promise<void> {
     startCycleCountSchedulerCron();
   }
 
-  // T.8 part 2 — Year-end inventory snapshot. Jan 1 00:00 UTC,
-  // snapshots the prior year close ("rimanenze finali") for
-  // Italian fiscal filing. Idempotent so re-runs are safe.
+  // T.8 part 2 — the stock at the end of the year ("rimanenze finali") and everything the accountant needs of
+  // it, kept at midnight where the business is. It looks every 5 minutes around the end of the year and keeps it once.
   // Default-on; opt out via NEXUS_ENABLE_YEAR_END_SNAPSHOT_CRON=0.
   if (process.env.NEXUS_ENABLE_YEAR_END_SNAPSHOT_CRON !== '0') {
     startYearEndSnapshotCron();

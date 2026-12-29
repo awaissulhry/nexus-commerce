@@ -31,7 +31,7 @@ import { addAfter, afterOrderHoldsCommit, nothingAfter, recascadeHeldProducts, r
 import { InsufficientStockError } from '../../stock-movement.service.js'
 import { generateRmaNumber, type ReturnWho } from '../return-actions.service.js'
 import { addStep, canTell, startStep, takeBack } from './channel-steps.js'
-import { labelHeld, labelPrice, labelsAreReal, no, NOT_HERE, noteFor, type Answer } from './decide.js'
+import { askLabels, labelHeld, labelPrice, labelsAreReal, labelYesOf, no, NOT_HERE, noteFor, PRICE_FIRST, type Answer } from './decide.js'
 import { deskById, type Desk } from './facts.js'
 import { noteState } from './note.js'
 import { cash, dayWords, weAreClosed } from './steps.js'
@@ -81,8 +81,9 @@ export async function swapQuestion(id: string, q: { itemId?: string; toProductId
   const picked = target && target.productId !== piece.productId ? target : null
   const leaves = q.leaves && q.leaves in SWAP_LEAVES ? q.leaves as SwapLeaves : desk.rule.swapLeaves
   const until = new Date(context.now.getTime() + KEEP_DAYS * DAY)
-  const [note, price, prices] = await Promise.all([noteState(desk), labelHeld(desk) === null ? labelPrice(desk) : null, picked ? prisma.product.findMany({ where: { id: { in: [picked.productId, piece.productId!] } }, select: { id: true, basePrice: true } }) : []])
+  const [note, quote, usual, prices] = await Promise.all([noteState(desk), askLabels([desk]).then((found) => found.get(id) ?? null), labelHeld(desk) === null ? labelPrice(desk) : null, picked ? prisma.product.findMany({ where: { id: { in: [picked.productId, piece.productId!] } }, select: { id: true, basePrice: true } }) : []])
   const held = !viewer.can('returns.process') ? 'You need the right: work on returns.' : swapHeld(desk) ?? (!picked ? 'Pick the size the buyer wants.' : picked.here < piece.quantity ? `Size ${picked.size}: ${picked.here === 0 ? '0 pieces are here' : `only ${many(picked.here)} here`}, this return needs ${piece.quantity}.` : null)
+  const noLabel = labelHeld(desk) ?? quote?.no ?? null, price = quote?.cents ?? usual
   const [a, b] = [prices.find((p) => p.id === picked?.productId), prices.find((p) => p.id === piece.productId)]
   const more = a && b ? Math.round((Number(a.basePrice) - Number(b.basePrice)) * 100) : 0
   const name = row.buyer?.split(' ')[0] ?? 'The buyer'
@@ -92,14 +93,14 @@ export async function swapQuestion(id: string, q: { itemId?: string; toProductId
   const happens: Happens[] = picked ? [
     ...(others.length ? [{ icon: 'open' as const, words: `The other ${others.length === 1 ? 'thing gets a return' : `${others.length} things get a return`} of ${others.length === 1 ? 'its' : 'their'} own`, sub: 'so its money can go back while this size is swapped' }] : []),
     { icon: 'stock', words: `${piece.quantity} of ${size} is kept now`, sub: `${picked.here} here, ${Math.max(0, picked.here - piece.quantity)} left to sell. Kept until ${dayWords(until, timeZone)}, longer when ${old} is on its way by then` },
-    ...(labelHeld(desk) !== null ? [{ icon: 'label' as const, words: 'No label from Nexus', sub: labelHeld(desk)! }] : !labelsAreReal() ? [{ icon: 'label' as const, words: 'Test label: no carrier takes it', sub: 'the carrier is switched off here' }] : [{ icon: 'label' as const, words: desk.rule.swapFree ? 'A free label goes to the buyer' : 'A label goes to the buyer', sub: `${price === null ? 'the price is not known yet' : `about ${cash({ cents: price, currency: 'EUR' })}`}, ${desk.rule.swapFree ? 'we pay' : 'the buyer pays'}` }]),
+    ...(noLabel !== null ? [{ icon: 'label' as const, words: 'No label from Nexus', sub: noLabel }] : !labelsAreReal() ? [{ icon: 'label' as const, words: 'Test label: no carrier takes it', sub: 'the carrier is switched off here' }] : [{ icon: 'label' as const, words: desk.rule.swapFree ? 'A free label goes to the buyer' : 'A label goes to the buyer', sub: `${price === null ? 'the price is not known yet' : `${quote?.cents ? 'it costs' : 'about'} ${cash({ cents: price, currency: 'EUR' })}`}, ${desk.rule.swapFree ? 'we pay' : 'the buyer pays'}` }]),
     { icon: 'truck', words: `A new parcel with ${size}`, sub: leaves === 'NOW' ? 'it goes to Outbound now' : leaves === 'HERE' ? `it goes to Outbound when ${old} is here and checked` : `it goes to Outbound when the carrier scans the ${old}` },
     { icon: 'mail', words: note.mode === 'SEND' ? `${name} gets one message` : note.mode === 'COPY' ? 'Copy the message' : 'No message from Nexus', sub: note.mode === 'SEND' ? `in ${languageName(note.language)}` : note.words },
     ...(there > 0 ? [{ icon: 'money' as const, words: `${wentBack({ cents: there, currency: row.paid?.currency ?? desk.ret.currencyCode })} already`, sub: `so ${size} waits until a person says that it still goes out` }] : []),
     ...(row.channel === 'EBAY' ? [{ icon: 'money' as const, words: 'eBay does not know of the swap', sub: `when ${old} is here, eBay can pay ${name} back by itself, and then ${name} has both` }] : []),
     ...(row.channel === 'SHOPIFY' || row.channel === 'EBAY' ? [{ icon: 'open' as const, words: `The order on ${row.channelName} keeps size ${old}`, sub: 'Nexus sends the other one as a parcel of its own' }] : []),
   ] : []
-  return { returnId: id, held, piece, sizes, picked: picked && { productId: picked.productId, size: picked.size }, leaves, keptUntil: until.toISOString(), free: desk.rule.swapFree, happens, price: !picked || more === 0 ? 'Same price: nobody pays anything.' : `${size} costs ${cash({ cents: Math.abs(more), currency: 'EUR' })} ${more > 0 ? 'more' : 'less'}. Nobody pays it.` }
+  return { returnId: id, held, piece, sizes, picked: picked && { productId: picked.productId, size: picked.size }, leaves, keptUntil: until.toISOString(), free: desk.rule.swapFree, labelCents: quote?.cents ?? null, happens, price: !picked || more === 0 ? 'Same price: nobody pays anything.' : `${size} costs ${cash({ cents: Math.abs(more), currency: 'EUR' })} ${more > 0 ? 'more' : 'less'}. Nobody pays it.` }
 }
 
 /** Money of this return went back, or may have: nothing else goes to the buyer. */
@@ -135,7 +136,7 @@ async function putTogether(tx: Prisma.TransactionClient, id: string, otherId: st
 }
 
 /** POST /api/returns/desk/:id/swap */
-export async function makeSwap(id: string, body: { itemId?: string; toProductId?: string; leaves?: string; label?: boolean; note?: boolean }, who: ReturnWho): Promise<Answer> {
+export async function makeSwap(id: string, body: { itemId?: string; toProductId?: string; leaves?: string; label?: boolean; /** The price of the label that the question named. */ labelCents?: number; note?: boolean }, who: ReturnWho): Promise<Answer> {
   const read = await deskById(id)
   if (!read) return NOT_HERE
   const { desk, context } = read
@@ -153,7 +154,9 @@ export async function makeSwap(id: string, body: { itemId?: string; toProductId?
   const keptUntil = new Date(now.getTime() + KEEP_DAYS * DAY)
   const asked = desk.facts.goods === 'requested'
   const tell = asked ? canTell({ channel: row.channel, channelReturnId: ret.channelReturnId, orderKnown: true }, 'YES') : null
-  const wantsLabel = body.label !== false && labelHeld(desk) === null
+  const canLabel = body.label !== false && labelHeld(desk) === null, labelYes = labelYesOf(body)
+  if (canLabel && body.label === true && !labelYes) return PRICE_FIRST
+  const wantsLabel = canLabel && !!labelYes
   // What the buyer reads is what happens now: a jacket that is on its way back, or here, is not asked for again.
   const posted = POSTED.includes(desk.facts.goods), checked = CHECKED.includes(desk.facts.goods)
   const goesNow = leaves === 'NOW' || (leaves === 'POSTED' && posted) || (leaves === 'HERE' && checked)
@@ -174,7 +177,7 @@ export async function makeSwap(id: string, body: { itemId?: string; toProductId?
       const hold = await reserveStockInTx(tx, { productId: to.id, locationId: level.locationId, quantity: piece.quantity, reason: 'PENDING_ORDER', ttlMs: HOLD_MS, actor: who.userId ?? 'system', note: `Kept for the swap of return ${row.number}`, reference: { type: 'ReturnSwap', id: swap.id } })
       await tx.returnSwap.update({ where: { id: swap.id }, data: { reservationId: hold.id } })
       await tx.return.update({ where: { id }, data: { ...(asked ? { status: 'AUTHORIZED', authorizedAt: now } : {}), labelPaidBy: desk.rule.swapFree ? 'US' : 'BUYER', version: { increment: 1 } } })
-      const step = await addStep(tx, { returnId: id, channel: row.channel, kind: 'YES', tell, payload: { label: wantsLabel, labelPaidBy: desk.rule.swapFree ? 'US' : 'BUYER', note }, actor: who.userId, now })
+      const step = await addStep(tx, { returnId: id, channel: row.channel, kind: 'YES', tell, payload: { label: wantsLabel, ...(wantsLabel && labelYes ? { labelYes } : {}), labelPaidBy: desk.rule.swapFree ? 'US' : 'BUYER', note }, actor: who.userId, now })
       // `agreed` and `stepId`: what "Stop the swap" takes back with it.
       await tx.auditLog.create({ data: { userId: who.userId, ip: who.ip, entityType: 'Return', entityId: id, action: 'swap', after: { swapId: swap.id, from: piece.size, to: size, quantity: piece.quantity, leaves, keptUntil: keptUntil.toISOString(), agreed: asked, stepId: step?.id ?? null, ...(apart ? { apart } : {}) } } })
       return { swapId: swap.id, step }

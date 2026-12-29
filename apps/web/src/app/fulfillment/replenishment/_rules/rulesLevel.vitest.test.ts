@@ -64,7 +64,7 @@ describe('my mail about rules', () => {
     expect(noticeWords(null, null).held).toBe('Reading…')
     expect(noticeWords(null, 'HTTP 500').held).toBe('It could not be read')
     expect(noticeWords({ ruleNotice: { mail: false, forMe: false }, mailsLeave: true }, null).held).toBe('You need the right to run Replenishment')
-    expect(noticeWords({ ruleNotice: { mail: true, forMe: true }, mailsLeave: false }, null)).toMatchObject({ held: null, sub: expect.stringContaining('nothing is sent') })
+    expect(noticeWords({ ruleNotice: { mail: true, forMe: true }, mailsLeave: false }, null)).toMatchObject({ held: null, sub: expect.stringContaining('the mails begin when an owner sets them up') })
     expect(noticeWords({ ruleNotice: { mail: true, forMe: true }, mailsLeave: true }, null).sub).toContain('Only you get it')
   })
 })

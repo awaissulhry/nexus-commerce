@@ -155,6 +155,8 @@ export async function saveTexts(ruleId: string, input: Record<string, unknown>, 
     if (!Object.keys(texts).length && !never) { if (row) await tx.messageRuleText.delete({ where: { id: row.id } }) }
     else if (row) await tx.messageRuleText.update({ where: { id: row.id }, data: { texts: texts as never, never, updatedBy: actor } })
     else await tx.messageRuleText.create({ data: { ruleId: id, level, targetId, texts: texts as never, never, updatedBy: actor } })
+    // An owner said yes to other words: with new ones it makes drafts until the next yes.
+    if (stampOf(texts, never) !== stampOf(before, row?.never)) await tx.messageRule.updateMany({ where: { id, sendYesAt: { not: null } }, data: { sendYesAt: null } })
     await tx.auditLog.create({ data: { userId: actor, entityType: 'MessageRule', entityId: id, action: 'message-rule.text', before: { level, targetId, texts: before, never: row?.never ?? false } as never, after: { level, targetId, texts, never } as never } })
   })
   return { ruleId: id }

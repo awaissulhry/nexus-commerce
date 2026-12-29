@@ -109,16 +109,18 @@ export function RuleWindow({ rule, view, lines, now, held, narrow, onClose, onSa
     set({ scope: { ...scope, ...(kind === 'type' ? { types: [...scope.types, id] } : kind === 'family' ? { familyIds: [...scope.familyIds, id] } : { lineIds: [...scope.lineIds, id] }) } })
   }
   const kind = draft.kind
-  const pageMode = MODE_WORDS[view.state.mode].toLowerCase()
+  // On a page that sends by itself a message still needs an owner's yes of its own.
+  const alone = !!rule?.alone?.yes
+  const pageMode = view.state.mode === 'SEND' && !alone ? 'by itself after an owner’s yes' : MODE_WORDS[view.state.mode].toLowerCase()
 
   return (
-    <Modal open onClose={close} size="xxl" initialFocus="dialog" title={rule ? before.name : 'New message'} subtitle="Read it like a sentence. Change the parts in the boxes."
+    <Modal open onClose={close} size="xxl" initialFocus="dialog" title={rule ? before.name : 'New message'} subtitle={alone ? 'It goes to buyers by itself now. After a change it writes drafts again, until an owner reads them and says yes.' : 'Read it like a sentence. Change the parts in the boxes.'}
       footer={(
         <div className={s.foot}>
           <p ref={foot} className={s.wrong} role="alert">{wrong}</p>
           <span className={s.modeLabel}>This message</span>
           <SegmentedControl size="sm" touch={narrow} ariaLabel="How automatic is this message" overflow="scroll" value={draft.mode} onChange={(mode) => set({ mode: mode as RuleView['mode'] })}
-            options={[{ value: 'INHERIT', label: `As the page: ${pageMode}` }, { value: 'DRAFT', label: 'Drafts first' }, { value: 'SEND', label: 'Sends by itself', disabled: !!view.state.sendHeld, title: view.state.sendHeld ?? undefined }]} />
+            options={[{ value: 'INHERIT', label: `As the page: ${pageMode}` }, { value: 'DRAFT', label: 'Drafts first' }]} />
           <span className={s.grow} />
           {rule && rule.version > 1 && <Button touch={narrow} variant="quiet" heldReason={held ?? (busy ? 'One moment…' : null)} onClick={() => void goBack()}><Undo2 size={14} aria-hidden />Go back one version</Button>}
           <Button touch={narrow} heldReason={test.busy ? 'The test runs.' : problem} onClick={() => void runTest(draft)}><FlaskConical size={15} aria-hidden />Test run</Button>
@@ -167,7 +169,7 @@ export function RuleWindow({ rule, view, lines, now, held, narrow, onClose, onSa
             <span>where the buyer lives, at most</span><Listbox size={narrow ? 'md' : 'sm'} ariaLabel="At most in one day" value={String(draft.dailyCap)} onChange={(v) => set({ dailyCap: Number(v) })} width={78} options={withNow(CAPS, draft.dailyCap).map((n) => option(String(n), String(n)))} /><span>a day.</span>
           </div></li>
         </ol>
-        <Side test={test} now={now} rule={draft} sends={view.state.mode === 'SEND'} />
+        <Side test={test} now={now} rule={draft} sends={alone} />
       </div>
     </Modal>
   )

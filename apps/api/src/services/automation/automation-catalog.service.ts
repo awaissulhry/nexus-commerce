@@ -14,7 +14,7 @@ import prisma from '../../db.js'
 import { AUTOMATION_ADAPTERS } from './automation-adapters.js'
 import { ENGINES, readEngineSwitch, type EngineKey, type EngineSwitchRow } from './engine-switch.service.js'
 import {
-  AUTOMATION_IDS, lowest,
+  AUTOMATION_IDS, lowest, withMailAnswer,
   type AutomationAdapter, type AutomationArea, type AutomationId, type AutomationLevel, type AutomationRow,
   type BusinessState, type ClaudeReach, type EnvFlag, type LastRun, type PreviewKind, type WritesTo,
 } from './automation-levels.js'
@@ -139,7 +139,8 @@ function underSwitch(business: BusinessState, set: EngineSwitchRow | null, name:
 }
 
 /** Every automation, or those the filter keeps, in inventory order. */
-export async function getAutomationCatalog(keep: (adapter: AutomationAdapter) => boolean = () => true): Promise<AutomationEntry[]> {
+export const getAutomationCatalog = (keep: (adapter: AutomationAdapter) => boolean = () => true): Promise<AutomationEntry[]> => withMailAnswer(() => readCatalog(keep))
+async function readCatalog(keep: (adapter: AutomationAdapter) => boolean): Promise<AutomationEntry[]> {
   const adapters = AUTOMATION_ADAPTERS.filter(keep)
   const runs = await lastRuns([...new Set(adapters.flatMap((a) => a.crons))])
   const states = await Promise.all(adapters.map((a) => a.state().catch(unreadable)))

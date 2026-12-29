@@ -55,7 +55,7 @@ export function Many({ act, rows, onClose, onDone }: { act: ManyAct; rows: reado
   const label = withLabel && labels.length ? more : yes
   const go = () => run(async () => {
     setProblem(null)
-    const answer = await press<{ ok: number; results: Result[] }>(`${DESK}/bulk/${act}`, { items: picked.map((row) => ({ id: row.id, ...(act === 'pay' ? { expect: line.get(row.id)?.amount?.cents } : {}) })), ...(act === 'decline' ? { reason: reason.trim() } : {}), ...(act === 'approve' ? { label: withLabel && labels.length > 0 } : {}) }, key)
+    const answer = await press<{ ok: number; results: Result[] }>(`${DESK}/bulk/${act}`, { items: picked.map((row) => ({ id: row.id, ...(act === 'pay' ? { expect: line.get(row.id)?.amount?.cents } : {}), ...(act === 'approve' && withLabel && line.get(row.id)?.label?.cents ? { labelCents: line.get(row.id)!.label!.cents } : {}) })), ...(act === 'decline' ? { reason: reason.trim() } : {}), ...(act === 'approve' ? { label: withLabel && labels.length > 0 } : {}) }, key)
     changedReturn(null)
     if (!answer.data) { setProblem(answer.status === 0 && act === 'pay' ? `${answer.error} Some may be paid: look at the list before you press again.` : answer.error); return }
     const done = answer.data.results.filter((one) => one.ok)

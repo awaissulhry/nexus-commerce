@@ -32,6 +32,8 @@ export type SettingsAuditKey =
   | 'paper-rule'
   // Data and privacy › Requests of buyers: how much was given out or deleted, never for whom. No Undo.
   | 'buyer-privacy'
+  // Settings › Mail: that the mail service was set up, changed or switched. Never the key. No Undo.
+  | 'mail'
 
 const KEY_LABEL: Record<SettingsAuditKey, string> = {
   account: 'Business',
@@ -45,6 +47,7 @@ const KEY_LABEL: Record<SettingsAuditKey, string> = {
   'meta-customer-lists': 'Meta · Upload customer lists to Meta',
   'paper-rule': 'Tax · New invoices and takings',
   'buyer-privacy': 'Privacy · Request of a buyer',
+  mail: 'Mail',
 }
 
 export type SettingsAuditAction = 'update' | 'create' | 'delete'

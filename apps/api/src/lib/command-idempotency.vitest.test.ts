@@ -46,7 +46,6 @@ describe('durable API command idempotency', () => {
     handlerRuns = 0
     for (const workspace of workspaces) await inside(workspace, async () => {
       await database.client.commandReceipt.deleteMany()
-      await database.client.listingWizard.deleteMany()
       await database.client.product.deleteMany()
     })
   })
@@ -78,7 +77,7 @@ describe('durable API command idempotency', () => {
       }, done)
     })
     register(app)
-    for (const route of [...ROUTES, '/api/listing-wizard/:id/submit']) app.post(route, {
+    for (const route of [...ROUTES, '/api/pricing/sales/:id/end']) app.post(route, {
       schema: { body: { type: 'object', required: ['source'], properties: { source: { type: 'string', minLength: 1 } } } },
     }, handler)
     await app.ready()
@@ -100,13 +99,6 @@ describe('durable API command idempotency', () => {
   /** Simulate the receipt window passing, without waiting for it. */
   const expireReceipts = () => inside(LEGACY_WORKSPACE_ID, () =>
     database.client.commandReceipt.updateMany({ data: { expiresAt: new Date(Date.now() - 1_000) } }))
-  async function wizard() {
-    return inside(LEGACY_WORKSPACE_ID, async () => {
-      const product = await database.client.product.create({ data: { sku: randomUUID(), name: 'Wizard product', basePrice: 10 } })
-      return database.client.listingWizard.create({ data: { productId: product.id, channels: [], channelsHash: randomUUID(), version: 1 } })
-    })
-  }
-
   it.each(ROUTES)('claims before %s can mutate and replays its result', async route => {
     const app = await makeApp(async (request, reply) => {
       const stored = await database.client.commandReceipt.findMany()
@@ -218,11 +210,10 @@ describe('durable API command idempotency', () => {
     expect((await post(app)).json()).toEqual(first.json())
   })
 
-  it('refuses an explicit wizard key reused with different route parameters', async () => {
-    const a = await wizard(), b = await wizard()
+  it('refuses a key reused with different route parameters', async () => {
     const app = await makeApp()
-    expect((await post(app, `/api/listing-wizard/${a.id}/submit`)).statusCode).toBe(201)
-    expect((await post(app, `/api/listing-wizard/${b.id}/submit`)).statusCode).toBe(422)
+    expect((await post(app, '/api/pricing/sales/a/end')).statusCode).toBe(201)
+    expect((await post(app, '/api/pricing/sales/b/end')).statusCode).toBe(422)
     expect(handlerRuns).toBe(1)
   })
 
@@ -323,32 +314,6 @@ describe('durable API command idempotency', () => {
     expect(again.json().id).not.toBe(first.json().id)
     expect(handlerRuns).toBe(2)
     expect(await receipts()).toHaveLength(1)
-  })
-
-  it('keys a keyless wizard submit on the saved wizard state', async () => {
-    const draft = await wizard()
-    const url = `/api/listing-wizard/${draft.id}/submit`
-    const app = await makeApp()
-    const first = await app.inject({ method: 'POST', url, payload: BODY })
-    expect(first.statusCode).toBe(201)
-    const duplicate = await app.inject({ method: 'POST', url, payload: BODY })
-    expect(duplicate.json()).toEqual(first.json())
-    expect(handlerRuns).toBe(1)
-    // A submit (or an edit) saves the wizard; the next submit is a new command,
-    // so a deliberate retry after a FAILED result runs instead of replaying it.
-    await inside(LEGACY_WORKSPACE_ID, () => database.client.listingWizard.update({ where: { id: draft.id }, data: { status: 'FAILED' } }))
-    const retry = await app.inject({ method: 'POST', url, payload: BODY })
-    expect(retry.statusCode).toBe(201)
-    expect(retry.json().id).not.toBe(first.json().id)
-    expect(handlerRuns).toBe(2)
-    expect(await receipts()).toHaveLength(2)
-  })
-
-  it('lets a keyless wizard submit for a missing wizard reach the route', async () => {
-    const app = await makeApp(async (_request, reply) => reply.code(404).send({ error: 'Wizard not found' }))
-    const missing = await app.inject({ method: 'POST', url: `/api/listing-wizard/${randomUUID()}/submit`, payload: BODY })
-    expect(missing.statusCode).toBe(404)
-    expect(await receipts()).toHaveLength(0)
   })
 
   it('expires receipts in the nightly retention sweep, with or without a privacy policy', async () => {

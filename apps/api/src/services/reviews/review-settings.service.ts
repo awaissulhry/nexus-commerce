@@ -405,7 +405,7 @@ export async function senderIdentity(): Promise<SenderView> {
     ? { answerMailHeld, shopReviewPage: shop.url, shopReviewHeld: shopReviewHeld(shop) }
     : { answerMailHeld, shopReviewPage: null, shopReviewHeld: 'Nexus could not check this business’s shop just now.' }
   if (found.ok === false) return { name: null, address: null, replyTo: null, editHref, problem: found.reason, ...shopFacts }
-  const from = splitFrom(sendsAs(found.identity.emailFrom).from)
+  const from = splitFrom((await sendsAs(found.identity.emailFrom)).from)
   return { name: from.name ?? found.identity.brandName, address: from.address, replyTo: found.identity.supportEmail || null, editHref, problem: null, ...shopFacts }
 }
 

@@ -22,7 +22,6 @@
  *
  * EXEMPT
  *   design-system/**        it IS the design system
- *   *-flat-file/**          hard no-touch zone; its violations cannot be fixed, so they are not counted
  *   *.test.*, *.stories.*   not shipped UI
  *
  *   node scripts/check-raw-primitives-ratchet.mjs           # census
@@ -44,7 +43,7 @@ const PATTERNS = {
   table: /<table\b/g,
 }
 
-const EXEMPT = [/design-system\//, /-flat-file\//, /\.test\./, /\.stories\./, /\/catalog\//]
+const EXEMPT = [/design-system\//, /\.test\./, /\.stories\./, /\/catalog\//]
 
 /* 🔴 DISCLOSED EDIT by DS.1 under hub ruling #591 — enumeration only, no rule and no baseline
    touched. This listed TRACKED files only; nothing in this programme is committed, so that is a

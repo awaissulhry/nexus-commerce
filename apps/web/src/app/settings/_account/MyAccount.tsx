@@ -181,7 +181,7 @@ function MyAlerts({ quiet, savedQuiet, onQuiet, onDone, onFailed }: { quiet: { f
         ) })}
         {rules?.forMe && (
           <li>
-            <span><b>A rule of Replenishment did something</b><small>{mine.data?.mailsLeave === false ? 'mails are switched off on this server' : 'the mail once a day for each rule'}</small></span>
+            <span><b>A rule of Replenishment did something</b><small>{mine.data?.mailsLeave === false ? 'no mail can leave yet: an owner sets it up in Settings, Mail' : 'the mail once a day for each rule'}</small></span>
             <span className={s.ways}>
               <small className={c.always} title="The bell tells everybody who may run Replenishment">always</small>
               <Toggle size="sm" checked={rules.mail} onChange={() => void flipMail('ruleNotice', !rules.mail)} aria-label="A rule of Replenishment did something: mail" />
