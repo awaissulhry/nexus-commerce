@@ -2,45 +2,78 @@ import { useEffect } from 'react'
 
 /**
  * The focus stays in an open window. A part that has it is often drawn anew or switched off while the window reads or saves (its X is held first and free
- * a moment later); the browser then leaves the focus nowhere: Tab starts at the top of the page and nothing is read aloud. Then it goes to the part that
- * says the same now; else to the part the window names (`data-autofocus`), its first part, or the window itself. Where the person or the page put the
- * focus, it stays.
+ * a moment later); the browser then leaves the focus nowhere: Tab starts at the top of the page and nothing is read aloud.
+ *
+ * It goes back to the same part where that is sure: the only one in the window that says so, before and now, and newly drawn. In every other case to the window itself, never
+ * to another part: the person may still be pressing or typing, and the next key must not act on something else (forty lines with "Remove", Enter held a
+ * little long). From the window Tab goes on to its first part, and Esc closes it. Where the person or the page put the focus, it stays.
  */
 const PARTS = 'button, a[href], input, select, textarea, [tabindex]'
 const WINDOW = '[role="dialog"], [role="alertdialog"]'
+/** The browser lets go of a part that is switched off, and a window gives the focus back, a moment after the change. */
+const A_MOMENT = 60
+
+export interface Held {
+  readonly last: HTMLElement
+  readonly dialog: HTMLElement
+  /** No other part of the window said the same when this one took the focus. */
+  readonly only: boolean
+  /** What stood in the window then: one of these is never the same part drawn anew ("Remove line 5" is line 6 once line 5 is out). */
+  readonly there: ReadonlySet<Element>
+}
+
 const nameOf = (element: Element): string => (element.getAttribute('aria-label') ?? element.textContent ?? '').replace(/\s+/g, ' ').trim()
+const sameIn = (dialog: HTMLElement, last: HTMLElement): HTMLElement[] => {
+  const name = nameOf(last)
+  return name === '' ? [] : Array.from(dialog.querySelectorAll<HTMLElement>(PARTS)).filter((part) => part.tagName === last.tagName && nameOf(part) === name)
+}
 const takesIt = (element: HTMLElement): boolean => element.tabIndex >= 0 && !element.matches(':disabled') && !element.closest('[inert], [hidden]') && element.getClientRects().length > 0
 
-/** Where the focus goes when `last`, a part of this window, can hold it no more; null: it still can. */
-export function focusHome(last: HTMLElement, dialog: HTMLElement): HTMLElement | null {
-  const gone = !last.isConnected
-  if (!gone && !last.matches(':disabled')) return null
-  // Switched off (a press that is running): the window itself, so nothing else is said to be chosen.
-  if (!gone) return dialog
-  const parts = Array.from(dialog.querySelectorAll<HTMLElement>(PARTS)).filter(takesIt)
-  const name = nameOf(last)
-  return (name === '' ? undefined : parts.find((part) => part.tagName === last.tagName && nameOf(part) === name)) ?? parts.find((part) => part.matches('[data-autofocus], [autofocus]')) ?? parts[0] ?? dialog
+export const heldNow = (last: HTMLElement, dialog: HTMLElement): Held => ({ last, dialog, only: sameIn(dialog, last).length === 1, there: new Set(dialog.querySelectorAll(PARTS)) })
+
+/** Where the focus goes when that part can hold it no more; null: it still can. */
+export function focusHome({ last, dialog, only, there }: Held): HTMLElement | null {
+  if (last.isConnected) return last.matches(':disabled') ? dialog : null
+  const same = only ? sameIn(dialog, last) : []
+  return same.length === 1 && !there.has(same[0]!) && takesIt(same[0]!) ? same[0]! : dialog
 }
 
 export function useFocusStays(open: boolean | undefined): void {
   useEffect(() => {
     if (!open) return
-    let held: { readonly last: HTMLElement; readonly dialog: HTMLElement } | null = null
+    let held: Held | null = null
+    let later: ReturnType<typeof setTimeout> | undefined
+    const nowhere = () => !document.activeElement || document.activeElement === document.body
     const note = () => {
       const last = document.activeElement as HTMLElement | null
-      const dialog = last?.closest<HTMLElement>(WINDOW) ?? null
-      if (last && last !== document.body) held = dialog ? { last, dialog } : null
+      if (!last || last === document.body) return
+      const dialog = last.closest<HTMLElement>(WINDOW)
+      held = dialog ? heldNow(last, dialog) : null
+    }
+    const look = () => {
+      if (!held || !nowhere()) return
+      if (held.dialog.isConnected) focusHome(held)?.focus({ preventScroll: true })
+    }
+    // Once more a moment later: a part that was switched off, or a second window that closed and whose button is gone: then the window below it.
+    const lookAgain = () => {
+      if (!held || !nowhere()) return
+      if (held.dialog.isConnected) look()
+      else Array.from(document.querySelectorAll<HTMLElement>(WINDOW)).at(-1)?.focus({ preventScroll: true })
     }
     // The window took the focus already, before this began to look.
     note()
-    const look = new MutationObserver(() => {
-      if (!held || !held.dialog.isConnected || (document.activeElement && document.activeElement !== document.body)) return
-      focusHome(held.last, held.dialog)?.focus()
+    const watch = new MutationObserver(() => {
+      if (!held) return
+      look()
+      if (held.dialog.isConnected && !(held.last.isConnected && held.last.matches(':disabled'))) return
+      clearTimeout(later)
+      later = setTimeout(lookAgain, A_MOMENT)
     })
-    look.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] })
+    watch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] })
     document.addEventListener('focusin', note)
     return () => {
-      look.disconnect()
+      watch.disconnect()
+      clearTimeout(later)
       document.removeEventListener('focusin', note)
     }
   }, [open])

@@ -43,7 +43,7 @@ describe('as it is drawn', () => {
   it('each button says of which paper, read aloud: "Make it…" three times is three things', () => {
     const html = draw(papers([row({}), row({ paper: 'CUSTOMS_INVOICE', product: null }), row({ asked: { name: 'Quinn', at: '2026-12-22T09:00:00.000Z' } })]))
     const names = [...html.matchAll(/aria-label="((?:Ask Quality|Ask|Make it)…[^"]*)"/g)].map((found) => found[1])
-    expect(names).toContain('Ask Quality… · EU declaration of Rider gloves')
+    expect(names).toContain(`Ask Quality… · EU declaration of Rider gloves · version ${row({}).product!.revision}`)
     expect(new Set(names).size).toBe(names.length)
   })
   it('over a customs border: from where to where, and who makes the papers', () => {

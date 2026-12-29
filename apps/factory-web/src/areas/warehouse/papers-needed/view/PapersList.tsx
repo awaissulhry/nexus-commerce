@@ -64,7 +64,7 @@ export function PapersList({ papers, rows, prefix, shipmentId, busy, onAsk }: { 
         const act = actOf(row)
         const name = t(row.product ? `paper.${row.paper}_of` : `paper.${row.paper}`, { product: row.product?.name ?? '', number: row.number ?? '' }).trim()
         // Several papers have the same button: read aloud, it says of which paper.
-        const ofIt = (words: string) => `${words} · ${name}`
+        const ofIt = (words: string) => [words, name, row.product?.revision ? t('paper.version', { revision: row.product.revision }) : null].filter(Boolean).join(' · ')
         const href = act === 'make' ? madeAt(row, prefix, shipmentId) : null
         return (
           <div key={`${row.paper}-${row.product?.styleId ?? ''}-${row.product?.revision ?? ''}`} className={`fw-pnd-row${row.stops ? ' is-stop' : ''}`}>
