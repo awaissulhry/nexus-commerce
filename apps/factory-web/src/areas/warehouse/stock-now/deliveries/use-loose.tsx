@@ -68,9 +68,11 @@ export function useLooseWindow({ api, companyId, onChanged, onOrder }: { readonl
   const openNote = useCallback(
     async (row: DoorNote) => {
       await open()
+      // Taken before anything is read: the slow answer of a note that was closed meanwhile fills no other one's window.
+      const id = ++read.current
       // Its photo may have come after the list was read.
       const note = await readNote(api, row.id).catch(() => row)
-      const id = ++read.current
+      if (id !== read.current) return
       try {
         const usual = await readLoose(api, note.site.id, '')
         const [suppliers, items] = [[...(await readLoose(api, note.site.id, note.supplier.name)).suppliers], [] as (typeof usual.items)[number][]]
