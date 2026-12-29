@@ -22,16 +22,19 @@ export const recordsNothing = (me: Pick<FloorMe, 'workNames' | 'device'> | null)
 
 export const sameRights = (one: readonly string[], other: readonly string[]): boolean => one.length === other.length && one.every((right) => other.includes(right))
 
+/** The office changed something a page of this person stands on. */
+export const isNews = (said: Pick<FloorMe, 'permissions' | 'workNames'>, here: Pick<FloorMe, 'permissions' | 'workNames'>): boolean => !sameRights(said.permissions, here.permissions) || said.workNames !== here.workNames
+
 export const JOB_ASK_MS = 10_000
 
 export function useRightsNow({ me, api, online, take }: { readonly me: FloorMe | null; readonly api: ApiClient; readonly online: boolean; readonly take: (me: FloorMe) => void }) {
   const now = useRef({ me, take })
   now.current = { me, take }
-  /** Takes what the server says of the same person, when their job is another one now. */
+  /** Takes what the server says of the same person, when their job, or what a record of work names, is another one now. */
   const heard = useRef((answer: unknown) => {
     const said = floorMeSchema.safeParse(answer)
     const { me: here, take: took } = now.current
-    if (said.success && here && said.data.worker.id === here.worker.id && !sameRights(said.data.permissions, here.permissions)) took(said.data)
+    if (said.success && here && said.data.worker.id === here.worker.id && isNews(said.data, here)) took(said.data)
   })
   const waits = hasNoJob(me) ? me!.worker.id : null
   useEffect(() => {

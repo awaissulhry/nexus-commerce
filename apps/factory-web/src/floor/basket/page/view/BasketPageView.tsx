@@ -634,7 +634,7 @@ function Elsewhere({ model, view, onAction }: { readonly model: BasketPageViewMo
   const step = bar ? (bar.next ?? bar.now) : null
   const changed = () => onAction({ type: 'changed' })
   return (
-    <>
+    <div className="fw-bk-stack">
       {/* A call for this basket goes out from here too: who has it, and who comes, is seen here. */}
       <ProblemCard read={view} onChanged={changed} />
       <AskCard read={view} onChanged={changed} />
@@ -671,7 +671,7 @@ function Elsewhere({ model, view, onAction }: { readonly model: BasketPageViewMo
         ) : null}
         {model.helpReady ? <AskWindow open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={view} onChanged={changed} /> : null}
       </section>
-    </>
+    </div>
   )
 }
 

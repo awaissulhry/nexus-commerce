@@ -5,7 +5,7 @@ import { messagesFor } from '../lib/i18n/messages'
 import { I18nProvider } from '../lib/i18n/provider'
 import { ToldCard } from './basket/help/view/ToldCard'
 import { ForYouList } from './basket/home/view/ForYouList'
-import { hasNoJob, recordsNothing, sameRights } from './rights-now'
+import { hasNoJob, isNews, recordsNothing, sameRights } from './rights-now'
 import { designScreen as homeCases } from './home/fixtures'
 import { designScreen as noticeCases } from './notice/fixtures'
 
@@ -28,6 +28,8 @@ describe('nobody chose this person\'s job yet', () => {
     expect(sameRights(['a', 'b'], ['b', 'a'])).toBe(true)
     expect(sameRights(['a'], ['a', 'b'])).toBe(false)
     expect(sameRights(['a', 'c'], ['a', 'b'])).toBe(false)
+    expect(isNews({ permissions: ['a'], workNames: 'STATION' }, { permissions: ['a'], workNames: 'WORKER' })).toBe(true)
+    expect(isNews({ permissions: ['a'], workNames: 'WORKER' }, { permissions: ['a'], workNames: 'WORKER' })).toBe(false)
   })
 
   for (const language of LANGUAGES) {
