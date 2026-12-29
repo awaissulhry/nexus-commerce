@@ -23,6 +23,9 @@ import { actorIdOf, assertMay, assertMayWrite, assertVersion, bodyIssue, dateOf,
 import { auditedEmployee, currentMembership, employeeView, lockEmployee, readEmployee, type EmployeeRow } from './store'
 // B-W2b-128: a role sheet is of one site.
 import { roleSheetBeforeMove, roleSheetClearedByMove } from './role-sheet'
+import { markSaidAlone, ownerAlone } from '../../../platform/approvals/alone'
+import { joinRecordInCommand } from '../../../platform/auth/floor/workers'
+import { WORKERS_MANAGE } from '../everybody/access'
 
 /**
  * The employee writes (B-W2b-26; MES-208, MES-211; design people.employees "New employee", the record's Profile and Job
@@ -95,8 +98,9 @@ async function activeSite(tx: Tx, siteId: string) {
 }
 
 /** An office account that may be linked: a current user, not the caller, without a record of its own. */
-async function checkAccount(tx: Tx, context: OfficeContext, userId: string, employeeId: string | null): Promise<void> {
-  if (userId === context.actorId) refuse('SELF_LINK', 'You cannot link your own office account: ask another administrator.', 'userId')
+/** Nobody gives a record their own login, but for the Owner who is alone (platform/approvals/alone). */
+async function checkAccount(tx: Tx, context: OfficeContext, userId: string, employeeId: string | null, /** Null: never their own. */ companyId: string | null = null): Promise<void> {
+  if (userId === context.actorId && !(companyId !== null && (await ownerAlone(tx, context, companyId, WORKERS_MANAGE)))) refuse('SELF_LINK', 'You cannot link your own office account: ask another administrator.', 'userId')
   const user = await tx.user.findUnique({ where: { id: userId }, select: { status: true, audience: true } })
   // fix-pr-8 (the brand wall): a portal person (a customer's or a supplier's) is no office account: as an unknown id.
   if (!user || user.status === 'DEACTIVATED' || user.audience !== 'OFFICE') refuse('ACCOUNT_INACTIVE', 'No current office account of the tenant has this id.', 'userId')
@@ -523,6 +527,7 @@ export async function linkWorker(caller: CommandCaller, employeeId: string, body
     if (userId !== row.userId) await tx.employee.update({ where: { id: row.id }, data: { userId }, select: { id: true } })
     await tx.employee.update({ where: { id: row.id }, data: { version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     await linkWorkerRow(tools, worker, row.id, null)
+    await joinRecordInCommand(tools, context, { id: row.id, companyId: row.companyId, userId })
     tools.audit({ action: 'people.linkWorker', recordType: 'Employee', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { userId: row.userId }, after: { workerId: worker.id, userId } })
     tools.emit({ type: 'employee.updated', subject: row.id, companyId: row.companyId, siteId: row.siteId, payload: { employeeId: row.id, change: 'WORKER_LINKED', fields: userId !== row.userId ? ['userId'] : [], workerId: worker.id, by: 'OFFICE' } })
     return { employee: await employeeView(tx, (await readEmployee(tx, row.id))!, now) }
@@ -557,7 +562,7 @@ export async function setAccount(caller: CommandCaller, employeeId: string, body
     const { tx, now } = tools
     const row = await lockedEmployee(tx, employeeId, body.version)
     if (body.userId !== null) {
-      await checkAccount(tx, context, body.userId, row.id)
+      await checkAccount(tx, context, body.userId, row.id, row.companyId)
       const disagreeing = await tx.worker.findFirst({ where: { employeeId: row.id, userId: { not: null }, NOT: { userId: body.userId } }, select: { id: true } })
       if (disagreeing) refuse('ACCOUNT_DISAGREES', "A floor sign-in of this record names another office account: change it in Admin › Users first (one person, one account).", 'userId')
     }
@@ -566,7 +571,11 @@ export async function setAccount(caller: CommandCaller, employeeId: string, body
       return { employee: await employeeView(tx, row, now) }
     }
     await tx.employee.update({ where: { id: row.id }, data: { userId: body.userId, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
-    tools.audit({ action: 'people.setAccount', recordType: 'Employee', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { userId: row.userId }, after: { userId: body.userId } })
+    await joinRecordInCommand(tools, context, { id: row.id, companyId: row.companyId, userId: body.userId })
+    // Their own login, given while they are alone: said, and told to a second person who comes.
+    const alone = body.userId !== null && body.userId === context.actorId
+    if (alone) await markSaidAlone(tx, row.companyId, context.actorId)
+    tools.audit({ action: 'people.setAccount', recordType: 'Employee', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { userId: row.userId }, after: { userId: body.userId, ...(alone ? { alone: true } : {}) } })
     tools.emit({ type: 'employee.updated', subject: row.id, companyId: row.companyId, siteId: row.siteId, payload: { employeeId: row.id, change: body.userId === null ? 'ACCOUNT_UNLINKED' : 'ACCOUNT_LINKED', fields: ['userId'], workerId: null, by: 'OFFICE' } })
     return { employee: await employeeView(tx, (await readEmployee(tx, row.id))!, now) }
   })

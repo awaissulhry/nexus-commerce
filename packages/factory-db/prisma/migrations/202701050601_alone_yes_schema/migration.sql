@@ -4,8 +4,7 @@ ADD COLUMN     "aloneYesById" UUID,
 ADD COLUMN     "aloneYesOffAt" TIMESTAMPTZ(3),
 ADD COLUMN     "aloneSaidAt" TIMESTAMPTZ(3),
 ADD COLUMN     "aloneSaidById" UUID,
-ADD COLUMN     "aloneLookedAt" TIMESTAMPTZ(3),
-ADD COLUMN     "aloneLookedById" UUID;
+ADD COLUMN     "aloneUntold" JSONB NOT NULL DEFAULT '{}';
 
 -- AlterTable
 ALTER TABLE "ApprovalTask" ADD COLUMN     "decidedAlone" BOOLEAN NOT NULL DEFAULT false;

@@ -99,11 +99,12 @@ export async function lookedAtAlone(caller: CommandCaller, companyId: string, id
   await reached(caller, context, companyId)
   if (!can(actorOf(context), 'audit.read', { companyId })) throw new ForbiddenError()
   return command(caller, { name: 'org.aloneLooked', idempotencyKey, input: { companyId } }, async ({ tx, audit, now }) => {
-    const [row] = await tx.$queryRaw<{ waits: boolean; said: string | null }[]>`
-      SELECT "aloneSaidAt" IS NOT NULL AND ("aloneLookedAt" IS NULL OR "aloneLookedAt" < "aloneSaidAt") AS "waits", "aloneSaidById"::text AS "said"
-        FROM "Company" WHERE "id" = ${companyId}::uuid FOR UPDATE`
-    if (!row?.waits || row.said === context.actorId) throw new NothingChanged()
-    await tx.$executeRaw`UPDATE "Company" SET "aloneLookedAt" = greatest(now(), "aloneSaidAt"), "aloneLookedById" = ${context.actorId}::uuid WHERE "id" = ${companyId}::uuid`
+    await tx.$queryRaw`SELECT 1 FROM "Company" WHERE "id" = ${companyId}::uuid FOR UPDATE`
+    const [row] = await tx.$queryRaw<{ keys: string[] | null }[]>`
+      SELECT ARRAY(SELECT jsonb_object_keys("factory_alone_untold"("tenantId", "id", ${context.actorId}::uuid))) AS "keys" FROM "Company" WHERE "id" = ${companyId}::uuid`
+    if (!row?.keys?.length) throw new NothingChanged()
+    // What others said; their own stays, for somebody else to look at.
+    await tx.$executeRaw`UPDATE "Company" SET "aloneUntold" = "aloneUntold" - ${row.keys}::text[] WHERE "id" = ${companyId}::uuid`
     audit({ recordType: 'Company', recordId: companyId, companyId, after: { aloneLooked: toUtcIso(now) } })
     return { looked: true }
   })

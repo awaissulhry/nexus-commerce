@@ -199,6 +199,7 @@
       "workers_setRoles": "changed the floor roles of",
       "workers_issueBadge": "issued a badge for",
       "workers_revokeBadge": "revoked a badge of",
+      "workers_join": "joined the office sign-in and the floor sign-in of",
       "workers_joinSelf": "said that they are",
       "workers_resetPin": "reset the PIN of",
       "email_createIdentity": "added the sending domain",

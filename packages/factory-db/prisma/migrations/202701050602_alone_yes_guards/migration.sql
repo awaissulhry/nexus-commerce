@@ -5,7 +5,7 @@ ALTER TABLE "Company" ADD CONSTRAINT "Company_alone_yes_check" CHECK (
   ("aloneYesAt" IS NULL) = ("aloneYesById" IS NULL)
   AND ("aloneYesAt" IS NULL OR "aloneYesOffAt" IS NULL)
   AND ("aloneSaidAt" IS NULL) = ("aloneSaidById" IS NULL)
-  AND ("aloneLookedAt" IS NULL) = ("aloneLookedById" IS NULL)
+  AND jsonb_typeof("aloneUntold") = 'object'
 );
 
 -- Another active person who holds this right now for this company, whatever their site or their customers: in the office by a live role, or on
@@ -74,19 +74,31 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
      AND NOT public."factory_others_may"(tenant, company, asked_right, person)
 $$;
 
--- A yes was said alone, now: until a second person looked, their Today says it. The floor says yeses too, and does not write its company.
--- `person`: an office user, or a worker (then the login they are joined to, else the worker).
+-- A yes was said alone, now: when and by whom, and that nobody else has looked at it yet. The moment of the yes itself, not the start of its command.
 CREATE FUNCTION "factory_alone_said"(tenant uuid, company uuid, person uuid) RETURNS void
 LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
-  UPDATE public."Company" SET "aloneSaidAt" = now(),
-         "aloneSaidById" = coalesce((SELECT w."userId" FROM public."Worker" w WHERE w."tenantId" = tenant AND w."id" = person), person)
-   WHERE "tenantId" = tenant AND "id" = company AND coalesce(NULLIF(current_setting('factory.tenant_id', true), '')::uuid = tenant, true)
+  UPDATE public."Company" c SET "aloneSaidAt" = clock_timestamp(), "aloneSaidById" = who."id",
+         "aloneUntold" = c."aloneUntold" || jsonb_build_object(who."id"::text, clock_timestamp())
+    FROM (SELECT coalesce((SELECT w."userId" FROM public."Worker" w WHERE w."tenantId" = tenant AND w."id" = person), person) AS "id") who
+   WHERE c."tenantId" = tenant AND c."id" = company AND coalesce(NULLIF(current_setting('factory.tenant_id', true), '')::uuid = tenant, true)
+$$;
+
+-- The yeses said alone in this company that this person has not said themselves, neither by their login nor by the worker of their own name: what their
+-- Today tells them. Null: none. Looking at them takes these away and leaves their own, for somebody else to look at.
+CREATE FUNCTION "factory_alone_untold"(tenant uuid, company uuid, viewer uuid) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT jsonb_object_agg(e.key, e.value) FROM public."Company" c, jsonb_each(c."aloneUntold") e
+   WHERE c."tenantId" = tenant AND c."id" = company AND coalesce(NULLIF(current_setting('factory.tenant_id', true), '')::uuid = tenant, true)
+     AND e.key <> viewer::text AND e.key IS DISTINCT FROM public."factory_same_name"(tenant, company, viewer)::text
+     AND NOT EXISTS (SELECT 1 FROM public."Worker" w WHERE w."tenantId" = tenant AND w."userId" = viewer AND w."id"::text = e.key)
 $$;
 
 REVOKE ALL ON FUNCTION "factory_others_but"(uuid, uuid, text, uuid, uuid[]) FROM PUBLIC;
 REVOKE ALL ON FUNCTION "factory_same_name"(uuid, uuid, uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION "factory_others_if_joined"(uuid, uuid, text, uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION "factory_alone_said"(uuid, uuid, uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION "factory_alone_untold"(uuid, uuid, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION "factory_alone_untold"(uuid, uuid, uuid) TO "factory_runtime";
 GRANT EXECUTE ON FUNCTION "factory_others_but"(uuid, uuid, text, uuid, uuid[]) TO "factory_runtime", "factory_floor_runtime";
 GRANT EXECUTE ON FUNCTION "factory_same_name"(uuid, uuid, uuid) TO "factory_runtime", "factory_floor_runtime";
 GRANT EXECUTE ON FUNCTION "factory_others_if_joined"(uuid, uuid, text, uuid) TO "factory_runtime", "factory_floor_runtime";
@@ -323,8 +335,11 @@ BEGIN
       RAISE EXCEPTION 'payables: supplier invoice % is %; it never changes', OLD."id", OLD."status"
         USING ERRCODE = 'check_violation';
     END IF;
-    IF OLD."status" = 'APPROVED' AND (to_jsonb(NEW) - (kept || approved_moves || CASE WHEN names THEN ARRAY['creditOfId'] ELSE '{}'::text[] END))
-         IS DISTINCT FROM (to_jsonb(OLD) - (kept || approved_moves || CASE WHEN names THEN ARRAY['creditOfId'] ELSE '{}'::text[] END)) THEN
+    -- alone: its approval taken back takes the mark with it; while it stays approved the mark stays.
+    IF OLD."status" = 'APPROVED' AND (to_jsonb(NEW) - (kept || approved_moves || CASE WHEN names THEN ARRAY['creditOfId'] ELSE '{}'::text[] END
+               || CASE WHEN NEW."status" = 'RECEIVED' THEN ARRAY['approvedAlone'] ELSE '{}'::text[] END))
+         IS DISTINCT FROM (to_jsonb(OLD) - (kept || approved_moves || CASE WHEN names THEN ARRAY['creditOfId'] ELSE '{}'::text[] END
+               || CASE WHEN NEW."status" = 'RECEIVED' THEN ARRAY['approvedAlone'] ELSE '{}'::text[] END)) THEN
       RAISE EXCEPTION 'payables: supplier invoice % is APPROVED; it is paid, or its approval is withdrawn before anything else changes', OLD."id"
         USING ERRCODE = 'check_violation';
     END IF;
@@ -618,3 +633,172 @@ CREATE TRIGGER "SupplierInvoice_said_alone_insert" AFTER INSERT ON "SupplierInvo
 CREATE TRIGGER "SupplierInvoice_said_alone_update" AFTER UPDATE ON "SupplierInvoice" FOR EACH ROW WHEN (NEW."approvedAlone" AND NOT (OLD."approvedAlone")) EXECUTE FUNCTION "factory_alone_said_mark"('approvedById');
 CREATE TRIGGER "PaymentProposal_said_alone_insert" AFTER INSERT ON "PaymentProposal" FOR EACH ROW WHEN (NEW."approvedAlone") EXECUTE FUNCTION "factory_alone_said_mark"('approvedById');
 CREATE TRIGGER "PaymentProposal_said_alone_update" AFTER UPDATE ON "PaymentProposal" FOR EACH ROW WHEN (NEW."approvedAlone" AND NOT (OLD."approvedAlone")) EXECUTE FUNCTION "factory_alone_said_mark"('approvedById');
+
+-- ---- factory_cost_sheet_guard (from 202611281101_product_routes_guards) ----
+CREATE OR REPLACE FUNCTION "factory_cost_sheet_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  style_company uuid;
+  style_sizes text[];
+  style_scale uuid;
+  company_currency text;
+  season_status text;
+  base_key text;
+  base_version integer;
+  curve_scale uuid;
+  curve_company uuid;
+  found boolean;
+  task record;
+  one_keeper boolean; -- owb-pd2w (a)
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW IS NOT DISTINCT FROM OLD THEN
+      RETURN NULL;
+    END IF;
+    IF (NEW."companyId", NEW."styleId", NEW."revisionId", NEW."seasonId", NEW."key", NEW."sheetVersion", NEW."basedOnId", NEW."currency", NEW."baseSize", NEW."createdAt", NEW."createdById")
+       IS DISTINCT FROM (OLD."companyId", OLD."styleId", OLD."revisionId", OLD."seasonId", OLD."key", OLD."sheetVersion", OLD."basedOnId", OLD."currency", OLD."baseSize", OLD."createdAt", OLD."createdById") THEN
+      RAISE EXCEPTION 'costing: the company, style, revision, season, version, currency and base size of cost sheet % never change (a change is a new version)', OLD."id"
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF OLD."state" = 'FROZEN' THEN
+      RAISE EXCEPTION 'costing: cost sheet % is frozen: it changes no more', OLD."id"
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF OLD."state" = 'APPROVED' THEN
+      -- owb-pd2w (c): keptAloneReason joins the columns an approved sheet never changes.
+      IF NEW."state" <> 'FROZEN'
+         OR (NEW."targetPrice", NEW."targetMarginPct", NEW."sizeCurveId", NEW."sizeWeights", NEW."inputs", NEW."note", NEW."approvalTaskId", NEW."approvedAt", NEW."approvedById", NEW."keptAloneReason")
+            IS DISTINCT FROM (OLD."targetPrice", OLD."targetMarginPct", OLD."sizeCurveId", OLD."sizeWeights", OLD."inputs", OLD."note", OLD."approvalTaskId", OLD."approvedAt", OLD."approvedById", OLD."keptAloneReason") THEN
+        RAISE EXCEPTION 'costing: cost sheet % is approved and locked: it is never edited, only frozen; a change is a new version', OLD."id"
+          USING ERRCODE = 'check_violation';
+      END IF;
+    END IF;
+    IF OLD."state" = 'DRAFT' AND NEW."state" NOT IN ('DRAFT', 'APPROVED') THEN
+      RAISE EXCEPTION 'costing: cost sheet % moves DRAFT → APPROVED → FROZEN (not % → %); a draft nobody needs is deleted', OLD."id", OLD."state", NEW."state"
+        USING ERRCODE = 'check_violation';
+    END IF;
+  ELSE
+    IF NEW."state" <> 'DRAFT' THEN
+      RAISE EXCEPTION 'costing: cost sheet % is made as a DRAFT, then approved', NEW."id"
+        USING ERRCODE = 'check_violation';
+    END IF;
+    SELECT true, s."companyId", s."sizes" INTO found, style_company, style_sizes FROM "Style" s WHERE s."tenantId" = NEW."tenantId" AND s."id" = NEW."styleId";
+    IF found AND style_company IS NOT NULL AND style_company <> NEW."companyId" THEN
+      RAISE EXCEPTION 'costing: cost sheet % costs a style of another company (a tenant-wide style is costed for any company)', NEW."id"
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF found AND NOT (NEW."baseSize" = ANY (COALESCE(style_sizes, ARRAY[]::text[]))) THEN
+      RAISE EXCEPTION 'costing: the base size % of cost sheet % is not in the style''s size range', NEW."baseSize", NEW."id"
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF NEW."seasonId" IS NOT NULL THEN
+      SELECT z."status"::text INTO season_status FROM "Season" z WHERE z."tenantId" = NEW."tenantId" AND z."id" = NEW."seasonId";
+      IF season_status IS DISTINCT FROM 'OPEN' THEN
+        RAISE EXCEPTION 'costing: cost sheet % is for a season that is closed: a new sheet is for an open season (or none)', NEW."id"
+          USING ERRCODE = 'check_violation';
+      END IF;
+    END IF;
+    SELECT c."currency" INTO company_currency FROM "Company" c WHERE c."tenantId" = NEW."tenantId" AND c."id" = NEW."companyId";
+    IF company_currency IS NOT NULL AND company_currency <> NEW."currency" THEN
+      RAISE EXCEPTION 'costing: cost sheet % is in %, its company''s currency is %', NEW."id", NEW."currency", company_currency
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF NEW."basedOnId" IS NOT NULL THEN
+      SELECT b."key", b."sheetVersion" INTO base_key, base_version FROM "CostSheet" b WHERE b."tenantId" = NEW."tenantId" AND b."id" = NEW."basedOnId";
+      IF base_key IS DISTINCT FROM NEW."key" OR base_version >= NEW."sheetVersion" THEN
+        RAISE EXCEPTION 'costing: cost sheet % is copied from a lower version of the same style, company and season', NEW."id"
+          USING ERRCODE = 'check_violation';
+      END IF;
+    END IF;
+  END IF;
+
+  IF NOT "factory_cost_sheets_key_ok"(NEW."key", 'costsheet:' || NEW."styleId" || ':' || NEW."companyId" || ':' || COALESCE(NEW."seasonId"::text, 'none')) THEN
+    RAISE EXCEPTION 'costing: cost sheet %''s series is costsheet:<style>:<company>:<season | none>, not %', NEW."id", NEW."key"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW."sheetVersion" < 1 OR NOT "factory_cost_sheets_currency_ok"(NEW."currency") THEN
+    RAISE EXCEPTION 'costing: cost sheet % has a version from 1 and an ISO 4217 currency', NEW."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF (NEW."targetPrice" IS NOT NULL AND NEW."targetPrice" <= 0) OR (NEW."targetMarginPct" IS NOT NULL AND (NEW."targetMarginPct" >= 100 OR NEW."targetMarginPct" <= -1000)) THEN
+    RAISE EXCEPTION 'costing: cost sheet % has a target price above 0 and a target margin below 100 %%', NEW."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NOT "factory_recall_words_ok"(NEW."note", 2000, true) OR NOT "factory_cost_sheets_object_ok"(NEW."inputs", 262144) THEN
+    RAISE EXCEPTION 'costing: cost sheet % has a note of up to 2000 characters and its inputs as an object of at most 256 KiB', NEW."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  -- owb-pd2w (b): why its maker kept it alone, when given, is 1 to 500 characters, not blank.
+  IF NOT "factory_recall_words_ok"(NEW."keptAloneReason", 500, true) THEN
+    RAISE EXCEPTION 'costing: why one person kept cost sheet % is said in 1 to 500 characters, not blank', NEW."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF TG_OP = 'INSERT' OR NEW."sizeWeights" IS DISTINCT FROM OLD."sizeWeights" OR NEW."sizeCurveId" IS DISTINCT FROM OLD."sizeCurveId" THEN
+    SELECT s."sizes", s."sizeScaleId" INTO style_sizes, style_scale FROM "Style" s WHERE s."tenantId" = NEW."tenantId" AND s."id" = NEW."styleId";
+    IF NOT "factory_cost_sheets_weights_ok"(NEW."sizeWeights", style_sizes) THEN
+      RAISE EXCEPTION 'costing: the size weights of cost sheet % are sizes of the style''s range, each a decimal above 0', NEW."id"
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF NEW."sizeCurveId" IS NOT NULL THEN
+      SELECT true, k."sizeScaleId", k."companyId" INTO found, curve_scale, curve_company FROM "SizeCurve" k WHERE k."tenantId" = NEW."tenantId" AND k."id" = NEW."sizeCurveId";
+      IF found IS NOT TRUE OR curve_scale IS DISTINCT FROM style_scale OR (curve_company IS NOT NULL AND curve_company <> NEW."companyId") THEN
+        RAISE EXCEPTION 'costing: cost sheet % weights by a size curve of the style''s scale, of its company or every company', NEW."id"
+          USING ERRCODE = 'check_violation';
+      END IF;
+    END IF;
+  END IF;
+  IF NEW."approvalTaskId" IS NOT NULL AND (TG_OP = 'INSERT' OR NEW."approvalTaskId" IS DISTINCT FROM OLD."approvalTaskId" OR NEW."state" IS DISTINCT FROM OLD."state") THEN
+    SELECT t."kind"::text AS kind, t."recordType", t."recordId", t."companyId", t."status"::text AS status, t."decidedById" INTO task
+      FROM "ApprovalTask" t WHERE t."tenantId" = NEW."tenantId" AND t."id" = NEW."approvalTaskId" FOR SHARE;
+    IF task IS NULL OR task.kind <> 'COST_SHEET' OR task."recordType" <> 'CostSheet' OR task."recordId" <> NEW."id" OR task."companyId" <> NEW."companyId" THEN
+      RAISE EXCEPTION 'costing: cost sheet % names a request for a yes that is not a COST_SHEET request of this sheet', NEW."id"
+        USING ERRCODE = 'check_violation';
+    END IF;
+  END IF;
+
+  IF (NEW."state" IN ('APPROVED', 'FROZEN')) <> (NEW."approvedAt" IS NOT NULL AND NEW."approvedById" IS NOT NULL)
+     OR (NEW."approvedAt" IS NULL) <> (NEW."approvedById" IS NULL) THEN
+    RAISE EXCEPTION 'costing: cost sheet % carries when and by whom it was approved exactly once it is approved', NEW."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF (NEW."state" = 'FROZEN') <> (NEW."frozenAt" IS NOT NULL AND NEW."frozenReason" IS NOT NULL)
+     OR (NEW."state" <> 'FROZEN' AND (NEW."frozenAt" IS NOT NULL OR NEW."frozenById" IS NOT NULL OR NEW."frozenReason" IS NOT NULL)) THEN
+    RAISE EXCEPTION 'costing: cost sheet % carries when and why it was frozen exactly once it is frozen', NEW."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  IF TG_OP = 'UPDATE' AND OLD."state" = 'DRAFT' AND NEW."state" = 'APPROVED' THEN
+    IF NOT "factory_recall_not_future"(NEW."approvedAt") THEN
+      RAISE EXCEPTION 'costing: cost sheet % is approved now or before, not in the future', NEW."id"
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF NEW."createdById" IS NOT NULL AND NEW."approvedById" = NEW."createdById" THEN
+      -- owb-pd2w (a): its maker keeps it alone only with the company's own "one person may keep a cost" ON (its row FOR SHARE: a
+      -- switch turned off waits for this approval, and an approval after it sees it off) and a reason that is not blank.
+      SELECT s."oneKeeperAllowed" INTO one_keeper FROM "CostingSettings" s
+        WHERE s."tenantId" = NEW."tenantId" AND s."companyId" = NEW."companyId" FOR SHARE;
+      -- alone: or a yes to its request, while they are alone in a company that switched that on.
+      IF (one_keeper IS NOT TRUE OR NEW."keptAloneReason" IS NULL OR btrim(NEW."keptAloneReason") = '')
+         AND NOT (NEW."approvalTaskId" IS NOT NULL AND coalesce("factory_alone_may"(NEW."tenantId", NEW."companyId", 'approvals.decide', NEW."approvedById"), false)) THEN
+        RAISE EXCEPTION 'costing: cost sheet % is approved by someone other than the person who made it (nobody approves their own), unless the company lets one person keep a cost and the reason is given', NEW."id"
+          USING ERRCODE = 'check_violation';
+      END IF;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM "CostSheetLine" l WHERE l."tenantId" = NEW."tenantId" AND l."costSheetId" = NEW."id") THEN
+      RAISE EXCEPTION 'costing: cost sheet % has no line: there is nothing to approve', NEW."id"
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF NEW."approvalTaskId" IS NOT NULL THEN
+      IF task.status <> 'APPROVED' OR task."decidedById" IS DISTINCT FROM NEW."approvedById" THEN
+        RAISE EXCEPTION 'costing: cost sheet % is approved on its request''s yes, by the person who decided it', NEW."id"
+          USING ERRCODE = 'check_violation';
+      END IF;
+    END IF;
+  END IF;
+  IF TG_OP = 'UPDATE' AND OLD."state" = 'APPROVED' AND NEW."state" = 'FROZEN'
+     AND (NEW."frozenAt" < NEW."approvedAt" OR NOT "factory_recall_not_future"(NEW."frozenAt")) THEN
+    RAISE EXCEPTION 'costing: cost sheet % is frozen after its approval, now or before', NEW."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NULL;
+END
+$$;

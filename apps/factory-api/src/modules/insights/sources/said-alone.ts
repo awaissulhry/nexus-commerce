@@ -8,14 +8,16 @@ import type { Source } from './common'
 
 /**
  * One person said yes to their own asks while nobody else in the company could (platform/approvals/alone). A second person who reads the history
- * finds one line here, once: opening the list answers it (platform/admin/alone lookedAtAlone). Who said them never sees it.
+ * finds one line here, once: opening the list answers it (platform/admin/alone lookedAtAlone). Who said them never sees it: where each of two people
+ * is alone for things of their own, each reads of the other's, and the look of the one leaves their own for the other.
  */
 export const saidAlone: Source = async ({ caller }) => {
   const context = officeOf(caller)
   const rows = await caller.withClient(async (db) => {
     const waiting = await db.$queryRaw<{ id: string; name: string; at: Date; by: string }[]>`
-      SELECT "id"::text AS "id", "legalName" AS "name", "aloneSaidAt" AS "at", "aloneSaidById"::text AS "by" FROM "Company"
-       WHERE "aloneSaidAt" IS NOT NULL AND ("aloneLookedAt" IS NULL OR "aloneLookedAt" < "aloneSaidAt") AND "aloneSaidById" <> ${context.actorId}::uuid`
+      SELECT DISTINCT ON (c."id") c."id"::text AS "id", c."legalName" AS "name", (e.value #>> '{}')::timestamptz AS "at", e.key AS "by"
+        FROM "Company" c, jsonb_each("factory_alone_untold"(c."tenantId", c."id", ${context.actorId}::uuid)) e
+       WHERE c."aloneSaidAt" IS NOT NULL ORDER BY c."id", (e.value #>> '{}')::timestamptz DESC`
     const mine = waiting.filter((row) => can(actorOf(context), 'audit.read', { companyId: row.id }))
     const names = await peopleNames(db, mine.map((row) => row.by))
     return mine.map((row) => ({ ...row, who: names.get(row.by) ?? null }))

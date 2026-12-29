@@ -19,7 +19,7 @@
         "factory_runtime": { "privileges": ["select", "insert", "update"] },
         "factory_floor_runtime": {
           "privileges": ["select"],
-          "hiddenColumns": ["vatNumber", "fiscalCode", "regimeFiscale", "reaOffice", "reaNumber", "shareCapital", "soleShareholder", "inLiquidation", "pec", "sdiReceiverCode", "documentFooter", "bankAccountHolder", "iban", "bic", "bankName", "bankAccountNumber", "homeTaxRatePct", "payrollCode", "eori", "aloneYesAt", "aloneYesById", "aloneYesOffAt", "aloneSaidAt", "aloneSaidById", "aloneLookedAt", "aloneLookedById"]
+          "hiddenColumns": ["vatNumber", "fiscalCode", "regimeFiscale", "reaOffice", "reaNumber", "shareCapital", "soleShareholder", "inLiquidation", "pec", "sdiReceiverCode", "documentFooter", "bankAccountHolder", "iban", "bic", "bankName", "bankAccountNumber", "homeTaxRatePct", "payrollCode", "eori", "aloneYesAt", "aloneYesById", "aloneYesOffAt", "aloneSaidAt", "aloneSaidById", "aloneUntold"]
         }
       }
     },

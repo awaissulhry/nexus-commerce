@@ -31,6 +31,12 @@ export async function switchWouldHelp(db: Reader, who: { readonly identity: Iden
   return row?.helps ?? false
 }
 
+/** The garments of this order protect their rider, or nobody said that they do not, or a part that protects is on them (the guards ask the same). */
+export async function orderProtects(db: Reader, workOrderId: string): Promise<boolean> {
+  const [row] = await db.$queryRaw<{ protects: boolean }[]>`SELECT "factory_order_protects"("tenantId", "id") AS "protects" FROM "WorkOrder" WHERE "id" = ${workOrderId}::uuid`
+  return row?.protects !== false
+}
+
 /**
  * What a page says to who is stopped by their own work on these garments: MAY; SWITCH, the company's switch would let them; PROTECTS, they are
  * alone, and a second person is needed all the same, for the garment protects its rider or nobody said yet that it does not; or null, a second

@@ -26,7 +26,7 @@ export async function companyOfOne(admin: Admin, who: { readonly tenantId: strin
     await past(`UPDATE "WorkerRole" SET "endedAt" = NULL WHERE "tenantId" = '${who.tenantId}' AND "endedAt" = '${mark}'`)
   }
   const switched = (on: boolean) => past(`UPDATE "Company" SET "aloneYesAt" = ${on ? 'now()' : 'NULL'}, "aloneYesById" = ${on ? `'${who.personId}'` : 'NULL'} WHERE "id" = '${who.companyId}'`)
-  const forget = `UPDATE "Company" SET "aloneSaidAt" = NULL, "aloneSaidById" = NULL, "aloneLookedAt" = NULL, "aloneLookedById" = NULL WHERE "id" = '${who.companyId}'`
+  const forget = `UPDATE "Company" SET "aloneSaidAt" = NULL, "aloneSaidById" = NULL, "aloneUntold" = '{}' WHERE "id" = '${who.companyId}'`
   await others()
   return {
     switched,
@@ -47,16 +47,45 @@ export async function companyOfOne(admin: Admin, who: { readonly tenantId: strin
   }
 }
 
-/** Said to protect its rider, said not to, or (null) not said yet by anybody: straight in, past the walls of the products. */
-export const saidToProtect = (admin: Admin, styleId: string, protects: boolean | null) =>
-  replica(admin, `UPDATE "Style" SET "protectionSaid" = ${protects !== null}, "ppeCategory" = '${protects ? 'CATEGORY_II' : 'NOT_PPE'}'${protects ? '' : ', "ppeStandard" = NULL, "ppeClass" = NULL'} WHERE "id" = '${styleId}'`)
+/** The write itself, tried by the admin's session and taken back: true, the database's guards let it through; `words`, what a guard refused it with. */
+export async function tried(admin: Admin, words: RegExp, sql: string, values: unknown[]): Promise<boolean> {
+  await admin('BEGIN')
+  try {
+    await admin(sql, values)
+    return true
+  } catch (error) {
+    if (!words.test((error as Error).message)) throw error
+    return false
+  } finally {
+    await admin('ROLLBACK')
+  }
+}
 
-/** The product's protection as it stands, to put it back when the case is over. */
+/**
+ * Said to protect its rider, said not to, or (null) not said yet by anybody: straight in, past the walls of the products. "It does not" is true then:
+ * no part that protects stands among the materials of its versions (one that does makes the garment protect, whatever was said).
+ */
+export const saidToProtect = (admin: Admin, styleId: string, protects: boolean | null) =>
+  replica(
+    admin,
+    `UPDATE "Style" SET "protectionSaid" = ${protects !== null}, "ppeCategory" = '${protects ? 'CATEGORY_II' : 'NOT_PPE'}'${protects ? '' : ', "ppeStandard" = NULL, "ppeClass" = NULL'} WHERE "id" = '${styleId}'${
+      protects === false ? `; UPDATE "Item" SET "isPpeComponent" = false, "kind" = CASE WHEN "kind" = 'PROTECTOR' THEN 'TRIM' ELSE "kind" END WHERE "id" IN (SELECT "itemId" FROM "BomLine" WHERE "styleId" = '${styleId}')` : ''
+    }`,
+  )
+
+/** The product's protection and its materials' as they stand, to put them back when the case is over. */
 export async function keptStyle(admin: Admin, styleId: string) {
   const [row] = (await admin('SELECT "ppeCategory"::text AS category, "protectionSaid" AS said, "ppeStandard" AS standard, "ppeClass" AS class FROM "Style" WHERE id = $1', [styleId])) as [{ category: string; said: boolean; standard: string | null; class: string | null }]
+  const items = (await admin('SELECT DISTINCT i.id, i.kind::text AS kind, i."isPpeComponent" AS part FROM "BomLine" b JOIN "Item" i ON i.id = b."itemId" WHERE b."styleId" = $1', [styleId])) as { id: string; kind: string; part: boolean }[]
   const text = (value: string | null) => (value === null ? 'NULL' : `'${value.replaceAll("'", "''")}'`)
   return {
     back: () =>
-      replica(admin, `UPDATE "Style" SET "protectionSaid" = ${row.said}, "ppeCategory" = '${row.category}', "ppeStandard" = ${text(row.standard)}, "ppeClass" = ${text(row.class)} WHERE "id" = '${styleId}'`),
+      replica(
+        admin,
+        [
+          `UPDATE "Style" SET "protectionSaid" = ${row.said}, "ppeCategory" = '${row.category}', "ppeStandard" = ${text(row.standard)}, "ppeClass" = ${text(row.class)} WHERE "id" = '${styleId}'`,
+          ...items.map((item) => `UPDATE "Item" SET "kind" = '${item.kind}', "isPpeComponent" = ${item.part} WHERE "id" = '${item.id}'`),
+        ].join('; '),
+      ),
   }
 }

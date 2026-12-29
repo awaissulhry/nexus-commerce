@@ -68,14 +68,16 @@ export function AuditPage() {
     const now = new Date()
     setEntries(loading())
     setOlder({ loading: false, problem: null })
+    // Today's line to a second person is answered: they open what was said yes to alone (their own stays for somebody else). Before the list is read, so
+    // that a yes said in between is either in the list or still told.
+    if (filtersOf(filterKey).view === 'alone' && companyId) await lookedAlone(api, companyId).catch(() => undefined)
+    if (mine !== seq.current) return
     try {
       const page = await readAudit(api, { ...queryOf(filtersOf(filterKey)), limit: AUDIT_PAGE_SIZE })
       if (mine !== seq.current) return
       setEntries(loaded(page.entries))
       setNextBefore(page.nextBefore)
       setAsOf(now.toISOString())
-      // Today's line to a second person is answered: they opened what was said yes to alone (who said it changes nothing by looking).
-      if (filtersOf(filterKey).view === 'alone' && companyId) void lookedAlone(api, companyId).catch(() => undefined)
     } catch (error) {
       if (mine === seq.current) setEntries(failed(problemKey(error)))
     }

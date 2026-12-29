@@ -521,12 +521,10 @@ export async function holdAloneSays(db: Reader, context: OfficeContext, hold: Ho
   return lots && !(await othersIfJoined(db, { ...asked, personId: context.actorId })) ? 'PROTECTS' : null
 }
 
-/** A lot or hide it holds is a part that protects (or it holds something else: the strict side). */
-async function lotsProtect(db: Reader, hold: HoldRow): Promise<boolean> {
-  if (hold.subjectType !== 'Lot' && hold.subjectType !== 'Hide') return true
-  const lotIds = hold.subjectType === 'Lot' ? hold.subjectIds : (await db.hide.findMany({ where: { id: { in: hold.subjectIds } }, select: { lotId: true } })).map((row) => row.lotId)
-  const lots = await db.lot.findMany({ where: { id: { in: sortedIds(lotIds) } }, select: { item: { select: { isPpeComponent: true } } } })
-  return lots.length === 0 || lots.some((lot) => lot.item.isPpeComponent)
+/** A lot or hide it holds is a part that protects (or it holds something else: the strict side). The database asks the same at the release. */
+async function lotsProtect(db: Reader, hold: Pick<HoldRow, 'id'>): Promise<boolean> {
+  const [row] = await db.$queryRaw<{ protects: boolean }[]>`SELECT "factory_held_protects"("tenantId", "subjectType"::text, "subjectIds") AS "protects" FROM "QualityHold" WHERE "id" = ${hold.id}::uuid`
+  return row?.protects !== false
 }
 
 const lotsAlone = async (db: Reader, hold: HoldRow, personId: string): Promise<boolean> =>

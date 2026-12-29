@@ -42,7 +42,7 @@ import {
   type Reader,
 } from './store'
 import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
-import { madeAlone } from './alone'
+import { madeAlone, orderProtects } from './alone'
 import { QUALITY_GARMENTS_RELEASE } from '@nexus/factory-domain/quality/final/permissions'
 
 /**
@@ -255,7 +255,7 @@ export async function cellGate(db: Reader, input: GateInput): Promise<CellGate> 
   const alone = Boolean(input.releaser && (maker?.made || (releaserIsInspector && reasons.length > 0)) && (await madeAlone(db, { identity: input.releaser, workOrderIds: [header.id], permission: QUALITY_GARMENTS_RELEASE })))
   const facts: ReleaseFacts = {
     workOrder: { number: header.number, status: header.status },
-    inspection: inspection ? { label: inspectionLabel(header.number, seq, inspection.number), status: inspection.status, lotSize: inspection.lotSize, releasedFrom: fromIt, looked: looks?.looked, outdated: await outdatedCheckOf(db, inspection), unsound: unsoundSignature(inspection, input.inspector, makers) } : null,
+    inspection: inspection ? { label: inspectionLabel(header.number, seq, inspection.number), status: inspection.status, lotSize: inspection.lotSize, releasedFrom: fromIt, looked: looks?.looked, outdated: await outdatedCheckOf(db, inspection), unsound: unsoundSignature(inspection, input.inspector, makers, inspection.saidAlone && (await orderProtects(db, header.id))) } : null,
     cell: { label: cellText(cell), pieces: cell.quantity, netReleased, looked: looks?.once },
     quantity: input.quantity,
     tracking,
@@ -277,9 +277,9 @@ export async function cellGate(db: Reader, input: GateInput): Promise<CellGate> 
  * here first. A signed check was asked the sentence at its signature, of the records as they stood, and is not asked again: another basket
  * that is mended and moved on by hand after it says nothing of the garments that were judged.
  */
-export function unsoundSignature(inspection: Pick<InspectionRow, 'status' | 'notMakerStatement' | 'saidAlone'>, inspector: Identity | null, makers: Makers): 'MADE' | 'SENTENCE' | null {
-  // Signed by a person who was alone then, which the row says: the database asks again only if the garment protects.
-  if (inspection.saidAlone) return null
+export function unsoundSignature(inspection: Pick<InspectionRow, 'status' | 'notMakerStatement' | 'saidAlone'>, inspector: Identity | null, makers: Makers, /** Signed alone, and its garment protects by now. */ protects = false): 'MADE' | 'SENTENCE' | 'PROTECTS' | null {
+  // Signed by a person who was alone then, which the row says. It was said to protect since, or its materials say so: then a second person checks it.
+  if (inspection.saidAlone) return protects ? 'PROTECTS' : null
   if (inspector && madeAny(inspector, makers)) return 'MADE'
   return inspection.status === 'OPEN' && makers.unnamed && !inspection.notMakerStatement ? 'SENTENCE' : null
 }

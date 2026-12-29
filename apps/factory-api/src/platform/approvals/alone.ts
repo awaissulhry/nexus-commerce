@@ -44,6 +44,16 @@ export async function aloneCompanies(db: Db, who: { readonly personId: string; r
   return new Set(rows.map((row) => row.id))
 }
 
+/**
+ * Said by somebody who is alone for `permission`, and it opens what they may do alone (a product that does not protect its rider): the history says
+ * it was one person, and a second person who comes is told once. `companyId` null: a thing of every company.
+ */
+export async function saidWhileAlone(tx: CommandTx, said: { readonly companyId: string | null; readonly personId: string; readonly permission: Permission }): Promise<{ readonly alone?: true }> {
+  const here = [...(await aloneCompanies(tx, said)).keys()].filter((id) => said.companyId === null || id === said.companyId)
+  for (const companyId of here) await markSaidAlone(tx, companyId, said.personId)
+  return here.length > 0 ? { alone: true } : {}
+}
+
 /** Only the Owner presses it, and only for a company whose settings they keep: the press is their own yes to it. */
 export const maySwitchOn = async (db: Db, context: OfficeContext, companyId: string): Promise<boolean> =>
   can(actorOf(context), 'companies.manage', { companyId }) && (await holdsOwnerRole(db, context.actorId, serverClock.now()))

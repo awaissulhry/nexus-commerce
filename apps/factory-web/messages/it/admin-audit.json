@@ -199,6 +199,7 @@
       "workers_setRoles": "ha modificato i ruoli di reparto di",
       "workers_issueBadge": "ha emesso un badge per",
       "workers_revokeBadge": "ha revocato un badge di",
+      "workers_join": "ha unito l’accesso d’ufficio e quello di reparto di",
       "workers_joinSelf": "ha detto di essere",
       "workers_resetPin": "ha reimpostato il PIN di",
       "email_createIdentity": "ha aggiunto il dominio di invio",

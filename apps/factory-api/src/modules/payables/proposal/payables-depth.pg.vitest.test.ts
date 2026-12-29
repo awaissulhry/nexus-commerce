@@ -538,6 +538,13 @@ describe('one person alone', () => {
       expect(approved.body.invoice).toMatchObject({ status: 'APPROVED', approval: { saidAlone: true, approvedBy: { id: owner.id } } })
       expect(await saidAlone('SupplierInvoice', invoice.id)).toEqual([{ approvedAlone: true }])
       expect(await world.lastSaidBy()).toBe(owner.id)
+      if (net > 100_000) continue
+      // Taken back as every other yes, and the mark goes with it; while it stays approved the mark stays.
+      await expect(admin(`UPDATE "SupplierInvoice" SET "approvedAlone" = false WHERE id = $1`, [invoice.id])).rejects.toThrow(/its approval is withdrawn before anything else changes/)
+      const back = await as(owner, 'POST', `/payables/invoices/${invoice.id}/withdraw-approval`, { version: approved.body.invoice.version, reason: 'Made-up: the wrong amount' })
+      expect(back.status, JSON.stringify(back.body)).toBe(200)
+      expect(back.body.invoice).toMatchObject({ status: 'RECEIVED', approval: { saidAlone: false } })
+      expect(await saidAlone('SupplierInvoice', invoice.id)).toEqual([{ approvedAlone: false }])
     }
   })
 

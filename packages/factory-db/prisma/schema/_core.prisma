@@ -103,12 +103,11 @@ model Company {
   aloneYesById         String?      @db.Uuid
   /// When it was last switched off again; null: never on, or on now.
   aloneYesOffAt        DateTime?    @db.Timestamptz(3)
-  /// When the last yes was said alone and by whom (the guards write it), and when a second person looked at them, and who: until then their
-  /// Today says it.
+  /// When the last yes was said alone and by whom (the guards write it). `aloneUntold`: who said one that no other person has looked at yet, and when
+  /// they last did ({ person: time }); until then the Today of the others says it.
   aloneSaidAt          DateTime?    @db.Timestamptz(3)
   aloneSaidById        String?      @db.Uuid
-  aloneLookedAt        DateTime?    @db.Timestamptz(3)
-  aloneLookedById      String?      @db.Uuid
+  aloneUntold          Json         @default("{}")
   status               MasterStatus @default(ACTIVE)
   version              Int          @default(1)
   createdAt            DateTime     @default(now()) @db.Timestamptz(3)

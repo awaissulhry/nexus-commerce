@@ -31,7 +31,9 @@ const sentences: Readonly<Record<ReleaseCheckCode, (facts: ReleaseFacts) => stri
       : inspection.outdated
         ? `${inspection.label} non vale più per il cesto ${inspection.outdated}: dopo la firma è tornato indietro, è stato ricontrollato, o il suo rilascio è stato annullato.`
         : inspection.status === 'PASSED'
-          ? `${inspection.label}: chi ha firmato risulta tra chi ha fatto questi capi.`
+          ? inspection.unsound === 'PROTECTS'
+            ? `${inspection.label}: questi capi li ha fatti e controllati la stessa persona, e proteggono chi li indossa. Li ricontrolla una seconda persona.`
+            : `${inspection.label}: chi ha firmato risulta tra chi ha fatto questi capi.`
           : inspection.status === 'OPEN'
             ? `${inspection.label} non è ancora firmato.`
             : `${inspection.label} non è superato: questi capi non si rilasciano.`,

@@ -12,11 +12,30 @@
 -- REDEFINED, each from its newest body, word for word but for the lines marked "alone":
 --   factory_inspection_guard, factory_quality_release_check, factory_quality_hold_guard, factory_in_process_check_guard, factory_cut_log_cutting_rules
 
+-- A version of a product has a part that protects among its materials, or in a part made separately that goes into it (a removable insert with its
+-- own materials), however deep; or such a part is itself said to protect.
+CREATE FUNCTION "factory_version_protects"(tenant uuid, revision uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  WITH RECURSIVE made("id") AS (
+    SELECT revision
+    UNION
+    SELECT b."subAssemblyRevisionId" FROM made m JOIN public."BomLine" b ON b."tenantId" = tenant AND b."revisionId" = m."id" AND b."subAssemblyRevisionId" IS NOT NULL
+  )
+  SELECT coalesce(NULLIF(current_setting('factory.tenant_id', true), '')::uuid <> tenant, false) OR EXISTS (
+    SELECT 1 FROM made m JOIN public."BomLine" b ON b."tenantId" = tenant AND b."revisionId" = m."id"
+      LEFT JOIN public."Item" i ON i."tenantId" = tenant AND i."id" = b."itemId"
+      LEFT JOIN public."Style" part ON part."tenantId" = tenant AND part."id" = b."subAssemblyStyleId"
+     WHERE i."isPpeComponent" OR i."kind" = 'PROTECTOR' OR part."ppeCategory" <> 'NOT_PPE')
+$$;
+
 -- Unseen in this session's tenant: it protects (the strict side).
 CREATE FUNCTION "factory_order_protects"(tenant uuid, work_order uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
   SELECT coalesce(NULLIF(current_setting('factory.tenant_id', true), '')::uuid <> tenant, false) OR coalesce((
     SELECT NOT s."protectionSaid" OR s."ppeCategory" <> 'NOT_PPE'
+           -- An order that names no version yet: every version of its product counts.
+           OR EXISTS (SELECT 1 FROM public."StyleRevision" r WHERE r."tenantId" = tenant AND r."styleId" = w."styleId" AND r."id" = coalesce(w."styleRevisionId", r."id")
+                                                               AND public."factory_version_protects"(tenant, r."id"))
       FROM public."WorkOrder" w JOIN public."Style" s ON s."tenantId" = w."tenantId" AND s."id" = w."styleId"
      WHERE w."tenantId" = tenant AND w."id" = work_order), true)
 $$;
@@ -26,6 +45,22 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
   SELECT NOT public."factory_order_protects"(tenant, work_order)
      AND coalesce((SELECT public."factory_alone_may"(tenant, w."companyId", asked_right, person) FROM public."WorkOrder" w WHERE w."tenantId" = tenant AND w."id" = work_order), false)
 $$;
+
+-- What a hold on no garment holds protects its rider: a lot, or a hide of it, that is a part that protects. Anything else, or nothing found: yes, the
+-- strict side.
+CREATE FUNCTION "factory_held_protects"(tenant uuid, subject_type text, subjects uuid[]) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT coalesce(NULLIF(current_setting('factory.tenant_id', true), '')::uuid <> tenant, false) OR subject_type NOT IN ('Lot', 'Hide') OR coalesce((
+    SELECT bool_or(i."isPpeComponent" OR i."kind" = 'PROTECTOR')
+      FROM public."Lot" l JOIN public."Item" i ON i."tenantId" = l."tenantId" AND i."id" = l."itemId"
+     WHERE l."tenantId" = tenant AND l."id" IN (
+       SELECT unnest(subjects) WHERE subject_type = 'Lot'
+       UNION SELECT h."lotId" FROM public."Hide" h WHERE subject_type = 'Hide' AND h."tenantId" = tenant AND h."id" = ANY (subjects))), true)
+$$;
+REVOKE ALL ON FUNCTION "factory_held_protects"(uuid, text, uuid[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION "factory_held_protects"(uuid, text, uuid[]) TO "factory_runtime", "factory_floor_runtime";
+
+REVOKE ALL ON FUNCTION "factory_version_protects"(uuid, uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION "factory_order_protects"(uuid, uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION "factory_alone_made"(uuid, uuid, text, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION "factory_order_protects"(uuid, uuid) TO "factory_runtime", "factory_floor_runtime";
@@ -463,10 +498,11 @@ BEGIN
     RAISE EXCEPTION 'quality: hold % is % with the wrong release: released exactly with its time, one releaser (an office user or a floor worker) and the signature', NEW."id", NEW."status"
       USING ERRCODE = 'check_violation';
   END IF;
-  -- alone: what it holds is no garment (a lot, a hide): looked at when it is released.
+  -- alone: what it holds is no garment (a lot, a hide; never a shipment or a parcel): looked at when it is released.
   IF NEW."saidAlone" AND NEW."subjectType" NOT IN ('WorkOrder', 'Bundle', 'GarmentSerial') AND (TG_OP = 'INSERT' OR OLD."status" <> 'RELEASED')
-     AND NOT "factory_alone_may"(NEW."tenantId", NEW."companyId", 'quality.holds.release', coalesce(NEW."releasedByWorkerId", NEW."releasedById")) THEN
-    RAISE EXCEPTION 'quality: hold % is released alone only while it is switched on for the company and nobody else could release it', NEW."id"
+     AND ("factory_held_protects"(NEW."tenantId", NEW."subjectType"::text, NEW."subjectIds")
+          OR NOT "factory_alone_may"(NEW."tenantId", NEW."companyId", 'quality.holds.release', coalesce(NEW."releasedByWorkerId", NEW."releasedById"))) THEN
+    RAISE EXCEPTION 'quality: hold % is released alone only for a lot or a hide that is no part that protects, while it is switched on for the company and nobody else could release it', NEW."id"
       USING ERRCODE = 'check_violation';
   END IF;
   IF NEW."saidAlone" AND NEW."status" <> 'RELEASED' THEN -- alone
@@ -722,3 +758,10 @@ CREATE TRIGGER "QualityHold_said_alone_insert" AFTER INSERT ON "QualityHold" FOR
 CREATE TRIGGER "QualityHold_said_alone_update" AFTER UPDATE ON "QualityHold" FOR EACH ROW WHEN (NEW."saidAlone" AND NOT (OLD."saidAlone")) EXECUTE FUNCTION "factory_alone_said_mark"('releasedById', 'releasedByWorkerId');
 CREATE TRIGGER "InProcessCheck_said_alone_insert" AFTER INSERT ON "InProcessCheck" FOR EACH ROW WHEN (NEW."saidAlone") EXECUTE FUNCTION "factory_alone_said_mark"('inspectorUserId', 'inspectorWorkerId');
 CREATE TRIGGER "InProcessCheck_said_alone_update" AFTER UPDATE ON "InProcessCheck" FOR EACH ROW WHEN (NEW."saidAlone" AND NOT (OLD."saidAlone")) EXECUTE FUNCTION "factory_alone_said_mark"('inspectorUserId', 'inspectorWorkerId');
+
+-- ---- one person is one person: a login and a worker joined on the staff record are joined on the worker too ----
+-- From now on whoever joins them there writes both (platform/auth/floor/workers joinRecordInCommand). The rows of before: the record names the login
+-- and the worker names none. Nobody is taken apart, and no worker is joined whose record does not say it.
+UPDATE "Worker" w SET "userId" = e."userId", "version" = w."version" + 1, "updatedAt" = now()
+  FROM "Employee" e
+ WHERE e."tenantId" = w."tenantId" AND e."id" = w."employeeId" AND w."userId" IS NULL AND e."userId" IS NOT NULL;

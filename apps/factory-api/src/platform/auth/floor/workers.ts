@@ -203,14 +203,20 @@ export async function createWorker(auth: OfficeAuth, request: FastifyRequest, bo
   const workerId = newId()
   const data = { displayName: body.displayName, locale: body.locale ?? 'it', employeeCode: body.employeeCode ?? null, userId: body.userId ?? null }
   const self = data.userId === context.actorId
+  // Their own worker, and the roles of it: each is a right of its own, and nobody else holds it now.
+  const selfAsks = async (client: FactoryClient | CommandTx) => {
+    await checkUser(client, context, context.actorId, site.companyId)
+    if ((body.roleIds ?? []).length > 0) await ownWorker(client, context, { userId: context.actorId, companyId: site.companyId }, WORKERS_ROLES)
+  }
   if (self) {
-    await request.withClient((client) => checkUser(client, context, context.actorId, site.companyId))
+    await request.withClient(selfAsks)
     requireStepUp(auth, request)
   }
   try {
     const { result } = await auth.command(context, { name: 'workers.create', input: body }, async (tools) => {
       const { tx, now, audit } = tools
-      if (data.userId) await checkUser(tx, context, data.userId, site.companyId)
+      if (self) await selfAsks(tx)
+      else if (data.userId) await checkUser(tx, context, data.userId, site.companyId)
       if (self) await markSaidAlone(tx, site.companyId, context.actorId)
       const roles = await floorRoles(tx, body.roleIds ?? [])
       await addWorkerInCommand({ tx, now, audit }, context.actorId, { id: workerId, companyId: site.companyId, siteId: site.id, ...data, employeeId: null }, roles, self ? { alone: true } : {})
@@ -465,4 +471,22 @@ export async function joinSelfInCommand({ tx, now, audit }: WriteTools, context:
     audit({ action: 'workers.joinSelf', recordType: 'Worker', recordId: workerId, companyId, siteId: worker.siteId, before: { userId: null }, after: { userId: context.actorId, alone: true } })
   }
   await markSaidAlone(tx, companyId, context.actorId)
+}
+
+/**
+ * A staff record that names a login, and the floor workers of it, are one person: whoever joins them on the record (people/employees) joins the
+ * workers to the login here too, or the four eyes would still count two. The rule is the one of this page: nobody joins themselves, but for the
+ * Owner who is alone. Taking them apart stays here (editWorker): a record that lets go of a worker or of a login leaves the join as it is.
+ */
+export async function joinRecordInCommand({ tx, now, audit }: WriteTools, context: OfficeContext, record: { readonly id: string; readonly companyId: string; readonly userId: string | null }): Promise<void> {
+  if (record.userId === null) return
+  const apart = await tx.worker.findMany({ where: { employeeId: record.id, userId: null }, select: { id: true, siteId: true }, orderBy: { id: 'asc' } })
+  if (apart.length === 0) return
+  const self = record.userId === context.actorId
+  if (self && !(await ownerAlone(tx, context, record.companyId, WORKERS_MANAGE))) throw new ForbiddenError(...LINK_YOURSELF)
+  for (const worker of apart) {
+    await tx.worker.updateMany({ where: { id: worker.id, userId: null }, data: { userId: record.userId, version: { increment: 1 }, updatedAt: now } })
+    audit({ action: self ? 'workers.joinSelf' : 'workers.join', recordType: 'Worker', recordId: worker.id, companyId: record.companyId, siteId: worker.siteId, before: { userId: null }, after: { userId: record.userId, ...(self ? { alone: true } : {}) } })
+  }
+  if (self) await markSaidAlone(tx, record.companyId, context.actorId)
 }

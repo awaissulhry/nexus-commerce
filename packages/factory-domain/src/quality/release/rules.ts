@@ -189,7 +189,7 @@ export interface ReleaseFacts {
      * after the signature), or nobody signed it yet and they do not name every maker (SENTENCE: a signed check was asked the sentence at
      * its signature, and is not asked again).
      */
-    readonly unsound?: 'MADE' | 'SENTENCE' | null | undefined
+    readonly unsound?: 'MADE' | 'SENTENCE' | 'PROTECTS' | null | undefined
   } | null
   readonly cell: {
     readonly label: string
@@ -270,7 +270,9 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
       : inspection.outdated
         ? open('INSPECTION', `${inspection.label} no longer counts for basket ${inspection.outdated}: since it was signed the basket went back, was checked again, or its release was taken back.`, 'Check the basket again at its quality step: it is released from that new check.')
         : inspection.status === 'PASSED'
-          ? inspection.unsound
+          ? inspection.unsound === 'PROTECTS'
+            ? open('INSPECTION', `${inspection.label}: one person made and checked these garments, and they protect the rider.`, 'A second person checks them again.')
+            : inspection.unsound
             ? open('INSPECTION', `${inspection.label}: the records now name its inspector among those who made garments of work order ${wo.number}.`, INSPECTOR_MADE_FIX)
             : ok('INSPECTION', `${inspection.label} PASSED.`)
           : open(
