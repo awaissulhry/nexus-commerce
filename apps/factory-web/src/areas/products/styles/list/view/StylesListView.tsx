@@ -18,6 +18,7 @@ import type { ProductRow, StyleRow } from '../../api'
 import { decimalText } from '../../model'
 import { agreedText, askedOf, CHIP_VIEWS, familyWords, marginHintKey, pictureSrcOf, productColumns, protectionWords, waitsForAnswer, waitsForWord, revisionWords, sizesWords, thingsBefore, typeChoiceOf, typeWords, STYLE_BAR, withTypeChoice, type ListWords, type ProductColumn, type StylesListActions, type StylesListViewModel } from '../list-model'
 import { usePhoneList } from '../use-phone'
+import { useCardsUntilTable } from '#table-or-cards'
 // N33: the filter bar above the table and the phone's cards.
 import { SAY_PROTECTION_MAX } from '@nexus/factory-domain/product/styles/say-protection'
 import { STYLE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
@@ -66,7 +67,7 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
   const locale = useLocale()
   const [selected, setSelected] = useState<readonly string[]>(model.selected ?? [])
   const [dialog, setDialog] = useState<'archive' | 'help' | 'season' | null>(model.season?.open ? 'season' : null)
-  const phoneWidth = usePhoneList()
+  const phoneWidth = useCardsUntilTable(usePhoneList())
   const phone = model.phone === true || phoneWidth
   const rowsKey = model.rows.items?.map((row) => row.id).join(',') ?? ''
   useEffect(() => setSelected((current) => current.filter((id) => rowsKey.includes(id))), [rowsKey])

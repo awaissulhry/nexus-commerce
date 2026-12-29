@@ -22,7 +22,9 @@ import {
   type GridReadyEvent,
   type IRowNode,
 } from '@nexus/ui/grid'
-import { LoadedRowsSelectionHeader, NexusGrid } from '../../i18n/grid-parts'
+import { LoadedRowsSelectionHeader } from '../../i18n/grid-parts'
+import { NexusGrid } from '#table'
+import { useCardsUntilTable } from '#table-or-cards'
 import { WithMessages } from '../../../record-panels/i18n'
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
 import type { ListKey } from '../../../list-frame/model'
@@ -573,7 +575,7 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
 
   // The customer's phone: a card for each product, never a table to push sideways.
   const narrow = useNarrow()
-  const cards = door === 'portal' && narrow
+  const cards = useCardsUntilTable(door === 'portal' && narrow)
   const phone = isPhoneRoom(room, door)
   // The grid asks the height of a row once. When the form changes (the room is measured, a phone is turned) it is asked again; it stays the same table, with its ticks and
   // a price that is half typed.

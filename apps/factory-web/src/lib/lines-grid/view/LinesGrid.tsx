@@ -20,7 +20,9 @@ import {
   type GridReadyEvent,
   type IRowNode,
 } from '@nexus/ui/grid'
-import { LoadedRowsSelectionHeader, NexusGrid } from '../../i18n/grid-parts'
+import { LoadedRowsSelectionHeader } from '../../i18n/grid-parts'
+import { NexusGrid } from '#table'
+import { useCardsUntilTable } from '#table-or-cards'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useLocale, useT } from '../../i18n/provider'
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
@@ -531,7 +533,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   const need = rowNeedOf(shown, gridGeometry.selectColW + (hasRowActs ? actionsColumnWidth(undefined) : 0))
   const roomOf = useCallback((width: number) => gridRoomOf(width, need), [need])
   const { ref, value: room } = useRoomWidth(roomOf, 'pinned')
-  const phone = room === 'phone'
+  const phone = useCardsUntilTable(room === 'phone')
   phoneRef.current = phone
   const columnDefs = useMemo(() => {
     const cellOf = (column: LinesGridColumn<R>, startsBand: boolean): ColDef<GridRow<R>> => {

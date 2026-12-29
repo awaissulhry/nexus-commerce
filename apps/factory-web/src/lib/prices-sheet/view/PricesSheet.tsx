@@ -22,7 +22,9 @@ import {
   type GridReadyEvent,
   type IRowNode,
 } from '@nexus/ui/grid'
-import { LoadedRowsSelectionHeader, NexusGrid } from '../../i18n/grid-parts'
+import { LoadedRowsSelectionHeader } from '../../i18n/grid-parts'
+import { NexusGrid } from '#table'
+import { useCardsUntilTable } from '#table-or-cards'
 import { priceRefusalWords } from '@nexus/factory-domain/pricing/write-words'
 import { WithMessages } from '../../../record-panels/i18n'
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
@@ -220,7 +222,8 @@ function Sheet(props: PricesSheetProps) {
   const numberWords = useT(LINES_GRID_NS)
   const locale = useLocale()
   const { toast } = useToast()
-  const { ref, value: cards } = useRoomWidth(isCardsRoom, false)
+  const { ref, value: narrow } = useRoomWidth(isCardsRoom, false)
+  const cards = useCardsUntilTable(narrow)
   const departments = useMemo(() => new Map(fixedDepartments(sayDepartment).map((dept) => [dept.no, dept])), [sayDepartment])
   const department = useCallback((no: number): Department | null => departments.get(no) ?? null, [departments])
   const propsRef = useRef(props)

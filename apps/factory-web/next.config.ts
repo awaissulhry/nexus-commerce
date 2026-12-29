@@ -8,7 +8,7 @@ import { pageExtensionsFor } from './src/lib/design/route'
 import { officeRedirects } from './src/shell/nav/renamed'
 import { WEB_BUILD_HEADER } from './src/lib/router-guard/guard' // fx-12
 import { securityHeaderRules } from './src/lib/security/headers' // owr-b-45
-import { UI_FILE, uiFiles } from './src/lib/ui-files/ui-files-build'
+import { OWN_FILE, UI_FILE, uiFiles } from './src/lib/ui-files/ui-files-build'
 
 /**
  * `next dev`, `next build` and `next start` call this function: without FACTORY_API_URL none of them starts. The one
@@ -48,7 +48,7 @@ export default function factoryWebConfig(phase: string): NextConfig {
     // A page carries the parts of the design system that it names, not the whole list they stand in (lib/ui-files).
     ...(phase === PHASE_PRODUCTION_BUILD || phase === PHASE_DEVELOPMENT_SERVER ? { modularizeImports: uiFiles(join(process.cwd(), '../../packages/ui/src')) } : {}),
     // The browser gets no cryptography program made for servers (lib/server-parts). The name is Next's own replacement for `node:crypto`.
-    turbopack: { resolveAlias: { [`${UI_FILE}/*`]: '../../packages/ui/src/*', 'next/dist/compiled/crypto-browserify': { browser: './src/lib/server-parts/node-crypto.ts' } } },
+    turbopack: { resolveAlias: { [`${UI_FILE}/*`]: '../../packages/ui/src/*', [`${OWN_FILE}/*`]: './src/lib/table/*', 'next/dist/compiled/crypto-browserify': { browser: './src/lib/server-parts/node-crypto.ts' } } },
     // `/design` (the local design index) exists only under `next dev`: src/lib/design/route.ts.
     pageExtensions: pageExtensionsFor(phase === PHASE_DEVELOPMENT_SERVER),
     // B-W2b-F6 (floor/moves.ts): a floor tablet keeps the pages it prefetched whole for a day, and a move with the network gone

@@ -21,10 +21,11 @@ import { LoadedRowsSelectionHeader } from '../lib/i18n/grid-parts'
 import { CheckCheck, MessageSquare, X } from 'lucide-react'
 import { Banner, useToast } from '@nexus/ui/components'
 import { SaveStatus } from '@nexus/ui/components/SaveStatus/index'
-import { GridCardList, useCardList } from '@nexus/ui/grid/card-list/index'
+import { GridCardList } from '@nexus/ui/grid/card-list/index'
 import { columnText } from '@nexus/ui/grid/card-list/index'
 import { Button, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { FitGrid } from '../lib/grid-fit/FitGrid'
+import { useListAsCards } from '#table-or-cards'
 import { useStillCells } from '../lib/grid-fit/still-cells'
 import { formatTime } from '../lib/i18n/format'
 import { useDsLabels } from '../lib/i18n/ds-labels'
@@ -349,7 +350,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
   const ds = useDsLabels()
   const modeWords = useModeWords()
   const receipt = useReceipt()
-  const phone = useCardList()
+  const phone = useListAsCards()
   const frameRef = useRef<HTMLDivElement>(null)
   // N33: a filter this person may not use never shows a wider list; no row under the filters is said with Clear.
   const filterHost = useListFilterHost()
