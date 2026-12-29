@@ -328,6 +328,12 @@ export function decimalOf(text: string, places = 4): string | null {
   return Number(normalised) > 0 ? normalised : null
 }
 
+/** Ticked deliveries, and what the invoice asks for each thing in them, as typed. */
+export interface GoodsPicked {
+  readonly on: readonly string[]
+  readonly amounts: Readonly<Record<string, string>>
+}
+
 export interface ForeignDraft {
   readonly partyId: string | null
   readonly country: string | null
@@ -343,6 +349,8 @@ export interface ForeignDraft {
   readonly vat: string
   readonly fileName: string | null
   readonly note: string
+  /** What it is for, of what came from this supplier (./goods/typed). */
+  readonly goods: GoodsPicked
 }
 
 export const EMPTY_FOREIGN: ForeignDraft = Object.freeze({
@@ -360,18 +368,24 @@ export const EMPTY_FOREIGN: ForeignDraft = Object.freeze({
   vat: '0',
   fileName: null,
   note: '',
+  goods: { on: [], amounts: {} },
 })
 
 /** What "Add foreign invoice" still misses (message keys; empty: it may be sent). An Italian supplier's comes through SDI. */
-export function foreignProblems(draft: ForeignDraft, today: string): string[] {
+export function foreignProblems(draft: ForeignDraft, today: string, /** Its ticked goods: their sum (null: an amount is missing), and the currency they were ordered in when it is another one. */ goods?: { readonly net: number | null; readonly otherCurrency: string | null } | null): string[] {
   const problems: string[] = []
   if (!draft.partyId) problems.push('foreign.problem.supplier')
   else if (draft.country === 'IT') problems.push('refusal.COMES_THROUGH_SDI')
   if (draft.number.trim() === '') problems.push('foreign.problem.number')
   if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.issueDate) || draft.issueDate > today) problems.push('foreign.problem.issueDate')
   if (!/^[A-Z]{3}$/.test(draft.currency)) problems.push('foreign.problem.currency')
-  if (draft.description.trim() === '') problems.push('foreign.problem.description')
-  if (amountOf(draft.net) === null) problems.push('foreign.problem.net')
+  if (goods) {
+    if (goods.otherCurrency) problems.push('foreign.problem.goodsCurrency')
+    if (goods.net === null) problems.push('foreign.problem.goods')
+  } else {
+    if (draft.description.trim() === '') problems.push('foreign.problem.description')
+    if (amountOf(draft.net) === null) problems.push('foreign.problem.net')
+  }
   if (!/^\d{1,3}([.,]\d{1,2})?$/.test(draft.vatRate.trim())) problems.push('foreign.problem.vatRate')
   if (amountOf(draft.vat, true) === null) problems.push('foreign.problem.vat')
   if (Number(draft.vatRate.replace(',', '.')) === 0 && !/^N[1-7](\.[0-9])?$/.test(draft.vatNature.trim())) problems.push('foreign.problem.vatNature')

@@ -122,6 +122,8 @@ export interface InvoicedLine {
 export interface GoodsLine {
   readonly id: string
   readonly names: readonly (string | null)[]
+  /** Two colours of one leather have the same names: the invoice's line says which one. */
+  readonly colour?: string | null
   readonly quantity: string
 }
 
@@ -129,7 +131,7 @@ const tidy = (value: string): string => value.toLowerCase().replace(/\s+/g, ' ')
 
 /**
  * Which line of the invoice is which thing, by the thing's id: the invoice names the thing by our code or name, or by the supplier's own number, and no
- * other line of it does, and no other thing is named by that line. One line and one thing left, of the same quantity, are each other. Anything less
+ * other line of it does, and no other thing is named by that line; of two colours of the same thing it is the one the line names. One line and one thing left, of the same quantity, are each other. Anything less
  * sure is left to a person.
  */
 export function pairedLines(invoiced: readonly InvoicedLine[], goods: readonly GoodsLine[]): ReadonlyMap<string, string> {
@@ -137,10 +139,18 @@ export function pairedLines(invoiced: readonly InvoicedLine[], goods: readonly G
     const text = tidy(`${line.itemCode ?? ''} ${line.description}`)
     return thing.names.some((name) => name !== null && tidy(name).length >= 3 && text.includes(tidy(name)))
   }
+  const meant = new Map(
+    invoiced.map((line) => {
+      const all = goods.filter((thing) => named(line, thing))
+      const text = tidy(line.description)
+      const coloured = all.filter((thing) => thing.colour && text.includes(tidy(thing.colour)))
+      return [line.id, all.length > 1 && coloured.length === 1 ? coloured : all] as const
+    }),
+  )
   const pairs = new Map<string, string>()
   for (const thing of goods) {
-    const lines = invoiced.filter((line) => named(line, thing))
-    if (lines.length === 1 && goods.filter((other) => named(lines[0]!, other)).length === 1) pairs.set(thing.id, lines[0]!.id)
+    const lines = invoiced.filter((line) => meant.get(line.id)!.includes(thing))
+    if (lines.length === 1 && meant.get(lines[0]!.id)!.length === 1) pairs.set(thing.id, lines[0]!.id)
   }
   const thing = goods.filter((entry) => !pairs.has(entry.id))
   const line = invoiced.filter((entry) => ![...pairs.values()].includes(entry.id))

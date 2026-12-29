@@ -16,6 +16,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { dayInstant, money } from '../../_shared/model'
 import type { InvoiceCounts, InvoiceRow, PickupAnswer, SdiStatus, SupplierOption } from '../api'
+import type { Delivery } from '../goods/typed'
 import { daysLate, invoiceHref, MATCH_TONE, PAYABLES_NAMESPACE, rowHeld, STATUS_TONE, tilesOf, withBar, withTile, type ForeignDraft, type PayablesAddress, type PayablesCan, type Phrase } from '../model'
 import { ForeignDialog } from './ForeignDialog'
 import '../payables.css'
@@ -40,6 +41,10 @@ export interface ForeignModel {
   readonly suppliers: readonly SupplierOption[] | null
   readonly problems: readonly Phrase[] | null
   readonly busy: boolean
+  /** What came from the chosen supplier and has no invoice yet; empty: nothing, or not read. */
+  readonly deliveries: readonly Delivery[]
+  /** This person writes purchase prices: the invoice's own go on the goods that wait for one. */
+  readonly prices: boolean
 }
 
 /** SCR-153 — Supplier invoices' view model (the view draws it and fetches nothing). */
@@ -440,7 +445,7 @@ function ListPage({ model, actions, selfInvoices, proposal, inbox }: { model: Pa
       {inbox}
       {selfInvoices}
 
-      {model.foreign && <ForeignDialog model={model.foreign} today={model.today} actions={actions?.foreign} />}
+      {model.foreign && <ForeignDialog model={model.foreign} prefix={model.prefix} today={model.today} actions={actions?.foreign} />}
 
       {help && (
         <Modal open onClose={() => setHelp(false)} title={t('keys.title')} size="sm">

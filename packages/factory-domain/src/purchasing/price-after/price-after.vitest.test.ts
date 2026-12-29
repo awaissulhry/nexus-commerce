@@ -27,6 +27,11 @@ describe('the lines of an invoice that came first', () => {
   it('are left to a person when two could be meant', () => {
     expect(pairedLines([line('1', 'Zip black 60'), line('2', 'Zip black 70')], [zip]).size).toBe(0)
     expect(pairedLines([line('1', 'Zip black and lining')], [zip, lining]).size).toBe(0)
+    // Two colours of one thing: by the colour the line names; a line that names none, or both, is left to a person.
+    const [black, brown] = [{ ...lining, id: 'black', colour: 'Nero' }, { ...lining, id: 'brown', colour: 'Bruno' }]
+    const text = (colour: string) => `${lining.names.find((name) => name)} ${colour}`
+    expect([...pairedLines([line('1', text('bruno')), line('2', text('NERO'))], [black, brown])]).toEqual([['black', '2'], ['brown', '1']])
+    expect(pairedLines([line('1', text('')), line('2', text('nero e bruno'))], [black, brown]).size).toBe(0)
   })
   it('the last line and the last thing are each other only when they are as many', () => {
     expect([...pairedLines([line('1', 'Zip black'), line('2', 'Tessuto', '40.00')], [zip, lining])]).toEqual([['zip', '1'], ['lining', '2']])
