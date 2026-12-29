@@ -5,7 +5,8 @@ import type { CommandCaller } from '../../../core/command'
 import { floorOf } from './access'
 import { closerOfCall, heardWords, type HeardWords } from './heard'
 import { closedSafetyOf } from './own'
-import { CALL_COLUMNS, callRecord } from './store'
+import { withLeft } from './left'
+import { CALL_COLUMNS, callRecord, type CallRow, type Reader } from './store'
 
 /**
  * The open calls for a person hurt that who is signed in here sent themselves, with how they stand: who has it, who comes, who is there. The
@@ -27,7 +28,7 @@ export interface OwnHurt {
 export async function ownHurtCalls(caller: CommandCaller): Promise<OwnHurt[]> {
   const context = floorOf(caller)
   const now = new Date()
-  const rows = await caller.withClient((db) =>
+  const found = await caller.withClient((db) =>
     db.helpCall.findMany({
       where: { siteId: context.siteId, perPerson: true, status: { in: [...OPEN_CALL_STATUSES] }, OR: [{ workerId: context.actorId }, { workerId: null, deviceId: context.deviceId }] },
       // The newest: calls that nobody ever closed must not stand before the one of now.
@@ -36,8 +37,8 @@ export async function ownHurtCalls(caller: CommandCaller): Promise<OwnHurt[]> {
       select: CALL_COLUMNS,
     }),
   )
-  rows.reverse()
-  if (rows.length === 0) return []
+  if (found.length === 0) return []
+  const rows = await caller.withClient((db: Reader) => withLeft<CallRow>(db, found.reverse(), now))
   return Promise.all(rows.filter((row) => !isOldCall(row, row.comers, now)).map(async (row) => {
     const heard = await heardWords(caller, row)
     const record = await caller.withClient((db) => callRecord(db, row, context, now, heard))

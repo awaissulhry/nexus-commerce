@@ -8,6 +8,7 @@ import type { PushOutcome } from '@nexus/factory-domain/notifications/preference
 import { command, type CommandCaller, type CommandTx } from '../../../../core/command'
 import type { Log } from '../../../../core/queue'
 import { serverClock, type Clock } from '../../../../core/time'
+import { withLeft } from '../left'
 import { forgetPhoneAlarms } from '../../../../platform/auth/floor/alarm'
 import { sendPush } from '../../../../platform/notifications/push/send'
 import { processPush, type PushRuntime } from '../../../../platform/notifications/push/service'
@@ -87,7 +88,11 @@ type Alarm = Prisma.CallAlarmGetPayload<{ select: typeof ALARM }>
 
 export type Tended = 'rang' | 'silenced' | 'nothing'
 
-export const readCall = (caller: CommandCaller, callId: string) => caller.withClient((db) => db.helpCall.findUnique({ where: { id: callId }, select: RING_CALL }))
+export const readCall = (caller: CommandCaller, callId: string): Promise<RingCall | null> =>
+  caller.withClient(async (db: Reader) => {
+    const call: RingCall | null = await db.helpCall.findUnique({ where: { id: callId }, select: RING_CALL })
+    return call && (await withLeft(db, [call], new Date()))[0]!
+  })
 const readAlarm = (caller: CommandCaller, call: Pick<RingCall, 'id' | 'siteId'>) => caller.withClient((db) => db.callAlarm.findFirst({ where: { siteId: call.siteId, callId: call.id }, select: ALARM }))
 const tenantOf = (caller: CommandCaller): string => (caller.factoryContext as { readonly tenantId: string }).tenantId
 

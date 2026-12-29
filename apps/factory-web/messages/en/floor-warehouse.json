@@ -350,7 +350,7 @@
       "other": "This did not work. Tell the office"
     }
   },
-  "goesItself": "No answer yet. Stay on this page: it goes by itself when the network is back. The numbers wait until then.",
+  "goesItself": "No answer yet. It goes by itself when the network is back, also when you leave this page. Until then the numbers stay as they are.",
   "returns": {
     "title": "What comes back",
     "scan": "Scan the paper, or type: Return #4",
@@ -395,6 +395,19 @@
       "offline": "No network. Try again when it is back",
       "unavailable": "An error at the office: nothing was written. Try again, or tell the office",
       "other": "This did not work. Tell the office"
+    }
+  },
+  "waiting": {
+    "title": "{what} {name}: not sent yet",
+    "text": "It goes by itself when the network is back.",
+    "refused": "{what} {name}: the office did not take it",
+    "arrived": "{what} {name}: the office has it now.",
+    "open": "Open",
+    "what": {
+      "delivery": "Delivery",
+      "customer": "Goods of the customer",
+      "return": "Return",
+      "pallet": "Pallet"
     }
   }
 }

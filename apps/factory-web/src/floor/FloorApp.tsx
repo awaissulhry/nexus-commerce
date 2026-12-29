@@ -40,6 +40,9 @@ import { warmPdfReader } from './tasks/sds/warm-pdf'
 import { browserKeptStorage, KeptClocks, type KeptSnapshot } from './tasks/clock/kept'
 import type { SignedOutWhy } from './sign-in/view/SignInView'
 import { askedPage, leaveSignIn, noticeOnLoad, stillAsked, type AskedPage } from './gate' // W1-BGF; owr-s5-n2: the due notice on a page load
+import { useWhenGone } from './queue/when-gone'
+import { pressStorage, WaitingPresses } from './warehouse/waiting-press' // a press of the warehouse that nobody answered yet
+import { apiAnswers, ServerWatch, watchServer } from './server-watch' // does the server answer, whatever the browser says of the network
 // owb-fl6: the Undo bar of every floor page (design § 5zg): this person's last move or give, undone here.
 import { undoMove } from './basket/api'
 import { basketPath } from './basket/model'
@@ -72,6 +75,8 @@ import { WindowHelpContext, type WindowHelpProps } from '../lib/window-shell/win
 import { guardSamePlace } from './frame/same-place'
 import { EmergencyNumber } from './frame/view/EmergencyLine'
 import { LeaveAsk } from './frame/LeaveAsk'
+import { LeavePageView } from './frame/view/LeavePageView'
+import { LeavePage } from './leave-page'
 import { CorrectHost } from './basket/counts/CorrectHost'
 import { correctDoor } from './basket/counts/correct-door'
 import { forgetAllDepartments } from './frame/all-departments'
@@ -181,6 +186,10 @@ export interface FloorStore {
   arrived: (next?: { path: string; code: string | null }) => void
   /** B-W2b-67: badges scanned on the clock while offline, sealed until sent (tasks/clock/kept.ts). */
   kept: KeptClocks
+  /** The presses of the warehouse that nobody answered yet (warehouse/waiting-press.ts). */
+  presses: WaitingPresses
+  /** What the open page alone still holds: its person is asked before they leave it (leave-page.ts). */
+  leavePage: LeavePage
   keptSnapshot: KeptSnapshot
   /** B-W2b-70: where this tablet opens for this person: Home, or the Line view on a LINE tablet of a team leader. */
   landing: string
@@ -258,6 +267,11 @@ const DISPLAY = '/floor/display'
 /** While the app is open, the queue tries to send this often (it sends at once when the network comes back). */
 const QUEUE_TIMER_MS = 20_000
 const UNAVAILABLE_RETRY_MS = 15_000
+const PRESS_AGAIN_MS = 5_000
+
+const NO_IDS: readonly string[] = []
+/** Is this the page of that address? By the page that is drawn: in the moment of a move the address is still the old one. */
+const isHere = (path: string, pathname: string): boolean => path.split('?')[0] === pathname && (typeof window === 'undefined' || window.location.pathname !== pathname || `${pathname}${window.location.search}` === path)
 
 const EVERY_FLOOR_LIST: readonly string[] = [...FLOOR_NAMESPACES, ...FLOOR_SHARED_LISTS]
 
@@ -280,23 +294,35 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   const lastEnd = useRef<'idle' | 'ended' | null>(null)
   // An own phone stays signed in for a whole shift: "do it anyway" asks its person's PIN, one window for every screen (own-phone/pin-gate).
   const pinGate = useMemo(() => new PinGate(), [])
+  const server = useMemo(() => new ServerWatch(apiAnswers), [])
   const api = useMemo(
     () =>
       withPinGate(
-        watchSignedOut(browserApi(), (why) => {
+        watchSignedOut(watchServer(browserApi(), server), (why) => {
           lastEnd.current = why
         }),
         pinGate,
       ),
-    [pinGate],
+    [pinGate, server],
   )
   const nextRouter = useRouter()
-  const holdPage = useCallback((path: string) => nextRouter.prefetch(path, { kind: PrefetchKind.FULL }), [nextRouter])
+  /** The pages this device holds whole: they open with no network (moves.ts). */
+  const holds = useRef(new Set<string>())
+  const holdPage = useCallback(
+    (path: string) => {
+      holds.current.add(path)
+      nextRouter.prefetch(path, { kind: PrefetchKind.FULL })
+    },
+    [nextRouter],
+  )
   const [moveHeld, setMoveHeld] = useState(false)
   /** Help, or the report of an accident, is not on this device and there is no network: the red button and the number stand on this page, until the person goes on. */
   const [hurtHere, setHurtHere] = useState<HurtHereAsked | null>(null)
   const ownNow = useRef<readonly string[]>([])
   const justPressed = useRef(false)
+  /** What this page alone still holds (leave-page.ts). */
+  const leavePage = useMemo(() => new LeavePage(), [])
+  const leaving = useSyncExternalStore(leavePage.subscribe, leavePage.getSnapshot, () => null)
   const router = useMemo(
     () =>
       new FloorMoves({
@@ -304,6 +330,9 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
         replace: (path) => nextRouter.replace(path),
         at: () => `${window.location.pathname}${window.location.search}`,
         reachable: serverAnswers,
+        asks: (go, to) => to.split('?')[0] !== window.location.pathname && !ABOUT_HELP.has(to.split('?')[0]!) && leavePage.asks(go),
+        away: () => !navigator.onLine || server.isAway(),
+        holds: (path) => holds.current.has(path.split('?')[0]!),
         held: (held, to) => {
           setMoveHeld(held)
           if (held) sayTakenBack()
@@ -313,14 +342,18 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
           setHurtHere((now) => ({ failed: now?.failed ?? false, known }))
         },
       }),
-    [nextRouter],
+    [nextRouter, server, leavePage],
   )
   const pathname = usePathname()
+  // A page that was open stays on this device for a day (each page.tsx unstable_dynamicStaleTime).
+  useEffect(() => void holds.current.add(pathname), [pathname])
   useEffect(() => {
     justPressed.current = false
     setHurtHere(null)
   }, [pathname])
-  const online = useOnline()
+  // No network, or the server away: for every page the same (server-watch.ts).
+  const serverAway = useSyncExternalStore(server.subscribe, server.isAway, () => false)
+  const online = useOnline() && !serverAway
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   // The language this browser was used in (the cookie), the phone's own, and the one chosen on this screen while nobody is signed in.
   const [used, setUsed] = useState<FloorLocale | null>(usedIn)
@@ -354,6 +387,8 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   const queueSnapshot = useSyncExternalStore(queue.subscribe, queue.getSnapshot, queue.getSnapshot)
   const kept = useMemo(() => new KeptClocks(browserKeptStorage(), keptSender(api)), [api])
   const keptSnapshot = useSyncExternalStore(kept.subscribe, kept.getSnapshot, kept.getSnapshot)
+  const presses = useMemo(() => new WaitingPresses(pressStorage()), [])
+  const pressesNow = useSyncExternalStore(presses.subscribe, presses.getSnapshot, presses.getSnapshot)
 
   const updater = useMemo(() => new AppUpdater(appVersion), [appVersion])
   const updateSnapshot = useSyncExternalStore(updater.subscribe, updater.getSnapshot, updater.getSnapshot)
@@ -385,6 +420,8 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
     if (keptAnswer.state === 'recorded' && keptAnswer.result) undoStore.settle(keptShare, keptAnswer.result.id)
     if (keptAnswer.state === 'refused' && keptAnswer.refusal?.final) undoStore.settle(keptShare, null)
   }, [keptShare, keptAnswer])
+  const undoIds = undo.entry?.kind === 'move' ? (undo.entry.kept ?? NO_IDS) : undo.entry?.kind === 'done' || undo.entry?.kind === 'startFor' ? (undo.entry.kept ? [undo.entry.kept] : NO_IDS) : NO_IDS
+  useWhenGone(queueSnapshot.items, undoIds, undoStore.went)
   // owb-fl-lm1: the phone's frame on this page, and the bar page last opened (a basket page marks it; Back goes there).
   // owr-s5-4 (R6 D8): a tablet at a production station takes it on the basket pages too (its station's mode says which station).
   const phoneOn = phoneFrameOn({ mode: me?.device.mode, stationMode: me ? modeOf(me.device.station, me.device.mode) : null, signedIn: me !== null, pinMustChange: Boolean(me?.pinMustChange), permissions: me?.permissions ?? [], path: pathname })
@@ -453,13 +490,32 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
       window.clearInterval(timer)
     }
   }, [queue, kept])
+  // What the warehouse pressed and nobody answered goes again while its person is signed in, whatever page is open.
+  const pressesOf = me && !me.pinMustChange ? me.worker.id : null
+  const pressWaits = pressesNow.waiting.some((press) => press.person === pressesOf && press.refused === undefined)
+  useEffect(() => {
+    if (!online || !pressWaits) return
+    presses.beat(pressesOf)
+    const timer = window.setInterval(() => presses.beat(pressesOf), PRESS_AGAIN_MS)
+    return () => window.clearInterval(timer)
+  }, [presses, pressesOf, pressWaits, online])
+
+  // The server is back: what waits goes at once, not with the next beat.
+  const wasAway = useRef(false)
+  useEffect(() => {
+    if (wasAway.current && !serverAway && navigator.onLine) {
+      void queue.sync()
+      void kept.flush()
+    }
+    wasAway.current = serverAway
+  }, [serverAway, queue, kept])
   useEffect(() => {
     queue.setContext({ deviceId: device?.device.id ?? null, workerId: me && !me.pinMustChange ? me.worker.id : null, numberKinds })
   }, [queue, device?.device.id, me, numberKinds])
 
   // Safe app updates (B-W2a-42): ask for the server's version at start, on a timer, back in view and after each send;
   // take a newer one only when updateStep says nothing can be lost.
-  const queued = queuedCount(queueSnapshot.items) + keptSnapshot.waiting
+  const queued = queuedCount(queueSnapshot.items) + keptSnapshot.waiting + pressesNow.waiting.length
   const step = updateStep({ running: appVersion, latest: updateSnapshot.latest, queued, sending: queueSnapshot.sending, online, path: pathname, triedFor: updateSnapshot.triedFor })
   useEffect(() => {
     void updater.check()
@@ -792,7 +848,9 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   useEffect(() => keepSiteNumber(deviceKey, signInNumber), [deviceKey, signInNumber])
   useEffect(() => void (document.documentElement.dataset[NUMBER] = siteNumber), [siteNumber])
   // A real reload, or a start, while no server answers: one small page says the number, instead of the browser's own.
-  const reportsWait = queuedCount(queueSnapshot.items.filter((item) => !isHurt(item))) + keptSnapshot.waiting > 0
+  const reportsWait = queuedCount(queueSnapshot.items.filter((item) => !isHurt(item))) + keptSnapshot.waiting + pressesNow.waiting.length > 0
+  // Nobody is signed in, and something that somebody did still waits here: only they can send it, so the page of the PIN says so.
+  const leftHere = me ? 0 : queueSnapshot.items.filter((item) => item.state === 'waiting' && item.refusal === null).length + pressesNow.waiting.filter((press) => press.refused === undefined).length
   useNoNetworkPage({ ready: starts && deviceKey !== null, online, waits: reportsWait, locale: spoken, number: siteNumber, messages })
   const aloneNotice = useAloneNotice({ api, active: alone, online })
   // Who answers no call, once after a sign-in: may this phone ring when they called for help and nobody comes. Only on a Home where nothing about a call stands.
@@ -838,6 +896,8 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
         // owb-fl-lm1 (row 24, P/fsteps.js fundoBar): not on Me, Scan and Chains; the frame places it at the foot, above the dock and the bar.
         // owr-s5-17 (look rows W-92 (2), W-14 (2)): `at` — when the change was put: the bar's short floating line stands a moment after it.
         undo: me && undoShownOn(pathname) && ((undo.entry && undo.entry.personId === me.worker.id) || undo.said) ? { entry: undo.entry, busy: undo.busy, said: undo.said, at: undo.entry?.at ?? null, asks: undo.asks } : null,
+        leftHere: leftHere > 0 ? { count: leftHere, own: device?.device.mode === 'PHONE' } : null,
+        presses: me ? { waiting: pressesNow.waiting.filter((press) => press.person === me.worker.id && !isHere(press.path, pathname)), arrived: pressesNow.arrived?.person === me.worker.id ? pressesNow.arrived : null } : null,
         aloneNotice: aloneNotice ? { notice: aloneNotice, number: deviceHurt.state?.emergency ?? siteNumber } : null,
         deviceHurt: alone ? { hurt: deviceHurt, number: deviceHurt.state?.emergency ?? siteNumber } : null,
         calls: { list: callsForMe.calls, own: callsForMe.own, ownClosed: SAYS_UNSENT.has(pathname) ? null : callsForMe.ownClosed, sent: callsForMe.sent, cards: callsForMe.cards, number: siteNumber, unsent: SAYS_UNSENT.has(pathname) || redHere ? null : (hurtWaits?.ticks ?? null), onceMore: callsForMe.onceMore, opened: callsForMe.opened, closeOpened: callsForMe.closeOpened },
@@ -871,6 +931,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
             writeCookie(LOCALE_COOKIE, action.locale)
             return setChosen(action.locale)
           case 'sign-out':
+            if (leavePage.asks(() => void signOut('self'))) return setUi((current) => ({ ...current, menu: false }))
             return void signOut('self')
           case 'clock':
             setUi((current) => ({ ...current, menu: false }))
@@ -918,6 +979,8 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
           case 'call-own':
             followCall(action.callId)
             return router.push(HELP)
+          case 'open-press':
+            return router.push(action.path)
           case 'nav':
             return router.push(PHONE_PATHS[action.page])
           case 'back':
@@ -926,7 +989,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
       }
       return { frame: model, onFrame }
     },
-    [device, me, known, siteNumber, afterTouch, asksAlarm, alarmYes, alarmLater, online, queue, queueSnapshot.problem, callsForMe, hurtWaits, hurtHere, redHere, api, alone, aloneNotice, deviceHurt, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
+    [device, me, known, siteNumber, leftHere, pressesNow, afterTouch, asksAlarm, alarmYes, alarmLater, online, queue, queueSnapshot.problem, callsForMe, hurtWaits, hurtHere, redHere, api, alone, aloneNotice, deviceHurt, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
   )
 
   const store: FloorStore = {
@@ -1011,6 +1074,8 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
     },
     kept,
     keptSnapshot,
+    presses,
+    leavePage,
     landing: device?.rules?.landing === 'LINE_VIEW' && me?.permissions.includes('floor.lead') ? LINE_VIEW : HOME,
     router,
     holdPage,
@@ -1043,6 +1108,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
               {alarmAsk.window}
               <PhoneHeadHost api={api} person={workingPersonOf(me)} on={phoneOn} online={online} locale={spoken} sessionEnded={sessionEnded} warehouse={mayBeAtWarehouse(me)} leader={Boolean(me?.permissions.includes('floor.lead'))} sessionKey={sessionKey} />
               <LeaveAsk />
+              <LeavePageView lost={leaving?.lost ?? null} onStay={leavePage.stay} onLeave={leavePage.leave} />
               <PinAskHost gate={pinGate} api={api} sessionEnded={sessionEnded} />
               {me?.permissions.includes('production.scan') ? <CorrectHost /> : null}
               <FloorChatHost api={api} person={me?.worker.id ?? null} on={Boolean(me?.permissions.includes('floor.work'))} online={online} navigate={router.push} sessionEnded={sessionEnded} />

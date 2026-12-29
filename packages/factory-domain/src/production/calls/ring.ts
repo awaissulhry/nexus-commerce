@@ -44,6 +44,8 @@ export interface HurtCall {
   readonly seenAt: Date | null
   readonly pressedAgainAt: Date | null
   readonly rungAt: Date | null
+  /** When somebody who came or was there took it back last. Absent: nobody did, or it was not asked for (only a call that would be an old one needs it). */
+  readonly leftAt?: Date | null
 }
 
 const latest = (...times: readonly (Date | null | undefined)[]): number => Math.max(...times.map((at) => at?.getTime() ?? 0))
@@ -59,8 +61,11 @@ export const hereSince = (call: Pick<HurtCall, 'pressedAgainAt'>, comer: Pick<Co
 export const comingSince = (call: Pick<HurtCall, 'pressedAgainAt'>, comers: readonly Pick<Comer, 'comingAt' | 'hereAt'>[], comer: Pick<Comer, 'comingAt'>): Date =>
   comers.some((one) => one.hereAt !== null && hereSince(call, one) === null) && comer.comingAt < call.pressedAgainAt! ? call.pressedAgainAt! : comer.comingAt
 
-/** The last sign of life: of the person who called, or of somebody who saw it or comes. A ring of the clock is none. */
-const signOf = (call: HurtCall, comers: readonly Comer[]): number => latest(call.sentAt, call.createdAt, call.seenAt, call.pressedAgainAt, ...comers.flatMap((comer) => [comer.comingAt, comer.hereAt]))
+/**
+ * The last sign of life: of the person who called, or of somebody who saw it, comes, or goes: who was there for an hour and leaves takes their own words with
+ * them, and without this the call would be an old one in that second. A ring of the clock is none.
+ */
+const signOf = (call: HurtCall, comers: readonly Comer[]): number => latest(call.sentAt, call.createdAt, call.seenAt, call.pressedAgainAt, call.leftAt, ...comers.flatMap((comer) => [comer.comingAt, comer.hereAt]))
 /** The call is alive until half an hour after this: its last sign of life. While somebody is there (they wait for the ambulance) for a shift. */
 export const lifeOf = (call: HurtCall, comers: readonly Comer[]): Date => new Date(signOf(call, comers) + (hurtNow(call, comers).here.length > 0 ? SHIFT_MS - LIFE_MS : 0))
 

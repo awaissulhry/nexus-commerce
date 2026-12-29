@@ -78,8 +78,9 @@ const HALF_A_BEAT_MS = (RING.tickSeconds * SECOND) / 2
 export function callerRings(call: HurtCall, comers: readonly Comer[], left: readonly Left[], line: CallerLine | null, now: Date): CallerSays | null {
   const moment = callerMomentOf(call, comers, left)
   if (moment === null || now.getTime() < moment.at.getTime()) return null
-  // Who was there for an hour and went a moment ago: the call is not old, though their word went with them.
-  if (isOldCall(call, [...comers, ...left.map((one) => ({ ...one, comingAt: one.endedAt, hereAt: null }))], now)) return null
+  // Who was there for an hour and went a moment ago: the call is not old (./ring signOf).
+  const leftAt = left.length === 0 ? null : new Date(Math.max(...left.map((one) => one.endedAt.getTime())))
+  if (isOldCall({ ...call, leftAt }, comers, now)) return null
   if (line === null || line.triedAt.getTime() < moment.at.getTime()) return moment.says
   // It was told since. (Taken for the moment before this one it says nothing of now.)
   if (line.lastSentAt !== null && line.lastSentAt.getTime() >= moment.at.getTime()) return null

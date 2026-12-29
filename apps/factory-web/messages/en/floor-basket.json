@@ -13,7 +13,7 @@
     "pickFirst": "Pick your department first",
     "noDepartment": "Pick your department first: tap the department at the top.",
     "loading": "Reading the baskets…",
-    "offline": "No network: the baskets show when it is back. Scan still works.",
+    "offline": "No network: the baskets show when it is back. One you had open today still opens: scan it.",
     "unavailable": "The baskets could not be read.",
     "retry": "Try again",
     "flash": {
@@ -341,7 +341,9 @@
     "noNames": "This site does not name workers: a basket is not given to a person here.",
     "whomOrder": "Give the order to whom?",
     "leftOut_one": "Given. {count} basket was left out: it is done at its step already.",
-    "leftOut_other": "Given. {count} baskets were left out: they are done at their step already."
+    "leftOut_other": "Given. {count} baskets were left out: they are done at their step already.",
+    "offline": "No network: the people show when it is back.",
+    "failed": "The people could not be read."
   },
   "late": {
     "title": "Will be late · {code}",

@@ -145,3 +145,11 @@ describe('"Solved" and "By mistake" end only what they were said of', () => {
     expect(calledAgainSince({ pressedAgainAt: null }, { at: at(1), sawPressAt: at(0) })).toBe(false)
   })
 })
+
+it('who was there for long and goes is a sign of life: the call is no old one in that second, and half an hour later it is', () => {
+  const alone = call()
+  expect(isOldCall(alone, [], at(45))).toBe(true)
+  expect(isOldCall({ ...alone, leftAt: at(44) }, [], at(45))).toBe(false)
+  expect(isOldCall({ ...alone, leftAt: at(44) }, [], at(75))).toBe(true)
+  expect(ringDue({ ...alone, leftAt: at(44), rungAt: at(44) }, [], at(46))).toBe(ringDue({ ...alone, sentAt: at(44), createdAt: at(44), rungAt: at(44) }, [], at(46)))
+})

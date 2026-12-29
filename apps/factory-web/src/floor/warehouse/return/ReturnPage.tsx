@@ -8,6 +8,7 @@ import { catalogueFor, createTranslator } from '../../../lib/i18n/messages'
 import { useT } from '../../../lib/i18n/provider'
 import { zxingCamera } from '../../camera'
 import { useFloor, useFloorRouter } from '../../FloorApp'
+import { useWhenGone } from '../../queue/when-gone'
 import { PHONE_PATHS } from '../../frame/phone-nav'
 import { fetchReturn, type DockReturn } from '../../tasks/returns-in/api'
 import type { TaskProblem } from '../../tasks/shared/task-api'
@@ -39,7 +40,7 @@ function OneReturn() {
   const named = asked.get('code')
   const t = useT(WAREHOUSE_NS)
   const feedback = useConfirmFeedback()
-  const { me, api, online, queue, sessionEnded } = store
+  const { me, api, online, queue, presses, sessionEnded } = store
   const { frame, onFrame } = store.frame('tile.returnsin', { showHome: me?.device.mode !== 'PHONE' })
   const can = me?.permissions.includes('sales.returns.receive') ?? false
 
@@ -54,6 +55,8 @@ function OneReturn() {
   const [problem, setProblem] = useState<string | null>(null)
   const [done, setDone] = useState<Here | null>(null)
   const [told, setTold] = useState<ReturnViewModel['told']>(null)
+  const [toldId, setToldId] = useState<string | null>(null)
+  useWhenGone(store.queueSnapshot.items, toldId === null ? [] : [toldId], () => setTold((now) => (now === 'saved' ? 'told' : now)))
   const [now, setNow] = useState(() => Date.now())
   const undoKey = useRef<string | null>(null)
 
@@ -87,7 +90,16 @@ function OneReturn() {
   }, [api, code, failedRead, feedback, id, router])
 
   const press = useOnePress<HereBody, Here>({
-    online,
+    presses,
+    of: me && id && dock ? { person: me.worker.id, what: 'return', id, path: `/floor/return?id=${encodeURIComponent(id)}`, name: dock.customerNumber ?? dock.number } : null,
+    typed: { counts, boxes, damaged },
+    kept: (kept) => {
+      const typed = kept.typed as { readonly counts: Counts; readonly boxes: number; readonly damaged: boolean }
+      setCounts(typed.counts)
+      setBoxes(typed.boxes)
+      setDamaged(typed.damaged)
+      if (kept.refused !== undefined) setProblem(kept.refused)
+    },
     send: (body, key) => goodsAreHere(api, id ?? '', body, key),
     done: (value) => {
       feedback('success')
@@ -106,13 +118,18 @@ function OneReturn() {
     return () => window.clearInterval(clock)
   }, [done])
 
-  const failed = (found: TaskProblem) => {
-    if (found.kind === 'signedOut') return void sessionEnded()
+  const failed = (found: TaskProblem): string | null => {
+    if (found.kind === 'signedOut') {
+      void sessionEnded()
+      return null
+    }
     feedback('error')
     const why = found.kind === 'refused' ? found.code : found.kind
     const own = t(`returns.refused.${why}`)
-    setProblem(own === `returns.refused.${why}` ? t('returns.refused.other') : own)
+    const words = own === `returns.refused.${why}` ? t('returns.refused.other') : own
+    setProblem(words)
     if (found.kind === 'conflict' || found.kind === 'invalid' || (found.kind === 'refused' && found.code === 'CHANGED')) void read()
+    return words
   }
   const undo = async () => {
     if (!done || !id || undoing) return
@@ -121,7 +138,7 @@ function OneReturn() {
     undoKey.current ??= newIdempotencyKey()
     const answer = await goodsAreNotHere(api, id, done.receiptId, undoKey.current)
     setUndoing(false)
-    if (!answer.ok) return failed(answer.problem)
+    if (!answer.ok) return void failed(answer.problem)
     feedback('success')
     setDone(null)
   }
@@ -130,6 +147,7 @@ function OneReturn() {
     setTold('sending')
     const office = await officeLanguage(store.device?.defaultLocale, store.floorLocale)
     const outcome = await tellOffice(api, queue, online, createTranslator(office, catalogueFor(office, WAREHOUSE_NS, 'office'))('tell.parcel', { code: code ?? '' })).catch(() => null)
+    setToldId(outcome?.kept?.clientEventId ?? null)
     setTold(outcome === null ? 'failed' : outcome.kept ? 'saved' : outcome.answer.ok ? 'told' : 'failed')
   }
 
