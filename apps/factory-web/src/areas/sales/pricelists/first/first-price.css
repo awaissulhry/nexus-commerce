@@ -20,3 +20,7 @@
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-sm);
 }
+/* The boxes a customer and a product are picked in are as wide as their field, so a long name has the whole width of the window. */
+.fw-fp-pick {
+  width: 100%;
+}

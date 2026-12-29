@@ -360,6 +360,8 @@
       "body": "No customer has this list yet.",
       "base": "A base list prices every customer without a list of its own: it needs nobody here."
     },
+    "notAt": "Another list with {companies}",
+    "atCompanies": "With {companies}",
     "fallbackOf": "Lists that fall back to this one: {lists}.",
     "addTitle": "Give {code} to customers",
     "addBody": "Each customer picked gets this list as its default (in {currency}); new quotes take their prices from it.",

@@ -14,8 +14,8 @@ import { agreedOrListPrices } from './agreed-or-list'
  * the customer's catalogue (sales/portal-ordering catalogue.ts), its draft's order hint (requests.ts) and the office's view and accept
  * of its request (office.ts) ask here, so the portal shows the price the office confirms.
  *
- *   portalChainOf        the customer's list chain as the portal read it before agreed prices (unchanged, S4 lead answer 8): the list
- *                        its assignment in force on the day names (PartyPriceListAssignment), else Party.priceListId, then the lists it
+ *   portalChainOf        the customer's list chain: the list of its terms with this company (PartyCompanyTerms), else the list its
+ *                        assignment in force on the day names (PartyPriceListAssignment), else Party.priceListId, then the lists it
  *                        falls back to, else the company's BASE list (sales/pricelists priceChainOf). Moved here from catalogue.ts so
  *                        only the one function builds the chain (the wall one-source.vitest).
  *   ownAgreedOf          the customer's OWN agreed and offered prices with the company on a day, per product: the lowest and highest
@@ -35,8 +35,13 @@ type Reader = FactoryClient | CommandTx
 
 const dayValue = (day: BusinessDate): Date => new Date(`${day}T00:00:00.000Z`)
 
-/** The list the customer is priced from on the day: its assignment in force, else the party's list (as catalogue.ts read it). */
-async function partyListOf(db: Reader, partyId: string, day: BusinessDate): Promise<string | null> {
+/**
+ * The list the customer is priced from on the day: the one of its terms with THIS company (as an order and a quote read it, parties/company-terms
+ * priceListFor), else its assignment in force, else the party's list (as catalogue.ts read it).
+ */
+async function partyListOf(db: Reader, companyId: string, partyId: string, day: BusinessDate): Promise<string | null> {
+  const terms = await db.partyCompanyTerms.findFirst({ where: { partyId, companyId, endedAt: null, priceListId: { not: null } }, select: { priceListId: true } })
+  if (terms) return terms.priceListId
   const at = dayValue(day)
   const assigned = await db.partyPriceListAssignment.findFirst({ where: { partyId, validFrom: { lte: at }, OR: [{ validTo: null }, { validTo: { gte: at } }] }, orderBy: { validFrom: 'desc' }, select: { priceListId: true } })
   if (assigned) return assigned.priceListId
@@ -45,7 +50,7 @@ async function partyListOf(db: Reader, partyId: string, day: BusinessDate): Prom
 
 /** The portal's list chain of a customer of a company on a day (see the module comment). */
 export async function portalChainOf(db: Reader, input: { readonly companyId: string; readonly partyId: string; readonly currency: string; readonly day: BusinessDate; readonly styleIds?: readonly string[] | undefined }): Promise<PriceChain> {
-  return priceChainOf(db, { companyId: input.companyId, currency: input.currency, partyListId: await partyListOf(db, input.partyId, input.day), pinnedVersionId: null, day: input.day, styleIds: input.styleIds })
+  return priceChainOf(db, { companyId: input.companyId, currency: input.currency, partyListId: await partyListOf(db, input.companyId, input.partyId, input.day), pinnedVersionId: null, day: input.day, styleIds: input.styleIds })
 }
 
 /** The customer's own agreed (and offered) prices per product: the lowest and highest, decimal strings (see the module comment). */

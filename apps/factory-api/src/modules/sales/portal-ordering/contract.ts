@@ -30,6 +30,7 @@ import { closeProductView, newColourInput, newProductInput, newProductsInput } f
 import { messageCard, orderWaits, pictureSet, requestFile } from '../orders/page-contract' // s3-page (N32, N9, N14)
 // s2-grid (session 2 PR 1): the lines grid's batch write, its layout and a line's own delivery address.
 import { GRID_LIMITS, GRID_ROW_CODES, LAYOUT_KEY_PATTERN, LAYOUT_LIMITS, ROW_KEY_PATTERN } from '@nexus/factory-domain/sales/portal-ordering/grid'
+import { MISSING_THINGS } from '@nexus/factory-domain/sales/portal-ordering/missing'
 import { LINE_KINDS } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { REQUEST_PRICE_SOURCES } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price' // s2-lines-tabs (PR 4)
 import { OWN_COLUMN_LIMITS } from '@nexus/factory-domain/sales/own-columns/rules'
@@ -475,6 +476,8 @@ const requestBody = output({
   // ---- end B-CP-075
   /** od-s s.2 (W2): who saved it last, from the reader's side ("Saved 10:52 by the factory" in the portal). */
   savedBy,
+  /** The office alone: why this customer does not find a product of our range that stands on a line, and who can put it right. */
+  missing: z.array(output({ style: output({ id: id(), code: z.string(), name: z.string() }), lineIds: z.array(id()), what: z.enum(MISSING_THINGS), may: z.boolean(), who: z.string().nullable() })).optional(),
   /** od-s s.3 (L5): the portal's read only — the factory made a style draft for it ("The factory is working on the design."); never an id. */
   designStarted: z.boolean().optional(),
   /** od-s s.4: what is not decided yet, per row and for the draft (information only; no price item, ever). */

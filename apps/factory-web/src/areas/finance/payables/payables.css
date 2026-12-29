@@ -41,6 +41,7 @@
 .fw-fpy-h2,
 .fw-fpy-h3 {
   margin: 0;
+  overflow-wrap: anywhere;
   color: var(--nds-text-strong);
   font-weight: var(--nds-font-weight-semibold);
 }

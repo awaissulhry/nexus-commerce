@@ -697,7 +697,7 @@ function Dock({ customer, general, dock, feed, prefix, allOffered = true }: Dock
           scope === 'record' && pick?.links && pick.links.length > 0 ? (
             <span className="fw-qt-doors" aria-label={b('dock.line')}>
               {pick.links.map((link) => (
-                <Button key={`${link.kind}:${link.pick.id}`} size="sm" variant="link" onClick={() => dock.onRow(link.pick)}>
+                <Button key={`${link.kind}:${link.pick.id}`} size="sm" variant="link" inline wrap onClick={() => dock.onRow(link.pick)}>
                   {b(`dock.${link.kind}`, { number: link.pick.label })}
                 </Button>
               ))}

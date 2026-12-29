@@ -72,6 +72,16 @@
   text-align: right;
 }
 
+/* Words, or an example of two answers, need the whole cell. */
+.fw-pld-edit-input.is-words {
+  max-width: 100%;
+  width: 100%;
+}
+
+.fw-pld-edit-input.is-start {
+  text-align: start;
+}
+
 .fw-pld-mark {
   font-size: var(--nds-font-size-xs);
   color: var(--nds-text-muted);

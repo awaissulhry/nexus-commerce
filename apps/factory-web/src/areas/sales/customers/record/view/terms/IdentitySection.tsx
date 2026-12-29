@@ -162,7 +162,7 @@ function ViesRow({ vies, marked, say, actions }: { vies: ViesRowModel; marked: b
           <span>{say(said(vies.proof.stillCounts ? 'ct.id.proofStill' : 'ct.id.checked', { days: { date: vies.proof.at } }))}</span>
           {vies.until ? (
             vies.until.warning ? (
-              <Tag tone="warning">
+              <Tag tone="warning" className="fw-ctr-until">
                 <Hourglass size={12} aria-hidden /> {say(said('ct.id.until', { days: { date: vies.until.date }, params: { count: vies.until.days } }))}
               </Tag>
             ) : (
