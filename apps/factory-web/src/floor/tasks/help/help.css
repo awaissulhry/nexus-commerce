@@ -64,6 +64,11 @@
   font-size: var(--nds-density-font-numeral);
   font-weight: var(--nds-font-weight-bold);
 }
+@container nds-floor-frame (max-width: 319.98px) {
+  .fw-six-hurt .fw-six-hurt-title {
+    font-size: 1.875rem; /* "Qualcuno" stands whole */
+  }
+}
 .fw-six-hurt-line {
   font-size: var(--nds-density-font-label);
   font-weight: var(--nds-font-weight-medium);

@@ -27,9 +27,9 @@ describe('two calls at once', () => {
     expect(draw('two-hurt').match(/class="fw-call"/g)).toHaveLength(2)
     expect(draw('two-hurt')).not.toContain('aria-expanded')
   })
-  it('the buttons stay at the foot of the box only while ONE card stands in it: over a second one they lay on its words', () => {
+  it('only the buttons of the first card stay at the foot of the box: over a later one they lay on its words', () => {
     expect(over).toMatch(/\.fw-call-acts \{\s*position: sticky;/)
-    expect(over).toMatch(/\.fw-calls-whole:has\(:is\(\.fw-call, \.fw-call-unsent\) ~ \.fw-call\) \.fw-call-acts \{\s*position: static;/)
+    expect(over).toMatch(/\.fw-calls-whole :is\(\.fw-call, \.fw-call-unsent\) ~ \.fw-call \.fw-call-acts \{\s*position: static;/)
     expect(over.indexOf('position: static')).toBeGreaterThan(over.indexOf('inset-block-end: 0;'))
   })
   it('the box is higher when there is more than one call, and never takes the whole page of a low phone', () => {
