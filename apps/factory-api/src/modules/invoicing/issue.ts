@@ -75,7 +75,7 @@ const noSeries = (docType: InvoiceDocType): IssueProblem => ({
 /** A 409 that lists every problem (A2 SCR-081: each check with where to fix it). */
 export function refusal(problems: readonly IssueProblem[]): DomainError {
   const first = problems[0]!
-  return new DomainError('conflict', problems.length === 1 ? first.message : `This invoice cannot be issued yet: ${problems.length} things to fix. ${first.message}`, problems.map((problem) => ({ path: problem.path, message: problem.message })))
+  return new DomainError('conflict', problems.length === 1 ? first.message : `This invoice cannot be issued yet: ${problems.length} things to fix. ${first.message}`, problems.map((problem) => ({ path: problem.path, message: problem.message, ...(problem.said ? { words: problem.said } : {}) })))
 }
 
 /** B-W2b-389: the missing rate of an invoice in another currency, as an issue problem (none in euro, none when a rate is kept; a company outside Italy keeps one when there is one). */

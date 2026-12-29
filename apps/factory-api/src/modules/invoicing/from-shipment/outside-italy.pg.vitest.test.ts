@@ -342,7 +342,7 @@ describe('where the goods start', () => {
   it('a site without a country is asked for it, and an invoice typed by hand asks too', async () => {
     await admin(`UPDATE "Site" SET address = NULL WHERE "tenantId" = $1`, [A.tenant])
     const refused = await finance.send('POST', '/invoicing/invoices/from-ddts', { ddtIds: [ddt.id] })
-    expect([refused.status, (refused.body as Json).error.issues]).toEqual([409, [{ path: 'shipment/site/country', message: expect.stringContaining('no country yet') }]])
+    expect([refused.status, (refused.body as Json).error.issues]).toEqual([409, [{ path: 'shipment/site/country', message: expect.stringContaining('no country yet'), words: { en: expect.stringContaining('no country yet'), it: expect.stringContaining('non ha ancora un paese') } }]])
     await admin(`UPDATE "Site" SET address = '{"country":"IT"}'::jsonb WHERE "tenantId" = $1`, [A.tenant])
     const typed = await draft()
     const checked = await as('POST', '/invoicing/presses/check', { invoiceId: typed.id, version: typed.version })
@@ -382,6 +382,8 @@ describe('before the invoice', () => {
     expect((await look()).problems).toContainEqual(expect.objectContaining({ code: 'NO_TAX_NUMBER', path: 'party/taxIdentity/vatNumber' }))
     const [again] = await ask([{ ddtIds: [ddt.id] }])
     expect(paths(again!.problems)).toContain('override/NO_TAX_NUMBER')
+    // The window asks it in the reader's language: the answer has both.
+    expect(again!.problems.find((problem: Json) => problem.code === 'NO_TAX_NUMBER').said).toEqual({ en: expect.stringContaining('tax number is missing'), it: expect.stringContaining('Manca il numero fiscale') })
     // A small shop has none: said once, on an invoice that went to it without one.
     const went = await draft()
     await force(`UPDATE "Invoice" SET status = 'ISSUED', number = 'INV-SEED-0', "issueDate" = now(), "issuedAt" = now(), "partyId" = "buyerPartyId", "billTo" = '{"kind":"PLAIN","name":"Seed","taxNumber":null}' WHERE id = $1`, [went.id])
@@ -419,7 +421,7 @@ describe('before the invoice', () => {
   it('goods that start in another country than the company stop for the adviser', async () => {
     await admin(`UPDATE "Site" SET address = jsonb_set(address, '{country}', '"IT"') WHERE "tenantId" = $1`, [A.tenant])
     const refused = await finance.send('POST', '/invoicing/invoices/from-ddts', { ddtIds: [ddt.id] })
-    expect([refused.status, (refused.body as Json).error.issues]).toEqual([409, [{ path: 'shipment/site', message: expect.stringContaining('the goods leave from Italy, the company stands in Pakistan') }]])
+    expect([refused.status, (refused.body as Json).error.issues]).toEqual([409, [{ path: 'shipment/site', message: expect.stringContaining('the goods leave from Italy, the company stands in Pakistan'), words: { en: expect.any(String), it: expect.stringContaining('(Italia) non è quello dell\'azienda (Pakistan)') } }]])
     await admin(`UPDATE "Site" SET address = $2::jsonb WHERE "tenantId" = $1`, [A.tenant, PLANT])
   })
 

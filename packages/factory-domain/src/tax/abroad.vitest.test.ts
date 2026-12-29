@@ -78,7 +78,7 @@ describe('where the goods start', () => {
     expect(goodsStartProblem('PK', 'pk')).toBeNull()
     expect(goodsStartProblem('IT', 'IT')).toBeNull()
     expect(goodsStartProblem('IT', null)).toBeNull()
-    expect(goodsStartProblem('PK', 'IT')).toEqual({ path: 'shipment/site', message: expect.stringContaining('the goods leave from Italy, the company stands in Pakistan') })
+    expect(goodsStartProblem('PK', 'IT')).toMatchObject({ path: 'shipment/site', words: { it: expect.stringContaining('Pakistan') }, message: expect.stringContaining('the goods leave from Italy, the company stands in Pakistan') })
     expect(goodsStartProblem('IT', 'PK')?.message).toContain('the goods leave from Pakistan, the company stands in Italy')
   })
 })

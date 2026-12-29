@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
+import { bothWords, businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { periodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { DEPOSIT_STAYS } from '@nexus/factory-domain/documents/model'
 import { INVOICE_DOC_TYPES } from '@nexus/factory-domain/invoicing/invoices'
@@ -8,7 +8,8 @@ import { money } from '@nexus/factory-domain/money/marked'
 
 /** The routes of the presses that wait on the server ("Invoice and send", "Send the reminder"), and of what stands beside them. */
 
-const problem = output({ code: z.string(), path: z.string(), message: z.string() })
+/** `said`: the sentence in both languages, for a question the page asks in the server's words ("Do it anyway"). */
+const problem = output({ code: z.string(), path: z.string(), message: z.string(), said: bothWords().optional() })
 const mailProblem = z.enum(Object.keys(MAIL_NOT_SENT) as [keyof typeof MAIL_NOT_SENT])
 export const contactView = output({ id: id(), name: z.string(), email: z.string() })
 

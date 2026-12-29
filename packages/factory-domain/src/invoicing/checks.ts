@@ -4,8 +4,9 @@ import type { PartyWarning } from '../parties/warnings'
 import type { ViesState } from '../parties/vies'
 import type { PartyTaxMode } from '../parties/tax'
 import type { FatturaPaIssue } from './fatturapa/types'
-import { amountText, DOC_TYPE_WORDS, type InvoiceDocType, type InvoiceTotals, type StoredTotals, totalsMatch } from './invoices'
+import { type InvoiceDocType, type InvoiceTotals, type StoredTotals, totalsMatch } from './invoices'
 import { documentCurrencyProblem } from './language-currency/language-currency'
+import { ISSUE_QUESTIONS, ISSUE_STOPS, problemSaid, type Said } from './questions'
 
 /**
  * The checks before an invoice is issued (A2 SCR-081 "Before you issue"; FIN-085 pre-check; FIN-098, FIN-099; art. 41
@@ -51,7 +52,7 @@ export const ISSUE_WARNING_CODES: readonly string[] = Object.freeze(['PARTY_BLOC
 export function issueStops<Problem extends IssueProblem>(problems: readonly Problem[]): { readonly stops: Problem[]; readonly warnings: CheckResult[] } {
   return {
     stops: problems.filter((problem) => !ISSUE_WARNING_CODES.includes(problem.code)),
-    warnings: problems.filter((problem) => ISSUE_WARNING_CODES.includes(problem.code)).map((problem) => ({ code: problem.code, words: problem.message, overridable: true })),
+    warnings: problems.filter((problem) => ISSUE_WARNING_CODES.includes(problem.code)).map((problem) => ({ code: problem.code, words: problem.message, ...(problem.said ? { said: problem.said } : {}), overridable: true })),
   }
 }
 
@@ -60,6 +61,8 @@ export interface IssueProblem {
   /** Where to fix it: `party`, `party/taxIdentity`, `company/regimeFiscale`, `lines/2/vat`, `depositRequest`… */
   readonly path: string
   readonly message: string
+  /** The sentence in both languages (./questions); absent: only the English one is there. */
+  readonly said?: Said | undefined
 }
 
 export interface IssueFacts {
@@ -91,31 +94,27 @@ const VIES_NATURES = new Set(['N3.2', 'N2.1'])
 export function issueProblems(facts: IssueFacts): IssueProblem[] {
   const problems: IssueProblem[] = []
   const add = (code: string, path: string, message: string) => problems.push({ code, path, message })
-  const words = DOC_TYPE_WORDS[facts.docType].toLowerCase()
+  const say = (code: string, path: string, said: Said) => problems.push(problemSaid(code, path, said))
 
-  if (facts.party.status === 'BLOCKED') add('PARTY_BLOCKED', 'party', `${facts.party.legalName} is blocked: the ${words} is issued to it only with your reason (or unblock it first, if that is right).`)
-  else if (facts.party.status === 'ARCHIVED') add('PARTY_ARCHIVED', 'party', `${facts.party.legalName} is archived: reactivate the customer before invoicing it.`)
+  if (facts.party.status === 'BLOCKED') say('PARTY_BLOCKED', 'party', ISSUE_QUESTIONS.partyBlocked(facts.party.legalName, facts.docType))
+  else if (facts.party.status === 'ARCHIVED') say('PARTY_ARCHIVED', 'party', ISSUE_STOPS.partyArchived(facts.party.legalName))
   for (const warning of facts.warnings.filter((entry) => entry.blocksInvoice)) add('PARTY_WARNING', `party/${warning.code}`, warning.message)
 
   if (facts.taxMode === 'EU_B2B' && facts.lineNatures.some((nature) => nature !== null && VIES_NATURES.has(nature)) && facts.vies.state !== 'VALID') {
-    add('NO_VIES_PROOF', 'party/vies', `A sale to a business in another EU state is zero-rated only with a current VIES proof (art. 41 DL 331/1993). ${facts.vies.message} Run the VIES check, or charge Italian VAT on the lines.`)
+    say('NO_VIES_PROOF', 'party/vies', ISSUE_STOPS.noViesProof(facts.vies))
   }
 
   // The tax details changed after the draft was made. (A credit note repeats the VAT of its invoice.)
   if (facts.taxMode !== null && facts.taxMode !== 'EU_B2B' && facts.docType !== 'TD04' && facts.lineNatures.includes('N3.2')) {
-    add('VAT_CHANGED', 'party/taxIdentity', `These lines have VAT 0 as for a business in another EU state, and ${facts.party.legalName} is none by its tax details of today: make the draft again from the goods, or give the lines their VAT.`)
+    say('VAT_CHANGED', 'party/taxIdentity', ISSUE_STOPS.vatChanged(facts.party.legalName))
   }
 
   const currencyProblem = documentCurrencyProblem(facts.currency)
   if (currencyProblem) add('CURRENCY', 'currency', currencyProblem)
-  if (facts.stored.lines.length === 0) add('NO_LINES', 'lines', `The ${words} has no line: add what it bills.`)
+  if (facts.stored.lines.length === 0) say('NO_LINES', 'lines', ISSUE_STOPS.noLines(facts.docType))
   for (const issue of facts.lineIssues) add('LINE', issue.path, issue.message)
   if (facts.computed !== null && facts.stored.lines.length > 0 && !totalsMatch(facts.stored, facts.computed)) {
-    add(
-      'TOTALS',
-      'totals',
-      `The totals do not add up: the ${words} says ${amountText(facts.stored.grossTotal, facts.currency)} in total, its lines make ${amountText(facts.computed.grossTotal, facts.currency)}. Save its lines again to compute them.`,
-    )
+    say('TOTALS', 'totals', ISSUE_STOPS.totals(facts.docType, facts.stored.grossTotal, facts.computed.grossTotal, facts.currency))
   }
   for (const issue of facts.dataIssues) add(issue.path.startsWith('company') ? 'SELLER' : 'BUYER', issue.path, issue.message)
   // The last day of a collective invoice has passed: said as what it is, with its own way out.
@@ -123,18 +122,14 @@ export function issueProblems(facts: IssueFacts): IssueProblem[] {
 
   if (facts.docType === 'TD02') {
     const deposit = facts.deposit
-    if (!deposit) add('DEPOSIT_MISSING', 'depositRequest', 'A deposit invoice invoices a deposit request; this one names none.')
+    if (!deposit) say('DEPOSIT_MISSING', 'depositRequest', ISSUE_STOPS.depositMissing)
     else {
-      if (deposit.status !== 'OPEN' && deposit.status !== 'PAID') add('DEPOSIT_STATE', 'depositRequest', `The deposit request is ${deposit.status}: a deposit invoice is issued only for an OPEN or PAID request.`)
-      if (deposit.currency !== facts.currency) add('DEPOSIT_CURRENCY', 'depositRequest', `The deposit request is in ${deposit.currency}, the invoice in ${facts.currency}.`)
+      if (deposit.status !== 'OPEN' && deposit.status !== 'PAID') say('DEPOSIT_STATE', 'depositRequest', ISSUE_STOPS.depositState(deposit.status))
+      if (deposit.currency !== facts.currency) say('DEPOSIT_CURRENCY', 'depositRequest', ISSUE_STOPS.depositCurrency(deposit.currency, facts.currency))
       if (deposit.invoicedGross + facts.stored.grossTotal > deposit.amount) {
-        add(
-          'DEPOSIT_OVER_REQUEST',
-          'depositRequest',
-          `The deposit request asks for ${amountText(deposit.amount, deposit.currency)} and ${amountText(deposit.invoicedGross, deposit.currency)} of it is invoiced already: this deposit invoice of ${amountText(facts.stored.grossTotal, facts.currency)} would pass it.`,
-        )
+        say('DEPOSIT_OVER_REQUEST', 'depositRequest', ISSUE_STOPS.depositOver(deposit.amount, deposit.invoicedGross, deposit.currency, facts.stored.grossTotal, facts.currency))
       }
-      if (facts.stored.grossTotal <= 0) add('DEPOSIT_ZERO', 'totals', 'A deposit invoice has a total above 0.')
+      if (facts.stored.grossTotal <= 0) say('DEPOSIT_ZERO', 'totals', ISSUE_STOPS.depositZero)
     }
   }
   return problems
