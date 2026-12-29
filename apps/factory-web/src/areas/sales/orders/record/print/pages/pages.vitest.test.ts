@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { leftKeys, render, textOf } from '../../../../../../lib/record-thread/parts/testing'
 import type { DrawingPages } from '../api'
 import { designScreen, PAGE, pagesModel } from './fixtures'
-import { hintsOf, openingOf, pagesFor, savesHeldOf, toSaveOf, withoutPage } from './model'
+import { hintsOf, openingOf, pagesFor, savesHeldOf, toSaveOf, withoutPage, openForNone } from './model'
 import { BeforeSave, DrawingPagesInside, pagesHeldOf, WithoutPage, type DrawingPagesViewModel } from './view/DrawingPagesView'
 
 const modelOf = (id: string) => designScreen.cases.find((item) => item.id === id)!.model
@@ -133,6 +133,16 @@ describe('which page is which product', () => {
     expect(textOf(drawnBy(model, 'it'))).toMatch(/demo-new\.pdf Il loro sì: .* demo-suit\.pdf Più vecchio: il loro sì è del /)
     // "No page here" is a word: it is kept once, also where the product had none.
     expect(toSaveOf(model.read!, { ...model.choice, 'line-10': 'NONE', 'line-20': 'NONE' })).toEqual({ pages: [], keep: [], none: ['line-10', 'line-20'], older: [] })
+  })
+  it('several products nobody spoke for: one press says "No page here" for all of them, never over a choice, and the names stand above "Save"', () => {
+    const model = modelOf('newer')
+    expect(openForNone(model.read!, model.choice).map((line) => line.salesOrderLineId)).toEqual(['line-10', 'line-20'])
+    expect(textOf(render(createElement(BeforeSave, { model, read: model.read! })))).toContain('No page here for the 2 products still open')
+    // One product alone has its own press beside its pictures; one with a design of its own is never without a page.
+    expect(openForNone(model.read!, { ...model.choice, 'line-10': PAGE(1) })).toEqual([])
+    expect(openForNone(modelOf('which').read!, {})).toEqual([])
+    const said = { ...model.choice, 'line-10': 'NONE' as const, 'line-20': 'NONE' as const }
+    expect(textOf(render(createElement(BeforeSave, { model: { ...model, choice: said }, read: model.read! })))).toMatch(/3 products have no page: .*They start without one on paper/)
   })
   it('the page of an older drawing: "Save" waits for the tick that names the product, and the save says it', () => {
     const model = modelOf('older')

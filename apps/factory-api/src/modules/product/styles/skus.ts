@@ -110,10 +110,20 @@ export function emitSkus(tools: CommandTools, style: MatrixStyle, applied: Appli
  * holds the release: the order that names it asks, as before.
  */
 export async function skusAtFirstUse(tools: CommandTools, style: MatrixStyle, revisionId: string): Promise<void> {
+  await makeFirstSkus(tools, style, await tools.tx.styleRevision.findUniqueOrThrow({ where: { id: revisionId }, select: { releasedColourwayIds: true, releasedSizes: true } }))
+}
+
+/** The same at its first order, when that comes before the release: the sizes and colours it was made with are no question to the person who confirms. */
+export async function skusAtFirstOrder(tools: CommandTools, style: MatrixStyle): Promise<void> {
+  if ((await tools.tx.variant.count({ where: { styleId: style.id } })) > 0) return
+  await lockStyle(tools.tx, style.id) // Two first orders in one moment: the second finds them made.
+  await makeFirstSkus(tools, style, { releasedColourwayIds: [], releasedSizes: [] })
+}
+
+async function makeFirstSkus(tools: CommandTools, style: MatrixStyle, scope: { readonly releasedColourwayIds: readonly string[]; readonly releasedSizes: readonly string[] }): Promise<void> {
   const { tx } = tools
   if ((await tx.variant.count({ where: { styleId: style.id } })) > 0) return
   const { sizes } = await tx.style.findUniqueOrThrow({ where: { id: style.id }, select: { sizes: true } })
-  const scope = await tx.styleRevision.findUniqueOrThrow({ where: { id: revisionId }, select: { releasedColourwayIds: true, releasedSizes: true } })
   const colourways = await tx.colourway.findMany({ where: { styleId: style.id }, select: COLOURWAY_COLUMNS, orderBy: [{ createdAt: 'asc' }, { code: 'asc' }] })
   const whole = generatePlan(style.code, offerOf(sizes, colourways), [])
   const plan = { ...whole, create: whole.create.filter((cell) => (scope.releasedColourwayIds.length === 0 || scope.releasedColourwayIds.includes(cell.colourwayId)) && (scope.releasedSizes.length === 0 || scope.releasedSizes.includes(cell.size))) }

@@ -8,7 +8,7 @@ import { floorDate, floorNumber } from '../../format'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
 import { FloorState } from '../../frame/view/FloorState'
 import type { DockReturn } from '../../tasks/returns-in/api'
-import { Shelf, TodoRow, WAREHOUSE_NS } from '../view/parts'
+import { dotted, Shelf, TodoRow, WAREHOUSE_NS } from '../view/parts'
 import { PhoneScan } from '../view/PhoneScan'
 import type { Here, ReturnList } from './api'
 import { countOf, piecesOf, saidOf, waitedFor, type Counts, type ReturnRow } from './model'
@@ -191,7 +191,7 @@ function ListPart({ model, list, camera, locale, onAction }: { readonly model: R
                 tone="blue"
                 rtl={locale === 'ur'}
                 title={`${t('returns.one', { number: inOrder(row.number, locale) })} · ${t('pieces', { count: row.pieces })}`}
-                sub={[row.first, row.things > 1 ? `+${row.things - 1}` : null, row.customerRef].filter(Boolean).join(' · ')}
+                sub={dotted([row.first, row.things > 1 ? `+${row.things - 1}` : null, row.customerRef], locale)}
                 warn={row.late && row.due ? t('returns.late', { day: floorDate(`${row.due}T12:00:00.000Z`, { locale }) }) : null}
                 onOpen={() => onAction({ type: 'open', id: row.id })}
               />

@@ -269,7 +269,13 @@
       "again": "Riprova"
     },
     "newNotice": {
-      "title": "Nuova versione di informativa",
+      "title": "Nuova versione: {name}",
+      "name": {
+        "WORKER_FLOOR": "Lettera ai lavoratori (informativa)",
+        "OFFICE_STAFF": "Informativa per il personale",
+        "PRIVACY_PUBLIC": "Informativa privacy pubblica",
+        "PORTAL_TERMS": "Regole del portale"
+      },
       "kind": "Quale informativa",
       "label": "Etichetta della versione",
       "labelHint": "Come le persone la vedono e la confermano, per esempio 2026-10.",

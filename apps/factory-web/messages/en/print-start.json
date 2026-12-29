@@ -9,6 +9,8 @@
     "own": "{name}: it has a design of its own.",
     "page": "Page {number}",
     "noPage": "No page here",
+    "noPageRest_one": "No page here for {count} product",
+    "noPageRest_other": "No page here for the {count} products still open",
     "without_one": "{names} has no page: it starts without one on paper.",
     "without_other": "{count} products have no page: {names}. They start without one on paper.",
     "open": "Choose the pages…",

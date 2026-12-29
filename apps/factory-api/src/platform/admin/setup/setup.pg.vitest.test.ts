@@ -59,6 +59,7 @@ const SESSIONS: Record<string, SessionContext> = {
   // Keeps the places, but not over every customer: the warehouse holds everybody's goods.
   oneCustomer: { audience: 'office', tenantId: tenant, actorId: user, grants: [{ permissions: PLACES, companies: 'all', sites: 'all', parties: [newId()] }] },
   stranger: office(['parties.view']),
+  privacy: office(['home.view', 'privacy.view', 'privacy.manage']),
   nobody: office(['home.view']),
 }
 
@@ -108,6 +109,21 @@ afterAll(async () => {
   await database?.close()
   await db?.close()
 }, 60_000)
+
+describe('Today of an empty factory', () => {
+  it('has nothing red: the papers of the law are asked in "Get the factory ready", and as an alert as soon as somebody\'s data is kept', async () => {
+    const duties = async () => ((await ok('privacy', 'GET', '/home/today')).items as Json[]).filter((item) => item.kind === 'PRIVACY_DUTY').map((item) => item.severity)
+    expect(await duties()).toEqual([])
+    const [party, worker] = [newId(), newId()]
+    await admin(`INSERT INTO "Party" (id, "tenantId", code, kind, "legalName", roles) VALUES ($1, $2, 'SEED-FIRST', 'ORGANISATION', 'Seed first customer', '{CUSTOMER}')`, [party, tenant])
+    expect(await duties()).toEqual(['MEDIUM'])
+    // Somebody works on the floor: without the letter and the signed paper their work cannot be written down.
+    await admin(`INSERT INTO "Worker" (id, "tenantId", "companyId", "siteId", "displayName", locale) VALUES ($1, $2, $3, $4, 'Seed First', 'it')`, [worker, tenant, company, oldSite])
+    expect(await duties()).toEqual(['HIGH'])
+    await replica(`DELETE FROM "Worker" WHERE id = $1`, [worker])
+    await replica(`DELETE FROM "Party" WHERE id = $1`, [party])
+  })
+})
 
 describe('GET /admin/setup', () => {
   it('says what an empty factory lacks, and only the parts a person may read', async () => {
@@ -333,9 +349,10 @@ describe('POST /admin/setup/fill', () => {
     expect((await fill('owner', { stations: true })).made).toEqual({ ...NOTHING, stations: 5 })
     const names = (await admin(`SELECT name FROM "Station" WHERE "siteId" = $1`, [siteId])).map((row) => row.name).sort()
     expect(names).toEqual(seen.departments.missingStations.filter((row: Json) => row.siteCode === 'NEW').map((row: Json) => row.name).sort())
-    // One language, the company's own (here Italian), for both, before the press and after it: also where two departments share the work (Pattern and Cutting).
+    // One language, the company's own (here Italian), for both, before the press and after it. Pattern and Cutting share the work and its table: the
+    // station carries both names, so who stands at Pattern finds their own.
     const italian = ['Controllo qualità', 'Cucitura', 'Imballaggio', 'Patchwork e stampa', 'Taglio']
-    expect(names).toEqual(italian)
+    expect(names).toEqual(['Cartamodello, Taglio', 'Controllo qualità', 'Cucitura', 'Imballaggio', 'Patchwork e stampa'])
     expect(seen.departments.missingCentres.map((row: Json) => row.name).sort()).toEqual(italian)
     expect((await admin(`SELECT name FROM "WorkCentre" WHERE "siteId" = $1`, [siteId])).map((row) => row.name).sort()).toEqual(italian)
     expect((await setup('owner')).departments.missingStations).toEqual([])

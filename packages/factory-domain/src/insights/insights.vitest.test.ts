@@ -290,6 +290,8 @@ describe('the states that put a record on Today', () => {
     expect(registerSeverity(['CORRECTIVE_ACTION'])).toBe('MEDIUM')
     expect(privacySeverity(['dpia', 'register'])).toBe('HIGH')
     expect(privacySeverity(['publicNotice'])).toBe('MEDIUM')
+    // Nobody works there yet: it is still asked, and it is not urgent.
+    expect(privacySeverity(['dpia', 'workerNotice'], false)).toBe('MEDIUM')
     expect(complianceActs(['USER_INFORMATION', 'DECLARATION_OF_CONFORMITY', 'CERTIFICATE'], KIND_RULES.STYLE_COMPLIANCE.act)).toEqual(['compliance.declarations.manage', 'compliance.certificates.manage'])
   })
 
