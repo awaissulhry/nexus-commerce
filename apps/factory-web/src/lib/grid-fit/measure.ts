@@ -90,9 +90,11 @@ function edges(from: Element, twin: Element): number {
     room += (Number.parseFloat(paddingRight) || 0) + (Number.parseFloat(borderRightWidth) || 0)
     const { right } = box.getBoundingClientRect()
     let end = right
-    for (let next = box.nextElementSibling; next; next = next.nextElementSibling) {
+    // As far as there are no words: a name that stands between them and a sign has its own room, and may give it.
+    for (let next = box.nextSibling; next && next.textContent?.trim() === ''; next = next.nextSibling) {
+      if (!(next instanceof Element)) continue
       const after = next.getBoundingClientRect()
-      if (next.textContent?.trim() === '' && after.left >= right - 1) end = Math.max(end, after.right)
+      if (after.left >= right - 1) end = Math.max(end, after.right)
     }
     room += end - right
   }

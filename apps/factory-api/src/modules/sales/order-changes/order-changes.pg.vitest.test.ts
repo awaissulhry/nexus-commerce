@@ -250,6 +250,26 @@ describe('a priced change after the start, its extra deposit (SAL-219, SAL-221)'
     await refreshLines()
   })
 
+  it('why it was changed: of a change about money for who reads prices, at every door; of more pieces for everybody who reads the order', async () => {
+    const [PIECES, MONEY] = ['Made-up: one more in the open size.', 'Made-up: two more in the cut size, cut on their own.']
+    const log = [{ permissions: ['audit.read', 'orders.view'] as never, companies: 'all' as const, sites: 'all' as const, parties: 'all' as const }]
+    SESSIONS['log.only'] = { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: log }
+    SESSIONS['log.prices'] = { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ ...log[0]!, permissions: ['audit.read', 'orders.view', grainPermission('price')] as never }] }
+    const read = async (who: string) => {
+      const [changes, amendments, log, audit, search] = [await ok(who, 'GET', `/sales/orders/${order.id}/changes`), await ok(who, 'GET', `/sales/orders/${order.id}/amendments`), await ok(who, 'GET', `/sales/orders/${order.id}/log?limit=100`), await ok(who, 'GET', `/audit/SalesOrder/${order.id}?limit=200`), await ok(who, 'GET', '/audit/search?limit=50&action=orders.amend')]
+      const of = (list: Json[], revision: number) => { const row = list.find((entry) => entry.revision === revision)!; return [row.reason, row.reasonHeld] }
+      const bodies = JSON.stringify([changes, amendments, log, audit, search])
+      return { pieces: [of(changes.changes, 1), of(amendments.amendments, 1)], money: [of(changes.changes, 2), of(amendments.amendments, 2)], says: [bodies.includes(PIECES), bodies.includes(MONEY)], rows: (audit.entries as Json[]).filter((row) => row.action === 'orders.amend').length }
+    }
+    expect(await read('log.only')).toEqual({ pieces: [[PIECES, false], [PIECES, false]], money: [[null, true], [null, true]], says: [true, false], rows: 2 })
+    expect(await read('log.prices')).toEqual({ pieces: [[PIECES, false], [PIECES, false]], money: [[MONEY, false], [MONEY, false]], says: [true, true], rows: 2 })
+    // The customer's page: by who of them sees prices (the page itself: platform/approvals-out).
+    const change = (await one<{ id: string }>('SELECT id FROM "SalesOrderAmendment" WHERE "orderId" = $1 AND revision = 2', [order.id])).id
+    const content = await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: PEOPLE.sales }, (client) => REACCEPTANCE_ADAPTER.content(client as never, { recordId: change } as RequestRef, 'en'))
+    expect(content.revisedOrder?.reasonOfMoney).toBe(true)
+    expect(content.facts.find((fact) => fact.label === 'Why it changed')).toMatchObject({ value: MONEY, typed: true })
+  })
+
   // owr-ov-b2 (design/finish-audit-2026-12-03 BLOCKS B45; the Owner, 2026-12-04: "everything should be able to be overridden"): a change
   // a freeze rule locks for good (BLOCKED) is made anyway by a holder of orders.freeze.override with a reason; without the right it is
   // refused as today. (A price of its own here, so the next case still meets a change of line 10's price.)

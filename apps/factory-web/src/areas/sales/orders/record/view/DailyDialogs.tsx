@@ -441,7 +441,7 @@ export function CompareDialog({ order, amendmentId, model, actions }: { order: O
   // F-OC-303 (C5-B9): the order's own fields that changed (the customer PO, the requested date) — a header-only change was an empty table.
   const dayOf = (value: string | null) => (value === null ? t('changesTab.compare.none') : /^\d{4}-\d{2}-\d{2}$/.test(value) ? formatDate(`${value}T12:00:00Z`, { locale }) : value)
   const header = amendment.diff.header.map((entry) => ({ id: entry.field, cells: [t(`amend.field.${entry.field}`), entry.field === 'requestedDate' ? dayOf(entry.before) : (entry.before ?? t('changesTab.compare.none')), entry.field === 'requestedDate' ? dayOf(entry.after) : (entry.after ?? t('changesTab.compare.none'))] }))
-  const reason = autoReasonOf(amendment.reason)
+  const reason = amendment.reason === null ? { key: 'changesTab.history.whyHeld' } : autoReasonOf(amendment.reason)
   const moved = moneyChange(amendment.diff)
   // The customer's answer as the changes read has it (the real decision), else what the change asked of them.
   const answer = change ? [t(`changesTab.history.tag.${change.customer.decision}`), change.customer.answeredAt ? formatDate(change.customer.answeredAt, { locale }) : null, change.customer.via === 'OFFICE' ? t('changesTab.history.via.OFFICE', { name: change.customer.by ?? '' }) /* owr-buildc-ns3 */ : (change.customer.by ?? null)].filter(Boolean).join(' · ') : t(`changes.reaccept.${amendment.reacceptance}`)
@@ -461,7 +461,7 @@ export function CompareDialog({ order, amendmentId, model, actions }: { order: O
             labelCase="sentence"
             items={[
               { label: t('changes.madeBy'), value: t('changes.byAt', { name: amendment.createdBy ?? t('changes.someone'), date: formatDateTime(amendment.createdAt, { locale }) /* walk 13: with its time */ }) },
-              { label: t('changes.reason'), value: reason ? t(reason.key) : amendment.reason.trim() || t('changesTab.history.noWhy') },
+              { label: t('changes.reason'), value: reason ? t(reason.key) : (amendment.reason ?? '').trim() || t('changesTab.history.noWhy') },
               ...(model.can.price && moved ? [{ label: t('changes.money'), value: `${money(moved.before, order.currency, locale)} → ${money(moved.after, order.currency, locale)}` }] : []),
               { label: t('changesTab.compare.answer'), value: answer },
             ]}

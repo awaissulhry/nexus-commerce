@@ -271,7 +271,9 @@ export const diffView = output({
 const amendmentView = output({
   id: id(),
   revision: z.number().int(),
-  reason: z.string(),
+  /** Null: a person typed it, the change is about money, and this person reads no such words (`reasonHeld`). */
+  reason: z.string().nullable(),
+  reasonHeld: z.boolean(),
   createdAt: instant(),
   createdById: id().nullable(),
   createdBy: z.string().nullable(),

@@ -1,8 +1,9 @@
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { activeOwners } from '../auth/roles/access'
-import { mayOnThread, type WallScope } from '../threads/records'
+import { mayOnThread, wallScopeOf, type WallScope } from '../threads/records'
 import { MAX_PEOPLE, type RuleContext } from './fan-out'
+import { followersOf } from '../threads/followers'
 
 /** The most people one note asks for instead (thread.message_posted `alsoTell`). */
 const MOST = 50
@@ -26,4 +27,19 @@ export async function toldInstead(context: RuleContext, record: { readonly type:
   const office = await context.tx.user.findMany({ where: { status: 'ACTIVE', audience: 'OFFICE' }, orderBy: { id: 'asc' }, take: MAX_PEOPLE, select: { id: true } })
   const changers = await readers(office.map((user) => user.id), (actor) => can(actor, change, record.place))
   return changers.length > 0 ? changers : readers(await activeOwners(context.tx, context.now, record.place.companyId), () => true)
+}
+
+type ThreadOf = Parameters<typeof wallScopeOf>[1]
+/** The office people the bell will tell of a note on these records: who follows them and reads their conversations, but not who did it nor who hears of it elsewhere. */
+export async function toldPeople(context: RuleContext, records: readonly { readonly type: string; readonly id: string; readonly thread: ThreadOf }[], causedById: string | null, skip: ReadonlySet<string> = new Set()): Promise<string[]> {
+  const told = new Set<string>()
+  for (const record of records) {
+    const scope = await wallScopeOf(context.tx, record.thread)
+    for (const userId of await followersOf(context.tx, { type: record.type, id: record.id })) {
+      if (userId === causedById || skip.has(userId) || told.has(userId)) continue
+      const reader = await context.reader(userId)
+      if (reader && mayOnThread(reader.actor, THREADS_READ, record.type, scope)) told.add(userId)
+    }
+  }
+  return [...told].sort()
 }
