@@ -251,7 +251,7 @@ export async function setStepMinutes(caller: CommandCaller, styleId: string, rev
       else issues.push(...planned.issues)
     } else {
       const below = sizesBelowZero(keptTimes, run.standardMinutes)
-      if (below.length > 0) issues.push({ path: 'body/run', message: `With ${run.standardMinutes} minutes, size ${below.join(', ')} would take 0 or less: change its extra minutes in the same request (sizeTimes).` })
+      if (below.length > 0) issues.push({ path: 'body/run', message: `With ${run.standardMinutes} minutes, size ${sizeShown(below.join(', '))} would take 0 or less: change its extra minutes in the same request (sizeTimes).` })
     }
     if (issues.length > 0) throw new ValidationError('The step\'s minutes are not valid.', issues)
 

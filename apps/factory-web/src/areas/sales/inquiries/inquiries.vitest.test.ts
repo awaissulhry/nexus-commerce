@@ -230,7 +230,8 @@ describe('the lines asked', () => {
       const read = parseSizes(sizesText(sizes))!
       expect(Object.fromEntries(Object.entries(read).map(([size, pieces]) => [sizeKept(size), pieces]))).toEqual(sizes)
     }
-    expect([parseSizes('W32 L34'), parseSizes('W32 L34:5 XL'), parseSizes('W32 L34:0')]).toEqual([null, null, null])
+    expect([parseSizes('W32 L34'), parseSizes('W32 L34:5 XL'), parseSizes('W32 L34:0'), parseSizes('XL 50:5'), parseSizes('50 5 52:10')]).toEqual([null, null, null, null, null])
+    expect(parseSizes('ONE_SIZE:5')).toEqual({ ONE_SIZE: 5 })
     expect(parseSizes('')).toEqual({})
     expect(parseSizes('fifty')).toBeNull()
   })

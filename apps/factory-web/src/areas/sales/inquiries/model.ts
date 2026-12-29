@@ -728,13 +728,14 @@ export function parseSizes(text: string): Record<string, number> | null {
     for (const [, size, pieces] of written) {
       const code = sizeKept(size!)
       const n = Number(pieces)
-      if (!SIZE_CODE.test(code) || n < 1 || n > INQUIRY_LIMITS.sizePieces) return null
+      // "XL 50:5": a number was forgotten. Words with a blank are a size only where the rule knows them; else it is asked, as ever.
+      if (/\s/.test(code) || !SIZE_CODE.test(code) || n < 1 || n > INQUIRY_LIMITS.sizePieces) return null
       sizes[code] = (sizes[code] ?? 0) + n
     }
     return sizes
   }
   for (const part of trimmed.split(/[\s,;]+/).filter(Boolean)) {
-    const match = /^([A-Za-z0-9][A-Za-z0-9./+-]{0,19})[:=x×]([0-9]{1,6})$/.exec(part)
+    const match = /^([A-Za-z0-9][A-Za-z0-9._/+-]{0,19})[:=x×]([0-9]{1,6})$/.exec(part)
     if (!match) return null
     const [, code, pieces] = match
     const n = Number(pieces)
