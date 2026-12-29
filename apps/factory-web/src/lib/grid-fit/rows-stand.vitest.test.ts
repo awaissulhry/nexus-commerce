@@ -55,6 +55,8 @@ describe('the words of a row that grows with them', () => {
     const never = run([{ high: 40, words: [66] }])
     never.frame()
     never.frame(3_000)
+    expect(never.shown()).toBe(false)
+    never.frame(3_100)
     expect(never.shown()).toBe(true)
     // No row yet, or a list that waits for nothing: no look goes on.
     for (const quiet of [run([]), run([{ high: 40, words: [66] }], 'yes'), run([{ high: 40, words: [66] }], null)]) {

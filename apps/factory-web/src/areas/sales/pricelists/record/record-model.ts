@@ -73,6 +73,8 @@ export interface PriceListRecordModel {
   /** Today in the site's zone (YYYY-MM-DD). */
   today: string
   can: PriceListAbilities
+  /** The company this list is for, while there are others; null: it holds with every company. */
+  onlyWith?: string | null
   list: Loaded<PriceListDetail>
   /** The version the Prices tab shows (`?version=`, else the draft, else the one in force). */
   versionId: string | null

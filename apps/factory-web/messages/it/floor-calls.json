@@ -57,6 +57,7 @@
   "alone": {
     "called": "L’aiuto è stato chiamato.",
     "nobody": "Nessuno l’ha ancora",
+    "nobodyCame": "Non è ancora arrivato nessuno",
     "place": "Leggono: vicino a {name}.",
     "change": "Non è lì? Cambia",
     "mistake": "Per sbaglio: ferma questa chiamata",
@@ -89,6 +90,7 @@
     "coming_one": "{name} sta arrivando, da {count} min. Non è ancora lì.",
     "coming_other": "{name} sta arrivando, da {count} min. Non è ancora lì.",
     "here": "{name} è lì.",
+    "press": "C’è già qualcuno lì con te? Deve premere “Sono qui”.",
     "office": "L’ufficio",
     "somebody": "Qualcuno"
   },
@@ -117,6 +119,8 @@
     "noPhone": "Nessun telefono è stato raggiunto.",
     "comes": "{name} sta arrivando.",
     "comesSomeone": "Qualcuno sta arrivando.",
+    "nobodyCame": "Non è ancora arrivato nessuno. Chiama aiuto a voce adesso e chiama il {number}.",
+    "nobodyCameAmbulance": "Non è ancora arrivato nessuno. Chiama aiuto a voce adesso e chiama l’ambulanza.",
     "unanswered": "Nessuno ha ancora risposto. Chiama aiuto a voce adesso e chiama il {number}.",
     "unansweredAmbulance": "Nessuno ha ancora risposto. Chiama aiuto a voce adesso e chiama l’ambulanza.",
     "shout": "Chiama aiuto a voce adesso e chiama il {number}.",

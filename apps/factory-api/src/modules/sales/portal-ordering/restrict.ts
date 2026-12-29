@@ -22,16 +22,16 @@ import { officeAddLineWriter } from './writer'
 export const restrictRequestContract = defineContract({
   params: input({ requestId: id() }),
   body: input({ version: z.number().int().min(1), restricted: z.boolean() }),
-  response: getRequestContract.response,
+  response: { 200: getRequestContract.response[200].extend({ changed: z.boolean() }) }, // false: it was so already, and not by this press
 })
 
 export async function officeRestrictRequest(app: FastifyInstance, request: FastifyRequest, requestId: string, body: { readonly version: number; readonly restricted: boolean }, idempotencyKey?: string) {
   const { writer } = await officeAddLineWriter(app, request, requestId)
   const row = await editableRequest(writer, requestId)
   const now = await writer.scoped((client) => client.portalOrderRequest.findUnique({ where: { id: row.id }, select: { floorRestricted: true } }))
-  if (now?.floorRestricted === body.restricted) return requestView(writer, row)
+  if (now?.floorRestricted === body.restricted) return { ...(await requestView(writer, row)), changed: false }
   await onEdit(writer, { draft: 'orders.restrictRequest', sent: 'orders.restrictRequest' }, row, body.version, { requestId: row.id, ...body }, idempotencyKey, (tools) => restrictInCommand(tools, row, body.restricted, writer.userId))
-  return requestView(writer, await editableRequest(writer, requestId))
+  return { ...(await requestView(writer, await editableRequest(writer, requestId))), changed: true }
 }
 
 async function restrictInCommand(tools: CommandTools, row: { readonly id: string; readonly companyId: string }, restricted: boolean, actorId: string | null) {

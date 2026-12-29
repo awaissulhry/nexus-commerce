@@ -192,7 +192,8 @@ export type StartRefusal = keyof typeof START_REFUSALS
 export function receiptMail(input: {
   readonly locale: OnlineLocale
   readonly what: string
-  readonly amount: string
+  /** Null: the mail stands in a chat that everybody of the customer reads (an order's), so it names no sum. */
+  readonly amount: string | null
   readonly method: IntentMethod
   readonly paidOn: string
   readonly reference: string
@@ -205,7 +206,7 @@ export function receiptMail(input: {
   const lines = it
     ? [
         'Buongiorno,',
-        `grazie: abbiamo ricevuto ${input.amount} ${method} per ${input.what} il ${input.paidOn}.`,
+        `grazie: abbiamo ricevuto ${input.amount ?? 'il vostro pagamento'} ${method} per ${input.what} il ${input.paidOn}.`,
         `Riferimento del pagamento: ${input.reference}.`,
         ...(input.depositInvoiceFollows ? ['La fattura di acconto segue per e-mail.'] : []),
         'Cordiali saluti,',
@@ -213,7 +214,7 @@ export function receiptMail(input: {
       ]
     : [
         'Hello,',
-        `thank you: we received ${input.amount} ${method} for ${input.what} on ${input.paidOn}.`,
+        `thank you: we received ${input.amount ?? 'your payment'} ${method} for ${input.what} on ${input.paidOn}.`,
         `Payment reference: ${input.reference}.`,
         ...(input.depositInvoiceFollows ? ['The deposit invoice follows by e-mail.'] : []),
         'Kind regards,',

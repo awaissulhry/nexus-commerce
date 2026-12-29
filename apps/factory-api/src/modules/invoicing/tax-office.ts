@@ -1,17 +1,30 @@
 import { inItaly } from '@nexus/factory-domain/documents/legal'
 import type { PostalAddress } from '@nexus/factory-domain/documents/model'
+import type { CommandTools } from '../../core/command'
 import type { Reader } from './store'
 
-/** The company's way to the tax office: null outside Italy (no file is made), else its accountant, none, linked for practice, or linked. */
-export type TaxOfficeWay = 'accountant' | 'none' | 'practice' | 'linked' | null
+/**
+ * The company's way to the tax office: null outside Italy (no file is made), else its accountant, none, linked for practice, or linked. `paused` and
+ * `several` are a link that is there and does not work now (an admin paused it; there are two, and nobody can say which): never the same as `none`.
+ */
+export type TaxOfficeWay = 'accountant' | 'none' | 'paused' | 'several' | 'practice' | 'linked' | null
 export async function taxOfficeOf(db: Reader, companyId: string): Promise<TaxOfficeWay> {
   const company = await db.company.findUnique({ where: { id: companyId }, select: { country: true, address: true } })
   if (!company || !inItaly({ country: company.country, address: company.address as unknown as PostalAddress | null })) return null
   if ((await db.companyEInvoiceSettings.findUnique({ where: { id: companyId }, select: { accountantSends: true } }))?.accountantSends) return 'accountant'
   const accounts = await db.integrationAccount.findMany({ where: { provider: 'SDI', companyId, status: { not: 'DISABLED' } }, select: { mode: true, status: true } })
-  const only = accounts.length === 1 && accounts[0]!.status === 'ACTIVE' ? accounts[0]! : null
-  return only === null ? 'none' : only.mode === 'LIVE' ? 'linked' : 'practice'
+  if (accounts.length === 0) return 'none'
+  if (accounts.length > 1) return 'several'
+  return accounts[0]!.status !== 'ACTIVE' ? 'paused' : accounts[0]!.mode === 'LIVE' ? 'linked' : 'practice'
 }
+/** Files go there now. */
+export const goesThere = (way: TaxOfficeWay): boolean => way === 'linked' || way === 'practice'
+/** Why an invoice may not go out in silence: its company has a link that does not work now. Null: it works, or there is none. */
+export const linkStops = (way: TaxOfficeWay): 'LINK_PAUSED' | 'LINK_SEVERAL' | null => (way === 'paused' ? 'LINK_PAUSED' : way === 'several' ? 'LINK_SEVERAL' : null)
+
+/** One row in the history of the invoice: a person sent it to the customer only, though its company has a link (one that works, or not now). */
+export const writeCustomerOnly = (tools: Pick<CommandTools, 'audit'>, invoice: { readonly id: string; readonly companyId: string }, link: TaxOfficeWay): void =>
+  tools.audit({ action: 'invoices.customerOnly', recordType: 'Invoice', recordId: invoice.id, companyId: invoice.companyId, after: { taxOffice: false, link } })
 
 /** The history row of "It went another way" (work/tax-office.ts). */
 export const SENT_ELSEWHERE = 'invoices.sentElsewhere'

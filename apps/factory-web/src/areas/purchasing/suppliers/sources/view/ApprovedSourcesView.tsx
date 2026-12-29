@@ -35,6 +35,8 @@ import {
   type Say,
   type SourceView,
 } from '../model'
+import { ActLine } from '../../../../../lib/undo/ActLine'
+import { KeyText } from '../../../../../lib/keys/keys'
 import '../sources.css'
 
 export type { ApprovedSourcesActions, ApprovedSourcesModel } from '../model'
@@ -149,14 +151,14 @@ function Sources({ model, actions, importAction }: { model: ApprovedSourcesModel
       if (!data) return null
       const last = data.lastPurchase
       if (!last) return <span className="fw-sources-sub">{words('last.none')}</span>
+      const lastSaid = `${formatDate(dayAt(last.orderDate), { locale: live.current.locale })}${live.current.can.cost && last.unitPrice !== undefined ? ` · ${unitPrice(last.unitPrice, last.currency, live.current.locale)} / ${words(`uom.${last.uom}`)}` : ''}`
       return (
         <span className="fw-sources-cell">
           <Link className="fw-sources-link" href={`${model.prefix}/purchasing/orders/${encodeURIComponent(last.purchaseOrderId)}`} tabIndex={-1}>
             {last.number}
           </Link>
-          <span className="fw-sources-sub">
-            {formatDate(dayAt(last.orderDate), { locale: live.current.locale })}
-            {live.current.can.cost && last.unitPrice !== undefined ? ` · ${unitPrice(last.unitPrice, last.currency, live.current.locale)} / ${words(`uom.${last.uom}`)}` : ''}
+          <span className="fw-sources-sub" title={lastSaid}>
+            {lastSaid}
           </span>
         </span>
       )
@@ -238,9 +240,11 @@ function Sources({ model, actions, importAction }: { model: ApprovedSourcesModel
       </div>
 
       {model.notice && (
-        <Banner
+        <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={t.say(model.notice.words)}
+          onSaid={actions?.onDismissNotice}
           action={
             <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>
               {t('common.dismiss')}
@@ -335,7 +339,7 @@ function Sources({ model, actions, importAction }: { model: ApprovedSourcesModel
           <ul className="fw-sources-list">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>
@@ -540,7 +544,7 @@ function AddDialog({ model, draft, actions }: { model: ApprovedSourcesModel; dra
             ) : (
               <div className="fw-sources-options" role="list" aria-label={t('add.material')}>
                 {draft.materials.slice(0, 10).map((option) => (
-                  <Button key={option.id} size="sm" variant="quiet" onClick={() => actions?.add?.onMaterial?.(option.id)}>
+                  <Button key={option.id} size="sm" variant="quiet" className="fw-sources-option" onClick={() => actions?.add?.onMaterial?.(option.id)}>
                     <span className="fw-sources-inline">
                       <b>{option.code}</b>
                       <span className="fw-sources-hint">{option.name}</span>

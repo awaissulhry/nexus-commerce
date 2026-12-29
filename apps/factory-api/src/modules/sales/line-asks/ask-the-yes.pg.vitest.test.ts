@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { withLoginWithoutPrices } from '../../../testing/login-without-prices'
 import { QUIET_ASK_DELAY_MS } from '@nexus/factory-domain/approvals-out/quiet'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { textOf } from '../../../adapters/ses/fake'
@@ -119,7 +120,7 @@ beforeAll(async () => {
   world = await urgencyWorld('s2_ask_the_yes', NS)
   sales = await world.officePerson('sara.sales@s2-yes.example.com', 'sales')
   owner = await world.officePerson('olga.owner@s2-yes.example.com', 'owner')
-  boss = await world.officePerson('mara.manager@s2-yes.example.com', 'production_manager')
+  boss = await world.officePerson('mara.manager@s2-yes.example.com', 'owner') // asked nothing, and reads prices: an answer about money in a customer's name is theirs
   buyerA = await world.portalPerson(BUYER, world.ids.a, ['customer-buyer', 'partner-approve'])
   productionA = await world.portalPerson('paolo.production@s2-yes-alpha.example.com', world.ids.a, ['customer-production', 'partner-approve'])
   buyerB = await world.portalPerson('bea.buyer@s2-yes-beta.example.com', world.ids.b, ['customer-buyer', 'partner-approve'])
@@ -262,6 +263,17 @@ describe('the customer’s yes to the new total', { timeout: SLOW_TEST_TIMEOUT_M
     expect([await waits(orderId), await openOf(orderId)]).toEqual([false, []])
     expect(await admin(`SELECT 1 FROM "AuditLog" WHERE action = $1 AND "recordId" = $2`, [NOTHING_LEFT_ACTION, orderId])).toHaveLength(1)
     expect((await viaLink(token)).paths).toEqual([])
+  })
+
+  it('sitting: the quiet mail opens a page with sums, so who sees no prices by then gets none; the question waits in the portal', async () => {
+    const { orderId, lineId } = await addOrder('NO-PRICES')
+    await typePrice(orderId, lineId, '110')
+    const quiet = await oneOpen(orderId)
+    const before = mailsTo(CONTACT).length
+    await withLoginWithoutPrices(world.h.database, { tenantId: world.ids.tenantId, partyId: world.ids.a, email: CONTACT }, async () => {
+      expect([await mailAsk(quiet.id), mailsTo(CONTACT).length]).toEqual([false, before])
+    })
+    expect((await oneOpen(orderId)).id).toBe(quiet.id)
   })
 
   it('sitting: a contact who is the portal person gets one mail, not two — for a quiet ask and for one the office sends by hand', async () => {

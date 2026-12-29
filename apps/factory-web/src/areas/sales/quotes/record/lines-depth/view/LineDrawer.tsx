@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react'
 import { Banner, Drawer, Field, KeyValue } from '@nexus/ui/components'
 import { SizeGridView } from '@nexus/ui/grid/size-grid/index'
-import { Button, Input, Kbd, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Input, Spinner, Tag } from '@nexus/ui/primitives'
 import { DateField } from '../../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../../lib/i18n/locales'
@@ -16,6 +16,8 @@ import type { LineSchedule } from '../api'
 import type { LineDrawerSection } from '../drawer-sections'
 import { newRowKey, remainderOf, scheduleChanged, scheduleProblems, sizesText, type DeliveryRow, type Words } from '../model'
 import { useDepthWords } from '../words'
+import { sized } from '../../../../../../lib/size'
+import { Kbd } from '../../../../../../lib/keys/keys'
 
 export interface LineDrawerModel {
   line: QuoteLine
@@ -101,7 +103,7 @@ export function LineDrawer({ model, actions }: { model: LineDrawerModel; actions
           <Button size="sm" variant="quiet" heldReason={model.position.index >= model.position.count ? t('drawer.held.last') : null} onClick={() => actions?.onStep?.(1)} aria-keyshortcuts="Meta+ArrowDown Control+ArrowDown">
             <ChevronDown size={14} aria-hidden /> {t('drawer.next')}
           </Button>
-          <span className="fw-quo-hint fw-qd-keys" aria-hidden>
+          <span className="fw-quo-hint fw-qd-keys fw-keyhint" aria-hidden>
             <Kbd>⌘</Kbd>
             <Kbd>↑</Kbd>
             <Kbd>↓</Kbd>
@@ -139,7 +141,7 @@ export function LineDrawer({ model, actions }: { model: LineDrawerModel; actions
               <SizeGridView colours={shape.colours} sizes={shape.sizes} value={gridValueOf([line])} caption={sales('grid.captionOf', { style: line.style.code })} locale={INTL_LOCALE[locale]} copy={copy} />
             </div>
           )}
-          <p className="fw-quo-hint">{refused.length === 0 ? t('drawer.certAll') : t('drawer.certRefused', { count: refused.length, sizes: refused.map((row) => row.size).join(' · ') })}</p>
+          <p className="fw-quo-hint">{refused.length === 0 ? t('drawer.certAll') : t('drawer.certRefused', { count: refused.length, sizes: refused.map((row) => sized(row.size)).join(' · ') })}</p>
           {!grains.price && <p className="fw-quo-hint">{sales('summary.noPrice')}</p>}
         </section>
 

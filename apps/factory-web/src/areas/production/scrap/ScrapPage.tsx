@@ -23,7 +23,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { overrideWarningsOf } from '../../../lib/window-shell/override'
 import { getRecutOptions, makeRecutTicket } from './api'
 import { recutAnywayWords, recutBody, recutChoices, recutFirstSource, recutHeld, recutOpenHeld, recutRefusalWords, recutRequestOf, type RecutDraft } from './model'
-import { pageTimeZone } from '../../../lib/i18n/clock'
+import { pageDayOf, pageTimeZone } from '../../../lib/i18n/clock'
 
 const PAGE = 50
 
@@ -62,6 +62,7 @@ function Container() {
   const [chart, setChart] = useState<readonly ScrapRow[]>([])
   const [tiles, setTiles] = useState<ScrapTiles | null>(null)
   const [reductions, setReductions] = useState<readonly Replacement[]>([])
+  const [reductionsUnread, setReductionsUnread] = useState(false)
   const [asOf, setAsOf] = useState<string | null>(null)
   const [updates, setUpdates] = useState(0)
   const [slow, setSlow] = useState(false)
@@ -88,13 +89,15 @@ function Container() {
     try {
       const ask = askOf(address, Date.now())
       // B-W2b-126: the downgrades are their own read; a failed one leaves the scrap rows (its tile says "—").
-      const [page, whole, open, downgrades, pressed] = await Promise.all([getScrap(api, ask.list), address.group ? getScrap(api, ask.chart) : null, openReductions(api).catch(() => [] as Replacement[]), getDowngrades(api, ask.second).catch(() => null), ask.secondPressed ? getDowngrades(api, ask.secondPressed).catch(() => null) : null])
+      const [page, whole, open, downgrades, pressed] = await Promise.all([getScrap(api, ask.list), address.group ? getScrap(api, ask.chart) : null, openReductions(api).catch(() => null), getDowngrades(api, ask.second).catch(() => null), ask.secondPressed ? getDowngrades(api, ask.secondPressed).catch(() => null) : null])
       if (id !== readId.current) return
       setRows({ items: withDowngrades(page.rows, address.view === 'overLimit' ? null : ((ask.secondPressed ? pressed : downgrades)?.downgrades ?? null)), problem: null })
       setChart((whole ?? page).rows)
       setTiles((whole ?? page).tiles)
       setSecond(downgrades?.garments ?? null)
-      setReductions(open)
+      // Unread: those read before stay, and the page says so.
+      if (open) setReductions(open)
+      setReductionsUnread(!open)
       setAsOf(new Date().toISOString())
       setUpdates(0)
     } catch (error) {
@@ -364,7 +367,7 @@ function Container() {
     (ids: string[]) => {
       const picked = (rows.items ?? []).filter((row) => ids.includes(row.id))
       const header = ['date', 'workOrder', 'bundle', 'operation', 'size', 'part', 'pieces', 'kind', 'reason', 'lot', 'replacement', 'station', ...(can.cost ? ['value', 'currency'] : [])].map((column) => t(`csv.${column}`))
-      downloadText(`scrap-${new Date().toISOString().slice(0, 10)}.csv`, csvOf(picked, header, locale, can.cost))
+      downloadText(`scrap-${pageDayOf(new Date())}.csv`, csvOf(picked, header, locale, can.cost))
     },
     [rows.items, can.cost, t, locale],
   )
@@ -380,6 +383,7 @@ function Container() {
     chart,
     tiles,
     reductions,
+    reductionsUnread,
     asOf,
     live,
     updates,

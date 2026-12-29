@@ -8,6 +8,7 @@ import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_RECEIVE, INVENTORY_REVERSE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
+import { PRODUCT_MATERIALS_COST } from '@nexus/factory-domain/product/materials/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -19,6 +20,8 @@ import { byId, ids, type Reader } from '../receipts/store'
 import { receivingOrderWhere } from '../../purchasing/receiving'
 import type { CAME_STATES } from './contract'
 import { dayToSay, groupToday } from '../../../core/today'
+import { ordersAfterwards } from '../../purchasing/price-after/goods'
+import { withoutPrice } from './price'
 
 /**
  * The tab "Deliveries" (inventory.stock.view): what comes, what is late and who waits for it, and what came. Everything is read from what is
@@ -189,6 +192,7 @@ async function cameLately(client: Reader, actor: Actor, query: { readonly compan
   const places = byId(await client.location.findMany({ where: { id: { in: ids(moves.map((move) => move.toLocationId)) } }, select: { id: true, code: true } }))
   const parties = byId(await client.party.findMany({ where: { id: { in: ids(receipts.map((row) => row.supplierId)) } }, select: { id: true, legalName: true, tradeName: true } }))
   const orders = byId(await client.purchaseOrder.findMany({ where: { id: { in: ids(receipts.map((row) => row.purchaseOrderId)) } }, select: { id: true, number: true } }))
+  const afterwards = await ordersAfterwards(client, receipts)
   const faults = await client.receiptDiscrepancy.findMany({ where: { receiptId: { in: receiptIds }, kind: { in: [...NOT_GOOD_KINDS] } }, select: { receiptId: true, receiptLineId: true, status: true } })
   // A mark with no fault beside it: the office may have deleted the fault as a mistake (its history says so); then nothing is wrong any more.
   const alone = lines.filter((line) => moves.some((move) => move.receiptLineId === line.id && move.reasonCode === DELIVERY_NOT_GOOD) && !faults.some((fault) => fault.receiptLineId === line.id))
@@ -202,6 +206,7 @@ async function cameLately(client: Reader, actor: Actor, query: { readonly compan
     ...(await client.user.findMany({ where: { id: { in: ids(authors) } }, select: { id: true, displayName: true } })).map((row) => [row.id, row.displayName] as const),
     ...(workers.size === 0 ? [] : (await client.worker.findMany({ where: { id: { in: [...workers] } }, select: { id: true, displayName: true } })).map((row) => [row.id, row.displayName] as const)),
   ])
+  const asks = await withoutPrice(client, receipts.filter((row) => can(actor, PRODUCT_MATERIALS_COST, { companyId: row.companyId })).map((row) => row.id))
   return receipts.map((row, index) => {
     const own = lines.filter((line) => line.receiptId === row.id)
     const ownLots = lots.filter((lot) => own.some((line) => line.id === lot.receiptLineId))
@@ -223,7 +228,7 @@ async function cameLately(client: Reader, actor: Actor, query: { readonly compan
       site: row.site,
       from: { id: row.supplierId, name: party?.tradeName ?? party?.legalName ?? '' },
       fromCustomer: row.kind === 'CUSTOMER_SUPPLIED',
-      order: row.purchaseOrderId && orders.has(row.purchaseOrderId) ? { id: row.purchaseOrderId, number: orders.get(row.purchaseOrderId)!.number } : null,
+      order: row.purchaseOrderId && orders.has(row.purchaseOrderId) ? { id: row.purchaseOrderId, number: orders.get(row.purchaseOrderId)!.number, takenBack: afterwards.get(row.id)! } : null,
       things: own.length,
       first: own.slice(0, FIRST).map((line) => ({ name: items.get(line.itemId)?.name ?? '', kind: items.get(line.itemId)?.kind ?? '', colour: line.itemColourId ? (colours.get(line.itemColourId)?.name ?? null) : null, quantity: quantityText(line.quantity.toString()), uom: line.uom, hides: line.hideCount })),
       at: toUtcIso(row.receivedAt),
@@ -233,6 +238,7 @@ async function cameLately(client: Reader, actor: Actor, query: { readonly compan
       notGood: held.size,
       badDelivery: claim && can(actor, PURCHASING_VIEW, { companyId: row.companyId, siteId: row.siteId, partyId: row.supplierId }) ? { id: claim.id, number: claim.number, status: claim.status } : null,
       mayTakeBack: row.status === 'POSTED' && can(actor, INVENTORY_REVERSE, { companyId: row.companyId, siteId: row.siteId, partyId: row.supplierId }),
+      asksWorth: asks.has(row.id),
     }
   })
 }

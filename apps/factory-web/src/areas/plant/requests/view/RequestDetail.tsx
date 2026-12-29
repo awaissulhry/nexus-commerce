@@ -4,7 +4,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, Check, CircleCheck, ExternalLink, Footprints, GitMerge, Lock, ShieldCheck, Wrench, X } from 'lucide-react'
 import { Banner, Card, KeyValue, type TimelineStep } from '@nexus/ui/components'
-import { Button, Kbd, Tag } from '@nexus/ui/primitives'
+import { Button, Tag } from '@nexus/ui/primitives'
 import { DetailModal, Timeline } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
@@ -18,6 +18,11 @@ import { Lightbox } from '../../../../lib/i18n/ds-parts' // B-W2b-F41: the DS pa
 // ---- B-TH-271 (PL6): the request's thread docked in the window (an empty one folds to "Add a note") ----
 import { ReviewWindow } from '../../../_shared/review-window/ReviewWindow'
 import { inWindowThread } from '../../../_shared/review-window/model'
+import { Kbd } from '../../../../lib/keys/keys'
+import { useReadFirst } from '../../../../lib/read-first/read-first'
+
+/** The keys that decide about the open request. */
+const DECIDES = ['a', 'm', 'c', 'd', 'l', 's']
 
 /**
  * The request's detail (design plant.requests/pop:request, a DetailModal opened by Enter or `?open=<request>`): the
@@ -31,6 +36,7 @@ import { inWindowThread } from '../../../_shared/review-window/model'
  * worker is named only here, and only where the site records workers (the API decides; Owner answer W1). B-TH-271 (PL6, picture
  * 40): the request's own thread docked in the window's right column beside the content — office notes only (no party), Activity's
  * tools in its "⋯" (R-ACT); empty, it folds to a slim "Add a note" column; the window's keys stay quiet inside it.
+ * After a decision the next request opens in the same window: it takes a key or a press only when it is read (lib/read-first).
  */
 export function RequestDetail({ model, actions, thread, threadEmpty }: { model: RequestsListModel; actions?: RequestsListActions; thread?: ReactNode; threadEmpty?: boolean }) {
   const t = useWords()
@@ -44,14 +50,16 @@ export function RequestDetail({ model, actions, thread, threadEmpty }: { model: 
 
   const open = request ? request.status === 'NEW' || request.status === 'ACKNOWLEDGED' : false
   const triage = record?.canTriage ?? false
-  const busyHeld = detail.busy ? t('held.busy') : null
+  const { waits, counts } = useReadFirst(request?.id ?? null)
+  const readHeld = waits ? 'held.reading' : null
+  const busyHeld = detail.busy ? t('held.busy') : readHeld ? t(readHeld) : null
   const ackHeld = !model.can.triage || (record && !triage && open) ? t('held.noTriage') : !open ? t('held.notOpen') : request?.status !== 'NEW' ? t('held.ackDone') : busyHeld
   const jobHeld = !model.can.triage || (record && !triage && open) ? t('held.noTriage') : !open ? t('held.notOpen') : busyHeld
   const closeHeld = !model.can.triage || (record && !triage && open) ? t('held.noTriage') : !open ? t('held.notOpen') : request?.locking ? t('held.closeLocked') : busyHeld
   const signHeld = !(record?.canSignSafe ?? false) ? t('held.noSignSafe') : busyHeld
-  const lockKey = record ? lockHeld(record, model.can, detail.busy) : 'held.busy'
+  const lockKey = record ? (lockHeld(record, model.can, detail.busy) ?? readHeld) : 'held.busy'
   const group = record ? groupOfRecord(record) : null
-  const mergeKeyHeld = !model.can.triage ? 'held.noTriage' : !group ? 'mergeMany.held.noGroup' : detail.busy ? 'held.busy' : null
+  const mergeKeyHeld = !model.can.triage ? 'held.noTriage' : !group ? 'mergeMany.held.noGroup' : detail.busy ? 'held.busy' : readHeld
 
   const latest = useRef({ actions, ackHeld, jobHeld, closeHeld, signHeld, lockKey, mergeKeyHeld, request, group })
   latest.current = { actions, ackHeld, jobHeld, closeHeld, signHeld, lockKey, mergeKeyHeld, request, group }
@@ -66,6 +74,7 @@ export function RequestDetail({ model, actions, thread, threadEmpty }: { model: 
       if (inWindowThread(target)) return
       const now = latest.current
       const key = event.key.toLowerCase()
+      if (DECIDES.includes(key) && !counts(event)) return event.preventDefault()
       const act = (run: () => void) => {
         event.preventDefault()
         run()
@@ -79,7 +88,7 @@ export function RequestDetail({ model, actions, thread, threadEmpty }: { model: 
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [quiet])
+  }, [quiet, waits])
 
   const title = request ? t('detail.title', { machine: request.machine.assetNumber }) : t('detail.titleUnknown')
   const subtitle = request ? [labelOf(request.machine.class, locale), request.station ? `${request.station.code} · ${request.station.name}` : null].filter(Boolean).join(' · ') : undefined
@@ -137,7 +146,7 @@ export function RequestDetail({ model, actions, thread, threadEmpty }: { model: 
         {record && request && (
           // B-TH-271 (PL6): the content and, with threads.read, the request's notes docked beside it.
           <ReviewWindow thread={thread ?? null} threadLabel={t('detail.threadLabel', { machine: request.machine.assetNumber })} notesOnly empty={threadEmpty ?? false} recordKey={request.id}>
-            <DetailBody record={record} request={request} model={model} actions={actions} t={t} place={place} mergeHeld={mergeKeyHeld} />
+            <DetailBody record={record} request={request} model={model} actions={actions} t={t} place={place} mergeHeld={mergeKeyHeld} readHeld={readHeld} />
           </ReviewWindow>
         )}
       </DetailModal>
@@ -164,9 +173,11 @@ interface BodyProps {
   t: Translate
   place: { locale: ReturnType<typeof useLocale>; timeZone: string }
   mergeHeld: string | null
+  /** The request is not read yet: nothing about it is decided. */
+  readHeld: string | null
 }
 
-function DetailBody({ record, request, model, actions, t, place, mergeHeld }: BodyProps) {
+function DetailBody({ record, request, model, actions, t, place, mergeHeld, readHeld }: BodyProps) {
   const locale = place.locale
   const detail = model.detail!
   const card = record.card
@@ -217,7 +228,7 @@ function DetailBody({ record, request, model, actions, t, place, mergeHeld }: Bo
             <MediaList media={detail.media} canRead={model.can.readFiles} t={t} place={place} onPhoto={(id) => actions?.onPhoto?.(photos.findIndex((entry) => entry.id === id))} />
           </section>
 
-          <ProgressSection record={record} request={request} model={model} actions={actions} t={t} place={place} />
+          <ProgressSection record={record} request={request} model={model} actions={actions} t={t} place={place} readHeld={readHeld} />
 
           <section className="fw-pl-section" aria-labelledby="pl-req-dupes">
             <h3 className="fw-pl-h3" id="pl-req-dupes">
@@ -335,10 +346,10 @@ function DetailBody({ record, request, model, actions, t, place, mergeHeld }: Bo
  * never said before a later one left out; On my way (a technician: plant.jobs.work) and It works again (the reporter's,
  * here for the office: plant.report), each held with its reason.
  */
-function ProgressSection({ record, request, model, actions, t, place }: Omit<BodyProps, 'mergeHeld'>) {
+function ProgressSection({ record, request, model, actions, t, place, readHeld }: Omit<BodyProps, 'mergeHeld'>) {
   const busy = model.detail?.busy ?? false
-  const go = goHeld(record, model.can, busy)
-  const works = worksHeld(record, model.can, busy)
+  const go = goHeld(record, model.can, busy) ?? readHeld
+  const works = worksHeld(record, model.can, busy) ?? readHeld
   const rows = progressRows(request)
   const steps: TimelineStep[] = rows.map((row) => ({
     key: row.key,

@@ -1,6 +1,7 @@
 import type { Words } from '../../approvals/rules'
 import type { Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * What freezes on an order at each production stage (B-W2b-309; SAL-218 "field freeze by production stage"; design
@@ -223,13 +224,15 @@ export function frozenProblems(changes: readonly FrozenChange[], priced: boolean
   for (const change of changes) {
     if (change.verdict.state === 'OPEN') continue
     if (change.verdict.state === 'CHANGE_REQUEST' && priced) continue
-    const where = change.lineId === null ? 'The order' : change.size !== null ? `Line ${change.seq}, size ${change.size}` : `Line ${change.seq}`
+    const where = change.lineId === null ? 'The order' : change.size !== null ? `Line ${change.seq}, size ${sizeShown(change.size)}` : `Line ${change.seq}`
+    const dove = change.lineId === null ? 'L’ordine' : change.size !== null ? `Riga ${change.seq}, taglia ${sizeShown(change.size)}` : `Riga ${change.seq}`
     const path = change.lineId === null ? `body/${change.field}` : `body/lines/${change.seq}/${change.field}`
-    const what =
+    const { en, it } = change.verdict.words
+    const words =
       change.verdict.state === 'BLOCKED'
-        ? `${where}: ${change.verdict.words.en}.`
-        : `${where}: ${change.verdict.words.en} — send it as a priced change (POST …/priced-changes), not as a plain amendment.`
-    issues.push({ path, message: what })
+        ? { en: `${where}: ${en}.`, it: `${dove}: ${it}.` }
+        : { en: `${where}: ${en} — send it as a priced change: change it on the order, in Lines.`, it: `${dove}: ${it} — mandala come modifica con prezzo: cambiala nell’ordine, in Righe.` }
+    issues.push({ path, message: words.en, words })
   }
   return issues
 }

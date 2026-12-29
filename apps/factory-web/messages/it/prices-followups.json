@@ -115,6 +115,7 @@
     "problem": {
       "forbidden": "Il tuo ruolo non può farlo con questo listino.",
       "conflict": "Rifiutato: i dati legali della società per la carta intestata non sono completi, o il listino è cambiato nel frattempo.",
+      "noPrices": "Non inviato: l’accesso di questa persona non mostra i prezzi, e un listino è fatto di prezzi. Scegli un’altra persona.",
       "invalid": "Rifiutato: qualcosa nella richiesta non è valido.",
       "notFound": "Il listino o la sua versione non esistono più.",
       "unavailable": "Il server non risponde. Riprova."

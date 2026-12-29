@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { Calendar, FileText, Image, Info, Landmark, Package, Printer, Trash2, Truck, Users } from 'lucide-react'
+import { ArrowLeftRight, Calendar, FileText, Image, Info, Landmark, Package, Printer, Trash2, Truck, Users } from 'lucide-react'
 import { windowIconOf } from './window-icons'
 
 /** owr-b-63 (FINISH row 5; P ui.js:282-285 round 36): every office / portal window has an icon tile; the title's words give it. */
@@ -20,6 +20,17 @@ describe('owr-b-63: the tile a window\'s title gives (the design\'s table M_ICON
     expect(windowIconOf('Stampa le schede')).toEqual({ icon: Printer, tone: 'violet' })
     expect(windowIconOf('Elimina la bozza')).toEqual({ icon: Trash2, tone: 'red' })
     expect(windowIconOf('Allegati dell\'ordine')).toEqual({ icon: FileText, tone: 'blue' })
+  })
+  it('a piece of another word draws nothing wrong', () => {
+    const icons = (titles: readonly string[]) => titles.map((title) => windowIconOf(title).icon)
+    // Thrown away, never printed; in Italian "scartare", and "scarta" of a leather's waste is none.
+    expect(icons(['Discard your changes?', 'Discard this draft?', 'Scartare questa bozza?'])).toEqual([Trash2, Trash2, Trash2])
+    expect(icons(['New task on SO-1', 'My profile', 'What to update', 'Generate 3 SKUs', 'Registrate oggi', 'Scostamento alla chiusura', 'Personalizza colonne', 'Regolare'])).toEqual(Array(8).fill(Info))
+    expect(icons(['Print the card', 'Ask the office', 'The file of the order', 'A new date', 'The rates of the bank', 'Ristampa l’etichetta', 'La persona e il reparto'])).toEqual([Printer, ArrowLeftRight, FileText, Calendar, Landmark, Printer, Users])
+  })
+  it('a pickup is a van, a thing taken away is a bin', () => {
+    for (const title of ['Prenota un ritiro', 'Prenota un ritiro · A1', 'Book a pickup', 'Chi l’ha ritirata?', 'Ritira il cliente']) expect(windowIconOf(title), title).toEqual({ icon: Truck, tone: 'emerald' })
+    for (const title of ['Ritirare la richiesta?', 'Questa offerta è stata ritirata', 'Richiami e ritiri', 'Annulla il ritiro', 'Cancel the pickup']) expect(windowIconOf(title), title).toEqual({ icon: Trash2, tone: 'red' })
   })
   it('no rule: the design\'s info tile in slate', () => {
     expect(windowIconOf('Hello')).toEqual({ icon: Info, tone: 'slate' })

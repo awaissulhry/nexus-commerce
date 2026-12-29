@@ -1,7 +1,7 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { holds, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { PriceAgainstCostQuery, PriceAgainstCostView } from '@nexus/factory-domain/costing/keep/contracts'
 import { earnedOf, flagOf, floorPriceOf, marginPctOf, PRICE_AGAINST_COST_CURRENCY } from '@nexus/factory-domain/costing/keep/rules'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -15,6 +15,7 @@ import { companyFor, readStyleFor, type CostingStyleRow, type RevisionRow } from
 import { agreedCellsOf } from '../../pricing/agreed-cells'
 import { costNowOf, standardOf, targetOf, type CostNow } from './store'
 import { isNoColourway } from '../sheet-components/refusals'
+import { ownDay } from '../../../core/today'
 
 /**
  * owb-pd3 step 3.1 (S4; design plan § 5zh "Price against cost"; brief owb-pd-server.md § Shape "pd3") — GET
@@ -90,8 +91,8 @@ export async function priceAgainstCost(caller: CommandCaller, styleId: string, q
   // A tenant-wide product is costed for the company the page works in.
   const asked = style.companyId === null && context.audience === 'office' ? context.companyId : undefined
   const company = await companyFor(caller, style, asked, 'querystring/companyId')
-  const day = businessDate(serverClock.now())
   return caller.withClient(async (db) => {
+    const day = await ownDay(db, company.id, serverClock.now())
     const revision = await findRevision(db, styleId, query.revisionId)
     const euro = company.id !== null && company.currency === PRICE_AGAINST_COST_CURRENCY
     const now = euro ? await costNowOrNone(db, style, revision, { id: company.id!, currency: company.currency }, day) : null

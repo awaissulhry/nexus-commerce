@@ -3,6 +3,7 @@ import { isPartnerTaskKind, taskWords, type PortalLocale } from '../tasks/kinds'
 import { GATE_WORDS, isBrandGate } from '../../production-brand/portal-read' // B-PR-31: {gate}
 import { repairBackWords } from '../../sales/repairs-depth/told'
 import { packageNoticeWords } from '../../shipping-packages/words'
+import { inQuoteMarks } from '../../core/quotes'
 import { returnOutcomeWords } from '../../sales/portal-returns/outcome-words'
 import { frequencyOf, type PartnerEmailFrequency, type PartnerEmailTopic } from './topics'
 
@@ -294,9 +295,9 @@ export function partnerSentence(notice: PartnerNotice, locale: PortalLocale, com
   const what = isPartnerTaskKind(kind) ? taskWords(kind, notice.recordLabel, locale, typeof params.about === 'string' ? params.about : null /* owr-s3-asks: a deposit, a floor question */) : notice.recordLabel
   const dueAt = typeof params.dueAt === 'string' && !Number.isNaN(Date.parse(params.dueAt)) ? new Date(params.dueAt) : null
   const due = dueAt ? (locale === 'it' ? ` (entro il ${shortDate(dueAt, locale, timeZone)})` : ` (by ${shortDate(dueAt, locale, timeZone)})`) : ''
-  // B-W2b-F15: a reason the office wrote, as it wrote it. Free text (the reason; an address typed by the customer as the
+  // B-W2b-F15: a reason the office wrote, as it wrote it, in quotation marks after our sentence (it may be in another language). Free text (the reason; an address typed by the customer as the
   // label) goes in by a function, so a "$&" in it is never read as a replacement pattern.
-  const reason = typeof params.reason === 'string' && params.reason.trim() !== '' ? `: ${params.reason.trim()}` : ''
+  const reason = typeof params.reason === 'string' && params.reason.trim() !== '' ? `: ${inQuoteMarks(params.reason, locale)}` : ''
   // B-TH-011/105 and th2-backend step 7 (§0.5): the customer's own words of its request, quote or order ("your request 7", "il
   // vostro ordine 12"), in the reader's language; a notice of no such record (a supplier's PO) reads its label instead. A request
   // notice made before step 7 named only yourSeq (REQUEST).

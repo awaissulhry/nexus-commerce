@@ -118,7 +118,8 @@
 /* The foot never leaves the screen while something is ticked. */
 .fw-mtp-bar {
   position: sticky;
-  bottom: 0;
+  /* On a phone it stands over the menu at the foot, never behind it. */
+  bottom: calc(var(--fw-foot-bar, 0px) + env(safe-area-inset-bottom));
   z-index: 2;
   display: flex;
   flex-wrap: wrap;
@@ -139,6 +140,12 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--nds-space-8);
+}
+
+/* The bank's words are a sentence, and so is the example in the empty field. */
+.fw-mtp-words {
+  width: 18rem;
+  max-width: 100%;
 }
 
 .fw-mtp-side {
@@ -176,7 +183,8 @@
 
 .fw-mtp-side-foot {
   position: sticky;
-  bottom: 0;
+  /* On a phone it stands over the menu at the foot, never behind it. */
+  bottom: calc(var(--fw-foot-bar, 0px) + env(safe-area-inset-bottom));
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -363,4 +371,10 @@
 /* The word "I know this supplier": a line of its own above No and Yes. */
 .fw-mtp-know {
   flex: 1 0 100%;
+}
+
+/* A long supplier's name takes two lines beside its amount: no dots, for nothing else here says it whole. */
+.fw-mtp-who > .fw-fin-ellipsis {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }

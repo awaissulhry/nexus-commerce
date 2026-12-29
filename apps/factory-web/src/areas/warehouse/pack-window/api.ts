@@ -17,6 +17,7 @@ const packer = z.object({ name: z.string().nullable(), hidden: z.boolean(), mine
 
 export const packSchema = z.object({
   shipment: ref.extend({ packageId: z.string().nullable() }).nullable(),
+  companyId: z.string().optional(),
   customer: z.object({ id: z.string(), name: z.string() }),
   orders: z.array(z.object({ id: z.string(), number: z.string() })),
   to: z.object({ name: z.string(), lines: z.string(), postcode: z.string(), city: z.string(), country: z.string() }),

@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { FACTORY_PERMISSIONS } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { newId } from '@nexus/factory-domain/core/ids'
-import type { Permission } from '@nexus/factory-domain/core/permissions'
+import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
 import { seed as seedFiles } from '../../../../../../packages/factory-db/seed/files'
@@ -24,6 +24,10 @@ import { startHarness, type Browser, type Harness, type TestTenant } from '../..
 import { useScanner } from '../../../platform/files/scan/service'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { findMarkers, markersOf, productionTwoBrands, twoBrandIds, twoBrandSessions, type Marker, type ProductionTwoBrands } from '../../production/testing/two-brands'
+import { callerFor } from '../../../core/command'
+import { fanOut, ruleContext } from '../../../platform/notifications/fan-out'
+import { systemContext } from '../../../platform/outbox/system'
+import { orderChangeNotes } from '../orders/change-notes'
 import { FILE_ACT_REFUSALS } from './rules'
 import { ZIP_EMPTY_WORDS } from '../orders/files-zip'
 import { useServerClock } from '../../../core/time'
@@ -494,6 +498,80 @@ describe('nr-file-acts (A2): a portal file act is one command', { timeout: SLOW_
     expect(await actsOn()).toEqual(['files.removeForCustomer', 'portal.files.remove'])
     expect(await eventsOn()).toEqual(['file.removed', 'sales_order.customer_file_changed'])
     expect(await quietLines('quiet.fileRemoved', fileId)).toBe(1)
+  })
+
+  /** The office people whose live roles may change orders of this company and of this customer. */
+  const mayChange = (): Promise<string[]> =>
+    h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, async (client) => {
+      const context = ruleContext(client as never, T, h.clock.now())
+      const office = await client.user.findMany({ where: { status: 'ACTIVE', audience: 'OFFICE' }, orderBy: { id: 'asc' }, select: { id: true } })
+      const found: string[] = []
+      for (const { id } of office) if (can((await context.reader(id))!.actor, 'orders.manage', { companyId: companyA, siteId: null, partyId: ids.a })) found.push(id)
+      return found
+    })
+
+  it('a NEW design on a line after the print: the office and the floor hear of it as of a replaced one, once, and Seen ends it; a plain file of the line says nothing', async () => {
+    await printAlphaOrder()
+    const add = async (name: string, mockup: boolean): Promise<{ fileId: string; key: string }> => {
+      const bytes = pdf(name)
+      const announced = await post('alpha', portalFiles(w.a.salesOrderId), { originalName: name, contentType: 'application/pdf', sizeBytes: bytes.length, sha256: sha(bytes), group: 'LINES', lineId: w.a.salesOrderLineId, ...(mockup ? { mockup: true } : {}) })
+      expect(announced.status, JSON.stringify(announced.body)).toBe(201)
+      const put = await h.app.inject({ method: 'PUT', url: announced.body.upload.url, headers: announced.body.upload.headers, payload: bytes })
+      expect(put.statusCode, put.body).toBeLessThan(300)
+      const fileId = announced.body.file.id as string
+      const key = `line-design-${newId()}`
+      const done = await send(`${portalFiles(w.a.salesOrderId)}/${fileId}/complete`, key)
+      expect(done.status, JSON.stringify(done.body)).toBe(200)
+      return { fileId, key }
+    }
+    const changes = (fileId: string) => admin<{ payload: Json }>(`SELECT payload FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = 'sales_order.customer_file_changed' AND payload->>'fileId' = $2`, [T, fileId])
+    const noticeOf = async () => (await office('GET', `/sales/orders/${w.a.salesOrderId}`)).body.order.customerFileChangedAfterPrint
+    const plain = await add('T-S3F-A care note.pdf', false)
+    expect(await changes(plain.fileId)).toEqual([])
+    expect((await noticeOf())?.fileId).not.toBe(plain.fileId)
+    h.clock.advance(1_000)
+    const design = await add('T-S3F-A new design.pdf', true)
+    expect((await changes(design.fileId)).map((row) => row.payload)).toEqual([expect.objectContaining({ orderId: w.a.salesOrderId, act: 'ADDED', lineId: w.a.salesOrderLineId, partyId: ids.a })])
+    expect(await noticeOf()).toMatchObject({ fileId: design.fileId, act: 'ADDED', fileName: 'T-S3F-A new design.pdf' })
+    // The same confirm again says nothing twice.
+    expect((await send(`${portalFiles(w.a.salesOrderId)}/${design.fileId}/complete`, design.key)).status).toBe(200)
+    expect(await changes(design.fileId)).toHaveLength(1)
+    // Nor does one that comes with a new key (its first answer was lost), and a file from before the print is no new one after it.
+    expect((await send(`${portalFiles(w.a.salesOrderId)}/${design.fileId}/complete`, `line-design-${newId()}`)).status).toBe(200)
+    expect(await changes(design.fileId)).toHaveLength(1)
+    expect(await quietLines('quiet.fileShared', design.fileId)).toBe(1)
+    expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AuditLog" WHERE action = 'portalOrders.addFile' AND after->>'fileId' = $1`, [design.fileId]))[0]!.n).toBe(1)
+    // Nobody is on this order: it is told to everybody of the office who may change orders here and reaches this customer, never to nobody; who follows
+    // it in silence is left alone; the bell rings once for each.
+    await admin(`DELETE FROM "RecordFollower" WHERE "recordType" = 'SalesOrder' AND "recordId" = $1`, [w.a.salesOrderId])
+    const officePerson = async (name: string, roleKey: string, partyIds: string[] = []): Promise<string> => {
+      const id = newId()
+      await h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, async (client) => {
+        await client.user.create({ data: { id, email: `${name}@s3files.example.com`, displayName: `Made-up ${name}`, locale: 'en', status: 'ACTIVE', audience: 'OFFICE' }, select: { id: true } })
+        const role = await client.role.findUniqueOrThrow({ where: { tenantId_key: { tenantId: T, key: roleKey } }, select: { id: true } })
+        await client.roleAssignment.create({ data: { id: newId(), userId: id, roleId: role.id, allCompanies: true, partyIds, validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
+      })
+      return id
+    }
+    const [sam, silent, ofBeta, reader] = [await officePerson('sam', 'sales'), await officePerson('sina', 'sales'), await officePerson('bob', 'sales', [ids.b]), await officePerson('rita', 'read_only')]
+    await admin(`INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason, muted) VALUES ($1, $2, 'SalesOrder', $3, $4, 'CHOSE', true)`, [newId(), T, w.a.salesOrderId, silent])
+    const expected = (await mayChange()).filter((id) => id !== silent)
+    expect(expected).toContain(sam)
+    for (const other of [silent, ofBeta, reader]) expect(expected).not.toContain(other)
+    const [event] = await admin<Json>(`SELECT * FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = 'sales_order.customer_file_changed' AND payload->>'fileId' = $2`, [T, design.fileId])
+    const worker = callerFor(h.database, systemContext(T, event!.correlationId as string))
+    await orderChangeNotes(worker, { ...event, eventId: event!.id, occurredAt: event!.occurredAt ?? event!.createdAt } as never)
+    const [note] = await admin<Json>(`SELECT * FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = 'thread.message_posted' AND "correlationId" = $2 AND payload ? 'causedById' AND payload->>'recordType' = 'SalesOrder'`, [T, event!.correlationId])
+    expect(note!.payload.causedById).toBeNull()
+    expect([...(note!.payload.alsoTell as string[])].sort()).toEqual([...expected].sort())
+    const [said] = await admin<{ bodyText: string }>(`SELECT "bodyText" FROM "Message" WHERE id = $1`, [note!.payload.messageId])
+    expect(said!.bodyText).toMatch(new RegExp(`${expected.length} (person|people)`))
+    await fanOut(worker, { ...note, eventId: note!.id } as never, [])
+    const bells = await admin<{ userId: string }>(`SELECT "userId" FROM "Notification" WHERE "tenantId" = $1 AND params->>'messageId' = $2`, [T, note!.payload.messageId])
+    expect(bells.map((row) => row.userId).sort()).toEqual([...expected].sort())
+    h.clock.advance(1_000)
+    expect((await office('POST', `/sales/orders/${w.a.salesOrderId}/file-change-seen`, {})).status).toBe(200)
+    expect(await noticeOf()).toBeNull()
   })
 
   it('rename and a new version: the person’s row and the quiet line (after the print the change too) are written in the files module’s own command', async () => {

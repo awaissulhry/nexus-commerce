@@ -233,6 +233,7 @@
     "until": "{name} can sign in until {date}.",
     "noEnd": "{name} can sign in, without an end.",
     "changed": "{name}: {role} now.",
+    "nothingChanged": "You changed nothing: {name} stays as before.",
     "asBefore": "Undone: {name} as before.",
     "takenAway": "{name} has no login any more. You can invite them again.",
     "opened": "{brand} can sign in again.",

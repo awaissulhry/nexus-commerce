@@ -78,9 +78,7 @@ p.fw-so-hint[role='status'] {
 .fw-so-card-sub {
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-xs);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: break-word;
   max-width: 100%;
 }
 
@@ -266,9 +264,7 @@ p.fw-so-hint[role='status'] {
 .fw-so-card-customer {
   color: var(--nds-text-strong);
   font-size: var(--nds-font-size-sm);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: break-word; /* a long name goes on below: nothing on a card shows the rest of a cut one */
 }
 
 .fw-so-card-label {

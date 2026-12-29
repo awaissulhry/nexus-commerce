@@ -757,6 +757,11 @@
       "PRODUCT_PROTECTION.OF_COMPANY_one": "{count} prodotto di {company}: protegge chi lo indossa?",
       "PRODUCT_PROTECTION.OF_COMPANY_other": "{count} prodotti di {company}: proteggono chi li indossa?",
       "PRODUCT_PROTECTION.blocks": "La prima stampa e il rilascio aspettano la risposta.",
+      "PRODUCT_PROTECTION.SAID_NO_one": "{count} prodotto può proteggere il pilota, e qualcuno ha detto no senza un motivo: guardalo ancora una volta.",
+      "PRODUCT_PROTECTION.SAID_NO_other": "{count} prodotti possono proteggere il pilota, e qualcuno ha detto no senza un motivo: guardali ancora una volta.",
+      "PRODUCT_PROTECTION.SAID_NO_OF_COMPANY_one": "{count} prodotto di {company} può proteggere il pilota, e qualcuno ha detto no senza un motivo: guardalo ancora una volta.",
+      "PRODUCT_PROTECTION.SAID_NO_OF_COMPANY_other": "{count} prodotti di {company} possono proteggere il pilota, e qualcuno ha detto no senza un motivo: guardali ancora una volta.",
+      "PRODUCT_PROTECTION.SAID_NO.blocks": "Fino ad allora nessuno chiede il loro certificato.",
       "SUPPLIER_INVOICES.OPEN_one": "{count} fattura di un fornitore di {company} da guardare.",
       "SUPPLIER_INVOICES.OPEN_other": "{count} fatture dei fornitori di {company} da guardare.",
       "SUPPLIER_INVOICES.blocks_one": "{count} è già scaduta.",
@@ -1297,7 +1302,8 @@
       "signedOut": "La sessione è scaduta. Accedi di nuovo per continuare.",
       "rateLimited": "Troppi tentativi in poco tempo. Aspetta un minuto e riprova.",
       "unavailable": "Il server della fabbrica non ha risposto. Non è cambiato nulla; riprova.",
-      "failed": "Non ha funzionato. Non è cambiato nulla; riprova."
+      "failed": "Non ha funzionato. Non è cambiato nulla; riprova.",
+      "passed": "Passata. Chi segue questo cliente la vede tutta."
     },
     "problem": {
       "read": "Non è stato possibile leggere le email. Riprova tra un momento.",

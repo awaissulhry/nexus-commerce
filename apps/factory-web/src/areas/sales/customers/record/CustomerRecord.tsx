@@ -1,13 +1,13 @@
 'use client'
 
 import { hearsMoneyWaits } from '@nexus/factory-domain/sales/orders/money-waits'
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { usePathname, useRouter } from 'next/navigation'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 // F-SA-271: the band's ⋯ "Add task for <customer>…" — the record's ONE New task dialog (the Party record's task).
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import type { PanelRead } from '../../../../record-panels/model'
-import { createTask, listAssignees, taskReadProblem } from '../../../../record-panels/tasks/api'
-import { createBody, type Assignable, type TaskDraft } from '../../../../record-panels/tasks/model'
+import { createTask, listAssignees, setTaskStatus, taskMakeProblem, taskReadProblem } from '../../../../record-panels/tasks/api'
+import { createBody, type Assignable, type TaskDraft, type TaskMade } from '../../../../record-panels/tasks/model'
 import { TaskNewDialog } from '../../../../record-panels/tasks/view/TaskNewDialog'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { usePartyRecord } from '../../../parties/_shared/PartyRecord'
@@ -74,6 +74,8 @@ import { mayOpenContacts } from '../../../../lib/designer-contact/use-party-cont
 import { useBandHold } from './use-band-hold' // owr-b-5a (D12 sample band 1): the band's ONE status says On hold
 import { tileOf } from './use-customer-work' // owr-b-5a: the band's need chips read the Work band's own reads
 import { takesOrders, type CustomerNeeds } from './band-status'
+import Link from 'next/link'
+import { useUndo } from '../../../../lib/undo/use-undo'
 
 /**
  * `/w/<company>/sales/customers/<id>` (SCR-033): the customer's record. F-SA-270: its own view (./view/CustomerRecordView), split
@@ -116,7 +118,7 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
     // F-SA-274: Portal settings draws its settings, preview, limits and requests; the people with access are People & addresses'.
     portal: (party) => <PortalAccess side="customers" party={{ id: party.id, name: party.tradeName ?? party.legalName, companyId: party.companyId }} parts={PORTAL_SETTINGS_PARTS} face="design" /* owr-s2-10b step 2 (O9): the design's four cards, today's in ONE closed More */ />,
   })
-  const task = useCustomerTask(partyId, record.party?.code ?? null)
+  const task = useCustomerTask(partyId, record.party?.code ?? null, record.party?.tradeName ?? record.party?.legalName ?? '', prefix)
   // ---- F-SA-276: the Work tab's reads (its strip and the tab's count, on every tab), the row the dock follows on Work (and on Quotes &
   // incoming): leaving those tabs drops it (the other tabs are about the account).
   const can = record.model.can
@@ -301,6 +303,15 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
   const terms = useTermsTab({ partyId, party: record.party, model: record.model, reload: record.reload, actions: record.actions /* F-CT-516 */, moreHistory: record.moreHistory, retryHistory: record.retryHistory /* ct-fx3 G-W08 */, depth: termsDepth, enabled: tab === 'terms' })
   const termsTab = named && record.party && tab === 'terms' ? <TermsTab model={terms.model} actions={terms.actions} requirements={terms.requirementsWindow /* F-CT-508 */} companyId={session.company?.id ?? null /* owb-b5 (w5.5): S3's slot */} /> : null
   const termsNotice = <TermsNotices notices={terms.notices} />
+  // `?new=identity` (an invoice that waits for the customer's tax details): their window opens at once, one time.
+  const asksIdentity = useSearchParams()?.get('new') === 'identity'
+  const identityAsked = useRef(false)
+  const onDialog = record.actions.onDialog
+  useEffect(() => {
+    if (!asksIdentity || identityAsked.current || tab !== 'terms' || !record.party || !terms.model) return
+    identityAsked.current = true
+    if (!terms.model.identity.add.held) onDialog?.({ kind: 'identity', mode: 'new' })
+  }, [asksIdentity, tab, record.party, onDialog, terms.model])
   // F-CT-405: end
   // owr-s2-20 (the Owner, 2026-11-30 "One hold": the customer's menu item opens the SAME Hold as the Terms tab; the separate Block goes):
   // the ONE hold window, mounted ONCE here for every tab (Terms and Money open it too: one state); the band's "Put on hold…" only for who
@@ -324,8 +335,10 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
 }
 
 /** F-SA-271: a task on the customer itself (the Party record), as every record's "+ Add task" makes one (POST /tasks). */
-function useCustomerTask(partyId: string, label: string | null) {
+function useCustomerTask(partyId: string, label: string | null, customer: string, prefix: string) {
   const api = useOfficeApi()
+  const t = useT('parties')
+  const { doneWithUndo } = useUndo()
   const session = useOfficeSession()
   const record = { type: 'Party', id: partyId } as const
   const [state, setState] = useState<{ people: PanelRead<readonly Assignable[]>; busy: boolean } | null>(null)
@@ -342,15 +355,27 @@ function useCustomerTask(partyId: string, label: string | null) {
     setState({ people: { status: 'loading' }, busy: false })
     void readPeople()
   }
-  const onCreate = async (draft: TaskDraft): Promise<boolean> => {
+  const onCreate = async (draft: TaskDraft, key: string): Promise<TaskMade> => {
     setState((now) => (now ? { ...now, busy: true } : now))
     try {
-      await createTask(api, createBody(draft, record))
+      const made = await createTask(api, createBody(draft, record), key)
       setState(null)
+      // The window is gone and nothing on this page shows the task: it is said, with the way to it and the way back.
+      doneWithUndo({
+        message: (
+          <>
+            {t('customers.band.taskAdded', { customer })}{' '}
+            <Link className="fw-undo-link" href={`${prefix}/home/tasks?open=${encodeURIComponent(made.id)}`}>
+              {made.title}
+            </Link>
+          </>
+        ),
+        undo: async (undoKey) => void (await setTaskStatus(api, made, 'CANCELLED', undoKey)),
+      })
       return true
-    } catch {
+    } catch (error) {
       setState((now) => (now ? { ...now, busy: false } : now))
-      return false
+      return taskMakeProblem(error)
     }
   }
   const dialog = state ? <TaskNewDialog recordLabel={label} people={state.people} me={session.user.id} busy={state.busy} onRetryPeople={() => void readPeople()} onCreate={onCreate} onClose={() => setState(null)} /> : null

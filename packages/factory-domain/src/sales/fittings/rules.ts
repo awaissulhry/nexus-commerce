@@ -140,6 +140,13 @@ export function whenWords(startsAt: Date, endsAt: Date, language: MailLanguage, 
   return `${part('weekday')} ${part('day')} ${part('month')} ${part('year')}, ${time(startsAt)}–${time(endsAt)}`
 }
 
+/** The day and hour in a subject: "15 gen, 10:30" / "15 Jan, 10:30" (the whole of it stands in the mail). */
+function shortWhen(at: Date, language: MailLanguage, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat(language === 'it' ? 'it-IT' : 'en-GB', { timeZone, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(at)
+  const part = (type: Intl.DateTimeFormatPartTypes): string => parts.find((entry) => entry.type === type)?.value ?? ''
+  return `${part('day')} ${part('month').replace('.', '')}, ${part('hour')}:${part('minute')}`
+}
+
 export interface MailFacts {
   readonly kind: AppointmentKind
   readonly riderName: string | null
@@ -164,22 +171,23 @@ export function appointmentMail(mail: AppointmentMail, language: MailLanguage, f
   const what = appointmentKindWords(facts.kind, language)
   const when = whenWords(facts.startsAt, facts.endsAt, language, facts.timeZone)
   const garment = facts.garment ? ` (${facts.garment})` : ''
+  const day = shortWhen(facts.startsAt, language, facts.timeZone)
   if (language === 'it') {
     const hello = facts.riderName ? `Buongiorno ${facts.riderName},` : 'Buongiorno,'
     const with_ = facts.withWho ? `\nCon: ${facts.withWho}` : ''
     const block = `Quando: ${when}\nDove: ${facts.place}${with_}`
-    if (mail === 'CANCEL') return { subject: `Annullato: ${what} del ${when}`, body: `${hello}\n\nla ${what}${garment} prevista per ${when} a ${facts.place} è annullata.\n\nScriveteci per fissare un'altra data.\n\nGrazie.` }
-    if (mail === 'REMINDER') return { subject: `Promemoria: ${what} ${when}`, body: `${hello}\n\nvi ricordiamo la ${what}${garment}:\n\n${block}\n\nSe non potete venire, scriveteci.\n\nGrazie.` }
-    if (mail === 'UPDATE') return { subject: `Nuova data: ${what} ${when}`, body: `${hello}\n\nla ${what}${garment} è cambiata:\n\n${block}\n\nIn allegato l'invito aggiornato per il calendario.\n\nGrazie.` }
-    return { subject: `Appuntamento: ${what} ${when}`, body: `${hello}\n\nvi confermiamo la ${what}${garment}:\n\n${block}\n\nIn allegato l'invito per il calendario.\n\nGrazie.` }
+    if (mail === 'CANCEL') return { subject: `Annullato: ${what}, ${day}`, body: `${hello}\n\nla ${what}${garment} prevista per ${when} a ${facts.place} è annullata.\n\nScriveteci per fissare un'altra data.\n\nGrazie.` }
+    if (mail === 'REMINDER') return { subject: `Promemoria: ${what}, ${day}`, body: `${hello}\n\nvi ricordiamo la ${what}${garment}:\n\n${block}\n\nSe non potete venire, scriveteci.\n\nGrazie.` }
+    if (mail === 'UPDATE') return { subject: `Nuova data: ${what}, ${day}`, body: `${hello}\n\nla ${what}${garment} è cambiata:\n\n${block}\n\nIn allegato l'invito aggiornato per il calendario.\n\nGrazie.` }
+    return { subject: `Appuntamento: ${what}, ${day}`, body: `${hello}\n\nvi confermiamo la ${what}${garment}:\n\n${block}\n\nIn allegato l'invito per il calendario.\n\nGrazie.` }
   }
   const hello = facts.riderName ? `Hello ${facts.riderName},` : 'Hello,'
   const with_ = facts.withWho ? `\nWith: ${facts.withWho}` : ''
   const block = `When: ${when}\nWhere: ${facts.place}${with_}`
-  if (mail === 'CANCEL') return { subject: `Cancelled: ${what} on ${when}`, body: `${hello}\n\nthe ${what}${garment} on ${when} at ${facts.place} is cancelled.\n\nWrite to us to book another date.\n\nThank you.` }
-  if (mail === 'REMINDER') return { subject: `Reminder: ${what} ${when}`, body: `${hello}\n\na reminder of your ${what}${garment}:\n\n${block}\n\nIf you cannot come, write to us.\n\nThank you.` }
-  if (mail === 'UPDATE') return { subject: `New date: ${what} ${when}`, body: `${hello}\n\nyour ${what}${garment} changed:\n\n${block}\n\nThe updated calendar invite is attached.\n\nThank you.` }
-  return { subject: `Appointment: ${what} ${when}`, body: `${hello}\n\nwe confirm your ${what}${garment}:\n\n${block}\n\nThe calendar invite is attached.\n\nThank you.` }
+  if (mail === 'CANCEL') return { subject: `Cancelled: ${what}, ${day}`, body: `${hello}\n\nthe ${what}${garment} on ${when} at ${facts.place} is cancelled.\n\nWrite to us to book another date.\n\nThank you.` }
+  if (mail === 'REMINDER') return { subject: `Reminder: ${what}, ${day}`, body: `${hello}\n\na reminder of your ${what}${garment}:\n\n${block}\n\nIf you cannot come, write to us.\n\nThank you.` }
+  if (mail === 'UPDATE') return { subject: `New date: ${what}, ${day}`, body: `${hello}\n\nyour ${what}${garment} changed:\n\n${block}\n\nThe updated calendar invite is attached.\n\nThank you.` }
+  return { subject: `Appointment: ${what}, ${day}`, body: `${hello}\n\nwe confirm your ${what}${garment}:\n\n${block}\n\nThe calendar invite is attached.\n\nThank you.` }
 }
 
 // ---- a fitting's result ------------------------------------------------------------------------------------------------

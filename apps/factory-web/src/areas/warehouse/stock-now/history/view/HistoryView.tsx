@@ -58,29 +58,31 @@ export function HistoryView({ model, say, onAction }: { readonly model: HistoryM
               </Button>
             ) : null}
           </div>
-          <Input size="sm" type="search" leadingIcon={<Search size={13} aria-hidden />} aria-label={t('history.find')} placeholder={t('history.find')} value={model.q} onChange={(event) => onAction({ type: 'find', q: event.target.value })} />
+          <Input size="sm" type="search" className="fw-sn-find" leadingIcon={<Search size={13} aria-hidden />} aria-label={t('history.find')} placeholder={t('history.find')} value={model.q} onChange={(event) => onAction({ type: 'find', q: event.target.value })} />
         </div>
         {acts === null ? (
           <div className="fw-bn-pad">{model.failed ? <Banner tone="danger" title={t('readFailed')} action={<Button size="sm" onClick={() => onAction({ type: 'retry' })}>{t('again')}</Button>} /> : <Skeleton height={220} />}</div>
         ) : acts.length === 0 ? (
           <EmptyState icon={<History size={24} aria-hidden />} title={t(model.q === '' && model.show === 'all' ? 'history.nothing' : 'noMatch')} />
         ) : (
-          <table className="fw-bn-table fw-bn-rows">
-            <thead>
-              <tr>
-                <th scope="col">{t('history.what')}</th>
-                <th scope="col" className="fw-bn-num">
-                  {t('howMany')}
-                </th>
-                <th scope="col" aria-label={t('acts')} />
-              </tr>
-            </thead>
-            <tbody>
-              {acts.map((act) => (
-                <ActRow key={act.id} act={act} model={model} say={say} onAction={onAction} />
-              ))}
-            </tbody>
-          </table>
+          <div className="fw-bn-list">
+            <table className="fw-bn-table fw-bn-rows">
+              <thead>
+                <tr>
+                  <th scope="col">{t('history.what')}</th>
+                  <th scope="col" className="fw-bn-num">
+                    {t('howMany')}
+                  </th>
+                  <th scope="col" aria-label={t('acts')} />
+                </tr>
+              </thead>
+              <tbody>
+                {acts.map((act) => (
+                  <ActRow key={act.id} act={act} model={model} say={say} onAction={onAction} />
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
         {model.more ? (
           <div className="fw-bn-after">

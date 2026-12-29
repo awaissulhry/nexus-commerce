@@ -4,6 +4,7 @@ import { ROUTING_BLOCKERS, ROUTING_ISSUE_CODES } from '@nexus/factory-domain/pro
 import type { BomView, CostCell, CostSheetView, MissingInput, RoutingStep, RoutingView, StyleComplianceView, StyleRow, StyleView } from './api'
 import { formatMoney } from '../../../lib/i18n/format'
 import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { sizedCsv } from '../../../lib/size'
 
 /**
  * The Styles list and the Style studio's rules, pure (SCR-040 … SCR-045): who may do what (permissions and money
@@ -383,7 +384,7 @@ export function stylesCsv(rows: readonly StyleRow[], words: { header: readonly s
     return /[",\n;]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
   }
   const lines = rows.map((row) =>
-    [row.code, row.name, words.type(row.productType), row.season, row.brand?.name ?? null, words.status(row.status), row.releasedRevision, row.draftRevision, row.sizes.join(' '), row.baseSize, row.colourwayCount, row.skuCount, words.ppe(row.ppeCategory), row.ppeClass].map(cell).join(','),
+    [row.code, row.name, words.type(row.productType), row.season, row.brand?.name ?? null, words.status(row.status), row.releasedRevision, row.draftRevision, sizedCsv(row.sizes.join(' ')), sizedCsv(row.baseSize), row.colourwayCount, row.skuCount, words.ppe(row.ppeCategory), row.ppeClass].map(cell).join(','),
   )
   return [words.header.map(cell).join(','), ...lines].join('\n')
 }

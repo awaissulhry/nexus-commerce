@@ -1,6 +1,6 @@
 import type { FactoryDatabase } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { EventEnvelope } from '@nexus/factory-domain/events/envelope'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { assertOneParty, brandHealthChanged, brandHoldChanged, brandStageReached, type BrandHoldKind } from '@nexus/factory-domain/production-brand/events'
@@ -21,6 +21,7 @@ import type { Reader } from '../../sales/orders/store'
 import { KEEPER_ORDER_STATES, keeperPlanningContext, keptOrdersOfStyle, orderOfCell, ordersOfWorkOrders, readOrderProductionFacts, type LineRisk, type OrderProductionFacts } from './facts'
 // B-OP-043 (order page N6, lines-derived): the orders a shipment carries.
 import { ordersOfShipment } from '../../shipping/shipments/orders-of'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The customer's stage and health keeper (B-PR-17; production plan §4, 08-backend §3 "Keeper"; review fixes R-20, R-21, R-31,
@@ -155,6 +156,7 @@ export const ORDER_EVENTS = [
   // B-PR-30a/30b: decided for the customer (it no longer waits on them), its answer put back (a refused new date no longer waits on us).
   'approval_request.decided_for_party',
   'approval_request.reversed',
+  'approval_request.reversal_undone',
   'production_issue.raised',
   'production_issue.answered',
   // B-PR-28: the follow-up task of a new date the customer did not accept (only such a task names orders: ordersOfEvent).
@@ -380,14 +382,13 @@ export async function keepOrder(caller: CommandCaller, orderId: string, cause: K
   if (!context || (context.audience !== 'system' && context.audience !== 'office')) throw new ForbiddenError()
   const planningContext = keeperPlanningContext(context.tenantId, context.requestId)
   const now = settings.clock.now()
-  const today = businessDate(now)
   const read = await caller.withClient(async (db) => {
     const facts = await readOrderProductionFacts(db, planningContext, orderId, now, { health: cause.health !== false })
     if (!facts) return null
     const row = await readRow(db, orderId)
     // B-MS-004 (R2): an order no longer kept is left alone — unless its row still has a stage set by hand (it is cleared).
     if (!facts.kept) return row !== null && row.stageSet !== null ? { facts, row, plan: planLeaving({ row, reached: facts.reached, now }) } : null
-    return { facts, row, plan: planKeep({ row, target: targetOf(facts, row), now, today }) }
+    return { facts, row, plan: planKeep({ row, target: targetOf(facts, row), now, today: await companyDay(db, facts.order.companyId, now) }) }
   })
   if (!read) return { orderId, changed: false, told: [] }
   if (!planChanges(read.plan) && !(cause.hold && (read.row !== null || read.plan !== null))) return { orderId, changed: false, told: [] }
@@ -453,7 +454,7 @@ export async function keepInCommand(tools: CommandTools, orderId: string, cause:
   if (!facts) return { facts: null, rowId: null, told: [], wrote: false, handDropped: null, untold: [] }
   const row = await readRow(tx, orderId)
   const plan = facts.kept
-    ? planKeep({ row, target: targetOf(facts, row), now, today: businessDate(now), ...(cause.clearHand ? { clearHand: true } : {}) })
+    ? planKeep({ row, target: targetOf(facts, row), now, today: await companyDay(tx, facts.order.companyId, now), ...(cause.clearHand ? { clearHand: true } : {}) })
     : row !== null
       ? planLeaving({ row, reached: facts.reached, now, why: cause.clearHand ? 'CLEARED' : 'LEFT_PRODUCTION' })
       : null
@@ -852,6 +853,7 @@ export async function ordersOfEvent(db: Reader, event: Pick<EventEnvelope, 'type
     case 'approval_request.withdrawn':
     case 'approval_request.expired':
     case 'approval_request.decided_for_party': // B-PR-30a
+    case 'approval_request.reversal_undone':
     case 'approval_request.reversed': { // B-PR-30b
       const recordType = text('recordType')
       const recordId = text('recordId')

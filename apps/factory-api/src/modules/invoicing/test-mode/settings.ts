@@ -8,7 +8,7 @@ import { INVOICES_TEST_MODE_MANAGE } from '@nexus/factory-domain/invoicing/test-
 import { goLiveProblems, goLiveWords, SIMULATED_OUTCOME_WORDS, SIMULATED_OUTCOMES, TEST_REF_PREFIX, testModeState, type SimulatedOutcome } from '@nexus/factory-domain/invoicing/test-mode/test-mode'
 import { companiesAbroad } from '../abroad'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
-import { actorOf } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
 import type { SdiRuntime } from '../sdi/runtime'
 import { officeContextOf, type Reader } from '../store'
 import { assertCompany } from '../tax-codes/store'
@@ -27,7 +27,7 @@ import { connectionsOf, instantOf, readSettings, type EInvoiceSettings } from '.
  * e_invoicing.settings_changed.
  */
 
-async function companyView(db: Reader, runtime: Pick<SdiRuntime, 'liveProviderReady'>, company: { id: string; code: string; legalName: string }, caller: { manage: boolean; switchRules: boolean }, known?: EInvoiceSettings) {
+async function companyView(db: Reader, runtime: Pick<SdiRuntime, 'liveProviderReady'>, company: { id: string; code: string; legalName: string }, caller: { manage: boolean; switchRules: boolean }, /** Whether this person reads the invoices of a customer. */ reads: (partyId: string) => boolean, known?: EInvoiceSettings) {
   const settings = known ?? (await readSettings(db, company.id))
   const accounts = await connectionsOf(db, company.id)
   const single = accounts.length === 1 ? accounts[0]! : null
@@ -51,7 +51,7 @@ async function companyView(db: Reader, runtime: Pick<SdiRuntime, 'liveProviderRe
     goLive: { allowed: problems.length === 0, problems, words: goLiveWords(testSent) },
     sendWithinDays: settings.sendWithinDays,
     accountantSends: settings.accountantSends,
-    notSent: caller.switchRules && !settings.accountantSends ? unsentView(await unsentOf(db, company.id)) : null,
+    notSent: caller.switchRules && !settings.accountantSends ? unsentView(await unsentOf(db, company.id), reads) : null,
     testSent,
     simulateOptions: SIMULATED_OUTCOMES.map((outcome) => ({ outcome, words: SIMULATED_OUTCOME_WORDS[outcome] })),
     rules: { selfInvoicesOn: settings.selfInvoicesOn, words: depthRuleWords(settings.selfInvoicesOn), rule: SELF_INVOICE_RULE },
@@ -87,7 +87,7 @@ export async function eInvoicingSettings(runtime: Pick<SdiRuntime, 'liveProvider
     const where = scopeWhere(actor, INVOICES_VIEW, { company: 'id' }) as Prisma.CompanyWhereInput
     const views = []
     for (const { company, settings } of await companyTestModes(client, where)) {
-      views.push(await companyView(client, runtime, company, { manage: can(actor, INVOICES_TEST_MODE_MANAGE, { companyId: company.id }), switchRules: can(actor, INVOICES_TAX_SWITCH, { companyId: company.id }) }, settings))
+      views.push(await companyView(client, runtime, company, { manage: can(actor, INVOICES_TEST_MODE_MANAGE, { companyId: company.id }), switchRules: can(actor, INVOICES_TAX_SWITCH, { companyId: company.id }) }, readsOf(context, company.id), settings))
     }
     return { companies: views }
   })
@@ -96,7 +96,12 @@ export async function eInvoicingSettings(runtime: Pick<SdiRuntime, 'liveProvider
 type Change = { readonly testMode?: boolean | undefined; readonly simulateOutcome?: SimulatedOutcome | undefined; readonly selfInvoicesOn?: boolean | undefined; readonly sendWithinDays?: number | undefined; readonly accountantSends?: boolean | undefined }
 
 const numbersOf = (rows: readonly Unsent[]): string[] => rows.slice(0, 5).flatMap((row) => (row.number ? [row.number] : []))
-const unsentView = ({ waiting, onTheWay }: Awaited<ReturnType<typeof unsentOf>>) => ({ count: waiting.length, numbers: numbersOf(waiting), onTheWay: numbersOf(onTheWay) })
+/** How many wait; by number those of the customers the person reads. */
+const unsentView = ({ waiting, onTheWay }: Awaited<ReturnType<typeof unsentOf>>, reads: (partyId: string) => boolean) => {
+  const named = (rows: readonly Unsent[]) => numbersOf(rows.filter((row) => reads(row.buyerPartyId)))
+  return { count: waiting.length, numbers: named(waiting), onTheWay: named(onTheWay) }
+}
+const readsOf = (context: OfficeContext, companyId: string) => (partyId: string) => can(actorOf(context), INVOICES_VIEW, { companyId, partyId })
 
 /** Whom a person named for the invoices that wait for the tax office at the moment the accountant takes over, and how many they saw. */
 export interface NotSentWord {
@@ -109,13 +114,14 @@ export interface NotSentWord {
  * The accountant: one row in the history of each (each can be taken back). The app: they stay in To do. What went with the accountant in an
  * earlier time is written down first, for the new time takes its place. One a send of ours has at this moment is not asked: the app finishes it.
  */
-async function accountantTakesOver(tools: CommandTools, companyId: string, word: NotSentWord | undefined): Promise<void> {
+async function accountantTakesOver(tools: CommandTools, companyId: string, word: NotSentWord | undefined, reads: (partyId: string) => boolean): Promise<void> {
   for (const row of await wentWithAccountant(tools.tx, companyId)) writeSentElsewhere(tools, { ...row, companyId }, true, 'ACCOUNTANT')
   const { waiting } = await unsentOf(tools.tx, companyId)
   if (waiting.length === 0) return
   if (!word || word.count !== waiting.length) {
-    const numbers = numbersOf(waiting)
-    throw refusedDepth('NOT_SENT', `${waiting.length} ${waiting.length === 1 ? 'invoice is' : 'invoices are'} not at the tax office yet (${numbers.join(', ')}${waiting.length > numbers.length ? ', …' : ''}): say who gives ${waiting.length === 1 ? 'it' : 'these'} in.`)
+    const { numbers } = unsentView({ waiting, onTheWay: [] }, reads)
+    const named = numbers.length === 0 ? '' : ` (${numbers.join(', ')}${waiting.length > numbers.length ? ', …' : ''})`
+    throw refusedDepth('NOT_SENT', `${waiting.length} ${waiting.length === 1 ? 'invoice is' : 'invoices are'} not at the tax office yet${named}: say who gives ${waiting.length === 1 ? 'it' : 'these'} in.`)
   }
   if (word.who === 'ACCOUNTANT') for (const row of waiting) writeSentElsewhere(tools, { ...row, companyId }, true, 'ACCOUNTANT')
 }
@@ -177,7 +183,7 @@ export async function putTestMode(runtime: Pick<SdiRuntime, 'liveProviderReady'>
   const goesLive = body.testMode === false && before.testMode
   const backToTest = body.testMode === true && !before.testMode
   const simulate = body.simulateOutcome !== undefined && body.simulateOutcome !== before.simulateOutcome
-  const answer = async () => ({ company: await caller.withClient((client) => companyView(client, runtime, company, { manage: true, switchRules: can(actorOf(context), INVOICES_TAX_SWITCH, { companyId }) })) })
+  const answer = async () => ({ company: await caller.withClient((client) => companyView(client, runtime, company, { manage: true, switchRules: can(actorOf(context), INVOICES_TAX_SWITCH, { companyId }) }, readsOf(context, companyId))) })
   if (!goesLive && !backToTest && !simulate) return answer()
   if (before.version !== null && body.version !== undefined && body.version !== before.version) throw refusedDepth('DATABASE', `The e-invoicing settings were changed meanwhile (version ${before.version}): read them again.`)
   if (goesLive) {
@@ -200,7 +206,7 @@ export async function putDepthRules(runtime: Pick<SdiRuntime, 'liveProviderReady
   stepUp()
   const company = await companyOf(caller, companyId)
   const before = await caller.withClient((client) => readSettings(client, companyId))
-  const answer = async () => ({ company: await caller.withClient((client) => companyView(client, runtime, company, { manage: can(actorOf(context), INVOICES_TEST_MODE_MANAGE, { companyId }), switchRules: true })) })
+  const answer = async () => ({ company: await caller.withClient((client) => companyView(client, runtime, company, { manage: can(actorOf(context), INVOICES_TEST_MODE_MANAGE, { companyId }), switchRules: true }, readsOf(context, companyId))) })
   const flips = body.selfInvoicesOn !== undefined && body.selfInvoicesOn !== before.selfInvoicesOn
   const days = body.sendWithinDays !== undefined && body.sendWithinDays !== before.sendWithinDays
   const who = body.accountantSends !== undefined && body.accountantSends !== before.accountantSends
@@ -208,7 +214,7 @@ export async function putDepthRules(runtime: Pick<SdiRuntime, 'liveProviderReady
   if (before.version !== null && body.version !== undefined && body.version !== before.version) throw refusedDepth('DATABASE', `The e-invoicing settings were changed meanwhile (version ${before.version}): read them again.`)
   await refusingDepth(() =>
     command(caller, { name: 'invoices.switchSelfInvoices', idempotencyKey, input: { companyId, ...body }, ...recordOf(before, companyId, body.version) }, async (tools) => {
-      if (who && body.accountantSends) await accountantTakesOver(tools, companyId, body.notSent)
+      if (who && body.accountantSends) await accountantTakesOver(tools, companyId, body.notSent, readsOf(context, companyId))
       await writeSettings(tools, companyId, before, { ...(flips ? { selfInvoicesOn: body.selfInvoicesOn } : {}), ...(days ? { sendWithinDays: body.sendWithinDays } : {}), ...(who ? { accountantSends: body.accountantSends } : {}) }, flips ? 'SWITCH' : who ? 'WHO_SENDS' : 'DAYS')
       return { done: true }
     }),

@@ -4,6 +4,7 @@ import { listRules } from '../../../modules/product/grading/library'
 import { GRADE_RULE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
 import { readTerm } from '@nexus/factory-domain/views/filters/spec'
 import { barTermWith, defineExportSource } from '../source'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Products › Libraries › Sizes & measurements › Grade rules (B-W2b-240, SCR-345, `/products/sizes?view=rules`): the
@@ -40,7 +41,7 @@ export const gradeRules = defineExportSource<Query, Row>({
   columns: {
     rule: { value: (row) => `${row.code} · ${row.name}` },
     scale: { value: (row) => row.scale.code },
-    base: { value: (row) => row.baseSize },
+    base: { value: (row) => (row.baseSize ? { size: sizeShown(row.baseSize) } : null) },
     points: { value: (row) => row.points },
     format: { value: (row, words) => words(`format.${row.format}`) },
     specs: { value: (row) => row.specs },

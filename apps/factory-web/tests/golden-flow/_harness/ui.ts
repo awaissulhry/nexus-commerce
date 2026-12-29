@@ -1,5 +1,6 @@
 import { deflateSync } from 'node:zlib'
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { AIM_MS, LOOK_MS, SAME_PLACE_PX } from '../../../src/lib/second-tap/second-tap'
 import { words } from './words' // op-fx11
 
 /**
@@ -115,6 +116,22 @@ async function whenItAnswers(button: Locator): Promise<void> {
   await expect(button, 'pale while it does not answer yet').not.toHaveAttribute('data-not-yet', 'true', { timeout: 10_000 })
 }
 
+/** So long a stage lets a new button stand before it presses it at the place of the press before: as long as reading takes, and the app's own looks. */
+const READ_MS = AIM_MS + 150
+/**
+ * On every page a press at the place of the one before does not count on a button that only just came there: nobody read it
+ * (src/lib/second-tap/second-tap.ts). A stage is quicker than any person, and by chance a window shows its button where the row was that opened it:
+ * then the stage waits until the window stands still, and as long as reading takes. No longer: a page that holds a button back for more is a fault.
+ */
+async function whenItIsRead(button: Locator, timeout = 30_000): Promise<void> {
+  const page = button.page()
+  const last = lastPress.get(page)
+  if (!last || Date.now() - last.at > LOOK_MS) return
+  await button.click({ trial: true, timeout })
+  const box = await button.boundingBox()
+  if (box && Math.hypot(box.x + box.width / 2 - last.x, box.y + box.height / 2 - last.y) <= SAME_PLACE_PX + 8) await page.waitForTimeout(READ_MS)
+}
+
 /** Clicks a button once it is no longer held; a held one fails with the reason it gives (aria-description). */
 export async function press(button: Locator, timeout = 30_000): Promise<void> {
   await button.waitFor({ state: 'visible', timeout })
@@ -125,8 +142,16 @@ export async function press(button: Locator, timeout = 30_000): Promise<void> {
     throw new Error(`the button "${await button.innerText().catch(() => '?')}" stays held${reason ? `: ${reason}` : ''}`, { cause: error })
   }
   await whenItAnswers(button)
+  await whenItIsRead(button)
+  await clickHere(button)
+}
+
+/** The click itself; where and when is remembered for the next one. The click brings the button into sight first: so its place is asked after that. */
+async function clickHere(button: Locator, options?: { readonly timeout: number }): Promise<void> {
+  // As a click without the click: it scrolls, and asks for the button anew when a list is drawn again under it (scrollIntoViewIfNeeded gives up then).
+  await button.click({ ...options, trial: true })
   const box = await button.boundingBox()
-  await button.click()
+  await button.click(options)
   if (box) lastPress.set(button.page(), { x: box.x + box.width / 2, y: box.y + box.height / 2, at: Date.now() })
 }
 
@@ -157,9 +182,11 @@ export async function chooseFromMenu(trigger: Locator, item: Locator, opens?: Lo
       if ((await trigger.getAttribute('aria-expanded')) === 'true') await trigger.press('Escape')
       return
     }
-    if (!(await item.isVisible())) await trigger.click()
+    if (!(await item.isVisible())) await clickHere(trigger)
     pressed = true
-    await item.click({ timeout: 3_000 })
+    await item.waitFor({ state: 'visible', timeout: 3_000 })
+    await whenItIsRead(item, 3_000)
+    await clickHere(item, { timeout: 3_000 })
   }).toPass({ timeout: 45_000 })
 }
 

@@ -42,6 +42,7 @@ export const pressWaitMs = (goesAt: Date | string, now: Date): number => Math.ma
 export const MAIL_NOT_SENT = {
   NO_MAILBOX: 'No e-mail can go out from this company yet: it has no sending address.',
   NO_CONTACT: 'No person of the customer has an e-mail address for invoices or orders.',
+  NO_PRICES: 'The login of this person shows no prices, and the invoice shows prices: choose another person.',
   BOUNCED: 'The address bounced or complained before: correct it at the customer first.',
   NO_PAPER: 'The PDF is not made yet.',
   NO_RIGHT: 'The person who pressed may not write e-mails.',
@@ -68,6 +69,8 @@ export const PRESS_REFUSED = {
   ALREADY: 'Somebody else did it already.',
   NO_RIGHT: 'The person who pressed may not do this any more.',
   FAILED: 'It could not be done, and nothing went out. Press again.',
+  LINK_PAUSED: 'The link to the tax office is paused. Switch it on, or send this to the customer only.',
+  LINK_SEVERAL: 'The company has more than one link to the tax office, so nobody can say which to use. Leave one, or send this to the customer only.',
   DAY_CHANGED: 'The day changed meanwhile: it would have another date and another number than you saw. Look at it again.',
 } as const
 export type PressRefused = keyof typeof PRESS_REFUSED
@@ -213,7 +216,7 @@ export function invoiceMail(facts: InvoiceMailFacts): { readonly subject: string
   const person = facts.senderName?.trim() || null
   const sign = person !== null && person.toLowerCase() !== facts.companyName.trim().toLowerCase() ? `${person}\n${facts.companyName}` : facts.companyName
   return {
-    subject: it ? `${name.charAt(0).toUpperCase()}${name.slice(1)} ${facts.number} — ${facts.companyName}` : `${name.charAt(0).toUpperCase()}${name.slice(1)} ${facts.number} — ${facts.companyName}`,
+    subject: `${name.charAt(0).toUpperCase()}${name.slice(1)} ${facts.number}`,
     body: [hello, '', what, ...(paid.length + stays.length > 0 ? ['', ...paid, ...stays] : []), ...(pay ? ['', pay] : []), ...(message ? ['', message] : []), '', ask, '', sign].join('\n'),
   }
 }

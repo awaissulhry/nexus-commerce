@@ -80,19 +80,23 @@ describe('inviting a partner to one record (B-W2b-200)', () => {
   })
 
   it('writes the invitation and the new-message mail in the reader\'s language, without money and with the link only in the invitation', () => {
-    const facts = { timeZone: 'Europe/Rome', companyName: 'Studio Alpha', inviterName: 'Anna Esempio', label: recordLabelOf('SalesOrder', 'SO-2026-0042', 'it'), permissions: ['VIEW', 'COMMENT', 'UPLOAD'] as const, expiresAt: new Date('2026-11-30T22:59:00Z'), note: 'Guardate i campioni.' }
+    const facts = { timeZone: 'Europe/Rome', companyName: 'Studio Alpha', inviterName: 'Anna Esempio', label: recordLabelOf('SalesOrder', { reference: '#12', theirRef: 'PO-77' }, 'it'), permissions: ['VIEW', 'COMMENT', 'UPLOAD'] as const, expiresAt: new Date('2026-11-30T22:59:00Z'), note: 'Guardate i campioni.' }
     const it_ = inviteMail('it', { ...facts, permissions: [...facts.permissions] }, 'https://factory.example/l#token=t')
-    expect(it_.subject).toBe('Studio Alpha vi invita: Ordine SO-2026-0042')
-    expect(it_.body).toContain('Anna Esempio (Studio Alpha) vi ha aggiunto a Ordine SO-2026-0042.')
+    expect(it_.subject).toBe('Vi invitiamo: Ordine PO-77')
+    expect(it_.body).toContain('Anna Esempio (Studio Alpha) condivide con voi: Ordine PO-77.')
     expect(it_.body).toContain('leggere, scrivere messaggi e caricare file fino al 30 nov 2026')
     expect(it_.body).toContain('https://factory.example/l#token=t')
-    const en = inviteMail('en', { ...facts, label: recordLabelOf('SalesOrder', 'SO-2026-0042', 'en'), permissions: ['VIEW'], note: null }, 'https://x/l#token=t')
+    const en = inviteMail('en', { ...facts, label: recordLabelOf('SalesOrder', { reference: '#12', theirRef: 'PO-77' }, 'en'), permissions: ['VIEW'], note: null }, 'https://x/l#token=t')
     expect(en.body).toContain('you can read until 30 Nov 2026')
     expect(mayWords(['VIEW', 'UPLOAD'], 'en')).toBe('read and upload files')
-    const message = newMessageMail('en', { companyName: 'Studio Alpha', label: 'Order SO-2026-0042', authorName: 'Anna Esempio', excerpt: 'The samples left today.' })
+    const message = newMessageMail('en', { companyName: 'Studio Alpha', label: 'Order PO-77', authorName: 'Anna Esempio', excerpt: 'The samples left today.' })
     expect(message.body).not.toContain('#token=')
-    expect(message.body).toContain('Anna Esempio wrote on Order SO-2026-0042:')
+    expect(message.body).toContain('Anna Esempio wrote on Order PO-77:')
     expect(SHARE_MAIL_TEMPLATES).toEqual({ invite: 'shares.invite', message: 'shares.message' })
-    expect(recordLabelOf('Unknown', 'X-1', 'en')).toBe('X-1')
+    expect(recordLabelOf('Unknown', { reference: 'X-1', theirRef: null }, 'en')).toBe('X-1')
+    // The number the partner knows: its own reference of an order, else its own count; without one the kind alone. A supplier knows our order's.
+    expect(recordLabelOf('SalesOrder', { reference: '#12', theirRef: null }, 'it')).toBe('Ordine #12')
+    expect(recordLabelOf('Shipment', { reference: '—', theirRef: ' ' }, 'en')).toBe('Shipment')
+    expect(recordLabelOf('PurchaseOrder', { reference: 'PO-9', theirRef: 'AB-1' }, 'en')).toBe('Purchase order PO-9')
   })
 })

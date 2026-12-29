@@ -3,12 +3,12 @@
  * box in light and dark, as the label on the shelf. Gloves and one hand: nothing to press is under 56 px. Logical properties (Urdu reads
  * right to left); at 360 px every row may shrink, nothing scrolls sideways.
  */
-.nds-floor-btn.fw-wh-scan {
+.nds-floor-btn.nds-floor-btn.fw-scanbtn.fw-wh-scan {
   min-height: 88px;
   font-size: 24px;
 }
-.nds-floor-btn.fw-wh-row,
-.nds-floor-btn.fw-wh-line-press,
+.nds-floor-btn.nds-floor-btn.fw-wh-row,
+.nds-floor-btn.nds-floor-btn.fw-wh-line-press,
 .fw-wh-line-press {
   justify-content: flex-start;
   width: 100%;
@@ -33,7 +33,7 @@ div.fw-wh-line-press {
   width: 48px;
   height: 48px;
   border-radius: 12px;
-  background: var(--fw-dept-bg, var(--nds-surface-subtle));
+  background: var(--fw-dept-bg, var(--nds-surface-sunken));
   color: var(--fw-dept-fg, var(--nds-text-2));
 }
 .fw-wh-icon > svg {
@@ -56,7 +56,7 @@ div.fw-wh-line-press {
   margin: 0;
   color: var(--nds-text-2);
   font-size: 15px;
-  font-weight: var(--nds-font-weight-regular);
+  font-weight: var(--nds-font-weight-normal);
   line-height: 1.35;
 }
 .fw-wh-warn {
@@ -198,7 +198,7 @@ div.fw-wh-line-press {
   justify-content: space-between;
   gap: var(--nds-space-12);
 }
-.fw-wh-head h1 {
+.fw-wh-head h2 {
   margin: 0;
   font-size: 22px;
   font-weight: var(--nds-font-weight-extrabold);
@@ -409,7 +409,7 @@ div.fw-wh-line-press {
 }
 .fw-wh-number small {
   font-size: 15px;
-  font-weight: var(--nds-font-weight-regular);
+  font-weight: var(--nds-font-weight-normal);
 }
 .fw-wh-badline {
   display: grid;

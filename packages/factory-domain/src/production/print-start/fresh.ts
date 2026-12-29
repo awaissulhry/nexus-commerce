@@ -108,7 +108,7 @@ const isFor = (line: PrintingLine, from: Keys): boolean => belongsTo(line, from)
 const canBeFor = (facts: DesignFacts, line: PrintingLine, from: Keys): boolean => isFor(line, from) || isForNoLine(facts, from)
 const isForNoLine = (facts: DesignFacts, from: Keys): boolean => !facts.lines.some((line) => isFor(line, from))
 /** Asked about this very line: about it alone, or with a drawing that is for it or for no line. */
-const isAboutIt = (facts: DesignFacts, question: Question, line: PrintingLine): boolean =>
+export const isAboutIt = (facts: DesignFacts, question: Question, line: PrintingLine): boolean =>
   question.files.length > 0 && (question.line !== null ? question.line === line.id : question.files.some((file) => canBeFor(facts, line, file.from)))
 /** What the question showed of the whole order: not only the design of one line, or the design of one line that is the order's picture. */
 const wholeOf = (facts: DesignFacts, question: Question): readonly AskedFile[] => question.files.filter((file) => file.picture || !isOfALine(facts, file))
@@ -120,17 +120,17 @@ export const ownDesignOf = (line: PrintingLine): PrintingLine['designs'][number]
 const designWith = ({ designs }: PrintingLine, content: Keys): PrintingLine['designs'][number] | null => designs.filter((design) => isSame(design.keys, content)).sort((a, b) => b.since - a.since)[0] ?? null
 const isPageOfOwn = (line: PrintingLine): boolean => ownDesignOf(line) !== null
 /** Whether the question says anything about this line. One that showed only the designs of other lines does not; one that showed nothing neither. */
-const speaksOf = (facts: DesignFacts, question: Question, line: PrintingLine): boolean =>
+export const speaksOf = (facts: DesignFacts, question: Question, line: PrintingLine): boolean =>
   question.files.length > 0 && (question.line !== null ? question.line === line.id : question.files.some((file) => canBeFor(facts, line, file.from) || file.picture || !isOfALine(facts, file)))
 
-/** The order's picture, where it is news after this question: not what was asked, and not the design of another line. */
-function newsOf(facts: DesignFacts, question: Question | null, line: PrintingLine | null): DesignFacts['picture'] {
+/** The order's picture, where it is news after this question: not what was asked, and not the design of another line. `own`: for a line that has a design of its own. */
+function newsOf(facts: DesignFacts, question: Question | null, line: PrintingLine | null, own = false): DesignFacts['picture'] {
   const { picture } = facts
   // What the order began with is no news for what it began with: it is, once somebody was asked.
   if (!picture || (line && !question && picture.at <= line.addedAt)) return null
   if (!(line && belongsTo(line, picture.from)) && facts.lines.some((other) => belongsTo(other, picture.from))) return null
   // Nor is a drawing that came for another line, for one that has a design of its own.
-  if (line && hasOwnDesign(line) && !canBeFor(facts, line, picture.from)) return null
+  if (line && own && !canBeFor(facts, line, picture.from)) return null
   if (question && (picture.at <= question.askedAt || question.files.some((file) => isSame(file.keys, picture.keys)))) return null
   return picture
 }
@@ -170,6 +170,13 @@ function isOvertaken(facts: DesignFacts, line: PrintingLine): boolean {
   return yes.at > Math.max(put, ...shows.seen.flatMap((said) => (said.kept ? [said.at] : [])))
 }
 
+/** A token in its parts (LineStands.token). One of before has one picture for both. */
+function partsOf(token: string): { readonly word: string; readonly forAll: string; readonly forOwn: string } {
+  const end = token.lastIndexOf('#') + 1
+  const [forAll = '', forOwn = forAll] = token.slice(end).split('^')
+  return { word: token.slice(0, end), forAll, forOwn }
+}
+
 function standOf(facts: DesignFacts, line: PrintingLine): LineStands {
   const stand = standsAsItIs(facts, line)
   if (line.shows === null || line.shows.page !== null || !line.shows.several) return stand
@@ -179,17 +186,20 @@ function standOf(facts: DesignFacts, line: PrintingLine): LineStands {
 function standsAsItIs(facts: DesignFacts, line: PrintingLine): LineStands {
   const all = facts.questions.filter((question) => speaksOf(facts, question, line))
   // The picture of the order that is another line's drawing says nothing about a design that a person put on this one.
-  const words = hasOwnDesign(line) ? all.filter((question) => isAboutIt(facts, question, line)) : all
+  const isOwn = hasOwnDesign(line)
+  const words = isOwn ? all.filter((question) => isAboutIt(facts, question, line)) : all
   const last = words[0] ?? null
   const { shows } = line
-  const news = newsOf(facts, last, line)
   // The token knows nothing of what the line prints: it stays the same when a person chooses.
   const wordOf = (question: Question) => [question.id, question.answer, question.files.flatMap((file) => (file.goneAt === null ? [file.id] : []))]
   // The last word about this very line is in it too, where the last one of all was about the drawing of another line.
   const own = facts.questions.find((question) => isAboutIt(facts, question, line))
   const [ofAll, aboutLine] = [all[0], own].map((question) => JSON.stringify(question ? wordOf(question) : null))
   const word = `${ofAll}~${aboutLine}@${line.product}#`
-  const token = word + (news?.id ?? '')
+  // So is the picture: held against the last word of all, and against the last one about this very line. Which of the two counts, what it prints says later.
+  const [forAll, forOwn] = [newsOf(facts, all[0] ?? null, line), newsOf(facts, own ?? null, line, true)]
+  const token = `${word}${forAll?.id ?? ''}^${forOwn?.id ?? ''}`
+  const news = isOwn ? forOwn : forAll
   // The order's picture is this very design: no news for it.
   const picture = shows && news && isSame(shows.keys, news.keys) ? null : news
   const isNewest = isOfNewest(facts, line)
@@ -209,13 +219,10 @@ function standsAsItIs(facts: DesignFacts, line: PrintingLine): LineStands {
   if (about?.answer === 'NO' && about.at > Math.max(shows.at ?? 0, ...shows.seen.map((said) => said.at))) return answered('OLD', 'NO', 'NO')
   // Chosen of a drawing that is older than the newest yes for this line: a person may, and the print says it. That it stays is another word than that it was chosen.
   if (isNewest === false && shows.seen.every((said) => !said.kept)) return answered('OLD', 'YES')
-  // Without another picture now, it does not matter which one the order had when a person said it.
-  const isSaid = (then: string, now: string, until: string): boolean => (picture ? then === now : then.startsWith(until))
-  if (shows.seen.some((said) => isSaid(said.token, token, word))) return answered('FRESH')
-  // Of a design of its own, or a page of it, only the word about this very line counts.
-  const aboutIt = (word: string): string => word.slice(word.indexOf('~'))
-  const saidOfOwn = (said: SaidOnIt): boolean => isSaid(aboutIt(said.token), aboutIt(token), aboutIt(word)) || (picture !== null && said.at > picture.at && aboutIt(said.token).startsWith(aboutIt(word)))
-  if (hasOwnDesign(line) && shows.seen.some(saidOfOwn)) return answered('FRESH')
+  const seen = shows.seen.map(({ at, token }) => { const { word, forAll, forOwn } = partsOf(token); return { at, word, picture: isOwn ? forOwn : forAll } })
+  // Of a design of its own, or a page of it, only the word about this very line counts. Without another picture now, it does not matter which one the order had when a person said it.
+  const counts = (said: string): string => (isOwn ? said.slice(said.indexOf('~')) : said)
+  if (seen.some((said) => counts(said.word) === counts(word) && (!picture || said.picture === picture.id || (isOwn && said.at > picture.at)))) return answered('FRESH')
   const chosenAt = shows.at ?? 0
   // The customer was asked about this very page or design; or about the drawing that the page is of, and the page was chosen for this very product.
   const there = last && last.answer !== 'NO' ? last.files.filter((file) => file.goneAt === null) : []
@@ -224,7 +231,7 @@ function standsAsItIs(facts: DesignFacts, line: PrintingLine): LineStands {
   // A newer drawing had their yes since a person chose this one: that they are asked about it again is no yes to it.
   const overtaken = isOvertaken(facts, line)
   // A question that shows this very design changes nothing about it: what was said before it, with this picture and this product, still holds.
-  if (!overtaken && (itself || ofIt) && shows.seen.some((said) => said.token.endsWith(`@${line.product}#${news?.id ?? ''}`))) return answered('FRESH')
+  if (!overtaken && (itself || ofIt) && seen.some((said) => said.word.endsWith(`@${line.product}#`) && said.picture === (news?.id ?? ''))) return answered('FRESH')
   if (!overtaken && !picture && (ofIt || (itself && (line.productAt ?? 0) <= Math.max(last!.at, chosenAt)))) return answered('FRESH')
   // A design that was put on the line by hand was chosen at that moment. A question that shows this very design changes nothing about it.
   const changedAt = Math.max(itself && !overtaken ? 0 : (last?.at ?? 0), ...(last?.files ?? []).map((file) => file.goneAt ?? 0), picture?.at ?? 0, line.productAt ?? 0, shows.at === null ? (line.chosenAt ?? 0) : 0)

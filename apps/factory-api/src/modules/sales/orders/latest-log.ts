@@ -12,6 +12,7 @@ import { actorOf } from '../../../core/context'
 import { LATEST_CHANGES_MAX } from './log-contract'
 import { ownOrdersOf } from './on-the-order'
 import { departmentLooks, operationsOf, stepDepartmentsOf } from '../../production/baskets/store' // owr-s2-32 step 2: S5's ONE step → department rule
+import { reasonsOfMoneyChanges } from '../../../platform/audit/money-changes'
 
 /**
  * owr-s2-1 O5b (owr- "orders, both doors", step 3; R5 O5 b; prototype office.js:51 Today › "Last changes": the 7 latest log lines
@@ -87,12 +88,13 @@ export async function latestChanges(caller: CommandCaller, query: { readonly lim
       const seenOrders = orderIds.length > 0 ? await client.salesOrder.findMany({ where: { AND: [seenOrdersWhere(context, own), { id: { in: orderIds } }] }, select: { id: true, number: true, companyId: true, partyId: true } }) : []
       const seenRequests = requestIds.length > 0 ? await client.portalOrderRequest.findMany({ where: { AND: [seenRequestsWhere(context, own), { id: { in: requestIds } }] }, select: { id: true, number: true, companyId: true, partyId: true } }) : []
       const seen = new Map<string, { readonly number: string | null; readonly place: LogPlace }>([['ORDER', seenOrders] as const, ['REQUEST', seenRequests] as const].flatMap(([kind, list]) => list.map(({ id, number, ...of }) => [`${kind}:${id}`, { number, place: { ...of, recordId: id } }] as const)))
+      const changes = await reasonsOfMoneyChanges(client, rows)
       for (const row of rows) {
         const entry = found.get(row.id)
         const at = entry ? seen.get(`${entry.kind}:${entry.id}`) : undefined
         if (!entry || !at) continue
         if (tellsOfPayment(row.action) && !hearsWaitsOf(actorOf(context), at.place)) continue
-        kept.push({ row: forReader(actorOf(context), at.place, row), order: { kind: entry.kind, id: entry.id, number: at.number }, place: at.place, label: entry.label })
+        kept.push({ row: forReader(actorOf(context), at.place, row, changes), order: { kind: entry.kind, id: entry.id, number: at.number }, place: at.place, label: entry.label })
         if (kept.length >= limit) break
       }
       if (batch.length < BATCH) break

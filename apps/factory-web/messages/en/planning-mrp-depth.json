@@ -107,7 +107,8 @@
     "table": "Planned work orders and subcontract orders",
     "count_one": "{count} planned order",
     "count_other": "{count} planned orders",
-    "search": "Search style, colour, order, line or workshop",
+    "search": "Search style, order, line or workshop",
+    "searchAll": "Search style, colour, order, line or workshop",
     "failed": "Couldn't load to make",
     "noMatch": "No planned order matches the search",
     "empty": {

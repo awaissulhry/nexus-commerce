@@ -1,7 +1,6 @@
 import PDFDocument from 'pdfkit'
 import { create as createQr } from 'qrcode'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { pageLabel } from '@nexus/factory-domain/documents/compose'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
@@ -55,7 +54,7 @@ export function inlineDisposition(fileName: string): string {
 /** What one work order's traveller prints, read with one reader (the record's own view: the spec, cells, genealogy). */
 async function paperOf(db: Reader, row: Header, language: DocumentLanguage, now: Date): Promise<TravellerPaper> {
   const basics = await readBasics(db, row)
-  const view = await workOrderView(db, row, businessDate(now), basics)
+  const view = await workOrderView(db, row, now, basics)
   const site = await db.site.findUniqueOrThrow({ where: { id: row.siteId }, select: { timezone: true } })
   const colourway = (code: string, name: string) => (name && name !== code ? `${code} · ${name}` : code)
   // B-W2b-374 (XF3:03): the options each cell is made with (its order line's, else the values it names), grouped by colour.

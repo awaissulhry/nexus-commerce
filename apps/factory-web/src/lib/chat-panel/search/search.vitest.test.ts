@@ -126,7 +126,8 @@ describe('the list store and the jump ask', () => {
 describe('the search, drawn (SCR-006-search)', () => {
   it('the list bar: ONE search that says what it finds, the kinds (All pressed), "From anybody"; no clear button before anything is typed', () => {
     const page = draw('list-bar')
-    expect(page).toContain('placeholder="Search a chat, a word, a file, a person"')
+    // The field is narrow: a hint that fits stands in it, the whole sentence is its name and its hover words.
+    expect(page).toContain('placeholder="Search the chats" aria-label="Search a chat, a word, a file, a person"')
     // At rest the list has one row of filters, its own: the kinds and the person stand there once somebody looks for something.
     expect(textOf(page)).not.toContain('@ You')
     const looking = draw('list-words')
@@ -135,7 +136,7 @@ describe('the search, drawn (SCR-006-search)', () => {
     expect(looking).toContain('aria-label="From which person"')
     expect(textOf(looking)).toContain('From anybody')
     expect(page).not.toContain('aria-label="Clear the search"')
-    expect(draw('list-bar', 'it')).toContain('placeholder="Cercate una chat, una parola, un file, una persona"')
+    expect(draw('list-bar', 'it')).toContain('placeholder="Cercate nelle chat"')
   })
   it('r24 — "airbag": Chats · 1, then Messages · 6; the words marked; every hit kind; a locked file by its words; "The factory"', () => {
     const page = draw('list-words')
@@ -200,7 +201,7 @@ describe('the slots (server render)', () => {
   const api = {} as ChatPanelApi
   it('the list search draws its bar; one chat’s search without a chat draws nothing', () => {
     const html = render(createElement(ChatNavContext.Provider, { value: nav }, createElement(ChatSearch, { door: 'portal', api, inChat: false })))
-    expect(html).toContain('placeholder="Search a chat, a word, a file, a person"')
+    expect(html).toContain('aria-label="Search a chat, a word, a file, a person"')
     expect(render(createElement(ChatSearch, { door: 'portal', api, inChat: true }))).toBe('')
   })
   it('the row’s "@": amber, titled, only when mentioned', () => {

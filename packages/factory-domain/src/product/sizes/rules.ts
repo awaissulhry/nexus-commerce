@@ -4,6 +4,7 @@ import { fitsDecimal } from '../../core/money'
 import { defineMachine } from '../../state/machine'
 import { decimalText } from '../units/units'
 import { TO_MEASURE_SIZE } from '../styles/to-measure'
+import { sizeShown } from './shown'
 
 /**
  * The size scale library (plan A1 §2.4 B; features PRD-047, PRD-048), pure. A scale (factory-db `SizeScale`) is an
@@ -182,7 +183,7 @@ export function sizeListProblems(sizes: readonly SizeFields[], options: { readon
   const seen = new Set<string>(options.taken ?? [])
   const issues = sizes.flatMap((size, index) => {
     const found = sizeProblems(size, `${at}${index}/`)
-    if (seen.has(size.code)) found.push({ path: `${at}${index}/code`, message: `The scale has size ${size.code} already.` })
+    if (seen.has(size.code)) found.push({ path: `${at}${index}/code`, message: `The scale has size ${sizeShown(size.code)} already.` })
     seen.add(size.code)
     return found
   })

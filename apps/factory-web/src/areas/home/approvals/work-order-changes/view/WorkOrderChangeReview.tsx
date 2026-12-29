@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { reasonSaid } from '@nexus/factory-domain/sales/amendments/reasons'
 import { Check, ExternalLink, RotateCcw } from 'lucide-react'
 import { Banner, Field, SummaryTable } from '@nexus/ui/components'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
@@ -30,6 +31,7 @@ import {
   type ChangeReviewModel,
   type Held,
 } from '../model'
+import { sized } from '../../../../../lib/size'
 import '../../approvals.css'
 
 /**
@@ -139,7 +141,7 @@ function Review({ review, prefix, offline, busy = false, nav, actions }: WorkOrd
       >
         {change && (
           <div className="fw-apv-review">
-            <Banner tone="info" title={t(`${WOC}.why`, { reason: change.reason })} />
+            <Banner tone="info" title={t(`${WOC}.why`, { reason: reasonSaid(change.reason, locale) })} />
             {review.problem && (
               <Banner
                 tone="danger"
@@ -170,7 +172,7 @@ function Review({ review, prefix, offline, busy = false, nav, actions }: WorkOrd
               rows={cells.map((cell) => ({
                 id: cell.key,
                 cells: [
-                  [cell.line !== null ? t(`${WOC}.cells.line`, { line: cell.line }) : null, cell.colourway, cell.size].filter(Boolean).join(' · '),
+                  [cell.line !== null ? t(`${WOC}.cells.line`, { line: cell.line }) : null, cell.colourway, sized(cell.size)].filter(Boolean).join(' · '),
                   t(`${WOC}.cells.fromTo`, { from: cell.from, to: cell.to }),
                   cell.now === null ? '—' : cell.changed ? (
                     <Tag key="n" tone="warning">
@@ -218,7 +220,7 @@ function Review({ review, prefix, offline, busy = false, nav, actions }: WorkOrd
                         <Link className="fw-apv-link" href={cutOrderHref(prefix, lay.id)}>
                           {lay.number}
                         </Link>{' '}
-                        · {t(`${WOC}.lays.stand.${lay.stand}`)} · {lay.sizes.join(', ')}
+                        · {t(`${WOC}.lays.stand.${lay.stand}`)} · {sized(lay.sizes.join(', '))}
                       </li>
                     ))}
                   </ul>

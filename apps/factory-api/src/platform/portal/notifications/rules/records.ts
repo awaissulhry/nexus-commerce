@@ -28,6 +28,7 @@ import { portalClaimStateOf, readsPortalClaims } from '@nexus/factory-domain/pur
 // th2-backend step 7 (§0.5): a customer's order, quote or request by its own number, never the office's series.
 import { customerRefOf, type CustomerNumberKind } from '@nexus/factory-domain/sales/customer-numbers'
 import { requestYourNumber } from '../../../../modules/sales/portal-ordering/your-number' // owr-s2-22: a sent request's own number
+import { repairSeqOf } from '../../../../modules/sales/repairs-depth/their-number'
 // B-CP-071: a draft order's conversation is news for those who keep the party's drafts only.
 // owr-s1-2 (S1 THE CHAT, D2 a): a group's message is news only for the group's portal readers (its people, the customer's buyer).
 
@@ -108,9 +109,9 @@ async function toldConfirmed(tx: CommandTx, orderId: string): Promise<boolean> {
 // ── end B-TH-006 ──
 
 // ── th2-backend step 7 (threads plan §0.5): what a customer's notice names — its own number ("#12" on the chip, "your order 12" in
-// the sentence through params.yourKind / yourSeq), never SO-…, QT-… or INQ-… — nor RMA-… or CMP-… (the brand wall). A supplier's or another
-// record keeps its label.
-const CUSTOMER_KINDS: Readonly<Record<string, CustomerNumberKind>> = Object.freeze({ SalesOrder: 'ORDER', Quote: 'QUOTE', Inquiry: 'REQUEST', ReturnAuthorisation: 'RETURN', Complaint: 'COMPLAINT' })
+// the sentence through params.yourKind / yourSeq), never SO-…, QT-… or INQ-… — nor RMA-… or CMP-… (the brand wall). A shipment and a request
+// to change an order are named by the order they are of. A supplier's or another record keeps its label.
+const CUSTOMER_KINDS: Readonly<Record<string, CustomerNumberKind>> = Object.freeze({ SalesOrder: 'ORDER', Quote: 'QUOTE', Inquiry: 'REQUEST', ReturnAuthorisation: 'RETURN', Complaint: 'COMPLAINT', Shipment: 'ORDER', OrderChangeRequest: 'ORDER' })
 
 /** The confirmed news with what it says about the price (never an amount): the customer who read none hears that it is there now, or still comes. */
 async function confirmedNamed(tx: CommandTx, order: Parameters<typeof orderNamed>[0]) {
@@ -129,6 +130,11 @@ export function orderNamed(order: { readonly id: string; readonly customerSeq: n
 
 /** A record of a customer by its own number (CUSTOMER_KINDS), read in the fan-out's scope; null: not one of those. */
 async function customerNamed(tx: CommandTx, recordType: string, recordId: string): Promise<{ label: string; params: Record<string, string | number | null> } | null> {
+  if (recordType === 'RepairOrder') {
+    const repair = await tx.repairOrder.findUnique({ where: { id: recordId }, select: { id: true, companyId: true, partyId: true } })
+    const seq = repair && (await repairSeqOf(tx, repair))
+    return { label: customerRefOf('REPAIR', seq) ?? '—', params: { yourKind: 'REPAIR', yourSeq: seq } }
+  }
   const kind = CUSTOMER_KINDS[recordType]
   if (!kind) return null
   const row =
@@ -140,7 +146,11 @@ async function customerNamed(tx: CommandTx, recordType: string, recordId: string
           ? await tx.returnAuthorisation.findUnique({ where: { id: recordId }, select: { customerSeq: true } })
           : recordType === 'Complaint'
             ? await tx.complaint.findUnique({ where: { id: recordId }, select: { customerSeq: true } })
-            : await tx.inquiry.findUnique({ where: { id: recordId }, select: { customerSeq: true } })
+            : recordType === 'Shipment'
+              ? (await tx.shipment.findUnique({ where: { id: recordId }, select: { salesOrder: { select: { customerSeq: true } } } }))?.salesOrder
+              : recordType === 'OrderChangeRequest'
+                ? (await tx.orderChangeRequest.findUnique({ where: { id: recordId }, select: { order: { select: { customerSeq: true } } } }))?.order
+                : await tx.inquiry.findUnique({ where: { id: recordId }, select: { customerSeq: true } })
   return { label: customerRefOf(kind, row?.customerSeq ?? null) ?? '—', params: { yourKind: kind, yourSeq: row?.customerSeq ?? null } }
 }
 // ── end th2-backend step 7 ──
@@ -156,7 +166,9 @@ export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
     name: 'portalNews.purchaseOrderSent',
     events: ['purchase_order.sent'],
     async drafts(context, raw) {
-      const event = payload<{ purchaseOrderId: string; number: string; revision: number }>(purchasingEvents, 'purchase_order.sent', raw)
+      const event = payload<{ purchaseOrderId: string; number: string; revision: number; goodsAreHere?: boolean }>(purchasingEvents, 'purchase_order.sent', raw)
+      // Written afterwards for goods that lie here: a "new order" would bring them a second time.
+      if (event.goodsAreHere) return []
       const order = await context.tx.purchaseOrder.findUnique({ where: { id: event.purchaseOrderId }, select: { id: true, number: true, companyId: true, partyId: true } })
       if (!order) return []
       return [draft({ partyId: order.partyId, companyId: order.companyId, record: { type: 'PurchaseOrder', id: order.id, label: order.number }, messageKey: 'portal.order.sent', params: { revision: event.revision }, anchor: null })]
@@ -429,7 +441,9 @@ async function chatDrafts(
   // ---- end B-CP-071
   // A sample round by the order it is for and its own words ("#2 · Pre-production · round 1"), never the factory's number of it.
   const sample = thread.recordType === SAMPLE_ROUND_RECORD ? partnerRecordWords(await partnerRefsOf(context.tx, partyId, [{ type: SAMPLE_ROUND_RECORD, id: thread.recordId }], []), { type: SAMPLE_ROUND_RECORD, id: thread.recordId }, { it: 'Campione', en: 'Sample' }) : null
-  const label = named?.label ?? sample?.en ?? draftLabel ?? (await recordLabelOf(context.tx, thread.recordType, thread.recordId)) ?? thread.recordType
+  // A project by the name they gave it with us, as its page does: never by our number of it.
+  const project = thread.recordType === 'Project' ? (await context.tx.project.findUnique({ where: { id: thread.recordId }, select: { name: true } }))?.name : null
+  const label = named?.label ?? sample?.en ?? draftLabel ?? project ?? (await recordLabelOf(context.tx, thread.recordType, thread.recordId)) ?? thread.recordType
   // ── B-TH-045 (threads plan TH-3, thread-G04): a thread with no company — the account conversation of a customer every company
   // serves (its Party record is tenant-wide) — tells the party's people too: one draft per company whose portal they may use (the
   // fan-out tells each person once, under the first). The party is the thread's, never the event's (W06).

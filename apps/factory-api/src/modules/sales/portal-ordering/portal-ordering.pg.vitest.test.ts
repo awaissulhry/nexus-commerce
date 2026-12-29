@@ -1,3 +1,4 @@
+import { oneDay } from '../../../core/today'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -282,7 +283,7 @@ describe('a draft and its send (SAL-074)', { timeout: SLOW_TEST_TIMEOUT_MS }, ()
     requestA = sent.request
     // Home › Approvals: the office's source lists it (orders.manage acts).
     const caller = office()
-    const answer = await SOURCES.PORTAL_ORDER_REQUEST({ caller, viewer: { actor: actorOf(caller.factoryContext!), personId: officeId, today: TODAY, now: h.clock.now() } })
+    const answer = await SOURCES.PORTAL_ORDER_REQUEST({ caller, viewer: { actor: actorOf(caller.factoryContext!), personId: officeId, today: TODAY, zone: 'Europe/Rome', days: oneDay(TODAY), sites: oneDay(TODAY), now: h.clock.now() } })
     expect(answer.candidates.map((candidate) => candidate.record.label)).toContain(officeNumber)
     const listed = await listOfficeRequests(office(), { status: 'OPEN' })
     expect(listed.requests.map((entry) => entry.number)).toContain(officeNumber)
@@ -556,7 +557,7 @@ describe('delivery addresses (SAL-079) and our check of them (B-W2b-F13b, wave 2
   const body = { name: 'Seed warehouse two', line1: 'Via Esempio 12', postalCode: '40100', city: 'Bologna', province: 'BO', country: 'IT', contactName: 'Ufficio ricevimento' }
   const officeViewer = () => {
     const caller = office()
-    return { caller, viewer: { actor: actorOf(caller.factoryContext!), personId: officeId, today: TODAY, now: h.clock.now() } }
+    return { caller, viewer: { actor: actorOf(caller.factoryContext!), personId: officeId, today: TODAY, zone: 'Europe/Rome', days: oneDay(TODAY), sites: oneDay(TODAY), now: h.clock.now() } }
   }
 
   it('the admin adds an address that waits for our check: never the default, in Approvals; approved, it may be the default; archived, a draft names it', async () => {
@@ -711,11 +712,11 @@ describe('delivery addresses (SAL-079) and our check of them (B-W2b-F13b, wave 2
     // Mailed at once (orders: transactional), in the asker's language, to the asker only.
     const mails = h.ses.mails.slice(before).filter((mail) => mail.templateKey === 'portal.notification')
     expect(mails.map((mail) => mail.to[0])).toEqual([people.admin, people.admin, people.admin])
-    expect(textOf(mails[2]!.raw)).toContain('Il vostro indirizzo di consegna Seed garage, Via Esempio 99, 40100 Bologna non è stato accettato: We do not deliver to private garages.')
+    expect(textOf(mails[2]!.raw)).toContain('Il vostro indirizzo di consegna Seed garage, Via Esempio 99, 40100 Bologna non è stato accettato: «We do not deliver to private garages.»')
     expect(textOf(mails[0]!.raw)).toContain('è stato verificato: i vostri ordini possono usarlo')
     // The bell says it in both languages; a replayed event makes nothing more.
     const bell = await ok(browsers.admin, 'GET', '/portal/notifications')
-    expect(bell.items.find((item: Json) => item.messageKey === 'portal.address.refused').sentence.en).toBe('Your delivery address Seed garage, Via Esempio 99, 40100 Bologna was not accepted: We do not deliver to private garages.')
+    expect(bell.items.find((item: Json) => item.messageKey === 'portal.address.refused').sentence.en).toBe('Your delivery address Seed garage, Via Esempio 99, 40100 Bologna was not accepted: “We do not deliver to private garages.”')
     expect((await ok(browsers.buyer, 'GET', '/portal/notifications')).items.filter((item: Json) => item.messageKey.startsWith('portal.address.'))).toEqual([])
     expect(await fanOut(events[2]!)).toBe(0)
     // Never for the office's own addresses: they are never checked (no event), and an event naming one tells nobody.

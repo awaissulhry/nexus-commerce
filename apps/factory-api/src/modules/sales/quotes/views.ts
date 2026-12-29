@@ -1,7 +1,7 @@
 import { belowMinimum } from '@nexus/factory-domain/sales/terms/terms'
 import type { Grain } from '@nexus/factory-domain/auth/grains/grains'
 import { certificateGate } from '@nexus/factory-domain/compliance/cert-gate/gate'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import {
   isPriced,
@@ -46,6 +46,7 @@ import {
   type Reader,
   type VersionRow,
 } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The quote record as the office reads it (A2 SCR-034): the header, the current version with its totals, VAT breakdown,
@@ -175,10 +176,10 @@ export async function quoteSourcesOf(db: Reader, quotes: readonly SourceQuote[],
  * the issues that block it).
  */
 export async function readFacts(db: Reader, quote: QuoteRow, now: Date, options: { certificates: boolean } = { certificates: true }) {
-  const today = businessDate(now)
+  const today = await companyDay(db, quote.companyId, now)
   const version = await readCurrentVersion(db, quote)
   const lines = await readLineRecords(db, version.id)
-  const party = await quotePartyOf(db, quote.partyId, today, now, quote.companyId)
+  const party = await quotePartyOf(db, quote.partyId, now, quote.companyId)
   // B-W2b-330 (SAL-189): held to the floor of the version's maker (their roles' lowest listed floor, else the company's).
   const rules = await withPersonFloor(db, quote, version, await quoteRulesFor(db, quote.companyId), now)
   const styles = new Map((await db.style.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.styleId))] } }, select: { id: true, code: true, name: true, status: true, sizes: true } })).map((row) => [row.id, row]))
@@ -340,6 +341,7 @@ export async function quoteDetail(db: Reader, quote: QuoteRow, now: Date, actor?
         vatNature: line.vatNature,
         vatAmount: asMoney('price', line.vatAmount),
         unitCost: asMoney('cost', decimal(line.unitCost)),
+        baseSize: line.kind === 'MADE_TO_MEASURE' ? line.baseSize : null,
         costAmount: asMoney('cost', line.costAmount),
         costComplete: line.costAmount !== null,
         // B-W2b-330: a fee has no cost sheet, so nothing is missing.

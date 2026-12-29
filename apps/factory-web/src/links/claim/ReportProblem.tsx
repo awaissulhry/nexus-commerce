@@ -21,6 +21,7 @@ import {
   firstBlocked,
   formFromDraft,
   lineIdFor,
+  photoWaits,
   nextOf,
   photosInForm,
   previousOf,
@@ -44,6 +45,7 @@ import {
 import { ReportProblemView } from './view/ReportProblemView'
 // B-W2b-346 (SAL-298, RX2:01): a remake takes one item; its photos go as the front and the back.
 import { pickRemakeItem, remakePhotoName } from './types/remake/model'
+import { scrollWay } from '../../lib/less-motion/scroll-way'
 
 const START: ClaimViewModel = {
   link: 'valid',
@@ -78,7 +80,7 @@ function focusSoon(id: string) {
     if (!element) return
     const target = element.matches('input, textarea, select, button, [tabindex]') ? element : (element.querySelector<HTMLElement>('input, textarea, select, button') ?? element)
     target.focus()
-    target.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+    target.scrollIntoView?.({ block: 'center', behavior: scrollWay() })
   })
 }
 
@@ -138,9 +140,11 @@ export function ReportProblem({ api }: { api: ApiClient }) {
     async (withDraft: boolean) => {
       setModel((current) => (current.page ? current : { ...current, problem: null }))
       try {
-        const [claim, offer] = await Promise.all([readClaimPage(api, language.current), readRepairOffer(api)])
+        const [claim, asked] = await Promise.all([readClaimPage(api, language.current), readRepairOffer(api).catch(() => 'UNREAD' as const)])
+        // The rest of the page works without it: a problem can be told, and the page says what it could not read.
+        const offer = asked === 'UNREAD' ? null : asked
         const page = withRepair(claim, offer)
-        setModel((current) => ({ ...current, link: 'valid', page, repairOffer: offer, problem: current.problem === 'problem.read' ? null : current.problem }))
+        setModel((current) => ({ ...current, link: 'valid', page, repairOffer: offer, repairUnread: asked === 'UNREAD', problem: current.problem === 'problem.read' ? null : current.problem }))
         if (!withDraft) return
         const read = await readDraft(api).catch(() => null)
         if (!read?.draft) return
@@ -290,11 +294,16 @@ export function ReportProblem({ api }: { api: ApiClient }) {
     async (sent: ClaimSent, form: ClaimForm, shots: readonly PhotoShot[]) => {
       const mark = (id: string, state: UploadState) => setModel((now) => (now.done ? { ...now, done: { ...now.done, uploads: { ...now.done.uploads, [id]: state } } } : now))
       if (sent.type === 'RETURN' && shots.some((shot) => shot.group !== CASE_GROUP) && lines.current?.caseId !== sent.id) {
-        lines.current = { caseId: sent.id, lines: await readReturnLines(api, sent.id).catch(() => []) }
+        try {
+          lines.current = { caseId: sent.id, lines: await readReturnLines(api, sent.id) }
+        } catch {
+          // Which piece each photo is of is not known now: on the case it would be nobody's. It waits, "not sent", with Try again.
+          lines.current = null
+        }
       }
       for (const [index, shot] of shots.entries()) {
         const blob = blobs.current.get(shot.id)
-        if (!blob) {
+        if (!blob || photoWaits(sent, shot.group, lines.current?.caseId === sent.id)) {
           mark(shot.id, 'failed')
           continue
         }

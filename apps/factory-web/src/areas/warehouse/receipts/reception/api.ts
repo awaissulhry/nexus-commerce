@@ -136,3 +136,8 @@ export function sendBack(api: ApiClient, receiptId: string, body: { version: num
 export function askBuyer(api: ApiClient, receiptId: string, body: { version: number }, idempotencyKey: string) {
   return api.post(`/inventory/unplanned/${enc(receiptId)}/buyer`, { body, schema: z.object({ buyerTaskId: z.string().nullable() }), idempotencyKey })
 }
+
+/** "It is ours": in stock without an order; its hides counted where nobody counted them. */
+export function keepIt(api: ApiClient, receiptId: string, body: { version: number; hides: readonly { receiptLineId: string; count: number }[] }, idempotencyKey: string) {
+  return api.post(`/inventory/unplanned/${enc(receiptId)}/keep`, { body, schema: z.object({ receiptId: z.string(), number: z.string(), hides: z.number(), tags: z.object({ printing: z.number() }) }), idempotencyKey })
+}

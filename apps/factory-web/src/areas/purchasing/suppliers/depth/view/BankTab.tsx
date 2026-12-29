@@ -9,6 +9,11 @@ import type { BankAccount, BankView } from '../api'
 import { callBackHeld, newestFirst, openChanges, PILL_TONE, verifyHeld, type DepthCan, type Read, type Words } from '../model'
 import { BankDialogs, type BankDialog, type BankDialogActions } from './BankDialogs'
 import { DepthCard, ReadOr, useSay } from './parts'
+import { ActLine } from '../../../../../lib/undo/ActLine'
+import { staysOpen } from '../../../../../lib/undo/stays'
+
+/** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
+const STAYS = ['bank.']
 
 export interface StepUpState {
   readonly open: boolean
@@ -60,9 +65,11 @@ export function BankTab({ model, actions }: { model: BankTabModel; actions?: Ban
     <div className="fw-spd-stack">
       {model.notice ? (
         <div role="status">
-          <Banner
+          <ActLine
+            said={model.notice}
             tone={model.notice.tone}
             title={say(model.notice.words)}
+            onSaid={staysOpen(STAYS, model.notice.words) ? undefined : actions?.onDismissNotice}
             action={
               <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>
                 {t('notice.hide')}

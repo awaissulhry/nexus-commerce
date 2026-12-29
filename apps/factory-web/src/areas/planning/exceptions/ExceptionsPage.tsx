@@ -17,7 +17,7 @@ import { ExceptionsView } from './view/ExceptionsView'
 // B-W2b-336: supply too late.
 import { SUPPLY_LATE_NAMESPACE } from './supply-late/model'
 import { useSupplyLate } from './supply-late/use-supply-late'
-import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/planning/exceptions` (SCR-125; Planning › Exceptions, planning.view): the company's planning sites
@@ -331,7 +331,7 @@ function ExceptionsContainer() {
         onResolveConfirm: () => void resolve(),
         onExport: (ids) => {
           const picked = rowsRef.current.filter((row) => ids.includes(row.id))
-          downloadText(`planning-exceptions-${todayIn(SERVER_DAY_ZONE)}.csv`, /* gh-s4 (PL-13): Rome's day */ csvOfRows(picked, { t, unit: (uom) => units(`uom.${uom}`), locale, timeZone }))
+          downloadText(`planning-exceptions-${todayIn(pageTimeZone())}.csv`, /* the page's own day */ csvOfRows(picked, { t, unit: (uom) => units(`uom.${uom}`), locale, timeZone }))
         },
         onKeys: () => setDialog({ kind: 'keys' }),
         onCloseDialog: () => setDialog(null),

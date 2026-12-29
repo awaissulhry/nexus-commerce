@@ -48,6 +48,10 @@ export interface QueueMail {
   readonly snoozedUntil: string | null
   readonly followUpUntil: string | null
   readonly inquiry: { readonly id: string; readonly number: string } | null
+  /** Of a customer the reader does not look after: the API leaves out who wrote it and what it says, and it is only passed on. (Done is `closedAt`.) */
+  readonly closed?: boolean
+  /** What the reader may do with a closed one. */
+  readonly may?: { readonly passOn: boolean }
   readonly version: number
 }
 
@@ -61,6 +65,7 @@ export type TeamInboxDialog =
   | { readonly kind: 'move'; readonly ids: readonly string[] }
   | { readonly kind: 'snooze'; readonly id: string }
   | { readonly kind: 'followUp'; readonly id: string }
+  | { readonly kind: 'passOn'; readonly id: string }
 
 export interface QueueState {
   readonly inboxId: string
@@ -98,6 +103,9 @@ export interface TeamInboxModel {
 /** The verbs of a queue row (its ⋯) and the bulk's. */
 export type RowVerb = 'take' | 'assign' | 'giveBack' | 'close' | 'reopen' | 'snooze' | 'wake' | 'followUp' | 'clearFollowUp' | 'move'
 
+/** The verbs that need no reading of the mail: all a person does with a mail of a customer they do not look after. */
+const PASSES: readonly RowVerb[] = ['assign', 'giveBack', 'move']
+
 /** The inboxes a mail may move to: switched on, of its company, worked by the person, not its own. */
 export function moveTargets(inboxes: readonly TeamInbox[], mail: Pick<QueueMail, 'teamInboxId'>, mayManage: boolean): TeamInbox[] {
   return inboxes.filter((inbox) => inbox.active && inbox.id !== mail.teamInboxId && (inbox.member || mayManage))
@@ -110,6 +118,7 @@ export function moveTargets(inboxes: readonly TeamInbox[], mail: Pick<QueueMail,
 export function verbHeld(verb: RowVerb, mail: QueueMail, context: { readonly busy: boolean; readonly targets: number }): string | null {
   if (context.busy) return 'inbox.held.busy'
   if (mail.status === 'REJECTED') return 'inbox.held.rejected'
+  if (mail.closed && !PASSES.includes(verb)) return 'passOn.only'
   switch (verb) {
     case 'take':
       return mail.mine ? 'inbox.held.yoursAlready' : null
@@ -137,9 +146,34 @@ export function verbHeld(verb: RowVerb, mail: QueueMail, context: { readonly bus
 /** The selected rows a bulk verb reaches (the rest are left as they are and counted in its words). */
 export function bulkReach(rows: readonly QueueMail[], selected: readonly string[], verb: 'take' | 'close' | 'assign'): QueueMail[] {
   const chosen = rows.filter((row) => selected.includes(row.id) && row.status !== 'REJECTED')
-  if (verb === 'take') return chosen.filter((row) => !row.mine)
-  if (verb === 'close') return chosen.filter((row) => row.closedAt === null)
+  if (verb === 'take') return chosen.filter((row) => !row.mine && !row.closed)
+  if (verb === 'close') return chosen.filter((row) => row.closedAt === null && !row.closed)
   return chosen
+}
+
+/** To whom a mail of a customer the reader does not look after can go, and why nobody when there is nobody. */
+export interface PassOn {
+  /** The team inbox it lies in, when the reader works it: its other people can be given it. */
+  readonly inbox: TeamInbox | null
+  readonly people: TeamInbox['members']
+  readonly inboxes: readonly TeamInbox[]
+  /** Nothing to choose: it is thrown away, it lies in an inbox the reader does not work, or there is no inbox and nobody to give it to. */
+  readonly none: 'passOn.none.gone' | 'passOn.none.elsewhere' | 'passOn.none.alone' | 'passOn.none.nobody' | null
+}
+
+/** Who can take over a mail the reader does not read: never the reader, never who has it already. */
+export function passOnTo(
+  mail: { readonly status: InboundStatus; readonly teamInboxId?: string | null; readonly assignee?: { readonly id: string } | null; readonly may?: { readonly passOn: boolean } },
+  read: { readonly inboxes: readonly TeamInbox[]; readonly mayManage: boolean; readonly me: string },
+): PassOn {
+  const nobody = { inbox: null, people: [], inboxes: [] }
+  if (mail.status === 'REJECTED' || mail.may?.passOn === false) return { ...nobody, none: 'passOn.none.gone' }
+  const lies = mail.teamInboxId ?? null
+  const inbox = read.inboxes.find((entry) => entry.id === lies && (entry.member || read.mayManage)) ?? null
+  if (lies !== null && inbox === null) return { ...nobody, none: 'passOn.none.elsewhere' }
+  const people = (inbox?.members ?? []).filter((member) => member.id !== read.me && member.id !== mail.assignee?.id)
+  const inboxes = moveTargets(read.inboxes, { teamInboxId: lies }, read.mayManage)
+  return { inbox, people, inboxes, none: people.length + inboxes.length > 0 ? null : inbox ? 'passOn.none.alone' : 'passOn.none.nobody' }
 }
 
 /** N33: the bar and the views: Snoozed and Closed are a state, Mine, Nobody's and Follow-up speak of the assignee and the follow-up. */
@@ -185,6 +219,9 @@ export function queueAddressOf(params: { get: (name: string) => string | null } 
   return { inboxId: inboxId && /^[0-9a-f-]{36}$/i.test(inboxId) ? inboxId : null, view: (QUEUE_VIEWS as readonly string[]).includes(view) ? (view as QueueView) : 'OPEN', f: termOfAddress(params) }
 }
 
+/** The person chosen cannot take the mail: it is of a customer they do not look after. */
+export const NOT_THEIRS = 'inbox.notice.notTheirs'
+
 /**
  * A work answer that failed, in words (a key of `mail-depth`): a mail moved meanwhile (the version, a 409) is read again and
  * says so; a mail the person may no longer reach; the rest in plain words. Never the API's English.
@@ -200,7 +237,8 @@ export function workProblem(error: unknown): { key: string; tone: 'warning' | 'd
     case 'step_up':
       return { key: 'inbox.notice.forbidden', tone: 'danger', reload: false }
     case 'invalid':
-      return { key: 'inbox.notice.invalid', tone: 'danger', reload: false }
+      // Given to somebody who does not look after its customer (or sorts no mail).
+      return { key: error.issues.some((issue) => /(^|[./])assigneeId$/.test(issuePath(issue))) ? NOT_THEIRS : 'inbox.notice.invalid', tone: 'danger', reload: false }
     case 'signed_out':
       return { key: 'inbox.notice.signedOut', tone: 'danger', reload: false }
     case 'unavailable':

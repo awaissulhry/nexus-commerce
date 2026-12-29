@@ -43,7 +43,7 @@
 
   .fw-lb-side {
     position: sticky;
-    top: var(--nds-space-12);
+    top: calc(var(--fw-head-room, 0px) + var(--nds-space-4));
   }
 }
 
@@ -184,7 +184,7 @@
 /* ---- the save row (the DS EditModeBar has English words: composed here) ---- */
 .fw-lb-savebar {
   position: sticky;
-  top: var(--nds-space-8);
+  top: calc(var(--fw-head-room, 0px) + var(--nds-space-4));
   z-index: 2;
 }
 
@@ -352,6 +352,17 @@
 
 .fw-lb-keymap dd {
   margin: 0;
+}
+
+/* Where a cell makes its row grow, its words keep a little air above and below. */
+.ag-cell :is(.fw-lb-marks, .fw-lb-speaks) {
+  padding-block: var(--nds-space-6);
+}
+
+/* What a label is and what it waits for: whole words, on the next line when they must; the row grows. */
+.ag-cell .fw-q-cell-row.fw-lb-marks > .nds-tag:not(.is-truncated) {
+  border-radius: var(--nds-radius-lg);
+  white-space: normal;
 }
 
 /* The two lines of a label and of its style end in "…" at the cell's edge, never over the next cell; whole on hover. */

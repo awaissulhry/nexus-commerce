@@ -18,7 +18,9 @@
 .fw-ev-split { display: grid; grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--nds-border-subtle); }
 .fw-ev-split[data-open='true'] { grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); }
 .fw-ev-list { min-width: 0; }
-.fw-ev-side { padding: var(--nds-space-14); border-inline-start: 1px solid var(--nds-border-subtle); min-width: 0; }
+.fw-ev-split[data-open='true'] > .fw-ev-list { border-inline-end: 1px solid var(--nds-border-subtle); }
+/* The person who was pressed stands beside the row, however far down the list it is. */
+.fw-ev-side { position: sticky; top: var(--fw-head-room, 0px); align-self: start; max-height: var(--fw-page-room, 100dvh); padding: var(--nds-space-14); overflow-y: auto; min-width: 0; }
 /* One grid for all rows, so the columns stand under each other whatever button a row has. */
 .fw-ev-rows { display: grid; grid-template-columns: minmax(170px, 1.3fr) minmax(110px, 1fr) minmax(150px, 1.1fr) minmax(130px, 1fr) auto; margin: 0; padding: 0; list-style: none; }
 .fw-ev-heads, .fw-ev-row { grid-column: 1 / -1; }

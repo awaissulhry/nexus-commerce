@@ -7,13 +7,13 @@ import { piecesToFollow } from '@nexus/factory-domain/sales/orders/sizes-to-foll
 import { noteWithoutSizeAsked, noteWithSizeAsked, sizeAskedIn, sizeWordsStay, type CustomSizeRow } from '@nexus/factory-domain/sales/other-products/custom-size' // s2-lines-tabs
 import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors' // B-CP-024: + ConflictError; B-OL-033: NotFoundError moved to ./pricing.ts
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { isToMeasureOnly, TO_MEASURE_SIZE } from '@nexus/factory-domain/product/styles/to-measure'
-import { amendmentDiff, amendmentProblems, amendStateProblem, amountMoves, customerAsked, leftOutOf, nextRevision, snapshotOf, stillToAccept, totalGoesUp, type AmendableLine, type AmendLineInput, type AmendmentDiff, type LineChange, type LineChangeKind, type OrderSnapshot, type SnapshotHeader, type SnapshotLine } from '@nexus/factory-domain/sales/amendments/amendments' // B-OL-005: + amountMoves, customerAsked, totalGoesUp
+import { amendmentDiff, amendmentProblems, amendStateProblem, amountMoves, changeOfMoney, customerAsked, leftOutOf, nextRevision, snapshotOf, stillToAccept, totalGoesUp, type AmendableLine, type AmendLineInput, type AmendmentDiff, type LineChange, type LineChangeKind, type OrderSnapshot, type SnapshotHeader, type SnapshotLine } from '@nexus/factory-domain/sales/amendments/amendments' // B-OL-005: + amountMoves, customerAsked, totalGoesUp
 import type { QuietLineKey } from '@nexus/factory-domain/threads/quiet-lines'
 import { writeQuietLine } from '../../../platform/threads/quiet-lines' // owb-of-f1a (S1's ask, po2.3): the office Lines save's quiet lines
-import { reasonOr } from '@nexus/factory-domain/sales/amendments/reasons' // B-OL-004
+import { reasonHandedOn, reasonOr } from '@nexus/factory-domain/sales/amendments/reasons' // B-OL-004
 import { ORDERS_FREEZE_OVERRIDE, ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { isGoodsLine, isIssueList, MAX_TEXT, priceBasisOf, priceText, sizeGrid, type SizeRow } from '@nexus/factory-domain/sales/quotes/quotes'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -38,6 +38,8 @@ import { afterAmendment, amendmentExtras, beforeAmendmentWrites, type ChangeOpti
 import { previewFrozen } from '../order-changes/freeze'
 import { can } from '@nexus/factory-domain/core/permissions' // owr-ov-b2 (B45)
 import { actorOf, type OfficeContext } from '../../../core/context' // owr-ov-b2 (B45)
+import { MONEY_CHANGE_COLUMNS, reasonFor } from '../../../platform/audit/money-changes'
+import { readsPriceWords } from './money-waits'
 // B-W2b-374 (XF3:02): a new line's options.
 import { entryOptionsAudit, planEntryOptions, writeEntryOptions, type EntryOptions } from './lines/options-entry'
 // owr-s4-1 (step 1.3): the ONE price function prices a new line (the agreed price of its product + leather before the list).
@@ -65,6 +67,7 @@ import { passChecks, passPlanOverrides, planRefusal } from '../../../platform/ov
 import { PRICE_TO_FOLLOW } from './pricing' // owr-s4-ov4c (A19)
 import { eachToMeasureApart } from './amendments/to-measure'
 import { keptCount, keptPieces } from './amendments/sizes-to-follow' // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes follow keeps its count
+import { companyDay } from '../../../core/zones'
 
 /**
  * Order amendments (B-W2a-30; SAL-209, SAL-217; the design's "Amend order" → "Review amendment" → Changes tab). A
@@ -157,7 +160,8 @@ function gapLinesAfter(after: OrderSnapshot, stored: readonly LineRecord[], clos
     const unit = line.kind === 'MADE_TO_MEASURE'
     const shipped = closing.get(line.id)
     if (shipped) return [{ id: line.id, styleId: line.styleId, siteId: own?.siteId ?? null, madeToMeasure: unit, sizes: new Map(line.sizes.map((size) => [size.size, shipped.find((entry) => entry.size === size.size)?.quantity ?? 0])) }]
-    const sizes = new Map<string, number>(unit ? (own?.baseSize ? [[own.baseSize, 1]] : []) : line.sizes.map((size) => [size.size, size.quantity]))
+    if (unit && !own?.baseSize) return [] // its one piece stays, whatever its size is called (production/work-order-changes)
+    const sizes = new Map<string, number>(unit ? [[own!.baseSize!, 1]] : line.sizes.map((size) => [size.size, size.quantity]))
     return [{ id: line.id, styleId: line.styleId, siteId: own?.siteId ?? null, madeToMeasure: unit, sizes }]
   })
 }
@@ -355,7 +359,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
   }
   if (body.customerRef !== undefined && body.customerRef !== null && body.customerRef.trim().length > MAX_TEXT.customerRef) issues.push({ path: 'body/customerRef', message: `At most ${MAX_TEXT.customerRef} characters.` })
   // B-OL-015 (order lines plan §2): checked only when it changes — the order's own requested date, passed since, never blocks a change.
-  if (body.requestedDate !== undefined && body.requestedDate !== null && body.requestedDate !== dayOrNull(order.requestedDate) && body.requestedDate < businessDate(now)) issues.push({ path: 'body/requestedDate', message: 'A requested date is today or later.' })
+  if (body.requestedDate !== undefined && body.requestedDate !== null && body.requestedDate !== dayOrNull(order.requestedDate) && body.requestedDate < await companyDay(db, order.companyId, now)) issues.push({ path: 'body/requestedDate', message: 'A requested date is today or later.' })
   if (issues.length > 0) return once(issues)
 
   // B-OP-014, R6: every line left out is closed, work orders make it or not; only a split's moved lines leave this order.
@@ -384,6 +388,8 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
   const byId = new Map(lines.map((line) => [line.id, line]))
   let nextSeq = Math.max(0, ...lines.map((line) => line.seq)) + 10
   const drafts: LineDraft[] = []
+  /** Lines that keep their product, their colour and every piece: only their price or their words move. */
+  const sameGoods = new Set<string>()
   const restyled: Restyled[] = [] // owr-ov-a5 (A40)
   // B-W2b-374 (XF3:02): a new line's options, checked and added to its price (written with the line).
   const options = new Map<number, EntryOptions>()
@@ -410,7 +416,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
       : await agreedOrListPrices(db, {
           companyId: order.companyId,
           partyId: order.partyId,
-          day: businessDate(now),
+          day: await companyDay(db, order.companyId, now),
           chain: chain.levels,
           lines: [
             ...fresh.map(({ input, index }, place) => ({ id: `new:${index}`, styleId: input.styleId!, colourwayId: input.colourwayId!, materialValueId: freshLeathers[place] ?? null, pieces: piecesOf(input.sizes ?? []) })),
@@ -497,7 +503,8 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
     }
     let sizes: SizeRow[] = line.sizes.map((size) => ({ size: size.size, quantity: size.quantity, unitPrice: priceOf(size.unitPrice) }))
     let counted = body.keptCounts?.[line.id]?.pieces
-    if (input.sizes !== undefined) {
+    // One made to measure has no sizes to write: the rules above held that none is changed.
+    if (input.sizes !== undefined && line.kind !== 'MADE_TO_MEASURE') {
       const style = await db.style.findUnique({ where: { id: line.styleId }, select: { sizes: true, mtmAllowed: true } })
       const variants = await db.variant.findMany({ where: { styleId: line.styleId, colourwayId: line.colourwayId, status: 'ACTIVE' }, select: { size: true } })
       // The sizes it already has stay valid even if their SKU was archived since (the customer bought them).
@@ -529,6 +536,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
     const pieces = keptPieces(line, sizes, counted) // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes follow keeps its count (its cost scales on it)
     const sameSizes = JSON.stringify(sizes) === JSON.stringify(line.sizes.map((size) => ({ size: size.size, quantity: size.quantity, unitPrice: priceOf(size.unitPrice) })))
     const unitCost = priceOf(line.unitCost)
+    if (sameSizes) sameGoods.add(line.id)
     drafts.push({
       id: line.id,
       seq: line.seq,
@@ -550,8 +558,9 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
       ...(line.priceToFollow ? (input.unitPrice === undefined || input.unitPrice === null ? { priceToFollow: true } : { priceToFollow: false, changed: true }) : {}), // owr-s4-ov4c (A19): a typed price ends "to follow"
     })
   }
-  // B-W2b-303 (SO1:02): a new or changed line outside the released scope, or another customer's private-label style, is refused.
-  if (issues.length === 0) issues.push(...(await amendedLineProblems(db, order, drafts.filter((draft) => draft.changed))))
+  // B-W2b-303 (SO1:02): a new or changed line outside the released scope, or another customer's private-label style, is refused. A line that was sold
+  // already and keeps its goods is not asked again because its price or its words move.
+  if (issues.length === 0) issues.push(...(await amendedLineProblems(db, order, drafts.filter((draft) => draft.changed && !(draft.id !== null && sameGoods.has(draft.id))))))
   if (issues.length > 0) return once(issues)
   drafts.sort((a, b) => a.seq - b.seq)
   const fixed = fees.map((line) => ({ seq: line.seq, unitPrice: priceText(line.unitPrice.toString()), quantity: line.quantity, costAmount: line.costAmount })) // B-OL-012
@@ -729,7 +738,7 @@ const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null => (tool
  * s2-lines-tabs: `by` is what the caller adds: the customer's yes it knows of (pricing/prices-writes.ts), and the customer's ask, prepared
  * before the command with the order as read and run as its last step (./ask-again.ts; never imported here: it reaches approvals-out).
  */
-export async function applyAmendment(caller: CommandCaller, orderId: string, body: AmendBody, idempotencyKey?: string, by: { readonly customerSaidYes?: boolean; /** ./amendInCommand's: other lines get their first price in this very press. */ readonly firstPricesFollow?: boolean; readonly asks?: (context: OfficeContext, order: OrderRow) => Promise<((tools: CommandTools) => Promise<void>) | null> } = {}): Promise<{ order: OrderView; amendment: AmendmentView | null; workOrders: FollowedWorkOrders }> {
+export async function applyAmendment(caller: CommandCaller, orderId: string, body: AmendBody, idempotencyKey?: string, by: { readonly customerSaidYes?: boolean; /** The door asks the customer by itself when a price goes up (order-changes/apply). */ readonly asksItself?: boolean; /** ./amendInCommand's: other lines get their first price in this very press. */ readonly firstPricesFollow?: boolean; readonly asks?: (context: OfficeContext, order: OrderRow) => Promise<((tools: CommandTools) => Promise<void>) | null> } = {}): Promise<{ order: OrderView; amendment: AmendmentView | null; workOrders: FollowedWorkOrders }> {
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId, ORDERS_MANAGE)
   // B-OP-015: read before the command; the version locked in it says nothing changed since.
@@ -755,7 +764,7 @@ export async function applyAmendment(caller: CommandCaller, orderId: string, bod
         const none: FollowedWorkOrders = { applied: [], waiting: [] }
         return { amendmentId: null as string | null, workOrders: none }
       }
-      const done = await amendInCommand(tools, context.tenantId, order, body, { autoApply, /* owr-ov-a5 (A40) */ restyle: true, customerSaidYes: by.customerSaidYes === true, firstPricesFollow: by.firstPricesFollow === true })
+      const done = await amendInCommand(tools, context.tenantId, order, body, { autoApply, /* owr-ov-a5 (A40) */ restyle: true, customerSaidYes: by.customerSaidYes === true, asksItself: by.asksItself === true, firstPricesFollow: by.firstPricesFollow === true })
       // owb-of-f1a (S1 po2.3, design § 5zi F): the office's own Lines save says each line added, changed or taken out in one quiet line
       // on the order's thread (its id only, never words, never a figure).
       // A price alone says nothing here: the customer hears of it with the question about it, never before our second person said yes to it.
@@ -770,7 +779,7 @@ export async function applyAmendment(caller: CommandCaller, orderId: string, bod
       ? null
       : await caller.withClient(async (client) => {
           const row = await client.salesOrderAmendment.findUniqueOrThrow({ where: { id: amendmentId }, select: AMENDMENT_COLUMNS })
-          return amendmentViewOf(row, await namesOf(client, [row.createdById]))
+          return amendmentViewOf(row, await namesOf(client, [row.createdById]), true) // their own change
         })
   return { order: await recordAfter(caller, order.id), amendment, workOrders: result.workOrders }
 }
@@ -816,12 +825,14 @@ export async function amendInCommand(
     readonly reopen?: readonly string[]
     /** owr-s3-asks (D3): the customer said yes to this change already (its own request: ../change-requests/office.ts). */
     readonly customerSaidYes?: boolean
+    /** applyAmendment's: the door asks the customer by itself when a price goes up. */
+    readonly asksItself?: boolean
     /** owr-ov-a5 (BLOCKS A40): the office's own amendment (applyAmendment) — a kept line's colour or product may change in place. */
     readonly restyle?: boolean
     /** The first prices of other lines follow in this very press (./first-price): the second person, the deposit and the steps are asked there, once, on the whole sum. */
     readonly firstPricesFollow?: boolean
   } = {} /* B-W2b-303: a split asks no re-acceptance */,
-): Promise<{ amendmentId: string; /* B-SA-042 */ changedLineIds: string[]; /* owb-of-f1a */ lineChanges: { change: LineChangeKind; lineId: string; /** Its pieces, its product and its words are as they were. */ priceOnly: boolean }[]; before: Map<string, Map<string, number>>; /* B-OP-012 */ workOrders: FollowedWorkOrders; /* owr-s2-9b G3 */ chargeLineId: string | null }> {
+): Promise<{ amendmentId: string; /** The reason as it goes on to what the change changes with it. */ handedOn: string; /* B-SA-042 */ changedLineIds: string[]; /* owb-of-f1a */ lineChanges: { change: LineChangeKind; lineId: string; /** Its pieces, its product and its words are as they were. */ priceOnly: boolean }[]; before: Map<string, Map<string, number>>; /* B-OP-012 */ workOrders: FollowedWorkOrders; /* owr-s2-9b G3 */ chargeLineId: string | null }> {
   const sent = options.putBack === true ? asked : eachToMeasureApart(asked)
   const { tx, now } = tools
   // B-OL-004 (order lines plan D2): the reason typed, else the automatic words (stored as they are; the screen translates them).
@@ -860,13 +871,15 @@ export async function amendInCommand(
     if (fee) priced = { ...(priced ?? {}), fee: addFee(priced?.fee, fee) }
   }
   // B-W2b-309: one change at a time, the freeze rules, the customer's materials of removed lines (before any write).
-  const changeOptions: ChangeOptions = { split: options.reacceptance === false, priced, putBack: options.putBack === true, override: body.override ?? null /* owr-ov-b2 (B45) */ }
+  const changeOptions: ChangeOptions = { split: options.reacceptance === false, priced, putBack: options.putBack === true, asksItself: options.asksItself === true, override: body.override ?? null /* owr-ov-b2 (B45) */ }
   // s2-lines-tabs (review 17): the office changes a line the customer's ask waits on — a warning in the SAME pass ("Save anyway").
   const details = await checkedDetails(tools, fresh, body)
   const open = (options.requestId ?? null) === null && options.leftOutMoved !== true && options.putBack !== true ? await openAskCheck(tx, fresh.id, askedPartsMoved(plan, details)) : null
   await beforeAmendmentWrites(tools, fresh, open ? { ...plan, checks: [...(plan.checks ?? []), open] } : plan, changeOptions)
+  // What goes on to the lines, the address and the work orders: of a change about money not the words that were typed.
+  const handedOn = changeOfMoney({ before: plan.before, after: plan.after, priceDeltaLines: priced, feeAmount: null }) ? reasonHandedOn(reason) : reason
   // B-OP-015: a new delivery address with the amendment (an ACTIVE one of the customer; refused while a shipment is being prepared).
-  if (body.shipToAddressId) await moveShipTo(tools, fresh, body.shipToAddressId, reason, 'OFFICE')
+  if (body.shipToAddressId) await moveShipTo(tools, fresh, body.shipToAddressId, handedOn, 'OFFICE')
   const actorId = actorIdOf(tools)
   // A split's lines that moved whole (nothing refers to them: planAmendment checked).
   // B-CP-024: their customer's prices go first, audited (the foreign key is Restrict); one given meanwhile is named in words.
@@ -968,7 +981,7 @@ export async function amendInCommand(
   // amendment's reason — and out of the order's money and counts (`takenOut`: net and VAT 0; its sizes, unit price and cost stay for "Put
   // it back"); an APPROVED reduction of their cells is done with it.
   for (const line of plan.closing) {
-    await tx.salesOrderLine.update({ where: { id: line.id }, data: { closedShortQuantity: line.closedShortQuantity, closedShortAt: now, closedShortById: actorId, closeShortReason: reason, takenOut: true, netAmount: 0, vatAmount: 0, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
+    await tx.salesOrderLine.update({ where: { id: line.id }, data: { closedShortQuantity: line.closedShortQuantity, closedShortAt: now, closedShortById: actorId, closeShortReason: handedOn, takenOut: true, netAmount: 0, vatAmount: 0, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
   }
   const reducesDone = closedIds.length > 0 ? await reducesDoneInCommand(tools, order, closedIds) : []
   // B-W2b-374 (XF3:02): the new lines' options (the order is CONFIRMED, IN_PRODUCTION or READY: amendStateProblem).
@@ -1070,7 +1083,7 @@ export async function amendInCommand(
       const lineId = line.lineId ?? idOf.get(line.newLine!)
       return lineId ? [{ ...line, lineId }] : []
     })
-    await writeLineDetails(tools, order, written, { reason, quiet: new Set(made.map((line) => line.id)) })
+    await writeLineDetails(tools, order, written, { reason: handedOn, quiet: new Set(made.map((line) => line.id)) })
   }
   const changedLineIds = [...new Set([...plan.diff.lines.map((line) => newIds.get(line.lineId) ?? line.lineId)])]
   tools.audit({
@@ -1121,12 +1134,12 @@ export async function amendInCommand(
   const before = sizesOf(plan.before)
   let workOrders: FollowedWorkOrders = { applied: [], waiting: [] }
   if (options.workOrders !== 'later') {
-    const gap = await proposeGapsInCommand(tools, { order: { ...fresh, status: locked.status }, requestId: options.requestId ?? null, amendmentId, reason, extraOutcome: body.extraOutcome ?? null, requireOutcome: options.putBack !== true /* a put-back leaves them to production */, lineIds: changedLineIds, before }, options.autoApply)
+    const gap = await proposeGapsInCommand(tools, { order: { ...fresh, status: locked.status }, requestId: options.requestId ?? null, amendmentId, reason: handedOn, extraOutcome: body.extraOutcome ?? null, requireOutcome: options.putBack !== true /* a put-back leaves them to production */, lineIds: changedLineIds, before }, options.autoApply)
     workOrders = { applied: gap.applied, waiting: gap.waiting }
   }
   // owb-of-f1a: each line's change by the id it has now (a new line: the id it got), for the office save's quiet lines.
   const lineChanges = plan.diff.lines.map((line) => ({ change: line.change, lineId: newIds.get(line.lineId) ?? line.lineId, priceOnly: priceOnlyOf(line, plan.before) }))
-  return { amendmentId, changedLineIds, lineChanges, before, workOrders, chargeLineId }
+  return { amendmentId, changedLineIds, lineChanges, before, workOrders, chargeLineId, handedOn }
 }
 
 /** The pieces a snapshot of the order still asks for. */
@@ -1147,8 +1160,7 @@ const AMENDMENT_COLUMNS = {
   id: true,
   revision: true,
   reason: true,
-  before: true,
-  after: true,
+  ...MONEY_CHANGE_COLUMNS,
   netAmountBefore: true,
   netAmountAfter: true,
   grossAmountBefore: true,
@@ -1165,13 +1177,13 @@ async function namesOf(db: Reader, ids: readonly (string | null)[]): Promise<Map
   return new Map((await db.user.findMany({ where: { id: { in: wanted } }, select: { id: true, displayName: true } })).map((row) => [row.id, row.displayName]))
 }
 
-function amendmentViewOf(row: AmendmentRow, names: Map<string, string>) {
+function amendmentViewOf(row: AmendmentRow, names: Map<string, string>, /** They read what is typed about prices, or typed it. */ readsWhy: boolean) {
   const before = row.before as unknown as OrderSnapshot
   const after = row.after as unknown as OrderSnapshot
   return {
     id: row.id,
     revision: row.revision,
-    reason: row.reason,
+    ...reasonFor(row, readsWhy),
     createdAt: toUtcIso(row.createdAt),
     createdById: row.createdById,
     createdBy: row.createdById ? (names.get(row.createdById) ?? null) : null,
@@ -1193,8 +1205,9 @@ export async function listAmendments(caller: CommandCaller, orderId: string, que
     // gh-s1-reads (F15, B13): the one asked, or none when only the ask's state is wanted.
     const rows = query.only === 'askAcceptance' ? [] : await client.salesOrderAmendment.findMany({ where: { orderId: order.id, ...(query.amendmentId ? { id: query.amendmentId } : {}) }, select: AMENDMENT_COLUMNS, orderBy: { revision: 'desc' } })
     const names = await namesOf(client, rows.map((row) => row.createdById))
+    const readsWhy = readsPriceWords(actorOf(context), { companyId: order.companyId, partyId: order.partyId })
     // owr-s2-9 G2: whether "Ask <customer> to accept" applies now (orders.manage over the order), else why not (./ask-acceptance.ts).
     const askAcceptance = await askAcceptanceStateOf(client, mayOn(context, ORDERS_MANAGE, order), context.tenantId, order, new Date())
-    return { orderId: order.id, number: order.number, reapprovalNeededAt: order.reapprovalNeededAt === null ? null : toUtcIso(order.reapprovalNeededAt), amendments: rows.map((row) => amendmentViewOf(row, names)), askAcceptance }
+    return { orderId: order.id, number: order.number, reapprovalNeededAt: order.reapprovalNeededAt === null ? null : toUtcIso(order.reapprovalNeededAt), amendments: rows.map((row) => amendmentViewOf(row, names, readsWhy || row.createdById === context.actorId)), askAcceptance }
   })
 }

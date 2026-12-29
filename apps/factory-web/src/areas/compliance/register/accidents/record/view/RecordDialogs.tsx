@@ -10,6 +10,7 @@ import type { ReviseField } from '../../model'
 import { useWords } from '../../parts'
 import { dialogHeld, reviseFieldProblems } from '../dialogs'
 import type { DialogState, RecordDialog, ReportRecordActions, ReportRecordModel } from '../view-model'
+import { sized } from '../../../../../../lib/size'
 
 /**
  * The report's dialogs (B-W2b-357): Close (what quality found and did), Record in the accident log / a revision / the authority
@@ -124,7 +125,7 @@ function DialogBody({ dialog, report, model, tried, change }: { dialog: RecordDi
               <Input value={dialog.draft.batchNumber} onChange={(event) => change({ ...dialog, draft: { ...dialog.draft, batchNumber: event.target.value } })} maxLength={100} className="fw-acc-mono" />
             </Field>
             <Field label={t('intake.size')}>
-              <Input value={dialog.draft.size} onChange={(event) => change({ ...dialog, draft: { ...dialog.draft, size: event.target.value } })} maxLength={20} />
+              <Input value={sized(dialog.draft.size)} onChange={(event) => change({ ...dialog, draft: { ...dialog.draft, size: event.target.value } })} maxLength={20} />
             </Field>
             <Field label={t('intake.occurredOn')}>
               <DateField value={dialog.draft.occurredOn} onChange={(value) => change({ ...dialog, draft: { ...dialog.draft, occurredOn: value } })} max={model.today} clearable />

@@ -85,6 +85,11 @@ interface Frame {
 
 /** Pixels at most (a guard against a header that claims a giant picture). */
 export const MAX_JPEG_PIXELS = 80_000_000
+/** The numbers of all its blocks together (each takes two bytes): eighty million points with colours at half their size. */
+const MAX_JPEG_NUMBERS = 170_000_000
+/** How often its blocks are gone through: a picture that comes sharper pass by pass has some ten passes. */
+const MAX_JPEG_PASSES = 200
+const MAX_JPEG_VISITS = 100_000_000
 
 class BitReader {
   private bitBuffer = 0
@@ -397,6 +402,8 @@ export function jpegScaleFor(width: number, height: number, minEdge: number): 1 
 
 const u16 = (data: Uint8Array, at: number): number => (data[at]! << 8) | data[at + 1]!
 
+const blocksOf = (components: readonly Component[]): number => components.reduce((sum, component) => sum + component.paddedPerLine * component.paddedPerColumn, 0)
+
 /**
  * Decodes a JPEG to RGB at `scale`/8 of its size (or at the reduction `minEdge` asks: the smallest that keeps the longer
  * side at least that many pixels). Throws CodecError for what it does not read.
@@ -413,6 +420,8 @@ export function decodeJpeg(data: Uint8Array, options: { readonly minEdge?: numbe
   let orientation = 1
   let offset = 2
 
+  let passes = 0
+  let visits = 0
   while (offset < data.length) {
     if (data[offset] !== 0xff) {
       offset += 1
@@ -500,8 +509,9 @@ export function decodeJpeg(data: Uint8Array, options: { readonly minEdge?: numbe
           component.blocksPerColumn = Math.ceil(Math.ceil((height * component.v) / maxV) / 8)
           component.paddedPerLine = mcusPerLine * component.h
           component.paddedPerColumn = mcusPerColumn * component.v
-          component.coefficients = new Int16Array(component.paddedPerLine * component.paddedPerColumn * 64)
         }
+        if (blocksOf(components) * 64 > MAX_JPEG_NUMBERS) throw new CodecError('The picture is too large to read here.')
+        for (const component of components) component.coefficients = new Int16Array(component.paddedPerLine * component.paddedPerColumn * 64)
         frame = { progressive: marker === 0xc2, width, height, components, maxH, maxV, mcusPerLine, mcusPerColumn }
         break
       }
@@ -529,6 +539,8 @@ export function decodeJpeg(data: Uint8Array, options: { readonly minEdge?: numbe
         for (const component of components) {
           if ((needsDc && !component.dc) || (needsAc && !component.ac)) throw new CodecError('A scan uses a Huffman table that is not defined.')
         }
+        visits += blocksOf(components)
+        if (++passes > MAX_JPEG_PASSES || visits > MAX_JPEG_VISITS) throw new CodecError('The picture is written in too many passes to read here.')
         offset = decodeScan(data, segmentEnd, frame, { components, ss, se, ah, al }, restartInterval)
         continue
       }

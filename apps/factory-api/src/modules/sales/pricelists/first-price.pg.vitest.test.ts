@@ -16,6 +16,8 @@ import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { readCatalogue } from '../portal-ordering/catalogue'
 import { everHadList, ownWithoutList } from '../portal-ordering/no-list'
+import { priceListFor } from '../../parties/company-terms/in-force'
+import { portalChainOf } from '../../pricing/portal'
 import { priceChainOf } from './store'
 
 /**
@@ -70,9 +72,9 @@ const look = (query: string, session = 'writer') => ok(session, 'GET', `/sales/f
 
 /** What an order of this customer finds for a product on a day. */
 async function found(styleId: string, partyId: string | null = null, day = TODAY, companyId = companyA): Promise<string | null> {
-  const partyListId = partyId ? ((await admin('SELECT "priceListId" FROM "Party" WHERE id = $1', [partyId]))[0]!.priceListId as string | null) : null
   return database.withScope({ audience: 'office', tenantId: tenant, actorId: newId() }, async (client) => {
-    const chain = await priceChainOf(client, { companyId, currency: 'EUR', partyListId, pinnedVersionId: null, day, styleIds: [styleId] })
+    const party = partyId ? await client.party.findUniqueOrThrow({ where: { id: partyId }, select: { id: true, priceListId: true } }) : null
+    const chain = await priceChainOf(client, { companyId, currency: 'EUR', partyListId: party ? await priceListFor(client, party, companyId) : null, pinnedVersionId: null, day, styleIds: [styleId] })
     return chain.levels.flatMap((level) => level.entries)[0]?.unitPrice ?? null
   })
 }
@@ -83,6 +85,18 @@ async function product(code: string, companyId: string | null = null): Promise<s
   const columns = (await admin<{ column_name: string }>(`SELECT column_name FROM information_schema.columns WHERE table_name = 'Style' AND is_generated = 'NEVER'`)).map((row) => row.column_name).filter((name) => !['id', 'code', 'name', 'companyId', 'brandId', 'brandPartyId'].includes(name))
   const list = columns.map((name) => `"${name}"`).join(', ')
   await admin(`INSERT INTO "Style" (id, code, name, "companyId", ${list}) SELECT $1, $2, $3, $4, ${list} FROM "Style" WHERE id = $5`, [id, code, `Demo ${code}`, companyId, jacket])
+  return id
+}
+/** What the same customer reads on the portal: never another price than the order's. */
+const portalPrice = (styleId: string, partyId: string, companyId = companyA): Promise<string | null> =>
+  asOffice(async (client) => (await portalChainOf(client, { companyId, partyId, currency: 'EUR', day: TODAY, styleIds: [styleId] })).levels.flatMap((level) => level.entries)[0]?.unitPrice ?? null)
+/** A made-up customer of every company, with no price list. */
+async function customer(code: string): Promise<string> {
+  const id = newId()
+  const columns = (await admin<{ column_name: string }>(`SELECT column_name FROM information_schema.columns WHERE table_name = 'Party' AND is_generated = 'NEVER' AND column_name NOT IN ('id', 'code', 'legalName', 'tradeName', 'priceListId', 'companyId')`)).map((row) => `"${row.column_name}"`).join(', ')
+  await admin(`ALTER TABLE "Party" DISABLE TRIGGER USER`)
+  await admin(`INSERT INTO "Party" (id, code, "legalName", "tradeName", "priceListId", "companyId", ${columns}) SELECT $1, $2, $3, NULL, NULL, NULL, ${columns} FROM "Party" WHERE id = $4`, [id, code, `Demo ${code}`, P4])
+  await admin(`ALTER TABLE "Party" ENABLE TRIGGER USER`)
   return id
 }
 const listsOf = (companyId = companyA) => admin(`SELECT id, code, name, kind, "baseListId" FROM "PriceList" WHERE "companyId" = $1 ORDER BY "createdAt", code`, [companyId])
@@ -205,7 +219,7 @@ describe('the way back', () => {
   it('takes the price away and leaves the others; pressed twice it is done once', async () => {
     const hat = await product('T-HAT')
     const made = await ok('writer', 'POST', '/sales/first-price', price(hat, '30'), 201)
-    expect(await ok('second', 'POST', `/sales/first-price/${made.entryId}/take-back`)).toEqual({ undone: true })
+    expect(await ok('second', 'POST', `/sales/first-price/${made.entryId}/take-back`)).toEqual({ undone: true, took: 0 })
     expect(await found(hat)).toBeNull()
     expect(await found(jacket)).toBe('480')
     // Typed again, another price: in force again.
@@ -260,9 +274,23 @@ describe('the way back', () => {
     for (const table of ['PriceListVersion', 'PriceListEntry']) await admin(`ALTER TABLE "${table}" ENABLE TRIGGER USER`)
     const made = await ok('writer', 'POST', '/sales/first-price', price(bag, '5'), 201)
     expect(await found(bag)).toBe('5')
-    expect(await ok('writer', 'POST', `/sales/first-price/${made.entryId}/take-back`)).toEqual({ undone: true })
+    expect(await ok('writer', 'POST', `/sales/first-price/${made.entryId}/take-back`)).toEqual({ undone: true, took: 0 })
     expect(await found(bag)).toBeNull()
     expect((await entriesOf(list!.id)).filter((row) => row.styleId === bag).map((row) => row.versionId)).toEqual([ended])
+  })
+
+  it('leaves the price of a draft that got quantity steps', async () => {
+    const [list] = await listsOf()
+    const scarf = await product('T-TOOK')
+    const made = await ok('writer', 'POST', '/sales/first-price', price(scarf, '41.5'), 201)
+    // The next version is written already and has the price too: somebody gives it a step there.
+    const inDraft = (await admin(`SELECT e.id, e."versionId" FROM "PriceListEntry" e JOIN "PriceListVersion" v ON v.id = e."versionId" WHERE v."listId" = $1 AND v.status = 'DRAFT' AND e."styleId" = $2`, [list!.id, scarf]))[0]!
+    await admin(`ALTER TABLE "PriceBreak" DISABLE TRIGGER USER`)
+    await admin(`INSERT INTO "PriceBreak" (id, "tenantId", "versionId", "entryId", "minQuantity", "unitPrice") VALUES ($1, $2, $3, $4, 50, 39)`, [newId(), tenant, inDraft.versionId, inDraft.id])
+    await admin(`ALTER TABLE "PriceBreak" ENABLE TRIGGER USER`)
+    expect(await ok('writer', 'POST', `/sales/first-price/${made.entryId}/take-back`)).toEqual({ undone: true, took: 0 })
+    expect((await entriesOf(list!.id)).filter((row) => row.styleId === scarf).map((row) => row.status)).toEqual(['DRAFT'])
+    expect(await found(scarf)).toBeNull()
   })
 
   it('never takes away a price that this window did not write', async () => {
@@ -322,12 +350,137 @@ describe('for one customer', () => {
     expect((await listsOf(companyB)).length).toBe(2)
   })
 
-  it('an agreed price, and a list with others in it, are left to their own pages', async () => {
-    const cap = await product('T-CAP')
-    const [own] = await admin(`SELECT "priceListId" AS id FROM "Party" WHERE id = $1`, [P4])
-    // Company B's order of a customer priced from company A's list.
-    expect(await no('writer', { companyId: companyB, styleId: cap, unitPrice: '5', partyId: P4 })).toBe('refusal/OTHER_LIST')
-    expect((await listsOf()).find((list) => list.id === own!.id)).toBeDefined()
+  it('a customer of two companies gets a price of their own at each: in their terms there, the same on the portal', async () => {
+    const [who, cap, belt] = [await customer('T-TWO'), await product('T-CAP'), await product('T-STRAP')]
+    const atA = await ok('writer', 'POST', '/sales/first-price', price(cap, '25', { partyId: who }), 201)
+    // At company B their list prices nothing: every product is without a price of theirs there.
+    const seen = await ok('writer', 'GET', `/sales/first-price?companyId=${companyB}&styleId=${cap}&partyId=${who}`)
+    expect(seen.customer).toMatchObject({ no: null, may: true })
+    expect((await ok('writer', 'GET', `/sales/first-price?companyId=${companyB}&partyId=${who}`)).products.map((row: Json) => row.id)).toContain(cap)
+    const atB = await ok('writer', 'POST', '/sales/first-price', { companyId: companyB, styleId: cap, unitPrice: '29', partyId: who }, 201)
+    expect(atB.list.id).not.toBe(atA.list.id)
+    for (const [company, amount] of [[companyA, '25'], [companyB, '29']] as const) {
+      expect(await found(cap, who, TODAY, company)).toBe(amount)
+      expect(await portalPrice(cap, who, company)).toBe(amount)
+    }
+    // A second product goes into the same list; the terms they have there stay what they are.
+    await admin(`UPDATE "PartyCompanyTerms" SET "poNumberRequired" = true WHERE "partyId" = $1 AND "companyId" = $2`, [who, companyB]).catch(() => undefined)
+    expect((await ok('writer', 'POST', '/sales/first-price', { companyId: companyB, styleId: belt, unitPrice: '7', partyId: who }, 201)).list.id).toBe(atB.list.id)
+    expect(await admin(`SELECT count(*)::int AS n FROM "PartyCompanyTerms" WHERE "partyId" = $1 AND "endedAt" IS NULL`, [who])).toEqual([{ n: 1 }])
+  })
+
+  it('a list that others fall back to is left to its own page; the day it is taken away, the customer gets a price of their own', async () => {
+    const [who, cap] = [await customer('T-SHARES'), await product('T-VISOR')]
+    const { list } = await ok('writer', 'POST', '/sales/price-lists', { companyId: companyA, code: 'T-SHARED', name: 'Demo shared', kind: 'CUSTOMER', currency: 'EUR' }, 201)
+    await ok('writer', 'POST', '/sales/price-lists', { companyId: companyA, code: 'T-BELOW', name: 'Demo below', kind: 'CUSTOMER', currency: 'EUR', baseListId: list.id }, 201)
+    await ok('writer', 'POST', `/sales/price-lists/${list.id}/customers`, { partyIds: [who] })
+    expect(await no('writer', price(cap, '5', { partyId: who }))).toBe('refusal/OTHER_LIST')
+    await ok('writer', 'POST', `/sales/price-lists/${list.id}/customers/remove`, { partyIds: [who] })
+    expect((await look(`&styleId=${cap}&partyId=${who}`)).customer).toMatchObject({ no: null, price: null, may: true })
+    const made = await ok('writer', 'POST', '/sales/first-price', price(cap, '5', { partyId: who }), 201)
+    expect(made.list.id).not.toBe(list.id)
+    // Today, in an order and on the portal: in their terms with this company, for their history keeps one list a day.
+    expect([await found(cap, who), await portalPrice(cap, who)]).toEqual(['5', '5'])
+    expect((await listsOf()).filter((row) => row.name === 'Demo T-SHARES')).toHaveLength(1)
+    // The list's own page names them, counts them, and is not put away while they have it.
+    const page = async (listId: string) => (await ok('writer', 'GET', `/sales/price-lists/${listId}`)).list as Json
+    const own = await page(made.list.id)
+    expect(own).toMatchObject({ customers: [{ id: who, from: null, atCompanies: [{ id: companyA }] }] })
+    expect((await ok('writer', 'GET', `/sales/price-lists?companyId=${companyA}`)).lists.find((row: Json) => row.id === made.list.id)).toMatchObject({ customers: 1 })
+    expect((await call('writer', 'POST', `/sales/price-lists/${made.list.id}/archive`, { version: own.version })).statusCode).toBe(409)
+    // Taken away there, they have none again; twice says so.
+    await ok('writer', 'POST', `/sales/price-lists/${made.list.id}/customers/remove`, { partyIds: [who] })
+    expect((await page(made.list.id)).customers).toEqual([])
+    expect(await found(cap, who)).toBeNull()
+    expect((await call('writer', 'POST', `/sales/price-lists/${made.list.id}/customers/remove`, { partyIds: [who] })).statusCode).toBe(400)
+  })
+
+  it('a list given on its own page wins over the one their terms name, and leaves their list of another company', async () => {
+    const [who, cap] = [await customer('T-WINS'), await product('T-GOGGLE')]
+    const atA = await ok('writer', 'POST', '/sales/first-price', price(cap, '9', { partyId: who }), 201)
+    await ok('writer', 'POST', '/sales/first-price', { companyId: companyB, styleId: cap, unitPrice: '11', partyId: who }, 201)
+    const { list } = await ok('writer', 'POST', '/sales/price-lists', { companyId: companyB, code: 'T-LATER', name: 'Demo later', kind: 'CUSTOMER', currency: 'EUR' }, 201)
+    expect((await ok('writer', 'POST', `/sales/price-lists/${list.id}/customers`, { partyIds: [who] })).list.customers).toMatchObject([{ id: who, atCompanies: [{ id: companyB }] }])
+    // The new list has no price for it yet; at the first company nothing moved.
+    expect([await found(cap, who, TODAY, companyB), await found(cap, who)]).toEqual([null, '9'])
+    expect((await ok('writer', 'GET', `/sales/price-lists/${atA.list.id}`)).list.customers).toMatchObject([{ id: who, atCompanies: [] }])
+    // Given again nothing changes.
+    await ok('writer', 'POST', `/sales/price-lists/${list.id}/customers`, { partyIds: [who] })
+    expect(await admin(`SELECT count(*)::int AS n FROM "PartyCompanyTerms" WHERE "partyId" = $1 AND "endedAt" IS NULL AND "priceListId" = $2`, [who, list.id])).toEqual([{ n: 1 }])
+    // Not for a day to come, in the terms as little as in their history.
+    const { list: next } = await ok('writer', 'POST', '/sales/price-lists', { companyId: companyB, code: 'T-NEXT', name: 'Demo next', kind: 'CUSTOMER', currency: 'EUR' }, 201)
+    const later = await call('writer', 'POST', `/sales/price-lists/${next.id}/customers`, { partyIds: [who], validFrom: addDays(TODAY, 30) })
+    expect([later.statusCode, later.json().error.issues[0].path]).toEqual([400, 'body/validFrom'])
+  })
+
+  it('a list of every company, in the terms of a customer with one of them: a person of another company reads neither the customer nor the count', async () => {
+    const [who, cap] = [await customer('T-AT-B'), await product('T-GAITER')]
+    await ok('writer', 'POST', '/sales/first-price', price(cap, '9', { partyId: who }), 201)
+    await ok('writer', 'POST', '/sales/first-price', { companyId: companyB, styleId: cap, unitPrice: '29', partyId: who }, 201)
+    const { list } = await ok('writer', 'POST', '/sales/price-lists', { companyId: null, code: 'T-ALL-B', name: 'Demo everywhere, by terms', kind: 'CUSTOMER', currency: 'EUR' }, 201)
+    await admin(`UPDATE "PartyCompanyTerms" SET "priceListId" = $2 WHERE "partyId" = $1 AND "companyId" = $3 AND "endedAt" IS NULL`, [who, list.id, companyB])
+    SESSIONS.onlyA = office(WRITER, [companyA])
+    const seen = async (session: string) => [(await ok(session, 'GET', `/sales/price-lists/${list.id}`)).list.customers.map((row: Json) => row.atCompanies.map((at: Json) => at.id)), (await ok(session, 'GET', '/sales/price-lists')).lists.find((row: Json) => row.id === list.id).customers]
+    expect(await seen('writer')).toEqual([[[companyB]], 1])
+    expect(await seen('onlyA')).toEqual([[], 0])
+  })
+
+  it('a list of every company leaves the one in their terms with a company, and its page names that company', async () => {
+    const [who, cap] = [await customer('T-GROUPWIDE'), await product('T-SNOOD')]
+    await ok('writer', 'POST', '/sales/first-price', price(cap, '9', { partyId: who }), 201)
+    await ok('writer', 'POST', '/sales/first-price', { companyId: companyB, styleId: cap, unitPrice: '29', partyId: who }, 201)
+    await admin(`UPDATE "Party" SET "priceListId" = NULL WHERE id = $1`, [who])
+    await admin(`ALTER TABLE "PartyPriceListAssignment" DISABLE TRIGGER USER`)
+    await admin(`DELETE FROM "PartyPriceListAssignment" WHERE "partyId" = $1`, [who])
+    await admin(`ALTER TABLE "PartyPriceListAssignment" ENABLE TRIGGER USER`)
+    const { list } = await ok('writer', 'POST', '/sales/price-lists', { companyId: null, code: 'T-ALL', name: 'Demo everywhere', kind: 'CUSTOMER', currency: 'EUR' }, 201)
+    expect((await ok('writer', 'POST', `/sales/price-lists/${list.id}/customers`, { partyIds: [who] })).list.customers).toMatchObject([{ id: who, atCompanies: [], notAt: [{ id: companyB }] }])
+    expect(await found(cap, who, TODAY, companyB)).toBe('29')
+    // Taken off again it goes from everywhere else, and the one at the company stays still.
+    expect((await ok('writer', 'POST', `/sales/price-lists/${list.id}/customers/remove`, { partyIds: [who] })).list.customers).toEqual([])
+    expect(await found(cap, who, TODAY, companyB)).toBe('29')
+  })
+
+  it('a list of one company given to a customer who has one of every company holds with that company alone; taken away, the first holds again', async () => {
+    const [who, cap] = [await customer('T-EVERYWHERE'), await product('T-EVERYWHERE-CAP')]
+    const given = async (code: string, companyId: string | null) => {
+      const { list } = await ok('writer', 'POST', '/sales/price-lists', { companyId, code, name: `Demo ${code}`, kind: 'CUSTOMER', currency: 'EUR' }, 201)
+      return { id: list.id as string, page: (await ok('writer', 'POST', `/sales/price-lists/${list.id}/customers`, { partyIds: [who] })).list as Json }
+    }
+    const wide = await given('T-WIDE', null)
+    await ok('writer', 'POST', '/sales/first-price', price(cap, '9', { partyId: who }), 201)
+    expect([await found(cap, who), await found(cap, who, TODAY, companyB)]).toEqual(['9', '9'])
+
+    const atB = await given('T-ONLY-B', companyB)
+    expect(atB.page.customers).toMatchObject([{ id: who, atCompanies: [{ id: companyB }] }])
+    // The new list has no price for it yet; with the first company nothing moved, and the page of the wide list says where it does not hold.
+    expect([await found(cap, who), await found(cap, who, TODAY, companyB)]).toEqual(['9', null])
+    expect((await ok('writer', 'GET', `/sales/price-lists/${wide.id}`)).list.customers).toMatchObject([{ id: who, notAt: [{ id: companyB }] }])
+
+    await ok('writer', 'POST', `/sales/price-lists/${atB.id}/customers/remove`, { partyIds: [who] })
+    expect([await found(cap, who), await found(cap, who, TODAY, companyB)]).toEqual(['9', '9'])
+    await ok('writer', 'POST', `/sales/price-lists/${wide.id}/customers/remove`, { partyIds: [who] })
+  })
+
+  it('one person takes a list away while another gives the next one: what the other gave stays, and the first is told', async () => {
+    const [who, cap] = [await customer('T-CROSS'), await product('T-CROSSED')]
+    await ok('writer', 'POST', '/sales/first-price', price(cap, '9', { partyId: who }), 201)
+    const mine = await ok('writer', 'POST', '/sales/first-price', { companyId: companyB, styleId: cap, unitPrice: '11', partyId: who }, 201)
+    const { list: next } = await ok('writer', 'POST', '/sales/price-lists', { companyId: companyB, code: 'T-CROSS-NEXT', name: 'Demo crossed', kind: 'CUSTOMER', currency: 'EUR' }, 201)
+    await admin('BEGIN')
+    let press: ReturnType<typeof call>
+    try {
+      // The other one holds the customer, as every such press does, and gives the next list in their terms.
+      await admin('SELECT id FROM "Party" WHERE id = $1 FOR UPDATE', [who])
+      press = call('writer', 'POST', `/sales/price-lists/${mine.list.id}/customers/remove`, { partyIds: [who] })
+      void press.then(() => undefined)
+      for (let look = 0; look < 200 && (await admin<{ n: number }>('SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted'))[0]!.n === 0; look += 1) await new Promise((resolve) => setTimeout(resolve, 10))
+      await admin(`UPDATE "PartyCompanyTerms" SET "priceListId" = $3, version = version + 1 WHERE "partyId" = $1 AND "companyId" = $2 AND "endedAt" IS NULL`, [who, companyB, next.id])
+    } finally {
+      await admin('COMMIT')
+    }
+    expect((await press!).statusCode).toBe(400)
+    expect(await admin(`SELECT "priceListId" AS list FROM "PartyCompanyTerms" WHERE "partyId" = $1 AND "companyId" = $2 AND "endedAt" IS NULL`, [who, companyB])).toEqual([{ list: next.id }])
   })
 })
 
@@ -416,7 +569,7 @@ describe('who may', () => {
 
   it('giving a customer a list of their own is a change of the customer', async () => {
     const pin = await product('T-PIN')
-    const refusedFor = await call('noCustomers', 'POST', '/sales/first-price', price(pin, '3', { partyId: P3 }))
+    const refusedFor = await call('noCustomers', 'POST', '/sales/first-price', price(pin, '3', { partyId: await customer('T-NEW') }))
     expect(refusedFor.statusCode, refusedFor.body).toBe(403)
     // The customer that has one needs no such change.
     await ok('noCustomers', 'POST', '/sales/first-price', price(pin, '3', { partyId: P4 }), 201)
@@ -481,4 +634,26 @@ describe('a list that is somebody’s work', () => {
     expect(seen.everyone).toMatchObject({ no: 'WRITTEN', list: { id: second.id } })
     expect(await found(other, null, TODAY, companyB)).toBeNull()
   })
+
+  it('the database itself takes no price into a version whose days are over', async () => {
+    const [one, two] = [await product('T-OVER'), await product('T-OPEN')]
+    const { list } = await ok('writer', 'POST', '/sales/price-lists', { companyId: companyA, code: 'T-ENDED', name: 'Demo ended', kind: 'CUSTOMER', currency: 'EUR' }, 201)
+    const days = (await admin(`SELECT to_char((now() AT TIME ZONE 'Europe/Rome')::date - 40, 'YYYY-MM-DD') AS first, to_char((now() AT TIME ZONE 'Europe/Rome')::date - 1, 'YYYY-MM-DD') AS yesterday, to_char((now() AT TIME ZONE 'Europe/Rome')::date, 'YYYY-MM-DD') AS today`))[0]!
+    const version = newId()
+    /** As it stands after its season: no command writes one back in time. */
+    const stands = async (validTo: string | null): Promise<void> => {
+      await admin(`ALTER TABLE "PriceListVersion" DISABLE TRIGGER USER`)
+      await admin(`INSERT INTO "PriceListVersion" (id, "tenantId", "listId", revision, status, "validFrom", "validTo", "updatedAt") VALUES ($1, $2, $3, 2, 'ACTIVE', $4, $5, now()) ON CONFLICT (id) DO UPDATE SET "validTo" = EXCLUDED."validTo"`, [version, tenant, list.id, days.first, validTo])
+      await admin(`ALTER TABLE "PriceListVersion" ENABLE TRIGGER USER`)
+    }
+    const write = (styleId: string) => admin(`INSERT INTO "PriceListEntry" (id, "tenantId", "versionId", "styleId", "unitPrice", "updatedAt") VALUES ($1, $2, $3, $4, 12, now())`, [newId(), tenant, version, styleId])
+    await stands(days.yesterday)
+    await expect(write(one)).rejects.toThrow(/ended on .*; no price goes into it any more/)
+    // Its last day is still a day of its own.
+    await stands(days.today)
+    await write(one)
+    await stands(null)
+    await write(two)
+  })
+
 })

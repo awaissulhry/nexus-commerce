@@ -47,11 +47,11 @@ export default defineReport({
         where: {
           AND: [
             scopeWhere(actorOfRun(run), ORDERS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.ShipmentWhereInput,
-            // A day's slack on each side of the UTC instants; the site's day decides below.
+            // A day's slack on each side of the UTC instants; the company's day decides below.
             { status: { in: ['SHIPPED', 'DELIVERED'] }, shippedAt: { gte: new Date(Date.parse(`${range.from}T00:00:00Z`) - 86_400_000), lt: new Date(Date.parse(`${range.to}T00:00:00Z`) + 2 * 86_400_000) } },
           ],
         },
-        select: { id: true, number: true, shippedAt: true, salesOrderId: true, salesOrder: { select: { id: true, number: true, promiseDate: true, party: { select: { tradeName: true, legalName: true } } } } },
+        select: { id: true, companyId: true, number: true, shippedAt: true, salesOrderId: true, salesOrder: { select: { id: true, number: true, promiseDate: true, party: { select: { tradeName: true, legalName: true } } } } },
         orderBy: [{ shippedAt: 'desc' }, { id: 'desc' }],
         take: run.limit + 1,
       }),
@@ -59,7 +59,7 @@ export default defineReport({
     // B-OP-045 (order page N6): a shipment of several orders names them all and is on time by the earliest promise among them.
     const { refs, promises } = await run.caller.withClient(async (db) => ({ refs: await orderRefsOfShipments(db, found), promises: await earliestPromisesOf(db, found) }))
     const rows = found
-      .map((row) => ({ row, shippedOn: row.shippedAt ? businessDate(row.shippedAt) : null }))
+      .map((row) => ({ row, shippedOn: row.shippedAt ? businessDate(row.shippedAt, run.days.zone(row.companyId)) : null }))
       .filter(({ shippedOn }) => shippedOn !== null && shippedOn >= range.from && shippedOn <= range.to)
       .slice(0, run.limit)
       .map(({ row, shippedOn }) => {

@@ -1,4 +1,5 @@
-import type { MinorUnits } from '../../core/money'
+import type { CurrencyCode, MinorUnits } from '../../core/money'
+import { formatDate, formatMoney } from '../../documents/format'
 import type { BusinessDate } from '../../core/time'
 import type { LadderStep } from '../ladder'
 
@@ -18,64 +19,35 @@ import type { LadderStep } from '../ladder'
 
 export const NOTICE_WORDING_TO_CONFIRM = 'The payment received notice is a placeholder text: confirm its wording with the accountant before switching the notice on.'
 
-export interface NoticeLine {
-  readonly number: string
-  readonly amount: MinorUnits
-}
-
 export interface PaymentNoticeInput {
   readonly language: 'it' | 'en'
   readonly companyName: string
   readonly customerName: string
-  readonly currency: string
-  readonly amount: MinorUnits
   readonly receivedOn: BusinessDate
-  /** The invoices (and deposit requests, by their order's number) it was placed on. */
-  readonly placed: readonly NoticeLine[]
-  /** What is not placed yet (kept on account). */
+  readonly currency: CurrencyCode
+  readonly amount: MinorUnits
+  /** The invoices (and the orders of deposit requests) it was placed on, by their numbers. */
+  readonly placed: readonly { readonly number: string; readonly amount: MinorUnits }[]
+  /** What of it is not placed yet (kept on account). */
   readonly unplaced: MinorUnits
 }
 
-const money = (amount: MinorUnits, currency: string, language: 'it' | 'en'): string => {
-  const whole = Math.trunc(Math.abs(amount) / 100)
-  const cents = String(Math.abs(amount) % 100).padStart(2, '0')
-  const grouped = String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, language === 'it' ? '.' : ',')
-  return `${amount < 0 ? '-' : ''}${grouped}${language === 'it' ? ',' : '.'}${cents} ${currency}`
-}
-const dayWords = (day: BusinessDate, language: 'it' | 'en'): string => (language === 'it' ? `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}` : day)
-
-/** The customer's notice in its language (it, else en). */
-export function paymentNoticeMail(input: PaymentNoticeInput): { readonly subject: string; readonly body: string } {
-  const { language } = input
-  const amount = money(input.amount, input.currency, language)
-  const lines = input.placed.map((line) => `- ${line.number}: ${money(line.amount, input.currency, language)}`)
-  if (language === 'it') {
-    return {
-      subject: `Pagamento ricevuto - ${input.companyName}`,
-      body: [
-        `Gentile ${input.customerName},`,
-        '',
-        `abbiamo ricevuto il Vostro pagamento di ${amount} in data ${dayWords(input.receivedOn, language)}.`,
-        ...(lines.length > 0 ? ['', 'È stato imputato a:', ...lines] : []),
-        ...(input.unplaced > 0 ? ['', `${money(input.unplaced, input.currency, language)} restano a Vostro credito.`] : []),
-        '',
-        'Grazie.',
-        input.companyName,
-      ].join('\n'),
-    }
-  }
+/**
+ * The customer's notice in its language (it, else en), said twice. `body` stands in the customer's own chat, read by everybody of theirs: it names no
+ * sum. `textWithSums` is what the mail itself says, with the sums, while everybody it goes to reads prices.
+ */
+export function paymentNoticeMail(input: PaymentNoticeInput): { readonly subject: string; readonly body: string; readonly textWithSums: string } {
+  const { language, placed, unplaced } = input
+  const it = language === 'it'
+  const day = formatDate(input.receivedOn, language)
+  const sum = (amount: MinorUnits) => formatMoney(amount, input.currency, language)
+  const text = (first: string, lines: readonly string[], left: readonly string[]) =>
+    [it ? `Gentile ${input.customerName},` : `Dear ${input.customerName},`, '', first, ...(lines.length > 0 ? ['', it ? 'È stato imputato a:' : 'It was placed on:', ...lines] : []), ...left, '', it ? 'Grazie.' : 'Thank you.', input.companyName].join('\n')
+  const rest = placed.length > 0 ? (it ? 'Una parte resta a Vostro credito.' : 'A part of it stays on your account as a credit.') : it ? 'Resta a Vostro credito.' : 'It stays on your account as a credit.'
   return {
-    subject: `Payment received - ${input.companyName}`,
-    body: [
-      `Dear ${input.customerName},`,
-      '',
-      `we received your payment of ${amount} on ${dayWords(input.receivedOn, language)}.`,
-      ...(lines.length > 0 ? ['', 'It was placed on:', ...lines] : []),
-      ...(input.unplaced > 0 ? ['', `${money(input.unplaced, input.currency, language)} stays on your account as a credit.`] : []),
-      '',
-      'Thank you.',
-      input.companyName,
-    ].join('\n'),
+    subject: it ? 'Abbiamo ricevuto il vostro pagamento' : 'We received your payment',
+    body: text(it ? `abbiamo ricevuto il Vostro pagamento del ${day}.` : `we received your payment of ${day}.`, placed.map((line) => `- ${line.number}`), unplaced > 0 ? ['', rest] : []),
+    textWithSums: text(it ? `abbiamo ricevuto il Vostro pagamento di ${sum(input.amount)} del ${day}.` : `we received your payment of ${sum(input.amount)} of ${day}.`, placed.map((line) => `- ${line.number}: ${sum(line.amount)}`), unplaced > 0 ? ['', it ? `Restano a Vostro credito ${sum(unplaced)}.` : `${sum(unplaced)} stays on your account as a credit.`] : []),
   }
 }
 
@@ -84,7 +56,7 @@ export const NOTICE_HELD = {
   SWITCHED_OFF: "The company's payment received notice to customers is switched off (the Owner's switch).",
   NOT_A_TRANSFER: 'Only a bank transfer (typed, matched from the bank or a Ri.Ba. paid) is told this way: the card provider tells its own.',
   VOIDED: 'The payment was voided before the notice went.',
-  NO_CONTACT: 'No active contact of the customer receives invoices with an e-mail address.',
+  NO_CONTACT: 'Nobody of the customer who sees prices gets invoices by e-mail.',
 } as const
 export type NoticeHeld = keyof typeof NOTICE_HELD
 

@@ -57,6 +57,8 @@ export function GiveWindow({ open, onClose, from, team: given, onChanged, naming
   const feedback = useConfirmFeedback()
   const [team, setTeam] = useState<BasketTeam | null>(given ?? null)
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>(given ? 'ready' : 'loading')
+  /** Read again: "Try again", or the network is back. */
+  const [tries, setTries] = useState(0)
   const [said, setSaid] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [readAt, setReadAt] = useState(() => Date.now())
@@ -89,7 +91,12 @@ export function GiveWindow({ open, onClose, from, team: given, onChanged, naming
     return () => {
       live = false
     }
-  }, [open, api])
+  }, [open, api, tries])
+  const missed = useRef(false)
+  missed.current = open && state === 'failed'
+  useEffect(() => {
+    if (online && missed.current) setTries((before) => before + 1)
+  }, [online])
 
   if (!me || !from) return null
   const words = (n: number) => tb('give.person', { n })
@@ -175,6 +182,8 @@ export function GiveWindow({ open, onClose, from, team: given, onChanged, naming
 
   const onAction = (action: GiveAction) => {
     switch (action.type) {
+      case 'retry':
+        return setTries((before) => before + 1)
       case 'close':
         return onClose()
       case 'person':
@@ -226,6 +235,7 @@ export function GiveWindow({ open, onClose, from, team: given, onChanged, naming
           orders: team && from.kind === 'personOrder' ? giveOrdersOf(team, from.key) : null,
           readAt,
           said,
+          online,
           busy,
           noNames: team ? namesNoWorkers(team) : false,
         }}

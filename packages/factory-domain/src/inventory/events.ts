@@ -162,6 +162,13 @@ export const events = [
     live: { permission: 'inventory.issue', floor: 'inventory.issue', fields: ['workOrderId', 'number', 'reversedId', 'of'] },
   }),
   defineEvent({
+    type: 'inventory.receipt_priced',
+    context: 'inventory',
+    description: 'The price of goods that were in stock without one is known now: every move of them has its value.',
+    payload: z.strictObject({ receiptId: z.uuid(), number: z.string(), purchaseOrderId: z.uuid() }),
+    live: { permission: 'inventory.stock.view', fields: ['receiptId', 'number'] },
+  }),
+  defineEvent({
     type: 'inventory.receipt_posted',
     context: 'inventory',
     description: 'Goods were received against a purchase order: the receipt, its lots and hides, and its moves are in the ledger.',

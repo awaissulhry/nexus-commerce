@@ -11,6 +11,7 @@ import { ListFrame } from '../../../../../../list-frame/ListFrame'
 import { decimalText, REVISION_TONE } from '../../../model'
 import type { TreeNode } from '../api'
 import { depthHeld, ready, treeRowId, type BomDepthActions, type BomDepthModel } from '../model'
+import { counted, wordFor } from '@nexus/factory-domain/product/units/words'
 
 /**
  * Style › Materials (BOM) › Sub-assemblies (B-W2b-241 on B-W2b-223's structure; design style.bom.tree "Armour insert,
@@ -56,7 +57,7 @@ export function TreeSection({ model, actions, prefix }: { model: BomDepthModel; 
             </Link>{' '}
             {data.subAssembly.style.name}
           </span>
-          <span className="fw-bmd-sub">{t('tree.makes', { qty: data.subAssembly.outputQuantity, unit: tp(`uom.${data.subAssembly.outputUom}`) })}</span>
+          <span className="fw-bmd-sub">{t('tree.makes', { qty: data.subAssembly.outputQuantity, unit: wordFor(data.subAssembly.outputQuantity, tp(`uom.${data.subAssembly.outputUom}`)) })}</span>
         </span>
       ) : null
     const RevisionCell = ({ data }: ICellRendererParams<TreeNode>) =>
@@ -73,7 +74,7 @@ export function TreeSection({ model, actions, prefix }: { model: BomDepthModel; 
       ) : null
     return [
       { colId: 'part', headerName: t('tree.col.part'), minWidth: 240, flex: 1.6, cellRenderer: PartCell, valueGetter: (params) => (params.data ? `${params.data.item.code} ${params.data.item.name}` : ''), ...plain },
-      { colId: 'qty', headerName: t('tree.col.qty'), minWidth: 110, flex: 0.7, cellClass: 'fw-bmd-num', valueGetter: (params) => (params.data ? `${decimalText(params.data.qty, locale)} ${tp(`uom.${params.data.uom}`)}` : ''), ...plain },
+      { colId: 'qty', headerName: t('tree.col.qty'), minWidth: 110, flex: 0.7, cellClass: 'fw-bmd-num', valueGetter: (params) => (params.data ? `${counted(decimalText(params.data.qty, locale), tp(`uom.${params.data.uom}`))}` : ''), ...plain },
       { colId: 'sub', headerName: t('tree.col.sub'), minWidth: 220, flex: 1.4, cellRenderer: SubCell, valueGetter: (params) => (params.data ? `${params.data.subAssembly.style.code} ${params.data.subAssembly.style.name}` : ''), ...plain },
       { colId: 'revision', headerName: t('tree.col.revision'), minWidth: 150, flex: 0.9, cellRenderer: RevisionCell, valueGetter: (params) => (params.data ? `r${params.data.subAssembly.revision.revision}` : ''), ...plain },
       { colId: 'bom', headerName: t('tree.col.bom'), minWidth: 170, flex: 1, valueGetter: (params) => (params.data ? t('tree.itsBom', { lines: params.data.lines, subs: params.data.subAssemblies }) : ''), ...plain },
@@ -126,8 +127,9 @@ export function TreeSection({ model, actions, prefix }: { model: BomDepthModel; 
             <Spinner size={14} /> {t('usedIn.loading')}
           </p>
         ) : usedIn.usedIn.length === 0 ? (
-          <p className="fw-bmd-hint">{t('usedIn.none')}</p>
+          <p className="fw-bmd-hint">{t(usedIn.more ? 'usedIn.moreOnly' : 'usedIn.none')}</p>
         ) : (
+          <>
           <SummaryTable
             label={t('usedIn.title')}
             stackOnPhone
@@ -141,11 +143,13 @@ export function TreeSection({ model, actions, prefix }: { model: BomDepthModel; 
                 <Tag key="r" tone={REVISION_TONE[row.revision.status]}>
                   {t('tree.revision', { revision: row.revision.revision, status: t(`revisionStatus.${row.revision.status}`) })}
                 </Tag>,
-                t('usedIn.line', { seq: row.seq, qty: decimalText(row.qty, locale), unit: tp(`uom.${row.uom}`) }),
+                t('usedIn.line', { seq: row.seq, qty: decimalText(row.qty, locale), unit: wordFor(decimalText(row.qty, locale), tp(`uom.${row.uom}`)) }),
                 t('tree.revision', { revision: row.takes.revision, status: t(`revisionStatus.${row.takes.status}`) }),
               ],
             }))}
           />
+          {usedIn.more && <p className="fw-bmd-hint">{t('usedIn.more')}</p>}
+          </>
         )}
       </Card>
     </div>

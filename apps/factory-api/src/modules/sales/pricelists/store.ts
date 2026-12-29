@@ -4,7 +4,7 @@ import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { anyOf, can, EVERY_PARTY_WORDS, grantsFor, scopeWhere, type Actor, type Permission, type WhereClause } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { inForceOn, listPriceText, listStateOf, listTiles, marginPctOf, type ChainLevel, type ListHeld, type PriceListKind, type VersionFacts } from '@nexus/factory-domain/sales/pricelists/pricelists'
@@ -19,6 +19,7 @@ import { costLine, type SheetCache } from '../quotes/pricing'
 import { rulesInForce, settingsRowsFor } from '../quotes/rules'
 import { officeContextOf, type Reader } from '../quotes/store'
 import { styleBrandWhere } from '../../product/styles/store'
+import { ownDay } from '../../../core/today'
 
 /**
  * The price lists' reads (factory-db pricing.prisma PriceList, PriceListVersion, PriceListEntry): the columns every read
@@ -182,17 +183,18 @@ export interface PricedFrom {
 
 export async function pricedFrom(db: Reader, listId: string): Promise<PricedFrom> {
   const over: string[] = []
-  let house = (await db.priceList.findUnique({ where: { id: listId }, select: { kind: true } }))?.kind === 'BASE'
+  const list = await db.priceList.findUnique({ where: { id: listId }, select: { kind: true, companyId: true } })
+  let house = list?.kind === 'BASE'
   for (let step = [listId]; step.length > 0; ) {
     const next = await db.priceList.findMany({ where: { baseListId: { in: step }, id: { notIn: [listId, ...over] } }, select: { id: true, kind: true } })
     house ||= next.some((row) => row.kind === 'BASE')
     step = next.map((row) => row.id)
     over.push(...step)
   }
-  const today = dayValue(businessDate(serverClock.now()))
+  const today = dayValue(await ownDay(db, list?.companyId, serverClock.now()))
   const customersOf = async (listIds: readonly string[]) => {
-    const list = { priceListId: { in: [...listIds] } }
-    return listIds.length === 0 ? [] : db.party.findMany({ where: { OR: [list, { companyTerms: { some: { ...list, endedAt: null } } }, { priceListAssignments: { some: { ...list, OR: [{ validTo: null }, { validTo: { gte: today } }] } } }] }, select: { id: true, priceListId: true } })
+    const theirs = { priceListId: { in: [...listIds] } }
+    return listIds.length === 0 ? [] : db.party.findMany({ where: { OR: [theirs, { companyTerms: { some: { ...theirs, endedAt: null } } }, { priceListAssignments: { some: { ...theirs, OR: [{ validTo: null }, { validTo: { gte: today } }] } } }] }, select: { id: true, priceListId: true } })
   }
   const [own, through] = [await customersOf([listId]), await customersOf(over)]
   const ids = (rows: readonly { readonly id: string }[]) => [...new Set(rows.map((row) => row.id))].sort()
@@ -285,16 +287,56 @@ export const versionViewOf = (row: ListVersionRow, entries: number) => ({
   updatedAt: toUtcIso(row.updatedAt),
 })
 
+/**
+ * The customers who have one of these lists by their terms with one company (PartyCompanyTerms), those this person reads at that company; one that
+ * has the list anyway (Party.priceListId) is not named twice.
+ */
+export async function byTermsOf(db: Reader, actor: Actor, listIds: readonly string[]) {
+  if (listIds.length === 0) return []
+  const rows = await db.partyCompanyTerms.findMany({
+    where: { endedAt: null, priceListId: { in: [...listIds] }, party: theirCustomers(actor) },
+    select: { priceListId: true, company: { select: { id: true, legalName: true, tradeName: true } }, party: { select: { id: true, code: true, legalName: true, status: true, companyId: true, version: true, priceListId: true } } },
+    orderBy: [{ party: { code: 'asc' } }, { id: 'asc' }],
+  })
+  const found = new Map<string, { readonly listId: string; readonly party: Omit<(typeof rows)[number]['party'], 'priceListId'>; readonly companies: { id: string; name: string }[] }>()
+  for (const { priceListId: listId, party: { priceListId: own, ...party }, company: at } of rows) {
+    if (listId === null || own === listId || !can(actor, PRICE_LISTS_VIEW, { companyId: at.id, partyId: party.id })) continue
+    const company = { id: at.id, name: at.tradeName?.trim() || at.legalName }
+    const known = found.get(`${listId}|${party.id}`)
+    if (known) known.companies.push(company)
+    else found.set(`${listId}|${party.id}`, { listId, party, companies: [company] })
+  }
+  return [...found.values()]
+}
+
+/** The companies at which these customers of a list have another one by their terms there, by customer: of the list's own company, or of all. */
+export async function otherListsAt(db: Reader, actor: Actor, list: Pick<ListRow, 'id' | 'companyId'>, partyIds: readonly string[]): Promise<ReadonlyMap<string, { id: string; name: string }[]>> {
+  const out = new Map<string, { id: string; name: string }[]>()
+  if (partyIds.length === 0) return out
+  const rows = await db.partyCompanyTerms.findMany({
+    where: { endedAt: null, partyId: { in: [...partyIds] }, AND: [{ priceListId: { not: null } }, { priceListId: { not: list.id } }], ...(list.companyId === null ? {} : { companyId: list.companyId }) },
+    select: { partyId: true, company: { select: { id: true, legalName: true, tradeName: true } } },
+    orderBy: [{ companyId: 'asc' }],
+  })
+  for (const { partyId, company } of rows) {
+    if (!can(actor, PRICE_LISTS_VIEW, { companyId: company.id, partyId })) continue
+    out.set(partyId, [...(out.get(partyId) ?? []), { id: company.id, name: company.tradeName?.trim() || company.legalName }])
+  }
+  return out
+}
+
 /** One list as the list screen reads it: its state today, the version in force (or next), its customers (those the reader reaches), its prices. */
-export async function listRowsOf(db: Reader, actor: Actor, lists: readonly ListRow[], today: BusinessDate) {
+export async function listRowsOf(db: Reader, actor: Actor, lists: readonly ListRow[], /** The day a list is looked at: its company's. */ dayOf: (list: ListRow) => BusinessDate) {
   const ids = lists.map((row) => row.id)
   const versions = await versionsOf(db, ids)
   const counts = ids.length === 0 ? [] : await db.priceListEntry.groupBy({ by: ['versionId'], where: { versionId: { in: versions.map((row) => row.id) }, ...seenPrices(actor) }, _count: { _all: true } })
   const entriesOf = new Map(counts.map((row) => [row.versionId, row._count._all]))
   const customers = ids.length === 0 ? [] : await db.party.groupBy({ by: ['priceListId'], where: { AND: [{ priceListId: { in: ids } }, theirCustomers(actor)] }, _count: { _all: true } })
   const customersOf = new Map(customers.map((row) => [row.priceListId!, row._count._all]))
+  for (const row of await byTermsOf(db, actor, ids)) customersOf.set(row.listId, (customersOf.get(row.listId) ?? 0) + 1)
   const bases = new Map((await db.priceList.findMany({ where: { AND: [{ id: { in: [...new Set(lists.flatMap((row) => (row.baseListId ? [row.baseListId] : [])))] } }, priceListWall(actor)] }, select: { id: true, code: true, name: true } })).map((row) => [row.id, row]))
   return lists.map((row) => {
+    const today = dayOf(row)
     const own = versions.filter((version) => version.listId === row.id)
     const facts = own.map(versionFactsOf)
     const current = inForceOn(facts, today)

@@ -44,14 +44,17 @@ import { costRegisterDocument } from '@nexus/factory-domain/accounting/journals/
 import { purchasesRegisterDocument, salesRegisterDocument } from '@nexus/factory-domain/accounting/vat-registers/registers'
 import { businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { notInvoiced } from '@nexus/factory-domain/invoicing/from-shipment/shipped'
-import { endOfDay, valueStockAsOf } from '../costing/valuation/valuation'
+import { endOfDay, stockAsOf } from '../costing/valuation/as-of'
+import { valueStockAsOf } from '../costing/valuation/valuation'
 import { invoicedOf, readDdts, shippedOf } from '../invoicing/from-shipment/store'
 import { sentElsewhere, taxOfficeOf } from '../invoicing/tax-office'
 import { NOTES_TO_BILL } from '../shipping/warehouse-parts/store'
-import { dateOf, dayOf, type CompanyRow, type Reader } from './store'
+import { bookZone, dateOf, dayOf, type CompanyRow, type Reader } from './store'
 // B-W2b-408: the accountant's bridge (the journals switch and entries, cost of goods sold and variances, VAT registers).
 import { readBridgeFacts, type BridgeFacts } from './journals/facts'
 import { entryDocumentsOf, journalEntriesOf, unbalancedOf, unmappedKeysOf } from './journals/entries'
+import { companyZone } from '../../core/zones'
+import { STILL_WITHOUT_VALUE } from '../inventory/ledger/waits'
 
 /**
  * What a company's month holds for its accounting export (B-W2a-39), read in one place so the preview, the export and
@@ -357,7 +360,7 @@ async function readIntrastat(db: Reader, issued: readonly IssuedInvoice[]): Prom
  * The lots on hold on that day (not released, blocked or refused) with goods the supplier gave the money back for by this day: a credit note with a yes that
  * settles their claim. What went back to the supplier is no stock of ours, and a lot somebody released is good again: neither is here.
  */
-async function moneyBackLots(db: Reader, companyId: string, day: BusinessDate): Promise<MoneyBackLot[]> {
+async function moneyBackLots(db: Reader, companyId: string, day: BusinessDate, zone: string): Promise<MoneyBackLot[]> {
   const claims = await db.supplierClaim.findMany({
     where: { companyId, remedy: 'CREDIT', status: 'CLOSED', creditNotes: { some: { kind: 'CREDIT_NOTE', status: { in: ['APPROVED', 'PAID'] }, issueDate: { lte: dateOf(day) } } } },
     select: { number: true, lines: { where: { moveId: null }, select: { lotId: true, baseQuantity: true, hide: { select: { lotId: true } } } } },
@@ -378,7 +381,7 @@ async function moneyBackLots(db: Reader, companyId: string, day: BusinessDate): 
   // As it stood when the year ended: what somebody decided of a lot after that day says how it stood before.
   const lots = await db.lot.findMany({ where: { id: { in: [...by.keys()] } }, select: { id: true, qualityStatus: true }, orderBy: { id: 'asc' } })
   const later = new Map<string, unknown>()
-  for (const row of await db.auditLog.findMany({ where: { recordType: 'Lot', recordId: { in: [...by.keys()] }, at: { gt: endOfDay(day) } }, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { recordId: true, before: true } })) {
+  for (const row of await db.auditLog.findMany({ where: { recordType: 'Lot', recordId: { in: [...by.keys()] }, at: { gt: endOfDay(day, zone) } }, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { recordId: true, before: true } })) {
     const before = (row.before as { qualityStatus?: unknown } | null)?.qualityStatus
     if (typeof before === 'string' && !later.has(row.recordId)) later.set(row.recordId, before)
   }
@@ -394,8 +397,8 @@ async function readYearEnd(db: Reader, company: CompanyRow, period: Period): Pro
     orderBy: { number: 'asc' },
   })
   const sheets = counts.length > 0 ? await db.storedFile.findMany({ where: { recordType: 'StockCount', recordId: { in: counts.map((count) => count.id) }, contentType: XLSX, status: 'AVAILABLE' }, select: { id: true, recordId: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }) : []
-  const valuation = await valueStockAsOf(db, { siteIds: null, companyId: company.id }, endOfDay(day))
-  const back = await moneyBackLots(db, company.id, day)
+  const valuation = await valueStockAsOf(db, { siteIds: null, companyId: company.id }, await stockAsOf(db, day))
+  const back = await moneyBackLots(db, company.id, day, bookZone(company))
   const rows: ValuationRowFacts[] = apartFromTotal(valuation.rows.map((row) => ({
     lotId: row.lot?.id ?? null,
     category: row.category,
@@ -484,13 +487,14 @@ export function checksOf(facts: PeriodFacts, packages: readonly AccountingPackag
 
 /** Stock moves dated in the month that change stock and have no value yet (a hard lock waits for them). */
 export async function unvaluedMovesIn(db: Reader, companyId: string, period: Period): Promise<number> {
-  const from = businessDayStart(period.start)
-  const to = endOfDay(period.end)
+  const zone = await companyZone(db, companyId)
+  const from = businessDayStart(period.start, zone)
+  const to = endOfDay(period.end, zone)
   return db.stockMove.count({
     where: {
       companyId,
       occurredAt: { gte: from, lte: to },
-      valuations: { none: {} },
+      AND: [STILL_WITHOUT_VALUE],
       // W2b-5 (B-W2b-281): customer-owned stock (Lot.ownerPartyId) is never valued (the database refuses it): its moves wait
       // for no value.
       NOT: { lot: { ownerPartyId: { not: null } } },

@@ -12,6 +12,7 @@ import { quantityText } from '../../../_shared/model'
 import { overCells, priorityBad, SHIFT_NAMESPACE, splitAskHeld } from '../model'
 import type { SplitActions, SplitModel } from '../use-split'
 import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow' // owr-ov-b4 (BLOCKS B35)
+import { sized } from '../../../../../lib/size'
 import '../every-shift.css'
 
 /**
@@ -59,7 +60,7 @@ export function SplitDialog({ workOrder, model, actions }: { workOrder: WorkOrde
             return {
               id: cell.id,
               cells: [
-                `${cell.colourwayCode} ${cell.size}`,
+                `${cell.colourwayCode} ${sized(cell.size)}`,
                 String(cell.quantity),
                 <Input
                   key="move"
@@ -68,7 +69,7 @@ export function SplitDialog({ workOrder, model, actions }: { workOrder: WorkOrde
                   inputMode="numeric"
                   min={0}
                   max={cell.quantity}
-                  aria-label={t('split.moveLabel', { cell: `${cell.colourwayCode} ${cell.size}` })}
+                  aria-label={t('split.moveLabel', { cell: `${cell.colourwayCode} ${sized(cell.size)}` })}
                   aria-invalid={over.has(cell.id) || undefined}
                   value={moved === 0 ? '' : String(moved)}
                   onChange={(event) => {

@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
 import { COSTING_VIEW } from '@nexus/factory-domain/costing/permissions'
 import { cartonPiecesFor, componentsOf, numbered, SHEET_CATEGORIES, type ComponentLine, type MissingComponent, type WarningComponent } from '@nexus/factory-domain/costing/sheet-components/components'
@@ -22,6 +22,7 @@ import { companyFor, readStyleFor, sheetStyleReached, STYLE_COLUMNS, type Costin
 import { componentRefusalOf, refused } from './refusals'
 import { keptPiecesPerCarton, loadComponentFacts, type ComponentOptions } from './store'
 import { reachesWorkOrder } from '../../production/work-orders/scope' // B-PR-10
+import { companyDay } from '../../../core/zones'
 
 /**
  * The cost sheet's components (B-W2b-418; FIN-003, FIN-006, FIN-008, FIN-009, FIN-011, FIN-020; design products.styles ›
@@ -33,7 +34,6 @@ import { reachesWorkOrder } from '../../production/work-orders/scope' // B-PR-10
  */
 
 const text = (value: { toString(): string }): string => decimalText(value.toString())
-const today = (): string => businessDate(serverClock.now())
 
 /** Every category with the ledger kind and margin part it goes to (FIN-020); packaging twice: the BOM's and the master's. */
 const LEDGER_MAP = SHEET_CATEGORIES.flatMap((category) =>
@@ -81,8 +81,8 @@ export async function revisionComponents(caller: CommandCaller, styleId: string,
   const company = await companyFor(caller, style, query.companyId, 'querystring/companyId')
   if (company.id === null) throw new ValidationError(COMPONENT_REFUSAL_WORDS.NO_COMPANY, [{ path: 'querystring/companyId', message: COMPONENT_REFUSAL_WORDS.NO_COMPANY }])
   const now = serverClock.now()
-  const on = businessDate(now)
   return caller.withClient(async (db) => {
+    const on = await companyDay(db, company.id, now)
     const revision = await findRevision(db, styleId, revisionId)
     // owb-pd-f4/f5: garments per carton typed under More (a what-if) win; else the carton's packaging default; else the style's
     // newest kept one (sheet-components/store keptPiecesPerCarton, the last fallback).
@@ -182,7 +182,7 @@ export async function writeSheetComponents(caller: CommandCaller, sheetId: strin
     if (sheet.state !== 'DRAFT') throw refused('NOT_DRAFT', COMPONENT_REFUSAL_WORDS.NOT_DRAFT)
     const style = await tx.style.findUniqueOrThrow({ where: { id: sheet.styleId }, select: STYLE_COLUMNS })
     const revision = await findRevision(tx, sheet.styleId, sheet.revisionId)
-    const on = businessDate(now)
+    const on = await companyDay(tx, sheet.companyId, now)
     const loaded = await loadComponentFacts(tx, style, revision, { id: sheet.companyId, currency: costingCurrency(sheet.currency) }, on, options)
     const { lines, missing, warnings } = componentsOf(loaded.facts)
     if (missing.length > 0 && !body.leaveOutMissing) {
@@ -284,7 +284,7 @@ export async function workOrderCostSplit(caller: CommandCaller, workOrderId: str
       const byColourway = new Map<string, ComponentLine[]>()
       const found = new Map<string, MissingComponent>()
       for (const colourwayId of [...new Set(cells.map((cell) => cell.colourwayId))]) {
-        const loaded = await loadComponentFacts(db, style, revision, { id: workOrder.companyId, currency }, today(), { colourwayId })
+        const loaded = await loadComponentFacts(db, style, revision, { id: workOrder.companyId, currency }, await companyDay(db, workOrder.companyId, serverClock.now()), { colourwayId })
         const computed = componentsOf(loaded.facts)
         byColourway.set(colourwayId, computed.lines)
         for (const entry of computed.missing) found.set(entry.key, entry)

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { takeBackView } from '@nexus/factory-domain/imports/take-back'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { presignedSchema, type Presigned } from '../../../record-panels/api'
@@ -68,6 +69,9 @@ export const importJobSchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
   createdById: z.string().nullable(),
+  /** What it wrote can be taken back, and when it was (platform/imports/take-back.ts). */
+  canTakeBack: z.boolean().optional(),
+  takenBackAt: z.string().nullable().optional(),
 })
 export type ImportJob = z.infer<typeof importJobSchema>
 
@@ -207,3 +211,12 @@ export async function uploadSheet(
   await completeSheet(api, job.fileId)
   return job
 }
+
+// ── "Take this import back" and its way back (platform/imports/take-back.ts). The rule and the shape are factory-domain's own. ──
+export type { TakeBackView } from '@nexus/factory-domain/imports/take-back'
+const takenBackSchema = z.object({ job: importJobSchema, takeBack: takeBackView })
+
+/** What a press takes away, or brings back, as it is now. */
+export const lookTakeBack = (api: ApiClient, jobId: string) => api.get(`/imports/${jobId}/take-back`, { schema: z.object({ takeBack: takeBackView }) }).then((answer) => answer.takeBack)
+export const moveTakeBack = (api: ApiClient, job: Pick<ImportJob, 'id' | 'version'>, way: 'take-back' | 'bring-back') =>
+  api.post(`/imports/${job.id}/${way}`, { schema: takenBackSchema, body: { version: job.version }, idempotencyKey: newIdempotencyKey() })

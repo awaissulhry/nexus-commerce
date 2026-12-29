@@ -131,7 +131,7 @@ describe("the claim's mail: the goods, the reason, the remedy — never a price"
 
   it('speaks Italian to an Italian supplier', () => {
     const mail = claimMail({ ...base, language: 'it' })
-    expect(mail.subject).toBe('Reso merce e reclamo CLM-2026-0007 (vs. DDT DDT-881)')
+    expect(mail.subject).toBe('Reso e reclamo CLM-2026-0007')
     expect(mail.body).toContain('Gentile Anna Rossi,')
     expect(mail.body).toContain('vi rendiamo la merce della consegna GR-2026-0003, ordine PO-2026-0012 (vs. DDT DDT-881)')
     expect(mail.body).toContain('10. LEA-BLK Vacchetta nera Nero (lotto LOT-0042, pelle HD-0091): 51.8 ft²')
@@ -142,7 +142,7 @@ describe("the claim's mail: the goods, the reason, the remedy — never a price"
 
   it('speaks English otherwise, asks for a replacement, and takes the office’s own words instead of the standard text', () => {
     const mail = claimMail({ ...base, language: 'en', kind: 'CLAIM', remedy: 'REPLACEMENT', reason: { label: 'Quality defect', note: null }, recipientName: null })
-    expect(mail.subject).toBe('Claim CLM-2026-0007 (your delivery note DDT-881)')
+    expect(mail.subject).toBe('Claim CLM-2026-0007')
     expect(mail.body.startsWith('Hello,')).toBe(true)
     expect(mail.body).toContain('we report a problem with the goods of delivery GR-2026-0003, order PO-2026-0012')
     expect(mail.body).toContain('We ask you to replace the goods.')

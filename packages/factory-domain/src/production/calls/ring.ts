@@ -44,6 +44,8 @@ export interface HurtCall {
   readonly seenAt: Date | null
   readonly pressedAgainAt: Date | null
   readonly rungAt: Date | null
+  /** When somebody who came or was there took it back last (leftAtOf). Absent: nobody did. */
+  readonly leftAt?: Date | null
 }
 
 const latest = (...times: readonly (Date | null | undefined)[]): number => Math.max(...times.map((at) => at?.getTime() ?? 0))
@@ -52,8 +54,37 @@ const latest = (...times: readonly (Date | null | undefined)[]): number => Math.
 export const hereSince = (call: Pick<HurtCall, 'pressedAgainAt'>, comer: Pick<Comer, 'hereAt'>): Date | null =>
   comer.hereAt !== null && (call.pressedAgainAt === null || comer.hereAt >= call.pressedAgainAt) ? comer.hereAt : null
 
-/** The last sign of life: of the person who called, or of somebody who saw it or comes. A ring of the clock is none. */
-const signOf = (call: HurtCall, comers: readonly Comer[]): number => latest(call.sentAt, call.createdAt, call.seenAt, call.pressedAgainAt, ...comers.flatMap((comer) => [comer.comingAt, comer.hereAt]))
+/**
+ * Since when a person who is not there is waited for: since they said that they come. Somebody was there before the last press ("I am here" of before it
+ * counts no more): then since that press, for each of them. While somebody was there nobody waited, neither for them nor for the others.
+ */
+export const comingSince = (call: Pick<HurtCall, 'pressedAgainAt'>, comers: readonly Pick<Comer, 'comingAt' | 'hereAt'>[], comer: Pick<Comer, 'comingAt'>): Date =>
+  comers.some((one) => one.hereAt !== null && hereSince(call, one) === null) && comer.comingAt < call.pressedAgainAt! ? call.pressedAgainAt! : comer.comingAt
+
+/** Seen, by the same measure as a word taken back (leftAtOf): "I am coming" writes that the call was seen, and that stays when it is taken back. */
+const seenInTime = (call: HurtCall): Date | null => (call.seenAt !== null && call.seenAt.getTime() - latest(call.sentAt, call.createdAt, call.pressedAgainAt) <= SHIFT_MS ? call.seenAt : null)
+
+/** A word that somebody took back: when they said that they come, and when they went, or said that they do not come after all. */
+export interface TakenBack {
+  readonly comingAt: Date
+  readonly endedAt: Date
+}
+
+/**
+ * When somebody went last, as far as that is a sign of life of the call: their word was said within a shift of the last press. Who presses "I am coming" on a
+ * call of yesterday, to see what it is, and takes it back wakes nobody: it would ring for hours again, for days if somebody does so every morning.
+ */
+export const leftAtOf = (call: Pick<HurtCall, 'sentAt' | 'createdAt' | 'pressedAgainAt'>, left: readonly TakenBack[]): Date | null => {
+  const pressed = latest(call.sentAt, call.createdAt, call.pressedAgainAt)
+  const went = left.filter((one) => one.comingAt.getTime() - pressed <= SHIFT_MS).map((one) => one.endedAt.getTime())
+  return went.length === 0 ? null : new Date(Math.max(...went))
+}
+
+/**
+ * The last sign of life: of the person who called, or of somebody who saw it, comes, or goes: who was there for an hour and leaves takes their own words with
+ * them, and without this the call would be an old one in that second. A ring of the clock is none.
+ */
+const signOf = (call: HurtCall, comers: readonly Comer[]): number => latest(call.sentAt, call.createdAt, seenInTime(call), call.pressedAgainAt, call.leftAt, ...comers.flatMap((comer) => [comer.comingAt, comer.hereAt]))
 /** The call is alive until half an hour after this: its last sign of life. While somebody is there (they wait for the ambulance) for a shift. */
 export const lifeOf = (call: HurtCall, comers: readonly Comer[]): Date => new Date(signOf(call, comers) + (hurtNow(call, comers).here.length > 0 ? SHIFT_MS - LIFE_MS : 0))
 
@@ -96,6 +127,14 @@ export const ringDue = (call: HurtCall, comers: readonly Comer[], now: Date): bo
   hurtNow(call, comers).here.length === 0 &&
   now.getTime() - signOf(call, comers) <= SHIFT_MS &&
   now.getTime() - latest(call.sentAt, call.createdAt, call.rungAt, ...comers.map((comer) => comer.comingAt)) >= (isOldCall(call, comers, now) ? RING_LATER_MS : RING_EVERY_MS)
+
+/**
+ * From this moment on whoever waits beside the person must read that nobody has come: two minutes after the first of those who come said so. Null:
+ * nobody said it, or somebody is there. The first one counts, not the last: with each new "I am coming" the wait would begin anew. (The ring counts from
+ * the last one: a helper who has only just said it needs no new ring.) `at`: any clock, in milliseconds.
+ */
+export const nobodyCameFrom = (comers: readonly { readonly at: number; readonly here: boolean }[]): number | null =>
+  comers.length === 0 || comers.some((comer) => comer.here) ? null : Math.min(...comers.map((comer) => comer.at)) + RING_EVERY_MS
 
 /** What whatever rings for it must know of an open call for a person hurt. */
 export interface HurtNow {

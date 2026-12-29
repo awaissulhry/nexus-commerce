@@ -100,7 +100,7 @@
   white-space: nowrap;
 }
 .fw-pdesk-sum > small {
-  font-weight: var(--nds-font-weight-regular);
+  font-weight: var(--nds-font-weight-normal);
 }
 .fw-pdesk-due.is-late {
   color: var(--nds-danger-text);
@@ -125,14 +125,14 @@
 }
 .fw-pdesk-told > h3 > small {
   color: var(--nds-text-2);
-  font-weight: var(--nds-font-weight-regular);
+  font-weight: var(--nds-font-weight-normal);
 }
 .fw-pdesk-told .fw-pdesk-list {
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) auto auto;
 }
 .fw-pdesk-side {
   position: sticky;
-  top: var(--nds-space-16);
+  top: calc(var(--fw-head-room, 0px) + var(--nds-space-8));
   padding: var(--nds-space-16);
   border: 1px solid var(--nds-border);
   border-radius: var(--nds-radius-xl);
@@ -260,7 +260,7 @@
   /* The sum and "Pay…" above the bar of the pages. */
   .fw-pdesk-foot {
     position: sticky;
-    bottom: calc(64px + env(safe-area-inset-bottom));
+    bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + env(safe-area-inset-bottom));
     z-index: 4;
     display: flex;
     align-items: center;

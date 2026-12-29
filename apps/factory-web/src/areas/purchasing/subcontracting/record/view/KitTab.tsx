@@ -17,6 +17,7 @@ import type { SubcontractRecordActions, SubcontractRecordModel } from '../record
 import { KitDocuments } from './KitDocuments'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../../lib/i18n/rights'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 const LINE_TONE = { PLANNED: 'warning', SENT: 'success', CANCELLED: 'neutral' } as const
 /** Kit lines may be planned or added while the order may still send (the API's KIT_OPEN). */
@@ -56,7 +57,7 @@ export function KitTab({ order, model, actions }: { order: SubcontractOrder; mod
           <span className="fw-by-cell-sub">{data.colour ? `${data.colour.code} · ${data.colour.name}` : t('kit.noColour')}</span>
         </span>
       ) : null
-    const QuantityCell = ({ data }: ICellRendererParams<KitLine>) => (data ? <span className="fw-by-num">{`${quantity(data.quantity, locale, 4)} ${t(`uom.${data.uom}`)}`}</span> : null)
+    const QuantityCell = ({ data }: ICellRendererParams<KitLine>) => (data ? <span className="fw-by-num">{`${counted(quantity(data.quantity, locale, 4), t(`uom.${data.uom}`))}`}</span> : null)
     const LotCell = ({ data }: ICellRendererParams<KitLine>) => {
       if (!data) return null
       if (!data.lot) return <span className="fw-by-hint">{data.item.tracking === 'NONE' ? t('kit.untracked') : t('kit.lotAtSend')}</span>

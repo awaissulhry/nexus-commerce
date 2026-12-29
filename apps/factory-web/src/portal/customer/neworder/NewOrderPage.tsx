@@ -113,7 +113,7 @@ import { OrderPictureWindow } from '../../../lib/record-picture/OrderPictureWind
 import { orderPicturePath, orderPictureSaver, pictureReader } from '../../../lib/record-picture/api'
 import { draftPictureUpload } from '../../../lib/record-picture/upload-ports'
 import { pictureSetSeen } from '../../../lib/record-picture/changed' // N9 (owner round 2026-12-17, Session 3)
-import { pictureChangeOf } from '../../../lib/order-message/model' // N9
+import { pictureChangeOutside } from '../../../lib/order-message/model' // N9
 import { pictureKindOf, type PictureChoice } from '../../../lib/record-picture/order-picture'
 import { NewAddressDialog, StylePickerDialog } from './view/Dialogs'
 import { ReorderPanel } from './view/ReorderPanel'
@@ -1609,7 +1609,7 @@ function NewOrderContainer() {
             const now = recordRef.current
             if (now) apply({ ...now, request: { ...now.request, version: saved.version, picture: { fileId: saved.pictureFileId, setAt: saved.pictureSetAt, contentType: null }, pictureSetBy: { side: 'CUSTOMER', name: frame.me.user.displayName }, pictureSetAt: saved.pictureSetAt } })
           }}
-          changed={pictureChangeOf(request)}
+          changed={pictureChangeOutside(request)}
         />
       ) : null}
     </>

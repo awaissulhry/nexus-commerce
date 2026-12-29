@@ -18,10 +18,11 @@ import { ReturnView, type ReturnViewModel } from './ReturnView'
 const line = (id: string, over: object = {}) => ({ id, seq: 10, description: 'Demo jacket', style: null, colourway: null, size: '50', expected: 2, quantity: 2, receivedQuantity: 0, grade: null, reason: null, reasonNote: null, ...over })
 const DOCK = { id: 'r', number: 'RMA-DEMO-9', customerNumber: '#4', customerRef: 'DEMO-REF', goodsDueBy: '2026-12-24', version: 3, lines: [line('a'), line('b', { size: '52', expected: 1 }), line('c', { expected: 0 }), line('d', { grade: 'GOOD', expected: 0 })] } as unknown as DockReturn
 const card = (id: string, over: object = {}) => ({ id, number: '#4', customerRef: null, first: 'Demo jacket · 50', things: 2, pieces: 3, due: null, late: false, cameBefore: false, ...over })
-const text = (extra: Partial<ReturnViewModel> = {}, locale: 'en' | 'it' | 'ur' = 'en') => {
+const markup = (extra: Partial<ReturnViewModel> = {}, locale: 'en' | 'it' | 'ur' = 'en') => {
   const model: ReturnViewModel = { frame: phoneFrame({ locale }), state: 'ready', list: null, code: null, dock: DOCK, counts: {}, boxes: 1, damaged: false, online: true, waits: false, busy: null, problem: null, done: null, undoOpen: false, told: null, ...extra }
-  return renderToStaticMarkup(createElement(I18nProvider, { locale: locale === 'it' ? 'it' : 'en', messages: messagesFor(locale, [...FLOOR_NAMESPACES]) } as never, createElement(FloorWordsProvider, { locale } as never, createElement(ReturnView, { model, onAction: () => undefined })))).replace(/<[^>]+>/g, ' ')
+  return renderToStaticMarkup(createElement(I18nProvider, { locale: locale === 'it' ? 'it' : 'en', messages: messagesFor(locale, [...FLOOR_NAMESPACES]) } as never, createElement(FloorWordsProvider, { locale } as never, createElement(ReturnView, { model, onAction: () => undefined }))))
 }
+const text = (...of: Parameters<typeof markup>) => markup(...of).replace(/<[^>]+>/g, ' ')
 
 describe("a customer's return at the door", () => {
   it('only what still comes; the numbers stand there; less is said, never more than the customer said', () => {
@@ -31,13 +32,18 @@ describe("a customer's return at the door", () => {
     expect([piecesOf(rows, {}), piecesOf(rows, less), piecesOf(rows, setCount(less, rows[0]!, 9))]).toEqual([3, 2, 3])
     expect(hereBody(DOCK, setCount(less, rows[1]!, 0), 2, true)).toEqual({ version: 3, parcels: 2, parcelCondition: 'DAMAGED', lines: [{ lineId: 'a', quantity: 1 }] })
   })
+  it('from the press on, not only once nobody answered: no number changes and no photo is taken of what is on its way already', () => {
+    const held = (html: string) => html.split(' inert').length - 1
+    expect([held(markup()), held(markup({ busy: 'here' })), held(markup({ waits: true })), held(markup({ busy: 'undo' }))]).toEqual([0, 2, 2, 0])
+  })
+
   it('the page: the number of the parcel, one press; after it who knows, and the way back', () => {
     const page = text()
     for (const said of ['Return #4', 'DEMO-REF', 'The goods are here', '1 box', 'The box is damaged']) expect(page, said).toContain(said)
     expect(page).not.toContain('RMA-DEMO-9')
     const done = text({ done: { number: '#4', receiptId: 'x', pieces: 2, missing: 1, place: { code: 'A1-QUA', name: 'Hold' }, undoUntil: '2026-12-23T10:00:00.000Z' }, undoOpen: true })
     for (const said of ['2 pieces are here', 'Quality has it on its list', '1 piece still comes', 'A1-QUA', 'Undo']) expect(done, said).toContain(said)
-    expect(text({ waits: true })).toContain('it goes by itself')
+    expect(text({ waits: true })).toContain('It goes by itself when the network is back, also when you leave this page')
     expect(text({}, 'it')).toContain('La merce è qui')
     expect(text({}, 'ur')).toContain('سامان یہاں ہے')
   })

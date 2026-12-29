@@ -32,6 +32,9 @@ import type { MoveRow } from '../model'
 // N33: the filter bar.
 import { MOVE_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
 import { listFilter } from '../../../../list-frame/filters/model'
+import { ActLine } from '../../../../lib/undo/ActLine'
+import { wordFor } from '@nexus/factory-domain/product/units/words'
+import { KeyText } from '../../../../lib/keys/keys'
 import '../../stock/depth/depth.css'
 import '../../../_shared/stock/stock.css'
 import '../../stock/stock-pages.css'
@@ -191,7 +194,7 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
       return (
         <span className="fw-stock-cell">
           <span className={`fw-stock-num${data.reversedById ? ' fw-stock-struck' : ''}`}>{keyed ? `${signed(data.delta, locale)} ${unit}` : `${quantity(data.baseQuantity, locale)} ${unit}`}</span>
-          {data.uom !== data.item.baseUom && <span className="fw-stock-sub">{t('mv.asEntered', { quantity: quantity(data.quantity, locale), unit: s(`uom.${data.uom}`) })}</span>}
+          {data.uom !== data.item.baseUom && <span className="fw-stock-sub">{t('mv.asEntered', { quantity: quantity(data.quantity, locale), unit: wordFor(quantity(data.quantity, locale), s(`uom.${data.uom}`)) })}</span>}
         </span>
       )
     }
@@ -321,7 +324,7 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
       size="sm"
       type="search"
       leadingIcon={<Search size={13} aria-hidden />}
-      aria-label={t('mv.search')}
+      aria-label={t('mv.searchAll')} title={t('mv.searchAll')}
       placeholder={t('mv.search')}
       value={query}
       onChange={(event) => {
@@ -403,7 +406,7 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
         </span>
       </div>
 
-      {model.notice && <Banner tone={model.notice.tone} title={t(model.notice.key, model.notice.params)} onDismiss={() => actions?.onNotice?.()} />}
+      {model.notice && <ActLine said={model.notice} tone={model.notice.tone} title={t(model.notice.key, model.notice.params)} onSaid={actions?.onNotice ? () => actions.onNotice?.() : undefined} onDismiss={() => actions?.onNotice?.()} />}
       {model.waitingNotice && <WaitingBanner waiting={model.waitingNotice} prefix={model.prefix} timeZone={model.timeZone} onDismiss={() => actions?.onDismissWaitingNotice?.()} />}
 
       {explainsFigure(address) && <WhyPanel model={model} actions={actions} />}
@@ -489,7 +492,7 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
           <ul className="fw-stk-keys">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>
@@ -626,7 +629,7 @@ function WaitingPopover({ model, actions }: { model: MovesPageModel; actions?: M
               <li key={row.requestId} aria-current={focus === row.requestId || focus === row.taskId ? 'true' : undefined}>
                 <span className="fw-stock-cell">
                   <b>{`${row.item.code} · ${row.location.code}`}</b>
-                  <span className="fw-stock-sub">{w(row.direction === 'IN' ? 'wd.waiting.up' : 'wd.waiting.down', { quantity: quantity(row.baseQuantity, locale), unit: s(`uom.${row.item.baseUom}`), from: quantity(row.onHand.from, locale), to: quantity(row.onHand.to, locale) })}</span>
+                  <span className="fw-stock-sub">{w(row.direction === 'IN' ? 'wd.waiting.up' : 'wd.waiting.down', { quantity: quantity(row.baseQuantity, locale), unit: wordFor(quantity(row.baseQuantity, locale), s(`uom.${row.item.baseUom}`)), from: quantity(row.onHand.from, locale), to: quantity(row.onHand.to, locale) })}</span>
                   <span className="fw-stock-sub">{waitingWords(w, row, place)}</span>
                 </span>
                 <Link className="fw-stock-link" href={requestHref(model.prefix, row.taskId)}>

@@ -14,6 +14,7 @@
   "chipCustomerHint_other": "{count} things wait on the customer on this order: open them",
   "chipFactoryHint_one": "{count} thing waits on the factory on this order: open it",
   "chipFactoryHint_other": "{count} things wait on the factory on this order: open them",
+  "reading": "Reading…",
   "window": {
     "title": "Things that wait · {order}",
     "sub": "each row opens the right place",

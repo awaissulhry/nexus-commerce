@@ -1,39 +1,69 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { newIdempotencyKey } from '../../lib/api/client'
 import { unanswered, type TaskOutcome, type TaskProblem } from '../tasks/shared/task-api'
+import type { WaitingPress, WaitingPresses } from './waiting-press'
 
 /**
  * One press over a bad network. Nobody answered: it may have counted all the same, so the very same press (body and key) goes again by itself,
  * every few seconds and when the network is back, and `waits` holds the numbers until it is known. An error the server said is an answer; the
- * same body after it keeps its key.
+ * same body after it keeps its key. While it waits it is kept on the phone (./waiting-press.ts): it goes on when the page is left, and `kept` gives its page what the
+ * person had typed when the page is loaded anew.
  */
-export function useOnePress<Body, Value>(options: { readonly online: boolean; readonly send: (body: Body, key: string) => Promise<TaskOutcome<Value>>; readonly done: (value: Value) => void; readonly failed: (problem: TaskProblem) => void; readonly noAnswer: () => void }) {
+export function useOnePress<Body, Value>(options: {
+  readonly presses: WaitingPresses
+  /** Whose press it would be, and of what; null: nothing can be pressed yet. */
+  readonly of: Pick<WaitingPress, 'person' | 'what' | 'id' | 'path' | 'name'> | null
+  readonly typed: unknown
+  readonly kept: (press: WaitingPress) => void
+  readonly send: (body: Body, key: string) => Promise<TaskOutcome<Value>>
+  readonly done: (value: Value) => void
+  /** The words the page says it with. */
+  readonly failed: (problem: TaskProblem) => string | null
+  readonly noAnswer: () => void
+}) {
   const [waits, setWaits] = useState(false)
   const [busy, setBusy] = useState(false)
   const press = useRef<{ readonly body: Body; readonly key: string; open: boolean } | null>(null)
   const going = useRef(false)
+  const open = useRef(true)
   const now = useRef(options)
   now.current = options
+  useEffect(() => {
+    open.current = true
+    return () => void (open.current = false)
+  }, [])
 
   const go = useCallback(async () => {
     const sent = press.current
-    if (!sent || going.current) return
+    const { presses, of, typed } = now.current
+    if (!sent || !of || going.current) return
     going.current = true
     setBusy(true)
+    const kept = { ...of, key: sent.key, body: sent.body, typed, at: new Date().toISOString() }
+    presses.keep({ ...kept, onItsWay: true }, () => void go())
     const answer = await now.current.send(sent.body, sent.key)
     going.current = false
     setBusy(false)
     if (answer.ok) {
       press.current = null
       setWaits(false)
+      presses.done(sent.key, open.current)
       return now.current.done(answer.value)
     }
     const again = sent.open
-    sent.open = unanswered(answer.problem)
+    const ended = answer.problem.kind === 'signedOut'
+    // The session ended before it was taken: it goes when its person is signed in again.
+    sent.open = unanswered(answer.problem) || ended
     setWaits(sent.open)
-    if (!sent.open) return now.current.failed(answer.problem)
+    if (!sent.open) return presses.refused(sent.key, open.current, now.current.failed(answer.problem) ?? '')
+    // Another page of this press heard the yes: this one asks no more, and reads what is there now.
+    if (!presses.keep(kept, () => void go())) {
+      press.current = null
+      setWaits(false)
+    }
+    if (ended) return void now.current.failed(answer.problem)
     // Said once.
-    if (!again) now.current.noAnswer()
+    if (!again && press.current) now.current.noAnswer()
   }, [])
   const say = useCallback(
     (body: Body) => {
@@ -43,11 +73,18 @@ export function useOnePress<Body, Value>(options: { readonly online: boolean; re
     },
     [go],
   )
+  const { presses, of } = options
+  const person = of?.person ?? null
+  const what = of?.what ?? null
+  const id = of?.id ?? null
   useEffect(() => {
-    if (!waits || !options.online) return
+    const kept = person === null || what === null || id === null || press.current ? null : presses.of(person, what, id)
+    if (!kept) return
+    now.current.kept(kept)
+    if (kept.refused !== undefined) return presses.refused(kept.key, true, kept.refused)
+    press.current = { body: kept.body as Body, key: kept.key, open: true }
+    setWaits(true)
     void go()
-    const next = window.setInterval(() => void go(), 5_000)
-    return () => window.clearInterval(next)
-  }, [waits, options.online, go])
+  }, [presses, person, what, id, go])
   return { say, busy, waits }
 }

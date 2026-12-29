@@ -54,6 +54,8 @@
         "toConfirm_other": "{count} codici IVA aspettano il commercialista"
       },
       "taxOffice": {
+        "several": "c’è più di un collegamento: nessuna fattura elettronica parte",
+        "paused": "il collegamento è in pausa: nessuna fattura elettronica parte",
         "accountant": "le manda il commercialista",
         "linked": "le fatture elettroniche partono da sole",
         "practice": "prova: nulla esce dall’app",
@@ -128,6 +130,7 @@
       "use": "Usa queste parole"
     },
     "done": {
+      "onUncounted": "I solleciti sono attivi. Non è stato possibile contare quelli che aspettano: guardali in Fatture.",
       "on": "I solleciti sono attivi.",
       "onWaiting_one": "I solleciti sono attivi. {count} è pronto da guardare.",
       "onWaiting_other": "I solleciti sono attivi. {count} sono pronti da guardare.",

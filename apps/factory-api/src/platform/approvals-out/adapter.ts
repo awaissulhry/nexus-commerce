@@ -60,6 +60,8 @@ export interface Fact {
   readonly value: string
   /** owr-s3-asks: the value is the office's number of the request's own order: a partner reads its own name of it ("Your order 12"). */
   readonly ownOrder?: boolean
+  /** Typed by a person: of a question that can hold an amount it is read by who sees prices. */
+  readonly typed?: boolean
 }
 
 export type RevisedOrderDiff = ReturnType<typeof diffView>
@@ -68,6 +70,8 @@ export interface RevisedOrderContent {
   readonly orderNumber: string
   readonly revision: number
   readonly reason: string
+  /** Its change is about money: the reason can name an amount. */
+  readonly reasonOfMoney?: boolean
   readonly currency: string
   /** The order was made without tax details: its totals are without VAT, VAT is added later. */
   readonly vatLater: boolean

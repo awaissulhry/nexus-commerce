@@ -89,7 +89,7 @@
   line-height: 1.3;
 }
 
-.fw-adm-cell2 > *,
+.fw-adm-cell2 > :not(.fw-adm-marks),
 .fw-adm-ellipsis {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -121,6 +121,27 @@
   gap: var(--nds-space-4);
   min-width: 0;
   overflow: hidden;
+}
+
+/* Marks that are the point of their column: each stands whole, on the next line when it must; their column's row grows (autoHeight). */
+.fw-adm-marks,
+.nds-cell-sub.nds-cell-sub > .fw-adm-marks.fw-adm-marks {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4);
+  min-width: 0;
+}
+
+/* Alone in a cell: a little air above and below, for the row takes its height from it. */
+.ag-cell .fw-adm-marks:not(.nds-cell-sub > .fw-adm-marks) {
+  padding-block: var(--nds-space-6);
+}
+
+.fw-adm-marks > .nds-tag {
+  border-radius: var(--nds-radius-lg);
+  white-space: normal;
 }
 
 /* The money chips of a row (GrainChips) on one line. */
@@ -524,7 +545,7 @@
   flex-wrap: wrap;
 }
 /* The small line under a name (its label and code) ends in "…" where its cell ends; the whole of it on hover. */
-.nds-cell-sub.nds-cell-sub > .fw-adm-ellipsis.fw-adm-ellipsis {
+.nds-cell-sub.nds-cell-sub.nds-cell-sub > .fw-adm-ellipsis.fw-adm-ellipsis {
   display: block;
   flex: 0 1 auto;
   min-width: 0;

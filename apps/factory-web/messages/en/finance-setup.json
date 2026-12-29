@@ -54,6 +54,8 @@
         "toConfirm_other": "{count} tax codes wait for your bookkeeper"
       },
       "taxOffice": {
+        "several": "there is more than one link: no e-invoice goes",
+        "paused": "the link is paused: no e-invoice goes",
         "accountant": "your accountant gives them in",
         "linked": "the e-invoices go by themselves",
         "practice": "practice: nothing leaves the app",
@@ -128,6 +130,7 @@
       "use": "Use these words"
     },
     "done": {
+      "onUncounted": "Reminders are on. We could not count the ones that wait: look at them under Invoices.",
       "on": "Reminders are on.",
       "onWaiting_one": "Reminders are on. {count} is ready to look at.",
       "onWaiting_other": "Reminders are on. {count} are ready to look at.",

@@ -63,7 +63,7 @@ export function WaitsWindow({ model, actions }: { readonly model: WaitsWindowMod
   const theirs = waits?.onOther ?? []
   const unfolded = shown ?? !narrow
   const go = (act: WaitAct) => () => {
-    actions.onClose()
+    if (!(act && 'run' in act && act.reads)) actions.onClose()
     if (act && 'run' in act) act.run()
   }
   const since = (row: OrderWait) => t('window.since', { day: sinceDay(row.since, locale) })

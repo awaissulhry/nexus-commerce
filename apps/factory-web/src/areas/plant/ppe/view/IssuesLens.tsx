@@ -18,6 +18,7 @@ import type { IssueLine } from '../api'
 import { ISSUE_VIEWS, issuedByText, ISSUES_BAR, itemName, RECEIPT_TONE, receiptsOfLines, type IssueView } from '../model'
 import type { PpePageActions, PpePageModel } from '../view-model'
 import { failedIn, PAGE_KEYS, receiptHref, SectionHead, useDay, useWhen, useWords } from './parts'
+import { sized } from '../../../../lib/size'
 
 /**
  * Issues and receipts (design sec issues; QHS-261; D.Lgs. 81/2008 art. 18 c.1 d, art. 77 c.4): every item handed over at the
@@ -118,7 +119,7 @@ export function IssuesLens({ model, actions, onHelp }: { model: PpePageModel; ac
       { colId: 'date', headerName: t('issues.col.date'), minWidth: 145, flex: 0.7, valueGetter: (params) => params.data?.issuedAt ?? '', valueFormatter: (params) => (params.data ? when(params.data.issuedAt) : '') },
       { colId: 'person', headerName: t('issues.col.person'), minWidth: 145, flex: 1, valueGetter: (params) => params.data?.employee.name ?? '', cellRenderer: PersonCell },
       { colId: 'item', headerName: t('issues.col.item'), minWidth: 160, flex: 1.2, valueGetter: (params) => (params.data ? itemName(params.data.item, locale) : ''), cellRenderer: ItemCell },
-      { colId: 'size', headerName: t('issues.col.size'), minWidth: 85, flex: 0.4, valueGetter: (params) => (params.data ? (params.data.size ?? t('issues.oneSize')) : '') },
+      { colId: 'size', headerName: t('issues.col.size'), minWidth: 85, flex: 0.4, valueGetter: (params) => (params.data ? (sized(params.data.size) ?? t('issues.oneSize')) : '') },
       { colId: 'quantity', headerName: t('issues.col.quantity'), minWidth: 105, flex: 0.4, type: 'numericColumn', valueGetter: (params) => params.data?.quantity ?? null },
       { colId: 'reason', headerName: t('issues.col.reason'), minWidth: 120, flex: 0.5, valueGetter: (params) => (params.data ? t(`reason.${params.data.reason}`) : '') },
       { colId: 'by', headerName: t('issues.col.by'), minWidth: 115, flex: 0.7, valueGetter: (params) => (params.data ? issuedByText(params.data.issuedBy, by) : '') },

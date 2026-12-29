@@ -1,7 +1,7 @@
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { QuoteBody, SourceQuery } from '@nexus/factory-domain/sales/inquiries/contracts'
 import { SALES_INQUIRIES_MANAGE, SALES_INQUIRIES_VIEW } from '@nexus/factory-domain/sales/inquiries/permissions'
@@ -19,6 +19,7 @@ import { emitClosed, lockForChange, viewInCommand, writeInquiry } from './inquir
 import { databaseRefusal, dayOrNull, factsOf, INQUIRY_COLUMNS, LINE_COLUMNS, may, officeInquiry, officeOf, refuse } from './store'
 import type { Reader } from './store' // B-PT-013
 import { price, techPackOf } from './views'
+import { sizeKept } from '@nexus/factory-domain/product/sizes/read'
 
 /**
  * The quote an inquiry becomes, and the inquiry a quote or an order came from (B-W2b-295; SAL-032 "make a quote from it, and
@@ -50,7 +51,7 @@ export async function quoteInquiry(caller: CommandCaller, inquiryId: string, bod
     const lines = await tx.inquiryLine.findMany({ where: { inquiryId: row.id }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } })
     const { copy, leftOut } = quotableLines(lines.map((line) => ({ seq: line.seq, styleId: line.styleId, colourwayId: line.colourwayId, description: line.description, note: line.note, sizes: sizesOf(line.sizes) })))
     const party = await tx.party.findUniqueOrThrow({ where: { id: partyId }, select: { language: true, paymentTermsId: true, paymentTerms: true, defaultDepositPct: true } })
-    const taxed = await quotePartyOf(tx, partyId, businessDate(now), now, row.companyId)
+    const taxed = await quotePartyOf(tx, partyId, now, row.companyId)
     const wanted = dayOrNull(row.wantedDate)
     const made = await duplicateInto(
       tools,
@@ -84,7 +85,7 @@ export async function quoteInquiry(caller: CommandCaller, inquiryId: string, bod
           note: null,
           unitPrice: '0',
           listUnitPrice: '0',
-          sizes: Object.entries(line.sizes).map(([size, quantity]) => ({ size, quantity, unitPrice: null })),
+          sizes: Object.entries(line.sizes).map(([size, quantity]) => ({ size: sizeKept(size), quantity, unitPrice: null })),
         })),
       },
       // B-TH-009 (L2-G01): the customer's own reference carries to the quote unless the office types another.

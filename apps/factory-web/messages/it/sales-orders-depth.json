@@ -56,7 +56,8 @@
     }
   },
   "selection": {
-    "title": "Imposta la priorità di {count} ordini",
+    "title_one": "Imposta la priorità di {count} ordine",
+    "title_other": "Imposta la priorità di {count} ordini",
     "go_one": "Imposta per {count} ordine",
     "go_other": "Imposta per {count} ordini",
     "done": "Priorità {level}",
@@ -143,6 +144,7 @@
       "step_up": "Conferma con un nuovo codice dell’app di autenticazione.",
       "internal": "Qualcosa è andato storto da parte nostra: nulla è stato salvato.",
       "invalid": "La richiesta è stata rifiutata così com’è: controlla i campi.",
+      "noPrices": "L’accesso di una persona non mostra i prezzi: la conferma ha i prezzi. Scegli un’altra persona.",
       "noMail": "Nessuna email può ancora partire. Scarica il PDF della conferma e dallo a mano o con WhatsApp, oppure collega la tua casella in Collegamenti.",
       "moved": "Qualcuno ha cambiato l’ordine nel frattempo: è stato riletto; riprova.",
       "state": "Lo stato dell’ordine ora non lo permette.",

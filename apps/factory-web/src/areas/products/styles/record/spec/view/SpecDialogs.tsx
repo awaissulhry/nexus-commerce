@@ -11,6 +11,7 @@ import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { numberText } from '../../../../sizes/depth/model'
 import type { MeasurementSpecView } from '../api'
 import { addPlan, fillCells, gradeHeld, gradeLines, missingCount, pasteCells, toleranceCells, toleranceOf, typedTolerance, type AddLine, type SpecActions, type SpecModel, type SpecRow } from '../spec-model'
+import { sized } from '../../../../../../lib/size'
 
 /**
  * The Measurement spec's pop-ups (B-W2b-240): Start the spec (its base size, a grade rule of the scale, or a copy of an
@@ -127,7 +128,7 @@ function StartDialog({ view, model, held, actions, onClose }: DialogProps) {
           <Select value={baseSize} onChange={(event) => setBase(event.target.value)}>
             {view.sizes.map((size) => (
               <option key={size.code} value={size.code}>
-                {size.label ? `${size.code} · ${size.label}` : size.code}
+                {size.label && size.label !== sized(size.code) ? `${sized(size.code)} · ${size.label}` : sized(size.code)}
               </option>
             ))}
           </Select>
@@ -143,7 +144,7 @@ function StartDialog({ view, model, held, actions, onClose }: DialogProps) {
             <Select value={copyId} onChange={(event) => setCopy(event.target.value)}>
               {view.archived.map((spec) => (
                 <option key={spec.id} value={spec.id}>
-                  {t('spec.start.archivedSpec', { base: spec.baseSize, date: spec.createdAt.slice(0, 10) })}
+                  {t('spec.start.archivedSpec', { base: sized(spec.baseSize), date: spec.createdAt.slice(0, 10) })}
                 </option>
               ))}
             </Select>
@@ -179,7 +180,7 @@ function SettingsDialog({ view, model, held, actions, onClose }: DialogProps) {
           <Select value={baseSize} onChange={(event) => setBase(event.target.value)}>
             {view.sizes.map((size) => (
               <option key={size.code} value={size.code}>
-                {size.label ? `${size.code} · ${size.label}` : size.code}
+                {size.label && size.label !== sized(size.code) ? `${sized(size.code)} · ${size.label}` : sized(size.code)}
               </option>
             ))}
           </Select>
@@ -213,7 +214,7 @@ function AddDialog({ view, model, held, actions, onClose }: DialogProps) {
   return (
     <Modal open onClose={onClose} size="lg" title={t('spec.addDialog.title')} footer={<Footer onClose={onClose} label={t('spec.addDialog.go', { count })} held={addHeld} onGo={go} />}>
       <div className="fw-spc-dialog" onKeyDown={onCmdEnter(go)}>
-        <p className="fw-spc-sub">{t('spec.addDialog.intro', { base: spec.baseSize })}</p>
+        <p className="fw-spc-sub">{t('spec.addDialog.intro', { base: sized(spec.baseSize) })}</p>
         <Refused model={model} />
         {model.library === null ? (
           <p className="fw-spc-sub" role="status">
@@ -232,8 +233,8 @@ function AddDialog({ view, model, held, actions, onClose }: DialogProps) {
                   <Input
                     size="sm"
                     inputMode="decimal"
-                    aria-label={t('spec.addDialog.value', { code: point.code, base: spec.baseSize })}
-                    placeholder={t('spec.addDialog.valuePlaceholder', { base: spec.baseSize, unit: unitShort(point.uom, locale) })}
+                    aria-label={t('spec.addDialog.value', { code: point.code, base: sized(spec.baseSize) })}
+                    placeholder={t('spec.addDialog.valuePlaceholder', { base: sized(spec.baseSize), unit: unitShort(point.uom, locale) })}
                     value={line.value}
                     onChange={(event) => set(point.id, { value: event.target.value, picked: true })}
                   />
@@ -267,7 +268,7 @@ function GradeDialog({ view, model, held, actions, onClose }: DialogProps) {
   return (
     <Modal open onClose={onClose} size="lg" title={t('spec.grade.title')} footer={<Footer onClose={onClose} label={t('spec.grade.go', { count: lines?.written.length ?? 0 })} held={applyHeld ? t(applyHeld) : null} onGo={go} />}>
       <div className="fw-spc-dialog" onKeyDown={onCmdEnter(go)}>
-        <p className="fw-spc-sub">{t('spec.grade.intro', { base: view.spec?.baseSize ?? '—' })}</p>
+        <p className="fw-spc-sub">{t('spec.grade.intro', { base: sized(view.spec?.baseSize) ?? '—' })}</p>
         <Refused model={model} />
         <Field label={t('spec.field.rule')} hint={t('spec.grade.ruleHint')}>
           <Select value={ruleId} onChange={(event) => actions?.onGrade?.(event.target.value, keep)}>
@@ -293,7 +294,7 @@ function GradeDialog({ view, model, held, actions, onClose }: DialogProps) {
             label={t('spec.grade.review', { count: lines!.written.length })}
             changes={lines!.written.map((cell) => ({
               id: `${cell.pointOfMeasureId}:${cell.size}`,
-              where: `${cell.code} · ${cell.size}`,
+              where: `${cell.code} · ${sized(cell.size)}`,
               what: t(`spec.grade.action.${cell.action}`),
               now: numbers(cell.before, cell.pointOfMeasureId),
               next: numbers(cell.after, cell.pointOfMeasureId),
@@ -301,10 +302,10 @@ function GradeDialog({ view, model, held, actions, onClose }: DialogProps) {
             }))}
             warnings={[
               ...(lines!.kept > 0 ? [t('spec.grade.kept', { count: lines!.kept })] : []),
-              ...(lines!.notReached.length > 0 ? [t('spec.grade.notReached', { count: lines!.notReached.length, cells: lines!.notReached.slice(0, 6).map((cell) => `${cell.code} ${cell.size}`).join(', ') })] : []),
-              ...(lines!.outOfRange.length > 0 ? [t('spec.grade.outOfRange', { count: lines!.outOfRange.length, cells: lines!.outOfRange.slice(0, 6).map((cell) => `${cell.code} ${cell.size}`).join(', ') })] : []),
+              ...(lines!.notReached.length > 0 ? [t('spec.grade.notReached', { count: lines!.notReached.length, cells: lines!.notReached.slice(0, 6).map((cell) => `${cell.code} ${sized(cell.size)}`).join(', ') })] : []),
+              ...(lines!.outOfRange.length > 0 ? [t('spec.grade.outOfRange', { count: lines!.outOfRange.length, cells: lines!.outOfRange.slice(0, 6).map((cell) => `${cell.code} ${sized(cell.size)}`).join(', ') })] : []),
               ...(value!.notInRule.length > 0 ? [t('spec.grade.notInRule', { codes: value!.notInRule.map((point) => point.code).join(', ') })] : []),
-              ...(value!.noBase.length > 0 ? [t('spec.grade.noBase', { codes: value!.noBase.map((point) => point.code).join(', '), base: value!.baseSize })] : []),
+              ...(value!.noBase.length > 0 ? [t('spec.grade.noBase', { codes: value!.noBase.map((point) => point.code).join(', '), base: sized(value!.baseSize) })] : []),
             ]}
             ack={ack}
             onAckChange={setAck}
@@ -327,7 +328,7 @@ function PasteDialog({ view, model, held, actions, onClose }: DialogProps) {
   return (
     <Modal open onClose={onClose} size="lg" title={t('spec.pasteDialog.title')} footer={<Footer onClose={onClose} label={t('spec.pasteDialog.go', { count: result.cells.length })} held={pasteHeld} onGo={go} />}>
       <div className="fw-spc-dialog" onKeyDown={onCmdEnter(go)}>
-        <p className="fw-spc-sub">{t('spec.pasteDialog.intro', { sizes: view.sizes.map((size) => size.code).join(' ') })}</p>
+        <p className="fw-spc-sub">{t('spec.pasteDialog.intro', { sizes: view.sizes.map((size) => sized(size.code)).join(' ') })}</p>
         <Refused model={model} />
         <Field label={t('spec.pasteDialog.field')} hint={t('spec.pasteDialog.hint')}>
           <Textarea value={text} rows={8} autoFocus onChange={(event) => setText(event.target.value)} className="fw-spc-mono" />
@@ -357,7 +358,7 @@ function FillDialog({ view, row, model, held, actions, onClose }: DialogProps & 
   return (
     <Modal open onClose={onClose} size="md" sheet title={t('spec.fill.title', { code: row.point.code })}>
       <div className="fw-spc-dialog">
-        <p className="fw-spc-sub">{t('spec.fill.intro', { base: base ?? '—' })}</p>
+        <p className="fw-spc-sub">{t('spec.fill.intro', { base: sized(base) ?? '—' })}</p>
         <Refused model={model} />
         <SizeFill
           sizes={sizes}

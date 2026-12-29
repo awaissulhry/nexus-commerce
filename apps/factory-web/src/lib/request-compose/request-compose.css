@@ -19,7 +19,7 @@
   }
   .fw-rqc-aside {
     position: sticky;
-    top: var(--nds-space-16);
+    top: calc(var(--fw-head-room, 0px) + var(--nds-space-8));
   }
 }
 
@@ -232,10 +232,10 @@
 }
 
 @media (max-width: 719px) {
-  /* Above the portal's bottom bar (fixed over the scrolling page: 56 px and the safe area). */
+  /* Above the portal's bottom bar. */
   .fw-rqc-send {
     position: sticky;
-    bottom: calc(56px + env(safe-area-inset-bottom));
+    bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + env(safe-area-inset-bottom));
     z-index: 1;
     margin: 0 calc(-1 * var(--nds-space-16)) calc(-1 * var(--nds-space-16));
     padding: var(--nds-space-12) var(--nds-space-16);

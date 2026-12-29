@@ -2,13 +2,16 @@ import { rangOf, ringKindOf, type RangFacts, type RingKind } from '@nexus/factor
 import { serverClock } from '../../../../core/time'
 import type { Reader } from '../store'
 import { phonesPastShift } from './phones'
+import { callerIdOf, ofHearers } from './whose'
 
 /** What is counted of a ring. */
 export const RING_ROW = { phoneAlarmId: true, lastSentAt: true, shownAt: true, outcome: true, updatedAt: true, awayAt: true } as const
 
 /** What the alarm of a call did on the phones so far; null: it did not ring. */
 export async function rangFor(db: Reader, siteId: string, callId: string, now: Date = serverClock.now()): Promise<RangFacts | null> {
-  const alarm = await db.callAlarm.findFirst({ where: { siteId, callId }, select: { rounds: true, startedAt: true, lastRoundAt: true, endedAt: true, call: { select: { type: { select: { code: true } } } }, rings: { select: { ...RING_ROW, createdAt: true } } } })
+  const call = await db.helpCall.findFirst({ where: { siteId, id: callId }, select: { workerId: true, deviceId: true } })
+  if (call === null) return null
+  const alarm = await db.callAlarm.findFirst({ where: { siteId, callId }, select: { rounds: true, startedAt: true, lastRoundAt: true, endedAt: true, call: { select: { type: { select: { code: true } } } }, rings: { where: ofHearers(await callerIdOf(db, call)), select: { ...RING_ROW, createdAt: true } } } })
   if (alarm === null || (alarm.rounds === 0 && alarm.rings.length === 0)) return null
   // The first ring is on its way: no push service has answered yet, so nothing is known, and nobody is told that no phone was reached.
   if (alarm.rings.length > 0 && alarm.rings.every((ring) => ring.outcome === 'FAILED' && ring.lastSentAt === null && ring.updatedAt.getTime() === ring.createdAt.getTime())) return null

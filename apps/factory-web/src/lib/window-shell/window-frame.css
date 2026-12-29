@@ -144,6 +144,15 @@
     min-height: 46px;
     justify-content: center;
   }
+  /* Buttons that a window puts into one box of its own: the box goes (never the box of a hint: the hint would lose its place), so they stand as everywhere,
+     the last button on top, each as wide as the sheet; one that
+     waits for something (its reason stands around it) too. */
+  :where([data-fw-door='office'], [data-fw-door='portal']) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-f > :is(span, div):not(.nds-tooltip):has(> .nds-btn, > .nds-tooltip > .nds-btn) {
+    display: contents;
+  }
+  :where([data-fw-door='office'], [data-fw-door='portal']) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-f .nds-tooltip:has(> .nds-btn) {
+    width: 100%;
+  }
   /* WindowShell's `full` window is the whole phone screen there (window-shell.css): no frame line around the screen. */
   :where([data-fw-door='office'], [data-fw-door='portal']) .nds-modal[role='dialog'].fw-wsh-full {
     border: 0;
@@ -159,6 +168,10 @@
   :where([data-fw-door='office'], [data-fw-door='portal']) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full):is(.detail, .xxl) {
     border: 0;
     border-radius: 0;
+  }
+  /* A finger needs 44 px: the buttons of a window's foot too (the rule above says 38 for a mouse, and is as strong as the design system's). */
+  :where([data-fw-door='office'], [data-fw-door='portal']) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-f .nds-btn {
+    min-height: 44px;
   }
 }
 

@@ -1,8 +1,10 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import type { Issue } from '../core/errors'
 import type { CheckResult } from '../core/overrides'
+import { inQuoteMarks } from '../core/quotes'
 import { PURPOSE_RULES } from '../links/purposes'
 import { asMoney, type Money } from '../money/marked'
+import { dayWords } from '../sales/change-requests/rules'
 import { isMarkupShape, MARKUP_MAX_BYTES, MARKUP_MAX_SHAPES, MARKUP_NOTE_MAX, type MarkupShape } from '../files/markup/rules'
 import { isAnswered, KIND_RULES, type ApprovalDecision, type ApprovalKind, type ApprovalLocale, type ApprovalStatus, type Words } from './kinds'
 
@@ -210,7 +212,8 @@ function nextWords(kind: ApprovalKind, approved: boolean, locale: ApprovalLocale
 /** What was answered and signed, without what happens next: what is left to say of an answer that was put back. */
 export const answeredWords = (decided: string, kind: ApprovalKind, status: ApprovalStatus, locale: ApprovalLocale): string => {
   const next = ` ${nextWords(kind, status !== 'REFUSED', locale)}`
-  return decided.endsWith(next) ? decided.slice(0, -next.length) : decided
+  const at = decided.lastIndexOf(next)
+  return at < 0 ? decided : `${decided.slice(0, at)}${decided.slice(at + next.length)}`
 }
 
 /** The answer as the partner reads it afterwards: "Approved — signed by Anna Rossi at 10:42 on 3 Nov. We can go ahead with cutting." */
@@ -335,15 +338,67 @@ export function reverseProblems(request: { readonly kind: ApprovalKind; readonly
   return issue ? [issue] : []
 }
 
-/** "Decided by us for you: the colour matches the approved lab dip." — what the party reads (never who of us). */
-export function decidedForPartyWords(reason: string, locale: ApprovalLocale): string {
-  return locale === 'it' ? `Deciso da noi per voi: ${clean(reason)}` : `Decided by us for you: ${clean(reason)}`
+/** Why a customer's yes to a design is taken back, ready to press in the office: known sentences, so the customer reads each in their own language. */
+export const TAKE_BACK_REASONS: Readonly<Record<'wrong' | 'change' | 'phone', Readonly<Record<ApprovalLocale, string>>>> = Object.freeze({
+  wrong: { it: 'Non era il disegno giusto.', en: 'It was not the right drawing.' },
+  change: { it: 'Ci avete chiesto una modifica.', en: 'You asked us for a change.' },
+  phone: { it: 'Ce lo avete detto al telefono.', en: 'You told us on the phone.' },
+})
+
+/**
+ * What a person of the office typed for the party, as the party reads it: word for word, in quotation marks after our own sentence, because it may be in another
+ * language than ours. One of the ready sentences stands in the language of the reader.
+ */
+export function inQuotes(typed: string, locale: ApprovalLocale): string {
+  const words = clean(typed)
+  const said = Object.values(TAKE_BACK_REASONS).find((ready) => ready.it === words || ready.en === words)?.[locale] ?? words
+  return inQuoteMarks(said, locale)
 }
 
-/** "Put back by us: …" — what the party reads of a reversal (never who of us). */
-export function reversedWords(reason: string, locale: ApprovalLocale): string {
-  return locale === 'it' ? `Revocato da noi: ${clean(reason)}` : `Put back by us: ${clean(reason)}`
+const DECIDED_FOR: Readonly<Record<ApprovalLocale, string>> = Object.freeze({ it: 'Deciso da noi per voi', en: 'Decided by us for you' })
+const PUT_BACK: Readonly<Record<ApprovalLocale, string>> = Object.freeze({ it: 'Revocato da noi', en: 'Put back by us' })
+
+/** "Decided by us for you: “The colour matches the approved lab dip.”" — what the party reads (never who of us). */
+export const decidedForPartyWords = (reason: string, locale: ApprovalLocale): string => `${DECIDED_FOR[locale]}: ${inQuotes(reason, locale)}`
+
+/** "Put back by us: “…”" — what the party reads of a reversal (never who of us). */
+export const reversedWords = (reason: string, locale: ApprovalLocale): string => `${PUT_BACK[locale]}: ${inQuotes(reason, locale)}`
+
+/** The same with what it did, each on a line of its own: our words first, what was typed last. */
+export const reversalLines = (reason: string | null, effect: string, locale: ApprovalLocale): string[] => [`${PUT_BACK[locale]}. ${effect}`, reason === null ? WORDS_AT_QUESTION[locale] : inQuotes(reason, locale)]
+
+/** In a chat, in place of what was typed at a question that can hold an amount: a chat is read by people who read no prices, the question by who does. */
+export const WORDS_AT_QUESTION: Readonly<Record<ApprovalLocale, string>> = Object.freeze({ it: 'Le parole sono nella domanda.', en: 'The words are at the question.' })
+/** Said to a person of the customer who reads no prices, in place of such a question. */
+export const MONEY_QUESTION_WORDS: Readonly<Record<ApprovalLocale, string>> = Object.freeze({ it: 'Questa domanda parla di soldi: la legge chi da voi vede i prezzi.', en: 'This question speaks of money: a colleague of yours who sees prices can read it.' })
+/** The same for what we did with it, without why. */
+export const decidedForPartyOnly = (locale: ApprovalLocale): string => `${DECIDED_FOR[locale]}.`
+export const reversedOnly = (locale: ApprovalLocale): string => `${PUT_BACK[locale]}.`
+
+const NAMES_SHOWN = 5
+/** Why a person who reads no prices does not answer such a question in the customer's name, and who does. */
+export function moneyAnswerWords(names: readonly string[]): { readonly it: string; readonly en: string } {
+  const some = names.slice(0, NAMES_SHOWN).join(', ')
+  const more = names.length - NAMES_SHOWN
+  return names.length === 0
+    ? { it: 'Questa domanda parla di soldi. Risponde chi legge i prezzi e può decidere per un cliente: oggi nessun altro. Un amministratore dà il diritto (Amministrazione › Ruoli).', en: 'This question speaks of money. Who reads prices and may decide for a customer answers it: nobody else does today. An administrator gives the right (Admin › Roles).' }
+    : { it: `Questa domanda parla di soldi. Risponde chi legge i prezzi: ${some}${more > 0 ? ` e altri ${more}` : ''}.`, en: `This question speaks of money. Who reads prices answers it: ${some}${more > 0 ? ` and ${more} more` : ''}.` }
 }
+
+/** To the office, when goods were made with a design whose yes was taken back: what happened (the bell says this line), what was made, and what to do; and when the yes counts again. */
+export function madeWithTakenBackWords(kind: 'TAKEN_BACK' | 'COUNTS_AGAIN', made: { readonly printedAt: string | null; readonly papers: readonly string[]; readonly cut: readonly { readonly name: string; readonly on: string }[] }, locale: ApprovalLocale): string[] {
+  const it = locale === 'it'
+  if (kind === 'COUNTS_AGAIN') return [it ? 'Il sì del cliente alla grafica vale di nuovo.' : 'The customer’s yes to the design counts again.', it ? 'Il lavoro può andare avanti.' : 'The work can go on.']
+  return [
+    it ? 'Il sì del cliente alla grafica è stato revocato, e con questa grafica si lavora già.' : 'The customer’s yes to the design was taken back, and goods were made with it.',
+    ...(made.printedAt === null ? [] : [`${it ? 'Stampato' : 'Printed'}: ${made.papers.join(', ')}.`]),
+    ...(made.cut.length === 0 ? [] : [`${it ? 'Tagliato' : 'Cut'}: ${made.cut.map((product) => `${product.name} (${dayWords(product.on, locale)})`).join(', ')}.`]),
+    it ? 'Fermatevi prima del prossimo taglio: la grafica si chiede di nuovo al cliente.' : 'Stop before the next cut: the customer is asked about the design again.',
+  ]
+}
+
+/** What the party reads when an answer of theirs that we had put back counts again. */
+export const COUNTS_AGAIN_WORDS: Readonly<Record<ApprovalLocale, string>> = Object.freeze({ it: 'La vostra risposta vale di nuovo.', en: 'Your answer counts again.' })
 
 // ---- B-PR-30a / B-PR-30b (production plan §3 "Decide for a brand, undo"; 08-backend §4.6): each refusal with its code, and the
 // customer's own words of a decision we took for it -----------------------------------------------------------------------------
@@ -360,8 +415,9 @@ export function reversedWords(reason: string, locale: ApprovalLocale): string {
  *   OWN_ASK       the office person asked for it: someone else decides it for the customer (Owner answer 11-10 Q3)
  *   NOT_ANSWERED  nothing answered yet: nothing to put back
  *   REVERSED      put back already (once)
+ *   MONEY         its words can hold an amount and this person reads none: who reads prices answers it (moneyAnswerWords)
  */
-export const OVERRIDE_REFUSALS = ['OWN_WORD', 'NOT_OPEN', 'ANSWERED', 'OWN_ASK', 'NOT_ANSWERED', 'REVERSED'] as const
+export const OVERRIDE_REFUSALS = ['OWN_WORD', 'NOT_OPEN', 'ANSWERED', 'OWN_ASK', 'NOT_ANSWERED', 'REVERSED', 'MONEY'] as const
 export type OverrideRefusalCode = (typeof OVERRIDE_REFUSALS)[number]
 
 export interface OverrideRefusal {
@@ -390,17 +446,17 @@ export function reverseRefusal(request: { readonly kind: ApprovalKind; readonly 
 }
 
 /**
- * The answer as the party reads it when we decided it for them: "Approved — Decided by us for you: <why>. We go ahead with what
- * you approved." — never who of us (no typed name, no time of a person).
+ * The answer as the party reads it when we decided it for them: "Approved — Decided by us for you. We go ahead with what
+ * you approved. “<why>”" — never who of us (no typed name, no time of a person).
  */
-export function decidedForPartyPageWords(kind: ApprovalKind, status: ApprovalStatus, reason: string, locale: ApprovalLocale): string {
+export function decidedForPartyPageWords(kind: ApprovalKind, status: ApprovalStatus, /** Null: not for this reader. */ reason: string | null, locale: ApprovalLocale): string {
   if (!isAnswered(status)) return stateWords(status, locale)
-  // One full stop after the reason, whatever it ends with.
-  return `${stateWords(status, locale)} — ${decidedForPartyWords(clean(reason).replace(/[.!?…\s]+$/u, ''), locale)}. ${nextWords(kind, status !== 'REFUSED', locale)}`
+  return `${stateWords(status, locale)} — ${DECIDED_FOR[locale]}. ${nextWords(kind, status !== 'REFUSED', locale)}${reason === null ? '' : ` ${inQuotes(reason, locale)}`}`
 }
 
-/** The decided words with a reversal after them: "… Put back by us: <why>" (the answer itself is kept, as the party gave it; `answeredWords`: without "We go ahead"). */
-export const withReversalWords = (decided: string, reason: string | null, locale: ApprovalLocale): string => (reason === null ? decided : `${decided} ${reversedWords(reason, locale)}`)
+/** The decided words with a reversal after them: "… Put back by us: “<why>”" (the answer itself is kept, as the party gave it; `answeredWords`: without "We go ahead"). */
+export const withReversalWords = (decided: string, reason: string | null, locale: ApprovalLocale, /** What it did, where the page says it. */ effect: string | null = null): string =>
+  reason === null ? decided : `${decided} ${effect === null ? reversedWords(reason, locale) : reversalLines(reason, effect, locale).join(' ')}`
 
 
 /**

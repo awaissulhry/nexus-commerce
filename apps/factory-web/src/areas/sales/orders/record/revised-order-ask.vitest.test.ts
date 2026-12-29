@@ -8,10 +8,11 @@ const NOW = Date.parse('2026-11-22T09:00:00Z')
 const order = { language: 'it', partyId: 'p1', chain: { quote: { id: 'q1' } } } as never
 
 /** A made-up API: the customer's contacts, the quote's contact, and what the ask was sent with. */
-function fakeApi(over: { contacts?: unknown[]; partyFails?: boolean; askFails?: boolean; url?: string } = {}) {
+function fakeApi(over: { noPrices?: { contactId: string; name: string; email: string }[]; contacts?: unknown[]; partyFails?: boolean; askFails?: boolean; url?: string } = {}) {
   const sent: { path: string; body: unknown }[] = []
   const api = {
     get: async (path: string) => {
+      if (path.includes('/contacts/no-prices')) return { people: over.noPrices ?? [], mayChange: false }
       if (path.startsWith('/parties/')) {
         if (over.partyFails) throw new Error('forbidden')
         return { party: { contacts: over.contacts ?? [{ id: 'c1', name: 'Lia Cliente', email: 'lia.cliente@example.com', status: 'ACTIVE', roles: ['ORDERS'] }] } }
@@ -71,6 +72,14 @@ describe('F-OC-201: the ask\'s body — on the revision, to the confirmation\'s 
     // The customer's contacts cannot be read (no parties.view): the portal task, never a failed send.
     expect(await askRevisedOrder(fakeApi({ partyFails: true }).api, order, 'a2', 'q', { quotes: false })).toEqual({ reach: 'portal' })
     await expect(askRevisedOrder(fakeApi({ askFails: true }).api, order, 'a2', 'q', { quotes: false })).rejects.toThrow()
+  })
+
+  it('who sees no prices is passed over (the page behind the link shows sums), as the API passes them over; nobody else: the portal only', async () => {
+    const lia = { contactId: 'c9', name: 'Lia', email: 'LIA.cliente@example.com' }
+    const only = fakeApi({ noPrices: [lia] })
+    expect(await askRevisedOrder(only.api, order, 'a2', 'q', { quotes: true })).toEqual({ reach: 'portal' })
+    const two = [{ id: 'c9', name: 'Lia', email: 'lia.cliente@example.com', status: 'ACTIVE', roles: ['ORDERS'] }, { id: 'c10', name: 'Anna', email: 'anna.cliente@example.com', status: 'ACTIVE', roles: ['ORDERS'] }]
+    expect(await askRevisedOrder(fakeApi({ contacts: two, noPrices: [lia] }).api, order, 'a2', 'q', { quotes: false })).toEqual({ reach: 'email', email: 'anna.cliente@example.com' })
   })
 
   // gh-s1-ask-links (glitch hunt B1): the API answers the link when no e-mail went (no address, or no sending address yet: mail off).

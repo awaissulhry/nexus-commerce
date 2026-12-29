@@ -8,6 +8,7 @@ import { PREPARING_ACTIONS, preparersOf } from '@nexus/factory-domain/payables/r
 import type { CommandCaller, CommandTools, CommandTx } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
 import { systemContext } from '../../platform/outbox/system'
+import { keptOf } from './to-pay/kept-state'
 
 /**
  * The supplier invoices' reads (factory-db payables.prisma SupplierInvoice, SupplierInvoiceLine, SupplierInvoiceMatch):
@@ -195,6 +196,37 @@ export async function lockOrders(tx: CommandTx, tenantId: string, keys: readonly
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.payables-match', ${tenantId}::text, ${key}::text), 0))`
   }
 }
+
+/**
+ * Invoices of a supplier held for a press, always by their id: two presses wait for each other. A line that only names one of them (of the bank, of a
+ * payment list) waits for nobody.
+ */
+export const holdInvoices = (tx: CommandTx, ids: readonly string[]) => tx.$queryRaw`SELECT id FROM "SupplierInvoice" WHERE id = ANY(${[...new Set(ids)]}::uuid[]) ORDER BY id FOR NO KEY UPDATE`
+/** Then the credit notes of these invoices, by their id. */
+export const holdCreditNotes = (tx: CommandTx, invoiceIds: readonly string[]) => tx.$queryRaw`SELECT id FROM "SupplierInvoice" WHERE "creditOfId" = ANY(${[...new Set(invoiceIds)]}::uuid[]) ORDER BY id FOR NO KEY UPDATE`
+
+/**
+ * An invoice of a supplier (or a credit note) as the record of a press. Every press takes the rows in one order: the invoices by their id, then the
+ * credit notes. So a press on a credit note holds its invoice first (and the one that kept back the claim it is for), and a press on one invoice of a bank's
+ * transfer holds all of them first. `now`: the claim or the invoice the press says the credit note is for, held as if it stood there already: that invoice
+ * may be being paid, and the note comes off that payment or waits until it is through, never between the two.
+ */
+export const invoiceRecord = (id: string, expectedVersion: number, now: { readonly claimId?: string | undefined; readonly creditOfId?: string | null | undefined } = {}) => ({
+  type: 'SupplierInvoice' as const,
+  id,
+  expectedVersion,
+  holdFirst: async (tx: CommandTx) => {
+    const row = await tx.supplierInvoice.findUnique({ where: { id }, select: { kind: true, creditOfId: true, claimId: true } })
+    if (!row) return
+    if (row.kind === 'CREDIT_NOTE') {
+      const claims = [row.claimId, now.claimId].flatMap((claim) => (claim ? [claim] : []))
+      const invoices = [row.creditOfId, now.creditOfId].flatMap((invoice) => (invoice && isUuid(invoice) ? [invoice] : []))
+      return holdInvoices(tx, [...invoices, ...[...(await keptOf(tx, claims)).values()].map((kept) => kept.invoiceId)])
+    }
+    const matches = await tx.bankMatch.findMany({ where: { reversedAt: null, OR: [{ supplierInvoiceId: id }, { moreSupplierInvoiceIds: { has: id } }] }, select: { supplierInvoiceId: true, moreSupplierInvoiceIds: true } })
+    return holdInvoices(tx, [id, ...matches.flatMap((match) => [...(match.supplierInvoiceId ? [match.supplierInvoiceId] : []), ...match.moreSupplierInvoiceIds])])
+  },
+})
 
 /** The invoice row FOR UPDATE (a system command that changes no version: the match after a receipt). */
 export async function lockInvoiceRow(tx: CommandTx, invoiceId: string): Promise<void> {

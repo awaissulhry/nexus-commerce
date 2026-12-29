@@ -41,6 +41,7 @@ import {
 } from '../model'
 import { unclearWords } from '../words'
 import { DropPhotos } from './DropPhotos'
+import { sized } from '../../size'
 
 /**
  * s4 (N28) — the RETURNS SHEET's cells: the pinned case column (chevron, P / C, the case's photo, its number as a door, "Row 1 of 3"), the
@@ -81,11 +82,11 @@ const dash = () => muted('—')
 // ---- a row in words -------------------------------------------------------------------------------------------------------------
 
 /** "Touring jacket · 52", or a free row's own words. */
-export const lineWords = (line: SheetLine): string => (line.free ? line.item.description : [line.item.description, line.item.size].filter(Boolean).join(' · '))
+export const lineWords = (line: SheetLine): string => (line.free ? line.item.description : [line.item.description, sized(line.item.size)].filter(Boolean).join(' · '))
 
 /** "Your order 13 · Touring jacket · TJ-01 · Black · 52": every part the row has. */
 export const lineFullWords = (line: SheetLine, locale: Locale): string =>
-  line.free ? line.item.description : [line.item.order ? say(line.item.order.label, locale) : null, line.item.description, line.item.style, line.item.colourway, line.item.size].filter(Boolean).join(' · ')
+  line.free ? line.item.description : [line.item.order ? say(line.item.order.label, locale) : null, line.item.description, line.item.style, line.item.colourway, sized(line.item.size)].filter(Boolean).join(' · ')
 
 export const wishWordsOf = (wish: Wish | null, t: Translate): string => t(`wish.${wish ?? 'none'}`)
 
@@ -351,7 +352,7 @@ function LineValue({ column, item, line, ctx }: { column: ColumnId; item: SheetC
         <span className="fw-rgr-two">
           <span className="fw-prs-ell">
             {line.item.description}
-            {line.item.size ? <span className="fw-prs-muted"> · {line.item.size}</span> : null}
+            {line.item.size ? <span className="fw-prs-muted"> · {sized(line.item.size)}</span> : null}
           </span>
           <span className="fw-rgr-sub">{line.item.order ? say(line.item.order.label, locale) : null}</span>
         </span>

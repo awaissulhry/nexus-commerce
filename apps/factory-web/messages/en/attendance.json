@@ -165,6 +165,7 @@
     "team": "Team"
   },
   "day": {
+    "correctionsUnread": "The corrections of this day could not be read. There may be some. Try again.",
     "absences": "Absence",
     "accept": "Accept with a note",
     "anomalies": "Anomalies",
@@ -544,6 +545,7 @@
     "lead": "Leads confirm days, not hours: the hours stay with HR"
   },
   "problem": {
+    "listsUnread": "The teams, the lines or the absence codes could not be read: the choices are not complete. Load the page again.",
     "conflict": "Someone changed this meanwhile: it was read again, try once more.",
     "forbidden": "You may not open this",
     "invalid": "This cannot be saved as it is.",

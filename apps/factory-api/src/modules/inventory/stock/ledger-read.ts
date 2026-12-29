@@ -24,6 +24,8 @@ import type { Ask } from '@nexus/factory-domain/views/filters/spec'
 import { serverClock } from '../../../core/time'
 import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { groupToday, onItsClock, type GroupToday } from '../../../core/today'
+import { companyZones } from '../../../core/zones'
+import { STILL_WITHOUT_VALUE } from '../ledger/waits'
 
 /**
  * Warehouse › Movements (A2 SCR-064; design warehouse.moves, Owner answer W2 B: one long fast grid): the append-only
@@ -104,6 +106,7 @@ interface Extras {
   readonly valuations: ReadonlyMap<string, { method: string; quantity: Prisma.Decimal; unitCost: Prisma.Decimal; valueAmount: number; currency: string }>
   readonly withCost: boolean
   readonly locationId: string | null
+  readonly zoneOf: (companyId: string | null | undefined) => string
 }
 
 /** Office users' names, work order numbers and (with the cost grain) the values of these moves. */
@@ -132,6 +135,7 @@ async function extrasFor(client: FactoryClient, rows: readonly MoveData[], conte
     valuations: new Map(valuations.map((row) => [row.moveId, row])),
     withCost,
     locationId,
+    zoneOf: await companyZones(client),
   }
 }
 
@@ -159,7 +163,7 @@ function rowOf(move: MoveData, extras: Extras): LedgerRow {
     occurredAt: toUtcIso(move.occurredAt),
     createdAt: toUtcIso(move.createdAt),
     postingDate: move.postingDate ? move.postingDate.toISOString().slice(0, 10) : null,
-    postingDay: move.postingDate ? move.postingDate.toISOString().slice(0, 10) : businessDate(move.occurredAt),
+    postingDay: move.postingDate ? move.postingDate.toISOString().slice(0, 10) : businessDate(move.occurredAt, extras.zoneOf(move.companyId)),
     item: move.item,
     colour: move.itemColour,
     lot: move.lot,
@@ -326,7 +330,7 @@ export async function readLedger(caller: CommandCaller, asked: LedgerQuery) {
       query.to ? { occurredAt: { lt: parseInstant(query.to)! } } : {},
       query.writeOffs === true ? WRITE_OFFS : query.writeOffs === false ? { NOT: WRITE_OFFS } : {},
       // B-W2b-314: by the day they count on in the books, and the moves dated apart.
-      query.postedFrom || query.postedTo ? postingDayRange(query.postedFrom ?? null, query.postedTo ?? null) : {},
+      query.postedFrom || query.postedTo ? onItsClock(today, (_day, zone) => postingDayRange(query.postedFrom ?? null, query.postedTo ?? null, zone)) : {},
       query.backDated === true ? { postingDate: { not: null } } : query.backDated === false ? { postingDate: null } : {},
     ],
   }
@@ -370,7 +374,7 @@ export async function ledgerCounts(caller: CommandCaller, query: Pick<LedgerQuer
       client.stockMove.count({ where: { AND: [scope, { reason: 'COUNT', reversalOfId: null, createdAt: { gte: since(30) } }] } }),
       client.stockMove.count({ where: { AND: [scope, { reversalOfId: { not: null }, createdAt: { gte: since(30) } }] } }),
       withCost
-        ? client.stockMove.count({ where: { AND: [scope, { valuations: { none: {} } }, { OR: [{ fromLocationId: null, toLocationId: { not: null } }, { toLocationId: null, fromLocationId: { not: null } }] }] } })
+        ? client.stockMove.count({ where: { AND: [scope, STILL_WITHOUT_VALUE, { OR: [{ fromLocationId: null, toLocationId: { not: null } }, { toLocationId: null, fromLocationId: { not: null } }] }] } })
         : Promise.resolve(null),
     ])
     return { adjustments7d, scraps30d, writeOffs30d, counts30d, reversals30d, ...(withCost ? { unvalued: asMoney('cost', changing ?? 0) } : {}) }

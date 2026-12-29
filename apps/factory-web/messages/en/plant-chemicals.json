@@ -51,6 +51,7 @@
     "count_one": "1 product",
     "count_other": "{count} products",
     "search": "Search product, supplier, place or H code",
+    "searchShort": "Name, supplier, H code",
     "filterStatus": "In use or archived",
     "status": {
       "ACTIVE": "In use",

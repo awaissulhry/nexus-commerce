@@ -30,7 +30,13 @@ import {
 } from '../model'
 import { WorkshopDialogs } from './WorkshopDialogs'
 import { useScrapWords, useUnitWords, useWords } from './words'
+import { sized } from '../../../../../../lib/size'
+import { ActLine } from '../../../../../../lib/undo/ActLine'
+import { staysOpen } from '../../../../../../lib/undo/stays'
 import '../workshop.css'
+
+/** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
+const STAYS = ['notice.linkSent', 'notice.linkHanded', 'notice.dateAccepted', 'notice.dateRefused', 'notice.returns']
 
 /** The panel's catalogues (its own, and the record's common words for the dialog frame). */
 export const WORKSHOP_NAMESPACES = ['subcontract-workshop', 'subcontract-order'] as const
@@ -82,7 +88,7 @@ export function WorkshopPanelView({ model, actions }: { model: WorkshopPanelMode
     <section className="fw-ws" aria-label={t('title')}>
       <h2 className="fw-by-h2">{t('title')}</h2>
       {model.notice && (
-        <Banner tone={model.notice.tone} title={sayWords(model.notice.words)} onDismiss={() => actions?.onDismissNotice?.()} />
+        <ActLine said={model.notice} tone={model.notice.tone} title={sayWords(model.notice.words)} onSaid={staysOpen(STAYS, model.notice.words) ? undefined : actions?.onDismissNotice ? () => actions.onDismissNotice?.() : undefined} onDismiss={() => actions?.onDismissNotice?.()} />
       )}
       <div className="fw-by-cards">
         <AnswerCard answer={answer} model={model} actions={actions} />
@@ -313,7 +319,7 @@ function ProgressCard({ answer, model, actions }: PartProps) {
               <ProgressBar ariaLabel={t('progress.bar', { line: operation.seq })} value={operation.pieces > 0 ? Math.min(100, Math.round((operation.finished / operation.pieces) * 100)) : null} />
               {operation.sizes.length > 0 && (
                 <p className="fw-by-hint">
-                  {operation.sizes.map((size) => t('progress.size', { cell: `${size.colourway} ${size.size}`, finished: size.finished, pieces: size.pieces })).join(' · ')}
+                  {operation.sizes.map((size) => t('progress.size', { cell: `${size.colourway} ${sized(size.size)}`, finished: size.finished, pieces: size.pieces })).join(' · ')}
                 </p>
               )}
               <p className="fw-by-hint">{t('progress.counts', { sent: operation.piecesSent, back: operation.back.good + operation.back.defective + operation.back.scrapped, announced: operation.announced })}</p>
@@ -329,7 +335,7 @@ function ProgressCard({ answer, model, actions }: PartProps) {
               key: report.id,
               tone: 'info' as const,
               at: report.at,
-              label: t('progress.report', { finished: report.finished, line: report.operationSeq, what: report.bundle ? t('progress.bundle', { code: report.bundle.code }) : report.size ? `${report.colourway} ${report.size}` : t('progress.whole') }),
+              label: t('progress.report', { finished: report.finished, line: report.operationSeq, what: report.bundle ? t('progress.bundle', { code: report.bundle.code }) : report.size ? `${report.colourway} ${sized(report.size)}` : t('progress.whole') }),
               detail: [t(report.byOffice ? 'progress.byOffice' : 'progress.by', { name: report.byName }), report.finishBy ? t('progress.reportFinishBy', { day: formatDate(dayAt(report.finishBy), place) }) : null, report.note].filter(Boolean).join(' · '),
             }))}
           />

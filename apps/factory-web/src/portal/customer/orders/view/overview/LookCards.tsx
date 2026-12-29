@@ -9,6 +9,7 @@ import { PiecesGrid } from '../../../../../lib/production/view/PiecesGrid'
 import { FreshnessLine } from '../../../../../lib/production/view/FreshnessLine'
 import type { ChangeRequest } from '../../api'
 import { oneNumberOf, waitFaceOf } from '../../../../../lib/order-waits/model' // N14; next round B1: oneNumberOf
+import { AskDoorButton } from '../../../../../lib/order-waits/view/AskDoorButton'
 import { WaitDoorButton } from '../../../../../lib/order-waits/view/WaitDoorButton'
 import { asksCountOf, type AsksWaits, type CountedAsk } from '../../asks-count'
 import type { OverviewRow, ProgressModel, RequestRowModel, RequestsModel, WhereModel, WhereStrip } from '../../overview/model'
@@ -81,9 +82,9 @@ function WaitDoor({ door, actions }: { door: WaitRow['door']; actions?: OrderRec
     )
   if (door.kind === 'reconfirm')
     return (
-      <Button size="sm" variant="secondary" heldReason={door.held} onClick={() => actions?.onReconfirm?.()}>
+      <AskDoorButton what="accept" heldReason={door.held} onClick={() => actions?.onReconfirm?.()}>
         {t('reconfirm.review')}
-      </Button>
+      </AskDoorButton>
     )
   if (door.kind === 'waiting')
     return (
@@ -106,9 +107,9 @@ function WaitDoor({ door, actions }: { door: WaitRow['door']; actions?: OrderRec
   // owr-s1-p1 (FINISH PORTAL H4; P/rec.js:519 `['modal', 'design|…', 'Look at the design']`)
   if (door.kind === 'design')
     return actions?.onDesign ? (
-      <Button size="sm" variant="secondary" onClick={() => actions.onDesign?.()}>
+      <AskDoorButton what="design" onClick={() => actions.onDesign?.()}>
         {t('look.notice.lookDesign')}
-      </Button>
+      </AskDoorButton>
     ) : null
   return null
 }

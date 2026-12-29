@@ -72,6 +72,7 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'enrol-station-only', label: 'Enrol 1: the floor of the site writes the station only', model: list({ sites: STATION_ONLY, enrol: { step: 'where', siteId: SITES[0]!.id } }), note: 'A tablet without a station reports no work there: the station is asked, or the word that it stands at the warehouse.' },
     { id: 'enrol-phone-station-only', label: 'Enrol 1: a personal phone at such a site', model: list({ sites: STATION_ONLY, enrol: { step: 'where', siteId: SITES[0]!.id, mode: 'PHONE' }, people: PEOPLE }) },
     { id: 'devices-station-only', label: 'Devices: tablets without a station at such a site', model: list({ sites: STATION_ONLY, devices: loaded(DEVICES.map((device, index) => (index < 2 ? { ...device, stationId: null } : device))) }) },
+    { id: 'devices-warehouse', label: 'Devices: one of them stands at the warehouse, so nobody asks for its station', model: list({ sites: STATION_ONLY, devices: loaded(DEVICES.map((device, index) => (index < 2 ? { ...device, stationId: null, atWarehouse: index === 1 } : device))) }) },
     { id: 'enrol-line', label: 'Enrol 1: a line tablet', model: list({ enrol: { step: 'where', siteId: SITES[0]!.id, mode: 'LINE' } }), note: 'It shows one line: anyone signs in; a team leader lands on the Line view.' },
     { id: 'enrol-display', label: 'Enrol 1: a line board', model: list({ enrol: { step: 'where', siteId: SITES[0]!.id, mode: 'DISPLAY' } }), note: 'Nobody signs in on it: it opens the line TV by itself (SCR-173).' },
     { id: 'enrol-phone', label: 'Enrol 1: a personal phone', model: list({ enrol: { step: 'where', siteId: SITES[0]!.id, mode: 'PHONE' }, people: PEOPLE }), note: 'MES-186: one person; no station, never kiosk-locked; it never reports where it is.' },
@@ -132,6 +133,7 @@ export const designScreen = defineDesignScreen<Case>({
       note: 'B-TH-269: notes only (an admin record has no party), read only with devices.view beside threads.read (B-TH-005). The old ?tab=activity address lands here with the thread open.',
     },
     { id: 'device-no-thread', label: 'Device: without devices.view or threads.read (no thread)', model: device(0, {}, true), note: 'No dock and no Thread button: notes about who uses a device stay with who may see the device.' },
+    { id: 'device-warehouse', label: 'Device: it stands at the warehouse', model: { page: 'device', model: { ...device(1).model, device: { ...DEVICES[1]!, stationId: null, atWarehouse: true, inUse: false, mode: 'STATION' } } } as never },
     { id: 'device-not-found', label: 'Device: not found', model: { page: 'device', model: { prefix: PREFIX, tab: 'binding', device: null, problem: 'problem.notFound', site: null, can: CAN, now: NOW } } },
   ],
 })

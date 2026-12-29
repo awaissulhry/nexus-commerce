@@ -15,7 +15,7 @@ import { periodState, periodView } from './exports'
 import { checksOf, documentsOf, readPeriodFacts, type PeriodFacts } from './facts'
 import { planFiles } from './files'
 import { lockViews } from './locks'
-import { accountingClock, companyFor, companyRef, dateOf, dayOf, grainsOf, lockOfPeriod, officeOf, periodExports, type CompanyRow, type Reader } from './store'
+import { bookZone, accountingClock, companyFor, companyRef, dateOf, dayOf, grainsOf, lockOfPeriod, officeOf, periodExports, type CompanyRow, type Reader } from './store'
 // B-W2b-408: the cost of goods sold and variances, the VAT registers, the journals switch and the integrity checks' last run.
 import { COST_REGISTER_WORDS, costTotals } from '@nexus/factory-domain/accounting/journals/cost-of-sales'
 import { VAT_REGISTERS_WORDS, vatTotals } from '@nexus/factory-domain/accounting/vat-registers/registers'
@@ -36,7 +36,7 @@ const checkView = (check: CheckResult) => ({ code: check.code, title: CHECK_TITL
 /** GET /accounting/periods: the twelve months of a year, each with its lock and batches. */
 export async function yearOfPeriods(caller: CommandCaller, query: { readonly companyId: string; readonly year: number }) {
   const company = await companyFor(caller, query.companyId, ACCOUNTING_VIEW)
-  const today = businessDate(accountingClock().now())
+  const today = businessDate(accountingClock().now(), bookZone(company))
   return caller.withClient(async (db) => {
     const exports = await db.accountingExport.findMany({
       where: { companyId: company.id, periodStart: { gte: dateOf(`${query.year}-01-01`), lte: dateOf(`${query.year}-12-31`) } },
@@ -144,7 +144,7 @@ export async function periodWorkspace(caller: CommandCaller, month: string, quer
   const yearEnd = isYearEndPeriod(period, company.fiscalYearStartMonth)
   const asked = sortPackages(query.packages && query.packages.length > 0 ? query.packages : [...DEFAULT_PACKAGES, ...(yearEnd ? (['YEAR_END_STOCK'] as const) : [])])
   const grains = grainsOf(context)
-  const today = businessDate(accountingClock().now())
+  const today = businessDate(accountingClock().now(), bookZone(company))
   return caller.withClient(async (db) => {
     const state = periodState(await periodExports(db, company.id, period))
     const readable = asked.filter((pkg) => pkg !== 'YEAR_END_STOCK' || yearEnd)

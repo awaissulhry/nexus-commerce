@@ -1,4 +1,5 @@
 import { CUSTOM_LINE_LIMITS, lineShapeProblems, ORDERING_LIMITS, type SizeAsk } from '../portal-ordering/rules'
+import { sizeShown } from '../../product/sizes/shown'
 
 /** The draft's subject: 1 to 200 trimmed characters (the PortalOrderRequest guard; the API's requests.ts SUBJECT_MAX). */
 const SUBJECT_LIMIT = 200
@@ -82,7 +83,7 @@ export function draftLineOf(line: RequestLineFacts, held: LineInCatalogue): Draf
   const total = sizes.reduce((sum, ask) => sum + ask.quantity, 0) || line.quantity
   const totalFits = total !== null && Number.isInteger(total) && total >= 1 && total <= CUSTOM_LINE_LIMITS.total
   // Pieces the draft cannot keep as they were asked (sizes or a total over its limits) are said in the line's note, never lost.
-  const lost = sizes.length > 0 && !sizesFit ? sizes.map((ask) => `${ask.size}: ${ask.quantity}`).join(', ') : !totalFits && total !== null ? `${total} pieces` : null
+  const lost = sizes.length > 0 && !sizesFit ? sizes.map((ask) => `${sizeShown(ask.size)}: ${ask.quantity}`).join(', ') : !totalFits && total !== null ? `${total} pieces` : null
   const asked = lost === null ? null : `As in the message: ${lost}.`
   return {
     kind: 'DESCRIBED',

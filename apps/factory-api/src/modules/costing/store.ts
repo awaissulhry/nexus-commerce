@@ -2,7 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { costingCurrency, type CostingMaterial } from '@nexus/factory-domain/costing/inputs'
 import { COSTING_VIEW } from '@nexus/factory-domain/costing/permissions'
 import type { CostFacts } from '@nexus/factory-domain/costing/sheet'
@@ -16,6 +16,7 @@ import { processCostingInputs } from './inputs'
 import { withoutCustomerSupplied } from '../product/bom-lines/store'
 // B-W2b-423 (FIN-018): the sheet is the garment without options (an option's own cost: costing/option-cost).
 import { optionPartsOf, withoutOptionParts } from './option-cost/parts'
+import { ownDay } from '../../core/today'
 
 /**
  * What a cost sheet is computed from, read with one client (no relation selects: inside a transaction Prisma would send
@@ -163,7 +164,7 @@ export async function loadCostFacts(client: FactoryClient | CommandTx, style: Co
     facts: {
       currency: company.currency,
       companyId: company.id,
-      on: businessDate(now),
+      on: await ownDay(client, company.id, now),
       sizes,
       colourwayIds: colourways.map((colourway) => colourway.id),
       lines,

@@ -65,8 +65,8 @@ export interface StoreAddressState {
   /** The address to draw now (undefined while a fresh one is read: draw the placeholder). */
   readonly url: string | undefined
   readonly phase: Phase
-  /** The picture failed to load: true when a fresh address is being asked (draw the placeholder), false when it is final. */
-  readonly failed: () => boolean
+  /** The picture failed to load: true when a fresh address is being asked (draw the placeholder), false when it is final. `gone`: the store has no such file. */
+  readonly failed: (gone?: boolean) => boolean
   /**
    * FR-10 (fix round 2026-12-21, R3 #4; StoreMedia.tsx): the address drawn is dead NOW (a sound pressed minutes after its page was read):
    * ask a fresh one of the same file before it is used (true: asked — nothing to draw until it comes; none comes: drawn as given and
@@ -87,7 +87,7 @@ export interface StoreAddressState {
 /** The ONE rule of a stored file's picture (see the file's head): what to draw for the page's `src`. */
 export const useStoreAddress = (src: string | null | undefined): StoreAddressState => useFirstPage(useAddress(src))
 
-/** A PDF's address becomes its first page; one that does not open is a failed load like any other (a fresh address once, then final). */
+/** A PDF's address becomes its first page; one that does not open is a failed load like any other (a fresh address once, then final); one that is not there is final. */
 function useFirstPage(state: StoreAddressState): StoreAddressState {
   const url = state.phase === 'draw' && isPdfAddress(state.url) ? state.url : undefined
   const identity = url && storeAddressOf(url)?.identity
@@ -101,7 +101,8 @@ function useFirstPage(state: StoreAddressState): StoreAddressState {
       .then(({ heldPdfPage, PDF_IN_A_LIST }) => heldPdfPage(identity, url, PDF_IN_A_LIST))
       .then(
         ({ src }) => live && setPage({ identity, src }),
-        () => live && failed.current(),
+        // The store has no such file: a fresh address of it helps nothing.
+        (error: unknown) => live && failed.current(error instanceof Error && error.name === 'FileNotHere'),
       )
     return () => {
       live = false
@@ -138,8 +139,8 @@ function useAddress(src: string | null | undefined): StoreAddressState {
     }
   }, [shown.given, shown.url, shown.phase, shown.failed, shown.renewing])
 
-  const failed = (): boolean => {
-    if (shown.phase === 'draw' && !shown.failed && storeAddressOf(shown.url)) {
+  const failed = (gone = false): boolean => {
+    if (!gone && shown.phase === 'draw' && !shown.failed && storeAddressOf(shown.url)) {
       setState({ ...shown, phase: 'asking', failed: true, renewing: false })
       return true
     }

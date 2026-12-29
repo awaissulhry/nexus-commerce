@@ -1,6 +1,5 @@
 import { DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import type { StartQuoteBody } from '@nexus/factory-domain/sales/quote-templates/contracts'
 import { planStart, templateServes, type LeftOut, type TemplateLineInput } from '@nexus/factory-domain/sales/quote-templates/rules'
 import { QUOTES_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
@@ -22,6 +21,8 @@ import { officeTemplate, readTemplate, sizesOf, TEMPLATE_LINE_COLUMNS } from './
 // B-W2b-302: a template's fee lines on the quote, by B-W2b-330's fee rules.
 import { feeDescription, FEE_LIMITS, stepPrice } from '@nexus/factory-domain/sales/price-waterfall/rules'
 import { feeTarget } from '../price-waterfall/fees'
+import { companyDay } from '../../../core/zones'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * A quote started from a template (B-W2b-294; SAL-144 "Templates speed daily quoting"; design sales.quotes quotes.new "Start
@@ -50,14 +51,14 @@ export async function startFromTemplate(caller: CommandCaller, templateId: strin
   if (!templateServes(template, body.companyId)) throw new ValidationError('This template belongs to another company.', [{ path: 'body/companyId', message: "A template of the quote's company, or of every company." }])
   const { result } = await command(caller, { name: 'quotes.fromTemplate', idempotencyKey, input: { templateId, ...body } }, async (tools) => {
     const { tx, now } = tools
-    const today = businessDate(now)
+    const today = await companyDay(tx, body.companyId, now)
     const current = (await readTemplate(tx, template.id))!
     if (current.status !== 'ACTIVE') throw new InvalidStateError('The template is archived: restore it, or start from another one.')
     const company = await tx.company.findUnique({ where: { id: body.companyId }, select: { id: true, currency: true } })
     if (!company) throw new NotFoundError('Company not found.')
     if (current.currency !== company.currency) throw new DomainError('conflict', `The template is in ${current.currency}; the company sells in ${company.currency}: start from a template in ${company.currency}.`, [{ path: 'template/currency', message: 'Another currency.' }])
     // B-W2b-290 (SAL-028): the customer's terms with this company over its own (payment terms, price list, deposit).
-    const party = await withCompanyTerms(tx, await quotePartyOf(tx, body.partyId, today, now, company.id), company.id)
+    const party = await withCompanyTerms(tx, await quotePartyOf(tx, body.partyId, now, company.id), company.id)
     if (!party || (party.row.companyId !== null && party.row.companyId !== company.id)) throw new NotFoundError('Customer not found.')
     assertQuotable(party)
     decideTreatment(party)
@@ -156,7 +157,7 @@ export async function startFromTemplate(caller: CommandCaller, templateId: strin
       }
       const offered = Object.entries(line.sizes).filter(([size]) => {
         if (target.grid.range.includes(size) && target.grid.offered.has(size)) return true
-        leftOut.push({ seq: line.seq, size, reason: `Size ${size} is not offered in this colourway.` })
+        leftOut.push({ seq: line.seq, size, reason: `Size ${sizeShown(size)} is not offered in this colourway.` })
         return false
       })
       const grid = sizeGrid(offered.map(([size, quantity]) => ({ size, quantity })), target.grid, 'body')

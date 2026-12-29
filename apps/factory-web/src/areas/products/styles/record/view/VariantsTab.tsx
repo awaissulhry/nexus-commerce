@@ -13,6 +13,7 @@ import '../../../../../list-frame/list-frame.css'
 import type { StyleRecordActions, StyleRecordViewModel } from '../record-model'
 // B-W2b-237: GTINs in the matrix (what a cell shows, Assign GTINs).
 import type { StyleDepthSlots } from '../overview/slots'
+import { sized } from '../../../../../lib/size'
 
 /**
  * SCR-041 Overview & variants › Colourways & sizes (B-TH-261: Colourways & sizes is part of the overview now): the size range (scale, sizes, base size; Apply says first how many SKUs it adds or
@@ -52,7 +53,7 @@ function MeasuresCard({ style }: { style: StyleView }) {
               id: size.code,
               cells: [
                 <span key="s" className="fw-st-inline">
-                  <b>{size.code}</b>
+                  <b>{sized(size.code)}</b>
                   {size.code === style.baseSize && <Tag tone="info">{t('range.baseMark')}</Tag>}
                 </span>,
                 ...points.map((point) => {
@@ -210,7 +211,7 @@ function MatrixCard({ style, model, actions, depth }: { style: StyleView; model:
                   {sizes.map((size, col) => (
                     <th key={size.code} scope="col" className={size.code === style.baseSize ? 'is-base' : undefined}>
                       <button type="button" className="fw-st-matrix-head" onClick={() => toggleColumn(col)} aria-label={t('matrix.toggleColumn', { size: size.code })} title={heldWhy ?? undefined} aria-disabled={!editable || undefined}>
-                        {size.code}
+                        {sized(size.code)}
                       </button>
                     </th>
                   ))}

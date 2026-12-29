@@ -148,9 +148,9 @@ describe('owb-fl-lm1 — the Me page as the prototype draws it', () => {
     expect(css).not.toContain('auto-fit')
   })
 
-  it('owr-s5-16: the team chip\'s words stand at the chips\' size (14 px, semibold), so they grow with Large words', () => {
+  it('owr-s5-16: the team chip\'s words stand at the chips\' size (16 px, semibold), so they grow with Large words', () => {
     const css = readFileSync(new URL('./me.css', import.meta.url), 'utf8')
-    expect(css).toContain('.fw-me .fw-ppic-chip {\n  font-size: 14px;\n  font-weight: var(--nds-font-weight-semibold);\n}')
+    expect(css).toContain('.fw-me .fw-ppic-chip {\n  font-size: 16px;\n  font-weight: var(--nds-font-weight-semibold);\n}')
   })
 
   it('owr-s5-16: "I can work in" stays — the prototype draws it too for a person with departments (P/floor.js:99)', () => {

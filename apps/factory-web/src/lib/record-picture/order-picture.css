@@ -110,6 +110,19 @@
   padding: var(--nds-space-6) 0;
   border-bottom: 1px solid var(--nds-border-subtle);
 }
+/* On a phone the button stands under the file's name: beside it the name had room for one syllable. */
+@media (max-width: 719px) {
+  .fw-opic-row:has(> .nds-btn) {
+    flex-wrap: wrap;
+    row-gap: var(--nds-space-6);
+  }
+  .fw-opic-row:has(> .nds-btn) > .fw-opic-row-words {
+    flex-basis: calc(100% - 56px - var(--nds-space-10));
+  }
+  .fw-opic-row > .nds-btn {
+    margin-inline-start: calc(56px + var(--nds-space-10));
+  }
+}
 .fw-opic-status {
   margin: 0;
   color: var(--nds-text-2);

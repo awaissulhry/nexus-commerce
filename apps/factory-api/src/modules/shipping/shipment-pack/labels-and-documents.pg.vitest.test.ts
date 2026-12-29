@@ -8,6 +8,7 @@ import type { Redis } from 'ioredis'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
+import { ourSeriesIn } from '@nexus/factory-domain/shipping/delivery-name'
 import { PAPER_AFTER_YES_WORDS } from '@nexus/factory-domain/sales/order-price/second-first'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
@@ -314,6 +315,11 @@ describe('the proforma invoice (LOG-058)', () => {
     expect((await ok('owner', 'POST', '/shipping/proformas', { recordType: 'Shipment', recordId: sh2() })).proforma).toMatchObject({ version: 1, made: false })
     const english = (await ok('owner', 'POST', '/shipping/proformas', { recordType: 'Shipment', recordId: sh2(), language: 'en' }, 201)).proforma
     expect(english).toMatchObject({ version: 2, number: `PF-${YEAR}-0001`, language: 'en' })
+    // The customer's paper: it names their order and the delivery note, never our number of the shipment or of the order.
+    for (const paper of [made, english]) {
+      const [stored] = await admin<{ storageKey: string }>(`SELECT "storageKey" FROM "StoredFile" WHERE id = $1`, [paper.fileId])
+      expect(ourSeriesIn(pdfFlatText(readFileSync(join(localRoot, stored!.storageKey))))).toBeNull()
+    }
     const [file] = await admin(`SELECT f.visibility::text[] AS visibility, f."partyId" IS NOT NULL AS "forTheCustomer", a.formatted FROM "StoredFile" f, "NumberAllocation" a WHERE f.id = $1 AND a.kind = 'PROFORMA' AND a."recordId" = $2`, [english.fileId, sh2()])
     expect(file).toEqual({ visibility: expect.arrayContaining(['OFFICE', 'PARTNER']), forTheCustomer: true, formatted: `PF-${YEAR}-0001` })
     expect((await ok('owner', 'GET', `/shipping/proformas?recordType=Shipment&recordId=${sh2()}`)).versions.map((entry: Json) => [entry.version, entry.current])).toEqual([

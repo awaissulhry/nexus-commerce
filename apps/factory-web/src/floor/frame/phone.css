@@ -83,7 +83,7 @@
   background: color-mix(in srgb, currentColor 14%, transparent);
   font-size: 18px;
 }
-.fw-fhead-dept .nds-floor-btn-label {
+.fw-fhead .fw-fhead-dept .nds-floor-btn-label {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-10);
@@ -150,13 +150,14 @@
    {box-shadow: a 2 px ring, white at 90 %}` + q-floor.css:36 (V3-29: the same ring on a tablet and a PC), measured on :8765 PC and
    phone, light and dark: 20 × 20, rounded 5.6, letters 7.6, the ring white at .9): the mark at P's size and ring on every frame width (the
    phone block only places it on the face's corner). The rule names the head, the mark and the part, so it beats the shared team rule
-   `.fw-ppic.is-team.t-<tone>{box-shadow:none}` (lib/people-picture, never edited here). */
+   `.fw-ppic.is-team.t-<tone>{box-shadow:none}` (lib/people-picture, never edited here).
+   Since then 26 × 26 with letters of 12 px: at 7.6 px nobody read them, and the colour alone told the team. */
 .fw-fhead .fw-fhead-team > .fw-ppic.is-team {
-  width: 20px;
-  height: 20px;
-  border-radius: calc(20px * 0.28);
+  width: 26px;
+  height: 26px;
+  border-radius: calc(26px * 0.28);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--nds-white) 90%, transparent);
-  --fw-ppic-letters: calc(20px * 0.38);
+  --fw-ppic-letters: 12px;
 }
 .fw-fhead-name {
   max-width: 14rem;
@@ -233,12 +234,12 @@
 }
 .fw-fbar {
   display: flex;
-  gap: var(--nds-space-4);
+  gap: var(--nds-space-8);
   padding: var(--nds-space-6) var(--nds-space-6) max(var(--nds-space-6), env(safe-area-inset-bottom));
   background: var(--nds-surface);
   border-top: 1px solid var(--nds-border);
 }
-.fw-fbar .fw-fbar-item {
+.fw-fbar .fw-fbar-item.nds-floor-btn {
   flex: 1 1 0;
   flex-direction: column;
   gap: 2px;
@@ -249,7 +250,8 @@
   border-radius: var(--nds-radius-lg);
   background: transparent;
   color: var(--nds-text-2);
-  font-size: 13px;
+  /* 16 px from a phone of 390 px on; on a smaller one as large as the longest word ("Scansiona") has room. */
+  font-size: clamp(13px, 4.1cqi, 16px);
   font-weight: var(--nds-font-weight-bold);
 }
 .fw-fbar .fw-fbar-item .nds-floor-icon {
@@ -307,6 +309,24 @@
   .fw-fhead .fw-fhead-word {
     display: none;
   }
+  /* … and the longest name ("Assemblaggio") stands whole in its pill beside ‹: no gap is kept for a word that is not drawn, none for the empty
+     middle, and the number takes 4 px less. */
+  .fw-fhead .fw-fhead-btn {
+    gap: 0;
+  }
+  .fw-fhead .fw-fhead-grow {
+    margin-inline-start: calc(-1 * var(--nds-space-8));
+  }
+  .fw-fhead .fw-fhead-btn + .fw-fhead-dept {
+    padding-inline-end: var(--nds-space-6);
+  }
+  .fw-fhead .fw-fhead-btn + .fw-fhead-dept .nds-floor-btn-label {
+    gap: var(--nds-space-6);
+  }
+  .fw-fhead .fw-fhead-btn + .fw-fhead-dept .fw-fhead-dn {
+    width: 32px;
+    height: 32px;
+  }
   /* The department and the person are whole names on every phone: two lines when they must. */
   .fw-fhead-dname,
   .fw-fhead-name {
@@ -318,11 +338,21 @@
   .fw-fhead-team {
     position: absolute;
     inset-inline-end: -6px;
-    bottom: -6px;
+    bottom: -9px;
+  }
+  /* On the face's corner: a little smaller, so it covers no letter of the person. */
+  .fw-fhead .fw-fhead-team > .fw-ppic.is-team {
+    width: 22px;
+    height: 22px;
+    --fw-ppic-letters: 11px;
   }
 }
 /* a 360 px phone: the ▾ gives its room to the department's name; Help keeps its word */
 @container nds-floor-frame (max-width: 379.98px) {
+  /* the face stands at the phone's edge: the team mark stays inside */
+  .fw-fhead .fw-fhead-face > .fw-fhead-team {
+    inset-inline-end: -4px;
+  }
   .fw-fhead .fw-fhead-help.nds-floor-btn {
     padding: 0 var(--nds-space-8);
     font-size: 15px;
@@ -342,9 +372,9 @@
     padding: 0 var(--nds-space-6);
   }
 }
-/* a 320 px phone: the arrow and the gaps give their room to the department's name, and beside the arrow Help keeps its word without the triangle:
+/* a 320 px phone, up to 344: the arrow and the gaps give their room to the department's name, and beside the arrow Help keeps its word without the triangle:
    the longest name ("Assemblaggio") stays whole, two words take two lines, and none runs under Help */
-@container nds-floor-frame (max-width: 339.98px) {
+@container nds-floor-frame (max-width: 351.98px) {
   .fw-fhead {
     gap: var(--nds-space-4);
     padding-inline: var(--nds-space-6);
@@ -363,7 +393,7 @@
   }
   .fw-fhead .fw-fhead-btn + .fw-fhead-dept {
     max-width: 8.125rem;
-    font-size: 12px;
+    font-size: 14px;
   }
   .fw-fhead .fw-fhead-btn + .fw-fhead-dept .nds-floor-btn-label {
     gap: var(--nds-space-4);
@@ -394,7 +424,7 @@
   border-radius: var(--nds-radius-full);
   background: var(--fw-dept-solid, var(--nds-danger-strong));
   color: var(--fw-dept-on, var(--nds-white));
-  font-size: 13px;
+  font-size: 15px;
   font-weight: var(--nds-font-weight-bold);
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -406,9 +436,9 @@
   position: absolute;
   top: 2px;
   inset-inline-end: 18%;
-  min-width: 20px;
-  height: 20px;
+  min-width: 22px;
+  height: 22px;
   margin: 0;
   padding: 0 var(--nds-space-4);
-  font-size: 12px;
+  font-size: 14px;
 }

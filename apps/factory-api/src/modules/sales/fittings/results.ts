@@ -21,6 +21,7 @@ import { createRepairInCommand } from '../repairs/create'
 import { appointmentRows, APPOINTMENT_SELECT, bookedGarmentsOf, garmentRefusal, mayOn, RESULT_RECORD, RESULT_SELECT, resultNotFound, resultOf, resultViews, sees, type Reader, type ResultRow } from './store'
 // B-W2b-F38: the fitting reminder switch of the screen's company.
 import { reminderOnFor } from '../quotes/reminder-switches'
+import { companyZone } from '../../../core/zones'
 
 /** owr-s4-f7b: why an alteration's days do not move the promise — the new day is still past (the promise command's own rule). */
 export const stillPastWords = (days: number | null, to: BusinessDate): string => `Moved by ${days} days the promise would still be past (${to}): sales sets a new date.`
@@ -200,7 +201,8 @@ export async function openAlteration(caller: CommandCaller, id: string, body: Al
     const language = (await db.party.findUnique({ where: { id: row.partyId }, select: { language: true } }))?.language
     // The garment of the line has one number when one was made: then two jackets of one style never get each other's sheet.
     const made = line ? await db.garmentSerial.findMany({ where: { workOrderSize: { salesOrderLineId: line.id }, status: { not: 'VOID' } }, select: { serial: true }, take: 2 }) : []
-    return { line, language, serial: made.length === 1 ? made[0]!.serial : null }
+    // The order's day is its company's; a fitting without an order asks no day.
+    return { line, zone: await companyZone(db, line?.order.companyId ?? row.companyId), language, serial: made.length === 1 ? made[0]!.serial : null }
   })
   // The unit's date moved by the alteration's days (W1's typed promise change, B-W2b-317's history), or why not.
   const line = facts.line
@@ -214,7 +216,7 @@ export async function openAlteration(caller: CommandCaller, id: string, body: Al
   else if (!can(actorOf(context), ORDERS_MANAGE, { companyId: line.order.companyId, partyId: line.order.partyId })) promise = { ...promise, why: `Moving ${line.order.number}'s promise needs the right to work on sales orders: sales moves it to ${to}.` }
   else {
     // owr-s4-f7b (the lead's pick A): "past" is the promise command's OWN rule (promiseDayChecksAt), asked again inside the command below.
-    const held = promiseStateProblem(line.order.status as SalesOrderStatus, true) ?? (promiseDayChecksAt(now, to!).length > 0 ? stillPastWords(row.alterationDays, to!) : null)
+    const held = promiseStateProblem(line.order.status as SalesOrderStatus, true) ?? (promiseDayChecksAt(now, to!, facts.zone).length > 0 ? stillPastWords(row.alterationDays, to!) : null)
     promise = held ? { ...promise, why: held } : { ...promise, moved: true }
   }
   const { result } = await command(caller, { name: 'fittings.openAlteration', idempotencyKey, input: { id, ...body }, record: { type: 'FittingResult', id: row.id, expectedVersion: body.version } }, async (tools) => {
@@ -236,7 +238,7 @@ export async function openAlteration(caller: CommandCaller, id: string, body: Al
     await tools.tx.fittingResult.update({ where: { id: row.id }, data: { alterationRepairId: made.repairId, updatedAt: tools.now }, select: { id: true } })
     // owr-s4-f7b: the command's own clock decides once more (a check just before midnight, the command just after): a day past by then
     // is not moved — the answer says why, as above — so the promise command never refuses it (409 PROMISE_DAY_PAST).
-    if (promise.moved && line && promiseDayChecksAt(tools.now, promise.to!).length > 0) promise = { ...promise, moved: false, why: stillPastWords(row.alterationDays, promise.to!) }
+    if (promise.moved && line && promiseDayChecksAt(tools.now, promise.to!, facts.zone).length > 0) promise = { ...promise, moved: false, why: stillPastWords(row.alterationDays, promise.to!) }
     if (promise.moved && line) await changePromiseInCommand(tools, line.order, { promiseDate: promise.to!, reason: `Alteration after the fitting: ${row.alterationDays} days (${made.number}).`, lineIds: [line.id] })
     tools.audit({ recordType: RESULT_RECORD, recordId: row.id, companyId: row.companyId, before: { alterationRepairId: null }, after: { alterationRepairId: made.repairId, number: made.number, promiseMoved: promise.moved ? { from: promise.from, to: promise.to } : null } })
     tools.emit({ type: 'fitting_result.linked', subject: row.id, companyId: row.companyId, payload: { resultId: row.id, partyId: row.partyId, alterationRepairId: made.repairId, newProfileId: null } })

@@ -20,6 +20,7 @@ import { ASK_STATE_TONE, bandPictureOf, CHANGE_MAX, materialOf, sizesAnswerOf, t
 // owr-s4-7 (round 38 techPortalCard): the card "Tech pack" of the customer's OWN design.
 import { TechPackCard } from './TechPackCard'
 import { NS as SAMPLES_NS, roundTone } from '../../../samples/model'
+import { sized } from '../../../../../lib/size'
 import '../../catalogue.css'
 
 /** The page's own words (owb-pd4, S4 settle 10: new words in a new catalogue). */
@@ -117,7 +118,7 @@ function Head({ page, model, onOrder }: { page: PortalProductPage; model: Produc
           <ul className="fw-pprod-sizes" aria-label={t('overview.sizes.title')}>
             {page.sizes.list.map((size) => (
               <li key={size} className="fw-pprod-size">
-                {size}
+                {sized(size)}
               </li>
             ))}
           </ul>
@@ -374,7 +375,7 @@ function SizesTab({ page }: { page: PortalProductPage }) {
             t('overview.sizes.none')
           ) : (
             <>
-              <b>{sizes.kind === 'range' ? t('overview.sizes.answerRange', { first: sizes.first, last: sizes.last }) : t('overview.sizes.answerOne', { size: sizes.size })}</b>
+              <b>{sizes.kind === 'range' ? t('overview.sizes.answerRange', { first: sized(sizes.first), last: sized(sizes.last) }) : t('overview.sizes.answerOne', { size: sizes.size })}</b>
               {sizes.base ? ` ${t('overview.sizes.base', { size: sizes.base })}` : ''}
             </>
           )
@@ -385,7 +386,7 @@ function SizesTab({ page }: { page: PortalProductPage }) {
           <ul className="fw-pprod-sizes" aria-label={t('overview.sizes.title')}>
             {page.sizes.list.map((size) => (
               <li key={size} className="fw-pprod-size">
-                {size === page.sizes.base ? t('sizes.chipBase', { size }) : size}
+                {size === page.sizes.base ? t('sizes.chipBase', { size }) : sized(size)}
               </li>
             ))}
           </ul>
@@ -454,7 +455,7 @@ function MeasuresParts({ measures }: { measures: PortalMeasures }) {
         <Section id="pp-table" icon={<List />} tone="slate" title={t('sizes.table.title')} answer={t('sizes.table.answer')} info={<p>{t('sizes.table.info')}</p>}>
           <SummaryTable
             label={t('sizes.table.title')}
-            columns={[t('sizes.table.point'), ...measures.sizes.map((size) => (size === measures.base ? t('sizes.baseColumn', { size }) : size))]}
+            columns={[t('sizes.table.point'), ...measures.sizes.map((size) => (size === measures.base ? t('sizes.baseColumn', { size }) : sized(size)))]}
             align={[undefined, ...measures.sizes.map(() => 'right' as const)]}
             rows={measures.rows.map((row) => ({ id: row.code, cells: [row.name, ...row.values.map((value) => (value === null ? '—' : String(value)))] }))}
             stackOnPhone

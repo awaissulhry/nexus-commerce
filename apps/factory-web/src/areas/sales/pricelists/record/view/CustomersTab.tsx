@@ -42,7 +42,12 @@ export function CustomersTab({ list, model, actions }: { list: PriceListDetail; 
     const FromCell = ({ data }: ICellRendererParams<ListCustomer>) =>
       data ? (
         <span className="fw-plist-cell">
-          <span>{data.from ? formatDate(`${data.from}T12:00:00Z`, { locale }) : '—'}</span>
+          <span>{data.atCompanies.length > 0 ? t('customers.atCompanies', { companies: data.atCompanies.map((company) => company.name).join(', ') }) : data.from ? formatDate(`${data.from}T12:00:00Z`, { locale }) : '—'}</span>
+          {data.notAt.length > 0 && (
+            <span className="fw-plist-sub" title={t('customers.notAt', { companies: data.notAt.map((company) => company.name).join(', ') })}>
+              {t('customers.notAt', { companies: data.notAt.map((company) => company.name).join(', ') })}
+            </span>
+          )}
           {data.fromSource === 'AUDIT' && <span className="fw-plist-sub">{t('customers.fromAudit')}</span>}
         </span>
       ) : null

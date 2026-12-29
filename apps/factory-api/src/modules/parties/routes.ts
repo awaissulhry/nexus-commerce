@@ -31,6 +31,8 @@ import { endCompanyTermsContract, getCompanyTermsContract, setCompanyTermsContra
 import { endCompanyTerms, getCompanyTerms, setCompanyTerms } from './company-terms/company-terms'
 import { accessCopyContract, eraseContactContract, getContactsPrivacyContract, recordObjectionContract, setLawfulBasisContract } from './contact-privacy/contract'
 import { accessCopy, eraseContact, getContactsPrivacy, recordObjection, setLawfulBasis } from './contact-privacy/privacy'
+import { noPricesContract } from './no-prices/contract'
+import { noPricesOf } from './no-prices/no-prices'
 import { getHoldsContract, placeHoldContract, releaseHoldContract } from './holds/contract'
 import { getHolds, placeHold, releaseHold } from './holds/holds'
 import { addRequirementContract, endRequirementContract, getRequirementsContract, replaceRequirementContract, requirementsForRecordContract } from './requirements/contract'
@@ -127,6 +129,7 @@ export default defineRoutes('parties', manifest, async (app) => {
   app.post('/parties/:partyId/company-terms/:companyId/end', { schema: endCompanyTermsContract }, async (request) => endCompanyTerms(request, request.params.partyId, request.params.companyId, request.body, idempotencyKeyFrom(request)))
 
   // B-W2b-290 (SAL-022): the contacts' lawful basis and consent, an objection, the access copy, the erasure (a fresh code).
+  app.get('/parties/:partyId/contacts/no-prices', { schema: noPricesContract }, async (request) => noPricesOf(request, request.params.partyId, request.query.companyId))
   app.get('/parties/:partyId/contacts/privacy', { schema: getContactsPrivacyContract }, async (request) => getContactsPrivacy(request, request.params.partyId))
   app.put('/parties/:partyId/contacts/:contactId/lawful-basis', { schema: setLawfulBasisContract }, async (request) => setLawfulBasis(request, request.params.partyId, request.params.contactId, request.body, idempotencyKeyFrom(request)))
   app.post('/parties/:partyId/contacts/:contactId/objection', { schema: recordObjectionContract }, async (request) => recordObjection(request, request.params.partyId, request.params.contactId, request.body, idempotencyKeyFrom(request)))

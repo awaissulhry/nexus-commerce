@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { keepSiteNumber } from '../frame/site-number'
-import { isFloorPath, languageHere, NUMBER, numberNow, SPEAKS } from './here'
+import { AGAIN_SOON_MS, codeMissing, isFloorPath, languageHere, loadAnew, NUMBER, numberNow, SPEAKS } from './here'
 
 /**
  * A page of the floor that broke, or an address that leads nowhere: the red Help and the number to call stand there, in the language of the
@@ -13,7 +13,7 @@ const app = (file: string) => readFileSync(new URL(`../../app/${file}`, import.m
 const source = readFileSync(new URL('./FloorProblem.tsx', import.meta.url), 'utf8')
 
 /** The page as a browser draws it: `useSyncExternalStore` reads the device, not the server's empty one. */
-async function drawn({ lang, number, kind = 'broken' }: { readonly lang: string; readonly number: string | null; readonly kind?: 'broken' | 'nowhere' }) {
+async function drawn({ lang, number, kind = 'broken' }: { readonly lang: string; readonly number: string | null; readonly kind?: 'broken' | 'nowhere' | 'away' }) {
   const kept = new Map<string, string>()
   const localStorage = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) }
   vi.stubGlobal('window', { localStorage })
@@ -72,9 +72,12 @@ describe("the floor's own page for a page that broke", () => {
   })
 
   it('stands wherever the floor can break: a page, the app around it, the root, an unknown address', () => {
-    expect(app('(floor)/error.tsx')).toContain('<FloorProblem kind="broken" onRetry={reset} />')
-    for (const [file, kind] of [['error.tsx', 'broken'], ['not-found.tsx', 'nowhere']] as const) expect(app(file)).toMatch(new RegExp(`isFloorPath\\(path\\)\\) return <FloorProblem kind="${kind}"`))
-    expect(app('global-error.tsx')).toMatch(/isFloorPath\(window\.location\.pathname\)\)[\s\S]*<FloorProblem kind="broken"/)
+    const broke = "<FloorProblem kind={codeMissing(error) ? 'away' : 'broken'} onRetry={reset} />"
+    expect(app('(floor)/error.tsx')).toContain(broke)
+    expect(app('error.tsx')).toContain(`if (isFloorPath(path)) return ${broke}`)
+    expect(app('not-found.tsx')).toMatch(/isFloorPath\(path\)\) return <FloorProblem kind="nowhere"/)
+    expect(app('global-error.tsx')).toMatch(/isFloorPath\(window\.location\.pathname\)\)/)
+    expect(app('global-error.tsx')).toContain(broke)
     expect(['/floor', '/floor/basket/SEED-BN-0002', '/floor?x=1'].map(isFloorPath)).toEqual([true, true, true])
     expect(['/floors', '/w/SCA/floor', '/', null].map(isFloorPath)).toEqual([false, false, false, false])
   })
@@ -86,5 +89,30 @@ describe("the floor's own page for a page that broke", () => {
     expect(languageHere()).toBe('en')
     vi.stubGlobal('document', undefined)
     expect(languageHere()).toBe('en')
+  })
+})
+
+describe('the code of a page did not come', () => {
+  it('that is no broken page: every bundler\'s words for it are known, and nothing else is taken for it', () => {
+    for (const error of [{ name: 'ChunkLoadError', message: 'x' }, { name: 'Error', message: 'Failed to load chunk /_next/static/chunks/a.js from module 1' }, { name: 'TypeError', message: 'Failed to fetch dynamically imported module: https://x/y.js' }, { name: 'TypeError', message: 'Importing a module script failed.' }]) expect(codeMissing(error), error.message).toBe(true)
+    for (const error of [{ name: 'TypeError', message: 'Cannot read properties of undefined' }, { name: 'Error', message: 'Failed to fetch' }, null, undefined]) expect(codeMissing(error)).toBe(false)
+  })
+
+  it('it is loaded anew once, and not for ever', () => {
+    const kept = new Map<string, string>()
+    let loads = 0
+    const page = { sessionStorage: { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) }, location: { reload: () => void loads++ } }
+    const now = 1_800_000_000_000
+    expect([loadAnew(now, page), loadAnew(now + 5_000, page), loadAnew(now + AGAIN_SOON_MS + 1, page), loads]).toEqual([true, false, true, 2])
+    expect(loadAnew(now, { ...page, sessionStorage: { getItem: () => { throw new Error('no') }, setItem: () => undefined } })).toBe(false)
+  })
+
+  it('the page says no network, and nothing went wrong', async () => {
+    const html = await drawn({ lang: 'it', number: '118', kind: 'away' })
+    expect(html).toContain('Ora non c’è rete.')
+    expect(html).toContain('torna da sola')
+    expect(html).not.toContain('Qualcosa non è andato')
+    expect(html).toMatch(/href="tel:118"/)
+    expect(app('(floor)/error.tsx')).toContain("codeMissing(error) ? 'away' : 'broken'")
   })
 })

@@ -11,7 +11,7 @@ import { recordAddress } from '../../../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../../../shell/nav/office-nav'
 import { downloadLink } from '../../../../../record-panels/api'
 import { storeUrl } from '../../../../../record-panels/store'
-import { getQuote, removeLine, updateQuote, type QuoteDetail, type QuoteVersionRow, type StyleDetail } from '../../api'
+import { type PartyDetail, getQuote, removeLine, updateQuote, type QuoteDetail, type QuoteVersionRow, type StyleDetail } from '../../api'
 import { parsePercent, parsePrice, readOnlyReason, type Grains, type QuoteAbilities, type QuoteTab } from '../../model'
 import { readProblem, writeProblem } from '../../problems'
 import { pasteLines, type PasteAnswer } from '../../paste/api'
@@ -30,6 +30,8 @@ import type { BulkKind } from './view/LinesTable'
 import type { LinesView } from './view/LinesTop'
 import { useLiveBus } from '../../../../../shell/live/use-live' // owr-gh-s2-flow-words (T9): the tab's ONE live connection
 import { readsLists } from '../../../../../lib/i18n/program-lists'
+import { noPricesFor, readersOf } from '../../../../../lib/no-prices/model'
+import { useNoPrices } from '../../../../../lib/no-prices/use-no-prices'
 
 readsLists(DEPTH_NS)
 
@@ -52,6 +54,8 @@ export interface DepthInput {
   onQuote: (next: QuoteDetail) => void
   /** W1's versions read again (after a change note). */
   onVersions: () => void
+  /** The customer's people; null: not read (yet). */
+  contacts?: PartyDetail['contacts'] | null
 }
 
 interface BulkState {
@@ -509,11 +513,17 @@ export function useQuoteDepth(input: DepthInput): QuoteDepthSlots {
   // ---- the deposit's pay-online page ------------------------------------------------------------------------------------
   const deposit = input.versions.items?.find((entry) => entry.deposit)?.deposit ?? null
   const [pay, setPay] = useState<{ confirm: boolean; sending: boolean; sent: PayLinkAnswer | null; problem: Words | null }>({ confirm: false, sending: false, sent: null, problem: null })
+  // Who the deposit's page goes to: the quote's contact, or the person chosen because that one sees no prices.
+  const [payTo, setPayTo] = useState<string | null>(null)
+  const noPrices = useNoPrices(pay.confirm ? quote?.partyId : null, quote?.companyId)
+  const payContactId = payTo ?? quote?.contactId ?? null
+  const payChosen = input.contacts?.find((contact) => contact.id === payTo) ?? null
+  const payHeld = noPricesFor(noPrices, { contactId: payContactId, emails: payTo ? [] : [quote?.contact?.email] })
   const sendPay = async () => {
     if (!deposit) return
     setPay((state) => ({ ...state, sending: true, problem: null }))
     try {
-      const sent = await sendPayLink(api, deposit.id)
+      const sent = await sendPayLink(api, deposit.id, payTo)
       setPay({ confirm: false, sending: false, sent, problem: null })
     } catch (error) {
       setPay((state) => ({ ...state, confirm: false, sending: false, problem: say(writeProblem(error)) }))
@@ -562,7 +572,7 @@ export function useQuoteDepth(input: DepthInput): QuoteDepthSlots {
           }
         : null,
     versions: tab === 'versions' ? { items: input.versions.items, people: input.versions.people, me: input.me, grains, problem: input.versions.problem, selected: versionPick } : null,
-    deposit: tab === 'approval' /* B-TH-257: Approval & sending */ && deposit ? { deposit: { id: deposit.id, status: deposit.status }, mayRecord: permissions.includes('payments.record'), to: quote.contact?.email ?? null, confirm: pay.confirm, sending: pay.sending, sent: pay.sent ? { to: pay.sent.link.to, expiresAt: pay.sent.link.expiresAt, delivery: pay.sent.delivery, linkOnce: pay.sent.linkOnce?.url ?? null } : null, problem: pay.problem } : null,
+    deposit: tab === 'approval' /* B-TH-257: Approval & sending */ && deposit ? { deposit: { id: deposit.id, status: deposit.status }, mayRecord: permissions.includes('payments.record'), to: payChosen?.email ?? quote.contact?.email ?? null, noPrices: payHeld && noPrices ? { person: payHeld, answer: noPrices, others: readersOf(input.contacts ?? [], noPrices) } : null, confirm: pay.confirm, sending: pay.sending, sent: pay.sent ? { to: pay.sent.link.to, expiresAt: pay.sent.link.expiresAt, delivery: pay.sent.delivery, linkOnce: pay.sent.linkOnce?.url ?? null } : null, problem: pay.problem } : null,
     drawer:
       drawerLine && (tab === 'lines' || tab === 'price' /* B-W2b-343: a Pricing by line row opens it */)
         ? {
@@ -663,6 +673,7 @@ export function useQuoteDepth(input: DepthInput): QuoteDepthSlots {
     deposit: {
       onConfirm: (open) => setPay((state) => ({ ...state, confirm: open })),
       onSend: () => void sendPay(),
+      onTo: setPayTo,
     },
     drawer: {
       onClose: () => setParams({ line: null }),

@@ -21,6 +21,8 @@ export interface UndoBarWords {
 
 export interface UndoBarProps {
   readonly message: ReactNode
+  /** What to do next with it ("Print"): one row with Undo, under the words when they are long. */
+  readonly act?: ReactNode
   readonly words: UndoBarWords
   /** How long the button stands. */
   readonly ms: number
@@ -30,7 +32,7 @@ export interface UndoBarProps {
   readonly onReady: (end: () => void) => void
 }
 
-export function UndoBar({ message, words, ms, onUndo, onReady }: UndoBarProps) {
+export function UndoBar({ message, act, words, ms, onUndo, onReady }: UndoBarProps) {
   const [bar, send] = useReducer(nextBar, FIRST)
   const pressed = useRef(false)
 
@@ -68,9 +70,12 @@ export function UndoBar({ message, words, ms, onUndo, onReady }: UndoBarProps) {
       ) : (
         <span className="fw-undo">
           <span>{message}</span>
-          <Button size="sm" variant="secondary" disabled={bar.phase === 'going'} onClick={press}>
-            {words.undo}
-          </Button>
+          <span className="fw-undo-acts">
+            {act ? <span inert={bar.phase === 'going'}>{act}</span> : null}
+            <Button size="sm" variant="secondary" disabled={bar.phase === 'going'} onClick={press}>
+              {words.undo}
+            </Button>
+          </span>
         </span>
       )}
     </InTopWindow>

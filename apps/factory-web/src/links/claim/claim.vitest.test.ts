@@ -16,6 +16,7 @@ import {
   formFromDraft,
   issueProblem,
   lineIdFor,
+  photoWaits,
   photosInForm,
   photosNeeded,
   problemsIn,
@@ -127,6 +128,11 @@ describe('SCR-197 Report a problem — the link page', () => {
     expect(lineIdFor(PANTS.key, returnForm().picks, lines)).toBe('l20')
     expect(lineIdFor(CASE_GROUP, returnForm().picks, lines)).toBeNull()
     expect(lineIdFor(JACKET.key, returnForm().picks, [])).toBeNull()
+    // The return's lines unread: the photo of a piece waits, one of the whole case goes; a complaint and a repair have no lines.
+    expect(photoWaits({ type: 'RETURN' }, JACKET.key, false)).toBe(true)
+    expect(photoWaits({ type: 'RETURN' }, JACKET.key, true)).toBe(false)
+    expect(photoWaits({ type: 'RETURN' }, CASE_GROUP, false)).toBe(false)
+    expect(photoWaits({ type: 'COMPLAINT' }, JACKET.key, false)).toBe(false)
     expect(photosInForm({ ...returnForm(), picks: returnForm().picks.slice(1) }, [{ group: JACKET.key }, { group: PANTS.key }])).toEqual([{ group: PANTS.key }])
     expect(uploadSummary({ a: 'sent', b: 'failed', c: 'sending' })).toEqual({ total: 3, sent: 1, failed: 1, busy: 1 })
   })

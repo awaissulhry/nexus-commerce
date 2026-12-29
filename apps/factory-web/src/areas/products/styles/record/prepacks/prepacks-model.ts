@@ -1,5 +1,6 @@
 import { PREPACK_LIMITS, ratioText, type PrepackScope, type PrepackStatus } from '@nexus/factory-domain/product/prepacks/rules'
 import type { PrepackLineInput, PrepackView, StylePrepacksView } from './api'
+import { sized } from '../../../../../lib/size'
 
 /**
  * The Prepacks section's rules, pure (B-W2b-233; SCR-287; design products.styles › Sizes & measurements › Prepacks: Prepack
@@ -202,4 +203,4 @@ export function draftPatch(draft: PrepackDraft, prepack: PrepackView, view: Styl
 }
 
 /** The colourway lines of a pack in words ("52 BLK ×2 · 52 RED ×1"), for a cell's tooltip and a phone card. */
-export const linesText = (prepack: Pick<PrepackView, 'lines'>): string => prepack.lines.map((line) => `${line.size}${line.colourway ? ` ${line.colourway.code}` : ''} ×${line.quantity}`).join(' · ')
+export const linesText = (prepack: Pick<PrepackView, 'lines'>): string => prepack.lines.map((line) => `${sized(line.size)}${line.colourway ? ` ${line.colourway.code}` : ''} ×${line.quantity}`).join(' · ')

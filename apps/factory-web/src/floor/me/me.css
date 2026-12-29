@@ -7,7 +7,7 @@
  */
 
 /* owr-s5-16 (look W-84, W-91; P css v2 `.fl-body`): the page runs the frame's whole width on a PC, as every floor page (no cap) */
-.fw-me {
+.fw-floor-stack.fw-me {
   gap: var(--nds-space-16);
 }
 .fw-me-card {
@@ -68,12 +68,11 @@
   color: var(--nds-text-2);
   font-size: 15px;
   font-weight: var(--nds-font-weight-semibold);
-  white-space: nowrap;
 }
 /* owr-s5-16 (look W-91; P css v2 `.fl .tchip{font-size:14px}`, `.tchip` weight 600): the team chip's words at the chips' size — they
    grow with Large words as every word of the page does */
 .fw-me .fw-ppic-chip {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: var(--nds-font-weight-semibold);
 }
 .fw-me-chip[data-dept='true'] {
@@ -134,7 +133,7 @@
   border-radius: var(--nds-radius-2xl);
   background: var(--nds-grid-tone-slate-bg);
   color: var(--nds-grid-tone-slate-fg);
-  font-size: 14px;
+  font-size: clamp(13px, 4.1cqi, 16px);
   font-weight: var(--nds-font-weight-bold);
   line-height: 1.2;
   text-align: center;
@@ -197,7 +196,7 @@
   grid-auto-rows: 1fr;
   gap: var(--nds-space-10);
 }
-.nds-floor-btn.fw-me-tile {
+.nds-floor-btn.nds-floor-btn.fw-me-tile {
   flex-direction: column;
   gap: var(--nds-space-4);
   min-width: 0;
@@ -219,7 +218,7 @@
 }
 .fw-me-val {
   color: var(--nds-text-2);
-  font-size: 14px;
+  font-size: 16px;
   font-weight: var(--nds-font-weight-extrabold);
 }
 .nds-floor-btn.fw-me-tile[aria-pressed='true'] {
@@ -335,7 +334,7 @@
   align-items: center;
   gap: var(--nds-space-6);
   color: var(--nds-text-2);
-  font-size: 13px;
+  font-size: 15px;
 }
 .fw-me-tick {
   display: inline-flex;

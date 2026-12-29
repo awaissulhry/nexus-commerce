@@ -1,13 +1,13 @@
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { createTranslator, messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { HELD_REASONS } from '../../receivables/api'
-import type { Asked, Press } from './api'
+import { lookBefore, type Asked, type Press } from './api'
 import { designScreen, LOOK, PRESS, UNSENT, WORK } from './demo/fixtures'
-import { answerOf, beforeOf, deskAddressOf, groupsOf, hardHolds, mayTick, picksOf, pressProblemOf, rowOf, saidOf, tabShown, waitingCount, warningsOf, type Row } from './model'
+import { answerOf, beforeOf, deskAddressOf, goesToTaxOffice, groupsOf, hardHolds, heldByLink, linkStopped, mayTick, picksOf, pressProblemOf, rowOf, saidOf, saidOfTaxOffice, tabShown, waitingCount, warningsOf, type Row } from './model'
 
 /** Finance › Invoices: what waits and in which order, what may be picked and what it becomes, what a press answers, and every state drawn in both languages. */
 const drawn = (id: string, locale: (typeof LOCALES)[number] = 'en'): string => {
@@ -59,6 +59,40 @@ describe('picking several', () => {
     expect(blind.invoices[0]).not.toHaveProperty('seen')
     expect(picks.reminders).toHaveLength(1)
   })
+  it('the question before the press names the goods alone: the sum that was seen goes with the press only', async () => {
+    const first = rows().flatMap((row) => (row.kind === 'goods' && row.row.ddtId ? [row] : []))[0]!
+    const { invoices } = picksOf([first])
+    expect(invoices[0]).toHaveProperty('seen')
+    const post = vi.fn(() => Promise.resolve({}))
+    await lookBefore({ post } as never, invoices[0]!)
+    expect(post).toHaveBeenCalledWith('/invoicing/presses/check', expect.objectContaining({ body: { ddtIds: [first.row.ddtId] } }))
+  })
+})
+
+describe('the tax office and the press', () => {
+  it('nobody touched the tick: it follows the link as it is now, and the press leaves the word to the server', () => {
+    const before = beforeOf(LOOK)
+    expect(before.taxOffice).toBeNull()
+    for (const [way, goes] of [['linked', true], ['practice', true], ['accountant', false], ['none', false], ['paused', false], ['several', false], [null, false]] as const) expect(goesToTaxOffice({ taxOffice: way }, before), String(way)).toBe(goes)
+    expect(saidOfTaxOffice(before)).toEqual({})
+    expect(saidOfTaxOffice({ taxOffice: false })).toEqual({ taxOffice: false })
+    expect(goesToTaxOffice({ taxOffice: 'linked' }, { taxOffice: false })).toBe(false)
+  })
+  it('a link that is paused, or two of them, is no "not linked": both languages say it, and only a person sends to the customer only', () => {
+    expect([linkStopped({ taxOffice: 'paused' }), linkStopped({ taxOffice: 'several' }), linkStopped({ taxOffice: 'none' }), linkStopped({ taxOffice: 'linked' })]).toEqual(['paused', 'several', null, null])
+    for (const code of ['LINK_PAUSED', 'LINK_SEVERAL']) {
+      const problem = { code, path: `press/${code}`, message: '' }
+      expect(heldByLink([problem])).toBe(true)
+      expect(pressProblemOf(problem)).toEqual({ from: 'finance-desk', key: `why.${code}` })
+      for (const locale of LOCALES) expect(createTranslator(locale, messagesFor(locale, ['finance-desk'])['finance-desk']!)(`why.${code}`)).toMatch(locale === 'it' ? /solo al cliente/ : /to the customer only/)
+    }
+    expect(heldByLink([{ code: 'CHANGED', path: 'press/CHANGED', message: '' }])).toBe(false)
+    expect(drawn('link-paused')).toContain('The link to the tax office is paused')
+    expect(drawn('link-paused')).toContain('To the customer only')
+    expect(drawn('link-paused')).not.toContain('Your bookkeeper sends')
+    expect(drawn('several-paused')).toContain('Send these to the customer only')
+    expect(drawn('some-refused')).not.toContain('Send these to the customer only')
+  })
 })
 
 describe('before and after the press', () => {
@@ -70,9 +104,8 @@ describe('before and after the press', () => {
   })
 
   it('the mail is ticked when there is somebody to write to, the tax office only with a connection', () => {
-    expect(beforeOf(LOOK)).toMatchObject({ mail: true, taxOffice: true, contactId: LOOK.mail.contacts[0]!.id })
-    expect(beforeOf({ ...LOOK, taxOffice: 'none', mail: { contacts: [], problem: 'NO_CONTACT' } })).toMatchObject({ mail: false, taxOffice: false, contactId: null })
-    expect(beforeOf({ ...LOOK, taxOffice: null }).taxOffice).toBe(false)
+    expect(beforeOf(LOOK)).toMatchObject({ mail: true, taxOffice: null, contactId: LOOK.mail.contacts[0]!.id })
+    expect(beforeOf({ ...LOOK, taxOffice: 'none', mail: { contacts: [], problem: 'NO_CONTACT' } })).toMatchObject({ mail: false, taxOffice: null, contactId: null })
   })
   it('a warning may be passed with a reason; a stop beside it is a stop', () => {
     const warning = { code: 'PARTY_BLOCKED', path: 'override/PARTY_BLOCKED', message: 'blocked' }
@@ -85,7 +118,11 @@ describe('before and after the press', () => {
     const { going, refused } = answerOf(asked)
     expect(saidOf(going)).toEqual({ key: 'done.invoiceMail', params: { number: PRESS.number, customer: PRESS.party.name } })
     expect(saidOf([{ ...PRESS, taxOffice: { state: null, problem: null } }]).key).toBe('done.invoiceBoth')
-    expect(saidOf([PRESS, PRESS])).toEqual({ key: 'done.invoices', params: { count: 2 } })
+    const customersOnly = { ...PRESS, taxOffice: { state: 'NOT_ASKED' as const, problem: null } }
+    const both = { ...PRESS, taxOffice: { state: null, problem: null } }
+    expect(saidOf([customersOnly, customersOnly])).toEqual({ key: 'done.invoicesCustomers', params: { count: 2, there: 0 } })
+    expect(saidOf([both, both, both]).key).toBe('done.invoicesBoth')
+    expect(saidOf([both, customersOnly, both])).toEqual({ key: 'done.invoicesSome', params: { count: 3, there: 2 } })
     expect(pressProblemOf(refused[0]!.problems[0]!)).toEqual({ from: 'finance-desk', key: 'why.PRESSED_ALREADY' })
     expect(pressProblemOf({ code: 'BUYER', path: 'party', message: '' })).toEqual({ from: 'finance', key: 'check.BUYER' })
     expect(pressProblemOf({ code: 'version', path: 'body/version', message: '' }).key).toBe('why.VERSION')

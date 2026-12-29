@@ -22,6 +22,7 @@ import { useProductionWords } from '../../../../lib/production/words'
 import { pickedLabel, type CustomerFilterState } from '../../_shared/customer/model'
 import { CustomerFilter, EveryCustomerNotice } from '../../_shared/customer/view/CustomerFilter'
 import { EVERY_CUSTOMER_PROBLEM } from '../model'
+import { sized } from '../../../../lib/size'
 
 export type LiveState = 'connecting' | 'live' | 'offline'
 
@@ -279,7 +280,7 @@ function LaneTable({ lane, prefix, can }: { lane: DailyLane; prefix: string; can
               ) : (
                 `${row.style.code} · ${row.style.name}`
               ),
-              row.size,
+              sized(row.size),
               String(row.good),
               String(row.scrap),
               String(row.rework),

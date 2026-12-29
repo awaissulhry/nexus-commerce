@@ -1,7 +1,7 @@
 import { isApiError, issuePath, namesAnotherAccount, accountSaid } from '../../../lib/api/errors'
 import { formatLegalMoney, formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
-import {
+import { type AheadOrder,
   INVOICE_DOC_TYPES,
   INVOICE_STATUSES,
   type AllocationTarget,
@@ -380,7 +380,7 @@ export function nextStepOf(invoice: Pick<Invoice, 'status' | 'docType' | 'openAm
 }
 
 /** Where a failed check is fixed (the check list's Fix link). */
-export type CheckFix = 'party' | 'company' | 'lines' | 'text' | 'deduction' | 'series' | 'none' | 'bank' | 'companyPage' | 'terms' | 'late' | 'paper'
+export type CheckFix = 'party' | 'partyTax' | 'company' | 'lines' | 'text' | 'deduction' | 'series' | 'none' | 'bank' | 'companyPage' | 'terms' | 'late' | 'paper'
 
 /** The check codes this app has words for (factory-domain invoicing/checks, from-shipment/checks, issue.ts). */
 export const CHECK_CODES = [
@@ -460,12 +460,16 @@ const NAMED_CHECKS: Readonly<Record<string, { readonly key: string; readonly fix
   'documentRefs/account': { key: 'check.ACCOUNT_IN_ORDER', fix: 'text' },
 }
 /** The missing fields a refusal names, as problems the page can lead to; empty: it names none. */
+/** What the invoice needs of the customer: their tax details are missing, or they are not enough. (A check of a draft says its own code.) */
+const PARTY_TAX = { key: 'check.PARTY_TAX', fix: 'partyTax' } as const
+const PARTY_TAX_PATH = 'party/taxIdentity'
 export const namedProblems = (error: unknown): { code: string; path: string; message: string }[] =>
-  isApiError(error) && error.kind === 'conflict' ? error.issues.map((issue) => ({ code: '', path: issuePath(issue), message: issue.message ?? '' })).filter((problem) => NAMED_CHECKS[problem.path] !== undefined) : []
+  isApiError(error) && error.kind === 'conflict' ? error.issues.map((issue) => ({ code: '', path: issuePath(issue), message: issue.message ?? '' })).filter((problem) => problem.path === PARTY_TAX_PATH || NAMED_CHECKS[problem.path] !== undefined) : []
 
 /** A failed check as words and where to fix it (never the API's English). */
 export function checkOf(problem: { code: string; path: string; message?: string }): { key: string; fix: CheckFix; params?: { account: string } } {
   const named = NAMED_CHECKS[problem.path.replace(/^override\/BANK_MISSING$/, 'company/bank').replace(/^override\/GOODS_START$/, 'shipment/site').replace(/^override\/NO_TAX_NUMBER$/, 'party/taxIdentity/vatNumber')]
+  if (problem.path === PARTY_TAX_PATH && problem.code === '') return PARTY_TAX
   if (named) return problem.path.endsWith('/account') ? { ...named, params: { account: accountSaid(problem.message) } } : named
   const code = (CHECK_CODES as readonly string[]).includes(problem.code) ? problem.code : 'OTHER'
   const path = problem.path
@@ -591,7 +595,8 @@ export function lineProblems(drafts: readonly LineDraft[]): Record<string, strin
 /** The lines as the API takes them back: every field of the stored line kept, the typed ones replaced. */
 export function lineInputsOf(lines: readonly InvoiceLine[], drafts: readonly LineDraft[]) {
   return lines
-    .filter((line) => line.kind !== 'DEPOSIT_DEDUCTION')
+    // The stamp duty's line is the server's own: it is decided again from the lines at every save, and none is taken from outside.
+    .filter((line) => line.kind !== 'DEPOSIT_DEDUCTION' && line.chargeKind !== 'STAMP_DUTY')
     .map((line) => {
       const draft = drafts.find((entry) => entry.id === line.id)
       return {
@@ -673,6 +678,9 @@ export function placingOrder<Item extends Pick<OpenItem, 'id' | 'openAmount' | '
   const front = one ? [one, ...named.filter((item) => item !== one)] : named
   return { order: [...front, ...due.filter((item) => !front.includes(item))], ask: one || exact.length < 2 ? [] : exact }
 }
+
+/** The orders that asked for no deposit and can take so much money paid ahead. */
+export const takesAhead = (orders: readonly AheadOrder[], amount: number): AheadOrder[] => (amount <= 0 ? [] : orders.filter((order) => (order.upTo ?? 0) >= amount))
 
 /** "Suggest": the amount placed on the items in their order, each up to what it asks (minor units by item id). */
 export function suggestPlacement(items: readonly Pick<OpenItem, 'id' | 'openAmount'>[], amount: number): Record<string, number> {

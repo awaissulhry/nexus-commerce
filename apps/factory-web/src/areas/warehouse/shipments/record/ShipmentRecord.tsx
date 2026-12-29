@@ -7,7 +7,7 @@ import { usePathname, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { useT } from '../../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
 // owr-ov-d1 (BLOCKS D15, D41): the override kit's window — warnings that may be passed, the act sent again with the reason.
 import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
@@ -115,6 +115,7 @@ import { SentPieces } from '../../send-pieces/SentPieces'
 import { useLeaving } from '../../leaving/use-leaving'
 import { PackWindow } from '../../pack-window/PackWindow'
 import { DEPTH_NS } from '../queue/shared/depth'
+import { CREDIT_NS } from '../holds/view/CreditYes'
 import { DOOR_NS } from '../queue/shared/door-words' // F-OS-203
 // ---- B-TH-264: the docked thread on the shipment (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
@@ -141,7 +142,7 @@ import { undoAsked, undoDoneKey, undoGoKey, type UndoKind } from './doors' // ow
  */
 export function ShipmentRecord({ shipmentId }: { shipmentId: string }) {
   return (
-    <WithMessages namespaces={['shipments', 'lists', 'records', DEPTH_NS, DOOR_NS /* F-OS-203: the dialogs it shares with the order's Shipments tab */, 'ship-ways' /* owb-ss3 */, 'order-life' /* owb-ss3: the At our warehouse chip */, LEAVING_NS, PAPERS_NS, PAGE_NS, PACK_NS]}>
+    <WithMessages namespaces={['shipments', 'lists', 'records', DEPTH_NS, DOOR_NS /* F-OS-203: the dialogs it shares with the order's Shipments tab */, 'ship-ways' /* owb-ss3 */, 'order-life' /* owb-ss3: the At our warehouse chip */, LEAVING_NS, PAPERS_NS, PAGE_NS, PACK_NS, CREDIT_NS]}>
       <RecordContainer shipmentId={shipmentId} />
     </WithMessages>
   )
@@ -203,6 +204,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
   const [legAct, setLegAct] = useState<LegAct | null>(null)
   // owr-ov-d1 (BLOCKS D15 "The papers travel", D41 "Buy anyway, the carrier decides"): the act refused with warnings that may be
   // passed opens "Do it anyway…"; its press sends the act again with the reason.
+  const locale = useLocale()
   const t = useT('shipments')
   const [overrideAsk, setOverrideAsk] = useState<{ readonly warnings: readonly OverrideWarning[]; readonly words: string; readonly run: (override: OverrideInput) => void } | null>(null)
   const askOverride = (words: string, run: (override: OverrideInput) => void) => (error: unknown): boolean => {
@@ -517,7 +519,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
         if (success) setNotice({ tone: 'success', words: { key: success } })
       } catch (error) {
         if (options.onRefused?.(error)) return
-        const problem = writeProblem(error)
+        const problem = writeProblem(error, locale)
         if (dialogRef.current) setDialogProblem({ words: { key: problem.key }, detail: problem.detail ?? null })
         else setNotice({ tone: 'danger', words: { key: problem.key }, detail: problem.detail ?? null })
         if (problem.reload) void load()
@@ -540,7 +542,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
     if (!value) return
     openPdfWhenMade(() => newLabelsPdf(api, value.id), `${value.number}.pdf`)
       .then(() => void load())
-      .catch((error: unknown) => setNotice({ tone: 'danger', words: { key: 'notice.printFailed' }, detail: packProblem(error).detail ?? null }))
+      .catch((error: unknown) => setNotice({ tone: 'danger', words: { key: 'notice.printFailed' }, detail: packProblem(error, locale).detail ?? null }))
   }
   const legs = useOrderLegs(api, value?.salesOrderId ?? null, value ? `${value.status}:${value.version}` : null)
   const leg = value ? (legByShipment(legs.legs).get(value.id) ?? null) : null
@@ -798,7 +800,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
               onChange: () => openDialog({ kind: 'delivery' }),
               onPrint: () => {
                 openPdfWhenMade(() => papersOf(api, [value.id]), `${value.number}.pdf`).catch((error: unknown) => {
-                  const said = packProblem(error)
+                  const said = packProblem(error, locale)
                   setNotice({ tone: 'danger', words: { key: 'notice.printFailed' }, detail: said.detail ?? null })
                 })
               },

@@ -16,6 +16,7 @@ import { piecesWithRest } from '../one-first/store'
 import { STANDING_PRINT } from '../print-start/store'
 // B-W2b-368 (XF1:01): a made-to-measure unit reads as one piece of its base size.
 import { unitSizes } from './mtm-cells'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The work orders' reads (factory-db `WorkOrder`, `WorkOrderSize`, `WorkOrderOperation`, `WorkOrderMaterial`, and what
@@ -87,7 +88,7 @@ export async function lockedStatus(tx: CommandTx, workOrderId: string, allowed: 
 export const STYLE_COLUMNS = { id: true, code: true, name: true, companyId: true, sizes: true, ppeCategory: true, protectionSaid: true, garmentTracking: true, status: true } as const satisfies Prisma.StyleSelect
 export type StyleRow = Prisma.StyleGetPayload<{ select: typeof STYLE_COLUMNS }>
 
-export const SITE_COLUMNS = { id: true, companyId: true, code: true, name: true, kind: true, status: true } as const satisfies Prisma.SiteSelect
+export const SITE_COLUMNS = { id: true, companyId: true, code: true, name: true, kind: true, status: true, timezone: true } as const satisfies Prisma.SiteSelect
 export type SiteRow = Prisma.SiteGetPayload<{ select: typeof SITE_COLUMNS }>
 
 export const REVISION_COLUMNS = { id: true, styleId: true, revision: true, status: true, labelTemplateId: true, plannedHideYieldPct: true, releasedAt: true } as const satisfies Prisma.StyleRevisionSelect
@@ -159,7 +160,7 @@ export async function readCells(db: Reader, workOrderId: string, styleSizes: rea
     .sort((a, b) => a.colourwayCode.localeCompare(b.colourwayCode) || place(a.size) - place(b.size) || a.size.localeCompare(b.size, undefined, { numeric: true }))
 }
 
-export const cellLabel = (cell: Pick<CellRow, 'colourwayCode' | 'size'>): string => `${cell.colourwayCode} ${cell.size}`
+export const cellLabel = (cell: Pick<CellRow, 'colourwayCode' | 'size'>): string => `${cell.colourwayCode} ${sizeShown(cell.size)}`
 
 // ---- sales orders and their lines ------------------------------------------------------------------------------------
 

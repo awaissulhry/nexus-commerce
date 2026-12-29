@@ -18,8 +18,8 @@ export interface StandardLabelModel {
   readonly busy: boolean
   /** Why it cannot be made (`problem.<key>`); empty: nothing is missing on the label itself. */
   readonly problems: readonly string[]
-  /** The label's own page, where it is finished by hand. */
-  readonly href: string
+  /** Where what is missing is typed: the maker's own data, else the label's page, where it is finished by hand. */
+  readonly door: { readonly key: string; readonly href: string }
   /** The languages it prints, and why; null: not read. */
   readonly languages?: LabelPlan['languages'] | null
   /** The languages of the law of the destination that the person added. */
@@ -67,8 +67,8 @@ export function StandardLabelView({ model, onMake, onFill, onExtra }: { readonly
     model.problems.length > 0 ? (
       <span role="alert" className="fw-stdlabel-why">
         {[t('problem.intro'), ...model.problems.map((key) => t(`problem.${key}`))].join(' ')}{' '}
-        <Link className="fw-q-link" href={model.href}>
-          {t('open')}
+        <Link className="fw-q-link" href={model.door.href}>
+          {t(model.door.key)}
         </Link>
       </span>
     ) : null

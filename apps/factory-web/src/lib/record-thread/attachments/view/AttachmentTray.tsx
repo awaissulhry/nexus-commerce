@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { FileText, Camera, ImageIcon, Layers, Lock, Plus, RotateCw, Ruler, Upload, X } from 'lucide-react'
 import { Menu, ProgressBar, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Input } from '@nexus/ui/primitives'
@@ -8,7 +8,7 @@ import { Modal } from '../../../i18n/ds-parts'
 import { INTL_LOCALE } from '../../../i18n/locales'
 import { useLocale, useT } from '../../../i18n/provider'
 import { sizeWords } from '../../card/model'
-import { useThumbnail } from '../../card/use-thumbnails'
+import { useThumbnailRead } from '../../card/use-thumbnails'
 import { kindKey, officeInReply, pickerGroups, type DraftFile, type RecordFile, type TrayMode } from '../model'
 import { pickerPricedLocked } from '../model' // F-CP-144
 import '../attachments.css'
@@ -99,13 +99,20 @@ export function AttachmentTray({ files, partyName, mode = 'note', onRemove, onRe
 /** One picture in the box: its look (the device's own file, or the record's small preview), its upload, × to take it off. */
 function PictureInBox({ file, onRemove, onRetry }: { file: DraftFile; onRemove: () => void; onRetry: () => void }) {
   const t = useT('record-thread-attach')
-  const small = useThumbnail(file.preview ? null : (file.fileId ?? null))
+  const small = useThumbnailRead(file.preview ? null : (file.fileId ?? null))
   const [broken, setBroken] = useState(false)
-  const src = broken ? null : (file.preview ?? small ?? null)
+  const src = broken ? null : (file.preview ?? small.url)
+  // Its name takes the place only when there is nothing to show: while the small picture is read, the place keeps a picture's size and nothing jumps. A name
+  // that stood there while the file went up stays until there is a picture.
+  const stoodNamed = useRef(false)
+  const named = !src && (stoodNamed.current || !small.reading)
+  useEffect(() => {
+    stoodNamed.current = named
+  }, [named])
   const failed = file.phase === 'failed'
   return (
-    <li className={`fw-rt-look${failed ? ' is-failed' : ''}`} title={failed ? t('tray.failed', { reason: t(file.problem?.key ?? 'failed.failed') }) : file.name}>
-      {src ? <img src={src} alt={file.name} onError={() => setBroken(true)} /> : <span className="fw-rt-look-none"><ImageIcon size={22} aria-hidden /><span>{file.name}</span></span>}
+    <li className={`fw-rt-look${named ? ' is-named' : ''}${failed ? ' is-failed' : ''}`} title={failed ? t('tray.failed', { reason: t(file.problem?.key ?? 'failed.failed') }) : file.name}>
+      {src ? <img src={src} alt={file.name} onError={() => setBroken(true)} /> : <span className="fw-rt-look-none"><ImageIcon size={22} aria-hidden /><span className={named ? undefined : 'nds-vh'}>{file.name}</span></span>}
       {file.phase === 'uploading' ? <ProgressBar className="fw-rt-look-bar" ariaLabel={t('tray.uploadingOf', { name: file.name })} value={file.progress ?? null} indeterminate={file.progress === undefined} height={4} /> : null}
       {failed ? (
         <Button size="sm" className="icon fw-rt-look-again" onClick={onRetry} aria-label={`${t('tray.retry')} · ${file.name}`} title={t('tray.retry')}>

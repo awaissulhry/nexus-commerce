@@ -10,6 +10,7 @@ import type { CapaPriority, CapaType } from '../../api'
 import { newDraftProblems, refusedKey, sourceTypeKey, type CapaCan } from '../../model'
 import { NoticeLine, useCapaWords } from '../../parts'
 import type { CapaListActions, NewDialog } from '../view-model'
+import { GrowingTitle } from '../../../_shared/GrowingTitle'
 
 /**
  * New CAPA (design pop:capa-new, the band's primary; also opened from records by address `?new=1&from=&ids=`): type (CAPA or
@@ -57,7 +58,7 @@ export function NewCapaDialog({ dialog, can, today, me, offline, actions }: { di
             <SegmentedControl size="sm" ariaLabel={t('new.type')} value={draft.type} onChange={(value) => set({ type: value as CapaType })} options={CAPA_TYPES.map((type) => ({ value: type, label: t(`type.${type}`) }))} />
           </Field>
           <Field label={t('new.fieldTitle')} hint={t('new.fieldTitleHint')} required className="is-wide" error={draft.title && problems.title ? say(problems.title) : undefined}>
-            <Input value={draft.title} maxLength={CAPA_LIMITS.title} onChange={(event) => set({ title: event.target.value })} />
+            <GrowingTitle value={draft.title} limit={CAPA_LIMITS.title} onChange={(title) => set({ title })} />
           </Field>
 
           <section className="fw-capa-sources is-wide" aria-labelledby="capa-new-sources">

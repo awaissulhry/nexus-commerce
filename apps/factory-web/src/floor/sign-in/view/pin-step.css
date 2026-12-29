@@ -25,14 +25,20 @@
   .fw-floor-pad .nds-floor-header-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   /* One row, whatever the bar says of a call: its words take two lines before Help goes under them. */
   .fw-floor-pad :is(.nds-floor-header, .nds-floor-header-end) { flex-wrap: nowrap; }
-  .fw-floor-pad .nds-floor-header-start { flex: 0 1 auto; }
-  .fw-floor-pad .nds-floor-header-end { flex: 1 0 auto; }
+  /* Stronger than the frame's own rule (../../floor.css): which of the two files comes last is different from build to build. */
+  .nds-floor-frame.fw-floor-pad .nds-floor-header-start { flex: 0 1 auto; }
+  .nds-floor-frame.fw-floor-pad .nds-floor-header-end { flex: 1 1 0; min-width: min-content; }
+  /* The bar is never wider than the phone: a long name gives way, Help never does. */
+  .nds-floor-frame.fw-floor-pad .nds-floor-header { max-inline-size: 100cqi; }
+  .nds-floor-frame.fw-floor-pad .nds-floor-operator-name { min-width: 0; overflow-wrap: break-word; }
   .fw-floor-pad .nds-floor-header-end > .nds-floor-btn { flex: none; }
   .fw-pinstep { grid-template-columns: minmax(0, 1fr); }
   .fw-pinstep-first { display: flex; flex-direction: column; gap: var(--nds-space-12); width: 100%; min-width: 0; max-height: 100cqh; }
   .fw-pinstep-say { flex: none; gap: var(--nds-space-4); }
   .fw-pinstep-pad { display: flex; flex: 0 1 auto; min-height: 0; }
-  .fw-pinstep-pad > .nds-floor-pin { min-height: 0; gap: var(--nds-space-8); }
+  .fw-pinstep-pad > .nds-floor-pin { min-height: 0; gap: var(--nds-space-12); }
+  /* The ring of the keys stands free between them and the dots above (elsewhere it has 12 px: ../../floor.css). */
+  html[data-density='floor'] .fw-pinstep-pad .nds-floor-pin-keys:focus-visible { outline-offset: 5px; }
   .fw-pinstep-pad :is(.nds-floor-pin-dots, .nds-floor-pin-message, .nds-floor-pin-label) { flex: none; }
   .fw-pinstep-pad .nds-floor-pin-keys { flex: 0 1 auto; grid-template-rows: repeat(4, minmax(48px, calc(var(--nds-density-control-h-primary) * 1.25))); min-height: 0; row-gap: var(--nds-space-8); }
   .fw-pinstep-pad .nds-floor-pin-key { height: 100%; min-height: 0; aspect-ratio: auto; line-height: 1; }
@@ -52,7 +58,7 @@
   .fw-pinstep-say { gap: var(--nds-space-2); }
   .fw-pinstep-name { font-size: calc(var(--nds-density-font-body) * 1.6); }
   .fw-pinstep-say > .fw-floor-hero { display: none; }
-  .fw-pinstep-say > h1:not(.fw-pinstep-name) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .fw-pinstep-say > h2:not(.fw-pinstep-name) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .fw-pinstep-pad .nds-floor-pin-dots { padding: 0; }
   .fw-pinstep-pad .nds-floor-pin-message { padding-block: var(--nds-space-4); }
 }
@@ -65,6 +71,10 @@
 }
 
 /* 320 px: Help and the names of the bar keep their room. */
+@media (max-width: 379.98px) {
+  .nds-floor-frame.fw-floor-pad :is(.nds-floor-header, .nds-floor-header-start) { gap: var(--nds-space-8); }
+  .nds-floor-frame.fw-floor-pad .nds-floor-header { padding-inline: var(--nds-space-12); }
+}
 @media (max-width: 339.98px) {
-  .fw-floor-pad .nds-floor-header { gap: var(--nds-space-6); padding-inline: var(--nds-space-10); }
+  .nds-floor-frame.fw-floor-pad .nds-floor-header { gap: var(--nds-space-6); padding-inline: var(--nds-space-10); }
 }

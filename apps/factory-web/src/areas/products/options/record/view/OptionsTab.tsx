@@ -210,7 +210,7 @@ export function OptionsTab({ group, model, actions }: { group: GroupRecord; mode
         />
       ) : (
         <div className="fw-opt-grid" role="region" aria-label={t('options.title')}>
-          <FitGrid<OptionValue> {...SHEET_GRID_OPTIONS} rowData={values} columnDefs={columns} getRowId={(params) => params.data.id} context={handlers} domLayout="autoHeight" />
+          <FitGrid<OptionValue> cellsPress {...SHEET_GRID_OPTIONS} rowData={values} columnDefs={columns} getRowId={(params) => params.data.id} context={handlers} domLayout="autoHeight" />
         </div>
       )}
       <p className="fw-lib-hint">{t('options.hint')}</p>

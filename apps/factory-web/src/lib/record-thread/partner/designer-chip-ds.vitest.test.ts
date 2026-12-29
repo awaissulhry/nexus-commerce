@@ -47,7 +47,7 @@ describe('the designer chip is the DS FilterChip, still a checkbox', () => {
     // (0,4,0), as before: the held chip's own hover rule above (0,4,0, loaded later) still wins
     expect(ds).toContain(".nds-fchip:hover:not(:disabled):not([aria-pressed='true'], [aria-checked='true']) {")
     const view = readFileSync(new URL('./view/PartnerComposer.tsx', import.meta.url), 'utf8')
-    expect(view).toContain("import { FilterChip, Textarea, Tooltip } from '@nexus/ui/primitives'")
+    expect(view).toContain("import { FilterChip, Tooltip } from '@nexus/ui/primitives'")
     expect(view).toMatch(/<FilterChip\s+checked=\{on\}/)
     expect(view).not.toMatch(/role="checkbox"/)
     expect(view).not.toMatch(/<button\s+type="button"\s+role="checkbox"/)

@@ -9,7 +9,7 @@ import { mendedToQuality } from '../baskets/mended'
 import { assertFloorReady } from '../bundles/bundles'
 import { prefetchTrack } from '../history/track'
 import { assertMay, floorOf, may, refuse, repairReach } from './access'
-import { deviceStationOf, lockRepair, readOrder, readRepair, REPAIR_COLUMNS, repairFacts, type Reader, type RepairRow } from './store'
+import { workStationAt, lockRepair, readOrder, readRepair, REPAIR_COLUMNS, repairFacts, type Reader, type RepairRow } from './store'
 
 /**
  * The repair station on the floor (B-W2b-126; MES-132; design floor.mywork "repair queue (W2b, MES-132)"). A tablet with
@@ -96,7 +96,7 @@ export async function stationQueue(caller: CommandCaller) {
   const context = floorOf(caller)
   const now = serverClock.now()
   return caller.withClient(async (db) => {
-    const station = await deviceStationOf(db, context.deviceId)
+    const station = await workStationAt(db, context.deviceId)
     const where: Prisma.ReworkOrderWhereInput = { siteId: context.siteId, status: { in: ['OPEN', 'IN_PROGRESS'] }, repairOutAt: null }
     // A tablet reads only what its grants reach (its site, by can()).
     const rows = (await db.reworkOrder.findMany({ where, select: REPAIR_COLUMNS, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: REPAIR_LIMITS.rows })).filter((row) => may(context, PRODUCTION_REPAIR, repairReach(row)))
@@ -125,7 +125,7 @@ export async function scanRepair(caller: CommandCaller, reworkId: string, step: 
     await lockWorkOrderIssues(tx, context.tenantId, known!.workOrderId)
     const rework = (await lockRepair(tx, reworkId))!
     const workOrder = (await readOrder(tx, rework.workOrderId))!
-    const station = await deviceStationOf(tx, context.deviceId)
+    const station = await workStationAt(tx, context.deviceId)
     const bundle = rework.bundleId ? await tx.bundle.findUnique({ where: { id: rework.bundleId }, select: { id: true, code: true } }) : null
     const inStation = rework.repairStationId ? await tx.station.findUnique({ where: { id: rework.repairStationId }, select: { code: true } }) : null
     const refusal = scanRefusal({ step, workOrder, rework: { ...rework, bundleCode: bundle?.code ?? null, stationCode: inStation?.code ?? null }, station, code: body.code, good: body.good, scrap: body.scrap })

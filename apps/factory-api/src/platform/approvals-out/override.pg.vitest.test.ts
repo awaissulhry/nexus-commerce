@@ -15,6 +15,7 @@ import { freshGuard } from '../auth/portal/testing/portal'
 import { STEP_UP_VALID_MS } from '../auth/sessions/session-store'
 import { storeGeneratedFile } from '../files/files'
 import { systemContext } from '../outbox/system'
+import { tellReversal } from './tell-reversal'
 
 /**
  * B-PR-30a decide for a customer, B-PR-30b put its answer back (production plan §3 "Decide for a brand, undo —
@@ -49,6 +50,7 @@ const NS = 'pr3h-decide-for'
 type Json = Record<string, any>
 type Office = Awaited<ReturnType<UrgencyWorld['officePerson']>>
 let owner: Office
+let boss: Office // reads prices and may decide for a customer; asked nothing
 let manager: Office
 let managerB: Office
 let manager2: Office
@@ -120,6 +122,7 @@ beforeAll(async () => {
   await seedCalendar({ db: world.h.database, namespace: NS })
   today = businessDate(new Date(), 'Europe/Rome')
   owner = await world.officePerson('olga.owner@pr3h-office.example.com', 'owner')
+  boss = await world.officePerson('olivia.owner@pr3h-office.example.com', 'owner')
   manager = await world.officePerson('marco.manager@pr3h-office.example.com', 'production_manager')
   managerB = await world.officePerson('bruno.manager@pr3h-office.example.com', 'production_manager', [world.ids.b])
   manager2 = await world.officePerson('mara.manager@pr3h-office.example.com', 'production_manager')
@@ -185,15 +188,15 @@ describe('B-PR-30a decide for the customer', { timeout: SLOW_TEST_TIMEOUT_MS }, 
     expect(await one<{ n: number }>(`SELECT count(*)::int AS n FROM "OneOffLink" WHERE "recordId" = $1 AND "revokedAt" IS NULL`, [request.id])).toEqual({ n: 0 })
     const message = await one(`SELECT m.direction::text AS direction, m."authorKind"::text AS author, m."bodyText" AS text FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordType" = 'SampleRound' AND t."recordId" = $1 ORDER BY m."createdAt" DESC LIMIT 1`, [pp.id])
     expect(message).toMatchObject({ direction: 'OUTBOUND', author: 'SYSTEM' })
-    expect(message.text).toMatch(/(Decided by us for you|Deciso da noi per voi): Made-up: their buyer approved it on the phone this morning/)
+    expect(message.text).toMatch(/(Decided by us for you|Deciso da noi per voi)\. .+ [“«]Made-up: their buyer approved it on the phone this morning\.[”»]$/)
     expect(message.text).not.toContain('Marco')
     expect((await admin<{ action: string }>('SELECT action FROM "AuditLog" WHERE "recordType" = $1 AND "recordId" = $2', ['ApprovalRequest', request.id])).map((row) => row.action)).toEqual(expect.arrayContaining(['approvalsOut.decideForParty', 'approvalsOut.settle']))
     expect(KEEPER_EVENTS).toEqual(expect.arrayContaining(['approval_request.decided_for_party', 'approval_request.reversed']))
 
     // Brand A's portal: the reason, never who of us (the company signs it).
     const page = await as(alpha.browser, 'GET', `/portal/approvals/${request.id}`)
-    expect(page.request).toMatchObject({ status: 'APPROVED', decidedForYou: `Decided by us for you: ${REASON}`, reversed: null })
-    expect(page.request.decided).toBe(`Approved — Decided by us for you: ${REASON.replace(/\.$/, '')}. We go ahead with what you approved.`)
+    expect(page.request).toMatchObject({ status: 'APPROVED', decidedForYou: `Decided by us for you: “${REASON}”`, reversed: null })
+    expect(page.request.decided).toBe(`Approved — Decided by us for you. We go ahead with what you approved. “${REASON}”`)
     expect(page.request.answer.typedName).toBe(page.request.from.companyName)
     expect(JSON.stringify(page)).not.toMatch(/Marco|marco\.manager/)
     // Decided once: a second time is refused in words.
@@ -289,15 +292,105 @@ describe('B-PR-30b put the customer\'s answer back', { timeout: SLOW_TEST_TIMEOU
     expect(await requestRow(request.id)).toMatchObject({ status: 'APPROVED', portalPerson: alpha.id, typedName: 'Paola Production', reversedBy: manager.id, reverseReason: PUT_BACK, version: answered.version + 1 })
     expect(pathOf(await stepped(manager, reverseUrl, { version: answered.version + 1, reason: PUT_BACK }, 409))).toBe('refusal/REVERSED')
     expect((await outbox('approval_request.reversed')).map((row) => row.payload).filter((payload) => payload.requestId === request.id)).toEqual([
-      { requestId: request.id, kind: 'ARTWORK', recordType: 'SalesOrder', recordId: order.orderId, partyId: world.ids.a },
+      { requestId: request.id, kind: 'ARTWORK', recordType: 'SalesOrder', recordId: order.orderId, partyId: world.ids.a, tellAt: expect.any(String) },
     ])
     // A reads why, never who of us.
     const page = await as(alpha.browser, 'GET', `/portal/approvals/${request.id}`)
-    expect(page.request.reversed).toEqual({ at: expect.any(String), words: `Put back by us: ${PUT_BACK}` })
+    expect(page.request.reversed).toEqual({ at: expect.any(String), words: `Put back by us: “${PUT_BACK}”` })
     expect(page.request.decided).toMatch(/^Approved — signed by Paola Production at /)
-    expect(page.request.decided.endsWith(`Put back by us: ${PUT_BACK} The answer counts no more: the design is asked again.`), page.request.decided).toBe(true)
+    expect(page.request.decided.endsWith(`Put back by us. The answer counts no more: the design is asked again. “${PUT_BACK}”`), page.request.decided).toBe(true)
     expect(page.request.decided).not.toContain('We go ahead')
     expect(JSON.stringify(page)).not.toMatch(/Marco|marco\.manager/)
+  })
+
+  it("a slip of the hand: A's yes to the design of an order counts again, as it was; undone in the first seconds A hears of nothing, later A reads it; never after A was asked anew", async () => {
+    const order = await world.addOrder(world.ids.a, 'RV2', '2026-11-04')
+    const request = await ask('ARTWORK', 'SalesOrder', order.orderId)
+    const url = `/approvals-out/${request.id}/reverse`
+    await as(alpha.browser, 'POST', `/portal/approvals/${request.id}/answer`, { decision: 'APPROVED', typedName: 'Paola Production', version: request.version })
+    const answered = await requestRow(request.id)
+    const versionNow = async (): Promise<number> => (await requestRow(request.id)).version
+    const messages = async () => (await admin<{ text: string }>(`SELECT m."bodyText" AS text FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordType" = 'SalesOrder' AND t."recordId" = $1 AND m."authorKind" = 'SYSTEM' AND m.audience = 'PARTNER' ORDER BY m.id`, [order.orderId])).map(({ text }) => text)
+    const asIt = async () => (({ version: _, ...row }) => row)(await requestRow(request.id))
+    /** The worker, when the time of the last taking back has come; twice, as a job that is tried again. */
+    const worker = async (): Promise<boolean[]> => {
+      const event = (await admin<{ id: string; payload: { requestId: string; tellAt: string } }>(`SELECT id::text AS id, payload FROM "OutboxEvent" WHERE type = 'approval_request.reversed' AND payload->>'requestId' = $1 ORDER BY "occurredAt" DESC LIMIT 1`, [request.id]))[0]!
+      return [await tellReversal(system(), { eventId: event.id, payload: event.payload }, world.h.clock), await tellReversal(system(), { eventId: event.id, payload: event.payload }, world.h.clock)]
+    }
+
+    // Before the press: it may go, what it does, and what was made already (nothing here). Not for another customer's manager.
+    expect(await as(manager.browser, 'GET', url)).toEqual({ possible: true, words: REVERSE_EFFECT_WORDS.DESIGN_ASK_AGAIN, twoPeople: false, made: { printedAt: null, papers: [], cut: [] } })
+    await as(managerB.browser, 'GET', url, undefined, 404)
+    expect(pathOf(await stepped(manager, `${url}/undo`, { version: answered.version }, 409))).toBe('refusal/NOT_REVERSED')
+
+    // In the first seconds: A's conversation says nothing, and never will when it was undone by then.
+    const back = await stepped(manager, url, { version: answered.version, reason: PUT_BACK })
+    expect(back).toMatchObject({ made: { printedAt: null, papers: [], cut: [] }, request: { may: { reverse: false, undoReverse: true } } })
+    await stepped(managerB, `${url}/undo`, { version: back.request.version }, 404)
+    await session('office.p2', 'POST', `${url}/undo`, 404, { version: back.request.version })
+    expect((await as(manager.browser, 'POST', `${url}/undo`, { version: back.request.version - 1 }, 409)).error.message).toMatch(/changed since/)
+    const again = await stepped(manager, `${url}/undo`, { version: back.request.version })
+    expect(again).toMatchObject({ told: false, request: { status: 'APPROVED', reversed: null, answer: { typedName: 'Paola Production' }, may: { reverse: true, undoReverse: false } } })
+    expect(await asIt()).toEqual((({ version: _, ...row }) => row)(answered))
+    expect(await worker()).toEqual([false, false])
+    expect(await messages()).toEqual([])
+    const page = await as(alpha.browser, 'GET', `/portal/approvals/${request.id}`)
+    expect(page.request.reversed).toBeNull()
+    expect(page.request.decided).toContain('We go ahead')
+    expect((await outbox('approval_request.reversal_undone')).map((row) => row.payload).filter((payload) => payload.requestId === request.id)).toHaveLength(1)
+
+    // Its time came: A reads it once, in one language, with their own number and never one of ours, and what we typed last and in quotation marks. A sentence that
+    // stood ready in Italian reads in A's language. Undone after that, A reads that their answer counts again.
+    world.h.clock.advance(1_000)
+    await stepped(manager, url, { version: await versionNow(), reason: 'Ci avete chiesto una modifica.' })
+    world.h.clock.advance(60_000)
+    expect(await worker()).toEqual([true, false])
+    expect(await stepped(manager, `${url}/undo`, { version: await versionNow() })).toMatchObject({ told: true })
+    const { number, seq } = await one<{ number: string; seq: number }>('SELECT number, "customerSeq" AS seq FROM "SalesOrder" WHERE id = $1', [order.orderId])
+    const read = await messages()
+    expect(read).toEqual([
+      `Artwork · #${seq}\nPut back by us. The answer counts no more: the design is asked again.\n“You asked us for a change.”`,
+      `Artwork · #${seq}\nYour answer counts again.`,
+    ])
+    expect(read.join()).not.toContain(number)
+    expect(read.join()).not.toContain('Marco')
+
+  })
+
+  it('A was asked anew, or two people decide for A: then nothing brings the old answer back', async () => {
+    const order = await world.addOrder(world.ids.a, 'RV3', '2026-11-04')
+    const request = await ask('ARTWORK', 'SalesOrder', order.orderId)
+    const url = `/approvals-out/${request.id}/reverse`
+    await as(alpha.browser, 'POST', `/portal/approvals/${request.id}/answer`, { decision: 'APPROVED', typedName: 'Paola Production', version: request.version })
+    const answered = await requestRow(request.id)
+    const versionNow = async (): Promise<number> => (await requestRow(request.id)).version
+    const asIt = async () => (({ version: _, ...row }) => row)(await requestRow(request.id))
+
+    // Two people decide for A: then one alone brings nothing back. A was asked anew: their new answer counts.
+    await stepped(manager, url, { version: await versionNow(), reason: PUT_BACK })
+    await fourEyes(true)
+    try {
+      expect(pathOf(await stepped(manager, `${url}/undo`, { version: await versionNow() }, 409))).toBe('refusal/TWO_PEOPLE')
+      expect(await as(manager.browser, 'GET', url)).toMatchObject({ possible: false, twoPeople: true })
+    } finally {
+      await fourEyes(false)
+    }
+    world.h.clock.advance(1_000)
+    const anew = await ask('ARTWORK', 'SalesOrder', order.orderId)
+    expect(pathOf(await stepped(manager, `${url}/undo`, { version: await versionNow() }, 409))).toBe('refusal/ASKED_SINCE')
+    const listed = await as(manager.browser, 'GET', `/approvals-out?recordType=SalesOrder&recordId=${order.orderId}`)
+    expect(listed.requests.find((entry: { id: string }) => entry.id === request.id).may.undoReverse).toBe(false)
+    // That question withdrawn: nobody asks them anything, and their yes may count again.
+    await as(owner.browser, 'POST', `/approvals-out/${anew.id}/withdraw`, { version: anew.version })
+    expect(await stepped(manager, `${url}/undo`, { version: await versionNow() })).toMatchObject({ request: { reversed: null } })
+    expect(await asIt()).toEqual((({ version: _, ...row }) => row)(answered))
+
+    // The database: the reversal goes away whole and alone, and only of a design.
+    await stepped(manager, url, { version: await versionNow(), reason: PUT_BACK })
+    const change = (set: string) => admin(`UPDATE "ApprovalRequest" SET ${set}, version = version + 1 WHERE id = $1`, [request.id])
+    await expect(change('"reversedAt" = NULL')).rejects.toThrow(/reversed with when, by whom and why/)
+    await expect(change(`"reversedAt" = NULL, "reversedById" = NULL, "reverseReason" = NULL, status = 'REFUSED', answer = 'No.'`)).rejects.toThrow(/never changes again/)
+    await expect(change(`"reverseReason" = 'Another reason.'`)).rejects.toThrow(/never changes again/)
   })
 
   // B-PR-40 (schema wave 5/5): the database lets the reversal of a sample decision through, so it is put back.
@@ -326,6 +419,9 @@ describe('B-PR-30b put the customer\'s answer back', { timeout: SLOW_TEST_TIMEOU
     expect([REVERSE_EFFECT_WORDS.ROUND_UNDER_REVIEW.en, REVERSE_EFFECT_WORDS.ROUND_UNDER_REVIEW.it].some((words) => message.text.includes(words))).toBe(true)
     expect(message.text).not.toContain('Marco')
     expect((await admin<{ action: string }>('SELECT action FROM "AuditLog" WHERE "recordType" = $1 AND "recordId" = $2', ['SampleRound', decidedRound.id])).map((entry) => entry.action)).toContain('sales.samples.reverse')
+    // What it changed on the round and the gate does not come back: only the design of an order has an Undo, for us and in the database.
+    expect(pathOf(await stepped(manager, `${reverseUrl}/undo`, { version: row.version + 1 }, 409))).toBe('refusal/NO_UNDO')
+    await expect(admin(`UPDATE "ApprovalRequest" SET "reversedAt" = NULL, "reversedById" = NULL, "reverseReason" = NULL, version = version + 1 WHERE id = $1`, [decidedRequest])).rejects.toThrow(/never changes again/)
     // Put back once; the brand is asked again with a new request (the round is under review, nothing waits).
     expect(pathOf(await stepped(manager, reverseUrl, { version: row.version + 1, reason: PUT_BACK }, 409))).toBe('refusal/REVERSED')
     const again = await ask('SAMPLE', 'SampleRound', decidedRound.id)
@@ -376,11 +472,13 @@ describe('B-PR-30b put the customer\'s answer back', { timeout: SLOW_TEST_TIMEOU
     expect(await one('SELECT decision::text, "approvalRequestId"::text AS request FROM "SampleSwatch" WHERE id = $1', [swatch.id])).toEqual({ decision: 'APPROVED', request: again.id })
   })
 
-  it("with A's switch on, a reversal waits for a second person and is done as the person who asked for it", async () => {
+  it("with A's switch on, a reversal waits for a second person and is done as the person who asked for it; one alone never undoes it, also when the switch is off since", async () => {
+    let granted = ''
     await fourEyes(true)
     try {
       const order = await world.addOrder(world.ids.a, 'RV2', '2026-11-05')
       const request = await ask('ARTWORK', 'SalesOrder', order.orderId)
+      granted = request.id
       await as(alpha.browser, 'POST', `/portal/approvals/${request.id}/answer`, { decision: 'REFUSED', answer: 'Made-up: the logo is too small.', typedName: 'Paola Production', version: request.version })
       const answered = await requestRow(request.id)
       const asked = await stepped(manager, `/approvals-out/${request.id}/reverse`, { version: answered.version, reason: PUT_BACK })
@@ -394,6 +492,7 @@ describe('B-PR-30b put the customer\'s answer back', { timeout: SLOW_TEST_TIMEOU
     } finally {
       await fourEyes(false)
     }
+    expect(pathOf(await stepped(manager, `/approvals-out/${granted}/reverse/undo`, { version: (await requestRow(granted)).version }, 409))).toBe('refusal/TWO_PEOPLE')
   })
 
   it("A's refusal of a new date put back: the date stands, A is asked again (its link once), the order no longer waits on us; a date moved since: HELD", async () => {
@@ -467,30 +566,49 @@ describe("owr-ov-a39a48 (BLOCKS A48): the customer's own word recorded past OWN_
     const amended = await as(owner.browser, 'POST', `/sales/orders/${order.orderId}/amendments`, { version: before.version, reason: 'Made-up: one jacket less, as the buyer wrote.', askCustomer: true, lines: [{ id: line.id, sizes }] }, 201)
     const asked = (await as(owner.browser, 'POST', '/approvals-out', { kind: 'REVISED_ORDER', recordType: 'SalesOrderAmendment', recordId: amended.amendment.id, question: 'Made-up: please confirm the order as revised.', send: false }, 201)).request
     expect(asked.may).toMatchObject({ decideForParty: false }) // the owner asked it (A49)
-    expect((await as(manager.browser, 'GET', `/approvals-out/${asked.id}`)).request.may).toMatchObject({ decideForParty: true, reverse: false })
+    expect((await as(boss.browser, 'GET', `/approvals-out/${asked.id}`)).request).toMatchObject({ question: 'Made-up: please confirm the order as revised.', moneyHeld: null, may: { decideForParty: true, reverse: false } })
+    // It speaks of money: who reads no prices reads that it was asked, no words of it, and who answers it; and answers nothing, whatever they send.
+    const seen = (await as(manager.browser, 'GET', `/approvals-out/${asked.id}`)).request
+    expect(seen).toMatchObject({ status: 'OPEN', question: null, moneyHeld: { answers: ['olivia owner'] }, may: { decideForParty: false, reverse: false } })
     const url = `/approvals-out/${asked.id}/decide-for-party`
     const body = { version: asked.version, decision: 'APPROVED', typedName: 'Marco Manager', reason: REASON }
 
+    const blind = await stepped(manager, url, { ...body, override: OWN }, 403)
+    expect(pathOf(blind)).toBe('refusal/MONEY')
+    expect(blind.error.message).toBe('This question speaks of money. Who reads prices answers it: olivia owner.')
+
     // The warning (after the fresh code and the request's own refusals): nothing written.
-    const warned = await stepped(manager, url, body, 409)
+    const warned = await stepped(boss, url, body, 409)
     expect(warned.error.issues).toEqual([{ path: 'override/OWN_WORD', message: "A revised order is the customer's own word: record only the answer they gave you themselves (by mail, on a PDF), and say why." }])
-    expect(pathOf(await stepped(manager, url, { ...body, override: { reason: OWN.reason, codes: ['REPLACES_WAITING'] } }, 409))).toBe('override/OWN_WORD')
+    expect(pathOf(await stepped(boss, url, { ...body, override: { reason: OWN.reason, codes: ['REPLACES_WAITING'] } }, 409))).toBe('override/OWN_WORD')
     expect(await requestRow(asked.id)).toMatchObject({ status: 'OPEN', decidedBy: null })
     // A49 (four eyes) stays hard: the owner asked it, the override passes nothing for them.
     expect(pathOf(await stepped(owner, url, { ...body, override: OWN }, 403))).toBe('refusal/OWN_ASK')
 
-    const done = await stepped(manager, url, { ...body, override: OWN })
+    const done = await stepped(boss, url, { ...body, override: OWN })
     expect(done.override).toEqual({ outcome: 'DONE', taskId: null, words: null })
-    expect(await requestRow(asked.id)).toMatchObject({ status: 'APPROVED', decidedBy: manager.id, reason: REASON, portalPerson: null, link: null })
-    expect((await audits(asked.id)).map((row) => row.after)).toEqual([expect.objectContaining({ decidedForPartyById: manager.id, overridden: { codes: ['OWN_WORD'], reason: OWN.reason } })])
+    expect(await requestRow(asked.id)).toMatchObject({ status: 'APPROVED', decidedBy: boss.id, reason: REASON, portalPerson: null, link: null })
+    expect((await audits(asked.id)).map((row) => row.after)).toEqual([expect.objectContaining({ decidedForPartyById: boss.id, overridden: { codes: ['OWN_WORD'], reason: OWN.reason } })])
     // The revised order's wait is cleared, as the customer's own yes clears it (the record's settle).
     expect(await one('SELECT "reapprovalNeededAt" FROM "SalesOrder" WHERE id = $1', [order.orderId])).toEqual({ reapprovalNeededAt: null })
     // Never put back (the customer's own word), with or without a reason.
     const row = await requestRow(asked.id)
-    const back = await stepped(manager, `/approvals-out/${asked.id}/reverse`, { version: row.version, reason: PUT_BACK }, 409)
+    const back = await stepped(boss, `/approvals-out/${asked.id}/reverse`, { version: row.version, reason: PUT_BACK }, 409)
     expect(pathOf(back)).toBe('refusal/OWN_WORD')
     expect(back.error.message).toBe("A revised order is the customer's own word: nobody puts their answer back.")
     expect((await requestRow(asked.id)).reversedAt).toBeNull()
+    // The order's chat says what became of it, never why; the customer's own person without prices reads the same on their page; ours who read prices read all.
+    const said = await admin<{ text: string }>(`SELECT m."bodyText" AS text FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordType" = 'SalesOrder' AND t."recordId" = $1`, [order.orderId])
+    const answer = said.find((message) => /Decided by us for you|Deciso da noi per voi/.test(message.text))!
+    expect(answer.text).toMatch(/The words are at the question\.|Le parole sono nella domanda\./)
+    expect(said.map((message) => message.text).join()).not.toContain(REASON)
+    const theirs = await as(alpha.browser, 'GET', `/portal/approvals/${asked.id}?language=en`)
+    expect(JSON.stringify(theirs)).not.toContain(REASON)
+    expect(theirs.request.question).toMatch(/^(This question speaks of money|Questa domanda parla di soldi)/)
+    expect(theirs.request.decidedForYou).toMatch(/^(Decided by us for you|Deciso da noi per voi)\.$/)
+    const changes = async (person: Office) => (await as(person.browser, 'GET', `/sales/orders/${order.orderId}/changes`)).changes[0].customer
+    expect(await changes(boss)).toMatchObject({ ourReason: REASON, wordsHeld: false })
+    expect(await changes(manager)).toMatchObject({ decision: 'ACCEPTED', answer: null, ourReason: null, wordsHeld: true })
   })
 
   it('a signature and a concession stay refused (OWN_WORD), with the reason too', async () => {

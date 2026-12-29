@@ -176,5 +176,5 @@ export async function openAskCheck(db: Reader, orderId: string, lineIds: readonl
   const touched = lineIds.filter((lineId) => whole || named.has(lineId))
   if (touched.length === 0) return null
   const seqs = (await db.salesOrderLine.findMany({ where: { id: { in: touched } }, select: { seq: true } })).map((line) => line.seq)
-  return { code: LINE_HAS_OPEN_ASK, words: lineHasOpenAskWords(seqs).en, overridable: true }
+  return { code: LINE_HAS_OPEN_ASK, words: lineHasOpenAskWords(seqs).en, said: lineHasOpenAskWords(seqs), overridable: true }
 }

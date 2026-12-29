@@ -53,6 +53,9 @@ import { pictureKindOf, type PictureChoice } from '../../../../lib/record-pictur
 import { draftPictureUpload } from '../../../../lib/record-picture/upload-ports' // owr-s2-13 (step 3)
 import { draftLoadOf } from '../record/with-sales' // owr-s2-4 step 5 (O16) · owr-s2-36 step 1 (S2-18): the page read decides
 import { requestHeadOf, requestTitleOf } from './request-title' // owr-s2-42 item 3: the chat's title = the band's (ONE rule)
+import { FirstPriceWindow } from '../../pricelists/first/FirstPriceWindow'
+import { typesPrices } from '../../pricelists/first/model'
+import { saidMissing } from './missing'
 import { useFlowWords } from '../record/flow-words' // owr-s2-42 item 3: "New order", "Draft order" (the band's words)
 import { abilitiesOf, recordTabs, type RecordTab } from '../model' // owr-s2-4 (C-O7)
 import { useSetPrice } from '../price/use-set-price'
@@ -68,6 +71,7 @@ import type { OwnColumn } from '../../../../lib/order-lines/schema'
 // ---- end owb-of5
 import { backToAgreed, setOurPrice } from '../../../finance/prices-by-customer/api'
 import { useRequestDesign } from './use-request-design' // owr-s1-r5-3: the design of a Draft / Sent order (state, send, Decide for <customer>…)
+import { isThrownAway } from './thrown-away'
 import { CustomerOverrideProvider } from '../../../_shared/customer-override/CustomerOverride' // owr-s1-r5-3: the confirmed order's ONE part
 import { DesignLook } from '../../../_shared/design-look/DesignLook' // one way for a design to the customer: the look, then the send
 import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow' // owr-s1-r5-3: a design already waits (REPLACES_WAITING)
@@ -809,7 +813,7 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
   const dirty = headerDirty(headerDraftOf(recordRef.current?.request ?? null), header) || piecesWin?.typed === true || person?.typed === true || uploads.some((row) => row.state === 'uploading')
   const recheck = useCallback(() => {
     const current = recordRef.current
-    if (!current || current.request.status !== 'DRAFT') return
+    if (!current || current.request.status !== 'DRAFT' || isThrownAway(current.request.id)) return
     port
       .read(current.request.id)
       .then((next) => {
@@ -931,6 +935,8 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
   const toTab = useCallback((tab: RecordTab) => (requestId ? router.replace(`${officeDraftHref(prefix, requestId)}${tab === 'overview' ? '' : `&tab=${tab}`}`, { scroll: false }) : undefined), [router, prefix, requestId])
   // The price of a sent order: its window over the page, for who sets prices.
   const { open: setPrice, window: priceWindow } = useSetPrice({ kind: 'REQUEST', recordId: record?.request.status === 'SENT' ? record.request.id : null, permissions: session.permissions, onDone: () => void read() })
+  /** The product whose price is typed over this page. */
+  const [priceOf, setPriceOf] = useState<string | null>(null)
   const waitDoors = useMemo(() => {
     // Before the Confirm there are three tabs; a question to the customer stands in "Before the work starts" on the Overview.
     return { ...officeWaitDoorsOf({ tabs: tabsOfReader, toTab, openRequest: null, setPrice, quoteHref: session.permissions.includes('quotes.view') ? (quoteId) => `${prefix}/sales/quotes/${encodeURIComponent(quoteId)}` : null }), APPROVAL: () => ({ run: () => toTab('overview') }) }
@@ -1070,6 +1076,7 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
         },
         onRetrySave: () => void saveHeader(),
         onDismissNotice: () => setNotice(null),
+        ...(typesPrices(session.permissions) ? { onPriceOf: setPriceOf } : {}),
         onPictureSaved: () => (recordRef.current ? readOffice(recordRef.current.request.id) : undefined), // owb-of5: the band reads its picture again
         onPeopleChanged: () => (recordRef.current ? readOffice(recordRef.current.request.id) : undefined), // owr-s2-38 step 1: the band's people again
         files: { onFiles: (list) => attach(list, (part, files) => void addFiles(part, files, null)), onRemove: removeFile, onLogo: markLogo },
@@ -1081,7 +1088,8 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
           customer: office?.request.party.name ?? null,
           note: letter ? null : t('top.messageOnOverview'),
           // PR-25: a product of our range this customer's catalogue does not offer is taken, and said on its Product cell (a warning, R3).
-          holds: officeLineWarningsOf(record?.request, { t, price: () => null, locale }),
+          // What it lacks is said there, where the server knows it, and above the lines with its press.
+          holds: saidMissing(officeLineWarningsOf(record?.request, { t, price: () => null, locale }), record?.request.missing ?? [], (entry) => flow(`missing.${entry.what}`, { product: entry.style.name, customer: office?.request.party.name ?? '' }), flow('missing.goOn')),
           onOptions: (rowId) => setOptionsWin({ rowId, topic: '', typed: '', busy: false, failed: null }),
           ...(mayTypePrice ? { saveFactoryPrice } : {}),
           readColours,
@@ -1188,6 +1196,16 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
       </CustomerOverrideProvider>
       <NotSavedWindow ask={linesDoor.ask} />
       {priceWindow}
+      {priceOf !== null && record && office && companyId ? (
+        <FirstPriceWindow
+          companyId={companyId}
+          styleId={priceOf}
+          customer={{ id: office.request.party.id, name: office.request.party.name }}
+          onClose={() => setPriceOf(null)}
+          // The draft is read again as it is: what was typed on the page stays.
+          onDone={() => void port.read(record.request.id).then(apply, () => undefined)}
+        />
+      ) : null}
       {refuse.window}
       <DesignLook api={api} open={design.look.open} fileId={design.look.fileId} others={design.look.others} saidNoAt={design.look.saidNoAt} customer={band?.party.name ?? office?.request.party.name ?? ''} order={title} busy={design.look.busy} problem={design.model?.problem ?? null} replaces={design.look.replaces} onSend={design.look.onSend} onClose={design.look.onClose} />
       <DoItAnywayWindow open={design.override.warnings !== null} onClose={design.override.onClose} warnings={design.override.warnings ?? []} act={{ words: flow('design.send'), run: design.override.onSend, busy: design.override.busy }} problem={design.model?.problem ?? null} />

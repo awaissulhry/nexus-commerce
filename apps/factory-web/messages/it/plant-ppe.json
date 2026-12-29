@@ -179,6 +179,7 @@
     "count_one": "{count} DPI",
     "count_other": "{count} DPI",
     "search": "Cerca codice, nome o norma",
+    "searchShort": "Codice, nome o norma",
     "statusFilter": "Stato",
     "status": {
       "ACTIVE": "In uso",

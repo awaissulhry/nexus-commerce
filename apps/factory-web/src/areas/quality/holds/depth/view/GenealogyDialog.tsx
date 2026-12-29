@@ -3,12 +3,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { GitBranch, Search } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Input, Kbd, Select, Skeleton, Spinner, Toggle } from '@nexus/ui/primitives'
+import { Button, Input, Select, Skeleton, Spinner, Toggle } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { HoldsMessages, useUomWord } from '../../view/parts'
 import { genealogyProblems, impactTree, nodeHeld, planOf, quarantineGaps, summaryWords, type GenealogyDraft, type GenealogyModel, type TreeItem } from '../model'
 import { ImpactTree } from './ImpactTree'
+import { Kbd } from '../../../../../lib/keys/keys'
 
 export interface GenealogyActions {
   onDraft?: (draft: GenealogyDraft) => void

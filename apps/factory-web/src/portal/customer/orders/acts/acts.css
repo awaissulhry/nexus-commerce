@@ -44,7 +44,20 @@
   min-height: 44px;
 }
 
-/* beside a button the words have less room: a state is read on two lines, never cut and never under the button */
+/* A button with words and its menu have a line of their own under the card's words: beside them a phone leaves no room to read a day in one piece. */
+.fw-osh-card:has(> .fw-oact > .nds-btn) {
+  flex-wrap: wrap;
+}
+
+.fw-osh-card:has(> .fw-oact > .nds-btn) > .fw-osh-card-door {
+  flex: 1 1 calc(100% - 64px - var(--nds-space-12));
+}
+
+.fw-osh-card > .fw-oact:has(> .nds-btn) {
+  flex: 1 0 100%;
+}
+
+/* beside the menu the words have less room: a state is read on two lines, never cut and never under the button */
 .fw-osh-card:has(> .fw-oact) .fw-osh-card-facts > * {
   max-width: 100%;
   height: auto;

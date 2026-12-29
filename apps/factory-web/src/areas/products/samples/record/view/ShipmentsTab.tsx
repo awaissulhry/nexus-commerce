@@ -115,7 +115,7 @@ export function ShipmentsTab({ model, round, actions }: { model: SampleRecordMod
           <EmptyState title={t('ship.none')} description={round.party ? t('ship.noneBody', { name: round.party.name }) : t('ship.noneInternal')} />
         ) : (
           <div className="fw-smp-grid" role="region" aria-label={t('ship.title')}>
-            <FitGrid<ShipmentView> {...SHEET_GRID_OPTIONS} rowData={[...round.shipmentsList]} columnDefs={columns} getRowId={(params) => params.data.id} domLayout="autoHeight" />
+            <FitGrid<ShipmentView> cellsPress {...SHEET_GRID_OPTIONS} rowData={[...round.shipmentsList]} columnDefs={columns} getRowId={(params) => params.data.id} domLayout="autoHeight" />
           </div>
         )}
         <p className="fw-smp-hint">{t('ship.hint')}</p>

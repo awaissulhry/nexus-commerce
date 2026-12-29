@@ -39,7 +39,10 @@ import { refreshKept } from './tasks/sds/refresh'
 import { warmPdfReader } from './tasks/sds/warm-pdf'
 import { browserKeptStorage, KeptClocks, type KeptSnapshot } from './tasks/clock/kept'
 import type { SignedOutWhy } from './sign-in/view/SignInView'
-import { leaveSignIn, noticeOnLoad } from './gate' // W1-BGF; owr-s5-n2: the due notice on a page load
+import { askedPage, leaveSignIn, noticeOnLoad, stillAsked, type AskedPage } from './gate' // W1-BGF; owr-s5-n2: the due notice on a page load
+import { useWhenGone } from './queue/when-gone'
+import { pressStorage, WaitingPresses } from './warehouse/waiting-press' // a press of the warehouse that nobody answered yet
+import { apiAnswers, ServerWatch, watchServer } from './server-watch' // does the server answer, whatever the browser says of the network
 // owb-fl6: the Undo bar of every floor page (design § 5zg): this person's last move or give, undone here.
 import { undoMove } from './basket/api'
 import { basketPath } from './basket/model'
@@ -50,6 +53,7 @@ import { useCallsForMe } from './calls/use-calls' // somebody calls the person s
 import { keepSiteNumber, siteNumberOf } from './frame/site-number'
 import { NUMBER, SPEAKS } from './problem/here'
 import { AlarmKeeper } from './alarm/AlarmKeeper' // their own phone rings for a call, also when it sleeps
+import { useAlarmAsk } from './alarm/use-ask' // who answers no call is asked once, on Home
 import { useAloneNotice } from './alarm/use-alone' // a touched notice while nobody is signed in
 import { numberHere } from './tasks/help/kept'
 import { useNoNetworkPage } from './no-network/use-no-network-page'
@@ -71,6 +75,8 @@ import { WindowHelpContext, type WindowHelpProps } from '../lib/window-shell/win
 import { guardSamePlace } from './frame/same-place'
 import { EmergencyNumber } from './frame/view/EmergencyLine'
 import { LeaveAsk } from './frame/LeaveAsk'
+import { LeavePageView } from './frame/view/LeavePageView'
+import { LeavePage } from './leave-page'
 import { CorrectHost } from './basket/counts/CorrectHost'
 import { correctDoor } from './basket/counts/correct-door'
 import { forgetAllDepartments } from './frame/all-departments'
@@ -82,6 +88,7 @@ import { crewAddHeld } from './sign-in/crew-anyway' // owr-s5-ov-c3b-web (C23)
 import { useFloorChatTab } from './chat/store'
 // Fix round 21 Dec (FR-8): the screen's touches reach the server's idle end; a 401 for idle says the idle words.
 import { forgetLabels } from '../lib/garment-labels-pdf'
+import { sayTakenBack } from '../lib/router-guard/navigation'
 import { listenForTouches, SessionHeartbeat, watchSignedOut } from './session-heartbeat'
 import { PinGate, withPinGate } from './own-phone/pin-gate'
 import { PinAskHost } from './own-phone/PinAskHost'
@@ -125,8 +132,10 @@ export interface FloorStore {
   /** Re-read the device and the operator (after a 401, an enrolment, a sign-in). */
   reload: () => Promise<void>
   setDevice: (device: DeviceInfo) => void
-  /** The set-up traded its code: from here the screens speak the language of this device's site. */
+  /** The set-up traded its code: its last steps stay in the language they began in, then the screens speak the one of this device's site. */
   speakFor: (device: DeviceInfo) => void
+  /** The language of the screens while nobody is signed in: the one pressed here, the one this browser was used in, else the site's. */
+  signedOutIn: FloorLocale
   setMe: (me: FloorMe | null, why?: SignedOutWhy) => void
   signOut: (why: Exclude<SignedOutWhy, null>) => Promise<void>
   /** The person's switch on their own phone: stay signed in until the shift ends. False: not changed (the screen says so). */
@@ -145,6 +154,8 @@ export interface FloorStore {
   switchTo: (badgeCode: string) => Promise<FloorProblem | null>
   /** The session ended on the server (a 401 on a call): read the device again; sign-in says why. */
   sessionEnded: () => Promise<void>
+  /** The sign-in found that this phone does not ring, and that its person, who answers no call, was never asked (alarm/use-ask.tsx). */
+  askAlarm: () => void
   /** The badge of a switch waiting for its PIN (the sign-in screen asks it). */
   pendingSwitch: string | null
   /** The switch is dropped: the person on the tablet stays (Home). */
@@ -175,6 +186,10 @@ export interface FloorStore {
   arrived: (next?: { path: string; code: string | null }) => void
   /** B-W2b-67: badges scanned on the clock while offline, sealed until sent (tasks/clock/kept.ts). */
   kept: KeptClocks
+  /** The presses of the warehouse that nobody answered yet (warehouse/waiting-press.ts). */
+  presses: WaitingPresses
+  /** What the open page alone still holds: its person is asked before they leave it (leave-page.ts). */
+  leavePage: LeavePage
   keptSnapshot: KeptSnapshot
   /** B-W2b-70: where this tablet opens for this person: Home, or the Line view on a LINE tablet of a team leader. */
   landing: string
@@ -252,6 +267,11 @@ const DISPLAY = '/floor/display'
 /** While the app is open, the queue tries to send this often (it sends at once when the network comes back). */
 const QUEUE_TIMER_MS = 20_000
 const UNAVAILABLE_RETRY_MS = 15_000
+const PRESS_AGAIN_MS = 5_000
+
+const NO_IDS: readonly string[] = []
+/** Is this the page of that address? By the page that is drawn: in the moment of a move the address is still the old one. */
+const isHere = (path: string, pathname: string): boolean => path.split('?')[0] === pathname && (typeof window === 'undefined' || window.location.pathname !== pathname || `${pathname}${window.location.search}` === path)
 
 const EVERY_FLOOR_LIST: readonly string[] = [...FLOOR_NAMESPACES, ...FLOOR_SHARED_LISTS]
 
@@ -274,23 +294,35 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   const lastEnd = useRef<'idle' | 'ended' | null>(null)
   // An own phone stays signed in for a whole shift: "do it anyway" asks its person's PIN, one window for every screen (own-phone/pin-gate).
   const pinGate = useMemo(() => new PinGate(), [])
+  const server = useMemo(() => new ServerWatch(apiAnswers), [])
   const api = useMemo(
     () =>
       withPinGate(
-        watchSignedOut(browserApi(), (why) => {
+        watchSignedOut(watchServer(browserApi(), server), (why) => {
           lastEnd.current = why
         }),
         pinGate,
       ),
-    [pinGate],
+    [pinGate, server],
   )
   const nextRouter = useRouter()
-  const holdPage = useCallback((path: string) => nextRouter.prefetch(path, { kind: PrefetchKind.FULL }), [nextRouter])
+  /** The pages this device holds whole: they open with no network (moves.ts). */
+  const holds = useRef(new Set<string>())
+  const holdPage = useCallback(
+    (path: string) => {
+      holds.current.add(path)
+      nextRouter.prefetch(path, { kind: PrefetchKind.FULL })
+    },
+    [nextRouter],
+  )
   const [moveHeld, setMoveHeld] = useState(false)
   /** Help, or the report of an accident, is not on this device and there is no network: the red button and the number stand on this page, until the person goes on. */
   const [hurtHere, setHurtHere] = useState<HurtHereAsked | null>(null)
   const ownNow = useRef<readonly string[]>([])
   const justPressed = useRef(false)
+  /** What this page alone still holds (leave-page.ts). */
+  const leavePage = useMemo(() => new LeavePage(), [])
+  const leaving = useSyncExternalStore(leavePage.subscribe, leavePage.getSnapshot, () => null)
   const router = useMemo(
     () =>
       new FloorMoves({
@@ -298,22 +330,30 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
         replace: (path) => nextRouter.replace(path),
         at: () => `${window.location.pathname}${window.location.search}`,
         reachable: serverAnswers,
+        asks: (go, to) => to.split('?')[0] !== window.location.pathname && !ABOUT_HELP.has(to.split('?')[0]!) && leavePage.asks(go),
+        away: () => !navigator.onLine || server.isAway(),
+        holds: (path) => holds.current.has(path.split('?')[0]!),
         held: (held, to) => {
           setMoveHeld(held)
+          if (held) sayTakenBack()
           if (!held || !ABOUT_HELP.has((to ?? '').split('?')[0]!)) return
           const known = justPressed.current ? [] : ownNow.current
           justPressed.current = false
           setHurtHere((now) => ({ failed: now?.failed ?? false, known }))
         },
       }),
-    [nextRouter],
+    [nextRouter, server, leavePage],
   )
   const pathname = usePathname()
+  // A page that was open stays on this device for a day (each page.tsx unstable_dynamicStaleTime).
+  useEffect(() => void holds.current.add(pathname), [pathname])
   useEffect(() => {
     justPressed.current = false
     setHurtHere(null)
   }, [pathname])
-  const online = useOnline()
+  // No network, or the server away: for every page the same (server-watch.ts).
+  const serverAway = useSyncExternalStore(server.subscribe, server.isAway, () => false)
+  const online = useOnline() && !serverAway
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   // The language this browser was used in (the cookie), the phone's own, and the one chosen on this screen while nobody is signed in.
   const [used, setUsed] = useState<FloorLocale | null>(usedIn)
@@ -321,6 +361,8 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   const [chosen, setChosen] = useState<FloorLocale | null>(null)
   // A phone or tablet just set up: its screens speak the site's language at once, before the app reads the device again.
   const [justSetUp, setJustSetUp] = useState<DeviceInfo | null>(null)
+  // Who sets it up reads its steps to the end in the language they began in; after them the screens speak the site's.
+  const [setUpIn, setSetUpIn] = useState<FloorLocale | null>(null)
   const [sessionLocale, setSessionLocale] = useState<FloorLocale | null>(null)
   // owr-s5-f4 (look18 N6): the session's language is kept in the tab for THIS session (./session-locale), so a reload keeps it.
   const sessionMemory = useMemo(() => sessionLocaleMemory(), [])
@@ -337,10 +379,16 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   const arrivalTo = useRef<string | null>(null)
   // owr-s5-n2: the gate's look at a signed-in person on this page load is still to settle (gate.ts noticeOnLoad); once per load.
   const loadLook = useRef(true)
+  // The page of the accident, asked for by a touched notice while its person was signed out (gate.ts askedPage).
+  const accident = useRef<AskedPage | null>(null)
+  // Until the PIN is typed, the number stands over the keys: the notice that said it is gone with the touch.
+  const [afterTouch, setAfterTouch] = useState(false)
   const queue = useMemo(() => new FloorQueue(browserStorage(), api), [api])
   const queueSnapshot = useSyncExternalStore(queue.subscribe, queue.getSnapshot, queue.getSnapshot)
   const kept = useMemo(() => new KeptClocks(browserKeptStorage(), keptSender(api)), [api])
   const keptSnapshot = useSyncExternalStore(kept.subscribe, kept.getSnapshot, kept.getSnapshot)
+  const presses = useMemo(() => new WaitingPresses(pressStorage()), [])
+  const pressesNow = useSyncExternalStore(presses.subscribe, presses.getSnapshot, presses.getSnapshot)
 
   const updater = useMemo(() => new AppUpdater(appVersion), [appVersion])
   const updateSnapshot = useSyncExternalStore(updater.subscribe, updater.getSnapshot, updater.getSnapshot)
@@ -372,6 +420,8 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
     if (keptAnswer.state === 'recorded' && keptAnswer.result) undoStore.settle(keptShare, keptAnswer.result.id)
     if (keptAnswer.state === 'refused' && keptAnswer.refusal?.final) undoStore.settle(keptShare, null)
   }, [keptShare, keptAnswer])
+  const undoIds = undo.entry?.kind === 'move' ? (undo.entry.kept ?? NO_IDS) : undo.entry?.kind === 'done' || undo.entry?.kind === 'startFor' ? (undo.entry.kept ? [undo.entry.kept] : NO_IDS) : NO_IDS
+  useWhenGone(queueSnapshot.items, undoIds, undoStore.went)
   // owb-fl-lm1: the phone's frame on this page, and the bar page last opened (a basket page marks it; Back goes there).
   // owr-s5-4 (R6 D8): a tablet at a production station takes it on the basket pages too (its station's mode says which station).
   const phoneOn = phoneFrameOn({ mode: me?.device.mode, stationMode: me ? modeOf(me.device.station, me.device.mode) : null, signedIn: me !== null, pinMustChange: Boolean(me?.pinMustChange), permissions: me?.permissions ?? [], path: pathname })
@@ -440,13 +490,33 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
       window.clearInterval(timer)
     }
   }, [queue, kept])
+  // What the warehouse pressed and nobody answered goes again while its person is signed in, whatever page is open.
+  const pressesOf = me && !me.pinMustChange ? me.worker.id : null
+  const pressWaits = pressesNow.waiting.some((press) => press.person === pressesOf && press.refused === undefined)
+  useEffect(() => {
+    if (!online || !pressWaits) return
+    presses.beat(pressesOf)
+    const timer = window.setInterval(() => presses.beat(pressesOf), PRESS_AGAIN_MS)
+    return () => window.clearInterval(timer)
+  }, [presses, pressesOf, pressWaits, online])
+
+  // The server is back: what waits goes at once, not with the next beat.
+  const wasAway = useRef(false)
+  useEffect(() => {
+    if (wasAway.current && !serverAway && navigator.onLine) {
+      void queue.sync()
+      void kept.flush()
+    }
+    wasAway.current = serverAway
+  }, [serverAway, queue, kept])
   useEffect(() => {
     queue.setContext({ deviceId: device?.device.id ?? null, workerId: me && !me.pinMustChange ? me.worker.id : null, numberKinds })
   }, [queue, device?.device.id, me, numberKinds])
 
   // Safe app updates (B-W2a-42): ask for the server's version at start, on a timer, back in view and after each send;
   // take a newer one only when updateStep says nothing can be lost.
-  const queued = queuedCount(queueSnapshot.items) + keptSnapshot.waiting
+  // A press survives the reload of an update; only one that is on its way for the person at the screen is worth waiting for.
+  const queued = queuedCount(queueSnapshot.items) + keptSnapshot.waiting + pressesNow.waiting.filter((press) => press.person === pressesOf && press.refused === undefined && !press.needsPage).length
   const step = updateStep({ running: appVersion, latest: updateSnapshot.latest, queued, sending: queueSnapshot.sending, online, path: pathname, triedFor: updateSnapshot.triedFor })
   useEffect(() => {
     void updater.check()
@@ -531,8 +601,12 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
     async (badgeCode: string): Promise<FloorProblem | null> => {
       if (!device || !me) return null
       if (!device.signIn.badgeOnly) {
-        setPendingSwitch(badgeCode)
-        router.push(SIGN_IN)
+        const go = () => {
+          setPendingSwitch(badgeCode)
+          router.push(SIGN_IN)
+        }
+        // "Stay here" leaves nobody's badge behind.
+        if (!leavePage.asks(go)) go()
         return null
       }
       const answer = await signIn(api, { badgeCode }, 'switch')
@@ -598,7 +672,10 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   const known = device ?? justSetUp
   const siteLocales = me?.site.floorLocales ?? known?.site.floorLocales ?? null
   const starting = load.status === 'loading' && !me
-  const asked = starting && used ? used : me ? (sessionLocale ?? floorLocale({ person: me.worker.locale, tenant: known?.defaultLocale, site: siteLocales })) : signedOutLocale({ chosen, own: load.status === 'ready' ? ownPersonOf(device)?.locale : used, used, phone: phoneSpeaks, tenant: known?.defaultLocale, site: known ? (siteLocales ?? []) : null })
+  const settingUp = !me && pathname === ENROL ? (chosen ?? setUpIn) : null
+  // What it speaks to whoever comes next: said in the set-up before it changes.
+  const signedOutIn = signedOutLocale({ chosen, own: load.status === 'ready' ? ownPersonOf(device)?.locale : justSetUp ? ownPersonOf(justSetUp)?.locale : used, used, phone: phoneSpeaks, tenant: known?.defaultLocale, site: known ? (siteLocales ?? []) : null })
+  const asked = settingUp ?? (starting && used ? used : me ? (sessionLocale ?? floorLocale({ person: me.worker.locale, tenant: known?.defaultLocale, site: siteLocales })) : signedOutIn)
   // Its words come once, before the floor starts, and stay for the time without a network. Another language (somebody else signs in, the picker): the
   // screen keeps the one it has until the new words are here.
   const lists = starting && !used ? STARTING_LISTS : FLOOR_NAMESPACES // a phone nobody used yet: its language is known in a moment
@@ -656,9 +733,15 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
       return
     }
     if (!me) {
+      const touched = accident.current === null ? askedPage({ firstLook: loadLook.current, ownPhone: device.device.mode === 'PHONE', pathname, incident: TASK_ROUTES.incident }, Date.now()) : null
+      if (touched) {
+        accident.current = touched
+        setAfterTouch(true)
+      }
       if (pathname !== SIGN_IN && pathname !== ENROL && pathname !== CLOCK) router.replace(SIGN_IN)
       return
     }
+    setAfterTouch(false)
     if (me.pinMustChange) {
       if (pathname !== SIGN_IN) router.replace(SIGN_IN)
       return
@@ -681,11 +764,12 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
         pendingSwitch: !!pendingSwitch,
         crewStep: !!crewStep,
         moveHeld,
-        arrivalTo: arrivalTo.current,
+        arrivalTo: arrivalTo.current ?? stillAsked(accident.current, Date.now()),
         landing: device.rules?.landing === 'LINE_VIEW' && me.permissions.includes('floor.lead') ? LINE_VIEW : HOME,
         notice: NOTICE,
       })
       if (next) router.replace(next)
+      if (next !== null && next === accident.current?.path) accident.current = null
     }
   }, [load.status, device, me, pathname, pendingSwitch, crewStep, arriving, moveHeld, router])
 
@@ -769,9 +853,14 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   useEffect(() => keepSiteNumber(deviceKey, signInNumber), [deviceKey, signInNumber])
   useEffect(() => void (document.documentElement.dataset[NUMBER] = siteNumber), [siteNumber])
   // A real reload, or a start, while no server answers: one small page says the number, instead of the browser's own.
-  const reportsWait = queuedCount(queueSnapshot.items.filter((item) => !isHurt(item))) + keptSnapshot.waiting > 0
+  const reportsWait = queuedCount(queueSnapshot.items.filter((item) => !isHurt(item))) + keptSnapshot.waiting + pressesNow.waiting.length > 0
+  // Nobody is signed in, and something that somebody did still waits here: only they can send it, so the page of the PIN says so.
+  const leftHere = me ? 0 : queueSnapshot.items.filter((item) => item.state === 'waiting' && item.refusal === null).length + pressesNow.waiting.filter((press) => press.refused === undefined).length
   useNoNetworkPage({ ready: starts && deviceKey !== null, online, waits: reportsWait, locale: spoken, number: siteNumber, messages })
   const aloneNotice = useAloneNotice({ api, active: alone, online })
+  // Who answers no call, once after a sign-in: may this phone ring when they called for help and nobody comes. Only on a Home where nothing about a call stands.
+  const alarmAsk = useAlarmAsk({ api, sessionEnded }, me !== null && pathname === HOME && online && !arriving && !me.notice.due && !redHere && hurtWaits === null && callsForMe.calls.length + callsForMe.own.length === 0 && callsForMe.ownClosed === null)
+  const { shown: asksAlarm, yes: alarmYes, later: alarmLater } = alarmAsk
   const calledIds = useMemo<ReadonlySet<string>>(() => new Set(callsForMe.calls.map((call) => call.id)), [callsForMe.calls])
   const frame = useCallback(
     (titleKey: string, options: { showHome?: boolean; queue?: boolean; crew?: boolean } = {}) => {
@@ -788,6 +877,8 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
         unreachable: online && queueSnapshot.problem === 'unavailable',
         // Of Help it never says "later": the number and the red button stand here instead.
         moveHeld: moveHeld && hurtHere === null,
+        asksAlarm,
+        numberFirst: !me && afterTouch ? { number: deviceHurt.state?.emergency ?? siteNumber } : null,
         hurtHere: redHere ? { number: siteNumber, waits: hurtWaits, failed: hurtHere?.failed ?? false } : null,
         pending: shellQueue.pending,
         // fix round 21 Dec (FR-4, R3 #11): the no-network line's "this phone" / "this tablet" from the device's own mode and kind.
@@ -810,6 +901,8 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
         // owb-fl-lm1 (row 24, P/fsteps.js fundoBar): not on Me, Scan and Chains; the frame places it at the foot, above the dock and the bar.
         // owr-s5-17 (look rows W-92 (2), W-14 (2)): `at` — when the change was put: the bar's short floating line stands a moment after it.
         undo: me && undoShownOn(pathname) && ((undo.entry && undo.entry.personId === me.worker.id) || undo.said) ? { entry: undo.entry, busy: undo.busy, said: undo.said, at: undo.entry?.at ?? null, asks: undo.asks } : null,
+        leftHere: leftHere > 0 ? { count: leftHere, own: device?.device.mode === 'PHONE', opens: pressesNow.waiting.some((press) => press.refused === undefined && press.needsPage) } : null,
+        presses: me ? { waiting: pressesNow.waiting.filter((press) => press.person === me.worker.id && !press.onItsWay && !isHere(press.path, pathname)), arrived: pressesNow.arrived?.person === me.worker.id ? pressesNow.arrived : null } : null,
         aloneNotice: aloneNotice ? { notice: aloneNotice, number: deviceHurt.state?.emergency ?? siteNumber } : null,
         deviceHurt: alone ? { hurt: deviceHurt, number: deviceHurt.state?.emergency ?? siteNumber } : null,
         calls: { list: callsForMe.calls, own: callsForMe.own, ownClosed: SAYS_UNSENT.has(pathname) ? null : callsForMe.ownClosed, sent: callsForMe.sent, cards: callsForMe.cards, number: siteNumber, unsent: SAYS_UNSENT.has(pathname) || redHere ? null : (hurtWaits?.ticks ?? null), onceMore: callsForMe.onceMore, opened: callsForMe.opened, closeOpened: callsForMe.closeOpened },
@@ -843,6 +936,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
             writeCookie(LOCALE_COOKIE, action.locale)
             return setChosen(action.locale)
           case 'sign-out':
+            if (leavePage.asks(() => void signOut('self'))) return setUi((current) => ({ ...current, menu: false }))
             return void signOut('self')
           case 'clock':
             setUi((current) => ({ ...current, menu: false }))
@@ -881,6 +975,8 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
             return undoStore.leaveAsk()
           case 'call':
             return callsForMe.press(action.callId, action.word)
+          case 'alarm-ask':
+            return action.yes ? alarmYes() : alarmLater()
           case 'call-drawn':
             return callsForMe.drawn(action.callId)
           case 'call-basket':
@@ -888,6 +984,8 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
           case 'call-own':
             followCall(action.callId)
             return router.push(HELP)
+          case 'open-press':
+            return router.push(action.path)
           case 'nav':
             return router.push(PHONE_PATHS[action.page])
           case 'back':
@@ -896,7 +994,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
       }
       return { frame: model, onFrame }
     },
-    [device, me, known, siteNumber, online, queue, queueSnapshot.problem, callsForMe, hurtWaits, hurtHere, redHere, api, alone, aloneNotice, deviceHurt, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
+    [device, me, known, siteNumber, leftHere, pressesNow, afterTouch, asksAlarm, alarmYes, alarmLater, online, queue, queueSnapshot.problem, callsForMe, hurtWaits, hurtHere, redHere, api, alone, aloneNotice, deviceHurt, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
   )
 
   const store: FloorStore = {
@@ -908,7 +1006,11 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
     online,
     reload,
     setDevice,
-    speakFor: setJustSetUp,
+    signedOutIn,
+    speakFor: (device) => {
+      setSetUpIn(said.current.language)
+      setJustSetUp(device)
+    },
     setMe,
     signOut,
     setStaySignedIn: async (on) => {
@@ -936,6 +1038,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
     },
     switchTo,
     sessionEnded,
+    askAlarm: alarmAsk.ask,
     pendingSwitch,
     cancelSwitch: () => {
       setPendingSwitch(null)
@@ -976,6 +1079,8 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
     },
     kept,
     keptSnapshot,
+    presses,
+    leavePage,
     landing: device?.rules?.landing === 'LINE_VIEW' && me?.permissions.includes('floor.lead') ? LINE_VIEW : HOME,
     router,
     holdPage,
@@ -1005,8 +1110,10 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
             <EmergencyNumber number={siteNumber}>
               {starts ? children : <Starting status={load.status === 'ready' ? 'loading' : load.status} onRetry={() => void reload()} frame={frame('start.title')} />}
               <AlarmKeeper />
+              {alarmAsk.window}
               <PhoneHeadHost api={api} person={workingPersonOf(me)} on={phoneOn} online={online} locale={spoken} sessionEnded={sessionEnded} warehouse={mayBeAtWarehouse(me)} leader={Boolean(me?.permissions.includes('floor.lead'))} sessionKey={sessionKey} />
               <LeaveAsk />
+              <LeavePageView lost={leaving?.lost ?? null} onStay={leavePage.stay} onLeave={leavePage.leave} />
               <PinAskHost gate={pinGate} api={api} sessionEnded={sessionEnded} />
               {me?.permissions.includes('production.scan') ? <CorrectHost /> : null}
               <FloorChatHost api={api} person={me?.worker.id ?? null} on={Boolean(me?.permissions.includes('floor.work'))} online={online} navigate={router.push} sessionEnded={sessionEnded} />

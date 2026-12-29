@@ -15,7 +15,7 @@ import { closeBody, closeDraftOf, depthProblemOf } from '../requests/depth/model
 import { PlantMessages, useWords, type Notice } from '../_shared/parts'
 import type { CellState, JobRows, JobsDialog, JobsListModel, SiteChoice, TechniciansBySite } from './view-model'
 import { JobsView } from './view/JobsView'
-import { pageTimeZone } from '../../../lib/i18n/clock'
+import { pageTimeZone, pageDayOf } from '../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/plant/jobs` (SCR-149): the saved row (`?view=`), the site (`?site=`), one machine (`?machine=`), list or
@@ -297,7 +297,7 @@ function JobsContainer() {
         t(`jobSource.${row.source}`),
         formatDateTime(row.createdAt, place),
       ])
-      downloadText(`maintenance-jobs-${new Date().toISOString().slice(0, 10)}.csv`, csvText(header, lines))
+      downloadText(`maintenance-jobs-${pageDayOf(new Date())}.csv`, csvText(header, lines))
     },
     [rows.items, sites, locale, t],
   )

@@ -49,11 +49,12 @@ const session = (deviceId: string, workerId: string, reason: string | null, ends
   admin(`INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt", "endedAt", "endReason") VALUES ($1, $2, $3, $4, $5, $6, now() - interval '2 hours', now() - interval '1 hour', now() - interval '50 minutes', now() + make_interval(mins => $7), CASE WHEN $8::text IS NULL THEN NULL ELSE now() - interval '50 minutes' END, $8::"FloorSessionEndReason")`, [newId(), T, site, deviceId, workerId, randomBytes(32).toString('hex'), endsInMinutes, reason])
 
 /** A call that rang on this phone. */
-async function rang(alarm: string, hurt = true): Promise<string> {
+/** `from`: the phone of who called; it names nobody, so its owner did. */
+async function rang(alarm: string, hurt = true, from = phones.others): Promise<string> {
   const id = newId()
   const code = hurt ? 'SAFETY' : 'MATERIAL'
   const [type] = await admin<{ id: string }>('SELECT id FROM "HelpCallType" WHERE "siteId" = $1 AND code = $2', [site, code])
-  await replica(`INSERT INTO "HelpCall" (id, "tenantId", "siteId", "typeId", "stationId", "deviceId", "clientEventId", status, "sentAt", "perPerson", "standsElsewhere", place, "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, $7, 'SENT', now(), $8, true, 'Seed hall', now(), now())`, [id, T, site, type!.id, idOf('site:A1:station:SEW-01'), phones.others, `come-${run}-${++count}`, hurt])
+  await replica(`INSERT INTO "HelpCall" (id, "tenantId", "siteId", "typeId", "stationId", "deviceId", "clientEventId", status, "sentAt", "perPerson", "standsElsewhere", place, "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, $7, 'SENT', now(), $8, true, 'Seed hall', now(), now())`, [id, T, site, type!.id, idOf('site:A1:station:SEW-01'), from, `come-${run}-${++count}`, hurt])
   const ring = newId()
   await replica(`INSERT INTO "CallAlarm" (id, "tenantId", "siteId", "callId", "startedAt", rounds, "lastRoundAt") VALUES ($1, $2, $3, $4, now(), 1, now())`, [ring, T, site, id])
   await replica(`INSERT INTO "CallRing" (id, "tenantId", "siteId", "alarmId", "phoneAlarmId", outcome, "lastSentAt") VALUES ($1, $2, $3, $4, $5, 'SENT', now())`, [newId(), T, site, ring, alarm])
@@ -199,8 +200,13 @@ describe('a touched notice on a phone whose person the idle minutes signed out',
     expect((await phone.post(url(material), { move: 'ON_THE_WAY' })).status).toBe(409)
     // A worker whose role answers no call, and who is no first aider: it rang there once, and the rule is asked anew.
     await session(phones.others, other, 'IDLE')
-    const theirs = await rang(alarms.others)
-    expect((await (await browserOf('others')).post(url(theirs), { move: 'ON_THE_WAY' })).status).toBe(404)
+    const theirs = await rang(alarms.others, true, phones.own)
+    const others = await browserOf('others')
+    expect((await others.post(url(theirs), { move: 'ON_THE_WAY' })).status).toBe(404)
+    // The own phone of who called rang because nobody came: they are no helper of their own call.
+    const own = await rang(alarms.others)
+    expect((await others.get(url(own))).body).toEqual({ call: null })
+    expect((await others.post(url(own), { move: 'HERE' })).status).toBe(409)
   })
 })
 

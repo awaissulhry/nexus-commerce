@@ -36,7 +36,8 @@
     "title": "Order margin, quote to actual",
     "hint": "Each order's margin as quoted, as estimated now, and as it ends.",
     "fileTitle": "Margins",
-    "search": "Search an order or a customer's order number",
+    "search": "Search an order, by our number or theirs",
+    "searchAll": "Search an order or a customer's order number",
     "count_one": "{count} order",
     "count_other": "{count} orders",
     "more": "Show more",
@@ -125,7 +126,8 @@
     "actualOpen": "Reads high while work is open",
     "actualNone": "No cost posted yet",
     "difference": "Difference",
-    "differenceHint": "Margin now less the margin quoted"
+    "differenceHint": "Margin now less the margin quoted",
+    "noPrice": "A material has no price yet"
   },
   "meter": {
     "label": "Margin now {now} against {quoted} quoted",

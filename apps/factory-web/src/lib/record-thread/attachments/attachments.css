@@ -50,11 +50,41 @@
   overflow: hidden;
 }
 
+/* A picture that cannot be shown stands by its name, and the name is read whole: the place is as wide as a name needs, and as high. Many of them scroll in
+   their own place (as the other files do): the words and Send stay in sight. */
+.fw-rt-looks:has(> .is-named) {
+  flex-wrap: wrap;
+  max-height: 190px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.fw-rt-look.is-named {
+  display: flex;
+  flex: 1 1 200px;
+  width: auto;
+  height: auto;
+  min-height: 76px;
+}
+
+.fw-rt-look.is-named > .fw-rt-look-none {
+  flex: 1 1 auto;
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 8px;
+  min-width: 0;
+  height: auto;
+  padding: 8px 12px 14px;
+  font-size: var(--nds-font-size-sm);
+}
+
+.fw-rt-look-none > svg {
+  flex: none;
+}
+
 .fw-rt-look-none > span {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .fw-rt-look.is-failed > img,
@@ -63,9 +93,10 @@
   opacity: 0.55;
 }
 
-.fw-rt-look-bar {
+.fw-rt-look > .fw-rt-look-bar {
   position: absolute;
   inset: auto 6px 6px;
+  width: calc(100% - 12px);
 }
 
 .fw-rt-look > .fw-rt-look-again {
@@ -74,6 +105,13 @@
   margin: auto;
   width: 36px;
   height: 36px;
+}
+
+/* Beside the name, never on it. */
+.fw-rt-look.is-named > .fw-rt-look-again {
+  position: static;
+  flex: none;
+  margin: auto 0 auto 6px;
 }
 
 .fw-rt-look-x {
@@ -151,9 +189,7 @@
 .fw-rt-upfile-name {
   font-size: var(--nds-font-size-sm-plus);
   font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   color: var(--nds-text);
 }
 
@@ -299,9 +335,7 @@
 
 .fw-rt-pickcard b {
   font-size: var(--nds-font-size-sm);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .fw-rt-pickcard small {

@@ -4,7 +4,7 @@ import { ApiError } from '../../../../lib/api/errors'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../lib/i18n/messages'
 import type { PriceLine, PriceView } from './api'
-import { askStartsOn, bodyOf, fieldOf, heldOf, keepable, lineTotal, mayAgree, overMost, priceStays, problemOf, setsPrices, sumOf } from './model'
+import { askStartsOn, bodyOf, fieldOf, fieldProblem, heldOf, keepable, lineTotal, mayAgree, overMost, priceStays, problemOf, setsPrices, sumOf } from './model'
 import { PRICE_NS, priceWordsFor } from './words'
 
 const line = (over: Partial<PriceLine> = {}): PriceLine => ({ lineId: 'l-1', version: 2, what: 'Seed Jacket', material: 'Seed Leather', pieces: 3, price: null, bySize: null, open: true, listed: null, agreed: false, keepable: true, styleId: 's-1', materialValueId: 'm-1', ...over })
@@ -39,6 +39,13 @@ describe('"Set the price" of one order', () => {
     expect(heldOf(view(), typedOf('1,234,567.50'), true, false)).toEqual({ key: 'held.most' })
     expect(heldOf(view(), typedOf('999999.99'), true, false)).toBeNull()
     for (const locale of ['en', 'it'] as const) expect(priceWordsFor(locale)('held.most')).toMatch(/999[.,]999[.,]99/)
+  })
+
+  it('what is no price is said at its field too, with the reason the button gives; an empty field and a price say nothing', () => {
+    const typedOf = (text: string) => ({ 'l-1': text })
+    for (const [text, said] of [['12a', 'held.wrong'], ['ten', 'held.wrong'], ['1,234,567.50', 'held.most'], ['', null], ['  ', null], ['480', null], ['0', null]] as const) expect(fieldProblem(line(), typedOf(text)), text).toBe(said)
+    expect(heldOf(view(), typedOf('12a'), true, false)).toEqual({ key: 'held.wrong' })
+    for (const locale of ['en', 'it'] as const) expect(priceWordsFor(locale)('held.wrong')).not.toBe('held.wrong')
   })
 
   it('never shows the words of a program: a refusal of the shape says what a price is', () => {

@@ -9,6 +9,7 @@ import { formatDate } from '../../../../lib/i18n/format'
 import { quantity, todayIn } from '../../../_shared/buying/model'
 import { useStockWords } from '../words'
 import { pageDayOf, pageTimeZone } from '../../../../lib/i18n/clock'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 /** How Stock says amounts and times: "40", "58,2 m²", "today 08:10", "14 Dec". Pieces need no unit beside a number. */
 export interface Say {
@@ -26,7 +27,7 @@ const dayOf = (at: string): string => todayIn(pageTimeZone(), new Date(at))
 
 /** `today`: the server's day, for what may still be taken back; `shown`: the page's, for the word "today" beside a time. */
 export function sayWith(t: Translate, locale: Locale, today: string, shown: string = today): Say {
-  const amount = (value: string | null | undefined, uom: string): string => (uom === 'PCS' ? quantity(value, locale) : `${quantity(value, locale)} ${t(`uom.${uom}`)}`)
+  const amount = (value: string | null | undefined, uom: string): string => (uom === 'PCS' ? quantity(value, locale) : `${counted(quantity(value, locale), t(`uom.${uom}`))}`)
   return {
     t,
     locale,

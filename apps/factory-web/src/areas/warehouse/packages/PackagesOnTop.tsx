@@ -5,6 +5,7 @@ import { Plus } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { Banner, useToast } from '@nexus/ui/components'
 import { Button, Skeleton } from '@nexus/ui/primitives'
+import { orWithout } from '../../../lib/api/unread'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
@@ -61,6 +62,8 @@ export interface PackagesOnTopProps {
   readonly order?: { readonly id: string; readonly companyId: string }
   /** "Pack…" opens the page's window; without it the card links to the shipment. */
   readonly onPack?: (shipmentId: string, name: string) => void
+  /** The shipments that are on hold, by id: the card says so. */
+  readonly onHold?: ReadonlySet<string>
 }
 export function PackagesOnTop(props: PackagesOnTopProps) {
   return (
@@ -71,8 +74,8 @@ export function PackagesOnTop(props: PackagesOnTopProps) {
 }
 
 /** The same on an order's page; drawn without the office's session (the render tests): nothing is read. */
-export function OrderPackages({ order }: { readonly order: { readonly id: string; readonly companyId: string } }) {
-  return useOfficeSessionIfAny() ? <PackagesOnTop customers={NO_CUSTOMERS} order={order} /> : null
+export function OrderPackages({ order, onHold }: { readonly order: { readonly id: string; readonly companyId: string } } & Pick<PackagesOnTopProps, 'onHold'>) {
+  return useOfficeSessionIfAny() ? <PackagesOnTop customers={NO_CUSTOMERS} order={order} {...(onHold ? { onHold } : {})} /> : null
 }
 const NO_CUSTOMERS: readonly Customer[] = []
 
@@ -80,7 +83,7 @@ type Todo = { readonly state: 'reading' | 'failed' } | { readonly state: 'ready'
 type Window = { readonly kind: 'change' | 'no' | 'back'; readonly id: string } | { readonly kind: 'new' }
 const LIVE = new Set(['shipment.part_sent', 'shipment.part_taken_back', 'package.moved', 'package.reminded', 'shipment.status_changed', 'shipment.packing_changed', 'shipment.packer_changed'])
 
-function Container({ customers, onPackages, onMoved, order, onPack }: PackagesOnTopProps) {
+function Container({ customers, onPackages, onMoved, order, onPack, onHold }: PackagesOnTopProps) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const words = useOfficeWords()
@@ -237,7 +240,7 @@ function Container({ customers, onPackages, onMoved, order, onPack }: PackagesOn
     if (!next) return
     const place = { companyId: next.companyId, partyId: next.partyId }
     // An address book this person may not read is simply not there: the address is typed.
-    const addressBook: Promise<Party['addresses']> = session.permissions.includes('parties.view') ? getParty(api, partyId).then((party) => party.addresses, () => []) : Promise.resolve([])
+    const addressBook: Promise<Party['addresses']> = session.permissions.includes('parties.view') ? orWithout(getParty(api, partyId).then((party) => party.addresses), []) : Promise.resolve([])
     Promise.all([fetchPieces(api, place), addressBook]).then(
       ([value, addresses]) => {
         const book: Known[] = addresses
@@ -274,7 +277,7 @@ function Container({ customers, onPackages, onMoved, order, onPack }: PackagesOn
   const now = useMemo(() => new Date(), [todo])
   if (!sees || !companyId) return null
   if (order && (todo.state !== 'ready' || answer.length + pack.length === 0) && !over) return null
-  const card = (entry: OfficePackage) => <PackageCard key={entry.id} words={words} prefix={prefix} pack={entry} choices={own(entry)} payer={payers[entry.id]} busy={busy === entry.id} mayAnswer={mayAnswer} mayPack={mayPack} late={kindOf(entry) !== 'WAITS' && isLate(entry.askedAt, now)} marked={entry.id === wanted} actions={actions} {...(onPack ? { onPack } : {})} onPieces={session.permissions.includes('shipping.manage') ? (shipmentId, packageId) => setSending({ shipmentId, packageId }) : undefined} />
+  const card = (entry: OfficePackage) => <PackageCard key={entry.id} words={words} prefix={prefix} pack={entry} choices={own(entry)} payer={payers[entry.id]} busy={busy === entry.id} mayAnswer={mayAnswer} mayPack={mayPack} late={kindOf(entry) !== 'WAITS' && isLate(entry.askedAt, now)} marked={entry.id === wanted} onHold={entry.shipments.some((shipment) => onHold?.has(shipment.shipmentId))} actions={actions} {...(onPack ? { onPack } : {})} onPieces={session.permissions.includes('shipping.manage') ? (shipmentId, packageId) => setSending({ shipmentId, packageId }) : undefined} />
   const newButton = mayAnswer && !order ? (
     <Button
       onClick={() => {

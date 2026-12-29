@@ -53,7 +53,7 @@ import { SHARES_NS, takesShares } from '../../../record-panels/share/model'
 import { useShares } from '../../../record-panels/share/use-shares'
 import { InviteDialog } from '../../../record-panels/share/view/InviteDialog'
 import { readFromStore, storeUrl } from '../../../record-panels/store'
-import { addFollower, createTask, listAssignees, listTasks, readFollowers, setMyFollow, taskReadProblem, taskWriteProblem } from '../../../record-panels/tasks/api'
+import { addFollower, createTask, listAssignees, listTasks, readFollowers, setMyFollow, taskMakeProblem, taskReadProblem, taskWriteProblem } from '../../../record-panels/tasks/api'
 import { addTaskHeld, createBody, followersChangeFor, followReasonKey, taskChangeFor, type Assignable, type Followers, type TaskDraft, type TaskItem } from '../../../record-panels/tasks/model'
 import type { PanelRead } from '../../../record-panels/model'
 import { FollowersControl, type FollowersControlActions, type FollowersControlModel } from '../../../record-panels/tasks/view/FollowersControl'
@@ -608,9 +608,17 @@ function Docked({ host, model, actions, base, reminder, wall, talk }: { host: Do
   }, [discussAsk, clearDiscuss, key])
   const showAsk = frame?.showAsk ?? null
   const clearShow = frame?.clearShow
+  // The panel may open with this very press: until its feed is read nothing is near, and the ask waits.
+  const feedRead = model.feed.state === 'ready'
+  const showMessage = useRef(jumpInView)
+  showMessage.current = jumpInView
   useEffect(() => {
-    if (!showAsk || showAsk.record.type !== key.type || showAsk.record.id !== key.id) return
+    if (!showAsk || !feedRead || showAsk.record.type !== key.type || showAsk.record.id !== key.id) return
     clearShow?.()
+    if (showAsk.messageId) {
+      void showMessage.current(showAsk.messageId)
+      return
+    }
     setView('all')
     const step = stepNearest(latestBox.current.events, showAsk.at)
     if (!step) {
@@ -622,7 +630,7 @@ function Docked({ host, model, actions, base, reminder, wall, talk }: { host: Do
       centreInList(target) // tw- fx2 (G-3): the list scrolls, never the page
       target?.focus({ preventScroll: true })
     })
-  }, [showAsk, clearShow, key, notify])
+  }, [showAsk, clearShow, feedRead, key, notify])
   const followersAsked = doorAsked === 'followers' // F-OP-212: this thread's own door only
   const clearDoor = frame?.clearDoor
   useEffect(() => {
@@ -774,7 +782,7 @@ function Docked({ host, model, actions, base, reminder, wall, talk }: { host: Do
   const counts: HeadModel['counts'] = {}
   if (tasks) counts.tasks = { kind: 'tasks', count: tasks.length, lines: tasks.map((task) => ({ id: task.id, label: task.title, meta: [task.assignee?.name, task.dueDate ? formatDate(task.dueDate, { locale }) : null].filter(Boolean).join(' · ') || null })) }
   const requests = approvals.model?.read.status === 'ready' ? approvals.model.read.requests.filter((request) => request.status === 'OPEN') : null
-  if (requests) counts.approvals = { kind: 'approvals', count: requests.length, lines: requests.map((request) => ({ id: request.id, label: questionIn(request.question, locale) || KIND_RULES[request.kind].name[locale === 'en' ? 'en' : 'it'], meta: `${request.party.name} · ${formatDate(request.dueAt, { locale })}` })) }
+  if (requests) counts.approvals = { kind: 'approvals', count: requests.length, lines: requests.map((request) => ({ id: request.id, label: (request.question ? questionIn(request.question, locale) : '') || KIND_RULES[request.kind].name[locale === 'en' ? 'en' : 'it'], meta: `${request.party.name} · ${formatDate(request.dueAt, { locale })}` })) }
   const live = shares.model?.read.status === 'ready' ? shares.model.read.data.shares.filter((share) => share.state === 'LIVE') : null
   if (live) counts.partners = { kind: 'partners', count: live.length, lines: live.map((share) => ({ id: share.id, label: share.contact?.name ?? share.email, meta: formatDate(share.expiresAt, { locale }) })) }
   if (followers.data) counts.followers = { kind: 'followers', count: followers.data.count, lines: followers.data.followers.map((entry) => ({ id: entry.userId, label: entry.name, meta: tr(followReasonKey(entry.reason)) })) } satisfies CountPopoverModel
@@ -1058,19 +1066,19 @@ function Docked({ host, model, actions, base, reminder, wall, talk }: { host: Do
           held={offline ? tr('tasks.held.offline') : null}
           {...(taskDialog.initial ? { initial: taskDialog.initial } : {})}
           onRetryPeople={() => void loadAssignees()}
-          onCreate={async (draft) => {
+          onCreate={async (draft, windowKey) => {
             setTaskBusy(true)
             try {
               const fromMessage = taskDialog.messageId
-              await createTask(api, { ...createBody(draft, key), ...(fromMessage ? { messageId: fromMessage } : {}) })
+              await createTask(api, { ...createBody(draft, key), ...(fromMessage ? { messageId: fromMessage } : {}) }, windowKey)
               base.notify(fromMessage ? { ns: 'record-thread', key: 'notice.taskFromMessage', tone: 'success' } : { ns: 'records', key: 'tasks.notice.created', tone: 'success' })
               setTaskDialog(null)
               void loadTasks()
               void loadFollowers()
               return true
             } catch (error) {
-              base.notify({ ns: 'records', key: taskWriteProblem(error).key, tone: 'danger' })
-              return false
+              void loadTasks()
+              return taskMakeProblem(error)
             } finally {
               setTaskBusy(false)
             }

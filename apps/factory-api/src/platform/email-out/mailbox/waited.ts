@@ -176,8 +176,9 @@ async function invoicesOf(client: Client, actor: Actor, now: Date): Promise<Pape
     const asked = (press?.asked as { readonly mail?: boolean } | undefined)?.mail === true
     const first = began.get(invoice.companyId)
     if (!asked && first && first < invoice.sentAt) continue
-    if (!people.has(invoice.buyerPartyId)) people.set(invoice.buyerPartyId, (await invoiceContacts(client, invoice.buyerPartyId))[0]?.email ?? null)
-    papers.push({ kind: 'INVOICE', id: invoice.id, version: invoice.version, number: invoice.number!, party: nameOf(invoice.buyer), to: people.get(invoice.buyerPartyId) ?? null, since: toUtcIso(invoice.sentAt), newLink: false })
+    const buyer = `${invoice.companyId}|${invoice.buyerPartyId}`
+    if (!people.has(buyer)) people.set(buyer, (await invoiceContacts(client, { companyId: invoice.companyId, partyId: invoice.buyerPartyId }))[0]?.email ?? null)
+    papers.push({ kind: 'INVOICE', id: invoice.id, version: invoice.version, number: invoice.number!, party: nameOf(invoice.buyer), to: people.get(buyer) ?? null, since: toUtcIso(invoice.sentAt), newLink: false })
   }
   return papers
 }

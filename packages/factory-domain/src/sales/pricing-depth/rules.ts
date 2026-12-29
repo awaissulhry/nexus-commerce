@@ -5,6 +5,7 @@ import { PRODUCT_TYPES, type ProductType } from '../../product/styles/rules'
 import { decimalText } from '../../product/units/units'
 import { Dec, HUNDRED, parseDecimal, type Decimal } from '../../tax/decimal'
 import { listPriceText } from '../pricelists/pricelists'
+import { sizeKept } from '../../product/sizes/read'
 
 /**
  * Price lists in depth (B-W2b-325; SAL-166, SAL-167, SAL-178, SAL-180; design record "Price list" › Breaks & surcharges,
@@ -46,8 +47,8 @@ const pctIn = (value: string | null, max: number, maxIncluded: boolean): boolean
 }
 const wholeQuantity = (value: number): boolean => Number.isSafeInteger(value) && value >= 2 && value <= PRICING_DEPTH_LIMITS.maxQuantity
 
-/** A size code as stored: trimmed, capitals. */
-export const sizeCodeOf = (value: string): string => value.trim().toUpperCase()
+/** A size code as stored: trimmed, capitals; "39-42", as the shop and the pages write it, is the 39_42 of the size list. */
+export const sizeCodeOf = (value: string): string => sizeKept(value).toUpperCase()
 
 /** A price, a percent or an amount as the API answers it: no trailing zeros. */
 export const pctText = (value: string): string => decimalText(new Dec(value).toDecimalPlaces(PCT.scale, Dec.ROUND_HALF_UP))
@@ -391,6 +392,8 @@ export interface MinimumFinding {
   readonly colourwayId: string | null
   /** In words, without an amount (the small-run surcharge is in `surcharge`, price grain). */
   readonly message: string
+  /** What the rule's writer added, as written. */
+  readonly note: string | null
   readonly surcharge: { readonly amount: string | null; readonly currency: string | null; readonly pct: string | null } | null
 }
 
@@ -442,12 +445,16 @@ export function minimumFindings(rules: readonly MinimumRule[], document: Minimum
         seqs: group.lines.map((line) => line.seq),
         colourwayId: group.colourwayId,
         message: `${subjectOf(rule)}: ${quantity} ${quantity === 1 ? 'piece' : 'pieces'} ${group.where}; the minimum is ${rule.minQuantity} ${perWord}. ${ACTION_WORDS[rule.action](documentWord)}${note}`,
+        note: rule.note?.trim() || null,
         surcharge: rule.action === 'SURCHARGE' ? { amount: rule.surchargeAmount === null ? null : listPriceText(rule.surchargeAmount), currency: rule.currency, pct: rule.surchargePct === null ? null : pctText(rule.surchargePct) } : null,
       })
     }
   }
   return findings
 }
+
+/** The same kinds in Italian. */
+export const PRODUCT_TYPE_WORDS_IT: Readonly<Record<ProductType, string>> = { JACKET: 'giacche', TROUSERS: 'pantaloni', SUIT: 'tute', GLOVES: 'guanti', VEST: 'gilet', OTHER: 'altri capi' }
 
 /** A kind of garment in words, plural ("jackets"), for a minimum's subject. */
 export const PRODUCT_TYPE_WORDS: Readonly<Record<ProductType, string>> = { JACKET: 'jackets', TROUSERS: 'trousers', SUIT: 'suits', GLOVES: 'gloves', VEST: 'vests', OTHER: 'other garments' }

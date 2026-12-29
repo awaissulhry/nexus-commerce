@@ -16,7 +16,7 @@ import { honourPeriodLocks } from '../../accounting/period-guard'
 import { closeClaimInCommand, reopenClaimInCommand } from '../../purchasing/claims/claims'
 import { detailInCommand, RefusedError } from '../invoices'
 import { refreshDraftLines } from '../pay-with'
-import { dayOf, invoiceInCommand, officeInvoice, officeOf, RECORD, type InvoiceRow, type Reader } from '../store'
+import { dayOf, invoiceInCommand, invoiceRecord, officeInvoice, officeOf, RECORD, type InvoiceRow, type Reader } from '../store'
 import { claimsBeside, claimsForCredit, creditsForClaim, keptRows, keptView, likelyClaims, lockClaims, settleWithKept, sureClaimFor } from './claims'
 import { inOrder } from '../history'
 import { CLAIM_RECORD, KEPT_ACTIONS, keptOf, keptStep } from './kept-state'
@@ -92,7 +92,7 @@ export async function settleClaim(caller: CommandCaller, invoiceId: string, inpu
   const named = (claimId: string) => new RefusedError([{ code: 'CLAIM_NAMED', message: claimId === claim.id ? `This credit note settles claim ${claim.number} already.` : 'This credit note settles another claim already: say first that it is not for that one.' }])
   if (seen.claimId !== null) throw named(seen.claimId)
   if (!settles(claim)) throw notAccepted(claim)
-  const { result } = await command(caller, { name: 'payables.settleClaim', idempotencyKey, input: { invoiceId, ...input }, record: { type: 'SupplierInvoice', id: invoiceId, expectedVersion: input.version } }, async (tools) => {
+  const { result } = await command(caller, { name: 'payables.settleClaim', idempotencyKey, input: { invoiceId, ...input }, record: invoiceRecord(invoiceId, input.version, { claimId: input.claimId }) }, async (tools) => {
     const invoice = await invoiceInCommand(tools.tx, invoiceId)
     if (invoice.claimId !== null) throw named(invoice.claimId)
     await lockClaims(tools, [claim.id])
@@ -168,7 +168,7 @@ export async function notForClaim(caller: CommandCaller, invoiceId: string, inpu
     const claim = await claimToSay(caller, context, input.claimId)
     if (claim.partyId !== seen.partyId || claim.companyId !== seen.companyId) throw new RefusedError([{ code: 'OTHER_SUPPLIER', message: `Claim ${claim.number} is of another supplier or company.` }])
   }
-  const { result } = await command(caller, { name: 'payables.notForClaim', idempotencyKey, input: { invoiceId, ...input }, record: { type: 'SupplierInvoice', id: invoiceId, expectedVersion: input.version } }, async (tools) => {
+  const { result } = await command(caller, { name: 'payables.notForClaim', idempotencyKey, input: { invoiceId, ...input }, record: invoiceRecord(invoiceId, input.version, { claimId: input.claimId }) }, async (tools) => {
     const invoice = await invoiceInCommand(tools.tx, invoiceId)
     if (invoice.claimId !== (tied ? tied.id : null)) throw new RefusedError([{ code: 'CLAIM_NAMED', message: 'Somebody said another claim meanwhile: look again.' }])
     const untied = tied ? await untieInCommand(tools, invoiceId, 'It is not for this claim.', 'body') : null

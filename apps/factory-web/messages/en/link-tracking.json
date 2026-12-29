@@ -73,13 +73,13 @@
     "delivered": "Delivered on",
     "returned": "Back with us on",
     "carrier": "Carrier",
-    "shipment": "Shipment",
+    "note": "Delivery note",
     "ourOrder": "Your order number"
   },
   "where": {
     "title": "Where it is",
     "sub": "The latest news of your shipment, in your language.",
-    "steps": "Where shipment {number} is",
+    "steps": "Where your delivery is",
     "shared_one": "This shipment carries your order {order} and {count} piece of other orders.",
     "shared_other": "This shipment carries your order {order} and {count} pieces of other orders."
   },
@@ -119,7 +119,6 @@
     "PACKING_LIST": "Packing list",
     "DECLARATION_OF_CONFORMITY": "EU Declaration of Conformity",
     "USER_INFORMATION": "Manufacturer's user information",
-    "packingListOf": "Packing list {number}",
     "styled": "{kind} · {style}"
   },
   "papers": {
@@ -164,11 +163,11 @@
     "button": "Find my shipment",
     "enter": "Enter searches too.",
     "again": "Find another order",
-    "foundLabel": "Shipments of this order",
+    "foundLabel": "Deliveries of this order",
     "several_one": "This order left in {count} shipment. Choose it:",
     "several_other": "This order left in {count} shipments. Choose one:",
-    "pickLeft": "Shipment {number} · left on {date}",
-    "pickPacked": "Shipment {number} · packed",
+    "pickLeft": "Delivery {name} · left on {date}",
+    "pickPacked": "Delivery {name} · packed",
     "checking": "A quick check of this browser, then we search…",
     "error": "The search did not reach us. Check the connection and try again.",
     "wait_one": "Too many searches: wait {count} minute, then try again.",
@@ -207,6 +206,6 @@
     "label": "Tracking number",
     "noLive": "No live tracking",
     "track": "Track ›",
-    "trackOf": "Track shipment {number} on the carrier's site (opens a new tab)"
+    "trackOf": "Track {number} on the carrier's site (opens a new tab)"
   }
 }

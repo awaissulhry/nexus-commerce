@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { officeWorld, type Json, type OfficeKey, type OfficeWorld } from './testing/office-world'
+import { readableText } from '../../../testing/readable'
 
 /**
  * The order page and the orders list, the office's side (owner round 2026-12-17, Session 3 PR 2; contract § 5), through the real app on a
@@ -246,7 +247,7 @@ describe('OP-4 the one count', () => {
   it('the changed order waits on the customer for every office reader, priced or not; the customer\'s "no" is ours; the row is counted, never priced', async () => {
     // End check (th9 step 13; the walk's fault C): Sales sees no price (Owner O1) and makes the change; its ask must count for Sales too.
     const unpriced = (waits: Json): void => {
-      const text = JSON.stringify(waits)
+      const text = readableText(waits)
       expect(text).not.toMatch(/"[a-zA-Z]*(amount|Amount|total|Total|price|Price|currency|Currency)[a-zA-Z]*":/)
       for (const figure of ['84000', '88100', '102480', '107480']) expect(text).not.toContain(figure)
     }

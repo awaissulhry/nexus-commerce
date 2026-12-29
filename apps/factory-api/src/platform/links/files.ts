@@ -13,7 +13,7 @@ import { linkFilesMail } from '@nexus/factory-domain/links/mail'
 import { linkPasswordProblem, passwordHeld, passwordStep, passwordWords } from '@nexus/factory-domain/links/password'
 import { mintUnlock, unlockOpens } from '@nexus/factory-domain/links/unlock'
 import { PAY_BY_LINK_REFUSAL, PAYROLL_EXPORT, payByLinkProblem } from '@nexus/factory-domain/links/pay'
-import { mayOpenPriced, PRICED_REFUSALS, PRICED_WORDS, seesPrices } from '@nexus/factory-domain/files/priced' // B-CP-023
+import { mayOpenPriced, opensMoneyPaper, PRICED_REFUSALS, PRICED_WORDS, seesPrices } from '@nexus/factory-domain/files/priced' // B-CP-023
 import { LINKS_MANAGE } from '@nexus/factory-domain/links/permissions'
 import { pricedMayGo } from '../files/priced-send' // s3-files (N31)
 import { shownNamesIn } from '../files/shown-names'
@@ -25,8 +25,10 @@ import { abuseKey } from '../abuse/guard'
 import { officeAuthOf } from '../auth/sessions/office-auth'
 import { emailOrThrow } from '../auth/users/email'
 import { suppressedAmong } from '../email-out/outbound'
+import { assertReadPrices } from '../portal/tasks/price-sight'
 import { processEmail } from '../email-out/service'
-import { presignedView, storeCall, systemCallerOf } from '../files/files'
+import { contentOwnersOf } from '../files/content-wall'
+import { officeReachesRecord, presignedView, storeCall, systemCallerOf } from '../files/files'
 import { readsThroughModule } from '../files/owned'
 import { attachmentDisposition, DOWNLOAD_URL_SECONDS } from '../files/rules'
 import { processFiles } from '../files/service'
@@ -113,17 +115,27 @@ export interface FileLinkInput {
   readonly message?: string | undefined
 }
 
-const CANDIDATE = { id: true, companyId: true, status: true, recordType: true, recordId: true, originalName: true, priced: true /* B-CP-023 */ } as const satisfies Prisma.StoredFileSelect
+const CANDIDATE = { id: true, companyId: true, status: true, recordType: true, kind: true, createdById: true, recordId: true, originalName: true, priced: true /* B-CP-023 */ } as const satisfies Prisma.StoredFileSelect
 
 /** The files as the link maker judges them: a payroll file says whether it carries amounts. */
-async function candidatesOf(client: Parameters<typeof payrollCarriesPay>[0], fileIds: readonly string[]): Promise<Map<string, CandidateFile & { readonly recordId: string; /* B-CP-023 */ readonly priced: boolean }>> {
+async function candidatesOf(client: Parameters<typeof payrollCarriesPay>[0], fileIds: readonly string[]): Promise<Map<string, CandidateFile & { readonly recordId: string; /* B-CP-023 */ readonly priced: boolean; readonly kind: string; readonly createdById: string | null }>> {
   const rows = await client.storedFile.findMany({ where: { id: { in: [...new Set(fileIds)] } }, select: CANDIDATE })
-  const found = new Map<string, CandidateFile & { readonly recordId: string; readonly priced: boolean }>()
+  const found = new Map<string, CandidateFile & { readonly recordId: string; readonly priced: boolean; readonly kind: string; readonly createdById: string | null }>()
   for (const row of rows) {
     const carries = row.recordType === PAYROLL_EXPORT ? await payrollCarriesPay(client, row.recordId) : false
     found.set(row.id, { ...row, payrollCarriesPay: carries })
   }
   return found
+}
+
+const isCustomer = (party: { readonly roles: readonly string[] }): boolean => party.roles.includes('CUSTOMER') || party.roles.includes('BRAND')
+
+/** The files among these whose content is another customer's than this one's, several customers', or nobody can say whose (a supplier's paper may go to a customer). */
+async function ofAnotherCustomer(client: Parameters<typeof contentOwnersOf>[0], partyId: string, fileIds: Iterable<string>): Promise<string[]> {
+  const owners = await contentOwnersOf(client, fileIds)
+  const others = [...new Set([...owners.values()].flat().flatMap((owner) => (owner.kind === 'party' && owner.partyId !== null && owner.partyId !== partyId ? [owner.partyId] : [])))]
+  const suppliers = new Set((others.length === 0 ? [] : await client.party.findMany({ where: { id: { in: others } }, select: { id: true, roles: true } })).filter((party) => !isCustomer(party)).map((party) => party.id))
+  return [...owners].filter(([, of]) => of.some((owner) => owner.kind !== 'party' || (owner.partyId !== null && owner.partyId !== partyId && !suppliers.has(owner.partyId)))).map(([id]) => id)
 }
 
 /** POST /links/files (see above). */
@@ -144,7 +156,7 @@ export async function createFileLink(request: FastifyRequest, body: FileLinkInpu
 
   // Read as the office person: what their scope shows, and only files their files.read reaches.
   const facts = await request.withClient(async (client) => {
-    const party = await client.party.findUnique({ where: { id: body.partyId }, select: { id: true, companyId: true, language: true } })
+    const party = await client.party.findUnique({ where: { id: body.partyId }, select: { id: true, companyId: true, roles: true, language: true } })
     const contact = body.contactId ? await client.partyContact.findUnique({ where: { id: body.contactId }, select: { id: true, partyId: true, email: true, status: true, language: true, name: true } }) : null
     const company = await client.company.findUnique({ where: { id: body.companyId }, select: { legalName: true, tradeName: true, timezone: true } })
     const user = await client.user.findUnique({ where: { id: context.actorId }, select: { displayName: true, email: true } })
@@ -159,6 +171,9 @@ export async function createFileLink(request: FastifyRequest, body: FileLinkInpu
   }
   const to = body.contactId ? facts.contact!.email!.trim().toLowerCase() : typed!
   const visible = new Map([...facts.files].filter(([, file]) => can(actor, FILES_READ, { companyId: file.companyId })))
+  // Only what the sender opens themselves; and a customer is never sent what is another customer's (a workshop may be sent a customer's drawing).
+  for (const [fileId, file] of visible) if (!(await officeReachesRecord(request, file))) visible.delete(fileId)
+  if (isCustomer(facts.party)) for (const fileId of await request.withClient((client) => ofAnotherCustomer(client, body.partyId, visible.keys()))) visible.delete(fileId)
   // Pay figures never go by link (Owner, 11-02): said first, as the payroll Send says it (409 refusal/PAY_FIGURES).
   for (const [index, fileId] of body.fileIds.entries()) {
     const file = visible.get(fileId)
@@ -166,7 +181,7 @@ export async function createFileLink(request: FastifyRequest, body: FileLinkInpu
     if (pay) throw new LinkRefusedError(PAY_BY_LINK_REFUSAL, pay, [{ path: `body/fileIds/${index}`, message: pay }])
     // ---- B-CP-023 (the money wall D6; review B1, payByLinkProblem's pattern): a priced file goes by link only from someone who
     // sees prices (409 refusal/PRICED_BY_LINK in words; the words never name the file to a person who may not open it).
-    if (file && !mayOpenPriced(file, seesPrices(actor))) throw new LinkRefusedError(PRICED_REFUSALS.LINK, PRICED_WORDS.byLink.en, [{ path: `body/fileIds/${index}`, message: PRICED_WORDS.byLink.en }])
+    if (file && (!mayOpenPriced(file, seesPrices(actor)) || !opensMoneyPaper(actor, file))) throw new LinkRefusedError(PRICED_REFUSALS.LINK, PRICED_WORDS.byLink.en, [{ path: `body/fileIds/${index}`, message: PRICED_WORDS.byLink.en }])
     // ---- end B-CP-023
   }
   const problems = fileSetProblems(body.fileIds, visible, body.companyId).map((issue) => ({ ...issue, path: `body/${issue.path}` }))
@@ -178,6 +193,9 @@ export async function createFileLink(request: FastifyRequest, body: FileLinkInpu
       throw new ValidationError(message, [{ path: `body/fileIds/${index}`, message }])
     }
   }
+
+  // A file with prices is mailed only to who sees prices (a link taken to be handed over is the office's own act).
+  if (body.send && body.fileIds.some((fileId) => visible.get(fileId)?.priced === true)) await request.withClient((client) => assertReadPrices(client, { companyId: body.companyId, partyId: body.partyId }, [to]))
 
   const passwordHash = body.password === undefined ? null : await hashPassword(body.password)
   const linkId = newId()

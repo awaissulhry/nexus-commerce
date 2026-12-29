@@ -9,6 +9,11 @@
   box-sizing: border-box;
 }
 
+/* An icon keeps its size beside long words: the words take the next line. Without weight, so a style of its own still decides. */
+:where(svg.lucide) {
+  flex-shrink: 0;
+}
+
 html {
   color-scheme: light;
 }
@@ -24,6 +29,11 @@ html.dark {
    sets this token (shell/checkbox-shape.vitest.test.ts). */
 html:root {
   --nds-grid-checkbox-radius: var(--nds-radius-xs);
+}
+/* The design system's name picker (the floor's "Pick your name") draws the frame of the focus in a colour that nobody defines, so it had none. Here it
+   gets the colour of every other focus. A stylesheet of ours takes `--nds-primary` itself. */
+html:root {
+  --nds-focus: var(--nds-primary);
 }
 
 body {
@@ -79,7 +89,9 @@ body {
 
 html[data-words] .fw-words-line {
   position: fixed;
-  inset: auto var(--nds-space-8) var(--nds-space-16); /* below: never over a page's head, its search or its menu */
+  /* Below: never over a page's head, its search or its menu, and over the bars at the foot: `--fw-words-foot` says how high they are together
+     (lib/new-version/foot.ts measures them, also a bar with Save of two lines). */
+  inset: auto var(--nds-space-8) max(var(--nds-space-16), calc(var(--fw-words-foot, 0px) + var(--nds-space-12)));
   z-index: var(--nds-z-toast);
   display: flex;
   justify-content: center;
@@ -115,7 +127,7 @@ html[data-words='other'][data-asked] .fw-words-line [data-for='asked'] {
 /* A phone has its menu at the bottom; the floor its big buttons, so there the line stands above. */
 @media (max-width: 599px) {
   html[data-words] .fw-words-line {
-    bottom: calc(5rem + env(safe-area-inset-bottom));
+    bottom: max(calc(5rem + env(safe-area-inset-bottom)), calc(var(--fw-words-foot, 0px) + var(--nds-space-12)));
   }
 }
 
@@ -145,7 +157,7 @@ html[data-words='new'] .fw-words-line {
 }
 
 html[data-words='new']:not([data-density='floor']) .fw-words-line {
-  bottom: calc(5rem + env(safe-area-inset-bottom));
+  bottom: max(calc(5rem + env(safe-area-inset-bottom)), calc(var(--fw-words-foot, 0px) + var(--nds-space-12)));
 }
 
 html[data-words='new'][data-later] .fw-words-line {
@@ -536,6 +548,13 @@ canvas.nds-pdf-canvas {
   direction: ltr;
 }
 
+/* "Fit the width" stops at half size, the viewer's smallest step: a design that lies on its side was cut in the middle on a phone, with "fit" pressed.
+   While it is pressed the page is never wider than its place; a zoom of the reader's own goes on as before. */
+.nds-pdf:has(> .nds-pdf-bar [aria-pressed='true']) canvas.nds-pdf-canvas {
+  max-width: 100%;
+  height: auto !important;
+}
+
 /* A "…" menu that opens towards the left is pinned to its button's right edge. On a phone that button often stands at the left, and half of the menu was
    outside the screen: there the menu starts at the left edge instead. Where it fits it stays where it was. */
 @media (max-width: 719px) {
@@ -554,12 +573,19 @@ canvas.nds-pdf-canvas {
   white-space: normal;
 }
 
-/* A state said in more words than one line of a card (or of a window's list of what was done) holds goes on inside its own colour: it never leaves the card. */
+/* What a row says needs as much room as its name at least: the names of a card take half of it at most ("Needed by · order by" left "Made / in-hou /
+   se" 73 px). */
+.nds-cardlist-card .nds-cardlist-fields {
+  grid-template-columns: fit-content(50%) minmax(0, 1fr);
+}
+
+/* A state said in more words than one line of a card (or of a window's list of what was done) holds goes on inside its own colour: it never leaves the
+   card. A word stays whole ("Deliver / ed"): only one that is wider than the card goes on below. */
 :is(.nds-cardlist-card, .nds-review-card) :is(.nds-pill, .nds-tag),
 .nds-modal .nds-review .nds-tag {
   max-width: 100%;
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 /* The same in a window on a phone: a state in more words than its line goes on below ("The customer did not accept the new date: it stands …"), and the
@@ -579,7 +605,7 @@ canvas.nds-pdf-canvas {
   }
 
   :is(.nds-modal-b, .nds-drawer-b) .nds-seg-opt {
-    min-height: 28px;
+    min-height: 44px;
   }
 }
 
@@ -587,9 +613,56 @@ canvas.nds-pdf-canvas {
 body {
   overflow-wrap: break-word;
 }
+/* The buttons in the head of a window leave its name at least ten letters: where that is too little room they go on the line below. Close keeps its
+   corner. (On a phone "Photo 1 of 2" stood letter under letter beside "Full size".) */
+@media (max-width: 719px) {
+  .nds-modal:not(.detail, .fw-floor-dialog) > .nds-modal-h:has(> .nds-modal-h-actions):has(.nds-modal-x) {
+    position: relative;
+    flex-wrap: wrap;
+    padding-inline-end: 64px;
+  }
+  .nds-modal:not(.detail, .fw-floor-dialog) > .nds-modal-h:has(> .nds-modal-h-actions) > .nds-modal-hl {
+    flex: 1 1 10em;
+  }
+  /* While something is saved Close is held, and stands inside its hint: the same corner. */
+  .nds-modal:not(.detail, .fw-floor-dialog) > .nds-modal-h:has(> .nds-modal-h-actions) > :is(.nds-modal-x, .nds-tooltip:has(> .nds-modal-x)) {
+    position: absolute;
+    inset: 12px 14px auto auto;
+  }
+  /* Beside an icon tile it stands at the middle of the tile. */
+  .nds-modal:not(.detail, .fw-floor-dialog) > .nds-modal-h:has(> .nds-modal-h-actions):has(.fw-wtile) > :is(.nds-modal-x, .nds-tooltip:has(> .nds-modal-x)) {
+    inset: 22px 20px auto auto;
+  }
+}
+
 /* The title of a window beside its Close only: beside more buttons a word would break to make room for them. */
 .nds-modal-h:not(:has(.nds-modal-h-actions)) .t {
   overflow-wrap: anywhere;
+}
+
+/* The window where the office says yes or no: its title keeps its room. The buttons stand beside it where there is room for both, else
+   below it (the title gave way to them and stood letter under letter on a tablet); the close button stays in its corner. A window with an
+   icon tile (lib/window-shell/window-tile.css) centres its head on the tile and keeps it. */
+@media (min-width: 761px) {
+  .nds-modal.detail:where(:not(.fw-floor-dialog)) > .nds-modal-h:not(:has(.fw-wtile)) {
+    position: relative;
+    flex-wrap: wrap;
+    row-gap: var(--nds-space-8);
+    padding-inline-end: calc(24px + var(--nds-control-h-sm) + 12px);
+  }
+  .nds-modal.detail:where(:not(.fw-floor-dialog)) > .nds-modal-h:not(:has(.fw-wtile)) > .nds-modal-hl {
+    flex: 1 1 15rem;
+    min-width: min(15rem, 100%);
+  }
+  .nds-modal.detail:where(:not(.fw-floor-dialog)) > .nds-modal-h:not(:has(.fw-wtile)) > .nds-modal-h-actions {
+    flex: 0 1 auto;
+    max-width: 100%;
+  }
+  .nds-modal.detail:where(:not(.fw-floor-dialog)) > .nds-modal-h:not(:has(.fw-wtile)) .nds-modal-x {
+    position: absolute;
+    inset-block-start: 18px;
+    inset-inline-end: 24px;
+  }
 }
 
 /* The name over a document that is read here is there whole: the buttons beside it leave it little room, and it is the document's own name. */
@@ -626,10 +699,25 @@ body {
 }
 
 /* The message after an act, on every page. The design system draws it from edge to edge, in the middle, and a long name (of a product, a file, a brand)
-   goes on below, so its Undo is always there. Here: the middle of what an open chat leaves free. On a phone it stands above the bars at the foot: it lies
-   on none of their words and covers no button. */
+   goes on below, so its Undo is always there. Here: the middle of what an open chat leaves free, or of the chat itself
+   when that is too little. On a phone it stands above the bars at the foot: it lies on none of their words and covers no button. */
 .nds-toasts.nds-toasts {
+  inset-inline-start: calc(var(--nds-space-12) + var(--fw-msg-start, 0px));
   inset-inline-end: calc(var(--nds-space-12) + var(--fw-msg-side, 0px));
+}
+/* A window lies over the menu, and a page of its own (a window of the browser) has none: what sticks to the foot in there stands at its own foot. The edge
+   of the screen is under the window's own buttons, not under the bar. */
+.nds-modal,
+.nds-drawer,
+.nds-drawer-dock,
+.fw-window {
+  --fw-foot-bar: 0px;
+  --fw-foot-act: 0px;
+}
+.nds-modal,
+.nds-drawer,
+.nds-drawer-dock {
+  --fw-foot-safe: 0px;
 }
 @media (max-width: 719px) {
   /* The bars stand on every page of a door, so its mark says how high they are: the bottom bar, and in the portal the bar of the page's own act. */
@@ -638,6 +726,19 @@ body {
   }
   :where([data-fw-door='portal']) {
     --fw-foot-act: calc(var(--nds-space-48) + var(--nds-space-24));
+  }
+  /* What scrolls is the page, not the window of the browser: what gets the focus comes to stand over the bars at the foot. */
+  .fw-office-page,
+  .fw-ppage {
+    scroll-padding-block-end: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + env(safe-area-inset-bottom));
+  }
+  /* What one types in, over a bar with Save too. Only that: a button gets the focus back when its window closes, and the page must not move for it. */
+  :is(.fw-office-page, .fw-ppage) :is(textarea, [contenteditable='true'], input:not([type='checkbox'], [type='radio'], [type='button'], [type='submit'], [type='file'], [type='range'], [type='color'])) {
+    scroll-margin-block-end: 10rem;
+  }
+  /* The design system's bar with Save, or for the ticked rows: over the menu, on every page of every door. */
+  .nds-actionbar.nds-actionbar {
+    bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + var(--nds-space-12) + var(--fw-foot-safe, env(safe-area-inset-bottom)));
   }
   .nds-toasts.nds-toasts {
     bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + var(--nds-space-12) + env(safe-area-inset-bottom));
@@ -667,6 +768,21 @@ body {
   gap: var(--nds-space-8);
 }
 
+/* Rows are ticked and one line is too short for what to do with them (a tablet, a narrow page): the acts keep their words and take a second line. The
+   design system leaves only their pictures then: two acts with the same picture said the same, and one without a picture was an empty button. */
+.nds-grid-selbar.nds-grid-selbar[data-fit~='icons'] {
+  flex-wrap: wrap;
+  row-gap: var(--nds-space-6);
+  min-width: 0;
+  max-width: 100%;
+}
+.nds-grid-card > .nds-toolbar > .nds-grid-selbar.nds-grid-selbar[data-fit~='icons'] {
+  flex: 1 1 100%;
+}
+.nds-grid-selbar.nds-grid-selbar[data-fit~='icons'] .nds-grid-selbar-lbl {
+  display: inline;
+}
+
 /* In a table's cell nothing leaves its column: a field shrinks to it, and a state's words go onto a second line. */
 .nds-summary-table td :is(.nds-field, .nds-select, .nds-pill, .nds-tag) {
   max-width: 100%;
@@ -685,7 +801,7 @@ body {
   }
   .nds-cardlist-card .nds-btn.sm:not(.icon, .link) {
     height: auto;
-    min-height: 28px;
+    min-height: 44px;
     padding-block: var(--nds-space-4);
   }
 }
@@ -698,4 +814,77 @@ body {
 /* A date's button is as high as the list boxes and fields beside it. */
 button.nds-listbox-btn > span {
   line-height: inherit;
+}
+
+/* The box to choose from (a person, a customer, a work order) is as wide as its field and never wider: a long name needs the room that is there. A name
+   that is longer still ends in dots, and the pointer on it says it whole (lib/whole-text). */
+.nds-combo {
+  min-width: min(200px, 100%);
+  max-width: 100%;
+}
+.nds-combo > .nds-combo-in {
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+:where(.nds-field-w) .nds-combo {
+  width: 100%;
+}
+/* A table makes its columns by what stands in them: there the box says its least width itself. */
+:where(td) > .nds-combo {
+  min-width: 200px;
+}
+
+/* The window of a span of days: up to a tablet's width one month stands under the quick choices, and the arrows go on by one month. Side by
+   side the last days and the arrow to the next month were out of the screen. */
+@media (max-width: 1199px) {
+  .nds-dp-pop:has(> .nds-dp-presets) {
+    flex-direction: column;
+    max-width: calc(100vw - 2 * var(--nds-space-16));
+  }
+  .nds-dp-pop > .nds-dp-presets {
+    flex-direction: row;
+    flex-wrap: wrap;
+    border-right: 0;
+    border-bottom: 1px solid var(--nds-border-subtle);
+  }
+  .nds-dp-pop .nds-dp-months > .nds-dp-month + .nds-dp-month {
+    display: none;
+  }
+}
+
+/* Words that only a screen reader hears stand in the last lanes of a board: they stay inside it, else the whole page could be pushed sideways. */
+.nds-bv-frame > .nds-bv-scroll {
+  position: relative;
+}
+
+/* The week begins on Monday. The design system leaves as many empty places as days have gone since Sunday: one of them goes, and a month that
+   begins on a Sunday begins in the last column. The letters over them are turned in lib/i18n/ds-labels.ts (fromMonday). */
+.nds-dp-grid > .nds-dp-wd + .nds-dp-day.empty {
+  display: none;
+}
+.nds-dp-grid > .nds-dp-wd + .nds-dp-day:not(.empty) {
+  grid-column: 7;
+}
+
+/* A hint is drawn on the page itself, so one that was open stood over a window that opened after it. What lies under the top window is inert; a drawer
+   makes nothing inert, so there it is the hint that was there before the drawer. */
+:is(.nds-tooltip--portal, .h10-tip)[inert],
+:is(.nds-tooltip--portal, .h10-tip):has(~ .nds-drawer-bd, ~ * .nds-drawer-bd) {
+  display: none;
+}
+
+/* The page keeps the room of its head free (lib/head-room), and the head stands in that room. For the browser its own buttons were covered then: a
+   window opened from the head was closed, or the Tab key went into it, and the page jumped up. They take the room back; 0 where the head moves along. */
+:is(.fw-office-subheader, .fw-pband) :is(a, button, input, select, textarea, [tabindex]) {
+  scroll-margin-block-start: calc(-1 * var(--fw-head-room, 0px));
+}
+
+/* On a phone the three dots of a page never stand alone in a row under its buttons: the button before them takes the row, and they stand beside it. */
+@media (max-width: 480px) {
+  :is(.fw-pp-actions, .fw-ev-acts, .fw-by-actions, .fw-lp-inline, .fw-cutting-actions, .fw-labour-actions, .fw-decl-actions):has(> .nds-btn + .nds-menu-wrap:last-child, > .nds-tooltip + .nds-menu-wrap:last-child) > :nth-last-child(2) {
+    flex: 1 1 calc(100% - 64px);
+  }
+  :is(.fw-pp-actions, .fw-ev-acts, .fw-by-actions, .fw-lp-inline, .fw-cutting-actions, .fw-labour-actions, .fw-decl-actions) > .nds-tooltip:nth-last-child(2):has(+ .nds-menu-wrap) > .nds-btn {
+    width: 100%;
+  }
 }

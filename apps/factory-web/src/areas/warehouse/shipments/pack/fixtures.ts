@@ -62,7 +62,7 @@ export const designScreen = defineDesignScreen<PackCase>({
     { id: 'shared', label: 'Two orders of one customer: the sheet names each order and its PO', model: page('warehouse', { shipment: { status: 'ready', value: sharedShipment('PACKED') } }) },
     { id: 'reading', label: 'Reading the shipment', model: page('warehouse', { shipment: { status: 'loading' }, documents: null, files: {}, readAt: null }) },
     { id: 'reading-files', label: 'The sheet is there, the documents still reading (Print held)', model: page('warehouse', { files: {} }) },
-    { id: 'file-failed', label: 'The DoC could not be read (said beside it; the rest prints)', model: page('warehouse', { files: { ...FILES, [DOCUMENTS[2]!.key]: { data: null, problem: 'problem.read.unavailable' } } }) },
+    { id: 'file-failed', label: 'The DoC could not be read: said on top, nothing prints until it is read or unticked', model: page('warehouse', { files: { ...FILES, [DOCUMENTS[2]!.key]: { data: null, problem: 'problem.read.unavailable' } } }) },
     { id: 'no-ddt', label: 'The DDT is not issued yet: the sheet says so (the goods do not leave without it)', model: page('warehouse', { ddt: null, documents: noDdt, included: noDdt.filter((entry) => entry.fileId).map((entry) => entry.key) }) },
     { id: 'own-van', label: 'Own van: no carrier, no tracking numbers', model: page('warehouse', { shipment: { status: 'ready', value: ownVan() } }) },
     { id: 'no-files', label: 'Sales without files.read: the sheet only', model: page('sales', { readFiles: false }) },

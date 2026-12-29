@@ -31,7 +31,13 @@ import {
   type BalanceModel,
   type DeclareDraft,
 } from '../model'
+import { ActLine } from '../../../../../lib/undo/ActLine'
+import { staysOpen } from '../../../../../lib/undo/stays'
+import { counted } from '@nexus/factory-domain/product/units/words'
 import '../depth.css'
+
+/** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
+const STAYS = ['balance.bookedWaiting']
 
 /**
  * Subcontract order › Material balance (design purchasing.subcontracting rec:balance; SCM-143, SCM-144; "NEW Bridge" +
@@ -105,9 +111,11 @@ function Balance({ model, actions }: { model: BalanceModel; actions?: BalanceAct
         </Button>
       </div>
       {model.notice && (
-        <Banner
+        <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={sayWords(model.notice.words)}
+          onSaid={staysOpen(STAYS, model.notice.words) ? undefined : actions?.onDismissNotice}
           action={
             <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>
               {t('common.dismiss')}
@@ -138,7 +146,7 @@ function Balance({ model, actions }: { model: BalanceModel; actions?: BalanceAct
 function useAmount() {
   const t = useT(DEPTH)
   const locale = useLocale()
-  return (text: string, uom: string) => `${quantity(text, locale, 4)} ${t(`uom.${uom}`)}`
+  return (text: string, uom: string) => `${counted(quantity(text, locale, 4), t(`uom.${uom}`))}`
 }
 
 /** "+0,1" / "−0,1" for an adjustment's change. */

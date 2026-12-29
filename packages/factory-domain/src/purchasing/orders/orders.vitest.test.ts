@@ -76,10 +76,10 @@ describe('close short', () => {
 
   it('the supplier’s mail lists the lines', () => {
     expect(lineEndMail({ kind: 'CLOSED_SHORT', language: 'en', number: 'PO-7 rev. 2', recipientName: null, lines: ['Line 10 (ART-1 Seed cowhide)'], message: 'Thank you.' })).toEqual({
-      subject: 'Purchase order PO-7 rev. 2: lines closed',
+      subject: 'Order PO-7 rev. 2: lines closed',
       body: 'Hello,\n\nthese lines of our purchase order PO-7 rev. 2 are closed with what we received already: please do not send the rest.\n- Line 10 (ART-1 Seed cowhide)\n\nThe rest of the order does not change.\n\nThank you.',
     })
-    expect(lineEndMail({ kind: 'CANCELLED', language: 'it', number: 'PO-7', recipientName: 'Mario', lines: ['Riga 20'], message: null }).subject).toBe('Ordine di acquisto PO-7: righe annullate')
+    expect(lineEndMail({ kind: 'CANCELLED', language: 'it', number: 'PO-7', recipientName: 'Mario', lines: ['Riga 20'], message: null }).subject).toBe('Ordine PO-7: righe annullate')
   })
 })
 
@@ -128,7 +128,7 @@ describe('reminders', () => {
       'The supplier answered this order already: it waits for no confirmation.',
     ])
     const mail = confirmationReminderMail({ language: 'en', number: 'PO-7 rev. 2', recipientName: 'Mario Rossi', sentOn: '2026-11-06', confirmBy, timeZone: 'Europe/Rome', message: null })
-    expect(mail.subject).toBe('Reminder: please confirm purchase order PO-7 rev. 2')
+    expect(mail.subject).toBe('Please confirm: order PO-7 rev. 2')
     expect(mail.body).toMatch(/^Dear Mario Rossi,\n\na reminder of our purchase order PO-7 rev. 2, sent on 6 Nov 2026: we asked you to confirm it by 8 Nov 2026, 10:30\. The document is attached again\./)
     expect(mail.body).not.toMatch(/https?:|#token=/)
     expect(confirmationReminderMail({ language: 'it', number: 'PO-7', recipientName: null, sentOn: '2026-11-06', confirmBy, timeZone: 'Europe/Rome', message: 'Grazie.' }).body).toMatch(/^Buongiorno,\n\nvi ricordiamo il nostro ordine di acquisto PO-7, inviato il 06\/11\/2026/)

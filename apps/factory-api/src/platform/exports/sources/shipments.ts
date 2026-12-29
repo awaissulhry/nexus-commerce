@@ -1,10 +1,9 @@
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { SHIPMENT_STATUSES, type ShipmentStatus } from '@nexus/factory-domain/shipping/shipments'
 import { listShipments, type ListShipmentsQuery } from '../../../modules/shipping/shipments/shipments'
 import { SHIPMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
 import { queueShipmentIds } from '../../../modules/shipping/queue/queue'
-import { barTermWith, defineExportSource } from '../source'
+import { barTermWith, defineExportSource, dayOfRow } from '../source'
 
 /**
  * Warehouse › Shipments (SCR-066, `/warehouse/shipments`): the export of the list as the screen shows it. The address is
@@ -62,7 +61,7 @@ export const shipments = defineExportSource<Query, Row>({
     ddt: { value: (row, words) => (row.ddt ? row.ddt.number : row.status === 'CANCELLED' ? null : words('noDdt')) },
     // B-OS-023 (order shipments 1/1): the numbers typed by hand beside the labels' numbers.
     tracking: { value: (row) => [...row.trackingNumbers, ...row.typedTrackingNumbers].join(', ') || null },
-    when: { value: (row) => (row.shippedAt ? { day: businessDate(new Date(row.shippedAt)) } : row.cancelledAt ? { day: businessDate(new Date(row.cancelledAt)) } : null) },
+    when: { value: (row, _words, clock) => (row.shippedAt ? { day: dayOfRow(clock, row.shippedAt, { companyId: row.companyId }) } : row.cancelledAt ? { day: dayOfRow(clock, row.cancelledAt, { companyId: row.companyId }) } : null) },
     freight: { grain: 'price', value: (row) => (row.freightCharge === null || row.freightCharge === undefined ? null : { minor: Number(row.freightCharge), currency: row.currency }) },
   },
   words: {

@@ -178,9 +178,15 @@
     grid-template-columns: repeat(var(--fw-dept-cols, 3), minmax(0, 1fr));
   }
 }
-@container fw-dept-strip (min-width: 960px) {
+@container fw-dept-strip (min-width: 1040px) {
   .fw-dept-strip {
-    grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  }
+  /* Up to nine stand in one row, each at least as wide as its longest word: a name takes a second line only between two words. */
+  .fw-dept-strip:not(:has(> :nth-child(10))) {
+    grid-template-columns: none;
+    grid-auto-columns: minmax(min-content, 1fr);
+    grid-auto-flow: column;
   }
 }
 .fw-dept-tile {
@@ -218,7 +224,7 @@
 .fw-dept-tile-name {
   min-width: 0;
   line-height: 1.2;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 /* owr-s2-where (the Owner's pictures; prototype v2.css:139-145 `.dtile`): a 12 px corner, the top rule in the tone's solid colour, the
    count 22 px, an empty tile's "—" (its words for a screen reader). */

@@ -151,7 +151,9 @@ describe('what a cell takes, and why not', () => {
 
   it('made to measure and closed lines say why, the words of a made-to-measure line may be typed', () => {
     const measured = changed(confirmed, LINE_BLK, { kind: 'MADE_TO_MEASURE', sizes: [], quantity: 1 })
-    for (const cell of ['size', 'pieces', 'colour', 'price:factory']) expect(heldOfOffice(row(measured, LINE_BLK), cell, measured, open), cell).toBe('order.mtmStays')
+    // Its price touches neither body nor cloth: it is typed like any other line's.
+    expect(heldOfOffice(row(measured, LINE_BLK), 'price:factory', measured, open)).toBeNull()
+    for (const cell of ['size', 'pieces', 'colour']) expect(heldOfOffice(row(measured, LINE_BLK), cell, measured, open), cell).toBe('order.mtmStays')
     expect(heldOfOffice(row(measured, LINE_BLK), 'note', measured, open)).toBeNull()
     const closed = changed(confirmed, LINE_BLK, { closedShort: { quantity: 1, at: null, byId: null, reason: null, reasonCode: null } })
     expect(heldOfOffice(row(closed), 'pieces', closed, open)).toBe('order.closedStays')

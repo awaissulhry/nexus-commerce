@@ -598,7 +598,8 @@
       "company": "I dati legali dell’azienda non sono completi per un DDT: completali in Sistema › Società e stabilimenti."
     },
     "results": "Lotti trovati",
-    "search": "Cerca un lotto in giacenza (codice, lotto fornitore, materiale)",
+    "search": "Cerca un lotto in giacenza o un materiale",
+    "searchAll": "Cerca un lotto in giacenza (codice, lotto fornitore, materiale)",
     "searchHint": "Scrivi almeno due caratteri.",
     "subtitle": "In un solo passo si crea e invia il reclamo, la merce esce dal magazzino e si emette il DDT di reso.",
     "tannery": "n. conceria {code}",

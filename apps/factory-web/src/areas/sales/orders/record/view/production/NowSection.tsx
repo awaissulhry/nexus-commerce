@@ -369,7 +369,7 @@ function PeopleBlock({ order, model, actions, onAsk }: { order: Order; model: Or
                   .filter(Boolean)
                   .join(' · ')}
               </span>
-              {view.open.messageId ? <ShowInThreadDoor order={order} at={view.open.at} /> : null}
+              {view.open.messageId ? <ShowInThreadDoor order={order} at={view.open.at} messageId={view.open.messageId} /> : null}
             </p>
           ) : null}
           {view.latest ? (
@@ -384,7 +384,7 @@ function PeopleBlock({ order, model, actions, onAsk }: { order: Order; model: Or
                   </>
                 ) : null}
               </span>
-              {view.latest.messageId ? <ShowInThreadDoor order={order} at={view.latest.at} /> : null}
+              {view.latest.messageId ? <ShowInThreadDoor order={order} at={view.latest.at} messageId={view.latest.messageId} /> : null}
               {/* L8 (C1, B-PT-010b): one reply answered the asks of other orders on the same note — those the reader may open, named. */}
               {view.latest.answeredFor ? (
                 <span className="fw-pt-sub">

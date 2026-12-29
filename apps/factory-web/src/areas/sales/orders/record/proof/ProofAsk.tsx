@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ApiClient } from '../../../../../lib/api/client'
+import { orWithout } from '../../../../../lib/api/unread'
 import { listFiles } from '../../../../../record-panels/api'
 import { useApprovals } from '../../../../../record-panels/approvals/use-approvals'
 import { ApprovalsWindow } from '../../../../../record-panels/approvals/view/ApprovalsWindow'
@@ -19,14 +20,20 @@ export function ProofAskWindow({ api, orderId, line, number, party, onClose }: {
   const f = useFlowWords()
   const record = useMemo(() => ({ type: 'SalesOrderLine', id: line.id }), [line.id])
   const [files, setFiles] = useState<Files | null>(null)
+  const [unread, setUnread] = useState(false)
+  const [again, setAgain] = useState(0)
   useEffect(() => {
     const abort = new AbortController()
-    const read = (key: { type: string; id: string }): Promise<Files> => listFiles(api, key, abort.signal).then((answer) => answer.files).catch(() => [])
-    void Promise.all([read({ type: 'SalesOrder', id: orderId }), read(record)]).then((lists) => !abort.signal.aborted && setFiles(lists.flat()))
+    const read = (key: { type: string; id: string }): Promise<Files> => orWithout(listFiles(api, key, abort.signal).then((answer) => answer.files), [])
+    setUnread(false)
+    void Promise.all([read({ type: 'SalesOrder', id: orderId }), read(record)]).then(
+      (lists) => !abort.signal.aborted && setFiles(lists.flat()),
+      () => !abort.signal.aborted && setUnread(true),
+    )
     return () => abort.abort()
-  }, [api, orderId, record])
+  }, [api, orderId, record, again])
   const title = `${number} · ${f('proof.line', { seq: line.seq })}`
-  const { model, actions } = useApprovals({ api, record, title, can: { view: true, ask: true }, files, party })
+  const { model, actions } = useApprovals({ api, record, title, can: { view: true, ask: true }, files, filesUnread: unread, onFilesRetry: () => setAgain((times) => times + 1), party })
   // Nothing asked on this line yet: the question at once (the docked thread's own rule).
   const opened = useRef(false)
   useEffect(() => {

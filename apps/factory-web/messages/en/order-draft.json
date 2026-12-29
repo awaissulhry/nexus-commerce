@@ -244,6 +244,7 @@
         "LATER": "They send the measures later."
       },
       "roster": {
+        "attachClosed": "Measurement sheets: no file can be added here yet. Ask the customer to send them by e-mail, with “{draft}” and line {seq}.",
         "privacy": "The names and measures of the customer’s riders and team are personal data: they serve only this order, and only the people who handle measurements open the measurement sheets."
       }
     },
@@ -472,7 +473,7 @@
     "priceFactory": "The factory answers with its price",
     "priceAgreed": "Agreed price {amount}",
     "pricePart": "Agreed for a part: {amount}",
-    "lines": "{lines} lines · {pieces} pieces",
+    "lines": "{lines} · {pieces}",
     "noLines": "No line: it goes as a message.",
     "wanted": "Wanted for {day}",
     "noWanted": "No wanted date. You can give it later.",
@@ -487,7 +488,7 @@
     "refusedMany_one": "{count} order was not sent:",
     "refusedMany_other": "{count} orders were not sent:",
     "subTo": "To {company} · Sales. Until the factory confirms, you can take it back and change it.",
-    "subjectPh": "Give it a subject (one word is enough)",
+    "subjectPh": "Subject: one word is enough",
     "subjectAria": "Subject of {number}",
     "forCustomer": "For your customer: {name}",
     "cantTitle": "You prepare orders; a colleague who may order sends them.",

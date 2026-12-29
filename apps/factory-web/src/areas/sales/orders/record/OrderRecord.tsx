@@ -39,7 +39,7 @@ import { useSetPrice } from '../price/use-set-price'
 import { keepPageFacts, officeWaitDoorsOf, useOrderPage, withPageFacts } from './page/use-order-page' // N14, N15, N32 (owner round 2026-12-17, Session 3)
 import { pictureSetSeen } from '../../../../lib/record-picture/changed' // N9
 import { olderRead } from '../../../../lib/records/older-read' // fx-11: a read older than the record held is dropped
-import { abilitiesOf, landingOf, readProblem, romeToday, writeProblem } from '../model'
+import { abilitiesOf, landingOf, readProblem, companyToday, writeProblem } from '../model'
 import { readOnlyOnPage } from '../model' // F-OO-211: the custom fields' read-only reader (the view's own rule)
 import type { RecordTab } from '../model' // N14 (Session 3)
 import { FIRST_TAB, recordTabs } from '../model' // owr-s2-41 step 2: "Open Money" only where the page has a Money tab
@@ -82,7 +82,7 @@ import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordT
 // B-TH-256: what points at the order (complaints, returns, planning's re-promises, the gates' refusals).
 import { useOrderLinks } from './links/use-order-links'
 import { useDeliverTo } from './overview/use-deliver-to' // owr-s2-7 step 1
-import { useMockupPages } from './overview/use-mockup-pages' // owr-s2-7: the mockup viewer's read, made here (check-view-boundaries)
+import { mayReadPlaces, useMockupPages } from './overview/use-mockup-pages' // owr-s2-7: the mockup viewer's read, made here (check-view-boundaries)
 import { forgetRecord } from '../../../../lib/record-picture/cache' // owr-buildc-f5f6s (row 21): the order's picture read again after a mockup is on
 import { mayAskProof, proofLinesOf } from './proof/model' // owr-s3-asks
 import { ProofAskWindow } from './proof/ProofAsk' // owr-s3-asks
@@ -648,7 +648,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // owr-s2-4 O7 (moved by owr-s2-7: a view fetches nothing): the Overview's design pages — S3's print read and the drawn pages.
   // owr-s2-42 item 5: Production's "What we make it to" draws the same design pages (the same read, no new one).
   // owr-s1-32 (the full list's row 2): read on Files too — its viewer offers "Zoom…" on a line's design page (the same read, the same rights).
-  const mockupPages = useMockupPages(api, order.status === 'ready' ? order.value : null, tab === 'overview' || tab === 'production' || tab === 'files')
+  const mockupPages = useMockupPages(api, order.status === 'ready' ? order.value : null, tab === 'overview' || tab === 'production' || tab === 'files', mayReadPlaces(session.permissions))
   const [zoomAt, setZoomAt] = useState<string | null>(null) // owr-s1-32: the design page "Zoom…" opened from the file viewer
   linksAgain.current = () => links.actions.onRetry?.() // F-OS-303
 
@@ -795,7 +795,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     canAsk: session.permissions.includes('tasks.manage') && session.permissions.includes('threads.post'),
     canAskCustomer: session.permissions.includes('partners.tasks.manage'),
     readOnly: filesReadOnly(session.permissions), // fx7w: Read-only on the files = no right that acts on files or asks (the asked designer uploads)
-    today: romeToday(),
+    today: companyToday(),
     // F-OF-301 / F-OF-303: a card's Versions… opens the page's ONE depth (below); Who can see… names the order's customer
     onVersions: (fileId) => depthOpen.current(fileId),
     // owr-s2-39a step 2 (look round 7 M-59 "C-name"; P/files.js:67 the chip `custOf(o).name`): the bulk "Who can see N…" window and the
@@ -1100,7 +1100,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     prefix,
     can,
     cancelReasons,
-    today: romeToday(),
+    today: companyToday(),
     tab,
     order,
     workOrders,

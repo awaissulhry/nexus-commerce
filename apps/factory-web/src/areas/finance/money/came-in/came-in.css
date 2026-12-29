@@ -35,8 +35,16 @@
 }
 
 .fw-mci-found {
+  grid-column: 1 / -1;
   max-height: 14rem;
   overflow: auto;
+}
+
+/* The customer and the amount stand side by side: the list goes under both. */
+@media (min-width: 460px) {
+  .fw-mci-found {
+    order: 1;
+  }
 }
 
 .fw-mci-pick {
@@ -72,4 +80,15 @@
   padding: var(--nds-space-10) var(--nds-space-12);
   border: 1px solid var(--nds-border);
   border-radius: var(--nds-radius-md);
+}
+
+/* The question stands inside its frame, also on two lines, never on the line of it. */
+.fw-mci-which > legend {
+  float: inline-start;
+  padding: 0;
+}
+
+.fw-mci-list .fw-mci-what > .fw-mci-not {
+  justify-self: start;
+  padding-inline: 0;
 }

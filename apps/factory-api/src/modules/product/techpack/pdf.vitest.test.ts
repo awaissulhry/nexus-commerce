@@ -29,6 +29,12 @@ function png(width: number, height: number): Buffer {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))])
 }
 const PNG = png(40, 30)
+/** A picture with a see-through part, and its data is not whole. */
+const damaged = (): Buffer => {
+  const whole = png(30, 30)
+  whole[25] = 6
+  return whole
+}
 const PICTURE = '01900000-0000-7000-8000-0000000000e1'
 const MISSING = '01900000-0000-7000-8000-0000000000e2'
 
@@ -106,5 +112,12 @@ describe('the tech pack PDF painter', () => {
     expect(text).not.toMatch(/€|EUR \d|\d+[.,]\d{2} ?€/)
     // The picture is an image object in the file.
     expect(pdf.toString('latin1')).toMatch(/\/Subtype\s*\/Image/)
+  })
+
+  it('a picture whose data is not whole prints its caption and why, as one that is missing', async () => {
+    const { body: pdf } = await renderTechPack(paper, new Map([[PICTURE, damaged()]]))
+    const text = pdfFlatText(pdf)
+    expect(text).toContain('Front · Front flat')
+    expect(text.split('Picture not in the PDF: open the current tech pack.')).toHaveLength(3)
   })
 })

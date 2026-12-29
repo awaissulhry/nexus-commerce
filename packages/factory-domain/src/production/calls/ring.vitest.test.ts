@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { calledAgainSince, hereSince, hurtNow, hurtStatus, isOldCall, lifeOf, pressRings, ringDue, ringsBeside, type Comer, type HurtCall } from './ring'
+import { calledAgainSince, type Comer, comingSince, hereSince, type HurtCall, hurtNow, hurtStatus, isOldCall, leftAtOf, lifeOf, nobodyCameFrom, pressRings, ringDue, ringsBeside } from './ring'
 import { nobodyComes } from './rules'
 
 const at = (minutes: number, seconds = 0) => new Date(Date.UTC(2026, 0, 5, 8, minutes, seconds))
@@ -102,6 +102,36 @@ describe('how it stands', () => {
   })
 })
 
+describe('who waits beside the person does not wait for ever for who said that they come', () => {
+  const MIN = 60_000
+  const comer = (minute: number, here = false) => ({ at: minute * MIN, here })
+  it('two minutes after the first of them said so; a second and a third "I am coming" never begin the wait anew', () => {
+    expect(nobodyCameFrom([comer(3)])).toBe(5 * MIN)
+    expect(nobodyCameFrom([comer(3), comer(4.9), comer(6.5)])).toBe(5 * MIN)
+    expect(nobodyCameFrom([comer(6.5), comer(3)])).toBe(5 * MIN)
+  })
+  it('nobody said it (another sentence is right then), or one of them is there: never', () => {
+    expect(nobodyCameFrom([])).toBeNull()
+    expect(nobodyCameFrom([comer(3), comer(4, true)])).toBeNull()
+  })
+  it('somebody was there, and the person called again: the wait begins with that press, for each who is not there', () => {
+    const pressed = { pressedAgainAt: at(10) }
+    const [was, never, late] = [{ comingAt: at(1), hereAt: at(3) }, { comingAt: at(2), hereAt: null }, { comingAt: at(11), hereAt: null }]
+    for (const one of [was, never]) expect(comingSince(pressed, [was, never, late], one)).toEqual(at(10))
+    expect(comingSince(pressed, [was, never, late], late)).toEqual(at(11))
+  })
+  it('nobody was there yet: a press takes nothing from the time they have waited already', () => {
+    const never = { comingAt: at(1), hereAt: null }
+    expect(comingSince({ pressedAgainAt: at(10) }, [never], never)).toEqual(at(1))
+    expect(comingSince({ pressedAgainAt: null }, [{ comingAt: at(1), hereAt: at(3) }, never], never)).toEqual(at(1))
+    // Somebody is there since the press: nobody waits.
+    expect(comingSince({ pressedAgainAt: at(10) }, [{ comingAt: at(1), hereAt: at(11) }, never], never)).toEqual(at(1))
+  })
+  it('the first one takes it back: it counts from who still comes', () => {
+    expect(nobodyCameFrom([comer(4.9)])).toBe(6.9 * MIN)
+  })
+})
+
 describe('"Solved" and "By mistake" end only what they were said of', () => {
   const again = { pressedAgainAt: at(10) }
   it('said before the person called again, or on a screen that did not know it: it ends nothing', () => {
@@ -114,4 +144,22 @@ describe('"Solved" and "By mistake" end only what they were said of', () => {
     expect(calledAgainSince(again, {})).toBe(false)
     expect(calledAgainSince({ pressedAgainAt: null }, { at: at(1), sawPressAt: at(0) })).toBe(false)
   })
+})
+
+it('who was there for long and goes is a sign of life: the call is no old one in that second, and half an hour later it is', () => {
+  const alone = call()
+  expect(isOldCall(alone, [], at(45))).toBe(true)
+  expect(isOldCall({ ...alone, leftAt: at(44) }, [], at(45))).toBe(false)
+  expect(isOldCall({ ...alone, leftAt: at(44) }, [], at(75))).toBe(true)
+  expect(ringDue({ ...alone, leftAt: at(44), rungAt: at(44) }, [], at(46))).toBe(ringDue({ ...alone, sentAt: at(44), createdAt: at(44), rungAt: at(44) }, [], at(46)))
+})
+
+it('a word taken back counts if it was said within a shift of the last press: a helper of today, hours later too; never somebody who only looked at a call of yesterday', () => {
+  const back = (coming: number, ended: number) => ({ comingAt: at(coming), endedAt: at(ended) })
+  expect(leftAtOf(call(), [])).toBeNull()
+  expect(leftAtOf(call(), [back(5, 45), back(6, 20)])).toEqual(at(45))
+  expect(leftAtOf(call(), [back(4 * 60, 4 * 60 + 30)])).toEqual(at(4 * 60 + 30))
+  expect(leftAtOf(call(), [back(8 * 60, 8 * 60 + 1)])).toEqual(at(8 * 60 + 1))
+  expect(leftAtOf(call(), [back(8 * 60 + 1, 8 * 60 + 2)])).toBeNull()
+  expect(leftAtOf(call({ pressedAgainAt: at(20 * 60) }), [back(19 * 60, 20 * 60 + 5)])).toEqual(at(20 * 60 + 5))
 })

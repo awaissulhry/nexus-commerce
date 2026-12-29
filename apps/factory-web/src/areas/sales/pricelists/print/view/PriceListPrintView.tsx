@@ -17,6 +17,7 @@ import { sortedEntries, type PriceListAbilities } from '../../model'
 import { PriceListsMessages, useDay, useDepthWords, useValidity, useWords } from '../../parts'
 import { usePrintedWhen } from '../../../../../lib/session/printed-when'
 import '../../depth/depth.css'
+import { sized } from '../../../../../lib/size'
 
 /** SCR-420 — a price list on paper or as a PDF (design tab:pricelists.pdf): one view model, nothing fetched. */
 export interface PriceListPrintModel {
@@ -151,7 +152,7 @@ function Print({ model }: { model: PriceListPrintModel }) {
                 stackOnPhone
                 label={t('surcharges.title')}
                 widths={['30%']}
-                columns={[t('surcharges.col.who'), ...surchargeSizes]}
+                columns={[t('surcharges.col.who'), ...surchargeSizes.map((size) => sized(size))]}
                 align={[undefined, ...surchargeSizes.map(() => 'right' as const)]}
                 rows={surchargeWho.map(([styleId, style]) => ({ id: styleId, cells: [style ? `${style.code} · ${style.name}` : t('surcharges.everyStyle'), ...surchargeSizes.map((size) => surchargeText(styleId, size))] }))}
               />

@@ -24,9 +24,9 @@ describe('owr-b-62: the person\'s own colour', () => {
 
   it('both shells carry it; the top bar\'s letters and the own chat face read it (pins)', () => {
     const office = read('../../shell/office/view/OfficeShellView.tsx')
-    expect(office).toContain('<div className={`fw-office ${personToneClass(model.user.displayName)}`}>')
-    expect(office).toContain('<div className={`fw-office fw-window ${personToneClass(model.user.displayName)}`}>')
-    expect(read('../../portal/shell/view/PortalShellView.tsx')).toContain('<div className={`fw-portal ${personToneClass(model.person.displayName)}`}')
+    expect(office).toContain('<div className={`fw-office ${PHONE_TOUCH_CLASS} ${personToneClass(model.user.displayName)}`}>')
+    expect(office).toContain('<div className={`fw-office fw-window ${PHONE_TOUCH_CLASS} ${personToneClass(model.user.displayName)}`}>')
+    expect(read('../../portal/shell/view/PortalShellView.tsx')).toContain('<div className={`fw-portal ${PHONE_TOUCH_CLASS} ${personToneClass(model.person.displayName)}`}')
     expect(read('../../shell/office/office-shell.css')).toContain('background: var(--fw-person-bg, var(--nds-grid-tone-blue-bg));')
     const portal = read('../../portal/shell/portal-shell.css')
     expect(portal).toContain('background: var(--fw-person-bg, var(--nds-grid-tone-emerald-bg));')

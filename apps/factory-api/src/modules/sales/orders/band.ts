@@ -1,7 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { orderLifeOf } from '@nexus/factory-domain/sales/order-life'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import type { StillOpenKind } from '@nexus/factory-domain/sales/portal-ordering/still-open'
@@ -21,6 +20,7 @@ import { designerFollowed } from './designer-helps' // owr-s2-fl2 (full list row
 import { currentPictures } from './floor-picture'
 import { holdsInForce } from '../../parties/holds/holds' // owr-s2-f1 (finish row 1): the band's "Customer on hold", the sheet's rule
 import { officeStartedIds } from '../portal-ordering/requests'
+import { companyDay } from '../../../core/zones'
 
 /**
  * owb-of1 step 2 (order workflow, plan.md § 5i "the band", settle L3: Draft and Sent orders keep today's office page
@@ -55,11 +55,11 @@ const WHAT_OF: Readonly<Partial<Record<StillOpenKind, 'PRODUCT' | 'MATERIAL' | '
 export async function requestBand(caller: CommandCaller, requestId: string) {
   const context = officeContextOf(caller)
   const actor = actorOf(context)
-  const today = businessDate(serverClock.now())
   return caller.withClient(async (client) => {
     const row = await readRequest(client, requestId)
     await assertSeesPage(client, context, row, { requestId }, 'Order request') // owr-s2-1 O16 (orders.view, or on it)
     const request = row!
+    const today = await companyDay(client, request.companyId, serverClock.now())
     const scope = { companyId: request.companyId, partyId: request.partyId }
     const own = await client.portalOrderRequest.findUnique({ where: { id: request.id }, select: { pictureFileId: true, party: { select: { code: true, legalName: true, tradeName: true, language: true /* owr-s1-r5-3 */ } } } })
     const lines = await readLines(client, [request.id]) // the live lines (a line taken out is left out by S1's readLines)

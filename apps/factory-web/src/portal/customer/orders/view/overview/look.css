@@ -1,7 +1,7 @@
 /* owb-po-lm3 (LOOK MATCH: design css q-order.css .hero.hasmock / .mkv / .lifeline / .nextbox / .reqrow / .steps2 / .szb / .ansline,
    q-portal.css) — the order's Overview and Lines parts as the prototype draws them; DS tokens only. */
 
-.fw-plk-overview {
+.fw-pord-tab.fw-plk-overview {
   display: grid;
   gap: var(--nds-space-14);
 }
@@ -226,12 +226,22 @@ img.fw-plk-one {
   gap: var(--nds-space-12);
 }
 
+/* three in a row where each has room for its whole value (a day is never cut in two), else the last one goes below */
 .fw-plk-facts {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--nds-space-12);
   padding-top: var(--nds-space-12);
   border-top: 1px solid var(--nds-border-subtle);
+}
+
+.fw-plk-facts > * {
+  flex: 1 1 5rem;
+  min-width: min-content;
+}
+
+.fw-plk-facts .fw-plk-v {
+  overflow-wrap: break-word;
 }
 
 .fw-plk-k {
@@ -397,7 +407,7 @@ img.fw-plk-one {
 }
 
 /* a linked record's row: the whole row is the link */
-.fw-plk-link {
+.fw-pord-row.fw-plk-link {
   color: inherit;
   text-decoration: none;
 }

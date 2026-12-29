@@ -1,4 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
+import { GRAINS, grainPermission } from '@nexus/factory-domain/auth/grains/grains'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import type { CommandCaller } from '../../core/command'
@@ -28,25 +29,49 @@ export interface HolderAsk {
 
 const OWNER = 'owner'
 
-/** Everybody who holds a right over the company (and the customer), in the order they are asked. */
-async function holdersOf(db: FactoryClient, ask: { readonly permission: Permission; readonly roleFirst: string | null; readonly companyId: string | null; readonly partyId: string | null }, now: Date): Promise<string[]> {
+/** How a role holds a right: in its list, or (to see an amount) as one of its grains. */
+const heldBy = (right: Permission) => {
+  const grain = GRAINS.find((each) => grainPermission(each) === right)
+  return grain ? { grains: { has: grain } } : { permissions: { has: right } }
+}
+
+/** What somebody is looked for: a right over the company, and over one customer (`partyId`) or over what belongs to no customer (null). */
+interface HolderSought {
+  readonly permission: Permission
+  /** Rights the same person needs beside it over the same company and customer, by this role or another one. */
+  readonly also?: readonly Permission[]
+  readonly roleFirst: string | null
+  readonly companyId: string | null
+  readonly partyId: string | null
+  /** The thing is every customer's, asked for on this customer's order: who is held to some customers may do it too, and is asked last. */
+  readonly everyCustomerFirst?: boolean
+}
+
+/**
+ * Everybody who holds a right over the company (and the customer), in the order they are asked. Who is held to some customers alone is asked for
+ * those, and for nothing that belongs to no customer: they cannot do it, and their name says whose person they are.
+ */
+async function holdersOf(db: FactoryClient, ask: HolderSought, now: Date): Promise<string[]> {
+  const reaches = {
+    ...liveAssignment(now),
+    AND: [{ OR: [{ allCompanies: true }, ...(ask.companyId ? [{ companyIds: { has: ask.companyId } }] : [])] }, { OR: [{ partyIds: { isEmpty: true } }, ...(ask.partyId ? [{ partyIds: { has: ask.partyId } }] : [])] }],
+  }
   const holders = await db.roleAssignment.findMany({
     where: {
-      ...liveAssignment(now),
-      user: { status: 'ACTIVE' },
+      ...reaches,
+      user: { status: 'ACTIVE', AND: (ask.also ?? []).map((right) => ({ roleAssignments: { some: { ...reaches, role: { audience: 'OFFICE' as const, ...heldBy(right) } } } })) },
       role: { audience: 'OFFICE', permissions: { has: ask.permission } },
-      AND: [{ OR: [{ allCompanies: true }, ...(ask.companyId ? [{ companyIds: { has: ask.companyId } }] : [])] }, ...(ask.partyId ? [{ OR: [{ partyIds: { isEmpty: true } }, { partyIds: { has: ask.partyId } }] }] : [])],
     },
     orderBy: [{ userId: 'asc' }],
-    select: { userId: true, role: { select: { key: true } } },
+    select: { userId: true, partyIds: true, role: { select: { key: true } } },
     take: 200,
   })
-  const rank = (key: string | null): number => (key !== null && key === ask.roleFirst ? 0 : key === OWNER ? 2 : 1)
-  return [...new Set([...holders].sort((a, b) => rank(a.role.key) - rank(b.role.key)).map((row) => row.userId))]
+  const rank = ({ role: { key }, partyIds }: (typeof holders)[number]): number => (ask.everyCustomerFirst && partyIds.length > 0 ? 3 : key !== null && key === ask.roleFirst ? 0 : key === OWNER ? 2 : 1)
+  return [...new Set([...holders].sort((a, b) => rank(a) - rank(b)).map((row) => row.userId))]
 }
 
 /** The name of the first person who holds a right ("Otto fills it in"); null: nobody does. Never the person who reads. */
-export async function holderNamed(caller: CommandCaller, ask: { readonly permission: Permission; readonly roleFirst: string | null; readonly companyId: string | null; readonly partyId: string | null }): Promise<string | null> {
+export async function holderNamed(caller: CommandCaller, ask: HolderSought): Promise<string | null> {
   const context = officeOf(caller)
   return caller.withClient(async (db) => {
     const first = (await holdersOf(db, ask, serverClock.now())).find((userId) => userId !== context.actorId)

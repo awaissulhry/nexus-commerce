@@ -387,6 +387,20 @@
   min-width: 0;
   height: 100%;
 }
+/* The customer's cell: the state's word is never squeezed and nothing lies on it; where word, price and buttons have no room beside each other, the word
+   stands over them. */
+.fw-agr-pcell.is-theirs {
+  flex-wrap: wrap;
+  align-content: center;
+  row-gap: var(--nds-space-2);
+}
+.fw-agr-pcell.is-theirs > .fw-agr-pmeta {
+  flex: 1 0 auto;
+  max-width: 100%;
+}
+.fw-agr-pcell.is-theirs > .fw-agr-pin {
+  margin-inline-start: auto;
+}
 /* the chips of a cell go to a second line when the cell is narrow; the tick of an asked price is never cut away (round 36 W1-36) */
 /* a cell with something that waits: the price, and under it which one counts until then */
 .fw-agr-two {
@@ -424,7 +438,7 @@
   gap: var(--nds-space-6);
 }
 .fw-agr-field {
-  width: 74px;
+  width: 80px;
 }
 .fw-agr-num {
   text-align: right;
@@ -462,7 +476,7 @@
   white-space: nowrap;
 }
 .fw-agr-brkfield {
-  width: 58px;
+  width: 64px;
 }
 .fw-agr-brk {
   text-align: center;
@@ -545,4 +559,62 @@
 }
 .fw-agr-pcardadd .nds-btn {
   min-height: 44px;
+}
+
+/* The office on a phone: the product keeps its place beside the step that is seen, so nobody types a price without seeing for which product (the design system lets
+   every pinned column go there, for a wide one would cover the list; this one is narrow: model.ts `productPhone`). Its name on two lines, the material under it. */
+@media (max-width: 760px) {
+  .fw-agr .nds-ag-nexus .ag-grid-pinned-left-cells {
+    position: sticky;
+    left: 0;
+  }
+}
+.fw-agr.is-phone .fw-agr-id:not(.fw-agr-add) {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: var(--nds-space-2);
+}
+.fw-agr.is-phone .fw-agr-id:not(.fw-agr-add) > :first-child {
+  display: none;
+}
+.fw-agr.is-phone .fw-agr-id > .fw-agr-ell {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.2;
+  white-space: normal;
+}
+.fw-agr.is-phone .fw-agr-head-id .ag-header-cell-text {
+  line-height: 1.2;
+  white-space: normal;
+}
+.fw-agr.is-phone .fw-agr-mat {
+  height: 18px;
+}
+.fw-agr.is-phone .fw-agr-add {
+  flex-wrap: wrap;
+  align-content: center;
+}
+.fw-agr.is-phone .fw-agr-add > .fw-agr-plus {
+  display: none;
+}
+.fw-agr.is-phone .fw-agr-add .nds-select {
+  flex: 1 1 100%;
+  max-width: none;
+}
+/* The arrow that says "there is more" stands on the strip, not on a price. */
+.fw-agr.is-phone .fw-shint-more {
+  top: 0 !important;
+}
+/* What is agreed stands over its price. */
+.fw-agr.is-phone .fw-agr-pcell {
+  flex-wrap: wrap;
+  align-content: center;
+}
+.fw-agr.is-phone .fw-agr-pin {
+  margin-inline-start: auto;
+}
+.fw-agr.is-phone .fw-agr-counts {
+  flex-wrap: wrap;
 }

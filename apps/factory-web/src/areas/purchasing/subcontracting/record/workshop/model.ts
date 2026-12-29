@@ -2,6 +2,7 @@ import { isApiError, issuePath } from '../../../../../lib/api/errors'
 import { words, type Words } from '../../model'
 import type { Loaded, ReceiveDraft } from '../record-model'
 import type { AcceptBody, DeclineBody, DeclineReason, ForWorkshop, JobLinkBody, KitBody, ProgressBody, ReceivePrefill, ReturnBody, WorkshopAnswer, WorkshopJob } from './api'
+import { sized } from '../../../../../lib/size'
 
 /**
  * What the workshop said, on the subcontract order's Kit tab (B-W2b-176; design purchasing.subcontracting › Kit "received by
@@ -219,7 +220,7 @@ export function dialogHeld(dialog: WorkshopDialog, answer: WorkshopAnswer, today
         if (!operation) continue
         const count = Number(text.trim())
         const cell = cellId ? operation.sizes.find((size) => size.workOrderSizeId === cellId) : undefined
-        if (cell && cell.finished + count > cell.pieces) return words('progress.held.cell', { line: operation.seq, size: `${cell.colourway} ${cell.size}`, left: cell.pieces - cell.finished })
+        if (cell && cell.finished + count > cell.pieces) return words('progress.held.cell', { line: operation.seq, size: `${cell.colourway} ${sized(cell.size)}`, left: cell.pieces - cell.finished })
         const forOperation = Object.entries(dialog.cells)
           .filter(([other, value]) => other.startsWith(`${operationId}|`) && isWhole(value))
           .reduce((sum, [, value]) => sum + Number(value.trim()), 0)

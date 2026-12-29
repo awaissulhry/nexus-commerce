@@ -1,4 +1,5 @@
 import type { RepairTurn } from '../sales/repairs/turn'
+import { oneDay } from '../alerts/one-day'
 import type { BusinessDate } from '../core/time'
 import type { FloorAskCode } from '../production/baskets/signals'
 
@@ -278,6 +279,11 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'PRODUCT_PROTECTION.OF_COMPANY_one': '{count} product of {company}: does it protect the rider?',
   'PRODUCT_PROTECTION.OF_COMPANY_other': '{count} products of {company}: do they protect the rider?',
   'PRODUCT_PROTECTION.blocks': 'Their first print and their release wait for the answer.',
+  'PRODUCT_PROTECTION.SAID_NO_one': '{count} product can protect the rider, and somebody said no without a reason: look once more.',
+  'PRODUCT_PROTECTION.SAID_NO_other': '{count} products can protect the rider, and somebody said no without a reason: look once more.',
+  'PRODUCT_PROTECTION.SAID_NO_OF_COMPANY_one': '{count} product of {company} can protect the rider, and somebody said no without a reason: look once more.',
+  'PRODUCT_PROTECTION.SAID_NO_OF_COMPANY_other': '{count} products of {company} can protect the rider, and somebody said no without a reason: look once more.',
+  'PRODUCT_PROTECTION.SAID_NO.blocks': 'Until then nobody asks for their certificate.',
   // Supplier invoices that need work before anybody can say yes, one row for each company.
   'SUPPLIER_INVOICES.OPEN_one': '{count} supplier invoice of {company} to look at.',
   'SUPPLIER_INVOICES.OPEN_other': '{count} supplier invoices of {company} to look at.',
@@ -502,7 +508,7 @@ export function render(key: string, params: WordParams): string {
   const count = params.count
   const template = EN_TEMPLATES[key] ?? (typeof count === 'number' ? EN_TEMPLATES[`${key}_${count === 1 ? 'one' : 'other'}`] : undefined)
   if (template === undefined) throw new Error(`insights words: no template for ${key}`)
-  return template.replace(/\{(\w+)\}/g, (whole, name: string) => (name in params ? word(name, params[name]!) : whole))
+  return oneDay(template, params.days).replace(/\{(\w+)\}/g, (whole, name: string) => (name in params ? word(name, params[name]!) : whole))
 }
 
 export function phrase(key: string, params: WordParams = {}): Phrase {
@@ -848,6 +854,12 @@ export function leftSignInWords(facts: { readonly name: string; readonly day: st
 export const productProtectionWords = ({ count, company }: { readonly count: number; readonly company?: string | null }): RowWords => ({
   sentence: company ? phrase('PRODUCT_PROTECTION.OF_COMPANY', { count, company }) : phrase('PRODUCT_PROTECTION.OPEN', { count }),
   blocks: phrase('PRODUCT_PROTECTION.blocks'),
+})
+
+/** Products somebody said "it does not protect" about without a reason, though they can. */
+export const productSaidNoWords = ({ count, company }: { readonly count: number; readonly company?: string | null }): RowWords => ({
+  sentence: company ? phrase('PRODUCT_PROTECTION.SAID_NO_OF_COMPANY', { count, company }) : phrase('PRODUCT_PROTECTION.SAID_NO', { count }),
+  blocks: phrase('PRODUCT_PROTECTION.SAID_NO.blocks'),
 })
 
 /** Supplier invoices of a company that need work before anybody can say yes, and how many of them are past their day of payment. */

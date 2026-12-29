@@ -12,9 +12,9 @@ import { coversUntil, daysBetween, expiresInDays, inForceOn, nextRevision, signP
 const at = (iso: string) => new Date(iso)
 
 describe('the written terms (SCM-049)', () => {
-  const rev1: AgreementFacts = { id: 'a1', revision: 1, status: 'SUPERSEDED', title: 'Terms 2026', validFrom: '2026-01-01', validUntil: '2026-12-31', signedAt: at('2026-01-10T10:00:00Z'), endedAt: at('2026-11-04T10:00:00Z'), termsFileId: 'f1' }
-  const rev2: AgreementFacts = { id: 'a2', revision: 2, status: 'SIGNED', title: 'Terms 2026-2027', validFrom: '2026-11-04', validUntil: null, signedAt: at('2026-11-04T10:00:00Z'), endedAt: null, termsFileId: 'f2' }
-  const draft: AgreementFacts = { id: 'a3', revision: 3, status: 'DRAFT', title: 'Terms 2027', validFrom: '2027-01-01', validUntil: null, signedAt: null, endedAt: null, termsFileId: null }
+  const rev1: AgreementFacts = { id: 'a1', revision: 1, status: 'SUPERSEDED', title: 'Terms 2026', validFrom: '2026-01-01', validUntil: '2026-12-31', signedAt: at('2026-01-10T10:00:00Z'), endedAt: at('2026-11-04T10:00:00Z'), termsFileId: 'f1', zone: 'Europe/Rome' }
+  const rev2: AgreementFacts = { id: 'a2', revision: 2, status: 'SIGNED', title: 'Terms 2026-2027', validFrom: '2026-11-04', validUntil: null, signedAt: at('2026-11-04T10:00:00Z'), endedAt: null, termsFileId: 'f2', zone: 'Europe/Rome' }
+  const draft: AgreementFacts = { id: 'a3', revision: 3, status: 'DRAFT', title: 'Terms 2027', validFrom: '2027-01-01', validUntil: null, signedAt: null, endedAt: null, termsFileId: null, zone: 'Europe/Rome' }
 
   it('links an order to the revision that covered its date: the superseded one before its end, the newer one from the day it ended', () => {
     expect(inForceOn([rev1, rev2, draft], '2026-06-01')?.id).toBe('a1')
@@ -226,12 +226,13 @@ describe('days out at the workshop (SCM-150)', () => {
         { since: at('2026-11-01T08:00:00Z'), quantity: layersOf([{ at: at('2026-11-01T08:00:00Z'), quantity: '1.5' }], '0')[0]!.quantity },
       ],
       '2026-11-12',
+      'Europe/Rome',
     )
     expect(ageing).toEqual({ since: '2026-07-01', daysOut: 134, buckets: { upTo30: '1.5000', upTo60: '0.0000', upTo90: '0.0000', over90: '4.0000' }, longOut: true })
-    expect(ageingOf([], '2026-11-12')).toEqual({ since: null, daysOut: null, buckets: { upTo30: '0.0000', upTo60: '0.0000', upTo90: '0.0000', over90: '0.0000' }, longOut: false })
+    expect(ageingOf([], '2026-11-12', 'Europe/Rome')).toEqual({ since: null, daysOut: null, buckets: { upTo30: '0.0000', upTo60: '0.0000', upTo90: '0.0000', over90: '0.0000' }, longOut: false })
     expect([bucketOf(0), bucketOf(30), bucketOf(31), bucketOf(61), bucketOf(91)]).toEqual(['upTo30', 'upTo30', 'upTo60', 'upTo90', 'over90'])
-    expect(lineDaysOut(at('2026-11-02T08:00:00Z'), '0.5000', '2026-11-12')).toBe(10)
-    expect(lineDaysOut(at('2026-11-02T08:00:00Z'), '0.0000', '2026-11-12')).toBeNull()
+    expect(lineDaysOut(at('2026-11-02T08:00:00Z'), '0.5000', '2026-11-12', 'Europe/Rome')).toBe(10)
+    expect(lineDaysOut(at('2026-11-02T08:00:00Z'), '0.0000', '2026-11-12', 'Europe/Rome')).toBeNull()
   })
 })
 

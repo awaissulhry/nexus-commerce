@@ -3,12 +3,13 @@
 import Link from 'next/link'
 import { History } from 'lucide-react'
 import { Banner, Card, EmptyState, Field } from '@nexus/ui/components'
-import { Button, Kbd, Pill } from '@nexus/ui/primitives'
+import { Button, Pill } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { LiveState } from '../../../_shared/buying/hooks'
 import type { ChangedBy, Loosening, RuleSource } from '../model'
+import { Kbd } from '../../../../lib/keys/keys'
 
 /** "Updated 10:42 · Live" (or "Not read yet"), announced politely. */
 export function Freshness({ asOf, live }: { asOf: string | null; live: LiveState }) {

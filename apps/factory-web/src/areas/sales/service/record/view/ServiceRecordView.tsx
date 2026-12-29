@@ -155,7 +155,7 @@ function Body({ model, actions, thread }: { model: ServiceRecordModel; actions?:
           <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />
           {/* B-TH-259: ONE notice in the body column, the most serious first; the rest behind "N more notices". */}
           <RecordNotices>
-            <NoticeLine notice={model.notice} onDismiss={actions?.onDismissNotice} />
+            <NoticeLine after notice={model.notice} onDismiss={actions?.onDismissNotice} />
             {record.closed && <Banner tone="info" title={t('record.closedBanner', { date: day(record.closed.at), name: say(personPhrase(record.people, record.closed.byId, model.me)) ?? '' })}>{record.closed.reason}</Banner>}
             {offline && <Banner tone="warning" title={t('record.offline')} />}
             {model.stale && (

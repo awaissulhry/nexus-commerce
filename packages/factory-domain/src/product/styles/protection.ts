@@ -64,6 +64,13 @@ export function knownOf(product: ToldProduct, kind?: string | null): ProtectionB
  */
 export const declaredNo = (product: ToldProduct, category: PpeCategory, kind?: string | null): ProtectionLost | null => (knownOf(product, kind) === 'HARMLESS' ? null : protectionLost('CATEGORY_II', category))
 
+/**
+ * "No" was said, and that is the end of it: the product is harmless by its words, or a reason was kept with the "no" (`reasonKept`). A "no" from before
+ * the rule asked for one, about something that can protect, is looked at once more: it stands until then, and nothing stops.
+ */
+export const sureOfNo = (product: ToldProduct & { readonly ppeCategory: PpeCategory; readonly protectionSaid: boolean }, reasonKept: boolean, kind?: string | null): boolean =>
+  !product.protectionSaid || product.ppeCategory !== 'NOT_PPE' || reasonKept || knownOf(product, kind) === 'HARMLESS'
+
 const MORE: Readonly<Record<ProtectionByName, number>> = { HARMLESS: 0, UNSURE: 1, PROTECTS: 2 }
 /**
  * "It does not protect" was said, and the product becomes something that this was not said about: riding clothing, or one whose words say more than

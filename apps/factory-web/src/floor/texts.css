@@ -38,7 +38,13 @@
 }
 
 /* ── the bar at the foot: a button is never narrower than its longest word; what has no room takes the next line ───────── */
-[data-density='floor'] .nds-floor-actionbar-actions > .nds-floor-btn {
+@container nds-floor-frame (max-width: 759.98px) {
+  [data-density='floor'] .nds-floor-actionbar .nds-floor-actionbar-actions > .nds-floor-btn {
+    min-width: min-content;
+  }
+}
+/* the same in a window, which stands outside the frame (a wide frame has its own least width: floor.css) */
+.fw-floor-dialog .nds-floor-actionbar-actions > .nds-floor-btn {
   min-width: min-content;
 }
 
@@ -106,8 +112,17 @@
     gap: var(--nds-space-6);
     padding-inline-end: var(--nds-space-8);
   }
+  /* the person's letters and name are smaller, so no name is broken in the middle of a word ("Warehous-e") */
+  [data-density='floor'] .nds-floor-frame .nds-floor-operator-avatar {
+    width: 34px;
+    height: 34px;
+    font-size: 14px;
+  }
+  [data-density='floor'] .nds-floor-frame .nds-floor-operator-name {
+    font-size: 16px;
+  }
   /* a picture and its count stand beside each other in half a phone */
-  [data-density='floor'] .nds-floor-reason {
+  [data-density='floor'] .nds-floor-reasons-grid .nds-floor-reason {
     column-gap: var(--nds-space-4);
     padding-inline: var(--nds-space-10);
   }
@@ -118,15 +133,51 @@
     overflow-wrap: anywhere;
   }
 }
+/* The same on a page that is drawn larger ("Large words"): it has less room than the phone is wide. */
+@container nds-floor-frame (max-width: 379.98px) {
+  [data-density='floor'] .nds-floor-reasons-grid .nds-floor-reason {
+    column-gap: var(--nds-space-4);
+    padding-inline: var(--nds-space-10);
+  }
+  [data-density='floor'] .nds-floor-reason-count {
+    min-width: calc(var(--nds-density-font-numeral));
+  }
+  [data-density='floor'] .nds-floor-reason-hint {
+    overflow-wrap: anywhere;
+  }
+}
+@container nds-floor-frame (max-width: 339.98px) {
+  /* a row: its count stands under its words. Beside them they had half a word of room ("Protezion-e", "Port-a in quar-ante-na") */
+  [data-density='floor'] .nds-floor-frame .nds-floor-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  [data-density='floor'] .nds-floor-frame .nds-floor-row > .nds-floor-row-count {
+    grid-column: 2;
+    grid-row: auto;
+    flex-flow: row wrap;
+    align-items: baseline;
+    gap: 0 var(--nds-space-8);
+  }
+  [data-density='floor'] .nds-floor-frame .nds-floor-row > .nds-floor-row-icon {
+    grid-row: 1;
+  }
+  [data-density='floor'] .nds-floor-scan .nds-floor-scan-field {
+    column-gap: var(--nds-space-6);
+    padding-inline-start: var(--nds-space-10);
+  }
+  [data-density='floor'] .nds-floor-scan-input::placeholder {
+    letter-spacing: 0;
+  }
+}
 /* 320 px: a window's title stands under its Help and its cross, not between them; a field's hint has the room of its gaps */
 @media (max-width: 339.98px) {
-  /* the letters of the person are smaller, so no name is broken in the middle of a word */
-  [data-density='floor'] .nds-floor-frame .nds-floor-operator-avatar {
-    width: 34px;
-    height: 34px;
-  }
-  [data-density='floor'] .nds-floor-scan-field {
+  /* two buttons of the foot stand beside each other: a third row would take the words above out of sight */
+  [data-density='floor'] .nds-floor-actionbar .nds-floor-actionbar-actions > .nds-floor-btn {
     gap: var(--nds-space-6);
+    padding-inline: var(--nds-space-8);
+  }
+  [data-density='floor'] .nds-floor-scan .nds-floor-scan-field {
+    column-gap: var(--nds-space-6);
     padding-inline-start: var(--nds-space-10);
   }
   [data-density='floor'] .nds-floor-scan-input::placeholder {

@@ -2,6 +2,7 @@ import type { Issue } from '../../core/errors'
 import type { Words } from '../../sales/portal-ordering/rules'
 import { LABEL_NUMBER_PATH, LABEL_ROOM_PATH, type ReleaseCheckCode, type ReleaseChecklist } from '../work-orders/release'
 import { NO_STEPS_PATH, passableCodeOf, RELEASE_OVERRIDE_CODES, type ReleaseOverrideCode, type ReleaseOverrideRights } from '../work-orders/release-overrides'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * "Print and start the work" runs today's release checks first (owb- order workflow, S3 ss2 step 2.1; settle L1, plan.md § 5 A + H,
@@ -327,7 +328,7 @@ export const WORK_ORDER_SERIES_WORDS = 'The company has no active work order num
 
 /** SAME_SIZE_TWICE: two lines (or more) of one style, colour and size would share a work order, which holds one cell per colour and size. */
 export const sameSizeTwiceWords = (style: string, lines: readonly number[], size: string): string =>
-  `Lines ${lines.join(', ')} are the same colour and size ${size} of ${style}: one work order holds one cell per colour and size. Make one of them its own work order first: Make work orders… in that line's menu.`
+  `Lines ${lines.join(', ')} are the same colour and size ${sizeShown(size)} of ${style}: one work order holds one cell per colour and size. Make one of them its own work order first: Make work orders… in that line's menu.`
 
 /** FR-2 (R2 #16) MAKING_SITE_INACTIVE: the making site the lines of one style name is not an active plant ("Make work orders…" chooses another). */
 export const makingSiteInactiveWords = (style: string): string => `The making site of ${style} is not an active plant: choose another one in Make work orders… first.`

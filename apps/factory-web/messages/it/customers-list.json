@@ -235,25 +235,32 @@
     "needs": {
       "waitsForYes": "{count} in attesa di un sì",
       "replies": "{count} da rispondere",
-      "urgent": "{count} urgenti per il cliente",
+      "urgent_one": "{count} urgente per il cliente",
+      "urgent_other": "{count} urgenti per il cliente",
       "top": "{count} priorità Massima",
       "high": "{count} priorità Alta",
       "deposit": "{count} in attesa di acconto"
     },
     "work": {
       "NOT_SENT": "{count} in attesa della stampa",
-      "NOT_STARTED": "{count} stampati, non iniziati",
+      "NOT_STARTED_one": "{count} stampato, non iniziato",
+      "NOT_STARTED_other": "{count} stampati, non iniziati",
       "IN_PRODUCTION": "{count} in produzione",
-      "READY": "{count} pronti da spedire",
-      "SHIPPED": "{count} spediti",
-      "DONE": "{count} consegnati"
+      "READY_one": "{count} pronto da spedire",
+      "READY_other": "{count} pronti da spedire",
+      "SHIPPED_one": "{count} spedito",
+      "SHIPPED_other": "{count} spediti",
+      "DONE_one": "{count} consegnato",
+      "DONE_other": "{count} consegnati"
     },
     "noWork": "Nessun ordine in lavoro",
     "late": "In ritardo",
     "cardInWork_one": "{count} ordine in lavoro",
     "cardInWork_other": "{count} ordini in lavoro",
     "cardPromise": "prossima promessa {date}",
-    "newMessages": "{count} nuovi",
-    "newMessagesHint": "{count} nuovi messaggi da {record}: apri la conversazione"
+    "newMessages_one": "{count} nuovo",
+    "newMessages_other": "{count} nuovi",
+    "newMessagesHint_one": "{count} nuovo messaggio da {record}: apri la conversazione",
+    "newMessagesHint_other": "{count} nuovi messaggi da {record}: apri la conversazione"
   }
 }

@@ -735,6 +735,9 @@ describe('tw- fx2 — the composer after the walk', () => {
   it('a narrow column: the tabs keep one line and cut a long name, never a scroll sideways; the amount is a chip in the box', () => {
     const css = readFileSync(new URL('./composer.css', import.meta.url), 'utf8')
     expect(css).toMatch(/\.fw-rt-cx-tab-w > \.fw-rt-cx-tab-name \{\s*flex: 0 1 auto;\s*min-width: 0;\s*overflow: hidden;\s*text-overflow: ellipsis;/)
+    // A finger has no hover: on a phone the name goes on below in its tab, and the tab grows.
+    const phone = css.slice(css.indexOf('@media (max-width: 719px), (hover: none) {'))
+    expect(phone).toMatch(/^@media[^@]*\.fw-rt-cx-tab\.is-name \{\s*height: auto;\s*min-height: 32px;[^@]*\.fw-rt-cx-tab-w \{\s*display: block;\s*white-space: normal;\s*overflow-wrap: anywhere;[^@]*\.fw-rt-cx-tab-name \{\s*overflow: visible;/)
     const amounted = render(createElement(Composer, { context: { ...ORDER, can: { ...ORDER.can, price: true } }, draft: draft({ mode: 'note', amount: '180.00', currency: 'EUR' }), onDraft: () => undefined, onSend: () => undefined }))
     const row = amounted.slice(amounted.indexOf('<div class="fw-rt-cx-chips">'), amounted.indexOf('class="fw-rt-cx-row"'))
     expect(row).toContain('fw-rtm-amount')

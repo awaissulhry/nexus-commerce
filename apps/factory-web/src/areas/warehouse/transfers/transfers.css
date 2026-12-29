@@ -53,6 +53,13 @@
   margin-left: var(--nds-space-6);
 }
 
+/* A phone has no such keys. */
+@media (max-width: 759px) {
+  .fw-trf-keys {
+    display: none;
+  }
+}
+
 .fw-trf-lines {
   margin: 0;
   padding-left: var(--nds-space-16);
@@ -72,6 +79,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Only a grid's row has one height: on a phone's card and in a window a name is read whole. */
+.fw-trf-cell:not(.ag-cell *) > * {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* owr-gh-s2-s4v-warehouse (V12-P29): a second line that may need two ("Between two companies" under a transfer's number) wraps and

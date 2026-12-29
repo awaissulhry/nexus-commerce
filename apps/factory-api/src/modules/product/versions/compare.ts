@@ -14,6 +14,7 @@ import { companyFor, loadCostFacts, type CostingCompany } from '../../costing/st
 import { contextOf, readStyleFor, type BomStyleRow } from '../bom/store'
 import { headOf, readSnapshots, revisionOfStyle, type Db, type RevisionRow } from './read'
 import { readsLibrary } from '../materials/pick'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Two revisions of a style compared (B-W2b-220; PRD-168, PRD-085, VS1:01): GET /product/styles/:styleId/versions/compare
@@ -39,9 +40,9 @@ export function costSectionOf(
   after: readonly ExactCell[],
 ): Pick<CostSectionView, 'label' | 'fields' | 'sizes' | 'lines' | 'totals' | 'summary'> {
   const fields = [
-    { id: 'material', label: `Material (size ${style.baseSize})` },
-    { id: 'labour', label: `Labour (size ${style.baseSize})` },
-    { id: 'overhead', label: `Overhead (size ${style.baseSize})` },
+    { id: 'material', label: `Material (size ${sizeShown(style.baseSize)})` },
+    { id: 'labour', label: `Labour (size ${sizeShown(style.baseSize)})` },
+    { id: 'overhead', label: `Overhead (size ${sizeShown(style.baseSize)})` },
   ]
   const order = [...new Set([...after.map((cell) => cell.colourwayId), ...before.map((cell) => cell.colourwayId)])]
   const sideOf = (cells: readonly ExactCell[], colourwayId: string) => {
@@ -75,7 +76,7 @@ export function costSectionOf(
     const cell = cells.find((entry) => entry.colourwayId === first && entry.size === style.baseSize)
     return cell && cell.missing.length === 0 ? shownCost(cell.knownTotal) : null
   }
-  const label = first ? `Cost per garment (${colourways.get(first)?.code ?? ''} ${style.baseSize})` : 'Cost per garment'
+  const label = first ? `Cost per garment (${colourways.get(first)?.code ?? ''} ${sizeShown(style.baseSize)})` : 'Cost per garment'
   return { label: 'Cost', fields, sizes: [...style.sizes], lines, totals: first ? [{ id: 'base', label, before: baseTotal(before), after: baseTotal(after) }] : [], summary }
 }
 

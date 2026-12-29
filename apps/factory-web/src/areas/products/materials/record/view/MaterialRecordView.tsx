@@ -13,6 +13,8 @@ import { RecordFrame, type RecordFrameState } from '../../../../_shared/record-f
 import { isPageKey } from '../../../library/model'
 import { LIBRARY_WAITING, LibraryMessages, NoticeBanner, SaveWords } from '../../../library/parts'
 import { FrameDoors, RecordTabs, RecordWaiting } from '../../../../_shared/record-frame/pattern-m'
+import { leatherFactsMissing } from '@nexus/factory-domain/product/materials/rules'
+import { WhatLeather } from '../../quick/WhatLeather'
 import type { MaterialView } from '../../api'
 import { STATUS_TONE, tabsFor, type MaterialTab } from '../../model'
 import type { MaterialRecordActions, MaterialRecordViewModel } from '../record-model'
@@ -167,6 +169,7 @@ function Ready({ material, model, actions }: { material: MaterialView; model: Ma
           </ul>
         </Banner>
       )}
+      {!archived && leatherFactsMissing(material).length > 0 ? <WhatLeather key={material.version} materialId={material.id} onSaved={() => actions?.onReload?.()} /> : null}
       <Body tab={model.tab} material={material} model={model} actions={actions} />
       {model.dialog?.kind === 'colour' && <ColourDialog material={material} colourId={model.dialog.colourId} model={model} actions={actions} />}
       {model.dialog?.kind === 'archive' && <ArchiveDialog material={material} busy={model.busy} actions={actions} />}

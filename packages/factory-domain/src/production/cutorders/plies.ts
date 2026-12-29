@@ -1,6 +1,7 @@
 import type { Issue } from '../../core/errors'
 import type { Language } from '../../inventory/rolls/rolls'
 import { dotsOf, fitText, stockProblems, zplText, type LabelStock } from '../../labels/zpl'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * Ply (shade) numbering (B-W2b-112; MES-043; design floor.fabriccut "Ply stickers" — "Each ply and part numbered so a garment's
@@ -118,7 +119,7 @@ const PLY_WORDS = { it: { ply: 'Strato', lay: 'Mat.' }, en: { ply: 'Ply', lay: '
 export function stickerLines(sticker: PlySticker, header: { readonly cutOrderNumber: string; readonly laySeq: number }, language: Language): [string, string, string] {
   const words = PLY_WORDS[language]
   return [
-    `${words.ply} ${sticker.ply} · ${sticker.size}`,
+    `${words.ply} ${sticker.ply} · ${sizeShown(sticker.size)}`,
     sticker.pieces > 1 ? `${sticker.part} ${sticker.piece}/${sticker.pieces}` : sticker.part,
     `${header.cutOrderNumber} · ${words.lay} ${header.laySeq}${sticker.garments > 1 ? ` · ${sticker.garment}/${sticker.garments}` : ''}`,
   ]

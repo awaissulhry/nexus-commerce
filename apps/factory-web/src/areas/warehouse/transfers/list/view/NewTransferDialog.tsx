@@ -2,10 +2,11 @@
 
 import { useEffect } from 'react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Kbd, Select, Skeleton } from '@nexus/ui/primitives'
+import { Button, Select, Skeleton } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { newDraftHeld, sendingSites, type NewDraft, type Notice, type OptionSite, type Phrase, type TransfersCan } from '../../model'
 import { NoticeLine, useWords } from '../../parts'
+import { Kbd } from '../../../../../lib/keys/keys'
 
 /**
  * New transfer (design pop:tr-new, from the band's primary): from site · to site · ship date · expected arrival, and where it

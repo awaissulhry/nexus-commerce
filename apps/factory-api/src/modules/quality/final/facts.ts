@@ -40,6 +40,7 @@ import {
   type Makers,
   type Reader,
 } from './store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * What the release gate knows (B-W1-45), read the same way by the release command (inside its transaction, after the
@@ -126,7 +127,7 @@ export async function documentBlockers(reader: Reader, header: Pick<LabelHeader,
 
 // ---- the certificate gate ---------------------------------------------------------------------------------------------------
 
-export const cellText = (cell: Pick<CellRow, 'colourwayCode' | 'size'>): string => `${cell.colourwayCode} ${cell.size}`
+export const cellText = (cell: Pick<CellRow, 'colourwayCode' | 'size'>): string => `${cell.colourwayCode} ${sizeShown(cell.size)}`
 
 export function gateWords(answer: GateAnswer, cell: Pick<CellRow, 'colourwayCode' | 'size'>): string {
   if (answer.outcome === 'covered' && answer.certificate) {

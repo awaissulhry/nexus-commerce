@@ -21,6 +21,7 @@ import { OtherSheet, type OtherPick } from './OtherSheet'
 import { PackCamera, type CameraSaid } from './PackCamera'
 import { BOX_NS, BoxHead, PieceLine, pieceName, shortDay, WaitingLine } from './parts'
 import { WeightSheet, type WeightModel } from './WeightSheet'
+import { sized } from '../../../../../lib/size'
 import './box.css'
 
 /**
@@ -339,7 +340,7 @@ function Pieces({ model, t, onAction }: { readonly model: BoxViewModel; readonly
           entry.kind === 'other'
             ? [
                 <FloorButton key={entry.line.id} size="md" variant="secondary" block icon={<Repeat2 />} onClick={() => onAction({ type: 'other', line: entry.line })}>
-                  {pack.filter((row) => row.kind === 'other').length > 1 ? `${t('other.button')} ${pieceName(t, entry.line.piece.name)}${entry.line.piece.size ? ` ${entry.line.piece.size}` : ''}` : t('other.button')}
+                  {pack.filter((row) => row.kind === 'other').length > 1 ? `${t('other.button')} ${pieceName(t, entry.line.piece.name)}${entry.line.piece.size ? ` ${sized(entry.line.piece.size)}` : ''}` : t('other.button')}
                 </FloorButton>,
               ]
             : [],

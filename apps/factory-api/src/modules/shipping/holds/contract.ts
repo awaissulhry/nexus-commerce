@@ -1,11 +1,13 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { money } from '@nexus/factory-domain/money/marked'
+import { CREDIT_FINDINGS } from '@nexus/factory-domain/sales/credit/credit'
 import { HOLD_LIMITS, HOLD_REFUSALS, SHIPMENT_HOLD_REASONS } from '@nexus/factory-domain/shipping/holds/holds'
 import { shipmentOrdersSchema, statusSchema } from '../views'
 
 /**
  * Shipment holds (B-W2b-386; LOG-017, FIN-079; design warehouse.shipments selection row "Hold", the ready check "no hold").
- * No money. A refusal is a 409 whose issue path names its code (`refusal/<CODE>`, factory-domain shipping/holds
+ * No money, but what a customer over the credit limit has open, for who may see prices. A refusal is a 409 whose issue path names its code (`refusal/<CODE>`, factory-domain shipping/holds
  * HOLD_REFUSALS); a request that misses its words is a 400.
  */
 
@@ -30,6 +32,38 @@ const holdSchema = output({
   version: z.number().int(),
   /** The reader may release it (its kind's permission: a money hold or the system's needs shipping.holds.release). */
   mayRelease: z.boolean(),
+  /**
+   * In force, and the app's own for the customer's credit: it goes with a yes. Who asked, since when and with which word (for who may say yes), or who said no and why; whether the reader
+   * may say it now, or could but asked for it or planned the goods alone (`own`); who may, by name. null: any other hold.
+   */
+  yes: output({
+    why: z.enum(CREDIT_FINDINGS).nullable(),
+    asked: output({ by: z.string().nullable(), at: instant(), note: z.string().nullable() }).nullable(),
+    no: output({ en: z.string(), it: z.string() }).nullable(),
+    may: z.boolean(),
+    own: z.boolean(),
+    /** The reader could say it, but nobody asked and nobody is known who planned the goods: somebody asks first. */
+    askFirst: z.boolean(),
+    /** So many pieces were added after a yes: they need a new one. */
+    added: z.number().int().nullable(),
+    /** The reader is the only one who may say it, and nobody says yes to their own ask. */
+    alone: z.boolean(),
+    /** The customer, when the reader may change what they may owe: a higher limit lets the goods go by itself. */
+    raiseLimitOf: id().nullable(),
+    /** The pieces this answer shows: the press sends it back (`CHANGED` when they are others by then). */
+    seen: z.string(),
+    people: z.array(z.string()),
+    /** What is open and since when (minor units of `currency`): null for who may not see prices. */
+    money: output({
+      currency: z.string(),
+      open: money.price(z.number().int()),
+      limit: money.price(z.number().int().nullable()),
+      overBy: money.price(z.number().int()),
+      notPaid: money.price(z.number().int()),
+      since: businessDate().nullable(),
+      late: z.boolean(),
+    }).nullable(),
+  }).nullable(),
 })
 
 export const holdsSchema = output({
@@ -59,6 +93,21 @@ export const releaseHoldContract = defineContract({
   params: input({ shipmentId: id(), holdId: id() }),
   body: input({ words }),
   response: { 200: output({ holds: holdsSchema }) },
+})
+
+export const letGoContract = defineContract({
+  params: input({ shipmentId: id(), holdId: id() }),
+  /** `seen`: the pieces the page showed, as its read said them. */
+  body: input({ note: words.nullish(), seen: z.string().max(200_000) }),
+  /** `said`: whose yes lets them go now (somebody else's, pressed in the same moment); null: the credit lets them go by itself. */
+  response: { 200: output({ holds: holdsSchema, said: output({ by: z.string().nullable(), mine: z.boolean() }).nullable() }) },
+})
+
+export const undoLetGoContract = defineContract({
+  params: input({ shipmentId: id(), holdId: id() }),
+  body: input({}).nullish(),
+  /** `left`: so many parts that were split off under this yes are not here any more. */
+  response: { 200: output({ holds: holdsSchema, left: z.number().int() }) },
 })
 
 export const placeHoldsContract = defineContract({

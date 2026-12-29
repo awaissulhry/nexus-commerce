@@ -5,7 +5,7 @@ import { Plus, RotateCcw, Search, XCircle } from 'lucide-react'
 import { Banner, EmptyState, Field } from '@nexus/ui/components'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Kbd, Pill, SegmentedControl, Select, Toggle } from '@nexus/ui/primitives'
+import { Button, Input, Pill, SegmentedControl, Select, Toggle } from '@nexus/ui/primitives'
 import { OFF_STANDARD_KINDS, PAY_RULES, type OffStandardKind, type PayRule } from '@nexus/factory-domain/production/offstandard/rules'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
@@ -15,6 +15,7 @@ import { FLOOR_RULES_NAMESPACES } from '../model'
 import type { OffCode } from '../w2b-api'
 import { markKey, offDraftHeld, typedCode, type Mark, type OffDraft } from '../w2b-model'
 import { cellKeys, languageName, SaveMark } from './cells'
+import { Kbd } from '../../../../lib/keys/keys'
 
 export type OffDialog = { kind: 'new'; draft: OffDraft; problem: string | null } | { kind: 'keys' }
 

@@ -19,6 +19,7 @@ import { renderQualityDocument } from './pdf'
 import { keepVersionInCommand, keptVersionView, prepareVersion, type DocumentRecord } from './versions'
 // B-OP-042 (order page N6, lines-derived): the orders a shipment carries.
 import { orderRefsOfShipment, orderWordsOf } from '../../shipping/shipments/orders-of'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The certificate of conformity of a shipment (B-W2b-123; QHS-059 "a customer ask, not law"): our statement that the
@@ -73,7 +74,7 @@ export async function certificateFacts(db: Reader, shipment: ShipmentHeader) {
     const style = styles.get(order.styleId)
     const colourway = colourways.get(cell.colourwayId)
     const live = releases.filter((release) => release.workOrderSizeId === cell.id && standing(release.id, release.quantity) > 0)
-    const label = `${style?.code ?? '-'} ${colourway?.code ?? ''} ${cell.size} (${order.number})`.replace(/\s+/g, ' ')
+    const label = `${style?.code ?? '-'} ${colourway?.code ?? ''} ${sizeShown(cell.size)} (${order.number})`.replace(/\s+/g, ' ')
     const onShipment = lines.filter((line) => line.workOrderSizeId === cell.id).reduce((sum, line) => sum + line.quantity, 0)
     const shipped = await shippedOfCell(db, cell.id)
     covers.push({ label, onShipment, onShipments: shipped.packed + shipped.shipped, released: live.reduce((sum, release) => sum + standing(release.id, release.quantity), 0) })

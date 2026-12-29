@@ -1,9 +1,10 @@
 import { mkdtempSync, rmSync } from 'node:fs'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Redis } from 'ioredis'
+import sharp from 'sharp'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -17,6 +18,7 @@ import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
 import { packagesWorld, type Json, type World } from '../packages/testing/world'
 import { readDdt, startForPaper } from '../ddt/store'
+import { readableText } from '../../../testing/readable'
 import { papersPdf } from './papers'
 
 /**
@@ -272,7 +274,7 @@ describe('what the Shipping page reads of a packed shipment', () => {
       const shipment = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
       const look = await get('warehouse', path(shipment.id, 'finish'))
       expect(look.body, look.text).toMatchObject({ leavingAsks: ['PAYMENT_DUE_AT_SHIP'], notPaid: [number] })
-      expect(look.text).not.toContain('76543')
+      expect(readableText(look.body)).not.toContain('76543')
       const done = await post('warehouse', path(shipment.id, 'finish'), { boxes: [{ grossWeightKg: '1' }] })
       expect(done.status, done.text).toBe(200)
       const asked = await post('warehouse', `/shipping/shipments/${shipment.id}/ship`, { version: done.body.shipment.version })
@@ -331,7 +333,12 @@ describe('what the Shipping page reads of a packed shipment', () => {
 
   it('the papers of several come as one PDF; another customer’s among them is not found', async () => {
     const [one, two] = [await draft([{ colour: 'RED', size: '50', quantity: 1 }]), await draft([{ colour: 'RED', size: '54', quantity: 1 }])]
-    for (const each of [one, two]) expect((await post('warehouse', path(each.id, 'finish'), { boxes: [{ grossWeightKg: '1' }] })).status).toBe(200)
+    const noteFiles: string[] = []
+    for (const each of [one, two]) {
+      const done = await post('warehouse', path(each.id, 'finish'), { boxes: [{ grossWeightKg: '1' }] })
+      expect(done.status, done.text).toBe(200)
+      noteFiles.push(done.body.note.fileId)
+    }
     // The label printer took the labels: only the notes come, and no box is said to have a label from here.
     const marked = () => w.admin<Json>(`SELECT 1 FROM "Parcel" WHERE "shipmentId" = ANY ($1::uuid[]) AND "marksPrintedAt" IS NOT NULL`, [[one.id, two.id]])
     const notes = await post('warehouse', path(one.id, 'papers'), { and: [two.id], labels: false })
@@ -342,6 +349,24 @@ describe('what the Shipping page reads of a packed shipment', () => {
     expect(printed).toHaveLength(2)
     expect(printed.every((box) => box.marksPrintedAt !== null)).toBe(true)
     expect((await post('warehouse', path(one.id, 'papers'), { and: [newId()] })).status).toBe(404)
+    // The goods arrived: the note is printed again, no box gets a label any more, and the courier's used label stays away.
+    const pages = (answer: { readonly text: string }) => answer.text.match(/\/Type\s*\/Page\b/g)?.length ?? 0
+    const arrived = (status: 'SHIPPED' | 'DELIVERED') => w.force(`UPDATE "Shipment" SET status = $2::"ShipmentStatus", "deliveredAt" = CASE $2 WHEN 'DELIVERED' THEN now() END WHERE id = $1`, [one.id, status])
+    await arrived('DELIVERED')
+    await w.force(`UPDATE "Parcel" SET "marksPrintedAt" = NULL WHERE "shipmentId" = $1`, [one.id])
+    const later = await post('warehouse', path(one.id, 'papers'), {})
+    expect([later.status, later.text.slice(0, 5)], later.text.slice(0, 300)).toEqual([200, '%PDF-'])
+    expect(await w.admin<Json>(`SELECT 1 FROM "Parcel" WHERE "shipmentId" = $1 AND "marksPrintedAt" IS NOT NULL`, [one.id])).toEqual([])
+    // With a label that the customer gave (here the other note's file stands for it): only while the goods are on their way.
+    await w.force(`UPDATE "StoredFile" SET "recordType" = 'Shipment', "recordId" = $1, category = 'CUSTOMER_LABEL' WHERE id = $2`, [one.id, noteFiles[1]])
+    expect(pages(await post('warehouse', path(one.id, 'papers'), {}))).toBe(pages(later))
+    await arrived('SHIPPED')
+    expect(pages(await post('warehouse', path(one.id, 'papers'), { labels: false }))).toBeGreaterThan(pages(later))
+    // Goods that arrived without a note were packed all the same.
+    const bare = await draft([{ colour: 'RED', size: '50', quantity: 1 }])
+    await w.force(`UPDATE "Shipment" SET status = 'DELIVERED', "deliveredAt" = now() WHERE id = $1`, [bare.id])
+    const none = await post('warehouse', path(bare.id, 'papers'), {})
+    expect([none.status, none.body.error?.message], none.text).toEqual([409, 'This shipment has no delivery note.'])
   })
 })
 
@@ -370,10 +395,24 @@ describe('a paper that can not be printed now', () => {
 describe('a customer over the credit limit', () => {
   it('"make the paper, and it leaves" packs it with its paper, asks the yes, and only the leaving waits', async () => {
     const [terms, rule] = [newId(), newId()]
-    const [{ id: role }] = (await w.admin<Json>(`SELECT id FROM "Role" WHERE "tenantId" = $1 AND audience = 'OFFICE' ORDER BY key LIMIT 1`, [w.tenantId])) as [Json]
+    const [{ id: role }] = (await w.admin<Json>(`SELECT id FROM "Role" WHERE "tenantId" = $1 AND key = 'finance'`, [w.tenantId])) as [Json]
     await w.force(`INSERT INTO "PartyCompanyTerms" (id, "tenantId", "companyId", "partyId", "creditLimitAmount", "creditLimitCurrency") VALUES ($1, $2, $3, $4, 1, 'EUR')`, [terms, w.tenantId, w.companyId, w.alpha])
     await w.force(`INSERT INTO "ApprovalRule" (id, "tenantId", "companyId", kind, name, condition, "approverRoleId", sequence, active, "effectiveFrom") VALUES ($1, $2, $3, 'CREDIT_OVERRIDE', 'Seed limit', '{"combinator":"and","rows":[{"id":"r1","field":"overLimit","operator":"isTrue","value":null}]}'::jsonb, $4, 10, true, now() - interval '1 day')`, [rule, w.tenantId, w.companyId, role])
     try {
+      const requests = (id: string) => w.admin<Json>(`SELECT t.status::text FROM "ApprovalTask" t JOIN "CreditCheck" c ON c.id = t."recordId" WHERE t.kind = 'CREDIT_OVERRIDE' AND c."recordId" = $1`, [id])
+      // Nobody has the role that may say yes: nothing is asked, and the answer never says that it is.
+      const early = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
+      const alone = await post('warehouse', path(early.id, 'finish'), { boxes: [{ grossWeightKg: '1' }], leaves: true })
+      expect(alone.body, alone.text).toMatchObject({ shipment: { status: 'PACKED' }, left: false, waits: { for: 'CREDIT', asked: false } })
+      expect(await requests(early.id)).toEqual([])
+      // Somebody gets the role: "It left" asks them.
+      const approver = newId()
+      await w.admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status, audience) VALUES ($1, $2, 'seed-finish-yes@example.com', 'Seed Fiona', 'ACTIVE', 'OFFICE')`, [approver, w.tenantId])
+      await w.admin(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "companyIds", "validFrom") VALUES ($1, $2, $3, $4, true, '{}'::uuid[], now() - interval '30 days')`, [newId(), w.tenantId, approver, role])
+      const left = await post('warehouse', `/shipping/shipments/${early.id}/ship`, {})
+      expect([left.status, left.body.error?.issues?.[0]?.path], left.text).toEqual([409, 'credit/ASKED'])
+      expect(await requests(early.id)).toEqual([{ status: 'PENDING' }])
+
       const cell = await w.release(w.lines.alpha2.BLK, '54', 1)
       const press = { create: { salesOrderId: w.orders.alpha2, lines: [{ workOrderSizeId: cell, quantity: 1 }] }, boxes: [{ grossWeightKg: '1' }], transport: { kind: 'OUR_DRIVER' }, leaves: true }
       const done = await post('warehouse', '/shipping/finish', press)
@@ -592,3 +631,29 @@ describe('the day and the hour a note says', () => {
   })
 })
 
+describe('the courier’s own label at the door', () => {
+  it('one that cannot be read is refused in both languages and goes at once; the next one is the label', async () => {
+    const { id } = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
+    const system = callerFor(w.h.database, systemContext(w.tenantId, 'label-test'))
+    const send = async (body: Buffer, contentType: string) => {
+      const announced = await post('warehouse', path(id, 'label-file'), { originalName: 'courier-label', contentType, sizeBytes: body.length, sha256: createHash('sha256').update(body).digest('hex') })
+      expect(announced.status, announced.text).toBeLessThan(300)
+      const fileId = announced.body.fileId as string
+      const [row] = await w.admin<{ storeAccountId: string; storageKey: string }>('SELECT "storeAccountId", "storageKey" FROM "StoredFile" WHERE id = $1', [fileId])
+      await files.storage.put(system, row!.storeAccountId, { key: row!.storageKey, contentType, body, sha256: createHash('sha256').update(body).digest('hex') })
+      const answer = await post('warehouse', path(id, `label-file/${fileId}/complete`))
+      const [after] = await w.admin<{ status: string }>('SELECT status::text FROM "StoredFile" WHERE id = $1', [fileId])
+      return { answer, status: after!.status, bytes: await files.storage.read(system, row!.storeAccountId, row!.storageKey, 1_000_000) }
+    }
+    const label = await sharp({ create: { width: 60, height: 90, channels: 3, background: '#ffffff' } }).png().toBuffer()
+    for (const [body, type] of [[label.subarray(0, 60), 'image/png'], [Buffer.from('%PDF-1.4 seed'), 'application/pdf']] as const) {
+      const bad = await send(Buffer.from(body), type)
+      expect(bad.answer.status, bad.answer.text).toBe(409)
+      expect(bad.answer.body.error.issues[0]).toMatchObject({ path: 'refusal/LABEL_UNREADABLE', words: { it: expect.stringContaining('non si può leggere') } })
+      expect([bad.status, bad.bytes]).toEqual(['DELETED', null])
+    }
+    const good = await send(label, 'image/png')
+    expect(good.answer.status, good.answer.text).toBe(200)
+    expect([good.status, good.answer.body.labelFiles.length]).toEqual(['AVAILABLE', 1])
+  })
+})

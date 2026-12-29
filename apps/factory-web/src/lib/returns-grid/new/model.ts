@@ -2,6 +2,7 @@ import { AMOUNT_LIMITS } from '@nexus/factory-domain/sales/returns/amounts'
 import { CASE_LIMITS } from '@nexus/factory-domain/sales/portal-returns/rules'
 import { RETURN_LIMITS } from '@nexus/factory-domain/sales/returns/rules'
 import type { Door, ReasonOption, Wish, Words } from '../model'
+import { sized } from '../../size'
 
 /**
  * s4 (N29) — "New return or claim", the pure part, both doors: the draft (one row = one item and size with its own reason, words and
@@ -277,7 +278,7 @@ export function standsIn(item: DeliveredItem, rows: readonly DraftRow[], rowKey:
 export function orderGroupsOf(items: readonly DeliveredItem[], rows: readonly DraftRow[], q: string): OrderGroup[] {
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const matches = (item: DeliveredItem) => {
-    const text = [item.description, item.size, item.order?.label.en, item.order?.label.it].filter(Boolean).join(' ').toLowerCase()
+    const text = [item.description, item.size, sized(item.size), item.order?.label.en, item.order?.label.it].filter(Boolean).join(' ').toLowerCase()
     return words.every((word) => text.includes(word))
   }
   const groups = new Map<string, { label: Words | null; items: { item: DeliveredItem; takenBy: number | null; left: number; free: boolean }[] }>()

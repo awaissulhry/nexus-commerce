@@ -26,6 +26,7 @@ import { LinesGrid, type LinesGridDoor } from '../view/LinesGrid'
 import { changeOf, nowWordsOf, ownWordsOf, productFaceOfRow, toneOf, type OrderCell } from './cells'
 import { isOrderLine } from './model'
 import { isNewKey, isTypedOut, type TypedLine } from './typed'
+import { sized } from '../../size'
 
 /** The prices of the order's lines by line id, and by row id where a size has its own: only for a reader with the price right (the money wall: else there is no price column). */
 export interface OrderGridPrices {
@@ -220,7 +221,7 @@ function Grid(host: OrderGridHost): ReactElement {
         nothing: '—',
         edit: {
           kind: 'list',
-          options: (row, cells) => (products.offered(asProduct(row), cells)?.sizes ?? []).map((size) => ({ value: size, label: size })),
+          options: (row, cells) => (products.offered(asProduct(row), cells)?.sizes ?? []).map((size) => ({ value: size, label: sized(size) })),
           words: true,
           chips: {
             title: (row, cells) => {

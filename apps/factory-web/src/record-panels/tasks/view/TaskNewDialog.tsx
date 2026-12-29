@@ -5,12 +5,13 @@ import { Plus } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Select, Skeleton } from '@nexus/ui/primitives'
 import { useStateOf } from '../../../lib/use-state-of'
+import { useWindowKey } from '../use-window-key'
 import { DateField, Modal, Textarea } from '../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../i18n'
 import type { PanelRead } from '../../model'
-import { CHECKLIST_MAX, draftProblem, emptyDraft, type Assignable, type TaskDraft } from '../model'
+import { CHECKLIST_MAX, draftProblem, emptyDraft, type Assignable, type TaskDraft, type TaskMade } from '../model'
 import '../tasks.css'
 // ---- F-SA-281: the N-records mode (one task on each record, POST /tasks/batch) ----
 import { CheckCircle2, XCircle } from 'lucide-react'
@@ -37,7 +38,8 @@ export interface TaskNewDialogProps {
   /** Design fixtures: the fields filled at once. */
   initial?: Partial<TaskDraft>
   /** Resolves true when it was made (the dialog closes itself then). */
-  onCreate?: (draft: TaskDraft) => Promise<boolean> | void
+  /** `key`: this window's own, the same at every press. Give it to createTask: a task whose answer was lost is never made twice. */
+  onCreate?: (draft: TaskDraft, key: string) => Promise<TaskMade> | void
   onRetryPeople?: () => void
   onClose: () => void
   /**
@@ -99,6 +101,8 @@ function Dialog({ recordLabel, people, me, held = null, busy = false, initial, o
   const t = useT('records')
   const locale = useLocale()
   const [draft, setDraft] = useState<TaskDraft>({ ...emptyDraft(me), ...initial })
+  const key = useWindowKey()
+  const [refused, setRefused] = useState<Exclude<TaskMade, boolean> | null>(null)
   const titleId = useId()
   useEffect(() => setDraft((current) => (current.assigneeId === null && current.title === '' && me ? { ...current, assigneeId: me } : current)), [me])
   const set = (change: Partial<TaskDraft>) => setDraft((current) => ({ ...current, ...change }))
@@ -106,8 +110,10 @@ function Dialog({ recordLabel, people, me, held = null, busy = false, initial, o
   const heldText = held ? held : busy ? t('tasks.held.busy') : problem ? t(problem.key, problem.params) : null
   const create = () => {
     if (heldText || !onCreate) return
-    void Promise.resolve(onCreate(draft)).then((made) => {
-      if (made !== false) onClose()
+    setRefused(null)
+    void Promise.resolve(onCreate(draft, key)).then((made) => {
+      if (typeof made === 'object') setRefused(made)
+      else if (made !== false) onClose()
     })
   }
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -138,6 +144,11 @@ function Dialog({ recordLabel, people, me, held = null, busy = false, initial, o
       }
     >
       <div className="fw-rtask-form" onKeyDown={onKey}>
+        {refused && (
+          <div role="alert">
+            <Banner tone={refused.tone} title={t(refused.key)} />
+          </div>
+        )}
         <Field label={t('tasks.new.field.title')} required htmlFor={titleId}>
           <Input id={titleId} value={draft.title} onChange={(event) => set({ title: event.target.value })} autoFocus maxLength={400} placeholder={t('tasks.new.field.titlePlaceholder')} />
         </Field>
@@ -261,16 +272,19 @@ function BatchDialog({ people, held = null, busy = false, initial, onRetryPeople
             <ul className="fw-rtask-receipt">
               {doors.map((line) => (
                 <li key={line.id}>
-                  {line.made ? <CheckCircle2 size={14} aria-hidden /> : <XCircle size={14} aria-hidden />}{' '}
+                  {line.made ? <CheckCircle2 size={14} aria-hidden /> : <XCircle size={14} aria-hidden />}
+                  {/* One run of words beside the mark: the number stays whole, and its colon stays with it. */}
+                  <span>
                   {line.href ? (
                     <Link href={line.href} target="_blank" rel="noopener noreferrer">
                       {line.label}
                     </Link>
                   ) : (
-                    line.label
+                    <b>{line.label}</b>
                   )}
                   {': '}
                   {line.made ? [host(`${words.prefix}.made`, { name: line.assignee ?? '—' }), ...(line.due ? [host(`${words.prefix}.due`, { date: formatDate(line.due, { locale }) })] : [])].join(' · ') : line.why}
+                  </span>
                 </li>
               ))}
             </ul>

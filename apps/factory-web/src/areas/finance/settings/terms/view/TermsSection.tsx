@@ -16,6 +16,7 @@ import { INSTALMENT_EVENTS, type PaymentTerms } from '../api'
 import '../../../_shared/finance.css'
 import { SkipMonthsField } from '../../terms-skip/view/SkipMonthsField'
 import { archiveHeld, draftOf, emptyTerms, hasProblems, METHOD_CHOICES, previewOf, shareTotal, TERMS_ROWS, termsName, termsProblems, termsWords, type TermsAbilities, type TermsDraft, type TermsRows } from '../model'
+import { KeyText } from '../../../../../lib/keys/keys'
 
 /** The terms dialog: add, edit (names always; rules while unused), or copy as new terms. */
 export type TermsDialogState = { mode: 'add'; draft?: TermsDraft } | { mode: 'edit'; terms: PaymentTerms; draft?: TermsDraft } | { mode: 'copy'; terms: PaymentTerms; draft?: TermsDraft }
@@ -206,7 +207,7 @@ export function TermsSection({ model, actions }: { model: TermsSectionModel; act
           <ul className="fw-fin-list">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

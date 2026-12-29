@@ -49,6 +49,7 @@ import {
 } from '../model'
 import '../inline.css'
 import { useDataLanguage } from '../../../../lib/floor-words/data-words'
+import { sized } from '../../../../lib/size'
 
 /**
  * SCR-176 — Floor › In-line inspection (design floor.inline; QHS-039 first piece, QHS-040 cutting, QHS-041 roving, QHS-042 end of
@@ -744,7 +745,7 @@ function BundleCardFacts({ card, t, number, asOf, time }: { card: BundleCard; t:
       flags={<OnlyNamedHere on={card.onlyNamed} />}
       facts={[
         ...(card.onlyNamed ? [] : [{ label: t('fact.style'), value: `${card.workOrder.style.code} · ${card.workOrder.style.name}` }, { label: t('fact.workOrder'), value: card.workOrder.number }]),
-        { label: t('fact.size'), value: [card.bundle.colourwayName || card.bundle.colourwayCode, card.bundle.size].filter(Boolean).join(' · ') },
+        { label: t('fact.size'), value: [card.bundle.colourwayName || card.bundle.colourwayCode, sized(card.bundle.size)].filter(Boolean).join(' · ') },
       ]}
     >
       {asOf && time ? (

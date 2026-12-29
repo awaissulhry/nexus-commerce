@@ -13,6 +13,7 @@ import { RecordProblem, RecordSkeleton, Section } from '../../../_shared/parts'
 import { COMPLAINT_SEVERITIES, OFFICE_CHANNELS, type Complaint, type ComplaintAction, type ComplaintLinkType, type OfficeChannel } from '../../api'
 import { answerDueWords, capaWords, dayAt, evidenceHref, garmentWords, LINK_TYPES, linkSaveHeld, linksHeld, linkTypeHeld, linkTypeKey, personName, primaryAction, recordHref, stepOf, unlinkHeld } from '../../model'
 import { AcknowledgeDialog, CategoryTag, ComplaintsMessages, DueText, InstantText, say, SeverityTag, StatusPill, useWords } from '../../view/parts'
+import { Unread } from '../../../../_shared/Unread'
 import { TriageModal } from '../../view/TriageModal'
 import type { ComplaintRecordActions, ComplaintRecordModel, FactsDraft, RecordDialog, RecordTab } from '../view-model'
 import { AnswerTab, InvestigationTab, SendBody, sendReviewHeld } from './AnswerTabs'
@@ -20,6 +21,7 @@ import { AnswerTab, InvestigationTab, SendBody, sendReviewHeld } from './AnswerT
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6b (D12): the band's chips
+import { sized } from '../../../../../lib/size'
 
 /**
  * A complaint's record (SCR-113; design quality.complaints › Complaint, `?tab=complaint|investigation|answer|linked`), on RecordFrame
@@ -272,8 +274,10 @@ function ComplaintTab({ model, actions, held, run }: { model: ComplaintRecordMod
           >
             {edit ? <FactsForm model={model} actions={actions} /> : <p className="fw-cmp-words">{complaint.description}</p>}
           </Section>
-          <Section id="cmp-photos" title={t('photos.title', { count: model.photos.length })} sub={model.can.filesRead ? undefined : t('photos.noRight')}>
-            {model.photos.length === 0 ? (
+          <Section id="cmp-photos" title={model.photosUnread ? t('photos.titleUnread') : t('photos.title', { count: model.photos.length })} sub={model.can.filesRead ? undefined : t('photos.noRight')}>
+            {model.photosUnread ? (
+              <Unread title={t('photos.listUnread')} onRetry={actions?.onPhotosRetry} />
+            ) : model.photos.length === 0 ? (
               <p className="fw-q-hint">{t('photos.none')}</p>
             ) : (
               <div className="fw-cmp-photos" role="list" aria-label={t('photos.label', { count: model.photos.length })}>
@@ -487,7 +491,7 @@ function FactsForm({ model, actions }: { model: ComplaintRecordModel; actions?: 
           </Select>
         </Field>
         <Field label={t('field.size')} htmlFor={ids.size}>
-          <Input id={ids.size} value={draft.size} onChange={(event) => set({ size: event.target.value })} />
+          <Input id={ids.size} value={sized(draft.size)} onChange={(event) => set({ size: event.target.value })} />
         </Field>
         <Field label={t('log.serial')} htmlFor={ids.serial}>
           <Input id={ids.serial} value={draft.serial} onChange={(event) => set({ serial: event.target.value })} />

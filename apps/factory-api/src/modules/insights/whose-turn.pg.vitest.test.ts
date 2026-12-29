@@ -172,6 +172,11 @@ describe('packed goods without their delivery note', { timeout: SLOW_TEST_TIMEOU
 })
 
 describe('products nobody spoke about yet', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  // The seed's own liner: said "no" without a reason, and nobody can tell from its name. Here only what each test says is so.
+  beforeAll(async () => {
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "Style" SET "ppeCategory" = 'CATEGORY_II' WHERE "ppeCategory" = 'NOT_PPE'; END $$`)
+  })
+
   it('stand with who edits the products, one row with their number, until the last one is answered; for everybody else they are no news', async () => {
     const styles = await admin<{ id: string; company: string | null }>(`SELECT id, "companyId" AS company FROM "Style" WHERE "tenantId" = $1 AND status <> 'ARCHIVED' ORDER BY code LIMIT 2`, [T])
     expect(styles).toHaveLength(2)
@@ -193,6 +198,16 @@ describe('products nobody spoke about yet', { timeout: SLOW_TEST_TIMEOUT_MS }, (
     expect((await read()).map((item) => item.sentence)).toEqual(['1 product: does it protect the rider?'])
     await said(styles[1]!.id, true)
     expect(await read()).toEqual([])
+
+    // Somebody said "no" without a reason, and it can protect: for who edits it and keeps the declarations, a row of its own.
+    await put('Style', styles[0]!.id, `"ppeCategory" = 'NOT_PPE', name = 'Race Boots (made up)', "productType" = 'OTHER'`)
+    const [again] = await read()
+    expect(again).toMatchObject({ state: 'SAID_NO', sentence: '1 product can protect the rider, and somebody said no without a reason: look once more.', words: { sentence: { key: 'PRODUCT_PROTECTION.SAID_NO', params: { count: 1 } } } })
+    await said(styles[1]!.id, false)
+    expect((await read()).map((item) => item.state).sort()).toEqual(['OPEN', 'SAID_NO'])
+    const turnsNow = await turns('PRODUCT_PROTECTION', row)
+    expect(turnsNow.owner!.sort()).toEqual(['OPEN', 'SAID_NO'])
+    for (const { id } of styles) await said(id, true)
   })
 
   it('where two companies have some, each has its row with its name, its number and its own list; the morning mail says what waits', async () => {

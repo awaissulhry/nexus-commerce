@@ -22,6 +22,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.fw-prepack-cell > strong,
+.fw-prepack-cell > .fw-prepack-sub {
+  flex: none;
+  white-space: nowrap;
+}
+
 .fw-prepack-sub {
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-2);

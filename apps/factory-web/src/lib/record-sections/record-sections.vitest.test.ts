@@ -193,6 +193,9 @@ describe('owb-of-lm25: a marked head keeps its whole title and its ⓘ in the to
         '  .fw-pt-head.is-marked:has(> .fw-pt-head-i) { padding-right: var(--nds-space-48); }',
         '  .fw-pt-head.is-marked .fw-pt-head-r { flex: 1 0 100%; justify-content: flex-start; }',
         '  .fw-pt-head.is-marked:has(> .fw-pt-head-i) > .fw-pt-head-r { margin-right: calc(-1 * var(--nds-space-48)); }',
+        '  /* …only the ⋯: it stands beside the ⓘ, never alone on a line of its own */',
+        '  .fw-pt-head.is-marked .fw-pt-head-r:not(:has(> :not(.nds-menu-wrap))) { flex: none; margin: 0 0 0 auto; }',
+        '  .fw-pt-head.is-marked:has(> .fw-pt-head-r > .nds-menu-wrap:only-child) { flex-wrap: nowrap; }',
       ].join('\n'),
     )
     // …and it comes after the all-width rule it narrows (same weight: the later one wins)
@@ -275,6 +278,18 @@ describe('owr-s2-kit: the section kit and the office flag as the prototype (v2.c
     expect(rules).toContain('.fw-pt-head-i .nds-detailpop-trigger.nds-btn > svg { width: 14px; height: 14px; }')
     const phone = rules.lastIndexOf('@container pt (max-width: 619px) {')
     expect(rules.slice(phone)).toMatch(/^@container pt \(max-width: 619px\) \{\n {2}\.fw-pt-head-i \.nds-detailpop-trigger\.nds-btn \{ width: 44px; height: 44px; \}\n\}/)
+  })
+  it('a section with no `pt` around it is that room itself: no page draws it without its narrow form', () => {
+    const own = /\.fw-pt-sec:not\(:is\(([^)]*)\) \*\) \{ container-name: sec pt; \}/.exec(rules)
+    expect(own).not.toBeNull()
+    expect(rules.indexOf('.fw-pt-sec { container: sec / inline-size;')).toBeLessThan(own!.index)
+    // Every other box of the web that is a `pt` stands in the list, and nothing else does.
+    const rooms = filesOf(SRC)
+      .filter((file) => file.endsWith('.css'))
+      .flatMap((file) => [...readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{[^{}]*\bcontainer(?:-name)?:\s*([^;}/]*)/g)])
+      .filter(([, selector, names]) => names!.trim().split(/\s+/).includes('pt') && !selector!.includes('.fw-pt-sec'))
+      .map(([, selector]) => selector!.trim())
+    expect(own![1]!.split(', ').sort()).toEqual(rooms.sort())
   })
   it('the office flag: 11.5 px, 700 (v2.css:78 `.flag`)', () => {
     const flag = read('lib/orders-sheet/view/office-cards.css').replace(/\/\*[\s\S]*?\*\//g, '')

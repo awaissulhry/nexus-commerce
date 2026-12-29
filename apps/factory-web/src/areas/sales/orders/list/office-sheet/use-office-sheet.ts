@@ -4,6 +4,7 @@ import { stepRowsPlanOf } from './step-rows' // N16 (Session 3): the rows Move N
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import type { Tone } from '@nexus/ui/primitives'
+import { useToast } from '@nexus/ui/components'
 import { useOfficeApi, useOfficeSession } from '../../../../../lib/session/context'
 import { companyPrefix } from '../../../../../lib/session/session'
 import { useLocale, useReader, useT } from '../../../../../lib/i18n/provider' // owr-a-f15b: + useLocale, useReader
@@ -31,6 +32,8 @@ import { asksProblems, tileTermOf, type TileAsk } from './map' // video fix PR-1
 import { NS, addLinePageOf, commitRouteOf, confirmPlanOf, csvOf, designerPlanOf, focusLineOf, orderKeyOf, pageOf, patchRow, pickedProductOf, pickedStyleOf, productPickOf, restrictPlanOf, rowOfKey, sheetOrderOf } from './map'
 import { findEveryStyle, type StyleOption } from '../../../inquiries/api' // owr-s1-f4a: the products a text line may take (the draft page's list)
 import { mapStylesOf } from '../../../inquiries/catalogue-model'
+import { useUndo } from '../../../../../lib/undo/use-undo'
+import { notRead, openAgain, ownWrites, restrictAll, withRowsOf } from './after-press'
 import { runGiveDesigner } from './give-designer' // owr-s2-38 step 2 (W-14c): ONE designer → given at once, no window
 // owr-s5-f1011 (plan-S2 F10 rows 38, 39, 41): the leather write, the size file (attach, open, take out), the line's mockup.
 import { leatherChoicesOf, lineKeyParts, patchLeather } from './map'
@@ -47,6 +50,7 @@ import { StoreError } from '../../../../../record-panels/store'
 import { sheetMaterialWords } from '@nexus/factory-domain/sales/orders-sheet/rules'
 import { useChatPanel } from '../../../../../lib/record-frame/chat-panel' // owr-s5-f1011 (row 43): the office's ONE chat panel
 import { deskChatOf } from '../../../../home/design-desk/model' // owr-s5-f1011 (row 43): the record a chat opens at (the design desk's rule)
+import { pageDayOf } from '../../../../../lib/i18n/clock'
 
 /**
  * owb-of3 steps 3–4 — the office Orders sheet's state: its read (`GET /sales/orders/sheet`, the filter and the search in the address:
@@ -98,7 +102,6 @@ export interface OfficeSheetModel {
   readonly updates: number
   readonly lastChange: string | null
   readonly flashKeys: readonly string[]
-  readonly notice: { readonly tone: Tone; readonly words: string } | null
   readonly window: OfficeWindowState | null
   /** THE Confirm window open now (bulk Confirm's run: its first order; `left` = orders still to confirm, this one included), or null. */
   readonly confirmWindow: { readonly requestId: string; readonly left: number } | null
@@ -122,8 +125,7 @@ export interface OfficeSheetActions {
   onWithdrawn(shown: boolean): void
   onCloseWindow(): void
   /** A window did its work: the sheet reads again and says what happened (words already in the person's language). */
-  onDone(words: string | null, tone?: Tone): void
-  onDismissNotice(): void
+  onDone(words: string | null, tone?: Tone, made?: string): void
   /** THE Confirm window confirmed its order: the run's next order comes, or the run ends and says what it did. */
   onConfirmed(): void
   /** The Undo of a confirm was answered: the list reads again. */
@@ -151,6 +153,16 @@ export function refusalWordsOf(error: unknown, t: Translate): string {
   }
   return t('office.refused.failed')
 }
+
+/** The orders a window worked on. */
+const idsOfWindow = (window: OfficeWindowState | null): readonly string[] =>
+  window === null || window.kind === 'pick' ? [] : 'rows' in window ? window.rows.map((row) => row.id) : 'row' in window ? [window.row.id] : [window.orderId]
+
+/** Windows that change an order and leave it in the list: its row is read again where it stands, so that nobody loses their place in a long list. */
+const IN_PLACE: ReadonlySet<OfficeWindowState['kind']> = new Set(['designer', 'picture', 'asks', 'review'])
+
+/** What was refused or left out is read before it goes. */
+const SAID_LONG_MS = 10_000
 
 /** The live events that touch the sheet: an order's, a request's (draft, sent, accepted …), a customer's ask. */
 export const sheetTouches = (change: { type: string }): boolean => listTouches(change) || change.type.startsWith('portal_order_request.') || change.type.startsWith('order_change_request.') || change.type.startsWith('order_line_ask.')
@@ -199,7 +211,11 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   const [updates, setUpdates] = useState(0)
   const [lastChange, setLastChange] = useState<string | null>(null)
   const [flashKeys, setFlashKeys] = useState<readonly string[]>([])
-  const [notice, setNotice] = useState<OfficeSheetModel['notice']>(null)
+  // What an act did is said at the foot of the page, where every message stands: never a line over the list, which moved the rows and stood out of
+  // sight when the person had scrolled. What was refused or left out stands long enough to be read.
+  const { toast } = useToast()
+  const { doneWithUndo } = useUndo()
+  const say = useCallback((words: string, tone: Tone = 'success') => toast(words, tone, tone === 'success' ? undefined : { duration: SAID_LONG_MS }), [toast])
   // `?new=1` (a door from another page): New order opens at once, for a person who may; FR-11 (R2 #6): `&party=<id>` with that customer chosen
   // (./new-order.ts: read only — the draft is made when the person presses "Start the order", never on load).
   const [shown, setShown] = useState<OfficeWindowState | null>(() => newOrderWindowOf(params, manage))
@@ -264,13 +280,40 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
       .then((answer) => setRows((current) => (current ? withPictures(current, answer.rows) : current)))
       .catch(() => undefined)
   }, 400)
+  const mine = useRef(ownWrites())
+  // Which rows to read again, kept from the moment they were asked for: a read that comes late still knows them. A row that the read does not bring
+  // waits behind "Show" as any other change does, so that nothing changes unseen.
+  const again = useRef(new Set<string>())
+  const readAgain = useCoalesced(() => {
+    const ids = again.current
+    again.current = new Set()
+    const shown = rowsRef.current?.length ?? 0
+    if (shown === 0 || ids.size === 0) return
+    readSheet(api, { life: filter, q, partyId, cursor: null, limit: Math.min(Math.max(shown, 1), SHEET_READ_MAX), withdrawn, f })
+      .then((answer) => {
+        const missing = notRead(rowsRef.current ?? [], answer.rows, ids)
+        setRows((current) => (current ? withRowsOf(current, answer.rows, ids) : current))
+        if (missing > 0) setUpdates((count) => count + missing)
+      })
+      .catch(() => setUpdates((count) => count + 1))
+  }, 400)
+  const rereadRows = useCallback(
+    (ids: readonly string[]) => {
+      for (const id of ids) again.current.add(id)
+      readAgain()
+    },
+    [readAgain],
+  )
   const live = useLive(
     (change) => {
       if (pictureSetSeen('office', change)) return rereadPictures()
       if (!sheetTouches(change)) return
-      setUpdates((count) => count + 1)
       setLastChange(new Date().toISOString())
       recount()
+      // What this person just did here is no news to them: their row is read again where it stands, and nothing waits behind "Show".
+      const own = mine.current.of(change)
+      if (own.length > 0) return rereadRows(own)
+      setUpdates((count) => count + 1)
     },
     () => setUpdates((count) => count + 1),
   )
@@ -302,6 +345,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
       if (!found) return { kind: 'REFUSED', words: t('office.refused.gone') }
       const { row, line } = found
       const route = commitRouteOf(row, line, commit.column, commit.value)
+      if (route.kind !== 'refused' && route.kind !== 'review') mine.current.add(row.id)
       if (route.kind === 'refused') return { kind: 'REFUSED', words: t(`office.refused.${route.why}`) }
       if (route.kind === 'review') {
         setShown({ kind: 'review', row, lineId: route.lineId, sizes: route.sizes })
@@ -338,7 +382,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
         setRows((current) => current?.map((entry) => (orderKeyOf(entry) === commit.orderKey ? saved : entry)) ?? current)
         return { kind: 'SAVED' }
       } catch (error) {
-        return { kind: 'REFUSED', words: refusalWordsOf(error, t) }
+        return { kind: 'REFUSED', words: refusalWordsOf(error, t), ...(isApiError(error) && error.kind === 'conflict' ? { stale: true } : {}) }
       }
     },
     [port, t],
@@ -401,7 +445,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
         // Row 39: the file opens through its preview address (files.read and the measurements wall: the server's; each opening audited).
         void previewLink(api, file.id)
           .then(({ preview }) => window.open(browserAddress(preview.url), '_blank', 'noopener'))
-          .catch((error: unknown) => setNotice({ tone: 'warning', words: refusalWordsOf(error, t) }))
+          .catch((error: unknown) => say(refusalWordsOf(error, t), 'warning'))
         return
       }
       // Row 39 (prototype sheet.js:100 × "Take the file out"): by the file's version; the sheet reads again.
@@ -409,7 +453,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
       void port
         .removeFile(row.id, file.id, file.version, newIdempotencyKey())
         .then(() => load(null))
-        .catch((error: unknown) => setNotice({ tone: 'warning', words: refusalWordsOf(error, t) }))
+        .catch((error: unknown) => say(refusalWordsOf(error, t), 'warning'))
     },
     [lineOf, router, prefix, api, port, load, t],
   )
@@ -417,10 +461,9 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
     (lineKey: string, file: File) => {
       const found = lineOf(lineKey)
       if (!found || found.row.kind !== 'REQUEST') return
-      setNotice(null)
       void attachSizeFile(port, found.row.id, found.line.id, file)
         .then(() => load(null))
-        .catch((error: unknown) => setNotice({ tone: 'warning', words: error instanceof StoreError ? t('office.refused.failed') : refusalWordsOf(error, t) }))
+        .catch((error: unknown) => say(error instanceof StoreError ? t('office.refused.failed') : refusalWordsOf(error, t), 'warning'))
     },
     [lineOf, port, load, t],
   )
@@ -442,12 +485,11 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
       const keys = new Set(chosen.map(orderKeyOf))
       const before = new Map(chosen.map((row) => [orderKeyOf(row), row]))
       const draw = (next: (row: SheetRowRead) => SheetRowRead) => setRows((current) => current?.map((row) => (keys.has(orderKeyOf(row)) ? next(row) : row)) ?? current)
-      setNotice(null)
       draw((row) => ({ ...row, unread, news: unread ? row.news : { ...row.news, newOrder: false, newFiles: 0, newMessages: 0 } }))
       const one = chosen[0]!
       void (chosen.length === 1 ? markOrder(api, 'office', one.kind, one.id, unread) : markOrders(api, 'office', chosen.map((row) => row.id), unread)).catch((error: unknown) => {
         draw((row) => ({ ...row, unread: before.get(orderKeyOf(row))?.unread ?? row.unread, news: before.get(orderKeyOf(row))?.news ?? row.news }))
-        setNotice({ tone: 'warning', words: refusalWordsOf(error, t) })
+        say(refusalWordsOf(error, t), 'warning')
       })
     },
     [api, t],
@@ -456,7 +498,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
     (keys: readonly string[], unread: boolean) => {
       const chosen = (rowsRef.current ?? []).filter((row) => keys.includes(orderKeyOf(row)) && markRowOpen(row) && row.unread !== unread)
       markRows(chosen, unread)
-      if (chosen.length > MARK_MANY_MAX) setNotice({ tone: 'info', words: t('office.bulk.markMany', { max: MARK_MANY_MAX }) })
+      if (chosen.length > MARK_MANY_MAX) say(t('office.bulk.markMany', { max: MARK_MANY_MAX }), 'info')
     },
     [markRows, t],
   )
@@ -530,7 +572,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   const onNewOrder = useCallback(
     async (seed: { column: SheetColumnId; value: string }) => {
       if (!manage) {
-        setNotice({ tone: 'warning', words: t('office.refused.forbidden') })
+        say(t('office.refused.forbidden'), 'warning')
         return
       }
       setShown({ kind: 'pick', seed })
@@ -551,14 +593,13 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
       if (receipt.held > 0) parts.push(t('office.bulk.skippedHeld', { count: receipt.held }))
       if (receipt.other > 0) parts.push(t('office.bulk.skippedOther', { count: receipt.other }))
       if (receipt.left > 0) parts.push(t('office.bulk.left', { count: receipt.left }))
-      setNotice({ tone: receipt.left > 0 || receipt.done === 0 ? 'warning' : 'success', words: parts.join(' · ') })
+      say(parts.join(' · '), receipt.left > 0 || receipt.done === 0 ? 'warning' : 'success')
     },
     [t],
   )
   const runConfirm = useCallback(
     (keys: readonly string[]) => {
       const next = confirmRunOf(confirmPlanOf(rowsRef.current ?? [], keys))
-      setNotice(null)
       if (next.queue.length > 0) setRun(next)
       else sayReceipt(receiptOf(next)) // nothing to confirm: only what was skipped is said
     },
@@ -589,31 +630,43 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   const runRestrict = useCallback(
     async (keys: readonly string[]) => {
       const plan = restrictPlanOf(rowsRef.current ?? [], keys)
-      let done = 0
-      let refused = 0
-      for (const row of plan.go) {
-        try {
-          // owr-s2-fl4 (full list row 10): an order by its own route, a Draft / Sent order by the request's
-          if (row.kind === 'ORDER') await restrictOrder(api, row.id, { version: row.version, restricted: true })
-          else await restrictRequest(api, row.id, { version: row.version, restricted: true })
-          done++
-        } catch {
-          refused++
-        }
+      const set = async (row: Pick<SheetRowRead, 'kind' | 'id'>, version: number, restricted: boolean, key?: string): Promise<{ readonly version: number; readonly changed: boolean }> => {
+        mine.current.add(row.id)
+        // owr-s2-fl4 (full list row 10): an order by its own route, a Draft / Sent order by the request's
+        const answer =
+          row.kind === 'ORDER'
+            ? await restrictOrder(api, row.id, { version, restricted }, key).then(({ order, changed }) => ({ version: order.version, changed: changed === true }))
+            : await restrictRequest(api, row.id, { version, restricted }, key).then(({ request, changed }) => ({ version: request.version, changed: changed === true }))
+        setRows((current) => current?.map((entry) => (entry.kind === row.kind && entry.id === row.id ? { ...entry, restricted, version: answer.version } : entry)) ?? current)
+        return answer
       }
-      const parts = [t('office.bulk.restricted', { count: done })]
-      if (plan.other > 0) parts.push(t('office.bulk.skippedNotOrder', { count: plan.other }))
+      const { done, already, refused, error } = await restrictAll(plan.go, (row) => set(row, row.version, true))
+      const parts = [t('office.bulk.restricted', { count: done.length })]
+      if (plan.other + already > 0) parts.push(t('office.bulk.skippedNotOrder', { count: plan.other + already }))
       if (refused > 0) parts.push(t('office.bulk.refused', { count: refused }))
-      setNotice({ tone: refused > 0 || done === 0 ? 'warning' : 'success', words: parts.join(' · ') })
-      void load(null)
+      rereadRows(plan.go.map((row) => row.id)) // each row where it stands: the ticked ones never jump to the top of the list
+      // One order alone: why it was refused, not that none was.
+      if (done.length === 0) return say(refused === 1 && plan.other + already === 0 ? refusalWordsOf(error, t) : parts.join(' · '), 'warning')
+      // The way back opens each again, by the version this press made: what somebody changed since stays as it is, and is counted.
+      doneWithUndo({
+        message: parts.join(' · '),
+        undo: async (key) => {
+          const { opened, lost } = await openAgain(done, (one, n) => set(one.row, one.version, false, `${key}-${n}`))
+          rereadRows(done.map((one) => one.row.id))
+          if (lost) return 'lost'
+          if (opened === done.length) return 'undone'
+          say([t('office.bulk.opened', { count: opened }), t('office.bulk.refused', { count: done.length - opened })].join(' · '), 'warning')
+          return 'said'
+        },
+      })
     },
-    [api, t, load],
+    [api, t, rereadRows, say, doneWithUndo],
   )
   const lifeT = useT('order-life')
   const runExport = useCallback(
     (keys: readonly string[]) => {
       const text = csvOf(rowsRef.current ?? [], keys, t, (row) => lifeT(row.refused ? 'note.REFUSED' : `life.${row.life}`))
-      downloadText(`orders-${new Date().toISOString().slice(0, 10)}.csv`, text)
+      downloadText(`orders-${pageDayOf(new Date())}.csv`, text)
     },
     [t, lifeT],
   )
@@ -628,18 +681,18 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
       const plan = designerPlanOf(rowsRef.current ?? [], keys)
       const skipped = plan.already + plan.other
       designerRunning.current = true
-      setNotice(null)
+      for (const row of plan.go) mine.current.add(row.id)
       void runGiveDesigner(api, plan.go, skipped, t, (error) => refusalWordsOf(error, t))
         .then((run) => {
           if (run.kind === 'pick') return setShown({ kind: 'designer', rows: plan.go, skipped })
-          setNotice({ tone: run.tone, words: run.words })
-          if (run.gave) void load(null)
+          say(run.words, run.tone)
+          if (run.gave) rereadRows(plan.go.map((row) => row.id))
         })
         .finally(() => {
           designerRunning.current = false
         })
     },
-    [api, t, load],
+    [api, t, rereadRows, say],
   )
   // owb-of-wf2 (O6; prototype sheet.js sheetBulk): the design's office bulk bar — Confirm · Give the graphics to the designer · Restrict on
   // the floor · Export. No "Delete the drafts" here: an office person deletes ONE draft through its P row's bin ("Delete this draft").
@@ -692,7 +745,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   // owr-s1-f4b (F4; P app.js:96 sheetGo): "Open the sheet" names a line — its product cell takes the cursor once the rows hold it.
   const cellLine = params?.get(SHEET_CELL_PARAM) ?? null
   const focusLine = useMemo(() => focusLineOf(rows, cellLine), [rows, cellLine])
-  const model: OfficeSheetModel = { focusLine, prefix, companyId, manage, filter, q, bar: officeBar.term(address), view, withdrawnShown: withdrawn, rows, orders, tiles, counts, more: cursor !== null, loading, problem, live, updates, lastChange: newest, flashKeys, notice, window: shown, confirmWindow: run && run.queue[0] ? { requestId: run.queue[0], left: run.queue.length } : null, pictures }
+  const model: OfficeSheetModel = { focusLine, prefix, companyId, manage, filter, q, bar: officeBar.term(address), view, withdrawnShown: withdrawn, rows, orders, tiles, counts, more: cursor !== null, loading, problem, live, updates, lastChange: newest, flashKeys, window: shown, confirmWindow: run && run.queue[0] ? { requestId: run.queue[0], left: run.queue.length } : null, pictures }
   const actions: OfficeSheetActions = {
     // N33: the tab picks the state; the bar's several go. Video fix PR-1 (O1): a tile's own field of the bar goes in beside it (Late).
     onFilter: (next, bar) => {
@@ -709,12 +762,13 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
     onView: (next) => go({ view: next }),
     onWithdrawn: (shown) => go({ withdrawn: shown }),
     onCloseWindow: () => setShown(null),
-    onDone: (words, tone = 'success') => {
+    onDone: (words, tone = 'success', made) => {
+      for (const id of [...idsOfWindow(shown), ...(made ? [made] : [])]) mine.current.add(id)
       setShown(null)
-      if (words) setNotice({ tone, words })
-      void load(null)
+      if (words) say(words, tone)
+      if (shown && IN_PLACE.has(shown.kind)) rereadRows(idsOfWindow(shown))
+      else void load(null)
     },
-    onDismissNotice: () => setNotice(null),
     onConfirmed,
     onUndone: () => void load(null),
     onConfirmClose,

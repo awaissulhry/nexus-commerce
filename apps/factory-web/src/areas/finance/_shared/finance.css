@@ -546,3 +546,32 @@ fieldset.fw-fin-choices {
 .fw-fin-pick {
   width: 100%;
 }
+
+/* The checks: beside a wide answer the check's own words stood letter by letter. In a narrow box the answer goes on below them; on a phone each has
+   a line of its own. */
+.fw-fin-checks {
+  container: fw-fin-checks / inline-size;
+  min-width: 0;
+}
+
+@container fw-fin-checks (max-width: 50rem) {
+  .fw-fin-checks .nds-checklist-item {
+    grid-template-columns: minmax(6.5rem, max-content) minmax(0, 1fr);
+  }
+
+  .fw-fin-checks .nds-checklist-fixes {
+    grid-column: 2;
+    justify-self: stretch;
+    white-space: normal;
+  }
+}
+
+@container fw-fin-checks (max-width: 26rem) {
+  .fw-fin-checks .nds-checklist-item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fw-fin-checks .nds-checklist-fixes {
+    grid-column: 1;
+  }
+}

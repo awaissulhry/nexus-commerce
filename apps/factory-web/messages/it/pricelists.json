@@ -360,9 +360,12 @@
       "body": "Nessun cliente ha ancora questo listino.",
       "base": "Un listino base prezza ogni cliente senza listino proprio: qui non serve nessuno."
     },
+    "notAt": "Un altro listino con {companies}",
+    "atCompanies": "Con {companies}",
     "fallbackOf": "Listini che usano questo come riserva: {lists}.",
     "addTitle": "Dai {code} ai clienti",
     "addBody": "Ogni cliente scelto avrà questo listino come predefinito (in {currency}); le nuove offerte prenderanno i prezzi da qui.",
+    "addOnlyWith": "Vale solo con {company}: un listino che hanno per tutte le aziende resta per le altre.",
     "search": "Cliente",
     "searchPlaceholder": "Nome, codice o partita IVA",
     "none": "Nessun cliente trovato",

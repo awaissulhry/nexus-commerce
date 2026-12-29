@@ -37,6 +37,7 @@ import type { CutOrderRecordActions, CutOrderRecordModel } from './CutOrderRecor
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../../../lib/i18n/rights'
 import { pliesHeld } from '../../model' // owr-s5-gh-plies (S5-05)
+import { sized } from '../../../../../../lib/size'
 
 /** A part of the record still being read, or failed with Try again. */
 function PartState({ label, part, onRetry }: { label: string; part: Part<unknown>; onRetry?: () => void }) {
@@ -225,7 +226,7 @@ export function LaysTab({ record, model, actions }: { record: CutOrderRecord; mo
             cells: [
               line.workOrder.number,
               line.style.code,
-              `${line.colourway.code} ${line.size}`,
+              `${line.colourway.code} ${sized(line.size)}`,
               line.ratio === null ? '—' : String(line.ratio),
               t('lines.garmentsOf', { garments: line.quantity, cell: line.cellQuantity }),
             ],
@@ -256,7 +257,7 @@ export function PiecesTab({ record, model, actions }: { record: CutOrderRecord; 
           stackOnPhone
           columns={[t('pieces.col.size'), t('pieces.col.ordered'), t('pieces.col.cut'), t('pieces.col.recut'), t('pieces.col.difference')]}
           align={['left', 'right', 'right', 'right', 'right']}
-          rows={recon.sizes.map((size) => ({ id: size.size, cells: [size.size, String(size.ordered), String(size.cut), String(size.recut), signed(size.difference)] }))}
+          rows={recon.sizes.map((size) => ({ id: size.size, cells: [sized(size.size), String(size.ordered), String(size.cut), String(size.recut), signed(size.difference)] }))}
         />
       </Card>
       <Card padded className="fw-cutting-card">
@@ -270,7 +271,7 @@ export function PiecesTab({ record, model, actions }: { record: CutOrderRecord; 
             id: line.id,
             cells: [
               line.workOrder.number,
-              `${line.colourway.code} ${line.size}`,
+              `${line.colourway.code} ${sized(line.size)}`,
               String(line.ordered),
               String(line.cut),
               String(line.recut),
@@ -408,8 +409,8 @@ export function TicketsTab({ record, model, actions }: { record: CutOrderRecord;
     return [
       { colId: 'number', headerName: t('tickets.col.number'), minWidth: 160, flex: 1.1, cellRenderer: NumberCell, valueGetter: (params) => params.data?.number ?? '' },
       { colId: 'status', headerName: t('tickets.col.status'), minWidth: 170, flex: 1.2, cellRenderer: StatusCell },
-      { colId: 'started', headerName: t('tickets.col.started'), minWidth: 130, flex: 0.9, valueGetter: (params) => (params.data ? at(params.data.startedAt) : '') },
-      { colId: 'done', headerName: t('tickets.col.done'), minWidth: 130, flex: 0.9, valueGetter: (params) => (params.data ? at(params.data.doneAt) : '') },
+      { colId: 'started', headerName: t('tickets.col.started'), minWidth: 146, flex: 0.9, valueGetter: (params) => (params.data ? at(params.data.startedAt) : '') },
+      { colId: 'done', headerName: t('tickets.col.done'), minWidth: 146, flex: 0.9, valueGetter: (params) => (params.data ? at(params.data.doneAt) : '') },
       actionsColumn<CutTicket>({ items: ticketMenu, menuLabel: (data) => t('tickets.rowMenu', { number: data.number }) }),
     ]
   }, [t, say, place.locale, place.timeZone, model.can, model.busy, model.prefix, record.cutOrder.id, actions])

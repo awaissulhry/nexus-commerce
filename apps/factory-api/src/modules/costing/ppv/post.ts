@@ -1,14 +1,16 @@
 import type { Prisma } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
 import type { PpvSkipView } from '@nexus/factory-domain/costing/ppv/contracts'
 import { invoicedBaseQuantity, orderPaidPerBase, paidPerBase, ppvDifference, ppvKeys, PPV_SKIP_WORDS, type PpvAt, type PpvSkip } from '@nexus/factory-domain/costing/ppv/rules'
 import { convertUnit } from '@nexus/factory-domain/money/currency/convert'
 import { markMoney } from '@nexus/factory-domain/money/marked'
+import { priceIsKnown } from '@nexus/factory-domain/purchasing/price-after/price-after'
 import type { CommandTools } from '../../../core/command'
 import { dayRate } from '../../../platform/currency/service'
 import { frozenStandards, standardFor, unique, type Reader } from '../actual/store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Taking a purchase price variance (B-W2b-407; FIN-031): ONE planner per document, read only (planReceipt, planInvoice),
@@ -78,7 +80,7 @@ async function inCurrency(db: Reader, paid: string, from: string, to: string, da
 export async function planReceipt(db: Reader, receiptId: string, ids: () => string = newId): Promise<PpvPlan | null> {
   const receipt = await db.goodsReceipt.findUnique({ where: { id: receiptId }, select: { id: true, companyId: true, siteId: true, number: true, supplierId: true, kind: true, status: true, receivedAt: true } })
   if (!receipt) return null
-  const day = businessDate(receipt.receivedAt)
+  const day = await companyDay(db, receipt.companyId, receipt.receivedAt)
   const lines = await db.goodsReceiptLine.findMany({ where: { receiptId }, select: { id: true, seq: true, itemId: true, baseQuantity: true, purchaseOrderLineId: true }, orderBy: { seq: 'asc' } })
   const plan = { at: 'RECEIPT' as const, companyId: receipt.companyId, documentId: receipt.id, number: receipt.number, ready: receipt.status === 'POSTED', status: receipt.status, day }
   if (receipt.kind === 'CUSTOMER_SUPPLIED') return { ...plan, drafts: [], skipped: lines.map((line) => skip(line.id, line.seq, 'CUSTOMER_OWNED')) }
@@ -100,6 +102,10 @@ export async function planReceipt(db: Reader, receiptId: string, ids: () => stri
     const orderLine = line.purchaseOrderLineId ? orderLines.get(line.purchaseOrderLineId) : undefined
     if (!orderLine) {
       skipped.push(skip(line.id, line.seq, 'NO_ORDER_LINE'))
+      continue
+    }
+    if (!priceIsKnown(orderLine.unitPrice)) {
+      skipped.push(skip(line.id, line.seq, 'NO_PRICE'))
       continue
     }
     if (!line.baseQuantity.greaterThan(0)) {

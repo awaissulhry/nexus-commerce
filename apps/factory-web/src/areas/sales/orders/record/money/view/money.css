@@ -28,7 +28,7 @@
    under it — the kit's own S rule gives every head control a line of its own; this is the Money tab's alone (the kit is untouched). */
 @container pt (max-width: 719px) {
   .fw-om .fw-pt-head { column-gap: var(--nds-space-8); }
-  .fw-om .fw-pt-head-t { flex: 1 1 0; }
+  .fw-om .fw-pt-head-t, .fw-om .fw-pt-head-t.is-marked { flex: 1 1 0; }
   .fw-om .fw-pt-head-r { display: contents; }
   .fw-om .fw-pt-head-r > .nds-menu-wrap, .fw-om .fw-pt-head-r > .nds-detailpop-trigger { flex: none; }
   .fw-om .fw-pt-head-r > .nds-btn:not(.icon), .fw-om .fw-pt-head-r > .nds-tooltip { order: 10; }
@@ -200,7 +200,7 @@
 
 /* ── 4 · Price check (F-OM-301): one row per line, by the list's own room — blocks under 600 px (line + check on the first line, the
    amounts, the difference); Line · Pieces · Our amount · Customer's amount · Check · Difference from 600 ── */
-.fw-om-pc-a { flex-wrap: wrap; gap: var(--nds-space-4) var(--nds-space-6); }
+.fw-pt-inline.fw-om-pc-a { flex-wrap: wrap; gap: var(--nds-space-4) var(--nds-space-6); }
 .fw-om-pc-take { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8) var(--nds-space-12); flex-wrap: wrap; padding: var(--nds-space-8) var(--nds-space-10); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-raised); font-size: var(--nds-font-size-sm); }
 .fw-om-pc-acc { margin: 0; display: flex; gap: var(--nds-space-8); align-items: flex-start; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 .fw-om-pc-acc > svg { flex: none; margin-top: var(--nds-space-2); color: var(--nds-text-muted); }
@@ -218,8 +218,9 @@
 .fw-om-pc-w { display: none; }
 .fw-om-pcr.is-hd { display: none; font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-muted); padding: 0 var(--nds-space-2) var(--nds-space-6); border-bottom: 1px solid var(--nds-border); }
 .fw-om-pcr.is-tot { font-weight: var(--nds-font-weight-bold); border-bottom: 0; border-top: 1px solid var(--nds-border); }
-@container ompcl (min-width: 600px) {
-  .fw-om-pcr, .fw-om-pcr.is-hd { grid-template-columns: minmax(0, 1.5fr) 64px 140px 140px minmax(0, 1fr) 150px; grid-template-areas: none; }
+/* Six columns from the room that holds each one's own words ("≠ Diverso", "Verifica"); under it the lines stand as on a phone. */
+@container ompcl (min-width: 700px) {
+  .fw-om-pcr, .fw-om-pcr.is-hd { grid-template-columns: minmax(0, 1.5fr) 56px minmax(0, 130px) minmax(0, 130px) minmax(88px, 1fr) minmax(0, 140px); grid-template-areas: none; }
   .fw-om-pcr.is-hd { display: grid; }
   .fw-om-pcr > div { grid-area: auto; }
   .fw-om-pc-o { display: none; }

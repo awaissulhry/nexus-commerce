@@ -4,7 +4,7 @@ import type { Locale } from '../../../lib/i18n/locales'
 import { STOCK_VALUE_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { termOfAddress, withOlder } from '../../../list-frame/filters/model' // N33
 import { VALUATION_CATEGORIES, type CompanyMethod, type LayerKey, type Valuation, type ValuationCategory, type ValuationRow } from './api'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageDayOf } from '../../../lib/i18n/clock'
 
 /**
  * Finance › Reports › Stock valuation (SCR-239): the pure rules — who may see what (the stock with inventory.stock.view,
@@ -78,9 +78,9 @@ export const reportsHref = (prefix: string, address: ValuationAddress): string =
 /** The dated paper for the accountant (design tab:print), in a new tab, with the same view. */
 export const printHref = (prefix: string, address: ValuationAddress): string => `${prefix}/finance/reports/print${queryString(address)}`
 
-/** Today in Rome (the sites' default zone), YYYY-MM-DD. */
-export function romeToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+/** Today at the company of the page, YYYY-MM-DD. */
+export function companyToday(now: Date = new Date()): string {
+  return pageDayOf(now)
 }
 
 // ---- rows -----------------------------------------------------------------------------------------------------------------

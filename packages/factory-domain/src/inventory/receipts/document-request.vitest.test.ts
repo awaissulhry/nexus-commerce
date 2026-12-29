@@ -27,7 +27,7 @@ describe('the standard mail', () => {
 
   it("in Italian: the supplier's DDT and its date, each document with the supplier's own lot refs, the note under the list", () => {
     const mail = documentRequestMail({ language: 'it', receiptNumber: 'GR-2026-0007', supplierDdtNumber: 'DDT-881', supplierDdtDate: '2026-10-28', asked, note: '  Ci servono entro venerdì.  ' })
-    expect(mail.subject).toBe('Documenti mancanti — vostro DDT DDT-881, nostro ricevimento GR-2026-0007')
+    expect(mail.subject).toBe('Documenti mancanti: vostro DDT DDT-881')
     expect(mail.body).toBe(
       [
         'Buongiorno,',
@@ -47,7 +47,7 @@ describe('the standard mail', () => {
 
   it('in English, without a note; only the delivery note asked: no word of quarantine', () => {
     const mail = documentRequestMail({ language: 'en', receiptNumber: 'GR-2026-0007', supplierDdtNumber: null, supplierDdtDate: null, asked: asked.filter((entry) => entry.lot === null), note: '   ' })
-    expect(mail.subject).toBe('Missing documents — our receipt GR-2026-0007')
+    expect(mail.subject).toBe('Papers missing: delivery GR-2026-0007')
     expect(mail.body).toBe(['Hello,', '', 'for the goods we received (our receipt GR-2026-0007) we are missing these documents:', '- a copy of the delivery note (DDT)', '', 'You can answer this e-mail with the documents attached.', '', 'Thank you and kind regards'].join('\n'))
     expect(JSON.stringify(mail)).not.toMatch(/€|EUR|price|prezz|quarant/i)
   })

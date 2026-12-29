@@ -5,6 +5,7 @@ import { LABEL_WAITS } from '@nexus/factory-domain/quality/release/basket'
 import { asksNoLabelPoints } from '@nexus/factory-domain/production/serials/owed'
 import type { CheckBasket, Checks, PassBody, PassResult, Wait, WaitingRow } from './api'
 import { pageDayOf } from '../../../lib/i18n/clock'
+import { sized } from '../../../lib/size'
 
 /**
  * The Quality check page's rules, without React or the network.
@@ -50,7 +51,7 @@ export function customersOf(rows: readonly { readonly customer: Customer }[]): {
 
 /** "Jacket · L" */
 /** `toMeasure`: the words for a piece made to one person's measures (its size is only where the pattern starts). */
-export const pieceName = (row: Pick<WaitingRow, 'label' | 'size' | 'toMeasure'>, toMeasure: string): string => [row.label, row.toMeasure ? toMeasure : row.size].filter(Boolean).join(' · ')
+export const pieceName = (row: Pick<WaitingRow, 'label' | 'size' | 'toMeasure'>, toMeasure: string): string => [row.label, row.toMeasure ? toMeasure : sized(row.size)].filter(Boolean).join(' · ')
 
 export interface Group<Row> {
   readonly key: string

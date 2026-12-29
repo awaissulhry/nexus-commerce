@@ -5,7 +5,7 @@ import { passChecks } from '../../../platform/overrides/overrides' // owr-s4-ov6
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { Measures } from '@nexus/factory-domain/product/mtm-rules/rules'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import type { NewProfileBody, NewRevisionBody, ProfilesQuery } from '@nexus/factory-domain/sales/mtm/contracts'
@@ -43,6 +43,7 @@ import {
   type ProfileRow,
   type Reader,
 } from './store'
+import { dayToSay, groupToday, testOnItsDay, zoneToSay } from '../../../core/today'
 
 /**
  * Rider profiles (B-W2b-358; B-W1-18 deferred on 10-28 comes back here; SAL-285, SAL-291; design sales.mtm "Rider profiles",
@@ -88,7 +89,7 @@ export const riderWall = (actor: Actor): Prisma.MeasurementProfileWhereInput => 
 
 /** The fittings still to come of these revisions, the earliest first. */
 const fittingsAhead = async (db: Reader, revisionIds: readonly string[], now: Date) =>
-  revisionIds.length === 0 ? [] : db.appointment.findMany({ where: { measurementProfileId: { in: [...revisionIds] }, kind: 'FITTING', status: 'BOOKED', startsAt: { gte: now } }, select: { measurementProfileId: true, startsAt: true }, orderBy: [{ startsAt: 'asc' }, { id: 'asc' }] })
+  revisionIds.length === 0 ? [] : db.appointment.findMany({ where: { measurementProfileId: { in: [...revisionIds] }, kind: 'FITTING', status: 'BOOKED', startsAt: { gte: now } }, select: { companyId: true, measurementProfileId: true, startsAt: true }, orderBy: [{ startsAt: 'asc' }, { id: 'asc' }] })
 
 /**
  * GET /sales/mtm/profiles. N33: the filter bar's customer and garment type narrow the read; the review, the day taken and the next
@@ -99,7 +100,6 @@ export async function listProfiles(caller: CommandCaller, query: ProfilesQuery) 
   const actor = actorOf(context)
   if (query.partyId !== undefined && !can(actor, SALES_MEASUREMENTS_VIEW, { partyId: query.partyId })) throw new NotFoundError('Customer not found.')
   const now = serverClock.now()
-  const today = businessDate(now)
   const asks = asksOf(actor, RIDER_FILTERS, query.f) // N33
   const where: Prisma.MeasurementProfileWhereInput = {
     AND: [
@@ -117,6 +117,10 @@ export async function listProfiles(caller: CommandCaller, query: ProfilesQuery) 
     ],
   }
   return caller.withClient(async (db) => {
+    const days = await groupToday(db, now)
+    // A rider's days are said on the clock of the customer's company; a fitting's on its own.
+    const takenOn = (row: ProfileRow): BusinessDate => businessDate(row.takenAt, zoneToSay(days, row.party.companyId))
+    const old = (row: ProfileRow): boolean => isOld(takenOn(row), dayToSay(days, row.party.companyId))
     const all = await db.measurementProfile.findMany({ where, select: PROFILE_SELECT, orderBy: [{ partyId: 'asc' }, { riderName: 'asc' }, { garmentType: 'asc' }, { revision: 'desc' }] }) // N33: every rider: the filters and the tiles come after
     const chains = new Map<string, ProfileRow[]>()
     for (const row of all) chains.set(keyOf(row), [...(chains.get(keyOf(row)) ?? []), row])
@@ -125,27 +129,27 @@ export async function listProfiles(caller: CommandCaller, query: ProfilesQuery) 
     const nextFittingOf = (row: ProfileRow): string | null => {
       const ids = new Set((chains.get(keyOf(row)) ?? []).map((revision) => revision.id))
       const fitting = ahead.find((entry) => entry.measurementProfileId !== null && ids.has(entry.measurementProfileId))
-      return fitting ? businessDate(fitting.startsAt) : null
+      return fitting ? businessDate(fitting.startsAt, days.zone(fitting.companyId)) : null
     }
-    const values = { customer: (row: ProfileRow) => row.partyId, garment: (row: ProfileRow) => row.garmentType, review: (row: ProfileRow) => row.reviewStatus, taken: (row: ProfileRow) => businessDate(row.takenAt), nextFitting: nextFittingOf }
-    const only = (...keys: string[]) => rowTest<typeof RIDER_FILTERS, ProfileRow>(RIDER_FILTERS, new Map([...asks].filter(([key]) => keys.includes(key))), values, today)
+    const values = { customer: (row: ProfileRow) => row.partyId, garment: (row: ProfileRow) => row.garmentType, review: (row: ProfileRow) => row.reviewStatus, taken: takenOn, nextFitting: nextFittingOf }
+    const only = (...keys: string[]) => testOnItsDay<ProfileRow>(days, (day) => rowTest<typeof RIDER_FILTERS, ProfileRow>(RIDER_FILTERS, new Map([...asks].filter(([key]) => keys.includes(key))), values, day), (row) => row.party.companyId)
     const latest = [...chains.values()].map((rows) => rows[0]!).filter(only('taken', 'nextFitting'))
     // B-W2b-371 (XF2:03): each tile counts the riders its filter shows; "outside" is known only where a unit was checked.
     const ranges = await rangesOf(db, latest, now)
-    const fitted = await fittingWeek(db, actor, today)
+    const fitted = await fittingWeek(db, actor, days)
     const fitsThisWeek = (row: ProfileRow): boolean => (chains.get(keyOf(row)) ?? []).some((revision) => fitted.has(revision.id))
     const known = latest.filter((row) => ranges.get(row.id)?.inside !== null && ranges.get(row.id)?.inside !== undefined)
     const tiles = {
       waitingReview: latest.filter((row) => row.reviewStatus === 'WAITING').length,
       needMore: latest.filter((row) => row.reviewStatus === 'NEED_MORE').length,
-      older: latest.filter((row) => isOld(businessDate(row.takenAt), today)).length,
+      older: latest.filter(old).length,
       fittingsThisWeek: latest.filter(fitsThisWeek).length,
       outsideRange: known.length === 0 ? null : known.filter((row) => ranges.get(row.id)?.inside === false).length,
     }
     const shown = latest
       .filter(only('review')) // N33
       .filter((row) => (query.review ? row.reviewStatus === query.review : true))
-      .filter((row) => (query.old === undefined ? true : isOld(businessDate(row.takenAt), today) === (query.old === 'true')))
+      .filter((row) => (query.old === undefined ? true : old(row) === (query.old === 'true')))
       .filter((row) => (query.range === undefined ? true : ranges.get(row.id)?.inside === (query.range === 'inside')))
       .filter((row) => (query.fittings === undefined ? true : fitsThisWeek(row)))
       .sort((a, b) => b.takenAt.getTime() - a.takenAt.getTime() || (a.id < b.id ? -1 : 1))
@@ -175,7 +179,7 @@ export async function listProfiles(caller: CommandCaller, query: ProfilesQuery) 
           review: { status: row.reviewStatus as ReviewStatus, at: row.reviewedAt ? toUtcIso(row.reviewedAt) : null },
           byLink: row.submittedViaLinkId !== null,
           privacyNoticeAt: toUtcIso(row.privacyNoticeAt),
-          old: isOld(businessDate(row.takenAt), today),
+          old: old(row),
           openUnits: open.filter((line) => line.measurementProfileId !== null && ids.has(line.measurementProfileId)).length,
           nextFittingAt: fitting ? toUtcIso(fitting.startsAt) : null,
           range: { inside: ranges.get(row.id)?.inside ?? null, points: [...(ranges.get(row.id)?.points ?? [])] },
@@ -221,6 +225,7 @@ export async function getProfile(caller: CommandCaller, profileId: string) {
   if (!row) throw profileNotFound()
   assertMayProfile(context, row.partyId)
   return caller.withClient(async (db) => {
+    const zone = zoneToSay(await groupToday(db, now), row.party.companyId)
     const chain = await chainOf(db, row)
     const latest = chain.at(-1)!
     const party = await db.party.findUnique({ where: { id: row.partyId }, select: { code: true, legalName: true } })
@@ -242,7 +247,7 @@ export async function getProfile(caller: CommandCaller, profileId: string) {
       riderName: row.riderName,
       garmentType: row.garmentType,
       latestId: latest.id,
-      revisions: [...chain].reverse().map((revision) => revisionViewOf(revision, names, now)),
+      revisions: [...chain].reverse().map((revision) => revisionViewOf(revision, names, zone, now)),
       template: template ? { id: template.id, code: template.code, name: template.name, rulesOn: template.rulesOn, points: pointViewsOf(template) } : null,
       review: { ...reviewMay(context, latest, latest.revision, now), checks: { on: checks.on, warnings: checks.warnings, blocks: checks.blocks.map((issue) => ({ path: issue.path.replace('body/values/', 'measurements/'), message: issue.message })) }, outside: template ? outsidePoints(latestValues, measuredPointsOf(template)) : [], mailTo: target !== null },
       units,
@@ -272,7 +277,7 @@ async function checkRevision(db: Reader, plan: RevisionPlan, now: Date) {
   // stops the person passes with a reason ("Measure anyway" — product.mtm.switch; "Save anyway, checked" — sales.mtm.review); every
   // other problem refuses first, as before (400).
   const stops: CheckResult[] = []
-  if (template.status !== 'ACTIVE') stops.push({ code: 'TEMPLATE_ARCHIVED', words: `Measurement template ${template.code} is archived: restore it before measuring for it, or measure anyway.`, overridable: true })
+  if (template.status !== 'ACTIVE') stops.push({ code: 'TEMPLATE_ARCHIVED', words: `Measurement template ${template.code} is archived: restore it before measuring for it, or measure anyway.`, said: { en: `The list of measures ${template.code} was put away: bring it back first, or measure anyway.`, it: `L’elenco delle misure ${template.code} è stato archiviato: riportalo indietro prima, o misura comunque.` }, overridable: true })
   const values = measuredValuesOf(plan.body.measurements, measuredPointsOf(template), plan.body.confirmedOutside ?? [])
   const problems: Issue[] = [...values.problems]
   const takenAt = new Date(plan.body.takenAt)
@@ -292,8 +297,8 @@ async function checkRevision(db: Reader, plan: RevisionPlan, now: Date) {
     if (!contact) problems.push({ path: 'body/contactId', message: 'Not an active contact of this customer.' })
   }
   // B-W2b-248: the template's made-to-measure rules, only while they are on (a broken BLOCK rule refuses the revision at its point).
-  const checks = await linkRuleChecks(db, plan.garmentType, values.measurements as Measures, 'en')
-  if (checks.blocks.length > 0) stops.push({ code: 'MEASURE_RULE_BROKEN', words: checks.blocks.map((issue) => issue.message).join(' '), overridable: true })
+  const checks = await linkRuleChecks(db, plan.garmentType, values.measurements as Measures, 'en', true)
+  if (checks.blocks.length > 0) stops.push({ code: 'MEASURE_RULE_BROKEN', words: checks.blocks.map((issue) => issue.message).join(' '), said: { en: checks.blocks.map((issue) => issue.message).join(' '), it: checks.blocks.map((issue) => issue.words?.it ?? issue.message).join(' ') }, overridable: true })
   if (problems.length > 0) throw invalid(problems)
   const { refused } = overrideOutcome(stops, plan.body.override)
   if (refused.length > 0) throw new OverrideNeededError(refused)
@@ -365,7 +370,7 @@ async function writeRevision(caller: CommandCaller, plan: RevisionPlan, name: 'm
   return caller.withClient(async (db) => {
     const row = (await profileOf(db, result.id))!
     const names = await namesOf(db, [row.measuredByUserId])
-    return { profile: revisionViewOf(row, names, now), checks: { on: checked.checks.on, warnings: checked.checks.warnings, blocks: [] } }
+    return { profile: revisionViewOf(row, names, zoneToSay(await groupToday(db, now), row.party.companyId), now), checks: { on: checked.checks.on, warnings: checked.checks.warnings, blocks: [] } }
   })
 }
 

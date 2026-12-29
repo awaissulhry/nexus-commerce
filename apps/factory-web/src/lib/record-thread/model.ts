@@ -1,4 +1,5 @@
 import type { MessageOks } from './card/view/OkPills'
+import { valueCanBeSaid } from '@nexus/factory-domain/threads/field-words'
 import type { CardFileStatus, CardLink, CardMessage, Delivery } from './card/model'
 import { senderKeyOf } from './card/model' // tw- W1.1: runs and one colour per sender
 import type { ActorAudience, FeedEvent } from './feed/model'
@@ -206,6 +207,9 @@ function linksOf(message: ThreadApiMessage, sources: CardSources): Pick<CardMess
 }
 // ---- end B-TH-236
 
+/** What the app counts for itself: no change that a person made. */
+const COUNTERS: ReadonlySet<string> = new Set(['version', 'updatedAt'])
+
 /** A history change as a quiet line of the feed; a message or a file entry is not (the card and the files line show them). */
 export function eventOf(entry: ThreadApiChange, names: ReadonlyMap<string, string>): FeedEvent {
   const verb = entry.action.slice(entry.action.lastIndexOf('.') + 1)
@@ -214,8 +218,8 @@ export function eventOf(entry: ThreadApiChange, names: ReadonlyMap<string, strin
   const values =
     before && after && typeof before === 'object' && typeof after === 'object'
       ? (entry.fields.length > 0 ? entry.fields : [...new Set([...Object.keys(before), ...Object.keys(after)])])
-          .filter((field) => field !== 'status' && (field in before || field in after))
-          .map((field) => ({ field, before: valueText(before[field]), after: valueText(after[field]) }))
+          .filter((field) => field !== 'status' && !COUNTERS.has(field) && (field in before || field in after))
+          .map((field) => ({ field, before: valueText(before[field]), after: valueText(after[field]), ...(valueCanBeSaid(before[field], field) && valueCanBeSaid(after[field], field) ? {} : { data: true }) }))
       : []
   return {
     id: entry.id,
@@ -227,7 +231,7 @@ export function eventOf(entry: ThreadApiChange, names: ReadonlyMap<string, strin
     action: entry.action, // F-OP-214: the whole action — another module's step reads in its own words
     status: entry.status,
     values,
-    fields: entry.fields,
+    fields: entry.fields.filter((field) => !COUNTERS.has(field)),
   }
 }
 

@@ -114,6 +114,7 @@
     "countOf_other": "{count} of {total} documents",
     "search": "Search the documents",
     "searchHint": "Title, number, your PO, style, file…",
+    "searchShort": "Title, number, style…",
     "earlier": "Earlier versions too",
     "more": "Show more",
     "failed": "The documents could not be read.",

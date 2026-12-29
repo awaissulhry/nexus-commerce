@@ -417,7 +417,8 @@ ul.fw-q-chips {
 :is(.fw-q, .fw-q-stack) :is(.nds-summary-table, .nds-kv, dl) :is(.nds-tag, .nds-pill):not(.is-truncated) {
   max-width: 100%;
   white-space: normal;
-  overflow-wrap: anywhere;
+  /* Between two words, never in the middle of one: only a word that is longer than its place breaks. */
+  overflow-wrap: break-word;
 }
 
 :is(.fw-q-stack, .fw-q-cell, .fw-q-cell-row, .fw-q-tags) > .nds-tag:not(.is-truncated) {
@@ -467,4 +468,12 @@ ul.fw-q-chips {
     max-width: 100%;
     white-space: normal;
   }
+}
+
+/* A title that is as high as its words (GrowingTitle): it looks like the one-line fields beside it. */
+.nds-textarea.fw-q-title {
+  padding: 6px 11px;
+  line-height: 1.35;
+  resize: none;
+  overflow: hidden;
 }

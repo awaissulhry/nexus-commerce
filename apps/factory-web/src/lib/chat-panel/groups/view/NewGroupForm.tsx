@@ -13,8 +13,7 @@ import '../groups.css'
 
 /**
  * owr-s1-6 step 6.1 — the NEW GROUP form under the list head (prototype chat.js:108-113, css v2.css:503, :695-697; walk 22; look rows r14
- * r15): office first the Customer select (aria "Customer"), then ONE row: the name field (placeholder "The name of the group. For
- * example: samples for 2027", aria "The name of the group", up to 60) + "Start" (primary, small; Enter starts) · "Who is in it?" · the
+ * r15): office first the Customer select (aria "Customer"), then ONE row: the name field (placeholder and aria "The name of the group", up to 60) + "Start" (primary, small; Enter starts) · "Who is in it?" · the
  * person chips (face 22 · first name · ✓ when picked; 30 high, radius 15; picked = primary-soft + primary border; the reader is in by
  * itself and never listed) · "No people for this customer yet." · the lock note. A refusal stands under the form in the screen's words.
  */

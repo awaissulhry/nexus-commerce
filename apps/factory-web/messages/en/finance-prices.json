@@ -68,7 +68,11 @@
     "oneWas": "{piece}: our price is {price} now. It was {was}.",
     "many_one": "Their price is ours now on {count} line.",
     "many_other": "Their price is ours now on {count} lines.",
-    "part": "{done} of {all} lines changed. The others did not go: look at them again."
+    "wasFree": "It was free before: put back as it was.",
+    "part_one": "{count} of {all} lines changed. The rest did not go. {why}",
+    "part_other": "{count} of {all} lines changed. The rest did not go. {why}",
+    "more_one": "And {count} more.",
+    "more_other": "And {count} more."
   },
   "empty": {
     "none": "No order line yet.",
@@ -86,6 +90,7 @@
   "again": "Try again",
   "cut": "Only the newest {count} drafts and sent orders and the newest {count} confirmed orders are here. Use the filters to find an older one.",
   "no": {
+    "order": "The price stays as it was: this order asks for something first. Open the order and change it there.",
     "moved": "Somebody changed this line just now. Look at it again.",
     "frozen": "This order takes no new price any more. Correct it on the invoice.",
     "failed": "It did not go. Try again."

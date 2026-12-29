@@ -2,7 +2,7 @@
   "groups": {
     "new": "Nuovo gruppo",
     "name": "Il nome del gruppo",
-    "namePh": "Il nome del gruppo. Per esempio: campioni per il 2027",
+    "namePh": "Il nome del gruppo",
     "office": {
       "start": "Avvia"
     },

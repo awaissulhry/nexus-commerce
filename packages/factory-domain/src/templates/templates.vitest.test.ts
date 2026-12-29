@@ -176,7 +176,7 @@ describe('e-mail templates (PLT-232) say what the code says', () => {
       for (const from of CASE_STATUSES) {
         for (const to of MOVE_TARGETS) {
           for (const message of [null, 'Le scriveremo domani.']) {
-            const input = { language, number: 'SVC-0001', from, to, contactName: from === 'NEW' ? null : 'Anna Esempio', message, companyName: 'Esempio Moto' }
+            const input = { language, openedOn: '2026-11-12', from, to, contactName: from === 'NEW' ? null : 'Anna Esempio', message, companyName: 'Esempio Moto' }
             expect(fillMail(MAIL_EVENT_DEFINITIONS['service.status_changed'].words[language], statusMailValuesOf(input)), `${language} ${from} → ${to}`).toEqual(statusMailOf(input))
           }
         }
@@ -190,7 +190,7 @@ describe('e-mail templates (PLT-232) say what the code says', () => {
         for (const extra of [{ carrierName: null, expectedDeliveryAt: null }, { carrierName: 'Corriere Esempio', expectedDeliveryAt: new Date('2026-11-20T10:00:00Z') }]) {
           for (const renewal of [false, true]) {
             for (const url of [null, 'https://example.com/l#token=abc']) {
-              const input = { locale, companyName: 'Esempio Moto', shipmentNumber: 'SH-1', orderNumber: 'SO-1', customerRef: renewal ? 'REF-9' : null, status, renewal, ...extra }
+              const input = { locale, companyName: 'Esempio Moto', deliveryNote: renewal ? '812' : null, orderNumber: status === 'DELIVERED' ? null : '#1', customerRef: renewal ? 'REF-9' : null, status, renewal, ...extra }
               expect(fillMail(MAIL_EVENT_DEFINITIONS['shipping.tracking_link'].words[locale], trackingLinkMailValues(input, url))).toEqual(trackingLinkMail(input, url))
             }
           }

@@ -3,6 +3,7 @@ import { styleGroups, type StyleGroup } from '../../model'
 import { MTM_KIND } from '../../mtm-groups'
 import type { Deliveries } from './delivered/api'
 import { word, wordOf, type ShipWord } from './word'
+import { sized } from '../../../../../lib/size'
 
 /**
  * F-OS-102 (order SHIPMENTS tab, 10-design §4; research H1; 13-backend B-OS-002) — section 1 "Where every garment is" (#left), pure:
@@ -229,7 +230,7 @@ function stillGridOf(group: StyleGroup, cells: readonly CellCount[]): StillGrid 
   const value: Record<string, Record<string, number>> = {}
   for (const line of group.lines) value[line.id] = Object.fromEntries(cells.filter((cell) => cell.lineId === line.id && cell.size !== null).map((cell) => [cell.size!, cell.stillToShip]))
   return {
-    sizes: sizes.map((size) => ({ key: size, label: size })),
+    sizes: sizes.map((size) => ({ key: size, label: sized(size) })),
     // A colour's sizes the order does not hold are "not offered" (never a 0 that looks like an answer).
     colours: group.lines.map((line) => ({ key: line.id, label: line.colourway ? `${line.colourway.code} · ${line.colourway.name}` : '—', offered: line.sizes.flatMap((entry) => (entry.size === null ? [] : [entry.size])) })),
     value,

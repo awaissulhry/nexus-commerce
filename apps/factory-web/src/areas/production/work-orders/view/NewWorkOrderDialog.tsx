@@ -12,6 +12,7 @@ import { sizeGridCopy } from '../../_shared/grid-copy'
 import type { ProductionCan } from '../../_shared/model'
 import { createHeld, linesOfStyle, newPieces, overOpen, stylesOf, type NewWorkOrderModel, type WorkOrdersListActions } from '../list-model'
 import { gridSizesOf, sizesOfLine } from '../list-model' // F-OP-306
+import { sized } from '../../../../lib/size'
 // F-OP-306 (order page walk #8): the dialog brings its own stylesheet — the sales order's Production tab opens it too and does not load the
 // production area's (its choice groups were raw browser fieldsets there, and a line's open sizes ran into its colour: "BLK50 ×2").
 import '../../_shared/production.css'
@@ -40,7 +41,7 @@ export function NewWorkOrderDialog({ model, can, actions }: { model: NewWorkOrde
   const lines = linesOfStyle(model.lines, model.styleId)
   const pickedLines = lines.filter((line) => model.picked.includes(line.id))
   // F-OP-306: the columns in the style's size order (50 · 52 · 54), never the order the rows came in.
-  const sizes = useMemo(() => gridSizesOf(pickedLines).map((size) => ({ key: size, label: size })), [pickedLines])
+  const sizes = useMemo(() => gridSizesOf(pickedLines).map((size) => ({ key: size, label: sized(size) })), [pickedLines])
   const over = overOpen(lines, model.picked, model.grid)
   const issues: SizeGridIssue[] = over.map((cell) => ({ colour: cell.lineId, size: cell.size, message: t('new.over', { open: cell.open }), tone: 'error' }))
   const held = createHeld(model, can)

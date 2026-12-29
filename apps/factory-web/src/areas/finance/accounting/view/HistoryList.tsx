@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { FolderDown, Plus } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
@@ -16,6 +16,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { ExportRow, ExportStatus } from '../api'
 import { cancelHeld, filesHref, monthWords, reExportHeld, rowSelectable, wizardHref } from '../model'
 import type { AccountingActions, AccountingModel } from '../view-model'
+import { KeyText } from '../../../../lib/keys/keys'
 
 const STATUS_TONE: Readonly<Record<ExportStatus, 'neutral' | 'success' | 'warning'>> = { DRAFT: 'warning', EXPORTED: 'success', CANCELLED: 'neutral' }
 
@@ -35,6 +36,10 @@ export function HistoryList({ model, actions }: { model: AccountingModel; action
   const selected = model.selected ? [...model.selected] : selectedOwn
   const rows = model.history.rows
 
+  // The page makes its acts anew at every change. The columns read them when they are pressed and stay as they are: a table that is drawn anew loses the
+  // "⋯" that a window gave the focus back to.
+  const latest = useRef(actions)
+  latest.current = actions
   const columns = useMemo<ColDef<ExportRow>[]>(() => {
     const BatchCell = ({ data }: ICellRendererParams<ExportRow>) =>
       data ? (
@@ -127,14 +132,14 @@ export function HistoryList({ model, actions }: { model: AccountingModel; action
               ? { id: 'files', label: t('history.openFiles'), href: filesHref(model.prefix, [data.id]), target: '_blank' as const }
               : { id: 'files', label: t('history.openFiles'), disabled: true, description: t(rowSelectable(data)?.key ?? 'history.unselectable.noFiles') },
             reHeld ? { id: 're', label: t('history.reExport'), disabled: true, description: t(reHeld.key, reHeld.params) } : { id: 're', label: t('history.reExport'), href: wizardHref(model.prefix, data.period.month, 'checks') },
-            cancel ? { id: 'cancel', label: t('history.cancelDraft'), disabled: true, description: t(cancel.key) } : { id: 'cancel', label: t('history.cancelDraft'), tone: 'danger' as const, onSelect: () => actions?.onCancelDraft?.(data) },
-            { id: 'lock', label: t('history.lockMonth', { month: monthWords(data.period.month, locale) }), onSelect: () => actions?.onOpenLock?.(data.period.month) },
+            cancel ? { id: 'cancel', label: t('history.cancelDraft'), disabled: true, description: t(cancel.key) } : { id: 'cancel', label: t('history.cancelDraft'), tone: 'danger' as const, onSelect: () => latest.current?.onCancelDraft?.(data) },
+            { id: 'lock', label: t('history.lockMonth', { month: monthWords(data.period.month, locale) }), onSelect: () => latest.current?.onOpenLock?.(data.period.month) },
           ]
         },
         menuLabel: (data) => t('history.rowMenu', { number: data.number ?? t(`status.${data.status}`), month: monthWords(data.period.month, locale) }),
       }),
     ]
-  }, [t, locale, model.prefix, model.can, actions])
+  }, [t, locale, model.prefix, model.can])
 
   const picked = (rows ?? []).filter((row) => selected.includes(row.id))
   const newButton = (
@@ -208,7 +213,7 @@ export function HistoryList({ model, actions }: { model: AccountingModel; action
           <ul className="fw-fac-list">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={`${entry.keys.join('+')}-${entry.does}`}>
-                <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

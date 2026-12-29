@@ -174,7 +174,9 @@ export const previewPricedChangeContract = defineContract({
 const changeView = output({
   id: id(),
   revision: z.number().int(),
-  reason: z.string(),
+  /** Null: a person typed it, the change is about money, and this person reads no such words (`reasonHeld`). */
+  reason: z.string().nullable(),
+  reasonHeld: z.boolean(),
   /** B-OC-012 (order changes tab R8): which server words `reason` is (AUTOMATIC · REQUEST · PUT_BACK); null: typed by a person. */
   reasonCode: z.enum(SERVER_REASON_CODES).nullable(),
   // ── B-OC-010 (R6a): certain links only — the web groups by these, never by time ──
@@ -214,6 +216,8 @@ const changeView = output({
     answer: z.string().nullable(),
     /** owr-buildc-ns3: OFFICE only — why we recorded it for them (the customer reads it), with partners.approvals.view; else null. */
     ourReason: z.string().nullable(),
+    /** There are such words, and they are for who reads prices. */
+    wordsHeld: z.boolean(),
     // ── end B-OC-011 ──
   }),
   /**

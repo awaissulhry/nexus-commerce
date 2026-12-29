@@ -13,6 +13,12 @@ import type { StockRights } from '../../model'
 import { KindTile } from '../../view/KindTile'
 import { StockTabs } from '../../view/StockTabs'
 import { useStockWords } from '../../words'
+import { counted } from '@nexus/factory-domain/product/units/words'
+import { ActLine } from '../../../../../lib/undo/ActLine'
+import { staysOpen } from '../../../../../lib/undo/stays'
+
+/** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
+const STAYS = ['deliveries.asked']
 
 export interface DeliveriesModel {
   readonly prefix: string
@@ -58,9 +64,11 @@ export function DeliveriesView({ model, onAction }: { readonly model: Deliveries
   return (
     <div className="fw-bn">
       {model.notice ? (
-        <Banner
+        <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={t(model.notice.key, model.notice.params)}
+          onSaid={model.notice.href || staysOpen(STAYS, model.notice) ? undefined : () => onAction({ type: 'dismiss' })}
           action={
             <>
               {model.notice.href ? (
@@ -112,24 +120,26 @@ export function DeliveriesView({ model, onAction }: { readonly model: Deliveries
             </div>
             {shown === 0 ? <EmptyState title={t('noMatch')} /> : null}
             {shown > 0 ? (
-              <table className="fw-bn-table fw-bn-rows">
-                <thead>
-                  <tr>
-                    <th scope="col">{t('deliveries.col.from')}</th>
-                    <th scope="col">
-                      {t('deliveries.col.when')} <InfoTip tip={t('deliveries.waitTip')} />
-                    </th>
-                    <th scope="col">{t('deliveries.col.state')}</th>
-                    <th scope="col" aria-label={t('acts')} />
-                  </tr>
-                </thead>
-                <ComingRows title={t('deliveries.group.late', { count: groups.late.length })} rows={groups.late} model={model} onAction={onAction} />
-                <ComingRows title={t('deliveries.group.today', { count: groups.today.length })} rows={groups.today} model={model} onAction={onAction} />
-                <CustomerRows rows={groups.customers} onAction={onAction} />
-                <CameRows title={t('deliveries.group.waits', { count: groups.waits.length })} rows={groups.waits} model={model} onAction={onAction} />
-                <ComingRows title={t('deliveries.group.next', { count: groups.next.length })} rows={groups.next} model={model} onAction={onAction} />
-                <CameRows title={t('deliveries.group.came')} rows={groups.came} model={model} onAction={onAction} />
-              </table>
+              <div className="fw-bn-list">
+                <table className="fw-bn-table fw-bn-rows">
+                  <thead>
+                    <tr>
+                      <th scope="col">{t('deliveries.col.from')}</th>
+                      <th scope="col">
+                        {t('deliveries.col.when')} <InfoTip tip={t('deliveries.waitTip')} />
+                      </th>
+                      <th scope="col">{t('deliveries.col.state')}</th>
+                      <th scope="col" aria-label={t('acts')} />
+                    </tr>
+                  </thead>
+                  <ComingRows title={t('deliveries.group.late', { count: groups.late.length })} rows={groups.late} model={model} onAction={onAction} />
+                  <ComingRows title={t('deliveries.group.today', { count: groups.today.length })} rows={groups.today} model={model} onAction={onAction} />
+                  <CustomerRows rows={groups.customers} onAction={onAction} />
+                  <CameRows title={t('deliveries.group.waits', { count: groups.waits.length })} rows={groups.waits} model={model} onAction={onAction} />
+                  <ComingRows title={t('deliveries.group.next', { count: groups.next.length })} rows={groups.next} model={model} onAction={onAction} />
+                  <CameRows title={t('deliveries.group.came')} rows={groups.came} model={model} onAction={onAction} />
+                </table>
+              </div>
             ) : null}
             {model.show === 'all' && nothingComes(list) && model.q === '' ? <p className="fw-bn-note">{t('deliveries.nothing')}</p> : null}
             {list.moreComing ? <p className="fw-bn-note">{t('deliveries.moreRows')}</p> : null}
@@ -178,7 +188,7 @@ function useThings(): (first: readonly Thing[], things: number) => string {
   const locale = useLocale()
   return (first, things) => {
     const one = first[0]
-    if (things === 1 && one) return `${[one.name, one.colour].filter(Boolean).join(', ')}, ${one.hides ? t('hides', { count: one.hides }) : `${quantity(one.quantity, locale)} ${t(`uom.${one.uom}`)}`}`
+    if (things === 1 && one) return `${[one.name, one.colour].filter(Boolean).join(', ')}, ${one.hides ? t('hides', { count: one.hides }) : `${counted(quantity(one.quantity, locale), t(`uom.${one.uom}`))}`}`
     return `${[...new Set(first.map((thing) => thing.name))].join(', ')} · ${t('things', { count: things })}`
   }
 }
@@ -300,6 +310,7 @@ function CameRows({ title, rows, model, onAction }: { readonly title: string; re
   const t = useStockWords()
   const locale = useLocale()
   const things = useThings()
+  const mayPrice = ['purchasing.manage', 'purchasing.send'].every((right) => model.permissions.includes(right))
   if (rows.length === 0) return null
   return (
     <tbody>
@@ -310,6 +321,7 @@ function CameRows({ title, rows, model, onAction }: { readonly title: string; re
         const waits = row.state === 'NO_ORDER' || row.state === 'WAITS_YES'
         const acts: MenuItemDef[] = [
           { id: 'open', label: t('deliveries.openPaper'), href: record },
+          ...(!waits && row.first.some((thing) => thing.hides) ? [{ id: 'tags', label: t('deliveries.tags'), href: `${record}/tags` }] : []),
           ...(row.state === 'IN_STOCK' || row.state === 'WAITS_CHECK' ? [{ id: 'bad', label: t('deliveries.somethingBad'), href: `${record}?tab=discrepancies` }] : []),
           ...(row.mayTakeBack && row.state !== 'IN_STOCK' && !waits ? [{ id: 'back', label: t('deliveries.takeBack'), onSelect: () => onAction({ type: 'takeBack', row }) }] : []),
         ]
@@ -332,6 +344,7 @@ function CameRows({ title, rows, model, onAction }: { readonly title: string; re
             </td>
             <td data-label={t('deliveries.col.state')}>
               <Tag tone={STATE_TONE[row.state]}>{row.state === 'NOT_GOOD' ? t('deliveries.notGood', { count: row.notGood }) : t(`deliveries.state.${row.state}`)}</Tag>
+              {row.asksWorth ? <span className="fw-bn-hint">{mayPrice ? <Link href={`${model.prefix}/purchasing/orders?came=${row.receiptId}`}>{t('deliveries.noWorth')}</Link> : t('deliveries.noWorth')}</span> : null}
             </td>
             <td className="fw-bn-end">
               {row.state === 'NOT_GOOD' && bad ? (

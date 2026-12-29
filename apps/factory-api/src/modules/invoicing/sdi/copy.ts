@@ -1,3 +1,4 @@
+import { formatDate } from '@nexus/factory-domain/documents/format'
 import { InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { paperLanguageOf } from '@nexus/factory-domain/documents/model'
@@ -10,6 +11,7 @@ import { invoiceLiveParty } from '../store' // B-SA-004
 import { readSend } from './store'
 // B-W2b-401 (FIN-096): no courtesy copy reaches a customer for a send simulated in test mode.
 import { isTestRef } from '@nexus/factory-domain/invoicing/test-mode/test-mode'
+import { whoMayReadPrices } from '../../../platform/portal/tasks/price-sight'
 
 /**
  * The courtesy copy of an invoice SDI could not deliver (FIN-088; Provv. AdE 89757/2018: the seller tells the customer
@@ -50,14 +52,14 @@ export async function readCopies(db: Reader, invoiceId: string): Promise<Courtes
 
 const TEXT = {
   it: (number: string, date: string, fileName: string) => ({
-    subject: `Fattura n. ${number} del ${date}: copia di cortesia`,
+    subject: `Copia di cortesia della fattura ${number}`,
     body:
       `Gentile cliente,\n\nil Sistema di Interscambio (SDI) dell'Agenzia delle Entrate non ha potuto recapitare la fattura n. ${number} del ${date} (file ${fileName}) al vostro indirizzo telematico.\n\n` +
       "La fattura è comunque emessa ed è a vostra disposizione nella vostra area riservata del sito dell'Agenzia delle Entrate (Fatture e Corrispettivi).\n\n" +
       'In allegato una copia di cortesia in PDF, che non sostituisce la fattura elettronica.',
   }),
   en: (number: string, date: string, fileName: string) => ({
-    subject: `Invoice ${number} of ${date}: courtesy copy`,
+    subject: `Courtesy copy of invoice ${number}`,
     body:
       `Dear customer,\n\nthe Italian tax agency's exchange system (SDI) could not deliver invoice ${number} of ${date} (file ${fileName}) to your electronic address.\n\n` +
       "The invoice is issued all the same and is available in your reserved area of the tax agency's website (Fatture e Corrispettivi).\n\n" +
@@ -65,7 +67,7 @@ const TEXT = {
   }),
 } as const
 
-const dateText = (day: string, language: 'it' | 'en'): string => (language === 'it' ? `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}` : day)
+const dateText = (day: string, language: 'it' | 'en'): string => formatDate(day, language)
 
 /** Shares the invoice's PDF with its customer (the partner audience and its party key), inside the command. */
 export async function shareWithParty(tools: CommandTools, fileId: string, partyId: string): Promise<void> {
@@ -82,7 +84,7 @@ export async function sendCourtesyCopy(caller: CommandCaller, invoiceId: string,
     const invoice = await readInvoice(client, invoiceId)
     if (!invoice) return null
     const send = await readSend(client, submissionId)
-    const contacts = await client.partyContact.findMany({ where: { partyId: invoice.buyerPartyId, status: 'ACTIVE', roles: { has: 'INVOICES' }, email: { not: null } }, select: { email: true, language: true }, orderBy: { name: 'asc' } })
+    const contacts = await whoMayReadPrices(client, { companyId: invoice.companyId, partyId: invoice.buyerPartyId }, await client.partyContact.findMany({ where: { partyId: invoice.buyerPartyId, status: 'ACTIVE', roles: { has: 'INVOICES' }, email: { not: null } }, select: { email: true, language: true }, orderBy: { name: 'asc' } }))
     const party = await client.party.findUnique({ where: { id: invoice.buyerPartyId }, select: { language: true } })
     const senderId = send?.createdById ?? invoice.issuedById
     const sender = senderId ? await client.user.findUnique({ where: { id: senderId }, select: { id: true, displayName: true, email: true, status: true } }) : null
@@ -94,7 +96,7 @@ export async function sendCourtesyCopy(caller: CommandCaller, invoiceId: string,
     isTestRef(facts.send?.providerRef)
       ? 'Test mode: the send was simulated and never reached SDI, so no courtesy copy is e-mailed to the customer.'
       : facts.contacts.length === 0
-      ? 'The customer has no active contact for invoices with an e-mail address.'
+      ? 'Nobody of the customer who sees prices gets invoices by e-mail.'
       : facts.sender === null
         ? 'Nobody to send it as: the person who sent the invoice to SDI is not an active user.'
         : invoice.pdfFileId === null

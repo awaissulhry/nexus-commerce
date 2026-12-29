@@ -9,7 +9,8 @@ import { rightRef } from '../../../lib/i18n/rights'
 // N33: the filter bar above the list.
 import { CUTTING_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
 import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
-import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageDayOf, pageTimeZone } from '../../../lib/i18n/clock'
+import { sized } from '../../../lib/size'
 
 /**
  * Production › Cutting room › Cutting (SCR-238; design production.cutting): the rules without a screen. What a person may
@@ -26,9 +27,9 @@ import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 export const CUTTING_NAMESPACE = 'cutting'
 
 
-/** The instant the day of `now` began in Rome (the tiles' "today", as the API counts it). */
-export function romeDayStart(now: Date): Date {
-  const day = new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+/** The instant the day of `now` began on the clock of the page (the tiles' "today", as the API counts it). */
+export function pageDayStart(now: Date): Date {
+  const day = pageDayOf(now)
   for (const hour of [-2, -1, 0, 1]) {
     const candidate = new Date(`${day}T00:00:00Z`)
     candidate.setUTCHours(hour)
@@ -332,7 +333,7 @@ export function recutHeld(recut: Replacement, log: CutLog | null, can: CuttingCa
   if (!log) return phrase('held.loading')
   // owr-s5-gh-walkfix (end-to-end walk E13): a recut of whole garments has no part — its own words, not "pieces of  for".
   if (recutEntries(log, recut).length === 0) {
-    const cell = `${recut.cell.colourwayCode} ${recut.cell.size}`
+    const cell = `${recut.cell.colourwayCode} ${sized(recut.cell.size)}`
     return recut.part ? phrase('held.recut.noEntry', { cell, part: recut.part }) : phrase('held.recut.noEntryWhole', { cell })
   }
   return null

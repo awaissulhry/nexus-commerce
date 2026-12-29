@@ -149,6 +149,42 @@
   }
 }
 
+/* A finger has no hover, and on a phone the name has little room: there it is read whole. It goes on below, its tab grows, the others stay as they are. */
+@media (max-width: 719px), (hover: none) {
+  .fw-rt-cx-tab.is-name {
+    height: auto;
+    min-height: 32px;
+    padding-block: 3px;
+  }
+
+  .fw-rt-cx-tab.is-name:is([aria-pressed='true'], .is-alone) {
+    height: auto;
+    min-height: 33px;
+  }
+
+  .fw-rt-cx-tab.is-name > .fw-rt-cx-tab-w {
+    display: block;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+    text-align: start;
+  }
+
+  .fw-rt-cx-tab.is-name > .fw-rt-cx-tab-w > .fw-rt-cx-tab-name {
+    overflow: visible;
+  }
+}
+
+@media (max-width: 719px) and (pointer: coarse), (hover: none) and (pointer: coarse) {
+  .fw-rt-cx-tab.is-name {
+    min-height: 40px;
+  }
+
+  .fw-rt-cx-tab.is-name:is([aria-pressed='true'], .is-alone) {
+    min-height: 41px;
+  }
+}
+
 .fw-rt-cx-shape {
   display: flex;
   flex-direction: column;
@@ -312,6 +348,11 @@
   flex-direction: row;
   align-items: center;
   gap: var(--nds-space-4);
+  overflow-wrap: anywhere;
+}
+
+.fw-rt-cx-quote.is-correct > svg {
+  flex: none;
 }
 
 .fw-rt-cx-quote > b {
@@ -319,7 +360,8 @@
   font-weight: 600;
 }
 
-.fw-rt-cx-quote > span {
+/* The words that are answered: one line of them. Whom a correction goes to is read whole. */
+.fw-rt-cx-quote:not(.is-correct) > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

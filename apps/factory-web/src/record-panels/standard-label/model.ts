@@ -38,6 +38,13 @@ export function labelProblems(error: unknown): string[] {
 /** The label's own page, with the product chosen: where a label is finished by hand. */
 export const labelsHref = (prefix: string, styleId: string): string => `${prefix}/compliance/labels?new=1&style=${encodeURIComponent(styleId)}`
 
+/** Where the maker's name and address are typed: our company's page at that field, or the customer whose brand it is; null: that is not what is missing, or not this person's. */
+export function makerDoor(problems: readonly string[], maker: LabelPlan['maker'], prefix: string, permissions: readonly string[]): { readonly key: string; readonly href: string } | null {
+  if (!maker || !problems.some((key) => key === 'makerName' || key === 'makerAddress')) return null
+  if (maker.kind === 'COMPANY') return permissions.includes('companies.manage') ? { key: 'maker.company', href: `${prefix}/admin/companies/${encodeURIComponent(maker.id)}?tab=legal&field=address` } : null
+  return permissions.includes('parties.view') ? { key: 'maker.party', href: `${prefix}/sales/customers/${encodeURIComponent(maker.id)}?tab=people` } : null
+}
+
 // ---- what the print will ask --------------------------------------------------------------------------------------------------------
 
 export interface AskRights {

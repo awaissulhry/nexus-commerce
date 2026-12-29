@@ -139,12 +139,12 @@ describe('the public search (sec:search)', () => {
 })
 
 describe('the mail (it/en), never stored with its link', () => {
-  const input = { locale: 'en' as const, companyName: 'Officina Demo', shipmentNumber: 'SH-26-0042', orderNumber: 'SO-0007', customerRef: '4500-1234', status: 'SHIPPED' as const, carrierName: 'Demo Express', expectedDeliveryAt: at('2026-11-14T12:00:00Z'), renewal: false }
+  const input = { locale: 'en' as const, companyName: 'Officina Demo', deliveryNote: '812', orderNumber: '#7', customerRef: '4500-1234', status: 'SHIPPED' as const, carrierName: 'Demo Express', expectedDeliveryAt: at('2026-11-14T12:00:00Z'), renewal: false }
 
   it('names the customer\'s own reference first, the carrier and the expected day, then the link', () => {
     const mail = trackingLinkMail(input, 'https://factory.example/l#token=abc')
-    expect(mail.subject).toBe('Your order 4500-1234 — Officina Demo')
-    expect(mail.body).toContain('your order 4500-1234 is on its way (shipment SH-26-0042).')
+    expect(mail.subject).toBe('Your order 4500-1234 is on its way')
+    expect(mail.body).toContain('your order 4500-1234 is on its way (delivery note 812).')
     expect(mail.body).toContain('Carrier: Demo Express.')
     expect(mail.body).toContain('Expected delivery: 14 November 2026.')
     expect(mail.body).toContain('https://factory.example/l#token=abc')
@@ -152,9 +152,12 @@ describe('the mail (it/en), never stored with its link', () => {
 
   it('in Italian, and without the link when none is given', () => {
     const mail = trackingLinkMail({ ...input, locale: 'it', status: 'PACKED', expectedDeliveryAt: null }, null)
-    expect(mail.subject).toBe('Il vostro ordine 4500-1234 — Officina Demo')
+    expect(mail.subject).toBe('Il vostro ordine 4500-1234 è pronto')
     expect(mail.body).toContain('è imballato e attende il corriere')
     expect(mail.body).not.toContain('token=')
     expect(mail.body).not.toContain('Consegna prevista')
+    // Without a reference its own count; without either no number at all, never the office's.
+    expect(trackingLinkMail({ ...input, locale: 'it', customerRef: null }, null).subject).toBe('Il vostro ordine #7 è in viaggio')
+    expect(trackingLinkMail({ ...input, locale: 'it', customerRef: null, orderNumber: null, deliveryNote: null }, null).body).toContain('il vostro ordine è in viaggio.')
   })
 })

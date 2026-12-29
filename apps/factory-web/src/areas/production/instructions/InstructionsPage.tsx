@@ -1,5 +1,6 @@
 'use client'
 
+import { pageDayOf } from '../../../lib/i18n/clock'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
@@ -225,7 +226,7 @@ function Container() {
       status: (value) => t(`list.status.${value === 'ARCHIVED' ? 'ARCHIVED' : 'IN_FORCE'}`),
       none: t('list.noneInForce'),
     })
-    downloadCsv(`${t('csv.file')}-${new Date().toISOString().slice(0, 10)}.csv`, csv)
+    downloadCsv(`${t('csv.file')}-${pageDayOf(new Date())}.csv`, csv)
   }
 
   const statusMany = async (ids: string[], to: 'ARCHIVED' | 'ACTIVE', reason: string): Promise<boolean> => {

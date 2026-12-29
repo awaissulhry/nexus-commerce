@@ -171,11 +171,10 @@
   display: grid;
   min-width: 0;
 }
+/* The name of a file is read whole: two versions of one design differ at its end. */
 .fw-desk-file b,
 .fw-desk-drop-w b {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .fw-desk-file span span,
 .fw-desk-drop-w span,
@@ -223,10 +222,6 @@
   font: inherit;
   text-align: start;
   cursor: pointer;
-}
-.fw-desk-pick .fw-desk-drop-w b,
-.fw-desk-pick .fw-desk-drop-w span {
-  white-space: normal;
 }
 .fw-desk-look {
   display: inline-flex;

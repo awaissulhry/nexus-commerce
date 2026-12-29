@@ -29,7 +29,7 @@ import { CONFIGURATOR_LINE_CODES } from '../configurator/rules'
 // B-W2b-325 (SAL-178): BELOW_MINIMUM, a minimum order quantity the version does not reach (api sales/line-checks).
 // B-W2b-294 (SAL-147; QT1:01, QT1:02): the customer and product rules of api sales/line-checks (sales/quote-warnings LINE_RULE_CODES).
 // B-W2b-358 (MM1:01): the made-to-measure units' rule of api sales/line-checks (sales/mtm MTM_LINE_CODES).
-export const SEND_CHECK_CODES = ['COMPANY_LEGAL', 'BILL_TO_INCOMPLETE', 'SHIP_TO_INCOMPLETE', 'SDI_IDENTITY', 'VAT_CHANGED', 'FIRM_OFFER_STANDS', 'TERMS_VERSION', 'NO_BANK_DETAILS', 'TERMS_ACCOUNT', 'LINES_ACCOUNT', 'PROOF_NOT_READY', 'SAME_FILE_KNOWN', 'SAME_FILE_HERE', 'BELOW_MINIMUM', ...LINE_RULE_CODES, ...MTM_LINE_CODES, /* B-W2b-340 */ ...CONFIGURATOR_LINE_CODES] as const
+export const SEND_CHECK_CODES = ['COMPANY_LEGAL', 'BILL_TO_INCOMPLETE', 'SHIP_TO_INCOMPLETE', 'SDI_IDENTITY', 'VAT_CHANGED', 'FIRM_OFFER_STANDS', 'TERMS_VERSION', 'NO_BANK_DETAILS', 'TERMS_ACCOUNT', 'LINES_ACCOUNT', 'PROOF_NOT_READY', 'SAME_FILE_KNOWN', 'SAME_FILE_HERE', 'READS_NO_PRICES', 'BELOW_MINIMUM', ...LINE_RULE_CODES, ...MTM_LINE_CODES, /* B-W2b-340 */ ...CONFIGURATOR_LINE_CODES] as const
 export type SendCheckCode = (typeof SEND_CHECK_CODES)[number]
 
 export interface SendCheck {
@@ -42,6 +42,8 @@ export interface SendCheck {
   readonly size: string | null
   /** owr-s4-ov4a (BLOCKS A21, A41): a line rule's stop this sender may pass with a reason ("Accept small run", "Use anyway"). */
   readonly overridable?: boolean
+  /** The same stop in both languages, for the window that asks why it is passed; never part of the list of checks. */
+  readonly said?: { readonly en: string; readonly it: string }
 }
 
 /** An address as the party keeps it (PartyAddress). */
@@ -87,6 +89,8 @@ export interface SendCheckFacts {
   readonly bankDetailsKnown: boolean
   /** An account that is none of the company's, named in the quote's terms or in the words of its lines; null: none. */
   readonly strangeAccount?: { readonly terms: string | null; readonly lines: string | null }
+  /** The contact it goes to has a login that shows no prices: their name; null: they read prices. */
+  readonly readsNoPrices?: string | null
 }
 
 const check = (code: SendCheck['code'], severity: SendCheck['severity'], path: string, message: string): SendCheck => ({ code, severity, path, message, lineId: null, size: null })
@@ -94,6 +98,7 @@ const check = (code: SendCheck['code'], severity: SendCheck['severity'], path: s
 /** Every check of the send, blocking ones first; `ready` when none blocks. */
 export function sendChecks(facts: SendCheckFacts): { readonly ready: boolean; readonly checks: SendCheck[] } {
   const checks: SendCheck[] = sendBlockers(facts.issues, facts.status, facts.approvalNeeded).map((issue) => ({ ...issue, severity: 'BLOCKS' as const }))
+  if (facts.readsNoPrices) checks.push(check('READS_NO_PRICES', 'BLOCKS', 'contactId', `The login of ${facts.readsNoPrices} shows no prices, and the quote shows prices. Choose another person.`))
   if (facts.companyLegal.length > 0) {
     checks.push(check('COMPANY_LEGAL', 'BLOCKS', 'company', `The company's letterhead data is incomplete, so the quote cannot be printed: ${facts.companyLegal.map((issue) => issue.message).join(' ')}`))
   }

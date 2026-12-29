@@ -28,6 +28,11 @@
   gap: var(--nds-space-8);
 }
 
+/* Air to the line below, when the buttons stand under the tabs. */
+.fw-bn-top > .fw-bn-acts {
+  padding-block: var(--nds-space-6);
+}
+
 .fw-bn-bar {
   display: flex;
   flex-wrap: wrap;
@@ -260,8 +265,31 @@
   overflow-y: auto;
 }
 
-/* ── a phone: each row is a small card, each number says its name ── */
+/* ── a narrow box (a phone, an upright tablet, a list beside its open pane): each row is a small card, each number says its name. The box decides,
+   not the window: the menu stands beside it. A window's own list does so on a phone only. ── */
+.fw-bn-list {
+  container: fw-bn-list / inline-size;
+  min-width: 0;
+}
+
 @media (max-width: 719px) {
+  .fw-bn-box {
+    container: fw-bn-list / inline-size;
+  }
+}
+
+/* just wide enough for a table: with large numbers the buttons of a row may take a second line, they never leave the box */
+@container fw-bn-list (width > 780px) and (width <= 900px) {
+  .fw-bn-table .fw-bn-end {
+    white-space: normal;
+  }
+
+  .fw-bn-table .fw-bn-end > * {
+    margin-block: var(--nds-space-2);
+  }
+}
+
+@container fw-bn-list (max-width: 780px) {
   .fw-bn-table thead {
     display: none;
   }
@@ -310,12 +338,25 @@
     font-size: var(--nds-font-size-xs);
   }
 
+  .fw-bn-table td[data-label]::before {
+    flex: none;
+  }
+
+  /* a long value stays beside its name and breaks there */
+  .fw-bn-table td[data-label] > span:first-child:not(.fw-bn-hint, .fw-bn-warn) {
+    max-width: calc(100% - 5.5rem);
+    text-align: end;
+  }
+
+  /* what is said of a value stands under the value, not under its name */
   .fw-bn-table td[data-label] .fw-bn-hint,
   .fw-bn-table td[data-label] .fw-bn-warn {
     flex-basis: 100%;
+    text-align: end;
   }
 
-  .fw-bn-table .fw-bn-amount .fw-bn-hint {
+  /* the unit beside a typed number leaves the number its room */
+  .fw-bn-table td[data-label] .fw-bn-amount .fw-bn-hint {
     flex-basis: auto;
   }
 
@@ -343,4 +384,12 @@
 
 .fw-bn-bar[hidden] {
   display: none;
+}
+
+/* The link holds the supplier's whole name: a long one goes on below, inside the window. */
+.fw-bn-another {
+  min-width: 0;
+  height: auto;
+  white-space: normal;
+  text-align: left;
 }

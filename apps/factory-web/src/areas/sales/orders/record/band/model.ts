@@ -253,6 +253,8 @@ export interface OrderFlowModel {
     readonly state: DesignState | null
     /** owr-s4-f9 (OFFICE-ORDERS row 31; design rec.js:583 "Their approval of the design"): who approved the latest design and when; null: not approved. */
     readonly approved?: { readonly name: string; readonly at: string; /* owr-buildc-ns3 */ readonly ours?: boolean } | null
+    /** Their yeses that can be taken back, or that were: one, or one for each product. */
+    readonly answers?: readonly DesignAnswer[]
     readonly may: boolean
     readonly held: string | null
     readonly busy: boolean
@@ -307,18 +309,55 @@ export function designApprovedOf(requests: readonly { readonly kind: string; rea
   return latest && latest.status === 'APPROVED' && !latest.reversed && latest.answer ? { name: latest.answer.typedName, at: latest.answer.at, ours: latest.answer.via === 'OFFICE' } : null
 }
 
+/** A question about a design of the order, as the list of its questions reads it. */
+interface DesignQuestion {
+  readonly kind: string
+  readonly status: string
+  readonly createdAt: string
+  readonly products?: readonly { readonly line: number; readonly name: string }[] | null | undefined
+}
+/**
+ * The questions about a design that nothing newer took the place of, the newest first: the last one; and of an order with a drawing for each product the last
+ * one about each of them.
+ */
+export function designQuestionsOf<T extends DesignQuestion>(requests: readonly T[] | null | undefined): T[] {
+  const all = [...(requests ?? [])].filter((request) => request.kind === 'ARTWORK' || request.kind === 'PROOF').sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  return all.filter((request, index) => index === 0 || (request.status !== 'WITHDRAWN' && request.products !== undefined && (request.products?.length ?? 1) > 0))
+}
+
+/** A yes of the customer to a design that the office can take back, or took back. A proof on paper is their own word: nobody takes it back. */
+export interface DesignAnswer {
+  readonly requestId: string
+  readonly version: number
+  /** Who said yes and when; `ours`: we wrote it down for them. */
+  readonly name: string
+  readonly at: string
+  readonly ours: boolean
+  /** The products it is about, where the order has several designs; null: all of it. */
+  readonly products: readonly { readonly line: number; readonly name: string }[] | null
+  readonly back: { readonly at: string; readonly name: string | null; readonly reason: string } | null
+}
+export function designAnswersOf(requests: readonly (DesignQuestion & { readonly id: string; readonly version: number; readonly answer?: { readonly at: string; readonly typedName: string; readonly via?: string } | null; readonly reversed?: { readonly at: string; readonly byName?: string | null | undefined; readonly reason?: string | null | undefined } | null | undefined })[] | null | undefined): DesignAnswer[] {
+  return designQuestionsOf(requests).flatMap(({ id, version, kind, status, answer, products, reversed }) =>
+    kind !== 'ARTWORK' || status !== 'APPROVED' || !answer
+      ? []
+      : [{ requestId: id, version, name: answer.typedName, at: answer.at, ours: answer.via === 'OFFICE', products: products ?? null, back: reversed ? { at: reversed.at, name: reversed.byName ?? null, reason: reversed.reason ?? '' } : null }],
+  )
+}
+
 /** Whether a question about the design is open: a new one takes its place, also when it was about the picture before. */
 export const designAskOpen = (requests: readonly { readonly kind: string; readonly status: string; readonly createdAt: string }[]): boolean =>
   [...requests].filter((request) => request.kind === 'ARTWORK' || request.kind === 'PROOF').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.status === 'OPEN'
 
-export function designStateOf(requests: readonly { readonly kind: string; readonly status: string; readonly createdAt: string; readonly pictureBefore?: boolean | undefined; readonly reversed?: object | null | undefined }[] | null | undefined): DesignState | null {
-  const latest = [...(requests ?? [])].filter((request) => request.kind === 'ARTWORK' || request.kind === 'PROOF').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
+export function designStateOf(requests: readonly { readonly kind: string; readonly status: string; readonly createdAt: string; readonly pictureBefore?: boolean | undefined; readonly reversed?: object | null | undefined; readonly products?: DesignQuestion['products'] }[] | null | undefined): DesignState | null {
+  const [latest, ...others] = designQuestionsOf(requests)
   if (!latest) return null
   if (latest.reversed) return 'BACK'
   // Asked about a picture that the order has not any more: the customer can not say yes to it, and a yes was for the one before.
   if (latest.pictureBefore && (latest.status === 'OPEN' || latest.status === 'APPROVED')) return 'BEFORE'
   if (latest.status === 'OPEN') return 'WAITS'
-  if (latest.status === 'APPROVED') return 'APPROVED'
+  // Of a drawing for each product one yes was taken back: the design is not approved whole.
+  if (latest.status === 'APPROVED') return others.some((other) => other.reversed) ? 'BACK' : 'APPROVED'
   if (latest.status === 'APPROVED_WITH_CHANGES' || latest.status === 'REFUSED') return 'CHANGE'
   return null
 }

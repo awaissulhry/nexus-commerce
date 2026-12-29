@@ -37,6 +37,14 @@ describe('my own call for a person hurt, on every page', () => {
     for (const status of ['SENT', 'SEEN']) expect(line({ status }), status).toMatch(new RegExp(`data-tone="danger"[^]*${SHOUT}`))
     expect(line({ status: 'SEEN', sentAt: new Date().toISOString() })).not.toContain('Shout')
     expect(line({ status: 'ON_THE_WAY', comers: [{ by: { kind: 'USER', name: 'Seed Office' }, at: long, here: null }] })).not.toContain('Shout')
+    // Two minutes later nobody is there: "is coming" is no comfort any more. The red line stands first, with who said it; not once somebody is there.
+    const ago = (seconds: number) => new Date(Date.now() - seconds * 1000).toISOString()
+    const comer = (seconds: number, here: string | null = null) => ({ by: { kind: 'WORKER', name: 'Seed Aider' }, at: ago(seconds), here })
+    const CAME = 'Nobody has come yet. Shout for help now, and call 112.'
+    expect(line({ status: 'ON_THE_WAY', comers: [comer(110)] })).not.toContain('Shout')
+    expect(line({ status: 'ON_THE_WAY', comers: [comer(121)] })).toMatch(new RegExp(`data-tone="danger"[^]*${CAME}[^]*Seed Aider is coming, since 2 min\\. Not there yet\\.`))
+    expect(line({ status: 'ON_THE_WAY', comers: [comer(300), comer(5)] }), 'a second one begins no new wait').toContain(CAME)
+    expect(line({ status: 'ON_THE_WAY', comers: [comer(300), comer(200, ago(100))] }), 'one of them is there').not.toContain('Shout')
     // Seen by somebody, and nobody has it on a phone: at once, not after half a minute.
     expect(line({ status: 'SEEN', sentAt: new Date().toISOString(), heard: { at: 'FLOOR', now: false, names: [] } })).toMatch(/data-tone="danger"[^]*Nobody has this on the phone now\./)
   })

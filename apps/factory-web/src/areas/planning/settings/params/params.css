@@ -194,6 +194,11 @@
   gap: var(--nds-space-8);
 }
 
+/* On a card the last week's words stand under the line when both have no room. */
+.fw-list-cards .fw-pparam-spark {
+  flex-wrap: wrap;
+}
+
 .fw-pparam-keys {
   display: grid;
   gap: var(--nds-space-8);

@@ -1,5 +1,6 @@
 'use client'
 
+import { pageDayOf } from '../../../lib/i18n/clock'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError, issuePath } from '../../../lib/api/errors'
@@ -115,7 +116,7 @@ function DocumentsContainer() {
   const admins = useMemo(() => (frame.access?.admins ?? []).map((admin) => admin.displayName), [frame.access?.admins])
   const asks = useMemo(() => (value ? askItems(value, facts) : []), [value, facts.preview, facts.offline, facts.mayUpload])
   const rows = useMemo(() => (value ? docRows(value) : []), [value])
-  const today = value?.today ?? new Date().toISOString().slice(0, 10)
+  const today = value?.today ?? pageDayOf(new Date())
 
   // ── the upload pop-up ──
   const openUpload = useCallback(

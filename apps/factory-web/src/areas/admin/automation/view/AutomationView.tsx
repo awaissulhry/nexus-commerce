@@ -15,6 +15,7 @@ import { isDateRule, KNOWN_MODULE_TIMERS, moduleTimerKey, newHeld, VIEWS, viewOf
 // B-W2b-307: Approval rules.
 import { newHeld as approvalNewHeld } from '../approval-rules/model'
 import { ApprovalRules, type ApprovalRulesActions } from '../approval-rules/view/ApprovalRules'
+import { useKeyWords } from '../../../../lib/keys/keys'
 import '../automation.css'
 
 export type { AutomationViewModel } from '../model'
@@ -54,6 +55,7 @@ export function AutomationView({ model, actions, ruleRoutes }: { model: Automati
 
 function Automation({ model, actions, ruleRoutes }: { model: AutomationViewModel; actions?: AutomationActions; ruleRoutes?: RuleRoutesSlot }) {
   const t = useT('admin-automation')
+  const keys = useKeyWords()
   const r = useT('rules')
   const apd = useT('approvals-depth')
   const [ownHelp, setOwnHelp] = useState(model.help)
@@ -217,7 +219,7 @@ function Automation({ model, actions, ruleRoutes }: { model: AutomationViewModel
               <b>1 – 5</b> — {t('keys.views')}
             </li>
             <li>
-              <b>⌘S</b> — {t('keys.save')}
+              <b>{keys('⌘S')}</b> — {t('keys.save')}
             </li>
             <li>
               <b>Esc</b> — {t('keys.close')}

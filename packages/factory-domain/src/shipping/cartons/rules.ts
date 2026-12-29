@@ -1,4 +1,5 @@
 import type { ShipmentStatus } from '../shipments'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * Scan into the carton (B-W2b-384; LOG-007, LOG-003, LOG-010; design floor.pack "Scan into the carton", warehouse.shipments
@@ -143,7 +144,7 @@ export type ScannedPiece =
 /** Garments of a line not scanned into a carton. */
 const unscanned = (line: CartonLine): number => line.quantity - line.scanned
 
-const describe = (line: Pick<CartonLine, 'styleCode' | 'colourwayCode' | 'size'>): string => `${line.styleCode} ${line.colourwayCode} size ${line.size}`
+const describe = (line: Pick<CartonLine, 'styleCode' | 'colourwayCode' | 'size'>): string => `${line.styleCode} ${line.colourwayCode} size ${sizeShown(line.size)}`
 
 const refuse = (code: CartonRefusalCode, message: string): { readonly ok: false; readonly refusal: CartonRefusal } => ({ ok: false, refusal: { code, message } })
 
@@ -220,7 +221,7 @@ export function cellsOfPiece(piece: ScannedPiece, lines: readonly CartonLine[], 
       const cells = [...new Set(ofBatch.map((line) => line.cellId))]
       const open = cells.filter((cellId) => ofBatch.filter((line) => line.cellId === cellId).reduce((left, line) => left + unscanned(line), 0) > 0)
       if (open.length > 1) {
-        const choices = open.map((cellId) => ofBatch.find((line) => line.cellId === cellId)!).map((line) => `${line.colourwayCode} ${line.size}`)
+        const choices = open.map((cellId) => ofBatch.find((line) => line.cellId === cellId)!).map((line) => `${line.colourwayCode} ${sizeShown(line.size)}`)
         return refuse('SIZE_NEEDED', `Batch ${piece.code} has ${choices.join(', ')} left on this shipment: choose the colour and size.`)
       }
       return { ok: true, cellIds: open.length === 1 ? open : cells }

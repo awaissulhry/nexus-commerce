@@ -72,7 +72,9 @@
     "goal": "Obiettivo…",
     "whole": "Tutto su questo ordine",
     "wholeNote": "Dall'offerta a ora, ogni riga, ogni ordine di lavoro, i documenti",
-    "notBooked": "{number} è finito, ma non è registrato niente per: {parts}."
+    "notBooked": "{number} è finito, ma non è registrato niente per: {parts}.",
+    "noPrice_one": "Il materiale per {numbers} non ha ancora un prezzo, quindi il costo reale non è noto.",
+    "noPrice_other": "Il materiale per {numbers} non ha ancora un prezzo, quindi i costi reali non sono noti."
   },
   "add": {
     "title": "Aggiungi un costo a {number}",

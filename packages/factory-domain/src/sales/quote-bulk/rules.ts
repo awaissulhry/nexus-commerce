@@ -2,6 +2,7 @@ import type { Issue } from '../../core/errors'
 import { fitsDecimal, UNIT_PRICE } from '../../core/money'
 import { Dec, HUNDRED, parseDecimal } from '../../tax/decimal'
 import { MAX_QUOTE_LINES, MAX_SIZE_QUANTITY } from '../quotes/quotes'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * Pasting lines from a sheet and changing a size run in bulk (B-W2b-302; SAL-160 "Bulk size-run editing matters for big brand
@@ -163,4 +164,4 @@ export function changeSizes(current: readonly { readonly size: string; readonly 
 }
 
 /** "52 4 → 5 · 54 — → 2". */
-export const movesWords = (moves: readonly SizeMove[]): string => (moves.length === 0 ? 'no change' : moves.map((move) => `${move.size} ${move.from || '—'} → ${move.to || '—'}`).join(' · '))
+export const movesWords = (moves: readonly SizeMove[]): string => (moves.length === 0 ? 'no change' : moves.map((move) => `${sizeShown(move.size)} ${move.from || '—'} → ${move.to || '—'}`).join(' · '))

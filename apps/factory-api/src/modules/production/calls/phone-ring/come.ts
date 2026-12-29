@@ -3,7 +3,7 @@ import { ConflictError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { minutesOpen } from '@nexus/factory-domain/production/baskets/signals'
 import { isPerPersonCode } from '@nexus/factory-domain/production/calls/place'
-import { hereSince } from '@nexus/factory-domain/production/calls/ring'
+import { comingSince, hereSince } from '@nexus/factory-domain/production/calls/ring'
 import { command, type CommandCaller } from '../../../../core/command'
 import { serverClock } from '../../../../core/time'
 import { requireDevice } from '../../../../platform/auth/floor/device'
@@ -17,6 +17,7 @@ import type { ComerMove } from '../comers'
 import { readCall, statusOf, type CallRow, type Reader } from '../store'
 import { openedPlaceOf } from './opened'
 import { phonesPastShift, ringingPhones } from './phones'
+import { callerIdOf } from './whose'
 
 /**
  * A touched notice, while its person is signed out by the site's idle minutes, or for a person hurt by the end of the shift a short while ago: the
@@ -53,7 +54,8 @@ async function rangHere(auth: OfficeAuth, request: FastifyRequest, callId: strin
   const now = serverClock.now()
   const found = await system.withClient(async (db: Reader) => {
     const asked = await readCall(db, callId)
-    if (!asked || asked.siteId !== device.siteId) return null
+    // Who called is no helper of their own call: their phone may have rung because nobody came (./caller.ts).
+    if (!asked || asked.siteId !== device.siteId || (await callerIdOf(db, asked)) === workerId) return null
     const phone = (await ringingPhones(db, device.siteId, now, [workerId], isPerPersonCode(asked.type.code))).find((one) => one.deviceId === device.id)
     const ring = phone ? await db.callRing.findFirst({ where: { siteId: device.siteId, phoneAlarmId: phone.phoneAlarmId, alarm: { callId } }, select: { id: true, phoneAlarmId: true, awayAt: true } }) : null
     if (!ring) return null
@@ -86,7 +88,7 @@ export async function callAlone(auth: OfficeAuth, request: FastifyRequest, callI
       away: here.away,
       here: mine !== null && hereSince(call, mine) !== null,
       /** Who else comes: counted, never named. */
-      comers: call.comers.filter((comer) => comer.personId !== workerId).map((comer) => ({ minutes: minutesOpen(comer.comingAt, now), here: hereSince(call, comer) !== null })),
+      comers: call.comers.filter((comer) => comer.personId !== workerId).map((comer) => ({ minutes: minutesOpen(comingSince(call, call.comers, comer), now), here: hereSince(call, comer) !== null })),
     },
   }
 }

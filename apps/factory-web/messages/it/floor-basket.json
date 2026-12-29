@@ -13,7 +13,7 @@
     "pickFirst": "Prima scegli il tuo reparto",
     "noDepartment": "Prima scegli il tuo reparto: tocca il reparto in alto.",
     "loading": "Lettura dei cesti…",
-    "offline": "Niente rete: i cesti si vedono quando torna. La scansione funziona.",
+    "offline": "Niente rete: i cesti si vedono quando torna. Quello che hai già aperto si apre lo stesso: scansionalo.",
     "unavailable": "Non è stato possibile leggere i cesti.",
     "retry": "Riprova",
     "flash": {
@@ -163,6 +163,7 @@
     "packed": "Imballato",
     "sawDesign": "Ho visto il nuovo disegno",
     "takeHere": "Prendilo qui",
+    "workThere": "Lavora qui",
     "changeStep": "Cambia la fase",
     "askLeader": "Chiedi al capo squadra",
     "override": "Sblocco (capo squadra)",
@@ -341,7 +342,9 @@
     "noNames": "Questo sito non nomina gli addetti: qui un cesto non si dà a una persona.",
     "whomOrder": "A chi dai l'ordine?",
     "leftOut_one": "Dato. {count} cesto escluso: è già finito al suo passo.",
-    "leftOut_other": "Dato. {count} cesti esclusi: sono già finiti al loro passo."
+    "leftOut_other": "Dato. {count} cesti esclusi: sono già finiti al loro passo.",
+    "offline": "Niente rete: le persone si vedono quando torna.",
+    "failed": "Non è stato possibile leggere le persone."
   },
   "late": {
     "title": "Sarà in ritardo · {code}",
@@ -434,6 +437,7 @@
     "ofProduct": "Questa è l’immagine del prodotto, non il disegno di questo ordine. Chiedi il disegno al capo squadra.",
     "none": "Qui non c’è un disegno. Chiedi al capo squadra.",
     "notHere": "Questo disegno non si apre qui. Guarda la pagina di carta.",
+    "gone": "Questo disegno non è qui. Guarda la pagina di carta.",
     "front": "Davanti",
     "back": "Dietro",
     "measures": "Misure (cm)",

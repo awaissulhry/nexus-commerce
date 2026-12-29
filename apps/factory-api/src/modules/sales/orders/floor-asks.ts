@@ -29,6 +29,7 @@ import type { z } from 'zod'
 import { linePictureFiles, linePictureKey, smallAddresses, type LinePictureFile } from '../../product/images/small-pictures'
 // owr-s5-38 (S2's yes 2026-12-02; P rec.js:463 `<b class="mono nw">${a.basket}</b> asks the …`): the basket by its NAME, as the floor says it.
 import { basketNameOfCode } from '../../production/baskets/name'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * owr-s2-9 G1 (walk 88; prototype fplus.js:176-180 askCustBtns / fansModal, 235-238 faskCust / faskAnswer; LF2/plan/PL-walks.md § B):
@@ -107,7 +108,7 @@ function aboutOf(row: CallRow): string | null {
   const cell = row.bundle?.workOrderSize
   const line = cell?.salesOrderLine
   if (!line) return null
-  return [`${line.style.code} ${line.style.name}`.trim(), line.colourway.name, cell?.size ?? null].filter((part): part is string => !!part && part.trim() !== '').join(' · ')
+  return [`${line.style.code} ${line.style.name}`.trim(), line.colourway.name, sizeShown(cell?.size) ?? null].filter((part): part is string => !!part && part.trim() !== '').join(' · ')
 }
 
 type AskPicture = NonNullable<FloorAskView['picture']>

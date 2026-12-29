@@ -3,7 +3,7 @@ import { privacyNoticeUrl, footerOf } from '@nexus/factory-domain/email/footer'
 import { fromLine, messageIdFor } from '@nexus/factory-domain/email/headers'
 import { buildMime } from '@nexus/factory-domain/email/mime'
 import { identityReady, normalizeAddress } from '@nexus/factory-domain/email/rules'
-import { portalEmailSettingsUrl } from '@nexus/factory-domain/portal/home/links'
+import { portalEmailSettingsUrl, portalHomeUrl } from '@nexus/factory-domain/portal/home/links'
 import { composeDigestMail, composeNotificationMail, PORTAL_MAIL_TEMPLATES, unsubscribeToken, unsubscribeUrl, type ComposedMail, type MailItem } from '@nexus/factory-domain/portal/notifications/mail'
 // th-backend-g step 2: a notification in an e-mail template's words.
 import { composeTemplatedNotificationMail } from '@nexus/factory-domain/portal/notifications/mail'
@@ -76,7 +76,7 @@ export async function sendPartnerMail(caller: CommandCaller, input: { readonly t
   const identity = facts.identity
   const legal = await companyLegalOf(caller, input.companyId)
   const footer = footerOf(legal, privacyNoticeUrl(runtime.webOrigin, input.companyId), person.locale)
-  const links = { manage: portalEmailSettingsUrl(runtime.webOrigin, facts.partyCode), unsubscribe: unsubscribeUrl(runtime.webOrigin, unsubscribeToken(input.unsubscribeKey, input.tenantId, person.id)) }
+  const links = { home: portalHomeUrl(runtime.webOrigin, facts.partyCode), manage: portalEmailSettingsUrl(runtime.webOrigin, facts.partyCode), unsubscribe: unsubscribeUrl(runtime.webOrigin, unsubscribeToken(input.unsubscribeKey, input.tenantId, person.id)) }
   const companyName = facts.company ? (facts.company.tradeName ?? facts.company.legalName) : ''
   const mail: ComposedMail =
     body.kind === 'notification'

@@ -25,6 +25,7 @@ import { Printer } from 'lucide-react' // owr-s2-44 item 3b: the design's `print
 import { PrintAgainWindow } from '../../print/PrintAgainWindow' // owr-s2-44 item 3b: the order's ONE Print again window (Baskets mounts it too)
 import { printAgainShownOf } from '../../print/model' // owr-s2-44 item 3b: the door's ONE rule (only after the first print)
 import { StoreImage } from '../../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired address
+import { DesignAnswerDoor } from '../DesignAnswerDoor'
 
 /** owr-s2-16b (prototype rec.js:466 dstate): the design's state chip — its tone by the band's Design state (null: not sent). */
 const DESIGN_TONE = { NONE: 'neutral', APPROVED: 'success', WAITS: 'info', CHANGE: 'warning', BEFORE: 'warning', BACK: 'warning' } as const
@@ -90,9 +91,12 @@ export function MakeToSection({ order, model, actions }: { order: Order; model: 
   // owr-s2-f1: HELP (the designer helps) is not sent for approval yet — P rec.js dstate draws it as "Not sent for approval".
   const designState = model.flow?.design.state ?? null
   const designKey = designState === null || designState === 'HELP' ? 'NONE' : designState
+  // One yes is taken back here too; one for each product stands with its product in the agreement.
+  const yeses = model.flow?.design.answers ?? []
+  const onlyYes = yeses.length === 1 ? yeses[0]! : null
   const designAnswer = model.flow ? (
     <>
-      {f('owr.make.design')} <Tag tone={DESIGN_TONE[designKey]}>{f(`owr.make.state.${designKey}`)}</Tag>
+      {f('owr.make.design')} <Tag tone={DESIGN_TONE[designKey]}>{f(`owr.make.state.${designKey}`)}</Tag> {onlyYes ? <DesignAnswerDoor order={order} model={model} answer={onlyYes} /> : null}
       {mayAsk ? (
         <>
           {' '}

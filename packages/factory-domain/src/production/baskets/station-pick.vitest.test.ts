@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lineOfWorker, pickStation, STATION_TAKEN_BY, stationFor, stationsOfDepartment, type SiteStation } from './station-pick'
+import { lineOfWorker, pickStation, STATION_TAKEN_BY, stationFor, stationsOfDepartment, workStationId, type SiteStation } from './station-pick'
 
 /**
  * owr-s5-42 (full list row 6) — the department pick's station, pure: the team's line picks it; the window's second step only where it
@@ -136,6 +136,18 @@ describe('pickStation — what the session takes when its department is picked',
 
   it('never a station of another site: the team\'s line of a site with none of the department\'s stations there gives none', () => {
     expect(pickStation(SEWING, at(L2), [B1_ON_L2])).toEqual({ kind: 'NONE' })
+  })
+
+  it('work is written at the picked department\'s station when the tablet\'s own does other work, else at the tablet\'s own', () => {
+    const own = { id: 'cut-01', kind: 'CUTTING' }
+    const bench = { id: 'qc-01', kind: 'INSPECTION', active: true }
+    expect(workStationId({ own, picked: null })).toBe('cut-01')
+    expect(workStationId({ own, picked: bench })).toBe('qc-01')
+    expect(workStationId({ own, picked: { id: 'cut-02', kind: 'CUTTING', active: true } })).toBe('cut-01')
+    expect(workStationId({ own, picked: { ...bench, active: false } })).toBe('cut-01')
+    expect(workStationId({ own, picked: { ...bench, kind: null } })).toBe('cut-01')
+    // A person's own phone, or a tablet that goes around: no station, whatever was picked.
+    expect(workStationId({ own: null, picked: bench })).toBeNull()
   })
 
   it('the reasons the answer says', () => {

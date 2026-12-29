@@ -59,7 +59,7 @@ import { refuseIfHeld } from '../scans/scans'
 import { firstPieceAt } from './first-piece'
 // owr-s5-c15-fold (BLOCKS.md C19): a passed run declares its passes.
 import { declarePasses } from '../baskets/pass-declare'
-import { deviceStationOf, lockBundleScans, readBundleScans, readHeader, readOperations, readStations, scanWorkOrderLock, siteTimeZone, type OperationRow, type ScanHeader } from '../scans/store'
+import { deviceStationOf, lockBundleScans, readBundleScans, readHeader, readOperations, readStations, scanWorkOrderLock, siteTimeZone, workStationOf, type OperationRow, type ScanHeader } from '../scans/store'
 import { floorRecordSubjectFor, hasAcknowledgedNotice, scanSubjectFor } from '../settings/subject'
 import { startOnFirstWork } from '../work-orders/moves'
 import { refuseTiming } from './access'
@@ -253,7 +253,7 @@ interface Facts {
 }
 
 async function factsOf(caller: CommandCaller, context: TimingSender): Promise<Facts> {
-  return caller.withClient(async (db) => ({ context, stationId: context.deviceId ? await deviceStationOf(db, context.deviceId) : null, scanSubject: await scanSubjectFor(db, context.siteId), timeZone: await siteTimeZone(db, context.siteId) }))
+  return caller.withClient(async (db) => ({ context, stationId: context.deviceId ? await workStationOf(db, context.deviceId) : null, scanSubject: await scanSubjectFor(db, context.siteId), timeZone: await siteTimeZone(db, context.siteId) }))
 }
 
 /** The viewer as a timing subject: the signed-in worker where the site names workers, else the device's station. */
@@ -465,7 +465,7 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
   // owr-s5-c15-fold (C12, C13): a basket every hold of which is passed goes on (refuseIfHeld declares the passes).
   const { holdPassed } = action === 'START' || action === 'RESUME' || action === 'PARTIAL' ? await refuseIfHeld(tools, locked.bundle.id, locked.bundle.workOrderId) : { holdPassed: false }
   if (action === 'START' || action === 'RESUME') {
-    const unsafe = await stationBlock(tx, stationId)
+    const unsafe = await stationBlock(tx, stationId, context.deviceId ? await deviceStationOf(tx, context.deviceId) : null)
     if (unsafe) refusalOf({ code: 'MACHINE_UNSAFE', message: unsafe.message, fix: unsafe.fix, final: false })
   }
   const workOrder = (await readHeader(tx, locked.bundle.workOrderId))!

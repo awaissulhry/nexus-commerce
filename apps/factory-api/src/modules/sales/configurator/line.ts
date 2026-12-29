@@ -36,7 +36,6 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 // owr-s4-ns-14b1 (no-stops 14-b1): the agreed (or offered) price of the line's product in the leather the picks choose.
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { agreedOrListPriceOf, leathersOfPicks, orderLineLeathers } from '../../pricing/agreed-or-list'
 // gh-s4 (glitch hunt AP-1b): the new leather's agreed price against the line's, as Decimals.
 import { priceText, samePrice } from '@nexus/factory-domain/pricing/agreed'
@@ -59,6 +58,7 @@ import { mayShareArtwork } from '../portal-ordering/artwork'
 import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { blindPriceHeld } from '@nexus/factory-domain/sales/blind-price'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The configurator on a quote or order line (B-W2b-340; SAL-133, SAL-136, SAL-139, SAL-140; CF1:01-03; design
@@ -178,7 +178,7 @@ function refusedIn(check: Awaited<ReturnType<typeof checkStyleOptions>>): Domain
 async function passOptionRules(tools: CommandTools, check: Awaited<ReturnType<typeof checkStyleOptions>>, override: OverrideInput | null | undefined): Promise<void> {
   const blocks = check.check.blocks
   if (!blocks.every((finding) => OPTION_RULES_PASSABLE.has(finding.code))) throw refusedIn(check)
-  await passChecks(tools, [{ code: 'OPTIONS_REFUSED', words: blocks.map((finding) => finding.message.en).join(' '), overridable: true }], override)
+  await passChecks(tools, [{ code: 'OPTIONS_REFUSED', words: blocks.map((finding) => finding.message.en).join(' '), said: { en: blocks.map((finding) => finding.message.en).join(' '), it: blocks.map((finding) => finding.message.it).join(' ') }, overridable: true }], override)
 }
 
 /** owr-s4-ov4a (A41): who passes the options' rules — product.styles.manage over the document's company (403 in words). */
@@ -469,7 +469,7 @@ async function newLeatherOf(db: Reader, order: Pick<OrderRow, 'id' | 'companyId'
   const price = await agreedOrListPriceOf(db, {
     companyId: order.companyId,
     partyId: order.partyId,
-    day: businessDate(now),
+    day: await companyDay(db, order.companyId, now),
     chain: [],
     line: { id: line.id, styleId: line.styleId, colourwayId: line.colourwayId, materialValueId: picked, pieces: line.quantity },
     others: others.map((other) => ({ id: other.id, styleId: other.styleId, colourwayId: other.colourwayId, materialValueId: leathers.get(other.id) ?? null, pieces: other.quantity })),

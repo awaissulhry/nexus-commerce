@@ -94,7 +94,7 @@ export async function firmLine(caller: CommandCaller, requirementId: string, bod
         const sources = await activeSourcesOf(tx, [line.itemId])
         // owr-ov-f2 (BLOCKS F1): no approved source is a stop passed with a reason (409 override/SOURCE_NOT_APPROVED without one).
         const approved = isApproved(sources, { companyId: target.companyId, itemId: line.itemId, itemColourId: line.itemColourId }, supplierId)
-        await passChecks(tools, approved ? [] : [{ code: SOURCE_NOT_APPROVED, words: 'The supplier is not an approved source of this material: it is chosen only with a reason.', overridable: true }], body.override)
+        await passChecks(tools, approved ? [] : [{ code: SOURCE_NOT_APPROVED, words: 'The supplier is not an approved source of this material: it is chosen only with a reason.', said: { en: 'The supplier is not an approved source of this material: it is chosen only with a reason.', it: 'Il fornitore non è una fonte approvata di questo materiale: si sceglie solo con un motivo.' }, overridable: true }], body.override)
       }
       const actorId = context.audience === 'office' ? context.actorId : null
       const before = { firmQuantity: line.firmQuantity ? quantityOf(line.firmQuantity) : null, firmBaseQuantity: line.firmBaseQuantity ? quantityOf(line.firmBaseQuantity) : null, firmDate: line.firmDate ? dayOf(line.firmDate) : null, firmSupplierId: line.firmSupplierId }

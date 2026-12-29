@@ -39,7 +39,8 @@
   white-space: nowrap;
 }
 
-.fw-pk-held {
+.fw-pk-held,
+.fw-stock-sub.fw-pk-held {
   color: var(--nds-danger-text);
 }
 

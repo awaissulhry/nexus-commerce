@@ -374,7 +374,7 @@ export function useTermsTab(input: TermsTabInput): TermsTabContainer {
     onRetryChoices: () => loadChoices(state.window?.kind === 'company' ? state.window.companyId : customerCompany, true),
     onCopyLink: (anchor) => {
       copyLinkTo(anchor)
-      setNotice({ tone: 'info', words: said('ct.copied') })
+      setNotice({ tone: 'success', words: said('ct.copied') })
     },
     // ---- F-CT-505 (ct-w2 W2.1): Requirements — the provider's own windows; a file's door is ONE preview read on the click.
     onAddRequirement: () => depth?.requirementsWindow.actions.onAdd?.(),
@@ -393,7 +393,7 @@ export function useTermsTab(input: TermsTabInput): TermsTabContainer {
     },
     onCopyWords: (words) => {
       void navigator.clipboard?.writeText(words).catch(() => undefined)
-      setNotice({ tone: 'info', words: said('ct.req.wordsCopied') })
+      setNotice({ tone: 'success', words: said('ct.req.wordsCopied') })
     },
     // ---- F-CT-516 (ct-w2 W2.2): the record's own identity window and VIES act (their results land in the record's notice area)
     onCorrectIdentity: () => input.actions?.onDialog?.({ kind: 'identity', mode: 'correct' }),

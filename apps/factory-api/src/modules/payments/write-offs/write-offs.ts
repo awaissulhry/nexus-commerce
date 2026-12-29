@@ -1,6 +1,6 @@
 import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can } from '@nexus/factory-domain/core/permissions'
+import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { openOnInvoice } from '@nexus/factory-domain/payments/payments'
@@ -233,7 +233,7 @@ export async function getTolerance(caller: CommandCaller, query: { readonly comp
   })
 }
 
-/** GET /payments/write-offs/month: a month's small differences that still stand (none taken back), each person's together. */
+/** GET /payments/write-offs/month: a month's small differences that still stand (none taken back), each person's together: of the customers the reader works for. */
 export async function monthWriteOffs(caller: CommandCaller, query: { readonly companyId: string; readonly month?: string | undefined }) {
   const context = officeContextOf(caller)
   if (!can(actorOf(context), RECEIVABLES_VIEW, { companyId: query.companyId })) throw new NotFoundError('Company not found.')
@@ -243,7 +243,7 @@ export async function monthWriteOffs(caller: CommandCaller, query: { readonly co
   const next = number === 12 ? `${year + 1}-01-01` : `${year}-${String(number + 1).padStart(2, '0')}-01`
   return caller.withClient(async (db) => {
     const rows = await db.paymentWriteOff.findMany({
-      where: { companyId: query.companyId, reversalOfId: null, reversals: { none: {} }, createdAt: { gte: businessDayStart(`${month}-01` as BusinessDate, zone), lt: businessDayStart(next as BusinessDate, zone) } },
+      where: { AND: [scopeWhere(actorOf(context), RECEIVABLES_VIEW, { company: 'companyId', party: 'partyId' }) as object], companyId: query.companyId, reversalOfId: null, reversals: { none: {} }, createdAt: { gte: businessDayStart(`${month}-01` as BusinessDate, zone), lt: businessDayStart(next as BusinessDate, zone) } },
       select: { kind: true, amount: true, writtenOffById: true, payment: { select: { currency: true } } },
     })
     const names = await peopleOf(db, rows.map((row) => row.writtenOffById))

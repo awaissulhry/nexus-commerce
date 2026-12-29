@@ -21,6 +21,7 @@ import { classChipsOf, classFamilyOf, classPatchOf, classWordsOf, complianceAnsw
 import { MaterialApprovalsCard } from '../materials'
 import { StyleDocStatus } from '../doc-status' // B-W2b-268
 import { StyleCompositionCard } from '../composition'
+import { sized } from '../../../../../lib/size'
 
 const DOC_TONE = { CURRENT: 'success', OLDER_REVISION: 'warning', MISSING: 'danger' } as const
 
@@ -383,7 +384,7 @@ function TellComplianceDialog({ style, changes, certificateId, model, actions }:
         description: [t('typeChange.task.description', { number: entry.certificate.number, body: entry.certificate.notifiedBodyNumber, revision, compared: entry.comparedRevision?.revision ?? '—' }), ...lines].join('\n'),
         checklist: [t('typeChange.task.step1', { body: entry.certificate.notifiedBodyNumber }), t('typeChange.task.step2')].join('\n'),
       }}
-      onCreate={(draft) => actions?.onTellCompliance?.(draft)}
+      onCreate={(draft, key) => actions?.onTellCompliance?.(draft, key)}
       onClose={() => actions?.onDialog?.(null)}
     />
   )
@@ -425,7 +426,7 @@ function CoverageCard({ compliance, model }: { compliance: StyleComplianceView; 
                   </th>
                   {coverage.sizes.map((size) => (
                     <th key={size} scope="col">
-                      {size}
+                      {sized(size)}
                     </th>
                   ))}
                 </tr>

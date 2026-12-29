@@ -9,7 +9,7 @@ import { recordAddress } from '../../../lib/records/record-links'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import type { PanelRead } from '../../../record-panels/model'
-import { assignTask, bulkTasks, createTask, getTask, listAssignees, listTasks, setTaskStatus, snoozeTask, taskReadProblem, taskWriteProblem, updateTask } from '../../../record-panels/tasks/api'
+import { assignTask, bulkTasks, createTask, getTask, listAssignees, listTasks, setTaskStatus, snoozeTask, taskMakeProblem, taskReadProblem, taskWriteProblem, updateTask } from '../../../record-panels/tasks/api'
 import { createBody, doneLocally, TASK_EVENTS, type Assignable, type BulkAction, type TaskItem, type TaskList, type TaskStatus } from '../../../record-panels/tasks/model'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { useTodayLive } from '../today/live'
@@ -371,10 +371,21 @@ export function Tasks() {
           setUndoTask(null)
           void change(() => setTaskStatus(api, task, 'OPEN'), { key: 'notice.undone', tone: 'success', params: { title: task.title } })
         },
-        onCreate: async (draft) => {
-          const ok = await change(() => createTask(api, createBody(draft, null)), { key: 'notice.created', tone: 'success', params: { title: draft.title.trim() } })
-          if (ok) setDialog(null)
-          return ok
+        onCreate: async (draft, key) => {
+          setBusy(true)
+          try {
+            await createTask(api, createBody(draft, null), key)
+          } catch (error) {
+            // It may be made all the same: then the list says so. Without an answer it keeps what it shows.
+            void refresh()
+            return taskMakeProblem(error)
+          } finally {
+            setBusy(false)
+          }
+          setDialog(null)
+          setNotice({ key: 'notice.created', tone: 'success', params: { title: draft.title.trim() } })
+          await load()
+          return true
         },
         onBulkDone: () => void bulk('DONE', {}, (count) => ({ key: 'notice.bulkDone', tone: 'success', params: { count } })),
         onReassign: async (assigneeId) => {

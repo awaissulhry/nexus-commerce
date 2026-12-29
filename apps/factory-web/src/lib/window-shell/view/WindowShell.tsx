@@ -39,6 +39,8 @@ export interface WindowShellProps {
   readonly open: boolean
   /** The one way out: Cancel / Close, Escape, the backdrop, the X and the phone sheet's pull. */
   readonly onClose: () => void
+  /** Where the place goes as it closes, when the page knows it better than the button that was pressed last (a window that opened by itself). */
+  readonly returnFocusTo?: (() => HTMLElement | null) | undefined
   /** The window's name ("Print and start the work"), in the host's words. */
   readonly title: ReactNode
   /** One line under the name (the order's number and subject). */
@@ -104,7 +106,7 @@ export interface WindowShellProps {
   readonly children: ReactNode
 }
 
-export function WindowShell({ open, onClose, title, subtitle, act = null, above, more, beside, before, size = 'md', width, closeHeld = null, headChip, icon = Info, tone = 'slate', onMinimise, leave, children }: WindowShellProps): ReactElement {
+export function WindowShell({ open, onClose, returnFocusTo, title, subtitle, act = null, above, more, beside, before, size = 'md', width, closeHeld = null, headChip, icon = Info, tone = 'slate', onMinimise, leave, children }: WindowShellProps): ReactElement {
   const t = useWindowWords()
   const body = useRef<HTMLDivElement>(null)
   const foot = windowFootOf({ acts: act !== null, more: more !== undefined && more !== null, leaveButton: leave !== false, beside: beside != null && beside !== false, before: before != null && before !== false })
@@ -174,7 +176,7 @@ export function WindowShell({ open, onClose, title, subtitle, act = null, above,
     </>
   ) : (chip ?? undefined)
   return (
-    <Modal open={open} onClose={onClose} icon={icon} tone={tone} title={title} subtitle={subtitle} size={size} width={width} className={size === 'full' ? 'fw-wsh fw-wsh-full' : 'fw-wsh'} headerActions={headActions} sheet closeHeld={closeHeld} footer={windowFootShown(foot) ? <>{parts}</> : undefined}>
+    <Modal open={open} onClose={onClose} icon={icon} tone={tone} title={title} subtitle={subtitle} size={size} width={width} className={size === 'full' ? 'fw-wsh fw-wsh-full' : 'fw-wsh'} headerActions={headActions} sheet closeHeld={closeHeld} footer={windowFootShown(foot) ? <>{parts}</> : undefined} returnFocusTo={returnFocusTo}>
       <div ref={body} className="fw-wsh-body">
         {children}
       </div>

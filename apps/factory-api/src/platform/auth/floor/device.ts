@@ -104,7 +104,7 @@ export async function deviceInfoOf(client: FactoryClient, device: FloorDevice, n
   ])
   const language = mainFloorLanguage({ current: site.floorLocales, workersByLanguage: Object.fromEntries(read.map((row) => [row.locale, row._count._all])) }, tenant.defaultLocale)
   return {
-    device: { id: device.id, name: device.name, kind: device.kind as 'TABLET' | 'HANDHELD' | 'PC', station: stationRef(station), mode: device.mode },
+    device: { id: device.id, name: device.name, kind: device.kind as 'TABLET' | 'HANDHELD' | 'PC', station: stationRef(station), atWarehouse: device.atWarehouse, mode: device.mode },
     rules: modeRulesOf(device.mode),
     line,
     speech: { lang: speechLang(language) },

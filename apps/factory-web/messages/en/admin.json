@@ -263,6 +263,7 @@
     "intro": "The legal companies of the group with their tax and e-invoicing data, and their plants, warehouses and offices. Open a site to build its lines and stations.",
     "newCompany": "New company",
     "newSite": "New site",
+    "companyToo": "The registered office of {name} is here too: it is printed on every paper",
     "newSiteHint": "A plant, a warehouse or an office of a company.",
     "createSite": "Create site",
     "held": {
@@ -323,6 +324,7 @@
       "siteCodeHint": "Short; used in numbers and on labels. It cannot change later.",
       "country": "Country",
       "company": "Company",
+      "line1Why": "The company has no address yet. The garment label, the transport paper and the invoice ask for it.",
       "siteName": "Name",
       "kind": "Kind",
       "timezone": "Time zone",
@@ -449,6 +451,7 @@
     }
   },
   "site": {
+    "companyWaits": "The site is made. The registered office of the company was not saved: write it on the company’s page.",
     "tab": {
       "structure": "Structure",
       "centres": "Work centres",
@@ -1384,7 +1387,9 @@
       "PHONE": "The floor of this site writes the station only, no names: from a person’s own phone nobody can report work.",
       "LINE": "The floor of this site writes the station only, no names: this tablet reports no work until it has a station. Give it one on its page, once it is connected."
     },
-    "atWarehouse": "None: it stands at the warehouse and reports no work",
+    "atWarehouse": "None: it stands at the warehouse. It receives and moves goods, it reports no work",
+    "atWarehouseAny": "None: it stands at the warehouse",
+    "standsAtWarehouse": "At the warehouse",
     "pickStation": "Pick its station…",
     "scanBody": "On {name}, open the camera or the Nexus Factory start page and scan this code. It works once, for 15 minutes.",
     "qrLabel": "Enrolment code for {name}",
@@ -1537,6 +1542,7 @@
     }
   },
   "device": {
+    "siteUnread": "The site and the stations could not be read. Load the page again.",
     "tab": {
       "binding": "Station & mode",
       "status": "Status"
@@ -1817,7 +1823,7 @@
     "shipping_packages_propose": "At the packing bench: swap in the same piece of another order, propose anything else to the office",
     "shipping_packaging_manage": "Keep packaging types and carton marks",
     "shipping_holds_manage": "Put shipments on hold and release them",
-    "shipping_holds_release": "Release money and system holds on shipments",
+    "shipping_holds_release": "Release money and system holds on shipments (over the credit limit: whoever may say yes to it)",
     "shipping_proforma_issue": "Make proforma invoices (customs, samples, prepayment)",
     "shipping_pickups_book": "Book carrier pickups, confirm them, mark them failed or call them off",
     "shipping_customs_manage": "Do the export paperwork: commercial invoice, CN 22 / CN 23, the broker pack, MRN and proof of exit",

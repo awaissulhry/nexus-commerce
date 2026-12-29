@@ -38,7 +38,7 @@ import type { ScanReason } from '@nexus/factory-domain/production/scans/reasons'
 import { readReasons } from './reasons-store'
 import { discardRefusal, readRefusal, readRefusals, type RefusalState } from './refusals-store'
 import { requestView, scanView } from './scans'
-import { deviceStationOf, latestOnDevice, readBundleScans, readHeader, readOperations, readOwnScans, readStations, readWorkOrderScans, siteTimeZone, workerNames, type Reader } from './store'
+import { workStationOf, latestOnDevice, readBundleScans, readHeader, readOperations, readOwnScans, readStations, readWorkOrderScans, siteTimeZone, workerNames, type Reader } from './store'
 import { firstPieceCardOf } from '../terminal/first-piece'
 // owr-s5-pr2a (main 12-04; BLOCKS.md C13): a basket passed under its work order's hold opens its card (the report's own rule).
 import { basketHoldsOnScan } from '../../quality/holds/checks'
@@ -97,7 +97,7 @@ export async function bundleCard(caller: CommandCaller, query: { readonly code: 
     const basket = await basketInCommand(db, bundle.id, workOrderOperations, standing)
     const operations = basket.route
     const movedHere = basket.place.how === 'MOVE' ? basket.place.operationId : null
-    const stationId = context.audience === 'floor' ? await deviceStationOf(db, context.deviceId) : null
+    const stationId = context.audience === 'floor' ? await workStationOf(db, context.deviceId) : null
     const stations = await readStations(db, [stationId, ...scans.map((row) => row.stationId)])
     const scanSubject = await scanSubjectFor(db, workOrder.siteId)
     const viewer: Viewer = { scanSubject, workerId: context.audience === 'floor' ? context.actorId : null, stationId }
@@ -203,7 +203,7 @@ export async function mine(caller: CommandCaller) {
   const now = serverClock.now()
   const own = await caller.withClient(async (db) => {
     const scanSubject = await scanSubjectFor(db, context.siteId)
-    const stationId = await deviceStationOf(db, context.deviceId)
+    const stationId = await workStationOf(db, context.deviceId)
     const timeZone = await siteTimeZone(db, context.siteId)
     const since = businessDayStart(businessDate(now, timeZone), timeZone)
     const viewer: Viewer = { scanSubject, workerId: context.actorId, stationId }

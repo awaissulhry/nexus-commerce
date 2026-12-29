@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import type { Redis } from 'ioredis'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { withLoginWithoutPrices } from '../../../testing/login-without-prices'
 import type { FactoryDatabase } from '@nexus/factory-db'
 import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
@@ -591,6 +592,26 @@ describe("the confirmation's default recipient (R-B11)", () => {
     const outbound = await one<Json>(`SELECT "to" FROM "EmailOutbound" WHERE id = $1`, [sent.outboundId])
     // SEED-C1's buyer: its oldest ACTIVE ORDERS contact with an e-mail (the seeds'), never the archived one.
     expect(outbound.to).toEqual(['buyer.p1@example.com'])
+  })
+})
+describe('a confirmation and who sees prices', () => {
+  it('named by hand, as a copy too: refused with the name; by itself it goes to another person', async () => {
+    const buyer = 'buyer.p1@example.com'
+    await withLoginWithoutPrices(h.database, { tenantId: A.tenant, partyId: p1, email: buyer }, async () => {
+      const count = async () => (await one<{ n: number }>(`SELECT count(*)::int AS n FROM "EmailOutbound" WHERE "recordId" = $1`, [fromQuote.id])).n
+      const before = await count()
+      for (const body of [{ to: [buyer] }, { to: ['made-up.accounts@example.com'], cc: [buyer.toUpperCase()] }]) {
+        const refused = await no('owner', 'POST', `/sales/orders/${fromQuote.id}/confirmation/send`, body, 409)
+        expect(refused.issues).toEqual([{ path: 'refusal/NO_PRICES', message: (await one<{ name: string }>(`SELECT name FROM "PartyContact" WHERE "partyId" = $1 AND email = $2 AND status = 'ACTIVE' ORDER BY name, id LIMIT 1`, [p1, buyer])).name }])
+      }
+      expect(await count()).toBe(before)
+      // What the window reads before the press: the person, and who may give their login another role.
+      expect(await ok('owner', 'GET', `/parties/${p1}/contacts/no-prices?companyId=${A.companyA}`)).toEqual({ people: [{ contactId: expect.any(String), name: expect.any(String), email: buyer }], mayChange: true })
+      const byItself = await call('owner', 'POST', `/sales/orders/${fromQuote.id}/confirmation/send`, {})
+      if (byItself.statusCode === 201) expect((await one<Json>(`SELECT "to" FROM "EmailOutbound" WHERE id = $1`, [byItself.json().outboundId])).to).not.toContain(buyer)
+      else expect(byItself.json().error.issues[0].path).toBe('body/to')
+    })
+    expect(await ok('owner', 'GET', `/parties/${p1}/contacts/no-prices?companyId=${A.companyA}`)).toMatchObject({ people: [] })
   })
 })
 describe('a confirmation whose mail did not go', () => {

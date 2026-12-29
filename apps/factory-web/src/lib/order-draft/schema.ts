@@ -71,6 +71,8 @@ export const draftFileSchema = z.object({
   contentType: z.string(),
   sizeBytes: z.number(),
   status: z.string(),
+  /** After its confirm: the virus check still looks at it. */
+  held: z.boolean().optional().catch(undefined),
   version: z.number(),
   createdAt: z.string(),
   // s3-files (Session 3 PR 1, contract § 4 / § 9 "request twin"): who sent it and what this reader may change on it (absent: nothing)
@@ -111,6 +113,10 @@ export type SavedByWho = (typeof SAVED_BY_WHO)[number]
 /** FACTORY: any office save, read in the portal — its name is always null there (the portal never names a factory worker). */
 export const savedBySchema = z.object({ who: z.enum(SAVED_BY_WHO), name: z.string().nullable() })
 export type SavedBy = z.infer<typeof savedBySchema>
+export const MISSING_THINGS = ['NOT_IN_USE', 'NO_SIZES', 'NO_PRICE'] as const
+/** A product on a line that this customer does not find, what it lacks, and who can put it right: who reads it (`may`), or `who` by name. */
+const missingProductSchema = z.object({ style: z.object({ id: z.string(), code: z.string(), name: z.string() }), lineIds: z.array(z.string()), what: z.enum(MISSING_THINGS), may: z.boolean(), who: z.string().nullable() })
+export type MissingProduct = z.infer<typeof missingProductSchema>
 /** What a still-open item names (R1): a row's product, sizing, colour, pieces or one of its options; the delivery date; the ship-to. */
 export const STILL_OPEN_KINDS = ['PRODUCT', 'SIZING', 'COLOUR', 'PIECES', 'CHOICE', 'DATE', 'SHIP_TO'] as const
 export type StillOpenKind = (typeof STILL_OPEN_KINDS)[number]
@@ -338,6 +344,8 @@ export const requestSchema = z.object({
   stillOpen: stillOpenSchema.optional().catch(undefined),
   designStarted: z.boolean().optional().catch(undefined),
   // ---- end od-
+  /** The office's read alone: what a product of our range on its lines lacks before this customer finds it. */
+  missing: z.array(missingProductSchema).optional().catch(undefined),
   // ---- owb-po3 (owb-po-server § Shape "DRAFT RECORD", built by the server's owb-po1): the record's own columns and values, the lines
   // taken out (DRAFT only; "Put it back"), the picture of the order. Every one optional: an older answer says less, never something false.
   ownColumns: recordOwnColumnsSchema.optional().catch(undefined),

@@ -1,10 +1,12 @@
+import type { BusinessDate } from '../../core/time'
+import { formatDate } from '../../documents/format'
 import type { CaseStatus, MoveTarget } from './rules'
 
 /**
  * The status mail of a service case (B-W2b-345; SAL-436 "Status emails come with returns and repairs"; design case.activity
  * "Status-change mails sent to the customer"): what the customer's contact reads when the case moves and the case says to
- * tell them (`notifyCustomer`). Pure; in the customer's language (Italian or English, else Italian). It names the case's
- * number and where it is now, and adds the office's own words when the move gives them; never the internal note, the
+ * tell them (`notifyCustomer`). Pure; in the customer's language (Italian or English, else Italian). It names the case
+ * by its day and says where it is now, and adds the office's own words when the move gives them; never the internal note, the
  * resolution as typed for the office, a cover decision's reasons, an amount or a worker. Email out adds the sender's
  * signature, the company's legal block and the privacy notice (platform/email-out).
  */
@@ -20,7 +22,7 @@ export const mailLanguageOf = (...candidates: readonly (string | null | undefine
 }
 
 const STATUS: Readonly<Record<MailLanguage, Readonly<Record<CaseStatus, string>>>> = Object.freeze({
-  it: { NEW: 'ricevuta', OPEN: 'in lavorazione', WAITING_CUSTOMER: 'in attesa di un vostro riscontro', WAITING_PART: 'in attesa di un ricambio', RESOLVED: 'risolta', CLOSED: 'chiusa' },
+  it: { NEW: 'ricevuta', OPEN: 'in lavorazione', WAITING_CUSTOMER: 'in attesa di voi', WAITING_PART: 'in attesa di un ricambio', RESOLVED: 'risolta', CLOSED: 'chiusa' },
   en: { NEW: 'received', OPEN: 'in progress', WAITING_CUSTOMER: 'waiting for you', WAITING_PART: 'waiting for a part', RESOLVED: 'resolved', CLOSED: 'closed' },
 })
 
@@ -44,7 +46,7 @@ const SENTENCE: Readonly<Record<MailLanguage, Readonly<Record<MoveTarget | 'REOP
 })
 
 const WORDS: Readonly<Record<MailLanguage, { subject: string; dear: string; customer: string; is: string; reply: string }>> = Object.freeze({
-  it: { subject: 'Pratica di assistenza {number}: {status}', dear: 'Gentile {name},', customer: 'Cliente', is: 'la vostra pratica di assistenza {number} è {status}.', reply: 'Per qualsiasi domanda potete rispondere a questa e-mail.' },
+  it: { subject: 'Assistenza {number}: {status}', dear: 'Gentile {name},', customer: 'Cliente', is: 'la vostra pratica di assistenza {number} è {status}.', reply: 'Per qualsiasi domanda potete rispondere a questa e-mail.' },
   en: { subject: 'Service case {number}: {status}', dear: 'Dear {name},', customer: 'customer', is: 'your service case {number} is {status}.', reply: 'If you have any question, just reply to this e-mail.' },
 })
 
@@ -52,7 +54,8 @@ const fill = (template: string, values: Readonly<Record<string, string>>): strin
 
 export interface StatusMailInput {
   readonly language: MailLanguage
-  readonly number: string
+  /** The day the case came in, on the company's clock. The customer has no number of its own for a case, and never reads the office's. */
+  readonly openedOn: BusinessDate
   readonly from: CaseStatus
   readonly to: MoveTarget
   /** The contact's name, as kept (null: "Dear customer"). */
@@ -63,6 +66,9 @@ export interface StatusMailInput {
   readonly companyName: string
 }
 
+/** How a mail names the case: "del 12/11/2026" / "of 12/11/2026" (it follows "Pratica di assistenza", "your service case"). */
+const caseWords = (input: Pick<StatusMailInput, 'language' | 'openedOn'>): string => `${input.language === 'it' ? 'del' : 'of'} ${formatDate(input.openedOn, input.language)}`
+
 /**
  * B-W2b-422 (TM1:01): the values of the e-mail template `service.status_changed` (factory-domain templates/mail.ts), so a
  * company's template in use says what this code says: the case's number and where it is now, the sentence of the move, the
@@ -71,7 +77,7 @@ export interface StatusMailInput {
 export function statusMailValuesOf(input: StatusMailInput): Readonly<Record<string, string>> {
   const words = WORDS[input.language]
   return {
-    'case.number': input.number,
+    'case.number': caseWords(input),
     'case.status': STATUS[input.language][input.to],
     'case.sentence': SENTENCE[input.language][input.from === 'RESOLVED' && input.to === 'OPEN' ? 'REOPENED' : input.to],
     'contact.name': (input.contactName ?? '').trim() || words.customer,
@@ -88,7 +94,7 @@ export function statusMailOf(input: StatusMailInput): { subject: string; body: s
   const message = (input.message ?? '').trim()
   const lines = [
     fill(words.dear, { name: (input.contactName ?? '').trim() || words.customer }),
-    fill(words.is, { number: input.number, status }),
+    fill(words.is, { number: caseWords(input), status }),
     '',
     sentence,
     ...(message ? ['', message] : []),
@@ -97,5 +103,5 @@ export function statusMailOf(input: StatusMailInput): { subject: string; body: s
     '',
     input.companyName,
   ]
-  return { subject: fill(words.subject, { number: input.number, status }), body: lines.join('\n') }
+  return { subject: fill(words.subject, { number: caseWords(input), status }), body: lines.join('\n') }
 }

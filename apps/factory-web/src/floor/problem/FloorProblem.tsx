@@ -1,12 +1,12 @@
 'use client'
 
-import { useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { COMMON_EMERGENCY_NUMBER, emergencyLink } from '@nexus/factory-domain/safety/incidents/emergency'
 import en from '../../../messages/en/floor-problem.json'
 import it from '../../../messages/it/floor-problem.json'
 import ur from '../../../messages/ur/floor-problem.json'
 import { dirOf, type FloorLocale } from '../../lib/i18n/locales'
-import { AGAIN_SOON_MS, languageHere, numberNow } from './here'
+import { AGAIN_SOON_MS, answersNow, languageHere, loadAnew, numberNow } from './here'
 import './problem.css'
 
 /**
@@ -20,8 +20,24 @@ import './problem.css'
 const WORDS: Readonly<Record<FloorLocale, typeof en>> = { en, it, ur }
 const never = () => () => {}
 let triedAt = 0
+const LOOK_EVERY_MS = 3_000
 
-export function FloorProblem({ kind, onRetry }: { readonly kind: 'broken' | 'nowhere'; readonly onRetry?: () => void }) {
+/** `away`: the page's code did not come. It says so, and comes back by itself when the server answers (./here.ts codeMissing). */
+export function FloorProblem({ kind: asked, onRetry }: { readonly kind: 'broken' | 'nowhere' | 'away'; readonly onRetry?: () => void }) {
+  // It was loaded anew a moment ago and stands here again: that is no matter of the network.
+  const [helpless, setHelpless] = useState(false)
+  const kind = asked === 'away' && helpless ? 'broken' : asked
+  useEffect(() => {
+    if (kind !== 'away') return
+    let here = true
+    const look = () => void answersNow().then((answers) => (here && answers && !loadAnew(Date.now()) ? setHelpless(true) : undefined))
+    look()
+    const timer = window.setInterval(look, LOOK_EVERY_MS)
+    return () => {
+      here = false
+      window.clearInterval(timer)
+    }
+  }, [kind])
   const locale = useSyncExternalStore<FloorLocale>(never, languageHere, () => 'en')
   const number = useSyncExternalStore(never, numberNow, () => COMMON_EMERGENCY_NUMBER)
   const words = WORDS[locale]
@@ -40,12 +56,12 @@ export function FloorProblem({ kind, onRetry }: { readonly kind: 'broken' | 'now
         </a>
       </header>
       <main id="main-content" className="fw-broke-main">
-        <h1>{kind === 'broken' ? words.broken : words.nowhere}</h1>
-        {kind === 'broken' ? <p>{words.saved}</p> : null}
+        <h1>{kind === 'broken' ? words.broken : kind === 'away' ? words.away : words.nowhere}</h1>
+        {kind === 'nowhere' ? null : <p>{kind === 'away' ? words.awayBack : words.saved}</p>}
         <a className="fw-broke-on" href="/floor">
           {words.goOn}
         </a>
-        {kind === 'broken' ? (
+        {kind !== 'nowhere' ? (
           <button type="button" className="fw-broke-again" onClick={again}>
             {words.again}
           </button>

@@ -23,6 +23,10 @@ import type { OpenedCall } from '../../alarm/api'
 import { isTheBigOne } from '../../alarm/model'
 import type { AloneNotice } from '../../alarm/use-alone'
 import { AloneNoticeCard } from '../../alarm/view/AloneNoticeCard'
+import { AskCard } from '../../alarm/view/AskCard'
+import { NumberLine } from '../../calls/view/NumberLine'
+import type { PressesSnapshot } from '../../warehouse/waiting-press'
+import { WaitingLines } from '../../warehouse/view/WaitingLines'
 import { OpenedLine } from '../../alarm/view/OpenedLine'
 import type { CallForMe, OwnClosed, OwnHurt } from '../../calls/api'
 import { waitingOf, type Cards, type CardWord, type SentAnswers } from '../../calls/model'
@@ -90,6 +94,10 @@ export interface FrameModel {
   moveHeld?: boolean
   /** With it, or after it when the page was Help: the number and the red button, right here (calls/view/HurtHere). */
   hurtHere?: HurtHereModel | null
+  /** On Home, once: may this phone ring when its person called for help and nobody comes (floor/alarm/use-ask.tsx). */
+  asksAlarm?: boolean
+  /** Before the PIN, when a touched notice asked for the page of the accident: the number to call, first of all. */
+  numberFirst?: { readonly number: string | null } | null
   /** The server's last answer to a send (an instant): "Last sent 10:42". */
   lastSentAt?: string | null
   /** The banner offers "Open queue" (every screen but the queue's own). */
@@ -115,6 +123,10 @@ export interface FrameModel {
   /** owb-fl-lm1: the phone's floor frame (a PHONE of the basket world): its pages, and whose head it is (the worker's id). */
   phone?: { readonly nav: PhoneNav; readonly person: string } | null
   /** Nobody is signed in, and the notice of a call was touched on this phone: the call, before the PIN (floor/alarm). */
+  /** Nobody is signed in, and so much of what was done here still waits for its person. `own`: the phone of one person. */
+  leftHere?: { readonly count: number; readonly own: boolean; /** One of them goes only when its page is opened (warehouse/waiting-press.ts). */ readonly opens?: boolean } | null
+  /** The presses of the warehouse that nobody answered yet, on every page but their own (warehouse/waiting-press.ts). */
+  presses?: PressesSnapshot | null
   aloneNotice?: { readonly notice: AloneNotice; readonly number: string } | null
   /** Nobody is signed in: the red button of the device alone, and how its call stands (floor/calls). */
   deviceHurt?: { readonly hurt: DeviceHurt; readonly number: string | null } | null
@@ -128,6 +140,8 @@ export type FrameAction =
   | { type: 'help'; open: boolean }
   /** The red button where the page of Help could not open. */
   | { type: 'hurt-here'; another: boolean }
+  /** The card that asks once if this phone may ring. */
+  | { type: 'alarm-ask'; yes: boolean }
   | { type: 'language'; open: boolean }
   | { type: 'locale'; locale: FloorLocale }
   | { type: 'sign-out' }
@@ -153,6 +167,7 @@ export type FrameAction =
   /** The line of their own call for a person hurt: it opens the call. */
   | { type: 'call-own'; callId: string }
   /** owb-fl-lm1: a page of the phone's bar or tab row; the head's Back. */
+  | { type: 'open-press'; path: string }
   | { type: 'nav'; page: PhonePage }
   | { type: 'back' }
 
@@ -328,6 +343,9 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
       className={[device.large ? 'fw-floor-large' : '', frame.pad ? 'fw-floor-pad' : '', phone ? 'fw-floor-phone' : '', phone && warehouse ? departmentToneClass('slate') : phone && department ? departmentToneClass(department.tone) : ''].filter(Boolean).join(' ') || undefined}
       header={
         phone ? (
+          <>
+          {/* The page's name, for who listens: a phone's bar shows the way, not the name. Every page has this one main heading. */}
+          <h1 className="sr-only">{title}</h1>
           <PhoneHead
             nav={phone.nav}
             department={department}
@@ -340,14 +358,15 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
             onDepartment={() => phoneHead.openPick()}
             onHelp={() => send({ type: 'help', open: true })}
           />
+          </>
         ) : (
           <FloorHeader
             start={start}
             title={
-              <span className="fw-floor-title">
-                <span className="fw-floor-title-main">{title}</span>
+              <div className="fw-floor-title">
+                <h1 className="fw-floor-title-main">{title}</h1>
                 {where ? <span className="fw-floor-title-where">{where}</span> : null}
-              </span>
+              </div>
             }
             end={end}
           />
@@ -381,12 +400,23 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
       }
     >
       <div id="main-content" tabIndex={-1} className="fw-floor-job">
+        {frame.numberFirst ? <NumberLine number={frame.numberFirst.number} /> : null}
         {frame.aloneNotice ? <AloneNoticeCard notice={frame.aloneNotice.notice} number={frame.aloneNotice.number} /> : null}
         {frame.pad ? null : hurtCard(frame.aloneNotice != null && isTheBigOne(frame.aloneNotice.notice.call))}
         {calls?.opened && calls.closeOpened ? <OpenedLine call={calls.opened} onClose={calls.closeOpened} /> : null}
         {frame.pad ? null : languages}
         <CallsHere strip={strip} notice={strip === null && frame.aloneNotice ? <AloneNoticeCard notice={frame.aloneNotice.notice} number={frame.aloneNotice.number} /> : null} covered={frame.idle?.warning ?? false} onStay={() => send({ type: 'stay' })} />
         {calls && !frame.pad ? <OwnHurtLines own={own} closed={ownClosed} number={calls.number} onOpen={(callId) => send({ type: 'call-own', callId })} onHelp={() => send({ type: 'help', open: true })} /> : null}
+        {frame.presses && !frame.pad ? <WaitingLines waiting={frame.presses.waiting} arrived={frame.presses.arrived} onOpen={(path) => send({ type: 'open-press', path })} /> : null}
+        {frame.leftHere ? (
+          <p role="status" className="fw-floor-notice" data-tone="warning">
+            <span className="fw-floor-inline-icon" aria-hidden="true">
+              <CloudOff />
+            </span>
+            {t(frame.leftHere.own ? 'frame.leftHere.own' : 'frame.leftHere.shared', { count: frame.leftHere.count })}
+            {frame.leftHere.opens ? ` ${t('frame.leftHere.opens')}` : null}
+          </p>
+        ) : null}
         {frame.pad ? null : crew}
         {frame.moveHeld ? (
           <p role="status" className="fw-floor-notice" data-tone="warning">
@@ -396,6 +426,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
             {t('frame.moveHeld')}
           </p>
         ) : null}
+        {frame.asksAlarm ? <AskCard onAnswer={(yes) => send({ type: 'alarm-ask', yes })} /> : null}
         {frame.hurtHere ? <HurtHere model={frame.hurtHere} onPress={(another) => send({ type: 'hurt-here', another })} /> : null}
         {children}
         {frame.pad ? crew : null}

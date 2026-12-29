@@ -10,7 +10,7 @@ import { inItsPlace, onlyReplaces } from '../../../_shared/design-look/replaces'
 import { askApproval, readRecordRequests, type OfficeRequest } from '../../../../record-panels/approvals/api'
 import { getParty } from '../../quotes/api'
 import { confirmationRecipient } from '../depth/model'
-import { romeToday } from '../model'
+import { companyToday } from '../model'
 import { bringDesignWords, designQuestion, useFlowWords } from '../record/flow-words'
 import type { RequestBand } from '../record/band/api'
 import { designAskBodyOf, designAskOpen, designStateOf, designWithHelpOf, flowProblemOf, maySendDesign, readsDesignState, type DesignState } from '../record/band/model'
@@ -106,7 +106,7 @@ export function useRequestDesign(input: { readonly api: ApiClient; readonly perm
       const recipient = partyId ? getParty(api, partyId).then((party) => confirmationRecipient(party.contacts, null)).catch(() => null) : Promise.resolve(null)
       bringDesignWords()
         .then(() => recipient)
-        .then((to) => askApproval(api, { ...designAskBodyOf({ orderId: requestId, recordType: 'PortalOrderRequest', number: words, pictureFileId: look.fileIds[0]!, others: look.fileIds.slice(1), language: look.language, today: romeToday(), question: designQuestion, recipient: to }), ...(override ? { override } : {}) }))
+        .then((to) => askApproval(api, { ...designAskBodyOf({ orderId: requestId, recordType: 'PortalOrderRequest', number: words, pictureFileId: look.fileIds[0]!, others: look.fileIds.slice(1), language: look.language, today: companyToday(), question: designQuestion, recipient: to }), ...(override ? { override } : {}) }))
         .then((answer) => {
           setWarnings(null)
           setLooking(false)

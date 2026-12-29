@@ -1,3 +1,4 @@
+import { claimsLeftOff } from '@nexus/factory-domain/payables/to-pay/claims'
 import { payableOf } from '@nexus/factory-domain/payables/proposal/rules'
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
 import { isDomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
@@ -19,11 +20,11 @@ import { rematchInCommand } from './matching'
 import { receiverRefusals } from './matching'
 import { keptByApprovedList, openCreditsOf, outOfDraftLists, takeCreditsOff, transferOf, refreshDraftLines, lockCredits } from './pay-with'
 import { tieByItself } from './to-pay/claim-tie'
-import { lockClaims, settleWithKept, takeClaimsOff } from './to-pay/claims'
+import { askedOf, claimsBeside, lockClaims, settleWithKept, takeClaimsOff } from './to-pay/claims'
 import { sdiRuleRefusals } from './settings'
 // B-W2b-403 (FIN-142): above the amount, two people approve.
 import { dualApprovalInCommand, type DualOutcome } from './approve'
-import { invoiceInCommand, officeInvoice, officeOf, readLines, readMatches, RECORD, type InvoiceRow } from './store'
+import { invoiceInCommand, invoiceRecord, officeInvoice, officeOf, readLines, readMatches, RECORD, type InvoiceRow } from './store'
 import { bankSaysOf } from './to-pay/bank-says'
 import { lockSupplierInvoices, paidWithLine, payWithLines } from './to-pay/paid-by-bank'
 import { approvalFactsOf, newSupplierRefusals } from './to-pay/who-says-yes'
@@ -46,7 +47,7 @@ const now = (): Date => serverClock.now()
 /** payables.approve: approved for payment, once matched and every difference accepted, never by who prepared it. */
 export async function approveInvoice(caller: CommandCaller, invoiceId: string, input: { readonly version: number; readonly note?: string | null | undefined; /** The first invoice of a supplier they added themself, and nobody else may say yes: they know them. */ readonly knowsSupplier?: boolean | undefined }, idempotencyKey?: string): Promise<{ invoice: DetailView; dualApproval: DualOutcome }> {
   const { context } = await officeInvoice(caller, invoiceId, PAYABLES_APPROVE)
-  const { result } = await command(caller, { name: 'payables.approve', idempotencyKey, input: { invoiceId, ...input }, record: { type: 'SupplierInvoice', id: invoiceId, expectedVersion: input.version } }, async (tools) => {
+  const { result } = await command(caller, { name: 'payables.approve', idempotencyKey, input: { invoiceId, ...input }, record: invoiceRecord(invoiceId, input.version) }, async (tools) => {
     const invoice = await invoiceInCommand(tools.tx, invoiceId)
     // B-W2b-21 (Z8:03): the payables settings' rule for what SDI delivered (LISTED approvers, not the buyer) after the four eyes.
     const problems = [...approvalProblems(await approvalFactsOf(tools.tx, invoice), context.actorId), ...(await sdiRuleRefusals(tools.tx, invoice, context.actorId)), ...(await receiverRefusals(tools.tx, invoice, context.actorId, 'APPROVE')), ...(await newSupplierRefusals(tools.tx, invoice, context.actorId, tools.now, input.knowsSupplier === true))]
@@ -98,7 +99,7 @@ export async function withdrawApproval(caller: CommandCaller, invoiceId: string,
   const { invoice: seen } = await officeInvoice(caller, invoiceId, PAYABLES_APPROVE)
   const held = actionProblems({ number: seen.number, status: seen.status as InvoiceStatus, source: seen.source as InvoiceSource }).withdraw
   if (held) throw new RefusedError([{ code: 'NOT_APPROVED', message: held }])
-  const { result } = await command(caller, { name: 'payables.withdrawApproval', idempotencyKey, input: { invoiceId, ...input }, record: { type: 'SupplierInvoice', id: invoiceId, expectedVersion: input.version } }, async (tools) => {
+  const { result } = await command(caller, { name: 'payables.withdrawApproval', idempotencyKey, input: { invoiceId, ...input }, record: invoiceRecord(invoiceId, input.version) }, async (tools) => {
     const invoice = await invoiceInCommand(tools.tx, invoiceId)
     if (invoice.status !== 'APPROVED') throw new RefusedError([{ code: 'NOT_APPROVED', message: 'Only an approved invoice not paid yet has its approval withdrawn.' }])
     await keptByApprovedList(tools.tx, invoice)
@@ -119,6 +120,8 @@ interface PayFacts {
   readonly lessClaims?: readonly string[] | undefined
   /** A credit note only: the supplier sent its money back, so it comes off no payment of ours. */
   readonly moneyBack?: boolean | undefined
+  /** The bank moved so much for this invoice alone: what goes out for it is that, to the cent. */
+  readonly bankMoved?: number | null | undefined
   readonly periodLockOverride?: PeriodLockOverride | undefined
 }
 
@@ -138,6 +141,11 @@ export async function paidInCommand(tools: CommandTools, invoice: InvoiceRow, in
   // The claims first: a credit note of theirs that names no claim is still open now, and stops it (settled just below, nobody would see it).
   const claims = await takeClaimsOff(tools, invoice, input.lessClaims ?? [], goesOut)
   const creditNotes = await takeCreditsOff(tools, invoice, { paidOn: input.paidOn, paymentRef: input.paymentRef, whole: input.whole, left: bankLineId !== undefined })
+  if (typeof input.bankMoved === 'number') {
+    const off = creditNotes.length === 0 ? [] : await tools.tx.supplierInvoice.findMany({ where: { id: { in: creditNotes } }, select: { grossTotal: true, withholdingAmount: true } })
+    const out = payableOf(invoice) - off.reduce((sum, credit) => sum + Math.abs(payableOf(credit)), 0) - claims.reduce((sum, claim) => sum + claim.amount, 0)
+    if (out !== input.bankMoved) throw new RefusedError([{ code: 'BANK_LINE_CHANGED', message: `What is taken off invoice ${invoice.number} changed meanwhile: look again.` }])
+  }
   await tools.tx.supplierInvoice.update({ where: { id: invoice.id }, data: { status: 'PAID', paidOn: new Date(`${input.paidOn}T00:00:00.000Z`), paymentRef: input.paymentRef }, select: { id: true } })
   // A credit note settled alone (the money came back) comes off no payment any more.
   if (invoice.kind === 'CREDIT_NOTE') await refreshDraftLines(tools, creditedOf(invoice))
@@ -153,7 +161,7 @@ export async function payInvoice(caller: CommandCaller, invoiceId: string, input
   if (input.paidOn > (await caller.withClient((client) => companyDay(client, seen.companyId, now())))) throw new ValidationError('The payment is dated in the future.', [{ path: 'body/paidOn', message: 'Record a payment once the transfer left the bank.' }])
   // Without the bank's words the payment gets a reference of its own, as money that comes in does.
   const paymentRef = input.paymentRef?.trim() || ownReference(invoiceId)
-  const { result } = await command(caller, { name: 'payables.pay', idempotencyKey, input: { invoiceId, ...input }, record: { type: 'SupplierInvoice', id: invoiceId, expectedVersion: input.version } }, async (tools) => {
+  const { result } = await command(caller, { name: 'payables.pay', idempotencyKey, input: { invoiceId, ...input }, record: invoiceRecord(invoiceId, input.version) }, async (tools) => {
     const invoice = await invoiceInCommand(tools.tx, invoiceId)
     if (input.paidOn < invoice.issueDate.toISOString().slice(0, 10)) throw new ValidationError('The payment is dated before the invoice.', [{ path: 'body/paidOn', message: 'Paid before it was issued.' }])
     if (invoice.status === 'APPROVED' && input.bankOther !== true) await notPaidByBank(tools, invoice, input.paidOn)
@@ -169,23 +177,40 @@ async function notPaidByBank(tools: Pick<CommandTools, 'tx'>, invoice: InvoiceRo
   if (says && !(says.accepted && says.day === paidOn)) throw new RefusedError([{ code: 'BANK_SAYS_PAID', message: `The bank has a payment for invoice ${invoice.number} already, of ${dayWords(says.day)}: say that it is this one, or that you paid another one.` }])
 }
 
+/** The claims that make the bank's amount right: what goes out for the invoice less exactly their sum. */
+async function leftOffBy(tools: Pick<CommandTools, 'tx'>, invoice: InvoiceRow, amount: number): Promise<string[]> {
+  const asks = (await askedOf(tools.tx, [invoice])).get(invoice.id)!
+  return claimsLeftOff(asks.transfer - amount, (await claimsBeside(tools.tx, [invoice])).get(invoice.id) ?? []).sort()
+}
+
 /**
  * payables.pay and payments.bank.match (POST /payables/invoices/:invoiceId/pay-from-bank): "Yes, it is this one". The movement out of the bank
  * and the invoice it paid, in one press: the day and the words are the bank's, never today's. A movement before the invoice's own day (paid
  * ahead) is written on that day. Its way back takes both back (./to-pay/pay.ts with `bankLine`).
  */
-export async function payFromBank(caller: CommandCaller, invoiceId: string, input: { readonly version: number; readonly matchId: string; readonly periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey?: string): Promise<{ invoice: DetailView }> {
+export async function payFromBank(caller: CommandCaller, invoiceId: string, input: { readonly version: number; readonly matchId: string; /** The bank paid it less these claims, to the cent. */ readonly lessClaims?: readonly string[] | undefined; readonly periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey?: string): Promise<{ invoice: DetailView }> {
   const { context } = await officeInvoice(caller, invoiceId, PAYABLES_PAY)
-  const { result } = await command(caller, { name: 'payables.payFromBank', idempotencyKey, input: { invoiceId, ...input }, record: { type: 'SupplierInvoice', id: invoiceId, expectedVersion: input.version } }, async (tools) => {
+  const { result } = await command(caller, { name: 'payables.payFromBank', idempotencyKey, input: { invoiceId, ...input }, record: invoiceRecord(invoiceId, input.version) }, async (tools) => {
     const invoice = await invoiceInCommand(tools.tx, invoiceId)
-    const says = (await bankSaysOf(tools.tx, [invoice])).get(invoice.id)
-    if (!says || says.matchId !== input.matchId) throw new RefusedError([{ code: 'BANK_LINE_CHANGED', message: `What the bank says of invoice ${invoice.number} changed meanwhile: look again.` }])
-    if (says.fits === null) throw new RefusedError([{ code: 'BANK_AMOUNT', message: `The bank paid another amount than invoice ${invoice.number} asks: look at the two in Bank.` }])
-    await lockSupplierInvoices(tools, says.together.map((other) => other.id))
+    const read = async () => {
+      const says = (await bankSaysOf(tools.tx, [invoice])).get(invoice.id)
+      if (!says || says.matchId !== input.matchId) throw new RefusedError([{ code: 'BANK_LINE_CHANGED', message: `What the bank says of invoice ${invoice.number} changed meanwhile: look again.` }])
+      return says
+    }
+    // The other invoices of the transfer, then the credit notes of all of them; read again once they are held: a yes may have come meanwhile.
+    const others = (await read()).together.map((other) => other.id)
+    await lockSupplierInvoices(tools, others)
+    for (const id of [invoiceId, ...others].sort()) await lockCredits(tools, id)
+    const says = await read()
+    // Another amount: right only when it is exactly less the claims this person says it is less.
+    const lessClaims = [...new Set(input.lessClaims ?? [])].sort()
+    await lockClaims(tools, lessClaims)
+    const left = says.fits === null && says.together.length === 0 && lessClaims.length > 0 ? await leftOffBy(tools, invoice, says.amount) : []
+    if (says.fits === null ? left.length === 0 || left.join() !== lessClaims.join() : lessClaims.length > 0) throw new RefusedError([{ code: 'BANK_AMOUNT', message: `The bank paid another amount than invoice ${invoice.number} asks: look at the two in Bank.` }])
     const line = await acceptMoneyOut(tools, context, says.matchId)
-    await paidInCommand(tools, invoice, { ...paidWithLine(invoice, says), whole: says.whole, periodLockOverride: input.periodLockOverride }, says.lineId)
+    await paidInCommand(tools, invoice, { ...paidWithLine(invoice, says), whole: says.whole, lessClaims, bankMoved: says.together.length === 0 ? says.amount : null, periodLockOverride: input.periodLockOverride }, says.lineId)
     // One transfer for several: the others are paid with it, those that can be.
-    await payWithLines(tools, context, says.together.map((other) => other.id), line, input.periodLockOverride)
+    await payWithLines(tools, context, others, line, input.periodLockOverride)
     return { invoice: await detailInCommand(tools, invoiceId) }
   })
   return result
@@ -196,7 +221,7 @@ export async function acceptDifference(caller: CommandCaller, invoiceId: string,
   const { context, invoice: seen } = await officeInvoice(caller, invoiceId, PAYABLES_DIFFERENCES_ACCEPT)
   const held = actionProblems({ number: seen.number, status: seen.status as InvoiceStatus, source: seen.source as InvoiceSource }).map
   if (held) throw new RefusedError([{ code: 'NOT_OPEN', message: held }])
-  const { result } = await command(caller, { name: 'payables.acceptDifference', idempotencyKey, input: { invoiceId, matchId, ...input }, record: { type: 'SupplierInvoice', id: invoiceId, expectedVersion: input.version } }, async (tools) => {
+  const { result } = await command(caller, { name: 'payables.acceptDifference', idempotencyKey, input: { invoiceId, matchId, ...input }, record: invoiceRecord(invoiceId, input.version) }, async (tools) => {
     const invoice = await invoiceInCommand(tools.tx, invoiceId)
     const match = isUuid(matchId) ? await tools.tx.supplierInvoiceMatch.findUnique({ where: { id: matchId }, select: { id: true, invoiceId: true, withinTolerance: true, acceptedAt: true, invoiceLineId: true } }) : null
     if (!match || match.invoiceId !== invoiceId) throw new NotFoundError('Match not found.')
@@ -223,7 +248,7 @@ export async function acceptDifference(caller: CommandCaller, invoiceId: string,
  */
 export async function sendToBuyer(caller: CommandCaller, invoiceId: string, input: { readonly version: number; readonly message?: string | null | undefined }, idempotencyKey?: string) {
   const { context } = await officeInvoice(caller, invoiceId, PAYABLES_MANAGE)
-  const { result } = await command(caller, { name: 'payables.sendToBuyer', idempotencyKey, input: { invoiceId, ...input }, record: { type: 'SupplierInvoice', id: invoiceId, expectedVersion: input.version } }, async (tools) => {
+  const { result } = await command(caller, { name: 'payables.sendToBuyer', idempotencyKey, input: { invoiceId, ...input }, record: invoiceRecord(invoiceId, input.version) }, async (tools) => {
     const { tx } = tools
     const invoice = await invoiceInCommand(tx, invoiceId)
     const lines = await readLines(tx, invoiceId)

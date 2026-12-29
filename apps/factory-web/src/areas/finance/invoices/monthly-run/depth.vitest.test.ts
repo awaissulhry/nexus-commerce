@@ -56,6 +56,7 @@ describe('the monthly invoice run', () => {
     expect(issuedWords(done)).toEqual([{ key: 'run.done.issued', params: { count: 1 } }, { key: 'run.done.sent', params: { count: 1 } }, { key: 'run.done.held', params: { count: 1 } }])
     expect(runProblem(conflict('body/partyIds/0'))).toEqual({ key: `${DEPTH}:run.problem.otherRun`, reload: true })
     expect(runProblem(conflict('version'))).toEqual({ key: 'problem.write.moved', reload: true })
+    for (const [code, key] of [['LINK_PAUSED', 'linkPaused'], ['LINK_SEVERAL', 'linkSeveral']]) expect(runProblem(conflict(`press/${code}`))).toEqual({ key: `${DEPTH}:run.problem.${key}`, reload: false })
     expect(runProblem(conflict(''))).toEqual({ key: `${DEPTH}:run.problem.state`, reload: true })
   })
 })

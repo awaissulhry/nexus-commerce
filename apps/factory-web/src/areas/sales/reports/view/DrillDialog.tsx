@@ -12,6 +12,7 @@ import type { Backlog, Intake, Returns } from '../api'
 import { backlogRowsOf, backlogWeekLabel, bucketLabel, countText, customerHref, groupName, intakeRowsOf, listHref, neighbourOf, orderHref, reasonWords, returnHref, returnRowsOf, styleHref, type DrillTarget } from '../model'
 import { NAMESPACE } from './Parts'
 import type { ReportsActions, ReportsModel } from './types'
+import { sized, sizedCsv } from '../../../../lib/size'
 
 /** The rows a dialog draws (the rest are counted and in the file). */
 export const DRILL_ROWS = 500
@@ -158,7 +159,7 @@ function describe(target: DrillTarget, answer: Intake | Backlog | Returns, model
           <Link key="s" className="fw-slr-link" href={styleHref(prefix, line.style.id, line.style.code)}>
             {`${line.style.code} · ${line.colourway.name}`}
           </Link>,
-          line.size ?? t('drill.madeToMeasure'),
+          sized(line.size) ?? t('drill.madeToMeasure'),
           countText(line.open, locale),
           <span key="p" className="fw-slr-cell">
             <span className={line.horizon === 'late' ? 'fw-slr-late' : undefined}>{line.promise ? day(line.promise) : t('backlog.none')}</span>
@@ -167,7 +168,7 @@ function describe(target: DrillTarget, answer: Intake | Backlog | Returns, model
           ...(price ? [typeof line.value === 'number' ? money(line.value, line.currency, locale) : '—'] : []),
         ],
       })),
-      csv: lines.map((line) => [line.number, line.seq, `${line.customer.code} ${line.customer.name}`, `${line.style.code} ${line.colourway.name}`, line.size ?? '', line.open, line.promise ?? '', ...(price ? [typeof line.value === 'number' ? money(line.value, line.currency, locale) : ''] : [])]),
+      csv: lines.map((line) => [line.number, line.seq, `${line.customer.code} ${line.customer.name}`, `${line.style.code} ${line.colourway.name}`, sizedCsv(line.size) ?? '', line.open, line.promise ?? '', ...(price ? [typeof line.value === 'number' ? money(line.value, line.currency, locale) : ''] : [])]),
     }
   }
   const returns = answer as Returns
@@ -197,12 +198,12 @@ function describe(target: DrillTarget, answer: Intake | Backlog | Returns, model
         day(line.requestedOn),
         reasonOf(line.reason),
         line.style ? `${line.style.code}${line.colour ? ` · ${line.colour.name}` : ''}` : t('returns.unknown'),
-        line.size ?? t('returns.noSize'),
+        sized(line.size) ?? t('returns.noSize'),
         `${line.customer.code} · ${line.customer.name}`,
         countText(line.pieces, locale),
         ...(price ? [typeof line.credited === 'number' ? money(line.credited, line.currency, locale) : t('drill.notDecided')] : []),
       ],
     })),
-    csv: lines.map((line) => [line.number, line.seq, line.requestedOn, reasonOf(line.reason), line.style?.code ?? '', line.colour?.name ?? '', line.size ?? '', `${line.customer.code} ${line.customer.name}`, line.pieces, ...(price ? [typeof line.credited === 'number' ? money(line.credited, line.currency, locale) : ''] : [])]),
+    csv: lines.map((line) => [line.number, line.seq, line.requestedOn, reasonOf(line.reason), line.style?.code ?? '', line.colour?.name ?? '', sizedCsv(line.size) ?? '', `${line.customer.code} ${line.customer.name}`, line.pieces, ...(price ? [typeof line.credited === 'number' ? money(line.credited, line.currency, locale) : ''] : [])]),
   }
 }

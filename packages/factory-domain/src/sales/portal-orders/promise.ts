@@ -66,7 +66,7 @@ export interface PromiseMove {
 }
 
 export interface CustomerPromiseMove {
-  /** The day it moved (Rome). */
+  /** The day it moved, at the order's company. */
   readonly on: BusinessDate
   readonly from: BusinessDate | null
   readonly to: BusinessDate
@@ -77,7 +77,7 @@ export interface CustomerPromiseMove {
 }
 
 /** The moves in the customer's words, newest first; `seqOf` names a line by its number (a line gone since: left out). */
-export function customerPromiseHistory(moves: readonly PromiseMove[], seqOf: (lineId: string) => number | undefined): CustomerPromiseMove[] {
+export function customerPromiseHistory(moves: readonly PromiseMove[], seqOf: (lineId: string) => number | undefined, /** The clock of the order's company. */ zone: string): CustomerPromiseMove[] {
   return [...moves]
     .sort((a, b) => b.at.getTime() - a.at.getTime())
     .map((move) => {
@@ -85,7 +85,7 @@ export function customerPromiseHistory(moves: readonly PromiseMove[], seqOf: (li
       // B-OL-004 (18 F23): no reason given — no "Our planning changed" either.
       const given = typeof move.reason === 'string' && move.reason.trim() !== '' && !isAutomaticReason(move.reason)
       return {
-        on: businessDate(move.at),
+        on: businessDate(move.at, zone),
         from: move.from,
         to: move.to,
         lines: move.lineIds.flatMap((lineId) => {

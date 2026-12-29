@@ -311,7 +311,7 @@
   max-width: 100%;
   white-space: normal;
 }
-.nds-cardlist-top > .nds-cardlist-title:has(.fw-rm-cell) {
+.nds-cardlist-top.nds-cardlist-top > .nds-cardlist-title:has(.fw-rm-cell) {
   flex: 1 1 100%;
 }
 
@@ -324,4 +324,10 @@
     flex: 1 1 auto;
     white-space: normal;
   }
+}
+
+/* A state with a day and a number takes the lines it needs; the row grows. */
+.nds-pill.fw-rm-wraps {
+  border-radius: var(--nds-radius-lg);
+  white-space: normal;
 }

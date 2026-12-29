@@ -215,6 +215,8 @@ export function excelCell(value: ExcelJS.CellValue | undefined): RawCell {
 async function readWorkbook(bytes: Buffer, options: SheetOptions) {
   const refused = workbookProblem(bytes)
   if (refused) throw problem(refused)
+  // Each part is as long as the ZIP says: the whole was weighed by those numbers.
+  if (!zipEntries(bytes)!.every((entry) => entry.name.endsWith('/') || unzipEntry(bytes, entry) !== null)) throw problem('The file is not a valid Excel workbook (.xlsx). Save it again from Excel as .xlsx, or as .csv.')
   const workbook = new ExcelJS.Workbook()
   try {
     await workbook.xlsx.load(bytes as unknown as ArrayBuffer)

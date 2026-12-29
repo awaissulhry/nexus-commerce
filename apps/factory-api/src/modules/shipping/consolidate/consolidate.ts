@@ -22,6 +22,9 @@ import { mayOn, officeContextOf } from '../access'
 import { draftLabelsDue } from '../cartons/store'
 import { lockCells, tenantOf } from '../cells'
 import { carryHoldsOntoInCommand, lockShipmentRow, readHolds, releaseHoldInCommand } from '../holds/store'
+import { withdrawCreditAsk } from '../../sales/credit/check'
+import { piecesOf } from '@nexus/factory-domain/shipping/holds/covers'
+import { moveCoversInCommand, takenOffInCommand } from '../holds/more-goods'
 import { syncSystemHoldsInCommand } from '../holds/system'
 import { takeOverMarkValuesInCommand } from '../mark-values/store'
 import { chargeOnceOf } from '../packages/settle'
@@ -117,6 +120,7 @@ export async function takeOrderOff(caller: CommandCaller, shipmentId: string, sa
       packingChanged(tools, current, current.status, 'lines')
       // The order leaves with its last line (REMOVED); the system's holds settle (another order's payment hold no longer applies).
       ordersChanged(tools, current, before, await ordersOfShipment(tools.tx, current))
+      await takenOffInCommand(tools, current.id, piecesOf(lines))
       await syncSystemHoldsInCommand(tools, [current.id])
       return { shipment: await shipmentDetail(tools.tx, (await readShipment(tools.tx, current.id))!), takenOff: { salesOrderId: order.id, lines: lines.length, garments } }
     },
@@ -286,6 +290,8 @@ async function moveInCommand(tools: CommandTools, sourceId: string, targetId: st
   // The holds the garments were under come along (a move never frees goods from a hold).
   const from = await lockShipmentRow(tx, source.id)
   const to = await lockShipmentRow(tx, target.id)
+  // Pieces that no yes covered are new to a yes said about the target: it waits for another one, whatever was answered about them before.
+  await moveCoversInCommand(tools, source.id, target.id, piecesOf(moved.map((move) => ({ ...move.line, quantity: move.quantity }))), merged)
   await carryHoldsOntoInCommand(tools, from, to)
   // Box labels (2026-12-22): the target keeps the values typed on it; one it does not have comes along with the garments.
   await takeOverMarkValuesInCommand(tools, source.id, target)
@@ -308,6 +314,8 @@ async function moveInCommand(tools: CommandTools, sourceId: string, targetId: st
     // The emptied DRAFT: its holds (carried above) released with the merge's words, then CANCELLED "Merged into …" (never deleted).
     const cancelReason = mergedReason(target.number, words)
     for (const hold of (await readHolds(tx, [source.id])).filter((row) => row.releasedAt === null)) await releaseHoldInCommand(tools, from, hold, { words: cancelReason, bySystem: false })
+    // A yes that was asked about it is asked no more.
+    await withdrawCreditAsk(tools, { step: 'SHIPMENT', recordType: 'Shipment', recordId: source.id, partyIds: [source.partyId] }, cancelReason)
     await tx.shipment.update({ where: { id: source.id }, data: { status: 'CANCELLED', cancelledAt: tools.now, cancelReason }, select: { id: true } })
     tools.audit({ recordType: 'Shipment', recordId: source.id, companyId: source.companyId, siteId: source.siteId, before: { status: 'DRAFT' }, after: { status: 'CANCELLED', mergedInto: into }, reason: cancelReason })
     tools.emit({ type: 'shipment.status_changed', subject: source.id, companyId: source.companyId, siteId: source.siteId, payload: { shipmentId: source.id, number: source.number, from: 'DRAFT', to: 'CANCELLED', partyId: source.partyId /* B-SA-004 */ } })

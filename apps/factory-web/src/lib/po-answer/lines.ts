@@ -1,6 +1,7 @@
 import type { LineAnswerKind, LineDraft, LineRequest } from '@nexus/ui/patterns/LineResponseList/index'
 import type { Locale } from '../i18n/locales'
 import { plainQuantity, quantityShown } from './quantities'
+import { counted, wordFor } from '@nexus/factory-domain/product/units/words'
 
 /**
  * A purchase order's lines answered with the DS LineResponseList (B-W2b-155) — the supplier portal's "Confirm or propose"
@@ -102,7 +103,7 @@ export interface LineWords {
 
 /** "1.200 ft²": a quantity in the page's language with its unit's word. */
 export const quantityWords = (quantity: string, uom: string, words: Pick<LineWords, 't' | 'locale'>): string =>
-  /^\d+(?:\.\d+)?$/.test(quantity.trim()) ? `${quantityShown(quantity.trim(), words.locale)} ${words.t(`uom.${uom}`)}` : quantity
+  /^\d+(?:\.\d+)?$/.test(quantity.trim()) ? counted(quantityShown(quantity.trim(), words.locale), words.t(`uom.${uom}`)) : quantity
 
 /** A line as the DS part asks it. `substitutes`: the articles of ours the supplier may offer instead (code and name). */
 export function lineRequestOf(line: AnswerableLine, words: LineWords, substitutes: readonly { readonly itemId: string; readonly code: string; readonly name: string }[] = []): LineRequest {
@@ -114,14 +115,14 @@ export function lineRequestOf(line: AnswerableLine, words: LineWords, substitute
     title: lineTitle(line),
     details: lineFacts(line, t, locale),
     ...(line.note ? { note: line.note } : {}),
-    asked: { quantity: quantityShown(line.quantity, locale), plain: line.quantity, unit: t(`uom.${line.uom}`), date: line.needDate, dateText: day(line.needDate) },
+    asked: { quantity: quantityShown(line.quantity, locale), plain: line.quantity, unit: wordFor(line.quantity, t(`uom.${line.uom}`)), date: line.needDate, dateText: day(line.needDate) },
     ...(line.requiresCrViTest ? { tags: [{ label: t('lines.crVi'), tone: 'warning' as const }] } : {}),
     ...(substitutes.length > 0 ? { substitutes: substitutes.map((choice) => ({ id: choice.itemId, label: `${choice.code} · ${choice.name}` })) } : {}),
     ...(locked
       ? {
           locked:
             line.confirmedQuantity !== null
-              ? t('lines.confirmed', { quantity: quantityShown(line.confirmedQuantity, locale), unit: t(`uom.${line.uom}`), date: line.confirmedDate ? day(line.confirmedDate) : '—' })
+              ? t('lines.confirmed', { quantity: quantityShown(line.confirmedQuantity, locale), unit: wordFor(quantityShown(line.confirmedQuantity, locale), t(`uom.${line.uom}`)), date: line.confirmedDate ? day(line.confirmedDate) : '—' })
               : true,
         }
       : {}),

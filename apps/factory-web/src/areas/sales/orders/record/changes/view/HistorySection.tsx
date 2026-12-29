@@ -28,6 +28,7 @@ import { PartFailed, PartReading, Section } from '../../../../../../lib/record-s
 import { dayTimeOf } from '../layout'
 import { askWordsOf } from '../model'
 import { changeRowsOf, chipCountsOf, HISTORY_CHIPS, HISTORY_OPEN, historyChipOf, restoreOf, rowsForChip, type ChangeRow, type HistoryChip, type RevisionFacts } from '../history'
+import { questionDoorOf } from '../question-door'
 import { RowMenu } from './RowMenu'
 import { WhatChangedLog } from './WhatChangedLog' // owb-of6 step 2: What changed = the ONE order log
 import './changes.css'
@@ -117,7 +118,12 @@ function History({ order, model, actions }: { order: Order; model: OrderRecordMo
       ) : null
     return (
       <Section id="history" {...sectionMarkOf(model.flow, 'history')} title={title} buttons={restoreButton ? [restoreButton] : []} info={info}>
-        <WhatChangedLog read={model.flow.log} again={model.flow.logAgain} />
+        <WhatChangedLog
+          read={model.flow.log}
+          // The customer's yes to the design, and one that is taken back, move no version of the order: what the page knows of it reads the log again too.
+          again={`${model.flow.logAgain ?? ''}:${JSON.stringify([model.flow.design?.state, model.flow.design?.approved])}`}
+          doorOf={(row) => questionDoorOf(row, (tab) => tabHref(`${model.prefix}/sales/orders/${order.id}`, tab, search))}
+        />
         {pointer}
       </Section>
     )
@@ -252,6 +258,7 @@ function ChangeRowView({ row, order, model, actions }: { row: ChangeRow; order: 
         lines.push({ key: 'customer', text: [t(change.customer.decision === 'ACCEPTED' ? 'changesTab.history.saidYes' : 'changesTab.history.saidNo', { when: when(answered) }), ours ? t('changesTab.history.via.OFFICE', { name: change.customer.by ?? '' }) : (change.customer.by ?? null), !ours && change.customer.via ? t(`changesTab.history.via.${change.customer.via}`) : null].filter(Boolean).join(' · ') })
         if (ours && change.customer.ourReason) lines.push({ key: 'ourWhy', text: t('changesTab.history.why', { reason: change.customer.ourReason }) })
         if (change.customer.answer) lines.push({ key: 'words', text: `“${change.customer.answer}”`, quote: true })
+        if (change.customer.wordsHeld) lines.push({ key: 'wordsHeld', text: t('changesTab.history.wordsHeld') })
       }
       if (change.yes.state === 'TURNED_DOWN' && change.yes.reason) lines.push({ key: 'yesWhy', text: d('changeYes.because', { reason: change.yes.reason }) })
       if (change.restoredBy) lines.push({ key: 'restoredBy', text: t('changesTab.history.restoredBy', { revision: change.restoredBy }) })
@@ -352,6 +359,7 @@ export function whatOf(lines: readonly DiffLine[], header: readonly HeaderMove[]
 function whyOf(revision: RevisionFacts, t: Translate): string {
   if (revision.reasonCode === 'REQUEST') return t('changesTab.history.whyRequest')
   if (revision.reasonCode === 'PUT_BACK') return revision.change?.restores ? t('changesTab.history.whyPutBack', { revision: revision.change.restores }) : t('changesTab.history.whyPutBackAny')
+  if (revision.reason === null) return t('changesTab.history.whyHeld')
   const automatic = autoReasonOf(revision.reason)
   if (automatic) return t(automatic.key)
   return revision.reason.trim() ? t('changesTab.history.why', { reason: revision.reason.trim() }) : t('changesTab.history.noWhy')

@@ -245,3 +245,9 @@
 .fw-mkv-bigzoom { margin-left: auto; flex-wrap: wrap; }
 .fw-mkv-bigof, .fw-mkv-bigpct { font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-bold); font-variant-numeric: tabular-nums; }
 .fw-mkv-bigpct { min-width: 44px; text-align: center; }
+/* a phone's window makes each button of its foot as wide as the screen: "−", "100%" and "+" stood on three rows. Here they stand in one, the other two under them. */
+@media (max-width: 760px) {
+  .nds-backdrop .nds-modal .nds-modal-f > .fw-mkv-bigfoot :is(.fw-mkv-bigstep, .fw-mkv-bigzoom) { display: flex; width: 100%; margin: 0; justify-content: center; }
+  .nds-backdrop .nds-modal .nds-modal-f > .fw-mkv-bigfoot .nds-btn.icon { flex: 1 1 0; width: auto; max-width: 160px; }
+  .nds-backdrop .nds-modal .nds-modal-f > .fw-mkv-bigfoot .nds-btn:not(.icon) { flex: 1 1 calc(50% - var(--nds-space-6)); width: auto; }
+}

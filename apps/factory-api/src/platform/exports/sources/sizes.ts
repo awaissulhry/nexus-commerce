@@ -4,6 +4,7 @@ import { listScales } from '../../../modules/product/styles/scales'
 import { SIZE_SCALE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
 import { readTerm } from '@nexus/factory-domain/views/filters/spec'
 import { barTerm, defineExportSource } from '../source'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Products › Libraries › Sizes & measurements (SCR-049, `/products/sizes`): the export of the size scales as the screen
@@ -36,7 +37,7 @@ export const sizes = defineExportSource<Query, Row>({
   },
   columns: {
     code: { value: (row) => `${row.code} · ${row.name}` },
-    sizes: { value: (row) => (row.codes.length > 0 ? row.codes.join(' ') : null) },
+    sizes: { value: (row) => (row.codes.length > 0 ? { size: sizeShown(row.codes.join(' ')) } : null) },
     styles: { value: (row) => row.styleCount },
     status: { value: (row, words) => words(`status.${row.status}`) },
   },

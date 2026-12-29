@@ -9,9 +9,18 @@ import type { Reader } from './store'
  * follow-up of #985): both read their stock through `withQualityHolds` (./inputs, the run's own rule), so a lot or hide
  * under an ACTIVE quality hold is held there too; this names the hold of each held line (its reason in both languages
  * and since when), and turns the stand-in lot of a held hide (`quality-hold:<hideId>`) back into its hide and real lot.
+ *
+ * STAND-INS. Held stock that is no lot of its own stands in the plan under an id that only looks like a lot's. Every such id is made HERE: nothing else may
+ * be asked of the database as a lot (a question with one of them fails, and with it the whole page).
  */
 
-export const STAND_IN = 'quality-hold:'
+const STAND_IN = 'quality-hold:'
+const HOLD_PLACE = 'hold-place:'
+/** A held hide whose lot is not held. */
+export const standInOfHide = (hideId: string): string => `${STAND_IN}${hideId}`
+/** What of a material without lots lies at the site's hold place. */
+export const standInOfHoldPlace = (itemId: string, itemColourId: string | null): string => `${HOLD_PLACE}${itemId}:${itemColourId ?? ''}`
+export const isStandIn = (lotId: string): boolean => lotId.startsWith(STAND_IN) || lotId.startsWith(HOLD_PLACE)
 
 export interface StockHoldView {
   readonly id: string
@@ -37,7 +46,7 @@ export const standInHideOf = (lotId: string | null): string | null => (lotId?.st
 /** The ACTIVE holds of these lots and of the hides behind these stand-ins, with their reasons in words. */
 export async function stockHoldsOf(db: Reader, lotIds: readonly (string | null)[]): Promise<StockHolds> {
   const hideIds = [...new Set(lotIds.map(standInHideOf).filter((id): id is string => id !== null))]
-  const realLots = [...new Set(lotIds.filter((id): id is string => id !== null && standInHideOf(id) === null))]
+  const realLots = [...new Set(lotIds.filter((id): id is string => id !== null && !isStandIn(id)))]
   const lotHolds = await activeHoldsOf(db, 'Lot', realLots)
   const hideHolds = await activeHoldsOf(db, 'Hide', hideIds)
   if (lotHolds.length === 0 && hideHolds.length === 0) return { lots: new Map(), hides: new Map(), standIns: new Map() }

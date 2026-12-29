@@ -89,6 +89,7 @@ import {
 } from './api'
 import { fieldOfVocabularyEdit, newCauseBody, newCauseProblems, newGradeBody, newGradeProblems, NEW_CAUSE, NEW_GRADE, vocabularyChange, vocabularyProblemOf, type VocabularyField } from './vocabulary'
 import { readsLists } from '../../../lib/i18n/program-lists'
+import { pageDayOf } from '../../../lib/i18n/clock'
 
 readsLists('defects')
 
@@ -600,19 +601,19 @@ export function DefectsPage() {
     const picked = rows.filter((row) => !ids || ids.includes(row.id))
     const head = list === 'causes' ? ['csv.code', 'csv.it', 'csv.en', 'csv.used', 'csv.status'] : ['csv.code', 'csv.it', 'csv.en', 'csv.used', 'csv.status']
     const lines = [csvLine([...head.map((key) => t(key)), ...(list === 'causes' ? [locale === 'it' ? 'Processo' : 'Process'] : [locale === 'it' ? 'Resa %' : 'Usable %'])]), ...picked.map((row) => csvLine([row.code, row.labelIt, row.labelEn, row.usedCount, t(row.active ? 'status.active' : 'status.retired'), 'process' in row ? (locale === 'it' ? row.processWords.it : row.processWords.en) : row.usableShare]))]
-    downloadText(`${list === 'causes' ? 'cause-codes' : 'leather-grades'}-${new Date().toISOString().slice(0, 10)}.csv`, lines.join('\n'))
+    downloadText(`${list === 'causes' ? 'cause-codes' : 'leather-grades'}-${pageDayOf(new Date())}.csv`, lines.join('\n'))
   }
 
   // ---- export ----
   const exportLibrary = (ids: readonly string[] | null) => {
     const rows = libraryRows(library.value, ids ? '' : address.f, ids ? '' : address.q).filter((row) => !ids || ids.includes(row.id))
     const lines = [csvLine(LIBRARY_CSV_HEAD.map((key) => t(key))), ...rows.map((row) => csvLine(libraryCsvRow(row, t, (zone) => zoneWords(zone, locale))))]
-    downloadText(`defect-library-${new Date().toISOString().slice(0, 10)}.csv`, lines.join('\n'))
+    downloadText(`defect-library-${pageDayOf(new Date())}.csv`, lines.join('\n'))
   }
   const exportDispositions = (ids: readonly string[]) => {
     const rows = (dispositions.value?.dispositions ?? []).filter((row) => ids.includes(row.id))
     const lines = [csvLine(DISPOSITION_CSV_HEAD.map((key) => t(key))), ...rows.map((row) => csvLine(dispositionCsvRow(row, t)))]
-    downloadText(`disposition-codes-${new Date().toISOString().slice(0, 10)}.csv`, lines.join('\n'))
+    downloadText(`disposition-codes-${pageDayOf(new Date())}.csv`, lines.join('\n'))
   }
 
   const model: DefectsModel = {

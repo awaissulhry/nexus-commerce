@@ -9,6 +9,7 @@ import { parseGtin, SKU } from '../styles/sku'
 import { ONE_SIZE, sameSizeKey, shapeShopFile } from './shop-file'
 import { listCode, listFromWords, listWords, sameBody, SIZE_WORDS_MAX, sizeCodeOf, sizeListsOf, saysToMeasure, type SizeList } from './size-lists'
 import { MAX_SCALE_SIZES } from '../sizes/rules'
+import { sizeListWord, sizeShown } from '../sizes/shown'
 
 /**
  * Start a style from a Nexus Commerce product (B-W2b-209; PRD-265; plan W2b-4, Owner answer 2026-11-09 Q4 = A): a
@@ -250,7 +251,7 @@ export function commerceRowProblems(values: RowValues): RowIssue[] {
   if (colour === null && size !== null) issues.push({ column: 'colour', message: "Give the SKU's colour (a family in one colour: the same colour on every row)." })
   if (size === null && colour !== null) issues.push({ column: 'size', message: "Give the SKU's size." })
   if (size !== null && size !== ONE_SIZE && sizeCodeOf(size) === null)
-    issues.push({ column: 'size', message: saysToMeasure(size) ? `“${size}” means made to measure, and that is no size: take this row out of the file.` : `“${size}” is no size: write the size alone, ${SIZE_WORDS_MAX} letters at most.` })
+    issues.push({ column: 'size', message: saysToMeasure(size) ? `“${sizeShown(size)}” means made to measure, and that is no size: take this row out of the file.` : `“${sizeShown(size)}” is no size: write the size alone, ${SIZE_WORDS_MAX} letters at most.` })
   if (isFamilyRow(values)) {
     const family = textOf(values.family)
     if (family !== null && family !== sku) issues.push({ column: 'size', message: "A row with a Parent SKU is a SKU of that family: give its colour and size (the family's own row has no Parent SKU)." })
@@ -305,7 +306,7 @@ const knownOf = (existing: ExistingRecord): KnownSku | KnownStyle | null => {
 
 /** The words for a SKU the factory has on another style, colour or size (the plan's and the check's). */
 export function skuElsewhere(sku: string, known: KnownSku): string {
-  return `SKU ${sku} is on style ${known.style} (colourway ${known.colourCode}, size ${known.size}) already: a SKU names one garment only. Leave the row out, or change the SKU.`
+  return `SKU ${sku} is on style ${known.style} (colourway ${known.colourCode}, size ${sizeShown(known.size)}) already: a SKU names one garment only. Leave the row out, or change the SKU.`
 }
 
 /** A row as planned: the codes it makes (style, colourway, the stored GTIN) beside the cells it gives. */
@@ -485,7 +486,7 @@ export const ONE_SIZE_TO_MAKE: ScaleFact = Object.freeze({ id: '', code: 'ONE-SI
 /** A list of sizes that is not there yet, as the write makes it with the first product that needs it: each size by a safe code, shown as the shop writes it. */
 export function listToMake(made: SizeList, scales: readonly ScaleFact[]): ScaleFact {
   const code = listCode(made, new Set(scales.map((scale) => scale.code)))
-  return { id: '', code, name: made.name, companyId: null, status: 'ACTIVE', sizes: made.sizes.map((size, index) => ({ code: sizeCodeOf(size)!, label: sizeCodeOf(size) === size ? null : size, seq: index + 1, status: 'ACTIVE' })) }
+  return { id: '', code, name: made.name, companyId: null, status: 'ACTIVE', sizes: made.sizes.map((size, index) => ({ code: sizeCodeOf(size)!, label: sizeListWord(sizeCodeOf(size)!, size), seq: index + 1, status: 'ACTIVE' })) }
 }
 
 /** The names a new list may take: its own, then with where it comes from, where another list has that name. */
@@ -719,8 +720,8 @@ export function judgeFamilies(rows: readonly CommerceRow[], facts: CommerceFacts
         if (before !== undefined) {
           const message =
             before === -1
-              ? `Style ${styleCode} has SKU ${style!.cells.get(cell)} for colourway ${colourCode} in size ${size} already.`
-              : `Colourway ${colourCode} in size ${size} is the SKU of row ${rows[before]!.rowNumber} already.`
+              ? `Style ${styleCode} has SKU ${style!.cells.get(cell)} for colourway ${colourCode} in size ${sizeShown(size)} already.`
+              : `Colourway ${colourCode} in size ${sizeShown(size)} is the SKU of row ${rows[before]!.rowNumber} already.`
           problems.push({ index, issue: { column: 'size', message } })
           continue
         }

@@ -2,6 +2,7 @@ import type { BusinessDate } from '../../core/time'
 import type { PlanOrderLine, PlanWorkOrderCell } from '../explode'
 // B-W2b-318 (PLN-008): plan by style, colour or size.
 import { sizeSplitByLevel } from '../lot-sizing/plan-level'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * Planned work orders and planned subcontract orders (B-W2b-293; PLN-067, PLN-068, PLN-069, PLN-089; design planning.mrp
@@ -75,7 +76,7 @@ export function sizeGroupsOf(sizes: readonly string[], rule: SizeRunRule, groups
     const inGroup = sizes.filter((size) => group.includes(size))
     if (inGroup.length > 0) out.push({ codes: inGroup, words: sizeGroupWords(group, rule) })
   }
-  for (const size of sizes) if (!groups.some((group) => group.includes(size))) out.push({ codes: [size], words: size })
+  for (const size of sizes) if (!groups.some((group) => group.includes(size))) out.push({ codes: [size], words: sizeShown(size) })
   return out
 }
 

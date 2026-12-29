@@ -171,7 +171,7 @@ span.fw-fac-muted[role='status'] {
 
   .fw-fac-aside {
     position: sticky;
-    top: var(--nds-space-14);
+    top: calc(var(--fw-head-room, 0px) + var(--nds-space-6));
   }
 }
 
@@ -237,6 +237,10 @@ span.fw-fac-muted[role='status'] {
   /* B-W2b-426: several fixes (keys of the mapping, failing records) wrap, so the check's name keeps its room. */
   max-width: 28rem;
   white-space: normal;
+}
+
+.fw-fin-checks .fw-fac-check-fix {
+  padding-left: 0;
 }
 
 .fw-fac-fixes {

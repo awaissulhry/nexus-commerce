@@ -4,13 +4,38 @@
 .fw-oc-tiles {
   container: fw-oc-tiles / inline-size;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  /* All in one row where each has the room of the longest word beside its picture ("Consegnati"); else in even rows of three (four tiles: of two), so
+     that never one tile stands alone under the others. */
+  --fw-tiles: 6;
+  --fw-tiles-row: 3;
+  --fw-tiles-one-row: calc(var(--fw-tiles) * 11rem + (var(--fw-tiles) - 1) * var(--nds-space-12));
+  --fw-tiles-part: calc((100% - (var(--fw-tiles-row) - 1) * var(--nds-space-12)) / var(--fw-tiles-row));
+  grid-template-columns: repeat(auto-fit, minmax(max(11rem, min(var(--fw-tiles-part), (var(--fw-tiles-one-row) - 100%) * 999)), 1fr));
   gap: var(--nds-space-12);
   min-width: 0;
+}
+.fw-oc-tiles:has(> :nth-child(5):last-child) {
+  --fw-tiles: 5;
+}
+.fw-oc-tiles:has(> :nth-child(4):last-child) {
+  --fw-tiles: 4;
+  --fw-tiles-row: 2;
+}
+.fw-oc-tiles:not(:has(> :nth-child(4))) {
+  --fw-tiles: 3;
 }
 @media (max-width: 599px) {
   .fw-oc-tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* two in a row: the words have the room of their longest one ("produzione"), which never breaks in its middle */
+  .fw-oc-tiles > .fw-oc-tile {
+    gap: var(--nds-space-8);
+    padding: var(--nds-space-12);
+  }
+  .fw-oc-tiles .fw-oc-tile-ic {
+    width: 2rem;
+    height: 2rem;
   }
 }
 .fw-oc-tile {
@@ -77,7 +102,7 @@ a.fw-oc-tile:hover {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
   font-weight: var(--nds-font-weight-semibold);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 /* ---- the card and its section head ---- */

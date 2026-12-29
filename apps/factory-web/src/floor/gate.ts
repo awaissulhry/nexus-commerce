@@ -20,6 +20,22 @@ export function leaveSignIn(input: {
   return input.arrivalTo ?? input.landing
 }
 
+/** A page that a touched notice opens, and the PIN stood before it: this long it is where the sign-in ends. Later the person comes for something else. */
+const ASKED_MS = 10 * 60_000
+export interface AskedPage {
+  readonly path: string
+  readonly at: number
+}
+
+/**
+ * The own phone of who called for a person hurt rings when nobody comes, and a touch opens the page of the accident (factory-domain calls/caller-ring). The phone
+ * lay there, so its person may be signed out: the page that this load asked for is kept while they type the PIN. Only on a person's own phone: on a
+ * tablet the next one is somebody else.
+ */
+export const askedPage = (input: { readonly firstLook: boolean; readonly ownPhone: boolean; readonly pathname: string; readonly incident: string }, now: number): AskedPage | null =>
+  input.firstLook && input.ownPhone && input.pathname === input.incident ? { path: input.pathname, at: now } : null
+export const stillAsked = (asked: AskedPage | null, now: number): string | null => (asked !== null && now - asked.at < ASKED_MS ? asked.path : null)
+
 /**
  * owr-s5-n2 (look17b, "seen, not counted" (1); W/floor/FloorApp.tsx's gate sent a due worker notice only when leaving sign-in: a reload or
  * a typed address right after sign-in opened the home or a basket page without it) — the gate's look at a signed-in person on a page LOAD,

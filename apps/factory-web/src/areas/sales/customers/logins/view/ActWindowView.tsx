@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Ban, CalendarClock, Info, KeyRound, Lock, LockOpen, Pause, Play, RefreshCw, SlidersHorizontal, User, UserMinus, UserPlus, type LucideIcon } from 'lucide-react'
-import { Banner, DateField, Field } from '@nexus/ui/components'
+import { Banner, Field } from '@nexus/ui/components'
 import { CodeInput } from '@nexus/ui/components/CodeInput/index'
 import { Button, Checkbox, Input, SegmentedControl, Select } from '@nexus/ui/primitives'
 import { firstName } from '@nexus/factory-domain/auth/partners/welcome-message'
-import { useDsWords } from '../../../../../lib/i18n/ds-parts'
+import { DateField, useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { WindowTone } from '../../../../../lib/window-shell/model'

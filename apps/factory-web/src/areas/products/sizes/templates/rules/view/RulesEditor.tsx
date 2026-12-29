@@ -5,12 +5,13 @@ import { useLocale } from '../../../../../../lib/i18n/provider'
 import { useId, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Plus, Save, Trash2 } from 'lucide-react'
 import { Banner, Card, Field } from '@nexus/ui/components'
-import { Button, Checkbox, Input, Kbd, Select, Spinner } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, Select, Spinner } from '@nexus/ui/primitives'
 import { useExtras } from '../../../../../sales/mtm/photos/words'
 import type { RulesPoint, TemplateRules } from '../../api'
 import { useWords } from '../../parts'
 import { changeCount, draftProblems, RULE_KINDS, RULE_SEVERITIES, saveRulesHeld, TIES, type RuleDraft, type RulesDraft } from '../model'
 import type { RulesEditActions, RulesEditModel } from '../use-rules'
+import { Kbd } from '../../../../../../lib/keys/keys'
 
 /**
  * Measurement template › Made-to-measure › Edit rules (B-W2b-371, XF2:05; B-W2b-248's plausibility and ratio rules, typed): each rule

@@ -4,6 +4,7 @@ import { Dec } from '../../tax/decimal'
 import { classState, type ChecksNow } from '../aql/result'
 import { chipsMatch, type CheckType, type Chip, type ChipFacts } from '../plans/rules'
 import { NOTE_MAX, type DefectClass, type InspectionResult, type SamplingPlan } from './rules'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * The final inspection BY PLAN (B-W2b-97; QHS-014 measurement charts, QHS-023 live accept/reject counter, QHS-049 final
@@ -338,14 +339,14 @@ export function resolveMeasurements(rows: readonly MeasurementInput[], context: 
     const pointCode = (check?.code ?? row.pointCode ?? '').trim()
     if (!check && !POINT_CODE.test(pointCode)) problems.push(issue(`${at}/pointCode`, 'Name the point of measure: up to 40 letters, digits, dots, dashes or underscores, no spaces ("CHEST-HALF").'))
     const size = (row.size?.trim() || (context.mtm ? context.mtm.size : sizes.length === 1 ? sizes[0]! : '')).trim()
-    if (size === '') problems.push(issue(`${at}/size`, `Name the size measured: one of ${sizes.join(', ')}.`))
-    else if (!sizes.includes(size)) problems.push(issue(`${at}/size`, `Not a size of this work order: ${size} (${sizes.join(', ')}).`))
+    if (size === '') problems.push(issue(`${at}/size`, `Name the size measured: one of ${sizeShown(sizes.join(', '))}.`))
+    else if (!sizes.includes(size)) problems.push(issue(`${at}/size`, `Not a size of this work order: ${sizeShown(size)} (${sizeShown(sizes.join(', '))}).`))
     const sampleIndex = row.sampleIndex ?? 1
     if (!isWhole(sampleIndex, 1)) problems.push(issue(`${at}/sampleIndex`, 'The unit of the sample is a whole number from 1.'))
     else if (sampleIndex > context.sampleSize) problems.push(issue(`${at}/sampleIndex`, `The sample has ${context.sampleSize} unit(s).`))
     // B-W2b-283 (FU1:05): a point code is one code whatever its letter case ("chest_w" is CHEST_W).
     const key = `${pointCode.toUpperCase()}|${size}|${sampleIndex}`
-    if (seen.has(key)) problems.push(issue(`${at}/pointCode`, `${pointCode} of size ${size}, unit ${sampleIndex}, is given twice (a point code is one code whatever its letter case).`))
+    if (seen.has(key)) problems.push(issue(`${at}/pointCode`, `${pointCode} of size ${sizeShown(size)}, unit ${sampleIndex}, is given twice (a point code is one code whatever its letter case).`))
     seen.add(key)
     if (row.measured === null) {
       // Taking a value back needs only its place.
@@ -377,7 +378,7 @@ export function resolveMeasurements(rows: readonly MeasurementInput[], context: 
         const graded = gradedPointOf(context.spec, pointCode, size)!
         const typed = [row.nominal, row.tolerance].some((value) => typeof value === 'string' && value.trim() !== '')
         const differs = (row.nominal && decimalOk(row.nominal) && fixed3(row.nominal) !== graded.nominal) || (row.tolerance && decimalOk(row.tolerance) && fixed3(row.tolerance) !== graded.tolerance) || (row.uom && row.uom !== graded.uom)
-        if (typed && differs) problems.push(issue(`${at}/nominal`, `The measurement spec of version ${context.spec!.revision} sets ${graded.code} of size ${size} at ${graded.words}: nothing else is typed.`))
+        if (typed && differs) problems.push(issue(`${at}/nominal`, `The measurement spec of version ${context.spec!.revision} sets ${graded.code} of size ${sizeShown(size)} at ${graded.words}: nothing else is typed.`))
         spec = { nominal: graded.nominal, tolerance: graded.tolerance, uom: graded.uom, source: 'SPEC', band: graded.band ?? null }
         if (!check) stored = graded.code
       } else {

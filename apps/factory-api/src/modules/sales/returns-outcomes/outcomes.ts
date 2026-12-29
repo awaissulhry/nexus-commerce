@@ -1,5 +1,5 @@
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import {
   exchangeHeld,
   exchangeSizesOf,
@@ -23,6 +23,7 @@ import { officeReturn } from '../returns/access'
 import { dayOrNull, judgedOf, lineKeyOf, LINE_RECORD, photoCounts, readLines, readRma, soldFactsOf, type LineRow, type Reader, type RmaRow, type SoldFacts } from '../returns/store'
 import { exchangeFactsOf, styleSizesOf } from './exchange'
 import { remakeOf, type RemakeAsked } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * `GET /sales/returns/:returnId/outcomes` (B-W2b-346; design sales.returns "Return (RMA)": Lines "a partial receipt splits
@@ -87,10 +88,10 @@ export function sendBackLineOf(line: LineRow, sold: SoldFacts | undefined, onDdt
   }
 }
 
-export const finishFactsOf = (rma: Pick<RmaRow, 'status' | 'goodsDueBy'>, lines: readonly LineRow[], now: Date): FinishFacts => ({
+export const finishFactsOf = (rma: Pick<RmaRow, 'status' | 'goodsDueBy'>, lines: readonly LineRow[], /** Today at the return's company. */ today: BusinessDate): FinishFacts => ({
   status: rma.status as ReturnStatus,
   goodsDueBy: dayOrNull(rma.goodsDueBy),
-  today: businessDate(now),
+  today,
   lines: lines.map((line) => ({
     seq: line.seq,
     quantity: line.quantity,
@@ -102,12 +103,12 @@ export const finishFactsOf = (rma: Pick<RmaRow, 'status' | 'goodsDueBy'>, lines:
   })),
 })
 
-export function outcomesView(facts: OutcomeFacts, now: Date) {
+export function outcomesView(facts: OutcomeFacts, today: BusinessDate) {
   const { rma } = facts
   const status = rma.status as ReturnStatus
   const onDdt = new Map<string, string>()
   for (const ddt of facts.ddts) for (const lineId of ddt.lineIds) onDdt.set(lineId, ddt.number)
-  const finish = finishFactsOf(rma, facts.lines, now)
+  const finish = finishFactsOf(rma, facts.lines, today)
   const remakeLines = new Set(facts.remake?.lineIds ?? [])
   const lines = facts.lines.map((line) => {
     const sold = facts.sold.get(lineKeyOf(line))
@@ -185,7 +186,7 @@ export async function outcomesOf(caller: CommandCaller, returnId: string): Promi
   return caller.withClient(async (client) => {
     const rma = await readRma(client, returnId)
     if (!rma) throw new NotFoundError('Return not found.')
-    return outcomesView(await outcomeFactsOf(client, rma), serverClock.now())
+    return outcomesView(await outcomeFactsOf(client, rma), await companyDay(client, rma.companyId, serverClock.now()))
   })
 }
 

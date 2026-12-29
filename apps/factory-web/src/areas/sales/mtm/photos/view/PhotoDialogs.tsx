@@ -3,7 +3,7 @@
 import { useId } from 'react'
 import { CalendarClock, Camera } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Kbd, Select, Spinner } from '@nexus/ui/primitives'
+import { Button, Select, Spinner } from '@nexus/ui/primitives'
 import { DateField, FileDropzone, Lightbox, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useSubmitKey } from '../../parts'
@@ -11,6 +11,7 @@ import { MTM_PHOTO_LIMITS } from '@nexus/factory-domain/sales/mtm-photos/rules'
 import { dateHeld, deleteLine, fileProblem, MTM_PHOTO_VIEWS, uploadDateHeld, uploadHeld, type MtmPhotoView } from '../model'
 import type { OfficePhotosActions, OfficePhotosModel, PhotoDialog } from '../use-photos'
 import { useExtras } from '../words'
+import { Kbd } from '../../../../../lib/keys/keys'
 
 /**
  * The photos' pop-ups (B-W2b-371, XF2:01): Add a photo (which view; the photo, JPEG or PNG up to 15 MB, never its own file name

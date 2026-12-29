@@ -9,6 +9,7 @@
     "decide": "Decidi per {customer}…",
     "reverse": "Revoca…"
   },
+  "moneyHeld": "Questa domanda parla di soldi: le sue parole le legge chi vede i prezzi.",
   "held": {
     "noRight": "Serve il permesso di decidere per i clienti (di un responsabile di produzione o di un amministratore).",
     "ownWord": "{kind}: è parola del cliente, nessuno decide al suo posto né revoca la sua risposta.",
@@ -17,6 +18,9 @@
     "answered": "Ha già risposto: revoca la risposta, invece.",
     "notOpen": "Ritirata o scaduta: non c’è nulla da decidere. Prima chiediglielo di nuovo.",
     "notYours": "Decide un collega per il cliente: gliel’hai chiesto tu, oppure il tuo permesso non arriva a questo cliente.",
+    "money": "Questa domanda parla di soldi. Risponde chi legge i prezzi: {names}.",
+    "moneyMore": "Questa domanda parla di soldi. Risponde chi legge i prezzi: {names} e altri {count}.",
+    "moneyNobody": "Questa domanda parla di soldi. Risponde chi legge i prezzi e può decidere per un cliente: oggi nessun altro. Un amministratore dà il diritto in Sistema › Ruoli e permessi.",
     "reversed": "Già revocata: una risposta si revoca una volta sola.",
     "notAnswered": "Non c’è ancora una risposta da revocare.",
     "noReach": "Il tuo permesso di decidere per i clienti non arriva a questo cliente.",
@@ -30,6 +34,10 @@
     "decidedForUs": "Deciso da noi per {customer}: «{reason}»",
     "reversed": "Revocato da {name} il {when}: «{reason}»",
     "reversedUs": "Revocato da noi il {when}: «{reason}»",
+    "decidedForNoWhy": "Deciso per {customer} da {name}.",
+    "decidedForUsNoWhy": "Deciso da noi per {customer}.",
+    "reversedNoWhy": "Revocato da {name} il {when}.",
+    "reversedUsNoWhy": "Revocato da noi il {when}.",
     "pending": {
       "DECIDE_FOR": "Una decisione per {customer} aspetta una seconda persona.",
       "REVERSE": "La revoca della risposta di {customer} aspetta una seconda persona."
@@ -120,6 +128,35 @@
     "reason": "Perché la revochiamo",
     "reasonHint": "{customer} lo legge: «Revocato da noi: …» (al massimo {max} caratteri)."
   },
+  "takeBack": {
+    "act": "Riprendi il sì…",
+    "undo": "Annulla",
+    "title": "Riprendi il loro sì alla grafica",
+    "go": "Riprendi il sì",
+    "answer": "{name} ha detto di sì il {when}.",
+    "answerOurs": "{name} ha scritto il loro sì il {when}.",
+    "reading": "Lettura di quello che è stampato e tagliato…",
+    "unread": "Non si è potuto leggere che cosa è stampato o tagliato.",
+    "nothing": "Finora non è stato stampato né tagliato niente.",
+    "made": "Già fatto con questa grafica",
+    "printed": "Stampato il {when}: {papers}",
+    "cut": "In taglio dal {day}: riga {line} · {name}",
+    "stays": "Questo resta com’è. In reparto non si ferma nessuno.",
+    "why": "Perché? {customer} lo legge.",
+    "ready": "Parole pronte",
+    "reasons": {
+      "wrong": "Non era il disegno giusto.",
+      "change": "Ci avete chiesto una modifica.",
+      "phone": "Ce lo avete detto al telefono."
+    },
+    "next": "D’ora in poi la stampa chiede prima, e al cliente si può chiedere di nuovo. Uno sbaglio? Lo puoi annullare.",
+    "nextTwo": "Per questo cliente decidono due persone: prima dice di sì un collega, in Home › Approvazioni. Poi non si annulla più: si chiede di nuovo.",
+    "done": "Il loro sì non vale più. Nei primi 10 secondi a {customer} non parte nessun avviso.",
+    "meanwhilePrinted": "Intanto è stato stampato: {papers}.",
+    "meanwhileCut": "Intanto è stato tagliato: {products}.",
+    "undone": "Il loro sì vale di nuovo.",
+    "undoneAnswer": "La loro risposta vale di nuovo."
+  },
   "status": {
     "OPEN": "in attesa",
     "APPROVED": "approvato",
@@ -133,6 +170,7 @@
     "NOT_OPEN": "È ritirata o scaduta: non c’è nulla da decidere.",
     "ANSWERED": "Nel frattempo il cliente ha risposto: revoca la risposta, invece.",
     "OWN_ASK": "Hai chiesto tu questa approvazione al cliente: decide un collega per lui.",
+    "MONEY": "Questa domanda parla di soldi: per il cliente risponde chi legge i prezzi.",
     "NOT_ANSWERED": "Non c’è una risposta da revocare.",
     "REVERSED": "La risposta è già stata revocata.",
     "PENDING": "Ciò che facciamo qui per il cliente aspetta già una seconda persona: la trovi in Home › Approvazioni.",
@@ -150,7 +188,11 @@
     "stepUp": "Serve un codice nuovo dall’app di autenticazione.",
     "rateLimited": "Troppi tentativi. Attendi un minuto.",
     "unavailable": "Il servizio della fabbrica non ha risposto. Riprova tra poco.",
-    "failed": "Non è stato possibile farlo. Riprova."
+    "failed": "Non è stato possibile farlo. Riprova.",
+    "NOT_REVERSED": "Il loro sì vale: non c’è niente da annullare.",
+    "NO_UNDO": "Qui non si torna indietro: si chiede di nuovo al cliente.",
+    "TWO_PEOPLE": "Per questo cliente decidono due persone: il sì resta ripreso, e si chiede di nuovo.",
+    "ASKED_SINCE": "Da allora la grafica è stata chiesta di nuovo al cliente: vale la sua nuova risposta."
   },
   "field": {
     "decision": "Scegli una decisione che questo tipo consente.",

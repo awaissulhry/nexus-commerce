@@ -36,6 +36,7 @@ import { askReasons, asksPlace, callWords, comingOf, DANGER_AFTER_MS, detailsHel
 import { HelpedWindow } from '../../../calls/view/HelpedWindow'
 import { AnotherPerson } from '../../../calls/view/AnotherPerson'
 import { ComingLines } from '../../../calls/view/ComingLines'
+import { WhatNowLine } from '../../../calls/view/WhatNowLine'
 import { SamePerson } from '../../../calls/view/SamePerson'
 import type { SamePersonModel } from '../../../calls/same'
 import { ClosedHurt } from '../../../calls/view/ClosedHurt'
@@ -538,13 +539,16 @@ function CallCard({ call, step, asOf, online, number, stoodAt, departments, same
   const name = coming ? whoWords(coming.who, t) : null
   const follow = followUpOf(call.type)
   const asked = callAskWords(call, locale, lang)
+  const hurtSince = isPerPersonCode(call.type.code) ? call.sentAt : null
+  const heard = { status: call.status, heard: call.heard, seenBy: call.coming?.step === 'SEEN' ? (call.coming.by?.name ?? null) : null, comers: call.comers ?? [] }
   return (
     <div className="fw-floor-stack">
-      {/* What a waiting person looks for stands over the card: who has it (or that nobody has), then the one question. */}
-      <ComingLines comers={call.comers ?? []} />
-      {/* Always, and before what the phones did, which fills a small screen: the red line only says the number, this one rings it with one press. */}
+      {/* A person hurt, as on a tablet where nobody is signed in: the number first, always (the red line only says it, this one rings it with one press), then what
+          to do now. Then what a waiting person looks for: who comes, who has it (or that nobody has), and the one question. */}
       {call.type.code === HURT_TILE.type.code ? <NumberLine number={number} /> : null}
-      <HeardLine call={{ status: call.status, heard: call.heard, seenBy: call.coming?.step === 'SEEN' ? (call.coming.by?.name ?? null) : null }} hurtSince={isPerPersonCode(call.type.code) ? call.sentAt : null} emergency={number} {...(isPerPersonCode(call.type.code) ? {} : { comes: coming?.step === 'ON_THE_WAY' ? name : null })} />
+      <WhatNowLine call={heard} since={hurtSince} number={number} />
+      <ComingLines comers={call.comers ?? []} />
+      <HeardLine call={heard} hurtSince={hurtSince} emergency={number} nowSaid {...(hurtSince !== null ? {} : { comes: coming?.step === 'ON_THE_WAY' ? name : null })} />
       {step.done ? <TaskLine tone="success" icon={<Check />}>{t(step.done === 'ask' ? 'ask.done' : step.done === 'place' ? 'place.done' : step.done === 'media' ? 'media.done' : 'details.done')}</TaskLine> : null}
       {asksPlace(call) ? <WhereAreYou hurt={isPerPersonCode(call.type.code)} departments={departments} last={stoodAt} placing={step.placing ?? null} online={online} send={send} t={t} /> : null}
       {same ? <SamePerson model={same} online={online} number={number} /> : null}
@@ -588,7 +592,7 @@ function CallCard({ call, step, asOf, online, number, stoodAt, departments, same
       </section>
       <div className="fw-hp-more">
         {call.type.code === HURT_TILE.type.code ? (
-          <FloorButton size="lg" variant="danger" icon={<BellRing />} onClick={() => send({ type: 'tile', typeId: call.type.id })}>
+          <FloorButton size="lg" variant="danger" data-hurt-button="true" icon={<BellRing />} onClick={() => send({ type: 'tile', typeId: call.type.id })}>
             {tc('callAgain')}
           </FloorButton>
         ) : null}

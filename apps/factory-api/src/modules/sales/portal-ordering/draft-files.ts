@@ -11,6 +11,7 @@ import { InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { portalFileKindOf, portalUploadWords } from '@nexus/factory-domain/threads/partner/uploads'
 import type { CommandCaller } from '../../../core/command'
 import { completeUpload, deleteFile, requestUpload } from '../../../platform/files/files'
+import { SCAN_REASONS } from '../../../platform/files/scan/rules'
 import { assertOutsideUploadsOpen } from '../../../platform/files/multipart/outside'
 import { normaliseContentType } from '../../../platform/files/rules'
 import type { FilesRuntime } from '../../../platform/files/service'
@@ -198,10 +199,10 @@ export async function completeDraftFile(files: FilesRuntime, writer: DraftWriter
   const uploader = uploaderOf(writer, row)
   const { file, lineId } = await draftFile(uploader, row, fileId)
   sentFileOnly(row, { sheet: file.category === DRAFT_FILE_CATEGORY.SHEET, lineId, picture: file.category === DRAFT_FILE_CATEGORY.REFERENCE && isOrderPictureType(file.contentType) }) // owr-s5-f1011 (row 39), owr-s1-r5-6
-  await completeUpload(files, uploader, fileId, idempotencyKey)
+  const arrived = await completeUpload(files, uploader, fileId, idempotencyKey)
   await recordOnDraft(writer, row, 'portalOrdering.addDraftFile', idempotencyKey, { fileId, lineId, part: draftFilePartOf(file.category) })
   const done = await uploader.withClient((client) => client.storedFile.findUniqueOrThrow({ where: { id: fileId }, select: DRAFT_FILE_COLUMNS }))
-  return { file: draftFileView({ ...done, lineId }) }
+  return { file: { ...draftFileView({ ...done, lineId }), held: arrived.status === 'QUARANTINED' && arrived.quarantineReason === SCAN_REASONS.pending } }
 }
 
 /** DELETE /portal/order-requests/:requestId/files/:fileId?version= : the file out of the draft; the draft as the customer reads it. */

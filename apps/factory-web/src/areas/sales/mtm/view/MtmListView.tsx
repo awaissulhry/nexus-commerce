@@ -30,6 +30,7 @@ import { ExtrasMessages } from '../photos/words'
 import { LinkDialog } from './LinkDialog'
 import { MeasurementsDialog } from './MeasurementsDialog'
 import { QuoteDialog } from './QuoteDialog'
+import { sized } from '../../../../lib/size'
 
 export type { MtmListActions, MtmListModel } from '../view-model'
 
@@ -149,7 +150,7 @@ function List({ model, actions }: { model: MtmListModel; actions?: MtmListAction
       { colId: 'revision', headerName: t('col.revision'), minWidth: 90, flex: 0.4, valueGetter: (params) => (params.data ? t('row.revisionValue', { revision: params.data.revision }) : '') },
       { colId: 'takenOn', headerName: t('col.takenOn'), minWidth: 130, flex: 0.6, valueGetter: (params) => (params.data ? day(params.data.takenAt) : ''), cellRenderer: TakenOnCell },
       { colId: 'takenBy', headerName: t('col.takenBy'), minWidth: 140, flex: 0.8, valueGetter: (params) => params.data?.takenBy ?? '', cellRenderer: TakenCell },
-      { colId: 'baseSize', headerName: t('col.baseSize'), minWidth: 90, flex: 0.4, valueGetter: (params) => params.data?.baseSize ?? '—' },
+      { colId: 'baseSize', headerName: t('col.baseSize'), minWidth: 90, flex: 0.4, valueGetter: (params) => sized(params.data?.baseSize) ?? '—' },
       { colId: 'range', headerName: t('col.range'), minWidth: 150, flex: 0.7, sortable: false, valueGetter: (params) => params.data?.range.points.join(', ') ?? '', cellRenderer: RangeCell },
       { colId: 'review', headerName: t('col.review'), minWidth: 130, flex: 0.6, valueGetter: (params) => (params.data ? t(`review.${params.data.review.status}`) : ''), cellRenderer: ReviewCell },
       // F-SA-222: the count is a door to the rider's orders (any revision of the garment profile) for a reader of orders.
@@ -262,7 +263,7 @@ function List({ model, actions }: { model: MtmListModel; actions?: MtmListAction
           {started.length === 0 ? t('off.noneBody') : t('off.someBody')}
         </Banner>
       )}
-      <NoticeLine notice={model.notice} onDismiss={actions?.onDismissNotice} />
+      <NoticeLine after notice={model.notice} onDismiss={actions?.onDismissNotice} />
       <MetricStrip
         metrics={TILES.map((tile) => {
           const view = TILE_VIEW[tile]

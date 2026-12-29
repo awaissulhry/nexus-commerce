@@ -217,7 +217,7 @@ export function LatePanel({ model, actions }: Props) {
             <h3 className="fw-purep-h3" id="pr-chain">
               {t('chain.title', { number: chosen.number, seq: chosen.seq })}
             </h3>
-            <Button size="sm" onClick={() => actions?.onChase?.([{ orderId: chosen.purchaseOrderId, number: chosen.number, supplierName: chosen.supplierName, version: chosen.version, lineIds: [], seqs: [] }])} heldReason={chaseOne}>
+            <Button size="sm" wrap onClick={() => actions?.onChase?.([{ orderId: chosen.purchaseOrderId, number: chosen.number, supplierName: chosen.supplierName, version: chosen.version, lineIds: [], seqs: [] }])} heldReason={chaseOne}>
               <Mail size={14} aria-hidden /> {t('late.chaseSupplier', { supplier: chosen.supplierName })}
             </Button>
           </div>

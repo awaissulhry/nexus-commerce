@@ -37,6 +37,7 @@ import {
   suppliersOf,
   untrackedInsOf,
 } from './facts'
+import { asAtMoment } from '../../costing/valuation/as-of'
 
 /**
  * The warehouse reports' answers (B-W2b-356): what facts.ts reads, folded by factory-domain inventory/reports/rules. Values are
@@ -79,7 +80,7 @@ export async function ageingAnswer(caller: CommandCaller, query: AgeingQuery) {
     const empty = { ...headOf(place), sight: place.sight, asAt: place.period.to, types: [], all: { value: cost(place.sight.stock ? 0 : null), currency: null, mixedCurrencies: false, unvalued: 0 }, customerOwned: 0 }
     if (!place.sight.stock) return empty
     const siteIds = place.sites.map((row) => row.id)
-    const balances = (await keyBalances(db, { siteIds }, at)).filter((row) => new Dec(row.quantity).greaterThan(0))
+    const balances = (await keyBalances(db, { siteIds }, asAtMoment(place.period.to, at))).filter((row) => new Dec(row.quantity).greaterThan(0))
     const items = await itemsOf(db, unique(balances.map((row) => row.itemId)))
     const colours = await coloursOf(db, unique(balances.map((row) => row.itemColourId)))
     const lots = await lotsOf(db, unique(balances.map((row) => row.lotId)))
@@ -128,7 +129,7 @@ export async function ageingAnswer(caller: CommandCaller, query: AgeingQuery) {
         itemId: item.id,
         colourId: balance.itemColourId,
         tracked: position.tracked,
-        slices: slicesOf(position, place.period.to).map((slice) => ({ slice, uom: position.uom, currency })),
+        slices: slicesOf(position, place.period.to, place.zone).map((slice) => ({ slice, uom: position.uom, currency })),
       })
     }
 

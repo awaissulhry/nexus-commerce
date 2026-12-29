@@ -19,6 +19,7 @@ import type { OverrideWarning } from '../../../lib/window-shell/override'
 import { rightRef } from '../../../lib/i18n/rights'
 import { formatMoney } from '../../../lib/i18n/format'
 import { DEFAULT_LOCALE, localeOf } from '../../../lib/i18n/locales'
+import { sized } from '../../../lib/size'
 
 /**
  * Production › Floor control › Scrap & rework (SCR-140; design production.scrap): the rules without a screen. What a
@@ -441,7 +442,7 @@ export function csvOf(rows: readonly ScrapRow[], header: readonly string[], loca
       row.workOrder.number,
       row.bundle?.code ?? '',
       row.operation ? `${row.operation.seq} ${row.operation.code}` : '',
-      `${row.cell.colourwayCode} ${row.cell.size}`,
+      `${row.cell.colourwayCode} ${sized(row.cell.size)}`,
       row.part ?? '',
       row.pieces,
       row.kind,

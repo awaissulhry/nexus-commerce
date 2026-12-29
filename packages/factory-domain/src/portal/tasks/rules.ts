@@ -37,16 +37,16 @@ export function isTaskFor(actor: Actor, task: Pick<TaskFacts, 'kind' | 'companyI
   return kind.grain === null || heldGrains(actor).has(kind.grain)
 }
 
-/** Where a task's due date stands today (Europe/Rome): the row's Countdown words are the web's. */
+/** Where a task's due date stands today, on the clock of the company that asks: the row's Countdown words are the web's. */
 export type DueState = 'OVERDUE' | 'TODAY' | 'SOON' | 'LATER' | 'NONE'
 
 /** Due within this many days (and not today) is SOON: "due in 2 days". */
 export const DUE_SOON_DAYS = 3
 
-export function dueStateOf(dueAt: Date | null, now: Date): DueState {
+export function dueStateOf(dueAt: Date | null, now: Date, /** The clock of the company that asks. */ zone: string): DueState {
   if (dueAt === null) return 'NONE'
   if (dueAt.getTime() < now.getTime()) return 'OVERDUE'
-  if (businessDate(dueAt) === businessDate(now)) return 'TODAY'
+  if (businessDate(dueAt, zone) === businessDate(now, zone)) return 'TODAY'
   return dueAt.getTime() - now.getTime() <= DUE_SOON_DAYS * DAY_MS ? 'SOON' : 'LATER'
 }
 

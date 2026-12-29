@@ -4,7 +4,8 @@ import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
-import { escapeHtml, footerOf, privacyNoticeUrl } from '@nexus/factory-domain/email/footer'
+import { footerOf, privacyNoticeUrl } from '@nexus/factory-domain/email/footer'
+import { mailLink, mailPage, mailText } from '@nexus/factory-domain/email/page'
 import { fromLine, messageIdFor } from '@nexus/factory-domain/email/headers'
 import { buildMime } from '@nexus/factory-domain/email/mime'
 import { identityReady, localeOf } from '@nexus/factory-domain/email/rules'
@@ -34,6 +35,7 @@ import type { Log } from '../../../core/queue'
 import { serverClock, type Clock } from '../../../core/time'
 import { heldRoles } from '../../auth/roles/access'
 import { companyLegalOf } from '../../documents/documents'
+import { companyCodeOf } from '../../notifications/push/subscriptions'
 import { stillTheirs } from '../../notifications/still-theirs'
 import { latestPerRecord, logDeliveries, NOTIFICATION_COLUMNS } from '../../notifications/store'
 // B-W2b-385 (PLT-141): the matrix's e-mail column decides what the digest lists.
@@ -232,7 +234,7 @@ export async function sendDigest(caller: CommandCaller, subscription: Subscripti
     const held = heldGrains({ audience: 'office', tenantId, grants })
     // B-TH-080: the messages the listed notifications are about, while the person may still read their threads.
     const quotes = await officeQuotes(client, { audience: 'office', tenantId, grants }, subscription.userId, open.slice(0, DIGEST_MAX_ITEMS))
-    return { open: open.map((row) => ({ ...row, params: paramsFor(row.params, held) })), user, names, identity, quotes }
+    return { open: open.map((row) => ({ ...row, params: paramsFor(row.params, held) })), user, names, identity, quotes, companyCode: await companyCodeOf(client, open[0]?.companyId ?? null) }
   })
   const listed = facts.open.slice(0, DIGEST_MAX_ITEMS)
 
@@ -261,8 +263,11 @@ export async function sendDigest(caller: CommandCaller, subscription: Subscripti
   const footer = footerOf(company, privacyNoticeUrl(runtime.webOrigin, identity.companyId), locale)
   // B-TH-080: under each line, the message it is about (the "… and N more" line has none).
   const quoteAt = (index: number): string | null => (index < listed.length ? (facts.quotes.get(listed[index]!.id) ?? null) : null)
-  const text = [greeting, intro, '', ...lines.map((line, index) => (quoteAt(index) ? `${line}\n  “${quoteAt(index)}”` : line)), '', footer.text].join('\n')
-  const html = `<p>${escapeHtml(greeting)}</p><p>${escapeHtml(intro)}</p><ul>${lines.map((line, index) => `<li>${escapeHtml(line.replace(/^• /, ''))}${quoteAt(index) ? `<br><em>“${escapeHtml(quoteAt(index)!)}”</em>` : ''}</li>`).join('')}</ul>${footer.html}`
+  const said = lines.map((line, index) => (quoteAt(index) ? `${line}\n“${quoteAt(index)}”` : line))
+  const open = locale === 'it' ? 'Apri le notifiche' : 'Open the notifications'
+  const page = `${runtime.webOrigin}/w/${encodeURIComponent(facts.companyCode)}/home/notifications`
+  const text = [greeting, intro, '', ...said, '', `${open}: ${page}`, '', footer.text].join('\n')
+  const html = mailPage(mailText(greeting) + mailText(intro) + said.map((line) => mailText(line)).join('') + mailLink(page, open) + footer.html)
   const from = fromLine(identity, null)
   const outboundId = newId()
   const emailMessageId = messageIdFor(outboundId, identity.domain)

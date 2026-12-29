@@ -32,8 +32,9 @@ import { expectedDeliveries, listOrders as listPurchaseOrders } from '../../purc
 import { ncrCounts } from '../../quality/ncr/reads'
 import { ageing } from '../../receivables/ageing'
 import { officeContextOf } from '../viewer'
-import { OPEN_ORDER_STATUSES } from './kit'
+import { OPEN_ORDER_STATUSES, runClock } from './kit'
 import { sitesReached } from './run'
+import { type GroupToday, onItsDay } from '../../../core/today'
 
 /**
  * GET /home/numbers (B-W2a-79; ANA-001; design home.today `key-numbers` + pop:number-explain): per Today lens the person
@@ -60,6 +61,8 @@ interface Context {
   readonly caller: CommandCaller
   readonly actor: Actor
   readonly today: BusinessDate
+  readonly days: GroupToday
+  readonly sites: GroupToday
   readonly now: Date
 }
 
@@ -102,15 +105,15 @@ const READERS: Readonly<Record<string, (context: Context) => Promise<Reading>>> 
     return { value: amounts.at(-1) ?? null, currency: reading.currency, spark: amounts, converted: reading.converted.length > 0 && reading.currency ? { to: reading.currency, from: reading.converted } : null }
   },
 
-  async 'orders.late'({ caller, actor, today }) {
-    const value = await caller.withClient((db) => db.salesOrder.count({ where: { AND: [ordersScope(actor) as Prisma.SalesOrderWhereInput, { status: { in: [...OPEN_ORDER_STATUSES] }, promiseDate: { lt: day(today) } }] } }))
+  async 'orders.late'({ caller, actor, days }) {
+    const value = await caller.withClient((db) => db.salesOrder.count({ where: { AND: [ordersScope(actor) as Prisma.SalesOrderWhereInput, onItsDay<Prisma.SalesOrderWhereInput>(days, (today) => ({ status: { in: [...OPEN_ORDER_STATUSES] }, promiseDate: { lt: day(today) } }))] } }))
     return { value }
   },
 
-  async 'orders.promisedThisWeek'({ caller, actor, today }) {
-    const week = periodRange('THIS_WEEK', today)
+  async 'orders.promisedThisWeek'({ caller, actor, days }) {
+    const inWeek = (week: DayRange) => ({ gte: day(week.from), lte: day(week.to) })
     const value = await caller.withClient((db) =>
-      db.salesOrder.count({ where: { AND: [ordersScope(actor) as Prisma.SalesOrderWhereInput, { status: { in: [...OPEN_ORDER_STATUSES] }, promiseDate: { gte: day(week.from), lte: day(week.to) } }] } }),
+      db.salesOrder.count({ where: { AND: [ordersScope(actor) as Prisma.SalesOrderWhereInput, onItsDay<Prisma.SalesOrderWhereInput>(days, (today) => ({ status: { in: [...OPEN_ORDER_STATUSES] }, promiseDate: inWeek(periodRange('THIS_WEEK', today)) }))] } }),
     )
     return { value }
   },
@@ -161,11 +164,11 @@ const READERS: Readonly<Record<string, (context: Context) => Promise<Reading>>> 
   },
 
   // B-W2b-428 (ANA-070): read from the metric layer, the KPI production.output of each site's last working day.
-  async 'production.goodLastDay'({ caller, actor, today }) {
+  async 'production.goodLastDay'({ caller, actor, sites }) {
     const file = kpiFileOf('production.output')!
     let good = 0
     for (const reached of await sitesReached(caller, actor, PRODUCTION_REPORTS_VIEW)) {
-      const day = await caller.withClient(async (db) => previousWorkingDayOf(db, (await siteFor(db, actor, PRODUCTION_REPORTS_VIEW, reached.id)).id, today))
+      const day = await caller.withClient(async (db) => previousWorkingDayOf(db, (await siteFor(db, actor, PRODUCTION_REPORTS_VIEW, reached.id)).id, sites.of(reached.id)))
       const reading = await kpiReading(caller, actor, file, [{ from: day, to: day }], { siteId: reached.id })
       if (reading.problem || reading.values[0] === null) return { value: null, problem: 'UNAVAILABLE' }
       good += Number.parseInt(reading.values[0]!, 10)
@@ -298,7 +301,7 @@ export async function myNumbers(caller: CommandCaller) {
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   const now = serverClock.now()
-  const run: Context = { caller, actor, today: businessDate(now), now }
+  const run: Context = { caller, actor, ...(await runClock(caller, now, {})), now }
   const lenses = []
   for (const lens of lensesFor(actor)) {
     const rules = numbersFor(actor, lens)

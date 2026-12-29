@@ -51,7 +51,7 @@
   font-size: var(--nds-density-font-label);
   font-weight: var(--nds-font-weight-semibold);
 }
-.fw-final-cell-actions {
+.fw-floor-row-actions.fw-final-cell-actions {
   justify-content: flex-end;
 }
 

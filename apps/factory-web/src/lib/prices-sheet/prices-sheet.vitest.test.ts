@@ -291,6 +291,10 @@ describe('owr-s4-4 4.1 — Take the factory price and every toast (prototype app
     expect(toastOf({ kind: 'ours', order: order14, line: unequalLine!, price: '500.00' }, held, 'office')).toMatchObject({ words: PRICES_WRITE_WORDS.frozenLine.en, tone: 'danger' })
     expect(priceRefusalWords(PRICES_WRITE_WORDS.frozenLine.en, 'it')).toBe(PRICES_WRITE_WORDS.frozenLine.it)
     expect(refusalWhyOf(new ApiError('invalid', 422, 'BAD', 'bad'))).toBe('price')
+    // A rule of the order that says no to the line is no wrong number: its own words, in both languages.
+    const rule = refusedAnswerOf(new ApiError('invalid', 400, 'validation_failed', 'The order cannot be amended like this.', null, [{ path: 'body/lines/0/sizes', message: PRICES_WRITE_WORDS.closedShort.en }]))
+    expect(rule).toEqual({ ok: false, why: 'held', words: PRICES_WRITE_WORDS.closedShort.en })
+    expect(priceRefusalWords(PRICES_WRITE_WORDS.closedShort.en, 'it')).toBe('Questa riga è chiusa in difetto: prima riaprila.')
     expect(refusalWhyOf(new ApiError('forbidden', 403, 'forbidden', 'no'))).toBe('forbidden')
     expect(refusalWhyOf(new ApiError('not_found', 404, 'not_found', 'gone'))).toBe('gone')
     expect(refusalWhyOf(new Error('boom'))).toBe('failed')

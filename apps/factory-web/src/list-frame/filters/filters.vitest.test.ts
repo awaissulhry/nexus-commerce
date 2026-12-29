@@ -8,7 +8,7 @@ import { render, textOf } from '../../lib/record-thread/parts/testing'
 import { DAY_WORDS, listFilters } from '@nexus/factory-domain/views/filters/spec'
 import { ListFilterBar, NoRowsWithFilters } from './ListFilterBar'
 import { ListFilterContext, type ListFilterHost } from './host'
-import { addressBar, boundText, fieldsFor, listFilter, olderWindow, rangeTyped, readFilter, rowChoices, stillTyped, unusable, windowTyped, withOlder } from './model'
+import { addressBar, boundText, dayInWords, fieldsFor, listFilter, olderWindow, rangeTyped, readFilter, rowChoices, stillTyped, unusable, windowTyped, withDays, withOlder, withoutDays } from './model'
 
 /**
  * N33 — the one filter bar: closed it says what is filtered with Clear; a field without its right is not drawn, and a link that uses
@@ -57,6 +57,17 @@ describe('N33 — the bar', () => {
     const id = '0190f0e2-6666-7000-8000-00000000000a'
     const customer = { ...filter(`customer:${id}`), own: { customer: [] } }
     expect(render(createElement(ListFilterContext.Provider, { value: host() }, createElement(ListFilterBar, { filter: customer })))).toContain('Not in this list now')
+  })
+
+  it('a day is said with its month as a word: the boxes write it in the order of the browser; the days stand beside their name, and a box keeps its own', () => {
+    const term = 'due>=2026-12-05;due<=2026-12-09'
+    expect(textOf(draw(term, host(), 'it')).match(/5 dic 2026 – 9 dic 2026/g)).toHaveLength(1)
+    expect(textOf(draw('due>=2026-12-05', host()))).toContain('from 5 Dec 2026')
+    // One digit too many in the year: no day yet, and the page stands.
+    expect(dayInWords('20266-12-05', 'en')).toBe('20266-12-05')
+    const label = withDays('Due from – to', '5 Dec 2026 – 9 Dec 2026')
+    expect(label).toBe('Due from – to: 5 Dec 2026 – 9 Dec 2026')
+    expect([withoutDays(label), withoutDays(withDays('Due from – to', null))]).toEqual(['Due from – to', 'Due from – to'])
   })
 
   it('without a host (the floor, a test) there is no bar', () => {
@@ -155,5 +166,13 @@ describe('N33 — a view beside the bar', () => {
     expect(bar.change({ f: '', view: 'late' }, 'status:OPEN,DONE')).toMatchObject({ view: 'all', f: 'status:OPEN,DONE' })
     expect(bar.change({ f: '', view: 'late' }, 'status:OPEN').view).toBeUndefined()
     expect(bar.change({ f: '', view: 'late' }, 'due:today').view).toBeUndefined()
+  })
+})
+
+describe('the heading of the filters follows the title of the page', () => {
+  it('the design system draws it as level 3; the bar says level 2, so no level is left out', () => {
+    const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
+    expect(read('../../../../../packages/ui/src/patterns/FilterPanel.tsx')).toMatch(/nds-fpanel-head">\s*<h3>/)
+    expect(read('./ListFilterBar.tsx')).toContain("querySelector('.nds-fpanel-head > h3')?.setAttribute('aria-level', '2')")
   })
 })

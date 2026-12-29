@@ -16,6 +16,7 @@ import { freshGuard, mailedCode, portalBrowser, portalWorld } from '../../../pla
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { useServerClock } from '../../../core/time'
+import { readableText } from '../../../testing/readable'
 
 /**
  * s4 (session 4 of the Owner round 2026-12-17, N28-N30; plan S11 portal tests 1, 2, 3, 6, 7): the customer's returns grid, the
@@ -230,7 +231,7 @@ describe('the customer’s returns grid (s4 N28-N30)', { timeout: SLOW_TEST_TIME
     expect(sold).not.toHaveProperty('sums')
     for (const row of sold.rows as Json[]) expect(row).not.toHaveProperty('money')
     expect(JSON.stringify(read)).not.toMatch(/"(brandAmount|factoryAmount|agreedAmount|lineValue|amountDiff)"/)
-    expect(JSON.stringify(read)).not.toContain('24000')
+    expect(readableText(read)).not.toContain('24000')
     // The row says why its amount is not open to this person, in words, without a figure.
     expect(rowIn(read, grid.soldReturnId, grid.soldLineId)?.may.amount).toMatchObject({ allowed: false, held: { en: 'Shown to people who see prices.' } })
 
@@ -267,8 +268,8 @@ describe('the customer’s returns grid (s4 N28-N30)', { timeout: SLOW_TEST_TIME
       await copy('InvoiceLine', line, { id: otherLine, invoiceId: other, netAmount: 1_000 })
       expect((await cellOf(browsers.buyer)).money).toMatchObject({ credited: 19_000, creditNote: 'FT-MADE-UP-7, FT-MADE-UP-8' })
       const blind = await browsers.quality.get('/portal/returns/grid')
-      expect(JSON.stringify(blind.body)).not.toMatch(/credited|FT-MADE-UP|18000|19000/)
-      expect(JSON.stringify(await readGrid(browsers.other))).not.toMatch(/FT-MADE-UP|18000|19000/)
+      expect(readableText(blind.body)).not.toMatch(/credited|FT-MADE-UP|18000|19000/)
+      expect(readableText(await readGrid(browsers.other))).not.toMatch(/FT-MADE-UP|18000|19000/)
     } finally {
       await admin('DELETE FROM "InvoiceLine" WHERE id = ANY($1::uuid[])', [[line, otherLine]])
       await admin('DELETE FROM "Invoice" WHERE id = ANY($1::uuid[])', [[note, other]])

@@ -2,7 +2,7 @@ import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { legalFooter, legalLines, legalName, legalProblems } from '@nexus/factory-domain/documents/legal'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { PRICE_LIST_PDF_KIND, PRICE_LIST_PDF_RECORD, priceListMail, priceListPdfFingerprint, priceListPdfNumber, priceListReport, type PriceListPdfInput } from '@nexus/factory-domain/prices-followups/price-list-pdf'
@@ -14,10 +14,12 @@ import { companyLegalOf } from '../../../platform/documents/documents'
 import { sendEmail } from '../../../platform/email-out/outbound'
 import { prepareFileCopy, putGeneratedFile, recordGeneratedFile, type PreparedGeneratedFile } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
+import { whoMayReadPrices } from '../../../platform/portal/tasks/price-sight'
 import { renderEightD } from '../../quality/capa/report-pdf'
 import { readVersionFor } from '../pricing-depth/store'
 import { officeContextOf, type Reader } from '../quotes/store'
 import { assertMayChangeList, customersMark, dayText, pricedFrom, priceOf, shutListPdfs, type ListRow, type ListVersionRow } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The price list PDF kept for mail (B-W2b-380, XF6:01; design sales.pricelists tab pricelists.pdf "Sent to a customer or
@@ -158,8 +160,8 @@ async function prepare(caller: CommandCaller, list: ListRow, version: ListVersio
   const problems = legalProblems(company)
   if (problems.length > 0) throw refusal(problems)
   const language: DocumentLanguage = asked ?? 'it'
-  const date = businessDate(serverClock.now())
   const { input, versions, fingerprint } = await caller.withClient(async (db) => {
+    const date = await companyDay(db, companyId, serverClock.now()) // the paper's: the company whose letterhead it has
     const rows = await versionsOf(db, version.id)
     const printed = await inputOf(db, list, version, company, language, (rows[0]?.version ?? 0) + 1, date, goesTo)
     return { versions: rows, input: printed, fingerprint: await printOf(db, list.id, printed) }
@@ -209,7 +211,7 @@ async function readState(caller: CommandCaller, list: ListRow, version: ListVers
   if (newest) {
     const company = await companyLegalOf(caller, newest.companyId)
     const language: DocumentLanguage = newest.language === 'en' ? 'en' : 'it'
-    upToDate = await caller.withClient(async (db) => (await printOf(db, list.id, await inputOf(db, list, version, company, language, newest.version, businessDate(serverClock.now())))) === newest.fingerprint)
+    upToDate = await caller.withClient(async (db) => (await printOf(db, list.id, await inputOf(db, list, version, company, language, newest.version, await companyDay(db, newest.companyId, serverClock.now())))) === newest.fingerprint)
   }
   const shut = await shutListPdfs(caller, version.id, rows.map((row) => row.fileId))
   const names = await caller.withClient(async (db) => new Map((await db.user.findMany({ where: { id: { in: rows.flatMap((row) => (row.createdById ? [row.createdById] : [])) } }, select: { id: true, displayName: true } })).map((row) => [row.id, row.displayName])))
@@ -259,7 +261,10 @@ export async function sendPriceListPdf(caller: CommandCaller, listId: string, ve
   const facts = await caller.withClient(async (db) => {
     const party = await db.party.findUnique({ where: { id: body.partyId }, select: { id: true, code: true, companyId: true } })
     const contact = party
-      ? await db.partyContact.findFirst({ where: { partyId: party.id, status: 'ACTIVE', email: { not: null } }, select: { email: true, roles: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }).then(async (first) => (await db.partyContact.findFirst({ where: { partyId: party.id, status: 'ACTIVE', roles: { has: 'ORDERS' }, email: { not: null } }, select: { email: true, roles: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })) ?? first)
+      ? await db.partyContact
+          .findMany({ where: { partyId: party.id, status: 'ACTIVE', email: { not: null } }, select: { email: true, roles: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+          .then((all) => whoMayReadPrices(db, { companyId: list.companyId!, partyId: party.id }, all))
+          .then((all) => all.find((row) => row.roles.includes('ORDERS')) ?? all[0] ?? null)
       : null
     const sender = await db.user.findUnique({ where: { id: context.actorId }, select: { id: true, displayName: true, email: true } })
     // The list's company sends it (a customer of every company has a thread without a company: its address is named here).

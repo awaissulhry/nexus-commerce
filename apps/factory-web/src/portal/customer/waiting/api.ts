@@ -32,6 +32,10 @@ export const waitingApprovalSchema = z.object({
   /** How the customer names it (the product, its order's subject); null: the kind says it. */
   name: z.string().nullable().optional(),
   files: z.array(file).default([]),
+  /** So many more files show prices, and this reader sees none (an older answer: not said). */
+  moreFiles: z.number().optional(),
+  /** Somebody of the reader's own customer sees them. */
+  moreFilesSeen: z.boolean().optional(),
   /** Whether THIS person may answer it now (an older answer: not said). */
   may: z.object({ answer: z.boolean(), withChanges: z.boolean() }).optional(),
   /** The order has another design since it was asked: nobody answers this one, a new question comes. */
@@ -41,11 +45,27 @@ export const waitingApprovalSchema = z.object({
 })
 export type WaitingApproval = z.infer<typeof waitingApprovalSchema>
 
-export const waitingListSchema = z.object({ state: z.enum(['OPEN', 'DONE']), items: z.array(waitingApprovalSchema) })
+export const waitingListSchema = z.object({ state: z.enum(['OPEN', 'DONE']), items: z.array(waitingApprovalSchema), /** There is more: read on after this one. */ next: z.string().nullable().default(null) })
 export type WaitingList = z.infer<typeof waitingListSchema>
 
-/** What we ask the organisation now (OPEN), the soonest due first (the API's order). */
-export const fetchWaiting = (api: ApiClient, signal?: AbortSignal): Promise<WaitingList> => api.get('/portal/approvals', { query: { state: 'OPEN' }, schema: waitingListSchema, signal })
+/**
+ * What we ask the organisation now (OPEN), the soonest due first (the API's order), and ALL of it: a page that knew only the soonest hundred opened
+ * an older window for the next one. `order`: only what is asked about that order (or that Draft / Sent order).
+ */
+export async function fetchWaiting(api: ApiClient, options: { readonly order?: string; readonly signal?: AbortSignal } = {}): Promise<WaitingList> {
+  const { order, signal } = options
+  const items: WaitingApproval[] = []
+  const read = new Set<string>()
+  for (let after: string | undefined; ; ) {
+    const page = await api.get('/portal/approvals', { query: { state: 'OPEN', order, after }, schema: waitingListSchema, signal })
+    items.push(...page.items)
+    // The list comes a hundred at a time. A server that would send the same hundred again ends it too.
+    if (page.next === null || read.has(page.next)) break
+    read.add(page.next)
+    after = page.next
+  }
+  return { state: 'OPEN', items, next: null }
+}
 
 // The answer (the request's page, its files, the signed answer) is the Approve pop-up's own: one answering family.
 export { answerApproval, approvalFileBytes, fetchApproval, type ApprovalAnswer, type ApprovalRead } from '../home/api'

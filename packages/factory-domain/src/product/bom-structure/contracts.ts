@@ -241,5 +241,7 @@ export const usedInView = output({
       takes: output({ id: id(), revision: z.number().int(), status: z.enum(REVISION_STATUSES) }),
     }),
   ),
+  /** Products of customers the reader does not work for take it too: said, never named or counted. */
+  more: z.boolean().optional(),
 })
 export type UsedInView = z.infer<typeof usedInView>

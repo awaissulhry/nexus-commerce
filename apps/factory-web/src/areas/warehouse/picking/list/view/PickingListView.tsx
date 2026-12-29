@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ClipboardList, Plus, Printer, Search } from 'lucide-react'
-import { Banner, EmptyState, MetricStrip } from '@nexus/ui/components'
+import { EmptyState, MetricStrip } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select, Tag } from '@nexus/ui/primitives'
 import { PICKING_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
@@ -21,6 +21,7 @@ import { PickListDialog } from './PickListDialog'
 // B-W2b-320: the tile "Substitutes waiting for approval", the substitutes list and Use a substitute.
 import { SubstituteDialog, useSubWords } from '../../substitute/view/SubstituteDialog'
 import { SubstitutesSection } from '../../substitute/view/SubstitutesSection'
+import { ActLine } from '../../../../../lib/undo/ActLine'
 
 export type { PickingListActions, PickingListModel } from '../../view-model'
 
@@ -296,9 +297,11 @@ function PickingList({ model, actions }: { model: PickingListModel; actions?: Pi
       </div>
 
       {model.notice && (
-        <Banner
+        <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={say(t, model.notice.words) ?? ''}
+          onSaid={actions?.onDismissNotice}
           action={
             actions?.onDismissNotice ? (
               <Button size="sm" variant="quiet" onClick={actions.onDismissNotice}>

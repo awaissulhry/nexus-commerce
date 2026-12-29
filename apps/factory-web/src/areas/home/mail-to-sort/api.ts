@@ -39,6 +39,9 @@ const summaryShape = {
   putAway: z.boolean().default(false),
   suggestion: z.object({ partyId: z.string().nullable(), contactId: z.string().nullable() }),
   attachmentCount: z.number().int(),
+  teamInboxId: z.string().nullable().default(null),
+  closed: z.boolean().default(false),
+  may: z.object({ passOn: z.boolean() }).default({ passOn: true }),
   version: z.number().int(),
 }
 const summarySchema = z.object(summaryShape)
@@ -79,6 +82,9 @@ function summaryOf(mail: z.infer<typeof summarySchema>): MailSummary {
     putAway: mail.putAway,
     suggestedPartyId: mail.suggestion.partyId,
     attachmentCount: mail.attachmentCount,
+    teamInboxId: mail.teamInboxId,
+    closed: mail.closed,
+    may: mail.may,
     version: mail.version,
   }
 }

@@ -103,7 +103,7 @@ describe('distributors', () => {
 
   it('drafts the message in the recipient language (English for any other)', () => {
     expect(draftDistributorMessage(FACTS, 'RECALL', 'it').subject).toBe('Richiamo del prodotto DEMO-JKT-01')
-    expect(draftDistributorMessage(FACTS, null, 'de').subject).toBe('Safety information about product DEMO-JKT-01')
+    expect(draftDistributorMessage(FACTS, null, 'de').subject).toBe('Safety of product DEMO-JKT-01')
     expect(draftDistributorMessage(FACTS, 'WITHDRAWAL', 'en').message).toContain('REG-2026-0007')
   })
 })

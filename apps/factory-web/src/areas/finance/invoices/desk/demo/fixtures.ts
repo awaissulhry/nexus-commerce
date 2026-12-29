@@ -13,6 +13,7 @@ import { ROWS as OWING } from '../../../receivables/demo/fixtures'
 import { InvoicesListView } from '../../list/view/InvoicesListView'
 import type { DraftRow, Found, GoodsRow, LateRow, NotSentRow, Look, MailState, PaperFrame, Press, SaidRow, Work } from '../api'
 import { beforeOf, groupsOf, mayTick, picksOf, rowOf, waitingCount, type DeskTab, type Row } from '../model'
+import type { NoPrices } from '../../../../../lib/no-prices/model'
 import { DeskView, type DeskModel } from '../view/DeskView'
 import { InvoicePanel } from '../view/InvoicePanel'
 import { LatePanel, NoPricePanel, NotSentPanel, RefusedPanel, SaidPanel, UnsentPanel, VatPanel, WaitsForFinance } from '../view/OtherPanels'
@@ -82,8 +83,14 @@ interface DeskCase {
   readonly remindersOff?: number
   readonly problem?: string
   readonly notice?: DeskModel['notice']
+  /** Some were stopped by the link to the tax office. */
+  readonly customerOnly?: boolean
   readonly mail?: MailState
+  /** Somebody of the customer sees no prices; `chosen`: that person was named by hand. */
+  readonly noPrices?: { readonly chosen: boolean }
 }
+/** Made-up: one person of the customer with a login that shows no prices. */
+export const NO_PRICES: NoPrices = { people: [{ contactId: uid('c0a7', 77), name: 'Paolo Esempio', email: 'paolo@example.com' }], loginsHref: '#?tab=people' }
 const base = (over: Partial<DeskCase> = {}): DeskCase => ({ role: 'finance', tab: 'todo', work: WORK, presses: [], show: 'goods', ...over })
 
 const pickOf = (rows: readonly Row[], show: Show | null): Row | null => {
@@ -108,7 +115,7 @@ function sideOf(row: Row | null, model: DeskCase): ReactNode {
       if (row.kind === 'goods' && row.row.noPrice) return createElement(NoPricePanel, { row: row.row, href: nowhere })
       if (!may) return createElement(WaitsForFinance, { name: row.row.party.name, href: null })
       const look = { ...LOOK, party: row.row.party, ...model.look }
-      return createElement(InvoicePanel, { model: { look, frame: FRAME, problem: null, before: beforeOf(look) }, busy: false, mayIssue: may, problem: null, openHref: row.kind === 'draft' ? nowhere : null, more: [{ id: 'order', label: 'Open order SO-2026-014', href: nowhere }], linkOf: () => ({ href: nowhere, key: 'fix.party' }) })
+      return createElement(InvoicePanel, { model: { look, frame: FRAME, problem: null, before: { ...beforeOf(look), ...(model.noPrices?.chosen ? { contactId: NO_PRICES.people[0]!.contactId } : {}) } }, noPrices: model.noPrices ? NO_PRICES : null, busy: false, mayIssue: may, problem: null, openHref: row.kind === 'draft' ? nowhere : null, more: [{ id: 'order', label: 'Open order SO-2026-014', href: nowhere }], linkOf: () => ({ href: nowhere, key: 'fix.party' }) })
     }
     case 'late':
       return createElement(LatePanel, { row: row.row, reminder: row.row.reminder ? REMINDER : null, reading: false, text: row.row.reminder ? { subject: REMINDER.text!.subject!, body: row.row.dueDateKnown === false ? NO_DAY_TEXT : REMINDER.text!.body! } : null, busy: false, problem: null, mayRemind: may, mayWrite: may, asOf: WORK.asOf, off: (model.remindersOff ?? 0) > 0, invoiceHref: nowhere, onMoney: () => undefined, more: [{ id: 'list', label: 'Send a list…', href: nowhere }] })
@@ -144,6 +151,7 @@ function DeskDesign({ model }: { model: DeskCase }) {
       model: { prefix: PREFIX, numbers: model.role === 'sales' ? { ...NUMBERS, owed: null, toPay: null } : NUMBERS, tab: model.tab, byCustomer: model.byCustomer ?? false, groups, problem: model.problem ?? null, waiting: waitingCount(groups ?? []), notPaid: 7, pick: rowOf(groups ?? [], picked?.key ?? null)?.key ?? null, ticked, picks: { invoices: picks.invoices.length, reminders: picks.reminders.length }, mayPrice: can.price, mayManage: can.manageInvoices, remindersOff: model.remindersOff ?? null, remindHref: model.role === 'owner' ? '#' : null, busy: false, q: model.papers?.q ?? '', notice: model.notice ?? null, undoing: null },
       tickable,
       side: sideOf(picked, model),
+      ...(model.customerOnly ? { actions: { onCustomerOnly: () => undefined } } : {}),
       list: model.byCustomer ? createElement(OwingList, { rows: OWING, problem: null, mayPrice: can.price, menuOf: () => [{ id: 'stop', label: 'Stop reminders until a day…', href: '#' }] }) : list,
       papers: model.papers ? createElement(PapersView, { model: model.papers, mayMail: true, invoiceHref: () => '#' }) : null,
       more: [{ id: 'run', label: 'Monthly invoice run', href: '#' }],
@@ -158,14 +166,21 @@ export const designScreen = defineDesignScreen<DeskCase>({
   view: DeskDesign,
   cases: [
     { id: 'todo', label: 'Finance · A morning: goods picked, the paper beside, "Invoice and send"', model: base() },
+    { id: 'list', label: 'Finance · What waits, nothing opened: on a phone the list stands alone', model: base({ show: null }) },
+    { id: 'list-ticked', label: 'Finance · The same with two goods ticked', model: base({ show: null, ticked: [WORK.goods!.rows[0]!.key, WORK.goods!.rows[1]!.key] }) },
     { id: 'todo-owner', label: 'Owner · The same page', model: base({ role: 'owner' }) },
     { id: 'todo-sales', label: 'Sales · What waits, nothing to press: who does it', model: base({ role: 'sales', work: { ...WORK, late: null, said: null } }) },
     { id: 'deposit-first', label: 'Finance · Nobody sent the deposit’s invoice to the tax office yet: it goes there first', model: base({ look: { depositsUnsent: ['FT-2026-00044'] } }) },
     { id: 'deposit-refused', label: 'Finance · The tax office said no to the deposit’s invoice: that one first', model: base({ look: { depositsRefused: ['FT-2026-00044'] } }) },
     { id: 'no-link', label: 'Finance · No connection to the tax office: who sends the file is said, no tick', model: base({ look: { taxOffice: 'none' } }) },
+    { id: 'link-paused', label: 'Finance · The link to the tax office is paused: switch it on, or to the customer only', model: base({ look: { taxOffice: 'paused' } }) },
+    { id: 'link-several', label: 'Finance · Two links to the tax office: nobody can say which', model: base({ look: { taxOffice: 'several' } }) },
+    { id: 'several-paused', label: 'Finance · Several picked, the link is paused: nothing went, and what a person may do', model: base({ customerOnly: true, notice: { tone: 'warning', words: { key: 'notice.some', params: { count: 2 } }, list: ['Moto Demo S.r.l.: the link to the tax office is paused'] } }) },
     { id: 'abroad', label: 'Finance · A company outside Italy: no tax office at all', model: base({ look: { taxOffice: null } }) },
     { id: 'no-mailbox', label: 'Finance · No mailbox yet: said before the press', model: base({ look: { mail: { ...LOOK.mail, problem: 'NO_MAILBOX' } } }) },
     { id: 'no-contact', label: 'Finance · The customer has no address', model: base({ look: { mail: { contacts: [], problem: 'NO_CONTACT' } } }) },
+    { id: 'sees-no-prices', label: 'Finance · A person named by hand who sees no prices: said before the press, the others one press', model: base({ noPrices: { chosen: true } }) },
+    { id: 'nobody-sees-prices', label: 'Finance · Nobody of the customer sees prices: why, and where it is changed', model: base({ noPrices: { chosen: false }, look: { mail: { contacts: [], problem: 'NO_PRICES' } } }) },
     { id: 'stopped', label: 'Finance · Something is missing first: said with the place that repairs it', model: base({ look: { ready: false, problems: [{ code: 'BUYER', path: 'party/taxIdentity', message: 'x' }, { code: 'SELLER', path: 'company/reaNumber', message: 'x' }] } }) },
     { id: 'no-price', label: 'Finance · Goods without a price', model: base({ show: 'noPrice' }) },
     { id: 'picked', label: 'Finance · Two goods and a reminder picked', model: base({ ticked: [WORK.goods!.rows[0]!.key, WORK.goods!.rows[1]!.key, `late|${late.id}`] }) },

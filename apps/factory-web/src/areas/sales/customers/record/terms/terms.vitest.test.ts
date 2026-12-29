@@ -1120,9 +1120,9 @@ describe('ct-fx3 G-W01: the terms per company in flight are reading — never th
 })
 
 describe('ct-fx3 G-W02: a door lands under the record\'s sticky band (Z26; People\'s F-CA-fx5)', () => {
-  it('the answer line and the four sections land on the band\'s measured line; the rows land on the same line', () => {
+  it('the answer line and the four sections land right under the head, whose room the page keeps (lib/head-room); the rows land on the same line', () => {
     const css = readFileSync(new URL('../view/terms/terms.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-    expect(css).toContain('.fw-ctr { --fw-ctr-land: var(--fw-rcf-top, calc(var(--nds-space-48) + var(--nds-space-16))); }')
+    expect(css).toContain('.fw-ctr { --fw-ctr-land: var(--nds-space-8); }')
     for (const id of ['answer', 'party-hold', 'party-commercial']) expect(css, id).toMatch(new RegExp(`\\.fw-ctr > #${id}[,\\s][^}]*scroll-margin-top: var\\(--fw-ctr-land\\)`))
     // owr-s2-10b (O10): Requirements and Tax identity stand two-up inside .fw-sec-flow — the landing rule reaches them there
     for (const id of ['party-requirements', 'party-identity']) expect(css, id).toMatch(new RegExp(`\\.fw-ctr > \\.fw-sec-flow > #${id}[,\\s][^}]*scroll-margin-top: var\\(--fw-ctr-land\\)`))

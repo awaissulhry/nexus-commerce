@@ -34,7 +34,8 @@ import type {
   ReturnStatus,
   Rma,
 } from './api'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageDayOf } from '../../../lib/i18n/clock'
+import { sized } from '../../../lib/size'
 
 /**
  * The rules of Sales › Returns & repairs without a screen (SCR-111, SCR-112): what a person may do, each step held with its
@@ -883,7 +884,7 @@ export function rmaCounts(rma: Rma): { lines: number; toDecide: number; shipment
 }
 
 /** A line's garment in a few words: style · colour · size. */
-export const garmentOf = (line: Pick<ReturnLine, 'style' | 'colourway' | 'size'>): string => [line.style?.code, line.colourway?.name, line.size].filter(Boolean).join(' · ')
+export const garmentOf = (line: Pick<ReturnLine, 'style' | 'colourway' | 'size'>): string => [line.style?.code, line.colourway?.name, sized(line.size)].filter(Boolean).join(' · ')
 
 /** Live events that concern the list (any return or repair). */
 export const LIVE_TYPES = ['return.', 'repair.'] as const
@@ -892,9 +893,9 @@ export const LIVE_TYPES = ['return.', 'repair.'] as const
 export const liveConcerns = (change: { type: string; fields: Readonly<Record<string, unknown>> }, kind: 'return' | 'repair', id: string): boolean =>
   change.type.startsWith(`${kind}.`) && (change.fields[kind === 'return' ? 'returnId' : 'repairId'] === id || change.fields.id === id)
 
-/** Today in the factory's zone (Europe/Rome), YYYY-MM-DD. */
-export function romeToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+/** Today at the company, YYYY-MM-DD. */
+export function companyToday(now: Date = new Date()): string {
+  return pageDayOf(now)
 }
 
 /** The repair's words stand on the office's page only: the customer reads other ones, or none. (What they asked for themselves they read as they sent it.) */

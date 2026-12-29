@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto' // B-PR-46b
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { KIND_RULES, type ApprovalDecision, type ApprovalKind, type ApprovalLocale, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
+import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import { APPROVAL_KINDS, KIND_RULES, ORDER_REQUEST_RECORD, type ApprovalDecision, type ApprovalKind, type ApprovalLocale, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
 import { answeredLate, answerHeld, answerProblems, answerWords, markupDraftProblems, markupShapesOf, typedNameOf, type MarkupDraft } from '@nexus/factory-domain/approvals-out/rules'
 import { PORTAL_APPROVE } from '@nexus/factory-domain/auth/partners/permissions'
@@ -26,7 +27,7 @@ import { commandOn } from '../portal/tasks/clock'
 import { closeTasksInCommand } from '../portal/tasks/store'
 // B-PR-29: the customer's named approver answers its production approvals.
 import { approverVerdict } from './approver'
-import { colleaguesWhoMay } from './ask-colleague'
+import { colleaguesWhoMay, somebodySeesPrices } from './ask-colleague'
 import { HOLD_REFUSALS } from '@nexus/factory-domain/approvals-out/hold'
 import { refuseWhileHeld, waitingHoldOf } from './hold'
 import { partnerPage, recordHeldOf } from './page'
@@ -114,6 +115,37 @@ export const groundOf = (app: FastifyInstance, request: FastifyRequest, who: Pic
 
 const sameFiles = (seen: readonly string[], now: readonly string[]): boolean => new Set(seen).size === now.length && now.every((id) => seen.includes(id))
 
+/**
+ * The files of a question that may not reach this reader: one whose content is another customer's (files/content-wall: nothing says that it is there),
+ * and a priced one without the price right (`priced`: the reader learns that there is one, and who sees it). A link holds the price right by its purpose
+ * (links/purposes): the file opens there, so its page names it.
+ */
+async function leftOut(caller: CommandCaller, system: CommandCaller, who: Pick<Answerer, 'via'>, seesPrices: boolean, fileIds: readonly string[]): Promise<{ readonly walled: ReadonlySet<string>; readonly priced: ReadonlySet<string> }> {
+  const walled = await walledForOutside(caller, fileIds)
+  if (seesPrices || who.via !== 'PORTAL' || fileIds.length === 0) return { walled, priced: new Set() }
+  const priced = await system.withClient((client) => client.storedFile.findMany({ where: { id: { in: [...fileIds] }, priced: true }, select: { id: true } }))
+  return { walled, priced: new Set(priced.map((file) => file.id).filter((id) => !walled.has(id))) }
+}
+
+/** The page of a question as this reader may read it. */
+type ReaderPage = Awaited<ReturnType<typeof partnerPage>> & { readonly moreFiles: number; readonly moreFilesSeen: boolean }
+
+/**
+ * The pages of these questions for whoever reads them outside the factory: the ONE way to them (the list, the page, the chat's card, a link, the
+ * answer to an answer), so that no door can forget a wall.
+ */
+async function pagesFor(request: FastifyRequest, system: CommandCaller, who: Pick<Answerer, 'via' | 'locale' | 'tenantId'>, rows: readonly PartnerRow[], now: Date): Promise<ReaderPage[]> {
+  const pages = []
+  const readsPrices = who.via === 'LINK' || seesPricesOf(request, who)
+  for (const row of rows) pages.push(await partnerPage(system, row, who.locale, now, readsPrices))
+  const { walled, priced } = await leftOut(request, system, who, seesPricesOf(request, who), pages.flatMap((page) => page.files.map((file) => file.id)))
+  // All of them are the reader's own customer's: who of theirs sees what they do not. Read only when a file is left out.
+  const [first] = rows
+  const moreFilesSeen = priced.size > 0 && first !== undefined && (await system.withClient((client) => somebodySeesPrices(client, who.tenantId, first, now)))
+  return pages.map((page) => ({ ...page, files: page.files.filter((file) => !walled.has(file.id) && !priced.has(file.id)), moreFiles: page.files.filter((file) => priced.has(file.id)).length, moreFilesSeen }))
+}
+const pageFor = async (request: FastifyRequest, system: CommandCaller, who: Pick<Answerer, 'via' | 'locale' | 'tenantId'>, row: PartnerRow, now: Date): Promise<ReaderPage> => (await pagesFor(request, system, who, [row], now))[0]!
+
 /** Reads the request as the session sees it, and the record's own hold as the system does. */
 export async function prepare(ground: AnswerGround, who: Answerer, requestId: string, body: AnswerBody) {
   const row = await ground.caller.withClient((client) => readPartner(client, requestId))
@@ -147,9 +179,9 @@ export async function prepare(ground: AnswerGround, who: Answerer, requestId: st
   if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The answer is not complete.', problems)
   const files = (await system.withClient((client) => filesOf(client, row.id))).map((file) => file.id)
   if (body.files !== undefined && !sameFiles(body.files, files)) {
-    // A page never shows a file that may not reach them (files/content-wall): it is not asked for either.
-    const walled = await walledForOutside(ground.caller, files)
-    if (!sameFiles(body.files, files.filter((id) => !walled.has(id)))) throw new ConflictError(HOLD_REFUSALS.FILES_CHANGED[who.locale])
+    // A page never shows a file that may not reach them: it is not asked for either.
+    const { walled, priced } = await leftOut(ground.caller, system, who, ground.seesPrices, files)
+    if (!sameFiles(body.files, files.filter((id) => !walled.has(id) && !priced.has(id)))) throw new ConflictError(HOLD_REFUSALS.FILES_CHANGED[who.locale])
   }
   return { row, kind, system, markupFile, files }
 }
@@ -242,7 +274,7 @@ async function answer(app: FastifyInstance, request: FastifyRequest, who: Answer
   await run((tools) => answerInCommand(tools, ground, who, prepared, body))
   const settled = await settleRequest(prepared.system, requestId, clockOf(app), who.locale)
   const row = (await request.withClient((client) => readPartner(client, requestId)))!
-  return { ...(await partnerPage(prepared.system, row, who.locale, clockOf(app).now())), receipt: settled.receipt }
+  return { ...(await pageFor(request, prepared.system, who, row, clockOf(app).now())), receipt: settled.receipt }
 }
 
 // ---- the questions of a chat (platform/threads/chat/cards.ts): what waits for the customer there, and who of theirs answers it ---------------
@@ -274,7 +306,7 @@ async function answerableBy(request: FastifyRequest, row: PartnerRow, who: Answe
 export interface ChatQuestion {
   readonly row: PartnerRow
   readonly may: Answerable
-  readonly page: Awaited<ReturnType<typeof partnerPage>> | null
+  readonly page: ReaderPage | null
 }
 
 /** An answer of this reader that waits its seconds (./hold.ts): its question is in this chat. */
@@ -323,7 +355,7 @@ export async function questionsOfChat(request: FastifyRequest, chat: { readonly 
     const may = await answerableBy(request, row, who, now)
     if (may.held !== null) continue
     if (may.needsPrice) questions.push({ row, may, page: null })
-    else if (sees(request, row)) questions.push({ row, may, page: await partnerPage(system, row, who.locale, now) })
+    else if (sees(request, row)) questions.push({ row, may, page: await pageFor(request, system, who, row, now) })
   }
   return { questions, answered }
 }
@@ -379,7 +411,7 @@ export async function linkApproval(app: FastifyInstance, request: FastifyRequest
   const locale = await linkLocale(request, link.tenantId, row, language)
   const system = systemCallerOf(request)(link.tenantId)
   const now = clockOf(app).now()
-  const page = await partnerPage(system, row, locale, now)
+  const page = await pageFor(request, system, { via: 'LINK', locale, tenantId: link.tenantId }, row, now)
   // B-PR-29: a request of the customer's named approver is answered in the portal, by that person.
   const named = await system.withClient((client) => approverVerdict(client, row, { via: 'LINK', userId: null }, locale, now))
   // B-PR-26: a counter-offer is answered in the portal, never by a link.
@@ -432,33 +464,91 @@ async function orderOfApproval(request: FastifyRequest, system: CommandCaller, r
   return order.type === 'SalesOrder' ? { kind: 'order', id: order.id } : order.type === 'PortalOrderRequest' ? { kind: 'request', id: order.id } : null
 }
 
-/** GET /portal/approvals?state=OPEN|DONE: what we ask the organisation (OPEN), or what it answered or no longer waits (DONE). */
-export async function portalApprovals(app: FastifyInstance, request: FastifyRequest, state: 'OPEN' | 'DONE' = 'OPEN') {
+/** The most questions one answer of the list holds; `next` says that there are more. */
+const LIST_PAGE = 100
+/** So many hundreds are looked through for ONE answer (an order's own questions among many others); `next` goes on where it stopped. */
+const MOST_ROUNDS = 3
+
+/** The records whose question is about ONE order by their own id. A question on any other record (a sample, a colour) says its order itself. */
+const ORDER_RECORDS = ['SalesOrder', 'SalesOrderLine', 'SalesOrderAmendment', 'OrderChangeRequest', ORDER_REQUEST_RECORD]
+
+/** What can be about this order: its own records, and every question that is not on another order's (orderOfApproval says which one it is). */
+async function maybeAbout(client: FactoryClient, orderId: string): Promise<Prisma.ApprovalRequestWhereInput> {
+  const idsOf = (rows: readonly { readonly id: string }[]) => ({ in: rows.map((row) => row.id) })
+  const id = { id: true } as const
+  return {
+    OR: [
+      { recordType: { notIn: ORDER_RECORDS } },
+      { recordType: 'SalesOrder', recordId: orderId },
+      { recordType: 'SalesOrderLine', recordId: idsOf(await client.salesOrderLine.findMany({ where: { orderId }, select: id })) },
+      { recordType: 'SalesOrderAmendment', recordId: idsOf(await client.salesOrderAmendment.findMany({ where: { orderId }, select: id })) },
+      { recordType: 'OrderChangeRequest', recordId: idsOf(await client.orderChangeRequest.findMany({ where: { orderId }, select: id })) },
+      { recordType: ORDER_REQUEST_RECORD, recordId: idsOf([{ id: orderId }, ...(await client.portalOrderRequest.findMany({ where: { salesOrderId: orderId }, select: id }))]) },
+    ],
+  }
+}
+
+export interface PortalListQuery {
+  readonly state?: 'OPEN' | 'DONE' | undefined
+  readonly order?: string | undefined
+  readonly after?: string | undefined
+}
+
+/**
+ * GET /portal/approvals?state=OPEN|DONE: what we ask the organisation (OPEN), or what it answered or no longer waits (DONE). `order`: only what is
+ * asked about that order. A hundred at most: `next` says that there may be more (also after a short answer), and `after` reads on.
+ */
+export async function portalApprovals(app: FastifyInstance, request: FastifyRequest, query: PortalListQuery = {}) {
   const who = portalWho(request)
-  const rows = await request.withClient((client) =>
-    client.approvalRequest.findMany({
-      where: { companyId: who.companyId, status: state === 'OPEN' ? 'OPEN' : { not: 'OPEN' } },
-      orderBy: state === 'OPEN' ? [{ dueAt: 'asc' }, { id: 'asc' }] : [{ updatedAt: 'desc' }, { id: 'desc' }],
-      take: 100,
-      select: { id: true },
-    }),
-  )
-  const items = []
+  const state = query.state ?? 'OPEN'
   const system = systemCallerOf(request)(who.tenantId)
   const now = clockOf(app).now()
-  const shown: PartnerRow[] = []
-  for (const { id } of rows) {
-    const row = (await request.withClient((client) => readPartner(client, id)))!
-    if (sees(request, row)) shown.push(row)
+  // Only the kinds this person may read: one they may not read is neither listed nor counted as "more".
+  const kinds = APPROVAL_KINDS.filter((kind) => sees(request, { kind, companyId: who.companyId, partyId: who.partyId }))
+  const about = query.order === undefined ? null : await system.withClient((client) => maybeAbout(client, query.order!))
+  const from: { readonly id: string; readonly dueAt: Date; readonly updatedAt: Date } | null | undefined =
+    query.after === undefined ? undefined : await request.withClient((client) => client.approvalRequest.findUnique({ where: { id: query.after! }, select: { id: true, dueAt: true, updatedAt: true } }))
+  const found: { readonly row: PartnerRow; readonly order: Awaited<ReturnType<typeof orderOfApproval>> }[] = []
+  let last = from
+  let stopped: string | null = null
+  // `null`: the question to read on from is none of theirs.
+  for (let round = 0; last !== null && found.length <= LIST_PAGE; round++) {
+    if (round === MOST_ROUNDS && last !== undefined) {
+      stopped = last.id
+      break
+    }
+    const past: Prisma.ApprovalRequestWhereInput =
+      last === undefined ? {} : state === 'OPEN' ? { OR: [{ dueAt: { gt: last.dueAt } }, { dueAt: last.dueAt, id: { gt: last.id } }] } : { OR: [{ updatedAt: { lt: last.updatedAt } }, { updatedAt: last.updatedAt, id: { lt: last.id } }] }
+    const rows = await request.withClient((client) =>
+      client.approvalRequest.findMany({
+        where: { AND: [{ companyId: who.companyId, status: state === 'OPEN' ? 'OPEN' : { not: 'OPEN' }, kind: { in: kinds } }, about ?? {}, past] },
+        orderBy: state === 'OPEN' ? [{ dueAt: 'asc' }, { id: 'asc' }] : [{ updatedAt: 'desc' }, { id: 'desc' }],
+        take: LIST_PAGE + 1,
+        select: { id: true, dueAt: true, updatedAt: true },
+      }),
+    )
+    for (const { id } of rows) {
+      const row = (await request.withClient((client) => readPartner(client, id)))!
+      if (!sees(request, row)) continue
+      const order = await orderOfApproval(request, system, row, now)
+      if (query.order === undefined || order?.id === query.order) found.push({ row, order })
+    }
+    if (rows.length <= LIST_PAGE) break
+    last = rows.at(-1)!
   }
+  const orderOf = new Map(found.map(({ row, order }) => [row.id, order]))
+  const shown = found.slice(0, LIST_PAGE).map(({ row }) => row)
+  const next = found.length > LIST_PAGE ? shown.at(-1)!.id : stopped
+  const items = []
   const names = await namesOfApprovals(system, shown, who.locale)
   // An answer that still waits its seconds (./hold.ts): the page says so, and offers its Undo.
   const holds = new Map(state === 'OPEN' ? (await request.withClient((client) => client.approvalAnswerHold.findMany({ where: { companyId: who.companyId, state: 'WAITING' }, select: { id: true, requestId: true, decision: true } }))).map((hold) => [hold.requestId, { holdId: hold.id, decision: hold.decision as ApprovalDecision }] as const) : [])
   const mayApprove = !who.preview && can(actorOf(requireContext(request)), PORTAL_APPROVE, { companyId: who.companyId, partyId: who.partyId })
   // The names of who may answer a question with an amount, read once when one is listed.
   let colleagues: string[] | undefined
-  for (const row of shown) {
-    const page = await partnerPage(system, row, who.locale, now)
+  const pages = await pagesFor(request, system, who, shown, now)
+  for (const [at, row] of shown.entries()) {
+    const page = pages[at]!
     // B-PR-29: an open production approval another colleague answers reads "Waiting for <name>" (F-PR-14).
     const named = row.status === 'OPEN' ? await system.withClient((client) => approverVerdict(client, row, who, who.locale, now)) : null
     // ---- F-PR-14: a priced counter-offer the reader may not answer (no prices) reads "Waiting for your buyer" in Waiting for you;
@@ -466,11 +556,9 @@ export async function portalApprovals(app: FastifyInstance, request: FastifyRequ
     const waitingForBuyer = row.status === 'OPEN' && (named === null || named.may) ? (await answererHeldOf(system, row, who, seesPricesOf(request, who), who.locale)) !== null : false
     // ---- end F-PR-14
     const mine = mayApprove && page.may.answer && (named === null || named.may) && !waitingForBuyer && !holds.has(row.id)
-    items.push({ version: row.version, name: names.get(row.id) ?? null, files: page.files.map((file) => ({ id: file.id, originalName: file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes })), may: { answer: mine, withChanges: mine && page.may.withChanges }, changed: page.changed, held: holds.get(row.id) ?? null, id: row.id, kind: page.request.kind, words: page.request.words, question: page.request.question /* gh-s1-walk2-order (E16): the page's own words */, dueAt: page.request.dueAt, status: page.request.status, decided: page.request.decided, waitingFor: named && !named.may ? named.name : null, waitingForBuyer, colleagues: waitingForBuyer ? (colleagues ??= await system.withClient((client) => colleaguesWhoMay(client, who.tenantId, who, who.userId, now))) : [], order: await orderOfApproval(request, system, row, now) })
+    items.push({ version: row.version, name: names.get(row.id) ?? null, files: page.files.map((file) => ({ id: file.id, originalName: file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes })), moreFiles: page.moreFiles, moreFilesSeen: page.moreFilesSeen, may: { answer: mine, withChanges: mine && page.may.withChanges }, changed: page.changed, held: holds.get(row.id) ?? null, id: row.id, kind: page.request.kind, words: page.request.words, question: page.request.question /* gh-s1-walk2-order (E16): the page's own words */, dueAt: page.request.dueAt, status: page.request.status, decided: page.request.decided, waitingFor: named && !named.may ? named.name : null, waitingForBuyer, colleagues: waitingForBuyer ? (colleagues ??= await system.withClient((client) => colleaguesWhoMay(client, who.tenantId, who, who.userId, now))) : [], order: orderOf.get(row.id) ?? null })
   }
-  // A shared file whose content is another customer's (an old copy) is never listed.
-  const walled = await walledForOutside(request, items.flatMap((item) => item.files.map((file) => file.id)))
-  return { state, items: items.map((item) => ({ ...item, files: item.files.filter((file) => !walled.has(file.id)) })) }
+  return { state, next, items }
 }
 
 async function portalRow(request: FastifyRequest, requestId: string): Promise<PartnerRow> {
@@ -486,7 +574,7 @@ export async function portalApproval(app: FastifyInstance, request: FastifyReque
   const row = await portalRow(request, requestId)
   const system = systemCallerOf(request)(who.tenantId)
   const now = clockOf(app).now()
-  const page = await partnerPage(system, row, who.locale, now)
+  const page = await pageFor(request, system, who, row, now)
   const mayApprove = !who.preview && can(actorOf(requireContext(request)), PORTAL_APPROVE, { companyId: row.companyId, partyId: row.partyId })
   // B-PR-29: with a named approver, the customer's other people read its production approvals ("Waiting for <name>").
   const named = row.status === 'OPEN' ? await system.withClient((client) => approverVerdict(client, row, who, who.locale, now)) : null

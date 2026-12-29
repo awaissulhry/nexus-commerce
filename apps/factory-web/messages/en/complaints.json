@@ -274,6 +274,8 @@
     "noHold": "No stock is put on hold by this step: raise an NCR to hold the batch's stock still here."
   },
   "photos": {
+    "titleUnread": "Photos",
+    "listUnread": "The photos could not be read. There may be some. Try again.",
     "title_one": "{count} photo",
     "title_other": "{count} photos",
     "none": "No photos.",

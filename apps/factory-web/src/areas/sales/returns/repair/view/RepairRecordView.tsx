@@ -10,6 +10,7 @@ import { FileDropzone, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { newestOf } from '@nexus/factory-domain/sales/repairs-depth/rules'
 import { Section, StepUpDialog } from '../../../../quality/_shared/parts'
 // ---- B-TH-259: the repair on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
+import { Unread } from '../../../../_shared/Unread'
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { POINT_RESULTS, REPAIR_KINDS, type PointResult, type RepairAction, type RepairKind } from '../../api'
@@ -19,6 +20,10 @@ import { DayText, GateChecklist, InstantText, RepairStagePill, ReturnsMessages, 
 import { workHeldWords } from '../../estimate/model'
 import { EstimateTab } from '../../estimate/view/EstimateTab'
 import { RepairDialogs } from './RepairDialogs'
+import { sized } from '../../../../../lib/size'
+import { ActLine } from '../../../../../lib/undo/ActLine'
+import { staysOpen } from '../../../../../lib/undo/stays'
+import { STAYS } from '../../stays'
 
 /**
  * A repair or alteration's record (SCR-112, design sales.returns › Repair order, `?tab=intake|estimate|work|safety|return`; B-TH-259: on
@@ -105,7 +110,8 @@ function RepairRecord({ model, actions, thread }: { model: RepairModel; actions?
           // number · its customer in plain words · ONE pill (the stage) · its flag (owr-b-22a, below) · the next step by stage · ⋯. The
           // freshness word left the band (W12).
           title: <span className="fw-q-code">{repair.number}</span>,
-          ref: repair.party.legalName,
+          // As the paper of the garment says it: "Seed Customer · #3".
+          ref: `${repair.party.legalName} · ${repair.customerNumber}`,
           status: <RepairStagePill stage={repair.stage} flag />,
           // owr-b-22a (brief owr-b-22 B2, B3): ONE pill + the safety check while one is required (a state: it waits / it failed); the kind
           // and the garment are no state — they are the Intake tab's facts (Kind added there; Garment was there).
@@ -149,9 +155,11 @@ function RepairRecord({ model, actions, thread }: { model: RepairModel; actions?
             />
           )}
           {model.receipt && (
-            <Banner
+            <ActLine
+              said={model.receipt}
               tone={model.receipt.tone}
-              title={say(t, model.receipt.words)}
+              title={say(t, model.receipt.words) ?? ''}
+              onSaid={model.receipt.href || staysOpen(STAYS, model.receipt.words) ? undefined : actions?.onDismissReceipt}
               action={
                 <span className="fw-q-actions">
                   {model.receipt.href && (
@@ -264,7 +272,7 @@ function IntakeTab({ model, actions, held, run }: { model: RepairModel; actions?
               items={[
                 { label: t('newRepair.kind'), value: t(`kind.${repair.kind}`) }, // owr-b-22a (B3): the kind, out of the band
                 { label: t('intake.serial'), value: repair.garment.serial ?? '—' },
-                { label: t('intake.garment'), value: [repair.garment.style ? `${repair.garment.style.code} · ${repair.garment.style.name}` : null, repair.garment.colourway?.name, repair.garment.size].filter(Boolean).join(' · ') || t('intake.unknownStyle') },
+                { label: t('intake.garment'), value: [repair.garment.style ? `${repair.garment.style.code} · ${repair.garment.style.name}` : null, repair.garment.colourway?.name, sized(repair.garment.size)].filter(Boolean).join(' · ') || t('intake.unknownStyle') },
                 { label: t('intake.made'), value: found ? t('newRepair.garmentFacts', { day: dayWords(found.madeOn), workOrder: found.workOrderNumber ?? '—', batch: found.batchNumber ?? '—' }) : repair.garment.hidden ? t(`intake.hidden.${repair.garment.hidden}`) : t('intake.notOurs') }, // FR-1
                 { label: t('intake.received'), value: repair.receivedAt ? <InstantText value={repair.receivedAt} /> : t('stage.AWAITING_GOODS') },
                 { label: t('intake.ddt'), value: repair.inboundDdt ? t('intake.ddtValue', { number: repair.inboundDdt.number, date: repair.inboundDdt.date ? dayWords(repair.inboundDdt.date) : '—' }) : repair.receivedAt ? t('intake.noDdt') : '—' },
@@ -296,7 +304,9 @@ function IntakeTab({ model, actions, held, run }: { model: RepairModel; actions?
       <div className="fw-q-stack">
         <Section title={t('intake.photos')} sub={t('intake.photosSub')}>
           <div className="fw-q-stack">
-            {model.photos.length === 0 ? (
+            {model.photosUnread ? (
+              <Unread title={t('intake.photosUnread')} onRetry={actions?.onPhotosRetry} />
+            ) : model.photos.length === 0 ? (
               <p className="fw-q-hint">{can.filesRead ? t('intake.noPhotos') : t('held.right.filesRead')}</p>
             ) : (
               <div className="fw-rr-photos">

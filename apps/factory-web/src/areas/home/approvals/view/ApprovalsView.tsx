@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Check, ExternalLink, Inbox, X } from 'lucide-react'
 import { Banner, EmptyState, Field, KeyValue, MetricStrip, SummaryTable } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Kbd, Pill, Tag } from '@nexus/ui/primitives'
+import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { DetailModal, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listKeys } from '../../../../list-frame/model'
@@ -17,6 +17,8 @@ import type { ApprovalRow, QuoteDetail } from '../../../sales/quotes/api'
 import { APPROVAL_TONE, linesWithoutPrice, marginTone, money, percent, unitPrice } from '../../../sales/quotes/model'
 import { APPROVAL_VIEWS, heldKey, recheck, type ApprovalsActions, type ApprovalsViewModel } from '../model'
 import { useReadFirst } from '../read-first'
+import { sized } from '../../../../lib/size'
+import { Kbd, KeyText } from '../../../../lib/keys/keys'
 import '../approvals.css'
 
 export type { ApprovalsViewModel, ApprovalsActions } from '../model'
@@ -92,7 +94,7 @@ function Approvals({ model, actions, mailSwitch }: { model: ApprovalsViewModel; 
         </Link>
       ) : null
     return [
-      { colId: 'request', headerName: t('col.request'), field: 'number', flex: 3, minWidth: 280, cellRenderer: RequestCell },
+      { colId: 'request', headerName: t('col.request'), field: 'number', flex: 3, minWidth: 280, context: { says: true }, cellRenderer: RequestCell },
       { colId: 'askedBy', headerName: t('col.askedBy'), flex: 1, minWidth: 140, valueGetter: (params) => (params.data ? who(params.data.askedBy) : '') },
       ...(model.grains.price ? ([{ colId: 'amount', headerName: t('col.amount'), field: 'netAmount', flex: 1, minWidth: 120, type: 'rightAligned', valueFormatter: (params) => (params.data ? money(params.data.netAmount, params.data.currency, locale) : '') }] satisfies ColDef<ApprovalRow>[]) : []),
       { colId: 'since', headerName: t('col.since'), field: 'askedAt', flex: 1, minWidth: 150, valueFormatter: (params) => (params.value ? formatDateTime(params.value as string, { locale }) : '') },
@@ -181,7 +183,7 @@ function Approvals({ model, actions, mailSwitch }: { model: ApprovalsViewModel; 
           <ul className="fw-apv-list">
             {[...listKeys([], selecting), { keys: ['A'], does: t('keyApprove') }, { keys: ['R'], does: t('keyReject') }, { keys: ['J', 'K'], does: t('keyWalk') }].map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>
@@ -382,7 +384,7 @@ function Review({ model, actions }: { model: ApprovalsViewModel; actions?: Appro
                     id: line.id,
                     cells: [
                       `${line.style.code} · ${line.colourway.name}`,
-                      line.sizes.map((size) => `${size.size}×${size.quantity}`).join(' · '),
+                      line.sizes.map((size) => `${sized(size.size)}×${size.quantity}`).join(' · '),
                       ...(model.grains.price ? [unitPrice(line.unitPrice, quote.current.currency, locale), money(line.netAmount, quote.current.currency, locale)] : []),
                       ...(model.grains.margin
                         ? [

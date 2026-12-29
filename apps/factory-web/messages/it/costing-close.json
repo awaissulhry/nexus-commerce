@@ -311,6 +311,7 @@
       "CUSTOMER_OWNED": "merce del cliente: mai valorizzata, quindi mai confrontata con uno standard.",
       "NOT_GOODS": "non è una riga di merce (un servizio, una lavorazione esterna o un addebito): nessuno scostamento prezzo d'acquisto.",
       "NO_ORDER_LINE": "non è su una riga d'ordine d'acquisto: non c'è un materiale da confrontare.",
+      "NO_PRICE": "il prezzo non è ancora noto: si confronta quando qualcuno lo scrive.",
       "NO_STANDARD": "il materiale non ha uno standard congelato in quel giorno: niente con cui confrontare.",
       "NO_RATE": "il prezzo è in un'altra valuta e non c'è un cambio di quel giorno.",
       "NO_QUANTITY": "nessuna quantità da confrontare.",

@@ -2,11 +2,12 @@
 
 import { useCallback } from 'react'
 import { Banner } from '@nexus/ui/components'
-import { Button, Kbd } from '@nexus/ui/primitives'
+import { Button } from '@nexus/ui/primitives'
 import { CellSaveMark, Modal } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
 import { listKeys, type ListKey } from '../../../../../list-frame/model'
 import type { Mark, Notice, Words } from '../model'
+import { Kbd } from '../../../../../lib/keys/keys'
 
 /** Words of this page: a `pp.` key of `planning-params`, a `ps.` key of `planning-settings`; a value that is a key is said too. */
 export function useSay(): (words: Words | null | undefined) => string {

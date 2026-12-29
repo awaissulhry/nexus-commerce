@@ -21,11 +21,13 @@
     "yesterday": "ieri"
   },
   "done": {
+    "invoicesBoth": "{count} fatture partono ai clienti e al fisco.",
+    "invoicesCustomers": "{count} fatture partono solo ai clienti.",
+    "invoicesSome": "{count} fatture partono: {there} anche al fisco, le altre solo ai clienti.",
     "invoiceBoth": "{number} va a {customer} e al fisco.",
     "invoiceMail": "{number} va a {customer}.",
     "invoiceOnly": "{number} per {customer} prende il suo numero.",
     "invoiceTax": "{number} va al fisco.",
-    "invoices": "{count} fatture stanno partendo.",
     "reminder": "Il sollecito va a {customer}.",
     "reminders": "{count} solleciti stanno partendo."
   },
@@ -64,6 +66,7 @@
     "company": "Apri Impostazioni › Soldi",
     "draft": "Apri la bozza",
     "party": "Apri il cliente",
+    "partyTax": "Scrivi i suoi dati fiscali…",
     "bank": "Scrivi il conto bancario",
     "companyPage": "Apri la nostra azienda",
     "look": "Date il vostro aspetto"
@@ -142,6 +145,7 @@
     "sentAgain": "Va a {to}.",
     "takeBack": "Togli…",
     "theirPrice": "{what}: loro dicono {theirs}, noi diciamo {ours}",
+    "theirPriceUnread": "Non è stato possibile chiedere quale prezzo dice il cliente. Riapri la pagina o guarda l’ordine.",
     "until": "entro il {day}",
     "wordsFix": "Cambia le parole…",
     "words": "Aggiungi parole…",
@@ -179,6 +183,7 @@
     "answer": "Il tuo ruolo non registra pagamenti. Chiedi ad Amministrazione.",
     "issue": "Il tuo ruolo non dà il numero alle fatture. Chiedi ad Amministrazione o al titolare.",
     "manage": "Questa fattura la fa Amministrazione.",
+    "noPrices": "Scegli una persona che vede i prezzi.",
     "remind": "Il tuo ruolo non invia solleciti. Chiedi ad Amministrazione o al titolare.",
     "repair": "Fai prima quello che sta sopra il documento."
   },
@@ -223,6 +228,7 @@
   },
   "mail": {
     "noMailbox": "Nessuna casella e-mail è ancora collegata. La fattura prende il numero, e qui copi il link, la scarichi o usi WhatsApp.",
+    "noPrices": "non vede i prezzi",
     "nobody": "E-mail al cliente",
     "to": "E-mail a {name}",
     "who": "A chi va l’e-mail",
@@ -232,6 +238,7 @@
       "NO_CONTACT": "Non inviata: il cliente non ha una persona con indirizzo e-mail.",
       "NO_MAILBOX": "Non inviata: nessuna casella e-mail è ancora collegata.",
       "NO_PAPER": "Non inviata: il PDF non è ancora pronto.",
+      "NO_PRICES": "Non inviata: l’accesso di questa persona non mostra i prezzi.",
       "NO_RIGHT": "Il tuo ruolo non invia e-mail.",
       "REFUSED": "Non inviata: l’e-mail non è stata accettata."
     },
@@ -347,6 +354,10 @@
     "unpaid": "Non pagate"
   },
   "tax": {
+    "customerOnly": "Invia queste solo al cliente",
+    "customerOnlyTick": "Solo al cliente. Il fisco per ora non la riceve",
+    "several": "L’azienda ha più di un collegamento con il fisco. Lasciane uno, oppure invia solo al cliente.",
+    "paused": "Il collegamento con il fisco è in pausa. Riattivalo, oppure invia solo al cliente.",
     "accountant": "La manda al fisco il tuo commercialista. Trova il file della fattura elettronica sulla fattura.",
     "deposits": "Prima ci va la fattura d’acconto {numbers}: nessuno l’ha ancora inviata.",
     "depositsRefused": "Il fisco ha rifiutato la fattura dell’acconto {numbers}. Prima ripara quella: fino ad allora questa resta qui.",
@@ -386,6 +397,8 @@
     "over": "scaduta il {day}"
   },
   "why": {
+    "LINK_SEVERAL": "Non inviata: l’azienda ha più di un collegamento con il fisco. Lasciane uno, oppure invia solo al cliente.",
+    "LINK_PAUSED": "Non inviata: il collegamento con il fisco è in pausa. Riattivalo, oppure invia solo al cliente.",
     "ALREADY": "Qualcuno l’ha già fatto.",
     "CHANGED": "È cambiata dopo il tuo clic. Guardala di nuovo.",
     "DATABASE_RULE": "Una regola della fabbrica lo ferma. Guardala di nuovo.",

@@ -57,7 +57,7 @@ export function useMinimumColumns(input: MinimumColumnsInput): ColDef<Minimum>[]
         if (held) {
           const shown = field === 'minQuantity' ? depth(`minimums.per.${data.per}`, { count: data.minQuantity }) : field === 'note' ? (data.note ?? '—') : data.action !== 'SURCHARGE' ? '—' : !can.price ? t('minimums.noPrice') : data.surchargeAmount ? unitPrice(data.surchargeAmount, data.currency ?? currency, locale) : data.surchargePct ? percent(data.surchargePct, locale) : '—'
           return (
-            <span className="fw-pld-cell" title={say(held)}>
+            <span className="fw-pld-cell is-whole" title={say(held)}>
               <span>{shown}</span>
             </span>
           )
@@ -67,7 +67,7 @@ export function useMinimumColumns(input: MinimumColumnsInput): ColDef<Minimum>[]
             <Input
               key={`${data.id}-${field}-${data.version}`}
               size="sm"
-              fieldClassName="fw-pld-edit-input"
+              fieldClassName={field === 'minQuantity' ? 'fw-pld-edit-input' : `fw-pld-edit-input is-words${field === 'note' ? ' is-start' : ''}`}
               inputMode={field === 'note' ? 'text' : field === 'minQuantity' ? 'numeric' : 'decimal'}
               aria-label={t(`minimums.edit.${field}`, { subject: subjectOf(data) })}
               placeholder={field === 'surcharge' ? t('minimums.surchargeHint', { currency }) : undefined}
@@ -118,19 +118,19 @@ export function useMinimumColumns(input: MinimumColumnsInput): ColDef<Minimum>[]
       }
     const SubjectCell = ({ data }: ICellRendererParams<Minimum>) =>
       data ? (
-        <span className="fw-pld-cell">
+        <span className="fw-pld-cell is-whole">
           <strong>{data.subject === 'STYLE' ? (data.style ? `${data.style.code} · ${data.style.name}` : '—') : data.subject === 'PRODUCT_TYPE' ? depth(`minimums.type.${data.productType ?? 'OTHER'}`) : data.item ? `${data.item.code} · ${data.item.name}` : '—'}</strong>
           <span className="fw-pld-sub">{depth(`minimums.subject.${data.subject}`)}</span>
         </span>
       ) : null
     const StatusCell = ({ data }: ICellRendererParams<Minimum>) => (data ? <Pill tone={data.status === 'ACTIVE' ? 'success' : 'neutral'}>{depth(`minimums.status.${data.status}`)}</Pill> : null)
     return [
-      { colId: 'subject', headerName: depth('minimums.col.subject'), minWidth: 220, flex: 1.6, cellRenderer: SubjectCell, valueGetter: (params) => params.data?.style?.code ?? params.data?.productType ?? params.data?.item?.code ?? '' },
-      { colId: 'minimum', headerName: depth('minimums.col.minimum'), minWidth: 120, flex: 0.7, type: 'rightAligned', cellRenderer: Typed('minQuantity'), valueGetter: (params) => params.data?.minQuantity ?? 0 },
+      { colId: 'subject', headerName: depth('minimums.col.subject'), minWidth: 220, flex: 1.6, autoHeight: true, cellRenderer: SubjectCell, valueGetter: (params) => params.data?.style?.code ?? params.data?.productType ?? params.data?.item?.code ?? '' },
+      { colId: 'minimum', headerName: depth('minimums.col.minimum'), minWidth: 120, flex: 0.7, type: 'rightAligned', autoHeight: true, cellRenderer: Typed('minQuantity'), valueGetter: (params) => params.data?.minQuantity ?? 0 },
       { colId: 'per', headerName: t('minimums.col.per'), minWidth: 150, flex: 0.8, cellRenderer: Picked('per'), valueGetter: (params) => params.data?.per ?? '' },
       { colId: 'action', headerName: depth('minimums.col.action'), minWidth: 250, flex: 1.3, cellRenderer: Picked('action'), valueGetter: (params) => params.data?.action ?? '' },
       { colId: 'surcharge', headerName: t('minimums.col.surcharge'), minWidth: 200, flex: 0.9, type: 'rightAligned', cellRenderer: Typed('surcharge'), valueGetter: (params) => (params.data ? surchargeTyped(params.data) : '') },
-      { colId: 'note', headerName: depth('minimums.col.note'), minWidth: 180, flex: 1.1, cellRenderer: Typed('note'), valueGetter: (params) => params.data?.note ?? '' },
+      { colId: 'note', headerName: depth('minimums.col.note'), minWidth: 180, flex: 1.1, autoHeight: true, cellRenderer: Typed('note'), valueGetter: (params) => params.data?.note ?? '' },
       { colId: 'status', headerName: depth('minimums.col.status'), minWidth: 120, flex: 0.6, cellRenderer: StatusCell, valueGetter: (params) => params.data?.status ?? '' },
     ]
     // Words, grains and the language rebuild the cells; the edit state and the actions are read through `latest`.

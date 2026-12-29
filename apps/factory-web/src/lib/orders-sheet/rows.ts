@@ -112,6 +112,12 @@ export function cellValueOf(row: SheetRow, column: SheetColumnId): string {
   return ''
 }
 
+/** What the cell of a typed value says in these orders; null: the order or its line is not there any more. */
+export function saysOf(orders: readonly OrdersSheetOrder[], commit: SheetCommit): string | null {
+  const row = sheetRowsOf(orders, new Set(), false).find((entry) => entry.key === (commit.lineKey ?? commit.orderKey))
+  return row ? cellValueOf(row, commit.column) : null
+}
+
 /** A number cell takes a sum: `=500+20`, `3*150`, brackets. Digits, + − × ÷ and brackets only; anything else is not a number. */
 export function sumOf(text: string): number | null {
   const source = text.trim().replace(/^=/, '').replace(/,/g, '.').replace(/×/g, '*').replace(/÷/g, '/')
@@ -400,6 +406,10 @@ export function addLineOf(order: Pick<OrdersSheetOrder, 'life' | 'may'>, kind: S
   if (order.may.editLines === 'DRAFT' || order.may.editLines === 'AMEND') return 'go'
   return order.life === 'SENT' && order.may.confirm ? 'go' : null
 }
+
+/** The order cell holds a whole number and two buttons beside it: "+" and the bin (an order the office is still writing). */
+export const hasTwoButtons = (order: Pick<OrdersSheetOrder, 'number' | 'life' | 'may'>, kind: SheetKind): boolean =>
+  order.number !== null && order.life === 'DRAFT' && order.may.deleteDraft && addLineOf(order, kind) === 'go'
 
 /**
  * The customer's second button, the act cell's "x" (prototype sheet.js:91-92): a draft or a sent order — Withdraw (kept under

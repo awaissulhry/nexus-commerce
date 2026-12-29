@@ -69,7 +69,8 @@ export interface InvoiceAsk {
   readonly items: readonly (Goods & { readonly contactId?: string; /** The sums the person saw: another one now is refused. */ readonly seen?: SeenSums; /** The day the person saw on it. */ readonly seenDay?: string })[]
   readonly mail: boolean
   readonly message?: string
-  readonly taxOffice: boolean
+  /** Left out: each invoice goes there when its own company is linked. False: to the customer only, a person's word. */
+  readonly taxOffice?: boolean
   /** "Do it anyway", with the reason: only for a warning that may be passed. */
   readonly override?: OverrideInput
 }
@@ -105,12 +106,14 @@ export const lookSchema = z.object({
   problems: z.array(problem),
   ready: z.boolean(),
   mail: z.object({ contacts: z.array(contact), problem: z.string().nullable() }),
-  taxOffice: z.enum(['accountant', 'none', 'practice', 'linked']).nullable(),
+  taxOffice: z.enum(['accountant', 'none', 'paused', 'several', 'practice', 'linked']).nullable(),
   importVatIn: z.string().nullable().optional(),
   paper: z.object({ document: z.record(z.string(), z.unknown()), language: z.enum(['it', 'en']), lookId: z.string().nullable() }).nullable().optional(),
 })
 export type Look = z.infer<typeof lookSchema>
-export const lookBefore = (api: ApiClient, goods: Goods, signal?: AbortSignal): Promise<Look> => api.post('/invoicing/presses/check', { body: goods, schema: lookSchema, idempotencyKey: newIdempotencyKey(), signal })
+/** Only what is invoiced goes with the question: the sum somebody saw belongs to the press, and the server refuses a word it does not know. */
+export const lookBefore = (api: ApiClient, { ddtIds, shipmentId, salesOrderId, invoiceId, version }: Goods, signal?: AbortSignal): Promise<Look> =>
+  api.post('/invoicing/presses/check', { body: { ddtIds, shipmentId, salesOrderId, invoiceId, version }, schema: lookSchema, idempotencyKey: newIdempotencyKey(), signal })
 
 export const frameSchema = z.object({ basics: paperBasics, design: paperDesign.nullable() })
 export type PaperFrame = z.infer<typeof frameSchema>

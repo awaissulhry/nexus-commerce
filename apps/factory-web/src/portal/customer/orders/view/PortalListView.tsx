@@ -6,6 +6,7 @@ import { Pill } from '@nexus/ui/primitives'
 import { EmptyState } from '@nexus/ui/components'
 import { GridSheet, LoadedRowsSelectionHeader, gridGeometry, type ColDef, type GridApi, type GridReadyEvent, type ICellRendererParams } from '@nexus/ui/grid'
 import { FitGrid } from '../../../../lib/grid-fit/FitGrid'
+import { onOwnControl } from '../../../../list-frame/model'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { Locale } from '../../../../lib/i18n/locales'
 import type { Translate } from '../../../../lib/i18n/messages'
@@ -153,7 +154,7 @@ function List(props: PortalListViewProps) {
     propsRef.current.onOpen(targetOf('open', event.data.key))
   }, [])
   const onCellKeyDown = useCallback((event: { data?: ListItem; event?: Event | null }) => {
-    if ((event.event as KeyboardEvent | undefined)?.key === 'Enter' && event.data) propsRef.current.onOpen(targetOf('open', event.data.key))
+    if ((event.event as KeyboardEvent | undefined)?.key === 'Enter' && event.data && !onOwnControl(event.event?.target as Element | null | undefined)) propsRef.current.onOpen(targetOf('open', event.data.key))
   }, [])
 
   const bulkBar = <BulkBand selected={selected} bulk={props.bulk} slot={props.bulkSlot && selected.length > 0 ? props.bulkSlot(selected) : null} onClear={clear} />

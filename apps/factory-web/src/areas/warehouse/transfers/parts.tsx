@@ -2,7 +2,7 @@
 
 import { useCallback, type ReactNode } from 'react'
 import { ShieldOff } from 'lucide-react'
-import { Banner, Card, EmptyState } from '@nexus/ui/components'
+import { Card, EmptyState } from '@nexus/ui/components'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { formatDate, formatTime } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
@@ -12,6 +12,11 @@ import { LIFECYCLE_TONE, LINE_STATE_TONE, NAMESPACES, NS, type Lifecycle, type L
 import './transfers.css'
 // owr-b-6c (plan § 3 D12): the ONE way a record band draws its chips.
 import { chipClassOf } from '../../_shared/record-frame/band-chip'
+import { ActLine } from '../../../lib/undo/ActLine'
+import { staysOpen } from '../../../lib/undo/stays'
+
+/** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
+const STAYS = ['ship.', 'receive.doneAll', 'receive.donePart', 'settle.done', 'cancel.done']
 
 /** The page's catalogues (`warehouse-transfers`, the list frame's `lists`, the units of `stock`) around a view. */
 export function TransfersMessages({ children }: { children?: ReactNode }) {
@@ -64,9 +69,11 @@ export function NoticeLine({ notice, lines, onDismiss }: { notice: Notice | null
   const { t, say } = useWords()
   if (!notice) return null
   return (
-    <Banner
+    <ActLine
+      said={notice}
       tone={notice.tone}
-      title={say(notice)}
+      title={say(notice) ?? ''}
+      onSaid={staysOpen(STAYS, notice) ? undefined : onDismiss}
       action={
         onDismiss ? (
           <Button size="sm" variant="quiet" onClick={onDismiss}>
@@ -82,7 +89,7 @@ export function NoticeLine({ notice, lines, onDismiss }: { notice: Notice | null
           ))}
         </ul>
       ) : null}
-    </Banner>
+    </ActLine>
   )
 }
 

@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import { Copy, Download, ExternalLink, MessageCircle, MoreHorizontal, Send } from 'lucide-react'
 import { Banner, Field, Menu, type MenuItemDef } from '@nexus/ui/components'
-import { Button, Pill, Select, Spinner } from '@nexus/ui/primitives'
+import { Button, Pill, Spinner } from '@nexus/ui/primitives'
 import { Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -14,6 +14,9 @@ import type { GoodsRow, LateRow, MailState, NotSentRow, Press, RefusedRow, SaidR
 import { hardHolds, mailProblemKey } from '../model'
 import type { OrderVat } from '../../../../_shared/vat-check/api'
 import { PanelFrame } from './PanelFrame'
+import { noPricesFor, offered, type NoPrices } from '../../../../../lib/no-prices/model'
+import { NoPricesStop } from '../../../../../lib/no-prices/NoPrices'
+import { WhoSelect } from './WhoSelect'
 
 const Problem = ({ words }: { readonly words: Phrase | null }) => {
   const t = useT('finance-desk')
@@ -68,6 +71,7 @@ export function WaitsForFinance({ name, href, onClose }: { readonly name: string
 /** A late invoice: the reminder as it goes, to read and to change; or the money came. */
 export function LatePanel({
   row,
+  noPrices = null,
   reminder,
   reading,
   text,
@@ -87,6 +91,8 @@ export function LatePanel({
   abroad = false,
 }: {
   readonly row: LateRow
+  /** Who of the customer sees no prices. */
+  readonly noPrices?: NoPrices | null
   /** The reminder that is ready; null: none is. */
   readonly reminder: Reminder | null
   readonly reading: boolean
@@ -171,6 +177,7 @@ export function LatePanel({
           </ul>
         </Banner>
       )}
+      {held.some((entry) => entry.code === 'NO_CONTACT') && noPrices?.people[0] && <NoPricesStop person={noPrices.people[0]} noPrices={noPrices} others={[]} />}
       <a className="fw-fin-link" href={invoiceHref}>
         {t('side.openInvoice')}
       </a>
@@ -355,10 +362,12 @@ export function NotSentPanel({
 }
 
 /** An invoice that has its number and whose mail did not go: why, and the ways without a mailbox. */
-export function UnsentPanel({ press, mail, link, busy, problem, invoiceHref, whatsApp, onDownload, onSend, onCopy, onClose }: { readonly press: Press; readonly mail: MailState | null; readonly link: string | null; readonly busy: string | null; readonly problem: Phrase | null; readonly invoiceHref: string; readonly whatsApp?: () => void; readonly onDownload?: () => void; readonly onSend?: (contactId: string) => void; readonly onCopy?: () => void; readonly onClose?: () => void }) {
+export function UnsentPanel({ press, mail, link, busy, problem, invoiceHref, whatsApp, noPrices = null, onDownload, onSend, onCopy, onClose }: { readonly press: Press; readonly mail: MailState | null; readonly noPrices?: NoPrices | null; readonly link: string | null; readonly busy: string | null; readonly problem: Phrase | null; readonly invoiceHref: string; readonly whatsApp?: () => void; readonly onDownload?: () => void; readonly onSend?: (contactId: string) => void; readonly onCopy?: () => void; readonly onClose?: () => void }) {
   const t = useT('finance-desk')
   const [to, setTo] = useState('')
-  const contact = mail?.contacts.find((entry) => entry.id === to) ?? mail?.contacts[0] ?? null
+  const people = offered(mail?.contacts ?? [], noPrices)
+  const contact = people.find((entry) => entry.reader.id === to)?.reader ?? mail?.contacts[0] ?? null
+  const held = noPricesFor(noPrices, { contactId: contact?.id }) ?? (mail && mail.contacts.length === 0 ? (noPrices?.people[0] ?? null) : null)
   return (
     <PanelFrame
       title={`${press.number ?? '—'} · ${press.party.name}`}
@@ -370,7 +379,7 @@ export function UnsentPanel({ press, mail, link, busy, problem, invoiceHref, wha
           <Problem words={problem} />
           <div className="fw-ivd-go">
             {mail?.maySend && contact ? (
-              <Button variant="primary" disabled={busy !== null} aria-busy={busy === 'send' || undefined} onClick={() => onSend?.(contact.id)}>
+              <Button variant="primary" heldReason={held ? t('held.noPrices') : null} disabled={busy !== null} aria-busy={busy === 'send' || undefined} onClick={() => onSend?.(contact.id)}>
                 <Send size={14} aria-hidden /> {t('unsent.send', { name: contact.name })}
               </Button>
             ) : (
@@ -385,15 +394,8 @@ export function UnsentPanel({ press, mail, link, busy, problem, invoiceHref, wha
       <Banner tone="warning" title={t(mailProblemKey(mail?.problem ?? press.mail.problem))}>
         {t('unsent.stands', { number: press.number ?? '—' })}
       </Banner>
-      {mail?.maySend && mail.contacts.length > 1 && (
-        <Select size="sm" aria-label={t('mail.who')} value={contact?.id ?? ''} onChange={(event) => setTo(event.target.value)}>
-          {mail.contacts.map((entry) => (
-            <option key={entry.id} value={entry.id}>
-              {entry.name} · {entry.email}
-            </option>
-          ))}
-        </Select>
-      )}
+      {mail?.maySend && people.length > 1 && <WhoSelect people={people} value={contact?.id ?? ''} onPick={setTo} />}
+      {held && noPrices && <NoPricesStop person={held} noPrices={noPrices} others={mail?.contacts ?? []} onPick={setTo} />}
       {/* The link is the main button while no mail can go. */}
       <PaperWays link={link} busy={busy} onDownload={onDownload} onCopy={mail?.maySend ? onCopy : undefined} onWhatsApp={whatsApp} />
       <a className="fw-fin-link" href={invoiceHref}>

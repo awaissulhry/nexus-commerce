@@ -1,9 +1,12 @@
+import { pointWords } from '@nexus/factory-domain/compliance/cert-gate/points'
 import { BODY_MEASURE_UNITS, MAX_MEASURE_POINTS, MAX_SCALE_SIZES, MEASURE_POINT, SCALE_CODE, SIZE_CODE } from '@nexus/factory-domain/product/sizes/rules'
 import { usualMeasuresOf } from '@nexus/factory-domain/product/sizes/usual'
 import { csvOf, type LibraryCan } from '../library/model'
 import { SIZE_SCALE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
 import { addressBar, termOfAddress, valuesIn } from '../../../list-frame/filters/model'
 import type { BodyMeasures, ScaleQuery, ScaleRow, ScaleView, SizeView } from './api'
+import { sizeCodeOf } from '@nexus/factory-domain/product/commerce-import/size-lists'
+import { sized } from '../../../lib/size'
 
 /**
  * Sizes & measurements rules (SCR-049, size scales), pure: the saved views, sizes typed or pasted in order ("44, 46, 48"
@@ -54,7 +57,8 @@ export function parseSizes(text: string): string[] {
   const seen = new Set<string>()
   return text
     .split(/[\s,;]+/)
-    .map((part) => part.trim().toUpperCase())
+    // "39-42" and "S/M" are sizes as a shop writes them: kept by their safe code, shown as typed.
+    .map((part) => (/[-–/]/.test(part) ? (sizeCodeOf(part) ?? part.trim().toUpperCase()) : part.trim().toUpperCase()))
     .filter((part) => part !== '' && !seen.has(part) && (seen.add(part), true))
 }
 
@@ -68,7 +72,7 @@ export function sizesText(codes: readonly string[]): string {
 }
 
 /** "44–64" for a range of codes. */
-export const rangeText = (codes: readonly string[]): string => (codes.length === 0 ? '—' : codes.length === 1 ? codes[0]! : `${codes[0]}–${codes[codes.length - 1]}`)
+export const rangeText = (codes: readonly string[]): string => sized(codes.length === 0 ? '—' : codes.length === 1 ? codes[0]! : `${codes[0]}–${codes[codes.length - 1]}`)
 
 export interface NewScaleDraft {
   companyId: string | null
@@ -96,6 +100,12 @@ export function pointsOf(scale: Pick<ScaleView, 'sizes' | 'measureUnits'>): stri
   for (const size of [...scale.sizes].sort((a, b) => a.seq - b.seq)) for (const point of Object.keys(size.bodyMeasures ?? {})) if (!points.includes(point)) points.push(point)
   for (const point of Object.keys(scale.measureUnits)) if (!points.includes(point)) points.push(point)
   return points
+}
+
+/** A place on the body as people say it ("Petto", "Chest"); one that nobody knows is said by its code ("Back length"). */
+export function pointName(point: string, locale: 'it' | 'en'): string {
+  const words = pointWords(point)[locale]
+  return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
 const num = (value: string, locale: 'it' | 'en') => new Intl.NumberFormat(locale === 'it' ? 'it-IT' : 'en-GB', { maximumFractionDigits: 2 }).format(Number(value))

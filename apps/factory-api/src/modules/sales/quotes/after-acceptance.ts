@@ -1,14 +1,15 @@
 import { depositDueDaysFor } from '../terms/store'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { DomainError, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { acceptanceMail, customerPaperNumber } from '@nexus/factory-domain/sales/quotes/document'
 import { command, type CommandCaller } from '../../../core/command'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { sendEmail } from '../../../platform/email-out/outbound'
+import { whoMayReadPrices } from '../../../platform/portal/tasks/price-sight'
 import { depositOfVersion, depositViewOf, instructionsFor, requestDepositInCommand, type DepositView } from '../deposits/deposits'
 import { makeOrderInCommand, type OrderWait } from '../orders/make'
 import { quotePartyOf } from './store'
-import { companyZone } from '../../../core/zones'
+import { companyZone, companyDay } from '../../../core/zones'
 
 /**
  * What follows an acceptance (B-W1-24; SAL-093, SAL-195, FIN-066; PLAN §4.7 06a-accept → 06b-deposit → 07-order). The
@@ -55,7 +56,7 @@ export async function afterAccept(caller: CommandCaller, ids: AcceptedIds, causa
     if (version.status !== 'ACCEPTED') throw new InvalidStateError(`The quote version is ${version.status}, not accepted.`)
     const quote = await tx.quote.findUniqueOrThrow({ where: { id: ids.quoteId }, select: { companyId: true } })
     const acceptance = await tx.quoteAcceptance.findFirstOrThrow({ where: { versionId: version.id }, select: { acceptedAt: true } })
-    const party = await quotePartyOf(tx, version.partyId, businessDate(acceptance.acceptedAt), acceptance.acceptedAt, quote.companyId)
+    const party = await quotePartyOf(tx, version.partyId, acceptance.acceptedAt, quote.companyId)
     const deposit = await requestDepositInCommand(
       tools,
       {
@@ -67,7 +68,7 @@ export async function afterAccept(caller: CommandCaller, ids: AcceptedIds, causa
         depositPct: version.depositPct === null ? null : version.depositPct.toString(),
         depositKind: version.depositKind,
         depositAmount: version.depositAmount,
-        acceptedOn: businessDate(acceptance.acceptedAt),
+        acceptedOn: await companyDay(tx, quote.companyId, acceptance.acceptedAt),
         // B-W2a-19: due after the days its payment terms' order instalment says (the PDF printed the same), else 7.
         depositDueDays: await depositDueDaysFor(tx, version.paymentTermsId),
       },
@@ -100,7 +101,9 @@ export async function confirmAccept(caller: CommandCaller, ids: AcceptedIds, cau
     const link = await tx.quoteAcceptance.findFirst({ where: { versionId: version.id }, select: { link: { select: { email: true } } } })
     // F-CA-S3 (ca-s S.3; R-B11): the link's address first (the person who accepted); the quote's contact only while it is
     // ACTIVE and not erased — an archived or erased contact is never mailed by default (no address: audited, not mailed).
-    const to = link?.link?.email ?? (contact && contact.status === 'ACTIVE' && contact.erasedAt === null ? contact.email : null) ?? null
+    // The paper and the deposit show prices: the first of the two who reads them.
+    const [reader = null] = await whoMayReadPrices(tx, { companyId: quote.companyId, partyId: version.partyId }, [link?.link?.email ?? null, contact && contact.status === 'ACTIVE' && contact.erasedAt === null ? contact.email : null].flatMap((email) => (email ? [{ email }] : [])))
+    const to = reader?.email ?? null
     const language = version.language === 'en' ? 'en' : 'it'
     // Q2 = A (next round PR-12, D6): the mail names the customer's own number ("#3 v2"); the bank's reference inside the deposit's
     // words KEEPS the office's (unique for the factory's bank).

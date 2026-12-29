@@ -18,6 +18,7 @@
     "notOpen": "Only a request that still waits can be withdrawn."
   },
   "ask": {
+    "filesUnread": "The files could not be read. Try again.",
     "open": "Ask a partner to approve",
     "title": "Ask a partner to approve",
     "to": "To {partner}",
@@ -110,6 +111,7 @@
     "answeredLink": "Signed by {name} by link, {at}",
     "answeredPortal": "Signed by {name} in the portal, {at}",
     "answeredOffice": "Decided by us for the customer: {name}, {at}",
+    "moneyHeld": "This question speaks of money: who reads prices can read its words.",
     "portalPerson": "account of {name}",
     "marked": "Marks on a photo: {count}",
     "markedPage": "Marks on page {page}: {count}",

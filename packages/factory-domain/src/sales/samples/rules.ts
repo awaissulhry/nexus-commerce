@@ -1,4 +1,5 @@
 import type { Issue } from '../../core/errors'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * Sample rounds (B-W2b-246; SAL-311 sample orders, SAL-316 sample shipments, MES-018 sample and prototype work orders; design
@@ -222,11 +223,11 @@ export function cellsProblems(cells: readonly SampleCell[], style: { readonly co
   const seen = new Set<string>()
   cells.forEach((cell, index) => {
     const at = `${path}/${index}`
-    if (!style.sizes.includes(cell.size)) problems.push({ path: `${at}/size`, message: `Size ${cell.size} is not in style ${style.code}'s size range.` })
+    if (!style.sizes.includes(cell.size)) problems.push({ path: `${at}/size`, message: `Size ${sizeShown(cell.size)} is not in style ${style.code}'s size range.` })
     if (!Number.isSafeInteger(cell.quantity) || cell.quantity < 1 || cell.quantity > SAMPLE_LIMITS.cellQuantity) problems.push({ path: `${at}/quantity`, message: `Expected whole pieces from 1 to ${SAMPLE_LIMITS.cellQuantity}.` })
     if (cell.colourwayId && !style.colourwayIds.includes(cell.colourwayId)) problems.push({ path: `${at}/colourwayId`, message: `Not a colourway of style ${style.code}.` })
     const key = `${cell.colourwayId ?? '-'}/${cell.size}`
-    if (seen.has(key)) problems.push({ path: at, message: `Size ${cell.size} of this colourway is named twice.` })
+    if (seen.has(key)) problems.push({ path: at, message: `Size ${sizeShown(cell.size)} of this colourway is named twice.` })
     seen.add(key)
   })
   return problems
@@ -338,7 +339,7 @@ export function cellsWithoutLine(
   for (const cell of cells) {
     const colour = cell.colourwayId ?? anyColour
     if (colour === null) continue
-    if (!style.sizes.includes(cell.size)) problems.push({ path, message: `Size ${cell.size} is not in style ${style.code}'s size range.` })
+    if (!style.sizes.includes(cell.size)) problems.push({ path, message: `Size ${sizeShown(cell.size)} is not in style ${style.code}'s size range.` })
     const same = made.find((entry) => entry.colourwayId === colour && entry.size === cell.size)
     if (same) made[made.indexOf(same)] = { ...same, quantity: same.quantity + cell.quantity }
     else made.push({ colourwayId: colour, size: cell.size, quantity: cell.quantity })

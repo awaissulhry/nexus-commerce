@@ -250,7 +250,7 @@ describe('owr-s5-pr2a — the window\'s button sends the SAME act again with the
     expect(page).toContain('const answer = await sendBasketAnyway(api, held, override)')
     // BASE owr-b-66: the window closes first, then the page moves on.
     expect(page.indexOf('    setAnyway(null)\n    if (!answer.ok) {')).toBeGreaterThan(-1)
-    expect(page.indexOf('    setAnyway(null)\n    if (!answer.ok) {')).toBeLessThan(page.indexOf('    await read(scanned)\n  }\n\n  const move'))
+    expect(page.indexOf('    setAnyway(null)\n    if (!answer.ok) {')).toBeLessThan(page.indexOf('    await read(scanned)\n  }\n\n  /** All departments: the person goes to the basket'))
     // A refused Start or Resume keeps the SAME act (body, client id) for the window; offline: the queue as today.
     expect(page).toContain('timingAnywayOf(sent.answer.problem, { route, body, clientScanId, note }, tb)')
     expect(page).toContain("if (!online) {\n      setAnyway(null)")

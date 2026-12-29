@@ -44,6 +44,7 @@ import {
   liftHeld,
   lockHeld,
   lockMonthsOf,
+  pricedAfterLock,
   waitingRows,
   monthWords,
   nextMonth,
@@ -52,7 +53,7 @@ import {
   historyTouches,
   readProblem,
   recentMonths,
-  romeToday,
+  companyToday,
   showMeStep,
   stepsFor,
   togglePackage,
@@ -93,7 +94,7 @@ const lockPanel = (month: string | null, current: PeriodLock | null | undefined)
 })
 
 /** The month's lock panel with what still waits, once it is read for that very month. */
-const withWaiting = <Panel extends LockPanelModel>(panel: Panel, waiting: LocksWaiting | null, prefix: string, locale: Locale): Panel => (waiting && waiting.month === panel.month ? { ...panel, waiting: { prefix, rows: waitingRows(waiting, locale) } } : panel)
+const withWaiting = <Panel extends LockPanelModel>(panel: Panel, waiting: LocksWaiting | null, prefix: string, locale: Locale): Panel => (waiting && waiting.month === panel.month ? { ...panel, waiting: { prefix, rows: waitingRows(waiting, locale) }, pricedAfter: pricedAfterLock(waiting, locale) } : panel)
 
 const EXPORT_IDLE: ExportingState = { busy: false, startedAt: null, problem: null, done: null }
 
@@ -117,7 +118,7 @@ export function AccountingPage() {
   const address = useMemo(() => addressOf(params), [params])
   const companyId = session.company?.id ?? null
   const locale = useLocale()
-  const today = romeToday()
+  const today = companyToday()
   const thisYear = Number(today.slice(0, 4))
 
   // ---- the history and the band ----

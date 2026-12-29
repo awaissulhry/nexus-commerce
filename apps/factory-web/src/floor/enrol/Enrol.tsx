@@ -30,6 +30,7 @@ export function bindingOf(device: DeviceInfo): Binding {
     deviceMode: device.device.mode ?? 'STATION',
     line: device.line ? `${device.line.code} · ${device.line.name}` : null,
     kiosk: device.rules?.kiosk ?? true,
+    atWarehouse: device.device.atWarehouse ?? false,
   }
 }
 
@@ -191,5 +192,7 @@ export function FloorEnrol() {
   })
 
   const shown: EnrolStep = step.kind === 'binding' && step.binding.deviceMode === 'PHONE' ? { ...step, app: install.app } : step.kind === 'install' ? { ...step, install, checks } : step.kind === 'kiosk' ? { ...step, check: kioskView } : step
-  return <EnrolView model={{ step: shown, frame }} onFrame={onFrame} onAction={(action) => void onAction(action)} camera={zxingCamera} />
+  // The language as it will be, also after another one is pressed on this page.
+  const told: EnrolStep = 'binding' in shown ? { ...shown, binding: { ...shown.binding, language: store.signedOutIn } } : shown
+  return <EnrolView model={{ step: told, frame }} onFrame={onFrame} onAction={(action) => void onAction(action)} camera={zxingCamera} />
 }

@@ -113,13 +113,23 @@
 }
 .fw-rtask-receipt li {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: var(--nds-space-4);
 }
 
 /* ds-look-end 6.1, same family: the icon keeps its size beside words that wrap (a flex item shrinks by default). */
 .fw-rtask-receipt li > svg {
   flex: none;
+}
+
+/* The record's number is never broken in two; the words after it go on below. */
+.fw-rtask-receipt li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fw-rtask-receipt li > span > :is(a, b) {
+  white-space: nowrap;
 }
 
 /* ---- F-CL-301 (customers list walk W-5): the records as chips; Assign to on a line of its own, its default said whole ---- */

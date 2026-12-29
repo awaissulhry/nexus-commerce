@@ -30,6 +30,7 @@ import { firstMakeDayOf } from '../promise/read'
 import { mayPromiseAt, promiseSite, readPromiseRows } from '../promise/store'
 import { dayOf, type Reader, type SiteRow } from '../store'
 import { customerOf, KEEP_LINE_SELECT, KEEP_ORDER_STATUSES, originalOf, readProposals, shippedOfLines, sizesOfLine, typedOf, type KeepLine } from './store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Orders at risk and the promise history in a list (B-W2b-317; PLN-173, PLN-174; design planning.promise › tiles "At risk ·
@@ -334,7 +335,7 @@ function lineViewOf(input: {
     const certificate = input.certificateOf.get(`${line.id}|${input.askSize(line, entry.size)}`) ?? null
     const current = history.current?.date ?? null
     const risk = riskOf({ open: entry.open, promise: current, finish, today })
-    const label = entry.size === null ? 'The unit' : `Size ${entry.size}`
+    const label = entry.size === null ? 'The unit' : `Size ${sizeShown(entry.size)}`
     return {
       size: entry.size,
       ordered: entry.ordered,

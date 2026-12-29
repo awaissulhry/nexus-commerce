@@ -19,6 +19,7 @@ import { putInStock, readDeliveryWindow, takeBack, type CameAnswer, type Deliver
 import { bodyOf, cameHeld, cameOf, draftOf, hidesFromList, nameOf, numberOf, typed, type CameDraft, type CameLineDraft, type Phrase } from './model'
 import { CameWindow, type CameWindowModel } from './view/CameWindow'
 import { NotGoodWindow } from './view/NotGoodWindow'
+import { wordFor } from '@nexus/factory-domain/product/units/words'
 
 /**
  * "It came…" for every page that takes a delivery in (Stock › Deliveries, Buying › Ordered, an order's page): it reads what is still to come,
@@ -103,7 +104,7 @@ export function useCameWindow({ api, onChanged }: { readonly api: ApiClient; rea
       if (done.waitsForYes) return toast(t('done.waitsYes', { number: done.receipt.number }), 'info')
       const parts = [
         t('done.inStock', { count: done.things }),
-        ...done.onHold.slice(0, 2).map((part) => t('done.onHold', { quantity: quantity(part.quantity, locale), uom: t(`uom.${part.uom}`), thing: part.name })),
+        ...done.onHold.slice(0, 2).map((part) => t('done.onHold', { quantity: quantity(part.quantity, locale), uom: wordFor(quantity(part.quantity, locale), t(`uom.${part.uom}`)), thing: part.name })),
         ...(done.missing.length > 0 ? [t('done.missing', { count: done.missing.length })] : []),
         ...(done.telling ? [t(`done.${done.telling.how}`, { supplier: facts.supplier.name })] : []),
         ...(done.tags.printing > 0 ? [t('done.tags', { count: done.tags.printing })] : []),

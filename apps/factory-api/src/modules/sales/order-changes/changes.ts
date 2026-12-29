@@ -30,6 +30,7 @@ import { serverClock } from '../../../core/time'
 import { caparraPenitenzialeOn, ORDER_DEPOSIT_ONLY } from '../deposits/deposits'
 import { officeContextOf } from '../orders/access'
 import { hearsWaitsOf, readsPriceWords } from '../orders/money-waits'
+import { reasonFor } from '../../../platform/audit/money-changes'
 import { askAgainStep } from '../orders/ask-again' // s2-lines-tabs
 import { planLineDetails } from '../orders/line-details' // s2-lines-tabs
 import { amendInCommand, diffView, planAmendment, plannedGap, type AmendBody } from '../orders/amend'
@@ -46,9 +47,9 @@ import { staleChangesInCommand } from '../../production/work-order-changes/decid
 import { withAutoApply } from '../../production/work-order-changes/auto'
 // B-OC-010 / B-OC-011 / B-OC-012 (order changes tab R6a, R6b, R8): each change linked, the customer's answer, the server's reasons.
 import { PARTNERS_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
-import { STATUS_NAMES, type Words } from '@nexus/factory-domain/sales/change-requests/rules'
-import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
+import { linesFixedWords, type Words } from '@nexus/factory-domain/sales/change-requests/rules'
 import { putBackReasonWords, serverReasonOf } from '@nexus/factory-domain/sales/amendments/reasons'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Priced change requests after the start, their extra deposit, the new yes and the put-back (B-W2b-309; SAL-219, SAL-221,
@@ -105,7 +106,7 @@ export async function previewPricedChange(caller: CommandCaller, orderId: string
     const problems: Issue[] = [...pricedInputProblems(priced, order.currency)]
     if (body.lineDetails?.length) problems.push(...(await planLineDetails(client, order, body.lineDetails, body.lines)).issues) // s2-lines-tabs
     const waiting = await pendingChangeYes(client, order.id)
-    if (waiting) problems.push({ path: 'body', message: `${order.number}'s last change waits for its yes (request of ${businessDate(waiting.requestedAt)}): ask the approver, or take the request back, before another change.` })
+    if (waiting) problems.push({ path: 'body', message: `${order.number}'s last change waits for its yes (request of ${await companyDay(client, order.companyId, waiting.requestedAt)}): ask the approver, or take the request back, before another change.` })
     const frozen = await frozenChangesOf(client, order, plan.diff)
     problems.push(...frozenProblems(frozen.changes, true))
     const parts = pricedPartsOf(plan.diff.lines, new Map(Object.entries(priced.labels ?? {})))
@@ -182,8 +183,7 @@ export const PUT_BACK_WHY = Object.freeze({
 
 /** "The order is partly shipped: its lines no longer change." (the order's status in the change requests' own words). */
 export function putBackStatusWhy(status: string): Words {
-  const name = STATUS_NAMES[status as SalesOrderStatus] ?? { en: status.toLowerCase(), it: status.toLowerCase() }
-  return { en: `The order is ${name.en}: its lines no longer change.`, it: `L'ordine è ${name.it}: le sue righe non cambiano più.` }
+  return linesFixedWords(status)
 }
 
 /** The order's states in which a change may be restored as before (its lines still change). */
@@ -263,7 +263,7 @@ async function changesOf(db: Reader, order: OrderRow, context: ReturnType<typeof
     return {
       id: row.id,
       revision: row.revision,
-      reason: row.reason,
+      ...reasonFor(row, priceWords || row.createdById === context.actorId), // who typed it reads it back
       /** B-OC-012: which server words the reason is (AUTOMATIC · REQUEST · PUT_BACK); null: typed by a person. */
       reasonCode: serverReasonOf(row.reason),
       // ── B-OC-010: the customer's request it carried out; the revision it restored, and the one that restored it ──
@@ -279,7 +279,7 @@ async function changesOf(db: Reader, order: OrderRow, context: ReturnType<typeof
       parts: asMoney('price', (facts.priceDeltaLines ?? []).map(partView)),
       feeAmount: asMoney('price', facts.feeAmount),
       changeAmount: asMoney('price', diff.netAfter - diff.netBefore + (facts.feeAmount ?? 0)),
-      deposit: deposit && hearsWaits ? { id: deposit.id, kind: deposit.kind, kindWords: DEPOSIT_KIND_WORDS[deposit.kind as keyof typeof DEPOSIT_KIND_WORDS], amount: asMoney('price', deposit.amount), pct: deposit.depositPct ? new Dec(deposit.depositPct.toString()).toFixed(4) : null, status: deposit.status, dueDate: businessDate(deposit.dueDate) } : null,
+      deposit: deposit && hearsWaits ? { id: deposit.id, kind: deposit.kind, kindWords: DEPOSIT_KIND_WORDS[deposit.kind as keyof typeof DEPOSIT_KIND_WORDS], amount: asMoney('price', deposit.amount), pct: deposit.depositPct ? new Dec(deposit.depositPct.toString()).toFixed(4) : null, status: deposit.status, dueDate: businessDate(deposit.dueDate, 'UTC') } : null,
       // B-OC-010: + when and by whom (an office person) our yes was decided.
       yes: { state: yesState, words: CHANGE_YES_WORDS[yesState], taskId: yesTask?.id ?? null, reason: yesTask?.status === 'REJECTED' && priceWords ? yesTask.rejectReason : null, decidedAt: yesTask?.decidedAt ? toUtcIso(yesTask.decidedAt) : null, decidedBy: yesTask?.decidedById ? (names.get(yesTask.decidedById) ?? null) : null },
       customer: {
@@ -290,9 +290,11 @@ async function changesOf(db: Reader, order: OrderRow, context: ReturnType<typeof
         // ── B-OC-011 (R6b): the name the customer typed, how it answered, its own words (with partners.approvals.view) ──
         by: request?.typedName ?? null,
         via: request ? answeredViaOf(request) : null,
-        answer: seesWords ? (request?.answer ?? null) : null,
+        answer: seesWords && priceWords ? (request?.answer ?? null) : null,
         // ── end B-OC-011 ──
-        ourReason: seesWords && request?.decidedForPartyById ? (request.decidedForPartyReason ?? null) : null, // owr-buildc-ns3
+        ourReason: seesWords && priceWords && request?.decidedForPartyById ? (request.decidedForPartyReason ?? null) : null, // owr-buildc-ns3
+        // Words were typed, and they can hold an amount this person does not read: the page says so.
+        wordsHeld: seesWords && !priceWords && Boolean(request?.answer || (request?.decidedForPartyById && request.decidedForPartyReason)),
       },
       // B-OC-010: `offered` — the latest change with a reason to restore it, to a reader who may (orders.manage); `why` in words.
       putBack: { offered: index === 0 && putBackCause(yesTask?.status ?? null, answerToIt) && mayManage, may: why === null && mayManage, why },

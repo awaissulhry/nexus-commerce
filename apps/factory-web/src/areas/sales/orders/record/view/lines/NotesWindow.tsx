@@ -2,7 +2,7 @@
 
 import { useState, type ReactElement } from 'react'
 import { Field } from '@nexus/ui/components'
-import { Textarea } from '@nexus/ui/primitives'
+import { Textarea } from '../../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../../lib/i18n/provider'
 import { LINES_GRID_NS } from '../../../../../../lib/lines-grid/model'
 import { Frame } from '../Dialogs'

@@ -87,6 +87,8 @@
 }
 .fw-topbar:not(.fw-window-bar) .fw-topbar-search {
   flex: 0 1 calc(520px + 2 * var(--nds-space-12));
+  /* The least its words need. */
+  min-width: 226px;
 }
 /* owr-b-32 (32.9; S1's 2026-12-01 00:51 ask: the search 12 px right of centre, real x 472–992 / design 460–980 at 1440): the scope's two
    12 px gutters (its padding, above) stay in its box though its basis is 0, so the left started 24 px heavier than the right (66 + 24
@@ -98,12 +100,41 @@
   justify-content: flex-end;
   margin-left: 0;
 }
-@media (max-width: 899px) {
+/* A tablet: the bar never runs out of the screen, whatever the names are. The buttons at the right keep their size (the last one signs out), the
+   field keeps room for its words and gives up the signs of its keys, and the names of the company and the site give the rest. */
+@media (max-width: 1279px) {
   .fw-topbar:not(.fw-window-bar) .fw-topbar-scope {
     flex: 0 1 auto;
+    min-width: 0;
+  }
+  .fw-topbar:not(.fw-window-bar) .fw-topbar-search {
+    flex: 1 1 226px;
   }
   .fw-topbar:not(.fw-window-bar) .fw-topbar-utility {
-    flex: 1 1 auto;
+    flex: 0 0 auto;
+    margin-left: auto;
+  }
+  /* Here the room says how long they are, not a share of the screen. */
+  .fw-topbar:not(.fw-window-bar) .fw-switcher-name,
+  .fw-topbar:not(.fw-window-bar) .fw-switcher-site {
+    flex: 0 1 auto;
+    min-width: 3ch;
+    max-width: 28ch;
+  }
+}
+@media (max-width: 1439px) {
+  .fw-topbar-search .nds-kbd {
+    display: none;
+  }
+}
+/* A small tablet, or one held upright: the person is the letters, the chat its sign and its number, as on a phone. */
+@media (max-width: 1023px) {
+  .fw-topbar .fw-usermenu-name,
+  .fw-topbar .fw-topbar-chat-words {
+    display: none;
+  }
+  .fw-topbar:not(.fw-window-bar) :is(.fw-topbar-scope, .fw-topbar-search, .fw-topbar-utility) {
+    padding-inline: var(--nds-space-8);
   }
 }
 
@@ -127,7 +158,15 @@
 }
 
 .fw-topbar .nds-field > input {
+  min-width: 0;
+  text-overflow: ellipsis;
   color: var(--nds-topbar-field-fg);
+}
+
+/* The bar is dark in light too: the grey words take the bar's own grey (5.5 : 1), not the page's (2.4 : 1). */
+.fw-topbar .nds-field > input::placeholder {
+  color: var(--nds-topbar-field-placeholder);
+  opacity: 1;
 }
 
 .fw-topbar .nds-field .lead {
@@ -176,7 +215,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 24ch;
+  max-width: min(34ch, 16vw);
 }
 
 /* ── owr-b-3 (plan § 1 group 2 "Office top bar"; R2 A1, A3; prototype v2.css .otop .chatbtn, ui.js `avatar`) ─────────────────────── */
@@ -301,7 +340,16 @@
 .fw-office-subheader {
   position: sticky;
   top: 0;
-  z-index: var(--nds-z-sticky);
+  /* Above a card's own save bar: that one stays with its card and passed over the page's name. */
+  z-index: calc(var(--nds-z-actionbar) + 1);
+}
+
+/* A page outside the person's areas has no band of the area under its head: the head brings its own ground, or the page would shine through it. */
+.fw-office-band {
+  background: var(--nds-surface);
+}
+.fw-office-band > .fw-band-slot {
+  border-bottom: 1px solid var(--nds-border-subtle);
 }
 
 /* The button of the area's pages: its sign alone said nothing, so the area's name stands beside it (its accessible name is the button's own). */
@@ -375,6 +423,9 @@
   flex: 1 0 auto;
   padding: var(--nds-space-24) var(--nds-space-30) var(--nds-space-26);
   outline: none;
+  /* When the page itself takes the focus (a window nobody opened is closed), the band over it hides none of its lines and nothing moves: the part that
+     scrolls keeps the room for its head (lib/head-room). */
+  scroll-margin-block-start: var(--nds-space-8);
 }
 
 /* ── B-W2b-05 → owr-b-3 W12: the tab's live state — nothing while live; ONE short notice while updates are lost ("Updates paused —
@@ -439,7 +490,7 @@
    name has the bar's room first — its whole width, up to 60 % of the bar (past that it ends in "…", its first word always shown) — and
    the live notice second: it gives way, two lines and then "…" (its words stay whole for a screen reader). */
 .fw-window-title {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   max-width: 60%;
   min-width: 0;
   margin: 0;
@@ -455,6 +506,15 @@
 .fw-window-bar .fw-topbar-utility {
   flex: 0 1 auto;
   min-width: 0;
+}
+
+/* Close is always inside. The live notice gives first, down to a short word beside the buttons, then the page's name; without a notice only the name. */
+.fw-window-bar:has(.fw-live) .fw-topbar-utility {
+  flex: 0 8 auto;
+  min-width: 10.5rem;
+}
+.fw-window-bar:not(:has(.fw-live)) .fw-topbar-utility {
+  flex: 0 0 auto;
 }
 
 .fw-window-bar .fw-live {
@@ -511,8 +571,8 @@
     display: none;
   }
 
-  .fw-switcher-name {
-    max-width: 16ch;
+  .fw-topbar .fw-switcher-name {
+    max-width: min(16ch, 17vw);
   }
 
   .fw-topbar-utility {
@@ -530,11 +590,7 @@
     padding: var(--nds-space-12) var(--nds-space-16) calc(64px + env(safe-area-inset-bottom) + var(--nds-space-16));
   }
 
-  /* The bar with Save stands over the bottom bar, on every page, and says no key of a keyboard. */
-  .fw-office:not(.fw-window) .nds-actionbar {
-    bottom: calc(64px + env(safe-area-inset-bottom) + var(--nds-space-8));
-  }
-
+  /* The bar with Save stands over the bottom bar (shell/base.css), and says no key of a keyboard. */
   .fw-office .nds-actionbar-key {
     display: none;
   }
@@ -551,7 +607,7 @@
 
 /* gh-b-21 (VS7): on a phone the window bar's company chip is its factory icon (as the 390 shots already drew it, the name squeezed
    out); the button's label and its menu still name the company and the site. */
-@media (max-width: 479px) {
+@media (max-width: 599px) {
   .fw-window .fw-switcher-name {
     display: none;
   }

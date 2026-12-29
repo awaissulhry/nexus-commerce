@@ -20,14 +20,16 @@ import { CUSTOMER_FILE_ACTS, type CustomerFileAct } from '@nexus/factory-domain/
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { ruleContext } from '../../../platform/notifications/fan-out'
+import { toldInstead, toldPeople } from '../../../platform/notifications/never-nobody'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { partyReaders } from '../../../platform/portal/tasks/people'
-import { followersOf } from '../../../platform/threads/followers'
 import { mayOnThread, wallScopeOf } from '../../../platform/threads/records'
 import { ensureThread, writeMessage } from '../../../platform/threads/threads'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { effectiveSupervisor } from '@nexus/factory-domain/production-brand/supervisor'
 import { PRODUCTION_BRAND_MANAGE } from '@nexus/factory-domain/production-brand/permissions'
+import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
+import { STANDING_PRINT } from '../../production/print-start/standing'
 import { customerDefaultsOf, orderSupervisorsOf } from '../../production/supervisor/resolver'
 import { openSubcontractsOf, stillToDoOf, toldSubcontractsOf } from './still-to-do'
 import type { Reader } from './store'
@@ -55,7 +57,8 @@ import type { Reader } from './store'
  * WRITES, in that command:
  *   the system line  an office note on the order's thread (author SYSTEM, audience OFFICE, never for the floor) in the company's
  *                    language, with `change { causedById, orderId, stillToDo }` (B-SA-051: the followers' ONE bell item per reader
- *                    and change, never the person who acted); a closing line when the change's last Still to do row closes
+ *                    and change, never the person who acted; a change from outside, nobody on the order and the goods printed or on the
+ *                    floor: whoever may change orders, else the Owners); a closing line when the change's last Still to do row closes
  *   floor notes      (B-SA-053) a "For your work" note (forFloor) on each OPEN work order on the floor (RELEASED, IN_PROGRESS,
  *                    ON_HOLD) whose work changes, in its site's first floor language, and `production.floor_note_posted` (the
  *                    tablets of that site re-read My work). Nothing records who or which station saw it (R2)
@@ -595,21 +598,6 @@ function askWhatOf(kind: string, request: { readonly requestedDate: Date | null;
 
 // ---- who is told (the bell's own rule, read at the write: B-SA-051's followers) ---------------------------------------------------
 
-/** The office people the bell will tell of this change: the followers of the order and of each noted work order (muted ones are not followers), never the person who acted, only while they read the record by their live roles. */
-async function toldPeople(tools: CommandTools, tenantId: string, records: readonly { readonly type: string; readonly id: string; readonly thread: { readonly recordType: string; readonly recordId: string; readonly companyId: string | null; readonly siteId: string | null; readonly partyId: string | null } }[], causedById: string | null, skip: ReadonlySet<string>): Promise<string[]> {
-  const context = ruleContext(tools.tx, tenantId, tools.now)
-  const told = new Set<string>()
-  for (const record of records) {
-    const scope = await wallScopeOf(tools.tx, record.thread)
-    for (const userId of await followersOf(tools.tx, { type: record.type, id: record.id })) {
-      if (userId === causedById || skip.has(userId) || told.has(userId)) continue
-      const reader = await context.reader(userId)
-      if (reader && mayOnThread(reader.actor, THREADS_READ, record.type, scope)) told.add(userId)
-    }
-  }
-  return [...told].sort()
-}
-
 /**
  * Who B-PR-32 (platform/notifications/rules/brand-production.ts audienceOf) tells of the customer's withdrawal on this order: its
  * supervisor (its own, else the customer's default) and the customer's backup who read the order; when neither may be told, the
@@ -699,12 +687,16 @@ async function writeNotes(tools: CommandTools, tenantId: string, spoken: Spoken,
   const alreadyTold = composed.head.kind === 'WITHDRAWN' ? await withdrawalToldOf(tools, tenantId, order) : []
   const skip = new Set(alreadyTold)
   const people = await toldPeople(
-    tools,
-    tenantId,
+    ruleContext(tx, tenantId, tools.now),
     [{ type: 'SalesOrder', id: order.id, thread }, ...notes.map((note) => ({ type: 'WorkOrder', id: note.workOrder.id, thread: woThreads.get(note.workOrder.id)! }))],
     composed.causedById,
     skip,
   )
+  // Goods that are printed or on the floor, and the change came from outside: it asks for a look before the cut, so it is never told to nobody. (What
+  // the office changes itself, somebody of the office knows: whoever is on the order hears it.)
+  const nobody = composed.causedById === null && people.length === 0 && alreadyTold.length === 0
+  const inWork = nobody && (notes.length > 0 || (await tx.orderPrint.count({ where: { salesOrderId: order.id, ...STANDING_PRINT } })) > 0)
+  const instead = inWork ? await toldInstead(ruleContext(tx, tenantId, tools.now), { type: 'SalesOrder', id: order.id, place: { companyId: order.companyId, siteId: null, partyId: order.partyId }, wall: await wallScopeOf(tx, thread) }, ORDERS_MANAGE) : []
   const closing = composed.closes && stillToDo === 0 ? { at: composed.closes } : null
   const text = systemLineOf(
     {
@@ -714,15 +706,15 @@ async function writeNotes(tools: CommandTools, tenantId: string, spoken: Spoken,
       answer: composed.answer,
       done: composed.done,
       next: composed.next,
-      // Everyone told of the act: the bell's people, and those B-PR-32's notice of the same act told.
-      told: { people: new Set([...people, ...alreadyTold]).size, floor: notes.map((note) => labelOf(order, note.workOrder)), workshops: notes.filter((note) => workshops.some((entry) => entry.workOrderId === note.workOrder.id)).map((note) => labelOf(order, note.workOrder)) },
+      // Everyone told of the act: the bell's people, those B-PR-32's notice of the same act told, and who is told instead of nobody.
+      told: { people: new Set([...people, ...alreadyTold, ...instead]).size, floor: notes.map((note) => labelOf(order, note.workOrder)), workshops: notes.filter((note) => workshops.some((entry) => entry.workOrderId === note.workOrder.id)).map((note) => labelOf(order, note.workOrder)) },
       closing,
     },
     order.locale,
     order.timeZone,
   )
   const change = { causedById: composed.causedById, orderId: order.id, stillToDo, alreadyTold }
-  const line = await writeMessage(tools, thread, { direction: 'INTERNAL_NOTE', channel: 'APP', author: { kind: 'SYSTEM', id: null, name: null }, bodyText: cleanBody(text), change })
+  const line = await writeMessage(tools, thread, { direction: 'INTERNAL_NOTE', channel: 'APP', author: { kind: 'SYSTEM', id: null, name: null }, bodyText: cleanBody(text), change: { ...change, alsoTell: instead } })
 
   // The floor notes (B-SA-053): the site's first floor language, the customer's code only on a work order of that customer alone.
   const floorWritten: { workOrderId: string; messageId: string }[] = []
@@ -755,8 +747,10 @@ async function writeNotes(tools: CommandTools, tenantId: string, spoken: Spoken,
       stillToDo,
       // F-SA-244: the customer's request the change carries out (null: the office's own) — the line's card counts its Still to do rows.
       requestId: composed.requestId ?? null,
-      people: people.length,
+      people: people.length + instead.length,
       alreadyTold,
+      // Nobody was on the order: these were told instead ("Who was told" says why).
+      ...(instead.length > 0 ? { instead } : {}),
       floor: floorWritten,
       workshops: workshops.map((entry) => ({ subcontractOrderId: entry.id, workOrderId: entry.workOrderId })),
       // B-OC-009 (order changes tab R5 + R7): what spoke for the change — the told read names each kind by it (ids, codes and dates

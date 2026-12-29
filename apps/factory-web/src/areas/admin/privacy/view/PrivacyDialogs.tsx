@@ -385,12 +385,14 @@ function NewNoticeDialog({ model, dialog, actions }: { model: PrivacyViewModel; 
   const say = useSay()
   const held = newNoticeHeld(dialog.draft, model.notices.value ?? [], model.can)
   const first = inForceOf(model.notices.value ?? [], dialog.draft.kind) === null
+  // The words of the press that opened it ("Letter to the workers", "Rules of the portal"), with the notice's own name.
+  const name = t(`pv.newNotice.name.${dialog.draft.kind}`)
   return (
     <Modal
       open
       onClose={() => actions?.onCloseDialog?.()}
       size="md"
-      title={t('pv.newNotice.title')}
+      title={first ? name : t('pv.newNotice.title', { name })}
       footer={
         <>
           <Button onClick={() => actions?.onCloseDialog?.()}>{admin('common.cancel')}</Button>

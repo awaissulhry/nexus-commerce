@@ -51,6 +51,8 @@ export interface CreditModel {
   readonly termsHref: string
   /** Change limit… (a limit) / Set a limit… (none) — Finance's window in place; null: hidden. */
   readonly change: 'change' | 'set' | null
+  /** The limit is not read yet, or could not be: the window would say "no limit". It opens when it is read. */
+  readonly changeHeld: MoneyWord | null
   /** Put on hold… (parties.hold, no hold in force) · Release… (parties.hold, a hold in force). */
   readonly mayHold: boolean
   readonly reading: boolean
@@ -78,6 +80,7 @@ export function creditOf(input: MoneyTabInput, creditRow: Part<LimitRow | null> 
   const glance = input.glance?.status === 'ready' ? input.glance.value : null
   const credit = can.credit ? (glance?.credit ?? null) : null
   const row = creditRow?.value ?? null
+  const read = creditRow !== null && !isReading(creditRow) && !isFailed(creditRow)
   const currency = credit?.currency ?? row?.currency ?? input.party.currency ?? 'EUR'
   const holdRow = glance?.hold.onHold ? (glance.hold.holds[0] ?? null) : null
   const hold = holdRow
@@ -146,7 +149,8 @@ export function creditOf(input: MoneyTabInput, creditRow: Part<LimitRow | null> 
     facts,
     termsFallback: t && isFailed(input.companyTerms ?? null) ? word('customer-terms:ct.answer.fallback') : null, // F-CT-601: Terms' own words
     termsHref: customerTabHref(prefix, input.party.id, 'terms', 'party-commercial'),
-    change: can.creditLimits && price && credit ? (credit.state === 'NONE' ? 'set' : 'change') : null,
+    change: can.creditLimits && price && credit ? ((read ? !row || row.limit === null : credit.state === 'NONE') ? 'set' : 'change') : null,
+    changeHeld: isReading(creditRow) ? word('cm.credit.reading') : isFailed(creditRow) ? word('cm.credit.limitUnread') : null,
     mayHold: can.hold,
     // ct-fx3 G-W01 (walk W-01): the terms per company in flight are reading too (as Balance waits): never the customer's own as if in force.
     reading: isReading(terms) || isReading(input.companyTerms ?? null) || (input.glance?.status === 'loading' && can.credit),

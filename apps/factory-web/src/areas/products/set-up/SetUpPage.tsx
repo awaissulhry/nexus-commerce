@@ -15,6 +15,9 @@ import { readTemplates } from '../styles/routing/builder/api'
 import { addSizes, archiveScale, createScale, getScale, listScales, reactivateScale, stylesOn, updateScale, updateSize, type ScaleRow, type ScaleView } from '../sizes/api'
 import { answersOf, codeOf, heldOf, hexOf, kindPatch, SETUP_NS, sizesOf, type Form } from './model'
 import { SetUpView, type SetUpActions, type SetUpModel } from './view/SetUpView'
+import { sized } from '../../../lib/size'
+import { sizeCodeOf } from '@nexus/factory-domain/product/commerce-import/size-lists'
+import { sizeListWord } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Products › Product set-up: the four short lists behind a product on one page: sizes, colours and logos, the choices a customer has, and the
@@ -177,7 +180,7 @@ function SetUp() {
     if (!form) return
     if (form.kind === 'SIZE') {
       const { scale, size } = form
-      return void act(() => updateSize(api, scale.id, size, { status: 'ARCHIVED' }), () => t('said.off', { name: size.label ?? size.code }), (answer) => updateSize(api, scale.id, sizeIn(answer, size.code), { status: 'ACTIVE' }), readSizes)
+      return void act(() => updateSize(api, scale.id, size, { status: 'ARCHIVED' }), () => t('said.off', { name: size.label ?? sized(size.code) }), (answer) => updateSize(api, scale.id, sizeIn(answer, size.code), { status: 'ACTIVE' }), readSizes)
     }
     if (form.kind === 'LIST' && form.scale) {
       const { scale } = form
@@ -206,7 +209,11 @@ function SetUp() {
     onOpenList: openList,
     onOpenChoice: openChoice,
     onOpenSize: (scale, code) => void getScale(api, scale.id).then((read) => live.current && open({ kind: 'SIZE', scale, size: sizeIn(read, code), label: sizeIn(read, code).label ?? '' }), () => toast(t('failed'), 'danger')),
-    onAddSize: (scale, code) => act(() => addSizes(api, scale, [{ code }] as Parameters<typeof addSizes>[2], null), () => t('said.sizeIn', { size: code, name: scale.name }), (answer) => updateSize(api, scale.id, sizeIn(answer, code), { status: 'ARCHIVED' }), readSizes),
+    onAddSize: (scale, typed) => {
+      // "39-42" is the size as the shop writes it; the list keeps it by its safe code and shows it as typed.
+      const code = sizeCodeOf(typed) ?? typed
+      return act(() => addSizes(api, scale, [{ code, ...(sizeListWord(code, typed) ? { label: sizeListWord(code, typed) } : {}) }] as Parameters<typeof addSizes>[2], null), () => t('said.sizeIn', { size: typed, name: scale.name }), (answer) => updateSize(api, scale.id, sizeIn(answer, code), { status: 'ARCHIVED' }), readSizes)
+    },
     onAddAnswer: (group, name) =>
       act(() => addValue(api, group.id, { code: codeOf(name, group.values.map((value) => value.code)), name }), () => t('said.added', { name }), (answer) => moveValue(api, group.id, answer.values.find((one) => one.name === name && one.status === 'ACTIVE')!, 'archive'), readChoices),
     onSave: save,

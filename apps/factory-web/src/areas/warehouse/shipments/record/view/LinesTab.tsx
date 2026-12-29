@@ -15,6 +15,7 @@ import { OrderProgressCard } from './OrderProgressCard'
 // F-OP-130 (order page N6, R-5): the lines grouped by order and PO; another order of the customer joins a DRAFT, or leaves it.
 import { lineGroups, offersTakeOff, orderWords, shipmentOrders, takeOffHeld } from '../../model'
 import { DEPTH_NS } from '../../queue/shared/depth'
+import { sized } from '../../../../../lib/size'
 
 const CHECK_ICON = { ok: CircleCheck, open: CircleAlert, warn: TriangleAlert, notNeeded: CircleMinus } as const
 
@@ -43,7 +44,7 @@ export function LinesTab({ shipment, checks, model, actions, depth }: { shipment
   const parcelName = (parcel: Parcel) => t('cartons.name', { seq: parcel.seq, count: shipment.parcels.length })
   const contents = (parcel: Parcel) => {
     const inside = shipment.lines.filter((line) => line.parcelId === parcel.id)
-    return inside.length === 0 ? t('cartons.empty') : inside.map((line) => `${line.size} ×${line.quantity}`).join(', ')
+    return inside.length === 0 ? t('cartons.empty') : inside.map((line) => `${sized(line.size)} ×${line.quantity}`).join(', ')
   }
   const garments = shipment.lines.reduce((sum, line) => sum + line.quantity, 0)
   const unplaced = shipment.lines.filter((line) => line.parcelId === null).reduce((sum, line) => sum + line.quantity, 0)
@@ -104,7 +105,7 @@ export function LinesTab({ shipment, checks, model, actions, depth }: { shipment
                     </span>
                     <span className="fw-sh-cell-sub">{line.styleName}</span>
                   </span>,
-                  <span key="z">{line.size}</span>,
+                  <span key="z">{sized(line.size)}</span>,
                   <span key="b" className="fw-sh-cell">
                     <span className="fw-sh-mono">{line.batchNumber ?? '—'}</span>
                     <span className="fw-sh-cell-sub">{line.workOrderNumber}</span>
@@ -166,7 +167,7 @@ export function LinesTab({ shipment, checks, model, actions, depth }: { shipment
             <details className="fw-sh-details">
               <summary>{t('lines.serialList')}</summary>
               <ul className="fw-sh-list fw-sh-mono">
-                {shipment.lines.flatMap((line) => line.serials.map((serial) => <li key={serial.id}>{`${serial.serial} · ${line.styleCode} ${line.size}`}</li>))}
+                {shipment.lines.flatMap((line) => line.serials.map((serial) => <li key={serial.id}>{`${serial.serial} · ${line.styleCode} ${sized(line.size)}`}</li>))}
               </ul>
             </details>
           )}
@@ -213,7 +214,7 @@ export function LinesTab({ shipment, checks, model, actions, depth }: { shipment
                     ) : (
                       <span key="w">{t('list.kg', { value: weight })}</span>
                     ),
-                    <span key="s">{size}</span>,
+                    <span key="s">{sized(size)}</span>,
                     parcel.trackingNumber ? (
                       <span key="l" className="fw-sh-cell">
                         <Pill tone="success">{t('cartons.labelled')}</Pill>

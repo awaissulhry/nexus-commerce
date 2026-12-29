@@ -49,6 +49,8 @@ import { dayOrNull, factsOf, LINE_COLUMNS, may, type InquiryData, type LineData,
 import { inquiryRowExtras, type InquiryRowExtras } from './row-extras'
 // B-TH-094 (N17): production's answer on the row and the record.
 import { productionActionOf, productionInRecord, productionOf } from './production-view'
+import { companyDay } from '../../../core/zones'
+import { groupToday, lastDayOf } from '../../../core/today'
 
 /**
  * How inquiry rows become the contracts' views (B-W2b-295): the list's rows (their customer or prospect, what is asked in
@@ -92,8 +94,10 @@ export async function waitingMinutesOf(db: Reader, rows: readonly Pick<InquiryDa
   const minutes = new Map<string, number>()
   if (open.length === 0) return minutes
   const asked = await lastOutboundOf(db, open.filter((row) => waitingFor(row.status as InquiryStatus) === 'CUSTOMER').map((row) => row.id)) // B-CQ-050
-  const today = businessDate(now)
-  const oldest = open.map((row) => businessDate(row.receivedAt)).reduce((a, b) => (a < b ? a : b))
+  // How far back the calendars are read, for every company of the rows: the last day it is anywhere, and the first the oldest can be.
+  const days = await groupToday(db, now)
+  const today = lastDayOf(days)
+  const oldest = open.map((row) => businessDate(row.receivedAt, days.zone(row.companyId))).reduce((a, b) => (a < b ? a : b))
   const from = daysFrom(oldest, today) > WAITING_REACH_DAYS ? plusDays(today, -WAITING_REACH_DAYS) : plusDays(oldest, -2)
   const calendars = await workingCalendarsFor(db as Prisma.TransactionClient, ids(open.map((row) => row.companyId)).map((id) => ({ scope: 'COMPANY' as const, id })), { from, to: plusDays(today, 1) })
   const reach = new Date(`${plusDays(from, 1)}T00:00:00.000Z`)
@@ -184,6 +188,7 @@ export async function rowsOf(db: Reader, context: OfficeContext, rows: readonly 
   const styleOf = byId(styles)
   const linesOf = new Map<string, LineData[]>()
   for (const line of lines) linesOf.set(line.inquiryId, [...(linesOf.get(line.inquiryId) ?? []), line])
+  const days = await groupToday(db, now)
   const extras = await inquiryRowExtras(db, context, rows, linesOf) // B-TH-216
   return rows.map((row) => {
     const status = row.status as InquiryStatus
@@ -225,7 +230,7 @@ export async function rowsOf(db: Reader, context: OfficeContext, rows: readonly 
       picture: extras.get(row.id)?.picture ?? null,
       styleCount: extras.get(row.id)?.styleCount ?? 0,
       fileCounts: extras.get(row.id)?.files ?? null,
-      production: productionOf(row, businessDate(now)), // B-TH-094
+      production: productionOf(row, days.of(row.companyId)), // B-TH-094
     }
   })
 }
@@ -363,7 +368,7 @@ export async function inquiryViewOf(db: Reader, context: OfficeContext, row: Inq
     createdAt: toUtcIso(row.createdAt as Date),
     messageTo: await messageToOf(db, row, contact), // B-TH-043
     // ---- B-TH-094: the answer with who gave it (the record names people), and whether this reader types it.
-    production: await productionInRecord(db, row, businessDate(now)),
+    production: await productionInRecord(db, row, await companyDay(db, row.companyId, now)),
     productionAction: productionActionOf(context, row),
     // ---- end B-TH-094
     actions: {

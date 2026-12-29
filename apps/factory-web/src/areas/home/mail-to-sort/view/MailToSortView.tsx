@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Download, Image as ImageIcon, Inbox, MailQuestion, Paperclip, ShieldAlert } from 'lucide-react'
+import { AlertTriangle, Download, Image as ImageIcon, Inbox, Lock, MailQuestion, Paperclip, ShieldAlert } from 'lucide-react'
 import { Banner, EmptyState, Field, KeyValue, PressableRow } from '@nexus/ui/components'
 import { Button, Input, RadioCard, SegmentedControl, Spinner, Tag } from '@nexus/ui/primitives'
 import { DetailModal, Modal } from '../../../../lib/i18n/ds-parts'
@@ -33,6 +33,8 @@ import '../mail-to-sort.css'
 // B-W2b-397: team inboxes, the capture address and Create an inquiry.
 import { CopyCaptureAddress } from '../../mail/capture/view/CopyCaptureAddress'
 import { CreateInquiryButton } from '../../mail/create-inquiry/view/CreateInquiryButton'
+import { passOnTo } from '../../mail/team-inbox/model'
+import { PassOnDialog } from '../../mail/team-inbox/view/PassOnDialog'
 import { TeamInboxQueue, type TeamInboxActions } from '../../mail/team-inbox/view/TeamInboxQueue'
 import { TeamInboxTiles } from '../../mail/team-inbox/view/TeamInboxTiles'
 
@@ -53,6 +55,8 @@ export interface MailToSortActions {
   onAssign?: (mail: MailDetail, record: RecordCandidate) => Promise<boolean>
   onRelease?: (mail: MailDetail, reason: string) => Promise<boolean>
   onReject?: (mail: MailDetail, reason: PersonRejectReason, note: string) => Promise<boolean>
+  /** A mail of a customer the person does not look after, passed on; resolves null when it went, else why not (a key of `mail-depth`). */
+  onPassOn?: TeamInboxActions['onPassOn']
   onDownload?: (fileId: string) => void
   onShowPictures?: (show: boolean) => void
   onDismissNotice?: () => void
@@ -121,8 +125,11 @@ function SortNotice({ model, actions }: { model: MailToSortViewModel; actions?: 
 /** W0's list: the mail no record took, held mail and mail that could not be read (the "Mail to sort" tile). */
 function ToSortList({ model, actions }: { model: MailToSortViewModel; actions?: MailToSortActions }) {
   const t = useT('home')
+  const td = useT('mail-depth')
   const locale = useLocale()
   const { items, more, problem } = model.mails
+  const others = items?.filter((mail) => mail.closed).length ?? 0
+  const inboxName = (id: string | null | undefined) => (id && model.inboxes?.inboxes.status === 'ready' ? model.inboxes.inboxes.data.inboxes.find((inbox) => inbox.id === id)?.name : undefined)
   // gh-b-33 (V02-P11): without the right the list says so once, as a refusal: no filter that cannot help, no error with Try again.
   const refused = problem === MAY_NOT_SORT
   return (
@@ -140,7 +147,8 @@ function ToSortList({ model, actions }: { model: MailToSortViewModel; actions?: 
         )}
         {items && items.length > 0 && (
           <span className="fw-mts-count" role="status">
-            {t(more ? 'mailToSort.countMore' : 'mailToSort.count', { count: items.length })}
+            {t(more ? 'mailToSort.countMore' : 'mailToSort.count', { count: items.length - others })}
+            {others > 0 && ` · ${td('passOn.count', { count: others })}`}
           </span>
         )}
       </div>
@@ -162,6 +170,25 @@ function ToSortList({ model, actions }: { model: MailToSortViewModel; actions?: 
           {items.map((mail) => {
             const Icon = STATUS_ICON[mail.status as keyof typeof STATUS_ICON] ?? Inbox
             const look = statusLook(mail)
+            if (mail.closed) {
+              const lies = inboxName(mail.teamInboxId)
+              return (
+                <li key={mail.id}>
+                  <PressableRow stacked className="fw-mts-row" current={model.open?.id === mail.id} leading={<Lock size={18} />} label={td('passOn.line')} onClick={() => actions?.onOpen?.(mail.id)}>
+                    <span className="fw-mts-row-body">
+                      <span className="fw-mts-row-line">
+                        <span className="fw-mts-excerpt">{td('passOn.open')}</span>
+                        <time dateTime={mail.receivedAt}>{formatDateTime(mail.receivedAt, { locale })}</time>
+                      </span>
+                      <span className="fw-mts-tags">
+                        <Tag tone={look.tone}>{t(look.key)}</Tag>
+                        {lies && <Tag tone="neutral">{td('passOn.lies', { name: lies })}</Tag>}
+                      </span>
+                    </span>
+                  </PressableRow>
+                </li>
+              )
+            }
             return (
               <li key={mail.id}>
                 <PressableRow
@@ -216,6 +243,18 @@ function MailDetailModal({ model, actions }: { model: MailToSortViewModel; actio
   const detail = model.open?.detail ?? null
   const summary = detail ?? (model.open ? (model.mails.items?.find((mail) => mail.id === model.open?.id) ?? null) : null)
   const look = summary ? statusLook(summary) : null
+  if (summary?.closed) {
+    const read = model.inboxes?.inboxes.status === 'ready' ? model.inboxes.inboxes.data : { inboxes: [], mayManage: false }
+    return (
+      <PassOnDialog
+        key={summary.id}
+        to={passOnTo(summary, { ...read, me: model.inboxes?.me ?? '' })}
+        busy={model.busy ?? false}
+        onPass={actions?.onPassOn && ((change) => actions.onPassOn!(summary, change))}
+        onClose={() => actions?.onClose?.()}
+      />
+    )
+  }
   const open = (next: MailDialog) => {
     if (next === 'assign') actions?.onAssignOpen?.()
     setDialog(next)

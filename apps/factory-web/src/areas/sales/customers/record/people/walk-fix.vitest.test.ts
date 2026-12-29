@@ -12,19 +12,17 @@ const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'u
 const uncommented = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '')
 
 describe('W-03 (Z26): a section door lands under the record header, and does not jump when a later read lands', () => {
-  it('our anchors take the record frame\'s own band size (tokens before it measures), never a px; the kit stays as it is', () => {
+  it('the page keeps the room for its head, our anchors only the air under it, never a px; the kit stays as it is', () => {
     const css = uncommented(source('../view/people/people.css'))
-    expect(css).toContain('.fw-ca { --fw-ca-land: var(--fw-rcf-top, calc(var(--nds-space-48) + var(--nds-space-16))); }')
+    expect(css).toContain('.fw-ca { --fw-ca-land: var(--nds-space-8); }')
     // Every section of the tab and the answer line above them: the tab's own ids, direct children of its root.
     const anchors = [PEOPLE_ANSWER_ID, ...PEOPLE_SECTIONS].map((id) => `#${id}`).join(', ')
     expect(css).toContain(`.fw-ca > :is(${anchors}) { scroll-margin-top: var(--fw-ca-land); }`)
     // A row's own address (a chip, "In People ↑", Copy link) lands on the same line.
     expect(css).toMatch(/\.fw-ca-row \{[^}]*scroll-margin-top: var\(--fw-ca-land\);[^}]*\}/)
     expect(css).not.toMatch(/scroll-margin-top:\s*\d+px/)
-    // The name we lean on is the record frame's: its band + 16 px, measured (the docked thread starts on the same line).
-    const frame = source('../../../../_shared/record-frame/RecordFrame.tsx')
-    expect(frame).toContain('const top = (band?.getBoundingClientRect().height ?? 0) + 16')
-    expect(frame).toContain("element.style.setProperty('--fw-rcf-top', `${Math.round(top)}px`)")
+    // The head is measured by the page that scrolls, for every record and every press (lib/head-room).
+    expect(source('../../../../../shell/office/view/OfficeShellView.tsx')).toContain("useHeadRoom(body, '.fw-office-page', '.fw-office-subheader', model.path)")
     // The section kit is used in place, never edited: its 4 px margin stays (ours wins on our ids).
     expect(source('../../../../../lib/record-sections/record-sections.css')).toContain('.fw-pt-sec { container: sec / inline-size; min-width: 0; scroll-margin-top: var(--nds-space-4); }') // owb-b5 (w5.1): the kit's rules moved with it
     expect(source('../view/people/PeopleTab.tsx')).toContain('<div className="fw-pt fw-ca">')

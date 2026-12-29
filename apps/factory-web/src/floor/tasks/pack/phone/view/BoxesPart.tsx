@@ -12,6 +12,7 @@ import { isSizeCode, SizeChip } from '../../../../basket/check/SizeChip'
 import type { Boxes, BoxRow } from '../api'
 import { dayWord } from '../model'
 import { BOX_NS, boxLine, OnlyNamedBox, PiecePic, shortDay } from './parts'
+import { sized } from '../../../../../lib/size'
 import './box.css'
 
 /**
@@ -29,7 +30,7 @@ export function BoxesPart({ boxes, tone, rtl, now, onOpen }: { readonly boxes: B
         <HomeSection id="fw-px-boxes" words={t('home.title')} count={boxes.toPack.length} tone={tone}>
           {first ? <FirstBox row={first} today={boxes.today} t={t} now={now} onOpen={() => onOpen(first)} /> : null}
           {rest.length > 0 ? (
-            <ul className="fw-bkc-list" aria-label={t('home.title')}>
+            <ul className="fw-bkc-list fw-px-boxlist" aria-label={t('home.title')}>
               {rest.map((row) => (
                 <li key={row.shipmentId}>
                   <BoxLine row={row} today={boxes.today} t={t} now={now} rtl={rtl} onOpen={() => onOpen(row)} />
@@ -42,7 +43,7 @@ export function BoxesPart({ boxes, tone, rtl, now, onOpen }: { readonly boxes: B
       ) : null}
       {boxes.packed.length > 0 ? (
         <HomeSection id="fw-px-packed" words={t('home.packedHead')} count={boxes.packed.length} tone="cyan">
-          <ul className="fw-bkc-list" aria-label={t('home.packedHead')}>
+          <ul className="fw-bkc-list fw-px-boxlist" aria-label={t('home.packedHead')}>
             {boxes.packed.map((row) => (
               <li key={row.shipmentId}>
                 <BoxLine row={row} today={boxes.today} t={t} now={now} rtl={rtl} onOpen={() => onOpen(row)} />
@@ -62,7 +63,7 @@ export function BoxesWait({ boxes, rtl, now, onOpen, onAll }: { readonly boxes: 
   return (
     <section className="fw-px-wait" aria-label={words}>
       <h2 className="fw-floor-section-title">{words}</h2>
-      <ul className="fw-bkc-list">
+      <ul className="fw-bkc-list fw-px-boxlist">
         {boxes.toPack.map((row) => (
           <li key={row.shipmentId}>
             <BoxLine row={row} today={boxes.today} t={t} now={now} rtl={rtl} onOpen={() => onOpen(row.shipmentId)} />
@@ -162,7 +163,7 @@ function FirstBox({ row, today, t, now, onOpen }: { readonly row: BoxRow; readon
             <PiecePic piece={piece} size="board" now={now} />
             <span className="fw-px-pic-words">
               {piece.size ? `${t('size')} ` : t('madeToMeasure')}
-              {piece.size ? <bdi>{piece.size}</bdi> : null}
+              {piece.size ? <bdi>{sized(piece.size)}</bdi> : null}
               {piece.quantity > 1 ? <strong>{` × ${piece.quantity}`}</strong> : null}
             </span>
           </li>
@@ -187,7 +188,7 @@ function BoxLine({ row, today, t, now, rtl, onOpen }: { readonly row: BoxRow; re
         <bdi className="fw-bkc-id">{row.customer}</bdi>
         <span className="fw-px-sub">{[boxLine(t, row), row.package ? t('home.pieces', { count: row.pieces }) : null].filter(Boolean).join(' · ')}</span>
         <OnlyNamedBox row={row} t={t} />
-        {row.contents.length === 1 && piece?.size && !isSizeCode(piece.size) ? <bdi className="fw-bkc-size">{piece.size}</bdi> : null}
+        {row.contents.length === 1 && piece?.size && !isSizeCode(piece.size) ? <bdi className="fw-bkc-size">{sized(piece.size)}</bdi> : null}
         <span className="fw-bkc-chips fw-px-chips">
           <DayFlag row={row} today={today} t={t} />
           <StateFlagOf row={row} t={t} />

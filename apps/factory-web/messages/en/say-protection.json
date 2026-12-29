@@ -24,6 +24,9 @@
   "undone_one": "The question is open again.",
   "undone_other": "The {count} questions are open again.",
   "undoneSome": "Open again, but not for: {names}. Answer there again.",
+  "undoneNot": "Not taken back: {names}. Answer there again.",
+  "stands_one": "The first answer stands again: “{names}” does not protect. Please look at it once more.",
+  "stands_other": "The first answers stand again: these {count} do not protect: {names}. Please look at them once more.",
   "problem": {
     "lost": "No answer came. Press again: nothing is done twice.",
     "failed": "It is not saved. Try again.",
@@ -45,6 +48,7 @@
     "no_other": "These {count} do not protect",
     "tickFirst": "Tick a product first",
     "began": "ordered or made before",
+    "saidNo": "somebody said no, without a reason",
     "unknown": "we do not know this word",
     "declare_one": "{count} of them usually protects, or was ordered, made or sold before. Only a person who keeps the declarations of conformity can say that it does not protect, with a reason.",
     "declare_other": "{count} of them usually protect, or were ordered, made or sold before. Only a person who keeps the declarations of conformity can say that they do not protect, with a reason.",

@@ -64,3 +64,8 @@
 .nds-ag-wrap.fw-fit[data-close] .ag-root-wrapper {
   --ag-cell-horizontal-padding: var(--nds-grid-cell-pad-x-compact);
 }
+/* Not the cells of the buttons at the end: the design system sizes that column once, by its buttons, and does not look again. Else a list had two
+   widths for it, by what it went through. */
+.nds-ag-wrap.fw-fit[data-close]:not([data-density='compact']) :is(.ag-grid-pinned-right-cells, .ag-pinned-right-header) :is(.ag-cell, .ag-header-cell) {
+  --ag-cell-horizontal-padding: var(--nds-grid-cell-pad-x);
+}

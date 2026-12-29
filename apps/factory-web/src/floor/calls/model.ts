@@ -122,6 +122,15 @@ export function ticksOf(view: { readonly ticks: TickState; readonly refusal: { r
 export const shownCalls = (calls: readonly CallForMe[], sent: SentAnswers, cards: Cards = {}): CallForMe[] =>
   calls.filter((call) => (call.closed ? cards[call.id]?.stage !== 'gone' : sent[call.id]?.step !== 'SOLVED' || sent[call.id]?.ticks === 'refused'))
 
+/**
+ * Which card has to come into sight now, by its place in the list; null: none. A person hurt whose card was not there at the last draw, whatever is open;
+ * else, when "1 more call" was pressed just now, the first card that was behind it.
+ */
+export function cardToShow(before: { readonly all: boolean; readonly ids: readonly string[] }, shown: readonly Pick<CallForMe, 'id' | 'hurt' | 'closed'>[], all: boolean, first: number): number | null {
+  const hurt = shown.findIndex((call) => call.hurt && !call.closed && !before.ids.includes(call.id))
+  return hurt >= 0 ? hurt : all && !before.all ? first : null
+}
+
 /** The call whose notice was touched first; a person hurt still stands before every other call. */
 export function firstOf(calls: readonly CallForMe[], tapped: string | null): readonly CallForMe[] {
   const one = tapped === null ? undefined : calls.find((call) => call.id === tapped)

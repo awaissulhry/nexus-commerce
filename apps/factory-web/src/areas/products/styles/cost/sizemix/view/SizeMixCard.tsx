@@ -9,6 +9,7 @@ import { decimalText } from '../../../model'
 import type { VersionRow } from '../../versions/api'
 import { CS_NS, type CostSheetAbilities, type Phrase, type Read } from '../../versions/model'
 import { mixDraft, mixHeld, mixProblems, mixShares, seasonChoices, setOf, type MixDraft, type SizeWeightsView } from '../model'
+import { sized } from '../../../../../../lib/size'
 
 export interface SizeMixModel {
   readonly sizes: readonly string[]
@@ -91,7 +92,7 @@ export function SizeMixCard({ model, actions }: { model: SizeMixModel; actions?:
           <SummaryTable
             label={header}
             stackOnPhone
-            columns={[t('mix.col.for'), ...model.sizes.map((size) => (size === model.baseSize ? t('steps.baseSizeOption', { size }) : size)), t('mix.col.actions')]}
+            columns={[t('mix.col.for'), ...model.sizes.map((size) => (size === model.baseSize ? t('steps.baseSizeOption', { size }) : sized(size))), t('mix.col.actions')]}
             align={[undefined, ...model.sizes.map(() => 'right' as const), 'right']}
             rows={sets.map((set) => ({
               id: set.seasonId ?? 'every',
@@ -169,7 +170,7 @@ function MixDialog({ view, model, actions, seasonId }: { view: SizeWeightsView; 
           ))}
         </div>
         {shares.length > 0 ? (
-          <p className="fw-st-hint">{t('mix.shares', { shares: shares.map((entry) => `${entry.size} ${decimalText(entry.sharePct, locale, 1)} %`).join(' · ') })}</p>
+          <p className="fw-st-hint">{t('mix.shares', { shares: shares.map((entry) => `${sized(entry.size)} ${decimalText(entry.sharePct, locale, 1)} %`).join(' · ') })}</p>
         ) : (
           kept && <Banner tone="warning" title={t('mix.clearWarning')} />
         )}

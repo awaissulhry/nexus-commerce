@@ -101,7 +101,7 @@
 .fw-ld-word {
   max-width: 100%;
   overflow: hidden;
-  font-size: var(--nds-font-size-sm);
+  font-size: 1rem;
   font-weight: var(--nds-font-weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -127,6 +127,14 @@
 }
 /* 320 px: the words of a chip take two lines */
 @media (max-width: 339.98px) {
+  .fw-ld-chip {
+    gap: var(--nds-space-4);
+    padding-inline: var(--nds-space-8);
+    white-space: normal;
+  }
+}
+/* The same on a page that is drawn larger ("Large words"): it has less room than the phone is wide. */
+@container nds-floor-frame (max-width: 339.98px) {
   .fw-ld-chip {
     gap: var(--nds-space-4);
     padding-inline: var(--nds-space-8);
@@ -327,8 +335,8 @@
   background: transparent;
   text-align: start;
 }
-.fw-ld-row-main > .nds-floor-btn-label,
-.fw-ld-card > .nds-floor-btn-label {
+.nds-floor-btn.fw-ld-row-main > .nds-floor-btn-label,
+.nds-floor-btn.fw-ld-card > .nds-floor-btn-label {
   display: flex;
   flex: 1 1 auto;
   align-items: center;
@@ -427,7 +435,7 @@
     width: 20px;
     height: 20px;
   }
-  .fw-ld-group .fw-ld-row-main > .nds-floor-btn-label {
+  .fw-ld-group .nds-floor-btn.fw-ld-row-main > .nds-floor-btn-label {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
@@ -819,7 +827,7 @@
   .nds-floor-btn.fw-ld-row-main {
     padding: var(--nds-space-10) var(--nds-space-8);
   }
-  .fw-ld-row-main > .nds-floor-btn-label {
+  .nds-floor-btn.fw-ld-row-main > .nds-floor-btn-label {
     gap: var(--nds-space-8);
   }
   .fw-ld-row[data-step] {
@@ -898,7 +906,7 @@
   margin: 0;
 }
 /* the window: three purple tiles in two columns; the odd last one takes the row (no hole beside it) */
-.fw-ld-need {
+.fw-floor-dialog-body.fw-ld-need {
   display: grid;
   gap: var(--nds-space-12);
 }

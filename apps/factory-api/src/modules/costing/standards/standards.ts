@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { costingCurrency, type CostingMaterial } from '@nexus/factory-domain/costing/inputs'
 import { COSTING_STANDARDS_MANAGE, COSTING_VIEW } from '@nexus/factory-domain/costing/permissions'
 import { cellView, exactCell, missingView, prepareSheet } from '@nexus/factory-domain/costing/sheet'
@@ -36,9 +36,11 @@ import { finishedItemFor } from '../../inventory/finished/post'
 import { REVISION_COLUMNS } from '../../product/bom/store'
 import { contextOf } from '../../product/materials/store'
 import { postCostsInCommand } from '../actual/post'
-import { frozenStandards, lockedPeriods, romeDay, standardFor, unique, type Reader } from '../actual/store'
+import { frozenStandards, lockedPeriods, bookDay, standardFor, unique, type Reader } from '../actual/store'
 import { dayOf } from '../inputs'
 import { loadCostFacts, STYLE_COLUMNS } from '../store'
+import { groupToday, onItsDay } from '../../../core/today'
+import { companyZone } from '../../../core/zones'
 
 /**
  * Standard costs (B-W2a-21; FIN-024; design finance.costing "Standard cost per item"): what one base unit of an item should
@@ -126,8 +128,8 @@ function viewOf(row: StandardRow, item: ItemRow, today: string): StandardCostVie
 
 async function viewsOf(db: Reader, rows: readonly StandardRow[]): Promise<StandardCostRecordView[]> {
   const items = new Map((await db.item.findMany({ where: { id: { in: unique(rows.map((row) => row.itemId)) } }, select: ITEM_COLUMNS })).map((row) => [row.id, row]))
-  const today = businessDate(serverClock.now())
-  return rows.map((row) => ({ ...viewOf(row, items.get(row.itemId)!, today), breakdown: asMoney('cost', (row.breakdown ?? null) as unknown) }))
+  const today = await groupToday(db, serverClock.now())
+  return rows.map((row) => ({ ...viewOf(row, items.get(row.itemId)!, today.of(row.companyId)), breakdown: asMoney('cost', (row.breakdown ?? null) as unknown) }))
 }
 
 const strip = ({ breakdown: _breakdown, ...view }: StandardCostRecordView): StandardCostView => view
@@ -141,6 +143,7 @@ export const standardWall = (actor: Actor): Prisma.StandardCostWhereInput => sco
 export async function listStandards(caller: CommandCaller, query: StandardsQuery): Promise<{ standards: StandardCostView[]; nextCursor: string | null }> {
   const actor = actorOf(contextOf(caller))
   const on = query.on ? dateOf(query.on) : null
+  const today = await caller.withClient((db) => groupToday(db, serverClock.now()))
   const where: Prisma.StandardCostWhereInput = {
     AND: [
       standardWall(actor),
@@ -155,7 +158,7 @@ export async function listStandards(caller: CommandCaller, query: StandardsQuery
         item: ({ values }) => ({ itemId: { in: [...values] } }),
         kind: ({ values }) => ({ OR: values.map((kind) => ({ item: { is: { kind: kind === 'FINISHED' ? 'FINISHED' as const : { not: 'FINISHED' as const } } } })) }),
         source: ({ values }) => ({ source: { in: values as StandardCostView['source'][] } }),
-        validFrom: (ask) => dayWhere<Prisma.StandardCostWhereInput>(ask, { today: businessDate(serverClock.now()), column: (validFrom) => (validFrom ? { validFrom } : { id: { in: [] } }) }),
+        validFrom: (ask) => onItsDay(today, (day) => dayWhere<Prisma.StandardCostWhereInput>(ask, { today: day, column: (validFrom) => (validFrom ? { validFrom } : { id: { in: [] } }) })),
       }),
       query.cursor ? { id: { lt: query.cursor } } : {},
     ],
@@ -405,6 +408,7 @@ async function valueWaitingMoves(tools: CommandTools, standard: StandardRow) {
   const out = { moves: 0, workOrders: [] as { id: string; number: string }[], skipped: [] as { moveId: string; reason: string }[] }
   if (item.kind !== 'FINISHED') return out
   const from = dateOf(dayOf(standard.validFrom))
+  const zone = await companyZone(tx, standard.companyId)
   const sites = (await tx.site.findMany({ where: { companyId: standard.companyId }, select: { id: true } })).map((site) => site.id)
   const waiting = await tx.stockMove.findMany({
     where: {
@@ -422,11 +426,11 @@ async function valueWaitingMoves(tools: CommandTools, standard: StandardRow) {
     orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }],
   })
   const validTo = standard.validTo ? dayOf(standard.validTo) : null
-  const inPeriod = waiting.filter((move) => romeDay(move.occurredAt) >= dayOf(standard.validFrom) && (validTo === null || romeDay(move.occurredAt) <= validTo))
+  const inPeriod = waiting.filter((move) => bookDay(move.occurredAt, zone) >= dayOf(standard.validFrom) && (validTo === null || bookDay(move.occurredAt, zone) <= validTo))
   if (inPeriod.length === 0) return out
   const locks = await lockedPeriods(tx, standard.companyId)
   const open = inPeriod.filter((move) => {
-    const day = romeDay(move.occurredAt)
+    const day = bookDay(move.occurredAt, zone)
     const lock = locks.find((period) => period.periodStart <= day && day <= period.periodEnd)
     if (lock) out.skipped.push({ moveId: move.id, reason: `Its day ${day} is in the locked period ${lock.periodStart} to ${lock.periodEnd}: it stays unvalued.` })
     else if (item.currency !== standard.currency) out.skipped.push({ moveId: move.id, reason: `The item is kept in ${item.currency}, the standard in ${standard.currency}: no exchange rates.` })

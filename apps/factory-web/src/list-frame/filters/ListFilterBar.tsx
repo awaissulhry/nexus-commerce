@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { Banner, EmptyState } from '@nexus/ui/components'
 import { useCardList } from '@nexus/ui/grid/card-list/index'
 import { FilterBar, type FilterBarLabels, type FilterDimension } from '@nexus/ui/patterns'
@@ -8,11 +8,11 @@ import { Button } from '@nexus/ui/primitives'
 import { withAsk, type Ask, type ChoiceAsk, type ChoiceField, type DayAsk, type DayWord, type RangeAsk } from '@nexus/factory-domain/views/filters/spec'
 import { sameTerm } from '@nexus/factory-domain/views/filters/term'
 import { useDsLabels } from '../../lib/i18n/ds-labels'
-import { formatDate, formatMoney } from '../../lib/i18n/format'
+import { formatMoney } from '../../lib/i18n/format'
 import { useLocale, useT } from '../../lib/i18n/provider'
 import { WithMessages } from '../../record-panels/i18n'
 import { useListFilterHost, type FilterChoice, type ListFilterHost } from './host'
-import { boundText, fieldsFor, fits, rangeTyped, readFilter, stillTyped, unusable, windowTyped, type ListFilter } from './model'
+import { boundText, dayInWords, fieldsFor, fits, rangeTyped, readFilter, stillTyped, unusable, windowTyped, withDays, withoutDays, type ListFilter } from './model'
 import { barButtonBefore } from './focus'
 import './filters.css'
 
@@ -176,6 +176,37 @@ function Bar({ filter, host }: { filter: ListFilter; host: ListFilterHost }) {
   const pickedOf = (key: string) => (read.asks.get(key) as ChoiceAsk | undefined)?.values ?? []
   const choices = useChoices(host, spec.list, choiceFields, pickedOf, phone ? touched : open, filter.party)
 
+  const labels = useMemo<FilterBarLabels>(
+    () => ({
+      show: t('bar.show'),
+      hide: t('bar.hide'),
+      toggleName: (isOpen) => t(isOpen ? 'bar.hideName' : 'bar.showName'),
+      filters: t('bar.filters'),
+      filtersButton: (on) => t('bar.button', { count: on }),
+      on: (count) => t('bar.on', { count }),
+      clear: t('bar.clear'),
+      nothingToClear: t('bar.nothingToClear'),
+      done: t('bar.done'),
+      close: ds.modal.close,
+      all: ds.multiSelect.all,
+      selected: ds.multiSelect.selected,
+      picker: ds.multiSelect,
+      day: (iso) => dayInWords(iso, locale),
+      window: (from, to) => {
+        const day = (iso: string) => dayInWords(iso, locale)
+        return from && to ? t('bar.window', { from: day(from), to: day(to) }) : from ? t('bar.windowFrom', { from: day(from) }) : t('bar.windowTo', { to: day(to) })
+      },
+      // A box keeps its name while one types: without the days the label says.
+      from: (field) => t('bar.from', { field: withoutDays(field) }),
+      to: (field) => t('bar.to', { field: withoutDays(field) }),
+      min: t('bar.min'),
+      max: t('bar.max'),
+      minimum: (field) => t('bar.minimum', { field }),
+      maximum: (field) => t('bar.maximum', { field }),
+    }),
+    [t, ds, locale],
+  )
+
   const dimensions = fields.filter((field) => !filter.hide?.includes(field.key) || read.asks.has(field.key)).flatMap((field): FilterDimension[] => {
     const label = filter.labels?.[field.key] ?? t(`field.${field.key}`)
     if (field.kind === 'choice') {
@@ -210,7 +241,9 @@ function Bar({ filter, host }: { filter: ListFilter; host: ListFilterHost }) {
         },
         {
           key: `${field.key}.window`,
-          label: t('fromTo', { field: label }),
+          // The two boxes are the browser's: they write a day in ITS order (05/12 is the 12th of May in one set to American English), whatever the
+          // page speaks. So what the list asks stands beside their name in words; the closed bar says it by itself.
+          label: withDays(t('fromTo', { field: label }), (open || phone) && (now?.from || now?.to) ? labels.window(now.from ?? '', now.to ?? '') : null),
           kind: 'dateRange',
           from,
           to,
@@ -248,36 +281,11 @@ function Bar({ filter, host }: { filter: ListFilter; host: ListFilterHost }) {
     ]
   })
 
-  const labels = useMemo<FilterBarLabels>(
-    () => ({
-      show: t('bar.show'),
-      hide: t('bar.hide'),
-      toggleName: (isOpen) => t(isOpen ? 'bar.hideName' : 'bar.showName'),
-      filters: t('bar.filters'),
-      filtersButton: (on) => t('bar.button', { count: on }),
-      on: (count) => t('bar.on', { count }),
-      clear: t('bar.clear'),
-      nothingToClear: t('bar.nothingToClear'),
-      done: t('bar.done'),
-      close: ds.modal.close,
-      all: ds.multiSelect.all,
-      selected: ds.multiSelect.selected,
-      picker: ds.multiSelect,
-      day: (iso) => formatDate(`${iso}T12:00:00Z`, { locale }),
-      window: (from, to) => {
-        const day = (iso: string) => formatDate(`${iso}T12:00:00Z`, { locale })
-        return from && to ? t('bar.window', { from: day(from), to: day(to) }) : from ? t('bar.windowFrom', { from: day(from) }) : t('bar.windowTo', { to: day(to) })
-      },
-      from: (field) => t('bar.from', { field }),
-      to: (field) => t('bar.to', { field }),
-      min: t('bar.min'),
-      max: t('bar.max'),
-      minimum: (field) => t('bar.minimum', { field }),
-      maximum: (field) => t('bar.maximum', { field }),
-    }),
-    [t, ds, locale],
-  )
   const frame = useRef<HTMLDivElement>(null)
+  // The page's title is level 1 and the bar stands right under it: its heading is level 2 for who listens (the design system draws it as level 3).
+  useLayoutEffect(() => {
+    frame.current?.querySelector('.nds-fpanel-head > h3')?.setAttribute('aria-level', '2')
+  })
   const clear = () => {
     stopAll()
     setTyped({})

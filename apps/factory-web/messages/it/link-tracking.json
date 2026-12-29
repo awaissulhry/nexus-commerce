@@ -73,13 +73,13 @@
     "delivered": "Consegnato il",
     "returned": "Tornato a noi il",
     "carrier": "Corriere",
-    "shipment": "Spedizione",
+    "note": "DDT",
     "ourOrder": "Il vostro numero d'ordine"
   },
   "where": {
     "title": "Dove si trova",
     "sub": "Le ultime notizie della vostra spedizione, nella vostra lingua.",
-    "steps": "Dove si trova la spedizione {number}",
+    "steps": "Dove si trova la vostra consegna",
     "shared_one": "Questa spedizione porta il vostro ordine {order} e {count} pezzo di altri ordini.",
     "shared_other": "Questa spedizione porta il vostro ordine {order} e {count} pezzi di altri ordini."
   },
@@ -119,7 +119,6 @@
     "PACKING_LIST": "Packing list",
     "DECLARATION_OF_CONFORMITY": "Dichiarazione UE di conformità",
     "USER_INFORMATION": "Nota informativa del fabbricante",
-    "packingListOf": "Packing list {number}",
     "styled": "{kind} · {style}"
   },
   "papers": {
@@ -164,11 +163,11 @@
     "button": "Trova la mia spedizione",
     "enter": "Potete cercare anche con Invio.",
     "again": "Cerca un altro ordine",
-    "foundLabel": "Spedizioni di questo ordine",
+    "foundLabel": "Consegne di questo ordine",
     "several_one": "Questo ordine è partito in {count} spedizione. Sceglietela:",
     "several_other": "Questo ordine è partito in {count} spedizioni. Sceglietene una:",
-    "pickLeft": "Spedizione {number} · partita il {date}",
-    "pickPacked": "Spedizione {number} · imballata",
+    "pickLeft": "Consegna {name} · partita il {date}",
+    "pickPacked": "Consegna {name} · imballata",
     "checking": "Un rapido controllo di questo browser, poi cerchiamo…",
     "error": "La ricerca non ci è arrivata. Controllate la connessione e riprovate.",
     "wait_one": "Troppe ricerche: attendete {count} minuto, poi riprovate.",
@@ -207,6 +206,6 @@
     "label": "Numero di tracciamento",
     "noLive": "Nessun tracciamento in tempo reale",
     "track": "Segui ›",
-    "trackOf": "Segui la spedizione {number} sul sito del corriere (si apre in una nuova scheda)"
+    "trackOf": "Segui {number} sul sito del corriere (si apre in una nuova scheda)"
   }
 }

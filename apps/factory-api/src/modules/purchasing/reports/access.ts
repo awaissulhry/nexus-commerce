@@ -11,7 +11,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { officeContextOf, type Reader } from '../store'
-import { companyDay } from '../../../core/zones'
+import { dayToSay, groupToday, zoneToSay } from '../../../core/today'
 
 /**
  * Who reads a purchasing report and of what (B-W2b-350). The office caller needs purchasing.reports.view over the screen's
@@ -74,7 +74,8 @@ export async function placeOf(db: Reader, caller: CommandCaller, query: { readon
     site = { id: row.id, code: row.code, name: row.name }
   }
   const now = serverClock.now()
-  const today = await companyDay(db, companyId ?? null, now)
+  const days = await groupToday(db, now)
+  const today = dayToSay(days, companyId)
   const period = periodOf(query, today)
   const problems = periodProblems(period, today)
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
@@ -96,7 +97,7 @@ export async function placeOf(db: Reader, caller: CommandCaller, query: { readon
     companyCurrency,
     site,
     period,
-    span: spanOf(period),
+    span: spanOf(period, zoneToSay(days, companyId)),
     today,
     now,
     sight: { orders: seesOrders, values: heldGrains(actor).has('cost') },

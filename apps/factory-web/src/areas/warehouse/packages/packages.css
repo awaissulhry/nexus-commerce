@@ -25,11 +25,13 @@
   font-size: var(--nds-font-size-sm);
   line-height: 20px;
 }
+/* the words and their count in one line; on a phone the button goes under them */
 .fw-opk-group {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--nds-space-12);
+  gap: var(--nds-space-8) var(--nds-space-12);
 }
 
 /* ── one card ── */
@@ -104,7 +106,8 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-/* What to look at first is a sentence: it wraps inside the card, a pill is one line by itself. */
+/* What to look at first is a sentence, and whom it waits for can have a long name: it wraps inside the card, a pill is one line by itself. */
+.fw-opk-card .nds-pill,
 .fw-opk-facts .nds-pill {
   height: auto;
   white-space: normal;
@@ -204,7 +207,7 @@
   gap: var(--nds-space-8);
   margin: 0;
   font-size: var(--nds-font-size-md-minus);
-  font-weight: var(--nds-font-weight-regular);
+  font-weight: var(--nds-font-weight-normal);
 }
 .fw-opk-ask h4 svg {
   flex: none;
@@ -368,6 +371,11 @@
 }
 .fw-opk-list li > span:not(.fw-opk-pic) {
   flex: 1 1 auto;
+}
+/* Its button keeps its words in one piece: on a phone the piece's own words take the lines. */
+.fw-opk-list li > .nds-btn {
+  flex: none;
+  white-space: nowrap;
 }
 .fw-opk-hint {
   display: flex;

@@ -16,6 +16,7 @@ import { SizesDepth } from './depth/SizesDepth'
 import { useLibraryImport } from './depth/use-library-import'
 // B-W2b-362: Measurement templates (B-W1-17), the second view.
 import { TemplatesList } from './templates/TemplatesList'
+import { pageDayOf } from '../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/products/sizes` (SCR-049): the size scales the person may read (product.styles.view), live size_scale.*
@@ -104,7 +105,7 @@ function Container() {
 
   const exportCsv = (ids: string[]) => {
     const picked = (rows.items ?? []).filter((row) => ids.includes(row.id))
-    downloadCsv(`size-scales-${new Date().toISOString().slice(0, 10)}.csv`, scalesCsv(picked, { header: ['csv.code', 'csv.name', 'csv.sizes', 'csv.sizeCount', 'csv.styles', 'csv.status'].map((key) => t(key)), status: (status) => t(`status.${status}`) }))
+    downloadCsv(`size-scales-${pageDayOf(new Date())}.csv`, scalesCsv(picked, { header: ['csv.code', 'csv.name', 'csv.sizes', 'csv.sizeCount', 'csv.styles', 'csv.status'].map((key) => t(key)), status: (status) => t(`status.${status}`) }))
   }
 
   const archiveMany = async (ids: string[], reason: string): Promise<boolean> => {

@@ -12,6 +12,7 @@ import type { MeasurementSpecView } from '../api'
 import { approveHeld, missingCount, NO_SPEC, reopenHeld, specHeld, specRowsOf, startHeld, type SpecActions, type SpecModel } from '../spec-model'
 import { SizeTable } from './SizeTable'
 import { SpecDialogs } from './SpecDialogs'
+import { sized } from '../../../../../../lib/size'
 import '../spec.css'
 
 /**
@@ -119,7 +120,7 @@ function Ready({ view, model, actions }: { view: MeasurementSpecView; model: Spe
       info={
         <>
           <p>{t('spec.info')}</p>
-          {spec ? <p>{t('spec.legend', { base: base ?? '—' })}</p> : null}
+          {spec ? <p>{t('spec.legend', { base: sized(base) ?? '—' })}</p> : null}
           {spec?.status === 'APPROVED' && spec.approvedAt ? <p>{t('spec.approvedAt', { time: formatTime(spec.approvedAt, { locale }) })}</p> : null}
         </>
       }

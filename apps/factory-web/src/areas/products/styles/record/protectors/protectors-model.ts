@@ -1,5 +1,6 @@
 import { PLACEMENT_LIMITS, POCKET_STANDARD, PROTECTOR_LEVELS, type ProtectorLevel, type ProtectorPocket } from '@nexus/factory-domain/product/protectors/rules'
 import type { PlacementFinding, PlacementPatch, PlacementView, ProtectorChoice, ProtectorPlacementView } from './api'
+import { sized } from '../../../../../lib/size'
 
 /**
  * The Protector placement section's rules, pure (B-W2b-233; SCR-287; design products.styles › Sizes & measurements ›
@@ -69,7 +70,7 @@ export function sizesText(sizes: readonly string[], range: readonly string[]): {
   const outside = sizes.filter((size) => !range.includes(size))
   const first = range.indexOf(inRange[0] ?? '')
   const run = inRange.length >= 3 && outside.length === 0 && inRange.every((size, index) => range[first + index] === size)
-  if (run) return { key: 'protectors.sizes.run', params: { from: inRange[0]!, to: inRange[inRange.length - 1]! } }
+  if (run) return { key: 'protectors.sizes.run', params: { from: sized(inRange[0]!), to: sized(inRange[inRange.length - 1]!) } }
   return { key: 'protectors.sizes.some', params: { sizes: [...inRange, ...outside].join(', ') } }
 }
 

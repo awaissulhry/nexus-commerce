@@ -6,7 +6,7 @@ import type { AloneCall, PhoneAlarm } from './api'
 /** "Ring this phone when somebody needs help", without React: what this phone can do now, and what the step shows. */
 
 export type AlarmStanding =
-  /** Nothing to offer: a shared tablet, or a person whom no call for help goes to. */
+  /** Nothing to offer: a shared tablet, or it could not be read. */
   | 'none'
   /** The server has no keys for it. */
   | 'notReady'
@@ -24,13 +24,20 @@ export interface PhoneFacts {
 }
 
 export function standingOf(phone: PhoneAlarm | null, facts: PhoneFacts): AlarmStanding {
-  if (!phone || !phone.own || !phone.called) return 'none'
+  if (!phone || !phone.own) return 'none'
   if (!phone.ready) return 'notReady'
   if (facts.browser === 'ios-install') return 'home'
   if (facts.browser !== 'ready') return 'cannot'
   if (facts.permission === 'denied') return 'denied'
   return phone.alarm?.state === 'ON' && facts.permission === 'granted' ? 'on' : 'offer'
 }
+
+/**
+ * What this phone rings for. HELP: calls for help go to its person, and it rings for those (and for their own call too). OWN: none does, so it rings only when
+ * they called for a person hurt and nobody comes (factory-domain calls/caller-ring).
+ */
+export type RingsFor = 'HELP' | 'OWN'
+export const ringsFor = (phone: PhoneAlarm | null): RingsFor => (phone?.own === true && !phone.called ? 'OWN' : 'HELP')
 
 /** What the phone tells the office of itself; null: nothing new (its alarm is on, or its person has not decided). */
 export function tellsOf(phone: PhoneAlarm, facts: PhoneFacts): PhoneTells | null {
@@ -48,6 +55,15 @@ export const comesBySelf = (standing: AlarmStanding, askedOn: string | null, tod
 
 export const ASKED_KEY = 'nexus.floor.alarm.asked'
 
+/**
+ * Who answers no call is asked on Home, by a card that stops nobody, and once is once: whatever they do with it, it never comes by itself again on this phone.
+ * The tile on Me is there for later. A key of its own: who becomes a first aider next month is asked for that as everybody is.
+ */
+export const asksOnHome = (rings: RingsFor, standing: AlarmStanding, declined: boolean, asked: boolean): boolean => rings === 'OWN' && !asked && !declined && (standing === 'offer' || standing === 'home')
+export const ASKED_OWN_KEY = 'nexus.floor.alarm.askedOwn'
+/** A card that was gone sooner than this asked nobody. */
+export const ASKED_AFTER_MS = 3_000
+
 /** The step from the first press to "I heard it". */
 export type AlarmStep =
   | { readonly kind: 'standing'; readonly failed?: 'failed' | 'offline' }
@@ -62,7 +78,7 @@ export type AlarmStep =
 /** How long a test ring may take before the page says that nothing came. */
 export const TEST_WAIT_MS = 15_000
 
-/** Me › the tile's word; null: no tile (no call goes to them). A factory without the keys has it too: a phone that never rings says so. */
+/** Me › the tile's word; null: no tile (a shared tablet). A factory without the keys has it too: a phone that never rings says so. */
 export const tileOf = (standing: AlarmStanding): 'on' | 'off' | 'broken' | null => (standing === 'none' ? null : standing === 'on' ? 'on' : standing === 'offer' ? 'off' : 'broken')
 
 /** A touched notice whose "I am coming" is the one big button of the page: a person hurt, and the call is open. Under it the phone's own red button is small. */

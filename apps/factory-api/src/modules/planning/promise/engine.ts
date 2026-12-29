@@ -42,6 +42,7 @@ import { stepsForOptions } from './steps'
 // B-W2b-F44: today counts only the minutes left from now; a garment still to make is never promised for today.
 import type { CapacityDay } from '@nexus/factory-domain/planning/capacity/available'
 import { makeDayOf, minutesLeftToday } from '@nexus/factory-domain/planning/promise/ctp'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The promise engine (B-W2b-301; PLN-168, PLN-169, PLN-171, PLN-179): when can these garments be ready, per size. THE
@@ -324,7 +325,7 @@ export async function answerPromises(db: Reader, where: PromiseWhere, asks: read
     const colourway = colourwayCache.get(colourwayKey) ?? null
     if (!colourway) throw new ValidationError('The colourway is not one of the style.', [{ path: `${path}/colourwayId`, message: 'Name a colourway of the style.' }])
     const unknown = ask.madeToMeasure ? [] : ask.sizes.filter((entry) => !facts.style.sizes.includes(entry.size))
-    if (unknown.length > 0) throw new ValidationError(`Size ${unknown.map((entry) => entry.size).join(', ')} is not in the style's range (${facts.style.sizes.join(', ')}).`, unknown.map((entry) => ({ path: `${path}/sizes/${ask.sizes.indexOf(entry)}/size`, message: 'A size of the style.' })))
+    if (unknown.length > 0) throw new ValidationError(`Size ${unknown.map((entry) => sizeShown(entry.size)).join(', ')} is not in the style's range (${sizeShown(facts.style.sizes.join(', '))}).`, unknown.map((entry) => ({ path: `${path}/sizes/${ask.sizes.indexOf(entry)}/size`, message: 'A size of the style.' })))
     const revisionKey = `${ask.styleId}|${ask.revisionId ?? ''}`
     if (!revisionCache.has(revisionKey)) revisionCache.set(revisionKey, await revisionFor(db, ask.styleId, ask.revisionId))
     const revision = revisionCache.get(revisionKey) ?? null

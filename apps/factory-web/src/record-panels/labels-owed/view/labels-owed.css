@@ -37,3 +37,12 @@
 .fw-owed-note {
   color: var(--nds-text-2);
 }
+/* On a phone the title keeps its line and the button stands under it. */
+@media (max-width: 519px) {
+  .fw-owed.fw-ro-marked > .fw-ro-head.is-marked {
+    flex-wrap: wrap;
+  }
+  .fw-owed.fw-ro-marked > .fw-ro-head.is-marked .fw-ro-h2 {
+    min-width: min-content;
+  }
+}

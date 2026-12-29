@@ -11,6 +11,7 @@ import { TaskLine } from '../../shared/view/TaskParts'
 import type { FloorInstruction, FloorSpec } from '../api'
 import { decimalWords, materialName, measureText, settingRows } from '../model'
 import { useDataLanguage } from '../../../../lib/floor-words/data-words'
+import { sized } from '../../../../lib/size'
 
 /**
  * floor.instructions sec:spec-pages "Spec for this size" (PRD-258): the work order's frozen spec for the bundle in hand — the
@@ -34,7 +35,7 @@ export function SpecPages({ spec, settings, asOf, problem, locale, timeZone, t }
     { label: t('spec.fact.style'), value: spec.style ? `${spec.style.code} · ${spec.style.name}` : '—' },
     { label: t('spec.fact.revision'), value: spec.revision ? <Two main={t('spec.revision', { n: spec.revision.revision })} sub={t('spec.frozen', { date: day(spec.workOrder.releasedAt) })} /> : t('spec.noRevision') },
     { label: t('spec.fact.colourway'), value: spec.colourway ? `${spec.colourway.code} · ${spec.colourway.name}` : '—' },
-    { label: t('spec.fact.size'), value: spec.size.label ? `${spec.size.code} · ${spec.size.label}` : spec.size.code },
+    { label: t('spec.fact.size'), value: spec.size.label && spec.size.label !== sized(spec.size.code) ? `${sized(spec.size.code)} · ${spec.size.label}` : sized(spec.size.code) },
     { label: t('spec.fact.bundle'), value: <Two main={spec.bundle.part ? `${spec.bundle.code} · ${spec.bundle.part}` : spec.bundle.code} sub={t('spec.pieces', { count: spec.bundle.quantity })} /> },
     { label: t('spec.fact.label'), value: spec.label ? <Two main={t('spec.labelValue', { code: spec.label.code, n: spec.label.revision })} sub={spec.label.languages.length > 0 ? spec.label.languages.join(' · ').toUpperCase() : null} /> : t('spec.noLabel') },
     ...(spec.style && spec.style.ppeCategory !== 'NONE' && spec.style.ppeCategory !== 'NOT_SAID' ? [{ label: t('spec.fact.ppe'), value: [spec.style.ppeCategory.replace('_', ' '), spec.style.ppeStandard, spec.style.ppeClass].filter(Boolean).join(' · ') }] : []),

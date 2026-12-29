@@ -3,7 +3,7 @@
 import { Fragment, type ReactNode } from 'react'
 import { Banner } from '@nexus/ui/components'
 import { LABEL_PRINT_TONE, labelCanRetry, type LabelPrintState } from '@nexus/ui/components/LabelPreview/index'
-import { Button, Kbd, Pill } from '@nexus/ui/primitives'
+import { Button, Pill } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { QualityMessages } from '../../../quality/_shared/parts'
@@ -12,6 +12,7 @@ import { STATUS_TONE } from '../model'
 import { paperOf } from '../paper'
 import { LabelPaperView } from './LabelPaper'
 import { chipClassOf } from '../../../_shared/record-frame/band-chip'
+import { Kbd } from '../../../../lib/keys/keys'
 import '../labels.css'
 
 /**

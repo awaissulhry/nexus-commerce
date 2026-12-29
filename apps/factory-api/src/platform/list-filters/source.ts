@@ -6,6 +6,8 @@ import type { ReasonCodeList } from '@nexus/factory-domain/reasons/lists'
 import type { FieldOf, KeyOf, ListFilterSpec } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller } from '../../core/command'
 import type { OfficeContext } from '../../core/context'
+import { sizeSought } from '@nexus/factory-domain/product/sizes/read'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * N33 — where the choices of a filter come from (the customers, the products, the orders …): ONE source per list, beside its
@@ -138,15 +140,15 @@ export const workOrderChoices =
       (row) => row.number,
     )
 
-/** The sizes of the cells of the list's rows (a size is its code). */
+/** The sizes of the cells of the list's rows: a size is its code, said as the shop writes it, and found by both. */
 export const sizeChoices =
   (wall: (actor: Actor) => Prisma.WorkOrderSizeWhereInput): ChoicesRead =>
   ({ db, actor }, ask) =>
     choicesOf(
       ask,
       async ({ search, ids }, take) =>
-        (await db.workOrderSize.findMany({ where: { AND: [wall(actor), ids ? { size: { in: [...ids] } } : {}, search ? { size: has(search) } : {}] }, distinct: ['size'], orderBy: { size: 'asc' }, take, select: { size: true } })).map((row) => ({ id: row.size })),
-      (row) => row.id,
+        (await db.workOrderSize.findMany({ where: { AND: [wall(actor), ids ? { size: { in: [...ids] } } : {}, search ? { OR: sizeSought(search).map((word) => ({ size: has(word) })) } : {}] }, distinct: ['size'], orderBy: { size: 'asc' }, take, select: { size: true } })).map((row) => ({ id: row.size })),
+      (row) => sizeShown(row.id),
     )
 
 /** The colourways of the cells of the list's rows: one choice per code, which several styles may share. */
@@ -397,7 +399,7 @@ export const plainChoices =
   async (caller, ask) => {
     const needle = ask.q?.toLowerCase()
     const words = [...new Set((await wordsOf(caller)).filter((word): word is string => !!word))].sort((a, b) => a.localeCompare(b))
-    return { choices: words.filter((word) => !needle || ask.picked.includes(word) || word.toLowerCase().includes(needle)).map((value) => ({ value, label: value })), more: false }
+    return { choices: words.filter((word) => !needle || ask.picked.includes(word) || word.toLowerCase().includes(needle) || sizeShown(word).toLowerCase().includes(needle)).map((value) => ({ value, label: sizeShown(value) })), more: false }
   }
 
 /** The size scales of the list's rows. */

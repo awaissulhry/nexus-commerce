@@ -32,6 +32,7 @@ import { localeOf } from '../../../platform/approvals-out/store'
 import { portalReader } from '../portal-orders/access'
 import { roundKeeps, sampleRoundsAsks, sampleStylesAsks, styleKeeps } from './bar'
 import { readBrandStyles, readMemberProjects, readRevisions, readRounds, readShipments, readStyles, readSwatches, readTechPackVersions, readWaitingRequests, type RoundRow, type ShipmentRow, type StyleRow } from './store'
+import { portalTimeZone } from '../../../platform/portal/clock'
 
 /**
  * GET /portal/samples (B-W2b-262; PRD-245; design portal.customer.samples, SCR-225): the brand's page in one answer.
@@ -230,8 +231,9 @@ export async function samplesPage(app: FastifyInstance, request: FastifyRequest,
     })
 
   // N33: the bars keep the rows built from every round (a style's stage, latest round and next date read them all).
-  const today = businessDate(now)
-  const shownRounds = roundRows.filter(roundKeeps(roundAsks, today))
+  const zone = await portalTimeZone(request)
+  const today = businessDate(now, zone)
+  const shownRounds = roundRows.filter(roundKeeps(roundAsks, today, zone))
   const shownStyles = styleRows.filter(styleKeeps(styleAsks, today))
 
   return {

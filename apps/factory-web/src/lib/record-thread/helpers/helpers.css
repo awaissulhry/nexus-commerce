@@ -19,7 +19,7 @@
 .fw-rtm-option.is-active { background: var(--nds-surface-hover); outline: 2px solid var(--nds-text); outline-offset: -2px; }
 .fw-rtm-option.is-held { cursor: not-allowed; color: var(--nds-text-muted); }
 .fw-rtm-avatar { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: var(--nds-radius-round); background: var(--nds-pill-neutral-bg); color: var(--nds-pill-neutral-fg); font-size: var(--nds-font-size-micro); font-weight: 700; }
-.fw-rtm-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fw-rtm-name { min-width: 0; overflow-wrap: anywhere; }
 .fw-rtm-warn { margin-left: auto; display: inline-flex; align-items: center; gap: var(--nds-space-4); color: var(--nds-warning-text); font-size: var(--nds-font-size-sm); white-space: nowrap; }
 .fw-rtm-warnings { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
 .fw-rtm-warnings li { display: flex; align-items: flex-start; gap: var(--nds-space-4); color: var(--nds-warning-text); font-size: var(--nds-font-size-sm); }

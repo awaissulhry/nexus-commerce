@@ -11,6 +11,7 @@ import { dayAt } from '../../../../../_shared/buying/model'
 import { DECLINE_REASONS, type WorkshopAnswer } from '../api'
 import { cellKey, dialogHeld, plain, sentLines, type WorkshopActions, type WorkshopDialog, type WorkshopPanelModel } from '../model'
 import { useScrapWords, useUnitWords, useWords } from './words'
+import { sized } from '../../../../../../lib/size'
 
 type Of<K extends WorkshopDialog['kind']> = Extract<WorkshopDialog, { kind: K }>
 
@@ -250,7 +251,7 @@ function ProgressDialog({ answer, model, actions, dialog }: DialogProps<'progres
               </Field>
             ) : (
               operation.sizes.map((size) => (
-                <Field key={size.workOrderSizeId} label={t('progressDialog.size', { cell: `${size.colourway} ${size.size}`, finished: size.finished, pieces: size.pieces })}>
+                <Field key={size.workOrderSizeId} label={t('progressDialog.size', { cell: `${size.colourway} ${sized(size.size)}`, finished: size.finished, pieces: size.pieces })}>
                   <Input size="sm" inputMode="numeric" value={dialog.cells[cellKey(operation.id, size.workOrderSizeId)] ?? ''} onChange={(event) => cell(cellKey(operation.id, size.workOrderSizeId), event.target.value)} />
                 </Field>
               ))

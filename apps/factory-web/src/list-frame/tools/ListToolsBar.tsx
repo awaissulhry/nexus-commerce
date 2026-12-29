@@ -7,6 +7,7 @@ import type { ExportFormat } from '@nexus/factory-domain/views/exports'
 import type { Density } from '@nexus/factory-domain/views/state'
 import { formatNumber, formatTime } from '../../lib/i18n/format'
 import { useLocale, useT } from '../../lib/i18n/provider'
+import { roleName } from '../../lib/role-name/role-name'
 import type { Translate } from '../../lib/i18n/messages'
 import { CustomiseDialog, DENSITY_CHOICES, ExportJobDialog, RemoveViewDialog, SaveViewDialog } from './dialogs'
 import { exportColumnsOf, isActiveJob, recentJobs } from './model'
@@ -25,13 +26,16 @@ import { stateOfScreen, type ListToolsState } from './useListTools'
 type Dialog = { kind: 'save' } | { kind: 'edit'; view: SavedView } | { kind: 'remove'; view: SavedView } | { kind: 'customise' } | { kind: 'job'; job: ExportJob }
 
 /** Who sees a view, in words, for its menu line. */
-export function sharingWords(t: Translate, view: SavedView): string {
-  const who = view.audience === 'ONLY_ME' ? t('tools.onlyMe') : view.audience === 'EVERYONE' ? t('tools.everyone') : view.roleDefault ? t('tools.defaultFor', { role: view.roleName ?? '' }) : t('tools.forRole', { role: view.roleName ?? '' })
+export function sharingWords(t: Translate, view: SavedView, locale = 'en'): string {
+  const role = view.roleName ? roleName({ name: view.roleName }, locale) : ''
+  const who = view.audience === 'ONLY_ME' ? t('tools.onlyMe') : view.audience === 'EVERYONE' ? t('tools.everyone') : view.roleDefault ? t('tools.defaultFor', { role }) : t('tools.forRole', { role })
   if (!view.mine) return t('tools.sharedBy', { name: view.ownerName, who })
   return view.personalDefault ? `${who} · ${t('tools.myDefault')}` : who
 }
 
 export interface ColumnsMenuInput {
+  /** The reader's language, for the name of a role that shares a view. */
+  readonly locale?: string
   readonly answer: ViewsAnswer | null
   readonly problem: ToolsProblem | null
   readonly active: SavedView | null
@@ -131,9 +135,9 @@ export function columnsMenuItems(t: Translate, input: ColumnsMenuInput, act: Col
   if (answer) {
     const mine = answer.views.filter((view) => view.mine)
     const shared = answer.views.filter((view) => !view.mine)
-    for (const view of mine) items.push({ id: `v-${view.id}`, label: view.name, checked: active?.id === view.id, description: sharingWords(t, view), onSelect: () => act.apply(view) })
+    for (const view of mine) items.push({ id: `v-${view.id}`, label: view.name, checked: active?.id === view.id, description: sharingWords(t, view, input.locale), onSelect: () => act.apply(view) })
     if (shared.length > 0) items.push({ id: 'h-shared', heading: true, label: t('tools.shared') })
-    for (const view of shared) items.push({ id: `v-${view.id}`, label: view.name, checked: active?.id === view.id, description: sharingWords(t, view), onSelect: () => act.apply(view) })
+    for (const view of shared) items.push({ id: `v-${view.id}`, label: view.name, checked: active?.id === view.id, description: sharingWords(t, view, input.locale), onSelect: () => act.apply(view) })
     if (answer.views.length === 0) items.push({ id: 'none', label: t('tools.noViews'), disabled: true, description: t('tools.noViewsHint') })
   } else if (problem) {
     items.push({ id: 'retry', label: t('tools.failed'), description: t(`tools.problem.${problem}`), onSelect: act.reload })
@@ -356,7 +360,7 @@ export function ListToolsBar<T>({ state, withheld, about, builtIns, suggested, c
 
   const columnsItems = columnsMenuItems(
     t,
-    { answer: state.answer, problem: state.problem, active: state.active, changed: state.changed, asBuilt: !state.layout.columns && !state.layout.density, ...(transport.pins ? { pinned: state.active && pinned ? pinned.has(state.active.id) : null } : {}), builtIns: builtIns ?? null /* B-TH-243 */ },
+    { locale, answer: state.answer, problem: state.problem, active: state.active, changed: state.changed, asBuilt: !state.layout.columns && !state.layout.density, ...(transport.pins ? { pinned: state.active && pinned ? pinned.has(state.active.id) : null } : {}), builtIns: builtIns ?? null /* B-TH-243 */ },
     {
       apply: (view) => state.apply(view),
       reload: state.reload,

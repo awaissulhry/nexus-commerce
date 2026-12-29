@@ -11,6 +11,7 @@ import { command, runCommand, type CommandCaller, type CommandSettings, type Com
 import { cancelTimersOfRecord, setTimerInCommand } from '../../../platform/timers/service'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
+import { withLeft } from '../../production/calls/left'
 import { placeReaderOf } from '../../production/calls/place-words'
 import { stepInCommand } from '../../production/calls/station'
 import { placeLocalesOf } from '../../production/calls/store'
@@ -172,11 +173,12 @@ export async function hurtCallsWaiting(caller: CommandCaller, query: { readonly 
     const sites = (await db.site.findMany({ where: { ...(query.companyId ? { companyId: query.companyId } : {}), ...(query.siteId ? { id: query.siteId } : {}) }, select: { id: true, code: true, name: true, companyId: true, address: true, company: { select: { country: true } } } })).filter((site) => may(context, SAFETY_INCIDENTS_VIEW, { companyId: site.companyId, siteId: site.id }))
     if (sites.length === 0) return { calls: [], more: false }
     const now = new Date()
-    const rows = await db.helpCall.findMany({
+    const found = await db.helpCall.findMany({
       where: { siteId: { in: sites.map((site) => site.id) }, type: { code: SAFETY_CODE }, OR: [{ incident: null, ...OVER }, openSince(now)] },
       select: CALL_SELECT,
       orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
     })
+    const rows = await withLeft(db, found)
     const answered = await noReportsOf(db, rows.map((row) => row.id))
     const before = await beforeEndOf(db, rows.filter((row) => row.status === 'CANCELLED'))
     const waiting = rows.filter((row) => (isOpenCall(row.status) ? isForgotten(row, row.comers, now) : isOver(row, before) && hurtCallState({ hasReport: false, noReport: answered.get(row.id) ?? null }) === 'WAITS'))
@@ -240,7 +242,7 @@ export async function lockHurtCall(tx: CommandTx, callId: string, siteId?: strin
   await tx.$queryRaw`SELECT id FROM "HelpCall" WHERE id = ${callId}::uuid FOR UPDATE`
   const row = await tx.helpCall.findUnique({ where: { id: callId }, select: CALL_SELECT })
   if (!row || row.type.code !== SAFETY_CODE || (siteId !== undefined && row.siteId !== siteId)) throw none
-  return row
+  return (await withLeft(tx, [row]))[0]!
 }
 
 /** The call takes its report: one of a call; the bells stop. (A report taken back as a mistake has let its call go.) */
@@ -310,7 +312,7 @@ export async function ringForgotten(caller: CommandCaller, settings: CommandSett
     // Those that have their bells already never stand in the way of the next one, however many there are.
     const rung = new Set((await db.dueTimer.findMany({ where: { recordType: TIMER_RECORD, recordId: { in: open.map((row) => row.id) } }, distinct: ['recordId'], select: { recordId: true } })).map((timer) => timer.recordId))
     const waiting = open.filter((row) => !rung.has(row.id)).slice(0, 200)
-    return waiting.length === 0 ? [] : db.helpCall.findMany({ where: { id: { in: waiting.map((row) => row.id) } }, select: CALL_SELECT, orderBy: [{ sentAt: 'asc' }, { id: 'asc' }] })
+    return waiting.length === 0 ? [] : withLeft(db, await db.helpCall.findMany({ where: { id: { in: waiting.map((row) => row.id) } }, select: CALL_SELECT, orderBy: [{ sentAt: 'asc' }, { id: 'asc' }] }))
   })
   let count = 0
   for (const call of rows.filter((row) => isForgotten(row, row.comers, now))) {

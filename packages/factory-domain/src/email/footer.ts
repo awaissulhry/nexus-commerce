@@ -61,9 +61,9 @@ export function footerOf(company: CompanyLegal, privacyUrl: string, locale: Loca
   const lines = legalBlock(company, locale)
   const text = ['-- ', ...lines, `${privacy}: ${url}`].join('\n')
   const html =
-    '<div style="margin-top:24px;padding-top:12px;border-top:1px solid #dddddd;color:#666666;font-size:12px;line-height:1.5">' +
+    '<div class="m-small m-line" style="margin-top:24px;padding-top:12px;border-top:1px solid #dddddd;color:#5f6368;font-size:12px;line-height:1.5">' +
     lines.map((entry) => `<div>${escapeHtml(entry)}</div>`).join('') +
-    `<div><a href="${escapeHtml(url)}" style="color:#666666">${escapeHtml(privacy)}</a></div>` +
+    `<div><a href="${escapeHtml(url)}" style="color:#5f6368">${escapeHtml(privacy)}</a></div>` +
     '</div>'
   return { text, html }
 }

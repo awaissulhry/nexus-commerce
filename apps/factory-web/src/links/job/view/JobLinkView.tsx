@@ -16,6 +16,7 @@ import type { LinkState } from '../../../shell/links/link-state'
 import { LinkFrameView } from '../../../shell/links/view/LinkFrameView'
 import { DECLINE_REASONS, type LinkJob, type LinkJobPage } from '../api'
 import { answerHeld, jobClosed, LINK_NS, MAX_NAME, MAX_TEXT, type AnswerMode, type LinkDraft, type Words } from '../model'
+import { counted } from '@nexus/factory-domain/product/units/words'
 import '../job-link.css'
 
 /**
@@ -169,7 +170,7 @@ function JobPanel({ job }: { job: LinkJob }) {
             {job.kit.lines.map((line) => (
               <li key={line.seq}>
                 {line.item.name || line.item.code}
-                {line.colour ? ` · ${line.colour}` : ''} · {`${locale === 'it' ? quantityText(line.quantity).replace('.', ',') : quantityText(line.quantity)} ${t(`uom.${line.uom}`)}`}
+                {line.colour ? ` · ${line.colour}` : ''} · {counted(locale === 'it' ? quantityText(line.quantity).replace('.', ',') : quantityText(line.quantity), t(`uom.${line.uom}`))}
               </li>
             ))}
           </ul>

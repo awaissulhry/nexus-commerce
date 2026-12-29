@@ -34,9 +34,15 @@
   min-width: 0;
 }
 
-/* Beside long words the picture keeps its size. */
-.fw-cnx-service > svg {
+/* Beside long words the picture keeps its size. The coloured tile is the one of a window's head, which hangs at the left of the head: here it stands in its row (all four
+ * lay on each other at the edge of the page). */
+.fw-cnx-service > svg,
+.fw-cnx-service > .fw-wtile {
   flex: none;
+}
+.fw-cnx-service > .fw-wtile {
+  position: static;
+  transform: none;
 }
 
 .fw-cnx-cell {
@@ -47,6 +53,11 @@
   min-width: 0;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+/* A state is one or two words: it breaks between them, never inside one. */
+.fw-cnx-cell > .nds-pill {
+  overflow-wrap: normal;
 }
 
 .fw-cnx-sub {

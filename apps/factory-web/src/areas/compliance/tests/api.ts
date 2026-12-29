@@ -79,6 +79,8 @@ export const lotDetailSchema = z.object({
   results: z.array(resultSchema),
   documents: z.array(documentSchema),
   checklist: checklistSchema,
+  leatherMissing: z.array(z.string()).optional(),
+  onlyReleaser: z.boolean().optional(),
   // TH-6 part B (B-TH-267): the lot's supplier by name — its Lot thread's party. Optional: an older API answer has none (notes only).
   supplier: z.object({ id: z.string(), name: z.string() }).nullable().optional(),
 })

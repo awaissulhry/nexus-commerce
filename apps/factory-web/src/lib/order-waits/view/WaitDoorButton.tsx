@@ -6,6 +6,7 @@ import { Button } from '@nexus/ui/primitives'
 import { waitActOf, waitDoorKeyOf, type WaitDoors, type WaitsSide } from '../model'
 import type { OrderWait } from '../schema'
 import { useWaitsWords } from '../words'
+import { AskDoorButton } from './AskDoorButton'
 
 /** A wait's ONE button, in the window and on a card: its words, its door. No door for this reader: nothing. `onGo`: what closes first. */
 export function WaitDoorButton({ wait, side, doors, onGo, className }: { readonly wait: OrderWait; readonly side: WaitsSide; readonly doors: WaitDoors; readonly onGo?: () => void; readonly className?: string }): ReactNode {
@@ -22,16 +23,15 @@ export function WaitDoorButton({ wait, side, doors, onGo, className }: { readonl
       </Button>
     )
   return (
-    <Button
-      variant="secondary"
-      size="sm"
+    <AskDoorButton
+      ask={wait.door.id}
       className={className}
       onClick={() => {
-        onGo?.()
+        if (!act.reads) onGo?.()
         act.run()
       }}
     >
       {words}
-    </Button>
+    </AskDoorButton>
   )
 }

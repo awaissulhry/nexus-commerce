@@ -57,7 +57,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-4);
-  max-width: 260px;
+  max-width: 340px;
   color: var(--nds-text-2);
 }
 
@@ -87,8 +87,7 @@
   overflow-y: auto;
 }
 
-.fw-sn-hides > li,
-.fw-sn-loose > li {
+.fw-sn-hides > li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -98,10 +97,6 @@
 .fw-sn-hides > li > :nth-child(2),
 .fw-sn-hides > li > :nth-child(3) {
   width: 120px;
-}
-
-.fw-sn-loose > li > b {
-  flex: 1 1 160px;
 }
 
 .fw-sn-no {
@@ -204,8 +199,8 @@
 /* The chosen thing stays in view beside a long list: under the page's title bar, with a scroll of its own when it is long. */
 .fw-sn-pane > * {
   position: sticky;
-  top: 64px;
-  max-height: calc(100dvh - 240px);
+  top: calc(var(--fw-head-room, 0px) + var(--nds-space-8));
+  max-height: calc(var(--fw-page-room, 100dvh) - var(--nds-space-16));
   overflow-y: auto;
 }
 
@@ -308,7 +303,7 @@
 
 .fw-sn-pane[data-alone] {
   border-inline-start: 0;
-  scroll-margin-top: 64px;
+  scroll-margin-top: var(--nds-space-8);
 }
 
 .fw-sn-pane[data-alone] > * {
@@ -325,7 +320,7 @@
 }
 
 .fw-sn-main tr {
-  scroll-margin-top: 120px;
+  scroll-margin-top: var(--nds-space-8);
 }
 
 @media (max-width: 760px) {
@@ -333,4 +328,34 @@
   .fw-sn-find {
     width: 100%;
   }
+
+  /* Nothing to hover here: the place and why it is that one are read whole. */
+  .fw-sn-place {
+    display: flex;
+    max-width: none;
+  }
+}
+
+/* Goods without an order: one thing in its frame, its facts two by two (more beside each other where there is room). */
+.fw-sn-thing {
+  display: flex;
+  flex-flow: column;
+  align-items: stretch;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-12);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-md);
+}
+
+.fw-sn-thing > .fw-sn-what > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fw-sn-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr));
+  align-items: end;
+  gap: var(--nds-space-10);
 }

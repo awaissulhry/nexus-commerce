@@ -169,7 +169,7 @@ function Body({ model, actions }: { model: ProfileRecordModel; actions?: Profile
           <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />
           {/* B-TH-258: ONE notice in the body column, the most serious first; the rest behind "N more notices". */}
           <RecordNotices>
-            <NoticeLine notice={model.notice} onDismiss={actions?.onDismissNotice} />
+            <NoticeLine after notice={model.notice} onDismiss={actions?.onDismissNotice} />
             {offline && <Banner tone="warning" title={t('record.offline')} />}
             {model.stale && (
               <Banner

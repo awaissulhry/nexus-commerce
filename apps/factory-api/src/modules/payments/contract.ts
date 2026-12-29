@@ -137,6 +137,8 @@ export const recordPaymentContract = defineContract({
     notTheSame: z.boolean().optional(),
     internalNote: z.string().trim().max(2000).nullish(),
     allocations: z.array(allocationInput).max(MAX_ALLOCATIONS_PER_REQUEST).optional(),
+    /** So much of it was paid ahead for this order, which asked for no deposit: it becomes the order's deposit (orders.moneyPlan). */
+    forOrder: input({ orderId: id(), amount: money.price(amountMinor()) }).optional(),
     /** The customer's "I paid" this money answers; absent: the one that says this amount, when there is exactly one. */
     noticeId: id().optional(),
     /** The bank kept the little that is missing: what an invoice it goes on still asks is written off with it (payments.writeOff, within the company's limit). */
@@ -325,6 +327,8 @@ export const openItemsContract = defineContract({
       creditBalance: z.array(output({ currency: z.string(), amount: money.price(z.number().int()) })),
       /** What this person may write off when a payment falls short by that much or less; null: nothing. */
       closeWithin: money.price(z.number().int().nullable()),
+      /** Orders that asked for no deposit and can take money paid ahead, up to so much, the newest first; empty for who may not change what an order asks. */
+      orders: z.array(output({ id: id(), number: z.string(), /** The customer's own number of it. */ reference: z.string().nullable(), currency: z.string(), upTo: money.price(z.number().int()), /** The invoice of such a deposit: by itself, not needed, or first a person's word on its VAT. */ ownInvoice: z.enum(['BY_ITSELF', 'NOT_NEEDED', 'VAT_FIRST']) })),
     }),
   },
 })

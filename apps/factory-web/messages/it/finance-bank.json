@@ -284,16 +284,25 @@
       "DEPOSIT_INVOICE_DRAFT": "C’è una bozza della fattura di questo acconto: prima elimina la bozza.",
       "DEPOSIT_INVOICE_ISSUED": "La fattura di questo acconto ha il suo numero: restituisci i soldi con una nota di credito.",
       "BANK_PAID_MORE": "La banca ha pagato più di quanto chiede la fattura. Forse ha pagato due fatture insieme: guarda le parole della banca.",
-      "BANK_PAID_LESS": "La banca ha pagato meno di quanto chiede la fattura. Forse è una parte, o qui manca una nota di credito.",
+      "BANK_PAID_LESS": "La banca ha pagato meno di quanto chiede la fattura. Forse è una parte, forse è meno un reclamo, o qui manca una nota di credito.",
       "ONE_BY_ONE": "Ognuno di questi movimenti chiede prima una parola: accettali uno per uno.",
       "PAID_A_SUPPLIER": "Questo movimento ha pagato la fattura di un fornitore: li riporta indietro chi può pagare i fornitori.",
       "REFUNDED": "Una parte di questi soldi è stata restituita, o lo sarà: prima annulla quello."
     }
   },
+  "ahead": {
+    "choose": "Restano {amount}. Sono pagati in anticipo per un ordine?",
+    "none": "No, restano sul loro conto",
+    "chosen": "Diventa l’acconto di questo ordine. La fattura segue come per ogni acconto; nei primi 10 minuti puoi annullare.",
+    "title": "Le parole della banca nominano l’ordine {number} di {customer}: nessuno ha chiesto un acconto.",
+    "titleRef": "Le parole della banca nominano l’ordine {number} · {reference} di {customer}: nessuno ha chiesto un acconto.",
+    "body": "È pagato in anticipo? Allora i soldi diventano il suo acconto, e più avanti l’ordine chiede questo importo in meno. La fattura segue come per ogni acconto; nei primi 10 minuti puoi annullare.",
+    "go": "Sì, è il suo acconto"
+  },
   "beside": {
     "MORE_one": "La banca ha pagato più di quanto chiede la fattura {number}. Forse ha pagato due fatture insieme: guarda le parole della banca, o spuntale qui sotto.",
     "MORE_other": "La banca ha pagato più di quanto chiedono insieme le fatture {number}. Ne manca una?",
-    "LESS_one": "La banca ha pagato meno di quanto chiede la fattura {number}. Forse è una parte, o qui manca una nota di credito.",
+    "LESS_one": "La banca ha pagato meno di quanto chiede la fattura {number}. Forse è una parte, forse è meno un reclamo, o qui manca una nota di credito.",
     "LESS_other": "La banca ha pagato meno di quanto chiedono insieme le fatture {number}. Una parte, o qui manca una nota di credito.",
     "same": "È comunque questa fattura. Resta da pagare.",
     "held": "Gli importi sono diversi: guarda le due cifre, poi spunta che è questa."

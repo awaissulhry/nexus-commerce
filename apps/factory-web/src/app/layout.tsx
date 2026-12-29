@@ -13,7 +13,10 @@ import '@nexus/ui/styles/components.css'
 import '@nexus/ui/styles/patterns.css'
 import '@nexus/ui/styles/a11y.css'
 import '../shell/base.css'
+import '../shell/finger.css' // a phone is used with a finger
 import '../shell/grid-edges.css'
+import '../lib/going/going.css'
+import '../lib/first-picture/first-picture.css'
 import './fonts/fonts.css'
 import interLatinExt from './fonts/inter/inter-latin-ext-wght-normal.woff2'
 import interLatin from './fonts/inter/inter-latin-wght-normal.woff2'
@@ -30,7 +33,14 @@ import { createTranslator, messagesFor } from '../lib/i18n/messages'
 import { I18nProvider } from '../lib/i18n/provider'
 import { requestLocale } from '../lib/i18n/server'
 import { PdfProvider } from '../lib/pdf/PdfProvider'
+import { DetailsBoxes } from '../lib/details-box/DetailsBoxes'
+import { SmallTables } from '../lib/small-tables/SmallTables'
+import { RefusalInSight } from '../lib/refusal-in-sight/RefusalInSight'
+import { HintFollows } from '../lib/hint-follows/HintFollows'
 import { WholeText } from '../lib/whole-text/WholeText'
+import { GoingLine } from '../lib/i18n/GoingLine'
+import { SecondTap } from '../lib/second-tap/SecondTap'
+import { CallFirst } from '../lib/call-first/CallFirst'
 import { THEME_COOKIE, THEME_SCRIPT, themeModeOf } from '../lib/theme/theme'
 
 export const metadata: Metadata = {
@@ -73,6 +83,19 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         </I18nProvider>
         {/* A text that ends in dots is read whole when the mouse rests on it, on every page. */}
         <WholeText />
+        {/* A hint that is open stays at its button when the page moves under it. */}
+        <HintFollows />
+        <RefusalInSight />
+        {/* A details box whose words come after it opened is placed again, whole in the window. */}
+        <DetailsBoxes />
+        {/* A small table shows its words whole: beside each other when they fit its box, else as cards. */}
+        <SmallTables />
+        {/* A second tap is no press on what came under the finger, on every page. */}
+        <SecondTap />
+        {/* A number to call asks nothing, whatever is not saved on the page. */}
+        <CallFirst />
+        {/* Another page was asked for and is on its way: it moves at once. */}
+        <GoingLine />
         <WordsLine />
         <NewVersion version={floorAppVersion()} />
       </body>

@@ -19,6 +19,8 @@ import { kindForFile } from '../../../lib/record-thread/files-view/use-file-uplo
  *   GET  /approvals-out?recordType&recordId           the requests of one record, newest first (a gate's sample round)
  *   POST /approvals-out/:requestId/decide-for-party   {version, decision, answer?, typedName, reason, override?} → DONE or SECOND_PERSON
  *   POST /approvals-out/:requestId/reverse            {version, reason} → what it did to the record, a new date's link ONCE
+ *   GET  /approvals-out/:requestId/reverse            before that press: may it go, and what was made with the design of an order already
+ *   POST /approvals-out/:requestId/reverse/undo       {version} → the customer's answer about the design counts again
  *
  * Another customer's request answers 404 like an unknown id (the brand wall); the screens say it in neutral words. The API's
  * English (a refusal's message) is never shown: the part says its own words from the refusal's code (`refusal/<CODE>`).
@@ -33,7 +35,8 @@ export const overrideRequestSchema = z.object({
   kind: z.enum(APPROVAL_KINDS),
   record: z.object({ type: z.string(), id: z.string(), words }),
   party: z.object({ id: z.string(), name: z.string() }),
-  question: z.string(),
+  /** Null: its words can hold an amount, and this person reads no such words (the same for the two reasons below). */
+  question: z.string().nullable(),
   dueAt: z.string(),
   status: z.enum(APPROVAL_STATUSES),
   answer: z
@@ -50,19 +53,21 @@ export const overrideRequestSchema = z.object({
   decidedForParty: z
     .object({
       byName: z.string().nullable(),
-      reason: z.string(),
+      reason: z.string().nullable(),
       /** owr-buildc-ns9f: the customer's mail or PDF the answer was recorded from (office only); absent from an older API: none. `locked`:
        *  it shows prices and the reader sees none (no name; it does not open). */
       evidence: z.object({ fileId: z.string(), name: z.string(), locked: z.boolean().optional() }).nullable().optional(),
     })
     .nullable(),
   /** The customer's answer reversed: when, who of us, why (the customer reads it). */
-  reversed: z.object({ at: z.string(), byName: z.string().nullable(), reason: z.string() }).nullable(),
+  reversed: z.object({ at: z.string(), byName: z.string().nullable(), reason: z.string().nullable() }).nullable(),
   /** An override that waits for a second person: its task in Home › Approvals. */
   override: z.object({ taskId: z.string(), act: z.enum(['DECIDE_FOR', 'REVERSE']) }).nullable(),
+  /** Its words can hold an amount and this person reads none: they are left out. `answers`: who answers it for the customer, by name, where this person else could. */
+  moneyHeld: z.object({ answers: z.array(z.string()).nullable() }).nullish(),
   askedBy: z.string().nullable(),
   /** What the reader may do (production.brand.override over the request's company and customer; never the person who asked). */
-  may: z.object({ withdraw: z.boolean(), decideForParty: z.boolean(), reverse: z.boolean() }),
+  may: z.object({ withdraw: z.boolean(), decideForParty: z.boolean(), reverse: z.boolean(), /** The design of an order: the taking back can be undone (absent: an older answer of the API). */ undoReverse: z.boolean().optional() }),
   version: z.number(),
 })
 export type OverrideRequest = z.infer<typeof overrideRequestSchema>
@@ -102,6 +107,10 @@ export function decideForParty(api: ApiClient, requestId: string, body: DecideFo
   return api.post(`/approvals-out/${enc(requestId)}/decide-for-party`, { body, schema: decideForAnswerSchema, idempotencyKey })
 }
 
+/** What was made with the drawing of a question: its last print by the name of the paper (work orders, or the drawing itself), and the products whose cutting has started. */
+const designMadeSchema = z.object({ printedAt: z.string().nullable(), papers: z.array(z.string()), cut: z.array(z.object({ line: z.number(), name: z.string(), on: z.string() })) })
+export type DesignMade = z.infer<typeof designMadeSchema>
+
 export const reverseAnswerSchema = z.object({
   request: overrideRequestSchema,
   override: outcomeSchema,
@@ -109,11 +118,31 @@ export const reverseAnswerSchema = z.object({
   effects: z.array(z.string()),
   /** A new date asked again: the new request, its link ONCE for a customer without a portal. */
   asked: z.object({ requestId: z.string(), url: z.string().nullable() }).nullable(),
+  /** The design of an order: what was made with it by now, also since the look before the press (absent: an older answer of the API). */
+  made: designMadeSchema.nullable().optional(),
 })
 export type ReverseAnswer = z.infer<typeof reverseAnswerSchema>
 
 export function reverseAnswer(api: ApiClient, requestId: string, body: { readonly version: number; readonly reason: string }, idempotencyKey: string = newIdempotencyKey()): Promise<ReverseAnswer> {
   return api.post(`/approvals-out/${enc(requestId)}/reverse`, { body, schema: reverseAnswerSchema, idempotencyKey })
+}
+
+/** What stands on the design already; `words`: what the taking back does, or why it may not. */
+export const reverseOutlookSchema = z.object({
+  possible: z.boolean(),
+  words: words.nullable(),
+  /** A second person says yes first; what they granted is not undone. */
+  twoPeople: z.boolean(),
+  made: designMadeSchema.nullable(),
+})
+export type ReverseOutlook = z.infer<typeof reverseOutlookSchema>
+
+export function readReverseOutlook(api: ApiClient, requestId: string, signal?: AbortSignal): Promise<ReverseOutlook> {
+  return api.get(`/approvals-out/${enc(requestId)}/reverse`, { schema: reverseOutlookSchema, signal })
+}
+
+export function undoReverse(api: ApiClient, requestId: string, version: number, idempotencyKey: string = newIdempotencyKey()): Promise<{ readonly request: OverrideRequest }> {
+  return api.post(`/approvals-out/${enc(requestId)}/reverse/undo`, { body: { version }, schema: z.object({ request: overrideRequestSchema }), idempotencyKey })
 }
 
 // ---- owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF on the yes we record for them --------------------------------------

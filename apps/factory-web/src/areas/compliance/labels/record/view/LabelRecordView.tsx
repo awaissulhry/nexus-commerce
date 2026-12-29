@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { Lock, Printer as PrinterIcon } from 'lucide-react'
 import { Banner, Card, KeyValue, type MenuItemDef } from '@nexus/ui/components'
-import { Button, Kbd, Spinner } from '@nexus/ui/primitives'
+import { Button, Spinner } from '@nexus/ui/primitives'
 import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { isPageKey } from '../../../../quality/_shared/hooks'
@@ -26,6 +26,7 @@ import { BomCompositionCard } from '../../depth/view/BomComposition'
 import { LanguagesTab } from '../../depth/view/LanguagesTab'
 import { MarkingCard } from '../../depth/view/MarkingCard'
 import { RulesCard } from '../../depth/view/RulesCard'
+import { Kbd } from '../../../../../lib/keys/keys'
 
 export type { LabelRecordActions, LabelRecordModel } from '../../view-model'
 
@@ -295,7 +296,7 @@ function Ready({ detail, model, actions }: { detail: LabelDetail; model: LabelRe
                 <Card padded className="fw-lb-savebar">
                   <span className="fw-lb-savebar-row" role="region" aria-label={t('save.bar')}>
                     <span>{dirty ? t('save.unsaved', { count: changes }) : t('save.none')}</span>
-                    <span className="fw-lb-savebar-keys" aria-hidden>
+                    <span className="fw-lb-savebar-keys fw-keyhint" aria-hidden>
                       <Kbd>⌘</Kbd>
                       <Kbd>S</Kbd>
                     </span>

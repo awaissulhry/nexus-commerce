@@ -26,6 +26,13 @@
   max-width: 760px;
 }
 
+/* A phone has no such keys. */
+@media (max-width: 759px) {
+  .fw-pty-keys {
+    display: none;
+  }
+}
+
 .fw-pty-intro,
 .fw-pty-hint,
 .fw-pty-loading,
@@ -123,7 +130,7 @@ a.fw-pty-name:focus-visible {
 /* A section a link scrolls to on its tab (Terms & requirements' rules, Documents & questionnaire's questionnaire): clear of the band. */
 .fw-pty-anchor {
   min-width: 0;
-  scroll-margin-top: calc(var(--fw-rcf-top, 64px) + var(--nds-space-8));
+  scroll-margin-top: var(--nds-space-8);
 }
 
 /* The band's and a tab's links (Projects (n), Open this customer's sheet): text with an icon. */
@@ -315,7 +322,8 @@ a.fw-pty-name:focus-visible {
 
 .fw-pty-bar {
   position: sticky;
-  bottom: 0;
+  /* On a phone it stands over the menu at the foot, never behind it. */
+  bottom: calc(var(--fw-foot-bar, 0px) + env(safe-area-inset-bottom));
   z-index: 3;
 }
 

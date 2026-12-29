@@ -8,7 +8,7 @@ import { floorDate, floorNumber } from '../../format'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
 import { FloorState } from '../../frame/view/FloorState'
 import type { DockReturn } from '../../tasks/returns-in/api'
-import { Shelf, TodoRow, WAREHOUSE_NS } from '../view/parts'
+import { dotted, Shelf, TodoRow, WAREHOUSE_NS } from '../view/parts'
 import { PhoneScan } from '../view/PhoneScan'
 import type { Here, ReturnList } from './api'
 import { countOf, piecesOf, saidOf, waitedFor, type Counts, type ReturnRow } from './model'
@@ -121,7 +121,7 @@ export function ReturnView({ model, camera, onAction, onFrame }: { readonly mode
           <>
             <section className="fw-wh-head">
               <div className="fw-wh-head-line">
-                <h1>{t('returns.one', { number: inOrder(dock.customerNumber ?? dock.number, locale) })}</h1>
+                <h2>{t('returns.one', { number: inOrder(dock.customerNumber ?? dock.number, locale) })}</h2>
                 <PackageOpen aria-hidden="true" />
               </div>
               <p className="fw-wh-sub">
@@ -130,12 +130,12 @@ export function ReturnView({ model, camera, onAction, onFrame }: { readonly mode
                 {dock.goodsDueBy ? t('delivery.due', { day: floorDate(`${dock.goodsDueBy}T12:00:00.000Z`, { locale }) }) : ''}
               </p>
             </section>
-            <ul className="fw-wh-lines" aria-label={t('returns.lines')} inert={model.waits}>
+            <ul className="fw-wh-lines" aria-label={t('returns.lines')} inert={model.waits || model.busy === 'here'}>
               {rows.map((row) => (
                 <PieceRow key={row.id} row={row} said={saidOf(row, rows, locale)} counts={model.counts} locale={locale} onAction={onAction} />
               ))}
             </ul>
-            <section className="fw-wh-head" inert={model.waits}>
+            <section className="fw-wh-head" inert={model.waits || model.busy === 'here'}>
               <span className="fw-wh-count" role="group" aria-label={t('returns.boxesLabel')}>
                 <FloorButton size="md" variant="secondary" icon={<Minus />} aria-label={t('one.less')} heldReason={model.boxes <= 1 ? t('one.least') : null} onClick={() => onAction({ type: 'boxes', by: -1 })} />
                 <output aria-live="polite">{t('returns.boxes', { count: model.boxes })}</output>
@@ -191,7 +191,7 @@ function ListPart({ model, list, camera, locale, onAction }: { readonly model: R
                 tone="blue"
                 rtl={locale === 'ur'}
                 title={`${t('returns.one', { number: inOrder(row.number, locale) })} · ${t('pieces', { count: row.pieces })}`}
-                sub={[row.first, row.things > 1 ? `+${row.things - 1}` : null, row.customerRef].filter(Boolean).join(' · ')}
+                sub={dotted([row.first, row.things > 1 ? `+${row.things - 1}` : null, row.customerRef], locale)}
                 warn={row.late && row.due ? t('returns.late', { day: floorDate(`${row.due}T12:00:00.000Z`, { locale }) }) : null}
                 onOpen={() => onAction({ type: 'open', id: row.id })}
               />

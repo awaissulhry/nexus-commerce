@@ -144,27 +144,27 @@ describe('the problems a customer reported (R-42, R-43)', () => {
   const problem = (over: Partial<ReportedProblem>): ReportedProblem => ({ orderId: order(1), partyId: B, status: 'OPEN', raisedAt: at('2026-11-16T09:00:00Z'), answeredAt: null, answeredInOrderId: null, ...over })
 
   it('waits on us since the oldest open one, until we write in the order’s thread', () => {
-    const state = problemStateOf(order(1), B, [problem({ raisedAt: at('2026-11-16T09:00:00Z') }), problem({ raisedAt: at('2026-11-15T10:00:00Z') }), problem({ orderId: order(2) })])
+    const state = problemStateOf(order(1), B, [problem({ raisedAt: at('2026-11-16T09:00:00Z') }), problem({ raisedAt: at('2026-11-15T10:00:00Z') }), problem({ orderId: order(2) })], 'Europe/Rome')
     expect(state).toEqual({ state: 'WAITING_ON_US', since: '2026-11-15' })
     expect(problemWords(state!)).toEqual({ it: 'In attesa di una nostra risposta dal 15 nov', en: 'Waiting on us since 15 Nov' })
   })
 
   it('reads "Answered" when the answer is in its own thread, "Answered in your order N" when it is in another order of its batch', () => {
-    const answeredHere = problemStateOf(order(1), B, [problem({ status: 'ANSWERED', answeredAt: at('2026-11-17T08:00:00Z'), answeredInOrderId: order(1) })])
+    const answeredHere = problemStateOf(order(1), B, [problem({ status: 'ANSWERED', answeredAt: at('2026-11-17T08:00:00Z'), answeredInOrderId: order(1) })], 'Europe/Rome')
     expect(answeredHere).toEqual({ state: 'ANSWERED', on: '2026-11-17' })
     expect(problemWords(answeredHere!).en).toBe('Answered 17 Nov')
-    const elsewhere = problemStateOf(order(1), B, [problem({ status: 'ANSWERED', answeredAt: at('2026-11-17T08:00:00Z'), answeredInOrderId: order(2) })])
+    const elsewhere = problemStateOf(order(1), B, [problem({ status: 'ANSWERED', answeredAt: at('2026-11-17T08:00:00Z'), answeredInOrderId: order(2) })], 'Europe/Rome')
     expect(elsewhere).toEqual({ state: 'ANSWERED_IN', on: '2026-11-17', orderId: order(2) })
     // fix-pr-5 (lead decision): the customer's own number of that order (as the bell), else its PO, else the day; never SO-….
     expect(problemWords(elsewhere!, { seq: 13, customerRef: 'BETA-PO-0013' })).toEqual({ it: 'Risposto nel vostro ordine 13', en: 'Answered in your order 13' })
     expect(problemWords(elsewhere!, { seq: null, customerRef: 'BETA-PO-0013' })).toEqual({ it: 'Risposto in BETA-PO-0013', en: 'Answered in BETA-PO-0013' })
     expect(problemWords(elsewhere!, { seq: null, customerRef: '  ' })).toEqual({ it: 'Risposto il 17 nov', en: 'Answered 17 Nov' })
     expect(problemWords(elsewhere!)).toEqual({ it: 'Risposto il 17 nov', en: 'Answered 17 Nov' })
-    expect(problemStateOf(order(1), B, [problem({ status: 'CANCELLED' })])).toBeNull()
+    expect(problemStateOf(order(1), B, [problem({ status: 'CANCELLED' })], 'Europe/Rome')).toBeNull()
   })
 
   it('throws on a problem of another customer (the wall)', () => {
-    expect(() => problemStateOf(order(1), B, [problem({ partyId: A })])).toThrow(/another customer/)
+    expect(() => problemStateOf(order(1), B, [problem({ partyId: A })], 'Europe/Rome')).toThrow(/another customer/)
   })
 
   it('finds where the batch was answered: its own thread first, else the earliest other order of the batch, never before it was raised', () => {

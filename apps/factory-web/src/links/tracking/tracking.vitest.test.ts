@@ -170,7 +170,7 @@ describe('op-24 — the number typed for a carrier booked by hand, "No live trac
     expect(en).toContain('No live tracking')
     expect(en).toContain('Track ›')
     expect(en).toContain('href="https://track.demo-corriere.invalid/T-DEMO-0001"')
-    expect(en).toContain('Track shipment SH-26-0042 on the carrier&#x27;s site (opens a new tab)')
+    expect(en).toContain('Track T-DEMO-0001 on the carrier&#x27;s site (opens a new tab)')
     const it_ = draw('typed', 'it')
     expect(it_).toContain('Nessun tracciamento in tempo reale')
     expect(it_).toContain('Segui ›')

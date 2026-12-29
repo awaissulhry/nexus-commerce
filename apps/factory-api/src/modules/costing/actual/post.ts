@@ -36,7 +36,7 @@ import {
   ratesOf,
   readEntries,
   readWorkOrder,
-  romeDay,
+  bookDay,
   standardFor,
   standardRef,
   unique,
@@ -44,6 +44,7 @@ import {
   type EntryFactsRow,
   type Reader,
 } from './store'
+import { companyZone } from '../../../core/zones'
 
 /**
  * Posting a work order's cost ledger (B-W2a-21; FIN-026, FIN-027, FIN-038): ONE writer for every source, called by the
@@ -105,6 +106,7 @@ const asPosted = (draft: EntryDraft): EntryFactsRow => ({ ...draft, workOrderId:
 export async function planCosts(db: Reader, workOrder: CostedWorkOrder, scope: PostScope | undefined, ids: () => string = newId): Promise<Plan> {
   const drafts: EntryDraft[] = []
   const waiting: WaitingView[] = []
+  const zone = await companyZone(db, workOrder.companyId)
   const existing = (await readEntries(db, [workOrder.id])).map(entryFacts)
   const byKey = new Map<string, EntryFactsRow>(existing.map((entry) => [entry.idempotencyKey, entry]))
   const reversed = new Set(existing.flatMap((entry) => (entry.reversalOfId ? [entry.reversalOfId] : [])))
@@ -152,7 +154,7 @@ export async function planCosts(db: Reader, workOrder: CostedWorkOrder, scope: P
         wait('CURRENCY', 'StockMove', move.id, `The move is valued in ${value.currency}; the work order's cost is kept in ${workOrder.currency} (no exchange rates).`)
         continue
       }
-      const standard = standardFor(standards, workOrder.companyId, move.itemId, romeDay(move.occurredAt), workOrder.currency)
+      const standard = standardFor(standards, workOrder.companyId, move.itemId, bookDay(move.occurredAt, zone), workOrder.currency)
       add(
         moveEntry(
           ids(),
@@ -209,7 +211,7 @@ export async function planCosts(db: Reader, workOrder: CostedWorkOrder, scope: P
         if (labour) reverse(labour, voider.serverTime, why, { key: entryKeys.reversal(labour.id), operationScanId: voider.id })
       } else if (!labour && scan.goodQuantity > 0 && operation && !outside.has(scan.id)) {
         const kind = centres.get(operation.workCentreId)
-        const day = romeDay(scan.serverTime)
+        const day = bookDay(scan.serverTime, zone)
         const rate = kind ? pickRate(rates, kind, workOrder.companyId, day) : null
         const perMinute = rate ? perMinuteOf(rate) : null
         if (!rate || perMinute === null) wait('NO_RATE', 'OperationScan', scan.id, `No usable cost per minute for ${kind ?? 'this kind of'} work centres is in force on ${day}: the labour of operation ${operation.seq} posts once one is set.`)
@@ -242,7 +244,7 @@ export async function planCosts(db: Reader, workOrder: CostedWorkOrder, scope: P
         key: (itemId) => entryKeys.scanScrap(scan.id, itemId),
         reason: `${scan.scrapQuantity} garment(s) scrapped at operation ${operation?.seq ?? ''} ${operation?.code ?? ''}`.trim(),
         currency: workOrder.currency,
-      }, (itemId) => standardRef(standardFor(standards, workOrder.companyId, itemId, romeDay(scan.serverTime), workOrder.currency)))) {
+      }, (itemId) => standardRef(standardFor(standards, workOrder.companyId, itemId, bookDay(scan.serverTime, zone), workOrder.currency)))) {
         add(draft)
       }
     }
@@ -292,7 +294,7 @@ export async function planCosts(db: Reader, workOrder: CostedWorkOrder, scope: P
         sourceId: rework.id,
         reason: `${rework.scrapQuantity} garment(s) scrapped in rework`,
         currency: workOrder.currency,
-      }, (itemId) => standardRef(standardFor(standards, workOrder.companyId, itemId, romeDay(at), workOrder.currency)))) {
+      }, (itemId) => standardRef(standardFor(standards, workOrder.companyId, itemId, bookDay(at, zone), workOrder.currency)))) {
         add(draft)
       }
     }
@@ -367,11 +369,12 @@ export async function postCostsInCommand(tools: CommandTools, workOrderId: strin
 
   // Dating: an event of a locked month is posted now; while today is locked too it waits, with what names it.
   const locks = await lockedPeriods(tx, workOrder.companyId)
+  const zone = await companyZone(tx, workOrder.companyId)
   const skipped = new Set<string>()
   const dated: EntryDraft[] = []
   for (const draft of plan.drafts) {
     const parent = draft.reversalOfId ?? (draft.sourceType === 'WorkOrderCostEntry' ? draft.sourceId : null)
-    const when = datedFor(draft.occurredAt, now, locks)
+    const when = datedFor(draft.occurredAt, now, locks, zone)
     if (when === null || (parent !== null && skipped.has(parent))) {
       skipped.add(draft.id)
       if (when === null) waiting.push({ code: 'LOCKED', sourceType: draft.stockMoveId ? 'StockMove' : draft.operationScanId ? 'OperationScan' : 'WorkOrderCostEntry', sourceId: draft.stockMoveId ?? draft.operationScanId ?? draft.id, words: 'Its day and today are both in a locked period: it posts when the period opens.' })

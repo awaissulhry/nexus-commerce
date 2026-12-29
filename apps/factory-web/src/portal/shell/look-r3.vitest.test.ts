@@ -80,7 +80,9 @@ describe('r1 — the top bar as the design (prototype base.css:83-92, v2.css:487
     expect(css).toContain('.fw-ptop-left {\n  flex: 1 1 0;\n  min-width: max-content;')
     expect(css).toContain('.fw-ptop-search {\n  flex: 0 1 560px;\n  max-width: 560px;')
     expect(css).toContain('.fw-ptop-utility {\n  flex: 1 1 0;\n  min-width: max-content;\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;')
-    expect(css).toContain('@media (max-width: 899px) {\n  .fw-ptop-left {\n    flex: 0 1 auto;\n  }')
+    // On a tablet the names of the company and the customer give, never the buttons: the last one signs out.
+    expect(css).toContain('@media (min-width: 720px) and (max-width: 1279px) {\n  .fw-ptop-left {\n    flex: 0 1 auto;\n    min-width: 0;\n  }')
+    expect(css).toMatch(/\.fw-ptop-search \{\s*flex: 1 1 228px;\s*\}\s*\.fw-ptop-utility \{\s*flex: 0 0 auto;\s*\}/)
   })
   it('Chat as tall as the person (36), 12 px at each side, the portal\'s 16 px semibold words; the person button 36 high', () => {
     // over the DS small button's own rule (`.nds-btn.sm`, 0,2,0): 0,3,0. ds-controls PR-C (H-C E1): the 36 is the bar's ONE size,

@@ -8,6 +8,7 @@ import type { Redis } from 'ioredis'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
+import { ourSeriesIn } from '@nexus/factory-domain/shipping/delivery-name'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -20,7 +21,7 @@ import { seed as seedMoney } from '../../../../../../packages/factory-db/seed/mo
 import type { ShippingSeed } from '../../../../../../packages/factory-db/seed/shipping'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { localFileStore } from '../../../adapters/local-files/local'
-import { FakeSes, headerOf, textOf, type FakeMail } from '../../../adapters/ses/fake'
+import { FakeSes, headerOf, readableOf, textOf, type FakeMail } from '../../../adapters/ses/fake'
 import { sesMailAdapter } from '../../../adapters/ses/ses'
 import { buildApp } from '../../../core/app'
 import { callerFor, command } from '../../../core/command'
@@ -386,6 +387,8 @@ describe('when the goods leave (the worker attaches the documents and mails the 
     const [mail] = mailsTo(BUYER)
     expect(mail).toBeDefined()
     const text = textOf(mail!.raw)
+    // It goes as a message, whose words a person may type: so here it is looked at, not by the fake mailbox.
+    expect(ourSeriesIn(readableOf(mail!.raw))).toBeNull()
     const token = tokenOf(mail!)
     expect(text).toContain(`${WEB_ORIGIN}/l#token=`)
     expect(text).toMatch(/- EU Declaration of Conformity, SEED-JKT-03 version 1 \(it\)|- Dichiarazione UE di conformità, SEED-JKT-03 versione 1 \(it\)/)
@@ -438,7 +441,9 @@ describe('the party opens its link (SCR-101)', () => {
     expect(listed.statusCode, listed.body).toBe(200)
     const body = listed.json()
     expect(body.link.usesLeft).toBe(98)
-    expect(body.shipment).toMatchObject({ number: expect.any(String), status: 'SHIPPED', shippedAt: expect.any(String) })
+    // The delivery by its note and by the order as the customer counts it; nothing of our own series on the page.
+    expect(body.shipment).toMatchObject({ name: { noteNumber: expect.stringMatching(/^\d+\/\d{4}$/), orderRef: expect.any(String) }, status: 'SHIPPED', shippedAt: expect.any(String) })
+    expect(ourSeriesIn(JSON.stringify({ shipment: body.shipment, titles: body.documents.map((document: Json) => document.title) }))).toBeNull()
     expect(body.documents.map((document: Json) => [document.kind, document.title])).toEqual([
       ['DDT', expect.stringMatching(/^Delivery note \d+\/\d{4}$/)],
       ['DECLARATION_OF_CONFORMITY', 'EU Declaration of Conformity, SEED-JKT-03 version 1 (it)'],
@@ -585,6 +590,7 @@ describe('a link that no longer opens (ask for a new link)', () => {
     expect(ses.mails.slice(mails).map((mail) => mail.to)).toEqual([[BUYER]])
     const renewed = ses.mails.at(-1)!
     expect(textOf(renewed.raw)).toContain('come richiesto, ecco un nuovo link')
+    expect(ourSeriesIn(readableOf(renewed.raw))).toBeNull()
     const token3 = tokenOf(renewed)
     expect((await asLink(token3, 'GET', '/shipping/link/documents')).json().documents).toHaveLength(3)
     expect(await admin(`SELECT count(*)::int AS n FROM "OutboxEvent" WHERE type = 'shipment.documents_link_sent' AND subject = $1 AND payload->>'reason' = 'ASKED_AGAIN'`, [sh2()])).toEqual([{ n: 1 }])

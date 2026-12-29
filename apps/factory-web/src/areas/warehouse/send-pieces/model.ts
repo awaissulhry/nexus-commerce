@@ -7,6 +7,7 @@ import { PART_REFUSALS, partWeightKg } from '@nexus/factory-domain/shipping/ware
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { weightOf } from '../pack-window/model'
 import type { Address, Pieces, SendBody, SentPart, WaitingPackage } from './api'
+import { sized } from '../../../lib/size'
 
 /** "Send pieces…": what the window holds, why it waits, what it sends. Pure. */
 
@@ -165,6 +166,6 @@ export function goodsLine(goods: readonly { readonly name: string; readonly colo
   const total = goods.reduce((sum, row) => sum + row.quantity, 0)
   const only = goods.length === 1 ? goods[0]! : null
   if (!only) return pieces(total)
-  const name = [`${only.name} ${only.colour}`.trim(), only.size].filter(Boolean).join(', ')
+  const name = [`${only.name} ${only.colour}`.trim(), sized(only.size)].filter(Boolean).join(', ')
   return total === 1 ? name : `${pieces(total)} · ${name}`
 }

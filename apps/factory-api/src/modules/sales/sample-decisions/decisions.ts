@@ -12,6 +12,7 @@ import {
   decisionProblems,
   decisionRefusal,
   nextRoundRefusal,
+  nextRoundWords,
   testResultRefusal,
 } from '@nexus/factory-domain/sales/sample-decisions/rules'
 import type { RoundView } from '@nexus/factory-domain/sales/samples/contracts'
@@ -173,8 +174,9 @@ export async function nextRound(caller: CommandCaller, roundId: string, body: Ne
   if (body.version !== undefined && body.version !== round.version) throw stale(`Sample round ${round.number}`, round.version)
   // owr-s4-ov7a (design/finish-audit-2026-12-03 BLOCKS A53; Owner 12-04): "Make the next round anyway" — a round not rejected (not
   // decided yet, or approved) gets its next round with a reason, for sales.samples.decide too; the kit's 409 asks why first.
-  const stop = nextRoundRefusal({ number: round.number, decision: round.decision as SampleDecision | null })
-  const check = stop ? { code: stop.code, words: stop.message, overridable: true } : null
+  const asked = { number: round.number, decision: round.decision as SampleDecision | null }
+  const stop = nextRoundRefusal(asked)
+  const check = stop ? { code: stop.code, words: stop.message, said: nextRoundWords(asked), overridable: true } : null
   if (check && !body.override?.codes.includes(check.code)) throw new OverrideNeededError([check])
   if (check) requireOn(context, SALES_SAMPLES_DECIDE, { companyId: round.companyId, partyId: round.partyId }, 'Making the next round of a sample round not rejected needs the right to decide on samples')
   const why = (check ? `After round ${round.roundNo} (${round.number}), not rejected: ${body.override!.reason}` : `Round ${round.roundNo} (${round.number}) rejected: ${round.decisionComments ?? ''}`).trim().slice(0, SAMPLE_LIMITS.instructions)

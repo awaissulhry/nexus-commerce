@@ -31,7 +31,7 @@ describe('a Board card (look G6)', () => {
     const board = { columns: [{ department: dept, baskets: [card({ label: 'Knee slider, molded', pieces: 20, worker: { name: 'Omar Operator', mine: true } })] }], readyToShip: [] }
     const html = draw(createElement(FloorBoardView, { model: { leader: true, scope: 'floor', chip: 'dept-3', board, state: 'ready', online: true, readAt: 0 }, onAction: () => undefined }))
     const part = html.slice(html.indexOf('fw-fb-bcard'))
-    const order = ['B-0405', 'Knee slider, molded', '· 20 pieces', 'SEED-C1', 'Mine'].map((word) => part.indexOf(word))
+    const order = ['B-0405', 'Knee slider, molded', '· </span>20 pieces', 'SEED-C1', 'Mine'].map((word) => part.indexOf(word))
     expect(order.every((at) => at >= 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     // The phone's rows say it too (the leader's row under its number).

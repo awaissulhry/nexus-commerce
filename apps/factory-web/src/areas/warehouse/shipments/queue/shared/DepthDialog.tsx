@@ -3,7 +3,7 @@
 import type { KeyboardEvent, ReactNode } from 'react'
 import { Banner } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
-import { Modal } from '../../../../../lib/i18n/ds-parts'
+import { Modal, type ModalProps } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
 import { DEPTH_NS, type Words } from './depth'
 import { noBreak } from './no-break' // os-fx7 (W-18): a number never breaks inside the title
@@ -31,6 +31,8 @@ export function DepthDialog({
   done,
   size = 'md',
   tone = 'primary',
+  icon,
+  iconTone,
   children,
 }: {
   title: string
@@ -43,6 +45,9 @@ export function DepthDialog({
   done?: ReactNode
   size?: 'sm' | 'md' | 'lg' | 'xl'
   tone?: 'primary' | 'danger'
+  /** The picture before the title; left out: the one that its words give. */
+  icon?: ModalProps['icon']
+  iconTone?: ModalProps['tone']
   children?: ReactNode
 }) {
   const { t } = useDepthWords()
@@ -59,6 +64,8 @@ export function DepthDialog({
       title={noBreak(title)}
       subtitle={subtitle === undefined ? undefined : noBreak(subtitle)}
       size={size}
+      {...(icon === undefined ? {} : { icon })}
+      {...(iconTone === undefined ? {} : { tone: iconTone })}
       footer={
         done ? (
           <>

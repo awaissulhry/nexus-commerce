@@ -168,8 +168,9 @@
   min-height: 26px;
   padding: 2px var(--nds-space-10);
   border: 1px solid var(--nds-border);
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow: visible;
+  white-space: normal; /* a customer's long name goes on below: it was cut at the chip's edge, with no dots */
+  overflow-wrap: break-word;
   font-weight: var(--nds-font-weight-bold);
 }
 .fw-ostr-chip.info {
@@ -267,6 +268,12 @@ button.fw-ostr-use:focus-visible {
   background: var(--nds-warning-soft);
   color: var(--nds-text);
 }
+/* Try an order: two picks, the answer, every rule and why. */
+.fw-ostr-try {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nds-space-10);
+}
 /* A narrow room (a phone, the chat open): the chips, the structure, the mark and the buttons one under the other. */
 @media (max-width: 719px) {
   .fw-ostr-rule {
@@ -322,22 +329,6 @@ button.fw-ostr-use:focus-visible {
   .fw-ostr-note {
     grid-column: 1 / -1;
   }
-  .fw-ostr-try {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-/* Try an order: two picks, the answer, every rule and why. */
-.fw-ostr-try {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--nds-space-10);
-}
-@media (max-width: 719px) {
-  .fw-ostr-try {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@container fwroom (max-width: 520px) {
   .fw-ostr-try {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -612,8 +603,15 @@ button.fw-ostr-use:focus-visible {
   margin: 0;
   font-size: var(--nds-font-size-sm);
 }
-.fw-ostr-pick {
+/* A long name goes on in a second line: the window never becomes wider than the phone. */
+.fw-ostr-pick,
+.fw-ostr-part .nds-btn:has(> .fw-ostr-pick-s),
+.fw-ostr-fieldset .nds-btn:has(> .fw-ostr-pick-s) {
   gap: var(--nds-space-8);
+  max-width: 100%;
+  height: auto;
+  text-align: start;
+  white-space: normal;
 }
 /* owr-s3-10 (W2-6a, W2-7; prototype v2.css:696-697 `.pchip`, :854 `.mfield .pchip{height:34px;padding:0 13px;border-radius:17px}`,
    :1327 `.plteam{height:auto;min-height:34px;gap:8px}`, q-office.css:32): the window's choices are the design's pills — the surface, a
@@ -783,8 +781,9 @@ button.fw-ostr-use:focus-visible {
 }
 /* owb-ss-lm4h (lead 88 + S2 after #2241): the page is the kit's `pt` room, as a tab's `.fw-pt`, so the record-sections phone rule
    reaches its marked heads: on a phone "New structure…" comes under the title and the ⓘ stays at the title line's right. Only the
-   container: the page keeps its own gap. */
-.fw-ostr-page { container: pt / inline-size; }
+   container: the page keeps its own gap. It is the room (`fwroom`) of its rules too: they stand one under the other on a tablet, and beside
+   an open chat. */
+.fw-ostr-page { container: pt fwroom / inline-size; }
 
 /*
  * owr-s3-5 step 3 (R6 B6, G5; prototype rules.js `.plsteps`, `.rdiff`) — a structure's route as department chips in their order (on the

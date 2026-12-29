@@ -7,6 +7,7 @@ import type { GeneratedSkus, GenerateSkusBody, StyleView, UpdateSkuBody } from '
 import { generatePlan, isEmptyPlan, isOffered, skuClashes, skuMachine, type MatrixPlan } from '@nexus/factory-domain/product/styles/matrix'
 import { PRODUCT_STYLES_MANAGE } from '@nexus/factory-domain/product/styles/permissions'
 import { parseGtin, skuProblem } from '@nexus/factory-domain/product/styles/sku'
+import { namesAgain } from '../commerce-import/take-back'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 // B-W2b-227: the edit rule of a barcode change and the shipped SKU's GTIN in words.
 import { requireEditRule } from '../lifecycle/edit-rule'
@@ -25,6 +26,7 @@ import {
   styleViewOf,
   VARIANT_COLUMNS,
 } from './store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The colour x size SKU matrix (feature PRD-005; factory-domain product/styles/matrix and sku): generating the SKUs,
@@ -79,6 +81,7 @@ export async function applyMatrixPlan(tools: CommandTools, style: MatrixStyle, p
   }
   const archived = await moved(plan.archive, 'ARCHIVED')
   const restored = await moved(plan.restore, 'ACTIVE')
+  if (restored.length > 0) await namesAgain(tools, style.id)
   const at = { ...(action ? { action } : {}), recordType: 'Variant', companyId: style.companyId } as const
   for (const entry of created) tools.audit({ ...at, recordId: entry.id, after: { sku: entry.sku, colourwayId: entry.colourwayId, size: entry.size, status: 'ACTIVE' } })
   for (const row of archived) tools.audit({ ...at, recordId: row.id, before: { status: row.status }, after: { status: 'ARCHIVED' } })
@@ -110,10 +113,24 @@ export function emitSkus(tools: CommandTools, style: MatrixStyle, applied: Appli
  * holds the release: the order that names it asks, as before.
  */
 export async function skusAtFirstUse(tools: CommandTools, style: MatrixStyle, revisionId: string): Promise<void> {
+  await makeFirstSkus(tools, style, await tools.tx.styleRevision.findUniqueOrThrow({ where: { id: revisionId }, select: { releasedColourwayIds: true, releasedSizes: true } }))
+}
+
+/**
+ * The same at its first order. With a version in force: the colours and sizes that version is released for. When the order comes before the first release:
+ * everything the product says itself, for that is no question to the person who confirms.
+ */
+export async function skusAtFirstOrder(tools: CommandTools, style: MatrixStyle): Promise<void> {
+  if ((await tools.tx.variant.count({ where: { styleId: style.id } })) > 0) return
+  await lockStyle(tools.tx, style.id) // Two first orders in one moment: the second finds them made.
+  const inForce = await tools.tx.styleRevision.findFirst({ where: { styleId: style.id, status: 'RELEASED' }, orderBy: { revision: 'desc' }, select: { releasedColourwayIds: true, releasedSizes: true } })
+  await makeFirstSkus(tools, style, inForce ?? { releasedColourwayIds: [], releasedSizes: [] })
+}
+
+async function makeFirstSkus(tools: CommandTools, style: MatrixStyle, scope: { readonly releasedColourwayIds: readonly string[]; readonly releasedSizes: readonly string[] }): Promise<void> {
   const { tx } = tools
   if ((await tx.variant.count({ where: { styleId: style.id } })) > 0) return
   const { sizes } = await tx.style.findUniqueOrThrow({ where: { id: style.id }, select: { sizes: true } })
-  const scope = await tx.styleRevision.findUniqueOrThrow({ where: { id: revisionId }, select: { releasedColourwayIds: true, releasedSizes: true } })
   const colourways = await tx.colourway.findMany({ where: { styleId: style.id }, select: COLOURWAY_COLUMNS, orderBy: [{ createdAt: 'asc' }, { code: 'asc' }] })
   const whole = generatePlan(style.code, offerOf(sizes, colourways), [])
   const plan = { ...whole, create: whole.create.filter((cell) => (scope.releasedColourwayIds.length === 0 || scope.releasedColourwayIds.includes(cell.colourwayId)) && (scope.releasedSizes.length === 0 || scope.releasedSizes.includes(cell.size))) }
@@ -210,7 +227,7 @@ export async function updateSku(caller: CommandCaller, styleId: string, skuId: s
         const style = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: { sizes: true } })
         const colourways = await tx.colourway.findMany({ where: { styleId }, select: { id: true, code: true, status: true } })
         if (!isOffered(offerOf(style.sizes, colourways), current)) {
-          throw new InvalidStateError(`SKU ${current.sku} is not offered: its colourway is archived or size ${current.size} is not in the range. Change the style first.`)
+          throw new InvalidStateError(`SKU ${current.sku} is not offered: its colourway is archived or size ${sizeShown(current.size)} is not in the range. Change the style first.`)
         }
       }
     }
@@ -226,6 +243,7 @@ export async function updateSku(caller: CommandCaller, styleId: string, skuId: s
     const data = { ...(gtin === undefined ? {} : { gtin }), ...(move ? { status: move } : {}) }
     const shape = (row: { gtin: string | null; status: string }) => ({ ...(gtin === undefined ? {} : { gtin: row.gtin }), ...(move ? { status: row.status } : {}) })
     if (Object.keys(data).length > 0) await tx.variant.update({ where: { id: skuId }, data, select: { id: true } })
+    if (move === 'ACTIVE') await namesAgain(tools, styleId)
     tools.audit({ recordType: 'Variant', recordId: skuId, companyId: locked.companyId, before: { sku: current.sku, ...shape(current) }, after: { sku: current.sku, ...shape({ gtin: gtin === undefined ? current.gtin : gtin, status: move ?? current.status }) } })
     const style = { id: styleId, code: locked.code, companyId: locked.companyId }
     emitSkus(tools, style, { created: [], archived: move === 'ARCHIVED' ? 1 : 0, restored: move === 'ACTIVE' ? 1 : 0 }, gtin !== undefined ? 1 : 0)

@@ -16,7 +16,7 @@ import { tagMachineOf, useTags } from './depth/use-tags'
 import { DiesSection } from './dies/DiesSection'
 import type { CellState, MachineDraft, MachineRows, MachinesDialog, MachinesListModel } from './view-model'
 import { MachinesView } from './view/MachinesView'
-import { pageTimeZone } from '../../../lib/i18n/clock'
+import { pageTimeZone, pageDayOf } from '../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/plant/machines` (SCR-150): the saved row (`?view=`), the search (`?q=`), the site (`?site=`), the type
@@ -90,7 +90,7 @@ function MachinesContainer() {
   const query = useMemo(() => machinesQuery({ view, q, siteId, classId, f }), [view, q, siteId, classId, f])
   const [facts, setFacts] = useState<Record<string, MachineDepth>>({})
   const [depthTiles, setDepthTiles] = useState<{ checksOverdue: number; noCe: number } | null>(null)
-  const [today, setToday] = useState(() => new Date().toISOString().slice(0, 10))
+  const [today, setToday] = useState(() => pageDayOf(new Date()))
   const readFacts = useCallback(
     async (ids: readonly string[]) => {
       try {
@@ -314,7 +314,7 @@ function MachinesContainer() {
         row.openRequests,
         ...(can.cost ? [minorText(row.purchaseCost)] : []),
       ])
-      downloadText(`machines-${new Date().toISOString().slice(0, 10)}.csv`, csvText(header, lines))
+      downloadText(`machines-${pageDayOf(new Date())}.csv`, csvText(header, lines))
     },
     [rows.items, can.cost, locale, t],
   )

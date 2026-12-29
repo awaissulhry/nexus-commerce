@@ -83,7 +83,7 @@
 /* B-TH-261: Overview & variants' range and colourways (a Fix scrolls here): clear of the sticky band. */
 .fw-st-variants {
   min-width: 0;
-  scroll-margin-top: calc(var(--fw-rcf-top, 64px) + var(--nds-space-8));
+  scroll-margin-top: var(--nds-space-8);
 }
 
 /* Overview: the identity two thirds, the side one third on a wide screen; one column below 1100 px. */

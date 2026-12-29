@@ -42,9 +42,13 @@ import {
   type GridRow,
   type RefusalWhy,
   agreedRowHeightOf,
+  isPhoneRoom,
+  WIDTHS,
+  productWidthOf,
+  stepWidthOf,
 } from './model'
 import type { AgreedSheet } from './schema'
-import { AgreedChip, PriceCell, ProductCell, type AgreedContext } from './view/AgreedCells'
+import { AgreedChip, MoneyField, PriceCell, ProductCell, type AgreedContext } from './view/AgreedCells'
 import { PricesShut } from './view/PricesShut'
 import { CustomerChips } from './view/CustomerChips'
 import { AgreedNote } from './view/AgreedNote'
@@ -347,7 +351,7 @@ describe('owr-s4-3 3.1 — what each door may do in a cell', () => {
   it('"Ask" opens "your wish" + "Ask" in the cell (A9): a wish field, never the price', () => {
     const asking = context('portal', BUYER, SEED_SHEET, { asking: cellKey({ styleId: 'st-jacket', materialValueId: 'mv-cowhide' }, 'c1-s1') })
     const html = priceCell(asking, jacket, 'c1-s1')
-    expect(html).toContain('placeholder="your wish"')
+    expect(html).toContain('placeholder="price"')
     expect(html).toContain('aria-label="The price you wish (or leave it empty)"')
   })
 
@@ -367,7 +371,7 @@ describe('owr-s4-3 3.1 — what each door may do in a cell', () => {
 describe('owr-s4-3 3.1 — a refused value stays typed; the shut page; the chips', () => {
   it('a refused price, wish or step keeps what was typed (the field only says it was refused)', () => {
     const source = readFileSync(new URL('./view/AgreedCells.tsx', import.meta.url), 'utf8')
-    expect(source).toMatch(/const ok = await onCommit\(text\)\n\s+setRefused\(!ok\)/)
+    expect(source).toMatch(/const ok = await onCommit\(text\)\n[^}]*setRefused\(!ok\)/)
     expect(source).toMatch(/const ok = await ctx\.onAskSend\(row, cell, text\)\n\s+setRefused\(!ok\)/)
     expect(source).toMatch(/setRefused\(!\(await onUpTo\(step, index, text\)\)\)/)
   })
@@ -469,6 +473,17 @@ describe('owr-s4-13 — the agreed grid on the shared kit (look S4 K1 note, K4 r
     expect(note).not.toContain('Banner')
   })
 
+  it('on a phone the product stays beside the step that is seen, so a price is never typed without its product', () => {
+    // 390 px wide: the card has 352 px of room, the tick 43 and the product 130 of it. Beside them stands one whole step.
+    expect([isPhoneRoom(352, 'office'), isPhoneRoom(0, 'office'), isPhoneRoom(690, 'office'), isPhoneRoom(352, 'portal')]).toEqual([true, false, false, false])
+    expect([productWidthOf(352, 3, 'office'), stepWidthOf(352, 'office'), stepWidthOf(320, 'office')]).toEqual([130, 177, 176])
+    expect([productWidthOf(690, 3, 'office'), stepWidthOf(690, 'office'), productWidthOf(352, 3, 'portal'), stepWidthOf(352, 'portal')]).toEqual([230, 238, 230, WIDTHS.stepPortal])
+    const heights = gridRowsOf(SEED_SHEET, true).map((row) => [agreedRowHeightOf(row), agreedRowHeightOf(row, 'phone')])
+    for (const [wide, phone] of heights) expect(phone).toBeGreaterThan(wide!)
+    const css = readFileSync(new URL('./agreed-grid.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/max-width: 760px\) \{\s+\.fw-agr \.nds-ag-nexus \.ag-grid-pinned-left-cells \{\s+position: sticky/)
+  })
+
   it('K4: a product row is the design’s 46 px (prototype css/v2.css:658 `.sheet.pl td{height:46px}`), the add row 50 px (v2.css:667) — never the DS media row (52)', () => {
     expect(AGREED_ROW_PX).toBe(46)
     expect(AGREED_ADD_ROW_PX).toBe(50)
@@ -476,7 +491,13 @@ describe('owr-s4-13 — the agreed grid on the shared kit (look S4 K1 note, K4 r
     expect(gridRowsOf(SEED_SHEET, true).map((row) => agreedRowHeightOf(row))).toEqual([...SEED_SHEET.rows.map((row) => (row.cells.some((cell) => cell.ask && (cell.price !== null || cell.ask.wish !== null)) ? AGREED_WAITS_ROW_PX : 46)), 50])
     expect(agreedRowHeightOf(undefined)).toBe(46)
     expect(source).toContain('rowHeight={AGREED_ROW_PX}')
-    expect(source).toContain('getRowHeight={ROW_HEIGHT}')
+    expect(source).toContain('getRowHeight={rowHeight}')
+    // A phone that is turned keeps its table (its ticks, a price half typed): only the heights are asked again.
+    expect(source).toMatch(/api\.resetRowHeights\(\)\s+\}, \[phone\]\)/)
+    expect(source).not.toMatch(/key=\{phone/)
+    // The customer's new price: its word, its price and two buttons are two lines in a narrow cell; the office's cell is one.
+    const offer = { kind: 'P', row: { cells: [{ stepId: 's', state: 'OFFER', price: '530.0000', ask: null, yesWaits: false }] } } as never
+    expect([agreedRowHeightOf(offer, 'portal'), agreedRowHeightOf(offer)]).toEqual([AGREED_WAITS_ROW_PX, 46])
     expect(source).not.toContain('rows="media"')
   })
 
@@ -800,5 +821,19 @@ describe('owr-s4-ns-16b — two products of one name are told apart in the add r
     expect(html).toContain('>race  suit  · RS-02</option>')
     expect(html).toContain('>Gloves</option>')
     expect(html).toContain('title="RS-02 · race  suit "')
+  })
+})
+
+describe('a price that is half typed', () => {
+  it('is taken over by the field that the table draws anew, with the cursor, and is never saved by itself', () => {
+    const cells = readFileSync(new URL('./view/AgreedCells.tsx', import.meta.url), 'utf8')
+    const field = cells.slice(cells.indexOf('export function MoneyField('), cells.indexOf('\nexport function AddButton('))
+    const html = render(createElement(MoneyField, { typed: new Map([['a', '77']]), id: 'a', value: '560.0000', placeholder: '—', label: 'Price', busy: false, onCommit: async () => true }))
+    expect(html).toContain('value="77"')
+    expect(render(createElement(MoneyField, { typed: new Map(), id: 'a', value: '560.0000', placeholder: '—', label: 'Price', busy: false, onCommit: async () => true }))).toContain('value="560')
+    expect(field).toContain('if (halfTyped !== undefined) field.current?.focus({ preventScroll: true })')
+    // Saved, put back, or another price came: nothing is kept. Refused: it stays.
+    expect(field.match(/typed\?\.delete\(id\)/g)).toHaveLength(3)
+    expect(field).toContain('if (!ok) typed?.set(id, text)')
   })
 })

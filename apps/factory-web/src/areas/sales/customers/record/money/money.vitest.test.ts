@@ -663,7 +663,19 @@ describe('F-CM-301…304: the account sections, Finance\'s windows in place, the
     expect(creditOf(input('readonly'), null, terms, PREFIX).mayHold).toBe(false)
     const section = view('CreditSection.tsx')
     expect(section).toContain('const buttons = model.change && onChangeLimit ?')
-    expect(section).not.toMatch(/heldReason|disabled=/)
+    expect(section).not.toMatch(/disabled=/)
+  })
+
+  it('Change limit… waits until the limit is read: a limit that is not read yet, or could not be, is never "no limit"', () => {
+    const held = (row: Parameters<typeof creditOf>[1]) => {
+      const { change, changeHeld } = creditOf(input('owner'), row, terms, PREFIX)
+      return [change, changeHeld?.key ?? null]
+    }
+    expect(held(READING)).toEqual(['change', 'cm.credit.reading'])
+    expect(held(partFailed('problem.read.unavailable'))).toEqual(['change', 'cm.credit.limitUnread'])
+    expect(held(partReady(limitRow()))).toEqual(['change', null])
+    // Read, and there is none: the word of the button is the window's.
+    expect(held(partReady(null))).toEqual(['set', null])
   })
 
   it('W3.1 the cells, the share used and the terms\' door with prices; no amount without them', () => {

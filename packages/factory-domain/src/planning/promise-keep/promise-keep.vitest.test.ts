@@ -141,15 +141,15 @@ describe('owr-s4-f7b: lineDateFollows — the line date follows by the promise c
   it('a site west of Rome in its evening: its "today" is past for the order, so the line date does not follow (no 409 from the command)', () => {
     const siteToday = businessDate(evening, 'America/New_York')
     expect(siteToday).toBe('2026-12-05') // the old check (lineDate >= the site's today) let this day through
-    expect(lineDateFollows({ lineDate: siteToday, typed: '2026-11-30', status: 'CONFIRMED', now: evening })).toBe(false)
-    expect(lineDateFollows({ lineDate: '2026-12-06', typed: '2026-11-30', status: 'CONFIRMED', now: evening })).toBe(true)
+    expect(lineDateFollows({ lineDate: siteToday, typed: '2026-11-30', status: 'CONFIRMED', now: evening, zone: 'Europe/Rome' })).toBe(false)
+    expect(lineDateFollows({ lineDate: '2026-12-06', typed: '2026-11-30', status: 'CONFIRMED', now: evening, zone: 'Europe/Rome' })).toBe(true)
   })
   it('the rest as before: a new day, an order that still takes line changes', () => {
     const noon = new Date('2026-12-05T11:00:00.000Z')
-    expect(lineDateFollows({ lineDate: '2026-12-20', typed: '2026-12-20', status: 'CONFIRMED', now: noon })).toBe(false)
-    expect(lineDateFollows({ lineDate: '2026-12-20', typed: '2026-12-10', status: 'SHIPPED', now: noon })).toBe(false)
-    expect(lineDateFollows({ lineDate: null, typed: '2026-12-10', status: 'CONFIRMED', now: noon })).toBe(false)
-    expect(lineDateFollows({ lineDate: '2026-12-05', typed: '2026-12-10', status: 'IN_PRODUCTION', now: noon })).toBe(true)
+    expect(lineDateFollows({ lineDate: '2026-12-20', typed: '2026-12-20', status: 'CONFIRMED', now: noon, zone: 'Europe/Rome' })).toBe(false)
+    expect(lineDateFollows({ lineDate: '2026-12-20', typed: '2026-12-10', status: 'SHIPPED', now: noon, zone: 'Europe/Rome' })).toBe(false)
+    expect(lineDateFollows({ lineDate: null, typed: '2026-12-10', status: 'CONFIRMED', now: noon, zone: 'Europe/Rome' })).toBe(false)
+    expect(lineDateFollows({ lineDate: '2026-12-05', typed: '2026-12-10', status: 'IN_PRODUCTION', now: noon, zone: 'Europe/Rome' })).toBe(true)
   })
 })
 

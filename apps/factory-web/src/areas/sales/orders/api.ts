@@ -1188,7 +1188,9 @@ export type OrderSnapshot = z.infer<typeof snapshotSchema>
 export const amendmentSchema = z.object({
   id: z.string(),
   revision: z.number(),
-  reason: z.string(),
+  /** Null: a person typed it, the change is about money, and this person reads no such words. */
+  reason: z.string().nullable(),
+  reasonHeld: z.boolean().optional(),
   createdAt: instant,
   createdById: z.string().nullable(),
   createdBy: z.string().nullable(),
@@ -1320,6 +1322,8 @@ export const cancelCheckSchema = z.object({
   leatherCut: z.array(z.object({ workOrderId: z.string(), number: z.string(), hides: z.number(), area: z.string().nullable() })),
   // F-OP-107 (B-OP-013): the pieces already cut (their outcome picked before the cancel) and what each work order would do.
   workOrders: workOrderPreviewSchema.nullable().default(null),
+  /** Never to be taken back: it takes pieces off a work order that is out, in the same press. */
+  forGood: z.boolean().default(false),
 })
 export type CancelCheck = z.infer<typeof cancelCheckSchema>
 

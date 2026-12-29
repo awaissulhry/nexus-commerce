@@ -18,6 +18,7 @@ import { detailsOf } from './OrderRecordView'
 // B-W2b-333: the lines in depth — kinds, what each line blocks if late, the held compliance mark, the totals per currency.
 import { allChecks, DEPTH, kindDraftOf, kindEditHeld, kindFields, kindPhrases, scheduleDraftOf, scheduleEditHeld } from '../../depth/model'
 import { BlocksWords, HeldMarks, KindWords, LaterWords, lineHeld, SendApprovalNote, TotalsCard } from '../../depth/view/LinesDepth'
+import { counted, wordFor } from '@nexus/factory-domain/product/units/words'
 
 /**
  * Lines (SCR-059): what we buy, on the list frame — material and colour with the supplier's own codes, the quantity in the
@@ -92,10 +93,10 @@ export function LinesTab({ order, model, actions }: { order: PurchaseOrder; mode
       data ? (
         <span className="fw-by-cell">
           <span className="fw-by-num">
-            {quantity(data.quantity, locale)} {t(`uom.${data.uom}`)}
+            {counted(quantity(data.quantity, locale), t(`uom.${data.uom}`))}
           </span>
           <span className="fw-by-cell-sub">
-            {data.uom !== data.baseUom ? `${quantity(data.baseQuantity, locale)} ${t(`uom.${data.baseUom}`)}` : ''}
+            {data.uom !== data.baseUom ? `${counted(quantity(data.baseQuantity, locale), t(`uom.${data.baseUom}`))}` : ''}
             {data.estimatedHides !== null && data.uom !== 'HIDE' ? `${data.uom !== data.baseUom ? ' · ' : ''}${t('plan.hides', { count: data.estimatedHides })}` : ''}
           </span>
         </span>
@@ -120,7 +121,7 @@ export function LinesTab({ order, model, actions }: { order: PurchaseOrder; mode
           <span>{formatDate(dayAt(data.needDate), place)}</span>
           <span className="fw-by-cell-sub">
             {data.confirmedDate
-              ? t('po.line.confirmed', { quantity: quantity(data.confirmedQuantity, locale), unit: t(`uom.${data.uom}`), date: formatDate(dayAt(data.confirmedDate), place) })
+              ? t('po.line.confirmed', { quantity: quantity(data.confirmedQuantity, locale), unit: wordFor(quantity(data.confirmedQuantity, locale), t(`uom.${data.uom}`)), date: formatDate(dayAt(data.confirmedDate), place) })
               : order.status === 'DRAFT'
                 ? t('po.line.notSent')
                 : t('po.line.notConfirmed')}

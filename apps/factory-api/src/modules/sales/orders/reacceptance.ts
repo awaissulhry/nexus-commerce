@@ -18,9 +18,11 @@ import { pricesIn } from '../order-price/shown'
 import { diffView } from './amend'
 import { priceYesOpen } from '../orders-depth/approval'
 import { withdrawPriceQuestions } from './ask-revised'
+import { reasonFor } from '../../../platform/audit/money-changes'
 import { askedForWords, reasonForCustomer } from '@nexus/factory-domain/sales/amendments/reasons' // B-OL-004
 import { acceptedAndNow, asksItself } from '@nexus/factory-domain/sales/amendments/waiting' // s2-lines-tabs
 import { ASKED_FOR_ACTION, namedByAsk, openRevisedAsks, waitingChangesOf, type ChangeRow } from './waiting-changes'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The customer's re-acceptance of a revised order (B-W2b-184; SAL-222; W2a's SalesOrderAmendment, B-W2a-30: an amendment
@@ -65,7 +67,7 @@ async function pricedFacts(client: Client, row: Pick<ChangeRow, 'priceDeltaLines
   if (row.feeAmount !== null) facts.push({ label: words(locale, 'Costo della modifica', 'Change fee'), value: money(row.feeAmount) })
   if (row.depositRequestId) {
     const deposit = await client.depositRequest.findUnique({ where: { id: row.depositRequestId }, select: { amount: true, dueDate: true } })
-    if (deposit) facts.push({ label: words(locale, 'Acconto aggiuntivo', 'Extra deposit'), value: `${money(deposit.amount)} · ${words(locale, 'entro il', 'by')} ${formatDate(businessDate(deposit.dueDate), language)}` })
+    if (deposit) facts.push({ label: words(locale, 'Acconto aggiuntivo', 'Extra deposit'), value: `${money(deposit.amount)} · ${words(locale, 'entro il', 'by')} ${formatDate(businessDate(deposit.dueDate, 'UTC'), language)}` })
   }
   return facts
 }
@@ -90,7 +92,7 @@ async function pricesOf(client: Client, lines: readonly SnapshotLine[], nameOf: 
     const value = none.includes(line.id) && !free.has(line.id) && !bySize
       ? `${pieces} × ${words(locale, 'prezzo da definire', 'price to come')}`
       : bySize && line.closedShortQuantity !== null
-        ? `${pieces}: ${sizes.map((size) => `${shown.money(new Dec(size.price))} (${size.size})`).join(' · ')}`
+        ? `${pieces}: ${sizes.map((size) => `${shown.money(new Dec(size.price))} (${sizeShown(size.size)})`).join(' · ')}`
         : shown.line(pieces, line.unitPrice, bySize ? sizes : null)
     return { label: nameOf(line), value }
   })
@@ -155,11 +157,12 @@ export const REACCEPTANCE_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>(
     // Nor is the reason typed on a change that asked it for nothing (a split, fewer pieces): an office remark, shown only because an older
     // change still waits.
     const typed = [...new Set(standing.filter((change) => asksItself(change, waiting)).map((change) => reasonForCustomer(change.reason)).filter((reason) => reason !== ''))].join(' · ')
+    const ofMoney = standing.some((change) => reasonFor(change, false).reasonHeld)
     return {
       facts: [
         { label: words(locale, 'Ordine', 'Order'), value: row.order.number, ownOrder: true }, // owr-s3-asks: "Your order 12"
         { label: words(locale, 'Versione', 'Version'), value: String(row.revision) },
-        ...(typed === '' ? [] : [{ label: words(locale, 'Perché è cambiato', 'Why it changed'), value: typed }]),
+        ...(typed === '' ? [] : [{ label: words(locale, 'Perché è cambiato', 'Why it changed'), value: typed, ...(ofMoney ? { typed: true } : {}) }]),
         { label: words(locale, 'Attenzione', 'Please note'), value: words(locale, "La vostra accettazione precedente decade se cambia il valore netto dell'ordine.", 'Your earlier acceptance ends if the net value changes.') },
       ],
       // B-W2b-309 (SAL-219, SAL-221): the price of a change after production started, and the extra deposit it asks (owr-s3-asks: apart).
@@ -168,6 +171,7 @@ export const REACCEPTANCE_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>(
         orderNumber: row.order.number,
         revision: row.revision,
         reason: typed, // B-OL-004: '' — no reason given
+        reasonOfMoney: ofMoney,
         currency: row.order.currency,
         vatLater: ends.now.header.taxMode === null,
         diff: diffView(diff),

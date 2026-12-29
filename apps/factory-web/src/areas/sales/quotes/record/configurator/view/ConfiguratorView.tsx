@@ -138,11 +138,11 @@ function Body({ model, actions }: { model: ConfiguratorModel; actions?: Configur
           )}
           {!bench && (
             <div className="fw-cfg-actions">
-              <Button variant="primary" heldReason={model.saveHeld ? say(model.saveHeld) : null} onClick={() => actions?.onSave?.()}>
-                {model.saving ? <Spinner size={12} /> : null} {t(model.saving ? 'save.saving' : 'save.save')}
-              </Button>
               <Button variant="ghost" heldReason={!model.changed ? t('save.held.unchanged') : model.saving ? t('save.saving') : null} onClick={() => actions?.onDiscard?.()}>
                 {t('save.discard')}
+              </Button>
+              <Button variant="primary" heldReason={model.saveHeld ? say(model.saveHeld) : null} onClick={() => actions?.onSave?.()}>
+                {model.saving ? <Spinner size={12} /> : null} {t(model.saving ? 'save.saving' : 'save.save')}
               </Button>
             </div>
           )}

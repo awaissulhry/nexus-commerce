@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { withLoginWithoutPrices } from '../../testing/login-without-prices'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
@@ -20,6 +21,7 @@ import { applySystemRoleChanges, systemRoleChanges } from '../../platform/auth/r
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../platform/auth/sessions/testing/harness'
 import { systemContext } from '../../platform/outbox/system'
 import { fireDueTimers } from '../../platform/timers/fire'
+import { readableText } from '../../testing/readable'
 import { onRecheck, onTimerFired, runLadder } from './ladder'
 import { reminderMailsOf, useReceivablesClock } from './store'
 // ---- B-W2b-F53: this file fixes its clock on a day of the seeds' story, so it runs the seeds as written (seed-calendar)
@@ -265,7 +267,7 @@ describe('a late customer nobody reminds stands on Today', () => {
     const [row] = await rows('finance')
     expect(row).toMatchObject({ kind: 'CUSTOMER_LATE', category: 'ALERT', record: { type: 'Invoice', id: SAMPLE() }, words: { sentence: { key: 'CUSTOMER_LATE.ONE' } } })
     expect(row!.words.sentence.params.days).toBeGreaterThanOrEqual(7)
-    expect(JSON.stringify(row)).not.toMatch(/41000|410[.,]00/)
+    expect(readableText(row)).not.toMatch(/41000|410[.,]00/)
     expect(await rows('home')).toEqual([])
     expect(await rows('homeB')).toEqual([])
   })
@@ -308,7 +310,7 @@ describe('the ladder on its timers; a person approves (FIN-111)', () => {
     expect(listed.counts).toEqual({ toApprove: 2, waiting: 0, sent30Days: 0 })
     level2 = listed.reminders.find((entry: Json) => entry.level === 2)
     expect(level2).toMatchObject({ customer: { id: ids.P1 }, action: 'EMAIL', status: 'PREPARED', byHand: false, step: { offsetDays: 7, words: { en: '7 days late' } }, amountDue: 41000, language: 'it', invoices: [{ id: SAMPLE(), number: 'FT-2026-00001', openNow: 41000 }] })
-    expect(level2.text.subject).toBe('Sollecito di pagamento: fattura FT-2026-00001 scaduta il 27/11/2026')
+    expect(level2.text.subject).toBe('Sollecito: fattura FT-2026-00001 da pagare')
     expect(level2.text.body).toContain('Totale: € 410,00')
     expect(level2.held.map((held: Json) => held.code)).toEqual(['UNPLACED_PAYMENT', 'SWITCHED_OFF'])
     expect(level2.actions).toEqual({ edit: true, approve: true, send: false, skip: true, cancel: true })
@@ -381,11 +383,17 @@ describe("the Owner's switch, sending, a letter by hand, skip, the statement e-m
     await fireAndHandle()
     expect(await admin(`SELECT id FROM "EmailOutbound" WHERE "recordType" = 'PaymentReminder'`)).toEqual([])
     expect((await reminders()).find((row) => row.id === level2.id)!.status).toBe('PREPARED')
+    // Who sees no prices gets no reminder: said before the press, refused at it, and nothing changed.
+    await withLoginWithoutPrices(h.database, { tenantId: ids.tenant, partyId: ids.P1, email: 'accounts.p1@example.com' }, async () => {
+      expect((await ok(call('finance', 'GET', `/receivables/reminders/${level2.id}`))).reminder.held.map((held: Json) => held.code)).toContain('NO_CONTACT')
+      expect(await refusal(call('finance', 'POST', `/receivables/reminders/${level2.id}/approve`, { version: level2.version, send: true }), 409)).toEqual(['reminder/NO_CONTACT'])
+      expect(await admin(`SELECT id FROM "EmailOutbound" WHERE "recordType" = 'PaymentReminder'`)).toEqual([])
+    })
     const sent = (await ok(call('finance', 'POST', `/receivables/reminders/${level2.id}/approve`, { version: level2.version, send: true }))).reminder
     expect(sent).toMatchObject({ status: 'SENT', email: { status: 'QUEUED', to: ['accounts.p1@example.com'] }, actions: { send: false, cancel: false } })
     expect(sent.sentAt).toBe('2026-12-10T09:00:00.000Z')
     const [mail] = await admin<{ subject: string; recordId: string; threadId: string }>(`SELECT subject, "recordId", "threadId" FROM "EmailOutbound" WHERE "recordType" = 'PaymentReminder'`)
-    expect(mail).toMatchObject({ subject: 'Sollecito di pagamento: fattura FT-2026-00001 scaduta il 27/11/2026', recordId: level2.id })
+    expect(mail).toMatchObject({ subject: 'Sollecito: fattura FT-2026-00001 da pagare', recordId: level2.id })
     expect(await admin(`SELECT id FROM "Thread" WHERE id = $1 AND "recordType" = 'PaymentReminder' AND "partyId" = $2`, [mail!.threadId, ids.P1])).toHaveLength(1)
     expect((await outbox('payment_reminder.sent')).map((event) => event.payload)).toEqual([expect.objectContaining({ reminderId: level2.id, action: 'EMAIL', fileId: null })])
     expect(await refusal(call('finance', 'POST', `/receivables/reminders/${level2.id}/skip`, { version: sent.version, reason: 'x' }), 409)).toEqual(['reminder/FINAL'])
@@ -457,7 +465,7 @@ describe("the Owner's switch, sending, a letter by hand, skip, the statement e-m
     expect((await call('companyB', 'POST', '/receivables/reminders', { companyId: ids.companyA, partyId: ids.P1 })).statusCode).toBe(404)
     const prepared = (await ok(call('clerk', 'POST', '/receivables/reminders', { companyId: ids.companyA, partyId: ids.P1, invoiceIds: [SAMPLE()] }), 201)).reminder
     expect(prepared).toMatchObject({ level: 3, action: 'LETTER', byHand: true, amountDue: 36000, status: 'PREPARED' })
-    expect(prepared.text.subject).toBe('Secondo sollecito: fattura FT-2026-00001 scaduta il 27/11/2026')
+    expect(prepared.text.subject).toBe('Secondo sollecito: fattura FT-2026-00001')
     expect(prepared.text.body).toContain('€ 40,00 per fattura')
     expect(await refusal(call('clerk', 'POST', '/receivables/reminders', { companyId: ids.companyA, partyId: ids.P1 }), 409)).toEqual(['reminder/OPEN_AT_LEVEL'])
     const preview = await call('finance', 'GET', `/receivables/reminders/${prepared.id}/pdf`)
@@ -473,6 +481,16 @@ describe("the Owner's switch, sending, a letter by hand, skip, the statement e-m
     expect(sent).toMatchObject({ status: 'SENT', letterFileId: expect.any(String), email: null })
     const [file] = await admin<{ kind: string; recordType: string; contentType: string }>(`SELECT kind::text AS kind, "recordType", "contentType" FROM "StoredFile" WHERE id = $1`, [sent.letterFileId])
     expect(file).toEqual({ kind: 'DOCUMENT', recordType: 'PaymentReminder', contentType: 'application/pdf' })
+  })
+
+  it('a statement goes to nobody who sees no prices: no reader is named, and none is mailed', async () => {
+    const accounts = 'accounts.p1@example.com'
+    await withLoginWithoutPrices(h.database, { tenantId: ids.tenant, partyId: ids.P1, email: accounts }, async () => {
+      const read = await ok(call('finance', 'GET', `/receivables/customers/${ids.P1}/statement?companyId=${ids.companyA}`))
+      expect((read.statement ?? read).recipients).toEqual([])
+      expect((await call('finance', 'POST', `/receivables/customers/${ids.P1}/statement/send`, { companyId: ids.companyA })).statusCode).toBeGreaterThanOrEqual(400)
+      expect(await admin(`SELECT id FROM "EmailOutbound" WHERE $1 = ANY("to") AND "recordType" = 'Party'`, [accounts])).toEqual([])
+    })
   })
 
   it('all or none in bulk; skip with a reason; the statement e-mailed with its PDF on the customer', async () => {

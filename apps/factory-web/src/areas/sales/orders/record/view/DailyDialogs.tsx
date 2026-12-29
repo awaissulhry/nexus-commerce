@@ -38,8 +38,9 @@ import type { ExtraPiecesView, WorkOrderPlan } from '../../api' // B-OP-013: the
 import { extraChoicesOf, followedNumbers, heldWordsOf, outcomeHeld, stripWorkOrderOf, workOrderWords } from '../../daily-model'
 import { ExtraPieces } from '../../../../home/approvals/requests/view/ExtraPieces'
 // owr-s2-a40a44 (BLOCKS A44; the override kit): only its draft work orders stop the cancel → it goes on; the server's warning opens the ONE window.
-import { cancelDraftsOnly, cancelGoesOn, cancelIsForGood } from '../../daily-model'
+import { cancelDraftsOnly, cancelGoesOn } from '../../daily-model'
 import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow'
+import { sized } from '../../../../../lib/size'
 import '../../orders.css'
 
 /**
@@ -157,7 +158,7 @@ export function CloseLinesDialog({ order, model, actions }: { order: Order; mode
               label={
                 <span className="fw-so-stack-tight">
                   <span>{t('closeLines.line', { line: entry.line.seq, style: names.style, colour: names.colour, count: entry.left })}</span>
-                  <span className="fw-so-hint">{entry.sizes.map((size) => `${size.size}: ${size.left}`).join(' · ')}</span>
+                  <span className="fw-so-hint">{entry.sizes.map((size) => `${sized(size.size)}: ${size.left}`).join(' · ')}</span>
                 </span>
               }
             />
@@ -331,7 +332,7 @@ export function CancelDialog({ order, model, actions, asked = null }: { order: O
         )}
         {/* F-OO-110 (B-OO-003): a waiting order's cancel takes back the yes asked on it (the API withdraws it in the same command). */}
         {goes /* owr-s2-a40a44 */ && cancelTakesBackYes(order) && <p className="fw-so-hint">{t('where.cancel.yesTakenBack')}</p>}
-        <p className="fw-so-hint">{t(cancelIsForGood(check) ? 'cancel.forGood' : 'cancel.reversal')}</p>
+        <p className="fw-so-hint">{t(check.forGood ? 'cancel.forGood' : 'cancel.reversal')}</p>
       </>
     )
   }
@@ -407,8 +408,8 @@ export function CompareDialog({ order, amendmentId, model, actions }: { order: O
   const columns = [t('changes.col.line'), t('changes.col.change'), t('changes.col.before'), t('changes.col.after'), ...(withMoney ? [t('changes.col.price'), t('changes.col.net')] : [])]
   const table = rows.map((row) => {
     const name = changeLabel(row, order, model.changeStyles)
-    const before = row.sizes.filter((size) => size.before > 0).map((size) => `${size.size}: ${size.before}`).join(' · ')
-    const after = row.sizes.filter((size) => size.after > 0).map((size) => `${size.size}: ${size.after}`).join(' · ')
+    const before = row.sizes.filter((size) => size.before > 0).map((size) => `${sized(size.size)}: ${size.before}`).join(' · ')
+    const after = row.sizes.filter((size) => size.after > 0).map((size) => `${sized(size.size)}: ${size.after}`).join(' · ')
     return {
       id: row.lineId,
       cells: [
@@ -440,7 +441,7 @@ export function CompareDialog({ order, amendmentId, model, actions }: { order: O
   // F-OC-303 (C5-B9): the order's own fields that changed (the customer PO, the requested date) — a header-only change was an empty table.
   const dayOf = (value: string | null) => (value === null ? t('changesTab.compare.none') : /^\d{4}-\d{2}-\d{2}$/.test(value) ? formatDate(`${value}T12:00:00Z`, { locale }) : value)
   const header = amendment.diff.header.map((entry) => ({ id: entry.field, cells: [t(`amend.field.${entry.field}`), entry.field === 'requestedDate' ? dayOf(entry.before) : (entry.before ?? t('changesTab.compare.none')), entry.field === 'requestedDate' ? dayOf(entry.after) : (entry.after ?? t('changesTab.compare.none'))] }))
-  const reason = autoReasonOf(amendment.reason)
+  const reason = amendment.reason === null ? { key: 'changesTab.history.whyHeld' } : autoReasonOf(amendment.reason)
   const moved = moneyChange(amendment.diff)
   // The customer's answer as the changes read has it (the real decision), else what the change asked of them.
   const answer = change ? [t(`changesTab.history.tag.${change.customer.decision}`), change.customer.answeredAt ? formatDate(change.customer.answeredAt, { locale }) : null, change.customer.via === 'OFFICE' ? t('changesTab.history.via.OFFICE', { name: change.customer.by ?? '' }) /* owr-buildc-ns3 */ : (change.customer.by ?? null)].filter(Boolean).join(' · ') : t(`changes.reaccept.${amendment.reacceptance}`)
@@ -460,7 +461,7 @@ export function CompareDialog({ order, amendmentId, model, actions }: { order: O
             labelCase="sentence"
             items={[
               { label: t('changes.madeBy'), value: t('changes.byAt', { name: amendment.createdBy ?? t('changes.someone'), date: formatDateTime(amendment.createdAt, { locale }) /* walk 13: with its time */ }) },
-              { label: t('changes.reason'), value: reason ? t(reason.key) : amendment.reason.trim() || t('changesTab.history.noWhy') },
+              { label: t('changes.reason'), value: reason ? t(reason.key) : (amendment.reason ?? '').trim() || t('changesTab.history.noWhy') },
               ...(model.can.price && moved ? [{ label: t('changes.money'), value: `${money(moved.before, order.currency, locale)} → ${money(moved.after, order.currency, locale)}` }] : []),
               { label: t('changesTab.compare.answer'), value: answer },
             ]}

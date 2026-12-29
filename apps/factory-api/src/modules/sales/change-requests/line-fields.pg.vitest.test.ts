@@ -155,7 +155,7 @@ describe('s2-lines-tabs: what a change asks of a line as a whole', { timeout: SL
     const change = { version: await versionOf(orderId), reason: 'Made up: one more.', lines: [{ id: lineId, sizes: [{ size: '50', quantity: 3 }, { size: '52', quantity: 2 }] }] }
     const warned = await send(sales, 'POST', `/sales/orders/${orderId}/amendments`, change)
     expect(warned.status).toBe(409)
-    expect(warned.body.error.issues).toEqual([{ path: 'override/LINE_HAS_OPEN_ASK', message: expect.stringContaining('the customer asked a change') }])
+    expect(warned.body.error.issues).toEqual([{ path: 'override/LINE_HAS_OPEN_ASK', message: expect.stringContaining('the customer asked a change'), words: { en: expect.stringContaining('the customer asked a change'), it: expect.stringContaining('client') } }])
     const saved = await send(sales, 'POST', `/sales/orders/${orderId}/amendments`, { ...change, override: { reason: 'Agreed on the phone (made up).', codes: ['LINE_HAS_OPEN_ASK'] } })
     expect(saved.status, JSON.stringify(saved.body)).toBe(201)
     const waiting = ((await send(buyerA, 'GET', asks(orders.office))).body.items as Json[])[0]!

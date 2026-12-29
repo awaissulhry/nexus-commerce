@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { cookies } from 'next/headers'
 import { color } from '@nexus/ui/tokens/colors'
 import { FloorApp } from '../../floor/FloorApp'
+import { PressLook } from '../../floor/frame/PressLook'
 import { isFloorLocale, LOCALE_COOKIE } from '../../lib/i18n/locales'
 import { floorAppVersion } from '../../floor/install'
 import '../fonts/urdu.css'
@@ -41,8 +42,11 @@ export default async function FloorLayout({ children }: { children: ReactNode })
   // Its words: the language this device speaks, brought by FloorApp (lib/i18n/lists.tsx); the one it was used in last comes with the first page.
   const used = (await cookies()).get(LOCALE_COOKIE)?.value
   return (
-    <FloorApp appVersion={floorAppVersion()} usedIn={isFloorLocale(used) ? used : null} urduFont={URDU_FONT}>
-      {children}
-    </FloorApp>
+    <>
+      <PressLook />
+      <FloorApp appVersion={floorAppVersion()} usedIn={isFloorLocale(used) ? used : null} urduFont={URDU_FONT}>
+        {children}
+      </FloorApp>
+    </>
   )
 }

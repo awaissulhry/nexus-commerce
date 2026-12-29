@@ -390,7 +390,7 @@
     "movePicked": "In {team}",
     "off": "Togli da ogni squadra",
     "offLine": "{name} resta un cliente a sé, con i suoi ordini e le sue misure.",
-    "find": "Cerca un cliente squadra (almeno due lettere)",
+    "find": "Cerca una squadra (almeno due lettere)",
     "noneFound": "Nessun cliente squadra trovato.",
     "kept": "Gli ordini già fatti mantengono il loro cliente e le loro misure: una squadra ordina solo con le misure tenute sulla squadra.",
     "problem": {

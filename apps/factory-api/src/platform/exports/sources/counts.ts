@@ -1,10 +1,9 @@
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { INVENTORY_COUNTS_VIEW } from '@nexus/factory-domain/inventory/counts/permissions'
 import { listCounts, type ListQuery } from '../../../modules/inventory/counts/reads'
 import { COUNT_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
-import { barTerm, defineExportSource } from '../source'
+import { barTerm, defineExportSource, dayOfRow, type FileClock } from '../source'
 
 /**
  * Warehouse › Counts (SCR-132, `/warehouse/counts`): the export of the list as the screen shows it. The address is the
@@ -36,7 +35,7 @@ const FILTER: Readonly<Record<View, Omit<ListQuery, 'cursor' | 'limit' | 'q' | '
 }
 
 const fill = (template: string, values: Readonly<Record<string, string | number>>): string => template.replace(/\{(\w+)\}/g, (_, name: string) => String(values[name] ?? ''))
-const dayOf = (at: string | null): { day: string } | null => (at ? { day: businessDate(new Date(at)) } : null)
+const dayOf = (at: string | null, row: Row, clock: FileClock | undefined): { day: string } | null => (at ? { day: dayOfRow(clock, at, row) } : null)
 
 /** What the count counts, in words (the screen's scope: a place and what is under it, a material, a lot, a kind, or the site). */
 function scopeText(row: Row, words: (code: string) => string): string {
@@ -70,8 +69,8 @@ export const counts = defineExportSource<Query, Row>({
     status: { value: (row, words) => words(`status.${row.status}`) },
     lines: { value: (row, words) => (row.status === 'DRAFT' ? null : fill(words('list.lines'), { counted: row.lines.counted, all: row.lines.all })) },
     diffs: { value: (row) => (row.status === 'DRAFT' ? null : row.lines.differing) },
-    started: { value: (row) => dayOf(row.startedAt) },
-    applied: { value: (row) => dayOf(row.appliedAt) },
+    started: { value: (row, _words, clock) => dayOf(row.startedAt, row, clock) },
+    applied: { value: (row, _words, clock) => dayOf(row.appliedAt, row, clock) },
   },
   words: {
     it: {

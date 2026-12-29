@@ -13,6 +13,7 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import { dayAt, quantity } from '../../../../_shared/buying/model'
 import type { AskedRequest } from '../api'
 import { ASK_NAMESPACE, mineSelectableWhy, say, standingPhrase, STATUS_TONE, takeBackHeld, type MineActions, type MineModel } from '../model'
+import { counted } from '@nexus/factory-domain/product/units/words'
 import '../../../../_shared/buying/buying.css'
 
 /**
@@ -53,7 +54,7 @@ function Mine({ model, actions }: { model: MineModel; actions?: MineActions }) {
     data ? (
       <span className="fw-by-cell">
         <span className="fw-by-num">
-          {quantity(data.quantity, locale, 4)} {t(`uom.${data.uom}`)}
+          {counted(quantity(data.quantity, locale, 4), t(`uom.${data.uom}`))}
         </span>
         <span className="fw-by-cell-sub">{t('mine.by', { date: formatDate(dayAt(data.needDate), place) })}</span>
       </span>
@@ -175,7 +176,7 @@ function TakeBackDialog({ model, actions }: { model: MineModel; actions?: MineAc
         <ul className="fw-by-list">
           {rows.map((row) => (
             <li key={row.id}>
-              {row.item?.code ?? ''} {row.item?.name ?? ''} — {quantity(row.quantity, locale, 4)} {t(`uom.${row.uom}`)}
+              {row.item?.code ?? ''} {row.item?.name ?? ''} — {counted(quantity(row.quantity, locale, 4), t(`uom.${row.uom}`))}
             </li>
           ))}
         </ul>

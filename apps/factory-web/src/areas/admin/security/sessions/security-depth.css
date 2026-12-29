@@ -3,7 +3,8 @@
  * with semantic design-system tokens; every control is the DS's own. The cards fill the page's width (no max-width): two
  * columns from 960 px, one on a phone.
  */
-.fw-sec-depth-stack {
+.fw-sec-depth-stack,
+.fw-adm-modal-body.fw-sec-depth-stack {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-16);

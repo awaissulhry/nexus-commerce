@@ -16,7 +16,7 @@ const CARRIER = 'https://tracking.demo-express.invalid/track?id=DX00000042'
 
 const page = (over: Partial<TrackingPage> = {}): TrackingPage => ({
   shipment: {
-    number: 'SH-26-0042',
+    noteNumber: '2026/0153',
     status: 'SHIPPED',
     transportBy: 'CARRIER',
     carrierName: 'Demo Express',
@@ -151,7 +151,7 @@ export const designScreen = defineDesignScreen<TrackingViewModel>({
     {
       id: 'search-several',
       label: '/t The order left in two shipments: choose one',
-      model: searching({ state: 'several', found: [{ token: 'made-up-1', number: 'SH-26-0042', status: 'SHIPPED', shippedAt: '2026-11-10T15:05:00.000Z' }, { token: 'made-up-2', number: 'SH-26-0051', status: 'PACKED', shippedAt: null }] }),
+      model: searching({ state: 'several', found: [{ token: 'made-up-1', name: '2026/0142', status: 'SHIPPED', shippedAt: '2026-11-10T15:05:00.000Z' }, { token: 'made-up-2', name: '2026/0151', status: 'PACKED', shippedAt: null }] }),
     },
     { id: 'search-found', label: '/t Found: the tracking of a search link (no papers, no claim: our e-mail\'s link has them)', model: searching({}, { load: 'ready', page: page({ papers: { shown: false, files: [] }, claim: { held: 'SEARCH' }, link: { endsAt: '2026-11-13T09:30:00.000Z', via: 'SEARCH' } }), readAt: '2026-11-12T09:30:00.000Z' }) },
     { id: 'search-missing', label: '/t The address names no company', model: searching({ head: 'missing', sender: null }) },

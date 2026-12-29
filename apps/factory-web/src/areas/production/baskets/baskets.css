@@ -55,6 +55,7 @@
 .fw-bb-col {
   display: flex;
   flex-direction: column;
+  container: fw-bb-col / inline-size;
   min-width: 0;
   border: 1px solid var(--nds-border-subtle);
   border-radius: var(--nds-radius-lg);
@@ -97,7 +98,18 @@
   min-width: 0;
   min-height: 2.4em;
   line-height: 1.2;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+}
+/* In a narrow column the name has a line of its own under the number and the count: it breaks only between two words. */
+@container fw-bb-col (max-width: 10rem) {
+  .fw-bb-colhead {
+    flex-wrap: wrap;
+    row-gap: var(--nds-space-4);
+  }
+  .fw-bb-colname {
+    flex: 1 0 100%;
+    order: 1;
+  }
 }
 .fw-bb-n {
   margin-inline-start: auto;
@@ -177,9 +189,12 @@
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
+/* The row is as wide as its card, never as its longest pill: a long word stands on two lines inside the pill. */
 .fw-bb-chips {
   display: flex;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
   align-items: center;
   gap: var(--nds-space-4) var(--nds-space-6);
   margin-block-start: var(--nds-space-4);
@@ -197,7 +212,7 @@
   box-shadow: inset 0 0 0 1px var(--fw-dept-rule);
   font-size: var(--nds-font-size-xs);
   font-weight: var(--nds-font-weight-semibold);
-  white-space: nowrap;
+  white-space: normal;
 }
 .fw-bb-flag svg {
   width: 0.85rem;

@@ -3,7 +3,7 @@ import { PORTAL_UPLOAD } from '@nexus/factory-domain/auth/partners/permissions'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { FILE_ASK_ACCEPT_ACTION, FILE_ASK_ACTION, FILE_ASK_AGAIN_ACTION, FILE_ASK_WITHDRAW_ACTION } from '@nexus/factory-domain/sales/order-log/faces' // owr-s2-9b: + accept, again
 import { contentWalledFor } from '../../../platform/files/content-wall'
 import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
@@ -12,6 +12,7 @@ import { quietText } from '@nexus/factory-domain/threads/quiet-lines'
 import { partnerOrder, portalReader, type PortalReader } from '../portal-orders/access'
 import type { FileAskRecord, PortalFileAskView } from './contract'
 import { ASK_NOT_FOUND, earlierWhysOf, LISTED_WHERE, PORTAL_ASK_COLUMNS, portalIdsOf, portalViewOf, stateOf, type PortalAskRow } from './views'
+import { portalDay } from '../../../platform/portal/clock'
 
 /**
  * owr-s2-2 P10 (R5 P10; prototype files.js:52-55, 78-79, 90): "Ask the factory for a file…" in the portal — on one of the customer's
@@ -85,7 +86,7 @@ export async function portalViewsOf(request: FastifyRequest, reader: PortalReade
     files: new Map(shared.filter((file) => !walled.has(file.id)).map((file) => [file.id, file.originalName])),
     mayWithdraw: mayAskOn(reader, record),
     whys,
-    today: businessDate(now),
+    today: await portalDay(request, now),
   }
   return rows.map((row) => portalViewOf(row, facts))
 }
@@ -132,7 +133,7 @@ async function ask(app: FastifyInstance, request: FastifyRequest, reader: Portal
   if (!record.open) throw new InvalidStateError(record.closedWords)
   const now = appClock(app).now()
   const dueOn = body.dueOn ?? null
-  if (dueOn !== null && dueOn < businessDate(now)) throw new ValidationError(PAST_DUE_WORDS, [{ path: 'body/dueOn', message: PAST_DUE_WORDS }])
+  if (dueOn !== null && dueOn < (await portalDay(request, now))) throw new ValidationError(PAST_DUE_WORDS, [{ path: 'body/dueOn', message: PAST_DUE_WORDS }])
   const id = newId()
   await commandOn(app, request, { name: 'portal.customerFileAsk.ask', idempotencyKey, input: { recordType: record.recordType, recordId: record.recordId, what: body.what, dueOn } }, async (tools) => {
     await tools.tx.customerFileAsk.create({

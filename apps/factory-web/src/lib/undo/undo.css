@@ -6,6 +6,12 @@
   gap: var(--nds-space-8) var(--nds-space-12);
   max-width: 100%;
 }
+.fw-undo-acts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
 
 /* The bar is over: the message round it goes too (the design system takes it out of the page later). */
 .nds-toast:has(.fw-undo-over) {

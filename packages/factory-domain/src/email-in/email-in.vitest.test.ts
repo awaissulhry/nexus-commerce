@@ -159,6 +159,43 @@ describe('safe rendering (COL-026)', () => {
   })
 })
 
+describe('a mail is read once, whatever is in it', () => {
+  it('many spaces in a row, elements that never close and ends without a start cost no more than other words', () => {
+    const from = performance.now()
+    const spaces = ' '.repeat(400_000)
+    expect(cleanInboundText(`a${spaces}b`)).toBe('a …')
+    expect(cleanInboundText(`a \t${' '.repeat(50)}\nb`)).toBe('a\nb')
+    expect(textOfHtml(`<p>a${spaces}</p><p>b</p>`)).toBe('a\nb\n')
+    // What is not read is said. Where a comment or a word element ends, the reader alone knows.
+    for (const before of ['', '<!-->', '<a title="<style ">', '<svg><title/>', '<textarea/>', '<!doctype <script >', '<!--<b></b>-->', '<a title="</b>">']) {
+      const html = `<p>first</p>${before}${'<b>'.repeat(100_000)}last`
+      expect(sanitiseMailHtml(html), before).toBeNull()
+      expect(textOfHtml(html), before).toMatch(/^first\n+The rest of this mail could not be shown\./)
+    }
+    const stray = `<p>first</p>${'<b>'.repeat(900)}${'</q>'.repeat(3_000_000)}<p>last</p>`
+    expect(sanitiseMailHtml(stray)).toMatch(/^<p>first<\/p>.*could not be shown/s)
+    expect(performance.now() - from).toBeLessThan(6_000)
+  })
+
+  it('an honest long mail is read to its end, also where its ends are left out, as HTML allows', () => {
+    const honest = {
+      'breaks and rows': `<table>${'<tr><td>row</td></tr>'.repeat(5_000)}</table>${'words<br>'.repeat(5_000)}`,
+      'lines without an end': '<p>line'.repeat(5_000),
+      'lines, each in a box of its own': '<div>line</div>'.repeat(5_000) + '<h2>head</h2><blockquote>words</blockquote>'.repeat(2_000),
+      'points without an end': `<ul>${'<li>point'.repeat(5_000)}</ul>`,
+      'a table without the ends of its cells and rows': `<table><tbody>${'<tr><td>pieces<td>12'.repeat(3_000)}</table>`,
+      'drawings of a mail program in their cells': `<table>${'<tr><td><v:rect><v:fill/></td></tr>'.repeat(3_000)}</table>`,
+      'elements in comments and in the style sheet': `<!--[if mso]>${'<v:fill><b>'.repeat(3_000)}<![endif]--><style>${'<b>'.repeat(3_000)}</style>`,
+    }
+    const picture = `<img alt="Seed" src="data:image/png;base64,${'iVBORw0KGgo'.repeat(400_000)}">`
+    for (const [name, html] of Object.entries({ ...honest, 'a large picture written into it': picture, 'both': picture + honest['lines without an end'] })) {
+      const mail = `${html}<p>Please deliver by Friday.</p>`
+      expect(sanitiseMailHtml(mail), name).toMatch(/Please deliver by Friday\.<\/p>/)
+      expect(textOfHtml(mail), name).toMatch(/Please deliver by Friday\.\n$/)
+    }
+  })
+})
+
 describe('B-TH-088: pictures pasted in a mail', () => {
   it('keeps a pasted picture as a file; a small or repeated one (a signature logo) and an inline part that is no picture stay out', () => {
     expect(keepsInlinePart({ contentType: 'image/jpeg', sizeBytes: 250_000, copies: 1 })).toBe(true)

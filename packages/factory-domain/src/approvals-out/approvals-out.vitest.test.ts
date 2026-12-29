@@ -8,9 +8,9 @@ import { APPROVAL_MAIL_TEMPLATES, officeApprovalsMail, receiptMail, requestMail 
 import { PARTNERS_APPROVALS_PERMISSIONS, PORTAL_APPROVALS_PERMISSIONS } from './permissions'
 import { answeredLate, answerHeld, priceFactsPart, approvalLinkExpiresAt, REPLACES_WAITING, replacesWaitingCheck, answerProblems, approvalMailKey, askProblems, asksForDecision, decidedWords, dueAtFor, markupDraftProblems, readApprovalMailKey, withdrawProblem } from './rules'
 // B-PR-24
-import { grantProblem, OVERRIDE_TASK_KIND, overridePlan, REVERSE_EFFECTS, reverseVerdict, type ReverseFacts } from '../production-brand/override'
+import { grantProblem, OVERRIDE_TASK_KIND, overridePlan, REVERSE_EFFECTS, reverseVerdict, UNDO_REVERSE_WORDS, undoReverseRefusal, type ReverseFacts } from '../production-brand/override'
 import { APPROVAL_TASK_KINDS } from '../approvals/rules'
-import { decidedForPartyWords, decideForChecks, decideForPartyProblems, mayDecideForParty, mayReverse, NEVER_DECIDED_KINDS, OVERRIDE_LIMITS, OWN_WORD, OWN_WORD_KINDS, reversedWords, reverseProblems } from './rules' // owr-ov-a39a48: + decideForChecks, NEVER_DECIDED_KINDS, OWN_WORD
+import { decidedForPartyWords, decideForChecks, decideForPartyProblems, mayDecideForParty, mayReverse, NEVER_DECIDED_KINDS, OVERRIDE_LIMITS, OWN_WORD, OWN_WORD_KINDS, reversalLines, reversedWords, TAKE_BACK_REASONS, reverseProblems } from './rules' // owr-ov-a39a48: + decideForChecks, NEVER_DECIDED_KINDS, OWN_WORD
 // B-PR-30a / B-PR-30b
 import { decidedForPartyPageWords, decideForRefusal, OVERRIDE_REFUSALS, reverseRefusal, answeredWords, withReversalWords } from './rules'
 import { ANSWER_NOT_ON_RECORD_WORDS, overrideChanges, overrideGrantProblem, overrideOrderOf } from '../production-brand/override'
@@ -103,17 +103,17 @@ describe('approval requests to partners (B-W2b-184)', () => {
 
   it('write the mails without money: the request with its link, the receipt with the answer, the office list of links', () => {
     const request = requestMail('it', { timeZone: 'Europe/Rome', companyName: 'Seed A', kind: 'PROOF', label: 'SO-1 · line 1', question: 'Controllate la grafica.', dueAt: new Date(NOW.getTime() + 5 * DAY) }, 'https://app.example/l#token=x')
-    expect(request.subject).toBe('Da approvare: bozza del design — SO-1 · line 1 — Seed A')
+    expect(request.subject).toBe('Approvate: bozza del design, SO-1 · line 1')
     expect(request.body).toContain('https://app.example/l#token=x')
     // The customer's own order: a name in the subject, inside a sentence with a small letter.
     const own = { timeZone: 'Europe/Rome', companyName: 'Seed A', kind: 'PROOF' as const, question: '?', dueAt: NOW }
     const it_ = requestMail('it', { ...own, label: 'Il vostro ordine 15' }, 'https://app.example/l')
-    expect(it_.subject).toBe('Da approvare: bozza del design — Il vostro ordine 15 — Seed A')
+    expect(it_.subject).toBe('Approvate: bozza del design, ordine 15')
     expect(it_.body).toContain('vi chiede di approvare: bozza del design, il vostro ordine 15.')
     expect(requestMail('en', { ...own, label: 'Your order 15' }, 'https://app.example/l').body).toContain(', your order 15.')
     const receipt = receiptMail('en', { timeZone: 'Europe/Rome', companyName: 'Seed A', kind: 'SAMPLE', label: 'AX-100', status: 'APPROVED_WITH_CHANGES', typedName: 'Anna Rossi', answeredAt: NOW, answer: 'Darker thread.' })
     expect(receipt.body).toContain('Your words: Darker thread.')
-    expect(officeApprovalsMail('en', [{ label: 'Q-1', url: 'https://x/1' }], 0).subject).toBe('An approval waits for your yes: Q-1')
+    expect(officeApprovalsMail('en', [{ label: 'Q-1', url: 'https://x/1' }], 0).subject).toBe('Waits for your yes: Q-1')
     expect(officeApprovalsMail('it', [{ label: 'Q-1', url: 'https://x/1' }], 3).body).toContain("altre 3 nell'app")
     expect(Object.values(APPROVAL_MAIL_TEMPLATES)).toEqual(['approvals.request', 'approvals.receipt', 'approvals.office'])
   })
@@ -172,6 +172,17 @@ describe('B-PR-24: the new kinds, deciding for a customer and putting its answer
     expect(askProblems({ kind: 'COUNTER_OFFER', recordType: 'OrderChangeRequest', question: 'Our counter-offer.', dueAt: dueAtFor('COUNTER_OFFER', null, NOW), fileCount: 0 }, NOW)).toEqual([])
   })
 
+  it('a taking back can be undone only of the design of an order, by one person where one decides, and while nobody asked the customer anew', () => {
+    const at = new Date('2026-12-01T09:00:00Z')
+    const facts = { kind: 'ARTWORK', recordType: 'SalesOrder', reversedAt: at, twoPeople: false, askedSince: false } as const
+    for (const recordType of ['SalesOrder', 'SalesOrderLine', 'PortalOrderRequest']) expect(undoReverseRefusal({ ...facts, recordType })).toBeNull()
+    expect(undoReverseRefusal({ ...facts, reversedAt: null })).toBe('NOT_REVERSED')
+    expect(undoReverseRefusal({ ...facts, twoPeople: true })).toBe('TWO_PEOPLE')
+    expect(undoReverseRefusal({ ...facts, askedSince: true })).toBe('ASKED_SINCE')
+    // What the taking back changed on another record does not come back.
+    for (const [kind, recordType] of [['ARTWORK', 'Style'], ['SAMPLE', 'SampleRound'], ['REPROMISE', 'SalesOrder'], ['COLOUR', 'SampleSwatch']] as const) expect(undoReverseRefusal({ ...facts, kind, recordType }), kind).toBe('NO_UNDO')
+    for (const words of Object.values(UNDO_REVERSE_WORDS)) expect(words.it).not.toBe(words.en)
+  })
   it('wall (pure): a concession or a signature is never decided for a party; no own-word answer is put back (owr-ov-a39a48: a revised order or a proof past OWN_WORD)', () => {
     expect(OWN_WORD_KINDS).toEqual(['CONCESSION', 'REVISED_ORDER', 'SIGNATURE', 'PROOF', 'ORDER_PRICE'])
     expect(NEVER_DECIDED_KINDS).toEqual(['CONCESSION', 'SIGNATURE'])
@@ -202,8 +213,8 @@ describe('B-PR-24: the new kinds, deciding for a customer and putting its answer
     expect(decideForPartyProblems({ kind: 'FABRIC', status: 'OPEN', askedById: ASKER }, { ...decided, reason: '  ' }, OTHER).map((issue) => issue.path)).toEqual(['body/reason'])
     expect(decideForPartyProblems({ kind: 'FABRIC', status: 'OPEN', askedById: ASKER }, { ...decided, reason: 'x'.repeat(OVERRIDE_LIMITS.reason + 1) }, OTHER).map((issue) => issue.path)).toEqual(['body/reason'])
     expect(decideForPartyProblems({ kind: 'TRIM', status: 'OPEN', askedById: ASKER }, { ...decided, decision: 'REFUSED', typedName: 'O' }, OTHER).map((issue) => issue.path)).toEqual(['body/answer', 'body/typedName'])
-    expect(decidedForPartyWords(' Matches the lab dip. ', 'en')).toBe('Decided by us for you: Matches the lab dip.')
-    expect(decidedForPartyWords('Come il campione.', 'it')).toBe('Deciso da noi per voi: Come il campione.')
+    expect(decidedForPartyWords(' Matches the lab dip. ', 'en')).toBe('Decided by us for you: “Matches the lab dip.”')
+    expect(decidedForPartyWords('Come il campione.', 'it')).toBe('Deciso da noi per voi: «Come il campione.»')
   })
 
   it('put an answer back: once, only an answered request, with why; the customer reads why, never who', () => {
@@ -211,8 +222,11 @@ describe('B-PR-24: the new kinds, deciding for a customer and putting its answer
     expect(reverseProblems({ kind: 'SAMPLE', status: 'OPEN', reversedAt: null }, 'x')[0]?.message).toMatch(/no answer/)
     expect(reverseProblems({ kind: 'SAMPLE', status: 'REFUSED', reversedAt: NOW }, 'x')[0]?.message).toMatch(/already/)
     expect(reverseProblems({ kind: 'COLOUR', status: 'APPROVED_WITH_CHANGES', reversedAt: null }, '').map((issue) => issue.path)).toEqual(['body/reason'])
-    expect(reversedWords('Wrong photos sent.', 'en')).toBe('Put back by us: Wrong photos sent.')
-    expect(reversedWords('Foto sbagliate.', 'it')).toBe('Revocato da noi: Foto sbagliate.')
+    expect(reversedWords('Wrong photos sent.', 'en')).toBe('Put back by us: “Wrong photos sent.”')
+    expect(reversedWords('Foto sbagliate.', 'it')).toBe('Revocato da noi: «Foto sbagliate.»')
+    // Our words first, what was typed last and in quotation marks: it may be in another language. A ready sentence stands in the reader's.
+    expect(reversalLines(' Foto sbagliate ', 'The answer counts no more.', 'en')).toEqual(['Put back by us. The answer counts no more.', '“Foto sbagliate”'])
+    for (const ready of Object.values(TAKE_BACK_REASONS)) expect([reversedWords(ready.en, 'it'), reversedWords(ready.it, 'en')]).toEqual([`Revocato da noi: «${ready.it}»`, `Put back by us: “${ready.en}”`])
   })
 
   it('a second person grants an override while the customer\'s switch is on (never the one who asked); the urgency never needs one', () => {
@@ -251,7 +265,8 @@ describe('B-PR-24: the new kinds, deciding for a customer and putting its answer
     expect(() => EVENT_CATALOGUE.parse('approval_request.reversed', 1, about)).not.toThrow()
     expect(() => EVENT_CATALOGUE.parse('approval_request.reversed', 1, { ...about, reason: 'Wrong photos sent.' })).toThrow()
     expect(() => EVENT_CATALOGUE.parse('approval_request.decided_for_party', 1, { ...about, decision: 'APPROVED', decidedForPartyById: IDS.user })).toThrow()
-    for (const type of ['approval_request.decided_for_party', 'approval_request.reversed']) {
+    expect(() => EVENT_CATALOGUE.parse('approval_request.reversal_undone', 1, about)).not.toThrow()
+    for (const type of ['approval_request.decided_for_party', 'approval_request.reversed', 'approval_request.reversal_undone']) {
       expect(EVENT_CATALOGUE.get(type, 1).context, type).toBe('approvals-out')
       expect(EVENT_CATALOGUE.get(type, 1).live?.permission, type).toBe('partners.approvals.view')
       expect(EVENT_CATALOGUE.get(type, 1).live?.fields, type).toContain('partyId')
@@ -266,7 +281,7 @@ describe('decide for the party and put its answer back (B-PR-30a, B-PR-30b)', ()
   const GRANTER = '00000000-0000-4000-8000-0000000000b3'
 
   it('each refusal has its code and the same words as the problems', () => {
-    expect(OVERRIDE_REFUSALS).toEqual(['OWN_WORD', 'NOT_OPEN', 'ANSWERED', 'OWN_ASK', 'NOT_ANSWERED', 'REVERSED'])
+    expect(OVERRIDE_REFUSALS).toEqual(['OWN_WORD', 'NOT_OPEN', 'ANSWERED', 'OWN_ASK', 'NOT_ANSWERED', 'REVERSED', 'MONEY'])
     for (const kind of OWN_WORD_KINDS) {
       // owr-ov-a39a48 (BLOCKS A48): a revised order or a proof is decided past the OWN_WORD warning (decideForChecks), no refusal.
       expect(decideForRefusal({ kind, status: 'OPEN', askedById: ASKER }, OTHER)?.code ?? null, kind).toBe((NEVER_DECIDED_KINDS as readonly string[]).includes(kind) ? 'OWN_WORD' : null)
@@ -288,18 +303,19 @@ describe('decide for the party and put its answer back (B-PR-30a, B-PR-30b)', ()
 
   it('wall (pure): the customer reads why we decided or put its answer back, never who of us', () => {
     const en = decidedForPartyPageWords('SAMPLE', 'APPROVED', 'The fit matches the approved size set.', 'en')
-    expect(en).toBe('Approved — Decided by us for you: The fit matches the approved size set. We go ahead with what you approved.')
-    expect(decidedForPartyPageWords('FABRIC', 'REFUSED', 'Colour too dark!', 'it')).toBe('Rifiutato — Deciso da noi per voi: Colour too dark. Vi ricontattiamo per decidere insieme come procedere.')
+    expect(en).toBe('Approved — Decided by us for you. We go ahead with what you approved. “The fit matches the approved size set.”')
+    expect(decidedForPartyPageWords('FABRIC', 'REFUSED', 'Colour too dark!', 'it')).toBe('Rifiutato — Deciso da noi per voi. Vi ricontattiamo per decidere insieme come procedere. «Colour too dark!»')
     expect(decidedForPartyPageWords('SAMPLE', 'OPEN', 'x', 'en')).toBe('Waiting for the answer')
     expect(en).not.toMatch(/signed by/)
     expect(withReversalWords(en, null, 'en')).toBe(en)
     // Of an answer that was put back, only what was signed is left: never "We go ahead".
     const signed = decidedWords('ARTWORK', 'APPROVED', 'Made-up Buyer', new Date('2026-11-03T09:42:00Z'), 'en', 'Europe/Rome')
     expect(signed).toBe('Approved — signed by Made-up Buyer at 10:42 on 3 Nov. We go ahead with what you approved.')
-    expect(withReversalWords(answeredWords(signed, 'ARTWORK', 'APPROVED', 'en'), 'Wrong photos sent.', 'en')).toBe('Approved — signed by Made-up Buyer at 10:42 on 3 Nov. Put back by us: Wrong photos sent.')
+    expect(withReversalWords(answeredWords(signed, 'ARTWORK', 'APPROVED', 'en'), 'Wrong photos sent.', 'en')).toBe('Approved — signed by Made-up Buyer at 10:42 on 3 Nov. Put back by us: “Wrong photos sent.”')
+    expect(withReversalWords(answeredWords(en, 'SAMPLE', 'APPROVED', 'en'), 'Wrong photos sent.', 'en', 'It is asked again.')).toBe('Approved — Decided by us for you. “The fit matches the approved size set.” Put back by us. It is asked again. “Wrong photos sent.”')
     expect(answeredWords(decidedWords('SAMPLE', 'REFUSED', 'Made-up Buyer', new Date('2026-11-03T09:42:00Z'), 'it', 'Europe/Rome'), 'SAMPLE', 'REFUSED', 'it')).toBe('Rifiutato — firmato da Made-up Buyer alle 10:42 del 3 nov.')
-    expect(withReversalWords('Approved.', 'Wrong photos sent.', 'en')).toBe('Approved. Put back by us: Wrong photos sent.')
-    expect(withReversalWords('Approvato.', 'Foto sbagliate.', 'it')).toBe('Approvato. Revocato da noi: Foto sbagliate.')
+    expect(withReversalWords('Approved.', 'Wrong photos sent.', 'en')).toBe('Approved. Put back by us: “Wrong photos sent.”')
+    expect(withReversalWords('Approvato.', 'Foto sbagliate.', 'it')).toBe('Approvato. Revocato da noi: «Foto sbagliate.»')
   })
 
   it('the act a second person grants rides the task preview, and comes back exactly; anything else carries out nothing', () => {

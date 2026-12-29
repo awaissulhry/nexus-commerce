@@ -121,7 +121,7 @@
   font-weight: var(--nds-font-weight-bold);
   text-align: center;
 }
-.nds-floor-btn.fw-px-go {
+.nds-floor-btn.nds-floor-btn.fw-px-go {
   width: 100%;
   border-color: transparent;
   background: var(--fw-dept-solid, var(--fw-dept-fg, var(--nds-primary)));
@@ -129,7 +129,7 @@
 }
 /* A long name breaks inside the card, it never makes the card wider than the phone. */
 .fw-px-chips > *,
-.fw-px-first > .fw-bk-flag {
+:is(.fw-px-chips, .fw-px-first) > .fw-bk-flag {
   min-width: 0;
   max-width: 100%;
   border-radius: var(--nds-radius-xl);
@@ -507,6 +507,27 @@ button.fw-px-line {
   font-size: 17px;
 }
 
+/* A box says a sentence ("a paper is missing: ask …"): two beside each other on a tablet, never three; a wide PC has room for more. */
+@container nds-floor-frame (min-width: 760px) {
+  .fw-bkc-list.fw-px-boxlist {
+    grid-template-columns: repeat(auto-fit, minmax(max(min(300px, 100%), min(440px, 50% - var(--nds-space-12))), 1fr));
+  }
+}
+
+/* A page with little room (a small phone, or "Large words"): the size stands under the words, so no word of them is broken. */
+@container nds-floor-frame (max-width: 339.98px) {
+  .fw-bkc.fw-px-boxline:has(> .fw-ck-size) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .fw-bkc.fw-px-boxline > .fw-ck-size {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .fw-bkc.fw-px-boxline .fw-rpic {
+    --fw-rpic-size: 56px;
+  }
+}
+
 /* The boxes that wait, on the first page of a device that stands nowhere. */
 .fw-px-wait {
   display: grid;
@@ -610,7 +631,7 @@ button.fw-px-line {
 }
 .fw-px-number small {
   color: var(--nds-text-2);
-  font-size: 13px;
+  font-size: clamp(12px, 3.5cqi, 15px); /* four in a line: "Lunghezza, cm" has a quarter of a phone */
   line-height: 1.2;
 }
 @media (max-width: 379.98px) {

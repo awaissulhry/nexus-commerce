@@ -127,6 +127,10 @@ export const CREDIT_OVERRIDE_KIND: ApprovalKindDefinition = Object.freeze({
     // A waiting order's row: its lines cannot change between the re-read and the yes.
     await tx.$queryRaw`SELECT 1 FROM "SalesOrder" WHERE id = (SELECT "recordId" FROM "CreditCheck" WHERE id = ${recordId}::uuid AND "recordType" = 'SalesOrder') FOR UPDATE`
   },
+  async holdFirst(tx: CommandTx, recordId: string) {
+    // Whoever puts goods on a shipment holds it, and then asks anew: the yes to it comes the same way.
+    await tx.$queryRaw`SELECT 1 FROM "Shipment" WHERE id = (SELECT "recordId" FROM "CreditCheck" WHERE id = ${recordId}::uuid AND "recordType" = 'Shipment') FOR UPDATE`
+  },
   async recent(client: Reader, companyId: string | null, limit: number) {
     const rows = await client.creditCheck.findMany({ where: { result: 'HOLD', overridesCheckId: null, ...(companyId ? { companyId } : {}) }, orderBy: [{ checkedAt: 'desc' }, { id: 'desc' }], take: limit, select: { id: true } })
     return rows.map((row) => row.id)

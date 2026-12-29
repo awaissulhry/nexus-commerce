@@ -2,7 +2,7 @@ import { APPROVAL_DECISIONS, isAnswered, KIND_RULES, type ApprovalDecision, type
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-a39a48 (BLOCKS A48)
-import type { DecideForAnswer, DecideForBody, OverrideRequest, ReverseAnswer } from './api'
+import type { DecideForAnswer, DecideForBody, DesignMade, OverrideRequest, ReverseAnswer } from './api'
 import { approvalsOpenHref } from '../../../lib/approvals/open-kind' // FR-6 (R2 #11)
 
 /**
@@ -42,7 +42,7 @@ export const OVERRIDE_LIMITS = Object.freeze({ reason: 1000, answer: 4000, typed
 export const KNOWN_EFFECTS = ['ROUND_UNDER_REVIEW', 'GATE_WAITING', 'SWATCH_UNDECIDED', 'ASK_AGAIN', 'DESIGN_ASK_AGAIN', 'MARK_ONLY'] as const
 
 /** Every refusal code the two routes send (`refusal/<CODE>`), each with its words in the catalogue. */
-export const KNOWN_REFUSALS = ['OWN_WORD', 'NOT_OPEN', 'ANSWERED', 'OWN_ASK', 'NOT_ANSWERED', 'REVERSED', 'PENDING', 'HELD', 'DESIGN_CHANGED', 'NO_APPROVER', 'CUT', 'LEATHER_CUT', 'APPLIED'] as const
+export const KNOWN_REFUSALS = ['OWN_WORD', 'NOT_OPEN', 'ANSWERED', 'OWN_ASK', 'NOT_ANSWERED', 'REVERSED', 'PENDING', 'HELD', 'DESIGN_CHANGED', 'NO_APPROVER', 'CUT', 'LEATHER_CUT', 'APPLIED', 'NOT_REVERSED', 'NO_UNDO', 'TWO_PEOPLE', 'ASKED_SINCE'] as const
 
 /** A phrase of the catalogue: its key and parameters. */
 export interface Phrase {
@@ -51,6 +51,20 @@ export interface Phrase {
 }
 
 export type OverrideAct = 'decide' | 'reverse'
+
+/** The records an order's design is asked on (mirror of production-brand/override isOrderDesign): its answer is taken back in a window of its own, and that can be undone. */
+const ORDER_DESIGNS: readonly string[] = ['SalesOrder', 'PortalOrderRequest', 'SalesOrderLine']
+export const isOrderDesign = (request: Pick<OverrideRequest, 'kind' | 'record'>): boolean => request.kind === 'ARTWORK' && ORDER_DESIGNS.includes(request.record.type)
+/** The customer's yes to it: only a yes has the window that says what was made with it. */
+export const isDesignYes = (request: Pick<OverrideRequest, 'kind' | 'record' | 'status'>): boolean => isOrderDesign(request) && request.status === 'APPROVED'
+
+/** What was made with the design since the window looked: a colleague printed or cut meanwhile. `before` null: the window could not read it, so all of it is news. */
+export function madeSince(before: DesignMade | null, now: DesignMade | null): { readonly papers: readonly string[]; readonly cut: readonly string[] } {
+  if (!now) return { papers: [], cut: [] }
+  return { papers: now.printedAt !== null && (!before?.printedAt || Date.parse(now.printedAt) > Date.parse(before.printedAt)) ? now.papers : [], cut: now.cut.filter((line) => !before?.cut.some((known) => known.line === line.line)).map((line) => line.name) }
+}
+/** Why a yes is taken back, ready to press (`takeBack.reasons.*`): the customer reads the words. */
+export const TAKE_BACK_REASONS = ['wrong', 'change', 'phone'] as const
 
 // ---- which act, and why it is held --------------------------------------------------------------------------------------------
 
@@ -69,8 +83,18 @@ export interface HeldContext {
   readonly locale: Locale
 }
 
+const NAMES_SHOWN = 5
+/** A question that speaks of money is answered for the customer by who reads prices, said by name; null: nothing is held for this person. */
+function moneyHeldOf(request: Pick<OverrideRequest, 'moneyHeld'>): Phrase | null {
+  const names = request.moneyHeld?.answers
+  if (!names) return null // not held, or this person would not answer it anyway: the next reason says why
+  if (names.length === 0) return { key: 'held.moneyNobody' }
+  const more = names.length - NAMES_SHOWN
+  return more > 0 ? { key: 'held.moneyMore', params: { names: names.slice(0, NAMES_SHOWN).join(', '), count: more } } : { key: 'held.money', params: { names: names.join(', ') } }
+}
+
 /** Why the act is held, in our words (null: it may go): the right first, then the request's own state, then the reader's scope. */
-export function overrideHeld(request: Pick<OverrideRequest, 'kind' | 'status' | 'reversed' | 'override' | 'may'>, act: OverrideAct, context: HeldContext): Phrase | null {
+export function overrideHeld(request: Pick<OverrideRequest, 'kind' | 'status' | 'reversed' | 'override' | 'may' | 'moneyHeld'>, act: OverrideAct, context: HeldContext): Phrase | null {
   if (!context.can) return { key: 'held.noRight' }
   // owr-ov-a39a48 (BLOCKS A48): a concession or a signature is never decided for them; no own-word answer is reversed.
   if (isNeverDecided(request.kind)) return { key: 'held.ownWord', params: { kind: KIND_RULES[request.kind].name[context.locale] } }
@@ -78,11 +102,15 @@ export function overrideHeld(request: Pick<OverrideRequest, 'kind' | 'status' | 
   if (request.override !== null) return { key: 'held.pending' }
   if (act === 'decide') {
     if (request.status !== 'OPEN') return { key: isAnswered(request.status) ? 'held.answered' : 'held.notOpen' }
+    const money = moneyHeldOf(request)
+    if (money) return money
     // Never the person who asked the customer (Owner answer 11-10 Q3), or a right that does not reach this customer.
     if (!request.may.decideForParty) return { key: 'held.notYours' }
   } else {
     if (request.reversed !== null) return { key: 'held.reversed' }
     if (!isAnswered(request.status)) return { key: 'held.notAnswered' }
+    const money = moneyHeldOf(request)
+    if (money) return money
     if (!request.may.reverse) return { key: 'held.noReach' }
   }
   if (context.busy) return { key: 'held.busy' }
@@ -101,8 +129,8 @@ export function pickRequest<R extends Pick<OverrideRequest, 'status' | 'reversed
 // ---- what the part says about the request ---------------------------------------------------------------------------------------
 
 export type OverrideFact =
-  | { readonly kind: 'decidedFor'; readonly name: string | null; readonly reason: string; /* owr-buildc-ns9f: the customer's mail or PDF kept with it */ readonly evidence: { readonly fileId: string; readonly name: string; readonly locked: boolean } | null }
-  | { readonly kind: 'reversed'; readonly name: string | null; readonly at: string; readonly reason: string }
+  | { readonly kind: 'decidedFor'; readonly name: string | null; /** Null: not for this person to read. */ readonly reason: string | null; /* owr-buildc-ns9f: the customer's mail or PDF kept with it */ readonly evidence: { readonly fileId: string; readonly name: string; readonly locked: boolean } | null }
+  | { readonly kind: 'reversed'; readonly name: string | null; readonly at: string; readonly reason: string | null }
   | { readonly kind: 'pending'; readonly act: 'DECIDE_FOR' | 'REVERSE'; readonly taskId: string }
 
 /** Decided by us for the customer, its answer reversed, an override waiting for a second person — in that order. */

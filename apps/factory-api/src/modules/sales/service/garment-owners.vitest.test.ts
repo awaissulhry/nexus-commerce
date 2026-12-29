@@ -47,6 +47,7 @@ describe('FR-1e (review N-E2): a stock garment that left for a customer is that 
   it('is a word of its customer’s search entry (its serial; never the stock batch); not of another customer’s entry nor of one of no customer', async () => {
     const order = { companyId: COMPANY, partyId: null, style: { brandPartyId: null }, batchNumber: 'MADE-UP-B-STOCK' }
     const db = {
+      company: { findMany: async () => [{ id: COMPANY, timezone: 'Europe/Rome' }] },
       garmentSerial: { findMany: async () => [{ serial: 'MADE-UP-S-1', workOrderSize: { partyId: null, workOrder: order }, shipmentLine: { shipment: { companyId: COMPANY, partyId: P, status: 'DELIVERED' } } }] },
       workOrder: { findMany: async () => [order] },
     } as unknown as Reader
@@ -66,6 +67,7 @@ describe('FR-1h (re-review N-R2): the days of a case about such a garment show t
   const order = { companyId: COMPANY, partyId: null, style: { brandPartyId: null }, batchNumber: 'MADE-UP-B-STOCK' }
   // It left on 2 March and was delivered on 4 March (midday in Rome: the same business day).
   const db = {
+    company: { findMany: async () => [{ id: COMPANY, timezone: 'Europe/Rome' }] },
     garmentSerial: {
       findMany: async () => [
         { serial: 'MADE-UP-S-1', workOrderSize: { partyId: null, workOrder: order }, shipmentLine: { shipment: { companyId: COMPANY, partyId: P, status: 'DELIVERED', shippedAt: new Date('2026-03-02T10:00:00.000Z'), deliveredAt: new Date('2026-03-04T10:00:00.000Z') } } },

@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { withLoginWithoutPrices } from '../../../testing/login-without-prices'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
@@ -19,6 +20,8 @@ import { SYSTEM_ACTOR_ID, testAuthenticator, type SessionContext } from '../../.
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
+import { textOf } from '../../../adapters/ses/fake'
+import { deliverOutbound, threadMailBuilder } from '../../../platform/email-out/outbound'
 import { fanOut } from '../../../platform/notifications/fan-out'
 import { systemContext } from '../../../platform/outbox/system'
 import { runLadderFor } from '../ladder'
@@ -59,6 +62,9 @@ const SESSIONS: Record<string, SessionContext> = {
   /** Works Ri.Ba. batches, but may not record payments. */
   batcher: office([grant(['receivables.view', 'receivables.riba.manage', 'money.price'])]),
   viewer: office([grant(['receivables.view'])]),
+  /** The same rights over one customer alone: another one, and the one of this batch. */
+  other: office([{ ...grant(['receivables.view', 'receivables.riba.manage', 'files.read', 'money.price']), parties: [newId()] }]),
+  theirs: office([{ ...grant(['receivables.view', 'receivables.riba.manage', 'files.read', 'money.price']), parties: [ids.P9] }]),
 }
 
 let h: Harness
@@ -202,6 +208,17 @@ describe('Ri.Ba. collections (FIN-126)', () => {
     expect(await refusal(call('finance', 'POST', `/receivables/riba/batches/${batch.id}/cancel`, { version: batch.version, reason: 'Test' }), 409)).toEqual(['riba/NOT_DRAFT'])
   })
 
+  it('the file for the bank stands with the rows it holds: who reads all of them gets it, by the batch and by its id', async () => {
+    const reads = async (session: string) => {
+      const seen = (await ok(call(session, 'GET', `/receivables/riba/batches/${batch.id}`))).batch
+      const row = (await ok(call(session, 'GET', `/receivables/riba/batches?companyId=${ids.companyA}`))).batches.find((entry: Json) => entry.id === batch.id)
+      const doors = await Promise.all([`/files/${batch.file.id}`, `/files/${batch.file.id}/download`].map(async (url) => (await call(session, 'GET', url)).statusCode))
+      return [seen.items.length, seen.file?.id ?? null, row.count, row.fileId, ...doors]
+    }
+    for (const session of ['finance', 'theirs']) expect(await reads(session), session).toEqual([2, batch.file.id, 2, batch.file.id, 200, 200])
+    expect(await reads('other')).toEqual([0, null, 0, null, 404, 404])
+  })
+
   it('holds a reminder of an instalment the bank is collecting', async () => {
     const prepared = (await ok(call('finance', 'POST', '/receivables/reminders', { companyId: ids.companyA, partyId: ids.P9, invoiceIds: [inv1.id] }), 201)).reminder
     expect(prepared.held.map((entry: Json) => entry.code)).toContain('RIBA_IN_COLLECTION')
@@ -325,11 +342,42 @@ describe('payment received notices (FIN-128)', () => {
     const current = (await asOwner('GET', '/receivables/collections/settings')).body
     const on = await asOwner('PUT', '/receivables/collections/settings', { companyId: null, paymentNoticeToCustomerOn: true, version: current.version })
     expect(on.status, JSON.stringify(on.body)).toBe(200)
+    // It names the sum: nobody who sees no prices hears it by mail.
+    await withLoginWithoutPrices(h.database, { tenantId: ids.tenant, partyId: ids.P9, email: 'accounts.t402@example.com' }, async () => {
+      expect(await sendPaymentNotice(system, ribaPayment!.id)).toEqual({ outboundId: null, held: 'NO_CONTACT' })
+    })
     const sent = await sendPaymentNotice(system, ribaPayment!.id, `payment-notice:${ribaPayment!.id}`)
     expect(sent.held).toBeNull()
-    const [mail] = await admin<{ to: string[]; subject: string; recordType: string }>(`SELECT "to", subject, "recordType" FROM "EmailOutbound" WHERE id = $1`, [sent.outboundId])
-    expect(mail).toMatchObject({ to: ['accounts.t402@example.com'], recordType: 'Party', subject: expect.stringMatching(/^Pagamento ricevuto - /) })
-    expect((await outbox('payment.receipt_sent')).map((event) => event.payload)).toEqual([{ paymentId: ribaPayment!.id, partyId: ids.P9, outboundId: sent.outboundId }])
+    const [mail] = await admin<{ to: string[]; subject: string; recordType: string; body: string }>(`SELECT o."to", o.subject, o."recordType", m."bodyText" AS body FROM "EmailOutbound" o JOIN "Message" m ON m.id = o."messageId" WHERE o.id = $1`, [sent.outboundId])
+    // Its words stand in the customer's own chat, read by everybody of theirs: no sum.
+    expect(mail!.body).toContain('abbiamo ricevuto il Vostro pagamento del')
+    expect(mail!.body).not.toMatch(/EUR|€|\d,\d\d/)
+    expect(mail).toMatchObject({ to: ['accounts.t402@example.com'], recordType: 'Party', subject: 'Abbiamo ricevuto il vostro pagamento' })
+    // Nor the lists of the office: neither the conversation's mails nor the list of all know that there is more.
+    for (const url of [`/threads/Party/${ids.P9}/emails`, '/email/delivery']) {
+      const answer = await owner.browser.get(url)
+      expect(answer.status, url).toBe(200)
+      expect(JSON.stringify(answer.body), url).toContain(sent.outboundId)
+      expect(JSON.stringify(answer.body), url).not.toMatch(/textWithSums|pagamento di €/)
+    }
+    // The mail itself says the sum, and who lost the right to see prices before it left still gets it, without the sum.
+    const leaves = async (outboundId: string) => {
+      expect(await deliverOutbound(h.email, system, outboundId, { retry: true, build: threadMailBuilder(h.email, system) })).toBe('sent')
+      return textOf(h.ses.mails.at(-1)!.raw)
+    }
+    const raw = await leaves(sent.outboundId!)
+    expect(raw).toMatch(/abbiamo ricevuto il Vostro pagamento di € [\d.]+,\d\d del \d\d\/\d\d\/\d{4}\./)
+    expect(raw).toMatch(/- \S+: € [\d.]+,\d\d/)
+    // What it said stays as it was, for every login; and only a mail with a message has more to say than one.
+    await expect(admin(`UPDATE "EmailOutbound" SET "textWithSums" = NULL WHERE id = $1`, [sent.outboundId])).rejects.toThrow(/never changes/)
+    await expect(admin(`UPDATE "EmailOutbound" SET "textWithSums" = 'x' WHERE id = $1`, [sent.outboundId])).rejects.toThrow(/never changes/)
+    const twice = await sendPaymentNotice(system, ribaPayment!.id, `payment-notice-again:${ribaPayment!.id}`)
+    await withLoginWithoutPrices(h.database, { tenantId: ids.tenant, partyId: ids.P9, email: 'accounts.t402@example.com' }, async () => {
+      const plain = await leaves(twice.outboundId!)
+      expect(plain).toContain('abbiamo ricevuto il Vostro pagamento del')
+      expect(plain).not.toMatch(/€|EUR|\d,\d\d/)
+    })
+    expect((await outbox('payment.receipt_sent')).map((event) => event.payload)).toEqual([sent, twice].map((notice) => ({ paymentId: ribaPayment!.id, partyId: ids.P9, outboundId: notice.outboundId })))
     // A repeat of the handler's key sends nothing twice.
     expect((await sendPaymentNotice(system, ribaPayment!.id, `payment-notice:${ribaPayment!.id}`)).outboundId).toBe(sent.outboundId)
   })

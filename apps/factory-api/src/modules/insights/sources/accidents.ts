@@ -84,7 +84,7 @@ export const inailDeadlines: Source = async ({ caller, viewer }) => {
   const running = (accident: Accident, dueAt: Date, since: Date, unwritten: boolean) => {
     const { late, under24h, minutesLeft } = countdownOf(dueAt, viewer.now)
     const state = late ? 'LATE' : 'DUE'
-    add(accident, { state, severity: 'HIGH', ...inailDeadlineWords({ number: accident.number, dueAt: deadlineWords(dueAt, accident.site.timezone), minutesLeft, fatal: unwritten }), due: businessDate(dueAt), dueAt, since, condition: [state, under24h || late ? 'LAST_DAY' : 'TIME', ...(unwritten ? ['NOT_WRITTEN'] : [])] })
+    add(accident, { state, severity: 'HIGH', ...inailDeadlineWords({ number: accident.number, dueAt: deadlineWords(dueAt, accident.site.timezone), minutesLeft, fatal: unwritten }), due: businessDate(dueAt, accident.site.timezone), dueAt, since, condition: [state, under24h || late ? 'LAST_DAY' : 'TIME', ...(unwritten ? ['NOT_WRITTEN'] : [])] })
   }
   const missing = (accident: Accident, state: InailMissing, since: Date) =>
     // Waiting for a doctor's paper is nobody's delay, and the normal report after a fatal accident's is a question to a specialist: not red.

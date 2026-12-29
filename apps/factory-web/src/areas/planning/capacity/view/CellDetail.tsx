@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { ChartGantt, ChevronDown, ChevronUp } from 'lucide-react'
 import { SummaryTable } from '@nexus/ui/components'
 import { LoadBar } from '@nexus/ui/patterns/planning-board/index'
-import { Button, Kbd, Tag } from '@nexus/ui/primitives'
+import { Button, Tag } from '@nexus/ui/primitives'
 import { DetailModal } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
@@ -13,6 +13,7 @@ import { useBoardWords } from '../../../_shared/planning-board/words'
 import type { Capacity, CapacityLane } from '../api'
 import { boardHref, cellAt, cellOrder, cellTitle, dayWords, howWords, minutesText, type Words } from '../model'
 import type { CapacityActions, CapacityModel } from '../view-model'
+import { Kbd } from '../../../../lib/keys/keys'
 
 /**
  * A cell's orders (design planning.capacity pop:bucket, "Line 2 · week 46"; a DetailModal opened from the bar or Enter,

@@ -20,7 +20,7 @@ import { priceYesOpen } from '../orders-depth/approval'
 import { latestAmendmentOf, ordersContactOf } from './acceptance-state'
 import type { OrderRow } from './store'
 import { openRevisedAsks } from './waiting-changes'
-import { BUSINESS_TIME_ZONE } from '@nexus/factory-domain/core/time'
+import { readableZone } from '../../../core/zones'
 
 /**
  * owr-s3-asks (Owner round 2026-12-17, decision D3; N14 item 1) — a customer's change we accepted that still needs a yes to the new
@@ -68,7 +68,7 @@ export const orderChangedAgain = (revision: number, locale: ApprovalLocale): str
 export async function prepareRevisedAsk(caller: CommandCaller, context: OfficeContext, order: Pick<OrderRow, 'companyId' | 'partyId'>, reach: AskReach): Promise<RevisedAsk> {
   const linkId = newId()
   const facts = await caller.withClient(async (client: FactoryClient) => {
-    const contact = reach ? await ordersContactOf(client, order.partyId) : null
+    const contact = reach ? await ordersContactOf(client, order) : null
     const party = await client.party.findUnique({ where: { id: order.partyId }, select: { language: true } })
     const company = await client.company.findUnique({ where: { id: order.companyId }, select: { legalName: true, tradeName: true, timezone: true } })
     const user = await client.user.findUnique({ where: { id: context.actorId }, select: { displayName: true, email: true } })
@@ -83,7 +83,7 @@ export async function prepareRevisedAsk(caller: CommandCaller, context: OfficeCo
     contactId: facts.contact?.id ?? null,
     locale: localeOf(facts.contact?.language ?? facts.party?.language),
     companyName: facts.company?.tradeName ?? facts.company?.legalName ?? '',
-    timeZone: facts.company?.timezone ?? BUSINESS_TIME_ZONE,
+    timeZone: readableZone(facts.company?.timezone),
     sender: facts.user ? { userId: context.actorId, name: facts.user.displayName, email: facts.user.email } : null,
   }
 }

@@ -1,6 +1,7 @@
 import type { Issue } from '../../core/errors'
 import type { RevisionStatus } from '../styles/revisions'
 import type { StyleStatus } from '../styles/rules'
+import { sizeShown } from '../sizes/shown'
 
 /**
  * A style revision's pattern pieces (B-W2b-95; PRD-219 "Pattern piece list for nesting and grades", MES-055 "Minimum grade
@@ -134,7 +135,7 @@ export function planPiece(current: PieceFields | null, change: PieceChange, worl
   if (rawSizes.length !== new Set(rawSizes.map((size) => size.trim())).size) issues.push({ path: 'sizes', message: 'Each size once.' })
   const outside = sizes.filter((size) => size === '' || !world.sizes.includes(size))
   // A size the range lost since it was set stays on an unchanged piece (the list points it out); a change sends only the range's.
-  if (outside.length > 0 && (change.sizes !== undefined || current === null)) issues.push({ path: 'sizes', message: `Not in the style's range: ${outside.join(', ')}.` })
+  if (outside.length > 0 && (change.sizes !== undefined || current === null)) issues.push({ path: 'sizes', message: `Not in the style's range: ${sizeShown(outside.join(', '))}.` })
 
   if (note !== null && note.length > MAX_PIECE_NOTE) issues.push({ path: 'note', message: `A note has at most ${MAX_PIECE_NOTE} characters.` })
 
@@ -237,7 +238,7 @@ export function pieceIssues(pieces: readonly PieceData[], world: Omit<PieceWorld
   const issues: PieceIssue[] = []
   for (const piece of [...pieces].sort((a, b) => a.seq - b.seq)) {
     const outside = piece.sizes.filter((size) => !world.sizes.includes(size))
-    if (outside.length > 0) issues.push({ code: 'SIZE_NOT_IN_RANGE', pieceId: piece.id, lineId: null, message: `${piece.name} names ${outside.join(', ')}, no longer in the style's range.` })
+    if (outside.length > 0) issues.push({ code: 'SIZE_NOT_IN_RANGE', pieceId: piece.id, lineId: null, message: `${piece.name} names ${sizeShown(outside.join(', '))}, no longer in the style's range.` })
     if (piece.minGradeId !== null) {
       const line = piece.bomLineId === null ? null : world.lines.get(piece.bomLineId)
       const grade = world.grades.get(piece.minGradeId)
