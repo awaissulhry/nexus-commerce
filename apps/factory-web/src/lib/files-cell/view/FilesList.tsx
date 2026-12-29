@@ -5,6 +5,7 @@ import { Download, Eye } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { Banner } from '@nexus/ui/components'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
+import { pdfViewerLabels } from '../../pdf/labels'
 import { FileRow, Lightbox, Modal } from '../../i18n/ds-parts'
 import { useT } from '../../i18n/provider'
 import { StoreThumbnail } from '../../store-address/StoreThumbnail'
@@ -15,6 +16,7 @@ import '../files-cell.css'
 
 /** A record's files on its page, to look at: a small picture, where each belongs, Look (big, on the page) and Download. Nothing is changed here. */
 export function FilesList({ files, door, label }: { readonly files: readonly (CellFile & { readonly where?: string | null })[]; readonly door: Pick<FilesDoor, 'onView' | 'onDownload'>; readonly label: string }): ReactElement {
+  const shell = useT('shell')
   const t = useT(FILES_CELL_NS)
   const [big, setBig] = useState<(CellFile & { readonly url: string }) | null>(null)
   const [unread, setUnread] = useState<string | null>(null)
@@ -81,7 +83,7 @@ export function FilesList({ files, door, label }: { readonly files: readonly (Ce
       {big && fileSignOf(big) === 'picture' ? <Lightbox open onClose={() => setBig(null)} items={[{ url: big.url, alt: big.name ?? '' }]} index={0} onIndex={() => undefined} /> : null}
       {big && fileSignOf(big) === 'pdf' ? (
         <Modal open onClose={() => setBig(null)} title={big.name ?? ''} size="xl">
-          <PdfViewer src={big.url} title={big.name ?? ''} fileName={big.name ?? undefined} />
+          <PdfViewer labels={pdfViewerLabels(shell)} src={big.url} title={big.name ?? ''} fileName={big.name ?? undefined} />
         </Modal>
       ) : null}
     </>

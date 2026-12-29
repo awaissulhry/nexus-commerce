@@ -783,3 +783,12 @@ button.nds-listbox-btn > span {
 .nds-bv-frame > .nds-bv-scroll {
   position: relative;
 }
+
+/* The week begins on Monday. The design system leaves as many empty places as days have gone since Sunday: one of them goes, and a month that
+   begins on a Sunday begins in the last column. The letters over them are turned in lib/i18n/ds-labels.ts (fromMonday). */
+.nds-dp-grid > .nds-dp-wd + .nds-dp-day.empty {
+  display: none;
+}
+.nds-dp-grid > .nds-dp-wd + .nds-dp-day:not(.empty) {
+  grid-column: 7;
+}

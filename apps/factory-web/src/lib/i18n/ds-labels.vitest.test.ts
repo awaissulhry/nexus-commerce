@@ -9,7 +9,7 @@ import {
 import { DETAIL_MODAL_LABELS, EDIT_MODE_BAR_LABELS, PREFERENCES_MODAL_LABELS, REVIEW_CHANGES_LABELS, STEP_UP_MODAL_LABELS } from '@nexus/ui/patterns'
 import { COLOR_SWATCH_PICKER_LABELS, ICON_PICKER_LABELS, PASSWORD_INPUT_LABELS, SWATCHES, TAG_ICONS, TEXTAREA_LABELS, Textarea } from '@nexus/ui/primitives'
 import { CELL_SAVE_MARK_LABELS, GRID_DENSITY_TOGGLE_LABELS } from '@nexus/ui/grid'
-import { dsLabels, relativeTime, type DsLabels } from './ds-labels'
+import { type DsLabels, dsLabels, fromMonday, relativeTime } from './ds-labels'
 import { CATALOGUE, createTranslator } from './messages'
 import type { Locale } from './locales'
 
@@ -94,6 +94,9 @@ describe('the ds-words catalogue as DS labels', () => {
           for (const args of samplesFor(path.replace(/^actionConfirm\.(confirmPhrase)\./, '$1.'), value as never)) {
             expect(said((own as (...a: unknown[]) => unknown)(...args)), `${path}(${args.join(', ')})`).toBe(said((value as (...a: unknown[]) => unknown)(...args)))
           }
+        } else if (path.endsWith('.weekdays')) {
+          // Our week begins on Monday, the design system's on Sunday.
+          expect(own, path).toEqual(fromMonday(value as string[]))
         } else if (path === 'dateRange.presets') {
           for (const label of ['Today', 'Yesterday', 'This Week', 'Last Week', 'This Month', 'Last Month', 'Last 3 Months', 'Last 12 Months']) expect((own as Record<string, string>)[label]).toBe(label)
         } else if (path === 'iconPicker.names') {
@@ -116,7 +119,8 @@ describe('the ds-words catalogue as DS labels', () => {
       }
     }
     expect(IT.dateRange.locale).toBe('it-IT')
-    expect(IT.dateField.weekdays).toEqual(['D', 'L', 'M', 'M', 'G', 'V', 'S'])
+    expect(IT.dateField.weekdays).toEqual(['L', 'M', 'M', 'G', 'V', 'S', 'D'])
+    expect(IT.dateRange.weekdays).toEqual(IT.dateField.weekdays)
     expect(IT.review.title(1)).toBe('Rivedi 1 modifica')
     expect(IT.review.title(3)).toBe('Rivedi 3 modifiche')
     expect(IT.detail.previous('riga')).toBe('riga precedente')
