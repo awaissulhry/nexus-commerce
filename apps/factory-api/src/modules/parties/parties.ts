@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, InvalidStateError, saidAlways, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { checkAddress, defaultProblems, type AddressFields } from '@nexus/factory-domain/parties/addresses'
@@ -424,11 +424,11 @@ export const MOVES = {
 export type PartyMove = keyof typeof MOVES
 
 const MOVE_REFUSAL: Readonly<Record<PartyMove, string>> = {
-  activate: 'Only a prospect is activated.',
-  block: 'Only an active party is blocked.',
-  unblock: 'Only a blocked party is unblocked.',
-  archive: 'A blocked party is unblocked before it is archived, so the block is never lost; an archived one is archived already.',
-  reactivate: 'Only an archived party is reactivated.',
+  activate: saidAlways('Only a prospect is activated.', 'Si approva solo chi è ancora potenziale: rileggi la pagina.'),
+  block: saidAlways('Only an active party is blocked.', 'Si blocca solo chi è attivo.'),
+  unblock: saidAlways('Only a blocked party is unblocked.', 'Si sblocca solo chi è bloccato.'),
+  archive: saidAlways('A blocked party is unblocked before it is archived, so the block is never lost; an archived one is archived already.', 'Chi è bloccato si sblocca prima di archiviarlo, così il blocco non si perde; chi è archiviato lo è già.'),
+  reactivate: saidAlways('Only an archived party is reactivated.', 'Si riattiva solo chi è archiviato.'),
 }
 
 /** parties.activate | block | unblock | archive | reactivate (versioned); a block keeps its reason in the audit row. */
