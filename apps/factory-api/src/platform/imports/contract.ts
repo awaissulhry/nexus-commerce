@@ -1,3 +1,4 @@
+import { takeBackView } from '@nexus/factory-domain/imports/take-back'
 import { z } from 'zod'
 import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { GRAINS } from '@nexus/factory-domain/auth/grains/grains'
@@ -59,6 +60,9 @@ export const jobView = output({
   createdAt: instant(),
   updatedAt: instant(),
   createdById: id().nullable(),
+  /** What it wrote can be taken back (./take-back.ts); and when it was. */
+  canTakeBack: z.boolean(),
+  takenBackAt: instant().nullable(),
 })
 export type JobView = z.infer<typeof jobView>
 
@@ -187,3 +191,8 @@ export const cancelImportContract = defineContract({
   body: input({ version: z.number().int().min(1).optional(), reason: z.string().trim().min(3).max(500).optional() }),
   response: oneJob,
 })
+
+/** "Take this import back" and its way back (./take-back.ts). */
+const takenBack = { 200: output({ job: jobView, takeBack: takeBackView }) }
+export const takeBackLookContract = defineContract({ params: importParams, response: { 200: output({ takeBack: takeBackView }) } })
+export const takeBackContract = defineContract({ params: importParams, body: input({ version: z.number().int().min(1) }), response: takenBack })
