@@ -9,6 +9,7 @@ import { useLocale, useT } from '../../i18n/provider'
 import { countryOptions } from '../../countries'
 import type { LineShipTo } from '../../order-draft/schema'
 import { LINES_GRID_NS } from '../model'
+import '../lines-grid.css' // this window opens also where the table is not here yet
 
 const PART_MAX = 200
 const PARTS = ['name', 'line1', 'postalCode', 'city', 'country'] as const
