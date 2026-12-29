@@ -103,7 +103,7 @@ describe('when their page turns red, their phone rings', () => {
         const now = at(0, second)
         const then = all.filter((one) => one.comingAt <= now && (one.endedAt === null || one.endedAt > now)).map((one) => ({ ...one, hereAt: one.hereAt && one.hereAt <= now ? one.hereAt : null }))
         if (then.length === 0) return now.getTime() - called.getTime() >= 30_000
-        const came = nobodyCameFrom(then.map((one) => ({ at: comingSince(it, one).getTime(), here: hereSince(it, one) !== null })))
+        const came = nobodyCameFrom(then.map((one) => ({ at: comingSince(it, then, one).getTime(), here: hereSince(it, one) !== null })))
         return came !== null && now.getTime() >= came && now.getTime() - called.getTime() >= 120_000
       }
       let since: number | null = null

@@ -33,7 +33,7 @@ export interface Left extends Comer {
 }
 
 /** From when on these are awaited in vain; null: nobody comes, or somebody is there. */
-const inVainFrom = (call: HurtCall, comers: readonly Comer[]): number | null => nobodyCameFrom(comers.map((comer) => ({ at: comingSince(call, comer).getTime(), here: hereSince(call, comer) !== null })))
+const inVainFrom = (call: HurtCall, comers: readonly Comer[]): number | null => nobodyCameFrom(comers.map((comer) => ({ at: comingSince(call, comers, comer).getTime(), here: hereSince(call, comer) !== null })))
 
 /**
  * What the page of who called says of this call, and since when it is red without a break (it may still be to come); null: nothing but wait, somebody is
@@ -54,7 +54,7 @@ export function callerMomentOf(call: HurtCall, comers: readonly Comer[], left: r
     const from = inVainFrom(call, then)
     return from !== null && at >= Math.max(from, called + RING_EVERY_MS)
   }
-  const changes = people.flatMap((one) => [one.comingAt, one.hereAt, one.endedAt, new Date(comingSince(call, one).getTime() + RING_EVERY_MS)].flatMap((at) => at?.getTime() ?? []))
+  const changes = people.flatMap((one) => [one.comingAt, one.hereAt, one.endedAt, new Date(one.comingAt.getTime() + RING_EVERY_MS)].flatMap((at) => at?.getTime() ?? []))
   let since: number | null = null
   for (const at of [called, called + RING.unansweredMs, called + RING_EVERY_MS, ...changes].filter((at) => at >= called).sort((a, b) => a - b)) since = redAt(at) ? (since ?? at) : null
   return since === null ? null : { says: comers.length === 0 ? 'UNANSWERED' : 'NOBODY_CAME', at: new Date(since) }
