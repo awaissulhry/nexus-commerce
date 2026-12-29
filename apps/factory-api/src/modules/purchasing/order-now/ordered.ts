@@ -124,6 +124,8 @@ export async function orderedList(caller: CommandCaller, query: { readonly siteI
         site: { select: { id: true, code: true, name: true } },
         party: { select: { legalName: true, tradeName: true } },
         lines: THINGS,
+        revision: true,
+        goodsReceipts: { where: { status: 'POSTED' }, take: 1, select: { id: true } },
       },
     })
     const page = rows.slice(0, PAGE)
@@ -144,6 +146,7 @@ export async function orderedList(caller: CommandCaller, query: { readonly siteI
         version: order.version,
         status: order.status as PurchaseOrderStatus,
         state,
+        goodsHere: (state === 'NOT_SENT' || state === 'WAITS_YES') && order.revision === 1 && order.goodsReceipts.length > 0,
         companyId: order.companyId,
         site: order.site,
         supplier: { id: order.partyId, name: order.party.tradeName ?? order.party.legalName },

@@ -4,7 +4,8 @@ import { refuseWhatStands } from '@nexus/factory-domain/core/take-back'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { JUST_ORDERED_MINUTES, justOrderedCheck } from '@nexus/factory-domain/purchasing/order-now/just-ordered'
-import { orderChatText, orderGoesAt, orderLeftStands, whatsappDigits, type OrderBack, type OrderHow } from '@nexus/factory-domain/purchasing/order-now/order-now'
+import { orderChatText, orderGoesAt, orderLeftStands, whatsappDigits, type GoingHow, type OrderBack, type OrderHow } from '@nexus/factory-domain/purchasing/order-now/order-now'
+import { GOODS_ARE_HERE, GOODS_ARE_HERE_REASON } from '@nexus/factory-domain/purchasing/price-after/price-after'
 import { supplierLanguageOf, type PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import { PURCHASING_MANAGE, PURCHASING_SEND } from '@nexus/factory-domain/purchasing/permissions'
 import { SENT_OUTSIDE } from '@nexus/factory-domain/purchasing/send-overrides'
@@ -28,6 +29,7 @@ import { assertMay, dayOf, officeContextOf, officeOrder, quantityText, readLines
 import { checksOf, isCancelledLine, letterheadProblems, readFacts } from '../views'
 import { companyDay } from '../../../core/zones'
 import { oneDay } from '../../../core/today'
+import { goodsHereOf, refuseAsNewOrder } from '../price-after/goods'
 
 /**
  * "SEND THE ORDER" in one press (factory-domain purchasing/order-now says the rules): one command makes a purchase order of the chosen
@@ -71,7 +73,7 @@ export interface OrderNowBody {
 const headOf = (order: Pick<OrderRow, 'id' | 'number' | 'status' | 'version'>) => ({ id: order.id, number: order.number, status: order.status as PurchaseOrderStatus, version: order.version })
 
 /** The send's checks now, so a press that cannot go is refused in words; returns the stops this person passed. */
-async function assertGoes(tools: CommandTools, context: OfficeContext, order: OrderRow, how: OrderHow, override: OverrideInput | undefined): Promise<string[]> {
+async function assertGoes(tools: CommandTools, context: OfficeContext, order: OrderRow, how: GoingHow, override: OverrideInput | undefined): Promise<string[]> {
   const { tx } = tools
   const today = await companyDay(tx, order.companyId, tools.now)
   const outside = how !== 'MAIL'
@@ -84,7 +86,8 @@ async function assertGoes(tools: CommandTools, context: OfficeContext, order: Or
   }
   // How it was placed is what the person pressed: it needs no second yes.
   const stops = checks.warnings.filter((check) => check.code !== SENT_OUTSIDE)
-  await passChecks(tools, stops, override)
+  // Goods that are here have overtaken every stop a person may pass: nothing of them is asked again.
+  await passChecks(tools, stops, how === GOODS_ARE_HERE && stops.length > 0 ? { codes: stops.map((check) => check.code), reason: GOODS_ARE_HERE_REASON } : override)
   await assertCompliant(tx, order, today)
   return stops.map((check) => check.code)
 }
@@ -128,7 +131,7 @@ async function chatOf(tools: CommandTools, order: OrderRow) {
 }
 
 /** The order is checked and announced to the worker; what the press answers. */
-async function letItGo(tools: CommandTools, context: OfficeContext, orderId: string, how: OrderHow, override: OverrideInput | undefined) {
+export async function letItGo<How extends GoingHow>(tools: CommandTools, context: OfficeContext, orderId: string, how: How, override: OverrideInput | undefined) {
   const order = (await readOrder(tools.tx, orderId))!
   const passedCodes = await assertGoes(tools, context, order, how, override)
   const waitsForYes = await yesFirst(tools, order.id, context.actorId)
@@ -243,11 +246,14 @@ export async function orderNow(caller: CommandCaller, body: OrderNowBody, idempo
 }
 
 /** purchasing.send: a draft that waits under "Ordered" goes, with the same seconds for an Undo. */
-export async function goNow(caller: CommandCaller, orderId: string, body: { readonly version: number; readonly how: OrderHow; readonly override?: OverrideInput | undefined }, idempotencyKey?: string) {
+export async function goNow(caller: CommandCaller, orderId: string, body: { readonly version: number; readonly how: GoingHow; readonly override?: OverrideInput | undefined }, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId, PURCHASING_SEND)
   return onOrder(caller, order, { name: 'purchasing.goNow', idempotencyKey, input: { orderId, ...body }, version: body.version }, async (tools, current) => {
     if (current.status !== 'DRAFT') throw new InvalidStateError(`${current.number} is no draft any more: read it again.`)
+    // An order written for goods that are here goes as that and as nothing else; no other order does.
+    if (body.how !== GOODS_ARE_HERE) await refuseAsNewOrder(tools.tx, current)
+    else if ((await goodsHereOf(tools.tx, current.id)).length === 0) throw new InvalidStateError(`The goods of ${current.number} are not here: send it to the supplier.`)
     return letItGo(tools, context, current.id, body.how, body.override)
   })
 }

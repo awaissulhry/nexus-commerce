@@ -1,0 +1,262 @@
+import { fileURLToPath } from 'node:url'
+import type { FastifyInstance } from 'fastify'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
+import { newId } from '@nexus/factory-domain/core/ids'
+import type { Permission } from '@nexus/factory-domain/core/permissions'
+// The factory-db seeds are no package export: a test reads them where they live.
+import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
+import { seed as seedCosts } from '../../../../../../packages/factory-db/seed/cost-actuals'
+import { seed as seedNumbering } from '../../../../../../packages/factory-db/seed/numbering'
+import { seed as seedPrivacy } from '../../../../../../packages/factory-db/seed/privacy'
+import { seed as seedReasons } from '../../../../../../packages/factory-db/seed/reasons'
+import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { buildApp } from '../../../core/app'
+import { callerFor } from '../../../core/command'
+import { testAuthenticator, type SessionContext } from '../../../core/context'
+import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
+import { addUser, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
+import { systemContext } from '../../../platform/outbox/system'
+import { floorMoveValuationHandler } from '../../inventory/ledger/valuation'
+import { orderGoes } from '../order-now/going'
+import { goodsValueHandler } from './value'
+import { pricesGo } from './write'
+
+/**
+ * A price that comes after the goods, on the local stack: a delivery nobody ordered is in stock and a part of it left already; until its price is
+ * written nothing of it is worth 0, it has no value. The price writes the order afterwards; then the goods, and what left meanwhile, are worth it.
+ * The same for an order that went "price as agreed". Every name, number and price is made up. Run with
+ * `node scripts/factory/run-pg-tests.mjs modules/purchasing/price-after`.
+ */
+
+type Json = Record<string, any>
+type Method = 'GET' | 'POST'
+const NS = 'price-after'
+const id = (key: string): string => seedUuid(NS, key)
+const tenant = id('tenant')
+const company = id('company:A')
+const site = id('site:A1')
+const supplier = id('party:P2')
+const lining = id('product:item:lining')
+const grey = id('product:item-colour:lining:GRY')
+const zip = id('test:item:zip')
+const workOrder = id('production:work-order:WO-0001')
+
+let h: Harness
+let app: FastifyInstance
+let person = ''
+let bin = ''
+const role = templateOf('owner')!
+const all = { companies: 'all', sites: 'all', parties: 'all' } as const
+const owner = [...role.permissions, ...role.grains.map((grain) => `money.${grain}`)] as Permission[]
+const SESSIONS: Record<string, () => SessionContext> = {
+  owner: () => ({ audience: 'office', tenantId: tenant, actorId: person, grants: [{ permissions: owner, ...all }] }),
+  // Buys and sends, but does not see what things cost.
+  blind: () => ({ audience: 'office', tenantId: tenant, actorId: person, grants: [{ permissions: ['purchasing.view', 'purchasing.manage', 'purchasing.send'], ...all }] }),
+  // Sees costs, buys nothing.
+  reader: () => ({ audience: 'office', tenantId: tenant, actorId: person, grants: [{ permissions: ['purchasing.view', 'money.cost'] as Permission[], ...all }] }),
+  // Buys for the other company only.
+  elsewhere: () => ({ audience: 'office', tenantId: tenant, actorId: person, grants: [{ permissions: owner, companies: [id('company:B')], sites: 'all', parties: 'all' }] }),
+}
+const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await h.db.admin.query(sql, values)).rows as T[]
+const system = () => callerFor(h.database, systemContext(tenant, `test-price-after-${newId()}`))
+async function call(method: Method, url: string, payload?: unknown, status = 200, session = 'owner'): Promise<Json> {
+  const answer = await app.inject({ method, url, headers: { 'x-test-session': session, 'idempotency-key': newId() }, ...(payload === undefined ? {} : { payload: payload as object }) })
+  expect(answer.statusCode, `${method} ${url} ${answer.body}`).toBe(status)
+  return answer.json() as Json
+}
+const waiting = async (session = 'owner'): Promise<Json[]> => (await call('GET', '/purchasing/price-after', undefined, 200, session)).waiting
+const windowOf = (which: string, status = 200, session = 'owner') => call('GET', `/purchasing/price-after/window?${which}`, undefined, status, session)
+
+interface Came {
+  readonly receipt: string
+  readonly lots: readonly string[]
+}
+let deliveries = 0
+/** Goods that nobody ordered are taken in: a posted delivery without an order, its lots and its moves, with no value (as the window of the stock does). */
+async function came(lines: readonly { readonly itemId: string; readonly colourId: string | null; readonly quantity: string; readonly uom: 'M' | 'PCS'; readonly lot: boolean }[]): Promise<Came> {
+  const receipt = newId()
+  const at = h.clock.now()
+  const n = ++deliveries
+  const lots: string[] = []
+  await h.database.withScope({ audience: 'office', tenantId: tenant, actorId: person }, (client) =>
+    client.$transaction(async (tx) => {
+      await tx.goodsReceipt.create({ data: { id: receipt, companyId: company, siteId: site, number: `TEST-GR-${n}`, supplierId: supplier, receivedAt: at, createdById: person }, select: { id: true } })
+      for (const [index, line] of lines.entries()) {
+        const lineId = newId()
+        await tx.goodsReceiptLine.create({ data: { id: lineId, siteId: site, receiptId: receipt, seq: (index + 1) * 10, itemId: line.itemId, itemColourId: line.colourId, quantity: line.quantity, uom: line.uom, baseQuantity: line.quantity }, select: { id: true } })
+        const lot = line.lot ? newId() : null
+        if (lot) {
+          lots.push(lot)
+          await tx.lot.create({ data: { id: lot, companyId: company, siteId: site, itemId: line.itemId, itemColourId: line.colourId, code: `TEST-LOT-${n}-${index}`, supplierId: supplier, receiptLineId: lineId, receivedAt: at, qualityStatus: 'RELEASED', qualityDecidedAt: at }, select: { id: true } })
+        }
+        await tx.stockMove.create({ data: { id: newId(), companyId: company, siteId: site, reason: 'RECEIPT', itemId: line.itemId, itemColourId: line.colourId, lotId: lot, toLocationId: bin, quantity: line.quantity, uom: line.uom, baseQuantity: line.quantity, receiptLineId: lineId, idempotencyKey: `test-came-${lineId}`, occurredAt: at }, select: { id: true } })
+      }
+      await tx.goodsReceipt.update({ where: { id: receipt }, data: { status: 'POSTED', postedAt: at, postedById: person }, select: { id: true } })
+    }),
+  )
+  return { receipt, lots }
+}
+const valuesOf = async (of: { readonly lot?: string; readonly item?: string }) =>
+  (await admin<{ reason: string; quantity: string; cost: string | null; value: number | null; method: string | null }>(
+    `SELECT m.reason::text AS reason, m."baseQuantity"::text AS quantity, v."unitCost"::text AS cost, v."valueAmount" AS value, v.method::text AS method FROM "StockMove" m LEFT JOIN "StockValuation" v ON v."moveId" = m.id
+      WHERE ${of.lot ? 'm."lotId"' : 'm."itemId"'} = $1 ORDER BY m."occurredAt", m.id`,
+    [of.lot ?? of.item],
+  ))
+const orderOf = async (orderId: string) => (await admin<{ status: string; net: number; sent: Date | null }>(`SELECT status::text AS status, "netAmount" AS net, "sentAt" AS sent FROM "PurchaseOrder" WHERE id = $1`, [orderId]))[0]!
+const eventsOf = async (type: string, subject: string) => admin<{ id: string; occurredAt: Date; payload: Json }>('SELECT id, "occurredAt", payload FROM "OutboxEvent" WHERE type = $1 AND subject = $2 ORDER BY "occurredAt", id', [type, subject])
+const tools = () => ({ caller: system() }) as Parameters<ReturnType<typeof goodsValueHandler>['handle']>[1]
+/** The worker, when the Undo is over: the order goes, or the prices are written; then what waited is valued. */
+async function worker(orderId: string): Promise<string> {
+  const priced = (await eventsOf('purchase_order.price_going', orderId)).at(-1)
+  const pressed = (await eventsOf('purchase_order.going', orderId)).at(-1)
+  const went = priced ? await pricesGo(system(), { payload: priced.payload }) : await orderGoes(system(), { eventId: pressed!.id, occurredAt: pressed!.occurredAt.toISOString(), payload: pressed!.payload })
+  for (const type of ['purchase_order.sent', 'purchase_order.priced'] as const) {
+    for (const event of await eventsOf(type, orderId)) await goodsValueHandler().handle({ eventId: event.id, type, payload: event.payload } as never, tools())
+  }
+  return went
+}
+
+beforeAll(async () => {
+  h = await startHarness('price_after')
+  h.clock.set(new Date())
+  for (const seed of [seedCore, seedNumbering, seedPrivacy, seedCosts, seedReasons]) await seed({ db: h.database, namespace: NS })
+  const actorId = newId()
+  await h.database.withScope({ audience: 'office', tenantId: tenant, actorId }, async (client) => applySystemRoleChanges(client, await systemRoleChanges(client), { now: h.clock.now(), actorId }))
+  await admin(`INSERT INTO "IntegrationAccount" (id, "tenantId", provider, code, label, mode, "rateLimitPerMinute", "rateLimitBurst") VALUES ($1, $2, 'R2', 'files', 'Files', 'FAKE', 6000, 1000) ON CONFLICT DO NOTHING`, [newId(), tenant])
+  await admin(`UPDATE "Company" SET "vatNumber" = 'IT12345670009', "fiscalCode" = '12345670009', "reaOffice" = 'MI', "reaNumber" = '0000001' WHERE id = $1`, [company])
+  const seedTenant: TestTenant = { id: tenant, slug: NS, companies: [{ id: company, code: 'SCA' }] }
+  person = (await addUser(h, seedTenant, { email: 'olga.owner@seed-a.example.com', role: 'owner' })).id
+  // Two materials nobody wrote a cost for: the lining is kept by its rolls, the zip only counted.
+  await admin(`UPDATE "Item" SET "standardCost" = NULL WHERE id = $1`, [lining])
+  await admin(`INSERT INTO "Item" SELECT (jsonb_populate_record(i, jsonb_build_object('id', $2::text, 'code', 'SEED-ZIP-1', 'name', 'Zip, made up', 'tracking', 'NONE', 'baseUom', 'PCS', 'purchaseUom', 'PCS', 'purchaseFactor', 1, 'consumptionUom', 'PCS', 'consumptionFactor', 1))).* FROM "Item" i WHERE id = $1`, [lining, zip])
+  bin = (await admin<{ id: string }>(`SELECT id FROM "Location" WHERE "siteId" = $1 AND kind = 'BIN' AND status = 'ACTIVE' ORDER BY code LIMIT 1`, [site]))[0]!.id
+  app = await buildApp(
+    { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
+    { database: h.database, clock: h.clock, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])]?.() ?? null) },
+  )
+}, 300_000)
+
+afterAll(async () => {
+  await app?.close()
+  await h?.close()
+}, 60_000)
+
+describe('goods that nobody ordered', () => {
+  let goods: Came
+  it('are counted and have no value; the list says so to who buys and sees costs, and to nobody else', async () => {
+    goods = await came([{ itemId: lining, colourId: grey, quantity: '40', uom: 'M', lot: true }, { itemId: zip, colourId: null, quantity: '12', uom: 'PCS', lot: false }])
+    // Three metres leave for a work order, and two zips are found broken, before anybody knows what they cost.
+    await call('POST', `/inventory/picking/work-orders/${workOrder}/issue`, { lotId: goods.lots[0], quantity: '3', uom: 'M', overIssueReason: 'For the second lining' }, 201)
+    expect((await valuesOf({ lot: goods.lots[0]! })).map((move) => [move.reason, move.value])).toEqual([['RECEIPT', null], ['ISSUE', null]])
+    expect(await waiting()).toEqual([expect.objectContaining({ why: 'NO_ORDER', receipt: { id: goods.receipt, name: 'TEST-GR-1' }, order: null, supplier: expect.objectContaining({ id: supplier }), things: 2, value: 'NONE' })])
+    await call('GET', '/purchasing/price-after', undefined, 403, 'blind')
+    await call('GET', '/purchasing/price-after', undefined, 403, 'reader')
+    expect(await waiting('elsewhere')).toEqual([])
+    await windowOf(`receiptId=${goods.receipt}`, 403, 'blind')
+    await windowOf(`receiptId=${goods.receipt}`, 404, 'elsewhere')
+  })
+
+  it('a price left out, or 0, is refused: nothing is worth 0', async () => {
+    const seen = await windowOf(`receiptId=${goods.receipt}`)
+    expect(seen).toMatchObject({ why: 'NO_ORDER', order: null, currency: 'EUR', lines: [{ item: { id: lining }, quantity: '40.0000', uom: 'M', unitPrice: null, priceFrom: null }, { item: { id: zip }, quantity: '12.0000', uom: 'PCS', unitPrice: null }] })
+    const [first, second] = seen.lines
+    await call('POST', '/purchasing/price-after', { receiptId: goods.receipt, version: seen.receipt.version, lines: [{ id: first.id, unitPrice: '2.50' }] }, 400)
+    await call('POST', '/purchasing/price-after', { receiptId: goods.receipt, version: seen.receipt.version, lines: [{ id: first.id, unitPrice: '2.50' }, { id: second.id, unitPrice: '0' }] }, 400)
+    expect((await waiting()).length).toBe(1)
+  })
+
+  it('taken back in time: no order, and the goods wait for their price again', async () => {
+    const seen = await windowOf(`receiptId=${goods.receipt}`)
+    const pressed = await call('POST', '/purchasing/price-after', { receiptId: goods.receipt, version: seen.receipt.version, lines: seen.lines.map((line: Json) => ({ id: line.id, unitPrice: '1.10' })) }, 201)
+    expect(pressed).toMatchObject({ why: 'NO_ORDER', order: { status: 'DRAFT' }, going: { how: 'HERE' }, waitsForYes: null })
+    // Nobody writes a second one meanwhile, and nobody sends it to the supplier as an order for new goods.
+    expect(await waiting()).toEqual([])
+    await call('POST', `/purchasing/orders/${pressed.order.id}/go`, { version: pressed.order.version, how: 'PHONE' }, 409)
+    await call('POST', '/purchasing/price-after/back', { purchaseOrderId: pressed.order.id })
+    expect((await orderOf(pressed.order.id)).status).toBe('CANCELLED')
+    expect(await worker(pressed.order.id)).toBe('SETTLED')
+    expect((await waiting()).map((row) => row.receipt.id)).toEqual([goods.receipt])
+    expect((await valuesOf({ lot: goods.lots[0]! })).every((move) => move.value === null)).toBe(true)
+  })
+
+  it('priced: the order is there, received, nobody is told; the goods and what left of them are worth it', async () => {
+    const seen = await windowOf(`receiptId=${goods.receipt}`)
+    const price = (line: Json) => (line.item.id === lining ? '2.50' : '0.80')
+    const pressed = await call('POST', '/purchasing/price-after', { receiptId: goods.receipt, version: seen.receipt.version, lines: seen.lines.map((line: Json) => ({ id: line.id, unitPrice: price(line) })) }, 201)
+    const mails = h.ses.mails.length
+    expect(await worker(pressed.order.id)).toBe('SENT')
+    // 40 m at 2.50 and 12 at 0.80.
+    expect(await orderOf(pressed.order.id)).toMatchObject({ status: 'RECEIVED', net: 10_960 })
+    expect(h.ses.mails.length).toBe(mails)
+    expect(await waiting()).toEqual([])
+    expect((await valuesOf({ lot: goods.lots[0]! })).map((move) => [move.reason, move.cost, move.value, move.method])).toEqual([['RECEIPT', '2.500000', 10_000, 'PURCHASE_PRICE'], ['ISSUE', '2.500000', -750, 'LOT_COST']])
+    expect((await valuesOf({ item: zip })).map((move) => [move.reason, move.cost, move.value])).toEqual([['RECEIPT', '0.800000', 960]])
+    // The zip is only counted: its first price is its usual cost from now on; the lining keeps none, its rolls have their own.
+    expect(await admin(`SELECT code, "standardCost"::text AS cost FROM "Item" WHERE id = ANY($1::uuid[]) ORDER BY code`, [[lining, zip]])).toEqual([expect.objectContaining({ cost: null }), { code: 'SEED-ZIP-1', cost: '0.800000' }])
+    // The worker's job runs twice: nothing twice.
+    await worker(pressed.order.id)
+    expect((await valuesOf({ lot: goods.lots[0]! })).length).toBe(2)
+    // A second price finds nothing to write: the receipt has its order.
+    await call('POST', '/purchasing/price-after', { receiptId: goods.receipt, version: 99, lines: [{ id: seen.lines[0].id, unitPrice: '9' }] }, 409)
+  })
+
+  it('a material gets its usual cost: what lies there without a value takes it', async () => {
+    const more = await came([{ itemId: lining, colourId: grey, quantity: '5', uom: 'M', lot: true }])
+    await admin(`UPDATE "Item" SET "standardCost" = 2 WHERE id = $1`, [lining])
+    await goodsValueHandler().handle({ eventId: newId(), type: 'material.standard_cost_changed', payload: { itemId: lining, code: 'SEED-LIN-200' } } as never, tools())
+    expect((await valuesOf({ lot: more.lots[0]! })).map((move) => [move.cost, move.method])).toEqual([['2.000000', 'STANDARD_COST']])
+    // It has no order still, so it waits for its price and its invoice: at the usual cost for now.
+    expect((await waiting()).map((row) => [row.receipt.id, row.value])).toEqual([[more.receipt, 'USUAL']])
+    await admin(`UPDATE "Item" SET "standardCost" = NULL WHERE id = $1`, [lining])
+  })
+})
+
+describe('an order that went "price as agreed"', () => {
+  it('its goods have no value until the price is written on its line, once', async () => {
+    const asked = await call('POST', '/purchasing/orders', { companyId: company, siteId: site, partyId: supplier }, 201)
+    const line = await call('POST', `/purchasing/orders/${asked.order.id}/lines`, { version: asked.order.version, itemId: lining, itemColourId: grey, quantity: '10', uom: 'M', unitPrice: '0', needDate: new Date(h.clock.now().getTime() + 864e6).toISOString().slice(0, 10) }, 201)
+    const pressed = await call('POST', `/purchasing/orders/${asked.order.id}/go`, { version: line.order.version, how: 'PHONE', override: { codes: ['LINE_NOT_PRICED'], reason: 'The price follows (made-up).' } })
+    await orderGoes(system(), { eventId: newId(), occurredAt: h.clock.now().toISOString(), payload: (await eventsOf('purchase_order.going', pressed.order.id)).at(-1)!.payload })
+    const sent = (await call('GET', `/purchasing/orders/${pressed.order.id}`)).order
+    const receipt = await call('POST', '/inventory/receipts', { purchaseOrderId: sent.id, locationId: bin, lines: [{ purchaseOrderLineId: sent.lines[0].id, lots: [{ quantity: '10' }] }] }, 201)
+    const lot = (await admin<{ id: string }>(`SELECT l.id FROM "Lot" l JOIN "GoodsReceiptLine" g ON g.id = l."receiptLineId" WHERE g."receiptId" = $1`, [receipt.receipt.id]))[0]!.id
+    expect((await valuesOf({ lot })).map((move) => move.value)).toEqual([null])
+
+    const row = (await waiting()).find((entry) => entry.why === 'NO_PRICE')!
+    expect(row).toMatchObject({ order: { id: sent.id }, receipt: { id: receipt.receipt.id }, things: 1, value: 'NONE' })
+    // The delivery's own address leads to its order.
+    const seen = await windowOf(`receiptId=${receipt.receipt.id}`)
+    expect(seen).toMatchObject({ why: 'NO_PRICE', order: { id: sent.id }, receipt: null, lines: [{ id: sent.lines[0].id, quantity: '10.0000', uom: 'M' }] })
+    const body = { purchaseOrderId: sent.id, version: seen.order.version, lines: [{ id: seen.lines[0].id, unitPrice: '3.20' }] }
+    const first = await call('POST', '/purchasing/price-after', body, 201)
+    await call('POST', '/purchasing/price-after/back', { purchaseOrderId: sent.id, pressId: first.pressId })
+    expect(await worker(sent.id)).toBe('SETTLED')
+    expect((await valuesOf({ lot })).map((move) => move.value)).toEqual([null])
+
+    const again = await call('POST', '/purchasing/price-after', body, 201)
+    expect(await worker(sent.id)).toBe('WRITTEN')
+    expect(await orderOf(sent.id)).toMatchObject({ status: 'RECEIVED', net: 3_200 })
+    expect((await valuesOf({ lot })).map((move) => [move.cost, move.value, move.method])).toEqual([['3.200000', 3_200, 'PURCHASE_PRICE']])
+    expect((await waiting()).some((entry) => entry.why === 'NO_PRICE')).toBe(false)
+    // Written is written: the Undo says why, and nobody writes another price over it, not even in the database.
+    await call('POST', '/purchasing/price-after/back', { purchaseOrderId: sent.id, pressId: again.pressId }, 409)
+    await call('POST', '/purchasing/price-after', { ...body, version: seen.order.version + 1 }, 409)
+    const write = (sql: string, values: unknown[]) => h.database.withScope({ audience: 'office', tenantId: tenant, actorId: person }, (client) => client.$executeRawUnsafe(sql, ...values))
+    await expect(write(`UPDATE "PurchaseOrderLine" SET "unitPrice" = 4, "netAmount" = 4000 WHERE id = $1::uuid`, [sent.lines[0].id])).rejects.toThrow(/change only while it is DRAFT/)
+    await expect(write(`UPDATE "GoodsReceipt" SET "purchaseOrderId" = NULL WHERE id = $1::uuid`, [receipt.receipt.id])).rejects.toThrow(/keeps its purchase order/)
+    await expect(write(`UPDATE "GoodsReceiptLine" SET "purchaseOrderLineId" = NULL WHERE "receiptId" = $1::uuid`, [receipt.receipt.id])).rejects.toThrow(/lines change only while it is OPEN/)
+  })
+})
+
+it('the worker’s first look at a move without a price leaves it without a value, and does not stand in the way later', async () => {
+  const goods = await came([{ itemId: lining, colourId: grey, quantity: '7', uom: 'M', lot: true }])
+  const move = (await admin<{ id: string }>(`SELECT id FROM "StockMove" WHERE "lotId" = $1`, [goods.lots[0]]))[0]!.id
+  await floorMoveValuationHandler().handle({ eventId: newId(), type: 'inventory.moved', payload: { moveId: move, valued: false, changesValue: true } } as never, tools())
+  expect((await valuesOf({ lot: goods.lots[0]! })).map((entry) => entry.value)).toEqual([null])
+  const seen = await windowOf(`receiptId=${goods.receipt}`)
+  const pressed = await call('POST', '/purchasing/price-after', { receiptId: goods.receipt, version: seen.receipt.version, lines: [{ id: seen.lines[0].id, unitPrice: '4' }] }, 201)
+  await worker(pressed.order.id)
+  expect((await valuesOf({ lot: goods.lots[0]! })).map((entry) => entry.value)).toEqual([2_800])
+})
