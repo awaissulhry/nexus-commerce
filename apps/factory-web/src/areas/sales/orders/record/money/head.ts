@@ -105,7 +105,7 @@ export function moneyHeadOf(input: { readonly order: Order; readonly schedule: P
     const left = stillToPay(request)
     if (isExtraDeposit(order, request, schedule)) {
       const others = liveDepositsOf(order).filter((other) => other.id !== request.id)
-      parts.push(word(others.some((other) => other.status === 'PAID') ? 'moneyTab.head.depositPaid' : 'moneyTab.head.depositWaived'))
+      parts.push(word(others.some((other) => other.status === 'PAID') ? 'moneyTab.head.depositPaid' : others.some((other) => other.onInvoice) ? 'moneyTab.head.depositInInvoice' : 'moneyTab.head.depositWaived'))
       parts.push(extraOpenWord(request, schedule, price))
       tone = 'warning'
     } else {
@@ -125,7 +125,7 @@ export function moneyHeadOf(input: { readonly order: Order; readonly schedule: P
       tone = overdue && !part ? 'danger' : 'warning'
     }
   } else if (deposit.state === 'PAID') parts.push(word('moneyTab.head.depositPaid'))
-  else if (deposit.state === 'WAIVED') parts.push(word('moneyTab.head.depositWaived'))
+  else if (deposit.state === 'WAIVED') parts.push(word(request?.onInvoice ? 'moneyTab.head.depositInInvoice' : 'moneyTab.head.depositWaived'))
   // F-OM-fx5w (N1): no deposit needed, an extra deposit asked all the same — money to collect, named.
   const asked = deposit.state === 'NOT_NEEDED' ? askedOutsideTerms(order) : null
   if (asked) {
@@ -142,7 +142,7 @@ export function moneyHeadOf(input: { readonly order: Order; readonly schedule: P
   const open = openGoodsOf(settlement, price)
   const unpaid = !!open || balanceDueOf(order) || !!settlement?.gaps.includes('BALANCE_DUE')
   if (unpaid && deposit.state !== 'WAITING' && deposit.state !== 'MISSING') {
-    const kept = parts.filter((entry) => entry.key !== 'moneyTab.head.depositPaid' && entry.key !== 'moneyTab.head.depositWaived')
+    const kept = parts.filter((entry) => entry.key !== 'moneyTab.head.depositPaid' && entry.key !== 'moneyTab.head.depositWaived' && entry.key !== 'moneyTab.head.depositInInvoice')
     parts.splice(0, parts.length, ...(settlement?.fullyInvoiced ? [word('moneyTab.head.invoicedAll')] : []), ...kept)
     // F-OM-fx5w (N9): a reader without prices is told which invoice too ("still to pay on FT-…"), never only "not paid in full".
     parts.push(open ? (open.amount !== null ? word('moneyTab.head.stillToPayOn', { money: { amount: open.amount }, params: { number: open.number } }) : word('moneyTab.head.stillToPayOnWords', { params: { number: open.number } })) : word('moneyTab.head.invoicesOpen'))

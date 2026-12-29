@@ -204,7 +204,7 @@
         "OPEN": "open",
         "OVERDUE": "overdue",
         "NOT_DUE": "not due yet",
-        "WAIVED": "waived",
+        "WAIVED": "no longer asked",
         "NOT_OWED": "not owed"
       }
     },

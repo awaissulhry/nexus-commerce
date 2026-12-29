@@ -30,7 +30,7 @@
     "MISSING": "Non chiesto",
     "OPEN": "Aperto",
     "PAID": "Pagato",
-    "WAIVED": "Rinunciato",
+    "WAIVED": "Non più chiesto",
     "title": "Richiesta di {kind}",
     "amount": "Importo",
     "due": "Scadenza",
@@ -71,7 +71,7 @@
   "requestStatus": {
     "OPEN": "Aperto",
     "PAID": "Pagato",
-    "WAIVED": "Rinunciato",
+    "WAIVED": "Non più chiesto",
     "CANCELLED": "Annullato"
   },
   "rows": {
@@ -215,7 +215,7 @@
       "MISSING": "Acconto non chiesto",
       "OPEN": "Acconto aperto",
       "PAID": "Acconto pagato",
-      "WAIVED": "Acconto rinunciato"
+      "WAIVED": "Acconto non più chiesto"
     },
     "newTab": "Bacheca in una nuova scheda",
     "newTabHint": "Lasciala aperta su un secondo schermo: segue da sola ogni cambiamento."
@@ -425,7 +425,8 @@
     "marginValue": "{pct}",
     "marginUnknown": "Non noto: manca un costo",
     "cost": "Costo",
-    "costIncomplete": "Incompleto"
+    "costIncomplete": "Incompleto",
+    "depositInInvoice": "Nella fattura della merce"
   },
   "chain": {
     "quoteValue": "{number} v{revision}",
@@ -438,7 +439,7 @@
       "NOT_NEEDED": "Non serve",
       "WAITING": "In attesa di pagamento",
       "PAID": "Pagato",
-      "WAIVED": "Rinunciato",
+      "WAIVED": "Non più chiesto",
       "MISSING": "Non chiesto"
     },
     "money": "Importi ›"
@@ -3073,7 +3074,8 @@
       "priceFirstTerms": "ancora niente da incassare: manca il prezzo. Poi il cliente paga: {terms}",
       "restOnInvoice": "il resto si paga alla fattura",
       "partFailed": "Una parte dei pagamenti non si è potuta leggere: guarda la sezione qui sotto e riprova lì.",
-      "stillToPayOnWords": "ancora da pagare su {number}"
+      "stillToPayOnWords": "ancora da pagare su {number}",
+      "depositInInvoice": "acconto nella fattura"
     },
     "totals": {
       "title": "Totali",
@@ -3190,7 +3192,8 @@
         "WAIVED": "Abbuonata",
         "OVERDUE": "Scaduta",
         "NOT_ASKED": "Non richiesta",
-        "CANCELLED": "Annullata"
+        "CANCELLED": "Annullata",
+        "IN_INVOICE": "Nella fattura"
       },
       "due": {
         "waived": "Abbuonata",
@@ -3203,7 +3206,9 @@
         "on": "Scade il {date}",
         "beforeGoodsLeave": "Prima che la merce parta",
         "withInvoice": "con {number}",
-        "notOwed": "Non dovuta: l'ordine è annullato"
+        "notOwed": "Non dovuta: l'ordine è annullato",
+        "inInvoice": "Nella fattura {number}",
+        "inInvoiceWords": "Nella fattura della merce"
       },
       "note": {
         "holdsShipment": "Blocca la spedizione finché non è pagata",
@@ -3682,7 +3687,8 @@
         "none": "Calcolato su: nessuna scheda costo dietro l'offerta",
         "both": "Calcolato su: costo a offerta {date} · versione {revision}",
         "date": "Calcolato su: costo a offerta {date}",
-        "rev": "Calcolato su: scheda costo della versione {revision}"
+        "rev": "Calcolato su: scheda costo della versione {revision}",
+        "product": "Calcolato su: quanto costa oggi il prodotto"
       },
       "final": "L'ordine è chiuso: il suo margine è definitivo.",
       "held": {
@@ -3702,7 +3708,9 @@
         "actualOpen": "Risulta alto finché il lavoro è aperto",
         "actualNone": "Ancora nessun costo registrato",
         "differenceHint": "attuale rispetto all'offerta",
-        "noPrice": "Un materiale non ha ancora un prezzo"
+        "noPrice": "Un materiale non ha ancora un prezzo",
+        "soldWithoutCost": "Quando è stato venduto non aveva ancora un costo",
+        "fromProduct": "Dal costo del prodotto, finché non c’è quello vero"
       },
       "value": {
         "pct": "{pct}",
