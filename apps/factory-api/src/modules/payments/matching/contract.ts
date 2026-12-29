@@ -36,6 +36,8 @@ export const chooseMatchContract = defineContract({
     supplierInvoiceId: id().optional(),
     /** One transfer for several invoices of the supplier. */
     supplierInvoiceIds: z.array(id()).min(1).max(MAX_MATCH_ITEMS).optional(),
+    /** So much of it was paid ahead for this order, which asked for no deposit (orders.moneyPlan). */
+    forOrder: input({ orderId: id(), amount: money.price(amountMinor()) }).optional(),
     writeOff: writeOff.optional(),
     periodLockOverride: periodLockOverride.optional(),
     allTheSame,

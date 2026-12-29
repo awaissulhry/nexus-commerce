@@ -1,7 +1,7 @@
 import { isApiError, issuePath, namesAnotherAccount, accountSaid } from '../../../lib/api/errors'
 import { formatLegalMoney, formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
-import {
+import { type AheadOrder,
   INVOICE_DOC_TYPES,
   INVOICE_STATUSES,
   type AllocationTarget,
@@ -674,6 +674,9 @@ export function placingOrder<Item extends Pick<OpenItem, 'id' | 'openAmount' | '
   const front = one ? [one, ...named.filter((item) => item !== one)] : named
   return { order: [...front, ...due.filter((item) => !front.includes(item))], ask: one || exact.length < 2 ? [] : exact }
 }
+
+/** The orders that asked for no deposit and can take so much money paid ahead. */
+export const takesAhead = (orders: readonly AheadOrder[], amount: number): AheadOrder[] => (amount <= 0 ? [] : orders.filter((order) => (order.upTo ?? 0) >= amount))
 
 /** "Suggest": the amount placed on the items in their order, each up to what it asks (minor units by item id). */
 export function suggestPlacement(items: readonly Pick<OpenItem, 'id' | 'openAmount'>[], amount: number): Record<string, number> {

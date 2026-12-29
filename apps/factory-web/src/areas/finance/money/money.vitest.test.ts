@@ -6,9 +6,11 @@ import { ApiError } from '../../../lib/api/errors'
 import { LOCALES } from '../../../lib/i18n/locales'
 import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
+import type { AheadOrder, OpenItem } from '../_shared/api'
+import { takesAhead } from '../_shared/model'
 import { OPEN_ITEMS, TODAY } from '../_demo/fixtures'
 import { designScreen as cameInScreen } from './came-in/demo/fixtures'
-import { depositGoes, bookOf, cameInHeld, hardLocked, inOrder, placedOf, placesOf, sameMoney, bankKept, whichOf, softLocked, takeBackProblem, withoutPlace, wordsOf, type CameInDraft } from './came-in/model'
+import { asDeposit, splitOf, depositGoes, bookOf, cameInHeld, hardLocked, inOrder, placedOf, placesOf, sameMoney, bankKept, whichOf, softLocked, takeBackProblem, withoutPlace, wordsOf, type CameInDraft } from './came-in/model'
 import { designScreen as payScreen, ROWS } from './to-pay/demo/fixtures'
 import { creditsAsk, actOf, asksOldList, bankWords, keepsOf, keptAsks, creditsWaiting, goesOut, nothingThisWeek, partsOf, payable, refusedKey, refusedOf, sumsOf } from './to-pay/model'
 
@@ -91,6 +93,49 @@ describe('"Money came in"', () => {
     expect(takeBackProblem(problem('refusal/BANK_LINE'))).toBe('back.no.BANK_LINE')
     expect(takeBackProblem(problem('refusal/DEPOSIT_INVOICE_ISSUED'))).toBe('back.no.DEPOSIT_INVOICE_ISSUED')
     expect(takeBackProblem(problem('version'))).toBeNull()
+  })
+})
+
+describe('money paid ahead for an order that asked for no deposit', () => {
+  const customer = { id: 'p1', name: 'Demo', companyId: 'c1' }
+  const draft = (over: Partial<CameInDraft> = {}): CameInDraft => ({ customer, amount: '300,00', day: '2026-11-10', way: 'BANK_TRANSFER', words: '', typed: null, ...over })
+  const order = (id: string, number: string, reference: string | null, upTo: number): AheadOrder => ({ id, number, reference, currency: 'EUR', upTo, ownInvoice: 'BY_ITSELF' })
+  const orders = [order('o1', 'SO-2026-0112', 'PO-4711', 90_000), order('o2', 'SO-2026-0118', null, 20_000)]
+  const paper = { ...OPEN_ITEMS[0]!, id: 'old', number: 'FT-2026-00009', orderNumber: null, code: null, orderId: null, openAmount: 50_000 }
+  const split = (over: Partial<CameInDraft>, items: OpenItem[] = [paper]) => {
+    const { papers, ahead } = splitOf(draft(over), items, orders, null)
+    return [ahead && [ahead.order.id, ahead.amount], placedOf(papers, items, null)]
+  }
+
+  it('the words of the bank name it: the order takes the money before an old invoice, which nobody named', () => {
+    expect(split({ words: 'Acconto ordine SO 2026 0112' })).toEqual([['o1', 30_000], {}])
+    expect(split({ words: 'Deposit PO-4711' })).toEqual([['o1', 30_000], {}])
+    // More than the order asks: the rest goes on the papers as always.
+    expect(split({ words: 'SO-2026-0118' })).toEqual([['o2', 20_000], { old: 10_000 }])
+    // An invoice is named too, two orders are named, or it is cash: nobody guesses.
+    expect(split({ words: 'SO-2026-0112 FT-2026-00009' })).toEqual([null, { old: 30_000 }])
+    expect(split({ words: 'SO-2026-0112 SO-2026-0118' })).toEqual([null, { old: 30_000 }])
+    expect(split({ words: 'SO-2026-0112', way: 'CASH' })).toEqual([null, { old: 30_000 }])
+    // A person says that it is not for this order.
+    expect(split({ words: 'SO-2026-0112', order: null })).toEqual([null, { old: 30_000 }])
+  })
+
+  it('found by its number: its own paper comes first, and without one the order itself; picked afterwards, it takes what has no place', () => {
+    expect(split({ order: { id: 'o1', first: true } })).toEqual([['o1', 30_000], {}])
+    const own = { ...paper, id: 'own', orderId: 'o9', dueDate: '2099-01-01' }
+    expect(split({ order: { id: 'o9', first: true } }, [paper, own])).toEqual([null, { own: 30_000 }])
+    expect(split({ amount: '600,00', order: { id: 'o1', first: false } })).toEqual([['o1', 10_000], { old: 50_000 }])
+    // Another amount than it can take is never put there.
+    expect(split({ amount: '1500,00', order: { id: 'o1', first: false } })).toEqual([null, { old: 50_000 }])
+    expect(takesAhead(orders, 30_000).map((entry) => entry.id)).toEqual(['o1'])
+  })
+
+  it('goes out in the same press, with what is placed on the papers', () => {
+    expect(bookOf(draft({ amount: '600,00', order: { id: 'o1', first: false } }), [paper], {}, { orders })).toMatchObject({ amount: 60_000, allocations: [{ amount: 50_000 }], forOrder: { orderId: 'o1', amount: 10_000 } })
+    expect(bookOf(draft({ words: 'SO-2026-0112' }), [], {}, { orders })).toMatchObject({ amount: 30_000, currency: 'EUR', allocations: [], forOrder: { orderId: 'o1', amount: 30_000 } })
+    expect(bookOf(draft(), [paper], {}, { orders })).not.toHaveProperty('forOrder')
+    expect(cameInHeld(draft({ words: 'SO-2026-0112' }), [], '2026-11-12', null, 0, orders)).toBeNull()
+    expect(depositGoes([asDeposit({ order: orders[0]!, amount: 1 })], '2026-11-10')).toEqual({ key: 'deposit', number: '' })
   })
 })
 

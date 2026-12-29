@@ -293,6 +293,7 @@
       "part": "fido e condizioni",
       "more": "Altro per Fido e condizioni",
       "reading": "Lettura del fido e delle condizioni…",
+      "limitUnread": "Il limite non è stato letto. Premi prima Riprova.",
       "info": "Fido e condizioni: può ordinare a credito, e come paga. Utilizzato = fatture aperte + ordini non ancora fatturati. Oltre il fido, un nuovo ordine aspetta un sì e una spedizione resta ferma. In blocco, i nuovi ordini aspettano; gli ordini in corso si spediscono. Le condizioni si cambiano in Condizioni e requisiti.",
       "waitOrders_one": "{count} ordine aspetta un sì",
       "waitOrders_other": "{count} ordini aspettano un sì",

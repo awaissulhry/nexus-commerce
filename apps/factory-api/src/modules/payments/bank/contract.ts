@@ -67,6 +67,8 @@ export const lineViewSchema = output({
   accepted: matchViewSchema.nullable(),
   suggestions: z.array(matchViewSchema),
   reversed: z.array(matchViewSchema),
+  /** Money in whose words name one order that asked for no deposit: it was paid ahead for it. */
+  paidAhead: output({ orderId: id(), number: z.string(), reference: z.string().nullable(), partyId: id(), partyName: z.string() }).nullable(),
 })
 
 const companyQuery = input({ companyId: id() })

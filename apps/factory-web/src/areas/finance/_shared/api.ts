@@ -595,7 +595,7 @@ export interface AllocationAsk {
 /** Records a bank transfer received (its reference unique in the company) and places it, in one write (payments.record). */
 export async function recordPayment(
   api: ApiClient,
-  body: { companyId: string; partyId: string; amount: number; currency?: string; receivedOn: string; method?: 'BANK_TRANSFER' | 'CASH' | 'BY_HAND'; externalRef?: string | null; notTheSame?: boolean; internalNote?: string | null; allocations: AllocationAsk[]; noticeId?: string; closeShort?: boolean; periodLockOverride?: { reason: string } },
+  body: { companyId: string; partyId: string; amount: number; currency?: string; receivedOn: string; method?: 'BANK_TRANSFER' | 'CASH' | 'BY_HAND'; externalRef?: string | null; notTheSame?: boolean; internalNote?: string | null; allocations: AllocationAsk[]; forOrder?: { orderId: string; amount: number }; noticeId?: string; closeShort?: boolean; periodLockOverride?: { reason: string } },
   idempotencyKey: string,
 ): Promise<Payment> {
   return (await api.post('/payments', { body, schema: paymentOne, idempotencyKey })).payment
@@ -658,8 +658,18 @@ export async function openItems(api: ApiClient, companyId: string, partyId: stri
   return (await openItemsRead(api, companyId, partyId, signal)).items
 }
 /** The same with the little this person may write off when the bank kept it (null: nothing). */
-export const openItemsRead = (api: ApiClient, companyId: string, partyId: string, signal?: AbortSignal): Promise<{ items: OpenItem[]; closeWithin: number | null }> =>
-  api.get('/payments/open-items', { query: { companyId, partyId }, schema: z.object({ items: z.array(openItemSchema), closeWithin: z.number().nullable().default(null) }), signal })
+export const openItemsRead = (api: ApiClient, companyId: string, partyId: string, signal?: AbortSignal): Promise<{ items: OpenItem[]; orders: AheadOrder[]; closeWithin: number | null }> =>
+  api.get('/payments/open-items', { query: { companyId, partyId }, schema: z.object({ items: z.array(openItemSchema), orders: z.array(aheadOrderSchema).default([]), closeWithin: z.number().nullable().default(null) }), signal })
+
+/** An order that asked for no deposit and can take money paid ahead, up to so much. */
+const aheadOrderSchema = z.object({ id: z.string(), number: z.string(), reference: z.string().nullable(), currency: z.string(), upTo: z.number().optional(), ownInvoice: z.enum(['BY_ITSELF', 'NOT_NEEDED', 'VAT_FIRST']) })
+export type AheadOrder = z.infer<typeof aheadOrderSchema>
+
+const foundOrderSchema = z.object({ id: z.string(), number: z.string(), companyId: z.string(), partyId: z.string(), partyName: z.string(), customerRef: z.string().nullable() })
+export type FoundOrder = z.infer<typeof foundOrderSchema>
+/** Orders by their number, or by the customer's own (orders.view): whose money is it? */
+export const findOrders = async (api: ApiClient, q: string, companyId: string | null, signal?: AbortSignal): Promise<FoundOrder[]> =>
+  (await api.get('/sales/orders', { query: { q: q.trim(), companyId: companyId ?? undefined, limit: 8 }, schema: z.object({ orders: z.array(foundOrderSchema) }), signal })).orders
 
 const partyRowSchema = z.object({ id: z.string(), companyId: z.string().nullable(), code: z.string(), legalName: z.string(), tradeName: z.string().nullable(), status: z.string(), currency: z.string(), vatNumber: z.string().nullable() })
 export type CustomerRow = z.infer<typeof partyRowSchema>
