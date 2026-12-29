@@ -1,3 +1,4 @@
+import { inQuoteMarks } from '../core/quotes'
 import type { BothWords } from '../core/take-back'
 import type { RefusalCode } from './rules'
 
@@ -81,7 +82,8 @@ export function packageNoticeWords(params: unknown, locale: 'en' | 'it'): { read
   const comes = dayWords(values.comesOn, locale)
   const carrier = typeof values.carrier === 'string' ? values.carrier.trim() : ''
   const own = typeof values.refusalWords === 'string' ? values.refusalWords.trim() : ''
-  const why = own || (typeof values.refusalCode === 'string' && Object.hasOwn(REFUSAL_WORDS, values.refusalCode) ? REFUSAL_WORDS[values.refusalCode as RefusalCode][locale] : '')
+  // What we typed for them stands in quotation marks; a ready reason is said in the reader's language.
+  const why = own ? inQuoteMarks(own, locale) : (typeof values.refusalCode === 'string' && Object.hasOwn(REFUSAL_WORDS, values.refusalCode) ? REFUSAL_WORDS[values.refusalCode as RefusalCode][locale] : '')
   return {
     leaves: leaves === null ? '' : locale === 'it' ? `. Parte il ${leaves}` : `. It leaves on ${leaves}`,
     carrier: carrier === '' ? '' : locale === 'it' ? ` con ${carrier}` : ` with ${carrier}`,
