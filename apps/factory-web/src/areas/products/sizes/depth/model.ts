@@ -443,8 +443,8 @@ export function depthProblem(error: unknown): DepthProblem {
   const messages = error.issues.map((issue) => issue.message ?? '').filter((message) => message !== '')
   if (error.kind === 'conflict') {
     if (error.code === 'version_conflict' || paths.some((path) => path.split('/').includes('version'))) return { key: 'problem.write.moved', paths, messages, reload: true }
-    if (/in use/i.test(error.message)) return { key: 'problem.write.inUse', paths, messages: messages.length ? messages : [error.message], reload: false }
-    if (/taken|already/i.test(error.message)) return { key: 'problem.write.codeTaken', paths, messages, reload: false }
+    if (/in use/i.test(error.english)) return { key: 'problem.write.inUse', paths, messages: messages.length ? messages : [error.message], reload: false }
+    if (/taken|already/i.test(error.english)) return { key: 'problem.write.codeTaken', paths, messages, reload: false }
     return { key: 'problem.write.state', paths, messages: messages.length ? messages : [error.message], reload: true }
   }
   if (error.kind === 'invalid') return { key: paths.some((path) => path === 'code') && messages.some((message) => /taken/i.test(message)) ? 'problem.write.codeTaken' : 'problem.write.invalid', paths, messages, reload: false }

@@ -119,8 +119,8 @@ export function requestTabOf(value: string | null | undefined, seesPrices: boole
  */
 export function takeBackRefusal(error: unknown): 'takeBack.started' | 'takeBack.answered' | 'takeBack.stale' | 'takeBack.failed' {
   if (!isApiError(error)) return 'takeBack.failed'
-  if (error.kind === 'conflict' && /started/i.test(error.message)) return 'takeBack.started'
-  if (error.kind === 'conflict' && /answered/i.test(error.message)) return 'takeBack.answered'
+  if (error.kind === 'conflict' && /started/i.test(error.english)) return 'takeBack.started'
+  if (error.kind === 'conflict' && /answered/i.test(error.english)) return 'takeBack.answered'
   if (error.status === 409) return 'takeBack.stale'
   return 'takeBack.failed'
 }

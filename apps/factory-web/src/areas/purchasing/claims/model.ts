@@ -511,7 +511,7 @@ export function returnBody(draft: ReturnDraft): ReturnToSupplierBody {
 const pathsOf = (error: unknown): string[] => (isApiError(error) ? error.issues.map(issuePath).map((path) => path.replace(/\./g, '/')) : [])
 const has = (paths: readonly string[], part: string) => paths.some((path) => path.includes(part))
 /** A refusal's sentence, read only to classify it (never drawn). */
-const sentence = (error: unknown): string => (isApiError(error) ? [error.message, ...error.issues.map((issue) => issue.message ?? '')].join(' ').toLowerCase() : '')
+const sentence = (error: unknown): string => (isApiError(error) ? [error.english, ...error.issues.map((issue) => issue.message ?? '')].join(' ').toLowerCase() : '')
 
 /** A refused write, by its kind (a path the screen knows has its own words first). */
 export function kindWords(error: unknown): Words {

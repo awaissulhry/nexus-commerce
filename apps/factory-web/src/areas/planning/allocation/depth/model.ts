@@ -295,7 +295,7 @@ export function quantityWords(line: KitTiming['kit']['lines'][number], uom: Tran
 
 /** A kit timing that could not be read: a work order with nothing left to make outside says so; else the read's problem. */
 export function kitProblemOf(error: unknown): ReadProblem | 'noWork' {
-  if (isApiError(error) && error.kind === 'conflict' && /has no work left to send out/.test(error.message)) return 'noWork'
+  if (isApiError(error) && error.kind === 'conflict' && /has no work left to send out/.test(error.english)) return 'noWork'
   return readProblemOf(error)
 }
 
@@ -341,17 +341,17 @@ export function switchRefusalOf(error: unknown): { code: SwitchRefusal; holds: H
   if (holds.length > 0) return { code: 'HELD', holds }
   if (error.kind === 'conflict') {
     if (error.issues.some((issue) => /(^|\/)version$/.test(issuePath(issue)))) return none('CHANGED')
-    if (/is outside already/.test(error.message)) return none('ALREADY_OUTSIDE')
-    if (/is done in-house already/.test(error.message)) return none('ALREADY_IN_HOUSE')
-    if (/has no work left/.test(error.message)) return none('NO_WORK_LEFT')
-    if (/its operations stay where they are/.test(error.message)) return none('NOT_SWITCHABLE')
-    if (/are at the workshop: take them back/.test(error.message)) return none('KIT_OUT')
-    if (/issued with other operations/.test(error.message)) return none('ISSUED_WITH_OTHERS')
+    if (/is outside already/.test(error.english)) return none('ALREADY_OUTSIDE')
+    if (/is done in-house already/.test(error.english)) return none('ALREADY_IN_HOUSE')
+    if (/has no work left/.test(error.english)) return none('NO_WORK_LEFT')
+    if (/its operations stay where they are/.test(error.english)) return none('NOT_SWITCHABLE')
+    if (/are at the workshop: take them back/.test(error.english)) return none('KIT_OUT')
+    if (/issued with other operations/.test(error.english)) return none('ISSUED_WITH_OTHERS')
     return none('CHANGED')
   }
-  if (error.kind === 'forbidden' || error.kind === 'step_up') return none(NEEDS_SUBCONTRACT_RIGHT.test(error.message) ? 'NEEDS_SUBCONTRACT' : 'FORBIDDEN')
+  if (error.kind === 'forbidden' || error.kind === 'step_up') return none(NEEDS_SUBCONTRACT_RIGHT.test(error.english) ? 'NEEDS_SUBCONTRACT' : 'FORBIDDEN')
   if (error.kind === 'invalid') {
-    const messages = [error.message, ...error.issues.map((issue) => issue.message ?? '')]
+    const messages = [error.english, ...error.issues.map((issue) => issue.message ?? '')]
     const onOrders = messages.map((message) => ON_ORDERS.exec(message)).find((found) => found !== null)
     if (onOrders) return { code: 'ON_ORDERS', holds: [], more: Number(onOrders[1]) }
     if (messages.some((message) => LOCATION.test(message))) return none('LOCATION')

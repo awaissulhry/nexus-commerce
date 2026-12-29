@@ -107,7 +107,7 @@ export function kindProblem(error: unknown): Words {
 const pathsOf = (error: unknown): string[] => (isApiError(error) ? error.issues.map(issuePath).map((path) => path.replace(/\./g, '/')) : [])
 const has = (paths: readonly string[], part: string) => paths.some((path) => path.includes(part))
 /** The sentence of a refusal is read only to classify it (never drawn). */
-const sentence = (error: unknown): string => (isApiError(error) ? error.message.toLowerCase() : '')
+const sentence = (error: unknown): string => (isApiError(error) ? error.english.toLowerCase() : '')
 // B-W2b-408: a month lock's own issue paths (period/SOFT_LOCKED, period/HARD_LOCKED) are a period refusal too.
 const periodLocked = (error: unknown, paths: readonly string[]) => has(paths, 'periodLock') || has(paths, 'period/') || /period/.test(sentence(error))
 

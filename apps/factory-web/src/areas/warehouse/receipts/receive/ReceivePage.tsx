@@ -126,7 +126,7 @@ function ReceiveContainer() {
           if (paths.some((path) => path.includes('/hides'))) return phrase('rc.refusal.hides')
           if (paths.some((path) => path.includes('/lots'))) return phrase('rc.refusal.lots')
           if (paths.some((path) => path.includes('receivedAt'))) return phrase('rc.refusal.receivedAt')
-          if (info.kind === 'conflict' && isApiError(error) && /series/i.test(error.message)) return phrase('rc.refusal.series')
+          if (info.kind === 'conflict' && isApiError(error) && /series/i.test(error.english)) return phrase('rc.refusal.series')
           if (info.kind === 'conflict') return phrase('rc.refusal.order')
           return null
         }),

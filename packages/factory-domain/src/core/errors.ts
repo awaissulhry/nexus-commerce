@@ -113,20 +113,20 @@ export function isDomainError(value: unknown): value is DomainError {
 
 /** What an answer says that has no sentence of its own, by its code. */
 export const SAID_BY_CODE: Readonly<Record<ErrorCode, BothWords>> = Object.freeze({
-  bad_request: { en: 'The request could not be read.', it: 'La richiesta non si legge.' },
-  validation_failed: { en: 'The request is not valid.', it: 'La richiesta non è valida.' },
+  bad_request: { en: 'The request could not be read.', it: 'Qualcosa non è arrivato bene: riprova.' },
+  validation_failed: { en: 'The request is not valid.', it: 'Così non si può: controlla ciò che hai scritto.' },
   unauthenticated: { en: 'Sign in first.', it: 'Prima accedi.' },
   forbidden: { en: 'You may not do this.', it: 'Non puoi farlo.' },
-  origin_not_allowed: { en: 'Requests from this origin are not allowed.', it: 'Le richieste da questa origine non sono ammesse.' },
+  origin_not_allowed: { en: 'Requests from this origin are not allowed.', it: 'Da questo indirizzo non si può entrare.' },
   not_found: { en: 'Not found.', it: 'Non c’è.' },
-  route_not_found: { en: 'There is no such route.', it: 'Questa pagina del server non esiste.' },
-  conflict: { en: 'This clashes with what is stored.', it: 'Questo non va d’accordo con ciò che è salvato.' },
-  invalid_state: { en: 'This is not possible in the current state.', it: 'Ora, nello stato in cui è, non si può.' },
+  route_not_found: { en: 'There is no such route.', it: 'Questa pagina non esiste.' },
+  conflict: { en: 'This clashes with what is stored.', it: 'Nel frattempo qualcosa è cambiato: ricarica la pagina.' },
+  invalid_state: { en: 'This is not possible in the current state.', it: 'Ora non si può: ricarica la pagina e guarda a che punto è.' },
   payload_too_large: { en: 'The request body is too large.', it: 'Ciò che hai mandato è troppo grande.' },
-  unsupported_media_type: { en: 'This content type is not accepted.', it: 'Questo tipo di contenuto non è accettato.' },
+  unsupported_media_type: { en: 'This content type is not accepted.', it: 'Questo tipo di file non si può usare.' },
   rate_limited: { en: 'Too many requests. Try again shortly.', it: 'Troppe richieste. Riprova tra poco.' },
-  not_ready: { en: 'The service is not ready.', it: 'Il servizio non è pronto.' },
-  internal_error: { en: 'Something went wrong. The error was logged.', it: 'Qualcosa è andato storto. L’errore è registrato.' },
+  not_ready: { en: 'The service is not ready.', it: 'Il server non è ancora pronto: riprova tra poco.' },
+  internal_error: { en: 'Something went wrong. The error was logged.', it: 'Qualcosa è andato storto da parte nostra. L’abbiamo registrato: riprova.' },
 })
 /** The answer of a busy database. */
 export const BUSY_WORDS: BothWords = Object.freeze({ en: 'The factory is busy. Try again in a moment.', it: 'La fabbrica è occupata. Riprova tra un momento.' })

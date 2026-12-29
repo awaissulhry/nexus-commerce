@@ -271,7 +271,7 @@ export function problemOf(error: unknown): string {
   const paths = error.issues.map((issue) => issuePath(issue))
   switch (error.kind) {
     case 'conflict':
-      return paths.includes('version') || /changed|version/i.test(error.message) ? 'problem.stale' : 'problem.conflict'
+      return paths.includes('version') || /changed|version/i.test(error.english) ? 'problem.stale' : 'problem.conflict'
     case 'invalid': {
       if (paths.includes('body/reason')) return 'problem.reason'
       if (paths.includes('body/version')) return 'problem.changedMeanwhile'
