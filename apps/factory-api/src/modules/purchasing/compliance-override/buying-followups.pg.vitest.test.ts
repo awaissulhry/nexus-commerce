@@ -17,7 +17,8 @@ import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/aut
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { useScanner } from '../../../platform/files/scan/service'
 import { systemContext } from '../../../platform/outbox/system'
-import { postReleased } from '../../inventory/receiving/tolerance-hold'
+import { runReleasedReceipts } from '../../inventory/receiving/released'
+import { postReleased, postReleasedReceipt } from '../../inventory/receiving/tolerance-hold'
 import { runChaseReminders } from '../reminders/chase'
 
 /**
@@ -312,6 +313,75 @@ describe('XF5:03 — a receipt line beyond its tolerance waits for a RECEIPT_OVE
     expect((await as('receiver', 'GET', `/inventory/receipts/${answer.receipt.id}`)).receipt).toMatchObject({ status: 'POSTED', purchaseOrder: { status: 'RECEIVED' } })
     const posted = await sql<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'inventory.receive' ORDER BY at DESC, id DESC LIMIT 1`, [answer.receipt.id])
     expect(posted[0]!.after.overridden).toEqual({ codes: ['RECEIVE_ORDER_RECEIVED'], reason })
+  })
+
+  it('a yes, and the goods cannot be posted: why is said on the receipt and on Today; asked again it says nothing twice, and it is posted by itself once it can', async () => {
+    const other = await sentAndConfirmed(protector, '10')
+    const answer = await as('receiver', 'POST', '/inventory/receipts', { purchaseOrderId: other.id, lines: [{ purchaseOrderLineId: other.lines[0].id, differenceReason: 'Three spares', lots: [{ quantity: '13' }] }] }, 202)
+    const id = answer.receipt.id as string
+    const read = async () => (await as('receiver', 'GET', `/inventory/receipts/${id}`)).receipt
+    const kept = () => sql<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'inventory.postReleasedReceiptHeld' ORDER BY at, id`, [id])
+    const sweep = () => runReleasedReceipts({ database: h.database, log: { info() {}, error(facts) { throw new Error(String((facts as { err?: unknown }).err)) } } })
+    expect((await read()).stopped).toBeNull()
+    await as('buyer', 'POST', `/approvals/tasks/${answer.held[0].taskId}/approve`, { version: 1, comment: 'Keep them.' })
+    await sql(`UPDATE "User" SET status = 'SUSPENDED' WHERE id = $1`, [people.receiver!.id])
+    const [released] = await sql<{ id: string; payload: Json }>(`SELECT id, payload FROM "OutboxEvent" WHERE type = 'inventory.receipt_released' AND payload->>'receiptId' = $1`, [id])
+    expect(await postReleased(system(), { eventId: released!.id, payload: released!.payload })).toBe('HELD')
+    expect(await sweep()).toMatchObject({ posted: 0, held: 1 })
+    expect((await kept()).map((row) => row.after.stop)).toEqual(['RIGHT'])
+    expect((await as('buyer', 'GET', `/inventory/receipts/${id}`)).receipt).toMatchObject({ status: 'OPEN', stopped: { stop: 'RIGHT', byItself: true } })
+    await sql(`UPDATE "User" SET status = 'ACTIVE' WHERE id = $1`, [people.receiver!.id])
+    const today = (await as('receiver', 'GET', '/home/today?kind=RECEIPT_STOPPED')).items
+    expect(today).toEqual([expect.objectContaining({ record: expect.objectContaining({ type: 'GoodsReceipt', id }), state: 'RIGHT', words: expect.objectContaining({ sentence: expect.objectContaining({ key: 'RECEIPT_STOPPED.RIGHT' }) }) })])
+    expect(await sweep()).toMatchObject({ posted: 1 })
+    expect(await read()).toMatchObject({ status: 'POSTED', stopped: null })
+    expect((await as('receiver', 'GET', '/home/today?kind=RECEIPT_STOPPED')).items).toEqual([])
+    expect(await kept()).toHaveLength(1)
+  })
+
+  describe('goods with their yes', () => {
+    const noLog = { info() {}, error(facts: object) { throw (facts as { err: Error }).err } }
+    const sweepAt = (minutes = 0) => runReleasedReceipts({ database: h.database, log: noLog, clock: { now: () => new Date(Date.now() + minutes * 60_000) } })
+    /** An order of ten, thirteen came, the yes is given; the worker has not looked yet. */
+    const waiting = async () => {
+      const other = await sentAndConfirmed(protector, '10')
+      const answer = await as('receiver', 'POST', '/inventory/receipts', { purchaseOrderId: other.id, lines: [{ purchaseOrderLineId: other.lines[0].id, differenceReason: 'Three spares', lots: [{ quantity: '13' }] }] }, 202)
+      await as('buyer', 'POST', `/approvals/tasks/${answer.held[0].taskId}/approve`, { version: 1, comment: 'Keep them.' })
+      return { order: other, id: answer.receipt.id as string }
+    }
+    const read = async (id: string) => (await as('receiver', 'GET', `/inventory/receipts/${id}`)).receipt
+    const postIt = (id: string) => postReleasedReceipt(system(), id)
+
+    it('stand in the stock on the day they came, not on the day of the posting', async () => {
+      const { id } = await waiting()
+      const came = new Date(Date.now() - 4 * 86_400_000)
+      await h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "GoodsReceipt" SET "receivedAt" = '${came.toISOString()}', "createdAt" = '${came.toISOString()}' WHERE id = '${id}'; COMMIT;`)
+      expect(await postIt(id)).toBe('POSTED')
+      expect((await read(id)).receivedAt).toBe(came.toISOString())
+      expect((await sql<{ at: Date }>(`SELECT m."occurredAt" AS at FROM "StockMove" m JOIN "GoodsReceiptLine" l ON l.id = m."receiptLineId" WHERE l."receiptId" = $1`, [id]))[0]!.at.toISOString()).toBe(came.toISOString())
+    })
+
+    it('received once more meanwhile on another receipt: never in stock twice, by the worker or by a press', async () => {
+      const { order: other, id } = await waiting()
+      await as('receiver', 'POST', '/inventory/receipts', { purchaseOrderId: other.id, lines: [{ purchaseOrderLineId: other.lines[0].id, lots: [{ quantity: '6' }] }] }, 201)
+      expect(await postIt(id)).toBe('HELD')
+      expect((await read(id)).stopped).toMatchObject({ stop: 'MORE_CAME', byItself: false })
+      expect((await call('receiver', 'POST', `/inventory/receipts/${id}/post`)).status).toBe(409)
+      await sweepAt(60)
+      expect((await read(id)).status).toBe('OPEN')
+      expect((await as('receiver', 'POST', `/inventory/receipts/${id}/cancel`, { reason: 'The same delivery.' })).receipt.status).toBe('CANCELLED')
+    })
+
+    it('a job that gave up without a word: late after ten minutes, said, and posted by the sweep', async () => {
+      const { id } = await waiting()
+      expect((await read(id)).stopped).toBeNull()
+      expect((await sweepAt()).posted).toBe(0)
+      await h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "ApprovalTask" t SET "decidedAt" = t."decidedAt" - interval '11 minutes' FROM "GoodsReceiptLine" l WHERE t."recordId" = l.id AND l."receiptId" = '${id}'; COMMIT;`)
+      expect((await read(id)).stopped).toEqual({ stop: 'LATE', words: '', byItself: true })
+      expect((await as('receiver', 'GET', '/home/today?kind=RECEIPT_STOPPED')).items.map((item: Json) => item.record.id)).toEqual([id])
+      expect((await sweepAt()).posted).toBe(1)
+      expect(await read(id)).toMatchObject({ status: 'POSTED', stopped: null })
+    })
   })
 
   it('a receipt still waiting is cancelled by the receiver: its request is withdrawn', async () => {

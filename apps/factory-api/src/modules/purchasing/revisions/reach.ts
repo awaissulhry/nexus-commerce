@@ -1,7 +1,7 @@
 import { Decimal } from 'decimal.js'
-import { expectedBaseOf } from '@nexus/factory-domain/inventory/receipts/rules'
 import { outstandingBase, type EndLineFacts } from '@nexus/factory-domain/purchasing/orders/changes'
 import { dayOf, quantityText, type Reader } from '../store'
+import { cameHidesOf, expectedOf } from '../../inventory/receipts/store'
 
 /**
  * What a cancel or a close short of a purchase order (or of some of its lines) reaches (B-W2a-52; SCM-059 "releasing
@@ -25,12 +25,13 @@ export async function endLineFactsOf(db: Reader, order: { readonly id: string; r
   const lines = await db.purchaseOrderLine.findMany({
     where: { purchaseOrderId: order.id },
     orderBy: { seq: 'asc' },
-    select: { id: true, seq: true, itemId: true, supplierArticleCode: true, quantity: true, baseQuantity: true, confirmedQuantity: true, areaTolerancePct: true, cancelledAt: true, closedShortAt: true },
+    select: { id: true, seq: true, itemId: true, supplierArticleCode: true, uom: true, quantity: true, baseQuantity: true, confirmedQuantity: true, areaTolerancePct: true, cancelledAt: true, closedShortAt: true },
   })
   const ids = lines.map((line) => line.id)
   const items = new Map((ids.length === 0 ? [] : await db.item.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.itemId))] } }, select: { id: true, code: true, name: true, baseUom: true } })).map((item) => [item.id, item]))
   const posted = ids.length === 0 ? [] : await db.goodsReceiptLine.groupBy({ by: ['purchaseOrderLineId'], where: { purchaseOrderLineId: { in: ids }, receipt: { status: 'POSTED' } }, _sum: { baseQuantity: true } })
   const received = new Map(posted.map((row) => [row.purchaseOrderLineId!, new Decimal(row._sum.baseQuantity?.toString() ?? '0')]))
+  const hides = await cameHidesOf(db, lines)
   const docked = ids.length === 0 ? [] : await db.goodsReceiptLine.findMany({ where: { purchaseOrderLineId: { in: ids }, receipt: { status: 'OPEN' } }, select: { purchaseOrderLineId: true } })
   const atDock = new Set(docked.map((row) => row.purchaseOrderLineId!))
   const previous = order.revision > 1 ? await db.purchaseOrderRevision.findFirst({ where: { purchaseOrderId: order.id, revision: order.revision - 1 }, select: { after: true } }) : null
@@ -46,7 +47,7 @@ export async function endLineFactsOf(db: Reader, order: { readonly id: string; r
       cancelled: line.cancelledAt !== null,
       closedShort: line.closedShortAt !== null,
       orderedBase: quantityText(line.baseQuantity),
-      expectedBase: quantityText(expectedBaseOf({ quantity: line.quantity.toString(), baseQuantity: line.baseQuantity.toString(), confirmedQuantity: line.confirmedQuantity?.toString() ?? null })),
+      expectedBase: quantityText(expectedOf({ ...line, cameHides: hides.get(line.id) ?? null }, received.get(line.id) ?? ZERO)),
       receivedBase: (received.get(line.id) ?? ZERO).toFixed(4),
       tolerancePct: line.areaTolerancePct?.toString() ?? null,
       atDock: atDock.has(line.id),

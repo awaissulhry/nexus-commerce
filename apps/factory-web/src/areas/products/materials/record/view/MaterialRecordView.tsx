@@ -169,7 +169,7 @@ function Ready({ material, model, actions }: { material: MaterialView; model: Ma
           </ul>
         </Banner>
       )}
-      {!archived && leatherFactsMissing(material).length > 0 ? <WhatLeather key={material.version} materialId={material.id} onSaved={() => actions?.onReload?.()} /> : null}
+      {!archived && leatherFactsMissing(material).length > 0 ? <WhatLeather key={material.id} materialId={material.id} onSaved={() => actions?.onReload?.()} /> : null}
       <Body tab={model.tab} material={material} model={model} actions={actions} />
       {model.dialog?.kind === 'colour' && <ColourDialog material={material} colourId={model.dialog.colourId} model={model} actions={actions} />}
       {model.dialog?.kind === 'archive' && <ArchiveDialog material={material} busy={model.busy} actions={actions} />}
@@ -182,17 +182,17 @@ function Body({ tab, material, model, actions }: { tab: MaterialTab; material: M
     case 'colours':
       return <ColoursTab material={material} model={model} actions={actions} />
     case 'properties':
-      return <PropertiesTab key={`${material.id}-${material.version}`} material={material} model={model} actions={actions} />
+      return <PropertiesTab key={material.id} material={material} model={model} actions={actions} />
     case 'suppliers':
-      return <SuppliersTab key={`${material.id}-${material.version}`} material={material} model={model} actions={actions} />
+      return <SuppliersTab key={material.id} material={material} model={model} actions={actions} />
     case 'compliance':
-      return <ComplianceTab key={`${material.id}-${material.version}`} material={material} model={model} actions={actions} />
+      return <ComplianceTab key={material.id} material={material} model={model} actions={actions} />
     case 'stock':
       return <StockTab material={material} model={model} />
     case 'whereused':
       return <WhereUsedTab model={model.depth ?? NO_DEPTH} actions={actions?.depth} prefix={model.prefix} />
     default:
-      return <OverviewTab key={`${material.id}-${material.version}`} material={material} model={model} actions={actions} />
+      return <OverviewTab key={material.id} material={material} model={model} actions={actions} />
   }
 }
 

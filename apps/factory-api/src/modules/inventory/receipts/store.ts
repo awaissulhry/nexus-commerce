@@ -1,6 +1,7 @@
-import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import type { FactoryClient, Prisma, Uom } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { expectedBaseOf } from '@nexus/factory-domain/inventory/receipts/rules'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTx } from '../../../core/command'
 
@@ -160,8 +161,38 @@ export async function readColours(db: Reader, colourIds: Iterable<string | null>
 }
 
 /** The order's lines with what POSTED receipts brought each of them, in the base unit (a receipt being posted counts once POSTED). */
-export async function readOrderLines(db: Reader, orderId: string): Promise<{ lines: OrderLineRow[]; received: Map<string, Decimal> }> {
-  const lines = await db.purchaseOrderLine.findMany({ where: { purchaseOrderId: orderId }, select: ORDER_LINE_COLUMNS, orderBy: { seq: 'asc' } })
+/** An order line with the hides that came of it; null where it does not count hides, or a delivery says no number of them. */
+export type OrderLineCame = OrderLineRow & { readonly cameHides: number | null }
+
+/** Of the lines that count hides: how many came (posted receipts). A line is left out when one of its deliveries says no number. */
+export async function cameHidesOf(db: Pick<Reader, 'goodsReceiptLine'>, lines: readonly { readonly id: string; readonly uom: Uom }[]): Promise<Map<string, number>> {
+  const counting = lines.filter((line) => line.uom === 'HIDE').map((line) => line.id)
+  if (counting.length === 0) return new Map()
+  const rows = await db.goodsReceiptLine.findMany({ where: { purchaseOrderLineId: { in: counting }, receipt: { status: 'POSTED' } }, select: { purchaseOrderLineId: true, hideCount: true } })
+  const unknown = new Set(rows.filter((row) => !row.hideCount).map((row) => row.purchaseOrderLineId))
+  const out = new Map<string, number>()
+  for (const row of rows) if (!unknown.has(row.purchaseOrderLineId)) out.set(row.purchaseOrderLineId!, (out.get(row.purchaseOrderLineId!) ?? 0) + row.hideCount!)
+  return out
+}
+
+/** The line counts hides, and of all that came the number is known: its area alone is all there is to go by where it is not. */
+export const countsHides = (line: { readonly uom: Uom; readonly cameHides: number | null }, came: Decimal): boolean => line.uom === 'HIDE' && (came.isZero() || line.cameHides !== null)
+
+/** What an order line expects in the base unit, with what came of it (`now`: what this delivery brings, not written yet). */
+export function expectedOf(
+  line: Pick<OrderLineRow, 'quantity' | 'baseQuantity' | 'confirmedQuantity' | 'uom'> & { readonly cameHides: number | null },
+  came: Decimal,
+  now: { readonly area: { toString(): string }; readonly hides: number } = { area: ZERO, hides: 0 },
+): Decimal {
+  const facts = { quantity: line.quantity.toString(), baseQuantity: line.baseQuantity.toString(), confirmedQuantity: line.confirmedQuantity?.toString() ?? null }
+  const counted = countsHides(line, came) && (now.hides > 0 || Number(now.area.toString()) === 0)
+  return expectedBaseOf(facts, counted ? { area: came.plus(now.area.toString()), hides: (line.cameHides ?? 0) + now.hides } : null)
+}
+
+export async function readOrderLines(db: Reader, orderId: string): Promise<{ lines: OrderLineCame[]; received: Map<string, Decimal> }> {
+  const rows = await db.purchaseOrderLine.findMany({ where: { purchaseOrderId: orderId }, select: ORDER_LINE_COLUMNS, orderBy: { seq: 'asc' } })
+  const hides = await cameHidesOf(db, rows)
+  const lines = rows.map((line) => ({ ...line, cameHides: hides.get(line.id) ?? null }))
   const sums = await db.goodsReceiptLine.groupBy({
     by: ['purchaseOrderLineId'],
     where: { purchaseOrderLineId: { in: lines.map((line) => line.id) }, receipt: { status: 'POSTED' } },

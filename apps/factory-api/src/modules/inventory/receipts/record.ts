@@ -24,7 +24,6 @@ import {
 import {
   differenceWords,
   dyeBatchNote,
-  expectedBaseOf,
   hideAreaUnit,
   hideCountNote,
   hideLineUnit,
@@ -55,6 +54,7 @@ import { receiptPlaceOf } from '../../purchasing/po-depth/hooks'
 import { receiptHoldsOf, receiptKindsOf } from '../../purchasing/line-kinds/hooks'
 import { passChecks } from '../../../platform/overrides/overrides'
 // owr-ov-fweb (BLOCKS F39): the quarantine place still blocked from an earlier receipt, passed with the same reason.
+import { MORE_CAME } from '@nexus/factory-domain/inventory/receipts/released'
 import { LOCATION_BLOCKED } from '@nexus/factory-domain/inventory/issue/overrides'
 import { blockHolds } from '@nexus/factory-domain/inventory/locations-depth/blocks'
 import { oneCheckPerCode } from '@nexus/factory-domain/purchasing/requests/draft-overrides'
@@ -69,7 +69,7 @@ import { lotNumber, receiptNumber } from './numbers'
 // B-W2b-182: a receipt prefilled from a ship notice names it; posted, the notice is RECEIVED in the same command.
 import { markNoticeReceived, noticeForReceipt } from '../receiving/from-ship-notice'
 import { receiptDetail } from './read'
-import { readColours, readEarlierLots, readItems, readOrderLines, RECEIPT_COLUMNS, type ItemRow, type OrderLineRow } from './store'
+import { readColours, readEarlierLots, readItems, readOrderLines, RECEIPT_COLUMNS, type ItemRow, type OrderLineCame, type OrderLineRow, expectedOf } from './store'
 // B-W2b-289 (SCM-179): the site's default receiving place when none is named.
 import { defaultPlaceFor } from '../locations-depth/defaults'
 // B-W2b-377 (SCM-061): a line beyond a tolerance that "needs a yes" holds the receipt OPEN until its RECEIPT_OVER_TOLERANCE yes.
@@ -181,7 +181,7 @@ interface PlannedLine {
   readonly index: number
   readonly seq: number
   readonly body: LineBody
-  readonly orderLine: OrderLineRow
+  readonly orderLine: OrderLineCame
   readonly item: ItemRow
   readonly label: string
   readonly uom: Uom
@@ -228,7 +228,7 @@ export interface RecordOptions {
   readonly unplanned?: { readonly receiptId: string; readonly number: string; name(tools: CommandTools, order: OrderForReceipt): Promise<void> } | undefined
   // B-W2b-377 (SCM-061): a receipt that waited OPEN for the yes of its lines beyond their tolerance is posted as it was sent:
   // its row and lines exist (their ids kept: the requests name them), every line now passes its tolerance.
-  readonly held?: { readonly receiptId: string; readonly number: string } | undefined
+  readonly held?: { readonly receiptId: string; readonly number: string; /** When it was recorded: more of a line posted since then is not what the yes was for. */ readonly recordedAt: Date } | undefined
   /**
    * "It came…" (modules/inventory/deliveries): where each order line's goods go instead of the one dock, by the order line's id. `hold`: the
    * place of the part that is not good — a lot that starts with a hold reason, or `badQuantity` (in the line's unit) of an untracked line,
@@ -348,16 +348,20 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
   // B-W2b-296 (SCM-061): each line's tolerance over and under (its own, else the delivery tolerance, else none).
   const tolerances = await receiptTolerancesOf(tx, order, orderLines)
   for (const line of planned) {
-    const expected = expectedBaseOf({ quantity: line.orderLine.quantity.toString(), baseQuantity: line.orderLine.baseQuantity.toString(), confirmedQuantity: line.orderLine.confirmedQuantity?.toString() ?? null })
+    const cameBefore = received.get(line.orderLine.id) ?? ZERO
+    const expected = expectedOf(line.orderLine, cameBefore, { area: line.baseQuantity, hides: line.lots.reduce((sum, lot) => sum + lot.hides.length, 0) })
     const tolerance = tolerances.get(line.orderLine.id)
-    const difference = lineDifference({ expected, receivedBefore: received.get(line.orderLine.id) ?? ZERO, receiving: line.baseQuantity, ...differenceTolerance(tolerance, line.orderLine.areaTolerancePct) })
+    const difference = lineDifference({ expected, receivedBefore: cameBefore, receiving: line.baseQuantity, ...differenceTolerance(tolerance, line.orderLine.areaTolerancePct) })
     const words = differenceWords(line.label, difference, line.item.baseUom)
     const beyond = difference.kind === 'OVER' && tolerance ? beyondToleranceRefusal(words, tolerance, upToWords(difference.upTo, line.item.baseUom)) : null
     // B-W2b-377: beyond a tolerance that needs a yes, the office's receipt waits for it (with the receiver's reason); a receipt
     // posted after its yes passes; the floor and goods without a PO keep the refusal in words.
     const asksYes = beyond !== null && tolerance?.whenBeyond === 'APPROVAL' && !floor && !options.unplanned
     if (asksYes && options.held) {
-      // Its yes was given while the receipt waited: it passes (the difference stays a note below).
+      // Its yes was given while the receipt waited: it passes (the difference stays a note below). But the yes was for what had come then: the same
+      // goods received once more meanwhile, on another receipt, would stand in stock twice.
+      const since = await tx.goodsReceiptLine.count({ where: { purchaseOrderLineId: line.orderLine.id, receiptId: { not: options.held.receiptId }, receipt: { status: 'POSTED', postedAt: { gt: options.held.recordedAt } } } })
+      if (since > 0) refusals.push({ path: `lines/${line.seq}/${MORE_CAME}`, message: `${words} More of it was received on another receipt since this one was recorded: its yes was for less.` })
     } else if (asksYes && blank(line.body.differenceReason)) heldLines.set(line.index, blank(line.body.differenceReason)!)
     else if (asksYes) refusals.push({ path: `body/lines/${line.index}/differenceReason`, message: `${words} Beyond the delivery tolerance the extra needs a yes: give the reason it is taken, so the approver reads it.` })
     else if (beyond) refusals.push({ path: `body/lines/${line.index}/quantity`, message: beyond })
@@ -635,7 +639,7 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
   const to = orderStatusAfter(
     { status: order.status, confirmed: order.confirmed },
     after.lines.map((line) => ({
-      expected: expectedBaseOf({ quantity: line.quantity.toString(), baseQuantity: line.baseQuantity.toString(), confirmedQuantity: line.confirmedQuantity?.toString() ?? null }),
+      expected: expectedOf(line, after.received.get(line.id) ?? ZERO),
       received: after.received.get(line.id) ?? ZERO,
       ...differenceTolerance(tolerances.get(line.id), line.areaTolerancePct),
       // B-W2a-52: a cancelled or closed-short line takes no more goods: it counts as complete.
@@ -764,7 +768,7 @@ async function locationFor(tools: CommandTools, siteId: string, locationId: stri
  */
 function planLines(
   body: ReceiptBody,
-  orderLines: readonly OrderLineRow[],
+  orderLines: readonly OrderLineCame[],
   items: Map<string, ItemRow>,
   colours: Map<string, { itemId: string; code: string }>,
   sourceUnits: ReadonlyMap<string, Uom>,
@@ -933,7 +937,7 @@ function planReceived(
   line: LineBody,
   at: string,
   index: number,
-  orderLine: OrderLineRow,
+  orderLine: OrderLineCame,
   item: ItemRow,
   label: string,
   sourceUnit: Uom | null,

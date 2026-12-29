@@ -21,6 +21,7 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
 import { deliverOutbound, threadMailBuilder } from '../../../platform/email-out/outbound'
 import { systemContext } from '../../../platform/outbox/system'
+import { goodsFacts } from '../../payables/matching'
 import { deliveryTells } from './tell'
 
 /**
@@ -411,10 +412,30 @@ describe('leather', () => {
     expect(await due()).toEqual([expect.objectContaining({ quantity: '2.0000', uom: 'HIDE', hides: 2 })])
     expect((await windowOf(order)).lines).toEqual([expect.objectContaining({ uom: 'FT2', ordered: '105.0000', open: '105.0000', cameBefore: '0.0000', hides: 2 })])
     const done = await press(order, { lines: [{ purchaseOrderLineId: order.lines[0], hides: [{ area: '51.5' }, { area: '40', notGood: { fault: 'BROKEN', word: null } }] }] })
-    expect(done).toMatchObject({ hides: 2, onHold: [{ quantity: '40.0000', uom: 'FT2', place: 'A1-QUA' }], missing: [{ quantity: '13.5000', uom: 'FT2' }] })
+    expect(done).toMatchObject({ hides: 2, onHold: [{ quantity: '40.0000', uom: 'FT2', place: 'A1-QUA' }], missing: [] })
     expect(await admin(`SELECT h.area::text AS area, h."areaUom"::text AS uom FROM "Hide" h JOIN "Lot" l ON l.id = h."lotId" JOIN "GoodsReceiptLine" g ON g.id = l."receiptLineId" WHERE g."receiptId" = $1 ORDER BY h.area DESC`, [done.receipt.id])).toEqual([{ area: '51.5000', uom: 'FT2' }, { area: '40.0000', uom: 'FT2' }])
-    expect((await windowOf(order)).lines).toEqual([expect.objectContaining({ uom: 'FT2', open: '13.5000', cameBefore: '91.5000', hides: 0 })])
-    expect(await due()).toEqual([expect.objectContaining({ quantity: '13.5000', uom: 'FT2', hides: null })])
+    // Both hides are here: nothing is still to come, whatever they measured.
+    expect((await refused('warehouse', 'GET', `/inventory/deliveries/window?purchaseOrderId=${order.id}`, undefined, 404)).message).toContain('still to come')
+    expect(await statusOf(order.id)).toBe('RECEIVED')
+  })
+
+  it('an order that counts hides is complete with its last hide, not with its last square foot: one of them is still to come, one too many asks why', async () => {
+    const order = await makeOrder([{ ...leather('20', 20), uom: 'HIDE', base: '1000' }])
+    expect((await windowOf(order)).lines).toEqual([expect.objectContaining({ uom: 'FT2', open: '1000.0000', hides: 20 })])
+    const most = await press(order, { lines: [{ purchaseOrderLineId: order.lines[0], sum: { area: '931', hides: 19 } }] })
+    expect(most).toMatchObject({ hides: 19, missing: [{ quantity: '1.0000', uom: 'HIDE' }] })
+    expect((await windowOf(order)).lines).toEqual([expect.objectContaining({ uom: 'FT2', open: '50.0000', cameBefore: '931.0000', hides: 1 })])
+    expect(await statusOf(order.id)).toBe('PARTLY_RECEIVED')
+    const row = ((await ok('warehouse', 'GET', '/inventory/deliveries')).coming as Json[]).find((entry) => entry.purchaseOrderId === order.id)!
+    expect(row.first).toEqual([expect.objectContaining({ quantity: '1.0000', uom: 'HIDE', hides: 1 })])
+    const last = await press(order, { lines: [{ purchaseOrderLineId: order.lines[0], sum: { area: '61', hides: 1 } }] })
+    expect(last).toMatchObject({ hides: 1, missing: [] })
+    expect(await statusOf(order.id)).toBe('RECEIVED')
+    // Their invoice is held against the hides that came, never against the number of their square feet.
+    const facts = await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, (client) => goodsFacts(client, newId(), order.lines[0]!))
+    expect(facts!.facts).toMatchObject({ orderUom: 'HIDE', orderedQuantity: '20.0000', received: '20.0000' })
+    // It counts in stock with what was measured.
+    expect(await admin(`SELECT sum("baseQuantity")::float8::text AS area, sum("hideCount")::int AS hides FROM "GoodsReceiptLine" WHERE "purchaseOrderLineId" = $1`, [order.lines[0]])).toEqual([{ area: '992', hides: 20 }])
   })
 
   it('only the sum: as many hides as came, together exactly the sum, each saying it was not measured', async () => {

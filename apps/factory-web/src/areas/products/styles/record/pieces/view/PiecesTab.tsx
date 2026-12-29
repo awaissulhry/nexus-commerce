@@ -7,6 +7,8 @@ import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } 
 import { Button, Checkbox, Input, Radio, Select, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { MAX_PIECE_NAME, MAX_PIECE_NOTE, PATTERN_GRAINS } from '@nexus/factory-domain/product/pieces/rules'
 import { CellSaveMark, Modal, Textarea } from '../../../../../../lib/i18n/ds-parts'
+import { notTaken, type HalfTyped } from '../../../../../../lib/typed-cell/field'
+import { TypedInput, useHalves } from '../../../../../../lib/typed-cell/TypedInput'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../../list-frame/model'
@@ -93,6 +95,7 @@ function PiecesSection({ view, pieces, canManage, recordBusy, actions }: { view:
   const busy = pieces.busy || recordBusy
   const addHeld = held ? t(held) : busy ? t('held.busy') : null
   const keyFrom = useRef<{ control: boolean; at: number } | null>(null)
+  const halves = useHalves()
   const latest = useRef({ actions, marks: pieces.marks, view })
   latest.current = { actions, marks: pieces.marks, view }
   const marksKey = JSON.stringify(pieces.marks)
@@ -126,7 +129,7 @@ function PiecesSection({ view, pieces, canManage, recordBusy, actions }: { view:
       return (
         <span className="fw-piece-cell">
           {editable ? (
-            <TextCell value={value} label={t('pieces.cell.name', { piece: data.name })} maxLength={MAX_PIECE_NAME} mark={mark(data.id, 'name')} onCommit={(next) => cellAction(data, 'name', next)} />
+            <TextCell of={`${data.id}:name`} kept={halves} value={value} label={t('pieces.cell.name', { piece: data.name })} maxLength={MAX_PIECE_NAME} mark={mark(data.id, 'name')} onCommit={(next) => cellAction(data, 'name', next)} />
           ) : (
             <b className="fw-piece-text">{data.name}</b>
           )}
@@ -138,7 +141,7 @@ function PiecesSection({ view, pieces, canManage, recordBusy, actions }: { view:
       if (!data) return null
       return (
         <span className="fw-piece-cell">
-          {editable ? <TextCell value={String(shown(data, 'quantity') ?? '')} label={t('pieces.cell.quantity', { piece: data.name })} maxLength={2} numeric mark={mark(data.id, 'quantity')} onCommit={(next) => cellAction(data, 'quantity', next)} /> : <span>{data.quantity}</span>}
+          {editable ? <TextCell of={`${data.id}:quantity`} kept={halves} value={String(shown(data, 'quantity') ?? '')} label={t('pieces.cell.quantity', { piece: data.name })} maxLength={2} numeric mark={mark(data.id, 'quantity')} onCommit={(next) => cellAction(data, 'quantity', next)} /> : <span>{data.quantity}</span>}
           <Mark mark={mark(data.id, 'quantity')} />
         </span>
       )
@@ -242,7 +245,7 @@ function PiecesSection({ view, pieces, canManage, recordBusy, actions }: { view:
       return (
         <span className="fw-piece-cell">
           {editable ? (
-            <TextCell value={value} label={t('pieces.cell.note', { piece: data.name })} maxLength={MAX_PIECE_NOTE} placeholder={t('pieces.note.placeholder')} mark={mark(data.id, 'note')} onCommit={(next) => cellAction(data, 'note', next)} />
+            <TextCell of={`${data.id}:note`} kept={halves} value={value} label={t('pieces.cell.note', { piece: data.name })} maxLength={MAX_PIECE_NOTE} placeholder={t('pieces.note.placeholder')} mark={mark(data.id, 'note')} onCommit={(next) => cellAction(data, 'note', next)} />
           ) : (
             <span className={data.note ? 'fw-piece-text' : 'fw-piece-sub'}>{data.note ?? '—'}</span>
           )}
@@ -310,7 +313,7 @@ function PiecesSection({ view, pieces, canManage, recordBusy, actions }: { view:
       }),
     ]
     // The cells read the marks through `latest`; a change of them redraws the cells.
-  }, [t, locale, editable, held, lines, grades, rows, marksKey, view.lines, view.grades, range.join(',')])
+  }, [t, locale, editable, held, lines, grades, rows, marksKey, view.lines, view.grades, range.join(','), halves])
 
   const selected = pieces.selected
   const count = piecesCount(view)
@@ -398,30 +401,8 @@ function PiecesSection({ view, pieces, canManage, recordBusy, actions }: { view:
 }
 
 /** A text cell: typed freely, saved when it is left or on Enter (Esc puts the stored value back). */
-function TextCell({ value, label, maxLength, numeric, placeholder, mark, onCommit }: { value: string; label: string; maxLength: number; numeric?: boolean; placeholder?: string; mark?: PieceMark; onCommit: (next: string) => void }) {
-  return (
-    <Input
-      size="xs"
-      // A refusal puts the stored value back in the field (the mark says why).
-      key={`${value}|${mark?.state ?? ''}`}
-      defaultValue={value}
-      aria-label={label}
-      maxLength={maxLength}
-      placeholder={placeholder}
-      inputMode={numeric ? 'numeric' : undefined}
-      onBlur={(event) => {
-        if (event.target.value !== value) onCommit(event.target.value)
-      }}
-      onKeyDown={(event) => {
-        if (event.key !== 'Enter' && event.key !== 'Escape') return
-        event.preventDefault()
-        const input = event.currentTarget
-        if (event.key === 'Escape') input.value = value
-        // Left after the grid has seen the key: while the field holds the focus, the list does not open the row.
-        setTimeout(() => input.blur(), 0)
-      }}
-    />
-  )
+function TextCell({ of, kept, value, label, maxLength, numeric, placeholder, mark, onCommit }: { of: string; kept: Map<string, HalfTyped>; value: string; label: string; maxLength: number; numeric?: boolean; placeholder?: string; mark?: PieceMark; onCommit: (next: string) => void }) {
+  return <TypedInput of={of} kept={kept} inGrid size="xs" what={label} says={value} maxLength={maxLength} placeholder={placeholder} inputMode={numeric ? 'numeric' : undefined} back failed={notTaken(mark)} onWrite={(text) => onCommit(text)} />
 }
 
 /** A cell's save mark: saving / waiting (the DS CellSaveMark), refused ("!" with our words); nothing once saved. */

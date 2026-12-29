@@ -74,6 +74,8 @@
       "bodyEmpty": "The message cannot be empty.",
       "oneLine": "The subject is one line.",
       "stale": "Someone else changed this template meanwhile: it was read again.",
+      "staleSame": "Someone else changed the same words meanwhile, so nothing was saved. What you see is yours: if you save, it replaces theirs.",
+      "staleClosed": "Someone else put this version in use meanwhile, so it can not be changed any more. What you typed was not saved.",
       "noRight": "You may not change templates of this company.",
       "invalid": "The words were refused as they are: check each field."
     },

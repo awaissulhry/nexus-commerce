@@ -5,13 +5,14 @@ import Link from 'next/link'
 import { CheckCheck, Plus, X } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
 import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Select, Tag } from '@nexus/ui/primitives'
+import { Button, Select, Tag } from '@nexus/ui/primitives'
+import { notTaken } from '../../../../../lib/typed-cell/field'
+import { TypedInput, useHalves } from '../../../../../lib/typed-cell/TypedInput'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ContainmentAction, NcrRecord } from '../../api'
 import { actionHeld, addActionHeld, instantOf, localOf } from '../../model'
 import { holdStatusKey, NEW_ACTION, recordHref, type NcrRecordActions, type NcrRecordModel } from '../view-model'
 import { CellMark, type RecordWords } from './words'
-import { notTaken } from '../../../../../lib/typed-cell/not-taken'
 
 /**
  * Containment (design rec NCR › containment, ncr-cont; QHS-082): the immediate actions with their owners and due times,
@@ -24,6 +25,7 @@ import { notTaken } from '../../../../../lib/typed-cell/not-taken'
 export function ContainmentTab({ model, record, words, actions }: { model: NcrRecordModel; record: NcrRecord; words: RecordWords; actions?: NcrRecordActions }) {
   const { t, r, say, person, when } = words
   const act = useRef(actions)
+  const halves = useHalves()
   act.current = actions
   const addHeld = addActionHeld(record, model.can)
   const people = model.people ?? []
@@ -37,16 +39,16 @@ export function ContainmentTab({ model, record, words, actions }: { model: NcrRe
           <span className="fw-q-name">{`${data.seq}. ${r(`kind.${data.kind}`)}`}</span>
           {editable ? (
             <span className="fw-ncr-r-row">
-              <Input
+              <TypedInput
+                of={`${data.id}:description`}
+                inGrid
+                kept={halves}
                 size="xs"
-                aria-label={r('containment.cellDescription', { seq: data.seq })}
-                defaultValue={data.description ?? ''}
-                key={`${data.id}:${data.version}${notTaken(model.cells[`${data.id}:description`])}`}
+                what={r('containment.cellDescription', { seq: data.seq })}
+                says={data.description ?? ''}
                 placeholder={r('containment.descriptionPlaceholder')}
-                onBlur={(event) => {
-                  const next = event.target.value.trim()
-                  if (next !== (data.description ?? '')) act.current?.onActionCell?.(data.id, { description: next || null }, 'description')
-                }}
+                failed={notTaken(model.cells[`${data.id}:description`])}
+                onWrite={(text) => act.current?.onActionCell?.(data.id, { description: text.trim() || null }, 'description')}
               />
               <CellMark cell={model.cells[`${data.id}:description`]} />
             </span>
@@ -80,17 +82,17 @@ export function ContainmentTab({ model, record, words, actions }: { model: NcrRe
       return (
         <span className="fw-ncr-r-cell">
           <span className="fw-ncr-r-row">
-            <Input
+            <TypedInput
+              of={`${data.id}:due`}
+              inGrid
+              kept={halves}
               size="xs"
               type="datetime-local"
-              aria-label={r('containment.cellDue', { seq: data.seq })}
-              defaultValue={localOf(data.dueAt, model.timeZone)}
-              key={`${data.id}:${data.version}${notTaken(model.cells[`${data.id}:due`])}`}
-              onBlur={(event) => {
-                const next = instantOf(event.target.value, model.timeZone)
-                const same = next === data.dueAt || (next !== null && data.dueAt !== null && new Date(next).getTime() === new Date(data.dueAt).getTime())
-                if (!same) act.current?.onActionCell?.(data.id, { dueAt: next }, 'due')
-              }}
+              what={r('containment.cellDue', { seq: data.seq })}
+              says={localOf(data.dueAt, model.timeZone)}
+              named={(text) => when(instantOf(text, model.timeZone))}
+              failed={notTaken(model.cells[`${data.id}:due`])}
+              onWrite={(text) => act.current?.onActionCell?.(data.id, { dueAt: instantOf(text, model.timeZone) }, 'due')}
             />
             <CellMark cell={model.cells[`${data.id}:due`]} />
           </span>
@@ -167,7 +169,7 @@ export function ContainmentTab({ model, record, words, actions }: { model: NcrRe
         },
       }),
     ]
-  }, [t, r, say, person, when, record, model.can, model.cells, model.prefix, model.timeZone, people])
+  }, [t, r, say, person, when, record, model.can, model.cells, model.prefix, model.timeZone, people, halves])
 
   const addButton = (
     <Button size="sm" variant="primary" heldReason={say(addHeld)} onClick={() => actions?.onDialog?.({ kind: 'addAction', draft: NEW_ACTION, busy: false, notice: null })}>

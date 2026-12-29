@@ -142,6 +142,8 @@
     "code": "Usa da 1 a 20 lettere maiuscole, cifre o trattini.",
     "codeTaken": "Questo codice è già usato. Scegline un altro.",
     "vat": "Serve una partita IVA con il paese, per esempio IT12345678901.",
+    "vatDigit": "L’ultima cifra non torna con le altre. Confronta il numero con la visura.",
+    "fiscalCode": "Una società ha 11 cifre, e l’ultima torna con le altre. Confrontalo con la visura.",
     "country": "Serve un codice paese di 2 lettere, per esempio IT.",
     "email": "Serve un indirizzo e-mail.",
     "amount": "Serve un importo come 10000.00.",
@@ -310,6 +312,8 @@
       "OFFICE": "Ufficio"
     },
     "issue": {
+      "vatNumberWrong": "Partita IVA: una cifra è sbagliata",
+      "fiscalCodeWrong": "Codice fiscale: un carattere è sbagliato",
       "rea": "Iscrizione REA (ufficio e numero)",
       "fiscalCode": "Codice fiscale",
       "legalName": "Ragione sociale",

@@ -366,8 +366,8 @@ function Container({ transferId }: { transferId: string }) {
             }
           })(),
         onSaveTracking: (patch) => {
-          if (!transfer) return
-          void write(() => updateTransfer(api, transferId, { version: transfer.version, ...patch }, newIdempotencyKey()), { key: 'transit.saved' })
+          if (!transfer) return Promise.resolve(false)
+          return write(() => updateTransfer(api, transferId, { version: transfer.version, ...patch }, newIdempotencyKey()), { key: 'transit.saved' })
         },
         onDialog: openDialog,
         onShip: () => void send(false),

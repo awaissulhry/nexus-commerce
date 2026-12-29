@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { Banner, EmptyState } from '@nexus/ui/components'
 import { Button, Input, SegmentedControl, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import { CellSaveMark } from '../../../../../lib/i18n/ds-parts'
+import { notTaken } from '../../../../../lib/typed-cell/field'
+import { TypedInput } from '../../../../../lib/typed-cell/TypedInput'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { Section } from '../../../_shared/parts'
@@ -192,17 +194,16 @@ export function PlanChecks({
                         ))}
                       </Select>
                     ) : (
-                      <Input
+                      <TypedInput
+                        of={`${check.code}:${unit}:value`}
                         size="sm"
                         inputMode={check.type === 'COUNT' ? 'numeric' : 'text'}
-                        aria-label={td('checks.valueFor', { check: labelIn(check, locale), unit })}
-                        defaultValue={current?.value ?? ''}
-                        key={`${check.code}:${unit}:${current?.value ?? ''}`}
-                        onBlur={(event) => {
-                          const text = event.target.value.trim()
-                          if (text === (current?.value ?? '')) return
-                          if (valueProblem(check, text)) return
-                          send(check, answered === 'none' ? 'PASS' : answered, { value: text || null })
+                        what={td('checks.valueFor', { check: labelIn(check, locale), unit })}
+                        says={current?.value ?? ''}
+                        failed={notTaken(marks[`check:${check.code}`])}
+                        onWrite={(text) => {
+                          if (valueProblem(check, text.trim())) return false
+                          send(check, answered === 'none' ? 'PASS' : answered, { value: text.trim() || null })
                         }}
                       />
                     )

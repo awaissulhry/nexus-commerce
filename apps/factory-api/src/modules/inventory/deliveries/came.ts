@@ -10,7 +10,7 @@ import { baseQuantityOf } from '@nexus/factory-domain/inventory/ledger/units'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_DISCREPANCIES_MANAGE, INVENTORY_DISCREPANCIES_REPORT } from '@nexus/factory-domain/inventory/receipts/permissions'
 import { INVENTORY_RECEIVE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
-import { expectedBaseOf, hideAreaUnit, isAreaUnit, lineDifference } from '@nexus/factory-domain/inventory/receipts/rules'
+import { hideAreaUnit, isAreaUnit, lineDifference } from '@nexus/factory-domain/inventory/receipts/rules'
 import { orderGoesAt } from '@nexus/factory-domain/purchasing/order-now/order-now'
 import { supplierLanguageOf } from '@nexus/factory-domain/purchasing/orders'
 import { PURCHASING_CLAIMS_MANAGE } from '@nexus/factory-domain/purchasing/claims/permissions'
@@ -25,7 +25,7 @@ import { differenceTolerance, receiptTolerancesOf } from '../../purchasing/recei
 import { officeContextOf } from '../ledger/access'
 import { recordDiscrepancyInCommand } from '../receipts/discrepancies'
 import { recordReceiptInCommand, type HideBody, type LineBody, type LinePlace, type LotBody } from '../receipts/record'
-import { byId, readItems, readOrderLines, RECEIPT_COLUMNS, type ItemRow, type OrderLineRow } from '../receipts/store'
+import { byId, readItems, readOrderLines, RECEIPT_COLUMNS, type ItemRow, type OrderLineRow, countsHides, expectedOf } from '../receipts/store'
 import { holdPlaceInCommand, materialPlaces, placeKey, STORING_KINDS } from './places'
 
 /**
@@ -311,7 +311,7 @@ async function placesFor(tools: CommandTools, siteId: string, lines: readonly Ca
 
 interface MissingPart {
   readonly line: OrderLineRow
-  /** In `uom`: the order line's unit; hides an order counts are measured, in the material's own unit. */
+  /** In `uom`: the order line's unit; the material's own where it is an area nobody counted. */
   readonly quantity: string
   readonly uom: Uom
 }
@@ -322,13 +322,14 @@ async function missingOf(tools: CommandTools, order: Place & { readonly id: stri
   const tolerances = await receiptTolerancesOf(tools.tx, order, lines)
   return lines.flatMap((line): MissingPart[] => {
     if (!lineIds.includes(line.id) || line.cancelledAt || line.closedShortAt) return []
-    const expected = expectedBaseOf({ quantity: line.quantity.toString(), baseQuantity: line.baseQuantity.toString(), confirmedQuantity: line.confirmedQuantity?.toString() ?? null })
+    const expected = expectedOf(line, received.get(line.id) ?? ZERO)
     const difference = lineDifference({ expected, receivedBefore: received.get(line.id) ?? ZERO, receiving: '0', ...differenceTolerance(tolerances.get(line.id), line.areaTolerancePct) })
     const base = new Dec(line.baseQuantity.toString())
     if (difference.kind !== 'SHORT' || !new Dec(difference.open).gt(0) || !base.gt(0)) return []
     const item = items.get(line.itemId)!
-    if (item.tracking === 'HIDE' && !isAreaUnit(line.uom)) return [{ line, quantity: quantityText(difference.open), uom: item.baseUom }]
-    return [{ line, quantity: quantityText(new Dec(difference.open).times(line.quantity.toString()).dividedBy(base)), uom: line.uom }]
+    // Hides an order counts are missing by the hide; by their area where a delivery said no number of them.
+    if (item.tracking === 'HIDE' && !isAreaUnit(line.uom) && !countsHides(line, received.get(line.id) ?? ZERO)) return [{ line, quantity: quantityText(difference.open), uom: item.baseUom }]
+    return [{ line, quantity: quantityText(new Dec(difference.open).times(line.quantity.toString()).dividedBy(base).toDecimalPlaces(3)), uom: line.uom }]
   })
 }
 

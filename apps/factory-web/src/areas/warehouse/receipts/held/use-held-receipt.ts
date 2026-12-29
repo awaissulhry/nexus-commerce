@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import type { Receipt } from '../api'
 import { cancelHeldReceipt, heldRequests, postHeldReceipt } from './api'
-import { cancelReasonOf, heldActionHeld, heldLinesOf, heldProblem, heldStateOf, type HeldRequests, type HeldState } from './model'
+import { cancelReasonOf, heldActionHeld, heldLinesOf, heldProblem, postProblem, heldStateOf, type HeldRequests, type HeldState } from './model'
 
 export interface HeldLineRef {
   readonly lineId: string
@@ -26,6 +26,8 @@ export interface HeldModel {
   readonly busy: boolean
   readonly dialog: { readonly reason: string; readonly problem: string | null } | null
   readonly problem: string | null
+  /** The service's own words, where this page has none for them. */
+  readonly problemWords?: string | undefined
   readonly done: { readonly key: 'held.notice.cancelled' | 'held.notice.posted'; readonly number: string } | null
 }
 
@@ -60,6 +62,7 @@ export function useHeldReceipt(input: {
   const [busy, setBusy] = useState(false)
   const [dialog, setDialog] = useState<HeldModel['dialog']>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  const [problemWords, setProblemWords] = useState<string | undefined>(undefined)
   const [done, setDone] = useState<HeldModel['done']>(null)
   const cancelKey = useRef(newIdempotencyKey())
   const postKey = useRef(newIdempotencyKey())
@@ -111,8 +114,9 @@ export function useHeldReceipt(input: {
       setDone({ key: 'held.notice.posted', number: answer.receipt.number })
       onReceipt(answer.receipt)
     } catch (error) {
-      const said = heldProblem(error)
+      const said = postProblem(error)
       setProblem(said.key)
+      setProblemWords(said.words)
       postKey.current = newIdempotencyKey()
       if (said.reload) onReload()
     } finally {
@@ -123,7 +127,7 @@ export function useHeldReceipt(input: {
   const state = receipt ? heldStateOf(receipt, requests) : 'none'
   const model: HeldModel | null =
     receipt && (state !== 'none' || done || (held.length > 0 && receipt.status === 'CANCELLED'))
-      ? { receipt, state, requests, held, prefix, timeZone, actionHeld: heldActionHeld({ receive, offline, busy }), busy, dialog, problem, done }
+      ? { receipt, state, requests, held, prefix, timeZone, actionHeld: heldActionHeld({ receive, offline, busy }), busy, dialog, problem, problemWords, done }
       : null
   return {
     model,

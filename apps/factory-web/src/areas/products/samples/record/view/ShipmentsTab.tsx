@@ -5,6 +5,7 @@ import { Plus } from 'lucide-react'
 import { Banner, Card, EmptyState } from '@nexus/ui/components'
 import { actionsColumn, SHEET_GRID_OPTIONS, type ColDef, type ICellRendererParams, type ValueSetterParams } from '@nexus/ui/grid'
 import { FitGrid } from '../../../../../lib/grid-fit/FitGrid'
+import { useTheirsInGrid } from '../../../../../list-frame/theirs'
 import { Button } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import type { RoundView, ShipmentView } from '../../api'
@@ -98,6 +99,7 @@ export function ShipmentsTab({ model, round, actions }: { model: SampleRecordMod
       }),
     ]
   }, [model.shipmentCells, model.can, round, offline, actions, t, say, locale])
+  const { columns: guarded } = useTheirsInGrid<ShipmentView>(columns)
 
   return (
     <div className="fw-smp-stack">
@@ -115,7 +117,7 @@ export function ShipmentsTab({ model, round, actions }: { model: SampleRecordMod
           <EmptyState title={t('ship.none')} description={round.party ? t('ship.noneBody', { name: round.party.name }) : t('ship.noneInternal')} />
         ) : (
           <div className="fw-smp-grid" role="region" aria-label={t('ship.title')}>
-            <FitGrid<ShipmentView> cellsPress {...SHEET_GRID_OPTIONS} rowData={[...round.shipmentsList]} columnDefs={columns} getRowId={(params) => params.data.id} domLayout="autoHeight" />
+            <FitGrid<ShipmentView> cellsPress {...SHEET_GRID_OPTIONS} rowData={[...round.shipmentsList]} columnDefs={guarded} getRowId={(params) => params.data.id} domLayout="autoHeight" />
           </div>
         )}
         <p className="fw-smp-hint">{t('ship.hint')}</p>

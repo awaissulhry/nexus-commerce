@@ -2,12 +2,12 @@ import type { Prisma } from '@nexus/factory-db'
 import type { ApprovalField } from '@nexus/factory-domain/approvals/rules'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { eventFor } from '@nexus/factory-domain/events/define'
-import { expectedBaseOf } from '@nexus/factory-domain/inventory/receipts/rules'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { events as followupEvents } from '@nexus/factory-domain/buying-followups/events'
 import type { CommandTools, CommandTx } from '../../../core/command'
 import type { ApprovalKindDefinition, ApprovalSubject, Reader, TaskRef } from './kind'
+import { cameHidesOf, expectedOf } from '../../../modules/inventory/receipts/store'
 
 /**
  * RECEIPT_OVER_TOLERANCE (B-W2b-377; follow-up XF5:03; SCM-061): a goods receipt line beyond its delivery tolerance, held
@@ -43,6 +43,7 @@ const LINE_SELECT = {
   quantity: true,
   uom: true,
   baseQuantity: true,
+  hideCount: true,
   heldForApprovalAt: true,
   version: true,
   item: { select: { code: true, name: true, kind: true } },
@@ -50,13 +51,14 @@ const LINE_SELECT = {
 } as const satisfies Prisma.GoodsReceiptLineSelect
 
 /** How far beyond what the order line expects the line takes it, in percent (two places), with what came before it. */
-async function overPctOf(client: Reader, line: { readonly id: string; readonly purchaseOrderLineId: string | null; readonly baseQuantity: { toString(): string } }): Promise<string | null> {
+async function overPctOf(client: Reader, line: { readonly id: string; readonly purchaseOrderLineId: string | null; readonly baseQuantity: { toString(): string }; readonly hideCount: number | null }): Promise<string | null> {
   if (!line.purchaseOrderLineId) return null
-  const orderLine = await client.purchaseOrderLine.findUnique({ where: { id: line.purchaseOrderLineId }, select: { quantity: true, baseQuantity: true, confirmedQuantity: true } })
+  const orderLine = await client.purchaseOrderLine.findUnique({ where: { id: line.purchaseOrderLineId }, select: { id: true, uom: true, quantity: true, baseQuantity: true, confirmedQuantity: true } })
   if (!orderLine) return null
-  const expected = expectedBaseOf({ quantity: orderLine.quantity.toString(), baseQuantity: orderLine.baseQuantity.toString(), confirmedQuantity: orderLine.confirmedQuantity?.toString() ?? null })
-  if (expected.isZero()) return null
   const before = await client.goodsReceiptLine.findMany({ where: { purchaseOrderLineId: line.purchaseOrderLineId, receipt: { status: 'POSTED' } }, select: { baseQuantity: true } })
+  const came = before.reduce((sum, row) => sum.plus(row.baseQuantity.toString()), new Dec(0))
+  const expected = expectedOf({ ...orderLine, cameHides: (await cameHidesOf(client, [orderLine])).get(orderLine.id) ?? null }, came, { area: line.baseQuantity, hides: line.hideCount ?? 0 })
+  if (expected.isZero()) return null
   const total = before.reduce((sum, row) => sum.plus(row.baseQuantity.toString()), new Dec(line.baseQuantity.toString()))
   return total.minus(expected).div(expected).times(100).toDecimalPlaces(2).toString()
 }

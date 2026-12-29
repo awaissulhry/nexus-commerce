@@ -511,7 +511,7 @@ describe('owr-s4-14c — the Cost tab as the design (look round 2)', () => {
   })
 
   it('SP-17: the product\'s own other costs stay editable rows with × (owb-pd-lm6 + the PATCH / DELETE of owb-pd-lm7s); a line that is not the product\'s own says how it is counted', () => {
-    expect(read('view/OtherCosts.tsx')).toContain('<EditRow key={`${row.id}:${row.version}`} row={row} busy={model.busy} actions={actions} />')
+    expect(read('view/OtherCosts.tsx')).toContain('<EditRow key={row.id} row={row} busy={model.busy} actions={actions} />')
     expect(read('../page/CostPage.tsx')).toContain("? t('now.line.pctCovers', { pct: number(line.pct) })")
     for (const locale of LOCALES) expect(has(locale, 'now.line.pctCovers'), locale).toBe(true)
   })

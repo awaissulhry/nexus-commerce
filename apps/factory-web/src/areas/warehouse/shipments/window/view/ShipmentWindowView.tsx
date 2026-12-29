@@ -8,6 +8,7 @@ import { Boxes, Check, CheckCheck, FileText, Landmark, Package, Pause, Play, Plu
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
+import { TypedInput } from '../../../../../lib/typed-cell/TypedInput'
 import { Note } from '../../../../../lib/note/Note'
 import { StateChip } from '../../../../../lib/order-cells/view/StateChip'
 import type { ReadPictures } from '../../../../../lib/record-picture/cache'
@@ -100,7 +101,7 @@ export interface ShipmentWindowActions {
   readonly onClose: () => void
   readonly onRetry?: () => void
   readonly onCarrier?: (chip: CarrierChip) => void
-  readonly onEta?: (day: string) => void
+  readonly onEta?: (day: string) => Promise<boolean>
   readonly onTracking?: (parcelId: string, number: string) => void
   readonly onAddParcel?: () => void
   readonly onMoveLine?: (lineId: string, parcelId: string) => void
@@ -286,7 +287,7 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
                     </span>
                   </div>
                   <Field label={t('travel.eta')}>
-                    <Input size="sm" type="date" fieldClassName="fw-sw-inp" defaultValue={model.eta} key={model.eta} disabled={!model.may.track || model.busy} aria-label={t('travel.eta')} onBlur={(event) => (event.target.value !== model.eta ? actions.onEta?.(event.target.value) : undefined)} />
+                    <TypedInput of="eta" size="sm" type="date" fieldClassName="fw-sw-inp" says={model.eta} disabled={!model.may.track || model.busy} what={t('travel.eta')} onWrite={async (text) => (await actions.onEta?.(text)) ?? true} />
                   </Field>
                 </>
               )}

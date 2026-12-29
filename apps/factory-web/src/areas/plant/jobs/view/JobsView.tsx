@@ -6,7 +6,7 @@ import { AlertCircle, Check, Download, Kanban, List, MoreHorizontal, Plus, UserP
 import { EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
 import { BoardView, type BoardCard, type BoardLane } from '@nexus/ui/grid/views/board/index'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, SegmentedControl, Select, Spinner } from '@nexus/ui/primitives'
+import { Button, SegmentedControl, Select, Spinner } from '@nexus/ui/primitives'
 import { REPAIR_JOB_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { ListFilterBar, NoRowsWithFilters } from '../../../../list-frame/filters/ListFilterBar'
 import { listFilter } from '../../../../list-frame/filters/model'
@@ -15,13 +15,14 @@ import type { ListKey } from '../../../../list-frame/model'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
 import { useLocale } from '../../../../lib/i18n/provider'
+import { notTaken } from '../../../../lib/typed-cell/field'
+import { TypedInput, useHalves } from '../../../../lib/typed-cell/TypedInput'
 import { useBoardViewWords } from '../../../_shared/board-view/words'
 import { PRIORITIES, type MaintenanceJob } from '../../_shared/api'
 import { ageWords, assigneeValue, assigneeWords, BOARD_LANES, dueWords, instantOf, JOB_TONE, JOB_VIEWS, JOBS_BAR, labelOf, laneHeld, localOf, moveToLane, type JobsAddress } from '../../_shared/model'
 import { JobPill, KeysModal, LiveLine, MachinePill, NoPlantAccess, NoticeBanner, PlantMessages, PriorityTag, say, useWords } from '../../_shared/parts'
 import type { CellState, JobsListActions, JobsListModel } from '../view-model'
 import { JobDialogs } from './JobDialogs'
-import { notTaken } from '../../../../lib/typed-cell/not-taken'
 
 export type { JobsListActions, JobsListModel } from '../view-model'
 
@@ -90,6 +91,7 @@ function Jobs({ model, actions }: { model: JobsListModel; actions?: JobsListActi
 
   // The cells call the page's latest actions (the grid keeps its columns between renders).
   const act = useRef(actions)
+  const halves = useHalves()
   act.current = actions
   const columns = useMemo<ColDef<MaintenanceJob>[]>(() => {
     const href = (row: MaintenanceJob) => `${model.prefix}/plant/jobs/${encodeURIComponent(row.id)}`
@@ -171,16 +173,17 @@ function Jobs({ model, actions }: { model: JobsListModel; actions?: JobsListActi
       return (
         <span className="fw-pl-cell">
           <span className="fw-pl-row">
-            <Input
+            <TypedInput
+              of={`${data.id}:due`}
+              inGrid
+              kept={halves}
               size="sm"
               type="datetime-local"
-              aria-label={t('cell.due', { number: data.number })}
-              defaultValue={localOf(data.dueAt, model.timeZone)}
-              key={`${data.id}:${data.version}${notTaken(model.cells[`${data.id}:due`])}`}
-              onBlur={(event) => {
-                const next = instantOf(event.target.value, model.timeZone)
-                if ((next ?? null) !== (data.dueAt ?? null) && !(next && data.dueAt && new Date(next).getTime() === new Date(data.dueAt).getTime())) act.current?.onEdit?.(data, { dueAt: next }, 'due')
-              }}
+              what={t('cell.due', { number: data.number })}
+              says={localOf(data.dueAt, model.timeZone)}
+              named={(text) => formatDateTime(instantOf(text, model.timeZone) ?? text, place)}
+              failed={notTaken(model.cells[`${data.id}:due`])}
+              onWrite={(text) => act.current?.onEdit?.(data, { dueAt: instantOf(text, model.timeZone) }, 'due')}
             />
             <CellMark cell={model.cells[`${data.id}:due`]} />
           </span>
@@ -219,7 +222,7 @@ function Jobs({ model, actions }: { model: JobsListModel; actions?: JobsListActi
     ]
     if (allSites) list.splice(1, 0, { colId: 'site', headerName: t('col.site'), minWidth: 84, flex: 0.3, cellRenderer: SiteCell })
     return list
-  }, [t, locale, model.prefix, model.timeZone, model.sites, model.technicians, model.cells, model.now, allSites, canEdit])
+  }, [t, locale, model.prefix, model.timeZone, model.sites, model.technicians, model.cells, model.now, allSites, canEdit, halves])
 
   if (!model.can.view) {
     return (

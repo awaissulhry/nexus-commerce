@@ -8,6 +8,7 @@ import { CalendarGrid, type CalendarRange, type CalendarView as GridView } from 
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Checkbox, Input, Pill, Radio, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
+import { useTypedForm } from '../../../../../lib/typed-cell/use-typed-form'
 import { formatNumber } from '../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -420,10 +421,19 @@ function WeekCard({ model, owner, chain, base, actions, onFollow }: { model: Cal
   const locale = useLocale()
   const intl = INTL_LOCALE[locale]
   const read = weekDraftOf(owner.calendar, base)
-  const [draft, setDraft] = useState<WeekDraft>(model.weekDraft ?? read)
-  const readKey = `${owner.key}|${read.weekdays.join(',')}|${read.patternId}`
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- the read's key decides (a new owner, a saved week)
-  useEffect(() => setDraft(model.weekDraft ?? read), [readKey, model.weekDraft])
+  const form = useTypedForm<WeekDraft>({
+    read,
+    seed: model.weekDraft,
+    of: owner.key,
+    named: (field, says) => {
+      if (field === 'weekdays') return [t('cal.week.days'), says.weekdays.map((day) => weekdayName(day, intl))]
+      const pattern = model.patterns.find((entry) => entry.id === says.patternId)
+      return [t('cal.week.pattern'), pattern ? `${pattern.code} · ${pattern.name}` : t('cal.week.patternNone')]
+    },
+    onSave: (typed) => actions?.onSaveWeek?.(typed),
+  })
+  const { setDraft } = form
+  const draft = form.draft ?? read
   const changes = weekChanges(read, draft)
   const canManage = model.can.manageCalendars
   const patterns = model.patterns.filter((pattern) => pattern.status === 'ACTIVE' || pattern.id === draft.patternId)
@@ -478,8 +488,8 @@ function WeekCard({ model, owner, chain, base, actions, onFollow }: { model: Cal
               count={changes}
               busy={model.busy}
               held={weekHeld(draft, canManage, model.busy) ? t(weekHeld(draft, canManage, model.busy)!) : null}
-              onDiscard={() => setDraft(read)}
-              onSave={() => void actions?.onSaveWeek?.(draft)}
+              onDiscard={form.discard}
+              onSave={form.save}
             />
           )}
         </>

@@ -61,7 +61,7 @@ function Languages({ model, actions, partners }: { model: LanguagesViewModel; ac
   const ta = useT('admin')
   const companies = (model.companies.items ?? []).filter((company) => company.status === 'ACTIVE')
   const [draft, setDraft] = useState<Record<string, string>>(() => ({ ...(model.draft ?? {}) }))
-  useEffect(() => setDraft({ ...(model.draft ?? {}) }), [model.draft, model.companies])
+  useEffect(() => setDraft({ ...(model.draft ?? {}) }), [model.draft])
   const changes = changedLanguages(companies, draft)
   const people = model.people?.items ? localeCounts(model.people.items) : null
   return (

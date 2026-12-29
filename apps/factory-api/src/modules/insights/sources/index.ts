@@ -9,6 +9,7 @@ import { privacyDuty } from './privacy'
 import { scanCorrection, scanRefusal, workOrderHeld } from './production'
 import { poNotConfirmed, poProposal } from './purchasing'
 import { lotHold } from './quality'
+import { receiptStopped } from './receipts'
 import { orderPromise, quoteApproval } from './sales'
 import { mentioned, taskDue } from './personal'
 import { ruleAlerts } from './alerts'
@@ -128,6 +129,8 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   // Packed goods without their delivery note.
   NOTE_MISSING: notesMissing,
   REPAIR_TURN: repairTurns,
+  // Goods that have their yes and could not be posted.
+  RECEIPT_STOPPED: receiptStopped,
   YES_AGAIN: yesAgain,
   // A supplier's invoice that waits for a yes this reader may say.
   SUPPLIER_INVOICE_YES: supplierInvoiceYes,

@@ -338,7 +338,7 @@
       "internal": "Something went wrong reading this. Try again."
     },
     "write": {
-      "moved": "Someone changed it meanwhile: it is read again and nothing was overwritten. Make your change again.",
+      "moved": "Someone changed it meanwhile, so nothing was saved. Look at the page again, then try once more.",
       "sameScope": "An active rule for the same supplier and material exists already: change that one, or archive it first.",
       "state": "It changed state meanwhile: it is read again.",
       "invalid": "The server refused what was typed: see the fields.",

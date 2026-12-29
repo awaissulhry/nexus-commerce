@@ -8,6 +8,7 @@ import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } 
 import { PhotoCapture } from '@nexus/ui/components/PhotoCapture/index'
 import { Button, Input, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { CellSaveMark, Modal } from '../../../../../lib/i18n/ds-parts'
+import { TypedInput, useHalves } from '../../../../../lib/typed-cell/TypedInput'
 import { DEFECT_CLASSES } from '@nexus/factory-domain/quality/final/rules'
 import { usePhotoWords, PHOTO_KIT_NAMESPACE } from '../../../../../lib/ds-words/photo-capture'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -25,7 +26,8 @@ import { sized } from '../../../../../lib/size'
 import '../../inspections.css'
 
 export interface DefectsTabActions {
-  onLines?: (lines: readonly DefectBody[]) => void
+  /** True: saved. */
+  onLines?: (lines: readonly DefectBody[]) => Promise<boolean>
   onPhoto?: (index: number, photo: Blob) => void
   onRetry?: () => void
   onDismiss?: () => void
@@ -85,6 +87,7 @@ function Tab({ model, cells, sampleSize, held, canRaise, saved = {}, dialog, act
   const editable = held === null
   const library = model.library.value
   const lines = model.lines
+  const halves = useHalves()
   const latest = useRef({ model, actions, lines })
   latest.current = { model, actions, lines }
   const counts = useMemo(
@@ -104,7 +107,7 @@ function Tab({ model, cells, sampleSize, held, canRaise, saved = {}, dialog, act
   type Row = (typeof rows)[number]
 
   const columns = useMemo<ColDef<Row>[]>(() => {
-    const change = (index: number, patch: Partial<DefectBody>) => latest.current.actions?.onLines?.(changedLine(latest.current.lines, index, patch))
+    const change = async (index: number, patch: Partial<DefectBody>): Promise<boolean> => (await latest.current.actions?.onLines?.(changedLine(latest.current.lines, index, patch))) ?? true
     const DefectCell = ({ data }: ICellRendererParams<Row>) =>
       data ? (
         <span className="fw-q-cell">
@@ -140,16 +143,19 @@ function Tab({ model, cells, sampleSize, held, canRaise, saved = {}, dialog, act
       if (!data) return null
       if (!editable) return <span className="fw-q-num">{data.quantity}</span>
       return (
-        <Input
+        <TypedInput
+          of={`${data.index}:${data.code}:${data.defectClass}:quantity`}
+          inGrid
+          kept={halves}
           size="sm"
           inputMode="numeric"
           className="fw-q-qty"
-          aria-label={t('defects.quantityFor', { code: data.code })}
-          defaultValue={String(data.quantity)}
-          key={`${data.code}:${data.defectClass}:${data.quantity}`}
-          onBlur={(event) => {
-            const next = Number(event.target.value.trim())
-            if (next !== data.quantity) change(data.index, { quantity: Number.isFinite(next) ? next : data.quantity })
+          what={t('defects.quantityFor', { code: data.code })}
+          says={String(data.quantity)}
+          back
+          onWrite={async (text) => {
+            const next = Number(text.trim())
+            return text.trim() !== '' && Number.isFinite(next) && (await change(data.index, { quantity: next }))
           }}
         />
       )
@@ -207,15 +213,14 @@ function Tab({ model, cells, sampleSize, held, canRaise, saved = {}, dialog, act
       if (!data) return null
       if (!editable) return <span className="fw-q-hint">{data.note ?? ''}</span>
       return (
-        <Input
+        <TypedInput
+          of={`${data.index}:${data.code}:${data.defectClass}:note`}
+          inGrid
+          kept={halves}
           size="sm"
-          aria-label={t('defects.noteFor', { code: data.code })}
-          defaultValue={data.note ?? ''}
-          key={`${data.code}:${data.defectClass}:${data.note ?? ''}`}
-          onBlur={(event) => {
-            const next = event.target.value.trim() || null
-            if (next !== (data.note ?? null)) change(data.index, { note: next })
-          }}
+          what={t('defects.noteFor', { code: data.code })}
+          says={data.note ?? ''}
+          onWrite={(text) => change(data.index, { note: text.trim() || null })}
         />
       )
     }
@@ -250,7 +255,7 @@ function Tab({ model, cells, sampleSize, held, canRaise, saved = {}, dialog, act
         : []),
     ]
     // The cells read the latest model through the ref; the words, the cells and the right rebuild them.
-  }, [t, td, locale, editable, cells, causes])
+  }, [t, td, locale, editable, cells, causes, halves])
 
   const raiseHeld = !canRaise ? t('raiseNcr.held.noRight') : null
   // B-W2b-17 ("Create NCR from N defects", design ins-defects): the picked lines; only saved ones can be picked.

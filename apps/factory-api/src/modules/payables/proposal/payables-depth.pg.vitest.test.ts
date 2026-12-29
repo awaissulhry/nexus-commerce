@@ -26,6 +26,7 @@ import { createGateway } from '../../../platform/gateway/gateway'
 import { ruleContext, type Draft } from '../../../platform/notifications/fan-out'
 import { MONEY_RULES } from '../../../platform/notifications/rules/money'
 import { systemContext } from '../../../platform/outbox/system'
+import { remittancesAgain } from './remittance'
 import { createPayablesSdi, usePayablesSdi } from '../sdi'
 
 /**
@@ -311,6 +312,58 @@ describe('the weekly payment proposal (FIN-140, FIN-142; PQ1:01, PQ1:02)', () =>
     expect(mail!.subject + mail!.bodyText).not.toMatch(/\d{4}-\d{2}-\d{2}/)
     expect(mail!.bodyText).toContain('CRO 0000-TEST-404')
     expect(mail!.bodyText).not.toMatch(/IT\d\d[A-Z]\d/)
+  })
+
+  it('nobody to tell that we paid: a task for who recorded it, no amount in it; once the supplier has a contact the mail goes by itself and the task is done', async () => {
+    const told = () => admin<Json>(`SELECT status::text AS status, title, description, "assigneeId" FROM "Task" WHERE "recordType" = 'Party' AND "recordId" = $1`, [A.P2])
+    const contact = (email: string | null) => admin(`UPDATE "PartyContact" SET email = $2 WHERE "partyId" = $1 AND name = 'Test Accounts P2'`, [A.P2, email])
+    const system = callerFor(h.database, systemContext(A.tenant, newId()))
+    await contact(null)
+    await admin(`UPDATE "PartyContact" SET email = NULL WHERE "partyId" = $1`, [A.P2])
+    const invoice = (await ok(approve('approverA', await sdiInvoice('T403-0946', [{ description: 'Campioni ter', quantity: '1', unitPrice: '51.00' }])))).invoice
+    let next = (await ok(call('clerk', 'POST', '/payables/proposals', { companyId: A.company, lines: [{ invoiceId: invoice.id }] }), 201)).proposal
+    await stepUp(h, owner.browser, owner.secret)
+    next = (await as(owner, 'POST', `/payables/proposals/${next.id}/approve`, { version: next.version })).body.proposal
+    const paid = await as(owner, 'POST', `/payables/proposals/${next.id}/paid`, { version: next.version, paidOn: TODAY, paymentRef: 'CRO 0000-TEST-405' })
+    expect([paid.status, paid.body.remittances]).toEqual([200, [expect.objectContaining({ partyId: A.P2, sent: false, held: 'NO_CONTACT' })]])
+    const [task, ...more] = await told()
+    expect(more).toEqual([])
+    expect(task).toMatchObject({ status: 'OPEN', assigneeId: owner.id, description: expect.stringContaining('T403-0946') })
+    expect(task!.title + task!.description).not.toMatch(/51|62[.,]22/)
+    expect(await remittancesAgain(system, A.P2)).toBe(0)
+    expect(await told()).toHaveLength(1)
+    await contact('accounts.t403@example.com')
+    expect(await remittancesAgain(system, A.P2)).toBe(1)
+    expect((await told()).map((row) => row.status)).toEqual(['DONE'])
+    expect(await remittancesAgain(system, A.P2)).toBe(0)
+  })
+
+  it('paid, nobody to tell, and the payment is taken back: the task goes, and a contact given later is not told that we paid; two contacts at once get one mail', async () => {
+    const open = () => admin<Json>(`SELECT id FROM "Task" WHERE "recordType" = 'Party' AND "recordId" = $1 AND status = 'OPEN'`, [A.P2])
+    const contact = (email: string | null) => admin(`UPDATE "PartyContact" SET email = $2 WHERE "partyId" = $1 AND name = 'Test Accounts P2'`, [A.P2, email])
+    const system = callerFor(h.database, systemContext(A.tenant, newId()))
+    const pay = async (number: string): Promise<Json> => {
+      const invoice = (await ok(approve('approverA', await sdiInvoice(number, [{ description: 'Campioni di prova', quantity: '1', unitPrice: '51.00' }])))).invoice
+      let next = (await ok(call('clerk', 'POST', '/payables/proposals', { companyId: A.company, lines: [{ invoiceId: invoice.id }] }), 201)).proposal
+      await stepUp(h, owner.browser, owner.secret)
+      next = (await as(owner, 'POST', `/payables/proposals/${next.id}/approve`, { version: next.version })).body.proposal
+      expect((await as(owner, 'POST', `/payables/proposals/${next.id}/paid`, { version: next.version, paidOn: TODAY, paymentRef: `CRO 0000-${number}` })).status).toBe(200)
+      return (await ok(call('clerk', 'GET', `/payables/invoices/${invoice.id}`))).invoice
+    }
+    await contact(null)
+    const paid = await pay('T403-0951')
+    expect(await open()).toHaveLength(1)
+    const back = await as(owner, 'POST', '/payables/invoices/take-back', { items: [{ id: paid.id, version: paid.version }], reason: 'Paid by mistake' })
+    expect(back.body).toMatchObject({ takenBack: 1 })
+    expect(await open()).toEqual([])
+    await contact('accounts.t403@example.com')
+    expect(await remittancesAgain(system, A.P2)).toBe(0)
+
+    await contact(null)
+    await pay('T403-0952')
+    await contact('accounts.t403@example.com')
+    expect((await Promise.all([remittancesAgain(system, A.P2), remittancesAgain(system, A.P2)])).sort()).toEqual([0, 1])
+    expect(await open()).toEqual([])
   })
 })
 

@@ -6,6 +6,7 @@ import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input, SegmentedControl, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { useTypedForm } from '../../../../lib/typed-cell/use-typed-form'
 import { ADDRESS_KINDS, CONTACT_ROLES, PARTY_TAX_MODES, type PartyRole, type TaxMode } from '../api'
 import {
   addressDraftProblems,
@@ -40,6 +41,8 @@ import {
   type PartyDraft,
   type Problems,
   type Side,
+  countryName,
+  partyPatch,
 } from '../model'
 import { RoleTags, StatusPill } from './parts'
 // B-W2b-427: why a likely duplicate looks alike, in the duplicates' own words.
@@ -556,6 +559,15 @@ export function NewPartyModal({
 
 // ---- Edit the party (customer Overview "Edit") ------------------------------------------------------------------------
 
+/** What stands in a field of a party's form, in words. */
+export function partyWords(field: keyof PartyDraft, says: PartyDraft, t: ReturnType<typeof useT>, locale: ReturnType<typeof useLocale>): string {
+  if (field === 'kind') return t(`kind.${says.kind}`)
+  if (field === 'roles') return says.roles.map((role) => t(`role.${role}`)).join(', ')
+  if (field === 'country') return countryName(says.country, locale)
+  if (field === 'language') return languageName(says.language, locale)
+  return says[field]
+}
+
 export function EditPartyModal({
   side,
   open,
@@ -576,18 +588,25 @@ export function EditPartyModal({
   onClose?: () => void
 }) {
   const t = useT('parties')
-  const [draft, setDraft] = useState<PartyDraft>(initial)
+  const locale = useLocale()
+  // One opening is one form. Read again under it (somebody else changed it): only what is typed here is sent, never the others' old words.
+  const typed = useTypedForm<PartyDraft>({
+    read: initial,
+    of: String(open),
+    same: (field, one, other) => !(field in partyPatch(one, other)) || !(field in partyPatch(other, one)),
+    named: (field, says) => [t(`field.${field}`), partyWords(field, says, t, locale)],
+    onSave: (next) => onSave?.(next),
+  })
+  const draft = typed.draft ?? initial
+  const setDraft = typed.setDraft
   const problems = partyProblems(draft)
   const form = useShown(problems, refused)
   useEffect(() => {
-    if (open) {
-      setDraft(initial)
-      form.reset()
-    }
+    if (open) form.reset()
   }, [open])
   const submit = () => {
     form.setTried(true)
-    if (isReady(problems) && !busy) onSave?.(draft)
+    if (isReady(problems) && !busy) typed.save()
   }
   const count = Object.keys(problems).length
   return (
@@ -865,19 +884,27 @@ export function AddressModal({
 }) {
   const t = useT('parties')
   const start = initial ?? blankAddress(partyCountry, first)
-  const [draft, setDraft] = useState<AddressDraft>(start)
+  const typed = useTypedForm<AddressDraft>({
+    read: start,
+    of: String(open),
+    named: (field, says) => {
+      if (field === 'kinds') return [t('address.kinds'), says.kinds.map((kind) => t(`addressKind.${kind}`))]
+      const italian = says.country === 'IT'
+      return [t({ name: 'field.addressName', line1: 'field.line1', line2: 'field.line2', postalCode: italian ? 'field.cap' : 'field.postalCode', city: 'field.city', province: italian ? 'field.provinceIt' : 'field.province', country: 'field.country', contactName: 'field.contactName', phone: 'field.phone', deliveryNotes: 'field.deliveryNotes', isDefaultBillTo: 'address.defaultBillTo', isDefaultShipTo: 'address.defaultShipTo' }[field]), says[field]]
+    },
+    onSave: (next) => onSave?.(next),
+  })
+  const draft = typed.draft ?? start
+  const setDraft = typed.setDraft
   const problems = addressDraftProblems(draft)
   const form = useShown(problems, refused)
   useEffect(() => {
-    if (open) {
-      setDraft(initial ?? blankAddress(partyCountry, first))
-      form.reset()
-    }
+    if (open) form.reset()
   }, [open])
   const set = <K extends keyof AddressDraft>(field: K, value: AddressDraft[K]) => setDraft((current) => ({ ...current, [field]: value }))
   const submit = () => {
     form.setTried(true)
-    if (isReady(problems) && !busy) onSave?.(draft)
+    if (isReady(problems) && !busy) typed.save()
   }
   const count = Object.keys(problems).length
   const italian = draft.country === 'IT'
@@ -989,19 +1016,24 @@ export function ContactModal({
   onClose?: () => void
 }) {
   const t = useT('parties')
-  const [draft, setDraft] = useState<ContactDraft>(initial ?? blankContact())
+  const start = initial ?? blankContact()
+  const typed = useTypedForm<ContactDraft>({
+    read: start,
+    of: String(open),
+    named: (field, says) => (field === 'roles' ? [t('contact.roles'), says.roles.map((role) => t(`contactRole.${role}`))] : [t({ name: 'field.contactPerson', email: 'field.email', phone: 'field.phone', language: 'field.contactLanguage' }[field]), says[field]]),
+    onSave: (next) => onSave?.(next),
+  })
+  const draft = typed.draft ?? start
+  const setDraft = typed.setDraft
   const problems = contactDraftProblems(draft, others)
   const form = useShown(problems, refused)
   useEffect(() => {
-    if (open) {
-      setDraft(initial ?? blankContact())
-      form.reset()
-    }
+    if (open) form.reset()
   }, [open])
   const set = <K extends keyof ContactDraft>(field: K, value: ContactDraft[K]) => setDraft((current) => ({ ...current, [field]: value }))
   const submit = () => {
     form.setTried(true)
-    if (isReady(problems) && !busy) onSave?.(draft)
+    if (isReady(problems) && !busy) typed.save()
   }
   const count = Object.keys(problems).length
   return (
@@ -1089,18 +1121,25 @@ export function IdentityModal({
   onClose?: () => void
 }) {
   const t = useT('parties')
-  const [draft, setDraft] = useState<IdentityDraft>(initial)
+  const typed = useTypedForm<IdentityDraft>({
+    read: initial,
+    of: `${open}:${mode}`,
+    named: (field, says) => [
+      t({ country: 'field.taxCountry', taxMode: 'field.taxMode', vatNumber: 'field.taxNumberPlain', fiscalCode: 'field.fiscalCode', sdiRecipientCode: 'field.sdi', pec: 'field.pec', validFrom: 'field.validFrom' }[field]),
+      field === 'taxMode' ? t(`taxMode.${says.taxMode}`) : says[field],
+    ],
+    onSave: (next) => onSave?.(next),
+  })
+  const draft = typed.draft ?? initial
+  const setDraft = typed.setDraft
   const problems = identityProblems(draft, mode === 'new' && !first)
   const form = useShown(problems, refused)
   useEffect(() => {
-    if (open) {
-      setDraft(initial)
-      form.reset()
-    }
+    if (open) form.reset()
   }, [open, mode])
   const submit = () => {
     form.setTried(true)
-    if (isReady(problems) && !busy) onSave?.(draft)
+    if (isReady(problems) && !busy) typed.save()
   }
   const count = Object.keys(problems).length
   return (

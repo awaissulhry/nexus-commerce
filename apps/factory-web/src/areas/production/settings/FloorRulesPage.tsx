@@ -261,7 +261,7 @@ function Container() {
         },
         onApplySwitch: (draft, plan) => {
           const rules = detail.value?.rules
-          if (!rules || !siteId || busy) return
+          if (!rules || !siteId || busy) return Promise.resolve(false)
           setBusy('switch')
           setNotice(null)
           const run = async () => {
@@ -272,9 +272,15 @@ function Container() {
             const body = subjectBody(rules, draft, plan)
             return withStepUp(() => changeScanSubject(api, siteId, body, keyFor(body)), askForCode)
           }
-          run()
-            .then((answer) => done(answer, doneOf(answer.change, answer.changed)))
-            .catch(refused)
+          return run()
+            .then((answer) => {
+              done(answer, doneOf(answer.change, answer.changed))
+              return true
+            })
+            .catch((error: unknown) => {
+              refused(error)
+              return false
+            })
             .finally(() => setBusy(null))
         },
         onBundle: (size) => {
@@ -290,46 +296,50 @@ function Container() {
         },
         onChecks: (draft) => {
           const rules = floor.value
-          if (!rules || !siteId || busy) return
+          if (!rules || !siteId || busy) return Promise.resolve(false)
           const { body, count } = checksChange({ checks: rules.checks, version: versionOf() }, draft)
-          if (count === 0) return
+          if (count === 0) return Promise.resolve(false)
           setBusy('checks')
           setNotice(null)
           ownChangeUntil.current = Date.now() + 5000
-          changeFloorRules(api, siteId, body, keyFor(body))
+          return changeFloorRules(api, siteId, body, keyFor(body))
             .then((answer) => {
               attempt.current = null
               setFloor({ value: answer, problem: null })
               tookVersion(answer.version)
               setNotice({ tone: 'success', key: answer.changed ? 'fr.done.checks' : 'fr.done.unchanged' })
+              return true
             })
             .catch((error: unknown) => {
               const problem = w2bProblem(error)
               if (problem.conflict) setChangedElsewhere(true)
               else setNotice({ tone: 'danger', key: problem.key })
+              return false
             })
             .finally(() => setBusy(null))
         },
         onCoupons: (draft) => {
           const rules = coupons.value
-          if (!rules || !siteId || busy) return
+          if (!rules || !siteId || busy) return Promise.resolve(false)
           const { body, count } = couponsChange({ ...rules, version: versionOf() }, draft)
-          if (count === 0) return
+          if (count === 0) return Promise.resolve(false)
           setBusy('coupons')
           setNotice(null)
           ownChangeUntil.current = Date.now() + 5000
-          changeBundleRules(api, siteId, body, keyFor(body))
+          return changeBundleRules(api, siteId, body, keyFor(body))
             .then((answer) => {
               attempt.current = null
               setCoupons({ value: answer, problem: null })
               setFloor((current) => (current.value ? { ...current, value: { ...current.value, checks: { ...current.value.checks, bundleCodeMode: answer.bundleCodeMode, stuckBundleHours: answer.stuckBundleHours } } } : current))
               tookVersion(answer.version)
               setNotice({ tone: 'success', key: answer.changed ? 'fr.done.coupons' : 'fr.done.unchanged' })
+              return true
             })
             .catch((error: unknown) => {
               const problem = w2bProblem(error)
               if (problem.conflict) setChangedElsewhere(true)
               else setNotice({ tone: 'danger', key: problem.key })
+              return false
             })
             .finally(() => setBusy(null))
         },

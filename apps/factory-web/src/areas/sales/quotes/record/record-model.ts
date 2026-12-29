@@ -104,7 +104,7 @@ export interface QuoteRecordActions extends DuplicateActions {
   onRetry?: () => void
   onReload?: () => void
   onCells?: (styleId: string, value: Record<string, Record<string, number>>) => void
-  onPrice?: (styleId: string, colourwayId: string, text: string) => void
+  onPrice?: (styleId: string, colourwayId: string, text: string) => Promise<boolean>
   onRemoveBlock?: (styleId: string) => void
   onAddColourway?: (styleId: string, colourwayId: string) => void
   onRetrySave?: () => void

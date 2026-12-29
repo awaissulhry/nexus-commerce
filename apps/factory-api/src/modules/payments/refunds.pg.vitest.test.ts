@@ -264,7 +264,7 @@ describe('a credit note drafted from a customer return (FIN-070)', () => {
     expect(view.creditNotes[0]).toMatchObject({ status: 'DRAFT', number: null, creditOfId: FT1(), creditOfNumber: 'FT-2026-00001', netTotal: 25000, grossTotal: 30500, lines: [{ returnLineId: seeded.waitingLineId, seq: 10, quantity: '1.0000', netAmount: 25000 }], refunds: [] })
     S.returnNote = view.creditNotes[0].id
     const draft = await invoice(S.returnNote)
-    expect(draft).toMatchObject({ docType: 'TD04', priceBasis: 'NET', creditOfId: FT1(), causale: expect.stringMatching(/^Nota di credito: Reso merce - RMA .+ - rif\. fattura n\. FT-2026-00001 del 28\/10\/2026 \(art\. 26 DPR 633\/1972\)$/) })
+    expect(draft).toMatchObject({ docType: 'TD04', priceBasis: 'NET', creditOfId: FT1(), causale: expect.stringMatching(/^Nota di credito: Reso merce - reso #\d+ - rif\. fattura n\. FT-2026-00001 del 28\/10\/2026 \(art\. 26 DPR 633\/1972\)$/) })
     expect(draft.lines).toEqual([expect.objectContaining({ kind: 'GOODS', quantity: '1.0000', unitPrice: '250.000000', vatRatePct: '22.00', netAmount: 25000, returnLineId: seeded.waitingLineId, description: expect.stringMatching(/^Reso .+ riga 10: /) })])
     expect((await events('invoice.return_credit_drafted', S.returnNote)).map((row) => row.payload)).toEqual([{ invoiceId: S.returnNote, returnId, creditOfId: FT1(), partyId: A.P1, returnLineIds: [seeded.waitingLineId] }])
   })

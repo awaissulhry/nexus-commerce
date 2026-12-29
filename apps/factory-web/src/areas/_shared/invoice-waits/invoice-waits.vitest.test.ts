@@ -30,8 +30,17 @@ describe('a paid deposit whose invoice waits', () => {
     expect(draw(WAIT, 'it')).toContain('la fattura si fa da sola')
   })
   it('who may not open the customer is told whom to ask; a number series is made in the settings of money', () => {
-    expect(waitSaid(WAIT, { prefix: '', can: { viewParties: false, manageCompanies: false } })).toMatchObject({ cure: null, next: 'ask' })
-    expect(waitSaid({ ...WAIT, problems: [{ code: 'SERIES', path: 'numbering', message: '' }] }, { prefix: '/w/PROVA', can }).cure?.href).toBe('/w/PROVA/finance/settings')
+    expect(waitSaid(WAIT, { prefix: '', can: { viewParties: false, manageCompanies: false } })).toMatchObject({ cures: [], next: 'ask' })
+    expect(waitSaid({ ...WAIT, problems: [{ code: 'SERIES', path: 'numbering', message: '' }] }, { prefix: '/w/PROVA', can }).cures[0]?.href).toBe('/w/PROVA/finance/settings')
+  })
+  it('tax details and the address missing: both are said at once, each with its place; the address said by two checks is one thing', () => {
+    const address = [{ code: 'NO_REGISTERED_ADDRESS', path: 'party/NO_REGISTERED_ADDRESS', message: '' }, { code: 'addresses', path: 'party/addresses', message: '' }]
+    const both = draw({ ...WAIT, problems: [...WAIT.problems, ...address] })
+    expect(both).toContain('new=identity')
+    expect(both).toContain('href="/w/PROVA/sales/customers/p1?tab=people#addresses"')
+    expect(both.match(/registered office is missing/g)).toHaveLength(1)
+    expect(draw({ ...WAIT, problems: address })).not.toContain('A check does not pass')
+    expect(draw({ ...WAIT, problems: address }, 'it')).toContain('Manca la sede legale')
   })
   it('a closed month is no missing thing: a person makes it', () => {
     const html = draw({ ...WAIT, byItself: false, daysLeft: -2, problems: [{ code: 'issueDate', path: 'issueDate', message: '' }] })

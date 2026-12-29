@@ -4,10 +4,12 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ChevronDown, ChevronUp, FileSearch, GitBranch, Printer, ScanLine, ShieldCheck, TriangleAlert, Warehouse } from 'lucide-react'
 import { Banner, KeyValue, SummaryTable } from '@nexus/ui/components'
-import { Button, Input, Select, Tag } from '@nexus/ui/primitives'
-import { DetailModal, Textarea } from '../../../../lib/i18n/ds-parts'
+import { Button, Select, Tag } from '@nexus/ui/primitives'
+import { DetailModal } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { notTaken } from '../../../../lib/typed-cell/field'
+import { TypedInput, TypedTextarea } from '../../../../lib/typed-cell/TypedInput'
 import { recordAddress } from '../../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../../shell/nav/office-nav'
 import { CheckList, type CheckLine } from '../../_shared/parts'
@@ -253,17 +255,16 @@ function HoldTab({ value, model, actions }: { value: HoldDetail; model: HoldsLis
     hold.expectedReleaseOn ? formatDate(hold.expectedReleaseOn, { locale }) : t('expected.none')
   ) : (
     <span className="fw-q-cell-row">
-      <Input
+      <TypedInput
+        of={`${hold.id}:expected`}
         size="sm"
         type="date"
         min={model.today}
-        aria-label={t('detail.expected')}
-        defaultValue={hold.expectedReleaseOn ?? ''}
-        key={`${hold.id}:${hold.version}`}
-        onBlur={(event) => {
-          const day = event.target.value || null
-          if (day !== hold.expectedReleaseOn) actions?.onExpected?.(hold, day)
-        }}
+        what={t('detail.expected')}
+        says={hold.expectedReleaseOn ?? ''}
+        named={(text) => formatDate(text, { locale })}
+        failed={notTaken(model.cells[`${hold.id}:expected`])}
+        onWrite={(text) => actions?.onExpected?.(hold, text || null)}
       />
       <SaveMark mark={model.cells[`${hold.id}:expected`]} />
     </span>
@@ -317,15 +318,13 @@ function HoldTab({ value, model, actions }: { value: HoldDetail; model: HoldsLis
           <p className="fw-q-hint">{hold.note ?? t('detail.noNote')}</p>
         ) : (
           <span className="fw-hd-note">
-            <Textarea
+            <TypedTextarea
+              of={`${hold.id}:note`}
               rows={3}
-              aria-label={t('detail.note')}
-              defaultValue={hold.note ?? ''}
-              key={`${hold.id}:note:${hold.version}`}
-              onBlur={(event) => {
-                const note = event.target.value.trim() || null
-                if (note !== hold.note) actions?.onNote?.(hold, note)
-              }}
+              what={t('detail.note')}
+              says={hold.note ?? ''}
+              failed={notTaken(model.cells[`${hold.id}:note`])}
+              onWrite={(text) => actions?.onNote?.(hold, text.trim() || null)}
             />
             <SaveMark mark={model.cells[`${hold.id}:note`]} />
           </span>

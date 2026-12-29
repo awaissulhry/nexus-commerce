@@ -39,7 +39,7 @@ const taskChanged = taskEvents.find((event) => event.type === 'task.changed')!
 const bounceNotedPayload = mailDepthEvents[3].payload
 
 /** A UUID (version 8, RFC 9562) derived from a text: one task per mail and kind. */
-function derivedId(text: string): string {
+export function derivedId(text: string): string {
   const hex = createHash('sha256').update(text).digest('hex')
   const variant = ((parseInt(hex[16]!, 16) & 0x3) | 0x8).toString(16)
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`

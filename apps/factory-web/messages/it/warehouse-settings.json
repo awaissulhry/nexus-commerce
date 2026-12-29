@@ -295,7 +295,7 @@
       "internal": "Qualcosa è andato storto nella lettura. Riprova."
     },
     "write": {
-      "moved": "Qualcuno ha cambiato queste regole nel frattempo: rileggi (nulla è stato sovrascritto).",
+      "moved": "Qualcuno ha cambiato queste regole nel frattempo, quindi nulla è stato salvato. Riguarda la pagina, poi riprova.",
       "reasonNeeded": "Indica prima il motivo: questo allarga ciò che una persona può fare.",
       "placeRefused": "Quell’ubicazione non può essere questa predefinita (il suo tipo, o è archiviata): scegline un’altra.",
       "invalid": "Il server ha rifiutato un valore: controlla la scheda.",

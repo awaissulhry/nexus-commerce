@@ -5,7 +5,7 @@ import { planReturnCredit, pricePerPiece, returnCreditProblems, type BilledLine,
 
 /** B-W2a-61 (FIN-070): credit notes from a customer return's decided lines. Every name, number and amount is made up. */
 
-const rma = { id: 'rma-1', number: 'RMA-2026-0001', companyId: 'company-a' }
+const rma = { id: 'rma-1', number: 'RMA-2026-0001', customerSeq: 3, companyId: 'company-a' }
 const invoice = (id: string, overrides: Partial<InvoiceToCredit> = {}): InvoiceToCredit => ({ id, companyId: 'company-a', docType: 'TD24', status: 'DELIVERED', number: `FT-2026-0000${id.slice(-1)}`, issueDate: '2026-10-15', currency: 'EUR', ...overrides })
 const billed = (invoiceId: string, overrides: Partial<BilledLine> = {}): BilledLine => ({ invoiceLineId: `${invoiceId}-l1`, invoiceId, description: 'Giacca SEED-JKT-01 nero, taglia 50', itemCode: 'SEED-JKT-01-BLK-50', uom: 'PZ', vat: taxable(22), salesOrderLineId: 'sol-1', size: '50', named: true, ...overrides })
 const line = (id: string, seq: number, overrides: Partial<ReturnedLine> = {}): ReturnedLine => ({ id, seq, quantity: 2, receivedQuantity: 2, disposition: 'CREDIT_ONLY', creditAmount: 50_000, billedBy: billed('inv-1'), onCreditNotes: [], ...overrides })
@@ -23,8 +23,8 @@ describe('a credit note per invoice from the decided lines (FIN-070)', () => {
       ['inv-2', 33_333],
     ])
     const [first, second] = plan.notes
-    expect(first!.causale).toBe('Nota di credito: Reso merce - RMA RMA-2026-0001 - rif. fattura n. FT-2026-00001 del 15/10/2026 (art. 26 DPR 633/1972)')
-    expect(first!.lines[0]).toMatchObject({ returnLineId: 'l10', pieces: 2, core: { kind: 'GOODS', description: 'Reso RMA-2026-0001 riga 10: Giacca SEED-JKT-01 nero, taglia 50', quantity: '2.0000', unitPrice: '250.000000', itemCode: 'SEED-JKT-01-BLK-50', uom: 'PZ', vat: { kind: 'TAXABLE', rate: 22 } } })
+    expect(first!.causale).toBe('Nota di credito: Reso merce - reso #3 - rif. fattura n. FT-2026-00001 del 15/10/2026 (art. 26 DPR 633/1972)')
+    expect(first!.lines[0]).toMatchObject({ returnLineId: 'l10', pieces: 2, core: { kind: 'GOODS', description: 'Reso #3 riga 10: Giacca SEED-JKT-01 nero, taglia 50', quantity: '2.0000', unitPrice: '250.000000', itemCode: 'SEED-JKT-01-BLK-50', uom: 'PZ', vat: { kind: 'TAXABLE', rate: 22 } } })
     // The pieces × the price per piece give back exactly the decided credit (the totals' rounding, to the cent).
     expect(second!.lines[0]!.core.unitPrice).toBe('111.110000')
     expect(computeInvoiceTotals(second!.lines.map((entry) => entry.core), 'NET', 'EUR').netTotal).toBe(33_333)

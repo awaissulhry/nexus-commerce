@@ -9,6 +9,7 @@ import { COST_KINDS, type CostLine, type NcrRecord } from '../../api'
 import { costDraftHeld, costEditHeld, majorText, minorOf, NEW_COST, recordHref, type CostDraft, type NcrRecordActions, type NcrRecordModel } from '../view-model'
 import { CellMark, type RecordWords } from './words'
 import { formatMoney } from '../../../../../lib/i18n/format'
+import { TypedInput } from '../../../../../lib/typed-cell/TypedInput'
 import { DEFAULT_LOCALE, localeOf } from '../../../../../lib/i18n/locales'
 
 /**
@@ -96,16 +97,14 @@ export function CostTab({ model, record, words, actions }: { model: NcrRecordMod
         ),
         typed ? (
           <span className="fw-ncr-r-row fw-ncr-cost-words">
-            <Input
+            <TypedInput
+              of={`${line.id}:description`}
               size="xs"
-              aria-label={r('cost.cellWords', { seq: line.seq })}
-              defaultValue={line.description ?? ''}
-              key={`${line.id}:${line.version}:d`}
+              what={r('cost.cellWords', { seq: line.seq })}
+              says={line.description ?? ''}
               maxLength={200}
-              onBlur={(event) => {
-                const next = event.target.value.trim()
-                if (next !== (line.description ?? '')) act.current?.cost?.onCell?.(line.id, { description: next || null }, 'description')
-              }}
+              failed={cost.cells[`${line.id}:description`]?.state === 'failed'}
+              onWrite={(text) => act.current?.cost?.onCell?.(line.id, { description: text.trim() || null }, 'description')}
             />
             <CellMark cell={cost.cells[`${line.id}:description`]} />
           </span>
@@ -115,16 +114,22 @@ export function CostTab({ model, record, words, actions }: { model: NcrRecordMod
         source,
         typed ? (
           <span className="fw-ncr-r-row fw-ncr-cost-amount">
-            <Input
+            <TypedInput
+              of={`${line.id}:amount`}
               size="xs"
               inputMode="decimal"
-              aria-label={r('cost.cellAmount', { seq: line.seq })}
-              defaultValue={line.amount === undefined ? '' : majorText(line.amount)}
-              key={`${line.id}:${line.version}:a`}
+              what={r('cost.cellAmount', { seq: line.seq })}
+              says={line.amount === undefined ? '' : majorText(line.amount)}
+              plain={(text) => {
+                const typed = minorOf(text)
+                return typed === null ? text.trim() : majorText(typed)
+              }}
               className="fw-ncr-r-qty"
-              onBlur={(event) => {
-                const next = minorOf(event.target.value)
-                if (next !== null && next !== line.amount) act.current?.cost?.onCell?.(line.id, { amount: next }, 'amount')
+              failed={cost.cells[`${line.id}:amount`]?.state === 'failed'}
+              onWrite={(text) => {
+                const next = minorOf(text)
+                if (next === null) return false
+                act.current?.cost?.onCell?.(line.id, { amount: next }, 'amount')
               }}
             />
             <CellMark cell={cost.cells[`${line.id}:amount`]} />

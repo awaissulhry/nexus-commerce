@@ -4,8 +4,10 @@ import { useMemo, useRef } from 'react'
 import { RotateCcw, Undo2, WifiOff } from 'lucide-react'
 import { Banner, Card, Disclosure, EmptyState, type MenuItemDef } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { CellSaveMark } from '../../../../../../lib/i18n/ds-parts'
+import { notTaken, type HalfTyped } from '../../../../../../lib/typed-cell/field'
+import { TypedInput, useHalves } from '../../../../../../lib/typed-cell/TypedInput'
 import { formatDate } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../../../list-frame/ListFrame'
@@ -79,6 +81,7 @@ function Grades({ view, model, actions, libraryManage }: { view: GradesView; mod
   const locale = useLocale()
   const held = gradesHeld(view, model.archived, libraryManage)
   const editable = held === null
+  const halves = useHalves()
   const latest = useRef({ actions, marks: model.marks })
   latest.current = { actions, marks: model.marks }
   const marksKey = JSON.stringify(model.marks)
@@ -102,7 +105,7 @@ function Grades({ view, model, actions, libraryManage }: { view: GradesView; mod
       return (
         <span className="fw-mg-cell">
           {editable ? (
-            <TextCell value={text} label={t('material.grades.cell.share', { grade: data.grade.code })} numeric suffix="%" mark={mark(data, 'share')} onCommit={(next) => commit(data, 'share', next)} />
+            <TextCell of={markKey(data.grade.id, 'share')} kept={halves} value={text} label={t('material.grades.cell.share', { grade: data.grade.code })} numeric suffix="%" mark={mark(data, 'share')} onCommit={(next) => commit(data, 'share', next)} />
           ) : (
             <span className="fw-mg-num">{`${shareText(data.share, locale)} %`}</span>
           )}
@@ -117,7 +120,7 @@ function Grades({ view, model, actions, libraryManage }: { view: GradesView; mod
       return (
         <span className="fw-mg-cell fw-mg-wide">
           {editable ? (
-            <TextCell value={text} label={t('material.grades.cell.panels', { grade: data.grade.code })} placeholder={t('material.grades.panels.every')} mark={mark(data, 'panels')} onCommit={(next) => commit(data, 'panels', next)} />
+            <TextCell of={markKey(data.grade.id, 'panels')} kept={halves} value={text} label={t('material.grades.cell.panels', { grade: data.grade.code })} placeholder={t('material.grades.panels.every')} mark={mark(data, 'panels')} onCommit={(next) => commit(data, 'panels', next)} />
           ) : (
             <span className={data.panels.length ? 'fw-mg-text' : 'fw-mg-sub'} title={data.panels.length ? panelsText(data.panels) : undefined}>
               {data.panels.length ? panelsText(data.panels) : t('material.grades.panels.every')}
@@ -162,7 +165,7 @@ function Grades({ view, model, actions, libraryManage }: { view: GradesView; mod
       }),
     ]
     // The cells read the marks through `latest`; a change of them redraws the cells.
-  }, [t, locale, editable, held, rows, marksKey, model.busy])
+  }, [t, locale, editable, held, rows, marksKey, model.busy, halves])
 
   const count = gradesCount(view)
   const selected = model.selected
@@ -247,28 +250,10 @@ function Grades({ view, model, actions, libraryManage }: { view: GradesView; mod
 }
 
 /** A text cell: typed freely, saved when it is left or on Enter (Esc puts the stored value back). */
-function TextCell({ value, label, numeric, suffix, placeholder, mark, onCommit }: { value: string; label: string; numeric?: boolean; suffix?: string; placeholder?: string; mark?: GradeMark; onCommit: (next: string) => void }) {
+function TextCell({ of, kept, value, label, numeric, suffix, placeholder, mark, onCommit }: { of: string; kept: Map<string, HalfTyped>; value: string; label: string; numeric?: boolean; suffix?: string; placeholder?: string; mark?: GradeMark; onCommit: (next: string) => void }) {
   return (
     <span className="fw-mg-input">
-      <Input
-        size="xs"
-        // A refusal puts the stored value back in the field (the mark says why).
-        key={`${value}|${mark?.state ?? ''}`}
-        defaultValue={value}
-        aria-label={label}
-        placeholder={placeholder}
-        inputMode={numeric ? 'decimal' : undefined}
-        onBlur={(event) => {
-          if (event.target.value !== value) onCommit(event.target.value)
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter' && event.key !== 'Escape') return
-          event.preventDefault()
-          const input = event.currentTarget
-          if (event.key === 'Escape') input.value = value
-          setTimeout(() => input.blur(), 0)
-        }}
-      />
+      <TypedInput of={of} kept={kept} inGrid size="xs" what={label} says={value} plain={(text) => text} placeholder={placeholder} inputMode={numeric ? 'decimal' : undefined} back failed={notTaken(mark)} onWrite={(text) => onCommit(text)} />
       {suffix && <span className="fw-mg-sub" aria-hidden>{suffix}</span>}
     </span>
   )

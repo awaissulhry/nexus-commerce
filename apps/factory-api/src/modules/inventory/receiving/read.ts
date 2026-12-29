@@ -13,7 +13,7 @@ import { serverClock } from '../../../core/time'
 import { asTenantSystem } from '../../production/bundles/codes'
 import { stationPrinterOf } from '../../production/bundles/store'
 import { stockContextOf } from '../ledger/access'
-import { byId, dec, HIDE_COLUMNS, ids, LOT_COLUMNS, readColours, readEarlierLots, readItems, readOrderLines, RECEIPT_COLUMNS, RECEIPT_LINE_COLUMNS, type Reader } from '../receipts/store'
+import { byId, dec, HIDE_COLUMNS, ids, LOT_COLUMNS, readColours, readEarlierLots, readItems, readOrderLines, RECEIPT_COLUMNS, RECEIPT_LINE_COLUMNS, type Reader, expectedOf, type OrderLineCame } from '../receipts/store'
 // B-W2b-GF5 (G140): the tablet shows the tolerance the receipt decides with (the line's own, else the delivery tolerance).
 import { differenceTolerance, lineTolerancesOf, receivingOrderWhere, toleranceShown, underShown } from '../../purchasing/receiving'
 
@@ -43,8 +43,8 @@ export async function supplierNames(caller: CommandCaller, context: FloorContext
 }
 
 /** One line still expected: what was ordered, what came, what is open, the most taken without a reason. B-W2b-GF5 (G140): with the tolerance the receipt decides on. */
-function openOf(line: { quantity: { toString(): string }; baseQuantity: { toString(): string }; confirmedQuantity: { toString(): string } | null }, received: Decimal, tolerance: { readonly tolerancePct: string | null; readonly underPct: string | null }) {
-  const expected = expectedBaseOf({ quantity: line.quantity.toString(), baseQuantity: line.baseQuantity.toString(), confirmedQuantity: line.confirmedQuantity?.toString() ?? null })
+function openOf(line: OrderLineCame, received: Decimal, tolerance: { readonly tolerancePct: string | null; readonly underPct: string | null }) {
+  const expected = expectedOf(line, received)
   const difference = lineDifference({ expected, receivedBefore: received, receiving: '0', ...tolerance })
   return { expected, open: Dec.max(ZERO, expected.minus(received)), upTo: Dec.max(ZERO, new Dec(difference.upTo).minus(received)), complete: difference.complete && received.greaterThan(0) }
 }
@@ -224,7 +224,7 @@ export async function floorReceipt(
       const before = receipt.status === 'POSTED' ? received.minus(dec(line.baseQuantity)) : received
       const difference = orderLine
         ? lineDifference({
-            expected: expectedBaseOf({ quantity: orderLine.quantity.toString(), baseQuantity: orderLine.baseQuantity.toString(), confirmedQuantity: orderLine.confirmedQuantity?.toString() ?? null }),
+            expected: expectedOf(orderLine, received, receipt.status === 'POSTED' ? undefined : { area: line.baseQuantity, hides: line.hideCount ?? 0 }),
             receivedBefore: before,
             receiving: line.baseQuantity.toString(),
             ...differenceTolerance(read.tolerances.get(orderLine.id), orderLine.areaTolerancePct),

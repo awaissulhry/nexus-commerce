@@ -25,7 +25,7 @@ import { LINK_HEADER } from '../../../platform/links/authenticator'
 import { instructionsFor } from '../../sales/deposits/deposits'
 import { systemContext } from '../../../platform/outbox/system'
 import { SECRET_PURPOSES, storeSecret } from '../../../platform/secrets/store'
-import { afterIntentFinished, syncPayTask } from './follow-up'
+import { afterIntentFinished, receiptsAgain, syncPayTask } from './follow-up'
 import { createPaymentsRuntime, usePayments, type PaymentsRuntime } from './runtime'
 import { applyIntentEvent } from './webhook'
 
@@ -379,12 +379,26 @@ describe('paying an invoice by link, on the FAKE provider (FIN-123)', { timeout:
     expect(await admin(`SELECT count(*)::int AS n FROM "Payment" WHERE "externalRef" = $1`, [intent!.providerRef])).toEqual([{ n: 1 }])
   })
 
+  const told = () => admin<Json>(`SELECT status::text AS status, "recordId" FROM "Task" WHERE title LIKE 'Di’ a %' AND "recordType" = 'Party'`)
   it('the receipt goes to the link’s address on the invoice’s thread; the page says Paid', async () => {
     // A receipt names the sum: held while who paid sees no prices (and it is written down why), sent once they do.
     const [paidBy] = await admin<{ email: string }>(`SELECT l.email FROM "PaymentIntent" i JOIN "OneOffLink" l ON l.id = i."linkId" WHERE i.id = $1`, [paidIntent])
     await withLoginWithoutPrices(h.database, { tenantId: A.tenant, partyId: A.P1, email: paidBy!.email }, async () => {
       expect(await afterIntentFinished(system(), paidIntent, newId(), runtime)).toMatchObject({ receipt: 'held' })
+      // Somebody is asked to tell them, once; a change at the customer that helps nothing sends nothing.
+      expect(await receiptsAgain(system(), A.P1, newId())).toBe(0)
+      expect(await told()).toEqual([{ status: 'OPEN', recordId: A.P1 }])
     })
+    // Their payment taken back meanwhile: no receipt for it.
+    const [paid] = await admin<{ paymentId: string }>(`SELECT "paymentId" FROM "PaymentIntent" WHERE id = $1`, [paidIntent])
+    const paymentIs = (status: string) => h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Payment" SET status = '${status}' WHERE id = '${paid!.paymentId}'; COMMIT;`)
+    await paymentIs('VOIDED')
+    expect(await receiptsAgain(system(), A.P1, newId())).toBe(0)
+    await paymentIs('RECEIVED')
+    // Now who paid may see prices: the receipt goes by itself, and the task is done.
+    expect(await receiptsAgain(system(), A.P1, newId())).toBe(1)
+    expect(await told()).toEqual([{ status: 'DONE', recordId: A.P1 }])
+    expect(await receiptsAgain(system(), A.P1, newId())).toBe(0)
     const after = await afterIntentFinished(system(), paidIntent, newId(), runtime)
     expect(after).toEqual({ cancelledAtProvider: false, depositInvoice: null, receipt: 'queued' })
     const outbound = await admin<Json>(`SELECT "recordType", "recordId", "to", subject FROM "EmailOutbound" WHERE "recordType" = 'Invoice' AND "recordId" = $1 AND subject LIKE $2`, [A.FT1, '%FT-2026-00001%'])
