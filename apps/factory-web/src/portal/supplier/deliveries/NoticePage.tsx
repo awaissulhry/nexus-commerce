@@ -266,10 +266,18 @@ function NoticeContainer({ id }: { id: string | null }) {
     if (busy) return
     if (step === 'review') {
       if (!page || !notice || changing) return
-      if (sendHeld(page, sendNote, facts)) return
+      if (sendHeld(page, sendNote, facts, terms)) return
       setBusy(true)
-      const values = { version: notice.version, note: blank(sendNote) }
       try {
+        // The days and the paper's number as they stand on this step go in first; the send is for what was saved.
+        let version = notice.version
+        if (termsChanged(terms, notice)) {
+          const typed = termsBody(terms)
+          const saved = await updateNotice(api, notice.id, { version, ...typed }, keyFor('terms', { version, values: typed }))
+          setPage(saved)
+          version = saved.notice.version
+        }
+        const values = { version, note: blank(sendNote) }
         const sent = await sendNotice(api, notice.id, values, keyFor('send', values))
         wrote(sent)
         setDone({ id: sent.notice.id, number: sent.notice.number ?? '', expectedDate: sent.notice.expectedDate, site: sent.site?.name ?? null })
