@@ -5,6 +5,7 @@ import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { AGREED_WORDS, priceText, samePrice } from '@nexus/factory-domain/pricing/agreed'
 import { PRICES_WRITE_WORDS } from '@nexus/factory-domain/pricing/write-words'
+import type { OrderSnapshot } from '@nexus/factory-domain/sales/amendments/amendments'
 import type { BackBody, OfficeLinePriceBody, OwnPriceBody, PriceLineView, TakeFactoryBody } from '@nexus/factory-domain/pricing/contracts'
 import { PORTAL_SALES_ORDERS_ASK } from '@nexus/factory-domain/sales/change-requests/permissions'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
@@ -291,14 +292,16 @@ async function officeLineView(caller: CommandCaller, orderId: string, lineId: st
  * order waits for a yes nobody was asked for. Quietly: prices are typed one after the other, and the customer gets ONE mail for them.
  * The price the customer gave for the line itself (its own price in the portal) is its yes already: nobody is asked for that.
  */
-async function amendLinePrice(caller: CommandCaller, found: Awaited<ReturnType<typeof orderLineFor>>, input: { readonly price: string; readonly priceSource: 'AGREED' | 'HAND'; readonly agreedUnitPrice: string | null; readonly reason: string; readonly freeReason?: string | undefined }, idempotencyKey?: string): Promise<void> {
+async function amendLinePrice(caller: CommandCaller, found: Awaited<ReturnType<typeof orderLineFor>>, input: { readonly price: string; readonly priceSource: 'AGREED' | 'HAND'; readonly agreedUnitPrice: string | null; readonly reason: string; readonly freeReason?: string | undefined; readonly undo?: true | undefined }, idempotencyKey?: string): Promise<void> {
   const { order, goods, line } = found
   if (!LINES_CHANGE.has(order.status)) throw new ConflictError(PRICES_WRITE_WORDS.frozenLine.en)
   const customerSaidYes = (await caller.withClient((client) => theirOwnPrices(client, order, [{ ...line, unitPrice: input.price }]))).has(line.id)
+  const undone = input.undo === true && (await stoodBefore(caller, order.id, line.id, input.price))
   await applyAmendment(
     caller,
     order.id,
     {
+      ...(undone ? { askCustomer: false } : {}),
       // The line's version was checked (`factory.version`); the order's own too: a line added since is never taken for one left out.
       version: order.version,
       reason: input.reason,
@@ -309,8 +312,9 @@ async function amendLinePrice(caller: CommandCaller, found: Awaited<ReturnType<t
     idempotencyKey,
     {
       customerSaidYes,
+      asksItself: true,
       asks: async (context, read) => {
-        const ask = await askAgainStep(caller, context, read, 'HERE')
+        const ask = undone ? null : await askAgainStep(caller, context, read, 'HERE')
         const why = input.freeReason
         if (!why) return ask
         return async (tools: CommandTools) => {
@@ -320,6 +324,37 @@ async function amendLinePrice(caller: CommandCaller, found: Awaited<ReturnType<t
       },
     },
   )
+}
+
+/** How long after a change its Undo is one: the message with the button is gone long before. */
+const UNDO_MS = 15 * 60_000
+
+/**
+ * Whether this very price stood on the line until this person changed it a moment ago, with the customer's yes, and since then nothing moved but prices
+ * and nobody asked the customer anything. Only that makes an Undo: a price that goes up in any other way asks the customer. A yes that came since was given
+ * to the order with the lower price. Read from the order's newest changes back, as long as they are this person's own.
+ */
+async function stoodBefore(caller: CommandCaller, orderId: string, lineId: string, price: string): Promise<boolean> {
+  const { actorId } = officeContextOf(caller)
+  const since = serverClock.now().getTime() - UNDO_MS
+  return caller.withClient(async (client) => {
+    const changes = await client.salesOrderAmendment.findMany({ where: { orderId }, orderBy: { revision: 'desc' }, take: 100, select: { id: true, revision: true, createdAt: true, createdById: true, reacceptanceNeeded: true, before: true, after: true } })
+    const piecesIn = (snapshot: unknown): string => JSON.stringify((snapshot as OrderSnapshot).lines.map((line) => [line.id, line.quantity, line.closedShortQuantity]).sort())
+    const priceIn = (snapshot: unknown): string | null => (snapshot as OrderSnapshot).lines.find((line) => line.id === lineId)?.unitPrice ?? null
+    let first: (typeof changes)[number] | null = null
+    for (const change of changes) {
+      if (change.createdById !== actorId || change.createdAt.getTime() < since) break
+      if (!samePrice(priceIn(change.before), priceIn(change.after))) first = change
+    }
+    if (first === null || !samePrice(priceIn(first.before), price)) return false
+    const from = first
+    const later = changes.filter((change) => change.revision >= from.revision)
+    if (later.some((change) => change.reacceptanceNeeded) || piecesIn(from.before) !== piecesIn(changes[0]!.after)) return false
+    const questions = [{ recordType: 'SalesOrderAmendment', recordId: { in: later.map((change) => change.id) } }, { recordType: 'SalesOrder', recordId: orderId, createdAt: { gte: from.createdAt } }]
+    if ((await client.approvalRequest.count({ where: { OR: questions } })) > 0) return false
+    const asked = await client.salesOrderAmendment.findFirst({ where: { orderId, revision: { lt: first.revision }, reacceptanceNeeded: true }, orderBy: { revision: 'desc' }, select: { id: true } })
+    return asked === null || (await client.approvalRequest.count({ where: { recordType: 'SalesOrderAmendment', recordId: asked.id, status: 'APPROVED' } })) > 0
+  })
 }
 
 /** The history row of a line that is free from now on, with its words. */
@@ -356,7 +391,7 @@ export async function setOfficeLinePrice(caller: CommandCaller, lineId: string, 
   // Its first price is no change of the order: it may come after the goods left too, and the customer is asked with the last one (sales/order-price).
   // The same while they still think about it: another price is asked in place of the one before, so they never have two questions about it.
   else if (found.line.priceToFollow || (await priceIsAsked(caller, found.order.id))) await giveLinePrice(caller, found.order.id, { lineId: found.line.id, version: body.version, price, agreed }, body.freeReason, idempotencyKey)
-  else await amendLinePrice(caller, found, { price, priceSource: 'HAND', agreedUnitPrice: agreed, reason: PRICES_WRITE_WORDS.typed, freeReason: body.freeReason }, idempotencyKey)
+  else await amendLinePrice(caller, found, { price, priceSource: 'HAND', agreedUnitPrice: agreed, reason: PRICES_WRITE_WORDS.typed, freeReason: body.freeReason, undo: body.undo }, idempotencyKey)
   return { line: await officeLineView(caller, body.orderId, lineId) }
 }
 
@@ -380,7 +415,7 @@ export async function backToAgreedPrice(caller: CommandCaller, lineId: string, b
     if (live.offer) return { line: await officeLineView(caller, body.orderId, lineId) }
     if (found.line.priceSource !== 'AGREED' || !samePrice(found.line.agreedUnitPrice?.toString() ?? null, agreed)) await setLineSource(caller, found, { version: body.version, priceSource: 'AGREED', agreedUnitPrice: agreed }, idempotencyKey)
   } else if (await priceIsAsked(caller, found.order.id)) await giveLinePrice(caller, found.order.id, { lineId: found.line.id, version: body.version, price: agreed, agreed }, undefined, idempotencyKey, live.offer ? 'HAND' : 'AGREED')
-  else await amendLinePrice(caller, found, { price: agreed, priceSource: live.offer ? 'HAND' : 'AGREED', agreedUnitPrice: agreed, reason: PRICES_WRITE_WORDS.back }, idempotencyKey)
+  else await amendLinePrice(caller, found, { price: agreed, priceSource: live.offer ? 'HAND' : 'AGREED', agreedUnitPrice: agreed, reason: PRICES_WRITE_WORDS.back, undo: body.undo }, idempotencyKey)
   return { line: await officeLineView(caller, body.orderId, lineId) }
 }
 
