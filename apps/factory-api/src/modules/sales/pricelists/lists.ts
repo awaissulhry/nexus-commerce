@@ -347,14 +347,16 @@ export async function setCustomers(caller: CommandCaller, listId: string, action
     if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'Some customers cannot be changed.', issues)
     const today = await ownDay(tx, list.companyId, now) // a price list counts on the day of its company
     if (action === 'add' && body.validFrom !== undefined && body.validFrom > today) throw new ValidationError(noLaterDay(today), [{ path: 'body/validFrom', message: noLaterDay(today) }])
-    // A customer whose own list is another company's keeps it there: with the company of this one, it goes into their terms. So it does on a day
-    // that had a list already, given and taken away: their history keeps one a day.
+    // A list of one company says nothing of the others. A customer of every company whose own list is another company's, or every company's, keeps it
+    // there: with the company of this one, it goes into their terms. So it does on a day that had a list already, given and taken away: their history
+    // keeps one a day.
     const hadToday = new Set((await tx.partyPriceListAssignment.findMany({ where: { partyId: { in: ids }, validTo: { gte: dayValue(today) } }, select: { partyId: true } })).map((row) => row.partyId))
     const theirs = new Map((await tx.priceList.findMany({ where: { id: { in: parties.flatMap((party) => (party.priceListId ? [party.priceListId] : [])) } }, select: { id: true, companyId: true } })).map((row) => [row.id, row.companyId]))
-    const elsewhere = (party: { readonly id: string; readonly priceListId: string | null }): boolean => {
-      if (list.companyId !== null && party.priceListId === null && hadToday.has(party.id)) return true
-      const companyId = party.priceListId === null ? null : (theirs.get(party.priceListId) ?? null)
-      return list.companyId !== null && companyId !== null && companyId !== list.companyId
+    const elsewhere = (party: { readonly id: string; readonly companyId: string | null; readonly priceListId: string | null }): boolean => {
+      if (list.companyId === null) return false
+      if (party.priceListId === null) return hadToday.has(party.id)
+      const companyId = theirs.get(party.priceListId) ?? null
+      return companyId === null ? party.companyId === null : companyId !== list.companyId
     }
     const changed = parties.filter((party) => (action === 'add' ? party.priceListId !== listId && !elsewhere(party) : party.priceListId === listId))
     const here = action === 'add' && list.companyId !== null ? parties.filter(elsewhere) : []

@@ -441,6 +441,27 @@ describe('for one customer', () => {
     expect(await found(cap, who, TODAY, companyB)).toBe('29')
   })
 
+  it('a list of one company given to a customer who has one of every company holds with that company alone; taken away, the first holds again', async () => {
+    const [who, cap] = [await customer('T-EVERYWHERE'), await product('T-EVERYWHERE-CAP')]
+    const given = async (code: string, companyId: string | null) => {
+      const { list } = await ok('writer', 'POST', '/sales/price-lists', { companyId, code, name: `Demo ${code}`, kind: 'CUSTOMER', currency: 'EUR' }, 201)
+      return { id: list.id as string, page: (await ok('writer', 'POST', `/sales/price-lists/${list.id}/customers`, { partyIds: [who] })).list as Json }
+    }
+    const wide = await given('T-WIDE', null)
+    await ok('writer', 'POST', '/sales/first-price', price(cap, '9', { partyId: who }), 201)
+    expect([await found(cap, who), await found(cap, who, TODAY, companyB)]).toEqual(['9', '9'])
+
+    const atB = await given('T-ONLY-B', companyB)
+    expect(atB.page.customers).toMatchObject([{ id: who, atCompanies: [{ id: companyB }] }])
+    // The new list has no price for it yet; with the first company nothing moved, and the page of the wide list says where it does not hold.
+    expect([await found(cap, who), await found(cap, who, TODAY, companyB)]).toEqual(['9', null])
+    expect((await ok('writer', 'GET', `/sales/price-lists/${wide.id}`)).list.customers).toMatchObject([{ id: who, notAt: [{ id: companyB }] }])
+
+    await ok('writer', 'POST', `/sales/price-lists/${atB.id}/customers/remove`, { partyIds: [who] })
+    expect([await found(cap, who), await found(cap, who, TODAY, companyB)]).toEqual(['9', '9'])
+    await ok('writer', 'POST', `/sales/price-lists/${wide.id}/customers/remove`, { partyIds: [who] })
+  })
+
   it('one person takes a list away while another gives the next one: what the other gave stays, and the first is told', async () => {
     const [who, cap] = [await customer('T-CROSS'), await product('T-CROSSED')]
     await ok('writer', 'POST', '/sales/first-price', price(cap, '9', { partyId: who }), 201)

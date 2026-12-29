@@ -374,7 +374,7 @@ export const payContract = defineContract({
   response: one,
 })
 /** "It is this one": the movement of the bank and the invoice it paid, the day from the bank. */
-export const payFromBankContract = defineContract({ params: invoiceParams, body: input({ version: version(), matchId: id(), periodLockOverride: periodLockOverride.optional() }), response: one })
+export const payFromBankContract = defineContract({ params: invoiceParams, body: input({ version: version(), matchId: id(), /** The bank paid it less these claims, to the cent. */ lessClaims: z.array(id()).max(50).optional(), periodLockOverride: periodLockOverride.optional() }), response: one })
 export const acceptContract = defineContract({ params: matchParams, body: input({ version: version(), note: reason() }), response: one })
 
 export const bulkApproveContract = defineContract({

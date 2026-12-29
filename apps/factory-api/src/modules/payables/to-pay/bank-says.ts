@@ -8,7 +8,8 @@ import { groupToday } from '../../../core/today'
 
 /**
  * What the bank says of supplier invoices that are still open here: a movement out that a person accepted for one, or that the matching found
- * for it (by its number, or its amount and whose account it went to; an equal amount alone says nothing). Nobody pays such an invoice again
+ * for it (by its number, also when another invoice asks the same sum by chance; or by its amount and whose account it went to; an equal amount
+ * alone says nothing). Nobody pays such an invoice again
  * without a word: the list says it beside the invoice, "I paid it" and the payment list of the week ask, and one press takes the day from the
  * bank (../approval.ts payFromBank).
  */
@@ -42,7 +43,7 @@ export async function bankSaysOf(db: Reader, invoices: readonly Pick<InvoiceRow,
   const ids = invoices.map((invoice) => invoice.id)
   if (ids.length === 0) return said
   const matches = await db.bankMatch.findMany({
-    where: { AND: [namesSupplierInvoice(ids)], reversedAt: null, OR: [{ acceptedAt: { not: null } }, { confidence: { in: ['HIGH', 'MEDIUM'] } }] },
+    where: { AND: [namesSupplierInvoice(ids)], reversedAt: null, OR: [{ acceptedAt: { not: null } }, { confidence: { in: ['HIGH', 'MEDIUM'] } }, { reasons: { has: 'NUMBER_IN_REFERENCE' } }] },
     select: { id: true, supplierInvoiceId: true, moreSupplierInvoiceIds: true, acceptedAt: true, confidence: true, bankLine: { select: { id: true, companyId: true, amount: true, bookedOn: true, valueOn: true, bankReference: true } } },
     orderBy: { id: 'asc' },
   })
@@ -54,7 +55,7 @@ export async function bankSaysOf(db: Reader, invoices: readonly Pick<InvoiceRow,
   const asksOf = await askedOf(db, [...invoices, ...others], credits)
   const numbers = new Map((await db.supplierInvoice.findMany({ where: { id: { in: matches.flatMap((match) => (match.moreSupplierInvoiceIds.length > 0 ? invoicesOfMatch(match) : [])) } }, select: { id: true, number: true } })).map((row) => [row.id, row.number]))
   // One a person accepted first, then the surest, then the latest.
-  const rank = (match: (typeof matches)[number]): string => `${match.acceptedAt ? 0 : match.confidence === 'HIGH' ? 1 : 2}`
+  const rank = (match: (typeof matches)[number]): string => `${match.acceptedAt ? 0 : match.confidence === 'HIGH' ? 1 : match.confidence === 'MEDIUM' ? 2 : 3}`
   for (const match of [...matches].sort((a, b) => rank(a).localeCompare(rank(b)) || b.bankLine.bookedOn.getTime() - a.bankLine.bookedOn.getTime())) {
     if (match.bankLine.amount >= 0) continue
     const named = invoicesOfMatch(match)

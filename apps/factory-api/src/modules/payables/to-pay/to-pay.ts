@@ -8,6 +8,7 @@ import { payableOf } from '@nexus/factory-domain/payables/proposal/rules'
 import { needsSecondApproval } from '@nexus/factory-domain/payables/proposal/approvals'
 import { PAYABLES_PAY } from '@nexus/factory-domain/payables/permissions'
 import type { InvoiceStatus } from '@nexus/factory-domain/payables/rules'
+import { claimsLeftOff } from '@nexus/factory-domain/payables/to-pay/claims'
 import { byDueDay, toPayPartOf, toPayStateOf } from '@nexus/factory-domain/payables/to-pay/rules'
 import { PAYMENTS_BANK_MATCH } from '@nexus/factory-domain/payments/bank/permissions'
 import { isOwnReference } from '@nexus/factory-domain/payments/payments'
@@ -22,7 +23,7 @@ import { weekEnd } from '../invoices'
 import { dayDate, dayOf, INVOICE_COLUMNS, officeOf, peopleNames, scopeOf, type InvoiceRow, type Reader } from '../store'
 import { unacceptedOf } from '../views'
 import { bankSaysOf, invoicesOfMatch, namesSupplierInvoice, type BankSays } from './bank-says'
-import { claimsBeside, keptRows, keptView, wentOutOf } from './claims'
+import { claimsBeside, keptRows, keptView, wentOutOf, type ClaimBeside } from './claims'
 import { dayToSay, groupToday } from '../../../core/today'
 
 /**
@@ -54,11 +55,11 @@ async function whatFor(db: Reader, ids: readonly string[]) {
 }
 
 /** What the bank says of a row; `may`: this person says that it is this one (the payment and the bank's line, both rights over the whole company). */
-function bankView(says: BankSays | undefined, context: ReturnType<typeof officeOf>, row: Pick<InvoiceRow, 'companyId'>) {
+function bankView(says: BankSays | undefined, context: ReturnType<typeof officeOf>, row: Pick<InvoiceRow, 'companyId'>, goesOut: number, claims: readonly ClaimBeside[]) {
   if (!says) return null
   const actor = actorOf(context)
   const may = can(actor, PAYABLES_PAY, { companyId: row.companyId }) && can(actor, PAYMENTS_BANK_MATCH, { companyId: row.companyId }) && reachesEveryParty(actor, PAYMENTS_BANK_MATCH, { companyId: row.companyId })
-  return { matchId: says.matchId, lineId: says.lineId, day: says.day, amount: asMoney('cost', says.amount), accepted: says.accepted, fits: says.fits !== null, together: says.together.map((other) => other.number), may }
+  return { matchId: says.matchId, lineId: says.lineId, day: says.day, amount: asMoney('cost', says.amount), accepted: says.accepted, fits: says.fits !== null, together: says.together.map((other) => other.number), less: says.fits === null && says.together.length === 0 ? claimsLeftOff(goesOut - says.amount, claims) : [], may }
 }
 
 export async function toPay(caller: CommandCaller, query: { readonly companyId?: string | undefined }) {
@@ -133,7 +134,7 @@ export async function toPay(caller: CommandCaller, query: { readonly companyId?:
             creditNotes: (creditNotes.get(row.id) ?? []).map((credit) => ({ ...credit, amount: asMoney('cost', credit.amount) })),
             claims: (claims.get(row.id) ?? []).map((claim) => ({ id: claim.id, number: claim.number, status: claim.status, net: asMoney('cost', claim.net), gross: asMoney('cost', claim.gross), keep: claim.keep, creditHere: claim.creditHere })),
             transfer: asMoney('cost', transferOf(row, creditNotes.get(row.id) ?? [])),
-            bankSays: bankView(bank.get(row.id), context, row),
+            bankSays: bankView(bank.get(row.id), context, row, transferOf(row, creditNotes.get(row.id) ?? []), claims.get(row.id) ?? []),
           },
         ]
       })

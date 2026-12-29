@@ -6,7 +6,7 @@ import type { CommandTools } from '../../core/command'
 import { inOrder } from './history'
 import { RefusedError } from './invoices'
 import { lockProposals, PROPOSAL_RECORD, proposalChanged } from './proposal/proposals'
-import { RECORD, type InvoiceRow, type Reader } from './store'
+import { holdCreditNotes, RECORD, type InvoiceRow, type Reader } from './store'
 
 /**
  * What goes with a supplier invoice that is said paid, inside the same command (./approval.ts payInvoice, ./to-pay/pay.ts takeBackPaid):
@@ -187,7 +187,7 @@ async function settleCredit(tools: CommandTools, credit: CreditRow, invoiceId: s
 
 /** The credit notes of an invoice, taken first of all, before the claims and the payment lists: the order everybody takes them in (a press on a credit note holds its own row already). */
 export const lockCredits = async (tools: Pick<CommandTools, 'tx'>, invoiceId: string): Promise<void> => {
-  await tools.tx.$queryRaw`SELECT id FROM "SupplierInvoice" WHERE "creditOfId" = ${invoiceId}::uuid ORDER BY id FOR UPDATE`
+  await holdCreditNotes(tools.tx, [invoiceId])
 }
 
 /** The invoice's payment is taken back: the credit notes settled with it are open again too, whatever day they were settled on. */
