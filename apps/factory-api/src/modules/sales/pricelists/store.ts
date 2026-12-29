@@ -289,8 +289,8 @@ export const versionViewOf = (row: ListVersionRow, entries: number) => ({
 })
 
 /**
- * The customers who have one of these lists by their terms with one company (PartyCompanyTerms), those this person reads; one that has the list
- * anyway (Party.priceListId) is not named twice.
+ * The customers who have one of these lists by their terms with one company (PartyCompanyTerms), those this person reads at that company; one that
+ * has the list anyway (Party.priceListId) is not named twice.
  */
 export async function byTermsOf(db: Reader, actor: Actor, listIds: readonly string[]) {
   if (listIds.length === 0) return []
@@ -301,7 +301,7 @@ export async function byTermsOf(db: Reader, actor: Actor, listIds: readonly stri
   })
   const found = new Map<string, { readonly listId: string; readonly party: Omit<(typeof rows)[number]['party'], 'priceListId'>; readonly companies: { id: string; name: string }[] }>()
   for (const { priceListId: listId, party: { priceListId: own, ...party }, company: at } of rows) {
-    if (listId === null || own === listId) continue
+    if (listId === null || own === listId || !can(actor, PRICE_LISTS_VIEW, { companyId: at.id, partyId: party.id })) continue
     const company = { id: at.id, name: at.tradeName?.trim() || at.legalName }
     const known = found.get(`${listId}|${party.id}`)
     if (known) known.companies.push(company)

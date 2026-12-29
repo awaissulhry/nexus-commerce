@@ -1,4 +1,5 @@
 import type { FastifyRequest } from 'fastify'
+import { customerOrderRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -189,12 +190,12 @@ async function targetOf(db: Reader, body: MeasureLinkBody) {
     throw new ValidationError('Name the measurement profile or the made-to-measure order line.', [{ path: 'body/profileId', message: 'Exactly one of profileId and salesOrderLineId.' }])
   }
   if (body.salesOrderLineId !== undefined) {
-    const line = await db.salesOrderLine.findUnique({ where: { id: body.salesOrderLineId }, select: { id: true, measurementProfileId: true, order: { select: { companyId: true, partyId: true, number: true } } } })
+    const line = await db.salesOrderLine.findUnique({ where: { id: body.salesOrderLineId }, select: { id: true, measurementProfileId: true, order: { select: { companyId: true, partyId: true, customerRef: true, customerSeq: true } } } })
     if (!line) throw new NotFoundError('Order line not found.')
     if (!line.measurementProfileId) throw new InvalidStateError('This order line is not made to measure: it has no measurement profile.')
     const profile = await db.measurementProfile.findUnique({ where: { id: line.measurementProfileId }, select: PROFILE_COLUMNS })
     if (!profile) throw notFound()
-    return { profile, companyId: line.order.companyId, orderNumber: line.order.number, salesOrderLineId: line.id }
+    return { profile, companyId: line.order.companyId, orderNumber: customerOrderRefOf(line.order), salesOrderLineId: line.id }
   }
   if (!body.companyId) throw new ValidationError('Name the company that asks for the measurements.', [{ path: 'body/companyId', message: 'Required with a measurement profile.' }])
   const [profile, company] = await Promise.all([

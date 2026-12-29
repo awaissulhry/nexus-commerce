@@ -393,7 +393,7 @@ describe('a product with no garment label: said before the press, and made in on
     const [was] = await admin<{ status: string }>('SELECT status::text FROM "WorkOrder" WHERE id = $1', [running.id])
     for (const status of [was!.status, 'ON_HOLD']) {
       await force('UPDATE "WorkOrder" SET status = $2::"WorkOrderStatus" WHERE id = $1', [running.id, status])
-      expect((await refused('numbering', 'PUT', `/product/styles/${style.id}/garment-tracking`, { version, tracking: 'SERIAL' }, 409)).message, status).toMatch(/runs already with its label\. The label .* is too narrow: the serial number .* That work keeps its label/)
+      expect((await refused('numbering', 'PUT', `/product/styles/${style.id}/garment-tracking`, { version, tracking: 'SERIAL' }, 409)).message, status).toMatch(/^A work order runs already with its label\. The label .* is too narrow: the serial number .* That work keeps its label/)
     }
     await force('UPDATE "WorkOrder" SET status = $2::"WorkOrderStatus" WHERE id = $1', [running.id, was!.status])
     await ofStyle(style.id)
@@ -1354,6 +1354,8 @@ describe('owr-s3-18 — the order picture’s floor stamp never fails a print', 
     // What is asked of the first order after the split is not about the part.
     await yesTo(order, companyId, [330, 530])
     expect(((await ok('sales', 'GET', `/production/orders/${part.order}/drawing-pages`)).files as Json[]).map((file) => file.fileId)).toEqual([drawing])
+    // Who may not open the order's files reads no name of one.
+    expect(((await ok('printer', 'GET', `/production/orders/${part.order}/drawing-pages`)).files as Json[]).map((file) => [file.fileId, file.name])).toEqual([[drawing, '1']])
     await closed(order)
     await closed(part.order)
   })
