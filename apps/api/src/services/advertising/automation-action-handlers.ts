@@ -34,7 +34,7 @@
 import { ACTION_HANDLERS, type ActionHandler, type ActionResult, getFieldPath } from '../automation-rule.service.js'
 import prisma from '../../db.js'
 import { personsWindow } from './person-window.js'
-import { BID_MEMORY_SELECT, bidAfterPrice, isHeldLow, isStopped, normalBidCents, normalDefaultBidCents } from './normal-bid.js'
+import { BID_MEMORY_SELECT, bidAfterPrice, isHeldLow, isStopOn, isStopped, normalBidCents, normalDefaultBidCents } from './normal-bid.js'
 import { activeRuleWindow, nowInTimezone, windowsOf } from './rule-low-hours.js'
 import { patchDynamicBidding } from './dynamic-bidding-write.js'
 // KT-P6 — the ≤3¢ suppression convention has ONE declaration, in the KT.6 blast radius.
@@ -59,7 +59,6 @@ import { isAsin } from './ads-negation-policy.js'
 import { adProductLabel, adProductOf, SPONSORED_PRODUCTS } from '@nexus/shared/ads-ad-product'
 import {
   PERSONS_TURN,
-  isStopOn,
   updateCampaignWithSync,
   updateAdGroupWithSync,
   updateAdTargetWithSync,

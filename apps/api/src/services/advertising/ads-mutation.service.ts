@@ -39,7 +39,7 @@ import { bidCostType, marketLimitsOf, marketLimitsRefusal } from '@nexus/shared/
 import { normalizeMarketplaceCode } from '../../utils/marketplace-code.js'
 import { BRAIN_STATE_ACTOR, checkAdsWriteGate, entityBoundsDenial, logGateDeny, ownLimitsSentence, sentPastSentence, type EntityBoundsCampaign, type OwnLimit, type OwnLimitKind } from './ads-write-gate.js'
 import { brainLiveCeiling, brainOwnedCampaignIds } from './bid-brain/live.js'
-import { isHeldLow, normalBidCents, type StopMark } from './normal-bid.js'
+import { STOP_IS_ON_WORDS, isHeldLow, normalBidCents, type StopMark } from './normal-bid.js'
 import { queuedWriteLever } from './ads-authority-pins.js'
 import { JOB_AFTER_HOLD_MS, PERSON_STOP_WINDOW_MS, type StopWindow } from './stop-window.js'
 import { inPress, personsWindow, type Press, type Yes } from './person-window.js'
@@ -347,8 +347,7 @@ const BID_BRAIN_ACTOR = 'automation:bid-brain'
 /** The refusal of a give-back's write on a row a stop holds now: the stop came after the give-back looked. */
 const STOPPED_AGAIN: MutationOutcome = { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: 'stopped_again' }
 /** A higher bid that nothing automatic sends now (raisesInAStop). Its writer asks again, as for one that was not saved (`isNotSent`). */
-const STOP_IS_ON: MutationOutcome = { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: 'not sent: a stop is on, and a higher bid goes out only when it has ended' }
-export const isStopOn = (o: Pick<MutationOutcome, 'error'>): boolean => o.error === STOP_IS_ON.error
+const STOP_IS_ON: MutationOutcome = { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: STOP_IS_ON_WORDS }
 const givesBack = (lowBid: LowBidWrite | null | undefined) => lowBid === 'back' || lowBid === 'base-back'
 /**
  * The other way round: a stop's low bid whose stop was lifted between the moment it was decided and the moment it is written.
