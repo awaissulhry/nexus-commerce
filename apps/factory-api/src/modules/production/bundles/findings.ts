@@ -349,7 +349,7 @@ export async function listFindings(caller: CommandCaller, query: FindingsQuery) 
 async function namedFinding(caller: CommandCaller, findingId: string, permission: Permission = PRODUCTION_BUNDLES_VIEW) {
   const context = officeOf(caller)
   const row = isUuid(findingId) ? await caller.withClient((db) => db.scanPatternFinding.findFirst({ where: { AND: [{ id: findingId }, findingScope(context)] }, select: FINDING_COLUMNS })) : null
-  if (!row) throw new NotFoundError('Finding not found.')
+  if (!row) throw new NotFoundError('Finding not found.', 'Segnalazione non trovata.')
   // B-PR-04a: with its one customer (the read above reached it already; the permission asked must too).
   const workOrder = (await caller.withClient((db) => db.workOrder.findUnique({ where: { id: row.workOrderId }, select: { companyId: true, siteId: true, partyId: true } })))!
   if (!reachesWorkOrder(actorOf(context), permission, workOrder)) throw new ForbiddenError()
@@ -363,13 +363,13 @@ export async function reviewFinding(caller: CommandCaller, findingId: string, bo
   const { context, row, scope } = await namedFinding(caller, findingId, PRODUCTION_BUNDLES_FINDINGS)
   const problems = reviewProblems(body.status, body.note)
   if (problems.length > 0) throw new ValidationError(problems[0]!, [{ path: 'body/note', message: problems[0]! }])
-  if (row.status !== 'OPEN') throw new InvalidStateError(`This finding was ${row.status.toLowerCase()} already; it is final.`)
+  if (row.status !== 'OPEN') throw new InvalidStateError(`This finding was ${row.status.toLowerCase()} already; it is final.`, row.status === 'DISMISSED' ? 'Questa segnalazione è già stata scartata: resta così.' : 'Questa segnalazione è già stata controllata: resta così.')
   const note = body.note?.trim() || null
   const { result } = await command(caller, { name: 'production.reviewScanFinding', idempotencyKey, input: { findingId, ...body }, record: { type: 'ScanPatternFinding' as const, id: row.id, expectedVersion: body.version } }, async (tools) => {
     // B-W2b-27: a person, never a rule, reviews a finding.
     assertPersonDecides(tools.context, 'SCAN_FINDING_REVIEW')
     const fresh = (await tools.tx.scanPatternFinding.findUnique({ where: { id: row.id }, select: { status: true } }))!
-    if (fresh.status !== 'OPEN') throw new InvalidStateError(`This finding was ${fresh.status.toLowerCase()} already; it is final.`)
+    if (fresh.status !== 'OPEN') throw new InvalidStateError(`This finding was ${fresh.status.toLowerCase()} already; it is final.`, fresh.status === 'DISMISSED' ? 'Questa segnalazione è già stata scartata: resta così.' : 'Questa segnalazione è già stata controllata: resta così.')
     await tools.tx.scanPatternFinding.update({ where: { id: row.id }, data: { status: body.status, reviewedAt: tools.now, reviewedById: context.actorId, reviewNote: note }, select: { id: true } })
     tools.audit({ recordType: 'ScanPatternFinding', recordId: row.id, companyId: scope.companyId, siteId: scope.siteId, before: { status: 'OPEN' }, after: { status: body.status }, ...(note ? { reason: note } : {}) })
     tools.emit({ type: 'production.scan_finding_reviewed', subject: row.id, companyId: scope.companyId, siteId: scope.siteId, payload: { findingId: row.id, siteId: row.siteId, bundleId: row.bundleId, status: body.status } })

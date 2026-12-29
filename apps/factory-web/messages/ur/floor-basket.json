@@ -562,8 +562,8 @@
     "cancel": "منسوخ کریں"
   },
   "check": {
-    "pinHolds_one": "کوالٹی: {name}، {count} منٹ باقی۔ اگلی جانچ پر PIN نہیں مانگا جائے گا۔",
-    "pinHolds_other": "کوالٹی: {name}، {count} منٹ باقی۔ اگلی جانچ پر PIN نہیں مانگا جائے گا۔",
+    "pinHolds_one": "کوالٹی: {name}، {count} منٹ باقی۔ سب ٹھیک ہو تو جانچ PIN نہیں مانگے گی۔",
+    "pinHolds_other": "کوالٹی: {name}، {count} منٹ باقی۔ سب ٹھیک ہو تو جانچ PIN نہیں مانگے گی۔",
     "size": "سائز",
     "sizeWords": "سائز {size}",
     "back": "واپس",

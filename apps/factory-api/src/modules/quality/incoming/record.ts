@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { inWords, ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError, ValidationError, type Issue, bothOf } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { areaIn, type AreaUom } from '@nexus/factory-domain/inventory/hides/area'
 import { gradeChoiceProblem, shadeChoiceProblem } from '@nexus/factory-domain/inventory/hides/grading'
@@ -42,8 +42,8 @@ import { unitShort } from '@nexus/factory-domain/product/units/words'
  * The hide's own grade and shade, and its marks as HideMark rows, are written when the decision is signed (./decide.ts).
  */
 
-export const invalid = (problems: readonly Issue[], words: string, it?: string) =>
-  new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: problem.path.startsWith('body/') ? problem.path : `body/${problem.path}` })), problems.length === 1 ? undefined : it)
+export const invalid = (problems: readonly Issue[], words: string, it: string) =>
+  new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: problem.path.startsWith('body/') ? problem.path : `body/${problem.path}` })), problems.length === 1 ? problems[0]!.words?.it : it)
 
 /** The inspection, its lot or workshop receipt, and the caller, checked for a write (its inspector, OPEN, the floor ready at the site). */
 export async function writable(caller: CommandCaller, inspectionId: string): Promise<{ row: IncomingRow; lot: LotRow | null; receipt: Subject['receipt']; context: Inspector }> {
@@ -82,7 +82,7 @@ async function markIssues(tools: CommandTools, marks: readonly MarkDraft[], kept
     const code = mark.code?.trim()
     if (mark.kind === 'DEFECT' && code) {
       const defect = defects.get(code)
-      if (!defect) issues.push({ path: `marks/${index}/code`, ...inWords(`${code} is not a defect of the library.`, `${code} non è un difetto della libreria.`) })
+      if (!defect) issues.push({ path: `marks/${index}/code`, ...inWords(`${code} is not a defect of the library.`, `${code} non è un difetto dell’elenco.`) })
       else if (defect.parentId === null) issues.push({ path: `marks/${index}/code`, ...inWords(`${code} is a category: pick one of its defects.`, `${code} è una categoria: scegli uno dei suoi difetti.`) })
       // A retired defect stays on a mark that has it (only a new pick is refused).
       else if (!defect.active && !keptDefects.has(code)) issues.push({ path: `marks/${index}/code`, ...inWords(`${code} is retired: it is no longer picked.`, `${code} è ritirato: non si sceglie più.`) })
@@ -90,8 +90,8 @@ async function markIssues(tools: CommandTools, marks: readonly MarkDraft[], kept
     const zone = mark.zone?.trim()
     if (zone) {
       const grade = grades.get(zone)
-      if (!grade) issues.push({ path: `marks/${index}/zone`, ...inWords(`${zone} is not a leather grade.`, `${zone} non è una classe della pelle.`) })
-      else if (!grade.active && !keptZones.has(zone)) issues.push({ path: `marks/${index}/zone`, ...inWords(`Grade ${zone} is retired: it is no longer picked.`, `La classe ${zone} è ritirata: non si sceglie più.`) })
+      if (!grade) issues.push({ path: `marks/${index}/zone`, ...inWords(`${zone} is not a leather grade.`, `${zone} non è una scelta della pelle.`) })
+      else if (!grade.active && !keptZones.has(zone)) issues.push({ path: `marks/${index}/zone`, ...inWords(`Grade ${zone} is retired: it is no longer picked.`, `La scelta ${zone} è ritirata: non si usa più.`) })
     }
   })
   return issues
@@ -123,7 +123,7 @@ export async function putHide(caller: CommandCaller, inspectionId: string, hideI
   const found = await writable(caller, inspectionId)
   const { row: seen, context } = found
   const lot = lotOf(seen, found, 'hides')
-  if (seen.uom !== 'HIDE') throw new ConflictError(`Incoming inspection ${seen.number} counts ${unitShort(seen.uom, 'en')}, not hides: it is not inspected hide by hide.`, `Il controllo in entrata ${seen.number} conta ${unitShort(seen.uom, 'it')}, non pelli: non si controlla pelle per pelle.`)
+  if (seen.uom !== 'HIDE') throw new ConflictError(`Incoming inspection ${seen.number} counts ${unitShort(seen.uom, 'en')}, not hides: it is not inspected hide by hide.`, `L’ispezione in arrivo ${seen.number} conta ${unitShort(seen.uom, 'it')}, non pelli: non si ispeziona pelle per pelle.`)
   const shape = [...hideDraftProblems(body), ...(body.marks ? markProblems(body.marks) : [])]
   if (shape.length > 0) throw invalid(shape, 'The hide is not valid.', 'La pelle non è valida.')
   const { result } = await command(caller, { name: 'quality.incoming.recordHide', idempotencyKey, input: { inspectionId, hideId, ...body } }, async (tools) => {
@@ -136,8 +136,8 @@ export async function putHide(caller: CommandCaller, inspectionId: string, hideI
     if (!existing) {
       // QHS-025: the sample is of whole hides (only a full hide is measured against the tannery's area).
       const refusal = measureRefusal(hide)
-      if (refusal) throw new ConflictError(`${refusal} The sample takes whole hides only.`, 'Questa pelle non si può prendere: nel campione vanno solo pelli intere del lotto.')
-      if (all.length >= row.sampleSize) throw new ConflictError(`The sample is ${row.sampleSize} ${row.sampleSize === 1 ? 'hide' : 'hides'}: all are recorded. Take one out first.`, `Il campione è di ${row.sampleSize} ${row.sampleSize === 1 ? 'pelle' : 'pelli'} ed è completo. Prima togline una.`)
+      if (refusal) throw new ConflictError(`${refusal} The sample takes whole hides only.`, `${bothOf(refusal)?.it ?? refusal} Nel campione vanno solo pelli intere.`)
+      if (all.length >= row.sampleSize) throw new ConflictError(`The sample is ${row.sampleSize} ${row.sampleSize === 1 ? 'hide' : 'hides'}: all are recorded. Take one out first.`, `Il campione è di ${row.sampleSize} ${row.sampleSize === 1 ? 'pelle' : 'pelli'}: ci sono già tutte. Prima togline una.`)
     }
     const problems: Issue[] = []
     // The shade group (QHS-028) and the grade, as records of the hide's article.

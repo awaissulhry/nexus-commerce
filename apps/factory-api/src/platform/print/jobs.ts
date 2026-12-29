@@ -1,6 +1,7 @@
+import { printerIs } from '@nexus/factory-domain/core/italian-states'
 import type { Prisma } from '@nexus/factory-db'
 import { PRINT_DOCUMENTS, PRINT_LABELS, PRINT_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -108,7 +109,7 @@ const permissionFor = (payload: PayloadKind): Permission => (payload === 'ZPL' ?
 async function printerFor(caller: CommandCaller, printerId: string, permission: Permission): Promise<PrinterRow> {
   const printer = await readPrinter(caller, printerId)
   if (!can(actorOf(contextOf(caller)), permission, scopeOfJob(printer))) throw new ForbiddenError()
-  if (printer.status !== 'ACTIVE') throw new InvalidStateError(`This printer is ${printer.status.toLowerCase()}; it takes no jobs now.`)
+  if (printer.status !== 'ACTIVE') throw new InvalidStateError(`This printer is ${printer.status.toLowerCase()}; it takes no jobs now.`, `Questa stampante è ${printerIs(printer.status)}: adesso non prende stampe.`)
   return printer
 }
 
@@ -137,7 +138,7 @@ async function queue(caller: CommandCaller, job: NewJob, input: unknown, idempot
   const { result } = await command(caller, { name: 'print.queue', idempotencyKey, input }, async ({ tx, audit, emit, now, context }) => {
     // The printer may have been paused since it was read.
     const printer = await tx.printer.findUnique({ where: { id: job.printer.id }, select: { status: true } })
-    if (printer?.status !== 'ACTIVE') throw new InvalidStateError('This printer takes no jobs now.')
+    if (printer?.status !== 'ACTIVE') throw new InvalidStateError('This printer takes no jobs now.', 'Adesso questa stampante non prende stampe.')
     const id = job.id ?? newId()
     const row = await tx.printJob.create({
       data: {
@@ -185,10 +186,10 @@ export async function queueLabel(caller: CommandCaller, input: QueueLabel, idemp
   const context = contextOf(caller)
   const printer = await printerFor(caller, input.printerId, PRINT_LABELS)
   if (printer.kind !== 'LABEL_ZPL' || printer.dpi === null || printer.labelWidthMm === null || printer.labelHeightMm === null) {
-    throw new ValidationError('This printer prints PDFs.', [{ path: 'body/printerId', message: 'Pick a label printer, or print the label as a PDF (POST /print/labels/pdf).' }])
+    throw new ValidationError('This printer prints PDFs.', [{ path: 'body/printerId', ...inWords('Pick a label printer, or print the label as a PDF (POST /print/labels/pdf).', 'Scegli una stampante di etichette, o stampa l’etichetta in PDF.') }], 'Questa stampante stampa PDF.')
   }
   if (!Number.isSafeInteger(input.copies) || input.copies < 1 || input.copies > MAX_LABEL_COPIES) {
-    throw new ValidationError('The copies are not valid.', [{ path: 'body/copies', message: `Expected 1 to ${MAX_LABEL_COPIES}.` }])
+    throw new ValidationError('The copies are not valid.', [{ path: 'body/copies', ...inWords(`Expected 1 to ${MAX_LABEL_COPIES}.`, `Da 1 a ${MAX_LABEL_COPIES}.`) }], 'Il numero di copie non è valido.')
   }
   if (context.audience === 'platform') throw new ForbiddenError()
   const label = composeLabel(input.label, { tenantTag: tenantTag(context.tenantId) })
@@ -223,10 +224,10 @@ export async function queueModuleLabel(caller: CommandCaller, input: QueueModule
   const context = contextOf(caller)
   const printer = await printerFor(caller, input.printerId, PRINT_LABELS)
   if (printer.kind !== 'LABEL_ZPL' || printer.dpi === null || printer.labelWidthMm === null || printer.labelHeightMm === null) {
-    throw new ValidationError('This printer prints PDFs.', [{ path: 'body/printerId', message: 'Pick a label printer, or print the label as a PDF.' }])
+    throw new ValidationError('This printer prints PDFs.', [{ path: 'body/printerId', ...inWords('Pick a label printer, or print the label as a PDF.', 'Scegli una stampante di etichette, o stampa l’etichetta in PDF.') }], 'Questa stampante stampa PDF.')
   }
   if (!Number.isSafeInteger(input.copies) || input.copies < 1 || input.copies > MAX_LABEL_COPIES) {
-    throw new ValidationError('The copies are not valid.', [{ path: 'body/copies', message: `Expected 1 to ${MAX_LABEL_COPIES}.` }])
+    throw new ValidationError('The copies are not valid.', [{ path: 'body/copies', ...inWords(`Expected 1 to ${MAX_LABEL_COPIES}.`, `Da 1 a ${MAX_LABEL_COPIES}.`) }], 'Il numero di copie non è valido.')
   }
   if (context.audience === 'platform') throw new ForbiddenError()
   const zpl = input.zplFor({ dpi: printer.dpi, widthMm: printer.labelWidthMm, heightMm: printer.labelHeightMm })
@@ -237,14 +238,14 @@ export async function queueModuleLabel(caller: CommandCaller, input: QueueModule
 /** print.queue of a document: a PDF file of the printer's company that the caller may see, for an A4 printer. */
 export async function queueDocument(caller: CommandCaller, input: { printerId: string; fileId: string; copies: number }, idempotencyKey?: string): Promise<PrintJobView> {
   const printer = await printerFor(caller, input.printerId, PRINT_DOCUMENTS)
-  if (printer.kind !== 'A4_PDF') throw new ValidationError('This printer prints labels.', [{ path: 'body/printerId', message: 'Pick a printer that prints PDFs.' }])
+  if (printer.kind !== 'A4_PDF') throw new ValidationError('This printer prints labels.', [{ path: 'body/printerId', ...inWords('Pick a printer that prints PDFs.', 'Scegli una stampante che stampa PDF.') }], 'Questa stampante stampa etichette.')
   // The files module's own check: the caller's audience sees the file (a floor device: shared with its site), files.read.
   const file = await getFile(caller, input.fileId)
   if (file.status !== 'AVAILABLE' || file.contentType !== 'application/pdf') {
-    throw new ValidationError('Only an available PDF is printed.', [{ path: 'body/fileId', message: 'Expected an available PDF file.' }])
+    throw new ValidationError('Only an available PDF is printed.', [{ path: 'body/fileId', ...inWords('Expected an available PDF file.', 'Serve un file PDF già pronto.') }], 'Si stampa solo un PDF già pronto.')
   }
   if (file.companyId !== null && file.companyId !== printer.companyId) {
-    throw new ValidationError('The file belongs to another company.', [{ path: 'body/fileId', message: 'Print it on a printer of its company.' }])
+    throw new ValidationError('The file belongs to another company.', [{ path: 'body/fileId', ...inWords('Print it on a printer of its company.', 'Stampalo su una stampante della sua azienda.') }], 'Il file è di un’altra azienda.')
   }
   return queue(caller, { printer, recordType: file.recordType, recordId: file.recordId, payloadKind: 'PDF', copies: input.copies, fileId: file.id }, input, idempotencyKey)
 }
@@ -287,7 +288,7 @@ export async function listJobs(
 export async function retryJob(caller: CommandCaller, jobId: string, input: { version: number }, idempotencyKey?: string, system?: (tenantId: string) => CommandCaller): Promise<PrintJobView> {
   const before = await readJob(caller, jobId, COMMON)
   if (!can(actorOf(contextOf(caller)), permissionFor(before.payloadKind), scopeOfJob(before))) throw new ForbiddenError()
-  if (before.status === 'FAILED' && before.lastError === TAKEN_BACK) throw new ConflictError('This label is not good any more: print it again from its record.')
+  if (before.status === 'FAILED' && before.lastError === TAKEN_BACK) throw new ConflictError('This label is not good any more: print it again from its record.', 'Questa etichetta non è più valida: ristampala dalla sua scheda.')
   await printerFor(caller, before.printerId, permissionFor(before.payloadKind))
   // B-W2b-391: a floor device holds no update grant on print jobs (a station sends a failed DIRECT job again): after the
   // checks above, its retry runs as its tenant's system caller, the device on the audit row.

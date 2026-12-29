@@ -190,7 +190,7 @@ describe('pair and set matching by shade (MES-078)', () => {
   it('refuses to pair bundles of two shades, a bundle of two shades, or bundles of two cells; unknown shades pass', () => {
     expect(pairRefusal([bundle('1', 'Body', 10, ['A']), bundle('2', 'Sleeves', 10, ['A'])])).toBeNull()
     expect(pairRefusal([bundle('1', 'Body', 10, ['A']), bundle('2', 'Sleeves', 10, [])])).toBeNull()
-    expect(pairRefusal([bundle('1', 'Body', 10, ['A']), bundle('2', 'Sleeves', 10, ['B'])])).toEqual({ code: 'SHADE_MISMATCH', message: 'These bundles come from different shades (BN-1 shade A; BN-2 shade B): pair bundles of one shade only.' })
+    expect(pairRefusal([bundle('1', 'Body', 10, ['A']), bundle('2', 'Sleeves', 10, ['B'])])).toMatchObject({ code: 'SHADE_MISMATCH', message: 'These bundles come from different shades (BN-1 shade A; BN-2 shade B): pair bundles of one shade only.' })
     expect(pairRefusal([bundle('1', 'Body', 10, ['A', 'B'])])?.code).toBe('MIXED_SHADES')
     expect(pairRefusal([bundle('1', 'Body', 10, ['A']), bundle('2', 'Sleeves', 10, ['A'], 'c2')])?.code).toBe('NOT_ONE_SET')
   })

@@ -46,7 +46,7 @@ export async function hideOfSite(request: FastifyRequest, hideId: string, permis
     return site ? { id: hide.id, siteId: site.id, companyId: site.companyId } : null
   })
   // A hide names no customer: its site (B-PR-04b).
-  if (!found || !maySite(context, permission, found)) throw new NotFoundError("Not a hide of this site: scan the hide's tag.")
+  if (!found || !maySite(context, permission, found)) throw new NotFoundError("Not a hide of this site: scan the hide's tag.", 'Non è una pelle di questo stabilimento: scansiona l’etichetta della pelle.')
   return found
 }
 
@@ -89,6 +89,6 @@ export async function completeHidePhoto(request: FastifyRequest, hideId: string,
   // owr-f1-wall3: the table completes only a file shared with this site's floor (the mark this flow's floor uploads are born with): an office-only file of
   // the record — available or pending — is the same not-found as an unknown id, never confirmed. (cut.ts asks the same site.)
   const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: 'Hide', recordId: hide.id, kind: 'PHOTO', ...sharedWithFloorAt(hide.siteId) }, select: { id: true } })) : null
-  if (!file) throw new NotFoundError('File not found.')
+  if (!file) throw new NotFoundError('File not found.', 'File non trovato.')
   return { file: asFloorFile(await completeUpload(processFiles(), uploader, fileId, idempotencyKey)) }
 }

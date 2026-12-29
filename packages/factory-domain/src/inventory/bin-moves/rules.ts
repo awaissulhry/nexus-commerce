@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import { Dec, type Decimal } from '../../tax/decimal'
 
 /**
@@ -51,6 +52,12 @@ const QUALITY_WORDS: Readonly<Record<Exclude<QualityState, 'RELEASED'>, string>>
   REJECTED: 'was rejected by quality',
   ON_HOLD: 'is on a quality hold',
 })
+const QUALITY_WORDS_IT: typeof QUALITY_WORDS = Object.freeze({
+  QUARANTINE: 'è in quarantena (aspetta la qualità)',
+  BLOCKED: 'è bloccato dalla qualità',
+  REJECTED: 'è stato respinto dalla qualità',
+  ON_HOLD: 'è bloccato in attesa della qualità',
+})
 
 export interface PlaceFacts {
   readonly id: string
@@ -72,19 +79,19 @@ export interface MoveRefusal {
  * the site (on hand above 0).
  */
 export function fromRefusal(hand: Pick<InHand, 'label'>, places: readonly PlaceFacts[], named: string | null | undefined): MoveRefusal | null {
-  if (places.length === 0) return { code: 'NOTHING_HERE', message: `${hand.label} lies nowhere at this site: there is nothing to move.` }
-  if (named) return places.some((place) => place.id === named) ? null : { code: 'NOTHING_HERE', message: `${hand.label} does not lie in that place.` }
-  if (places.length > 1) return { code: 'NAME_THE_PLACE', message: `${hand.label} lies in ${places.length} places (${places.map((place) => place.code).join(', ')}): say which one it is moved from.` }
+  if (places.length === 0) return { code: 'NOTHING_HERE', ...inWords(`${hand.label} lies nowhere at this site: there is nothing to move.`, `${hand.label} non è in nessun posto di questo stabilimento: non c’è niente da spostare.`) }
+  if (named) return places.some((place) => place.id === named) ? null : { code: 'NOTHING_HERE', ...inWords(`${hand.label} does not lie in that place.`, `${hand.label} non è in quel posto.`) }
+  if (places.length > 1) return { code: 'NAME_THE_PLACE', ...inWords(`${hand.label} lies in ${places.length} places (${places.map((place) => place.code).join(', ')}): say which one it is moved from.`, `${hand.label} è in ${places.length} posti (${places.map((place) => place.code).join(', ')}): indica da quale lo sposti.`) }
   return null
 }
 
 /** The move into `to`: the checks in words that come before the ledger's (kind, block) and the database's (frozen line). */
 export function toRefusal(hand: InHand, from: PlaceFacts, to: PlaceFacts): MoveRefusal | null {
-  if (to.id === from.id) return { code: 'SAME_PLACE', message: `${hand.label} is in ${to.code} already.` }
-  if (to.status !== 'ACTIVE') return { code: 'ARCHIVED', message: `${to.code} is archived: nothing goes into it.` }
+  if (to.id === from.id) return { code: 'SAME_PLACE', ...inWords(`${hand.label} is in ${to.code} already.`, `${hand.label} è già in ${to.code}.`) }
+  if (to.status !== 'ACTIVE') return { code: 'ARCHIVED', ...inWords(`${to.code} is archived: nothing goes into it.`, `${to.code} è archiviato: non ci va più niente.`) }
   const state = qualityOf(hand)
   if (state !== 'RELEASED' && !(to.hold ?? to.kind === 'QUARANTINE')) {
-    return { code: 'QUARANTINE_ONLY', message: `${hand.label} ${QUALITY_WORDS[state]}: it moves only into a quarantine place until quality releases it.` }
+    return { code: 'QUARANTINE_ONLY', ...inWords(`${hand.label} ${QUALITY_WORDS[state]}: it moves only into a quarantine place until quality releases it.`, `${hand.label} ${QUALITY_WORDS_IT[state]}: finché la qualità non lo sblocca, va solo in un posto di quarantena.`) }
   }
   return null
 }
@@ -97,8 +104,8 @@ export function quantityToMove(hand: Pick<InHand, 'label' | 'whole'>, onHand: De
   const there = new Dec(onHand)
   if (asked === null || asked === undefined || asked === '') return { quantity: there }
   const wanted = new Dec(asked)
-  if (hand.whole && !wanted.eq(there)) return { refusal: { code: 'WHOLE_ONLY', message: `${hand.label} moves whole (${there.toString()} there): scan a hide or a roll to move part of it.` } }
-  if (wanted.gt(there)) return { refusal: { code: 'TOO_MUCH', message: `Only ${there.toString()} of ${hand.label} lies there.` } }
+  if (hand.whole && !wanted.eq(there)) return { refusal: { code: 'WHOLE_ONLY', ...inWords(`${hand.label} moves whole (${there.toString()} there): scan a hide or a roll to move part of it.`, `${hand.label} si sposta intero (lì ce ne sono ${there.toString()}): per spostarne una parte scansiona una pelle o un rotolo.`) } }
+  if (wanted.gt(there)) return { refusal: { code: 'TOO_MUCH', ...inWords(`Only ${there.toString()} of ${hand.label} lies there.`, `Lì ci sono solo ${there.toString()} di ${hand.label}.`) } }
   return { quantity: wanted }
 }
 
@@ -110,10 +117,10 @@ export interface UndoRefusal {
 
 /** Whether the poster may still undo their move (all its rows), `now` and the move's command time. */
 export function undoRefusal(move: { readonly own: boolean; readonly postedAt: Date; readonly undone: boolean; readonly transfer: boolean }, now: Date): UndoRefusal | null {
-  if (!move.transfer) return { code: 'NOT_A_MOVE', message: 'Only a move between places is undone here.' }
-  if (!move.own) return { code: 'NOT_YOURS', message: 'Only who made a move undoes it; ask the office to reverse it.' }
-  if (move.undone) return { code: 'UNDONE', message: 'This move was undone already.' }
-  if (now.getTime() - move.postedAt.getTime() > UNDO_WINDOW_MS) return { code: 'TOO_LATE', message: 'A move is undone within 2 minutes; move it back with a scan, or ask the office to reverse it.' }
+  if (!move.transfer) return { code: 'NOT_A_MOVE', ...inWords('Only a move between places is undone here.', 'Qui si annulla solo uno spostamento da un posto a un altro.') }
+  if (!move.own) return { code: 'NOT_YOURS', ...inWords('Only who made a move undoes it; ask the office to reverse it.', 'Uno spostamento lo annulla solo chi l’ha fatto; se serve, chiedi all’ufficio di stornarlo.') }
+  if (move.undone) return { code: 'UNDONE', ...inWords('This move was undone already.', 'Questo spostamento è già stato annullato.') }
+  if (now.getTime() - move.postedAt.getTime() > UNDO_WINDOW_MS) return { code: 'TOO_LATE', ...inWords('A move is undone within 2 minutes; move it back with a scan, or ask the office to reverse it.', 'Uno spostamento si annulla entro 2 minuti; adesso riportalo indietro con una scansione, o chiedi all’ufficio di stornarlo.') }
   return null
 }
 

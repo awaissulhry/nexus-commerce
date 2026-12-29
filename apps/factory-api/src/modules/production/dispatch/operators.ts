@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { LEVEL_LABELS } from '@nexus/factory-domain/people/skills/rules'
 import { PRODUCTION_DISPATCH_MANAGE } from '@nexus/factory-domain/production/dispatch/permissions'
@@ -37,7 +37,7 @@ export async function dispatchOperators(caller: CommandCaller, query: OperatorsQ
   const now = serverClock.now()
   const reader = readerOf(caller, context)
   const siteId = context.audience === 'floor' ? context.siteId : query.siteId
-  if (!siteId) throw new ValidationError('Name the site.', [{ path: 'querystring/siteId', message: 'Give the site.' }])
+  if (!siteId) throw new ValidationError('Name the site.', [{ path: 'querystring/siteId', ...inWords('Give the site.', 'Indica lo stabilimento.') }], 'Indica lo stabilimento.')
   const site = await knownSite(caller, context, siteId, PRODUCTION_DISPATCH_MANAGE)
   const facts = await reader.withClient(async (db: Reader) => {
     const row = query.assignmentId ? await assignmentRow(db, query.assignmentId) : null
@@ -48,7 +48,7 @@ export async function dispatchOperators(caller: CommandCaller, query: OperatorsQ
     const operationId = query.workOrderOperationId ?? row?.workOrderOperationId ?? null
     const operation = operationId ? await operationOf(db, operationId) : null
     if (operationId && (!operation || operation.siteId !== site.id)) throw new NotFoundError('Work order operation not found.')
-    if (!station && !operation) throw new ValidationError('Name the work: a station, an operation or an assignment.', [{ path: 'querystring/stationId', message: 'Give a station, an operation or an assignment.' }])
+    if (!station && !operation) throw new ValidationError('Name the work: a station, an operation or an assignment.', [{ path: 'querystring/stationId', ...inWords('Give a station, an operation or an assignment.', 'Indica una postazione, un’operazione o un’assegnazione.') }], 'Indica il lavoro: una postazione, un’operazione o un’assegnazione.')
     const day = query.date ?? businessDate(now, site.timezone)
     const subject = await scanSubjectFor(db, site.id)
     if (subject !== 'WORKER') refuse(DISPATCH_REFUSALS.SITE_NAMES_NO_WORKERS)

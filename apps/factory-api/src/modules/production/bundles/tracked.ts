@@ -250,9 +250,9 @@ export async function bundleRecord(caller: CommandCaller, bundleId: string) {
   const now = serverClock.now()
   return caller.withClient(async (db) => {
     const found = isUuid(bundleId) ? await db.bundle.findFirst({ where: { AND: [{ id: bundleId }, scopeOf(context)] }, select: BUNDLE_COLUMNS }) : null
-    if (!found) throw new NotFoundError('This bundle does not exist or is in another company.')
+    if (!found) throw new NotFoundError('This bundle does not exist or is in another company.', 'Questo fascio non c’è, o è di un’altra società.')
     const [row] = await trackBundles(db, [found], now)
-    if (!row) throw new NotFoundError('This bundle does not exist or is in another company.')
+    if (!row) throw new NotFoundError('This bundle does not exist or is in another company.', 'Questo fascio non c’è, o è di un’altra società.')
     const header = (await db.workOrder.findUnique({ where: { id: row.workOrder.id }, select: { id: true, number: true, batchNumber: true, status: true, companyId: true, siteId: true } }))!
     const cells = new Map(row.cell ? [[row.bundle.workOrderSizeId, row.cell]] : [])
     // Progress: per scanned operation, done · here · not reached, with the standing report's counts.

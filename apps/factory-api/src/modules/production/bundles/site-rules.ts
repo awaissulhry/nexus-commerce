@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -32,7 +32,7 @@ async function siteOf(caller: CommandCaller, siteId: string, permission: Permiss
   const context = officeOf(caller)
   const site = isUuid(siteId) ? await caller.withClient((client) => client.site.findUnique({ where: { id: siteId }, select: SITE_SELECT })) : null
   const may = (name: Permission) => !!site && can(actorOf(context), name, { companyId: site.companyId, siteId: site.id })
-  if (!site || !may(PRODUCTION_SETTINGS_VIEW)) throw new NotFoundError('Site not found.')
+  if (!site || !may(PRODUCTION_SETTINGS_VIEW)) throw new NotFoundError('Site not found.', 'Stabilimento non trovato.')
   if (!may(permission)) throw new ForbiddenError()
   return { context, site }
 }
@@ -65,11 +65,11 @@ export interface BundleRulesInput {
 /** production.settings.manage: change the site's bundle code mode and/or stuck limit. */
 export async function changeBundleRules(caller: CommandCaller, siteId: string, body: BundleRulesInput, idempotencyKey?: string) {
   const { context, site } = await siteOf(caller, siteId, PRODUCTION_SETTINGS_MANAGE)
-  if (body.bundleCodeMode === undefined && body.stuckBundleHours === undefined) throw new ValidationError('Name the bundle code mode, the stuck limit, or both.', [{ path: 'body', message: 'Nothing to change.' }])
+  if (body.bundleCodeMode === undefined && body.stuckBundleHours === undefined) throw new ValidationError('Name the bundle code mode, the stuck limit, or both.', [{ path: 'body', ...inWords('Nothing to change.', 'Non c’è niente da cambiare.') }], 'Di’ come si leggono i codici dei fasci, o il limite dei fasci fermi, o tutti e due.')
   const problems = body.stuckBundleHours === undefined ? [] : stuckLimitProblems(body.stuckBundleHours)
   if (problems.length > 0) throw new ValidationError(problems[0]!, problems.map((message) => ({ path: 'body/stuckBundleHours', message })))
   const existing = await caller.withClient((client) => readRow(client, site.id))
-  if (!existing && body.version !== undefined) throw new NotFoundError('This site has no floor rules yet; apply without a version.')
+  if (!existing && body.version !== undefined) throw new NotFoundError('This site has no floor rules yet; apply without a version.', 'Questo stabilimento non ha ancora regole di reparto: salva senza versione.')
   const before = viewOf(site, existing)
   const wanted = { bundleCodeMode: body.bundleCodeMode ?? before.bundleCodeMode, stuckBundleHours: body.stuckBundleHours ?? before.stuckBundleHours }
   if (wanted.bundleCodeMode === before.bundleCodeMode && wanted.stuckBundleHours === before.stuckBundleHours) return { ...before, changed: false }
@@ -81,7 +81,7 @@ export async function changeBundleRules(caller: CommandCaller, siteId: string, b
         await tools.tx.productionSettings.update({ where: { id: site.id }, data: wanted, select: { id: true } })
       } else {
         const { count } = await tools.tx.productionSettings.createMany({ data: [{ id: site.id, companyId: site.companyId, siteId: site.id, ...wanted, createdById: context.actorId }], skipDuplicates: true })
-        if (count !== 1) throw new ConflictError('The floor rules of this site were just saved by someone else; reload them and apply again.')
+        if (count !== 1) throw new ConflictError('The floor rules of this site were just saved by someone else; reload them and apply again.', 'Un’altra persona ha appena salvato le regole di questo stabilimento: ricaricale e salva di nuovo.')
       }
       const after = viewOf(site, await readRow(tools.tx, site.id))
       tools.audit({

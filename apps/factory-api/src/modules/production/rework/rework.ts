@@ -111,8 +111,8 @@ async function openTarget(caller: CommandCaller, body: OpenInput): Promise<Order
       ? (await caller.withClient((client) => readBundleLive(client, body.bundleId!)))?.workOrderId
       : body.workOrderId
   if (!workOrderId) {
-    if (body.sourceScanId) throw new NotFoundError('Scan not found.')
-    if (body.bundleId) throw new NotFoundError('Bundle not found.')
+    if (body.sourceScanId) throw new NotFoundError('Scan not found.', 'Registrazione non trovata.')
+    if (body.bundleId) throw new NotFoundError('Bundle not found.', 'Fascio non trovato.')
     throw bodyIssue('workOrderId', 'Name the scan whose rework count sends the garments back, or the work order and cell.')
   }
   const order = await caller.withClient((client) => readOrder(client, workOrderId))
@@ -132,10 +132,10 @@ async function openInCommand(tools: CommandTools, order: OrderRow, body: OpenInp
 
   // The source scan, or the cell and bundle named.
   const source = body.sourceScanId ? await readSourceScan(tx, body.sourceScanId) : null
-  if (body.sourceScanId && (!source || source.workOrderId !== workOrder.id)) throw new NotFoundError('Scan not found.')
+  if (body.sourceScanId && (!source || source.workOrderId !== workOrder.id)) throw new NotFoundError('Scan not found.', 'Registrazione non trovata.')
   const bundleId = source ? source.bundleId : (body.bundleId ?? null)
   const bundle = bundleId ? await readBundleLive(tx, bundleId) : null
-  if (bundleId && (!bundle || bundle.workOrderId !== workOrder.id)) throw new NotFoundError('Bundle not found.')
+  if (bundleId && (!bundle || bundle.workOrderId !== workOrder.id)) throw new NotFoundError('Bundle not found.', 'Fascio non trovato.')
   const cellId = bundle?.workOrderSizeId ?? body.workOrderSizeId
   if (!cellId) throw bodyIssue('workOrderSizeId', 'Name the cell (colourway and size) of the garments, or their bundle.')
   const cell = await tx.workOrderSize.findUnique({ where: { id: cellId }, select: { id: true, workOrderId: true } })
@@ -264,15 +264,15 @@ export interface MoveInput {
 export async function moveRework(caller: CommandCaller, reworkId: string, move: ReworkMove, body: MoveInput, idempotencyKey?: string) {
   const context = workerOf(caller)
   const known = await caller.withClient((client) => readRework(client, reworkId))
-  if (!known || !mayRework(context, reachOf(known))) throw new NotFoundError('Rework not found.')
+  if (!known || !mayRework(context, reachOf(known))) throw new NotFoundError('Rework not found.', 'Rilavorazione non trovata.')
   if (move === 'cancel' && !body.reason?.trim()) throw bodyIssue('reason', 'Say why the rework is cancelled.')
   const track = move === 'done' && known.bundleId ? await prefetchTrack(caller, { workOrderIds: [], bundleIds: [known.bundleId] }) : undefined
   const { result, replayed } = await command(caller, { name: `production.${move}Rework`, idempotencyKey, input: { reworkId, move, ...body } }, async (tools) => {
     const { tx } = tools
     await lockWorkOrderIssues(tx, context.tenantId, known.workOrderId)
     const rework = await lockRework(tx, reworkId)
-    if (!rework) throw new NotFoundError('Rework not found.')
-    if (rework.version !== body.version) throw new ConflictError(`This rework changed since you read it (version ${rework.version}, not ${body.version}): read it again.`)
+    if (!rework) throw new NotFoundError('Rework not found.', 'Rilavorazione non trovata.')
+    if (rework.version !== body.version) throw new ConflictError(`This rework changed since you read it (version ${rework.version}, not ${body.version}): read it again.`, 'Nel frattempo questa rilavorazione è cambiata: rileggila.')
     const workOrder = (await readOrder(tx, rework.workOrderId))!
     const refusal = moveRefusal({ workOrder, rework, move, good: body.good, scrap: body.scrap })
     if (refusal) refused(refusal)
@@ -360,7 +360,7 @@ export async function reworkRecord(caller: CommandCaller, reworkId: string) {
   const context = workerOf(caller)
   return caller.withClient(async (client: Reader) => {
     const row = await readRework(client, reworkId)
-    if (!row || !mayRework(context, reachOf(row), true)) throw new NotFoundError('Rework not found.')
+    if (!row || !mayRework(context, reachOf(row), true)) throw new NotFoundError('Rework not found.', 'Rilavorazione non trovata.')
     const [view] = await reworkViews(client, [row], { office: context.audience === 'office' })
     return { rework: view! }
   })

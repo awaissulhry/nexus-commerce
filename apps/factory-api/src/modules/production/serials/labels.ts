@@ -1,6 +1,6 @@
 import type { RenderedLabel } from '@nexus/factory-domain/compliance/labels/render'
 import { garmentLabelZpl, onPrinter } from '@nexus/factory-domain/compliance/labels/zpl'
-import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { basketsOfLook } from '@nexus/factory-domain/production/serials/looks'
@@ -150,7 +150,7 @@ async function queueLabel(caller: CommandCaller, printer: LabelTarget, label: Re
         scanId: job.scanId,
         zplFor: (stock) => {
           if (!size || !stockHolds({ labelWidthMm: stock.widthMm, labelHeightMm: stock.heightMm }, size)) {
-            throw new ValidationError(`This printer holds ${stock.widthMm} × ${stock.heightMm} mm labels; the garment label is ${label.fit?.widthMm ?? '?'} × ${label.fit?.heightMm ?? '?'} mm.`, [{ path: 'body/printerId', message: 'Pick a printer whose label stock holds the garment label.' }])
+            throw new ValidationError(`This printer holds ${stock.widthMm} × ${stock.heightMm} mm labels; the garment label is ${label.fit?.widthMm ?? '?'} × ${label.fit?.heightMm ?? '?'} mm.`, [{ path: 'body/printerId', ...inWords('Pick a printer whose label stock holds the garment label.', 'Scegli una stampante con etichette adatte a quella del capo.') }], `Questa stampante ha etichette di ${stock.widthMm} × ${stock.heightMm} mm; l’etichetta del capo è di ${label.fit?.widthMm ?? '?'} × ${label.fit?.heightMm ?? '?'} mm.`)
           }
           return garmentLabelZpl(label, stock.dpi, job.copies)
         },

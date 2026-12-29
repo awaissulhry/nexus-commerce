@@ -83,21 +83,21 @@ export async function postDispositionInCommand(tools: CommandTools, input: Dispo
   const base = input.path ?? 'body'
   const at = (index: number, field?: string) => `${base}/lines/${index}${field ? `/${field}` : ''}`
   const code = await dispositionCodeOf(tx, input.dispositionCodeId)
-  if (!code) throw new NotFoundError('Disposition code not found.')
-  if (!code.active) throw new ConflictError(`Disposition ${code.code} is inactive: pick an active one.`, `La destinazione ${code.code} non è attiva: scegline una attiva.`)
+  if (!code) throw new NotFoundError('Disposition code not found.', 'Codice esito non trovato.')
+  if (!code.active) throw new ConflictError(`Disposition ${code.code} is inactive: pick an active one.`, `L’esito ${code.code} non è attivo: scegline uno attivo.`)
   const move = code.stockMoveReason as DispositionMove | null
   const action = { outcome: code.outcome as DispositionOutcome, stockMoveReason: move, followUp: code.followUp as DispositionFollowUp | null, reinspection: code.reinspection }
   const answer = (moves: PostedMove[], scrappedHides: string[]): DispositionStockResult => ({ code, move, moves, scrappedHides, followUp: action.followUp, reinspection: code.reinspection, words: stockActionWords(action) })
 
   if (move === null) {
-    if (input.lines.length > 0) throw new ValidationError(`${code.code} moves no stock: send no lines.`, [{ path: `${base}/lines`, message: stockActionWords(action) }], `${code.code} non sposta merce: non indicare righe.`)
+    if (input.lines.length > 0) throw new ValidationError(`${code.code} moves no stock: send no lines.`, [{ path: `${base}/lines`, message: stockActionWords(action) }], `${code.code} non sposta niente in magazzino: non mandare righe.`)
     return answer([], [])
   }
-  if (input.lines.length === 0) throw new ValidationError(`${code.code} moves stock: name what it moves.`, [{ path: `${base}/lines`, message: stockActionWords(action) }], `${code.code} sposta merce: indica che cosa.`)
-  if (!input.note.trim()) throw new ValidationError('Say why, in words.', [{ path: `${base}/note`, ...inWords('The moves keep the reason.', 'Il motivo resta scritto sui movimenti.') }], 'Scrivi il motivo.')
+  if (input.lines.length === 0) throw new ValidationError(`${code.code} moves stock: name what it moves.`, [{ path: `${base}/lines`, message: stockActionWords(action) }], `${code.code} sposta la merce: indica che cosa.`)
+  if (!input.note.trim()) throw new ValidationError('Say why, in words.', [{ path: `${base}/note`, ...inWords('The moves keep the reason.', 'Il motivo resta scritto sui movimenti.') }], 'Scrivi perché.')
 
   const site = await tx.site.findUnique({ where: { id: input.siteId }, select: { id: true, companyId: true } })
-  if (!site) throw new NotFoundError('Site not found.')
+  if (!site) throw new NotFoundError('Site not found.', 'Stabilimento non trovato.')
   let toLocationId: string | null = null
   let workOrderId: string | null = null
   if (move === 'TRANSFER') {
@@ -140,8 +140,8 @@ export async function postDispositionInCommand(tools: CommandTools, input: Dispo
         lineOf.push(index)
       }
     } else {
-      if (!line.itemId && !line.lotId) problems.push({ path: at(index, 'itemId'), ...inWords('Name the material, its lot, or a hide.', 'Indica il materiale, il lotto o una pelle.') })
-      else if (!line.fromLocationId) problems.push({ path: at(index, 'fromLocationId'), ...inWords('Name the place it leaves.', 'Indica da dove parte.') })
+      if (!line.itemId && !line.lotId) problems.push({ path: at(index, 'itemId'), ...inWords('Name the material, its lot, or a hide.', 'Indica il materiale, il suo lotto o una pelle.') })
+      else if (!line.fromLocationId) problems.push({ path: at(index, 'fromLocationId'), ...inWords('Name the place it leaves.', 'Indica il posto da cui esce.') })
       else if (!line.quantity) problems.push({ path: at(index, 'quantity'), ...inWords('Name how much.', 'Indica quanto.') })
       else if (line.fromLocationId === toLocationId) problems.push({ path: at(index, 'fromLocationId'), ...inWords('It lies there already.', 'È già lì.') })
       else {
@@ -172,7 +172,7 @@ export async function postDispositionInCommand(tools: CommandTools, input: Dispo
   // No decision about bad goods puts a finished garment among the good ones: only the place tells them apart (as a return's second quality).
   if (toLocationId && (await finishedPlaces(tx, site.id)).some((place) => place.id === toLocationId)) {
     const garments = new Set((await tx.item.findMany({ where: { id: { in: [...new Set(keyed.map((draft) => draft.itemId))] }, kind: 'FINISHED' }, select: { id: true } })).map((item) => item.id))
-    if (keyed.some((draft) => garments.has(draft.itemId))) throw new ValidationError('This place holds the good garments.', [{ path: `${base}/toLocationId`, ...inWords('This place holds the good garments: these go to another place, only the place tells them apart.', 'In questo posto stanno i capi buoni: questi vanno altrove, solo il posto li distingue.') }], 'In questo posto stanno i capi buoni.')
+    if (keyed.some((draft) => garments.has(draft.itemId))) throw new ValidationError('This place holds the good garments.', [{ path: `${base}/toLocationId`, ...inWords('This place holds the good garments: these go to another place, only the place tells them apart.', 'In questo posto stanno i capi buoni. Questi vanno in un altro posto: solo il posto li distingue.') }], 'In questo posto stanno i capi buoni.')
   }
   if (move === 'ISSUE') {
     // A hold blocks an issue (the database too): close or release it first, in words.

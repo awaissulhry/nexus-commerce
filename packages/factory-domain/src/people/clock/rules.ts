@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import { isoWeekday, localInstant, plusDays } from '../../calendars/dates'
 import { shiftsOf, type Segment } from '../../calendars/patterns'
 import { businessDate, businessDayStart, type BusinessDate } from '../../core/time'
@@ -253,7 +254,7 @@ export function actionRefusal(standing: ClockStanding, action: ClockAction, fact
   if ((action === 'BREAK_OUT' || action === 'BREAK_IN') && facts.fixedBreaks) {
     return {
       code: 'BREAKS_FIXED',
-      message: `Breaks are deducted from your shift automatically here: nobody clocks them (${BREAK_LAW}).`,
+      ...inWords(`Breaks are deducted from your shift automatically here: nobody clocks them (${BREAK_LAW}).`, `Qui le pause si tolgono da sole dal tuo turno: nessuno le timbra (${BREAK_LAW}).`),
       fix: 'Just take your break at its time; clock out only when you leave.',
       final: true,
     }
@@ -263,47 +264,47 @@ export function actionRefusal(standing: ClockStanding, action: ClockAction, fact
       if (action === 'IN') return null
       return {
         code: 'NOT_IN',
-        message: standing.forgotten
+        ...inWords(standing.forgotten
           ? `You are not clocked in: your clock-in of ${at(standing.forgotten)} was never closed.`
-          : 'You are not clocked in.',
+          : 'You are not clocked in.', standing.forgotten ? `Non risulti in entrata: la tua entrata delle ${at(standing.forgotten)} non è mai stata chiusa.` : 'Non risulti in entrata.'),
         fix: standing.forgotten ? 'Clock in now; your team leader corrects the day you did not clock out.' : 'Clock in first.',
         final: true,
       }
     case 'IN':
       if (action === 'OUT' || action === 'BREAK_OUT') return null
-      if (action === 'IN') return { code: 'ALREADY_IN', message: `You are clocked in since ${at(standing.since)}.`, fix: 'Clock out when you leave.', final: true }
-      return { code: 'NOT_ON_BREAK', message: 'You are not on a break.', fix: 'Tap Break when you start one.', final: true }
+      if (action === 'IN') return { code: 'ALREADY_IN', ...inWords(`You are clocked in since ${at(standing.since)}.`, `Risulti in entrata dalle ${at(standing.since)}.`), fix: 'Clock out when you leave.', final: true }
+      return { code: 'NOT_ON_BREAK', ...inWords('You are not on a break.', 'Non sei in pausa.'), fix: 'Tap Break when you start one.', final: true }
     case 'ON_BREAK':
       if (action === 'BREAK_IN' || action === 'OUT') return null
-      if (action === 'BREAK_OUT') return { code: 'ALREADY_ON_BREAK', message: `You are on a break since ${at(standing.breakSince)}.`, fix: 'Tap Back from break when it ends.', final: true }
-      return { code: 'ON_BREAK', message: `You are on a break since ${at(standing.breakSince)}.`, fix: 'Tap Back from break.', final: true }
+      if (action === 'BREAK_OUT') return { code: 'ALREADY_ON_BREAK', ...inWords(`You are on a break since ${at(standing.breakSince)}.`, `Sei in pausa dalle ${at(standing.breakSince)}.`), fix: 'Tap Back from break when it ends.', final: true }
+      return { code: 'ON_BREAK', ...inWords(`You are on a break since ${at(standing.breakSince)}.`, `Sei in pausa dalle ${at(standing.breakSince)}.`), fix: 'Tap Back from break.', final: true }
   }
 }
 
 export const NO_EMPLOYEE: ClockRefusal = {
   code: 'NO_EMPLOYEE',
-  message: 'You are not on the staff list yet, so the clock cannot record you.',
+  ...inWords('You are not on the staff list yet, so the clock cannot record you.', 'Non sei ancora nell’elenco del personale: l’orologio non può registrarti.'),
   fix: 'Ask HR to add you in People › Employees and link your floor sign-in.',
   final: true,
 }
 
 export const EMPLOYEE_LEFT: ClockRefusal = {
   code: 'EMPLOYEE_LEFT',
-  message: 'Your employment has ended: the clock no longer records you.',
+  ...inWords('Your employment has ended: the clock no longer records you.', 'Il tuo rapporto di lavoro è finito: l’orologio non ti registra più.'),
   fix: 'Ask HR if this is a mistake.',
   final: true,
 }
 
 export const MONTH_CLOSED: ClockRefusal = {
   code: 'MONTH_CLOSED',
-  message: "This day is in a month whose attendance is closed (its LUL calendar is out): the clock records nothing in it.",
+  ...inWords("This day is in a month whose attendance is closed (its LUL calendar is out): the clock records nothing in it.", 'Questo giorno è in un mese con le presenze già chiuse (il suo calendario LUL è uscito): l’orologio non ci registra più niente.'),
   fix: 'Ask HR to correct the closed day.',
   final: true,
 }
 
 export const OTHER_PERSON: ClockRefusal = {
   code: 'OTHER_PERSON',
-  message: "This clock event was saved for another person: it is sent when they sign in on this tablet, never under someone else's name.",
+  ...inWords("This clock event was saved for another person: it is sent when they sign in on this tablet, never under someone else's name.", 'Questa timbratura è di un’altra persona: parte quando quella persona accede a questo tablet, mai a nome di un altro.'),
   fix: 'Ask that person to sign in on this tablet.',
   final: false,
 }
@@ -314,7 +315,7 @@ export function clockAheadRefusal(deviceTime: Date, now: Date): ClockRefusal | n
   if (ahead <= CLOCK_RULES.aheadGraceSeconds * 1000) return null
   return {
     code: 'CLOCK_AHEAD',
-    message: `This tablet's clock was ${durationText(Math.ceil(ahead / 60_000))} ahead: a clock event is never kept in the future.`,
+    ...inWords(`This tablet's clock was ${durationText(Math.ceil(ahead / 60_000))} ahead: a clock event is never kept in the future.`, `L’orologio di questo tablet era avanti di ${durationText(Math.ceil(ahead / 60_000))}: una timbratura non si salva mai nel futuro.`),
     fix: "Ask your team leader to enter the time in the office, and have the tablet's clock set.",
     final: true,
   }

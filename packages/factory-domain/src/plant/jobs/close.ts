@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { depthRefusal, type DepthRefusal } from '../requests/refusals'
 
 /**
@@ -59,10 +59,10 @@ export function workDoneOf(action: HandBackAction | undefined, words: string | u
 export function handBackProblems(input: { readonly action?: HandBackAction | undefined; readonly workDone?: string | undefined; readonly failureCode?: string | null | undefined }): Issue[] {
   const problems: Issue[] = []
   if (workDoneOf(input.action, input.workDone) === null || (input.action === 'OTHER' && !input.workDone?.trim())) {
-    problems.push({ path: 'workDone', message: input.action === 'OTHER' ? 'Say what was done.' : 'Pick what was done, or say it.' })
+    problems.push({ path: 'workDone', ...inWords(input.action === 'OTHER' ? 'Say what was done.' : 'Pick what was done, or say it.', input.action === 'OTHER' ? 'Scrivi che cosa è stato fatto.' : 'Scegli che cosa è stato fatto, o scrivilo.') })
   }
   if (input.failureCode !== undefined && input.failureCode !== null && !FAILURE_CODE.test(input.failureCode)) {
-    problems.push({ path: 'failureCode', message: 'A failure code is upper-case letters, digits and underscores, from a letter (LOOSE_PART).' })
+    problems.push({ path: 'failureCode', ...inWords('A failure code is upper-case letters, digits and underscores, from a letter (LOOSE_PART).', 'Un codice guasto ha lettere maiuscole, cifre e trattini bassi, e inizia con una lettera (LOOSE_PART).') })
   }
   return problems
 }

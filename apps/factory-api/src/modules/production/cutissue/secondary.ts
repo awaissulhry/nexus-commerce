@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -147,7 +147,7 @@ export async function listProcesses(caller: CommandCaller, query: ProcessListQue
 /** GET /production/secondary-processes/bundle?code=|bundleId=: a bundle's processes and what the scan does next here. */
 export async function bundleProcesses(caller: CommandCaller, query: { readonly code?: string | undefined; readonly bundleId?: string | undefined }) {
   const context = workerOf(caller)
-  if (!query.code && !query.bundleId) throw new ValidationError('Scan the bundle, or name it.', [{ path: 'querystring/code', message: 'Scan the bundle’s ticket.' }])
+  if (!query.code && !query.bundleId) throw new ValidationError('Scan the bundle, or name it.', [{ path: 'querystring/code', ...inWords('Scan the bundle’s ticket.', 'Scansiona il cartellino del fascio.') }], 'Scansiona il fascio, o scrivi il suo numero.')
   return caller.withClient(async (db) => {
     const bundle = await findBundle(db, query)
     const order = seen(context, PRODUCTION_SECONDARY, bundle ? await readOrder(db, bundle.workOrderId) : null, 'Bundle', ofWorkOrder)
@@ -202,12 +202,12 @@ export async function addProcesses(caller: CommandCaller, body: AddBody, idempot
       const bundle = await findBundle(db, by)
       const order = bundle ? await readOrder(db, bundle.workOrderId) : null
       // One sentence for a bundle that is not there and for another customer's: with its line, so that the person finds it in their list.
-      if (!bundle || !order || !may(context, PRODUCTION_SECONDARY, order, ofWorkOrder(order))) throw new NotFoundError(`Bundle ${by.code ?? by.bundleId ?? ''} not found (line ${index + 1}).`)
+      if (!bundle || !order || !may(context, PRODUCTION_SECONDARY, order, ofWorkOrder(order))) throw new NotFoundError(`Bundle ${by.code ?? by.bundleId ?? ''} not found (line ${index + 1}).`, `Fascio ${by.code ?? by.bundleId ?? ''} non trovato (riga ${index + 1}).`)
       rows.push(bundle)
     }
     return rows
   })
-  if (new Set(known.map((bundle) => bundle.id)).size !== known.length) throw new ValidationError('A bundle is named twice.', [{ path: 'body/bundles', message: 'Each bundle once.' }])
+  if (new Set(known.map((bundle) => bundle.id)).size !== known.length) throw new ValidationError('A bundle is named twice.', [{ path: 'body/bundles', ...inWords('Each bundle once.', 'Ogni fascio una volta sola.') }], 'Un fascio è scritto due volte.')
   if (context.audience === 'floor') await assertFloorReady(caller, context, context.siteId)
   const { result, replayed } = await command(caller, { name: 'production.addSecondaryProcess', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
@@ -215,7 +215,7 @@ export async function addProcesses(caller: CommandCaller, body: AddBody, idempot
     const bundles = await readBundles(tx, known.map((bundle) => bundle.id))
     const [orders, live, processes, trolleys] = await Promise.all([readOrders(tx, known.map((bundle) => bundle.workOrderId)), liveOf(tx, [...bundles.values()]), readProcesses(tx, [...bundles.keys()]), trolleyOfBundles(tx, [...bundles.keys()], true)])
     const centre = body.workCentreId ? (await readWorkCentres(tx, [body.workCentreId])).get(body.workCentreId) : undefined
-    if (body.workCentreId && !centre) throw new ValidationError('Work centre not found.', [{ path: 'body/workCentreId', message: 'Name a work centre of the site.' }])
+    if (body.workCentreId && !centre) throw new ValidationError('Work centre not found.', [{ path: 'body/workCentreId', ...inWords('Name a work centre of the site.', 'Scegli un centro di lavoro dello stabilimento.') }], 'Centro di lavoro non trovato.')
     const made: ProcessRow[] = []
     for (const known1 of known) {
       const bundle = bundles.get(known1.id)!
@@ -270,7 +270,7 @@ const CHANGE = { start: 'STARTED', done: 'DONE', cancel: 'CANCELLED' } as const
 /** POST /production/secondary-processes/:processId/start|done|cancel. */
 export async function moveProcess(caller: CommandCaller, processId: string, move: SecondaryMove, body: MoveBody, idempotencyKey?: string) {
   const context = workerOf(caller)
-  if (move === 'cancel' && !body.reason?.trim()) throw new ValidationError('Say why the process is cancelled.', [{ path: 'body/reason', message: 'Required.' }])
+  if (move === 'cancel' && !body.reason?.trim()) throw new ValidationError('Say why the process is cancelled.', [{ path: 'body/reason', message: 'Required.' }], 'Di’ perché la lavorazione è annullata.')
   const known = await caller.withClient((db) => readProcess(db, processId))
   const order = known ? await caller.withClient((db) => readOrder(db, known.workOrderId)) : null
   seen(context, PRODUCTION_SECONDARY, order, 'Secondary process', ofWorkOrder)
@@ -283,12 +283,12 @@ export async function moveProcess(caller: CommandCaller, processId: string, move
     const bundle = (await readBundles(tx, [current.bundleId])).get(current.bundleId)!
     const workCentreId = move === 'start' && current.place === 'IN_HOUSE' ? (body.workCentreId ?? current.workCentreId) : current.workCentreId
     const centre = workCentreId ? (await readWorkCentres(tx, [workCentreId])).get(workCentreId) : undefined
-    if (workCentreId && !centre) throw new ValidationError('Work centre not found.', [{ path: 'body/workCentreId', message: 'Name a work centre of the site.' }])
+    if (workCentreId && !centre) throw new ValidationError('Work centre not found.', [{ path: 'body/workCentreId', ...inWords('Name a work centre of the site.', 'Scegli un centro di lavoro dello stabilimento.') }], 'Centro di lavoro non trovato.')
     const subcontract =
       move === 'start' && current.place === 'OUTSIDE' && context.audience === 'office' && body.subcontractOrderId
         ? await tx.subcontractOrder.findUnique({ where: { id: body.subcontractOrderId }, select: { id: true, number: true, status: true, workOrderId: true } })
         : null
-    if (move === 'start' && body.subcontractOrderId && context.audience === 'office' && !subcontract) throw new ValidationError('Subcontract order not found.', [{ path: 'body/subcontractOrderId', message: 'Name a subcontract order of the work order.' }])
+    if (move === 'start' && body.subcontractOrderId && context.audience === 'office' && !subcontract) throw new ValidationError('Subcontract order not found.', [{ path: 'body/subcontractOrderId', ...inWords('Name a subcontract order of the work order.', 'Scegli un ordine al terzista di questo ordine di lavoro.') }], 'Ordine al terzista non trovato.')
     const refusal = moveRefusal(move, {
       workOrder: work,
       process: { kind: current.kind as SecondaryKind, place: current.place as SecondaryPlace, status: current.status as SecondaryStatus, bundleCode: bundle.code },

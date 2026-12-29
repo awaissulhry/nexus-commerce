@@ -98,11 +98,11 @@ describe('a request to make bundles', () => {
 
   it('never bundles more than was cut and not yet bundled, in words', () => {
     const over = planBundles(facts({ asks: [{ cellId: 'c50', quantity: 13 }] }))
-    expect(over).toEqual({ ok: false, refusal: { code: 'MORE_THAN_CUT', message: 'BLK 50 has 12 cut garments not in bundles; 13 asked. A bundle never holds more than was cut.' } })
+    expect(over).toMatchObject({ ok: false, refusal: { code: 'MORE_THAN_CUT', message: 'BLK 50 has 12 cut garments not in bundles; 13 asked. A bundle never holds more than was cut.' } })
     expect(planBundles(facts({ asks: [{ cellId: 'c50', quantities: [7, 6] }] }))).toMatchObject({ ok: false, refusal: { code: 'MORE_THAN_CUT' } })
     const bundled = [cell(c50, 'BLK 50', [{ cellId: 'c50', part: null, quantity: 12 }]), cell(c52, 'BLK 52')]
-    expect(planBundles(facts({ cells: bundled }))).toEqual({ ok: false, refusal: { code: 'NOTHING_TO_BUNDLE', message: 'Nothing cut is waiting for bundles on work order WO-00042.' } })
-    expect(planBundles(facts({ cells: bundled, asks: [{ cellId: 'c50' }] }))).toEqual({ ok: false, refusal: { code: 'NOTHING_TO_BUNDLE', message: 'BLK 50: nothing cut is waiting for bundles (12 cut, 12 in bundles).' } })
+    expect(planBundles(facts({ cells: bundled }))).toMatchObject({ ok: false, refusal: { code: 'NOTHING_TO_BUNDLE', message: 'Nothing cut is waiting for bundles on work order WO-00042.' } })
+    expect(planBundles(facts({ cells: bundled, asks: [{ cellId: 'c50' }] }))).toMatchObject({ ok: false, refusal: { code: 'NOTHING_TO_BUNDLE', message: 'BLK 50: nothing cut is waiting for bundles (12 cut, 12 in bundles).' } })
     expect(planBundles(facts({ asks: [{ cellId: 'c50', part: 'Sleeve' }] }))).toMatchObject({ ok: false, refusal: { code: 'NOT_A_PART', message: expect.stringContaining('its parts are Collar, Outer shell') } })
     expect(planBundles(facts({ cells: [cell(lining, 'LIN 50')], asks: [{ cellId: 'lin' }] }))).toMatchObject({ ok: false, refusal: { code: 'NOT_CUT_FROM_HIDES' } })
     expect(planBundles(facts({ workOrder: { ...workOrder, status: 'COMPLETED' } }))).toMatchObject({ ok: false, refusal: { code: 'WORK_ORDER_NOT_OPEN' } })
@@ -140,7 +140,7 @@ describe('reprint, void and the scan of an old ticket (MES-073)', () => {
     expect(reprintRefusal({ bundle: { ...bundle, status: 'VOID' }, workOrder })).toMatchObject({ code: 'VOIDED' })
     expect(reprintRefusal({ bundle, workOrder: { ...workOrder, status: 'CLOSED' } })).toMatchObject({ code: 'WORK_ORDER_NOT_OPEN' })
     expect(voidRefusal({ bundle, workOrder, scans: 0 })).toBeNull()
-    expect(voidRefusal({ bundle, workOrder, scans: 2 })).toEqual({ code: 'SCANNED', message: 'Bundle BN-A was scanned already (2 scans): a bundle is voided only before any scan names it. Undo or correct its scans instead.' })
+    expect(voidRefusal({ bundle, workOrder, scans: 2 })).toMatchObject({ code: 'SCANNED', message: 'Bundle BN-A was scanned already (2 scans): a bundle is voided only before any scan names it. Undo or correct its scans instead.' })
     expect(voidRefusal({ bundle: { ...bundle, status: 'VOID' }, workOrder, scans: 0 })).toMatchObject({ code: 'VOIDED' })
     expect(voidRefusal({ bundle, workOrder: { ...workOrder, status: 'CANCELLED' }, scans: 0 })).toMatchObject({ code: 'WORK_ORDER_NOT_OPEN' })
   })
@@ -148,7 +148,7 @@ describe('reprint, void and the scan of an old ticket (MES-073)', () => {
   it('refuses an old ticket with the new code in the words, and a voided bundle', () => {
     const bundle = { code: 'BN-NEW', status: 'ACTIVE' as const, replacedCodes: ['BN-OLD'] }
     expect(scannedBundleRefusal(bundle, 'BN-NEW')).toBeNull()
-    expect(scannedBundleRefusal(bundle, 'BN-OLD')).toEqual({ code: 'REPLACED', message: 'Ticket BN-OLD was replaced by BN-NEW: use the new ticket.' })
+    expect(scannedBundleRefusal(bundle, 'BN-OLD')).toMatchObject({ code: 'REPLACED', message: 'Ticket BN-OLD was replaced by BN-NEW: use the new ticket.' })
     expect(scannedBundleRefusal({ ...bundle, status: 'VOID' }, 'BN-NEW')).toMatchObject({ code: 'VOIDED' })
     expect(scannedBundleRefusal({ ...bundle, status: 'VOID' }, 'BN-OLD')).toMatchObject({ code: 'REPLACED', message: expect.stringContaining('voided too') })
   })
@@ -157,7 +157,7 @@ describe('reprint, void and the scan of an old ticket (MES-073)', () => {
     const privacy = (dpia: boolean) => floorPrivacyStatus({ dpia: dpia ? { versionNo: 1, reviewDueOn: null } : null, workerNotice: { label: '2026-10' }, today: '2026-11-20' })
     const rules = (basis: boolean) => floorRulesStatus({ inItaly: true, scanSubject: 'WORKER', basisOnRecord: basis })
     expect(bundlesReadyRefusal(floorReadiness(privacy(true), rules(true)))).toBeNull()
-    expect(bundlesReadyRefusal(floorReadiness(privacy(false), rules(true)))).toEqual({ code: 'FLOOR_NOT_READY', message: `Bundles are held at this site until its floor is ready: ${NO_DPIA_NOTE}` })
+    expect(bundlesReadyRefusal(floorReadiness(privacy(false), rules(true)))).toMatchObject({ code: 'FLOOR_NOT_READY', message: `Bundles are held at this site until its floor is ready: ${NO_DPIA_NOTE}` })
     expect(bundlesReadyRefusal(floorReadiness(privacy(true), rules(false)))).toMatchObject({ message: expect.stringContaining('no legal basis is on record') })
     expect(bundlesReadyRefusal(null)).toMatchObject({ code: 'FLOOR_NOT_READY' })
   })

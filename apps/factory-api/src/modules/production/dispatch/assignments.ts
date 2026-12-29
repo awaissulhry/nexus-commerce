@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { inBoth, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -188,9 +188,9 @@ export function stationDoes(station: StationRow, operation: Pick<OperationRow, '
 
 function bodyIssues(body: AssignBody): Issue[] {
   const issues: Issue[] = []
-  if (!body.stationId && !body.workOrderOperationId) issues.push({ path: 'body/stationId', message: 'Name a station or an operation.' })
-  if (body.bundleIds?.length && !body.workOrderOperationId) issues.push({ path: 'body/bundleIds', message: 'Bundles go with an operation.' })
-  if (body.bundleIds && new Set(body.bundleIds).size !== body.bundleIds.length) issues.push({ path: 'body/bundleIds', message: 'Each bundle once.' })
+  if (!body.stationId && !body.workOrderOperationId) issues.push({ path: 'body/stationId', ...inWords('Name a station or an operation.', 'Indica una postazione o un’operazione.') })
+  if (body.bundleIds?.length && !body.workOrderOperationId) issues.push({ path: 'body/bundleIds', ...inWords('Bundles go with an operation.', 'I cesti vanno insieme a un’operazione.') })
+  if (body.bundleIds && new Set(body.bundleIds).size !== body.bundleIds.length) issues.push({ path: 'body/bundleIds', ...inWords('Each bundle once.', 'Ogni cesto una sola volta.') })
   return issues
 }
 
@@ -224,8 +224,8 @@ async function withBasketStep(caller: CommandCaller, context: DispatchContext, b
   const steps = new Set(body.bundleIds.map((id) => places.get(id)!.operationId))
   const last = steps.has(null) && steps.size === 1 ? await packingStepOf(caller, context, body) : null
   if (last !== null) return { ...body, workOrderOperationId: last, forPacking: true }
-  if (steps.has(null)) throw new ValidationError('A basket that is ready to ship has nothing left to give.', [{ path: 'body/bundleIds', message: 'Leave out the baskets that are ready to ship.' }])
-  if (steps.size > 1) throw new ValidationError('These baskets are at different steps: give them one step at a time.', [{ path: 'body/bundleIds', message: 'Pick baskets at the same step.' }])
+  if (steps.has(null)) throw new ValidationError('A basket that is ready to ship has nothing left to give.', [{ path: 'body/bundleIds', ...inWords('Leave out the baskets that are ready to ship.', 'Togli i cesti pronti da spedire.') }], 'Un cesto pronto da spedire non ha più niente da assegnare.')
+  if (steps.size > 1) throw new ValidationError('These baskets are at different steps: give them one step at a time.', [{ path: 'body/bundleIds', ...inWords('Pick baskets at the same step.', 'Scegli cesti che sono allo stesso passo.') }], 'Questi cesti sono a passi diversi: assegnali un passo alla volta.')
   return { ...body, workOrderOperationId: [...steps][0]! }
 }
 

@@ -496,7 +496,7 @@ export async function startFromScan(caller: CommandCaller, body: StartBody, idem
     const row = answer.inspection
     ref = { recordType: 'IncomingInspection', id: row.id, kind: 'INCOMING', number: row.number, taken: 'MINE', version: row.version, path: `/quality/incoming/${row.id}` }
   } else if ('check' in open) {
-    if (open.check === 'FIRST_PIECE' && !body.workOrderOperationId) throw new ValidationError('A first piece is checked at an operation: pick the operation.', [{ path: 'body/workOrderOperationId', ...inWords('Required for a first piece.', 'Serve per il primo capo.') }], 'Il primo capo si controlla a una lavorazione: scegli la lavorazione.')
+    if (open.check === 'FIRST_PIECE' && !body.workOrderOperationId) throw new ValidationError('A first piece is checked at an operation: pick the operation.', [{ path: 'body/workOrderOperationId', ...inWords('Required for a first piece.', 'Serve per un primo capo.') }], 'Il primo capo si controlla su un’operazione: scegli l’operazione.')
     const answer = await openCheck(caller, { kind: open.check, workOrderId: open.workOrderId, ...(open.bundleId ? { bundleId: open.bundleId } : {}), ...(body.workOrderOperationId ? { workOrderOperationId: body.workOrderOperationId } : {}) }, idempotencyKey)
     ref = { recordType: 'InProcessCheck', id: answer.check.id, kind: answer.check.kind as QueueKind, number: null, taken: 'MINE', version: answer.check.version, path: CHECK_PATH(answer.check.id) }
   } else {

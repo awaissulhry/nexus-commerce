@@ -3,7 +3,7 @@ import type { GateAnswer } from '../../compliance/certificates/gate'
 import { certificateOfCell, certificatesOfCells } from '../../compliance/certificates/of-cell'
 import { certificateWaits, type CertificateWait } from '../../compliance/type-changes/waiting'
 import { notComparedWords } from '@nexus/factory-domain/product/mtm-rules/rules'
-import { inWords, ConflictError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { classificationOf, complianceChecks, documentLanguages, documentStatus, type ComplianceCheck, type DocumentKind } from '@nexus/factory-domain/product/compliance/rules'
 import { inspectionLabel } from '@nexus/factory-domain/quality/final/rules'
 import {
@@ -81,14 +81,16 @@ export function makerCheck(identity: Identity, makers: Makers, workOrderNumber: 
   return { made: false, words: `Made by (from the floor's records): ${people} ${people === 1 ? 'person' : 'people'}${station}. You are not among them.` }
 }
 
+/** The words of `made` in Italian. */
+export const madeInItalian = (workOrderNumber: string): string => `Hai lavorato ai capi dell’ordine di lavoro ${workOrderNumber} (ci sono i tuoi tagli, fasci o scansioni): firma un altro ispettore, che non ne ha fatto nessuno.`
+
 /** The work order's makers as a refusal (409 `maker`) — the inspector or releaser made garments. */
 export class MakerRefusedError extends ConflictError {
   override name = 'MakerRefusedError'
   override readonly issues: readonly Issue[]
-  constructor(message: string, it?: string) {
-    super(message)
-    const said = it === undefined ? { message } : inWords(message, it)
-    this.issues = [{ path: 'maker', ...said }]
+  constructor(message: string, it: string) {
+    super(message, it)
+    this.issues = [{ path: 'maker', ...inWords(message, it) }]
   }
 }
 
@@ -211,7 +213,7 @@ export async function cellGate(db: Reader, input: GateInput): Promise<CellGate> 
   const { header } = input
   const cells = await readCells(db, header.id)
   const cell = cells.find((entry) => entry.id === input.cellId)
-  if (!cell) throw new ConflictError('Not a cell of this work order.', 'Questo colore e taglia non è nell’ordine di lavoro.')
+  if (!cell) throw new ConflictError('Not a cell of this work order.', 'Questo colore e taglia non è di questo ordine di lavoro.')
   const style = await readStyle(db, header.styleId)
   const tracking = style?.tracking ?? 'BATCH'
   const counts = (await releasedPerCell(db, [cell.id])).get(cell.id) ?? { released: 0, reversed: 0 }
