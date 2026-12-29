@@ -138,6 +138,11 @@ describe('the days before this rule', { timeout: 60_000 }, () => {
     await left(6, { P1: { words: [60, 1800], listings: { VASE: [30, 900] } }, P2: { words: [5, 150], listings: { LAMP: [14, 400] } } })
     await night(); expect([await stands('P1', dayBefore(6)), await stands('P2', dayBefore(6))]).toEqual([[1800, 60], [400, 14]])
   }))
+  it('🔴 a listing that eBay took out of the day later does not count, though its row still stands', () => inside(async () => {
+    await left(6, { P1: { words: [60, 1800], listings: { LAMP: [70, 2100], VASE: [30, 900], HAT: [20, 600] } } })
+    await db().ebayAdsDailyPerformance.updateMany({ where: { entityId: 'HAT', date: dayBefore(6) }, data: { reportedAt: dayBefore(6) } })
+    await night(); expect(await stands('P1', dayBefore(6))).toEqual([3000, 100])
+  }))
   it('a listing that holds the parts of its campaigns gives each its own', () => inside(async () => {
     const parts = { by: [{ campaign_id: 'P1', ad_group_id: 'g', impressions: 700, clicks: 70, adFeesCents: 2100, salesCents: 0, soldQty: 0 }, { campaign_id: 'P2', ad_group_id: 'h', impressions: 140, clicks: 14, adFeesCents: 400, salesCents: 0, soldQty: 0 }] }
     await left(6, { P1: { words: [60, 1800], listings: { LAMP: [84, 2500] } }, P2: { words: [5, 150], listings: {} } }, () => parts)

@@ -40,8 +40,10 @@ interface Raised { id: string; entityId: string; day: string; currency: string; 
 const COUNTS = ['impressions', 'clicks', 'adFeesCents', 'salesCents', 'soldQty']
 /**
  * Every day that the keywords wrote last, raised to what the rows of its listings say. Each number by itself and never down: a listing that
- * stands in two campaigns may have kept the row of one only, so the sum of the rows can be too low, but never too high. A day stays "written
- * by the keywords": a report on listings is still welcome there. Finds nothing when all is right. Returns how many days rose.
+ * stands in two campaigns may have kept the row of one only, so the sum of the rows can be too low. It is never too high: only the rows of
+ * the newest reading of that day count (one reading writes all its rows with one time), because the row of a listing that eBay took out of
+ * the day later still stands. A day stays "written by the keywords": a report on listings is still welcome there. Finds nothing when all is
+ * right. Returns how many days rose.
  */
 export async function countAllFees(): Promise<number> {
   const rows = await prisma.$queryRawUnsafe<Raised[]>(`
@@ -53,6 +55,7 @@ export async function countAllFees(): Promise<number> {
           FROM "EbayAdsDailyPerformance" p
          CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(p.extra -> 'by') = 'array' THEN p.extra -> 'by' ELSE jsonb_build_array(to_jsonb(p) || jsonb_build_object('campaign_id', p.extra ->> 'campaign_id')) END) b(part)
          WHERE p."workspaceId" = c."workspaceId" AND p."entityType" = 'LISTING' AND p.date = c.date AND p."fundingModel" = c."fundingModel" AND p.marketplace = c.marketplace AND b.part ->> 'campaign_id' = c."entityId"
+           AND p."reportedAt" = (SELECT MAX(q."reportedAt") FROM "EbayAdsDailyPerformance" q WHERE q."workspaceId" = c."workspaceId" AND q."entityType" = 'LISTING' AND q.date = c.date AND q."fundingModel" = c."fundingModel" AND q.marketplace = c.marketplace)
       ) l ON ${COUNTS.map((n) => `l."${n}" > c."${n}"`).join(' OR ')}
      WHERE c."entityType" = 'CAMPAIGN'
      ORDER BY c.date DESC, c.id`)
