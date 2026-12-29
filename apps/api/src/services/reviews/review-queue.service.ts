@@ -864,26 +864,50 @@ export async function neverAskOrders(orders: ReadonlyArray<{ id: string; channel
   return made
 }
 
+export interface RequestGoesBack {
+  requestId: string; order: { id: string; number: string } | null
+  /** Why it stays as it is; null = it goes back. */
+  held: string | null
+  /** It was left out by hand until now ("never"); else it waits, for another day. */
+  wasNever: boolean
+  /** The day it waits for then; null = the "never" goes, and Nexus plans the order as if nobody had said anything. */
+  at: Date | null
+  /** Its day is over: the next hourly run takes it. */
+  dayIsOver: boolean
+}
+const readBack = (ids: readonly string[]) => prisma.reviewRequest.findMany({ where: { id: { in: [...ids] } }, select: { ...AGAIN_SELECT, order: { select: { ...AGAIN_SELECT.order.select, id: true, channelOrderId: true } } } })
+type BackRow = Awaited<ReturnType<typeof readBack>>[number]
+const leftOutByHand = (row: BackRow) => row.status === 'SKIPPED' && row.providerResponseCode === SKIPPED_BY_HAND.providerResponseCode
+function goesBack(row: BackRow | undefined, requestId: string, on: Date | null, now: Date): RequestGoesBack {
+  if (!row) return { requestId, order: null, held: 'Not found — it may have been removed', wasNever: false, at: null, dayIsOver: false }
+  const wasNever = leftOutByHand(row)
+  const facts = againFactsOf(row)
+  const held = wasNever ? (on ? allowAgainHeldFor(facts, now) : null) : row.status === 'SCHEDULED' && on ? snoozeHeldFor(facts, now, 0) : 'It changed since — look at it on Reviews › Requests'
+  const dayIsOver = !!on && on <= now
+  return { requestId, order: { id: row.order.id, number: row.order.channelOrderId }, held, wasNever, at: on && (dayIsOver ? now : on), dayIsOver }
+}
+/** What `putRequestsBack` would do with each request now. READ ONLY. */
+export async function planRequestsBack(items: ReadonlyArray<{ requestId: string; on: Date | null }>, now = new Date()): Promise<RequestGoesBack[]> {
+  const found = await readBack(items.map((i) => i.requestId))
+  return items.map(({ requestId, on }) => goesBack(found.find((r) => r.id === requestId), requestId, on, now))
+}
+
 /**
  * Puts back what "Skip" and "Snooze" changed (the undo of Claude's `set-review-requests`): a request a person took out waits for its day
  * again, one that was moved gets its old day, and one that was made only to say "never" (`on` null) goes. A day that is over = the next
  * run. What was sent, refunded or changed since stays as it is, with the reason.
  */
 export async function putRequestsBack(items: ReadonlyArray<{ requestId: string; on: Date | null }>, now = new Date()): Promise<{ changed: number; held: { id: string; words: string }[] }> {
-  const found = await prisma.reviewRequest.findMany({ where: { id: { in: items.map((i) => i.requestId) } }, select: AGAIN_SELECT })
+  const found = await readBack(items.map((i) => i.requestId))
   const held: { id: string; words: string }[] = []
   let changed = 0
   for (const { requestId, on } of items) {
     const row = found.find((r) => r.id === requestId)
-    if (!row) { held.push({ id: requestId, words: 'Not found — it may have been removed' }); continue }
-    const byHand = row.status === 'SKIPPED' && row.providerResponseCode === SKIPPED_BY_HAND.providerResponseCode
+    const plan = goesBack(row, requestId, on, now)
+    if (!row || plan.held) { held.push({ id: requestId, words: plan.held! }); continue }
     const asRead = { id: requestId, status: row.status, providerResponseCode: row.providerResponseCode, scheduledFor: row.scheduledFor }
-    if (byHand && on === null) { changed += (await prisma.reviewRequest.deleteMany({ where: asRead })).count; continue }
-    const facts = againFactsOf(row)
-    const why = byHand ? allowAgainHeldFor(facts, now) : row.status === 'SCHEDULED' && on ? snoozeHeldFor(facts, now, 0) : 'It changed since — look at it on Reviews › Requests'
-    if (why) { held.push({ id: requestId, words: why }); continue }
-    const scheduledFor = on && on > now ? on : now
-    changed += (await prisma.reviewRequest.updateMany({ where: asRead, data: byHand ? { ...ALLOW_AGAIN_DATA, scheduledFor } : { scheduledFor } })).count
+    if (!plan.at) { changed += (await prisma.reviewRequest.deleteMany({ where: asRead })).count; continue }
+    changed += (await prisma.reviewRequest.updateMany({ where: asRead, data: plan.wasNever ? { ...ALLOW_AGAIN_DATA, scheduledFor: plan.at } : { scheduledFor: plan.at } })).count
   }
   return { changed, held }
 }

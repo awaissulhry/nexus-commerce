@@ -331,7 +331,7 @@ const importCatalog: AgentTool = {
   requires: [F.productsImport],
   riskTier: 'high',
   readOnly: false,
-  // Round 36 — a file can hold prices: after Claude read words of a buyer, a person decides (outside-words.ts).
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): a file can hold prices.
   afterOutsideWords: 'person',
   alwaysAsk: true,
   // It reads the web (a link), and the listings it changes sync to their channels.
@@ -362,7 +362,7 @@ const rollbackBulkOperation: AgentTool = {
   requires: [F.bulkRollback],
   riskTier: 'high',
   readOnly: false,
-  // Round 36 — prices go back to old ones: after Claude read words of a buyer, a person decides (outside-words.ts).
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): prices go back to old ones.
   afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,

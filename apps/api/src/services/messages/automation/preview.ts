@@ -19,6 +19,7 @@ import { colourOfVariant } from '../size-stock.js'
 import { compose, shortName, valuesFor } from './compose.js'
 import { decide, inScope, sizesOf, twoSizesOf, type LineFacts } from './decide.js'
 import { baseFacts, candidateWhere, ORDER_FACTS_SELECT, orderFacts, type FactOrder } from './facts.js'
+import { parcelsOf, type Freed } from './goes-away.js'
 import { fillText, colourIn, joined, untilWords } from './rule-text.js'
 import { readRule, readRuleInput, type EngineRule } from './rule-store.js'
 import type { Line } from './lines.js'
@@ -117,6 +118,17 @@ export async function testRun(ruleId: string, input: Record<string, unknown>, no
   })
   rows.sort((a, b) => Number(b.asked) - Number(a.asked))
   return { looked: orders.length, asked: rows.filter((row) => row.asked).length, orders: rows.slice(0, 50), example }
+}
+
+/**
+ * Planned messages that would not be written any more with these settings and words, and the parcels that wait for them. The runner asks the same
+ * `decide` when their time comes, stops them, and the parcels ship as ordered. A draft that stands stays a draft.
+ */
+export async function droppedBy(stored: EngineRule, after: EngineRule, now = new Date()): Promise<Freed> {
+  const runs = await prisma.messageRuleRun.findMany({ where: { ruleId: stored.id, state: 'PLANNED' }, select: { id: true, order: { select: ORDER_FACTS_SELECT } } })
+  const facts = await orderFacts(runs.map((run) => run.order), [stored, after], now)
+  const lost = runs.filter(({ order }) => { const f = facts.get(order.id)!; return decide(stored, f, now).kind === 'ASK' && decide(after, f, now).kind !== 'ASK' }).map((run) => run.id)
+  return { messages: lost.length, ...await parcelsOf(lost) }
 }
 
 /** The filled text to the person who asked for it. Their address comes from their own account, never from the page. */

@@ -208,6 +208,8 @@ const ALWAYS_PERSON: readonly string[] = [
   'ship-fba-shipment', // the own stock goes down for good
   'message-buyers', // Round 36 — one text to many buyers, and no way back
   'request-reviews', // many buyers are asked at once; a request cannot be taken back
+  // A test of review requests changes when buyers are asked, and that some are not; its winner changes it for all of them.
+  'start-review-timing-test', 'apply-review-timing-winner', 'apply-review-ab-winner',
 ]
 
 /**
@@ -216,14 +218,15 @@ const ALWAYS_PERSON: readonly string[] = [
  */
 const GIVES_OUTSIDE_WORDS: Readonly<Record<string, string>> = {
   'buyer-chats': 'the last words of each chat', 'buyer-chat': 'a whole chat', 'buyer-chat-photo': 'a picture a buyer sent can hold words too',
-  'review-search': 'reviews', 'return-search': 'why the buyer sends it back',
+  'review-search': 'reviews',
   ...OUTSIDE_WORDS_ELSEWHERE,
 }
 /**
- * Round 36 — the changes of money and orders that wait for a person for 60 minutes after such words, each with why. Exact both
- * ways: taking one off is the Owner's decision. NOT on it, on purpose: answers to a buyer (that is what the words are for);
- * create-return, update-return (a record in Nexus: the money and the goods are issue-refund and dispose-return-items, which wait);
- * update-order (a note, a tag); what ALWAYS_PERSON or PERSON_LOCKS holds already; and every ads tool.
+ * Round 36 — the changes of money, goods and orders that wait for a person for 60 minutes after such words, each with why. Exact both
+ * ways: taking one off is the Owner's decision. The question for each tool: could a buyer want this by their words alone? NOT on
+ * it, on purpose: answers to a buyer (that is what the words are for); create-return (a record in Nexus: the yes, the goods and the
+ * money are tools of their own, which wait); create-shipments (a draft of an order that has none; its label always waits); a note, a
+ * tag, a hold; words on a listing; what ALWAYS_PERSON or PERSON_LOCKS holds already; and every ads tool.
  */
 const AFTER_OUTSIDE_WORDS: Readonly<Record<string, string>> = {
   'issue-refund': 'money goes to the buyer', 'cancel-order': 'the order ends and the money goes back', 'change-order-size': 'other goods leave than were bought',
@@ -231,12 +234,45 @@ const AFTER_OUTSIDE_WORDS: Readonly<Record<string, string>> = {
   'set-price': 'a price', 'bulk-price-change': 'prices', 'set-master-prices': 'prices', 'schedule-price-change': 'a price, later', 'set-price-bounds': 'how low a price may go',
   'set-listing-price': 'a price', 'bulk-listing-price-change': 'prices', 'revert-listing-change': 'an old price or stock number comes back', 'set-promotion': 'a discount', 'set-ebay-price-promotion': 'a discount',
   'set-pricing-rule': 'prices, by a rule', 'save-price-rule': 'prices, by a rule', 'import-catalog': 'a file can hold prices', 'rollback-bulk-operation': 'old prices come back',
+  'set-listing-stock': 'pieces a listing shows', 'bulk-listing-stock': 'pieces many listings show',
+  'end-listing': 'an article leaves the market', 'delete-listing': 'an article leaves the market for good', 'close-listing': 'an article is not sold any more',
+  'reopen-listing': 'an article is sold again', 'relist-listing': 'an article is sold again, under a new number',
+  'update-recall': 'goods are called back: "this is dangerous, call them back"',
+  'reserve-stock': 'pieces are kept back for somebody', 'confirm-shipment': 'the channel and the buyer are told that it left; no way back',
+  'update-order': 'only "mark it delivered": it starts the clock of the review request and is not taken back',
+  'hold-orders': 'only release and wake: a parcel that somebody stopped goes on',
+  'update-shipment': 'only what lets a parcel go on or makes it cost more: release, another service, a split',
+  'update-return': 'a yes or a no to a return, "it arrived", its grade, what a warranty ends with; a mark on the diagnosis does not wait',
+  'leave-buyer-feedback': 'public praise that can never be taken back, and a buyer asks for it',
+  'email-supplier': 'a mail to somebody else, and no way back: "ask your supplier for me"', 'advance-purchase-order': 'money is spent: "order one for me"',
   'update-customer': 'only the risk review: "check this buyer before you ship" would go away',
   'update-buyer-chats': 'only a size answer that takes the warning away from a parcel',
+  'stop-automatic-messages': 'pause, off, one message off: drafts are deleted, and parcels that wait for an answer (also for a house number) leave',
+  'set-automatic-message': 'off, delete, back, fewer products or channels: the same', 'decide-automatic-drafts': 'only stop: the same for the named drafts', 'stop-automation': 'only the messages to buyers: the same',
+}
+/** Round 36 — the tools of the list that wait only for some of their calls: which wait, and which go on. */
+const AFTER_CALLS: Readonly<Record<string, { waits: Record<string, unknown>[]; goes: Record<string, unknown>[] }>> = {
+  'stop-automatic-messages': { waits: [{}, { action: 'pause' }, { action: 'off' }, { action: 'one-message', message: 'SIZE_CHECK' }], goes: [{ action: 'drafts-first' }] },
+  'stop-automation': { waits: [{}, { area: 'buyer-messages' }], goes: [{ area: 'review-mailer' }, { area: 'rules', domain: 'pricing' }] },
+  'set-automatic-message': { waits: [{}, { action: 'off' }, { action: 'delete' }, { action: 'change', settings: { channels: ['EBAY'] } }], goes: [{ action: 'create' }, { action: 'on' }, { action: 'change', settings: { name: 'x' } }] },
+  'decide-automatic-drafts': { waits: [{}, { action: 'stop' }], goes: [{ action: 'send' }] },
+  'update-customer': { waits: [{ manualReview: 'APPROVED' }], goes: [{ note: 'called' }, { addTags: ['a'] }] },
+  'update-buyer-chats': { waits: [{ action: 'size', wants: 'right-size' }], goes: [{ action: 'done' }, { action: 'size', wants: 'other-size' }] },
+  'update-order': { waits: [{ markDelivered: true }, { markDelivered: true, note: 'x' }], goes: [{ note: 'x' }, { addTags: ['a'] }, { markDelivered: false }] },
+  'hold-orders': { waits: [{ action: 'release' }, { action: 'wake' }, {}, { action: 'something-new' }], goes: [{ action: 'hold' }, { action: 'snooze' }] },
+  'update-shipment': {
+    waits: [{ shipments: [{ action: 'release' }] }, { shipments: [{ action: 'hold' }, { action: 'service' }] }, { shipments: [{ action: 'split' }] }, {}, { shipments: 'x' }],
+    goes: [{ shipments: [{ action: 'hold' }] }, { shipments: [{ action: 'hold' }, { action: 'join' }] }],
+  },
+  'update-return': {
+    waits: [...['authorize', 'reject', 'receive', 'inspect'].map((action) => ({ returns: [{ action }] })), { returns: [{ action: 'warranty', warrantyResolution: 'REFUND' }] }, {}],
+    goes: [{ returns: [{ action: 'warranty', warrantyStatus: 'PENDING_DIAGNOSIS', manufacturerRef: 'x' }] }],
+  },
 }
 /** Round 36 — the calls that run at once, also while Claude is paused (AgentTool.brakeFor): each only stops something that writes to buyers. */
 const BRAKES: Readonly<Record<string, { runs: Record<string, unknown>[]; waits: Record<string, unknown>[] }>> = {
-  'stop-automatic-messages': { runs: [{ action: 'pause' }, { action: 'off' }, { action: 'drafts-first' }], waits: [] },
+  // Drafts first loses nothing. The others delete drafts and let parcels go: a buyer who writes "stop" must not do that to other people's orders.
+  'stop-automatic-messages': { runs: [{ action: 'drafts-first' }], waits: [{}, { action: 'pause' }, { action: 'off' }, { action: 'one-message', message: 'SIZE_CHECK' }] },
   'set-message-settings': { runs: [{ action: 'channel-off', channel: 'EBAY' }], waits: [{}, { action: 'channel-on', channel: 'EBAY' }, { action: 'settings' }, { action: 'channel-off', channel: 'EBAY', signature: 'x' }] },
   'set-review-requests': { runs: [{ action: 'pause' }], waits: [{}, { action: 'go-on' }, { action: 'change-rule' }, { action: 'delete-rule' }] },
 }
@@ -244,7 +280,7 @@ const BRAKES: Readonly<Record<string, { runs: Record<string, unknown>[]; waits: 
 interface ContractLists {
   alwaysPerson: readonly string[]
   /** The one list of locked actions (person-locks.ts). */
-  personLocks: Readonly<Record<string, { locked: readonly string[]; follows: readonly string[]; each?: string }>>
+  personLocks: Readonly<Record<string, { locked: readonly string[]; follows: readonly string[]; each?: string; key?: string }>>
   adStrategyAuto: readonly string[]
   irreversibleAuto: Readonly<Record<string, unknown>>
   alwaysAskAboveAsk: Readonly<Record<string, string>>
@@ -304,10 +340,10 @@ function propertyNames(schema: unknown, out: string[] = []): string[] {
 }
 
 /** The actions a tool offers (`action`, or the `action` of each entry of its list `each`), from its own schema. */
-function actionsOf(tool: AgentTool, each?: string): string[] {
+function actionsOf(tool: AgentTool, each?: string, key = 'action'): string[] {
   type Node = { enum?: string[]; items?: { properties?: Record<string, Node> } }
   const own = (inputJsonSchema(tool) as { properties?: Record<string, Node> }).properties
-  return (each ? own?.[each]?.items?.properties : own)?.action?.enum ?? []
+  return (each ? own?.[each]?.items?.properties : own)?.[key]?.enum ?? []
 }
 /** Every one of these calls is locked. `{}` may be open only when the tool's default action is. */
 function lockedSafely(tool: AgentTool, empty: Record<string, unknown>, ...others: unknown[]): boolean {
@@ -430,8 +466,9 @@ function contractProblems(tool: AgentTool, material: Record<string, string[]> = 
     // stored as an approval at every door, and nothing else may run it without a person.
     if (tool.alwaysPersonFor) {
       const lock = lists.personLocks[tool.name]
-      const actions = actionsOf(tool, lock?.each)
-      const call = (...given: unknown[]) => (lock?.each ? { [lock.each]: given.map((action) => ({ action })) } : { action: given[0] })
+      const key = lock?.key ?? 'action'
+      const actions = actionsOf(tool, lock?.each, key)
+      const call = (...given: unknown[]) => (lock?.each ? { [lock.each]: given.map((action) => ({ [key]: action })) } : { [key]: given[0] })
       const lowered = (args: Record<string, unknown>) => tool.trustCeilingFor?.(args)?.level === 'ask'
       if (!lock) bad('7f', 'a tool that locks an action is on PERSON_LOCKS')
       else if (JSON.stringify([...lock.locked, ...lock.follows].sort()) !== JSON.stringify([...actions].sort())) bad('7f', 'each action is in exactly one half of PERSON_LOCKS')
@@ -1483,6 +1520,13 @@ describe('C1 — every registered tool keeps the contract', () => {
     expect(listTools().filter(givesOutsideWords).map((tool) => tool.name).sort()).toEqual(Object.keys(GIVES_OUTSIDE_WORDS).sort())
     expect(listTools().filter((tool) => tool.afterOutsideWords).map((tool) => tool.name).sort()).toEqual(Object.keys(AFTER_OUTSIDE_WORDS).sort())
     for (const tool of listTools()) if (tool.afterOutsideWords) expect(tool.readOnly || givesOutsideWords(tool), tool.name).toBe(false)
+    // Which calls of a tool wait, when not all of them do.
+    expect(listTools().filter((tool) => typeof tool.afterOutsideWords === 'function').map((tool) => tool.name).sort()).toEqual(Object.keys(AFTER_CALLS).sort())
+    for (const [name, { waits, goes }] of Object.entries(AFTER_CALLS)) {
+      const tool = listTools().find((one) => one.name === name)!
+      for (const args of waits) expect(waitsAfterOutsideWords(tool, args), `${name} ${JSON.stringify(args)}`).toBe(true)
+      for (const args of goes) expect(waitsAfterOutsideWords(tool, args), `${name} ${JSON.stringify(args)}`).toBe(false)
+    }
     // An answer to a buyer goes on: the flag must never make that harder.
     for (const name of ['answer-buyer', 'save-answer-draft', 'send-customer-message', 'reply-to-review']) expect(AFTER_OUTSIDE_WORDS, name).not.toHaveProperty(name)
   })

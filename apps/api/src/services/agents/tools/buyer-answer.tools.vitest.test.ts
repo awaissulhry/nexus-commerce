@@ -4,7 +4,7 @@
  * Two at the same moment on a real PostgreSQL: buyer-answer-race-postgres.vitest.test.ts. Invented people, numbers and words only.
  */
 import { randomUUID } from 'node:crypto'
-import { FEATURES, FIELDS } from '@nexus/shared/permissions'
+import { FEATURES, FIELDS, SYSTEM_ROLES } from '@nexus/shared/permissions'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-context.js'
@@ -20,7 +20,7 @@ vi.mock('../../../lib/queue.js', () => ({
   outboundSyncQueue: null, channelSyncQueue: null, bulkJobQueue: null, redis: null, searchIndexQueue: null, readCacheQueue: null, readinessQueue: null, agentPlanQueue: null, buyerMessageSendQueue: {}, addJobSafely: vi.fn(async () => ({ enqueued: false })),
 }))
 vi.mock('../../message-events.service.js', () => ({ publishMessageEvent: vi.fn(), threadChanged: vi.fn() }))
-const wire = vi.hoisted(() => ({ ebay: [] as Record<string, unknown>[], old: [] as string[], mails: [] as Record<string, string>[], answer: null as null | (() => Response) }))
+const wire = vi.hoisted(() => ({ ebay: [] as Record<string, unknown>[], old: [] as string[], mails: [] as Record<string, string>[], answer: null as null | (() => Response | Promise<Response>), mailAnswer: null as null | Record<string, unknown> }))
 vi.mock('../../gateway/ebay.js', async (original) => ({
   ...(await original<object>()),
   ebayGatewayFetch: vi.fn(async (input: { body: string }) => { wire.ebay.push(JSON.parse(input.body)); return wire.answer ? wire.answer() : new Response(JSON.stringify({ messageId: `e-${wire.ebay.length}-${Math.random()}` }), { status: 201 }) }),
@@ -29,7 +29,7 @@ vi.mock('../../gateway/ebay.js', async (original) => ({
 vi.mock('../../ebay-auth.service.js', () => ({ ebayAuthService: { getValidToken: async () => 'test-token' } }))
 vi.mock('../../email/transport.js', async (original) => ({
   ...(await original<object>()), mailsLeave: async () => true, mailsHeldWords: async () => null,
-  sendEmail: vi.fn(async (mail: Record<string, string>) => { wire.mails.push(mail); return { ok: true, provider: 'resend', dryRun: false, messageId: `mail-${wire.mails.length}` } }),
+  sendEmail: vi.fn(async (mail: Record<string, string>) => { wire.mails.push(mail); return wire.mailAnswer ?? { ok: true, provider: 'resend', dryRun: false, messageId: `mail-${wire.mails.length}` } }),
 }))
 vi.mock('../../business-identity.service.js', async (original) => {
   const known = { ok: true, identity: { brandName: 'Test shop', emailFrom: 'Test shop <hello@example.test>', supportEmail: 'help@example.test' } }
@@ -44,7 +44,7 @@ import type { McpPrincipal } from '../../mcp/mcp-auth.js'
 import { runToolForClaude } from '../../mcp/mcp-tool-call.js'
 import { messagesTick, queueSend, saveDraft } from '../../messages/send.service.js'
 import { switchWay } from '../../messages/way-switch.js'
-import { upsertIncoming } from '../../messages/thread-store.js'
+import { ensureThreadForOrder, purgeThread, upsertIncoming } from '../../messages/thread-store.js'
 
 const OTHER = 'test_business_two'
 const flagBefore = process.env.NEXUS_WORKSPACES_ENABLED
@@ -133,7 +133,7 @@ afterAll(async () => { if (flagBefore === undefined) delete process.env.NEXUS_WO
 beforeEach(async () => {
   for (const name of ['NEXUS_ENABLE_MESSAGES', 'NEXUS_MESSAGES_LIVE_ROUTES', 'NEXUS_ENABLE_EBAY_MESSAGING', 'NEXUS_ENABLE_AMAZON_MESSAGING', 'NEXUS_ENABLE_OUTBOUND_EMAILS', 'RESEND_API_KEY', 'NEXUS_MESSAGES_SENDING', 'NEXUS_AI_KILL_SWITCH']) vi.stubEnv(name, '')
   vi.stubEnv('NEXUS_OAUTH_ISSUER', 'https://web.example.test')
-  wire.ebay.length = 0; wire.old.length = 0; wire.mails.length = 0; wire.answer = null
+  wire.ebay.length = 0; wire.old.length = 0; wire.mails.length = 0; wire.answer = null; wire.mailAnswer = null
   await inside(async () => {
     for (const table of ['agentAutonomy', 'agentTool', 'buyerMessage', 'buyerThread', 'messageSettings', 'messageTemplate']) await db()[table].deleteMany({})
     await db().agentApproval.updateMany({ where: { status: { in: ['pending', 'scheduled'] } }, data: { status: 'rejected', decisionVia: null } })
@@ -380,7 +380,7 @@ describe('save-answer-draft', () => {
   })
   it('it says what would stop the text, and the leak check counts here too', async () => {
     const one = await chat(), other = await chat()
-    expect((await draft(one, { text: 'Guten Tag, schreiben Sie an https://shop.example.test bitte.' })).preview.warning).toContain('It cannot go out like this: eBay refuses links')
+    expect((await draft(one, { text: 'Guten Tag, schreiben Sie an https://shop.example.test bitte.' })).preview.warnings[0]).toContain('It cannot go out like this: eBay refuses links')
     expect((await draft(one, { text: `Bestellung ${other.order.channelOrderId}` })).error).toContain('not an order of this buyer')
   })
 })
@@ -399,7 +399,7 @@ describe('message-buyers', () => {
     expect(asked).toMatchObject({ status: 'waiting_for_approval', trust: { why: expect.stringContaining('always waits for a person') }, preview: { summary: 'Writes one message to 2 buyers, each in their language. 6 orders stay out. It cannot be taken back.', totals: { orders: 8, goes: 2, staysOut: 6 } } })
     expect(asked.preview.lines.map((line: Out) => line.why ?? 'goes')).toEqual([
       'goes', 'goes', `the same buyer as order ${italian.channelOrderId}: one message is enough`, 'This buyer wants no mails.', 'the buyer reads French, and there is no text in it', 'Etsy takes no messages from Nexus',
-      'the buyer wrote and waits for an answer: use answer-buyer in this chat', 'this order is not here',
+      'the buyer wrote and waits for an answer: answer in this chat instead', 'this order is not here',
     ])
     expect(JSON.stringify(asked.preview)).not.toMatch(/Provola|Giovanna|@example/)
     expect(calls()).toBe(0)
@@ -444,6 +444,53 @@ describe('message-buyers', () => {
     await off()
     expect((await many([order.id])).error).toContain('answers from Nexus are off for this channel')
   })
+
+  it('🔴 a closed order stays out and says why: cancelled, paid back, sent back, paid back in full; a part of the money keeps it in', async () => {
+    await on()
+    const paidBack = (order: Out, cents: number) => db().return.create({ data: { orderId: order.id, channel: 'EBAY', status: 'REQUESTED', currencyCode: 'EUR', refunds: { create: [{ amountCents: cents, currencyCode: 'EUR', kind: 'CASH', channel: 'EBAY', channelStatus: 'POSTED' }] } } })
+    const all = await inside(async () => {
+      const list = [await newOrder(), await newOrder({ status: 'CANCELLED' }), await newOrder({ cancelledAt: new Date() }), await newOrder({ status: 'REFUNDED' }), await newOrder({ status: 'RETURNED' }), await newOrder({ status: 'DELIVERED' }), await newOrder({ status: 'DELIVERED' })]
+      await paidBack(list[5], 2000); await paidBack(list[6], 500)
+      return list
+    })
+    const asked = await many(all.map((order) => order.id))
+    expect(asked.preview.lines.map((line: Out) => [line.status, line.why ?? 'goes'])).toEqual([
+      ['PROCESSING', 'goes'], ['CANCELLED', 'this order is cancelled'], ['PROCESSING, cancelled', 'this order is cancelled'], ['REFUNDED', 'this order is paid back'], ['RETURNED', 'this order came back'],
+      ['DELIVERED, paid back in full', 'this order is paid back in full'], ['DELIVERED', 'goes'],
+    ])
+    await approve(asked.approvalId)
+    expect(wire.ebay).toHaveLength(2)
+  })
+  it('🔴 an order that moved between the yes and the run stays out, the others go', async () => {
+    await on()
+    const [a, b, c] = await inside(async () => [await newOrder(), await newOrder(), await newOrder()])
+    const asked = await many([a.id, b.id, c.id])
+    await inside(async () => { await db().order.update({ where: { id: a.id }, data: { status: 'SHIPPED' } }); await db().order.update({ where: { id: b.id }, data: { status: 'CANCELLED', cancelledAt: new Date() } }) })
+    await approve(asked.approvalId)
+    const { reason } = await approval(asked.approvalId)
+    expect(reason).toContain(`${a.channelOrderId}: the order changed since you approved it (PROCESSING, now SHIPPED)`)
+    expect(reason).toContain(`${b.channelOrderId}: the order changed since you approved it (PROCESSING, now CANCELLED)`)
+    expect(wire.ebay.map((m) => m.messageText)).toEqual([expect.stringContaining(c.channelOrderId)])
+  })
+  it('🔴 cancelled while the others were going, or after a first run that died: the words wait as a draft and never go', async () => {
+    await on()
+    const [a, b, c] = await inside(async () => [await newOrder(), await newOrder(), await newOrder()])
+    const asked = await many([a.id, b.id, c.id])
+    const cancel = (id: string) => inside(() => db().order.update({ where: { id }, data: { status: 'CANCELLED', cancelledAt: new Date() } }))
+    // The row of c stands there from the first run of this same request.
+    await inside(async () => { const chatId = (await ensureThreadForOrder(c.id))!; await queueSend(chatId, { text: 'Guten Tag, Ihre Bestellung geht morgen raus.', language: 'de' } as never, { actor: person, sendKey: `claude:${asked.approvalId}:${c.id}`, via: 'claude', approvalId: asked.approvalId, atOnce: true } as never) })
+    await cancel(c.id)
+    wire.answer = async () => { await cancel(b.id); return new Response(JSON.stringify({ messageId: 'e-first' }), { status: 200 }) }
+    await approve(asked.approvalId)
+    wire.answer = null
+    await inside(() => messagesTick())
+    expect(wire.ebay.map((m) => m.messageText)).toEqual([expect.stringContaining(a.channelOrderId)])
+    const { reason } = await approval(asked.approvalId)
+    for (const one of [b, c]) {
+      expect(reason).toContain(`${one.channelOrderId}: the order changed since you approved it (PROCESSING, now CANCELLED). The words stand as a draft in the chat`)
+      expect(await inside(() => db().buyerMessage.findFirst({ where: { orderId: one.id } }))).toMatchObject({ status: 'DRAFT', errorCode: 'ORDER_MOVED' })
+    }
+  })
 })
 
 describe('send-customer-message', () => {
@@ -452,12 +499,12 @@ describe('send-customer-message', () => {
     await on()
     const one = await chat()
     const asked = await write(one.order.id)
-    expect(asked.preview).toMatchObject({ openChat: { chatId: one.chatId }, warning: expect.stringContaining(`answer-buyer (chatId ${one.chatId}`) })
+    expect(asked.preview).toMatchObject({ openChat: { chatId: one.chatId }, warnings: [expect.stringContaining(`answer-buyer (chatId ${one.chatId}`)] })
     expect(JSON.stringify(asked.preview)).not.toContain('geheim')
     const quiet = await inside(() => newOrder())
     const plain = await write(quiet.id)
-    expect(plain.preview).toMatchObject({ openChat: null })
-    expect(plain.preview.warning).toBeUndefined()
+    expect(plain.preview).toMatchObject({ openChat: null, orderStatus: 'PROCESSING' })
+    expect(plain.preview.warnings).toBeUndefined()
     await writes(quiet)
     expect(await windowCloses(plain.approvalId)).toMatchObject({ ok: false, error: expect.stringContaining('openChat') })
     expect(calls()).toBe(0)
@@ -470,5 +517,66 @@ describe('send-customer-message', () => {
     expect(await windowCloses(first.approvalId)).toMatchObject({ ok: true })
     expect(await windowCloses(twin.approvalId)).toMatchObject({ ok: false, error: expect.stringContaining('These words went to this buyer already') })
     expect(wire.old).toHaveLength(1)
+  })
+  it('🔴 the order moved since the ask: nothing goes, at the last check of the approval and at the run itself', async () => {
+    await on()
+    const [a, b] = await inside(async () => [await newOrder(), await newOrder()])
+    const first = await write(a.id), second = await write(b.id)
+    await inside(() => db().order.updateMany({ where: { id: { in: [a.id, b.id] } }, data: { status: 'SHIPPED' } }))
+    expect(await windowCloses(first.approvalId)).toMatchObject({ ok: false, error: expect.stringContaining('orderStatus') })
+    const { raw } = await executeTool(principal() as never, 'send-customer-message', { orderId: b.id, message: TEXT, language: 'de' }, { approvedPreview: second.preview, approvalId: second.approvalId, via: 'claude' })
+    expect(raw).toMatchObject({ ok: false, error: expect.stringContaining('since you approved it (orderStatus)') })
+    expect(calls()).toBe(0)
+  })
+  it('a closed order may still be written to, with a clear warning; a request of before this release runs as it was asked', async () => {
+    await on()
+    const [closed, old] = await inside(async () => [await newOrder({ status: 'CANCELLED', cancelledAt: new Date() }), await newOrder()])
+    const asked = await write(closed.id, 'Guten Tag, die Bestellung ist storniert und Ihr Geld ist auf dem Weg.')
+    expect(asked.preview).toMatchObject({ orderStatus: 'CANCELLED', warnings: ['Look first: this order is cancelled. Write only about that (“your money is on its way”): nothing else happens with it any more.'] })
+    expect(await windowCloses(asked.approvalId)).toMatchObject({ ok: true })
+    const before = await write(old.id)
+    const { orderStatus: _status, openChat: _open, ...preview } = (await approval(before.approvalId)).preview
+    await inside(() => db().agentApproval.update({ where: { id: before.approvalId }, data: { preview } }))
+    expect(await windowCloses(before.approvalId)).toMatchObject({ ok: true })
+    expect(wire.old).toHaveLength(2)
+  })
+  it('🔴 needs the right to write to buyers, as the page does, and the right to orders as before', async () => {
+    await on()
+    const order = await inside(() => newOrder())
+    for (const right of [FEATURES.messagesSend, FEATURES.ordersEdit]) {
+      const less = new Set([...can].filter((one) => one !== right))
+      expect((await ask('send-customer-message', { orderId: order.id, message: TEXT, language: 'de' }, { rights: less })).error, right).toContain(right)
+    }
+    // Of the built-in roles nobody loses it: who may change orders may write to buyers.
+    for (const role of Object.values(SYSTEM_ROLES)) if (role.permissions.includes(FEATURES.ordersEdit)) expect(role.permissions, role.key).toContain(FEATURES.messagesSend)
+  })
+  it('🔴 the words of a mail service never carry the address of the buyer into a record, also not after “not sure”', async () => {
+    await on('EMAIL')
+    for (const noAnswer of [false, true]) {
+      const order = await shopOrder({ marketplace: 'DE', shippingAddress: { country_code: 'DE' } })
+      wire.mailAnswer = { ok: false, provider: 'resend', error: `Mailbox ${order.customerEmail} does not exist`, ...(noAnswer ? { noAnswer: true } : {}) }
+      const asked = await write(order.id)
+      const ran = await windowCloses(asked.approvalId)
+      expect(JSON.stringify(ran)).not.toContain('@example.test')
+      const kept = await inside(async () => ({
+        approval: await db().agentApproval.findUnique({ where: { id: asked.approvalId } }), audit: await db().agentControlAudit.findMany({ where: { toValue: { path: ['approvalId'], equals: asked.approvalId } } }),
+        changes: await db().agentChange.findMany({ where: { approvalId: asked.approvalId } }), status: await ask('approval-status', { approvalId: asked.approvalId }),
+      }))
+      expect(kept.approval.reason).toContain('Mailbox [e-mail] does not exist')
+      expect(JSON.stringify(kept)).not.toContain(order.customerEmail)
+      // Nor into the row of the chat; what stood there from before goes when the chat is cleaned.
+      const [row] = await inside(() => db().buyerMessage.findMany({ where: { orderId: order.id } })) as Out[]
+      expect(row.error).toBe('Mailbox [e-mail] does not exist')
+      await inside(async () => { await db().buyerMessage.update({ where: { id: row.id }, data: { error: `Mailbox ${order.customerEmail} does not exist` } }); await purgeThread(row.threadId) })
+      expect(JSON.stringify(await inside(() => db().buyerMessage.findUnique({ where: { id: row.id } })))).not.toContain(order.customerEmail)
+      expect(JSON.stringify(await inside(() => db().messageSource.findMany({})))).not.toContain(order.customerEmail)
+    }
+  })
+  it('🔴 approval-status cleans the reason of a request that failed before this release', async () => {
+    const run = await inside(() => db().agentRun.create({ data: { agentKey: 'claude', trigger: 'manual', status: 'done', userId: person, via: 'claude' } })) as Out
+    const old = await inside(() => db().agentApproval.create({ data: { agentRunId: run.id, toolName: 'send-customer-message', riskTier: 'high', args: { orderId: 'x' }, preview: {}, status: 'pending', reason: 'execution failed: Mailbox old.buyer@example.test does not exist', expiresAt: new Date(Date.now() + 3_600_000) } })) as Out
+    const said = await ask('approval-status', { approvalId: old.id })
+    expect(said.failed).toBe('Mailbox [e-mail] does not exist')
+    expect(JSON.stringify(said)).not.toContain('old.buyer')
   })
 })

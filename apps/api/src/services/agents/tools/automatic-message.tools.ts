@@ -7,7 +7,11 @@
  *   run-automatic-messages      "drafts first" follows the business's rule. "By itself" waits for a person whatever the switches say
  *                               (person-locks.ts), only an OWNER's press in Nexus runs it, and only for the words and drafts that were shown
  *   decide-automatic-drafts     one draft goes as an answer of Claude goes; several at once wait for a person
- *   stop-automatic-messages     a brake: at once, also while Claude is paused
+ *   stop-automatic-messages     only “drafts first” is a brake: at once, also while Claude is paused; it deletes nothing and lets no parcel go. Pause, Off
+ *                               and one message off are ordinary changes: drafts go away for good and parcels ship as ordered (goes-away.ts)
+ *
+ * After words of a buyer (outside-words.ts) every call that can take a message away or let a parcel go waits for a person: a buyer who writes “stop your
+ * messages” must not make other people’s parcels leave.
  *
  * Every rule is asked where the page asks it (services/messages/automation). No buyer stands in a preview or an answer (automatic-message-kit.ts).
  */
@@ -20,10 +24,11 @@ import { logger } from '../../../utils/logger.js'
 import prisma from '../../../db.js'
 import { kindOfNew, NEW_PREFIX, type RuleSettings } from '../../messages/automation/defaults.js'
 import { readLines, type Line } from '../../messages/automation/lines.js'
+import { addressWarning, awayWords, freedTotals, moreThanSaid, parcelsOf, parcelsSaid } from '../../messages/automation/goes-away.js'
 import { DAILY_MOST } from '../../messages/automation/locks.js'
-import { preview as fillPreview, previewOrders, testRun } from '../../messages/automation/preview.js'
+import { droppedBy, preview as fillPreview, previewOrders, testRun } from '../../messages/automation/preview.js'
 import { FIRST_WAY, readAutomation, readNumbers, readRunPage, whatWaits } from '../../messages/automation/read.js'
-import { beforeLast, brakeToDrafts, deleteRule, nameTaken, pauseAll, plannedRule, readRule, readRules, readState, saveRule, setMode, settingsIn, type AutomationState, type EngineRule } from '../../messages/automation/rule-store.js'
+import { beforeLast, brakeToDrafts, deleteRule, nameTaken, pauseAll, plannedRule, readRule, readRules, readState, setMode, settingsIn, type AutomationState, type EngineRule } from '../../messages/automation/rule-store.js'
 import { sendProblem, sendRun } from '../../messages/automation/run-actions.js'
 import { stopRun } from '../../messages/automation/run-store.js'
 import { correctedSince, letGo, readSendAsk, stampOf } from '../../messages/automation/send-yes.js'
@@ -169,7 +174,7 @@ const automaticMessages: AgentTool = {
     + 'WHY nothing goes when nothing goes, each message with its channels, products, hours and words in every language, what was written, sent, changed, stopped and answered in 30 days, the last drafts, and what waits now. '
     + 'show: log for single orders, texts for the words per product, test for whom a message would be about now. '
     + 'Channels: Amazon (size check only: Amazon sends its own “order received” mail and forbids another one), eBay and your own shop. '
-    + 'Change with set-automatic-message, start with run-automatic-messages, send or stop drafts with decide-automatic-drafts, stop all with stop-automatic-messages. Review requests are another tool (review-requests).',
+    + 'Change with set-automatic-message, start with run-automatic-messages, send or stop drafts with decide-automatic-drafts, stop with stop-automatic-messages (drafts-first works at once). Review requests are another tool (review-requests).',
   handler: (args, ctx) => saying(async () => {
     const a = args as ReadArgs
     if (a.show === 'texts') return texts(a)
@@ -202,6 +207,19 @@ const rowsWith = (rows: Rows, places: readonly PlannedPlace[]): Rows => [
   ...rows.filter((row) => !places.some(({ place }) => place.level === row.level && place.targetId === row.targetId)), ...places.map(({ place, after }) => ({ level: place.level, targetId: place.targetId, ...after })),
 ]
 interface PlannedPlace { place: Place; before: { texts: SavedTexts; never: boolean } | null; after: { texts: SavedTexts; never: boolean } }
+
+const SURE_SETTINGS = new Set(['name', 'draftsFirst'])
+/**
+ * Can this call take a planned message away, or let a parcel go? Read from the arguments alone, so only what surely cannot says no: a new message, a
+ * name, “drafts first”, switching on, and new words. Everything else can leave a product, a channel or an hour out.
+ */
+export function canLetParcelsGo(args: Record<string, unknown>): boolean {
+  if (args.action === 'create') return false
+  if (args.action !== 'change' && args.action !== 'on') return true
+  const settings = Object.entries((args.settings ?? {}) as Record<string, unknown>)
+  const texts = (Array.isArray(args.texts) ? args.texts : []) as Record<string, unknown>[]
+  return settings.some(([key, value]) => !SURE_SETTINGS.has(key) && !(key === 'on' && value === true)) || texts.some((text) => (text.never ?? false) !== false || MESSAGE_LANGUAGES.some((language) => text[language] === null))
+}
 
 /** The finished words of one real order, without its buyer: the words that change, else the general ones. */
 async function exampleOf(rule: EngineRule, settings: RuleSettings, rows: Rows, place: Place | null) {
@@ -262,21 +280,26 @@ async function planSet(a: SetArgs, now = new Date()): Promise<SetPlan | { error:
   if (!create && !Object.keys(changes).length) refuse('BAD_INPUT', a.action === 'on' ? `“${rule.name}” is on already.` : a.action === 'off' ? `“${rule.name}” is off already.` : 'Nothing would change: it stands so already.')
   const state = await readState()
   const stops = a.action === 'delete' ? rule.isOn : before.isOn && !after.isOn
-  const [waits, found, example] = await Promise.all([
-    stops ? whatWaits(rule.id) : null, after.isOn && !stops && a.action !== 'delete' ? testRun(rule.id, settings) : null, a.action === 'delete' || a.action === 'off' ? null : exampleOf(rule, after, rowsWith(rule.texts, places), places[0]?.place ?? null),
+  const rows = rowsWith(rule.texts, places)
+  const counted = canLetParcelsGo(a as Record<string, unknown>)
+  const [waits, dropped, found, example] = await Promise.all([
+    stops ? whatWaits(rule.id) : null, counted && !stops && rule.isOn ? droppedBy(rule, { ...rule, ...after, texts: rows }, now) : null, after.isOn && !stops && a.action !== 'delete' ? testRun(rule.id, settings) : null, a.action === 'delete' || a.action === 'off' ? null : exampleOf(rule, after, rows, places[0]?.place ?? null),
   ])
   const byItself = !create && state.automation === 'SEND' && !state.pausedAt && rule.isOn && !!rule.sendYesAt
+  const freed = waits ?? dropped ?? { messages: 0, parcels: 0, noAddress: 0 }
   const onlyName = Object.keys(changes).every((key) => key === 'Name')
   const where = after.channels.map(channelName).join(', ') || 'no channel'
   const name = `“${after.name}”`
   const summary = create ? `Makes a new automatic message ${name} for ${where}, ${after.isOn ? 'switched on: Nexus writes a draft for each order that fits, and a person sends it' : 'still switched off'}.`
-    : a.action === 'delete' ? `Deletes the automatic message ${name}. It does not come back.`
-      : stops ? `Switches the automatic message ${name} off.`
+    : a.action === 'delete' ? `Deletes the automatic message ${name}. It does not come back.${stops ? ` ${awayWords(freed)}.` : ''}`
+      : stops ? `Switches the automatic message ${name} off. ${awayWords(freed)}.`
         : !before.isOn && after.isOn ? `Switches the automatic message ${name} on for ${where}: Nexus writes a draft for each order that fits, and a person sends it.`
           : `Changes the automatic message ${name}: ${Object.keys(changes).join(', ')}.`
   const warnings = [
     ...(byItself && !onlyName && !stops && a.action !== 'delete' ? ['It goes to buyers by itself now. After this change it writes drafts again, until an owner reads new drafts and says yes once more (run-automatic-messages).'] : []),
-    ...(waits && (waits.planned || waits.drafts) ? [`${plural(waits.planned + waits.drafts, 'message')} that did not go yet ${waits.planned + waits.drafts === 1 ? 'goes' : 'go'} away${waits.parcels ? `, and ${plural(waits.parcels, 'parcel')} that ${waits.parcels === 1 ? 'waits' : 'wait'} for an answer ${waits.parcels === 1 ? 'ships' : 'ship'} as ordered` : ''}.`] : []),
+    ...(dropped?.messages ? [`${plural(dropped.messages, 'message')} that ${dropped.messages === 1 ? 'is planned is not about this any more: it goes away' : 'are planned are not about this any more: they go away'} for good${dropped.parcels ? `, and ${plural(dropped.parcels, 'parcel')} that ${dropped.parcels === 1 ? 'waits for an answer ships' : 'wait for an answer ship'} as ordered` : ''}.`] : []),
+    ...addressWarning(freed.noAddress),
+    ...(!create && before.isOn && !stops && after.dailyCap < before.dailyCap ? ['A message over the new limit of the day waits for tomorrow. When that is too late, it goes away and its parcel ships as ordered.'] : []),
     ...(waits?.touched ? [`${plural(waits.touched, 'draft')} that a person wrote in ${waits.touched === 1 ? 'stays in its chat' : 'stay in their chats'}.`] : []),
     ...(after.isOn && !stops && a.action !== 'delete' && (state.automation === 'OFF' || state.pausedAt) ? ['All automatic messages are off or paused now, so nothing is written yet. Start them with run-automatic-messages (drafts).'] : []),
   ]
@@ -289,7 +312,7 @@ async function planSet(a: SetArgs, now = new Date()): Promise<SetPlan | { error:
   return {
     rule, create, basis, settings, places,
     preview: {
-      action: a.action, summary: `${summary} No buyer gets anything by this change.`, message: { id: create ? null : rule.id, name: after.name, kind: rule.kind }, basis, changes, ...(warnings.length ? { warnings } : {}),
+      action: a.action, summary: `${summary} No buyer gets anything by this change.`, message: { id: create ? null : rule.id, name: after.name, kind: rule.kind }, basis, changes, ...(warnings.length ? { warnings } : {}), ...(counted ? { totals: freedTotals(freed) } : {}),
       ...(places.length ? { english: places.flatMap(({ place, after: next }) => (next.texts.en?.text ? [{ for: place.words, en: next.texts.en.text }] : [])) } : {}),
       ...(example ? { example: { ...example, note: 'The words {first name} are filled in when it is written.' } } : {}),
       ...(found ? { ordersNow: { looked: found.looked, wouldGetADraft: found.asked, examples: found.orders.slice(0, 5).map((order) => ({ order: order.number, channel: order.channel, product: order.product, now: order.words })) } } : {}),
@@ -319,6 +342,7 @@ const setAutomaticMessage: AgentTool = {
   reversibility: 'partial',
   maxClaudeTrust: 'ask',
   alwaysPersonFor: personLockOf('set-automatic-message'),
+  afterOutsideWords: canLetParcelsGo,
   consequencesFor: (args) => (args.action === 'delete' ? { openWorld: false, reversibility: 'none' } : null),
   input: setInput,
   description:
@@ -327,7 +351,8 @@ const setAutomaticMessage: AgentTool = {
     + 'The preview shows old → new, the finished words of a real order without the buyer’s name, and how many open orders it is about. Write all languages of the shop at once: the others keep their old words. '
     + 'Words may hold {first name}, {product}, {order number}; size check also {colour}, {size}, {size help}, {answer until}; address check {missing part}, {answer until}. No link, phone or e-mail. '
     + `${ON_AMAZON} `
-    + 'A person approves it, unless the business says that Claude’s changes need no approval; deleting one always waits for a person. To switch off at once use stop-automatic-messages. undo-change puts settings and words back.',
+    + 'Off, delete, or fewer products, channels or hours take planned messages away for good and let their parcels ship as ordered: the preview says how many, and after you read words of a buyer a person decides it. '
+    + 'A person approves a change, unless the business says that Claude’s changes need no approval; deleting always waits for a person. undo-change puts settings and words back.',
   handler: (args) => saying(async () => {
     const plan = await planSet(args as SetArgs)
     return 'error' in plan ? { ok: false, error: plan.error } : { ok: true, preview: plan.preview }
@@ -338,15 +363,18 @@ const setAutomaticMessage: AgentTool = {
     if ('error' in plan) return { ok: false, error: plan.error }
     const stale = staleRefusal(ctx.approvedPreview, plan.preview, SET_MATERIAL, 'this message')
     if (stale) return { ok: false, error: stale }
+    const more = moreThanSaid(ctx.approvedPreview, (plan.preview.totals as { parcelsThatShip?: number } | undefined)?.parcelsThatShip ?? 0)
+    if (more) return { ok: false, error: `Not changed: ${more}` }
+    const atMost = parcelsSaid(ctx.approvedPreview)
     const { rule, create, places } = plan
     const touched = places.map(({ place }) => ({ level: place.level, targetId: place.targetId, languages: MESSAGE_LANGUAGES.filter((language) => language in ((place.texts ?? {}) as object)) }))
     if (a.action === 'delete') {
       const before = await stateNow(rule.id, [])
-      await deleteRule(rule.id, actorOf(ctx))
+      await deleteRule(rule.id, actorOf(ctx), atMost)
       return { ok: true, data: { messageId: rule.id, done: `“${rule.name}” is deleted.` }, change: { before: { ...before!, deleted: true }, after: { messageId: rule.id, deleted: true } } }
     }
     const before = create ? null : await stateNow(rule.id, touched)
-    const id = await saveWhole(create ? { kind: rule.kind } : { id: rule.id, stamp: plan.basis }, { settings: plan.settings, places: places.map(({ place }) => place) }, actorOf(ctx))
+    const id = await saveWhole(create ? { kind: rule.kind } : { id: rule.id, stamp: plan.basis }, { settings: plan.settings, places: places.map(({ place }) => place), atMost }, actorOf(ctx))
     const after: SetState = { ...(await stateNow(id, touched))!, places: touched }
     return {
       ok: true,
@@ -451,7 +479,7 @@ const runAutomaticMessages: AgentTool = {
     + 'by-itself: Nexus sends the named messages WITHOUT a person, for orders that come in from then on: this always waits for a person, whatever the business’s switches say, and only an OWNER’s approval in Nexus runs it. '
     + 'Its preview carries the last drafts of each message (without the names of buyers), what people changed or stopped, how many a day at most, and the channels where answers are off. '
     + 'The approval counts for exactly those words: when a message was changed, or a person changed or stopped a draft since, it is refused and must be asked again. '
-    + 'A message needs some drafts first, so begin with drafts. Tell the person that an owner must approve. To stop at once: stop-automatic-messages.',
+    + 'A message needs some drafts first, so begin with drafts. Tell the person that an owner must approve. To stop: stop-automatic-messages, drafts-first (at once).',
   handler: (args) => saying(async () => ({ ok: true, preview: await planRun(args as RunArgs) })),
   execute: (args, ctx) => saying(async () => {
     const a = args as RunArgs
@@ -475,7 +503,7 @@ const runAutomaticMessages: AgentTool = {
       await letGo({ yes: true, readAt: new Date().toISOString(), most: approved.perDay, kinds: Object.entries(approved.stands).map(([id, stamp]) => ({ id, stamp })) }, { actor: actorOf(ctx), isOwner: true })
     }
     const after = await runState()
-    return { ok: true, data: { now: after.mode, perDay: after.perDay, done: fresh.summary, next: a.action === 'drafts' ? 'New drafts wait in Messages › Automatic: automatic-messages shows them.' : 'automatic-messages shows what went. stop-automatic-messages stops everything at once.' }, change: { before, after } }
+    return { ok: true, data: { now: after.mode, perDay: after.perDay, done: fresh.summary, next: a.action === 'drafts' ? 'New drafts wait in Messages › Automatic: automatic-messages shows them.' : 'automatic-messages shows what went. stop-automatic-messages with drafts-first ends it at once.' }, change: { before, after } }
   }, NOT_CHANGED),
   undo: {
     current: () => runState(),
@@ -519,17 +547,17 @@ async function planDecide(a: DecideArgs, now = new Date()): Promise<{ preview: R
   }))
   const going = rows.filter((one) => one.row.goes)
   if (!going.length) refuse('HELD', rows.length === 1 ? rows[0].row.why : `None of them can ${send ? 'go' : 'be stopped'}: ${rows.map((one) => `${one.row.order}: ${one.row.why}`).join(' ')}`)
-  const asks = await readAsks(going.map((one) => one.run.order))
+  const [asks, freed] = await Promise.all([readAsks(going.map((one) => one.run.order)), send ? null : parcelsOf(going.map((one) => one.row.draftId))])
   for (const { run } of going) send ? asks.goesOn(run.order) : asks.about(run.order)
   const left = rows.length - going.length
   const single = going.length === 1 && rows.length === 1 ? going[0].row : null
   const summary = send
     ? `${single ? `Sends the draft “${single.message}” to the buyer of order ${single.order} on ${channelName(single.channel)}` : `Sends ${plural(going.length, 'draft')}, each to the buyer of its order`}, about 10 seconds after the approval. It cannot be called back.`
-    : `Stops ${single ? `the message “${single.message}” for order ${single.order}` : plural(going.length, 'message')}: nothing goes to ${going.length === 1 ? 'this buyer' : 'these buyers'}, and ${going.length === 1 ? 'the parcel ships' : 'the parcels ship'} as ordered.`
+    : `Stops ${single ? `the message “${single.message}” for order ${single.order}` : plural(going.length, 'message')} for good: nothing goes to ${going.length === 1 ? 'this buyer' : 'these buyers'}${freed!.parcels ? `, and ${plural(freed!.parcels, 'parcel')} that ${freed!.parcels === 1 ? 'waits for an answer ships' : 'wait for an answer ship'} as ordered` : ''}.`
   return {
     preview: {
       action: a.action, summary: `${summary}${left ? ` ${plural(left, 'other one', 'other ones')} ${send ? 'cannot go' : 'cannot be stopped'} (see why).` : ''}`, ...(single ? { order: { id: single.orderId, channelOrderId: single.order, channel: single.channel, marketplace: single.market } } : {}),
-      drafts: rows.map((one) => one.row), totals: { [send ? 'sent' : 'stopped']: going.length, leftOut: left }, names: NO_NAMES, ...asks.fields(),
+      drafts: rows.map((one) => one.row), totals: { [send ? 'sent' : 'stopped']: going.length, leftOut: left, ...(freed ? { parcelsThatShip: freed.parcels, withoutFullAddress: freed.noAddress } : {}) }, ...(freed?.noAddress ? { warnings: addressWarning(freed.noAddress) } : {}), names: NO_NAMES, ...asks.fields(),
     },
     go: going.map((one) => ({ id: one.row.draftId, text: one.body })),
   }
@@ -549,10 +577,12 @@ const decideAutomaticDrafts: AgentTool = {
   reversibility: 'none',
   maxClaudeTrust: 'ask',
   alwaysPersonFor: personLockOf('decide-automatic-drafts'),
+  // A stop deletes the draft and lets its parcel go. A send is an answer to a buyer: that is never made harder.
+  afterOutsideWords: (args) => args.action !== 'send' && args.action !== 'send-several',
   consequencesFor: (args) => (args.action === 'stop' ? { openWorld: false } : null),
   input: decideInput,
   description:
-    'Send or stop automatic messages that wait as drafts (ids from automatic-messages). send: ONE draft goes to its buyer, exactly as it stands. send-several: 2 to 20 at once; that always waits for a person. stop: nothing goes, and the parcel ships as ordered. '
+    'Send or stop automatic messages that wait as drafts (ids from automatic-messages). send: ONE draft goes to its buyer, exactly as it stands. send-several: 2 to 20 at once; that always waits for a person. stop: the draft goes away for good and its parcel ships as ordered; after you read words of a buyer a person decides that. '
     + 'The preview shows each draft with its English, without the buyer’s name, and says which ones cannot go and why: the buyer wrote, the parcel left, a cancel is open, it is too late, or answers are off for the channel. '
     + 'Nothing is queued for later: where answers are off, the draft stays and an owner switches the channel on in Messages › Settings. '
     + 'A draft that a person wrote in is stopped by that person only. send and stop need a person’s approval, unless the business says that Claude’s changes need none; a sent message cannot be recalled. To say something else to this buyer, stop the draft and write with answer-buyer, or a person changes it in its chat.',
@@ -560,7 +590,7 @@ const decideAutomaticDrafts: AgentTool = {
   execute: (args, ctx) => saying(async () => {
     const a = args as DecideArgs
     const { preview, go } = await planDecide(a)
-    const stale = staleRefusal(ctx.approvedPreview, preview, DECIDE_MATERIAL, 'a draft')
+    const stale = staleRefusal(ctx.approvedPreview, preview, DECIDE_MATERIAL, 'a draft') ?? (a.action === 'stop' ? moreThanSaid(ctx.approvedPreview, (preview.totals as { parcelsThatShip: number }).parcelsThatShip) : null)
     if (stale) return { ok: false, error: stale }
     const actor = actorOf(ctx)
     // One approval, one message for each draft: the same run twice finds the row of the first (queueSend, sendKey).
@@ -590,31 +620,33 @@ const decideAutomaticDrafts: AgentTool = {
 // ── stop-automatic-messages ─────────────────────────────────────────
 
 const stopInput = z.object({
-  action: z.enum(['pause', 'off', 'drafts-first', 'one-message']).describe('pause: everything rests until a person goes on. off: automatic messages are off. drafts-first: nothing goes by itself any more, Nexus writes drafts. one-message: only this one is switched off'),
+  action: z.enum(['drafts-first', 'pause', 'off', 'one-message']).describe('drafts-first: nothing goes to a buyer by itself any more, at once; Nexus writes drafts, nothing is lost. pause: also no new drafts, until a person goes on. off: automatic messages are off. one-message: only this one is switched off. The last three take the drafts away for good and let the parcels that wait ship as ordered'),
   message: MESSAGE.optional().describe('one-message: its id, or its kind'),
 })
 type StopArgs = z.infer<typeof stopInput>
 const STOP_MATERIAL = ['action', 'now', 'message']
+const isBrakeCall = (args: Record<string, unknown>): boolean => args.action === 'drafts-first'
+const NO_NEW_ONES = 'New drafts are still written. When the person wants none, ask for pause or off: that takes the drafts away and lets the parcels that wait ship as ordered. '
 const GO_ON = 'Going on again is a decision of a person: run-automatic-messages (drafts) asks for it, or they press it in Messages › Automatic.'
 
 async function planStop(a: StopArgs, ctx: ToolContext): Promise<{ preview: Record<string, unknown>; rule: EngineRule | null }> {
   // As on the page: who may send may pause; the switches need the right to manage messages.
-  if (a.action !== 'pause' && !ctx.can(F.messagesManage)) refuse('HELD', `Only a person who may manage messages (${F.messagesManage}) can do this. “pause” stops everything at once, and you may do that.`)
+  if (a.action !== 'pause' && !ctx.can(F.messagesManage)) refuse('HELD', `Only a person who may manage messages (${F.messagesManage}) can do this. You may ask for “pause”.`)
   const state = await readState()
   const rule = a.action === 'one-message' ? await findMessage(a.message) : null
+  if (a.action === 'drafts-first' && (state.automation !== 'SEND' || state.pausedAt)) refuse('BAD_INPUT', `Nothing goes to a buyer by itself now: automatic messages are ${state.pausedAt ? 'paused' : state.automation === 'OFF' ? 'off' : 'on “drafts first”, and a person sends each one'}. There is nothing to stop.`)
   if (a.action === 'pause' && state.pausedAt) refuse('BAD_INPUT', 'All automatic messages are paused already.')
   if ((a.action === 'pause' || a.action === 'off') && state.automation === 'OFF' && !state.pausedAt) refuse('BAD_INPUT', 'Automatic messages are off already.')
-  if (a.action === 'drafts-first' && (state.automation !== 'SEND' || state.pausedAt)) refuse('BAD_INPUT', `Nothing goes by itself now: automatic messages are ${modeWords(state)}.`)
   if (rule && !rule.isOn) refuse('BAD_INPUT', `“${rule.name}” is off already.`)
   const waits = await whatWaits(rule?.id)
-  const away = waits.planned + waits.drafts
-  const goes = a.action === 'drafts-first'
-    ? `Nothing goes to a buyer by itself any more. Nexus writes drafts, and a person sends them.${waits.leaving ? ` ${plural(waits.leaving, 'message')} on the way ${waits.leaving === 1 ? 'becomes a draft' : 'become drafts'} again when it has not left yet.` : ''}`
-    : `${a.action === 'pause' ? 'All automatic messages rest' : rule ? `“${rule.name}” is switched off` : 'Automatic messages are switched off'}: no new one is written. ${away ? `${plural(away, 'message')} that did not go yet ${away === 1 ? 'goes' : 'go'} away` : 'None waits'}${waits.parcels ? `, and ${plural(waits.parcels, 'parcel')} that ${waits.parcels === 1 ? 'waits' : 'wait'} for an answer ${waits.parcels === 1 ? 'ships' : 'ship'} as ordered` : ''}.`
-  return {
-    rule,
-    preview: { action: a.action, summary: goes, now: modeWords(state), ...(rule ? { message: { id: rule.id, name: rule.name } } : {}), changes: { [rule ? `“${rule.name}”` : 'Automatic messages']: { from: rule ? 'on' : modeWords(state), to: a.action === 'pause' ? 'paused' : a.action === 'drafts-first' ? 'drafts first' : 'off' } }, totals: { planned: waits.planned, drafts: waits.drafts, parcelsThatWait: waits.parcels }, ...(waits.touched ? { warnings: [`${plural(waits.touched, 'draft')} that a person wrote in ${waits.touched === 1 ? 'stays in its chat' : 'stay in their chats'}.`] } : {}) },
+  const base = { action: a.action, now: modeWords(state), ...(rule ? { message: { id: rule.id, name: rule.name } } : {}), changes: { [rule ? `“${rule.name}”` : 'Automatic messages']: { from: rule ? 'on' : modeWords(state), to: a.action === 'pause' ? 'paused' : a.action === 'drafts-first' ? 'drafts first' : 'off' } } }
+  if (a.action === 'drafts-first') {
+    const back = waits.leaving ? ` ${plural(waits.leaving, 'message')} on the way ${waits.leaving === 1 ? 'is a draft' : 'are drafts'} again, unless it left already.` : ''
+    return { rule, preview: { ...base, summary: `Nothing goes to a buyer by itself any more. Nexus writes drafts, and a person sends them.${back} Nothing is deleted, and no parcel ships because of it.`, totals: { messagesThatGoAway: 0, parcelsThatShip: 0 } } }
   }
+  const what = a.action === 'pause' ? 'All automatic messages rest' : rule ? `“${rule.name}” is switched off` : 'Automatic messages are switched off'
+  const warnings = [...addressWarning(waits.noAddress), ...(waits.touched ? [`${plural(waits.touched, 'draft')} that a person wrote in ${waits.touched === 1 ? 'stays in its chat' : 'stay in their chats'}.`] : [])]
+  return { rule, preview: { ...base, summary: `${what}: no new one is written. ${awayWords(waits)}.`, totals: freedTotals(waits), ...(warnings.length ? { warnings } : {}) } }
 }
 
 const stopAutomaticMessages: AgentTool = {
@@ -626,16 +658,18 @@ const stopAutomaticMessages: AgentTool = {
   requiresApprovalDefault: true,
   openWorld: false,
   requires: [F.messagesSend],
-  // Drafts that went away do not come back; the switch does, by a person's decision.
+  // Drafts that went away do not come back, and a parcel that left does not either; the switch does, by a person's decision.
   reversibility: 'partial',
   maxClaudeTrust: 'ask',
-  // A brake: every call of it only stops something. It runs at once, also while Claude is paused.
-  brakeFor: () => true,
+  // Only "drafts first" is a brake: it deletes nothing and lets no parcel go, so it runs at once, also while Claude is paused.
+  brakeFor: isBrakeCall,
+  afterOutsideWords: (args) => !isBrakeCall(args),
   input: stopInput,
   description:
-    'Stop the automatic messages to buyers AT ONCE, without an approval and also while Claude is paused in this business: pause (everything rests), off, drafts-first (nothing goes by itself any more, Nexus writes drafts), or one-message (switch one message off). '
-    + 'Messages that did not leave yet go away, drafts that a person wrote in stay in their chats, and parcels that waited for an answer ship as ordered. A message that left already cannot be called back. '
-    + 'Use it when a person says stop, or when something goes wrong; then tell them what stopped. Going on again is a decision of a person: run-automatic-messages.',
+    'Stop the automatic messages to buyers. When a person says “stop”, call drafts-first FIRST: it works at once, without an approval and also while Claude is paused in this business. Nothing goes to a buyer by itself any more, Nexus writes drafts, nothing is deleted and no parcel ships because of it. '
+    + 'Then, only when they also want no new drafts: pause, off, or one-message (switch one message off). These three are ordinary changes: a person approves them, unless the business says that Claude’s changes need no approval, and after you read words of a buyer a person decides in any case. '
+    + 'They take the drafts that nobody touched away for good, and every parcel that waited for an answer ships as ordered, also to an address without a house number: the preview says how many. Tell the person these numbers. '
+    + 'A buyer who writes “stop your messages” speaks for themselves only: tell the person, and stop nothing for the others. A message that left cannot be called back. Going on again is a decision of a person: run-automatic-messages.',
   handler: (args, ctx) => saying(async () => ({ ok: true, preview: (await planStop(args as StopArgs, ctx)).preview })),
   execute: (args, ctx) => saying(async () => {
     const a = args as StopArgs
@@ -643,13 +677,15 @@ const stopAutomaticMessages: AgentTool = {
     const stale = staleRefusal(ctx.approvedPreview, preview, STOP_MATERIAL, 'the switch')
     if (stale) return { ok: false, error: stale }
     const actor = actorOf(ctx)
+    // Never more parcels than the person read: counted in the transaction that writes the switch.
+    const atMost = parcelsSaid(ctx.approvedPreview)
     const before = { ...(await runState()), ...(rule ? { message: rule.id, on: true } : {}) }
-    if (a.action === 'pause') await pauseAll(actor)
-    else if (a.action === 'off') await setMode({ mode: 'OFF' }, actor)
-    else if (a.action === 'drafts-first') await brakeToDrafts(actor)
-    else await switchOff(rule!.id, actor)
+    if (a.action === 'pause') await pauseAll(actor, atMost)
+    else if (a.action === 'off') await setMode({ mode: 'OFF' }, actor, atMost)
+    else if (a.action === 'one-message') await switchOff(rule!.id, actor, atMost)
+    else if (!(await brakeToDrafts(actor))) refuse('BAD_INPUT', 'Nothing goes to a buyer by itself any more: somebody stopped it a moment ago.')
     const after = { ...(await runState()), ...(rule ? { message: rule.id, on: (await readRule(rule.id))?.isOn ?? false } : {}) }
-    return { ok: true, data: { done: preview.summary, now: after.mode, next: GO_ON }, change: { before, after } }
+    return { ok: true, data: { done: preview.summary, now: after.mode, next: `${a.action === 'drafts-first' ? NO_NEW_ONES : ''}${GO_ON}` }, change: { before, after } }
   }, 'Nothing was stopped.'),
   undo: {
     async current(change) {
@@ -665,11 +701,11 @@ const stopAutomaticMessages: AgentTool = {
   },
 }
 /** Off, also when somebody saves this message at the same moment: read again and pressed again. */
-async function switchOff(id: string, actor: string): Promise<void> {
+async function switchOff(id: string, actor: string, atMost: number | undefined): Promise<void> {
   for (let round = 0; ; round++) {
     const rule = await readRule(id)
     if (!rule?.isOn) return
-    try { await saveRule(id, { isOn: false, version: rule.version }, actor); return } catch (error) {
+    try { await saveWhole({ id, stamp: stampOf(rule) }, { settings: { isOn: false }, places: [], atMost }, actor); return } catch (error) {
       if (!(error instanceof MessageRefusal && error.code === 'VERSION') || round >= 5) throw error
     }
   }

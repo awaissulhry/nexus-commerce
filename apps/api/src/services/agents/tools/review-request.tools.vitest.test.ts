@@ -41,6 +41,7 @@ vi.mock('../../email/transport.js', async (original) => ({
 import { callTool, executeTool, ToolAccessError, type UserPrincipal } from '../call-tool.js'
 import { personLocked } from '../person-locks.js'
 import { getTool } from '../tool-registry.js'
+import { resolveRequest } from '../../agent-fleet/approval-target.js'
 
 const OTHER = 'ws-other-shop'
 const businessOf = (workspaceId: string) => ({ workspaceId, actorUserId: null, membershipId: null, roleKeys: [] })
@@ -52,18 +53,32 @@ const claude = person(ALL)
 const inside = <T>(work: () => Promise<T>, workspaceId = LEGACY_WORKSPACE_ID) => withWorkspace(businessOf(workspaceId), work)
 type Out = { ok: boolean; error?: string; preview?: any; data?: any; change?: any }
 const call = async (tool: string, args: Record<string, unknown>, who = claude) => (await callTool(who, tool, args)).raw as Out
-const run = async (tool: string, args: Record<string, unknown>, approvedPreview?: unknown, who = claude) => (await executeTool(who, tool, args, approvedPreview === undefined ? {} : { approvedPreview })).raw as Out
+const run = async (tool: string, args: Record<string, unknown>, approvedPreview?: unknown, who = claude, approvalId?: string) => (await executeTool(who, tool, args, { ...(approvedPreview === undefined ? {} : { approvedPreview }), ...(approvalId ? { approvalId } : {}) })).raw as Out
 /** Asked for, approved, run. */
 const doIt = async (tool: string, args: Record<string, unknown>) => { const asked = await call(tool, args); expect(asked.ok, asked.error).toBe(true); const done = await run(tool, args, asked.preview); return { asked, done } }
-/** The change is as the tool left it, and the request that puts it back runs. */
+/** A request as the gate stores it, and the change a run of it is recorded as (approval-gate.service.ts, change-record.service.ts). */
+const approvalOf = (toolName: string, workspaceId?: string): Promise<string> => db(async (c) => {
+  const made = await c.agentRun.create({ data: { agentKey: 'claude', trigger: 'manual', status: 'done' } })
+  return (await c.agentApproval.create({ data: { agentRunId: made.id, toolName, riskTier: 'high', args: {}, preview: {}, status: 'executed' } })).id
+}, workspaceId)
+const recorded = async (change: any, workspaceId?: string): Promise<string> => {
+  const approvalId = await approvalOf('set-review-requests', workspaceId)
+  return db(async (c) => (await c.agentChange.create({ data: { approvalId, toolName: 'set-review-requests', via: 'claude', reversibility: 'partial', before: change.before, after: change.after } })).id, workspaceId)
+}
+/** The change is as the tool left it, and undo-change asks for what puts it back: the request is tied to the change, then it runs. */
 const putBack = async (change: any) => {
   const undo = getTool('set-review-requests')!.undo!
   expect(await inside(() => undo.current(change))).toEqual(change.after)
-  const request = undo.request(change) as { tool: string; args: Record<string, unknown> }
+  const id = await recorded(change)
+  const request = undo.request({ ...change, id }) as { tool: string; args: Record<string, unknown> }
   expect(getTool(request.tool)!.input.safeParse(request.args).error?.issues ?? []).toEqual([])
-  const { done } = await doIt(request.tool, request.args)
+  const asked = await call(request.tool, request.args)
+  expect(asked.ok, asked.error).toBe(true)
+  const approvalId = await approvalOf(request.tool)
+  await db((c) => c.agentChange.update({ where: { id }, data: { undoneByApprovalId: approvalId } }))
+  const done = await run(request.tool, request.args, asked.preview, claude, approvalId)
   expect(done.ok, done.error).toBe(true)
-  return done
+  return { ...done, asked }
 }
 
 const DAY = 86_400_000
@@ -407,7 +422,11 @@ describe('set-review-requests', () => {
     expect(later.asked.preview.leftOut).toEqual([expect.objectContaining({ orderId: sent, why: expect.stringMatching(/Already sent/) })])
     const day = () => db(async (c) => (await c.reviewRequest.findFirst({ where: { orderId: waits } })).scheduledFor.toISOString())
     expect(await day()).toBe(new Date(at.getTime() + 3 * DAY).toISOString())
-    await putBack(later.done.change)
+    const words = `asked on ${new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Rome' }).format(at)}`
+    const back = await putBack(later.done.change)
+    // The person who approves reads the order and its day.
+    expect(back.asked.preview).toMatchObject({ summary: `Order ${await numberOf(waits)}: ${words} again.`, orders: [{ orderId: waits, order: await numberOf(waits), becomes: words }], changes: { [`order ${await numberOf(waits)}`]: { to: words } } })
+    expect(resolveRequest('set-review-requests', {}, back.asked.preview, { masterCurrency: 'EUR' })).toMatchObject({ target: { name: `Order ${await numberOf(waits)}` }, changes: expect.arrayContaining([expect.objectContaining({ label: `Order ${await numberOf(waits)}`, to: words })]) })
     expect(await day()).toBe(at.toISOString())
 
     const never = await doIt('set-review-requests', act('dont-ask', { orderIds: [waits, fresh, sent] }))
@@ -418,9 +437,45 @@ describe('set-review-requests', () => {
     await inside(() => schedulePendingOrders())
     expect(await requestsOf(fresh)).toEqual([{ status: 'SKIPPED', providerResponseCode: 'SKIPPED_BY_HAND' }])
     expect((await call('set-review-requests', act('dont-ask', { orderIds: [fresh] }))).error).toMatch(/left out already/)
-    await putBack(never.done.change)
+    const all = await putBack(never.done.change)
+    expect(all.asked.preview.orders).toEqual([{ orderId: waits, order: await numberOf(waits), becomes: words }, { orderId: fresh, order: await numberOf(fresh), becomes: 'may be asked again, on the day Nexus plans for it' }])
+    expect(all.asked.preview.changes).toMatchObject({ [`order ${await numberOf(waits)}`]: { from: 'never asked', to: words } })
     expect(await requestsOf(waits)).toEqual([{ status: 'SCHEDULED', providerResponseCode: null }])
     expect(await day()).toBe(at.toISOString())
     expect(await requestsOf(fresh)).toEqual([])
+  })
+
+  it('🔴 put-back takes its orders and days only from a recorded change: a hand-written one brings no request forward and takes no "never" away', async () => {
+    const [far, never] = [await order(), await order()]
+    const planned = new Date(Date.now() + 10 * DAY)
+    await request(far, { scheduledFor: planned })
+    const blocked = await doIt('set-review-requests', act('dont-ask', { orderIds: [never] }))
+    const idOf = (orderId: string) => db(async (c) => (await c.reviewRequest.findFirst({ where: { orderId } })).id as string)
+    const same = async () => {
+      expect(await db(async (c) => (await c.reviewRequest.findFirst({ where: { orderId: far } })).scheduledFor.toISOString())).toBe(planned.toISOString())
+      expect(await requestsOf(never)).toEqual([{ status: 'SKIPPED', providerResponseCode: 'SKIPPED_BY_HAND' }])
+    }
+    const byHand = async (args: Record<string, unknown>, approvalId?: string, who = claude) => {
+      const asked = await call('set-review-requests', act('put-back', args), who)
+      const done = await run('set-review-requests', act('put-back', args), asked.preview, who, approvalId)
+      await same()
+      return [asked.error ?? '', done.error ?? '']
+    }
+    for (const back of [[{ requestId: await idOf(far), on: daysAgo(1).toISOString() }], [{ requestId: await idOf(never), on: null }]]) expect((await byHand({ back })).join(' ')).toMatch(/undo-change/)
+    // A recorded change, named by hand: nobody tied the request to it. With the tie of another request, or without an approval, the same.
+    const changeId = await recorded(blocked.done.change)
+    const mine = await approvalOf('set-review-requests')
+    expect((await byHand({ changeId }, mine))[1]).toMatch(/undo-change/)
+    expect((await byHand({ changeId }))[1]).toMatch(/undo-change/)
+    // Of another tool, of the other business, or undone already: there is nothing to put back.
+    const other = await recorded(blocked.done.change, OTHER)
+    expect((await byHand({ changeId: other }, mine))[0]).toMatch(/no such change/)
+    const elsewhere = await db(async (c) => (await c.agentChange.create({ data: { approvalId: mine, toolName: 'update-buyer-chats', via: 'claude', reversibility: 'partial', before: blocked.done.change.before, after: blocked.done.change.after } })).id)
+    expect((await byHand({ changeId: elsewhere }, mine))[0]).toMatch(/no such change/)
+    await db((c) => c.agentChange.update({ where: { id: changeId }, data: { undoneByApprovalId: mine, undoneAt: new Date() } }))
+    expect((await byHand({ changeId }, mine))[0]).toMatch(/undone already/)
+    // A change of a rule or of the days holds no orders.
+    const days = await doIt('set-review-requests', act('set-days', { days: [{ productType: 'casco', day: 12 }] }))
+    expect((await byHand({ changeId: await recorded(days.done.change) }, mine))[0]).toMatch(/not about single orders/)
   })
 })

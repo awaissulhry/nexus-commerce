@@ -96,6 +96,26 @@ describe('🔴 the words go with the chat', () => {
     expect(theirs.threadId).not.toBe(one.threadId)
   })
 
+  it('what a mail service or a channel said about the buyer goes too: the reason of a request and of a step, and the note in the history', async () => {
+    const one = await chat()
+    const says = `execution failed: Mailbox ${one.email} of Test Buyer does not exist`
+    const { id } = await request('send-customer-message', { orderId: one.orderId, message: OURS }, 'pending')
+    const plan = await request('submit-change-plan', { title: 'x', steps: 1 }, 'executed')
+    await inside(async () => {
+      await db().agentApproval.update({ where: { id }, data: { status: 'rejected', reason: says } })
+      await db().agentPlanStep.create({ data: { approvalId: plan.id, position: 1, toolName: 'send-customer-message', args: { orderId: one.orderId }, status: 'failed', reason: says } })
+      for (const approvalId of [id, plan.id]) await db().agentControlAudit.create({ data: { charterKey: 'claude', action: 'execution_failed', toValue: { approvalId, status: 'pending' }, note: says, actor: 'test' } as never })
+      await db().agentControlAudit.create({ data: { charterKey: 'claude', action: 'execution_failed', toValue: { approvalId: 'another' }, note: 'eBay said no (21916).', actor: 'test' } as never })
+    })
+    await inside(() => forgetWordsOf([one.threadId]))
+    const left = JSON.stringify(await inside(async () => [await db().agentApproval.findMany({}), await db().agentPlanStep.findMany({}), await db().agentControlAudit.findMany({})]))
+    expect(left).not.toContain(one.email)
+    expect(left).not.toContain('Test Buyer')
+    // What happened stays readable, and the history of others stays as it was.
+    expect(left).toContain('execution failed: Mailbox')
+    expect(left).toContain('eBay said no (21916).')
+  })
+
   it('one that still waits is closed: it must never go out on words that are gone', async () => {
     const one = await chat()
     const [waits, runs] = [await request('answer-buyer', { chatId: one.threadId, text: OURS }, 'pending'), await request('answer-buyer', { chatId: one.threadId, text: OURS }, 'scheduled')]

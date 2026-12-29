@@ -25,10 +25,13 @@ import { applySwitch, planSwitch, readSwitchRow, switchPermission, type Directio
 import { AUTOMATION, AUTOMATION_RESTRICTED_FIELDS } from './automation-read.tools.js'
 import { RULE_DOMAINS, STOP_AREAS, applyStop, planStop, stopPermission, stopStateNow, type RuleDomain, type StopArea, type StopChange } from '../../automation/automation-stop.service.js'
 import type { ToolContext } from '../tool-types.js'
+import { personLockOf } from '../person-locks.js'
 import { STEER_ACTIONS, STEER_LEVELS, applySteer, assignmentStateNow, charterStateNow, planSteer, steerUndoOf, type SteerInput, type SteerRecord } from '../../agent-fleet/fleet-steer-plan.service.js'
 import { ENGINE_SETTINGS, SETTING_ARG, applyTune, planTune, restoreArgsOf, tuneStateNow, type EngineSetting, type TuneInput, type TuneRecord } from '../../advertising/ads-engine-tune.service.js'
 import type { ClaudeDecisionInput, DecisionItem } from '../../advertising/ads-suggestion-decide.service.js'
+import { parcelsSaid } from '../../messages/automation/goes-away.js'
 import type { StoredReach } from './ads-change-kit.js'
+import { inWords } from './message-refusal.js'
 import { SUGGESTION_LIMITS, suggestionLimitFacts, suggestionRefusal } from './suggestion-limits.js'
 import { SAVE_RULE_LIMITS, TUNE_LIMITS, TURN_UP_LIMITS, automationFacts, ruleSaveFacts, ruleSaveRefusal, tuneRefusal, turnUpRefusal } from './automation-limits.js'
 import { automationScope, tuneScope } from '../../advertising/ads-strategy/automation-scope.js'
@@ -625,7 +628,7 @@ function stopTool(direction: 'stop' | 'resume'): AgentTool {
     category: 'automation',
     description: stop
       ? 'Stop an area at once: Amazon ads automation (the account halt), eBay ads automation (its dial halt), the agent fleet, the ' +
-        'review request mailer (pause), the automatic messages to buyers (pause; stop-automatic-messages does it at once, without an approval), or every switched-on rule of one domain (area rules, with domain). Waits for a person to ' +
+        'review request mailer (pause), the automatic messages to buyers (pause: drafts go away for good and parcels that wait for an answer ship as ordered; when a person says stop, call stop-automatic-messages with drafts-first instead, it works at once and loses nothing), or every switched-on rule of one domain (area rules, with domain). Waits for a person to ' +
         'approve it in Nexus — a business may let Claude run it by itself, since it only stops. Resumed only by resume-automation: ' +
         'a person approves every resume in Nexus.'
       : 'Resume an area stopped by stop-automation or the breaker: Amazon ads, eBay ads, the agent fleet, the review mailer, the automatic messages to buyers, or ' +
@@ -640,6 +643,10 @@ function stopTool(direction: 'stop' | 'resume'): AgentTool {
     requires: [F.aiView],
     reversibility: 'full',
     maxClaudeTrust: stop ? 'auto' : 'ask',
+    // Round 36 — what writes to buyers goes on again only by a person (person-locks.ts), also as the undo of a stop.
+    ...(stop ? {} : { alwaysPersonFor: personLockOf('resume-automation') }),
+    // The messages to buyers: a buyer who writes "stop your messages" must not make other people's parcels leave.
+    ...(stop ? { afterOutsideWords: (args: Record<string, unknown>) => !STOP_AREAS.some((area) => area !== 'buyer-messages' && area === args.area) } : {}),
     ...(stop ? {
       limits: z.object({ areas: z.array(z.enum(STOP_AREAS)).max(STOP_AREAS.length).default([...STOP_AREAS]).describe('the areas Claude may stop without a person') }),
       withinLimits(preview: unknown, limits: Record<string, unknown>) {
@@ -679,9 +686,11 @@ function stopTool(direction: 'stop' | 'resume'): AgentTool {
       const domain = args.domain as RuleDomain | undefined
       const need = stopPermission(area, domain)
       if (!ctx.can(need)) return { ok: false, error: `${stop ? 'Stopping' : 'Resuming'} ${area} needs the ${need} permission.` }
-      const out = await applyStop(direction, area, domain, args.ruleIds as string[] | undefined, args.reason as string | undefined, ctx.userId ?? null)
-      if ('error' in out) return { ok: false, error: out.error }
-      return { ok: true, data: { area, effect: out.plan.effect, ruleIds: out.plan.ruleIds }, change: out.change }
+      return inWords(async () => {
+        const out = await applyStop(direction, area, domain, args.ruleIds as string[] | undefined, args.reason as string | undefined, ctx.userId ?? null, parcelsSaid(ctx.approvedPreview))
+        if ('error' in out) return { ok: false, error: out.error }
+        return { ok: true, data: { area, effect: out.plan.effect, ruleIds: out.plan.ruleIds }, change: out.change }
+      })
     },
   }
 }
@@ -1074,7 +1083,7 @@ const savePriceRule: AgentTool = {
   riskTier: 'high',
   alwaysAsk: true,
   readOnly: false,
-  // Round 36 — prices, by a rule: after Claude read words of a buyer, a person decides (outside-words.ts).
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): prices, by a rule.
   afterOutsideWords: 'person',
   requiresApprovalDefault: true,
   // Once switched on, a rule writes suggestions in Pricing › Auto-pricing; a person's "Use this price" sends one.

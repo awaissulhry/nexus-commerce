@@ -209,7 +209,7 @@ const setStock: AgentTool = {
   category: 'fulfillment',
   riskTier: 'high',
   readOnly: false,
-  // Round 36 — units can be written off: after Claude read words of a buyer, a person decides (outside-words.ts).
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): units can be written off.
   afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
@@ -775,7 +775,7 @@ const reconcileStockCount: AgentTool = {
   category: 'fulfillment',
   riskTier: 'high',
   readOnly: false,
-  // Round 36 — units can be written off: after Claude read words of a buyer, a person decides (outside-words.ts).
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): units can be written off.
   afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
@@ -938,6 +938,8 @@ const reserveStock: AgentTool = {
   category: 'fulfillment',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): pieces are kept back for somebody.
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   alwaysPersonFor: personLockOf('reserve-stock'),
   openWorld: true,

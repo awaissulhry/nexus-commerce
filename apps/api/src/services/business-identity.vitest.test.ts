@@ -46,6 +46,9 @@ vi.mock('../db.js', () => {
       },
       buyerMessage,
       buyerThread: { findFirst: vi.fn(async () => null) },
+      // No money went back for this order.
+      refund: { aggregate: vi.fn(async () => ({ _sum: { amountCents: null } })) },
+      financialTransaction: { findMany: vi.fn(async () => []) },
       eventOutbox,
       $transaction: vi.fn(async (work: (tx: unknown) => Promise<unknown>) => work({ buyerMessage, eventOutbox, $queryRaw: vi.fn(async () => []) })),
     },
@@ -133,6 +136,8 @@ const ORDER = {
   channel: 'SHOPIFY',
   channelOrderId: 'TEST-ORDER-1001',
   marketplace: 'IT',
+  status: 'PROCESSING',
+  cancelledAt: null,
   fiscalKind: 'B2C',
   customerName: 'Mario Rossi',
   customerEmail: 'buyer@example.test',

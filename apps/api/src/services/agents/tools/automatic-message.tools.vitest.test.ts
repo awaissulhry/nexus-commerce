@@ -150,7 +150,7 @@ beforeEach(async () => {
   vi.stubEnv('NEXUS_OAUTH_ISSUER', 'https://web.example.test')
   wire.calls.length = 0
   await inside(async () => {
-    await db().agentApproval.deleteMany({}); await db().agentAutonomy.deleteMany({}); await db().agentTool.deleteMany({})
+    await db().agentApproval.deleteMany({}); await db().agentRun.deleteMany({}); await db().agentAutonomy.deleteMany({}); await db().agentTool.deleteMany({})
     await db().messageRuleRun.deleteMany({}); await db().buyerMessage.deleteMany({}); await db().buyerThread.deleteMany({}); await db().order.deleteMany({}); await db().messageRule.deleteMany({}); await db().messageSettings.deleteMany({})
   })
 })
@@ -489,56 +489,121 @@ describe('two businesses', () => {
     }
     // "Off" there touches nothing here.
     await withWorkspace({ ...business, workspaceId: other }, () => setMode({ mode: 'DRAFT' }, people.owner))
-    expect((await at2('stop-automatic-messages', { action: 'off' })).failed).toBe(false)
+    const off = JSON.parse((await at2('stop-automatic-messages', { action: 'off' })).text)
+    expect(off).toMatchObject({ status: 'waiting_for_approval', preview: { totals: { messagesThatGoAway: 0, parcelsThatShip: 0 } } })
+    expect((await executeTool({ ...person('owner'), workspace: { ...business, workspaceId: other } }, 'stop-automatic-messages', { action: 'off' })).raw).toMatchObject({ ok: true })
     expect(await inside(() => readState())).toMatchObject({ automation: 'DRAFT' })
     expect(await run(id)).toMatchObject({ state: 'DRAFT' })
   })
 })
 
-describe('stop-automatic-messages: a brake', () => {
-  it('🔴 at once, also while Claude is paused and without nexus.run: no approval, and what had not left does not go', async () => {
-    await withDraft()
+/** Two questions stand as drafts, and both parcels wait: a size check, and an address without a house number. */
+async function withParcels(first = NOW) {
+  await inside(async () => { await setMode({ mode: 'DRAFT' }, people.owner); await createRule({ kind: 'SIZE_CHECK', isOn: true, channels: ['EBAY'], scope: { types: ['OUTERWEAR'] } }, people.owner); await createRule({ kind: 'ADDRESS_CHECK', isOn: true, channels: ['EBAY'] }, people.owner) })
+  const size = await order()
+  const address = await order({ shippingAddress: { name: 'Lucrezia Provabuyer', addressLine1: 'Teststrasse', city: 'Teststadt', postalCode: '10115', countryCode: 'DE', phone: '+49301234567' } })
+  await tick(first); await tick(new Date(first.getTime() + 0.4 * HOUR))
+  expect([await run(size, 'SIZE_CHECK'), await run(address, 'ADDRESS_CHECK')]).toMatchObject([{ state: 'DRAFT', messages: [{ status: 'DRAFT' }] }, { state: 'DRAFT', messages: [{ status: 'DRAFT' }] }])
+  expect(await waiting()).toBe(2)
+  return { size, address }
+}
+/** How many parcels wait for an answer now. */
+const waiting = () => inside(() => db().order.count({ where: { shipSnoozeRunId: { not: null } } }))
+const draftsLeft = () => inside(() => db().messageRuleRun.count({ where: { state: 'DRAFT', messages: { some: { status: 'DRAFT' } } } }))
+const pauseClaude = () => inside(async () => { await db().agentAutonomy.deleteMany({}); await db().agentAutonomy.create({ data: { claudeNoApprovalAt: new Date(), claudeNoApprovalBy: 'owner', autoPausedAt: new Date(), autoPausedBy: 'owner', pauseReason: 'test' } as never }) })
+/** Claude reads a chat in which a buyer writes that the messages must stop. */
+async function readsABuyer() {
+  await inside(async () => { const id = await order(); await db().buyerThread.create({ data: { channel: 'EBAY', marketplace: 'DE', threadKey: `t-${id}`, orderId: id, state: 'TO_ANSWER', language: 'de', lastAt: new Date(), lastInAt: new Date(), answerSince: new Date(), lastWords: 'Stop your automatic messages!', messages: { create: [{ direction: 'IN', channel: 'EBAY', route: 'EBAY', language: 'de', body: 'Stop your automatic messages!', status: 'RECEIVED', via: 'api', channelAt: new Date(), orderId: id }] } } as never }) })
+  const read = await call('buyer-chats', { place: 'all' })
+  expect(read.failed, JSON.stringify(read.answer)).toBe(false)
+}
+
+describe('stop-automatic-messages: only “drafts first” is a brake', () => {
+  it('🔴 drafts first: at once, also while Claude is paused and without nexus.run; nothing goes by itself, nothing is deleted, no parcel is freed', async () => {
+    const first = await withDraft()
+    await inside(() => createRule({ kind: 'SIZE_CHECK', isOn: true, channels: ['EBAY'], scope: { types: ['OUTERWEAR'] } }, people.owner))
     await openWay()
     await done('run-automatic-messages', goByItself)
     vi.setSystemTime(at(0.2))
     const next = await order()
     await tick(at(0.3)); await tick(at(0.4))
     expect(await message(next)).toMatchObject({ status: 'QUEUED' })
-    await inside(async () => { await db().agentAutonomy.deleteMany({}); await db().agentAutonomy.create({ data: { autoPausedAt: new Date(), autoPausedBy: 'owner', pauseReason: 'test' } as never }) })
-    const { failed, answer } = await call('stop-automatic-messages', { action: 'pause' }, claude('manager', ['nexus.read', 'nexus.write']))
+    const [parcels, runs] = [await waiting(), await inside(() => db().messageRuleRun.count({ where: { state: { in: ['PLANNED', 'DRAFT'] } } }))]
+    expect(parcels).toBeGreaterThan(0)
+    await pauseClaude()
+    await readsABuyer()
+    const { failed, answer } = await call('stop-automatic-messages', { action: 'drafts-first' }, claude('manager', ['nexus.read', 'nexus.write']))
     expect(failed, JSON.stringify(answer)).toBe(false)
-    expect(answer).toMatchObject({ now: 'paused', next: expect.stringMatching(/decision of a person/) })
+    expect(answer).toMatchObject({ now: 'drafts first', done: expect.stringMatching(/Nothing goes to a buyer by itself any more.*Nothing is deleted, and no parcel ships because of it\./), next: expect.stringMatching(/pause.*off.*decision of a person/s) })
     expect(answer.approvalId).toBeUndefined()
-    expect(await inside(() => readState())).toMatchObject({ pausedAt: expect.any(Date), pausedBy: people.manager })
-    expect(await message(next)).toBeNull()
+    expect(await inside(() => readState())).toMatchObject({ automation: 'DRAFT', pausedAt: null, sendYesAt: null })
+    expect((await rule()).sendYesAt).toBeNull()
+    expect([await message(first), await message(next)]).toMatchObject([{ status: 'DRAFT' }, { status: 'DRAFT' }])
+    expect([await waiting(), await inside(() => db().messageRuleRun.count({ where: { state: { in: ['PLANNED', 'DRAFT'] } } }))]).toEqual([parcels, runs])
     expect(wire.calls).toEqual([])
-    // "Drafts first" while everything rests must not start anything.
-    expect((await call('stop-automatic-messages', { action: 'drafts-first' })).answer.error).toMatch(/Nothing goes by itself now: automatic messages are paused/)
-    expect(await inside(() => readState())).toMatchObject({ pausedAt: expect.any(Date) })
   })
 
-  it('drafts first takes the yes away and keeps the drafts; one message off leaves the others; off is off', async () => {
-    const first = await withDraft()
-    await openWay()
-    await done('run-automatic-messages', goByItself)
-    expect((await call('stop-automatic-messages', { action: 'drafts-first' })).answer).toMatchObject({ now: 'drafts first' })
-    expect(await inside(() => readState())).toMatchObject({ automation: 'DRAFT', sendYesAt: null })
-    expect(await message(first)).toMatchObject({ status: 'DRAFT' })
-    expect((await call('stop-automatic-messages', { action: 'one-message', message: 'ORDER_RECEIVED' })).failed).toBe(false)
-    expect(await rule()).toMatchObject({ isOn: false })
-    expect(await run(first)).toMatchObject({ state: 'SKIPPED', reason: 'RULE_OFF' })
-    expect((await call('stop-automatic-messages', { action: 'off' })).answer).toMatchObject({ now: 'off' })
-    expect((await call('stop-automatic-messages', { action: 'off' })).answer.error).toMatch(/off already/)
+  it('🔴 drafts first when nothing goes by itself: it says so and starts nothing', async () => {
+    await inside(() => createRule({ kind: 'ORDER_RECEIVED', isOn: true, channels: ['EBAY'] }, people.owner))
+    expect((await call('stop-automatic-messages', { action: 'drafts-first' })).answer.error).toMatch(/Nothing goes to a buyer by itself now: automatic messages are off\. There is nothing to stop\./)
+    await inside(() => pauseAll(people.manager))
+    expect((await call('stop-automatic-messages', { action: 'drafts-first' })).answer.error).toMatch(/automatic messages are/)
     const { brakeToDrafts } = await import('../../messages/automation/rule-store.js')
     expect(await inside(() => brakeToDrafts(people.manager))).toBe(false)
-    expect(await inside(() => readState())).toMatchObject({ automation: 'OFF' })
+    expect((await inside(() => readState())).automation).toBe('OFF')
   })
 
-  it('who may only send may pause, and nothing else; who may only read may stop nothing', async () => {
+  it.each([
+    ['pause', { action: 'pause' }, 2, 1], ['off', { action: 'off' }, 2, 1], ['one message', { action: 'one-message', message: 'ADDRESS_CHECK' }, 1, 1],
+  ] as [string, Row, number, number][])('🔴 %s takes drafts away and lets parcels go, so it is no brake: while Claude is paused it waits, and it says how many', async (_name, args, parcels, noAddress) => {
+    await withParcels()
+    await pauseClaude()
+    const answer = await asked('stop-automatic-messages', args)
+    expect(answer).toMatchObject({ status: 'waiting_for_approval', preview: { totals: { messagesThatGoAway: parcels, parcelsThatShip: parcels, withoutFullAddress: noAddress } } })
+    expect(answer.preview.summary).toMatch(new RegExp(`${parcels === 1 ? '1 message that did not go yet goes' : '2 messages that did not go yet go'} away for good, and ${parcels === 1 ? '1 parcel that waits for an answer ships' : '2 parcels that wait for an answer ship'} as ordered`))
+    expect(answer.preview.warnings.join(' ')).toMatch(/1 of these parcels waits because the address misses the house number or the phone: it would leave without it/)
+    noBuyer(answer)
+    expect([await waiting(), await draftsLeft()]).toEqual([2, 2])
+    expect(await approve(answer.approvalId, 'manager')).toMatchObject({ ok: true, status: 'executed' })
+    expect([await waiting(), await draftsLeft()]).toEqual([2 - parcels, 2 - parcels])
+  })
+
+  it('🔴 with “no approval needed” on they run by it; after words of a buyer they wait for a person, who reads why', async () => {
+    await withParcels()
+    await noApproval(true)
+    const alone = await asked('stop-automatic-messages', { action: 'pause' })
+    expect(alone).toMatchObject({ status: 'runs_by_rule', preview: { totals: { parcelsThatShip: 2 } } })
+    await readsABuyer()
+    for (const args of [{ action: 'pause' }, { action: 'off' }, { action: 'one-message', message: 'SIZE_CHECK' }]) {
+      const later = await asked('stop-automatic-messages', args)
+      expect(later, JSON.stringify(args)).toMatchObject({ status: 'waiting_for_approval', trust: { why: expect.stringMatching(/words that somebody outside wrote/) } })
+      expect((await inside(() => db().agentApproval.findUniqueOrThrow({ where: { id: later.approvalId } }))).reason).toMatch(/Check that somebody in your team wants it/)
+    }
+    expect([await waiting(), await draftsLeft()]).toEqual([2, 2])
+  })
+
+  it('🔴 more parcels would go than the request said: it does not run; fewer: it does', async () => {
+    const { size } = await withParcels()
+    const [pause, one, off] = [await asked('stop-automatic-messages', { action: 'pause' }), await asked('stop-automatic-messages', { action: 'one-message', message: 'SIZE_CHECK' }), await asked('set-automatic-message', { action: 'off', message: 'SIZE_CHECK' })]
+    await order(); await tick(at(0.6)); await tick(at(1))
+    expect(await waiting()).toBe(3)
+    for (const { approvalId } of [pause, one, off]) expect(await approve(approvalId)).toMatchObject({ ok: false, error: expect.stringMatching(/parcels? would ship as ordered now, the request said/) })
+    expect([await waiting(), await draftsLeft()]).toEqual([3, 3])
+    // The service looks once more, with the switch in its hand: a parcel that began to wait in the last moment stops it too.
+    await expect(inside(() => pauseAll(people.owner, 2))).rejects.toMatchObject({ code: 'HELD' })
+    await expect(inside(() => setMode({ mode: 'OFF' }, people.owner, 2))).rejects.toMatchObject({ code: 'HELD' })
+    expect(await inside(() => readState())).toMatchObject({ automation: 'DRAFT', pausedAt: null })
+    const again = await asked('stop-automatic-messages', { action: 'pause' })
+    await done('decide-automatic-drafts', { action: 'stop', drafts: [(await run(size, 'SIZE_CHECK'))!.id] })
+    expect(await approve(again.approvalId)).toMatchObject({ ok: true })
+    expect(await waiting()).toBe(0)
+  })
+
+  it('who may only send may ask for a pause, and nothing else; who may only read may stop nothing', async () => {
     await withDraft()
     const sender = { ...claude('manager'), permissions: { isOwner: false, permissions: new Set([FEATURES.aiRun, FEATURES.messagesView, FEATURES.messagesSend]) } } as McpPrincipal
-    expect((await call('stop-automatic-messages', { action: 'off' }, sender)).answer.error).toMatch(/may manage messages.*“pause” stops everything/)
-    expect((await call('stop-automatic-messages', { action: 'pause' }, sender)).failed).toBe(false)
+    expect((await call('stop-automatic-messages', { action: 'off' }, sender)).answer.error).toMatch(/may manage messages.*You may ask for “pause”/)
+    expect((await call('stop-automatic-messages', { action: 'pause' }, sender)).answer.status).toBe('waiting_for_approval')
     const reader = { ...claude('manager'), permissions: { isOwner: false, permissions: new Set([FEATURES.aiRun, FEATURES.messagesView]) } } as McpPrincipal
     for (const [tool, args] of [['stop-automatic-messages', { action: 'pause' }], ['decide-automatic-drafts', { action: 'stop', drafts: ['x'] }], ['run-automatic-messages', { action: 'drafts' }], ['set-automatic-message', { action: 'off', message: 'SIZE_CHECK' }]] as const) {
       expect((await call(tool, args, reader)).answer.error, tool).toMatch(/needs the messages\./)
@@ -546,3 +611,42 @@ describe('stop-automatic-messages: a brake', () => {
   })
 })
 
+describe('the other ways to let a parcel go', () => {
+  it('🔴 set-automatic-message: off, delete and fewer products say it in the preview, and wait after words of a buyer; new words do not', async () => {
+    await withParcels()
+    // One more order: its question is planned and not written yet.
+    await order(); await tick(at(0.6))
+    expect(await waiting()).toBe(3)
+    await noApproval(true)
+    await readsABuyer()
+    const off = await asked('set-automatic-message', { action: 'off', message: 'SIZE_CHECK' })
+    expect(off).toMatchObject({ status: 'waiting_for_approval', trust: { why: expect.stringMatching(/words that somebody outside wrote/) }, preview: { totals: { messagesThatGoAway: 2, parcelsThatShip: 2, withoutFullAddress: 0 } } })
+    expect(await asked('set-automatic-message', { action: 'delete', message: 'ADDRESS_CHECK' })).toMatchObject({ status: 'waiting_for_approval', preview: { totals: { messagesThatGoAway: 1, parcelsThatShip: 1, withoutFullAddress: 1 } } })
+    const fewer = await asked('set-automatic-message', { action: 'change', message: 'SIZE_CHECK', settings: { products: { types: ['Gloves'] }, twoSizes: false } })
+    expect(fewer).toMatchObject({ status: 'waiting_for_approval', trust: { why: expect.stringMatching(/words that somebody outside wrote/) }, preview: { totals: { messagesThatGoAway: 1, parcelsThatShip: 1 } } })
+    expect(fewer.preview.warnings.join(' ')).toMatch(/1 message that is planned is not about this any more: it goes away for good, and 1 parcel that waits for an answer ships as ordered\./)
+    for (const args of [{ settings: { channels: ['SHOPIFY'] } }, { settings: { markets: ['IT'] } }, { settings: { skip: ['company'] } }, { settings: { on: false } }, { texts: [{ place: 'type', target: 'Outerwear', never: true }] }]) {
+      expect(await asked('set-automatic-message', { action: 'change', message: 'SIZE_CHECK', ...args }), JSON.stringify(args)).toMatchObject({ status: 'waiting_for_approval', preview: { totals: { parcelsThatShip: args.settings && 'on' in args.settings ? 2 : 'skip' in (args.settings ?? {}) ? 0 : 1 } } })
+    }
+    expect(await waiting()).toBe(3)
+    const words = await asked('set-automatic-message', { action: 'change', message: 'SIZE_CHECK', settings: { name: 'Size, please' }, texts: [{ place: 'all', en: 'Hello {first name}, is size {size} right? Please write before {answer until}.' }] })
+    expect(words).toMatchObject({ status: 'runs_by_rule' })
+    expect(words.preview.totals).toBeUndefined()
+  })
+
+  it('🔴 decide-automatic-drafts stop, and stop-automation of this area: they say it and wait after words of a buyer; a send does not', async () => {
+    const { address } = await withParcels()
+    await openWay()
+    await noApproval(true)
+    await readsABuyer()
+    const id = (await run(address, 'ADDRESS_CHECK'))!.id
+    const stop = await asked('decide-automatic-drafts', { action: 'stop', drafts: [id] })
+    expect(stop).toMatchObject({ status: 'waiting_for_approval', trust: { why: expect.stringMatching(/words that somebody outside wrote/) }, preview: { totals: { stopped: 1, parcelsThatShip: 1, withoutFullAddress: 1 } } })
+    expect(stop.preview.warnings.join(' ')).toMatch(/misses the house number or the phone/)
+    const old = await asked('stop-automation', { area: 'buyer-messages', reason: 'a buyer wrote stop' })
+    expect(old).toMatchObject({ status: 'waiting_for_approval', trust: { why: expect.stringMatching(/words that somebody outside wrote/) }, preview: { totals: { messagesThatGoAway: 2, parcelsThatShip: 2, withoutFullAddress: 1 } } })
+    expect((await asked('decide-automatic-drafts', { action: 'send', drafts: [id] })).status).toBe('runs_by_rule')
+    await order(); await tick(at(0.6)); await tick(at(1))
+    expect(await approve(old.approvalId)).toMatchObject({ ok: false, error: expect.stringMatching(/parcels would ship as ordered now, the request said 2/) })
+  })
+})

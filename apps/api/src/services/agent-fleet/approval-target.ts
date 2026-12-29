@@ -653,21 +653,35 @@ function harvestChangeSet(p: Rec, toolName: string): Part {
   }
 }
 
-/** An answer to a buyer, or a draft of one: about its order, else about the chat. */
+/** What the person must know before they say yes: "Look first: this order is cancelled", "The buyer wrote and waits for an answer". */
+const knowThis = (p: Rec): QueueChange[] => strings(p.warnings).map((words) => ({ label: 'Know this', from: null, to: words }))
+
+/** An answer to a buyer, or a draft of one. It leads to the chat: who decides reads there what the buyer asked. */
 function chatAnswer(p: Rec): Part {
   const order = rec(p.order), before = rec(p.before), chat = text(p.chatId)
   return {
     channel: channelOf(p.channel), market: marketOf(p.marketplace),
-    ...(order ? {} : { target: target('other', { id: chat, name: text(p.channel) ? `A chat with a buyer on ${channelName(String(p.channel))}` : 'A chat with a buyer', href: chat ? `/messages?view=all&chat=${seg(chat)}` : '/messages' }) }),
+    target: target('other', { id: chat, name: text(order?.channelOrderId) ? `The chat of order ${text(order?.channelOrderId)}` : text(p.channel) ? `A chat with a buyer on ${channelName(String(p.channel))}` : 'A chat with a buyer', href: chat ? `/messages?view=all&chat=${seg(chat)}` : '/messages' }),
     changes: [
       { label: before ? 'Draft' : 'Answer', from: text(before?.text), to: text(p.text) },
       ...(text(p.english) ? [{ label: 'In English', from: text(before?.english), to: text(p.english) }] : []),
+      ...knowThis(p),
     ],
   }
 }
 
 /** Messages › Automatic: the page, or one message of it. */
 const automaticTarget = (name: string | null, id: string | null): QueueTarget => target('other', { id, name: name ? `Automatic message “${name}”` : 'Automatic messages', href: '/messages/automatic' })
+
+/** What a stop takes away for good: the person must see it beside the switch. */
+const lostLines = (p: Rec): QueueChange[] => {
+  const t = rec(p.totals)
+  const [messages, parcels, noAddress] = [num(t?.messagesThatGoAway) ?? 0, num(t?.parcelsThatShip) ?? 0, num(t?.withoutFullAddress) ?? 0]
+  return [
+    ...(messages ? [{ label: 'Messages that did not go yet', from: plural(messages, 'message'), to: 'Gone for good' }] : []),
+    ...(parcels ? [{ label: 'Parcels that wait for an answer', from: plural(parcels, 'parcel'), to: `Ship as ordered${noAddress ? `, ${noAddress} without a full address` : ''}` }] : []),
+  ]
+}
 
 const READERS: Record<string, Reader> = {
   /* Prices of the master record, in the master currency. */
@@ -1303,6 +1317,7 @@ const READERS: Record<string, Reader> = {
       changes: [
         ...(subject ? [{ label: 'Message', from: null, to: subject }] : []),
         ...(body ? [{ label: 'Text', from: null, to: body }] : []),
+        ...knowThis(p),
       ],
     }
   },
@@ -1317,7 +1332,7 @@ const READERS: Record<string, Reader> = {
       channel: agreed(goes.map((line) => channelOf(line.channel))), market: agreed(goes.map((line) => marketOf(line.market))),
       target: target('other', { name: `Buyers of ${goes.length} ${goes.length === 1 ? 'order' : 'orders'}`, count: 1, href: '/messages?view=waiting' }),
       changes: [
-        ...Object.keys(texts).map((language) => ({ label: `The message (${language})`, from: null, to: text(texts[language]) })), ...(text(p.english) && !text(texts.en) ? [{ label: 'In English', from: null, to: text(p.english) }] : []),
+        ...Object.keys(texts).map((language) => ({ label: `In ${languageName(language) ?? language}`, from: null, to: text(texts[language]) })), ...(text(p.english) && !text(texts.en) ? [{ label: 'In English', from: null, to: text(p.english) }] : []),
         ...[...goes, ...lines.filter((line) => line.goes !== true)].map((line) => ({ label: `Order ${text(line.order) ?? text(line.orderId) ?? '?'}`, from: null, to: line.goes === true ? 'Goes' : `Stays out: ${text(line.why) ?? '?'}` })),
       ],
     }
@@ -1346,7 +1361,7 @@ const READERS: Record<string, Reader> = {
     }
   },
   // Automatic messages: one message, the big switch, the drafts. A draft's words are its line; nobody's name stands in them.
-  'set-automatic-message': (p) => ({ target: automaticTarget(text(rec(p.message)?.name), text(rec(p.message)?.id)) }),
+  'set-automatic-message': (p) => ({ target: automaticTarget(text(rec(p.message)?.name), text(rec(p.message)?.id)), changes: [...mapLines(rec(p.changes) ?? {}, null), ...lostLines(p)] }),
   'run-automatic-messages': (p) => ({
     target: automaticTarget(null, null),
     changes: [
@@ -1365,11 +1380,11 @@ const READERS: Record<string, Reader> = {
       changes: [...go, ...drafts.filter((d) => d.goes !== true)].flatMap((d): QueueChange[] => {
         const label = `Order ${text(d.order) ?? '?'}`
         if (d.goes !== true) return [{ label: `${label} (left out)`, from: null, to: text(d.why) }]
-        return p.action === 'stop' ? [{ label, from: 'Waits', to: 'Stopped: nothing goes to the buyer' }] : [{ label, from: null, to: text(d.text) }, ...(text(d.textEn) ? [{ label: `${label}, in English`, from: null, to: text(d.textEn) }] : [])]
+        return p.action === 'stop' ? [{ label, from: 'Waits', to: 'Stopped: nothing goes to the buyer' }, ...(drafts.length === 1 ? lostLines(p) : [])] : [{ label, from: null, to: text(d.text) }, ...(text(d.textEn) ? [{ label: `${label}, in English`, from: null, to: text(d.textEn) }] : [])]
       }),
     }
   },
-  'stop-automatic-messages': (p) => ({ target: automaticTarget(text(rec(p.message)?.name), text(rec(p.message)?.id)) }),
+  'stop-automatic-messages': (p) => ({ target: automaticTarget(text(rec(p.message)?.name), text(rec(p.message)?.id)), changes: [...mapLines(rec(p.changes) ?? {}, null), ...lostLines(p)] }),
   // Review requests: how many buyers, our own mail as they read it (and in English); a rule, the days, the pause.
   'request-reviews': (p) => {
     const orders = recs(p.orders)

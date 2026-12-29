@@ -143,7 +143,7 @@ async function previewReply(a: ReplyArgs): Promise<ToolResult> {
     ok: true,
     preview: {
       action: 'reply-to-review',
-      review: { id: review.id, channel: review.channel, marketplace: review.marketplace, rating: review.rating, postedAt: review.postedAt.toISOString(), excerpt: review.body.slice(0, 200), triageStatus: review.triageStatus },
+      review: { id: review.id, channel: review.channel, marketplace: review.marketplace, rating: review.rating, postedAt: review.postedAt.toISOString(), buyerWrote: review.body.slice(0, 200), triageStatus: review.triageStatus },
       reply: a.body,
       lint: lintBuyerCopy(a.body),
       mode: 'live: eBay publishes it under the feedback, for everyone to read',
@@ -231,6 +231,8 @@ const leaveBuyerFeedbackTool: AgentTool = {
   category: 'orders',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): public praise that a buyer can ask for, and it stays for ever.
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
   reversibility: 'none',

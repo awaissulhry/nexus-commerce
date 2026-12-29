@@ -18,6 +18,7 @@ import { chatLanguage, languageOfPlace, sentenceLanguage } from '@nexus/shared/m
 import { namesOf, personOfAddress, withoutPerson } from '@nexus/shared/message-privacy'
 import { MESSAGE_TOPICS, type MessageTopic, type OrderCandidate, type ThreadChange, type ThreadChangeAnswer } from '@nexus/shared/messages'
 import prisma from '../../db.js'
+import { likeEscaped } from '../../lib/like-pattern.js'
 import { workspaceIdForQuery } from '../../lib/workspace-context.js'
 import { envEnabled } from '../../utils/env-flag.js'
 import { logger } from '../../utils/logger.js'
@@ -162,7 +163,8 @@ async function ordersOfBuyer(tx: Tx | typeof prisma, who: { channel: string; rep
     })
   }
   if (['SHOPIFY', 'WOOCOMMERCE', 'MANUAL', 'ETSY'].includes(who.channel) && usableEmail(who.replyTo)) {
-    return tx.order.findMany({ where: { channel: who.channel as never, deletedAt: null, customerEmail: { equals: who.replyTo, mode: 'insensitive' } }, orderBy: [{ purchaseDate: 'desc' }, { id: 'desc' }], take: 10, select: ORDER_SELECT })
+    // An `equals` without case is an ILIKE: "_" and "%" of an address must stand for themselves, or a buyer gets the order of somebody else.
+    return tx.order.findMany({ where: { channel: who.channel as never, deletedAt: null, customerEmail: { equals: likeEscaped(who.replyTo), mode: 'insensitive' } }, orderBy: [{ purchaseDate: 'desc' }, { id: 'desc' }], take: 10, select: ORDER_SELECT })
   }
   return []
 }
@@ -598,10 +600,10 @@ export async function purgeThread(threadId: string, now = new Date()): Promise<v
     const answerable = until && until > now ? until : null
     const order = thread.orderId ? await tx.order.findUnique({ where: { id: thread.orderId }, select: { channelOrderId: true, customerName: true, customerEmail: true, shippingAddress: true, shippingAddressOverride: true } }) : null
     const places = [personOfAddress(order?.shippingAddress), personOfAddress(order?.shippingAddressOverride)]
-    const messages = await tx.buyerMessage.findMany({ where: { threadId }, select: { id: true, body: true, bodyEn: true, authorName: true } })
+    const messages = await tx.buyerMessage.findMany({ where: { threadId }, select: { id: true, body: true, bodyEn: true, authorName: true, error: true } })
     const names = [...namesOf(thread.buyerName), ...namesOf(order?.customerName), ...messages.flatMap((m) => namesOf(m.authorName)), ...places.flatMap((p) => p.names)]
     const person = { names, address: places.flatMap((p) => p.address), keep: [order?.channelOrderId] }
-    for (const m of messages) await tx.buyerMessage.update({ where: { id: m.id }, data: { body: withoutPerson(m.body, person), bodyEn: m.bodyEn && withoutPerson(m.bodyEn, person), authorName: null, subject: null } })
+    for (const m of messages) await tx.buyerMessage.update({ where: { id: m.id }, data: { body: withoutPerson(m.body, person), bodyEn: m.bodyEn && withoutPerson(m.bodyEn, person), authorName: null, subject: null, error: m.error && withoutPerson(m.error, person) } })
     await tx.buyerMessageFile.deleteMany({ where: { messageId: { in: messages.map((m) => m.id) } } })
     await recount(tx, threadId, { buyerName: null, replyTo: answerable ? thread.replyTo : null, subject: null, purgedAt: now, purgeAt: answerable })
   }, { timeout: 30_000 })

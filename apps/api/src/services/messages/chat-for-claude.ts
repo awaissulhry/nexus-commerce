@@ -43,7 +43,7 @@ import { refreshEbayChatSoon } from './sources/ebay-read.js'
 import { refreshMetaChatSoon } from './sources/meta-read.js'
 import { readTemplates } from './template-read.js'
 import { everyMessage, laterCount, LIST_LIMIT, listThreads, messageView, personOf, readThreadRow, threadDetail } from './thread-read.js'
-import { answerableUntil, shownName } from './thread-rules.js'
+import { answerableUntil, marketOf, shownName } from './thread-rules.js'
 
 const iso = (at: Date | null | undefined): string | null => at?.toISOString() ?? null
 const isNothing = (value: unknown): boolean => value === null || value === undefined || value === false || value === '' || (typeof value === 'object' && Object.keys(value as object).length === 0)
@@ -142,6 +142,8 @@ export async function chatList(input: ChatListInput, options: { userId: string |
   const position = decodeCursor(scope, input.cursor)
   const cursor = position?.values[0] ?? null
   if (position && typeof cursor !== 'string') throw new InvalidCursorError()
+  // A market the list cannot read would filter nothing, and the answer would look like one for it.
+  if (input.market && !marketOf(input.market)) refuse('BAD_INPUT', `“${input.market}” is no market of a chat. Give the two letters of the country, for example IT or DE, or leave it out.`)
   const filter = { channel: input.channel ?? null, market: input.market ?? null, owner: await ownerOf(input.whoAnswers, options.userId), topic: input.topic ?? null }
   const later = await laterCount(filter, now)
   const page = async (limit: number): Promise<Record<string, unknown>> => {

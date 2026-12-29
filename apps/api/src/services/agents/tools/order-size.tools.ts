@@ -93,7 +93,7 @@ const changeOrderSize: AgentTool = {
   category: 'orders',
   riskTier: 'high',
   readOnly: false,
-  // Round 36 — other goods leave than were bought: after Claude read words of a buyer, a person decides (outside-words.ts).
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): other goods leave than were bought.
   afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,

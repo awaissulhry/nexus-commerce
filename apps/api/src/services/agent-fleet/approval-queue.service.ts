@@ -46,7 +46,7 @@ import prisma from '../../db.js'
 import { actorLabel, missingPermissions, storedOutputOf, type ToolPrincipal } from '../agents/call-tool.js'
 import { EXPIRY_HOURS } from '../agents/approval-gate.service.js'
 import { getTool, listTools } from '../agents/tool-registry.js'
-import { NO_APPROVAL_VIA, PLAN_TOOL, type AgentTool, type ClaudeTrust } from '../agents/tool-types.js'
+import { factsOfCall, NO_APPROVAL_VIA, PLAN_TOOL, type AgentTool, type ClaudeTrust } from '../agents/tool-types.js'
 import { autonomyOf, autoRunsInLastDay, CLAUDE_CHARTER, narrowedWhy, ruleFrom, type Autonomy } from '../agents/claude-trust.service.js'
 import { strategyLevelFor, strategyMemo, type StrategyMemo } from '../advertising/ads-strategy/claude.js'
 import { undoStateOf } from '../agents/claude-activity.service.js'
@@ -732,7 +732,9 @@ async function buildRows(
     if (!bulkBlockedWhy && !PENDING_STATES.has(state)) bulkBlockedWhy = 'Only a request that waits for a decision can be approved'
     if (!bulkBlockedWhy && !canApprove) bulkBlockedWhy = cannotApproveWhy ?? 'You may not approve it'
 
-    const reachOutside = isPlan ? Number(rec(rec(ap.preview)?.totals)?.reachOutside ?? 0) > 0 : !!tool?.openWorld
+    // What THIS request does: "Start the automatic messages" as drafts stays in Nexus, a deleted message does not come back.
+    const facts = tool && !isPlan ? factsOfCall(tool, rec(ap.args) ?? {}) : null
+    const reachOutside = isPlan ? Number(rec(rec(ap.preview)?.totals)?.reachOutside ?? 0) > 0 : !!facts?.openWorld
 
     const row: QueueRow = {
       id: ap.id,
@@ -750,7 +752,7 @@ async function buildRows(
       summary: resolved.summary ? clip(resolved.summary, 400) : null,
       asker,
       decider,
-      reversibility: reversibilityOf(ap.toolName),
+      reversibility: facts?.reversibility ?? reversibilityOf(ap.toolName),
       reachesOutside: reachOutside,
       nexusRecord: resolved.nexusRecord,
       requestedAt: ap.requestedAt.toISOString(),
@@ -876,7 +878,7 @@ async function channelResultOf(ap: ApprovalRow, tool: AgentTool | undefined, cha
     return { state, words: executedMeaning(ap.toolName, queue) }
   }
   // A change that stays in Nexus has no channel to answer.
-  if (!tool?.openWorld) return null
+  if (!tool || !factsOfCall(tool, rec(ap.args) ?? {}).openWorld) return null
   return { state: 'unknown', words: NEXUS_CANNOT_SEE }
 }
 

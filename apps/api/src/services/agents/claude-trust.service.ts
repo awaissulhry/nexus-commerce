@@ -68,7 +68,7 @@ import { DAILY_SOURCE } from '../advertising/ads-strategy/autonomy.js'
 import type { ClaudeActionType } from '../advertising/ads-strategy/fields.js'
 import { EXPIRY_HOURS } from './approval-gate.service.js'
 import { offeredOn } from './call-tool.js'
-import { askedOrders, askedWords, writesToManyBuyers } from './person-locks.js'
+import { askedOrders, askedWords, lockKeyOf, writesToManyBuyers } from './person-locks.js'
 import { buyerLimitAtRun } from './one-buyer-limit.js'
 import { bustPolicyCache } from './tool-policy.service.js'
 import { getTool, listTools } from './tool-registry.js'
@@ -848,8 +848,9 @@ export function alwaysPersonWhy(steps: ReadonlyArray<{ toolName: string; args?: 
     if (asked.length) return `${plan ? `step ${index + 1} (${toolName})` : toolName} waits for a person, also when ${NO_APPROVAL_NAME} is on, who must look first: ${askedWords(asked)}`
     const by = personDecides(toolName, args)
     if (!by) continue
-    const action = (args as { action?: unknown } | null | undefined)?.action
-    const what = by === 'action' ? `${toolName}${typeof action === 'string' ? ` with action ${action.slice(0, 40)}` : ' with these values'}` : toolName
+    const key = lockKeyOf(toolName)
+    const action = (args as Record<string, unknown> | null | undefined)?.[key]
+    const what = by === 'action' ? `${toolName}${typeof action === 'string' ? ` with ${key} ${action.slice(0, 40)}` : ' with these values'}` : toolName
     return `${plan ? `step ${index + 1} (${what})` : what} always waits for a person, also when ${NO_APPROVAL_NAME} is on`
   }
   return null

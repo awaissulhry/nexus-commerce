@@ -18,6 +18,7 @@
  */
 import { Prisma } from '@prisma/client'
 import { ROUTE_RULES, checkMessage, type CheckIssue } from '@nexus/shared/message-check'
+import { withoutPerson } from '@nexus/shared/message-privacy'
 import type { MessageAction, MessageRoute, SendRequest } from '@nexus/shared/messages'
 import { SIZE_STEP_IDS } from '@nexus/shared/size-steps'
 import prisma from '../../db.js'
@@ -335,7 +336,7 @@ export async function deliver(messageId: string): Promise<'handled' | 'not-mine'
     if (result.outcome === 'SENT') await confirmSize(thread.id, message.seenMessageId, row.sentByUserId).catch((error: unknown) => logger.warn('messages: a confirmed size was not noted', { messageId, kind: error instanceof Error ? error.name : 'unknown' }))
   } catch (error) {
     const words = error instanceof Error ? error.message : String(error)
-    logger.error('messages: a send broke', { messageId, called, error: words })
+    logger.error('messages: a send broke', { messageId, called, error: withoutPerson(words).slice(0, 300) })
     await finishSend(messageId, called ? { outcome: 'UNKNOWN', errorCode: 'BROKE', words: 'Nexus stopped in the middle of the send.' } : { outcome: 'FAILED', errorCode: 'BROKE', words: 'Nexus could not send it. Nothing left.' })
   }
   return 'handled'

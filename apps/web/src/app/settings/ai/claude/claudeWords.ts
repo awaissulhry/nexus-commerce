@@ -92,7 +92,7 @@ export function noApprovalOf(autonomy: Autonomy): NoApproval {
 export const NO_APPROVAL_LABEL = 'Claude’s changes need no approval'
 
 /** What a person still says yes to while the switch is on (the API holds it: AgentTool.alwaysPerson, person-locks.ts, outside-words.ts). */
-export const STILL_A_PERSON = 'A person still says yes to: shipping labels and pickups; a message to many buyers, and more than 50 messages a day; what lets Nexus write to buyers by itself; and refunds, prices and order changes in the hour after Claude read messages of buyers.'
+export const STILL_A_PERSON = 'A person still says yes to: shipping labels and pickups; a message to many buyers, and more than 50 messages a day; what lets Nexus write to buyers by itself; and changes of money, prices, goods for sale or orders in the hour after Claude read messages or reviews of buyers.'
 
 /** Shown above the tools while the switch is on: their levels wait, and may still be set for later. */
 export const NO_APPROVAL_NOTICE = 'No approval needed is on: the levels below apply only when it is off, and for what a person still says yes to.'

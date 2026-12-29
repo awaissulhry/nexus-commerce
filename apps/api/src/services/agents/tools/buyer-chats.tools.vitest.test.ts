@@ -171,6 +171,8 @@ describe('buyer-chats', () => {
     expect(await found({ search: '#1499' })).toEqual(['shop'])
     expect(await found({ search: 'TEST-36A-BIG' })).toEqual(['big'])
     expect(await found({ search: 'Lena' })).toEqual(['late'])
+    // A market nobody knows is said, never taken for "all markets".
+    expect(await call('buyer-chats', { market: 'Italy' })).toMatchObject({ ok: false, error: expect.stringContaining('“ITALY” is no market') })
     const nobody = await call('buyer-chats', { whoAnswers: 'Zoe' })
     expect(nobody).toMatchObject({ ok: false, error: expect.stringContaining('These people can answer: Tina Test') })
   })

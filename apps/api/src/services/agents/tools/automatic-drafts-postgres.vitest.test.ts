@@ -1,7 +1,8 @@
 /**
  * decide-automatic-drafts and run-automatic-messages on a REAL multi-connection PostgreSQL: Claude sends the same draft from two approvals at the
  * same moment, the same approval runs twice, a person presses Send beside it, somebody stops it, and a crowd of workers carries what stands there.
- * Still: ONE DRAFT, ONE MESSAGE, ONE CALL. And an owner's yes that meets a change of the message at the same moment never lets the changed words go.
+ * Still: ONE DRAFT, ONE MESSAGE, ONE CALL. An owner's yes that meets a change of the message at the same moment never lets the changed words go. And a
+ * pause never frees more parcels than the person read.
  *
  * Needs NEXUS_TEST_CONCURRENT_PG_URL (a throwaway PostgreSQL); SKIPS without it. Listed in SUITES of scripts/run-real-postgres-tests.mjs.
  */
@@ -140,5 +141,29 @@ describe.skipIf(!concurrentDatabaseUrl())(`Claude and the automatic drafts, two 
       expect(now.sendYesAt, JSON.stringify(yes)).toBeNull()
       expect((await inside(() => readState())).automation === 'DRAFT' || yes[0].ok).toBe(true)
     }
+  })
+
+  it('🔴 a pause that a person approved for so many parcels, while the planner lets others wait at the same moment: never more go than was said', async () => {
+    await inside(async () => { await db().order.deleteMany({}); await db().messageRule.deleteMany({}); await createRule({ kind: 'ADDRESS_CHECK', isOn: true, channels: ['EBAY'], delayMinutes: 0 }, 'test') })
+    const waiting = () => inside(() => db().order.count({ where: { shipSnoozeRunId: { not: null } } }))
+    const freed = () => inside(() => db().auditLog.count({ where: { action: 'order.wait.end' } }))
+    const noNumber = async (count: number) => { const ids = await orders(count); await inside(() => db().order.updateMany({ where: { id: { in: ids } }, data: { shippingAddress: { name: 'Prova Persona', addressLine1: 'Teststrasse', city: 'Teststadt', postalCode: '10115', countryCode: 'DE', phone: '1' } } })) }
+    let ran = 0, refused = 0
+    for (let round = 0; round < 10; round++) {
+      await inside(async () => { await setMode({ mode: 'DRAFT' }, 'test'); await db().order.deleteMany({}) })
+      await noNumber(2)
+      await inside(() => planAutomatic(at(3)))
+      expect(await waiting()).toBe(2)
+      const { raw } = await callTool(owner, 'stop-automatic-messages', { action: 'pause' })
+      expect(raw).toMatchObject({ ok: true, preview: { totals: { parcelsThatShip: 2, withoutFullAddress: 2 } } })
+      await noNumber(4)
+      const before = await freed()
+      const pause = async () => { await new Promise((done) => setTimeout(done, round * 6)); return executeTool(owner, 'stop-automatic-messages', { action: 'pause' }, { approvalId: `pause-${round}`, approvedPreview: raw.preview, approvedByPerson: true, decidedVia: 'nexus' }) }
+      const [, out] = await Promise.all([inside(() => planAutomatic(at(3))), settled([pause()])])
+      const went = await freed() - before
+      if (out[0].ok) { ran++; expect(went).toBe(2); expect(await waiting()).toBe(0); expect((await inside(() => readState())).pausedAt).not.toBeNull() }
+      else { refused++; expect(out[0].error).toMatch(/parcels would ship as ordered now, the request said 2/); expect(went).toBe(0); expect(await waiting()).toBe(6); expect((await inside(() => readState())).pausedAt).toBeNull() }
+    }
+    expect(ran + refused).toBe(10)
   })
 })

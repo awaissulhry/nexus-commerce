@@ -3,7 +3,8 @@
  * request always wait for a person, also while "Claude's changes need no approval" is on (`alwaysPerson`).
  *
  * The preview has one line for each order: it goes, or it stays out and why. At the run each line is asked again, alone: a buyer who wrote in
- * between, or whom somebody answered, stays out, the others go. An order that stayed out in the preview never goes with this request.
+ * between, or whom somebody answered, stays out, the others go; so does an order that moved since (another status, money back). A closed order never
+ * gets such a text (order-state.ts), and an order that stayed out in the preview never goes with this request.
  * Every message is a row in the order's chat (messages/send.service.ts `queueSend`, one key per request and order), so a run that dies in the middle
  * goes on by the minute tick and never writes to one buyer twice. The channel did not take three of them: the rest stays here as drafts (`deliver`).
  */
@@ -15,6 +16,7 @@ import { fillText } from '@nexus/shared/saved-answer'
 import { z } from 'zod'
 import prisma from '../../../db.js'
 import { asksOf } from '../../fulfillment/ask-first.js'
+import { backToDraft } from '../../messages/automation/send-alone.js'
 import { composerForOrder } from '../../messages/composer-read.js'
 import { checkText, CLAUDE_KEY, ownMessages, queueSend, WENT } from '../../messages/send.service.js'
 import { readTemplates } from '../../messages/template-read.js'
@@ -24,6 +26,7 @@ import { readNumberForBuyer } from '../../orders/number-for-buyer.js'
 import type { AgentTool, ToolContext, ToolResult } from '../tool-types.js'
 import { channelSaid, endOf, NOTHING_SENT, quietly, refused, say, sendNow, stoppedBy, SWITCH_PLACE, type End } from './buyer-answer-kit.js'
 import { leakIn } from './leak-check.js'
+import { orderStateOf, readOrderState, type OrderState } from './order-state.js'
 import { staleRefusal } from './stale-preview.js'
 
 export const BUYERS_MAX = 50
@@ -44,9 +47,9 @@ const input = z.object({
 type Args = z.infer<typeof input>
 type Texts = Partial<Record<MessageLanguage, string>>
 
-/** One order of the request. `seen`, `ours` = the chat as it stood: the newest message of the buyer and how many of ours. */
-interface Line { orderId: string; order: string | null; channel: string | null; market: string | null; chatId: string | null; language: string | null; goes: boolean; why?: string; seen: string | null; ours: number }
-const ORDER = { id: true, channel: true, marketplace: true, channelOrderId: true, customerEmail: true, customerId: true, ebayMetadata: true, customer: { select: { email: true } } } as const
+/** One order of the request. `status` = where the order stood (order-state.ts). `seen`, `ours` = the chat as it stood: the newest message of the buyer and how many of ours. */
+interface Line { orderId: string; order: string | null; status: string | null; channel: string | null; market: string | null; chatId: string | null; language: string | null; goes: boolean; why?: string; seen: string | null; ours: number }
+const ORDER = { id: true, channel: true, marketplace: true, channelOrderId: true, status: true, cancelledAt: true, customerEmail: true, customerId: true, ebayMetadata: true, customer: { select: { email: true } } } as const
 
 async function textsOf(args: Args): Promise<{ texts: Texts; english: string; savedAnswer: { id: string; name: string } | null } | { refusal: string }> {
   if (!!args.texts === !!args.savedAnswerId) return { refusal: 'Give either texts or savedAnswerId, not both and not none' }
@@ -74,10 +77,11 @@ const filled = (text: string, buyer: string | null, number: string, language: st
 
 type Found = NonNullable<Awaited<ReturnType<typeof composerForOrder>>>
 /** Why this order stays out now; null = its buyer can be written to. `text` = what they would read. */
-async function outNow(found: Found, texts: Texts, askWhy: string | undefined): Promise<{ why: string } | { text: string }> {
+async function outNow(found: Found, texts: Texts, state: OrderState, askWhy: string | undefined): Promise<{ why: string } | { text: string }> {
   const { composer, thread, order } = found
+  if (state.closed) return { why: state.closed }
   if (askWhy) return { why: `${askWhy}: look at this order first` }
-  if (thread.id && thread.state === 'TO_ANSWER' && (await prisma.buyerThread.findUnique({ where: { id: thread.id }, select: { answerSince: true } }))?.answerSince) return { why: 'the buyer wrote and waits for an answer: use answer-buyer in this chat' }
+  if (thread.id && thread.state === 'TO_ANSWER' && (await prisma.buyerThread.findUnique({ where: { id: thread.id }, select: { answerSince: true } }))?.answerSince) return { why: 'the buyer wrote and waits for an answer: answer in this chat instead' }
   if (thread.id && await prisma.buyerMessage.count({ where: { threadId: thread.id, direction: 'OUT', status: { in: WENT }, deletedAt: null, OR: [{ createdAt: { gte: dayAgo() } }, { sentAt: { gte: dayAgo() } }] } })) return { why: 'we wrote to this buyer in the last 24 hours already' }
   if (composer.copyOnly) return { why: `${channelName(thread.channel)} takes no messages from Nexus` }
   if (composer.held) return { why: composer.heldCode === 'SENDING_OFF' ? `answers from Nexus are off for this channel (${SWITCH_PLACE})` : composer.held }
@@ -103,13 +107,14 @@ async function prepare(args: Args): Promise<Plan | { refusal: string }> {
   for (const orderId of ids) {
     const order = orders.get(orderId)
     const found = order ? await composerForOrder(orderId) : null
-    if (!order || !found) { lines.push({ orderId, order: null, channel: null, market: null, chatId: null, language: null, goes: false, why: 'this order is not here', seen: null, ours: 0 }); continue }
+    if (!order || !found) { lines.push({ orderId, order: null, status: null, channel: null, market: null, chatId: null, language: null, goes: false, why: 'this order is not here', seen: null, ours: 0 }); continue }
     const chatId = found.thread.id
-    const line: Line = { orderId, order: order.channelOrderId, channel: String(order.channel), market: order.marketplace, chatId, language: found.composer.language, goes: false, seen: chatId ? await newestOf(chatId) : null, ours: chatId ? await ownMessages(chatId) : 0 }
+    const state = await orderStateOf(order)
+    const line: Line = { orderId, order: order.channelOrderId, status: state.status, channel: String(order.channel), market: order.marketplace, chatId, language: found.composer.language, goes: false, seen: chatId ? await newestOf(chatId) : null, ours: chatId ? await ownMessages(chatId) : 0 }
     lines.push(line)
     const who = keysOf(order)
     const other = who.map((key) => buyers.get(key)).find(Boolean)
-    const out = other ? { why: `the same buyer as order ${other}: one message is enough` } : await outNow(found, texts, asks.get(orderId))
+    const out = other ? { why: `the same buyer as order ${other}: one message is enough` } : await outNow(found, texts, state, asks.get(orderId))
     if ('why' in out) { line.why = out.why; continue }
     line.goes = true
     words.set(orderId, out.text)
@@ -125,7 +130,7 @@ async function prepare(args: Args): Promise<Plan | { refusal: string }> {
       summary: `Writes one message to ${goes.length === 1 ? 'one buyer' : `${goes.length} buyers`}, each in their language.${out ? ` ${out === 1 ? 'One order stays' : `${out} orders stay`} out.` : ''} It cannot be taken back.`,
       mode: 'live: each message goes to its buyer, one after the other', totals: { orders: lines.length, goes: goes.length, staysOut: out },
       texts, english, ...(savedAnswer ? { savedAnswer } : {}), lines,
-      note: 'Each chat is looked at once more right before its message goes. When a channel does not take three of them, the rest stays here as drafts.',
+      note: 'Each order and chat is looked at once more right before its message goes. When a channel does not take three of them, the rest stays here as drafts.',
     },
   }
 }
@@ -136,6 +141,8 @@ function keysOf(order: { channel: unknown; customerEmail: string | null; custome
   return [...(mail ? [`mail:${mail.toLowerCase()}`] : []), ...(name ? [`ebay:${name}`] : []), ...(order.customerId && usableEmail(order.customer?.email) ? [`customer:${order.customerId}`] : [])]
 }
 
+const MOVED = 'the order changed since you approved it'
+const movedWords = (then: string | null, now: string | null) => `${MOVED} (${then ?? 'not known'}, now ${now ?? 'not here'})`
 export const MESSAGE_BUYERS_FIELDS = ['orderIds', 'texts', 'english', 'mode']
 type Ended = { orderId: string; order: string | null; chatId: string | null; messageId: string | null; outcome: End['how'] | 'STAYED_OUT'; why?: string }
 
@@ -143,7 +150,7 @@ async function run(plan: Plan, ctx: ToolContext): Promise<ToolResult> {
   const approved = new Map(((ctx.approvedPreview as { lines?: Line[] } | null | undefined)?.lines ?? plan.lines).filter((line) => line.goes).map((line) => [line.orderId, line]))
   const request = ctx.approvalId ?? randomUUID()
   const ends: Ended[] = []
-  const waiting: { end: Ended; messageId: string }[] = []
+  const waiting: { end: Ended; messageId: string; /** Where the order stood when the person said yes. */ was: string | null }[] = []
   // First every message gets its row: from then on nothing is forgotten and nothing goes twice, whatever happens to this process.
   for (const line of plan.lines) {
     const then = approved.get(line.orderId)
@@ -153,7 +160,8 @@ async function run(plan: Plan, ctx: ToolContext): Promise<ToolResult> {
     const sendKey = `${CLAUDE_KEY}${request}:${line.orderId}`
     // The same request once more (its first run died): the row says how it ended.
     const before = await prisma.buyerMessage.findFirst({ where: { sendKey }, select: { id: true, threadId: true } })
-    if (before) { end.messageId = before.id; end.chatId = before.threadId; waiting.push({ end, messageId: before.id }); continue }
+    if (before) { end.messageId = before.id; end.chatId = before.threadId; waiting.push({ end, messageId: before.id, was: then.status === undefined ? line.status : then.status }); continue }
+    if (then.status !== undefined && line.status !== then.status) { end.why = movedWords(then.status, line.status); continue }
     if (!line.goes) { end.why = line.why; continue }
     if (line.seen !== then.seen || line.ours !== then.ours) { end.why = 'somebody wrote in this chat since you approved it'; continue }
     const made = await refused(async () => {
@@ -165,10 +173,14 @@ async function run(plan: Plan, ctx: ToolContext): Promise<ToolResult> {
     if (!made.done) { end.why = 'this order is not here'; continue }
     end.chatId = made.done.chatId
     end.messageId = made.done.messageId
-    waiting.push({ end, messageId: made.done.messageId })
+    waiting.push({ end, messageId: made.done.messageId, was: line.status })
   }
   const until = Date.now() + RUN_MS
-  for (const { end, messageId } of waiting) {
+  for (const { end, messageId, was } of waiting) {
+    // The messages before this one took their seconds, or an earlier run died: did the order move? Then the words wait as a draft for a person. Asked for
+    // each one, also when the seconds of this run are used up: what stays in the queue goes with the minute tick. Only a row that waits can go back.
+    const now = (await readOrderState(end.orderId))?.status ?? null
+    if (now !== was && await backToDraft(messageId, { code: 'ORDER_MOVED', words: `Not sent: ${movedWords(was, now)}.` })) { end.outcome = 'DRAFT'; end.why = `${movedWords(was, now)}. The words stand as a draft in the chat`; continue }
     const ended = Date.now() < until ? await sendNow(messageId, 5_000) : await endOf(messageId)
     end.outcome = ended.how
     if (ended.how !== 'SENT') end.why = ended.words
@@ -201,7 +213,7 @@ const messageBuyers: AgentTool = {
   maxClaudeTrust: 'ask',
   description:
     'Write one message to the buyers of up to 50 named orders of this business, each in their language: Amazon (only a question, before the parcel leaves), eBay and the own shop. '
-    + 'You give the text in each language; {first name} and {order number} are filled in. The preview has one line for each order: it goes, or it stays out and why (the buyer wants no '
+    + 'You give the text in each language; {first name} and {order number} are filled in. The preview has one line for each order: it goes, or it stays out and why (the order is cancelled, paid back or came back, the buyer wants no '
     + 'mails, there is no way to them, they wait for an answer or want another size, we wrote to them today, the text is missing in their language, the channel is switched off). It stops when a '
     + 'channel does not take three. Always waits for a person to approve it in Nexus, whatever the switches say; a sent message cannot be taken back. Never use it for advertising or to ask '
     + 'for reviews (request-reviews does that). To answer one buyer use answer-buyer.',

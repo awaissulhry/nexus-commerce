@@ -1,11 +1,11 @@
 /** The one list of the actions a person always decides (person-locks.ts): strict when it cannot judge a call. */
 import { describe, expect, it } from 'vitest'
-import { OWNER_LOCKS, ownerOnly, PERSON_LOCKS, personLocked, type PersonLockedTool, writesToManyBuyers } from './person-locks.js'
+import { OWNER_LOCKS, ownerOnly, PERSON_LOCKS, personLocked, type PersonLockedTool, writesToManyBuyers, writesToOneBuyer } from './person-locks.js'
 
 /** A call with this action, as the tool takes it: at the top, or in one entry of its list. */
 const callOf = (tool: string, ...actions: unknown[]) => {
-  const each = (PERSON_LOCKS as Record<string, { each?: string }>)[tool]?.each
-  return each ? { [each]: actions.map((action) => ({ action })) } : { action: actions[0] }
+  const { each, key = 'action' } = (PERSON_LOCKS as Record<string, { each?: string; key?: string }>)[tool] ?? {}
+  return each ? { [each]: actions.map((action) => ({ [key]: action })) } : { [key]: actions[0] }
 }
 
 describe('person-locks — what a person always decides', () => {
@@ -49,6 +49,8 @@ describe('person-locks — what a person always decides', () => {
       'update-transfer-order': ['send', 'receive', 'close', 'cancel'], 'update-recall': ['close'], 'reserve-stock': ['release', 'write-off'], 'set-stock-location': ['restore'],
       'set-reorder-settings': ['reorder'], 'set-retail-event': ['create', 'change', 'delete'],
       'set-message-settings': ['channel-on'],
+      // What was stopped writes to buyers again.
+      'resume-automation': ['review-mailer', 'buyer-messages'],
       'set-review-requests': ['go-on', 'make-rule', 'change-rule', 'delete-rule', 'set-days', 'set-hours', 'put-back'],
       'set-automatic-message': ['delete'], 'run-automatic-messages': ['by-itself'], 'decide-automatic-drafts': ['send-several'],
     })
@@ -61,6 +63,9 @@ describe('Round 36 — many buyers, and an owner', () => {
     expect(writesToManyBuyers([step('answer-buyer'), step('set-price')])).toBe(false)
     expect(writesToManyBuyers([step('answer-buyer'), step('send-customer-message')])).toBe(true)
     expect(writesToManyBuyers([step('request-review'), step('request-review')])).toBe(true)
+    // A public answer to a review stands for ever: it counts like a message to a buyer.
+    expect(writesToManyBuyers([step('reply-to-review'), step('reply-to-review')])).toBe(true)
+    expect(writesToOneBuyer('reply-to-review', {})).toBe(true)
     // Stopping drafts writes to nobody.
     const drafts = (action: string) => ({ toolName: 'decide-automatic-drafts', args: { action } })
     expect(writesToManyBuyers([drafts('stop'), drafts('stop'), step('answer-buyer')])).toBe(false)

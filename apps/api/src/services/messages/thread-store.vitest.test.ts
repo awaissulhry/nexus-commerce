@@ -21,7 +21,7 @@ import { threadFacts, type FactMessage } from './thread-facts.js'
 import { buyerKeyOf, firstWords, marketOf, purgeTimeOf, shownName, threadKeys, topicOf } from './thread-rules.js'
 import { loadPanelOrder, orderPanel } from './order-panel.js'
 import { refuseSent } from './send-outcome.js'
-import { ensureThreadForOrder, eraseBuyer, purgeDue, resetClocks, setState, undoState, upsertIncoming, type IncomingMessage } from './thread-store.js'
+import { ensureThreadForOrder, eraseBuyer, isOrderOfChat, purgeDue, resetClocks, setState, undoState, upsertIncoming, type IncomingMessage } from './thread-store.js'
 
 const SECOND = 'test_store_second_business'
 const inside = <T>(work: () => Promise<T>, workspaceId = LEGACY_WORKSPACE_ID) => withWorkspace({ workspaceId, actorUserId: null, membershipId: null, roleKeys: [] }, work)
@@ -68,6 +68,18 @@ describe('a message comes in', () => {
     const after = await thread(threadId)
     expect(after).toMatchObject({ orderId, orderBasis: 'ONLY_ONE' })
     expect(after.messages.map((m) => m.orderId)).toEqual([orderId, orderId])
+  })
+
+  it('🔴 "_" and "%" in an address are letters: no chat gets the order of another buyer', async () => {
+    const theirs = await order({ channel: 'SHOPIFY', channelOrderId: 'wild-1', customerEmail: 'axwild@shop.example.test' })
+    const mail = (replyTo: string) => incoming({ channel: 'SHOPIFY', route: 'EMAIL', threadKey: `mail:s:${replyTo}`, replyTo, buyerName: 'Wilma Prova', body: 'Sono io.' })
+    for (const address of ['a_wild@shop.example.test', '%@shop.example.test', '%@%.example.test']) {
+      const { threadId } = await mail(address)
+      expect((await thread(threadId)).orderId, address).toBeNull()
+      expect(await inside(() => isOrderOfChat(threadId, theirs)), address).toBe(false)
+    }
+    const { threadId } = await mail('AxWild@shop.example.test')
+    expect(await thread(threadId)).toMatchObject({ orderId: theirs, orderBasis: 'ONLY_ONE' })
   })
 
   it('old messages of a first read do not open a chat that is newer', async () => {

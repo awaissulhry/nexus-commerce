@@ -9,6 +9,7 @@
 
 import prisma from '../../../db.js'
 import { z } from 'zod'
+import { withoutPerson } from '@nexus/shared/message-privacy'
 import { FEATURES as F, FIELDS } from '@nexus/shared/permissions'
 import { PLAN_TOOL, type AgentTool } from '../tool-types.js'
 import { planView } from '../change-plan.service.js'
@@ -556,7 +557,7 @@ const approvalStatus: AgentTool = {
   async handler(args, ctx) {
     const id = String(args.approvalId ?? '')
     if (!id) return { ok: false, error: 'approvalId is required' }
-    const ap = await prisma.agentApproval.findUnique({
+    const found = await prisma.agentApproval.findUnique({
       where: { id },
       select: {
         id: true,
@@ -574,7 +575,9 @@ const approvalStatus: AgentTool = {
         decisionVia: true,
       },
     })
-    if (!ap) return { ok: false, error: 'Approval not found' }
+    if (!found) return { ok: false, error: 'Approval not found' }
+    // Why a message to a buyer did not go, as a mail service said it before the words were cleaned at the source: it can name the buyer.
+    const ap = MESSAGE_TOOLS.has(found.toolName) && found.reason ? { ...found, reason: withoutPerson(found.reason) } : found
     // Approvals grid — rejected (and why), replaced by an edit (and by which), handed back or failed (and why).
     const outcome = outcomeOf(ap, ap.status === 'superseded' ? await replacementOf(ap.id) : null)
     const preview = ap.preview == null ? null : (ctx.storedOutput?.(ap.toolName, ap.preview) ?? null)
@@ -636,7 +639,7 @@ const approvalStatus: AgentTool = {
                 planHash: plan.planHash,
                 steps: plan.steps,
                 byStatus: plan.byStatus,
-                list: plan.list.map(({ step, tool, status, reason, changeId }) => ({ step, tool, status, reason, changeId })),
+                list: plan.list.map(({ step, tool, status, reason, changeId }) => ({ step, tool, status, reason: MESSAGE_TOOLS.has(tool) && reason ? withoutPerson(reason) : reason, changeId })),
                 ...(plan.steps > plan.list.length ? { moreSteps: plan.steps - plan.list.length } : {}),
               },
             }

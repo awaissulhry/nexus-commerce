@@ -145,7 +145,7 @@ describe('update-buyer-chats', () => {
     for (const word of [NAME, 'Provola', WORDS, 'segreto', plain.buyer]) expect(kept, word).not.toContain(word)
     // The row of Approvals names the chat, not the buyer.
     const args = { action: 'done', chatIds: [plain.id, wants.id] }
-    expect(resolveRequest('update-buyer-chats', args, asked.preview, { masterCurrency: 'EUR' })).toMatchObject({ channel: 'EBAY', target: { name: `Chat of order ${plain.order!.channelOrderId}`, count: 1, href: `/messages?view=all&chat=${plain.id}` }, changes: [{ label: `Left out · ${wants.order!.channelOrderId}`, to: 'Wants size 43' }, { label: 'State', from: 'To answer', to: 'Done' }] })
+    expect(resolveRequest('update-buyer-chats', args, asked.preview, { masterCurrency: 'EUR' })).toMatchObject({ channel: 'EBAY', target: { name: `Chat of order ${plain.order!.channelOrderId}`, count: 1, href: `/messages?view=all&chat=${plain.id}` }, changes: expect.arrayContaining([expect.objectContaining({ label: `Left out · ${wants.order!.channelOrderId}`, to: 'Wants size 43' }), { label: 'State', from: 'To answer', to: 'Done' }]) })
   })
 
   it('🔴 the chat with a wish goes along only when it is named, and then a person decides, also with the switch on', async () => {
@@ -252,14 +252,70 @@ describe('update-buyer-chats', () => {
     expect((await thread(one.id)).sizeAnswer).toBeNull()
   })
 
-  it('🔴 a put-back written by hand cannot take a warning away in silence', async () => {
-    const cancel = await chat({ order: true, data: { topic: 'CANCEL' } })
-    const by = (was: object, is: object) => ask('update-buyer-chats', { action: 'put-back', chatIds: [cancel.id], back: [{ chatId: cancel.id, was, is }] })
-    expect((await by({ topic: 'THANKS' }, {})).error).toContain('It stays as it is')
-    expect((await by({ topic: 'THANKS' }, { topic: 'QUESTION' })).error).toContain('It stays as it is')
-    for (const [was, is] of [[{ topic: 'THANKS' }, { topic: 'CANCEL' }], [{ state: 'WAITING' }, { state: 'TO_ANSWER' }], [{ state: 'DONE' }, { state: 'TO_ANSWER' }], [{ orderId: null }, { orderId: cancel.order!.id }]]) {
-      expect(await by(was, is), JSON.stringify(was)).toMatchObject({ status: 'waiting_for_approval', preview: { askFirst: [{ why: 'Wants to cancel' }] } })
+  it('🔴 a put-back written by hand never runs: not with content of its own, and not with a recorded change either', async () => {
+    const one = await chat(), cancel = await chat({ order: true, data: { topic: 'CANCEL' } })
+    const strange = await inside(() => newOrder({ buyer: 'somebody_else' }))
+    const byHand = async (args: Record<string, unknown>) => {
+      const asked = await ask('update-buyer-chats', { action: 'put-back', ...args })
+      if (asked.approvalId) await windowCloses(asked.approvalId)
+      expect(await thread(one.id), JSON.stringify(args)).toMatchObject({ orderId: null })
+      expect(await thread(cancel.id), JSON.stringify(args)).toMatchObject({ topic: 'CANCEL', state: 'TO_ANSWER' })
+      return asked
     }
+    // Content of its own: the order of a stranger, or a warning that goes away.
+    for (const [id, was, is] of [[one.id, { orderId: strange.id }, { orderId: null }], [cancel.id, { topic: 'THANKS' }, { topic: 'CANCEL' }], [cancel.id, { state: 'DONE' }, { state: 'TO_ANSWER' }]] as const) {
+      expect((await byHand({ chatIds: [id], back: [{ chatId: id, was, is }] })).error).toMatch(/Nothing was queued/)
+    }
+    expect((await byHand({ chatIds: [one.id] })).error).toContain('undo-change')
+    // A change that is recorded: only undo-change ties a request to it, so a call by hand stops at the run.
+    const linked = await chat(), own = await inside(() => newOrder({ buyer: linked.buyer }))
+    const { approvalId } = await alone('update-buyer-chats', { action: 'link-order', chatIds: [linked.id], orderId: own.id })
+    const { id: changeId } = await inside(() => db().agentChange.findFirstOrThrow({ where: { approvalId } }))
+    const named = await ask('update-buyer-chats', { action: 'put-back', chatIds: [linked.id], changeId })
+    expect(await windowCloses(named.approvalId)).toMatchObject({ ok: false, error: expect.stringContaining('undo-change') })
+    expect(await thread(linked.id)).toMatchObject({ orderId: own.id })
+    // As a step of a plan, the same.
+    const plan = await ask('submit-change-plan', { title: 'Back', steps: [{ tool: 'update-buyer-chats', args: { action: 'put-back', chatIds: [linked.id], changeId } }] })
+    await windowCloses(plan.approvalId)
+    const { runPlan } = await import('../change-plan.service.js')
+    await inside(() => runPlan(plan.approvalId))
+    expect(await inside(() => db().agentPlanStep.findMany({ where: { approvalId: plan.approvalId } }))).toMatchObject([{ status: 'skipped', reason: expect.stringContaining('undo-change') }])
+    expect(await thread(linked.id)).toMatchObject({ orderId: own.id })
+    // The chats of the request are the chats of the change; without an approval nothing runs.
+    expect((await ask('update-buyer-chats', { action: 'put-back', chatIds: [one.id], changeId })).error).toContain('other chats')
+    expect((await inside(() => executeTool(principal() as never, 'update-buyer-chats', { action: 'put-back', chatIds: [linked.id], changeId }))).raw).toMatchObject({ ok: false, error: expect.stringContaining('undo-change') })
+    // Its real undo works, once.
+    const back = await undo(approvalId)
+    expect(await thread(linked.id)).toMatchObject({ orderId: null })
+    expect(back.preview).toMatchObject({ does: 'put-back' })
+    expect((await ask('update-buyer-chats', { action: 'put-back', chatIds: [linked.id], changeId })).error).toContain('undone already')
+  })
+
+  it('🔴 a put-back takes nothing from a change of another tool or of the other business', async () => {
+    const one = await chat(), theirs = await chat({ business: OTHER })
+    const answer = await alone('set-saved-answer', { action: 'create', name: 'Another tool', texts: { en: 'Words' } })
+    const here = await inside(() => db().agentChange.findFirstOrThrow({ where: { approvalId: answer.approvalId } }))
+    const there = await as(OTHER, async () => {
+      const run = await db().agentRun.create({ data: { agentKey: 'claude', trigger: 'manual', status: 'done' } })
+      const { id: approvalId } = await db().agentApproval.create({ data: { agentRunId: run.id, toolName: 'update-buyer-chats', riskTier: 'low', args: {}, preview: {}, status: 'executed' } })
+      return db().agentChange.create({ data: { approvalId, toolName: 'update-buyer-chats', via: 'claude', reversibility: 'partial', before: { chats: [{ chatId: one.id, topic: 'THANKS' }] }, after: { chats: [{ chatId: one.id, topic: null }] } } })
+    }) as { id: string }
+    for (const changeId of [here.id, there.id, 'no-such-change']) expect((await ask('update-buyer-chats', { action: 'put-back', chatIds: [one.id], changeId })).error, changeId).toContain('no such change')
+    expect((await ask('undo-change', { changeId: there.id })).error).toContain('Change not found')
+    expect((await thread(one.id)).topic).not.toBe('THANKS')
+    expect(theirs.id).toBeTruthy()
+  })
+
+  it('🔴 also an undo gives a chat no order that Nexus does not know as one of its buyer, without a person', async () => {
+    // The chat stood at an order that somebody, or the channel, linked: nothing shows that it is this buyer's.
+    const one = await chat(), strange = await inside(() => newOrder({ buyer: 'somebody_else' }))
+    await inside(() => db().buyerThread.update({ where: { id: one.id }, data: { orderId: strange.id, orderBasis: 'NUMBER' } }))
+    const away = await alone('update-buyer-chats', { action: 'link-order', chatIds: [one.id], orderId: null })
+    const back = await ask('undo-change', { approvalId: away.approvalId })
+    expect(back).toMatchObject({ status: 'waiting_for_approval', preview: { askFirst: [{ why: expect.stringContaining('look whose it is') }] } })
+    expect(await thread(one.id)).toMatchObject({ orderId: null })
+    expect(await approve(back.approvalId)).toMatchObject({ ok: true })
+    expect(await thread(one.id)).toMatchObject({ orderId: strange.id })
   })
 
   it('🔴 a chat of the other business is not here, from both sides; without the right to answer nothing is asked for', async () => {

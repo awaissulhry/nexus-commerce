@@ -349,6 +349,8 @@ const setListingStock: AgentTool = {
   category: 'listings',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): the pieces a listing shows.
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
   // C1 — partly: revert puts every cell back (a fulfilment method too), but a quantity already pushed was on the channel
@@ -683,7 +685,7 @@ const setListingPrice: AgentTool = {
   category: 'pricing',
   riskTier: 'high',
   readOnly: false,
-  // Round 36 — a price: after Claude read words of a buyer, a person decides (outside-words.ts).
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): a price.
   afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
@@ -786,7 +788,7 @@ const revertListingChange: AgentTool = {
   category: 'listings',
   riskTier: 'high',
   readOnly: false,
-  // Round 36 — a price or a stock number goes back to an old one: after Claude read words of a buyer, a person decides (outside-words.ts).
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): a price or a stock number goes back to an old one.
   afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,

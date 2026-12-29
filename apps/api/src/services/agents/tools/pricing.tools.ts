@@ -175,7 +175,7 @@ const setPricingRule: AgentTool = {
   category: 'pricing',
   riskTier: 'medium',
   readOnly: false,
-  // Round 36 — prices, by a rule: after Claude read words of a buyer, a person decides (outside-words.ts).
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): prices, by a rule.
   afterOutsideWords: 'person',
   requiresApprovalDefault: true,
   openWorld: false,
@@ -362,7 +362,7 @@ const setPromotion: AgentTool = {
   category: 'pricing',
   riskTier: 'high',
   readOnly: false,
-  // Round 36 — a discount: after Claude read words of a buyer, a person decides (outside-words.ts).
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): a discount.
   afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
@@ -519,7 +519,7 @@ const schedulePriceChange: AgentTool = {
   category: 'pricing',
   riskTier: 'high',
   readOnly: false,
-  // Round 36 — a price, later: after Claude read words of a buyer, a person decides (outside-words.ts).
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): a price, later.
   afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
@@ -703,7 +703,7 @@ const setEbayPricePromotion: AgentTool = {
   category: 'pricing',
   riskTier: 'high',
   readOnly: false,
-  // Round 36 — a discount: after Claude read words of a buyer, a person decides (outside-words.ts).
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): a discount.
   afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,

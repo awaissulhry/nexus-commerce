@@ -14,6 +14,7 @@ import { marketOf, shownName } from '../thread-rules.js'
 import { shortName } from './compose.js'
 import { sizesOf, twoSizesOf } from './decide.js'
 import { linesOf } from './facts.js'
+import { parcelsWaiting, type Freed } from './goes-away.js'
 import { aloneToday, refusedToday } from './send-alone.js'
 import { choicesOf, lineInScope, linesOfKind, readLines, typeName, wrongSizeReturns, type Line } from './lines.js'
 import { engineHeld, sendHeld, shutLocks } from './locks.js'
@@ -109,15 +110,15 @@ export async function readNumbers(now = new Date()): Promise<(ruleId: string) =>
   return (id) => ({ written: of(written, id), sent: of(asWritten, id), sentChanged: of(changed, id), stopped: of(stopped, id), notSent: of(others, id), answered: of(answered, id) })
 }
 
-/** What a brake would take away now, of all messages or of one: planned and not written, drafts nobody touched, drafts a person wrote in (they stay in their chat), on their way by themselves, parcels that wait for one of them. */
-export async function whatWaits(ruleId?: string): Promise<{ planned: number; drafts: number; touched: number; leaving: number; parcels: number }> {
+/** What a stop would take away now, of all messages or of one: `messages` = planned, untouched drafts and those in their 10 seconds. `touched` = drafts a person wrote in (they stay in their chat), `leaving` = on their way by themselves. */
+export async function whatWaits(ruleId?: string): Promise<Freed & { touched: number; leaving: number }> {
   const mine = ruleId ? { ruleId } : {}
   const message = (where: Prisma.BuyerMessageWhereInput) => ({ ...mine, state: 'DRAFT', messages: { some: { deletedAt: null, ...where } } })
-  const [planned, drafts, touched, leaving, ids] = await Promise.all([
-    prisma.messageRuleRun.count({ where: { ...mine, state: 'PLANNED' } }), prisma.messageRuleRun.count({ where: message({ status: 'DRAFT', savedByUserId: null }) }), prisma.messageRuleRun.count({ where: message({ status: 'DRAFT', savedByUserId: { not: null } }) }),
-    prisma.messageRuleRun.count({ where: message({ status: { in: ['QUEUED', 'SENDING'] }, sentByUserId: null }) }), prisma.messageRuleRun.findMany({ where: { ...mine, state: { in: ['PLANNED', 'DRAFT'] }, waitUntil: { not: null } }, select: { id: true } }),
+  const [planned, drafts, touched, leaving, parcels] = await Promise.all([
+    prisma.messageRuleRun.count({ where: { ...mine, state: 'PLANNED' } }), prisma.messageRuleRun.count({ where: message({ OR: [{ status: 'DRAFT', savedByUserId: null }, { status: 'QUEUED', sentByUserId: null }] }) }), prisma.messageRuleRun.count({ where: message({ status: 'DRAFT', savedByUserId: { not: null } }) }),
+    prisma.messageRuleRun.count({ where: message({ status: { in: ['QUEUED', 'SENDING'] }, sentByUserId: null }) }), parcelsWaiting(ruleId),
   ])
-  return { planned, drafts, touched, leaving, parcels: ids.length ? await prisma.order.count({ where: { shipSnoozeRunId: { in: ids.map((run) => run.id) } } }) : 0 }
+  return { messages: planned + drafts, touched, leaving, ...parcels }
 }
 
 export async function readAutomation(options: { all?: boolean } = {}, now = new Date()): Promise<AutomationView> {

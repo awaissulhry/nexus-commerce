@@ -29,7 +29,9 @@ import {
   type MessageRequest,
 } from '../../comms/buyer-message.service.js'
 import { readAsks } from './ask-first.js'
+import { channelSaid, quietly } from './buyer-answer-kit.js'
 import { leakIn } from './leak-check.js'
+import { readOrderState } from './order-state.js'
 import { staleRefusal } from './stale-preview.js'
 import { z } from 'zod'
 import { FEATURES as F } from '@nexus/shared/permissions'
@@ -100,7 +102,7 @@ const setPrice: AgentTool = {
   category: 'pricing',
   riskTier: 'high',
   readOnly: false,
-  // Round 36 — a price: after Claude read words of a buyer, a person decides (outside-words.ts).
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): a price.
   afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
@@ -204,14 +206,13 @@ async function readyMessage(args: MessageRequest) {
   const { plan } = prepared
   const leak = await leakIn([args.message], { orderId: plan.order.id })
   if (leak) return { error: leak }
-  const openChat = await openQuestionOf(plan.order.id)
-  return {
-    plan,
-    preview: {
-      action: 'send-customer-message', ...publicPlan(plan), ...(await askedOf(plan)), openChat,
-      ...(openChat ? { warning: `The buyer of this order wrote and waits for an answer since ${openChat.since}. To answer them use answer-buyer (chatId ${openChat.chatId}, read it with buyer-chat first). This request sends a new message beside their question.` } : {}),
-    },
-  }
+  const [openChat, state] = await Promise.all([openQuestionOf(plan.order.id), readOrderState(plan.order.id)])
+  if (!state) return { error: 'Order not found' }
+  const warnings = [
+    ...(state.closed ? [`Look first: ${state.closed}. Write only about that (“your money is on its way”): nothing else happens with it any more.`] : []),
+    ...(openChat ? [`The buyer of this order wrote and waits for an answer since ${openChat.since}. To answer them use answer-buyer (chatId ${openChat.chatId}, read it with buyer-chat first). This request sends a new message beside their question.`] : []),
+  ]
+  return { plan, preview: { action: 'send-customer-message', ...publicPlan(plan), orderStatus: state.status, ...(await askedOf(plan)), openChat, ...(warnings.length ? { warnings } : {}) } }
 }
 
 const sendCustomerMessage: AgentTool = {
@@ -224,6 +225,7 @@ const sendCustomerMessage: AgentTool = {
     message: z.string().trim().min(1).max(2000).optional().describe('the message to the buyer (with a template: added below it)'),
     language: z.enum(MESSAGE_LANGUAGES).optional().describe("it, de, fr, es or en; default: the language of the order's market, else of the country it ships to"),
   }),
+  // The page asks for messages.send before anything goes to a buyer: the door asks for it too (../meta-message-door.ts, `alsoNeeds`).
   requires: [F.ordersEdit],
   category: 'comms',
   riskTier: 'high',
@@ -240,30 +242,32 @@ const sendCustomerMessage: AgentTool = {
     + 'message kind for: address-check in Europe; no links, and nothing for a review, on either). An opted-out buyer is refused an e-mail. The '
     + 'preview shows the message, its copy checks and whether the route is live or a dry run. Requires approval; a sent '
     + 'message cannot be recalled. askFirst in the preview: what the buyer still wants (another size, a cancel). An answer alone does not change the '
-    + 'order: do that first, or tell the person. openChat in the preview: the buyer wrote and nobody answered yet; then use answer-buyer in that chat. For many '
+    + 'order: do that first, or tell the person. orderStatus in the preview: where the order stands; a warning says when it is closed '
+    + '(cancelled, paid back, sent back): then write only about that, and when it moves before the run nothing goes. openChat in the preview: the buyer wrote and nobody answered yet; then use answer-buyer in that chat. For many '
     + 'orders use message-buyers.',
   // 07 O11 — the one buyer-message door (services/comms/buyer-message.service.ts).
-  async handler(args) {
+  handler: (args) => quietly('send-customer-message', async () => {
     const ready = await readyMessage(args as unknown as MessageRequest)
     if ('error' in ready) return { ok: false, error: ready.error }
     const { route } = ready.plan
     return { ok: true, preview: { ...ready.preview, note: `${route === 'EMAIL' ? 'Sends one e-mail to the buyer' : `Sends one message to the buyer in ${route === 'AMAZON' ? 'Amazon' : 'eBay'}’s own messages`} as this business; it cannot be recalled.` } }
-  },
-  async execute(args, ctx) {
+  }),
+  execute: (args, ctx) => quietly('send-customer-message', async () => {
     const ready = await readyMessage(args as unknown as MessageRequest)
     if ('error' in ready) return { ok: false, error: ready.error }
-    // A request of before this release says nothing about an open question: then there was none that anybody read.
-    const approved = ctx.approvedPreview && typeof ctx.approvedPreview === 'object' ? { openChat: null, ...ctx.approvedPreview } : ctx.approvedPreview
-    const stale = staleRefusal(approved, ready.preview, ['to', 'route', 'mode', 'sendsAs', 'subject', 'body', 'openChat'], 'the message')
+    // A request of before this release says nothing about an open question (then nobody read one) nor where the order stood (then it is not asked).
+    const approved = ctx.approvedPreview && typeof ctx.approvedPreview === 'object' ? { openChat: null, orderStatus: ready.preview.orderStatus, ...ctx.approvedPreview } : ctx.approvedPreview
+    const stale = staleRefusal(approved, ready.preview, ['to', 'route', 'mode', 'sendsAs', 'subject', 'body', 'orderStatus', 'openChat'], 'the message')
     if (stale) return { ok: false, error: stale }
     const { plan } = ready
     const sent = await sendBuyerMessage(plan, { sentByUserId: ctx.userId ?? null, via: ctx.via, approvalId: ctx.approvalId ?? null })
     if (sent.outcome === 'NOT_AGAIN') return { ok: false, error: `${sent.error} Nothing was sent.` }
     // UNKNOWN: the call left and no answer came. Saying "failed" would invite a second message to the buyer.
+    // The words of a mail service or a channel can name the buyer: they are cleaned before they stand in an approval or a log (channelSaid).
     // It counts as a run (`change`), so the request does not wait for a second yes.
     const change = { before: null, after: { orderId: plan.order.id, messageId: sent.messageId, outcome: sent.outcome } }
-    if (sent.outcome === 'UNKNOWN') return { ok: false, change, error: `Nexus is not sure whether the message went out (${sent.error ?? 'no answer'}). Do not send it again: a person looks at the chat in Messages first.` }
-    if (sent.outcome === 'FAILED' || sent.outcome === 'SUPPRESSED') return { ok: false, error: sent.error ?? sent.outcome }
+    if (sent.outcome === 'UNKNOWN') return { ok: false, change, error: `Nexus is not sure whether the message went out (${channelSaid(sent.error) || 'no answer'}). Do not send it again: a person looks at the chat in Messages first.` }
+    if (sent.outcome === 'FAILED' || sent.outcome === 'SUPPRESSED') return { ok: false, error: channelSaid(sent.error) || sent.outcome }
     return {
       ok: true,
       data: {
@@ -275,7 +279,7 @@ const sendCustomerMessage: AgentTool = {
       },
       change,
     }
-  },
+  }),
 }
 
 /** C1 — the most bullet points apply-content takes in one call (every list a tool takes is bounded). */

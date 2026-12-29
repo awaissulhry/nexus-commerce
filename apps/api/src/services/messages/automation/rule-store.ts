@@ -17,6 +17,7 @@ import { refuse } from '../refusal.js'
 import type { RuleFacts } from './decide.js'
 import { DEFAULT_RULES, DEFAULT_TEXTS, kindOfNew, NEW_PREFIX, type RuleSettings } from './defaults.js'
 import { envEnabled } from '../../../utils/env-flag.js'
+import { mustNotFreeMore } from './goes-away.js'
 import { AUTOMATION_SWITCH, DAILY_MAX } from './locks.js'
 import { stopRuns } from './run-store.js'
 
@@ -171,11 +172,15 @@ export async function beforeLast(id: string): Promise<Record<string, unknown>> {
   return (last?.before as Record<string, unknown> | null) ?? refuse('NOT_FOUND', 'There is no older version.')
 }
 
-export async function deleteRule(id: string, actor: string): Promise<void> {
+/** `atMost` = so many parcels may ship because of it (goes-away.ts); not said = the page's own press. */
+export async function deleteRule(id: string, actor: string, atMost?: number): Promise<void> {
   if (kindOfNew(id)) return refuse('NOT_FOUND', 'This message belongs to Nexus: switch it off instead.')
-  const { count } = await prisma.messageRule.updateMany({ where: { id, deletedAt: null }, data: { deletedAt: new Date(), isOn: false, sendYesAt: null, updatedBy: actor } })
-  if (!count) refuse('NOT_FOUND', 'This message is not here any more.')
-  await prisma.$transaction((tx) => history(tx, actor, id, 'message-rule.delete', null, null))
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.messageRule.updateMany({ where: { id, deletedAt: null }, data: { deletedAt: new Date(), isOn: false, sendYesAt: null, updatedBy: actor } })
+    if (!count) refuse('NOT_FOUND', 'This message is not here any more.')
+    await mustNotFreeMore(tx, id, atMost)
+    await history(tx, actor, id, 'message-rule.delete', null, null)
+  })
   await stopRuns({ ruleId: id }, { reason: 'RULE_OFF', words: 'This message was deleted. It ships as ordered.', actor })
 }
 
@@ -226,11 +231,12 @@ const NO_YES = { sendYesAt: null, sendYesBy: null } as const
 const takeYesAway = (tx: Tx) => tx.messageRule.updateMany({ where: { sendYesAt: { not: null } }, data: { sendYesAt: null } })
 
 /** Off · Drafts first. ("Sends by itself" is an owner's yes: send-yes.ts.) Going back takes the yes away: it is asked again every time. */
-export async function setMode(input: Record<string, unknown>, actor: string): Promise<AutomationState> {
+export async function setMode(input: Record<string, unknown>, actor: string, atMost?: number): Promise<AutomationState> {
   const mode = (['OFF', 'DRAFT'] as const).find((m) => m === input.mode) ?? refuse('BAD_INPUT')
   await prisma.$transaction(async (tx) => {
     await writeStateIn(tx, { automation: mode, automationSetAt: new Date(), ...NO_YES, ...NO_PAUSE }, 'message-automation.mode', actor)
     await takeYesAway(tx)
+    if (mode === 'OFF') await mustNotFreeMore(tx, undefined, atMost)
   })
   if (mode === 'OFF') await stopRuns({}, { reason: 'PAUSED', words: 'Automatic messages were switched off. It ships as ordered.', actor })
   else await takeBack(actor)
@@ -238,8 +244,9 @@ export async function setMode(input: Record<string, unknown>, actor: string): Pr
 }
 
 /**
- * The brake "drafts first": from "Sends by itself" to drafts, and nothing else. It can never START anything: when nothing goes by itself now (Off,
- * paused, drafts already), it changes nothing. False = there was nothing to brake.
+ * The brake "drafts first": from "Sends by itself" to drafts, and nothing else. It deletes nothing and lets no parcel go: a message on its way
+ * is a draft again. It can never START anything: when nothing goes by itself now (Off, paused, drafts already), it changes nothing. False = there
+ * was nothing to brake.
  */
 export async function brakeToDrafts(actor: string): Promise<boolean> {
   const braked = await prisma.$transaction(async (tx) => {
@@ -261,9 +268,12 @@ async function takeBack(actor: string): Promise<void> {
 }
 
 /** Stops everything at once: nothing is planned or written, drafts nobody touched go, and waiting parcels ship as ordered. */
-export async function pauseAll(actor: string): Promise<AutomationState & { stopped: number }> {
+export async function pauseAll(actor: string, atMost?: number): Promise<AutomationState & { stopped: number }> {
   // The word first, then the messages: what is being sent at this moment reads the word right before the wire (gate.ts).
-  await prisma.$transaction((tx) => writeStateIn(tx, { pausedAt: new Date(), pausedBy: actor, pausedWhy: null }, 'message-automation.pause', actor))
+  await prisma.$transaction(async (tx) => {
+    await writeStateIn(tx, { pausedAt: new Date(), pausedBy: actor, pausedWhy: null }, 'message-automation.pause', actor)
+    await mustNotFreeMore(tx, undefined, atMost)
+  })
   const stopped = await stopRuns({}, { reason: 'PAUSED', words: 'You paused all messages. It ships as ordered.', actor })
   return { ...await readState(), stopped }
 }

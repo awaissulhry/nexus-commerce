@@ -189,7 +189,7 @@ async function prepareDraft(args: DraftArgs): Promise<{ chat: Chat; words: Words
     preview: {
       ...head, language: words.language, before, text: words.text, english: words.english, ...(words.savedAnswer ? { savedAnswer: words.savedAnswer } : {}),
       summary: `Puts words into the write box of ${chatWords(chat)}${old ? ', in place of Claude’s older draft' : ''}. Nobody gets them until a person sends them.`,
-      checks: remarks(issues), ...(stop ? { warning: `It cannot go out like this: ${stop}` } : composer.held && composer.heldCode !== 'SENDING_OFF' ? { warning: composer.held } : {}),
+      checks: remarks(issues), ...(stop ? { warnings: [`It cannot go out like this: ${stop}`] } : composer.held && composer.heldCode !== 'SENDING_OFF' ? { warnings: [composer.held] } : {}),
     },
   }
 }

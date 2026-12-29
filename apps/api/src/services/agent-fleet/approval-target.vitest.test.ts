@@ -265,13 +265,13 @@ const CASES: Case[] = [
     preview: {
       action: 'answer-buyer', chatId: 'chat-1', orderId: 'order-1', summary: 'Answers the buyer in the eBay chat of order 12-34567-89012, in German. It cannot be taken back.',
       order: { id: 'order-1', channel: 'EBAY', marketplace: 'DE', channelOrderId: '12-34567-89012', status: 'PROCESSING' }, channel: 'EBAY', marketplace: 'DE', mode: 'live: it goes to the buyer',
-      text: 'Ja, die Größe ist da.', english: 'Yes, the size is here.',
+      text: 'Ja, die Größe ist da.', english: 'Yes, the size is here.', warnings: ['The buyer did not write in this chat yet: this is a first message.'],
     },
-    target: { kind: 'order', id: 'order-1', name: 'Order 12-34567-89012', count: 1, href: '/orders/order-1' },
+    target: { kind: 'other', id: 'chat-1', name: 'The chat of order 12-34567-89012', count: 1, href: '/messages?view=all&chat=chat-1' },
     channel: 'EBAY',
     market: 'DE',
     first: { label: 'Answer', from: null, to: 'Ja, die Größe ist da.' },
-    changeCount: 2, // the words, and the same in English
+    changeCount: 3, // the words, the same in English, and what the person must know
   },
   {
     tool: 'save-answer-draft',
@@ -293,7 +293,7 @@ const CASES: Case[] = [
     target: { kind: 'other', id: null, name: 'Buyers of 1 order', href: '/messages?view=waiting' },
     channel: 'SHOPIFY',
     market: 'IT',
-    first: { label: 'The message (it)', from: null, to: 'Parte domani.' },
+    first: { label: 'In Italian', from: null, to: 'Parte domani.' },
     changeCount: 4, // the message, the same in English, and a line for each order
   },
   {

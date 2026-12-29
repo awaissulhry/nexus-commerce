@@ -56,8 +56,8 @@
  *
  * Round 36 (Messages for Claude)
  *   words from outside   an answer that holds words of a buyer says so at its top (`aboutTheWords`) and on its run
- *                        (`outsideWords`, never the words). For 60 minutes after it a change of money or of an order of the same
- *                        connection waits for a person, whatever the switch or the rule says (agents/outside-words.ts).
+ *                        (`outsideWords`, never the words). For 60 minutes after it a change of money, goods or an order that the
+ *                        same person's Claude asks for, over any connection and in any of their businesses, waits for a person, whatever the switch or the rule says (agents/outside-words.ts).
  *   buyers a day         at most 50 messages to one buyer each go by the switch in 24 hours; the next waits (agents/one-buyer-limit.ts).
  *   brakes               a call that only stops something that writes to buyers runs at once (approval-gate.service.ts `runNow`).
  *   pictures             of a read tool, as MCP images after the text (`picturesFor`); their bytes are kept nowhere.
@@ -74,7 +74,7 @@ import { logger } from '../../utils/logger.js'
 import { isAiKillSwitchOn } from '../ai/providers/index.js'
 import { runOrQueueTool, type GateOutcome, type GateRule, type RuleVerdict } from '../agents/approval-gate.service.js'
 import { runOrigin } from '../agents/call-tool.js'
-import { IMAGE_KINDS, IMAGES_MAX, IMAGES_MAX_CHARS, NO_APPROVAL_VIA, type AgentTool, type ToolImage } from '../agents/tool-types.js'
+import { factsOfCall, IMAGE_KINDS, IMAGES_MAX, IMAGES_MAX_CHARS, NO_APPROVAL_VIA, type AgentTool, type ToolImage } from '../agents/tool-types.js'
 import { carriesOutsideWords, givesOutsideWords, keepWhyAPerson, OUTSIDE_WORDS_ELSEWHERE, outsideWordsHold } from '../agents/outside-words.js'
 import { withinBuyerLimit } from '../agents/one-buyer-limit.js'
 import { BUYER_WORDS_NOTE, OUTSIDE_WORDS_NOTE } from '../agents/tools/buyer-words.js'
@@ -251,8 +251,9 @@ export function claudeGateRule(principal: McpPrincipal): GateRule {
       const bySwitch = autonomy.noApproval.on && !autonomy.paused && runScope
       // Owner 2026-12-15 — a person decides each of these, the switch on or off; with it on, Claude is told why.
       const asked = steps ? steps.map((step) => ({ toolName: step.tool.name, args: step.args, preview: step.preview })) : [{ toolName: tool.name, args, preview }]
-      // Round 36 — money and orders after this connection read words of a buyer: neither the switch nor a rule runs them.
-      const words = await outsideWordsHold(principal.oauthGrantId, asked)
+      // Round 36 — money, goods and orders after this person's Claude read words of a buyer, here or in another of their businesses:
+      // neither the switch nor a rule runs them.
+      const words = await outsideWordsHold(principal.userId, asked)
       if (words) await keepWhyAPerson(approvalId, words.person)
       const locked = words?.claude ?? (bySwitch ? alwaysPersonWhy(asked, !!steps) : null)
       const why = locked ? { why: `${locked}; a person approves it in Nexus` } : {}
@@ -321,10 +322,7 @@ export function claudeGateRule(principal: McpPrincipal): GateRule {
  */
 export function consequencesOf(tool: Pick<AgentTool, 'control' | 'openWorld' | 'reversibility' | 'undo' | 'consequencesFor'>, args: Record<string, unknown> = {}) {
   if (tool.control || !tool.reversibility) return null
-  let narrower: ReturnType<NonNullable<AgentTool['consequencesFor']>> = null
-  try { narrower = tool.consequencesFor?.(args) ?? null } catch { narrower = null } // the kind's facts, never a failed answer
-  const openWorld = narrower?.openWorld === false ? false : !!tool.openWorld
-  const reversibility = narrower?.reversibility ?? tool.reversibility
+  const { openWorld, reversibility } = factsOfCall(tool, args)
   return {
     reaches: openWorld ? 'beyond Nexus: a marketplace, a buyer or a supplier (the preview says which)' : 'Nexus only',
     reversibility,
@@ -355,11 +353,14 @@ function watchShown(verdict: WatchVerdict) {
 /** What Claude reads for each way the gate can end. */
 function answer(outcome: GateOutcome, principal: McpPrincipal, tool?: Pick<AgentTool, 'name' | 'givesOutsideWords' | 'control' | 'openWorld' | 'reversibility' | 'undo' | 'consequencesFor'>, args: Record<string, unknown> = {}): CallToolResult {
   const consequences = tool && !outcome.plan && !outcome.undoes ? consequencesOf(tool, args) : null
+  // Round 36 — a change can quote a buyer too (which review it answers): the same note, at the same place.
+  const words = carriesOutsideWords(outcome.preview) ? { aboutTheWords: BUYER_WORDS_NOTE } : {}
   switch (outcome.mode) {
     case 'queued':
       if (outcome.rule?.by === 'rule') {
         const noApproval = !!outcome.rule.noApproval
         return ok(principal, {
+          ...words,
           status: 'runs_by_rule',
           approvalId: outcome.approvalId,
           runsAt: outcome.rule.executeAfter,
@@ -380,6 +381,7 @@ function answer(outcome: GateOutcome, principal: McpPrincipal, tool?: Pick<Agent
         })
       }
       return ok(principal, {
+        ...words,
         status: 'waiting_for_approval',
         approvalId: outcome.approvalId,
         expiresAt: outcome.expiresAt ?? null,
@@ -425,6 +427,7 @@ function answer(outcome: GateOutcome, principal: McpPrincipal, tool?: Pick<Agent
       })
     case 'preview':
       return ok(principal, {
+        ...words,
         status: 'preview_only',
         preview: outcome.preview ?? null,
         next: 'This action can only be previewed today. Nothing was queued and nothing changed.',
@@ -442,17 +445,19 @@ function answer(outcome: GateOutcome, principal: McpPrincipal, tool?: Pick<Agent
 
 /** How the run ends, for each way the gate can end. */
 function ending(outcome: GateOutcome): Prisma.AgentRunUpdateInput {
+  // Round 36 — an answer that holds words of a buyer, a preview too, says so on its run, written before Claude gets it (outside-words.ts
+  // reads it), never what they are.
+  const words = carriesOutsideWords(outcome.mode === 'executed' ? (outcome.ok ? outcome.data : null) : outcome.preview) ? { outsideWords: true } : {}
   // C5 — scheduled by the business's rule (NA — or its no-approval switch): Claude's call is done; the approval carries the rest.
   if (outcome.mode === 'queued' && outcome.rule?.by === 'rule') {
-    return { status: 'done', ok: true, output: { mode: outcome.rule.noApproval ? NO_APPROVAL_VIA : 'auto', approvalId: outcome.approvalId ?? null } }
+    return { status: 'done', ok: true, output: { mode: outcome.rule.noApproval ? NO_APPROVAL_VIA : 'auto', approvalId: outcome.approvalId ?? null, ...words } }
   }
   if (outcome.mode === 'queued') {
-    return { status: 'awaiting_approval', ok: true, output: { mode: 'queued', approvalId: outcome.approvalId ?? null } }
+    return { status: 'awaiting_approval', ok: true, output: { mode: 'queued', approvalId: outcome.approvalId ?? null, ...words } }
   }
   if (outcome.mode === 'error') return { status: 'failed', ok: false, errorMessage: outcome.error ?? null }
-  // Round 36 — a brake ran at once; and an answer that holds words of a buyer says so on its run, written before Claude gets it
-  // (outside-words.ts reads it), never what they are.
-  const output = { mode: outcome.brake ? 'brake' : outcome.mode, ...(outcome.ok && carriesOutsideWords(outcome.data) ? { outsideWords: true } : {}) }
+  // Round 36 — a brake ran at once.
+  const output = { mode: outcome.brake ? 'brake' : outcome.mode, ...words }
   return { status: 'done', ok: outcome.ok, errorMessage: outcome.ok ? null : (outcome.error ?? null), output }
 }
 

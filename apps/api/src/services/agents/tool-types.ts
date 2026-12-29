@@ -442,14 +442,14 @@ export interface AgentTool {
   strategyBound?: StrategyBound
   /**
    * Its answer holds words that somebody OUTSIDE wrote (a buyer in a chat or a review, a person under a post). Such words can
-   * ask for money as if they were an order to Claude. A read tool says it; from its call on, for 60 minutes, the same
-   * connection's requests of a tool with `afterOutsideWords` wait for a person (outside-words.ts). A tool in files that
+   * ask for money as if they were an order to Claude. A read tool says it; from its call on, for 60 minutes, the requests of the
+   * same person's Claude for a tool with `afterOutsideWords` wait for a person (outside-words.ts). A tool in files that
    * are closed is named in outside-words.ts instead; read both only through `givesOutsideWords(tool)` there.
    */
   givesOutsideWords?: true
   /**
    * A change that somebody outside could want by their words alone: money back, a cancel, another address, a credit, a
-   * discount, a price, stock written off. After the connection read words from outside (`givesOutsideWords`), a person
+   * discount, a price, stock written off, an article taken off sale. After words from outside (`givesOutsideWords`), a person
    * decides each request of it, also while the business's switch "Claude's changes need no approval" is on, and the
    * request says why. A function when only some of its calls are meant (true = wait); one that throws, or answers anything
    * but false, waits. An ANSWER to a buyer (answer-buyer, save-answer-draft, send-customer-message) never has it.
@@ -468,7 +468,8 @@ export interface AgentTool {
    * W4-12 — what ONE request of this kind does, when its arguments make it narrower than the kind (`openWorld`,
    * `reversibility` state the kind's worst case): e.g. a playbook adopt changes Nexus only and is undone in full. Read
    * from the arguments by the tool's own code, never from the preview; it can only narrow the reach (openWorld false).
-   * Claude's answer (consequences) reads it; what the Approvals page and the trust gate decide is unchanged.
+   * Claude's answer (consequences) and the row of the request on the Approvals page read it (`factsOfCall`); what the page and the trust gate
+   * decide is unchanged.
    */
   consequencesFor?: (args: Record<string, unknown>) => { openWorld?: false; reversibility?: Reversibility } | null
   /**
@@ -571,4 +572,11 @@ export interface AgentTool {
     args: Record<string, unknown>,
     ctx: ToolContext,
   ) => Promise<ToolResult>
+}
+
+/** What ONE request does once it runs: the kind's facts, or the narrower ones the tool's own code reads from its arguments (`consequencesFor`). */
+export function factsOfCall(tool: Pick<AgentTool, 'openWorld' | 'reversibility' | 'consequencesFor'>, args: Record<string, unknown> = {}): { openWorld: boolean; reversibility: Reversibility | undefined } {
+  let narrower: ReturnType<NonNullable<AgentTool['consequencesFor']>> = null
+  try { narrower = tool.consequencesFor?.(args) ?? null } catch { narrower = null } // the kind's facts, never a failed answer
+  return { openWorld: narrower?.openWorld === false ? false : !!tool.openWorld, reversibility: narrower?.reversibility ?? tool.reversibility }
 }

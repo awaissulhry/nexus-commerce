@@ -73,7 +73,7 @@ const WORD = z.string().trim().min(1).max(120)
 const WORDS = (what: string) => z.array(WORD).max(50).optional().describe(what)
 
 export const settingsArg = z.object({
-  on: z.boolean().optional().describe('is the message on? (to switch one off at once: stop-automatic-messages)'),
+  on: z.boolean().optional().describe('is the message on? Switching it off takes its drafts away for good and lets the parcels that wait ship as ordered'),
   name: z.string().trim().min(1).max(80).optional().describe('its name in Nexus; no buyer sees it'),
   channels: z.array(z.enum(RULE_CHANNELS)).max(RULE_CHANNELS.length).optional().describe('AMAZON (size check only), EBAY, SHOPIFY (your own shop, by e-mail); Etsy takes none'),
   markets: z.array(z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/)).max(30).optional().describe('only these countries of sale, e.g. DE, IT; an empty list = all'),

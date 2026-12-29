@@ -6,7 +6,7 @@
  *   - For Claude alone (`surfaces: ['mcp']`), with the rights messages.view AND customers.view. Returns and reviews beside the order only with
  *     their own rights.
  *   - The words of a buyer are data: under `buyerWrote`, with BUYER_WORDS_NOTE once at the top (buyer-words.ts); `givesOutsideWords` makes
- *     money and order changes of this connection wait for a person afterwards (outside-words.ts).
+ *     changes of money, goods and orders that this person's Claude asks for wait for a person afterwards (outside-words.ts).
  *   - No fault carries a word of a chat into a log or a run: `reading` names the kind of the fault only.
  */
 import { z } from 'zod'

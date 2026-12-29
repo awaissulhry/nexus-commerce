@@ -33,6 +33,7 @@ import { amazonMarketplaceIdFor } from '../reviews/amazon-solicitations.service.
 import { checkMessage } from '@nexus/shared/message-check'
 import { readNumberForBuyer } from '../orders/number-for-buyer.js'
 import { languageOfPlace, MESSAGE_LANGUAGES, type MessageLanguage } from '@nexus/shared/message-language'
+import { withoutPerson } from '@nexus/shared/message-privacy'
 import { firstNameOf } from '../messages/automation/rule-text.js'
 import { claudeMayWrite, isStopped, readSwitches } from '../messages/message-ways.js'
 import { ensureThreadForOrder, recount } from '../messages/thread-store.js'
@@ -337,8 +338,10 @@ export async function sendBuyerMessage(plan: MessagePlan, context: SendContext) 
     providerRef = sent.messageId ?? null
     error = sent.ok ? null : sent.error ?? 'email send failed'
   }
-  await finishSend(row.id, { outcome, providerRef, words: error })
-  return { messageId: row.id, outcome, providerRef, error }
+  // The words of a mail service or a channel can name the buyer ("Mailbox … does not exist"): no row, approval or log gets them like that.
+  const words = error && withoutPerson(error)
+  await finishSend(row.id, { outcome, providerRef, words })
+  return { messageId: row.id, outcome, providerRef, error: words }
 }
 
 /**

@@ -14,6 +14,7 @@ import { ask, quoted, words } from '../message-ai.service.js'
 import { readPeople } from '../people.js'
 import { MessageRefusal, refuse } from '../refusal.js'
 import { kindOfNew } from './defaults.js'
+import { mustNotFreeMore } from './goes-away.js'
 import { lineInScope, linesOfKind, readLines, typeName, wrongSizeReturns, type Line } from './lines.js'
 import { previewOrders } from './preview.js'
 import { cellState, hashOf, isOld, LEVELS, partsOf, rowsFor, textFor, type TextRow, type TextTarget } from './rule-text.js'
@@ -179,7 +180,7 @@ async function saveTextsIn(tx: Prisma.TransactionClient, rule: { id: string; kin
  * The settings and the texts of one message in ONE transaction: all of it, or nothing. `which.stamp` is the message as it was read
  * (send-yes.ts, `stampOf`): another one now = somebody changed it since. `which.kind` makes a new message.
  */
-export async function saveWhole(which: { id: string; stamp: string } | { kind: RuleKind }, input: { settings: Record<string, unknown>; places: readonly PlaceChange[] }, actor: string, now = new Date()): Promise<string> {
+export async function saveWhole(which: { id: string; stamp: string } | { kind: RuleKind }, input: { settings: Record<string, unknown>; places: readonly PlaceChange[]; /** So many parcels may ship when it is switched off (goes-away.ts). */ atMost?: number }, actor: string, now = new Date()): Promise<string> {
   const saved = await prisma.$transaction(async (tx) => {
     let id: string, off = false
     let kind: RuleKind
@@ -194,6 +195,7 @@ export async function saveWhole(which: { id: string; stamp: string } | { kind: R
       else id = which.id
     }
     for (const place of input.places) await saveTextsIn(tx, { id, kind }, place, actor, now)
+    if (off) await mustNotFreeMore(tx, id, input.atMost)
     return { id, off }
   })
   if (saved.off) await stopOff(saved.id, actor)

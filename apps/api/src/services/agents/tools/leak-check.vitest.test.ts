@@ -13,7 +13,7 @@ vi.mock('../../../db.js', async () => {
   return { default: new Proxy({}, { get: (_target, property) => Reflect.get((wrapped ??= contextualDatabase(database.client as never)), property) }) }
 })
 vi.mock('../../../lib/queue.js', () => ({ outboundSyncQueue: null, channelSyncQueue: null, bulkJobQueue: null, redis: null, searchIndexQueue: null, readCacheQueue: null, readinessQueue: null, agentPlanQueue: null, buyerMessageSendQueue: {}, addJobSafely: vi.fn(async () => ({ enqueued: false })) }))
-import { leakIn, orderNumbersIn, secretIn } from './leak-check.js'
+import { leakIn, orderNumbersIn, parcelNumbersIn, secretIn } from './leak-check.js'
 
 const OTHER = 'test_leak_second'
 const as = <T>(workspaceId: string, work: () => Promise<T>) => withWorkspace({ workspaceId, actorUserId: null, membershipId: null, roleKeys: [] }, work)
@@ -37,6 +37,25 @@ beforeAll(async () => {
   ids.ebaySame = await order(LEGACY_WORKSPACE_ID, { channel: 'EBAY', channelOrderId: '11-22222-44444', ebayMetadata: { buyer: { username: 'test_rider' } } })
   ids.ebayOther = await order(LEGACY_WORKSPACE_ID, { channel: 'EBAY', channelOrderId: '11-22222-55555', ebayMetadata: { buyer: { username: 'curva_prova' } }, shippingAddress: { addressLine1: 'Am Alten Weg 5b' }, shippingAddressOverride: { addressLine1: 'Musterstraße 40', phone: '+49 151 00000000' } })
   await order(OTHER, { channelOrderId: '900000000009', shopifyMetadata: { name: '#7777' }, customerEmail: 'theirs@example.test' })
+  // Parcels: of this buyer, of the exchange they get, and of others; on a parcel, on Amazon's own parcel, on a label for the way back.
+  await inside(async () => {
+    const parcel = (orderId: string | null, trackingNumber: string) => db().shipment.create({ data: { orderId, status: 'SHIPPED', trackingNumber } as never })
+    await parcel(ids.ebay, '00340434000000000011')
+    await parcel(ids.ebayOther, '00340434000000000099')
+    await parcel(ids.almost, '1Z999AA10123456784')
+    await parcel(ids.mineToo, '0123 4567-8901')
+    await parcel(null, '70000000000000000001')
+    await db().mCFShipment.create({ data: { orderId: ids.almost, amazonFulfillmentOrderId: 'mcf-1', trackingNumber: 'IT55500012345' } as never })
+    const back = (orderId: string | null, returnTrackingNumber: string) => db().return.create({ data: { orderId, channel: 'EBAY', status: 'IN_TRANSIT', returnTrackingNumber } as never })
+    await back(ids.ebayOther, 'RR123456785DE')
+    await back(null, 'RR999999995DE')
+    const mine = await back(ids.ebay, 'RR000000005DE')
+    // The new parcel of an exchange has an order of its own that names no buyer at all.
+    ids.exchange = (await db().order.create({ data: { channel: 'EBAY', channelOrderId: 'SWAP-1', marketplace: 'DE', status: 'PROCESSING', currencyCode: 'EUR', totalPrice: '0', customerName: 'x', customerEmail: 'none', shippingAddress: {}, replacesReturnId: mine.id } as never })).id
+    await db().returnSwap.create({ data: { returnId: mine.id, returnItemId: 'item', fromProductId: 'p1', fromSku: 'S-42', toProductId: 'p2', toSku: 'S-43', quantity: 1, state: 'SENT', keptUntil: new Date(), newOrderId: ids.exchange } as never })
+    await parcel(ids.exchange, '00340434000000000022')
+  })
+  await as(OTHER, async () => { const { id } = (await db().order.findFirst({}))!; await db().shipment.create({ data: { orderId: id, status: 'SHIPPED', trackingNumber: '88888888888888' } as never }) })
   ids.chat = await inside(async () => (await db().buyerThread.create({ data: { channel: 'EBAY', threadKey: 'ebay:x:1', replyTo: 'test_rider', orderId: ids.ebay } as never })).id)
 }, 180_000)
 afterAll(async () => { await database?.close() }, 30_000)
@@ -99,5 +118,41 @@ describe('an address, a phone number, a street', () => {
   })
   it('a longer house number is another street', async () => {
     expect(await check('Spediamo in Corso Inventato 777')).toBeNull()
+  })
+})
+
+describe('the tracking number of a parcel', () => {
+  it('🔴 of another buyer is refused, also with spaces and hyphens in it; the refusal does not repeat it', async () => {
+    for (const text of [
+      'Ihre Sendungsnummer: 00340434000000000099.', 'Ihre Sendungsnummer 0034 0434 0000 0000 0099 bitte', 'Sendung 0034-0434-0000-0000-0099', 'Tracking 1Z 999 AA1 01 2345 6784', 'Tracking 1z999aa10123456784', 'Nummer 012345678901', 'Nummer 0123 4567 8901',
+      'Das Paket IT55500012345 ist da', 'Rücksendung RR 123 456 785 DE', 'Rücksendung RR999999995DE',
+      // Other blanks and hyphens a program or a phone writes: two spaces, a narrow one, a hard hyphen, a line of its own, a sign nobody sees.
+      'Sendung 0034  0434 0000  0000 0099', 'Sendung 0034\u202f0434\u202f0000\u202f0000\u202f0099', 'Sendung 0034\u20110434\u20110000\u20110000\u20110099', 'Sendung 0034 0434\n0000 0000 0099', 'Sendung 0034\u200b0434\u200b0000\u200b0000\u200b0099', 'Sendung (00)34 0434_0000_0000_0099',
+    ]) {
+      const words = await check(text, { orderId: ids.ebay })
+      expect(words, text).toContain('the tracking number of a parcel of another buyer')
+      expect(words).not.toMatch(/\d{3}/)
+    }
+  })
+  it('🔴 one text for many holds none at all', async () => {
+    expect(await check('Sendungsnummer 0034 0434 0000 0000 0011', {})).toContain('the tracking number of a parcel')
+  })
+  it('of their own parcel, of their way back and of the exchange they get, it may stand there', async () => {
+    for (const text of ['Ihre Sendungsnummer: 0034 0434 0000 0000 0011', 'Ihre Rücksendung RR000000005DE', 'Der Umtausch kommt mit 00340434000000000022']) {
+      expect(await check(text, { orderId: ids.ebay }), text).toBeNull()
+      expect(await check(text, { threadId: ids.chat }), text).toBeNull()
+    }
+    // Written from the order of the exchange: the first parcel is theirs too.
+    expect(await check('Ihre Sendungsnummer: 00340434000000000011', { orderId: ids.exchange })).toBeNull()
+  })
+  it('a number that belongs to no parcel of this business says nothing; a parcel without an order is no buyer’s', async () => {
+    for (const text of ['Nummer 88888888888888', 'Nummer 12345678901234', 'EAN 4006381333931', 'Nummer 70000000000000000001']) expect(await check(text, { orderId: ids.ebay }), text).toBeNull()
+  })
+  it('reads the numbers that can be one, whole and in pieces, and nothing else', () => {
+    expect(parcelNumbersIn('Hallo, Größe 52 ist da, 99,90 € am 24.12., Bestellung #1201.')).toEqual([])
+    expect(parcelNumbersIn('Tracking 1Z 999 AA1 01 2345 6784, danke')).toContain('1Z999AA10123456784')
+    expect(parcelNumbersIn('Ihre 0034-0434 0000 0000 0099')).toContain('00340434000000000099')
+    // A long text of numbers does not turn into thousands of questions.
+    expect(parcelNumbersIn('12 34 56 78 90 '.repeat(200)).length).toBeLessThanOrEqual(400)
   })
 })

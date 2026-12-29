@@ -7,7 +7,8 @@
  *   make- change- delete-rule   which orders a rule decides, when they are asked, what it leaves out, the words of our own mail.
  *   set-days, set-hours         the days by product type, the hour of each weekday.
  *   dont-ask, later             named orders: never, or 1, 3 or 7 days later. They only ask less.
- *   put-back                    the undo of those two.
+ *   put-back                    the undo of those two. The request names the change, never the orders and days (undo-record.ts): they come from
+ *                               the record, so a request written by hand can bring no request forward and take no "never" away.
  *
  * What makes a machine write to buyers, or other words or days for it, waits for a person each time (person-locks.ts). A rule does NOT decide
  * whether buyers are asked: orders without a rule are asked by the days of their product type. The previews say so; only the pause stops it.
@@ -19,13 +20,14 @@ import { REQUEST_TEXT_LANGUAGES, STANDARD_REQUEST_TEXT, readRuleEmailText, type 
 import type { ReviewRule } from '@prisma/client'
 import prisma from '../../../db.js'
 import { basisOf } from '../../automation/row-basis.js'
-import { bulkReviewQueue, bulkReviewRules, neverAskOrders, pauseReviewQueue, planReviewQueueBulk, putRequestsBack, resumeReviewQueue, reviewSendingState, ruleStats, rulesBulkPlan } from '../../reviews/review-queue.service.js'
+import { bulkReviewQueue, bulkReviewRules, neverAskOrders, pauseReviewQueue, planRequestsBack, planReviewQueueBulk, putRequestsBack, resumeReviewQueue, reviewSendingState, ruleStats, rulesBulkPlan } from '../../reviews/review-queue.service.js'
 import { EVERY_MARKET, changeReviewRule, createReviewRule, marketKey, readSendHours, readTypeDays, ruleHeldWords, saveSendHours, saveTypeDays } from '../../reviews/review-rules.service.js'
 import { planOfRule } from '../../reviews/review-scheduler.service.js'
 import { DEFAULT_DELAY_DAYS } from '../../reviews/review-timing.service.js'
 import { personLockOf } from '../person-locks.js'
 import { leakIn } from './leak-check.js'
 import { staleRefusal } from './stale-preview.js'
+import { recordedUndo } from './undo-record.js'
 import type { AgentTool, ToolChange, ToolContext, ToolResult } from '../tool-types.js'
 
 const ACTIONS = ['pause', 'go-on', 'make-rule', 'change-rule', 'delete-rule', 'set-days', 'set-hours', 'dont-ask', 'later', 'put-back'] as const
@@ -227,10 +229,7 @@ const input = z.object({
     .describe('set-hours: the hour (0–23, time of the market) for each day that changes; null = the market has no hours of its own any more'),
   orderIds: z.array(orderRef).min(1).max(100).optional().describe('dont-ask, later: order ids of Nexus or order numbers of the channel'),
   waitDays: z.union([z.literal(1), z.literal(3), z.literal(7)]).optional().describe('later: 1, 3 or 7 days'),
-  back: z.array(z.object({
-    requestId: orderRef.describe('the request, from the change that is put back'),
-    on: z.string().datetime().nullable().describe('the day it waited for; null = there was no request before'),
-  })).min(1).max(100).optional().describe('put-back: the requests that wait again'),
+  changeId: orderRef.optional().describe('put-back only: the change that undo-change puts back; a call by hand does not run'),
 })
 type Args = z.infer<typeof input>
 
@@ -420,27 +419,42 @@ async function planOrders(a: Args): Promise<Planned> {
   }
 }
 
-async function plan(a: Args): Promise<Planned> {
+const dayWords = (at: Date) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Rome' }).format(at)
+/** The undo of dont-ask and later: which orders, and their days, from the recorded change. `approvalId`: the request exists already. */
+async function planBack(a: Args, approvalId: string | undefined): Promise<Planned> {
+  const recorded = await recordedUndo('set-review-requests', a.changeId, approvalId)
+  if ('error' in recorded) return no(`${recorded.error}.`)
+  const { what, requests } = recorded.change.before as Stored
+  if (what !== 'requests' || !requests?.length) return no('This change is not about single orders: undo-change puts it back with another request.')
+  const items = requests.map((r) => ({ requestId: r.requestId, on: r.on ? new Date(r.on) : null }))
+  const [before, lines] = await Promise.all([requestsState(items.map((i) => i.requestId)), planRequestsBack(items)])
+  const go = lines.flatMap((l) => (l.order && !l.held ? [{ ...l, order: l.order, becomes: !l.at ? 'may be asked again, on the day Nexus plans for it' : l.dayIsOver ? 'asked at the next hourly run (its day is over)' : `asked on ${dayWords(l.at)}` }] : []))
+  const stays = lines.filter((l) => l.held)
+  if (!go.length) return no(`Nothing can be put back: ${[...new Set(stays.map((l) => l.held))].join('. ')}.`)
+  const nowOf = (l: (typeof go)[number]) => { const on = before.requests.find((r) => r.requestId === l.requestId)?.on; return l.wasNever ? 'never asked' : on ? `asked on ${dayWords(new Date(on))}` : 'waits' }
+  return {
+    preview: {
+      summary: go.length === 1 ? `Order ${go[0].order.number}: ${go[0].at ? `${go[0].becomes} again` : go[0].becomes}.` : `${go.length} orders may be asked for a review again, each on the day that stands beside it.`,
+      totals: { orders: go.length, ordersThatStayAsTheyAre: stays.length },
+      orders: go.map((l) => ({ orderId: l.order.id, order: l.order.number, becomes: l.becomes })),
+      ...(stays.length ? { leftOut: stays.map((l) => ({ orderId: l.order?.id ?? l.requestId, order: l.order?.number ?? 'an order that is gone', why: l.held })) } : {}),
+      changes: Object.fromEntries(go.map((l) => [`order ${l.order.number}`, { from: nowOf(l), to: l.becomes }])), basis: basisOf(before),
+      warnings: ['Nexus writes to these buyers by itself on their day.'],
+    },
+    async run() {
+      const done = await putRequestsBack(items)
+      return { data: { changed: done.changed, ...(done.held.length ? { stayed: done.held.map((h) => h.words) } : {}) }, change: { before, after: await requestsState(items.map((i) => i.requestId)) } }
+    },
+  }
+}
+
+async function plan(a: Args, approvalId?: string): Promise<Planned> {
   if (a.action === 'make-rule' || a.action === 'change-rule' || a.action === 'delete-rule') return planRule(a)
   if (a.action === 'set-days') return planDays(a)
   if (a.action === 'set-hours') return planHours(a)
   if (a.action === 'dont-ask' || a.action === 'later') return planOrders(a)
-  if (a.action === 'put-back') {
-    if (!a.back) return no('Name the requests (back).')
-    const items = a.back.map((b) => ({ requestId: b.requestId, on: b.on ? new Date(b.on) : null }))
-    const before = await requestsState(items.map((i) => i.requestId))
-    if (before.requests.every((r) => r.state === null)) return no('This business has no such request.')
-    return {
-      preview: {
-        summary: `Let Nexus ask the buyers of ${items.length === 1 ? '1 order' : `${items.length} orders`} again, on the day they waited for.`, basis: basisOf(before),
-        warnings: ['Nexus writes to these buyers by itself on their day; a day that is over means the next hourly run.'],
-      },
-      async run() {
-        const done = await putRequestsBack(items)
-        return { data: { changed: done.changed, ...(done.held.length ? { stayed: done.held.map((h) => h.words) } : {}) }, change: { before, after: await requestsState(items.map((i) => i.requestId)) } }
-      },
-    }
-  }
+  if (a.changeId && a.action !== 'put-back') return no('changeId belongs to put-back, and undo-change writes it.')
+  if (a.action === 'put-back') return planBack(a, approvalId)
   const state = await reviewSendingState()
   const pause = a.action === 'pause'
   if (pause && !a.reason) return no('Say why (reason): it stands on Reviews › Requests.')
@@ -496,15 +510,16 @@ export const setReviewRequestsTool: AgentTool = {
     + 'A rule says whose orders it decides (channel, market, product types, who ships, order total), on which day and hour they are asked, who is left out, if “How was it?” goes first, and the words of our own mail to shop buyers; a text that is not English needs its English beside it. '
     + 'A rule that is off or deleted does not stop asking: other rules or the days by product type decide then. '
     + 'It can be undone, but not what buyers got meanwhile. Read the rules first with review-requests (show rules). A test of days or of two rules: start-review-timing-test.',
-  handler: async (args) => {
+  handler: async (args, ctx) => {
     try {
-      const planned = await plan(args as Args)
+      const planned = await plan(args as Args, ctx.approvalId)
       return 'no' in planned ? { ok: false, error: planned.no } : { ok: true, preview: { action: (args as Args).action, ...planned.preview } }
     } catch (error) { return refused(error) }
   },
   async execute(args, ctx) {
     try {
-      const planned = await plan(args as Args)
+      // Without an approval there is no tie to a recorded change: '' is the id of none.
+      const planned = await plan(args as Args, ctx.approvalId ?? '')
       if ('no' in planned) return { ok: false, error: planned.no }
       const stale = staleRefusal(ctx.approvedPreview, { action: (args as Args).action, ...planned.preview }, ['action', 'changes', 'basis'], 'what stands there')
       if (stale) return { ok: false, error: stale }
@@ -537,9 +552,8 @@ export const setReviewRequestsTool: AgentTool = {
       }
       if (before.what === 'days') return ask('set-days', { days: before.days as Args['days'] })
       if (before.what === 'hours') return before.hours || before.market !== EVERY_MARKET ? ask('set-hours', { market: before.market, hours: before.hours ?? null }) : { refusal: 'There were no hours before, and the hours for every market cannot be taken away.' }
-      const back = (before.requests ?? []).map((r) => ({ requestId: r.requestId, on: r.on }))
       const moved = after.requests?.every((r) => r.state === 'SCHEDULED')
-      return back.length ? ask('put-back', { back }) : { refusal: moved ? 'Nothing was moved.' : 'Nothing was taken out.' }
+      return before.requests?.length ? ask('put-back', change.id ? { changeId: change.id } : {}) : { refusal: moved ? 'Nothing was moved.' : 'Nothing was taken out.' }
     },
   },
 }

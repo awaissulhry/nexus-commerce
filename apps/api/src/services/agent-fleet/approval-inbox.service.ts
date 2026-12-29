@@ -1152,8 +1152,9 @@ export const MATERIAL_PREVIEW_FIELDS: Record<string, string[]> = {
   // no-op into an irreversible real send.
   // 07 O11 — the door's preview: the buyer it goes to (masked), its route, the live/dry-run mode, who it is sent as,
   // and the words. (An opted-out buyer or a missing e-mail is refused by the dry run itself.)
-  // `openChat`: the buyer wrote in between, so the message would talk past their question.
-  'send-customer-message': ['to', 'route', 'mode', 'sendsAs', 'subject', 'body', 'openChat'],
+  // `openChat`: the buyer wrote in between, so the message would talk past their question. `orderStatus`: the order moved (left, cancelled, paid
+  // back), so its words may be wrong now. A request of before the two fields is not asked for them.
+  'send-customer-message': ['to', 'route', 'mode', 'sendsAs', 'subject', 'body', 'orderStatus', 'openChat'],
   // Messages (29 December 2026) — an answer: the chat with its order as it stood, the way out and its switch (`mode`), our words, the message of the
   // buyer it answers and how many messages of ours stand there: a buyer who wrote again, or somebody who answered, makes it another decision.
   'answer-buyer': ['chatId', 'order', 'route', 'mode', 'language', 'text', 'answersMessage', 'ourMessages'],

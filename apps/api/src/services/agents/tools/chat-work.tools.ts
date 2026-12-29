@@ -7,6 +7,11 @@
  * the parcel leaves. So a chat with something open is left out, as the page leaves it out, until the request names it in `takeAlong`; then, and
  * whenever a change takes a warning away, it stands in `askFirst` and a person decides (person-locks.ts, `askedOrders`).
  *
+ * THE ORDER OF A CHAT says what may be told to its buyer (leak-check.ts takes its number, street and address for theirs). So `linkAsks` is the one
+ * place where a chat gets another order, whatever asked for it: an order that Nexus does not know as one of this buyer always waits for a person.
+ *
+ * The undo names the change it puts back, never what goes back (undo-record.ts): a request written by hand has no content of its own.
+ *
  * A preview and an approval are kept for ever, a chat is not: they hold the id of the chat, the number of the order, the channel and counts, never a
  * name or a word of the buyer.
  */
@@ -25,6 +30,7 @@ import { inWords } from './message-refusal.js'
 import { MESSAGE_SETTINGS_TOOLS } from './message-settings.tools.js'
 import { SAVED_ANSWER_TOOLS } from './saved-answer.tools.js'
 import { staleRefusal } from './stale-preview.js'
+import { recordedUndo } from './undo-record.js'
 
 const ID = z.string().trim().min(1).max(64)
 const ACTIONS = ['done', 'nothing-to-do', 'open', 'later', 'assign', 'topic', 'link-order', 'size', 'read', 'unread', 'put-back'] as const
@@ -34,7 +40,7 @@ const WANTS = { 'other-size': 'OTHER', 'right-size': 'RIGHT', 'not-about-size': 
 const SHOWN = 20
 
 const WHEN = z.string().max(40).nullable()
-/** What a change here can change on one chat, as the store writes it (thread-store.ts, UNDO_FIELDS), and the two that have their own door. */
+/** What a change here can change on one chat, as the store writes it (thread-store.ts, UNDO_FIELDS), and the two that have their own door. Read from a recorded change only. */
 const FACTS = z.object({
   state: z.string().max(20).optional(), doneAt: WHEN.optional(), doneBy: z.string().max(64).nullable().optional(), doneAs: z.string().max(20).nullable().optional(), snoozedUntil: WHEN.optional(),
   assignedToUserId: z.string().max(64).nullable().optional(), topic: z.string().max(20).nullable().optional(), topicBy: z.string().max(20).nullable().optional(), unread: z.number().int().min(0).optional(),
@@ -43,6 +49,8 @@ const FACTS = z.object({
   lastInAt: WHEN.optional(),
 })
 type Facts = z.infer<typeof FACTS>
+const RECORDED = z.object({ chats: z.array(FACTS.extend({ chatId: ID })).min(1).max(STATE_CHANGE_MAX) })
+type Recorded = z.infer<typeof RECORDED>
 
 const INPUT = z.object({
   action: z.enum(ACTIONS).describe('done · nothing-to-do (no answer is needed) · open (back to "To answer", also a chat that sleeps) · later (with until) · assign (with person) · topic (with topic) · link-order (one chat, with orderId) · size (one chat, with wants) · read · unread · put-back (only undo-change writes it)'),
@@ -54,7 +62,7 @@ const INPUT = z.object({
   orderId: z.string().trim().min(1).max(64).nullable().optional().describe('link-order: the order, by its Nexus id or its number on the channel; null takes the link away'),
   wants: z.enum(['other-size', 'right-size', 'not-about-size']).optional().describe('size: what the buyer said about the size'),
   size: z.string().trim().min(1).max(40).optional().describe('size with other-size: the size they want, as the product names it (43, XL); leave it out when they did not say which'),
-  back: z.array(z.object({ chatId: ID, was: FACTS, is: FACTS })).min(1).max(STATE_CHANGE_MAX).optional().describe('put-back only: filled by undo-change, never by hand'),
+  changeId: ID.optional().describe('put-back only: the change that undo-change puts back; a call by hand does not run'),
 })
 type Args = z.infer<typeof INPUT>
 
@@ -81,7 +89,9 @@ type Work =
   | { kind: 'state'; change: ThreadChange }
   | { kind: 'link'; orderId: string | null }
   | { kind: 'size'; plan: SizeAnswerPlan }
-  | { kind: 'back' }
+  | { kind: 'back'; back: Map<string, Back> }
+/** One chat of a recorded change: what stood there before it, and how it left it. */
+interface Back { was: Facts; is: Facts }
 interface Planned { work: Work; goes: string[]; skipped: { chatId: string; order: string | null; why: string }[]; preview: Record<string, unknown> }
 /** What one action means for one chat: nothing to change (why), or a warning that it would take away. */
 interface Look { same?: string | null; takesAway?: string | null }
@@ -109,18 +119,44 @@ async function readPerson(person: string | undefined): Promise<{ id: string | nu
   return { error: `${found.length ? 'More than one person has this name: use the id' : 'This person is not in the team'}. The team: ${people.map((one) => `${one.name} (${one.id})`).join(', ')}.` }
 }
 
-/** What the request means now, and what a person reads before a yes. Reads only. */
-async function planOf(a: Args): Promise<Planned | { error: string }> {
-  const ids = [...new Set(a.action === 'put-back' ? (a.back ?? []).map((one) => one.chatId) : a.chatIds)]
+/** The chats of a recorded change of this tool, in this business: what a put-back works with, at the ask and at the run. */
+async function readBack(a: Args, approvalId: string | undefined): Promise<{ back: Map<string, Back> } | { error: string }> {
+  const recorded = await recordedUndo('update-buyer-chats', a.changeId, approvalId)
+  if ('error' in recorded) return recorded
+  const [before, after] = [RECORDED.safeParse(recorded.change.before), RECORDED.safeParse(recorded.change.after)]
+  if (!before.success || !after.success) return { error: 'This change does not say what it changed' }
+  const back = backOf(before.data, after.data)
+  const asked = new Set(a.chatIds)
+  return asked.size === back.size && [...back.keys()].every((id) => asked.has(id)) ? { back } : { error: 'This change is about other chats' }
+}
+function backOf(before: Recorded, after: Recorded): Map<string, Back> {
+  const is = new Map(after.chats.map(({ chatId, ...facts }) => [chatId, facts]))
+  return new Map(before.chats.flatMap(({ chatId, ...was }) => (is.has(chatId) ? [[chatId, { was, is: is.get(chatId)! }] as const] : [])))
+}
+
+const STRANGER = 'Nexus does not know this order as one of the buyer of this chat: look whose it is'
+/**
+ * THE ONE PLACE where a chat gets another order, or none. `why`: a person must look first, because nothing shows that the order is this buyer's, or
+ * because the order it leaves loses its warning. Refuses an order of another channel (thread-store.ts, `checkLink`).
+ */
+async function linkAsks(row: ThreadRow, orderId: string | null): Promise<{ why: string | null; joins: boolean }> {
+  const { joins } = await checkLink(prisma, row, orderId)
+  const known = orderId === null || await isOrderOfChat(row.id, orderId)
+  return { why: known ? (row.order ? row.waits ?? null : null) : STRANGER, joins: !!joins }
+}
+
+/** What the request means now, and what a person reads before a yes. Reads only. `approvalId`: the request exists already (its check, its run). */
+async function planOf(a: Args, approvalId?: string): Promise<Planned | { error: string }> {
+  const ids = [...new Set(a.chatIds)]
   const nothing = (words: string) => ({ error: `${words.replace(/[.\s]+$/, '')}. Nothing was queued.` })
-  if (a.action === 'put-back' && !ids.length) return nothing('put-back is written by undo-change')
+  if (a.action !== 'put-back' && a.changeId) return nothing('changeId belongs to put-back, and undo-change writes it')
   if (['link-order', 'size'].includes(a.action) && ids.length !== 1) return nothing(`${a.action} takes one chat at a time`)
   const strays = (a.takeAlong ?? []).filter((id) => !ids.includes(id))
   if (strays.length) return nothing(`takeAlong names only ids of chatIds: ${strays.slice(0, 5).join(', ')}`)
 
   const [rows, stands] = await Promise.all([threadRows(ids), chatsAsTheyStand(ids)])
   const standOf = new Map(stands.map((stand) => [stand.id, stand]))
-  const say: { to: string; what: string; field: string; from: (row: ThreadRow) => string; look: (row: ThreadRow) => Look; done: (n: string) => string } = { to: '', what: '', field: 'state', from: stateWords, look: () => ({}), done: (n) => n }
+  const say: { to: string; what: string; field: string; from: (row: ThreadRow) => string; look: (row: ThreadRow) => Look; /** The order the chat has after it; undefined = this change is not about its order. */ order: (row: ThreadRow) => string | null | undefined; done: (n: string) => string } = { to: '', what: '', field: 'state', from: stateWords, look: () => ({}), order: () => undefined, done: (n) => n }
   const warnings: string[] = []
   let work: Work
   let extra: Record<string, unknown> = {}
@@ -171,11 +207,8 @@ async function planOf(a: Args): Promise<Planned | { error: string }> {
       const found = a.orderId === null ? [] : await prisma.order.findMany({ where: { deletedAt: null, channel: row.channel as never, OR: [{ id: a.orderId }, { channelOrderId: a.orderId }] }, take: 2, select: { id: true, channelOrderId: true, marketplace: true, channel: true } })
       if (a.orderId !== null && found.length !== 1) return nothing(found.length ? 'More than one order has this number: use its Nexus id' : `${channelName(row.channel)} has no such order here: the chat and the order must be of one channel`)
       const order = found[0] ?? null
-      const { joins } = await checkLink(prisma, row, order?.id ?? null)
-      if (joins) warnings.push('Nexus started a chat of its own for this order. It becomes a part of this one, and an undo cannot part them again.')
       work = { kind: 'link', orderId: order?.id ?? null }
-      const stranger = order && !(await isOrderOfChat(row.id, order.id)) ? 'Nexus does not know this order as one of the buyer of this chat: look whose it is' : null
-      Object.assign(say, { to: order?.channelOrderId ?? 'No order', field: 'order', from: (one: ThreadRow) => one.order?.number ?? 'No order', done: (n: string) => (order ? `${n}: it is about order ${order.channelOrderId}` : `${n}: it is about no order any more`), look: (one: ThreadRow): Look => ({ same: (one.order?.id ?? null) === (order?.id ?? null) ? 'It is so already.' : null, takesAway: stranger ?? (one.order ? one.waits : null) }) })
+      Object.assign(say, { to: order?.channelOrderId ?? 'No order', field: 'order', from: (one: ThreadRow) => one.order?.number ?? 'No order', done: (n: string) => (order ? `${n}: it is about order ${order.channelOrderId}` : `${n}: it is about no order any more`), order: () => order?.id ?? null, look: (one: ThreadRow): Look => ({ same: (one.order?.id ?? null) === (order?.id ?? null) ? 'It is so already.' : null }) })
       extra = order ? { order: { id: order.id, channelOrderId: order.channelOrderId, channel: String(order.channel), marketplace: order.marketplace } } : {}
       break
     }
@@ -191,14 +224,16 @@ async function planOf(a: Args): Promise<Planned | { error: string }> {
       break
     }
     default: {
-      work = { kind: 'back' }
-      const back = new Map((a.back ?? []).map((one) => [one.chatId, one]))
-      // Judged by what stands in the chat now, never by what the request says stood there.
+      const read = await readBack(a, approvalId)
+      if ('error' in read) return nothing(read.error)
+      const { back } = read
+      work = { kind: 'back', back }
+      // Judged by what stands in the chat now. Its order is judged below, where every change of an order is.
       const closes = (row: ThreadRow, was: Facts) => (!!was.state && was.state !== 'TO_ANSWER' && row.state !== was.state) || ('topic' in was && row.topic === 'CANCEL' && was.topic !== 'CANCEL')
-        || ('orderId' in was && (row.order?.id ?? null) !== (was.orderId ?? null)) || ('size' in was && was.size?.kind !== 'OTHER' && storedSize(standOf.get(row.id)?.sizeAnswer)?.kind === 'OTHER')
-      Object.assign(say, { to: 'As before the change', field: 'the chats', from: () => 'As the change left them', done: (n: string) => `${n}: as before the change`, look: (row: ThreadRow): Look => {
+        || ('size' in was && was.size?.kind !== 'OTHER' && storedSize(standOf.get(row.id)?.sizeAnswer)?.kind === 'OTHER')
+      Object.assign(say, { to: 'As before the change', field: 'the chats', from: () => 'As the change left them', done: (n: string) => `${n}: as before the change`, order: (row: ThreadRow) => { const { was } = back.get(row.id)!; return 'orderId' in was ? was.orderId ?? null : undefined }, look: (row: ThreadRow): Look => {
         const one = back.get(row.id)!
-        return { same: Object.keys(one.was).every((field) => field in one.is) && standsAs(standOf.get(row.id), one.is) ? null : 'The buyer wrote, or somebody changed it since. It stays as it is.', takesAway: closes(row, one.was) ? row.waits : null }
+        return { same: standsAs(standOf.get(row.id), one.is) ? null : 'The buyer wrote, or somebody changed it since. It stays as it is.', takesAway: closes(row, one.was) ? row.waits : null }
       } })
     }
   }
@@ -214,7 +249,11 @@ async function planOf(a: Args): Promise<Planned | { error: string }> {
     const row = here.get(id)
     const look = !row ? { same: 'This chat is not here.' } : row.deleted ? { same: 'It is deleted.' } : say.look(row)
     if (!row || look.same) { skipped.push({ chatId: id, order: row?.order?.number ?? null, why: look.same! }); continue }
-    const asked: AskedOrder | null = 'takesAway' in look && look.takesAway ? { orderId: row.order?.id ?? id, order: nameOf(row), why: look.takesAway } : null
+    const order = say.order(row)
+    const link = order === undefined || order === (row.order?.id ?? null) ? null : await linkAsks(row, order)
+    if (link?.joins) warnings.push('Nexus started a chat of its own for this order. It becomes a part of this one, and an undo cannot part them again.')
+    const why = link?.why ?? ('takesAway' in look ? look.takesAway : null)
+    const asked: AskedOrder | null = why ? { orderId: row.order?.id ?? id, order: nameOf(row), why } : null
     if (asked && picks && !named.has(id)) { leftOut.push(asked); skipped.push({ chatId: id, order: row.order?.number ?? null, why: `${asked.why}. A person must look first.` }); continue }
     if (asked) askFirst.push(asked)
     goes.push(row)
@@ -253,7 +292,8 @@ async function planOf(a: Args): Promise<Planned | { error: string }> {
 const HANGS_ON_THE_LAST_WORDS: readonly Action[] = ['done', 'nothing-to-do', 'later', 'read']
 
 async function run(args: Args, ctx: ToolContext): Promise<ToolResult> {
-  const planned = await planOf(args)
+  // Without an approval there is no tie to the change: '' is the id of none.
+  const planned = await planOf(args, ctx.approvalId ?? '')
   if ('error' in planned) return { ok: false, error: planned.error.replace('Nothing was queued.', 'Nothing changed.') }
   const stale = staleRefusal(ctx.approvedPreview, planned.preview, ['does', 'to'], 'what was asked for')
   if (stale) return { ok: false, error: stale }
@@ -267,7 +307,7 @@ async function run(args: Args, ctx: ToolContext): Promise<ToolResult> {
   const note = (id: string, fields: string[]) => { done.push(id); fieldsOf.set(id, fields) }
 
   if (ids.length && planned.work.kind === 'back') {
-    for (const { chatId, was, is } of (args.back ?? []).filter((one) => ids.includes(one.chatId))) {
+    for (const [chatId, { was, is }] of [...planned.work.back].filter(([id]) => ids.includes(id))) {
       const { orderId, size, lastInAt, ...state } = was
       const fields = Object.keys(was).filter((field) => field !== 'lastInAt')
       if ('orderId' in was) await setState([chatId], { change: 'link', orderId: orderId ?? null }, actor)
@@ -296,7 +336,6 @@ async function run(args: Args, ctx: ToolContext): Promise<ToolResult> {
   }
 }
 
-interface Recorded { chats: Array<{ chatId: string } & Facts> }
 const UNDO: ToolUndo = {
   /**
    * Many chats, each with a life of its own: while one of them still stands as the change left it, the undo goes on, and the chats where a buyer
@@ -309,10 +348,8 @@ const UNDO: ToolUndo = {
     return { chats: chats.map(({ chatId, ...is }) => { const stand = now.get(chatId); return stand ? { chatId, ...factsOf(stand, Object.keys(is)) } : { chatId } }) }
   },
   request(change: ToolChange) {
-    const [before, after] = [change.before as Recorded, change.after as Recorded]
-    const is = new Map(after.chats.map(({ chatId, ...facts }) => [chatId, facts]))
-    const back = before.chats.flatMap(({ chatId, ...was }) => (is.has(chatId) ? [{ chatId, was, is: is.get(chatId)! }] : []))
-    return back.length ? { tool: 'update-buyer-chats', args: { action: 'put-back', chatIds: back.map((one) => one.chatId), back } } : { refusal: 'This change does not name its chats.' }
+    const chatIds = [...backOf(change.before as Recorded, change.after as Recorded).keys()]
+    return chatIds.length ? { tool: 'update-buyer-chats', args: { action: 'put-back', chatIds, ...(change.id ? { changeId: change.id } : {}) } } : { refusal: 'This change does not name its chats.' }
   },
 }
 
@@ -347,7 +384,7 @@ const updateBuyerChats: AgentTool = {
   // "The size is right" can let a parcel go; what adds a warning, and everything that only sorts, goes on.
   afterOutsideWords: (args) => args.action === 'size' && args.wants !== 'other-size',
   undo: UNDO,
-  handler: (args) => inWords(async () => { const planned = await planOf(args as Args); return 'error' in planned ? { ok: false, error: planned.error } : { ok: true, preview: planned.preview } }),
+  handler: (args, ctx) => inWords(async () => { const planned = await planOf(args as Args, ctx.approvalId); return 'error' in planned ? { ok: false, error: planned.error } : { ok: true, preview: planned.preview } }),
   execute: (args, ctx) => inWords(() => run(args as Args, ctx)),
 }
 

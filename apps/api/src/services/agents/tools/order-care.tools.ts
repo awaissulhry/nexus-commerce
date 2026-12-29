@@ -105,8 +105,7 @@ const returnSearch: AgentTool = {
   category: 'fulfillment',
   riskTier: 'low',
   readOnly: true,
-  // Round 36 — why the buyer sends it back (outside-words.ts).
-  givesOutsideWords: true,
+  // Round 36 — no words of a buyer in it: `reason` is a code of the channel or a word of the team (their own words come with buyer-chat).
   description:
     'Find the returns of this business, newest first: by status, channel, marketplace, refund status, FBA, dates or a '
     + 'search text (RMA, channel return id, order number, SKU). Each return gives its lines, its refunds, its label and '
