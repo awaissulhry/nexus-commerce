@@ -93,7 +93,7 @@ export async function bundleState(caller: CommandCaller, query: BundleRef) {
       operationId = (found as { operation: { id: string } }).operation.id
     }
     const operation = operations.find((entry) => entry.id === operationId)
-    if (!operation) throw new NotFoundError(`This is not an operation of work order ${workOrder.number}.`)
+    if (!operation) throw new NotFoundError(`This is not an operation of work order ${workOrder.number}.`, `Questa non è un’operazione dell’ordine di lavoro ${workOrder.number}.`)
     const rows = await readOperationRows(db, bundle.id, operation.id)
     const members = await readMembers(db, rows.map((row) => row.id))
     return {

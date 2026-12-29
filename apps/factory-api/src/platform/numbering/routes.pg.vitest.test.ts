@@ -245,7 +245,9 @@ describe('B-W2b-24 (PLT-125): the number preview and the controlled override of 
     expect((await call('buyer', 'GET', `/numbering/preview?companyId=${companyThree}&kind=PURCHASE_ORDER&date=2027-01-04`)).json().preview).toMatchObject({ scopeKey: '2027', number: 'PO-2027-00001', newPeriod: true })
     // No series of the kind, and a person who neither sees series nor makes such documents.
     expect((await call('buyer', 'GET', `/numbering/preview?companyId=${companyThree}&kind=WORK_ORDER`)).statusCode).toBe(403)
-    expect((await call('admin', 'GET', `/numbering/preview?companyId=${companyThree}&kind=WORK_ORDER`)).json().preview).toMatchObject({ number: null, held: 'noSeries' })
+    // The first paper of a kind makes its series, so its number is shown; a paper of the law waits for a person.
+    expect((await call('admin', 'GET', `/numbering/preview?companyId=${companyThree}&kind=WORK_ORDER`)).json().preview).toMatchObject({ number: 'WO-2026-•••••', code: 'MAIN', newPeriod: true, held: null })
+    expect((await call('admin', 'GET', `/numbering/preview?companyId=${companyThree}&kind=SELF_INVOICE`)).json().preview).toMatchObject({ number: null, held: 'noSeries' })
     expect((await call('stranger', 'GET', `/numbering/preview?companyId=${companyThree}&kind=PURCHASE_ORDER`)).statusCode).toBe(403)
     expect((await call('admin-b', 'GET', `/numbering/preview?companyId=${companyThree}&kind=PURCHASE_ORDER`)).statusCode).toBe(404)
   })

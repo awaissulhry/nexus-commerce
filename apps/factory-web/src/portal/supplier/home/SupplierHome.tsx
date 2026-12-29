@@ -15,7 +15,7 @@ import { confirmAllBody, NS, problemOf, type AnswerProblem } from '../orders/mod
 import { mayApprove, useOffline } from '../orders/parts'
 import { useOrderWords } from '../orders/words'
 import { fetchHome, fetchRecentMessages, fetchShippable, type Conversation, type HomeRead, type ShippableRead } from './api'
-import { freeNoteKey, orderOfTask, replyHref, supplierKindOf, tilesFor, tilesOf, upcomingOf } from './model'
+import { freeNoteKey, orderOfTask, replyHref, supplierKindOf, tilesFor, tilesOf, upcomingOf, waitingOrdersOf } from './model'
 import { SupplierHomeView } from './view/SupplierHomeView'
 
 /**
@@ -142,6 +142,8 @@ function HomeContainer() {
 
   const tiles = tilesOf(tilesFor(kind, { orders: ordersBuilt, deliveries: pageBuilt('deliveries'), documents: pageBuilt('supplier-documents'), jobs: pageBuilt('work.jobs') }), home.value, can)
   const today = dayIn(new Date())
+  const toConfirm = tiles.find((tile) => tile.key === 'purchase_orders.to_confirm')?.value ?? 0
+  const waiting = waitingOrdersOf(toConfirm, tasks.model)
   const dialogModel = dialog
     ? {
         orders: [{ id: dialog.orderId, documentNumber: dialog.page?.order.documentNumber ?? '…', lines: dialog.page?.lines ?? null, lineCount: dialog.page?.lines.length ?? 0 }],
@@ -164,6 +166,7 @@ function HomeContainer() {
         freeNote,
         confirmed,
         dialog: dialogModel,
+        waiting: ordersBuilt && waiting ? { ...waiting, href: `${frame.prefix}/orders?chip=TO_CONFIRM` } : null,
       }}
       actions={{
         onRetryTiles: () => {

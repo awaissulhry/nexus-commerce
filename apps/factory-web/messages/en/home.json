@@ -720,6 +720,7 @@
       "alerts.SUPPLIER_STATUS_CHANGED.INACTIVE": "Supplier {label} is inactive since {changedOn}: no new purchase order.",
       "why.RULE_ALERT.assigned": "It is assigned to you.",
       "why.RULE_ALERT.recipient": "The rule \"{rule}\" tells you.",
+      "why.RULE_ALERT.standIn": "For {forRole}: nobody has this role yet.",
       "alerts.UNKNOWN": "Alert on {label}.",
       "alerts.RETURN_ARRIVED_LATE": "Return {label} arrived on {receivedDate}, {days} days after its deadline ({dueDate}).",
       "alerts.EXIT_PROOF_MISSING": "Shipment {label} left on {shippedDate}: its proof of exit is still missing after {days} days (the export stays VAT-free only with it).",
@@ -1244,7 +1245,9 @@
       "too_large": "Not kept: too large",
       "empty": "Not kept: empty",
       "inline": "Picture inside the text",
-      "too_many": "Not kept: too many files"
+      "too_many": "Not kept: too many files",
+      "virus": "Not kept: a virus was found in it",
+      "not_checked": "Not kept: it could not be checked for viruses. Ask the sender for it in another form, without a password"
     },
     "cancel": "Cancel",
     "recordKind": {

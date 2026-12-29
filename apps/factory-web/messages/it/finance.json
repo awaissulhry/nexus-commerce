@@ -88,7 +88,7 @@
     "INTENT_OFF": "Le dichiarazioni d'intento attendono il commercialista: togli la dichiarazione dalla fattura.",
     "INTENT_REVOKED": "La dichiarazione d'intento è stata revocata: toglila e applica l'IVA, oppure indica quella nuova.",
     "INTENT_UNCHECKED": "La dichiarazione d'intento non è ancora verificata sul sito dell'Agenzia delle Entrate.",
-    "INTENT_YEAR": "La dichiarazione d'intento copre un anno diverso da quello di emissione.",
+    "INTENT_YEAR": "La dichiarazione d'intento copre un anno diverso da quello di emissione. Per merce partita l'anno scorso, chiedi prima al commercialista.",
     "INTENT_DATE": "La dichiarazione d'intento è datata dopo la fattura.",
     "INTENT_USED_UP": "Sulla dichiarazione d'intento non resta abbastanza per questa fattura.",
     "INTENT_NO_LINES": "La fattura indica una dichiarazione d'intento ma non ha righe senza IVA con essa.",

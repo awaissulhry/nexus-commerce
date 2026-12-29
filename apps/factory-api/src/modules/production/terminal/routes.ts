@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { TimingKind } from '@nexus/factory-domain/production/terminal/rules'
 import { idempotencyKeyFrom, IDEMPOTENCY_KEY_HEADER } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
@@ -30,7 +30,7 @@ export default defineRoutes('production.terminal', manifest, async (app) => {
   const sameKey = (request: FastifyRequest, clientScanId: string) => {
     const header = idempotencyKeyFrom(request)
     if (header !== undefined && header !== clientScanId) {
-      throw new ValidationError('The Idempotency-Key is the action’s clientScanId: send the same value, or no header.', [{ path: `headers/${IDEMPOTENCY_KEY_HEADER}`, message: 'Must equal body.clientScanId.' }])
+      throw new ValidationError('The Idempotency-Key is the action’s clientScanId: send the same value, or no header.', [{ path: `headers/${IDEMPOTENCY_KEY_HEADER}`, ...inWords('Must equal body.clientScanId.', 'Deve essere uguale a body.clientScanId.') }], 'La Idempotency-Key è il clientScanId dell’azione: manda lo stesso valore, o nessun header.')
     }
   }
   const act = async (request: FastifyRequest, action: TimingKind, body: TimingInput) => {

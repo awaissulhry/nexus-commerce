@@ -6,7 +6,7 @@ import { ApiError } from '../../../../lib/api/errors'
 import { messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { makeThing, readLeatherFacts } from './make'
-import { bodyOfThing, codeOf, leatherPatch, leatherPicks, NO_FACTS, NO_LEATHER, THING_KINDS, thingHeld, unitsOfKind, withKind, type LeatherAnswers, type NewThing as Thing } from './model'
+import { bodyOfThing, codeOf, comesInColours, leatherPatch, leatherPicks, NO_FACTS, NO_LEATHER, THING_KINDS, thingHeld, unitsOfKind, withKind, type LeatherAnswers, type NewThing as Thing } from './model'
 import { LeatherPicks } from './view/LeatherPicks'
 import { NewThing } from './view/NewThing'
 import { newerThan } from '../record/record-model'
@@ -21,6 +21,10 @@ describe('a new material in three answers', () => {
   it('every kind in every unit it offers is one the library takes', () => {
     for (const kind of THING_KINDS) for (const uom of unitsOfKind(kind)) expect(thingHeld(thing({ kind, uom, leather: cow }), false), `${kind} ${uom}`).toBeNull()
     expect(THING_KINDS).not.toContain('COMPONENT')
+  })
+  it('only what usually comes in the product’s colours gets them: a protector, a label or a box is one for all', () => {
+    expect(THING_KINDS.filter(comesInColours)).toEqual(['LEATHER', 'TEXTILE', 'LINING', 'TRIM', 'THREAD'])
+    expect(comesInColours(null)).toBe(false)
   })
   it('leather asks its four facts one after the other: none is chosen beforehand, none is guessed', () => {
     expect(thingHeld(thing({ kind: 'LEATHER', uom: 'FT2' }), false)).toBe('bom.new.held.animal')

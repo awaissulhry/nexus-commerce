@@ -1,4 +1,4 @@
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 // owr-s5-42 (full list row 6): the station the pick takes — a hand pick, the only one, the one on the team's line — is the domain's rule.
@@ -41,13 +41,13 @@ export interface PickInput {
 
 export async function pickDepartment(caller: CommandCaller, body: PickInput, idempotencyKey?: string) {
   const context = floorOf(caller)
-  if (!holds(actorOf(context), PRODUCTION_SCAN)) throw new ForbiddenError('A department is picked on a floor device signed in to scan.')
+  if (!holds(actorOf(context), PRODUCTION_SCAN)) throw new ForbiddenError('A department is picked on a floor device signed in to scan.', 'Il reparto si sceglie da un dispositivo di reparto, dopo l’accesso.')
   const now = serverClock.now()
   const facts = await caller.withClient(async (db: Reader) => {
     const department = await db.department.findUnique({ where: { id: body.departmentId }, select: { id: true, companyId: true, status: true, workCentreKind: true } })
     const site = await db.site.findUnique({ where: { id: context.siteId }, select: { companyId: true } })
     if (!site || !department || department.status !== 'ACTIVE' || (department.companyId !== null && department.companyId !== site.companyId)) {
-      throw new NotFoundError('This is not one of the factory’s open departments: pick another one.')
+      throw new NotFoundError('This is not one of the factory’s open departments: pick another one.', 'Questo non è un reparto aperto della fabbrica: scegline un altro.')
     }
     const look = (await departmentLooks(db)).find((entry) => entry.id === department.id)!
     // owr-s5-42: the site's stations with their work centre's kind and line; the domain's rule takes the department's (station-pick).
@@ -58,13 +58,13 @@ export async function pickDepartment(caller: CommandCaller, body: PickInput, ide
     const device = await db.device.findUnique({ where: { id: context.deviceId }, select: { currentSessionId: true } })
     return { look, companyId: site.companyId, department: { workCentreKind: department.workCentreKind }, stations, sessionId: device?.currentSessionId ?? null }
   })
-  if (!facts.sessionId) throw new ForbiddenError('Sign in on this device first.')
+  if (!facts.sessionId) throw new ForbiddenError('Sign in on this device first.', 'Prima accedi su questo dispositivo.')
   // owr-s5-42: the worker's line only when the rule needs it — no hand pick and several stations of the department at the site.
   const needsLine = body.stationId === undefined && stationsOfDepartment(facts.department, context.siteId, facts.stations).length > 1
   const lineId = needsLine ? await systemView(caller).withClient((db: Reader) => workerLineOf(db, context, now)) : null
   const outcome = pickStation(facts.department, { siteId: context.siteId, lineId }, facts.stations, body.stationId)
   if (outcome.kind === 'NOT_ITS_STATION') {
-    throw new ValidationError('Pick one of this department’s stations at this site.', [{ path: 'body/stationId', message: 'Not an active station of this department at this site.' }])
+    throw new ValidationError('Pick one of this department’s stations at this site.', [{ path: 'body/stationId', ...inWords('Not an active station of this department at this site.', 'Non è una postazione attiva di questo reparto in questo stabilimento.') }], 'Scegli una postazione di questo reparto in questo stabilimento.')
   }
   const station = outcome.kind === 'TAKEN' ? outcome.station : null
   const takenBy = outcome.kind === 'TAKEN' ? outcome.by : null

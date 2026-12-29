@@ -359,8 +359,9 @@ export function PortalSignIn({ start }: { start: SignInStart }) {
         try {
           takeHead(await readHead(api, null))
           return show({ kind: 'email', email }, { banner, autoFocus: !banner })
-        } catch {
-          return show({ kind: 'unknown', reason: 'none' }, { banner: null })
+        } catch (error) {
+          // Only the server's own "say whose portal" means that it cannot know; with no answer at all, the same press again may do.
+          return show({ kind: 'unknown', reason: isApiError(error) && error.kind === 'invalid' ? 'none' : 'unread' }, { banner: null })
         }
       }
       try {
@@ -716,7 +717,8 @@ export function PortalSignIn({ start }: { start: SignInStart }) {
       case 'first-visit':
         return void saveFirst(action)
       case 'retry':
-        return setTries((n) => n + 1)
+        // Whose portal could not be read: the page begins again.
+        return model.screen.kind === 'unknown' ? window.location.reload() : setTries((n) => n + 1)
       case 'hide-banner':
         return patch({ banner: null })
     }

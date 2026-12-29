@@ -67,6 +67,8 @@ export interface MaterialRecordActions {
   onUpdateColour?: (colour: MaterialColour, patch: Partial<ColourInput> & { status?: 'ACTIVE' | 'ARCHIVED' }) => Promise<boolean>
   onColoursStatus?: (ids: string[], status: 'ACTIVE' | 'ARCHIVED') => Promise<boolean>
   onSupplierSearch?: (q: string) => void
+  /** The typed name written down as a supplier; null: it did not go. Absent: this person makes none. */
+  onSupplierMake?: ((name: string) => Promise<SupplierRow | null>) | undefined
   onDialog?: (dialog: MaterialDialog | null) => void
   onDismissNotice?: () => void
   /** B-W2a-69: read the Supplier prices again after a failed read. */

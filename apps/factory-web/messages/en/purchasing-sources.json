@@ -1,5 +1,5 @@
 {
-  "title": "Approved sources",
+  "title": "What they sell us",
   "intro": "What {supplier} sells us and on what terms. Type in a cell: it is saved when you leave it.",
   "everyColour": "Every colour",
   "everyCompany": "Every company",
@@ -25,7 +25,7 @@
   "unit": {
     "factor": "1 {unit} = {factor} {base}",
     "notUsable": "Unit no longer converted",
-    "notUsableNote": "A source whose unit the material no longer converts is bought in the material’s own unit until it is changed."
+    "notUsableNote": "A material whose unit is no longer converted is bought in the material’s own unit until it is changed."
   },
   "price": {
     "per": "{currency} per {unit}",
@@ -46,7 +46,7 @@
     "none": "Not bought yet"
   },
   "status": {
-    "ACTIVE": "Approved",
+    "ACTIVE": "In use",
     "ARCHIVED": "Archived"
   },
   "col": {
@@ -68,43 +68,43 @@
     "pack": "Pack size"
   },
   "noAccess": {
-    "title": "Approved sources are Purchasing’s",
+    "title": "What a supplier sells us is Purchasing’s",
     "body": "Your role cannot read them: it needs the right to see purchase orders. Ask an administrator."
   },
   "held": {
-    "noManage": "Your role cannot change approved sources.",
-    "supplierArchived": "The supplier is archived: it is no approved source any more.",
+    "noManage": "Your role cannot change what a supplier sells us.",
+    "supplierArchived": "The supplier is archived: nothing is bought there any more.",
     "busy": "Wait: the last change is still being saved.",
     "archived": "Archived: restore it to change it."
   },
   "list": {
-    "failed": "Couldn’t load approved sources",
-    "noMatch": "No source matches the search",
+    "failed": "What they sell us could not be read",
+    "noMatch": "No material matches the search",
     "empty": {
       "title": "No items yet",
       "body": "Add what this supplier sells us: the material, their code, unit, price, minimum, multiple and lead time."
     },
     "emptyView": {
-      "archived": "No archived source",
-      "all": "No source yet"
+      "archived": "Nothing is archived",
+      "all": "Nothing yet"
     },
-    "label": "Approved sources of {supplier}",
-    "count_one": "{count} source",
-    "count_other": "{count} sources",
-    "countMore_one": "{count} source shown, more to read",
-    "countMore_other": "{count} sources shown, more to read",
+    "label": "What {supplier} sells us",
+    "count_one": "{count} material",
+    "count_other": "{count} materials",
+    "countMore_one": "{count} material shown, more to read",
+    "countMore_other": "{count} materials shown, more to read",
     "search": "Search material or code",
-    "viewLabel": "Which sources",
+    "viewLabel": "Which materials",
     "more": "Show more"
   },
   "view": {
-    "active": "Approved",
+    "active": "In use",
     "archived": "Archived",
     "all": "All"
   },
   "add": {
-    "open": "Add a source",
-    "title": "Add a source of {supplier}",
+    "open": "Add a material",
+    "title": "What {supplier} sells us",
     "submit": "Add",
     "noMaterials": "Finding a material needs the right to see the material library: ask an administrator.",
     "otherMaterial": "Another material",
@@ -113,39 +113,43 @@
     "materialSearch": "Code or name",
     "noMaterial": "No active material matches.",
     "colour": "Colour",
-    "colourHint": "A colour’s own source is used before the one of every colour.",
+    "colourHint": "A colour’s own price is used before the one for all colours.",
     "company": "Holds for",
-    "companyHint": "A source of every company needs a role over every company.",
+    "companyHint": "For every company: only with a role over every company.",
     "companyOneHint": "This supplier supplies one company only.",
     "thisCompany": "This company ({company})",
     "unit": "Purchase unit",
     "unitHint": "Any unit the material converts; by default its own ({unit}).",
     "unitDefault": "The material’s own ({unit})",
-    "preference": "Primary or backup",
+    "preference": "Main or backup",
     "preferenceHint": "One primary per material, colour and company.",
     "price": "Price per unit",
-    "priceHint": "In the currency below; blank: no price yet.",
+    "priceHint": "Left empty: no price yet.",
     "currency": "Currency",
     "leadHint": "Blank: the supplier’s usual lead time.",
     "note": "Note",
     "noCost": "Your role has no cost grain: the price is added by a buyer who sees costs.",
-    "primaryNote": "The current primary source of this material, colour and company becomes a backup.",
+    "primaryNote": "Whom you bought it from until now becomes the backup.",
     "held": {
       "material": "Choose the material first.",
-      "oneCompany": "This supplier supplies one company only: its source holds for that company.",
-      "noCompany": "Open a company first: a source holds for one company or for every company.",
+      "oneCompany": "This supplier supplies one company only: choose this company.",
+      "noCompany": "Open a company first: this is for one company or for every company.",
       "noCost": "Your role has no cost grain: leave the price blank.",
       "currency": "A currency code of three letters (EUR)."
     },
     "refused": {
-      "archived": "The supplier or the material is archived: it cannot be an approved source.",
-      "duplicate": "This supplier already has an approved source of this material for this company and colour: change that one.",
-      "everyCompany": "A source of every company is kept only by a role over every company: choose this company.",
-      "company": "The supplier or the material belongs to one company: the source holds for that company.",
+      "archived": "The supplier or the material is archived: it cannot be bought.",
+      "duplicate": "This supplier already sells you this material, for this company and colour: change that line.",
+      "everyCompany": "For every company: only a role over every company. Choose this company.",
+      "company": "The supplier or the material belongs to one company: choose that company.",
       "notSupplier": "This party has no supplier role: give it one first.",
       "colour": "Choose an active colour of this material.",
       "gone": "The supplier or the material is no longer there."
-    }
+    },
+    "priceOf": "Price for one {unit}",
+    "perBase": "That is {price} for one {unit}.",
+    "perHide": "A hide of about {size} {unit} is {price} then.",
+    "inUnit": "{field} ({unit})"
   },
   "bulk": {
     "archive_one": "Archive {count}",
@@ -154,19 +158,19 @@
     "restore_other": "Restore {count}",
     "export_one": "Export {count} (CSV)",
     "export_other": "Export {count} (CSV)",
-    "noneActive": "None of the picked sources is approved.",
-    "noneArchived": "None of the picked sources is archived.",
+    "noneActive": "None of the picked materials is in use.",
+    "noneArchived": "None of the picked materials is archived.",
     "done": {
-      "archive_one": "{count} source archived.",
-      "archive_other": "{count} sources archived.",
-      "restore_one": "{count} source approved again.",
-      "restore_other": "{count} sources approved again."
+      "archive_one": "{count} material archived.",
+      "archive_other": "{count} materials archived.",
+      "restore_one": "{count} material is in use again.",
+      "restore_other": "{count} materials are in use again."
     },
     "refusedRow": "{label}: {why}",
     "refused": {
       "archiveState": "it is archived already.",
-      "restoreState": "it cannot be approved again: the supplier or the material is archived, or it is approved already.",
-      "restoreDuplicate": "the supplier has another approved source of it for this company and colour: archive that one first."
+      "restoreState": "it cannot be used again: the supplier or the material is archived, or it is in use already.",
+      "restoreDuplicate": "the supplier has another line for it, for this company and colour: archive that one first."
     }
   },
   "common": {
@@ -178,7 +182,7 @@
   },
   "readOnly": {
     "title": "Read only",
-    "body": "Your role reads the approved sources but cannot change them: that needs the right to keep supplier prices and approved sources (the buyer)."
+    "body": "Your role reads what a supplier sells us but cannot change it: that needs the right to keep supplier prices (the buyer)."
   },
   "noCost": "Prices are not shown: your role has no cost grain.",
   "cell": {
@@ -205,7 +209,7 @@
     "changed": "Changed by someone else: read again, type it again.",
     "archived": "Archived meanwhile: restore it to change it.",
     "unitNotConverted": "The material does not convert this unit to its base unit.",
-    "forbidden": "Your role cannot change this source (a source of every company needs a role over every company)."
+    "forbidden": "Your role cannot change this line (one for every company needs a role over every company)."
   },
   "field": {
     "supplierArticleCode": "Their code",
@@ -229,29 +233,31 @@
     "slowDown": "Too many tries: wait a moment."
   },
   "archive": {
-    "title_one": "Archive {count} source?",
-    "title_other": "Archive {count} sources?",
+    "title_one": "Archive {count} material?",
+    "title_other": "Archive {count} materials?",
     "submit_one": "Archive {count}",
     "submit_other": "Archive {count}",
-    "body": "An archived source is no longer offered when buying: the supplier is not approved for it any more. It is kept, and may be approved again.",
+    "body": "It is no longer offered when you buy from this supplier. It is kept, and can be used again.",
     "reason": "Reason",
     "reasonHint": "Kept in the history (optional)."
   },
   "restore": {
-    "title_one": "Approve {count} source again?",
-    "title_other": "Approve {count} sources again?",
+    "title_one": "Use {count} material again?",
+    "title_other": "Use {count} materials again?",
     "submit_one": "Approve {count} again",
     "submit_other": "Approve {count} again",
-    "body": "Each comes back as a backup source. Its terms are as they were when it was archived."
+    "body": "Each comes back as a backup. Its price and terms are as they were when it was archived."
   },
   "notice": {
     "demoted": "{supplier} is now the backup for {material}.",
     "changed": "{material} was changed by someone else: the row was read again.",
-    "added": "Source of {material} added.",
-    "addedDemoted": "Source of {material} added as primary: {supplier} is now the backup."
+    "added": "{material} added.",
+    "addedDemoted": "{material} added as the main one: {supplier} is now the backup.",
+    "unitPriced": "{material}: {price} for one {unit} now, as {before} for one {beforeUnit} before.",
+    "unit": "{material}: bought by the {unit} now. Its minimum and steps are counted over."
   },
   "keys": {
-    "add": "Add a source",
+    "add": "Add a material",
     "title": "Keyboard shortcuts"
   },
   "csv": {
@@ -272,11 +278,30 @@
   },
   "prices": {
     "title": "Supplier prices",
-    "intro": "The approved suppliers of this material with their price, minimum, pack size and lead time. They are kept in Purchasing, on each supplier’s Items & prices.",
+    "intro": "Who sells this material, with price, minimum, pack size and lead time. It is written on each supplier’s Items & prices.",
     "noAccess": "Supplier prices are Purchasing’s: your role needs the right to see purchase orders to read them.",
     "failed": "Couldn’t load supplier prices",
-    "onlyDefault": "Only the default supplier: {supplier}. No approved source yet.",
+    "onlyDefault": "Only the default supplier: {supplier}. No price yet.",
     "openSupplier": "Open the supplier",
-    "none": "No approved source yet, and no default supplier."
+    "none": "Nobody sells it to us yet."
+  },
+  "one": {
+    "PCS": "piece",
+    "PAIR": "pair",
+    "SET": "set",
+    "M": "metre",
+    "CM": "cm",
+    "MM": "mm",
+    "M2": "m²",
+    "DM2": "dm²",
+    "FT2": "ft²",
+    "KG": "kg",
+    "G": "g",
+    "L": "litre",
+    "HIDE": "hide",
+    "SIDE": "side",
+    "ROLL": "roll",
+    "CONE": "cone",
+    "BOX": "box"
   }
 }

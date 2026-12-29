@@ -6,7 +6,6 @@ import { addDays } from '@nexus/factory-domain/planning/buy'
 import { createErrorTracker, useErrorTracker } from '../../observability/tracker'
 import { usePortalOptions } from '../../platform/auth/portal/service'
 import { freshGuard } from '../../platform/auth/portal/testing/portal'
-import { outsideUploadsRefusal } from '../../platform/files/multipart/outside'
 import { fakeScanner } from '../../platform/files/scan/fake'
 import { useScanner } from '../../platform/files/scan/service'
 import type { EventHandler } from '../../platform/outbox/dispatch'
@@ -62,7 +61,7 @@ const PHOTO_FRONT = 'made-up-alpha-jacket-front.png'
 const PHOTO_BACK = 'made-up-alpha-jacket-back.png'
 const SHEET = 'made-up-alpha-rider-sizes.pdf'
 /** The sentence that closes uploads from outside on staging and production while no ClamAV runs (platform/files/multipart/outside). */
-const CLOSED_WORDS = outsideUploadsRefusal('staging', null)!
+const CLOSED_WORDS = 'Photos and files cannot be added here yet. Please send them to your contact at the factory.'
 const id = (key: string) => w.id(key)
 const companyA = () => id('company:A')
 const P1 = () => id('party:P1')

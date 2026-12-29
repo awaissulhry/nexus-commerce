@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { Prisma } from '@nexus/factory-db'
 import { PRINT_LABELS } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -64,13 +64,13 @@ function chosenCartons(bench: Bench, parcelIds: readonly string[] | undefined, a
   assertPrintable(asked)
   if (parcelIds !== undefined) {
     const chosen = parcelIds.map((id) => bench.parcels.find((parcel) => parcel.id === id))
-    if (chosen.some((parcel) => parcel === undefined)) throw new NotFoundError('Carton not found in this shipment.')
+    if (chosen.some((parcel) => parcel === undefined)) throw new NotFoundError('Carton not found in this shipment.', 'Scatola non trovata in questa spedizione.')
     const open = chosen.filter((parcel) => !labelPrints(bench, parcel!, asked)).map((parcel) => parcel!.seq)
-    if (open.length > 0) throw new InvalidStateError(`Carton ${open.join(', ')} is not closed: close it first (its contents and number make its marks).`)
+    if (open.length > 0) throw new InvalidStateError(`Carton ${open.join(', ')} is not closed: close it first (its contents and number make its marks).`, `La scatola ${open.join(', ')} non è chiusa: prima chiudila (l’etichetta nasce dal contenuto e dal numero).`)
     return chosen as Bench['parcels']
   }
   const due = fresh ? bench.parcels.filter((parcel) => fresh.includes(parcel.id)) : labelsDue(bench, asked)
-  if (due.length === 0) throw new InvalidStateError("No carton's marks are due: close a carton first, or name the cartons to print again.")
+  if (due.length === 0) throw new InvalidStateError("No carton's marks are due: close a carton first, or name the cartons to print again.", 'Nessuna scatola aspetta la sua etichetta: prima chiudi una scatola, o indica quali ristampare.')
   return due
 }
 
@@ -83,7 +83,7 @@ export const marksPrintable = (asked: { readonly status: string; readonly office
 
 function assertPrintable(asked: { readonly status: string; readonly office: boolean }): void {
   if (marksPrintable(asked)) return
-  throw new InvalidStateError(`The shipment is ${asked.status}: its cartons' marks are printed while it is a DRAFT or PACKED${asked.office ? ', or on its way' : ''}.`)
+  throw new InvalidStateError(`The shipment is ${asked.status}: its cartons' marks are printed while it is a DRAFT or PACKED${asked.office ? ', or on its way' : ''}.`, `Questa spedizione non è più da imballare: le etichette delle scatole si stampano solo mentre la merce è qui${asked.office ? ', o in viaggio' : ''}.`)
 }
 
 const askedOf = (context: { readonly audience: string }, shipment: Pick<ShipmentHeader, 'status'>) => ({ status: shipment.status, office: context.audience === 'office' })
@@ -168,10 +168,10 @@ async function recordMarks(
     const current = (await readShipment(tools.tx, shipment.id))!
     assertPrintable(askedOf(tools.context, current))
     // The label says "n of N" by the state it was made in.
-    if (current.status !== shipment.status) throw new ConflictError('The shipment changed while its marks were made: print them again.')
+    if (current.status !== shipment.status) throw new ConflictError('The shipment changed while its marks were made: print them again.', 'La spedizione è cambiata mentre si facevano le etichette: stampale di nuovo.')
     const now = await readBench(tools.tx, shipment.id)
     if (marked.some((entry) => !now.parcels.some((parcel) => parcel.id === entry.parcelId) || fingerprint(now, entry.parcelId) !== fingerprints.get(entry.parcelId))) {
-      throw new ConflictError('A carton changed while its marks were made: print them again.')
+      throw new ConflictError('A carton changed while its marks were made: print them again.', 'Una scatola è cambiata mentre si facevano le etichette: stampale di nuovo.')
     }
     if (current.status === 'DRAFT') await renumberCartons(tools, shipment.id)
     const jobs = await jobsFor(tools)
@@ -231,15 +231,15 @@ export async function printMarks(callers: { caller: CommandCaller; system: (tena
   const way = await readerOf(caller, callers.system).withClient((client) => wayOf(client, shipment))
   const settings = await caller.withClient((client) => client.shippingSettings.findUnique({ where: { id: way.siteId }, select: { labelPrinterId: true } }))
   const printerId = body.printerId ?? settings?.labelPrinterId ?? null
-  if (!printerId) throw new ValidationError('No label printer.', [{ path: 'body/printerId', message: "Choose a label printer, or set the site's (shipping settings); the marks also print as a PDF." }])
+  if (!printerId) throw new ValidationError('No label printer.', [{ path: 'body/printerId', ...inWords("Choose a label printer, or set the site's (shipping settings); the marks also print as a PDF.", 'Scegli una stampante per etichette, o imposta quella dello stabilimento (impostazioni di spedizione); le etichette si stampano anche come PDF.') }], 'Nessuna stampante per etichette.')
   const printer = await readPrinter(caller, printerId)
   if (!can(actorOf(context), PRINT_LABELS, { companyId: printer.companyId, siteId: printer.siteId })) throw new ForbiddenError()
-  if (printer.siteId !== way.siteId) throw new ValidationError('Not a printer of this site.', [{ path: 'body/printerId', message: "Choose a label printer of the place where the boxes are." }])
-  if (!printsByItself(printer)) throw new InvalidStateError('This printer prints from the browser: open the PDF, and print it there.')
+  if (printer.siteId !== way.siteId) throw new ValidationError('Not a printer of this site.', [{ path: 'body/printerId', ...inWords("Choose a label printer of the place where the boxes are.", 'Scegli una stampante per etichette del posto dove sono le scatole.') }], 'Non è una stampante di questo stabilimento.')
+  if (!printsByItself(printer)) throw new InvalidStateError('This printer prints from the browser: open the PDF, and print it there.', 'Questa stampante stampa dal browser: apri il PDF e stampalo da lì.')
   if (printer.kind !== 'LABEL_ZPL' || printer.dpi === null || printer.labelWidthMm === null || printer.labelHeightMm === null) {
-    throw new ValidationError('This printer prints PDFs.', [{ path: 'body/printerId', message: 'Choose a label printer (ZPL); the marks also print as a PDF.' }])
+    throw new ValidationError('This printer prints PDFs.', [{ path: 'body/printerId', ...inWords('Choose a label printer (ZPL); the marks also print as a PDF.', 'Scegli una stampante per etichette (ZPL); le etichette si stampano anche come PDF.') }], 'Questa stampante stampa PDF.')
   }
-  if (printer.status !== 'ACTIVE') throw new InvalidStateError(`This printer is ${printer.status.toLowerCase()}; it takes no jobs now.`)
+  if (printer.status !== 'ACTIVE') throw new InvalidStateError(`This printer is ${printer.status.toLowerCase()}; it takes no jobs now.`, 'Questa stampante adesso non prende lavori: guarda in Sistema › Dispositivi e stampanti.')
   const stock = { dpi: printer.dpi, widthMm: printer.labelWidthMm, heightMm: printer.labelHeightMm }
   const copies = body.copies ?? 1
 
@@ -254,7 +254,7 @@ export async function printMarks(callers: { caller: CommandCaller; system: (tena
 
   const made = await recordMarks(caller, shipment, marked, fingerprints, { name: 'shipping.printMarks', idempotencyKey, input: body }, way, async ({ tx, audit, emit, now, context: inside }) => {
     const current = await tx.printer.findUnique({ where: { id: printer.id }, select: { status: true } })
-    if (current?.status !== 'ACTIVE') throw new InvalidStateError('This printer takes no jobs now.')
+    if (current?.status !== 'ACTIVE') throw new InvalidStateError('This printer takes no jobs now.', 'Questa stampante adesso non accetta lavori.')
     const requester =
       inside.audience === 'floor'
         ? { requestedById: inside.actorId, deviceId: inside.deviceId, createdById: inside.actorId }

@@ -26,6 +26,8 @@ const SHADE = '#ececec'
 const BAND = '#1f2937'
 const HEADER_TOP = 30
 const QR_SIZE = 64
+/** The room of the two lines beside it. */
+const QR_WORDS = 92
 const MARK = '#1f2937'
 const PIN = '#b00020'
 /** The content starts below the header band; a page pdfkit adds by itself (a long text) still gets its header (pageAdded). */
@@ -98,7 +100,8 @@ export async function renderTechPack(paper: TechPackPaper, given: ReadonlyMap<st
   /** The header of every page, above the content: the words on the left, the QR to the current version and its code on the right. */
   const header = (): void => {
     const right = left + width
-    const textWidth = width - QR_SIZE - 12
+    // The words stand left of the QR and of the two lines beside it.
+    const textWidth = width - QR_SIZE - 12 - QR_WORDS
     // The style, version and audience lines: one line each, condensed when longer than the room (oneLine), never cut.
     const line = (value: string, at: number, font: string, size: number, color = TEXT): number => {
       pdf.font(font).fontSize(size).fillColor(color)
@@ -107,11 +110,17 @@ export async function renderTechPack(paper: TechPackPaper, given: ReadonlyMap<st
     }
     let y: number = HEADER_TOP
     y = text(paper.title, left, y, { size: 9, color: MUTED, width: textWidth })
-    y = line(paper.styleLine, y + 1, BOLD, 14)
+    // A name too long for one line of 14 points stands on two or three smaller ones: it is read, never pressed together.
+    if (pdf.font(BOLD).fontSize(14).widthOfString(printableText(paper.styleLine)) <= textWidth) y = line(paper.styleLine, y + 1, BOLD, 14)
+    else y = text(paper.styleLine, left, y, { font: BOLD, size: heightOf(paper.styleLine, textWidth, BOLD, 9.5) < 28 ? 9.5 : 7, width: textWidth })
     y = line(paper.versionLine, y + 1, REGULAR, 9.5)
-    line(paper.audienceLine, y + 1, BOLD, 9.5, MUTED)
+    if (pdf.font(BOLD).fontSize(9.5).widthOfString(printableText(paper.audienceLine)) <= textWidth) line(paper.audienceLine, y + 1, BOLD, 9.5, MUTED)
+    else text(paper.audienceLine, left, y + 1, { font: BOLD, size: 7, color: MUTED, width: textWidth })
     qrCode(pdf, paper.qr, right - QR_SIZE, HEADER_TOP - 4, QR_SIZE)
-    text(paper.code, right - QR_SIZE - 20, HEADER_TOP + QR_SIZE - 2, { size: 7, color: MUTED, width: QR_SIZE + 20, align: 'center' })
+    // The code under the QR on one line; one longer than the QR is wide goes on to its left.
+    pdf.font(REGULAR).fontSize(7).fillColor(MUTED)
+    if (pdf.widthOfString(printableText(paper.code)) <= QR_SIZE + 20) oneLine(pdf, paper.code, right - QR_SIZE - 20, HEADER_TOP + QR_SIZE - 2, QR_SIZE + 20, 'center')
+    else oneLine(pdf, paper.code, right - QR_SIZE - QR_WORDS, HEADER_TOP + QR_SIZE - 2, QR_SIZE + QR_WORDS, 'right')
     // owr-s4-7s: the design's two lines beside the QR ("Scan for the" / "newest version").
     text(paper.qrWords[0], right - QR_SIZE - 92, HEADER_TOP + 18, { size: 7, color: MUTED, width: 86, align: 'right' })
     text(paper.qrWords[1], right - QR_SIZE - 92, HEADER_TOP + 27, { font: BOLD, size: 7, color: MUTED, width: 86, align: 'right' })
@@ -377,8 +386,10 @@ function footers(pdf: PDFKit.PDFDocument, paper: TechPackPaper): void {
     pdf.page.margins.bottom = 0
     const top = pdf.page.height - FOOTER_TOP
     pdf.save().moveTo(left, top).lineTo(right, top).lineWidth(0.4).strokeColor(RULE).stroke().restore()
-    text(`${paper.footer.printed} · ${paper.meta.title}`, left, top + 4, { size: 7, color: MUTED, width: width - 100 })
-    text(`${paper.footer.promise} ${paper.footer.scan}`, left, top + 14, { size: 7, color: MUTED, width: width - 100 })
+    // One line each: a long name never runs into the line under it.
+    pdf.font(REGULAR).fontSize(7).fillColor(MUTED)
+    oneLine(pdf, `${paper.footer.printed} · ${paper.meta.title}`, left, top + 4, width - 100)
+    oneLine(pdf, `${paper.footer.promise} ${paper.footer.scan}`, left, top + 14, width - 100)
     text(pageLabel(paper.footer.page, index - range.start + 1, range.count), right - 96, top + 4, { size: 7.5, color: MUTED, width: 96, align: 'right' })
     pdf.page.margins.bottom = savedBottom
   }

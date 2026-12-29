@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { OverrideNeededError, overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
@@ -83,7 +83,7 @@ async function requestAndWorkOrder(caller: CommandCaller, requestId: string) {
 async function officeRequest(caller: CommandCaller, requestId: string): Promise<CorrectionRequest> {
   const context = officeOf(caller)
   const { request, workOrder } = await requestAndWorkOrder(caller, requestId)
-  if (!request || !workOrder || !mayScan(context, PRODUCTION_SCAN_CORRECT, workOrder)) throw new NotFoundError('Correction request not found.')
+  if (!request || !workOrder || !mayScan(context, PRODUCTION_SCAN_CORRECT, workOrder)) throw new NotFoundError('Correction request not found.', 'Richiesta di correzione non trovata.')
   return request
 }
 
@@ -91,7 +91,7 @@ async function officeRequest(caller: CommandCaller, requestId: string): Promise<
 async function floorRequest(caller: CommandCaller, requestId: string): Promise<{ context: FloorContext; request: CorrectionRequest }> {
   const context = floorOf(caller)
   const { request, workOrder } = await requestAndWorkOrder(caller, requestId)
-  if (!request || !workOrder || !mayScan(context, 'floor.lead', workOrder)) throw new NotFoundError('Correction request not found.')
+  if (!request || !workOrder || !mayScan(context, 'floor.lead', workOrder)) throw new NotFoundError('Correction request not found.', 'Richiesta di correzione non trovata.')
   return { context, request }
 }
 
@@ -226,7 +226,7 @@ async function approveRequest<Answer>(caller: CommandCaller, named: CorrectionRe
     sameVersion(request, input.version)
     await scanWorkOrderLock(tx, decider.tenantId, request.workOrderId)
     const locked = await lockBundleForScan(tx, request.bundleId)
-    if (!locked) throw new NotFoundError('Correction request not found.')
+    if (!locked) throw new NotFoundError('Correction request not found.', 'Richiesta di correzione non trovata.')
     await lockBundleScans(tx, decider.tenantId, request.siteId, request.bundleId)
     // owr-s5-ov-c1 (BLOCKS.md C15, BUG): an approved correction mends a count and passes a hold (a quality hold, the work order
     // ON_HOLD), as the first piece's hold lets it (correctionApprovalRefusal: isMendable; …_production_floor_overrides_guards). Before,
@@ -326,7 +326,7 @@ export async function floorApproveCorrection(caller: CommandCaller, requestId: s
 export async function floorRefuseCorrection(caller: CommandCaller, requestId: string, body: { readonly version: number; readonly reason: CorrectionRefusalReason; readonly note?: string | undefined }, options: DecisionOptions) {
   const { context, request } = await floorRequest(caller, requestId)
   const words = body.note?.trim() || null
-  if (correctionRefusalNeedsWords(body.reason, words)) throw new ValidationError('Say in a few words why it is refused.', [{ path: 'body/note', message: 'Required with OTHER.' }])
+  if (correctionRefusalNeedsWords(body.reason, words)) throw new ValidationError('Say in a few words why it is refused.', [{ path: 'body/note', ...inWords('Required with OTHER.', 'Obbligatorio con OTHER.') }], 'Di’ in poche parole perché la rifiuti.')
   return refuseRequest(caller, request, { note: correctionRefusalNote(body.reason, words), version: body.version }, await floorDecider(caller, context), options, decidedOnTablet)
 }
 

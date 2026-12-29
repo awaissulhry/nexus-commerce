@@ -71,6 +71,8 @@ export function getMaterial(api: ApiClient, materialId: string): Promise<Materia
 
 /** A new material as the dialog sends it (the API fills what the kind defaults). */
 export interface NewMaterialBody {
+  /** Its colours, where they are known already (a product's own). */
+  colours?: { code: string; name: string }[]
   companyId: string | null
   code: string
   name: string

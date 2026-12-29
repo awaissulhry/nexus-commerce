@@ -484,7 +484,7 @@ export async function announceDocument(app: FastifyInstance, request: FastifyReq
   const session = portalSessionOf(request)
   assertMayUpload(request, session)
   // B-W2b-160 (FV1:02): an upload from outside waits for the virus scanner in a live environment (GATE-SPEND).
-  assertOutsideUploadsOpen()
+  await assertOutsideUploadsOpen(request)
   const checked = checkUploadDetails(body, await portalDay(request, now))
   if (!checked.ok) throw new ValidationError('The document is not valid.', [...checked.issues])
   const target = await targetOf(request, session, body)

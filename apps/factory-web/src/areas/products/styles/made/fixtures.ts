@@ -16,10 +16,10 @@ export const departments: Department[] = FIXED_DEPARTMENTS.map((one) => ({ ...on
 export const tile = (no: number, stepId: string | null = `s${no}`): Tile => ({ key: stepId ?? `new-${no}`, stepId, departmentId: `d${no}` })
 export const base = [tile(1), tile(2), tile(4), tile(5), tile(6)]
 export const bom = demoBom()
-export const routing = { ...demoRouting(), steps: base.map((one, index) => ({ ...demoRouting().steps[0]!, id: one.stepId!, seq: (index + 1) * 10, department: { id: one.departmentId, number: index + 1 } })) } as RoutingView
-export const facts: Facts = { bom, routing, departments, amount: (value, uom) => `${value} ${uom}` }
+export const routing = { ...demoRouting(), steps: base.map((one, index) => ({ ...demoRouting().steps[0]!, id: one.stepId!, seq: (index + 1) * 10, standardMinutes: '0', department: { id: one.departmentId, number: index + 1 } })) } as RoutingView
+export const facts: Facts = { bom, routing, departments, amount: (value, uom) => `${value} ${uom}`, minutes: (value) => `${value} min` }
 const nothing = () => undefined
-export const actions: MadeActions = { onRetry: nothing, onSelect: nothing, onMove: nothing, onPlace: nothing, onTakeOut: nothing, onAddDepartment: nothing, onTemplates: nothing, onTemplate: nothing, onAmount: nothing, onSizeAmount: nothing, onOut: nothing, onTick: nothing, onTake: nothing, onPicked: nothing, onSwap: nothing, onSwapColour: nothing, onFind: nothing, onAdd: nothing, onDropNew: nothing, onUndoAll: nothing, onSave: nothing, onKeep: nothing, onAgain: nothing }
+export const actions: MadeActions = { onRetry: nothing, onSelect: nothing, onMove: nothing, onPlace: nothing, onTakeOut: nothing, onAddDepartment: nothing, onUsual: nothing, onMinutes: nothing, onColourOf: nothing, onRowColour: nothing, onNewMaterial: () => Promise.resolve({ problem: 'bom.new.problem.other' }), onTemplates: nothing, onTemplate: nothing, onAmount: nothing, onSizeAmount: nothing, onOut: nothing, onTick: nothing, onTake: nothing, onPicked: nothing, onSwap: nothing, onSwapColour: nothing, onFind: nothing, onAdd: nothing, onDropNew: nothing, onUndoAll: nothing, onSave: nothing, onKeep: nothing, onAgain: nothing }
 export const inUse = demoStyle().revisions.find((one) => one.status === 'RELEASED')!
 export const model = (change: Partial<MadeModel> = {}): MadeModel => ({
   style: { id: 'style-1', name: 'Made-up suit', archived: false },
@@ -40,6 +40,7 @@ export const model = (change: Partial<MadeModel> = {}): MadeModel => ({
   templates: null,
   found: null,
   colours: null,
+  product: [{ id: 'c1', code: 'BLK', name: 'Black' }, { id: 'c2', code: 'RED', name: 'Red' }],
   selected: null,
   patterns: [],
   busy: false,
@@ -51,7 +52,7 @@ export const model = (change: Partial<MadeModel> = {}): MadeModel => ({
 
 export const draft = (change: Partial<Draft>): Draft => ({ ...NO_CHANGE, ...change })
 export const plain = bom.lines.find((line) => !line.sizeDependent)!
-const change = draft({ route: added(base, 'd3', 'new-1'), amounts: { [plain.id]: '7' } })
+const change = draft({ route: added(base, 'd3', 'new-1', departments), amounts: { [plain.id]: '7' }, minutes: { s2: '25', 'new-1': '40' } })
 const waits = (number: string, change: Partial<Look['orders'][number]> = {}): Look['orders'][number] => ({ id: `o-${number}`, number, version: 2, yesTo: null, why: null, takes: true, mayTick: true, ...change })
 /** Three orders wait: one takes the change, the customer of one said yes to the version it has, a part of one left already. */
 export const look: Look = {
@@ -70,6 +71,7 @@ export const designScreen = defineDesignScreen<MadeModel>({
   title: 'Product › How it is made',
   view: ({ model: made }) => createElement(WithMessages, { namespaces: [MADE_NS, 'products'] }, createElement(MadeView, { model: made, actions })),
   cases: [
+    { id: 'first', label: 'A new product: no route and no material yet', model: model({ revision: { ...inUse, status: 'DRAFT' }, route: [], bom: { status: 'ready', value: { ...bom, lines: [] } }, routing: { status: 'ready', value: { ...routing, steps: [] } }, templates: [], found: [] }), note: 'The line for the first material stands open; the ready routes offer every department, in order.' },
     { id: 'orders', label: 'Orders wait: who takes it', model: { ...changed, look }, note: 'A tick takes an order along or leaves it; a lock is a fact.' },
     { id: 'older', label: 'Orders on an older version', model: model({ who: { ...model().who!, older: [{ id: 'o7', number: 'SO-7', version: 1, yesTo: 1, why: 'YES', mayTake: true }, { id: 'o8', number: 'SO-8', version: 2, yesTo: null, why: null, mayTake: true }, { id: 'o9', number: 'SO-9', version: 1, yesTo: null, why: 'SHIPPED', mayTake: false }] } }) },
     { id: 'certificate', label: 'The certificate is touched', model: { ...changed, look: { ...look, certificates: [{ number: 'CE-DEMO-1' }], empty: ['COLOUR', 'MINUTES'], checker: 'Quinta' }, lookFirst: true } },

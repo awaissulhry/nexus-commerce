@@ -14,6 +14,7 @@ import {
   type RepairKind,
   type RepairStage,
 } from '@nexus/factory-domain/sales/repairs/rules'
+import { canNumber } from '../../../platform/numbering/first-use'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -378,7 +379,7 @@ export async function previewRepair(caller: CommandCaller, body: CreateBody) {
     const now = serverClock.now()
     const { plan, problems, conflicts } = await planRepair(client, context, body, now)
     if (plan && !mayOn(context, SALES_REPAIRS_MANAGE, plan)) throw new NotFoundError('Customer not found.')
-    const numbering = plan ? await client.numberSeries.findFirst({ where: { companyId: plan.companyId, kind: REPAIR_NUMBER_KIND, status: 'ACTIVE' }, select: { id: true } }) : null
+    const numbering = plan ? await canNumber(client, plan.companyId, REPAIR_NUMBER_KIND) : false
     const all = [...problems, ...conflicts.map((message) => ({ path: 'conflict', message })), ...(plan && !numbering ? [{ path: 'company/numbering', message: 'The company has no active REPAIR number series: an administrator adds one under Numbering.' }] : [])]
     // FR-1: the serial's repairs the person may see (each its own customer), our garment's facts only when they reach it.
     const history = plan?.serial ? await historyOf(client, actorOf(context), plan.serial, null) : []

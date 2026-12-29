@@ -1,11 +1,12 @@
 import type { FastifyRequest } from 'fastify'
 import { FILES_MANAGE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
 import type { CommandCaller } from '../../core/command'
 import { SYSTEM_ACTOR_ID, type SystemContext } from '../../core/context'
 import { completeUpload, requestUpload } from '../files/files'
+import type { Room } from '../files/room'
 import { assertOutsideUploadsOpen } from '../files/multipart/outside'
 import { isPageType, normaliseContentType, PAGE_TYPE_WORDS, type FileStatus } from '../files/rules' // B-TH-084: isPageType, PAGE_TYPE_WORDS
 import { processFiles } from '../files/service'
@@ -58,10 +59,21 @@ async function uploadingShare(request: FastifyRequest) {
 
 const fileOf = (file: { id: string; originalName: string; contentType: string; sizeBytes: number; status: FileStatus }) => ({ id: file.id, originalName: file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes, status: file.status })
 
+/** What may come through links to one record in a day, taken out or never sent to its end included: whoever has the link may send, and nobody knows who that is. */
+const MAX_A_DAY = 100
+const DAY_MS = 24 * 60 * 60_000
+const ofTheDay = (share: { readonly recordType: string; readonly recordId: string; readonly partyId: string }): Room => ({
+  at: share.recordId,
+  where: { recordType: share.recordType, recordId: share.recordId, partyId: share.partyId, kind: 'ATTACHMENT', visibility: { has: 'LINK' }, createdById: null, createdAt: { gte: new Date(Date.now() - DAY_MS) } },
+  most: MAX_A_DAY,
+  forGood: true,
+  full: () => new InvalidStateError(`${MAX_A_DAY} files came through this link today: send the others tomorrow, or to your contact.`),
+})
+
 /** POST /link/share/files. */
 export async function announceShareUpload(request: FastifyRequest, body: ShareUpload, idempotencyKey?: string) {
   // B-W2b-160 (FV1:02): an upload from outside waits for the virus scanner in a live environment (GATE-SPEND).
-  assertOutsideUploadsOpen()
+  await assertOutsideUploadsOpen(request)
   const { link, share } = await uploadingShare(request)
   const contentType = normaliseContentType(body.contentType)
   const problems = [
@@ -80,6 +92,7 @@ export async function announceShareUpload(request: FastifyRequest, body: ShareUp
     // B-TH-083: the tick files it as a measurement sheet.
     { companyId: share.companyId, recordType: share.recordType, recordId: share.recordId, kind: 'ATTACHMENT', originalName: body.originalName, contentType, sizeBytes: body.sizeBytes, sha256: body.sha256, visibility: ['OFFICE', 'LINK'], partyId: share.partyId, ...(body.measurementSheet ? { measurementSheet: true } : {}) },
     idempotencyKey,
+    { room: ofTheDay(share) },
   )
   return { file: fileOf(answer.file), upload: answer.upload }
 }

@@ -19,7 +19,7 @@ import {
   draftHeld,
   EMPTY_DRAFT,
   holidayRows,
-  nationalDaysIn,
+  loadedWords, townDayMissing,
   normalWeek,
   sitesWords,
   weekChanged,
@@ -135,7 +135,7 @@ function Body({ model, actions }: { model: CompanyCalendarsModel; actions?: Comp
           {model.sites.map((entry) => (
             <li key={entry.site.id}>
               <Link href={`${model.prefix}/planning/settings?site=${encodeURIComponent(entry.site.id)}&tab=calendars`}>{t('acal.siteLink', { code: entry.site.code, name: entry.site.name })}</Link>
-              <span className="fw-acal-hint"> · {entry.calendar ? t('acal.siteOwn', { count: entry.days.length }) : t('acal.siteFollows')}</span>
+              <span className="fw-acal-hint"> · {entry.calendar ? t('acal.siteOwn', { count: entry.days.length }) : t('acal.siteFollows')}{entry.site.abroad && model.days.some((day) => day.byItself) ? ` · ${t('acal.siteAbroad')}` : ''}</span>
             </li>
           ))}
         </ul>
@@ -167,7 +167,7 @@ function Body({ model, actions }: { model: CompanyCalendarsModel; actions?: Comp
     const own = model.days.find((day) => day.date === from && day.kind !== 'WORKING')
     setDialog({ ...EMPTY_DRAFT, from, to: to === from ? '' : to, name: own && !to ? own.name : '', kind: own?.kind === 'CLOSURE' ? 'CLOSURE' : to && to !== from ? 'CLOSURE' : 'HOLIDAY' })
   }
-  const loaded = nationalDaysIn(model.days, model.year)
+  const loaded = loadedWords(model.days, model.year)
 
   return (
     <div className="fw-acal">
@@ -218,7 +218,20 @@ function Body({ model, actions }: { model: CompanyCalendarsModel; actions?: Comp
               </span>
             }
           >
-            {loaded > 0 && <p className="fw-acal-hint">{t('acal.loadedAlready', { count: loaded, year: model.year })}</p>}
+            {loaded && <p className="fw-acal-hint">{t(loaded.key, loaded.params)}</p>}
+            {model.calendar && townDayMissing(model.days, model.year) ? (
+              <p className="fw-acal-hint">
+                {t('acal.town.ask')}{' '}
+                <Button size="sm" variant="quiet" heldReason={held} onClick={() => setDialog({ ...EMPTY_DRAFT, name: t('acal.town.name') })}>
+                  <CalendarPlus size={14} aria-hidden /> {t('acal.town.add')}
+                </Button>
+              </p>
+            ) : null}
+            {model.promises && model.promises.count > 0 ? (
+              <Banner tone="warning" title={t('acal.promises.title', { count: model.promises.count })}>
+                {t(model.promises.count > model.promises.first.length ? 'acal.promises.some' : 'acal.promises.all', { orders: model.promises.first.map((order) => `${order.number} (${dateWords(order.day)})`).join(', ') })}
+              </Banner>
+            ) : null}
             {rows.length === 0 ? (
               <EmptyState icon={<CalendarDays size={20} aria-hidden />} title={t('acal.list.empty', { year: model.year })} description={t('acal.list.emptyBody', { year: model.year })} />
             ) : (

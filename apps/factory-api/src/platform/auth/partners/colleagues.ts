@@ -249,7 +249,7 @@ export async function resendColleagueInvitation(app: FastifyInstance, request: F
   const outcome = await p.auth.command(
     contextOf(app, request, session),
     { name: 'portal.resendInvitation', idempotencyKey, input: { userId, version: body.version, sessionId: session.id }, record: { type: 'User', id: userId, expectedVersion: body.version } },
-    (tools) => inviteInCommand(tools, { partyId: session.partyId, companyId: session.company.id, email: person.email, displayName: person.displayName, locale: person.locale === 'en' ? 'en' : 'it', choice, onToken: (token) => (link.token = token) }, { actorId: session.userId, byPartner: true }),
+    (tools) => inviteInCommand(tools, { partyId: session.partyId, companyId: session.company.id, email: person.email, displayName: person.displayName, locale: person.locale === 'en' ? 'en' : 'it', choice, onToken: (token) => (link.token = token), replaces: true }, { actorId: session.userId, byPartner: true }),
   )
   if (outcome.replayed) return { invitation: outcome.result.invitation, delivery: 'already_sent' as const }
   return { invitation: outcome.result.invitation, delivery: await mailAfterAnswer(p.auth, request, session.tenantId, outcome.result, () => mailInvitation(p.auth, request, { tenantId: session.tenantId, companyId: session.company.id, invitedBy: `${session.person.displayName} (${session.party.name})`, result: outcome.result, roleKey: choice.roleKey, token: link.token })) }

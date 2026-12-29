@@ -3,6 +3,7 @@ import { BUSINESS_TIME_ZONE, type BusinessDate } from '../../core/time'
 import { formatDate, formatDateTime, formatMoney, formatQuantity, formatUnitPrice } from '../../documents/format'
 import { DOCUMENT_WORDS } from '../../documents/i18n'
 import type { DocumentLanguage } from '../../documents/model'
+import { unitShort } from '../../product/units/words'
 import { Dec, type Decimal, type DecimalInput } from '../../tax/decimal'
 import { quantityText } from '../ledger/moves'
 import type { ValuationMethod } from '../ledger/valuation'
@@ -161,8 +162,8 @@ export function countSheetPaper(count: PaperCount, lines: readonly SheetLine[], 
         { label: c.line, width: 50, align: 'right' },
         { label: c.location, width: 110, align: 'left' },
         { label: c.item, width: 110, align: 'left' },
-        { label: c.description, width: 190, align: 'left' },
-        { label: c.colour, width: 70, align: 'left' },
+        { label: c.description, width: 170, align: 'left' },
+        { label: c.colour, width: 90, align: 'left' },
         { label: c.lot, width: 110, align: 'left' },
         { label: c.hide, width: 100, align: 'left' },
         { label: c.expected, width: 85, align: 'right' },
@@ -173,8 +174,8 @@ export function countSheetPaper(count: PaperCount, lines: readonly SheetLine[], 
         { label: c.line, width: 50, align: 'right' },
         { label: c.location, width: 120, align: 'left' },
         { label: c.item, width: 120, align: 'left' },
-        { label: c.description, width: 210, align: 'left' },
-        { label: c.colour, width: 75, align: 'left' },
+        { label: c.description, width: 190, align: 'left' },
+        { label: c.colour, width: 95, align: 'left' },
         { label: c.lot, width: 115, align: 'left' },
         { label: c.hide, width: 105, align: 'left' },
         { label: c.counted, width: 150, align: 'right' },
@@ -183,7 +184,8 @@ export function countSheetPaper(count: PaperCount, lines: readonly SheetLine[], 
   const rows = lines.map((line) => {
     const cells = [String(line.seq), line.location, line.itemCode, line.itemName, line.colour ?? '', line.lot ?? '', line.hide ?? '']
     if (options.withExpected) cells.push(formatQuantity(quantityText(line.expected), language))
-    cells.push('', line.uom)
+    // The unit in words, as people count in it; what is counted is not known yet.
+    cells.push('', unitShort(line.uom, language, '2'))
     return cells
   })
   const title = `${words.sheetTitle} ${count.number}`
@@ -339,16 +341,16 @@ export function valuedListPaper(count: PaperCount, list: ValuedList, company: Pa
   const c = words.columns
   const columns: PaperColumn[] = [
     { label: c.item, width: 100, align: 'left' },
-    { label: c.description, width: 175, align: 'left' },
-    { label: c.kind, width: 75, align: 'left' },
-    { label: c.colour, width: 55, align: 'left' },
+    { label: c.description, width: 160, align: 'left' },
+    { label: c.kind, width: 70, align: 'left' },
+    { label: c.colour, width: 85, align: 'left' },
     { label: c.lot, width: 105, align: 'left' },
     { label: c.hides, width: 45, align: 'right' },
     { label: c.quantity, width: 85, align: 'right' },
-    { label: c.uom, width: 40, align: 'left' },
+    { label: c.uom, width: 45, align: 'left' },
     { label: c.unitCost, width: 85, align: 'right' },
     { label: c.method, width: 85, align: 'left' },
-    { label: c.value, width: 150, align: 'right' },
+    { label: c.value, width: 135, align: 'right' },
   ]
   const rows = list.rows.map((row) => [
     row.itemCode,
@@ -358,7 +360,7 @@ export function valuedListPaper(count: PaperCount, list: ValuedList, company: Pa
     row.lot ?? '',
     row.hides > 0 ? String(row.hides) : '',
     formatQuantity(row.quantity, language),
-    row.uom,
+    unitShort(row.uom, language, row.quantity),
     row.unitCost === null ? words.noCost : formatUnitPrice(row.unitCost, language),
     row.method === null ? '' : words.method[row.method],
     row.value === null ? '' : formatMoney(row.value, row.currency, language),

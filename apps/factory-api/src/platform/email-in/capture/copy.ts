@@ -22,7 +22,7 @@ export async function copyMailFiles(runtime: EmailInRuntime, caller: CommandCall
   const rows = await caller.withClient((client) =>
     client.storedFile.findMany({
       where: { id: { in: kept.map((part) => part.fileId!) }, recordType: 'InboundEmail', recordId: mail.id, status: 'AVAILABLE' },
-      select: { id: true, originalName: true, contentType: true, sizeBytes: true, sha256: true, storeAccountId: true, storageKey: true },
+      select: { id: true, originalName: true, contentType: true, sizeBytes: true, sha256: true, storeAccountId: true, storageKey: true, scanStatus: true, scanEngine: true },
     }),
   )
   const files = runtime.files()
@@ -33,7 +33,7 @@ export async function copyMailFiles(runtime: EmailInRuntime, caller: CommandCall
       if (!row) continue
       const body = await files.storage.read(caller, row.storeAccountId, row.storageKey, row.sizeBytes)
       if (!body) throw new ConflictError(`The attachment ${row.originalName} of this mail is missing from the file store.`)
-      copies.push(await putPart(files, caller, { tenantId: context.tenantId, companyId, storeAccountId: row.storeAccountId }, { name: row.originalName, contentType: row.contentType, body, sha256: row.sha256 }))
+      copies.push(await putPart(files, caller, { tenantId: context.tenantId, companyId, storeAccountId: row.storeAccountId }, { name: row.originalName, contentType: row.contentType, body, sha256: row.sha256, scannedBy: row.scanStatus === 'CLEAN' ? row.scanEngine : null }))
     }
   } catch (error) {
     if (error instanceof GatewayRefusal || error instanceof GatewayCallFailed) throw new ApiError('not_ready', 'The file store is not available right now; nothing was changed. Try again shortly.')

@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { inBoth, type CheckResult } from '../../core/overrides'
 import { decimalOf } from '../../product/units/units'
 import { REASON_CODE } from '../scans/reasons'
@@ -390,12 +390,12 @@ export interface TypeDraft {
 /** The problems of a type's fields, each at its field. */
 export function typeDraftProblems(draft: TypeDraft): Issue[] {
   const problems: Issue[] = []
-  if (draft.code !== undefined && !REASON_CODE.test(draft.code)) problems.push({ path: 'code', message: 'A code is 2 to 40 upper-case letters, digits and underscores, starting with a letter (a code of the help-call reason list).' })
+  if (draft.code !== undefined && !REASON_CODE.test(draft.code)) problems.push({ path: 'code', ...inWords('A code is 2 to 40 upper-case letters, digits and underscores, starting with a letter (a code of the help-call reason list).', 'Un codice ha da 2 a 40 lettere maiuscole, cifre e trattini bassi, e comincia con una lettera (un codice della lista dei motivi di chiamata).') })
   const minutes = draft.escalateAfterMinutes
   if (minutes !== undefined && minutes !== null && (!Number.isInteger(minutes) || minutes < CALL_LIMITS.escalateMinutes.min || minutes > CALL_LIMITS.escalateMinutes.max)) {
-    problems.push({ path: 'escalateAfterMinutes', message: `Escalate after ${CALL_LIMITS.escalateMinutes.min} to ${CALL_LIMITS.escalateMinutes.max} minutes, or never.` })
+    problems.push({ path: 'escalateAfterMinutes', ...inWords(`Escalate after ${CALL_LIMITS.escalateMinutes.min} to ${CALL_LIMITS.escalateMinutes.max} minutes, or never.`, `Avvisa il livello sopra dopo ${CALL_LIMITS.escalateMinutes.min}-${CALL_LIMITS.escalateMinutes.max} minuti, o mai.`) })
   }
-  if (draft.sortOrder !== undefined && (!Number.isInteger(draft.sortOrder) || draft.sortOrder < 0)) problems.push({ path: 'sortOrder', message: 'The order is a whole number from 0.' })
+  if (draft.sortOrder !== undefined && (!Number.isInteger(draft.sortOrder) || draft.sortOrder < 0)) problems.push({ path: 'sortOrder', ...inWords('The order is a whole number from 0.', 'L’ordine è un numero intero da 0 in su.') })
   return problems
 }
 

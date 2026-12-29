@@ -1,5 +1,6 @@
 'use client'
 
+import { pageLanguage } from '../../api/shape-sentence'
 import { useMemo, useRef, useState } from 'react'
 import type { ApiClient } from '../../api/client'
 import { isApiError } from '../../api/errors'
@@ -73,7 +74,8 @@ export function uploadRefusalOf(error: unknown): { readonly ns: 'records' | 'vie
   if (!isApiError(error)) return { ns: 'records', key: 'files.problem.failed' }
   if (error.kind === 'forbidden') return { ns: 'view', key: 'upload.refused.forbidden' }
   if (error.kind === 'not_found') return { ns: 'view', key: 'upload.refused.notFound' }
-  const detail = error.issues.find((issue) => issue.message)?.message ?? error.message
+  const said = error.issues.find((issue) => issue.message)
+  const detail = said?.words?.[pageLanguage()] ?? said?.message ?? error.message
   if ((error.kind === 'invalid' || error.kind === 'conflict') && detail) return { ns: 'view', key: 'upload.refused.invalid', params: { detail } }
   return { ns: 'records', key: 'files.problem.failed' }
 }

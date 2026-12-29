@@ -8,6 +8,8 @@ import { DATABASE_POOL, insideTransactionOn, loadFactoryEnv } from './env'
 import { assertNoFakeAccountsInProduction } from './platform/gateway/boot'
 import { createOfficeAuth } from './platform/auth/sessions/office-auth'
 import { watchPushKeys } from './platform/notifications/push/key-print'
+import { processScanner } from './platform/files/scan/service'
+import { watchScanner } from './platform/files/scan/watch'
 
 // The env loader runs first: it refuses a wrong environment before anything opens a connection.
 const env = loadFactoryEnv()
@@ -92,6 +94,10 @@ endOnUncaught({
     await database.close()
   },
 })
+
+// The doors for files from outside open when the virus scanner works, and only then (scan/watch.ts).
+const scanner = processScanner()
+if (scanner?.kind === 'clamav') void watchScanner({ scanner, log: app.log }).look()
 
 let closing = false
 async function shutdown(signal: string): Promise<void> {

@@ -77,7 +77,7 @@
   color: var(--nds-text);
 }
 .nds-banner.success.success[data-done][data-stands='foot'] {
-  bottom: max(var(--fw-done-off, var(--nds-space-12)), env(safe-area-inset-bottom));
+  bottom: max(var(--fw-done-off, calc(var(--fw-foot-bar, 0px) + var(--nds-space-12))), env(safe-area-inset-bottom));
 }
 .nds-banner.success.success[data-done][data-stands='top'] {
   top: max(var(--fw-done-off, var(--nds-space-12)), env(safe-area-inset-top));

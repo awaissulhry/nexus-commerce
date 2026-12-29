@@ -6,7 +6,7 @@ import { businessDate } from '@nexus/factory-domain/core/time'
 import { legalProblems } from '@nexus/factory-domain/documents/legal'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_RECEIVE, INVENTORY_REVERSE } from '@nexus/factory-domain/inventory/permissions'
-import { expectedBaseOf, lineDifference } from '@nexus/factory-domain/inventory/receipts/rules'
+import { expectedBaseOf, isAreaUnit, lineDifference } from '@nexus/factory-domain/inventory/receipts/rules'
 import { supplierLanguageOf } from '@nexus/factory-domain/purchasing/orders'
 import { Dec, ZERO } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
@@ -57,7 +57,9 @@ export async function deliveryWindow(caller: CommandCaller, query: { readonly pu
       if (expected.isZero() || (difference.complete && before.gt(0))) return []
       const item = items.get(line.itemId)!
       const base = new Dec(line.baseQuantity.toString())
-      const inUnit = (value: InstanceType<typeof Dec>) => quantityText(base.gt(0) ? value.times(line.quantity.toString()).dividedBy(base) : value)
+      // Hides are measured, also when the order counts them: their area stands in the material's own unit (as at the door).
+      const measured = item.tracking === 'HIDE' && !isAreaUnit(line.uom)
+      const inUnit = (value: InstanceType<typeof Dec>) => quantityText(base.gt(0) && !measured ? value.times(line.quantity.toString()).dividedBy(base) : value)
       const colour = line.itemColourId ? colours.get(line.itemColourId) : undefined
       const found = usual.get(placeKey(line))
       return [
@@ -67,8 +69,8 @@ export async function deliveryWindow(caller: CommandCaller, query: { readonly pu
           item: { id: item.id, code: item.code, name: item.name, kind: item.kind, tracking: item.tracking, baseUom: item.baseUom },
           colour: colour ? { id: colour.id, name: colour.name } : null,
           supplierCode: codes.get(line.id) ?? null,
-          uom: line.uom,
-          ordered: quantityText(line.quantity.toString()),
+          uom: measured ? item.baseUom : line.uom,
+          ordered: quantityText(measured ? base : line.quantity.toString()),
           open: inUnit(Dec.max(ZERO, expected.minus(before))),
           cameBefore: inUnit(before),
           hides: item.tracking === 'HIDE' && line.estimatedHides !== null ? Math.max(0, line.estimatedHides - (earlier.get(line.id)?.hides ?? 0)) : null,

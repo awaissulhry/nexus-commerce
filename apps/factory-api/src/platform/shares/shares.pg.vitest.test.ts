@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { SHARE_FIELDS } from '@nexus/factory-domain/shares/rules'
@@ -229,6 +229,15 @@ describe('a designer invited to an order: shared fields, files and the thread, c
     // B-TH-084: an SVG is refused in words that name the way out.
     expect(pathsOf(await viaLink(token, 'POST', '/link/share/files', { originalName: 'Logo.svg', contentType: 'image/svg+xml', sizeBytes: 10, sha256: 'a'.repeat(64) }, 400))).toEqual(['body/contentType'])
     // ---- end B-TH-083
+    // Whoever has the link may send: a hundred files in a day, the two above among them.
+    const more = (count: number) =>
+      admin(
+        `BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO "StoredFile" SELECT (jsonb_populate_record(NULL::"StoredFile", to_jsonb(f) || jsonb_build_object('id', gen_random_uuid(), 'storageKey', f."storageKey" || '-' || gen_random_uuid(), 'seriesId', gen_random_uuid(), 'status', 'DELETED', 'deletedAt', now()))).* FROM "StoredFile" f, generate_series(1, ${count}) WHERE f.id = '${announced.file.id}'; COMMIT`,
+      )
+    const next = () => ({ originalName: 'One more.pdf', contentType: 'application/pdf', sizeBytes: bytes.length, sha256: createHash('sha256').update(randomUUID()).digest('hex') })
+    await more(97)
+    await viaLink(token, 'POST', '/link/share/files', next(), 201)
+    expect(JSON.stringify(await viaLink(token, 'POST', '/link/share/files', next(), 409))).toContain('100 files came through this link today')
   })
 
   it('"E-mail me": a post of another invited person mails the designer, never the writer; switched off, nothing', async () => {

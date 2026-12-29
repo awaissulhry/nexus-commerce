@@ -1,7 +1,7 @@
 import { crc32, deflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { sheetPaper, type SheetFacts } from '@nexus/factory-domain/product/sheet/paper'
-import { pdfFlatText, pdfPageCount } from '../../../platform/documents/testing/pdf-text'
+import { pdfFlatText, pdfPageCount, pdfStreams } from '../../../platform/documents/testing/pdf-text'
 import { renderSheet } from './pdf'
 
 /**
@@ -88,5 +88,25 @@ describe('the product sheet PDF (owr-s4-5 step 3)', () => {
       expect(text).not.toContain('€')
       expect(text).not.toMatch(/\d+[.,]\d{2}\b/)
     }
+  })
+
+  it('reads many materials: they take the lines they need on the one page, and are never pressed together', async () => {
+    const materials = ['Kangaroo leather, full grain, chrome tanned, 0.9 to 1.1 mm', 'Three-dimensional breathing mesh lining', 'Elastic fabric with aramid fibres in two directions', 'Bovine leather, perforated']
+    const paper = sheetPaper({ ...facts, materials }, 'office')
+    const body = await renderSheet(paper, { front: null, back: null }, new Date('2026-11-17T08:00:00.000Z'))
+    expect(pdfPageCount(body)).toBe(1)
+    expect(pdfFlatText(body).replace(/ /g, '')).toContain(materials.join(' · ').replace(/ /g, ''))
+    const scales = pdfStreams(body).flatMap((stream) => [...stream.matchAll(/([\d.]+) Tz\b/g)].map((match) => Number(match[1])))
+    expect(Math.min(100, ...scales)).toBeGreaterThanOrEqual(75)
+  })
+
+  it('says how many more there are when even the smallest letters do not hold them all, and the other rows stay on the page', async () => {
+    const materials = Array.from({ length: 40 }, (_, index) => `Made-up leather number ${index + 1}, full grain, chrome tanned`)
+    const body = await renderSheet(sheetPaper({ ...facts, materials }, 'office'), { front: null, back: null }, new Date('2026-11-17T08:00:00.000Z'))
+    const text = pdfFlatText(body)
+    expect(pdfPageCount(body)).toBe(1)
+    expect(text).toMatch(/\+\d+/)
+    const places = pdfStreams(body).flatMap((stream) => [...stream.matchAll(/([-\d.]+) ([-\d.]+) Tm\b/g)].map((match) => Number.parseFloat(match[2]!)))
+    expect(Math.min(...places)).toBeGreaterThan(20)
   })
 })

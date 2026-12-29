@@ -142,6 +142,7 @@ function Things({ facts, draft, actions }: { readonly facts: DeliveryFacts; read
                 </td>
                 <td className="fw-bn-num" data-label={t('came.col.due')}>
                   {counted(quantity(line.open, locale), t(`uom.${line.uom}`))}
+                  {leather && line.hides ? <span className="fw-bn-hint">{t('came.about', { count: line.hides })}</span> : null}
                   {Number(line.cameBefore) > 0 ? <span className="fw-bn-hint">{t('came.before', { quantity: quantity(line.cameBefore, locale) })}</span> : null}
                 </td>
                 <td className="fw-bn-num" data-label={t('came.col.came')}>

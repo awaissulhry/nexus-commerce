@@ -192,7 +192,7 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
     stageOf = () => ({ kind: 'RELEASE', check })
     garments = inspection.lotSize
   } else {
-    if (!mayOn(context, QUALITY_INSPECTIONS_RECORD, header) || (context.audience === 'floor' && !mayScan(context, PRODUCTION_SCAN, header))) throw new ForbiddenError("This needs a right your role does not hold over the work order's company and site.")
+    if (!mayOn(context, QUALITY_INSPECTIONS_RECORD, header) || (context.audience === 'floor' && !mayScan(context, PRODUCTION_SCAN, header))) throw new ForbiddenError("This needs a right your role does not hold over the work order's company and site.", 'Per questo serve un permesso che il tuo ruolo non ha per la società e lo stabilimento di questo ordine di lavoro.')
     const operationId = facts.passStepId
     if (!operationId || facts.place.operationId !== operationId || (body.workOrderOperationId !== undefined && body.workOrderOperationId !== operationId)) return refuse(notAtTheCheckRefusal(bundle.code))
     const at = await caller.withClient((db: Reader) => basketStepsAt(db, { workOrder: header, route: facts.route, operationId, bundleId: bundle.id, moves: facts.moves }))

@@ -94,7 +94,8 @@
         "gone": "Questo ordine non è più alla vostra portata. Non è cambiato nulla.",
         "notAllowed": "Questo file non può essere l'immagine. Solo un'immagine o un PDF di questo ordine: mai un file con prezzi né una tabella taglie.",
         "upload": "Il file non è stato caricato. Riprovate o scegliete un altro file.",
-        "failed": "L'immagine non è stata salvata. Riprovate."
+        "failed": "L'immagine non è stata salvata. Riprovate.",
+        "password": "Questo PDF chiede una password: qui nessuno potrebbe vederlo o stamparlo. Salvatelo senza password e mettetelo di nuovo."
       },
       "pick": "Scegliete un'immagine o un PDF…",
       "use": "Usatela come immagine",
@@ -409,7 +410,9 @@
       "openFailed": "Non si può aprire “{name}”. Riprovate.",
       "renameSave": "Salvate il nome",
       "downloadNamed": "Scaricate {name}",
-      "removeNamed": "Togliete {name}"
+      "removeNamed": "Togliete {name}",
+      "viewNamed": "Vedete {name}",
+      "renameNamed": "Rinominate {name}"
     },
     "refused": {
       "oldOffice": "Non aggiunto: i vecchi file Excel (.xls) e Word (.doc) non sono accettati. Salvatelo come .xlsx o .docx, o come PDF."

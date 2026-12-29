@@ -210,6 +210,9 @@ export function confirmBodyOf(page: Pick<OrderPage, 'order' | 'lines'>, draft: A
   }
 }
 
+/** Nobody says yes to lines that do not stand in the window yet: one order without its lines waits (a key), or null. Several orders are named, not read. */
+export const unreadHeld = (orders: readonly { readonly lines: readonly unknown[] | null }[]): string | null => (orders.length === 1 && orders[0]!.lines === null ? 'held.reading' : null)
+
 /** "Confirm all as asked" from Home or the list: the order's version, nothing else (the API confirms the open lines). */
 export const confirmAllBody = (version: number, supplierRef = '', note = ''): PortalConfirmBody => ({ version, mode: 'ALL_AS_ASKED', supplierRef: clean(supplierRef), note: clean(note) })
 

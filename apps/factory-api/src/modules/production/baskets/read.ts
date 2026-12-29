@@ -121,10 +121,10 @@ export function readingRight(context: FloorContext | OfficeContext) {
   const actor = actorOf(context)
   if (context.audience === 'floor') {
     if (holds(actor, PRODUCTION_SCAN)) return PRODUCTION_SCAN
-    throw new ForbiddenError('A basket is read on a floor device signed in to scan.')
+    throw new ForbiddenError('A basket is read on a floor device signed in to scan.', 'Un cesto si legge da un dispositivo di reparto, dopo l’accesso.')
   }
   if (holds(actor, PRODUCTION_BUNDLES_VIEW)) return PRODUCTION_BUNDLES_VIEW
-  throw new ForbiddenError('Reading a basket needs the right to see where the bundles are.')
+  throw new ForbiddenError('Reading a basket needs the right to see where the bundles are.', 'Per leggere un cesto serve il permesso di vedere dove sono i cesti.')
 }
 
 /**

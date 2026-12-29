@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../../lib/api/errors'
+import { supplierByName } from '../supplier-by-name'
+import { useLocale } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useLiveChanges } from '../../../../record-panels/live'
@@ -53,6 +55,7 @@ export function MaterialRecord({ materialId }: { materialId: string }) {
 function Container({ materialId }: { materialId: string }) {
   const api = useOfficeApi()
   const session = useOfficeSession()
+  const locale = useLocale()
   const pathname = usePathname()
   const params = useSearchParams()
   const can = useMemo(() => libraryCan(session.permissions), [session.permissions])
@@ -232,6 +235,16 @@ function Container({ materialId }: { materialId: string }) {
             .then((results) => setSuppliers((now) => (now && now.q === q ? { q, results } : now)))
             .catch(() => setSuppliers({ q, results: [] }))
         },
+        onSupplierMake: session.permissions.includes('parties.manage')
+          ? (name) =>
+              supplierByName(api, name, { language: locale, country: session.company?.country ?? 'IT' }).then(
+                (row) => {
+                  setSuppliers({ q: name, results: [row] })
+                  return row
+                },
+                () => null,
+              )
+          : undefined,
         onDialog: setDialog,
         onDismissNotice: () => setNotice(null),
         onRetrySupplierPrices: loadSources,

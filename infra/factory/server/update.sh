@@ -4,6 +4,8 @@
 #   bash update.sh sha-0123456789               the whole update. It asks you to type YES before anything live changes.
 #   bash update.sh back FOLDER                  back to the build and the data from before an update. FOLDER is the one
 #                                               the update named. It asks you to type BACK first.
+#   bash update.sh scanner                      only the virus scanner: on when the machine can carry it, else off, in words.
+#                                               Every update does this at its end. Nothing else is touched.
 #
 # What it does, in this order:
 #   1. finds the running factory and its settings file (Docker knows both), and says which build runs now;
@@ -13,7 +15,10 @@
 #      them, and counts the rows before and after. When anything is wrong it stops here: the live factory was only read;
 #   5. asks you to type YES;
 #   6. stops the programs, makes the last copy and reads it once to its end, starts the new build, and waits until the
-#      API and the web are healthy. The first time it also gives the programs their keys for alarms on phones.
+#      API and the web are healthy. The first time it also gives the programs their keys for alarms on phones;
+#   7. when all of that is done, starts the virus scanner if the machine has the memory for it. Files from customers and
+#      suppliers can be added only while it works, and after the Owner allowed it in the app. It can never make an update fail or go back: without it these doors stay
+#      shut, and the script says why.
 #
 # No step deletes live data. `back` does not drop the live database: it puts it aside under another name, and puts it back
 # when the copy does not go in. Stopped in the middle (Ctrl-C), it starts the old build again as long as nothing was
@@ -23,18 +28,21 @@
 # It prints counts, names and times: never a row, never a secret. It works with the bash of a Mac and of Linux.
 # Settings from the environment, all optional: FACTORY_SETTINGS (the settings file, when Docker does not know it),
 # FACTORY_UPDATE_SOURCE (where compose.yml comes from, when the images are not on ghcr.io), FACTORY_UPDATE_WAIT (seconds to
-# wait for "healthy", 900). Only auto.sh sets these: FACTORY_UPDATE_YES (the answer that was given before), FACTORY_UPDATE_COMMIT
+# wait for "healthy", 900), FACTORY_SCANNER_WAIT (the same for the virus scanner, 600). Only auto.sh sets these: FACTORY_UPDATE_YES (the answer that was given before), FACTORY_UPDATE_COMMIT
 # (the build's whole commit) and FACTORY_UPDATE_IMAGES (the fingerprint of each image that may go in).
 set -euo pipefail
 umask 077
 # A value left in this shell would win over the settings file: another build, or a second, empty factory.
-unset FACTORY_IMAGE_TAG FACTORY_REGISTRY FACTORY_SECRETS_FILE FACTORY_DB_SECRETS_FILE
+unset FACTORY_IMAGE_TAG FACTORY_REGISTRY FACTORY_SECRETS_FILE FACTORY_DB_SECRETS_FILE FACTORY_SCANNER
 unset COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_ENV_FILES COMPOSE_DISABLE_ENV_FILE
 
 PROJECT=factory-server
 WAIT=${FACTORY_UPDATE_WAIT:-900}
 PG_IMAGE=postgres:17-alpine
 PROGRAMS='factory-api factory-worker factory-scheduler factory-web'
+NEEDED="postgres redis migrate app-login $PROGRAMS" # without one of these there is no factory; without the scanner there is
+SCANNER='scanner scanner-signatures'
+SCANNER_NEEDS=3072 # MB of free memory: the limits of its two parts in compose.yml (2.1 GB), and 1 GB of air for the programs
 self="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 throwaway='' # the rehearsal's containers, while they exist
 lock=''      # the folder that says "an update runs"
@@ -42,6 +50,7 @@ folder=''    # this update's own folder
 aside=''     # the name the live database has while a copy goes in at its place
 stopped=''   # the programs this script stopped, while nothing else has changed: they start again when it ends
 undo_hint='' # the way back, once the live factory has changed
+finished=''  # the new build runs: from here on nothing that ends takes anything back
 
 exec 3>&1 4>&2 # the person's screen: also when the script is stopped inside a silent command
 log=''       # once something live changes: the file that gets every word too
@@ -82,6 +91,8 @@ leave() {
     docker start $stopped >/dev/null || say "they did NOT start: docker start $(echo "$stopped" | tr '\n' ' ')"
   elif [ "$code" != 0 ] && [ -n "$undo_hint" ]; then
     tell "update: the live factory is between two builds. $undo_hint" >&2
+  elif [ -n "$finished" ]; then
+    [ "$code" = 0 ] || say "stopped. The factory itself is as it should be; only the virus scanner may not be ready. Once more: bash $(printf '%q' "$self") scanner"
   elif [ "$code" -gt 128 ]; then
     say "stopped. Nothing live was changed"
   fi
@@ -193,10 +204,14 @@ wait_healthy() {
     sleep 5
   done
 }
-start_build() { # start_build FOLDER (for its log) [SERVICE and what it needs; else all]. A slow machine can need longer than Docker waits: then once more.
-  docker compose --env-file "$settings" -f "$running_compose" up -d ${2:+"$2"} >>"$1/start.log" 2>&1 </dev/null && return 0
+# start_build FOLDER (for its log) [SERVICE; else the four programs], each with what it needs; never the virus scanner. A slow machine can need longer
+# than Docker waits: then once more.
+start_build() {
+  # shellcheck disable=SC2086 # names of services, one word each
+  docker compose --env-file "$settings" -f "$running_compose" up -d ${2:-$PROGRAMS} >>"$1/start.log" 2>&1 </dev/null && return 0
   say "it needs longer to start: once more"
-  docker compose --env-file "$settings" -f "$running_compose" up -d ${2:+"$2"} >>"$1/start.log" 2>&1 </dev/null || { tail -5 "$1/start.log" >&2; return 1; }
+  # shellcheck disable=SC2086
+  docker compose --env-file "$settings" -f "$running_compose" up -d ${2:-$PROGRAMS} >>"$1/start.log" 2>&1 </dev/null || { tail -5 "$1/start.log" >&2; return 1; }
 }
 why_not() { # the last lines of the two services that say why a build does not start
   local name id line
@@ -206,6 +221,64 @@ why_not() { # the last lines of the two services that say why a build does not s
     docker logs --tail 12 "$id" 2>&1 | no_rows | while IFS= read -r line; do tell "$line" >&2; done
   done
 }
+
+# --- the virus scanner --------------------------------------------------------------------------------------------------
+# The programs ask for it once a minute, and the doors for files from outside are open only while it works (and the Owner allowed them, in the app), so
+# nothing starts again here. The settings file
+# remembers it: FACTORY_SCANNER=1 is written here, FACTORY_SCANNER=0 only by a person, and then it stays off.
+free_memory() { docker run --rm --network none --entrypoint awk "$PG_IMAGE" '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null; }
+scanner_line() { # scanner_line [1]: the settings file with this line, or without one
+  { grep -v '^FACTORY_SCANNER=' "$settings" || true; [ -z "${1:-}" ] || echo "FACTORY_SCANNER=$1"; } >"$settings.new" && mv "$settings.new" "$settings"
+}
+scanner_parts() { # scanner_parts LOG: as many as the settings say: one of each, or none
+  # shellcheck disable=SC2086 # names of services, one word each
+  docker compose --env-file "$settings" -f "$running_compose" up -d --no-deps $SCANNER >>"$1" 2>&1 </dev/null
+}
+scanner_off() { # scanner_off LOG WHY
+  scanner_line && scanner_parts "$1"
+  say "the virus scanner is OFF: $2"
+  say "So customers and suppliers cannot add photos and files yet; the pages tell them so. Everything else works. The next update tries again"
+}
+scanner_step() { # scanner_step LOG. Called so that nothing in it can end the update.
+  local free said end name id
+  if ! grep -q '^  scanner:$' "$running_compose"; then # a build from before the scanner: a scanner that still runs would only fill the memory
+    for name in $SCANNER; do id=$(service "$name"); [ -z "$id" ] || docker stop "$id" >/dev/null 2>&1; done
+    return 0
+  fi
+  if [ "$(setting FACTORY_SCANNER "$settings")" = 0 ]; then
+    scanner_parts "$1"
+    say "the virus scanner stays off, as a person wrote in $settings (FACTORY_SCANNER=0): customers and suppliers cannot add photos and files"
+    return 0
+  fi
+  if [ "$(state scanner)" != healthy ]; then # one that runs well has its memory already
+    free=$(free_memory)
+    if [ "${free:-0}" -lt "$SCANNER_NEEDS" ]; then scanner_off "$1" "it needs $SCANNER_NEEDS MB of free memory, and this machine has ${free:-?} MB"; return 0; fi
+    say "the virus scanner starts (the first time it is downloaded: about 400 MB)"
+  fi
+  scanner_line 1
+  if ! scanner_parts "$1"; then tail -3 "$1" >&2; scanner_off "$1" "it could not be started (above)"; return 0; fi
+  end=$(( $(date +%s) + ${FACTORY_SCANNER_WAIT:-600} )) # it begins with a first load of its signatures: 15 seconds, on a slow machine minutes
+  while :; do
+    said=$(docker exec "$(service factory-api)" node dist/platform/files/scan/cli.js 2>/dev/null) && break
+    if [ "$(date +%s)" -ge "$end" ]; then scanner_off "$1" "it does not answer as it should (${said:-the program could not be asked})"; return 0; fi
+    sleep 5
+  done
+  case "$said" in
+    'works, but'*) # so it is on every first start: the list that comes with the program is weeks old
+      say "the virus scanner works. Every file that people send is looked at now"
+      say "But ${said#works, but }. It fetches a new one by itself: look again in ten minutes (bash check.sh). Until then nobody outside can send files" ;;
+    *) say "the virus scanner ${said:-works}. Every file that people send is looked at now" ;;
+  esac
+  say "Customers and suppliers can send files when the Owner has allowed it: in the app, Settings, one press (\"Allow\")"
+}
+if [ "${1:-}" = scanner ]; then
+  [ -f "$running_compose" ] || running_compose=$live_compose
+  [ -f "$running_compose" ] || die "the compose file this factory was started with is gone: $live_compose"
+  [ "$(state factory-api)" = healthy ] || die "the API is not healthy now: '$(state factory-api)'"
+  finished=yes
+  scanner_step "$home/scanner.log" || true
+  exit 0
+fi
 
 # --- back ---------------------------------------------------------------------------------------------------------------
 if [ "${1:-}" = back ]; then
@@ -247,6 +320,8 @@ if [ "${1:-}" = back ]; then
   say "DONE: the factory runs the build $old again, as before the update."
   say "The data of until now is not deleted: the database $kept, $(live_sql postgres "select pg_size_pretty(pg_database_size('$kept'))")."
   say "When you are sure that nobody needs it: docker exec $PROJECT-postgres-1 dropdb -U postgres $kept"
+  finished=yes
+  scanner_step "$from/start.log" || true
   exit 0
 fi
 
@@ -294,7 +369,8 @@ cp "$settings" "$folder/settings.before"
 with_tag "$settings" "$tag" >"$folder/settings.after"
 cp "$self" "$folder/update.sh"
 say "downloading the new build: about 1 GB, so some minutes. The factory goes on working"
-docker compose --env-file "$folder/settings.after" -f "$folder/compose.yml" pull -q >"$folder/download.log" 2>&1 </dev/null || { tail -5 "$folder/download.log" >&2; false; } || die "the images of $tag cannot be downloaded. Is the build ready on GitHub (Factory images)? Is there internet?"
+# shellcheck disable=SC2086 # names of services, one word each
+docker compose --env-file "$folder/settings.after" -f "$folder/compose.yml" pull -q $NEEDED >"$folder/download.log" 2>&1 </dev/null || { tail -5 "$folder/download.log" >&2; false; } || die "the images of $tag cannot be downloaded. Is the build ready on GitHub (Factory images)? Is there internet?"
 # A tag can be moved, a fingerprint cannot: only the images that were tested go in.
 for one in ${FACTORY_UPDATE_IMAGES:-}; do
   image="$registry/${one%@*}"
@@ -403,9 +479,10 @@ start_build "$folder" || { why_not; die "the pages are open, but not every progr
 now=$(live_sql factory "$DONE_MIGRATIONS")
 [ "$now" = "$after" ] || die "the live database has $now steps, the rehearsal had $after"
 for name in factory-worker factory-scheduler; do case "$(state $name)" in running|healthy|starting) ;; *) die "$name does not run: '$(state $name)'" ;; esac; done
-hint=$undo_hint; undo_hint=''
+hint=$undo_hint; undo_hint=''; finished=yes
 tell ''
 say "DONE: the factory runs the build $tag. Everybody who has a page open presses reload once."
 say "It runs with the compose file $running_compose (for 'docker compose --env-file … -f …')."
 say "The copy from before stays in $folder: it holds real data, so delete the folder when all is well for a week."
 say "$hint"
+scanner_step "$folder/start.log" || true

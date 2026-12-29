@@ -18,6 +18,15 @@ import { processScanner } from './service'
  * most BATCH per tenant and tick, oldest first. While the scanner is still down the files stay held (nothing changes;
  * one log line). A FAILED scan is not retried here: the scanner could not judge the file, a person decides (Try again,
  * or delete it). Without a scanner (FACTORY_VIRUS_SCAN=off) the tick does nothing.
+ *
+ * After them, while the scanner answers: what our own people sent while it was silent (AVAILABLE, scan PENDING: rules.ts SCANNED_LATER). These stop nobody, so
+ * no run is bad for them (a machine without a scanner has them for ever); one that holds a virus is put into quarantine now.
+ *
+ * A file that the scanner took and did not survive waits behind all others the next time, and after BREAKS such ends it is FAILED: else one bad file would
+ * keep the scanner dead for ever.
+ *
+ * A file gets more time here than while a person waits; what does not finish in it is FAILED, so one bad file never stands before all others. When files
+ * from outside have waited for more than an hour and the scanner does not answer, the run is no good run (core/cron-runs.ts), and the Owner hears of it.
  */
 
 export interface SweepOptions {
@@ -33,31 +42,48 @@ export type SweepResult = Readonly<Record<ScanOutcome | 'failed', number>>
 
 const BATCH = 50
 const WAIT_MS = 60_000
+/** One file's last look: longer than the scanner's own limit for a file and a renewal of its signatures together. */
+const LAST_LOOK_MS = 150_000
+const BREAKS = 3
+const OVERDUE_MS = 60 * 60_000
+const PUT_ASIDE = 'The virus scanner ended each time it read this file.'
+/** How often the scanner ended with each file, as long as this process lives. */
+const broke = new Map<string, number>()
+/** After this no new file begins, so a tick ends before the next one may start. */
+const TICK_MS = 80_000
 
 export async function sweepPendingScans(options: SweepOptions): Promise<SweepResult> {
-  const counts: Record<ScanOutcome | 'failed', number> = { scanned: 0, scanner_unavailable: 0, store_unavailable: 0, not_waiting: 0, failed: 0 }
+  const counts: Record<ScanOutcome | 'failed', number> = { scanned: 0, scanner_unavailable: 0, scanner_broke: 0, store_unavailable: 0, not_waiting: 0, failed: 0 }
   const scanner = options.scanner === undefined ? processScanner() : options.scanner
   if (!scanner) return counts
   const now = (options.clock ?? serverClock).now()
+  const began = Date.now()
   const requestId = `files-scan-sweep-${newId()}`
   for (const tenantId of await activeTenants(options.database)) {
     try {
-      const pending = await asSystem(options.database, tenantId, requestId, (client) =>
-        client.storedFile.findMany({
-          where: { status: 'QUARANTINED', quarantineReason: SCAN_REASONS.pending, scanStatus: 'PENDING', updatedAt: { lt: new Date(now.getTime() - WAIT_MS) } },
-          select: { id: true },
-          orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
-          take: BATCH,
-        }),
-      )
+      const waiting = (where: { readonly status: 'QUARANTINED'; readonly quarantineReason: string } | { readonly status: 'AVAILABLE' }) =>
+        asSystem(options.database, tenantId, requestId, (client) =>
+          client.storedFile.findMany({
+            where: { ...where, scanStatus: 'PENDING', updatedAt: { lt: new Date(now.getTime() - WAIT_MS) } },
+            select: { id: true, updatedAt: true },
+            orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
+            take: BATCH,
+          }),
+        )
+      const held = await waiting({ status: 'QUARANTINED', quarantineReason: SCAN_REASONS.pending })
+      const pending = [...held, ...(await waiting({ status: 'AVAILABLE' }))].sort((a, b) => (broke.get(a.id) ?? 0) - (broke.get(b.id) ?? 0))
       const caller = callerFor(options.database, systemContext(tenantId, requestId))
       for (const file of pending) {
+        if (Date.now() - began > TICK_MS) break
         try {
-          const { outcome } = await scanFile(options.files ?? processFiles(), scanner, caller, file.id)
+          const { outcome } = await scanFile(options.files ?? processFiles(), scanner, caller, file.id, { lastMs: LAST_LOOK_MS, ...((broke.get(file.id) ?? 0) >= BREAKS ? { putAside: PUT_ASIDE } : {}) })
           counts[outcome]++
+          if (outcome === 'scanner_broke') broke.set(file.id, (broke.get(file.id) ?? 0) + 1)
+          else if (outcome !== 'scanner_unavailable' && outcome !== 'store_unavailable') broke.delete(file.id)
           // The scanner is still down: the rest of the tenant's files wait for the next tick.
-          if (outcome === 'scanner_unavailable') {
-            options.log.error({ tenantId, problem: 'SCANNER_UNAVAILABLE' }, 'the virus scanner is not answering: uploads stay held')
+          if (outcome === 'scanner_unavailable' || outcome === 'scanner_broke') {
+            const overdue = held.filter((one) => one.updatedAt.getTime() < now.getTime() - OVERDUE_MS).length
+            if (overdue > 0) options.log.error({ tenantId, problem: 'SCANNER_UNAVAILABLE', files: overdue }, 'files have waited for the virus scan for more than an hour')
             break
           }
         } catch (error) {
@@ -70,7 +96,7 @@ export async function sweepPendingScans(options: SweepOptions): Promise<SweepRes
       options.log.error({ err: error, tenantId }, 'the held uploads of a tenant could not be swept')
     }
   }
-  if (counts.scanned + counts.failed + counts.scanner_unavailable + counts.store_unavailable > 0) options.log.info({ ...counts }, 'held uploads swept')
+  if (counts.scanned + counts.failed + counts.scanner_unavailable + counts.scanner_broke + counts.store_unavailable > 0) options.log.info({ ...counts }, 'held uploads swept')
   return counts
 }
 

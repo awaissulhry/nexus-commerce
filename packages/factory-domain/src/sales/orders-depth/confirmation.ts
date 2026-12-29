@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { canonicalJson } from '../../accounting/manifest'
 import type { CurrencyCode, MinorUnits } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
+import { formatDate } from '../../documents/format'
 import type { DocumentInput, DocumentLanguage, DocumentLine, DocumentReference, PostalAddress } from '../../documents/model'
 import type { PrintedOption } from '../../documents/options-block'
 import { decimalText, roundTo } from '../../product/units/units'
@@ -131,7 +132,7 @@ export function confirmationDocument(order: CustomerOrder, money: (minor: MinorU
       ...(line.sizes.length > 0 ? [`${words.sizes}: ${sizesText(line.sizes, order.currency, order.language)}`] : []),
       ...(line.ppe ? [line.ppe] : []),
       ...(line.priceToFollow ? [words.later] : []),
-      ...(line.deliveries.length > 0 ? [`${words.deliveries}: ${line.deliveries.map((delivery) => `${delivery.date} × ${delivery.quantity}`).join(' · ')}`] : []),
+      ...(line.deliveries.length > 0 ? [`${words.deliveries}: ${line.deliveries.map((delivery) => `${formatDate(delivery.date, order.language)} × ${delivery.quantity}`).join(' · ')}`] : []),
     ].join(' — '),
     quantity: String(line.quantity),
     uom: words.pieces,

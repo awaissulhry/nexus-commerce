@@ -1,4 +1,4 @@
-import { DomainError, type Issue } from '../../core/errors'
+import { inWords, DomainError, type Issue } from '../../core/errors'
 import { BUSINESS_TIME_ZONE, businessDate } from '../../core/time'
 
 /**
@@ -61,13 +61,13 @@ export function timingProblems(settings: { readonly idleMinutes: number; readonl
   const issues: Issue[] = []
   const { minIdleMinutes, maxIdleMinutes, maxShiftEnds } = FLOOR_SESSION
   if (!Number.isInteger(settings.idleMinutes) || settings.idleMinutes < minIdleMinutes || settings.idleMinutes > maxIdleMinutes) {
-    issues.push({ path: 'idleMinutes', message: `Expected a whole number of minutes from ${minIdleMinutes} to ${maxIdleMinutes}.` })
+    issues.push({ path: 'idleMinutes', ...inWords(`Expected a whole number of minutes from ${minIdleMinutes} to ${maxIdleMinutes}.`, `Serve un numero intero di minuti da ${minIdleMinutes} a ${maxIdleMinutes}.`) })
   }
-  if (settings.shiftEnds.length > maxShiftEnds) issues.push({ path: 'shiftEnds', message: `At most ${maxShiftEnds} shift ends.` })
+  if (settings.shiftEnds.length > maxShiftEnds) issues.push({ path: 'shiftEnds', ...inWords(`At most ${maxShiftEnds} shift ends.`, `Al massimo ${maxShiftEnds} fine turno.`) })
   settings.shiftEnds.forEach((end, index) => {
-    if (!HHMM.test(end)) issues.push({ path: `shiftEnds/${index}`, message: 'Expected a time of day, HH:MM.' })
+    if (!HHMM.test(end)) issues.push({ path: `shiftEnds/${index}`, ...inWords('Expected a time of day, HH:MM.', 'Serve un orario, HH:MM.') })
   })
-  if (new Set(settings.shiftEnds).size !== settings.shiftEnds.length) issues.push({ path: 'shiftEnds', message: 'A time is listed twice.' })
+  if (new Set(settings.shiftEnds).size !== settings.shiftEnds.length) issues.push({ path: 'shiftEnds', ...inWords('A time is listed twice.', 'Un orario è scritto due volte.') })
   return issues
 }
 

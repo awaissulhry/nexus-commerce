@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
 import { countdownOf, filingStateOf, INCIDENT_LAW, INCIDENT_LIMITS, INAIL_RULE, INAIL_RULE_WORDS, PROTECTED_LAW, type BodyPart, type BodySide, type FilingStatus, type FilingType, type InjuryNature, type Involvement } from '@nexus/factory-domain/safety/incidents/rules'
@@ -35,9 +35,9 @@ import { userNames } from './store'
 const PEOPLE_WORDS = 'The people involved and the INAIL filings are seen by the safety roles and HR, each view recorded.'
 
 async function incidentFor(caller: CommandCaller, context: OfficeContext, incidentId: string) {
-  if (!isUuid(incidentId)) throw new NotFoundError('Incident not found.')
+  if (!isUuid(incidentId)) throw new NotFoundError('Incident not found.', 'Segnalazione non trovata.')
   const row = await caller.withClient((db) => db.incident.findUnique({ where: { id: incidentId }, select: { id: true, number: true, companyId: true, siteId: true, occurredAt: true } }))
-  if (!row) throw new NotFoundError('Incident not found.')
+  if (!row) throw new NotFoundError('Incident not found.', 'Segnalazione non trovata.')
   assertMay(context, SAFETY_INCIDENTS_VIEW, row)
   assertMayWrite(context, SAFETY_INCIDENTS_PEOPLE, row, PEOPLE_WORDS)
   return row
@@ -174,7 +174,7 @@ export async function openFilings(caller: CommandCaller, incidentId: string) {
 /** POST /safety/incidents/people: "Show people" on the list's page (the incidents the caller may see the people of). */
 export async function showPeople(caller: CommandCaller, body: { readonly incidentIds: readonly string[] }) {
   const context = officeOf(caller)
-  if (body.incidentIds.length > INCIDENT_LIMITS.peopleList) throw new ValidationError(`At most ${INCIDENT_LIMITS.peopleList} incidents at once.`, [{ path: 'body/incidentIds', message: `At most ${INCIDENT_LIMITS.peopleList}.` }])
+  if (body.incidentIds.length > INCIDENT_LIMITS.peopleList) throw new ValidationError(`At most ${INCIDENT_LIMITS.peopleList} incidents at once.`, [{ path: 'body/incidentIds', ...inWords(`At most ${INCIDENT_LIMITS.peopleList}.`, `Al massimo ${INCIDENT_LIMITS.peopleList}.`) }], `Al massimo ${INCIDENT_LIMITS.peopleList} segnalazioni alla volta.`)
   const asked = [...new Set(body.incidentIds.filter(isUuid))]
   const incidents = (await caller.withClient((db) => db.incident.findMany({ where: { id: { in: asked } }, select: { id: true, companyId: true, siteId: true } }))).filter((row) => may(context, SAFETY_INCIDENTS_PEOPLE, row))
   if (incidents.length === 0) return { incidents: [], recorded: false }
@@ -189,9 +189,9 @@ export async function openReceipt(request: FastifyRequest, incidentId: string, f
   const context = officeOf(request)
   const incident = await incidentFor(request, context, incidentId)
   const filing = isUuid(filingId) ? await request.withClient((db) => db.inailFiling.findFirst({ where: { id: filingId, incidentId }, select: { id: true, person: { select: { employeeId: true } } } })) : null
-  if (!filing) throw new NotFoundError('Filing not found.')
+  if (!filing) throw new NotFoundError('Filing not found.', 'Denuncia non trovata.')
   const file = isUuid(fileId) ? await request.withClient((db) => db.storedFile.findFirst({ where: { id: fileId, recordType: 'InailFiling', recordId: filingId, status: 'AVAILABLE' }, select: { id: true } })) : null
-  if (!file) throw new NotFoundError('File not found.')
+  if (!file) throw new NotFoundError('File not found.', 'File non trovato.')
   await recordViews(request, context, 'safety.openInailReceipt', [incident], [{ recordType: 'INAIL_FILING', recordId: filing.id, employeeId: filing.person.employeeId, companyId: incident.companyId, what: 'COPY' }])
   const reader = placeCaller(request, context.tenantId, incident, [FILES_READ])
   return { download: await downloadFile(processFiles(), { caller: reader, system: systemCallerOf(request) }, file.id, { viaModule: true }) }
@@ -200,7 +200,7 @@ export async function openReceipt(request: FastifyRequest, incidentId: string, f
 /** The call of a hurt person, for who reads the people of an accident at its site. */
 async function callFor(caller: CommandCaller, context: OfficeContext, callId: string) {
   const row = isUuid(callId) ? await caller.withClient((db) => db.helpCall.findUnique({ where: { id: callId }, select: { id: true, sentAt: true, siteId: true, type: { select: { code: true } }, station: { select: { companyId: true } } } })) : null
-  if (!row || row.type.code !== SAFETY_CODE) throw new NotFoundError('Call not found.')
+  if (!row || row.type.code !== SAFETY_CODE) throw new NotFoundError('Call not found.', 'Chiamata non trovata.')
   const place = { companyId: row.station.companyId, siteId: row.siteId }
   assertMay(context, SAFETY_INCIDENTS_VIEW, place, 'Call')
   assertMayWrite(context, SAFETY_INCIDENTS_PEOPLE, place, 'Who called for a hurt person, and what was said, is seen by the safety roles and HR, each view recorded.')
@@ -256,7 +256,7 @@ export async function openCallFile(request: FastifyRequest, callId: string, file
   const context = officeOf(request)
   const call = await callFor(request, context, callId)
   const file = isUuid(fileId) ? await request.withClient((db) => db.storedFile.findFirst({ where: { ...CALL_FILES, id: fileId, recordId: call.id }, select: { id: true } })) : null
-  if (!file) throw new NotFoundError('File not found.')
+  if (!file) throw new NotFoundError('File not found.', 'File non trovato.')
   await recordCallViews(request, context, 'safety.openHurtCallFile', call.place, [call.id], 'COPY')
   const reader = placeCaller(request, context.tenantId, call.place, [FILES_READ])
   return { download: await downloadFile(processFiles(), { caller: reader, system: systemCallerOf(request) }, file.id, { viaModule: true }) }

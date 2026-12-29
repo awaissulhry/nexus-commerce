@@ -143,6 +143,8 @@ describe('B-TH-007 portal invitations never reveal another organisation (T04)', 
       listed.push(free.row !== null)
     }
     expect(statuses[0]).toBe(200)
+    // Invited already, and the link still opens: said in the same words for all three (their role is changed in the list).
+    expect(statuses[1]).toBe(409)
     expect(statuses[3]).toBe(200)
     expect(listed[2]).toBe(true)
     expect(listed[3]).toBe(false) // withdrawn: gone from the list, for a held address as for a free one

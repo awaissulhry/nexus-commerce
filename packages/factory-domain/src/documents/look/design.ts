@@ -381,7 +381,7 @@ const READY_SHEETS: Readonly<Record<Paper, DesignLines>> = {
   DDT: sheetOf([['code', 150], ['goods', 610], ['quantity', 140], ['uom', 100]]),
   PACKING_LIST: sheetOf([['parcel', 100], ['code', 150], ['goods', 530], ['quantity', 120], ['uom', 100]]),
   COMMERCIAL_INVOICE: sheetOf([['code', 110], ['description', 450], ['quantity', 110], ['unitPrice', 140], ['amount', 190]]),
-  PURCHASE_ORDER: sheetOf([['code', 110], ['description', 380], ['quantity', 100], ['unitPrice', 120], ['delivery', 110], ['amount', 180]]),
+  PURCHASE_ORDER: sheetOf([['code', 110], ['description', 350], ['quantity', 100], ['unitPrice', 120], ['delivery', 140], ['amount', 180]]),
 }
 
 const facts: Thing = { id: 'facts', kind: 'facts', perRow: 4 }

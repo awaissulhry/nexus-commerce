@@ -895,4 +895,16 @@ describe('an offer of a new product, before anybody made a SKU of it', () => {
     const error = await refused('boss', 'POST', `${quoteUrl(quote.id)}/lines`, { version: quote.version, styleId: fresh.id, colourwayId: fresh.red, sizes: grid([['50', 1]]), unitPrice: '450' }, 409)
     expect(pathsOf(error)).toEqual(['override/SIZE_NOT_OFFERED'])
   })
+
+  it('one that was put away comes back with a reason, and all its own sizes with it', async () => {
+    const away = { id: newId(), black: newId() }
+    await db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica;
+      INSERT INTO "Style" SELECT (jsonb_populate_record(s, jsonb_build_object('id', '${away.id}', 'code', 'SEED-NEW-3', 'status', 'ARCHIVED', 'sizes', '["50","52","54"]'::jsonb))).* FROM "Style" s WHERE s.id = '${jacket}';
+      INSERT INTO "Colourway" SELECT (jsonb_populate_record(c, jsonb_build_object('id', '${away.black}', 'styleId', '${away.id}'))).* FROM "Colourway" c WHERE c.id = '${BLK}'; COMMIT;`)
+    quote = await newOffer()
+    const body = { version: quote.version, styleId: away.id, colourwayId: away.black, sizes: grid([['50', 1]]), unitPrice: '450' }
+    expect(pathsOf(await refused('stylist', 'POST', `${quoteUrl(quote.id)}/lines`, body, 409))).toEqual(['override/STYLE_ARCHIVED'])
+    await addLine('stylist', { ...body, override: { reason: 'Made-up: sold again', codes: ['STYLE_ARCHIVED'] } })
+    expect((await admin<{ size: string }>('SELECT size FROM "Variant" WHERE "styleId" = $1 ORDER BY size', [away.id])).map((row) => row.size)).toEqual(['50', '52', '54'])
+  })
 })
