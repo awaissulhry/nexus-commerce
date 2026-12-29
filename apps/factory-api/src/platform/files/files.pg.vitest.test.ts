@@ -272,6 +272,20 @@ describe('upload → confirm → download (COL-045)', () => {
     }
   })
 
+  it('a fiscal copy that is no PDF is refused in the same words; the law keeps its row from the first day, so it is held and never available', async () => {
+    const page = Buffer.from('<html>made-up: a page saved under another name</html>')
+    const { file, upload } = await announce(page, { kind: 'FISCAL_ARCHIVE' })
+    expect(file.retainUntil).not.toBeNull()
+    expect((await send(upload, page)).statusCode).toBe(200)
+    for (const ask of ['first', 'again']) {
+      const answer = await call('admin', 'POST', `/files/${file.id}/complete`)
+      expect([answer.statusCode, answer.json().error.issues[0].path, answer.json().error.message], ask).toEqual([400, 'refusal/FILE_DOES_NOT_OPEN', 'This PDF cannot be opened. Save it as a PDF again, and send that one.'])
+    }
+    expect(await admin('SELECT status::text AS status, "quarantineReason", "availableAt" FROM "StoredFile" WHERE id = $1', [file.id])).toEqual([{ status: 'QUARANTINED', quarantineReason: 'type_mismatch', availableAt: null }])
+    expect((await admin(`SELECT action FROM "AuditLog" WHERE "recordId" = $1 ORDER BY at, id`, [file.id])).map((row) => row.action)).toEqual(['files.requestUpload', 'files.refuseUpload'])
+    expect((await download('admin', file.id)).status).toBe(409)
+  })
+
   it('refuses a type or size the kind does not allow, an inconsistent sharing and a short fiscal retention, storing nothing', async () => {
     const count = async () => (await admin<{ n: number }>('SELECT count(*)::int AS n FROM "StoredFile"'))[0]!.n
     const before = await count()

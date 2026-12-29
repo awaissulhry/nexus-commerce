@@ -49,6 +49,7 @@ import {
   type QuarantineReason,
   type Sharing,
   type Viewer,
+  deleteBlockers,
 } from './rules'
 import { assertGenericPath, readsThroughModule, type UploadPath } from './owned'
 import type { FilesRuntime } from './service'
@@ -950,13 +951,13 @@ function mismatchOf(file: OfficeRow, object: StoredObject): QuarantineReason | n
 }
 
 /** Why a refused upload went: it is not what it says it is. Asked again, the same is said. */
-const UNREADABLE = 'type_mismatch' satisfies QuarantineReason
+export const UNREADABLE = 'type_mismatch' satisfies QuarantineReason
 
 /** Whether what arrived can be opened (./opens.ts). A store that does not answer now, or gives less than it was asked for, keeps no file from arriving: it is taken unasked. */
-async function arrivedOpens(runtime: FilesRuntime, caller: CommandCaller, file: OfficeRow): Promise<boolean> {
+export async function arrivedOpens(runtime: FilesRuntime, caller: CommandCaller, file: OfficeRow): Promise<boolean> {
   const first = bytesToLookAt(file.contentType, file.sizeBytes)
   if (first === null) return true
-  const bytes = await runtime.storage.read(caller, file.storeAccountId, file.storageKey, file.sizeBytes, { first }).catch(() => null)
+  const bytes = await runtime.storage.read(caller, file.storeAccountId, file.storageKey, file.sizeBytes, { first, glance: true }).catch(() => null)
   return !bytes || bytes.length < first || fileOpens(file.contentType, bytes, file.sizeBytes)
 }
 
@@ -981,7 +982,7 @@ export async function completeUpload(runtime: FilesRuntime, caller: CommandCalle
   assertGenericPath(before.recordType, before.kind, path)
   if (before.status === 'AVAILABLE') return viewOf(before)
   // Refused below, and asked again because that answer never arrived.
-  if (before.status === 'DELETED' && before.quarantineReason === UNREADABLE && doesNotOpenWords(before.contentType)) throw doesNotOpen(before.contentType)
+  if ((before.status === 'DELETED' || before.status === 'QUARANTINED') && before.quarantineReason === UNREADABLE && doesNotOpenWords(before.contentType)) throw doesNotOpen(before.contentType)
   // B-W2a-42 (PLT-245): a file held for its virus scan is scanned again (the person's Try again).
   const scanner = processScanner()
   if (scanner && waitsForScan(before)) return (await scanFile(runtime, scanner, caller, fileId)).file
@@ -1146,7 +1147,8 @@ async function withOrigins(caller: CommandCaller, views: readonly FileView[]): P
 
 /**
  * An upload that arrived and is of no use: a module looked into it and says no in words. It goes in the same request (its row DELETED with why, its bytes
- * out of the store), so it is not asked again and stands nowhere as held. Only before its confirmation, by whoever may upload it.
+ * out of the store), so it is not asked again and stands nowhere as held. One that the law keeps from its first day (a fiscal copy) cannot go: it is held,
+ * never available, with the same reason. Only before its confirmation, by whoever may upload it.
  */
 export async function refuseUpload(runtime: FilesRuntime, caller: CommandCaller, fileId: string, reason: string, path: UploadPath = {}): Promise<void> {
   const before = await readOffice(caller, fileId)
@@ -1156,12 +1158,13 @@ export async function refuseUpload(runtime: FilesRuntime, caller: CommandCaller,
   if (before.status !== 'PENDING_UPLOAD') return
   await command(caller, { name: 'files.refuseUpload', input: { fileId, reason }, record: { type: 'StoredFile', id: fileId, expectedVersion: before.version } }, async ({ tx, audit, now }) => {
     const current = await tx.storedFile.findUniqueOrThrow({ where: { id: fileId }, select: SELECT_FOR.office })
-    assertTransition(fileMachine, current.status, 'DELETED', { legalHold: current.legalHold, retainUntil: current.retainUntil, now })
-    await tx.storedFile.update({ where: { id: fileId }, data: { status: 'DELETED', deletedAt: now, quarantineReason: UNREADABLE }, select: { id: true } })
-    audit({ action: 'files.delete', recordType: 'StoredFile', recordId: fileId, companyId: current.companyId, before: { status: current.status }, after: { status: 'DELETED' }, reason })
-    return { fileId }
+    const to = deleteBlockers(current, now).length > 0 ? 'QUARANTINED' : 'DELETED'
+    assertTransition(fileMachine, current.status, to, { legalHold: current.legalHold, retainUntil: current.retainUntil, now })
+    await tx.storedFile.update({ where: { id: fileId }, data: { status: to, ...(to === 'DELETED' ? { deletedAt: now } : {}), quarantineReason: UNREADABLE }, select: { id: true } })
+    audit({ ...(to === 'DELETED' ? { action: 'files.delete' } : {}), recordType: 'StoredFile', recordId: fileId, companyId: current.companyId, before: { status: current.status }, after: { status: to, quarantineReason: UNREADABLE }, reason })
+    return { gone: to === 'DELETED' }
   }).then(
-    () => removeContent(runtime, caller, [fileId]),
+    ({ result }) => (result.gone ? removeContent(runtime, caller, [fileId]) : undefined),
     (error: unknown) => {
       if (!(error instanceof ConflictError)) throw error
     },

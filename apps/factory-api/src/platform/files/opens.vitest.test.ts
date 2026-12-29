@@ -19,6 +19,8 @@ describe('a file that arrived is what it says', () => {
   })
 
   it('an iPhone’s HEIC is taken under every name of a picture: a photo that somebody took is never lost to its name', async () => {
+    // One that says it is a HEIC may begin with any name of the family.
+    for (const brand of ['heif', 'MiHE', 'avif']) expect(await asked('image/heic', Buffer.concat([heic.subarray(0, 8), Buffer.from(brand, 'latin1'), heic.subarray(12)])), brand).toBe(true)
     for (const brand of ['heic', 'heix', 'hevc', 'mif1', 'msf1']) {
       const photo = Buffer.concat([heic.subarray(0, 8), Buffer.from(brand, 'latin1'), heic.subarray(12)])
       for (const type of ['image/heic', 'image/jpeg', 'image/png', 'image/webp']) expect(await asked(type, photo), `${brand} as ${type}`).toBe(true)
@@ -62,6 +64,17 @@ describe('a file that arrived is what it says', () => {
     const png = await picture(5_000, 4_000).png().toBuffer()
     const cut = png.subarray(0, png.length - 200)
     expect(await asked('image/png', cut)).toBe(true)
+  })
+
+  it('one that is held whole while it is opened is judged so from a smaller size on, and many at once are opened one after the other', async () => {
+    const noise = sharp({ create: { width: 2_100, height: 2_000, channels: 3, background: '#000' } })
+    const cut = (png: Buffer) => png.subarray(0, png.length >> 1)
+    expect(await asked('image/png', cut(await noise.clone().png({ progressive: true }).toBuffer()))).toBe(true)
+    expect(await asked('image/png', cut(await noise.clone().toColourspace('rgb16').png().toBuffer()))).toBe(true)
+    expect(await asked('image/png', cut(await noise.clone().png().toBuffer()))).toBe(false)
+    const small = await picture().png().toBuffer()
+    // A broken one in between stops nobody behind it.
+    expect(await Promise.all([small, cut(small), small, small].map((png) => asked('image/png', png)))).toEqual([true, false, true, true])
   })
 
   it('a PDF begins like one, near its start; one with a password is a PDF', async () => {
