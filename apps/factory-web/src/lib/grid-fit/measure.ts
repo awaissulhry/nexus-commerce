@@ -73,6 +73,16 @@ function chipBox(chip: Element, twin: Element): Element {
   return box
 }
 
+/** The edges between words and the end of their cell: the boxes around them keep their own room (a load bar's link has 3 px). */
+function edges(from: Element, twin: Element): number {
+  let room = 0
+  for (let box: Element | null = from; box && box !== twin; box = box.parentElement) {
+    const { paddingRight, borderRightWidth, display } = getComputedStyle(box)
+    if (display !== 'contents') room += (Number.parseFloat(paddingRight) || 0) + (Number.parseFloat(borderRightWidth) || 0)
+  }
+  return room
+}
+
 /** How wide the parts of a copied cell stand that never give: its chips, numbers, dates, codes and short words. */
 function solid(twin: HTMLElement): number {
   const from = twin.getBoundingClientRect().left
@@ -91,7 +101,7 @@ function solid(twin: HTMLElement): number {
       edge = Math.max(edge, chipBox(chip, twin).getBoundingClientRect().right - longer)
     } else if (!mayGive(words)) {
       range.selectNodeContents(node)
-      edge = Math.max(edge, range.getBoundingClientRect().right)
+      edge = Math.max(edge, range.getBoundingClientRect().right + edges(parent, twin))
     }
   }
   return edge === 0 ? 0 : Math.ceil(edge - from + (Number.parseFloat(style.paddingRight) || 0) + (Number.parseFloat(style.borderRightWidth) || 0))

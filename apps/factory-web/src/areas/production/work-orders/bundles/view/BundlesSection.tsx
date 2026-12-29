@@ -223,7 +223,7 @@ function BundleDetail({ data, workOrder, model, actions }: { data: WorkOrderBund
         </>
       }
     >
-      <div className="fw-pr-dialog">
+      <div className="fw-pr-dialog fw-pr-words-table">
         <KeyValue
           columns={2}
           items={[
