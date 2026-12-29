@@ -227,7 +227,7 @@ const READS: Record<string, Array<[Says, string]>> = {
   '/advertising/write-refusals': [['money', '']],
   '/ebay-ads/ad-groups/:id': [['none', 'nothing']],
   '/ebay-ads/automation/executions': [['none', '']],
-  '/ebay-ads/automation/proposals/:id/rollback': [['money', 'over']],
+  '/ebay-ads/automation/proposals/:id/rollback': [['none', 'over']],
   '/ebay-ads/automation/rules/:id': [['none', 'nothing']],
   '/ebay-ads/automation/rules/:id/versions': [['none', 'nothing']],
   '/ebay-ads/automation/rules/templates': [['none', '']],
