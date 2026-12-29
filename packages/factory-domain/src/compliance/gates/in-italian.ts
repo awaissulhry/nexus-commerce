@@ -69,6 +69,9 @@ const CERTIFICATE_REASONS: Readonly<Record<string, string>> = {
   measurement_outside: 'Una misura della persona è fuori da quelle che il certificato copre',
 }
 
+/** A reason why a certificate does not cover the goods, by its code; null: a code that has no sentence here. */
+export const certificateReasonIt = (code: string): string | null => (Object.hasOwn(CERTIFICATE_REASONS, code) ? `${CERTIFICATE_REASONS[code]!}.` : null)
+
 const LABEL_RULES: Readonly<Record<string, string>> = { ceMarking: 'la marcatura CE', classWarnings: 'le avvertenze della classe', gloveMarking: 'la marcatura dei guanti', qrCode: 'il codice QR', contact: 'il contatto GPSR' }
 const labelRule = (facts: StoredFacts, code: string): Said => {
   const what = LABEL_RULES[code.slice('label.'.length)] ?? 'una regola delle etichette'

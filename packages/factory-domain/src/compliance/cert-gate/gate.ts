@@ -4,7 +4,7 @@ import { isBusinessDate, type BusinessDate } from '../../core/time'
 import type { CertificateStatus } from '../certificates/rules'
 import { isExpiredOn } from '../certificates/rules'
 import { baseGateWords, baseStanding } from '../certificates-depth/own-brand'
-import { comparable, MAIN_POINTS, measureOf, pointCodeOf } from './points'
+import { comparable, MAIN_POINTS, measureOf, pointCodeOf, pointWords } from './points'
 import { sizeShown } from '../../product/sizes/shown'
 
 /**
@@ -151,6 +151,8 @@ export interface GateReason {
   readonly code: GateReasonCode
   /** For the person: what is missing or wrong, and where. */
   readonly message: string
+  /** The same in Italian; absent: it is said by its code (gates/in-italian.ts). */
+  readonly it?: string
   /** The certificate the reason is about (none for the style's own reasons). */
   readonly certificateId?: string
   /** The measurement point it is about (made-to-measure reasons). */
@@ -233,12 +235,12 @@ function measureReasons(cover: GateCover, coveredSizes: readonly string[], reque
   const { measurements, notLookedAt, onlyMeasured } = request.madeToMeasure
   const waiting = coveredSizes.filter((size) => (notLookedAt ?? []).includes(size))
   if (waiting.length > 0) {
-    return [{ code: 'body_measures_not_looked_at', certificateId, message: `The covered sizes ${waiting.join(', ')} say the usual measures for men: look at them first (Products › Product set-up, under Sizes), so that the certified range of certificate ${cover.certificate.number} is known.` }]
+    return [{ code: 'body_measures_not_looked_at', certificateId, message: `The covered sizes ${waiting.join(', ')} say the usual measures for men: look at them first (Products › Product set-up, under Sizes), so that the certified range of certificate ${cover.certificate.number} is known.`, it: `Le taglie coperte ${waiting.join(', ')} hanno le misure usuali per uomo: prima guardale (Prodotti › Impostazione prodotti, sotto Taglie), così si sa quali misure copre il certificato ${cover.certificate.number}.` }]
   }
   const ranges = rangesOf(coveredSizes, request.madeToMeasure)
   if (ranges.size === 0) {
     if (onlyMeasured) return []
-    return [{ code: 'body_measures_missing', certificateId, message: `The covered sizes (${sizeShown(coveredSizes.join(', ')) || 'none'}) give no body measures, so the certified range of certificate ${cover.certificate.number} is not known.` }]
+    return [{ code: 'body_measures_missing', certificateId, message: `The covered sizes (${sizeShown(coveredSizes.join(', ')) || 'none'}) give no body measures, so the certified range of certificate ${cover.certificate.number} is not known.`, it: `Le taglie coperte (${sizeShown(coveredSizes.join(', ')) || 'nessuna'}) non hanno le misure del corpo, quindi non si sa quali misure copre il certificato ${cover.certificate.number}.` }]
   }
   const taken = Object.entries(measurements)
   const reasons: GateReason[] = []
@@ -247,7 +249,7 @@ function measureReasons(cover: GateCover, coveredSizes: readonly string[], reque
     const measured = taken.filter(([name]) => pointCodeOf(name) === point)
     if (measured.length === 0) {
       if (onlyMeasured) continue
-      reasons.push({ code: 'measurement_missing', certificateId, point, message: `The rider's ${point} is not measured; the certified range is checked on it.` })
+      reasons.push({ code: 'measurement_missing', certificateId, point, message: `The rider's ${point} is not measured; the certified range is checked on it.`, it: `Manca una misura della persona: ${pointWords(point).it}. Il certificato si controlla su quella.` })
       continue
     }
     for (const [, { value: written, unit }] of measured) {
@@ -257,7 +259,7 @@ function measureReasons(cover: GateCover, coveredSizes: readonly string[], reque
       if (place === 'UNKNOWN') {
         // Nobody can measure the person again at the print: what cannot be compared is said there (comparedOf), and stops nothing.
         if (onlyMeasured) continue
-        reasons.push({ code: 'measurement_invalid', certificateId, point, message: `The rider's ${point} (${written} ${unit}) cannot be compared with the sizes' ${point} ranges (${ranges.get(point)![0]!.range.unit}).` })
+        reasons.push({ code: 'measurement_invalid', certificateId, point, message: `The rider's ${point} (${written} ${unit}) cannot be compared with the sizes' ${point} ranges (${ranges.get(point)![0]!.range.unit}).`, it: `La misura della persona (${pointWords(point).it} ${written} ${unit}) non si può confrontare con quelle delle taglie (${ranges.get(point)![0]!.range.unit}).` })
         continue
       }
       reasons.push({
@@ -266,6 +268,7 @@ function measureReasons(cover: GateCover, coveredSizes: readonly string[], reque
         point,
         // A garment on the floor: the words go to its screen and into a history that is never deleted, so a body has no number in them.
         message: onlyMeasured ? `The person's ${point} is outside what the certificate covers.` : `The rider's ${point} of ${written} ${unit} is outside the body measures of the covered sizes (${here.map(({ size, range }) => `${sizeShown(size)}: ${rangeText(range)} ${range.unit}`).join(', ')}).`,
+        it: onlyMeasured ? `Una misura della persona (${pointWords(point).it}) è fuori da quelle che il certificato copre.` : `La misura della persona (${pointWords(point).it} ${written} ${unit}) è fuori da quelle delle taglie coperte (${here.map(({ size, range }) => `${sizeShown(size)}: ${rangeText(range)} ${range.unit}`).join(', ')}).`,
       })
     }
   }
@@ -277,32 +280,34 @@ function coverReasons(cover: GateCover, request: GateRequest): GateReason[] {
   const { certificate } = cover
   const certificateId = certificate.id
   const named = `Certificate ${certificate.number} (${certificate.standard}, notified body ${certificate.notifiedBodyNumber})`
+  const namedIt = `Il certificato ${certificate.number} (${certificate.standard}, organismo notificato ${certificate.notifiedBodyNumber})`
+  const day = (date: string | null): string => (date === null ? '—' : date.split('-').reverse().join('/'))
   const reasons: GateReason[] = []
   if (certificate.status === 'EXPIRED' || (certificate.status === 'VALID' && isExpiredOn(certificate.validTo, request.date))) {
-    reasons.push({ code: 'certificate_expired', certificateId, message: `${named} expired: its last valid day was ${certificate.validTo}.` })
+    reasons.push({ code: 'certificate_expired', certificateId, message: `${named} expired: its last valid day was ${certificate.validTo}.`, it: `${namedIt} è scaduto: l’ultimo giorno valido era il ${day(certificate.validTo)}.` })
   } else if (certificate.status !== 'VALID') {
     const why = { DRAFT: 'is a draft, not registered yet', SUSPENDED: 'is suspended by the notified body', WITHDRAWN: 'was withdrawn' }[certificate.status]
-    reasons.push({ code: 'certificate_not_valid', certificateId, message: `${named} ${why}.` })
+    reasons.push({ code: 'certificate_not_valid', certificateId, message: `${named} ${why}.`, it: `${namedIt} ${{ DRAFT: 'è una bozza, non ancora registrata', SUSPENDED: 'è sospeso dall’organismo notificato', WITHDRAWN: 'è stato ritirato' }[certificate.status]}.` })
   } else if (request.date < certificate.validFrom) {
-    reasons.push({ code: 'certificate_not_yet_valid', certificateId, message: `${named} is valid from ${certificate.validFrom}.` })
+    reasons.push({ code: 'certificate_not_yet_valid', certificateId, message: `${named} is valid from ${certificate.validFrom}.`, it: `${namedIt} vale dal ${day(certificate.validFrom)}.` })
   } else if (certificate.base) {
     // B-W2b-255: the brand's own certificate holds only while the factory's base certificate does.
     const words = baseGateWords(named, baseStanding(certificate.base, request.date))
     if (words) reasons.push({ code: 'certificate_not_valid', certificateId, message: words })
   }
   if (cover.colourwayIds.length > 0 && !cover.colourwayIds.includes(request.colourwayId)) {
-    reasons.push({ code: 'colourway_not_covered', certificateId, message: `${named} does not cover this colourway of style ${request.style.code}.` })
+    reasons.push({ code: 'colourway_not_covered', certificateId, message: `${named} does not cover this colourway of style ${request.style.code}.`, it: `${namedIt} non copre questo colore del modello ${request.style.code}.` })
   }
   const coveredSizes = coveredSizesOf(cover, request.style)
   if (isMadeToMeasure(request)) {
     if (!cover.allowsMadeToMeasure) {
-      reasons.push({ code: 'made_to_measure_not_allowed', certificateId, message: `${named} does not cover made-to-measure units of style ${request.style.code}.` })
+      reasons.push({ code: 'made_to_measure_not_allowed', certificateId, message: `${named} does not cover made-to-measure units of style ${request.style.code}.`, it: `${namedIt} non copre i capi su misura del modello ${request.style.code}.` })
     } else if (!isToMeasureOnly(request.style)) {
       reasons.push(...measureReasons(cover, coveredSizes, request))
     }
   } else if (isToMeasureOnly(request.style)) {
     // It has no size to be covered in: the certificate says itself whether it covers what is made to measure.
-    if (!cover.allowsMadeToMeasure) reasons.push({ code: 'made_to_measure_not_allowed', certificateId, message: `${named} does not cover made-to-measure units of style ${request.style.code}.` })
+    if (!cover.allowsMadeToMeasure) reasons.push({ code: 'made_to_measure_not_allowed', certificateId, message: `${named} does not cover made-to-measure units of style ${request.style.code}.`, it: `${namedIt} non copre i capi su misura del modello ${request.style.code}.` })
   } else if (!coveredSizes.includes(request.size)) {
     reasons.push({ code: 'size_not_covered', certificateId, message: `${named} does not cover size ${sizeShown(request.size)} of style ${request.style.code} (it covers ${sizeShown(coveredSizes.join(', ')) || 'no size'}).` })
   }
@@ -328,7 +333,7 @@ export function certificateGate(request: GateRequest): GateResult {
     reasons.push({ code: 'style_not_made_to_measure', message: `Style ${style.code} is not made to measure.` })
   }
   if (request.covers.length === 0) {
-    reasons.push({ code: 'no_certificate', message: `No certificate covers style ${style.code}: a category II or III PPE garment needs a valid EU type-examination certificate (Reg. (EU) 2016/425).` })
+    reasons.push({ code: 'no_certificate', message: `No certificate covers style ${style.code}: a category II or III PPE garment needs a valid EU type-examination certificate (Reg. (EU) 2016/425).`, it: `Nessun certificato copre il modello ${style.code}: un DPI di categoria II o III ha bisogno di un certificato di esame UE del tipo valido (Reg. (UE) 2016/425).` })
     return { allowed: false, outcome: 'refused', route, reasons }
   }
   const covering: GateCover[] = []
