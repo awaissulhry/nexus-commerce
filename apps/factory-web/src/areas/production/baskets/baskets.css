@@ -93,7 +93,8 @@
   height: 0.8rem;
 }
 .fw-bb-colname {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   min-width: 0;
   min-height: 2.4em;
@@ -107,9 +108,7 @@
     row-gap: var(--nds-space-4);
   }
   .fw-bb-colname {
-    display: grid;
     flex: 1 0 100%;
-    grid-template-columns: minmax(0, 1fr);
     order: 1;
   }
 }
