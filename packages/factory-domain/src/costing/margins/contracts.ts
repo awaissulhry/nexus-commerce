@@ -229,6 +229,8 @@ export const orderMarginView = orderMarginRowView.extend({
       provisional: z.boolean(),
       /** It is finished, and these parts were planned but nothing is booked on them: so its cost is not known. */
       notBooked: z.array(z.enum(BOOKED_PARTS)),
+      /** Material left for it that has no price yet: its real cost is not known. */
+      noPrice: z.boolean(),
     }),
   ),
   words: z.string(),

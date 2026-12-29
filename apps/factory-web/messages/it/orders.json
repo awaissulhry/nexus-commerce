@@ -3699,7 +3699,8 @@
         "actualFinal": "Definitivo: ogni ordine di lavoro è finito",
         "actualOpen": "Risulta alto finché il lavoro è aperto",
         "actualNone": "Ancora nessun costo registrato",
-        "differenceHint": "attuale rispetto all'offerta"
+        "differenceHint": "attuale rispetto all'offerta",
+        "noPrice": "Un materiale non ha ancora un prezzo"
       },
       "value": {
         "pct": "{pct}",

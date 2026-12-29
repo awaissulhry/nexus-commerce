@@ -105,6 +105,14 @@ const valuesOf = async (of: { readonly lot?: string; readonly item?: string }) =
       WHERE ${of.lot ? 'm."lotId"' : 'm."itemId"'} = $1 ORDER BY m."occurredAt", m.id`,
     [of.lot ?? of.item],
   ))
+/** What the order's margin says of this work order: material left for it that has no price. */
+const marginOf = async (): Promise<{ readonly noPrice: boolean; readonly notBooked: string[]; readonly actual: string | null } | null> => {
+  const [line] = await admin<{ order: string }>(`SELECT l."orderId" AS order FROM "WorkOrderSize" s JOIN "SalesOrderLine" l ON l.id = s."salesOrderLineId" WHERE s."workOrderId" = $1 LIMIT 1`, [workOrder])
+  if (!line) return null
+  const margin = await call('GET', `/costing/margins/orders/${line.order}`)
+  const share = margin.workOrderShares.find((entry: Json) => entry.workOrder.id === workOrder)
+  return { noPrice: share.noPrice, notBooked: share.notBooked, actual: margin.actualMarginPct }
+}
 const orderOf = async (orderId: string) => (await admin<{ status: string; net: number; sent: Date | null }>(`SELECT status::text AS status, "netAmount" AS net, "sentAt" AS sent FROM "PurchaseOrder" WHERE id = $1`, [orderId]))[0]!
 const eventsOf = async (type: string, subject: string) => admin<{ id: string; occurredAt: Date; payload: Json }>('SELECT id, "occurredAt", payload FROM "OutboxEvent" WHERE type = $1 AND subject = $2 ORDER BY "occurredAt", id', [type, subject])
 const tools = () => ({ caller: system() }) as Parameters<ReturnType<typeof goodsValueHandler>['handle']>[1]
@@ -151,6 +159,9 @@ describe('goods that nobody ordered', () => {
     // Three metres leave for a work order, and two zips are found broken, before anybody knows what they cost.
     await call('POST', `/inventory/picking/work-orders/${workOrder}/issue`, { lotId: goods.lots[0], quantity: '3', uom: 'M', overIssueReason: 'For the second lining' }, 201)
     expect((await valuesOf({ lot: goods.lots[0]! })).map((move) => [move.reason, move.value])).toEqual([['RECEIPT', null], ['ISSUE', null]])
+    // Nobody reads a margin that is too good: the material's cost is not known, not nothing.
+    expect(await marginOf()).toMatchObject({ noPrice: true, actual: null })
+    expect((await marginOf())!.notBooked).toContain('material')
     expect(await waiting()).toEqual([expect.objectContaining({ why: 'NO_ORDER', receipt: { id: goods.receipt, name: 'TEST-GR-1' }, order: null, supplier: expect.objectContaining({ id: supplier }), things: 2, value: 'NONE' })])
     await call('GET', '/purchasing/price-after', undefined, 403, 'blind')
     await call('GET', '/purchasing/price-after', undefined, 403, 'reader')
@@ -196,6 +207,7 @@ describe('goods that nobody ordered', () => {
     expect((await valuesOf({ item: zip })).map((move) => [move.reason, move.cost, move.value])).toEqual([['RECEIPT', '0.800000', 960]])
     // The zip is only counted: its first price is its usual cost from now on; the lining keeps none, its rolls have their own.
     expect(await admin(`SELECT code, "standardCost"::text AS cost FROM "Item" WHERE id = ANY($1::uuid[]) ORDER BY code`, [[lining, zip]])).toEqual([expect.objectContaining({ cost: null }), { code: 'SEED-ZIP-1', cost: '0.800000' }])
+    expect(await marginOf()).toMatchObject({ noPrice: false })
     // The worker's job runs twice: nothing twice.
     await worker(pressed.order.id)
     expect((await valuesOf({ lot: goods.lots[0]! })).length).toBe(2)

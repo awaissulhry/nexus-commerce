@@ -139,6 +139,16 @@ describe('a cost that is not known is not nothing', () => {
     expect(notBookedOf({ done: false, cancelled: false }, plan, NO_PARTS)).toEqual([])
     expect(costNowOf(done, null, { ...NO_PARTS, labour: 800 })).toEqual({ ...NO_PARTS, labour: 800 })
   })
+  it('material that left without a price: the cost is not known, finished or not; what is planned still is', () => {
+    const plan = { ...NO_PARTS, material: 2000, labour: 800 }
+    const some = { ...NO_PARTS, material: 1500, labour: 800 }
+    // Half of the leather has its price: 1,500 would read as a cheap jacket.
+    expect(notBookedOf({ done: true, cancelled: false, noPrice: true }, plan, some)).toEqual(['material'])
+    expect(costNowOf({ done: true, cancelled: false, noPrice: true, entries: 3 }, plan, some)).toBeNull()
+    expect(notBookedOf({ done: false, cancelled: false, noPrice: true }, plan, NO_PARTS)).toEqual(['material'])
+    expect(costNowOf({ done: false, cancelled: false, noPrice: true, entries: 0 }, plan, NO_PARTS)).toEqual(plan)
+    expect(notBookedOf({ done: false, cancelled: false, noPrice: false }, plan, NO_PARTS)).toEqual([])
+  })
   it('open: its plan, never less than what is spent; without a plan not known', () => {
     expect(costNowOf({ done: false, cancelled: false, entries: 0 }, parts(500), NO_PARTS)).toEqual(parts(500))
     expect(costNowOf({ done: false, cancelled: false, entries: 1 }, parts(500), parts(620))).toEqual(parts(620))

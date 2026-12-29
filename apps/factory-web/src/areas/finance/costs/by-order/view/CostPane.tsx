@@ -8,7 +8,7 @@ import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { MarginHandLine, OrderMargin } from '../../../margins/api'
 import { bridgeOf, moneyText, orderHref, pctText, type MarginsCan } from '../../../margins/model'
-import { earnTone, isOver, notBookedOf, withoutCost } from '../model'
+import { earnTone, isOver, notBookedOf, withoutCost, withoutPrice } from '../model'
 
 const PART_WORDS = { material: 'MATERIAL', labour: 'LABOUR', subcontract: 'SUBCONTRACT', overhead: 'OVERHEAD' } as const
 
@@ -45,6 +45,7 @@ export function CostPane({ prefix, can, detail, problem, busy, onAdd, onGoal, on
   const rows = bridgeOf(detail, can)
   const missing = withoutCost(detail)
   const notBooked = notBookedOf(detail)
+  const noPrice = withoutPrice(detail)
   const over = isOver(detail)
   const lines = new Map((detail.handLines ?? []).map((line) => [`hand-${line.id}`, line]))
   const minus = (amount: number | null) => (amount === null ? t('pane.notKnown') : `− ${moneyText(Math.abs(amount), detail.currency, locale)}`)
@@ -117,6 +118,7 @@ export function CostPane({ prefix, can, detail, problem, busy, onAdd, onGoal, on
             )}
           </dl>
         )}
+        {can.cost && noPrice.length > 0 && <Banner tone="info" title={t('pane.noPrice', { count: noPrice.length, numbers: noPrice.join(', ') })} />}
         {can.cost && missing.length > 0 && (
           <Banner tone="info" title={t('pane.missing', { products: missing.join(', ') })}>
             {notBooked.length > 0 && (
